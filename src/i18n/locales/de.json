@@ -8,7 +8,8 @@
     "hashPlaceholder": "EUDI-Hash einfügen",
     "errMismatch": "Der eingegebene EUDI-Hash passt nicht zu diesem Konto.",
     "errGeneric": "Bestätigung fehlgeschlagen. Bitte später erneut versuchen.",
-    "actionLockedHint": "Erst nach Geräte-Bestätigung möglich"
+    "actionLockedHint": "Erst nach Geräte-Bestätigung möglich",
+    "bannerBodyOneTap": "Dieses Gerät ist verbunden, aber noch nicht per EUDI bestätigt. Ein Tipp genügt — dein Nachweis ist bei der Kopplung sicher mitgekommen. Bis dahin sind wichtige Aktionen (Geräte entfernen, Konto löschen) gesperrt."
   },
   "common": {
     "tapToOpen": "Antippen zum Öffnen",
@@ -143,7 +144,12 @@
     "deviceQrAlt": "QR-Code dieses Geräts zum Hinzufügen zu deinem Konto",
     "deviceWaiting": "Warte auf dein anderes Gerät … Sobald es den Code gescannt hat, geht es hier automatisch weiter.",
     "deviceJoining": "Verbinde dieses Gerät mit deinem Konto …",
-    "deviceAddError": "Das hat nicht geklappt. Bitte versuche es noch einmal — beide Geräte müssen online sein."
+    "deviceAddError": "Das hat nicht geklappt. Bitte versuche es noch einmal — beide Geräte müssen online sein.",
+    "deviceConfirmTitle": "Gerät verbunden!",
+    "deviceConfirmBody": "Bestätige das Gerät jetzt mit deinem EUDI-Nachweis — er ist bei der Kopplung sicher mitgekommen, ein Tipp genügt. Erst danach kann dieses Gerät wichtige Aktionen ausführen (z.B. Geräte entfernen).",
+    "deviceConfirmBtn": "Mit EUDI bestätigen",
+    "deviceConfirmLater": "Später bestätigen",
+    "deviceConfirmFailed": "Bestätigen hat gerade nicht geklappt — du kannst es später in den Einstellungen nachholen. Die App startet jetzt neu."
   },
   "registration": {
     "createAccount": "Konto erstellen",

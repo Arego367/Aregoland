@@ -23,6 +23,7 @@ import {
   DEVICE_ADD_ANCHOR_EVENT,
 } from "@/app/lib/device-pairing";
 import { markDeviceNeedsInitialSnapshot } from "@/app/lib/device-sync";
+import { confirmThisDeviceWithLocalProof } from "@/app/auth/device-trust";
 import Button from "./Button";
 import NoticeBox from "./NoticeBox";
 import PrivacyPolicy from "./PrivacyPolicy";
@@ -201,9 +202,12 @@ export default function OnboardingScreen({ onComplete }: Props) {
   // Dieses (neue) Gerät zeigt einen QR mit NUR seiner öffentlichen Identität und
   // wartet, bis ein bestehendes Gerät den verschlüsselten Account-Anker zustellt.
   const [deviceQr, setDeviceQr] = useState<string | null>(null);
-  const [deviceState, setDeviceState] = useState<"waiting" | "joining" | "error">("waiting");
+  const [deviceState, setDeviceState] = useState<"waiting" | "joining" | "confirm" | "error">("waiting");
   const [deviceError, setDeviceError] = useState<string | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
   const deviceProcessed = useRef(false);
+  // 717 (Welle C): Der Neustart wartet auf den Siegel-Schritt — hier gemerkt.
+  const deviceReloadRef = useRef<(() => void) | null>(null);
 
   // QR erzeugen, sobald die Tür betreten wird.
   useEffect(() => {
@@ -263,20 +267,21 @@ export default function OnboardingScreen({ onComplete }: Props) {
             let done = false;
             return () => { if (!done) { done = true; window.location.reload(); } };
           })();
+          deviceReloadRef.current = reloadOnce;
           // 582i: dem scannenden Gerät bestätigen, dass der Anker ankam und die
           // Kopplung hier vollzogen ist — erst dann zeigt es echten Erfolg. 601:
-          // mit der ursprünglichen QR-ID, nicht der frisch vergebenen. 602: Den
-          // Reload erst NACH dem echten Ack-Versand auslösen (an ws.onopen verankert,
-          // nicht an einer geratenen Frist) + kurze Nachlauf-Zeit für die erste
-          // Wiederholung — sonst würgt der Reload den Live-Relay ab und das scannende
-          // Gerät zeigt fälschlich „Noch nicht bestätigt".
+          // mit der ursprünglichen QR-ID, nicht der frisch vergebenen. (Der Ack
+          // läuft unabhängig vom Siegel-Schritt unten — best-effort.)
           if (typeof from === "string" && from) {
-            sendAccountAnchorAck(from, ackDeviceId, () => setTimeout(reloadOnce, 1500));
-            // Fallback, falls die Ack-WS nie öffnet (scannendes Gerät offline / Netz tot).
-            setTimeout(reloadOnce, 8000);
-          } else {
-            setTimeout(reloadOnce, 1500);
+            sendAccountAnchorAck(from, ackDeviceId, () => {});
           }
+          // 717 (Welle C): Statt sofort neu zu starten, das EUDI-Siegel anbieten —
+          // der Nachweis (EUDI-Hash) ist eben per E2E-Kopplungs-Umschlag mitgereist,
+          // EIN Tipp bestätigt das Gerät (Testphase; 2027 fragt hier die Wallet).
+          // Der Neustart (bootet den Konto-Abgleich, siehe 602-Kommentar oben)
+          // folgt nach dem Tipp bzw. nach „Später" — dann übernimmt der
+          // DeviceConfirmBanner in den Einstellungen das Siegel.
+          setDeviceState("confirm");
         } catch (err) {
           console.error("Gerät-Pairing fehlgeschlagen:", err);
           deviceProcessed.current = false;
@@ -534,7 +539,53 @@ export default function OnboardingScreen({ onComplete }: Props) {
                 </NoticeBox>
               )}
 
-              {deviceState === "joining" ? (
+              {deviceState === "confirm" ? (
+                /* 717 (Welle C): Siegel-Schritt — Gerät ist verbunden, EIN Tipp
+                   bestätigt es per EUDI (mitgereister Nachweis). „Später" startet
+                   ohne Siegel neu; der DeviceConfirmBanner übernimmt dann. */
+                <div className="space-y-4">
+                  <NoticeBox tone="accent" icon={<ShieldCheck size={20} aria-hidden="true" />}>
+                    <p className="text-sm font-medium text-fg">{t("onboarding.deviceConfirmTitle")}</p>
+                    <p className="mt-1 leading-relaxed">{t("onboarding.deviceConfirmBody")}</p>
+                  </NoticeBox>
+                  {deviceError && (
+                    <NoticeBox tone="danger"><p role="alert">{deviceError}</p></NoticeBox>
+                  )}
+                  <Button
+                    block
+                    disabled={confirmBusy}
+                    onClick={() => {
+                      setConfirmBusy(true);
+                      setDeviceError(null);
+                      void confirmThisDeviceWithLocalProof().then((res) => {
+                        setConfirmBusy(false);
+                        if (!res.ok) {
+                          // Siegel scheitert (Netz o.ä.) → trotzdem neu starten;
+                          // der Banner in den Einstellungen bietet es erneut an.
+                          setDeviceError(t("onboarding.deviceConfirmFailed"));
+                          setTimeout(() => deviceReloadRef.current?.(), 2500);
+                          return;
+                        }
+                        deviceReloadRef.current?.();
+                      });
+                    }}
+                  >
+                    {confirmBusy
+                      ? <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+                      : <ShieldCheck size={16} aria-hidden="true" />}
+                    {t("onboarding.deviceConfirmBtn")}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    block
+                    disabled={confirmBusy}
+                    onClick={() => deviceReloadRef.current?.()}
+                  >
+                    {t("onboarding.deviceConfirmLater")}
+                  </Button>
+                </div>
+              ) : deviceState === "joining" ? (
                 <div className="flex flex-col items-center gap-3 py-8 text-fg-muted" role="status">
                   <Loader2 size={28} className="animate-spin text-accent" aria-hidden="true" />
                   <p className="text-sm">{t("onboarding.deviceJoining")}</p>

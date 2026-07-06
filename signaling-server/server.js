@@ -14125,6 +14125,16 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'caller_not_linked_under_eudi', message: 'EUDI-Hash gehört nicht zu diesem Gerät' }));
         return;
       }
+      // 717 (Welle C): Ein Speicher-Gerät (Nest) weist sich NIE als Person aus —
+      // es besitzt zwar Hash + Schlüssel (gekoppeltes Konto-Gerät), aber
+      // eudi_verified schaltet kritische Personen-Aktionen frei (Geräte entfernen,
+      // Konto löschen). Ein kompromittiertes Nest dürfte sich sonst selbst
+      // "bestätigen" und die Personen-Geräte aussperren.
+      if (isStorageDeviceId(device_id)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'storage_cannot_confirm', message: 'Ein Speicher-Gerät weist sich nie als Person aus' }));
+        return;
+      }
       const keyErr = await suppliedKeyAnchorError(device_id, public_key_jwk);
       if (keyErr) {
         res.writeHead(403, { 'Content-Type': 'application/json' });

@@ -16,7 +16,10 @@
 //   5. /identity/confirm-device mit falschem Hash → 403 caller_not_linked_under_eudi.
 //   6. B bestätigt sich (richtiger Hash + Signatur) → 200, eudi_verified=true.
 //   7. B (jetzt bestätigt) → /identity/separate create → 200.
-//   8. A (primär, bestätigt) → /identity/unlink auf B → 200.
+//   8. A (Gründer, bestätigt) → /identity/unlink auf B → 200.
+//   9. (717 Welle C) Ein Speicher-Gerät (Nest, role:'storage') kann sich NICHT
+//      als Person bestätigen → 403 storage_cannot_confirm — ein kompromittiertes
+//      Nest dürfte sich sonst selbst freischalten und Personen-Geräte aussperren.
 //
 // Lauf: node signaling-server/device-trust-gate.smoke.mjs
 
@@ -138,6 +141,17 @@ try {
   assertEq(r8.status, 200, '8 unlink durch A Status');
   const idsAfter = (r8.json?.linked_identities || []).map(d => d.device_id);
   assertEq(idsAfter.includes(B.id), false, '8 B entfernt');
+
+  console.log('--- 9) Speicher-Gerät (Nest) kann sich nicht als Person bestätigen ---');
+  const NEST = await makeIdentity();
+  const r9a = await post('/identity/link', await signIdentityLink(NEST, HASH, { role: 'storage', device_name: 'Nest' }));
+  assertEq(r9a.status, 200, '9 Nest verknüpft (Status)');
+  const r9b = await post('/identity/confirm-device', await signDeviceConfirm(NEST, HASH));
+  assertEq(r9b.status, 403, '9 Nest-confirm abgewiesen (Status)');
+  assertEq(r9b.json?.error, 'storage_cannot_confirm', '9 Fehlercode storage_cannot_confirm');
+  const list9 = await post('/identity/list', { eudi_hash: HASH });
+  const vm9 = Object.fromEntries((list9.json?.linked_identities || []).map(d => [d.device_id, d.eudi_verified]));
+  assertEq(vm9[NEST.id], false, '9 Nest bleibt eudi_verified=false');
 
   try { wsA.close(); wsB.close(); } catch { /* egal */ }
   console.log('\nALL PASS');

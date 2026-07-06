@@ -59,17 +59,22 @@ export function useDeviceTrust(): boolean {
 export type ConfirmDeviceResult = { ok: true } | { ok: false; error: string };
 
 /**
- * Bestätigt DIESES Gerät per EUDI. Testphase: der Nutzer koppelt seinen eigenen
- * EUDI-Hash ein — er muss exakt dem lokal hinterlegten Konto-Anker entsprechen.
- * Zusätzlich signiert das Gerät den Nachweis mit seinem privaten Schlüssel; der
- * Server hebt eudi_verified erst nach beidem an. Bei Erfolg wird der lokale Cache
- * sofort auf „bestätigt" gesetzt.
+ * KERN des EUDI-Siegels — DER Wallet-Tausch-Punkt (717 Welle C).
+ *
+ * TESTPHASE (bis ~2027): Der Nachweis ist der lokal vorliegende EUDI-Hash
+ * (per E2E-Kopplungs-Umschlag mitgereist bzw. beim Onboarding gesetzt) plus die
+ * Geräte-Signatur `<id>device_confirm<hash><ts>` — der Server prüft, dass das
+ * Gerät unter genau diesem Hash verknüpft ist UND den privaten Schlüssel besitzt.
+ *
+ * LIVE-GANG: Genau HIER ersetzt die echte EUDI-Wallet-Challenge den Hash —
+ * das Wallet liefert den verbürgten Nachweis, Endpunkt-Form
+ * (`POST /identity/confirm-device`) und das `eudi_verified`-Tor bleiben gleich.
+ * Es gibt bewusst KEINE zweite Bestätigungs-Stelle im Code.
  */
-export async function confirmThisDevice(pastedHash: string): Promise<ConfirmDeviceResult> {
+async function submitDeviceConfirmation(): Promise<ConfirmDeviceResult> {
   const identity = loadIdentity();
   const eudi = getEudiHash();
   if (!identity || !eudi) return { ok: false, error: 'no_identity' };
-  if (pastedHash.trim() !== eudi) return { ok: false, error: 'hash_mismatch' };
   let signature: string;
   let timestamp: string;
   try {
@@ -99,4 +104,32 @@ export async function confirmThisDevice(pastedHash: string): Promise<ConfirmDevi
   } catch (err) {
     return { ok: false, error: `network:${(err as Error).message}` };
   }
+}
+
+/**
+ * Ein-Tipp-Siegel (717 Welle C): bestätigt DIESES Gerät mit dem lokal
+ * vorliegenden EUDI-Nachweis — der Hash ist per QR-Kopplung E2E mitgereist,
+ * kein Einfügen von Hand. Standard-Weg nach der Kopplung (Tür C) und im
+ * `DeviceConfirmBanner`. `false`, wenn (theoretisch) kein Nachweis lokal liegt
+ * — dann bleibt der Einfüge-Fallback ({@link confirmThisDevice}).
+ */
+export function hasLocalEudiProof(): boolean {
+  return !!getEudiHash();
+}
+
+export async function confirmThisDeviceWithLocalProof(): Promise<ConfirmDeviceResult> {
+  if (!hasLocalEudiProof()) return { ok: false, error: 'no_local_proof' };
+  return submitDeviceConfirmation();
+}
+
+/**
+ * Einfüge-Fallback: Der Nutzer koppelt seinen EUDI-Hash von Hand ein — für ein
+ * Gerät, das den Hash nicht mitbekommen hat. Der eingefügte Wert muss exakt dem
+ * lokal hinterlegten Konto-Anker entsprechen (sonst `hash_mismatch`).
+ */
+export async function confirmThisDevice(pastedHash: string): Promise<ConfirmDeviceResult> {
+  const eudi = getEudiHash();
+  if (!eudi) return { ok: false, error: 'no_identity' };
+  if (pastedHash.trim() !== eudi) return { ok: false, error: 'hash_mismatch' };
+  return submitDeviceConfirmation();
 }

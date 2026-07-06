@@ -8,7 +8,8 @@
     "hashPlaceholder": "Paste EUDI hash",
     "errMismatch": "The EUDI hash you entered doesn't match this account.",
     "errGeneric": "Confirmation failed. Please try again later.",
-    "actionLockedHint": "Available only after device confirmation"
+    "actionLockedHint": "Available only after device confirmation",
+    "bannerBodyOneTap": "This device is linked but not yet confirmed via EUDI. One tap is enough — your proof arrived safely during pairing. Until then, important actions (removing devices, deleting the account) stay locked."
   },
   "common": {
     "tapToOpen": "Tap to open",
@@ -4816,7 +4817,12 @@
     "deviceQrAlt": "QR code for this device to add it to your account",
     "deviceWaiting": "Waiting for your other device … As soon as it scans the code, things will carry on here automatically.",
     "deviceJoining": "Connecting this device to your account …",
-    "deviceAddError": "That didn't work. Please try again — both devices need to be online."
+    "deviceAddError": "That didn't work. Please try again — both devices need to be online.",
+    "deviceConfirmTitle": "Device linked!",
+    "deviceConfirmBody": "Confirm this device with your EUDI proof now — it arrived safely during pairing, one tap is enough. Only then can this device perform important actions (e.g. removing devices).",
+    "deviceConfirmBtn": "Confirm with EUDI",
+    "deviceConfirmLater": "Confirm later",
+    "deviceConfirmFailed": "Confirming did not work right now — you can do it later in the settings. The app will restart now."
   },
   "groupProfile": {
     "title": "Group",

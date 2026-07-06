@@ -1,21 +1,30 @@
 /**
- * DeviceConfirmBanner — Aufgabe 593a (Geräte-Vertrauensmodell).
+ * DeviceConfirmBanner — Geräte-Vertrauensmodell (593a, Ein-Tipp-Siegel 717 Welle C).
  *
  * Zeigt nur auf einem NOCH NICHT EUDI-bestätigten Gerät einen Hinweis, dass
- * kritische Aktionen gesperrt sind, plus den Weg, das Gerät zu bestätigen
- * (eigenen EUDI-Hash einkoppeln). Auf bestätigten Geräten rendert die Komponente
- * nichts (null) — sie kann daher gefahrlos oben auf jede Seite mit gesperrten
- * Aktionen gesetzt werden. Nutzt ausschließlich kanonische Bausteine
+ * kritische Aktionen gesperrt sind, plus den Weg, das Gerät zu bestätigen.
+ * Standard-Weg ist das EIN-TIPP-Siegel: der EUDI-Nachweis (Hash) ist per
+ * E2E-Kopplungs-Umschlag mitgereist und liegt lokal vor — ein Tipp genügt
+ * (Testphase; zum Live-Gang fragt genau dieser Kern die echte Wallet, siehe
+ * device-trust.ts). Nur wenn der Nachweis lokal fehlt (Ausnahmefall), bleibt
+ * der Einfüge-Dialog als Fallback. Auf bestätigten Geräten rendert die
+ * Komponente nichts (null) — sie kann daher gefahrlos oben auf jede Seite mit
+ * gesperrten Aktionen gesetzt werden. Nutzt ausschließlich kanonische Bausteine
  * (NoticeBox, Button, CenteredDialog, SectionTile) aus „0 App Modul.md".
  */
 import { useState } from "react";
-import { ShieldCheck, ShieldAlert } from "lucide-react";
+import { ShieldCheck, ShieldAlert, Loader2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { CenteredDialog, DialogTitle } from "@/app/components/ui/AppDialog";
 import NoticeBox from "../NoticeBox";
 import Button from "../Button";
 import SectionTile from "../SectionTile";
-import { useDeviceTrust, confirmThisDevice } from "@/app/auth/device-trust";
+import {
+  useDeviceTrust,
+  confirmThisDevice,
+  confirmThisDeviceWithLocalProof,
+  hasLocalEudiProof,
+} from "@/app/auth/device-trust";
 
 export default function DeviceConfirmBanner() {
   const { t } = useTranslation();
@@ -28,7 +37,24 @@ export default function DeviceConfirmBanner() {
   // Bestätigtes Gerät → nichts anzeigen.
   if (trusted) return null;
 
-  const handleConfirm = async () => {
+  const oneTap = hasLocalEudiProof();
+
+  const mapError = (code: string): string =>
+    code === "hash_mismatch" || code === "caller_not_linked_under_eudi"
+      ? t("deviceTrust.errMismatch")
+      : t("deviceTrust.errGeneric");
+
+  // Ein-Tipp-Siegel: mitgereister Nachweis, kein Dialog.
+  const handleOneTap = async () => {
+    setBusy(true);
+    setError(null);
+    const res = await confirmThisDeviceWithLocalProof();
+    setBusy(false);
+    if (!res.ok) setError(mapError(res.error));
+  };
+
+  // Einfüge-Fallback (Gerät ohne mitgereisten Nachweis).
+  const handlePasteConfirm = async () => {
     setBusy(true);
     setError(null);
     const res = await confirmThisDevice(input);
@@ -38,25 +64,30 @@ export default function DeviceConfirmBanner() {
       setInput("");
       return;
     }
-    setError(
-      res.error === "hash_mismatch" || res.error === "caller_not_linked_under_eudi"
-        ? t("deviceTrust.errMismatch")
-        : t("deviceTrust.errGeneric"),
-    );
+    setError(mapError(res.error));
   };
 
   return (
     <>
       <NoticeBox tone="warning" icon={<ShieldAlert size={20} aria-hidden="true" />}>
         <p className="text-sm font-medium text-fg">{t("deviceTrust.bannerTitle")}</p>
-        <p className="mt-1 leading-relaxed">{t("deviceTrust.bannerBody")}</p>
+        <p className="mt-1 leading-relaxed">
+          {oneTap ? t("deviceTrust.bannerBodyOneTap") : t("deviceTrust.bannerBody")}
+        </p>
+        {oneTap && error && (
+          <NoticeBox tone="danger" className="mt-3"><p role="alert">{error}</p></NoticeBox>
+        )}
         <Button
           variant="warn"
-          onClick={() => { setInput(""); setError(null); setOpen(true); }}
+          onClick={oneTap ? handleOneTap : () => { setInput(""); setError(null); setOpen(true); }}
+          disabled={busy}
           block
           className="mt-3"
         >
-          <ShieldCheck size={16} aria-hidden="true" /> {t("deviceTrust.confirmBtn")}
+          {busy
+            ? <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+            : <ShieldCheck size={16} aria-hidden="true" />}
+          {t("deviceTrust.confirmBtn")}
         </Button>
       </NoticeBox>
 
@@ -83,7 +114,7 @@ export default function DeviceConfirmBanner() {
           <NoticeBox tone="danger" className="mb-3"><p role="alert">{error}</p></NoticeBox>
         )}
         <div className="flex gap-2">
-          <Button onClick={handleConfirm} disabled={busy || !input.trim()} block className="flex-1">
+          <Button onClick={handlePasteConfirm} disabled={busy || !input.trim()} block className="flex-1">
             <ShieldCheck size={14} aria-hidden="true" /> {t("deviceTrust.confirmBtn")}
           </Button>
           <Button
