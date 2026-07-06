@@ -854,6 +854,24 @@ export default function DayView({
           />
         ))}
 
+        {/* Forgejo #53 — Bestehen bereits Listen, editiert der Stift jeder
+            Listen-Karte NUR diese eine Liste. Zum Anlegen einer WEITEREN Liste
+            braucht es einen eigenen, sichtbaren Einstieg — sonst zeigt die
+            einzige sichtbare Listen-Aktion aufs Bearbeiten der vorhandenen
+            (Nutzer-Meldung: „bekomme nicht anlegen, sondern ändere die da ist").
+            Öffnet dieselbe direkte Erstellungs-Maske wie der Stift der leeren
+            Karte / das Drei-Punkte-Menü. */}
+        {taskLists.length > 0 && onOpenListsManager && (
+          <button
+            type="button"
+            onClick={onOpenListsManager}
+            aria-label={t('day.listNew')}
+            className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-2xl border border-dashed border-gray-700 text-sm font-semibold text-blue-400 hover:text-blue-300 hover:border-gray-600 hover:bg-gray-800/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+          >
+            <Plus size={18} aria-hidden="true" /> {t('day.listNew')}
+          </button>
+        )}
+
         {/* 477 — Leere Listen tragen jetzt dieselbe Karte (Kopf + Stift) wie
             Termine und Aufgaben statt eines bloßen Hinweis-Textes. Der Stift
             öffnet die Listen-Erstellungs-Maske DIREKT (Forgejo #53), damit die
