@@ -8,11 +8,15 @@
 // ist ENTFERNT (eiserne Regel). `applyGuardianSetting()` ist die EINE Stelle, die
 // die Übernahme auf dem Kind-Gerät erledigt — egal über welchen Zustellweg.
 import i18n from "@/i18n/i18n";
-import { saveVisibleSpaceIds } from "@/app/lib/calendar-proposals";
+import { saveVisibleSpaceIds, loadVisibleSpaceIds } from "@/app/lib/calendar-proposals";
 import { LANGUAGE_CODES } from "@/app/lib/languages";
 import { decryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
-import { applyGuardianFsk } from "@/app/auth/fsk";
-import { saveGuardianQuietHours, type QuietHoursSettings } from "@/app/lib/quiet-hours";
+import { applyGuardianFsk, loadFsk } from "@/app/auth/fsk";
+import {
+  saveGuardianQuietHours,
+  loadGuardianQuietHours,
+  type QuietHoursSettings,
+} from "@/app/lib/quiet-hours";
 
 // Start-Bildschirm-Auswahl — identische Whitelist wie die Migration in App.tsx
 // und das eigene Start-Screen-Setting (StartScreenSettingsTab).
@@ -63,40 +67,66 @@ export const GUARDIAN_SETTING_CATEGORIES = [
 ];
 
 /**
+ * Ergebnis einer Verwalter-Übernahme.
+ * - `applied`: Der Wert war gültig und wurde übernommen. Basis für die Verwalter-
+ *   Quittung (Ack) — die muss AUCH bei gleichem Wert feuern, damit der Verwalter
+ *   die gehaltene Zustellung löscht und nicht endlos nachliefert.
+ * - `changed`: Der effektive Wert war vorher ANDERS. Nur dann bekommt das Kind
+ *   eine Meldung ("Dein Verwalter hat … angepasst"). Verhindert die falsche
+ *   Meldung bei jedem Sync/jeder Re-Zustellung mit gleichem Wert (Forgejo #51).
+ */
+export interface GuardianApplyResult {
+  applied: boolean;
+  changed: boolean;
+}
+
+const NOT_APPLIED: GuardianApplyResult = { applied: false, changed: false };
+
+/**
  * Wendet eine vom Verwalter gesetzte Einstellung auf DIESEM (Kind-)Gerät an.
  * Schreibt in dieselben localStorage-Schlüssel, die der Rest der App liest —
  * dadurch wirkt die Einstellung echt (Sprache, Start-Screen, Push, Sichtbarkeit).
- * Gibt `true` zurück, wenn etwas angewendet wurde.
+ * Meldet über {@link GuardianApplyResult}, ob übernommen (`applied`) und ob sich
+ * der Wert dabei wirklich geändert hat (`changed`) — nur `changed` löst die
+ * Kind-Meldung aus.
  */
-export function applyGuardianSetting(kategorie: string, payload: string): boolean {
+export function applyGuardianSetting(kategorie: string, payload: string): GuardianApplyResult {
   try {
     switch (kategorie) {
       case "language": {
         const code = (payload ?? "").trim();
-        if (!LANGUAGE_CODES.has(code)) return false;
+        if (!LANGUAGE_CODES.has(code)) return NOT_APPLIED;
+        const changed = localStorage.getItem("aregoland_language") !== code;
         localStorage.setItem("aregoland_language", code);
         void i18n.changeLanguage(code);
-        return true;
+        return { applied: true, changed };
       }
       case "start_screen": {
         const screen = (payload ?? "").trim();
-        if (!(START_SCREENS as readonly string[]).includes(screen)) return false;
+        if (!(START_SCREENS as readonly string[]).includes(screen)) return NOT_APPLIED;
+        const changed = localStorage.getItem("aregoland_start_screen") !== screen;
         localStorage.setItem("aregoland_start_screen", screen);
         window.dispatchEvent(new Event("aregoland-start-screen-changed"));
-        return true;
+        return { applied: true, changed };
       }
       case "notifications": {
         const parsed = JSON.parse(payload);
-        if (!parsed || typeof parsed !== "object") return false;
+        if (!parsed || typeof parsed !== "object") return NOT_APPLIED;
         const next: ChildNotifSettings = {
           push: !!parsed.push,
           messages: !!parsed.messages,
           calls: !!parsed.calls,
           sounds: !!parsed.sounds,
         };
+        const prev = readNotifSettings();
+        const changed =
+          prev.push !== next.push ||
+          prev.messages !== next.messages ||
+          prev.calls !== next.calls ||
+          prev.sounds !== next.sounds;
         localStorage.setItem("aregoland_notifications", JSON.stringify(next));
         window.dispatchEvent(new Event("aregoland-notifications-changed"));
-        return true;
+        return { applied: true, changed };
       }
       case "quiet_hours": {
         // Aufgabe 446f: Der Verwalter setzt Ruhezeiten fürs Kind (Schule, Schlaf).
@@ -104,29 +134,37 @@ export function applyGuardianSetting(kategorie: string, payload: string): boolea
         // schreibt in den separaten Verwalter-Schlüssel und stößt die Hintergrund-
         // Synchronisation (Android-Hülle / Service-Worker) an.
         const parsed = JSON.parse(payload);
-        if (!parsed || typeof parsed !== "object") return false;
+        if (!parsed || typeof parsed !== "object") return NOT_APPLIED;
         const settings: QuietHoursSettings = {
           enabled: !!parsed.enabled,
           windows: Array.isArray(parsed.windows) ? parsed.windows : [],
         };
+        const changed = JSON.stringify(loadGuardianQuietHours()) !== JSON.stringify(settings);
         saveGuardianQuietHours(settings);
-        return true;
+        return { applied: true, changed };
       }
       // 469: case "visibility" entfernt — Online-Status gibt es nicht mehr.
       case "visible_spaces": {
         const parsed = JSON.parse(payload);
-        if (!Array.isArray(parsed)) return false;
-        saveVisibleSpaceIds(parsed.filter((x: unknown): x is string => typeof x === "string"));
-        return true;
+        if (!Array.isArray(parsed)) return NOT_APPLIED;
+        const nextIds = parsed.filter((x: unknown): x is string => typeof x === "string");
+        const prevIds = loadVisibleSpaceIds() ?? [];
+        const changed =
+          prevIds.length !== nextIds.length ||
+          [...prevIds].sort().join(",") !== [...nextIds].sort().join(",");
+        saveVisibleSpaceIds(nextIds);
+        return { applied: true, changed };
       }
       case "fsk": {
         // Aufgabe 369: Der Verwalter setzt FSK 0 oder 6 fürs Kind (ohne EUDI).
         // Nur diese beiden Stufen sind über diesen Weg erlaubt — 12/16/18 laufen
         // über EUDI. FSK 6 entsperrt die sozialen Bereiche, FSK 0 ist dicht.
         const level = (payload ?? "").trim();
-        if (level !== "0" && level !== "6") return false;
-        applyGuardianFsk(level === "6" ? 6 : 0);
-        return true;
+        if (level !== "0" && level !== "6") return NOT_APPLIED;
+        const nextLevel = level === "6" ? 6 : 0;
+        const prevLevel = loadFsk()?.level ?? null;
+        applyGuardianFsk(nextLevel);
+        return { applied: true, changed: prevLevel !== nextLevel };
       }
       case "room_likes": {
         // 552h: EU-Leitlinie 6.3.1.9 — Like-/Upvote-Zähler im Haus sind für
@@ -134,17 +172,36 @@ export function applyGuardianSetting(kategorie: string, payload: string): boolea
         // frei ("true") oder wieder zu. Gelesen von areChildRoomLikesBlocked()
         // (child-lock); das Event hält den Haus-Feed live (SpacesScreen).
         const enabled = (payload ?? "").trim() === "true";
+        const changed = (localStorage.getItem("aregoland_child_room_likes") === "true") !== enabled;
         localStorage.setItem("aregoland_child_room_likes", enabled ? "true" : "false");
         window.dispatchEvent(new Event("aregoland-room-likes-changed"));
-        return true;
+        return { applied: true, changed };
       }
       // 569a: case "call_diagnostics"/"diagnostics" entfernt — das Kind schaltet
       // die Diagnose auf seinem eigenen Gerät selbst (kein Verwalter-Zwang).
       default:
-        return false;
+        return NOT_APPLIED;
     }
   } catch {
-    return false;
+    return NOT_APPLIED;
+  }
+}
+
+/** Aktuell gespeicherte Kind-Benachrichtigungen (Default, falls noch keine gesetzt). */
+function readNotifSettings(): ChildNotifSettings {
+  try {
+    const raw = localStorage.getItem("aregoland_notifications");
+    if (!raw) return DEFAULT_CHILD_NOTIF;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") return DEFAULT_CHILD_NOTIF;
+    return {
+      push: !!parsed.push,
+      messages: !!parsed.messages,
+      calls: !!parsed.calls,
+      sounds: !!parsed.sounds,
+    };
+  } catch {
+    return DEFAULT_CHILD_NOTIF;
   }
 }
 
@@ -161,7 +218,7 @@ export async function applyGuardianSettingEncrypted(
   payloadEncrypted: string,
   myPrivateKeyJwk: JsonWebKey,
   myDeviceId: string,
-): Promise<boolean> {
+): Promise<GuardianApplyResult> {
   let plaintext: string;
   try {
     plaintext = await decryptGuardianSettingPayload(
@@ -171,7 +228,7 @@ export async function applyGuardianSettingEncrypted(
     );
   } catch {
     // Entschlüsselung fehlgeschlagen (fremder Sender / beschädigt) — nicht anwenden.
-    return false;
+    return NOT_APPLIED;
   }
   return applyGuardianSetting(kategorie, plaintext);
 }

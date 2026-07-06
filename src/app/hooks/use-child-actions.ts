@@ -705,16 +705,23 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     // eigenen Private-Key entschlüsseln, bevor die Einstellung angewendet wird.
     if (identity?.privateKeyJwk) {
       void applyGuardianSettingEncrypted(kategorie, payload, identity.privateKeyJwk, identity.deviceId)
-        .then((applied) => {
+        .then((result) => {
           // 483h: Erst NACH erfolgreicher Übernahme dem Verwalter quittieren
           // (signiert) → er löscht die gehaltene Zustellung. Kein Server-Puffer mehr.
-          if (applied && identity && guardianId) {
+          // Quittung feuert auch bei gleichem Wert (result.applied), damit die
+          // gehaltene Zustellung sicher gelöscht wird und nicht endlos nachkommt.
+          if (result.applied && identity && guardianId) {
             void sendGuardianDeliveryAck(identity, guardianId, settingDeliveryKey(kategorie));
+          }
+          // Forgejo #51: Die Meldung ans Kind NUR bei echter Wert-Änderung — nicht
+          // bei jedem Sync/jeder Re-Zustellung mit gleichem Wert (falscher
+          // "Verwalter hat die FSK angepasst"-Toast, obwohl nichts geändert wurde).
+          if (result.changed) {
+            showFlashToast(childSettingToastText(kategorie), 'blue');
           }
         });
     }
     window.dispatchEvent(new CustomEvent('aregoland-child-settings-update', { detail: msg }));
-    showFlashToast(childSettingToastText(kategorie), 'blue');
   };
 
   // Verwalter: Kind-Gerät hat eine fremde Kontaktanfrage weitergereicht (302 — Bridge).
