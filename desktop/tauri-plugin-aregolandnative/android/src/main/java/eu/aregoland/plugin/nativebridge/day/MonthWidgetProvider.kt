@@ -136,14 +136,14 @@ class MonthWidgetProvider : AppWidgetProvider() {
             views.setViewVisibility(R.id.month_widget_mini, View.GONE)
             views.setViewVisibility(R.id.month_widget_grid, View.VISIBLE)
 
-            val weekdays = month.optJSONArray("weekdays")
+            val weekdays = month?.optJSONArray("weekdays")
             for (i in 0 until 7) {
                 val label = weekdays?.optString(i, DEFAULT_WEEKDAYS[i]) ?: DEFAULT_WEEKDAYS[i]
                 views.setTextViewText(WEEKDAYS[i], label)
                 views.setTextColor(WEEKDAYS[i], muted)
             }
 
-            val gridCells = month.optJSONArray("cells") ?: JSONArray()
+            val gridCells = month?.optJSONArray("cells") ?: JSONArray()
             for (i in 0 until 42) {
                 val c = gridCells.optJSONObject(i)
                 val day = c?.optInt("day", 0) ?: 0
