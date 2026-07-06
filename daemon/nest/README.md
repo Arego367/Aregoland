@@ -42,7 +42,8 @@ Der Installer
 **Keine technische Frage.** Alle Vorgaben sind fest: Server = der eine Aregoland-
 Server, Speicher = lokale Platte automatisch, kein Limit/Pfad/Backend beim
 Install. Speicher-Limit und Geräte-Name stellt man **später in der App** ein
-(Wolke → Geräte & Sicherung beim Nest-Gerät). Default bis dahin: freie Platte,
+(Wolke → Nest-Eintrag auf der Wolke-Wurzel → das jeweilige Nest-Gerät). Default
+bis dahin: freie Platte,
 Name „Nest (\<hostname\>)".
 
 ## Kopplung — gegenseitiger Beweis (Code S ↔ Code A, 598b/598h)
@@ -53,7 +54,7 @@ Copy-Paste, keine Aregoland-Installation auf dem Server-PC. Am Ende des Installs
 (oder jederzeit per `sudo aregoland-nest-pair`):
 
 1. Das Terminal zeigt **Code S** (6 Zeichen). In der App:
-   > **Wolke → Geräte & Sicherung → „Nest hinzufügen"** → Code S eingeben.
+   > **Wolke → oben in der Kopfzeile auf „+" → „Nest hinzufügen"** → Code S eingeben.
 2. Die App zeigt **„Ein Nest will sich verbinden"** mit den Infos des Knotens
    (Name/Host/System/Zeit — **keine technische ID**) → **Annehmen / Ablehnen**.
 3. Bei Annehmen zeigt die App **Code A** (6 Zeichen). Den tippt man **im Terminal** ein.

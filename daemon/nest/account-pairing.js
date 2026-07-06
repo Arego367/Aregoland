@@ -10,7 +10,8 @@
 //     Kurzcode): server-sichtbar nur deviceId + Public-Key, der Info-Block
 //     (Name/Host/OS/Zeit) reist mit Code S verschlüsselt. Das Terminal zeigt nur
 //     den 6-Zeichen-CODE S — KEINE Aregoland-ID (die deviceId bleibt intern).
-//  2. Der Besitzer tippt Code S in der App ein (Wolke → „Nest hinzufügen"). Die App
+//  2. Der Besitzer tippt Code S in der App ein (Wolke → „+"-Menü in der Kopfzeile
+//     → „Nest hinzufügen"). Die App
 //     löst den Code ein, holt Public-Key + Infos.
 //  3. Die App zeigt „Ein Nest will sich verbinden" mit den Infos → Annehmen/Ablehnen.
 //  4. Bei Annehmen erzeugt die App CODE A (6-Zeichen-Bestätigungs-Code), zeigt ihn an
@@ -65,7 +66,7 @@ function printPairingCode(code, log) {
   log('  Nest-Knoten koppeln — Schritt 1 von 2');
   log('');
   log('  Gib diesen Code in der App ein:');
-  log('    Wolke → Geräte & Sicherung → „Nest hinzufügen" → Code eingeben');
+  log('    Wolke → oben in der Kopfzeile auf „+" → „Nest hinzufügen" → Code eingeben');
   log('');
   log('  Code S:');
   log('');

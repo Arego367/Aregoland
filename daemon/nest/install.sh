@@ -17,11 +17,11 @@
 #   * Server-Adresse: der eine Aregoland-Server (app.aregoland.eu).
 #   * Speicher: die lokale Platte (automatisch). Kein Limit/Pfad/Backend beim
 #     Install — Speicher-Limit und Geräte-Name stellt man später in der App ein
-#     (Wolke → Geräte & Sicherung). S3 ist NICHT mehr Teil des Standard-Wegs.
+#     (Wolke → Nest-Eintrag auf der Wolke-Wurzel). S3 ist NICHT mehr Teil des Standard-Wegs.
 #
 # Am Ende KOPPELT der Installer interaktiv mit gegenseitigem Beweis (598b/598h):
 #   1. Er zeigt CODE S (6 Zeichen) — den tippt man in der App ein
-#      (Wolke → Geräte & Sicherung → „Nest hinzufügen").
+#      (Wolke → „+"-Menü in der Kopfzeile → „Nest hinzufügen").
 #   2. Die App zeigt „Ein Nest will sich verbinden" → Annehmen → zeigt CODE A.
 #   3. Code A (6 Zeichen) tippt man hier im Terminal ein. Erst dann gehört der Knoten zum Konto.
 # Danach läuft der Knoten als Dauer-Dienst (systemd) von selbst weiter.
