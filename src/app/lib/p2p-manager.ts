@@ -1708,9 +1708,20 @@ export class P2PManager {
       }
     } catch { /* defensive — bei Fehler weiter, nicht versehentlich blockieren */ }
     if (signal.action === 'offer' && !c.signalSession) {
+      // 666d: fail-closed — Offer auf noch ungeprüfter ECDH-Leitung verwerfen, ABER
+      // den Nonce NICHT als gesehen markieren. Der Anrufer wiederholt das Offer alle
+      // 2s mit demselben Nonce (538af). Würde es hier gebrannt, verwürfe isNewCallSignal
+      // jede Wiederholung — auch die, die nach der ID-Handshake-Konvergenz ankommt —
+      // und der Anruf käme nie durch (Annehmen am gesperrten Handy, 666). Beim nächsten
+      // Resend erneut prüfen; sobald die Signal-Sitzung steht, wird zugestellt.
       console.warn('[P2P] eingehender Anruf verworfen — ungeprüfte ECDH-Leitung (454cn, fail-closed)');
+      logDiag('connection', 'call offer verworfen (ECDH, wartet auf Session)', `room=${diagShortId(c.roomId)}`);
       return;
     }
+    // 448bs/666d: Anruf-Signal-Dedup ERST nach dem fail-closed-Gate — nur tatsächlich
+    // zugestellte Signale brennen ihren Nonce. Deckt beide Transporte (direkter
+    // DataChannel + Notweg-Relay) gemeinsam ab, da dies der einzige Dispatch-Pfad ist.
+    if (!this.isNewCallSignal(c.roomId, signal.nonce)) return;
     this.callSignalCb?.(c.roomId, signal);
   }
 
@@ -2175,7 +2186,9 @@ export class P2PManager {
             const { text, innerMsg } = await this.decryptForConn(c, String(msg.payload ?? ''));
             if (innerMsg?.t === 'call') {
               const signal = JSON.parse(text) as CallSignal;
-              if (signal?._t === 'call' && this.isNewCallSignal(c.roomId, signal.nonce)) {
+              if (signal?._t === 'call') {
+                // 448bs/666d: Dedup läuft jetzt zentral in dispatchCallSignal (nach dem
+                // fail-closed-Gate), damit ein verworfenes Offer seinen Nonce nicht brennt.
                 console.log('[P2P] Call-Signal empfangen (Notweg-Relay):', signal.action, 'callType:', signal.callType);
                 this.dispatchCallSignal(c, signal);
               }
@@ -2607,9 +2620,9 @@ export class P2PManager {
         } else if (msg.t === 'call') {
           try {
             const signal = JSON.parse(text) as CallSignal;
-            // 448bs: dasselbe Signal kommt evtl. auch über den Notweg-Relay —
-            // nur den ersten Doppelgänger verarbeiten.
-            if (!this.isNewCallSignal(c.roomId, signal.nonce)) return;
+            // 448bs/666d: Dedup läuft jetzt zentral in dispatchCallSignal (nach dem
+            // fail-closed-Gate). So brennt ein verworfenes Offer (ungeprüfte Leitung)
+            // seinen Nonce nicht — die 2s-Wiederholung kommt nach Session-Konvergenz durch.
             console.log('[P2P] Call-Signal empfangen (DataChannel):', signal.action, 'callType:', signal.callType, 'hasCb:', !!this.callSignalCb);
             this.dispatchCallSignal(c, signal);
           } catch (err) { console.error('[P2P] Call-Signal parse Fehler:', err); }
