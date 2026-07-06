@@ -92,7 +92,12 @@ async function runScenario(
     } else {
       // full + flaky-send: normal annehmen, verbinden, dann auflegen.
       await cmB.acceptCall();
-      await waitFor(() => cmA.getState() === 'active' && cmB.getState() === 'active', 15000);
+      // Grosszuegiges Fenster fuer den ECHTEN WebRTC-Verbindungsaufbau: der
+      // Video-Fall (zwei Tracks) braucht schon isoliert ~20 s, und im Gate laufen
+      // mehrere WebRTC-Specs parallel (workers: 2) → CPU-Stau drueckt den Aufbau
+      // vereinzelt ueber ein zu enges Fenster. 45 s geben genug Luft; ein echter
+      // Bruch erreicht 'active' NIE und faellt weiterhin sicher durch.
+      await waitFor(() => cmA.getState() === 'active' && cmB.getState() === 'active', 45000);
       cmA.hangup();
       await waitFor(() => cmA.getState() === 'idle' && cmB.getState() === 'idle', 4000);
     }
@@ -116,6 +121,13 @@ async function runScenario(
 test.use({ permissions: ['camera', 'microphone'], serviceWorkers: 'block' });
 
 test.describe('Anruf End-to-End (zwei Geräte)', () => {
+  // Diese Specs bauen ECHTE WebRTC-Verbindungen auf; im Gate laufen mehrere davon
+  // parallel und der Aufbau kann unter CPU-Stau langsamer sein als das globale
+  // 30-s-Test-Timeout. Grosszuegiger Rahmen (passt zum 45-s-Verbindungsfenster
+  // oben), damit ein langsamer-aber-korrekter Aufbau nicht faelschlich als Bruch
+  // zaehlt. Ein echter Bruch erreicht 'active' NIE und faellt weiterhin durch.
+  test.describe.configure({ timeout: 90_000 });
+
   test.beforeEach(async ({ page }) => {
     // Minimale Blank-Seite auf dem Vite-Origin ausliefern, damit die App NICHT
     // bootet (sie würde sich während der längeren Szenarien neu laden und den
