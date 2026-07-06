@@ -682,3 +682,27 @@ export function nativeRefreshWeatherWidget(): void {
   void invokeNativePlugin<void>('refresh_weather_widget').catch(() => {});
 }
 
+// ── Alltag-Widgets (Aufgabe 697) ──────────────────────────────────────────────
+//
+// Zwei Homescreen-AppWidgets („Heute" + „Monat"). Sie haben keinen localStorage-
+// Zugriff — die WebView rechnet einen kompakten Alltag-Schnappschuss (Termine/
+// Geburtstage/Aufgaben + Monats-Raster + aufgelöste Theme-Farben) und spiegelt
+// ihn als JSON in app-private SharedPreferences; die Provider rendern von dort
+// (kein Server — eiserne Regel). Browser/PWA + PC-Tauri sind No-Op.
+
+/**
+ * Spiegelt den Alltag-Schnappschuss (JSON) an die native Hülle, die ihn in
+ * app-private SharedPreferences ablegt; leerer String entfernt ihn. No-Op im
+ * Browser/auf Plattformen ohne Widget.
+ */
+export function nativeSetDayWidgetData(dataJson: string): void {
+  if (!hasTauriAndroidShell()) return;
+  void invokeNativePlugin<void>('set_day_widget_data', { dataJson }).catch(() => {});
+}
+
+/** Stößt ein sofortiges Refresh aller installierten Alltag-Widgets an. No-Op im Browser. */
+export function nativeRefreshDayWidget(): void {
+  if (!hasTauriAndroidShell()) return;
+  void invokeNativePlugin<void>('refresh_day_widget').catch(() => {});
+}
+

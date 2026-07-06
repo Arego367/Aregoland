@@ -1,0 +1,184 @@
+package eu.aregoland.plugin.nativebridge.day
+
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
+import android.content.Context
+import android.graphics.Color
+import android.os.Bundle
+import android.view.View
+import android.widget.RemoteViews
+import eu.aregoland.plugin.nativebridge.R
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Alltag-Widget „Heute" (Aufgabe 697). Zeigt die heutige (und je nach Tage-
+ * Konfiguration folgende) Agenda: Termine, Geburtstage und offene Aufgaben.
+ *
+ * RemoteViews kann keine Views dynamisch einfügen — das Layout hat einen festen
+ * 10-Zeilen-Pool (day_row_0..9). Der Provider flacht die Tage aus dem
+ * Schnappschuss in eine Zeilenfolge (bei mehreren Tagen je Tag ein Kopf, dann
+ * seine Einträge) und füllt die Slots; Rest über „+N mehr". Wie viele Zeilen
+ * gezeigt werden, hängt an der Widget-Höhe (onAppWidgetOptionsChanged rendert
+ * beim Resize neu). Farben kommen aus den Theme-Rollen (Erscheinungsbild).
+ */
+class DayWidgetProvider : AppWidgetProvider() {
+
+    override fun onUpdate(context: Context, mgr: AppWidgetManager, ids: IntArray) {
+        for (id in ids) render(context, mgr, id)
+    }
+
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        mgr: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle,
+    ) {
+        render(context, mgr, appWidgetId)
+    }
+
+    companion object {
+        private const val ROW_COUNT = 10
+        private val ROWS = intArrayOf(
+            R.id.day_row_0, R.id.day_row_1, R.id.day_row_2, R.id.day_row_3, R.id.day_row_4,
+            R.id.day_row_5, R.id.day_row_6, R.id.day_row_7, R.id.day_row_8, R.id.day_row_9,
+        )
+        private val ROW_LEAD = intArrayOf(
+            R.id.day_row_0_lead, R.id.day_row_1_lead, R.id.day_row_2_lead, R.id.day_row_3_lead,
+            R.id.day_row_4_lead, R.id.day_row_5_lead, R.id.day_row_6_lead, R.id.day_row_7_lead,
+            R.id.day_row_8_lead, R.id.day_row_9_lead,
+        )
+        private val ROW_MAIN = intArrayOf(
+            R.id.day_row_0_main, R.id.day_row_1_main, R.id.day_row_2_main, R.id.day_row_3_main,
+            R.id.day_row_4_main, R.id.day_row_5_main, R.id.day_row_6_main, R.id.day_row_7_main,
+            R.id.day_row_8_main, R.id.day_row_9_main,
+        )
+
+        /** Eine vorbereitete Zeile: Führungstext (Zeit/Symbol) + Haupttext + Farben. */
+        private data class Row(
+            val lead: String,
+            val leadColor: Int,
+            val main: String,
+            val mainColor: Int,
+        )
+
+        fun requestUpdate(context: Context) {
+            val ctx = context.applicationContext
+            val mgr = AppWidgetManager.getInstance(ctx)
+            val ids = mgr.getAppWidgetIds(ComponentName(ctx, DayWidgetProvider::class.java))
+            for (id in ids) render(ctx, mgr, id)
+        }
+
+        private fun maxRowsFor(mgr: AppWidgetManager, widgetId: Int): Int {
+            val opts = mgr.getAppWidgetOptions(widgetId)
+            val h = DayWidgetShared.cells(opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0))
+            return when {
+                h <= 1 -> 2
+                h == 2 -> 5
+                h == 3 -> 8
+                else -> ROW_COUNT
+            }.coerceAtMost(ROW_COUNT)
+        }
+
+        private fun render(context: Context, mgr: AppWidgetManager, widgetId: Int) {
+            val snap = DayWidgetShared.loadSnapshot(context)
+            val theme = DayWidgetShared.theme(snap)
+            val bg = DayWidgetShared.color(theme, "bg", Color.parseColor("#111827"))
+            val text = DayWidgetShared.color(theme, "text", Color.WHITE)
+            val muted = DayWidgetShared.color(theme, "textMuted", Color.parseColor("#9CA3AF"))
+            val accent = DayWidgetShared.color(theme, "accent", Color.parseColor("#3B82F6"))
+            val eventCol = DayWidgetShared.color(theme, "event", Color.parseColor("#A78BFA"))
+            val taskCol = DayWidgetShared.color(theme, "task", Color.parseColor("#34D399"))
+            val bdayCol = DayWidgetShared.color(theme, "birthday", Color.parseColor("#F472B6"))
+
+            val views = RemoteViews(context.packageName, R.layout.day_widget)
+            views.setInt(R.id.day_widget_root, "setBackgroundColor", bg)
+            views.setTextColor(R.id.day_widget_title, text)
+            views.setTextColor(R.id.day_widget_updated, muted)
+            views.setTextColor(R.id.day_widget_empty, muted)
+            views.setTextColor(R.id.day_widget_more, muted)
+
+            val today = DayWidgetShared.todayIso()
+            val days = snap?.optJSONArray("days") ?: JSONArray()
+
+            // Kopf: Datum des ersten Tages, in Akzent-Farbe wenn es heute ist.
+            val firstDay = days.optJSONObject(0)
+            val headerDate = firstDay?.optString("dayLabel", "") ?: ""
+            views.setTextViewText(R.id.day_widget_date, headerDate)
+            views.setTextColor(
+                R.id.day_widget_date,
+                if (firstDay?.optString("date") == today) accent else muted,
+            )
+            views.setTextViewText(
+                R.id.day_widget_updated,
+                DayWidgetShared.formatUpdatedAt(snap?.optLong("updatedAt", 0L) ?: 0L),
+            )
+
+            // Tage → flache Zeilenfolge. Bei mehreren Tagen bekommt jeder weitere
+            // Tag einen Kopf (Akzent). Der erste Tag steht schon im Widget-Kopf.
+            val flat = ArrayList<Row>()
+            for (di in 0 until days.length()) {
+                val day = days.optJSONObject(di) ?: continue
+                if (di > 0) {
+                    val isToday = day.optString("date") == today
+                    flat.add(Row("", accent, day.optString("dayLabel", ""), if (isToday) accent else text))
+                }
+                val items = day.optJSONArray("items") ?: JSONArray()
+                for (ii in 0 until items.length()) {
+                    val it = items.optJSONObject(ii) ?: continue
+                    flat.add(itemRow(it, text, eventCol, taskCol, bdayCol))
+                }
+            }
+
+            val maxRows = maxRowsFor(mgr, widgetId)
+            if (flat.isEmpty()) {
+                views.setViewVisibility(R.id.day_widget_empty, View.VISIBLE)
+            } else {
+                views.setViewVisibility(R.id.day_widget_empty, View.GONE)
+            }
+
+            val shown = flat.size.coerceAtMost(maxRows)
+            for (i in 0 until ROW_COUNT) {
+                if (i < shown) {
+                    val r = flat[i]
+                    views.setViewVisibility(ROWS[i], View.VISIBLE)
+                    views.setTextViewText(ROW_LEAD[i], r.lead)
+                    views.setTextColor(ROW_LEAD[i], r.leadColor)
+                    views.setTextViewText(ROW_MAIN[i], r.main)
+                    views.setTextColor(ROW_MAIN[i], r.mainColor)
+                } else {
+                    views.setViewVisibility(ROWS[i], View.GONE)
+                }
+            }
+            val overflow = flat.size - shown
+            if (overflow > 0) {
+                views.setViewVisibility(R.id.day_widget_more, View.VISIBLE)
+                views.setTextViewText(R.id.day_widget_more, "+$overflow mehr")
+            } else {
+                views.setViewVisibility(R.id.day_widget_more, View.GONE)
+            }
+
+            views.setOnClickPendingIntent(
+                R.id.day_widget_root,
+                DayWidgetShared.buildOpenAppPendingIntent(context),
+            )
+            mgr.updateAppWidget(widgetId, views)
+        }
+
+        private fun itemRow(
+            it: JSONObject,
+            text: Int,
+            eventCol: Int,
+            taskCol: Int,
+            bdayCol: Int,
+        ): Row = when (it.optString("kind")) {
+            "birthday" -> Row("🎂", bdayCol, it.optString("title"), text)
+            "task" -> Row("○", taskCol, it.optString("title"), text)
+            else -> { // event
+                val lead = it.optString("lead", "").ifEmpty { "•" }
+                Row(lead, eventCol, it.optString("title"), text)
+            }
+        }
+    }
+}

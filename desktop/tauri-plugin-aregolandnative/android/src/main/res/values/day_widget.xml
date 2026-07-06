@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Alltag-Widget-Ressourcen (Aufgabe 697). Liegt im Plugin-Modul; der Resource-
+  Merge zieht Strings + Fallback-Farben ins generierte App-Projekt (gen/android),
+  KEIN Eingriff dort. Nur de-Locale (KZ-Regel: neue UI-Strings auf Deutsch).
+
+  Farben sind nur Vorschau-/Fallback-Werte: die echten Widget-Farben setzt der
+  Provider zur Laufzeit aus den Theme-Rollen (Erscheinungsbild). Definiert das
+  App-Projekt eine gleichnamige Farbe, gewinnt beim Merge der App-Wert.
+-->
+<resources>
+    <!-- Alltag „Heute"-Widget -->
+    <string name="day_widget_label">Alltag</string>
+    <string name="day_widget_description">Heutige Termine, Geburtstage und Aufgaben — direkt auf dem Startbildschirm.</string>
+    <string name="day_widget_empty">Nichts geplant</string>
+
+    <!-- Alltag „Monat"-Widget -->
+    <string name="month_widget_label">Alltag — Monat</string>
+    <string name="month_widget_description">Monats-Kalender mit Punkten an Tagen mit Terminen, Aufgaben oder Geburtstagen.</string>
+
+    <!-- Fallback-Hintergrund (nur Vorschau; Provider überschreibt zur Laufzeit) -->
+    <color name="day_widget_fallback_bg">#111827</color>
+</resources>

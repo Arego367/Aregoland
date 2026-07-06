@@ -96,6 +96,12 @@ struct SetWeatherWidgetLocationPayload {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+struct SetDayWidgetDataPayload {
+    data_json: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct CallerNamePayload {
     name: String,
 }
@@ -269,6 +275,22 @@ impl<R: Runtime> AregolandNative<R> {
     pub fn refresh_weather_widget(&self) -> crate::Result<()> {
         self.0
             .run_mobile_plugin::<serde_json::Value>("refreshWeatherWidget", ())?;
+        Ok(())
+    }
+
+    // ── Alltag-Widgets (Aufgabe 697) ──────────────────────────────────────────
+
+    pub fn set_day_widget_data(&self, data_json: String) -> crate::Result<()> {
+        self.0.run_mobile_plugin::<serde_json::Value>(
+            "setDayWidgetData",
+            SetDayWidgetDataPayload { data_json },
+        )?;
+        Ok(())
+    }
+
+    pub fn refresh_day_widget(&self) -> crate::Result<()> {
+        self.0
+            .run_mobile_plugin::<serde_json::Value>("refreshDayWidget", ())?;
         Ok(())
     }
 

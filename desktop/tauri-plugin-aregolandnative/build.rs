@@ -29,6 +29,8 @@ const COMMANDS: &[&str] = &[
     "read_media_item_bytes",
     "set_weather_widget_location",
     "refresh_weather_widget",
+    "set_day_widget_data",
+    "refresh_day_widget",
     "start_ringtone",
     "stop_ringtone",
     "set_incoming_caller_name",

@@ -1,0 +1,314 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Aregoland-Alltag-Widget „Heute" (Aufgabe 697). Homescreen-AppWidget im
+  Tauri-Native-Plugin. Reines RemoteViews-Layout (LinearLayout + TextView).
+  Farben werden zur Laufzeit aus den Theme-Rollen gesetzt (DayWidgetProvider),
+  hier nur neutrale Fallbacks für die Vorschau. Fester 10-Zeilen-Slot-Pool:
+  der Provider flacht Tage→[Tages-Kopf + Termine/Geburtstage/Aufgaben] und
+  füllt die Zeilen; Überlauf über „+N mehr".
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/day_widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@drawable/day_widget_background"
+    android:padding="12dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+        <TextView
+            android:id="@+id/day_widget_title"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/day_widget_label"
+            android:textSize="15sp"
+            android:textStyle="bold"
+            android:maxLines="1"
+            android:ellipsize="end" />
+        <TextView
+            android:id="@+id/day_widget_date"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textSize="13sp"
+            android:maxLines="1"
+            android:text="" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/day_widget_updated"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="4dp"
+        android:textSize="10sp"
+        android:alpha="0.75"
+        android:text="" />
+
+    <LinearLayout
+        android:id="@+id/day_widget_rows"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+        <LinearLayout
+            android:id="@+id/day_row_0"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:layout_marginTop="3dp"
+            android:visibility="gone">
+            <TextView
+                android:id="@+id/day_row_0_lead"
+                android:layout_width="54dp"
+                android:layout_height="wrap_content"
+                android:textSize="13sp"
+                android:maxLines="1"
+                android:text="" />
+            <TextView
+                android:id="@+id/day_row_0_main"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:textSize="13sp"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:text="" />
+        </LinearLayout>
+        <LinearLayout
+            android:id="@+id/day_row_1"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:layout_marginTop="3dp"
+            android:visibility="gone">
+            <TextView
+                android:id="@+id/day_row_1_lead"
+                android:layout_width="54dp"
+                android:layout_height="wrap_content"
+                android:textSize="13sp"
+                android:maxLines="1"
+                android:text="" />
+            <TextView
+                android:id="@+id/day_row_1_main"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:textSize="13sp"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:text="" />
+        </LinearLayout>
+        <LinearLayout
+            android:id="@+id/day_row_2"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:layout_marginTop="3dp"
+            android:visibility="gone">
+            <TextView
+                android:id="@+id/day_row_2_lead"
+                android:layout_width="54dp"
+                android:layout_height="wrap_content"
+                android:textSize="13sp"
+                android:maxLines="1"
+                android:text="" />
+            <TextView
+                android:id="@+id/day_row_2_main"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:textSize="13sp"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:text="" />
+        </LinearLayout>
+        <LinearLayout
+            android:id="@+id/day_row_3"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:layout_marginTop="3dp"
+            android:visibility="gone">
+            <TextView
+                android:id="@+id/day_row_3_lead"
+                android:layout_width="54dp"
+                android:layout_height="wrap_content"
+                android:textSize="13sp"
+                android:maxLines="1"
+                android:text="" />
+            <TextView
+                android:id="@+id/day_row_3_main"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:textSize="13sp"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:text="" />
+        </LinearLayout>
+        <LinearLayout
+            android:id="@+id/day_row_4"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:layout_marginTop="3dp"
+            android:visibility="gone">
+            <TextView
+                android:id="@+id/day_row_4_lead"
+                android:layout_width="54dp"
+                android:layout_height="wrap_content"
+                android:textSize="13sp"
+                android:maxLines="1"
+                android:text="" />
+            <TextView
+                android:id="@+id/day_row_4_main"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:textSize="13sp"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:text="" />
+        </LinearLayout>
+        <LinearLayout
+            android:id="@+id/day_row_5"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:layout_marginTop="3dp"
+            android:visibility="gone">
+            <TextView
+                android:id="@+id/day_row_5_lead"
+                android:layout_width="54dp"
+                android:layout_height="wrap_content"
+                android:textSize="13sp"
+                android:maxLines="1"
+                android:text="" />
+            <TextView
+                android:id="@+id/day_row_5_main"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:textSize="13sp"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:text="" />
+        </LinearLayout>
+        <LinearLayout
+            android:id="@+id/day_row_6"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:layout_marginTop="3dp"
+            android:visibility="gone">
+            <TextView
+                android:id="@+id/day_row_6_lead"
+                android:layout_width="54dp"
+                android:layout_height="wrap_content"
+                android:textSize="13sp"
+                android:maxLines="1"
+                android:text="" />
+            <TextView
+                android:id="@+id/day_row_6_main"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:textSize="13sp"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:text="" />
+        </LinearLayout>
+        <LinearLayout
+            android:id="@+id/day_row_7"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:layout_marginTop="3dp"
+            android:visibility="gone">
+            <TextView
+                android:id="@+id/day_row_7_lead"
+                android:layout_width="54dp"
+                android:layout_height="wrap_content"
+                android:textSize="13sp"
+                android:maxLines="1"
+                android:text="" />
+            <TextView
+                android:id="@+id/day_row_7_main"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:textSize="13sp"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:text="" />
+        </LinearLayout>
+        <LinearLayout
+            android:id="@+id/day_row_8"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:layout_marginTop="3dp"
+            android:visibility="gone">
+            <TextView
+                android:id="@+id/day_row_8_lead"
+                android:layout_width="54dp"
+                android:layout_height="wrap_content"
+                android:textSize="13sp"
+                android:maxLines="1"
+                android:text="" />
+            <TextView
+                android:id="@+id/day_row_8_main"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:textSize="13sp"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:text="" />
+        </LinearLayout>
+        <LinearLayout
+            android:id="@+id/day_row_9"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:layout_marginTop="3dp"
+            android:visibility="gone">
+            <TextView
+                android:id="@+id/day_row_9_lead"
+                android:layout_width="54dp"
+                android:layout_height="wrap_content"
+                android:textSize="13sp"
+                android:maxLines="1"
+                android:text="" />
+            <TextView
+                android:id="@+id/day_row_9_main"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:textSize="13sp"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:text="" />
+        </LinearLayout>
+        <TextView
+            android:id="@+id/day_widget_more"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:textSize="12sp"
+            android:visibility="gone"
+            android:text="" />
+        <TextView
+            android:id="@+id/day_widget_empty"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:textSize="13sp"
+            android:alpha="0.75"
+            android:visibility="gone"
+            android:text="@string/day_widget_empty" />
+    </LinearLayout>
+</LinearLayout>

@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import type { UserIdentity } from "@/app/auth/identity";
 import { getSigningKey } from "@/app/auth/identity";
 import { syncWeatherWidgetOnce } from "@/app/lib/weather";
+import { setupDayWidgetSync } from "@/app/lib/day-widget";
 import { ensureWebPushSubscription, disableWebPushSubscription } from "@/app/lib/web-push";
 import { syncReminderSchedule } from "@/app/lib/reminder-sync";
 import { syncQuietHoursToBackground, QUIET_HOURS_CHANGED_EVENT } from "@/app/lib/quiet-hours";
@@ -101,6 +102,13 @@ export function usePushRouting(opts: {
     window.addEventListener("aregolandnative:open-weather", onOpenWeather);
     return () => window.removeEventListener("aregolandnative:open-weather", onOpenWeather);
   }, [onOpenWeather]);
+
+  // 697: Alltag-Homescreen-Widgets („Heute" + „Monat") — beim Start einmal
+  // spiegeln und bei jeder Alltag-Änderung/Theme-Wechsel neu (debounced). No-Op
+  // im Browser (die native Brücke prüft die Android-Hülle selbst).
+  useEffect(() => {
+    return setupDayWidgetSync();
+  }, []);
 
   // 446f: Ruhezeit-Fenster beim Start in die Hintergrund-Pfade spiegeln
   // (Android-Hülle + Service-Worker), damit sie auch bei geschlossener App

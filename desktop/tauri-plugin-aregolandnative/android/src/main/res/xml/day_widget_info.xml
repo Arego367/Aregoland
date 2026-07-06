@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Aregoland-Alltag-Widget „Heute" — Provider-Konfiguration (Aufgabe 697).
+  Frei skalierbar; Android erzwingt ein 30-Min-Minimum für den Auto-Tick, die
+  App pusht zusätzlich bei jeder Alltag-Änderung. targetCellWidth/Height 3x2
+  als sinnvolle Start-Größe (Agenda-Liste braucht Breite).
+-->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+                    android:minWidth="110dp"
+                    android:minHeight="40dp"
+                    android:minResizeWidth="110dp"
+                    android:minResizeHeight="40dp"
+                    android:maxResizeWidth="600dp"
+                    android:maxResizeHeight="600dp"
+                    android:targetCellWidth="3"
+                    android:targetCellHeight="2"
+                    android:updatePeriodMillis="1800000"
+                    android:initialLayout="@layout/day_widget"
+                    android:previewLayout="@layout/day_widget"
+                    android:resizeMode="horizontal|vertical"
+                    android:widgetCategory="home_screen"
+                    android:description="@string/day_widget_description" />

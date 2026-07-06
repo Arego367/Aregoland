@@ -1,0 +1,1073 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Aregoland-Alltag-Widget „Monat" (Aufgabe 697). Homescreen-AppWidget im
+  Tauri-Native-Plugin. Monats-Raster 6x7 (feste Zellen c0..c41), je Zelle
+  Tageszahl + ein farbiger Punkt (Termin=violett / Aufgabe=grün / Geburtstag=
+  rosa, Priorität in dieser Reihenfolge). Farben zur Laufzeit aus den Theme-
+  Rollen (MonthWidgetProvider). Bei zu kleiner Größe blendet der Provider das
+  Raster aus und zeigt die kompakte Kopf-Zusammenfassung (month_widget_mini).
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/month_widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@drawable/day_widget_background"
+    android:padding="12dp">
+
+    <TextView
+        android:id="@+id/month_widget_label"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textSize="15sp"
+        android:textStyle="bold"
+        android:maxLines="1"
+        android:ellipsize="end"
+        android:text="" />
+
+    <LinearLayout
+        android:id="@+id/month_widget_grid"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:layout_marginTop="4dp">
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+            <TextView
+                android:id="@+id/month_wd0"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:textSize="10sp"
+                android:alpha="0.75"
+                android:text="" />
+            <TextView
+                android:id="@+id/month_wd1"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:textSize="10sp"
+                android:alpha="0.75"
+                android:text="" />
+            <TextView
+                android:id="@+id/month_wd2"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:textSize="10sp"
+                android:alpha="0.75"
+                android:text="" />
+            <TextView
+                android:id="@+id/month_wd3"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:textSize="10sp"
+                android:alpha="0.75"
+                android:text="" />
+            <TextView
+                android:id="@+id/month_wd4"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:textSize="10sp"
+                android:alpha="0.75"
+                android:text="" />
+            <TextView
+                android:id="@+id/month_wd5"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:textSize="10sp"
+                android:alpha="0.75"
+                android:text="" />
+            <TextView
+                android:id="@+id/month_wd6"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:textSize="10sp"
+                android:alpha="0.75"
+                android:text="" />
+        </LinearLayout>
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:orientation="horizontal">
+            <LinearLayout
+                android:id="@+id/month_c0"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:padding="1dp">
+                <TextView
+                    android:id="@+id/month_c0_num"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="12sp"
+                    android:text="" />
+                <TextView
+                    android:id="@+id/month_c0_dot"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="9sp"
+                    android:text=""
+                    android:visibility="invisible" />
+            </LinearLayout>
+            <LinearLayout
+                android:id="@+id/month_c1"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:padding="1dp">
+                <TextView
+                    android:id="@+id/month_c1_num"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="12sp"
+                    android:text="" />
+                <TextView
+                    android:id="@+id/month_c1_dot"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="9sp"
+                    android:text=""
+                    android:visibility="invisible" />
+            </LinearLayout>
+            <LinearLayout
+                android:id="@+id/month_c2"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:padding="1dp">
+                <TextView
+                    android:id="@+id/month_c2_num"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="12sp"
+                    android:text="" />
+                <TextView
+                    android:id="@+id/month_c2_dot"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="9sp"
+                    android:text=""
+                    android:visibility="invisible" />
+            </LinearLayout>
+            <LinearLayout
+                android:id="@+id/month_c3"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:padding="1dp">
+                <TextView
+                    android:id="@+id/month_c3_num"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="12sp"
+                    android:text="" />
+                <TextView
+                    android:id="@+id/month_c3_dot"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="9sp"
+                    android:text=""
+                    android:visibility="invisible" />
+            </LinearLayout>
+            <LinearLayout
+                android:id="@+id/month_c4"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:padding="1dp">
+                <TextView
+                    android:id="@+id/month_c4_num"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="12sp"
+                    android:text="" />
+                <TextView
+                    android:id="@+id/month_c4_dot"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="9sp"
+                    android:text=""
+                    android:visibility="invisible" />
+            </LinearLayout>
+            <LinearLayout
+                android:id="@+id/month_c5"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:padding="1dp">
+                <TextView
+                    android:id="@+id/month_c5_num"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="12sp"
+                    android:text="" />
+                <TextView
+                    android:id="@+id/month_c5_dot"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="9sp"
+                    android:text=""
+                    android:visibility="invisible" />
+            </LinearLayout>
+            <LinearLayout
+                android:id="@+id/month_c6"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:padding="1dp">
+                <TextView
+                    android:id="@+id/month_c6_num"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="12sp"
+                    android:text="" />
+                <TextView
+                    android:id="@+id/month_c6_dot"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="9sp"
+                    android:text=""
+                    android:visibility="invisible" />
+            </LinearLayout>
+        </LinearLayout>
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:orientation="horizontal">
+            <LinearLayout
+                android:id="@+id/month_c7"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:padding="1dp">
+                <TextView
+                    android:id="@+id/month_c7_num"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="12sp"
+                    android:text="" />
+                <TextView
+                    android:id="@+id/month_c7_dot"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="9sp"
+                    android:text=""
+                    android:visibility="invisible" />
+            </LinearLayout>
+            <LinearLayout
+                android:id="@+id/month_c8"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:padding="1dp">
+                <TextView
+                    android:id="@+id/month_c8_num"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="12sp"
+                    android:text="" />
+                <TextView
+                    android:id="@+id/month_c8_dot"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="9sp"
+                    android:text=""
+                    android:visibility="invisible" />
+            </LinearLayout>
+            <LinearLayout
+                android:id="@+id/month_c9"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:padding="1dp">
+                <TextView
+                    android:id="@+id/month_c9_num"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="12sp"
+                    android:text="" />
+                <TextView
+                    android:id="@+id/month_c9_dot"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="9sp"
+                    android:text=""
+                    android:visibility="invisible" />
+            </LinearLayout>
+            <LinearLayout
+                android:id="@+id/month_c10"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:padding="1dp">
+                <TextView
+                    android:id="@+id/month_c10_num"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="12sp"
+                    android:text="" />
+                <TextView
+                    android:id="@+id/month_c10_dot"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="9sp"
+                    android:text=""
+                    android:visibility="invisible" />
+            </LinearLayout>
+            <LinearLayout
+                android:id="@+id/month_c11"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:padding="1dp">
+                <TextView
+                    android:id="@+id/month_c11_num"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="12sp"
+                    android:text="" />
+                <TextView
+                    android:id="@+id/month_c11_dot"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="9sp"
+                    android:text=""
+                    android:visibility="invisible" />
+            </LinearLayout>
+            <LinearLayout
+                android:id="@+id/month_c12"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:padding="1dp">
+                <TextView
+                    android:id="@+id/month_c12_num"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="12sp"
+                    android:text="" />
+                <TextView
+                    android:id="@+id/month_c12_dot"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="9sp"
+                    android:text=""
+                    android:visibility="invisible" />
+            </LinearLayout>
+            <LinearLayout
+                android:id="@+id/month_c13"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:padding="1dp">
+                <TextView
+                    android:id="@+id/month_c13_num"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="12sp"
+                    android:text="" />
+                <TextView
+                    android:id="@+id/month_c13_dot"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="9sp"
+                    android:text=""
+                    android:visibility="invisible" />
+            </LinearLayout>
+        </LinearLayout>
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:orientation="horizontal">
+            <LinearLayout
+                android:id="@+id/month_c14"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:padding="1dp">
+                <TextView
+                    android:id="@+id/month_c14_num"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="12sp"
+                    android:text="" />
+                <TextView
+                    android:id="@+id/month_c14_dot"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="9sp"
+                    android:text=""
+                    android:visibility="invisible" />
+            </LinearLayout>
+            <LinearLayout
+                android:id="@+id/month_c15"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:padding="1dp">
+                <TextView
+                    android:id="@+id/month_c15_num"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="12sp"
+                    android:text="" />
+                <TextView
+                    android:id="@+id/month_c15_dot"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="9sp"
+                    android:text=""
+                    android:visibility="invisible" />
+            </LinearLayout>
+            <LinearLayout
+                android:id="@+id/month_c16"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:padding="1dp">
+                <TextView
+                    android:id="@+id/month_c16_num"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="12sp"
+                    android:text="" />
+                <TextView
+                    android:id="@+id/month_c16_dot"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="9sp"
+                    android:text=""
+                    android:visibility="invisible" />
+            </LinearLayout>
+            <LinearLayout
+                android:id="@+id/month_c17"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:padding="1dp">
+                <TextView
+                    android:id="@+id/month_c17_num"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="12sp"
+                    android:text="" />
+                <TextView
+                    android:id="@+id/month_c17_dot"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="9sp"
+                    android:text=""
+                    android:visibility="invisible" />
+            </LinearLayout>
+            <LinearLayout
+                android:id="@+id/month_c18"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:padding="1dp">
+                <TextView
+                    android:id="@+id/month_c18_num"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="12sp"
+                    android:text="" />
+                <TextView
+                    android:id="@+id/month_c18_dot"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="9sp"
+                    android:text=""
+                    android:visibility="invisible" />
+            </LinearLayout>
+            <LinearLayout
+                android:id="@+id/month_c19"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:padding="1dp">
+                <TextView
+                    android:id="@+id/month_c19_num"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="12sp"
+                    android:text="" />
+                <TextView
+                    android:id="@+id/month_c19_dot"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="9sp"
+                    android:text=""
+                    android:visibility="invisible" />
+            </LinearLayout>
+            <LinearLayout
+                android:id="@+id/month_c20"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:padding="1dp">
+                <TextView
+                    android:id="@+id/month_c20_num"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="12sp"
+                    android:text="" />
+                <TextView
+                    android:id="@+id/month_c20_dot"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="9sp"
+                    android:text=""
+                    android:visibility="invisible" />
+            </LinearLayout>
+        </LinearLayout>
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:orientation="horizontal">
+            <LinearLayout
+                android:id="@+id/month_c21"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:padding="1dp">
+                <TextView
+                    android:id="@+id/month_c21_num"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="12sp"
+                    android:text="" />
+                <TextView
+                    android:id="@+id/month_c21_dot"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="9sp"
+                    android:text=""
+                    android:visibility="invisible" />
+            </LinearLayout>
+            <LinearLayout
+                android:id="@+id/month_c22"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:padding="1dp">
+                <TextView
+                    android:id="@+id/month_c22_num"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="12sp"
+                    android:text="" />
+                <TextView
+                    android:id="@+id/month_c22_dot"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="9sp"
+                    android:text=""
+                    android:visibility="invisible" />
+            </LinearLayout>
+            <LinearLayout
+                android:id="@+id/month_c23"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:padding="1dp">
+                <TextView
+                    android:id="@+id/month_c23_num"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="12sp"
+                    android:text="" />
+                <TextView
+                    android:id="@+id/month_c23_dot"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="9sp"
+                    android:text=""
+                    android:visibility="invisible" />
+            </LinearLayout>
+            <LinearLayout
+                android:id="@+id/month_c24"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:padding="1dp">
+                <TextView
+                    android:id="@+id/month_c24_num"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="12sp"
+                    android:text="" />
+                <TextView
+                    android:id="@+id/month_c24_dot"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="9sp"
+                    android:text=""
+                    android:visibility="invisible" />
+            </LinearLayout>
+            <LinearLayout
+                android:id="@+id/month_c25"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:padding="1dp">
+                <TextView
+                    android:id="@+id/month_c25_num"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="12sp"
+                    android:text="" />
+                <TextView
+                    android:id="@+id/month_c25_dot"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="9sp"
+                    android:text=""
+                    android:visibility="invisible" />
+            </LinearLayout>
+            <LinearLayout
+                android:id="@+id/month_c26"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:padding="1dp">
+                <TextView
+                    android:id="@+id/month_c26_num"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="12sp"
+                    android:text="" />
+                <TextView
+                    android:id="@+id/month_c26_dot"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="9sp"
+                    android:text=""
+                    android:visibility="invisible" />
+            </LinearLayout>
+            <LinearLayout
+                android:id="@+id/month_c27"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:padding="1dp">
+                <TextView
+                    android:id="@+id/month_c27_num"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="12sp"
+                    android:text="" />
+                <TextView
+                    android:id="@+id/month_c27_dot"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="9sp"
+                    android:text=""
+                    android:visibility="invisible" />
+            </LinearLayout>
+        </LinearLayout>
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:orientation="horizontal">
+            <LinearLayout
+                android:id="@+id/month_c28"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:padding="1dp">
+                <TextView
+                    android:id="@+id/month_c28_num"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="12sp"
+                    android:text="" />
+                <TextView
+                    android:id="@+id/month_c28_dot"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="9sp"
+                    android:text=""
+                    android:visibility="invisible" />
+            </LinearLayout>
+            <LinearLayout
+                android:id="@+id/month_c29"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:padding="1dp">
+                <TextView
+                    android:id="@+id/month_c29_num"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="12sp"
+                    android:text="" />
+                <TextView
+                    android:id="@+id/month_c29_dot"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="9sp"
+                    android:text=""
+                    android:visibility="invisible" />
+            </LinearLayout>
+            <LinearLayout
+                android:id="@+id/month_c30"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:padding="1dp">
+                <TextView
+                    android:id="@+id/month_c30_num"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="12sp"
+                    android:text="" />
+                <TextView
+                    android:id="@+id/month_c30_dot"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="9sp"
+                    android:text=""
+                    android:visibility="invisible" />
+            </LinearLayout>
+            <LinearLayout
+                android:id="@+id/month_c31"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:padding="1dp">
+                <TextView
+                    android:id="@+id/month_c31_num"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="12sp"
+                    android:text="" />
+                <TextView
+                    android:id="@+id/month_c31_dot"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="9sp"
+                    android:text=""
+                    android:visibility="invisible" />
+            </LinearLayout>
+            <LinearLayout
+                android:id="@+id/month_c32"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:padding="1dp">
+                <TextView
+                    android:id="@+id/month_c32_num"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="12sp"
+                    android:text="" />
+                <TextView
+                    android:id="@+id/month_c32_dot"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="9sp"
+                    android:text=""
+                    android:visibility="invisible" />
+            </LinearLayout>
+            <LinearLayout
+                android:id="@+id/month_c33"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:padding="1dp">
+                <TextView
+                    android:id="@+id/month_c33_num"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="12sp"
+                    android:text="" />
+                <TextView
+                    android:id="@+id/month_c33_dot"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="9sp"
+                    android:text=""
+                    android:visibility="invisible" />
+            </LinearLayout>
+            <LinearLayout
+                android:id="@+id/month_c34"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:padding="1dp">
+                <TextView
+                    android:id="@+id/month_c34_num"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="12sp"
+                    android:text="" />
+                <TextView
+                    android:id="@+id/month_c34_dot"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="9sp"
+                    android:text=""
+                    android:visibility="invisible" />
+            </LinearLayout>
+        </LinearLayout>
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:orientation="horizontal">
+            <LinearLayout
+                android:id="@+id/month_c35"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:padding="1dp">
+                <TextView
+                    android:id="@+id/month_c35_num"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="12sp"
+                    android:text="" />
+                <TextView
+                    android:id="@+id/month_c35_dot"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="9sp"
+                    android:text=""
+                    android:visibility="invisible" />
+            </LinearLayout>
+            <LinearLayout
+                android:id="@+id/month_c36"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:padding="1dp">
+                <TextView
+                    android:id="@+id/month_c36_num"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="12sp"
+                    android:text="" />
+                <TextView
+                    android:id="@+id/month_c36_dot"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="9sp"
+                    android:text=""
+                    android:visibility="invisible" />
+            </LinearLayout>
+            <LinearLayout
+                android:id="@+id/month_c37"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:padding="1dp">
+                <TextView
+                    android:id="@+id/month_c37_num"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="12sp"
+                    android:text="" />
+                <TextView
+                    android:id="@+id/month_c37_dot"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="9sp"
+                    android:text=""
+                    android:visibility="invisible" />
+            </LinearLayout>
+            <LinearLayout
+                android:id="@+id/month_c38"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:padding="1dp">
+                <TextView
+                    android:id="@+id/month_c38_num"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="12sp"
+                    android:text="" />
+                <TextView
+                    android:id="@+id/month_c38_dot"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="9sp"
+                    android:text=""
+                    android:visibility="invisible" />
+            </LinearLayout>
+            <LinearLayout
+                android:id="@+id/month_c39"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:padding="1dp">
+                <TextView
+                    android:id="@+id/month_c39_num"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="12sp"
+                    android:text="" />
+                <TextView
+                    android:id="@+id/month_c39_dot"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="9sp"
+                    android:text=""
+                    android:visibility="invisible" />
+            </LinearLayout>
+            <LinearLayout
+                android:id="@+id/month_c40"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:padding="1dp">
+                <TextView
+                    android:id="@+id/month_c40_num"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="12sp"
+                    android:text="" />
+                <TextView
+                    android:id="@+id/month_c40_dot"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="9sp"
+                    android:text=""
+                    android:visibility="invisible" />
+            </LinearLayout>
+            <LinearLayout
+                android:id="@+id/month_c41"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:padding="1dp">
+                <TextView
+                    android:id="@+id/month_c41_num"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="12sp"
+                    android:text="" />
+                <TextView
+                    android:id="@+id/month_c41_dot"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="9sp"
+                    android:text=""
+                    android:visibility="invisible" />
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/month_widget_mini"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:textSize="13sp"
+        android:visibility="gone"
+        android:text="" />
+</LinearLayout>

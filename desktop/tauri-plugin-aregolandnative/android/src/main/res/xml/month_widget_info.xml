@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Aregoland-Alltag-Widget „Monat" — Provider-Konfiguration (Aufgabe 697).
+  Ein Monats-Raster braucht Fläche; targetCellWidth/Height 4x3 als Start-Größe.
+  Bei zu kleiner Größe zeigt der Provider die kompakte Zusammenfassung statt des
+  Rasters. Auto-Tick 30 Min (Android-Minimum), App pusht bei Änderung.
+-->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+                    android:minWidth="180dp"
+                    android:minHeight="110dp"
+                    android:minResizeWidth="110dp"
+                    android:minResizeHeight="80dp"
+                    android:maxResizeWidth="600dp"
+                    android:maxResizeHeight="600dp"
+                    android:targetCellWidth="4"
+                    android:targetCellHeight="3"
+                    android:updatePeriodMillis="1800000"
+                    android:initialLayout="@layout/month_widget"
+                    android:previewLayout="@layout/month_widget"
+                    android:resizeMode="horizontal|vertical"
+                    android:widgetCategory="home_screen"
+                    android:description="@string/month_widget_description" />

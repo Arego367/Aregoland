@@ -43,6 +43,7 @@ import app.tauri.plugin.Plugin
 import org.json.JSONArray
 import com.google.firebase.messaging.FirebaseMessaging
 import eu.aregoland.plugin.nativebridge.weather.WeatherWidgetProvider
+import eu.aregoland.plugin.nativebridge.day.DayWidgetShared
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -104,6 +105,11 @@ class ReadMediaArgs {
 @InvokeArg
 class WeatherWidgetLocationArgs {
     var locationJson: String? = null
+}
+
+@InvokeArg
+class DayWidgetDataArgs {
+    var dataJson: String? = null
 }
 
 @InvokeArg
@@ -700,6 +706,40 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
             invoke.resolve()
         } catch (t: Throwable) {
             Log.w(TAG, "refreshWeatherWidget failed", t)
+            invoke.reject(t.message ?: t.javaClass.simpleName)
+        }
+    }
+
+    // ── Alltag-Widgets (Aufgabe 697) ─────────────────────────────────────────
+    //
+    // Zwei Homescreen-AppWidgets („Heute" + „Monat", [DayWidgetShared]). Beide
+    // haben keinen Zugriff auf localStorage — die WebView spiegelt einen kompakten
+    // Alltag-Schnappschuss (Termine/Geburtstage/Aufgaben + Monats-Raster + Theme-
+    // Farben) als JSON in app-private SharedPreferences, die Provider rendern von
+    // dort (kein Server — eiserne Regel). setDayWidgetData legt den Schnappschuss
+    // ab (leer/null entfernt ihn), refreshDayWidget stößt ein sofortiges Update an.
+
+    /** Alltag-Schnappschuss (JSON) in SharedPreferences spiegeln; leer/null entfernt ihn. */
+    @Command
+    fun setDayWidgetData(invoke: Invoke) {
+        val args = invoke.parseArgs(DayWidgetDataArgs::class.java)
+        try {
+            DayWidgetShared.save(activity.applicationContext, args.dataJson)
+            invoke.resolve()
+        } catch (t: Throwable) {
+            Log.w(TAG, "setDayWidgetData failed", t)
+            invoke.reject(t.message ?: t.javaClass.simpleName)
+        }
+    }
+
+    /** Sofortiges Refresh aller installierten Alltag-Widgets. */
+    @Command
+    fun refreshDayWidget(invoke: Invoke) {
+        try {
+            DayWidgetShared.requestUpdateAll(activity.applicationContext)
+            invoke.resolve()
+        } catch (t: Throwable) {
+            Log.w(TAG, "refreshDayWidget failed", t)
             invoke.reject(t.message ?: t.javaClass.simpleName)
         }
     }

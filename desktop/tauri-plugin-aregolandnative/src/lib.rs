@@ -90,6 +90,8 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             commands::read_media_item_bytes,
             commands::set_weather_widget_location,
             commands::refresh_weather_widget,
+            commands::set_day_widget_data,
+            commands::refresh_day_widget,
             commands::start_ringtone,
             commands::stop_ringtone,
             commands::set_incoming_caller_name,

@@ -194,6 +194,29 @@ pub(crate) fn refresh_weather_widget<R: Runtime>(app: AppHandle<R>) -> Result<()
     app.aregolandnative().refresh_weather_widget()
 }
 
+// ── Alltag-Widgets (Aufgabe 697) ─────────────────────────────────────────────
+//
+// Zwei Homescreen-AppWidgets („Heute" + „Monat") über die Tauri-Brücke. Das
+// Frontend rechnet einen Alltag-Schnappschuss (Termine/Geburtstage/Aufgaben +
+// Monats-Raster + aufgelöste Theme-Farben) aus localStorage und spiegelt ihn als
+// JSON in app-private SharedPreferences; die Provider rendern von dort (kein
+// Server — eiserne Regel). Tauri übersetzt {dataJson} -> data_json. Desktop -> No-Op.
+
+/// Spiegelt den Alltag-Schnappschuss (JSON) in SharedPreferences; leerer String entfernt ihn.
+#[tauri::command]
+pub(crate) fn set_day_widget_data<R: Runtime>(
+    app: AppHandle<R>,
+    data_json: String,
+) -> Result<()> {
+    app.aregolandnative().set_day_widget_data(data_json)
+}
+
+/// Stößt ein sofortiges Update aller installierten Alltag-Widgets an.
+#[tauri::command]
+pub(crate) fn refresh_day_widget<R: Runtime>(app: AppHandle<R>) -> Result<()> {
+    app.aregolandnative().refresh_day_widget()
+}
+
 // ── Anruf (Aufgabe 497s) ──────────────────────────────────────────────────────
 //
 // Kernstück: Anruf in der Tauri-Android-Hülle genau wie in der alten Kotlin-Hülle

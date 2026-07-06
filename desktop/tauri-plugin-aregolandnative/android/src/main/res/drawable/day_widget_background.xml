@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Alltag-Widget-Hintergrund: abgerundetes Rechteck (Aufgabe 697). Nur der
+  Fallback-/Vorschau-Look; zur Laufzeit setzt der Provider die echte Theme-
+  Hintergrundfarbe per setInt(root,"setBackgroundColor",…). RemoteViews
+  unterstützen <shape>-Drawables (kein Vektor, kein State-List).
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+       android:shape="rectangle">
+    <solid android:color="@color/day_widget_fallback_bg" />
+    <corners android:radius="20dp" />
+</shape>

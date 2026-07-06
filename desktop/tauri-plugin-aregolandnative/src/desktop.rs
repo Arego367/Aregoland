@@ -138,6 +138,16 @@ impl<R: Runtime> AregolandNative<R> {
         Ok(())
     }
 
+    // Alltag-Widgets gibt es nur auf Android (Homescreen-AppWidgets). Auf Desktop
+    // No-Op — das Frontend prüft vorher hasTauriAndroidShell().
+    pub fn set_day_widget_data(&self, _data_json: String) -> crate::Result<()> {
+        Ok(())
+    }
+
+    pub fn refresh_day_widget(&self) -> crate::Result<()> {
+        Ok(())
+    }
+
     // Anruf gibt es nur auf Android (Klingelton/Sperrbildschirm/FCM). Auf Desktop
     // No-Op — das Frontend ruft diese Befehle nie auf (es prüft vorher
     // hasTauriAndroidShell()). Die Stubs müssen nur sauber kompilieren.

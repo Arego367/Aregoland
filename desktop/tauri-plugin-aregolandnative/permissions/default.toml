@@ -28,6 +28,8 @@ permissions = [
     "allow-read-media-item-bytes",
     "allow-set-weather-widget-location",
     "allow-refresh-weather-widget",
+    "allow-set-day-widget-data",
+    "allow-refresh-day-widget",
     "allow-start-ringtone",
     "allow-stop-ringtone",
     "allow-set-incoming-caller-name",
