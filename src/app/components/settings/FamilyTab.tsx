@@ -800,8 +800,13 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
         for (const d of groupDevices) {
           const childKey = d.public_key_jwk ?? getChildPublicKey(d.child_id);
           if (!childKey) continue;
-          const payloadEncrypted = await encryptGuardianSettingPayload(d.child_id, childKey, String(level));
           const ts = new Date().toISOString();
+          // 694: Der FSK-Auftrag trägt seinen Setz-Zeitstempel im E2E-Payload mit
+          // (JSON {level, ts}), damit das Kind einen veralteten, nie quittierten
+          // Auftrag erkennt und einen neueren/EUDI-verbürgten Zustand nicht mehr
+          // herunterstufen lässt (isStaleGuardianFsk). Server-`fsk_level` bleibt die
+          // blanke Stufe.
+          const payloadEncrypted = await encryptGuardianSettingPayload(d.child_id, childKey, JSON.stringify({ level, ts }));
           const sig = await signData(getSigningKey(identity), d.child_id + 'fsk' + ts);
           const resp = await fetch('/child-settings/update', {
             method: 'POST',

@@ -67,12 +67,46 @@ export function applyAccountFsk(level: number): boolean {
   const updated: FskStatus = {
     level: level as FskLevel,
     verified: true,
-    verifiedAt: current?.verifiedAt ?? new Date().toISOString(),
+    // 694: Diese Zeile wird nur bei einer ECHTEN Hochstufung erreicht (der `>=`-
+    // Guard oben verwirft alles Nicht-Höhere). Darum markiert verifiedAt den
+    // Zeitpunkt, an dem DIESE höhere Stufe erreicht wurde — nicht den einer
+    // früheren, niedrigeren Stufe. Der Stale-Auftrag-Schutz (isStaleGuardianFsk)
+    // vergleicht einen alten Verwalter-Auftrag gegen genau diesen Zeitpunkt.
+    verifiedAt: new Date().toISOString(),
     method: current?.method ?? "eudi",
     eudiHash: current?.eudiHash ?? null,
   };
   saveFsk(updated);
   return true;
+}
+
+/**
+ * Stale-Auftrag-Schutz (Aufgabe 694). Ein vom Verwalter gehaltener FSK-Auftrag
+ * (0/6) wird über die Hold-und-Pull-Outbox notfalls erst viel später zugestellt.
+ * Ein SOLCHER veralteter Auftrag darf einen inzwischen erreichten NEUEREN Zustand
+ * — vor allem einen EUDI-verbürgten Wert (12/16/18) — NICHT wieder herunterstufen.
+ * Konflikt nach jüngstem Änderungs-Zeitstempel (analog Geräte-Abgleich): der
+ * Auftrag ist stale, wenn er (a) die Stufe SENKEN würde UND (b) sein Setz-
+ * Zeitstempel VOR dem des aktuellen FSK-Zustands (verifiedAt) liegt. Fehlt ein
+ * Zeitstempel (alt/in-flight-Auftrag) oder senkt der Auftrag nicht, gilt er nie
+ * als stale — Rückfall auf das bisherige Verhalten.
+ *
+ * NICHT gesperrt: ein FRISCHER Auftrag (Zeitstempel NACH dem aktuellen Zustand),
+ * der einen EUDI-Wert senken würde. Ob ein Verwalter ein verbürgtes Kind aktiv
+ * herunterstufen darf, ist eine offene Produktentscheidung (694, an: ceo).
+ */
+export function isStaleGuardianFsk(
+  current: FskStatus | null,
+  orderLevel: number,
+  orderTs: string | null | undefined,
+): boolean {
+  if (!current || !orderTs) return false;
+  if (orderLevel >= current.level) return false; // kein Downgrade → nie stale
+  if (!current.verifiedAt) return false; // kein Zeitanker am aktuellen Zustand
+  const orderMs = Date.parse(orderTs);
+  const stateMs = Date.parse(current.verifiedAt);
+  if (!Number.isFinite(orderMs) || !Number.isFinite(stateMs)) return false;
+  return orderMs < stateMs;
 }
 
 /**

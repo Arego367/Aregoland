@@ -11,7 +11,7 @@ import i18n from "@/i18n/i18n";
 import { saveVisibleSpaceIds, loadVisibleSpaceIds } from "@/app/lib/calendar-proposals";
 import { LANGUAGE_CODES } from "@/app/lib/languages";
 import { decryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
-import { applyGuardianFsk, loadFsk } from "@/app/auth/fsk";
+import { applyGuardianFsk, loadFsk, isStaleGuardianFsk } from "@/app/auth/fsk";
 import {
   saveGuardianQuietHours,
   loadGuardianQuietHours,
@@ -165,9 +165,20 @@ export function applyGuardianSetting(kategorie: string, payload: string): Guardi
         // Aufgabe 369: Der Verwalter setzt FSK 0 oder 6 fürs Kind (ohne EUDI).
         // Nur diese beiden Stufen sind über diesen Weg erlaubt — 12/16/18 laufen
         // über EUDI. FSK 6 entsperrt die sozialen Bereiche, FSK 0 ist dicht.
-        const level = (payload ?? "").trim();
-        if (level !== "0" && level !== "6") return NOT_APPLIED;
-        const nextLevel = level === "6" ? 6 : 0;
+        // 694: Der Auftrag trägt jetzt seinen Setz-Zeitstempel im Payload
+        // (JSON {level, ts}); ältere/in-flight-Aufträge kommen noch als blanke
+        // Stufe ("0"/"6") ohne Zeitstempel.
+        const order = parseGuardianFskPayload(payload);
+        if (!order) return NOT_APPLIED;
+        const nextLevel = order.level;
+        // 694 Stale-Auftrag-Schutz: Ein veralteter, nie quittierter Auftrag darf
+        // einen neueren/EUDI-verbürgten Zustand nicht mehr herunterstufen. Er wird
+        // NICHT angewendet (FSK bleibt unangetastet, kein Toast), aber trotzdem als
+        // `applied` quittiert — damit der Verwalter die veraltete gehaltene
+        // Zustellung löscht und nicht endlos nachliefert.
+        if (isStaleGuardianFsk(loadFsk(), nextLevel, order.ts)) {
+          return { applied: true, changed: false };
+        }
         // Forgejo #51: Ob sich WIRKLICH etwas geändert hat, wird gegen den ZULETZT
         // vom Verwalter zugestellten FSK-Wert geprüft — NICHT gegen den live
         // gespeicherten FSK-Status. Grund: Während eines Anrufs flappt die geteilte
@@ -205,6 +216,27 @@ export function applyGuardianSetting(kategorie: string, payload: string): Guardi
     }
   } catch {
     return NOT_APPLIED;
+  }
+}
+
+/**
+ * 694: FSK-Auftrag-Payload lesen. Neuer Verwalter-Auftrag: JSON `{level, ts}` mit
+ * dem Setz-Zeitstempel für den Stale-Schutz. Alt/in-flight: blanke Stufe "0"/"6"
+ * ohne Zeitstempel. Nur 0/6 sind über diesen Weg erlaubt (12/16/18 laufen über
+ * EUDI). Ungültiges → null.
+ */
+function parseGuardianFskPayload(payload: string): { level: 0 | 6; ts?: string } | null {
+  const raw = (payload ?? "").trim();
+  if (raw === "0" || raw === "6") return { level: raw === "6" ? 6 : 0 };
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") return null;
+    const lvl = String((parsed as { level?: unknown }).level ?? "").trim();
+    if (lvl !== "0" && lvl !== "6") return null;
+    const tsRaw = (parsed as { ts?: unknown }).ts;
+    return { level: lvl === "6" ? 6 : 0, ts: typeof tsRaw === "string" ? tsRaw : undefined };
+  } catch {
+    return null;
   }
 }
 
