@@ -13,7 +13,7 @@
 
 import type { CalendarEvent, CalendarBirthday, Task } from '@/app/types';
 import { loadCalendarEvents } from '@/app/lib/calendar-events-store';
-import { loadTasks, getOpenTasksForToday } from '@/app/lib/tasks';
+import { loadTasks, loadTaskLists, getOpenTasksForToday } from '@/app/lib/tasks';
 import { expandRecurrence } from '@/app/lib/rrule';
 import {
   getMonthGrid,
@@ -224,15 +224,21 @@ function birthdaysForDay(birthdays: CalendarBirthday[], iso: string): CalendarBi
 // ── Schnappschuss bauen ───────────────────────────────────────────────────────
 
 interface WidgetItem {
-  kind: 'event' | 'birthday' | 'task' | 'list';
+  // `header` ist eine Abschnitts-Überschrift („Termine"/„Aufgaben"/Listen-Name),
+  // damit das Widget die Sektionen der App-Tagesansicht abbildet statt alles in
+  // eine flache Liste zu werfen (Forgejo #58). `role` färbt die Überschrift in
+  // die Kategorie-Farbe (Termin/Aufgabe/Liste).
+  kind: 'event' | 'birthday' | 'task' | 'list' | 'header';
   lead?: string;
   title: string;
+  role?: 'event' | 'task' | 'list';
 }
 
 function buildSnapshot(): string {
   const events = loadCalendarEvents();
   const birthdays = readBirthdays();
   const allTasks = loadTasks();
+  const taskLists = loadTaskLists();
   const config = loadDaysConfig();
   const filter: DayWidgetFilter = loadDayWidgetFilter();
 
@@ -247,26 +253,69 @@ function buildSnapshot(): string {
     const iso = toDateStr(d);
     // Nur für HEUTE vergangene Termine ausblenden (Forgejo #58).
     const hidePastBeforeMin = iso === todayIso ? nowMin : null;
+    // Nach Abschnitten gruppiert wie die App-Tagesansicht (5.37): erst „Termine"
+    // (mit Geburtstagen), dann „Aufgaben" (freistehend), dann je Liste ein
+    // eigener Abschnitt mit dem Listen-Namen. Jeder nicht-leere Abschnitt bekommt
+    // eine Überschrift-Zeile, damit Termin/Aufgabe/Liste klar getrennt sind
+    // statt alles in eine flache Liste zu kippen (Forgejo #58).
     const items: WidgetItem[] = [];
+
     if (filter.events) {
-      for (const ev of eventsForDay(events, iso, hidePastBeforeMin)) {
-        items.push({
-          kind: 'event',
-          lead: ev.duration === 'allday' ? '' : ev.startTime,
-          title: ev.title,
-        });
-      }
-      for (const b of birthdaysForDay(birthdays, iso)) {
-        items.push({ kind: 'birthday', title: b.name });
+      const evs = eventsForDay(events, iso, hidePastBeforeMin);
+      const bdays = birthdaysForDay(birthdays, iso);
+      if (evs.length > 0 || bdays.length > 0) {
+        items.push({ kind: 'header', title: 'Termine', role: 'event' });
+        for (const ev of evs) {
+          items.push({
+            kind: 'event',
+            lead: ev.duration === 'allday' ? '' : ev.startTime,
+            title: ev.title,
+          });
+        }
+        for (const b of bdays) items.push({ kind: 'birthday', title: b.name });
       }
     }
-    for (const t of tasksForDay(iso, todayIso, allTasks)) {
-      // Listen-Aufgaben (mit `listId`) und freistehende Aufgaben getrennt
-      // schaltbar — der Nutzer wählt, was das Widget zeigt (Forgejo #58).
-      const isList = !!t.listId;
-      if (isList ? !filter.lists : !filter.tasks) continue;
-      items.push({ kind: isList ? 'list' : 'task', title: t.title });
+
+    // Aufgaben/Listen einmal für den Tag holen, dann trennen. Listen-Aufgaben
+    // (mit `listId`) und freistehende Aufgaben sind getrennt schaltbar.
+    const dayTasks = tasksForDay(iso, todayIso, allTasks);
+    if (filter.tasks) {
+      const free = dayTasks.filter((t) => !t.listId);
+      if (free.length > 0) {
+        items.push({ kind: 'header', title: 'Aufgaben', role: 'task' });
+        for (const t of free) items.push({ kind: 'task', title: t.title });
+      }
     }
+    if (filter.lists) {
+      const byList = new Map<string, Task[]>();
+      for (const t of dayTasks) {
+        if (!t.listId) continue;
+        const bucket = byList.get(t.listId);
+        if (bucket) bucket.push(t);
+        else byList.set(t.listId, [t]);
+      }
+      // In stabiler Listen-Reihenfolge (loadTaskLists), je Liste ein Abschnitt.
+      const covered = new Set<string>();
+      for (const l of taskLists) {
+        const ts = byList.get(l.id);
+        if (!ts || ts.length === 0) continue;
+        covered.add(l.id);
+        items.push({ kind: 'header', title: l.title, role: 'list' });
+        for (const t of ts) items.push({ kind: 'list', title: t.title });
+      }
+      // Auffang: Aufgaben mit einer `listId`, deren Liste (noch) nicht in
+      // loadTaskLists steht (Sync-Race, gerade gelöschte Liste) — sammeln unter
+      // einem generischen „Listen"-Abschnitt statt sie stumm fallenzulassen.
+      const orphaned: Task[] = [];
+      for (const [listId, ts] of byList) {
+        if (!covered.has(listId)) orphaned.push(...ts);
+      }
+      if (orphaned.length > 0) {
+        items.push({ kind: 'header', title: 'Listen', role: 'list' });
+        for (const t of orphaned) items.push({ kind: 'list', title: t.title });
+      }
+    }
+
     return { date: iso, dayLabel: dayLabel(d), items };
   });
 

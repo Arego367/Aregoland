@@ -5,7 +5,12 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.graphics.Color
+import android.graphics.Typeface
 import android.os.Bundle
+import android.text.SpannableString
+import android.text.Spannable
+import android.text.style.StyleSpan
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import eu.aregoland.plugin.nativebridge.R
@@ -55,13 +60,23 @@ class DayWidgetProvider : AppWidgetProvider() {
             R.id.day_row_8_main, R.id.day_row_9_main,
         )
 
-        /** Eine vorbereitete Zeile: Führungstext (Zeit/Symbol) + Haupttext + Farben. */
+        /** Eine vorbereitete Zeile: Führungstext (Zeit/Symbol) + Haupttext + Farben.
+         *  `isHeader` = Abschnitts-Überschrift („Termine"/„Aufgaben"/Listen-Name bzw.
+         *  Tages-Kopf): bündig links (ohne Führungsspalte), fett, etwas Abstand nach
+         *  oben — bildet die Sektionen der App-Tagesansicht ab (Forgejo #58). */
         private data class Row(
             val lead: String,
             val leadColor: Int,
             val main: String,
             val mainColor: Int,
+            val isHeader: Boolean = false,
         )
+
+        private fun boldText(s: String): CharSequence {
+            val sp = SpannableString(s)
+            sp.setSpan(StyleSpan(Typeface.BOLD), 0, s.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+            return sp
+        }
 
         fun requestUpdate(context: Context) {
             val ctx = context.applicationContext
@@ -123,7 +138,7 @@ class DayWidgetProvider : AppWidgetProvider() {
                 val day = days.optJSONObject(di) ?: continue
                 if (di > 0) {
                     val isToday = day.optString("date") == today
-                    flat.add(Row("", accent, day.optString("dayLabel", ""), if (isToday) accent else text))
+                    flat.add(Row("", accent, day.optString("dayLabel", ""), if (isToday) accent else text, isHeader = true))
                 }
                 val items = day.optJSONArray("items") ?: JSONArray()
                 for (ii in 0 until items.length()) {
@@ -139,15 +154,33 @@ class DayWidgetProvider : AppWidgetProvider() {
                 views.setViewVisibility(R.id.day_widget_empty, View.GONE)
             }
 
-            val shown = flat.size.coerceAtMost(maxRows)
+            var shown = flat.size.coerceAtMost(maxRows)
+            // Nicht auf einer nackten Überschrift enden (deren Einträge abgeschnitten
+            // wären) — dann lieber ganz in den „+N mehr"-Überlauf schieben.
+            if (shown in 1..flat.size && flat[shown - 1].isHeader) shown--
+
+            val headerTopPx = (6f * context.resources.displayMetrics.density).toInt()
             for (i in 0 until ROW_COUNT) {
                 if (i < shown) {
                     val r = flat[i]
                     views.setViewVisibility(ROWS[i], View.VISIBLE)
-                    views.setTextViewText(ROW_LEAD[i], r.lead)
-                    views.setTextColor(ROW_LEAD[i], r.leadColor)
-                    views.setTextViewText(ROW_MAIN[i], r.main)
-                    views.setTextColor(ROW_MAIN[i], r.mainColor)
+                    if (r.isHeader) {
+                        // Bündig links (Führungsspalte weg), fett, etwas größer, mit
+                        // Abstand nach oben zur Gruppen-Trennung — wie App-Sektion.
+                        views.setViewVisibility(ROW_LEAD[i], View.GONE)
+                        views.setTextViewText(ROW_MAIN[i], boldText(r.main))
+                        views.setTextColor(ROW_MAIN[i], r.mainColor)
+                        views.setTextViewTextSize(ROW_MAIN[i], TypedValue.COMPLEX_UNIT_SP, 14f)
+                        views.setViewPadding(ROWS[i], 0, if (i == 0) 0 else headerTopPx, 0, 0)
+                    } else {
+                        views.setViewVisibility(ROW_LEAD[i], View.VISIBLE)
+                        views.setTextViewText(ROW_LEAD[i], r.lead)
+                        views.setTextColor(ROW_LEAD[i], r.leadColor)
+                        views.setTextViewText(ROW_MAIN[i], r.main)
+                        views.setTextColor(ROW_MAIN[i], r.mainColor)
+                        views.setTextViewTextSize(ROW_MAIN[i], TypedValue.COMPLEX_UNIT_SP, 13f)
+                        views.setViewPadding(ROWS[i], 0, 0, 0, 0)
+                    }
                 } else {
                     views.setViewVisibility(ROWS[i], View.GONE)
                 }
@@ -181,6 +214,15 @@ class DayWidgetProvider : AppWidgetProvider() {
             listCol: Int,
             bdayCol: Int,
         ): Row = when (it.optString("kind")) {
+            "header" -> {
+                // Abschnitts-Überschrift in der Kategorie-Farbe (Forgejo #58).
+                val col = when (it.optString("role")) {
+                    "task" -> taskCol
+                    "list" -> listCol
+                    else -> eventCol
+                }
+                Row("", col, it.optString("title"), col, isHeader = true)
+            }
             "birthday" -> Row("🎂", bdayCol, it.optString("title"), text)
             "task" -> Row("○", taskCol, it.optString("title"), text)
             "list" -> Row("≡", listCol, it.optString("title"), text)
