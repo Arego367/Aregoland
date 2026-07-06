@@ -23,6 +23,16 @@
  * noch nie selbst gesprochen haben, werden weiter über die einzelne Behauptung
  * zusammengeführt (538o bleibt).
  *
+ * Konto-Schlüssel-Hebel (693, aus 691c): Zwei Kontakte, die an denselben gebundenen
+ * öffentlichen KONTO-Schlüssel (635-TOFU, `StoredContact.accountKeyJwk`) gebunden sind,
+ * sind BEWEISBAR dieselbe Person — der Anker wird nur nach Besitz-Nachweis (mit dem
+ * Konto-Schlüssel signierte Geräte-Liste) bzw. authentisch im Koppel-Payload gebunden.
+ * Solche Kontakte werden direkt zusammengeführt, UNABHÄNGIG vom Geräte-Listen-Abgleich.
+ * Das schließt die selbst-heilende Rest-Kante aus 691 sofort (zwei Geräte derselben
+ * Person beide direkte Kontakte + per LWW veraltete geteilte Liste → Person kurz
+ * doppelt). Kein Sicherheits-Kompromiss: der TOFU-Anker ist ein stärkerer Beweis als
+ * der Listen-Abgleich, nicht schwächer.
+ *
  * Kanonische Personen-ID: stabiler Vertreter der Gruppe — das als Hauptgerät
  * markierte Gerät, sonst die lexikografisch kleinste Geräte-ID. Rein aus lokalen
  * Daten abgeleitet, keine Migration, kein Server (EISERNE REGEL: die Geräte-Listen
@@ -30,6 +40,38 @@
  */
 
 import { getAllContactRosters } from "@/app/lib/contact-device-rosters";
+
+/**
+ * Kontakt-Store-Schlüssel (Spiegel von `CONTACTS_KEY` in {@link contacts}). Direkt
+ * gelesen — so bleibt der Personen-Index ein reiner localStorage-Ableiter ohne den
+ * schweren device-sync-Abhängigkeitsbaum von `contacts.ts` (leichtgewichtig testbar).
+ */
+const CONTACTS_STORE_KEY = "aregoland_contacts";
+
+/**
+ * Kanonischer Vergleichs-String eines öffentlichen Konto-Schlüssels (nur die
+ * fachlichen ECDSA-P-256-Felder, feste Reihenfolge) — spiegelt `canonicalPublicJwk`
+ * in {@link account-key} (dieselbe TOFU-Bindungs-Form). Leer, wenn kein Schlüssel.
+ */
+function accountKeyGroupKey(jwk: unknown): string {
+  const k = jwk as { kty?: string; crv?: string; x?: string; y?: string } | null;
+  if (!k || !k.x || !k.y) return "";
+  return JSON.stringify({ kty: k.kty, crv: k.crv, x: k.x, y: k.y });
+}
+
+/** Kontakte mit gebundenem Konto-Schlüssel aus dem localStorage lesen (deviceId + Anker). */
+function readContactAccountKeys(): Array<{ deviceId: string; accountKeyJwk: unknown }> {
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem(CONTACTS_STORE_KEY) ?? "[]");
+    if (!Array.isArray(raw)) return [];
+    return raw
+      .filter((c): c is { deviceId: string; accountKeyJwk: unknown } =>
+        !!c && typeof c.deviceId === "string" && !!c.accountKeyJwk)
+      .map((c) => ({ deviceId: c.deviceId, accountKeyJwk: c.accountKeyJwk }));
+  } catch {
+    return [];
+  }
+}
 
 export interface PersonDevice {
   deviceId: string;
@@ -113,6 +155,25 @@ export function buildPersonIndex(): PersonIndex {
       if (d.isMain === true) mainIds.add(dev);
       union(known, dev);
     }
+  }
+
+  // 693 (Konto-Schlüssel-Hebel, aus 691c): Kontakte, die an denselben gebundenen
+  // öffentlichen Konto-Schlüssel (635-TOFU) gebunden sind, sind beweisbar dieselbe
+  // Person → direkt zusammenführen, unabhängig vom Geräte-Listen-Abgleich. Der Anker
+  // wird nur nach Besitz-Nachweis gebunden (mit dem Konto-Schlüssel signierte Liste)
+  // — gleicher Schlüssel bei zwei Kontakten ⇒ selber privater Schlüssel ⇒ selbe
+  // Person. Schließt die selbst-heilende Rest-Kante aus 691 sofort (Geräte kurz
+  // doppelt, bis der Roster-Abgleich nachzieht). Läuft ohne das Hebel-2-Veto: der
+  // TOFU-Anker ist der stärkere Beweis, der die Roster-Behauptung nicht braucht.
+  const byAccountKey = new Map<string, string[]>();
+  for (const c of readContactAccountKeys()) {
+    const key = accountKeyGroupKey(c.accountKeyJwk);
+    if (!key) continue;
+    const arr = byAccountKey.get(key);
+    if (arr) arr.push(c.deviceId); else byAccountKey.set(key, [c.deviceId]);
+  }
+  for (const ids of byAccountKey.values()) {
+    for (let i = 1; i < ids.length; i++) union(ids[0], ids[i]);
   }
 
   // Gruppen materialisieren: Wurzel → alle Mitglieder.
