@@ -20,6 +20,8 @@
  * (bewusster Trade-off, siehe Aufgabe 370).
  */
 
+import { clampFutureMs } from "@/app/lib/device-sync-clock";
+
 const TOMBSTONES_KEY = "aregoland_sync_tombstones";
 
 /** Notizen pro Eintrag: ID → Lösch-Zeitpunkt (Epoch ms). */
@@ -138,8 +140,13 @@ export function mergeTombstones(incoming: TombstoneBundle | undefined): Tombston
     if (!set || typeof set !== "object") continue;
     const local = (bundle[pot] ??= {});
     for (const [id, atRaw] of Object.entries(set)) {
-      const at = Number(atRaw);
-      if (!Number.isFinite(at)) continue;
+      const raw = Number(atRaw);
+      if (!Number.isFinite(raw)) continue;
+      // 710e: Lösch-Notizen reisen als reine Epoch-Zahlen (nicht als `ts`-String,
+      // den die zentrale Klemme in device-sync.ts fasst). Ein weit-in-der-Zukunft-
+      // Tombstone würde sonst dauerhaft jede legitime Wiederanlage als „Resurrection"
+      // unterdrücken → hier ebenfalls auf die Empfangszeit klemmen.
+      const at = clampFutureMs(raw);
       if (!(local[id] >= at)) {
         local[id] = at;
         (effective[pot] ??= {})[id] = at;

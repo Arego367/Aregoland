@@ -120,6 +120,7 @@ import type {
 import type { ChildProfileEntry } from "@/app/lib/guardian-children";
 import type { GuardianAuditDetail } from "@/app/lib/guardian-audit-local";
 import type { TombstoneBundle } from "@/app/lib/device-sync-tombstones";
+import { clampFutureTimestamps } from "@/app/lib/device-sync-clock";
 import type { StoredMessage } from "@/app/lib/chats";
 import type {
   CloudIndexKind,
@@ -969,6 +970,7 @@ class DeviceSyncManager {
     this.clearStartRetry();
     if (this.healTimer) { clearInterval(this.healTimer); this.healTimer = null; }
     if (this.mesh) { this.mesh.stop(); this.mesh = null; }
+    this.unwireLifecycle();
   }
 
   // ── Lifecycle: Reconnect + Weckruf beim Vordergrund/Online (483g) ────────────
@@ -981,6 +983,24 @@ class DeviceSyncManager {
     window.addEventListener("online", this.onOnline);
     navigator.serviceWorker?.addEventListener("message", this.onSwMessage);
     window.addEventListener("aregolandnative:push-wakeup", this.onNativeWakeup);
+  }
+
+  /**
+   * 710f: Gegenstück zu `wireLifecycle` — beim `stop()` die Listener wieder
+   * abmelden. Die Handler sind stabile Klassen-Felder (Pfeilfunktionen), also
+   * greift `removeEventListener` sauber. Sonst bliebe ein gestoppter Manager an
+   * `focus`/`online`/Weckruf hängen und würde sich über `nudge()` selbst neu
+   * starten (u.a. beim Geheimnis-Rotations-Ablauf `stopDeviceSync()` vor der
+   * Neukopplung).
+   */
+  private unwireLifecycle(): void {
+    if (!this.lifecycleWired || typeof window === "undefined") return;
+    this.lifecycleWired = false;
+    document.removeEventListener("visibilitychange", this.onResume);
+    window.removeEventListener("focus", this.onResume);
+    window.removeEventListener("online", this.onOnline);
+    navigator.serviceWorker?.removeEventListener("message", this.onSwMessage);
+    window.removeEventListener("aregolandnative:push-wakeup", this.onNativeWakeup);
   }
 
   /**
@@ -1263,6 +1283,10 @@ class DeviceSyncManager {
       return;
     }
     this.noteDecryptSuccess(env.sender);
+    // 710e: Zukunfts-Zeitstempel eines Geschwister-Geräts mit falsch gestellter
+    // Uhr auf die Empfangszeit klemmen, BEVOR die Domänen-Handler (LWW-Merge)
+    // sie sehen — sonst gewänne ein weit-in-der-Zukunft-Gerät dauerhaft.
+    clampFutureTimestamps(event);
     logDiag('sync', 'received', `kind=${event.type} from=${diagShortId(env.sender)}`); // 564b: nur Ereignis-Art
     // 607g (Befund 2): Erst-Abgleich erledigt, sobald irgendein Schnappschuss kam.
     if (isSnapshotEvent(event)) this.markInitialSnapshotReceived();
