@@ -42,6 +42,37 @@ function groupEventKey(evt: P2PGroupEvent): string {
   }
 }
 
+/**
+ * Ob ein bereits wartender Eintrag `q` durch das frischere Event `evt`
+ * überholt ist und aus der Queue muss. Eine Stelle für beide Pfade: das Queuen
+ * eines neuen Events ({@link addGroupEventPending}) und das Aufräumen nach
+ * erfolgreicher Live-Zustellung ({@link clearSupersededGroupEventPending}) —
+ * in beiden Fällen ist `evt` das frischere und verdrängt Älteres.
+ *
+ * - gleiche Event-Art (+ Mitglied) → reines Dedupe.
+ * - `peerDeviceId` (nur beim Queuen bekannt) und `evt` entfernt genau diesen
+ *   Room-Peer → seine ganze Gruppen-Historie ist hinfällig.
+ * - `group_announce` trägt den vollen aktuellen Gruppen-Stand (Meta +
+ *   Mitgliederliste) → verdrängt ALLE älteren Events dieser Gruppe.
+ * - Mitglieds-Event (added/removed) → verdrängt das Gegen-Event desselben
+ *   Mitglieds (added↔removed), damit die Queue nicht einen veralteten Stand
+ *   nachspielt.
+ */
+function isSuperseded(q: PendingGroupEvent, evt: P2PGroupEvent, peerDeviceId?: string): boolean {
+  if (q.key === groupEventKey(evt)) return true;
+  if (q.evt.groupId !== evt.groupId) return false;
+  if (peerDeviceId && evt.action === 'member_removed' && evt.memberDeviceId === peerDeviceId) return true;
+  if (evt.action === 'group_announce') return true;
+  const memberId = evt.action === 'member_added' ? evt.member?.deviceId
+    : evt.action === 'member_removed' ? evt.memberDeviceId
+    : undefined;
+  if (memberId) {
+    if (q.evt.action === 'member_added' && q.evt.member?.deviceId === memberId) return true;
+    if (q.evt.action === 'member_removed' && q.evt.memberDeviceId === memberId) return true;
+  }
+  return false;
+}
+
 /** Alte Einladungs-Outbox (Schlüssel-Format ist kompatibel) einmalig umziehen. */
 let migrated = false;
 function ensureMigrated(): void {
@@ -70,18 +101,20 @@ export function loadGroupEventPending(roomId: string): PendingGroupEvent[] {
 
 /**
  * Event für einen nicht erreichten Peer parken. `peerDeviceId` ist das Gerät
- * hinter `roomId`: Wird genau dieser Peer aus der Gruppe entfernt, sind alle
- * älteren wartenden Events dieser Gruppe für ihn hinfällig und fliegen raus —
- * ein nie zugestelltes `group_announce` z.B. würde ihm sonst erst eine Gruppe
- * anlegen, aus der ihn das nachfolgende `member_removed` gleich wieder wirft.
+ * hinter `roomId`. Das neue Event ist das frischere: alle älteren wartenden
+ * Einträge, die es überholt (siehe {@link isSuperseded}), fliegen raus, bevor
+ * es ans Queue-Ende rückt — u.a.:
+ * - wird genau dieser Room-Peer entfernt, ist seine ganze Gruppen-Historie
+ *   hinfällig (ein nie zugestelltes `group_announce` würde ihm sonst erst eine
+ *   Gruppe anlegen, aus der ihn das `member_removed` gleich wieder wirft);
+ * - ein neues `group_announce`/`member_added` räumt ein älteres gequeutes
+ *   `member_removed` desselben Mitglieds (Rauswurf + sofortiges Wieder-
+ *   Hinzufügen, während der Peer offline ist), damit die Queue nicht erst den
+ *   veralteten Rauswurf nachspielt.
  */
 export function addGroupEventPending(roomId: string, peerDeviceId: string, evt: P2PGroupEvent): void {
-  const key = groupEventKey(evt);
-  const terminalForPeer = evt.action === 'member_removed' && evt.memberDeviceId === peerDeviceId;
-  const queue = loadGroupEventPending(roomId).filter(
-    (q) => q.key !== key && !(terminalForPeer && q.evt.groupId === evt.groupId),
-  );
-  queue.push({ key, evt });
+  const queue = loadGroupEventPending(roomId).filter((q) => !isSuperseded(q, evt, peerDeviceId));
+  queue.push({ key: groupEventKey(evt), evt });
   try { localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(queue)); } catch { /* quota */ }
 }
 
@@ -100,20 +133,8 @@ export function addGroupEventPending(roomId: string, peerDeviceId: string, evt: 
  * gerade zugestellte.
  */
 export function clearSupersededGroupEventPending(roomId: string, evt: P2PGroupEvent): void {
-  const key = groupEventKey(evt);
-  const memberId = evt.action === 'member_added' ? evt.member?.deviceId
-    : evt.action === 'member_removed' ? evt.memberDeviceId
-    : undefined;
   const queue = loadGroupEventPending(roomId);
-  const remaining = queue.filter((q) => {
-    if (q.key === key) return false;
-    if (evt.action === 'group_announce' && q.evt.groupId === evt.groupId) return false;
-    if (memberId && q.evt.groupId === evt.groupId) {
-      if (q.evt.action === 'member_added' && q.evt.member?.deviceId === memberId) return false;
-      if (q.evt.action === 'member_removed' && q.evt.memberDeviceId === memberId) return false;
-    }
-    return true;
-  });
+  const remaining = queue.filter((q) => !isSuperseded(q, evt));
   if (remaining.length === queue.length) return;
   try {
     if (remaining.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);

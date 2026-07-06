@@ -53,6 +53,12 @@ export const DEFAULT_CHILD_NOTIF: ChildNotifSettings = {
 // 469: ChildVisibility/DEFAULT_CHILD_VISIBILITY entfernt — den Online-Status
 // (und damit das Verwalter-Verbergen) gibt es nicht mehr.
 
+// Forgejo #51: Zuletzt vom Verwalter zugestellter FSK-Wert ("0"/"6"). Basis für
+// den "changed"-Vergleich der FSK-Zustellung — stabil gegen den transienten
+// FSK-Relock während Anruf-Reconnects (siehe case "fsk"). Getrennt vom echten
+// FSK-Status (aregoland_fsk), damit ein Relock ihn nicht mitreißt.
+const GUARDIAN_FSK_LAST_KEY = "aregoland_guardian_fsk_last";
+
 /** Kategorien, die der Verwalter setzen darf und die hier angewendet werden. */
 export const GUARDIAN_SETTING_CATEGORIES = [
   "language",
@@ -162,8 +168,23 @@ export function applyGuardianSetting(kategorie: string, payload: string): Guardi
         const level = (payload ?? "").trim();
         if (level !== "0" && level !== "6") return NOT_APPLIED;
         const nextLevel = level === "6" ? 6 : 0;
-        const prevLevel = loadFsk()?.level ?? null;
+        // Forgejo #51: Ob sich WIRKLICH etwas geändert hat, wird gegen den ZULETZT
+        // vom Verwalter zugestellten FSK-Wert geprüft — NICHT gegen den live
+        // gespeicherten FSK-Status. Grund: Während eines Anrufs flappt die geteilte
+        // Inbox-Verbindung (Sichtbarkeit hidden/visible); bei jedem Reconnect meldet
+        // der Server kurzzeitig is_child=false, was relockAfterGuardianLoss() die
+        // lokale FSK transient auf 0 zurücksetzt (auth.ts). Wird dann die gehaltene
+        // FSK-6-Zustellung erneut geflusht, sähe der live-Vergleich 0≠6 und würde
+        // den "Verwalter hat die FSK angepasst"-Toast auslösen, obwohl der Verwalter
+        // nichts geändert hat — genau das Anruf-Störbild aus Forgejo #51. Der
+        // persistierte Verwalter-Wert übersteht diesen transienten Relock, so meldet
+        // nur eine ECHTE neue Verwalter-Vorgabe. Erst-Zustellung (noch kein Wert
+        // gespeichert): Rückfall auf die live-Stufe (Default 0), damit die erste
+        // echte Hochstufung 0→6 einmalig gemeldet wird.
+        const storedRaw = localStorage.getItem(GUARDIAN_FSK_LAST_KEY);
+        const prevLevel = storedRaw === "0" || storedRaw === "6" ? Number(storedRaw) : (loadFsk()?.level ?? 0);
         applyGuardianFsk(nextLevel);
+        localStorage.setItem(GUARDIAN_FSK_LAST_KEY, String(nextLevel));
         return { applied: true, changed: prevLevel !== nextLevel };
       }
       case "room_likes": {
