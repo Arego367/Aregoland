@@ -2,10 +2,13 @@
 <!--
   Aregoland-Alltag-Widget „Monat" (Aufgabe 697). Homescreen-AppWidget im
   Tauri-Native-Plugin. Monats-Raster 6x7 (feste Zellen c0..c41), je Zelle
-  Tageszahl + ein farbiger Punkt (Termin=violett / Aufgabe=grün / Geburtstag=
-  rosa, Priorität in dieser Reihenfolge). Farben zur Laufzeit aus den Theme-
-  Rollen (MonthWidgetProvider). Bei zu kleiner Größe blendet der Provider das
-  Raster aus und zeigt die kompakte Kopf-Zusammenfassung (month_widget_mini).
+  Tageszahl + der Titel des ersten Eintrags (Termin=violett / Aufgabe=grün /
+  Geburtstag=rosa, Priorität in dieser Reihenfolge). Die Titel-Zeile (`_dot`)
+  ist match_parent breit und ellipsize="end" — sie kürzt sich automatisch auf
+  die Zellbreite (kleine Zelle → erste Buchstaben). Farben, Schriftgröße und
+  Zeilenzahl zur Laufzeit aus Theme-Rollen + Widget-Größe (MonthWidgetProvider).
+  Bei zu kleiner Größe blendet der Provider das Raster aus und zeigt die
+  kompakte Kopf-Zusammenfassung (month_widget_mini).
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/month_widget_root"
@@ -121,9 +124,13 @@
                     android:text="" />
                 <TextView
                     android:id="@+id/month_c0_dot"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:gravity="center"
                     android:textSize="9sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
                     android:text=""
                     android:visibility="invisible" />
             </LinearLayout>
@@ -143,9 +150,13 @@
                     android:text="" />
                 <TextView
                     android:id="@+id/month_c1_dot"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:gravity="center"
                     android:textSize="9sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
                     android:text=""
                     android:visibility="invisible" />
             </LinearLayout>
@@ -165,9 +176,13 @@
                     android:text="" />
                 <TextView
                     android:id="@+id/month_c2_dot"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:gravity="center"
                     android:textSize="9sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
                     android:text=""
                     android:visibility="invisible" />
             </LinearLayout>
@@ -187,9 +202,13 @@
                     android:text="" />
                 <TextView
                     android:id="@+id/month_c3_dot"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:gravity="center"
                     android:textSize="9sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
                     android:text=""
                     android:visibility="invisible" />
             </LinearLayout>
@@ -209,9 +228,13 @@
                     android:text="" />
                 <TextView
                     android:id="@+id/month_c4_dot"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:gravity="center"
                     android:textSize="9sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
                     android:text=""
                     android:visibility="invisible" />
             </LinearLayout>
@@ -231,9 +254,13 @@
                     android:text="" />
                 <TextView
                     android:id="@+id/month_c5_dot"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:gravity="center"
                     android:textSize="9sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
                     android:text=""
                     android:visibility="invisible" />
             </LinearLayout>
@@ -253,9 +280,13 @@
                     android:text="" />
                 <TextView
                     android:id="@+id/month_c6_dot"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:gravity="center"
                     android:textSize="9sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
                     android:text=""
                     android:visibility="invisible" />
             </LinearLayout>
@@ -281,9 +312,13 @@
                     android:text="" />
                 <TextView
                     android:id="@+id/month_c7_dot"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:gravity="center"
                     android:textSize="9sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
                     android:text=""
                     android:visibility="invisible" />
             </LinearLayout>
@@ -303,9 +338,13 @@
                     android:text="" />
                 <TextView
                     android:id="@+id/month_c8_dot"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:gravity="center"
                     android:textSize="9sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
                     android:text=""
                     android:visibility="invisible" />
             </LinearLayout>
@@ -325,9 +364,13 @@
                     android:text="" />
                 <TextView
                     android:id="@+id/month_c9_dot"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:gravity="center"
                     android:textSize="9sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
                     android:text=""
                     android:visibility="invisible" />
             </LinearLayout>
@@ -347,9 +390,13 @@
                     android:text="" />
                 <TextView
                     android:id="@+id/month_c10_dot"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:gravity="center"
                     android:textSize="9sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
                     android:text=""
                     android:visibility="invisible" />
             </LinearLayout>
@@ -369,9 +416,13 @@
                     android:text="" />
                 <TextView
                     android:id="@+id/month_c11_dot"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:gravity="center"
                     android:textSize="9sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
                     android:text=""
                     android:visibility="invisible" />
             </LinearLayout>
@@ -391,9 +442,13 @@
                     android:text="" />
                 <TextView
                     android:id="@+id/month_c12_dot"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:gravity="center"
                     android:textSize="9sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
                     android:text=""
                     android:visibility="invisible" />
             </LinearLayout>
@@ -413,9 +468,13 @@
                     android:text="" />
                 <TextView
                     android:id="@+id/month_c13_dot"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:gravity="center"
                     android:textSize="9sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
                     android:text=""
                     android:visibility="invisible" />
             </LinearLayout>
@@ -441,9 +500,13 @@
                     android:text="" />
                 <TextView
                     android:id="@+id/month_c14_dot"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:gravity="center"
                     android:textSize="9sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
                     android:text=""
                     android:visibility="invisible" />
             </LinearLayout>
@@ -463,9 +526,13 @@
                     android:text="" />
                 <TextView
                     android:id="@+id/month_c15_dot"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:gravity="center"
                     android:textSize="9sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
                     android:text=""
                     android:visibility="invisible" />
             </LinearLayout>
@@ -485,9 +552,13 @@
                     android:text="" />
                 <TextView
                     android:id="@+id/month_c16_dot"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:gravity="center"
                     android:textSize="9sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
                     android:text=""
                     android:visibility="invisible" />
             </LinearLayout>
@@ -507,9 +578,13 @@
                     android:text="" />
                 <TextView
                     android:id="@+id/month_c17_dot"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:gravity="center"
                     android:textSize="9sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
                     android:text=""
                     android:visibility="invisible" />
             </LinearLayout>
@@ -529,9 +604,13 @@
                     android:text="" />
                 <TextView
                     android:id="@+id/month_c18_dot"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:gravity="center"
                     android:textSize="9sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
                     android:text=""
                     android:visibility="invisible" />
             </LinearLayout>
@@ -551,9 +630,13 @@
                     android:text="" />
                 <TextView
                     android:id="@+id/month_c19_dot"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:gravity="center"
                     android:textSize="9sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
                     android:text=""
                     android:visibility="invisible" />
             </LinearLayout>
@@ -573,9 +656,13 @@
                     android:text="" />
                 <TextView
                     android:id="@+id/month_c20_dot"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:gravity="center"
                     android:textSize="9sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
                     android:text=""
                     android:visibility="invisible" />
             </LinearLayout>
@@ -601,9 +688,13 @@
                     android:text="" />
                 <TextView
                     android:id="@+id/month_c21_dot"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:gravity="center"
                     android:textSize="9sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
                     android:text=""
                     android:visibility="invisible" />
             </LinearLayout>
@@ -623,9 +714,13 @@
                     android:text="" />
                 <TextView
                     android:id="@+id/month_c22_dot"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:gravity="center"
                     android:textSize="9sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
                     android:text=""
                     android:visibility="invisible" />
             </LinearLayout>
@@ -645,9 +740,13 @@
                     android:text="" />
                 <TextView
                     android:id="@+id/month_c23_dot"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:gravity="center"
                     android:textSize="9sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
                     android:text=""
                     android:visibility="invisible" />
             </LinearLayout>
@@ -667,9 +766,13 @@
                     android:text="" />
                 <TextView
                     android:id="@+id/month_c24_dot"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:gravity="center"
                     android:textSize="9sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
                     android:text=""
                     android:visibility="invisible" />
             </LinearLayout>
@@ -689,9 +792,13 @@
                     android:text="" />
                 <TextView
                     android:id="@+id/month_c25_dot"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:gravity="center"
                     android:textSize="9sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
                     android:text=""
                     android:visibility="invisible" />
             </LinearLayout>
@@ -711,9 +818,13 @@
                     android:text="" />
                 <TextView
                     android:id="@+id/month_c26_dot"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:gravity="center"
                     android:textSize="9sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
                     android:text=""
                     android:visibility="invisible" />
             </LinearLayout>
@@ -733,9 +844,13 @@
                     android:text="" />
                 <TextView
                     android:id="@+id/month_c27_dot"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:gravity="center"
                     android:textSize="9sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
                     android:text=""
                     android:visibility="invisible" />
             </LinearLayout>
@@ -761,9 +876,13 @@
                     android:text="" />
                 <TextView
                     android:id="@+id/month_c28_dot"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:gravity="center"
                     android:textSize="9sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
                     android:text=""
                     android:visibility="invisible" />
             </LinearLayout>
@@ -783,9 +902,13 @@
                     android:text="" />
                 <TextView
                     android:id="@+id/month_c29_dot"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:gravity="center"
                     android:textSize="9sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
                     android:text=""
                     android:visibility="invisible" />
             </LinearLayout>
@@ -805,9 +928,13 @@
                     android:text="" />
                 <TextView
                     android:id="@+id/month_c30_dot"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:gravity="center"
                     android:textSize="9sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
                     android:text=""
                     android:visibility="invisible" />
             </LinearLayout>
@@ -827,9 +954,13 @@
                     android:text="" />
                 <TextView
                     android:id="@+id/month_c31_dot"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:gravity="center"
                     android:textSize="9sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
                     android:text=""
                     android:visibility="invisible" />
             </LinearLayout>
@@ -849,9 +980,13 @@
                     android:text="" />
                 <TextView
                     android:id="@+id/month_c32_dot"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:gravity="center"
                     android:textSize="9sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
                     android:text=""
                     android:visibility="invisible" />
             </LinearLayout>
@@ -871,9 +1006,13 @@
                     android:text="" />
                 <TextView
                     android:id="@+id/month_c33_dot"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:gravity="center"
                     android:textSize="9sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
                     android:text=""
                     android:visibility="invisible" />
             </LinearLayout>
@@ -893,9 +1032,13 @@
                     android:text="" />
                 <TextView
                     android:id="@+id/month_c34_dot"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:gravity="center"
                     android:textSize="9sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
                     android:text=""
                     android:visibility="invisible" />
             </LinearLayout>
@@ -921,9 +1064,13 @@
                     android:text="" />
                 <TextView
                     android:id="@+id/month_c35_dot"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:gravity="center"
                     android:textSize="9sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
                     android:text=""
                     android:visibility="invisible" />
             </LinearLayout>
@@ -943,9 +1090,13 @@
                     android:text="" />
                 <TextView
                     android:id="@+id/month_c36_dot"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:gravity="center"
                     android:textSize="9sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
                     android:text=""
                     android:visibility="invisible" />
             </LinearLayout>
@@ -965,9 +1116,13 @@
                     android:text="" />
                 <TextView
                     android:id="@+id/month_c37_dot"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:gravity="center"
                     android:textSize="9sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
                     android:text=""
                     android:visibility="invisible" />
             </LinearLayout>
@@ -987,9 +1142,13 @@
                     android:text="" />
                 <TextView
                     android:id="@+id/month_c38_dot"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:gravity="center"
                     android:textSize="9sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
                     android:text=""
                     android:visibility="invisible" />
             </LinearLayout>
@@ -1009,9 +1168,13 @@
                     android:text="" />
                 <TextView
                     android:id="@+id/month_c39_dot"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:gravity="center"
                     android:textSize="9sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
                     android:text=""
                     android:visibility="invisible" />
             </LinearLayout>
@@ -1031,9 +1194,13 @@
                     android:text="" />
                 <TextView
                     android:id="@+id/month_c40_dot"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:gravity="center"
                     android:textSize="9sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
                     android:text=""
                     android:visibility="invisible" />
             </LinearLayout>
@@ -1053,9 +1220,13 @@
                     android:text="" />
                 <TextView
                     android:id="@+id/month_c41_dot"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:gravity="center"
                     android:textSize="9sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
                     android:text=""
                     android:visibility="invisible" />
             </LinearLayout>

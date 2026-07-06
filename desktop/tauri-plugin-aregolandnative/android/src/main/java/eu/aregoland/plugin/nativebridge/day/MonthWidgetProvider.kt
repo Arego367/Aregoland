@@ -6,6 +6,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.graphics.Color
 import android.os.Bundle
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import eu.aregoland.plugin.nativebridge.R
@@ -14,10 +15,19 @@ import org.json.JSONObject
 
 /**
  * Alltag-Widget „Monat" (Aufgabe 697). Monats-Raster 6x7 (feste Zellen
- * c0..c41): je Zelle Tageszahl + ein farbiger Punkt (Termin=violett /
- * Aufgabe=grün / Geburtstag=rosa, Priorität in dieser Reihenfolge). Der heutige
- * Tag wird in der Akzent-Farbe hervorgehoben (Vergleich gegen die Geräte-Uhr,
- * über Mitternacht stabil). Farben aus den Theme-Rollen (Erscheinungsbild).
+ * c0..c41): je Zelle Tageszahl + der Titel des ersten Eintrags (Termin=violett /
+ * Aufgabe=grün / Geburtstag=rosa, Priorität in dieser Reihenfolge), in der
+ * Kategorie-Farbe. Der Titel kürzt sich per ellipsize automatisch auf die
+ * Zellbreite (kleine Zelle → erste Buchstaben). Fehlt ausnahmsweise ein Titel,
+ * fällt die Zelle auf einen farbigen Punkt zurück. Der heutige Tag wird in der
+ * Akzent-Farbe hervorgehoben (Vergleich gegen die Geräte-Uhr, über Mitternacht
+ * stabil). Farben aus den Theme-Rollen (Erscheinungsbild).
+ *
+ * Text-/Größen-Anpassung an die Widget-Größe: RemoteViews kann kein echtes
+ * Autosize, darum leitet der Provider Schriftgröße (Tageszahl + Titel) und die
+ * Zahl der Titel-Zeilen aus den Widget-Maßen (OPTION_APPWIDGET_MIN_*) ab — je
+ * größer der Nutzer das Widget zieht, desto größer die Schrift und desto mehr
+ * Text pro Tag.
  *
  * Bei zu kleiner Widget-Größe (schmaler/niedriger als ~3 Zellen) blendet der
  * Provider das Raster aus und zeigt die kompakte Kopf-Zusammenfassung des
@@ -68,7 +78,9 @@ class MonthWidgetProvider : AppWidgetProvider() {
         R.id.month_c36_num, R.id.month_c37_num, R.id.month_c38_num, R.id.month_c39_num,
         R.id.month_c40_num, R.id.month_c41_num
         )
-        private val DOT = intArrayOf(
+        // Zweite Zeile je Zelle: Termin-/Aufgaben-/Geburtstags-Titel (früher nur
+        // ein Punkt). Die Layout-IDs heißen weiter `_dot`.
+        private val TITLE = intArrayOf(
         R.id.month_c0_dot, R.id.month_c1_dot, R.id.month_c2_dot, R.id.month_c3_dot,
         R.id.month_c4_dot, R.id.month_c5_dot, R.id.month_c6_dot, R.id.month_c7_dot,
         R.id.month_c8_dot, R.id.month_c9_dot, R.id.month_c10_dot, R.id.month_c11_dot,
@@ -143,24 +155,45 @@ class MonthWidgetProvider : AppWidgetProvider() {
                 views.setTextColor(WEEKDAYS[i], muted)
             }
 
+            // Adaptive Größen aus den Widget-Maßen (RemoteViews kann kein echtes
+            // Autosize): je größer das Widget, desto größer Tageszahl + Titel und
+            // desto mehr Titel-Zeilen. Leeres Options-Bundle (erste onUpdate) →
+            // Mittelwerte für die 4x3-Zielgröße. 7 Spalten, 8 Reihen (Monats-Label
+            // + Wochentags-Kopf + 6 Wochen).
+            val colDp = if (rawW > 0) rawW / 7f else 48f
+            val rowDp = if (rawH > 0) rawH / 8f else 34f
+            val numSp = (colDp * 0.30f).coerceIn(11f, 18f)
+            val titleSp = (colDp * 0.20f).coerceIn(7f, 12f)
+            val titleLines = when {
+                rowDp >= 44f -> 3
+                rowDp >= 30f -> 2
+                else -> 1
+            }
+
             val gridCells = month?.optJSONArray("cells") ?: JSONArray()
             for (i in 0 until 42) {
                 val c = gridCells.optJSONObject(i)
                 val day = c?.optInt("day", 0) ?: 0
                 if (c == null || day <= 0) {
                     views.setTextViewText(NUM[i], "")
-                    views.setViewVisibility(DOT[i], View.INVISIBLE)
+                    views.setViewVisibility(TITLE[i], View.INVISIBLE)
                     views.setInt(CELL[i], "setBackgroundColor", Color.TRANSPARENT)
                     continue
                 }
                 views.setTextViewText(NUM[i], day.toString())
+                views.setTextViewTextSize(NUM[i], TypedValue.COMPLEX_UNIT_SP, numSp)
                 val isToday = c.optString("iso") == today
                 views.setTextColor(NUM[i], if (isToday) accent else text)
-                when (c.optString("mark")) {
-                    "event" -> markDot(views, DOT[i], eventCol)
-                    "task" -> markDot(views, DOT[i], taskCol)
-                    "birthday" -> markDot(views, DOT[i], bdayCol)
-                    else -> views.setViewVisibility(DOT[i], View.INVISIBLE)
+                val markCol = when (c.optString("mark")) {
+                    "event" -> eventCol
+                    "task" -> taskCol
+                    "birthday" -> bdayCol
+                    else -> null
+                }
+                if (markCol != null) {
+                    markCell(views, TITLE[i], markCol, c.optString("title", ""), titleSp, titleLines)
+                } else {
+                    views.setViewVisibility(TITLE[i], View.INVISIBLE)
                 }
                 views.setInt(CELL[i], "setBackgroundColor", Color.TRANSPARENT)
             }
@@ -171,10 +204,31 @@ class MonthWidgetProvider : AppWidgetProvider() {
             mgr.updateAppWidget(widgetId, views)
         }
 
-        private fun markDot(views: RemoteViews, dotId: Int, color: Int) {
-            views.setViewVisibility(dotId, View.VISIBLE)
-            views.setTextViewText(dotId, "●")
-            views.setTextColor(dotId, color)
+        /**
+         * Zweite Zellzeile setzen: den Termin-/Aufgaben-/Geburtstags-Titel in der
+         * Kategorie-Farbe, Schriftgröße + Zeilenzahl aus der Widget-Größe. Der
+         * Titel kürzt sich per ellipsize="end" (Layout) automatisch auf die
+         * Zellbreite. Ohne Titel bleibt der frühere farbige Punkt als Fallback.
+         */
+        private fun markCell(
+            views: RemoteViews,
+            id: Int,
+            color: Int,
+            title: String,
+            titleSp: Float,
+            titleLines: Int,
+        ) {
+            views.setViewVisibility(id, View.VISIBLE)
+            views.setTextColor(id, color)
+            if (title.isNotBlank()) {
+                views.setTextViewText(id, title)
+                views.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, titleSp)
+                views.setInt(id, "setMaxLines", titleLines)
+            } else {
+                views.setTextViewText(id, "●")
+                views.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, 9f)
+                views.setInt(id, "setMaxLines", 1)
+            }
         }
 
         /** Kompakt-Text für zu kleine Größen: heutiges Datum + Anzahl Einträge. */

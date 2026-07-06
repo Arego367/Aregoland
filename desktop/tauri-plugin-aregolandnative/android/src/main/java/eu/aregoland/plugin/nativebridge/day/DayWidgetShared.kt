@@ -34,7 +34,8 @@ import java.util.Locale
  *                         {"kind":"birthday","title":"…"},
  *                         {"kind":"task","title":"…"} ] } ],
  *   "month": { "label":"Juli 2026","weekdays":["Mo",…,"So"],
- *              "cells":[ {"day":0} | {"day":6,"iso":"2026-07-06","mark":"event|task|birthday|"} … bis 42 ] }
+ *              "cells":[ {"day":0} | {"day":6,"iso":"2026-07-06","mark":"event|task|birthday|",
+ *                         "title":"Zahnarzt"} … bis 42 ] }  // title = erster Eintrag des Tages
  * }
  */
 object DayWidgetShared {

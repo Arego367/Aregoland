@@ -220,38 +220,49 @@ function buildSnapshot(): string {
   const monthStart = toDateStr(new Date(year, month, 1));
   const monthEnd = toDateStr(new Date(year, month + 1, 0));
 
-  // Markierungs-Mengen für den ganzen Monat vorrechnen (Priorität später: Termin > Aufgabe > Geburtstag).
-  const eventDates = new Set<string>();
+  // Markierungs-Titel für den ganzen Monat vorrechnen: je Tag den Titel des
+  // ersten Eintrags merken (Priorität Termin > Aufgabe > Geburtstag), damit das
+  // Monats-Widget lesbaren Text statt nur Punkte zeigen kann. Titel gekappt,
+  // damit der Schnappschuss klein bleibt (RemoteViews kürzt visuell selbst).
+  const keepFirst = (map: Map<string, string>, key: string, title: string) => {
+    if (!map.has(key)) map.set(key, title.trim().slice(0, 40));
+  };
+  const eventTitles = new Map<string, string>();
   for (const ev of events) {
     if (ev.rrule) {
       for (const d of expandRecurrence(ev.date, ev.rrule, monthStart, monthEnd, ev.exdates)) {
-        eventDates.add(d);
+        keepFirst(eventTitles, d, ev.title);
       }
     } else if (ev.date >= monthStart && ev.date <= monthEnd) {
-      eventDates.add(ev.date);
+      keepFirst(eventTitles, ev.date, ev.title);
     }
   }
-  const taskDates = new Set<string>();
+  const taskTitles = new Map<string, string>();
   for (const t of allTasks) {
     if (t.status === 'done') continue;
     if (t.recurrence && t.dueDate) {
       for (const d of expandRecurrence(t.dueDate, t.recurrence, monthStart, monthEnd)) {
-        taskDates.add(d);
+        keepFirst(taskTitles, d, t.title);
       }
     } else if (t.dueDate && t.dueDate >= monthStart && t.dueDate <= monthEnd) {
-      taskDates.add(t.dueDate);
+      keepFirst(taskTitles, t.dueDate, t.title);
     }
   }
-  const birthdayMmdd = new Set(birthdays.map((b) => b.date));
+  const birthdayTitles = new Map<string, string>(); // Schlüssel MM-DD
+  for (const b of birthdays) keepFirst(birthdayTitles, b.date, b.name);
 
   const cells = grid.flat().map((cell) => {
     if (!cell) return { day: 0 };
     const iso = toDateStr(cell);
     let mark = '';
-    if (eventDates.has(iso)) mark = 'event';
-    else if (taskDates.has(iso)) mark = 'task';
-    else if (birthdayMmdd.has(iso.slice(5))) mark = 'birthday';
-    return { day: cell.getDate(), iso, mark };
+    let title = '';
+    const ev = eventTitles.get(iso);
+    const tk = taskTitles.get(iso);
+    const bd = birthdayTitles.get(iso.slice(5));
+    if (ev !== undefined) { mark = 'event'; title = ev; }
+    else if (tk !== undefined) { mark = 'task'; title = tk; }
+    else if (bd !== undefined) { mark = 'birthday'; title = bd; }
+    return { day: cell.getDate(), iso, mark, title };
   });
 
   // Wochentags-Kopf (Montag zuerst — getMonthGrid ist Montag-basiert).
