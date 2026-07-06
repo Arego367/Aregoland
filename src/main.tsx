@@ -9,6 +9,7 @@
   import "./i18n/i18n";
   import { installBundleIntegrityHeader } from "./app/lib/bundle-integrity";
   import { startSilentAutoUpdate } from "./app/lib/version-sync";
+  import { hideBootSplash } from "./app/lib/boot-splash";
   import { initNativeBridge } from "./app/lib/native/bridge";
   import { initCallDiagnostics } from "./app/lib/call-diagnostics";
   import { initDiagnosticsProbes } from "./app/lib/diagnostics";
@@ -17,6 +18,12 @@
   // Same-Origin-Request den lokalen Bundle-Commit mitschickt. Der Signaling-
   // Server vergleicht gegen seine known-commits-Liste und loggt Unbekannte.
   installBundleIntegrityHeader();
+
+  // Support #54: Sicherheitsnetz — sollte der native Bridge-Init unerwartet
+  // hängen (Render käme dann nie), den Boot-Splash trotzdem lösen, statt den
+  // Nutzer ewig auf dem Ladezustand sitzen zu lassen. Im Normalfall ist der
+  // Splash längst weg, bevor dieser Timer feuert (No-Op).
+  setTimeout(() => hideBootSplash(), 8000);
 
   // Aufgabe 497n: im Tauri-Android-Webview die native ShellInfo über das Tauri-
   // Plugin holen und cachen, BEVOR gerendert wird — so liefert das synchrone
@@ -32,6 +39,12 @@
     initDiagnosticsProbes();
 
     createRoot(document.getElementById("root")!).render(<App />);
+
+    // Support #54: den statischen Boot-Splash (index.html) erst NACH dem ersten
+    // echten Paint der App ausblenden — kein weißer Screen zwischen Reload/
+    // Kaltstart und fertigem Render. Doppeltes requestAnimationFrame stellt
+    // sicher, dass der erste App-Frame schon steht.
+    requestAnimationFrame(() => requestAnimationFrame(() => hideBootSplash()));
 
     // Aufgabe 38: stilles Auto-Update — neue Web-Version im Hintergrund laden und
     // beim nächsten Vordergrund-Wechsel still aktivieren (kein Banner, kein Klick).

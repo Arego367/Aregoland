@@ -28,6 +28,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { getShellInfo } from "@/app/lib/native/bridge";
 import { applyKnownCommits } from "./bundle-integrity";
+import { reloadWithTransition } from "./boot-splash";
 
 declare const __BUILD_COMMIT__: string;
 
@@ -275,8 +276,10 @@ export async function fetchVersionInfo(): Promise<VersionInfo> {
  *   2. `postMessage({type:"SKIP_WAITING"})` — falls eine `waiting`-Instanz
  *      bereit liegt, aktivieren wir sie explizit (sw.ts hat dafür einen
  *      Handler). Sonst aktiviert der Install-Handler in sw.ts automatisch.
- *   3. `location.reload()` — Cold-Reload mit frischer index.html (no-store)
- *      und neuen, hash-versionierten Assets.
+ *   3. `reloadWithTransition()` — Cold-Reload mit frischer index.html (no-store)
+ *      und neuen, hash-versionierten Assets. Blendet vorher den Boot-Splash ein
+ *      (Support #54), damit der alte Inhalt in den Ladezustand überblendet statt
+ *      weiß zu blitzen; der neue index.html führt den Splash nahtlos weiter.
  */
 export async function applyVersionUpdate(): Promise<void> {
   try {
@@ -290,8 +293,9 @@ export async function applyVersionUpdate(): Promise<void> {
       }
     }
   } finally {
-    // Hard reload (Cache umgehen) — auf WebView wirkt das wie Cold-Start.
-    window.location.reload();
+    // Reload mit sanftem Splash-Übergang (statt weißem Screen). Auf WebView
+    // wirkt der Reload wie Cold-Start.
+    reloadWithTransition();
   }
 }
 
@@ -302,7 +306,8 @@ export async function applyVersionUpdate(): Promise<void> {
  * (`/version`) einen neueren Web-Bundle-Commit meldet, lädt der Service-Worker
  * die neue Version im Hintergrund (`registration.update()` → `skipWaiting()` +
  * `clients.claim()` aus src/sw.ts aktivieren sie sofort). Der sichtbare Wechsel
- * (`location.reload()`) wird auf den nächsten Vordergrund-Wechsel verschoben —
+ * (`reloadWithTransition()` — Boot-Splash statt weißem Screen, Support #54) wird
+ * auf den nächsten Vordergrund-Wechsel verschoben —
  * nie mitten in der Nutzung, damit keine laufenden Eingaben verloren gehen. Ein
  * echter Cold-Start zieht den neuen Bundle ohnehin über den Netz-first-
  * Navigation-Handler in src/sw.ts.
@@ -420,7 +425,7 @@ export function startSilentAutoUpdate(): void {
     // frisch erkannter neuer Version still durchschalten.
     void (async () => {
       await refreshVersionStore();
-      if (pendingReload) window.location.reload();
+      if (pendingReload) reloadWithTransition();
     })();
   });
 }

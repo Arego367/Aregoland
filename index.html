@@ -19,11 +19,78 @@
       <meta name="apple-mobile-web-app-capable" content="yes" />
       <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
       <meta name="apple-mobile-web-app-title" content="Aregoland" />
+
+      <!-- Boot-Splash (Support #54): Grund/Text/Akzent früh setzen, BEVOR das
+           JS-Bundle lädt. Verhindert den weißen Blitz zwischen Navigation und
+           erstem React-Paint (Kaltstart UND stiller Update-Reload) — im
+           Dunkelmodus wäre der Blitz sonst besonders hart. Nur die Kanäle
+           Hell/Dunkel grob an die Theme-Rollen (theme.css) angelehnt; die feinen
+           Variablen setzt applyTheme() später. -->
+      <script>
+        (function () {
+          try {
+            var dark = localStorage.getItem('aregoland_dark_mode') !== 'false';
+            var el = document.documentElement;
+            el.classList.add(dark ? 'dark' : 'light');
+            var s = el.style;
+            s.setProperty('--boot-bg', dark ? '#1c1c1c' : '#fafafa');
+            s.setProperty('--boot-fg', dark ? '#f2f2f2' : '#1e1e1e');
+            s.setProperty('--boot-ring', dark ? 'rgba(255,255,255,.20)' : 'rgba(0,0,0,.15)');
+            s.setProperty('--boot-accent', dark ? '#6ea0ff' : '#2d5fd0');
+            el.style.background = dark ? '#1c1c1c' : '#fafafa';
+          } catch (e) { /* localStorage gesperrt — Default-Splash greift */ }
+        })();
+      </script>
+      <style>
+        /* Statischer Boot-Splash: paint sofort beim HTML-Parsen, ohne auf das
+           Bundle zu warten. main.tsx blendet ihn nach dem ersten Render sanft
+           aus (boot-splash.ts). */
+        #boot-splash {
+          position: fixed;
+          inset: 0;
+          z-index: 2147483647;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          gap: 1.25rem;
+          background: var(--boot-bg, #1c1c1c);
+          color: var(--boot-fg, #f2f2f2);
+          transition: opacity .3s ease;
+          -webkit-user-select: none;
+          user-select: none;
+        }
+        #boot-splash.boot-hide {
+          opacity: 0;
+          pointer-events: none;
+        }
+        #boot-splash .boot-mark {
+          font: 600 1.5rem/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+          letter-spacing: .02em;
+        }
+        #boot-splash .boot-spinner {
+          width: 28px;
+          height: 28px;
+          border-radius: 50%;
+          border: 3px solid var(--boot-ring, rgba(255, 255, 255, .20));
+          border-top-color: var(--boot-accent, #6ea0ff);
+          animation: boot-spin .8s linear infinite;
+        }
+        @keyframes boot-spin { to { transform: rotate(360deg); } }
+        /* EAA/WCAG 2.3.3: Bewegung respektieren — Spinner steht dann still. */
+        @media (prefers-reduced-motion: reduce) {
+          #boot-splash { transition: none; }
+          #boot-splash .boot-spinner { animation: none; opacity: .6; }
+        }
+      </style>
     </head>
 
     <body>
       <div id="root"></div>
+      <div id="boot-splash" role="status" aria-label="Aregoland wird geladen">
+        <div class="boot-spinner" aria-hidden="true"></div>
+        <div class="boot-mark" aria-hidden="true">Aregoland</div>
+      </div>
       <script type="module" src="/src/main.tsx"></script>
     </body>
   </html>
-  
