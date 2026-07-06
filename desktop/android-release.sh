@@ -399,6 +399,44 @@ log "  → ${SUMS_URL}"
 
 log "Fertig: ${FORGEJO_BASE}/${FORGEJO_REPO}/releases/tag/${TAG}"
 
+# ── Retention — alte Android-Release-Binärassets aufräumen ────────────────────
+# Jeder Android-Release hängt ~700 MB APK + ~180 MB AAB an Forgejo. Ohne
+# Aufräumen füllt sich die Forgejo-Platte, bis der Asset-Upload mit "no space
+# left on device" abbricht (Fehler #37: 38-GB-Host zu 100 % voll, 11 Releases ×
+# ~900 MB). Nach jedem erfolgreichen Upload behalten wir nur die
+# AREGOLAND_ANDROID_KEEP neuesten android-tauri-Releases mit ihren großen
+# Downloads; bei allen älteren löschen wir die Binär-Assets (.apk/.aab). Der
+# Release-Eintrag, die Notizen und die winzige SHA256SUMS bleiben — nur die
+# schweren Downloads verschwinden. Desktop-Releases bleiben unangetastet.
+# Fällt die Release-Abfrage aus (Netz/Token), wird sauber übersprungen statt den
+# Build rot zu machen (das Release ist ja schon oben).
+ANDROID_KEEP="${AREGOLAND_ANDROID_KEEP:-3}"
+prune_old_android_assets() {
+  local list keep_tags
+  list="$(curl -sk "${AUTH[@]}" "${API}/releases?limit=100")" || {
+    log "Retention: Release-Liste nicht abrufbar — übersprungen."; return 0; }
+  # Neueste ${ANDROID_KEEP} Versions-Tags behalten (nur aktuelles Schema
+  # android-tauri-v0.0.<n>; sort -V ordnet numerisch nach Version).
+  keep_tags="$(echo "${list}" \
+    | jq -r '.[].tag_name | select(startswith("android-tauri-v0.0."))' \
+    | sort -V | tail -n "${ANDROID_KEEP}")"
+  echo "${list}" \
+    | jq -r '.[] | select(.tag_name|startswith("android-tauri-v0.0.")) | "\(.id) \(.tag_name)"' \
+    | while read -r rid rtag; do
+        [[ -n "${rid}" ]] || continue
+        grep -qxF "${rtag}" <<< "${keep_tags}" && continue
+        curl -sk "${AUTH[@]}" "${API}/releases/${rid}/assets" \
+          | jq -r '.[] | select(.name|test("\\.(apk|aab)$")) | "\(.id) \(.name)"' \
+          | while read -r aid aname; do
+              [[ -n "${aid}" ]] || continue
+              log "  Retention: lösche ${aname} aus altem Release ${rtag} (id=${aid})…"
+              curl -sk -X DELETE "${AUTH[@]}" "${API}/releases/${rid}/assets/${aid}" >/dev/null
+            done
+      done
+}
+log "Retention: behalte die ${ANDROID_KEEP} neuesten Android-Releases mit Binärassets, lösche ältere APK/AAB…"
+prune_old_android_assets
+
 # Advertised-Latest-Manifest (Quelle des Update-Banners): schreibt
 # signaling-server/data/native-version-{prod,dev}.json mit nativeLatest =
 # $1, versionName = $2. Wird AUSSCHLIESSLICH nach bestätigter
