@@ -42,6 +42,7 @@ import { logCallDiag, shortId } from "@/app/lib/call-diagnostics";
 import { nativeNotifyCallScreenVisible, nativeNotifyCallEnded } from "@/app/lib/native/bridge";
 import { type CallTransport } from "@/app/lib/call-security";
 import { getSharedContactProfile, isDeletedAccountContact } from "@/app/lib/shared-contact-profiles";
+import { isDeviceId } from "@/app/auth/crypto";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
 import data from '@emoji-mart/data';
 import Picker from '@emoji-mart/react';
@@ -422,14 +423,19 @@ export default function ChatScreen({
   // verschlüsselter Anzeigename beim Kind nicht ankam (Entschlüsselung scheiterte →
   // displayName fiel auf die Kontakt-ID), war `storedContact.displayName` selbst die
   // rohe ID und stand ungeprüft an Stelle 3 — der Chat-Kopf zeigte „AC-DRD…" statt
-  // AL-ID/„Unbekannt" (Aras 478). Jetzt wird die ID an JEDER Stufe ausgesiebt; der
-  // letzte Fallback ist „Unbekannt" (Gruppen behalten ihren echten Namen).
+  // AL-ID/„Unbekannt" (Aras 478). Jetzt wird die ID an JEDER Stufe per isDeviceId
+  // ausgesiebt; der letzte Fallback ist „Unbekannt" (Gruppen behalten ihren echten Namen).
+  // 711 (Forgejo #59): Auch der GETEILTE Profil-Name kann selbst die rohe Geräte-ID
+  // sein (namenloser Kontakt, `identity.displayName` = deviceId). Darum den geteilten
+  // displayName ebenfalls aussieben und — wie in der Menschen-Liste — auf den vom
+  // Kontakt gesetzten Spitznamen (nickname) zurückfallen, bevor die AL-ID greift.
   const displayName = accountDeleted
     ? t('menschen.deletedAccount')
     : (childOverlay?.realName ||
-       sharedProfile?.displayName ||
-       (storedContact?.displayName && storedContact.displayName !== chatId ? storedContact.displayName : null) ||
-       (chatName && chatName !== chatId ? chatName : null) ||
+       (sharedProfile?.displayName && !isDeviceId(sharedProfile.displayName) ? sharedProfile.displayName : null) ||
+       (sharedProfile?.nickname && !isDeviceId(sharedProfile.nickname) ? sharedProfile.nickname : null) ||
+       (storedContact?.displayName && !isDeviceId(storedContact.displayName) ? storedContact.displayName : null) ||
+       (chatName && !isDeviceId(chatName) ? chatName : null) ||
        childOverlay?.alId ||
        storedContact?.alId ||
        (isGroup ? chatName : t('menschen.unknownLabel')));

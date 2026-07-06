@@ -144,6 +144,32 @@ console.log("\n── Überlagerung: geteiltes Profil ──");
   eq(eve.avatar, "frisch", "geteiltes Avatar überlagert das Chat-Avatar");
 }
 
+// ── 4b. 711 (Forgejo #59): geteilter Name ist selbst die rohe Geräte-ID ───────
+console.log("\n── Überlagerung: geteilter Name = Geräte-ID (711) ──");
+{
+  const rawId = "aabbccddeeff001122334455"; // 24 Hex → isDeviceId === true
+  // Kontakt hat einen Spitznamen gesetzt → der Spitzname gewinnt, nie die ID.
+  seed({
+    [K.chats]: [
+      { id: "ivan", name: "Alter Name", avatarUrl: "", isGroup: false, lastMessage: "x", time: "09:00", sortKey: 1000, unreadCount: 0, roomId: "" },
+    ],
+    [K.shared]: { ivan: { displayName: rawId, nickname: "Iggy", updatedAt: "2026-01-01T00:00:00.000Z" } },
+  });
+  const ivan = byId(buildMenschenEntries(), "ivan");
+  eq(ivan.name, "Iggy", "geteilter displayName = Geräte-ID wird durch den Spitznamen ersetzt");
+
+  // Kein Spitzname, aber AL-ID am Kontakt → AL-ID statt der rohen Geräte-ID.
+  seed({
+    [K.chats]: [
+      { id: "jane", name: "", avatarUrl: "", isGroup: false, lastMessage: "x", time: "09:00", sortKey: 1000, unreadCount: 0, roomId: "" },
+    ],
+    [K.contacts]: [{ deviceId: "jane", displayName: rawId, alId: "AL-JANE" }],
+    [K.shared]: { jane: { displayName: rawId, updatedAt: "2026-01-01T00:00:00.000Z" } },
+  });
+  const jane = byId(buildMenschenEntries(), "jane");
+  eq(jane.name, "AL-JANE", "ohne Spitzname fällt die Anzeige auf die AL-ID, nie auf die Geräte-ID");
+}
+
 // ── 5. Überlagerung: gelöschtes Konto schlägt ALLES (auch geteiltes Profil) ──
 console.log("\n── Überlagerung: gelöschtes Konto schlägt alles ──");
 {

@@ -4,6 +4,7 @@
  */
 
 import { isChildStrangerScreened } from "@/app/lib/child-lock";
+import { isDeviceId } from "@/app/auth/crypto";
 import { forwardStrangerRequestToGuardians } from "@/app/lib/parent-inbox";
 import { type GroupMember } from "@/app/lib/menschen-group-members";
 import { deriveRoomId } from "@/app/auth/share";
@@ -34,9 +35,12 @@ export function readNotifSettings() {
  * Aregoland-ID. The incoming-message/call-signal receive points carry no name,
  * so without this lookup the raw ID would surface in the guardian inbox AND in
  * the incoming-call banner (424h). Priority order — same as the chat header (419):
- * linked-child name → contact store → contact-shared profile → existing chat
- * entry → AL-ID as a readable last resort → „Unbekannt" placeholder (439k:
- * never the raw device-ID, Forgejo #23).
+ * linked-child name → contact store → contact-shared profile (displayName,
+ * then nickname) → existing chat entry → AL-ID as a readable last resort →
+ * „Unbekannt" placeholder (439k: never the raw device-ID, Forgejo #23/#59).
+ * Every name source is filtered through {@link isDeviceId} so a value that is
+ * itself a bare device-ID (nameless account whose displayName defaults to the
+ * deviceId) never surfaces as a user-facing name.
  */
 export function resolveSenderDisplayName(deviceId: string): string {
   // 424h/419: Der vom Verwalter im FamilyTab vergebene Name eines verknüpften
@@ -47,13 +51,19 @@ export function resolveSenderDisplayName(deviceId: string): string {
   const child = loadLinkedChildren().find((c) => c.childId === deviceId);
   const childName = child?.displayName?.trim();
   const childAlId = child?.alId?.trim() || null;
-  if (childName && childName !== deviceId && childName !== childAlId) return childName;
+  if (childName && !isDeviceId(childName) && childName !== childAlId) return childName;
   const contact = loadContacts().find((c) => c.deviceId === deviceId);
-  if (contact?.displayName && contact.displayName !== deviceId) return contact.displayName;
+  if (contact?.displayName && !isDeviceId(contact.displayName)) return contact.displayName;
+  // 711 (Forgejo #59): Der vom Kontakt geteilte Profil-Name kann SELBST die rohe
+  // Geräte-ID sein — `identity.displayName` fällt bei namenloser Konto-Erstellung
+  // auf die deviceId zurück und reist so durch profile_share. Ein solcher ID-Wert
+  // darf NIE als Name durchgereicht werden; der vom Kontakt gesetzte Spitzname
+  // (nickname) zählt dagegen als echter Name.
   const shared = getSharedContactProfile(deviceId);
-  if (shared?.displayName) return shared.displayName;
+  if (shared?.displayName && !isDeviceId(shared.displayName)) return shared.displayName;
+  if (shared?.nickname && !isDeviceId(shared.nickname)) return shared.nickname;
   const chat = loadPersistedChats().find((c) => !c.isGroup && c.id === deviceId);
-  if (chat?.name && chat.name !== deviceId) return chat.name;
+  if (chat?.name && !isDeviceId(chat.name)) return chat.name;
   // Lesbarere Notlösung vor der rohen Geräte-ID: die hübsche Aregoland-ID.
   if (childAlId) return childAlId;
   if (contact?.alId) return contact.alId;

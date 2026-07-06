@@ -18,6 +18,7 @@ import {
 } from "@/app/lib/menschen-group-members";
 import { loadIdentity, getSigningKey } from "@/app/auth/identity";
 import { saveContact, loadContacts, updateContactDisplayName } from "@/app/auth/contacts";
+import { isDeviceId } from "@/app/auth/crypto";
 import {
   buildMyProfileShare,
   getMyProfileUpdatedAt,
@@ -1484,13 +1485,22 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (!share.profile) return;
       if (!saveSharedContactProfile(senderId, share.profile, share.updatedAt)) return;
 
+      // 711 (Forgejo #59): Ein geteilter Name, der selbst die rohe Geräte-ID ist
+      // (Kontakt ohne echten Namen — `identity.displayName` fällt auf die deviceId
+      // zurück, u.a. von Alt-Clients), darf den gespeicherten Kontakt-/Chat-Namen
+      // NICHT mit der ID überschreiben. Echter displayName gewinnt, sonst der vom
+      // Kontakt gesetzte Spitzname; beides nur, wenn es keine nackte Geräte-ID ist.
+      const incomingName =
+        share.profile.displayName && !isDeviceId(share.profile.displayName) ? share.profile.displayName
+        : share.profile.nickname && !isDeviceId(share.profile.nickname) ? share.profile.nickname
+        : '';
       let dirty = false;
-      if (share.profile.displayName && updateContactDisplayName(senderId, share.profile.displayName)) {
+      if (incomingName && updateContactDisplayName(senderId, incomingName)) {
         dirty = true;
       }
       const chat = loadPersistedChats().find((c) => c.id === senderId);
       if (chat) {
-        const nextName = share.profile.displayName || chat.name;
+        const nextName = incomingName || chat.name;
         const nextAvatar = share.profile.avatarBase64 ?? chat.avatarUrl;
         if (nextName !== chat.name || nextAvatar !== chat.avatarUrl) {
           savePersistedChat({ ...chat, name: nextName, avatarUrl: nextAvatar });

@@ -143,7 +143,17 @@ export function buildMenschenEntries(): MenschenEntry[] {
     if (entry.kind !== "person") continue;
     const sp = shared[entry.id];
     if (!sp) continue;
-    if (sp.displayName) entry.name = sp.displayName;
+    // 711 (Forgejo #59): Ein geteilter Name, der selbst die rohe Geräte-ID ist
+    // (Kontakt ohne echten Namen — `identity.displayName` fällt auf die deviceId
+    // zurück), darf den Eintrag nicht mit der ID überschreiben. Echter displayName
+    // gewinnt, sonst der vom Kontakt gesetzte Spitzname; beides nur wenn es keine
+    // nackte Geräte-ID ist. Fehlt beides, bleibt der bisherige Name stehen und das
+    // 445-Sicherheitsnetz unten löst ihn auf (AL-ID › „Unbekannt").
+    const sharedName =
+      sp.displayName && !isDeviceId(sp.displayName) ? sp.displayName
+      : sp.nickname && !isDeviceId(sp.nickname) ? sp.nickname
+      : "";
+    if (sharedName) entry.name = sharedName;
     if (sp.avatarBase64) entry.avatar = sp.avatarBase64;
   }
 
@@ -260,7 +270,11 @@ export function buildMenschenEntries(): MenschenEntry[] {
   // isDeviceId-Zweig blieb sie als Listen-Name stehen.
   for (const entry of byId.values()) {
     if (entry.kind !== "person") continue;
-    if (entry.name !== entry.id && !isDeviceId(entry.name)) continue;
+    // 711 (Forgejo #59): auch ein LEERER Name (Kontakt-Code/Profil ohne echten
+    // Namen) muss aufgelöst werden — sonst bliebe die Zeile namenlos. Nur ein
+    // schon lesbarer Name (weder leer, noch die eigene ID, noch eine Geräte-ID)
+    // bleibt unangetastet.
+    if (entry.name && entry.name !== entry.id && !isDeviceId(entry.name)) continue;
     entry.name = resolveSenderDisplayName(entry.id);
   }
 

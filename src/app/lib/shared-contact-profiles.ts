@@ -11,6 +11,8 @@
  * ein neueres (z.B. beim Catch-up nach Offline-Phasen).
  */
 
+import { isDeviceId } from "@/app/auth/crypto";
+
 const SHARED_KEY = 'aregoland_shared_contact_profiles';
 const MY_UPDATED_AT_KEY = 'aregoland_profile_updated_at';
 const MY_DELETED_AT_KEY = 'aregoland_profile_deleted_at';
@@ -174,11 +176,18 @@ export function buildMyProfileShare(): SharedProfileData {
   let displayName = '';
   try {
     const id = JSON.parse(localStorage.getItem(IDENTITY_KEY) ?? '{}');
-    if (typeof id.displayName === 'string') displayName = id.displayName;
+    // 711 (Forgejo #59): `identity.displayName` fällt bei namenloser Konto-
+    // Erstellung auf die rohe deviceId zurück — die darf NIE als geteilter Name
+    // rausgehen (sonst sieht der Kontakt die Geräte-ID statt Spitzname/AL-ID).
+    if (typeof id.displayName === 'string' && !isDeviceId(id.displayName)) displayName = id.displayName;
   } catch { /* ignore */ }
   if (!displayName) {
     displayName = [p.firstName, p.lastName].filter((x): x is string => typeof x === 'string' && !!x).join(' ');
   }
+  // 711: Ohne Vor-/Nachname den Spitznamen als geteilten Anzeige-Namen nehmen —
+  // so trägt schon der displayName einen echten Namen (nickname reist zusätzlich
+  // im eigenen Feld für die empfängerseitige Auflösung).
+  if (!displayName && typeof p.nickname === 'string') displayName = p.nickname;
 
   const out: SharedProfileData = {};
   if (displayName) out.displayName = displayName;

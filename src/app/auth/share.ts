@@ -20,6 +20,7 @@
  */
 
 import { UserIdentity, loadAlId } from '@/app/auth/identity';
+import { isDeviceId } from '@/app/auth/crypto';
 import { loadDiscoverableFields } from '@/app/lib/directory';
 import { encryptStringWithCode, decryptStringWithCode } from '@/app/lib/short-code-crypto';
 import { loadLocalSignalBundle } from '@/app/lib/signal/local-bundle-mirror';
@@ -111,10 +112,16 @@ export function createSharePayload(
   // dem localStorage), damit der neue Kontakt den stabilen Identitäts-Anker per
   // Trust-on-first-use bindet. Fehlt er (noch nicht erzeugt), bleibt das Feld weg.
   const accountKeyJwk = getAccountPublicKeyJwk();
+  // 711 (Forgejo #59): Bei namenloser Konto-Erstellung fällt `identity.displayName`
+  // auf die rohe deviceId zurück. Diese darf NICHT als Kontakt-Name in den QR-/
+  // Kurzcode-Payload — sonst speichert der neue Kontakt die Geräte-ID als Namen und
+  // sieht sie ganz oben statt Spitzname/AL-ID. Leer lassen → Empfänger löst über
+  // AL-ID bzw. das später geteilte Profil (nickname) auf.
+  const shareName = isDeviceId(identity.displayName) ? '' : identity.displayName;
   return {
     v: 1,
     deviceId: identity.deviceId,
-    displayName: identity.displayName,
+    displayName: shareName,
     publicKeyJwk: identity.publicKeyJwk,
     exp: Date.now() + ttlMs,
     n: randomHex(8),
