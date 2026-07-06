@@ -1,19 +1,20 @@
-// Aufgabe 694 — Stale-Auftrag-Schutz für Verwalter-FSK-Aufträge.
+// Aufgabe 694 — Verwalter-FSK-Modell (Aras-Grundsatz) + Welt-Hebel.
 //
-// Hintergrund: Ein Verwalter-FSK-Auftrag (0/6) wird über die Hold-und-Pull-Outbox
-// notfalls erst viel später zugestellt (bis das Kind quittiert). Ein SOLCHER
-// veralteter Auftrag darf einen inzwischen erreichten NEUEREN Zustand — vor allem
-// einen EUDI-verbürgten Wert (12/16/18) — NICHT wieder herunterstufen. Konflikt
-// nach jüngstem Änderungs-Zeitstempel (analog Geräte-Abgleich).
+// Grundsatz (Aras): Die App schützt Kinder, sie ist KEIN Kontroll-Werkzeug für
+// Eltern. Das (später EUDI-verbürgte) Alter des Kindes bestimmt die FSK; der
+// Verwalter justiert nur im kleinen Bereich 0↔6 und darf bei FSK-0/6-Kindern die
+// Welt zusätzlich begrenzen oder abschalten. Ab FSK 12 kein Verwalter-Eingriff.
 //
 // Hier abgesichert:
-//   • isStaleGuardianFsk(): erkennt genau einen älteren Downgrade-Auftrag; ein
-//     frischer Auftrag, ein Nicht-Downgrade oder ein Auftrag ohne Zeitstempel
-//     gilt nie als stale.
-//   • applyGuardianSetting('fsk', …) end-to-end: ein stale Auftrag lässt den
-//     EUDI-Zustand unangetastet, wird aber quittiert (applied) und meldet nichts
-//     (changed=false); ein frischer/erst-Auftrag greift wie gehabt; alte blanke
+//   • isStaleGuardianFsk(): erkennt einen älteren Downgrade-Auftrag im 0↔6-Bereich;
+//     ein Nicht-Downgrade oder ein Auftrag ohne Zeitstempel gilt nie als stale.
+//   • isGuardianFskLocked(): ab FSK 12 ist jeder Verwalter-Auftrag gesperrt.
+//   • applyGuardianSetting('fsk', …) end-to-end: ein 0/6-Auftrag gegen ein 12+-Kind
+//     greift NIE (weder alt noch frisch), wird aber quittiert; ein stale Auftrag
+//     lässt den Zustand unangetastet; ein frischer 0↔6-Auftrag greift; alte blanke
 //     "6"-Payloads (in-flight) laufen weiter durch.
+//   • applyGuardianSetting('world', …) + loadChildWorldMode(): der Welt-Hebel wird
+//     übernommen und verschwindet ab FSK 12.
 //
 // Läuft als:  npx tsx tests/guardian-fsk-stale.smoke.mjs
 
@@ -38,9 +39,10 @@ globalThis.CustomEvent = class { constructor(t, o) { this.type = t; this.detail 
 globalThis.Event = globalThis.Event || class { constructor(t) { this.type = t; } };
 globalThis.dispatchEvent = () => true;
 
-const { isStaleGuardianFsk, applyGuardianFsk, applyAccountFsk, saveFsk, loadFsk, initFsk } =
+const { isStaleGuardianFsk, isGuardianFskLocked, applyGuardianFsk, applyAccountFsk, saveFsk, loadFsk, initFsk } =
   await import("../src/app/auth/fsk.ts");
 const { applyGuardianSetting } = await import("../src/app/lib/guardian-settings.ts");
+const { loadChildWorldMode } = await import("../src/app/lib/child-lock.ts");
 
 let failed = 0;
 function ok(cond, msg) {
@@ -105,12 +107,14 @@ console.log("\n── applyGuardianSetting('fsk') ──");
   eq(loadFsk().level, 12, "EUDI-12 bleibt unangetastet — kein Herunterstufen auf 6");
   eq(loadFsk().method, "eudi", "Methode bleibt eudi");
 
-  // 3b. Frischer Auftrag gegen EUDI-12: greift (Produktfrage bewusst offen — heute anwenden).
+  // 3b. Frischer Auftrag gegen EUDI-12: greift NICHT mehr (Aras-Grundsatz — ab
+  //     FSK 12 kein Verwalter-Eingriff). Quittiert, aber Zustand bleibt EUDI-12.
   store.clear();
   saveFsk(eudiAt(12, T1));
   const fresh = applyGuardianSetting("fsk", JSON.stringify({ level: 6, ts: T2 }));
-  ok(fresh.applied === true && fresh.changed === true, "frischer 6-Auftrag: applied + changed");
-  eq(loadFsk().level, 6, "frischer Auftrag stuft auf 6 (heutiges Verhalten)");
+  eq(fresh, { applied: true, changed: false }, "frischer 6-Auftrag gegen 12+: quittiert, greift NICHT");
+  eq(loadFsk().level, 12, "EUDI-12 bleibt — kein Herunterstufen durch frischen Auftrag");
+  eq(loadFsk().method, "eudi", "Methode bleibt eudi");
 
   // 3c. Erst-Auftrag ohne Vorzustand: normale Hochstufung 0→6, gemeldet.
   store.clear();
@@ -133,6 +137,56 @@ console.log("\n── applyGuardianSetting('fsk') ──");
   // 3f. Ungültige Payload → nicht angewendet.
   const bad = applyGuardianSetting("fsk", JSON.stringify({ level: 12, ts: T1 }));
   eq(bad, { applied: false, changed: false }, "unerlaubte Stufe 12 über Verwalter-Weg → nicht angewendet");
+}
+
+// ── 4. isGuardianFskLocked: ab FSK 12 kein Verwalter-Eingriff ─────────────────
+console.log("\n── isGuardianFskLocked ──");
+{
+  ok(isGuardianFskLocked(eudiAt(12, T1)) === true, "FSK 12 → gesperrt");
+  ok(isGuardianFskLocked(eudiAt(16, T1)) === true, "FSK 16 → gesperrt");
+  ok(isGuardianFskLocked(eudiAt(18, T1)) === true, "FSK 18 → gesperrt");
+  ok(isGuardianFskLocked(parentAt(6, T1)) === false, "FSK 6 → nicht gesperrt (0↔6 erlaubt)");
+  ok(isGuardianFskLocked(parentAt(0, T1)) === false, "FSK 0 → nicht gesperrt");
+  ok(isGuardianFskLocked(null) === false, "kein Zustand → nicht gesperrt");
+  // Alter blanker "0"-Auftrag (ohne ts) gegen EUDI-16 → 12+-Sperre greift trotzdem.
+  store.clear();
+  saveFsk(eudiAt(16, T2));
+  const blockedLegacy = applyGuardianSetting("fsk", "0");
+  eq(blockedLegacy, { applied: true, changed: false }, "blanke \"0\" gegen EUDI-16: quittiert, greift NICHT");
+  eq(loadFsk().level, 16, "EUDI-16 bleibt");
+}
+
+// ── 5. Welt-Hebel: applyGuardianSetting('world') + loadChildWorldMode ─────────
+console.log("\n── Welt-Hebel (694) ──");
+{
+  store.clear();
+  // Kind-Konto + FSK 6 → Hebel aktiv.
+  localStorage.setItem("aregoland_identity", JSON.stringify({ is_child: true }));
+  saveFsk(parentAt(6, T1));
+  eq(loadChildWorldMode(), "on", "Default: Welt an");
+
+  const off = applyGuardianSetting("world", "off");
+  eq(off, { applied: true, changed: true }, "Welt aus: applied + changed");
+  eq(loadChildWorldMode(), "off", "Welt jetzt aus");
+
+  const limited = applyGuardianSetting("world", "limited");
+  eq(limited, { applied: true, changed: true }, "Welt begrenzt: applied + changed");
+  eq(loadChildWorldMode(), "limited", "Welt jetzt begrenzt");
+
+  const sameAgain = applyGuardianSetting("world", "limited");
+  eq(sameAgain, { applied: true, changed: false }, "gleicher Welt-Modus erneut: applied, kein Toast");
+
+  const badMode = applyGuardianSetting("world", "wild");
+  eq(badMode, { applied: false, changed: false }, "ungültiger Welt-Modus → nicht angewendet");
+
+  // Ab FSK 12 verschwindet der Hebel: gespeicherter "off"/"limited" wird ignoriert.
+  saveFsk(eudiAt(12, T2));
+  eq(loadChildWorldMode(), "on", "ab FSK 12: Welt-Hebel verschwindet → on");
+
+  // Kein Kind-Konto → Hebel nie aktiv.
+  store.clear();
+  localStorage.setItem("aregoland_child_world_mode", "off");
+  eq(loadChildWorldMode(), "on", "Nicht-Kind-Konto: Welt immer an");
 }
 
 console.log(failed === 0 ? "\n✅ alle Tests grün" : `\n❌ ${failed} Test(s) rot`);

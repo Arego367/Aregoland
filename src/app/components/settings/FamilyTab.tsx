@@ -77,6 +77,8 @@ interface ChildGuardianSettings {
   quiet_hours?: QuietHoursSettings;
   // 552h: Verwalter-Freigabe der Haus-„Gefällt-mir"/Upvote-Zähler (Default aus).
   room_likes?: boolean;
+  // 694: Verwalter-Welt-Hebel fürs FSK-0/6-Kind ("on" | "limited" | "off").
+  world?: 'on' | 'limited' | 'off';
   // 569a: Diagnose-Freigabe (call_diagnostics/diagnostics) entfernt — das Kind
   // schaltet die Diagnose auf seinem eigenen Gerät selbst, kein Verwalter-Zwang.
 }
@@ -133,6 +135,7 @@ function auditEntryLabel(kategorie: string, aktion: string): string {
     case "language": return "Sprache geändert";
     case "start_screen": return "Startbildschirm geändert";
     case "notifications": return "Benachrichtigungen geändert";
+    case "world": return "Welt angepasst";
     case "visibility": return "Sichtbarkeit geändert";
     case "guardian_access":
       return aktion === "deactivated" ? "Verwalter-Zugriff deaktiviert" : "Verwalter-Zugriff aktiviert";
@@ -747,7 +750,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
     // Aufgabe 80: Wert wählen → ans Kind schicken (handleVerwalterSettingUpdate),
     // parent-seitig merken (Anzeige + Vorauswahl) und Bestätigung zeigen.
     const pushGuardianSetting = (
-      kategorie: 'language' | 'start_screen' | 'notifications' | 'quiet_hours' | 'room_likes',
+      kategorie: 'language' | 'start_screen' | 'notifications' | 'quiet_hours' | 'room_likes' | 'world',
       payload: string,
       patch: ChildGuardianSettings,
       confirmMsg: string,
@@ -875,6 +878,20 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
     const toggleChildRoomLikes = () => {
       const next = !childRoomLikes;
       pushGuardianSetting('room_likes', next ? 'true' : 'false', { room_likes: next }, next ? 'Gefällt-mir im Haus freigeschaltet' : 'Gefällt-mir im Haus deaktiviert');
+    };
+    // 694 (Aras-Grundsatz): Verwalter-Welt-Hebel — nur bei FSK-0/6-Kindern. Der
+    // Verwalter darf die Welt (öffentlicher Feed) zusätzlich begrenzen ("limited",
+    // nur FSK-0-Inhalte) oder ganz abschalten ("off"). Ab FSK 12 verschwindet der
+    // Hebel — das echte Alter bestimmt, kein Verwalter-Eingriff mehr.
+    const childWorldMode: 'on' | 'limited' | 'off' = childGuardianSettings.world ?? 'on';
+    const WORLD_MODE_LABELS: Record<'on' | 'limited' | 'off', string> = {
+      on: 'Welt an — normal, nach Alter gefiltert',
+      limited: 'Welt begrenzt — nur die harmlosesten Inhalte',
+      off: 'Welt aus — kein öffentlicher Feed',
+    };
+    const setChildWorldMode = (mode: 'on' | 'limited' | 'off') => {
+      if (mode === childWorldMode) return;
+      pushGuardianSetting('world', mode, { world: mode }, `Welt: „${WORLD_MODE_LABELS[mode]}" ans Kind übernommen`);
     };
     // 569a: Diagnose-Schalter fürs Kind entfernt — das Kind schaltet die Diagnose
     // auf seinem eigenen Gerät selbst (sie enthält keine Info über das Kind).
@@ -1313,7 +1330,10 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
 
             {/* EINSTELLUNGEN TAB */}
             {childSettingsView === 'settings' && <>
-              {/* Aufgabe 369: Altersfreigabe (FSK 0/6) — der Verwalter entscheidet ohne EUDI */}
+              {/* Aufgabe 369 / 694: Altersfreigabe (FSK 0/6) + Welt-Hebel — nur bei
+                  FSK-0/6-Kindern. Ab FSK 12 hat sich das Kind selbst (später per
+                  EUDI) ausgewiesen; dann kein Verwalter-Eingriff mehr (Aras-Grundsatz),
+                  die Karte zeigt nur noch einen Hinweis. */}
               <CollapsibleSection
                 variant="card"
                 title="Altersfreigabe (FSK)"
@@ -1322,16 +1342,39 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                 onToggle={() => toggleChildSection('fsk')}
               >
                 <div className="p-3 space-y-3">
-                  <p className="text-xs text-fg-muted">Du entscheidest, ob dein Kind nur Inhalte ab 0 (für die Kleinsten) oder ab 6 Jahren sieht. Höhere Stufen (12/16/18) kommen später über den digitalen Altersnachweis (EUDI).</p>
-                  <ChoicePills<'0' | '6'>
-                    ariaLabel="Altersfreigabe fürs Kind wählen"
-                    value={(String(activeChild.fsk_stufe ?? 0)) as '0' | '6'}
-                    onChange={(v) => void pushFskLevel(Number(v) as 0 | 6)}
-                    options={[
-                      { value: '0', label: 'FSK 0 · unter 6 Jahren' },
-                      { value: '6', label: 'FSK 6 · ab 6 Jahren' },
-                    ]}
-                  />
+                  {childFsk >= 12 ? (
+                    <NoticeBox tone="info" icon={<ShieldCheck size={18} aria-hidden="true" />}>
+                      Dein Kind hat sich selbst mit dem digitalen Altersnachweis ausgewiesen (FSK {childFsk}). Ab FSK 12 bestimmt es seine Altersfreigabe und die Welt selbst — hier gibt es für dich nichts mehr einzustellen.
+                    </NoticeBox>
+                  ) : (
+                    <>
+                      <p className="text-xs text-fg-muted">Du entscheidest, ob dein Kind nur Inhalte ab 0 (für die Kleinsten) oder ab 6 Jahren sieht. Höhere Stufen (12/16/18) kommen später über den digitalen Altersnachweis (EUDI) — die stellt das Kind dann selbst.</p>
+                      <ChoicePills<'0' | '6'>
+                        ariaLabel="Altersfreigabe fürs Kind wählen"
+                        value={(String(activeChild.fsk_stufe ?? 0)) as '0' | '6'}
+                        onChange={(v) => void pushFskLevel(Number(v) as 0 | 6)}
+                        options={[
+                          { value: '0', label: 'FSK 0 · unter 6 Jahren' },
+                          { value: '6', label: 'FSK 6 · ab 6 Jahren' },
+                        ]}
+                      />
+                      {/* 694: Verwalter-Welt-Hebel — begrenzen oder ganz abschalten. */}
+                      <div className="pt-1">
+                        <p className="text-xs font-medium text-fg mb-1">Welt (öffentlicher Feed)</p>
+                        <p className="text-xs text-fg-muted mb-2">Du kannst die Welt für dein Kind zusätzlich begrenzen oder ganz abschalten.</p>
+                        <ChoicePills<'on' | 'limited' | 'off'>
+                          ariaLabel="Welt fürs Kind einstellen"
+                          value={childWorldMode}
+                          onChange={(v) => setChildWorldMode(v)}
+                          options={[
+                            { value: 'on', label: 'An' },
+                            { value: 'limited', label: 'Begrenzt' },
+                            { value: 'off', label: 'Aus' },
+                          ]}
+                        />
+                      </div>
+                    </>
+                  )}
                 </div>
               </CollapsibleSection>
               <CollapsibleSection

@@ -2460,6 +2460,8 @@
   },
   "world": {
     "title": "Welt",
+    "offTitle": "Die Welt ist aus",
+    "offText": "Dein Verwalter hat die Welt für dich ausgeschaltet.",
     "plusLabel": "Filter oder Liste anlegen",
     "sectionFilters": "Filter",
     "sectionFiltersEmpty": "Du hast noch keinen Filter angelegt.",

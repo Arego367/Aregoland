@@ -91,9 +91,11 @@ export function applyAccountFsk(level: number): boolean {
  * Zeitstempel (alt/in-flight-Auftrag) oder senkt der Auftrag nicht, gilt er nie
  * als stale — Rückfall auf das bisherige Verhalten.
  *
- * NICHT gesperrt: ein FRISCHER Auftrag (Zeitstempel NACH dem aktuellen Zustand),
- * der einen EUDI-Wert senken würde. Ob ein Verwalter ein verbürgtes Kind aktiv
- * herunterstufen darf, ist eine offene Produktentscheidung (694, an: ceo).
+ * Ordnet nur INNERHALB des 0↔6-Bereichs (ein alter „0"-Auftrag darf einen
+ * neueren „6"-Auftrag nicht mehr überkippen). Der Schutz gegen ein Downgrade
+ * eines 12+-Kindes läuft härter über {@link isGuardianFskLocked}: ab FSK 12
+ * greift GAR kein Verwalter-Auftrag mehr, egal ob alt oder frisch (Aras-Grundsatz
+ * 694 — ab 12 kein Verwalter-Eingriff).
  */
 export function isStaleGuardianFsk(
   current: FskStatus | null,
@@ -107,6 +109,20 @@ export function isStaleGuardianFsk(
   const stateMs = Date.parse(current.verifiedAt);
   if (!Number.isFinite(orderMs) || !Number.isFinite(stateMs)) return false;
   return orderMs < stateMs;
+}
+
+/**
+ * Verwalter-FSK-Sperre ab FSK 12 (Aufgabe 694, Aras-Grundsatz). Die App schützt
+ * Kinder, sie ist KEIN Kontroll-Werkzeug für Eltern: das (später EUDI-verbürgte)
+ * Alter des Kindes bestimmt die FSK. Der Verwalter justiert NUR im kleinen Bereich
+ * 0 ↔ 6 (0 und 6 unterscheiden sich kaum). Steht das Kind schon auf 12/16/18, ist
+ * jeder eingehende 0/6-Auftrag ein Downgrade-Versuch — er greift NIE mehr, weder
+ * alt noch frisch. Härter als der reine Zeit-Vergleich {@link isStaleGuardianFsk}:
+ * blockt auch einen FRISCHEN Auftrag gegen ein 12+-Kind (die früher offene
+ * Produktfrage, von Aras entschieden: ab 12 kein Verwalter-Eingriff).
+ */
+export function isGuardianFskLocked(current: FskStatus | null): boolean {
+  return (current?.level ?? 0) >= 12;
 }
 
 /**

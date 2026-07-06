@@ -11,7 +11,7 @@ import i18n from "@/i18n/i18n";
 import { saveVisibleSpaceIds, loadVisibleSpaceIds } from "@/app/lib/calendar-proposals";
 import { LANGUAGE_CODES } from "@/app/lib/languages";
 import { decryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
-import { applyGuardianFsk, loadFsk, isStaleGuardianFsk } from "@/app/auth/fsk";
+import { applyGuardianFsk, loadFsk, isStaleGuardianFsk, isGuardianFskLocked } from "@/app/auth/fsk";
 import {
   saveGuardianQuietHours,
   loadGuardianQuietHours,
@@ -68,6 +68,7 @@ export const GUARDIAN_SETTING_CATEGORIES = [
   "visible_spaces",
   "fsk",
   "room_likes",
+  "world",
   // 569a: 'call_diagnostics'/'diagnostics' entfernt — das Kind schaltet die
   // Diagnose auf seinem eigenen Gerät selbst, der Verwalter steuert sie nicht.
 ];
@@ -171,6 +172,15 @@ export function applyGuardianSetting(kategorie: string, payload: string): Guardi
         const order = parseGuardianFskPayload(payload);
         if (!order) return NOT_APPLIED;
         const nextLevel = order.level;
+        // 694 (Aras-Grundsatz): Ab FSK 12 greift KEIN Verwalter-FSK-Auftrag mehr —
+        // weder alt noch frisch. Das (später EUDI-verbürgte) Alter des Kindes
+        // bestimmt die FSK; der Verwalter justiert nur 0↔6. Ein 0/6-Auftrag gegen
+        // ein 12+-Kind wird NICHT angewendet, aber als `applied` quittiert (die
+        // gehaltene Zustellung endet). Deckt auch den FRISCHEN Auftrag ab, den der
+        // reine Stale-Zeitvergleich noch durchgelassen hätte.
+        if (isGuardianFskLocked(loadFsk())) {
+          return { applied: true, changed: false };
+        }
         // 694 Stale-Auftrag-Schutz: Ein veralteter, nie quittierter Auftrag darf
         // einen neueren/EUDI-verbürgten Zustand nicht mehr herunterstufen. Er wird
         // NICHT angewendet (FSK bleibt unangetastet, kein Toast), aber trotzdem als
@@ -207,6 +217,21 @@ export function applyGuardianSetting(kategorie: string, payload: string): Guardi
         const changed = (localStorage.getItem("aregoland_child_room_likes") === "true") !== enabled;
         localStorage.setItem("aregoland_child_room_likes", enabled ? "true" : "false");
         window.dispatchEvent(new Event("aregoland-room-likes-changed"));
+        return { applied: true, changed };
+      }
+      case "world": {
+        // 694 (Aras-Grundsatz): Der Verwalter darf bei FSK-0/6-Kindern die WELT
+        // (öffentlicher Feed) zusätzlich begrenzen oder ganz abschalten — ein
+        // eigener Hebel neben der FSK. Werte: "on" (normal, nach FSK gefiltert),
+        // "limited" (nur die harmlosesten Inhalte, FSK 0) oder "off" (Welt ganz
+        // aus). Ab FSK 12 verschwindet der Hebel (loadChildWorldMode() liefert
+        // dann "on") — das echte Alter bestimmt, kein Verwalter-Eingriff mehr.
+        const mode = (payload ?? "").trim();
+        if (mode !== "on" && mode !== "limited" && mode !== "off") return NOT_APPLIED;
+        const prev = localStorage.getItem("aregoland_child_world_mode") ?? "on";
+        const changed = prev !== mode;
+        localStorage.setItem("aregoland_child_world_mode", mode);
+        window.dispatchEvent(new Event("aregoland-world-mode-changed"));
         return { applied: true, changed };
       }
       // 569a: case "call_diagnostics"/"diagnostics" entfernt — das Kind schaltet
@@ -303,6 +328,8 @@ export function childSettingToastText(kategorie: string): string {
       return "Dein Verwalter hat deine Altersfreigabe (FSK) angepasst.";
     case "room_likes":
       return "Dein Verwalter hat die Gefällt-mir-Knöpfe im Haus angepasst.";
+    case "world":
+      return "Dein Verwalter hat die Welt für dich angepasst.";
     default:
       return "Dein Verwalter hat eine Einstellung geändert.";
   }

@@ -20,8 +20,7 @@ import {
   broadcastSeenAdd,
   broadcastSeenRemove,
 } from "@/app/lib/world-sync";
-import { createContentSource } from "@/app/lib/world-content-source";
-import { loadFsk } from "@/app/auth/fsk";
+import { createContentSource, accountWorldFskCap } from "@/app/lib/world-content-source";
 import { ARD_ZDF_BROADCASTERS } from "@/app/lib/world-mock-data";
 import type {
   WorldContentItem,
@@ -86,9 +85,19 @@ export default function WorldContentView({
   }, [entity]);
 
   useEffect(() => {
+    // seenVersion-Bump erzwingt das Neurechnen von `sortedFiltered` (das
+    // `accountWorldFskCap()` liest). Neben dem Gesehen-Status auch bei einer
+    // Verschärfung des Verwalter-Welt-Hebels (694) oder einer FSK-Änderung, damit
+    // bereits geladene Items live nachgefiltert werden statt erst beim Neuöffnen.
     const refresh = () => setSeenVersion((v) => v + 1);
     window.addEventListener("aregoland-world-seen-changed", refresh);
-    return () => window.removeEventListener("aregoland-world-seen-changed", refresh);
+    window.addEventListener("aregoland-world-mode-changed", refresh);
+    window.addEventListener("aregoland-fsk-updated", refresh);
+    return () => {
+      window.removeEventListener("aregoland-world-seen-changed", refresh);
+      window.removeEventListener("aregoland-world-mode-changed", refresh);
+      window.removeEventListener("aregoland-fsk-updated", refresh);
+    };
   }, []);
 
   const displayMode: WorldDisplayMode = useMemo(() => {
@@ -100,8 +109,9 @@ export default function WorldContentView({
     let result = items.slice();
     // Harte Kinderschutz-Schranke: der Konto-FSK ist die Obergrenze für ALLE
     // Items — auch für manuell befüllte Listen (z.B. Item vor einer Herabstufung
-    // hinzugefügt). Greift unabhängig von der Filter/Adapter-Logik.
-    const fskCap = loadFsk()?.level ?? 0;
+    // hinzugefügt). Greift unabhängig von der Filter/Adapter-Logik. Inkl.
+    // Verwalter-Welt-Hebel (694): "begrenzt"/"aus" klemmt die Obergrenze auf 0.
+    const fskCap = accountWorldFskCap();
     result = result.filter((i) => i.fsk <= fskCap);
     if (entity.hideSeen) {
       result = result.filter((i) => !isSeen(i.id));

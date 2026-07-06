@@ -14,6 +14,16 @@ import { saveFsk, type FskStatus } from "@/app/auth/fsk";
  * (`<id>eudi_upgrade<level><ts>`, Aufgabe 284), meldet die Stufe an den Server
  * und schreibt den verifizierten FSK-Status lokal. `serverOk=false` heißt: lokal
  * gesetzt, der Server war gerade nicht erreichbar und holt die Stufe nach.
+ *
+ * 694 (Aras-Grundsatz): DAS ist der EUDI-Platzhalter — die Alters-Quelle des
+ * Kindes. Das Kind (bzw. der Erwachsene) weist sich hier SELBST aus; `method:'eudi'`
+ * markiert das verbürgte Alter, `eudiHash` ist der Anker. In der Testphase kommt
+ * `level` noch aus der Selbstauskunft (Onboarding/FskTab), an genau der Stelle, wo
+ * später der echte EUDI-Wallet-Rückgabewert sitzt. Zum Live-Gang genügt darum eine
+ * kleine Änderung: statt der selbst gewählten Stufe + Mock-Hash
+ * (generateEudiHashCandidate) liefert das Wallet Alter + verbürgten Hash — die
+ * Architektur (dieser Aufruf, `/fsk/eudi-upgrade`, der FskStatus) bleibt gleich.
+ * Der Verwalter-Kanal setzt bewusst KEIN Alter mehr (nur 0↔6-Feinjustierung).
  */
 export async function upgradeFskViaEudi(
   identity: UserIdentity,

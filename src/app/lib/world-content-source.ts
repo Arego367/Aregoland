@@ -16,6 +16,7 @@ import {
   WORLD_CATEGORIES,
 } from "./world-mock-data";
 import { loadFsk, type FskLevel } from "@/app/auth/fsk";
+import { loadChildWorldMode } from "@/app/lib/child-lock";
 import { logDiag } from "@/app/lib/diagnostics";
 import type {
   WorldBroadcaster,
@@ -27,13 +28,25 @@ import type {
 } from "./world-types";
 
 /**
+ * Konto-FSK als Welt-Obergrenze — inkl. Verwalter-Welt-Hebel (694). Der Konto-FSK
+ * ist die harte Grenze; hat der Verwalter die Welt fürs FSK-0/6-Kind zusätzlich
+ * "begrenzt" oder ganz "abgeschaltet" (loadChildWorldMode), wird die Obergrenze
+ * auf FSK 0 geklemmt (bei "off" blockt zusätzlich der Screen-Guard, das ist die
+ * Belt-and-Suspenders-Deckelung). Ab FSK 12 verschwindet der Hebel (Mode "on").
+ */
+export function accountWorldFskCap(): FskLevel {
+  const accountLevel: FskLevel = loadFsk()?.level ?? 0;
+  return loadChildWorldMode() === "on" ? accountLevel : (0 as FskLevel);
+}
+
+/**
  * Wirksame FSK-Obergrenze für einen Filter (Pflicht-Kinderschutz).
  * Der Konto-FSK ist die harte Obergrenze; ein Filter-Override kann nur
  * STRENGER (= niedriger) machen, nie lockern: wirksam = min(Konto, Override).
  * Ohne FSK-Status (nicht verifiziert) gilt 0 — dann fällt alles raus.
  */
 export function effectiveFskCap(filter: WorldFilter): FskLevel {
-  const accountLevel: FskLevel = loadFsk()?.level ?? 0;
+  const accountLevel: FskLevel = accountWorldFskCap();
   if (filter.fskOverride === undefined) return accountLevel;
   return Math.min(accountLevel, filter.fskOverride) as FskLevel;
 }
@@ -116,8 +129,9 @@ class ArdZdfMockSource implements ContentSource {
     if (item === null) return null;
     // Harte Kinderschutz-Schranke im Adapter selbst — nicht erst in der Ansicht.
     // Ohne Filter gilt der Konto-FSK als Obergrenze (wie effectiveFskCap ohne
-    // Override): über-FSK-Item → null, egal wer die ID kennt.
-    const fskCap: FskLevel = loadFsk()?.level ?? 0;
+    // Override), inkl. Verwalter-Welt-Hebel (694): über-FSK-Item → null, egal wer
+    // die ID kennt.
+    const fskCap: FskLevel = accountWorldFskCap();
     if (item.fsk > fskCap) return null;
     return item;
   }

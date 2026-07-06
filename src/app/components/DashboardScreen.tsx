@@ -14,6 +14,7 @@ import {
   type WeatherSnapshot,
 } from "@/app/lib/weather";
 import { loadDashboardTilePrefs, type DashboardTileId, type DashboardTilePref } from "@/app/lib/dashboard-tiles";
+import { isChildWorldOff } from "@/app/lib/child-lock";
 import { MODULE_COLORS } from "@/app/lib/module-colors";
 import { loadIdentity } from "@/app/auth/identity";
 import AppHeader from "./AppHeader";
@@ -117,6 +118,20 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
     };
   }, []);
 
+  // 694: Hat der Verwalter die Welt fürs FSK-0/6-Kind abgeschaltet, verschwindet
+  // die Welt-Kachel ganz. Live über das Welt-Modus- und das FSK-Event (ab FSK 12
+  // greift der Hebel nicht mehr → Kachel wieder da).
+  const [worldOff, setWorldOff] = useState(() => isChildWorldOff());
+  useEffect(() => {
+    const apply = () => setWorldOff(isChildWorldOff());
+    window.addEventListener("aregoland-world-mode-changed", apply);
+    window.addEventListener("aregoland-fsk-updated", apply);
+    return () => {
+      window.removeEventListener("aregoland-world-mode-changed", apply);
+      window.removeEventListener("aregoland-fsk-updated", apply);
+    };
+  }, []);
+
   const TILE_CATALOG: Record<DashboardTileId, { label: string; icon: LucideIcon; color: string; ring: string; disabled?: boolean; comingSoonToastKey?: string }> = {
     menschen:  { label: t('dashboard.menschen'),     icon: Users,          color: MODULE_COLORS.menschen.bg,  ring: MODULE_COLORS.menschen.ring },
     calendar:  { label: t('dashboard.calendar'),     icon: Calendar,       color: MODULE_COLORS.calendar.bg,  ring: MODULE_COLORS.calendar.ring },
@@ -138,10 +153,12 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
     () =>
       tilePrefs
         .filter((p) => p.visible)
+        // 694: Welt-Kachel weg, wenn der Verwalter die Welt abgeschaltet hat.
+        .filter((p) => !(p.id === "world" && worldOff))
         .map((p) => ({ id: p.id, ...TILE_CATALOG[p.id] })),
     // TILE_CATALOG hängt nur von t() ab, das sich bei Sprach-Wechsel ändert
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [tilePrefs, t],
+    [tilePrefs, t, worldOff],
   );
 
   return (

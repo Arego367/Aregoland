@@ -12217,13 +12217,27 @@ const server = createServer(async (req, res) => {
       // um Verzeichnis-Band + Verwalter-Inbox-Routing aktuell zu halten.
       // Autorisiert ist der Aufruf durch die oben geprüfte Verwalter-Signatur.
       if (kategorie === 'fsk') {
-        void kindFsk;
         const targetFsk = Number(fsk_level);
         if (targetFsk !== 0 && targetFsk !== 6) {
           res.writeHead(400, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({
             error: 'fsk_level_invalid',
             message: 'Verwalter darf nur FSK 0 oder 6 setzen (12/16/18 über EUDI durchs Kind).',
+          }));
+          return;
+        }
+        // 694 (Aras-Grundsatz): Ab FSK 12 greift KEIN Verwalter-FSK-Auftrag mehr —
+        // weder alt noch frisch. Das (später EUDI-verbürgte) Alter des Kindes
+        // bestimmt die FSK; der Verwalter justiert nur im Bereich 0↔6. Steht das
+        // Kind schon auf 12/16/18, ist ein 0/6-Auftrag ein Downgrade-Versuch — der
+        // Server (autoritativer FSK-Anker fürs Inbox-Routing) weist ihn ab. Deckungs-
+        // gleich zur Kind-Client-Sperre (isGuardianFskLocked) und zum ausgeblendeten
+        // Verwalter-UI (FamilyTab).
+        if (Number(kindFsk) >= 12) {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({
+            error: 'child_self_verified',
+            message: 'Ab FSK 12 bestimmt das Kind seine Altersfreigabe selbst — kein Verwalter-Eingriff.',
           }));
           return;
         }

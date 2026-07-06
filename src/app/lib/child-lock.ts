@@ -31,6 +31,8 @@ const FSK_KEY = "aregoland_fsk";
 const APPROVED_KEY = "aregoland_guardian_approved";
 /** Verwalter-Freigabe der Haus-„Gefällt-mir"/Upvote-Zähler fürs Kind (552h). */
 export const CHILD_ROOM_LIKES_KEY = "aregoland_child_room_likes";
+/** Verwalter-Welt-Hebel fürs FSK-0/6-Kind (694): "on" | "limited" | "off". */
+export const CHILD_WORLD_MODE_KEY = "aregoland_child_world_mode";
 
 interface IdentityShape {
   is_child?: boolean;
@@ -208,6 +210,35 @@ export function areChildRoomLikesBlocked(): boolean {
   } catch {
     return true; // Unlesbarer Status = sicherheitshalber gesperrt
   }
+}
+
+export type ChildWorldMode = "on" | "limited" | "off";
+
+/**
+ * Verwalter-Welt-Hebel (694, Aras-Grundsatz). Der Verwalter darf bei FSK-0/6-
+ * Kindern die WELT (öffentlicher Feed) zusätzlich begrenzen ("limited" = nur die
+ * harmlosesten Inhalte, FSK 0) oder ganz abschalten ("off"). Default "on".
+ *
+ * Der Hebel VERSCHWINDET ab FSK 12: ein Kind, das sich selbst (später per EUDI)
+ * auf 12+ ausgewiesen hat, bestimmt seine Welt selbst — kein Verwalter-Eingriff
+ * mehr. Darum liefert diese Funktion ab FSK 12 immer "on", ohne den gespeicherten
+ * Verwalter-Wert zu löschen (fällt das Kind je wieder unter 12, greift er erneut).
+ * Für Nicht-Kind-Konten (Verwalter/Erwachsene) immer "on".
+ */
+export function loadChildWorldMode(): ChildWorldMode {
+  if (!isChildAccount()) return "on";
+  if (loadFskLevel() >= 12) return "on"; // ab FSK 12 kein Verwalter-Eingriff
+  try {
+    const raw = localStorage.getItem(CHILD_WORLD_MODE_KEY);
+    return raw === "off" || raw === "limited" ? raw : "on";
+  } catch {
+    return "on";
+  }
+}
+
+/** True, wenn der Verwalter die Welt fürs Kind ganz abgeschaltet hat (694). */
+export function isChildWorldOff(): boolean {
+  return loadChildWorldMode() === "off";
 }
 
 /** Liste der vom Verwalter genehmigten Kontakt-IDs. */

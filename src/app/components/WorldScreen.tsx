@@ -23,6 +23,7 @@ import {
   saveSettings,
 } from "@/app/lib/world-storage";
 import { MODULE_COLORS } from "@/app/lib/module-colors";
+import { isChildWorldOff } from "@/app/lib/child-lock";
 import { iconFromKey, WORLD_GRADIENTS } from "@/app/lib/world-ui";
 import type {
   WorldEntity,
@@ -67,6 +68,21 @@ export default function WorldScreen({
     return { kind: "overview" };
   });
 
+  // 694: Verwalter-Welt-Hebel. Hat der Verwalter die Welt fürs FSK-0/6-Kind ganz
+  // abgeschaltet, wird der Feed hier hart geblockt (deckt jeden Einstieg ab:
+  // Dashboard-Kachel, Start-Bildschirm, Deep-Link). Live über das Welt-Modus- und
+  // das FSK-Event (ab FSK 12 verschwindet der Hebel → Welt wieder frei).
+  const [worldOff, setWorldOff] = useState(() => isChildWorldOff());
+  useEffect(() => {
+    const refresh = () => setWorldOff(isChildWorldOff());
+    window.addEventListener("aregoland-world-mode-changed", refresh);
+    window.addEventListener("aregoland-fsk-updated", refresh);
+    return () => {
+      window.removeEventListener("aregoland-world-mode-changed", refresh);
+      window.removeEventListener("aregoland-fsk-updated", refresh);
+    };
+  }, []);
+
   // Bei Storage-Änderungen Listen aktualisieren.
   useEffect(() => {
     const refresh = () => {
@@ -108,6 +124,31 @@ export default function WorldScreen({
     if (entity.kind === "filter") setFilterEditor(entity);
     else setListEditor(entity);
   };
+
+  if (worldOff) {
+    return (
+      <div className="flex flex-col h-full w-full bg-gray-900 text-white font-sans">
+        <AppHeader
+          title={t("world.title")}
+          onBack={onBack}
+          onOpenProfile={onOpenProfile}
+          onOpenQRCode={onOpenQRCode}
+          onOpenSettings={onOpenSettings}
+          onOpenHelp={onOpenHelp}
+          moduleId="world"
+        />
+        <div className="flex-1 overflow-y-auto p-4">
+          <div className="max-w-lg mx-auto">
+            <SettingsCard className="text-center space-y-3 py-8">
+              <Globe size={40} className="mx-auto text-gray-500" aria-hidden="true" />
+              <h2 className="text-lg font-semibold">{t("world.offTitle")}</h2>
+              <p className="text-sm text-gray-400">{t("world.offText")}</p>
+            </SettingsCard>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (sub.kind === "content") {
     const entity =

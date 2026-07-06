@@ -4336,6 +4336,8 @@
   },
   "world": {
     "title": "World",
+    "offTitle": "The World is off",
+    "offText": "Your guardian has turned the World off for you.",
     "plusLabel": "Create a filter or list",
     "sectionFilters": "Filters",
     "sectionFiltersEmpty": "You haven't created any filters yet.",
