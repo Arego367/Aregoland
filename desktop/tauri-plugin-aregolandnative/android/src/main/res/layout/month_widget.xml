@@ -4,9 +4,10 @@
   Tauri-Native-Plugin. Monats-Raster 6x7 (feste Zellen c0..c41), je Zelle
   Tageszahl + der Titel des ersten Eintrags (Termin=violett / Aufgabe=grün /
   Geburtstag=rosa, Priorität in dieser Reihenfolge). Die Titel-Zeile (`_dot`)
-  ist match_parent breit und ellipsize="end" — sie kürzt sich automatisch auf
-  die Zellbreite (kleine Zelle → erste Buchstaben). Farben, Schriftgröße und
-  Zeilenzahl zur Laufzeit aus Theme-Rollen + Widget-Größe (MonthWidgetProvider).
+  ist match_parent breit, einzeilig (maxLines=1) und ellipsize="end" — sie kürzt
+  sich am Ende mit „…" auf die Zellbreite (kleine Zelle → erste Buchstaben, kein
+  Zeilenumbruch). Farben und Schriftgröße zur Laufzeit aus Theme-Rollen +
+  Widget-Größe (MonthWidgetProvider).
   Bei zu kleiner Größe blendet der Provider das Raster aus und zeigt die
   kompakte Kopf-Zusammenfassung (month_widget_mini).
 -->

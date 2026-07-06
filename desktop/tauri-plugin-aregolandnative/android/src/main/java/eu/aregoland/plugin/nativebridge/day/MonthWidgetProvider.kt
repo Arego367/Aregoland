@@ -17,17 +17,17 @@ import org.json.JSONObject
  * Alltag-Widget „Monat" (Aufgabe 697). Monats-Raster 6x7 (feste Zellen
  * c0..c41): je Zelle Tageszahl + der Titel des ersten Eintrags (Termin=violett /
  * Aufgabe=grün / Geburtstag=rosa, Priorität in dieser Reihenfolge), in der
- * Kategorie-Farbe. Der Titel kürzt sich per ellipsize automatisch auf die
- * Zellbreite (kleine Zelle → erste Buchstaben). Fehlt ausnahmsweise ein Titel,
+ * Kategorie-Farbe. Der Titel bleibt einzeilig und kürzt sich per ellipsize am
+ * Ende mit „…" auf die Zellbreite (kleine Zelle → erste Buchstaben, kein
+ * Zeilenumbruch). Fehlt ausnahmsweise ein Titel,
  * fällt die Zelle auf einen farbigen Punkt zurück. Der heutige Tag wird in der
  * Akzent-Farbe hervorgehoben (Vergleich gegen die Geräte-Uhr, über Mitternacht
  * stabil). Farben aus den Theme-Rollen (Erscheinungsbild).
  *
  * Text-/Größen-Anpassung an die Widget-Größe: RemoteViews kann kein echtes
- * Autosize, darum leitet der Provider Schriftgröße (Tageszahl + Titel) und die
- * Zahl der Titel-Zeilen aus den Widget-Maßen (OPTION_APPWIDGET_MIN_*) ab — je
- * größer der Nutzer das Widget zieht, desto größer die Schrift und desto mehr
- * Text pro Tag.
+ * Autosize, darum leitet der Provider die Schriftgröße (Tageszahl + Titel) aus
+ * den Widget-Maßen (OPTION_APPWIDGET_MIN_*) ab — je größer der Nutzer das
+ * Widget zieht, desto größer die Schrift. Der Titel bleibt dabei einzeilig.
  *
  * Bei zu kleiner Widget-Größe (schmaler/niedriger als ~3 Zellen) blendet der
  * Provider das Raster aus und zeigt die kompakte Kopf-Zusammenfassung des
@@ -156,19 +156,17 @@ class MonthWidgetProvider : AppWidgetProvider() {
             }
 
             // Adaptive Größen aus den Widget-Maßen (RemoteViews kann kein echtes
-            // Autosize): je größer das Widget, desto größer Tageszahl + Titel und
-            // desto mehr Titel-Zeilen. Leeres Options-Bundle (erste onUpdate) →
-            // Mittelwerte für die 4x3-Zielgröße. 7 Spalten, 8 Reihen (Monats-Label
-            // + Wochentags-Kopf + 6 Wochen).
+            // Autosize): je größer das Widget, desto größer Tageszahl + Titel.
+            // Leeres Options-Bundle (erste onUpdate) → Mittelwerte für die
+            // 4x3-Zielgröße. 7 Spalten, 8 Reihen (Monats-Label + Wochentags-Kopf
+            // + 6 Wochen). Der Titel bleibt immer einzeilig und schneidet am Ende
+            // mit „…" ab (kein Zeilenumbruch) — mehr Höhe fließt in größere
+            // Schrift, nicht in Umbruch.
             val colDp = if (rawW > 0) rawW / 7f else 48f
             val rowDp = if (rawH > 0) rawH / 8f else 34f
             val numSp = (colDp * 0.30f).coerceIn(11f, 18f)
-            val titleSp = (colDp * 0.20f).coerceIn(7f, 12f)
-            val titleLines = when {
-                rowDp >= 44f -> 3
-                rowDp >= 30f -> 2
-                else -> 1
-            }
+            val titleSp = (colDp * 0.20f).coerceIn(7f, 12f) +
+                (rowDp - 34f).coerceIn(0f, 20f) * 0.15f
 
             val gridCells = month?.optJSONArray("cells") ?: JSONArray()
             for (i in 0 until 42) {
@@ -191,7 +189,7 @@ class MonthWidgetProvider : AppWidgetProvider() {
                     else -> null
                 }
                 if (markCol != null) {
-                    markCell(views, TITLE[i], markCol, c.optString("title", ""), titleSp, titleLines)
+                    markCell(views, TITLE[i], markCol, c.optString("title", ""), titleSp)
                 } else {
                     views.setViewVisibility(TITLE[i], View.INVISIBLE)
                 }
@@ -206,9 +204,10 @@ class MonthWidgetProvider : AppWidgetProvider() {
 
         /**
          * Zweite Zellzeile setzen: den Termin-/Aufgaben-/Geburtstags-Titel in der
-         * Kategorie-Farbe, Schriftgröße + Zeilenzahl aus der Widget-Größe. Der
-         * Titel kürzt sich per ellipsize="end" (Layout) automatisch auf die
-         * Zellbreite. Ohne Titel bleibt der frühere farbige Punkt als Fallback.
+         * Kategorie-Farbe, Schriftgröße aus der Widget-Größe. Der Titel bleibt
+         * immer einzeilig (setMaxLines 1) und kürzt sich per ellipsize="end"
+         * (Layout) am Ende mit „…" auf die Zellbreite — kein Zeilenumbruch. Ohne
+         * Titel bleibt der frühere farbige Punkt als Fallback.
          */
         private fun markCell(
             views: RemoteViews,
@@ -216,18 +215,16 @@ class MonthWidgetProvider : AppWidgetProvider() {
             color: Int,
             title: String,
             titleSp: Float,
-            titleLines: Int,
         ) {
             views.setViewVisibility(id, View.VISIBLE)
             views.setTextColor(id, color)
+            views.setInt(id, "setMaxLines", 1)
             if (title.isNotBlank()) {
                 views.setTextViewText(id, title)
                 views.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, titleSp)
-                views.setInt(id, "setMaxLines", titleLines)
             } else {
                 views.setTextViewText(id, "●")
                 views.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, 9f)
-                views.setInt(id, "setMaxLines", 1)
             }
         }
 
