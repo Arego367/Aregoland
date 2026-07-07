@@ -22,6 +22,7 @@ import GroupProfileScreen from "@/app/components/GroupProfileScreen";
 import SpacesScreen from "@/app/components/SpacesScreen";
 import DiscoverScreen from "@/app/components/DiscoverScreen";
 import WorldScreen from "@/app/components/WorldScreen";
+import KreisScreen from "@/app/components/KreisScreen";
 import ChatScreen from "@/app/components/ChatScreen";
 import CloudScreen from "@/app/components/CloudScreen";
 import CalendarScreen from "@/app/components/CalendarScreen";
@@ -148,7 +149,7 @@ import { useDeviceRosterBroadcast } from "@/app/hooks/use-device-roster-broadcas
 import { useMlsCommitReceiver } from "@/app/hooks/use-mls-commit-receiver";
 
 export default function App() {
-  const [currentScreen, setCurrentScreen] = useState<"dashboard" | "profile" | "qrcode" | "settings" | "help" | "childProfile" | "menschen" | "spaces" | "discover" | "world" | "chatConversation" | "groupProfile" | "cloud" | "calendar" | "weather" | "money">("dashboard");
+  const [currentScreen, setCurrentScreen] = useState<"dashboard" | "profile" | "qrcode" | "settings" | "help" | "childProfile" | "menschen" | "spaces" | "discover" | "world" | "kreis" | "chatConversation" | "groupProfile" | "cloud" | "calendar" | "weather" | "money">("dashboard");
   const [returnTo, setReturnTo] = useState<"dashboard" | "menschen" | "spaces" | "calendar" | "discover" | "world" | "cloud" | "weather">("dashboard");
   const [qrCodeMode, setQrCodeMode] = useState<"display" | "scan">("display");
   const [activeChatData, setActiveChatData] = useState<{ id: string; name: string; avatarUrl: string; isGroup: boolean; roomId: string } | null>(null);
@@ -1801,6 +1802,7 @@ export default function App() {
           onNavigate={(target) => {
             if (target === "menschen") setCurrentScreen("menschen");
             else if (target === "calendar") setCurrentScreen("calendar");
+            else if (target === "kreis") setCurrentScreen("kreis");
             else if (target === "community") setCurrentScreen("spaces");
             else if (target === "discover") setCurrentScreen("discover");
             else if (target === "world") setCurrentScreen("world");
@@ -2159,6 +2161,16 @@ export default function App() {
       )}
       {currentScreen === "world" && (
         <WorldScreen
+          onBack={() => setCurrentScreen("dashboard")}
+          onOpenProfile={() => navigateTo("profile")}
+          onOpenQRCode={() => navigateTo("qrcode")}
+          onOpenSettings={() => navigateTo("settings")}
+          onOpenHelp={openHelp}
+        />
+      )}
+      {/* 609: Kreis — Prototyp mit Beispiel-Daten (Familie & Freunde). */}
+      {currentScreen === "kreis" && (
+        <KreisScreen
           onBack={() => setCurrentScreen("dashboard")}
           onOpenProfile={() => navigateTo("profile")}
           onOpenQRCode={() => navigateTo("qrcode")}

@@ -26,6 +26,7 @@ export interface ModuleColor {
 export const MODULE_COLORS: Record<DashboardTileId, ModuleColor> = {
   menschen:  { bg: "bg-icon-pink-solid",   bgSoft: "bg-icon-pink-soft",   text: "text-icon-pink",   ring: "ring-icon-pink" },
   calendar:  { bg: "bg-icon-violet-solid", bgSoft: "bg-icon-violet-soft", text: "text-icon-violet", ring: "ring-icon-violet" },
+  kreis:     { bg: "bg-icon-blue-solid",   bgSoft: "bg-icon-blue-soft",   text: "text-icon-blue",   ring: "ring-icon-blue" },
   community: { bg: "bg-icon-amber-solid",  bgSoft: "bg-icon-amber-soft",  text: "text-icon-amber",  ring: "ring-icon-amber" },
   world:     { bg: "bg-icon-teal-solid",   bgSoft: "bg-icon-teal-soft",   text: "text-icon-teal",   ring: "ring-icon-teal" },
   discover:  { bg: "bg-icon-indigo-solid", bgSoft: "bg-icon-indigo-soft", text: "text-icon-indigo", ring: "ring-icon-indigo" },

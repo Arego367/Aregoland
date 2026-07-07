@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { showAppToast } from "@/app/lib/app-toast";
 import { motion } from "motion/react";
-import { Calendar, Users, LayoutGrid, HeartHandshake, Cloud, Globe, Euro, type LucideIcon } from "lucide-react";
+import { Calendar, Users, UsersRound, LayoutGrid, HeartHandshake, Cloud, Globe, Euro, type LucideIcon } from "lucide-react";
 import { useTranslation } from 'react-i18next';
 import {
   getActiveLocation,
@@ -32,7 +32,7 @@ function formatHeaderHour(iso: string): string {
 }
 
 interface DashboardScreenProps {
-  onNavigate: (screen: "menschen" | "calendar" | "community" | "discover" | "world" | "cloud" | "money") => void;
+  onNavigate: (screen: "menschen" | "calendar" | "kreis" | "community" | "discover" | "world" | "cloud" | "money") => void;
   onOpenProfile: () => void;
   onOpenQRCode: () => void;
   onOpenSettings: () => void;
@@ -135,6 +135,7 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
   const TILE_CATALOG: Record<DashboardTileId, { label: string; icon: LucideIcon; color: string; ring: string; disabled?: boolean; comingSoonToastKey?: string }> = {
     menschen:  { label: t('dashboard.menschen'),     icon: Users,          color: MODULE_COLORS.menschen.bg,  ring: MODULE_COLORS.menschen.ring },
     calendar:  { label: t('dashboard.calendar'),     icon: Calendar,       color: MODULE_COLORS.calendar.bg,  ring: MODULE_COLORS.calendar.ring },
+    kreis:     { label: t('dashboard.kreis'),        icon: UsersRound,     color: MODULE_COLORS.kreis.bg,     ring: MODULE_COLORS.kreis.ring },
     community: { label: t('dashboard.spacesLabel'),  icon: LayoutGrid,     color: MODULE_COLORS.community.bg, ring: MODULE_COLORS.community.ring },
     world:     { label: t('dashboard.world'),        icon: Globe,          color: MODULE_COLORS.world.bg,     ring: MODULE_COLORS.world.ring },
     discover:  { label: t('dashboard.discover'),     icon: HeartHandshake, color: MODULE_COLORS.discover.bg,  ring: MODULE_COLORS.discover.ring },

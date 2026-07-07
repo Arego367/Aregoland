@@ -11,6 +11,7 @@ import {
   HeartHandshake,
   LayoutGrid,
   Users,
+  UsersRound,
 } from "lucide-react";
 import {
   DndContext,
@@ -81,6 +82,7 @@ type DropdownOption = {
 const TILE_META: Record<DashboardTileId, { icon: IconType; labelKey: string }> = {
   menschen: { icon: Users, labelKey: "dashboard.menschen" },
   calendar: { icon: Calendar, labelKey: "dashboard.calendar" },
+  kreis: { icon: UsersRound, labelKey: "dashboard.kreis" },
   community: { icon: LayoutGrid, labelKey: "dashboard.spacesLabel" },
   world: { icon: Globe, labelKey: "dashboard.world" },
   discover: { icon: HeartHandshake, labelKey: "dashboard.discover" },

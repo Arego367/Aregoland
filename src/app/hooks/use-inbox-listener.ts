@@ -67,7 +67,7 @@ interface SpaceDeepLink {
 type ScreenName =
   | "dashboard" | "profile" | "qrcode" | "settings" | "help"
   | "childProfile" | "menschen" | "spaces" | "discover" | "chatConversation"
-  | "groupProfile" | "cloud" | "calendar" | "weather" | "world" | "money";
+  | "groupProfile" | "cloud" | "calendar" | "weather" | "world" | "kreis" | "money";
 
 /**
  * Aufgabe 417n: Anzeige-Name eines (Familien-)Kontakts aus einem Share-Payload.
