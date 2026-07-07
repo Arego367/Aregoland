@@ -198,7 +198,6 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
           onOpenQRCode={onOpenQRCode}
           onOpenSettings={onOpenSettings}
           onOpenHelp={onOpenHelp}
-          search={{ onToggle: onOpenSearch, active: false, label: t('settings.searchToggle') }}
         />
         <div className="flex-1 overflow-y-auto p-4">
           <div className="max-w-lg mx-auto space-y-4">
@@ -225,7 +224,6 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
         onOpenQRCode={onOpenQRCode}
         onOpenSettings={onOpenSettings}
         onOpenHelp={onOpenHelp}
-        search={{ onToggle: onOpenSearch, active: false, label: t('settings.searchToggle') }}
       />
 
       {/* Umbenennen-Dialog — ersetzt das frühere Inline-Formular in der Karte. */}

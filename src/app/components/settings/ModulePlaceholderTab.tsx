@@ -50,7 +50,6 @@ export default function ModulePlaceholderTab({ moduleId, onBack, t, onOpenProfil
         onOpenQRCode={onOpenQRCode}
         onOpenSettings={onOpenSettings}
         onOpenHelp={onOpenHelp}
-        search={{ onToggle: onOpenSearch, active: false, label: t('settings.searchToggle') }}
       />
       <div className="flex-1 overflow-y-auto p-4">
         <div className="max-w-lg mx-auto flex flex-col items-center justify-center text-center py-16 px-6">

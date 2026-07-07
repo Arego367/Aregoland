@@ -1207,6 +1207,26 @@
     "bgProtectMedium": "Medium",
     "bgProtectStrong": "Strong",
     "bgImageLocalNote": "The image stays only on this device. If you share a look, your image isn't sent along.",
+    "headerAppearance": "Style the header",
+    "headerAppearanceDesc": "Choose the symbols and the size of your profile at the top. The layout stays the same — only the look changes.",
+    "headerBackIcon": "Back symbol",
+    "headerBackIcon_arrow": "Arrow",
+    "headerBackIcon_chevron": "Chevron",
+    "headerBackIcon_arrowBig": "Bold arrow",
+    "headerBackIcon_corner": "Corner arrow",
+    "headerMenuIcon": "Menu symbol",
+    "headerMenuIcon_dotsV": "Three dots",
+    "headerMenuIcon_dotsH": "Three dots across",
+    "headerMenuIcon_lines": "Lines",
+    "headerMenuIcon_grid": "Dot grid",
+    "headerProfileSize": "Profile size",
+    "headerProfileSizeDesc": "How large your profile picture is in the top right.",
+    "headerProfileNormal": "Normal",
+    "headerProfileLarge": "Large",
+    "headerProfileXLarge": "Extra large",
+    "headerBgImage": "Header background image",
+    "headerBgImageDesc": "Your own image behind the header at the top. Stays only on this device.",
+    "headerBgImagePreviewAlt": "Preview of the chosen header background image",
     "themeMotion": "Animations",
     "themeMotionDesc": "Gentle movements when opening and switching. Turn off if movement bothers you.",
     "themeReset": "Reset to default",
@@ -4996,33 +5016,6 @@
     "copyPurposeAria": "Copy reference",
     "copiedIban": "Account number copied",
     "copiedPurpose": "Reference copied"
-  },
-  "headerActions": {
-    "tabTitle": "Quick actions in the header",
-    "cardDesc": "By default, every action sits in the three-dot menu at the top right — keeping the header tidy. Here you choose which of this module's actions should be shown directly in the header. The rest stay in the menu.",
-    "reset": "Move everything back to the menu",
-    "resetAction": "Reset",
-    "calendar": {
-      "add": "Add",
-      "search": "Search",
-      "today": "Today"
-    },
-    "community": {
-      "create": "New Space",
-      "createRoom": "New Room",
-      "search": "Search",
-      "sort": "Sort"
-    },
-    "world": {
-      "create": "New",
-      "edit": "Edit"
-    },
-    "cloud": {
-      "add": "New",
-      "filterDeletable": "Cleanup filter",
-      "viewMode": "View",
-      "wallet": "Storage accounts"
-    }
   },
   "hausSettings": {
     "intro": "For each Space you're a Member of, you set your personal options here: whether the Space shows up in your People list, how you get notified and — as a Founder or Guardian — whether your device helps relay traffic within the Space network.",

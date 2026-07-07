@@ -1,61 +1,29 @@
-import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ArrowLeft, Plus as PlusIcon, Search, User, QrCode, Settings, HelpCircle, MoreVertical, Check } from "lucide-react";
+import { User, QrCode, Settings, HelpCircle, Check } from "lucide-react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import Button from "./Button";
 import ProfileAvatar from "./ProfileAvatar";
 import { cn } from "./ui/utils";
 import { useSupportUnread } from "@/app/hooks/use-support-unread";
-import {
-  HEADER_ACTIONS_CHANGED_EVENT,
-  loadHeaderActionPinsFor,
-  type HeaderModuleId,
-} from "@/app/lib/header-actions";
+import { useHeaderAppearance } from "@/app/hooks/use-header-appearance";
+import { BACK_ICONS, MENU_ICONS, PROFILE_SIZE_PX } from "@/app/lib/header-appearance";
 
-// Aufgabe 1309: Eine `AppHeader`-Komponente für alle Screens. Identische Maße,
-// identische Positionen — Wiedererkennung beim Navigieren. Keine Forks mehr
-// pro Screen, Variation nur über Props. Vorgänger `SettingsHeaderActions` ist
-// weggefallen — der Avatar-Slot lebt jetzt direkt im AppHeader (immer derselbe
-// Dropdown mit Profil/QR/Einstellungen/Hilfe).
+// EIN globaler Kopf für alle Screens. Identische Maße, identische Positionen —
+// Wiedererkennung beim Navigieren. Keine Forks pro Screen, Variation nur über
+// Props. Aufbau streng nach `0 App Modul.md` 0.1.1: links Zurück/Titel, rechts
+// außen das Drei-Punkte-Menü (alle Seiten-Aktionen) und ganz rechts das Profil.
+// Kein Plus-Knopf, kein Suchfeld, keine angehefteten Schnellzugriff-Knöpfe im
+// Kopf mehr — jede Seiten-Aktion läuft über `actions` ins Überlauf-Menü.
 
-/** Plus-Knopf-Slot. Entweder mit direktem `onClick` oder mit Dropdown-Inhalt. */
-export type AppHeaderPlus = {
-  label: string;
-  // ElementType<any>, damit Lucides ForwardRefExoticComponent durchgeht
-  // (LucideProps ist weiter als das hier gerenderte size/className-Set).
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  icon?: React.ElementType<any>;
-  disabled?: boolean;
-  disabledLabel?: string;
-} & (
-  | { onClick: () => void; menuContent?: never }
-  | { onClick?: never; menuContent: React.ReactNode }
-);
-
-/** Search-Icon rechts vor dem Avatar. */
-export interface AppHeaderSearch {
-  onToggle: () => void;
-  active: boolean;
-  label?: string;
-}
-
-// Aufgabe 465a: Modul-spezifische Header-Aktionen wandern ins Drei-Punkte-
-// Überlauf-Menü. Statt jede Aktion selbst rechts im Header zu platzieren,
-// übergibt das Modul eine Liste — der AppHeader entscheidet, was sichtbar ist
-// und was ins Menü kommt. In diesem Schritt landen alle Aktionen im Menü
-// (ruhiger Kopf: nur Zurück, Titel, Drei-Punkte, Avatar). Die stabile `id`
-// pro Aktion ist der Anker für den nächsten Schritt (pro Modul wählbar, welche
-// Aktion sichtbar oben bleibt).
 /** Eine modul-spezifische Header-Aktion. Entweder flach (`onClick`) oder mit Untermenü (`submenu`). */
 export interface AppHeaderAction {
-  /** Stabile ID — Anker für die pro-Modul-Sichtbarkeit (Schritt 465b). App-weit pro Modul eindeutig. */
+  /** Stabile ID — app-weit pro Modul eindeutig. */
   id: string;
   /** Sichtbarer/vorgelesener Name der Aktion (deutsch). */
   label: string;
   // ElementType<any>, damit Lucides ForwardRefExoticComponent durchgeht.
   // Optional: Radio-Untermenü-Einträge (z.B. Sortier-Optionen) zeigen nur den
   // Haken statt eines vorangestellten Icons.
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   icon?: React.ElementType<any>;
   /** Flache Aktion. Sich gegenseitig ausschließend mit `submenu`. */
   onClick?: () => void;
@@ -129,85 +97,8 @@ function ActionMenuItem({ action }: { action: AppHeaderAction }) {
   );
 }
 
-// Aufgabe 465b: Liest die pro-Nutzer-Einstellung „Schnellzugriff im Kopf" und
-// hält sie live nach (Änderung in den Einstellungen feuert das Event).
-function useHeaderActionPins(moduleId?: HeaderModuleId): Set<string> {
-  const [pins, setPins] = useState<Set<string>>(() =>
-    moduleId ? loadHeaderActionPinsFor(moduleId) : new Set(),
-  );
-  useEffect(() => {
-    if (!moduleId) {
-      setPins(new Set());
-      return;
-    }
-    const reload = () => setPins(loadHeaderActionPinsFor(moduleId));
-    reload();
-    window.addEventListener(HEADER_ACTIONS_CHANGED_EVENT, reload);
-    window.addEventListener("storage", reload);
-    return () => {
-      window.removeEventListener(HEADER_ACTIONS_CHANGED_EVENT, reload);
-      window.removeEventListener("storage", reload);
-    };
-  }, [moduleId]);
-  return pins;
-}
-
-// Aufgabe 465b: Eine angeheftete Aktion als sichtbarer Knopf rechts im Kopf.
-// Spiegelt die vorhandenen Slot-Knöpfe: Toggle-Aktion (`active`) wie die Lupe
-// (`aria-pressed`), Untermenü-Aktion wie der Plus-Menü-Knopf (Dropdown).
-function ActionHeaderButton({ action }: { action: AppHeaderAction }) {
-  const Icon = action.icon;
-  const disabled = !!action.disabled;
-  const label = disabled ? action.disabledLabel ?? action.label : action.label;
-
-  if (action.submenu && action.submenu.length > 0) {
-    return (
-      <DropdownMenu.Root>
-        <DropdownMenu.Trigger asChild>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={action.label}
-            title={action.label}
-            className="shrink-0"
-          >
-            {Icon ? <Icon size={20} aria-hidden="true" /> : <MoreVertical size={20} aria-hidden="true" />}
-          </Button>
-        </DropdownMenu.Trigger>
-        <DropdownMenu.Portal>
-          <DropdownMenu.Content
-            className="min-w-[220px] max-h-[var(--radix-dropdown-menu-content-available-height)] overflow-y-auto bg-surface rounded-xl shadow-2xl p-2 border border-line z-50 me-1"
-            sideOffset={8}
-            align="end"
-          >
-            {action.submenu.map((sub) => (
-              <ActionMenuItem key={sub.id} action={sub} />
-            ))}
-          </DropdownMenu.Content>
-        </DropdownMenu.Portal>
-      </DropdownMenu.Root>
-    );
-  }
-
-  return (
-    <Button
-      variant="ghost"
-      size="icon"
-      onClick={() => { if (!disabled) action.onClick?.(); }}
-      disabled={disabled}
-      aria-disabled={disabled}
-      aria-label={label}
-      aria-pressed={action.active}
-      title={label}
-      className={cn("shrink-0", action.active && "text-accent bg-accent-soft")}
-    >
-      {Icon && <Icon size={20} aria-hidden="true" />}
-    </Button>
-  );
-}
-
 interface AppHeaderProps {
-  /** Sichtbarer Titel. Weglassen, wenn der Gradient (Haus-Detail) den Kontext signalisiert. */
+  /** Sichtbarer Titel. Weglassen, wenn `leadingContent` (z.B. Wetter, Breadcrumb) den Kontext signalisiert. */
   title?: string;
   /** Screenreader-Titel — Pflicht wenn kein sichtbarer `title`. */
   srTitle?: string;
@@ -222,23 +113,10 @@ interface AppHeaderProps {
   /** Ersatz-Inhalt für den Title-Bereich (z.B. Wetter-Mini im Dashboard, Breadcrumb in Wolke). Hat Vorrang vor title/titleIcon. */
   leadingContent?: React.ReactNode;
 
-  /** Plus-Knopf rechts, direkt vor dem Avatar (rund, blau, 44×44). */
-  plus?: AppHeaderPlus;
-
-  /** Such-Icon zwischen rightExtra und Avatar. */
-  search?: AppHeaderSearch;
-
-  /** Extra-Inhalte rechts (vor Such-Icon + Avatar) — Sortier-Knopf, Call-Status, Mode-Switcher etc. */
-  rightExtra?: React.ReactNode;
-
   /** Modul-spezifische Aktionen fürs Drei-Punkte-Überlauf-Menü (vor dem Avatar). */
   actions?: AppHeaderAction[];
 
-  /** Modul-Kennung — schaltet die pro-Nutzer-Einstellung „Schnellzugriff im Kopf" (465b)
-      frei: angeheftete Aktionen werden sichtbar gerendert, der Rest bleibt im Menü. */
-  moduleId?: HeaderModuleId;
-
-  /** Tailwind-Klasse für den Hintergrund (z.B. `bg-gradient-to-br from-…`). Ersetzt Default `bg-gray-900`. */
+  /** Tailwind-Klasse für den Hintergrund (z.B. `bg-gradient-to-br from-…`). Ersetzt Default `bg-background`. */
   backgroundGradient?: string;
 
   // Account-Menü (Pflicht)
@@ -255,11 +133,7 @@ export default function AppHeader({
   showBack = true,
   onBack,
   leadingContent,
-  plus,
-  search,
-  rightExtra,
   actions,
-  moduleId,
   backgroundGradient,
   onOpenProfile,
   onOpenQRCode,
@@ -267,29 +141,39 @@ export default function AppHeader({
   onOpenHelp,
 }: AppHeaderProps) {
   const { t } = useTranslation();
-  const PlusIconC = plus?.icon ?? PlusIcon;
   // 642g (#34): Ungelesene Support-Antwort? Der rote Punkt reicht vom Avatar in
   // den Menü-Eintrag „Hilfe" durch. Ein Tipp auf den markierten Eintrag springt
   // direkt in „Meine Anliegen" (Deep-Link-Event, das der Hilfe-Screen abfängt),
   // statt nur ins Hilfe-Hauptmenü — so folgt der Nutzer der Punkt-Spur bis zur Quelle.
   const supportUnread = useSupportUnread();
 
-  // 465b: Angeheftete Aktionen wandern aus dem Menü als sichtbare Knöpfe in den
-  // Kopf. Ohne Einstellung (oder ohne `moduleId`) bleibt alles im Menü (ruhiger
-  // Standard). Reihenfolge der sichtbaren Knöpfe folgt der Modul-Aktions-Liste.
-  const pinnedIds = useHeaderActionPins(moduleId);
-  const allActions = actions ?? [];
-  const visibleActions =
-    moduleId && pinnedIds.size > 0 ? allActions.filter((a) => pinnedIds.has(a.id)) : [];
-  const menuActions =
-    moduleId && pinnedIds.size > 0 ? allActions.filter((a) => !pinnedIds.has(a.id)) : allActions;
+  // 723a: Kopf-Personalisierung (0.1.1) — austauschbare Symbole, Profil-Größe
+  // und ein eigenes Kopf-Hintergrundbild, alles lokal pro Gerät. Der Kern-Aufbau
+  // (Zurück/Titel — Drei-Punkte — Profil) bleibt fix; nur das Aussehen wandert.
+  const headerAppearance = useHeaderAppearance();
+  const BackIcon = BACK_ICONS[headerAppearance.backIcon];
+  const MenuIcon = MENU_ICONS[headerAppearance.menuIcon];
+  const avatarSize = PROFILE_SIZE_PX[headerAppearance.profileSize];
+
+  const menuActions = actions ?? [];
 
   return (
     <header
-      className={`px-4 h-16 flex items-center sticky top-0 z-20 border-b border-line ${backgroundGradient ?? "bg-background"}`}
+      className={`relative px-4 h-16 flex items-center sticky top-0 z-20 border-b border-line ${backgroundGradient ?? "bg-background"}`}
     >
+      {/* 723a: Kopf-Hintergrundbild — eigenes Foto hinter dem Kopf-Inhalt.
+          Bewusst OHNE erzwungene Lesbarkeits-Tönung (Prinzip 0.1.1: Werkzeuge
+          geben, Nutzer entscheidet). Rein dekorativ, für Screenreader versteckt. */}
+      {headerAppearance.image && (
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-cover bg-center pointer-events-none"
+          style={{ backgroundImage: `url("${headerAppearance.image}")` }}
+        />
+      )}
+
       {/* Left: Back + (Leading | TitleIcon + Title) */}
-      <div className="flex items-center gap-2 flex-1 min-w-0">
+      <div className="relative flex items-center gap-2 flex-1 min-w-0">
         {showBack && onBack && (
           <Button
             variant="ghost"
@@ -298,7 +182,7 @@ export default function AppHeader({
             aria-label={t("common.back")}
             className="-ms-2"
           >
-            <ArrowLeft className="rtl-mirror" size={22} aria-hidden="true" />
+            <BackIcon className="rtl-mirror" size={22} aria-hidden="true" />
           </Button>
         )}
         {leadingContent ?? (
@@ -313,64 +197,9 @@ export default function AppHeader({
         )}
       </div>
 
-      {/* Right: Extras + Search + Plus + Avatar-Dropdown.
-          1360: Plus von der Mitte in die rechte Gruppe direkt vor den Avatar
-          gewandert. Vorher rutschte er auf Screens ohne Titel an den linken
-          Rand neben den Zurück-Pfeil und wirkte nervös. Jetzt fester Anker
-          rechts (WhatsApp/Telegram/Signal-Pattern, daumen-erwartbar). */}
-      <div className="flex items-center gap-1.5 shrink-0">
-        {rightExtra}
-
-        {search && (
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={search.onToggle}
-            aria-label={search.label ?? t("common.search")}
-            aria-pressed={search.active}
-            title={search.label ?? t("common.search")}
-            className={search.active ? "text-accent bg-accent-soft" : ""}
-          >
-            <Search size={20} aria-hidden="true" />
-          </Button>
-        )}
-
-        {plus && (
-          plus.menuContent ? (
-            <DropdownMenu.Root>
-              <DropdownMenu.Trigger asChild>
-                <Button
-                  size="icon"
-                  aria-label={plus.label}
-                  title={plus.label}
-                  disabled={plus.disabled}
-                  className={`shrink-0 ${plus.disabled ? "bg-surface-2 text-fg-muted" : ""}`}
-                >
-                  <PlusIconC size={20} aria-hidden="true" />
-                </Button>
-              </DropdownMenu.Trigger>
-              <DropdownMenu.Portal>{plus.menuContent}</DropdownMenu.Portal>
-            </DropdownMenu.Root>
-          ) : (
-            <Button
-              size="icon"
-              onClick={() => { if (!plus.disabled) plus.onClick?.(); }}
-              disabled={plus.disabled}
-              aria-disabled={plus.disabled}
-              aria-label={plus.disabled ? (plus.disabledLabel ?? plus.label) : plus.label}
-              title={plus.disabled ? (plus.disabledLabel ?? plus.label) : plus.label}
-              className={`shrink-0 ${plus.disabled ? "bg-surface-2 text-fg-muted" : ""}`}
-            >
-              <PlusIconC size={20} aria-hidden="true" />
-            </Button>
-          )
-        )}
-
-        {/* 465b: Angeheftete Aktionen sichtbar vor dem Drei-Punkte-Menü. */}
-        {visibleActions.map((action) => (
-          <ActionHeaderButton key={action.id} action={action} />
-        ))}
-
+      {/* Right: Drei-Punkte-Überlauf-Menü + Avatar-Dropdown. Alle Seiten-Aktionen
+          leben im Drei-Punkte-Menü (ruhiger Kopf, 0.1.1). */}
+      <div className="relative flex items-center gap-1.5 shrink-0">
         {menuActions.length > 0 && (
           <DropdownMenu.Root>
             <DropdownMenu.Trigger asChild>
@@ -381,7 +210,7 @@ export default function AppHeader({
                 title={t("common.moreActions")}
                 className="shrink-0"
               >
-                <MoreVertical size={20} aria-hidden="true" />
+                <MenuIcon size={20} aria-hidden="true" />
               </Button>
             </DropdownMenu.Trigger>
             <DropdownMenu.Portal>
@@ -389,7 +218,7 @@ export default function AppHeader({
                   und scrollen statt überlaufen. Seit 473 werden Untermenüs (z.B.
                   Haus-Sortierung) flach ins Hauptmenü gemischt — auf kleinen
                   Handy-Schirmen ragte die so verlängerte Liste sonst unten aus
-                  dem Fenster. Gilt für alle drei Kopf-Menüs hier. */}
+                  dem Fenster. Gilt für beide Kopf-Menüs hier. */}
               <DropdownMenu.Content
                 className="min-w-[220px] max-h-[var(--radix-dropdown-menu-content-available-height)] overflow-y-auto bg-surface rounded-xl shadow-2xl p-2 border border-line z-50 me-1"
                 sideOffset={8}
@@ -409,7 +238,7 @@ export default function AppHeader({
                 Screen sichtbar, hier zaehlt jeder Klick.
                 EAA: Avatar ist selbst der Trigger (echter <button>) — so ist das
                 Konto-Menü tastaturbedienbar und hat über aria-label einen Namen. */}
-            <ProfileAvatar size={44} aria-label={t("common.myAccount")} />
+            <ProfileAvatar size={avatarSize} aria-label={t("common.myAccount")} />
           </DropdownMenu.Trigger>
 
           <DropdownMenu.Portal>

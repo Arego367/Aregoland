@@ -2,9 +2,8 @@ import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Phone, Video, PhoneMissed, MessageSquare, Users, BellOff, X,
-  Search, UserPlus, Ban, MoreVertical, Check, UsersRound, Lock,
+  Search, UserPlus, Ban, Check, UsersRound, Lock,
 } from "lucide-react";
-import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import AppHeader from "./AppHeader";
 import Button from "./Button";
 import CrisisHelpCard from "./CrisisHelpCard";
@@ -320,28 +319,45 @@ export default function MenschenScreen({
         onOpenQRCode={onOpenQRCode}
         onOpenSettings={onOpenSettings}
         onOpenHelp={onOpenHelp}
-        rightExtra={
-          // 465a: Menschen behält ein eigenes Überlauf-Menü mit Kontakt-
-          // hinzufügen + Suchen + Neue Gruppe. 471: Reiter-Auswahl und
-          // Sortierung sind raus — die sitzen jetzt in den Einstellungen.
-          <MenschenMenu
-            t={t}
-            onNewGroup={(identity && !childLocked) ? () => setNewGroupOpen(true) : undefined}
-            searchActive={searchBarVisible}
-            searchLabel={searchBarVisible ? t("menschen.search.collapse") : t("menschen.search.expand")}
-            onToggleSearch={() => {
+        actions={[
+          {
+            id: "addContact",
+            label: childLocked ? t("menschen.addContactDisabled") : t("menschen.addContactBtn"),
+            icon: UserPlus,
+            onClick: () => setAddContactOpen(true),
+            disabled: childLocked,
+            disabledLabel: t("menschen.addContactDisabled"),
+          },
+          {
+            id: "search",
+            label: searchBarVisible ? t("menschen.search.collapse") : t("menschen.search.expand"),
+            icon: Search,
+            active: searchBarVisible,
+            onClick: () => {
               setSearchOpen((prev) => {
                 const next = !prev;
                 if (!next) setSearchQuery("");
                 return next;
               });
-            }}
-            addContactDisabled={childLocked}
-            addContactLabel={childLocked ? t("menschen.addContactDisabled") : t("menschen.addContactBtn")}
-            onAddContact={() => setAddContactOpen(true)}
-            onOpenBlocks={() => setBlocksOpen(true)}
-          />
-        }
+            },
+          },
+          ...((identity && !childLocked)
+            ? [{
+                id: "newGroup",
+                label: t("menschen.menu.newGroup"),
+                icon: UsersRound,
+                onClick: () => setNewGroupOpen(true),
+                separatorBefore: true,
+              }]
+            : []),
+          {
+            id: "blocks",
+            label: t("menschen.menu.blocks"),
+            icon: Ban,
+            onClick: () => setBlocksOpen(true),
+            separatorBefore: true,
+          },
+        ]}
       />
 
       {/* 1259: Suchleiste — nur sichtbar wenn Lupe aktiv oder Query befüllt. */}
@@ -667,95 +683,6 @@ export default function MenschenScreen({
         t={t}
       />
     </div>
-  );
-}
-
-// ── 1259/471: Drei-Punkte-Menü ──────────────────────────────────────────────
-// Flaches, scrollbares Menü mit den Listen-Primär-Aktionen: Kontakt hinzufügen,
-// Suchen, Neue Gruppe, Aktive Sperren. Reiter-Auswahl + Reiter-Bearbeitung +
-// Sortierung sind in „Mein Konto → Einstellungen → Menschen" gewandert (471),
-// darum hier raus.
-
-function MenschenMenu({
-  t, onNewGroup,
-  searchActive, searchLabel, onToggleSearch,
-  addContactDisabled, addContactLabel, onAddContact,
-  onOpenBlocks,
-}: {
-  t: (k: string, p?: Record<string, unknown>) => string;
-  onNewGroup?: () => void;
-  searchActive: boolean;
-  searchLabel: string;
-  onToggleSearch: () => void;
-  addContactDisabled: boolean;
-  addContactLabel: string;
-  onAddContact: () => void;
-  onOpenBlocks: () => void;
-}) {
-  return (
-    <DropdownMenu.Root>
-      <DropdownMenu.Trigger asChild>
-        <Button
-          variant="ghost"
-          size="icon"
-          title={t("menschen.menu.title")}
-          aria-label={t("menschen.menu.title")}
-          className="text-gray-300"
-        >
-          <MoreVertical size={18} aria-hidden="true" />
-        </Button>
-      </DropdownMenu.Trigger>
-      <DropdownMenu.Portal>
-        <DropdownMenu.Content
-          className="min-w-[260px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-96px)] overflow-y-auto bg-gray-800 rounded-xl shadow-2xl p-2 border border-gray-700 z-50"
-          sideOffset={8}
-          collisionPadding={12}
-          align="end"
-        >
-          {/* 465a: Primär-Aktionen — Kontakt hinzufügen + Suchen wandern aus dem
-              Header in dieses Überlauf-Menü. */}
-          <DropdownMenu.Item
-            onSelect={() => { if (!addContactDisabled) onAddContact(); }}
-            disabled={addContactDisabled}
-            className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white data-[highlighted]:bg-blue-600 data-[highlighted]:text-white outline-none cursor-pointer transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 data-[disabled]:opacity-40 data-[disabled]:cursor-not-allowed"
-          >
-            <UserPlus size={18} aria-hidden="true" />
-            <span className="font-medium flex-1">{addContactLabel}</span>
-          </DropdownMenu.Item>
-          <DropdownMenu.Item
-            onSelect={onToggleSearch}
-            className={`group flex items-center gap-3 px-3 py-2.5 text-sm rounded-lg hover:bg-blue-600 hover:text-white data-[highlighted]:bg-blue-600 data-[highlighted]:text-white outline-none cursor-pointer transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 ${searchActive ? "text-blue-300" : "text-gray-200"}`}
-          >
-            <Search size={18} aria-hidden="true" />
-            <span className="font-medium flex-1">{searchLabel}</span>
-            {searchActive && <Check size={16} className="shrink-0 group-hover:text-white" aria-hidden="true" />}
-          </DropdownMenu.Item>
-
-          {onNewGroup && (
-            <>
-              <DropdownMenu.Separator className="my-1 h-px bg-gray-700" />
-              <DropdownMenu.Item
-                onSelect={onNewGroup}
-                className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white data-[highlighted]:bg-blue-600 data-[highlighted]:text-white outline-none cursor-pointer transition-colors focus-visible:ring-2 focus-visible:ring-blue-500"
-              >
-                <UsersRound size={16} />
-                <span className="font-medium">{t("menschen.menu.newGroup")}</span>
-              </DropdownMenu.Item>
-            </>
-          )}
-
-          {/* Aktive Sperren — aus „Mein Konto → Einstellungen" hierher gewandert. */}
-          <DropdownMenu.Separator className="my-1 h-px bg-gray-700" />
-          <DropdownMenu.Item
-            onSelect={onOpenBlocks}
-            className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white data-[highlighted]:bg-blue-600 data-[highlighted]:text-white outline-none cursor-pointer transition-colors focus-visible:ring-2 focus-visible:ring-blue-500"
-          >
-            <Ban size={18} aria-hidden="true" />
-            <span className="font-medium flex-1">{t("menschen.menu.blocks")}</span>
-          </DropdownMenu.Item>
-        </DropdownMenu.Content>
-      </DropdownMenu.Portal>
-    </DropdownMenu.Root>
   );
 }
 

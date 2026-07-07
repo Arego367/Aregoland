@@ -116,16 +116,19 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
         onOpenQRCode={onOpenQRCode}
         onOpenSettings={goMain}
         onOpenHelp={onOpenHelp}
-        rightExtra={<ProfileChip onClick={() => setActiveSubmenu("profiles")} />}
-        search={{
-          onToggle: () => setSearchOpen(prev => {
-            const next = !prev;
-            if (!next) setSearchQuery("");
-            return next;
-          }),
-          active: searchOpen,
-          label: t('settings.searchToggle'),
-        }}
+        actions={[
+          {
+            id: 'search',
+            label: t('settings.searchToggle'),
+            icon: Search,
+            active: searchOpen,
+            onClick: () => setSearchOpen(prev => {
+              const next = !prev;
+              if (!next) setSearchQuery("");
+              return next;
+            }),
+          },
+        ]}
       />
 
       {searchOpen && (
@@ -156,6 +159,15 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
 
       <div className="flex-1 overflow-y-auto p-4">
         <div className="space-y-4 max-w-lg mx-auto">
+          {/* Aktives-Profil-Chip — aus dem Kopf in den Inhalt gezogen (0.1.1:
+              keine seiten-eigenen Elemente im Kopf). Zeigt das aktive Profil,
+              Klick führt in den Profile-Tab; nur sichtbar bei ≥2 Profilen. */}
+          {!q && (
+            <div className="flex justify-center">
+              <ProfileChip onClick={() => setActiveSubmenu("profiles")} />
+            </div>
+          )}
+
           {/* Aktive Sperren (1176/1208) sind ins Menschen-Drei-Punkte-Menü
               gewandert (ActiveBlocksSheet in MenschenScreen.tsx). */}
 

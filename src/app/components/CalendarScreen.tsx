@@ -2371,25 +2371,17 @@ export default function CalendarScreen({
         onOpenQRCode={onOpenQRCode}
         onOpenSettings={onOpenSettings}
         onOpenHelp={onOpenHelp}
-        rightExtra={
-          // Slot-Anfragen-Postfach: Live-Benachrichtigung mit Zähler, nur sichtbar
-          // wenn etwas ansteht. Bleibt als Status-Knopf sichtbar (kein Aktions-
-          // Knopf), wandert NICHT ins Überlauf-Menü.
-          slotActionCount > 0 ? (
-            <button
-              onClick={() => setShowSlotRequestManager(true)}
-              className="relative w-11 h-11 rounded-full flex items-center justify-center text-amber-400 hover:bg-amber-500/10 transition-all focus-visible:ring-2 focus-visible:ring-blue-500"
-              title={t('calendar.inbox.title')}
-              aria-label={t('calendar.inbox.title')}
-            >
-              <Inbox size={20} aria-hidden="true" />
-              <span className="absolute -top-1 -end-1 min-w-[18px] h-[18px] bg-amber-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center px-1">
-                {slotActionCount}
-              </span>
-            </button>
-          ) : undefined
-        }
         actions={[
+          // Slot-Anfragen-Postfach: nur sichtbar wenn etwas ansteht; Zähler steht
+          // im Label. Wandert wie jede Seiten-Aktion ins Überlauf-Menü (0.1.1).
+          ...(slotActionCount > 0
+            ? [{
+                id: "slotInbox",
+                label: `${t('calendar.inbox.title')} (${slotActionCount})`,
+                icon: Inbox,
+                onClick: () => setShowSlotRequestManager(true),
+              }]
+            : []),
           isChild
             ? {
                 id: "suggest",

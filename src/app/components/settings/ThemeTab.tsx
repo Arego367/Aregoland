@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useTranslation } from "react-i18next";
-import { Sun, Moon, Palette, Square, Type, Sparkles, Check, RotateCcw, ALargeSmall, CaseSensitive, Frame, Rows3, Zap, ImageIcon, Trash2, Bookmark, Plus, Share2, Camera, Copy, X, AlertCircle, XCircle } from "lucide-react";
+import { Sun, Moon, Palette, Square, Type, Sparkles, Check, RotateCcw, ALargeSmall, CaseSensitive, Frame, Rows3, Zap, ImageIcon, Trash2, Bookmark, Plus, Share2, Camera, Copy, X, AlertCircle, XCircle, PanelTop, UserCircle } from "lucide-react";
 import { Html5Qrcode } from "html5-qrcode";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
@@ -49,6 +49,20 @@ import {
   type BackgroundSettings,
   type BgOverlay,
 } from "@/app/lib/background";
+import {
+  loadHeaderAppearance,
+  saveHeaderAppearance,
+  getHeaderImage,
+  setHeaderImage,
+  clearHeaderImage,
+  readHeaderImageFile,
+  BACK_ICONS,
+  MENU_ICONS,
+  type HeaderAppearance,
+  type HeaderBackIcon,
+  type HeaderMenuIcon,
+  type HeaderProfileSize,
+} from "@/app/lib/header-appearance";
 
 interface ThemeSettingsSectionsProps {
   // Geteilter Akkordeon-Zustand der App-Einstellungsseite — app-weit ist immer
@@ -475,6 +489,59 @@ export function ThemeSettingsSections({ openSection, onToggle }: ThemeSettingsSe
     applyAndAnnounce(bgImage, next);
   };
 
+  // Kopf-Personalisierung (723a) — austauschbare Symbole, Profil-Größe und ein
+  // eigenes Kopf-Hintergrundbild. Wie das App-Hintergrundbild bewusst NICHT Teil
+  // des teilbaren Erscheinungsbilds: alles bleibt lokal pro Gerät. saveHeader…/
+  // setHeaderImage feuern selbst das Update-Ereignis, das der AppHeader hört
+  // (Live-Vorschau).
+  const headerFileRef = useRef<HTMLInputElement>(null);
+  const [header, setHeader] = useState<HeaderAppearance>(loadHeaderAppearance);
+  const [headerImage, setHeaderImg] = useState<string | null>(null);
+  const [headerError, setHeaderError] = useState<string | null>(null);
+
+  useEffect(() => {
+    getHeaderImage().then(setHeaderImg);
+  }, []);
+
+  const updateHeader = (patch: Partial<HeaderAppearance>) => {
+    setHeader((prev) => {
+      const next = { ...prev, ...patch };
+      saveHeaderAppearance(next);
+      return next;
+    });
+  };
+
+  const handlePickHeaderImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setHeaderError(null);
+    try {
+      const dataUrl = await readHeaderImageFile(file);
+      await setHeaderImage(dataUrl);
+      setHeaderImg(dataUrl);
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : "";
+      setHeaderError(reason === "too-large" ? t("settings.bgImageTooLarge") : t("settings.bgImageInvalid"));
+    }
+  };
+
+  const handleRemoveHeaderImage = async () => {
+    await clearHeaderImage();
+    setHeaderImg(null);
+    setHeaderError(null);
+  };
+
+  // Symbol-Auswahl als Radio-Karten: jede Option zeigt den echten Glyph.
+  const backIconOptions = (Object.keys(BACK_ICONS) as HeaderBackIcon[]).map((value) => {
+    const Icon = BACK_ICONS[value];
+    return { value, label: t(`settings.headerBackIcon_${value}`), icon: <Icon size={18} /> };
+  });
+  const menuIconOptions = (Object.keys(MENU_ICONS) as HeaderMenuIcon[]).map((value) => {
+    const Icon = MENU_ICONS[value];
+    return { value, label: t(`settings.headerMenuIcon_${value}`), icon: <Icon size={18} /> };
+  });
+
   const accentOptions: SwatchOption<AccentChoice>[] = [
     { value: "blue", label: t("settings.themeColorBlue"), color: accentSwatch("blue") },
     { value: "indigo", label: t("settings.themeColorIndigo"), color: accentSwatch("indigo") },
@@ -762,6 +829,117 @@ export function ThemeSettingsSections({ openSection, onToggle }: ThemeSettingsSe
               ]}
             />
           </div>
+
+          <NoticeBox tone="info" icon={<ImageIcon size={14} aria-hidden="true" />}>
+            {t("settings.bgImageLocalNote")}
+          </NoticeBox>
+        </div>
+      </CollapsibleSection>
+
+      {/* Kopf: Symbole & Profil-Größe (723a) */}
+      <CollapsibleSection
+        variant="card"
+        title={t("settings.headerAppearance")}
+        leading={<SectionTile icon={PanelTop} tone="blue" />}
+        isOpen={openSection === "header"}
+        onToggle={() => toggleSection("header")}
+      >
+        <div className="p-3 space-y-4">
+          <p className="text-xs text-fg-muted">{t("settings.headerAppearanceDesc")}</p>
+
+          {/* Zurück-Pfeil-Symbol */}
+          <div className="space-y-2">
+            <p className="text-xs font-medium text-fg">{t("settings.headerBackIcon")}</p>
+            <RadioCardGroup<HeaderBackIcon>
+              ariaLabel={t("settings.headerBackIcon")}
+              options={backIconOptions}
+              value={header.backIcon}
+              onChange={(backIcon) => updateHeader({ backIcon })}
+            />
+          </div>
+
+          {/* Drei-Punkte-Menü-Symbol */}
+          <div className="space-y-2">
+            <p className="text-xs font-medium text-fg">{t("settings.headerMenuIcon")}</p>
+            <RadioCardGroup<HeaderMenuIcon>
+              ariaLabel={t("settings.headerMenuIcon")}
+              options={menuIconOptions}
+              value={header.menuIcon}
+              onChange={(menuIcon) => updateHeader({ menuIcon })}
+            />
+          </div>
+
+          {/* Profil-Größe */}
+          <div className="space-y-2">
+            <p className="text-xs font-medium text-fg">{t("settings.headerProfileSize")}</p>
+            <p className="text-xs text-fg-muted">{t("settings.headerProfileSizeDesc")}</p>
+            <ChoicePills<HeaderProfileSize>
+              ariaLabel={t("settings.headerProfileSize")}
+              value={header.profileSize}
+              onChange={(profileSize) => updateHeader({ profileSize })}
+              options={[
+                { value: "normal", label: t("settings.headerProfileNormal") },
+                { value: "large", label: t("settings.headerProfileLarge") },
+                { value: "xlarge", label: t("settings.headerProfileXLarge") },
+              ]}
+            />
+          </div>
+        </div>
+      </CollapsibleSection>
+
+      {/* Kopf-Hintergrundbild (723a) */}
+      <CollapsibleSection
+        variant="card"
+        title={t("settings.headerBgImage")}
+        leading={<SectionTile icon={UserCircle} tone="teal" />}
+        isOpen={openSection === "headerbg"}
+        onToggle={() => toggleSection("headerbg")}
+      >
+        <div className="p-3 space-y-3">
+          <p className="text-xs text-fg-muted">{t("settings.headerBgImageDesc")}</p>
+
+          {headerImage && (
+            <img
+              src={headerImage}
+              alt={t("settings.headerBgImagePreviewAlt")}
+              className="w-full h-16 object-cover rounded-xl border border-line"
+            />
+          )}
+
+          <input
+            ref={headerFileRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={handlePickHeaderImage}
+          />
+
+          <div className="flex gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              block
+              onClick={() => headerFileRef.current?.click()}
+            >
+              <ImageIcon size={16} aria-hidden="true" />
+              {headerImage ? t("settings.bgImageChange") : t("settings.bgImageChoose")}
+            </Button>
+            {headerImage && (
+              <Button
+                variant="danger"
+                size="sm"
+                onClick={handleRemoveHeaderImage}
+                aria-label={t("settings.bgImageRemove")}
+              >
+                <Trash2 size={16} aria-hidden="true" />
+                {t("settings.bgImageRemove")}
+              </Button>
+            )}
+          </div>
+
+          {headerError && (
+            <p role="alert" className="text-xs text-danger">{headerError}</p>
+          )}
 
           <NoticeBox tone="info" icon={<ImageIcon size={14} aria-hidden="true" />}>
             {t("settings.bgImageLocalNote")}

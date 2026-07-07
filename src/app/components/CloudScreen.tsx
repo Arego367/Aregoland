@@ -1258,7 +1258,6 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             })}
           </nav>
         }
-        moduleId="cloud"
         actions={[
           ...(owner
             ? [{

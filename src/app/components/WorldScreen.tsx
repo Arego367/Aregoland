@@ -135,7 +135,6 @@ export default function WorldScreen({
           onOpenQRCode={onOpenQRCode}
           onOpenSettings={onOpenSettings}
           onOpenHelp={onOpenHelp}
-          moduleId="world"
         />
         <div className="flex-1 overflow-y-auto p-4">
           <div className="max-w-lg mx-auto">
@@ -184,7 +183,6 @@ export default function WorldScreen({
         onOpenQRCode={onOpenQRCode}
         onOpenSettings={onOpenSettings}
         onOpenHelp={onOpenHelp}
-        moduleId="world"
         actions={[
           {
             id: "create",

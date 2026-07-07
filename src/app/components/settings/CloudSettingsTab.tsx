@@ -36,11 +36,10 @@ import SectionTile from "../SectionTile";
 import RadioCardGroup from "../RadioCardGroup";
 import NoticeBox from "../NoticeBox";
 import ActionRow from "../ActionRow";
-import HeaderActionsCard from "./HeaderActionsCard";
 
 type SettingsView = 'main' | 'devices-backup' | 'cloud-scope' | 'cloud-restore';
 
-type OpenSection = "versions" | "headerActions" | "cloudOffload" | "offloadCleanup" | "gdpr" | "deleteData";
+type OpenSection = "versions" | "cloudOffload" | "offloadCleanup" | "gdpr" | "deleteData";
 
 interface Props {
   onBack: () => void;
@@ -132,7 +131,6 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
         onOpenQRCode={onOpenQRCode}
         onOpenSettings={onOpenSettings}
         onOpenHelp={onOpenHelp}
-        search={{ onToggle: onOpenSearch, active: false, label: t('settings.searchToggle') }}
       />
 
       <div className="flex-1 overflow-y-auto p-4">
@@ -238,14 +236,6 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
               )}
             </div>
           </CollapsibleSection>
-
-          {/* 512: Schnellzugriff im Kopf — anheftbare Wolke-Aktionen (465b),
-              aus der früheren Sammel-Seite hierher in die Modul-Einstellung. */}
-          <HeaderActionsCard
-            module="cloud"
-            isOpen={openSection === "headerActions"}
-            onToggle={() => toggleSection("headerActions")}
-          />
 
           {/* 576b: Datenexport (DSGVO) — aus „Backup & Wiederherstellung"
               hierher in die Wolke umgezogen (alles rund um die eigenen Daten).

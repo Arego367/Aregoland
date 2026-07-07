@@ -285,7 +285,6 @@ export function CloudBackupScopeView({ onBack, t, ...sub }: { onBack: () => void
         onOpenQRCode={sub.onOpenQRCode}
         onOpenSettings={sub.onOpenSettings}
         onOpenHelp={sub.onOpenHelp}
-        search={{ onToggle: sub.onOpenSearch, active: false, label: t('settings.searchToggle') }}
       />
       <div className="flex-1 overflow-y-auto p-4">
         <div className="space-y-4 max-w-lg mx-auto">
@@ -398,7 +397,6 @@ export function CloudRestoreView({ onBack, t, ...sub }: { onBack: () => void; t:
         onOpenQRCode={sub.onOpenQRCode}
         onOpenSettings={sub.onOpenSettings}
         onOpenHelp={sub.onOpenHelp}
-        search={{ onToggle: sub.onOpenSearch, active: false, label: t('settings.searchToggle') }}
       />
       <div className="flex-1 overflow-y-auto p-4">
         <div className="space-y-4 max-w-lg mx-auto">

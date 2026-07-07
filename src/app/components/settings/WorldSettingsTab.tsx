@@ -6,7 +6,6 @@ import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
 import ChoicePills from "../ChoicePills";
 import RadioCardGroup from "../RadioCardGroup";
-import HeaderActionsCard from "./HeaderActionsCard";
 import {
   listFilters,
   listLists,
@@ -32,7 +31,7 @@ interface WorldSettingsTabProps {
 const DISPLAY_MODES: WorldDisplayMode[] = ["cards", "rows", "grid", "list"];
 
 // Struktur A (0 App Modul.md 0.1.5): nur eine Sektion gleichzeitig offen.
-type SectionKey = "displayMode" | "startEntity" | "headerActions";
+type SectionKey = "displayMode" | "startEntity";
 // Sentinel für „kein Start-Ziel" in der echten radiogroup (Wert muss string sein).
 const START_OFF = "__off__";
 
@@ -88,11 +87,6 @@ export default function WorldSettingsTab({
         onOpenQRCode={onOpenQRCode}
         onOpenSettings={onOpenSettings}
         onOpenHelp={onOpenHelp}
-        search={{
-          onToggle: onOpenSearch,
-          active: false,
-          label: t("settings.searchToggle"),
-        }}
       />
 
       <div className="flex-1 overflow-y-auto p-4">
@@ -138,14 +132,6 @@ export default function WorldSettingsTab({
               />
             </div>
           </CollapsibleSection>
-
-          {/* 512: Schnellzugriff im Kopf — anheftbare Welt-Aktionen (465b),
-              aus der früheren Sammel-Seite hierher in die Modul-Einstellung. */}
-          <HeaderActionsCard
-            module="world"
-            isOpen={openSection === "headerActions"}
-            onToggle={() => toggleSection("headerActions")}
-          />
         </div>
       </div>
     </div>

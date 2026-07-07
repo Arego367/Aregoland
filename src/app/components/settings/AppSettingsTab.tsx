@@ -210,7 +210,6 @@ export default function AppSettingsTab({ onBack, onOpenProfile, onOpenQRCode, on
         onOpenQRCode={onOpenQRCode}
         onOpenSettings={onOpenSettings}
         onOpenHelp={onOpenHelp}
-        search={{ onToggle: onOpenSearch, active: false, label: t('settings.searchToggle') }}
       />
 
       <div className="flex-1 overflow-y-auto p-4">

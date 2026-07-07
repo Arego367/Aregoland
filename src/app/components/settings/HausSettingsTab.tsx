@@ -37,14 +37,9 @@ import SettingRow from "../SettingRow";
 import NoticeBox from "../NoticeBox";
 import RadioCardGroup from "../RadioCardGroup";
 import type { SectionTileTone } from "../SectionTile";
-import HeaderActionsCard from "./HeaderActionsCard";
 import SpaceAttachmentStorageSection from "./SpaceAttachmentStorageSection";
 
 const SPACES_KEY = "aregoland_spaces";
-
-// 512: Sentinel-Schlüssel für die „Schnellzugriff im Kopf"-Karte im selben
-// Akkordeon wie die Haus-Einträge (nur eine Sektion gleichzeitig offen).
-const HEADER_ACTIONS_SECTION = "__headerActions__";
 
 interface MinimalSpaceMember {
   deviceId: string;
@@ -99,7 +94,6 @@ export default function HausSettingsTab({ onBack, onOpenProfile, onOpenQRCode, o
         onOpenQRCode={onOpenQRCode}
         onOpenSettings={onOpenSettings}
         onOpenHelp={onOpenHelp}
-        search={{ onToggle: onOpenSearch, active: false, label: t('settings.searchToggle') }}
       />
 
       <div className="flex-1 overflow-y-auto p-4">
@@ -135,15 +129,6 @@ export default function HausSettingsTab({ onBack, onOpenProfile, onOpenQRCode, o
               );
             })
           )}
-
-          {/* 512: Schnellzugriff im Kopf — anheftbare Haus-Aktionen (465b),
-              aus der früheren Sammel-Seite hierher in die Modul-Einstellung.
-              Modul-weit (nicht pro Haus), darum unter der Haus-Liste. */}
-          <HeaderActionsCard
-            module="community"
-            isOpen={openSpaceId === HEADER_ACTIONS_SECTION}
-            onToggle={() => setOpenSpaceId(isOpen => (isOpen === HEADER_ACTIONS_SECTION ? null : HEADER_ACTIONS_SECTION))}
-          />
         </div>
       </div>
     </div>

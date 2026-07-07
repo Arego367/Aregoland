@@ -4320,7 +4320,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       onOpenQRCode={onOpenQRCode}
       onOpenSettings={onOpenSettings}
       onOpenHelp={onOpenHelp}
-      moduleId="community"
       actions={action ? [{ id: "create", label: action.label, icon: Plus, onClick: action.onClick }] : undefined}
     />
   );
@@ -4419,7 +4418,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           onOpenQRCode={onOpenQRCode}
           onOpenSettings={onOpenSettings}
           onOpenHelp={onOpenHelp}
-          moduleId="community"
           actions={[
             {
               id: "create",
@@ -5670,22 +5668,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               onOpenSettings={onOpenSettings}
               onOpenHelp={onOpenHelp}
               backgroundGradient={`bg-gradient-to-br ${selectedSpace.color}`}
-              rightExtra={
-                // 1293: Aktiver-Call-Hinweis nur in overview — Mitglieder können den laufenden Call verlassen.
-                // Bleibt sichtbar (Live-Status, kein Aktions-Knopf) — wandert NICHT ins Überlauf-Menü.
-                activeTab === "overview" && spaceCallState === "active" ? (
-                  <button
-                    onClick={handleLeaveSpaceCall}
-                    aria-label={t("spaceCall.activeParticipants", { count: spaceCallParticipants.length + 1 })}
-                    className="flex items-center gap-1.5 px-3 py-1.5 bg-green-600 text-white text-xs font-medium rounded-full animate-pulse focus-visible:ring-2 focus-visible:ring-blue-500"
-                  >
-                    <Phone size={14} aria-hidden="true" />
-                    <span>{t("spaceCall.activeParticipants", { count: spaceCallParticipants.length + 1 })}</span>
-                  </button>
-                ) : undefined
-              }
-              moduleId="community"
               actions={[
+                // 1293: Laufenden Space-Call verlassen — nur in overview bei aktivem Call.
+                ...(activeTab === "overview" && spaceCallState === "active"
+                  ? [{
+                      id: "leaveCall",
+                      label: t("spaceCall.activeParticipants", { count: spaceCallParticipants.length + 1 }),
+                      icon: Phone,
+                      onClick: handleLeaveSpaceCall,
+                    }]
+                  : []),
                 ...(activeTab === "overview"
                   ? [{
                       id: "createRoom",

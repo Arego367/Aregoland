@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import {
   ChevronDown,
   Home,
   Locate,
   MapPin,
+  Plus,
   Search,
   Trash2,
   X,
@@ -358,43 +358,19 @@ export default function WeatherScreen({
         onOpenQRCode={onOpenQRCode}
         onOpenSettings={onOpenSettings}
         onOpenHelp={onOpenHelp}
-        plus={{
-          label: t('weather.addLocation'),
-          menuContent: (
-            <DropdownMenu.Content
-              className="min-w-[220px] bg-gray-800 rounded-xl shadow-2xl p-2 border border-gray-700 z-50"
-              sideOffset={8}
-              align="center"
-            >
-              <DropdownMenu.Item
-                onClick={() => openSearch('home')}
-                className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white data-[highlighted]:bg-blue-600 data-[highlighted]:text-white outline-none cursor-pointer transition-colors"
-              >
-                <Home size={18} />
-                <span className="font-medium">{t('weather.chooseHome')}</span>
-              </DropdownMenu.Item>
-              <DropdownMenu.Item
-                onClick={() => openSearch('manual')}
-                className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white data-[highlighted]:bg-blue-600 data-[highlighted]:text-white outline-none cursor-pointer transition-colors"
-              >
-                <MapPin size={18} />
-                <span className="font-medium">{t('weather.addByCity')}</span>
-              </DropdownMenu.Item>
-              <DropdownMenu.Item
-                onClick={() => void addLocationByGps()}
-                className="group flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-blue-600 hover:text-white data-[highlighted]:bg-blue-600 data-[highlighted]:text-white outline-none cursor-pointer transition-colors"
-              >
-                <Locate size={18} />
-                <span className="font-medium">{t('weather.useGps')}</span>
-              </DropdownMenu.Item>
-            </DropdownMenu.Content>
-          ),
-        }}
-        search={{
-          onToggle: () => openSearch('manual'),
-          active: false,
-          label: t('weather.search'),
-        }}
+        actions={[
+          {
+            id: 'addLocation',
+            label: t('weather.addLocation'),
+            icon: Plus,
+            submenu: [
+              { id: 'home', label: t('weather.chooseHome'), icon: Home, onClick: () => openSearch('home') },
+              { id: 'city', label: t('weather.addByCity'), icon: MapPin, onClick: () => openSearch('manual') },
+              { id: 'gps', label: t('weather.useGps'), icon: Locate, onClick: () => void addLocationByGps() },
+            ],
+          },
+          { id: 'search', label: t('weather.search'), icon: Search, onClick: () => openSearch('manual') },
+        ]}
       />
 
       {/* Standort-Reiter */}

@@ -288,17 +288,9 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
       onOpenQRCode={onOpenQRCode}
       onOpenSettings={onOpenSettings}
       onOpenHelp={onOpenHelp}
-      rightExtra={
-        <button
-          onClick={refresh}
-          className="w-11 h-11 rounded-full flex items-center justify-center text-fg-muted hover:text-fg hover:bg-fg/10 transition-all focus-visible:ring-2 focus-visible:ring-accent"
-          aria-label={t('common.refresh')}
-          title={t('common.refresh')}
-        >
-          <RefreshCw size={20} aria-hidden="true" />
-        </button>
-      }
-      search={onOpenSearch ? { onToggle: onOpenSearch, active: false, label: t('settings.searchToggle') } : undefined}
+      actions={[
+        { id: 'refresh', label: t('common.refresh'), icon: RefreshCw, onClick: refresh },
+      ]}
     />
   );
 
