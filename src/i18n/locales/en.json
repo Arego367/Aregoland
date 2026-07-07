@@ -5055,7 +5055,30 @@
     "weatherHeaderHoursValue_other": "{{count}} hours",
     "dragHandle": "Move {{name}}",
     "showTile": "Show {{name}}",
-    "hideTile": "Hide {{name}}"
+    "hideTile": "Hide {{name}}",
+    "personalizeTile": "Customize {{name}}",
+    "personalizeTitle": "Customize {{name}}",
+    "personalizeName": "Name",
+    "personalizeColor": "Color",
+    "personalizeIcon": "Icon",
+    "personalizeIconOption": "Icon {{n}}",
+    "personalizeImage": "Own image",
+    "personalizeImageDesc": "Put your own image on the tile instead of an icon.",
+    "personalizeImagePick": "Choose image",
+    "personalizeImageRemove": "Remove image",
+    "personalizeImageTooLarge": "The image is too large (at most {{mb}} MB).",
+    "personalizeImageError": "The image could not be loaded.",
+    "personalizeReset": "Reset",
+    "tone": {
+      "amber": "Amber",
+      "green": "Green",
+      "teal": "Teal",
+      "cyan": "Cyan",
+      "blue": "Blue",
+      "indigo": "Indigo",
+      "violet": "Violet",
+      "pink": "Pink"
+    }
   },
   "spaceCall": {
     "joinCall": "Join call",

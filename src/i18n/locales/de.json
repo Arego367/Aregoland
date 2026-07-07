@@ -1826,7 +1826,30 @@
     "weatherHeaderHoursValue_other": "{{count}} Stunden",
     "dragHandle": "{{name}} verschieben",
     "showTile": "{{name}} anzeigen",
-    "hideTile": "{{name}} ausblenden"
+    "hideTile": "{{name}} ausblenden",
+    "personalizeTile": "{{name}} anpassen",
+    "personalizeTitle": "{{name}} anpassen",
+    "personalizeName": "Name",
+    "personalizeColor": "Farbe",
+    "personalizeIcon": "Symbol",
+    "personalizeIconOption": "Symbol {{n}}",
+    "personalizeImage": "Eigenes Bild",
+    "personalizeImageDesc": "Statt Symbol ein eigenes Bild auf die Kachel legen.",
+    "personalizeImagePick": "Bild auswählen",
+    "personalizeImageRemove": "Bild entfernen",
+    "personalizeImageTooLarge": "Das Bild ist zu groß (höchstens {{mb}} MB).",
+    "personalizeImageError": "Das Bild konnte nicht geladen werden.",
+    "personalizeReset": "Zurücksetzen",
+    "tone": {
+      "amber": "Bernstein",
+      "green": "Grün",
+      "teal": "Petrol",
+      "cyan": "Türkis",
+      "blue": "Blau",
+      "indigo": "Indigo",
+      "violet": "Violett",
+      "pink": "Pink"
+    }
   },
   "calendar": {
     "title": "Alltag",

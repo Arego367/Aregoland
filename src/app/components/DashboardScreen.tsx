@@ -23,6 +23,7 @@ import {
 } from "@/app/lib/dashboard-tiles";
 import { isChildWorldOff } from "@/app/lib/child-lock";
 import { MODULE_COLORS } from "@/app/lib/module-colors";
+import { TILE_ICON_SET, TONE_SOLID, TONE_RING, getAllTileImages, TILE_IMAGE_EVENT } from "@/app/lib/tile-personalization";
 import { loadIdentity } from "@/app/auth/identity";
 import AppHeader from "./AppHeader";
 
@@ -170,16 +171,40 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
     [weatherSnap, headerHours],
   );
 
+  // 725: Eigene Kachel-Bilder (IndexedDB). Bei Änderung neu laden.
+  const [tileImages, setTileImages] = useState<Partial<Record<DashboardTileId, string>>>({});
+  useEffect(() => {
+    let alive = true;
+    const load = () => { getAllTileImages().then((m) => { if (alive) setTileImages(m); }); };
+    load();
+    window.addEventListener(TILE_IMAGE_EVENT, load);
+    return () => { alive = false; window.removeEventListener(TILE_IMAGE_EVENT, load); };
+  }, []);
+
   const TILES = useMemo(
     () =>
       tilePrefs
         .filter((p) => p.visible)
         // 694: Welt-Kachel weg, wenn der Verwalter die Welt abgeschaltet hat.
         .filter((p) => !(p.id === "world" && worldOff))
-        .map((p) => ({ id: p.id, ...TILE_CATALOG[p.id] })),
+        // 725: Personalisierung anwenden — eigener Name/Ton/Symbol/Bild
+        // überschreibt den Modul-Standard.
+        .map((p) => {
+          const base = TILE_CATALOG[p.id];
+          return {
+            id: p.id,
+            disabled: base.disabled,
+            comingSoonToastKey: base.comingSoonToastKey,
+            label: p.customLabel?.trim() || base.label,
+            icon: p.customIcon ? TILE_ICON_SET[p.customIcon] : base.icon,
+            color: p.customTone ? TONE_SOLID[p.customTone] : base.color,
+            ring: p.customTone ? TONE_RING[p.customTone] : base.ring,
+            image: p.hasImage ? (tileImages[p.id] ?? null) : null,
+          };
+        }),
     // TILE_CATALOG hängt nur von t() ab, das sich bei Sprach-Wechsel ändert
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [tilePrefs, t, worldOff],
+    [tilePrefs, t, worldOff, tileImages],
   );
 
   return (
@@ -301,8 +326,18 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
                     {t('dashboard.comingSoon')}
                   </span>
                 )}
-                <div className={`relative ${three ? "p-4 mb-3" : "p-5 mb-4"} rounded-2xl ${tile.color} shadow-lg shadow-black/20 text-white`}>
-                  <tile.icon size={three ? 26 : 32} aria-hidden="true" />
+                <div className={`relative ${three ? "mb-3" : "mb-4"} rounded-2xl shadow-lg shadow-black/20 text-white overflow-hidden ${tile.image ? "" : tile.color} ${tile.image ? "" : three ? "p-4" : "p-5"}`}>
+                  {tile.image ? (
+                    // 725: Eigenes Bild — füllt die quadratische Icon-Fläche.
+                    <img
+                      src={tile.image}
+                      alt=""
+                      aria-hidden="true"
+                      className={`${three ? "w-[58px] h-[58px]" : "w-[72px] h-[72px]"} object-cover`}
+                    />
+                  ) : (
+                    <tile.icon size={three ? 26 : 32} aria-hidden="true" />
+                  )}
                   {tile.id === 'menschen' && chatUnreadCount > 0 && (
                     <>
                       <span aria-hidden="true" className="absolute -top-2 -end-2 min-w-[22px] h-[22px] px-1.5 flex items-center justify-center bg-red-500 text-white text-xs font-bold rounded-full shadow-lg">

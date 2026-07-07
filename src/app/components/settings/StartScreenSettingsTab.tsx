@@ -9,7 +9,11 @@ import {
   GripVertical,
   Globe,
   HeartHandshake,
+  ImagePlus,
   LayoutGrid,
+  RotateCcw,
+  SlidersHorizontal,
+  Trash2,
   Users,
   UsersRound,
 } from "lucide-react";
@@ -34,6 +38,9 @@ import { CSS } from "@dnd-kit/utilities";
 import Toggle from "../Toggle";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
+import Button from "../Button";
+import { CenteredDialog, DialogTitle } from "../ui/AppDialog";
+import { showAppToast } from "@/app/lib/app-toast";
 import {
   DASHBOARD_TILE_DEFAULT_ORDER,
   loadDashboardTilePrefs,
@@ -42,6 +49,19 @@ import {
   type DashboardTileId,
   type DashboardTilePref,
 } from "@/app/lib/dashboard-tiles";
+import {
+  TILE_TONES,
+  TONE_SOLID,
+  TILE_ICON_KEYS,
+  TILE_ICON_SET,
+  getTileImage,
+  setTileImage,
+  clearTileImage,
+  readTileImageFile,
+  MAX_TILE_IMAGE_BYTES,
+  type IconTone,
+  type TileIconKey,
+} from "@/app/lib/tile-personalization";
 import {
   loadWeatherView,
   saveWeatherView,
@@ -127,6 +147,33 @@ export function StartScreenSettingsSections({ openSection, onToggle }: StartScre
     updateTilePrefs(tilePrefs.map((p) => (p.id === id ? { ...p, visible: !p.visible } : p)));
   };
 
+  // 725: Personalisierung pro Kachel (Name/Farbe/Symbol/Bild). Der Editor
+  // liegt in einem Dialog; `personalizeId` steuert, welche Kachel offen ist.
+  const [personalizeId, setPersonalizeId] = useState<DashboardTileId | null>(null);
+  const patchTile = (id: DashboardTileId, patch: Partial<DashboardTilePref>) => {
+    updateTilePrefs(tilePrefs.map((p) => (p.id === id ? { ...p, ...patch } : p)));
+  };
+  const handlePickTileImage = async (id: DashboardTileId, file: File) => {
+    try {
+      const dataUrl = await readTileImageFile(file);
+      await setTileImage(id, dataUrl);
+      patchTile(id, { hasImage: true });
+    } catch (e) {
+      const msg = e instanceof Error && e.message === "too-large"
+        ? t("startScreen.personalizeImageTooLarge", { mb: Math.round(MAX_TILE_IMAGE_BYTES / (1024 * 1024)) })
+        : t("startScreen.personalizeImageError");
+      showAppToast({ text: msg, type: "danger" });
+    }
+  };
+  const handleClearTileImage = async (id: DashboardTileId) => {
+    await clearTileImage(id);
+    patchTile(id, { hasImage: false });
+  };
+  const handleResetTile = async (id: DashboardTileId) => {
+    await clearTileImage(id);
+    patchTile(id, { customLabel: undefined, customTone: undefined, customIcon: undefined, hasImage: false });
+  };
+
   const updateWeatherView = (next: WeatherViewItem[]) => {
     setWeatherView(next);
     saveWeatherView(deviceId, next);
@@ -171,6 +218,11 @@ export function StartScreenSettingsSections({ openSection, onToggle }: StartScre
   };
 
   const handleTileReset = () => {
+    // 725: Auch die hochgeladenen Kachel-Bilder mit entfernen, sonst blieben
+    // sie verwaist in IndexedDB liegen.
+    for (const p of tilePrefs) {
+      if (p.hasImage) void clearTileImage(p.id);
+    }
     resetDashboardTilePrefs();
     setTilePrefs(loadDashboardTilePrefs());
   };
@@ -190,7 +242,15 @@ export function StartScreenSettingsSections({ openSection, onToggle }: StartScre
   ];
 
   const isDefaultTilePrefs =
-    tilePrefs.every((p, i) => p.visible && p.id === DASHBOARD_TILE_DEFAULT_ORDER[i]);
+    tilePrefs.every(
+      (p, i) =>
+        p.visible &&
+        p.id === DASHBOARD_TILE_DEFAULT_ORDER[i] &&
+        !p.customLabel &&
+        !p.customTone &&
+        !p.customIcon &&
+        !p.hasImage,
+    );
   const isDefaultWeatherView =
     weatherView.every((v, i) => v.visible && v.id === WEATHER_VALUE_DEFAULTS[i]);
 
@@ -272,7 +332,12 @@ export function StartScreenSettingsSections({ openSection, onToggle }: StartScre
                 <SortableContext items={tilePrefs.map((p) => p.id)} strategy={verticalListSortingStrategy}>
                   <ul className="space-y-2">
                     {tilePrefs.map((pref) => (
-                      <TileRow key={pref.id} pref={pref} onToggle={() => toggleTile(pref.id)} />
+                      <TileRow
+                        key={pref.id}
+                        pref={pref}
+                        onToggle={() => toggleTile(pref.id)}
+                        onPersonalize={() => setPersonalizeId(pref.id)}
+                      />
                     ))}
                   </ul>
                 </SortableContext>
@@ -347,6 +412,20 @@ export function StartScreenSettingsSections({ openSection, onToggle }: StartScre
               </DndContext>
             </div>
           </CollapsibleSection>
+
+          {/* 725: Personalisierungs-Dialog der gerade gewählten Kachel. */}
+          {personalizeId && (
+            <TilePersonalizeDialog
+              pref={tilePrefs.find((p) => p.id === personalizeId)!}
+              onClose={() => setPersonalizeId(null)}
+              onLabel={(label) => patchTile(personalizeId, { customLabel: label || undefined })}
+              onTone={(tone) => patchTile(personalizeId, { customTone: tone })}
+              onIcon={(icon) => patchTile(personalizeId, { customIcon: icon })}
+              onPickImage={(file) => handlePickTileImage(personalizeId, file)}
+              onClearImage={() => handleClearTileImage(personalizeId)}
+              onReset={() => handleResetTile(personalizeId)}
+            />
+          )}
     </>
   );
 }
@@ -354,9 +433,10 @@ export function StartScreenSettingsSections({ openSection, onToggle }: StartScre
 interface TileRowProps {
   pref: DashboardTilePref;
   onToggle: () => void;
+  onPersonalize: () => void;
 }
 
-function TileRow({ pref, onToggle }: TileRowProps) {
+function TileRow({ pref, onToggle, onPersonalize }: TileRowProps) {
   const { t } = useTranslation();
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: pref.id });
   const style = {
@@ -366,8 +446,18 @@ function TileRow({ pref, onToggle }: TileRowProps) {
     opacity: isDragging ? 0.95 : 1,
   };
   const meta = TILE_META[pref.id];
-  const Icon = meta.icon;
-  const label = t(meta.labelKey);
+  const defaultLabel = t(meta.labelKey);
+  const label = pref.customLabel?.trim() || defaultLabel;
+  // 725: kleine Vorschau reflektiert die Personalisierung (Bild/Ton/Symbol).
+  const [image, setImage] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    if (pref.hasImage) getTileImage(pref.id).then((img) => { if (alive) setImage(img); });
+    else setImage(null);
+    return () => { alive = false; };
+  }, [pref.id, pref.hasImage]);
+  const Icon = pref.customIcon ? TILE_ICON_SET[pref.customIcon] : meta.icon;
+  const badgeTone = pref.customTone ? TONE_SOLID[pref.customTone] : null;
   return (
     <li
       ref={setNodeRef}
@@ -385,16 +475,189 @@ function TileRow({ pref, onToggle }: TileRowProps) {
       >
         <GripVertical size={18} aria-hidden="true" />
       </button>
-      <div className="bg-icon-blue-soft p-2 rounded-lg text-icon-blue shrink-0">
-        <Icon size={18} aria-hidden="true" />
-      </div>
+      {image ? (
+        <img src={image} alt="" aria-hidden="true" className="w-9 h-9 rounded-lg object-cover shrink-0" />
+      ) : badgeTone ? (
+        <div className={`${badgeTone} p-2 rounded-lg text-white shrink-0`}>
+          <Icon size={18} aria-hidden="true" />
+        </div>
+      ) : (
+        <div className="bg-icon-blue-soft p-2 rounded-lg text-icon-blue shrink-0">
+          <Icon size={18} aria-hidden="true" />
+        </div>
+      )}
       <span className="flex-1 text-sm font-medium text-fg truncate">{label}</span>
+      <button
+        type="button"
+        onClick={onPersonalize}
+        aria-label={t("startScreen.personalizeTile", { name: label })}
+        className="p-2 text-fg-muted hover:text-fg rounded-lg hover:bg-surface-2 transition-colors focus-visible:ring-2 focus-visible:ring-accent min-h-[44px] min-w-[44px] flex items-center justify-center shrink-0"
+      >
+        <SlidersHorizontal size={18} aria-hidden="true" />
+      </button>
       <Toggle
         checked={pref.visible}
         onChange={onToggle}
         aria-label={t(pref.visible ? "startScreen.hideTile" : "startScreen.showTile", { name: label })}
       />
     </li>
+  );
+}
+
+interface TilePersonalizeDialogProps {
+  pref: DashboardTilePref;
+  onClose: () => void;
+  onLabel: (label: string) => void;
+  onTone: (tone: IconTone) => void;
+  onIcon: (icon: TileIconKey) => void;
+  onPickImage: (file: File) => void;
+  onClearImage: () => void;
+  onReset: () => void;
+}
+
+/**
+ * 725: Editor einer einzelnen Kachel — Name, Farbe (Palette-Ton), Symbol
+ * (kuratiertes Icon-Set) oder eigenes Bild. Alle Änderungen wirken sofort (die
+ * Handler schreiben die Kachel-Pref bzw. das Bild). Bausteine: `CenteredDialog`,
+ * `Button`, Swatch-/Icon-Raster als echte `radiogroup`.
+ */
+function TilePersonalizeDialog({ pref, onClose, onLabel, onTone, onIcon, onPickImage, onClearImage, onReset }: TilePersonalizeDialogProps) {
+  const { t } = useTranslation();
+  const meta = TILE_META[pref.id];
+  const DefaultIcon = meta.icon;
+  const defaultLabel = t(meta.labelKey);
+  const [name, setName] = useState(pref.customLabel ?? "");
+  const [image, setImage] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    if (pref.hasImage) getTileImage(pref.id).then((img) => { if (alive) setImage(img); });
+    else setImage(null);
+    return () => { alive = false; };
+  }, [pref.id, pref.hasImage]);
+
+  const CurrentIcon = pref.customIcon ? TILE_ICON_SET[pref.customIcon] : DefaultIcon;
+  const previewTone = pref.customTone ? TONE_SOLID[pref.customTone] : TONE_SOLID.blue;
+
+  const isPersonalized = !!(pref.customLabel || pref.customTone || pref.customIcon || pref.hasImage);
+
+  const handleFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) onPickImage(file);
+    e.target.value = "";
+  };
+
+  return (
+    <CenteredDialog open onClose={onClose} size="md" radius="3xl" ariaLabel={t("startScreen.personalizeTitle", { name: defaultLabel })}>
+      <div className="flex items-center gap-3 mb-4">
+        {/* Live-Vorschau der Kachel */}
+        <div className="w-14 h-14 rounded-2xl overflow-hidden shrink-0 flex items-center justify-center text-white shadow-lg shadow-black/20">
+          {image ? (
+            <img src={image} alt="" aria-hidden="true" className="w-14 h-14 object-cover" />
+          ) : (
+            <div className={`w-14 h-14 flex items-center justify-center ${previewTone}`}>
+              <CurrentIcon size={26} aria-hidden="true" />
+            </div>
+          )}
+        </div>
+        <DialogTitle className="text-lg font-bold text-fg">
+          {t("startScreen.personalizeTitle", { name: name.trim() || defaultLabel })}
+        </DialogTitle>
+      </div>
+
+      <div className="space-y-5 max-h-[60vh] overflow-y-auto">
+        {/* Name */}
+        <div className="space-y-1.5">
+          <label htmlFor="tile-name" className="text-sm font-semibold text-fg">{t("startScreen.personalizeName")}</label>
+          <input
+            id="tile-name"
+            type="text"
+            value={name}
+            maxLength={24}
+            placeholder={defaultLabel}
+            onChange={(e) => { setName(e.target.value); onLabel(e.target.value); }}
+            className="w-full px-3 py-2.5 rounded-xl bg-surface-2 border border-line text-fg text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent min-h-[44px]"
+          />
+        </div>
+
+        {/* Farbe */}
+        <div className="space-y-2">
+          <p className="text-sm font-semibold text-fg">{t("startScreen.personalizeColor")}</p>
+          <div role="radiogroup" aria-label={t("startScreen.personalizeColor")} className="flex flex-wrap gap-2">
+            {TILE_TONES.map((tone) => {
+              const selected = (pref.customTone ?? "blue") === tone && !!pref.customTone;
+              return (
+                <button
+                  key={tone}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  aria-label={t(`startScreen.tone.${tone}`)}
+                  onClick={() => onTone(tone)}
+                  className={`w-11 h-11 rounded-xl ${TONE_SOLID[tone]} flex items-center justify-center transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${selected ? "ring-2 ring-accent ring-offset-2 ring-offset-surface" : ""}`}
+                >
+                  {selected && <Check size={16} className="text-white" aria-hidden="true" />}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Symbol */}
+        <div className="space-y-2">
+          <p className="text-sm font-semibold text-fg">{t("startScreen.personalizeIcon")}</p>
+          <div role="radiogroup" aria-label={t("startScreen.personalizeIcon")} className="grid grid-cols-6 gap-2">
+            {TILE_ICON_KEYS.map((key, i) => {
+              const IconC = TILE_ICON_SET[key];
+              const selected = pref.customIcon === key && !pref.hasImage;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  aria-label={t("startScreen.personalizeIconOption", { n: i + 1 })}
+                  onClick={() => onIcon(key)}
+                  className={`aspect-square rounded-xl flex items-center justify-center border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                    selected ? "bg-accent-soft border-accent text-accent" : "bg-surface-2 border-line text-fg hover:brightness-110"
+                  }`}
+                >
+                  <IconC size={20} aria-hidden="true" />
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Eigenes Bild */}
+        <div className="space-y-2">
+          <p className="text-sm font-semibold text-fg">{t("startScreen.personalizeImage")}</p>
+          <p className="text-xs text-fg-muted">{t("startScreen.personalizeImageDesc")}</p>
+          <div className="flex flex-wrap gap-2">
+            <label className="inline-flex items-center gap-2 px-3 py-2.5 rounded-xl bg-surface-2 border border-line text-sm text-fg cursor-pointer hover:brightness-110 focus-within:ring-2 focus-within:ring-accent min-h-[44px]">
+              <ImagePlus size={18} aria-hidden="true" />
+              {t("startScreen.personalizeImagePick")}
+              <input type="file" accept="image/*" onChange={handleFile} className="sr-only" />
+            </label>
+            {pref.hasImage && (
+              <Button variant="ghost" size="md" onClick={onClearImage}>
+                <Trash2 size={18} aria-hidden="true" />
+                {t("startScreen.personalizeImageRemove")}
+              </Button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <div className="flex items-center justify-between gap-3 mt-5 pt-4 border-t border-line">
+        <Button variant="ghost" size="md" onClick={onReset} disabled={!isPersonalized}>
+          <RotateCcw size={18} aria-hidden="true" />
+          {t("startScreen.personalizeReset")}
+        </Button>
+        <Button variant="primary" size="md" onClick={onClose}>
+          {t("common.done")}
+        </Button>
+      </div>
+    </CenteredDialog>
   );
 }
 

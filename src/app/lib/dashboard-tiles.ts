@@ -1,10 +1,20 @@
 import { loadIdentity } from "@/app/auth/identity";
+import { isIconTone, isTileIconKey, type IconTone, type TileIconKey } from "./tile-personalization";
 
 export type DashboardTileId = "menschen" | "calendar" | "kreis" | "community" | "world" | "discover" | "money" | "cloud";
 
 export interface DashboardTilePref {
   id: DashboardTileId;
   visible: boolean;
+  // 725: Personalisierung (überschreibt den Standard pro Nutzer+Kachel).
+  /** Eigener Name statt Standard-Beschriftung. */
+  customLabel?: string;
+  /** Eigener Palette-Ton statt Modul-Standardfarbe. */
+  customTone?: IconTone;
+  /** Eigenes Symbol aus dem kuratierten Icon-Set (Schlüssel). */
+  customIcon?: TileIconKey;
+  /** Flag: hat der Nutzer ein eigenes Bild hochgeladen (Bild liegt in IndexedDB). */
+  hasImage?: boolean;
 }
 
 export const DASHBOARD_TILE_DEFAULT_ORDER: DashboardTileId[] = [
@@ -45,7 +55,13 @@ export function loadDashboardTilePrefs(): DashboardTilePref[] {
       const id = entry.id as DashboardTileId;
       if (!ALL_IDS.has(id) || seen.has(id)) continue;
       seen.add(id);
-      result.push({ id, visible: entry.visible !== false });
+      const pref: DashboardTilePref = { id, visible: entry.visible !== false };
+      // 725: Personalisierung übernehmen (nur gültige Werte).
+      if (typeof entry.customLabel === "string" && entry.customLabel.trim()) pref.customLabel = entry.customLabel;
+      if (isIconTone(entry.customTone)) pref.customTone = entry.customTone;
+      if (isTileIconKey(entry.customIcon)) pref.customIcon = entry.customIcon;
+      if (entry.hasImage === true) pref.hasImage = true;
+      result.push(pref);
     }
     // 609: Neue Kacheln (die seit Speicher-Zeitpunkt hinzukamen) an ihrer
     // Standard-Position einfügen (z.B. Kreis direkt nach Alltag), nicht ans
