@@ -94,6 +94,11 @@ import {
   parseRoomTaskEventId,
   parseRoomTaskChildEventId,
 } from "@/app/lib/calendar-room-tasks-bridge";
+import {
+  buildDoneTaskCalendarEvents,
+  isDoneTaskEventId,
+  parseDoneTaskEventId,
+} from "@/app/lib/calendar-done-tasks-bridge";
 import { getChildDisplayName } from "@/app/lib/guardian-children";
 import {
   loadOutbox as loadProposalOutbox,
@@ -1085,6 +1090,11 @@ export default function CalendarScreen({
   const [childRoomTaskEvents, setChildRoomTaskEvents] = useState<CalendarEvent[]>(() =>
     buildChildRoomTaskCalendarEvents(loadIdentity()?.deviceId ?? ""),
   );
+  // Forgejo #63 — erledigte Aufgaben am Erledigungstag im Kalender. Kein eigener
+  // Event-State: die virtuellen Events werden im eventsMap-Memo bereichsgenau
+  // gebaut (calendar-done-tasks-bridge); dieser Zähler zieht das Memo bei jeder
+  // Aufgaben-Änderung nach.
+  const [tasksVersion, setTasksVersion] = useState(0);
   // 1110: Default-Tab beim Klick auf die Alltag-Kachel ist „Alltag" — das ist
   // der Modul-Sinn („was mache ich heute"), Monat/Tage sind Detail-Ansichten.
   const [view, setView] = useState<View>("alltag");
@@ -1345,6 +1355,9 @@ export default function CalendarScreen({
       setRoomTaskEvents(buildRoomTaskCalendarEvents(myId));
       setChildRoomTaskEvents(buildChildRoomTaskCalendarEvents(myId));
     };
+    // Forgejo #63 — erledigte Aufgaben im Kalender: Aufgaben-Änderung zieht das
+    // eventsMap-Memo nach (die Done-Task-Bridge liest localStorage direkt).
+    const bumpTasks = () => setTasksVersion((v) => v + 1);
     window.addEventListener('aregoland-calendar-invitations-changed', refreshInvitations);
     window.addEventListener('aregoland-calendar-events-changed', refreshEvents);
     window.addEventListener('aregoland-calendar-birthdays-changed', refreshBirthdays);
@@ -1352,6 +1365,8 @@ export default function CalendarScreen({
     window.addEventListener('aregoland:spaces-changed', refreshRoomTasks);
     window.addEventListener('aregoland-linked-children-updated', refreshRoomTasks);
     window.addEventListener('storage', refreshRoomTasks);
+    window.addEventListener('aregoland-tasks-changed', bumpTasks);
+    window.addEventListener('storage', bumpTasks);
     const unsubscribeSlots = subscribeSlotRequestsChanged(refreshSlots);
 
     // 1080a — Slot-Request-Form aus ContactDetailModal öffnen
@@ -1376,6 +1391,8 @@ export default function CalendarScreen({
       window.removeEventListener('aregoland:spaces-changed', refreshRoomTasks);
       window.removeEventListener('aregoland-linked-children-updated', refreshRoomTasks);
       window.removeEventListener('storage', refreshRoomTasks);
+      window.removeEventListener('aregoland-tasks-changed', bumpTasks);
+      window.removeEventListener('storage', bumpTasks);
       window.removeEventListener('aregoland-open-slot-request', openSlotForm);
       window.removeEventListener('aregoland-receive-slot-response', onSlotResponse);
       unsubscribeSlots();
@@ -1448,8 +1465,20 @@ export default function CalendarScreen({
       list.push(rtEv);
       m.set(rtEv.date, list);
     }
+    // Forgejo #63 — erledigte Aufgaben als virtuelle Allday-Events am
+    // Erledigungstag. Bewusst als LETZTE gemerged, damit sie in der Tageszelle
+    // hinter den echten Terminen stehen (klar getrennt, nicht vermischt).
+    // Render-Variante erkennt sie am `done-task:`-ID-Präfix (Haken +
+    // Durchstreichung); Konflikt-Erkennung ignoriert Allday ohnehin.
+    for (const dtEv of buildDoneTaskCalendarEvents(expansionRange.start, expansionRange.end)) {
+      const list = m.get(dtEv.date) ?? [];
+      list.push(dtEv);
+      m.set(dtEv.date, list);
+    }
     return m;
-  }, [events, expansionRange, layers, spaceEvents, invitations, subscriptions, subscribedEvents, roomTaskEvents, childRoomTaskEvents]);
+    // tasksVersion zieht das Memo bei Aufgaben-Änderungen nach (Bridge liest localStorage).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [events, expansionRange, layers, spaceEvents, invitations, subscriptions, subscribedEvents, roomTaskEvents, childRoomTaskEvents, tasksVersion]);
 
   // 1080a / Aufgabe 157 — Termine für die Slot-Picker-Konflikterkennung, auf die
   // Kandidaten-Tage der aktiven Anfrage aufgefächert: wiederkehrende eigene Events
@@ -1619,6 +1648,15 @@ export default function CalendarScreen({
     const parsedChild = parseRoomTaskChildEventId(displayEv.id);
     if (parsedChild) {
       onOpenSpaceTasks?.(parsedChild.spaceId);
+      return;
+    }
+    // Forgejo #63 — Erledigt-Bridge-Events haben kein Master-Event. Tap springt
+    // in den Alltag-Tab des Erledigungstags; dort steht die Aufgabe abgehakt in
+    // ihrer Bubble (inkl. Wieder-Öffnen/Editor).
+    const parsedDone = parseDoneTaskEventId(displayEv.id);
+    if (parsedDone) {
+      setAlltagDay(parsedDone.date);
+      setView('alltag');
       return;
     }
     const master = events.find((e) => e.id === displayEv.id) ?? displayEv;
@@ -3547,12 +3585,13 @@ function MonthView({
                   })}
                   {visible.map((ev) => {
                     const isRoomTask = isRoomTaskEventId(ev.id);
+                    const isDoneTask = isDoneTaskEventId(ev.id);
                     const childParsed = parseRoomTaskChildEventId(ev.id);
                     const childName = childParsed ? getChildDisplayName(childParsed.childId) : null;
                     return (
                       <div
                         key={ev.id}
-                        className={`${colorBgClass(ev.color)} rounded px-1 h-4 truncate text-[11px] leading-none font-semibold text-white flex items-center gap-1 min-w-0`}
+                        className={`${colorBgClass(ev.color)} rounded px-1 h-4 truncate text-[11px] leading-none font-semibold text-white flex items-center gap-1 min-w-0 ${isDoneTask ? "opacity-60" : ""}`}
                         style={colorStyle(ev.color)}
                         title={childName ? t('calendar.roomTaskChildTitle', { name: childName, title: ev.title }) : undefined}
                       >
@@ -3563,10 +3602,17 @@ function MonthView({
                             aria-hidden="true"
                           />
                         )}
+                        {/* Forgejo #63 — erledigte Aufgabe am Erledigungstag: Haken + Durchstreichung, gedämpft */}
+                        {isDoneTask && (
+                          <Check size={10} className="shrink-0" aria-hidden="true" />
+                        )}
                         {childParsed && (
                           <ChildAvatarPill name={childName ?? childParsed.childId} />
                         )}
-                        <span className="truncate">{ev.title}</span>
+                        <span className={`truncate ${isDoneTask ? "line-through" : ""}`}>
+                          {isDoneTask && <span className="sr-only">{t('calendar.doneTaskSr')} </span>}
+                          {ev.title}
+                        </span>
                       </div>
                     );
                   })}
@@ -3732,15 +3778,17 @@ function DaysView({
                 <div key={ds} className="flex-1 min-w-0 px-0.5 py-0.5 border-e border-gray-800/40 last:border-e-0">
                   {allDay.map((ev) => {
                     const isRoomTask = isRoomTaskEventId(ev.id);
+                    const isDoneTask = isDoneTaskEventId(ev.id);
                     const childParsed = parseRoomTaskChildEventId(ev.id);
                     const childName = childParsed ? getChildDisplayName(childParsed.childId) : null;
                     return (
                       <button
                         key={ev.id}
                         onClick={() => onSelectEvent(ev)}
-                        className={`w-full text-start px-1.5 py-0.5 rounded text-[10px] font-semibold text-white truncate ${colorBgClass(ev.color)} mb-0.5 flex items-center gap-1 min-w-0`}
+                        className={`w-full text-start px-1.5 py-0.5 rounded text-[10px] font-semibold text-white truncate ${colorBgClass(ev.color)} mb-0.5 flex items-center gap-1 min-w-0 ${isDoneTask ? "opacity-60" : ""}`}
                         style={colorStyle(ev.color)}
                         title={childName ? t('calendar.roomTaskChildTitle', { name: childName, title: ev.title }) : undefined}
+                        aria-label={isDoneTask ? t('calendar.doneTaskAria', { title: ev.title }) : undefined}
                       >
                         {(isRoomTask || childParsed) && (
                           <ClipboardCheck
@@ -3749,10 +3797,14 @@ function DaysView({
                             aria-hidden="true"
                           />
                         )}
+                        {/* Forgejo #63 — erledigte Aufgabe am Erledigungstag: Haken + Durchstreichung, gedämpft */}
+                        {isDoneTask && (
+                          <Check size={11} className="shrink-0" aria-hidden="true" />
+                        )}
                         {childParsed && (
                           <ChildAvatarPill name={childName ?? childParsed.childId} />
                         )}
-                        <span className="truncate">{ev.title}</span>
+                        <span className={`truncate ${isDoneTask ? "line-through" : ""}`}>{ev.title}</span>
                       </button>
                     );
                   })}

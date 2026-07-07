@@ -1932,6 +1932,8 @@
     "newList": "New list",
     "newBlock": "Create a time block",
     "roomTaskChildTitle": "Task for {{name}}: {{title}}",
+    "doneTaskSr": "Done:",
+    "doneTaskAria": "Completed task: {{title}} — tap opens the day in the Day view",
     "searchFiltersToggle": "Show/hide filters",
     "searchFilterDate": "Time range",
     "searchFilterDateFrom": "From",

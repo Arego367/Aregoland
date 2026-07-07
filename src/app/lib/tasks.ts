@@ -976,6 +976,10 @@ export function setLocalMemberStatus(
   if (!master.recurrence) {
     nextMaster.status = status;
     nextMaster.snoozedUntil = status === 'snoozed' ? snoozedUntil : undefined;
+    // Erledigungs-Anker wie in markTaskDone stempeln (Forgejo #63: der Kalender
+    // hängt Erledigte am completedAt-Tag auf — ohne Stempel wandert der Anker
+    // mit jedem updatedAt-Bump). Beim Wieder-Öffnen löschen.
+    nextMaster.completedAt = status === 'done' ? (master.completedAt ?? stamp) : undefined;
   }
   if (occ && master.recurrence) {
     // Vorkommen-State über die bestehenden Maps führen — analog zu
@@ -1117,6 +1121,14 @@ export function applyReceivedInvite(
     invitedBy,
     status: content.recurrence ? content.status : ownMember.status,
     snoozedUntil: content.recurrence ? content.snoozedUntil : ownSnoozedUntil,
+    // Eigener Erledigungs-Anker überlebt Sender-Inhalts-Edits (Forgejo #63) —
+    // analog zum Status: der Kalender hängt Erledigte am completedAt-Tag auf,
+    // ein Sender-Edit darf den Tag nicht verschieben/löschen.
+    completedAt: content.recurrence
+      ? content.completedAt
+      : ownMember.status === 'done'
+        ? (existing?.completedAt ?? content.completedAt)
+        : undefined,
     updatedAt: content.updatedAt ?? stamp,
   };
 

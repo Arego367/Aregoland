@@ -418,17 +418,25 @@ export default function DayView({
     const out: Task[] = [];
     for (const t of tasks) {
       if (t.listId || t.parentTaskId || t.recurrence) continue;
-      if (isToday) {
+      if (t.status === "done") {
+        // Erledigte hängen am ERLEDIGUNGSTAG — auf jedem Tag, nicht nur heute
+        // (Forgejo #63: „wie die Termine", sonst verschwinden sie nach dem
+        // Tageswechsel komplett aus der Ansicht). Erledigungs-Anker `completedAt`
+        // (Rückfall `updatedAt` für Bestand) ist ein UTC-Zeitstempel — in lokales
+        // Kalenderdatum umrechnen und gegen `day` (ebenfalls lokal via
+        // `toIsoDate`) prüfen, statt die UTC-ISO-Zeichenkette zu schneiden.
+        // Sonst fällt eine heute erledigte Aufgabe im Fenster, in dem lokales
+        // Datum ≠ UTC-Datum ist, fälschlich aus dem Topf (Bug 174b).
+        const doneStamp = t.completedAt ?? t.updatedAt;
+        if (doneStamp) {
+          if (toIsoDate(new Date(doneStamp)) === day) out.push(t);
+        } else if (t.dueDate === day) {
+          // Altbestand ganz ohne Zeitstempel: am dueDate zeigen statt nirgends.
+          out.push(t);
+        }
+      } else if (isToday) {
         if (t.status === "open") {
           if (!t.dueDate || t.dueDate <= day) out.push(t);
-        } else if (t.status === "done") {
-          // Erledigungs-Anker `completedAt` (Rückfall `updatedAt` für Bestand) ist ein
-          // UTC-Zeitstempel — in lokales Kalenderdatum umrechnen und gegen `day`
-          // (ebenfalls lokal via `toIsoDate`) prüfen, statt die UTC-ISO-Zeichenkette zu
-          // schneiden. Sonst fällt eine heute erledigte Aufgabe im Fenster, in dem
-          // lokales Datum ≠ UTC-Datum ist, fälschlich aus dem Topf (Bug 174b).
-          const doneStamp = t.completedAt ?? t.updatedAt;
-          if (doneStamp && toIsoDate(new Date(doneStamp)) === day) out.push(t);
         } else if (t.status === "snoozed") {
           if (t.snoozedUntil && t.snoozedUntil.slice(0, 10) <= day) out.push(t);
         }

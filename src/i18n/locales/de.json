@@ -1965,6 +1965,8 @@
     "atTime": "{{time}} Uhr",
     "moreEvents": "+{{count}} weitere",
     "roomTaskChildTitle": "Aufgabe für {{name}}: {{title}}",
+    "doneTaskSr": "Erledigt:",
+    "doneTaskAria": "Erledigte Aufgabe: {{title}} — tippen öffnet den Tag im Alltag",
     "reminderLabel": "Erinnerung: {{label}}",
     "dur15min": "15 Min",
     "dur30min": "30 Min",
