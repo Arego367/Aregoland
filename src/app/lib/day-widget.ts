@@ -13,7 +13,13 @@
 
 import type { CalendarEvent, CalendarBirthday, Task } from '@/app/types';
 import { loadCalendarEvents } from '@/app/lib/calendar-events-store';
-import { loadTasks, loadTaskLists, getOpenTasksForToday } from '@/app/lib/tasks';
+import {
+  loadTasks,
+  loadTaskLists,
+  expandTaskOccurrences,
+  parseTaskOccurrenceId,
+  isTaskVisible,
+} from '@/app/lib/tasks';
 import { expandRecurrence } from '@/app/lib/rrule';
 import {
   getMonthGrid,
@@ -199,21 +205,54 @@ function eventsForDay(
   return out;
 }
 
-/** Offene Aufgaben für einen Tag. Heute nutzt die Roll-Over-Logik des Alltag-
- *  Moduls (getOpenTasksForToday); künftige Tage: Aufgaben, die exakt an diesem
- *  Tag fällig sind (inkl. Serien-Vorkommen). */
+/** Offene Aufgaben für einen Tag — gespiegelt an der App-Tagesansicht (DayView
+ *  5.37), nur ohne die dort zusätzlich gezeigten Erledigten. Wiederkehrende
+ *  Aufgaben liefern ausschließlich das Vorkommen GENAU dieses Tages — NICHT die
+ *  Roll-Over-Logik von getOpenTasksForToday, die alle nie abgehakten Alt-
+ *  Vorkommen seit Serienstart mitrollt und damit Einträge zeigt, die in der App
+ *  nirgends sichtbar sind (Forgejo #63). Heute rollen nur einmalige überfällige
+ *  Aufgaben mit (wie in der App); künftige Tage zeigen exakt dort Fälliges.
+ *  Sub-Aufgaben (parentTaskId) bleiben draußen — die App zeigt sie nur genestet
+ *  unter ihrem Parent, nie als eigene Zeile. Bewusste Abweichung: Listen-
+ *  Aufgaben bleiben tages-gebunden (Widget = Tages-Agenda), während die App-
+ *  Listen-Bubbles ihre Items datumsunabhängig als persistente Sammlung zeigen. */
 function tasksForDay(iso: string, todayIso: string, allTasks: Task[]): Task[] {
-  if (iso === todayIso) return getOpenTasksForToday();
+  const isToday = iso === todayIso;
   const out: Task[] = [];
   for (const t of allTasks) {
-    if (t.status === 'done') continue;
-    if (t.recurrence && t.dueDate) {
-      if (expandRecurrence(t.dueDate, t.recurrence, iso, iso).length > 0) out.push(t);
-    } else if (t.dueDate === iso) {
+    if (t.parentTaskId) continue; // Sub-Aufgaben: in der App nur genestet
+    if (t.recurrence) continue; // Serien unten je Tages-Vorkommen
+    if (isToday) {
+      if (t.status === 'open') {
+        if (!t.dueDate || t.dueDate <= iso) out.push(t);
+      } else if (t.status === 'snoozed') {
+        if (t.snoozedUntil && t.snoozedUntil.slice(0, 10) <= iso) out.push(t);
+      }
+    } else if (t.dueDate === iso && t.status !== 'done') {
       out.push(t);
     }
   }
-  return out;
+  const occurrenceMasters = allTasks.filter((t) => !t.parentTaskId);
+  for (const occ of expandTaskOccurrences(occurrenceMasters, iso, iso)) {
+    if (occ.status === 'done') continue;
+    if (
+      isToday &&
+      occ.status === 'snoozed' &&
+      !(occ.snoozedUntil && occ.snoozedUntil.slice(0, 10) <= iso)
+    ) {
+      continue; // heute weggedrückt — kommt erst am Snooze-Datum wieder
+    }
+    out.push(occ);
+  }
+  // Trigger-gesperrte Aufgaben (dependsOn-Schwelle nicht erreicht) verbirgt die
+  // App — das Widget genauso, sonst zeigt es Unsichtbares. Stichtag ist wie in
+  // der App-Tagesansicht der jeweilige Tag (Zeit-Trigger können bis zu einem
+  // Folgetag aufgehen).
+  return out.filter((t) => {
+    const masterId = parseTaskOccurrenceId(t.id)?.masterId ?? t.id;
+    const master = allTasks.find((m) => m.id === masterId) ?? t;
+    return isTaskVisible(master, allTasks, iso);
+  });
 }
 
 function birthdaysForDay(birthdays: CalendarBirthday[], iso: string): CalendarBirthday[] {
@@ -234,7 +273,9 @@ interface WidgetItem {
   role?: 'event' | 'task' | 'list';
 }
 
-function buildSnapshot(): string {
+/** Exportiert für den Smoke-Test (tests/day-widget.smoke.mjs) — die App selbst
+ *  geht nur über `pushDayWidgetSnapshot()`. */
+export function buildSnapshot(): string {
   const events = loadCalendarEvents();
   const birthdays = readBirthdays();
   const allTasks = loadTasks();
@@ -357,6 +398,8 @@ function buildSnapshot(): string {
       if (t.listId ? !filter.lists : !filter.tasks) continue;
       if (t.recurrence && t.dueDate) {
         for (const d of expandRecurrence(t.dueDate, t.recurrence, monthStart, monthEnd)) {
+          // Bereits abgehakte Vorkommen sind erledigt — keine Marke (Forgejo #63).
+          if ((t.completedDates?.[d] ?? 0) > 0) continue;
           keepFirst(taskTitles, d, t.title);
         }
       } else if (t.dueDate && t.dueDate >= monthStart && t.dueDate <= monthEnd) {
