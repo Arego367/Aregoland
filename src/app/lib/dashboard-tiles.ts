@@ -89,3 +89,37 @@ export function resetDashboardTilePrefs(): void {
     // ignore
   }
 }
+
+// 725: Raster-Spaltenzahl der Startseite — 2 oder 3, vom Nutzer unter
+// Erscheinungsbild wählbar, pro Gerät gespeichert. Default 2.
+export type DashboardColumns = 2 | 3;
+export const DASHBOARD_COLUMNS_DEFAULT: DashboardColumns = 2;
+export const DASHBOARD_COLUMNS_EVENT = "aregoland-dashboard-columns-changed";
+
+function columnsKey(): string | null {
+  const id = loadIdentity()?.deviceId;
+  if (!id) return null;
+  return `aregoland.dashboard.columns.v1.${id}`;
+}
+
+export function loadDashboardColumns(): DashboardColumns {
+  const key = columnsKey();
+  if (!key) return DASHBOARD_COLUMNS_DEFAULT;
+  try {
+    const raw = localStorage.getItem(key);
+    return raw === "3" ? 3 : DASHBOARD_COLUMNS_DEFAULT;
+  } catch {
+    return DASHBOARD_COLUMNS_DEFAULT;
+  }
+}
+
+export function saveDashboardColumns(cols: DashboardColumns): void {
+  const key = columnsKey();
+  if (!key) return;
+  try {
+    localStorage.setItem(key, String(cols));
+    window.dispatchEvent(new CustomEvent(DASHBOARD_COLUMNS_EVENT));
+  } catch {
+    // localStorage voll oder verweigert — Silent-Fail, Default greift.
+  }
+}

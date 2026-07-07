@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useTranslation } from "react-i18next";
-import { Sun, Moon, Palette, Square, Type, Sparkles, Check, RotateCcw, ALargeSmall, CaseSensitive, Frame, Rows3, Zap, ImageIcon, Trash2, Bookmark, Plus, Share2, Camera, Copy, X, AlertCircle, XCircle, PanelTop, UserCircle } from "lucide-react";
+import { Sun, Moon, Palette, Square, Type, Sparkles, Check, RotateCcw, ALargeSmall, CaseSensitive, Frame, Rows3, Zap, ImageIcon, Trash2, Bookmark, Plus, Share2, Camera, Copy, X, AlertCircle, XCircle, PanelTop, UserCircle, LayoutGrid } from "lucide-react";
 import { Html5Qrcode } from "html5-qrcode";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
@@ -63,6 +63,11 @@ import {
   type HeaderMenuIcon,
   type HeaderProfileSize,
 } from "@/app/lib/header-appearance";
+import {
+  loadDashboardColumns,
+  saveDashboardColumns,
+  type DashboardColumns,
+} from "@/app/lib/dashboard-tiles";
 
 interface ThemeSettingsSectionsProps {
   // Geteilter Akkordeon-Zustand der App-Einstellungsseite — app-weit ist immer
@@ -398,6 +403,15 @@ export function ThemeSettingsSections({ openSection, onToggle }: ThemeSettingsSe
   const { t } = useTranslation();
   const [cfg, setCfg] = useState<ThemeConfig>(loadTheme);
   const toggleSection = onToggle;
+
+  // 725: Raster-Spaltenzahl der Startseite (2 oder 3). Eigene Einstellung (pro
+  // Gerät in localStorage), kein Teil des ThemeConfig — hier unter
+  // Erscheinungsbild gebündelt, weil es das Aussehen der Startseite steuert.
+  const [dashColumns, setDashColumns] = useState<DashboardColumns>(() => loadDashboardColumns());
+  const changeDashColumns = (cols: DashboardColumns) => {
+    setDashColumns(cols);
+    saveDashboardColumns(cols);
+  };
 
   // Jede Änderung sofort anwenden (Live-Vorschau) und speichern.
   const update = (patch: Partial<ThemeConfig>) => {
@@ -1036,6 +1050,30 @@ export function ThemeSettingsSections({ openSection, onToggle }: ThemeSettingsSe
               { value: "compact", label: t("settings.densityCompact") },
               { value: "normal", label: t("settings.densityNormal") },
               { value: "airy", label: t("settings.densityAiry") },
+            ]}
+          />
+        </div>
+      </CollapsibleSection>
+
+      {/* Startseite-Kacheln: Raster 2 oder 3 Spalten (725). Steuert das Aussehen
+          der Startseite, daher unter Erscheinungsbild. Reihenfolge/Sichtbarkeit
+          der Kacheln bleibt unter „App-Einstellungen → Startbildschirm". */}
+      <CollapsibleSection
+        variant="card"
+        title={t("settings.dashboardColumns")}
+        leading={<SectionTile icon={LayoutGrid} tone="blue" />}
+        isOpen={openSection === "dashboardColumns"}
+        onToggle={() => toggleSection("dashboardColumns")}
+      >
+        <div className="p-3 space-y-3">
+          <p className="text-xs text-fg-muted">{t("settings.dashboardColumnsDesc")}</p>
+          <ChoicePills<"2" | "3">
+            ariaLabel={t("settings.dashboardColumns")}
+            value={String(dashColumns) as "2" | "3"}
+            onChange={(v) => changeDashColumns(v === "3" ? 3 : 2)}
+            options={[
+              { value: "2", label: t("settings.dashboardColumns2") },
+              { value: "3", label: t("settings.dashboardColumns3") },
             ]}
           />
         </div>

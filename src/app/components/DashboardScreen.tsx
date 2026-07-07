@@ -13,7 +13,14 @@ import {
   type WeatherLocation,
   type WeatherSnapshot,
 } from "@/app/lib/weather";
-import { loadDashboardTilePrefs, type DashboardTileId, type DashboardTilePref } from "@/app/lib/dashboard-tiles";
+import {
+  loadDashboardTilePrefs,
+  loadDashboardColumns,
+  DASHBOARD_COLUMNS_EVENT,
+  type DashboardColumns,
+  type DashboardTileId,
+  type DashboardTilePref,
+} from "@/app/lib/dashboard-tiles";
 import { isChildWorldOff } from "@/app/lib/child-lock";
 import { MODULE_COLORS } from "@/app/lib/module-colors";
 import { loadIdentity } from "@/app/auth/identity";
@@ -118,6 +125,19 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
     };
   }, []);
 
+  // 725: Raster-Spaltenzahl (2 oder 3), gepflegt unter Erscheinungsbild, pro
+  // Gerät gespeichert. Live über das Spalten-Event beobachten.
+  const [columns, setColumns] = useState<DashboardColumns>(() => loadDashboardColumns());
+  useEffect(() => {
+    const apply = () => setColumns(loadDashboardColumns());
+    window.addEventListener(DASHBOARD_COLUMNS_EVENT, apply);
+    window.addEventListener("storage", apply);
+    return () => {
+      window.removeEventListener(DASHBOARD_COLUMNS_EVENT, apply);
+      window.removeEventListener("storage", apply);
+    };
+  }, []);
+
   // 694: Hat der Verwalter die Welt fürs FSK-0/6-Kind abgeschaltet, verschwindet
   // die Welt-Kachel ganz. Live über das Welt-Modus- und das FSK-Event (ab FSK 12
   // greift der Hebel nicht mehr → Kachel wieder da).
@@ -163,7 +183,7 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
   );
 
   return (
-    <div className="flex flex-col h-full w-full bg-gray-900 text-white font-sans overflow-hidden">
+    <div className="flex flex-col h-full w-full bg-background text-fg font-sans overflow-hidden">
       {/* 1309: Dashboard nutzt jetzt denselben `AppHeader` wie alle anderen Screens.
           Kein Pfeil-zurück (Startbildschirm). Wetter-Mini-Anzeige (1306) sitzt im
           `leadingContent`-Slot. Avatar-Maße und Dropdown-Inhalt kommen vom AppHeader. */}
@@ -184,7 +204,7 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
                   })
                 : t('dashboard.weatherAriaSetup')
             }
-            className="flex items-center gap-3 px-2 py-1 -ms-2 rounded-2xl text-start hover:bg-white/5 transition-colors min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 max-w-full min-w-0"
+            className="flex items-center gap-3 px-2 py-1 -ms-2 rounded-2xl text-start hover:bg-fg/5 transition-colors min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent max-w-full min-w-0"
           >
             {weatherLoc && weatherSnap ? (
               <>
@@ -192,10 +212,10 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
                   {weatherCodeEmoji(weatherSnap.current.weatherCode, weatherSnap.current.isDay)}
                 </span>
                 <div className="min-w-0 shrink">
-                  <p className="text-base font-bold text-white leading-tight">
+                  <p className="text-base font-bold text-fg leading-tight">
                     {Math.round(weatherSnap.current.temperature)}°
                   </p>
-                  <p className="text-[11px] text-gray-400 truncate">{weatherLoc.name}</p>
+                  <p className="text-[11px] text-fg-muted truncate">{weatherLoc.name}</p>
                 </div>
                 {/* 438: Kompakte Vorschau der nächsten Stunden. Anzahl per
                     Einstellung „Startseite → Wetter-Anzeige" (0 = aus). Teil des
@@ -205,14 +225,14 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
                     className="flex items-center gap-2 ms-1 min-w-0 overflow-hidden"
                     aria-hidden="true"
                   >
-                    <span className="w-px self-stretch my-1 bg-white/10 shrink-0" />
+                    <span className="w-px self-stretch my-1 bg-line shrink-0" />
                     {headerForecast.map((h) => (
                       <div key={h.iso} className="flex flex-col items-center leading-none shrink-0">
-                        <span className="text-[9px] text-gray-400 tabular-nums">
+                        <span className="text-[9px] text-fg-muted tabular-nums">
                           {formatHeaderHour(h.iso)}
                         </span>
                         <span className="text-base">{weatherCodeEmoji(h.weatherCode)}</span>
-                        <span className="text-[10px] font-semibold text-gray-200 tabular-nums">
+                        <span className="text-[10px] font-semibold text-fg tabular-nums">
                           {Math.round(h.temperature)}°
                         </span>
                       </div>
@@ -224,10 +244,10 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
               <>
                 <span className="text-2xl shrink-0" aria-hidden="true">🌤️</span>
                 <div className="min-w-0">
-                  <p className="text-sm font-bold text-white leading-tight truncate">
+                  <p className="text-sm font-bold text-fg leading-tight truncate">
                     {t('dashboard.weatherTeaserTitle')}
                   </p>
-                  <p className="text-[11px] text-gray-400 truncate">
+                  <p className="text-[11px] text-fg-muted truncate">
                     {t('dashboard.weatherTeaserHint')}
                   </p>
                 </div>
@@ -241,9 +261,13 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
       {/* Grid Content */}
       <div className="flex-1 px-4 py-2 overflow-y-auto">
         <div className="flex flex-col max-w-lg mx-auto pb-8">
-          <div className="grid grid-cols-2 gap-4 content-start">
+          {/* 725: Raster 2 oder 3 Spalten (Nutzer-Wahl unter Erscheinungsbild).
+              Bei 3 Spalten enger + kleinere Icon-/Schriftmaße, damit die Kacheln
+              nicht überquellen. */}
+          <div className={`grid ${columns === 3 ? "grid-cols-3 gap-3" : "grid-cols-2 gap-4"} content-start`}>
             {TILES.map((tile, index) => {
               const isDisabled = tile.disabled;
+              const three = columns === 3;
               return (
               <motion.button
                 key={tile.id}
@@ -267,18 +291,18 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
                   }
                   onNavigate(tile.id as any);
                 }}
-                className={`flex flex-col items-center justify-center p-6 rounded-3xl bg-gray-800 border transition-colors shadow-lg group aspect-[4/5] relative overflow-hidden focus-visible:outline-none focus-visible:ring-2 ${tile.ring} focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900 ${tile.disabled ? "opacity-50 cursor-default border-gray-700" : "border-gray-700 hover:bg-gray-750"}`}
+                className={`flex flex-col items-center justify-center ${three ? "p-4" : "p-6"} rounded-3xl bg-surface border transition-colors shadow-lg group aspect-[4/5] relative overflow-hidden focus-visible:outline-none focus-visible:ring-2 ${tile.ring} focus-visible:ring-offset-2 focus-visible:ring-offset-background ${tile.disabled ? "opacity-50 cursor-default border-line" : "border-line hover:brightness-110"}`}
               >
                 {/* Background Glow */}
-                <div className={`absolute inset-0 opacity-0 group-hover:opacity-10 transition-opacity duration-500 bg-gradient-to-br from-white to-transparent`} />
+                <div className={`absolute inset-0 opacity-0 group-hover:opacity-10 transition-opacity duration-500 bg-gradient-to-br from-fg to-transparent`} />
 
                 {tile.disabled && (
-                  <span className="absolute top-3 end-3 px-2 py-0.5 bg-gray-700 text-gray-300 text-[10px] font-semibold uppercase tracking-wider rounded-full">
+                  <span className="absolute top-3 end-3 px-2 py-0.5 bg-surface-2 text-fg-muted text-[10px] font-semibold uppercase tracking-wider rounded-full">
                     {t('dashboard.comingSoon')}
                   </span>
                 )}
-                <div className={`relative p-5 rounded-2xl mb-4 ${tile.color} shadow-lg shadow-black/20 text-white`}>
-                  <tile.icon size={32} aria-hidden="true" />
+                <div className={`relative ${three ? "p-4 mb-3" : "p-5 mb-4"} rounded-2xl ${tile.color} shadow-lg shadow-black/20 text-white`}>
+                  <tile.icon size={three ? 26 : 32} aria-hidden="true" />
                   {tile.id === 'menschen' && chatUnreadCount > 0 && (
                     <>
                       <span aria-hidden="true" className="absolute -top-2 -end-2 min-w-[22px] h-[22px] px-1.5 flex items-center justify-center bg-red-500 text-white text-xs font-bold rounded-full shadow-lg">
@@ -290,7 +314,7 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
                     </>
                   )}
                 </div>
-                <span className="text-lg font-bold text-gray-100">{tile.label}</span>
+                <span className={`${three ? "text-sm" : "text-lg"} font-bold text-fg text-center leading-tight`}>{tile.label}</span>
               </motion.button>
               );
             })}
