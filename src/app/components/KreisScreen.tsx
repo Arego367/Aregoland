@@ -1,31 +1,39 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
+  CalendarDays,
+  CheckCircle2,
+  Circle,
   Heart,
+  ListChecks,
   MessageCircle,
+  Phone,
   Play,
   Plus,
+  ShoppingCart,
   UsersRound,
+  Video,
 } from "lucide-react";
 import AppHeader from "./AppHeader";
-import SettingsCard from "./SettingsCard";
-import ChoicePills from "./ChoicePills";
+import CollapsibleSection from "./CollapsibleSection";
+import SectionTile from "./SectionTile";
 import NoticeBox from "./NoticeBox";
-import Button from "./Button";
 import { showAppToast } from "@/app/lib/app-toast";
 
 /**
- * 609 — Kreis (Prototyp, erste Welle). Privater Raum für Familie & enge
- * Freunde: Gruppen-Chats + privater Feed („Momente"), nach Kreisen getrennt
- * (Familie / Freunde). Diese Fassung ist NUR ZUM ANSEHEN: alle Daten sind
- * ausgedachte Beispiel-Daten, keine echte Datenanbindung, kein Storage.
- * Drei umschaltbare Layout-Varianten (A/B/C) zum Vergleichen — die gewählte
- * Variante wird später fest, die anderen fliegen raus.
+ * 609 — Kreis (Prototyp, Variante B „Kreis-Karten"). Privater Raum für Familie
+ * & enge Freunde. Aras hat nach dem Varianten-Vergleich B gewählt und
+ * verfeinert (609f/609i): jede Kreis-Karte ist zuklappbar (Überblick über alle
+ * Kreise auf einen Blick), und jeder Kreis bündelt Gruppen-Chats, Momente
+ * (privater Feed), Termine, Aufgaben, geteilte Listen und einen Gruppen-Anruf
+ * (Ton + Video). Termine/Aufgaben zeigen sichtbar, WER beteiligt ist (z.B. eine
+ * Aufgabe an ein Kind) — alle sehen sie, zugeordnet ist sie nur an einzelne.
+ *
+ * Diese Fassung ist NUR ZUM ANSEHEN: alle Daten sind ausgedacht, keine echte
+ * Datenanbindung, kein Storage. Jeder Knopf zeigt denselben Prototyp-Hinweis.
  */
 
 type CircleId = "family" | "friends";
-type VariantId = "a" | "b" | "c";
-type SectionId = "moments" | "chats" | "people";
 
 interface MockMember {
   name: string;
@@ -38,7 +46,6 @@ interface MockChat {
   id: string;
   name: string;
   circle: CircleId;
-  members: number;
   last: string;
   unread: number;
 }
@@ -52,7 +59,32 @@ interface MockPost {
   /** Medien-Platzhalter: Emoji statt echtem Bild/Video (Mock). */
   media?: { kind: "photo" | "short"; emoji: string };
   hearts: number;
-  comments: number;
+}
+
+/** Zuordnung: an alle (`"all"`) oder an einen bestimmten Menschen (Name). */
+type Assignee = "all" | string;
+
+interface MockEvent {
+  id: string;
+  title: string;
+  circle: CircleId;
+  when: string;
+  assignee: Assignee;
+}
+
+interface MockTask {
+  id: string;
+  title: string;
+  circle: CircleId;
+  assignee: Assignee;
+  done: boolean;
+}
+
+interface MockList {
+  id: string;
+  name: string;
+  circle: CircleId;
+  itemCount: number;
 }
 
 // Beispiel-Daten (ausgedacht, kein UI-Text — echte Inhalte kämen von Nutzern).
@@ -61,7 +93,7 @@ const MOCK_MEMBERS: MockMember[] = [
   { name: "Papa", circle: "family", tone: "bg-icon-teal-soft text-icon-teal" },
   { name: "Oma Ute", circle: "family", tone: "bg-icon-violet-soft text-icon-violet" },
   { name: "Opa Karl", circle: "family", tone: "bg-icon-green-soft text-icon-green" },
-  { name: "Cousine Lena", circle: "family", tone: "bg-icon-amber-soft text-icon-amber" },
+  { name: "Lena", circle: "family", tone: "bg-icon-amber-soft text-icon-amber" },
   { name: "Ben", circle: "friends", tone: "bg-icon-cyan-soft text-icon-cyan" },
   { name: "Clara", circle: "friends", tone: "bg-icon-indigo-soft text-icon-indigo" },
   { name: "Jonas", circle: "friends", tone: "bg-icon-amber-soft text-icon-amber" },
@@ -69,21 +101,39 @@ const MOCK_MEMBERS: MockMember[] = [
 ];
 
 const MOCK_CHATS: MockChat[] = [
-  { id: "c1", name: "Familien-Chat", circle: "family", members: 5, last: "Papa: Bin um 6 zu Hause", unread: 3 },
-  { id: "c2", name: "Wochenend-Planung", circle: "family", members: 4, last: "Oma Ute: Sonntag gibt es Kuchen!", unread: 1 },
-  { id: "c3", name: "Fußball-Truppe", circle: "friends", members: 6, last: "Jonas: Training fällt heute aus", unread: 0 },
-  { id: "c4", name: "Klassenfahrt", circle: "friends", members: 8, last: "Clara: Denkt an die Zettel!", unread: 2 },
+  { id: "c1", name: "Familien-Chat", circle: "family", last: "Papa: Bin um 6 zu Hause", unread: 3 },
+  { id: "c2", name: "Wochenend-Planung", circle: "family", last: "Oma Ute: Sonntag gibt es Kuchen!", unread: 1 },
+  { id: "c3", name: "Fußball-Truppe", circle: "friends", last: "Jonas: Training fällt heute aus", unread: 0 },
+  { id: "c4", name: "Klassenfahrt", circle: "friends", last: "Clara: Denkt an die Zettel!", unread: 2 },
 ];
 
 const MOCK_POSTS: MockPost[] = [
-  { id: "p1", author: "Oma Ute", circle: "family", when: "vor 2 Std", text: "Der Apfelkuchen ist fertig — wer kommt Sonntag vorbei?", media: { kind: "photo", emoji: "🍰" }, hearts: 6, comments: 3 },
-  { id: "p2", author: "Ben", circle: "friends", when: "vor 3 Std", text: "Neuer Trick im Skatepark — endlich geschafft!", media: { kind: "short", emoji: "🛹" }, hearts: 4, comments: 2 },
-  { id: "p3", author: "Mama", circle: "family", when: "gestern", text: "Unser Ausflug an den See. Nächstes Mal kommt ihr alle mit!", media: { kind: "photo", emoji: "🏞️" }, hearts: 8, comments: 5 },
-  { id: "p4", author: "Mia", circle: "friends", when: "gestern", text: "Wer hat Lust auf Kino am Freitag?", hearts: 3, comments: 7 },
-  { id: "p5", author: "Opa Karl", circle: "family", when: "vor 2 Tagen", text: "Die ersten Tomaten aus dem Garten!", media: { kind: "photo", emoji: "🍅" }, hearts: 5, comments: 1 },
+  { id: "p1", author: "Oma Ute", circle: "family", when: "vor 2 Std", text: "Der Apfelkuchen ist fertig — wer kommt Sonntag vorbei?", media: { kind: "photo", emoji: "🍰" }, hearts: 6 },
+  { id: "p3", author: "Mama", circle: "family", when: "gestern", text: "Unser Ausflug an den See.", media: { kind: "photo", emoji: "🏞️" }, hearts: 8 },
+  { id: "p2", author: "Ben", circle: "friends", when: "vor 3 Std", text: "Neuer Trick im Skatepark!", media: { kind: "short", emoji: "🛹" }, hearts: 4 },
+  { id: "p4", author: "Mia", circle: "friends", when: "gestern", text: "Wer hat Lust auf Kino am Freitag?", hearts: 3 },
 ];
 
-const CIRCLE_BADGE: Record<CircleId, string> = {
+const MOCK_EVENTS: MockEvent[] = [
+  { id: "e1", title: "Omas Geburtstag", circle: "family", when: "So, 15 Uhr", assignee: "all" },
+  { id: "e2", title: "Zahnarzt", circle: "family", when: "Di, 9 Uhr", assignee: "Lena" },
+  { id: "e3", title: "Kinoabend", circle: "friends", when: "Fr, 20 Uhr", assignee: "all" },
+  { id: "e4", title: "Fußballturnier", circle: "friends", when: "Sa, 10 Uhr", assignee: "Jonas" },
+];
+
+const MOCK_TASKS: MockTask[] = [
+  { id: "t1", title: "Zimmer aufräumen", circle: "family", assignee: "Lena", done: false },
+  { id: "t2", title: "Getränke besorgen", circle: "family", assignee: "Papa", done: true },
+  { id: "t3", title: "Tickets kaufen", circle: "friends", assignee: "Jonas", done: false },
+];
+
+const MOCK_LISTS: MockList[] = [
+  { id: "l1", name: "Einkauf", circle: "family", itemCount: 12 },
+  { id: "l2", name: "Für die Schule", circle: "family", itemCount: 5 },
+  { id: "l3", name: "Party-Besorgungen", circle: "friends", itemCount: 8 },
+];
+
+const CIRCLE_TONE: Record<CircleId, string> = {
   family: "bg-icon-pink-soft text-icon-pink",
   friends: "bg-icon-teal-soft text-icon-teal",
 };
@@ -98,12 +148,15 @@ interface KreisScreenProps {
 
 export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp }: KreisScreenProps) {
   const { t } = useTranslation();
-  const [variant, setVariant] = useState<VariantId>("a");
+  // Familie zuerst offen, Freunde zu — zeigt beides: Überblick (zu) + Details (auf).
+  const [open, setOpen] = useState<Record<CircleId, boolean>>({ family: true, friends: false });
 
   // Jede Aktion im Prototyp führt zum selben Hinweis: nur zum Anschauen.
   const mockAction = () => {
     showAppToast({ text: t("kreis.prototypeToast"), type: "info", durationMs: 2500 });
   };
+
+  const circles: CircleId[] = ["family", "friends"];
 
   return (
     <div className="flex flex-col h-full w-full bg-gray-900 text-white font-sans overflow-hidden">
@@ -117,69 +170,185 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       />
 
       <div className="flex-1 overflow-y-auto px-4 py-3">
-        <div className="max-w-2xl mx-auto space-y-4 pb-8">
-          <NoticeBox tone="info">
-            {t("kreis.mockNotice")}
-          </NoticeBox>
+        <div className="max-w-2xl mx-auto space-y-3 pb-8">
+          <NoticeBox tone="info">{t("kreis.mockNotice")}</NoticeBox>
 
-          <ChoicePills<VariantId>
-            options={[
-              { value: "a", label: t("kreis.variantA") },
-              { value: "b", label: t("kreis.variantB") },
-              { value: "c", label: t("kreis.variantC") },
-            ]}
-            value={variant}
-            onChange={setVariant}
-            ariaLabel={t("kreis.variantAria")}
-          />
-
-          {variant === "a" && <VariantStream onMockAction={mockAction} />}
-          {variant === "b" && <VariantCircleCards onMockAction={mockAction} />}
-          {variant === "c" && <VariantSections onMockAction={mockAction} />}
+          {circles.map((circle) => {
+            const members = MOCK_MEMBERS.filter((m) => m.circle === circle);
+            const chats = MOCK_CHATS.filter((c) => c.circle === circle);
+            const label = t(circle === "family" ? "kreis.circleFamily" : "kreis.circleFriends");
+            return (
+              <CollapsibleSection
+                key={circle}
+                variant="card"
+                title={label}
+                subtitle={t("kreis.cardSummary", { members: members.length, groups: chats.length })}
+                leading={<SectionTile icon={UsersRound} tone={circle === "family" ? "pink" : "teal"} />}
+                isOpen={open[circle]}
+                onToggle={() => setOpen((s) => ({ ...s, [circle]: !s[circle] }))}
+              >
+                <CircleCardBody circle={circle} onMockAction={mockAction} />
+              </CollapsibleSection>
+            );
+          })}
         </div>
       </div>
     </div>
   );
 }
 
-/** Initialen-Blase als Avatar-Platzhalter (Mock — echte Avatare kämen später). */
-function InitialBubble({ name, tone, size = "md" }: { name: string; tone: string; size?: "sm" | "md" | "lg" }) {
-  const cls = size === "sm" ? "w-6 h-6 text-[10px]" : size === "lg" ? "w-12 h-12 text-lg" : "w-9 h-9 text-sm";
+/** Inhalt einer aufgeklappten Kreis-Karte: Mitglieder + Anruf, dann alle Bereiche. */
+function CircleCardBody({ circle, onMockAction }: { circle: CircleId; onMockAction: () => void }) {
+  const { t } = useTranslation();
+  const members = MOCK_MEMBERS.filter((m) => m.circle === circle);
+  const chats = MOCK_CHATS.filter((c) => c.circle === circle);
+  const posts = MOCK_POSTS.filter((p) => p.circle === circle);
+  const events = MOCK_EVENTS.filter((e) => e.circle === circle);
+  const tasks = MOCK_TASKS.filter((tk) => tk.circle === circle);
+  const lists = MOCK_LISTS.filter((l) => l.circle === circle);
+
   return (
-    <span
-      aria-hidden="true"
-      className={`${cls} rounded-full flex items-center justify-center font-bold shrink-0 ${tone}`}
-    >
+    <div>
+      {/* Mitglieder-Stapel + Gruppen-Anruf (Ton/Video) */}
+      <div className="flex items-center gap-3 px-4 py-3">
+        <span className="flex -space-x-2" aria-hidden="true">
+          {members.slice(0, 5).map((m) => (
+            <InitialBubble key={m.name} name={m.name} tone={`${m.tone} ring-2 ring-surface`} size="sm" />
+          ))}
+        </span>
+        <span className="flex-1" />
+        <button
+          type="button"
+          onClick={onMockAction}
+          aria-label={t("kreis.callGroupAria")}
+          className="w-11 h-11 flex items-center justify-center rounded-full bg-accent-soft text-accent hover:bg-accent/20 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          <Phone size={18} aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          onClick={onMockAction}
+          aria-label={t("kreis.videoGroupAria")}
+          className="w-11 h-11 flex items-center justify-center rounded-full bg-accent-soft text-accent hover:bg-accent/20 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          <Video size={18} aria-hidden="true" />
+        </button>
+      </div>
+
+      {/* Gruppen-Chats */}
+      <CardSection icon={MessageCircle} title={t("kreis.chatsHeading")}>
+        <div className="space-y-1">
+          {chats.map((chat) => (
+            <ChatRow key={chat.id} chat={chat} onOpen={onMockAction} />
+          ))}
+        </div>
+        <CreateGroupButton onClick={onMockAction} />
+      </CardSection>
+
+      {/* Termine */}
+      <CardSection icon={CalendarDays} title={t("kreis.eventsHeading")} onAdd={onMockAction} addLabel={t("kreis.addEvent")}>
+        <div className="space-y-1">
+          {events.map((e) => (
+            <EventRow key={e.id} event={e} onOpen={onMockAction} />
+          ))}
+        </div>
+      </CardSection>
+
+      {/* Aufgaben */}
+      <CardSection icon={ListChecks} title={t("kreis.tasksHeading")} onAdd={onMockAction} addLabel={t("kreis.addTask")}>
+        <div className="space-y-1">
+          {tasks.map((tk) => (
+            <TaskRow key={tk.id} task={tk} onOpen={onMockAction} />
+          ))}
+        </div>
+      </CardSection>
+
+      {/* Listen */}
+      <CardSection icon={ShoppingCart} title={t("kreis.listsHeading")} onAdd={onMockAction} addLabel={t("kreis.addList")}>
+        <div className="space-y-1">
+          {lists.map((l) => (
+            <ListRow key={l.id} list={l} onOpen={onMockAction} />
+          ))}
+        </div>
+      </CardSection>
+
+      {/* Momente (privater Feed) */}
+      <CardSection icon={Heart} title={t("kreis.momentsHeading")}>
+        <div className="grid grid-cols-2 gap-2">
+          {posts.map((post) => (
+            <PostTile key={post.id} post={post} onOpen={onMockAction} />
+          ))}
+        </div>
+      </CardSection>
+    </div>
+  );
+}
+
+/** Ein beschrifteter Bereich in der Kreis-Karte (Icon + Titel + optional „+"). */
+function CardSection({
+  icon: Icon,
+  title,
+  children,
+  onAdd,
+  addLabel,
+}: {
+  icon: typeof Heart;
+  title: string;
+  children: ReactNode;
+  onAdd?: () => void;
+  addLabel?: string;
+}) {
+  return (
+    <div className="px-4 py-3 border-t border-line">
+      <div className="flex items-center justify-between gap-2 mb-2">
+        <h3 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-fg-muted">
+          <Icon size={14} aria-hidden="true" /> {title}
+        </h3>
+        {onAdd && addLabel && (
+          <button
+            type="button"
+            onClick={onAdd}
+            aria-label={addLabel}
+            className="w-8 h-8 -my-1 flex items-center justify-center rounded-full text-blue-400 hover:text-blue-300 hover:bg-white/5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+          >
+            <Plus size={18} aria-hidden="true" />
+          </button>
+        )}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+/** Initialen-Blase als Avatar-Platzhalter (Mock — echte Avatare kämen später). */
+function InitialBubble({ name, tone, size = "md" }: { name: string; tone: string; size?: "sm" | "md" }) {
+  const cls = size === "sm" ? "w-6 h-6 text-[10px]" : "w-9 h-9 text-sm";
+  return (
+    <span aria-hidden="true" className={`${cls} rounded-full flex items-center justify-center font-bold shrink-0 ${tone}`}>
       {name.charAt(0)}
     </span>
   );
 }
 
-function CircleBadge({ circle }: { circle: CircleId }) {
+/** Zuordnungs-Anzeige: „Alle" als Badge oder eine Person mit Initialen-Blase. */
+function AssigneeTag({ assignee }: { assignee: Assignee }) {
   const { t } = useTranslation();
+  if (assignee === "all") {
+    return (
+      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-surface-2 text-fg-muted shrink-0">
+        {t("kreis.assignedAll")}
+      </span>
+    );
+  }
+  const member = MOCK_MEMBERS.find((m) => m.name === assignee);
   return (
-    <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${CIRCLE_BADGE[circle]}`}>
-      {t(circle === "family" ? "kreis.circleFamily" : "kreis.circleFriends")}
+    <span className="flex items-center gap-1 shrink-0">
+      <InitialBubble name={assignee} tone={member?.tone ?? "bg-surface-2 text-fg-muted"} size="sm" />
+      <span className="text-[11px] text-fg-muted">{assignee}</span>
     </span>
   );
 }
 
-/** „+ Gruppe erstellen" — Anlege-Muster 0.4 (gestrichelte Karte, blaues Plus). */
-function CreateGroupButton({ onClick }: { onClick: () => void }) {
-  const { t } = useTranslation();
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label={t("kreis.createGroup")}
-      className="w-full flex items-center justify-center gap-2 px-4 py-3 min-h-[44px] rounded-2xl border border-dashed border-gray-700 text-sm font-semibold text-blue-400 hover:text-blue-300 hover:border-gray-600 hover:bg-gray-800/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-    >
-      <Plus size={18} aria-hidden="true" /> {t("kreis.createGroup")}
-    </button>
-  );
-}
-
-/** Eine Gruppen-Chat-Zeile (Mock): Name, letzte Nachricht, Ungelesen-Zähler. */
 function ChatRow({ chat, onOpen }: { chat: MockChat; onOpen: () => void }) {
   const { t } = useTranslation();
   const member = MOCK_MEMBERS.find((m) => m.circle === chat.circle) ?? MOCK_MEMBERS[0];
@@ -187,15 +356,12 @@ function ChatRow({ chat, onOpen }: { chat: MockChat; onOpen: () => void }) {
     <button
       type="button"
       onClick={onOpen}
-      className="w-full flex items-center gap-3 px-4 py-3 min-h-[44px] text-start hover:bg-white/5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+      className="w-full flex items-center gap-3 py-2 min-h-[44px] text-start rounded-lg hover:bg-white/5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
       aria-label={t("kreis.openChatAria", { name: chat.name, count: chat.unread })}
     >
       <InitialBubble name={chat.name} tone={member.tone} />
       <span className="flex-1 min-w-0">
-        <span className="flex items-center gap-2">
-          <span className="text-sm font-semibold text-white truncate">{chat.name}</span>
-          <CircleBadge circle={chat.circle} />
-        </span>
+        <span className="block text-sm font-semibold text-white truncate">{chat.name}</span>
         <span className="block text-xs text-gray-400 truncate">{chat.last}</span>
       </span>
       {chat.unread > 0 && (
@@ -207,71 +373,74 @@ function ChatRow({ chat, onOpen }: { chat: MockChat; onOpen: () => void }) {
   );
 }
 
-/** Eine Momente-Karte im Voll-Format (Variante A). */
-function PostCard({ post, onMockAction }: { post: MockPost; onMockAction: () => void }) {
+function EventRow({ event, onOpen }: { event: MockEvent; onOpen: () => void }) {
   const { t } = useTranslation();
-  const member = MOCK_MEMBERS.find((m) => m.name === post.author) ?? MOCK_MEMBERS[0];
   return (
-    <SettingsCard padding="none">
-      <div className="flex items-center gap-3 px-4 pt-3">
-        <InitialBubble name={post.author} tone={member.tone} />
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2">
-            <span className="text-sm font-semibold text-white truncate">{post.author}</span>
-            <CircleBadge circle={post.circle} />
-          </div>
-          <span className="text-[11px] text-gray-400">{post.when}</span>
-        </div>
-      </div>
-      <p className="px-4 pt-2 text-sm text-gray-200 leading-relaxed">{post.text}</p>
-      {post.media && (
-        <div className="mt-3 relative aspect-video bg-gray-800/80 flex items-center justify-center">
-          <span className="text-6xl" aria-hidden="true">{post.media.emoji}</span>
-          {post.media.kind === "short" && (
-            <span aria-hidden="true" className="absolute inset-0 flex items-center justify-center">
-              <span className="w-14 h-14 rounded-full bg-black/50 flex items-center justify-center">
-                <Play size={28} className="text-white ms-1" />
-              </span>
-            </span>
-          )}
-          <span className="sr-only">
-            {t(post.media.kind === "short" ? "kreis.mediaShortAria" : "kreis.mediaPhotoAria")}
-          </span>
-        </div>
-      )}
-      <div className="flex items-center gap-1 px-2 py-1 border-t border-line">
-        <button
-          type="button"
-          onClick={onMockAction}
-          aria-label={t("kreis.heartsAria", { count: post.hearts })}
-          className="flex items-center gap-1.5 px-3 min-h-[44px] text-xs font-medium text-gray-300 hover:text-white hover:bg-white/5 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-        >
-          <Heart size={16} aria-hidden="true" /> {post.hearts}
-        </button>
-        <button
-          type="button"
-          onClick={onMockAction}
-          aria-label={t("kreis.commentsAria", { count: post.comments })}
-          className="flex items-center gap-1.5 px-3 min-h-[44px] text-xs font-medium text-gray-300 hover:text-white hover:bg-white/5 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-        >
-          <MessageCircle size={16} aria-hidden="true" /> {post.comments}
-        </button>
-      </div>
-    </SettingsCard>
+    <button
+      type="button"
+      onClick={onOpen}
+      className="w-full flex items-center gap-3 py-2 min-h-[44px] text-start rounded-lg hover:bg-white/5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+      aria-label={t("kreis.openEventAria", { title: event.title })}
+    >
+      <span className="flex-1 min-w-0">
+        <span className="block text-sm font-medium text-white truncate">{event.title}</span>
+        <span className="block text-xs text-gray-400">{event.when}</span>
+      </span>
+      <AssigneeTag assignee={event.assignee} />
+    </button>
   );
 }
 
-/** Kompakte Momente-Kachel (Varianten B + C, Raster). */
-function PostTile({ post, onOpen, tall }: { post: MockPost; onOpen: () => void; tall?: boolean }) {
+function TaskRow({ task, onOpen }: { task: MockTask; onOpen: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="w-full flex items-center gap-3 py-2 min-h-[44px] text-start rounded-lg hover:bg-white/5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+      aria-label={t("kreis.openTaskAria", { title: task.title })}
+    >
+      {task.done ? (
+        <CheckCircle2 size={18} className="text-green-400 shrink-0" aria-hidden="true" />
+      ) : (
+        <Circle size={18} className="text-gray-500 shrink-0" aria-hidden="true" />
+      )}
+      <span className={`flex-1 min-w-0 text-sm truncate ${task.done ? "text-gray-500 line-through" : "text-white"}`}>
+        {task.title}
+      </span>
+      <AssigneeTag assignee={task.assignee} />
+    </button>
+  );
+}
+
+function ListRow({ list, onOpen }: { list: MockList; onOpen: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="w-full flex items-center gap-3 py-2 min-h-[44px] text-start rounded-lg hover:bg-white/5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+      aria-label={t("kreis.openListAria", { name: list.name })}
+    >
+      <span className="w-9 h-9 rounded-lg flex items-center justify-center bg-surface-2 text-fg-muted shrink-0" aria-hidden="true">
+        <ShoppingCart size={16} />
+      </span>
+      <span className="flex-1 min-w-0 text-sm font-medium text-white truncate">{list.name}</span>
+      <span className="text-xs text-gray-400 shrink-0">{t("kreis.listItems", { count: list.itemCount })}</span>
+    </button>
+  );
+}
+
+function PostTile({ post, onOpen }: { post: MockPost; onOpen: () => void }) {
   const { t } = useTranslation();
   return (
     <button
       type="button"
       onClick={onOpen}
       aria-label={t("kreis.openPostAria", { author: post.author })}
-      className="text-start rounded-2xl overflow-hidden bg-surface border border-line hover:bg-white/5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+      className="text-start rounded-2xl overflow-hidden bg-surface-2 border border-line hover:bg-white/5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
     >
-      <span className={`relative ${tall ? "aspect-[3/4]" : "aspect-video"} bg-gray-800/80 flex items-center justify-center`}>
+      <span className="relative aspect-video bg-gray-800/80 flex items-center justify-center">
         <span className="text-4xl" aria-hidden="true">{post.media?.emoji ?? "💬"}</span>
         {post.media?.kind === "short" && (
           <span aria-hidden="true" className="absolute top-2 end-2 w-8 h-8 rounded-full bg-black/50 flex items-center justify-center">
@@ -292,192 +461,17 @@ function PostTile({ post, onOpen, tall }: { post: MockPost; onOpen: () => void; 
   );
 }
 
-/**
- * Variante A — „Ein Strom": alles in einem Feed wie in der Welt, oben ein
- * Kreis-Filter (Alle / Familie / Freunde), Gruppen-Chats als kompakte Zeilen
- * darüber.
- */
-function VariantStream({ onMockAction }: { onMockAction: () => void }) {
+/** „+ Gruppe erstellen" — Anlege-Muster 0.4 (gestrichelte Karte, blaues Plus). */
+function CreateGroupButton({ onClick }: { onClick: () => void }) {
   const { t } = useTranslation();
-  const [filter, setFilter] = useState<"all" | CircleId>("all");
-  const posts = MOCK_POSTS.filter((p) => filter === "all" || p.circle === filter);
-  const chats = MOCK_CHATS.filter((c) => filter === "all" || c.circle === filter);
-
   return (
-    <div className="space-y-4">
-      <ChoicePills<"all" | CircleId>
-        options={[
-          { value: "all", label: t("kreis.filterAll") },
-          { value: "family", label: t("kreis.circleFamily") },
-          { value: "friends", label: t("kreis.circleFriends") },
-        ]}
-        value={filter}
-        onChange={setFilter}
-        ariaLabel={t("kreis.filterAria")}
-      />
-
-      <section aria-label={t("kreis.chatsHeading")}>
-        <h2 className="text-sm font-bold text-gray-300 mb-2">{t("kreis.chatsHeading")}</h2>
-        <SettingsCard padding="none" className="divide-y divide-line">
-          {chats.map((chat) => (
-            <ChatRow key={chat.id} chat={chat} onOpen={onMockAction} />
-          ))}
-        </SettingsCard>
-        <div className="mt-2">
-          <CreateGroupButton onClick={onMockAction} />
-        </div>
-      </section>
-
-      <section aria-label={t("kreis.momentsHeading")}>
-        <h2 className="text-sm font-bold text-gray-300 mb-2">{t("kreis.momentsHeading")}</h2>
-        <div className="space-y-3">
-          {posts.map((post) => (
-            <PostCard key={post.id} post={post} onMockAction={onMockAction} />
-          ))}
-        </div>
-      </section>
-    </div>
-  );
-}
-
-/**
- * Variante B — „Kreis-Karten": eine große Karte pro Kreis (Familie / Freunde)
- * mit Mitgliedern, den Gruppen-Chats und den neuesten Momenten des Kreises.
- */
-function VariantCircleCards({ onMockAction }: { onMockAction: () => void }) {
-  const { t } = useTranslation();
-  const circles: CircleId[] = ["family", "friends"];
-
-  return (
-    <div className="space-y-4">
-      {circles.map((circle) => {
-        const members = MOCK_MEMBERS.filter((m) => m.circle === circle);
-        const chats = MOCK_CHATS.filter((c) => c.circle === circle);
-        const posts = MOCK_POSTS.filter((p) => p.circle === circle).slice(0, 2);
-        const label = t(circle === "family" ? "kreis.circleFamily" : "kreis.circleFriends");
-        return (
-          <SettingsCard key={circle} padding="none">
-            <div className="flex items-center gap-3 px-4 py-3 border-b border-line">
-              <span className={`w-10 h-10 rounded-xl flex items-center justify-center ${CIRCLE_BADGE[circle]}`}>
-                <UsersRound size={20} aria-hidden="true" />
-              </span>
-              <div className="flex-1 min-w-0">
-                <h2 className="text-base font-bold text-white">{label}</h2>
-                <p className="text-xs text-gray-400">{t("kreis.memberCount", { count: members.length })}</p>
-              </div>
-              <span className="flex -space-x-2" aria-hidden="true">
-                {members.slice(0, 4).map((m) => (
-                  <InitialBubble key={m.name} name={m.name} tone={`${m.tone} ring-2 ring-gray-900`} size="sm" />
-                ))}
-              </span>
-            </div>
-
-            <div className="divide-y divide-line">
-              {chats.map((chat) => (
-                <ChatRow key={chat.id} chat={chat} onOpen={onMockAction} />
-              ))}
-            </div>
-
-            <div className="px-4 pt-1 pb-3 space-y-2">
-              <CreateGroupButton onClick={onMockAction} />
-              <h3 className="text-xs font-bold text-gray-400 pt-1">{t("kreis.latestMoments")}</h3>
-              <div className="grid grid-cols-2 gap-2">
-                {posts.map((post) => (
-                  <PostTile key={post.id} post={post} onOpen={onMockAction} />
-                ))}
-              </div>
-            </div>
-          </SettingsCard>
-        );
-      })}
-    </div>
-  );
-}
-
-/**
- * Variante C — „Bereiche": drei Reiter (Momente / Chats / Menschen). Momente
- * als Kurzvideo-/Foto-Raster wie in der Welt, Chats als Liste nach Kreis,
- * Menschen als Mitglieder-Übersicht mit „erweiterte Familie verknüpfen".
- */
-function VariantSections({ onMockAction }: { onMockAction: () => void }) {
-  const { t } = useTranslation();
-  const [section, setSection] = useState<SectionId>("moments");
-  const circles: CircleId[] = ["family", "friends"];
-
-  return (
-    <div className="space-y-4">
-      <ChoicePills<SectionId>
-        options={[
-          { value: "moments", label: t("kreis.momentsHeading") },
-          { value: "chats", label: t("kreis.chatsHeading") },
-          { value: "people", label: t("kreis.peopleHeading") },
-        ]}
-        value={section}
-        onChange={setSection}
-        ariaLabel={t("kreis.sectionAria")}
-      />
-
-      {section === "moments" && (
-        <div className="grid grid-cols-2 gap-3">
-          {MOCK_POSTS.map((post) => (
-            <PostTile key={post.id} post={post} onOpen={onMockAction} tall />
-          ))}
-        </div>
-      )}
-
-      {section === "chats" && (
-        <div className="space-y-4">
-          {circles.map((circle) => (
-            <section key={circle} aria-label={t(circle === "family" ? "kreis.circleFamily" : "kreis.circleFriends")}>
-              <h2 className="text-sm font-bold text-gray-300 mb-2">
-                {t(circle === "family" ? "kreis.circleFamily" : "kreis.circleFriends")}
-              </h2>
-              <SettingsCard padding="none" className="divide-y divide-line">
-                {MOCK_CHATS.filter((c) => c.circle === circle).map((chat) => (
-                  <ChatRow key={chat.id} chat={chat} onOpen={onMockAction} />
-                ))}
-              </SettingsCard>
-            </section>
-          ))}
-          <CreateGroupButton onClick={onMockAction} />
-        </div>
-      )}
-
-      {section === "people" && (
-        <div className="space-y-4">
-          {circles.map((circle) => (
-            <section key={circle} aria-label={t(circle === "family" ? "kreis.circleFamily" : "kreis.circleFriends")}>
-              <h2 className="text-sm font-bold text-gray-300 mb-2">
-                {t(circle === "family" ? "kreis.circleFamily" : "kreis.circleFriends")}
-              </h2>
-              <SettingsCard padding="md">
-                <div className="grid grid-cols-3 gap-3">
-                  {MOCK_MEMBERS.filter((m) => m.circle === circle).map((m) => (
-                    <button
-                      key={m.name}
-                      type="button"
-                      onClick={onMockAction}
-                      aria-label={t("kreis.openMemberAria", { name: m.name })}
-                      className="flex flex-col items-center gap-1.5 p-2 min-h-[44px] rounded-xl hover:bg-white/5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-                    >
-                      <InitialBubble name={m.name} tone={m.tone} size="lg" />
-                      <span className="text-xs text-gray-200 text-center leading-tight">{m.name}</span>
-                    </button>
-                  ))}
-                </div>
-              </SettingsCard>
-            </section>
-          ))}
-          <NoticeBox tone="accent">
-            <p>{t("kreis.extendedFamilyHint")}</p>
-            <div className="mt-2">
-              <Button variant="secondary" size="sm" onClick={onMockAction}>
-                {t("kreis.invitePerson")}
-              </Button>
-            </div>
-          </NoticeBox>
-        </div>
-      )}
-    </div>
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={t("kreis.createGroup")}
+      className="mt-2 w-full flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] rounded-2xl border border-dashed border-gray-700 text-sm font-semibold text-blue-400 hover:text-blue-300 hover:border-gray-600 hover:bg-gray-800/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+    >
+      <Plus size={18} aria-hidden="true" /> {t("kreis.createGroup")}
+    </button>
   );
 }
