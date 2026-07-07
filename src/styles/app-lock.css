@@ -26,9 +26,16 @@ html {
 
 body {
   /* Body fest an den sichtbaren Bereich nageln: keine Verschiebung, kein
-     Pull-to-Refresh, kein Überziehen hinter die System-Leisten. */
+     Pull-to-Refresh, kein Überziehen hinter die System-Leisten.
+     width/height explizit, nicht nur über inset: Radix' Scroll-Lock
+     (react-remove-scroll) setzt bei offenem Menü/Dialog
+     `body[data-scroll-locked] { position: relative !important }` — bei
+     `relative` erzeugt `inset: 0` keine Größe mehr und der Body kollabierte
+     auf Inhaltshöhe (unten schien der nackte html-Hintergrund durch). */
   position: fixed;
   inset: 0;
+  width: 100%;
+  height: 100%;
   overflow: hidden;
   overscroll-behavior: none;
 }
