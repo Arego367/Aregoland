@@ -827,9 +827,14 @@ export default function DayView({
           createEntryLabel={t('day.taskNew')}
         />
 
-        {taskLists.map((list) => (
+        {/* Support #68 — EINE zuklappbare „Listen"-Sektion (wie Termine): darin
+            alle Listen untereinander (je Liste Name + Punkte) und EIN „+ Neue
+            Liste"-Knopf. Kein Bubble-pro-Liste mehr, kein zweiter Anlege-Knopf. */}
+        <ListsSection count={taskLists.length} onCreateList={onCreateList}>
+          {taskLists.map((list) => (
           <ContainerBubble
             key={list.id}
+            nested
             kind="list"
             list={list}
             title={list.title}
@@ -867,42 +872,8 @@ export default function DayView({
             onOpenContainerChat={onOpenContainerChat}
             contacts={contactPicker}
           />
-        ))}
-
-        {/* 477 — Bei 0 Listen bleibt die leere „Listen"-Karte als sichtbarer
-            Anker (Kopf + Leertext), aber OHNE Stift: Anlegen läuft einheitlich
-            über den „+ Neue Liste"-Knopf darunter (Anlege-Muster 0.4). Der
-            Stift ist app-weit nur noch Bearbeiten — und eine leere Listen-Karte
-            hat nichts zu bearbeiten. */}
-        {taskLists.length === 0 && (
-          <ContainerBubble
-            kind="freestanding"
-            title={t('day.listsTitle')}
-            icon={<ListChecks size={18} className="text-orange-400" />}
-            items={[]}
-            allTasks={tasks}
-            subsByParentId={subsByParentId}
-            myDeviceId={myDeviceId}
-            myName={myName}
-            day={day}
-            todayIso={todayIsoStr}
-            onToggleItem={handleToggleItem}
-            onIncrementCounter={handleIncrementCounter}
-            onDecrementCounter={handleDecrementCounter}
-            onSnoozeItem={handleSnoozeItem}
-            onOpenItem={handleOpenItemEditor}
-            subtitleOverride={t('day.listsCount', { count: 0 })}
-            emptyLabel={t('day.listsEmpty')}
-          />
-        )}
-
-        {/* „Listen unter einem Dach": alle Listen-Bubbles oben, darunter EIN
-            dauerhaft sichtbarer „+ Neue Liste"-Knopf zum Anlegen — egal ob 0
-            oder viele Listen. Der Stift jeder Listen-Bubble bearbeitet NUR diese
-            eine Liste (Forgejo #53, Anlege-Muster 0.4). */}
-        {onCreateList && (
-          <AddEntryButton label={t('day.listNew')} onClick={onCreateList} />
-        )}
+          ))}
+        </ListsSection>
       </div>
 
       <AnimatePresence>
@@ -1132,6 +1103,107 @@ function AddEntryButton({
     >
       <Plus size={18} aria-hidden="true" /> {label}
     </button>
+  );
+}
+
+/**
+ * Support #68 — EINE zuklappbare „Listen"-Sektion als Akkordeon-Bubble, gleiche
+ * Darstellung wie die Termine-Sektion (EventsSection). Der Kopf trägt Icon +
+ * „Listen" + Anzahl-Zeile + Chevron; der aufgeklappte Body rendert alle Listen
+ * als Untergruppen untereinander (je Liste Name + Punkte, via `ContainerBubble
+ * nested`) und darunter EINEN „+ Neue Liste"-Knopf. Default-Zustand und das
+ * Setting-Nachziehen verhalten sich identisch zu EventsSection/ContainerBubble.
+ */
+function ListsSection({
+  count,
+  onCreateList,
+  children,
+}: {
+  count: number;
+  onCreateList?: () => void;
+  children: React.ReactNode;
+}) {
+  const { t } = useTranslation();
+
+  const [expanded, setExpanded] = useState<boolean>(
+    () => loadDayCollapseDefault() !== "collapsed",
+  );
+  const defaultRef = useRef<"open" | "collapsed">(loadDayCollapseDefault());
+  const userToggledRef = useRef(false);
+
+  useEffect(() => {
+    const sync = () => {
+      const next = loadDayCollapseDefault();
+      if (next === defaultRef.current) return;
+      defaultRef.current = next;
+      if (!userToggledRef.current) {
+        setExpanded(next !== "collapsed");
+      }
+    };
+    window.addEventListener(DAY_COLLAPSE_DEFAULT_EVENT, sync);
+    return () => window.removeEventListener(DAY_COLLAPSE_DEFAULT_EVENT, sync);
+  }, []);
+
+  const handleAccordionToggle = () => {
+    userToggledRef.current = true;
+    setExpanded((v) => !v);
+  };
+
+  return (
+    <div className="bg-gray-800 border border-gray-700 rounded-2xl overflow-hidden">
+      <div className="flex items-stretch">
+        <button
+          type="button"
+          onClick={handleAccordionToggle}
+          aria-expanded={expanded}
+          aria-label={expanded ? t("day.bubbleCollapse") : t("day.bubbleExpand")}
+          className="flex-1 min-w-0 flex items-center gap-2 px-4 py-3 text-start hover:bg-gray-750 transition-colors"
+        >
+          <span className="shrink-0">
+            <ListChecks size={18} className="text-orange-400" aria-hidden="true" />
+          </span>
+          <span className="flex-1 min-w-0">
+            <span className="block text-sm font-semibold text-white truncate">
+              {t("day.listsTitle")}
+            </span>
+            <span className="block text-xs text-gray-500">
+              {t("day.listsCount", { count })}
+            </span>
+          </span>
+          <ChevronDown
+            size={18}
+            className={`text-gray-400 transition-transform shrink-0 ${expanded ? "rotate-180" : ""}`}
+            aria-hidden="true"
+          />
+        </button>
+      </div>
+
+      <AnimatePresence initial={false}>
+        {expanded && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.18 }}
+            className="overflow-hidden border-t border-gray-700"
+          >
+            {count > 0 && (
+              <div className="divide-y divide-gray-700/60">{children}</div>
+            )}
+            <div className="px-2 py-2 space-y-1">
+              {count === 0 && (
+                <div className="text-sm text-gray-500 italic px-2 py-2">
+                  {t("day.listsEmpty")}
+                </div>
+              )}
+              {onCreateList && (
+                <AddEntryButton label={t("day.listNew")} onClick={onCreateList} />
+              )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
   );
 }
 
@@ -1518,6 +1590,7 @@ function daysUntilWeekend(iso: string): number {
  */
 function ContainerBubble({
   kind,
+  nested = false,
   list,
   title,
   icon,
@@ -1545,6 +1618,11 @@ function ContainerBubble({
   contacts,
 }: {
   kind: "freestanding" | "list";
+  /** Rendert die Bubble ohne eigene Karte/Akkordeon als Untergruppe INNERHALB
+   *  der „Listen"-Sektion (Support #68): Kopf-Zeile (Name + Zähler + Stift) und
+   *  darunter dauerhaft die Items. Das Auf-/Zuklappen übernimmt die umgebende
+   *  Listen-Sektion. */
+  nested?: boolean;
   list?: TaskList;
   title: string;
   icon: React.ReactNode;
@@ -1702,54 +1780,11 @@ function ContainerBubble({
 
   const listMembers = kind === "list" ? list?.invitedMembers ?? [] : [];
   const listInvitedBy = kind === "list" ? list?.invitedBy : undefined;
-  const showMiniInfo = expanded && listMembers.length > 0;
+  const showMiniInfo = (nested || expanded) && listMembers.length > 0;
 
-  return (
-    <div className="bg-gray-800 border border-gray-700 rounded-2xl overflow-hidden">
-      <div className="flex items-stretch">
-        <button
-          type="button"
-          onClick={handleAccordionToggle}
-          aria-expanded={expanded}
-          aria-label={expanded ? t("day.bubbleCollapse") : t("day.bubbleExpand")}
-          className="flex-1 min-w-0 flex items-center gap-2 px-4 py-3 text-start hover:bg-gray-750 transition-colors"
-        >
-          <span className="shrink-0">{icon}</span>
-          <span className="flex-1 min-w-0">
-            <span className="block text-sm font-semibold text-white truncate">{title}</span>
-            <span className="block text-xs text-gray-500">
-              {subtitleOverride ??
-                t("day.bubbleCount", { open: openCount, total: totalCount })}
-            </span>
-          </span>
-          <ChevronDown
-            size={18}
-            className={`text-gray-400 transition-transform shrink-0 ${expanded ? "rotate-180" : ""}`}
-            aria-hidden="true"
-          />
-        </button>
-        {onOpenEditContainer && (
-          <button
-            type="button"
-            onClick={onOpenEditContainer}
-            aria-label={t("day.bubbleEdit")}
-            className="px-3 border-s border-gray-700 text-gray-400 hover:text-white hover:bg-gray-750 transition-colors"
-          >
-            <Pencil size={16} aria-hidden="true" />
-          </button>
-        )}
-      </div>
-
-      <AnimatePresence initial={false}>
-        {expanded && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.18 }}
-            className="overflow-hidden border-t border-gray-700"
-          >
-            {showMiniInfo && (
+  const bodyContent = (
+    <>
+      {showMiniInfo && (
               <div className="px-4 py-2 border-b border-gray-700/60 bg-gray-800/60">
                 <ListMemberStrip
                   members={listMembers}
@@ -1876,6 +1911,88 @@ function ContainerBubble({
                 onHighlightConsumed={onMiniChatDeepLinkConsumed}
               />
             )}
+    </>
+  );
+
+  // Support #68 — Untergruppe innerhalb der „Listen"-Sektion: keine eigene Karte,
+  // kein eigenes Akkordeon. Kopf-Zeile (Name + Zähler + Stift), darunter dauerhaft
+  // die Items. Das Auf-/Zuklappen macht die umgebende ListsSection.
+  if (nested) {
+    return (
+      <div>
+        <div className="flex items-stretch">
+          <div className="flex-1 min-w-0 flex items-center gap-2 px-4 py-2.5">
+            <span className="shrink-0">{icon}</span>
+            <span className="flex-1 min-w-0">
+              <span className="block text-sm font-semibold text-white truncate">{title}</span>
+              <span className="block text-xs text-gray-500">
+                {subtitleOverride ??
+                  t("day.bubbleCount", { open: openCount, total: totalCount })}
+              </span>
+            </span>
+          </div>
+          {onOpenEditContainer && (
+            <button
+              type="button"
+              onClick={onOpenEditContainer}
+              aria-label={t("day.bubbleEdit")}
+              className="px-3 text-gray-400 hover:text-white hover:bg-gray-750 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+            >
+              <Pencil size={16} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+        {bodyContent}
+      </div>
+    );
+  }
+
+  return (
+    <div className="bg-gray-800 border border-gray-700 rounded-2xl overflow-hidden">
+      <div className="flex items-stretch">
+        <button
+          type="button"
+          onClick={handleAccordionToggle}
+          aria-expanded={expanded}
+          aria-label={expanded ? t("day.bubbleCollapse") : t("day.bubbleExpand")}
+          className="flex-1 min-w-0 flex items-center gap-2 px-4 py-3 text-start hover:bg-gray-750 transition-colors"
+        >
+          <span className="shrink-0">{icon}</span>
+          <span className="flex-1 min-w-0">
+            <span className="block text-sm font-semibold text-white truncate">{title}</span>
+            <span className="block text-xs text-gray-500">
+              {subtitleOverride ??
+                t("day.bubbleCount", { open: openCount, total: totalCount })}
+            </span>
+          </span>
+          <ChevronDown
+            size={18}
+            className={`text-gray-400 transition-transform shrink-0 ${expanded ? "rotate-180" : ""}`}
+            aria-hidden="true"
+          />
+        </button>
+        {onOpenEditContainer && (
+          <button
+            type="button"
+            onClick={onOpenEditContainer}
+            aria-label={t("day.bubbleEdit")}
+            className="px-3 border-s border-gray-700 text-gray-400 hover:text-white hover:bg-gray-750 transition-colors"
+          >
+            <Pencil size={16} aria-hidden="true" />
+          </button>
+        )}
+      </div>
+
+      <AnimatePresence initial={false}>
+        {expanded && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.18 }}
+            className="overflow-hidden border-t border-gray-700"
+          >
+            {bodyContent}
           </motion.div>
         )}
       </AnimatePresence>
