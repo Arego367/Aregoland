@@ -1,11 +1,15 @@
 import { useState, useMemo, useRef, useEffect } from "react";
 import { showAppToast } from "@/app/lib/app-toast";
-import { Camera, Copy, Check, User, Info, Phone, Mail, MapPin, Link as LinkIcon, AlertTriangle, X, Plus, Trash2, Pencil, Home, Briefcase, Package, FileText, Smartphone, Printer, Lock } from "lucide-react";
+import { Camera, Copy, Check, User, Info, Phone, Mail, MapPin, Link as LinkIcon, AlertTriangle, X, Plus, Trash2, Pencil, Home, Briefcase, Package, FileText, Smartphone, Printer, Lock, Cake, Globe, Users, EyeOff } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { useTranslation, Trans } from 'react-i18next';
 import { loadIdentity, isChildAccount, loadAlId, saveAlId } from "@/app/auth/identity";
 import { isDeviceId } from "@/app/auth/crypto";
 import Button from "./Button";
+import ChoicePills from "./ChoicePills";
+import RadioCardGroup from "./RadioCardGroup";
+import BirthdayAge from "./BirthdayAge";
+import { reduceBirthday, type BirthdayVisibility, type BirthdayPrecision } from "@/app/lib/birthday";
 import { loadFsk } from "@/app/auth/fsk";
 import { broadcastOwnProfile } from "@/app/lib/own-profile-sync";
 import AppHeader from "./AppHeader";
@@ -38,6 +42,13 @@ interface ProfileData {
   lastName: string;
   nickname: string;
   status: string;
+  // Support #74: Geburtstag als ISO-Datum `YYYY-MM-DD` (leer = keiner gesetzt).
+  birthday: string;
+  // Wer den Geburtstag sehen darf. `none` = nichts wird geteilt (Withdraw-Flow:
+  // beim nächsten Austausch fällt das Feld raus und der Empfänger löscht es).
+  birthdayVisibility: BirthdayVisibility;
+  // Wie genau: volles Datum (mit Alter) bis nur Monat/Tag ohne Jahr.
+  birthdayPrecision: BirthdayPrecision;
   socialLinks: SocialLink[];
   addresses: Address[];
   contactEntries: ContactEntry[];
@@ -115,6 +126,9 @@ function defaultProfile(identity: { displayName: string } | null): ProfileData {
     lastName: nameParts.slice(1).join(" ") ?? "",
     nickname: "",
     status: "",
+    birthday: "",
+    birthdayVisibility: "none",
+    birthdayPrecision: "full",
     socialLinks: [],
     addresses: [],
     contactEntries: [],
@@ -221,6 +235,13 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
   const [addressDraft, setAddressDraft] = useState<Address>({ label: "", street: "", houseNumber: "", zipCode: "", city: "", country: "Deutschland" });
 
   const update = (patch: Partial<ProfileData>) => setProfile(prev => ({ ...prev, ...patch }));
+
+  // Support #74: Geburtstag darf nicht in der Zukunft liegen.
+  const todayIso = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  // Vorschau: genau das, was ein Kontakt bei der gewählten Genauigkeit sieht.
+  const birthdayPreview = profile.birthday
+    ? reduceBirthday(profile.birthday, profile.birthdayPrecision)
+    : null;
 
   const addSocialLink = (platformId: string) => {
     setProfile(prev => ({
@@ -334,6 +355,9 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
       lastName: profile.lastName ?? "",
       nickname: profile.nickname ?? "",
       status: profile.status ?? "",
+      birthday: profile.birthday ?? "",
+      birthdayVisibility: profile.birthdayVisibility ?? "none",
+      birthdayPrecision: profile.birthdayPrecision ?? "full",
       socialLinks: (profile.socialLinks ?? []).filter(l => l.username.trim()),
       addresses: (profile.addresses ?? []).filter(a => a.label.trim()),
       contactEntries: (profile.contactEntries ?? []).filter(c => c.value.trim()),
@@ -553,6 +577,90 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                     className="w-full bg-gray-800/50 border border-gray-700 rounded-xl px-4 py-2.5 text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all"
                   />
                </div>
+            </div>
+
+            {/* Birthday — Support #74 */}
+            <div className="space-y-4">
+              <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider mb-2 border-b border-gray-800 pb-1 flex items-center gap-2">
+                <Cake size={14} /> {t('birthday.section')}
+              </h3>
+
+              <div className="space-y-1">
+                <label htmlFor="birthday-input" className="text-xs font-medium text-gray-400">{t('birthday.dateLabel')}</label>
+                <div className="flex gap-2">
+                  <input
+                    id="birthday-input"
+                    type="date"
+                    value={profile.birthday}
+                    max={todayIso}
+                    onChange={(e) => update({ birthday: e.target.value })}
+                    className="flex-1 bg-gray-800/50 border border-gray-700 rounded-xl px-4 py-2.5 text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all [color-scheme:dark]"
+                  />
+                  {profile.birthday && (
+                    <Button
+                      variant="ghost"
+                      onClick={() => update({ birthday: "" })}
+                      className="w-11 h-11 rounded-lg px-0 text-gray-400 hover:text-red-400 hover:bg-red-500/10"
+                      aria-label={t('birthday.clear')}
+                    >
+                      <Trash2 size={16} aria-hidden="true" />
+                    </Button>
+                  )}
+                </div>
+              </div>
+
+              {profile.birthday && (
+                <>
+                  {/* Genauigkeit — was andere zu sehen bekommen */}
+                  <div className="space-y-2">
+                    <span className="text-xs font-medium text-gray-400">{t('birthday.precisionLabel')}</span>
+                    <RadioCardGroup<BirthdayPrecision>
+                      ariaLabel={t('birthday.precisionLabel')}
+                      value={profile.birthdayPrecision}
+                      onChange={(v) => update({ birthdayPrecision: v })}
+                      options={[
+                        { value: 'full', label: t('birthday.precisionFull'), description: t('birthday.precisionFullHint') },
+                        { value: 'monthday', label: t('birthday.precisionMonthDay'), description: t('birthday.precisionMonthDayHint') },
+                        { value: 'month', label: t('birthday.precisionMonth'), description: t('birthday.precisionMonthHint') },
+                        { value: 'day', label: t('birthday.precisionDay'), description: t('birthday.precisionDayHint') },
+                      ]}
+                    />
+                  </div>
+
+                  {/* Live-Vorschau dessen, was ein Kontakt sieht */}
+                  {profile.birthdayVisibility !== 'none' && birthdayPreview && (
+                    <div className="space-y-1">
+                      <span className="text-xs font-medium text-gray-400">{t('birthday.previewLabel')}</span>
+                      <BirthdayAge birthday={birthdayPreview} />
+                    </div>
+                  )}
+
+                  {/* Sichtbarkeit — öffentlich / nur Kontakte / niemand */}
+                  <div className="space-y-2">
+                    <span className="text-xs font-medium text-gray-400 flex items-center gap-1.5">
+                      {profile.birthdayVisibility === 'public' ? <Globe size={12} aria-hidden="true" />
+                        : profile.birthdayVisibility === 'contacts' ? <Users size={12} aria-hidden="true" />
+                        : <EyeOff size={12} aria-hidden="true" />}
+                      {t('birthday.visibilityLabel')}
+                    </span>
+                    <ChoicePills<BirthdayVisibility>
+                      ariaLabel={t('birthday.visibilityLabel')}
+                      value={profile.birthdayVisibility}
+                      onChange={(v) => update({ birthdayVisibility: v })}
+                      options={[
+                        { value: 'public', label: t('birthday.visPublic') },
+                        { value: 'contacts', label: t('birthday.visContacts') },
+                        { value: 'none', label: t('birthday.visNone') },
+                      ]}
+                    />
+                    <p className="text-[11px] text-gray-500 leading-relaxed">
+                      {profile.birthdayVisibility === 'none'
+                        ? t('birthday.withdrawHint')
+                        : t('birthday.shareHint')}
+                    </p>
+                  </div>
+                </>
+              )}
             </div>
 
             {/* Addresses — dynamic */}

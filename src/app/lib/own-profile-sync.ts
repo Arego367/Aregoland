@@ -54,6 +54,11 @@ export interface OwnProfileSync {
   lastName: string;
   nickname: string;
   status: string;
+  // Support #74: Geburtstag + Sichtbarkeit/Genauigkeit reisen zwischen den
+  // eigenen Geräten mit (derselbe Mensch bekommt das ganze Profil, ungefiltert).
+  birthday: string;
+  birthdayVisibility: string;
+  birthdayPrecision: string;
   socialLinks: { platform: string; username: string }[];
   addresses: { label: string; street: string; houseNumber: string; zipCode: string; city: string; country: string }[];
   contactEntries: { type: string; label: string; value: string }[];
@@ -78,6 +83,9 @@ function loadOwnProfile(): OwnProfileSync | null {
     lastName: typeof p.lastName === "string" ? p.lastName : "",
     nickname: typeof p.nickname === "string" ? p.nickname : "",
     status: typeof p.status === "string" ? p.status : "",
+    birthday: typeof p.birthday === "string" ? p.birthday : "",
+    birthdayVisibility: typeof p.birthdayVisibility === "string" ? p.birthdayVisibility : "none",
+    birthdayPrecision: typeof p.birthdayPrecision === "string" ? p.birthdayPrecision : "full",
     socialLinks: Array.isArray(p.socialLinks) ? (p.socialLinks as OwnProfileSync["socialLinks"]) : [],
     addresses: Array.isArray(p.addresses) ? (p.addresses as OwnProfileSync["addresses"]) : [],
     contactEntries: Array.isArray(p.contactEntries) ? (p.contactEntries as OwnProfileSync["contactEntries"]) : [],

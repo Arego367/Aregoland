@@ -39,6 +39,7 @@ import { isMemberOfAnyGroup, isGroupTraffic } from '@/app/lib/menschen-group-mem
 import { loadIdentity } from '@/app/auth/identity';
 import { resolveCallSecurity } from '@/app/lib/call-security';
 import type { AvatarChunk } from '@/app/lib/shared-contact-profiles';
+import type { SharedBirthday } from '@/app/lib/birthday';
 import type { AccountDevice } from '@/app/lib/account-devices';
 import type { MlsWelcomeInner } from '@/app/lib/mls/welcome';
 import { INTERNAL_CONTROL_TYPES, looksLikeInternalControlText } from '@/app/lib/internal-control-types';
@@ -607,6 +608,8 @@ export interface ProfileShareMessage {
     lastName?: string;
     nickname?: string;
     status?: string;
+    // Support #74: reduzierter Geburtstag (nur freigegebene Teile).
+    birthday?: SharedBirthday;
     avatarBase64?: string | null;
   };
   deleted?: boolean;

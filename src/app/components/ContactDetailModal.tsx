@@ -22,6 +22,7 @@ import { Contact, Tab } from "@/app/types";
 import { blockContact, isBlocked, loadContacts, updateContactAlId } from "@/app/auth/contacts";
 import { getGroupSettings, setGroupSettings } from "@/app/lib/menschen-groups";
 import { getSharedContactProfile, type StoredSharedProfile } from "@/app/lib/shared-contact-profiles";
+import BirthdayAge from "@/app/components/BirthdayAge";
 import { loadLinkedChildren, getChildPublicKey, type CachedLinkedChild } from "@/app/lib/guardian-children";
 import { approveContactForChild, loadCallGrants, removeCallGrant, notifyContactRevoked } from "@/app/lib/call-permits";
 import ActionRow from "@/app/components/ActionRow";
@@ -387,6 +388,8 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                   ) : (
                     <p className="text-sm text-gray-400 italic mt-1">{t('contactDetail.noStatusShared')}</p>
                   )}
+                  {/* Support #74: geteilter Geburtstag / Alter (Spielerei). */}
+                  {sharedProfile?.birthday && <BirthdayAge birthday={sharedProfile.birthday} />}
                 </section>
               )}
               <div className="flex items-center gap-2 text-gray-400 text-sm flex-wrap justify-center mt-2">
