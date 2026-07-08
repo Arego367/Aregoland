@@ -134,8 +134,20 @@ function loadEvents(): CalendarEvent[] {
   } catch { return []; }
 }
 
+/**
+ * Notify same-document listeners (DayView, day-widget) that calendar data in
+ * localStorage changed. The `storage` event only fires across documents, so an
+ * in-app write needs this explicit signal — otherwise the Alltag view keeps its
+ * stale copy until it remounts (Support #65: added/deleted events showed up only
+ * after switching month↔Alltag).
+ */
+function notifyCalendarChanged() {
+  window.dispatchEvent(new CustomEvent("aregoland-calendar-changed"));
+}
+
 function saveEvents(events: CalendarEvent[]) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(events));
+  notifyCalendarChanged();
 }
 
 // ── Labels Persistence ──────────────────────────────────────────────────────
@@ -188,6 +200,7 @@ function loadBirthdays(): CalendarBirthday[] {
 
 function saveBirthdays(birthdays: CalendarBirthday[]) {
   localStorage.setItem(BIRTHDAYS_KEY, JSON.stringify(birthdays));
+  notifyCalendarChanged();
 }
 
 const DEFAULT_BIRTHDAY_REMINDERS: BirthdayReminder[] = [
