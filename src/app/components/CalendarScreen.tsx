@@ -4526,6 +4526,7 @@ function EventFormModal({
               placeholder="hh:mm"
               value={startTime}
               onChange={(e) => setStartTime(e.target.value)}
+              onFocus={(e) => e.target.select()}
               onBlur={(e) => {
                 const formatted = formatTimeInput(e.target.value);
                 if (formatted) setStartTime(formatted);
@@ -4561,10 +4562,11 @@ function EventFormModal({
                     setCustomEndTimeInput("");
                   }
                 }}
-                onFocus={() => {
+                onFocus={(e) => {
                   if (!customEndTimeInput && duration !== "allday") {
                     setCustomEndTimeInput(addMinutesToTime(startTime, durationMinutes(duration, customDurationMinutes)));
                   }
+                  e.target.select();
                 }}
                 disabled={duration === "allday"}
                 className="w-full px-3 py-2.5 rounded-xl bg-gray-800 border border-gray-700 text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-40 tabular-nums"
@@ -7400,6 +7402,7 @@ function ConflictModal({
                         placeholder="hh:mm"
                         value={propStart}
                         onChange={(e) => setPropStart(e.target.value)}
+                        onFocus={(e) => e.target.select()}
                         onBlur={(e) => {
                           const f = formatTimeInput(e.target.value);
                           if (f) setPropStart(f);
@@ -7529,6 +7532,7 @@ function ProposalFormModal({ defaultDate, defaultStartTime, outbox, onSubmit, on
                 type="time"
                 value={startTime}
                 onChange={(e) => setStartTime(e.target.value)}
+                onFocus={(e) => e.target.select()}
                 className="mt-1 w-full px-3 py-2 rounded-lg bg-gray-800 border border-gray-700 text-white text-sm focus:border-pink-400 outline-none [color-scheme:dark]"
               />
             </label>
