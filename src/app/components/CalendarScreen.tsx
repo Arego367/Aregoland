@@ -274,6 +274,37 @@ function durationMinutes(dur: CalendarEvent["duration"], customMinutes?: number)
   }
 }
 
+// ── Custom Duration Presets Persistence ─────────────────────────────────────
+// Fest eingebaute Dauer-Vorschläge (Minuten) für die Bis-Schnellauswahl —
+// inkl. 45 Min (Support #73). Nutzer können eigene Werte lokal ergänzen.
+const DURATION_PRESETS_KEY = "aregoland_calendar_duration_presets";
+const BUILTIN_DURATION_MINUTES = [15, 30, 45, 60, 120];
+
+function loadDurationPresets(): number[] {
+  try {
+    const raw = localStorage.getItem(DURATION_PRESETS_KEY);
+    const arr: unknown = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(arr)) return [];
+    return arr.filter((n): n is number => typeof n === "number" && Number.isFinite(n) && n >= 1 && n <= 1440);
+  } catch { return []; }
+}
+
+function saveDurationPresets(mins: number[]) {
+  localStorage.setItem(DURATION_PRESETS_KEY, JSON.stringify(mins));
+}
+
+/** Map a duration in minutes to the CalendarEvent duration union — canonical
+ *  presets keep their union value, everything else becomes `custom`. */
+function minutesToDuration(mins: number): { duration: CalendarEvent["duration"]; customDurationMinutes?: number } {
+  switch (mins) {
+    case 15: return { duration: "15min" };
+    case 30: return { duration: "30min" };
+    case 60: return { duration: "1h" };
+    case 120: return { duration: "2h" };
+    default: return { duration: "custom", customDurationMinutes: mins };
+  }
+}
+
 /** Auto-format raw time input to HH:mm on blur.
  *  "9" → "09:00", "930" → "09:30", "14:5" → "14:05", "1430" → "14:30" */
 function formatTimeInput(raw: string): string {
@@ -4179,6 +4210,9 @@ function EventFormModal({
   );
   const [showEndDropdown, setShowEndDropdown] = useState(false);
   const endDropdownRef = useRef<HTMLDivElement>(null);
+  // Nutzer-eigene Dauer-Werte (Support #73) — lokal je Nutzer gespeichert.
+  const [durationPresets, setDurationPresets] = useState<number[]>(() => loadDurationPresets());
+  const [newDurationInput, setNewDurationInput] = useState<string>("");
   // Multiple reminders state
   const [eventReminders, setEventReminders] = useState<EventReminder[]>(() => {
     if (initial?.reminders && initial.reminders.length > 0) return initial.reminders;
@@ -4277,6 +4311,43 @@ function EventFormModal({
     document.addEventListener("mousedown", handler);
     return () => document.removeEventListener("mousedown", handler);
   }, [showEndDropdown]);
+
+  // Dauer-Schnellauswahl: eingebaute + eigene Werte, sortiert & dedupliziert
+  const durationOptionMins = Array.from(
+    new Set([...BUILTIN_DURATION_MINUTES, ...durationPresets])
+  ).sort((a, b) => a - b);
+  const selectedDurationMins = duration === "allday" ? null : durationMinutes(duration, customDurationMinutes);
+  const fmtDurationMins = (mins: number): string => {
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    const parts: string[] = [];
+    if (h > 0) parts.push(`${h} ${t('calendar.hourShort')}`);
+    if (m > 0 || h === 0) parts.push(`${m} ${t('calendar.minShort')}`);
+    return parts.join(" ");
+  };
+  const selectDurationMins = (mins: number) => {
+    const d = minutesToDuration(mins);
+    setDuration(d.duration);
+    if (d.duration === "custom") setCustomDurationMinutes(mins);
+    setCustomEndTimeInput("");
+    setShowEndDropdown(false);
+  };
+  const addDurationPreset = () => {
+    const v = parseInt(newDurationInput, 10);
+    if (!Number.isFinite(v) || v < 1 || v > 1440) return;
+    if (!BUILTIN_DURATION_MINUTES.includes(v) && !durationPresets.includes(v)) {
+      const next = [...durationPresets, v].sort((a, b) => a - b);
+      setDurationPresets(next);
+      saveDurationPresets(next);
+    }
+    setNewDurationInput("");
+    selectDurationMins(v);
+  };
+  const removeDurationPreset = (mins: number) => {
+    const next = durationPresets.filter((n) => n !== mins);
+    setDurationPresets(next);
+    saveDurationPresets(next);
+  };
 
   // Defaults saved flash
   const [showDefaultsSaved, setShowDefaultsSaved] = useState(false);
@@ -4582,29 +4653,59 @@ function EventFormModal({
               </button>
             </div>
             {showEndDropdown && (
-              <div className="absolute z-50 top-full start-0 end-0 mt-1 bg-gray-800 border border-gray-700 rounded-xl shadow-xl overflow-hidden">
-                {[
-                  { dur: "15min" as const, label: "+15 Min", mins: 15 },
-                  { dur: "30min" as const, label: "+30 Min", mins: 30 },
-                  { dur: "1h" as const, label: "+1 Std", mins: 60 },
-                  { dur: "2h" as const, label: "+2 Std", mins: 120 },
-                ].map((opt) => (
+              <div className="absolute z-50 top-full end-0 min-w-[13rem] mt-1 bg-gray-800 border border-gray-700 rounded-xl shadow-xl overflow-hidden max-h-72 overflow-y-auto">
+                {durationOptionMins.map((mins) => {
+                  const isCustom = !BUILTIN_DURATION_MINUTES.includes(mins);
+                  const active = selectedDurationMins === mins;
+                  return (
+                    <div key={mins} className="flex items-center">
+                      <button
+                        type="button"
+                        onClick={() => selectDurationMins(mins)}
+                        className={`flex-1 min-w-0 px-3 py-2 text-sm text-start hover:bg-gray-700 flex items-center justify-between ${
+                          active ? "text-blue-400 font-bold" : "text-gray-300"
+                        }`}
+                      >
+                        <span className="truncate">+{fmtDurationMins(mins)}</span>
+                        <span className="text-gray-500 tabular-nums shrink-0 ps-2">{addMinutesToTime(startTime, mins)}</span>
+                      </button>
+                      {isCustom && (
+                        <button
+                          type="button"
+                          onClick={() => removeDurationPreset(mins)}
+                          aria-label={t('common.delete')}
+                          className="p-2 text-gray-500 hover:text-red-400 hover:bg-gray-700 shrink-0 focus-visible:ring-2 focus-visible:ring-blue-500"
+                        >
+                          <X size={14} aria-hidden="true" />
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+                {/* Eigene Dauer hinzufügen (Support #73) */}
+                <div className="flex items-center gap-2 px-3 py-2 border-t border-gray-700">
+                  <input
+                    aria-label={t('calendar.addOwnDuration')}
+                    type="number"
+                    inputMode="numeric"
+                    min={1}
+                    max={1440}
+                    placeholder={t('calendar.addOwnDuration')}
+                    value={newDurationInput}
+                    onChange={(e) => setNewDurationInput(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addDurationPreset(); } }}
+                    className="w-20 px-2 py-1.5 rounded-lg bg-gray-900 border border-gray-700 text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 [color-scheme:dark]"
+                  />
+                  <span className="text-xs text-gray-400">{t('calendar.minShort')}</span>
                   <button
-                    key={opt.dur}
                     type="button"
-                    onClick={() => {
-                      setDuration(opt.dur);
-                      setCustomEndTimeInput("");
-                      setShowEndDropdown(false);
-                    }}
-                    className={`w-full px-3 py-2 text-sm text-start hover:bg-gray-700 flex items-center justify-between ${
-                      duration === opt.dur ? "text-blue-400 font-bold" : "text-gray-300"
-                    }`}
+                    onClick={addDurationPreset}
+                    aria-label={t('calendar.addDuration')}
+                    className="ms-auto flex items-center justify-center min-w-[44px] min-h-[36px] px-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white focus-visible:ring-2 focus-visible:ring-blue-500"
                   >
-                    <span>{opt.label}</span>
-                    <span className="text-gray-500 tabular-nums">{addMinutesToTime(startTime, opt.mins)}</span>
+                    <Plus size={16} aria-hidden="true" />
                   </button>
-                ))}
+                </div>
                 <button
                   type="button"
                   onClick={() => {
@@ -4612,7 +4713,7 @@ function EventFormModal({
                     setCustomEndTimeInput("");
                     setShowEndDropdown(false);
                   }}
-                  className={`w-full px-3 py-2 text-sm text-start hover:bg-gray-700 ${
+                  className={`w-full px-3 py-2 text-sm text-start hover:bg-gray-700 border-t border-gray-700 ${
                     duration === "allday" ? "text-blue-400 font-bold" : "text-gray-300"
                   }`}
                 >

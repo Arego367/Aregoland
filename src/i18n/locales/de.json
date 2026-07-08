@@ -2328,7 +2328,11 @@
     "icsExportGenerating": "Datei wird erstellt…",
     "icsExportDoneTitle": "Fertig",
     "icsExportDoneShared": "Die Datei wurde über das Teilen-Menü weitergegeben.",
-    "icsExportDoneDownloaded": "Die Datei wurde heruntergeladen — du findest sie in deinem Downloads-Ordner."
+    "icsExportDoneDownloaded": "Die Datei wurde heruntergeladen — du findest sie in deinem Downloads-Ordner.",
+    "minShort": "Min",
+    "hourShort": "Std",
+    "addOwnDuration": "Eigene Dauer",
+    "addDuration": "Dauer hinzufügen"
   },
   "hausSettings": {
     "intro": "Pro Haus, in dem du Mitglied bist, stellst du hier deine persönlichen Optionen ein: ob das Haus in deiner Menschen-Liste auftaucht, wie du benachrichtigt wirst und – als Gründer oder Verwalter – ob dein Gerät beim Weiterleiten im Haus-Netzwerk hilft.",

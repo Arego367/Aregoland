@@ -2138,7 +2138,11 @@
     "icsExportGenerating": "Creating file…",
     "icsExportDoneTitle": "Done",
     "icsExportDoneShared": "The file was shared via the share menu.",
-    "icsExportDoneDownloaded": "The file has been downloaded — you'll find it in your Downloads folder."
+    "icsExportDoneDownloaded": "The file has been downloaded — you'll find it in your Downloads folder.",
+    "minShort": "Min",
+    "hourShort": "Hr",
+    "addOwnDuration": "Custom duration",
+    "addDuration": "Add duration"
   },
   "call": {
     "micOn": "Microphone on",
