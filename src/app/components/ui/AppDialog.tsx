@@ -40,6 +40,7 @@
 import * as React from 'react';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import * as AlertDialogPrimitive from '@radix-ui/react-alert-dialog';
+import { X as XIcon } from 'lucide-react';
 
 import { cn } from './utils';
 
@@ -285,6 +286,112 @@ export function AdaptiveSheet(props: AdaptiveSheetProps): JSX.Element {
           )}
         >
           {children}
+        </DialogPrimitive.Content>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
+  );
+}
+
+// ------------------------------------------------------- FullScreenDialog -
+
+export interface FullScreenDialogProps {
+  open: boolean;
+  onClose: () => void;
+  dismissable?: boolean;
+  layer?: Layer;
+  /** Aria-Label, falls kein sichtbarer Titel gesetzt ist. */
+  ariaLabel?: string;
+  /** Sichtbarer Kopf-Titel (links neben dem Schließen-Knopf). */
+  title?: React.ReactNode;
+  /** Optionale Aktion rechts im Kopf (z.B. ein Speichern-Knopf). */
+  headerAction?: React.ReactNode;
+  /** Innenabstand des scrollbaren Body. Default `default` (großzügig). */
+  padding?: 'default' | 'compact' | 'none';
+  /** Optional eigene Klassen für den Body-Container. */
+  className?: string;
+  children: React.ReactNode;
+}
+
+/**
+ * Vollbild-Seite als Dialog — deckt den ganzen Bildschirm ab (kein Overlay-Popup,
+ * kein Bottom-Sheet), mit festem Kopf (Schließen-Knopf + Titel + optionale Aktion)
+ * und scrollbarem Body. Für lange Formulare/Flows, die auf Mobile als eigene Seite
+ * statt als hochschiebendes Sheet gehören (EventFormModal — Termin bearbeiten,
+ * Support #66).
+ *
+ * Safe-Area: Die Fläche blutet randlos bis an die Bildschirmkanten (Hintergrund
+ * unter Status-/Navigationsleiste), aber der *Inhalt* wird eingerückt — der Kopf um
+ * den oberen Inset (Statusleiste/Kamera), der Body um Seiten- und unteren Inset
+ * (System-Navigationsleiste). So überlappt nie ein Knopf die Handy-Leiste. Auf
+ * Web/Desktop sind alle Insets 0 → nur die Grund-Abstände.
+ */
+export function FullScreenDialog(props: FullScreenDialogProps): JSX.Element {
+  const {
+    open, onClose,
+    dismissable = true,
+    layer = 'base',
+    ariaLabel,
+    title,
+    headerAction,
+    padding = 'default',
+    className,
+    children,
+  } = props;
+
+  const bodyPad =
+    padding === 'none'
+      ? 'pb-[env(safe-area-inset-bottom)]'
+      : padding === 'compact'
+        ? 'px-4 pt-4 pb-[calc(1rem_+_env(safe-area-inset-bottom))]'
+        : 'px-6 pt-6 pb-[calc(1.5rem_+_env(safe-area-inset-bottom))]';
+
+  return (
+    <DialogPrimitive.Root open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Overlay
+          className={cn('fixed inset-0', OVERLAY_BG, overlayZ(layer), OVERLAY_ANIM)}
+        />
+        <DialogPrimitive.Content
+          aria-label={title == null ? ariaLabel : undefined}
+          onEscapeKeyDown={(e) => { if (!dismissable) e.preventDefault(); }}
+          onPointerDownOutside={(e) => { if (!dismissable) e.preventDefault(); }}
+          onInteractOutside={(e) => { if (!dismissable) e.preventDefault(); }}
+          className={cn(
+            'fixed inset-0',
+            contentZ(layer),
+            'flex flex-col bg-surface text-fg focus:outline-none',
+            // Seiten-Insets zentral: der Kopf trägt den oberen, der Body den unteren.
+            'ps-[env(safe-area-inset-left)] pe-[env(safe-area-inset-right)]',
+            SHEET_ANIM,
+          )}
+        >
+          {/* Kopf — oberer Safe-Area-Inset, damit der Titel nicht unter die Statusleiste rutscht. */}
+          <div className="shrink-0 border-b border-line pt-[env(safe-area-inset-top)]">
+            <div className="mx-auto flex w-full max-w-lg items-center gap-2 px-4 py-3">
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Schliessen"
+                className="min-h-[44px] min-w-[44px] -ms-2 flex items-center justify-center rounded-full text-fg hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              >
+                <XIcon size={20} aria-hidden="true" />
+              </button>
+              {title != null ? (
+                <DialogPrimitive.Title className="flex-1 truncate text-lg font-bold">
+                  {title}
+                </DialogPrimitive.Title>
+              ) : (
+                <DialogPrimitive.Title className="sr-only">{ariaLabel ?? ''}</DialogPrimitive.Title>
+              )}
+              {headerAction != null && <div className="shrink-0">{headerAction}</div>}
+            </div>
+          </div>
+          {/* Body — scrollbar, unterer + seitlicher Safe-Area-Inset über bodyPad. */}
+          <div className="flex-1 overflow-y-auto">
+            <div className={cn('mx-auto w-full max-w-lg', bodyPad, className)}>
+              {children}
+            </div>
+          </div>
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>

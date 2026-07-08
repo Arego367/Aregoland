@@ -7,7 +7,7 @@ import Button from "./Button";
 import CrisisHelpCard from "./CrisisHelpCard";
 import { isCrisisQuery } from "@/app/lib/crisis-help";
 import SettingsCard from "./SettingsCard";
-import { CenteredDialog, BottomSheet, DialogTitle } from "@/app/components/ui/AppDialog";
+import { CenteredDialog, BottomSheet, FullScreenDialog, DialogTitle } from "@/app/components/ui/AppDialog";
 import Toggle from "@/app/components/Toggle";
 import { motion, AnimatePresence } from "motion/react";
 import type { CalendarEvent, RecurrenceFreq, CalendarLayer, EventInvitee, InviteStatus, TimeBlock, TimeBlockType, BlockTypeDef, TimeBlockBuffer, TimeBlockReminder, TimeBlockException, CalendarLabel, CalendarEventDefaults, DoNotDisturbSettings, DndNotificationMode, Tab, Contact, CalendarBirthday, BirthdayReminder, BirthdayReminderPreset, EventReminder, EventReminderPreset } from "@/app/types";
@@ -4433,48 +4433,35 @@ function EventFormModal({
   // Vor-Dialog: Bei Klick auf Instanz einer wiederkehrenden Serie zuerst Scope wählen.
   if (isSeriesInstance && recurrenceScope === null) {
     return (
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end justify-center"
-        onClick={onClose}
-      >
-        <motion.div
-          initial={{ y: "100%" }}
-          animate={{ y: 0 }}
-          exit={{ y: "100%" }}
-          transition={{ type: "spring", damping: 30, stiffness: 350 }}
-          onClick={(e) => e.stopPropagation()}
-          className="w-full max-w-lg bg-gray-900 rounded-t-3xl border-t border-gray-700 p-6"
-        >
+      <BottomSheet open onClose={onClose} className="max-w-lg mx-auto">
+        <div className="p-6">
           <div className="flex items-center justify-between mb-4">
-            <h2 className="text-lg font-bold">{t('calendar.recurEditPrompt')}</h2>
-            <Button variant="ghost" size="icon" onClick={onClose} aria-label="Schliessen"><X size={20} aria-hidden="true" /></Button>
+            <DialogTitle className="text-lg font-bold">{t('calendar.recurEditPrompt')}</DialogTitle>
+            <Button variant="ghost" size="icon" onClick={onClose} aria-label={t('common.close')}><X size={20} aria-hidden="true" /></Button>
           </div>
           <p className="text-sm text-gray-400 mb-5">{t('calendar.recurEditPromptHint')}</p>
           <div className="flex flex-col gap-2">
             <button
               onClick={() => { setRecurrenceScope('one'); if (instanceDate) setDate(instanceDate); }}
-              className="w-full py-3 rounded-xl bg-gray-800 hover:bg-gray-700 text-white text-sm font-bold transition-colors text-start px-4"
+              className="w-full min-h-[44px] py-3 rounded-xl bg-gray-800 hover:bg-gray-700 text-white text-sm font-bold transition-colors text-start px-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
             >
               {t('calendar.recurScopeOne')}
             </button>
             <button
               onClick={() => { setRecurrenceScope('future'); if (instanceDate) setDate(instanceDate); }}
-              className="w-full py-3 rounded-xl bg-gray-800 hover:bg-gray-700 text-white text-sm font-bold transition-colors text-start px-4"
+              className="w-full min-h-[44px] py-3 rounded-xl bg-gray-800 hover:bg-gray-700 text-white text-sm font-bold transition-colors text-start px-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
             >
               {t('calendar.recurScopeFuture')}
             </button>
             <button
               onClick={() => { setRecurrenceScope('all'); if (initial?.date) setDate(initial.date); }}
-              className="w-full py-3 rounded-xl bg-gray-800 hover:bg-gray-700 text-white text-sm font-bold transition-colors text-start px-4"
+              className="w-full min-h-[44px] py-3 rounded-xl bg-gray-800 hover:bg-gray-700 text-white text-sm font-bold transition-colors text-start px-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
             >
               {t('calendar.recurScopeAll')}
             </button>
           </div>
-        </motion.div>
-      </motion.div>
+        </div>
+      </BottomSheet>
     );
   }
 
@@ -5123,28 +5110,13 @@ function EventFormModal({
   );
 
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end justify-center"
-      onClick={onClose}
+    <FullScreenDialog
+      open
+      onClose={onClose}
+      title={initial && !isDuplicate ? t('calendar.editEvent') : t('calendar.newEvent')}
     >
-      <motion.div
-        initial={{ y: "100%" }}
-        animate={{ y: 0 }}
-        exit={{ y: "100%" }}
-        transition={{ type: "spring", damping: 30, stiffness: 350 }}
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg bg-gray-900 rounded-t-3xl border-t border-gray-700 p-6 max-h-[90vh] overflow-y-auto"
-      >
-        <div className="flex items-center justify-between mb-6">
-          <h2 className="text-lg font-bold">{initial && !isDuplicate ? t('calendar.editEvent') : t('calendar.newEvent')}</h2>
-          <button onClick={onClose} aria-label={t('common.close')} className="p-2 rounded-full hover:bg-gray-800"><X size={20} aria-hidden="true" /></button>
-        </div>
-        {formBody}
-      </motion.div>
-    </motion.div>
+      {formBody}
+    </FullScreenDialog>
   );
 }
 
@@ -7263,7 +7235,7 @@ function ConflictModal({
         exit={{ y: "100%" }}
         transition={{ type: "spring", damping: 30, stiffness: 350 }}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-gray-900 rounded-t-3xl border-t border-gray-700 p-5"
+        className="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-gray-900 rounded-t-3xl border-t border-gray-700 p-5 pb-[calc(1.25rem_+_env(safe-area-inset-bottom))]"
       >
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-base font-bold flex items-center gap-2 text-red-300">
@@ -7491,7 +7463,7 @@ function ProposalFormModal({ defaultDate, defaultStartTime, outbox, onSubmit, on
     >
       <motion.div
         initial={{ y: 40, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 40, opacity: 0 }}
-        className="w-full sm:max-w-md bg-gray-900 border border-pink-500/30 rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden"
+        className="w-full sm:max-w-md bg-gray-900 border border-pink-500/30 rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden pb-[env(safe-area-inset-bottom)] sm:pb-0"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-5 py-4 flex items-center justify-between bg-pink-500/10 border-b border-pink-500/30">
@@ -7620,7 +7592,7 @@ function ProposalsInboxModal({ inbox, onApprove, onDecline, onClose }: Proposals
     >
       <motion.div
         initial={{ y: 40, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 40, opacity: 0 }}
-        className="w-full sm:max-w-lg max-h-[90vh] flex flex-col bg-gray-900 border border-pink-500/30 rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden"
+        className="w-full sm:max-w-lg max-h-[90vh] flex flex-col bg-gray-900 border border-pink-500/30 rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden pb-[env(safe-area-inset-bottom)] sm:pb-0"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-5 py-4 flex items-center justify-between bg-pink-500/10 border-b border-pink-500/30">
