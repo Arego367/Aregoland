@@ -292,6 +292,17 @@ interface Conn {
   /** WebRTC-Rolle dieses Handshakes — der Initiator baut die X3DH-Session aus
    *  dem live empfangenen Peer-Bundle auf (379e). */
   isInitiator?: boolean;
+  /** Anruf-Schnellstart: laufendes Frühladen der persistierten Signal-Session
+   *  (ensureSignalSessionLoaded) — In-flight-Dedup, damit parallele Aufrufer
+   *  (boot, call_relay, sendCallSignal) nur EINE Store-Abfrage auslösen. */
+  sessionLoad?: Promise<void>;
+  /** Anruf-Schnellstart: Zeitstempel des letzten Store-Lookups OHNE Treffer.
+   *  Kurzer Negativ-Cache — der 400-ms-Flush-Retry des CallManagers würde für
+   *  ein session-loses Fan-out-Ziel sonst die ganze Klingelphase lang IndexedDB
+   *  abfragen. Eine WÄHREND der Conn frisch etablierte Session setzt
+   *  c.signalSession direkt (id-Handshake/decryptForConn) — der Cache bremst
+   *  nur den Store-Lookup, nie die Konvergenz. */
+  sessionLoadMissAt?: number;
 }
 
 // ── Manager ──────────────────────────────────────────────────────────────────
@@ -1158,6 +1169,58 @@ export class P2PManager {
   }
 
   /**
+   * Anruf-Schnellstart: Die bereits ID-geprüfte, persistierte Signal-Session
+   * SOFORT aus dem Store in die Conn laden — nicht erst in startWebRTC (550y),
+   * das erst nach peer_joined läuft. Damit sind Anruf-Signale über den
+   * call_relay-Notweg zustellbar, sobald nur der Pair-Room-WS steht: Der ganze
+   * WebRTC-DataChannel-Aufbau (SDP/ICE/TURN + id-Handshake-Konvergenz) fällt
+   * aus dem kritischen Anruf-Pfad. Lädt NUR eine BESTEHENDE Session — eine
+   * neue X3DH baut weiterhin allein der Initiator in startWebRTC bzw. der
+   * id-Handshake (Sicherheit unverändert, 454cn bleibt fail-closed).
+   * Idempotent; parallele Aufrufer teilen sich über c.sessionLoad eine Abfrage.
+   */
+  private ensureSignalSessionLoaded(c: Conn): Promise<void> {
+    if (c.signalSession || !this.signalStore) return Promise.resolve();
+    // Negativ-Cache: Der letzte Lookup fand nichts → nicht bei jedem 400-ms-
+    // Flush-Retry erneut IndexedDB anfragen (session-loses Fan-out-Ziel).
+    if (c.sessionLoadMissAt && Date.now() - c.sessionLoadMissAt < 3_000) return Promise.resolve();
+    if (!c.sessionLoad) {
+      const peer = this.peerForRoom(c.roomId);
+      if (!peer) return Promise.resolve();
+      c.sessionLoad = (async () => {
+        try {
+          const { hasSignalSession, getSessionCipher } = await import('@/app/lib/signal/session-manager');
+          if (!c.signalSession && !c.destroyed && (await hasSignalSession(this.signalStore!, peer))) {
+            c.signalSession = getSessionCipher(this.signalStore!, peer);
+            console.debug(`[P2P] Signal-Session früh aus Store geladen (${c.roomId})`);
+          }
+          if (!c.signalSession) c.sessionLoadMissAt = Date.now();
+        } catch {
+          // Kein Store-Treffer/Fehler → id-Handshake/X3DH übernimmt wie bisher.
+          c.sessionLoadMissAt = Date.now();
+        } finally {
+          c.sessionLoad = undefined;
+        }
+      })();
+    }
+    return c.sessionLoad;
+  }
+
+  /**
+   * Anruf-Schnellstart: true, wenn Anruf-Signale JETZT zustellbar sind — über
+   * den offenen DataChannel ODER den call_relay-Notweg (Pair-Room-WS offen) —
+   * und die geprüfte Signal-Session steht (454cn: nie über ECDH). Grundlage für
+   * den sofortigen Anruf-Start im ChatScreen (pickReadyTargetRoom), ohne auf
+   * den vollen DataChannel-Aufbau der Gegenseite zu warten.
+   */
+  isCallPathReady(roomId: string): boolean {
+    const c = this.conns.get(roomId);
+    if (!c || !c.signalSession) return false;
+    if (c.ws?.readyState === WebSocket.OPEN) return true;
+    return !!c.channel && c.channel.readyState === 'open';
+  }
+
+  /**
    * 454az/454cn — Chat fail-closed (analog zum Anruf-fail-closed 454g): Eine
    * 1:1-Nachricht darf NICHT über eine ungeprüfte ('unprotected' / reine ECDH-
    * Leitung) oder 'changed' (Schlüsselwechsel der Gegenseite, möglicher Angriff)
@@ -1612,6 +1675,9 @@ export class P2PManager {
     const c = this.conns.get(roomId);
     if (!c) return false;
     if (!signal.nonce) signal.nonce = genCallSignalNonce();
+    // Anruf-Schnellstart: fehlt die In-Memory-Session noch (frische Conn, WebRTC
+    // lief nie), die persistierte Session nachladen, statt das Signal zu blocken.
+    if (!c.signalSession) await this.ensureSignalSessionLoaded(c);
     const transport: 'signal' | 'ecdh' | null =
       c.signalSession ? 'signal' : (c.sessionKey ? 'ecdh' : null);
     if (!transport) {
@@ -2067,6 +2133,10 @@ export class P2PManager {
 
     try {
       c.bootAt = performance.now();
+      // Anruf-Schnellstart: persistierte Signal-Session parallel zum WS-Aufbau
+      // laden — ein per call_relay eintreffendes Offer ist dann ab dem ersten
+      // Join entschlüsselbar, ohne den WebRTC-/id-Handshake abzuwarten.
+      void this.ensureSignalSessionLoaded(c);
       const ws = new WebSocket(SIGNALING_URL);
       c.ws = ws;
 
@@ -2171,6 +2241,9 @@ export class P2PManager {
         // nur den unlesbaren Block weitergereicht. Mit der Pair-Session entsiegeln
         // und — wie der DataChannel-Weg — über processIdFrame verarbeiten.
         if (msg.type === 'id_relay') {
+          // Anruf-Schnellstart: Session ggf. on-demand aus dem Store laden,
+          // statt das Relay-Paket im Kaltstart-Fenster still zu verwerfen.
+          if (!c.sessionKey && !c.signalSession) await this.ensureSignalSessionLoaded(c);
           if (!c.sessionKey && !c.signalSession) return;
           try {
             const { text, innerMsg } = await this.decryptForConn(c, String(msg.payload ?? ''));
@@ -2184,6 +2257,10 @@ export class P2PManager {
         // Pair-Session entsiegeln und — wie der DataChannel-Weg — an den Anruf-
         // Handler geben. Dedup per Nonce verhindert Doppel-Verarbeitung.
         if (msg.type === 'call_relay') {
+          // Anruf-Schnellstart: Beim Kaltstart trifft das (vom Anrufer alle 2 s
+          // wiederholte) Offer oft ein, BEVOR die WebRTC-Schicht die Session
+          // geladen hätte — on-demand aus dem Store laden statt verwerfen.
+          if (!c.sessionKey && !c.signalSession) await this.ensureSignalSessionLoaded(c);
           if (!c.sessionKey && !c.signalSession) return;
           try {
             const { text, innerMsg } = await this.decryptForConn(c, String(msg.payload ?? ''));
@@ -2290,19 +2367,16 @@ export class P2PManager {
     // Session einzig aus der eingehenden PreKeyWhisperMessage ab).
     c.isInitiator = isInitiator;
     const peerDeviceId = this.peerForRoom(c.roomId);
-    if (this.signalStore && peerDeviceId && !c.signalSession) {
+    // Bestehende Session wiederverwenden — gemeinsamer Pfad mit dem Anruf-
+    // Schnellstart-Frühladen (boot/call_relay), i.d.R. hier schon ein No-Op.
+    if (!c.signalSession) await this.ensureSignalSessionLoaded(c);
+    if (this.signalStore && peerDeviceId && !c.signalSession && isInitiator) {
       try {
-        const { hasSignalSession, getSessionCipher, establishSession } =
-          await import('@/app/lib/signal/session-manager');
-        if (await hasSignalSession(this.signalStore, peerDeviceId)) {
-          c.signalSession = getSessionCipher(this.signalStore, peerDeviceId);
-          console.debug(`[P2P] Signal-Session aus Store wiederverwendet (${c.roomId}, initiator=${isInitiator})`);
-        } else if (isInitiator) {
-          const session = await establishSession(this.signalStore, peerDeviceId);
-          if (session) {
-            c.signalSession = session;
-            console.debug(`[P2P] Signal-Session als Initiator aus gelerntem Bundle aufgebaut (${c.roomId})`);
-          }
+        const { establishSession } = await import('@/app/lib/signal/session-manager');
+        const session = await establishSession(this.signalStore, peerDeviceId);
+        if (session) {
+          c.signalSession = session;
+          console.debug(`[P2P] Signal-Session als Initiator aus gelerntem Bundle aufgebaut (${c.roomId})`);
         }
       } catch {
         // X3DH fehlgeschlagen → Fallback auf ECDH (bzw. später via Handshake-Bundle)

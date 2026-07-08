@@ -105,6 +105,11 @@ export class CallManager {
   // Klingeln. Dieselbe Objekt-Referenz behält ihren beim ersten Senden gesetzten
   // Nonce, sodass jede Wiederholung als Doppelgänger desselben Offers erkennbar ist.
   private offerSignal: CallSignal | null = null;
+  // Anruf-Schnellstart — im Klingeln getrickelte EIGENE ICE-Kandidaten (Anrufer).
+  // Der Notweg-Relay puffert nichts: Joint der Angerufene den Signaling-Room erst
+  // nach dem Kaltstart, sind früher relayte Kandidaten verpufft. Sie werden darum
+  // mit dem Offer wiederholt (feste Nonces → Empfänger-Dedup verwirft Doppel).
+  private ringingIce: CallSignal[] = [];
   private resendTimer: ReturnType<typeof setInterval> | null = null;
   private localDeviceId: string | null = null;
   private peerDeviceId: string | null = null;
@@ -311,6 +316,7 @@ export class CallManager {
       console.log('[CallManager] Glare-Resolution: Wir sind Callee (hoehere ID), eigenen Call abbrechen');
       this.clearRingTimeout();
       this.clearOfferResend(); // 538af — eigener Offer entfällt, keine Wiederholung
+      this.ringingIce = [];
       this.clearOutgoing();
       this.media.cleanup();
       this.pc?.close();
@@ -578,8 +584,13 @@ export class CallManager {
     this.clearOfferResend();
     this.resendTimer = setInterval(() => {
       if (this.state !== 'ringing' || !this.offerSignal) { this.clearOfferResend(); return; }
-      if (this.outgoing.includes(this.offerSignal)) return; // wartet noch → kein Doppel
-      this.enqueueSignal(this.offerSignal);
+      if (!this.outgoing.includes(this.offerSignal)) this.enqueueSignal(this.offerSignal);
+      // Anruf-Schnellstart: die im Klingeln getrickelten Kandidaten mitwiederholen —
+      // ein erst später joinender Angerufener bekäme sonst nie die Anrufer-Kandidaten
+      // (der Relay puffert nichts). Feste Nonces → Doppel verwirft der Empfänger.
+      for (const ice of this.ringingIce) {
+        if (!this.outgoing.includes(ice)) this.enqueueSignal(ice);
+      }
     }, OFFER_RESEND_INTERVAL_MS);
   }
 
@@ -659,12 +670,16 @@ export class CallManager {
           logCallDiag('ICE-Kandidat (lokal)', `${candidate.type} ${candidate.protocol}`);
         }
         localCandidateCount++;
-        this.enqueueSignal({
+        const iceSignal: CallSignal = {
           _t: 'call',
           action: 'ice',
           callType: this.type,
           candidate: candidate.toJSON(),
-        });
+        };
+        // Anruf-Schnellstart: Kandidaten aus der Klingel-Phase fürs Offer-Resend
+        // vormerken (nur der Anrufer klingelt — der Angerufene ist nie 'ringing').
+        if (this.state === 'ringing') this.ringingIce.push(iceSignal);
+        this.enqueueSignal(iceSignal);
       }
     };
 
@@ -780,6 +795,7 @@ export class CallManager {
     this.clearReconnect();
     this.clearOfferResend(); // 538af
     this.offerSignal = null;
+    this.ringingIce = [];
     this.clearOutgoing();
     this.isCaller = false;
     this.remoteAcceptedAt = null; // 666

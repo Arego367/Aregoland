@@ -812,4 +812,66 @@ test.describe('Anruf 1:1 über echten Signaling-Server (zwei Kontexte)', () => {
       await callee.ctx.close();
     }
   });
+
+  /**
+   * Anruf-Schnellstart — der Anruf hängt nicht mehr am DataChannel-Aufbau.
+   * (a) Session-Frühladen: Ein frisch verbundener Anrufer hat die geprüfte
+   *     Signal-Linie SOFORT aus dem persistierten Store — auch wenn die
+   *     Gegenseite offline ist und nie ein peer_joined/startWebRTC lief.
+   *     Vorher wurde die Session erst in startWebRTC geladen: ohne Peer blieb
+   *     getCallChannelSecurity null und sendCallSignal blockte den Offer —
+   *     der Anrufer konnte gar nicht erst losklingeln.
+   * (b) Der Anrufer klingelt ins Leere los; Offer + Klingel-ICE wiederholen
+   *     sich alle 2 s über den call_relay (der Server puffert nichts). Joint
+   *     der Angerufene erst SPÄTER (Kaltstart am gesperrten Gerät), trifft ihn
+   *     das nächste wiederholte Offer direkt nach seinem WS-Join — sein eigenes
+   *     Session-Frühladen entsiegelt es, der Anruf verbindet in Sekunden statt
+   *     nach der vollen Aufwach-Kette (WebRTC-Aushandlung + id-Handshake).
+   */
+  test('Anruf-Schnellstart: Anrufer startet ohne Gegenseite (Session-Frühladen), spät joinender Angerufener verbindet', async ({ browser }) => {
+    const caller = await createParticipant(browser, 'Anrufer');
+    const callee = await createParticipant(browser, 'Angerufener');
+    const room = [caller.deviceId, callee.deviceId].sort().join(':');
+    await connectParticipant(caller, callee.deviceId, room, true, [{ deviceId: callee.deviceId, displayName: 'Angerufener' }]);
+    await connectParticipant(callee, caller.deviceId, room, true, [{ deviceId: caller.deviceId, displayName: 'Anrufer' }]);
+
+    try {
+      // 1. Regulär konvergieren — die X3DH-Session landet persistent im Store beider.
+      expect(await waitP2PConnected(caller.page, 25_000), 'Vorlauf: Anrufer-P2P verbindet').toBe(true);
+      expect(await waitP2PConnected(callee.page, 25_000), 'Vorlauf: Angerufener-P2P verbindet').toBe(true);
+      expect(await waitSignalReady(caller.page, 20_000), 'Vorlauf: Anrufer konvergiert (Store gefüllt)').toBe(true);
+      expect(await waitSignalReady(callee.page, 20_000), 'Vorlauf: Angerufener konvergiert (Store gefüllt)').toBe(true);
+
+      // 2. Beide Geräte „aus": alle Verbindungen weg (In-Memory-Sessions weg).
+      await caller.page.evaluate(() => { (window as any).__p2p.disconnectAll(); });
+      await callee.page.evaluate(() => { (window as any).__p2p.disconnectAll(); });
+      await sleep(500);
+
+      // 3. NUR der Anrufer kommt zurück (frischer Manager, leere In-Memory-Session).
+      //    Die Gegenseite bleibt offline → es gibt KEIN peer_joined, KEIN startWebRTC.
+      await connectParticipant(caller, callee.deviceId, room, true, [{ deviceId: callee.deviceId, displayName: 'Angerufener' }]);
+
+      // KERN (a): Signal-Linie steht allein durchs Frühladen aus dem Store —
+      // ohne Peer, ohne DataChannel, ohne id-Handshake.
+      expect(await waitSignalReady(caller.page, 10_000), 'Anrufer: Signal-Linie ohne Gegenseite (Frühladen aus dem Store)').toBe(true);
+
+      // 4. Anruf startet ins Leere — Offer + Klingel-ICE wiederholen sich via Relay.
+      await startCall(caller.page, 'audio');
+      expect(await waitForState(caller.page, 'ringing', 5_000), 'Anrufer klingelt sofort los').toBe(true);
+      await sleep(3_000); // mindestens ein Offer-Resend-Intervall verstreichen lassen
+
+      // 5. JETZT kommt der Angerufene „kalt" online (frischer Manager, Store trägt).
+      await connectParticipant(callee, caller.deviceId, room, true, [{ deviceId: caller.deviceId, displayName: 'Anrufer' }]);
+
+      // KERN (b): das wiederholte Relay-Offer trifft den Spät-Joiner → Klingeln,
+      // Annehmen, beidseitig aktiv — ohne die volle Aufwach-Kette abzuwarten.
+      expect(await waitForState(callee.page, 'incoming', 12_000), 'Spät joinender Angerufener bekommt das wiederholte Offer').toBe(true);
+      expect(await acceptCall(callee.page, 12_000), 'Annehmen greift').toBe(true);
+      expect(await waitForState(caller.page, 'active', 30_000), 'Anrufer aktiv').toBe(true);
+      expect(await waitForState(callee.page, 'active', 30_000), 'Angerufener aktiv').toBe(true);
+    } finally {
+      await caller.ctx.close();
+      await callee.ctx.close();
+    }
+  });
 });

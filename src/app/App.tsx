@@ -156,8 +156,15 @@ import { useMlsCommitReceiver } from "@/app/hooks/use-mls-commit-receiver";
 const NATIVE_ACCEPT_TTL_MS = 120_000;
 // 666k: Abstand der wiederholten „ich komme"-Meldungen (Annahme-Push + Nudge),
 // solange das Offer noch fehlt. Muss unter dem 30-s-Klingelfenster liegen, damit
-// jede Verlängerung den Anrufer rechtzeitig erreicht.
-const NATIVE_ACCEPT_RETRY_MS = 15_000;
+// jede Verlängerung den Anrufer rechtzeitig erreicht. Seit dem Anruf-Schnellstart
+// (Offer über den call_relay-Notweg, sobald WS + persistierte Signal-Session
+// stehen) ist das nur noch das Sicherheitsnetz für den Ausnahmefall, darum von
+// 15 s auf 10 s gestrafft — aber NICHT enger: jeder Nudge probt den Socket mit
+// der scharfen 2-s-Pong-Frist (CALL_WAKE_PONG_TIMEOUT_MS), und unter Kaltstart-
+// CPU-Druck kann die einen GESUNDEN Socket fälschlich killen; ein zu enger Takt
+// (5 s) hielte den kill→reconnect-Zyklus am Laufen, statt dem frischen Socket
+// Zeit zum Joinen zu geben (genau das 654-Sturm-Muster).
+const NATIVE_ACCEPT_RETRY_MS = 10_000;
 
 export default function App() {
   const [currentScreen, setCurrentScreen] = useState<"dashboard" | "profile" | "qrcode" | "settings" | "help" | "childProfile" | "menschen" | "spaces" | "discover" | "world" | "kreis" | "chatConversation" | "groupProfile" | "cloud" | "calendar" | "weather" | "money">("dashboard");
@@ -1906,6 +1913,10 @@ export default function App() {
           // 635 (Schicht 3): P2P-Status JEDER Pair-Room (nicht nur der aktiven) —
           // so startet der Anruf, sobald irgendein aufgelöstes Geräte-Ziel verbindet.
           getRoomP2PStatus={(roomId) => p2pStatuses[roomId]?.status ?? 'disconnected'}
+          // Anruf-Schnellstart: Anruf-Signale sind zustellbar (Signal-Session +
+          // Relay-Notweg/DataChannel) — der Anruf startet, ohne den vollen
+          // DataChannel-Aufbau der Gegenseite abzuwarten.
+          isCallPathReady={(roomId) => manager.isCallPathReady(roomId)}
           registerCallSignalHandler={registerCallSignalHandlerCb}
           unregisterCallSignalHandler={unregisterCallSignalHandlerCb}
           setActiveCallRooms={setActiveCallRoomsCb}

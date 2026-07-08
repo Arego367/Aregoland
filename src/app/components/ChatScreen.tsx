@@ -116,6 +116,14 @@ interface ChatScreenProps {
    * verbindende Ziel-Room zu hängen statt an das eine eingefrorene Haupt-Gerät.
    */
   getRoomP2PStatus?: (roomId: string) => P2PStatus;
+  /**
+   * Anruf-Schnellstart: true, sobald Anruf-Signale zu dieser Room JETZT
+   * zustellbar sind — geprüfte Signal-Session plus offener Pair-Room-WS
+   * (call_relay-Notweg) ODER offener DataChannel. Der Anruf startet damit
+   * sofort, ohne den vollen DataChannel-Aufbau der Gegenseite abzuwarten
+   * (P2PManager.isCallPathReady).
+   */
+  isCallPathReady?: (roomId: string) => boolean;
   onChatCleared?: () => void;
   /** 1021s: Wenn gesetzt, springt der Chat beim Öffnen zur Nachricht und hebt sie kurz hervor. */
   deepLinkMessageId?: string | null;
@@ -320,6 +328,7 @@ export default function ChatScreen({
   setActiveCallRooms,
   getCallChannelSecurity,
   getRoomP2PStatus,
+  isCallPathReady,
   onChatCleared,
   deepLinkMessageId,
   onDeepLinkConsumed,
@@ -655,13 +664,22 @@ export default function ChatScreen({
     const targets = resolveCallTargets(identity.deviceId, chatId);
     let fallback: string | null = null;
     for (const tgt of targets) {
-      if (roomStatus(tgt.roomId) === 'connected' && getCallChannelSecurity?.(tgt.roomId) === 'signal') {
+      // Anruf-Schnellstart: bereit, sobald Anruf-Signale ZUSTELLBAR sind —
+      // geprüfte Signal-Session + call_relay-Notweg (WS) oder DataChannel.
+      // Der Anrufer wartet damit NICHT mehr auf den vollen DataChannel-Aufbau
+      // des (evtl. kalt startenden) Gegenüber-Geräts; das Offer wiederholt sich
+      // alle 2 s über den Relay, bis die Gegenseite den Signaling-Room joint.
+      // Ohne die Prop (ältere Einbettung) gilt das bisherige Kriterium.
+      const ready = isCallPathReady
+        ? isCallPathReady(tgt.roomId)
+        : (roomStatus(tgt.roomId) === 'connected' && getCallChannelSecurity?.(tgt.roomId) === 'signal');
+      if (ready) {
         if (tgt.isKnown) return tgt.roomId; // bekanntes/Haupt-Gerät bevorzugt
         if (!fallback) fallback = tgt.roomId;
       }
     }
     return fallback;
-  }, [isGroup, chatId, roomId, roomStatus, getCallChannelSecurity]);
+  }, [isGroup, chatId, roomId, roomStatus, getCallChannelSecurity, isCallPathReady]);
 
   const startCall = useCallback(async (type: CallType) => {
     if (chatLockReason) {
@@ -918,6 +936,12 @@ export default function ChatScreen({
   // springt an sobald p2pStatus sich ändert.
   const pendingCallTypeRef = useRef<CallType | null>(null);
   const pendingCallTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Anruf-Schnellstart: Kurz-Poll während der Wähl-Phase. Das Session-Frühladen
+  // und der WS-Join der gewärmten Ziel-Rooms sind schnelle, aber stille Vorgänge
+  // (kein 'connected'-Ereignis — der DataChannel steht ja bewusst noch nicht).
+  // Der Poll prüft darum eng getaktet, ob der Relay-Pfad sendbar ist, und startet
+  // den vorgemerkten Anruf. Läuft NUR solange ein Anruf vorgemerkt ist.
+  const pendingCallPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   // 635 (Schicht 1): tryFlushPendingCall ist später definiert; initiateCall pokt es
   // über diesen Ref, nachdem die server-aufgelösten Verwalter-Geräte gewärmt sind
   // (falls eines davon schon verbunden ist und kein neues 'connected' mehr feuert).
@@ -942,6 +966,10 @@ export default function ChatScreen({
     if (pendingCallTimerRef.current) {
       clearTimeout(pendingCallTimerRef.current);
       pendingCallTimerRef.current = null;
+    }
+    if (pendingCallPollRef.current) {
+      clearInterval(pendingCallPollRef.current);
+      pendingCallPollRef.current = null;
     }
   }, []);
 
@@ -1061,6 +1089,10 @@ export default function ChatScreen({
     // reiner Online-Verbindung — eine kalt gestartete App braucht für Push →
     // Aufwachen → Reconnect ein paar Sekunden.
     pendingCallTypeRef.current = type;
+    // Anruf-Schnellstart: eng getaktet prüfen, ob der Relay-Pfad der gewärmten
+    // Ziel-Rooms sendbar ist (Session-Frühladen + WS-Join sind still — s. Ref).
+    if (pendingCallPollRef.current) clearInterval(pendingCallPollRef.current);
+    pendingCallPollRef.current = setInterval(() => tryFlushPendingCallRef.current?.(), 300);
     if (pendingCallTimerRef.current) clearTimeout(pendingCallTimerRef.current);
     pendingCallTimerRef.current = setTimeout(() => {
       if (pendingCallTypeRef.current) {
