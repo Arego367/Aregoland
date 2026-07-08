@@ -56,6 +56,12 @@ type ErrorCb = (err: unknown, phase: 'start' | 'accept') => void;
 // ── Konstanten ──────────────────────────────────────────────────────────────
 
 export const RING_TIMEOUT_MS = 30_000;
+// 666 — Warte-Deckel des Anrufers, wenn der Angerufene ANGENOMMEN hat, seine
+// Leitung aber noch aufbaut (Annehmen am gesperrten/geschlossenen Gerät:
+// App-Kaltstart + Reconnect + Signal-Konvergenz). Jedes callaccept-Signal
+// startet das Klingelfenster neu, aber höchstens bis zu diesem Deckel ab dem
+// ersten Signal — danach läuft das normale Ring-Timeout aus.
+export const RING_ACCEPT_MAX_TOTAL_MS = 120_000;
 // 454d — Verbindungsaufbau-Watchdog: So lange warten wir nach dem SDP-Austausch
 // auf das echte 'connected', bevor der Aufbau als gescheitert gilt. Schützt vor
 // einem ewigen Hängen in 'connecting', falls ICE/DTLS nie zustande kommt.
@@ -111,10 +117,12 @@ export class CallManager {
   // stößt bei einem Verbindungsabbruch den ICE-Neustart an — so kann es keine
   // gleichzeitigen Neustarts beider Seiten (Glare) geben.
   private isCaller = false;
-  // 666 — true, sobald das Klingelfenster wegen eines callaccept-Signals des
-  // Angerufenen EINMAL verlängert wurde. Verhindert, dass wiederholte/gefälschte
-  // Signale das Klingeln endlos strecken.
-  private ringExtendedByAccept = false;
+  // 666 — Zeitpunkt des ERSTEN callaccept-Signals des Angerufenen. Ab da wird
+  // das Klingelfenster bei jedem weiteren Signal neu gestartet (der Angerufene
+  // wiederholt es, solange er auf sein Offer wartet), aber höchstens bis
+  // RING_ACCEPT_MAX_TOTAL_MS nach dem ersten Signal — gefälschte/wiederholte
+  // Signale können das Klingeln also nicht endlos strecken.
+  private remoteAcceptedAt: number | null = null;
   private stateChangeCb: StateChangeCb | null = null;
   private streamsChangeCb: StreamsChangeCb | null = null;
   private errorCb: ErrorCb | null = null;
@@ -603,15 +611,22 @@ export class CallManager {
   /**
    * 666 — Der Angerufene meldet per Server-Signal (callaccept, P2P-unabhängig):
    * „Ich habe ANGENOMMEN, meine Leitung steht gleich." Das passiert beim Annehmen
-   * am gesperrten Gerät: die aufgetaute WebView braucht für Reconnect + Signal-
-   * Konvergenz mehrere Sekunden — oft mehr, als das 30-s-Klingelfenster noch
-   * hergibt. Wir starten den Ring-Timeout EINMAL neu (30 s ab jetzt); die
-   * Offer-Wiederholung (538af) läuft im 'ringing' ohnehin weiter und trägt das
-   * Offer durch, sobald die Leitung des Angerufenen steht.
+   * am gesperrten/geschlossenen Gerät: App-Kaltstart + Reconnect + Signal-
+   * Konvergenz brauchen zusammen oft deutlich mehr als das 30-s-Klingelfenster.
+   * Der Anrufer WARTET deshalb, solange der Angerufene „ich komme" meldet: jedes
+   * Signal startet den Ring-Timeout neu (der Angerufene wiederholt es, bis sein
+   * Offer da ist), gedeckelt auf RING_ACCEPT_MAX_TOTAL_MS ab dem ersten Signal.
+   * Die Offer-Wiederholung (538af) läuft im 'ringing' ohnehin weiter und trägt
+   * das Offer durch, sobald die Leitung des Angerufenen steht.
    */
   noteRemoteAcceptPending(): void {
-    if (this.state !== 'ringing' || this.ringExtendedByAccept) return;
-    this.ringExtendedByAccept = true;
+    if (this.state !== 'ringing') return;
+    const now = Date.now();
+    if (this.remoteAcceptedAt === null) this.remoteAcceptedAt = now;
+    if (now - this.remoteAcceptedAt > RING_ACCEPT_MAX_TOTAL_MS) {
+      logCallDiag('Angenommen-Signal (Server) — Warte-Deckel erreicht, keine weitere Verlängerung');
+      return;
+    }
     logCallDiag('Angenommen-Signal (Server) — Klingelfenster verlängert', 'Angerufener baut Leitung auf');
     this.startRingTimeout();
   }
@@ -767,7 +782,7 @@ export class CallManager {
     this.offerSignal = null;
     this.clearOutgoing();
     this.isCaller = false;
-    this.ringExtendedByAccept = false; // 666
+    this.remoteAcceptedAt = null; // 666
 
     // 568 — Echo-Pre-Arm zurücknehmen: die beim Anruf-Start gesetzte native Telefonat-
     // Route wieder freigeben, damit der Telefonat-Modus nicht über den Anruf hinaus klebt

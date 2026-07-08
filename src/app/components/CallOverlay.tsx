@@ -46,6 +46,13 @@ interface CallOverlayProps {
    * Gilt nur fuer den 'incoming'-Zustand; der Rufton beim Anrufen ist immer hoerbar.
    */
   soundEnabled?: boolean;
+  /**
+   * 666k: Der Angerufene hat ANGENOMMEN, seine Leitung baut noch auf (Annehmen am
+   * gesperrten/geschlossenen Gerät). Zeigt im 'dialing'/'ringing' „Angenommen —
+   * Verbindung wird hergestellt" statt des Klingel-Texts, damit der Anrufer
+   * dranbleibt statt aufzulegen.
+   */
+  remoteAcceptPending?: boolean;
 }
 
 // ── Control-Button ──────────────────────────────────────────────────────────
@@ -219,6 +226,7 @@ export default function CallOverlay({
   onAccept, onReject, onHangup, localStream, remoteStream,
   cameraUnavailable, onAddParticipant,
   recording, recordingActions, soundEnabled = true,
+  remoteAcceptPending = false,
 }: CallOverlayProps) {
   const { t } = useTranslation();
   // 454cn: Keine Anruf-Sicherheits-Anzeige mehr (alle Konten). Die Leitung ist
@@ -554,8 +562,8 @@ export default function CallOverlay({
           </div>
           <h2 className="text-2xl font-bold text-white">{contactName}</h2>
           <p className="text-gray-400 text-sm">
-            {callState === 'dialing' && t('call.dialing')}
-            {callState === 'ringing' && t('call.ringing')}
+            {callState === 'dialing' && t(remoteAcceptPending ? 'call.acceptedConnecting' : 'call.dialing')}
+            {callState === 'ringing' && t(remoteAcceptPending ? 'call.acceptedConnecting' : 'call.ringing')}
             {callState === 'incoming' && (callType === 'video' ? t('call.incomingVideo') : t('call.incomingAudio'))}
             {callState === 'connecting' && t('call.connecting')}
             {callState === 'active' && formatTime(elapsed)}

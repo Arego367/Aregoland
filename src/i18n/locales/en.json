@@ -2149,6 +2149,7 @@
     "noCamera": "No Camera",
     "cameraUnavailable": "Camera unavailable — audio only",
     "ringing": "Ringing...",
+    "acceptedConnecting": "Accepted — connecting …",
     "incomingVideo": "Incoming Video Call",
     "incomingAudio": "Incoming Call",
     "connecting": "Connecting...",

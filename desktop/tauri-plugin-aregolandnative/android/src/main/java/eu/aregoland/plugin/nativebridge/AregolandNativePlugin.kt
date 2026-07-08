@@ -232,9 +232,13 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
     private var callEventSeq = 0L
     private data class PendingCallEvent(val event: String, val data: JSObject, val at: Long)
     private val pendingCallEvents = ArrayList<PendingCallEvent>()
-    // Etwas über dem Ring-Timeout (RING_TIMEOUT_MS 30s) + Verbindungs-Karenz: ein
-    // Anruf-Event älter als das ist sicher überholt und wird nicht mehr nachgereicht.
-    private val callEventTtlMs = 40_000L
+    // 666k: Deckt die volle Warte-Kette ab — der Anrufer wartet bei gemeldetem
+    // „Angenommen" bis zu 120s (RING_ACCEPT_MAX_TOTAL_MS im CallManager), und die
+    // WebView lädt ihr Frontend remote (Kaltstart kann auf langsamem Netz deutlich
+    // dauern). Ein natives „Annehmen" muss diese ganze Spanne überleben, sonst wird
+    // es vor dem ersten drainPendingCallEvents weggeräumt und der Nutzer muss im
+    // Banner ein zweites Mal annehmen. Älter als das ist ein Anruf sicher vorbei.
+    private val callEventTtlMs = 120_000L
 
     /** Überholte Anruf-Events verwerfen (muss unter callEventLock laufen). */
     private fun pruneStaleCallEvents(now: Long) {
@@ -1179,14 +1183,17 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
         lockCallOverlay = cover
         container.addView(cover)
         val timeout = Runnable {
-            // 568: native Diagnose — die „Verbindung wird aufgebaut"-Abdeckung lief 45s
-            // ab, OHNE dass die WebView je „webview:call-screen-visible" meldete: der Anruf
+            // 568: native Diagnose — die „Verbindung wird aufgebaut"-Abdeckung lief ab,
+            // OHNE dass die WebView je „webview:call-screen-visible" meldete: der Anruf
             // wurde am Sperrbildschirm angenommen, kam aber nie zustande.
-            CallDiagStore.log(activity.applicationContext, "lock:connect-timeout (45s)", null)
+            // 666k: 90s statt 45s — der Anrufer wartet bei gemeldetem „Angenommen" bis
+            // zu 120s; die alte 45s-Frist stoppte den Vordergrunddienst und schickte die
+            // App in den Hintergrund, während der Aufbau noch lief (Abbruch mittendrin).
+            CallDiagStore.log(activity.applicationContext, "lock:connect-timeout (90s)", null)
             relockAfterCall()
         }
         lockCallTimeout = timeout
-        mainHandler.postDelayed(timeout, 45_000L)
+        mainHandler.postDelayed(timeout, 90_000L)
     }
 
     private fun buildConnectingCover(): View {

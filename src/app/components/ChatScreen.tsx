@@ -24,7 +24,7 @@ import Button from "./Button";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import type { P2PStatus, CallSignal } from "@/app/lib/p2p-manager";
 import CallOverlay from './CallOverlay';
-import { type CallState, type CallType } from '@/app/lib/call-manager';
+import { type CallState, type CallType, RING_ACCEPT_MAX_TOTAL_MS } from '@/app/lib/call-manager';
 import { CallOrchestrator } from '@/app/lib/call-orchestrator';
 import { resolveCallTargets } from '@/app/lib/call-targets';
 import { resolveGuardianTargets } from '@/app/lib/signal/guardian-targets';
@@ -606,6 +606,9 @@ export default function ChatScreen({
     cm.onStateChange((state, type) => {
       setCallState(state === 'ended' ? 'idle' : state);
       setCallType(type);
+      // 666k: „Angenommen — verbindet"-Hinweis nur während Wählen/Klingeln;
+      // sobald der Anruf echt verbindet (oder endet), zurücksetzen.
+      if (state !== 'ringing') setRemoteAcceptPending(false);
     });
     cm.onStreamsChange((local, remote, camUnavail) => {
       setLocalStream(local);
@@ -920,14 +923,22 @@ export default function ChatScreen({
   // (falls eines davon schon verbunden ist und kein neues 'connected' mehr feuert).
   const tryFlushPendingCallRef = useRef<(() => void) | null>(null);
 
-  // 666: true, sobald der Wähl-Timer wegen eines callaccept-Signals EINMAL
-  // verlängert wurde (Pendant zum ringExtendedByAccept-Guard im CallManager) —
-  // wiederholte/fremde Signale strecken die Wähl-Phase nicht endlos.
-  const acceptExtendedDialingRef = useRef(false);
+  // 666k: Zeitpunkt des ERSTEN callaccept-Signals des Angerufenen. Jedes weitere
+  // Signal verlängert den Wähl-Timer erneut (der Angerufene wiederholt es,
+  // solange seine Leitung noch aufbaut), gedeckelt auf RING_ACCEPT_MAX_TOTAL_MS
+  // ab dem ersten Signal (Pendant zum Warte-Deckel im CallManager) — fremde/
+  // wiederholte Signale strecken die Wähl-Phase also nicht endlos.
+  const acceptFirstSignalAtRef = useRef<number | null>(null);
+  // 666k: Anrufer-Feedback „Angenommen — Verbindung wird hergestellt": der
+  // Angerufene HAT angenommen, seine Leitung baut noch auf. Ohne dieses Signal
+  // hört der Anrufer nur Klingeln und legt auf, bevor die Aufwach-Kette des
+  // gesperrten/geschlossenen Geräts durch ist.
+  const [remoteAcceptPending, setRemoteAcceptPending] = useState(false);
 
   const clearPendingCall = useCallback(() => {
     pendingCallTypeRef.current = null;
-    acceptExtendedDialingRef.current = false;
+    acceptFirstSignalAtRef.current = null;
+    setRemoteAcceptPending(false);
     if (pendingCallTimerRef.current) {
       clearTimeout(pendingCallTimerRef.current);
       pendingCallTimerRef.current = null;
@@ -1110,18 +1121,25 @@ export default function ChatScreen({
         || outgoingWokenTargetsRef.current.some((t) => t.room === room);
       if (!isOurs) return;
       logCallDiag('Angenommen-Signal vom Angerufenen — warte auf seine Leitung', `room=${shortId(room)}`);
-      if (pendingCallTypeRef.current && pendingCallTimerRef.current && !acceptExtendedDialingRef.current) {
-        acceptExtendedDialingRef.current = true;
-        clearTimeout(pendingCallTimerRef.current);
-        pendingCallTimerRef.current = setTimeout(() => {
-          if (pendingCallTypeRef.current) {
-            showToastRef.current?.(
-              'Empfänger konnte nicht erreicht werden — gleich nochmal versuchen.',
-              'warning',
-            );
-            endOutgoingDialing(true);
-          }
-        }, 30_000);
+      setRemoteAcceptPending(true);
+      // 666k: Wähl-Timer bei JEDEM Signal neu aufziehen (der Angerufene
+      // wiederholt es, solange seine Leitung aufbaut), gedeckelt ab dem ersten
+      // Signal — Pendant zum Klingelfenster-Deckel im CallManager.
+      if (pendingCallTypeRef.current && pendingCallTimerRef.current) {
+        const now = Date.now();
+        if (acceptFirstSignalAtRef.current === null) acceptFirstSignalAtRef.current = now;
+        if (now - acceptFirstSignalAtRef.current <= RING_ACCEPT_MAX_TOTAL_MS) {
+          clearTimeout(pendingCallTimerRef.current);
+          pendingCallTimerRef.current = setTimeout(() => {
+            if (pendingCallTypeRef.current) {
+              showToastRef.current?.(
+                'Empfänger konnte nicht erreicht werden — gleich nochmal versuchen.',
+                'warning',
+              );
+              endOutgoingDialing(true);
+            }
+          }, 30_000);
+        }
       }
       cm.noteRemoteAcceptPending(room);
     };
@@ -2230,6 +2248,7 @@ export default function ChatScreen({
             recording={recordingState}
             recordingActions={recordingActions}
             soundEnabled={callSoundEnabled}
+            remoteAcceptPending={remoteAcceptPending}
           />
         )}
       </AnimatePresence>

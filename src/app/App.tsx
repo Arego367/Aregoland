@@ -148,6 +148,17 @@ import { useProfileBroadcast, broadcastAccountDeletion } from "@/app/hooks/use-p
 import { useDeviceRosterBroadcast } from "@/app/hooks/use-device-roster-broadcast";
 import { useMlsCommitReceiver } from "@/app/hooks/use-mls-commit-receiver";
 
+// 666k: So lange bleibt ein natives „Annehmen" (Sperrbildschirm/Benachrichtigung)
+// vorgemerkt und wird auf das eintreffende Offer angewandt; solange wiederholt
+// die App auch „ich komme"-Meldung + Leitungs-Nudge an den Anrufer. Deckt die
+// volle Aufwach-Kette (App-Kaltstart + Reconnect + Signal-Konvergenz) und passt
+// zum Warte-Deckel des Anrufers (RING_ACCEPT_MAX_TOTAL_MS im CallManager).
+const NATIVE_ACCEPT_TTL_MS = 120_000;
+// 666k: Abstand der wiederholten „ich komme"-Meldungen (Annahme-Push + Nudge),
+// solange das Offer noch fehlt. Muss unter dem 30-s-Klingelfenster liegen, damit
+// jede Verlängerung den Anrufer rechtzeitig erreicht.
+const NATIVE_ACCEPT_RETRY_MS = 15_000;
+
 export default function App() {
   const [currentScreen, setCurrentScreen] = useState<"dashboard" | "profile" | "qrcode" | "settings" | "help" | "childProfile" | "menschen" | "spaces" | "discover" | "world" | "kreis" | "chatConversation" | "groupProfile" | "cloud" | "calendar" | "weather" | "money">("dashboard");
   const [returnTo, setReturnTo] = useState<"dashboard" | "menschen" | "spaces" | "calendar" | "discover" | "world" | "cloud" | "weather">("dashboard");
@@ -214,7 +225,10 @@ export default function App() {
   // 84b: Native Anruf-Benachrichtigung (Sperrbildschirm). Wenn der Nutzer dort
   // schon Annehmen/Ablehnen tippt, bevor das P2P-Offer da ist, merken wir den
   // Raum vor und wenden die Entscheidung an, sobald das Offer eintrifft.
-  const nativeAcceptedRoomsRef = useRef<Set<string>>(new Set());
+  // 666k: Wert = Zeitstempel der Annahme. Ein Eintrag verfällt nach
+  // NATIVE_ACCEPT_TTL_MS — sonst würde eine alte, nie angewandte Annahme einen
+  // SPÄTEREN Anruf desselben Raums ungewollt auto-annehmen.
+  const nativeAcceptedRoomsRef = useRef<Map<string, number>>(new Map());
   const nativeRejectedRoomsRef = useRef<Set<string>>(new Set());
   // 448ab: Räume, die nativ „mit Nachricht ablehnen" (Sperrbildschirm-Knopf)
   // gewählt haben — beim Anwenden wird die Standard-Vorlage als Chat-Nachricht
@@ -1581,21 +1595,35 @@ export default function App() {
         // verbindet, sobald das Offer eintrifft. Bleibt es aus, sieht man hier das
         // Loch: „vorgemerkt", aber nie ein folgendes acceptCall/connecting.
         logCallDiag('Annehmen am Gerät → Offer fehlt noch, vorgemerkt', `room=${shortId(room)}`);
-        nativeAcceptedRoomsRef.current.add(room);
-        // 666: Das Annehmen ist der stärkste Weck-Moment — die Leitung zum
-        // Anrufer-Room JETZT hochziehen (mit kurzer Zombie-Frist), statt allein
-        // auf das evtl. verlorene/veraltete callIncoming-Event zu bauen.
-        manager.ensureFreshConnection(room, true);
-        // 666: Dem Anrufer P2P-unabhängig melden „angenommen, Leitung kommt" —
-        // er verlängert sein 30-s-Klingelfenster und wiederholt das Offer weiter.
-        // Ohne das lief die Aufwach-Kette des gesperrten Geräts (Reconnect +
-        // Signal-Konvergenz) oft länger als das Rest-Klingelfenster: der Anrufer
-        // legte auf, bevor das Offer je ankam (Forgejo #40).
+        nativeAcceptedRoomsRef.current.set(room, Date.now());
+        // 666k: „Ich komme"-Meldung + Leitungs-Nudge — und zwar WIEDERHOLT,
+        // solange das Offer noch fehlt: (a) die Leitung zum Anrufer-Room
+        // hochziehen (mit kurzer Zombie-Frist), (b) dem Anrufer P2P-unabhängig
+        // melden „angenommen, Leitung kommt" — er startet sein Klingelfenster
+        // pro Meldung neu (gedeckelt) und wiederholt das Offer weiter. Ein
+        // einzelner Push reichte nicht: ging er verloren oder dauerte die
+        // Aufwach-Kette (App-Kaltstart + Reconnect + Signal-Konvergenz) länger
+        // als die eine Verlängerung, legte der Anrufer auf, bevor das Offer je
+        // ankam (Forgejo #40). Stoppt, sobald das vorgemerkte Annehmen
+        // angewandt/gelöscht oder verfallen ist.
         const identity = loadIdentity();
         const callerId = identity ? getPeerIdFromRoomId(room, identity.deviceId) : null;
-        if (identity && callerId) {
-          void sendCallAcceptPush(identity.deviceId, getSigningKey(identity), callerId, room, identity.publicKeyJwk);
-        }
+        const signalComing = () => {
+          const armedAt = nativeAcceptedRoomsRef.current.get(room);
+          if (armedAt === undefined || Date.now() - armedAt > NATIVE_ACCEPT_TTL_MS) {
+            if (armedAt !== undefined) {
+              nativeAcceptedRoomsRef.current.delete(room);
+              logCallDiag('Vorgemerktes Annehmen verfallen — Offer kam nie an', `room=${shortId(room)}`);
+            }
+            return;
+          }
+          manager.ensureFreshConnection(room, true);
+          if (identity && callerId) {
+            void sendCallAcceptPush(identity.deviceId, getSigningKey(identity), callerId, room, identity.publicKeyJwk);
+          }
+          setTimeout(signalComing, NATIVE_ACCEPT_RETRY_MS);
+        };
+        signalComing();
       }
     };
     const onRejected = (e: Event) => {
@@ -1678,9 +1706,17 @@ export default function App() {
         rejectIncomingCall();
       }
     } else if (nativeAcceptedRoomsRef.current.has(room)) {
+      const armedAt = nativeAcceptedRoomsRef.current.get(room) ?? 0;
       nativeAcceptedRoomsRef.current.delete(room);
-      logCallDiag('Offer eingetroffen → vorgemerktes Annehmen wird angewandt', `room=${shortId(room)}`);
-      acceptIncomingCall();
+      // 666k: Verfallenes Pre-Arm NICHT anwenden — eine Stunden-alte, nie
+      // angewandte Annahme darf einen NEUEN Anruf desselben Raums nicht
+      // ungefragt auto-annehmen. Dann klingelt regulär das Banner.
+      if (Date.now() - armedAt <= NATIVE_ACCEPT_TTL_MS) {
+        logCallDiag('Offer eingetroffen → vorgemerktes Annehmen wird angewandt', `room=${shortId(room)}`);
+        acceptIncomingCall();
+      } else {
+        logCallDiag('Vorgemerktes Annehmen verfallen — Banner klingelt regulär', `room=${shortId(room)}`);
+      }
     }
   }, [incomingCall, acceptIncomingCall, rejectIncomingCall, rejectIncomingCallWithMessage]);
 

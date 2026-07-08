@@ -461,10 +461,12 @@ test.describe('CallManager State-Machine', () => {
   });
 
   // 666 — callaccept-Signal (Annehmen am gesperrten Gerät): noteRemoteAcceptPending
-  // verlängert das 30-s-Klingelfenster EINMAL, damit die Offer-Wiederholung die
-  // Aufwach-Kette des Angerufenen (Reconnect + Signal-Konvergenz) überlebt. Ohne
-  // die Verlängerung wäre der Anruf hier bei t≈33 s bereits per Ring-Timeout
-  // beendet (state 'idle'); mit ihr klingelt er weiter und wiederholt das Offer.
+  // startet das 30-s-Klingelfenster neu (wiederholbar, gedeckelt auf
+  // RING_ACCEPT_MAX_TOTAL_MS ab dem ersten Signal, 666k), damit die Offer-
+  // Wiederholung die Aufwach-Kette des Angerufenen (App-Kaltstart + Reconnect +
+  // Signal-Konvergenz) überlebt. Ohne die Verlängerung wäre der Anruf hier bei
+  // t≈33 s bereits per Ring-Timeout beendet (state 'idle'); mit ihr klingelt er
+  // weiter und wiederholt das Offer.
   test('Angenommen-Signal verlängert das Klingelfenster (gesperrtes Gerät)', async ({ page, context }) => {
     test.setTimeout(120_000);
     await context.grantPermissions(['camera', 'microphone']);

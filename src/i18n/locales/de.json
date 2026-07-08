@@ -2402,6 +2402,7 @@
     "dialing": "Sichere Verbindung wird erstellt …",
     "cancel": "Abbrechen",
     "ringing": "Es klingelt …",
+    "acceptedConnecting": "Angenommen — Verbindung wird hergestellt …",
     "incomingVideo": "Eingehender Videoanruf",
     "incomingAudio": "Eingehender Anruf",
     "unknownCaller": "Unbekannt",
