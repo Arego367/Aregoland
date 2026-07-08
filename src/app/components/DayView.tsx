@@ -778,17 +778,16 @@ export default function DayView({
   return (
     <div className="flex-1 min-h-0 flex flex-col">
       <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4 pb-24">
+        {/* Anlege-Muster (0 App Modul 0.4): Neu anlegen läuft über einen
+            „+ hinzufügen"-Knopf. Er sitzt IN der zuklappbaren Sektion, damit er
+            beim Zuklappen mit deren Inhalt verschwindet (Support #67). Der Stift
+            bleibt reserviert fürs Bearbeiten (Forgejo #53). */}
         <EventsSection
           events={dayEvents}
           birthdays={dayBirthdays}
           onOpenEvent={onOpenEvent}
+          onCreateEvent={onCreateEvent}
         />
-        {/* Anlege-Muster (0 App Modul 0.4): Neu anlegen läuft überall über einen
-            „+ hinzufügen"-Knopf unten im jeweiligen Bereich. Der Stift bleibt
-            reserviert fürs Bearbeiten (Forgejo #53). */}
-        {onCreateEvent && (
-          <AddEntryButton label={t('day.eventNew')} onClick={onCreateEvent} />
-        )}
 
         <FromSpacesSection
           items={fromSpacesTasks}
@@ -824,13 +823,9 @@ export default function DayView({
           onDecrementCounter={handleDecrementCounter}
           onSnoozeItem={handleSnoozeItem}
           onOpenItem={handleOpenItemEditor}
+          onCreateEntry={onCreateTask}
+          createEntryLabel={t('day.taskNew')}
         />
-        {/* „+ Neue Aufgabe" unten — der freistehende Aufgaben-Topf hat kein
-            Objekt zum Bearbeiten, darum kein Stift am Header (Anlege-Muster
-            0.4). */}
-        {onCreateTask && (
-          <AddEntryButton label={t('day.taskNew')} onClick={onCreateTask} />
-        )}
 
         {taskLists.map((list) => (
           <ContainerBubble
@@ -982,10 +977,12 @@ function EventsSection({
   events,
   birthdays,
   onOpenEvent,
+  onCreateEvent,
 }: {
   events: DayEventInstance[];
   birthdays: CalendarBirthday[];
   onOpenEvent: (displayEv: CalendarEvent) => void;
+  onCreateEvent?: () => void;
 }) {
   const { t } = useTranslation();
   const empty = events.length === 0 && birthdays.length === 0;
@@ -1095,6 +1092,9 @@ function EventsSection({
                 <div className="text-sm text-gray-500 italic px-2 py-2">
                   {t("day.eventsEmpty")}
                 </div>
+              )}
+              {onCreateEvent && (
+                <AddEntryButton label={t("day.eventNew")} onClick={onCreateEvent} />
               )}
             </div>
           </motion.div>
@@ -1535,6 +1535,8 @@ function ContainerBubble({
   onOpenItem,
   onAddItem,
   onOpenEditContainer,
+  onCreateEntry,
+  createEntryLabel,
   subtitleOverride,
   emptyLabel,
   miniChatDeepLink,
@@ -1566,6 +1568,11 @@ function ContainerBubble({
   onOpenItem: (task: Task) => void;
   onAddItem?: (title: string) => void;
   onOpenEditContainer?: () => void;
+  /** Öffnet die Erstellungs-Maske für einen neuen Eintrag dieses Topfs
+   *  (z.B. „+ Neue Aufgabe" beim freistehenden Aufgaben-Topf). Der Knopf sitzt
+   *  IN der zuklappbaren Sektion, verschwindet also mit ihr (Support #67). */
+  onCreateEntry?: () => void;
+  createEntryLabel?: string;
   miniChatDeepLink?: { containerId: string; messageId: string } | null;
   onMiniChatDeepLinkConsumed?: () => void;
   onOpenContainerChat?: (peerDeviceId: string) => void;
@@ -1811,6 +1818,9 @@ function ContainerBubble({
                     <Plus size={14} /> {t("day.addItem")}
                   </button>
                 )
+              )}
+              {onCreateEntry && createEntryLabel && (
+                <AddEntryButton label={createEntryLabel} onClick={onCreateEntry} />
               )}
             </div>
 
