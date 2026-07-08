@@ -3499,6 +3499,21 @@ export default function CalendarScreen({
 
 // ── Month View ───────────────────────────────────────────────────────────────
 
+/** Support #71 — Monats-Tageszelle nach Termin-Uhrzeit ordnen (wie die
+ *  Tagesansicht), NICHT nach Anlege-/Einfügereihenfolge. Getimte Termine zuerst
+ *  aufsteigend nach `startTime`; Allday zuletzt in ihrer stabilen Einfüge-
+ *  reihenfolge — hält das bewusste „Done-/Room-Tasks hinter den echten Terminen"
+ *  aus dem eventsMap-Merge (siehe dort) erhalten. Kopiert, mutiert eventsMap nicht. */
+function sortMonthCellEvents(evs: CalendarEvent[]): CalendarEvent[] {
+  return [...evs].sort((a, b) => {
+    const aAll = a.duration === 'allday';
+    const bAll = b.duration === 'allday';
+    if (aAll !== bAll) return aAll ? 1 : -1;
+    if (aAll && bAll) return 0; // stabile Einfügereihenfolge unter Allday-Terminen
+    return a.startTime.localeCompare(b.startTime);
+  });
+}
+
 /** Height of the date number label area (px). */
 const MONTH_DATE_H = 18;
 /** Height of one event/birthday pill including gap (px). Pills are pinned to
@@ -3555,7 +3570,7 @@ function MonthView({
             if (!cell) return <div key={ci} />;
             const ds = toDateStr(cell);
             const isToday = ds === todayStr;
-            const dayEvents = eventsMap.get(ds) ?? [];
+            const dayEvents = sortMonthCellEvents(eventsMap.get(ds) ?? []);
             const dayBirthdays = birthdaysMap.get(ds) ?? [];
             const hasBirthday = dayBirthdays.length > 0;
             // 309c — Budget über Geburtstage UND Termine zusammen rechnen.
