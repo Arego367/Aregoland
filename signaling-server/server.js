@@ -15702,9 +15702,14 @@ wss.on('connection', (ws, req) => {
 
       room.add(ws);
       ws.send(JSON.stringify({ type: 'joined', peers: room.size }));
+      // 740: Live-Room-Größe mitschicken — die Clients führen daraus einen
+      // Anwesenheits-Stand (Renegotiate nur bei anwesender Gegenseite). Absolut
+      // statt ±1 gerechnet ist er drift-frei, auch über den Eviction-Pfad (654),
+      // der ein Mitglied OHNE peer_left entfernt. Kein neuer Server-Zustand,
+      // nur die ohnehin bekannte Momentgröße.
       for (const peer of room) {
         if (peer !== ws && peer.readyState === 1)
-          peer.send(JSON.stringify({ type: 'peer_joined' }));
+          peer.send(JSON.stringify({ type: 'peer_joined', peers: room.size }));
       }
 
       // 379a: Kein RAM-Puffer-Replay mehr beim Inbox-/Space-Chat-/Space-Meta-Join
@@ -17108,13 +17113,23 @@ wss.on('connection', (ws, req) => {
     // 654: Ein durch Reconnect verdrängter Zombie (_evicted) wurde beim Join des
     // frischen Sockets schon aus dem Room genommen — sein verspätetes close darf
     // den Room nicht mehr anfassen (sonst peer_left an den echten Partner).
+    // 740: peer_left NUR, wenn der Socket wirklich Mitglied war (room.delete
+    // liefert das). Vorher meldete auch ein nie aufgenommener Joiner (Room voll /
+    // Bann / Kanal-Gate → close mit gesetztem roomId) beim Schließen ein
+    // peer_left an die echten Mitglieder — die rissen daraufhin ihre gesunde
+    // WebRTC-Schicht ab (und der Anwesenheits-Stand der Clients kippte falsch
+    // auf „leer"). Ein abgewiesener Join erzeugt jetzt gar kein Event.
     if (roomId && !ws._evicted) {
       const room = rooms.get(roomId);
       if (room) {
-        room.delete(ws);
-        for (const peer of room) {
-          if (peer.readyState === 1) peer.send(JSON.stringify({ type: 'peer_left' }));
+        const wasMember = room.delete(ws);
+        if (wasMember) {
+          for (const peer of room) {
+            if (peer.readyState === 1) peer.send(JSON.stringify({ type: 'peer_left', peers: room.size }));
+          }
         }
+        // Leere Room-Zelle immer räumen — auch ein abgewiesener Joiner kann sie
+        // angelegt haben (rooms.set läuft vor der Aufnahme-Entscheidung).
         if (room.size === 0) rooms.delete(roomId);
       }
     }

@@ -251,4 +251,86 @@ test.describe('WebRTC-Wiederaufbau bei lebendem Signaling (680)', () => {
     await a.ctx.close();
     await b.ctx.close();
   });
+
+  test('Leerer Room (740): Treppe feuert NICHT ins Leere — peer_joined baut danach normal auf', async ({ browser }) => {
+    test.setTimeout(90_000);
+    // A verbindet allein in den Pair-Room; die Gegenseite ist offline. Vorher
+    // lief hier auf jeden Sende-Anstoß die volle Renegotiate-Treppe los (Offer/
+    // reoffer-Stups in den leeren Room + TURN-Allokationen ins Nichts).
+    const a = await createParticipant(browser, 'Renego Solo A');
+    const b = await createParticipant(browser, 'Renego Solo B');
+    const room = [a.deviceId, b.deviceId].sort().join(':');
+    await connectParticipant(a, b.deviceId, room);
+    await sleep(1_500); // WS-Join + 'joined' (peersInRoom=0) abwarten
+
+    // Sende-Anstoß wie ein Nachrichten-Fan-out.
+    await a.page.evaluate(() => {
+      const w = window as any;
+      w.__p2p.ensureFreshConnection(w.__room);
+    });
+    await sleep(6_000); // > Stufe 1 (1 s) + Stufe 2 (3 s) — hätte try 1-2 gefeuert
+
+    const state = await a.page.evaluate(() => {
+      const w = window as any;
+      const c = w.__p2p.conns.get(w.__room);
+      return {
+        peers: c.peersInRoom,
+        attempts: c.renegotiateAttempts,
+        timerArmed: !!c.renegotiateTimer,
+        pcBuilt: !!c.pc,
+        status: c.status,
+      };
+    });
+    expect(state.peers).toBe(0);
+    expect(state.attempts).toBe(0);      // Treppe hat nicht gefeuert
+    expect(state.timerArmed).toBe(false);
+    expect(state.pcBuilt).toBe(false);   // kein blinder Offer → keine TURN-Allokation
+    expect(state.status).toBe('waiting');
+
+    // Gegenseite kommt online → peer_joined übernimmt den normalen Aufbau.
+    await connectParticipant(b, a.deviceId, room);
+    expect(await waitP2PConnected(a.page, 20_000)).toBe(true);
+    expect(await waitP2PConnected(b.page, 20_000)).toBe(true);
+
+    await a.ctx.close();
+    await b.ctx.close();
+  });
+
+  test('Abgewiesener Dritt-Joiner (Room voll) vergiftet weder Anwesenheit noch Verbindung', async ({ browser }) => {
+    test.setTimeout(90_000);
+    // Vorher-Bug: ein NIE aufgenommener Joiner (Room voll → 1008, z.B. ein
+    // zweiter Tab derselben Identität) löste beim Schließen server-seitig ein
+    // falsches peer_left an beide echte Mitglieder aus — die rissen ihre gesunde
+    // WebRTC-Schicht ab, und der Anwesenheits-Stand kippte auf „leer" (Treppe
+    // dauerhaft blockiert, Chat-Stau). Jetzt erzeugt ein abgewiesener Join gar
+    // kein Event.
+    const { a, b, room } = await establishedPair(browser);
+
+    // Dritt-Socket joint denselben (vollen) Pair-Room und wird abgewiesen.
+    const rejected = await a.page.evaluate(async (roomId) => {
+      return await new Promise<{ closed: boolean; code: number }>((resolve) => {
+        const ws = new WebSocket('/ws-signal'); // Init-Skript-Shim lenkt auf den Test-Server
+        ws.onopen = () => ws.send(JSON.stringify({ type: 'join', roomId, selfId: 'dritter-tab' }));
+        ws.onclose = (e) => resolve({ closed: true, code: e.code });
+        setTimeout(() => resolve({ closed: false, code: 0 }), 5_000);
+      });
+    }, room);
+    expect(rejected.closed).toBe(true);
+    expect(rejected.code).toBe(1008);
+
+    // Beide echten Mitglieder: Verbindung lebt weiter, Anwesenheit bleibt 1.
+    await sleep(1_500);
+    for (const p of [a, b]) {
+      const state = await p.page.evaluate(() => {
+        const w = window as any;
+        const c = w.__p2p.conns.get(w.__room);
+        return { connected: w.__p2p.isConnected(w.__room), peers: c.peersInRoom };
+      });
+      expect(state.connected).toBe(true);
+      expect(state.peers).toBe(1);
+    }
+
+    await a.ctx.close();
+    await b.ctx.close();
+  });
 });

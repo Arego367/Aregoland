@@ -370,21 +370,39 @@ export default function App() {
     // beide bleiben fail-closed auf ECDH hängen und Anruf/Chat werden still
     // verworfen ("mal geht, mal nicht"). Erst Store + Bundle setzen, DANN
     // verbinden. setSignalBundle heilt zusätzlich bereits offene Conns (Race-Netz).
+    // 740: gestaffelt statt alle im selben Moment — der jüngste Chat sofort,
+    // jeder weitere 150 ms versetzt (Deckel 2,5 s). Beim Kaltstart konkurrieren
+    // sonst 6-7 gleichzeitige Socket-Boots mit dem App-Aufbau (CPU/Funk) und
+    // fluten den Server mit einer Join-Welle. Ein zwischenzeitliches
+    // ensureFreshConnection (Anruf/Senden) verbindet denselben Room sofort —
+    // manager.connect ist idempotent, der spätere Timer läuft dann ins Leere.
+    const connectTimers: number[] = [];
+    let connectsCancelled = false;
     const startPersistedConnections = () => {
+      // Effect schon abgeräumt (Identitäts-Wechsel, während das Signal-Setup
+      // noch lief)? Dann nichts mehr verbinden — sonst verbände der späte
+      // .finally()-Aufruf Rooms der alten Identität und armierte Timer, die
+      // kein Cleanup mehr sieht.
+      if (connectsCancelled) return;
       const chats = loadPersistedChats();
       const me = identity ?? loadIdentity();
+      const roomIds: string[] = [];
       for (const chat of chats) {
         if (chat.roomId.includes(':')) {
-          manager.connect(chat.roomId);
+          roomIds.push(chat.roomId);
         } else if (chat.isGroup && me && isGroupId(chat.roomId)) {
           // 1188: Gruppen-Chat — pro Mitglied (außer mir) die Pair-Room aufmachen,
           // damit eingehende Gruppen-Nachrichten live ankommen.
           for (const m of loadGroupMembers(chat.roomId)) {
             if (m.deviceId === me.deviceId) continue;
-            manager.connect(deriveRoomId(me.deviceId, m.deviceId));
+            roomIds.push(deriveRoomId(me.deviceId, m.deviceId));
           }
         }
       }
+      roomIds.forEach((roomId, i) => {
+        if (i === 0) { manager.connect(roomId); return; }
+        connectTimers.push(window.setTimeout(() => manager.connect(roomId), Math.min(i * 150, 2_500)));
+      });
     };
 
     // Signal Key-Manager initialisieren (ARE-342; 379e: kein Server-Vorrat, das
@@ -429,6 +447,15 @@ export default function App() {
     if ('Notification' in window && Notification.permission === 'default' && !isChildAccount()) {
       Notification.requestPermission();
     }
+
+    // 740: noch ausstehende gestaffelte Verbindungs-Timer stoppen, wenn die
+    // Identität wechselt/verschwindet — sonst verbänden sie Rooms der alten.
+    // Das Flag deckt zusätzlich den Fall, dass startPersistedConnections erst
+    // NACH diesem Cleanup aufgerufen wird (spät settelndes Signal-Setup).
+    return () => {
+      connectsCancelled = true;
+      connectTimers.forEach(clearTimeout);
+    };
   }, [identity?.deviceId, manager]);
 
   // Theme beim Start anwenden (434e): Hell/Dunkel + die vom Nutzer gewählten

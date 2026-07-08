@@ -198,6 +198,24 @@ const SIGNALING_URL =
 // der Backoff greift nur bei laufendem Betrieb, wenn die WS einzeln wegbricht.
 const RECONNECT_DELAYS_MS = [1_000, 2_000, 5_000, 15_000, 30_000] as const;
 
+// 740: Verbindungs-Sturm beim Auftauen entzerren. Beim visibilitychange/online
+// prüft reconnectStale ALLE Rooms — ohne Staffelung booten/proben 6-7 Sockets
+// im selben Moment (CPU-/Funk-Spitze der gerade aufgetauten WebView, Join-Welle
+// am Server, und unter genau dieser Last kippten Pong-Urteile schon einmal —
+// 654). Der i-te Room startet darum um i·Schritt (+ Zufall) versetzt; der
+// erste (jüngster Chat, loadPersistedChats-Reihenfolge) bleibt sofort dran.
+// Anruf-Pfade sind NICHT betroffen: ensureFreshConnection zielt direkt auf
+// einen Room und läuft ohne Staffelung.
+const SWEEP_STAGGER_STEP_MS = 150;
+const SWEEP_STAGGER_MAX_MS = 2_500;
+
+/** 740: Backoff-Stufe entzerren — halb fest, halb zufällig. Brechen alle
+ *  Sockets zugleich weg (Netzwechsel, WebView-Freeze), blieben ihre Reconnect-
+ *  Treppen sonst synchron und jede Stufe wäre wieder ein gebündelter Sturm. */
+function jitteredDelay(baseMs: number): number {
+  return baseMs / 2 + Math.random() * (baseMs / 2);
+}
+
 // 680: Wiederbelebungs-Treppe für die WebRTC-Schicht bei LEBENDEM Signaling-
 // Socket. Bricht der DataChannel/die RTCPeerConnection weg (Netz-Blip,
 // Pfadwechsel), während BEIDE Signaling-Sockets still im Room verbunden
@@ -207,6 +225,10 @@ const RECONNECT_DELAYS_MS = [1_000, 2_000, 5_000, 15_000, 30_000] as const;
 // Treppe stößt gestaffelt einen frischen Handshake an; nach der letzten Stufe
 // stoppt sie (weitere Anstöße kommen von ensureFreshConnection beim nächsten
 // Sende-Versuch oder vom peer_joined, wenn die Gegenseite neu joint).
+// 740: Die Treppe läuft NUR, solange die Gegenseite im Room ist (peersInRoom,
+// aus joined/peer_joined/peer_left) — ein Stups/Offer in einen leeren Room
+// verpufft (der Server puffert nichts) und öffnet dabei sinnlos TURN-
+// Allokationen; peer_joined übernimmt den Aufbau, wenn die Gegenseite kommt.
 const RENEGOTIATE_DELAYS_MS = [1_000, 3_000, 8_000, 20_000, 30_000] as const;
 
 // 448ag: Zustell-Quittung. Nach dem Senden einer 1:1-Nachricht über den
@@ -264,6 +286,20 @@ interface Conn {
    *  siehe RENEGOTIATE_DELAYS_MS und scheduleRenegotiate(). */
   renegotiateTimer?: ReturnType<typeof setTimeout>;
   renegotiateAttempts: number;
+  /** 740: Wie viele FREMDE Sockets im Signaling-Room sind. Kein lokales
+   *  Mitzählen, sondern absoluter Abgleich: `joined`, `peer_joined` und
+   *  `peer_left` tragen die Live-Room-Größe (`peers`) vom Server — jeder
+   *  Event-Empfang setzt den Stand neu (drift-frei, auch über den
+   *  Eviction-Pfad 654, der ein Mitglied ohne peer_left entfernt); eingehende
+   *  offer/answer/ice/reoffer heben 0/unbekannt auf mindestens 1 (kommen nur
+   *  aus dem Room). `0` = Room sicher leer → Renegotiate-Treppe zwecklos;
+   *  `undefined` = unbekannt (vor dem ersten `joined`, nach onclose) → Treppe
+   *  erlaubt (fail-open, damit die Forgejo-#49-Heilung nie an einem
+   *  Wissens-Loch scheitert). */
+  peersInRoom?: number;
+  /** 740: anstehende, gestaffelte Sweep-Probe aus reconnectStale — dedupliziert
+   *  dicht aufeinanderfolgende Sweeps (visible + online feuern oft zusammen). */
+  sweepTimer?: ReturnType<typeof setTimeout>;
   /** 455: Liveness-Heartbeat auf dem Signaling-Socket. `heartbeatTimer` feuert
    *  periodisch einen Ping, `pongTimer` ist der Watchdog auf die Pong-Antwort,
    *  `pongPending` ist true solange auf eine Antwort gewartet wird. */
@@ -775,9 +811,24 @@ export class P2PManager {
   /**
    * Geschlossene/schließende Signaling-Sockets sofort neu aufbauen.
    * Offene (OPEN) und gerade verbindende (CONNECTING) Sockets bleiben unberührt.
+   * 740: gestaffelt statt alle im selben Moment — der erste Room sofort, jeder
+   * weitere um SWEEP_STAGGER_STEP_MS (+ Zufall) versetzt. So verteilen sich
+   * Probes, Boots und die daraus folgenden killAndReconnects über ~2 s statt
+   * als Sturm zu feuern. Gezielte Pfade (ensureFreshConnection, Anruf) bleiben
+   * ungestaffelt.
    */
   private reconnectStale() {
-    for (const c of this.conns.values()) this.reconnectConnIfStale(c);
+    let i = 0;
+    for (const c of this.conns.values()) {
+      const delay = i === 0 ? 0 : Math.min(i * SWEEP_STAGGER_STEP_MS, SWEEP_STAGGER_MAX_MS) + Math.random() * 100;
+      i++;
+      if (delay === 0) { this.reconnectConnIfStale(c); continue; }
+      if (c.sweepTimer) continue; // Sweep für diesen Room steht schon an
+      c.sweepTimer = setTimeout(() => {
+        c.sweepTimer = undefined;
+        this.reconnectConnIfStale(c);
+      }, delay);
+    }
   }
 
   /** Toten Signaling-Socket einer einzelnen Verbindung sofort neu aufbauen. */
@@ -866,6 +917,7 @@ export class P2PManager {
    */
   private killAndReconnect(c: Conn) {
     if (c.destroyed) return;
+    c.peersInRoom = undefined; // 740: wir sind raus — Rejoin setzt frisch
     // 680: geplante Renegotiation stoppen — der Rejoin löst drüben peer_joined
     // und damit den normalen Aufbau aus; die Treppe darf den frischen Boot
     // (und seine Backoff-Mechanik) nicht überlagern.
@@ -986,6 +1038,11 @@ export class P2PManager {
    */
   private scheduleRenegotiate(c: Conn) {
     if (c.destroyed || c.renegotiateTimer) return;
+    // 740: Room sicher leer (Gegenseite offline) → Treppe zwecklos: der Stups/
+    // Offer verpufft (Server puffert nichts) und öffnet nur TURN-Allokationen.
+    // Kommt die Gegenseite wieder, übernimmt peer_joined den Aufbau. Nur die
+    // GEWISSE Leere (0) blockiert; unbekannt (undefined) bleibt fail-open.
+    if (c.peersInRoom === 0) return;
     const parts = c.roomId.split(':');
     if (parts.length !== 2) return;
     let me: string | undefined;
@@ -1003,6 +1060,9 @@ export class P2PManager {
       // nicht übersteuert werden darf); nach dem Rejoin löst peer_joined drüben
       // den frischen Offer aus.
       if (c.ws?.readyState !== WebSocket.OPEN) return;
+      // 740: Gegenseite hat den Room inzwischen verlassen → Treppe beenden;
+      // ihr nächster Join löst peer_joined und damit den normalen Aufbau aus.
+      if (c.peersInRoom === 0) return;
       c.renegotiateAttempts++;
       if (this.isPairInitiator(c.roomId)) {
         logDiag('connection', 'renegotiate (re-offer)', `room=${diagShortId(c.roomId)} try=${c.renegotiateAttempts}`);
@@ -2096,6 +2156,7 @@ export class P2PManager {
     if (!c) return;
     c.destroyed = true;
     clearTimeout(c.reconnectTimer);
+    clearTimeout(c.sweepTimer); // 740
     this.cancelRenegotiate(c, true); // 680
     this.stopHeartbeat(c); // 455
     c.channel?.close();
@@ -2173,14 +2234,27 @@ export class P2PManager {
         // vorausgeht). Ein Reconnect-Sturm, der endlich wieder joinen kann, fällt so
         // zurück auf den 1-s-Start; eine dauerhaft abgewiesene Verbindung bekommt nie
         // ein `joined` und eskaliert korrekt über die Backoff-Treppe.
-        if (msg.type === 'joined') { c.reconnectAttempts = 0; return; }
+        if (msg.type === 'joined') {
+          c.reconnectAttempts = 0;
+          // 740: peers = Room-Größe inkl. uns → Anzahl fremder Sockets ableiten.
+          c.peersInRoom = typeof msg.peers === 'number' ? Math.max(0, msg.peers - 1) : undefined;
+          return;
+        }
 
         if (msg.type === 'peer_joined') {
+          // 740: absoluter Abgleich aus der mitgeschickten Live-Room-Größe —
+          // drift-frei auch über den Eviction-Pfad (654: Zombie fliegt OHNE
+          // peer_left raus, der Frisch-Join würde bei ±1-Zählung doppelt zählen).
+          // ±1 nur als Übergangs-Fallback für einen Server ohne peers-Feld.
+          c.peersInRoom = typeof msg.peers === 'number'
+            ? Math.max(0, msg.peers - 1)
+            : (c.peersInRoom ?? 0) + 1;
           this.cancelRenegotiate(c, false); // 680: frischer Peer → normaler Aufbau
           await this.startWebRTC(c, true);
         }
 
         if (msg.type === 'offer') {
+          if (!c.peersInRoom) c.peersInRoom = 1; // 740: kommt nur aus dem Room
           this.cancelRenegotiate(c, false); // 680: Gegenseite baut schon auf
           await this.startWebRTC(c, false, msg);
         }
@@ -2193,6 +2267,7 @@ export class P2PManager {
         // das begrenzt zugleich reoffer-Spam der Gegenseite; deren Treppe fragt
         // nach dem Fenster ohnehin erneut.
         if (msg.type === 'reoffer') {
+          if (!c.peersInRoom) c.peersInRoom = 1; // 740: kommt nur aus dem Room
           if (!this.isPairInitiator(c.roomId)) return;
           if (this.renegotiateBuildFresh(c)) return;
           this.cancelRenegotiate(c, false);
@@ -2202,6 +2277,7 @@ export class P2PManager {
         }
 
         if (msg.type === 'answer' && c.pc) {
+          if (!c.peersInRoom) c.peersInRoom = 1; // 740: kommt nur aus dem Room
           try {
             const peerPub = await importECDHPublicKey(msg.ek);
             c.sessionKey = await deriveSessionKey(
@@ -2221,6 +2297,7 @@ export class P2PManager {
         }
 
         if (msg.type === 'ice') {
+          if (!c.peersInRoom) c.peersInRoom = 1; // 740: kommt nur aus dem Room
           // 538: c.pc kann noch fehlen / ohne Remote-Description sein → puffern
           // statt verwerfen (sonst gehen cross-Netz die TURN-Relay-Kandidaten
           // verloren).
@@ -2228,11 +2305,22 @@ export class P2PManager {
         }
 
         if (msg.type === 'peer_left') {
+          // 740: absoluter Abgleich (siehe peer_joined); ±1 nur als Fallback.
+          c.peersInRoom = typeof msg.peers === 'number'
+            ? Math.max(0, msg.peers - 1)
+            : Math.max(0, (c.peersInRoom ?? 1) - 1);
           this.teardownPeer(c);
           this.setStatus(c, 'waiting');
           // 680: Gegenseite hat den Room verlassen — kein Wiederaufbau ins Leere;
           // ihr nächster Join löst peer_joined und damit den normalen Aufbau aus.
           this.cancelRenegotiate(c, true);
+          // 740: Sicherheitsnetz — meldet der Server, dass trotz des Abgangs noch
+          // jemand im Room ist (bei den auf 2 gekappten Pair-Rooms praktisch nie;
+          // relevant nur, falls die Room-Semantik je >2 zulässt), hat das teardown
+          // eben eine Schicht zum Verbliebenen abgerissen und ein peer_joined
+          // kommt nie mehr — dann sofort neu aufbauen statt auf den nächsten
+          // Sende-Versuch zu warten.
+          if (c.peersInRoom > 0) this.scheduleRenegotiate(c);
         }
 
         // 538/550y: versiegelter id-Handshake über den Notweg-Relay. Greift, wenn
@@ -2285,12 +2373,14 @@ export class P2PManager {
       ws.onclose = () => {
         if (c.destroyed) return;
         logDiag('connection', 'signaling close', `room=${diagShortId(c.roomId)} reconnect#${c.reconnectAttempts + 1}`); // 564b
+        c.peersInRoom = undefined; // 740: wir sind raus — Wissen veraltet, Rejoin setzt frisch
         this.cancelRenegotiate(c, false); // 680: Signaling-Schicht übernimmt (Backoff → Rejoin → peer_joined)
         this.stopHeartbeat(c); // 455
         this.teardownPeer(c);
         this.setStatus(c, 'disconnected');
-        // Automatisch reconnecten mit gestaffeltem Backoff
-        const delay = RECONNECT_DELAYS_MS[Math.min(c.reconnectAttempts, RECONNECT_DELAYS_MS.length - 1)];
+        // Automatisch reconnecten mit gestaffeltem Backoff (740: mit Jitter,
+        // damit gemeinsam weggebrochene Sockets nicht im Gleichtakt wiederkommen)
+        const delay = jitteredDelay(RECONNECT_DELAYS_MS[Math.min(c.reconnectAttempts, RECONNECT_DELAYS_MS.length - 1)]);
         c.reconnectAttempts++;
         c.reconnectTimer = setTimeout(() => {
           if (!c.destroyed) {

@@ -51,6 +51,18 @@ const SIGNALING_URL =
 const HEARTBEAT_INTERVAL_MS = 15_000;
 const PONG_TIMEOUT_MS = 5_000;
 const RECONNECT_DELAYS_MS = [1_000, 2_000, 5_000, 15_000, 30_000] as const;
+// 740: Auftau-Sweep entzerren (wie p2p-manager) — nudgeAll prüft alle Paar-Raum-
+// Sockets; ohne Staffelung feuern sie zusammen mit den Chat-Room-Sockets des
+// p2p-manager im selben Moment (Verbindungs-Sturm beim App-Aufwachen).
+const SWEEP_STAGGER_STEP_MS = 150;
+const SWEEP_STAGGER_MAX_MS = 2_500;
+
+/** 740: Backoff-Stufe entzerren — halb fest, halb zufällig (Anti-Gleichtakt).
+ *  Lokale Kopie statt Import aus p2p-manager: der darf hier nur lazy geladen
+ *  werden (import.meta.env bräche die tsx-Smoke-Tests). */
+function jitteredDelay(baseMs: number): number {
+  return baseMs / 2 + Math.random() * (baseMs / 2);
+}
 // Direkter Verbindungsversuch: solange der Peer im Paar-Raum online ist und kein
 // Kanal steht, wird er regelmäßig (neu) versucht — so kommt die Leitung nach einem
 // transienten ICE-Verlust wieder hoch UND ein Notweg-Link upgradet zurück auf
@@ -99,6 +111,9 @@ interface PeerLink {
   pongPending?: boolean;
   /** Periodischer direkter Verbindungsversuch (solange Peer present, kein Kanal). */
   retryTimer?: ReturnType<typeof setTimeout>;
+  /** 740: anstehende, gestaffelte Sweep-Probe aus nudgeAll (Dedupe bei dicht
+   *  aufeinanderfolgenden Lifecycle-Ereignissen). */
+  sweepTimer?: ReturnType<typeof setTimeout>;
   /** Anzahl erfolgloser direkter Versuche seit dem letzten offenen Kanal. */
   attempts?: number;
   /** Trickle-ICE-Puffer (vor setRemoteDescription eingetroffene Kandidaten). */
@@ -254,26 +269,45 @@ export class DeviceSyncMesh {
   }
 
   /** Tote/eingefrorene Paar-Raum-Sockets sofort neu aufbauen (App-Vordergrund /
-   *  Netz-Wiederkehr). Spiegelt p2p-manager.reconnectStale(). */
+   *  Netz-Wiederkehr). Spiegelt p2p-manager.reconnectStale(), inkl. dessen
+   *  Staffelung (740): der i-te Link startet um i·Schritt (+ Zufall) versetzt,
+   *  damit Mesh- und Chat-Room-Sockets beim Auftauen nicht als Sturm feuern.
+   *  Auch der ERSTE Link bekommt einen kleinen Zufalls-Versatz — der Chat-Sweep
+   *  des p2p-manager startet auf demselben Ereignis, sein erster Room bleibt so
+   *  allein sofort dran. */
   nudgeAll(): void {
     if (this.stopped) return;
+    let i = 0;
     for (const link of this.links.values()) {
-      const rs = link.ws?.readyState;
-      if (rs === WebSocket.OPEN) {
-        this.probe(link);
-        // Steht die WS, aber der direkte Kanal nicht (z.B. Leitung im Notweg) und der
-        // Peer ist online → sofort einen frischen direkten Versuch (statt bis zum
-        // nächsten 10-s-Takt zu warten); upgradet einen Notweg-Link zügig zurück.
-        if (link.peerPresent && (!link.channel || link.channel.readyState !== "open")) {
-          this.attemptDirect(link);
-        }
-      } else if (rs === undefined || rs === WebSocket.CLOSING || rs === WebSocket.CLOSED) {
-        clearTimeout(link.reconnectTimer);
-        link.reconnectTimer = undefined;
-        link.reconnectAttempts = 0;
-        link.ws = null;
-        this.bootWs(link);
+      const delay = Math.min(i * SWEEP_STAGGER_STEP_MS, SWEEP_STAGGER_MAX_MS) + Math.random() * 150;
+      i++;
+      if (link.sweepTimer) continue; // Sweep für diesen Link steht schon an
+      link.sweepTimer = setTimeout(() => {
+        link.sweepTimer = undefined;
+        this.nudgeLink(link);
+      }, delay);
+    }
+  }
+
+  /** Einen einzelnen Link proben bzw. neu aufbauen (der eigentliche Kern von
+   *  nudgeAll vor der 740-Staffelung). */
+  private nudgeLink(link: PeerLink): void {
+    if (this.stopped || link.destroyed) return;
+    const rs = link.ws?.readyState;
+    if (rs === WebSocket.OPEN) {
+      this.probe(link);
+      // Steht die WS, aber der direkte Kanal nicht (z.B. Leitung im Notweg) und der
+      // Peer ist online → sofort einen frischen direkten Versuch (statt bis zum
+      // nächsten 10-s-Takt zu warten); upgradet einen Notweg-Link zügig zurück.
+      if (link.peerPresent && (!link.channel || link.channel.readyState !== "open")) {
+        this.attemptDirect(link);
       }
+    } else if (rs === undefined || rs === WebSocket.CLOSING || rs === WebSocket.CLOSED) {
+      clearTimeout(link.reconnectTimer);
+      link.reconnectTimer = undefined;
+      link.reconnectAttempts = 0;
+      link.ws = null;
+      this.bootWs(link);
     }
   }
 
@@ -723,7 +757,8 @@ export class DeviceSyncMesh {
 
   private scheduleReconnect(link: PeerLink): void {
     if (this.stopped || link.destroyed) return;
-    const delay = RECONNECT_DELAYS_MS[Math.min(link.reconnectAttempts, RECONNECT_DELAYS_MS.length - 1)];
+    // 740: mit Jitter — gemeinsam weggebrochene Sockets nicht im Gleichtakt zurück.
+    const delay = jitteredDelay(RECONNECT_DELAYS_MS[Math.min(link.reconnectAttempts, RECONNECT_DELAYS_MS.length - 1)]);
     link.reconnectAttempts++;
     link.reconnectTimer = setTimeout(() => {
       if (this.stopped || link.destroyed) return;
@@ -748,6 +783,7 @@ export class DeviceSyncMesh {
     link.destroyed = full;
     this.stopHeartbeat(link);
     this.clearRetry(link);
+    if (link.sweepTimer) { clearTimeout(link.sweepTimer); link.sweepTimer = undefined; } // 740
     if (link.reconnectTimer) { clearTimeout(link.reconnectTimer); link.reconnectTimer = undefined; }
     this.teardownPeer(link);
     if (link.ws) {
