@@ -15970,6 +15970,33 @@ wss.on('connection', (ws, req) => {
         }
       }
 
+      // 726: Familien-Verbünde mitliefern — Geräte-IDs, die laut EUDI-Anker EINE
+      // Person sind (Verwalter, der sein Kind von zwei eigenen Geräten verknüpft
+      // hat → guardian_1 + guardian_2 = zwei Geräte-IDs DERSELBEN Person; ebenso
+      // ein Kind mit mehreren Geräten für den Verwalter). Der Client faltet damit
+      // die sonst doppelten Familien-Kontakte zu EINER Menschen-Zeile
+      // (registerFamilyVerbund → person-identity). Bisher blieb der Verwalter beim
+      // Kind DOPPELT sichtbar, bis ein Anruf die Geräte transient über
+      // /call/guardian-targets zusammenführte — dieser Anker faltet schon beim
+      // Login, ohne dass ein Anruf nötig ist.
+      // EISERNE REGEL: reine server-autoritative Auflösung aus dem schon
+      // bestehenden EUDI-Anker (eudi_identity_link), wie /call/guardian-targets —
+      // NICHTS Neues wird gespeichert; der Client hält die Gruppen flüchtig.
+      // Nur an den nachgewiesenen Eigentümer (authOwner-Gate unten).
+      const familyVerbuende = [];
+      {
+        const seenVerbund = new Set();
+        const familyPersonIds = [...guardians, ...linkedChildren.map(c => c.child_id)].filter(Boolean);
+        for (const pid of familyPersonIds) {
+          const group = [...getLinkedDeviceIds(pid)];
+          if (group.length < 2) continue; // Einzelgerät → nichts zu falten
+          const key = [...group].sort().join('|');
+          if (seenVerbund.has(key)) continue;
+          seenVerbund.add(key);
+          familyVerbuende.push(group);
+        }
+      }
+
       // Session erweitern. is_child/guardians bleiben IMMER auf der Session —
       // das ist server-interner Routing-State (Kinderschutz-Pushes), nicht das,
       // was zum Client geht.
@@ -16016,6 +16043,9 @@ wss.on('connection', (ws, req) => {
           guardians,
           linked_children: linkedChildren,
           family_contacts: familyContacts,
+          // 726: Familien-Verbünde (Geräte EINER Person) — Client faltet doppelte
+          // Familien-Kontakte zu EINER Menschen-Zeile.
+          family_verbuende: familyVerbuende,
         } : {}),
       }));
 
