@@ -33,6 +33,18 @@
  * doppelt). Kein Sicherheits-Kompromiss: der TOFU-Anker ist ein stärkerer Beweis als
  * der Listen-Abgleich, nicht schwächer.
  *
+ * Familien-Verbund-Anker (726): Für die berechtigte, server-autoritative
+ * Kind↔Verwalter-Beziehung (Kinderschutz-Ausnahme, wie 635 Schicht 1) liefert der
+ * Server Gruppen „diese Geräte-IDs sind EINE Person" (auth_ok `family_verbuende`
+ * bzw. die Anruf-Ziel-Auflösung /call/guardian-targets). Ohne diesen Anker blieb
+ * ein Verwalter mit zwei nur server-seitig (EUDI-Anker) verbundenen Geräten beim
+ * Kind DOPPELT sichtbar: die Verwalter-Kontakte aus dem Familien-Sync tragen keinen
+ * Konto-Schlüssel, und ohne Client-Kopplung teilen die Geräte keine gemeinsame
+ * Roster-Liste. Die Gruppen werden wie der Konto-Schlüssel-Hebel direkt vereinigt
+ * (ohne Hebel-2-Veto) und bleiben FLÜCHTIG (nur Laufzeit, kein localStorage) —
+ * dieselbe bewusste Entscheidung wie bei der Anruf-Ziel-Auflösung: abgeleitetes
+ * Beziehungs-Wissen, kein persistiertes Verzeichnis.
+ *
  * Kanonische Personen-ID: stabiler Vertreter der Gruppe — das als Hauptgerät
  * markierte Gerät, sonst die lexikografisch kleinste Geräte-ID. Rein aus lokalen
  * Daten abgeleitet, keine Migration, kein Server (EISERNE REGEL: die Geräte-Listen
@@ -71,6 +83,39 @@ function readContactAccountKeys(): Array<{ deviceId: string; accountKeyJwk: unkn
   } catch {
     return [];
   }
+}
+
+/**
+ * Familien-Verbund-Gruppen (726): kanonischer Gruppen-Schlüssel → Geräte-IDs.
+ * Flüchtig (nur Laufzeit), gefüllt aus auth_ok `family_verbuende` und der
+ * Anruf-Ziel-Auflösung ({@link signal/guardian-targets}).
+ */
+const familyVerbuende = new Map<string, string[]>();
+
+/**
+ * Server-autoritative Familien-Verbund-Gruppen registrieren („diese Geräte-IDs
+ * sind EINE Person"). Nur Gruppen mit mindestens zwei IDs tragen etwas bei.
+ * Liefert true, wenn mindestens eine NEUE Gruppe dazukam — dann sollten
+ * Personen-Listen neu gebaut werden (Event `aregoland-contacts-changed`).
+ */
+export function registerFamilyVerbund(groups: ReadonlyArray<ReadonlyArray<string>>): boolean {
+  let changed = false;
+  if (!Array.isArray(groups)) return false;
+  for (const group of groups) {
+    if (!Array.isArray(group)) continue;
+    const ids = [...new Set(group.filter((id): id is string => typeof id === "string" && id.length > 0))];
+    if (ids.length < 2) continue;
+    const key = [...ids].sort().join("\n");
+    if (familyVerbuende.has(key)) continue;
+    familyVerbuende.set(key, ids);
+    changed = true;
+  }
+  return changed;
+}
+
+/** Familien-Verbund-Gruppen vergessen (vollständiger Account-Reset / Abmelden). */
+export function clearFamilyVerbuende(): void {
+  familyVerbuende.clear();
 }
 
 export interface PersonDevice {
@@ -173,6 +218,15 @@ export function buildPersonIndex(): PersonIndex {
     if (arr) arr.push(c.deviceId); else byAccountKey.set(key, [c.deviceId]);
   }
   for (const ids of byAccountKey.values()) {
+    for (let i = 1; i < ids.length; i++) union(ids[0], ids[i]);
+  }
+
+  // 726 (Familien-Verbund-Anker): server-autoritative Gruppen der Kind↔Verwalter-
+  // Beziehung direkt vereinigen — wie der Konto-Schlüssel-Hebel ohne Hebel-2-Veto.
+  // Die Gruppen stammen ausschließlich vom eigenen Server (auth_ok nur an den
+  // nachgewiesenen Eigentümer, /call/guardian-targets nur für die berechtigte
+  // Beziehung), nicht aus fremdem P2P-Verkehr.
+  for (const ids of familyVerbuende.values()) {
     for (let i = 1; i < ids.length; i++) union(ids[0], ids[i]);
   }
 

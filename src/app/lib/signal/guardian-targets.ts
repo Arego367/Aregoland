@@ -18,6 +18,7 @@
  */
 
 import { signData, type SigningKey } from '@/app/auth/crypto';
+import { registerFamilyVerbund } from '@/app/lib/person-identity';
 
 const SIGNALING_BASE_URL =
   (import.meta as any).env?.VITE_SIGNALING_URL_HTTP ??
@@ -76,7 +77,15 @@ export async function resolveGuardianTargets(
     const targets = Array.isArray(data?.targets)
       ? data!.targets.filter((id): id is string => typeof id === 'string' && id.length > 0)
       : [];
-    if (targets.length) guardianTargetOverrides.set(contactDeviceId, targets);
+    if (targets.length) {
+      guardianTargetOverrides.set(contactDeviceId, targets);
+      // 726: die Auflösung ist zugleich der server-autoritative Beweis, dass diese
+      // Geräte-IDs EINE Person sind — als Familien-Verbund-Anker in den Personen-
+      // Index speisen, damit doppelte Verwalter-/Kind-Einträge zu EINER Zeile falten.
+      if (registerFamilyVerbund([[contactDeviceId, ...targets]])) {
+        window.dispatchEvent(new CustomEvent('aregoland-contacts-changed'));
+      }
+    }
     return targets;
   } catch {
     return [];

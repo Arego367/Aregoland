@@ -454,6 +454,21 @@ export function useInboxListener(args: InboxListenerArgs) {
             }
           };
 
+          // 726: Familien-Verbund-Gruppen aus dem auth_ok in den Personen-Index
+          // speisen. Der Server liefert pro Familien-Person (Verwalter bzw.
+          // verknüpftes Kind) die lebenden Geräte ihres EUDI-Verbunds — damit
+          // falten doppelte Kontakt-Einträge derselben Person (z.B. Verwalter mit
+          // zwei nur server-seitig verbundenen Geräten) zu EINER Menschen-Zeile.
+          // Nur an den nachgewiesenen Eigentümer geliefert (287-Gate), flüchtig
+          // im Personen-Index gehalten (kein localStorage).
+          if (Array.isArray(msg.family_verbuende)) {
+            const groups = (msg.family_verbuende as unknown[]).filter((g): g is string[] =>
+              Array.isArray(g) && g.every(id => typeof id === 'string'));
+            if (registerFamilyVerbund(groups)) {
+              window.dispatchEvent(new CustomEvent('aregoland-contacts-changed'));
+            }
+          }
+
           // 374 (Punkt 2): Identitäts-Schlüssel der sichtbar-online beobachteten
           // Ziele live lernen (self-zertifizierend, deriveDeviceIdFromJwk == ID).
           // Danach offene Erstkontakt-Outbox-Aufträge an bereits online Ziele
