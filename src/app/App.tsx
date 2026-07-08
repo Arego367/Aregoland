@@ -37,8 +37,10 @@ import SecurityGateScreen from "@/app/components/SecurityGateScreen";
 import OnboardingScreen from "@/app/components/OnboardingScreen";
 
 import {
-  loadIdentity, createIdentity, UserIdentity, getSigningKey, saveAlId,
+  loadIdentity, createIdentity, UserIdentity, getSigningKey, saveAlId, getVerwalter,
 } from "@/app/auth/identity";
+import { loadLinkedChildren } from "@/app/lib/guardian-children";
+import { resolveGuardianTargets } from "@/app/lib/signal/guardian-targets";
 import { isDeviceId } from "@/app/auth/crypto";
 import { wipeLocalAccount } from "@/app/auth/account-deletion";
 import { setDeviceTrust } from "@/app/auth/device-trust";
@@ -1788,6 +1790,33 @@ export default function App() {
   // „jetzt online"-Momenten das signierte Widerruf-Flag und säubert dieses
   // Gerät bei gültigem Signal (aus dem Konto entfernt / als verloren gemeldet).
   useDeviceRevocationWatch();
+
+  // Doppelte Familien-Einträge falten (Kind sieht Verwalter je Gerät doppelt in
+  // der Menschen-Liste): Der Personen-Merge kann Verwalter↔Kind-Kontakte NUR über
+  // den Familien-Verbund-Anker falten (person-identity, familyVerbuende) — die
+  // beiden anderen Merge-Quellen (geteiltes Geräte-Roster, Konto-Schlüssel) sind
+  // bei Familien-Kontakten strukturell leer. Der Anker ist bewusst flüchtig und
+  // wurde bisher nur beim ANRUF (resolveGuardianTargets im ChatScreen) oder über
+  // den authOwner-gegateten auth_ok-Push befüllt — nach jedem App-Start zeigte
+  // die Liste also wieder zwei Einträge, während der Anruf korrekt fächerte.
+  // Darum beim Start die berechtigten Familien-Beziehungen proaktiv auflösen:
+  // beide Richtungen (Kind → Verwalter aus der Identität, Verwalter → verknüpfte
+  // Kinder aus dem Cache). Best-effort — der Server liefert nur für echte
+  // Verwalter↔Kind-Beziehungen den Verbund (sonst 403), speichert nichts, und
+  // resolveGuardianTargets registriert den Anker + stößt den Listen-Neubau an.
+  useEffect(() => {
+    if (!identity) return;
+    const familyIds = new Set<string>(getVerwalter());
+    try {
+      for (const child of loadLinkedChildren()) if (child.childId) familyIds.add(child.childId);
+    } catch { /* kein Kinder-Cache — nichts aufzulösen */ }
+    familyIds.delete(identity.deviceId);
+    if (!familyIds.size) return;
+    const signingKey = getSigningKey(identity);
+    for (const id of familyIds) {
+      void resolveGuardianTargets(identity.deviceId, signingKey, id, identity.publicKeyJwk);
+    }
+  }, [identity]);
 
   // 685: Wurde dieses Gerät gerade zurückgesetzt, weil es aus dem Konto
   // entfernt wurde (Wipe + Reload, Merker überlebt als einziger Schlüssel),
