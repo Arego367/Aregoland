@@ -33,6 +33,8 @@ import { loadTasks, loadTaskLists, addTask, addTaskList, setListMembers } from "
 import { loadInvitations, invitationsToEvents, updateRsvp, type ReceivedInvitation } from "@/app/lib/calendar-invitations";
 import { loadContacts, type StoredContact } from "@/app/auth/contacts";
 import { loadContactNotes } from "@/app/lib/contact-notes";
+import { resolveSenderDisplayName } from "@/app/lib/app-helpers";
+import { isDeviceId } from "@/app/auth/crypto";
 import { loadIdentity, isChildAccount, getVerwalter } from "@/app/auth/identity";
 import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
 import { loadSubscriptions, loadSubscribedEvents, subscribeSubscriptionsChanged, fetchSubscriptionFeed, type CalendarSubscription, type SubscribedEvent } from "@/app/lib/calendar-subscriptions";
@@ -115,6 +117,19 @@ import {
 // ── Persistence ──────────────────────────────────────────────────────────────
 
 const STORAGE_KEY = "aregoland_calendar_events";
+
+/**
+ * Forgejo #69: Anzeigbarer Name eines Kontakts/Peers für Termin-Einladungen,
+ * Aufgaben-Zuweisungen und die Suche — nie die rohe Geräte-ID. Ein bereits
+ * gespeicherter echter Name (`snapshot`) gewinnt; ist er selbst eine Geräte-ID
+ * (namenloses Konto / Alt-Kontakt vor der Namensfreigabe), greift die zentrale
+ * Auflösung {@link resolveSenderDisplayName} (Kontakt → geteiltes Profil →
+ * Spitzname → AL-ID → „Unbekannt"), die die ID nie durchreicht.
+ */
+function pickerName(deviceId: string, snapshot?: string): string {
+  if (snapshot && !isDeviceId(snapshot)) return snapshot;
+  return resolveSenderDisplayName(deviceId);
+}
 
 function loadEvents(): CalendarEvent[] {
   try {
@@ -1735,7 +1750,7 @@ export default function CalendarScreen({
                 const c = contacts.find((ct) => ct.deviceId === id);
                 return {
                   deviceId: id,
-                  name: c?.displayName ?? id.slice(0, 8),
+                  name: pickerName(id, c?.displayName),
                   status: "open" as TaskStatus,
                   updatedAt: stamp,
                 };
@@ -1794,7 +1809,7 @@ export default function CalendarScreen({
             const c = contacts.find((ct) => ct.deviceId === id);
             return {
               deviceId: id,
-              name: c?.displayName ?? id.slice(0, 8),
+              name: pickerName(id, c?.displayName),
               role: "editor" as const,
             };
           }),
@@ -2490,7 +2505,7 @@ export default function CalendarScreen({
                       onClick={() => setSearchInvitees((prev) => prev.filter((x) => x !== id))}
                       className="inline-flex items-center gap-1 bg-blue-500/15 text-blue-300 text-[11px] font-medium px-2 py-1 rounded-full hover:bg-blue-500/25 transition-colors"
                     >
-                      {`${t('calendar.searchFilterInvitee')}: ${c.displayName}`}
+                      {`${t('calendar.searchFilterInvitee')}: ${pickerName(c.deviceId, c.displayName)}`}
                       <X size={11} aria-hidden="true" />
                     </button>
                   );
@@ -2600,7 +2615,7 @@ export default function CalendarScreen({
                                     : "bg-gray-800/50 border-gray-700/50 text-gray-300 hover:text-white"
                                 }`}
                               >
-                                {c.displayName}
+                                {pickerName(c.deviceId, c.displayName)}
                               </button>
                             );
                           })}
@@ -3100,7 +3115,7 @@ export default function CalendarScreen({
         const allTasks = loadTasks();
         const contacts: ContactPickerEntry[] = loadContacts().map((c) => ({
           deviceId: c.deviceId,
-          displayName: c.displayName,
+          displayName: pickerName(c.deviceId, c.displayName),
         }));
         const today = toDateStr(new Date());
         const defaultDue = alltagDay && alltagDay !== today ? alltagDay : undefined;
@@ -3124,7 +3139,7 @@ export default function CalendarScreen({
         const myDeviceId = identity?.deviceId ?? "";
         const contacts: ContactPickerEntry[] = loadContacts().map((c) => ({
           deviceId: c.deviceId,
-          displayName: c.displayName,
+          displayName: pickerName(c.deviceId, c.displayName),
         }));
         return (
           <TaskListEditorModal
@@ -4387,7 +4402,7 @@ function EventFormModal({
           const contact = contacts.find((c) => c.deviceId === id);
           return {
             deviceId: id,
-            displayName: existing?.displayName ?? contact?.displayName ?? id,
+            displayName: pickerName(id, existing?.displayName ?? contact?.displayName),
             status: existing?.status ?? ("pending" as InviteStatus),
           };
         })
@@ -4886,7 +4901,7 @@ function EventFormModal({
                   const c = contacts.find((ct) => ct.deviceId === id);
                   return (
                     <span key={id} className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-purple-600/20 text-purple-300 text-xs font-medium">
-                      {c?.displayName ?? id.slice(0, 8)}
+                      {pickerName(id, c?.displayName)}
                       <button onClick={() => toggleInvitee(id)} aria-label={t('common.delete')} className="hover:text-white"><X size={12} aria-hidden="true" /></button>
                     </span>
                   );
@@ -4918,7 +4933,7 @@ function EventFormModal({
                             selected ? "bg-purple-600/15 text-purple-300" : "text-gray-300 hover:bg-gray-700"
                           }`}
                         >
-                          <span className="truncate">{c.displayName}</span>
+                          <span className="truncate">{pickerName(c.deviceId, c.displayName)}</span>
                           {selected && <Check size={14} className="text-purple-400 shrink-0" />}
                         </button>
                       );
@@ -5071,7 +5086,7 @@ function EventFormModal({
                         checked ? 'bg-purple-600/15 text-purple-200' : 'text-gray-300 hover:bg-gray-700/60'
                       }`}
                     >
-                      <span className="truncate">{c?.displayName ?? id.slice(0, 8)}</span>
+                      <span className="truncate">{pickerName(id, c?.displayName)}</span>
                       {checked && <Check size={14} className="text-purple-400 shrink-0" />}
                     </button>
                   );
@@ -5225,7 +5240,7 @@ function EventDetailModal({
                     inv.status === "declined" ? "bg-red-500" :
                     inv.status === "maybe" ? "bg-yellow-500" : "bg-gray-500"
                   }`} />
-                  <span className="text-gray-300">{inv.displayName}</span>
+                  <span className="text-gray-300">{pickerName(inv.deviceId, inv.displayName)}</span>
                   <span className="text-xs text-gray-500">{t(`calendar.rsvp${inv.status.charAt(0).toUpperCase() + inv.status.slice(1)}`)}</span>
                 </div>
               ))}
@@ -5352,7 +5367,7 @@ function loadPickerEntries(): PickerEntry[] {
   const savedCats: Record<string, string[]> = (() => { try { return JSON.parse(localStorage.getItem('aregoland_contact_categories') ?? '{}'); } catch { return {}; } })();
   const contacts: PickerEntry[] = loadContacts().map((c) => ({
     id: c.deviceId,
-    label: c.displayName,
+    label: pickerName(c.deviceId, c.displayName),
     kind: 'contact' as const,
   }));
   const tabs = loadTabs().filter(t => t.id !== 'all' && !t.hidden);
@@ -6878,7 +6893,7 @@ function BirthdayImportPanel({
     })();
     return loadContacts().map(sc => ({
       id: sc.deviceId,
-      name: sc.displayName,
+      name: pickerName(sc.deviceId, sc.displayName),
       categories: cats[sc.deviceId] ?? ['friends'],
       avatar: '',
       type: 'individual' as const,
