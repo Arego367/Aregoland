@@ -205,6 +205,15 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
     private var lockCallTitle: TextView? = null
     private var pendingCallerName: String? = null
     private var callOverLockscreen = false
+    // Sperrbildschirm-Annehmen (739): Referenz auf die WebView, um sie im Locked-
+    // Pfad AKTIV aufzuwecken. Am Sperrbildschirm zeichnet die Hülle nur natives
+    // Overlay über die WebView (buildLockCallOverlay/buildConnectingCover); die
+    // WebView bleibt eingefroren, ihr JS feuert nie `visibilitychange→visible`,
+    // also läuft weder drainPendingCallEvents noch ensureFreshConnection — das
+    // Signaling reconnectet nie, das WebRTC-Offer kommt nie an, der Anruf bricht
+    // nach 30 s ab (Aras' „gesperrt: Annehmen tut nichts"). Mit dieser Referenz
+    // stoßen wir die WebView beim Locked-Annehmen direkt an (wakeWebViewForLockedCall).
+    private var callWebView: WebView? = null
 
     // Native -> JS Anruf-Ereignisse (callIncoming/callAccepted/callRejected).
     //
@@ -274,6 +283,10 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
      */
     override fun load(webView: WebView) {
         super.load(webView)
+        // 739: WebView-Referenz halten — nötig, um sie beim Sperrbildschirm-Annehmen
+        // aktiv aufzuwecken (wakeWebViewForLockedCall), da der Locked-Pfad sonst nur
+        // natives Overlay zeichnet und die WebView eingefroren im Hintergrund bliebe.
+        callWebView = webView
         if (rooted) {
             Log.w(TAG, "Root erkannt — native Hülle wird beendet, Browser-Fallback")
             try {
@@ -1173,6 +1186,53 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
         callOverLockscreen = true
         showConnectingCover()
         acceptCall(room, callType)
+        // 739: Die WebView am Sperrbildschirm AKTIV aufwecken. Ohne das bliebe sie
+        // hinter dem nativen Cover eingefroren, ihr JS liefe nie an → das Offer käme
+        // nie an und der Anruf bräche nach 30 s ab (Aras' Kern-Befund „gesperrt:
+        // Annehmen tut nichts"). acceptCall hat den Vordergrunddienst schon gestartet
+        // (Mikrofon frei); jetzt die WebView resumen und den Reconnect direkt anstoßen.
+        wakeWebViewForLockedCall(room, callType)
+    }
+
+    /**
+     * 739: WebView beim Sperrbildschirm-Annehmen aktiv aufwecken und den Anruf-
+     * Reconnect direkt in ihr JS injizieren — statt darauf zu warten, dass die JS-
+     * Seite von selbst `visibilitychange→visible` bekommt (das feuert am
+     * Sperrbildschirm nie, weil die Hülle nur natives Overlay zeichnet).
+     *
+     * (1) onResume()/resumeTimers() taut die evtl. von Android pausierte WebView auf,
+     *     sodass ihr JS-Thread wieder läuft.
+     * (2) Wir injizieren die window-Events, die die App sonst über die Tauri-Brücke
+     *     bekäme (`aregolandnative:call-incoming` + `:call-accepted`) — DIREKT, ohne
+     *     den `callJsReady`/trigger-Umweg. `call-incoming` löst in use-p2p-handlers
+     *     `ensureFreshConnection(room, urgent)` aus → das Signaling reconnectet und
+     *     das (vom Anrufer alle 2 s über den Relay wiederholte) Offer kommt an;
+     *     `call-accepted` merkt in App.tsx die Annahme vor (`nativeAcceptedRoomsRef`),
+     *     die der Auto-Apply beim Offer-Eintreffen einlöst. Beide Hörer sind
+     *     idempotent (cid-/state-guarded), Doppel-Zustellung über die Brücke schadet
+     *     nicht. Best-effort — Fehler werden geschluckt.
+     */
+    private fun wakeWebViewForLockedCall(room: String, callType: String) {
+        val wv = callWebView ?: return
+        try { wv.onResume() } catch (_: Throwable) {}
+        try { wv.resumeTimers() } catch (_: Throwable) {}
+        // Room/Typ als JSON-sichere String-Literale einbetten (Room ist `id1:id2`).
+        val roomJs = org.json.JSONObject.quote(room)
+        val typeJs = org.json.JSONObject.quote(callType)
+        val js = """
+            (function(){
+              try {
+                var d = { room: $roomJs, callType: $typeJs };
+                window.dispatchEvent(new CustomEvent('aregolandnative:call-incoming', { detail: d }));
+                window.dispatchEvent(new CustomEvent('aregolandnative:call-accepted', { detail: d }));
+              } catch (e) {}
+            })();
+        """.trimIndent()
+        // Kurz verzögert, damit onResume/resumeTimers greifen, bevor das JS läuft.
+        mainHandler.postDelayed(Runnable {
+            try { wv.evaluateJavascript(js, null) } catch (_: Throwable) {}
+            CallDiagStore.log(activity.applicationContext, "lock:webview-wake", "room=${CallDiagStore.shortId(room)}")
+        }, 250L)
     }
 
     /** Knopflose "Verbindung wird aufgebaut"-Abdeckung, bis die WebView ihren Anruf-Screen meldet. */
