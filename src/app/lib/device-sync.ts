@@ -103,6 +103,14 @@ const SYNC_BROKEN_TOUCH_MS = 60_000;
 // Treffen ohnehin nach, der Outbox-Eintrag wartet bis zum nächsten Treffen.
 const WAKE_THROTTLE_MS = 30_000;
 
+// 744: Mindestabstand zwischen zwei gezielten Registry-Nachfragen wegen desselben
+// NICHT-Cluster-Absenders. Ein aus dem Konto-Cluster gefallenes Alt-/Geister-Gerät
+// sitzt noch auf dem HKDF-Kanal (es trägt den eudi_hash lokal) und sendet endlos
+// Frames — es darf aber nicht bei JEDEM Frame die EUDI-Registry neu abfragen. Ein
+// frisch gekoppeltes Gerät, das der (60-s-gedrosselte) Seed noch nicht kennt, löst
+// so genau EINEN gezielten Reseed aus und wird dann regulär aufgenommen.
+const CLUSTER_PROBE_THROTTLE_MS = 60_000;
+
 // ── Event-Typen ──────────────────────────────────────────────────────────────
 
 import type { TombstoneBundle } from "@/app/lib/device-sync-tombstones";
@@ -424,6 +432,15 @@ class DeviceSyncManager {
   private lifecycleWired = false;
   /** 577l: letzter Abruf der Geräte-Liste aus der EUDI-Registry (gedrosselt). */
   private lastSeedAt = 0;
+  /**
+   * 744: zuletzt geseedete AUTORITATIVE Cluster-Geräteliste (EUDI-Registry, inkl.
+   * eigenem Gerät). Nur Geräte hieraus werden Wecken-/Mesh-/Relay-Ziel. `null`,
+   * solange noch NIE erfolgreich geseedet wurde (Registry nie erreicht) — dann
+   * lernt `rememberDevice` best-effort weiter (Demo/Offline, altes Verhalten).
+   */
+  private clusterAllow: Set<string> | null = null;
+  /** 744: letzter gezielter Reseed-Anstoß pro Nicht-Cluster-Absender (gedrosselt). */
+  private clusterProbeAt: Map<string, number> = new Map();
   /** 634a: letzter Weckruf-Schub an die eigenen Geräte (gegen 429-Flut gedrosselt). */
   private lastWakeAt = 0;
   /** 607g (Befund 2+3): zeitgesteuerter Selbst-Heil-Takt (Mesh wach + Erst-Abgleich). */
@@ -683,6 +700,10 @@ class DeviceSyncManager {
       // die Registry erreichbar war (linked nicht leer) — sonst nichts wegwerfen.
       if (linked.length) {
         const allowed = new Set(linked.map((d) => d.deviceId));
+        // 744: Die Registry ist autoritativ, welche Geräte zum Konto-Cluster
+        // gehören → als Ziel-Filter für rememberDevice merken (verhindert, dass
+        // ein aus dem Cluster gefallenes Alt-/Geister-Gerät wieder Sende-Ziel wird).
+        this.clusterAllow = allowed;
         const self = this.ownDeviceId;
         let changed = false;
         for (const id of [...this.knownDevices]) {
@@ -801,6 +822,29 @@ class DeviceSyncManager {
    */
   private rememberDevice(deviceId: string): void {
     if (!deviceId || deviceId === this.ownDeviceId || this.knownDevices.has(deviceId)) return;
+    // 744: Nur Geräte des eigenen Konto-Clusters werden Wecken-/Mesh-/Relay-Ziel.
+    // Ein aus dem EUDI-Cluster gefallenes Alt-/Geister-Gerät sitzt zwar noch auf
+    // dem HKDF-Kanal (es trägt den eudi_hash lokal) und sendet weiter Frames — es
+    // aber als Ziel zu führen, ließe die Outbox endlos an ein nie-ackendes Gerät
+    // relayen (Support #64 / 744: „Outbox 60 offen", Dauer-Notweg-Relay). Autoritativ
+    // ist die zuletzt geseedete Registry-Liste; solange noch nie erfolgreich geseedet
+    // wurde (clusterAllow == null), best-effort weiterlernen (Demo/Offline).
+    if (this.clusterAllow && !this.clusterAllow.has(deviceId)) {
+      // Den Absender kennen wir bereits als Paar-Raum-Peer (sonst erreichte uns sein
+      // Frame gar nicht — Mesh-Räume entstehen nur über setPeers/knownDevices), er
+      // steht aber nicht in der zuletzt geseedeten Cluster-Liste: entweder ein echtes
+      // Geister-Gerät ODER ein echtes Cluster-Gerät, das die Registry gerade transient
+      // auslässt (Replikations-Verzug). Darum EINMAL gezielt reseeden (pro Absender
+      // 60 s gedrosselt): bestätigt die Registry das Gerät, nimmt der Seed es regulär
+      // auf; ein echtes Geister-Gerät bleibt draußen.
+      const now = Date.now();
+      const last = this.clusterProbeAt.get(deviceId) ?? 0;
+      if (now - last >= CLUSTER_PROBE_THROTTLE_MS) {
+        this.clusterProbeAt.set(deviceId, now);
+        void this.seedKnownDevices();
+      }
+      return;
+    }
     this.knownDevices.add(deviceId);
     try { localStorage.setItem(KNOWN_DEVICES_KEY, JSON.stringify([...this.knownDevices])); } catch { /* Quota */ }
     // 577l: ein neu gelerntes eigenes Gerät sofort ins Mesh aufnehmen (anwählen).
