@@ -15071,9 +15071,19 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'not_authorized' }));
         return;
       }
-      // Alle lebenden (nicht-abgespaltenen) Geräte des Verbunds — live aus dem
-      // EUDI-Anker abgeleitet, NICHTS gespeichert.
-      const targets = [...getLinkedDeviceIds(target_device_id)];
+      // Alle Geräte des Verbunds — EUDI-Cluster PLUS AL-ID-Geschwister
+      // (getAccountLinkedDeviceIds), live abgeleitet, NICHTS gespeichert.
+      // Support #64 (726 AA): Der Client speist die Antwort beim Start proaktiv als
+      // Familien-Verbund-Anker (App.tsx 739e → resolveGuardianTargets →
+      // registerFamilyVerbund) — dieser Pfad läuft NACHWEISLICH bei jedem Login
+      // (POST /call/guardian-targets 200 in der Nutzer-Diagnose), anders als der
+      // auth_ok-family_verbuende-Pfad, der bei Mia offenbar nicht faltete. Nur mit
+      // den AL-ID-Geschwistern enthält die Gruppe auch das aus dem EUDI-Cluster
+      // gefallene Alt-/Geister-Gerät (nur al_id_registry) — sonst bleibt der
+      // Verwalter beim Kind doppelt. Ein solches Alt-Gerät ist als Anruf-Ziel ein
+      // stiller Toter Zweig (offline/kein Push-Token) — akzeptiert für die Faltung;
+      // reine Speicher-/Nest-Geräte bleiben via is_storage_device=0 ausgeschlossen.
+      const targets = [...getAccountLinkedDeviceIds(target_device_id)];
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, targets }));
     } catch {
@@ -16137,6 +16147,17 @@ wss.on('connection', (ws, req) => {
       // nachweislich registriert; die Lazy-Vergabe greift, der Client spiegelt sie
       // sofort (use-inbox-listener → saveAlId). Unsensibel (öffentliche Profil-ID).
       const al_id = assignAlIdIfAbsent(deviceId, 'person');
+
+      // TEMP-DEBUG Support #64 (726 AA): gezielt nur Mias Gerät — was schickt der
+      // Live-Server ihr wirklich? Wird nach der Diagnose wieder entfernt.
+      if (deviceId === 'b5be0a4b7703a94bc432e2e8') {
+        try {
+          console.log('[726-DEBUG] auth_ok mia authOwner=' + authOwner
+            + ' istKind=' + istKind
+            + ' guardians=' + JSON.stringify(guardians)
+            + ' familyVerbuende=' + JSON.stringify(familyVerbuende));
+        } catch {}
+      }
 
       // Auth bestätigen. Unsensible Konto-Felder immer; sensible Felder nur an den
       // nachgewiesenen Eigentümer.
