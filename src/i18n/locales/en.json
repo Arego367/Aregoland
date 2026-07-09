@@ -186,7 +186,18 @@
     "openEventAria": "Open event {{title}}",
     "openTaskAria": "Open task {{title}}",
     "openListAria": "Open list {{name}}",
-    "openPostAria": "Open post by {{author}}"
+    "openPostAria": "Open post by {{author}}",
+    "childrenTitle": "Children",
+    "childrenSummary": "{{count}} children · protected",
+    "childrenSafeSpace": "Protected space: only the child and its guardians (parents, grandparents, carers) talk here — shielded, nobody else is included.",
+    "childAge": "{{age}} years",
+    "childProtected": "Protected",
+    "childGuardians": "Guardians:",
+    "childDirectChat": "Direct chat",
+    "childManage": "Manage",
+    "addChild": "Add child",
+    "childDirectChatAria": "Open protected direct chat with {{name}}, {{count}} unread messages",
+    "childManageAria": "Manage {{name}}"
   },
   "chatList": {
     "title": "Messages",

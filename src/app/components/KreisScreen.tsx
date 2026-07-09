@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
+  Baby,
   CalendarDays,
   CheckCircle2,
   Circle,
@@ -10,6 +11,8 @@ import {
   Phone,
   Play,
   Plus,
+  Settings2,
+  ShieldCheck,
   ShoppingCart,
   UsersRound,
   Video,
@@ -87,6 +90,22 @@ interface MockList {
   itemCount: number;
 }
 
+/**
+ * 609 (Schritt W) — Kind im geschützten „Kinder"-Bereich. Anders als die Kreise:
+ * ein abgeschirmter Safe Space, in dem NUR das Kind und seine Verwalter (Eltern,
+ * Oma/Opa, Betreuung) direkt reden — kein anderes Kreis-Mitglied ist einbezogen.
+ */
+interface MockChild {
+  id: string;
+  name: string;
+  age: number;
+  /** Verwalter des Kindes (Eltern, Großeltern, Heim-Personal). */
+  guardians: string[];
+  tone: string;
+  /** Ungelesene im geschützten Direkt-Raum. */
+  unread: number;
+}
+
 // Beispiel-Daten (ausgedacht, kein UI-Text — echte Inhalte kämen von Nutzern).
 const MOCK_MEMBERS: MockMember[] = [
   { name: "Mama", circle: "family", tone: "bg-icon-pink-soft text-icon-pink" },
@@ -133,6 +152,11 @@ const MOCK_LISTS: MockList[] = [
   { id: "l3", name: "Party-Besorgungen", circle: "friends", itemCount: 8 },
 ];
 
+const MOCK_CHILDREN: MockChild[] = [
+  { id: "k1", name: "Lena", age: 8, guardians: ["Mama", "Papa", "Oma Ute"], tone: "bg-icon-amber-soft text-icon-amber", unread: 2 },
+  { id: "k2", name: "Max", age: 6, guardians: ["Mama", "Papa"], tone: "bg-icon-cyan-soft text-icon-cyan", unread: 0 },
+];
+
 const CIRCLE_TONE: Record<CircleId, string> = {
   family: "bg-icon-pink-soft text-icon-pink",
   friends: "bg-icon-teal-soft text-icon-teal",
@@ -148,8 +172,9 @@ interface KreisScreenProps {
 
 export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp }: KreisScreenProps) {
   const { t } = useTranslation();
-  // Familie zuerst offen, Freunde zu — zeigt beides: Überblick (zu) + Details (auf).
+  // Familie zuerst offen, Freunde + Kinder zu — zeigt beides: Überblick (zu) + Details (auf).
   const [open, setOpen] = useState<Record<CircleId, boolean>>({ family: true, friends: false });
+  const [kinderOpen, setKinderOpen] = useState(false);
 
   // Jede Aktion im Prototyp führt zum selben Hinweis: nur zum Anschauen.
   const mockAction = () => {
@@ -191,7 +216,108 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               </CollapsibleSection>
             );
           })}
+
+          {/* Kinder — eigener, geschützter Bereich (Safe Space), anders als die Kreise. */}
+          <CollapsibleSection
+            variant="card"
+            title={t("kreis.childrenTitle")}
+            subtitle={t("kreis.childrenSummary", { count: MOCK_CHILDREN.length })}
+            leading={<SectionTile icon={Baby} tone="green" />}
+            isOpen={kinderOpen}
+            onToggle={() => setKinderOpen((v) => !v)}
+          >
+            <KinderCardBody onMockAction={mockAction} />
+          </CollapsibleSection>
         </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Inhalt des geschützten „Kinder"-Bereichs. Je Kind ein abgeschirmter Direkt-Raum
+ * (Kind + seine Verwalter), plus der warm gerahmte Einstieg „Kind hinzufügen"
+ * (heute in Mein Konto → Familie). Kein Verwalter-Admin-Ton.
+ */
+function KinderCardBody({ onMockAction }: { onMockAction: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <div className="p-4 space-y-3">
+      <NoticeBox tone="accent" icon={<ShieldCheck size={18} aria-hidden="true" />}>
+        {t("kreis.childrenSafeSpace")}
+      </NoticeBox>
+
+      <div className="space-y-2">
+        {MOCK_CHILDREN.map((child) => (
+          <ChildCard key={child.id} child={child} onMockAction={onMockAction} />
+        ))}
+      </div>
+
+      <button
+        type="button"
+        onClick={onMockAction}
+        aria-label={t("kreis.addChild")}
+        className="w-full flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] rounded-2xl border border-dashed border-gray-700 text-sm font-semibold text-blue-400 hover:text-blue-300 hover:border-gray-600 hover:bg-gray-800/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+      >
+        <Plus size={18} aria-hidden="true" /> {t("kreis.addChild")}
+      </button>
+    </div>
+  );
+}
+
+/** Ein Kind im Safe Space: Name/Alter + „Geschützt", Verwalter, Direkt-Chat + Verwalten. */
+function ChildCard({ child, onMockAction }: { child: MockChild; onMockAction: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <div className="rounded-2xl bg-surface-2 border border-line overflow-hidden">
+      <div className="flex items-center gap-3 px-3 py-3">
+        <InitialBubble name={child.name} tone={child.tone} />
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2">
+            <span className="text-sm font-bold text-white truncate">{child.name}</span>
+            <span className="text-xs text-gray-400">{t("kreis.childAge", { age: child.age })}</span>
+          </div>
+          <span className="flex items-center gap-1 text-[11px] text-icon-green">
+            <ShieldCheck size={12} aria-hidden="true" /> {t("kreis.childProtected")}
+          </span>
+        </div>
+      </div>
+
+      {/* Verwalter des Kindes (Eltern, Oma/Opa, Betreuung) */}
+      <div className="flex items-center gap-2 px-3 pb-3">
+        <span className="text-[11px] text-gray-400 shrink-0">{t("kreis.childGuardians")}</span>
+        <span className="flex -space-x-2" aria-hidden="true">
+          {child.guardians.map((g) => {
+            const m = MOCK_MEMBERS.find((mm) => mm.name === g);
+            return <InitialBubble key={g} name={g} tone={`${m?.tone ?? "bg-surface text-fg-muted"} ring-2 ring-surface-2`} size="sm" />;
+          })}
+        </span>
+        <span className="text-[11px] text-gray-400 truncate">{child.guardians.join(", ")}</span>
+      </div>
+
+      <div className="flex items-center border-t border-line">
+        <button
+          type="button"
+          onClick={onMockAction}
+          aria-label={t("kreis.childDirectChatAria", { name: child.name, count: child.unread })}
+          className="flex-1 flex items-center justify-center gap-1.5 py-2.5 min-h-[44px] text-xs font-medium text-gray-200 hover:bg-white/5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+        >
+          <MessageCircle size={16} aria-hidden="true" /> {t("kreis.childDirectChat")}
+          {child.unread > 0 && (
+            <span aria-hidden="true" className="min-w-[18px] h-[18px] px-1 flex items-center justify-center bg-accent text-accent-fg text-[10px] font-bold rounded-full">
+              {child.unread}
+            </span>
+          )}
+        </button>
+        <span className="w-px self-stretch bg-line" aria-hidden="true" />
+        <button
+          type="button"
+          onClick={onMockAction}
+          aria-label={t("kreis.childManageAria", { name: child.name })}
+          className="flex-1 flex items-center justify-center gap-1.5 py-2.5 min-h-[44px] text-xs font-medium text-gray-200 hover:bg-white/5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+        >
+          <Settings2 size={16} aria-hidden="true" /> {t("kreis.childManage")}
+        </button>
       </div>
     </div>
   );

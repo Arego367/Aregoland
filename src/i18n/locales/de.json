@@ -220,7 +220,18 @@
     "openEventAria": "Termin {{title}} öffnen",
     "openTaskAria": "Aufgabe {{title}} öffnen",
     "openListAria": "Liste {{name}} öffnen",
-    "openPostAria": "Beitrag von {{author}} öffnen"
+    "openPostAria": "Beitrag von {{author}} öffnen",
+    "childrenTitle": "Kinder",
+    "childrenSummary": "{{count}} Kinder · geschützt",
+    "childrenSafeSpace": "Geschützter Raum: Hier reden nur das Kind und seine Verwalter (Eltern, Oma/Opa, Betreuung) — abgeschirmt, niemand sonst ist dabei.",
+    "childAge": "{{age}} Jahre",
+    "childProtected": "Geschützt",
+    "childGuardians": "Verwalter:",
+    "childDirectChat": "Direkt-Chat",
+    "childManage": "Verwalten",
+    "addChild": "Kind hinzufügen",
+    "childDirectChatAria": "Geschützten Direkt-Chat mit {{name}} öffnen, {{count}} ungelesene Nachrichten",
+    "childManageAria": "{{name}} verwalten"
   },
   "money": {
     "title": "Geld",

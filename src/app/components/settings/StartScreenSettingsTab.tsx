@@ -15,8 +15,8 @@ import {
   SlidersHorizontal,
   Trash2,
   Users,
-  UsersRound,
 } from "lucide-react";
+import CircleOfPeople from "../icons/CircleOfPeople";
 import {
   DndContext,
   KeyboardSensor,
@@ -102,7 +102,7 @@ type DropdownOption = {
 const TILE_META: Record<DashboardTileId, { icon: IconType; labelKey: string }> = {
   menschen: { icon: Users, labelKey: "dashboard.menschen" },
   calendar: { icon: Calendar, labelKey: "dashboard.calendar" },
-  kreis: { icon: UsersRound, labelKey: "dashboard.kreis" },
+  kreis: { icon: CircleOfPeople, labelKey: "dashboard.kreis" },
   community: { icon: LayoutGrid, labelKey: "dashboard.spacesLabel" },
   world: { icon: Globe, labelKey: "dashboard.world" },
   discover: { icon: HeartHandshake, labelKey: "dashboard.discover" },
