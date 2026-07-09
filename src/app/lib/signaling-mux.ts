@@ -1,0 +1,379 @@
+/**
+ * SignalingMux — EINE anonyme WebSocket, die mehrere logische Rooms multiplext.
+ *
+ * WARUM (Aufgabe 740): Bis hierher hielt die App pro Chat-Pair-Room (p2p-manager)
+ * UND pro Eigengerät (device-sync-mesh) eine EIGENE Signaling-WS — 6-7 parallele
+ * Sockets zum selben Server, die beim App-Aufwachen alle gleichzeitig neu
+ * verbinden (Verbindungs-Sturm, Anruf-Diagnose Support #75). Der Mux legt sie auf
+ * EINE Leitung: ein Reconnect statt 6-7, ein Heartbeat-Takt statt sieben, und der
+ * Server hält bei Millionen Nutzern ~1 Verbindung pro Gerät statt ~7-10 (Eiserne
+ * Regel: der Server bleibt klein).
+ *
+ * WIE: Der Signaling-Server multiplext seit 740 additiv mehrere Rooms pro WS
+ * (`join` mit `mux:true`, jeder Frame trägt ein `room`-Feld, `joined`/`peer_joined`/
+ * `peer_left` ebenso). Diese Klasse ist die Client-Seite: Room-Kanäle registrieren
+ * sich mit Handlern, ausgehende Frames werden mit `room` getaggt, eingehende nach
+ * `room` demultiplext. Heartbeat, Zombie-Erkennung und Backoff-Reconnect laufen
+ * EINMAL pro Leitung (übernommen aus p2p-manager 455/654/740) statt pro Room.
+ *
+ * ANONYM: Die Leitung sendet KEIN `auth` (wie die bisherigen Pair-Room-Sockets) —
+ * sie trägt nur anonyme Pair-Rooms (Chat + Geräte-Sync). Die identitätstragenden
+ * Leitungen (Inbox, Space-Call, Helfer) bleiben bewusst getrennt.
+ *
+ * NOCH NICHT VERDRAHTET: p2p-manager (Baustein 3) und device-sync-mesh (Baustein 4)
+ * werden in Folgeschritten auf diese Klasse umgestellt. Hier: reiner Baustein + Test.
+ */
+
+import { logDiag, shortId as diagShortId } from '@/app/lib/diagnostics';
+
+const SIGNALING_URL =
+  import.meta.env.VITE_SIGNALING_URL ??
+  `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${window.location.host}/ws-signal`;
+
+// Gleiche Backoff-/Heartbeat-Werte wie der bisherige p2p-manager-Socket (455/654).
+// Bewusst lokal dupliziert statt aus p2p-manager importiert: p2p-manager wird den
+// Mux importieren (Baustein 3) — ein Rück-Import würde eine Zyklus-Abhängigkeit bauen.
+const RECONNECT_DELAYS_MS = [1_000, 2_000, 5_000, 15_000, 30_000] as const;
+const HEARTBEAT_INTERVAL_MS = 15_000;
+// 740: Auf 10 s vereinheitlicht (p2p-manager nutzte 10 s, device-sync-mesh 5 s) —
+// klar unter dem 15-s-Heartbeat-Intervall, gibt dem Pong unter Last (Reconnect,
+// langsames Mobilfunknetz) realistisch Zeit, ohne einen lebenden Socket zu killen.
+const PONG_TIMEOUT_MS = 10_000;
+
+/** Backoff-Stufe entzerren — halb fest, halb zufällig (Anti-Gleichtakt-Sturm). */
+function jitteredDelay(baseMs: number): number {
+  return baseMs / 2 + Math.random() * (baseMs / 2);
+}
+
+/** Callbacks eines logischen Room-Kanals auf der gemeinsamen Leitung. */
+export interface MuxRoomHandlers {
+  /** Server hat unseren Join bestätigt (`peers` = Room-Größe inkl. uns). */
+  onJoined?(peers: number): void;
+  /** Ein anderer Peer ist dem Room beigetreten (`peers` = neue Room-Größe). */
+  onPeerJoined?(peers: number): void;
+  /** Ein Peer hat den Room verlassen (`peers` = neue Room-Größe). */
+  onPeerLeft?(peers: number): void;
+  /** Ein Signaling-Frame für diesen Room (offer/answer/ice/reoffer/id_relay/
+   *  call_relay/_dsrelay …) — bereits nach `room` demultiplext. */
+  onSignal(msg: any): void;
+  /** Der Server hat den Join abgelehnt (Room voll) — die Leitung bleibt offen. */
+  onRejected?(reason: string): void;
+  /** Die Leitung ist (neu) offen und dieser Room wurde (re)gejoint. Nach einem
+   *  Reconnect ist die WebRTC-Schicht evtl. neu aufzubauen (der Konsument
+   *  entscheidet). */
+  onLineOpen?(): void;
+  /** Die Leitung ist weg (Reconnect läuft) — die WebRTC-Schicht liegt still. */
+  onLineDown?(): void;
+}
+
+export class SignalingMux {
+  private ws: WebSocket | null = null;
+  private readonly rooms = new Map<string, MuxRoomHandlers>();
+  private destroyed = false;
+  private reconnectAttempts = 0;
+  private reconnectTimer?: ReturnType<typeof setTimeout>;
+  private heartbeatTimer?: ReturnType<typeof setInterval>;
+  private pongTimer?: ReturnType<typeof setTimeout>;
+  private pongPending = false;
+
+  /**
+   * Instanz-stabile Zufallskennung (654): geht in jeden `join` mit, damit der
+   * Server bei einem Reconnect einen noch als toten „Zombie" hängenden EIGENEN
+   * Vorgänger-Socket PRO Room sofort verdrängt, statt dem frischen Socket
+   * „Room full" zu geben. Eine pro Leitung (nicht pro Room).
+   */
+  private readonly selfId =
+    typeof crypto !== 'undefined' && crypto.randomUUID
+      ? crypto.randomUUID()
+      : Math.random().toString(36).slice(2);
+
+  // Stabile Handler-Referenzen, damit `destroy()` sie wieder abmelden kann.
+  private readonly onVisible = () => { if (document.visibilityState === 'visible') this.wake(); };
+  private readonly onOnline = () => this.wake();
+
+  constructor() {
+    // Beim App-Foreground / Netz-Wiederkehr sofort prüfen (statt auf den Backoff-
+    // Tick zu warten): Android friert die WebView im Hintergrund ein, die eine
+    // Leitung ist beim Zurückkehren oft ein Zombie. EINE Probe statt N (der
+    // Sturm-Kern aus 740 ist damit strukturell weg — es gibt nur noch eine WS).
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this.onVisible);
+    if (typeof window !== 'undefined') window.addEventListener('online', this.onOnline);
+  }
+
+  // ── Öffentliches API ────────────────────────────────────────────────────────
+
+  /** Einen logischen Room auf der gemeinsamen Leitung registrieren + joinen. */
+  joinRoom(roomId: string, handlers: MuxRoomHandlers): void {
+    if (this.destroyed) return;
+    this.rooms.set(roomId, handlers);
+    this.ensureLine();
+    if (this.ws?.readyState === WebSocket.OPEN) this.sendJoin(roomId);
+    // Ist die Leitung noch nicht offen, holt `ws.onopen` den Join nach.
+  }
+
+  /** Einen Room verlassen (die Leitung bleibt für die übrigen Rooms offen). */
+  leaveRoom(roomId: string): void {
+    if (!this.rooms.has(roomId)) return;
+    this.rooms.delete(roomId);
+    if (this.ws?.readyState === WebSocket.OPEN) {
+      try { this.ws.send(JSON.stringify({ type: 'leave', roomId })); } catch { /* Socket weg */ }
+    }
+    // Kein Room mehr → die Leitung schließen (bei Bedarf öffnet joinRoom neu).
+    if (this.rooms.size === 0) this.closeLine();
+  }
+
+  /** Einen Signaling-Frame in einen Room senden. Gibt `false` zurück, wenn die
+   *  Leitung gerade nicht offen ist (der Aufrufer behandelt das wie bisher —
+   *  z.B. Nachricht bleibt in der Pending-Queue). */
+  sendToRoom(roomId: string, frame: Record<string, any>): boolean {
+    if (this.ws?.readyState !== WebSocket.OPEN) return false;
+    try {
+      this.ws.send(JSON.stringify({ ...frame, room: roomId }));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Ist die gemeinsame Leitung gerade offen? */
+  isLineOpen(): boolean {
+    return this.ws?.readyState === WebSocket.OPEN;
+  }
+
+  /** Ist dieser Room aktuell registriert? */
+  hasRoom(roomId: string): boolean {
+    return this.rooms.has(roomId);
+  }
+
+  /** Alle registrierten Room-IDs. */
+  getRoomIds(): string[] {
+    return [...this.rooms.keys()];
+  }
+
+  /**
+   * Die Leitung sofort prüfen und bei totem Socket neu aufbauen (Anruf-Weck-Pfad
+   * / App-Foreground). Anders als der stille Backoff greift das ohne Wartezeit.
+   * `urgent` = kurze Pong-Frist (Anruf-Wecken trifft fast sicher einen gerade
+   * aufgetauten Zombie; die volle Frist verbrennt sonst das Klingelfenster).
+   */
+  wake(urgentPongMs?: number): void {
+    if (this.destroyed || this.rooms.size === 0) return;
+    const rs = this.ws?.readyState;
+    if (rs === WebSocket.OPEN) {
+      this.probe(urgentPongMs ?? PONG_TIMEOUT_MS);
+    } else if (rs === WebSocket.CONNECTING) {
+      // Verbindet gerade — nichts tun.
+    } else {
+      // Geschlossen / kein Socket → sofort neu aufbauen (Backoff überspringen).
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = undefined;
+      this.reconnectAttempts = 0;
+      this.boot();
+    }
+  }
+
+  /** Die Leitung endgültig schließen (App-Teardown). */
+  destroy(): void {
+    this.destroyed = true;
+    if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', this.onVisible);
+    if (typeof window !== 'undefined') window.removeEventListener('online', this.onOnline);
+    clearTimeout(this.reconnectTimer);
+    this.stopHeartbeat();
+    this.rooms.clear();
+    this.closeLine();
+  }
+
+  // ── Leitungs-Lebenszyklus ────────────────────────────────────────────────────
+
+  private ensureLine(): void {
+    if (this.destroyed) return;
+    const rs = this.ws?.readyState;
+    if (rs === WebSocket.OPEN || rs === WebSocket.CONNECTING) return;
+    this.boot();
+  }
+
+  private closeLine(): void {
+    this.stopHeartbeat();
+    clearTimeout(this.reconnectTimer);
+    this.reconnectTimer = undefined;
+    this.reconnectAttempts = 0; // frischer Start beim nächsten joinRoom (nicht mit altem Backoff)
+    const old = this.ws;
+    this.ws = null;
+    if (old) {
+      old.onopen = old.onmessage = old.onerror = old.onclose = null;
+      try { old.close(); } catch { /* toter Socket */ }
+    }
+  }
+
+  private boot(): void {
+    if (this.destroyed || this.rooms.size === 0) return;
+    // 740: Jeden noch anstehenden Reconnect-Timer verwerfen — dieser boot IST der
+    // maßgebliche Verbindungsversuch. Sonst öffnet ein per `joinRoom`/`wake`
+    // ausgelöster boot einen Socket, und der noch laufende Backoff-Timer (aus dem
+    // vorigen `onclose`) feuert danach `boot()` erneut → zwei parallele Sockets
+    // (genau der Verbindungs-Sturm, den 740 beseitigt; heilt zwar über die
+    // selfId-Verdrängung, ist aber ein echter Doppelaufbau).
+    clearTimeout(this.reconnectTimer);
+    this.reconnectTimer = undefined;
+    let ws: WebSocket;
+    try {
+      ws = new WebSocket(SIGNALING_URL);
+    } catch {
+      this.scheduleReconnect();
+      return;
+    }
+    this.ws = ws;
+
+    ws.onopen = () => {
+      if (this.destroyed || this.ws !== ws) { try { ws.close(); } catch { /* egal */ } return; }
+      logDiag('connection', 'mux line open', `rooms=${this.rooms.size}`);
+      // Backoff NICHT hier zurücksetzen — `onopen` feuert schon beim TCP-Handshake,
+      // vor der Server-Join-Entscheidung. Reset erst bei der ersten `joined`-
+      // Bestätigung (analog p2p-manager 654). Alle registrierten Rooms (re)joinen —
+      // EINE Join-Welle auf EINEM Socket statt 6-7 parallele Sockets (der Sturm-
+      // Kern aus 740 ist damit weg).
+      for (const roomId of this.rooms.keys()) this.sendJoin(roomId);
+      for (const h of this.rooms.values()) { try { h.onLineOpen?.(); } catch { /* Handler-Fehler isolieren */ } }
+      this.startHeartbeat();
+    };
+
+    ws.onmessage = ({ data }) => {
+      if (this.destroyed || this.ws !== ws) return;
+      let msg: any;
+      try { msg = JSON.parse(typeof data === 'string' ? data : String(data)); } catch { return; }
+      this.dispatch(msg);
+    };
+
+    ws.onerror = () => {
+      logDiag('connection', 'mux line error', `rooms=${this.rooms.size}`);
+    };
+
+    ws.onclose = () => {
+      if (this.destroyed || this.ws !== ws) return;
+      logDiag('connection', 'mux line close', `reconnect#${this.reconnectAttempts + 1}`);
+      this.stopHeartbeat();
+      for (const h of this.rooms.values()) { try { h.onLineDown?.(); } catch { /* isolieren */ } }
+      this.ws = null;
+      if (this.rooms.size > 0) this.scheduleReconnect();
+    };
+  }
+
+  private scheduleReconnect(): void {
+    if (this.destroyed || this.rooms.size === 0) return;
+    const base = RECONNECT_DELAYS_MS[Math.min(this.reconnectAttempts, RECONNECT_DELAYS_MS.length - 1)];
+    this.reconnectAttempts++;
+    clearTimeout(this.reconnectTimer);
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = undefined;
+      if (!this.destroyed && this.rooms.size > 0) this.boot();
+    }, jitteredDelay(base));
+  }
+
+  private sendJoin(roomId: string): void {
+    if (this.ws?.readyState !== WebSocket.OPEN) return;
+    try {
+      this.ws.send(JSON.stringify({ type: 'join', roomId, selfId: this.selfId, mux: true }));
+    } catch { /* Socket weg — onopen/reconnect holt es nach */ }
+  }
+
+  // ── Eingehende Frames demultiplexen ──────────────────────────────────────────
+
+  private dispatch(msg: any): void {
+    if (msg.type === 'pong') { this.notePong(); return; }
+
+    // Der Server hat unseren Join bestätigt → Signaling-Leitung steht, Backoff
+    // zurück (nicht schon beim TCP-`onopen`, das auch einer Ablehnung vorausgeht).
+    if (msg.type === 'joined') {
+      this.reconnectAttempts = 0;
+      const h = this.roomHandler(msg.room);
+      if (h) { try { h.onJoined?.(this.peersOf(msg)); } catch { /* isolieren */ } }
+      return;
+    }
+
+    if (msg.type === 'peer_joined') {
+      const h = this.roomHandler(msg.room);
+      if (h) { try { h.onPeerJoined?.(this.peersOf(msg)); } catch { /* isolieren */ } }
+      return;
+    }
+
+    if (msg.type === 'peer_left') {
+      const h = this.roomHandler(msg.room);
+      if (h) { try { h.onPeerLeft?.(this.peersOf(msg)); } catch { /* isolieren */ } }
+      return;
+    }
+
+    if (msg.type === 'join_rejected') {
+      const h = this.roomHandler(msg.room);
+      if (h) { try { h.onRejected?.(String(msg.reason ?? 'rejected')); } catch { /* isolieren */ } }
+      return;
+    }
+
+    // Alles übrige ist ein Signaling-Frame (offer/answer/ice/reoffer/id_relay/
+    // call_relay/_dsrelay …). Er trägt das `room`-Feld — vom sendenden Mux-Client
+    // gesetzt ODER vom Server injiziert, wenn ein Legacy-Sender es weglässt.
+    const h = this.roomHandler(msg.room);
+    if (h) { try { h.onSignal(msg); } catch { /* isolieren */ } }
+  }
+
+  /** Room-Handler zu einem `room`-Feld — mit Ein-Room-Fallback: trägt ein Frame
+   *  (wider Erwarten) kein `room`, aber es ist genau EIN Room registriert, geht
+   *  er an den. Robustheit gegen einen Server, der das Tag mal nicht setzt. */
+  private roomHandler(room: unknown): MuxRoomHandlers | undefined {
+    if (typeof room === 'string' && room) return this.rooms.get(room);
+    if (this.rooms.size === 1) return this.rooms.values().next().value;
+    return undefined;
+  }
+
+  private peersOf(msg: any): number {
+    return typeof msg.peers === 'number' ? msg.peers : 0;
+  }
+
+  // ── Liveness-Heartbeat (455/654, jetzt EINMAL pro Leitung) ───────────────────
+
+  private startHeartbeat(): void {
+    this.stopHeartbeat();
+    this.heartbeatTimer = setInterval(() => this.probe(), HEARTBEAT_INTERVAL_MS);
+  }
+
+  private stopHeartbeat(): void {
+    if (this.heartbeatTimer) { clearInterval(this.heartbeatTimer); this.heartbeatTimer = undefined; }
+    if (this.pongTimer) { clearTimeout(this.pongTimer); this.pongTimer = undefined; }
+    this.pongPending = false;
+  }
+
+  /** Einen App-Level-Ping schicken und auf das Pong warten; bleibt es aus, ist
+   *  die Leitung tot (Netzwechsel ohne TCP-RST) → killAndReconnect. */
+  private probe(timeoutMs: number = PONG_TIMEOUT_MS): void {
+    if (this.destroyed || this.ws?.readyState !== WebSocket.OPEN) return;
+    if (this.pongPending) return;
+    this.pongPending = true;
+    clearTimeout(this.pongTimer);
+    this.pongTimer = setTimeout(() => {
+      if (!this.destroyed && this.pongPending) this.killAndReconnect();
+    }, timeoutMs);
+    try { this.ws.send(JSON.stringify({ type: 'ping' })); }
+    catch { this.killAndReconnect(); }
+  }
+
+  private notePong(): void {
+    this.pongPending = false;
+    if (this.pongTimer) { clearTimeout(this.pongTimer); this.pongTimer = undefined; }
+  }
+
+  /** Toten Socket hart wegräumen und sofort (ohne Backoff) neu aufbauen. */
+  private killAndReconnect(): void {
+    if (this.destroyed) return;
+    logDiag('connection', 'mux zombie → reconnect', `rooms=${this.rooms.size}`);
+    this.stopHeartbeat();
+    const old = this.ws;
+    this.ws = null;
+    if (old) {
+      old.onopen = old.onmessage = old.onerror = old.onclose = null;
+      try { old.close(); } catch { /* toter Socket */ }
+    }
+    clearTimeout(this.reconnectTimer);
+    this.reconnectTimer = undefined;
+    this.reconnectAttempts = 0;
+    this.boot();
+  }
+}

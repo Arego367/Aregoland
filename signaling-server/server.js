@@ -15465,6 +15465,34 @@ wss.on('connection', (ws, req) => {
       return;
     }
 
+    // ── Leave Room (740 Multiplex) ─────────────────────────────────────────────
+    // Gegenstück zu `join` für die gemeinsame Leitung: EINEN Room verlassen, ohne
+    // die WS (und damit die übrigen Rooms) zu schließen. Ein Legacy-Client (ein
+    // Room pro WS) braucht das nicht — er schließt einfach die WS. Ein Mux-Client
+    // (mehrere Rooms) meldet den einzelnen Abgang hiermit, damit die Gegenseite
+    // sofort ein `peer_left` sieht (statt erst beim WS-Close). Gleiche Buchführung
+    // wie der close-Room-Cleanup, nur für genau diesen einen Room.
+    if (msg.type === 'leave') {
+      const leaveRoom = String(msg.roomId ?? msg.room ?? '')
+        .slice(0, 128)
+        .replace(/[^a-zA-Z0-9\-:_]/g, '');
+      if (leaveRoom && ws._rooms.has(leaveRoom)) {
+        const room = rooms.get(leaveRoom);
+        if (room) {
+          const wasMember = room.delete(ws);
+          if (wasMember && !ws._evictedRooms.has(leaveRoom)) {
+            for (const peer of room) {
+              if (peer.readyState === 1) peer.send(JSON.stringify({ type: 'peer_left', peers: room.size, room: leaveRoom }));
+            }
+          }
+          if (room.size === 0) rooms.delete(leaveRoom);
+        }
+        ws._rooms.delete(leaveRoom);
+        if (roomId === leaveRoom) roomId = null;
+      }
+      return;
+    }
+
     // ── Join Room ────────────────────────────────────────────────────────────
     if (msg.type === 'join') {
       roomId = String(msg.roomId ?? msg.room ?? '')
@@ -15773,6 +15801,11 @@ wss.on('connection', (ws, req) => {
 
       room.add(ws);
       ws._rooms.add(roomId); // 740 (Multiplex): Room-Mitgliedschaft dieser WS
+      // 740: Merkt sich, dass diese WS eine Mux-Leitung ist. Beim Relay bekommt
+      // ein Mux-Empfänger das `room`-Feld injiziert, falls der Sender es weglässt
+      // (Legacy-Client mit einem Room pro WS) — sonst wüsste die Mux-Leitung nicht,
+      // welchem ihrer Rooms der Frame gehört (Mux↔Legacy-Übergangsphase).
+      if (msg.mux) ws._isMux = true;
       // 740: Live-Room-Größe mitschicken — die Clients führen daraus einen
       // Anwesenheits-Stand (Renegotiate nur bei anwesender Gegenseite). Absolut
       // statt ±1 gerechnet ist er drift-frei, auch über den Eviction-Pfad (654),
@@ -17167,10 +17200,22 @@ wss.on('connection', (ws, req) => {
       return;
     }
 
+    // 740 (Multiplex): Fehlt dem Frame das `room`-Feld (Legacy-Sender mit einem
+    // Room pro WS), bekommt ein Mux-Empfänger es injiziert — sonst kann seine
+    // gemeinsame Leitung den Frame keinem Room zuordnen. Roher Durchreich-Pfad
+    // (`text`) bleibt für den Normalfall (Sender taggt schon ODER Empfänger ist
+    // Legacy) ohne parse/stringify-Overhead; injiziert wird nur im Übergangsfall.
+    const hasRoomTag = typeof msg.room === 'string' && msg.room;
+    let taggedText = null; // lazy: erst beim ersten Mux-Empfänger ohne Tag bauen
     let delivered = 0;
     for (const peer of room) {
       if (peer !== ws && peer.readyState === 1) {
-        peer.send(text);
+        if (!hasRoomTag && peer._isMux) {
+          if (taggedText === null) taggedText = JSON.stringify({ ...msg, room: relayRoom });
+          peer.send(taggedText);
+        } else {
+          peer.send(text);
+        }
         delivered++;
       }
     }
