@@ -24,7 +24,7 @@
  * werden in Folgeschritten auf diese Klasse umgestellt. Hier: reiner Baustein + Test.
  */
 
-import { logDiag, shortId as diagShortId } from '@/app/lib/diagnostics';
+import { logDiag } from '@/app/lib/diagnostics';
 
 const SIGNALING_URL =
   import.meta.env.VITE_SIGNALING_URL ??
@@ -47,12 +47,13 @@ function jitteredDelay(baseMs: number): number {
 
 /** Callbacks eines logischen Room-Kanals auf der gemeinsamen Leitung. */
 export interface MuxRoomHandlers {
-  /** Server hat unseren Join bestätigt (`peers` = Room-Größe inkl. uns). */
-  onJoined?(peers: number): void;
+  /** Server hat unseren Join bestätigt (`peers` = Room-Größe inkl. uns; `undefined`
+   *  nur, falls das Feld fehlt — der Konsument hält dann seine fail-open-Semantik). */
+  onJoined?(peers: number | undefined): void;
   /** Ein anderer Peer ist dem Room beigetreten (`peers` = neue Room-Größe). */
-  onPeerJoined?(peers: number): void;
+  onPeerJoined?(peers: number | undefined): void;
   /** Ein Peer hat den Room verlassen (`peers` = neue Room-Größe). */
-  onPeerLeft?(peers: number): void;
+  onPeerLeft?(peers: number | undefined): void;
   /** Ein Signaling-Frame für diesen Room (offer/answer/ice/reoffer/id_relay/
    *  call_relay/_dsrelay …) — bereits nach `room` demultiplext. */
   onSignal(msg: any): void;
@@ -324,8 +325,11 @@ export class SignalingMux {
     return undefined;
   }
 
-  private peersOf(msg: any): number {
-    return typeof msg.peers === 'number' ? msg.peers : 0;
+  /** Live-Room-Größe aus einem Event — `undefined`, wenn das Feld fehlt (der
+   *  Konsument fällt dann auf seine fail-open-Semantik zurück, statt fälschlich
+   *  „Room leer" anzunehmen). */
+  private peersOf(msg: any): number | undefined {
+    return typeof msg.peers === 'number' ? msg.peers : undefined;
   }
 
   // ── Liveness-Heartbeat (455/654, jetzt EINMAL pro Leitung) ───────────────────
@@ -376,4 +380,17 @@ export class SignalingMux {
     this.reconnectAttempts = 0;
     this.boot();
   }
+}
+
+// ── Geteiltes Singleton ────────────────────────────────────────────────────────
+// EINE Leitung app-weit: p2p-manager (Chat-Pair-Rooms) UND device-sync-mesh
+// (Geräte-Pair-Rooms) holen sich denselben Mux, sodass alle anonymen Pair-Rooms
+// über GENAU EINE WebSocket laufen (Aras' Auftrag 740: „alle Chats + Geräteabgleich
+// eine Leitung"). Modul-Singleton → pro Browser-Kontext (window) eine Instanz; in
+// Tests hat jeder Kontext seinen eigenen.
+let _sharedMux: SignalingMux | null = null;
+
+export function getSignalingMux(): SignalingMux {
+  if (!_sharedMux) _sharedMux = new SignalingMux();
+  return _sharedMux;
 }
