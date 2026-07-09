@@ -5565,6 +5565,44 @@ function getLinkedDeviceIds(deviceId) {
 }
 
 /**
+ * Support #64 (726): Alle Geräte EINER Person — der eudi-Cluster PLUS die
+ * Geräte mit derselben server-vergebenen AL-ID. Der eudi-Cluster
+ * ({@link getLinkedDeviceIds}) verliert Geister-/Alt-Geräte, die aus
+ * `eudi_identity_link` gefallen sind (Konto-Gerät entfernt/zurückgesetzt), deren
+ * `al_id_registry`-Eintrag → AL-ID aber bleibt: Ein Verwalter mit einem solchen
+ * Alt-Gerät erschien beim Kind DOPPELT, weil die Verbund-Gruppe das Alt-Gerät nie
+ * enthielt und der Personen-Merge im Client es nicht falten konnte.
+ *
+ * Die AL-ID ist pro Konto-Anker (`al_id_account_anchor`, eudi_hash → al_id)
+ * EINDEUTIG und server-vergeben (`assignAlIdIfAbsent`) — zwei `person`-Geräte mit
+ * derselben AL-ID sind beweisbar dieselbe Person, unfälschbar (der Client kann
+ * seine AL-ID nicht frei setzen). Nur für die berechtigte, server-autoritative
+ * Familien-Auflösung genutzt (family_verbuende), nicht fürs Anruf-Fan-out.
+ *
+ * EISERNE REGEL: reine Ableitung aus schon vorhandenen Server-Tatsachen
+ * (eudi-Anker + AL-ID-Register), NICHTS wird gespeichert.
+ */
+function getAccountLinkedDeviceIds(deviceId) {
+  const set = getLinkedDeviceIds(deviceId);
+  if (!db || !deviceId) return set;
+  try {
+    const alRows = db.exec(
+      `SELECT al_id FROM al_id_registry WHERE device_id = ? AND kind = 'person' LIMIT 1`,
+      [deviceId]
+    );
+    const alId = alRows.length && alRows[0].values.length ? alRows[0].values[0][0] : null;
+    if (alId) {
+      const sib = db.exec(
+        `SELECT device_id FROM al_id_registry WHERE al_id = ? AND kind = 'person'`,
+        [alId]
+      );
+      if (sib.length) for (const [id] of sib[0].values) set.add(id);
+    }
+  } catch { /* AL-ID-Register nicht verfügbar → nur eudi-Cluster */ }
+  return set;
+}
+
+/**
  * Aufgabe 79: Ist das Gerät `requesterId` Verwalter des Kindes mit den
  * Verwalter-IDs `v1`/`v2`? Matcht gegen ALLE verknüpften Geräte desselben
  * EUDI-Hashes — so darf jedes Gerät desselben Menschen das Kind verwalten.
@@ -15993,7 +16031,10 @@ wss.on('connection', (ws, req) => {
         const seenVerbund = new Set();
         const familyPersonIds = [...guardians, ...linkedChildren.map(c => c.child_id)].filter(Boolean);
         for (const pid of familyPersonIds) {
-          const group = [...getLinkedDeviceIds(pid)];
+          // Support #64: eudi-Cluster PLUS AL-ID-Geschwister — sonst fehlt ein aus
+          // dem eudi-Cluster gefallenes Alt-Gerät des Verwalters in der Gruppe und
+          // das Kind sieht ihn doppelt (getAccountLinkedDeviceIds).
+          const group = [...getAccountLinkedDeviceIds(pid)];
           if (group.length < 2) continue; // Einzelgerät → nichts zu falten
           const key = [...group].sort().join('|');
           if (seenVerbund.has(key)) continue;
