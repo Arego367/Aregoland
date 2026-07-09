@@ -16148,17 +16148,6 @@ wss.on('connection', (ws, req) => {
       // sofort (use-inbox-listener → saveAlId). Unsensibel (öffentliche Profil-ID).
       const al_id = assignAlIdIfAbsent(deviceId, 'person');
 
-      // TEMP-DEBUG Support #64 (726 AA): gezielt nur Mias Gerät — was schickt der
-      // Live-Server ihr wirklich? Wird nach der Diagnose wieder entfernt.
-      if (deviceId === 'b5be0a4b7703a94bc432e2e8') {
-        try {
-          console.log('[726-DEBUG] auth_ok mia authOwner=' + authOwner
-            + ' istKind=' + istKind
-            + ' guardians=' + JSON.stringify(guardians)
-            + ' familyVerbuende=' + JSON.stringify(familyVerbuende));
-        } catch {}
-      }
-
       // Auth bestätigen. Unsensible Konto-Felder immer; sensible Felder nur an den
       // nachgewiesenen Eigentümer.
       ws.send(JSON.stringify({
