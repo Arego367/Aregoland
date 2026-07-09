@@ -170,7 +170,15 @@ object IncomingCallNotifier {
             // 424n: Sicherheitsnetz — geht der "aufgelegt"-Wegraeum-Push verloren,
             // verstummt die Benachrichtigung nach 35s (ueber dem 30s-Klingel-Timeout).
             .setTimeoutAfter(35_000L)
-            .setContentIntent(fullScreenPi)
+            // 739: Tippen auf die Benachrichtigung SELBST nimmt den Anruf direkt an
+            // (acceptPi = ACTION_CALL_ACCEPT), statt nur die App zu öffnen und dann im
+            // In-App-Banner ein ZWEITES Mal „Annehmen" zu verlangen (Aras' Befund: App
+            // geschlossen, nicht gesperrt — Tap auf die Standard-Android-Anruf-
+            // Benachrichtigung soll sofort verbinden). Der Full-Screen-Intent bleibt auf
+            // ACTION_CALL_INCOMING: bei gesperrtem Gerät startet Android IHN automatisch
+            // und zeigt die Wähl-Übersicht (Annehmen/Ablehnen), wo der Nutzer wählt.
+            // Ablehnen bleibt über die „Ablehnen"-Aktion der CallStyle möglich.
+            .setContentIntent(acceptPi)
             .setFullScreenIntent(fullScreenPi, true)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
