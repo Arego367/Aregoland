@@ -42,27 +42,13 @@
  */
 
 import { logDiag, shortId as diagShortId } from "@/app/lib/diagnostics";
+import { getSignalingMux, type SignalingMux, type MuxRoomHandlers } from "@/app/lib/signaling-mux";
 
-const SIGNALING_URL =
-  (import.meta as any).env?.VITE_SIGNALING_URL ??
-  `${window.location.protocol === "https:" ? "wss" : "ws"}://${window.location.host}/ws-signal`;
+// 740: Signaling-URL, Heartbeat, Backoff-Reconnect, Auftau-Staffelung und Jitter
+// leben jetzt EINMAL im gemeinsamen SignalingMux (eine Leitung für Chat- UND
+// Geräte-Sync-Rooms). Diese Klasse steuert nur noch die WebRTC-/Mesh-Schicht pro
+// Peer und meldet ihre Paar-Rooms über den Mux an.
 
-// Gleiche Liveness-/Reconnect-Parameter wie p2p-manager (455 / Backoff).
-const HEARTBEAT_INTERVAL_MS = 15_000;
-const PONG_TIMEOUT_MS = 5_000;
-const RECONNECT_DELAYS_MS = [1_000, 2_000, 5_000, 15_000, 30_000] as const;
-// 740: Auftau-Sweep entzerren (wie p2p-manager) — nudgeAll prüft alle Paar-Raum-
-// Sockets; ohne Staffelung feuern sie zusammen mit den Chat-Room-Sockets des
-// p2p-manager im selben Moment (Verbindungs-Sturm beim App-Aufwachen).
-const SWEEP_STAGGER_STEP_MS = 150;
-const SWEEP_STAGGER_MAX_MS = 2_500;
-
-/** 740: Backoff-Stufe entzerren — halb fest, halb zufällig (Anti-Gleichtakt).
- *  Lokale Kopie statt Import aus p2p-manager: der darf hier nur lazy geladen
- *  werden (import.meta.env bräche die tsx-Smoke-Tests). */
-function jitteredDelay(baseMs: number): number {
-  return baseMs / 2 + Math.random() * (baseMs / 2);
-}
 // Direkter Verbindungsversuch: solange der Peer im Paar-Raum online ist und kein
 // Kanal steht, wird er regelmäßig (neu) versucht — so kommt die Leitung nach einem
 // transienten ICE-Verlust wieder hoch UND ein Notweg-Link upgradet zurück auf
@@ -97,23 +83,14 @@ export type MeshPeerState = "offline" | "connecting" | "connected" | "relay";
 interface PeerLink {
   peerId: string;
   roomId: string;
-  ws: WebSocket | null;
   pc: RTCPeerConnection | null;
   channel: RTCDataChannel | null;
   state: MeshPeerState;
   /** Peer ist im Paar-Raum anwesend (online) — aus joined.peers / peer_joined. */
   peerPresent: boolean;
   destroyed: boolean;
-  reconnectAttempts: number;
-  reconnectTimer?: ReturnType<typeof setTimeout>;
-  heartbeatTimer?: ReturnType<typeof setInterval>;
-  pongTimer?: ReturnType<typeof setTimeout>;
-  pongPending?: boolean;
   /** Periodischer direkter Verbindungsversuch (solange Peer present, kein Kanal). */
   retryTimer?: ReturnType<typeof setTimeout>;
-  /** 740: anstehende, gestaffelte Sweep-Probe aus nudgeAll (Dedupe bei dicht
-   *  aufeinanderfolgenden Lifecycle-Ereignissen). */
-  sweepTimer?: ReturnType<typeof setTimeout>;
   /** Anzahl erfolgloser direkter Versuche seit dem letzten offenen Kanal. */
   attempts?: number;
   /** Trickle-ICE-Puffer (vor setRemoteDescription eingetroffene Kandidaten). */
@@ -133,6 +110,9 @@ export interface DeviceSyncMeshCallbacks {
 
 export class DeviceSyncMesh {
   private links = new Map<string, PeerLink>();
+  /** 740: die gemeinsame Signaling-Leitung (geteiltes Singleton mit p2p-manager
+   *  und der zweiten Mesh-Instanz für Nest). Alle Paar-Rooms laufen hierüber. */
+  private readonly mux: SignalingMux = getSignalingMux();
   private channelId: string | null = null;
   private ownDeviceId: string | null = null;
   private cb: DeviceSyncMeshCallbacks;
@@ -232,23 +212,22 @@ export class DeviceSyncMesh {
       const link: PeerLink = {
         peerId,
         roomId: "",
-        ws: null,
         pc: null,
         channel: null,
         state: "offline",
         peerPresent: false,
         destroyed: false,
-        reconnectAttempts: 0,
       };
       this.links.set(peerId, link); // synchrone Reservierung
       toBoot.push(link);
     }
-    // Paar-Raum-ID auflösen (SHA-256) und WS starten — die Reservierung steht schon.
+    // Paar-Raum-ID auflösen (SHA-256) und den Room auf der gemeinsamen Leitung
+    // registrieren — die Reservierung steht schon.
     for (const link of toBoot) {
       if (link.destroyed || this.stopped) continue;
       link.roomId = await this.pairRoom(link.peerId);
       if (link.destroyed || this.stopped) continue;
-      this.bootWs(link);
+      this.mux.joinRoom(link.roomId, this.linkHandlers(link));
     }
   }
 
@@ -268,46 +247,19 @@ export class DeviceSyncMesh {
     if (link) this.sendOnLink(link, raw);
   }
 
-  /** Tote/eingefrorene Paar-Raum-Sockets sofort neu aufbauen (App-Vordergrund /
-   *  Netz-Wiederkehr). Spiegelt p2p-manager.reconnectStale(), inkl. dessen
-   *  Staffelung (740): der i-te Link startet um i·Schritt (+ Zufall) versetzt,
-   *  damit Mesh- und Chat-Room-Sockets beim Auftauen nicht als Sturm feuern.
-   *  Auch der ERSTE Link bekommt einen kleinen Zufalls-Versatz — der Chat-Sweep
-   *  des p2p-manager startet auf demselben Ereignis, sein erster Room bleibt so
-   *  allein sofort dran. */
+  /** Tote/eingefrorene gemeinsame Leitung sofort proben/neu aufbauen (App-
+   *  Vordergrund / Netz-Wiederkehr). 740: EINE Leitung statt N Paar-Raum-Sockets
+   *  — der Mux probt/reconnectet sie einmal (der Auftau-Sturm ist strukturell weg).
+   *  Zusätzlich pro online-Peer ohne direkten Kanal sofort einen frischen direkten
+   *  Versuch anstoßen (upgradet einen Notweg-Link zügig zurück auf direkt). Bleibt
+   *  öffentliches API (device-sync.ts / nest rufen es beim Weckruf). */
   nudgeAll(): void {
     if (this.stopped) return;
-    let i = 0;
+    this.mux.wake();
     for (const link of this.links.values()) {
-      const delay = Math.min(i * SWEEP_STAGGER_STEP_MS, SWEEP_STAGGER_MAX_MS) + Math.random() * 150;
-      i++;
-      if (link.sweepTimer) continue; // Sweep für diesen Link steht schon an
-      link.sweepTimer = setTimeout(() => {
-        link.sweepTimer = undefined;
-        this.nudgeLink(link);
-      }, delay);
-    }
-  }
-
-  /** Einen einzelnen Link proben bzw. neu aufbauen (der eigentliche Kern von
-   *  nudgeAll vor der 740-Staffelung). */
-  private nudgeLink(link: PeerLink): void {
-    if (this.stopped || link.destroyed) return;
-    const rs = link.ws?.readyState;
-    if (rs === WebSocket.OPEN) {
-      this.probe(link);
-      // Steht die WS, aber der direkte Kanal nicht (z.B. Leitung im Notweg) und der
-      // Peer ist online → sofort einen frischen direkten Versuch (statt bis zum
-      // nächsten 10-s-Takt zu warten); upgradet einen Notweg-Link zügig zurück.
       if (link.peerPresent && (!link.channel || link.channel.readyState !== "open")) {
         this.attemptDirect(link);
       }
-    } else if (rs === undefined || rs === WebSocket.CLOSING || rs === WebSocket.CLOSED) {
-      clearTimeout(link.reconnectTimer);
-      link.reconnectTimer = undefined;
-      link.reconnectAttempts = 0;
-      link.ws = null;
-      this.bootWs(link);
     }
   }
 
@@ -364,12 +316,9 @@ export class DeviceSyncMesh {
     }
     // Direkt nicht möglich. Nur wenn der Peer online ist UND der direkte Pfad als
     // gescheitert gilt (Notweg-Zustand), über den Server-Relay gezielt durchreichen.
-    if (link.state === "relay" && link.peerPresent && link.ws?.readyState === WebSocket.OPEN) {
-      try {
-        link.ws.send(JSON.stringify({ _dsrelay: frame }));
+    if (link.state === "relay" && link.peerPresent && this.mux.isLineOpen() && this.mux.hasRoom(link.roomId)) {
+      if (this.mux.sendToRoom(link.roomId, { _dsrelay: frame })) {
         logDiag("sync", "notweg relay", `peer=${diagShortId(link.peerId)}`); // 564b
-      } catch {
-        /* best-effort */
       }
     }
     // Sonst: Peer offline / Kanal noch im Aufbau → nichts senden, Outbox wartet.
@@ -423,79 +372,61 @@ export class DeviceSyncMesh {
 
   // ── Paar-Raum-Signaling ─────────────────────────────────────────────────────
 
-  private bootWs(link: PeerLink): void {
-    if (this.stopped || link.destroyed) return;
-    let ws: WebSocket;
-    try {
-      ws = new WebSocket(SIGNALING_URL);
-    } catch {
-      this.scheduleReconnect(link);
-      return;
-    }
-    link.ws = ws;
-
-    ws.onopen = () => {
-      if (this.stopped || link.destroyed) {
-        try { ws.close(); } catch {}
-        return;
-      }
-      link.reconnectAttempts = 0;
-      ws.send(JSON.stringify({ type: "join", roomId: link.roomId }));
-      this.startHeartbeat(link);
-    };
-
-    ws.onmessage = (msg) => {
-      void this.onSignal(link, msg);
-    };
-
-    ws.onerror = () => {
-      try { ws.close(); } catch {}
-    };
-
-    ws.onclose = () => {
-      if (link.destroyed) return;
-      this.stopHeartbeat(link);
-      this.teardownPeer(link);
-      link.peerPresent = false;
-      if (link.state !== "relay") link.state = "offline";
-      this.scheduleReconnect(link);
+  /**
+   * 740: Handler-Set für einen Paar-Room auf der gemeinsamen Leitung. Bündelt, was
+   * früher `ws.onopen`/`onmessage`/`onclose` pro eigener WS taten. Die Mesh-/WebRTC-
+   * Schicht (pc, channel, Direct-Retry-Treppe, Notweg-Umschaltung) bleibt hier;
+   * Leitung/Heartbeat/Reconnect/selfId-Verdrängung managt der Mux (eine Leitung für
+   * alle Chat- UND Geräte-Sync-Rooms). Kein onLineOpen nötig: der Mux re-joint bei
+   * Reconnect selbst, und das folgende joined/peer_joined stößt den Aufbau an.
+   */
+  private linkHandlers(link: PeerLink): MuxRoomHandlers {
+    return {
+      // Leitung weg (Mux reconnectet). Früher ws.onclose: WebRTC-Peer abbauen,
+      // peerPresent zurück, state 'offline' (außer Notweg-Zustand — der trägt ohne
+      // Leitung ohnehin nicht; beim nächsten joined baut der Link neu auf).
+      onLineDown: () => {
+        if (link.destroyed) return;
+        this.teardownPeer(link);
+        link.peerPresent = false;
+        if (link.state !== "relay") link.state = "offline";
+      },
+      // joined: Peer schon im Raum (peers>=2) → anwesend; der Initiator (kleinere
+      // deviceId) baut auf, der andere wartet auf den Offer.
+      onJoined: (peers) => {
+        if (link.destroyed) return;
+        if (typeof peers === "number" && peers >= 2) this.onPeerPresent(link);
+      },
+      // Ein Peer ist (wieder) beigetreten → anwesend, Aufbau anstoßen.
+      onPeerJoined: () => {
+        if (link.destroyed) return;
+        this.onPeerPresent(link);
+      },
+      onPeerLeft: () => {
+        if (link.destroyed) return;
+        link.peerPresent = false;
+        link.attempts = 0;
+        this.teardownPeer(link);
+        link.state = "offline";
+        this.clearRetry(link);
+      },
+      // Signaling-Frames (offer/answer/ice) UND der Live-Notweg-Frame (_dsrelay).
+      onSignal: (msg) => { void this.handleLinkSignal(link, msg); },
     };
   }
 
-  private async onSignal(link: PeerLink, msg: MessageEvent): Promise<void> {
-    if (link.destroyed) return;
-    let parsed: any;
-    try { parsed = JSON.parse(typeof msg.data === "string" ? msg.data : ""); } catch { return; }
-    if (!parsed || typeof parsed !== "object") return;
-
-    if (parsed.type === "pong") { this.notePong(link); return; }
+  /**
+   * Ein Frame für einen Paar-Room (vom Mux nach `room` demultiplext). Enthält den
+   * früheren onSignal-Switch OHNE die Lifecycle-Typen (pong/joined/peer_joined/
+   * peer_left → Mux-Handler oben).
+   */
+  private async handleLinkSignal(link: PeerLink, parsed: any): Promise<void> {
+    if (link.destroyed || !parsed || typeof parsed !== "object") return;
 
     // Live-Notweg-Frame eines Peers (er erreicht uns direkt nicht) → wie ein
     // DataChannel-Frame behandeln (inkl. Stück-Zusammensetzung).
     if (typeof parsed._dsrelay === "string") {
       this.receiveFrame(link, parsed._dsrelay);
-      return;
-    }
-
-    if (parsed.type === "joined") {
-      // Peer schon im Raum (peers>=2) → anwesend; der Initiator (deterministisch)
-      // baut auf, der andere wartet auf den Offer.
-      if (typeof parsed.peers === "number" && parsed.peers >= 2) this.onPeerPresent(link);
-      return;
-    }
-
-    if (parsed.type === "peer_joined") {
-      // Ein Peer ist (wieder) beigetreten → anwesend, Aufbau anstoßen.
-      this.onPeerPresent(link);
-      return;
-    }
-
-    if (parsed.type === "peer_left") {
-      link.peerPresent = false;
-      link.attempts = 0;
-      this.teardownPeer(link);
-      link.state = "offline";
-      this.clearRetry(link);
       return;
     }
 
@@ -521,6 +452,7 @@ export class DeviceSyncMesh {
     }
   }
 
+
   private async startWebRTC(link: PeerLink, isInitiator: boolean, offerMsg?: any): Promise<void> {
     this.teardownPeer(link);
     let pc: RTCPeerConnection;
@@ -540,18 +472,14 @@ export class DeviceSyncMesh {
     pc.onicecandidate = ({ candidate }) => {
       if (candidate?.type === "relay")
         logDiag("connection", "ICE relay (TURN-Notweg)", `peer=${diagShortId(link.peerId)}`); // 564b
-      if (candidate && link.ws?.readyState === WebSocket.OPEN)
-        link.ws.send(JSON.stringify({ type: "ice", candidate }));
+      if (candidate) this.mux.sendToRoom(link.roomId, { type: "ice", candidate });
     };
 
     pc.onconnectionstatechange = () => {
       if (link.destroyed) return;
       const s = pc.connectionState;
-      if (s === "connected") {
-        link.reconnectAttempts = 0;
-        // Den finalen Zustand setzt das DataChannel-onopen (erst dann kann gesendet
-        // werden) — hier nichts tun.
-      }
+      // `connected`: Den finalen Zustand setzt das DataChannel-onopen (erst dann
+      // kann gesendet werden) — hier nichts tun.
       // `disconnected` ist oft transient — WebRTC erholt sich häufig von selbst
       // zurück auf `connected`. Daher NICHT hart abreißen (sonst killt man gesunde
       // Leitungen und erzwingt unnötige Neuverhandlung). Erst `failed` ist endgültig
@@ -576,13 +504,13 @@ export class DeviceSyncMesh {
         this.bindChannel(link, ch);
         const offer = await pc.createOffer();
         await pc.setLocalDescription(offer);
-        link.ws?.send(JSON.stringify({ type: "offer", sdp: offer.sdp }));
+        this.mux.sendToRoom(link.roomId, { type: "offer", sdp: offer.sdp });
       } else if (offerMsg) {
         await pc.setRemoteDescription({ type: "offer", sdp: offerMsg.sdp });
         await this.flushPendingIce(link);
         const answer = await pc.createAnswer();
         await pc.setLocalDescription(answer);
-        link.ws?.send(JSON.stringify({ type: "answer", sdp: answer.sdp }));
+        this.mux.sendToRoom(link.roomId, { type: "answer", sdp: answer.sdp });
       }
     } catch {
       this.teardownPeer(link);
@@ -706,66 +634,6 @@ export class DeviceSyncMesh {
     if (link.retryTimer) { clearTimeout(link.retryTimer); link.retryTimer = undefined; }
   }
 
-  // ── Liveness-Heartbeat (wie p2p-manager 455) ──────────────────────────────────
-
-  private startHeartbeat(link: PeerLink): void {
-    this.stopHeartbeat(link);
-    link.heartbeatTimer = setInterval(() => this.probe(link), HEARTBEAT_INTERVAL_MS);
-  }
-
-  private stopHeartbeat(link: PeerLink): void {
-    if (link.heartbeatTimer) { clearInterval(link.heartbeatTimer); link.heartbeatTimer = undefined; }
-    if (link.pongTimer) { clearTimeout(link.pongTimer); link.pongTimer = undefined; }
-    link.pongPending = false;
-  }
-
-  private probe(link: PeerLink): void {
-    if (link.destroyed || !link.ws || link.ws.readyState !== WebSocket.OPEN) return;
-    if (link.pongPending) return;
-    link.pongPending = true;
-    clearTimeout(link.pongTimer);
-    link.pongTimer = setTimeout(() => {
-      if (!link.destroyed && link.pongPending) this.killAndReconnect(link);
-    }, PONG_TIMEOUT_MS);
-    try { link.ws.send(JSON.stringify({ type: "ping" })); }
-    catch { this.killAndReconnect(link); }
-  }
-
-  private notePong(link: PeerLink): void {
-    link.pongPending = false;
-    if (link.pongTimer) { clearTimeout(link.pongTimer); link.pongTimer = undefined; }
-  }
-
-  private killAndReconnect(link: PeerLink): void {
-    if (link.destroyed) return;
-    this.stopHeartbeat(link);
-    this.clearRetry(link);
-    const old = link.ws;
-    if (old) {
-      old.onopen = old.onmessage = old.onerror = old.onclose = null;
-      try { old.close(); } catch {}
-    }
-    link.ws = null;
-    this.teardownPeer(link);
-    link.peerPresent = false;
-    if (link.state !== "relay") link.state = "offline";
-    clearTimeout(link.reconnectTimer);
-    link.reconnectTimer = undefined;
-    link.reconnectAttempts = 0;
-    this.bootWs(link);
-  }
-
-  private scheduleReconnect(link: PeerLink): void {
-    if (this.stopped || link.destroyed) return;
-    // 740: mit Jitter — gemeinsam weggebrochene Sockets nicht im Gleichtakt zurück.
-    const delay = jitteredDelay(RECONNECT_DELAYS_MS[Math.min(link.reconnectAttempts, RECONNECT_DELAYS_MS.length - 1)]);
-    link.reconnectAttempts++;
-    link.reconnectTimer = setTimeout(() => {
-      if (this.stopped || link.destroyed) return;
-      link.ws = null;
-      this.bootWs(link);
-    }, delay);
-  }
 
   // ── Abbau ─────────────────────────────────────────────────────────────────────
 
@@ -778,18 +646,14 @@ export class DeviceSyncMesh {
     link.chunkBuf = undefined;
   }
 
-  /** Komplette Leitung abbauen (Peer weggefallen / stop). */
+  /** Kompletten Link abbauen (Peer weggefallen / stop). 740: den Paar-Room von der
+   *  gemeinsamen Leitung abmelden (schließt die Leitung nur, wenn es der letzte
+   *  Room war — die übrigen Chat-/Sync-Rooms bleiben unberührt). */
   private teardownLink(link: PeerLink, full: boolean): void {
     link.destroyed = full;
-    this.stopHeartbeat(link);
     this.clearRetry(link);
-    if (link.sweepTimer) { clearTimeout(link.sweepTimer); link.sweepTimer = undefined; } // 740
-    if (link.reconnectTimer) { clearTimeout(link.reconnectTimer); link.reconnectTimer = undefined; }
     this.teardownPeer(link);
-    if (link.ws) {
-      try { link.ws.close(); } catch {}
-      link.ws = null;
-    }
+    if (link.roomId) this.mux.leaveRoom(link.roomId);
     link.peerPresent = false;
     link.state = "offline";
   }

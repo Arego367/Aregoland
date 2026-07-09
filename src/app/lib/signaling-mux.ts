@@ -27,7 +27,10 @@
 import { logDiag } from '@/app/lib/diagnostics';
 
 const SIGNALING_URL =
-  import.meta.env.VITE_SIGNALING_URL ??
+  // `?.` auf env: In Nicht-Vite-Umgebungen (tsx-Smoke-Tests, die device-sync-mesh
+  // laden könnten) ist `import.meta.env` undefined — ohne optional chaining bräche
+  // schon die Modul-Ladung. Im Browser greift der Fallback nie (Vite füllt env).
+  (import.meta as any).env?.VITE_SIGNALING_URL ??
   `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${window.location.host}/ws-signal`;
 
 // Gleiche Backoff-/Heartbeat-Werte wie der bisherige p2p-manager-Socket (455/654).
