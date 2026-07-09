@@ -57,10 +57,11 @@ async function createMux(browser: Browser): Promise<{ ctx: BrowserContext; page:
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true });
   await ctx.addInitScript((wsBase) => {
     const Orig = window.WebSocket;
+    (window as any).__wsCount = 0; // 740: gegen 6-7 signaling open zählen
     // @ts-expect-error — Test-Shim
     window.WebSocket = class extends Orig {
       constructor(url: string | URL, protocols?: string | string[]) {
-        if (typeof url === 'string' && url.includes('/ws-signal')) url = `${wsBase}/ws-signal`;
+        if (typeof url === 'string' && url.includes('/ws-signal')) { url = `${wsBase}/ws-signal`; (window as any).__wsCount++; }
         super(url, protocols);
       }
     };
@@ -256,6 +257,37 @@ test.describe('SignalingMux — mehrere Rooms auf einer WebSocket (740)', () => 
     expect(got).not.toBeNull();
 
     await a.ctx.close(); await partner.ctx.close();
+  });
+
+  test('Gegenprobe 739: mehrere Rooms → EIN Socket; App-Auftauen → EIN Reconnect (nicht N)', async ({ browser }) => {
+    test.setTimeout(90_000);
+    // Der Ausgangs-Befund (Support #75): beim App-Aufwachen jointen 6-7 WebSockets
+    // gleichzeitig neu ("signaling open" ×6-7). Mit dem Mux ist es genau EINE.
+    const a = await createMux(browser);
+    for (const r of ['g739-a:1', 'g739-b:2', 'g739-c:3', 'g739-d:4', 'g739-e:5']) await join(a.page, r);
+    await sleep(600);
+    expect(await a.page.evaluate(() => (window as any).__mux.isLineOpen())).toBe(true);
+    // FÜNF Rooms, aber nur EIN geöffneter WebSocket.
+    expect(await a.page.evaluate(() => (window as any).__wsCount)).toBe(1);
+    expect(await a.page.evaluate(() => (window as any).__mux.getRoomIds().length)).toBe(5);
+
+    // App-Auftauen simulieren: die eine Leitung als Zombie killen → EIN Reconnect,
+    // der ALLE fünf Rooms in einer Join-Welle auf demselben neuen Socket re-joint.
+    await a.page.evaluate(() => (window as any).__mux.killAndReconnect());
+    const reopened = await (async () => {
+      const end = Date.now() + 8000;
+      while (Date.now() < end) {
+        if (await a.page.evaluate(() => (window as any).__mux.isLineOpen() && (window as any).__wsCount === 2)) return true;
+        await sleep(80);
+      }
+      return false;
+    })();
+    expect(reopened).toBe(true);
+    // Genau EIN zusätzlicher Socket (nicht fünf) — der 739-Sturm ist strukturell weg.
+    expect(await a.page.evaluate(() => (window as any).__wsCount)).toBe(2);
+    expect(await a.page.evaluate(() => (window as any).__mux.getRoomIds().length)).toBe(5);
+
+    await a.ctx.close();
   });
 
   test('killAndReconnect (Zombie-Erkennung) baut die Leitung neu auf und re-joint alle Rooms', async ({ browser }) => {
