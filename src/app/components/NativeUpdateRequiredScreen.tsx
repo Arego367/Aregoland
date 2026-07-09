@@ -54,24 +54,27 @@ export default function NativeUpdateRequiredScreen() {
       aria-describedby="native-update-required-desc"
       className="fixed inset-0 z-[81] bg-gray-950 flex items-center justify-center safe-area"
     >
-      <div className="bg-gray-900 border border-emerald-500/40 rounded-2xl p-6 w-full max-w-md shadow-2xl">
-        <div className="flex items-center gap-3 mb-4">
-          <div className="bg-emerald-500/20 p-2 rounded-lg text-emerald-300" aria-hidden="true">
-            <Download size={22} />
-          </div>
-          <h2 id="native-update-required-title" className="text-lg font-bold text-white">
-            {t("version.nativeUpdateRequiredTitle")}
-          </h2>
-        </div>
+      <div className="bg-gray-900 border border-emerald-500/40 rounded-2xl p-6 w-full max-w-md shadow-2xl text-center">
+        {/* Text-first (Support #78): Titel + Erklärung ganz oben, damit sie ohne
+            Ablenkung durch Icon lesbar sind. Icon und Knopf folgen darunter. */}
+        <h2 id="native-update-required-title" className="text-xl font-bold text-white mb-3">
+          {t("version.nativeUpdateRequiredTitle")}
+        </h2>
         <p
           id="native-update-required-desc"
-          className="text-sm text-gray-300 mb-2 leading-relaxed"
+          className="text-base text-gray-200 mb-2 leading-relaxed"
         >
           {t("version.nativeUpdateRequiredDesc")}
         </p>
         {versionInfo && (
-          <p className="text-xs text-gray-500 mb-4 leading-relaxed">{versionInfo}</p>
+          <p className="text-xs text-gray-400 mb-5 leading-relaxed">{versionInfo}</p>
         )}
+        <div
+          className="mx-auto mb-5 w-fit bg-emerald-500/20 p-3 rounded-full text-emerald-300"
+          aria-hidden="true"
+        >
+          <Download size={32} />
+        </div>
         <button
           onClick={handleOpen}
           disabled={opening}
