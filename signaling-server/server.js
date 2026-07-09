@@ -15415,6 +15415,17 @@ wss.on('connection', (ws, req) => {
   ws.on('pong', () => { ws.isAlive = true; });
 
   let roomId = null;
+  // 740 (Multiplex): Eine WS kann MEHRERE Rooms tragen (gemeinsame Leitung für
+  // alle Chat-/Geräte-Pair-Rooms statt 6-7 Sockets). `ws._rooms` ist die Menge
+  // aller Rooms, in denen diese WS Mitglied ist; `roomId` (Skalar) bleibt für
+  // Legacy-Clients (ein Room pro WS, Relay-Frames ohne `room`-Feld) der
+  // Fallback. `ws._evictedRooms` merkt PRO Room, ob die WS dort per selfId-
+  // Zombie-Verdrängung rausflog — dann unterdrückt der close-Handler das
+  // peer_left NUR für diesen Room (global `_evicted` würde bei einer Mux-Leitung
+  // fälschlich das peer_left ALLER ihrer Rooms unterdrücken). Additiv: ein
+  // Legacy-Client füllt `_rooms` mit genau einem Eintrag → identisches Verhalten.
+  ws._rooms = new Set();
+  ws._evictedRooms = new Set();
   let presenceId = null;      // eigene deviceId für Presence
   let watchIds = [];           // deviceIds die beobachtet werden
 
@@ -15685,10 +15696,13 @@ wss.on('connection', (ws, req) => {
         for (const peer of room) {
           if (peer !== ws && peer._joinSelfId && peer._joinSelfId === ws._joinSelfId) {
             // Erst aus dem Room nehmen, dann kappen — und den close-Handler des
-            // Zombies das peer_left-Broadcast überspringen lassen (_evicted),
-            // damit der echte Partner nicht fälschlich einen Abbruch sieht.
-            peer._evicted = true;
+            // Zombies das peer_left-Broadcast für GENAU DIESEN Room überspringen
+            // lassen (740: pro Room statt global, sonst unterdrückt eine Mux-
+            // Leitung fälschlich das peer_left aller ihrer übrigen Rooms), damit
+            // der echte Partner nicht fälschlich einen Abbruch sieht.
+            (peer._evictedRooms ??= new Set()).add(roomId);
             room.delete(peer);
+            peer._rooms?.delete(roomId);
             try { peer.close(4003, 'Replaced by reconnect'); } catch {}
           }
         }
@@ -15703,7 +15717,19 @@ wss.on('connection', (ws, req) => {
         for (const peer of room) {
           if (peer.readyState !== 1) room.delete(peer);
         }
-        if (room.size >= limit) { ws.close(1008, 'Room full'); return; }
+        if (room.size >= limit) {
+          // 740 (Multiplex): Auf einer gemeinsamen Leitung (mehrere Rooms pro WS)
+          // darf ein einzelner voller Room NICHT die ganze WS schließen — das
+          // risse alle übrigen Rooms mit ab. Der Mux-Client bekommt eine Room-
+          // spezifische Ablehnung und lässt die Leitung stehen. Legacy (ein Room
+          // pro WS) schließt weiter mit 1008 wie bisher.
+          if (msg.mux) {
+            try { ws.send(JSON.stringify({ type: 'join_rejected', room: roomId, reason: 'full' })); } catch {}
+          } else {
+            ws.close(1008, 'Room full');
+          }
+          return;
+        }
       }
 
       // Aufgabe 1208: Permanent-Bann blockt den Beitritt zu space-chat:/
@@ -15746,15 +15772,19 @@ wss.on('connection', (ws, req) => {
       }
 
       room.add(ws);
-      ws.send(JSON.stringify({ type: 'joined', peers: room.size }));
+      ws._rooms.add(roomId); // 740 (Multiplex): Room-Mitgliedschaft dieser WS
       // 740: Live-Room-Größe mitschicken — die Clients führen daraus einen
       // Anwesenheits-Stand (Renegotiate nur bei anwesender Gegenseite). Absolut
       // statt ±1 gerechnet ist er drift-frei, auch über den Eviction-Pfad (654),
       // der ein Mitglied OHNE peer_left entfernt. Kein neuer Server-Zustand,
-      // nur die ohnehin bekannte Momentgröße.
+      // nur die ohnehin bekannte Momentgröße. 740 (Multiplex): zusätzlich die
+      // `room`-Kennung, damit ein Mux-Client (mehrere Rooms auf einer Leitung)
+      // das Event dem richtigen Room zuordnen kann. Legacy-Clients ignorieren
+      // das Zusatzfeld (sie haben nur einen Room pro Socket).
+      ws.send(JSON.stringify({ type: 'joined', peers: room.size, room: roomId }));
       for (const peer of room) {
         if (peer !== ws && peer.readyState === 1)
-          peer.send(JSON.stringify({ type: 'peer_joined', peers: room.size }));
+          peer.send(JSON.stringify({ type: 'peer_joined', peers: room.size, room: roomId }));
       }
 
       // 379a: Kein RAM-Puffer-Replay mehr beim Inbox-/Space-Chat-/Space-Meta-Join
@@ -16817,13 +16847,17 @@ wss.on('connection', (ws, req) => {
       // sich „Call beendet" für die Replay-Logik).
       fanOutSpaceCallToInfra(spaceId, leaveMsg, ws);
 
-      // Auch aus Room-System entfernen
+      // Auch aus Room-System entfernen. Die Skalar-`roomId` ist für einen
+      // space-call-Client verlässlich (space-call nutzt eigene typed messages,
+      // erreicht den generischen Relay nie, der `roomId` ohnehin nicht mehr
+      // mutiert). 740: den Room auch aus `ws._rooms` lösen, falls er dort steht.
       if (roomId?.startsWith('space-call:')) {
         const room = rooms.get(roomId);
         if (room) {
           room.delete(ws);
           if (room.size === 0) rooms.delete(roomId);
         }
+        ws._rooms.delete(roomId);
         roomId = null;
       }
       return;
@@ -17003,7 +17037,18 @@ wss.on('connection', (ws, req) => {
     }
 
     // ── Relay (blindes Weiterleiten) ─────────────────────────────────────────
-    if (!roomId) return;
+    // 740 (Multiplex): Ziel-Room dieses Frames. Ein Mux-Client (mehrere Rooms auf
+    // einer Leitung) adressiert per `msg.room`; ein Legacy-Client (ein Room pro
+    // WS) sendet ohne `room`-Feld und nutzt die an die WS gebundene Skalar-roomId.
+    // Sicherheit: Wer per `msg.room` adressiert, darf NUR in Rooms senden, denen
+    // er beigetreten ist (`ws._rooms`) — sonst könnte ein Client blind in fremde
+    // Rooms spammen (bei Legacy ist das implizit durch die eine Bindung gegeben).
+    // Der restliche Relay-Block läuft über die LOKALE `relayRoom` — die Skalar-
+    // `roomId` bleibt bewusst UNVERÄNDERT (die connection-Bindung), damit der
+    // close-Handler / space-call-Cleanup sich weiter auf sie verlassen können.
+    const relayRoom = (typeof msg.room === 'string' && msg.room) ? msg.room : roomId;
+    if (!relayRoom) return;
+    if (msg.room && !ws._rooms.has(relayRoom)) return;
 
     const senderSession = wsSessions.get(ws);
 
@@ -17013,19 +17058,19 @@ wss.on('connection', (ws, req) => {
     // Fehler. Bei space-call ist der Permanent-Bann-Hook bereits oben beim
     // Join scharf — Doppel-Check schadet nicht, falls die WS-Verbindung
     // schon stand bevor der Bann gesetzt wurde.
-    if (senderSession && roomId) {
+    if (senderSession && relayRoom) {
       let blockScope = null;
       let blockSpaceId = null;
-      if (roomId.startsWith('space-chat:')) {
+      if (relayRoom.startsWith('space-chat:')) {
         blockScope = 'space-post';
         // Räume: space-chat:<spaceId>:<channelId>
-        blockSpaceId = roomId.slice('space-chat:'.length).split(':')[0];
-      } else if (roomId.startsWith('space-meta:')) {
+        blockSpaceId = relayRoom.slice('space-chat:'.length).split(':')[0];
+      } else if (relayRoom.startsWith('space-meta:')) {
         blockScope = 'space-post';
-        blockSpaceId = roomId.slice('space-meta:'.length).split(':')[0];
-      } else if (roomId.startsWith('space-call:')) {
+        blockSpaceId = relayRoom.slice('space-meta:'.length).split(':')[0];
+      } else if (relayRoom.startsWith('space-call:')) {
         blockScope = 'space-call';
-        blockSpaceId = roomId.slice('space-call:'.length).split(':')[0];
+        blockSpaceId = relayRoom.slice('space-call:'.length).split(':')[0];
       }
       if (blockSpaceId) {
         const ban = findActiveSpaceBan(blockSpaceId, senderSession.device_id);
@@ -17066,8 +17111,8 @@ wss.on('connection', (ws, req) => {
     // für space-chat:/space-meta: — der Knoten hält den Verkehr und kann
     // ihn an offline Mitglieder ausspielen (Card 6.24/6.27).
     let nodeDelivered = 0;
-    if (roomId.startsWith('space-chat:') || roomId.startsWith('space-meta:')) {
-      const nodeSockets = getScopedNodeSocketsForWsRoom(roomId);
+    if (relayRoom.startsWith('space-chat:') || relayRoom.startsWith('space-meta:')) {
+      const nodeSockets = getScopedNodeSocketsForWsRoom(relayRoom);
       for (const peer of nodeSockets) {
         if (peer !== ws) {
           try { peer.send(text); nodeDelivered++; } catch {}
@@ -17082,12 +17127,12 @@ wss.on('connection', (ws, req) => {
       // Ersatz für die zuverlässige Server-Inbox. Nur ein persistenter Knoten
       // (Card 6.24/6.27) darf das Puffern ersetzen.
       if (nodeDelivered === 0) {
-        const spaceId = parseSpaceIdFromWsRoom(roomId);
+        const spaceId = parseSpaceIdFromWsRoom(relayRoom);
         const helperSockets = getHelperSocketsForSpace(spaceId, ws);
         // Aufgabe 182l (Weg C, Teil 2): Helfer gegen die Kanal-Lese-Allowlist
         // gaten — ein beschränkter Kanal wird nur an Helfer weitergeleitet,
         // deren Owner (helper.device_id) ihn lesen darf. `null` = offen.
-        const readers = channelReaderSetForWsRoom(roomId);
+        const readers = channelReaderSetForWsRoom(relayRoom);
         for (const peer of helperSockets) {
           if (readers !== null) {
             const hs = wsHelperSessions.get(peer);
@@ -17098,12 +17143,12 @@ wss.on('connection', (ws, req) => {
       }
     }
 
-    const room = rooms.get(roomId);
+    const room = rooms.get(relayRoom);
     if (!room) {
-      if (roomId.startsWith('inbox:')) {
+      if (relayRoom.startsWith('inbox:')) {
         // Multi-Device-Fallback (Aufgabe 1070, Sub a): Ziel-ID offline →
         // an verknüpftes online-Gerät zustellen, das die P2P-Distribution übernimmt.
-        const targetId = roomId.slice('inbox:'.length);
+        const targetId = relayRoom.slice('inbox:'.length);
         const fallback = getOnlineLinkedFallbackSockets(targetId);
         if (fallback) {
           for (const peer of fallback.sockets) {
@@ -17135,8 +17180,8 @@ wss.on('connection', (ws, req) => {
     // gepuffert — der Server bleibt reines Relay. Für die Inbox versucht er noch
     // den Multi-Device-Fallback und weckt sonst das Ziel (inhaltsfrei); Raum-
     // Pakete holt das Mitglied über den P2P-Schnappschuss beim nächsten Treffen.
-    if (delivered === 0 && nodeDelivered === 0 && roomId.startsWith('inbox:')) {
-      const targetId = roomId.slice('inbox:'.length);
+    if (delivered === 0 && nodeDelivered === 0 && relayRoom.startsWith('inbox:')) {
+      const targetId = relayRoom.slice('inbox:'.length);
       const fallback = getOnlineLinkedFallbackSockets(targetId);
       if (fallback) {
         for (const peer of fallback.sockets) {
@@ -17158,33 +17203,44 @@ wss.on('connection', (ws, req) => {
     }
 
     // ── Room Cleanup ─────────────────────────────────────────────────────────
-    // 654: Ein durch Reconnect verdrängter Zombie (_evicted) wurde beim Join des
-    // frischen Sockets schon aus dem Room genommen — sein verspätetes close darf
-    // den Room nicht mehr anfassen (sonst peer_left an den echten Partner).
-    // 740: peer_left NUR, wenn der Socket wirklich Mitglied war (room.delete
-    // liefert das). Vorher meldete auch ein nie aufgenommener Joiner (Room voll /
-    // Bann / Kanal-Gate → close mit gesetztem roomId) beim Schließen ein
-    // peer_left an die echten Mitglieder — die rissen daraufhin ihre gesunde
-    // WebRTC-Schicht ab (und der Anwesenheits-Stand der Clients kippte falsch
-    // auf „leer"). Ein abgewiesener Join erzeugt jetzt gar kein Event.
-    if (roomId && !ws._evicted) {
-      const room = rooms.get(roomId);
-      if (room) {
-        const wasMember = room.delete(ws);
-        if (wasMember) {
-          for (const peer of room) {
-            if (peer.readyState === 1) peer.send(JSON.stringify({ type: 'peer_left', peers: room.size }));
-          }
+    // 740 (Multiplex): Eine WS kann MEHRERE Rooms tragen — ALLE abräumen. Pro Room:
+    //  - peer_left NUR bei echter Mitgliedschaft (`room.delete(ws)` wahr) — ein nie
+    //    aufgenommener Joiner (Room voll / Bann / Kanal-Gate) meldet nichts, sonst
+    //    rissen die echten Mitglieder ihre gesunde WebRTC-Schicht ab (740a).
+    //  - UND nur, wenn die WS nicht per selfId-Verdrängung aus GENAU DIESEM Room
+    //    rausflog (`_evictedRooms`, 654: der frische Socket erbt den Platz, der
+    //    verdrängte Zombie darf den echten Partner nicht fälschlich abreißen) —
+    //    pro Room, damit eine Mux-Leitung nicht das peer_left ihrer übrigen Rooms
+    //    mit-unterdrückt.
+    // Zusätzlich die Skalar-`roomId` in die Räum-Menge: ein abgewiesener Joiner ist
+    // NIE in `_rooms` (der full-/gate-Return kam vor `room.add`), kann aber eine
+    // leere Room-Zelle angelegt haben (`rooms.set` läuft vor der Aufnahme). Da
+    // `roomId` beim Legacy-Client auf genau diesen (letzten, einzigen) Room zeigt
+    // und der Relay sie nicht mehr mutiert, räumt `room.size === 0` sie mit. (Nur
+    // ein Legacy-Client, der nach einem Ban/Gate-Reject auf DEMSELBEN Socket einen
+    // ANDEREN Room joint, könnte die Zelle des ersten überstehen lassen — ein sehr
+    // enger, nicht real auftretender Fall: Ban/Gate gibt es nur für space-*-Rooms,
+    // und Mux läuft ausschließlich über gate-freie Pair-Rooms.)
+    const roomsToClean = new Set(ws._rooms);
+    if (roomId) roomsToClean.add(roomId);
+    for (const r of roomsToClean) {
+      const room = rooms.get(r);
+      if (!room) continue;
+      const wasMember = room.delete(ws);
+      if (wasMember && !ws._evictedRooms.has(r)) {
+        for (const peer of room) {
+          if (peer.readyState === 1) peer.send(JSON.stringify({ type: 'peer_left', peers: room.size, room: r }));
         }
-        // Leere Room-Zelle immer räumen — auch ein abgewiesener Joiner kann sie
-        // angelegt haben (rooms.set läuft vor der Aufnahme-Entscheidung).
-        if (room.size === 0) rooms.delete(roomId);
       }
+      if (room.size === 0) rooms.delete(r);
     }
 
     // ── Space-Call Cleanup ──────────────────────────────────────────────────
+    // Die Skalar-`roomId` ist hier verlässlich: space-call nutzt eigene typed
+    // messages (nie den generischen Relay, der `roomId` ohnehin nicht mutiert),
+    // und ein space-call-Client trägt keine weiteren Rooms.
     if (roomId?.startsWith('space-call:')) {
-      const spaceId = roomId.replace('space-call:', '');
+      const spaceId = roomId.slice('space-call:'.length);
       const call = spaceCalls.get(spaceId);
       if (call) {
         const session = wsSessions.get(ws);
