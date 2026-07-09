@@ -5555,8 +5555,15 @@ function getLinkedDeviceIds(deviceId) {
   if (!db) return set;
   const eudiHash = findEudiHashForDeviceId(deviceId);
   if (eudiHash) {
+    // Support #64 (726n): Speicher-/Cloud-Geräte (Nest, is_storage_device=1) sind
+    // KEINE interaktiven Geräte — sie nehmen keine Anrufe/Pushes an und dürfen kein
+    // Anruf-Ziel/Familien-Verbund-Mitglied werden (sonst klingelt beim Verwalter-
+    // Anruf ein Speicher-Knoten mit, der nie rangeht). Diese Funktion liefert die
+    // INTERAKTIVEN Geräte der Person; Cloud/Nest-Pfade zählen Speicher-Geräte über
+    // eigene `is_storage_device = 1`-Abfragen (die übrigen Enumerier-Pfade filtern
+    // `is_storage_device = 0` ohnehin schon explizit).
     const rows = db.exec(
-      `SELECT device_id FROM eudi_identity_link WHERE eudi_hash = ? AND is_separated = 0`,
+      `SELECT device_id FROM eudi_identity_link WHERE eudi_hash = ? AND is_separated = 0 AND is_storage_device = 0`,
       [eudiHash]
     );
     if (rows.length) for (const [id] of rows[0].values) set.add(id);
