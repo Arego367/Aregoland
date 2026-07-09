@@ -2121,7 +2121,15 @@ export function useInboxListener(args: InboxListenerArgs) {
             }
             setContactsVersion((v) => v + 1);
             setChatListVersion((v) => v + 1);
-            setToast({ text: `${reverseName} wurde als Familienkontakt hinzugefügt`, type: 'info' });
+            // Support #64: Nur beim ERSTMALIGEN Anlegen toasten. Der Verwalter
+            // sendet family-contact_reverse bei jedem Sync/Reconnect neu (mit
+            // frischer Nonce, also nicht vom Nonce-Schutz oben gefiltert) — ohne
+            // dieses Gate bekam das Kind bei jedem Durchlauf erneut „… wurde als
+            // Familienkontakt hinzugefügt" und damit eine Toast-Flut für längst
+            // bekannte Kontakte. Der Stapel-Dedup in showAppToast fängt den Rest.
+            if (!existingReverse) {
+              setToast({ text: `${reverseName} wurde als Familienkontakt hinzugefügt`, type: 'info' });
+            }
           })();
           return;
         }

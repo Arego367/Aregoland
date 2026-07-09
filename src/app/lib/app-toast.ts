@@ -71,6 +71,17 @@ export function showAppToast(toast: AppToastInfo | null): void {
     hideAppToast();
     return;
   }
+  // Flut-Schutz (Support #64): Einen text- UND typgleichen Hinweis-Toast, der schon
+  // im Stapel steht, nicht ein zweites Mal stapeln — sonst überschwemmt eine
+  // wiederholte Quelle (z.B. re-gesendete Familien-Sync-Meldungen) den Bildschirm.
+  // Greift nur bei aktuell SICHTBAREN Duplikaten; ist der erste weg (Auto-Ausblenden),
+  // erscheint eine spätere echte Wiederholung wieder normal. Aktions-Toasts
+  // (Kind-Anfragen mit Knöpfen) sind NIE Dupe-gefiltert — jede braucht ihre Antwort.
+  const incomingHasActions = Boolean(toast.actions?.length || (toast.actionLabel && toast.onAction));
+  if (!incomingHasActions
+      && toasts.some((t) => t.text === toast.text && t.type === toast.type && !hasActions(t))) {
+    return;
+  }
   const next = [...toasts, { ...toast, id: nextId++ }];
   if (next.length > MAX_TOASTS) {
     const dropIdx = next.findIndex((t) => !hasActions(t));
