@@ -54,10 +54,12 @@ interface MockChat {
   unread: number;
 }
 
-interface MockPost {
+/* Basis-Einträge ohne Kreis-Bezug — gleiche Zeilen-Bausteine für Kreis-Karten
+ * UND den Kinder-Bereich (609ah: Kinder bekommen dieselben Bereiche). */
+
+interface PostEntry {
   id: string;
   author: string;
-  circle: CircleId;
   when: string;
   text: string;
   /** Medien-Platzhalter: Emoji statt echtem Bild/Video (Mock). */
@@ -65,30 +67,43 @@ interface MockPost {
   hearts: number;
 }
 
+interface MockPost extends PostEntry {
+  circle: CircleId;
+}
+
 /** Zuordnung: an alle (`"all"`) oder an einen bestimmten Menschen (Name). */
 type Assignee = "all" | string;
 
-interface MockEvent {
+interface EventEntry {
   id: string;
   title: string;
-  circle: CircleId;
   when: string;
   assignee: Assignee;
 }
 
-interface MockTask {
+interface MockEvent extends EventEntry {
+  circle: CircleId;
+}
+
+interface TaskEntry {
   id: string;
   title: string;
-  circle: CircleId;
   assignee: Assignee;
   done: boolean;
 }
 
-interface MockList {
+interface MockTask extends TaskEntry {
+  circle: CircleId;
+}
+
+interface ListEntry {
   id: string;
   name: string;
-  circle: CircleId;
   itemCount: number;
+}
+
+interface MockList extends ListEntry {
+  circle: CircleId;
 }
 
 /**
@@ -159,6 +174,37 @@ const MOCK_CHILDREN: MockChild[] = [
   { id: "k1", name: "Lena", age: 8, guardians: ["Mama", "Papa", "Oma Ute"], tone: "bg-icon-amber-soft text-icon-amber", unread: 2, pocketMoney: { balance: "12,50 €", weekly: "5,00 €", nextPayment: "Mo" } },
   { id: "k2", name: "Max", age: 6, guardians: ["Mama", "Papa"], tone: "bg-icon-cyan-soft text-icon-cyan", unread: 0, pocketMoney: { balance: "6,00 €", weekly: "3,00 €", nextPayment: "Mo" } },
 ];
+
+/**
+ * 609ah — Bereiche je Kind. Termine/Aufgaben/Listen leben im GESCHÜTZTEN Rahmen
+ * (nur Kind + seine Verwalter). Die Momente sind bewusst anders: das Kind teilt
+ * sie „für alle" (Aras 609ag) — breit sichtbar, nicht abgeschirmt.
+ */
+const MOCK_CHILD_CONTENT: Record<string, { events: EventEntry[]; tasks: TaskEntry[]; lists: ListEntry[]; posts: PostEntry[] }> = {
+  k1: {
+    events: [
+      { id: "ke1", title: "Schwimmkurs", when: "Mi, 16 Uhr", assignee: "Mama" },
+      { id: "ke2", title: "Schulfest", when: "Fr, 14 Uhr", assignee: "all" },
+    ],
+    tasks: [
+      { id: "kt1", title: "Mathe-Hausaufgaben", assignee: "Lena", done: false },
+      { id: "kt2", title: "Bücherei-Buch zurückgeben", assignee: "Oma Ute", done: true },
+    ],
+    lists: [{ id: "kl1", name: "Schulsachen", itemCount: 4 }],
+    posts: [
+      { id: "kp1", author: "Lena", when: "vor 1 Std", text: "Mein Bild vom Ausflug!", media: { kind: "photo", emoji: "🎨" }, hearts: 5 },
+      { id: "kp2", author: "Lena", when: "gestern", text: "Unser Baumhaus ist fertig!", media: { kind: "photo", emoji: "🌳" }, hearts: 7 },
+    ],
+  },
+  k2: {
+    events: [{ id: "ke3", title: "Kinderarzt", when: "Do, 10 Uhr", assignee: "Papa" }],
+    tasks: [{ id: "kt3", title: "Spielzeug aufräumen", assignee: "Max", done: false }],
+    lists: [{ id: "kl2", name: "Wunschzettel", itemCount: 7 }],
+    posts: [
+      { id: "kp3", author: "Max", when: "vor 2 Std", text: "Mein größter Turm!", media: { kind: "photo", emoji: "🧱" }, hearts: 4 },
+    ],
+  },
+};
 
 const CIRCLE_TONE: Record<CircleId, string> = {
   family: "bg-icon-pink-soft text-icon-pink",
@@ -271,6 +317,7 @@ function KinderCardBody({ onMockAction }: { onMockAction: () => void }) {
 /** Ein Kind im Safe Space: Name/Alter + „Geschützt", Verwalter, Direkt-Chat + Verwalten. */
 function ChildCard({ child, onMockAction }: { child: MockChild; onMockAction: () => void }) {
   const { t } = useTranslation();
+  const content = MOCK_CHILD_CONTENT[child.id] ?? { events: [], tasks: [], lists: [], posts: [] };
   return (
     <div className="rounded-2xl bg-surface-2 border border-line overflow-hidden">
       <div className="flex items-center gap-3 px-3 py-3">
@@ -318,6 +365,51 @@ function ChildCard({ child, onMockAction }: { child: MockChild; onMockAction: ()
           <span className="text-base font-bold text-white shrink-0">{child.pocketMoney.balance}</span>
         </button>
       </div>
+
+      {/* 609ah: Termine/Aufgaben/Listen im geschützten Rahmen (nur Kind + Verwalter). */}
+      <CardSection icon={CalendarDays} title={t("kreis.eventsHeading")} onAdd={onMockAction} addLabel={t("kreis.addEvent")}>
+        <div className="space-y-1">
+          {content.events.map((e) => (
+            <EventRow key={e.id} event={e} onOpen={onMockAction} />
+          ))}
+        </div>
+      </CardSection>
+
+      <CardSection icon={ListChecks} title={t("kreis.tasksHeading")} onAdd={onMockAction} addLabel={t("kreis.addTask")}>
+        <div className="space-y-1">
+          {content.tasks.map((tk) => (
+            <TaskRow key={tk.id} task={tk} onOpen={onMockAction} />
+          ))}
+        </div>
+      </CardSection>
+
+      <CardSection icon={ShoppingCart} title={t("kreis.listsHeading")} onAdd={onMockAction} addLabel={t("kreis.addList")}>
+        <div className="space-y-1">
+          {content.lists.map((l) => (
+            <ListRow key={l.id} list={l} onOpen={onMockAction} />
+          ))}
+        </div>
+      </CardSection>
+
+      {/* 609ah/609ag: Momente des Kindes — bewusst NICHT abgeschirmt, das Kind
+          teilt „für alle". Der Badge macht den Unterschied zum Rest sichtbar. */}
+      <CardSection
+        icon={Heart}
+        title={t("kreis.momentsHeading")}
+        badge={
+          <span className="normal-case tracking-normal px-2 py-0.5 rounded-full text-[10px] font-semibold bg-icon-teal-soft text-icon-teal">
+            {t("kreis.forEveryone")}
+          </span>
+        }
+        onAdd={onMockAction}
+        addLabel={t("kreis.addMoment")}
+      >
+        <div className="grid grid-cols-2 gap-2">
+          {content.posts.map((post) => (
+            <PostTile key={post.id} post={post} onOpen={onMockAction} />
+          ))}
+        </div>
+      </CardSection>
 
       <div className="flex items-center border-t border-line">
         <button
@@ -441,18 +533,22 @@ function CardSection({
   children,
   onAdd,
   addLabel,
+  badge,
 }: {
   icon: typeof Heart;
   title: string;
   children: ReactNode;
   onAdd?: () => void;
   addLabel?: string;
+  /** Kleines Kennzeichen neben dem Titel (z.B. Sichtbarkeits-Hinweis „Für alle"). */
+  badge?: ReactNode;
 }) {
   return (
     <div className="px-4 py-3 border-t border-line">
       <div className="flex items-center justify-between gap-2 mb-2">
         <h3 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-fg-muted">
           <Icon size={14} aria-hidden="true" /> {title}
+          {badge}
         </h3>
         {onAdd && addLabel && (
           <button
@@ -490,10 +586,15 @@ function AssigneeTag({ assignee }: { assignee: Assignee }) {
       </span>
     );
   }
-  const member = MOCK_MEMBERS.find((m) => m.name === assignee);
+  // Ton aus Kreis-Mitgliedern oder Kindern auflösen (Kinder wie Max stehen
+  // nicht in MOCK_MEMBERS, tragen ihren Ton aber selbst).
+  const tone =
+    MOCK_MEMBERS.find((m) => m.name === assignee)?.tone ??
+    MOCK_CHILDREN.find((c) => c.name === assignee)?.tone ??
+    "bg-surface-2 text-fg-muted";
   return (
     <span className="flex items-center gap-1 shrink-0">
-      <InitialBubble name={assignee} tone={member?.tone ?? "bg-surface-2 text-fg-muted"} size="sm" />
+      <InitialBubble name={assignee} tone={tone} size="sm" />
       <span className="text-[11px] text-fg-muted">{assignee}</span>
     </span>
   );
@@ -523,7 +624,7 @@ function ChatRow({ chat, onOpen }: { chat: MockChat; onOpen: () => void }) {
   );
 }
 
-function EventRow({ event, onOpen }: { event: MockEvent; onOpen: () => void }) {
+function EventRow({ event, onOpen }: { event: EventEntry; onOpen: () => void }) {
   const { t } = useTranslation();
   return (
     <button
@@ -541,7 +642,7 @@ function EventRow({ event, onOpen }: { event: MockEvent; onOpen: () => void }) {
   );
 }
 
-function TaskRow({ task, onOpen }: { task: MockTask; onOpen: () => void }) {
+function TaskRow({ task, onOpen }: { task: TaskEntry; onOpen: () => void }) {
   const { t } = useTranslation();
   return (
     <button
@@ -563,7 +664,7 @@ function TaskRow({ task, onOpen }: { task: MockTask; onOpen: () => void }) {
   );
 }
 
-function ListRow({ list, onOpen }: { list: MockList; onOpen: () => void }) {
+function ListRow({ list, onOpen }: { list: ListEntry; onOpen: () => void }) {
   const { t } = useTranslation();
   return (
     <button
@@ -581,7 +682,7 @@ function ListRow({ list, onOpen }: { list: MockList; onOpen: () => void }) {
   );
 }
 
-function PostTile({ post, onOpen }: { post: MockPost; onOpen: () => void }) {
+function PostTile({ post, onOpen }: { post: PostEntry; onOpen: () => void }) {
   const { t } = useTranslation();
   return (
     <button

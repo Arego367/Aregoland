@@ -234,7 +234,9 @@
     "childManageAria": "{{name}} verwalten",
     "pocketMoney": "Taschengeld",
     "pocketMoneyWeekly": "Wöchentlich {{amount}} · nächste Zahlung {{day}}",
-    "pocketMoneyAria": "Taschengeld von {{name}} — Guthaben {{balance}}"
+    "pocketMoneyAria": "Taschengeld von {{name}} — Guthaben {{balance}}",
+    "forEveryone": "Für alle sichtbar",
+    "addMoment": "Moment teilen"
   },
   "money": {
     "title": "Geld",

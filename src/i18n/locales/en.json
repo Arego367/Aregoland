@@ -200,7 +200,9 @@
     "childManageAria": "Manage {{name}}",
     "pocketMoney": "Pocket money",
     "pocketMoneyWeekly": "Weekly {{amount}} · next payment {{day}}",
-    "pocketMoneyAria": "Pocket money for {{name}} — balance {{balance}}"
+    "pocketMoneyAria": "Pocket money for {{name}} — balance {{balance}}",
+    "forEveryone": "Visible to everyone",
+    "addMoment": "Share a moment"
   },
   "chatList": {
     "title": "Messages",
