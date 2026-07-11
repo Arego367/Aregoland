@@ -54,14 +54,18 @@ import { loadTasks, loadTaskLists } from "@/app/lib/tasks";
 import type { TaskList } from "@/app/types";
 import {
   MOMENTS_EVENT,
+  activeHearts,
   addOwnMoment,
+  addOwnMomentComment,
   compressPhotoToDataUrl,
   loadMoments,
   removeMomentLocal,
+  setOwnMomentHeart,
   type Moment,
 } from "@/app/lib/moments";
 import type { MomentRevokeMessage } from "@/app/lib/p2p-manager";
 import { getAccountRoster } from "@/app/lib/account-devices";
+import { areChildRoomLikesBlocked } from "@/app/lib/child-lock";
 
 /**
  * Kreis — privater Raum für Familie & enge Freunde (Variante B „Kreis-Karten").
@@ -272,6 +276,8 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     tasks: loadTasks(),
     taskLists: loadTaskLists(),
     moments: loadMoments(),
+    // Kind-Gate wie im Haus (Engagement-Metrik): Herzen erst nach Freigabe.
+    likesBlocked: areChildRoomLikesBlocked(),
   });
   const [snapshot, setSnapshot] = useState(loadSnapshot);
   const { personIndex, contactIds } = snapshot;
@@ -518,6 +524,51 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     [membersByCircle, personIndex, ownDeviceIds, identity],
   );
 
+  /** Fanout-Ziele eines Moments: alle Geräte von Autor + Empfängern + eigene, ohne mich. */
+  const momentFanoutTargets = useCallback(
+    (moment: Moment) => {
+      const ids = new Set<string>();
+      for (const d of personIndex.devicesOf(moment.authorDeviceId)) ids.add(d.deviceId);
+      for (const r of moment.recipients ?? []) {
+        for (const d of personIndex.devicesOf(r.deviceId)) ids.add(d.deviceId);
+      }
+      for (const id of ownDeviceIds) ids.add(id);
+      if (identity) ids.delete(identity.deviceId);
+      return Array.from(ids);
+    },
+    [personIndex, ownDeviceIds, identity],
+  );
+
+  /** Eigenes Herz setzen/zurücknehmen + an Autor und Empfänger fächern. */
+  const toggleMomentHeart = useCallback(
+    (moment: Moment, on: boolean) => {
+      if (!identity) return;
+      const msg = setOwnMomentHeart(moment.id, { deviceId: identity.deviceId, name: identity.displayName }, on);
+      if (!msg) return;
+      window.dispatchEvent(
+        new CustomEvent("aregoland-send-moment-react", {
+          detail: { msg, recipientDeviceIds: momentFanoutTargets(moment) },
+        }),
+      );
+    },
+    [identity, momentFanoutTargets],
+  );
+
+  /** Eigenen Kommentar anlegen + an Autor und Empfänger fächern. */
+  const commentMoment = useCallback(
+    (moment: Moment, text: string) => {
+      if (!identity) return;
+      const msg = addOwnMomentComment(moment.id, { deviceId: identity.deviceId, name: identity.displayName }, text);
+      if (!msg) return;
+      window.dispatchEvent(
+        new CustomEvent("aregoland-send-moment-comment", {
+          detail: { msg, recipientDeviceIds: momentFanoutTargets(moment) },
+        }),
+      );
+    },
+    [identity, momentFanoutTargets],
+  );
+
   /** Eigenen Moment zurückziehen: Fern-Rückzug an alle Ziel-Geräte + lokal löschen. */
   const revokeOwnMoment = useCallback(
     (moment: Moment) => {
@@ -622,6 +673,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   tasks={tasksByCircle[circle]}
                   lists={listsByCircle[circle]}
                   moments={momentsByCircle[circle]}
+                  likesBlocked={snapshot.likesBlocked}
                   onOpenMoment={setMomentView}
                   onComposeMoment={canCreateGroup ? () => setComposeCircle(circle) : undefined}
                   onOpenMember={(entry) => setMemberSheet({ entry, circle })}
@@ -834,22 +886,61 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         onClose={() => setMomentView(null)}
         ariaLabel={momentView ? t("kreis.openPostAria", { author: momentView.authorName }) : undefined}
       >
-        {momentView && (
+        {momentView && (() => {
+          // Live-Stand aus dem Snapshot — Herzen/Kommentare aktualisieren im offenen Sheet.
+          const live = snapshot.moments.find((m) => m.id === momentView.id) ?? momentView;
+          const myHeart = identity ? activeHearts(live).some((h) => h.deviceId === identity.deviceId) : false;
+          return (
           <div className="space-y-3">
             <div className="flex items-center gap-3">
-              <InitialBubble name={momentView.authorName} tone={toneForId(momentView.authorDeviceId)} />
+              <InitialBubble name={live.authorName} tone={toneForId(live.authorDeviceId)} />
               <div className="min-w-0">
-                <DialogTitle className="text-base font-bold text-fg truncate">{momentView.authorName}</DialogTitle>
+                <DialogTitle className="text-base font-bold text-fg truncate">{live.authorName}</DialogTitle>
                 <p className="text-xs text-fg-muted">
-                  {new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(momentView.createdAt))}
+                  {new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(live.createdAt))}
                 </p>
               </div>
             </div>
-            {momentView.photo && (
-              <img src={momentView.photo} alt={t("kreis.momentPhotoAlt", { author: momentView.authorName })} className="w-full rounded-2xl object-contain max-h-[50vh] bg-surface-2" />
+            {live.photo && (
+              <img src={live.photo} alt={t("kreis.momentPhotoAlt", { author: live.authorName })} className="w-full rounded-2xl object-contain max-h-[50vh] bg-surface-2" />
             )}
-            {momentView.text && <p className="text-sm text-fg whitespace-pre-wrap">{momentView.text}</p>}
-            {ownDeviceIds.has(momentView.authorDeviceId) && (
+            {live.video && (
+              <video src={live.video} controls playsInline aria-label={t("kreis.momentVideoAria", { author: live.authorName })} className="w-full rounded-2xl max-h-[50vh] bg-surface-2" />
+            )}
+            {live.text && <p className="text-sm text-fg whitespace-pre-wrap">{live.text}</p>}
+
+            {/* Herz — Kind-Gate wie im Haus: bei Sperre weder Knopf noch Zähler. */}
+            {!snapshot.likesBlocked && identity && (
+              <button
+                type="button"
+                onClick={() => toggleMomentHeart(live, !myHeart)}
+                aria-pressed={myHeart}
+                aria-label={myHeart ? t("kreis.momentUnlikeAria") : t("kreis.momentLikeAria")}
+                className={`flex items-center gap-2 px-3 py-2 min-h-[44px] rounded-xl text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${myHeart ? "bg-icon-pink-soft text-icon-pink" : "bg-surface-2 text-fg-muted hover:text-fg"}`}
+              >
+                <Heart size={16} aria-hidden="true" fill={myHeart ? "currentColor" : "none"} />
+                {activeHearts(live).length}
+              </button>
+            )}
+
+            {/* Kommentare — Insert-only, Union per Id. */}
+            <div className="space-y-2">
+              <h3 className="text-xs font-bold uppercase tracking-wide text-fg-muted">
+                {t("kreis.commentsHeading", { count: (live.comments ?? []).length })}
+              </h3>
+              {(live.comments ?? []).map((c) => (
+                <div key={c.id} className="flex items-start gap-2">
+                  <InitialBubble name={c.authorName} tone={toneForId(c.authorDeviceId)} size="sm" />
+                  <div className="min-w-0 flex-1 rounded-xl bg-surface-2 px-3 py-2">
+                    <span className="block text-[11px] font-semibold text-fg-muted">{c.authorName}</span>
+                    <span className="block text-sm text-fg whitespace-pre-wrap">{c.text}</span>
+                  </div>
+                </div>
+              ))}
+              {identity && <MomentCommentInput onSend={(text) => commentMoment(live, text)} />}
+            </div>
+
+            {ownDeviceIds.has(live.authorDeviceId) && (
               <ActionRow
                 icon={<Heart size={18} aria-hidden="true" />}
                 iconTone="danger"
@@ -859,13 +950,14 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 actionAriaLabel={t("kreis.momentRevokeAria")}
                 actionVariant="danger"
                 onAction={() => {
-                  revokeOwnMoment(momentView);
+                  revokeOwnMoment(live);
                   setMomentView(null);
                 }}
               />
             )}
           </div>
-        )}
+          );
+        })()}
       </AdaptiveSheet>
 
       {/* Moment teilen: Text + optionales Foto (komprimiert) an die Kreis-Mitglieder. */}
@@ -874,7 +966,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           circleLabel={circleLabel(composeCircle)}
           members={membersByCircle[composeCircle]}
           onClose={() => setComposeCircle(null)}
-          onShare={(text, photo) => {
+          onShare={(text, photo, video) => {
             const circle = composeCircle;
             const recipients = membersByCircle[circle].map((m) => ({ deviceId: m.id, name: m.name }));
             const moment = addOwnMoment({
@@ -882,6 +974,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               authorName: identity.displayName,
               text,
               photo,
+              video,
               recipients,
             });
             window.dispatchEvent(
@@ -1073,6 +1166,7 @@ function CircleCardBody({
   tasks,
   lists,
   moments,
+  likesBlocked,
   onOpenMoment,
   onComposeMoment,
   onOpenMember,
@@ -1092,6 +1186,7 @@ function CircleCardBody({
   tasks: { items: CircleTaskItem[]; more: number };
   lists: { items: TaskList[]; more: number };
   moments: { items: Moment[]; more: number };
+  likesBlocked: boolean;
   onOpenMoment: (moment: Moment) => void;
   /** undefined = Teilen gesperrt (keine Identität / Kind-Sperre) → Knopf ausgeblendet. */
   onComposeMoment?: () => void;
@@ -1254,7 +1349,7 @@ function CircleCardBody({
           <>
             <div className="grid grid-cols-2 gap-2">
               {moments.items.map((moment) => (
-                <MomentTile key={moment.id} moment={moment} onOpen={() => onOpenMoment(moment)} />
+                <MomentTile key={moment.id} moment={moment} likesBlocked={likesBlocked} onOpen={() => onOpenMoment(moment)} />
               ))}
             </div>
             {moments.more > 0 && (
@@ -1596,9 +1691,11 @@ function PostTile({ post, onOpen }: { post: PostEntry; onOpen: () => void }) {
   );
 }
 
-/** Echter Moment als Raster-Kachel: Foto bzw. Text, darunter Autor. */
-function MomentTile({ moment, onOpen }: { moment: Moment; onOpen: () => void }) {
+/** Echter Moment als Raster-Kachel: Foto/Video bzw. Text, darunter Autor + Zähler. */
+function MomentTile({ moment, onOpen, likesBlocked }: { moment: Moment; onOpen: () => void; likesBlocked: boolean }) {
   const { t } = useTranslation();
+  const hearts = activeHearts(moment).length;
+  const comments = (moment.comments ?? []).length;
   return (
     <button
       type="button"
@@ -1608,16 +1705,60 @@ function MomentTile({ moment, onOpen }: { moment: Moment; onOpen: () => void }) 
     >
       {moment.photo ? (
         <img src={moment.photo} alt="" aria-hidden="true" className="w-full aspect-video object-cover" />
+      ) : moment.video ? (
+        <span className="relative aspect-video bg-surface flex items-center justify-center">
+          <span aria-hidden="true" className="w-10 h-10 rounded-full bg-black/50 flex items-center justify-center">
+            <Play size={18} className="text-white ms-0.5" />
+          </span>
+        </span>
       ) : (
         <span className="aspect-video bg-surface flex items-center justify-center p-2">
           <span className="text-xs text-fg line-clamp-3 text-center">{moment.text}</span>
         </span>
       )}
       <span className="block p-2.5">
-        <span className="block text-xs font-semibold text-fg truncate">{moment.authorName}</span>
-        {moment.photo && moment.text && <span className="block text-[11px] text-fg-muted truncate">{moment.text}</span>}
+        <span className="flex items-center justify-between gap-2">
+          <span className="text-xs font-semibold text-fg truncate">{moment.authorName}</span>
+          <span className="flex items-center gap-2 text-[10px] text-fg-muted shrink-0">
+            {!likesBlocked && hearts > 0 && (
+              <span className="flex items-center gap-0.5"><Heart size={11} aria-hidden="true" /> {hearts}</span>
+            )}
+            {comments > 0 && (
+              <span className="flex items-center gap-0.5"><MessageCircle size={11} aria-hidden="true" /> {comments}</span>
+            )}
+          </span>
+        </span>
+        {(moment.photo || moment.video) && moment.text && <span className="block text-[11px] text-fg-muted truncate">{moment.text}</span>}
       </span>
     </button>
+  );
+}
+
+/** Kommentar-Eingabe der Vollansicht (Enter oder Knopf sendet). */
+function MomentCommentInput({ onSend }: { onSend: (text: string) => void }) {
+  const { t } = useTranslation();
+  const [text, setText] = useState("");
+  const send = () => {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    onSend(trimmed);
+    setText("");
+  };
+  return (
+    <div className="flex items-center gap-2">
+      <input
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); send(); } }}
+        placeholder={t("kreis.commentPlaceholder")}
+        aria-label={t("kreis.commentPlaceholder")}
+        maxLength={500}
+        className="flex-1 min-w-0 px-3 py-2 min-h-[44px] text-sm bg-surface-2 border border-line focus:border-accent outline-none rounded-xl text-fg"
+      />
+      <Button size="sm" disabled={!text.trim()} onClick={send} aria-label={t("kreis.commentSendAria")}>
+        {t("kreis.commentSend")}
+      </Button>
+    </div>
   );
 }
 
@@ -1631,19 +1772,44 @@ function MomentComposeSheet({
   circleLabel: string;
   members: MenschenEntry[];
   onClose: () => void;
-  onShare: (text: string, photo?: string) => void;
+  onShare: (text: string, photo?: string, video?: string) => void;
 }) {
   const { t } = useTranslation();
   const [text, setText] = useState("");
   const [photo, setPhoto] = useState<string | undefined>(undefined);
+  const [video, setVideo] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
-  const canShare = !busy && (text.trim().length > 0 || !!photo);
+  const canShare = !busy && (text.trim().length > 0 || !!photo || !!video);
 
-  const pickPhoto = async (file: File | undefined) => {
+  const pickMedia = async (file: File | undefined) => {
     if (!file) return;
+    if (file.type.startsWith("video/")) {
+      // Browser können Videos nicht nachkomprimieren — harte Größen-Grenze.
+      if (file.size > 3 * 1024 * 1024) {
+        showAppToast({ text: t("kreis.videoTooBig"), type: "warning", durationMs: 3500 });
+        return;
+      }
+      setBusy(true);
+      try {
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result));
+          reader.onerror = () => reject(reader.error);
+          reader.readAsDataURL(file);
+        });
+        setVideo(dataUrl);
+        setPhoto(undefined);
+      } catch {
+        showAppToast({ text: t("kreis.momentPhotoFailed"), type: "warning", durationMs: 3000 });
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     setBusy(true);
     try {
       setPhoto(await compressPhotoToDataUrl(file));
+      setVideo(undefined);
     } catch {
       showAppToast({ text: t("kreis.momentPhotoFailed"), type: "warning", durationMs: 3000 });
     } finally {
@@ -1664,12 +1830,16 @@ function MomentComposeSheet({
           maxLength={1000}
           className="w-full px-3 py-2 text-sm bg-surface-2 border border-line focus:border-accent outline-none rounded-xl text-fg resize-none"
         />
-        {photo ? (
+        {photo || video ? (
           <div className="relative">
-            <img src={photo} alt={t("kreis.composePhotoAlt")} className="w-full rounded-2xl object-cover max-h-56" />
+            {photo ? (
+              <img src={photo} alt={t("kreis.composePhotoAlt")} className="w-full rounded-2xl object-cover max-h-56" />
+            ) : (
+              <video src={video} controls playsInline aria-label={t("kreis.composeVideoAlt")} className="w-full rounded-2xl max-h-56 bg-surface-2" />
+            )}
             <button
               type="button"
-              onClick={() => setPhoto(undefined)}
+              onClick={() => { setPhoto(undefined); setVideo(undefined); }}
               aria-label={t("kreis.composeRemovePhoto")}
               className="absolute top-2 end-2 w-11 h-11 flex items-center justify-center rounded-full bg-black/60 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
@@ -1678,13 +1848,13 @@ function MomentComposeSheet({
           </div>
         ) : (
           <label className="w-full flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] rounded-2xl border border-dashed border-line text-sm font-semibold text-accent hover:bg-surface-2 transition-colors cursor-pointer focus-within:ring-2 focus-within:ring-accent">
-            <Plus size={18} aria-hidden="true" /> {t("kreis.composeAddPhoto")}
+            <Plus size={18} aria-hidden="true" /> {t("kreis.composeAddMedia")}
             <input
               type="file"
-              accept="image/*"
+              accept="image/*,video/*"
               className="sr-only"
-              aria-label={t("kreis.composeAddPhoto")}
-              onChange={(e) => void pickPhoto(e.target.files?.[0])}
+              aria-label={t("kreis.composeAddMedia")}
+              onChange={(e) => void pickMedia(e.target.files?.[0])}
             />
           </label>
         )}
@@ -1697,7 +1867,7 @@ function MomentComposeSheet({
           </span>
           <span className="text-xs text-fg-muted truncate">{t("kreis.memberCount", { count: members.length })}</span>
         </div>
-        <Button block disabled={!canShare} onClick={() => onShare(text.trim(), photo)}>
+        <Button block disabled={!canShare} onClick={() => onShare(text.trim(), photo, video)}>
           {busy ? t("kreis.composeBusy") : t("kreis.composeShare")}
         </Button>
       </div>

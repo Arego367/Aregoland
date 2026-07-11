@@ -9,12 +9,43 @@
  * Pending-Outbox beim nächsten gemeinsamen Online-Fenster.
  */
 
-import type { MomentWire, MomentRevokeMessage } from "@/app/lib/p2p-manager";
+import type { MomentWire, MomentRevokeMessage, MomentReactMessage, MomentCommentMessage } from "@/app/lib/p2p-manager";
 import { isSenderAccountBound } from "@/app/lib/task-invitations";
+
+/**
+ * Herz einer Person — hält den LETZTEN Stand pro Person (Union pro deviceId,
+ * LWW über `at`). `on=false` bleibt als Notiz stehen, sonst ließe ein
+ * Outbox-Nachzügler mit älterem `on=true` das zurückgenommene Herz wieder
+ * aufleben. Die Anzeige zählt nur `on !== false`.
+ */
+export interface MomentHeart {
+  deviceId: string;
+  name: string;
+  at: string;
+  on?: boolean;
+}
+
+/** Aktive Herzen (Rücknahme-Notizen ausgefiltert) — für Zähler und Anzeige. */
+export function activeHearts(moment: Moment): MomentHeart[] {
+  return (moment.hearts ?? []).filter((h) => h.on !== false);
+}
+
+/** Kommentar (Insert-only, Union per `id`). */
+export interface MomentComment {
+  id: string;
+  authorDeviceId: string;
+  authorName: string;
+  text: string;
+  createdAt: string;
+}
 
 export interface Moment extends MomentWire {
   /** Komprimierte JPEG-DataURL (clientseitig verkleinert, reist in Chunks). */
   photo?: string;
+  /** Kurzvideo-DataURL (≤ 3 MB, reist in Chunks). */
+  video?: string;
+  hearts?: MomentHeart[];
+  comments?: MomentComment[];
 }
 
 const MOMENTS_KEY = "aregoland_moments";
@@ -58,6 +89,7 @@ export function addOwnMoment(input: {
   authorName: string;
   text: string;
   photo?: string;
+  video?: string;
   recipients: { deviceId: string; name: string }[];
 }): Moment {
   const now = new Date().toISOString();
@@ -67,6 +99,7 @@ export function addOwnMoment(input: {
     authorName: input.authorName,
     text: input.text,
     ...(input.photo ? { photo: input.photo } : {}),
+    ...(input.video ? { video: input.video } : {}),
     createdAt: now,
     updatedAt: now,
     recipients: input.recipients,
@@ -74,6 +107,25 @@ export function addOwnMoment(input: {
   writeMoments([moment, ...loadMoments()]);
   notify();
   return moment;
+}
+
+/** Union der Herzen (pro Person, LWW über `at`) — für den Voll-Stand-Merge. */
+function unionHearts(a: MomentHeart[] | undefined, b: MomentHeart[] | undefined): MomentHeart[] | undefined {
+  if (!a?.length && !b?.length) return a ?? b;
+  const map = new Map<string, MomentHeart>();
+  for (const h of [...(a ?? []), ...(b ?? [])]) {
+    const prev = map.get(h.deviceId);
+    if (!prev || (prev.at ?? "") < (h.at ?? "")) map.set(h.deviceId, h);
+  }
+  return Array.from(map.values());
+}
+
+/** Union der Kommentare (Insert-only per `id`, chronologisch). */
+function unionComments(a: MomentComment[] | undefined, b: MomentComment[] | undefined): MomentComment[] | undefined {
+  if (!a?.length && !b?.length) return a ?? b;
+  const map = new Map<string, MomentComment>();
+  for (const c of [...(a ?? []), ...(b ?? [])]) if (!map.has(c.id)) map.set(c.id, c);
+  return Array.from(map.values()).sort((x, y) => x.createdAt.localeCompare(y.createdAt));
 }
 
 /**
@@ -91,13 +143,89 @@ export function applyReceivedMoment(incoming: Moment, transportPeerId: string | 
   const idx = all.findIndex((m) => m.id === incoming.id);
   if (idx >= 0) {
     if ((all[idx].updatedAt ?? "") >= (incoming.updatedAt ?? "")) return false;
-    all[idx] = incoming;
+    // Inhalts-Felder ersetzt der frischere Stand; die Sammel-Felder werden
+    // VEREINIGT (wie SpacePosts) — ein Re-Fanout des Autors überschreibt keine
+    // Reaktionen anderer.
+    all[idx] = {
+      ...incoming,
+      hearts: unionHearts(all[idx].hearts, incoming.hearts),
+      comments: unionComments(all[idx].comments, incoming.comments),
+    };
   } else {
     all.unshift(incoming);
   }
   writeMoments(all);
   notify();
   return true;
+}
+
+// ── Herzen + Kommentare ───────────────────────────────────────────────────────
+
+function mutateMoment(momentId: string, mutate: (m: Moment) => Moment): boolean {
+  const all = loadMoments();
+  const idx = all.findIndex((m) => m.id === momentId);
+  if (idx < 0) return false;
+  all[idx] = mutate(all[idx]);
+  writeMoments(all);
+  notify();
+  return true;
+}
+
+/** Eigenes Herz setzen/zurücknehmen — liefert die Wire-Reaktion für den Fanout. */
+export function setOwnMomentHeart(
+  momentId: string,
+  me: { deviceId: string; name: string },
+  on: boolean,
+): MomentReactMessage | null {
+  const at = new Date().toISOString();
+  const ok = mutateMoment(momentId, (m) => ({
+    ...m,
+    hearts: unionHearts(m.hearts, [{ deviceId: me.deviceId, name: me.name, at, on }]),
+  }));
+  if (!ok) return null;
+  return { _t: "moment_react", momentId, deviceId: me.deviceId, name: me.name, on, at };
+}
+
+/** Fern-Reaktion übernehmen (Bindung: reagierendes Gerät ↔ Transport-Peer). */
+export function applyMomentReaction(msg: MomentReactMessage, transportPeerId: string | null | undefined): boolean {
+  if (!msg || typeof msg.momentId !== "string" || typeof msg.deviceId !== "string") return false;
+  if (!isSenderAccountBound(msg.deviceId, transportPeerId)) return false;
+  return mutateMoment(msg.momentId, (m) => ({
+    ...m,
+    // Union-LWW pro Person — ein stale Paket (älterer Stempel) verliert.
+    hearts: unionHearts(m.hearts, [{ deviceId: msg.deviceId, name: msg.name, at: msg.at, on: msg.on }]),
+  }));
+}
+
+/** Eigenen Kommentar anlegen — liefert die Wire-Nachricht für den Fanout. */
+export function addOwnMomentComment(
+  momentId: string,
+  me: { deviceId: string; name: string },
+  text: string,
+): MomentCommentMessage | null {
+  const trimmed = text.trim();
+  if (!trimmed) return null;
+  const comment: MomentComment = {
+    id: newMomentId().replace("moment-", "comment-"),
+    authorDeviceId: me.deviceId,
+    authorName: me.name,
+    text: trimmed,
+    createdAt: new Date().toISOString(),
+  };
+  const ok = mutateMoment(momentId, (m) => ({ ...m, comments: unionComments(m.comments, [comment]) }));
+  if (!ok) return null;
+  return { _t: "moment_comment", momentId, comment };
+}
+
+/** Fern-Kommentar übernehmen (Bindung auf den Kommentar-Autor, Insert-only). */
+export function applyMomentComment(msg: MomentCommentMessage, transportPeerId: string | null | undefined): boolean {
+  if (!msg?.comment || typeof msg.momentId !== "string") return false;
+  if (typeof msg.comment.id !== "string" || typeof msg.comment.text !== "string") return false;
+  if (!isSenderAccountBound(msg.comment.authorDeviceId, transportPeerId)) return false;
+  return mutateMoment(msg.momentId, (m) => {
+    if ((m.comments ?? []).some((c) => c.id === msg.comment.id)) return m;
+    return { ...m, comments: unionComments(m.comments, [msg.comment]) };
+  });
 }
 
 /** Moment lokal entfernen (eigener Rückzug bzw. angenommener Fern-Rückzug). */
@@ -127,7 +255,17 @@ export function applyRemoteMomentRevoke(msg: MomentRevokeMessage, transportPeerI
 
 export type PendingMomentItem =
   | { kind: "post"; momentId: string; moment: Moment }
-  | { kind: "revoke"; momentId: string; msg: MomentRevokeMessage };
+  | { kind: "revoke"; momentId: string; msg: MomentRevokeMessage }
+  | { kind: "react"; momentId: string; msg: MomentReactMessage }
+  | { kind: "comment"; momentId: string; msg: MomentCommentMessage };
+
+/** Dedupe-Slot: Post/Rückzug teilen einen Slot pro Moment; die EIGENE Reaktion
+ *  hält nur den letzten Stand; Kommentare sind je Id eigenständig. */
+function pendingSlot(item: PendingMomentItem): string {
+  if (item.kind === "react") return `r:${item.momentId}`;
+  if (item.kind === "comment") return `c:${item.msg.comment.id}`;
+  return `p:${item.momentId}`;
+}
 
 function pendingKey(roomId: string): string {
   return `${PENDING_PREFIX}${roomId}`;
@@ -143,26 +281,31 @@ export function loadMomentPending(roomId: string): PendingMomentItem[] {
 }
 
 /**
- * Paket in die Leitungs-Outbox legen. Dedupe pro Moment (frischer Stand
- * ersetzt); ein Rückzug räumt einen noch wartenden Post desselben Moments
- * (er darf ihn nicht überholen). Deckel je Leitung, älteste fallen raus.
+ * Paket in die Leitungs-Outbox legen. Dedupe pro Slot (frischer Stand ersetzt);
+ * ein Rückzug räumt ALLES Wartende zum Moment (Post/Reaktion/Kommentar dürfen
+ * ihn nicht überholen) — war der Post nie zugestellt, entfällt der Rückzug.
+ * Deckel je Leitung, älteste fallen raus.
  */
 export function addMomentPending(roomId: string, item: PendingMomentItem): void {
-  let items = loadMomentPending(roomId).filter((x) => x.momentId !== item.momentId);
+  const before = loadMomentPending(roomId);
   if (item.kind === "revoke") {
-    const hadPost = loadMomentPending(roomId).some((x) => x.momentId === item.momentId && x.kind === "post");
-    // Post war noch nie zugestellt → einfach fallen lassen, kein Rückzug nötig.
-    if (hadPost) {
-      try { localStorage.setItem(pendingKey(roomId), JSON.stringify(items)); } catch { /* Quota */ }
-      return;
-    }
+    const hadPost = before.some((x) => x.momentId === item.momentId && x.kind === "post");
+    const items = before.filter((x) => x.momentId !== item.momentId);
+    if (!hadPost) items.push(item);
+    try {
+      if (items.length === 0) localStorage.removeItem(pendingKey(roomId));
+      else localStorage.setItem(pendingKey(roomId), JSON.stringify(items.slice(-PENDING_CAP_PER_ROOM)));
+    } catch { /* Quota */ }
+    return;
   }
-  items = [...items, item].slice(-PENDING_CAP_PER_ROOM);
+  const slot = pendingSlot(item);
+  const items = [...before.filter((x) => pendingSlot(x) !== slot), item].slice(-PENDING_CAP_PER_ROOM);
   try { localStorage.setItem(pendingKey(roomId), JSON.stringify(items)); } catch { /* Quota */ }
 }
 
-export function removeMomentPending(roomId: string, momentId: string, kind: PendingMomentItem["kind"]): void {
-  const items = loadMomentPending(roomId).filter((x) => !(x.momentId === momentId && x.kind === kind));
+export function removeMomentPending(roomId: string, item: PendingMomentItem): void {
+  const slot = pendingSlot(item);
+  const items = loadMomentPending(roomId).filter((x) => pendingSlot(x) !== slot);
   try {
     if (items.length === 0) localStorage.removeItem(pendingKey(roomId));
     else localStorage.setItem(pendingKey(roomId), JSON.stringify(items));

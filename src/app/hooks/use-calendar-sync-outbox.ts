@@ -3,7 +3,7 @@ import type { UserIdentity } from "@/app/auth/identity";
 import { getSigningKey } from "@/app/auth/identity";
 import { sendWakeup, type WakeupKind } from "@/app/lib/signal/push-wakeup";
 import { addMomentPending, type Moment } from '@/app/lib/moments';
-import type { MomentRevokeMessage } from '@/app/lib/p2p-manager';
+import type { MomentRevokeMessage, MomentReactMessage, MomentCommentMessage } from '@/app/lib/p2p-manager';
 import { deriveRoomId } from "@/app/auth/share";
 import type { P2PManager } from "@/app/lib/p2p-manager";
 import type { CalendarEvent } from "@/app/types";
@@ -321,6 +321,32 @@ export function useCalendarSyncOutbox(opts: {
         }
       }
     };
+    const onSendMomentReact = async (e: Event) => {
+      const detail = (e as CustomEvent<{ msg: MomentReactMessage; recipientDeviceIds: string[] }>).detail;
+      if (!detail?.msg || !detail?.recipientDeviceIds) return;
+      for (const peerId of detail.recipientDeviceIds) {
+        if (peerId === myDeviceId) continue;
+        const roomId = deriveRoomId(myDeviceId, peerId);
+        const sent = await manager.sendMomentReact(roomId, detail.msg);
+        if (!sent) {
+          addMomentPending(roomId, { kind: 'react', momentId: detail.msg.momentId, msg: detail.msg });
+          wakePeer(peerId, 'task');
+        }
+      }
+    };
+    const onSendMomentComment = async (e: Event) => {
+      const detail = (e as CustomEvent<{ msg: MomentCommentMessage; recipientDeviceIds: string[] }>).detail;
+      if (!detail?.msg || !detail?.recipientDeviceIds) return;
+      for (const peerId of detail.recipientDeviceIds) {
+        if (peerId === myDeviceId) continue;
+        const roomId = deriveRoomId(myDeviceId, peerId);
+        const sent = await manager.sendMomentComment(roomId, detail.msg);
+        if (!sent) {
+          addMomentPending(roomId, { kind: 'comment', momentId: detail.msg.momentId, msg: detail.msg });
+          wakePeer(peerId, 'task');
+        }
+      }
+    };
 
     // Aufgaben-Status-Wechsel an alle Eingeladenen + Sender broadcasten (1108d)
     const onSendTaskStatusUpdate = async (e: Event) => {
@@ -548,6 +574,8 @@ export function useCalendarSyncOutbox(opts: {
     window.addEventListener('aregoland-send-task-invite', onSendTaskInvite);
     window.addEventListener('aregoland-send-moment', onSendMoment);
     window.addEventListener('aregoland-send-moment-revoke', onSendMomentRevoke);
+    window.addEventListener('aregoland-send-moment-react', onSendMomentReact);
+    window.addEventListener('aregoland-send-moment-comment', onSendMomentComment);
     window.addEventListener('aregoland-send-task-status-update', onSendTaskStatusUpdate);
     window.addEventListener('aregoland-send-task-invite-revoke', onSendTaskInviteRevoke);
     window.addEventListener('aregoland-send-task-invite-decline', onSendTaskInviteDecline);
@@ -666,6 +694,8 @@ export function useCalendarSyncOutbox(opts: {
       window.removeEventListener('aregoland-send-task-invite', onSendTaskInvite);
       window.removeEventListener('aregoland-send-moment', onSendMoment);
       window.removeEventListener('aregoland-send-moment-revoke', onSendMomentRevoke);
+      window.removeEventListener('aregoland-send-moment-react', onSendMomentReact);
+      window.removeEventListener('aregoland-send-moment-comment', onSendMomentComment);
       window.removeEventListener('aregoland-send-task-status-update', onSendTaskStatusUpdate);
       window.removeEventListener('aregoland-send-task-invite-revoke', onSendTaskInviteRevoke);
       window.removeEventListener('aregoland-send-task-invite-decline', onSendTaskInviteDecline);

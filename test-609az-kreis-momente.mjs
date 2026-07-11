@@ -59,7 +59,7 @@ await page.getByRole('button', { name: 'Moment teilen' }).first().click();
 await sleep(600);
 log('Compose-Sheet offen', (await page.textContent('body')).includes('Moment an Familie teilen') ? 'PASS' : 'FAIL');
 await page.getByLabel('Was möchtest du teilen?').fill('Unser Ausflug an den See!');
-await page.getByLabel('Foto hinzufügen').setInputFiles({ name: 'foto.png', mimeType: 'image/png', buffer: Buffer.from(PNG_BASE64, 'base64') });
+await page.getByLabel('Foto oder Kurzvideo hinzufügen').setInputFiles({ name: 'foto.png', mimeType: 'image/png', buffer: Buffer.from(PNG_BASE64, 'base64') });
 await sleep(800);
 log('Foto-Vorschau da', (await page.locator('img[alt="Gewähltes Foto"]').count()) > 0 ? 'PASS' : 'FAIL');
 await page.screenshot({ path: 'test-results/609az-compose.png' });

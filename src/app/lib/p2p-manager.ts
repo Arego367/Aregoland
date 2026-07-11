@@ -533,12 +533,31 @@ export interface MomentWire {
   recipients: { deviceId: string; name: string }[];
 }
 
-/** Moment-Kopf: Metadaten + Foto-Chunk-Zahl (0 = ohne Foto, Paket komplett). */
+/** Moment-Kopf: Metadaten + Medien-Chunk-Zahl (0 = ohne Medien, Paket komplett). */
 export interface MomentStartMessage {
   _t: 'moment_start';
   momentId: string;
   moment: MomentWire;
   totalChunks: number;
+  /** Was die Chunks tragen — fehlend = Foto (Teil-1-Pakete). */
+  mediaKind?: 'photo' | 'video';
+}
+
+/** Herz-Reaktion einer Person auf einen Moment (on=false nimmt sie zurück). */
+export interface MomentReactMessage {
+  _t: 'moment_react';
+  momentId: string;
+  deviceId: string;
+  name: string;
+  on: boolean;
+  at: string;
+}
+
+/** Kommentar zu einem Moment (Insert-only, Union per Kommentar-Id). */
+export interface MomentCommentMessage {
+  _t: 'moment_comment';
+  momentId: string;
+  comment: { id: string; authorDeviceId: string; authorName: string; text: string; createdAt: string };
 }
 
 /** Ein Foto-Chunk eines Moments (Base64-DataURL-Ausschnitt, 14 KB). */
@@ -740,10 +759,12 @@ export class P2PManager {
   private taskListItemStatusCb: ((roomId: string, msg: TaskListItemStatusMessage) => void) | null = null;
   private taskInviteRevokeCb: ((roomId: string, msg: TaskInviteRevokeMessage) => void) | null = null;
   private taskInviteDeclineCb: ((roomId: string, msg: TaskInviteDeclineMessage) => void) | null = null;
-  private momentPostCb: ((roomId: string, moment: MomentWire & { photo?: string }) => void) | null = null;
+  private momentPostCb: ((roomId: string, moment: MomentWire & { photo?: string; video?: string }) => void) | null = null;
   private momentRevokeCb: ((roomId: string, msg: MomentRevokeMessage) => void) | null = null;
-  /** Reassembly-Puffer für Moment-Fotos (Key `roomId|momentId`), analog fileBuffers. */
-  private momentBuffers = new Map<string, { moment: MomentWire; totalChunks: number; chunks: string[]; received: number }>();
+  private momentReactCb: ((roomId: string, msg: MomentReactMessage) => void) | null = null;
+  private momentCommentCb: ((roomId: string, msg: MomentCommentMessage) => void) | null = null;
+  /** Reassembly-Puffer für Moment-Medien (Key `roomId|momentId`), analog fileBuffers. */
+  private momentBuffers = new Map<string, { moment: MomentWire; totalChunks: number; chunks: string[]; received: number; mediaKind: 'photo' | 'video' }>();
   private roomTaskUpsertCb: ((roomId: string, msg: RoomTaskUpsertMessage) => void) | null = null;
   private roomTaskRemoveCb: ((roomId: string, msg: RoomTaskRemoveMessage) => void) | null = null;
   private roomTaskCommentCb: ((roomId: string, msg: RoomTaskCommentMessage) => void) | null = null;
@@ -958,8 +979,10 @@ export class P2PManager {
   onTaskListItemStatus(cb: (roomId: string, msg: TaskListItemStatusMessage) => void) { this.taskListItemStatusCb = cb; }
   onTaskInviteRevoke(cb: (roomId: string, msg: TaskInviteRevokeMessage) => void) { this.taskInviteRevokeCb = cb; }
   onTaskInviteDecline(cb: (roomId: string, msg: TaskInviteDeclineMessage) => void) { this.taskInviteDeclineCb = cb; }
-  onMomentPost(cb: (roomId: string, moment: MomentWire & { photo?: string }) => void) { this.momentPostCb = cb; }
+  onMomentPost(cb: (roomId: string, moment: MomentWire & { photo?: string; video?: string }) => void) { this.momentPostCb = cb; }
   onMomentRevoke(cb: (roomId: string, msg: MomentRevokeMessage) => void) { this.momentRevokeCb = cb; }
+  onMomentReact(cb: (roomId: string, msg: MomentReactMessage) => void) { this.momentReactCb = cb; }
+  onMomentComment(cb: (roomId: string, msg: MomentCommentMessage) => void) { this.momentCommentCb = cb; }
   onRoomTaskUpsert(cb: (roomId: string, msg: RoomTaskUpsertMessage) => void) { this.roomTaskUpsertCb = cb; }
   onRoomTaskRemove(cb: (roomId: string, msg: RoomTaskRemoveMessage) => void) { this.roomTaskRemoveCb = cb; }
   onRoomTaskComment(cb: (roomId: string, msg: RoomTaskCommentMessage) => void) { this.roomTaskCommentCb = cb; }
@@ -1464,20 +1487,21 @@ export class P2PManager {
    * Chat-Datei-Mechanik (Backpressure wie sendFile). Fail-closed wie Gruppen-
    * Pakete: über eine ungeprüfte Leitung geht kein Moment raus.
    */
-  async sendMoment(roomId: string, moment: MomentWire & { photo?: string }): Promise<boolean> {
+  async sendMoment(roomId: string, moment: MomentWire & { photo?: string; video?: string }): Promise<boolean> {
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
     if (await this.chatFailClosed(roomId)) return false;
     try {
       const CHUNK_SIZE = 14_000;
-      const photo = moment.photo ?? '';
-      const totalChunks = photo ? Math.ceil(photo.length / CHUNK_SIZE) : 0;
-      const { photo: _drop, ...wire } = moment;
-      const start: MomentStartMessage = { _t: 'moment_start', momentId: moment.id, moment: wire, totalChunks };
+      const media = moment.photo ?? moment.video ?? '';
+      const mediaKind: 'photo' | 'video' = moment.video ? 'video' : 'photo';
+      const totalChunks = media ? Math.ceil(media.length / CHUNK_SIZE) : 0;
+      const { photo: _drop, video: _drop2, ...wire } = moment;
+      const start: MomentStartMessage = { _t: 'moment_start', momentId: moment.id, moment: wire, totalChunks, mediaKind };
       const startEncrypted = await this.encryptForConn(c, JSON.stringify(start), 'moment_start');
       c.channel.send(startEncrypted);
       for (let i = 0; i < totalChunks; i++) {
-        const data = photo.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
+        const data = media.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
         const chunk: MomentChunkMessage = { _t: 'moment_chunk', momentId: moment.id, idx: i, data };
         const chunkEncrypted = await this.encryptForConn(c, JSON.stringify(chunk), 'moment_chunk');
         c.channel.send(chunkEncrypted);
@@ -1504,6 +1528,28 @@ export class P2PManager {
     if (!this.isEncryptionReady(c)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'moment_revoke');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
+  /** Sendet eine Herz-Reaktion auf einen Moment. */
+  async sendMomentReact(roomId: string, msg: MomentReactMessage): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'moment_react');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
+  /** Sendet einen Kommentar zu einem Moment. */
+  async sendMomentComment(roomId: string, msg: MomentCommentMessage): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'moment_comment');
       c.channel.send(encrypted);
       return true;
     } catch { return false; }
@@ -2725,6 +2771,7 @@ export class P2PManager {
                   totalChunks: start.totalChunks,
                   chunks: new Array(start.totalChunks).fill(''),
                   received: 0,
+                  mediaKind: start.mediaKind ?? 'photo',
                 });
               }
             }
@@ -2740,7 +2787,11 @@ export class P2PManager {
                 buf.received += 1;
                 if (buf.received >= buf.totalChunks) {
                   this.momentBuffers.delete(key);
-                  this.momentPostCb?.(c.roomId, { ...buf.moment, photo: buf.chunks.join('') });
+                  const media = buf.chunks.join('');
+                  this.momentPostCb?.(
+                    c.roomId,
+                    buf.mediaKind === 'video' ? { ...buf.moment, video: media } : { ...buf.moment, photo: media },
+                  );
                 }
               }
             }
@@ -2749,6 +2800,16 @@ export class P2PManager {
           try {
             const revoke = JSON.parse(text) as MomentRevokeMessage;
             if (revoke._t === 'moment_revoke') this.momentRevokeCb?.(c.roomId, revoke);
+          } catch { /* ignorieren */ }
+        } else if (msg.t === 'moment_react') {
+          try {
+            const react = JSON.parse(text) as MomentReactMessage;
+            if (react._t === 'moment_react') this.momentReactCb?.(c.roomId, react);
+          } catch { /* ignorieren */ }
+        } else if (msg.t === 'moment_comment') {
+          try {
+            const comment = JSON.parse(text) as MomentCommentMessage;
+            if (comment._t === 'moment_comment') this.momentCommentCb?.(c.roomId, comment);
           } catch { /* ignorieren */ }
         } else if (msg.t === 'task_invite') {
           try {

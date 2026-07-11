@@ -31,6 +31,7 @@ globalThis.dispatchEvent = () => true;
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
 
 const {
+  activeHearts,
   addOwnMoment,
   applyReceivedMoment,
   removeMomentLocal,
@@ -39,6 +40,10 @@ const {
   addMomentPending,
   loadMomentPending,
   removeMomentPending,
+  setOwnMomentHeart,
+  applyMomentReaction,
+  addOwnMomentComment,
+  applyMomentComment,
 } = await import("../src/app/lib/moments.ts");
 
 let failed = false;
@@ -95,10 +100,47 @@ addMomentPending("room-1", { kind: "revoke", momentId: "moment-2", msg: { _t: "m
 expect("Rückzug lässt wartenden Post ersatzlos fallen", loadMomentPending("room-1").length, 0);
 addMomentPending("room-1", { kind: "revoke", momentId: "moment-9", msg: { _t: "moment_revoke", momentId: "moment-9", authorDeviceId: "me-1", deletedAt: "x" } });
 expect("Rückzug ohne wartenden Post wird gequeut", loadMomentPending("room-1").map((x) => x.kind), ["revoke"]);
-removeMomentPending("room-1", "moment-9", "revoke");
+removeMomentPending("room-1", loadMomentPending("room-1")[0]);
 expect("removeMomentPending räumt", loadMomentPending("room-1").length, 0);
 for (let i = 0; i < 25; i++) addMomentPending("room-2", { kind: "post", momentId: `moment-c${i}`, moment: wire(`moment-c${i}`) });
 expect("Deckel je Leitung greift (20)", loadMomentPending("room-2").length, 20);
+
+console.log("── Herzen + Kommentare (Teil 2) ──");
+store.clear();
+applyReceivedMoment(wire("moment-h"), "peer-a");
+const react = setOwnMomentHeart("moment-h", { deviceId: "me-1", name: "Ich" }, true);
+expect("eigenes Herz liefert Wire-Reaktion", react?._t, "moment_react");
+expect("… Herz gespeichert", activeHearts(loadMoments()[0]).length, 1);
+expect("Fern-Herz mit Bindung angenommen", applyMomentReaction({ _t: "moment_react", momentId: "moment-h", deviceId: "peer-b", name: "Papa", on: true, at: "2026-07-12T10:00:00.000Z" }, "peer-b"), true);
+expect("… zwei Herzen", activeHearts(loadMoments()[0]).length, 2);
+expect("Fern-Herz OHNE Bindung abgewiesen", applyMomentReaction({ _t: "moment_react", momentId: "moment-h", deviceId: "peer-c", name: "X", on: true, at: "x" }, "peer-z"), false);
+applyMomentReaction({ _t: "moment_react", momentId: "moment-h", deviceId: "peer-b", name: "Papa", on: false, at: "2026-07-12T11:00:00.000Z" }, "peer-b");
+expect("on=false nimmt Herz zurück", activeHearts(loadMoments()[0]).length, 1);
+applyMomentReaction({ _t: "moment_react", momentId: "moment-h", deviceId: "peer-b", name: "Papa", on: true, at: "2026-07-12T10:30:00.000Z" }, "peer-b");
+expect("stale Reaktion (älterer Stempel) ändert nichts", activeHearts(loadMoments()[0]).length, 1);
+
+const cmt = addOwnMomentComment("moment-h", { deviceId: "me-1", name: "Ich" }, "Schön!");
+expect("eigener Kommentar liefert Wire-Nachricht", cmt?._t, "moment_comment");
+expect("Fern-Kommentar mit Bindung angenommen", applyMomentComment({ _t: "moment_comment", momentId: "moment-h", comment: { id: "c-2", authorDeviceId: "peer-b", authorName: "Papa", text: "Toll", createdAt: "2026-07-12T10:00:00.000Z" } }, "peer-b"), true);
+expect("… zwei Kommentare", loadMoments()[0].comments.length, 2);
+expect("Duplikat-Kommentar (gleiche Id) ignoriert (idempotent)", (applyMomentComment({ _t: "moment_comment", momentId: "moment-h", comment: { id: "c-2", authorDeviceId: "peer-b", authorName: "Papa", text: "Toll", createdAt: "2026-07-12T10:00:00.000Z" } }, "peer-b"), loadMoments()[0].comments.length), 2);
+
+// Union-Merge beim Voll-Stand: frischerer Fern-Stand ohne hearts/comments darf sie nicht löschen.
+applyReceivedMoment(wire("moment-h", { text: "Editiert", updatedAt: "2026-07-12T12:00:00.000Z" }), "peer-a");
+expect("Voll-Stand-Merge behält Herzen (Union)", activeHearts(loadMoments()[0]).length, 1);
+expect("Voll-Stand-Merge behält Kommentare (Union)", loadMoments()[0].comments.length, 2);
+expect("… Inhalt aktualisiert", loadMoments()[0].text, "Editiert");
+
+console.log("── Pending-Slots (Teil 2) ──");
+store.clear();
+addMomentPending("room-3", { kind: "post", momentId: "moment-p", moment: wire("moment-p") });
+addMomentPending("room-3", { kind: "react", momentId: "moment-p", msg: { _t: "moment_react", momentId: "moment-p", deviceId: "me-1", name: "Ich", on: true, at: "1" } });
+expect("Reaktion verdrängt wartenden Post NICHT", loadMomentPending("room-3").map((x) => x.kind).sort(), ["post", "react"]);
+addMomentPending("room-3", { kind: "react", momentId: "moment-p", msg: { _t: "moment_react", momentId: "moment-p", deviceId: "me-1", name: "Ich", on: false, at: "2" } });
+expect("eigene Reaktion hält nur den letzten Stand", loadMomentPending("room-3").filter((x) => x.kind === "react").length, 1);
+addMomentPending("room-3", { kind: "comment", momentId: "moment-p", msg: { _t: "moment_comment", momentId: "moment-p", comment: { id: "c-9", authorDeviceId: "me-1", authorName: "Ich", text: "Hi", createdAt: "x" } } });
+addMomentPending("room-3", { kind: "revoke", momentId: "moment-p", msg: { _t: "moment_revoke", momentId: "moment-p", authorDeviceId: "me-1", deletedAt: "x" } });
+expect("Rückzug räumt ALLES Wartende zum Moment", loadMomentPending("room-3").length, 0);
 
 if (failed) {
   console.error("\nX es gibt fehlgeschlagene Checks");
