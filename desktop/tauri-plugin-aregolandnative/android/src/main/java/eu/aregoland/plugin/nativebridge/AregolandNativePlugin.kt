@@ -219,7 +219,8 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
     // also läuft weder drainPendingCallEvents noch ensureFreshConnection — das
     // Signaling reconnectet nie, das WebRTC-Offer kommt nie an, der Anruf bricht
     // nach 30 s ab (Aras' „gesperrt: Annehmen tut nichts"). Mit dieser Referenz
-    // stoßen wir die WebView beim Locked-Annehmen direkt an (wakeWebViewForLockedCall).
+    // stoßen wir die WebView beim Annehmen aus der Benachrichtigung direkt an
+    // (wakeWebViewForCall) — gesperrt UND geschlossen-aber-offen.
     private var callWebView: WebView? = null
 
     // Native -> JS Anruf-Ereignisse (callIncoming/callAccepted/callRejected).
@@ -290,9 +291,10 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
      */
     override fun load(webView: WebView) {
         super.load(webView)
-        // 739: WebView-Referenz halten — nötig, um sie beim Sperrbildschirm-Annehmen
-        // aktiv aufzuwecken (wakeWebViewForLockedCall), da der Locked-Pfad sonst nur
-        // natives Overlay zeichnet und die WebView eingefroren im Hintergrund bliebe.
+        // 739: WebView-Referenz halten — nötig, um sie beim Annehmen aus der
+        // Benachrichtigung aktiv aufzuwecken (wakeWebViewForCall), da die WebView sonst
+        // (gesperrt: hinter dem nativen Overlay; geschlossen-aber-offen: von Android
+        // pausiert) eingefroren im Hintergrund bliebe.
         callWebView = webView
         if (rooted) {
             Log.w(TAG, "Root erkannt — native Hülle wird beendet, Browser-Fallback")
@@ -1055,6 +1057,15 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
                         showLockCallOverlay(room, callType, autoAccept)
                     } else if (autoAccept) {
                         acceptCall(room, callType)
+                        // 739 (Schritt X): Auch im NICHT-gesperrten Fall (App geschlossen,
+                        // Handy offen) die WebView AKTIV auftauen und die Annahme direkt
+                        // injizieren — GENAU wie der bestätigt funktionierende Sperrbild-
+                        // schirm-Pfad (acceptFromLock). Vorher verließ sich dieser Zweig auf
+                        // Androids implizites Resume der eingefrorenen Hintergrund-WebView +
+                        // Puffer/Drain; deren JS lief zu spät an, das vorgemerkte Annehmen
+                        // wurde nicht rechtzeitig angewandt → der Nutzer sah das In-App-
+                        // Banner und musste ein ZWEITES Mal annehmen (Aras' Befund Schritt X).
+                        wakeWebViewForCall(room, callType)
                     }
                 }
             }
@@ -1218,14 +1229,18 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
         // nie an und der Anruf bräche nach 30 s ab (Aras' Kern-Befund „gesperrt:
         // Annehmen tut nichts"). acceptCall hat den Vordergrunddienst schon gestartet
         // (Mikrofon frei); jetzt die WebView resumen und den Reconnect direkt anstoßen.
-        wakeWebViewForLockedCall(room, callType)
+        wakeWebViewForCall(room, callType)
     }
 
     /**
-     * 739: WebView beim Sperrbildschirm-Annehmen aktiv aufwecken und den Anruf-
-     * Reconnect direkt in ihr JS injizieren — statt darauf zu warten, dass die JS-
-     * Seite von selbst `visibilitychange→visible` bekommt (das feuert am
-     * Sperrbildschirm nie, weil die Hülle nur natives Overlay zeichnet).
+     * 739: Die (evtl. von Android eingefrorene Hintergrund-)WebView beim Annehmen aus
+     * der Benachrichtigung aktiv auftauen und den Anruf-Reconnect direkt in ihr JS
+     * injizieren — statt darauf zu warten, dass die JS-Seite von selbst
+     * `visibilitychange→visible` bekommt (am Sperrbildschirm feuert das nie, weil die
+     * Hülle nur natives Overlay zeichnet; bei geschlossener-aber-offener App feuert es
+     * zu spät, weil Androids implizites Resume die eingefrorene WebView erst verzögert
+     * antaut — Aras' Zwei-Tap-Befund, Schritt X). Gilt für BEIDE Annehmen-Pfade
+     * (acceptFromLock am Sperrbildschirm + der direkte acceptCall bei offenem Gerät).
      *
      * (1) onResume()/resumeTimers() taut die evtl. von Android pausierte WebView auf,
      *     sodass ihr JS-Thread wieder läuft.
@@ -1239,7 +1254,7 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
      *     idempotent (cid-/state-guarded), Doppel-Zustellung über die Brücke schadet
      *     nicht. Best-effort — Fehler werden geschluckt.
      */
-    private fun wakeWebViewForLockedCall(room: String, callType: String) {
+    private fun wakeWebViewForCall(room: String, callType: String) {
         val wv = callWebView ?: return
         try { wv.onResume() } catch (_: Throwable) {}
         try { wv.resumeTimers() } catch (_: Throwable) {}
@@ -1258,7 +1273,11 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
         // Kurz verzögert, damit onResume/resumeTimers greifen, bevor das JS läuft.
         mainHandler.postDelayed(Runnable {
             try { wv.evaluateJavascript(js, null) } catch (_: Throwable) {}
-            CallDiagStore.log(activity.applicationContext, "lock:webview-wake", "room=${CallDiagStore.shortId(room)}")
+            CallDiagStore.log(
+                activity.applicationContext,
+                "call:webview-wake",
+                "room=${CallDiagStore.shortId(room)} locked=${isDeviceLocked()}",
+            )
         }, 250L)
     }
 
