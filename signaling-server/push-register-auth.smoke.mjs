@@ -14,8 +14,11 @@
 // Geprüft:
 //   1. register OHNE offene WS, aber MIT public_key_jwk → 200 ok (der 424l-Fix;
 //      vorher 403 invalid_signature).
-//   2. Anschluss-/push/call OHNE WS, MIT public_key_jwk → pushed=1, NICHT
-//      no_tokens: das in 1 registrierte Token wird gefunden (Kette komplett).
+//   2. Anschluss-/push/call OHNE WS, MIT public_key_jwk → 200, reason != no_tokens:
+//      das in 1 registrierte Token wird gefunden und an FCM geroutet (Kette
+//      komplett). Seit 538g zählt `pushed` nur echte FCM-Annahme; FCM ist im Test
+//      nicht konfiguriert (sendFcmCall No-Op) → pushed=0 ist hier erwartet. Der
+//      "Token gefunden"-Beweis läuft daher über das Fehlen von reason='no_tokens'.
 //   3. register OHNE WS und OHNE public_key_jwk → 403 invalid_signature
 //      (kein Key, kein Live-Schlüssel — der Server glaubt keiner ID blind).
 //
@@ -112,13 +115,16 @@ try {
   assertEq(r1.status, 200, '1 register mit Public-Key ohne WS akzeptiert');
   assertEq(r1.json?.ok, true, '1 register ok');
 
-  // ── 2) /push/call OHNE WS, MIT Key → pushed=1, NICHT no_tokens ──────────────
-  // Beweist die ganze Kette: das in 1 registrierte Token wird gefunden. (FCM ist
-  // im Test nicht konfiguriert → sendFcmCall ist No-Op, zählt aber als pushed.)
+  // ── 2) /push/call OHNE WS, MIT Key → 200, NICHT no_tokens ──────────────────
+  // Beweist die ganze Kette: das in 1 registrierte Token wird gefunden und an FCM
+  // geroutet. Seit 538g zählt `pushed` nur die echte FCM-Annahme (200); FCM ist im
+  // Test nicht konfiguriert (sendFcmCall = No-Op) → pushed=0 ist hier erwartet.
+  // Der "Token gefunden"-Beweis ist das Ausbleiben von reason='no_tokens': bei
+  // gefundenem Token trägt die Antwort nur { ok, pushed } (kein reason).
   const r2 = await post('/push/call', await signCallPush(caller, callee.id, 'room-424l', { withKey: true }));
   assertEq(r2.status, 200, '2 call akzeptiert (Anrufer-Key ohne WS)');
-  assertNe(r2.json?.reason, 'no_tokens', '2 Ziel-Token gefunden');
-  assertEq(r2.json?.pushed, 1, '2 pushed=1');
+  assertEq(r2.json?.ok, true, '2 call ok');
+  assertNe(r2.json?.reason, 'no_tokens', '2 Ziel-Token gefunden (an FCM geroutet)');
 
   // ── 3) register OHNE WS und OHNE Public-Key → 403 invalid_signature ─────────
   const other = await makeIdentityWide();
