@@ -1,14 +1,19 @@
-// Smoke-Test 84a — Anruf-Push /push/call + Kinderschutz (Erlaubnis-Schein, Variante A).
+// Smoke-Test 84a/550a — Anruf-Push /push/call + Kinderschutz (Verwalter-Hauptschalter).
 //
-// Prüft die serverseitige Torwächter-Logik VOR dem Push (FCM ist im Test aus, also
-// reflektiert pushed=0; getestet wird das Gating per Status/Fehlercode):
-//   1. Erwachsenes Ziel (kein Verwalter)          → ok (kein Schein nötig).
-//   2. Kind-Ziel, Anrufer kein Verwalter, kein Schein → 403 not_allowed_for_child.
-//   3. Kind-Ziel, Anrufer ist Verwalter             → ok.
-//   4. Kind-Ziel, gültiger Verwalter-Schein         → ok.
-//   5. Verfälschte Anrufer-Signatur                 → 403 invalid_signature.
-//   6. Abgelaufener Schein                          → 403 not_allowed_for_child.
-//   7. Schein von Nicht-Verwalter signiert          → 403 not_allowed_for_child.
+// 550a: Der frühere Anruf-„Erlaubnis-Schein" (permit) ist ENTFERNT. Der Server
+// gatet NICHT mehr nach Kontakt (er weiß nichts über „wer mit wem"); das Anruf-Gate
+// liegt allein auf dem Empfänger-Gerät (Kontaktliste). Serverseitig bleibt nur der
+// grobe Verwalter-Hauptschalter `calls_enabled`: hat der Verwalter Anrufe fürs Kind
+// GANZ abgeschaltet, weckt der Server es gar nicht erst.
+//
+// Prüft die serverseitige Logik VOR dem Push (FCM ist im Test aus → pushed=0;
+// getestet wird das Gating per Status/Fehlercode):
+//   1. Erwachsenes Ziel (kein Verwalter)                    → 200 ok.
+//   2. Kind-Ziel, Fremder ruft an (Anrufe an)               → 200 ok (Server-Gate weg).
+//   3. Kind-Ziel, Verwalter ruft an                         → 200 ok.
+//   4. Verfälschte Anrufer-Signatur                         → 403 invalid_signature.
+//   5. Verwalter schaltet Anrufe fürs Kind ab (calls_enabled=0) → 403 calls_disabled.
+//   6. Verwalter schaltet Anrufe wieder an                  → 200 ok.
 //
 // Lauf: node signaling-server/call-push-childsafety.smoke.mjs
 
@@ -61,16 +66,11 @@ async function sign(ident, data) {
   const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, ident.priv, new TextEncoder().encode(data));
   return Buffer.from(sig).toString('base64');
 }
-async function buildPermit(guardian, childId, contactId, expMs) {
-  const exp = new Date(expMs).toISOString();
-  const sig = await sign(guardian, `callpermit:v1:${childId}:${contactId}:${exp}`);
-  return { v: 1, child: childId, contact: contactId, exp, guardian: guardian.id, sig };
-}
-async function callPush(caller, targetId, room, permit, tamper = false) {
+async function callPush(caller, targetId, room, tamper = false) {
   const timestamp = new Date().toISOString();
   let signature = await sign(caller, caller.id + targetId + room + timestamp);
   if (tamper) signature = signature.slice(0, -4) + 'AAAA';
-  return post('/push/call', { device_id: caller.id, target_device_id: targetId, room, permit: permit ?? null, signature, timestamp });
+  return post('/push/call', { device_id: caller.id, target_device_id: targetId, room, signature, timestamp });
 }
 
 let failed = false;
@@ -104,44 +104,48 @@ try {
 
   const room = `${friend.id}:${childId}`;
 
-  // 1) Erwachsenes Ziel — kein Verwalter, kein Schein nötig.
-  const r1 = await callPush(stranger, adult.id, `${stranger.id}:${adult.id}`, null);
+  // 1) Erwachsenes Ziel — kein Verwalter, kein Gate.
+  const r1 = await callPush(stranger, adult.id, `${stranger.id}:${adult.id}`);
   assertEq(r1.status, 200, '1 adult target status');
   assertEq(r1.json?.ok, true, '1 adult target ok');
 
-  // 2) Kind-Ziel, Fremder ohne Schein → 403.
-  const r2 = await callPush(stranger, childId, room, null);
-  assertEq(r2.status, 403, '2 stranger→child status');
-  assertEq(r2.json?.error, 'not_allowed_for_child', '2 stranger→child error');
+  // 2) Kind-Ziel, Fremder ruft an — 550a: der Server gatet NICHT mehr nach Kontakt
+  //    (er weiß nichts über „wer mit wem"). Das Anruf-Gate liegt allein auf dem
+  //    Empfänger-Gerät (Kontaktliste). Solange der Verwalter Anrufe nicht ganz
+  //    abgeschaltet hat, weckt der Server bedingungslos → 200 ok.
+  const r2 = await callPush(stranger, childId, room);
+  assertEq(r2.status, 200, '2 stranger→child status (550a: Server-Gate weg)');
+  assertEq(r2.json?.ok, true, '2 stranger→child ok');
 
-  // 3) Kind-Ziel, Verwalter klingelt durch.
-  const r3 = await callPush(guardian, childId, `${guardian.id}:${childId}`, null);
+  // 3) Kind-Ziel, Verwalter ruft an → durch.
+  const r3 = await callPush(guardian, childId, `${guardian.id}:${childId}`);
   assertEq(r3.status, 200, '3 guardian→child status');
   assertEq(r3.json?.ok, true, '3 guardian→child ok');
 
-  // 4) Kind-Ziel, gültiger Schein → durch.
-  const goodPermit = await buildPermit(guardian, childId, friend.id, Date.now() + 60_000);
-  const r4 = await callPush(friend, childId, room, goodPermit);
-  assertEq(r4.status, 200, '4 friend+permit→child status');
-  assertEq(r4.json?.ok, true, '4 friend+permit→child ok');
+  // 4) Verfälschte Anrufer-Signatur → 403.
+  const r4 = await callPush(friend, childId, room, true);
+  assertEq(r4.status, 403, '4 tampered sig status');
+  assertEq(r4.json?.error, 'invalid_signature', '4 tampered sig error');
 
-  // 5) Verfälschte Anrufer-Signatur → 403.
-  const r5 = await callPush(friend, childId, room, goodPermit, true);
-  assertEq(r5.status, 403, '5 tampered sig status');
-  assertEq(r5.json?.error, 'invalid_signature', '5 tampered sig error');
+  // 5) Verwalter-Hauptschalter: Anrufe fürs Kind ganz abschalten (calls_enabled=0)
+  //    → der Server weckt das Kind gar nicht erst (403 calls_disabled). Das ist ein
+  //    Bit ÜBER das Kind, KEINE Kontaktliste.
+  assertEq(
+    (await post('/child-settings', { child_id: childId, parent_id: guardian.id, calls_enabled: false })).status,
+    200, '5a child-settings calls_enabled=false',
+  );
+  const r5 = await callPush(guardian, childId, `${guardian.id}:${childId}`);
+  assertEq(r5.status, 403, '5 calls disabled status');
+  assertEq(r5.json?.error, 'calls_disabled', '5 calls disabled error');
 
-  // 6) Abgelaufener Schein → 403.
-  const expiredPermit = await buildPermit(guardian, childId, friend.id, Date.now() - 60_000);
-  const r6 = await callPush(friend, childId, room, expiredPermit);
-  assertEq(r6.status, 403, '6 expired permit status');
-  assertEq(r6.json?.error, 'not_allowed_for_child', '6 expired permit error');
-
-  // 7) Schein von Nicht-Verwalter (stranger) signiert → 403.
-  const forgedPermit = await buildPermit(stranger, childId, friend.id, Date.now() + 60_000);
-  forgedPermit.guardian = stranger.id;
-  const r7 = await callPush(friend, childId, room, forgedPermit);
-  assertEq(r7.status, 403, '7 forged permit status');
-  assertEq(r7.json?.error, 'not_allowed_for_child', '7 forged permit error');
+  // 6) Wieder einschalten → 200 ok (Schalter wirkt in beide Richtungen).
+  assertEq(
+    (await post('/child-settings', { child_id: childId, parent_id: guardian.id, calls_enabled: true })).status,
+    200, '6a child-settings calls_enabled=true',
+  );
+  const r6 = await callPush(guardian, childId, `${guardian.id}:${childId}`);
+  assertEq(r6.status, 200, '6 calls re-enabled status');
+  assertEq(r6.json?.ok, true, '6 calls re-enabled ok');
 
   console.log('\nALL PASS');
 } catch (e) {

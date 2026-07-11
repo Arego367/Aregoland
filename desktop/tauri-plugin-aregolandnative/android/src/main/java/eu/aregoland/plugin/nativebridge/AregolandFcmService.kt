@@ -150,6 +150,34 @@ class AregolandFcmService : FirebaseMessagingService() {
             }
         }
 
+        // 746 (finalisiert 497r): Generische, INHALTSFREIE Weck-Benachrichtigung je
+        // Typ (kind) posten, wenn die App NICHT sichtbar ist. Vorher zeigte die Hülle
+        // hier nichts — der Server schickte eine „Neue Nachricht" an den Kanal
+        // `aregoland_messages`, den es nativ nie gab, sodass Android sie lautlos
+        // verwarf. Jetzt baut die Hülle die Meldung selbst (wie beim Anruf).
+        // 'sync' (stiller Geräte-Abgleich) und Unbekanntes posten nichts
+        // ([WakeupNotifier.show] gibt dann null zurück). Gegatet über die
+        // gespiegelten Schalter + Ruhezeit — der Server pusht bedingungslos, das
+        // Empfangsgerät entscheidet lokal (eiserne Regel 535l). Der Weckruf selbst
+        // (WebView → P2P → lokale Anreicherung) geht unten IMMER durch.
+        val kind = data["kind"]
+        if (kind != null && kind != "sync"
+            && !AregolandNativePlugin.isAppVisible.get()
+            && NotifPrefsStore.pushEnabled(applicationContext)
+            && !QuietHoursStore.isQuietNow(applicationContext)
+        ) {
+            // Nachrichten/Dateien hängen zusätzlich am Nachrichten-Schalter; die
+            // übrigen Typen (Termin/Aufgabe/Liste/Kontakt/Familie/Erinnerung) nur am
+            // Master-Push-Schalter.
+            val isMessage = kind == "message" || kind == "file"
+            if (!isMessage || NotifPrefsStore.messagesEnabled(applicationContext)) {
+                WakeupNotifier.show(
+                    applicationContext, kind,
+                    NotifPrefsStore.soundsEnabled(applicationContext),
+                )
+            }
+        }
+
         // Stiller Wakeup: nur die (inhaltslosen) Routing-Metadaten weiterreichen —
         // die WebView wacht auf, verbindet P2P neu und holt den eigentlichen Inhalt
         // verschlüsselt über den P2P-Kanal. Kein Server-Inhalt.

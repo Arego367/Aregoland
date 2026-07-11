@@ -5,8 +5,9 @@
 //   2. POST /push/reminders mit gültiger Signatur (ein fälliger, ein zukünftiger
 //      Reminder) → ok, count=2.
 //   3. Der Reminder-Ticker schickt für den fälligen Reminder genau EIN
-//      inhaltsfreies Wecksignal ({_t:'wakeup'}) an das registrierte Web-Push-Abo;
-//      der Mock-Endpoint entschlüsselt (RFC 8291) und sieht nur das Wecksignal.
+//      inhaltsfreies Wecksignal ({_t:'wakeup', kind:'reminder'}) an das
+//      registrierte Web-Push-Abo; der Mock-Endpoint entschlüsselt (RFC 8291) und
+//      sieht nur das Wecksignal (der echte Reminder-Titel bleibt lokal am Gerät).
 //   4. Voll-Satz-Ersatz: erneutes POST mit leerer Liste räumt den Schedule —
 //      danach feuert der Ticker für diesen Nutzer nichts mehr.
 //
@@ -160,7 +161,7 @@ try {
   assertEq(received.length, 1, '3 ticker sent exactly one wakeup');
   assertEq(received[0].headers['content-encoding'], 'aes128gcm', '3 content-encoding aes128gcm');
   assert(String(received[0].headers['authorization'] || '').startsWith('vapid t='), '3 vapid authorization header');
-  assertEq(decrypt(received[0].body), JSON.stringify({ _t: 'wakeup' }), '3 decrypted payload is wakeup signal');
+  assertEq(decrypt(received[0].body), JSON.stringify({ _t: 'wakeup', kind: 'reminder' }), '3 decrypted payload is reminder wakeup signal');
 
   // 3b) Der zukünftige Reminder feuert (noch) nicht erneut.
   received.length = 0;

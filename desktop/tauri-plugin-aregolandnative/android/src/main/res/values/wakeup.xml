@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Wecksignal-Benachrichtigungen (Aufgabe 746, Deckblatt 746 — finalisiert 497r).
+  Generische, INHALTSFREIE Meldungen, die der native FCM-Dienst bei geschlossener/
+  gesperrter App je Weck-Typ (kind) postet: Nachricht, Datei, Kontakt-Anfrage,
+  Termin, Aufgabe, Liste, Familie, Erinnerung. Kein Absender/Text — der steht NIE
+  im Push; die kurz geweckte WebView reicht ihn rein lokal aus dem P2P-Inhalt nach
+  (Anreicherung). Liegt im Plugin-Modul; der Resource-Merge zieht die Strings ins
+  generierte App-Projekt (gen/android), KEIN Eingriff dort. Nur de-Locale
+  (KZ-Regel: neue UI-Strings nur Deutsch). aregoland_blue liegt in
+  weather_widget.xml — hier nicht doppeln.
+-->
+<resources>
+    <!-- Kanal „Nachrichten" (Chat-Text + Datei). Wichtig (poppt auf, klingelt). -->
+    <string name="wakeup_messages_channel_name">Nachrichten</string>
+    <string name="wakeup_messages_channel_desc">Zeigt neue Nachrichten und Dateien — auch bei geschlossener App.</string>
+
+    <!-- Kanal „Aktualisierungen" (Termine, Aufgaben, Listen, Kontakt-Anfragen, Familie). -->
+    <string name="wakeup_updates_channel_name">Aktualisierungen</string>
+    <string name="wakeup_updates_channel_desc">Neue Termine, Aufgaben, Listen und Kontakt-Anfragen.</string>
+
+    <!-- Kanal „Erinnerungen" (zeitgesteuerte Termin-/Aufgaben-Erinnerungen). -->
+    <string name="wakeup_reminders_channel_name">Erinnerungen</string>
+    <string name="wakeup_reminders_channel_desc">Erinnert an Termine und Aufgaben zur gewählten Zeit.</string>
+
+    <!-- Leise Varianten: gleiche Kanäle ohne Ton/Vibration, wenn der Nutzer Töne
+         abgeschaltet hat (Android bindet den Ton fest an den Kanal). -->
+    <string name="wakeup_messages_silent_channel_name">Nachrichten (leise)</string>
+    <string name="wakeup_updates_silent_channel_name">Aktualisierungen (leise)</string>
+    <string name="wakeup_reminders_silent_channel_name">Erinnerungen (leise)</string>
+
+    <!-- Generische Meldungstexte je Weck-Typ — inhaltsfrei. -->
+    <string name="wakeup_text_message">Neue Nachricht</string>
+    <string name="wakeup_text_file">Neue Datei</string>
+    <string name="wakeup_text_contact">Neue Kontakt-Anfrage</string>
+    <string name="wakeup_text_calendar">Neuer Termin</string>
+    <string name="wakeup_text_task">Neue Aufgabe</string>
+    <string name="wakeup_text_list">Neuer Listen-Eintrag</string>
+    <string name="wakeup_text_guardian">Neue Familien-Meldung</string>
+    <string name="wakeup_text_reminder">Erinnerung</string>
+</resources>

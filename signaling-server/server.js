@@ -3429,9 +3429,13 @@ async function runReminderTick() {
       for (const [token, provider] of tokens) {
         try {
           if (provider === 'fcm') {
-            await sendFcmWakeup(token);
+            // 746: kind:'reminder' mitgeben, damit die native Hülle die generische
+            // „Erinnerung"-Meldung selbst posten kann (vorher stiller Wakeup ohne
+            // sichtbare native Meldung). Inhaltsfrei — der echte Titel steht lokal
+            // im Gerät (IndexedDB), nie im Push.
+            await sendFcmWakeup(token, 'reminder');
           } else if (provider === 'webpush' && vapidKeys) {
-            const rr = await sendWebPush(JSON.parse(token), { _t: 'wakeup' }, vapidKeys);
+            const rr = await sendWebPush(JSON.parse(token), { _t: 'wakeup', kind: 'reminder' }, vapidKeys);
             // Erloschenes Abo (404/410) sofort entfernen — hält die Tabelle sauber.
             if (rr.gone) db.run(`DELETE FROM push_tokens WHERE token = ?`, [token]);
           }
@@ -14729,45 +14733,29 @@ const server = createServer(async (req, res) => {
         pushWakeupRateLimit.set(device_id, timestamps);
         return;
       }
-      // 459f: ZUVERLÄSSIGER anonymer Nachrichten-Push.
-      // - Anonymer Standard (Stufe 'none', messages an):
-      //   notification-Display-Push „Neue Nachricht" — das Android-System zeigt
-      //   ihn DIREKT an, zuverlässig auch am gesperrten/beendeten Gerät, OHNE
-      //   Absender/Inhalt (nichts läuft über Google). Das löst Aras' „mal ja mal
-      //   nein", solange die Anzeige anonym bleibt.
-      // 535l: Der Server prüft KEINE Ruhezeit mehr (er kennt sie nicht). Er pusht
-      //   bedingungslos; das Empfangsgerät unterdrückt eingehende Pushes lokal
-      //   nach seinen eigenen Ruhezeiten (Web: Service Worker; nativ: Hülle).
-      // - Sonst (Opt-in-Stufe 'sender'/'full' ODER Nachrichten aus): wie bisher
-      //   ein stilles data-Wecksignal. Die native Hülle entscheidet dann
-      //   app-seitig (Master-Schalter) und füllt bei 'sender'/'full' Name/Text
-      //   REIN LOKAL nach. Das ZUVERLÄSSIGE Anzeigen
-      //   von Absender/Inhalt (über Google) ist die nächste Stufe (Opt-in) und
-      //   braucht Aras' ausdrückliche Freigabe — bis dahin unverändert.
-      // maxReveal wird zurückgegeben, damit der Absender beim NÄCHSTEN Wecksignal
-      // weiß, ob dieses Ziel die Opt-in-Anzeige eingeschaltet hat (dann schickt er
-      // Absender/Inhalt gezielt mit — Erstkontakt bleibt von selbst inhaltsfrei).
-      // Web-Push unverändert (sein Service Worker wird zuverlässig geweckt und
-      // filtert selbst).
+      // 746 (finalisiert 497r): reines, INHALTSFREIES Daten-Wecksignal
+      // {_t:'wakeup', kind:'message'} — KEIN Server-Benachrichtigungsblock mehr.
+      // Die generische Meldung „Neue Nachricht" baut jetzt durchgängig das
+      // EMPFANGSGERÄT selbst (native Hülle: WakeupNotifier; Web: Service Worker),
+      // aus dem `kind` — dort greifen auch die lokalen Schalter (Nachrichten/Töne/
+      // Ruhezeit). Vorher schickte der Server eine fertige „Neue Nachricht" an den
+      // Kanal `aregoland_messages`, den es in der nativen Hülle nie gab → Android
+      // verwarf sie lautlos (genau Aras' „kommt nichts"). Ein data-Push mit HIGH-
+      // Priority weckt die App auch aus dem Tiefschlaf, sodass ihr FCM-Dienst die
+      // Meldung posten kann.
+      // 535l: Der Server prüft KEINE Ruhezeit/Schalter mehr (er kennt sie nicht).
+      //   Er pusht bedingungslos und inhaltsfrei; das Empfangsgerät entscheidet.
+      // maxReveal wird weiter zurückgegeben (Client-Vertrag für die spätere
+      // Opt-in-Anreicherungs-Stufe); der Inhalt läuft NIE über den Server.
       const revealRank = { none: 0, sender: 1, full: 2 };
       let pushed = 0;
       let maxReveal = 'none';
-      for (const [token, provider, notifyMessages, notifySounds, reveal] of rows[0].values) {
+      for (const [token, provider, , , reveal] of rows[0].values) {
         try {
           if (provider === 'fcm') {
             const level = reveal === 'sender' || reveal === 'full' ? reveal : 'none';
             if (revealRank[level] > revealRank[maxReveal]) maxReveal = level;
-            const messagesOn = notifyMessages !== 0;
-            if (level === 'none' && messagesOn) {
-              await sendFcmWakeup(token, 'message', {
-                title: 'Aregoland',
-                body: 'Neue Nachricht',
-                channel: notifySounds !== 0 ? 'aregoland_messages' : 'aregoland_messages_silent',
-              });
-            } else {
-              // Stilles data-Wecksignal — App entscheidet/füllt selbst (bisheriger Pfad).
-              await sendFcmWakeup(token, 'message');
-            }
+            await sendFcmWakeup(token, 'message');
             pushed++;
           } else if (provider === 'webpush' && vapidKeys) {
             const r = await sendWebPush(JSON.parse(token), { _t: 'wakeup', kind: 'message' }, vapidKeys);
