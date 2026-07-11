@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ComponentType } from "react";
 import { useTranslation } from "react-i18next";
 import {
+  BookHeart,
   Calendar,
   Cloud,
   Check,
@@ -103,6 +104,7 @@ const TILE_META: Record<DashboardTileId, { icon: IconType; labelKey: string }> =
   menschen: { icon: Users, labelKey: "dashboard.menschen" },
   calendar: { icon: Calendar, labelKey: "dashboard.calendar" },
   kreis: { icon: CircleOfPeople, labelKey: "dashboard.kreis" },
+  diary: { icon: BookHeart, labelKey: "dashboard.diary" },
   community: { icon: LayoutGrid, labelKey: "dashboard.spacesLabel" },
   world: { icon: Globe, labelKey: "dashboard.world" },
   discover: { icon: HeartHandshake, labelKey: "dashboard.discover" },

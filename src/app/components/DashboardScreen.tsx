@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { showAppToast } from "@/app/lib/app-toast";
 import { motion } from "motion/react";
-import { Calendar, Users, LayoutGrid, HeartHandshake, Cloud, Globe, Euro, type LucideIcon } from "lucide-react";
+import { BookHeart, Calendar, Users, LayoutGrid, HeartHandshake, Cloud, Globe, Euro, type LucideIcon } from "lucide-react";
 import CircleOfPeople from "./icons/CircleOfPeople";
 import { useTranslation } from 'react-i18next';
 import {
@@ -41,7 +41,7 @@ function formatHeaderHour(iso: string): string {
 }
 
 interface DashboardScreenProps {
-  onNavigate: (screen: "menschen" | "calendar" | "kreis" | "community" | "discover" | "world" | "cloud" | "money") => void;
+  onNavigate: (screen: "menschen" | "calendar" | "kreis" | "diary" | "community" | "discover" | "world" | "cloud" | "money") => void;
   onOpenProfile: () => void;
   onOpenQRCode: () => void;
   onOpenSettings: () => void;
@@ -158,6 +158,7 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
     menschen:  { label: t('dashboard.menschen'),     icon: Users,          color: MODULE_COLORS.menschen.bg,  ring: MODULE_COLORS.menschen.ring },
     calendar:  { label: t('dashboard.calendar'),     icon: Calendar,       color: MODULE_COLORS.calendar.bg,  ring: MODULE_COLORS.calendar.ring },
     kreis:     { label: t('dashboard.kreis'),        icon: CircleOfPeople, color: MODULE_COLORS.kreis.bg,     ring: MODULE_COLORS.kreis.ring },
+    diary:     { label: t('dashboard.diary'),        icon: BookHeart,      color: MODULE_COLORS.diary.bg,     ring: MODULE_COLORS.diary.ring },
     community: { label: t('dashboard.spacesLabel'),  icon: LayoutGrid,     color: MODULE_COLORS.community.bg, ring: MODULE_COLORS.community.ring },
     world:     { label: t('dashboard.world'),        icon: Globe,          color: MODULE_COLORS.world.bg,     ring: MODULE_COLORS.world.ring },
     discover:  { label: t('dashboard.discover'),     icon: HeartHandshake, color: MODULE_COLORS.discover.bg,  ring: MODULE_COLORS.discover.ring },

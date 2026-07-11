@@ -132,7 +132,7 @@ export interface ActiveChatData {
 type ScreenName =
   | "dashboard" | "profile" | "qrcode" | "settings" | "help"
   | "childProfile" | "menschen" | "spaces" | "discover" | "chatConversation"
-  | "groupProfile" | "cloud" | "calendar" | "weather" | "world" | "kreis" | "money";
+  | "groupProfile" | "cloud" | "calendar" | "weather" | "world" | "kreis" | "diary" | "money";
 
 export interface UseP2PHandlersArgs {
   manager: P2PManager;

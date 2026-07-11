@@ -1,7 +1,7 @@
 import { loadIdentity } from "@/app/auth/identity";
 import { isIconTone, isTileIconKey, type IconTone, type TileIconKey } from "./tile-personalization";
 
-export type DashboardTileId = "menschen" | "calendar" | "kreis" | "community" | "world" | "discover" | "money" | "cloud";
+export type DashboardTileId = "menschen" | "calendar" | "kreis" | "diary" | "community" | "world" | "discover" | "money" | "cloud";
 
 export interface DashboardTilePref {
   id: DashboardTileId;
@@ -21,6 +21,7 @@ export const DASHBOARD_TILE_DEFAULT_ORDER: DashboardTileId[] = [
   "menschen",
   "calendar",
   "kreis",
+  "diary",
   "community",
   "world",
   "discover",
