@@ -49,8 +49,8 @@ import type { UserIdentity } from "@/app/auth/identity";
 import { loadCalendarEvents } from "@/app/lib/calendar-events-store";
 import { loadInvitations } from "@/app/lib/calendar-invitations";
 import { expandRecurrence } from "@/app/lib/rrule";
-import { loadTasks } from "@/app/lib/tasks";
-import type { Task } from "@/app/types";
+import { loadTasks, loadTaskLists } from "@/app/lib/tasks";
+import type { TaskList } from "@/app/types";
 
 /**
  * Kreis — privater Raum für Familie & enge Freunde (Variante B „Kreis-Karten").
@@ -135,10 +135,6 @@ interface ListEntry {
   itemCount: number;
 }
 
-interface MockList extends ListEntry {
-  circle: CircleId;
-}
-
 /**
  * Kind im geschützten „Kinder"-Bereich (Vorschau). Anders als die Kreise:
  * ein abgeschirmter Safe Space, in dem NUR das Kind und seine Verwalter (Eltern,
@@ -176,12 +172,6 @@ const MOCK_POSTS: MockPost[] = [
   { id: "p3", author: "Mama", circle: "family", when: "gestern", text: "Unser Ausflug an den See.", media: { kind: "photo", emoji: "🏞️" }, hearts: 8 },
   { id: "p2", author: "Ben", circle: "friends", when: "vor 3 Std", text: "Neuer Trick im Skatepark!", media: { kind: "short", emoji: "🛹" }, hearts: 4 },
   { id: "p4", author: "Mia", circle: "friends", when: "gestern", text: "Wer hat Lust auf Kino am Freitag?", hearts: 3 },
-];
-
-const MOCK_LISTS: MockList[] = [
-  { id: "l1", name: "Einkauf", circle: "family", itemCount: 12 },
-  { id: "l2", name: "Für die Schule", circle: "family", itemCount: 5 },
-  { id: "l3", name: "Party-Besorgungen", circle: "friends", itemCount: 8 },
 ];
 
 const MOCK_CHILDREN: MockChild[] = [
@@ -256,9 +246,11 @@ interface KreisScreenProps {
   onCreateCircleEvent: (inviteeIds: string[]) => void;
   /** „+ Aufgabe" im Kreis: Kalender öffnen + Aufgaben-Editor mit diesen Mitgliedern vorbelegen. */
   onCreateCircleTask: (memberIds: string[]) => void;
+  /** „+ Liste" im Kreis: Kalender öffnen + Listen-Editor mit diesen Mitgliedern vorbelegen. */
+  onCreateCircleList: (memberIds: string[]) => void;
 }
 
-export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, identity, onOpenGroupChat, onGroupCreated, onOpenCalendar, onCreateCircleEvent, onCreateCircleTask }: KreisScreenProps) {
+export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, identity, onOpenGroupChat, onGroupCreated, onOpenCalendar, onCreateCircleEvent, onCreateCircleTask, onCreateCircleList }: KreisScreenProps) {
   const { t } = useTranslation();
   // Familie zuerst offen, Freunde + Kinder zu — zeigt beides: Überblick (zu) + Details (auf).
   const [open, setOpen] = useState<Record<CircleId, boolean>>({ family: true, friends: false });
@@ -277,6 +269,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     events: loadCalendarEvents(),
     invitations: loadInvitations(),
     tasks: loadTasks(),
+    taskLists: loadTaskLists(),
   });
   const [snapshot, setSnapshot] = useState(loadSnapshot);
   const { personIndex, contactIds } = snapshot;
@@ -288,6 +281,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     window.addEventListener("aregoland-calendar-events-changed", refresh);
     window.addEventListener("aregoland-calendar-invitations-changed", refresh);
     window.addEventListener("aregoland-tasks-changed", refresh);
+    window.addEventListener("aregoland-task-lists-changed", refresh);
     return () => {
       window.removeEventListener(CONTACT_CATEGORIES_EVENT, refresh);
       window.removeEventListener(GROUP_CIRCLES_EVENT, refresh);
@@ -295,6 +289,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       window.removeEventListener("aregoland-calendar-events-changed", refresh);
       window.removeEventListener("aregoland-calendar-invitations-changed", refresh);
       window.removeEventListener("aregoland-tasks-changed", refresh);
+      window.removeEventListener("aregoland-task-lists-changed", refresh);
     };
   }, []);
 
@@ -448,6 +443,28 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     return map;
   }, [snapshot, membersByCircle, personIndex]);
 
+  // Geteilte Listen je Kreis — Listen, deren Mitglieder mindestens ein
+  // Kreis-Mitglied enthalten (Item-Zähler aus dem zusammengeführten Topf).
+  const listsByCircle = useMemo(() => {
+    const map: Record<CircleId, { items: TaskList[]; more: number }> = {
+      family: { items: [], more: 0 },
+      friends: { items: [], more: 0 },
+    };
+    for (const circle of CIRCLE_IDS) {
+      const members = membersByCircle[circle];
+      if (!members.length) continue;
+      const circleDeviceIds = new Set<string>();
+      for (const m of members) {
+        for (const d of personIndex.devicesOf(m.id)) circleDeviceIds.add(d.deviceId);
+      }
+      const items = snapshot.taskLists
+        .filter((l) => (l.invitedMembers ?? []).some((m) => circleDeviceIds.has(m.deviceId)))
+        .sort((a, b) => a.title.localeCompare(b.title));
+      map[circle] = { items: items.slice(0, 3), more: Math.max(0, items.length - 3) };
+    }
+    return map;
+  }, [snapshot, membersByCircle, personIndex]);
+
   const isContactPerson = useCallback(
     (e: MenschenEntry) =>
       (e.categories?.length ?? 0) > 0 ||
@@ -525,6 +542,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   groups={groups}
                   events={upcomingByCircle[circle]}
                   tasks={tasksByCircle[circle]}
+                  lists={listsByCircle[circle]}
                   onOpenMember={(entry) => setMemberSheet({ entry, circle })}
                   onOpenAssign={() => setAssignCircle(circle)}
                   onOpenGroupChat={onOpenGroupChat}
@@ -540,6 +558,13 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   }
                   onAddTask={() =>
                     onCreateCircleTask(
+                      members
+                        .flatMap((m) => personIndex.devicesOf(m.id).map((d) => d.deviceId))
+                        .filter((id) => contactIds.has(id)),
+                    )
+                  }
+                  onAddList={() =>
+                    onCreateCircleList(
                       members
                         .flatMap((m) => personIndex.devicesOf(m.id).map((d) => d.deviceId))
                         .filter((id) => contactIds.has(id)),
@@ -900,6 +925,7 @@ function CircleCardBody({
   groups,
   events,
   tasks,
+  lists,
   onOpenMember,
   onOpenAssign,
   onOpenGroupChat,
@@ -908,6 +934,7 @@ function CircleCardBody({
   onOpenCalendar,
   onAddEvent,
   onAddTask,
+  onAddList,
   onMockAction,
 }: {
   circle: CircleId;
@@ -915,6 +942,7 @@ function CircleCardBody({
   groups: PersistedChat[];
   events: { items: CircleEventItem[]; more: number };
   tasks: { items: CircleTaskItem[]; more: number };
+  lists: { items: TaskList[]; more: number };
   onOpenMember: (entry: MenschenEntry) => void;
   onOpenAssign: () => void;
   onOpenGroupChat: (chat: PersistedChat) => void;
@@ -924,11 +952,11 @@ function CircleCardBody({
   onOpenCalendar: () => void;
   onAddEvent: () => void;
   onAddTask: () => void;
+  onAddList: () => void;
   onMockAction: () => void;
 }) {
   const { t } = useTranslation();
   const posts = MOCK_POSTS.filter((p) => p.circle === circle);
-  const lists = MOCK_LISTS.filter((l) => l.circle === circle);
 
   return (
     <div>
@@ -1040,13 +1068,26 @@ function CircleCardBody({
         )}
       </CardSection>
 
-      {/* Listen (Vorschau) */}
-      <CardSection icon={ShoppingCart} title={t("kreis.listsHeading")} onAdd={onMockAction} addLabel={t("kreis.addList")}>
-        <div className="space-y-1">
-          {lists.map((l) => (
-            <ListRow key={l.id} list={l} onOpen={onMockAction} />
-          ))}
-        </div>
+      {/* Listen — echt: geteilte Listen mit Kreis-Mitgliedern (Item-Status pro Person). */}
+      <CardSection icon={ShoppingCart} title={t("kreis.listsHeading")} onAdd={onAddList} addLabel={t("kreis.addList")}>
+        {lists.items.length === 0 ? (
+          <p className="text-xs text-fg-muted py-1">{t("kreis.listsEmpty")}</p>
+        ) : (
+          <div className="space-y-1">
+            {lists.items.map((l) => (
+              <CircleListRow key={l.id} list={l} onOpen={onOpenCalendar} />
+            ))}
+            {lists.more > 0 && (
+              <button
+                type="button"
+                onClick={onOpenCalendar}
+                className="w-full py-2 min-h-[44px] text-xs font-semibold text-accent text-start rounded-lg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              >
+                {t("kreis.moreLists", { count: lists.more })}
+              </button>
+            )}
+          </div>
+        )}
       </CardSection>
 
       {/* Momente (privater Feed, Vorschau) */}
@@ -1319,6 +1360,25 @@ function TaskRow({ task, onOpen }: { task: TaskEntry; onOpen: () => void }) {
         {task.title}
       </span>
       <AssigneeTag assignee={task.assignee} />
+    </button>
+  );
+}
+
+/** Echte Kreis-Liste: Name + zusammengeführter Eintrags-Zähler. */
+function CircleListRow({ list, onOpen }: { list: TaskList; onOpen: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="w-full flex items-center gap-3 py-2 min-h-[44px] text-start rounded-lg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+      aria-label={t("kreis.openListAria", { name: list.title })}
+    >
+      <span className="w-9 h-9 rounded-lg flex items-center justify-center bg-surface-2 text-fg-muted shrink-0" aria-hidden="true">
+        <ShoppingCart size={16} />
+      </span>
+      <span className="flex-1 min-w-0 text-sm font-medium text-fg truncate">{list.title}</span>
+      <span className="text-xs text-fg-muted shrink-0">{t("kreis.listItems", { count: list.items.length })}</span>
     </button>
   );
 }

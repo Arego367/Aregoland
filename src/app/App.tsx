@@ -2315,6 +2315,10 @@ export default function App() {
             setCircleCreatePreset(memberIds.length ? { kind: "task", memberIds } : null);
             setCurrentScreen("calendar");
           }}
+          onCreateCircleList={(memberIds) => {
+            setCircleCreatePreset(memberIds.length ? { kind: "list", memberIds } : null);
+            setCurrentScreen("calendar");
+          }}
         />
       )}
       {/* Tagebuch — Prototyp mit Beispiel-Daten (privates Tagebuch, nur zum Anschauen). */}

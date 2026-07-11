@@ -1186,6 +1186,8 @@ export default function CalendarScreen({
   // Kreis → „+ Aufgabe": vorbelegte Mitglieder des Aufgaben-Editors (Kontakt-IDs).
   const [taskDefaultMembers, setTaskDefaultMembers] = useState<string[] | undefined>(undefined);
   const [showNewList, setShowNewList] = useState(false);
+  // Kreis → „+ Liste": vorbelegte Mitglieder des Listen-Editors (Kontakt-IDs).
+  const [listDefaultMembers, setListDefaultMembers] = useState<string[] | undefined>(undefined);
   const [editingEvent, setEditingEvent] = useState<CalendarEvent | null>(null);
   // Termin duplizieren: `editingEvent` ist eine vorausgefüllte Kopie mit frischer
   // ID, die beim Speichern als NEUER Termin angelegt wird (Form-Labels zeigen
@@ -1766,6 +1768,7 @@ export default function CalendarScreen({
     if (circleCreatePreset && circleCreatePreset.memberIds.length > 0) {
       if (circleCreatePreset.kind === "event") openNewEventForm(circleCreatePreset.memberIds);
       else if (circleCreatePreset.kind === "task") openNewTaskForm(circleCreatePreset.memberIds);
+      else if (circleCreatePreset.kind === "list") openNewListForm(circleCreatePreset.memberIds);
       onCircleCreatePresetConsumed?.();
     }
     // Bewusst nur beim Mount — das Preset wird beim Navigieren gesetzt.
@@ -1780,7 +1783,10 @@ export default function CalendarScreen({
     setTaskDefaultMembers(presetMemberIds?.length ? presetMemberIds : undefined);
     setShowNewTask(true);
   };
-  const openNewListForm = () => setShowNewList(true);
+  const openNewListForm = (presetMemberIds?: string[]) => {
+    setListDefaultMembers(presetMemberIds?.length ? presetMemberIds : undefined);
+    setShowNewList(true);
+  };
 
   // Erstellt eine neue Aufgabe aus dem Editor-Patch inkl. Mitglieder-Vererbung
   // aus der Liste und Invite-Broadcast an frische Mitglieder (gleicher
@@ -3205,10 +3211,11 @@ export default function CalendarScreen({
         return (
           <TaskListEditorModal
             initial={null}
+            defaultInvitedMemberIds={listDefaultMembers}
             myDeviceId={myDeviceId}
             contacts={contacts}
-            onSave={(patch) => { handleCreateList(patch); setShowNewList(false); }}
-            onClose={() => setShowNewList(false)}
+            onSave={(patch) => { handleCreateList(patch); setShowNewList(false); setListDefaultMembers(undefined); }}
+            onClose={() => { setShowNewList(false); setListDefaultMembers(undefined); }}
           />
         );
       })()}

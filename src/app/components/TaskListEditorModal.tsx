@@ -33,6 +33,8 @@ export interface ContactPickerEntry {
 
 interface Props {
   initial: TaskList | null;
+  /** Vorbelegte Mitglieder beim NEU-Anlegen (z.B. Kreis-Mitglieder) — abwählbar. */
+  defaultInvitedMemberIds?: string[];
   myDeviceId?: string;
   contacts?: ContactPickerEntry[];
   /** True, wenn die Liste von jemand anderem eingeladen wurde — Mitglieder-
@@ -45,6 +47,7 @@ interface Props {
 
 const TaskListEditorModal: FC<Props> = ({
   initial,
+  defaultInvitedMemberIds,
   myDeviceId,
   contacts,
   readOnly,
@@ -56,9 +59,13 @@ const TaskListEditorModal: FC<Props> = ({
   const [title, setTitle] = useState(initial?.title ?? "");
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  const initialMemberIds = (initial?.invitedMembers ?? [])
-    .filter((m) => m.deviceId !== myDeviceId)
-    .map((m) => m.deviceId);
+  // Initial aus invitedMembers (ohne mich); beim Neu-Anlegen greift die
+  // optionale Vorbelegung (Kreis-Mitglieder).
+  const initialMemberIds = initial
+    ? (initial.invitedMembers ?? [])
+        .filter((m) => m.deviceId !== myDeviceId)
+        .map((m) => m.deviceId)
+    : (defaultInvitedMemberIds ?? []).filter((id) => id !== myDeviceId);
   const [memberIds, setMemberIds] = useState<string[]>(initialMemberIds);
   const [showMemberPicker, setShowMemberPicker] = useState(false);
   const memberMap = useMemo(() => {

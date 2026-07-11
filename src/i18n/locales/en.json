@@ -165,7 +165,7 @@
   },
   "kreis": {
     "title": "Circle",
-    "mockNotice": "Members, circle assignment, group chats, events and tasks are real. The remaining sections (lists, moments, children, calls) still show sample data — they will become real step by step.",
+    "mockNotice": "Members, circle assignment, group chats, events, tasks and lists are real. The remaining sections (moments, children, calls) still show sample data — they will become real step by step.",
     "prototypeToast": "Just a preview — this button does nothing yet.",
     "circleFamily": "Family",
     "circleFriends": "Friends",
@@ -181,6 +181,9 @@
     "tasksEmpty": "No shared tasks in this circle yet. Add one with \"+\" — the circle members are included right away.",
     "moreTasks_one": "+1 more task — view in Day",
     "moreTasks_other": "+{{count}} more tasks — view in Day",
+    "listsEmpty": "No shared lists in this circle yet. Add one with \"+\" — the circle members are included right away.",
+    "moreLists_one": "+1 more list — view in Day",
+    "moreLists_other": "+{{count}} more lists — view in Day",
     "groupSheetHint": "Which circle does this group belong to?",
     "groupRemoveTitle": "Remove from circle",
     "groupRemoveHint": "The group is kept and moves under \"No circle\".",
