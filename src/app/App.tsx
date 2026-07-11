@@ -97,6 +97,7 @@ import { startNestSyncBridge } from "@/app/lib/nest/nest-sync-bridge";
 import { wipeCloudMasterKey } from "@/app/lib/cloud-crypto";
 import { initCalendarSync } from "@/app/lib/calendar-sync";
 import { initTasksSync } from "@/app/lib/tasks-sync";
+import { initContactCategoriesSync, removeContactCategories } from "@/app/lib/contact-categories";
 import { initCloudFileSync } from "@/app/lib/cloud-file-sync";
 import { initCloudIndexSync } from "@/app/lib/cloud-index-sync";
 import { initWorldSync } from "@/app/lib/world-sync";
@@ -752,7 +753,7 @@ export default function App() {
 
       // Multi-Device-Sync starten (1070 Sub b) — verteilt Kontakte/Blocklist P2P
       // an alle anderen verknüpften Geräte unter demselben EUDI-Hash.
-      startDeviceSync().then(() => { initContactSync(); initCalendarSync(); initTasksSync(); initCloudFileSync(); initCloudIndexSync(); initWorldSync(); initChildProfileSync(); initGuardianAuditSync(); initOwnProfileSync(); initAccountDevices(); initAccountKeySync(); initChatMirrorSync(); initCloudAccessSync(); initCloudFolderSecretSync(); initSettingsSync(); initNestPlacementSync(); initSyncEngine(); initCloudBackupManifest(); initCloudBackupScheduler(); initCallRingSync(); startNestByteTransport(); startNestSyncBridge(); }).catch(() => {});
+      startDeviceSync().then(() => { initContactSync(); initContactCategoriesSync(); initCalendarSync(); initTasksSync(); initCloudFileSync(); initCloudIndexSync(); initWorldSync(); initChildProfileSync(); initGuardianAuditSync(); initOwnProfileSync(); initAccountDevices(); initAccountKeySync(); initChatMirrorSync(); initCloudAccessSync(); initCloudFolderSecretSync(); initSettingsSync(); initNestPlacementSync(); initSyncEngine(); initCloudBackupManifest(); initCloudBackupScheduler(); initCallRingSync(); startNestByteTransport(); startNestSyncBridge(); }).catch(() => {});
       ensureWorldSeeded();
 
       // Auth passiert jetzt per WebSocket-Handshake, nicht per HTTP
@@ -1001,13 +1002,7 @@ export default function App() {
         clearChatLocal(roomId);
         manager.disconnect(roomId);
       }
-      try {
-        const cats = JSON.parse(localStorage.getItem('aregoland_contact_categories') ?? '{}');
-        if (id in cats) {
-          delete cats[id];
-          localStorage.setItem('aregoland_contact_categories', JSON.stringify(cats));
-        }
-      } catch { /* localStorage-Parse-Fehler ignorieren */ }
+      removeContactCategories(id);
       setContactStatusMap((prev) => { const next = { ...prev }; delete next[id]; return next; });
     }
     setContactsVersion((v) => v + 1);

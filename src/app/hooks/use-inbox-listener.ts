@@ -9,6 +9,7 @@ import { loadFsk, applyAccountFsk, relockAfterGuardianLoss } from "@/app/auth/fs
 import { decodePayload, deriveRoomId } from "@/app/auth/share";
 import { loadContacts, saveContact, isNonceUsed, markNonceUsed, isBlocked, updateContactDisplayName } from "@/app/auth/contacts";
 import { savePersistedChat, loadPersistedChats, loadHistory, saveHistory, getContactStatus, type ContactStatus } from "@/app/lib/chats";
+import { ensureContactCategory } from "@/app/lib/contact-categories";
 import { handleIncomingSenderKeyShare } from "@/app/lib/sender-key-distribution";
 import { saveLinkedChildrenFromServer, loadLinkedChildren } from "@/app/lib/guardian-children";
 import { isChildLocked, markVerwalterApproved, isChildAccount } from "@/app/lib/child-lock";
@@ -419,11 +420,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                   ...(fc.al_id ? { alId: fc.al_id } : {}),
                 });
                 updateContactStatus(fc.deviceId, 'mutual');
-                try {
-                  const cats = JSON.parse(localStorage.getItem('aregoland_contact_categories') ?? '{}');
-                  cats[fc.deviceId] = ['family'];
-                  localStorage.setItem('aregoland_contact_categories', JSON.stringify(cats));
-                } catch {}
+                ensureContactCategory(fc.deviceId, 'family');
                 const rid = deriveRoomId(identity.deviceId, fc.deviceId);
                 const existingChat = loadPersistedChats().find(c => c.id === fc.deviceId);
                 if (!existingChat) {
@@ -2100,13 +2097,7 @@ export function useInboxListener(args: InboxListenerArgs) {
             // 454k: geprüfte Signal-Linie zum Verwalter aus dem Bundle des
             // family-contact_reverse lernen (rein lokal, self-zertifizierend).
             void learnPairedSignalBundle(reverse);
-            try {
-              const cats = JSON.parse(localStorage.getItem('aregoland_contact_categories') ?? '{}');
-              if (!cats[reverse.deviceId] || !cats[reverse.deviceId].includes('family')) {
-                cats[reverse.deviceId] = ['family'];
-                localStorage.setItem('aregoland_contact_categories', JSON.stringify(cats));
-              }
-            } catch {}
+            ensureContactCategory(reverse.deviceId, 'family');
             if (identity) {
               const rid = deriveRoomId(identity.deviceId, reverse.deviceId);
               if (!loadPersistedChats().some((c) => c.id === reverse.deviceId)) {
@@ -2189,14 +2180,7 @@ export function useInboxListener(args: InboxListenerArgs) {
 
         if (isFamily) {
           updateContactStatus(p.deviceId, 'mutual');
-
-          try {
-            const cats = JSON.parse(localStorage.getItem('aregoland_contact_categories') ?? '{}');
-            if (!cats[p.deviceId] || !cats[p.deviceId].includes('family')) {
-              cats[p.deviceId] = ['family'];
-              localStorage.setItem('aregoland_contact_categories', JSON.stringify(cats));
-            }
-          } catch {}
+          ensureContactCategory(p.deviceId, 'family');
 
           if (rid) {
             const existing = loadPersistedChats().find((c) => c.id === p.deviceId);

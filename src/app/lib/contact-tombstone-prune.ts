@@ -28,6 +28,7 @@
  * samt Verlauf und ist kein Geister-Doppel.
  */
 import { loadContacts, removeContact } from "@/app/auth/contacts";
+import { removeContactCategoriesLocal } from "@/app/lib/contact-categories";
 import { getAllContactRosters, removeContactRoster } from "@/app/lib/contact-device-rosters";
 import { clearGuardianTarget } from "@/app/lib/signal/guardian-targets";
 import { getVerwalter, removeVerwalter } from "@/app/auth/identity";
@@ -67,13 +68,9 @@ function purgeDeadDeviceLocally(selfDeviceId: string, id: string): void {
   removeSharedContactProfile(id);
   clearGuardianTarget(id);
   if (selfDeviceId) clearChatLocal(deriveRoomId(selfDeviceId, id));
-  try {
-    const cats = JSON.parse(localStorage.getItem("aregoland_contact_categories") ?? "{}");
-    if (id in cats) {
-      delete cats[id];
-      localStorage.setItem("aregoland_contact_categories", JSON.stringify(cats));
-    }
-  } catch { /* localStorage-Parse-Fehler ignorieren */ }
+  // Ohne Re-Broadcast: der Prune läuft auf jedem Gerät selbst — nur der lokale
+  // Kategorien-Eintrag wird geräumt, sonst überholte ein Gerät die anderen.
+  removeContactCategoriesLocal(id);
 }
 
 /**

@@ -1,6 +1,7 @@
 /** Menschen-Aktivitätsmodell — vereinte Liste aus Chats, Anruf-Log und Kontakten (siehe Aufgabe 1021a). */
 
 import { loadContacts, loadBlocked } from "@/app/auth/contacts";
+import { loadContactCategories } from "@/app/lib/contact-categories";
 import { isDeviceId } from "@/app/auth/crypto";
 import { loadIdentity } from "@/app/auth/identity";
 import { getAccountRoster } from "@/app/lib/account-devices";
@@ -50,12 +51,6 @@ export interface MenschenEntry {
   contactRequest?: boolean;
   /** 343b: Eintrag ist eine eingehende Kontakt-Empfehlung („Teilen", noch offen). */
   contactShare?: boolean;
-}
-
-const CONTACT_CATEGORIES_KEY = "aregoland_contact_categories";
-
-function loadContactCategories(): Record<string, string[]> {
-  try { return JSON.parse(localStorage.getItem(CONTACT_CATEGORIES_KEY) ?? "{}"); } catch { return {}; }
 }
 
 function chatToEntry(chat: PersistedChat): MenschenEntry {

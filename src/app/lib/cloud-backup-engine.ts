@@ -99,7 +99,7 @@ const ACCOUNT_KEYS = ['aregoland_identity', 'aregoland_eudi_hash', 'aregoland_al
 
 const CATEGORY_SOURCES: Record<CloudBackupCategoryId, CategorySource> = {
   profile: { keys: ['aregoland_profile'] },
-  people: { keys: ['aregoland_contacts', 'aregoland_contact_categories', 'aregoland_contact_status', 'aregoland_blocked'] },
+  people: { keys: ['aregoland_contacts', 'aregoland_contact_categories', 'aregoland_contact_categories_at', 'aregoland_contact_status', 'aregoland_blocked'] },
   calendar: {
     keys: [
       'aregoland_calendar_events', 'aregoland_calendar_time_blocks', 'aregoland_calendar_labels',

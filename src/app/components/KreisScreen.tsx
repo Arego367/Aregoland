@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Baby,
@@ -15,6 +15,7 @@ import {
   Settings2,
   ShieldCheck,
   ShoppingCart,
+  UserRound,
   UsersRound,
   Video,
 } from "lucide-react";
@@ -22,22 +23,32 @@ import AppHeader from "./AppHeader";
 import CollapsibleSection from "./CollapsibleSection";
 import SectionTile from "./SectionTile";
 import NoticeBox from "./NoticeBox";
+import RadioCardGroup from "./RadioCardGroup";
+import ActionRow from "./ActionRow";
+import { AdaptiveSheet, DialogTitle } from "./ui/AppDialog";
 import { showAppToast } from "@/app/lib/app-toast";
+import { loadMenschenEntries, type MenschenEntry } from "@/app/lib/menschen";
+import {
+  CIRCLE_IDS,
+  CONTACT_CATEGORIES_EVENT,
+  setContactCategories,
+  type CircleId,
+} from "@/app/lib/contact-categories";
+import { buildPersonIndex } from "@/app/lib/person-identity";
+import { loadContacts } from "@/app/auth/contacts";
 
 /**
- * 609 — Kreis (Prototyp, Variante B „Kreis-Karten"). Privater Raum für Familie
- * & enge Freunde. Aras hat nach dem Varianten-Vergleich B gewählt und
- * verfeinert (609f/609i): jede Kreis-Karte ist zuklappbar (Überblick über alle
- * Kreise auf einen Blick), und jeder Kreis bündelt Gruppen-Chats, Momente
- * (privater Feed), Termine, Aufgaben, geteilte Listen und einen Gruppen-Anruf
- * (Ton + Video). Termine/Aufgaben zeigen sichtbar, WER beteiligt ist (z.B. eine
- * Aufgabe an ein Kind) — alle sehen sie, zugeordnet ist sie nur an einzelne.
+ * Kreis — privater Raum für Familie & enge Freunde (Variante B „Kreis-Karten").
+ * Jede Kreis-Karte ist zuklappbar; ein Kreis bündelt Mitglieder, Gruppen-Chats,
+ * Momente (privater Feed), Termine, Aufgaben, geteilte Listen und Gruppen-Anruf.
  *
- * Diese Fassung ist NUR ZUM ANSEHEN: alle Daten sind ausgedacht, keine echte
- * Datenanbindung, kein Storage. Jeder Knopf zeigt denselben Prototyp-Hinweis.
+ * Stand: Die MITGLIEDER und ihre Kreis-Zuordnung sind ECHT — gespeist aus den
+ * Kontakt-Kategorien (contact-categories.ts, Familie/Freunde), Personen über
+ * den Personen-Index zusammengefasst, Zuordnung wirkt auf alle Geräte einer
+ * Person und synct zwischen den eigenen Geräten. Die übrigen Bereiche
+ * (Chats, Termine, Aufgaben, Listen, Momente, Anruf, Kinder) zeigen noch
+ * Beispiel-Daten (`MOCK_*`) mit Vorschau-Hinweis.
  */
-
-type CircleId = "family" | "friends";
 
 interface MockMember {
   name: string;
@@ -55,14 +66,14 @@ interface MockChat {
 }
 
 /* Basis-Einträge ohne Kreis-Bezug — gleiche Zeilen-Bausteine für Kreis-Karten
- * UND den Kinder-Bereich (609ah: Kinder bekommen dieselben Bereiche). */
+ * UND den Kinder-Bereich (Kinder haben dieselben Bereiche). */
 
 interface PostEntry {
   id: string;
   author: string;
   when: string;
   text: string;
-  /** Medien-Platzhalter: Emoji statt echtem Bild/Video (Mock). */
+  /** Medien-Platzhalter: Emoji statt echtem Bild/Video (Vorschau). */
   media?: { kind: "photo" | "short"; emoji: string };
   hearts: number;
 }
@@ -107,7 +118,7 @@ interface MockList extends ListEntry {
 }
 
 /**
- * 609 (Schritt W) — Kind im geschützten „Kinder"-Bereich. Anders als die Kreise:
+ * Kind im geschützten „Kinder"-Bereich (Vorschau). Anders als die Kreise:
  * ein abgeschirmter Safe Space, in dem NUR das Kind und seine Verwalter (Eltern,
  * Oma/Opa, Betreuung) direkt reden — kein anderes Kreis-Mitglied ist einbezogen.
  */
@@ -120,11 +131,12 @@ interface MockChild {
   tone: string;
   /** Ungelesene im geschützten Direkt-Raum. */
   unread: number;
-  /** Taschengeld-Mock (609ac, Support #81): aktuelles Guthaben + wiederkehrender Betrag. */
+  /** Taschengeld-Vorschau: aktuelles Guthaben + wiederkehrender Betrag. */
   pocketMoney: { balance: string; weekly: string; nextPayment: string };
 }
 
-// Beispiel-Daten (ausgedacht, kein UI-Text — echte Inhalte kämen von Nutzern).
+// Beispiel-Daten für die noch nicht echten Bereiche (kein UI-Text — echte
+// Inhalte kämen von Nutzern).
 const MOCK_MEMBERS: MockMember[] = [
   { name: "Mama", circle: "family", tone: "bg-icon-pink-soft text-icon-pink" },
   { name: "Papa", circle: "family", tone: "bg-icon-teal-soft text-icon-teal" },
@@ -176,9 +188,9 @@ const MOCK_CHILDREN: MockChild[] = [
 ];
 
 /**
- * 609ah — Bereiche je Kind. Termine/Aufgaben/Listen leben im GESCHÜTZTEN Rahmen
- * (nur Kind + seine Verwalter). Die Momente sind bewusst anders: das Kind teilt
- * sie „für alle" (Aras 609ag) — breit sichtbar, nicht abgeschirmt.
+ * Bereiche je Kind (Vorschau). Termine/Aufgaben/Listen leben im GESCHÜTZTEN
+ * Rahmen (nur Kind + seine Verwalter). Die Momente sind bewusst anders: das
+ * Kind teilt sie „für alle" — breit sichtbar, nicht abgeschirmt.
  */
 const MOCK_CHILD_CONTENT: Record<string, { events: EventEntry[]; tasks: TaskEntry[]; lists: ListEntry[]; posts: PostEntry[] }> = {
   k1: {
@@ -206,10 +218,23 @@ const MOCK_CHILD_CONTENT: Record<string, { events: EventEntry[]; tasks: TaskEntr
   },
 };
 
-const CIRCLE_TONE: Record<CircleId, string> = {
-  family: "bg-icon-pink-soft text-icon-pink",
-  friends: "bg-icon-teal-soft text-icon-teal",
-};
+/** Deterministischer Palette-Soft-Ton je Person (Initialen-Blase ohne Profilbild). */
+const AVATAR_TONES = [
+  "bg-icon-amber-soft text-icon-amber",
+  "bg-icon-green-soft text-icon-green",
+  "bg-icon-teal-soft text-icon-teal",
+  "bg-icon-cyan-soft text-icon-cyan",
+  "bg-icon-blue-soft text-icon-blue",
+  "bg-icon-indigo-soft text-icon-indigo",
+  "bg-icon-violet-soft text-icon-violet",
+  "bg-icon-pink-soft text-icon-pink",
+] as const;
+
+function toneForId(id: string): string {
+  let sum = 0;
+  for (let i = 0; i < id.length; i++) sum = (sum + id.charCodeAt(i)) % 997;
+  return AVATAR_TONES[sum % AVATAR_TONES.length];
+}
 
 interface KreisScreenProps {
   onBack: () => void;
@@ -225,15 +250,88 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   const [open, setOpen] = useState<Record<CircleId, boolean>>({ family: true, friends: false });
   const [kinderOpen, setKinderOpen] = useState(false);
 
-  // Jede Aktion im Prototyp führt zum selben Hinweis: nur zum Anschauen.
+  // Echte Menschen-Einträge (Personen zusammengefasst, Kind-Sperre gefiltert)
+  // plus Personen-Index + Kontakt-IDs — als EIN Schnappschuss, neu geladen bei
+  // jeder Kontakt- oder Zuordnungs-Änderung (auch ferngesynct).
+  const loadSnapshot = () => ({
+    entries: loadMenschenEntries(),
+    personIndex: buildPersonIndex(),
+    contactIds: new Set(loadContacts().map((c) => c.deviceId)),
+  });
+  const [snapshot, setSnapshot] = useState(loadSnapshot);
+  const { personIndex, contactIds } = snapshot;
+  useEffect(() => {
+    const refresh = () => setSnapshot(loadSnapshot());
+    window.addEventListener(CONTACT_CATEGORIES_EVENT, refresh);
+    window.addEventListener("aregoland-contacts-changed", refresh);
+    return () => {
+      window.removeEventListener(CONTACT_CATEGORIES_EVENT, refresh);
+      window.removeEventListener("aregoland-contacts-changed", refresh);
+    };
+  }, []);
+
+  // Nur echte Personen (keine offenen Anfragen/Empfehlungen).
+  const persons = useMemo(
+    () => snapshot.entries.filter((e) => e.kind === "person" && !e.contactRequest && !e.contactShare),
+    [snapshot],
+  );
+
+  const membersByCircle = useMemo(() => {
+    const map: Record<CircleId, MenschenEntry[]> = { family: [], friends: [] };
+    for (const p of persons) {
+      for (const c of CIRCLE_IDS) {
+        if (p.categories?.includes(c)) map[c].push(p);
+      }
+    }
+    for (const c of CIRCLE_IDS) map[c].sort((a, b) => a.name.localeCompare(b.name));
+    return map;
+  }, [persons]);
+
+  const isContactPerson = useCallback(
+    (e: MenschenEntry) =>
+      (e.categories?.length ?? 0) > 0 ||
+      personIndex.devicesOf(e.id).some((d) => contactIds.has(d.deviceId)),
+    [personIndex, contactIds],
+  );
+
+  /**
+   * Person einem Kreis zuordnen (ersetzt), `null` = aus allen Kreisen nehmen.
+   * Wirkt auf ALLE Geräte der Person — sonst zöge die Personen-Zusammenfassung
+   * die alte Kategorie eines anderen Geräts als Vereinigung wieder herein.
+   */
+  const assignPersonToCircle = useCallback(
+    (entry: MenschenEntry, circle: CircleId | null) => {
+      const devices = personIndex.devicesOf(entry.id);
+      const ids = devices.length ? devices.map((d) => d.deviceId) : [entry.id];
+      for (const id of ids) setContactCategories(id, circle ? [circle] : []);
+    },
+    [personIndex],
+  );
+
+  // Zuordnungs-Sheets: Mitglied antippen (Kreis wechseln/entfernen) bzw.
+  // „+ Zuordnen" (Kontakte in diesen Kreis holen).
+  const [memberSheet, setMemberSheet] = useState<{ entry: MenschenEntry; circle: CircleId } | null>(null);
+  const [assignCircle, setAssignCircle] = useState<CircleId | null>(null);
+
+  const circleLabel = useCallback(
+    (circle: CircleId) => t(circle === "family" ? "kreis.circleFamily" : "kreis.circleFriends"),
+    [t],
+  );
+
+  // Aktionen der noch nicht echten Bereiche führen zum Vorschau-Hinweis.
   const mockAction = () => {
     showAppToast({ text: t("kreis.prototypeToast"), type: "info", durationMs: 2500 });
   };
 
-  const circles: CircleId[] = ["family", "friends"];
+  const assignCandidates = useMemo(() => {
+    if (!assignCircle) return [];
+    return persons.filter((p) => isContactPerson(p) && !p.categories?.includes(assignCircle));
+  }, [assignCircle, persons, isContactPerson]);
+
+  const hasAnyContact = useMemo(() => persons.some((p) => isContactPerson(p)), [persons, isContactPerson]);
 
   return (
-    <div className="flex flex-col h-full w-full bg-gray-900 text-white font-sans overflow-hidden">
+    <div className="flex flex-col h-full w-full bg-background text-fg font-sans overflow-hidden">
       <AppHeader
         title={t("kreis.title")}
         onBack={onBack}
@@ -247,21 +345,25 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         <div className="max-w-2xl mx-auto space-y-3 pb-8">
           <NoticeBox tone="info">{t("kreis.mockNotice")}</NoticeBox>
 
-          {circles.map((circle) => {
-            const members = MOCK_MEMBERS.filter((m) => m.circle === circle);
-            const chats = MOCK_CHATS.filter((c) => c.circle === circle);
-            const label = t(circle === "family" ? "kreis.circleFamily" : "kreis.circleFriends");
+          {CIRCLE_IDS.map((circle) => {
+            const members = membersByCircle[circle];
             return (
               <CollapsibleSection
                 key={circle}
                 variant="card"
-                title={label}
-                subtitle={t("kreis.cardSummary", { members: members.length, groups: chats.length })}
+                title={circleLabel(circle)}
+                subtitle={t("kreis.memberCount", { count: members.length })}
                 leading={<SectionTile icon={UsersRound} tone={circle === "family" ? "pink" : "teal"} />}
                 isOpen={open[circle]}
                 onToggle={() => setOpen((s) => ({ ...s, [circle]: !s[circle] }))}
               >
-                <CircleCardBody circle={circle} onMockAction={mockAction} />
+                <CircleCardBody
+                  circle={circle}
+                  members={members}
+                  onOpenMember={(entry) => setMemberSheet({ entry, circle })}
+                  onOpenAssign={() => setAssignCircle(circle)}
+                  onMockAction={mockAction}
+                />
               </CollapsibleSection>
             );
           })}
@@ -279,14 +381,100 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           </CollapsibleSection>
         </div>
       </div>
+
+      {/* Mitglied antippen → Kreis wechseln oder aus den Kreisen nehmen. */}
+      <AdaptiveSheet
+        open={memberSheet !== null}
+        onClose={() => setMemberSheet(null)}
+        ariaLabel={memberSheet ? t("kreis.memberSheetAria", { name: memberSheet.entry.name }) : undefined}
+      >
+        {memberSheet && (
+          <div className="space-y-4">
+            <div className="flex items-center gap-3">
+              <PersonAvatar entry={memberSheet.entry} />
+              <div className="min-w-0">
+                <DialogTitle className="text-base font-bold text-fg truncate">{memberSheet.entry.name}</DialogTitle>
+                <p className="text-xs text-fg-muted">{t("kreis.memberSheetHint")}</p>
+              </div>
+            </div>
+            <RadioCardGroup
+              options={CIRCLE_IDS.map((c) => ({
+                value: c,
+                label: circleLabel(c),
+                icon: <UsersRound size={18} aria-hidden="true" />,
+              }))}
+              value={memberSheet.circle}
+              onChange={(v) => {
+                assignPersonToCircle(memberSheet.entry, v);
+                setMemberSheet(null);
+              }}
+              ariaLabel={t("kreis.memberCircleAria")}
+            />
+            <ActionRow
+              icon={<UserRound size={18} aria-hidden="true" />}
+              iconTone="danger"
+              title={t("kreis.memberRemoveTitle")}
+              subtitle={t("kreis.memberRemoveHint")}
+              actionLabel={t("kreis.memberRemoveAction")}
+              actionAriaLabel={t("kreis.memberRemoveAria", { name: memberSheet.entry.name })}
+              actionVariant="danger"
+              onAction={() => {
+                assignPersonToCircle(memberSheet.entry, null);
+                setMemberSheet(null);
+              }}
+            />
+          </div>
+        )}
+      </AdaptiveSheet>
+
+      {/* „+ Zuordnen" → Kontakte in diesen Kreis holen (Sheet bleibt für weitere Tipps offen). */}
+      <AdaptiveSheet
+        open={assignCircle !== null}
+        onClose={() => setAssignCircle(null)}
+        ariaLabel={assignCircle ? t("kreis.assignSheetTitle", { circle: circleLabel(assignCircle) }) : undefined}
+      >
+        {assignCircle && (
+          <div className="space-y-3">
+            <DialogTitle className="text-base font-bold text-fg">
+              {t("kreis.assignSheetTitle", { circle: circleLabel(assignCircle) })}
+            </DialogTitle>
+            {assignCandidates.length === 0 ? (
+              <p className="text-sm text-fg-muted py-2">
+                {hasAnyContact ? t("kreis.assignEmpty") : t("kreis.assignNoContacts")}
+              </p>
+            ) : (
+              <div className="space-y-1 max-h-[50vh] overflow-y-auto">
+                {assignCandidates.map((p) => {
+                  const current = CIRCLE_IDS.filter((c) => p.categories?.includes(c));
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => assignPersonToCircle(p, assignCircle)}
+                      aria-label={t("kreis.assignRowAria", { name: p.name, circle: circleLabel(assignCircle) })}
+                      className="w-full flex items-center gap-3 px-2 py-2 min-h-[44px] text-start rounded-lg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                    >
+                      <PersonAvatar entry={p} />
+                      <span className="flex-1 min-w-0 text-sm font-medium text-fg truncate">{p.name}</span>
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-surface-2 text-fg-muted shrink-0">
+                        {current.length ? current.map(circleLabel).join(" · ") : t("kreis.noCircleBadge")}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+      </AdaptiveSheet>
     </div>
   );
 }
 
 /**
- * Inhalt des geschützten „Kinder"-Bereichs. Je Kind ein abgeschirmter Direkt-Raum
- * (Kind + seine Verwalter), plus der warm gerahmte Einstieg „Kind hinzufügen"
- * (heute in Mein Konto → Familie). Kein Verwalter-Admin-Ton.
+ * Inhalt des geschützten „Kinder"-Bereichs (Vorschau). Je Kind ein abgeschirmter
+ * Direkt-Raum (Kind + seine Verwalter), plus der warm gerahmte Einstieg
+ * „Kind hinzufügen". Kein Verwalter-Admin-Ton.
  */
 function KinderCardBody({ onMockAction }: { onMockAction: () => void }) {
   const { t } = useTranslation();
@@ -302,14 +490,7 @@ function KinderCardBody({ onMockAction }: { onMockAction: () => void }) {
         ))}
       </div>
 
-      <button
-        type="button"
-        onClick={onMockAction}
-        aria-label={t("kreis.addChild")}
-        className="w-full flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] rounded-2xl border border-dashed border-gray-700 text-sm font-semibold text-blue-400 hover:text-blue-300 hover:border-gray-600 hover:bg-gray-800/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-      >
-        <Plus size={18} aria-hidden="true" /> {t("kreis.addChild")}
-      </button>
+      <DashedAddButton onClick={onMockAction} label={t("kreis.addChild")} />
     </div>
   );
 }
@@ -324,8 +505,8 @@ function ChildCard({ child, onMockAction }: { child: MockChild; onMockAction: ()
         <InitialBubble name={child.name} tone={child.tone} />
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2">
-            <span className="text-sm font-bold text-white truncate">{child.name}</span>
-            <span className="text-xs text-gray-400">{t("kreis.childAge", { age: child.age })}</span>
+            <span className="text-sm font-bold text-fg truncate">{child.name}</span>
+            <span className="text-xs text-fg-muted">{t("kreis.childAge", { age: child.age })}</span>
           </div>
           <span className="flex items-center gap-1 text-[11px] text-icon-green">
             <ShieldCheck size={12} aria-hidden="true" /> {t("kreis.childProtected")}
@@ -335,38 +516,38 @@ function ChildCard({ child, onMockAction }: { child: MockChild; onMockAction: ()
 
       {/* Verwalter des Kindes (Eltern, Oma/Opa, Betreuung) */}
       <div className="flex items-center gap-2 px-3 pb-3">
-        <span className="text-[11px] text-gray-400 shrink-0">{t("kreis.childGuardians")}</span>
+        <span className="text-[11px] text-fg-muted shrink-0">{t("kreis.childGuardians")}</span>
         <span className="flex -space-x-2" aria-hidden="true">
           {child.guardians.map((g) => {
             const m = MOCK_MEMBERS.find((mm) => mm.name === g);
             return <InitialBubble key={g} name={g} tone={`${m?.tone ?? "bg-surface text-fg-muted"} ring-2 ring-surface-2`} size="sm" />;
           })}
         </span>
-        <span className="text-[11px] text-gray-400 truncate">{child.guardians.join(", ")}</span>
+        <span className="text-[11px] text-fg-muted truncate">{child.guardians.join(", ")}</span>
       </div>
 
-      {/* Taschengeld (609ac, Mock): Guthaben + wiederkehrender Betrag, antippbar. */}
+      {/* Taschengeld (Vorschau): Guthaben + wiederkehrender Betrag, antippbar. */}
       <div className="px-3 pb-3">
         <button
           type="button"
           onClick={onMockAction}
           aria-label={t("kreis.pocketMoneyAria", { name: child.name, balance: child.pocketMoney.balance })}
-          className="w-full flex items-center gap-3 p-2.5 min-h-[44px] rounded-xl bg-icon-green-soft text-start hover:bg-icon-green-soft/70 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+          className="w-full flex items-center gap-3 p-2.5 min-h-[44px] rounded-xl bg-icon-green-soft text-start hover:bg-icon-green-soft/70 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           <span className="w-9 h-9 rounded-lg flex items-center justify-center bg-icon-green-solid text-white shrink-0" aria-hidden="true">
             <PiggyBank size={18} />
           </span>
           <span className="flex-1 min-w-0">
             <span className="block text-xs font-semibold text-icon-green">{t("kreis.pocketMoney")}</span>
-            <span className="block text-[11px] text-gray-400 truncate">
+            <span className="block text-[11px] text-fg-muted truncate">
               {t("kreis.pocketMoneyWeekly", { amount: child.pocketMoney.weekly, day: child.pocketMoney.nextPayment })}
             </span>
           </span>
-          <span className="text-base font-bold text-white shrink-0">{child.pocketMoney.balance}</span>
+          <span className="text-base font-bold text-fg shrink-0">{child.pocketMoney.balance}</span>
         </button>
       </div>
 
-      {/* 609ah: Termine/Aufgaben/Listen im geschützten Rahmen (nur Kind + Verwalter). */}
+      {/* Termine/Aufgaben/Listen im geschützten Rahmen (nur Kind + Verwalter). */}
       <CardSection icon={CalendarDays} title={t("kreis.eventsHeading")} onAdd={onMockAction} addLabel={t("kreis.addEvent")}>
         <div className="space-y-1">
           {content.events.map((e) => (
@@ -391,8 +572,8 @@ function ChildCard({ child, onMockAction }: { child: MockChild; onMockAction: ()
         </div>
       </CardSection>
 
-      {/* 609ah/609ag: Momente des Kindes — bewusst NICHT abgeschirmt, das Kind
-          teilt „für alle". Der Badge macht den Unterschied zum Rest sichtbar. */}
+      {/* Momente des Kindes — bewusst NICHT abgeschirmt, das Kind teilt „für
+          alle". Der Badge macht den Unterschied zum Rest sichtbar. */}
       <CardSection
         icon={Heart}
         title={t("kreis.momentsHeading")}
@@ -416,7 +597,7 @@ function ChildCard({ child, onMockAction }: { child: MockChild; onMockAction: ()
           type="button"
           onClick={onMockAction}
           aria-label={t("kreis.childDirectChatAria", { name: child.name, count: child.unread })}
-          className="flex-1 flex items-center justify-center gap-1.5 py-2.5 min-h-[44px] text-xs font-medium text-gray-200 hover:bg-white/5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+          className="flex-1 flex items-center justify-center gap-1.5 py-2.5 min-h-[44px] text-xs font-medium text-fg hover:bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           <MessageCircle size={16} aria-hidden="true" /> {t("kreis.childDirectChat")}
           {child.unread > 0 && (
@@ -430,7 +611,7 @@ function ChildCard({ child, onMockAction }: { child: MockChild; onMockAction: ()
           type="button"
           onClick={onMockAction}
           aria-label={t("kreis.childManageAria", { name: child.name })}
-          className="flex-1 flex items-center justify-center gap-1.5 py-2.5 min-h-[44px] text-xs font-medium text-gray-200 hover:bg-white/5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+          className="flex-1 flex items-center justify-center gap-1.5 py-2.5 min-h-[44px] text-xs font-medium text-fg hover:bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           <Settings2 size={16} aria-hidden="true" /> {t("kreis.childManage")}
         </button>
@@ -439,10 +620,21 @@ function ChildCard({ child, onMockAction }: { child: MockChild; onMockAction: ()
   );
 }
 
-/** Inhalt einer aufgeklappten Kreis-Karte: Mitglieder + Anruf, dann alle Bereiche. */
-function CircleCardBody({ circle, onMockAction }: { circle: CircleId; onMockAction: () => void }) {
+/** Inhalt einer aufgeklappten Kreis-Karte: Mitglieder (echt) + die Vorschau-Bereiche. */
+function CircleCardBody({
+  circle,
+  members,
+  onOpenMember,
+  onOpenAssign,
+  onMockAction,
+}: {
+  circle: CircleId;
+  members: MenschenEntry[];
+  onOpenMember: (entry: MenschenEntry) => void;
+  onOpenAssign: () => void;
+  onMockAction: () => void;
+}) {
   const { t } = useTranslation();
-  const members = MOCK_MEMBERS.filter((m) => m.circle === circle);
   const chats = MOCK_CHATS.filter((c) => c.circle === circle);
   const posts = MOCK_POSTS.filter((p) => p.circle === circle);
   const events = MOCK_EVENTS.filter((e) => e.circle === circle);
@@ -451,12 +643,17 @@ function CircleCardBody({ circle, onMockAction }: { circle: CircleId; onMockActi
 
   return (
     <div>
-      {/* Mitglieder-Stapel + Gruppen-Anruf (Ton/Video) */}
+      {/* Mitglieder-Stapel (echt) + Gruppen-Anruf (Ton/Video, Vorschau) */}
       <div className="flex items-center gap-3 px-4 py-3">
         <span className="flex -space-x-2" aria-hidden="true">
           {members.slice(0, 5).map((m) => (
-            <InitialBubble key={m.name} name={m.name} tone={`${m.tone} ring-2 ring-surface`} size="sm" />
+            <PersonAvatar key={m.id} entry={m} size="sm" ring />
           ))}
+          {members.length > 5 && (
+            <span className="w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0 bg-surface-2 text-fg-muted ring-2 ring-surface">
+              +{members.length - 5}
+            </span>
+          )}
         </span>
         <span className="flex-1" />
         <button
@@ -477,17 +674,31 @@ function CircleCardBody({ circle, onMockAction }: { circle: CircleId; onMockActi
         </button>
       </div>
 
-      {/* Gruppen-Chats */}
+      {/* Mitglieder — echt: aus den Kontakt-Kategorien, Zuordnung per Tipp. */}
+      <CardSection icon={UsersRound} title={t("kreis.membersHeading")}>
+        {members.length === 0 ? (
+          <p className="text-xs text-fg-muted py-1">{t("kreis.emptyCircle")}</p>
+        ) : (
+          <div className="space-y-1">
+            {members.map((m) => (
+              <MemberRow key={m.id} entry={m} onOpen={() => onOpenMember(m)} />
+            ))}
+          </div>
+        )}
+        <DashedAddButton onClick={onOpenAssign} label={t("kreis.assignMember")} />
+      </CardSection>
+
+      {/* Gruppen-Chats (Vorschau) */}
       <CardSection icon={MessageCircle} title={t("kreis.chatsHeading")}>
         <div className="space-y-1">
           {chats.map((chat) => (
             <ChatRow key={chat.id} chat={chat} onOpen={onMockAction} />
           ))}
         </div>
-        <CreateGroupButton onClick={onMockAction} />
+        <DashedAddButton onClick={onMockAction} label={t("kreis.createGroup")} />
       </CardSection>
 
-      {/* Termine */}
+      {/* Termine (Vorschau) */}
       <CardSection icon={CalendarDays} title={t("kreis.eventsHeading")} onAdd={onMockAction} addLabel={t("kreis.addEvent")}>
         <div className="space-y-1">
           {events.map((e) => (
@@ -496,7 +707,7 @@ function CircleCardBody({ circle, onMockAction }: { circle: CircleId; onMockActi
         </div>
       </CardSection>
 
-      {/* Aufgaben */}
+      {/* Aufgaben (Vorschau) */}
       <CardSection icon={ListChecks} title={t("kreis.tasksHeading")} onAdd={onMockAction} addLabel={t("kreis.addTask")}>
         <div className="space-y-1">
           {tasks.map((tk) => (
@@ -505,7 +716,7 @@ function CircleCardBody({ circle, onMockAction }: { circle: CircleId; onMockActi
         </div>
       </CardSection>
 
-      {/* Listen */}
+      {/* Listen (Vorschau) */}
       <CardSection icon={ShoppingCart} title={t("kreis.listsHeading")} onAdd={onMockAction} addLabel={t("kreis.addList")}>
         <div className="space-y-1">
           {lists.map((l) => (
@@ -514,7 +725,7 @@ function CircleCardBody({ circle, onMockAction }: { circle: CircleId; onMockActi
         </div>
       </CardSection>
 
-      {/* Momente (privater Feed) */}
+      {/* Momente (privater Feed, Vorschau) */}
       <CardSection icon={Heart} title={t("kreis.momentsHeading")}>
         <div className="grid grid-cols-2 gap-2">
           {posts.map((post) => (
@@ -555,7 +766,7 @@ function CardSection({
             type="button"
             onClick={onAdd}
             aria-label={addLabel}
-            className="w-8 h-8 -my-1 flex items-center justify-center rounded-full text-blue-400 hover:text-blue-300 hover:bg-white/5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+            className="w-8 h-8 -my-1 flex items-center justify-center rounded-full text-accent hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
             <Plus size={18} aria-hidden="true" />
           </button>
@@ -566,7 +777,44 @@ function CardSection({
   );
 }
 
-/** Initialen-Blase als Avatar-Platzhalter (Mock — echte Avatare kämen später). */
+/** Avatar einer echten Person: Profilbild, sonst Initialen-Blase mit festem Palette-Ton. */
+function PersonAvatar({ entry, size = "md", ring = false }: { entry: MenschenEntry; size?: "sm" | "md"; ring?: boolean }) {
+  const cls = size === "sm" ? "w-6 h-6 text-[10px]" : "w-9 h-9 text-sm";
+  const ringCls = ring ? " ring-2 ring-surface" : "";
+  if (entry.avatar) {
+    return (
+      <img
+        src={entry.avatar}
+        alt=""
+        aria-hidden="true"
+        className={`${cls}${ringCls} rounded-full object-cover shrink-0`}
+      />
+    );
+  }
+  return (
+    <span aria-hidden="true" className={`${cls}${ringCls} rounded-full flex items-center justify-center font-bold shrink-0 ${toneForId(entry.id)}`}>
+      {entry.name.charAt(0).toUpperCase()}
+    </span>
+  );
+}
+
+/** Mitglieder-Zeile (echt): Avatar + Name, Tipp öffnet die Kreis-Zuordnung. */
+function MemberRow({ entry, onOpen }: { entry: MenschenEntry; onOpen: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-label={t("kreis.memberRowAria", { name: entry.name })}
+      className="w-full flex items-center gap-3 py-2 min-h-[44px] text-start rounded-lg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+    >
+      <PersonAvatar entry={entry} />
+      <span className="flex-1 min-w-0 text-sm font-medium text-fg truncate">{entry.name}</span>
+    </button>
+  );
+}
+
+/** Initialen-Blase für Vorschau-Namen (Beispiel-Daten ohne echten Kontakt). */
 function InitialBubble({ name, tone, size = "md" }: { name: string; tone: string; size?: "sm" | "md" }) {
   const cls = size === "sm" ? "w-6 h-6 text-[10px]" : "w-9 h-9 text-sm";
   return (
@@ -586,7 +834,7 @@ function AssigneeTag({ assignee }: { assignee: Assignee }) {
       </span>
     );
   }
-  // Ton aus Kreis-Mitgliedern oder Kindern auflösen (Kinder wie Max stehen
+  // Ton aus Beispiel-Mitgliedern oder Kindern auflösen (Kinder wie Max stehen
   // nicht in MOCK_MEMBERS, tragen ihren Ton aber selbst).
   const tone =
     MOCK_MEMBERS.find((m) => m.name === assignee)?.tone ??
@@ -607,13 +855,13 @@ function ChatRow({ chat, onOpen }: { chat: MockChat; onOpen: () => void }) {
     <button
       type="button"
       onClick={onOpen}
-      className="w-full flex items-center gap-3 py-2 min-h-[44px] text-start rounded-lg hover:bg-white/5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+      className="w-full flex items-center gap-3 py-2 min-h-[44px] text-start rounded-lg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
       aria-label={t("kreis.openChatAria", { name: chat.name, count: chat.unread })}
     >
       <InitialBubble name={chat.name} tone={member.tone} />
       <span className="flex-1 min-w-0">
-        <span className="block text-sm font-semibold text-white truncate">{chat.name}</span>
-        <span className="block text-xs text-gray-400 truncate">{chat.last}</span>
+        <span className="block text-sm font-semibold text-fg truncate">{chat.name}</span>
+        <span className="block text-xs text-fg-muted truncate">{chat.last}</span>
       </span>
       {chat.unread > 0 && (
         <span aria-hidden="true" className="min-w-[22px] h-[22px] px-1.5 flex items-center justify-center bg-accent text-accent-fg text-xs font-bold rounded-full shrink-0">
@@ -630,12 +878,12 @@ function EventRow({ event, onOpen }: { event: EventEntry; onOpen: () => void }) 
     <button
       type="button"
       onClick={onOpen}
-      className="w-full flex items-center gap-3 py-2 min-h-[44px] text-start rounded-lg hover:bg-white/5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+      className="w-full flex items-center gap-3 py-2 min-h-[44px] text-start rounded-lg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
       aria-label={t("kreis.openEventAria", { title: event.title })}
     >
       <span className="flex-1 min-w-0">
-        <span className="block text-sm font-medium text-white truncate">{event.title}</span>
-        <span className="block text-xs text-gray-400">{event.when}</span>
+        <span className="block text-sm font-medium text-fg truncate">{event.title}</span>
+        <span className="block text-xs text-fg-muted">{event.when}</span>
       </span>
       <AssigneeTag assignee={event.assignee} />
     </button>
@@ -648,15 +896,15 @@ function TaskRow({ task, onOpen }: { task: TaskEntry; onOpen: () => void }) {
     <button
       type="button"
       onClick={onOpen}
-      className="w-full flex items-center gap-3 py-2 min-h-[44px] text-start rounded-lg hover:bg-white/5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+      className="w-full flex items-center gap-3 py-2 min-h-[44px] text-start rounded-lg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
       aria-label={t("kreis.openTaskAria", { title: task.title })}
     >
       {task.done ? (
-        <CheckCircle2 size={18} className="text-green-400 shrink-0" aria-hidden="true" />
+        <CheckCircle2 size={18} className="text-icon-green shrink-0" aria-hidden="true" />
       ) : (
-        <Circle size={18} className="text-gray-500 shrink-0" aria-hidden="true" />
+        <Circle size={18} className="text-fg-muted shrink-0" aria-hidden="true" />
       )}
-      <span className={`flex-1 min-w-0 text-sm truncate ${task.done ? "text-gray-500 line-through" : "text-white"}`}>
+      <span className={`flex-1 min-w-0 text-sm truncate ${task.done ? "text-fg-muted line-through" : "text-fg"}`}>
         {task.title}
       </span>
       <AssigneeTag assignee={task.assignee} />
@@ -670,14 +918,14 @@ function ListRow({ list, onOpen }: { list: ListEntry; onOpen: () => void }) {
     <button
       type="button"
       onClick={onOpen}
-      className="w-full flex items-center gap-3 py-2 min-h-[44px] text-start rounded-lg hover:bg-white/5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+      className="w-full flex items-center gap-3 py-2 min-h-[44px] text-start rounded-lg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
       aria-label={t("kreis.openListAria", { name: list.name })}
     >
       <span className="w-9 h-9 rounded-lg flex items-center justify-center bg-surface-2 text-fg-muted shrink-0" aria-hidden="true">
         <ShoppingCart size={16} />
       </span>
-      <span className="flex-1 min-w-0 text-sm font-medium text-white truncate">{list.name}</span>
-      <span className="text-xs text-gray-400 shrink-0">{t("kreis.listItems", { count: list.itemCount })}</span>
+      <span className="flex-1 min-w-0 text-sm font-medium text-fg truncate">{list.name}</span>
+      <span className="text-xs text-fg-muted shrink-0">{t("kreis.listItems", { count: list.itemCount })}</span>
     </button>
   );
 }
@@ -689,9 +937,9 @@ function PostTile({ post, onOpen }: { post: PostEntry; onOpen: () => void }) {
       type="button"
       onClick={onOpen}
       aria-label={t("kreis.openPostAria", { author: post.author })}
-      className="text-start rounded-2xl overflow-hidden bg-surface-2 border border-line hover:bg-white/5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+      className="text-start rounded-2xl overflow-hidden bg-surface-2 border border-line hover:bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
     >
-      <span className="relative aspect-video bg-gray-800/80 flex items-center justify-center">
+      <span className="relative aspect-video bg-surface flex items-center justify-center">
         <span className="text-4xl" aria-hidden="true">{post.media?.emoji ?? "💬"}</span>
         {post.media?.kind === "short" && (
           <span aria-hidden="true" className="absolute top-2 end-2 w-8 h-8 rounded-full bg-black/50 flex items-center justify-center">
@@ -701,28 +949,27 @@ function PostTile({ post, onOpen }: { post: PostEntry; onOpen: () => void }) {
       </span>
       <span className="block p-2.5">
         <span className="flex items-center justify-between gap-2">
-          <span className="text-xs font-semibold text-white truncate">{post.author}</span>
-          <span className="flex items-center gap-1 text-[10px] text-gray-400 shrink-0">
+          <span className="text-xs font-semibold text-fg truncate">{post.author}</span>
+          <span className="flex items-center gap-1 text-[10px] text-fg-muted shrink-0">
             <Heart size={11} aria-hidden="true" /> {post.hearts}
           </span>
         </span>
-        <span className="block text-[11px] text-gray-400 truncate">{post.text}</span>
+        <span className="block text-[11px] text-fg-muted truncate">{post.text}</span>
       </span>
     </button>
   );
 }
 
-/** „+ Gruppe erstellen" — Anlege-Muster 0.4 (gestrichelte Karte, blaues Plus). */
-function CreateGroupButton({ onClick }: { onClick: () => void }) {
-  const { t } = useTranslation();
+/** „+ hinzufügen"-Knopf — Anlege-Muster 0.4 (gestrichelte Karte, Akzent-Plus). */
+function DashedAddButton({ onClick, label }: { onClick: () => void; label: string }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      aria-label={t("kreis.createGroup")}
-      className="mt-2 w-full flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] rounded-2xl border border-dashed border-gray-700 text-sm font-semibold text-blue-400 hover:text-blue-300 hover:border-gray-600 hover:bg-gray-800/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+      aria-label={label}
+      className="mt-2 w-full flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] rounded-2xl border border-dashed border-line text-sm font-semibold text-accent hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
     >
-      <Plus size={18} aria-hidden="true" /> {t("kreis.createGroup")}
+      <Plus size={18} aria-hidden="true" /> {label}
     </button>
   );
 }
