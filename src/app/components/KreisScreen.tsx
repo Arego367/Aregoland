@@ -25,6 +25,7 @@ import SectionTile from "./SectionTile";
 import NoticeBox from "./NoticeBox";
 import RadioCardGroup from "./RadioCardGroup";
 import ActionRow from "./ActionRow";
+import NewGroupModal from "./NewGroupModal";
 import { AdaptiveSheet, DialogTitle } from "./ui/AppDialog";
 import { showAppToast } from "@/app/lib/app-toast";
 import { loadMenschenEntries, type MenschenEntry } from "@/app/lib/menschen";
@@ -34,8 +35,16 @@ import {
   setContactCategories,
   type CircleId,
 } from "@/app/lib/contact-categories";
+import {
+  GROUP_CIRCLES_EVENT,
+  loadGroupCircles,
+  setGroupCircle,
+} from "@/app/lib/group-circles";
 import { buildPersonIndex } from "@/app/lib/person-identity";
 import { loadContacts } from "@/app/auth/contacts";
+import { loadPersistedChats, type PersistedChat } from "@/app/lib/chats";
+import { isChildLocked } from "@/app/lib/child-lock";
+import type { UserIdentity } from "@/app/auth/identity";
 
 /**
  * Kreis — privater Raum für Familie & enge Freunde (Variante B „Kreis-Karten").
@@ -55,14 +64,6 @@ interface MockMember {
   circle: CircleId;
   /** Palette-Soft-Ton für die Initialen-Blase (Icon-Palette 0.1.2). */
   tone: string;
-}
-
-interface MockChat {
-  id: string;
-  name: string;
-  circle: CircleId;
-  last: string;
-  unread: number;
 }
 
 /* Basis-Einträge ohne Kreis-Bezug — gleiche Zeilen-Bausteine für Kreis-Karten
@@ -147,13 +148,6 @@ const MOCK_MEMBERS: MockMember[] = [
   { name: "Clara", circle: "friends", tone: "bg-icon-indigo-soft text-icon-indigo" },
   { name: "Jonas", circle: "friends", tone: "bg-icon-amber-soft text-icon-amber" },
   { name: "Mia", circle: "friends", tone: "bg-icon-pink-soft text-icon-pink" },
-];
-
-const MOCK_CHATS: MockChat[] = [
-  { id: "c1", name: "Familien-Chat", circle: "family", last: "Papa: Bin um 6 zu Hause", unread: 3 },
-  { id: "c2", name: "Wochenend-Planung", circle: "family", last: "Oma Ute: Sonntag gibt es Kuchen!", unread: 1 },
-  { id: "c3", name: "Fußball-Truppe", circle: "friends", last: "Jonas: Training fällt heute aus", unread: 0 },
-  { id: "c4", name: "Klassenfahrt", circle: "friends", last: "Clara: Denkt an die Zettel!", unread: 2 },
 ];
 
 const MOCK_POSTS: MockPost[] = [
@@ -242,9 +236,15 @@ interface KreisScreenProps {
   onOpenQRCode: () => void;
   onOpenSettings: () => void;
   onOpenHelp?: () => void;
+  /** Eingeloggte Identität — ohne sie gibt es keine Gruppen-Erstellung. */
+  identity: UserIdentity | null;
+  /** Öffnet den echten Gruppen-Chat (App-Level `openChat`). */
+  onOpenGroupChat: (chat: PersistedChat) => void;
+  /** Nach dem Anlegen: P2P-Einladung + Chat öffnen (gleicher Pfad wie in Menschen). */
+  onGroupCreated: (groupId: string) => void;
 }
 
-export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp }: KreisScreenProps) {
+export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, identity, onOpenGroupChat, onGroupCreated }: KreisScreenProps) {
   const { t } = useTranslation();
   // Familie zuerst offen, Freunde + Kinder zu — zeigt beides: Überblick (zu) + Details (auf).
   const [open, setOpen] = useState<Record<CircleId, boolean>>({ family: true, friends: false });
@@ -257,15 +257,20 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     entries: loadMenschenEntries(),
     personIndex: buildPersonIndex(),
     contactIds: new Set(loadContacts().map((c) => c.deviceId)),
+    groupChats: loadPersistedChats().filter((c) => c.isGroup),
+    groupCircles: loadGroupCircles(),
+    childLocked: isChildLocked(),
   });
   const [snapshot, setSnapshot] = useState(loadSnapshot);
   const { personIndex, contactIds } = snapshot;
   useEffect(() => {
     const refresh = () => setSnapshot(loadSnapshot());
     window.addEventListener(CONTACT_CATEGORIES_EVENT, refresh);
+    window.addEventListener(GROUP_CIRCLES_EVENT, refresh);
     window.addEventListener("aregoland-contacts-changed", refresh);
     return () => {
       window.removeEventListener(CONTACT_CATEGORIES_EVENT, refresh);
+      window.removeEventListener(GROUP_CIRCLES_EVENT, refresh);
       window.removeEventListener("aregoland-contacts-changed", refresh);
     };
   }, []);
@@ -286,6 +291,22 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     for (const c of CIRCLE_IDS) map[c].sort((a, b) => a.name.localeCompare(b.name));
     return map;
   }, [persons]);
+
+  // Gruppen-Chats je Kreis (echte People-Groups mit lokaler Kreis-Zuordnung).
+  const groupsByCircle = useMemo(() => {
+    const map: Record<CircleId, PersistedChat[]> = { family: [], friends: [] };
+    for (const chat of snapshot.groupChats) {
+      const circle = snapshot.groupCircles[chat.id];
+      if (circle && map[circle]) map[circle].push(chat);
+    }
+    for (const c of CIRCLE_IDS) map[c].sort((a, b) => b.sortKey - a.sortKey);
+    return map;
+  }, [snapshot]);
+
+  // Gruppen-Erstellung: nur eingeloggt und ohne aktive Kind-Sperre (gleiche
+  // Regel wie der Menschen-Einstieg).
+  const canCreateGroup = identity !== null && !snapshot.childLocked;
+  const [createCircle, setCreateCircle] = useState<CircleId | null>(null);
 
   const isContactPerson = useCallback(
     (e: MenschenEntry) =>
@@ -347,12 +368,13 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
 
           {CIRCLE_IDS.map((circle) => {
             const members = membersByCircle[circle];
+            const groups = groupsByCircle[circle];
             return (
               <CollapsibleSection
                 key={circle}
                 variant="card"
                 title={circleLabel(circle)}
-                subtitle={t("kreis.memberCount", { count: members.length })}
+                subtitle={`${t("kreis.memberCount", { count: members.length })} · ${t("kreis.groupCount", { count: groups.length })}`}
                 leading={<SectionTile icon={UsersRound} tone={circle === "family" ? "pink" : "teal"} />}
                 isOpen={open[circle]}
                 onToggle={() => setOpen((s) => ({ ...s, [circle]: !s[circle] }))}
@@ -360,8 +382,11 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 <CircleCardBody
                   circle={circle}
                   members={members}
+                  groups={groups}
                   onOpenMember={(entry) => setMemberSheet({ entry, circle })}
                   onOpenAssign={() => setAssignCircle(circle)}
+                  onOpenGroupChat={onOpenGroupChat}
+                  onCreateGroup={canCreateGroup ? () => setCreateCircle(circle) : undefined}
                   onMockAction={mockAction}
                 />
               </CollapsibleSection>
@@ -433,7 +458,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         onClose={() => setAssignCircle(null)}
         ariaLabel={assignCircle ? t("kreis.assignSheetTitle", { circle: circleLabel(assignCircle) }) : undefined}
       >
-        {assignCircle && (
+        {assignCircle !== null && (
           <div className="space-y-3">
             <DialogTitle className="text-base font-bold text-fg">
               {t("kreis.assignSheetTitle", { circle: circleLabel(assignCircle) })}
@@ -467,6 +492,25 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           </div>
         )}
       </AdaptiveSheet>
+
+      {/* „+ Gruppe erstellen" aus der Kreis-Karte — Kreis-Mitglieder vorausgewählt.
+          Nach dem Anlegen wird die Gruppe dem Karten-Kreis zugeordnet; announce +
+          Chat-Öffnen laufen über denselben App-Pfad wie in Menschen. */}
+      {identity && createCircle !== null && (
+        <NewGroupModal
+          open
+          identity={identity}
+          initialMemberIds={membersByCircle[createCircle].flatMap((m) =>
+            personIndex.devicesOf(m.id).map((d) => d.deviceId).filter((id) => contactIds.has(id)),
+          )}
+          onClose={() => setCreateCircle(null)}
+          onCreated={(groupId) => {
+            setGroupCircle(groupId, createCircle);
+            setCreateCircle(null);
+            onGroupCreated(groupId);
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -620,22 +664,28 @@ function ChildCard({ child, onMockAction }: { child: MockChild; onMockAction: ()
   );
 }
 
-/** Inhalt einer aufgeklappten Kreis-Karte: Mitglieder (echt) + die Vorschau-Bereiche. */
+/** Inhalt einer aufgeklappten Kreis-Karte: Mitglieder + Gruppen (echt), Rest Vorschau. */
 function CircleCardBody({
   circle,
   members,
+  groups,
   onOpenMember,
   onOpenAssign,
+  onOpenGroupChat,
+  onCreateGroup,
   onMockAction,
 }: {
   circle: CircleId;
   members: MenschenEntry[];
+  groups: PersistedChat[];
   onOpenMember: (entry: MenschenEntry) => void;
   onOpenAssign: () => void;
+  onOpenGroupChat: (chat: PersistedChat) => void;
+  /** undefined = Anlegen gesperrt (keine Identität / Kind-Sperre) → Knopf ausgeblendet. */
+  onCreateGroup?: () => void;
   onMockAction: () => void;
 }) {
   const { t } = useTranslation();
-  const chats = MOCK_CHATS.filter((c) => c.circle === circle);
   const posts = MOCK_POSTS.filter((p) => p.circle === circle);
   const events = MOCK_EVENTS.filter((e) => e.circle === circle);
   const tasks = MOCK_TASKS.filter((tk) => tk.circle === circle);
@@ -688,14 +738,18 @@ function CircleCardBody({
         <DashedAddButton onClick={onOpenAssign} label={t("kreis.assignMember")} />
       </CardSection>
 
-      {/* Gruppen-Chats (Vorschau) */}
+      {/* Gruppen-Chats — echt: dem Kreis zugeordnete Gruppen, Tap öffnet den Chat. */}
       <CardSection icon={MessageCircle} title={t("kreis.chatsHeading")}>
-        <div className="space-y-1">
-          {chats.map((chat) => (
-            <ChatRow key={chat.id} chat={chat} onOpen={onMockAction} />
-          ))}
-        </div>
-        <DashedAddButton onClick={onMockAction} label={t("kreis.createGroup")} />
+        {groups.length === 0 ? (
+          <p className="text-xs text-fg-muted py-1">{t("kreis.chatsEmpty")}</p>
+        ) : (
+          <div className="space-y-1">
+            {groups.map((chat) => (
+              <GroupChatRow key={chat.id} chat={chat} onOpen={() => onOpenGroupChat(chat)} />
+            ))}
+          </div>
+        )}
+        {onCreateGroup && <DashedAddButton onClick={onCreateGroup} label={t("kreis.createGroup")} />}
       </CardSection>
 
       {/* Termine (Vorschau) */}
@@ -848,24 +902,28 @@ function AssigneeTag({ assignee }: { assignee: Assignee }) {
   );
 }
 
-function ChatRow({ chat, onOpen }: { chat: MockChat; onOpen: () => void }) {
+/** Gruppen-Chat-Zeile (echt): Avatar/Initialen, Name, letzte Nachricht, Ungelesen-Zähler. */
+function GroupChatRow({ chat, onOpen }: { chat: PersistedChat; onOpen: () => void }) {
   const { t } = useTranslation();
-  const member = MOCK_MEMBERS.find((m) => m.circle === chat.circle) ?? MOCK_MEMBERS[0];
   return (
     <button
       type="button"
       onClick={onOpen}
       className="w-full flex items-center gap-3 py-2 min-h-[44px] text-start rounded-lg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-      aria-label={t("kreis.openChatAria", { name: chat.name, count: chat.unread })}
+      aria-label={t("kreis.openChatAria", { name: chat.name, count: chat.unreadCount })}
     >
-      <InitialBubble name={chat.name} tone={member.tone} />
+      {chat.avatarUrl ? (
+        <img src={chat.avatarUrl} alt="" aria-hidden="true" className="w-9 h-9 rounded-full object-cover shrink-0" />
+      ) : (
+        <InitialBubble name={chat.name} tone={toneForId(chat.id)} />
+      )}
       <span className="flex-1 min-w-0">
         <span className="block text-sm font-semibold text-fg truncate">{chat.name}</span>
-        <span className="block text-xs text-fg-muted truncate">{chat.last}</span>
+        {chat.lastMessage && <span className="block text-xs text-fg-muted truncate">{chat.lastMessage}</span>}
       </span>
-      {chat.unread > 0 && (
+      {chat.unreadCount > 0 && (
         <span aria-hidden="true" className="min-w-[22px] h-[22px] px-1.5 flex items-center justify-center bg-accent text-accent-fg text-xs font-bold rounded-full shrink-0">
-          {chat.unread}
+          {chat.unreadCount}
         </span>
       )}
     </button>

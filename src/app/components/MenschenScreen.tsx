@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Phone, Video, PhoneMissed, MessageSquare, Users, BellOff, X,
-  Search, UserPlus, Ban, Check, UsersRound, Lock,
+  Search, UserPlus, Ban, UsersRound, Lock,
 } from "lucide-react";
 import AppHeader from "./AppHeader";
 import Button from "./Button";
+import NewGroupModal from "./NewGroupModal";
 import CrisisHelpCard from "./CrisisHelpCard";
 import { isCrisisQuery } from "@/app/lib/crisis-help";
 import { AddContactScreen } from "./AddContactScreen";
@@ -16,17 +17,12 @@ import { getRoomFloatingSettings, loadHiddenCallingMemberIds } from "@/app/lib/m
 import { loadHiddenCallingGroupIds } from "@/app/lib/menschen-groups";
 import { searchMenschen, totalHits, type MessageHit, type CallHit } from "@/app/lib/menschen-search";
 import { loadContacts, blockContact, type StoredContact } from "@/app/auth/contacts";
-import { resolveSenderDisplayName } from "@/app/lib/app-helpers";
 import {
   type MenschenTab,
   DEFAULT_TAB_ID,
   loadTabs, loadActiveTabId, saveActiveTabId,
   entryMatchesFilter, sortByMode,
 } from "@/app/lib/menschen-tabs";
-import {
-  createGroup, type GroupMember,
-} from "@/app/lib/menschen-group-members";
-import { savePersistedChat } from "@/app/lib/chats";
 import { AdaptiveSheet, DialogTitle } from "@/app/components/ui/AppDialog";
 import NoticeBox from "@/app/components/NoticeBox";
 import { listSoftBlocks, formatBlockExpiry, type SoftBlock } from "@/app/lib/soft-blocks";
@@ -907,155 +903,6 @@ function CallHitRow({ hit, query, t, onOpenCallContact }: {
         </div>
       </div>
     </li>
-  );
-}
-
-// ── 1188: Neue-Gruppe-Modal ─────────────────────────────────────────────────
-
-/**
- * 541a: Mitglieder-Kandidaten für die „Neue Gruppe"-Auswahl. Quelle sind die
- * echten Kontakte, aber der Anzeigename wird über den kanonischen Resolver
- * aufgelöst (`resolveSenderDisplayName`) — so erscheint nie die rohe Geräte-ID
- * (439k), sondern Name → geteiltes Profil → AL-ID → Platzhalter „Unbekannt".
- */
-function loadGroupCandidates(): { deviceId: string; displayName: string }[] {
-  return loadContacts().map((c) => ({
-    deviceId: c.deviceId,
-    displayName: resolveSenderDisplayName(c.deviceId),
-  }));
-}
-
-function NewGroupModal({
-  open, identity, onClose, onCreated,
-}: {
-  open: boolean;
-  identity: UserIdentity;
-  onClose: () => void;
-  onCreated: (groupId: string) => void;
-}) {
-  const { t } = useTranslation();
-  const nameInputId = useId();
-  const [name, setName] = useState("");
-  const [picked, setPicked] = useState<Set<string>>(() => new Set());
-  const [contacts, setContacts] = useState(() => loadGroupCandidates());
-
-  useEffect(() => {
-    if (open) {
-      setName("");
-      setPicked(new Set());
-      setContacts(loadGroupCandidates());
-    }
-  }, [open]);
-
-  const togglePick = (deviceId: string) => {
-    setPicked((prev) => {
-      const next = new Set(prev);
-      if (next.has(deviceId)) next.delete(deviceId);
-      else next.add(deviceId);
-      return next;
-    });
-  };
-
-  const handleCreate = () => {
-    const trimmedName = name.trim();
-    if (!trimmedName) return;
-    const memberContacts = contacts.filter((c) => picked.has(c.deviceId));
-    const owner: GroupMember = {
-      deviceId: identity.deviceId,
-      displayName: identity.displayName,
-      role: "owner",
-    };
-    const members: GroupMember[] = memberContacts.map((c) => ({
-      deviceId: c.deviceId,
-      displayName: c.displayName,
-      role: "member",
-    }));
-    const meta = createGroup({ name: trimmedName, owner, members });
-    // PersistedChat-Eintrag anlegen.
-    savePersistedChat({
-      id: meta.id,
-      name: meta.name,
-      avatarUrl: meta.avatar ?? "",
-      isGroup: true,
-      lastMessage: "",
-      roomId: meta.id,
-      time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-      sortKey: Date.now(),
-      unreadCount: 0,
-    });
-    onCreated(meta.id);
-  };
-
-  return (
-    <AdaptiveSheet
-      open={open}
-      onClose={onClose}
-      size="lg"
-      padding="none"
-      className="flex flex-col overflow-hidden"
-      ariaLabel={t("menschen.newGroup.title") as string}
-    >
-      <header className="px-4 py-3 flex items-center justify-between border-b border-gray-800">
-        <DialogTitle className="text-base font-bold text-white">{t("menschen.newGroup.title")}</DialogTitle>
-        <Button variant="ghost" size="icon" onClick={onClose} className="text-gray-400" aria-label={t("common.close")}>
-          <X size={20} aria-hidden="true" />
-        </Button>
-      </header>
-      <div className="px-4 py-3 border-b border-gray-800">
-        <label htmlFor={nameInputId} className="text-xs font-semibold text-gray-400 uppercase tracking-wider">
-          {t("menschen.newGroup.nameLabel")}
-        </label>
-        <input aria-label={t("menschen.newGroup.namePlaceholder")}
-          id={nameInputId}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder={t("menschen.newGroup.namePlaceholder")}
-          maxLength={40}
-          autoFocus
-          className="mt-1 w-full px-3 py-2 text-sm bg-gray-800 border border-gray-700 focus:border-blue-500 outline-none rounded-xl text-white"
-        />
-      </div>
-      <div className="px-4 py-2 border-b border-gray-800">
-        <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider">
-          {t("menschen.newGroup.membersLabel", { n: picked.size })}
-        </p>
-      </div>
-      <ul className="flex-1 overflow-y-auto divide-y divide-gray-800/60">
-        {contacts.length === 0 && (
-          <li className="px-4 py-8 text-center text-sm text-gray-500">
-            {t("menschen.newGroup.noContacts")}
-          </li>
-        )}
-        {contacts.map((c) => {
-          const isPicked = picked.has(c.deviceId);
-          return (
-            <li key={c.deviceId}>
-              <button
-                onClick={() => togglePick(c.deviceId)}
-                aria-pressed={isPicked}
-                className="w-full min-h-[44px] px-4 py-3 flex items-center gap-3 hover:bg-gray-800/60 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-              >
-                <div className="shrink-0 w-10 h-10 rounded-full overflow-hidden bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center">
-                  <span className="text-xs font-bold text-white select-none">{getInitials(c.displayName)}</span>
-                </div>
-                <p className="text-sm font-medium text-white truncate flex-1">{c.displayName}</p>
-                <span className={`shrink-0 w-5 h-5 rounded-md border-2 ${isPicked ? "bg-blue-600 border-blue-600" : "border-gray-600"} flex items-center justify-center transition-colors`}>
-                  {isPicked && <Check size={12} className="text-white" aria-hidden="true" />}
-                </span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-      <footer className="px-4 py-3 border-t border-gray-800 flex gap-2">
-        <Button variant="secondary" onClick={onClose} className="flex-1">
-          {t("common.cancel")}
-        </Button>
-        <Button onClick={handleCreate} disabled={!name.trim()} className="flex-1">
-          {t("menschen.newGroup.create")}
-        </Button>
-      </footer>
-    </AdaptiveSheet>
   );
 }
 

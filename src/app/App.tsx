@@ -98,6 +98,7 @@ import { wipeCloudMasterKey } from "@/app/lib/cloud-crypto";
 import { initCalendarSync } from "@/app/lib/calendar-sync";
 import { initTasksSync } from "@/app/lib/tasks-sync";
 import { initContactCategoriesSync, removeContactCategories } from "@/app/lib/contact-categories";
+import { initGroupCirclesSync } from "@/app/lib/group-circles";
 import { initCloudFileSync } from "@/app/lib/cloud-file-sync";
 import { initCloudIndexSync } from "@/app/lib/cloud-index-sync";
 import { initWorldSync } from "@/app/lib/world-sync";
@@ -753,7 +754,7 @@ export default function App() {
 
       // Multi-Device-Sync starten (1070 Sub b) — verteilt Kontakte/Blocklist P2P
       // an alle anderen verknüpften Geräte unter demselben EUDI-Hash.
-      startDeviceSync().then(() => { initContactSync(); initContactCategoriesSync(); initCalendarSync(); initTasksSync(); initCloudFileSync(); initCloudIndexSync(); initWorldSync(); initChildProfileSync(); initGuardianAuditSync(); initOwnProfileSync(); initAccountDevices(); initAccountKeySync(); initChatMirrorSync(); initCloudAccessSync(); initCloudFolderSecretSync(); initSettingsSync(); initNestPlacementSync(); initSyncEngine(); initCloudBackupManifest(); initCloudBackupScheduler(); initCallRingSync(); startNestByteTransport(); startNestSyncBridge(); }).catch(() => {});
+      startDeviceSync().then(() => { initContactSync(); initContactCategoriesSync(); initGroupCirclesSync(); initCalendarSync(); initTasksSync(); initCloudFileSync(); initCloudIndexSync(); initWorldSync(); initChildProfileSync(); initGuardianAuditSync(); initOwnProfileSync(); initAccountDevices(); initAccountKeySync(); initChatMirrorSync(); initCloudAccessSync(); initCloudFolderSecretSync(); initSettingsSync(); initNestPlacementSync(); initSyncEngine(); initCloudBackupManifest(); initCloudBackupScheduler(); initCallRingSync(); startNestByteTransport(); startNestSyncBridge(); }).catch(() => {});
       ensureWorldSeeded();
 
       // Auth passiert jetzt per WebSocket-Handshake, nicht per HTTP
@@ -1316,6 +1317,22 @@ export default function App() {
     };
     await dispatchGroupEvent(me, evt, recipients);
   }, [identity, dispatchGroupEvent]);
+
+  // Gemeinsamer Nach-dem-Anlegen-Pfad für beide Gruppen-Einstiege (Menschen +
+  // Kreis): Mitglieder P2P einladen, dann direkt in den Gruppen-Chat.
+  const handleGroupCreated = (groupId: string) => {
+    void announceNewGroup(groupId);
+    const persisted = loadPersistedChats().find((c) => c.id === groupId);
+    if (persisted) {
+      openChat(groupId, {
+        id: persisted.id,
+        name: persisted.name,
+        avatarUrl: persisted.avatarUrl,
+        isGroup: true,
+        roomId: persisted.roomId,
+      });
+    }
+  };
 
   // 1021s: Tap-Handler für Such-Treffer aus der Menschen-Suche
   const handleSearchOpenChatAtMessage = (entryId: string, messageId: string) => {
@@ -2083,20 +2100,7 @@ export default function App() {
           entriesVersion={chatListVersion + contactsVersion}
           identity={identity}
           onContactAdded={() => { setContactsVersion((v) => v + 1); setChatListVersion((v) => v + 1); }}
-          onCreateGroup={(groupId) => {
-            // 541a: ausgewählte Mitglieder P2P einladen.
-            void announceNewGroup(groupId);
-            const persisted = loadPersistedChats().find((c) => c.id === groupId);
-            if (persisted) {
-              openChat(groupId, {
-                id: persisted.id,
-                name: persisted.name,
-                avatarUrl: persisted.avatarUrl,
-                isGroup: true,
-                roomId: persisted.roomId,
-              });
-            }
-          }}
+          onCreateGroup={handleGroupCreated}
         />
       )}
       {currentScreen === "groupProfile" && groupProfileData && identity && (
@@ -2288,6 +2292,17 @@ export default function App() {
           onOpenQRCode={() => navigateTo("qrcode")}
           onOpenSettings={() => navigateTo("settings")}
           onOpenHelp={openHelp}
+          identity={identity}
+          onOpenGroupChat={(chat) =>
+            openChat(chat.id, {
+              id: chat.id,
+              name: chat.name,
+              avatarUrl: chat.avatarUrl,
+              isGroup: true,
+              roomId: chat.roomId,
+            })
+          }
+          onGroupCreated={handleGroupCreated}
         />
       )}
       {/* Tagebuch — Prototyp mit Beispiel-Daten (privates Tagebuch, nur zum Anschauen). */}

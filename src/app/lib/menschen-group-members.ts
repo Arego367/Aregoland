@@ -15,6 +15,7 @@
  * Mitglieder- und Metadaten-Schicht.
  */
 import { removeGroupEventPendingForGroup } from "@/app/lib/group-event-pending";
+import { removeGroupCircle } from "@/app/lib/group-circles";
 
 export type GroupMemberRole = "owner" | "admin" | "member";
 
@@ -257,4 +258,6 @@ export function leaveGroup(groupId: string): void {
   // eigene `left`-Event wird erst NACH dem Sende-Versuch eingereiht (also nach
   // diesem Aufräumen) und bleibt damit erhalten.
   removeGroupEventPendingForGroup(groupId);
+  // Kreis-Zuordnung der Gruppe mit räumen (inkl. Sync an die eigenen Geräte).
+  removeGroupCircle(groupId);
 }
