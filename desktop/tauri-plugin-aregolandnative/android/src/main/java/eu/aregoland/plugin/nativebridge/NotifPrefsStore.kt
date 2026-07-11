@@ -24,9 +24,15 @@ object NotifPrefsStore {
     private const val KEY_MESSAGES = "messages"
     private const val KEY_CALLS = "calls"
     private const val KEY_SOUNDS = "sounds"
+    // 746 (B5): Per-Typ-Schalter für die Hintergrund-Anzeige der neuen Weck-Typen.
+    private const val KEY_CONTACT = "contact"
+    private const val KEY_CALENDAR = "calendar"
+    private const val KEY_TASK = "task"
+    private const val KEY_LIST = "list"
     private const val TAG = "AregoNotifPrefs"
 
-    /** JSON-Objekt { push, messages, calls, sounds } aus der WebView speichern. */
+    /** JSON-Objekt { push, messages, calls, sounds, contact, calendar, task, list }
+     *  aus der WebView speichern (fehlende Felder → Default an). */
     fun save(ctx: Context, prefsJson: String?) {
         if (prefsJson.isNullOrBlank()) return
         try {
@@ -36,6 +42,10 @@ object NotifPrefsStore {
                 .putBoolean(KEY_MESSAGES, o.optBoolean(KEY_MESSAGES, true))
                 .putBoolean(KEY_CALLS, o.optBoolean(KEY_CALLS, true))
                 .putBoolean(KEY_SOUNDS, o.optBoolean(KEY_SOUNDS, true))
+                .putBoolean(KEY_CONTACT, o.optBoolean(KEY_CONTACT, true))
+                .putBoolean(KEY_CALENDAR, o.optBoolean(KEY_CALENDAR, true))
+                .putBoolean(KEY_TASK, o.optBoolean(KEY_TASK, true))
+                .putBoolean(KEY_LIST, o.optBoolean(KEY_LIST, true))
                 .apply()
         } catch (t: Throwable) {
             Log.w(TAG, "save failed", t)
@@ -56,4 +66,18 @@ object NotifPrefsStore {
 
     /** Sollen Benachrichtigungstöne abgespielt werden? */
     fun soundsEnabled(ctx: Context): Boolean = flag(ctx, KEY_SOUNDS)
+
+    /**
+     * 746 (B5): Per-Typ-Schalter für einen Weck-Typ (kind). Nachricht/Datei hängen
+     * am Nachrichten-Schalter; contact/calendar/task/list an ihrem eigenen; alles
+     * andere (guardian/reminder) nur am Master. Default an.
+     */
+    fun typeEnabled(ctx: Context, kind: String?): Boolean = when (kind) {
+        "message", "file" -> messagesEnabled(ctx)
+        "contact" -> flag(ctx, KEY_CONTACT)
+        "calendar" -> flag(ctx, KEY_CALENDAR)
+        "task" -> flag(ctx, KEY_TASK)
+        "list" -> flag(ctx, KEY_LIST)
+        else -> true
+    }
 }

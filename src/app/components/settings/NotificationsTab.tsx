@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Bell, ListChecks, Moon, MessageSquare, ShieldAlert, PhoneCall } from "lucide-react";
+import { Bell, BellRing, ListChecks, Moon, MessageSquare, ShieldAlert, PhoneCall } from "lucide-react";
 import { isChildAccount } from "@/app/lib/child-lock";
 import {
   hasTauriAndroidShell,
@@ -95,9 +95,9 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
   }, [notif.calls]);
   // 510l: Struktur A — vier aufklappbare Karten, nur eine gleichzeitig offen.
   const [openSection, setOpenSection] = useState<
-    "basics" | "triggers" | "content" | "quiet" | null
+    "basics" | "types" | "triggers" | "content" | "quiet" | null
   >(null);
-  const toggleSection = (key: "basics" | "triggers" | "content" | "quiet") =>
+  const toggleSection = (key: "basics" | "types" | "triggers" | "content" | "quiet") =>
     setOpenSection((cur) => (cur === key ? null : key));
   // 459h (Aras): Das Hochstellen der Chat-Vorschau (Absender/Inhalt zeigen, läuft
   // über Google) ist ein Opt-in NUR für FSK-18-verifizierte Konten. Alle anderen
@@ -163,6 +163,14 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
     { key: "messages", label: t("settings.notifMessages"), desc: t("settings.notifMessagesDesc") },
     { key: "calls", label: t("settings.notifCalls"), desc: t("settings.notifCallsDesc") },
     { key: "sounds", label: t("settings.notifSounds"), desc: t("settings.notifSoundsDesc") },
+  ];
+
+  // 746 (B5): Per-Typ-Schalter für die Hintergrund-Anzeige der neuen Weck-Typen.
+  const typeItems: { key: keyof NotifSettings; label: string; desc: string }[] = [
+    { key: "contact", label: t("settings.notifTypeContact"), desc: t("settings.notifTypeContactDesc") },
+    { key: "calendar", label: t("settings.notifTypeCalendar"), desc: t("settings.notifTypeCalendarDesc") },
+    { key: "task", label: t("settings.notifTypeTask"), desc: t("settings.notifTypeTaskDesc") },
+    { key: "list", label: t("settings.notifTypeList"), desc: t("settings.notifTypeListDesc") },
   ];
 
   const triggerItems: { key: PushTriggerKey; label: string; desc: string }[] = [
@@ -244,6 +252,31 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
                   </div>
                 </NoticeBox>
               )}
+            </div>
+          </CollapsibleSection>
+
+          {/* 746 (B5): Per-Typ-Schalter — steuert, ob bei geschlossener App eine
+                Benachrichtigung für Kontakt-Anfragen / Termine / Aufgaben / Listen
+                erscheint. Gesperrt, wenn der Master-Schalter aus ist. */}
+          <CollapsibleSection
+            variant="card"
+            title={t("settings.notifTypesTitle")}
+            leading={<SectionTile icon={BellRing} tone="teal" />}
+            isOpen={openSection === "types"}
+            onToggle={() => toggleSection("types")}
+          >
+            <div className={`p-3 space-y-3 ${masterOn ? "" : "opacity-60"}`}>
+              <p className="text-xs text-fg-muted">{t("settings.notifTypesDesc")}</p>
+              {typeItems.map(({ key, label, desc }) => (
+                <SettingRow
+                  key={key}
+                  title={label}
+                  description={desc}
+                  checked={notif[key]}
+                  onChange={() => toggleNotif(key)}
+                  disabled={!masterOn}
+                />
+              ))}
             </div>
           </CollapsibleSection>
 

@@ -31,12 +31,16 @@ import { PUSH_TRIGGER_KEYS, savePushTriggerSettings, type PushTriggerSettings } 
 
 export { isChildAccount };
 
-/** Alle Benachrichtigungen aus (Master + Sub-Schalter). */
+/** Alle Benachrichtigungen aus (Master + Sub-Schalter + Per-Typ). */
 export const SAFE_CHILD_NOTIF: NotifSettings = {
   push: false,
   messages: false,
   calls: false,
   sounds: false,
+  contact: false,
+  calendar: false,
+  task: false,
+  list: false,
 };
 
 /** Benachrichtigungs-Inhalt maximal sparsam: kein Anrufer-Name, keine Vorschau. */

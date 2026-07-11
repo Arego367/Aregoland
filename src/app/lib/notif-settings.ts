@@ -28,6 +28,12 @@ export interface NotifSettings {
   calls: boolean;
   /** Benachrichtigungstöne abspielen (Nachrichten still, wenn aus). */
   sounds: boolean;
+  /** 746 (B5): Per-Typ-Schalter für die Hintergrund-Anzeige (Weck-Meldung bei
+   *  geschlossener App). Default je an; hängen zusätzlich am Master `push`. */
+  contact: boolean;
+  calendar: boolean;
+  task: boolean;
+  list: boolean;
 }
 
 export const NOTIF_SETTINGS_KEY = "aregoland_notifications";
@@ -37,6 +43,10 @@ export const NOTIF_SETTINGS_DEFAULTS: NotifSettings = {
   messages: true,
   calls: true,
   sounds: true,
+  contact: true,
+  calendar: true,
+  task: true,
+  list: true,
 };
 
 /**

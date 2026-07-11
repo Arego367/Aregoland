@@ -166,11 +166,10 @@ class AregolandFcmService : FirebaseMessagingService() {
             && NotifPrefsStore.pushEnabled(applicationContext)
             && !QuietHoursStore.isQuietNow(applicationContext)
         ) {
-            // Nachrichten/Dateien hängen zusätzlich am Nachrichten-Schalter; die
-            // übrigen Typen (Termin/Aufgabe/Liste/Kontakt/Familie/Erinnerung) nur am
-            // Master-Push-Schalter.
-            val isMessage = kind == "message" || kind == "file"
-            if (!isMessage || NotifPrefsStore.messagesEnabled(applicationContext)) {
+            // Per-Typ-Schalter (746 B5): Nachricht/Datei am Nachrichten-Schalter,
+            // Kontakt/Termin/Aufgabe/Liste an ihrem eigenen; Familie/Erinnerung nur
+            // am Master. Default je an.
+            if (NotifPrefsStore.typeEnabled(applicationContext, kind)) {
                 WakeupNotifier.show(
                     applicationContext, kind,
                     NotifPrefsStore.soundsEnabled(applicationContext),

@@ -195,13 +195,36 @@ async function isQuietNow(): Promise<boolean> {
 // Typ abgeschaltet, zeigt er deshalb eine STILLE, generische Meldung statt der
 // Anruf-/Nachrichten-Variante. Inhaltsfrei — nur vier Wahr/Falsch-Werte.
 
-interface NotifPrefsLite { push: boolean; messages: boolean; calls: boolean; sounds: boolean }
+interface NotifPrefsLite {
+  push: boolean; messages: boolean; calls: boolean; sounds: boolean;
+  // 746 (B5): Per-Typ-Schalter für die Hintergrund-Anzeige.
+  contact: boolean; calendar: boolean; task: boolean; list: boolean;
+}
 
 const NP_DB_NAME = "aregoland_notif_prefs";
 const NP_STORE = "prefs";
 const NP_KEY = "current";
 
-const NP_DEFAULTS: NotifPrefsLite = { push: true, messages: true, calls: true, sounds: true };
+const NP_DEFAULTS: NotifPrefsLite = {
+  push: true, messages: true, calls: true, sounds: true,
+  contact: true, calendar: true, task: true, list: true,
+};
+
+/**
+ * 746 (B5): Ist der Per-Typ-Schalter für diesen Weck-Typ an? Nachricht/Datei am
+ * Nachrichten-Schalter; contact/calendar/task/list an ihrem eigenen; alles andere
+ * (guardian) nur am Master.
+ */
+function notifTypeOn(p: NotifPrefsLite, kind: string | undefined): boolean {
+  switch (kind) {
+    case "message": case "file": return p.messages;
+    case "contact": return p.contact;
+    case "calendar": return p.calendar;
+    case "task": return p.task;
+    case "list": return p.list;
+    default: return true;
+  }
+}
 
 function openNpDB(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -338,6 +361,10 @@ self.addEventListener("message", (event) => {
         messages: parsed.messages !== false,
         calls: parsed.calls !== false,
         sounds: parsed.sounds !== false,
+        contact: parsed.contact !== false,
+        calendar: parsed.calendar !== false,
+        task: parsed.task !== false,
+        list: parsed.list !== false,
       }));
     } catch {
       /* ungültige Nutzlast — ignorieren */
@@ -537,21 +564,33 @@ self.addEventListener("push", (event) => {
       // fällige Erinnerung die Nachrichten-Meldung (`firedReminders === 0`-Gate).
       const typedBody = wakeupKindBody(data.kind);
       if (typedBody) {
-        const isMessage = data.kind === "message" || data.kind === "file";
-        // 446f/448aj: Master-Schalter + Ruhezeit. Nachricht/Datei zusätzlich am
-        // Nachrichten-Schalter; alle Typen an Push/Töne/Ruhezeit. userVisibleOnly
-        // verlangt eine Notification — bei „aus" still zeigen statt verschlucken.
+        // 446f/448aj/746: Master + Per-Typ-Schalter (B5) + Ruhezeit. Ist der Typ
+        // (oder Push) aus, den Typ NICHT verraten — eine stille, NEUTRALE Meldung
+        // zeigen (userVisibleOnly verlangt eine Notification, verschlucken geht
+        // nicht). Sonst die Typ-Meldung; still bei Ruhezeit/Töne-aus.
         const prefs = await loadNotifPrefs();
-        const quiet = await isQuietNow();
-        const muted = quiet || !prefs.push || (isMessage && !prefs.messages) || !prefs.sounds;
-        await self.registration.showNotification("Aregoland", {
-          body: typedBody,
-          icon: "/favicon.ico",
-          badge: "/pwa-192x192.png",
-          tag: typeof data.kind === "string" ? data.kind : "wakeup",
-          silent: muted,
-          data: { type: data.kind },
-        });
+        const typeOn = prefs.push && notifTypeOn(prefs, data.kind);
+        if (!typeOn) {
+          await self.registration.showNotification("Aregoland", {
+            body: "Es liegt etwas für dich an.",
+            icon: "/favicon.ico",
+            badge: "/pwa-192x192.png",
+            tag: "wakeup",
+            silent: true,
+            data: { type: "wakeup" },
+          });
+        } else {
+          const quiet = await isQuietNow();
+          const muted = quiet || !prefs.sounds;
+          await self.registration.showNotification("Aregoland", {
+            body: typedBody,
+            icon: "/favicon.ico",
+            badge: "/pwa-192x192.png",
+            tag: typeof data.kind === "string" ? data.kind : "wakeup",
+            silent: muted,
+            data: { type: data.kind },
+          });
+        }
       } else if (firedReminders === 0) {
         // Reiner Wakeup ohne Typ (und keine Erinnerung gefeuert): generischer
         // Wecktext, damit userVisibleOnly erfüllt ist. Feuerte schon eine
