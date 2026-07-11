@@ -41,6 +41,7 @@ import {
 } from "@/app/auth/identity";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
 import { resolveGuardianTargets } from "@/app/lib/signal/guardian-targets";
+import { pruneTombstonedKnownDevices } from "@/app/lib/contact-tombstone-prune";
 import { isDeviceId } from "@/app/auth/crypto";
 import { wipeLocalAccount } from "@/app/auth/account-deletion";
 import { setDeviceTrust } from "@/app/auth/device-trust";
@@ -1816,6 +1817,17 @@ export default function App() {
     for (const id of familyIds) {
       void resolveGuardianTargets(identity.deviceId, signingKey, id, identity.publicKeyJwk);
     }
+  }, [identity]);
+
+  // Support #79/#64: getombstonete (gelöschte) Verwalter-/Kontakt-Geräte beim
+  // Start restlos verwerfen statt ewig falten. Der Server hält ein aus dem Konto
+  // gefallenes Alt-Gerät bewusst als AL-ID-Geschwister im Verbund (Alt-Client-
+  // Faltung) — ein WIRKLICH gelöschtes (Tombstone → /whoami 410) räumt der Client
+  // hier selbst weg, sonst bleibt der Verwalter beim Kind doppelt sichtbar.
+  // Best-effort, einmal je Sitzung; Kind wird nie ohne Verwalter zurückgelassen.
+  useEffect(() => {
+    if (!identity) return;
+    void pruneTombstonedKnownDevices(identity.deviceId);
   }, [identity]);
 
   // 685: Wurde dieses Gerät gerade zurückgesetzt, weil es aus dem Konto
