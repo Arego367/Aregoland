@@ -228,6 +228,8 @@ export default function App() {
   // im Alltag. CalendarScreen reicht das an DayView durch; dort wird die passende
   // Bubble auf-geklappt, gescrollt und der Kommentar hervorgehoben.
   const [alltagDeepLink, setAlltagDeepLink] = useState<{ containerId: string; messageId: string } | null>(null);
+  // Kreis → „+ Termin": vorbelegte Eingeladene für die Termin-Maske im Kalender.
+  const [calendarInviteePreset, setCalendarInviteePreset] = useState<string[] | null>(null);
 
   // Eingehender Anruf wenn Chat nicht offen
   const [incomingCall, setIncomingCall] = useState<IncomingCallInfo | null>(null);
@@ -2212,6 +2214,8 @@ export default function App() {
           onOpenHelp={openHelp}
           miniChatDeepLink={alltagDeepLink}
           onMiniChatDeepLinkConsumed={() => setAlltagDeepLink(null)}
+          inviteePreset={calendarInviteePreset}
+          onInviteePresetConsumed={() => setCalendarInviteePreset(null)}
           onOpenContainerChat={(peerId) => {
             const persisted = loadPersistedChats().find((c) => c.id === peerId);
             if (persisted) {
@@ -2302,6 +2306,11 @@ export default function App() {
             })
           }
           onGroupCreated={handleGroupCreated}
+          onOpenCalendar={() => setCurrentScreen("calendar")}
+          onCreateCircleEvent={(inviteeIds) => {
+            setCalendarInviteePreset(inviteeIds.length ? inviteeIds : null);
+            setCurrentScreen("calendar");
+          }}
         />
       )}
       {/* Tagebuch — Prototyp mit Beispiel-Daten (privates Tagebuch, nur zum Anschauen). */}

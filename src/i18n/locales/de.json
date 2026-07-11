@@ -199,7 +199,7 @@
   },
   "kreis": {
     "title": "Kreis",
-    "mockNotice": "Mitglieder, Kreis-Zuordnung und Gruppen-Chats sind echt. Die übrigen Bereiche (Termine, Aufgaben, Listen, Momente, Kinder, Anruf) zeigen noch Beispiel-Daten — sie werden Stück für Stück echt.",
+    "mockNotice": "Mitglieder, Kreis-Zuordnung, Gruppen-Chats und Termine sind echt. Die übrigen Bereiche (Aufgaben, Listen, Momente, Kinder, Anruf) zeigen noch Beispiel-Daten — sie werden Stück für Stück echt.",
     "prototypeToast": "Nur zum Anschauen — dieser Knopf tut noch nichts.",
     "circleFamily": "Familie",
     "circleFriends": "Freunde",
@@ -209,6 +209,9 @@
     "groupCount_other": "{{count}} Gruppen",
     "chatsEmpty": "Noch keine Gruppe in diesem Kreis.",
     "unassignedTitle": "Ohne Kreis",
+    "eventsEmpty": "Noch keine Termine im Kreis. Lege mit „+\" einen an — die Kreis-Mitglieder sind gleich eingeladen.",
+    "moreEvents_one": "+1 weiterer Termin — im Kalender ansehen",
+    "moreEvents_other": "+{{count}} weitere Termine — im Kalender ansehen",
     "groupSheetHint": "In welchen Kreis gehört diese Gruppe?",
     "groupRemoveTitle": "Aus dem Kreis nehmen",
     "groupRemoveHint": "Die Gruppe bleibt erhalten und rückt unter „Ohne Kreis\".",

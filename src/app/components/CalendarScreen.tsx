@@ -1122,6 +1122,12 @@ interface CalendarScreenProps {
    * den `spaceDeepLink` und schaltet auf den Räume-Screen.
    */
   onOpenSpaceTasks?: (spaceId: string) => void;
+  /**
+   * Kreis → „+ Termin": öffnet beim Mount direkt die Termin-Maske mit diesen
+   * Kontakt-IDs als vorbelegten Eingeladenen (einmalig, danach consumed).
+   */
+  inviteePreset?: string[] | null;
+  onInviteePresetConsumed?: () => void;
 }
 
 export default function CalendarScreen({
@@ -1134,6 +1140,8 @@ export default function CalendarScreen({
   onMiniChatDeepLinkConsumed,
   onOpenContainerChat,
   onOpenSpaceTasks,
+  inviteePreset = null,
+  onInviteePresetConsumed,
 }: CalendarScreenProps) {
   const { t, i18n } = useTranslation();
   const [events, setEvents] = useState<CalendarEvent[]>(loadEvents);
@@ -1187,6 +1195,8 @@ export default function CalendarScreen({
   // `selectedDate`), damit ein aus einem anderen Tag heraus erstellter Termin
   // gleich auf diesem Tag liegt statt auf heute.
   const [formDefaultDate, setFormDefaultDate] = useState<string | undefined>(undefined);
+  // Kreis → „+ Termin": vorbelegte Eingeladene der Termin-Maske (Kontakt-IDs).
+  const [formDefaultInvitees, setFormDefaultInvitees] = useState<string[] | undefined>(undefined);
   const [detailEvent, setDetailEvent] = useState<CalendarEvent | null>(null);
   // Klick-Datum der Instanz (bei wiederkehrenden Terminen) — bleibt mit detailEvent/editingEvent gepaart.
   const [detailInstanceDate, setDetailInstanceDate] = useState<string | null>(null);
@@ -1727,7 +1737,7 @@ export default function CalendarScreen({
   // Zwischenschritt — Plus-/Stift-Einstieg öffnete den add-only
   // EventManagerSheet, in dem man nochmal „+ Termin hinzufügen" tippen musste —
   // ist damit weg. Kind bleibt beim Vorschlag-Form (wie der Frei-Slot-Klick).
-  const openNewEventForm = () => {
+  const openNewEventForm = (presetInviteeIds?: string[]) => {
     // Forgejo #56 — der aktuell angezeigte Tag wird vorbelegt, nicht heute.
     const displayDay =
       view === "alltag" ? alltagDay
@@ -1743,8 +1753,20 @@ export default function CalendarScreen({
     setEditingInstanceDate(null);
     setFormDefaultStartTime(undefined);
     setFormDefaultDate(displayDay);
+    setFormDefaultInvitees(presetInviteeIds?.length ? presetInviteeIds : undefined);
     setShowForm(true);
   };
+
+  // Kreis → „+ Termin": beim Mount mit Preset direkt die Termin-Maske öffnen,
+  // Kreis-Mitglieder als Eingeladene vorbelegt. Kind-Konten laufen über den
+  // Vorschlags-Zweig von openNewEventForm (ohne Vorbelegung).
+  useEffect(() => {
+    if (inviteePreset && inviteePreset.length > 0) {
+      openNewEventForm(inviteePreset);
+      onInviteePresetConsumed?.();
+    }
+    // Bewusst nur beim Mount — das Preset wird beim Navigieren gesetzt.
+  }, []);
 
   // ── Forgejo #53: Aufgabe/Liste direkt anlegen ─────────────────────────────
   // Öffnen die Erstellungs-Maske DIREKT — der frühere Umweg über den add-only
@@ -3130,8 +3152,9 @@ export default function CalendarScreen({
             instanceDate={editingInstanceDate}
             defaultDate={formDefaultDate ?? toDateStr(selectedDate)}
             defaultStartTime={formDefaultStartTime}
+            defaultInviteeIds={formDefaultInvitees}
             onSave={addOrUpdateEvent}
-            onClose={() => { setShowForm(false); setEditingEvent(null); setEditingInstanceDate(null); setFormDefaultStartTime(undefined); setFormDefaultDate(undefined); setDuplicating(false); }}
+            onClose={() => { setShowForm(false); setEditingEvent(null); setEditingInstanceDate(null); setFormDefaultStartTime(undefined); setFormDefaultDate(undefined); setFormDefaultInvitees(undefined); setDuplicating(false); }}
             timeBlocks={timeBlocks}
             onUpdateTimeBlocks={(blocks) => persistTimeBlocks(blocks)}
           />
@@ -4175,12 +4198,14 @@ function SectionPill({
 // ── Event Form Modal ─────────────────────────────────────────────────────────
 
 function EventFormModal({
-  initial, instanceDate, defaultDate, defaultStartTime, onSave, onClose, timeBlocks, onUpdateTimeBlocks, isDuplicate,
+  initial, instanceDate, defaultDate, defaultStartTime, defaultInviteeIds, onSave, onClose, timeBlocks, onUpdateTimeBlocks, isDuplicate,
 }: {
   initial: CalendarEvent | null;
   instanceDate?: string | null;
   defaultDate: string;
   defaultStartTime?: string;
+  /** Vorbelegte Eingeladene beim NEU-Anlegen (z.B. Kreis-Mitglieder) — abwählbar. */
+  defaultInviteeIds?: string[];
   onSave: (ev: CalendarEvent, opts?: { scope?: RecurrenceScope; instanceDate?: string; originalMasterId?: string }) => void;
   onClose: () => void;
   timeBlocks?: TimeBlock[];
@@ -4290,7 +4315,7 @@ function EventFormModal({
   // Invitees
   const contacts = useMemo(() => loadContacts(), []);
   const [selectedInvitees, setSelectedInvitees] = useState<string[]>(
-    initial?.invitees?.map((i) => i.deviceId) ?? []
+    initial?.invitees?.map((i) => i.deviceId) ?? defaultInviteeIds ?? []
   );
   const [showInviteePicker, setShowInviteePicker] = useState(false);
 
