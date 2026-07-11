@@ -1123,11 +1123,11 @@ interface CalendarScreenProps {
    */
   onOpenSpaceTasks?: (spaceId: string) => void;
   /**
-   * Kreis → „+ Termin": öffnet beim Mount direkt die Termin-Maske mit diesen
-   * Kontakt-IDs als vorbelegten Eingeladenen (einmalig, danach consumed).
+   * Kreis → „+ Termin/Aufgabe/Liste": öffnet beim Mount direkt die passende
+   * Anlege-Maske mit den Kreis-Mitgliedern vorbelegt (einmalig, danach consumed).
    */
-  inviteePreset?: string[] | null;
-  onInviteePresetConsumed?: () => void;
+  circleCreatePreset?: { kind: "event" | "task" | "list"; memberIds: string[] } | null;
+  onCircleCreatePresetConsumed?: () => void;
 }
 
 export default function CalendarScreen({
@@ -1140,8 +1140,8 @@ export default function CalendarScreen({
   onMiniChatDeepLinkConsumed,
   onOpenContainerChat,
   onOpenSpaceTasks,
-  inviteePreset = null,
-  onInviteePresetConsumed,
+  circleCreatePreset = null,
+  onCircleCreatePresetConsumed,
 }: CalendarScreenProps) {
   const { t, i18n } = useTranslation();
   const [events, setEvents] = useState<CalendarEvent[]>(loadEvents);
@@ -1183,6 +1183,8 @@ export default function CalendarScreen({
   // analog Termin). Beim Öffnen frisch geladene Listen/Tasks/Kontakte für die
   // Editor-Props.
   const [showNewTask, setShowNewTask] = useState(false);
+  // Kreis → „+ Aufgabe": vorbelegte Mitglieder des Aufgaben-Editors (Kontakt-IDs).
+  const [taskDefaultMembers, setTaskDefaultMembers] = useState<string[] | undefined>(undefined);
   const [showNewList, setShowNewList] = useState(false);
   const [editingEvent, setEditingEvent] = useState<CalendarEvent | null>(null);
   // Termin duplizieren: `editingEvent` ist eine vorausgefüllte Kopie mit frischer
@@ -1757,13 +1759,14 @@ export default function CalendarScreen({
     setShowForm(true);
   };
 
-  // Kreis → „+ Termin": beim Mount mit Preset direkt die Termin-Maske öffnen,
-  // Kreis-Mitglieder als Eingeladene vorbelegt. Kind-Konten laufen über den
-  // Vorschlags-Zweig von openNewEventForm (ohne Vorbelegung).
+  // Kreis → „+ Termin/Aufgabe/Liste": beim Mount mit Preset direkt die passende
+  // Anlege-Maske öffnen, Kreis-Mitglieder vorbelegt. Kind-Konten laufen beim
+  // Termin über den Vorschlags-Zweig von openNewEventForm (ohne Vorbelegung).
   useEffect(() => {
-    if (inviteePreset && inviteePreset.length > 0) {
-      openNewEventForm(inviteePreset);
-      onInviteePresetConsumed?.();
+    if (circleCreatePreset && circleCreatePreset.memberIds.length > 0) {
+      if (circleCreatePreset.kind === "event") openNewEventForm(circleCreatePreset.memberIds);
+      else if (circleCreatePreset.kind === "task") openNewTaskForm(circleCreatePreset.memberIds);
+      onCircleCreatePresetConsumed?.();
     }
     // Bewusst nur beim Mount — das Preset wird beim Navigieren gesetzt.
   }, []);
@@ -1773,7 +1776,10 @@ export default function CalendarScreen({
   // Manager-Sheet („+ Aufgabe/Liste hinzufügen" nochmal tippen) ist weg, analog
   // zu Termin. Aufgaben/Listen haben keinen Kind-Vorschlag-Dialog (nur Termine),
   // daher keine Kind-Sonderbehandlung.
-  const openNewTaskForm = () => setShowNewTask(true);
+  const openNewTaskForm = (presetMemberIds?: string[]) => {
+    setTaskDefaultMembers(presetMemberIds?.length ? presetMemberIds : undefined);
+    setShowNewTask(true);
+  };
   const openNewListForm = () => setShowNewList(true);
 
   // Erstellt eine neue Aufgabe aus dem Editor-Patch inkl. Mitglieder-Vererbung
@@ -3177,12 +3183,13 @@ export default function CalendarScreen({
           <TaskEditorModal
             initial={null}
             defaultDueDate={defaultDue}
+            defaultInvitedMemberIds={taskDefaultMembers}
             lists={lists}
             myDeviceId={myDeviceId}
             contacts={contacts}
             allTasks={allTasks}
-            onSave={(patch) => { handleCreateTask(patch); setShowNewTask(false); }}
-            onClose={() => setShowNewTask(false)}
+            onSave={(patch) => { handleCreateTask(patch); setShowNewTask(false); setTaskDefaultMembers(undefined); }}
+            onClose={() => { setShowNewTask(false); setTaskDefaultMembers(undefined); }}
           />
         );
       })()}

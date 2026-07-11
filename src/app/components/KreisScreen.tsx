@@ -49,6 +49,8 @@ import type { UserIdentity } from "@/app/auth/identity";
 import { loadCalendarEvents } from "@/app/lib/calendar-events-store";
 import { loadInvitations } from "@/app/lib/calendar-invitations";
 import { expandRecurrence } from "@/app/lib/rrule";
+import { loadTasks } from "@/app/lib/tasks";
+import type { Task } from "@/app/types";
 
 /**
  * Kreis — privater Raum für Familie & enge Freunde (Variante B „Kreis-Karten").
@@ -109,15 +111,22 @@ interface CircleEventItem {
     | { kind: "person"; name: string; anchorId: string; extra: number };
 }
 
+/** Geteilte Kreis-Aufgabe (echt) mit Beteiligten-Zusammenfassung. */
+interface CircleTaskItem {
+  key: string;
+  title: string;
+  done: boolean;
+  dueDate: string;
+  tag:
+    | { kind: "all" }
+    | { kind: "person"; name: string; anchorId: string; extra: number };
+}
+
 interface TaskEntry {
   id: string;
   title: string;
   assignee: Assignee;
   done: boolean;
-}
-
-interface MockTask extends TaskEntry {
-  circle: CircleId;
 }
 
 interface ListEntry {
@@ -167,12 +176,6 @@ const MOCK_POSTS: MockPost[] = [
   { id: "p3", author: "Mama", circle: "family", when: "gestern", text: "Unser Ausflug an den See.", media: { kind: "photo", emoji: "🏞️" }, hearts: 8 },
   { id: "p2", author: "Ben", circle: "friends", when: "vor 3 Std", text: "Neuer Trick im Skatepark!", media: { kind: "short", emoji: "🛹" }, hearts: 4 },
   { id: "p4", author: "Mia", circle: "friends", when: "gestern", text: "Wer hat Lust auf Kino am Freitag?", hearts: 3 },
-];
-
-const MOCK_TASKS: MockTask[] = [
-  { id: "t1", title: "Zimmer aufräumen", circle: "family", assignee: "Lena", done: false },
-  { id: "t2", title: "Getränke besorgen", circle: "family", assignee: "Papa", done: true },
-  { id: "t3", title: "Tickets kaufen", circle: "friends", assignee: "Jonas", done: false },
 ];
 
 const MOCK_LISTS: MockList[] = [
@@ -251,9 +254,11 @@ interface KreisScreenProps {
   onOpenCalendar: () => void;
   /** „+ Termin" im Kreis: Kalender öffnen + Termin-Maske mit diesen Eingeladenen vorbelegen. */
   onCreateCircleEvent: (inviteeIds: string[]) => void;
+  /** „+ Aufgabe" im Kreis: Kalender öffnen + Aufgaben-Editor mit diesen Mitgliedern vorbelegen. */
+  onCreateCircleTask: (memberIds: string[]) => void;
 }
 
-export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, identity, onOpenGroupChat, onGroupCreated, onOpenCalendar, onCreateCircleEvent }: KreisScreenProps) {
+export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, identity, onOpenGroupChat, onGroupCreated, onOpenCalendar, onCreateCircleEvent, onCreateCircleTask }: KreisScreenProps) {
   const { t } = useTranslation();
   // Familie zuerst offen, Freunde + Kinder zu — zeigt beides: Überblick (zu) + Details (auf).
   const [open, setOpen] = useState<Record<CircleId, boolean>>({ family: true, friends: false });
@@ -271,6 +276,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     childLocked: isChildLocked(),
     events: loadCalendarEvents(),
     invitations: loadInvitations(),
+    tasks: loadTasks(),
   });
   const [snapshot, setSnapshot] = useState(loadSnapshot);
   const { personIndex, contactIds } = snapshot;
@@ -281,12 +287,14 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     window.addEventListener("aregoland-contacts-changed", refresh);
     window.addEventListener("aregoland-calendar-events-changed", refresh);
     window.addEventListener("aregoland-calendar-invitations-changed", refresh);
+    window.addEventListener("aregoland-tasks-changed", refresh);
     return () => {
       window.removeEventListener(CONTACT_CATEGORIES_EVENT, refresh);
       window.removeEventListener(GROUP_CIRCLES_EVENT, refresh);
       window.removeEventListener("aregoland-contacts-changed", refresh);
       window.removeEventListener("aregoland-calendar-events-changed", refresh);
       window.removeEventListener("aregoland-calendar-invitations-changed", refresh);
+      window.removeEventListener("aregoland-tasks-changed", refresh);
     };
   }, []);
 
@@ -397,6 +405,49 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     return map;
   }, [snapshot, membersByCircle, personIndex]);
 
+  // Geteilte Aufgaben je Kreis — Aufgaben aus dem persönlichen Topf, deren
+  // Mitglieder mindestens ein Kreis-Mitglied enthalten (bestehende
+  // Pro-Person-Status-Mechanik, hier nur gefiltert + zusammengefasst).
+  const tasksByCircle = useMemo(() => {
+    const map: Record<CircleId, { items: CircleTaskItem[]; more: number }> = {
+      family: { items: [], more: 0 },
+      friends: { items: [], more: 0 },
+    };
+    for (const circle of CIRCLE_IDS) {
+      const members = membersByCircle[circle];
+      if (!members.length) continue;
+      const memberByDevice = new Map<string, MenschenEntry>();
+      for (const m of members) {
+        for (const d of personIndex.devicesOf(m.id)) memberByDevice.set(d.deviceId, m);
+      }
+      const items: CircleTaskItem[] = [];
+      for (const task of snapshot.tasks) {
+        const memberIds = (task.invitedMembers ?? []).map((m) => m.deviceId);
+        if (!memberIds.some((id) => memberByDevice.has(id))) continue;
+        const covered = members.filter((m) =>
+          personIndex.devicesOf(m.id).some((d) => memberIds.includes(d.deviceId)),
+        );
+        items.push({
+          key: `task-${task.id}`,
+          title: task.title,
+          done: task.status === "done",
+          dueDate: task.dueDate ?? "",
+          tag:
+            covered.length >= members.length
+              ? { kind: "all" }
+              : { kind: "person", name: covered[0]?.name ?? "", anchorId: covered[0]?.id ?? task.id, extra: Math.max(0, covered.length - 1) },
+        });
+      }
+      // Offene zuerst (nach Fälligkeit, ohne Fälligkeit ans Ende), dann erledigte.
+      items.sort((a, b) => {
+        if (a.done !== b.done) return a.done ? 1 : -1;
+        return (a.dueDate || "9999").localeCompare(b.dueDate || "9999");
+      });
+      map[circle] = { items: items.slice(0, 3), more: Math.max(0, items.length - 3) };
+    }
+    return map;
+  }, [snapshot, membersByCircle, personIndex]);
+
   const isContactPerson = useCallback(
     (e: MenschenEntry) =>
       (e.categories?.length ?? 0) > 0 ||
@@ -473,6 +524,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   members={members}
                   groups={groups}
                   events={upcomingByCircle[circle]}
+                  tasks={tasksByCircle[circle]}
                   onOpenMember={(entry) => setMemberSheet({ entry, circle })}
                   onOpenAssign={() => setAssignCircle(circle)}
                   onOpenGroupChat={onOpenGroupChat}
@@ -481,6 +533,13 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   onOpenCalendar={onOpenCalendar}
                   onAddEvent={() =>
                     onCreateCircleEvent(
+                      members
+                        .flatMap((m) => personIndex.devicesOf(m.id).map((d) => d.deviceId))
+                        .filter((id) => contactIds.has(id)),
+                    )
+                  }
+                  onAddTask={() =>
+                    onCreateCircleTask(
                       members
                         .flatMap((m) => personIndex.devicesOf(m.id).map((d) => d.deviceId))
                         .filter((id) => contactIds.has(id)),
@@ -840,6 +899,7 @@ function CircleCardBody({
   members,
   groups,
   events,
+  tasks,
   onOpenMember,
   onOpenAssign,
   onOpenGroupChat,
@@ -847,12 +907,14 @@ function CircleCardBody({
   onCreateGroup,
   onOpenCalendar,
   onAddEvent,
+  onAddTask,
   onMockAction,
 }: {
   circle: CircleId;
   members: MenschenEntry[];
   groups: PersistedChat[];
   events: { items: CircleEventItem[]; more: number };
+  tasks: { items: CircleTaskItem[]; more: number };
   onOpenMember: (entry: MenschenEntry) => void;
   onOpenAssign: () => void;
   onOpenGroupChat: (chat: PersistedChat) => void;
@@ -861,11 +923,11 @@ function CircleCardBody({
   onCreateGroup?: () => void;
   onOpenCalendar: () => void;
   onAddEvent: () => void;
+  onAddTask: () => void;
   onMockAction: () => void;
 }) {
   const { t } = useTranslation();
   const posts = MOCK_POSTS.filter((p) => p.circle === circle);
-  const tasks = MOCK_TASKS.filter((tk) => tk.circle === circle);
   const lists = MOCK_LISTS.filter((l) => l.circle === circle);
 
   return (
@@ -956,13 +1018,26 @@ function CircleCardBody({
         )}
       </CardSection>
 
-      {/* Aufgaben (Vorschau) */}
-      <CardSection icon={ListChecks} title={t("kreis.tasksHeading")} onAdd={onMockAction} addLabel={t("kreis.addTask")}>
-        <div className="space-y-1">
-          {tasks.map((tk) => (
-            <TaskRow key={tk.id} task={tk} onOpen={onMockAction} />
-          ))}
-        </div>
+      {/* Aufgaben — echt: geteilte Aufgaben mit Kreis-Mitgliedern (Pro-Person-Status). */}
+      <CardSection icon={ListChecks} title={t("kreis.tasksHeading")} onAdd={onAddTask} addLabel={t("kreis.addTask")}>
+        {tasks.items.length === 0 ? (
+          <p className="text-xs text-fg-muted py-1">{t("kreis.tasksEmpty")}</p>
+        ) : (
+          <div className="space-y-1">
+            {tasks.items.map((item) => (
+              <CircleTaskRow key={item.key} item={item} onOpen={onOpenCalendar} />
+            ))}
+            {tasks.more > 0 && (
+              <button
+                type="button"
+                onClick={onOpenCalendar}
+                className="w-full py-2 min-h-[44px] text-xs font-semibold text-accent text-start rounded-lg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              >
+                {t("kreis.moreTasks", { count: tasks.more })}
+              </button>
+            )}
+          </div>
+        )}
       </CardSection>
 
       {/* Listen (Vorschau) */}
@@ -1187,6 +1262,41 @@ function EventRow({ event, onOpen }: { event: EventEntry; onOpen: () => void }) 
         <span className="block text-xs text-fg-muted">{event.when}</span>
       </span>
       <AssigneeTag assignee={event.assignee} />
+    </button>
+  );
+}
+
+/** Echte Kreis-Aufgabe: Status-Häkchen, Titel, rechts die Beteiligten. */
+function CircleTaskRow({ item, onOpen }: { item: CircleTaskItem; onOpen: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="w-full flex items-center gap-3 py-2 min-h-[44px] text-start rounded-lg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+      aria-label={t("kreis.openTaskAria", { title: item.title })}
+    >
+      {item.done ? (
+        <CheckCircle2 size={18} className="text-icon-green shrink-0" aria-hidden="true" />
+      ) : (
+        <Circle size={18} className="text-fg-muted shrink-0" aria-hidden="true" />
+      )}
+      <span className={`flex-1 min-w-0 text-sm truncate ${item.done ? "text-fg-muted line-through" : "text-fg"}`}>
+        {item.title}
+      </span>
+      {item.tag.kind === "all" ? (
+        <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-surface-2 text-fg-muted shrink-0">
+          {t("kreis.assignedAll")}
+        </span>
+      ) : (
+        <span className="flex items-center gap-1 shrink-0">
+          <InitialBubble name={item.tag.name} tone={toneForId(item.tag.anchorId)} size="sm" />
+          <span className="text-[11px] text-fg-muted">
+            {item.tag.name}
+            {item.tag.extra > 0 ? ` +${item.tag.extra}` : ""}
+          </span>
+        </span>
+      )}
     </button>
   );
 }

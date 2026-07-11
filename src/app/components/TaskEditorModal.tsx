@@ -65,6 +65,8 @@ interface Props {
   initial: Task | null;
   defaultDueDate?: string;
   defaultListId?: string;
+  /** Vorbelegte Mitglieder beim NEU-Anlegen (z.B. Kreis-Mitglieder) — abwählbar. */
+  defaultInvitedMemberIds?: string[];
   lists: TaskList[];
   /** Eigene deviceId — wird beim Speichern in `invitedMembers` aufgenommen,
    *  damit der Sender selbst eigene Stati pflegen kann (1108d). */
@@ -197,6 +199,7 @@ export default function TaskEditorModal({
   initial,
   defaultDueDate,
   defaultListId,
+  defaultInvitedMemberIds,
   lists,
   myDeviceId,
   contacts,
@@ -234,10 +237,13 @@ export default function TaskEditorModal({
   // Inline-„+ Sub-Aufgabe"-Entwurf (1155b). Leerer String = Eingabe nicht aktiv.
   const [subDraft, setSubDraft] = useState<string>("");
   const [confirmDelete, setConfirmDelete] = useState(false);
-  // Mitglieder-Picker (1108d) — initial befüllt aus invitedMembers (ohne mich).
-  const initialMemberIds = (initial?.invitedMembers ?? [])
-    .filter((m) => m.deviceId !== myDeviceId)
-    .map((m) => m.deviceId);
+  // Mitglieder-Picker (1108d) — initial befüllt aus invitedMembers (ohne mich);
+  // beim Neu-Anlegen greift die optionale Vorbelegung (Kreis-Mitglieder).
+  const initialMemberIds = initial
+    ? (initial.invitedMembers ?? [])
+        .filter((m) => m.deviceId !== myDeviceId)
+        .map((m) => m.deviceId)
+    : (defaultInvitedMemberIds ?? []).filter((id) => id !== myDeviceId);
   const [memberIds, setMemberIds] = useState<string[]>(initialMemberIds);
   const [showMemberPicker, setShowMemberPicker] = useState(false);
   const memberStatus = useMemo(() => {
