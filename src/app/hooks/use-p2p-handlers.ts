@@ -74,6 +74,7 @@ import { deriveRoomId } from "@/app/auth/share";
 import { sendMessageWakeup, clearMessageWakeupThrottle } from "@/app/lib/signal/push-wakeup";
 import { firePushTrigger } from "@/app/lib/push-triggers";
 import { loadTasks, loadTaskLists } from "@/app/lib/tasks";
+import { applyReceivedMoment, applyRemoteMomentRevoke, loadMomentPending, removeMomentPending } from "@/app/lib/moments";
 import { getEffectiveDndForSender } from "@/app/lib/block-dnd";
 import { isChatMuted } from "@/app/lib/chat-mute";
 import { loadUnknownPolicy } from "@/app/lib/menschen-unknown";
@@ -418,7 +419,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // abgewiesen.
         flushDeviceRoster(roomId)
           .catch(() => { /* Roster-Fehler blockiert die Task-Pakete nicht */ })
-          .then(() => flushPendingTasks(roomId));
+          .then(() => flushPendingTasks(roomId))
+          // Momente hängen an derselben Absender-Bindung → ebenfalls HINTER dem Roster.
+          .then(() => flushPendingMoments(roomId));
         flushPending(roomId);
         flushPendingCalendar(roomId);
         flushPendingRoomTasks(roomId);
@@ -546,6 +549,18 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           key = item.taskId;
         }
         if (ok) removeTaskPending(roomId, item.kind, key);
+        else break;
+      }
+    }
+
+    // Momente-Outbox (Kreis) — pro Peer-Room nachreichen
+    async function flushPendingMoments(roomId: string) {
+      const items = loadMomentPending(roomId);
+      for (const item of items) {
+        let ok = false;
+        if (item.kind === 'post') ok = await manager.sendMoment(roomId, item.moment);
+        else ok = await manager.sendMomentRevoke(roomId, item.msg);
+        if (ok) removeMomentPending(roomId, item.momentId, item.kind);
         else break;
       }
     }
@@ -1021,6 +1036,21 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const me = loadIdentity();
       if (!me) return;
       handleTaskInvite(msg, me.deviceId, me.displayName);
+    });
+
+    // Kreis-Momente: Übernahme mit Absender-Bindung (der behauptete Autor muss
+    // konto-gebunden zum Transport-Peer gehören — Prüfung in moments.ts).
+    manager.onMomentPost((roomId, moment) => {
+      const me = loadIdentity();
+      if (!me) return;
+      const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
+      applyReceivedMoment(moment, peerId);
+    });
+    manager.onMomentRevoke((roomId, msg) => {
+      const me = loadIdentity();
+      if (!me) return;
+      const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
+      applyRemoteMomentRevoke(msg, peerId);
     });
 
     // Absender-Bindung: die im Paket behauptete Mitglieds-ID muss KONTO-weit

@@ -2,6 +2,8 @@ import { useEffect } from "react";
 import type { UserIdentity } from "@/app/auth/identity";
 import { getSigningKey } from "@/app/auth/identity";
 import { sendWakeup, type WakeupKind } from "@/app/lib/signal/push-wakeup";
+import { addMomentPending, type Moment } from '@/app/lib/moments';
+import type { MomentRevokeMessage } from '@/app/lib/p2p-manager';
 import { deriveRoomId } from "@/app/auth/share";
 import type { P2PManager } from "@/app/lib/p2p-manager";
 import type { CalendarEvent } from "@/app/types";
@@ -291,6 +293,35 @@ export function useCalendarSyncOutbox(opts: {
       }
     };
 
+    // Kreis-Moment an alle Empfänger-Geräte fächern (Foto chunked im Manager);
+    // offline → Momente-Outbox pro Leitung + inhaltsloser Weck-Ruf.
+    const onSendMoment = async (e: Event) => {
+      const detail = (e as CustomEvent<{ moment: Moment; recipientDeviceIds: string[] }>).detail;
+      if (!detail?.moment || !detail?.recipientDeviceIds) return;
+      for (const peerId of detail.recipientDeviceIds) {
+        if (peerId === myDeviceId) continue;
+        const roomId = deriveRoomId(myDeviceId, peerId);
+        const sent = await manager.sendMoment(roomId, detail.moment);
+        if (!sent) {
+          addMomentPending(roomId, { kind: 'post', momentId: detail.moment.id, moment: detail.moment });
+          wakePeer(peerId, 'task');
+        }
+      }
+    };
+    const onSendMomentRevoke = async (e: Event) => {
+      const detail = (e as CustomEvent<{ msg: MomentRevokeMessage; recipientDeviceIds: string[] }>).detail;
+      if (!detail?.msg || !detail?.recipientDeviceIds) return;
+      for (const peerId of detail.recipientDeviceIds) {
+        if (peerId === myDeviceId) continue;
+        const roomId = deriveRoomId(myDeviceId, peerId);
+        const sent = await manager.sendMomentRevoke(roomId, detail.msg);
+        if (!sent) {
+          addMomentPending(roomId, { kind: 'revoke', momentId: detail.msg.momentId, msg: detail.msg });
+          wakePeer(peerId, 'task');
+        }
+      }
+    };
+
     // Aufgaben-Status-Wechsel an alle Eingeladenen + Sender broadcasten (1108d)
     const onSendTaskStatusUpdate = async (e: Event) => {
       const detail = (e as CustomEvent<{ msg: TaskStatusUpdateMessage; recipientDeviceIds: string[] }>).detail;
@@ -515,6 +546,8 @@ export function useCalendarSyncOutbox(opts: {
     window.addEventListener('aregoland-send-slot-response', onSendSlotResponse);
     window.addEventListener('aregoland-send-event-alternative-proposal', onSendEventAlt);
     window.addEventListener('aregoland-send-task-invite', onSendTaskInvite);
+    window.addEventListener('aregoland-send-moment', onSendMoment);
+    window.addEventListener('aregoland-send-moment-revoke', onSendMomentRevoke);
     window.addEventListener('aregoland-send-task-status-update', onSendTaskStatusUpdate);
     window.addEventListener('aregoland-send-task-invite-revoke', onSendTaskInviteRevoke);
     window.addEventListener('aregoland-send-task-invite-decline', onSendTaskInviteDecline);
@@ -631,6 +664,8 @@ export function useCalendarSyncOutbox(opts: {
       window.removeEventListener('aregoland-send-event-alternative-proposal', onSendEventAlt);
       window.removeEventListener('aregoland-send-slot-response', onSendSlotResponse);
       window.removeEventListener('aregoland-send-task-invite', onSendTaskInvite);
+      window.removeEventListener('aregoland-send-moment', onSendMoment);
+      window.removeEventListener('aregoland-send-moment-revoke', onSendMomentRevoke);
       window.removeEventListener('aregoland-send-task-status-update', onSendTaskStatusUpdate);
       window.removeEventListener('aregoland-send-task-invite-revoke', onSendTaskInviteRevoke);
       window.removeEventListener('aregoland-send-task-invite-decline', onSendTaskInviteDecline);

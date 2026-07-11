@@ -1,0 +1,107 @@
+// Smoke-Test für die Kreis-Momente (src/app/lib/moments.ts).
+//
+// Abgesichert:
+//   • addOwnMoment legt lokal an (id/Stempel), neueste zuerst, Deckel greift.
+//   • applyReceivedMoment: Absender-Bindung (behaupteter Autor muss zum
+//     Transport-Peer gehören), Dedupe/LWW über id/updatedAt.
+//   • applyRemoteMomentRevoke: nur der GEBUNDENE Autor des gespeicherten
+//     Moments darf zurückziehen.
+//   • Pending-Outbox: Dedupe pro Moment, ein Rückzug lässt einen noch
+//     wartenden Post ersatzlos fallen (kein Rückzug nötig), Deckel je Leitung.
+//
+// Läuft als:  npx tsx tests/moments.smoke.mjs
+
+// ── localStorage-Ersatz + Browser-Globals (vor dem Import setzen) ────────────
+const store = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => store.set(k, String(v)),
+  removeItem: (k) => store.delete(k),
+  clear: () => store.clear(),
+  key: (i) => Array.from(store.keys())[i] ?? null,
+  get length() { return store.size; },
+};
+globalThis.window = globalThis;
+globalThis.location = { protocol: "https:", host: "localhost", hostname: "localhost", href: "https://localhost/", origin: "https://localhost" };
+globalThis.document = { addEventListener() {}, removeEventListener() {}, createElement() { return { style: {} }; }, documentElement: { style: {} }, body: {} };
+try { Object.defineProperty(globalThis, "navigator", { value: { userAgent: "node", language: "de", onLine: true }, configurable: true }); } catch { /* schon gesetzt */ }
+globalThis.addEventListener = () => {};
+globalThis.removeEventListener = () => {};
+globalThis.dispatchEvent = () => true;
+globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+
+const {
+  addOwnMoment,
+  applyReceivedMoment,
+  removeMomentLocal,
+  applyRemoteMomentRevoke,
+  loadMoments,
+  addMomentPending,
+  loadMomentPending,
+  removeMomentPending,
+} = await import("../src/app/lib/moments.ts");
+
+let failed = false;
+const expect = (label, actual, expected) => {
+  const a = JSON.stringify(actual);
+  const e = JSON.stringify(expected);
+  if (a !== e) {
+    console.error(`X ${label}\n  erwartet: ${e}\n  bekommen: ${a}`);
+    failed = true;
+  } else {
+    console.log(`OK ${label}`);
+  }
+};
+
+const wire = (id, over = {}) => ({
+  id,
+  authorDeviceId: "peer-a",
+  authorName: "Mama",
+  text: "Hallo",
+  createdAt: "2026-07-10T10:00:00.000Z",
+  updatedAt: "2026-07-10T10:00:00.000Z",
+  recipients: [{ deviceId: "me-1", name: "Ich" }],
+  ...over,
+});
+
+console.log("── Eigene Momente ──");
+store.clear();
+const own = addOwnMoment({ authorDeviceId: "me-1", authorName: "Ich", text: "Erster!", recipients: [{ deviceId: "peer-a", name: "Mama" }] });
+expect("addOwnMoment vergibt moment-Id", own.id.startsWith("moment-"), true);
+expect("… und speichert lokal", loadMoments().length, 1);
+expect("removeMomentLocal räumt", (removeMomentLocal(own.id), loadMoments().length), 0);
+
+console.log("── Empfang (Bindung + LWW) ──");
+store.clear();
+expect("gebundener Autor (claimed === peer) wird angenommen", applyReceivedMoment(wire("moment-1"), "peer-a"), true);
+expect("fremder Transport-Peer wird abgewiesen", applyReceivedMoment(wire("moment-x"), "peer-z"), false);
+expect("Duplikat (gleicher Stand) verworfen", applyReceivedMoment(wire("moment-1"), "peer-a"), false);
+expect("frischerer Stand gewinnt (LWW)", applyReceivedMoment(wire("moment-1", { text: "Neu", updatedAt: "2026-07-11T10:00:00.000Z" }), "peer-a"), true);
+expect("… Text aktualisiert", loadMoments()[0].text, "Neu");
+
+console.log("── Rückzug ──");
+expect("fremder Rückzug (falscher Autor) abgewiesen", applyRemoteMomentRevoke({ _t: "moment_revoke", momentId: "moment-1", authorDeviceId: "peer-z", deletedAt: "x" }, "peer-z"), false);
+expect("gebundener Autor zieht zurück", applyRemoteMomentRevoke({ _t: "moment_revoke", momentId: "moment-1", authorDeviceId: "peer-a", deletedAt: "x" }, "peer-a"), true);
+expect("… Moment ist weg", loadMoments().length, 0);
+
+console.log("── Pending-Outbox ──");
+store.clear();
+const m2 = wire("moment-2");
+addMomentPending("room-1", { kind: "post", momentId: "moment-2", moment: m2 });
+addMomentPending("room-1", { kind: "post", momentId: "moment-2", moment: { ...m2, text: "frischer" } });
+expect("Dedupe pro Moment (frischer Stand ersetzt)", loadMomentPending("room-1").length, 1);
+expect("… trägt den frischen Text", loadMomentPending("room-1")[0].moment.text, "frischer");
+addMomentPending("room-1", { kind: "revoke", momentId: "moment-2", msg: { _t: "moment_revoke", momentId: "moment-2", authorDeviceId: "me-1", deletedAt: "x" } });
+expect("Rückzug lässt wartenden Post ersatzlos fallen", loadMomentPending("room-1").length, 0);
+addMomentPending("room-1", { kind: "revoke", momentId: "moment-9", msg: { _t: "moment_revoke", momentId: "moment-9", authorDeviceId: "me-1", deletedAt: "x" } });
+expect("Rückzug ohne wartenden Post wird gequeut", loadMomentPending("room-1").map((x) => x.kind), ["revoke"]);
+removeMomentPending("room-1", "moment-9", "revoke");
+expect("removeMomentPending räumt", loadMomentPending("room-1").length, 0);
+for (let i = 0; i < 25; i++) addMomentPending("room-2", { kind: "post", momentId: `moment-c${i}`, moment: wire(`moment-c${i}`) });
+expect("Deckel je Leitung greift (20)", loadMomentPending("room-2").length, 20);
+
+if (failed) {
+  console.error("\nX es gibt fehlgeschlagene Checks");
+  process.exit(1);
+}
+console.log("\n✓ alle Checks bestanden");

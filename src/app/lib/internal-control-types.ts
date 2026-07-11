@@ -20,6 +20,7 @@ export const INTERNAL_CONTROL_TYPES: ReadonlySet<string> = new Set([
   'absence_update', 'booking_relay', 'absence_relay',
   'task_invite', 'task_status_update', 'task_list_invite', 'task_list_item_status',
   'task_invite_revoke', 'task_invite_decline',
+  'moment_start', 'moment_chunk', 'moment_revoke',
   'room_task_upsert', 'room_task_remove', 'room_task_comment',
   'group_event', 'mls_welcome',
   'group_file_start', 'group_file_chunk', 'file_start', 'file_chunk',

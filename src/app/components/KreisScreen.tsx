@@ -26,6 +26,7 @@ import NoticeBox from "./NoticeBox";
 import RadioCardGroup from "./RadioCardGroup";
 import ActionRow from "./ActionRow";
 import NewGroupModal from "./NewGroupModal";
+import Button from "./Button";
 import { AdaptiveSheet, DialogTitle } from "./ui/AppDialog";
 import { showAppToast } from "@/app/lib/app-toast";
 import { loadMenschenEntries, type MenschenEntry } from "@/app/lib/menschen";
@@ -51,6 +52,16 @@ import { loadInvitations } from "@/app/lib/calendar-invitations";
 import { expandRecurrence } from "@/app/lib/rrule";
 import { loadTasks, loadTaskLists } from "@/app/lib/tasks";
 import type { TaskList } from "@/app/types";
+import {
+  MOMENTS_EVENT,
+  addOwnMoment,
+  compressPhotoToDataUrl,
+  loadMoments,
+  removeMomentLocal,
+  type Moment,
+} from "@/app/lib/moments";
+import type { MomentRevokeMessage } from "@/app/lib/p2p-manager";
+import { getAccountRoster } from "@/app/lib/account-devices";
 
 /**
  * Kreis — privater Raum für Familie & enge Freunde (Variante B „Kreis-Karten").
@@ -85,9 +96,6 @@ interface PostEntry {
   hearts: number;
 }
 
-interface MockPost extends PostEntry {
-  circle: CircleId;
-}
 
 /** Zuordnung: an alle (`"all"`) oder an einen bestimmten Menschen (Name). */
 type Assignee = "all" | string;
@@ -165,13 +173,6 @@ const MOCK_MEMBERS: MockMember[] = [
   { name: "Clara", circle: "friends", tone: "bg-icon-indigo-soft text-icon-indigo" },
   { name: "Jonas", circle: "friends", tone: "bg-icon-amber-soft text-icon-amber" },
   { name: "Mia", circle: "friends", tone: "bg-icon-pink-soft text-icon-pink" },
-];
-
-const MOCK_POSTS: MockPost[] = [
-  { id: "p1", author: "Oma Ute", circle: "family", when: "vor 2 Std", text: "Der Apfelkuchen ist fertig — wer kommt Sonntag vorbei?", media: { kind: "photo", emoji: "🍰" }, hearts: 6 },
-  { id: "p3", author: "Mama", circle: "family", when: "gestern", text: "Unser Ausflug an den See.", media: { kind: "photo", emoji: "🏞️" }, hearts: 8 },
-  { id: "p2", author: "Ben", circle: "friends", when: "vor 3 Std", text: "Neuer Trick im Skatepark!", media: { kind: "short", emoji: "🛹" }, hearts: 4 },
-  { id: "p4", author: "Mia", circle: "friends", when: "gestern", text: "Wer hat Lust auf Kino am Freitag?", hearts: 3 },
 ];
 
 const MOCK_CHILDREN: MockChild[] = [
@@ -270,6 +271,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     invitations: loadInvitations(),
     tasks: loadTasks(),
     taskLists: loadTaskLists(),
+    moments: loadMoments(),
   });
   const [snapshot, setSnapshot] = useState(loadSnapshot);
   const { personIndex, contactIds } = snapshot;
@@ -282,6 +284,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     window.addEventListener("aregoland-calendar-invitations-changed", refresh);
     window.addEventListener("aregoland-tasks-changed", refresh);
     window.addEventListener("aregoland-task-lists-changed", refresh);
+    window.addEventListener(MOMENTS_EVENT, refresh);
     return () => {
       window.removeEventListener(CONTACT_CATEGORIES_EVENT, refresh);
       window.removeEventListener(GROUP_CIRCLES_EVENT, refresh);
@@ -290,6 +293,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       window.removeEventListener("aregoland-calendar-invitations-changed", refresh);
       window.removeEventListener("aregoland-tasks-changed", refresh);
       window.removeEventListener("aregoland-task-lists-changed", refresh);
+      window.removeEventListener(MOMENTS_EVENT, refresh);
     };
   }, []);
 
@@ -465,6 +469,81 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     return map;
   }, [snapshot, membersByCircle, personIndex]);
 
+  // Momente je Kreis — ein Moment gehört zur Karte, wenn Autor ODER Empfänger
+  // sich mit den Kreis-Mitgliedern schneiden. Neueste zuerst, vier im Raster.
+  const momentsByCircle = useMemo(() => {
+    const map: Record<CircleId, { items: Moment[]; more: number }> = {
+      family: { items: [], more: 0 },
+      friends: { items: [], more: 0 },
+    };
+    for (const circle of CIRCLE_IDS) {
+      const members = membersByCircle[circle];
+      if (!members.length) continue;
+      const circleDeviceIds = new Set<string>();
+      for (const m of members) {
+        for (const d of personIndex.devicesOf(m.id)) circleDeviceIds.add(d.deviceId);
+      }
+      const items = snapshot.moments
+        .filter(
+          (m) =>
+            circleDeviceIds.has(m.authorDeviceId) ||
+            (m.recipients ?? []).some((r) => circleDeviceIds.has(r.deviceId)),
+        )
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      map[circle] = { items: items.slice(0, 4), more: Math.max(0, items.length - 4) };
+    }
+    return map;
+  }, [snapshot, membersByCircle, personIndex]);
+
+  // Momente: Vollansicht + Compose-Sheet.
+  const [momentView, setMomentView] = useState<Moment | null>(null);
+  const [composeCircle, setComposeCircle] = useState<CircleId | null>(null);
+  const ownDeviceIds = useMemo(() => {
+    const ids = new Set(getAccountRoster().map((d) => d.deviceId));
+    if (identity) ids.add(identity.deviceId);
+    return ids;
+  }, [identity]);
+
+  /** Fanout-Ziele eines Kreises: alle Geräte der Kreis-Personen + eigene Geräte. */
+  const fanoutTargets = useCallback(
+    (circle: CircleId) => {
+      const ids = new Set<string>();
+      for (const m of membersByCircle[circle]) {
+        for (const d of personIndex.devicesOf(m.id)) ids.add(d.deviceId);
+      }
+      for (const id of ownDeviceIds) ids.add(id);
+      if (identity) ids.delete(identity.deviceId);
+      return Array.from(ids);
+    },
+    [membersByCircle, personIndex, ownDeviceIds, identity],
+  );
+
+  /** Eigenen Moment zurückziehen: Fern-Rückzug an alle Ziel-Geräte + lokal löschen. */
+  const revokeOwnMoment = useCallback(
+    (moment: Moment) => {
+      if (!identity) return;
+      const ids = new Set<string>();
+      for (const r of moment.recipients ?? []) {
+        for (const d of personIndex.devicesOf(r.deviceId)) ids.add(d.deviceId);
+      }
+      for (const id of ownDeviceIds) ids.add(id);
+      ids.delete(identity.deviceId);
+      const msg: MomentRevokeMessage = {
+        _t: "moment_revoke",
+        momentId: moment.id,
+        authorDeviceId: moment.authorDeviceId,
+        deletedAt: new Date().toISOString(),
+      };
+      window.dispatchEvent(
+        new CustomEvent("aregoland-send-moment-revoke", {
+          detail: { msg, recipientDeviceIds: Array.from(ids) },
+        }),
+      );
+      removeMomentLocal(moment.id);
+    },
+    [identity, personIndex, ownDeviceIds],
+  );
+
   const isContactPerson = useCallback(
     (e: MenschenEntry) =>
       (e.categories?.length ?? 0) > 0 ||
@@ -537,12 +616,14 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 onToggle={() => setOpen((s) => ({ ...s, [circle]: !s[circle] }))}
               >
                 <CircleCardBody
-                  circle={circle}
                   members={members}
                   groups={groups}
                   events={upcomingByCircle[circle]}
                   tasks={tasksByCircle[circle]}
                   lists={listsByCircle[circle]}
+                  moments={momentsByCircle[circle]}
+                  onOpenMoment={setMomentView}
+                  onComposeMoment={canCreateGroup ? () => setComposeCircle(circle) : undefined}
                   onOpenMember={(entry) => setMemberSheet({ entry, circle })}
                   onOpenAssign={() => setAssignCircle(circle)}
                   onOpenGroupChat={onOpenGroupChat}
@@ -747,6 +828,72 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         )}
       </AdaptiveSheet>
 
+      {/* Moment-Vollansicht: Foto groß + Text + Autor; eigener Moment ist zurückziehbar. */}
+      <AdaptiveSheet
+        open={momentView !== null}
+        onClose={() => setMomentView(null)}
+        ariaLabel={momentView ? t("kreis.openPostAria", { author: momentView.authorName }) : undefined}
+      >
+        {momentView && (
+          <div className="space-y-3">
+            <div className="flex items-center gap-3">
+              <InitialBubble name={momentView.authorName} tone={toneForId(momentView.authorDeviceId)} />
+              <div className="min-w-0">
+                <DialogTitle className="text-base font-bold text-fg truncate">{momentView.authorName}</DialogTitle>
+                <p className="text-xs text-fg-muted">
+                  {new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(momentView.createdAt))}
+                </p>
+              </div>
+            </div>
+            {momentView.photo && (
+              <img src={momentView.photo} alt={t("kreis.momentPhotoAlt", { author: momentView.authorName })} className="w-full rounded-2xl object-contain max-h-[50vh] bg-surface-2" />
+            )}
+            {momentView.text && <p className="text-sm text-fg whitespace-pre-wrap">{momentView.text}</p>}
+            {ownDeviceIds.has(momentView.authorDeviceId) && (
+              <ActionRow
+                icon={<Heart size={18} aria-hidden="true" />}
+                iconTone="danger"
+                title={t("kreis.momentRevokeTitle")}
+                subtitle={t("kreis.momentRevokeHint")}
+                actionLabel={t("kreis.memberRemoveAction")}
+                actionAriaLabel={t("kreis.momentRevokeAria")}
+                actionVariant="danger"
+                onAction={() => {
+                  revokeOwnMoment(momentView);
+                  setMomentView(null);
+                }}
+              />
+            )}
+          </div>
+        )}
+      </AdaptiveSheet>
+
+      {/* Moment teilen: Text + optionales Foto (komprimiert) an die Kreis-Mitglieder. */}
+      {identity && composeCircle !== null && (
+        <MomentComposeSheet
+          circleLabel={circleLabel(composeCircle)}
+          members={membersByCircle[composeCircle]}
+          onClose={() => setComposeCircle(null)}
+          onShare={(text, photo) => {
+            const circle = composeCircle;
+            const recipients = membersByCircle[circle].map((m) => ({ deviceId: m.id, name: m.name }));
+            const moment = addOwnMoment({
+              authorDeviceId: identity.deviceId,
+              authorName: identity.displayName,
+              text,
+              photo,
+              recipients,
+            });
+            window.dispatchEvent(
+              new CustomEvent("aregoland-send-moment", {
+                detail: { moment, recipientDeviceIds: fanoutTargets(circle) },
+              }),
+            );
+            setComposeCircle(null);
+          }}
+        />
+      )}
+
       {/* „+ Gruppe erstellen" aus der Kreis-Karte — Kreis-Mitglieder vorausgewählt.
           Nach dem Anlegen wird die Gruppe dem Karten-Kreis zugeordnet; announce +
           Chat-Öffnen laufen über denselben App-Pfad wie in Menschen. */}
@@ -920,12 +1067,14 @@ function ChildCard({ child, onMockAction }: { child: MockChild; onMockAction: ()
 
 /** Inhalt einer aufgeklappten Kreis-Karte: Mitglieder + Gruppen (echt), Rest Vorschau. */
 function CircleCardBody({
-  circle,
   members,
   groups,
   events,
   tasks,
   lists,
+  moments,
+  onOpenMoment,
+  onComposeMoment,
   onOpenMember,
   onOpenAssign,
   onOpenGroupChat,
@@ -937,12 +1086,15 @@ function CircleCardBody({
   onAddList,
   onMockAction,
 }: {
-  circle: CircleId;
   members: MenschenEntry[];
   groups: PersistedChat[];
   events: { items: CircleEventItem[]; more: number };
   tasks: { items: CircleTaskItem[]; more: number };
   lists: { items: TaskList[]; more: number };
+  moments: { items: Moment[]; more: number };
+  onOpenMoment: (moment: Moment) => void;
+  /** undefined = Teilen gesperrt (keine Identität / Kind-Sperre) → Knopf ausgeblendet. */
+  onComposeMoment?: () => void;
   onOpenMember: (entry: MenschenEntry) => void;
   onOpenAssign: () => void;
   onOpenGroupChat: (chat: PersistedChat) => void;
@@ -956,7 +1108,6 @@ function CircleCardBody({
   onMockAction: () => void;
 }) {
   const { t } = useTranslation();
-  const posts = MOCK_POSTS.filter((p) => p.circle === circle);
 
   return (
     <div>
@@ -1090,13 +1241,27 @@ function CircleCardBody({
         )}
       </CardSection>
 
-      {/* Momente (privater Feed, Vorschau) */}
-      <CardSection icon={Heart} title={t("kreis.momentsHeading")}>
-        <div className="grid grid-cols-2 gap-2">
-          {posts.map((post) => (
-            <PostTile key={post.id} post={post} onOpen={onMockAction} />
-          ))}
-        </div>
+      {/* Momente — echt: privater Kreis-Feed (P2P an die Empfänger, kein Server). */}
+      <CardSection
+        icon={Heart}
+        title={t("kreis.momentsHeading")}
+        onAdd={onComposeMoment}
+        addLabel={onComposeMoment ? t("kreis.addMoment") : undefined}
+      >
+        {moments.items.length === 0 ? (
+          <p className="text-xs text-fg-muted py-1">{t("kreis.momentsEmpty")}</p>
+        ) : (
+          <>
+            <div className="grid grid-cols-2 gap-2">
+              {moments.items.map((moment) => (
+                <MomentTile key={moment.id} moment={moment} onOpen={() => onOpenMoment(moment)} />
+              ))}
+            </div>
+            {moments.more > 0 && (
+              <p className="pt-2 text-xs font-semibold text-fg-muted">{t("kreis.moreMoments", { count: moments.more })}</p>
+            )}
+          </>
+        )}
       </CardSection>
     </div>
   );
@@ -1428,6 +1593,115 @@ function PostTile({ post, onOpen }: { post: PostEntry; onOpen: () => void }) {
         <span className="block text-[11px] text-fg-muted truncate">{post.text}</span>
       </span>
     </button>
+  );
+}
+
+/** Echter Moment als Raster-Kachel: Foto bzw. Text, darunter Autor. */
+function MomentTile({ moment, onOpen }: { moment: Moment; onOpen: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-label={t("kreis.openPostAria", { author: moment.authorName })}
+      className="text-start rounded-2xl overflow-hidden bg-surface-2 border border-line hover:bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+    >
+      {moment.photo ? (
+        <img src={moment.photo} alt="" aria-hidden="true" className="w-full aspect-video object-cover" />
+      ) : (
+        <span className="aspect-video bg-surface flex items-center justify-center p-2">
+          <span className="text-xs text-fg line-clamp-3 text-center">{moment.text}</span>
+        </span>
+      )}
+      <span className="block p-2.5">
+        <span className="block text-xs font-semibold text-fg truncate">{moment.authorName}</span>
+        {moment.photo && moment.text && <span className="block text-[11px] text-fg-muted truncate">{moment.text}</span>}
+      </span>
+    </button>
+  );
+}
+
+/** Moment-teilen-Sheet: Text + optionales Foto (komprimiert) + sichtbare Empfänger. */
+function MomentComposeSheet({
+  circleLabel,
+  members,
+  onClose,
+  onShare,
+}: {
+  circleLabel: string;
+  members: MenschenEntry[];
+  onClose: () => void;
+  onShare: (text: string, photo?: string) => void;
+}) {
+  const { t } = useTranslation();
+  const [text, setText] = useState("");
+  const [photo, setPhoto] = useState<string | undefined>(undefined);
+  const [busy, setBusy] = useState(false);
+  const canShare = !busy && (text.trim().length > 0 || !!photo);
+
+  const pickPhoto = async (file: File | undefined) => {
+    if (!file) return;
+    setBusy(true);
+    try {
+      setPhoto(await compressPhotoToDataUrl(file));
+    } catch {
+      showAppToast({ text: t("kreis.momentPhotoFailed"), type: "warning", durationMs: 3000 });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <AdaptiveSheet open onClose={onClose} ariaLabel={t("kreis.composeTitle", { circle: circleLabel })}>
+      <div className="space-y-3">
+        <DialogTitle className="text-base font-bold text-fg">{t("kreis.composeTitle", { circle: circleLabel })}</DialogTitle>
+        <textarea
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder={t("kreis.composePlaceholder")}
+          aria-label={t("kreis.composePlaceholder")}
+          rows={3}
+          maxLength={1000}
+          className="w-full px-3 py-2 text-sm bg-surface-2 border border-line focus:border-accent outline-none rounded-xl text-fg resize-none"
+        />
+        {photo ? (
+          <div className="relative">
+            <img src={photo} alt={t("kreis.composePhotoAlt")} className="w-full rounded-2xl object-cover max-h-56" />
+            <button
+              type="button"
+              onClick={() => setPhoto(undefined)}
+              aria-label={t("kreis.composeRemovePhoto")}
+              className="absolute top-2 end-2 w-11 h-11 flex items-center justify-center rounded-full bg-black/60 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              <Plus size={18} className="rotate-45" aria-hidden="true" />
+            </button>
+          </div>
+        ) : (
+          <label className="w-full flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] rounded-2xl border border-dashed border-line text-sm font-semibold text-accent hover:bg-surface-2 transition-colors cursor-pointer focus-within:ring-2 focus-within:ring-accent">
+            <Plus size={18} aria-hidden="true" /> {t("kreis.composeAddPhoto")}
+            <input
+              type="file"
+              accept="image/*"
+              className="sr-only"
+              aria-label={t("kreis.composeAddPhoto")}
+              onChange={(e) => void pickPhoto(e.target.files?.[0])}
+            />
+          </label>
+        )}
+        <div className="flex items-center gap-2">
+          <span className="text-xs text-fg-muted shrink-0">{t("kreis.composeRecipients")}</span>
+          <span className="flex -space-x-2" aria-hidden="true">
+            {members.slice(0, 6).map((m) => (
+              <PersonAvatar key={m.id} entry={m} size="sm" ring />
+            ))}
+          </span>
+          <span className="text-xs text-fg-muted truncate">{t("kreis.memberCount", { count: members.length })}</span>
+        </div>
+        <Button block disabled={!canShare} onClick={() => onShare(text.trim(), photo)}>
+          {busy ? t("kreis.composeBusy") : t("kreis.composeShare")}
+        </Button>
+      </div>
+    </AdaptiveSheet>
   );
 }
 

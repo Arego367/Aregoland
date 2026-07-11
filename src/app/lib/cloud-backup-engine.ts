@@ -119,6 +119,7 @@ const CATEGORY_SOURCES: Record<CloudBackupCategoryId, CategorySource> = {
     ],
   },
   cloudFiles: { keys: [] },
+  kreis: { keys: ['aregoland_moments', 'aregoland_group_circles', 'aregoland_group_circles_at'] },
   chats: { keys: ['aregoland_chats'], prefixes: ['aregoland_msg_', 'aregoland_chatbg_'] },
   chatMedia: { keys: [] },
 };
@@ -133,6 +134,7 @@ const CATEGORY_FOLDER: Record<CloudBackupCategoryId, string> = {
   world: 'Welt',
   settings: 'Backups',
   cloudFiles: 'Wolke',
+  kreis: 'Kreis',
   chats: 'Chats',
   chatMedia: 'Chats',
 };
