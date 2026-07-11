@@ -2100,7 +2100,6 @@ export default function App() {
           entriesVersion={chatListVersion + contactsVersion}
           identity={identity}
           onContactAdded={() => { setContactsVersion((v) => v + 1); setChatListVersion((v) => v + 1); }}
-          onCreateGroup={handleGroupCreated}
         />
       )}
       {currentScreen === "groupProfile" && groupProfileData && identity && (

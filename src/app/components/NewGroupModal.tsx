@@ -106,23 +106,23 @@ export default function NewGroupModal({
       size="lg"
       padding="none"
       className="flex flex-col overflow-hidden"
-      ariaLabel={t("menschen.newGroup.title") as string}
+      ariaLabel={t("kreis.newGroup.title") as string}
     >
       <header className="px-4 py-3 flex items-center justify-between border-b border-gray-800">
-        <DialogTitle className="text-base font-bold text-white">{t("menschen.newGroup.title")}</DialogTitle>
+        <DialogTitle className="text-base font-bold text-white">{t("kreis.newGroup.title")}</DialogTitle>
         <Button variant="ghost" size="icon" onClick={onClose} className="text-gray-400" aria-label={t("common.close")}>
           <X size={20} aria-hidden="true" />
         </Button>
       </header>
       <div className="px-4 py-3 border-b border-gray-800">
         <label htmlFor={nameInputId} className="text-xs font-semibold text-gray-400 uppercase tracking-wider">
-          {t("menschen.newGroup.nameLabel")}
+          {t("kreis.newGroup.nameLabel")}
         </label>
-        <input aria-label={t("menschen.newGroup.namePlaceholder")}
+        <input aria-label={t("kreis.newGroup.namePlaceholder")}
           id={nameInputId}
           value={name}
           onChange={(e) => setName(e.target.value)}
-          placeholder={t("menschen.newGroup.namePlaceholder")}
+          placeholder={t("kreis.newGroup.namePlaceholder")}
           maxLength={40}
           autoFocus
           className="mt-1 w-full px-3 py-2 text-sm bg-gray-800 border border-gray-700 focus:border-blue-500 outline-none rounded-xl text-white"
@@ -130,13 +130,13 @@ export default function NewGroupModal({
       </div>
       <div className="px-4 py-2 border-b border-gray-800">
         <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider">
-          {t("menschen.newGroup.membersLabel", { n: picked.size })}
+          {t("kreis.newGroup.membersLabel", { n: picked.size })}
         </p>
       </div>
       <ul className="flex-1 overflow-y-auto divide-y divide-gray-800/60">
         {contacts.length === 0 && (
           <li className="px-4 py-8 text-center text-sm text-gray-500">
-            {t("menschen.newGroup.noContacts")}
+            {t("kreis.newGroup.noContacts")}
           </li>
         )}
         {contacts.map((c) => {
@@ -165,7 +165,7 @@ export default function NewGroupModal({
           {t("common.cancel")}
         </Button>
         <Button onClick={handleCreate} disabled={!name.trim()} className="flex-1">
-          {t("menschen.newGroup.create")}
+          {t("kreis.newGroup.create")}
         </Button>
       </footer>
     </AdaptiveSheet>

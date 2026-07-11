@@ -2,11 +2,10 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Phone, Video, PhoneMissed, MessageSquare, Users, BellOff, X,
-  Search, UserPlus, Ban, UsersRound, Lock,
+  Search, UserPlus, Ban, Lock,
 } from "lucide-react";
 import AppHeader from "./AppHeader";
 import Button from "./Button";
-import NewGroupModal from "./NewGroupModal";
 import CrisisHelpCard from "./CrisisHelpCard";
 import { isCrisisQuery } from "@/app/lib/crisis-help";
 import { AddContactScreen } from "./AddContactScreen";
@@ -56,7 +55,6 @@ interface MenschenScreenProps {
   /** 343b: Tap auf einen Empfehlungs-Eintrag öffnet den Empfehlungs-Dialog. */
   onOpenContactShare?: (entry: MenschenEntry) => void;
   /** 1188: Nach „Neue Gruppe anlegen" — App.tsx routet in den Gruppen-Chat. */
-  onCreateGroup?: (groupId: string) => void;
   /** Inkrementiert bei externem Update (neue Nachricht, neuer Anruf) → Live-Refresh */
   entriesVersion?: number;
   /** Identität für AddContactScreen (QR/Shortcode-Generierung). */
@@ -166,7 +164,6 @@ export default function MenschenScreen({
   onOpenContactDetail,
   onOpenContactRequest,
   onOpenContactShare,
-  onCreateGroup,
   entriesVersion,
   identity,
   onContactAdded,
@@ -225,7 +222,6 @@ export default function MenschenScreen({
   const [tabs] = useState<MenschenTab[]>(() => loadTabs());
   const [activeTabId, setActiveTabId] = useState<string>(() => loadActiveTabId());
   // 1188: Neue-Gruppe-Modal.
-  const [newGroupOpen, setNewGroupOpen] = useState(false);
   // Aktive Sperren (Soft-Blocks + Haus-Permanent-Banns) — aus den Einstellungen
   // hierher gewandert; erreichbar über das Drei-Punkte-Menü.
   const [blocksOpen, setBlocksOpen] = useState(false);
@@ -337,15 +333,6 @@ export default function MenschenScreen({
               });
             },
           },
-          ...((identity && !childLocked)
-            ? [{
-                id: "newGroup",
-                label: t("menschen.menu.newGroup"),
-                icon: UsersRound,
-                onClick: () => setNewGroupOpen(true),
-                separatorBefore: true,
-              }]
-            : []),
           {
             id: "blocks",
             label: t("menschen.menu.blocks"),
@@ -656,20 +643,6 @@ export default function MenschenScreen({
           setEntries(loadMenschenEntries());
         }}
       />
-
-      {/* 1188: Neue-Gruppe-Modal — Name eintragen + Mitglieder picken. */}
-      {identity && (
-        <NewGroupModal
-          open={newGroupOpen}
-          identity={identity}
-          onClose={() => setNewGroupOpen(false)}
-          onCreated={(groupId) => {
-            setNewGroupOpen(false);
-            setEntries(loadMenschenEntries());
-            onCreateGroup?.(groupId);
-          }}
-        />
-      )}
 
       {/* Aktive Sperren — Sheet aus dem Drei-Punkte-Menü. */}
       <ActiveBlocksSheet

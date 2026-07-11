@@ -208,6 +208,10 @@
     "groupCount_one": "1 Gruppe",
     "groupCount_other": "{{count}} Gruppen",
     "chatsEmpty": "Noch keine Gruppe in diesem Kreis.",
+    "unassignedTitle": "Ohne Kreis",
+    "groupSheetHint": "In welchen Kreis gehört diese Gruppe?",
+    "groupRemoveTitle": "Aus dem Kreis nehmen",
+    "groupRemoveHint": "Die Gruppe bleibt erhalten und rückt unter „Ohne Kreis\".",
     "membersHeading": "Mitglieder",
     "assignMember": "Mitglied zuordnen",
     "assignSheetTitle": "Zu {{circle}} zuordnen",
@@ -257,7 +261,15 @@
     "pocketMoneyWeekly": "Wöchentlich {{amount}} · nächste Zahlung {{day}}",
     "pocketMoneyAria": "Taschengeld von {{name}} — Guthaben {{balance}}",
     "forEveryone": "Für alle sichtbar",
-    "addMoment": "Moment teilen"
+    "addMoment": "Moment teilen",
+    "newGroup": {
+      "title": "Neue Gruppe",
+      "nameLabel": "Gruppenname",
+      "namePlaceholder": "z.B. Familie, Mannschaft, Projekt…",
+      "membersLabel": "Mitglieder hinzufügen ({{n}})",
+      "noContacts": "Du hast noch keine Kontakte. Füge zuerst Kontakte hinzu, dann kannst du Gruppen anlegen.",
+      "create": "Gruppe anlegen"
+    }
   },
   "diary": {
     "title": "Tagebuch",
@@ -4744,7 +4756,6 @@
       "editActive": "Reiter bearbeiten",
       "sort": "Sortieren",
       "newTab": "Neuer Reiter",
-      "newGroup": "Neue Gruppe",
       "blocks": "Aktive Sperren",
       "tabsSection": "Reiter wählen",
       "editTab": "Reiter „{{name}}\" bearbeiten"
@@ -4762,14 +4773,6 @@
       "banLabel": "Dauerhafte Sperre — {{space}}",
       "banSetAt": "Gesperrt seit {{date}}",
       "banHint": "Du bist aus diesem Haus dauerhaft ausgesperrt. Plattformweit bleibt dein Konto normal nutzbar."
-    },
-    "newGroup": {
-      "title": "Neue Gruppe",
-      "nameLabel": "Gruppenname",
-      "namePlaceholder": "z.B. Familie, Mannschaft, Projekt…",
-      "membersLabel": "Mitglieder hinzufügen ({{n}})",
-      "noContacts": "Du hast noch keine Kontakte. Füge zuerst Kontakte hinzu, dann kannst du Gruppen anlegen.",
-      "create": "Gruppe anlegen"
     },
     "kinds": {
       "person": "Personen",

@@ -91,32 +91,6 @@ await page.getByRole('button', { name: /Chat Familien-Chat öffnen/ }).click();
 await sleep(1200);
 log('Tap öffnet echten Gruppen-Chat', (await page.textContent('body')).includes('Mitglieder') ? 'PASS' : 'FAIL');
 
-// Regressions-Check: Menschen-Einstieg „Neue Gruppe" funktioniert weiter
-await page.reload({ waitUntil: 'domcontentloaded' });
-await sleep(3500);
-await page.getByRole('button', { name: /^Menschen$/ }).first().click();
-await sleep(1200);
-await page.getByRole('button', { name: /Menü|Optionen|More/i }).first().click().catch(() => {});
-await sleep(400);
-let menuItem = page.getByRole('menuitem', { name: /Neue Gruppe/ });
-if ((await menuItem.count()) === 0) {
-  // Fallback: Drei-Punkte-Knopf über aria-label des AppHeaders suchen
-  const btns = await page.locator('header button, button').all();
-  for (const b of btns) {
-    const label = await b.getAttribute('aria-label');
-    if (label && /Aktionen|Menü/i.test(label)) { await b.click(); break; }
-  }
-  await sleep(400);
-  menuItem = page.getByRole('menuitem', { name: /Neue Gruppe/ });
-}
-if ((await menuItem.count()) > 0) {
-  await menuItem.first().click();
-  await sleep(800);
-  log('Menschen: „Neue Gruppe" öffnet Modal weiter', (await page.getByLabel(/z\.B\. Familie/).count()) > 0 ? 'PASS' : 'FAIL');
-} else {
-  log('Menschen: „Neue Gruppe" Menüeintrag gefunden', 'FAIL');
-}
-
 await browser.close();
 const failed = results.filter((r) => r.status !== 'PASS').length;
 console.log(failed === 0 ? `\nALLE ${results.length} CHECKS BESTANDEN` : `\n${failed} CHECKS FEHLGESCHLAGEN`);

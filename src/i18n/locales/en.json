@@ -174,6 +174,10 @@
     "groupCount_one": "1 group",
     "groupCount_other": "{{count}} groups",
     "chatsEmpty": "No group in this circle yet.",
+    "unassignedTitle": "No circle",
+    "groupSheetHint": "Which circle does this group belong to?",
+    "groupRemoveTitle": "Remove from circle",
+    "groupRemoveHint": "The group is kept and moves under \"No circle\".",
     "membersHeading": "Members",
     "assignMember": "Assign member",
     "assignSheetTitle": "Assign to {{circle}}",
@@ -223,7 +227,15 @@
     "pocketMoneyWeekly": "Weekly {{amount}} · next payment {{day}}",
     "pocketMoneyAria": "Pocket money for {{name}} — balance {{balance}}",
     "forEveryone": "Visible to everyone",
-    "addMoment": "Share a moment"
+    "addMoment": "Share a moment",
+    "newGroup": {
+      "title": "New group",
+      "nameLabel": "Group name",
+      "namePlaceholder": "e.g. family, team, project…",
+      "membersLabel": "Add members ({{n}})",
+      "noContacts": "You don't have any contacts yet. Add some contacts first, then you can create groups.",
+      "create": "Create group"
+    }
   },
   "diary": {
     "title": "Diary",
@@ -4193,7 +4205,6 @@
       "editActive": "Edit tab",
       "sort": "Sort",
       "newTab": "New tab",
-      "newGroup": "New group",
       "blocks": "Active blocks",
       "tabsSection": "Choose tab",
       "editTab": "Edit the \"{{name}}\" tab"
@@ -4254,14 +4265,6 @@
     "deletedAccount": "Deleted account",
     "addContactBtn": "Add contact",
     "addContactDisabled": "Only your Guardian can unlock new contacts for you.",
-    "newGroup": {
-      "title": "New group",
-      "nameLabel": "Group name",
-      "namePlaceholder": "e.g. family, team, project…",
-      "membersLabel": "Add members ({{n}})",
-      "noContacts": "You don't have any contacts yet. Add some contacts first, then you can create groups.",
-      "create": "Create group"
-    },
     "search": {
       "placeholder": "Search…",
       "ariaLabel": "Search People, messages and calls",

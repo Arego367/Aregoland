@@ -38,6 +38,7 @@ import {
 import {
   GROUP_CIRCLES_EVENT,
   loadGroupCircles,
+  removeGroupCircle,
   setGroupCircle,
 } from "@/app/lib/group-circles";
 import { buildPersonIndex } from "@/app/lib/person-identity";
@@ -303,6 +304,19 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     return map;
   }, [snapshot]);
 
+  // Bestands-/unzugeordnete Gruppen — eigene Karte mit Ein-Tipp-Zuordnung.
+  const unassignedGroups = useMemo(
+    () =>
+      snapshot.groupChats
+        .filter((chat) => !snapshot.groupCircles[chat.id])
+        .sort((a, b) => b.sortKey - a.sortKey),
+    [snapshot],
+  );
+  const [unassignedOpen, setUnassignedOpen] = useState(false);
+
+  // Gruppen-Kreis-Sheet: zuordnen / umziehen / aus dem Kreis nehmen.
+  const [groupSheet, setGroupSheet] = useState<PersistedChat | null>(null);
+
   // Gruppen-Erstellung: nur eingeloggt und ohne aktive Kind-Sperre (gleiche
   // Regel wie der Menschen-Einstieg).
   const canCreateGroup = identity !== null && !snapshot.childLocked;
@@ -386,12 +400,37 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   onOpenMember={(entry) => setMemberSheet({ entry, circle })}
                   onOpenAssign={() => setAssignCircle(circle)}
                   onOpenGroupChat={onOpenGroupChat}
+                  onChangeGroupCircle={setGroupSheet}
                   onCreateGroup={canCreateGroup ? () => setCreateCircle(circle) : undefined}
                   onMockAction={mockAction}
                 />
               </CollapsibleSection>
             );
           })}
+
+          {/* Bestands-Gruppen ohne Kreis — Zeile öffnet den Chat, der Kreis-Knopf
+              rechts ordnet mühelos zu. Karte erscheint nur, wenn es welche gibt. */}
+          {unassignedGroups.length > 0 && (
+            <CollapsibleSection
+              variant="card"
+              title={t("kreis.unassignedTitle")}
+              subtitle={t("kreis.groupCount", { count: unassignedGroups.length })}
+              leading={<SectionTile icon={UsersRound} tone="indigo" />}
+              isOpen={unassignedOpen}
+              onToggle={() => setUnassignedOpen((v) => !v)}
+            >
+              <div className="px-4 py-3 space-y-1">
+                {unassignedGroups.map((chat) => (
+                  <GroupChatRow
+                    key={chat.id}
+                    chat={chat}
+                    onOpen={() => onOpenGroupChat(chat)}
+                    onChangeCircle={() => setGroupSheet(chat)}
+                  />
+                ))}
+              </div>
+            </CollapsibleSection>
+          )}
 
           {/* Kinder — eigener, geschützter Bereich (Safe Space), anders als die Kreise. */}
           <CollapsibleSection
@@ -488,6 +527,53 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   );
                 })}
               </div>
+            )}
+          </div>
+        )}
+      </AdaptiveSheet>
+
+      {/* Gruppe antippen (Kreis-Knopf) → zuordnen, umziehen oder aus dem Kreis nehmen. */}
+      <AdaptiveSheet
+        open={groupSheet !== null}
+        onClose={() => setGroupSheet(null)}
+        ariaLabel={groupSheet ? t("kreis.memberSheetAria", { name: groupSheet.name }) : undefined}
+      >
+        {groupSheet && (
+          <div className="space-y-4">
+            <div className="flex items-center gap-3">
+              <InitialBubble name={groupSheet.name} tone={toneForId(groupSheet.id)} />
+              <div className="min-w-0">
+                <DialogTitle className="text-base font-bold text-fg truncate">{groupSheet.name}</DialogTitle>
+                <p className="text-xs text-fg-muted">{t("kreis.groupSheetHint")}</p>
+              </div>
+            </div>
+            <RadioCardGroup<string>
+              options={CIRCLE_IDS.map((c) => ({
+                value: c,
+                label: circleLabel(c),
+                icon: <UsersRound size={18} aria-hidden="true" />,
+              }))}
+              value={snapshot.groupCircles[groupSheet.id] ?? ""}
+              onChange={(v) => {
+                setGroupCircle(groupSheet.id, v as CircleId);
+                setGroupSheet(null);
+              }}
+              ariaLabel={t("kreis.memberCircleAria")}
+            />
+            {snapshot.groupCircles[groupSheet.id] && (
+              <ActionRow
+                icon={<MessageCircle size={18} aria-hidden="true" />}
+                iconTone="danger"
+                title={t("kreis.groupRemoveTitle")}
+                subtitle={t("kreis.groupRemoveHint")}
+                actionLabel={t("kreis.memberRemoveAction")}
+                actionAriaLabel={t("kreis.memberRemoveAria", { name: groupSheet.name })}
+                actionVariant="danger"
+                onAction={() => {
+                  removeGroupCircle(groupSheet.id);
+                  setGroupSheet(null);
+                }}
+              />
             )}
           </div>
         )}
@@ -672,6 +758,7 @@ function CircleCardBody({
   onOpenMember,
   onOpenAssign,
   onOpenGroupChat,
+  onChangeGroupCircle,
   onCreateGroup,
   onMockAction,
 }: {
@@ -681,6 +768,7 @@ function CircleCardBody({
   onOpenMember: (entry: MenschenEntry) => void;
   onOpenAssign: () => void;
   onOpenGroupChat: (chat: PersistedChat) => void;
+  onChangeGroupCircle: (chat: PersistedChat) => void;
   /** undefined = Anlegen gesperrt (keine Identität / Kind-Sperre) → Knopf ausgeblendet. */
   onCreateGroup?: () => void;
   onMockAction: () => void;
@@ -745,7 +833,12 @@ function CircleCardBody({
         ) : (
           <div className="space-y-1">
             {groups.map((chat) => (
-              <GroupChatRow key={chat.id} chat={chat} onOpen={() => onOpenGroupChat(chat)} />
+              <GroupChatRow
+                key={chat.id}
+                chat={chat}
+                onOpen={() => onOpenGroupChat(chat)}
+                onChangeCircle={() => onChangeGroupCircle(chat)}
+              />
             ))}
           </div>
         )}
@@ -902,31 +995,47 @@ function AssigneeTag({ assignee }: { assignee: Assignee }) {
   );
 }
 
-/** Gruppen-Chat-Zeile (echt): Avatar/Initialen, Name, letzte Nachricht, Ungelesen-Zähler. */
-function GroupChatRow({ chat, onOpen }: { chat: PersistedChat; onOpen: () => void }) {
+/**
+ * Gruppen-Chat-Zeile (echt): Zeile öffnet den Chat; der Kreis-Knopf rechts ist
+ * ein zweites Tap-Ziel (EntityCard-Muster, keine verschachtelten Buttons) und
+ * öffnet die Kreis-Zuordnung der Gruppe.
+ */
+function GroupChatRow({ chat, onOpen, onChangeCircle }: { chat: PersistedChat; onOpen: () => void; onChangeCircle?: () => void }) {
   const { t } = useTranslation();
   return (
-    <button
-      type="button"
-      onClick={onOpen}
-      className="w-full flex items-center gap-3 py-2 min-h-[44px] text-start rounded-lg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-      aria-label={t("kreis.openChatAria", { name: chat.name, count: chat.unreadCount })}
-    >
-      {chat.avatarUrl ? (
-        <img src={chat.avatarUrl} alt="" aria-hidden="true" className="w-9 h-9 rounded-full object-cover shrink-0" />
-      ) : (
-        <InitialBubble name={chat.name} tone={toneForId(chat.id)} />
-      )}
-      <span className="flex-1 min-w-0">
-        <span className="block text-sm font-semibold text-fg truncate">{chat.name}</span>
-        {chat.lastMessage && <span className="block text-xs text-fg-muted truncate">{chat.lastMessage}</span>}
-      </span>
-      {chat.unreadCount > 0 && (
-        <span aria-hidden="true" className="min-w-[22px] h-[22px] px-1.5 flex items-center justify-center bg-accent text-accent-fg text-xs font-bold rounded-full shrink-0">
-          {chat.unreadCount}
+    <div className="flex items-center gap-1 rounded-lg hover:bg-surface-2 transition-colors">
+      <button
+        type="button"
+        onClick={onOpen}
+        className="flex-1 min-w-0 flex items-center gap-3 py-2 min-h-[44px] text-start rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        aria-label={t("kreis.openChatAria", { name: chat.name, count: chat.unreadCount })}
+      >
+        {chat.avatarUrl ? (
+          <img src={chat.avatarUrl} alt="" aria-hidden="true" className="w-9 h-9 rounded-full object-cover shrink-0" />
+        ) : (
+          <InitialBubble name={chat.name} tone={toneForId(chat.id)} />
+        )}
+        <span className="flex-1 min-w-0">
+          <span className="block text-sm font-semibold text-fg truncate">{chat.name}</span>
+          {chat.lastMessage && <span className="block text-xs text-fg-muted truncate">{chat.lastMessage}</span>}
         </span>
+        {chat.unreadCount > 0 && (
+          <span aria-hidden="true" className="min-w-[22px] h-[22px] px-1.5 flex items-center justify-center bg-accent text-accent-fg text-xs font-bold rounded-full shrink-0">
+            {chat.unreadCount}
+          </span>
+        )}
+      </button>
+      {onChangeCircle && (
+        <button
+          type="button"
+          onClick={onChangeCircle}
+          aria-label={t("kreis.memberRowAria", { name: chat.name })}
+          className="w-11 h-11 flex items-center justify-center rounded-full text-fg-muted hover:text-accent shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          <UsersRound size={16} aria-hidden="true" />
+        </button>
       )}
-    </button>
+    </div>
   );
 }
 
