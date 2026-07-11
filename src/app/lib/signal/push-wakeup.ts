@@ -303,20 +303,34 @@ export async function sendSyncWakeup(
 }
 
 /**
- * Weckt den Empfänger einer neuen Nachricht, wenn die Live-Zustellung über den
- * P2P-Kanal nicht griff (Empfänger offline / App geschlossen) — Aufgabe 350c.
- * Schickt nur ein inhaltsfreies Wecksignal an /push/wakeup; die Nachricht selbst
- * fließt weiter ausschließlich über den verschlüsselten P2P-Kanal (Pending-Queue
- * + Flush beim Reconnect, App.tsx/use-p2p-handlers). KEIN Inhalt, kein
- * Absendername an den Push-Vermittler (Datenschutz 350a).
- *
- * Best-effort und pro Empfänger gedrosselt — Fehler werden geschluckt, das
- * Wecken ist optional (der P2P-Catch-up läuft unabhängig).
+ * Weck-Typ (`kind`) für {@link sendWakeup} — ein INHALTSFREIES Routing-Tag, damit
+ * das Empfangsgerät die passende generische Meldung baut (native Hülle:
+ * WakeupNotifier; Web: Service Worker). KEIN Inhalt, kein Name — nur der Typ.
+ * 'message'/'file' = Chat; 'contact' = Kontakt-Anfrage; 'calendar'/'task'/'list' =
+ * Alltag-Freigaben; 'guardian' = Verwalter-/Familien-Ereignis; 'reminder' setzt
+ * der Server-Ticker selbst.
  */
-export async function sendMessageWakeup(
+export type WakeupKind = 'message' | 'file' | 'contact' | 'calendar' | 'task' | 'list' | 'guardian';
+
+/**
+ * Weckt den Empfänger, wenn die Live-Zustellung über den P2P-Kanal nicht griff
+ * (Empfänger offline / App geschlossen) — Aufgabe 350c, erweitert 746 (B2) um
+ * `kind`. Schickt nur ein inhaltsfreies Wecksignal an /push/wakeup; die eigentliche
+ * Sache (Nachricht/Termin/Aufgabe/Liste/Kontakt-Anfrage) fließt weiter ausschließlich
+ * über den verschlüsselten P2P-Kanal (Pending-Queue + Flush beim Reconnect). KEIN
+ * Inhalt, kein Absendername an den Push-Vermittler (Datenschutz 350a); der `kind`
+ * ist nur ein Typ-Tag (wie `callType` beim Anruf) und geht daher NICHT in die
+ * Signatur ein — der Server prüft weiter nur device_id + target + timestamp.
+ *
+ * Best-effort und pro Empfänger gedrosselt (Drossel bewusst über alle `kind`
+ * geteilt — schützt das Server-Rate-Limit von 5/min pro Sender). Fehler werden
+ * geschluckt; das Wecken ist optional (der P2P-Catch-up läuft unabhängig).
+ */
+export async function sendWakeup(
   deviceId: string,
   signingKey: SigningKey,
   targetDeviceId: string,
+  kind: WakeupKind = 'message',
 ): Promise<void> {
   const now = Date.now();
   const last = lastMessageWakeupByTarget.get(targetDeviceId) ?? 0;
@@ -332,6 +346,7 @@ export async function sendMessageWakeup(
       body: JSON.stringify({
         device_id: deviceId,
         target_device_id: targetDeviceId,
+        kind,
         signature,
         timestamp,
       }),
@@ -339,4 +354,16 @@ export async function sendMessageWakeup(
   } catch {
     /* Wecken ist best-effort — Netzfehler nicht eskalieren. */
   }
+}
+
+/**
+ * Rückwärtskompatibler Alias für den Chat-Nachrichten-Weckruf (viele Bestands-
+ * Aufrufer). Entspricht {@link sendWakeup} mit `kind:'message'`.
+ */
+export async function sendMessageWakeup(
+  deviceId: string,
+  signingKey: SigningKey,
+  targetDeviceId: string,
+): Promise<void> {
+  return sendWakeup(deviceId, signingKey, targetDeviceId, 'message');
 }

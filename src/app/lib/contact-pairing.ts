@@ -33,6 +33,7 @@ import { loadContacts } from "@/app/auth/contacts";
 import { encryptStringForRecipient } from "@/app/lib/cross-owner-crypto";
 import { loadDiscoverableFields } from "@/app/lib/directory";
 import { getLearnedIdentityKey } from "@/app/lib/learned-identity-keys";
+import { sendWakeup } from "@/app/lib/signal/push-wakeup";
 import {
   type ContactOutboxItem,
   addContactOutbox,
@@ -431,6 +432,14 @@ export async function sendContactRequest(
     targetDisplayName: resolveTargetName(targetDeviceId),
     queuedAt: Date.now(),
   });
+  // 746 (B2): Wurde die Anfrage angenommen, aber der Empfänger war nicht live
+  // erreichbar (`delivered:false` — App geschlossen), einen INHALTSFREIEN
+  // Weckruf `kind:'contact'` schicken, damit seine Hülle „Neue Kontakt-Anfrage"
+  // zeigt und die App online kommt (die Anfrage selbst reist P2P über die
+  // Server-Live-only-Zustellung bzw. beim Reconnect nach).
+  if (r.ok && r.delivered === false) {
+    void sendWakeup(identity.deviceId, getSigningKey(identity), targetDeviceId, 'contact');
+  }
   if (r.ok) return { ok: true };
   if (r.status === 403 && r.error === "requests_disabled") {
     return { ok: false, reason: "requests_disabled" };

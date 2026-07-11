@@ -1,5 +1,7 @@
 import { useEffect } from "react";
 import type { UserIdentity } from "@/app/auth/identity";
+import { getSigningKey } from "@/app/auth/identity";
+import { sendWakeup, type WakeupKind } from "@/app/lib/signal/push-wakeup";
 import { deriveRoomId } from "@/app/auth/share";
 import type { P2PManager } from "@/app/lib/p2p-manager";
 import type { CalendarEvent } from "@/app/types";
@@ -66,6 +68,17 @@ export function useCalendarSyncOutbox(opts: {
     if (!identity) return;
     const myDeviceId = identity.deviceId;
     const myName = identity.displayName;
+    const signingKey = getSigningKey(identity);
+
+    // 746 (B2): Empfänger einer nicht-live-zugestellten Alltag-Freigabe wecken —
+    // INHALTSFREI (nur Typ-Tag). Die eigentliche Sache reist weiter P2P über die
+    // Pending-Queue; der Weckruf sorgt nur dafür, dass die geschlossene App online
+    // kommt und die generische Meldung („Neuer Termin"/„Neue Aufgabe"/„Neue Liste")
+    // baut. Best-effort, pro Empfänger gedrosselt (Fehler geschluckt).
+    const wakePeer = (peerId: string, kind: WakeupKind) => {
+      if (peerId === myDeviceId) return;
+      void sendWakeup(myDeviceId, signingKey, peerId, kind);
+    };
 
     const onSendInvite = async (e: Event) => {
       const detail = (e as CustomEvent<{ event: CalendarEvent; inviteeDeviceIds: string[] }>).detail;
@@ -115,6 +128,7 @@ export function useCalendarSyncOutbox(opts: {
         if (!sent) {
           const item: PendingCalendarItem = { kind: 'invite', eventId: ev.id, invite };
           addCalendarPending(roomId, item);
+          wakePeer(inviteeId, 'calendar');
         }
       }
     };
@@ -151,6 +165,7 @@ export function useCalendarSyncOutbox(opts: {
       const sent = await manager.sendCalendarRsvp(roomId, rsvp);
       if (!sent) {
         addCalendarPending(roomId, { kind: 'rsvp', eventId: detail.eventId, rsvp });
+        wakePeer(detail.organizerDeviceId, 'calendar');
       }
     };
 
@@ -176,6 +191,7 @@ export function useCalendarSyncOutbox(opts: {
       const sent = await manager.sendCalendarProposal(roomId, proposalMsg);
       if (!sent) {
         addCalendarPending(roomId, { kind: 'proposal', proposalId: p.proposalId, proposal: proposalMsg });
+        wakePeer(p.parentDeviceId, 'calendar');
       }
     };
 
@@ -196,6 +212,7 @@ export function useCalendarSyncOutbox(opts: {
       const sent = await manager.sendCalendarProposalResponse(roomId, responseMsg);
       if (!sent) {
         addCalendarPending(roomId, { kind: 'proposal_response', proposalId: detail.proposalId, response: responseMsg });
+        wakePeer(detail.childDeviceId, 'calendar');
       }
     };
 
@@ -208,6 +225,7 @@ export function useCalendarSyncOutbox(opts: {
       const sent = await manager.sendSlotRequest(roomId, detail.request);
       if (!sent) {
         addCalendarPending(roomId, { kind: 'slot_request', requestId: detail.request.requestId, request: detail.request });
+        wakePeer(detail.recipientDeviceId, 'calendar');
       }
     };
 
@@ -220,6 +238,7 @@ export function useCalendarSyncOutbox(opts: {
       const sent = await manager.sendSlotResponse(roomId, detail.response);
       if (!sent) {
         addCalendarPending(roomId, { kind: 'slot_response', requestId: detail.response.requestId, response: detail.response });
+        wakePeer(detail.recipientDeviceId, 'calendar');
       }
     };
 
@@ -253,6 +272,7 @@ export function useCalendarSyncOutbox(opts: {
       const sent = await manager.sendEventAlternativeProposal(roomId, altMsg);
       if (!sent) {
         addCalendarPending(roomId, { kind: 'event_alternative_proposal', proposalId: detail.proposalId, message: altMsg });
+        wakePeer(detail.targetDeviceId, 'calendar');
       }
     };
 
@@ -266,6 +286,7 @@ export function useCalendarSyncOutbox(opts: {
         const sent = await manager.sendTaskInvite(roomId, detail.msg);
         if (!sent) {
           addTaskPending(roomId, { kind: 'task_invite', taskId: detail.msg.taskId, msg: detail.msg });
+          wakePeer(peerId, 'task');
         }
       }
     };
@@ -280,6 +301,7 @@ export function useCalendarSyncOutbox(opts: {
         const sent = await manager.sendTaskStatusUpdate(roomId, detail.msg);
         if (!sent) {
           addTaskPending(roomId, { kind: 'task_status_update', taskId: detail.msg.taskId, msg: detail.msg });
+          wakePeer(peerId, 'task');
         }
       }
     };
@@ -327,6 +349,7 @@ export function useCalendarSyncOutbox(opts: {
         const sent = await manager.sendTaskListInvite(roomId, detail.msg);
         if (!sent) {
           addTaskPending(roomId, { kind: 'task_list_invite', listId: detail.msg.listId, msg: detail.msg });
+          wakePeer(peerId, 'list');
         }
       }
     };
@@ -346,6 +369,7 @@ export function useCalendarSyncOutbox(opts: {
             taskId: detail.msg.taskId,
             msg: detail.msg,
           });
+          wakePeer(peerId, 'list');
         }
       }
     };

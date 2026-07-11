@@ -14690,12 +14690,18 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/push/wakeup') {
     try {
       const body = await readBody(req);
-      const { device_id, target_device_id, signature, timestamp } = JSON.parse(body);
+      const { device_id, target_device_id, signature, timestamp, kind } = JSON.parse(body);
       if (!device_id || !target_device_id || !signature || !timestamp) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'missing_fields' }));
         return;
       }
+      // 746 (B2): Weck-Typ — inhaltsfreies Routing-Tag (wie callType), nur
+      // durchgereicht, NICHTS gespeichert. Whitelist, damit nur bekannte Typen
+      // ans Empfangsgerät gehen; alles andere fällt auf 'message' zurück. Geht
+      // NICHT in die Signatur ein (kein schützenswertes Datum).
+      const WAKEUP_KINDS = new Set(['message', 'file', 'contact', 'calendar', 'task', 'list', 'guardian']);
+      const wakeKind = WAKEUP_KINDS.has(kind) ? kind : 'message';
       const tsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
       if (tsAge > 5 * 60 * 1000) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -14755,10 +14761,10 @@ const server = createServer(async (req, res) => {
           if (provider === 'fcm') {
             const level = reveal === 'sender' || reveal === 'full' ? reveal : 'none';
             if (revealRank[level] > revealRank[maxReveal]) maxReveal = level;
-            await sendFcmWakeup(token, 'message');
+            await sendFcmWakeup(token, wakeKind);
             pushed++;
           } else if (provider === 'webpush' && vapidKeys) {
-            const r = await sendWebPush(JSON.parse(token), { _t: 'wakeup', kind: 'message' }, vapidKeys);
+            const r = await sendWebPush(JSON.parse(token), { _t: 'wakeup', kind: wakeKind }, vapidKeys);
             if (r.ok) pushed++;
             // Erloschenes Abo (404/410) sofort entfernen — hält die Tabelle sauber.
             else if (r.gone) db.run(`DELETE FROM push_tokens WHERE device_id = ? AND token = ?`, [target_device_id, token]);
