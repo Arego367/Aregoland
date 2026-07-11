@@ -376,6 +376,25 @@ async function notifyOpenClients(message: unknown): Promise<boolean> {
   return clients.some((c) => c.visibilityState === "visible");
 }
 
+/**
+ * 746 (B4): generischer, INHALTSFREIER Meldungstext je Weck-Typ (`kind`) — parallel
+ * zur nativen Hülle (WakeupNotifier). Gibt null für Typen ohne eigene Meldung:
+ * `sync` (stiller Geräte-Abgleich) und `reminder` (den rendert `fireDueReminders`
+ * aus dem lokalen IndexedDB-Titel) sowie Unbekanntes → generischer Wakeup-Pfad.
+ */
+function wakeupKindBody(kind: string | undefined): string | null {
+  switch (kind) {
+    case "message": return "Neue Nachricht";
+    case "file": return "Neue Datei";
+    case "contact": return "Neue Kontakt-Anfrage";
+    case "calendar": return "Neuer Termin";
+    case "task": return "Neue Aufgabe";
+    case "list": return "Neuer Listen-Eintrag";
+    case "guardian": return "Neue Familien-Meldung";
+    default: return null;
+  }
+}
+
 self.addEventListener("push", (event) => {
   let data: { _t?: string; room?: string; kind?: string; callType?: string } = {};
   try {
@@ -404,7 +423,21 @@ self.addEventListener("push", (event) => {
       // für Reconnect + Signal-Konvergenz). Die offene Anrufer-App informieren,
       // damit sie ihr Klingelfenster verlängert und das Offer weiter wiederholt.
       const room = typeof data.room === "string" ? data.room : "";
-      await notifyOpenClients({ type: "push-call-accept", room });
+      const woke = await notifyOpenClients({ type: "push-call-accept", room });
+      // 746 (B4): Ist keine App offen (der Anrufer ist normalerweise aktiv am
+      // Wählen, aber nicht garantiert), verlangt userVisibleOnly dennoch eine
+      // Notification — eine STILLE, generische zeigen, statt den Push formal zu
+      // verschlucken (Browser können den SW sonst abstrafen).
+      if (!woke) {
+        await self.registration.showNotification("Aregoland", {
+          body: "Es liegt etwas für dich an.",
+          icon: "/favicon.ico",
+          badge: "/pwa-192x192.png",
+          tag: "wakeup",
+          silent: true,
+          data: { type: "wakeup" },
+        });
+      }
       return;
     }
 
@@ -495,29 +528,43 @@ self.addEventListener("push", (event) => {
     // eine Notification.
     const firedReminders = await fireDueReminders();
     const visible = await notifyOpenClients({ type: "push-wakeup" });
-    if (firedReminders === 0 && !visible) {
-      // 446d: Ein als Nachricht markiertes Wecksignal (kind:'message', gesetzt
-      // von /push/wakeup) zeigt — inhaltsfrei — „neue Nachricht"; sonst der
-      // generische Wecktext. Tippen öffnet die App, die per P2P nachzieht.
-      const isMessage = data.kind === "message";
-      // 446f: Läuft gerade eine Ruhezeit, die Nachrichten-Benachrichtigung NICHT
-      // sichtbar/hörbar zeigen. userVisibleOnly verlangt zwar eine Notification —
-      // deshalb still und tag-überschreibend (kein Ton, kein Vibrieren, keine
-      // Aufmerksamkeit), statt den Push ganz zu verschlucken.
-      const quiet = isMessage && (await isQuietNow());
-      // 448aj: Master-Schalter prüfen. Sind Nachrichten (oder Push ganz) bzw.
-      // Töne abgeschaltet, die Meldung still zeigen (verschlucken geht wegen
-      // userVisibleOnly nicht).
-      const prefs = await loadNotifPrefs();
-      const muted = isMessage && (quiet || !prefs.push || !prefs.messages || !prefs.sounds);
-      await self.registration.showNotification("Aregoland", {
-        body: isMessage ? "Du hast eine neue Nachricht." : "Es liegt etwas für dich an.",
-        icon: "/favicon.ico",
-        badge: "/pwa-192x192.png",
-        tag: isMessage ? "message" : "wakeup",
-        silent: muted,
-        data: { type: isMessage ? "message" : "wakeup" },
-      });
+    // App offen → sie baut die inhaltsreiche Meldung selbst (kein Doppel).
+    if (!visible) {
+      // 746 (B4): Ein TYP-markiertes Wecksignal (kind: message/file/contact/
+      // calendar/task/list/guardian) bekommt seine eigene generische Meldung —
+      // inhaltsfrei, wie die native Hülle (WakeupNotifier). Wichtig: das läuft
+      // UNABHÄNGIG von `firedReminders`; vorher verschluckte eine gleichzeitig
+      // fällige Erinnerung die Nachrichten-Meldung (`firedReminders === 0`-Gate).
+      const typedBody = wakeupKindBody(data.kind);
+      if (typedBody) {
+        const isMessage = data.kind === "message" || data.kind === "file";
+        // 446f/448aj: Master-Schalter + Ruhezeit. Nachricht/Datei zusätzlich am
+        // Nachrichten-Schalter; alle Typen an Push/Töne/Ruhezeit. userVisibleOnly
+        // verlangt eine Notification — bei „aus" still zeigen statt verschlucken.
+        const prefs = await loadNotifPrefs();
+        const quiet = await isQuietNow();
+        const muted = quiet || !prefs.push || (isMessage && !prefs.messages) || !prefs.sounds;
+        await self.registration.showNotification("Aregoland", {
+          body: typedBody,
+          icon: "/favicon.ico",
+          badge: "/pwa-192x192.png",
+          tag: typeof data.kind === "string" ? data.kind : "wakeup",
+          silent: muted,
+          data: { type: data.kind },
+        });
+      } else if (firedReminders === 0) {
+        // Reiner Wakeup ohne Typ (und keine Erinnerung gefeuert): generischer
+        // Wecktext, damit userVisibleOnly erfüllt ist. Feuerte schon eine
+        // Erinnerung, ist die Pflicht damit erledigt — kein Doppel.
+        await self.registration.showNotification("Aregoland", {
+          body: "Es liegt etwas für dich an.",
+          icon: "/favicon.ico",
+          badge: "/pwa-192x192.png",
+          tag: "wakeup",
+          silent: true,
+          data: { type: "wakeup" },
+        });
+      }
     }
   })());
 });
