@@ -231,7 +231,10 @@
     "childManage": "Verwalten",
     "addChild": "Kind hinzufügen",
     "childDirectChatAria": "Geschützten Direkt-Chat mit {{name}} öffnen, {{count}} ungelesene Nachrichten",
-    "childManageAria": "{{name}} verwalten"
+    "childManageAria": "{{name}} verwalten",
+    "pocketMoney": "Taschengeld",
+    "pocketMoneyWeekly": "Wöchentlich {{amount}} · nächste Zahlung {{day}}",
+    "pocketMoneyAria": "Taschengeld von {{name}} — Guthaben {{balance}}"
   },
   "money": {
     "title": "Geld",

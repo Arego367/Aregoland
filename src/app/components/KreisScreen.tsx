@@ -9,6 +9,7 @@ import {
   ListChecks,
   MessageCircle,
   Phone,
+  PiggyBank,
   Play,
   Plus,
   Settings2,
@@ -104,6 +105,8 @@ interface MockChild {
   tone: string;
   /** Ungelesene im geschützten Direkt-Raum. */
   unread: number;
+  /** Taschengeld-Mock (609ac, Support #81): aktuelles Guthaben + wiederkehrender Betrag. */
+  pocketMoney: { balance: string; weekly: string; nextPayment: string };
 }
 
 // Beispiel-Daten (ausgedacht, kein UI-Text — echte Inhalte kämen von Nutzern).
@@ -153,8 +156,8 @@ const MOCK_LISTS: MockList[] = [
 ];
 
 const MOCK_CHILDREN: MockChild[] = [
-  { id: "k1", name: "Lena", age: 8, guardians: ["Mama", "Papa", "Oma Ute"], tone: "bg-icon-amber-soft text-icon-amber", unread: 2 },
-  { id: "k2", name: "Max", age: 6, guardians: ["Mama", "Papa"], tone: "bg-icon-cyan-soft text-icon-cyan", unread: 0 },
+  { id: "k1", name: "Lena", age: 8, guardians: ["Mama", "Papa", "Oma Ute"], tone: "bg-icon-amber-soft text-icon-amber", unread: 2, pocketMoney: { balance: "12,50 €", weekly: "5,00 €", nextPayment: "Mo" } },
+  { id: "k2", name: "Max", age: 6, guardians: ["Mama", "Papa"], tone: "bg-icon-cyan-soft text-icon-cyan", unread: 0, pocketMoney: { balance: "6,00 €", weekly: "3,00 €", nextPayment: "Mo" } },
 ];
 
 const CIRCLE_TONE: Record<CircleId, string> = {
@@ -293,6 +296,27 @@ function ChildCard({ child, onMockAction }: { child: MockChild; onMockAction: ()
           })}
         </span>
         <span className="text-[11px] text-gray-400 truncate">{child.guardians.join(", ")}</span>
+      </div>
+
+      {/* Taschengeld (609ac, Mock): Guthaben + wiederkehrender Betrag, antippbar. */}
+      <div className="px-3 pb-3">
+        <button
+          type="button"
+          onClick={onMockAction}
+          aria-label={t("kreis.pocketMoneyAria", { name: child.name, balance: child.pocketMoney.balance })}
+          className="w-full flex items-center gap-3 p-2.5 min-h-[44px] rounded-xl bg-icon-green-soft text-start hover:bg-icon-green-soft/70 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+        >
+          <span className="w-9 h-9 rounded-lg flex items-center justify-center bg-icon-green-solid text-white shrink-0" aria-hidden="true">
+            <PiggyBank size={18} />
+          </span>
+          <span className="flex-1 min-w-0">
+            <span className="block text-xs font-semibold text-icon-green">{t("kreis.pocketMoney")}</span>
+            <span className="block text-[11px] text-gray-400 truncate">
+              {t("kreis.pocketMoneyWeekly", { amount: child.pocketMoney.weekly, day: child.pocketMoney.nextPayment })}
+            </span>
+          </span>
+          <span className="text-base font-bold text-white shrink-0">{child.pocketMoney.balance}</span>
+        </button>
       </div>
 
       <div className="flex items-center border-t border-line">

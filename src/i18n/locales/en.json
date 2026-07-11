@@ -197,7 +197,10 @@
     "childManage": "Manage",
     "addChild": "Add child",
     "childDirectChatAria": "Open protected direct chat with {{name}}, {{count}} unread messages",
-    "childManageAria": "Manage {{name}}"
+    "childManageAria": "Manage {{name}}",
+    "pocketMoney": "Pocket money",
+    "pocketMoneyWeekly": "Weekly {{amount}} · next payment {{day}}",
+    "pocketMoneyAria": "Pocket money for {{name}} — balance {{balance}}"
   },
   "chatList": {
     "title": "Messages",
