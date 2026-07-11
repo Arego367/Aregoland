@@ -340,6 +340,20 @@ export function nativeNotifyMissedCallCaller(name: string): void {
 }
 
 /**
+ * 746 (B3): Reicht den REIN LOKAL aus dem P2P-Inhalt aufgelösten Absender (title)
+ * + Vorschau (body) an die schon gepostete generische Weck-Benachrichtigung des
+ * Typs `kind` nach — die Hülle ersetzt „Neue Nachricht" durch Absender + Vorschau.
+ * Inhalt kommt ausschließlich aus den lokalen Daten der geweckten WebView; er
+ * steht NIE im Push/Firebase. No-Op, wenn für den Typ keine Meldung steht, im
+ * Browser oder wenn die Hülle die Methode nicht kennt.
+ */
+export function nativeEnrichWakeup(kind: string, title: string, body?: string): void {
+  if (!kind) return;
+  if (!hasTauriAndroidShell()) return;
+  void invokeNativePlugin<void>('enrich_wakeup', { kind, title, body: body ?? null }).catch(() => {});
+}
+
+/**
  * Meldet die aktiven Ruhezeit-Fenster an die native Hülle (Aufgabe 446f).
  * Die Hülle speichert sie und der FCM-Dienst unterdrückt die Nachrichten-
  * Benachrichtigung am gesperrten Gerät, solange ein Fenster läuft. Inhaltsfrei

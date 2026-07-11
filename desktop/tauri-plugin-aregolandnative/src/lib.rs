@@ -99,6 +99,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             commands::notify_call_ended,
             commands::cancel_incoming_call_notification,
             commands::notify_missed_call_caller,
+            commands::enrich_wakeup,
             commands::drain_pending_call_events,
             commands::set_call_audio_mode,
         ])

@@ -289,6 +289,20 @@ pub(crate) fn notify_missed_call_caller<R: Runtime>(app: AppHandle<R>, name: Str
     app.aregolandnative().notify_missed_call_caller(name)
 }
 
+/// 746 (B3): Reicht den REIN LOKAL aus dem P2P-Inhalt aufgelösten Absender +
+/// Vorschau an die schon gepostete generische Weck-Benachrichtigung des Typs
+/// `kind` nach (ersetzt z.B. „Neue Nachricht" durch Absender + Vorschau). NIE aus
+/// dem Push. No-Op, wenn für den Typ gerade keine Meldung steht.
+#[tauri::command]
+pub(crate) fn enrich_wakeup<R: Runtime>(
+    app: AppHandle<R>,
+    kind: String,
+    title: Option<String>,
+    body: Option<String>,
+) -> Result<()> {
+    app.aregolandnative().enrich_wakeup(kind, title, body)
+}
+
 /// Das Frontend ruft diesen Befehl nach dem Registrieren seiner window-Hörer
 /// (Mount) — gepufferte Kaltstart-Anruf-Events ins JS spülen, künftige live.
 #[tauri::command]

@@ -118,6 +118,13 @@ class CallerNameArgs {
 }
 
 @InvokeArg
+class EnrichWakeupArgs {
+    var kind: String? = null
+    var title: String? = null
+    var body: String? = null
+}
+
+@InvokeArg
 class CallAudioModeArgs {
     var active: Boolean? = null
     var speaker: Boolean? = null
@@ -810,6 +817,26 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
             activity.runOnUiThread {
                 pendingCallerName = name
                 lockCallTitle?.text = name
+            }
+        }
+        invoke.resolve()
+    }
+
+    /**
+     * 746 (B3): Reicht den REIN LOKAL aufgelösten Absender + Vorschau an die schon
+     * gepostete generische Weck-Benachrichtigung des Typs nach (ersetzt „Neue
+     * Nachricht" durch Absender + Vorschau). Steht NIE im Push. No-Op, wenn für
+     * den Typ gerade keine Meldung steht.
+     */
+    @Command
+    fun enrichWakeup(invoke: Invoke) {
+        val args = invoke.parseArgs(EnrichWakeupArgs::class.java)
+        val kind = args.kind
+        if (!kind.isNullOrBlank()) {
+            try {
+                WakeupNotifier.enrich(activity.applicationContext, kind, args.title, args.body)
+            } catch (t: Throwable) {
+                Log.w(TAG, "enrichWakeup failed", t)
             }
         }
         invoke.resolve()

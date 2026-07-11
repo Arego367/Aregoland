@@ -68,6 +68,15 @@ object WakeupNotifier {
     /** Ein aufgelöster Weck-Typ: Kategorie + generischer Text + feste Notification-ID. */
     private data class Resolved(val category: Category, val textRes: Int, val notificationId: Int)
 
+    /**
+     * Welche Typen zeigen gerade eine (generische) Meldung, und mit welchem Ton —
+     * damit {@link enrich} sie mit dem lokal aufgelösten Absender/Vorschau auf
+     * DEMSELBEN Kanal ersetzen kann und NUR dann (kein Wiederauferstehen einer
+     * schon weggewischten Meldung). Thread-sicher: `show` läuft im FCM-Dienst-
+     * Thread, `enrich` über den Plugin-Befehl auf dem UI-Thread.
+     */
+    private val shownSound = java.util.Collections.synchronizedMap(HashMap<String, Boolean>())
+
     private fun resolve(kind: String?): Resolved? = when (kind) {
         "message" -> Resolved(Category.MESSAGES, R.string.wakeup_text_message, 0x7460)
         "file" -> Resolved(Category.MESSAGES, R.string.wakeup_text_file, 0x7461)
@@ -86,9 +95,38 @@ object WakeupNotifier {
      * stillem/unbekanntem `kind`. `withSound` steuert laut/leise (Töne-Schalter).
      */
     fun show(ctx: Context, kind: String?, withSound: Boolean) {
-        val r = resolve(kind) ?: return
-        val channelId = ensureChannel(ctx, r.category, withSound)
+        val k = kind ?: return
+        val r = resolve(k) ?: return
         val text = ctx.getString(r.textRes)
+        buildAndNotify(ctx, r, withSound, title = text, body = null, firstAlert = true)
+        shownSound[k] = withSound
+    }
+
+    /**
+     * 746 (B3): Ersetzt die generische Meldung eines Typs durch die inhaltsreiche
+     * lokale (Absender als Titel, Vorschau als Text) — REIN LOKAL aus dem P2P-
+     * Inhalt der geweckten WebView, NIE aus dem Push. No-Op, wenn für den Typ gerade
+     * keine Meldung steht (z.B. App war sichtbar → nichts gepostet, oder schon
+     * weggewischt). Kein erneuter Ton/Aufpoppen (`onlyAlertOnce`, LOW-Priorität).
+     */
+    fun enrich(ctx: Context, kind: String?, title: String?, body: String?) {
+        val k = kind ?: return
+        val r = resolve(k) ?: return
+        if (!shownSound.containsKey(k)) return
+        val withSound = shownSound[k] ?: false
+        val safeTitle = title?.takeIf { it.isNotBlank() } ?: ctx.getString(r.textRes)
+        buildAndNotify(ctx, r, withSound, title = safeTitle, body = body?.takeIf { it.isNotBlank() }, firstAlert = false)
+    }
+
+    private fun buildAndNotify(
+        ctx: Context,
+        r: Resolved,
+        withSound: Boolean,
+        title: String,
+        body: String?,
+        firstAlert: Boolean,
+    ) {
+        val channelId = ensureChannel(ctx, r.category, withSound)
         val category = when (r.category) {
             Category.MESSAGES -> NotificationCompat.CATEGORY_MESSAGE
             Category.REMINDERS -> NotificationCompat.CATEGORY_REMINDER
@@ -97,13 +135,17 @@ object WakeupNotifier {
         val builder = NotificationCompat.Builder(ctx, channelId)
             .setSmallIcon(ctx.applicationInfo.icon)
             .setColor(ContextCompat.getColor(ctx, R.color.aregoland_blue))
-            .setContentTitle(text)
+            .setContentTitle(title)
             .setCategory(category)
-            .setPriority(if (withSound) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_LOW)
+            // Erst-Meldung darf aufpoppen/klingeln (laut); die Anreicherung ersetzt
+            // still (LOW + onlyAlertOnce), damit sie nicht erneut Ton/Vibration auslöst.
+            .setPriority(if (firstAlert && withSound) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_LOW)
+            .setOnlyAlertOnce(!firstAlert)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setAutoCancel(true)
             .setShowWhen(true)
             .setContentIntent(openAppPendingIntent(ctx))
+        if (body != null) builder.setContentText(body)
 
         val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.notify(r.notificationId, builder.build())

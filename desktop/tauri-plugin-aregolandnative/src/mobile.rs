@@ -108,6 +108,14 @@ struct CallerNamePayload {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+struct EnrichWakeupPayload {
+    kind: String,
+    title: Option<String>,
+    body: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct CallAudioModePayload {
     active: bool,
     speaker: bool,
@@ -342,6 +350,19 @@ impl<R: Runtime> AregolandNative<R> {
         self.0.run_mobile_plugin::<serde_json::Value>(
             "notifyMissedCallCaller",
             CallerNamePayload { name },
+        )?;
+        Ok(())
+    }
+
+    pub fn enrich_wakeup(
+        &self,
+        kind: String,
+        title: Option<String>,
+        body: Option<String>,
+    ) -> crate::Result<()> {
+        self.0.run_mobile_plugin::<serde_json::Value>(
+            "enrichWakeup",
+            EnrichWakeupPayload { kind, title, body },
         )?;
         Ok(())
     }

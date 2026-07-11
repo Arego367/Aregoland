@@ -88,7 +88,7 @@ import {
   resolveSenderDisplayName,
 } from "@/app/lib/app-helpers";
 import type { AppToastInfo } from "@/app/components/AppToast";
-import { nativeSetIncomingCallerName, nativeNotifyMissedCallCaller, suppressSystemIncomingCallUi } from "@/app/lib/native/bridge";
+import { nativeSetIncomingCallerName, nativeNotifyMissedCallCaller, suppressSystemIncomingCallUi, nativeEnrichWakeup } from "@/app/lib/native/bridge";
 import { effectiveChatPreviewLevel, showCallerName } from "@/app/lib/notif-content";
 import { buildCallChatMessage, appendCallToHistory, saveCallLogEntry } from "@/app/lib/calls";
 import { mirrorChatMessage } from "@/app/lib/chat-mirror-sync";
@@ -370,9 +370,18 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           // (eigen + Verwalter) und Kalender-Block-DND — 'silent' unterdrückt
           // Ton, Vibration und System-Benachrichtigung.
           const blockDnd = getEffectiveDndForSender(chat?.id ?? null);
+          const ns = readNotifSettings();
+          const wantNotify = ns.push && ns.messages && blockDnd !== 'silent';
+          // 746 (B3): Native Android-Hülle — die generische Weck-Meldung „Neue
+          // Nachricht" durch Absender (+ Vorschau bei Stufe „full") ersetzen, REIN
+          // LOKAL aufgelöst (nie über Push). Nur wenn die Stufe überhaupt einen
+          // Namen zeigt (bei „none" bleibt die generische Meldung). No-Op, wenn
+          // keine native Meldung steht (App war sichtbar) oder im Browser.
+          if (wantNotify && previewLevel !== 'none') {
+            nativeEnrichWakeup('message', previewTitle, previewLevel === 'full' ? previewBody : undefined);
+          }
           if ('Notification' in window && Notification.permission === 'granted') {
-            const ns = readNotifSettings();
-            if (ns.push && ns.messages && blockDnd !== 'silent') {
+            if (wantNotify) {
               new Notification(previewTitle, {
                 body: previewBody,
                 icon: '/favicon.ico',
