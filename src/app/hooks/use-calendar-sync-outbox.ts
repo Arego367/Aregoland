@@ -3,6 +3,8 @@ import type { UserIdentity } from "@/app/auth/identity";
 import { getSigningKey } from "@/app/auth/identity";
 import { sendWakeup, type WakeupKind } from "@/app/lib/signal/push-wakeup";
 import { addMomentPending, type Moment } from '@/app/lib/moments';
+import { addPocketMoneyPending, type PocketMoneyConfig } from '@/app/lib/pocket-money';
+import type { PocketMoneyConfigMessage } from '@/app/lib/p2p-manager';
 import type { MomentRevokeMessage, MomentReactMessage, MomentCommentMessage } from '@/app/lib/p2p-manager';
 import { deriveRoomId } from "@/app/auth/share";
 import type { P2PManager } from "@/app/lib/p2p-manager";
@@ -563,6 +565,30 @@ export function useCalendarSyncOutbox(opts: {
       if (!sent) addAbsencePending(roomId, detail.message);
     };
 
+    // ── Taschengeld-Einstellung (11.14) ─────────────────────────────────────
+    // Der Verwalter verteilt die Einstellung an die Safe-Space-Runde des
+    // Kindes (Kind-Geräte + Mit-Verwalter); offline → Pending-Outbox je
+    // Leitung (nur die neueste Einstellung je Kind) + inhaltsloser Weck-Ruf.
+    const onSendPocketMoneyConfig = async (e: Event) => {
+      const detail = (e as CustomEvent<{ config: PocketMoneyConfig; targetDeviceIds: string[] }>).detail;
+      if (!detail?.config || !Array.isArray(detail.targetDeviceIds)) return;
+      const msg: PocketMoneyConfigMessage = {
+        _t: 'pocket_money_config',
+        senderDeviceId: myDeviceId,
+        config: detail.config,
+      };
+      for (const target of detail.targetDeviceIds) {
+        if (!target || target === myDeviceId) continue;
+        const roomId = deriveRoomId(myDeviceId, target);
+        manager.connect(roomId);
+        const sent = await manager.sendPocketMoneyConfig(roomId, msg);
+        if (!sent) {
+          addPocketMoneyPending(roomId, { kind: 'config', config: detail.config });
+          wakePeer(target, 'task');
+        }
+      }
+    };
+
     window.addEventListener('aregoland-send-calendar-invite', onSendInvite);
     window.addEventListener('aregoland-send-calendar-invite-cancel', onSendInviteCancel);
     window.addEventListener('aregoland-send-calendar-rsvp', onSendRsvp);
@@ -572,6 +598,7 @@ export function useCalendarSyncOutbox(opts: {
     window.addEventListener('aregoland-send-slot-response', onSendSlotResponse);
     window.addEventListener('aregoland-send-event-alternative-proposal', onSendEventAlt);
     window.addEventListener('aregoland-send-task-invite', onSendTaskInvite);
+    window.addEventListener('aregoland-send-pocket-money-config', onSendPocketMoneyConfig);
     window.addEventListener('aregoland-send-moment', onSendMoment);
     window.addEventListener('aregoland-send-moment-revoke', onSendMomentRevoke);
     window.addEventListener('aregoland-send-moment-react', onSendMomentReact);
@@ -692,6 +719,7 @@ export function useCalendarSyncOutbox(opts: {
       window.removeEventListener('aregoland-send-event-alternative-proposal', onSendEventAlt);
       window.removeEventListener('aregoland-send-slot-response', onSendSlotResponse);
       window.removeEventListener('aregoland-send-task-invite', onSendTaskInvite);
+      window.removeEventListener('aregoland-send-pocket-money-config', onSendPocketMoneyConfig);
       window.removeEventListener('aregoland-send-moment', onSendMoment);
       window.removeEventListener('aregoland-send-moment-revoke', onSendMomentRevoke);
       window.removeEventListener('aregoland-send-moment-react', onSendMomentReact);

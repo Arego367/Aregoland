@@ -8,6 +8,7 @@ import {
   Heart,
   ListChecks,
   MessageCircle,
+  PiggyBank,
   Phone,
   Play,
   Plus,
@@ -44,8 +45,17 @@ import {
 import { buildPersonIndex } from "@/app/lib/person-identity";
 import { loadContacts } from "@/app/auth/contacts";
 import { loadPersistedChats, type PersistedChat } from "@/app/lib/chats";
-import { loadGroupMeta } from "@/app/lib/menschen-group-members";
+import { loadGroupMeta, loadGroupMembers } from "@/app/lib/menschen-group-members";
 import { loadInbox as loadProposalInbox } from "@/app/lib/calendar-proposals";
+import {
+  loadPocketMoneyConfigs, getPocketMoneyConfig, setPocketMoneyConfig,
+  ensurePocketMoneyCredits, loadPocketMoneyLedger, pocketMoneyBalanceCents,
+  formatCents, POCKET_MONEY_EVENT,
+  type PocketMoneyConfig, type PocketMoneyRhythm,
+} from "@/app/lib/pocket-money";
+import { findSafeSpaceGroupId } from "@/app/lib/safe-space";
+import ChoicePills from "./ChoicePills";
+import Toggle from "./Toggle";
 import { isChildLocked } from "@/app/lib/child-lock";
 import { getVerwalter, isChildAccount, type UserIdentity } from "@/app/auth/identity";
 import { loadLinkedChildren, type CachedLinkedChild } from "@/app/lib/guardian-children";
@@ -194,6 +204,8 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     moments: loadMoments(),
     // Offene Terminvorschläge der Kinder (Verwalter-Posteingang, 11.13).
     proposalInbox: loadProposalInbox(),
+    // Taschengeld-Einstellungen (11.14) — Kassenbuch liest die Sektion direkt.
+    pocketConfigs: loadPocketMoneyConfigs(),
     // Kind-Gate wie im Haus (Engagement-Metrik): Herzen erst nach Freigabe.
     likesBlocked: areChildRoomLikesBlocked(),
     // Kinder-Bereich: Verwalter sehen ihre verknüpften Kinder, ein Kind-Konto
@@ -217,6 +229,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     window.addEventListener("aregoland-linked-children-updated", refresh);
     window.addEventListener("aregoland-group-members-changed", refresh);
     window.addEventListener("aregoland-calendar-proposals-inbox-changed", refresh);
+    window.addEventListener(POCKET_MONEY_EVENT, refresh);
     return () => {
       window.removeEventListener(CONTACT_CATEGORIES_EVENT, refresh);
       window.removeEventListener(GROUP_CIRCLES_EVENT, refresh);
@@ -229,8 +242,39 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       window.removeEventListener("aregoland-linked-children-updated", refresh);
       window.removeEventListener("aregoland-group-members-changed", refresh);
       window.removeEventListener("aregoland-calendar-proposals-inbox-changed", refresh);
+      window.removeEventListener(POCKET_MONEY_EVENT, refresh);
     };
   }, []);
+
+  // Taschengeld: fällige Gutschriften beim Öffnen materialisieren — auf JEDER
+  // Seite dieselbe deterministische Rechnung, kein Hintergrund-Job. Läuft auch
+  // nach jedem Einstellungs-Empfang (Event); ohne Neues ist es ein No-Op.
+  useEffect(() => {
+    const run = () => {
+      for (const c of Object.values(loadPocketMoneyConfigs())) ensurePocketMoneyCredits(c.childId);
+    };
+    run();
+    window.addEventListener(POCKET_MONEY_EVENT, run);
+    return () => window.removeEventListener(POCKET_MONEY_EVENT, run);
+  }, []);
+
+  // Taschengeld-Sheets: Einrichten/Ändern (Verwalter) + Voll-Verlauf.
+  const [pocketSheet, setPocketSheet] = useState<{ childId: string; childName: string } | null>(null);
+  const [pocketLedgerSheet, setPocketLedgerSheet] = useState<{ childId: string; childName: string } | null>(null);
+
+  // Speichern: Zäsur-Regel in der Lib; danach an die Safe-Space-Runde des
+  // Kindes verteilen (Kind-Geräte + Mit-Verwalter) — offline über die Outbox.
+  const savePocketMoney = (config: PocketMoneyConfig) => {
+    const targets = new Set<string>(devicesOfPerson(config.childId));
+    const spaceGroupId = findSafeSpaceGroupId(config.childId);
+    if (spaceGroupId) {
+      for (const m of loadGroupMembers(spaceGroupId)) targets.add(m.deviceId);
+    }
+    if (identity) targets.delete(identity.deviceId);
+    window.dispatchEvent(new CustomEvent("aregoland-send-pocket-money-config", {
+      detail: { config, targetDeviceIds: Array.from(targets) },
+    }));
+  };
 
   // Kind-Sicht: der eigene Safe-Space-Raum (System-Gruppe, childId = ich).
   const mySafeSpaceChat = snapshot.isChild && identity ? snapshot.safeSpaceChats[identity.deviceId] : undefined;
@@ -822,6 +866,16 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                     />
                   </div>
                 )}
+                {identity && (
+                  <div className="rounded-2xl bg-surface-2 border border-line overflow-hidden">
+                    <PocketMoneySection
+                      childId={identity.deviceId}
+                      childName={identity.displayName}
+                      canConfigure={false}
+                      onOpenLedger={() => identity && setPocketLedgerSheet({ childId: identity.deviceId, childName: identity.displayName })}
+                    />
+                  </div>
+                )}
                 <NoticeBox tone="info">{t("kreis.childrenComing")}</NoticeBox>
               </div>
             </CollapsibleSection>
@@ -866,6 +920,15 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                               onAddList={() => onCreateCircleList(devicesOfPerson(child.childId))}
                             />
                           )}
+                          money={
+                            <PocketMoneySection
+                              childId={child.childId}
+                              childName={child.displayName}
+                              canConfigure
+                              onConfigure={() => setPocketSheet({ childId: child.childId, childName: child.displayName })}
+                              onOpenLedger={() => setPocketLedgerSheet({ childId: child.childId, childName: child.displayName })}
+                            />
+                          }
                         />
                       ))}
                     </div>
@@ -878,6 +941,17 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           )}
         </div>
       </div>
+
+      {/* Taschengeld: Einrichten/Ändern (Verwalter) + Voll-Verlauf (beide). */}
+      {identity && (
+        <PocketMoneySheet
+          target={pocketSheet}
+          myDeviceId={identity.deviceId}
+          onClose={() => setPocketSheet(null)}
+          onSaved={savePocketMoney}
+        />
+      )}
+      <PocketMoneyLedgerSheet target={pocketLedgerSheet} onClose={() => setPocketLedgerSheet(null)} />
 
       {/* Mitglied antippen → Kreis wechseln oder aus den Kreisen nehmen. */}
       <AdaptiveSheet
@@ -1141,6 +1215,250 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   );
 }
 
+/** Rhythmus-Zeile der Taschengeld-Einstellung („2,50 € jeden Samstag"). */
+function pocketRhythmLine(t: (k: string, o?: Record<string, unknown>) => string, config: PocketMoneyConfig): string {
+  const amount = formatCents(config.amountCents);
+  const base = config.rhythm === "weekly"
+    ? t("kreis.pocketWeekly", { amount, day: t(`kreis.weekday${config.weekday ?? 0}`) })
+    : t("kreis.pocketMonthly", { amount, day: config.dayOfMonth ?? 1 });
+  return config.active ? base : `${base} · ${t("kreis.pocketPaused")}`;
+}
+
+/**
+ * Taschengeld (11.14) — reines Kassenbuch, kein echtes Geld: Stand +
+ * Rhythmus + letzte Buchungen; der Verwalter richtet ein/ändert, das Kind
+ * liest (Wünsche + Bargeld-Quittung folgen im zweiten Teil).
+ */
+function PocketMoneySection({
+  childId,
+  childName,
+  canConfigure,
+  onConfigure,
+  onOpenLedger,
+}: {
+  childId: string;
+  childName: string;
+  canConfigure: boolean;
+  onConfigure?: () => void;
+  onOpenLedger: () => void;
+}) {
+  const { t } = useTranslation();
+  const config = getPocketMoneyConfig(childId);
+  const ledger = loadPocketMoneyLedger(childId);
+  const balance = pocketMoneyBalanceCents(childId);
+  return (
+    <div className="border-t border-line px-3 py-2.5 space-y-1.5">
+      <h4 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-fg-muted">
+        <PiggyBank size={13} aria-hidden="true" /> {t("kreis.pocketHeading")}
+      </h4>
+      {!config ? (
+        canConfigure ? (
+          <button
+            type="button"
+            onClick={onConfigure}
+            className="w-full min-h-[44px] px-2 rounded-xl border border-dashed border-line text-xs font-medium text-fg-muted hover:text-fg hover:bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            + {t("kreis.pocketSetup", { name: childName })}
+          </button>
+        ) : (
+          <p className="text-xs text-fg-muted">{t("kreis.pocketEmptyChild")}</p>
+        )
+      ) : (
+        <>
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="text-xl font-bold text-fg">{formatCents(balance)}</span>
+            {canConfigure && (
+              <button
+                type="button"
+                onClick={onConfigure}
+                className="min-h-[44px] px-2 text-xs font-semibold text-accent rounded-lg hover:bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                aria-label={t("kreis.pocketChangeAria", { name: childName })}
+              >
+                {t("kreis.pocketChange")}
+              </button>
+            )}
+          </div>
+          <p className="text-xs text-fg-muted">{pocketRhythmLine(t, config)}</p>
+          {ledger.length > 0 && (
+            <div className="space-y-0.5">
+              {ledger.slice(0, 2).map((e) => (
+                <div key={e.id} className="flex items-center justify-between gap-2 text-xs py-1">
+                  <span className="text-fg-muted truncate">
+                    {new Date(e.date + "T00:00:00").toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" })}
+                    {" · "}
+                    {e.kind === "credit" ? t("kreis.pocketCredit") : e.note ?? t("kreis.pocketEntry")}
+                  </span>
+                  <span className={`font-semibold ${e.kind === "credit" ? "text-icon-green" : "text-fg"}`}>
+                    {e.kind === "credit" ? "+" : "−"}{formatCents(e.amountCents)}
+                  </span>
+                </div>
+              ))}
+              <button
+                type="button"
+                onClick={onOpenLedger}
+                className="w-full py-2 min-h-[44px] text-xs font-semibold text-accent text-start rounded-lg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              >
+                {t("kreis.pocketLedgerAll", { count: ledger.length })}
+              </button>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Einrichtungs-/Änderungs-Sheet fürs Taschengeld (nur Verwalter). */
+function PocketMoneySheet({
+  target,
+  myDeviceId,
+  onClose,
+  onSaved,
+}: {
+  target: { childId: string; childName: string } | null;
+  myDeviceId: string;
+  onClose: () => void;
+  onSaved: (config: PocketMoneyConfig) => void;
+}) {
+  const { t } = useTranslation();
+  const existing = target ? getPocketMoneyConfig(target.childId) : null;
+  const [amount, setAmount] = useState("");
+  const [rhythm, setRhythm] = useState<PocketMoneyRhythm>("weekly");
+  const [weekday, setWeekday] = useState("6");
+  const [dayOfMonth, setDayOfMonth] = useState("1");
+  const [active, setActive] = useState(true);
+  useEffect(() => {
+    if (!target) return;
+    const cfg = getPocketMoneyConfig(target.childId);
+    setAmount(cfg ? (cfg.amountCents / 100).toLocaleString("de-DE", { minimumFractionDigits: 2 }) : "");
+    setRhythm(cfg?.rhythm ?? "weekly");
+    setWeekday(String(cfg?.weekday ?? 6));
+    setDayOfMonth(String(cfg?.dayOfMonth ?? 1));
+    setActive(cfg?.active ?? true);
+  }, [target]);
+  const parsedCents = Math.round(parseFloat(amount.replace(",", ".")) * 100);
+  const valid = Number.isFinite(parsedCents) && parsedCents > 0 && parsedCents <= 100000;
+  const save = () => {
+    if (!target || !valid) return;
+    const config = setPocketMoneyConfig({
+      childId: target.childId,
+      amountCents: parsedCents,
+      rhythm,
+      weekday: Number(weekday),
+      dayOfMonth: Number(dayOfMonth),
+      active,
+      configuredBy: myDeviceId,
+    });
+    if (config) {
+      ensurePocketMoneyCredits(target.childId);
+      onSaved(config);
+    }
+    onClose();
+  };
+  return (
+    <AdaptiveSheet open={target !== null} onClose={onClose} size="md">
+      {target && (
+        <div className="space-y-4">
+          <DialogTitle className="text-lg font-bold text-fg">
+            {t("kreis.pocketSheetTitle", { name: target.childName })}
+          </DialogTitle>
+          <NoticeBox tone="info">{t("kreis.pocketNoRealMoney")}</NoticeBox>
+          <div>
+            <label htmlFor="pocket-amount" className="block text-xs font-semibold text-fg-muted mb-1">
+              {t("kreis.pocketAmountLabel")}
+            </label>
+            <input
+              id="pocket-amount"
+              inputMode="decimal"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              placeholder="2,50"
+              className="w-full px-3 py-2.5 min-h-[44px] text-base bg-surface-2 border border-line focus:border-accent outline-none rounded-xl text-fg"
+            />
+          </div>
+          <RadioCardGroup<string>
+            options={[
+              { value: "weekly", label: t("kreis.pocketRhythmWeekly") },
+              { value: "monthly", label: t("kreis.pocketRhythmMonthly") },
+            ]}
+            value={rhythm}
+            onChange={(v) => setRhythm(v as PocketMoneyRhythm)}
+            ariaLabel={t("kreis.pocketRhythmAria")}
+          />
+          {rhythm === "weekly" ? (
+            <ChoicePills
+              options={[1, 2, 3, 4, 5, 6, 0].map((d) => ({ value: String(d), label: t(`kreis.weekdayShort${d}`) }))}
+              value={weekday}
+              onChange={setWeekday}
+              ariaLabel={t("kreis.pocketWeekdayAria")}
+            />
+          ) : (
+            <ChoicePills
+              options={["1", "15", "28"].map((d) => ({ value: d, label: `${d}.` }))}
+              value={dayOfMonth}
+              onChange={setDayOfMonth}
+              ariaLabel={t("kreis.pocketDayAria")}
+            />
+          )}
+          {existing && (
+            <label className="flex items-center justify-between gap-3 min-h-[44px]">
+              <span className="text-sm text-fg">{t("kreis.pocketActiveLabel")}</span>
+              <Toggle checked={active} onChange={setActive} aria-label={t("kreis.pocketActiveLabel")} />
+            </label>
+          )}
+          <NoticeBox tone="accent">{t("kreis.pocketFromToday")}</NoticeBox>
+          <div className="flex gap-2">
+            <Button variant="secondary" className="flex-1" onClick={onClose}>{t("common.cancel")}</Button>
+            <Button className="flex-1" disabled={!valid} onClick={save}>{t("common.save")}</Button>
+          </div>
+        </div>
+      )}
+    </AdaptiveSheet>
+  );
+}
+
+/** Voll-Verlauf des Kassenbuchs (beide Seiten, read-only). */
+function PocketMoneyLedgerSheet({
+  target,
+  onClose,
+}: {
+  target: { childId: string; childName: string } | null;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const ledger = target ? loadPocketMoneyLedger(target.childId) : [];
+  return (
+    <AdaptiveSheet open={target !== null} onClose={onClose} size="lg" className="max-h-[80vh] overflow-y-auto">
+      {target && (
+        <div className="space-y-3">
+          <DialogTitle className="text-lg font-bold text-fg">
+            {t("kreis.pocketLedgerTitle", { name: target.childName })}
+          </DialogTitle>
+          <p className="text-sm font-bold text-fg">{formatCents(pocketMoneyBalanceCents(target.childId))}</p>
+          {ledger.length === 0 ? (
+            <p className="text-xs text-fg-muted">{t("kreis.pocketLedgerEmpty")}</p>
+          ) : (
+            <div className="divide-y divide-line">
+              {ledger.map((e) => (
+                <div key={e.id} className="flex items-center justify-between gap-2 py-2 text-sm">
+                  <span className="text-fg-muted truncate">
+                    {new Date(e.date + "T00:00:00").toLocaleDateString("de-DE")}
+                    {" · "}
+                    {e.kind === "credit" ? t("kreis.pocketCredit") : e.note ?? t("kreis.pocketEntry")}
+                  </span>
+                  <span className={`font-semibold ${e.kind === "credit" ? "text-icon-green" : "text-fg"}`}>
+                    {e.kind === "credit" ? "+" : "−"}{formatCents(e.amountCents)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </AdaptiveSheet>
+  );
+}
+
 /**
  * Safe-Space-Bereich „Gemeinsam" (11.13): Termine/Aufgaben/Listen einer festen
  * Runde (Kind ↔ Verwalter) kompakt in der Kind-Karte bzw. der Kind-Sicht —
@@ -1246,7 +1564,7 @@ function SharedRoundSection({
 }
 
 /** Verknüpftes Kind (echt): Name + Geschützt; Direkt-Chat (Safe-Space) + Verwalten. */
-function RealChildCard({ child, chat, onManage, onOpenChat, shared }: { child: CachedLinkedChild; chat?: PersistedChat; onManage: () => void; onOpenChat: (chat: PersistedChat) => void; shared?: ReactNode }) {
+function RealChildCard({ child, chat, onManage, onOpenChat, shared, money }: { child: CachedLinkedChild; chat?: PersistedChat; onManage: () => void; onOpenChat: (chat: PersistedChat) => void; shared?: ReactNode; money?: ReactNode }) {
   const { t } = useTranslation();
   return (
     <div className="rounded-2xl bg-surface-2 border border-line overflow-hidden">
@@ -1285,6 +1603,7 @@ function RealChildCard({ child, chat, onManage, onOpenChat, shared }: { child: C
         </button>
       </div>
       {shared}
+      {money}
     </div>
   );
 }

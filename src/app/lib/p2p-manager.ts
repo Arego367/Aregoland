@@ -598,6 +598,27 @@ export interface GroupCallKeyMessage {
   generatedAt: string;
 }
 
+/**
+ * Taschengeld-Einstellung (11.14) Kind ↔ Verwalter über die 1:1-Leitung.
+ * Buchungen reisen NICHT mit — Gutschriften errechnet jede Seite selbst
+ * deterministisch aus dieser Einstellung.
+ */
+export interface PocketMoneyConfigMessage {
+  _t: 'pocket_money_config';
+  senderDeviceId: string;
+  config: {
+    childId: string;
+    amountCents: number;
+    rhythm: 'weekly' | 'monthly';
+    weekday?: number;
+    dayOfMonth?: number;
+    startDate: string;
+    active: boolean;
+    configuredBy: string;
+    updatedAt: string;
+  };
+}
+
 /** Ein Foto-Chunk eines Moments (Base64-DataURL-Ausschnitt, 14 KB). */
 export interface MomentChunkMessage {
   _t: 'moment_chunk';
@@ -803,6 +824,7 @@ export class P2PManager {
   private groupCallRingCb: ((roomId: string, msg: GroupCallRingMessage) => void) | null = null;
   private groupCallCancelCb: ((roomId: string, msg: GroupCallCancelMessage) => void) | null = null;
   private groupCallKeyCb: ((roomId: string, msg: GroupCallKeyMessage) => void) | null = null;
+  private pocketMoneyConfigCb: ((roomId: string, msg: PocketMoneyConfigMessage) => void) | null = null;
   private momentCommentCb: ((roomId: string, msg: MomentCommentMessage) => void) | null = null;
   /** Reassembly-Puffer für Moment-Medien (Key `roomId|momentId`), analog fileBuffers. */
   private momentBuffers = new Map<string, { moment: MomentWire; totalChunks: number; chunks: string[]; received: number; mediaKind: 'photo' | 'video' }>();
@@ -1026,6 +1048,7 @@ export class P2PManager {
   onGroupCallRing(cb: (roomId: string, msg: GroupCallRingMessage) => void) { this.groupCallRingCb = cb; }
   onGroupCallCancel(cb: (roomId: string, msg: GroupCallCancelMessage) => void) { this.groupCallCancelCb = cb; }
   onGroupCallKey(cb: (roomId: string, msg: GroupCallKeyMessage) => void) { this.groupCallKeyCb = cb; }
+  onPocketMoneyConfig(cb: (roomId: string, msg: PocketMoneyConfigMessage) => void) { this.pocketMoneyConfigCb = cb; }
   onMomentComment(cb: (roomId: string, msg: MomentCommentMessage) => void) { this.momentCommentCb = cb; }
   onRoomTaskUpsert(cb: (roomId: string, msg: RoomTaskUpsertMessage) => void) { this.roomTaskUpsertCb = cb; }
   onRoomTaskRemove(cb: (roomId: string, msg: RoomTaskRemoveMessage) => void) { this.roomTaskRemoveCb = cb; }
@@ -1605,6 +1628,17 @@ export class P2PManager {
     if (!this.isEncryptionReady(c)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'group_call_cancel');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
+  /** Sendet die Taschengeld-Einstellung an ein Kind-/Mit-Verwalter-Gerät. */
+  async sendPocketMoneyConfig(roomId: string, msg: PocketMoneyConfigMessage): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'pocket_money_config');
       c.channel.send(encrypted);
       return true;
     } catch { return false; }
@@ -2902,6 +2936,11 @@ export class P2PManager {
           try {
             const key = JSON.parse(text) as GroupCallKeyMessage;
             if (key._t === 'group_call_key') this.groupCallKeyCb?.(c.roomId, key);
+          } catch { /* ignorieren */ }
+        } else if (msg.t === 'pocket_money_config') {
+          try {
+            const pm = JSON.parse(text) as PocketMoneyConfigMessage;
+            if (pm._t === 'pocket_money_config') this.pocketMoneyConfigCb?.(c.roomId, pm);
           } catch { /* ignorieren */ }
         } else if (msg.t === 'task_invite') {
           try {

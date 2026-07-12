@@ -79,6 +79,8 @@ import { getEffectiveDndForSender } from "@/app/lib/block-dnd";
 import { isSenderAccountBound } from "@/app/lib/task-invitations";
 import { isMemberOfAnyGroup } from "@/app/lib/menschen-group-members";
 import { applyIncomingGroupCallKey } from "@/app/lib/group-call";
+import { applyIncomingPocketMoneyConfig, loadPocketMoneyPending, removePocketMoneyPending } from "@/app/lib/pocket-money";
+import { findSafeSpaceGroupId } from "@/app/lib/safe-space";
 import { isChatMuted } from "@/app/lib/chat-mute";
 import { loadUnknownPolicy } from "@/app/lib/menschen-unknown";
 import { logDiag, shortId } from "@/app/lib/diagnostics";
@@ -435,7 +437,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           .catch(() => { /* Roster-Fehler blockiert die Task-Pakete nicht */ })
           .then(() => flushPendingTasks(roomId))
           // Momente hängen an derselben Absender-Bindung → ebenfalls HINTER dem Roster.
-          .then(() => flushPendingMoments(roomId));
+          .then(() => flushPendingMoments(roomId))
+          // Taschengeld-Einstellung ebenso (Empfänger prüft die Konto-Bindung).
+          .then(() => flushPendingPocketMoney(roomId));
         flushPending(roomId);
         flushPendingCalendar(roomId);
         flushPendingRoomTasks(roomId);
@@ -577,6 +581,22 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         else if (item.kind === 'react') ok = await manager.sendMomentReact(roomId, item.msg);
         else ok = await manager.sendMomentComment(roomId, item.msg);
         if (ok) removeMomentPending(roomId, item);
+        else break;
+      }
+    }
+
+    // Taschengeld-Einstellungen (11.14) — pro Peer-Room nachreichen
+    async function flushPendingPocketMoney(roomId: string) {
+      const items = loadPocketMoneyPending(roomId);
+      for (const item of items) {
+        const me = loadIdentity();
+        if (!me) return;
+        const ok = await manager.sendPocketMoneyConfig(roomId, {
+          _t: 'pocket_money_config',
+          senderDeviceId: me.deviceId,
+          config: item.config,
+        });
+        if (ok) removePocketMoneyPending(roomId, item);
         else break;
       }
     }
@@ -1142,6 +1162,25 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
       if (!peerId || !isSenderAccountBound(msg.senderDeviceId, peerId)) return;
       applyIncomingGroupCallKey(msg);
+    });
+
+    // Taschengeld-Einstellung (11.14): nur ein VERWALTER des Kindes darf sie
+    // setzen. Autoritäts-Runde ist der Safe-Space-Spiegel des Kindes (11.11):
+    // der Absender muss konto-gebunden zum Transport-Peer gehören UND als
+    // Nicht-Kind-Mitglied im Safe-Space-Raum des Kindes stehen (deckt den
+    // Mit-Verwalter, den ich selbst nicht als Kontakt kennen muss).
+    manager.onPocketMoneyConfig((roomId, msg) => {
+      const me = loadIdentity();
+      if (!me || !msg?.config) return;
+      const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
+      if (!peerId || !isSenderAccountBound(msg.senderDeviceId, peerId)) return;
+      const childId = msg.config.childId;
+      if (msg.senderDeviceId === childId) return; // das Kind setzt nie selbst
+      const spaceGroupId = findSafeSpaceGroupId(childId);
+      if (!spaceGroupId) return;
+      const members = loadGroupMembers(spaceGroupId);
+      if (!members.some((m) => m.deviceId === msg.senderDeviceId && m.deviceId !== childId)) return;
+      applyIncomingPocketMoneyConfig(msg.config);
     });
 
     // Absender-Bindung: die im Paket behauptete Mitglieds-ID muss KONTO-weit
