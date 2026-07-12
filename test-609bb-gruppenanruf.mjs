@@ -50,7 +50,7 @@ const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream',
   await sleep(4000);
   await page.getByRole('button', { name: /^Kreis$/ }).first().click();
   await sleep(1200);
-  log('Neuer Vorschau-Hinweis (Anrufe nicht mehr Vorschau)', (await page.textContent('body')).includes('nur ein Rest des Kinder-Bereichs') ? 'PASS' : 'FAIL');
+  log('Neuer Vorschau-Hinweis (Anrufe nicht mehr Vorschau)', (await page.textContent('body')).includes('im Kinder-Bereich folgen noch Momente und Taschengeld') ? 'PASS' : 'FAIL');
   await page.getByRole('button', { name: 'Gruppe anrufen' }).first().click();
   await sleep(800);
   log('Zu große Runde → Mesh-Grenzen-Hinweis', (await page.textContent('body')).includes('diese Runde ist größer') ? 'PASS' : 'FAIL');

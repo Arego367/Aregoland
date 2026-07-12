@@ -45,6 +45,7 @@ import { buildPersonIndex } from "@/app/lib/person-identity";
 import { loadContacts } from "@/app/auth/contacts";
 import { loadPersistedChats, type PersistedChat } from "@/app/lib/chats";
 import { loadGroupMeta } from "@/app/lib/menschen-group-members";
+import { loadInbox as loadProposalInbox } from "@/app/lib/calendar-proposals";
 import { isChildLocked } from "@/app/lib/child-lock";
 import { getVerwalter, isChildAccount, type UserIdentity } from "@/app/auth/identity";
 import { loadLinkedChildren, type CachedLinkedChild } from "@/app/lib/guardian-children";
@@ -191,6 +192,8 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     tasks: loadTasks(),
     taskLists: loadTaskLists(),
     moments: loadMoments(),
+    // Offene Terminvorschläge der Kinder (Verwalter-Posteingang, 11.13).
+    proposalInbox: loadProposalInbox(),
     // Kind-Gate wie im Haus (Engagement-Metrik): Herzen erst nach Freigabe.
     likesBlocked: areChildRoomLikesBlocked(),
     // Kinder-Bereich: Verwalter sehen ihre verknüpften Kinder, ein Kind-Konto
@@ -213,6 +216,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     window.addEventListener(MOMENTS_EVENT, refresh);
     window.addEventListener("aregoland-linked-children-updated", refresh);
     window.addEventListener("aregoland-group-members-changed", refresh);
+    window.addEventListener("aregoland-calendar-proposals-inbox-changed", refresh);
     return () => {
       window.removeEventListener(CONTACT_CATEGORIES_EVENT, refresh);
       window.removeEventListener(GROUP_CIRCLES_EVENT, refresh);
@@ -224,6 +228,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       window.removeEventListener(MOMENTS_EVENT, refresh);
       window.removeEventListener("aregoland-linked-children-updated", refresh);
       window.removeEventListener("aregoland-group-members-changed", refresh);
+      window.removeEventListener("aregoland-calendar-proposals-inbox-changed", refresh);
     };
   }, []);
 
@@ -401,6 +406,94 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     }
     return map;
   }, [snapshot, membersByCircle, personIndex]);
+
+  // Safe-Space-Inhalte (11.13): Termine/Aufgaben/Listen einer festen Runde —
+  // dieselbe Kalender-/Aufgaben-Mechanik wie die Kreis-Karten, nur auf die
+  // Geräte-Menge Kind(+seine Geräte) bzw. Verwalter gefiltert. Abgeschirmt ist
+  // das automatisch: Einladungen reisen ohnehin nur an genau diese Geräte.
+  type RoundContent = {
+    events: { items: CircleEventItem[]; more: number };
+    tasks: { items: CircleTaskItem[]; more: number };
+    lists: { items: TaskList[]; more: number };
+    total: number;
+  };
+  const buildRoundContent = useCallback((deviceIds: Set<string>): RoundContent => {
+    const today = new Date().toISOString().slice(0, 10);
+    const horizon = new Date(Date.now() + 60 * 86400000).toISOString().slice(0, 10);
+    const events: CircleEventItem[] = [];
+    for (const ev of snapshot.events) {
+      const inviteeIds = (ev.invitees ?? []).map((i) => i.deviceId);
+      if (!inviteeIds.some((id) => deviceIds.has(id))) continue;
+      let next: string | null = null;
+      if (ev.rrule) {
+        next = expandRecurrence(ev.date, ev.rrule, today, horizon, ev.exdates)[0] ?? null;
+      } else if (ev.date >= today) {
+        next = ev.date;
+      }
+      if (!next) continue;
+      events.push({ key: `ev-${ev.id}`, title: ev.title, date: next, startTime: ev.startTime, tag: { kind: "all" } });
+    }
+    for (const inv of snapshot.invitations) {
+      if (inv.blocked || inv.myStatus === "declined") continue;
+      if (!deviceIds.has(inv.organizerDeviceId) || inv.date < today) continue;
+      events.push({ key: `inv-${inv.eventId}`, title: inv.title, date: inv.date, startTime: inv.startTime, tag: { kind: "all" } });
+    }
+    events.sort((a, b) => (a.date + a.startTime).localeCompare(b.date + b.startTime));
+    const tasks: CircleTaskItem[] = snapshot.tasks
+      .filter((task) => (task.invitedMembers ?? []).some((m) => deviceIds.has(m.deviceId)))
+      .map((task) => ({
+        key: `task-${task.id}`,
+        title: task.title,
+        done: task.status === "done",
+        dueDate: task.dueDate ?? "",
+        tag: { kind: "all" } as const,
+      }))
+      .sort((a, b) => {
+        if (a.done !== b.done) return a.done ? 1 : -1;
+        return (a.dueDate || "9999").localeCompare(b.dueDate || "9999");
+      });
+    const lists = snapshot.taskLists
+      .filter((l) => (l.invitedMembers ?? []).some((m) => deviceIds.has(m.deviceId)))
+      .sort((a, b) => a.title.localeCompare(b.title));
+    return {
+      events: { items: events.slice(0, 2), more: Math.max(0, events.length - 2) },
+      tasks: { items: tasks.slice(0, 2), more: Math.max(0, tasks.length - 2) },
+      lists: { items: lists.slice(0, 2), more: Math.max(0, lists.length - 2) },
+      total: events.length + tasks.length + lists.length,
+    };
+  }, [snapshot]);
+
+  /** Alle Geräte einer Person (inkl. der Kennung selbst). */
+  const devicesOfPerson = useCallback((id: string): string[] => {
+    const out = new Set<string>([id]);
+    for (const d of personIndex.devicesOf(id)) out.add(d.deviceId);
+    return Array.from(out);
+  }, [personIndex]);
+
+  // Verwalter-Sicht: je Kind die gemeinsamen Inhalte + offene Terminvorschläge.
+  const childShared = useMemo(() => {
+    const map: Record<string, RoundContent & { proposals: number }> = {};
+    if (snapshot.isChild) return map;
+    for (const child of snapshot.children) {
+      const devices = new Set(devicesOfPerson(child.childId));
+      map[child.childId] = {
+        ...buildRoundContent(devices),
+        proposals: snapshot.proposalInbox.filter((pr) => !pr.resolved && devices.has(pr.childDeviceId)).length,
+      };
+    }
+    return map;
+  }, [snapshot, buildRoundContent, devicesOfPerson]);
+
+  // Kind-Sicht: die gemeinsamen Inhalte mit den eigenen Verwaltern.
+  const guardianShared = useMemo(() => {
+    if (!snapshot.isChild || snapshot.guardians.length === 0) return null;
+    const devices = new Set(snapshot.guardians.flatMap((gid) => devicesOfPerson(gid)));
+    return buildRoundContent(devices);
+  }, [snapshot, buildRoundContent, devicesOfPerson]);
+  const guardianDeviceIds = useMemo(
+    () => (snapshot.isChild ? snapshot.guardians.flatMap((gid) => devicesOfPerson(gid)) : []),
+    [snapshot, devicesOfPerson],
+  );
 
   // Momente je Kreis — ein Moment gehört zur Karte, wenn Autor ODER Empfänger
   // sich mit den Kreis-Mitgliedern schneiden. Neueste zuerst, vier im Raster.
@@ -712,6 +805,23 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                     )}
                   </button>
                 )}
+                {guardianShared && (
+                  <div className="rounded-2xl bg-surface-2 border border-line overflow-hidden">
+                    <SharedRoundSection
+                      title={t("kreis.childSharedOwn")}
+                      content={guardianShared}
+                      emptyText={t("kreis.childSharedEmptyOwn")}
+                      addEventLabel={t("kreis.childProposeEvent")}
+                      addEventAria={t("kreis.childProposeEventAria")}
+                      addTaskAria={t("kreis.childAddTaskOwnAria")}
+                      addListAria={t("kreis.childAddListOwnAria")}
+                      onOpenCalendar={onOpenCalendar}
+                      onAddEvent={() => onCreateCircleEvent(guardianDeviceIds)}
+                      onAddTask={() => onCreateCircleTask(guardianDeviceIds)}
+                      onAddList={() => onCreateCircleList(guardianDeviceIds)}
+                    />
+                  </div>
+                )}
                 <NoticeBox tone="info">{t("kreis.childrenComing")}</NoticeBox>
               </div>
             </CollapsibleSection>
@@ -734,7 +844,29 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   <>
                     <div className="space-y-2">
                       {snapshot.children.map((child) => (
-                        <RealChildCard key={child.childId} child={child} chat={snapshot.safeSpaceChats[child.childId]} onManage={onManageChildren} onOpenChat={onOpenGroupChat} />
+                        <RealChildCard
+                          key={child.childId}
+                          child={child}
+                          chat={snapshot.safeSpaceChats[child.childId]}
+                          onManage={onManageChildren}
+                          onOpenChat={onOpenGroupChat}
+                          shared={childShared[child.childId] && (
+                            <SharedRoundSection
+                              title={t("kreis.childShared", { name: child.displayName })}
+                              content={childShared[child.childId]}
+                              proposals={childShared[child.childId].proposals}
+                              emptyText={t("kreis.childSharedEmpty")}
+                              addEventLabel={t("kreis.childAddEventShort")}
+                              addEventAria={t("kreis.childAddEventAria", { name: child.displayName })}
+                              addTaskAria={t("kreis.childAddTaskAria", { name: child.displayName })}
+                              addListAria={t("kreis.childAddListAria", { name: child.displayName })}
+                              onOpenCalendar={onOpenCalendar}
+                              onAddEvent={() => onCreateCircleEvent(devicesOfPerson(child.childId))}
+                              onAddTask={() => onCreateCircleTask(devicesOfPerson(child.childId))}
+                              onAddList={() => onCreateCircleList(devicesOfPerson(child.childId))}
+                            />
+                          )}
+                        />
                       ))}
                     </div>
                     <NoticeBox tone="info">{t("kreis.childrenComing")}</NoticeBox>
@@ -1009,8 +1141,112 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   );
 }
 
+/**
+ * Safe-Space-Bereich „Gemeinsam" (11.13): Termine/Aufgaben/Listen einer festen
+ * Runde (Kind ↔ Verwalter) kompakt in der Kind-Karte bzw. der Kind-Sicht —
+ * bestehende Zeilen-Bausteine, dazu drei Anlege-Aktionen im gestrichelten
+ * Anlege-Muster (beim Kind wird aus „Termin" der Verwalter-Vorschlag).
+ */
+function SharedRoundSection({
+  title,
+  content,
+  proposals,
+  emptyText,
+  addEventLabel,
+  addEventAria,
+  addTaskAria,
+  addListAria,
+  onOpenCalendar,
+  onAddEvent,
+  onAddTask,
+  onAddList,
+}: {
+  title: string;
+  content: { events: { items: CircleEventItem[]; more: number }; tasks: { items: CircleTaskItem[]; more: number }; lists: { items: TaskList[]; more: number }; total: number };
+  proposals?: number;
+  emptyText: string;
+  addEventLabel: string;
+  addEventAria: string;
+  addTaskAria: string;
+  addListAria: string;
+  onOpenCalendar: () => void;
+  onAddEvent: () => void;
+  onAddTask: () => void;
+  onAddList: () => void;
+}) {
+  const { t } = useTranslation();
+  const moreTotal = content.events.more + content.tasks.more + content.lists.more;
+  return (
+    <div className="border-t border-line px-3 py-2.5 space-y-1.5">
+      <h4 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-fg-muted">
+        <CalendarDays size={13} aria-hidden="true" /> {title}
+      </h4>
+      {proposals !== undefined && proposals > 0 && (
+        <button
+          type="button"
+          onClick={onOpenCalendar}
+          className="w-full flex items-center gap-2 px-2.5 py-2 min-h-[44px] rounded-xl bg-accent-soft text-accent text-xs font-semibold text-start hover:bg-accent/20 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          <CalendarDays size={14} aria-hidden="true" />
+          {t("kreis.childProposalsPending", { count: proposals })}
+        </button>
+      )}
+      {content.total === 0 ? (
+        <p className="text-xs text-fg-muted">{emptyText}</p>
+      ) : (
+        <div className="space-y-1">
+          {content.events.items.map((item) => (
+            <CircleEventRow key={item.key} item={item} onOpen={onOpenCalendar} />
+          ))}
+          {content.tasks.items.map((item) => (
+            <CircleTaskRow key={item.key} item={item} onOpen={onOpenCalendar} />
+          ))}
+          {content.lists.items.map((l) => (
+            <CircleListRow key={l.id} list={l} onOpen={onOpenCalendar} />
+          ))}
+          {moreTotal > 0 && (
+            <button
+              type="button"
+              onClick={onOpenCalendar}
+              className="w-full py-2 min-h-[44px] text-xs font-semibold text-accent text-start rounded-lg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              {t("kreis.childSharedMore", { count: moreTotal })}
+            </button>
+          )}
+        </div>
+      )}
+      <div className="flex gap-1.5">
+        <button
+          type="button"
+          onClick={onAddEvent}
+          aria-label={addEventAria}
+          className="flex-1 min-h-[44px] px-2 rounded-xl border border-dashed border-line text-xs font-medium text-fg-muted hover:text-fg hover:bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          + {addEventLabel}
+        </button>
+        <button
+          type="button"
+          onClick={onAddTask}
+          aria-label={addTaskAria}
+          className="flex-1 min-h-[44px] px-2 rounded-xl border border-dashed border-line text-xs font-medium text-fg-muted hover:text-fg hover:bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          + {t("kreis.childAddTaskShort")}
+        </button>
+        <button
+          type="button"
+          onClick={onAddList}
+          aria-label={addListAria}
+          className="flex-1 min-h-[44px] px-2 rounded-xl border border-dashed border-line text-xs font-medium text-fg-muted hover:text-fg hover:bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          + {t("kreis.childAddListShort")}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /** Verknüpftes Kind (echt): Name + Geschützt; Direkt-Chat (Safe-Space) + Verwalten. */
-function RealChildCard({ child, chat, onManage, onOpenChat }: { child: CachedLinkedChild; chat?: PersistedChat; onManage: () => void; onOpenChat: (chat: PersistedChat) => void }) {
+function RealChildCard({ child, chat, onManage, onOpenChat, shared }: { child: CachedLinkedChild; chat?: PersistedChat; onManage: () => void; onOpenChat: (chat: PersistedChat) => void; shared?: ReactNode }) {
   const { t } = useTranslation();
   return (
     <div className="rounded-2xl bg-surface-2 border border-line overflow-hidden">
@@ -1048,6 +1284,7 @@ function RealChildCard({ child, chat, onManage, onOpenChat }: { child: CachedLin
           <Settings2 size={16} aria-hidden="true" /> {t("kreis.childManage")}
         </button>
       </div>
+      {shared}
     </div>
   );
 }
