@@ -7,6 +7,7 @@ import { loadFsk } from "@/app/auth/fsk";
 import { signData } from "@/app/auth/crypto";
 import { childLinkErrorMessage } from "@/app/lib/child-link-error";
 import { linkToGuardian } from "@/app/lib/fsk-actions";
+import { loadLinkedChildren } from "@/app/lib/guardian-children";
 import { loadCallGrants, approveContactForChild, removeCallGrant, notifyContactRevoked } from "@/app/lib/call-permits";
 import {
   loadPendingChildRequests,
@@ -172,17 +173,37 @@ interface FamilyTabProps {
   onOpenQRCode: () => void;
   onOpenSettings: () => void;
   onOpenHelp?: () => void;
-  onOpenSearch: () => void;
+  /**
+   * 11.16: Deep-Links vom Kreis. `initialChildId` springt direkt in die
+   * Kind-Detailansicht (Kreis „Verwalten"); `initialShowAddChild` öffnet
+   * direkt den Kind-hinzufügen-QR (Kreis-Kopf-Menü). Beide werden einmalig
+   * beim Mount verbraucht.
+   */
+  initialChildId?: string | null;
+  initialShowAddChild?: boolean;
 }
 
-export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch }: FamilyTabProps) {
+export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, initialChildId, initialShowAddChild }: FamilyTabProps) {
   const identity = useMemo(() => loadIdentity(), []);
   const isChildAccount = useMemo(() => {
     try { const id = JSON.parse(localStorage.getItem("aregoland_identity") ?? "{}"); return id.is_child === true || id.accountType === "child"; }
     catch { return false; }
   }, []);
 
-  const [linkedChildren, setLinkedChildren] = useState<LinkedChild[]>([]);
+  const [linkedChildren, setLinkedChildren] = useState<LinkedChild[]>(
+    // 11.16: Sofort-Stand aus dem geräte-synchronen Cache (aregoland_linked_children),
+    // damit die Liste + der Kreis-Deep-Link „Verwalten" ohne Warten auf /whoami
+    // stehen. Der Live-Fetch unten überschreibt mit dem angereicherten Server-Stand.
+    () => loadLinkedChildren().map((c) => ({
+      child_id: c.childId,
+      fsk_stufe: c.fsk_stufe ?? 0,
+      al_id: c.alId ?? null,
+      displayName: c.displayName,
+      firstName: c.firstName,
+      lastName: c.lastName,
+      nickname: c.nickname,
+    }) as LinkedChild),
+  );
   // Aufgabe 79: Live-Refresh, wenn ein anderes Gerät desselben Verwalters ein
   // Kind verknüpft/umbenennt (Server-Push `child_linked`/`child_profile_updated`).
   const [familyRefreshBump, setFamilyRefreshBump] = useState(0);
@@ -192,7 +213,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
   const trusted = useDeviceTrust();
   const [showAddChild, setShowAddChild] = useState(false);
   const [childLinkCode, setChildLinkCode] = useState<string | null>(null);
-  const [selectedChild, setSelectedChild] = useState<string | null>(null);
+  const [selectedChild, setSelectedChild] = useState<string | null>(initialChildId ?? null);
   const [childFirstName, setChildFirstName] = useState("");
   const [childLastName, setChildLastName] = useState("");
   const [childNickname, setChildNickname] = useState("");
@@ -578,6 +599,14 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
     setChildLinkCode(createChildLinkPayload(identity));
     setShowAddChild(true);
   };
+
+  // 11.16: Deep-Link „Kind hinzufügen" aus dem Kreis-Kopf-Menü öffnet direkt
+  // den QR (einmalig beim Mount; nur Verwalter-Sicht, wie der bisherige
+  // ChildProfileScreen — der Kreis-Add war schon immer der direkte Weg).
+  useEffect(() => {
+    if (initialShowAddChild && !isChildAccount) handleGenerateQR();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // ── Child Detail View ──
   const activeChild = selectedChild ? linkedChildren.find(c => c.child_id === selectedChild) : null;

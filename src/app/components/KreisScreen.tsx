@@ -159,7 +159,7 @@ interface KreisScreenProps {
   /** „+ Liste" im Kreis: Kalender öffnen + Listen-Editor mit diesen Mitgliedern vorbelegen. */
   onCreateCircleList: (memberIds: string[]) => void;
   /** „Verwalten" am Kind: Einstellungen direkt im Familie-Untermenü öffnen. */
-  onManageChildren: () => void;
+  onManageChildren: (childId?: string) => void;
   /** „+ Kind hinzufügen": bestehender QR-Verknüpfungs-Flow (Kind-Code zeigen). */
   onAddChild: () => void;
   /** Gruppen-Anruf (11.12): Kreis-Karte ruft ihre Mitglieder an (Mesh bis 8). */
@@ -863,6 +863,28 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         onOpenQRCode={onOpenQRCode}
         onOpenSettings={onOpenSettings}
         onOpenHelp={onOpenHelp}
+        actions={[
+          ...(canCreateGroup ? [{
+            id: "createGroup",
+            label: t("kreis.createGroup"),
+            icon: UsersRound,
+            // Kreis-Wahl als flach gerendertes Untermenü — behält Mitglieder-
+            // Vorbelegung + Auto-Zuordnung (setCreateCircle je Kreis).
+            submenu: CIRCLE_IDS.map((c) => ({
+              id: `createGroup-${c}`,
+              label: circleLabel(c),
+              icon: UsersRound,
+              onClick: () => setCreateCircle(c),
+            })),
+          }] : []),
+          ...(!snapshot.isChild ? [{
+            id: "addChild",
+            label: t("kreis.addChild"),
+            icon: Baby,
+            onClick: onAddChild,
+            separatorBefore: canCreateGroup,
+          }] : []),
+        ]}
       />
 
       <div className="flex-1 overflow-y-auto px-4 py-3">
@@ -895,7 +917,6 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   onOpenAssign={() => setAssignCircle(circle)}
                   onOpenGroupChat={onOpenGroupChat}
                   onChangeGroupCircle={setGroupSheet}
-                  onCreateGroup={canCreateGroup ? () => setCreateCircle(circle) : undefined}
                   onOpenCalendar={onOpenCalendar}
                   onAddEvent={() =>
                     onCreateCircleEvent(
@@ -1059,7 +1080,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                           key={child.childId}
                           child={child}
                           chat={snapshot.safeSpaceChats[child.childId]}
-                          onManage={onManageChildren}
+                          onManage={() => onManageChildren(child.childId)}
                           onOpenChat={onOpenGroupChat}
                           shared={childShared[child.childId] && (
                             <SharedRoundSection
@@ -1110,7 +1131,6 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                     </div>
                       </>
                 )}
-                <DashedAddButton onClick={onAddChild} label={t("kreis.addChild")} />
               </div>
             </CollapsibleSection>
           )}
@@ -1994,7 +2014,6 @@ function CircleCardBody({
   onOpenAssign,
   onOpenGroupChat,
   onChangeGroupCircle,
-  onCreateGroup,
   onOpenCalendar,
   onAddEvent,
   onAddTask,
@@ -2016,7 +2035,6 @@ function CircleCardBody({
   onOpenGroupChat: (chat: PersistedChat) => void;
   onChangeGroupCircle: (chat: PersistedChat) => void;
   /** undefined = Anlegen gesperrt (keine Identität / Kind-Sperre) → Knopf ausgeblendet. */
-  onCreateGroup?: () => void;
   onOpenCalendar: () => void;
   onAddEvent: () => void;
   onAddTask: () => void;
@@ -2088,7 +2106,6 @@ function CircleCardBody({
             ))}
           </div>
         )}
-        {onCreateGroup && <DashedAddButton onClick={onCreateGroup} label={t("kreis.createGroup")} />}
       </CardSection>
 
       {/* Termine — echt: bestehende Kalender-Mechanik, auf den Kreis gefiltert. */}

@@ -68,7 +68,7 @@ interface SpaceDeepLink {
 
 type ScreenName =
   | "dashboard" | "profile" | "qrcode" | "settings" | "help"
-  | "childProfile" | "menschen" | "spaces" | "discover" | "chatConversation"
+  | "family" | "menschen" | "spaces" | "discover" | "chatConversation"
   | "groupProfile" | "cloud" | "calendar" | "weather" | "world" | "kreis" | "diary" | "money";
 
 /**

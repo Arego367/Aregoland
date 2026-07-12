@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { useTranslation } from 'react-i18next';
-import { Bell, Shield, ShieldAlert, Smartphone, MonitorSmartphone, Baby, X, Users, Calendar, LayoutGrid, Globe, HeartHandshake, Euro, Search, FileText, Palette } from "lucide-react";
+import { Bell, Shield, ShieldAlert, Smartphone, MonitorSmartphone, X, Users, Calendar, LayoutGrid, Globe, HeartHandshake, Euro, Search, FileText, Palette } from "lucide-react";
 import AppHeader from "./AppHeader";
 import SettingsCard from "./SettingsCard";
 import ListRow from "./ListRow";
@@ -12,7 +12,6 @@ import AppSettingsTab from "./settings/AppSettingsTab";
 import AppearanceTab from "./settings/AppearanceTab";
 import NotificationsTab from "./settings/NotificationsTab";
 import FskTab from "./settings/FskTab";
-import FamilyTab from "./settings/FamilyTab";
 import ProfilesTab from "./settings/ProfilesTab";
 import ModulePlaceholderTab, { type ModuleSettingsId } from "./settings/ModulePlaceholderTab";
 import CalendarSettingsTab from "./settings/CalendarSettingsTab";
@@ -36,16 +35,10 @@ interface SettingsScreenProps {
   // 607d: Führt in die Wolke-Geräteverwaltung („Geräte & Sicherung"). Nur ein
   // zweiter Einstieg auf denselben Screen — keine zweite Geräte-Liste hier.
   onOpenDevices?: () => void;
-  /** Kreis → „Verwalten": öffnet direkt ein Untermenü (z.B. Familie). */
-  initialSubmenu?: "family" | null;
-  onInitialSubmenuConsumed?: () => void;
 }
 
-export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, onExitFskDeepLink, onOpenProfile, onOpenQRCode, onOpenHelp, onOpenDevices, initialSubmenu, onInitialSubmenuConsumed }: SettingsScreenProps) {
-  const [activeSubmenu, setActiveSubmenu] = useState<"main" | "app" | "appearance" | "family" | "notifications" | "fsk" | "profiles" | "module" | "security">(initialSubmenu ?? "main");
-  // Preset einmalig verbrauchen — ein späterer normaler Einstieg startet wieder im Hauptmenü.
-  useEffect(() => { if (initialSubmenu) onInitialSubmenuConsumed?.(); // eslint-disable-line react-hooks/exhaustive-deps
-  }, []);
+export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, onExitFskDeepLink, onOpenProfile, onOpenQRCode, onOpenHelp, onOpenDevices }: SettingsScreenProps) {
+  const [activeSubmenu, setActiveSubmenu] = useState<"main" | "app" | "appearance" | "notifications" | "fsk" | "profiles" | "module" | "security">("main");
   const [moduleSubmenuId, setModuleSubmenuId] = useState<ModuleSettingsId | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -103,7 +96,6 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
   if (activeSubmenu === "notifications") return <NotificationsTab onBack={goMain} t={t} {...subHeaderProps} />;
   if (activeSubmenu === "security") return <SecuritySettingsTab onBack={goMain} t={t} {...subHeaderProps} />;
   if (activeSubmenu === "fsk") return <FskTab onBack={exitFsk} t={t} onFskUpdated={onFskUpdated} {...subHeaderProps} />;
-  if (activeSubmenu === "family") return <FamilyTab onBack={goMain} t={t} onFskUpdated={onFskUpdated} {...subHeaderProps} />;
   if (activeSubmenu === "profiles") return <ProfilesTab onBack={goMain} onNavigateFsk={() => setActiveSubmenu("fsk")} {...subHeaderProps} />;
   if (activeSubmenu === "module" && moduleSubmenuId === "menschen") return <MenschenSettingsTab onBack={goMain} t={t} {...subHeaderProps} />;
   if (activeSubmenu === "module" && moduleSubmenuId === "calendar") return <CalendarSettingsTab onBack={goMain} {...subHeaderProps} />;
@@ -347,19 +339,6 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
           </div>
           )}
 
-          {/* Gruppe 4: Familie */}
-          {rowVisible(t('settings.familyChildren')) && (
-          <div>
-            <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 mb-2">{t('settings.groupFamily')}</h3>
-            <SettingsCard padding="none">
-              <ListRow
-                onClick={() => setActiveSubmenu("family")}
-                icon={<div className={`${moduleColor('menschen').bgSoft} p-2 rounded-lg ${moduleColor('menschen').text}`}><Baby size={20} aria-hidden="true" /></div>}
-                label={t('settings.familyChildren')}
-              />
-            </SettingsCard>
-          </div>
-          )}
 
           {/* Gefahrenzone ist nach „Datenschutz & Sicherheit" gewandert (1352). */}
 

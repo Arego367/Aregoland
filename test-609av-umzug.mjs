@@ -100,7 +100,9 @@ log('Entfernen räumt Storage', !('group-00aabbccdd00aabbccdd0000' in circles2) 
 log('Gruppe wieder unter „Ohne Kreis"', (await page.textContent('body')).includes('Ohne Kreis') ? 'PASS' : 'FAIL');
 
 // (e) Kreis-Anlegen nutzt die umgezogenen kreis.newGroup-Texte
-await page.getByRole('button', { name: 'Gruppe erstellen' }).first().click();
+await page.getByRole('button', { name: 'Weitere Aktionen' }).click();
+await sleep(400);
+await page.getByRole('menuitem', { name: /Familie/ }).first().click();
 await sleep(800);
 log('Anlege-Sheet öffnet mit „Neue Gruppe"', (await page.getByText('Gruppenname').count()) > 0 ? 'PASS' : 'FAIL');
 

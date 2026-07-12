@@ -55,21 +55,23 @@ const browser = await chromium.launch();
   log('Keine Beispiel-Kinder mehr (Max)', body.includes('Max') ? 'FAIL' : 'PASS');
   await page.screenshot({ path: 'test-results/609bc-kinder-echt.png' });
 
-  // Verwalten → direkt Einstellungen/Familie
+  // Verwalten → FamilyTab beim Kind (Kind-Detail, Titel = Name; im Kreis, nicht mehr Einstellungen)
   await page.getByRole('button', { name: 'Lena verwalten' }).click();
   await sleep(1200);
-  log('„Verwalten" springt direkt zu Familie & Kinder', (await page.textContent('body')).includes('Familie & Kinder') ? 'PASS' : 'FAIL');
+  const manageBody = await page.textContent('body');
+  log('„Verwalten" öffnet die Kind-Verwaltung (Lena)', manageBody.includes('Lena') && manageBody.includes('FSK') ? 'PASS' : 'FAIL');
   await page.screenshot({ path: 'test-results/609bc-verwalten.png' });
-  // Frisch in den Kreis (sauberer als Rückwärts-Navigation durch Settings).
+  // Frisch in den Kreis (aus dem Kind-Detail wären zwei Zurück-Schritte nötig).
   await page.reload({ waitUntil: 'domcontentloaded' });
   await sleep(3500);
   await page.getByRole('button', { name: /^Kreis$/ }).first().click();
   await sleep(1200);
-  await page.getByRole('button', { name: /1 Kind · geschützt/ }).click();
-  await sleep(600);
-  await page.getByRole('button', { name: 'Kind hinzufügen' }).click();
+  // „Kind hinzufügen" jetzt über das Kreis-Kopf-Menü → FamilyTab im Add-Modus
+  await page.getByRole('button', { name: 'Weitere Aktionen' }).click();
+  await sleep(400);
+  await page.getByRole('menuitem', { name: 'Kind hinzufügen' }).click();
   await sleep(1000);
-  log('„+ Kind hinzufügen" öffnet den QR-Flow', (await page.textContent('body')).includes('Kinder-Profile') ? 'PASS' : 'FAIL');
+  log('„Kind hinzufügen" öffnet die Kind-Verwaltung (QR)', (await page.textContent('body')).includes('Familie & Kinder') ? 'PASS' : 'FAIL');
   await page.screenshot({ path: 'test-results/609bc-addchild-qr.png' });
   await ctx.close();
 }

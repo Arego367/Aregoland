@@ -54,7 +54,9 @@ await sleep(1200);
 log('Leer-Zustand „Noch keine Gruppe"', (await page.textContent('body')).includes('Noch keine Gruppe in diesem Kreis') ? 'PASS' : 'FAIL');
 
 // „Gruppe erstellen" in der Familie-Karte → Modal mit Vorbelegung
-await page.getByRole('button', { name: 'Gruppe erstellen' }).first().click();
+await page.getByRole('button', { name: 'Weitere Aktionen' }).click();
+await sleep(400);
+await page.getByRole('menuitem', { name: /Familie/ }).first().click();
 await sleep(800);
 const pressedNames = await page.locator('button[aria-pressed="true"]').allTextContents();
 log('Modal: Mama vorausgewählt', pressedNames.some((s) => s.includes('Mama')) ? 'PASS' : 'FAIL');

@@ -15,7 +15,7 @@ import HelpScreen from "@/app/components/HelpScreen";
 import DashboardScreen from "@/app/components/DashboardScreen";
 import MoneyScreen from "@/app/components/MoneyScreen";
 import WeatherScreen from "@/app/components/WeatherScreen";
-import ChildProfileScreen from "@/app/components/ChildProfileScreen";
+import FamilyTab from "@/app/components/settings/FamilyTab";
 import MenschenScreen from "@/app/components/MenschenScreen";
 import { ContactDetailModal } from "@/app/components/ContactDetailModal";
 import GroupProfileScreen from "@/app/components/GroupProfileScreen";
@@ -182,7 +182,7 @@ const NATIVE_ACCEPT_TTL_MS = 120_000;
 const NATIVE_ACCEPT_RETRY_MS = 10_000;
 
 export default function App() {
-  const [currentScreen, setCurrentScreen] = useState<"dashboard" | "profile" | "qrcode" | "settings" | "help" | "childProfile" | "menschen" | "spaces" | "discover" | "world" | "kreis" | "diary" | "chatConversation" | "groupProfile" | "cloud" | "calendar" | "weather" | "money">("dashboard");
+  const [currentScreen, setCurrentScreen] = useState<"dashboard" | "profile" | "qrcode" | "settings" | "help" | "family" | "menschen" | "spaces" | "discover" | "world" | "kreis" | "diary" | "chatConversation" | "groupProfile" | "cloud" | "calendar" | "weather" | "money">("dashboard");
   const [returnTo, setReturnTo] = useState<"dashboard" | "menschen" | "spaces" | "calendar" | "discover" | "world" | "cloud" | "weather">("dashboard");
   const [qrCodeMode, setQrCodeMode] = useState<"display" | "scan">("display");
   const [activeChatData, setActiveChatData] = useState<{ id: string; name: string; avatarUrl: string; isGroup: boolean; roomId: string } | null>(null);
@@ -238,7 +238,9 @@ export default function App() {
   // Bubble auf-geklappt, gescrollt und der Kommentar hervorgehoben.
   const [alltagDeepLink, setAlltagDeepLink] = useState<{ containerId: string; messageId: string } | null>(null);
   // Kreis → „Verwalten": Einstellungen direkt im Familie-Untermenü öffnen.
-  const [settingsSubmenuPreset, setSettingsSubmenuPreset] = useState<"family" | null>(null);
+  // 11.16: Deep-Link-Vorbelegung fürs FamilyTab (jetzt vom Kreis gerendert).
+  const [familyInitialChildId, setFamilyInitialChildId] = useState<string | null>(null);
+  const [familyInitialShowAddChild, setFamilyInitialShowAddChild] = useState(false);
   // Kreis → „+ Termin/Aufgabe/Liste": Anlege-Maske im Kalender mit vorbelegten Kreis-Mitgliedern.
   const [circleCreatePreset, setCircleCreatePreset] = useState<{ kind: "event" | "task" | "list"; memberIds: string[] } | null>(null);
 
@@ -2406,8 +2408,6 @@ export default function App() {
       )}
       {currentScreen === "settings" && (
         <SettingsScreen
-          initialSubmenu={settingsSubmenuPreset}
-          onInitialSubmenuConsumed={() => setSettingsSubmenuPreset(null)}
           onBack={() => setCurrentScreen(returnTo)}
           onFskUpdated={() => setFskStatus(loadFsk())}
           onOpenProfile={() => navigateTo("profile")}
@@ -2575,13 +2575,17 @@ export default function App() {
           }}
         />
       )}
-      {currentScreen === "childProfile" && (
-        <ChildProfileScreen
-          onBack={() => setCurrentScreen("menschen")}
+      {currentScreen === "family" && (
+        <FamilyTab
+          onBack={() => setCurrentScreen("kreis")}
+          t={i18n.t.bind(i18n)}
+          onFskUpdated={() => setFskStatus(loadFsk())}
           onOpenProfile={() => navigateTo("profile")}
           onOpenQRCode={() => navigateTo("qrcode")}
           onOpenSettings={() => navigateTo("settings")}
           onOpenHelp={openHelp}
+          initialChildId={familyInitialChildId}
+          initialShowAddChild={familyInitialShowAddChild}
         />
       )}
       {currentScreen === "calendar" && (
@@ -2699,11 +2703,16 @@ export default function App() {
             setCircleCreatePreset(memberIds.length ? { kind: "list", memberIds } : null);
             setCurrentScreen("calendar");
           }}
-          onManageChildren={() => {
-            setSettingsSubmenuPreset("family");
-            setCurrentScreen("settings");
+          onManageChildren={(childId) => {
+            setFamilyInitialChildId(childId ?? null);
+            setFamilyInitialShowAddChild(false);
+            setCurrentScreen("family");
           }}
-          onAddChild={() => setCurrentScreen("childProfile")}
+          onAddChild={() => {
+            setFamilyInitialChildId(null);
+            setFamilyInitialShowAddChild(true);
+            setCurrentScreen("family");
+          }}
         />
       )}
       {/* Tagebuch — Prototyp mit Beispiel-Daten (privates Tagebuch, nur zum Anschauen). */}
