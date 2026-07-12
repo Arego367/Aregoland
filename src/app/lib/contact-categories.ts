@@ -89,14 +89,6 @@ export function setContactCategories(deviceId: string, categories: string[]): vo
   notify();
 }
 
-/** Fügt eine Kategorie hinzu, falls sie fehlt — additiv, überschreibt keine bestehende Zuordnung. */
-export function ensureContactCategory(deviceId: string, category: string): void {
-  if (!deviceId || !category) return;
-  const current = getContactCategories(deviceId);
-  if (current.includes(category)) return;
-  setContactCategories(deviceId, [...current, category]);
-}
-
 /** Kontakt entfernt: Zuordnung löschen + Löschung auf die eigenen Geräte verteilen. */
 export function removeContactCategories(deviceId: string): void {
   if (!removeLocal(deviceId)) return;

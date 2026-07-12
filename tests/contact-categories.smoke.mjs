@@ -3,8 +3,7 @@
 // Abgesichert wird der Chokepoint der Kontakt-Kategorien (Familie/Freunde):
 //
 //   • Schreibseite: setContactCategories schreibt Record + LWW-Stempel,
-//     ensureContactCategory ist additiv/idempotent, removeContactCategories(Local)
-//     räumt Record UND Stempel.
+//     removeContactCategories(Local) räumt Record UND Stempel.
 //   • Empfangsseite (applyIncomingContactCategories, LWW):
 //     – Backfill: frisches Gerät übernimmt auch einen UNGESTEMPELTEN Fern-Stand.
 //     – Bestands-Patt: lokal wie fern ohne Stempel → verwerfen (kein Ping-Pong).
@@ -34,7 +33,6 @@ globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEv
 
 const {
   setContactCategories,
-  ensureContactCategory,
   getContactCategories,
   loadContactCategories,
   removeContactCategories,
@@ -65,11 +63,6 @@ store.clear();
 setContactCategories("dev-a", ["family"]);
 expect("setContactCategories schreibt Record", getContactCategories("dev-a"), ["family"]);
 expect("setContactCategories stempelt", typeof stampsOf()["dev-a"], "string");
-
-ensureContactCategory("dev-a", "family");
-expect("ensureContactCategory ist idempotent", getContactCategories("dev-a"), ["family"]);
-ensureContactCategory("dev-a", "friends");
-expect("ensureContactCategory ist additiv", getContactCategories("dev-a"), ["family", "friends"]);
 
 setContactCategories("dev-a", []);
 expect("explizit leerer Eintrag bleibt [] (kein Default-Rückfall)", loadContactCategories()["dev-a"], []);
