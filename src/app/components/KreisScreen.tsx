@@ -51,7 +51,9 @@ import {
   loadPocketMoneyConfigs, getPocketMoneyConfig, setPocketMoneyConfig,
   ensurePocketMoneyCredits, loadPocketMoneyLedger, pocketMoneyBalanceCents,
   formatCents, POCKET_MONEY_EVENT,
-  type PocketMoneyConfig, type PocketMoneyRhythm,
+  addPocketMoneyExpense, addPocketMoneyRequest, resolvePocketMoneyRequest,
+  markPocketMoneyPaid, confirmPocketMoneyReceived, loadPocketMoneyRequests,
+  type PocketMoneyConfig, type PocketMoneyRhythm, type PocketMoneyEntry, type PocketMoneyRequest,
 } from "@/app/lib/pocket-money";
 import { findSafeSpaceGroupId } from "@/app/lib/safe-space";
 import ChoicePills from "./ChoicePills";
@@ -246,6 +248,13 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     };
   }, []);
 
+  /** Alle Geräte einer Person (inkl. der Kennung selbst). */
+  const devicesOfPerson = useCallback((id: string): string[] => {
+    const out = new Set<string>([id]);
+    for (const d of personIndex.devicesOf(id)) out.add(d.deviceId);
+    return Array.from(out);
+  }, [personIndex]);
+
   // Taschengeld: fällige Gutschriften beim Öffnen materialisieren — auf JEDER
   // Seite dieselbe deterministische Rechnung, kein Hintergrund-Job. Läuft auch
   // nach jedem Einstellungs-Empfang (Event); ohne Neues ist es ein No-Op.
@@ -262,18 +271,74 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   const [pocketSheet, setPocketSheet] = useState<{ childId: string; childName: string } | null>(null);
   const [pocketLedgerSheet, setPocketLedgerSheet] = useState<{ childId: string; childName: string } | null>(null);
 
-  // Speichern: Zäsur-Regel in der Lib; danach an die Safe-Space-Runde des
-  // Kindes verteilen (Kind-Geräte + Mit-Verwalter) — offline über die Outbox.
-  const savePocketMoney = (config: PocketMoneyConfig) => {
-    const targets = new Set<string>(devicesOfPerson(config.childId));
-    const spaceGroupId = findSafeSpaceGroupId(config.childId);
+  // Empfänger-Runde fürs Taschengeld: Safe-Space-Mitglieder des Kindes
+  // (Kind + beide Verwalter) plus alle Geräte des Kindes — ohne mich.
+  const pocketTargetsFor = useCallback((childId: string): string[] => {
+    const targets = new Set<string>(devicesOfPerson(childId));
+    const spaceGroupId = findSafeSpaceGroupId(childId);
     if (spaceGroupId) {
       for (const m of loadGroupMembers(spaceGroupId)) targets.add(m.deviceId);
     }
+    if (snapshot.isChild) {
+      for (const gid of snapshot.guardians) for (const d of devicesOfPerson(gid)) targets.add(d);
+    }
     if (identity) targets.delete(identity.deviceId);
+    return Array.from(targets);
+  }, [devicesOfPerson, identity, snapshot]);
+
+  // Einstellung speichern → Zäsur in der Lib, dann P2P an die Runde (Outbox offline).
+  const savePocketMoney = (config: PocketMoneyConfig) => {
     window.dispatchEvent(new CustomEvent("aregoland-send-pocket-money-config", {
-      detail: { config, targetDeviceIds: Array.from(targets) },
+      detail: { config, targetDeviceIds: pocketTargetsFor(config.childId) },
     }));
+  };
+  const sendPocketEntry = (entry: PocketMoneyEntry) => {
+    window.dispatchEvent(new CustomEvent("aregoland-send-pocket-money-entry", {
+      detail: { entry, targetDeviceIds: pocketTargetsFor(entry.childId) },
+    }));
+  };
+  const sendPocketRequest = (request: PocketMoneyRequest) => {
+    window.dispatchEvent(new CustomEvent("aregoland-send-pocket-money-request", {
+      detail: { request, targetDeviceIds: pocketTargetsFor(request.childId) },
+    }));
+  };
+  // Aktions-Sheet (Ausgabe / Wunsch / Bargeld) — ein Sheet, drei Spielarten.
+  const [pocketAction, setPocketAction] = useState<{ mode: "expense" | "wish" | "cash"; childId: string; childName: string } | null>(null);
+  const handlePocketAction = (mode: "expense" | "wish" | "cash", amountCents: number, text: string) => {
+    if (!pocketAction || !identity) return;
+    if (mode === "expense") {
+      const entry = addPocketMoneyExpense({ childId: pocketAction.childId, amountCents, note: text, createdBy: identity.deviceId });
+      if (entry) sendPocketEntry(entry);
+    } else {
+      const request = addPocketMoneyRequest({
+        childId: pocketAction.childId,
+        kind: mode,
+        text: text || undefined,
+        amountCents: mode === "cash" ? amountCents : undefined,
+        createdBy: identity.deviceId,
+      });
+      if (request) sendPocketRequest(request);
+    }
+    setPocketAction(null);
+  };
+  const handleResolveRequest = (request: PocketMoneyRequest, status: "done" | "declined") => {
+    if (!identity) return;
+    if (request.kind === "cash" && status === "done") {
+      // „Ausgezahlt": Anfrage erledigen + payout mit Kind-Quittung anstoßen.
+      const entry = markPocketMoneyPaid(request, identity.deviceId);
+      if (entry) {
+        sendPocketEntry(entry);
+        const resolved = loadPocketMoneyRequests(request.childId).find((r) => r.id === request.id);
+        if (resolved) sendPocketRequest(resolved);
+      }
+      return;
+    }
+    const resolved = resolvePocketMoneyRequest(request.id, status, identity.deviceId);
+    if (resolved) sendPocketRequest(resolved);
+  };
+  const handleConfirmReceived = (entry: PocketMoneyEntry) => {
+    const updated = confirmPocketMoneyReceived(entry.id);
+    if (updated) sendPocketEntry(updated);
   };
 
   // Kind-Sicht: der eigene Safe-Space-Raum (System-Gruppe, childId = ich).
@@ -506,13 +571,6 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       total: events.length + tasks.length + lists.length,
     };
   }, [snapshot]);
-
-  /** Alle Geräte einer Person (inkl. der Kennung selbst). */
-  const devicesOfPerson = useCallback((id: string): string[] => {
-    const out = new Set<string>([id]);
-    for (const d of personIndex.devicesOf(id)) out.add(d.deviceId);
-    return Array.from(out);
-  }, [personIndex]);
 
   // Verwalter-Sicht: je Kind die gemeinsamen Inhalte + offene Terminvorschläge.
   const childShared = useMemo(() => {
@@ -873,6 +931,9 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                       childName={identity.displayName}
                       canConfigure={false}
                       onOpenLedger={() => identity && setPocketLedgerSheet({ childId: identity.deviceId, childName: identity.displayName })}
+                      onAction={(mode) => setPocketAction({ mode, childId: identity.deviceId, childName: identity.displayName })}
+                      onResolveRequest={handleResolveRequest}
+                      onConfirmReceived={handleConfirmReceived}
                     />
                   </div>
                 )}
@@ -927,6 +988,9 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                               canConfigure
                               onConfigure={() => setPocketSheet({ childId: child.childId, childName: child.displayName })}
                               onOpenLedger={() => setPocketLedgerSheet({ childId: child.childId, childName: child.displayName })}
+                              onAction={(mode) => setPocketAction({ mode, childId: child.childId, childName: child.displayName })}
+                              onResolveRequest={handleResolveRequest}
+                              onConfirmReceived={handleConfirmReceived}
                             />
                           }
                         />
@@ -952,6 +1016,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         />
       )}
       <PocketMoneyLedgerSheet target={pocketLedgerSheet} onClose={() => setPocketLedgerSheet(null)} />
+      <PocketActionSheet target={pocketAction} onClose={() => setPocketAction(null)} onSave={handlePocketAction} />
 
       {/* Mitglied antippen → Kreis wechseln oder aus den Kreisen nehmen. */}
       <AdaptiveSheet
@@ -1235,17 +1300,25 @@ function PocketMoneySection({
   canConfigure,
   onConfigure,
   onOpenLedger,
+  onAction,
+  onResolveRequest,
+  onConfirmReceived,
 }: {
   childId: string;
   childName: string;
   canConfigure: boolean;
   onConfigure?: () => void;
   onOpenLedger: () => void;
+  onAction: (mode: "expense" | "wish" | "cash") => void;
+  onResolveRequest: (request: PocketMoneyRequest, status: "done" | "declined") => void;
+  onConfirmReceived: (entry: PocketMoneyEntry) => void;
 }) {
   const { t } = useTranslation();
   const config = getPocketMoneyConfig(childId);
   const ledger = loadPocketMoneyLedger(childId);
   const balance = pocketMoneyBalanceCents(childId);
+  const openRequests = loadPocketMoneyRequests(childId).filter((r) => r.status === "open");
+  const pendingPayouts = ledger.filter((e) => e.kind === "payout" && e.payoutStatus === "pending_child");
   return (
     <div className="border-t border-line px-3 py-2.5 space-y-1.5">
       <h4 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-fg-muted">
@@ -1302,9 +1375,154 @@ function PocketMoneySection({
               </button>
             </div>
           )}
+          {/* Schwebende Bargeld-Quittungen: das Kind bestätigt „erhalten". */}
+          {pendingPayouts.map((e) => (
+            <div key={e.id} className="flex items-center gap-2 px-2.5 py-2 rounded-xl bg-accent-soft text-xs">
+              <span className="flex-1 min-w-0 text-fg truncate">
+                {canConfigure
+                  ? t("kreis.pocketPayoutWaiting", { amount: formatCents(e.amountCents), name: childName })
+                  : t("kreis.pocketPayoutConfirmQ", { amount: formatCents(e.amountCents) })}
+              </span>
+              {!canConfigure && (
+                <button
+                  type="button"
+                  onClick={() => onConfirmReceived(e)}
+                  className="min-h-[44px] px-3 rounded-lg bg-accent text-accent-fg text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                >
+                  {t("kreis.pocketReceived")}
+                </button>
+              )}
+            </div>
+          ))}
+          {/* Offene Wünsche/Anfragen: der Verwalter löst auf, das Kind sieht den Status. */}
+          {openRequests.map((r) => (
+            <div key={r.id} className="flex items-center gap-2 px-2.5 py-2 rounded-xl bg-surface text-xs">
+              <span className="flex-1 min-w-0 text-fg truncate">
+                {r.kind === "cash"
+                  ? t("kreis.pocketCashRequest", { amount: formatCents(r.amountCents ?? 0) })
+                  : t("kreis.pocketWishLine", { text: r.text ?? "" })}
+              </span>
+              {canConfigure ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => onResolveRequest(r, "done")}
+                    aria-label={r.kind === "cash" ? t("kreis.pocketMarkPaidAria") : t("kreis.pocketWishDoneAria")}
+                    className="min-h-[44px] px-3 rounded-lg bg-accent text-accent-fg text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  >
+                    {r.kind === "cash" ? t("kreis.pocketMarkPaid") : t("kreis.pocketWishDone")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onResolveRequest(r, "declined")}
+                    aria-label={t("kreis.pocketDeclineAria")}
+                    className="min-h-[44px] px-2.5 rounded-lg bg-surface-2 border border-line text-xs font-semibold text-fg-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  >
+                    {t("kreis.pocketDecline")}
+                  </button>
+                </>
+              ) : (
+                <span className="text-fg-muted shrink-0">{t("kreis.pocketRequestOpen")}</span>
+              )}
+            </div>
+          ))}
+          <div className="flex gap-1.5">
+            {canConfigure ? (
+              <button
+                type="button"
+                onClick={() => onAction("expense")}
+                className="flex-1 min-h-[44px] px-2 rounded-xl border border-dashed border-line text-xs font-medium text-fg-muted hover:text-fg hover:bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              >
+                + {t("kreis.pocketExpense")}
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onAction("wish")}
+                  className="flex-1 min-h-[44px] px-2 rounded-xl border border-dashed border-line text-xs font-medium text-fg-muted hover:text-fg hover:bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                >
+                  + {t("kreis.pocketWish")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onAction("cash")}
+                  className="flex-1 min-h-[44px] px-2 rounded-xl border border-dashed border-line text-xs font-medium text-fg-muted hover:text-fg hover:bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                >
+                  + {t("kreis.pocketCash")}
+                </button>
+              </>
+            )}
+          </div>
         </>
       )}
     </div>
+  );
+}
+
+/** Ein Sheet, drei Spielarten: Ausgabe (Verwalter), Wunsch + Bargeld (Kind). */
+function PocketActionSheet({
+  target,
+  onClose,
+  onSave,
+}: {
+  target: { mode: "expense" | "wish" | "cash"; childId: string; childName: string } | null;
+  onClose: () => void;
+  onSave: (mode: "expense" | "wish" | "cash", amountCents: number, text: string) => void;
+}) {
+  const { t } = useTranslation();
+  const [amount, setAmount] = useState("");
+  const [text, setText] = useState("");
+  useEffect(() => { if (target) { setAmount(""); setText(""); } }, [target]);
+  const mode = target?.mode ?? "expense";
+  const needsAmount = mode !== "wish";
+  const parsedCents = Math.round(parseFloat(amount.replace(",", ".")) * 100);
+  const amountOk = !needsAmount || (Number.isFinite(parsedCents) && parsedCents > 0 && parsedCents <= 100000);
+  const textOk = mode !== "wish" || text.trim().length > 0;
+  return (
+    <AdaptiveSheet open={target !== null} onClose={onClose} size="md">
+      {target && (
+        <div className="space-y-4">
+          <DialogTitle className="text-lg font-bold text-fg">
+            {t(`kreis.pocketAction_${mode}`, { name: target.childName })}
+          </DialogTitle>
+          {needsAmount && (
+            <div>
+              <label htmlFor="pocket-action-amount" className="block text-xs font-semibold text-fg-muted mb-1">
+                {t("kreis.pocketAmountLabel")}
+              </label>
+              <input
+                id="pocket-action-amount"
+                inputMode="decimal"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                placeholder="2,50"
+                className="w-full px-3 py-2.5 min-h-[44px] text-base bg-surface-2 border border-line focus:border-accent outline-none rounded-xl text-fg"
+              />
+            </div>
+          )}
+          <div>
+            <label htmlFor="pocket-action-text" className="block text-xs font-semibold text-fg-muted mb-1">
+              {mode === "wish" ? t("kreis.pocketWishLabel") : t("kreis.pocketNoteLabel")}
+            </label>
+            <input
+              id="pocket-action-text"
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              maxLength={120}
+              placeholder={mode === "wish" ? t("kreis.pocketWishPlaceholder") : t("kreis.pocketNotePlaceholder")}
+              className="w-full px-3 py-2.5 min-h-[44px] text-base bg-surface-2 border border-line focus:border-accent outline-none rounded-xl text-fg"
+            />
+          </div>
+          <div className="flex gap-2">
+            <Button variant="secondary" className="flex-1" onClick={onClose}>{t("common.cancel")}</Button>
+            <Button className="flex-1" disabled={!amountOk || !textOk} onClick={() => onSave(mode, needsAmount ? parsedCents : 0, text)}>
+              {t(`kreis.pocketActionSave_${mode}`)}
+            </Button>
+          </div>
+        </div>
+      )}
+    </AdaptiveSheet>
   );
 }
 

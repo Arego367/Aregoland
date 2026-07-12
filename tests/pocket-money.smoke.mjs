@@ -37,6 +37,9 @@ const {
   pocketMoneyBalanceCents, setPocketMoneyConfig, applyIncomingPocketMoneyConfig,
   applyIncomingPocketMoneyEntry, loadPocketMoneyLedger, getPocketMoneyConfig,
   addPocketMoneyPending, loadPocketMoneyPending, formatCents,
+  addPocketMoneyExpense, addPocketMoneyRequest, resolvePocketMoneyRequest,
+  markPocketMoneyPaid, confirmPocketMoneyReceived, loadPocketMoneyRequests,
+  applyPocketMoneyEntryFromPeer, applyPocketMoneyRequestFromPeer,
 } = await import("../src/app/lib/pocket-money.ts");
 
 let failures = 0;
@@ -97,6 +100,47 @@ check("Outbox hält je Kind nur die neueste Einstellung", pend.length === 1 && p
 
 // 6) Anzeige
 check("formatCents: 12,50 €", formatCents(1250).includes("12,50"));
+
+// ── Teil 2: Ausgaben, Wünsche, Bargeld-Quittung ─────────────────────────────
+localStorage.setItem("aregoland_pocket_money_ledger", "[]");
+localStorage.setItem("aregoland_pocket_money_requests", "[]");
+applyIncomingPocketMoneyEntry({ id: "pm-c1", childId: CHILD, kind: "credit", amountCents: 1000, date: "2026-06-01", createdBy: "AC-V", createdAt: "2026-06-01T00:00:00Z" });
+
+// 7) Ausgabe: sofort stand-wirksam
+const exp = addPocketMoneyExpense({ childId: CHILD, amountCents: 300, note: "Comic", createdBy: "AC-V" });
+check("Ausgabe entsteht und senkt den Stand sofort", exp !== null && pocketMoneyBalanceCents(CHILD) === 700);
+
+// 8) Bargeld-Kette: anfordern → ausgezahlt (schwebend) → erhalten (wirksam)
+const cashReq = addPocketMoneyRequest({ childId: CHILD, kind: "cash", amountCents: 200, createdBy: CHILD });
+check("Bargeld-Anfrage entsteht (open)", cashReq !== null && cashReq.status === "open");
+check("Wunsch ohne Text wird abgelehnt", addPocketMoneyRequest({ childId: CHILD, kind: "wish", createdBy: CHILD }) === null);
+const payout = markPocketMoneyPaid(cashReq, "AC-V");
+check("Ausgezahlt: payout schwebt, Stand NOCH unverändert", payout !== null && payout.payoutStatus === "pending_child" && pocketMoneyBalanceCents(CHILD) === 700);
+check("Anfrage ist damit erledigt", loadPocketMoneyRequests(CHILD).find((r) => r.id === cashReq.id)?.status === "done");
+check("Doppel-Ausgezahlt ist unmöglich", markPocketMoneyPaid(cashReq, "AC-V") === null);
+const confirmed = confirmPocketMoneyReceived(payout.id);
+check("Erhalten: erst jetzt sinkt der Stand", confirmed !== null && pocketMoneyBalanceCents(CHILD) === 500);
+check("Rückwärts-Quittung wird verworfen", applyIncomingPocketMoneyEntry({ ...payout, payoutStatus: "pending_child", updatedAt: new Date(Date.now() + 99_000).toISOString() }) === false);
+
+// 9) Rollen-Matrix von der Gegenseite
+check("credit über P2P wird IMMER verworfen", applyPocketMoneyEntryFromPeer({ id: "pm-evil", childId: CHILD, kind: "credit", amountCents: 9999, date: "2026-06-01", createdBy: CHILD, createdAt: "2026-06-01T00:00:00Z" }, true) === false);
+check("expense vom Kind wird verworfen", applyPocketMoneyEntryFromPeer({ id: "pm-e2", childId: CHILD, kind: "expense", amountCents: 100, date: "2026-06-01", createdBy: CHILD, createdAt: "2026-06-01T00:00:00Z" }, true) === false);
+check("payout-Anlage vom Kind wird verworfen", applyPocketMoneyEntryFromPeer({ id: "pm-p2", childId: CHILD, kind: "payout", amountCents: 100, date: "2026-06-01", createdBy: CHILD, createdAt: "2026-06-01T00:00:00Z", payoutStatus: "pending_child", updatedAt: "2026-06-01T00:00:00Z" }, true) === false);
+check("Anfrage-Anlage vom Verwalter wird verworfen", applyPocketMoneyRequestFromPeer({ id: "pmr-x", childId: CHILD, kind: "wish", text: "Fake", status: "open", createdBy: "AC-V", createdAt: "2026-06-01T00:00:00Z", updatedAt: "2026-06-01T00:00:00Z" }, false) === false);
+check("Anfrage-Auflösung vom Kind wird verworfen", applyPocketMoneyRequestFromPeer({ ...cashReq, status: "declined", updatedAt: new Date(Date.now() + 120_000).toISOString() }, true) === false);
+
+// 10) Wunsch-Auflösung
+const wish = addPocketMoneyRequest({ childId: CHILD, kind: "wish", text: "Springseil", createdBy: CHILD });
+const declined = resolvePocketMoneyRequest(wish.id, "declined", "AC-V");
+check("Wunsch ablehnen (LWW-gestempelt)", declined !== null && declined.status === "declined");
+check("Wieder-Öffnen von außen wird verworfen", applyPocketMoneyRequestFromPeer({ ...declined, status: "open", updatedAt: new Date(Date.now() + 300_000).toISOString() }, true) === false);
+
+// 11) Outbox-Slots je Art
+addPocketMoneyPending("room-2", { kind: "entry", entry: payout });
+addPocketMoneyPending("room-2", { kind: "entry", entry: confirmed });
+addPocketMoneyPending("room-2", { kind: "request", request: wish });
+const pend2 = loadPocketMoneyPending("room-2");
+check("Outbox: je Buchung nur die neueste Fassung + Anfrage daneben", pend2.length === 2 && pend2.some((x) => x.kind === "entry" && x.entry.payoutStatus === "confirmed") && pend2.some((x) => x.kind === "request"));
 
 console.log(failures === 0 ? "\n✓ alle Checks bestanden" : `\n✗ ${failures} Checks fehlgeschlagen`);
 process.exit(failures === 0 ? 0 : 1);

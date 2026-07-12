@@ -18,8 +18,13 @@
  * P2P über die versiegelten 1:1-Leitungen mit Pending-Outbox (Einstellungs-
  * Paket `pocket_money_config`). Kein Server-Speicher (eiserne Regel).
  *
- * `expense` (Verwalter trägt Ausgabe ein) und `payout` (beidseitig quittierte
- * Bargeld-Auszahlung) sind im Modell angelegt und kommen im zweiten Teil.
+ * Teil 2: `expense` (Verwalter trägt Ausgabe ein, sofort stand-wirksam) und
+ * `payout` (Bargeld mit beidseitiger Quittung: Kind fordert an → Verwalter
+ * „ausgezahlt" → Kind „erhalten" — erst DANN sinkt der Stand) plus Wünsche/
+ * Bargeld-Anfragen (`PocketMoneyRequest`, kein Kassenbuch-Eintrag). Buchungen
+ * und Anfragen reisen als versiegelte P2P-Pakete zwischen Kind und Verwaltern
+ * (Rollen-Matrix in `applyPocketMoneyEntryFromPeer`: Gutschriften NIE über
+ * P2P — die errechnet jede Seite nur selbst).
  */
 import { registerSyncPot, syncUpsert } from "@/app/lib/sync-engine";
 
@@ -28,6 +33,8 @@ const LEDGER_KEY = "aregoland_pocket_money_ledger";
 const PENDING_PREFIX = "aregoland_pocket_money_pending_";
 const POT_CONFIG = "pocket_money_config";
 const POT_ENTRY = "pocket_money_entry";
+const REQUESTS_KEY = "aregoland_pocket_money_requests";
+const POT_REQUEST = "pocket_money_request";
 
 export const POCKET_MONEY_EVENT = "aregoland-pocket-money-changed";
 
@@ -64,10 +71,36 @@ export interface PocketMoneyEntry {
   createdBy: string;
   createdAt: string;
   /**
-   * Nur payout (Teil 2): beidseitige Quittung — der Stand sinkt erst mit
+   * Nur payout: beidseitige Quittung — der Stand sinkt erst mit
    * `confirmed` (Verwalter „ausgezahlt" → Kind „erhalten").
    */
   payoutStatus?: "pending_child" | "confirmed";
+  /** Nur payout: LWW-Stempel für den Quittungs-Übergang. */
+  updatedAt?: string;
+}
+
+export type PocketMoneyRequestKind = "wish" | "cash";
+export type PocketMoneyRequestStatus = "open" | "done" | "declined";
+
+/**
+ * Wunsch oder Bargeld-Anfrage des Kindes — KEIN Kassenbuch-Eintrag. Ein
+ * erledigter Bargeld-Wunsch mündet in einen `payout`-Eintrag (Quittungs-
+ * Kette); ein Wunsch wird nur erledigt/abgelehnt.
+ */
+export interface PocketMoneyRequest {
+  id: string;
+  childId: string;
+  kind: PocketMoneyRequestKind;
+  /** Wunsch-Text (wish) bzw. optionale Notiz (cash). */
+  text?: string;
+  /** Nur cash: gewünschter Betrag in Cent. */
+  amountCents?: number;
+  status: PocketMoneyRequestStatus;
+  createdBy: string;
+  createdAt: string;
+  /** LWW-Stempel für Status-Übergänge. */
+  updatedAt: string;
+  resolvedBy?: string;
 }
 
 // ── Speicher ─────────────────────────────────────────────────────────────────
@@ -94,9 +127,25 @@ function writeLedger(entries: PocketMoneyEntry[]): void {
   try { localStorage.setItem(LEDGER_KEY, JSON.stringify(entries)); } catch { /* Quota */ }
 }
 
+function readRequests(): PocketMoneyRequest[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(REQUESTS_KEY) ?? "[]");
+    return Array.isArray(raw) ? raw : [];
+  } catch { return []; }
+}
+
+function writeRequests(items: PocketMoneyRequest[]): void {
+  try { localStorage.setItem(REQUESTS_KEY, JSON.stringify(items)); } catch { /* Quota */ }
+}
+
 function notify(): void {
   if (typeof window === "undefined") return;
   try { window.dispatchEvent(new Event(POCKET_MONEY_EVENT)); } catch { /* noop */ }
+}
+
+function randomId(prefix: string): string {
+  const random = crypto.getRandomValues(new Uint8Array(8));
+  return `${prefix}-${Array.from(random, (b) => b.toString(16).padStart(2, "0")).join("")}`;
 }
 
 // ── Einstellung ──────────────────────────────────────────────────────────────
@@ -174,7 +223,11 @@ export function loadPocketMoneyLedger(childId: string): PocketMoneyEntry[] {
     .sort((a, b) => (b.date + b.createdAt).localeCompare(a.date + a.createdAt));
 }
 
-/** Buchung übernehmen — Insert-only-Union per Id (keine Doppel-Buchung). */
+/**
+ * Buchung übernehmen — Insert-only-Union per Id (keine Doppel-Buchung). Einzige
+ * erlaubte Änderung an Bestand: der payout-Quittungs-Übergang
+ * `pending_child → confirmed` mit neuerem LWW-Stempel (nie rückwärts).
+ */
 export function applyIncomingPocketMoneyEntry(raw: unknown): boolean {
   const e = raw as Partial<PocketMoneyEntry>;
   if (!e || typeof e.id !== "string" || !e.id || typeof e.childId !== "string" || !e.childId) return false;
@@ -182,11 +235,202 @@ export function applyIncomingPocketMoneyEntry(raw: unknown): boolean {
   if (!Number.isInteger(e.amountCents) || (e.amountCents as number) <= 0) return false;
   if (typeof e.date !== "string" || typeof e.createdAt !== "string") return false;
   const ledger = readLedger();
-  if (ledger.some((x) => x.id === e.id)) return false;
+  const idx = ledger.findIndex((x) => x.id === e.id);
+  if (idx >= 0) {
+    const local = ledger[idx];
+    if (local.kind !== "payout" || e.kind !== "payout") return false;
+    if (local.payoutStatus === "confirmed" || e.payoutStatus !== "confirmed") return false;
+    const localAt = Date.parse(local.updatedAt ?? local.createdAt) || 0;
+    const remoteAt = Date.parse((e.updatedAt as string) ?? "") || 0;
+    if (remoteAt <= localAt) return false;
+    ledger[idx] = { ...local, payoutStatus: "confirmed", updatedAt: e.updatedAt as string };
+    writeLedger(ledger);
+    notify();
+    return true;
+  }
   ledger.push(e as PocketMoneyEntry);
   writeLedger(ledger);
   notify();
   return true;
+}
+
+/**
+ * Rollen-Matrix für Buchungen von der GEGENSEITE (Kind ↔ Verwalter) — die
+ * Transportschicht hat Konto-Bindung + Safe-Space-Mitgliedschaft schon
+ * geprüft und sagt uns nur noch, ob der Absender das Kind ist:
+ * - `credit` NIE über P2P (jede Seite errechnet Gutschriften nur selbst).
+ * - `expense` nur vom Verwalter.
+ * - `payout` neu (pending_child) nur vom Verwalter; `confirmed` nur vom Kind.
+ */
+export function applyPocketMoneyEntryFromPeer(raw: unknown, senderIsChild: boolean): boolean {
+  const e = raw as Partial<PocketMoneyEntry>;
+  if (!e || typeof e.kind !== "string") return false;
+  if (e.kind === "credit") return false;
+  if (e.kind === "expense" && senderIsChild) return false;
+  if (e.kind === "payout") {
+    const isConfirm = e.payoutStatus === "confirmed";
+    if (isConfirm && !senderIsChild) return false;
+    if (!isConfirm && senderIsChild) return false;
+  }
+  return applyIncomingPocketMoneyEntry(e);
+}
+
+// ── Ausgaben + Bargeld-Quittung ──────────────────────────────────────────────
+
+/** Verwalter trägt eine Ausgabe ein (sofort stand-wirksam). Gibt den Eintrag zurück. */
+export function addPocketMoneyExpense(args: {
+  childId: string;
+  amountCents: number;
+  note: string;
+  createdBy: string;
+}): PocketMoneyEntry | null {
+  if (!Number.isInteger(args.amountCents) || args.amountCents <= 0) return null;
+  const entry: PocketMoneyEntry = {
+    id: randomId("pme"),
+    childId: args.childId,
+    kind: "expense",
+    amountCents: args.amountCents,
+    date: new Date().toISOString().slice(0, 10),
+    note: args.note.trim() || undefined,
+    createdBy: args.createdBy,
+    createdAt: new Date().toISOString(),
+  };
+  const ledger = readLedger();
+  ledger.push(entry);
+  writeLedger(ledger);
+  syncUpsert(POT_ENTRY, entry);
+  notify();
+  return entry;
+}
+
+/**
+ * Verwalter quittiert „ausgezahlt" zu einer Bargeld-Anfrage: die Anfrage wird
+ * erledigt und ein payout-Eintrag (pending_child) entsteht — der Stand sinkt
+ * erst, wenn das Kind „erhalten" bestätigt.
+ */
+export function markPocketMoneyPaid(request: PocketMoneyRequest, paidBy: string): PocketMoneyEntry | null {
+  if (request.kind !== "cash" || request.status !== "open") return null;
+  if (!Number.isInteger(request.amountCents) || (request.amountCents ?? 0) <= 0) return null;
+  const entry: PocketMoneyEntry = {
+    id: `pmp-${request.id}`,
+    childId: request.childId,
+    kind: "payout",
+    amountCents: request.amountCents as number,
+    date: new Date().toISOString().slice(0, 10),
+    note: request.text?.trim() || undefined,
+    createdBy: paidBy,
+    createdAt: new Date().toISOString(),
+    payoutStatus: "pending_child",
+    updatedAt: new Date().toISOString(),
+  };
+  if (!applyIncomingPocketMoneyEntry(entry)) return null;
+  resolvePocketMoneyRequest(request.id, "done", paidBy);
+  syncUpsert(POT_ENTRY, entry);
+  return entry;
+}
+
+/** Kind bestätigt „erhalten" — erst jetzt wird die Auszahlung stand-wirksam. */
+export function confirmPocketMoneyReceived(entryId: string): PocketMoneyEntry | null {
+  const ledger = readLedger();
+  const idx = ledger.findIndex((x) => x.id === entryId);
+  if (idx < 0) return null;
+  const local = ledger[idx];
+  if (local.kind !== "payout" || local.payoutStatus !== "pending_child") return null;
+  const updated: PocketMoneyEntry = { ...local, payoutStatus: "confirmed", updatedAt: new Date().toISOString() };
+  ledger[idx] = updated;
+  writeLedger(ledger);
+  syncUpsert(POT_ENTRY, updated);
+  notify();
+  return updated;
+}
+
+// ── Wünsche + Bargeld-Anfragen ───────────────────────────────────────────────
+
+export function loadPocketMoneyRequests(childId: string): PocketMoneyRequest[] {
+  return readRequests()
+    .filter((r) => r.childId === childId)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+/** Kind legt einen Wunsch oder eine Bargeld-Anfrage an. */
+export function addPocketMoneyRequest(args: {
+  childId: string;
+  kind: PocketMoneyRequestKind;
+  text?: string;
+  amountCents?: number;
+  createdBy: string;
+}): PocketMoneyRequest | null {
+  if (args.kind === "cash" && (!Number.isInteger(args.amountCents) || (args.amountCents ?? 0) <= 0)) return null;
+  if (args.kind === "wish" && !args.text?.trim()) return null;
+  const request: PocketMoneyRequest = {
+    id: randomId("pmr"),
+    childId: args.childId,
+    kind: args.kind,
+    text: args.text?.trim() || undefined,
+    amountCents: args.kind === "cash" ? args.amountCents : undefined,
+    status: "open",
+    createdBy: args.createdBy,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+  const items = readRequests();
+  items.push(request);
+  writeRequests(items);
+  syncUpsert(POT_REQUEST, request);
+  notify();
+  return request;
+}
+
+/** Status-Übergang (Verwalter erledigt/lehnt ab) — LWW-gestempelt. */
+export function resolvePocketMoneyRequest(id: string, status: "done" | "declined", resolvedBy: string): PocketMoneyRequest | null {
+  const items = readRequests();
+  const idx = items.findIndex((r) => r.id === id);
+  if (idx < 0 || items[idx].status !== "open") return null;
+  const updated: PocketMoneyRequest = { ...items[idx], status, resolvedBy, updatedAt: new Date().toISOString() };
+  items[idx] = updated;
+  writeRequests(items);
+  syncUpsert(POT_REQUEST, updated);
+  notify();
+  return updated;
+}
+
+/**
+ * Anfrage von der Gegenseite/eigenen Geräten übernehmen — Insert per Id,
+ * Status-Übergänge LWW (open → done/declined, nie zurück auf open).
+ */
+export function applyIncomingPocketMoneyRequest(raw: unknown): boolean {
+  const r = raw as Partial<PocketMoneyRequest>;
+  if (!r || typeof r.id !== "string" || !r.id || typeof r.childId !== "string" || !r.childId) return false;
+  if (r.kind !== "wish" && r.kind !== "cash") return false;
+  if (r.status !== "open" && r.status !== "done" && r.status !== "declined") return false;
+  if (typeof r.createdAt !== "string" || typeof r.updatedAt !== "string") return false;
+  if (r.kind === "cash" && (!Number.isInteger(r.amountCents) || (r.amountCents as number) <= 0)) return false;
+  const items = readRequests();
+  const idx = items.findIndex((x) => x.id === r.id);
+  if (idx >= 0) {
+    const local = items[idx];
+    const localAt = Date.parse(local.updatedAt) || 0;
+    const remoteAt = Date.parse(r.updatedAt) || 0;
+    if (remoteAt <= localAt) return false;
+    if (local.status !== "open" && r.status === "open") return false;
+    items[idx] = { ...local, status: r.status as PocketMoneyRequestStatus, resolvedBy: r.resolvedBy, updatedAt: r.updatedAt as string };
+    writeRequests(items);
+    notify();
+    return true;
+  }
+  items.push(r as PocketMoneyRequest);
+  writeRequests(items);
+  notify();
+  return true;
+}
+
+/** Rollen-Matrix für Anfragen von der Gegenseite: anlegen nur das Kind, auflösen nur der Verwalter. */
+export function applyPocketMoneyRequestFromPeer(raw: unknown, senderIsChild: boolean): boolean {
+  const r = raw as Partial<PocketMoneyRequest>;
+  if (!r) return false;
+  if (r.status === "open" && !senderIsChild) return false;
+  if (r.status !== "open" && senderIsChild) return false;
+  return applyIncomingPocketMoneyRequest(r);
 }
 
 /**
@@ -272,9 +516,15 @@ export function formatCents(cents: number): string {
 
 // ── Pending-Outbox (Kind/Mit-Verwalter offline) ──────────────────────────────
 
-export interface PocketMoneyPending {
-  kind: "config";
-  config: PocketMoneyConfig;
+export type PocketMoneyPending =
+  | { kind: "config"; config: PocketMoneyConfig }
+  | { kind: "entry"; entry: PocketMoneyEntry }
+  | { kind: "request"; request: PocketMoneyRequest };
+
+function pendingSlotKey(item: PocketMoneyPending): string {
+  if (item.kind === "config") return `c:${item.config.childId}`;
+  if (item.kind === "entry") return `e:${item.entry.id}`;
+  return `r:${item.request.id}`;
 }
 
 export function loadPocketMoneyPending(roomId: string): PocketMoneyPending[] {
@@ -284,17 +534,23 @@ export function loadPocketMoneyPending(roomId: string): PocketMoneyPending[] {
   } catch { return []; }
 }
 
-/** Einstellung einreihen — je Kind nur die NEUESTE (ersetzt Wartendes). */
+/**
+ * Einreihen — je Slot (Einstellung pro Kind, Buchung/Anfrage pro Id) nur die
+ * NEUESTE Fassung; Deckel 30 je Leitung.
+ */
 export function addPocketMoneyPending(roomId: string, item: PocketMoneyPending): void {
-  const queue = loadPocketMoneyPending(roomId)
-    .filter((p) => !(p.kind === "config" && p.config.childId === item.config.childId));
+  const key = pendingSlotKey(item);
+  const queue = loadPocketMoneyPending(roomId).filter((p) => pendingSlotKey(p) !== key);
   queue.push(item);
-  try { localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(queue.slice(-10))); } catch { /* Quota */ }
+  try { localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(queue.slice(-30))); } catch { /* Quota */ }
 }
 
 export function removePocketMoneyPending(roomId: string, item: PocketMoneyPending): void {
+  const key = pendingSlotKey(item);
+  const stampOf = (p: PocketMoneyPending) =>
+    p.kind === "config" ? p.config.updatedAt : p.kind === "entry" ? (p.entry.updatedAt ?? p.entry.createdAt) : p.request.updatedAt;
   const queue = loadPocketMoneyPending(roomId)
-    .filter((p) => !(p.kind === item.kind && p.config.childId === item.config.childId && p.config.updatedAt === item.config.updatedAt));
+    .filter((p) => !(pendingSlotKey(p) === key && stampOf(p) === stampOf(item)));
   try {
     if (queue.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);
     else localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(queue));
@@ -319,10 +575,18 @@ export function initPocketMoneySync(): void {
   registerSyncPot<PocketMoneyEntry>({
     pot: POT_ENTRY,
     idOf: (e) => e.id,
-    // Buchungen sind Insert-only — der Anlege-Stempel ist der einzige Stand.
-    updatedAtOf: (e) => e.createdAt ?? "",
+    // payout-Quittungen ändern den Eintrag — der LWW-Stempel trägt das.
+    updatedAtOf: (e) => e.updatedAt ?? e.createdAt ?? "",
     applyUpsert: (e) => applyIncomingPocketMoneyEntry(e),
     applyRemove: () => false,
     readState: () => readLedger(),
+  });
+  registerSyncPot<PocketMoneyRequest>({
+    pot: POT_REQUEST,
+    idOf: (r) => r.id,
+    updatedAtOf: (r) => r.updatedAt ?? "",
+    applyUpsert: (r) => applyIncomingPocketMoneyRequest(r),
+    applyRemove: () => false,
+    readState: () => readRequests(),
   });
 }

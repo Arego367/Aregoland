@@ -603,6 +603,42 @@ export interface GroupCallKeyMessage {
  * Buchungen reisen NICHT mit — Gutschriften errechnet jede Seite selbst
  * deterministisch aus dieser Einstellung.
  */
+/** Taschengeld-Buchung (Ausgabe/Auszahlungs-Quittung) Kind ↔ Verwalter. */
+export interface PocketMoneyEntryMessage {
+  _t: 'pocket_money_entry';
+  senderDeviceId: string;
+  entry: {
+    id: string;
+    childId: string;
+    kind: 'credit' | 'expense' | 'payout';
+    amountCents: number;
+    date: string;
+    note?: string;
+    createdBy: string;
+    createdAt: string;
+    payoutStatus?: 'pending_child' | 'confirmed';
+    updatedAt?: string;
+  };
+}
+
+/** Wunsch/Bargeld-Anfrage des Kindes bzw. deren Auflösung durch den Verwalter. */
+export interface PocketMoneyRequestMessage {
+  _t: 'pocket_money_request';
+  senderDeviceId: string;
+  request: {
+    id: string;
+    childId: string;
+    kind: 'wish' | 'cash';
+    text?: string;
+    amountCents?: number;
+    status: 'open' | 'done' | 'declined';
+    createdBy: string;
+    createdAt: string;
+    updatedAt: string;
+    resolvedBy?: string;
+  };
+}
+
 export interface PocketMoneyConfigMessage {
   _t: 'pocket_money_config';
   senderDeviceId: string;
@@ -825,6 +861,8 @@ export class P2PManager {
   private groupCallCancelCb: ((roomId: string, msg: GroupCallCancelMessage) => void) | null = null;
   private groupCallKeyCb: ((roomId: string, msg: GroupCallKeyMessage) => void) | null = null;
   private pocketMoneyConfigCb: ((roomId: string, msg: PocketMoneyConfigMessage) => void) | null = null;
+  private pocketMoneyEntryCb: ((roomId: string, msg: PocketMoneyEntryMessage) => void) | null = null;
+  private pocketMoneyRequestCb: ((roomId: string, msg: PocketMoneyRequestMessage) => void) | null = null;
   private momentCommentCb: ((roomId: string, msg: MomentCommentMessage) => void) | null = null;
   /** Reassembly-Puffer für Moment-Medien (Key `roomId|momentId`), analog fileBuffers. */
   private momentBuffers = new Map<string, { moment: MomentWire; totalChunks: number; chunks: string[]; received: number; mediaKind: 'photo' | 'video' }>();
@@ -1049,6 +1087,8 @@ export class P2PManager {
   onGroupCallCancel(cb: (roomId: string, msg: GroupCallCancelMessage) => void) { this.groupCallCancelCb = cb; }
   onGroupCallKey(cb: (roomId: string, msg: GroupCallKeyMessage) => void) { this.groupCallKeyCb = cb; }
   onPocketMoneyConfig(cb: (roomId: string, msg: PocketMoneyConfigMessage) => void) { this.pocketMoneyConfigCb = cb; }
+  onPocketMoneyEntry(cb: (roomId: string, msg: PocketMoneyEntryMessage) => void) { this.pocketMoneyEntryCb = cb; }
+  onPocketMoneyRequest(cb: (roomId: string, msg: PocketMoneyRequestMessage) => void) { this.pocketMoneyRequestCb = cb; }
   onMomentComment(cb: (roomId: string, msg: MomentCommentMessage) => void) { this.momentCommentCb = cb; }
   onRoomTaskUpsert(cb: (roomId: string, msg: RoomTaskUpsertMessage) => void) { this.roomTaskUpsertCb = cb; }
   onRoomTaskRemove(cb: (roomId: string, msg: RoomTaskRemoveMessage) => void) { this.roomTaskRemoveCb = cb; }
@@ -1639,6 +1679,28 @@ export class P2PManager {
     if (!this.isEncryptionReady(c)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'pocket_money_config');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
+  /** Sendet eine Taschengeld-Buchung (Ausgabe/Quittung). */
+  async sendPocketMoneyEntry(roomId: string, msg: PocketMoneyEntryMessage): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'pocket_money_entry');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
+  /** Sendet einen Taschengeld-Wunsch / eine Bargeld-Anfrage bzw. deren Auflösung. */
+  async sendPocketMoneyRequest(roomId: string, msg: PocketMoneyRequestMessage): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'pocket_money_request');
       c.channel.send(encrypted);
       return true;
     } catch { return false; }
@@ -2941,6 +3003,16 @@ export class P2PManager {
           try {
             const pm = JSON.parse(text) as PocketMoneyConfigMessage;
             if (pm._t === 'pocket_money_config') this.pocketMoneyConfigCb?.(c.roomId, pm);
+          } catch { /* ignorieren */ }
+        } else if (msg.t === 'pocket_money_entry') {
+          try {
+            const pm = JSON.parse(text) as PocketMoneyEntryMessage;
+            if (pm._t === 'pocket_money_entry') this.pocketMoneyEntryCb?.(c.roomId, pm);
+          } catch { /* ignorieren */ }
+        } else if (msg.t === 'pocket_money_request') {
+          try {
+            const pm = JSON.parse(text) as PocketMoneyRequestMessage;
+            if (pm._t === 'pocket_money_request') this.pocketMoneyRequestCb?.(c.roomId, pm);
           } catch { /* ignorieren */ }
         } else if (msg.t === 'task_invite') {
           try {

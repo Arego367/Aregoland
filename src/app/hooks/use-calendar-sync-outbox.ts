@@ -3,8 +3,8 @@ import type { UserIdentity } from "@/app/auth/identity";
 import { getSigningKey } from "@/app/auth/identity";
 import { sendWakeup, type WakeupKind } from "@/app/lib/signal/push-wakeup";
 import { addMomentPending, type Moment } from '@/app/lib/moments';
-import { addPocketMoneyPending, type PocketMoneyConfig } from '@/app/lib/pocket-money';
-import type { PocketMoneyConfigMessage } from '@/app/lib/p2p-manager';
+import { addPocketMoneyPending, type PocketMoneyConfig, type PocketMoneyEntry, type PocketMoneyRequest } from '@/app/lib/pocket-money';
+import type { PocketMoneyConfigMessage, PocketMoneyEntryMessage, PocketMoneyRequestMessage } from '@/app/lib/p2p-manager';
 import type { MomentRevokeMessage, MomentReactMessage, MomentCommentMessage } from '@/app/lib/p2p-manager';
 import { deriveRoomId } from "@/app/auth/share";
 import type { P2PManager } from "@/app/lib/p2p-manager";
@@ -598,7 +598,41 @@ export function useCalendarSyncOutbox(opts: {
     window.addEventListener('aregoland-send-slot-response', onSendSlotResponse);
     window.addEventListener('aregoland-send-event-alternative-proposal', onSendEventAlt);
     window.addEventListener('aregoland-send-task-invite', onSendTaskInvite);
+    // Buchungen (Ausgabe/Quittung) und Wünsche/Anfragen — gleicher Fanout.
+    const onSendPocketMoneyEntry = async (e: Event) => {
+      const detail = (e as CustomEvent<{ entry: PocketMoneyEntry; targetDeviceIds: string[] }>).detail;
+      if (!detail?.entry || !Array.isArray(detail.targetDeviceIds)) return;
+      const msg: PocketMoneyEntryMessage = { _t: 'pocket_money_entry', senderDeviceId: myDeviceId, entry: detail.entry };
+      for (const target of detail.targetDeviceIds) {
+        if (!target || target === myDeviceId) continue;
+        const roomId = deriveRoomId(myDeviceId, target);
+        manager.connect(roomId);
+        const sent = await manager.sendPocketMoneyEntry(roomId, msg);
+        if (!sent) {
+          addPocketMoneyPending(roomId, { kind: 'entry', entry: detail.entry });
+          wakePeer(target, 'task');
+        }
+      }
+    };
+    const onSendPocketMoneyRequest = async (e: Event) => {
+      const detail = (e as CustomEvent<{ request: PocketMoneyRequest; targetDeviceIds: string[] }>).detail;
+      if (!detail?.request || !Array.isArray(detail.targetDeviceIds)) return;
+      const msg: PocketMoneyRequestMessage = { _t: 'pocket_money_request', senderDeviceId: myDeviceId, request: detail.request };
+      for (const target of detail.targetDeviceIds) {
+        if (!target || target === myDeviceId) continue;
+        const roomId = deriveRoomId(myDeviceId, target);
+        manager.connect(roomId);
+        const sent = await manager.sendPocketMoneyRequest(roomId, msg);
+        if (!sent) {
+          addPocketMoneyPending(roomId, { kind: 'request', request: detail.request });
+          wakePeer(target, 'task');
+        }
+      }
+    };
+
     window.addEventListener('aregoland-send-pocket-money-config', onSendPocketMoneyConfig);
+    window.addEventListener('aregoland-send-pocket-money-entry', onSendPocketMoneyEntry);
+    window.addEventListener('aregoland-send-pocket-money-request', onSendPocketMoneyRequest);
     window.addEventListener('aregoland-send-moment', onSendMoment);
     window.addEventListener('aregoland-send-moment-revoke', onSendMomentRevoke);
     window.addEventListener('aregoland-send-moment-react', onSendMomentReact);
@@ -720,6 +754,8 @@ export function useCalendarSyncOutbox(opts: {
       window.removeEventListener('aregoland-send-slot-response', onSendSlotResponse);
       window.removeEventListener('aregoland-send-task-invite', onSendTaskInvite);
       window.removeEventListener('aregoland-send-pocket-money-config', onSendPocketMoneyConfig);
+      window.removeEventListener('aregoland-send-pocket-money-entry', onSendPocketMoneyEntry);
+      window.removeEventListener('aregoland-send-pocket-money-request', onSendPocketMoneyRequest);
       window.removeEventListener('aregoland-send-moment', onSendMoment);
       window.removeEventListener('aregoland-send-moment-revoke', onSendMomentRevoke);
       window.removeEventListener('aregoland-send-moment-react', onSendMomentReact);

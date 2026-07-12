@@ -79,7 +79,7 @@ import { getEffectiveDndForSender } from "@/app/lib/block-dnd";
 import { isSenderAccountBound } from "@/app/lib/task-invitations";
 import { isMemberOfAnyGroup } from "@/app/lib/menschen-group-members";
 import { applyIncomingGroupCallKey } from "@/app/lib/group-call";
-import { applyIncomingPocketMoneyConfig, loadPocketMoneyPending, removePocketMoneyPending } from "@/app/lib/pocket-money";
+import { applyIncomingPocketMoneyConfig, applyPocketMoneyEntryFromPeer, applyPocketMoneyRequestFromPeer, loadPocketMoneyPending, removePocketMoneyPending } from "@/app/lib/pocket-money";
 import { findSafeSpaceGroupId } from "@/app/lib/safe-space";
 import { isChatMuted } from "@/app/lib/chat-mute";
 import { loadUnknownPolicy } from "@/app/lib/menschen-unknown";
@@ -585,17 +585,20 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       }
     }
 
-    // Taschengeld-Einstellungen (11.14) — pro Peer-Room nachreichen
+    // Taschengeld (11.14) — Einstellungen, Buchungen + Anfragen nachreichen
     async function flushPendingPocketMoney(roomId: string) {
       const items = loadPocketMoneyPending(roomId);
       for (const item of items) {
         const me = loadIdentity();
         if (!me) return;
-        const ok = await manager.sendPocketMoneyConfig(roomId, {
-          _t: 'pocket_money_config',
-          senderDeviceId: me.deviceId,
-          config: item.config,
-        });
+        let ok = false;
+        if (item.kind === 'config') {
+          ok = await manager.sendPocketMoneyConfig(roomId, { _t: 'pocket_money_config', senderDeviceId: me.deviceId, config: item.config });
+        } else if (item.kind === 'entry') {
+          ok = await manager.sendPocketMoneyEntry(roomId, { _t: 'pocket_money_entry', senderDeviceId: me.deviceId, entry: item.entry });
+        } else {
+          ok = await manager.sendPocketMoneyRequest(roomId, { _t: 'pocket_money_request', senderDeviceId: me.deviceId, request: item.request });
+        }
         if (ok) removePocketMoneyPending(roomId, item);
         else break;
       }
@@ -1169,18 +1172,37 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // der Absender muss konto-gebunden zum Transport-Peer gehören UND als
     // Nicht-Kind-Mitglied im Safe-Space-Raum des Kindes stehen (deckt den
     // Mit-Verwalter, den ich selbst nicht als Kontakt kennen muss).
-    manager.onPocketMoneyConfig((roomId, msg) => {
+    // Gemeinsame Autoritäts-Prüfung aller Taschengeld-Pakete: Absender muss
+    // konto-gebunden zum Transport-Peer gehören und in der Safe-Space-Runde
+    // des Kindes stehen. Rückgabe: ist der Absender das KIND (Konto-weit,
+    // auch von einem Zweitgerät), Verwalter oder unberechtigt (null)?
+    const pocketMoneySenderRole = (roomId: string, senderDeviceId: string, childId: string): 'child' | 'guardian' | null => {
       const me = loadIdentity();
-      if (!me || !msg?.config) return;
+      if (!me) return null;
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
-      if (!peerId || !isSenderAccountBound(msg.senderDeviceId, peerId)) return;
-      const childId = msg.config.childId;
-      if (msg.senderDeviceId === childId) return; // das Kind setzt nie selbst
+      if (!peerId || !isSenderAccountBound(senderDeviceId, peerId)) return null;
       const spaceGroupId = findSafeSpaceGroupId(childId);
-      if (!spaceGroupId) return;
-      const members = loadGroupMembers(spaceGroupId);
-      if (!members.some((m) => m.deviceId === msg.senderDeviceId && m.deviceId !== childId)) return;
+      if (!spaceGroupId) return null;
+      if (!loadGroupMembers(spaceGroupId).some((m) => m.deviceId === senderDeviceId)) return null;
+      return senderDeviceId === childId || isSenderAccountBound(childId, senderDeviceId) ? 'child' : 'guardian';
+    };
+    manager.onPocketMoneyConfig((roomId, msg) => {
+      if (!msg?.config) return;
+      const role = pocketMoneySenderRole(roomId, msg.senderDeviceId, msg.config.childId);
+      if (role !== 'guardian') return; // das Kind setzt die Einstellung nie
       applyIncomingPocketMoneyConfig(msg.config);
+    });
+    manager.onPocketMoneyEntry((roomId, msg) => {
+      if (!msg?.entry) return;
+      const role = pocketMoneySenderRole(roomId, msg.senderDeviceId, msg.entry.childId);
+      if (!role) return;
+      applyPocketMoneyEntryFromPeer(msg.entry, role === 'child');
+    });
+    manager.onPocketMoneyRequest((roomId, msg) => {
+      if (!msg?.request) return;
+      const role = pocketMoneySenderRole(roomId, msg.senderDeviceId, msg.request.childId);
+      if (!role) return;
+      applyPocketMoneyRequestFromPeer(msg.request, role === 'child');
     });
 
     // Absender-Bindung: die im Paket behauptete Mitglieds-ID muss KONTO-weit
