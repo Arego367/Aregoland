@@ -363,7 +363,17 @@
     "childrenTitleOwn": "Your family",
     "childGuardiansHint": "Tap a guardian to chat with them.",
     "groupsEmpty": "No groups yet. Tap the menu above and create one — for anything that doesn’t fit as a 1:1 chat in People.",
-    "groupsEmptyChild": "No groups yet."
+    "groupsEmptyChild": "No groups yet.",
+    "groupShared": "Shared",
+    "groupSharedEmpty": "Nothing shared planned yet.",
+    "groupMoments": "Moments",
+    "groupMomentsEmpty": "No moments yet — share the first one!",
+    "groupOpenChat": "Open chat",
+    "groupUnread_one": "1 unread",
+    "groupUnread_other": "{{count}} unread",
+    "groupAddEventAria": "Create event in {{name}}",
+    "groupAddTaskAria": "Create task in {{name}}",
+    "groupAddListAria": "Create list in {{name}}"
   },
   "diary": {
     "title": "Diary",

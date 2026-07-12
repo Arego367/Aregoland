@@ -7,6 +7,8 @@ import {
   Circle,
   Heart,
   MessageCircle,
+  Phone,
+  Video,
   PiggyBank,
   Play,
   Plus,
@@ -26,7 +28,7 @@ import { AdaptiveSheet, DialogTitle } from "./ui/AppDialog";
 import { showAppToast } from "@/app/lib/app-toast";
 import { buildPersonIndex } from "@/app/lib/person-identity";
 import { loadPersistedChats, type PersistedChat } from "@/app/lib/chats";
-import { loadGroupMeta } from "@/app/lib/menschen-group-members";
+import { loadGroupMeta, loadGroupMembers } from "@/app/lib/menschen-group-members";
 import { loadInbox as loadProposalInbox } from "@/app/lib/calendar-proposals";
 import {
   loadPocketMoneyConfigs, getPocketMoneyConfig, setPocketMoneyConfig,
@@ -172,7 +174,7 @@ function loadKreisGroupChats(): PersistedChat[] {
   return groupChats;
 }
 
-export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, identity, onOpenGroupChat, onOpenPersonChat, onGroupCreated, onOpenCalendar, onCreateCircleEvent, onCreateCircleTask, onCreateCircleList, onManageChildren, onAddChild, onLinkGuardian }: KreisScreenProps) {
+export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, identity, onOpenGroupChat, onOpenPersonChat, onGroupCreated, onOpenCalendar, onCreateCircleEvent, onCreateCircleTask, onCreateCircleList, onManageChildren, onAddChild, onLinkGuardian, onStartGroupCall }: KreisScreenProps) {
   const { t } = useTranslation();
   const [kinderOpen, setKinderOpen] = useState(false);
 
@@ -500,6 +502,83 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   }, [snapshot, identity, t]);
 
 
+  // ── R5: Extras pro selbst-erstellter Gruppe (Aras 609cx: Kreis = Social-Ecke
+  // für Gruppen). Jede Gruppe speist mit ihren Mitglieder-Geräten dieselbe
+  // Runden-Engine (Termine/Aufgaben/Listen) + die Momente-Zuordnung wie der
+  // Kinder-Bereich. Alles hängt an den Kontakt-Kennungen — kein Datenverlust.
+  const groupMemberDevicesById = useMemo(() => {
+    const map: Record<string, Set<string>> = {};
+    for (const chat of allGroups) {
+      const devices = new Set<string>();
+      for (const m of loadGroupMembers(chat.id)) for (const d of devicesOfPerson(m.deviceId)) devices.add(d);
+      map[chat.id] = devices;
+    }
+    return map;
+  }, [allGroups, devicesOfPerson]);
+
+  // Extras-Runde OHNE meine eigenen Geräte: buildRoundContent matcht Aufgaben/
+  // Listen per .some() — und JEDES geteilte Element enthält mich als Sender.
+  // Mit mir in der Menge würde jede Gruppe alle meine geteilten Inhalte zeigen
+  // (keine Pro-Gruppe-Trennung). Der Kinder-Bereich schließt sich aus demselben
+  // Grund aus (guardianShared/childShared). Die Momente-Menge behält mich.
+  const groupSharedDevicesById = useMemo(() => {
+    const map: Record<string, Set<string>> = {};
+    const mine = new Set(identity ? devicesOfPerson(identity.deviceId) : []);
+    for (const chat of allGroups) {
+      const devices = new Set(groupMemberDevicesById[chat.id] ?? new Set<string>());
+      for (const id of mine) devices.delete(id);
+      map[chat.id] = devices;
+    }
+    return map;
+  }, [allGroups, groupMemberDevicesById, identity, devicesOfPerson]);
+
+  const groupSharedById = useMemo(() => {
+    const map: Record<string, RoundContent> = {};
+    for (const chat of allGroups) map[chat.id] = buildRoundContent(groupSharedDevicesById[chat.id] ?? new Set());
+    return map;
+  }, [allGroups, groupSharedDevicesById, buildRoundContent]);
+
+  // Momente einer Gruppe: Autor UND alle Empfänger liegen in der Mitglieder-
+  // Runde (gleiche Regel wie die Familien-Momente — so bleibt ein Moment an
+  // seiner Gruppe hängen, ohne eigenes Gruppen-Feld am Moment).
+  const groupMomentsById = useMemo(() => {
+    const map: Record<string, Moment[]> = {};
+    for (const chat of allGroups) {
+      const devices = groupMemberDevicesById[chat.id] ?? new Set<string>();
+      map[chat.id] = snapshot.moments.filter((m) => {
+        if (!devices.has(m.authorDeviceId)) return false;
+        const recipients = m.recipients ?? [];
+        return recipients.length > 0 && recipients.every((r) => devices.has(r.deviceId));
+      });
+    }
+    return map;
+  }, [allGroups, groupMemberDevicesById, snapshot]);
+
+  // Die Gruppen-PERSONEN (ohne mich) fürs Momente-Compose (Anzeige + recipients).
+  const groupMemberPersonsById = useMemo(() => {
+    const map: Record<string, AvatarPerson[]> = {};
+    if (!identity) return map;
+    for (const chat of allGroups) {
+      map[chat.id] = loadGroupMembers(chat.id)
+        .filter((m) => m.deviceId !== identity.deviceId)
+        .map((m) => ({ id: m.deviceId, name: m.displayName }));
+    }
+    return map;
+  }, [allGroups, identity]);
+
+  const [groupOpen, setGroupOpen] = useState<Record<string, boolean>>({});
+  const [composeGroup, setComposeGroup] = useState<PersistedChat | null>(null);
+
+  /** Gruppen-Anruf: alle Mitglieder anklingeln (Mesh-Grenze 8 inkl. mir). */
+  const startGroupCallForGroup = useCallback((chat: PersistedChat, mediaType: "audio" | "video") => {
+    const members = loadGroupMembers(chat.id);
+    if (members.length > 8) {
+      showAppToast({ text: t("groupCall.tooMany", { max: 8 }), type: "info", durationMs: 3000 });
+      return;
+    }
+    onStartGroupCall({ memberDeviceIds: members.map((m) => m.deviceId), contextName: chat.name, mediaType });
+  }, [onStartGroupCall, t]);
+
   // Momente: Vollansicht + Compose-Sheet.
   const [momentView, setMomentView] = useState<Moment | null>(null);
   // Familien-Momente (11.15): Compose in der Kind-Sicht — feste Runde.
@@ -620,13 +699,58 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         <div className="max-w-2xl mx-auto space-y-3 pb-8">
 
 
-          {/* Selbst-erstellte Gruppen — die Haupt-Ansicht des Kreises (Aras 609cu:
-              Kreis = Social-Ecke für eigene Gruppen). Zeile öffnet den Chat. */}
+          {/* Selbst-erstellte Gruppen — die Haupt-Ansicht des Kreises (Aras 609cx:
+              Social-Ecke für Gruppen). Jede Gruppe ist eine reiche, zuklappbare
+              Karte: Chat + Anruf/Video + gemeinsame Termine/Aufgaben/Listen +
+              Momente — alles bezogen auf die Mitglieder genau dieser Gruppe. */}
           {allGroups.length > 0 ? (
-            <div className="space-y-1">
-              {allGroups.map((chat) => (
-                <GroupChatRow key={chat.id} chat={chat} onOpen={() => onOpenGroupChat(chat)} />
-              ))}
+            <div className="space-y-2">
+              {allGroups.map((chat) => {
+                const memberDevices = Array.from(groupSharedDevicesById[chat.id] ?? new Set<string>());
+                const gMoments = groupMomentsById[chat.id] ?? [];
+                return (
+                  <GroupCard
+                    key={chat.id}
+                    chat={chat}
+                    isOpen={groupOpen[chat.id] ?? false}
+                    onToggle={() => setGroupOpen((s) => ({ ...s, [chat.id]: !s[chat.id] }))}
+                    onOpenChat={() => onOpenGroupChat(chat)}
+                    onCall={(mediaType) => startGroupCallForGroup(chat, mediaType)}
+                    shared={
+                      <SharedRoundSection
+                        title={t("kreis.groupShared")}
+                        content={groupSharedById[chat.id] ?? { events: { items: [], more: 0 }, tasks: { items: [], more: 0 }, lists: { items: [], more: 0 }, total: 0 }}
+                        emptyText={t("kreis.groupSharedEmpty")}
+                        addEventLabel={t("kreis.childAddEventShort")}
+                        addEventAria={t("kreis.groupAddEventAria", { name: chat.name })}
+                        addTaskAria={t("kreis.groupAddTaskAria", { name: chat.name })}
+                        addListAria={t("kreis.groupAddListAria", { name: chat.name })}
+                        onOpenCalendar={onOpenCalendar}
+                        onAddEvent={() => onCreateCircleEvent(memberDevices)}
+                        onAddTask={() => onCreateCircleTask(memberDevices)}
+                        onAddList={() => onCreateCircleList(memberDevices)}
+                      />
+                    }
+                    moments={
+                      <div className="border-t border-line px-3 py-2.5 space-y-1.5">
+                        <h4 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-fg-muted">
+                          <Heart size={13} aria-hidden="true" /> {t("kreis.groupMoments")}
+                        </h4>
+                        {gMoments.length === 0 ? (
+                          <p className="text-xs text-fg-muted">{t("kreis.groupMomentsEmpty")}</p>
+                        ) : (
+                          <div className="grid grid-cols-2 gap-2">
+                            {gMoments.slice(0, 4).map((moment) => (
+                              <MomentTile key={moment.id} moment={moment} likesBlocked={snapshot.likesBlocked} onOpen={() => setMomentView(moment)} />
+                            ))}
+                          </div>
+                        )}
+                        {canCreateGroup && <DashedAddButton onClick={() => setComposeGroup(chat)} label={t("kreis.familyMomentsShare")} />}
+                      </div>
+                    }
+                  />
+                );
+              })}
             </div>
           ) : (
             <div className="rounded-2xl bg-surface-2 border border-line px-4 py-8 text-center">
@@ -900,6 +1024,38 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               }),
             );
             setComposeFamily(false);
+          }}
+        />
+      )}
+
+      {/* Moment in einer Gruppe teilen (R5): Empfänger = genau die Mitglieder
+          dieser Gruppe (Personen als recipients, ihre Geräte als Fanout-Ziele).
+          Gleiche Momente-Mechanik wie Familien-Momente, nur die Runde ist die
+          Gruppe. */}
+      {identity && composeGroup && (
+        <MomentComposeSheet
+          circleLabel={composeGroup.name}
+          members={groupMemberPersonsById[composeGroup.id] ?? []}
+          onClose={() => setComposeGroup(null)}
+          onShare={(text, photo, video) => {
+            const persons = groupMemberPersonsById[composeGroup.id] ?? [];
+            const recipients = persons.map((m) => ({ deviceId: m.id, name: m.name }));
+            const moment = addOwnMoment({
+              authorDeviceId: identity.deviceId,
+              authorName: identity.displayName,
+              text,
+              photo,
+              video,
+              recipients,
+            });
+            const targets = new Set(groupMemberDevicesById[composeGroup.id] ?? []);
+            targets.delete(identity.deviceId);
+            window.dispatchEvent(
+              new CustomEvent("aregoland-send-moment", {
+                detail: { moment, recipientDeviceIds: Array.from(targets) },
+              }),
+            );
+            setComposeGroup(null);
           }}
         />
       )}
@@ -1520,33 +1676,60 @@ function InitialBubble({ name, tone, size = "md" }: { name: string; tone: string
   );
 }
 
-/** Gruppen-Chat-Zeile: Zeile öffnet den Chat. */
-function GroupChatRow({ chat, onOpen }: { chat: PersistedChat; onOpen: () => void }) {
+/** Reiche Gruppen-Karte: zuklappbar; oben Chat/Anruf/Video, darunter die
+ *  gemeinsamen Termine/Aufgaben/Listen (shared) und die Momente (moments). */
+function GroupCard({ chat, isOpen, onToggle, onOpenChat, onCall, shared, moments }: {
+  chat: PersistedChat;
+  isOpen: boolean;
+  onToggle: () => void;
+  onOpenChat: () => void;
+  onCall: (mediaType: "audio" | "video") => void;
+  shared: ReactNode;
+  moments: ReactNode;
+}) {
   const { t } = useTranslation();
+  const subtitle = chat.unreadCount > 0 ? t("kreis.groupUnread", { count: chat.unreadCount }) : (chat.lastMessage || undefined);
   return (
-    <div className="flex items-center gap-1 rounded-lg hover:bg-surface-2 transition-colors">
-      <button
-        type="button"
-        onClick={onOpen}
-        className="flex-1 min-w-0 flex items-center gap-3 py-2 min-h-[44px] text-start rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-        aria-label={t("kreis.openChatAria", { name: chat.name, count: chat.unreadCount })}
-      >
-        {chat.avatarUrl ? (
-          <img src={chat.avatarUrl} alt="" aria-hidden="true" className="w-9 h-9 rounded-full object-cover shrink-0" />
-        ) : (
-          <InitialBubble name={chat.name} tone={toneForId(chat.id)} />
-        )}
-        <span className="flex-1 min-w-0">
-          <span className="block text-sm font-semibold text-fg truncate">{chat.name}</span>
-          {chat.lastMessage && <span className="block text-xs text-fg-muted truncate">{chat.lastMessage}</span>}
-        </span>
-        {chat.unreadCount > 0 && (
-          <span aria-hidden="true" className="min-w-[22px] h-[22px] px-1.5 flex items-center justify-center bg-accent text-accent-fg text-xs font-bold rounded-full shrink-0">
-            {chat.unreadCount}
-          </span>
-        )}
-      </button>
-    </div>
+    <CollapsibleSection
+      variant="card"
+      title={chat.name}
+      subtitle={subtitle}
+      leading={
+        chat.avatarUrl
+          ? <img src={chat.avatarUrl} alt="" aria-hidden="true" className="w-9 h-9 rounded-full object-cover shrink-0" />
+          : <InitialBubble name={chat.name} tone={toneForId(chat.id)} />
+      }
+      isOpen={isOpen}
+      onToggle={onToggle}
+    >
+      <div className="flex items-center gap-1.5 px-3 pt-3 pb-1">
+        <button
+          type="button"
+          onClick={onOpenChat}
+          className="flex-1 flex items-center justify-center gap-1.5 py-2.5 min-h-[44px] rounded-xl bg-surface-2 border border-line text-xs font-medium text-fg hover:bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          <MessageCircle size={16} aria-hidden="true" /> {t("kreis.groupOpenChat")}
+        </button>
+        <button
+          type="button"
+          onClick={() => onCall("audio")}
+          aria-label={t("kreis.callGroupAria")}
+          className="w-11 h-11 flex items-center justify-center rounded-full bg-surface-2 border border-line text-fg-muted hover:text-accent shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          <Phone size={16} aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          onClick={() => onCall("video")}
+          aria-label={t("kreis.videoGroupAria")}
+          className="w-11 h-11 flex items-center justify-center rounded-full bg-surface-2 border border-line text-fg-muted hover:text-accent shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          <Video size={16} aria-hidden="true" />
+        </button>
+      </div>
+      {shared}
+      {moments}
+    </CollapsibleSection>
   );
 }
 

@@ -66,10 +66,11 @@ const browser = await chromium.launch();
   log('Gruppen-Liste zeigt „Fußball-WG"', body.includes('Fußball-WG') ? 'PASS' : 'FAIL');
   await page.screenshot({ path: 'test-results/609de-gruppen-liste.png' });
 
-  // Tap auf eine Gruppe öffnet den echten Chat.
-  await page.getByRole('button', { name: /Grillrunde/ }).first().click();
+  // Tap auf eine Gruppe klappt ihre reiche Karte auf (R5: den Chat öffnet der
+  // „Chat öffnen"-Knopf darin — separat in 609dg geprüft).
+  await page.getByText('Grillrunde').first().click();
   await sleep(800);
-  log('Tap auf Gruppe öffnet den Chat', (await page.textContent('body')).includes('Grillrunde') ? 'PASS' : 'FAIL');
+  log('Tap auf Gruppe klappt die Karte auf', (await page.textContent('body')).includes('Chat öffnen') ? 'PASS' : 'FAIL');
 
   // „Gruppe erstellen" — flache Kopf-Menü-Aktion, öffnet direkt das Anlege-Sheet.
   await page.reload({ waitUntil: 'domcontentloaded' });

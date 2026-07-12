@@ -397,7 +397,17 @@
     "childrenTitleOwn": "Deine Familie",
     "childGuardiansHint": "Tippe auf einen Verwalter, um mit ihm zu schreiben.",
     "groupsEmpty": "Noch keine Gruppe. Tippe oben auf das Menü und erstelle eine — für alles, was nicht als Einzel-Chat in Menschen passt.",
-    "groupsEmptyChild": "Noch keine Gruppe."
+    "groupsEmptyChild": "Noch keine Gruppe.",
+    "groupShared": "Gemeinsam",
+    "groupSharedEmpty": "Noch nichts Gemeinsames geplant.",
+    "groupMoments": "Momente",
+    "groupMomentsEmpty": "Noch keine Momente — teil doch den ersten!",
+    "groupOpenChat": "Chat öffnen",
+    "groupUnread_one": "1 ungelesen",
+    "groupUnread_other": "{{count}} ungelesen",
+    "groupAddEventAria": "Termin in {{name}} anlegen",
+    "groupAddTaskAria": "Aufgabe in {{name}} anlegen",
+    "groupAddListAria": "Liste in {{name}} anlegen"
   },
   "diary": {
     "title": "Tagebuch",
