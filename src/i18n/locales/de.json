@@ -395,7 +395,9 @@
     "familyMomentsRoundHint": "Geht fest an deine Familie: deine Verwalter und Geschwister — mehr nicht.",
     "familyMemberFallback": "Familie",
     "childrenTitleOwn": "Deine Familie",
-    "childGuardiansHint": "Tippe auf einen Verwalter, um mit ihm zu schreiben."
+    "childGuardiansHint": "Tippe auf einen Verwalter, um mit ihm zu schreiben.",
+    "groupsEmpty": "Noch keine Gruppe. Tippe oben auf das Menü und erstelle eine — für alles, was nicht als Einzel-Chat in Menschen passt.",
+    "groupsEmptyChild": "Noch keine Gruppe."
   },
   "diary": {
     "title": "Tagebuch",

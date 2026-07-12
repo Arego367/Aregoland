@@ -98,7 +98,6 @@ import { wipeCloudMasterKey } from "@/app/lib/cloud-crypto";
 import { initCalendarSync } from "@/app/lib/calendar-sync";
 import { initTasksSync } from "@/app/lib/tasks-sync";
 import { initContactCategoriesSync, removeContactCategories } from "@/app/lib/contact-categories";
-import { initGroupCirclesSync } from "@/app/lib/group-circles";
 import { purgeSafeSpaceGroups } from "@/app/lib/safe-space";
 import { initPocketMoneySync } from "@/app/lib/pocket-money";
 import { initFamilyRoundSync, computeFamilyRoundFor } from "@/app/lib/family-round";
@@ -769,7 +768,7 @@ export default function App() {
 
       // Multi-Device-Sync starten (1070 Sub b) — verteilt Kontakte/Blocklist P2P
       // an alle anderen verknüpften Geräte unter demselben EUDI-Hash.
-      startDeviceSync().then(() => { initContactSync(); initContactCategoriesSync(); initGroupCirclesSync(); initPocketMoneySync(); initFamilyRoundSync(); initCalendarSync(); initTasksSync(); initCloudFileSync(); initCloudIndexSync(); initWorldSync(); initChildProfileSync(); initGuardianAuditSync(); initOwnProfileSync(); initAccountDevices(); initAccountKeySync(); initChatMirrorSync(); initCloudAccessSync(); initCloudFolderSecretSync(); initSettingsSync(); initNestPlacementSync(); initSyncEngine(); initCloudBackupManifest(); initCloudBackupScheduler(); initCallRingSync(); startNestByteTransport(); startNestSyncBridge(); }).catch(() => {});
+      startDeviceSync().then(() => { initContactSync(); initContactCategoriesSync(); initPocketMoneySync(); initFamilyRoundSync(); initCalendarSync(); initTasksSync(); initCloudFileSync(); initCloudIndexSync(); initWorldSync(); initChildProfileSync(); initGuardianAuditSync(); initOwnProfileSync(); initAccountDevices(); initAccountKeySync(); initChatMirrorSync(); initCloudAccessSync(); initCloudFolderSecretSync(); initSettingsSync(); initNestPlacementSync(); initSyncEngine(); initCloudBackupManifest(); initCloudBackupScheduler(); initCallRingSync(); startNestByteTransport(); startNestSyncBridge(); }).catch(() => {});
       ensureWorldSeeded();
 
       // Auth passiert jetzt per WebSocket-Handshake, nicht per HTTP

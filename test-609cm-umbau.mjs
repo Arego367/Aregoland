@@ -61,13 +61,13 @@ const browser = await chromium.launch();
   const menu = await page.textContent('body');
   log('Kopf-Menü: „Gruppe erstellen"', menu.includes('Gruppe erstellen') ? 'PASS' : 'FAIL');
   log('Kopf-Menü: „Kind hinzufügen"', menu.includes('Kind hinzufügen') ? 'PASS' : 'FAIL');
-  log('Kopf-Menü: Kreis-Untermenü Familie + Freunde', menu.includes('Familie') && menu.includes('Freunde') ? 'PASS' : 'FAIL');
   await page.screenshot({ path: 'test-results/609cm-kopfmenu.png' });
 
-  // „Gruppe erstellen → Familie" öffnet das Anlege-Sheet mit Kreis-Vorbelegung (Mama)
-  await page.getByRole('menuitem', { name: /Familie/ }).first().click();
+  // „Gruppe erstellen" ist eine flache Aktion (kein Familie/Freunde-Untermenü mehr)
+  // und öffnet direkt das Anlege-Sheet mit den Kontakten (Mama auswählbar).
+  await page.getByRole('menuitem', { name: 'Gruppe erstellen' }).click();
   await sleep(800);
-  log('Gruppe-erstellen → Familie öffnet Anlege-Sheet', (await page.textContent('body')).includes('Mama') ? 'PASS' : 'FAIL');
+  log('„Gruppe erstellen" öffnet direkt das Anlege-Sheet', (await page.textContent('body')).includes('Mama') ? 'PASS' : 'FAIL');
   await page.keyboard.press('Escape');
   await sleep(500);
 
@@ -84,10 +84,10 @@ const browser = await chromium.launch();
   // Zurück in den Kreis (nicht in die Einstellungen)
   await page.getByRole('button', { name: /Zurück/ }).first().click();
   await sleep(800);
-  log('Zurück führt in den Kreis', (await page.textContent('body')).includes('Familie') && (await page.getByRole('button', { name: 'Weitere Aktionen' }).count()) > 0 ? 'PASS' : 'FAIL');
+  log('Zurück führt in den Kreis', (await page.getByRole('button', { name: 'Weitere Aktionen' }).count()) > 0 ? 'PASS' : 'FAIL');
 
   // „Verwalten" an der Kind-Karte → FamilyTab (Kind-Detail Lena)
-  await page.getByRole('button', { name: /1 Kind · geschützt/ }).click();
+  await page.getByRole('button', { name: /1 Kind/ }).click();
   await sleep(500);
   await page.getByRole('button', { name: 'Lena verwalten' }).click();
   await sleep(1000);

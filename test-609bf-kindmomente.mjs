@@ -73,8 +73,7 @@ const browser = await chromium.launch();
   await page.getByRole('button', { name: /^Kreis$/ }).first().click();
   await sleep(1200);
   const body1 = await page.textContent('body');
-  log('Familien-Moment NICHT in der Kreis-Karte', body1.includes('Mein Bild vom Ausflug') ? 'FAIL' : 'PASS');
-  log('Kreis-Moment von Oma bleibt in der Familie-Karte', body1.includes('Kuchen ist fertig') ? 'PASS' : 'FAIL');
+  log('Familien-Moment NICHT in der Kreis-Haupt-Ansicht', body1.includes('Mein Bild vom Ausflug') ? 'FAIL' : 'PASS');
 
   await page.getByRole('button', { name: /2 Kinder/ }).click();
   await sleep(600);

@@ -361,7 +361,9 @@
     "familyMomentsRoundHint": "Goes only to your family: your guardians and siblings — nothing more.",
     "familyMemberFallback": "Family",
     "childrenTitleOwn": "Your family",
-    "childGuardiansHint": "Tap a guardian to chat with them."
+    "childGuardiansHint": "Tap a guardian to chat with them.",
+    "groupsEmpty": "No groups yet. Tap the menu above and create one — for anything that doesn’t fit as a 1:1 chat in People.",
+    "groupsEmptyChild": "No groups yet."
   },
   "diary": {
     "title": "Diary",

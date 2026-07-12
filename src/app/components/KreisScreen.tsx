@@ -6,17 +6,13 @@ import {
   CheckCircle2,
   Circle,
   Heart,
-  ListChecks,
   MessageCircle,
   PiggyBank,
-  Phone,
   Play,
   Plus,
   Settings2,
   ShoppingCart,
-  UserRound,
   UsersRound,
-  Video,
 } from "lucide-react";
 import AppHeader from "./AppHeader";
 import CollapsibleSection from "./CollapsibleSection";
@@ -28,21 +24,7 @@ import NewGroupModal from "./NewGroupModal";
 import Button from "./Button";
 import { AdaptiveSheet, DialogTitle } from "./ui/AppDialog";
 import { showAppToast } from "@/app/lib/app-toast";
-import { loadMenschenEntries, type MenschenEntry } from "@/app/lib/menschen";
-import {
-  CIRCLE_IDS,
-  CONTACT_CATEGORIES_EVENT,
-  setContactCategories,
-  type CircleId,
-} from "@/app/lib/contact-categories";
-import {
-  GROUP_CIRCLES_EVENT,
-  loadGroupCircles,
-  removeGroupCircle,
-  setGroupCircle,
-} from "@/app/lib/group-circles";
 import { buildPersonIndex } from "@/app/lib/person-identity";
-import { loadContacts } from "@/app/auth/contacts";
 import { loadPersistedChats, type PersistedChat } from "@/app/lib/chats";
 import { loadGroupMeta } from "@/app/lib/menschen-group-members";
 import { loadInbox as loadProposalInbox } from "@/app/lib/calendar-proposals";
@@ -190,10 +172,8 @@ function loadKreisGroupChats(): PersistedChat[] {
   return groupChats;
 }
 
-export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, identity, onOpenGroupChat, onOpenPersonChat, onGroupCreated, onOpenCalendar, onCreateCircleEvent, onCreateCircleTask, onCreateCircleList, onManageChildren, onAddChild, onLinkGuardian, onStartGroupCall }: KreisScreenProps) {
+export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, identity, onOpenGroupChat, onOpenPersonChat, onGroupCreated, onOpenCalendar, onCreateCircleEvent, onCreateCircleTask, onCreateCircleList, onManageChildren, onAddChild, onLinkGuardian }: KreisScreenProps) {
   const { t } = useTranslation();
-  // Familie zuerst offen, Freunde + Kinder zu — zeigt beides: Überblick (zu) + Details (auf).
-  const [open, setOpen] = useState<Record<CircleId, boolean>>({ family: true, friends: false });
   const [kinderOpen, setKinderOpen] = useState(false);
 
   // Echte Menschen-Einträge (Personen zusammengefasst, Kind-Sperre gefiltert)
@@ -201,10 +181,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   // jeder Kontakt- oder Zuordnungs-Änderung (auch ferngesynct).
   const loadSnapshot = () => ({
     groupChats: loadKreisGroupChats(),
-    entries: loadMenschenEntries(),
     personIndex: buildPersonIndex(),
-    contactIds: new Set(loadContacts().map((c) => c.deviceId)),
-    groupCircles: loadGroupCircles(),
     childLocked: isChildLocked(),
     events: loadCalendarEvents(),
     invitations: loadInvitations(),
@@ -224,11 +201,9 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     guardians: isChildAccount() ? getVerwalter() : [],
   });
   const [snapshot, setSnapshot] = useState(loadSnapshot);
-  const { personIndex, contactIds } = snapshot;
+  const { personIndex } = snapshot;
   useEffect(() => {
     const refresh = () => setSnapshot(loadSnapshot());
-    window.addEventListener(CONTACT_CATEGORIES_EVENT, refresh);
-    window.addEventListener(GROUP_CIRCLES_EVENT, refresh);
     window.addEventListener("aregoland-contacts-changed", refresh);
     window.addEventListener("aregoland-calendar-events-changed", refresh);
     window.addEventListener("aregoland-calendar-invitations-changed", refresh);
@@ -241,8 +216,6 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     window.addEventListener(POCKET_MONEY_EVENT, refresh);
     window.addEventListener(FAMILY_ROUND_EVENT, refresh);
     return () => {
-      window.removeEventListener(CONTACT_CATEGORIES_EVENT, refresh);
-      window.removeEventListener(GROUP_CIRCLES_EVENT, refresh);
       window.removeEventListener("aregoland-contacts-changed", refresh);
       window.removeEventListener("aregoland-calendar-events-changed", refresh);
       window.removeEventListener("aregoland-calendar-invitations-changed", refresh);
@@ -354,177 +327,23 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
 
   // Kind-Sicht: der eigene Safe-Space-Raum (System-Gruppe, childId = ich).
 
-  // Nur echte Personen (keine offenen Anfragen/Empfehlungen).
-  const persons = useMemo(
-    () => snapshot.entries.filter((e) => e.kind === "person" && !e.contactRequest && !e.contactShare),
+
+
+
+  // Alle selbst-erstellten Gruppen — die Haupt-Ansicht des Kreises.
+  const allGroups = useMemo(
+    () => [...snapshot.groupChats].sort((a, b) => b.sortKey - a.sortKey),
     [snapshot],
   );
 
-  const membersByCircle = useMemo(() => {
-    const map: Record<CircleId, MenschenEntry[]> = { family: [], friends: [] };
-    for (const p of persons) {
-      for (const c of CIRCLE_IDS) {
-        if (p.categories?.includes(c)) map[c].push(p);
-      }
-    }
-    for (const c of CIRCLE_IDS) map[c].sort((a, b) => a.name.localeCompare(b.name));
-    return map;
-  }, [persons]);
-
-  // Gruppen-Chats je Kreis (echte People-Groups mit lokaler Kreis-Zuordnung).
-  const groupsByCircle = useMemo(() => {
-    const map: Record<CircleId, PersistedChat[]> = { family: [], friends: [] };
-    for (const chat of snapshot.groupChats) {
-      const circle = snapshot.groupCircles[chat.id];
-      if (circle && map[circle]) map[circle].push(chat);
-    }
-    for (const c of CIRCLE_IDS) map[c].sort((a, b) => b.sortKey - a.sortKey);
-    return map;
-  }, [snapshot]);
-
-  // Bestands-/unzugeordnete Gruppen — eigene Karte mit Ein-Tipp-Zuordnung.
-  const unassignedGroups = useMemo(
-    () =>
-      snapshot.groupChats
-        .filter((chat) => !snapshot.groupCircles[chat.id])
-        .sort((a, b) => b.sortKey - a.sortKey),
-    [snapshot],
-  );
-  const [unassignedOpen, setUnassignedOpen] = useState(false);
-
-  // Gruppen-Kreis-Sheet: zuordnen / umziehen / aus dem Kreis nehmen.
-  const [groupSheet, setGroupSheet] = useState<PersistedChat | null>(null);
 
   // Gruppen-Erstellung: nur eingeloggt und ohne aktive Kind-Sperre (gleiche
   // Regel wie der Menschen-Einstieg).
   const canCreateGroup = identity !== null && !snapshot.childLocked;
-  const [createCircle, setCreateCircle] = useState<CircleId | null>(null);
+  const [createGroupOpen, setCreateGroupOpen] = useState(false);
 
-  // Kommende Termine je Kreis — eigene Termine mit Kreis-Eingeladenen (Serien
-  // aufs nächste Vorkommen expandiert) + empfangene Einladungen von
-  // Kreis-Mitgliedern. Bestehende Kalender-Mechanik, nur gefiltert.
-  const upcomingByCircle = useMemo(() => {
-    const today = new Date().toISOString().slice(0, 10);
-    const horizon = new Date(Date.now() + 60 * 86400000).toISOString().slice(0, 10);
-    const map: Record<CircleId, { items: CircleEventItem[]; more: number }> = {
-      family: { items: [], more: 0 },
-      friends: { items: [], more: 0 },
-    };
-    for (const circle of CIRCLE_IDS) {
-      const members = membersByCircle[circle];
-      if (!members.length) continue;
-      // Geräte-ID → Kreis-Mitglied (eine Person kann mehrere Geräte haben).
-      const memberByDevice = new Map<string, MenschenEntry>();
-      for (const m of members) {
-        for (const d of personIndex.devicesOf(m.id)) memberByDevice.set(d.deviceId, m);
-      }
-      const items: CircleEventItem[] = [];
-      for (const ev of snapshot.events) {
-        const inviteeIds = (ev.invitees ?? []).map((i) => i.deviceId);
-        if (!inviteeIds.some((id) => memberByDevice.has(id))) continue;
-        let next: string | null = null;
-        if (ev.rrule) {
-          next = expandRecurrence(ev.date, ev.rrule, today, horizon, ev.exdates)[0] ?? null;
-        } else if (ev.date >= today) {
-          next = ev.date;
-        }
-        if (!next) continue;
-        const covered = members.filter((m) =>
-          personIndex.devicesOf(m.id).some((d) => inviteeIds.includes(d.deviceId)),
-        );
-        items.push({
-          key: `ev-${ev.id}`,
-          title: ev.title,
-          date: next,
-          startTime: ev.startTime,
-          tag:
-            covered.length >= members.length
-              ? { kind: "all" }
-              : { kind: "person", name: covered[0]?.name ?? "", anchorId: covered[0]?.id ?? ev.id, extra: Math.max(0, covered.length - 1) },
-        });
-      }
-      for (const inv of snapshot.invitations) {
-        if (inv.blocked || inv.myStatus === "declined") continue;
-        const from = memberByDevice.get(inv.organizerDeviceId);
-        if (!from || inv.date < today) continue;
-        items.push({
-          key: `inv-${inv.eventId}`,
-          title: inv.title,
-          date: inv.date,
-          startTime: inv.startTime,
-          tag: { kind: "person", name: from.name, anchorId: from.id, extra: 0 },
-        });
-      }
-      items.sort((a, b) => `${a.date}T${a.startTime}`.localeCompare(`${b.date}T${b.startTime}`));
-      map[circle] = { items: items.slice(0, 3), more: Math.max(0, items.length - 3) };
-    }
-    return map;
-  }, [snapshot, membersByCircle, personIndex]);
 
-  // Geteilte Aufgaben je Kreis — Aufgaben aus dem persönlichen Topf, deren
-  // Mitglieder mindestens ein Kreis-Mitglied enthalten (bestehende
-  // Pro-Person-Status-Mechanik, hier nur gefiltert + zusammengefasst).
-  const tasksByCircle = useMemo(() => {
-    const map: Record<CircleId, { items: CircleTaskItem[]; more: number }> = {
-      family: { items: [], more: 0 },
-      friends: { items: [], more: 0 },
-    };
-    for (const circle of CIRCLE_IDS) {
-      const members = membersByCircle[circle];
-      if (!members.length) continue;
-      const memberByDevice = new Map<string, MenschenEntry>();
-      for (const m of members) {
-        for (const d of personIndex.devicesOf(m.id)) memberByDevice.set(d.deviceId, m);
-      }
-      const items: CircleTaskItem[] = [];
-      for (const task of snapshot.tasks) {
-        const memberIds = (task.invitedMembers ?? []).map((m) => m.deviceId);
-        if (!memberIds.some((id) => memberByDevice.has(id))) continue;
-        const covered = members.filter((m) =>
-          personIndex.devicesOf(m.id).some((d) => memberIds.includes(d.deviceId)),
-        );
-        items.push({
-          key: `task-${task.id}`,
-          title: task.title,
-          done: task.status === "done",
-          dueDate: task.dueDate ?? "",
-          tag:
-            covered.length >= members.length
-              ? { kind: "all" }
-              : { kind: "person", name: covered[0]?.name ?? "", anchorId: covered[0]?.id ?? task.id, extra: Math.max(0, covered.length - 1) },
-        });
-      }
-      // Offene zuerst (nach Fälligkeit, ohne Fälligkeit ans Ende), dann erledigte.
-      items.sort((a, b) => {
-        if (a.done !== b.done) return a.done ? 1 : -1;
-        return (a.dueDate || "9999").localeCompare(b.dueDate || "9999");
-      });
-      map[circle] = { items: items.slice(0, 3), more: Math.max(0, items.length - 3) };
-    }
-    return map;
-  }, [snapshot, membersByCircle, personIndex]);
 
-  // Geteilte Listen je Kreis — Listen, deren Mitglieder mindestens ein
-  // Kreis-Mitglied enthalten (Item-Zähler aus dem zusammengeführten Topf).
-  const listsByCircle = useMemo(() => {
-    const map: Record<CircleId, { items: TaskList[]; more: number }> = {
-      family: { items: [], more: 0 },
-      friends: { items: [], more: 0 },
-    };
-    for (const circle of CIRCLE_IDS) {
-      const members = membersByCircle[circle];
-      if (!members.length) continue;
-      const circleDeviceIds = new Set<string>();
-      for (const m of members) {
-        for (const d of personIndex.devicesOf(m.id)) circleDeviceIds.add(d.deviceId);
-      }
-      const items = snapshot.taskLists
-        .filter((l) => (l.invitedMembers ?? []).some((m) => circleDeviceIds.has(m.deviceId)))
-        .sort((a, b) => a.title.localeCompare(b.title));
-      map[circle] = { items: items.slice(0, 3), more: Math.max(0, items.length - 3) };
-    }
-    return map;
-  }, [snapshot, membersByCircle, personIndex]);
 
   // Safe-Space-Inhalte (11.13): Termine/Aufgaben/Listen einer festen Runde —
   // dieselbe Kalender-/Aufgaben-Mechanik wie die Kreis-Karten, nur auf die
@@ -680,37 +499,9 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     });
   }, [snapshot, identity, t]);
 
-  // Momente je Kreis — ein Moment gehört zur Karte, wenn Autor ODER Empfänger
-  // sich mit den Kreis-Mitgliedern schneiden. Neueste zuerst, vier im Raster.
-  // Familien-Momente (11.15) bleiben draußen — ihre Heimat ist der Kinder-Bereich.
-  const momentsByCircle = useMemo(() => {
-    const map: Record<CircleId, { items: Moment[]; more: number }> = {
-      family: { items: [], more: 0 },
-      friends: { items: [], more: 0 },
-    };
-    for (const circle of CIRCLE_IDS) {
-      const members = membersByCircle[circle];
-      if (!members.length) continue;
-      const circleDeviceIds = new Set<string>();
-      for (const m of members) {
-        for (const d of personIndex.devicesOf(m.id)) circleDeviceIds.add(d.deviceId);
-      }
-      const items = snapshot.moments
-        .filter((m) => !Object.keys(familyRoundDevicesByChild).some((cid) => isFamilyMomentOf(m, cid)))
-        .filter(
-          (m) =>
-            circleDeviceIds.has(m.authorDeviceId) ||
-            (m.recipients ?? []).some((r) => circleDeviceIds.has(r.deviceId)),
-        )
-        .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-      map[circle] = { items: items.slice(0, 4), more: Math.max(0, items.length - 4) };
-    }
-    return map;
-  }, [snapshot, membersByCircle, personIndex, familyRoundDevicesByChild, isFamilyMomentOf]);
 
   // Momente: Vollansicht + Compose-Sheet.
   const [momentView, setMomentView] = useState<Moment | null>(null);
-  const [composeCircle, setComposeCircle] = useState<CircleId | null>(null);
   // Familien-Momente (11.15): Compose in der Kind-Sicht — feste Runde.
   const [composeFamily, setComposeFamily] = useState(false);
   const ownDeviceIds = useMemo(() => {
@@ -720,18 +511,6 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   }, [identity]);
 
   /** Fanout-Ziele eines Kreises: alle Geräte der Kreis-Personen + eigene Geräte. */
-  const fanoutTargets = useCallback(
-    (circle: CircleId) => {
-      const ids = new Set<string>();
-      for (const m of membersByCircle[circle]) {
-        for (const d of personIndex.devicesOf(m.id)) ids.add(d.deviceId);
-      }
-      for (const id of ownDeviceIds) ids.add(id);
-      if (identity) ids.delete(identity.deviceId);
-      return Array.from(ids);
-    },
-    [membersByCircle, personIndex, ownDeviceIds, identity],
-  );
 
   /** Fanout-Ziele eines Moments: alle Geräte von Autor + Empfängern + eigene, ohne mich. */
   const momentFanoutTargets = useCallback(
@@ -804,62 +583,12 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     [identity, personIndex, ownDeviceIds],
   );
 
-  const isContactPerson = useCallback(
-    (e: MenschenEntry) =>
-      (e.categories?.length ?? 0) > 0 ||
-      personIndex.devicesOf(e.id).some((d) => contactIds.has(d.deviceId)),
-    [personIndex, contactIds],
-  );
 
-  /**
-   * Person einem Kreis zuordnen (ersetzt), `null` = aus allen Kreisen nehmen.
-   * Wirkt auf ALLE Geräte der Person — sonst zöge die Personen-Zusammenfassung
-   * die alte Kategorie eines anderen Geräts als Vereinigung wieder herein.
-   */
-  const assignPersonToCircle = useCallback(
-    (entry: MenschenEntry, circle: CircleId | null) => {
-      const devices = personIndex.devicesOf(entry.id);
-      const ids = devices.length ? devices.map((d) => d.deviceId) : [entry.id];
-      for (const id of ids) setContactCategories(id, circle ? [circle] : []);
-    },
-    [personIndex],
-  );
 
-  // Zuordnungs-Sheets: Mitglied antippen (Kreis wechseln/entfernen) bzw.
-  // „+ Zuordnen" (Kontakte in diesen Kreis holen).
-  const [memberSheet, setMemberSheet] = useState<{ entry: MenschenEntry; circle: CircleId } | null>(null);
-  const [assignCircle, setAssignCircle] = useState<CircleId | null>(null);
 
-  const circleLabel = useCallback(
-    (circle: CircleId) => t(circle === "family" ? "kreis.circleFamily" : "kreis.circleFriends"),
-    [t],
-  );
 
-  // Kreis-Anruf: alle Personen des Kreises anklingeln (App macht die
-  // Geräte-Auflösung + den Call-Raum). Mesh-Grenze 8 Personen inklusive mir.
-  const startCircleCall = (circle: CircleId, mediaType: "audio" | "video") => {
-    const members = membersByCircle[circle];
-    if (members.length === 0) {
-      showAppToast({ text: t("kreis.emptyCircle"), type: "info", durationMs: 2500 });
-      return;
-    }
-    if (members.length + 1 > 8) {
-      showAppToast({ text: t("groupCall.tooMany", { max: 8 }), type: "info", durationMs: 3000 });
-      return;
-    }
-    onStartGroupCall({
-      memberDeviceIds: members.map((m) => m.id),
-      contextName: circleLabel(circle),
-      mediaType,
-    });
-  };
 
-  const assignCandidates = useMemo(() => {
-    if (!assignCircle) return [];
-    return persons.filter((p) => isContactPerson(p) && !p.categories?.includes(assignCircle));
-  }, [assignCircle, persons, isContactPerson]);
 
-  const hasAnyContact = useMemo(() => persons.some((p) => isContactPerson(p)), [persons, isContactPerson]);
 
   return (
     <div className="flex flex-col h-full w-full bg-background text-fg font-sans overflow-hidden">
@@ -875,14 +604,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             id: "createGroup",
             label: t("kreis.createGroup"),
             icon: UsersRound,
-            // Kreis-Wahl als flach gerendertes Untermenü — behält Mitglieder-
-            // Vorbelegung + Auto-Zuordnung (setCreateCircle je Kreis).
-            submenu: CIRCLE_IDS.map((c) => ({
-              id: `createGroup-${c}`,
-              label: circleLabel(c),
-              icon: UsersRound,
-              onClick: () => setCreateCircle(c),
-            })),
+            onClick: () => setCreateGroupOpen(true),
           }] : []),
           ...(!snapshot.isChild ? [{
             id: "addChild",
@@ -897,83 +619,19 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       <div className="flex-1 overflow-y-auto px-4 py-3">
         <div className="max-w-2xl mx-auto space-y-3 pb-8">
 
-          {CIRCLE_IDS.map((circle) => {
-            const members = membersByCircle[circle];
-            const groups = groupsByCircle[circle];
-            return (
-              <CollapsibleSection
-                key={circle}
-                variant="card"
-                title={circleLabel(circle)}
-                subtitle={`${t("kreis.memberCount", { count: members.length })} · ${t("kreis.groupCount", { count: groups.length })}`}
-                leading={<SectionTile icon={UsersRound} tone={circle === "family" ? "pink" : "teal"} />}
-                isOpen={open[circle]}
-                onToggle={() => setOpen((s) => ({ ...s, [circle]: !s[circle] }))}
-              >
-                <CircleCardBody
-                  members={members}
-                  groups={groups}
-                  events={upcomingByCircle[circle]}
-                  tasks={tasksByCircle[circle]}
-                  lists={listsByCircle[circle]}
-                  moments={momentsByCircle[circle]}
-                  likesBlocked={snapshot.likesBlocked}
-                  onOpenMoment={setMomentView}
-                  onComposeMoment={canCreateGroup ? () => setComposeCircle(circle) : undefined}
-                  onOpenMember={(entry) => setMemberSheet({ entry, circle })}
-                  onOpenAssign={() => setAssignCircle(circle)}
-                  onOpenGroupChat={onOpenGroupChat}
-                  onChangeGroupCircle={setGroupSheet}
-                  onOpenCalendar={onOpenCalendar}
-                  onAddEvent={() =>
-                    onCreateCircleEvent(
-                      members
-                        .flatMap((m) => personIndex.devicesOf(m.id).map((d) => d.deviceId))
-                        .filter((id) => contactIds.has(id)),
-                    )
-                  }
-                  onAddTask={() =>
-                    onCreateCircleTask(
-                      members
-                        .flatMap((m) => personIndex.devicesOf(m.id).map((d) => d.deviceId))
-                        .filter((id) => contactIds.has(id)),
-                    )
-                  }
-                  onAddList={() =>
-                    onCreateCircleList(
-                      members
-                        .flatMap((m) => personIndex.devicesOf(m.id).map((d) => d.deviceId))
-                        .filter((id) => contactIds.has(id)),
-                    )
-                  }
-                  onStartCall={(mediaType) => startCircleCall(circle, mediaType)}
-                />
-              </CollapsibleSection>
-            );
-          })}
 
-          {/* Bestands-Gruppen ohne Kreis — Zeile öffnet den Chat, der Kreis-Knopf
-              rechts ordnet mühelos zu. Karte erscheint nur, wenn es welche gibt. */}
-          {unassignedGroups.length > 0 && (
-            <CollapsibleSection
-              variant="card"
-              title={t("kreis.unassignedTitle")}
-              subtitle={t("kreis.groupCount", { count: unassignedGroups.length })}
-              leading={<SectionTile icon={UsersRound} tone="indigo" />}
-              isOpen={unassignedOpen}
-              onToggle={() => setUnassignedOpen((v) => !v)}
-            >
-              <div className="px-4 py-3 space-y-1">
-                {unassignedGroups.map((chat) => (
-                  <GroupChatRow
-                    key={chat.id}
-                    chat={chat}
-                    onOpen={() => onOpenGroupChat(chat)}
-                    onChangeCircle={() => setGroupSheet(chat)}
-                  />
-                ))}
-              </div>
-            </CollapsibleSection>
+          {/* Selbst-erstellte Gruppen — die Haupt-Ansicht des Kreises (Aras 609cu:
+              Kreis = Social-Ecke für eigene Gruppen). Zeile öffnet den Chat. */}
+          {allGroups.length > 0 ? (
+            <div className="space-y-1">
+              {allGroups.map((chat) => (
+                <GroupChatRow key={chat.id} chat={chat} onOpen={() => onOpenGroupChat(chat)} />
+              ))}
+            </div>
+          ) : (
+            <div className="rounded-2xl bg-surface-2 border border-line px-4 py-8 text-center">
+              <p className="text-sm text-fg-muted">{canCreateGroup ? t("kreis.groupsEmpty") : t("kreis.groupsEmptyChild")}</p>
+            </div>
           )}
 
           {/* Kinder — erscheint beim Verknüpfen eines Kindes. Karten echt aus
@@ -1140,138 +798,6 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       <PocketMoneyLedgerSheet target={pocketLedgerSheet} onClose={() => setPocketLedgerSheet(null)} />
       <PocketActionSheet target={pocketAction} onClose={() => setPocketAction(null)} onSave={handlePocketAction} />
 
-      {/* Mitglied antippen → Kreis wechseln oder aus den Kreisen nehmen. */}
-      <AdaptiveSheet
-        open={memberSheet !== null}
-        onClose={() => setMemberSheet(null)}
-        ariaLabel={memberSheet ? t("kreis.memberSheetAria", { name: memberSheet.entry.name }) : undefined}
-      >
-        {memberSheet && (
-          <div className="space-y-4">
-            <div className="flex items-center gap-3">
-              <PersonAvatar entry={memberSheet.entry} />
-              <div className="min-w-0">
-                <DialogTitle className="text-base font-bold text-fg truncate">{memberSheet.entry.name}</DialogTitle>
-                <p className="text-xs text-fg-muted">{t("kreis.memberSheetHint")}</p>
-              </div>
-            </div>
-            <RadioCardGroup
-              options={CIRCLE_IDS.map((c) => ({
-                value: c,
-                label: circleLabel(c),
-                icon: <UsersRound size={18} aria-hidden="true" />,
-              }))}
-              value={memberSheet.circle}
-              onChange={(v) => {
-                assignPersonToCircle(memberSheet.entry, v);
-                setMemberSheet(null);
-              }}
-              ariaLabel={t("kreis.memberCircleAria")}
-            />
-            <ActionRow
-              icon={<UserRound size={18} aria-hidden="true" />}
-              iconTone="danger"
-              title={t("kreis.memberRemoveTitle")}
-              subtitle={t("kreis.memberRemoveHint")}
-              actionLabel={t("kreis.memberRemoveAction")}
-              actionAriaLabel={t("kreis.memberRemoveAria", { name: memberSheet.entry.name })}
-              actionVariant="danger"
-              onAction={() => {
-                assignPersonToCircle(memberSheet.entry, null);
-                setMemberSheet(null);
-              }}
-            />
-          </div>
-        )}
-      </AdaptiveSheet>
-
-      {/* „+ Zuordnen" → Kontakte in diesen Kreis holen (Sheet bleibt für weitere Tipps offen). */}
-      <AdaptiveSheet
-        open={assignCircle !== null}
-        onClose={() => setAssignCircle(null)}
-        ariaLabel={assignCircle ? t("kreis.assignSheetTitle", { circle: circleLabel(assignCircle) }) : undefined}
-      >
-        {assignCircle !== null && (
-          <div className="space-y-3">
-            <DialogTitle className="text-base font-bold text-fg">
-              {t("kreis.assignSheetTitle", { circle: circleLabel(assignCircle) })}
-            </DialogTitle>
-            {assignCandidates.length === 0 ? (
-              <p className="text-sm text-fg-muted py-2">
-                {hasAnyContact ? t("kreis.assignEmpty") : t("kreis.assignNoContacts")}
-              </p>
-            ) : (
-              <div className="space-y-1 max-h-[50vh] overflow-y-auto">
-                {assignCandidates.map((p) => {
-                  const current = CIRCLE_IDS.filter((c) => p.categories?.includes(c));
-                  return (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() => assignPersonToCircle(p, assignCircle)}
-                      aria-label={t("kreis.assignRowAria", { name: p.name, circle: circleLabel(assignCircle) })}
-                      className="w-full flex items-center gap-3 px-2 py-2 min-h-[44px] text-start rounded-lg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                    >
-                      <PersonAvatar entry={p} />
-                      <span className="flex-1 min-w-0 text-sm font-medium text-fg truncate">{p.name}</span>
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-surface-2 text-fg-muted shrink-0">
-                        {current.length ? current.map(circleLabel).join(" · ") : t("kreis.noCircleBadge")}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        )}
-      </AdaptiveSheet>
-
-      {/* Gruppe antippen (Kreis-Knopf) → zuordnen, umziehen oder aus dem Kreis nehmen. */}
-      <AdaptiveSheet
-        open={groupSheet !== null}
-        onClose={() => setGroupSheet(null)}
-        ariaLabel={groupSheet ? t("kreis.memberSheetAria", { name: groupSheet.name }) : undefined}
-      >
-        {groupSheet && (
-          <div className="space-y-4">
-            <div className="flex items-center gap-3">
-              <InitialBubble name={groupSheet.name} tone={toneForId(groupSheet.id)} />
-              <div className="min-w-0">
-                <DialogTitle className="text-base font-bold text-fg truncate">{groupSheet.name}</DialogTitle>
-                <p className="text-xs text-fg-muted">{t("kreis.groupSheetHint")}</p>
-              </div>
-            </div>
-            <RadioCardGroup<string>
-              options={CIRCLE_IDS.map((c) => ({
-                value: c,
-                label: circleLabel(c),
-                icon: <UsersRound size={18} aria-hidden="true" />,
-              }))}
-              value={snapshot.groupCircles[groupSheet.id] ?? ""}
-              onChange={(v) => {
-                setGroupCircle(groupSheet.id, v as CircleId);
-                setGroupSheet(null);
-              }}
-              ariaLabel={t("kreis.memberCircleAria")}
-            />
-            {snapshot.groupCircles[groupSheet.id] && (
-              <ActionRow
-                icon={<MessageCircle size={18} aria-hidden="true" />}
-                iconTone="danger"
-                title={t("kreis.groupRemoveTitle")}
-                subtitle={t("kreis.groupRemoveHint")}
-                actionLabel={t("kreis.memberRemoveAction")}
-                actionAriaLabel={t("kreis.memberRemoveAria", { name: groupSheet.name })}
-                actionVariant="danger"
-                onAction={() => {
-                  removeGroupCircle(groupSheet.id);
-                  setGroupSheet(null);
-                }}
-              />
-            )}
-          </div>
-        )}
-      </AdaptiveSheet>
 
       {/* Moment-Vollansicht: Foto groß + Text + Autor; eigener Moment ist zurückziehbar. */}
       <AdaptiveSheet
@@ -1353,32 +879,6 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         })()}
       </AdaptiveSheet>
 
-      {/* Moment teilen: Text + optionales Foto (komprimiert) an die Kreis-Mitglieder. */}
-      {identity && composeCircle !== null && (
-        <MomentComposeSheet
-          circleLabel={circleLabel(composeCircle)}
-          members={membersByCircle[composeCircle]}
-          onClose={() => setComposeCircle(null)}
-          onShare={(text, photo, video) => {
-            const circle = composeCircle;
-            const recipients = membersByCircle[circle].map((m) => ({ deviceId: m.id, name: m.name }));
-            const moment = addOwnMoment({
-              authorDeviceId: identity.deviceId,
-              authorName: identity.displayName,
-              text,
-              photo,
-              video,
-              recipients,
-            });
-            window.dispatchEvent(
-              new CustomEvent("aregoland-send-moment", {
-                detail: { moment, recipientDeviceIds: fanoutTargets(circle) },
-              }),
-            );
-            setComposeCircle(null);
-          }}
-        />
-      )}
 
       {/* Familien-Momente teilen (11.15): feste Runde (Verwalter + Geschwister),
           keine Auswahl/Abwahl — bewusst auch bei aktiver Kind-Sperre erlaubt,
@@ -1410,20 +910,16 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         />
       )}
 
-      {/* „+ Gruppe erstellen" aus der Kreis-Karte — Kreis-Mitglieder vorausgewählt.
-          Nach dem Anlegen wird die Gruppe dem Karten-Kreis zugeordnet; announce +
+      {/* „Gruppe erstellen" aus dem Kopf-Menü — Gruppe OHNE Kreis-Zuordnung
+          (Kreis = Social-Ecke für eigene Gruppen, Aras 609cu). Announce +
           Chat-Öffnen laufen über denselben App-Pfad wie in Menschen. */}
-      {identity && createCircle !== null && (
+      {identity && createGroupOpen && (
         <NewGroupModal
           open
           identity={identity}
-          initialMemberIds={membersByCircle[createCircle].flatMap((m) =>
-            personIndex.devicesOf(m.id).map((d) => d.deviceId).filter((id) => contactIds.has(id)),
-          )}
-          onClose={() => setCreateCircle(null)}
+          onClose={() => setCreateGroupOpen(false)}
           onCreated={(groupId) => {
-            setGroupCircle(groupId, createCircle);
-            setCreateCircle(null);
+            setCreateGroupOpen(false);
             onGroupCreated(groupId);
           }}
         />
@@ -1994,246 +1490,7 @@ function GuardianRow({ deviceId, onOpen }: { deviceId: string; onOpen?: () => vo
   );
 }
 
-/** Inhalt einer aufgeklappten Kreis-Karte: Mitglieder + Gruppen (echt), Rest Vorschau. */
-function CircleCardBody({
-  members,
-  groups,
-  events,
-  tasks,
-  lists,
-  moments,
-  likesBlocked,
-  onOpenMoment,
-  onComposeMoment,
-  onOpenMember,
-  onOpenAssign,
-  onOpenGroupChat,
-  onChangeGroupCircle,
-  onOpenCalendar,
-  onAddEvent,
-  onAddTask,
-  onAddList,
-  onStartCall,
-}: {
-  members: MenschenEntry[];
-  groups: PersistedChat[];
-  events: { items: CircleEventItem[]; more: number };
-  tasks: { items: CircleTaskItem[]; more: number };
-  lists: { items: TaskList[]; more: number };
-  moments: { items: Moment[]; more: number };
-  likesBlocked: boolean;
-  onOpenMoment: (moment: Moment) => void;
-  /** undefined = Teilen gesperrt (keine Identität / Kind-Sperre) → Knopf ausgeblendet. */
-  onComposeMoment?: () => void;
-  onOpenMember: (entry: MenschenEntry) => void;
-  onOpenAssign: () => void;
-  onOpenGroupChat: (chat: PersistedChat) => void;
-  onChangeGroupCircle: (chat: PersistedChat) => void;
-  /** undefined = Anlegen gesperrt (keine Identität / Kind-Sperre) → Knopf ausgeblendet. */
-  onOpenCalendar: () => void;
-  onAddEvent: () => void;
-  onAddTask: () => void;
-  onAddList: () => void;
-  onStartCall: (mediaType: "audio" | "video") => void;
-}) {
-  const { t } = useTranslation();
 
-  return (
-    <div>
-      {/* Mitglieder-Stapel (echt) + Gruppen-Anruf (Ton/Video, echt — Mesh bis 8) */}
-      <div className="flex items-center gap-3 px-4 py-3">
-        <span className="flex -space-x-2" aria-hidden="true">
-          {members.slice(0, 5).map((m) => (
-            <PersonAvatar key={m.id} entry={m} size="sm" ring />
-          ))}
-          {members.length > 5 && (
-            <span className="w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0 bg-surface-2 text-fg-muted ring-2 ring-surface">
-              +{members.length - 5}
-            </span>
-          )}
-        </span>
-        <span className="flex-1" />
-        <button
-          type="button"
-          onClick={() => onStartCall("audio")}
-          aria-label={t("kreis.callGroupAria")}
-          className="w-11 h-11 flex items-center justify-center rounded-full bg-accent-soft text-accent hover:bg-accent/20 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-        >
-          <Phone size={18} aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          onClick={() => onStartCall("video")}
-          aria-label={t("kreis.videoGroupAria")}
-          className="w-11 h-11 flex items-center justify-center rounded-full bg-accent-soft text-accent hover:bg-accent/20 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-        >
-          <Video size={18} aria-hidden="true" />
-        </button>
-      </div>
-
-      {/* Mitglieder — echt: aus den Kontakt-Kategorien, Zuordnung per Tipp. */}
-      <CardSection icon={UsersRound} title={t("kreis.membersHeading")}>
-        {members.length === 0 ? (
-          <p className="text-xs text-fg-muted py-1">{t("kreis.emptyCircle")}</p>
-        ) : (
-          <div className="space-y-1">
-            {members.map((m) => (
-              <MemberRow key={m.id} entry={m} onOpen={() => onOpenMember(m)} />
-            ))}
-          </div>
-        )}
-        <DashedAddButton onClick={onOpenAssign} label={t("kreis.assignMember")} />
-      </CardSection>
-
-      {/* Gruppen-Chats — echt: dem Kreis zugeordnete Gruppen, Tap öffnet den Chat. */}
-      <CardSection icon={MessageCircle} title={t("kreis.chatsHeading")}>
-        {groups.length === 0 ? (
-          <p className="text-xs text-fg-muted py-1">{t("kreis.chatsEmpty")}</p>
-        ) : (
-          <div className="space-y-1">
-            {groups.map((chat) => (
-              <GroupChatRow
-                key={chat.id}
-                chat={chat}
-                onOpen={() => onOpenGroupChat(chat)}
-                onChangeCircle={() => onChangeGroupCircle(chat)}
-              />
-            ))}
-          </div>
-        )}
-      </CardSection>
-
-      {/* Termine — echt: bestehende Kalender-Mechanik, auf den Kreis gefiltert. */}
-      <CardSection icon={CalendarDays} title={t("kreis.eventsHeading")} onAdd={onAddEvent} addLabel={t("kreis.addEvent")}>
-        {events.items.length === 0 ? (
-          <p className="text-xs text-fg-muted py-1">{t("kreis.eventsEmpty")}</p>
-        ) : (
-          <div className="space-y-1">
-            {events.items.map((item) => (
-              <CircleEventRow key={item.key} item={item} onOpen={onOpenCalendar} />
-            ))}
-            {events.more > 0 && (
-              <button
-                type="button"
-                onClick={onOpenCalendar}
-                className="w-full py-2 min-h-[44px] text-xs font-semibold text-accent text-start rounded-lg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-              >
-                {t("kreis.moreEvents", { count: events.more })}
-              </button>
-            )}
-          </div>
-        )}
-      </CardSection>
-
-      {/* Aufgaben — echt: geteilte Aufgaben mit Kreis-Mitgliedern (Pro-Person-Status). */}
-      <CardSection icon={ListChecks} title={t("kreis.tasksHeading")} onAdd={onAddTask} addLabel={t("kreis.addTask")}>
-        {tasks.items.length === 0 ? (
-          <p className="text-xs text-fg-muted py-1">{t("kreis.tasksEmpty")}</p>
-        ) : (
-          <div className="space-y-1">
-            {tasks.items.map((item) => (
-              <CircleTaskRow key={item.key} item={item} onOpen={onOpenCalendar} />
-            ))}
-            {tasks.more > 0 && (
-              <button
-                type="button"
-                onClick={onOpenCalendar}
-                className="w-full py-2 min-h-[44px] text-xs font-semibold text-accent text-start rounded-lg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-              >
-                {t("kreis.moreTasks", { count: tasks.more })}
-              </button>
-            )}
-          </div>
-        )}
-      </CardSection>
-
-      {/* Listen — echt: geteilte Listen mit Kreis-Mitgliedern (Item-Status pro Person). */}
-      <CardSection icon={ShoppingCart} title={t("kreis.listsHeading")} onAdd={onAddList} addLabel={t("kreis.addList")}>
-        {lists.items.length === 0 ? (
-          <p className="text-xs text-fg-muted py-1">{t("kreis.listsEmpty")}</p>
-        ) : (
-          <div className="space-y-1">
-            {lists.items.map((l) => (
-              <CircleListRow key={l.id} list={l} onOpen={onOpenCalendar} />
-            ))}
-            {lists.more > 0 && (
-              <button
-                type="button"
-                onClick={onOpenCalendar}
-                className="w-full py-2 min-h-[44px] text-xs font-semibold text-accent text-start rounded-lg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-              >
-                {t("kreis.moreLists", { count: lists.more })}
-              </button>
-            )}
-          </div>
-        )}
-      </CardSection>
-
-      {/* Momente — echt: privater Kreis-Feed (P2P an die Empfänger, kein Server). */}
-      <CardSection
-        icon={Heart}
-        title={t("kreis.momentsHeading")}
-        onAdd={onComposeMoment}
-        addLabel={onComposeMoment ? t("kreis.addMoment") : undefined}
-      >
-        {moments.items.length === 0 ? (
-          <p className="text-xs text-fg-muted py-1">{t("kreis.momentsEmpty")}</p>
-        ) : (
-          <>
-            <div className="grid grid-cols-2 gap-2">
-              {moments.items.map((moment) => (
-                <MomentTile key={moment.id} moment={moment} likesBlocked={likesBlocked} onOpen={() => onOpenMoment(moment)} />
-              ))}
-            </div>
-            {moments.more > 0 && (
-              <p className="pt-2 text-xs font-semibold text-fg-muted">{t("kreis.moreMoments", { count: moments.more })}</p>
-            )}
-          </>
-        )}
-      </CardSection>
-    </div>
-  );
-}
-
-/** Ein beschrifteter Bereich in der Kreis-Karte (Icon + Titel + optional „+"). */
-function CardSection({
-  icon: Icon,
-  title,
-  children,
-  onAdd,
-  addLabel,
-  badge,
-}: {
-  icon: typeof Heart;
-  title: string;
-  children: ReactNode;
-  onAdd?: () => void;
-  addLabel?: string;
-  /** Kleines Kennzeichen neben dem Titel (z.B. Sichtbarkeits-Hinweis „Für alle"). */
-  badge?: ReactNode;
-}) {
-  return (
-    <div className="px-4 py-3 border-t border-line">
-      <div className="flex items-center justify-between gap-2 mb-2">
-        <h3 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-fg-muted">
-          <Icon size={14} aria-hidden="true" /> {title}
-          {badge}
-        </h3>
-        {onAdd && addLabel && (
-          <button
-            type="button"
-            onClick={onAdd}
-            aria-label={addLabel}
-            className="w-11 h-11 -my-2.5 -me-1.5 flex items-center justify-center rounded-full text-accent hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-          >
-            <Plus size={18} aria-hidden="true" />
-          </button>
-        )}
-      </div>
-      {children}
-    </div>
-  );
-}
 
 /** Avatar einer echten Person: Profilbild, sonst Initialen-Blase mit festem Palette-Ton. */
 interface AvatarPerson { id: string; name: string; avatar?: string }
@@ -2258,23 +1515,8 @@ function PersonAvatar({ entry, size = "md", ring = false }: { entry: AvatarPerso
   );
 }
 
-/** Mitglieder-Zeile (echt): Avatar + Name, Tipp öffnet die Kreis-Zuordnung. */
-function MemberRow({ entry, onOpen }: { entry: MenschenEntry; onOpen: () => void }) {
-  const { t } = useTranslation();
-  return (
-    <button
-      type="button"
-      onClick={onOpen}
-      aria-label={t("kreis.memberRowAria", { name: entry.name })}
-      className="w-full flex items-center gap-3 py-2 min-h-[44px] text-start rounded-lg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-    >
-      <PersonAvatar entry={entry} />
-      <span className="flex-1 min-w-0 text-sm font-medium text-fg truncate">{entry.name}</span>
-    </button>
-  );
-}
 
-/** Initialen-Blase für Vorschau-Namen (Beispiel-Daten ohne echten Kontakt). */
+/** Initialen-Blase für einen Namen (Avatar-Fallback). */
 function InitialBubble({ name, tone, size = "md" }: { name: string; tone: string; size?: "sm" | "md" }) {
   const cls = size === "sm" ? "w-6 h-6 text-[10px]" : "w-9 h-9 text-sm";
   return (
@@ -2284,12 +1526,8 @@ function InitialBubble({ name, tone, size = "md" }: { name: string; tone: string
   );
 }
 
-/**
- * Gruppen-Chat-Zeile (echt): Zeile öffnet den Chat; der Kreis-Knopf rechts ist
- * ein zweites Tap-Ziel (EntityCard-Muster, keine verschachtelten Buttons) und
- * öffnet die Kreis-Zuordnung der Gruppe.
- */
-function GroupChatRow({ chat, onOpen, onChangeCircle }: { chat: PersistedChat; onOpen: () => void; onChangeCircle?: () => void }) {
+/** Gruppen-Chat-Zeile: Zeile öffnet den Chat. */
+function GroupChatRow({ chat, onOpen }: { chat: PersistedChat; onOpen: () => void }) {
   const { t } = useTranslation();
   return (
     <div className="flex items-center gap-1 rounded-lg hover:bg-surface-2 transition-colors">
@@ -2314,16 +1552,6 @@ function GroupChatRow({ chat, onOpen, onChangeCircle }: { chat: PersistedChat; o
           </span>
         )}
       </button>
-      {onChangeCircle && (
-        <button
-          type="button"
-          onClick={onChangeCircle}
-          aria-label={t("kreis.memberRowAria", { name: chat.name })}
-          className="w-11 h-11 flex items-center justify-center rounded-full text-fg-muted hover:text-accent shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-        >
-          <UsersRound size={16} aria-hidden="true" />
-        </button>
-      )}
     </div>
   );
 }
