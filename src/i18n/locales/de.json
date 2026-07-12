@@ -199,7 +199,6 @@
   },
   "kreis": {
     "title": "Kreis",
-    "prototypeToast": "Nur zum Anschauen — dieser Knopf tut noch nichts.",
     "circleFamily": "Familie",
     "circleFriends": "Freunde",
     "memberCount_one": "1 Mitglied",
@@ -288,7 +287,6 @@
     "childSafeSpaceOwn": "Geschützter Raum: Hier reden nur du und deine Verwalter (Eltern, Oma/Opa, Betreuung) — abgeschirmt, niemand sonst.",
     "guardiansEmpty": "Noch keine Verwalter verknüpft.",
     "childrenEmpty": "Noch kein Kind verknüpft. Mit „+ Kind hinzufügen“ zeigst du den Code, den dein Kind scannt.",
-    "childrenComing": "Momente für Kinder folgen als Nächstes.",
     "childrenSafeSpace": "Geschützter Raum: Hier reden nur das Kind und seine Verwalter (Eltern, Oma/Opa, Betreuung) — abgeschirmt, niemand sonst ist dabei.",
     "childAge": "{{age}} Jahre",
     "childProtected": "Geschützt",
@@ -5010,7 +5008,6 @@
     "chat": "Chat",
     "call": "Anruf",
     "video": "Video",
-    "callSoonHint": "Gruppen-Anrufe sind in Arbeit — einzelne Mitglieder kannst du direkt anrufen.",
     "members": "Mitglieder",
     "noMembers": "Keine Mitglieder",
     "addMember": "Mitglied hinzufügen",

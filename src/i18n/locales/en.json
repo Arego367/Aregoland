@@ -165,7 +165,6 @@
   },
   "kreis": {
     "title": "Circle",
-    "prototypeToast": "Just a preview — this button does nothing yet.",
     "circleFamily": "Family",
     "circleFriends": "Friends",
     "memberCount_one": "1 member",
@@ -254,7 +253,6 @@
     "childSafeSpaceOwn": "Protected space: only you and your guardians (parents, grandparents, carers) talk here — shielded, nobody else.",
     "guardiansEmpty": "No guardians linked yet.",
     "childrenEmpty": "No child linked yet. “+ Add child” shows the code your child scans.",
-    "childrenComing": "Moments for children are coming next.",
     "childrenSafeSpace": "Protected space: only the child and its guardians (parents, grandparents, carers) talk here — shielded, nobody else is included.",
     "childAge": "{{age}} years",
     "childProtected": "Protected",
@@ -5140,7 +5138,6 @@
     "chat": "Chat",
     "call": "Call",
     "video": "Video",
-    "callSoonHint": "Group calls are on the way — for now you can call individual members directly.",
     "members": "Members",
     "noMembers": "No members",
     "addMember": "Add member",

@@ -51,7 +51,7 @@ const browser = await chromium.launch();
   await sleep(600);
   const body = await page.textContent('body');
   log('Echtes Kind (Lena) in der Karte', body.includes('Lena') ? 'PASS' : 'FAIL');
-  log('Folgt-Hinweis fürs Innenleben', body.includes('folgen als Nächstes') ? 'PASS' : 'FAIL');
+  log('Kein Folgt-Hinweis mehr (alles gebaut)', body.includes('folgen als Nächstes') ? 'FAIL' : 'PASS');
   log('Keine Beispiel-Kinder mehr (Max)', body.includes('Max') ? 'FAIL' : 'PASS');
   await page.screenshot({ path: 'test-results/609bc-kinder-echt.png' });
 

@@ -93,7 +93,7 @@ import { areChildRoomLikesBlocked } from "@/app/lib/child-lock";
  * den Personen-Index zusammengefasst, Zuordnung wirkt auf alle Geräte einer
  * Person und synct zwischen den eigenen Geräten. Die übrigen Bereiche
  * (Chats, Termine, Aufgaben, Listen, Momente, Anruf, Kinder) zeigen noch
- * Beispiel-Daten (`MOCK_*`) mit Vorschau-Hinweis.
+ * Komplett echt — alle Bereiche arbeiten auf echten Daten (Cards 11.1–11.15).
  */
 
 
@@ -1034,7 +1034,6 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                     <DashedAddButton onClick={() => setComposeFamily(true)} label={t("kreis.familyMomentsShare")} />
                   </div>
                 )}
-                <NoticeBox tone="info">{t("kreis.childrenComing")}</NoticeBox>
               </div>
             </CollapsibleSection>
           ) : (
@@ -1109,8 +1108,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                         />
                       ))}
                     </div>
-                    <NoticeBox tone="info">{t("kreis.childrenComing")}</NoticeBox>
-                  </>
+                      </>
                 )}
                 <DashedAddButton onClick={onAddChild} label={t("kreis.addChild")} />
               </div>
@@ -2214,7 +2212,7 @@ function CardSection({
             type="button"
             onClick={onAdd}
             aria-label={addLabel}
-            className="w-8 h-8 -my-1 flex items-center justify-center rounded-full text-accent hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="w-11 h-11 -my-2.5 -me-1.5 flex items-center justify-center rounded-full text-accent hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
             <Plus size={18} aria-hidden="true" />
           </button>
