@@ -12048,12 +12048,18 @@ const server = createServer(async (req, res) => {
       // serverseitig auf FSK 0 zurück (stummer Zustand). Schließt das Schlupfloch
       // für den Fall, dass der child_unlinked-Push verpasst wurde — beim nächsten
       // /whoami liefert der Server die Stufe 0. AUSNAHME: eine eigenständige
-      // EUDI-Bestätigung (eudi_hash gesetzt) bleibt unberührt — sie hängt nicht
-      // am Verwalter (Tür A).
+      // EUDI-Bestätigung bleibt unberührt — sie hängt nicht am Verwalter (Tür A).
+      //
+      // 755: Kriterium ist die FSK-Stufe, NICHT mehr `eudi_hash IS NULL`. Seit ein
+      // per Verwalter verknüpftes Kind fürs Gerät-Koppeln einen Konto-Anker
+      // (eudi_hash) bekommt (ensureChildAccountAnchor), ist ein gesetzter Hash KEIN
+      // Beleg mehr für eigenständige EUDI-Verbürgung. Der Verwalter setzt nur 0/6;
+      // alles ab 12 kann nur aus echter EUDI-Hochstufung stammen → bleibt unberührt.
+      // Verwalter-gesetztes 0/6 fällt beim letzten Verwalter auf 0 zurück.
       const remaining1 = slot1Match ? null : v1;
       const remaining2 = slot2Match ? null : v2;
       if (remaining1 == null && remaining2 == null) {
-        db.run(`UPDATE user_auth SET fsk_stufe = 0 WHERE device_id = ? AND eudi_hash IS NULL`, [child_id]);
+        db.run(`UPDATE user_auth SET fsk_stufe = 0 WHERE device_id = ? AND fsk_stufe < 12`, [child_id]);
       }
 
       // Beide Seiten benachrichtigen: alle Geräte des Verwalters (Liste auffrischen)

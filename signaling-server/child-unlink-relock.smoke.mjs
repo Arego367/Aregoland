@@ -18,7 +18,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { WebSocket } from 'ws';
-import { makeIdentityWide, signChildLink, signChildUnlink } from './test-child-identity.mjs';
+import { makeIdentityWide, signChildLink, signChildUnlink, signEudiRegister } from './test-child-identity.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-child-unlink-relock-smoke.db';
@@ -99,6 +99,22 @@ try {
   const r3 = await post('/child-unlink', await signChildUnlink(g1, kid2.id, { withKey: true }));
   assertEq(r3.status, 200, '3 erster Verwalter löst (Status)');
   assertEq(await whoamiFsk(kid2.id), 6, '3 Stufe bleibt — zweiter Verwalter beaufsichtigt noch');
+
+  // ── 4) 755: Kind MIT Konto-Anker (eudi_hash) — Rück-Sperre greift trotzdem ────
+  // Regression: seit ein verwalter-verknüpftes Kind fürs Gerät-Koppeln einen
+  // eudi_hash bekommt (ensureChildAccountAnchor), darf die Rück-Sperre NICHT mehr
+  // an `eudi_hash IS NULL` hängen. FSK 0/6 fällt beim letzten Verwalter auf 0 —
+  // auch mit gesetztem Anker (Kriterium ist jetzt fsk_stufe < 12).
+  const kid3 = await makeIdentityWide();
+  const g3 = await makeIdentityWide();
+  await post('/child-link', await signChildLink(kid3, g3.id));
+  const reg = await post('/eudi/register', await signEudiRegister(kid3, 'a'.repeat(64)));
+  assertEq(reg.status, 200, '4 /eudi/register (Kind-Anker) akzeptiert');
+  await setFskViaWs(kid3.id, 6);
+  assertEq(await whoamiFsk(kid3.id), 6, '4 Kind mit Anker auf FSK 6');
+  const r4 = await post('/child-unlink', await signChildUnlink(g3, kid3.id, { withKey: true }));
+  assertEq(r4.status, 200, '4 /child-unlink akzeptiert');
+  assertEq(await whoamiFsk(kid3.id), 0, '4 Rück-Sperre trotz Anker: Kind zurück auf FSK 0');
 
   console.log('\nALL PASS');
 } catch (e) {

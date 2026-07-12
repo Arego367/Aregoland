@@ -63,6 +63,7 @@ import {
   getContactRequest, removeContactRequest, type IncomingContactRequest,
 } from "@/app/lib/contact-requests";
 import { isChildAccount, loadFskLevel } from "@/app/lib/child-lock";
+import { ensureChildAccountAnchor } from "@/app/lib/fsk-actions";
 import { notifyGuardiansOfChildDecision, type ChildRequestDecision } from "@/app/lib/parent-inbox";
 import {
   getContactShare, removeContactShare, type IncomingContactShare,
@@ -640,6 +641,16 @@ export default function App() {
 
   // 1167a: Rollback der 1160c-Migration — implizite Stub-Räume aus dem Bestand entfernen.
   useEffect(() => { runGroupToSpaceRollbackOnce(); }, []);
+
+  // 755 (Support #84): Bestands-Kind ohne Konto-Anker nachrüsten. Ein per Tür B
+  // (Verwalter-QR) verknüpftes Kind bekam früher keinen `eudi_hash` — ohne den
+  // scheitert das Gerät-Koppeln. Sobald die Identität steht, einmal nachziehen;
+  // selbst-gesichert + idempotent in ensureChildAccountAnchor (kein Kind / Anker
+  // schon da → No-op). Details: lib/fsk-actions.
+  useEffect(() => {
+    if (!identity?.deviceId) return;
+    void ensureChildAccountAnchor();
+  }, [identity?.deviceId]);
 
   // 4.11: is_child-Backfill für Bestandsdaten — einmalig pro Browser-Profil.
   // Aufgabe 298: Lookup ist jetzt ausweis-pflichtig — wir brauchen die eigene

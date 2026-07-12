@@ -5,9 +5,10 @@
  * sowie von FskTab (EUDI) und FamilyTab (Verwalter-Anbinden), damit die
  * Netzwerk-/Krypto-Logik nur an einer Stelle lebt.
  */
-import { getSigningKey, setKindStatus, type UserIdentity } from "@/app/auth/identity";
+import { getSigningKey, setKindStatus, isChildAccount, getEudiHash, generateEudiHashCandidate, registerEudiHash, type UserIdentity } from "@/app/auth/identity";
 import { signData } from "@/app/auth/crypto";
-import { saveFsk, type FskStatus } from "@/app/auth/fsk";
+import { saveFsk, loadFsk, type FskStatus } from "@/app/auth/fsk";
+import { ensureAccountSecret } from "@/app/auth/account-secret";
 
 /**
  * Tür A — EUDI-Hochstufung. Signiert den Eigentümer-Nachweis
@@ -103,5 +104,40 @@ export async function linkToGuardian(
   }
   setKindStatus(parentId);
   saveFsk({ level: 0, verified: false, verifiedAt: null, method: null });
+  // 755 (Support #84): dem frisch verknüpften Kind sofort den Konto-Anker geben,
+  // damit es später ein zweites Gerät koppeln kann (der Verwalter richtet es auf
+  // dem Kind-Handy ein). Fire-and-forget — der lokale Hash + das Konto-Geheimnis
+  // sind synchron gesetzt, die Server-Registrierung läuft best-effort im
+  // Hintergrund. Die Verknüpfung selbst gilt bereits (Server hat bestätigt).
+  void ensureChildAccountAnchor();
   return { ok: true, status: resp.status, errorCode: "" };
+}
+
+/**
+ * 755 (Aras W/Y, Support #84) — Konto-Anker fürs verknüpfte Kind.
+ *
+ * Ein per Verwalter-Verknüpfung (Tür B) eingerichtetes Kind (FSK 0/6, kein EUDI)
+ * hat sonst KEINEN `eudi_hash` — den Treffpunkt, über den seine eigenen Geräte
+ * sich finden und koppeln. Ohne ihn bricht das Gerät-Koppeln beim Anker-Senden
+ * ab (`device_pairing_no_eudi_hash`, `device-pairing.ts`). Der AUSDRÜCKLICHE
+ * Verwalter-Link-Akt ist die Vertrauens-Bestätigung, die bei einem Kind ohne
+ * EUDI sonst der Ausweis wäre (nur FSK 0/6; ab FSK 12 bleibt EUDI Pflicht).
+ *
+ * Der Anker ist NUR Multi-Gerät-Treffpunkt, KEINE Alters-Verbürgung:
+ * `registerEudiHash` setzt bloß `fsk.eudiHash` und schreibt server-seitig nur die
+ * `eudi_hash`-Spalte (`UPDATE user_auth SET eudi_hash` — guardian_1/fsk_stufe
+ * bleiben, die Verwalter-Beziehung bricht nicht). FSK bleibt 0 / `method:null`,
+ * `isEudiVerifiedAge()` bleibt false → das Kind wird dadurch NICHT auffindbar.
+ * Idempotent + selbst-gesichert: kein Kind oder Anker schon da (z.B. Kind kam
+ * über Tür A) → passiert nichts.
+ */
+export async function ensureChildAccountAnchor(): Promise<void> {
+  if (!isChildAccount()) return;
+  // Nur FSK 0/6 (kein EUDI). Ab FSK 12 ist EUDI Pflicht — so ein Kind holt sich
+  // den Anker über die echte EUDI-Hochstufung (Tür A/FskTab), NIE als Mock hier.
+  if ((loadFsk()?.level ?? 0) >= 12) return;
+  if (getEudiHash()) return;
+  ensureAccountSecret();
+  const hash = generateEudiHashCandidate();
+  await registerEudiHash(hash);
 }
