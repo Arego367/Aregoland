@@ -1426,6 +1426,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           name: evt.groupMeta.name,
           avatar: evt.groupMeta.avatar ?? current?.avatar,
           createdAt: current?.createdAt ?? new Date().toISOString(),
+          // System-Kennzeichnung (Safe-Space) übersteht ein Meta-Update.
+          system: current?.system,
         });
         const persisted = loadPersistedChats().find((c) => c.id === evt.groupId);
         if (persisted) {

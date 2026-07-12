@@ -199,7 +199,7 @@
   },
   "kreis": {
     "title": "Kreis",
-    "mockNotice": "Der Kreis ist echt — nur die Anruf-Knöpfe und das Innenleben des Kinder-Bereichs (Direkt-Chat, Termine, Taschengeld) zeigen noch eine Vorschau.",
+    "mockNotice": "Der Kreis ist echt — nur die Anruf-Knöpfe und ein Rest des Kinder-Bereichs (Termine, Taschengeld) zeigen noch eine Vorschau.",
     "prototypeToast": "Nur zum Anschauen — dieser Knopf tut noch nichts.",
     "circleFamily": "Familie",
     "circleFriends": "Freunde",
@@ -218,7 +218,7 @@
     "listsEmpty": "Noch keine geteilten Listen im Kreis. Lege mit „+\" eine an — die Kreis-Mitglieder sind gleich dabei.",
     "moreLists_one": "+1 weitere Liste — im Alltag ansehen",
     "moreLists_other": "+{{count}} weitere Listen — im Alltag ansehen",
-    "momentsEmpty": "Noch keine Momente im Kreis. Teile den ersten mit \u201e+\".",
+    "momentsEmpty": "Noch keine Momente im Kreis. Teile den ersten mit „+\".",
     "moreMoments_one": "+1 weiterer Moment",
     "moreMoments_other": "+{{count}} weitere Momente",
     "momentPhotoAlt": "Foto von {{author}}",
@@ -289,7 +289,7 @@
     "childSafeSpaceOwn": "Geschützter Raum: Hier reden nur du und deine Verwalter (Eltern, Oma/Opa, Betreuung) — abgeschirmt, niemand sonst.",
     "guardiansEmpty": "Noch keine Verwalter verknüpft.",
     "childrenEmpty": "Noch kein Kind verknüpft. Mit „+ Kind hinzufügen“ zeigst du den Code, den dein Kind scannt.",
-    "childrenComing": "Direkt-Chat, Termine, Aufgaben, Listen, Momente und Taschengeld für Kinder folgen als Nächstes.",
+    "childrenComing": "Termine, Aufgaben, Listen, Momente und Taschengeld für Kinder folgen als Nächstes.",
     "childrenSafeSpace": "Geschützter Raum: Hier reden nur das Kind und seine Verwalter (Eltern, Oma/Opa, Betreuung) — abgeschirmt, niemand sonst ist dabei.",
     "childAge": "{{age}} Jahre",
     "childProtected": "Geschützt",
@@ -311,7 +311,9 @@
       "membersLabel": "Mitglieder hinzufügen ({{n}})",
       "noContacts": "Du hast noch keine Kontakte. Füge zuerst Kontakte hinzu, dann kannst du Gruppen anlegen.",
       "create": "Gruppe anlegen"
-    }
+    },
+    "safeSpaceChatName": "Geschützter Raum · {{name}}",
+    "openSafeSpaceChat": "Geschützten Chat öffnen"
   },
   "diary": {
     "title": "Tagebuch",
@@ -4944,7 +4946,8 @@
     },
     "memberTitle": "Mitglied",
     "aregolandId": "AL-ID",
-    "openChatBtn": "Chat öffnen"
+    "openChatBtn": "Chat öffnen",
+    "safeSpaceInfo": "Geschützter Raum: Hier sind nur das Kind und seine Verwalter. Die Mitglieder folgen der Verknüpfung und lassen sich nicht ändern."
   },
   "childLock": {
     "addContactTitle": "Geschütztes Konto",

@@ -99,6 +99,7 @@ import { initCalendarSync } from "@/app/lib/calendar-sync";
 import { initTasksSync } from "@/app/lib/tasks-sync";
 import { initContactCategoriesSync, removeContactCategories } from "@/app/lib/contact-categories";
 import { initGroupCirclesSync } from "@/app/lib/group-circles";
+import { ensureSafeSpaceGroups } from "@/app/lib/safe-space";
 import { initCloudFileSync } from "@/app/lib/cloud-file-sync";
 import { initCloudIndexSync } from "@/app/lib/cloud-index-sync";
 import { initWorldSync } from "@/app/lib/world-sync";
@@ -1337,6 +1338,22 @@ export default function App() {
       });
     }
   };
+
+  // 11.11 Safe-Space-Räume: je Kind-Beziehung eine System-Gruppe ableiten
+  // (deterministische Gruppen-Id, rein lokal — kein Server). Läuft beim Start
+  // und wenn sich die Kind-Verknüpfungen ändern; die KIND-Seite announced
+  // einen frisch entstandenen Raum an ihre Verwalter (P2P, Offline-Outbox).
+  useEffect(() => {
+    if (!identity) return;
+    const run = () => {
+      void ensureSafeSpaceGroups(identity)
+        .then((created) => { for (const gid of created) void announceNewGroup(gid); })
+        .catch(() => {});
+    };
+    run();
+    window.addEventListener("aregoland-linked-children-updated", run);
+    return () => window.removeEventListener("aregoland-linked-children-updated", run);
+  }, [identity, announceNewGroup]);
 
   // 1021s: Tap-Handler für Such-Treffer aus der Menschen-Suche
   const handleSearchOpenChatAtMessage = (entryId: string, messageId: string) => {

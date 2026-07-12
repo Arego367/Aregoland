@@ -31,6 +31,12 @@ export interface GroupMeta {
   name: string;
   avatar?: string;
   createdAt: string;
+  /**
+   * System-Gruppe (11.11): automatisch aus einer Beziehung abgeleitet und
+   * verwaltet — Mitglieder/Name/Verlassen sind in der UI gesperrt.
+   * `safe-space` = geschützter Raum Kind + Verwalter, `childId` ist das Kind.
+   */
+  system?: { kind: "safe-space"; childId: string };
 }
 
 const MEMBERS_KEY = "aregoland_group_members";

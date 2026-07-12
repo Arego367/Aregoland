@@ -165,7 +165,7 @@
   },
   "kreis": {
     "title": "Circle",
-    "mockNotice": "The circle is real — only the call buttons and the inside of the children area (direct chat, events, pocket money) still show a preview.",
+    "mockNotice": "The circle is real — only the call buttons and a rest of the children area (events, pocket money) still show a preview.",
     "prototypeToast": "Just a preview — this button does nothing yet.",
     "circleFamily": "Family",
     "circleFriends": "Friends",
@@ -255,7 +255,7 @@
     "childSafeSpaceOwn": "Protected space: only you and your guardians (parents, grandparents, carers) talk here — shielded, nobody else.",
     "guardiansEmpty": "No guardians linked yet.",
     "childrenEmpty": "No child linked yet. “+ Add child” shows the code your child scans.",
-    "childrenComing": "Direct chat, events, tasks, lists, moments and pocket money for children are coming next.",
+    "childrenComing": "Events, tasks, lists, moments and pocket money for children are coming next.",
     "childrenSafeSpace": "Protected space: only the child and its guardians (parents, grandparents, carers) talk here — shielded, nobody else is included.",
     "childAge": "{{age}} years",
     "childProtected": "Protected",
@@ -277,7 +277,9 @@
       "membersLabel": "Add members ({{n}})",
       "noContacts": "You don't have any contacts yet. Add some contacts first, then you can create groups.",
       "create": "Create group"
-    }
+    },
+    "safeSpaceChatName": "Protected room · {{name}}",
+    "openSafeSpaceChat": "Open protected chat"
   },
   "diary": {
     "title": "Diary",
@@ -5074,7 +5076,8 @@
     },
     "memberTitle": "Member",
     "aregolandId": "AL-ID",
-    "openChatBtn": "Open chat"
+    "openChatBtn": "Open chat",
+    "safeSpaceInfo": "Protected room: only the child and their guardians are here. Members follow the link and cannot be changed."
   },
   "calendarSettings": {
     "bdEmpty": "No birthdays yet",

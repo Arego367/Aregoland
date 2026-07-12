@@ -44,6 +44,7 @@ import {
 import { buildPersonIndex } from "@/app/lib/person-identity";
 import { loadContacts } from "@/app/auth/contacts";
 import { loadPersistedChats, type PersistedChat } from "@/app/lib/chats";
+import { loadGroupMeta } from "@/app/lib/menschen-group-members";
 import { isChildLocked } from "@/app/lib/child-lock";
 import { getVerwalter, isChildAccount, type UserIdentity } from "@/app/auth/identity";
 import { loadLinkedChildren, type CachedLinkedChild } from "@/app/lib/guardian-children";
@@ -149,6 +150,24 @@ interface KreisScreenProps {
   onAddChild: () => void;
 }
 
+/**
+ * Gruppen-Chats aufgeteilt: normale Gruppen (für die Kreis-Zuordnung) vs.
+ * Safe-Space-Räume (System-Gruppen, je Kind-Id) — erkannt am `system`-Flag
+ * der Gruppen-Meta. Safe-Space-Räume hängen NICHT in den Kreis-Listen,
+ * sondern nur an der Kind-Karte.
+ */
+function splitGroupChats(): { groupChats: PersistedChat[]; safeSpaceChats: Record<string, PersistedChat> } {
+  const groupChats: PersistedChat[] = [];
+  const safeSpaceChats: Record<string, PersistedChat> = {};
+  for (const c of loadPersistedChats()) {
+    if (!c.isGroup) continue;
+    const sys = loadGroupMeta(c.id)?.system;
+    if (sys?.kind === "safe-space") safeSpaceChats[sys.childId] = c;
+    else groupChats.push(c);
+  }
+  return { groupChats, safeSpaceChats };
+}
+
 export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, identity, onOpenGroupChat, onGroupCreated, onOpenCalendar, onCreateCircleEvent, onCreateCircleTask, onCreateCircleList, onManageChildren, onAddChild }: KreisScreenProps) {
   const { t } = useTranslation();
   // Familie zuerst offen, Freunde + Kinder zu — zeigt beides: Überblick (zu) + Details (auf).
@@ -159,10 +178,10 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   // plus Personen-Index + Kontakt-IDs — als EIN Schnappschuss, neu geladen bei
   // jeder Kontakt- oder Zuordnungs-Änderung (auch ferngesynct).
   const loadSnapshot = () => ({
+    ...splitGroupChats(),
     entries: loadMenschenEntries(),
     personIndex: buildPersonIndex(),
     contactIds: new Set(loadContacts().map((c) => c.deviceId)),
-    groupChats: loadPersistedChats().filter((c) => c.isGroup),
     groupCircles: loadGroupCircles(),
     childLocked: isChildLocked(),
     events: loadCalendarEvents(),
@@ -191,6 +210,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     window.addEventListener("aregoland-task-lists-changed", refresh);
     window.addEventListener(MOMENTS_EVENT, refresh);
     window.addEventListener("aregoland-linked-children-updated", refresh);
+    window.addEventListener("aregoland-group-members-changed", refresh);
     return () => {
       window.removeEventListener(CONTACT_CATEGORIES_EVENT, refresh);
       window.removeEventListener(GROUP_CIRCLES_EVENT, refresh);
@@ -201,8 +221,12 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       window.removeEventListener("aregoland-task-lists-changed", refresh);
       window.removeEventListener(MOMENTS_EVENT, refresh);
       window.removeEventListener("aregoland-linked-children-updated", refresh);
+      window.removeEventListener("aregoland-group-members-changed", refresh);
     };
   }, []);
+
+  // Kind-Sicht: der eigene Safe-Space-Raum (System-Gruppe, childId = ich).
+  const mySafeSpaceChat = snapshot.isChild && identity ? snapshot.safeSpaceChats[identity.deviceId] : undefined;
 
   // Nur echte Personen (keine offenen Anfragen/Empfehlungen).
   const persons = useMemo(
@@ -658,6 +682,20 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                     ))}
                   </div>
                 )}
+                {mySafeSpaceChat && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenGroupChat(mySafeSpaceChat)}
+                    className="w-full flex items-center justify-center gap-2 py-2.5 min-h-[44px] rounded-xl bg-surface-2 border border-line text-sm font-medium text-fg hover:bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  >
+                    <MessageCircle size={16} aria-hidden="true" /> {t("kreis.openSafeSpaceChat")}
+                    {mySafeSpaceChat.unreadCount > 0 && (
+                      <span aria-hidden="true" className="min-w-[22px] h-[22px] px-1.5 flex items-center justify-center bg-accent text-accent-fg text-xs font-bold rounded-full">
+                        {mySafeSpaceChat.unreadCount}
+                      </span>
+                    )}
+                  </button>
+                )}
                 <NoticeBox tone="info">{t("kreis.childrenComing")}</NoticeBox>
               </div>
             </CollapsibleSection>
@@ -680,7 +718,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   <>
                     <div className="space-y-2">
                       {snapshot.children.map((child) => (
-                        <RealChildCard key={child.childId} child={child} onManage={onManageChildren} onMockChat={mockAction} />
+                        <RealChildCard key={child.childId} child={child} chat={snapshot.safeSpaceChats[child.childId]} onManage={onManageChildren} onOpenChat={onOpenGroupChat} />
                       ))}
                     </div>
                     <NoticeBox tone="info">{t("kreis.childrenComing")}</NoticeBox>
@@ -955,8 +993,8 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   );
 }
 
-/** Verknüpftes Kind (echt): Name + Geschützt; Direkt-Chat (folgt) + Verwalten. */
-function RealChildCard({ child, onManage, onMockChat }: { child: CachedLinkedChild; onManage: () => void; onMockChat: () => void }) {
+/** Verknüpftes Kind (echt): Name + Geschützt; Direkt-Chat (Safe-Space) + Verwalten. */
+function RealChildCard({ child, chat, onManage, onOpenChat }: { child: CachedLinkedChild; chat?: PersistedChat; onManage: () => void; onOpenChat: (chat: PersistedChat) => void }) {
   const { t } = useTranslation();
   return (
     <div className="rounded-2xl bg-surface-2 border border-line overflow-hidden">
@@ -972,11 +1010,17 @@ function RealChildCard({ child, onManage, onMockChat }: { child: CachedLinkedChi
       <div className="flex items-center border-t border-line">
         <button
           type="button"
-          onClick={onMockChat}
+          onClick={() => chat && onOpenChat(chat)}
+          disabled={!chat}
           aria-label={t("kreis.childDirectChatAria", { name: child.displayName })}
-          className="flex-1 flex items-center justify-center gap-1.5 py-2.5 min-h-[44px] text-xs font-medium text-fg hover:bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="flex-1 flex items-center justify-center gap-1.5 py-2.5 min-h-[44px] text-xs font-medium text-fg hover:bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40"
         >
           <MessageCircle size={16} aria-hidden="true" /> {t("kreis.childDirectChat")}
+          {chat && chat.unreadCount > 0 && (
+            <span aria-hidden="true" className="min-w-[18px] h-[18px] px-1 flex items-center justify-center bg-accent text-accent-fg text-[10px] font-bold rounded-full">
+              {chat.unreadCount}
+            </span>
+          )}
         </button>
         <span className="w-px self-stretch bg-line" aria-hidden="true" />
         <button

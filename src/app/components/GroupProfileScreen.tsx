@@ -83,6 +83,9 @@ export default function GroupProfileScreen({
 
   const owner = useMemo(() => members.find((m) => m.role === "owner"), [members]);
   const iAmOwner = isGroupOwner(groupId, myDeviceId);
+  // 11.11: System-Gruppe (Safe-Space Kind + Verwalter) — Mitglieder folgen der
+  // Verwalter-Beziehung; Umbenennen/Hinzufügen/Entfernen/Verlassen sind gesperrt.
+  const isSystem = !!meta?.system;
 
   const handleSaveName = useCallback(() => {
     const trimmed = draftName.trim();
@@ -206,12 +209,12 @@ export default function GroupProfileScreen({
             </div>
           ) : (
             <button
-              onClick={() => { if (iAmOwner) { setDraftName(meta.name); setEditingName(true); } }}
-              className={`mt-4 flex items-center gap-2 ${iAmOwner ? "hover:bg-white/5" : "cursor-default"} px-3 py-2 rounded-lg transition-colors`}
-              disabled={!iAmOwner}
+              onClick={() => { if (iAmOwner && !isSystem) { setDraftName(meta.name); setEditingName(true); } }}
+              className={`mt-4 flex items-center gap-2 ${iAmOwner && !isSystem ? "hover:bg-white/5" : "cursor-default"} px-3 py-2 rounded-lg transition-colors`}
+              disabled={!iAmOwner || isSystem}
             >
               <h2 className="text-2xl font-bold">{meta.name}</h2>
-              {iAmOwner && <Pencil size={16} className="text-gray-400" aria-hidden="true" />}
+              {iAmOwner && !isSystem && <Pencil size={16} className="text-gray-400" aria-hidden="true" />}
             </button>
           )}
 
@@ -249,13 +252,23 @@ export default function GroupProfileScreen({
           <p className="text-[11px] text-gray-500 mt-2 max-w-xs">{t("groupProfile.callSoonHint")}</p>
         </section>
 
+        {/* 11.11: Safe-Space-Hinweis — Mitglieder folgen der Verwalter-Beziehung. */}
+        {isSystem && (
+          <section className="px-4 pt-4">
+            <div className="bg-blue-900/10 border border-blue-500/20 rounded-xl p-3 flex items-start gap-2.5">
+              <Shield size={18} className="text-blue-400 shrink-0 mt-0.5" aria-hidden="true" />
+              <p className="text-xs text-blue-200/90 leading-relaxed">{t("groupProfile.safeSpaceInfo")}</p>
+            </div>
+          </section>
+        )}
+
         {/* Mitglieder */}
         <section className="px-4 py-4">
           <header className="flex items-center justify-between mb-2">
             <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wider">
               {t("groupProfile.members")}
             </h3>
-            {iAmOwner && (
+            {iAmOwner && !isSystem && (
               <Button
                 size="sm"
                 onClick={() => setPickerOpen(true)}
@@ -298,7 +311,7 @@ export default function GroupProfileScreen({
                       </p>
                     </div>
                   </button>
-                  {iAmOwner && !isMe && (
+                  {iAmOwner && !isMe && !isSystem && (
                     <button
                       onClick={() => setRemoveConfirm(m)}
                       className="p-2 text-gray-500 hover:text-red-400 hover:bg-red-500/10 rounded-full transition-colors"
@@ -340,7 +353,8 @@ export default function GroupProfileScreen({
           </section>
         )}
 
-        {/* Gruppe verlassen */}
+        {/* Gruppe verlassen — bei System-Gruppen gesperrt (Beziehung entscheidet). */}
+        {!isSystem && (
         <section className="px-4 py-4">
           <button
             onClick={() => setLeaveConfirm(true)}
@@ -350,6 +364,7 @@ export default function GroupProfileScreen({
             {t("groupProfile.leaveGroup")}
           </button>
         </section>
+        )}
       </div>
 
       {/* Add-Member Picker */}
