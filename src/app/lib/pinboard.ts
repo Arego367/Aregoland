@@ -1,0 +1,180 @@
+/**
+ * Pinnwand (11.18) — angepinnte Infos/Links einer Gruppe, EIGENER Bereich
+ * (ausdrücklich NICHT im Chat, Aras). Einträge reisen NUR P2P an die Gruppen-
+ * Mitglieder (wie Momente / der Bereichs-Schalter-Stand), liegen lokal, nie am
+ * Server — auch kein Index. Ein Eintrag gehört zu genau EINER Gruppe
+ * (`groupId`); LWW über `updatedAt` je Eintrag. Löschen ist eine `deleted`-
+ * Marke (LWW), damit ein Outbox-Nachzügler den gelöschten Eintrag nicht
+ * wiederbelebt. Foto/Datei-Anhang folgt (teilt den chunked Anhang-Transport
+ * mit den Kosten-Belegen) — dieser erste Bau trägt Text + Link.
+ */
+import { isSenderAccountBound } from "@/app/lib/task-invitations";
+import { loadGroupMembers } from "@/app/lib/menschen-group-members";
+
+export interface PinboardEntry {
+  id: string;
+  groupId: string;
+  authorDeviceId: string;
+  authorName: string;
+  text?: string;
+  link?: string;
+  /** Anheft-/Sortier-Reihenfolge (größer = weiter oben). */
+  order: number;
+  createdAt: string;
+  /** LWW-Stempel (Änderung + Löschen). */
+  updatedAt: string;
+  /** Löschen als LWW-Marke (ein Nachzügler kann nicht wiederbeleben). */
+  deleted?: boolean;
+}
+
+const PINBOARD_KEY = "aregoland_pinboard";
+/** Deckel — die neuesten N Einträge bleiben (lokaler Gruppen-Speicher). */
+const PINBOARD_CAP = 300;
+const PENDING_PREFIX = "aregoland_pinboard_pending_";
+const PENDING_CAP_PER_ROOM = 40;
+
+export const PINBOARD_EVENT = "aregoland-pinboard-changed";
+
+function notify(): void {
+  if (typeof window === "undefined") return;
+  try { window.dispatchEvent(new Event(PINBOARD_EVENT)); } catch { /* noop */ }
+}
+
+function readAll(): PinboardEntry[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(PINBOARD_KEY) ?? "[]");
+    return Array.isArray(raw) ? raw : [];
+  } catch { return []; }
+}
+
+function writeAll(entries: PinboardEntry[]): void {
+  try { localStorage.setItem(PINBOARD_KEY, JSON.stringify(entries.slice(-PINBOARD_CAP))); } catch { /* Quota */ }
+}
+
+function randomId(): string {
+  const r = crypto.getRandomValues(new Uint8Array(8));
+  return `pin-${Array.from(r, (b) => b.toString(16).padStart(2, "0")).join("")}`;
+}
+
+/** Sichtbare Einträge einer Gruppe (nicht gelöscht), oberste/neueste zuerst. */
+export function loadPinboardEntries(groupId: string): PinboardEntry[] {
+  return readAll()
+    .filter((e) => e.groupId === groupId && !e.deleted)
+    .sort((a, b) => (b.order - a.order) || (a.createdAt < b.createdAt ? 1 : -1));
+}
+
+/** Zahl der sichtbaren Einträge — fürs Aktivitäts-Signal des Bereichs. */
+export function pinboardCount(groupId: string): number {
+  return readAll().filter((e) => e.groupId === groupId && !e.deleted).length;
+}
+
+/** Neuen Eintrag anlegen (liefert die Wire-Form für den Fanout). */
+export function addOwnPinboardEntry(
+  groupId: string,
+  input: { text?: string; link?: string },
+  me: { deviceId: string; name: string },
+): PinboardEntry {
+  const now = new Date().toISOString();
+  const existing = loadPinboardEntries(groupId);
+  const topOrder = existing.length > 0 ? Math.max(...existing.map((e) => e.order)) : 0;
+  const entry: PinboardEntry = {
+    id: randomId(),
+    groupId,
+    authorDeviceId: me.deviceId,
+    authorName: me.name,
+    text: input.text?.trim() || undefined,
+    link: input.link?.trim() || undefined,
+    order: topOrder + 1,
+    createdAt: now,
+    updatedAt: now,
+  };
+  const all = readAll();
+  all.push(entry);
+  writeAll(all);
+  notify();
+  return entry;
+}
+
+/** Eigenen Eintrag löschen (LWW-Marke; liefert die Wire-Form für den Fanout). */
+export function removeOwnPinboardEntry(id: string): PinboardEntry | null {
+  const all = readAll();
+  const idx = all.findIndex((e) => e.id === id);
+  if (idx < 0) return null;
+  const next: PinboardEntry = { ...all[idx], deleted: true, updatedAt: new Date().toISOString() };
+  all[idx] = next;
+  writeAll(all);
+  notify();
+  return next;
+}
+
+/**
+ * Eingehenden Eintrag übernehmen — Absender-Bindung (Autor konto-gebunden zum
+ * Transport-Peer) + Gruppen-Mitgliedschaft + LWW über `updatedAt`.
+ */
+export function applyReceivedPinboardEntry(incoming: PinboardEntry, transportPeerId: string): boolean {
+  if (!incoming || typeof incoming.id !== "string" || typeof incoming.groupId !== "string") return false;
+  if (!isSenderAccountBound(incoming.authorDeviceId, transportPeerId)) return false;
+  const isMember = loadGroupMembers(incoming.groupId).some(
+    (m) => m.deviceId === incoming.authorDeviceId || isSenderAccountBound(m.deviceId, incoming.authorDeviceId),
+  );
+  if (!isMember) return false;
+  const all = readAll();
+  const idx = all.findIndex((e) => e.id === incoming.id);
+  if (idx >= 0) {
+    if ((all[idx].updatedAt ?? "") >= (incoming.updatedAt ?? "")) return false; // LWW
+    all[idx] = incoming;
+  } else {
+    all.push(incoming);
+  }
+  writeAll(all);
+  notify();
+  return true;
+}
+
+/**
+ * Einen Eintrag (neu oder gelöscht) an die Gruppen-Mitglieder-Geräte fächern
+ * (der Outbox-Hook fängt das Event, sendet je Gerät, offline → Pending +
+ * Weck-Ruf). `recipientDeviceIds` = alle Mitglieder-Geräte. Kein Server.
+ */
+export function announcePinboardEntry(entry: PinboardEntry | null, recipientDeviceIds: string[]): void {
+  if (!entry || typeof window === "undefined") return;
+  try {
+    window.dispatchEvent(new CustomEvent("aregoland-send-pinboard", { detail: { entry, recipientDeviceIds } }));
+  } catch { /* noop */ }
+}
+
+// ── Pending-Outbox (Mitglied offline) ────────────────────────────────────────
+
+export function loadPinboardPending(roomId: string): PinboardEntry[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(PENDING_PREFIX + roomId) ?? "[]");
+    return Array.isArray(raw) ? raw : [];
+  } catch { return []; }
+}
+
+function writePinboardPending(roomId: string, items: PinboardEntry[]): void {
+  try {
+    if (items.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);
+    else localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(items.slice(-PENDING_CAP_PER_ROOM)));
+  } catch { /* Quota */ }
+}
+
+export function addPinboardPending(roomId: string, entry: PinboardEntry): void {
+  const rest = loadPinboardPending(roomId).filter((e) => e.id !== entry.id);
+  writePinboardPending(roomId, [...rest, entry]);
+}
+
+export function removePinboardPending(roomId: string, id: string, updatedAt: string): void {
+  writePinboardPending(roomId, loadPinboardPending(roomId).filter((e) => !(e.id === id && e.updatedAt === updatedAt)));
+}
+
+export function listPinboardPendingRooms(): string[] {
+  const rooms: string[] = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key && key.startsWith(PENDING_PREFIX)) rooms.push(key.slice(PENDING_PREFIX.length));
+    }
+  } catch { /* noop */ }
+  return rooms;
+}

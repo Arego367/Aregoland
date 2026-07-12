@@ -81,6 +81,7 @@ import { isMemberOfAnyGroup } from "@/app/lib/menschen-group-members";
 import { applyIncomingGroupCallKey } from "@/app/lib/group-call";
 import { applyIncomingPocketMoneyConfig, applyPocketMoneyEntryFromPeer, applyPocketMoneyRequestFromPeer, loadPocketMoneyPending, removePocketMoneyPending } from "@/app/lib/pocket-money";
 import { applyIncomingGroupAreaConfig, loadGroupAreasPending, removeGroupAreasPending } from "@/app/lib/group-areas";
+import { applyReceivedPinboardEntry, loadPinboardPending, removePinboardPending } from "@/app/lib/pinboard";
 import { isMyChild } from "@/app/lib/guardian-children";
 import { applyIncomingFamilyRound, getFamilyRound, loadFamilyRoundPending, removeFamilyRoundPending } from "@/app/lib/family-round";
 import { isChatMuted } from "@/app/lib/chat-mute";
@@ -444,7 +445,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           .then(() => flushPendingPocketMoney(roomId))
           .then(() => flushPendingFamilyRound(roomId))
           // Bereichs-Einschalt-Stand (11.17) — Empfänger prüft Gruppen-Mitgliedschaft.
-          .then(() => flushPendingGroupAreas(roomId));
+          .then(() => flushPendingGroupAreas(roomId))
+          // Pinnwand-Einträge (11.18) — ebenso mitglieds-gebunden.
+          .then(() => flushPendingPinboard(roomId));
         flushPending(roomId);
         flushPendingCalendar(roomId);
         flushPendingRoomTasks(roomId);
@@ -617,6 +620,18 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         if (!me) return;
         const ok = await manager.sendGroupAreaConfig(roomId, { _t: 'group_areas', senderDeviceId: me.deviceId, config });
         if (ok) removeGroupAreasPending(roomId, config.groupId, config.updatedAt);
+        else break;
+      }
+    }
+
+    // Pinnwand-Einträge (11.18) — pro Peer-Room nachreichen
+    async function flushPendingPinboard(roomId: string) {
+      const items = loadPinboardPending(roomId);
+      for (const entry of items) {
+        const me = loadIdentity();
+        if (!me) return;
+        const ok = await manager.sendPinboard(roomId, { _t: 'pinboard_post', senderDeviceId: me.deviceId, entry });
+        if (ok) removePinboardPending(roomId, entry.id, entry.updatedAt);
         else break;
       }
     }
@@ -1251,6 +1266,17 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       );
       if (!isMember) return;
       applyIncomingGroupAreaConfig(msg.config);
+    });
+
+    // Pinnwand (11.18): Eintrag eines Mitglieds — Absender-Bindung + Gruppen-
+    // Mitgliedschaft prüft `applyReceivedPinboardEntry` selbst, LWW je Eintrag.
+    manager.onPinboardPost((roomId, msg) => {
+      if (!msg?.entry) return;
+      const me = loadIdentity();
+      if (!me) return;
+      const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
+      if (!peerId) return;
+      applyReceivedPinboardEntry(msg.entry, peerId);
     });
 
     // Familien-Runde (11.15): kommt aus BEIDEN Richtungen und trägt je Seite,

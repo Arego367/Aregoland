@@ -683,6 +683,24 @@ export interface GroupAreaConfigMessage {
   };
 }
 
+/** Ein Pinnwand-Eintrag (11.18) — Text/Link, LWW über updatedAt (Löschen = deleted). */
+export interface PinboardMessage {
+  _t: 'pinboard_post';
+  senderDeviceId: string;
+  entry: {
+    id: string;
+    groupId: string;
+    authorDeviceId: string;
+    authorName: string;
+    text?: string;
+    link?: string;
+    order: number;
+    createdAt: string;
+    updatedAt: string;
+    deleted?: boolean;
+  };
+}
+
 /** Ein Foto-Chunk eines Moments (Base64-DataURL-Ausschnitt, 14 KB). */
 export interface MomentChunkMessage {
   _t: 'moment_chunk';
@@ -890,6 +908,7 @@ export class P2PManager {
   private groupCallKeyCb: ((roomId: string, msg: GroupCallKeyMessage) => void) | null = null;
   private pocketMoneyConfigCb: ((roomId: string, msg: PocketMoneyConfigMessage) => void) | null = null;
   private groupAreaConfigCb: ((roomId: string, msg: GroupAreaConfigMessage) => void) | null = null;
+  private pinboardCb: ((roomId: string, msg: PinboardMessage) => void) | null = null;
   private pocketMoneyEntryCb: ((roomId: string, msg: PocketMoneyEntryMessage) => void) | null = null;
   private pocketMoneyRequestCb: ((roomId: string, msg: PocketMoneyRequestMessage) => void) | null = null;
   private familyRoundCb: ((roomId: string, msg: FamilyRoundMessage) => void) | null = null;
@@ -1118,6 +1137,7 @@ export class P2PManager {
   onGroupCallKey(cb: (roomId: string, msg: GroupCallKeyMessage) => void) { this.groupCallKeyCb = cb; }
   onPocketMoneyConfig(cb: (roomId: string, msg: PocketMoneyConfigMessage) => void) { this.pocketMoneyConfigCb = cb; }
   onGroupAreaConfig(cb: (roomId: string, msg: GroupAreaConfigMessage) => void) { this.groupAreaConfigCb = cb; }
+  onPinboardPost(cb: (roomId: string, msg: PinboardMessage) => void) { this.pinboardCb = cb; }
   onPocketMoneyEntry(cb: (roomId: string, msg: PocketMoneyEntryMessage) => void) { this.pocketMoneyEntryCb = cb; }
   onPocketMoneyRequest(cb: (roomId: string, msg: PocketMoneyRequestMessage) => void) { this.pocketMoneyRequestCb = cb; }
   onFamilyRound(cb: (roomId: string, msg: FamilyRoundMessage) => void) { this.familyRoundCb = cb; }
@@ -1722,6 +1742,17 @@ export class P2PManager {
     if (!this.isEncryptionReady(c)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'group_areas');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
+  /** Sendet einen Pinnwand-Eintrag (11.18) an ein Mitglieder-Gerät. */
+  async sendPinboard(roomId: string, msg: PinboardMessage): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'pinboard_post');
       c.channel.send(encrypted);
       return true;
     } catch { return false; }
@@ -3062,6 +3093,11 @@ export class P2PManager {
           try {
             const ga = JSON.parse(text) as GroupAreaConfigMessage;
             if (ga._t === 'group_areas') this.groupAreaConfigCb?.(c.roomId, ga);
+          } catch { /* ignorieren */ }
+        } else if (msg.t === 'pinboard_post') {
+          try {
+            const pb = JSON.parse(text) as PinboardMessage;
+            if (pb._t === 'pinboard_post') this.pinboardCb?.(c.roomId, pb);
           } catch { /* ignorieren */ }
         } else if (msg.t === 'pocket_money_entry') {
           try {

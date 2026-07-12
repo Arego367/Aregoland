@@ -8,10 +8,12 @@ import {
   EyeOff,
   Heart,
   Layers,
+  Link as LinkIcon,
   ListChecks,
   ListTodo,
   MessageCircle,
   Phone,
+  Pin,
   Video,
   PiggyBank,
   Play,
@@ -54,6 +56,15 @@ import {
   announceGroupAreaConfig,
   type GroupAreaKey,
 } from "@/app/lib/group-areas";
+import {
+  PINBOARD_EVENT,
+  loadPinboardEntries,
+  pinboardCount,
+  addOwnPinboardEntry,
+  removeOwnPinboardEntry,
+  announcePinboardEntry,
+  type PinboardEntry,
+} from "@/app/lib/pinboard";
 import ChoicePills from "./ChoicePills";
 import Toggle from "./Toggle";
 import { isChildLocked } from "@/app/lib/child-lock";
@@ -233,6 +244,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     window.addEventListener(POCKET_MONEY_EVENT, refresh);
     window.addEventListener(FAMILY_ROUND_EVENT, refresh);
     window.addEventListener(GROUP_AREAS_EVENT, refresh);
+    window.addEventListener(PINBOARD_EVENT, refresh);
     return () => {
       window.removeEventListener("aregoland-contacts-changed", refresh);
       window.removeEventListener("aregoland-calendar-events-changed", refresh);
@@ -246,6 +258,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       window.removeEventListener(POCKET_MONEY_EVENT, refresh);
       window.removeEventListener(FAMILY_ROUND_EVENT, refresh);
       window.removeEventListener(GROUP_AREAS_EVENT, refresh);
+      window.removeEventListener(PINBOARD_EVENT, refresh);
     };
   }, []);
 
@@ -586,6 +599,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   const [groupOpen, setGroupOpen] = useState<Record<string, boolean>>({});
   const [composeGroup, setComposeGroup] = useState<PersistedChat | null>(null);
   const [areaManagerGroup, setAreaManagerGroup] = useState<PersistedChat | null>(null);
+  const [composePinboard, setComposePinboard] = useState<PersistedChat | null>(null);
 
   /** Gruppen-Anruf: alle Mitglieder anklingeln (Mesh-Grenze 8 inkl. mir). */
   const startGroupCallForGroup = useCallback((chat: PersistedChat, mediaType: "audio" | "video") => {
@@ -734,7 +748,10 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   tasks: content.tasks.items.length > 0 || content.tasks.more > 0,
                   lists: content.lists.items.length > 0 || content.lists.more > 0,
                   moments: gMoments.length > 0,
+                  pinboard: pinboardCount(chat.id) > 0,
                 };
+                const memberDevicesWithMe = Array.from(groupMemberDevicesById[chat.id] ?? new Set<string>());
+                const removePinboard = (id: string) => announcePinboardEntry(removeOwnPinboardEntry(id), memberDevicesWithMe);
                 const visible = visibleGroupAreas(chat.id, activity);
                 const hideArea = (area: GroupAreaKey) => setGroupAreaHidden(chat.id, area, true);
                 const sections: ReactNode[] = [];
@@ -768,6 +785,12 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                       <GroupMomentsSection key="moments" moments={gMoments} likesBlocked={snapshot.likesBlocked}
                         onOpenMoment={(m) => setMomentView(m)} canShare={canCreateGroup} onShare={() => setComposeGroup(chat)}
                         onHide={() => hideArea("moments")} groupName={chat.name} />,
+                    );
+                  } else if (area === "pinboard") {
+                    sections.push(
+                      <GroupPinboardSection key="pinboard" entries={loadPinboardEntries(chat.id)} myDeviceId={identity?.deviceId ?? ""}
+                        canAdd={canCreateGroup} onAdd={() => setComposePinboard(chat)} onRemove={removePinboard}
+                        onHide={() => hideArea("pinboard")} groupName={chat.name} />,
                     );
                   }
                 }
@@ -1119,6 +1142,14 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           identity={identity}
           memberDeviceIds={Array.from(groupMemberDevicesById[areaManagerGroup.id] ?? new Set<string>())}
           onClose={() => setAreaManagerGroup(null)}
+        />
+      )}
+      {identity && composePinboard && (
+        <PinboardComposeSheet
+          group={composePinboard}
+          identity={identity}
+          memberDeviceIds={Array.from(groupMemberDevicesById[composePinboard.id] ?? new Set<string>())}
+          onClose={() => setComposePinboard(null)}
         />
       )}
     </div>
@@ -1721,11 +1752,124 @@ function GroupMomentsSection({ moments, likesBlocked, onOpenMoment, canShare, on
   );
 }
 
+/** Der Pinnwand-Bereich einer Gruppe (angepinnte Infos/Links, 11.18). */
+function GroupPinboardSection({ entries, myDeviceId, canAdd, onAdd, onRemove, onHide, groupName }: {
+  entries: PinboardEntry[];
+  myDeviceId: string;
+  canAdd: boolean;
+  onAdd: () => void;
+  onRemove: (id: string) => void;
+  onHide: () => void;
+  groupName: string;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className="border-t border-line px-3 py-2.5 space-y-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <h4 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-fg-muted">
+          <Pin size={13} aria-hidden="true" /> {t("kreis.areaPinboard")}
+        </h4>
+        <button
+          type="button"
+          onClick={onHide}
+          aria-label={t("kreis.areaHideAria", { area: t("kreis.areaPinboard"), name: groupName })}
+          className="shrink-0 -my-2.5 w-11 h-11 flex items-center justify-center rounded-lg text-fg-muted hover:text-fg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          <EyeOff size={14} aria-hidden="true" />
+        </button>
+      </div>
+      {entries.length === 0 ? (
+        <p className="text-xs text-fg-muted">{t("kreis.pinboardEmpty")}</p>
+      ) : (
+        <ul className="space-y-1.5">
+          {entries.map((e) => (
+            <li key={e.id} className="rounded-xl bg-surface-2 border border-line px-3 py-2">
+              {e.text && <p className="text-sm text-fg whitespace-pre-wrap break-words">{e.text}</p>}
+              {e.link && (
+                <a
+                  href={e.link}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-0.5 inline-flex items-center gap-1 text-xs font-medium text-accent break-all hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
+                >
+                  <LinkIcon size={12} aria-hidden="true" /> {e.link}
+                </a>
+              )}
+              <div className="mt-1 flex items-center justify-between gap-2">
+                <span className="text-[11px] text-fg-muted truncate">{e.authorName}</span>
+                {e.authorDeviceId === myDeviceId && (
+                  <button
+                    type="button"
+                    onClick={() => onRemove(e.id)}
+                    aria-label={t("kreis.pinboardRemoveAria")}
+                    className="shrink-0 min-h-[44px] -my-2 px-2 text-[11px] font-semibold text-fg-muted hover:text-danger transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-lg"
+                  >
+                    {t("common.delete")}
+                  </button>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {canAdd && <DashedAddButton onClick={onAdd} label={t("kreis.pinboardAdd")} />}
+    </div>
+  );
+}
+
+/** Compose-Sheet für einen Pinnwand-Eintrag (Text + Link; Foto folgt). */
+function PinboardComposeSheet({ group, identity, memberDeviceIds, onClose }: {
+  group: PersistedChat;
+  identity: UserIdentity;
+  memberDeviceIds: string[];
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const [text, setText] = useState("");
+  const [link, setLink] = useState("");
+  const canSave = text.trim().length > 0 || link.trim().length > 0;
+  const save = () => {
+    if (!canSave) return;
+    const entry = addOwnPinboardEntry(group.id, { text, link }, { deviceId: identity.deviceId, name: identity.displayName });
+    announcePinboardEntry(entry, memberDeviceIds);
+    onClose();
+  };
+  return (
+    <AdaptiveSheet open onClose={onClose} size="md" ariaLabel={t("kreis.pinboardComposeTitle") as string}>
+      <div className="p-4 space-y-3">
+        <DialogTitle className="text-base font-bold text-fg">{t("kreis.pinboardComposeTitle")}</DialogTitle>
+        <textarea
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          rows={3}
+          maxLength={2000}
+          placeholder={t("kreis.pinboardTextPlaceholder")}
+          aria-label={t("kreis.pinboardTextPlaceholder")}
+          className="w-full px-3 py-2 text-sm bg-surface-2 border border-line rounded-xl text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        />
+        <input
+          value={link}
+          onChange={(e) => setLink(e.target.value)}
+          inputMode="url"
+          maxLength={500}
+          placeholder={t("kreis.pinboardLinkPlaceholder")}
+          aria-label={t("kreis.pinboardLinkPlaceholder")}
+          className="w-full px-3 py-2 text-sm bg-surface-2 border border-line rounded-xl text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        />
+        <div className="flex gap-2">
+          <Button variant="secondary" onClick={onClose} className="flex-1">{t("common.cancel")}</Button>
+          <Button onClick={save} disabled={!canSave} className="flex-1">{t("kreis.pinboardAdd")}</Button>
+        </div>
+      </div>
+    </AdaptiveSheet>
+  );
+}
+
 /**
  * Bereichs-Verwaltung einer Gruppe (aus „Bereiche verwalten"): je Bereich
  * ein-/ausschalten (geteilt) + einen von MIR ausgeblendeten Bereich wieder
  * einblenden (persönlich). Nur die schon gebauten Bereiche erscheinen hier;
- * die neuen (Pinnwand/Kosten/…) reihen sich ein, sobald sie gebaut sind.
+ * die neuen (Kosten/…) reihen sich ein, sobald sie gebaut sind.
  */
 function GroupAreaManagerSheet({ group, identity, memberDeviceIds, onClose }: {
   group: PersistedChat;
@@ -1744,6 +1888,7 @@ function GroupAreaManagerSheet({ group, identity, memberDeviceIds, onClose }: {
     { key: "tasks", label: t("kreis.areaTasks"), desc: t("kreis.areaTasksDesc") },
     { key: "lists", label: t("kreis.areaLists"), desc: t("kreis.areaListsDesc") },
     { key: "moments", label: t("kreis.areaMoments"), desc: t("kreis.areaMomentsDesc") },
+    { key: "pinboard", label: t("kreis.areaPinboard"), desc: t("kreis.areaPinboardDesc") },
   ];
   const toggle = (area: GroupAreaKey, on: boolean) => {
     const config = setGroupAreaEnabled(group.id, area, on, identity.deviceId);

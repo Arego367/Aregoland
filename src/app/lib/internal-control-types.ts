@@ -25,6 +25,7 @@ export const INTERNAL_CONTROL_TYPES: ReadonlySet<string> = new Set([
   'pocket_money_config', 'pocket_money_entry', 'pocket_money_request',
   'family_round',
   'group_areas',
+  'pinboard_post',
   'room_task_upsert', 'room_task_remove', 'room_task_comment',
   'group_event', 'mls_welcome',
   'group_file_start', 'group_file_chunk', 'file_start', 'file_chunk',
