@@ -82,9 +82,18 @@ const browser = await chromium.launch();
     localStorage.setItem('aregoland_moments', JSON.stringify([
       { id: 'm1', authorDeviceId: lena.deviceId, authorName: 'Lena', text: 'Mein Bild', createdAt: now, updatedAt: now,
         recipients: [{ deviceId: me.deviceId, name: 'Ich' }] },
-      { id: 'm2', authorDeviceId: mama.deviceId, authorName: 'Mama', text: 'Kuchen!', createdAt: now, updatedAt: now,
-        recipients: [{ deviceId: me.deviceId, name: 'Ich' }] },
+      { id: 'm2', authorDeviceId: me.deviceId, authorName: 'Ich', text: 'Grillabend!', createdAt: now, updatedAt: now,
+        recipients: [{ deviceId: mama.deviceId, name: 'Mama' }] },
     ]));
+    // Eine selbst-erstellte Gruppe (R5) — der EAA-Sweep muss auch die GroupCard erfassen.
+    localStorage.setItem('aregoland_chats', JSON.stringify([
+      { id: 'group-eaa1', name: 'Grillrunde', avatarUrl: '', isGroup: true, lastMessage: 'Bis Samstag', roomId: 'group-eaa1', time: '10:00', sortKey: Date.now(), unreadCount: 1 },
+    ]));
+    localStorage.setItem('aregoland_group_meta', JSON.stringify({ 'group-eaa1': { id: 'group-eaa1', name: 'Grillrunde', createdAt: now } }));
+    localStorage.setItem('aregoland_group_members', JSON.stringify({ 'group-eaa1': [
+      { deviceId: me.deviceId, displayName: 'Ich', role: 'owner' },
+      { deviceId: mama.deviceId, displayName: 'Mama', role: 'member' },
+    ] }));
     localStorage.setItem('aregoland_fsk', JSON.stringify({ level: 18, verified: true, verifiedAt: now, method: 'eudi', eudiHash: 'test-' + me.deviceId }));
     localStorage.setItem('aregoland_language', 'de');
   }, { me, lena, mama, now, d1 });
@@ -93,6 +102,9 @@ const browser = await chromium.launch();
   await sleep(4500);
   await page.getByRole('button', { name: /^Kreis$/ }).first().click();
   await sleep(1200);
+  // Gruppen-Karte (R5) UND Kinder-Karte aufklappen — beide in den A11y-Sweep.
+  await page.getByText('Grillrunde').first().click();
+  await sleep(700);
   await page.getByRole('button', { name: /1 Kind/ }).click();
   await sleep(800);
 
