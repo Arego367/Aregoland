@@ -21,12 +21,15 @@ export const DASHBOARD_TILE_DEFAULT_ORDER: DashboardTileId[] = [
   "menschen",
   "calendar",
   "kreis",
-  "diary",
   "community",
   "world",
   "discover",
   "money",
   "cloud",
+  // 749: Tagebuch liegt standardmäßig als LETZTE Kachel (Aras) — jeder kann sie
+  // selbst nach vorn verschieben (Startbildschirm-Einstellung). Nur die Default-
+  // Position; ein bereits gespeicherter Nutzer-Verlauf bleibt unberührt.
+  "diary",
 ];
 
 const ALL_IDS = new Set<DashboardTileId>(DASHBOARD_TILE_DEFAULT_ORDER);
