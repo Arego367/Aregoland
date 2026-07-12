@@ -34,6 +34,16 @@ export interface IncomingCallInfo {
     contextName: string;
     initiatorDeviceId: string;
   };
+  /**
+   * Aufbau-Modus (739): Der Nutzer hat den Anruf bereits an der NATIVEN
+   * Benachrichtigung angenommen, das WebRTC-Offer ist aber noch unterwegs
+   * (Signaling-Reconnect nach dem Aufwachen). Statt Annehmen/Ablehnen zeigt
+   * das Banner „Verbindung wird hergestellt …" + nur den Auflegen-Knopf —
+   * ohne Klingelton/Vibration (es klingelt nichts mehr, es verbindet).
+   * Sobald das Offer eintrifft, wendet der Auto-Apply die Annahme an und
+   * das Banner weicht dem Anruf-Bildschirm.
+   */
+  connecting?: boolean;
 }
 
 interface Props {
@@ -51,8 +61,10 @@ const VIBRATION_INTERVAL_MS = 1600;
 export default function IncomingCallBanner({ incomingCall, onAccept, onReject, onRejectWithMessage }: Props) {
   const reduceMotion = useReducedMotion();
   const roomId = incomingCall?.roomId;
-  const soundEnabled = incomingCall?.soundEnabled ?? true;
-  const vibrationEnabled = incomingCall?.vibrationEnabled ?? true;
+  const connecting = incomingCall?.connecting === true;
+  // Aufbau-Modus: es klingelt nichts mehr — nie Ton, nie Vibration.
+  const soundEnabled = !connecting && (incomingCall?.soundEnabled ?? true);
+  const vibrationEnabled = !connecting && (incomingCall?.vibrationEnabled ?? true);
 
   // 448t: Auswahl der Ablehn-Vorlagen (Default + selbst angelegte).
   const [showTemplates, setShowTemplates] = useState(false);
@@ -119,47 +131,57 @@ export default function IncomingCallBanner({ incomingCall, onAccept, onReject, o
               <div className="flex-1 min-w-0">
                 <p className="text-white font-bold truncate">{incomingCall.chatName}</p>
                 <p className="text-gray-300 text-sm">
-                  {incomingCall.callType === 'video' ? 'Eingehender Videoanruf …' : 'Eingehender Anruf …'}
+                  {connecting
+                    ? i18n.t('call.connecting', { defaultValue: 'Verbindung wird hergestellt …' })
+                    : incomingCall.callType === 'video' ? 'Eingehender Videoanruf …' : 'Eingehender Anruf …'}
                 </p>
               </div>
               <div className="flex gap-3">
                 {/* 448t: Mit Nachricht ablehnen — öffnet die Vorlagen-Auswahl.
-                    Beim Gruppen-Anruf ausgeblendet (kein 1:1-Chat-Kontext). */}
-                {!incomingCall.groupCall && (
-                <Button
-                  variant="secondary"
-                  size="icon"
-                  onClick={() => setShowTemplates((v) => !v)}
-                  aria-label={i18n.t('call.rejectWithMessage')}
-                  aria-expanded={showTemplates}
-                  className="shadow-lg"
-                >
-                  <MessageSquare size={20} aria-hidden="true" />
-                </Button>
+                    Beim Gruppen-Anruf ausgeblendet (kein 1:1-Chat-Kontext);
+                    im 739-Aufbau-Modus ebenfalls (schon angenommen — nur noch
+                    Auflegen möglich). */}
+                {!incomingCall.groupCall && !connecting && (
+                  <Button
+                    variant="secondary"
+                    size="icon"
+                    onClick={() => setShowTemplates((v) => !v)}
+                    aria-label={i18n.t('call.rejectWithMessage')}
+                    aria-expanded={showTemplates}
+                    className="shadow-lg"
+                  >
+                    <MessageSquare size={20} aria-hidden="true" />
+                  </Button>
                 )}
                 <Button
                   variant="danger"
                   size="icon"
                   onClick={onReject}
-                  aria-label={i18n.t('common.reject', { defaultValue: 'Ablehnen' })}
+                  aria-label={
+                    connecting
+                      ? i18n.t('call.hangup', { defaultValue: 'Auflegen' })
+                      : i18n.t('common.reject', { defaultValue: 'Ablehnen' })
+                  }
                   className="shadow-lg"
                 >
                   <PhoneOff size={20} aria-hidden="true" />
                 </Button>
-                <Button
-                  size="icon"
-                  onClick={onAccept}
-                  aria-label={
-                    incomingCall.callType === 'video'
-                      ? i18n.t('call.acceptVideo', { defaultValue: 'Videoanruf annehmen' })
-                      : i18n.t('common.accept', { defaultValue: 'Annehmen' })
-                  }
-                  className="bg-green-600 hover:bg-green-500 active:bg-green-700 focus-visible:ring-green-500 shadow-lg"
-                >
-                  {incomingCall.callType === 'video'
-                    ? <Video size={20} aria-hidden="true" />
-                    : <Phone size={20} aria-hidden="true" />}
-                </Button>
+                {!connecting && (
+                  <Button
+                    size="icon"
+                    onClick={onAccept}
+                    aria-label={
+                      incomingCall.callType === 'video'
+                        ? i18n.t('call.acceptVideo', { defaultValue: 'Videoanruf annehmen' })
+                        : i18n.t('common.accept', { defaultValue: 'Annehmen' })
+                    }
+                    className="bg-green-600 hover:bg-green-500 active:bg-green-700 focus-visible:ring-green-500 shadow-lg"
+                  >
+                    {incomingCall.callType === 'video'
+                      ? <Video size={20} aria-hidden="true" />
+                      : <Phone size={20} aria-hidden="true" />}
+                  </Button>
+                )}
               </div>
             </div>
 

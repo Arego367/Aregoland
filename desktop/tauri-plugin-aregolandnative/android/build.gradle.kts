@@ -39,6 +39,11 @@ android {
 
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
+    // Lifecycle-Zustand der Activity lesen (isAppVisible-Initialisierung, 739):
+    // Teil der AndroidX-Plattform wie androidx.core — keine Wahl-Abhängigkeit.
+    // Explizit deklariert, damit der Kotlin-Compile nicht von transitiver
+    // Sichtbarkeit über core-ktx abhängt.
+    implementation("androidx.lifecycle:lifecycle-common:2.8.7")
     implementation(project(":tauri-android"))
 
     // FCM-Wecksignal (Aufgabe 497p). firebase-messaging = der Google-Plattform-

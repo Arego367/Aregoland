@@ -29,8 +29,10 @@
  */
 
 import { CallManager, type CallState, type CallType } from "@/app/lib/call-manager";
+import { MediaStreamManager } from "@/app/lib/media-stream-manager";
 import { resolveCallTargets, ensureCallTargetsConnected } from "@/app/lib/call-targets";
 import { getPeerIdFromRoomId } from "@/app/lib/app-helpers";
+import { nativeSetCallAudioMode } from "@/app/lib/native/bridge";
 import type { CallSignal } from "@/app/lib/p2p-manager";
 
 type SendSignalFn = (signal: CallSignal) => Promise<boolean>;
@@ -125,13 +127,43 @@ export class CallOrchestrator {
     for (const t of targets) this.createManager(t.roomId, t.deviceId);
     this.emitRooms();
 
+    // 739ae: Beim Fan-out über mehrere Ziel-Geräte das Mikrofon (bei Video auch die
+    // Kamera) EINMAL anfordern und pro Ziel-Manager einen Track-Klon verteilen —
+    // vorher rief jeder Manager parallel sein eigenes getUserMedia (2-3 gleichzeitige
+    // Hardware-Anforderungen: langsamer, mehrfache „mic on"-Sensor-Einträge, auf
+    // manchen Geräten gegenseitiges Blockieren). Das erste Ziel übernimmt den
+    // Original-Stream, die übrigen Klone; jeder Manager stoppt seine Tracks selbst
+    // (first-answer-wins räumt die Verlierer ab). Schlägt die eine Anforderung fehl,
+    // fordern die Manager wie bisher einzeln an (gleicher Fehlerpfad wie heute).
+    let shared: { stream: MediaStream; cameraUnavailable: boolean } | null = null;
+    if (targets.length > 1) {
+      try {
+        // 568 — Echo-Pre-Arm auch hier: die native Ton-Route MUSS vor dem (nun
+        // zentralen) getUserMedia in den Telefonat-Modus, sonst bindet die
+        // Hardware-Echo-Cancellation den Aufnahme-Pfad nicht. Die Ziel-Manager
+        // pre-armen später erneut — idempotent.
+        nativeSetCallAudioMode(true, false);
+        shared = await new MediaStreamManager().acquire(type);
+      } catch {
+        shared = null;
+      }
+    }
+    const mediaFor = (index: number): { stream: MediaStream; cameraUnavailable: boolean } | undefined => {
+      if (!shared) return undefined;
+      if (index === 0) return shared;
+      return {
+        stream: new MediaStream(shared.stream.getTracks().map((t) => t.clone())),
+        cameraUnavailable: shared.cameraUnavailable,
+      };
+    };
+
     // Pro Ziel ein CallManager — Offer-Fan-out an alle gleichzeitig.
     await Promise.all(
-      targets.map(async (t) => {
+      targets.map(async (t, i) => {
         const m = this.managers.get(t.roomId);
         if (!m) return;
         try {
-          await m.startCall(type, (signal) => this.opts.sendForRoom(t.roomId, signal));
+          await m.startCall(type, (signal) => this.opts.sendForRoom(t.roomId, signal), mediaFor(i));
         } catch (err) {
           console.warn("[CallOrchestrator] startCall Ziel fehlgeschlagen:", t.roomId, err);
         }

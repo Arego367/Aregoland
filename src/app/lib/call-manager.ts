@@ -79,6 +79,13 @@ const RECONNECT_GRACE_MS = 15_000;
 // periodisch ERNEUT — mit demselben Nonce, sodass der Empfänger ein durchgekommenes
 // Doppel über isNewCallSignal verwirft, ein verlorenes erstes aber durch das nächste
 // nachkommt (sobald der Heartbeat/ensureFreshConnection die Verbindung geheilt hat).
+// 739ad: In den ersten Sekunden dichter (FAST) — der aufwachende Angerufene joint
+// den Signaling-Raum irgendwann in dieser Phase, und jede Lücke im Takt geht 1:1
+// in die gefühlte „App offen, nichts passiert"-Wartezeit ein (in den Diagnosen
+// lagen zwischen Offer-Versand und -Empfang bis zu 8 s, ein Großteil davon Warten
+// auf den nächsten 2-s-Tick nach dem Reconnect). Danach der ruhigere Normal-Takt.
+const OFFER_RESEND_FAST_MS = 700;
+const OFFER_RESEND_FAST_COUNT = 8;
 const OFFER_RESEND_INTERVAL_MS = 2_000;
 
 // ── Manager ─────────────────────────────────────────────────────────────────
@@ -123,7 +130,7 @@ export class CallManager {
   // nach dem Kaltstart, sind früher relayte Kandidaten verpufft. Sie werden darum
   // mit dem Offer wiederholt (feste Nonces → Empfänger-Dedup verwirft Doppel).
   private ringingIce: CallSignal[] = [];
-  private resendTimer: ReturnType<typeof setInterval> | null = null;
+  private resendTimer: ReturnType<typeof setTimeout> | null = null;
   private localDeviceId: string | null = null;
   private peerDeviceId: string | null = null;
   // 454d — Watchdog für den Verbindungsaufbau ('connecting' → 'active') und die
@@ -202,12 +209,20 @@ export class CallManager {
 
   /**
    * Anruf starten (Caller-Seite).
-   * @param type  'audio' oder 'video'
-   * @param send  Funktion zum Senden von CallSignal ueber DataChannel
+   * @param type         'audio' oder 'video'
+   * @param send         Funktion zum Senden von CallSignal ueber DataChannel
+   * @param preAcquired  739ae: bereits angeforderter lokaler Stream (Multi-Device-
+   *                     Fan-out — der Orchestrator fordert das Mikrofon EINMAL an
+   *                     und verteilt Klone, statt dass 2-3 Ziel-Manager parallel
+   *                     getUserMedia rufen). Der Manager übernimmt den Stream als
+   *                     seinen eigenen (Cleanup stoppt ihn wie gewohnt).
    */
-  async startCall(type: CallType, send: SendSignalFn): Promise<void> {
+  async startCall(type: CallType, send: SendSignalFn, preAcquired?: { stream: MediaStream; cameraUnavailable: boolean }): Promise<void> {
     if (this.state !== 'idle') {
       console.warn('[CallManager] startCall ignoriert — State:', this.state);
+      // 739ae: Einen mitgegebenen geteilten Stream nicht verwaisen lassen — sonst
+      // hielte der nie übernommene Klon Mikrofon/Kamera dauerhaft offen.
+      preAcquired?.stream.getTracks().forEach((t) => t.stop());
       return;
     }
 
@@ -224,11 +239,19 @@ export class CallManager {
       // bindet (s. preArmCallAudio).
       this.preArmCallAudio();
 
-      // 1. Media anfordern
-      logCallDiag('getUserMedia anfordern (Anrufer)');
-      const { stream, cameraUnavailable } = await this.media.acquire(type);
+      // 1. Media anfordern (bzw. den vom Orchestrator geteilten Stream übernehmen)
+      let stream: MediaStream;
+      let cameraUnavailable: boolean;
+      if (preAcquired) {
+        this.media.adopt(preAcquired.stream);
+        stream = preAcquired.stream;
+        cameraUnavailable = preAcquired.cameraUnavailable;
+      } else {
+        logCallDiag('getUserMedia anfordern (Anrufer)');
+        ({ stream, cameraUnavailable } = await this.media.acquire(type));
+        logCallDiag('getUserMedia erhalten (Anrufer)', `tracks=${stream.getTracks().map((t) => t.kind).join('+') || 'keine'} camUnavail=${cameraUnavailable}`);
+      }
       this.cameraUnavailable = cameraUnavailable;
-      logCallDiag('getUserMedia erhalten (Anrufer)', `tracks=${stream.getTracks().map((t) => t.kind).join('+') || 'keine'} camUnavail=${cameraUnavailable}`);
 
       // 2. RTCPeerConnection erstellen (separater PC fuer Media)
       const iceServers = await buildIceServers();
@@ -620,23 +643,43 @@ export class CallManager {
    * durchgekommenes Doppel verwirft der Empfänger über isNewCallSignal. Re-eingereiht
    * wird nur, wenn das Offer nicht ohnehin noch in der Warteschlange wartet (kein
    * Stapeln); ICE-Kandidaten in der Schlange blockieren die Wiederholung nicht.
+   * 739ad: Schnellstart-Takt (die ersten OFFER_RESEND_FAST_COUNT Wiederholungen alle
+   * OFFER_RESEND_FAST_MS), danach Normal-Takt — selbstplanend statt setInterval.
    */
   private startOfferResend(): void {
     this.clearOfferResend();
-    this.resendTimer = setInterval(() => {
-      if (this.state !== 'ringing' || !this.offerSignal) { this.clearOfferResend(); return; }
-      if (!this.outgoing.includes(this.offerSignal)) this.enqueueSignal(this.offerSignal);
-      // Anruf-Schnellstart: die im Klingeln getrickelten Kandidaten mitwiederholen —
-      // ein erst später joinender Angerufener bekäme sonst nie die Anrufer-Kandidaten
-      // (der Relay puffert nichts). Feste Nonces → Doppel verwirft der Empfänger.
-      for (const ice of this.ringingIce) {
-        if (!this.outgoing.includes(ice)) this.enqueueSignal(ice);
-      }
-    }, OFFER_RESEND_INTERVAL_MS);
+    let tick = 0;
+    const schedule = () => {
+      const delay = tick < OFFER_RESEND_FAST_COUNT ? OFFER_RESEND_FAST_MS : OFFER_RESEND_INTERVAL_MS;
+      this.resendTimer = setTimeout(() => {
+        this.resendTimer = null;
+        if (this.state !== 'ringing' || !this.offerSignal) return;
+        tick++;
+        this.resendOfferNow();
+        schedule();
+      }, delay);
+    };
+    schedule();
+  }
+
+  /**
+   * Offer + Klingel-Phase-Kandidaten sofort erneut einreihen (Dedup über die
+   * Warteschlange; feste Nonces → der Empfänger verwirft Doppel). Von der
+   * periodischen Wiederholung UND vom „ich komme"-Signal (739ad) genutzt.
+   */
+  private resendOfferNow(): void {
+    if (this.state !== 'ringing' || !this.offerSignal) return;
+    if (!this.outgoing.includes(this.offerSignal)) this.enqueueSignal(this.offerSignal);
+    // Anruf-Schnellstart: die im Klingeln getrickelten Kandidaten mitwiederholen —
+    // ein erst später joinender Angerufener bekäme sonst nie die Anrufer-Kandidaten
+    // (der Relay puffert nichts). Feste Nonces → Doppel verwirft der Empfänger.
+    for (const ice of this.ringingIce) {
+      if (!this.outgoing.includes(ice)) this.enqueueSignal(ice);
+    }
   }
 
   private clearOfferResend(): void {
-    if (this.resendTimer) { clearInterval(this.resendTimer); this.resendTimer = null; }
+    if (this.resendTimer) { clearTimeout(this.resendTimer); this.resendTimer = null; }
   }
 
   // ── Ring-Timeout ──────────────────────────────────────────────────────
@@ -681,6 +724,11 @@ export class CallManager {
     }
     logCallDiag('Angenommen-Signal (Server) — Klingelfenster verlängert', 'Angerufener baut Leitung auf');
     this.startRingTimeout();
+    // 739ad: Der Angerufene meldet „ich bin wach, Leitung steht gleich" — das
+    // Offer SOFORT erneut auf die Reise schicken, statt auf den nächsten
+    // Wiederholungs-Tick zu warten. Jede eingesparte Tick-Lücke verkürzt 1:1
+    // die „App offen, nichts passiert"-Wartezeit des Angerufenen.
+    this.resendOfferNow();
   }
 
   // ── RTCPeerConnection Callbacks ───────────────────────────────────────

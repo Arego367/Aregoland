@@ -81,6 +81,18 @@ export class MediaStreamManager {
     return { stream: this.stream, cameraUnavailable };
   }
 
+  /**
+   * 739ae: Einen bereits angeforderten Stream als eigenen übernehmen (Multi-Device-
+   * Fan-out: der Orchestrator ruft getUserMedia EINMAL und verteilt Klone an die
+   * Ziel-Manager). Ab hier gehört der Stream diesem Manager — cleanup() stoppt
+   * seine Tracks wie bei einem selbst angeforderten. Kein Sensor-Log: die
+   * „mic on"-Zeile hat der eine echte getUserMedia-Aufruf schon geschrieben.
+   */
+  adopt(stream: MediaStream): void {
+    this.cleanup();
+    this.stream = stream;
+  }
+
   // ── Mic Toggle ────────────────────────────────────────────────────────────
 
   /** Mikrofon ein/aus (track.enabled), kein Stream-Neustart. Gibt neuen State zurück. */

@@ -1819,7 +1819,8 @@ export default function App() {
         // 426: Der Nutzer hat im Toast/Banner bereits „Annehmen" getippt. ChatScreen
         // soll den Anruf direkt annehmen, sobald der Offer als 'incoming' verarbeitet
         // ist — statt erneut den Klingel-Screen mit zweitem Annehmen-Knopf zu zeigen.
-        window.dispatchEvent(new CustomEvent("aregoland-accept-incoming-call"));
+        // 739ac: room-genau, damit die Vormerkung keinen fremden Anruf auto-annimmt.
+        window.dispatchEvent(new CustomEvent("aregoland-accept-incoming-call", { detail: { room: roomId } }));
         if (pendingCallOfferRef.current) activeChatCallRef.current(roomId, pendingCallOfferRef.current);
         for (const ice of pendingCallIceRef.current) activeChatCallRef.current(roomId, ice);
         pendingCallOfferRef.current = null;
@@ -1843,6 +1844,10 @@ export default function App() {
       return;
     }
     const { roomId, chatId, chatName, chatAvatar, callType } = incomingCall;
+    // 739ac: Auflegen im Aufbau-Modus (natives Annehmen wartete noch auf das
+    // Offer) — die Vormerkung mit abräumen, sonst nähme ein doch noch
+    // eintreffendes Offer den gerade abgebrochenen Anruf automatisch an.
+    nativeAcceptedRoomsRef.current.delete(roomId);
     // 506: Schwester-Geräte über das Ablehnen informieren → ihr Ring endet sofort
     // (der Anrufer kennt beim Ablehnen den „ganzen Menschen lehnt ab"-Fall nicht).
     const callerId = getPeerIdFromRoomId(roomId, loadIdentity()?.deviceId);
@@ -1934,11 +1939,14 @@ export default function App() {
       return false;
     };
     const onAccepted = (e: Event) => {
-      const detail = (e as CustomEvent<{ room?: string; cid?: number }>).detail;
+      const detail = (e as CustomEvent<{ room?: string; callType?: 'audio' | 'video'; cid?: number }>).detail;
       const room = detail?.room;
       if (!room || isDuplicate(detail?.cid)) return;
       nativeRejectedRoomsRef.current.delete(room);
-      if (incomingCallRef.current?.roomId === room) {
+      // 739ac: Das eigene Aufbau-Banner (connecting) zählt NICHT als „Offer schon
+      // da" — die native Hülle stellt dasselbe Annehmen doppelt zu (live + Direkt-
+      // Injektion ohne cid); der zweite Lauf darf nicht ohne Offer annehmen.
+      if (incomingCallRef.current?.roomId === room && !incomingCallRef.current.connecting) {
         logCallDiag('Annehmen am Gerät → Offer schon da, verbinde direkt', `room=${shortId(room)}`);
         acceptIncomingCall();
       } else {
@@ -1949,6 +1957,39 @@ export default function App() {
         // Loch: „vorgemerkt", aber nie ein folgendes acceptCall/connecting.
         logCallDiag('Annehmen am Gerät → Offer fehlt noch, vorgemerkt', `room=${shortId(room)}`);
         nativeAcceptedRoomsRef.current.set(room, Date.now());
+        // 739ac: Läuft der Anruf bereits im OFFENEN ChatScreen (dann gibt es KEIN
+        // Banner — der Chat verarbeitet das Offer selbst als 'incoming'), verpuffte
+        // das native Annehmen bisher als ewige Vormerkung und der Nutzer musste im
+        // Chat-Klingel-Screen ein ZWEITES Mal annehmen. Genau das traf Serien-Tests
+        // ab dem 2. Anruf immer: acceptIncomingCall öffnet den Chat, er bleibt offen.
+        // Das Event deckt den Fall: der ChatScreen nimmt sofort an (wenn 'incoming'
+        // läuft) bzw. merkt room-genau vor und nimmt an, sobald sein Offer eintrifft.
+        window.dispatchEvent(new CustomEvent('aregoland-accept-incoming-call', { detail: { room } }));
+        // 739ac: Sichtbares „Verbindung wird hergestellt …" — bisher zeigte die App
+        // nach dem Tippen auf die Benachrichtigung NICHTS, bis das Offer (Signaling-
+        // Reconnect + Offer-Wiederholung, mehrere Sekunden) eintraf; genau das las
+        // sich als „App öffnet sich, aber nichts passiert". Das Banner erscheint im
+        // Aufbau-Modus (kein Klingeln, nur Auflegen) und weicht dem Anruf-Bildschirm,
+        // sobald der Auto-Apply die Annahme anwendet. Nicht nötig, wenn der offene
+        // Chat den Anruf gerade selbst als 'incoming' führt (Event oben nimmt sofort
+        // an und der Chat zeigt seinen eigenen Anruf-Bildschirm).
+        const callType = detail?.callType ?? 'audio';
+        const identity = loadIdentity();
+        const callerId = identity ? getPeerIdFromRoomId(room, identity.deviceId) : null;
+        if (callerId && activeChatDataRef.current?.id !== callerId) {
+          const chatEntry = loadPersistedChats().find((c) => c.id === callerId || c.roomId === room);
+          const resolved = resolveSenderDisplayName(callerId);
+          setIncomingCall({
+            roomId: room,
+            chatId: callerId,
+            chatName: resolved !== callerId ? resolved : (chatEntry?.name ?? resolved),
+            chatAvatar: chatEntry?.avatarUrl ?? '',
+            callType,
+            soundEnabled: false,
+            vibrationEnabled: false,
+            connecting: true,
+          });
+        }
         // 666k: „Ich komme"-Meldung + Leitungs-Nudge — und zwar WIEDERHOLT,
         // solange das Offer noch fehlt: (a) die Leitung zum Anrufer-Room
         // hochziehen (mit kurzer Zombie-Frist), (b) dem Anrufer P2P-unabhängig
@@ -1959,14 +2000,16 @@ export default function App() {
         // als die eine Verlängerung, legte der Anrufer auf, bevor das Offer je
         // ankam (Forgejo #40). Stoppt, sobald das vorgemerkte Annehmen
         // angewandt/gelöscht oder verfallen ist.
-        const identity = loadIdentity();
-        const callerId = identity ? getPeerIdFromRoomId(room, identity.deviceId) : null;
         const signalComing = () => {
           const armedAt = nativeAcceptedRoomsRef.current.get(room);
           if (armedAt === undefined || Date.now() - armedAt > NATIVE_ACCEPT_TTL_MS) {
             if (armedAt !== undefined) {
               nativeAcceptedRoomsRef.current.delete(room);
               logCallDiag('Vorgemerktes Annehmen verfallen — Offer kam nie an', `room=${shortId(room)}`);
+              // 739ac: Das Aufbau-Banner nicht hängen lassen — der Anruf kam nie an.
+              if (incomingCallRef.current?.roomId === room && incomingCallRef.current.connecting) {
+                setIncomingCall(null);
+              }
             }
             return;
           }
@@ -2051,6 +2094,11 @@ export default function App() {
   // incomingCall-Banner gesetzt hat (Race: Annehmen/Ablehnen kam zuerst).
   useEffect(() => {
     if (!incomingCall) return;
+    // 739ac: Das Aufbau-Banner („Verbindung wird hergestellt …") ist KEIN
+    // eingetroffenes Offer — es zeigt nur die schon vorgemerkte Annahme an.
+    // Erst wenn use-p2p-handlers das Banner mit dem echten Offer überschreibt
+    // (ohne connecting-Marker), wird die Vormerkung hier eingelöst.
+    if (incomingCall.connecting) return;
     const room = incomingCall.roomId;
     if (nativeRejectedRoomsRef.current.has(room)) {
       nativeRejectedRoomsRef.current.delete(room);

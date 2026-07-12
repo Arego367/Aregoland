@@ -1417,6 +1417,20 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
         }
         lifecycleCallbacks = cb
         app.registerActivityLifecycleCallbacks(cb)
+        // 739ac: Den AKTUELLEN Zustand übernehmen. Läuft load() (WebView-Setup)
+        // erst NACH dem ersten onResume, hat der Callback dieses Resume verpasst —
+        // isAppVisible bliebe fälschlich false, bis die App einmal pausiert und
+        // zurückkehrt. Genau dann zeigte der FCM-Dienst die native Anruf-
+        // Benachrichtigung TROTZ sichtbarer App (Aras: „Google-Toast sogar bei
+        // geöffneter App"). Lifecycle-Zustand primär, Fenster-Fokus als Zusatz.
+        val resumedNow = try {
+            (activity as? androidx.lifecycle.LifecycleOwner)
+                ?.lifecycle?.currentState
+                ?.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) == true
+        } catch (_: Throwable) {
+            false
+        }
+        if (resumedNow || activity.hasWindowFocus()) isAppVisible.set(true)
     }
 
     companion object {

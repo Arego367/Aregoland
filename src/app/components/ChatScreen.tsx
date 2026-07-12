@@ -738,18 +738,36 @@ export default function ChatScreen({
   // wenn der Nutzer dort schon „Annehmen" getippt hat. Wir merken das vor und
   // nehmen an, sobald der eingehende Offer als 'incoming' verarbeitet ist — ohne
   // dass im Klingel-Screen ein zweites Mal getippt werden muss.
-  const autoAcceptRef = useRef(false);
+  // 739ac: room-genau + zeitlich begrenzt + SOFORT-Annahme, wenn der Anruf hier
+  // schon 'incoming' läuft. Der offene Chat verarbeitet das Offer selbst (es gibt
+  // dann kein App-Banner) — das native „Annehmen" von der Benachrichtigung kam an
+  // diesem Screen bisher nie an, der Nutzer musste im Klingel-Screen ein zweites
+  // Mal tippen. Die Vormerkung verfällt nach dem Anrufer-Warte-Deckel und gilt
+  // nur für ihren Raum, damit sie keinen späteren fremden Anruf auto-annimmt.
+  const autoAcceptRef = useRef<{ room: string | null; at: number } | null>(null);
   useEffect(() => {
-    const onAutoAccept = () => { autoAcceptRef.current = true; };
+    const onAutoAccept = (e: Event) => {
+      const room = (e as CustomEvent<{ room?: string }>).detail?.room ?? null;
+      // Läuft der eingehende Anruf hier bereits (und passt der Raum, wenn bekannt):
+      // sofort annehmen — der [callState]-Effekt unten feuert ohne State-Wechsel nicht.
+      if (cm.getState() === 'incoming' && (!room || cm.getPrimaryRoom() === room)) {
+        void acceptCall();
+        return;
+      }
+      autoAcceptRef.current = { room, at: Date.now() };
+    };
     window.addEventListener('aregoland-accept-incoming-call', onAutoAccept);
     return () => window.removeEventListener('aregoland-accept-incoming-call', onAutoAccept);
-  }, []);
+  }, [cm, acceptCall]);
   useEffect(() => {
-    if (callState === 'incoming' && autoAcceptRef.current) {
-      autoAcceptRef.current = false;
-      void acceptCall();
-    }
-  }, [callState, acceptCall]);
+    const armed = autoAcceptRef.current;
+    if (callState !== 'incoming' || !armed) return;
+    if (Date.now() - armed.at > RING_ACCEPT_MAX_TOTAL_MS) { autoAcceptRef.current = null; return; }
+    // Vormerkung für einen anderen Raum: stehen lassen — sie wartet auf ihren.
+    if (armed.room && cm.getPrimaryRoom() !== armed.room) return;
+    autoAcceptRef.current = null;
+    void acceptCall();
+  }, [callState, acceptCall, cm]);
 
   const hangup = useCallback(() => {
     cm.hangup();
