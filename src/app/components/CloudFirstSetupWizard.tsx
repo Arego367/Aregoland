@@ -205,10 +205,6 @@ export function CloudFirstSetupWizard({
                   disabled={!signingKey}
                 />
               </div>
-
-              <p className="text-xs text-gray-500 mt-5 leading-relaxed">
-                {t('cloud.firstSetup.footer')}
-              </p>
             </>
           )}
 

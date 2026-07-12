@@ -14,7 +14,7 @@ import { useTranslation } from "react-i18next";
 import {
   Cloud, Smartphone, AlertTriangle, Check, History,
   HardDrive, Loader2, MonitorSmartphone, BarChart3, Image as ImageIcon,
-  Film, FileText, Shield,
+  Film, FileText,
 } from "lucide-react";
 import CloudDeviceBackupTab from "./CloudDeviceBackupTab";
 import DataDeletionSection from "./DataDeletionSection";
@@ -135,14 +135,6 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
 
       <div className="flex-1 overflow-y-auto p-4">
         <div className="max-w-lg mx-auto space-y-4">
-
-          {/* 576a: Info-Banner aus dem aufgelösten Eintrag „Datenschutz &
-              Sicherheit" — passt in die Wolke, weil hier alles rund um die
-              eigenen Daten lebt: alles bleibt lokal, der Server hat keinen
-              Zugriff. */}
-          <NoticeBox tone="info" icon={<Shield size={20} aria-hidden="true" />}>
-            {t('settings.privacyNote')}
-          </NoticeBox>
 
           {/* 598k: Das „Nest" (Geräte-Liste, Abgleich, Bereichs-Verteilung) und
               die Nest-Kopplung („Nest hinzufügen") sind aus den Einstellungen in
