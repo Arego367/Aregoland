@@ -1,0 +1,293 @@
+/**
+ * Bereichs-Sichtbarkeit je Gruppe (757 Fundament — Aras 609dp/757g). Jede
+ * Gruppe bietet mehrere BEREICHE an (Termine, Aufgaben, Listen, Momente + die
+ * neuen Pinnwand/Kosten/Abstimmung/Wer-bringt-was). Standard: ALLE Bereiche
+ * AUS. Ein Bereich ist sichtbar, wenn er EINGESCHALTET ist ODER AKTIVITÄT hat,
+ * außer der Nutzer hat ihn für sich PERSÖNLICH ausgeblendet.
+ *
+ * Zwei Ebenen (Entscheidung 757i):
+ *  - EINSCHALTEN ist eine GETEILTE Gruppen-Eigenschaft (bei der Erstellung +
+ *    in den Gruppen-Einstellungen gesetzt): welche Bereiche die Gruppe
+ *    anbietet. Reist P2P an die Mitglieder (LWW über `updatedAt`), eigene
+ *    Geräte über den Sync-Topf `group_areas`. KEIN Server (eiserne Regel).
+ *  - AUSBLENDEN ist PERSÖNLICH-lokal je Nutzer/Gerät: jeder blendet für sich
+ *    leere/ungewollte Bereiche aus. Reist nie, liegt nur lokal.
+ *
+ * Auto-Einblendung: ein Bereich mit Inhalt taucht auf, auch wenn nicht
+ * eingeschaltet — so bleibt eine Gruppe aufgeräumt und konvergiert trotzdem
+ * (postet ein Mitglied etwas in einen Bereich, sehen ihn alle).
+ */
+import { registerSyncPot, syncUpsert } from "@/app/lib/sync-engine";
+
+/** Ein Bereich einer Gruppen-Karte. Feste Reihenfolge in `GROUP_AREA_KEYS`. */
+export type GroupAreaKey =
+  | "events"
+  | "tasks"
+  | "lists"
+  | "moments"
+  | "pinboard"
+  | "costs"
+  | "polls"
+  | "bring";
+
+/** Alle Bereiche in der Reihenfolge, in der sie in der Karte erscheinen. */
+export const GROUP_AREA_KEYS: GroupAreaKey[] = [
+  "events",
+  "tasks",
+  "lists",
+  "moments",
+  "pinboard",
+  "costs",
+  "polls",
+  "bring",
+];
+
+const CONFIG_KEY = "aregoland_group_area_config"; // Record<groupId, GroupAreaConfig> (geteilt, LWW)
+const HIDDEN_KEY = "aregoland_group_area_hidden"; // Record<groupId, GroupAreaKey[]>  (lokal je Nutzer)
+const PENDING_PREFIX = "aregoland_group_areas_pending_";
+const POT_CONFIG = "group_areas";
+
+export const GROUP_AREAS_EVENT = "aregoland-group-areas-changed";
+
+/** Geteilter Einschalt-Stand einer Gruppe (LWW über `updatedAt`). */
+export interface GroupAreaConfig {
+  groupId: string;
+  /** Die eingeschalteten Bereiche (nur diese Menge reist). */
+  enabled: GroupAreaKey[];
+  /** LWW-Stempel (ISO). */
+  updatedAt: string;
+  /** Geräte-Id, die zuletzt gesetzt hat. */
+  setBy: string;
+}
+
+// ── Speicher ─────────────────────────────────────────────────────────────────
+
+function readConfigs(): Record<string, GroupAreaConfig> {
+  try {
+    const raw = JSON.parse(localStorage.getItem(CONFIG_KEY) ?? "{}");
+    return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  } catch { return {}; }
+}
+
+function writeConfigs(map: Record<string, GroupAreaConfig>): void {
+  try { localStorage.setItem(CONFIG_KEY, JSON.stringify(map)); } catch { /* Quota */ }
+}
+
+function readHidden(): Record<string, GroupAreaKey[]> {
+  try {
+    const raw = JSON.parse(localStorage.getItem(HIDDEN_KEY) ?? "{}");
+    return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  } catch { return {}; }
+}
+
+function writeHidden(map: Record<string, GroupAreaKey[]>): void {
+  try { localStorage.setItem(HIDDEN_KEY, JSON.stringify(map)); } catch { /* Quota */ }
+}
+
+function notify(): void {
+  if (typeof window === "undefined") return;
+  try { window.dispatchEvent(new Event(GROUP_AREAS_EVENT)); } catch { /* noop */ }
+}
+
+/** Nur bekannte Schlüssel behalten (Vorwärts-Kompatibilität + Tipp-Schutz). */
+function sanitize(keys: unknown): GroupAreaKey[] {
+  if (!Array.isArray(keys)) return [];
+  const known = new Set<string>(GROUP_AREA_KEYS);
+  const seen = new Set<string>();
+  const out: GroupAreaKey[] = [];
+  for (const k of keys) {
+    if (typeof k === "string" && known.has(k) && !seen.has(k)) {
+      seen.add(k);
+      out.push(k as GroupAreaKey);
+    }
+  }
+  return out;
+}
+
+// ── Geteilter Einschalt-Stand ────────────────────────────────────────────────
+
+export function loadGroupAreaConfig(groupId: string): GroupAreaConfig | null {
+  return readConfigs()[groupId] ?? null;
+}
+
+export function enabledGroupAreas(groupId: string): GroupAreaKey[] {
+  return sanitize(readConfigs()[groupId]?.enabled);
+}
+
+export function isGroupAreaEnabled(groupId: string, area: GroupAreaKey): boolean {
+  return enabledGroupAreas(groupId).includes(area);
+}
+
+/**
+ * Einen Bereich ein-/ausschalten (geteilt). Gibt die neue Config für den
+ * P2P-Fanout an die Mitglieder zurück (bzw. null, wenn sich nichts ändert).
+ */
+export function setGroupAreaEnabled(
+  groupId: string,
+  area: GroupAreaKey,
+  on: boolean,
+  setBy: string,
+): GroupAreaConfig | null {
+  const map = readConfigs();
+  const current = sanitize(map[groupId]?.enabled);
+  const has = current.includes(area);
+  if (on === has) return null;
+  const next = on
+    ? [...current, area]
+    : current.filter((k) => k !== area);
+  // Reihenfolge kanonisch halten (nach GROUP_AREA_KEYS).
+  const ordered = GROUP_AREA_KEYS.filter((k) => next.includes(k));
+  const config: GroupAreaConfig = {
+    groupId,
+    enabled: ordered,
+    updatedAt: new Date().toISOString(),
+    setBy,
+  };
+  map[groupId] = config;
+  writeConfigs(map);
+  notify();
+  syncUpsert(POT_CONFIG, config);
+  return config;
+}
+
+/**
+ * Den ganzen Einschalt-Satz auf einmal setzen (z.B. bei der Gruppen-
+ * Erstellung). Gibt die neue Config für den Fanout zurück.
+ */
+export function setGroupAreasEnabled(
+  groupId: string,
+  areas: GroupAreaKey[],
+  setBy: string,
+): GroupAreaConfig {
+  const ordered = GROUP_AREA_KEYS.filter((k) => areas.includes(k));
+  const map = readConfigs();
+  const config: GroupAreaConfig = {
+    groupId,
+    enabled: ordered,
+    updatedAt: new Date().toISOString(),
+    setBy,
+  };
+  map[groupId] = config;
+  writeConfigs(map);
+  notify();
+  syncUpsert(POT_CONFIG, config);
+  return config;
+}
+
+/** Eingehende Config eines Mitglieds übernehmen (LWW über `updatedAt`). */
+export function applyIncomingGroupAreaConfig(incoming: GroupAreaConfig): boolean {
+  if (!incoming || typeof incoming.groupId !== "string" || typeof incoming.updatedAt !== "string") {
+    return false;
+  }
+  const map = readConfigs();
+  const local = map[incoming.groupId];
+  if (local && (local.updatedAt ?? "") >= incoming.updatedAt) return false;
+  map[incoming.groupId] = {
+    groupId: incoming.groupId,
+    enabled: sanitize(incoming.enabled),
+    updatedAt: incoming.updatedAt,
+    setBy: typeof incoming.setBy === "string" ? incoming.setBy : "",
+  };
+  writeConfigs(map);
+  notify();
+  return true;
+}
+
+// ── Persönliches Ausblenden (nur lokal) ──────────────────────────────────────
+
+export function hiddenGroupAreas(groupId: string): GroupAreaKey[] {
+  return sanitize(readHidden()[groupId]);
+}
+
+export function isGroupAreaHidden(groupId: string, area: GroupAreaKey): boolean {
+  return hiddenGroupAreas(groupId).includes(area);
+}
+
+/** Einen Bereich für MICH ausblenden bzw. wieder einblenden (kein Fanout). */
+export function setGroupAreaHidden(groupId: string, area: GroupAreaKey, hidden: boolean): void {
+  const map = readHidden();
+  const current = sanitize(map[groupId]);
+  const has = current.includes(area);
+  if (hidden === has) return;
+  const next = hidden ? [...current, area] : current.filter((k) => k !== area);
+  if (next.length === 0) delete map[groupId];
+  else map[groupId] = GROUP_AREA_KEYS.filter((k) => next.includes(k));
+  writeHidden(map);
+  notify();
+}
+
+// ── Der Auflöser ─────────────────────────────────────────────────────────────
+
+/**
+ * Welche Bereiche eine Gruppen-Karte zeigt: eingeschaltet ODER mit Aktivität,
+ * und NICHT persönlich ausgeblendet. `activity[area] === true` heißt „dort
+ * liegt etwas". Reihenfolge folgt `GROUP_AREA_KEYS`.
+ */
+export function visibleGroupAreas(
+  groupId: string,
+  activity: Partial<Record<GroupAreaKey, boolean>>,
+): GroupAreaKey[] {
+  const enabled = new Set(enabledGroupAreas(groupId));
+  const hidden = new Set(hiddenGroupAreas(groupId));
+  return GROUP_AREA_KEYS.filter(
+    (k) => (enabled.has(k) || activity[k] === true) && !hidden.has(k),
+  );
+}
+
+// ── Pending-Outbox (Mitglied offline) ────────────────────────────────────────
+
+/** Wartende Config je Leitung — nur der neueste Stand pro Gruppe. */
+export function loadGroupAreasPending(roomId: string): GroupAreaConfig[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(PENDING_PREFIX + roomId) ?? "[]");
+    return Array.isArray(raw) ? raw : [];
+  } catch { return []; }
+}
+
+function writeGroupAreasPending(roomId: string, items: GroupAreaConfig[]): void {
+  try {
+    if (items.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);
+    else localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(items));
+  } catch { /* Quota */ }
+}
+
+export function addGroupAreasPending(roomId: string, config: GroupAreaConfig): void {
+  // Pro Gruppe nur die neueste Fassung aufheben.
+  const rest = loadGroupAreasPending(roomId).filter((c) => c.groupId !== config.groupId);
+  writeGroupAreasPending(roomId, [...rest, config]);
+}
+
+export function removeGroupAreasPending(roomId: string, groupId: string, updatedAt: string): void {
+  const rest = loadGroupAreasPending(roomId).filter(
+    (c) => !(c.groupId === groupId && c.updatedAt === updatedAt),
+  );
+  writeGroupAreasPending(roomId, rest);
+}
+
+export function listGroupAreasPendingRooms(): string[] {
+  const rooms: string[] = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key && key.startsWith(PENDING_PREFIX)) rooms.push(key.slice(PENDING_PREFIX.length));
+    }
+  } catch { /* noop */ }
+  return rooms;
+}
+
+// ── Registrierung am Daten-Verteiler (eigene Geräte) ─────────────────────────
+
+let wired = false;
+
+export function initGroupAreasSync(): void {
+  if (wired) return;
+  wired = true;
+  registerSyncPot<GroupAreaConfig>({
+    pot: POT_CONFIG,
+    idOf: (c) => c.groupId,
+    updatedAtOf: (c) => c.updatedAt ?? "",
+    applyUpsert: (c) => applyIncomingGroupAreaConfig(c),
+    applyRemove: () => false,
+    readState: () => Object.values(readConfigs()),
+  });
+}

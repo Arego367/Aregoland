@@ -5,7 +5,11 @@ import {
   CalendarDays,
   CheckCircle2,
   Circle,
+  EyeOff,
   Heart,
+  Layers,
+  ListChecks,
+  ListTodo,
   MessageCircle,
   Phone,
   Video,
@@ -19,6 +23,7 @@ import {
 import AppHeader from "./AppHeader";
 import CollapsibleSection from "./CollapsibleSection";
 import SectionTile from "./SectionTile";
+import SettingRow from "./SettingRow";
 import NoticeBox from "./NoticeBox";
 import RadioCardGroup from "./RadioCardGroup";
 import ActionRow from "./ActionRow";
@@ -39,6 +44,15 @@ import {
   type PocketMoneyConfig, type PocketMoneyRhythm, type PocketMoneyEntry, type PocketMoneyRequest,
 } from "@/app/lib/pocket-money";
 import { getFamilyRound, FAMILY_ROUND_EVENT } from "@/app/lib/family-round";
+import {
+  GROUP_AREAS_EVENT,
+  visibleGroupAreas,
+  enabledGroupAreas,
+  setGroupAreaEnabled,
+  setGroupAreaHidden,
+  hiddenGroupAreas,
+  type GroupAreaKey,
+} from "@/app/lib/group-areas";
 import ChoicePills from "./ChoicePills";
 import Toggle from "./Toggle";
 import { isChildLocked } from "@/app/lib/child-lock";
@@ -217,6 +231,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     window.addEventListener("aregoland-calendar-proposals-inbox-changed", refresh);
     window.addEventListener(POCKET_MONEY_EVENT, refresh);
     window.addEventListener(FAMILY_ROUND_EVENT, refresh);
+    window.addEventListener(GROUP_AREAS_EVENT, refresh);
     return () => {
       window.removeEventListener("aregoland-contacts-changed", refresh);
       window.removeEventListener("aregoland-calendar-events-changed", refresh);
@@ -229,6 +244,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       window.removeEventListener("aregoland-calendar-proposals-inbox-changed", refresh);
       window.removeEventListener(POCKET_MONEY_EVENT, refresh);
       window.removeEventListener(FAMILY_ROUND_EVENT, refresh);
+      window.removeEventListener(GROUP_AREAS_EVENT, refresh);
     };
   }, []);
 
@@ -568,6 +584,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
 
   const [groupOpen, setGroupOpen] = useState<Record<string, boolean>>({});
   const [composeGroup, setComposeGroup] = useState<PersistedChat | null>(null);
+  const [areaManagerGroup, setAreaManagerGroup] = useState<PersistedChat | null>(null);
 
   /** Gruppen-Anruf: alle Mitglieder anklingeln (Mesh-Grenze 8 inkl. mir). */
   const startGroupCallForGroup = useCallback((chat: PersistedChat, mediaType: "audio" | "video") => {
@@ -708,6 +725,58 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               {allGroups.map((chat) => {
                 const memberDevices = Array.from(groupSharedDevicesById[chat.id] ?? new Set<string>());
                 const gMoments = groupMomentsById[chat.id] ?? [];
+                const content = groupSharedById[chat.id] ?? { events: { items: [], more: 0 }, tasks: { items: [], more: 0 }, lists: { items: [], more: 0 }, total: 0 };
+                // Ein Bereich ist "aktiv", wenn dort etwas liegt — dann blendet
+                // der Auflöser ihn auch ohne Einschalten ein (Auto-Aktivität).
+                const activity: Partial<Record<GroupAreaKey, boolean>> = {
+                  events: content.events.items.length > 0 || content.events.more > 0,
+                  tasks: content.tasks.items.length > 0 || content.tasks.more > 0,
+                  lists: content.lists.items.length > 0 || content.lists.more > 0,
+                  moments: gMoments.length > 0,
+                };
+                const visible = visibleGroupAreas(chat.id, activity);
+                const hideArea = (area: GroupAreaKey) => setGroupAreaHidden(chat.id, area, true);
+                const sections: ReactNode[] = [];
+                for (const area of visible) {
+                  if (area === "events") {
+                    sections.push(
+                      <GroupAreaExtras key="events" title={t("kreis.areaEvents")} icon={<CalendarDays size={13} aria-hidden="true" />}
+                        rows={content.events.items.map((item) => <CircleEventRow key={item.key} item={item} onOpen={onOpenCalendar} />)}
+                        moreCount={content.events.more} onOpenMore={onOpenCalendar}
+                        addLabel={t("kreis.childAddEventShort")} addAria={t("kreis.groupAddEventAria", { name: chat.name })}
+                        onAdd={() => onCreateCircleEvent(memberDevices)} onHide={() => hideArea("events")} groupName={chat.name} />,
+                    );
+                  } else if (area === "tasks") {
+                    sections.push(
+                      <GroupAreaExtras key="tasks" title={t("kreis.areaTasks")} icon={<ListTodo size={13} aria-hidden="true" />}
+                        rows={content.tasks.items.map((item) => <CircleTaskRow key={item.key} item={item} onOpen={onOpenCalendar} />)}
+                        moreCount={content.tasks.more} onOpenMore={onOpenCalendar}
+                        addLabel={t("kreis.childAddTaskShort")} addAria={t("kreis.groupAddTaskAria", { name: chat.name })}
+                        onAdd={() => onCreateCircleTask(memberDevices)} onHide={() => hideArea("tasks")} groupName={chat.name} />,
+                    );
+                  } else if (area === "lists") {
+                    sections.push(
+                      <GroupAreaExtras key="lists" title={t("kreis.areaLists")} icon={<ListChecks size={13} aria-hidden="true" />}
+                        rows={content.lists.items.map((l) => <CircleListRow key={l.id} list={l} onOpen={onOpenCalendar} />)}
+                        moreCount={content.lists.more} onOpenMore={onOpenCalendar}
+                        addLabel={t("kreis.childAddListShort")} addAria={t("kreis.groupAddListAria", { name: chat.name })}
+                        onAdd={() => onCreateCircleList(memberDevices)} onHide={() => hideArea("lists")} groupName={chat.name} />,
+                    );
+                  } else if (area === "moments") {
+                    sections.push(
+                      <GroupMomentsSection key="moments" moments={gMoments} likesBlocked={snapshot.likesBlocked}
+                        onOpenMoment={(m) => setMomentView(m)} canShare={canCreateGroup} onShare={() => setComposeGroup(chat)}
+                        onHide={() => hideArea("moments")} groupName={chat.name} />,
+                    );
+                  }
+                }
+                sections.push(
+                  <button key="__manage" type="button" onClick={() => setAreaManagerGroup(chat)}
+                    aria-label={t("kreis.areaManageAria", { name: chat.name })}
+                    className="w-full border-t border-line px-3 py-2.5 flex items-center justify-center gap-1.5 min-h-[44px] text-xs font-medium text-fg-muted hover:text-accent hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+                    <Layers size={14} aria-hidden="true" /> {t("kreis.areaManage")}
+                  </button>,
+                );
                 return (
                   <GroupCard
                     key={chat.id}
@@ -716,38 +785,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                     onToggle={() => setGroupOpen((s) => ({ ...s, [chat.id]: !s[chat.id] }))}
                     onOpenChat={() => onOpenGroupChat(chat)}
                     onCall={(mediaType) => startGroupCallForGroup(chat, mediaType)}
-                    shared={
-                      <SharedRoundSection
-                        title={t("kreis.groupShared")}
-                        content={groupSharedById[chat.id] ?? { events: { items: [], more: 0 }, tasks: { items: [], more: 0 }, lists: { items: [], more: 0 }, total: 0 }}
-                        emptyText={t("kreis.groupSharedEmpty")}
-                        addEventLabel={t("kreis.childAddEventShort")}
-                        addEventAria={t("kreis.groupAddEventAria", { name: chat.name })}
-                        addTaskAria={t("kreis.groupAddTaskAria", { name: chat.name })}
-                        addListAria={t("kreis.groupAddListAria", { name: chat.name })}
-                        onOpenCalendar={onOpenCalendar}
-                        onAddEvent={() => onCreateCircleEvent(memberDevices)}
-                        onAddTask={() => onCreateCircleTask(memberDevices)}
-                        onAddList={() => onCreateCircleList(memberDevices)}
-                      />
-                    }
-                    moments={
-                      <div className="border-t border-line px-3 py-2.5 space-y-1.5">
-                        <h4 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-fg-muted">
-                          <Heart size={13} aria-hidden="true" /> {t("kreis.groupMoments")}
-                        </h4>
-                        {gMoments.length === 0 ? (
-                          <p className="text-xs text-fg-muted">{t("kreis.groupMomentsEmpty")}</p>
-                        ) : (
-                          <div className="grid grid-cols-2 gap-2">
-                            {gMoments.slice(0, 4).map((moment) => (
-                              <MomentTile key={moment.id} moment={moment} likesBlocked={snapshot.likesBlocked} onOpen={() => setMomentView(moment)} />
-                            ))}
-                          </div>
-                        )}
-                        {canCreateGroup && <DashedAddButton onClick={() => setComposeGroup(chat)} label={t("kreis.familyMomentsShare")} />}
-                      </div>
-                    }
+                    areas={<>{sections}</>}
                   />
                 );
               })}
@@ -1072,6 +1110,13 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             setCreateGroupOpen(false);
             onGroupCreated(groupId);
           }}
+        />
+      )}
+      {identity && areaManagerGroup && (
+        <GroupAreaManagerSheet
+          group={areaManagerGroup}
+          identity={identity}
+          onClose={() => setAreaManagerGroup(null)}
         />
       )}
     </div>
@@ -1579,6 +1624,157 @@ function SharedRoundSection({
   );
 }
 
+/**
+ * EIN eigenständig ein-/ausblendbarer Extras-Bereich einer Gruppe (Termine
+ * bzw. Aufgaben bzw. Listen). Standard-Shell + Kopf mit „ausblenden"-Knopf
+ * (persönlich, lokal) + vorgerenderte Zeilen + „mehr"-Zeile + Anlege-Chip.
+ */
+function GroupAreaExtras({ title, icon, rows, moreCount, onOpenMore, addLabel, addAria, onAdd, onHide, groupName }: {
+  title: string;
+  icon: ReactNode;
+  rows: ReactNode[];
+  moreCount: number;
+  onOpenMore: () => void;
+  addLabel: string;
+  addAria: string;
+  onAdd: () => void;
+  onHide: () => void;
+  groupName: string;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className="border-t border-line px-3 py-2.5 space-y-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <h4 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-fg-muted">
+          {icon} {title}
+        </h4>
+        <button
+          type="button"
+          onClick={onHide}
+          aria-label={t("kreis.areaHideAria", { area: title, name: groupName })}
+          className="shrink-0 -my-2.5 w-11 h-11 flex items-center justify-center rounded-lg text-fg-muted hover:text-fg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          <EyeOff size={14} aria-hidden="true" />
+        </button>
+      </div>
+      {rows.length > 0 && <div className="space-y-1">{rows}</div>}
+      {moreCount > 0 && (
+        <button
+          type="button"
+          onClick={onOpenMore}
+          className="w-full py-2 min-h-[44px] text-xs font-semibold text-accent text-start rounded-lg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          {t("kreis.childSharedMore", { count: moreCount })}
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={onAdd}
+        aria-label={addAria}
+        className="w-full min-h-[44px] px-2 rounded-xl border border-dashed border-line text-xs font-medium text-fg-muted hover:text-fg hover:bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+      >
+        + {addLabel}
+      </button>
+    </div>
+  );
+}
+
+/** Der Momente-Bereich einer Gruppe (eigenständig ausblendbar). */
+function GroupMomentsSection({ moments, likesBlocked, onOpenMoment, canShare, onShare, onHide, groupName }: {
+  moments: Moment[];
+  likesBlocked: boolean;
+  onOpenMoment: (m: Moment) => void;
+  canShare: boolean;
+  onShare: () => void;
+  onHide: () => void;
+  groupName: string;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className="border-t border-line px-3 py-2.5 space-y-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <h4 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-fg-muted">
+          <Heart size={13} aria-hidden="true" /> {t("kreis.groupMoments")}
+        </h4>
+        <button
+          type="button"
+          onClick={onHide}
+          aria-label={t("kreis.areaHideAria", { area: t("kreis.areaMoments"), name: groupName })}
+          className="shrink-0 -my-2.5 w-11 h-11 flex items-center justify-center rounded-lg text-fg-muted hover:text-fg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          <EyeOff size={14} aria-hidden="true" />
+        </button>
+      </div>
+      {moments.length === 0 ? (
+        <p className="text-xs text-fg-muted">{t("kreis.groupMomentsEmpty")}</p>
+      ) : (
+        <div className="grid grid-cols-2 gap-2">
+          {moments.slice(0, 4).map((moment) => (
+            <MomentTile key={moment.id} moment={moment} likesBlocked={likesBlocked} onOpen={() => onOpenMoment(moment)} />
+          ))}
+        </div>
+      )}
+      {canShare && <DashedAddButton onClick={onShare} label={t("kreis.familyMomentsShare")} />}
+    </div>
+  );
+}
+
+/**
+ * Bereichs-Verwaltung einer Gruppe (aus „Bereiche verwalten"): je Bereich
+ * ein-/ausschalten (geteilt) + einen von MIR ausgeblendeten Bereich wieder
+ * einblenden (persönlich). Nur die schon gebauten Bereiche erscheinen hier;
+ * die neuen (Pinnwand/Kosten/…) reihen sich ein, sobald sie gebaut sind.
+ */
+function GroupAreaManagerSheet({ group, identity, onClose }: {
+  group: PersistedChat;
+  identity: UserIdentity;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const [rev, setRev] = useState(0);
+  void rev;
+  const enabled = new Set(enabledGroupAreas(group.id));
+  const hidden = new Set(hiddenGroupAreas(group.id));
+  const areas: { key: GroupAreaKey; label: string; desc: string }[] = [
+    { key: "events", label: t("kreis.areaEvents"), desc: t("kreis.areaEventsDesc") },
+    { key: "tasks", label: t("kreis.areaTasks"), desc: t("kreis.areaTasksDesc") },
+    { key: "lists", label: t("kreis.areaLists"), desc: t("kreis.areaListsDesc") },
+    { key: "moments", label: t("kreis.areaMoments"), desc: t("kreis.areaMomentsDesc") },
+  ];
+  const toggle = (area: GroupAreaKey, on: boolean) => {
+    setGroupAreaEnabled(group.id, area, on, identity.deviceId);
+    // Einschalten hebt ein persönliches Ausblenden auf — „an" heißt sichtbar.
+    if (on) setGroupAreaHidden(group.id, area, false);
+    setRev((n) => n + 1);
+  };
+  const unhide = (area: GroupAreaKey) => { setGroupAreaHidden(group.id, area, false); setRev((n) => n + 1); };
+  return (
+    <AdaptiveSheet open onClose={onClose} size="md" ariaLabel={t("kreis.areaManageTitle") as string}>
+      <div className="p-4 space-y-3">
+        <DialogTitle className="text-base font-bold text-fg">{t("kreis.areaManageTitle")}</DialogTitle>
+        <p className="text-xs text-fg-muted">{t("kreis.areaManageHint")}</p>
+        <div className="space-y-2">
+          {areas.map((a) => (
+            <div key={a.key} className="rounded-xl bg-surface-2 border border-line px-3 py-1">
+              <SettingRow title={a.label} description={a.desc} checked={enabled.has(a.key)} onChange={(on) => toggle(a.key, on)} />
+              {hidden.has(a.key) && (
+                <button
+                  type="button"
+                  onClick={() => unhide(a.key)}
+                  className="mb-2 min-h-[44px] flex items-center gap-1.5 text-xs font-semibold text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-lg"
+                >
+                  {t("kreis.areaUnhide")}
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+        <Button variant="secondary" block onClick={onClose}>{t("kreis.areaDone")}</Button>
+      </div>
+    </AdaptiveSheet>
+  );
+}
+
 /** Verknüpftes Kind (echt): Name; Direkt-Chat (normaler 1:1-Chat) + Verwalten. */
 function RealChildCard({ child, onManage, onOpenChat, shared, money, moments }: { child: CachedLinkedChild; onManage: () => void; onOpenChat: () => void; shared?: ReactNode; money?: ReactNode; moments?: ReactNode }) {
   const { t } = useTranslation();
@@ -1678,14 +1874,14 @@ function InitialBubble({ name, tone, size = "md" }: { name: string; tone: string
 
 /** Reiche Gruppen-Karte: zuklappbar; oben Chat/Anruf/Video, darunter die
  *  gemeinsamen Termine/Aufgaben/Listen (shared) und die Momente (moments). */
-function GroupCard({ chat, isOpen, onToggle, onOpenChat, onCall, shared, moments }: {
+function GroupCard({ chat, isOpen, onToggle, onOpenChat, onCall, areas }: {
   chat: PersistedChat;
   isOpen: boolean;
   onToggle: () => void;
   onOpenChat: () => void;
   onCall: (mediaType: "audio" | "video") => void;
-  shared: ReactNode;
-  moments: ReactNode;
+  /** Die sichtbaren Bereiche dieser Gruppe (bereits geordnet + gefiltert). */
+  areas: ReactNode;
 }) {
   const { t } = useTranslation();
   const subtitle = chat.unreadCount > 0 ? t("kreis.groupUnread", { count: chat.unreadCount }) : (chat.lastMessage || undefined);
@@ -1727,8 +1923,7 @@ function GroupCard({ chat, isOpen, onToggle, onOpenChat, onCall, shared, moments
           <Video size={16} aria-hidden="true" />
         </button>
       </div>
-      {shared}
-      {moments}
+      {areas}
     </CollapsibleSection>
   );
 }

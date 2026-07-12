@@ -8,6 +8,16 @@ import { loadContacts } from "@/app/auth/contacts";
 import { resolveSenderDisplayName } from "@/app/lib/app-helpers";
 import { createGroup, type GroupMember } from "@/app/lib/menschen-group-members";
 import { savePersistedChat } from "@/app/lib/chats";
+import SettingRow from "./SettingRow";
+import { setGroupAreasEnabled, type GroupAreaKey } from "@/app/lib/group-areas";
+
+/** Die schon gebauten Bereiche, die man bei der Erstellung einschalten kann. */
+const CREATE_AREA_OPTIONS: { key: GroupAreaKey; label: string }[] = [
+  { key: "events", label: "kreis.areaEvents" },
+  { key: "tasks", label: "kreis.areaTasks" },
+  { key: "lists", label: "kreis.areaLists" },
+  { key: "moments", label: "kreis.areaMoments" },
+];
 
 /**
  * Gruppen-Anlege-Sheet (app-weit) — aus dem MenschenScreen extrahiert, damit
@@ -46,6 +56,8 @@ export default function NewGroupModal({
   const [name, setName] = useState("");
   const [picked, setPicked] = useState<Set<string>>(() => new Set());
   const [contacts, setContacts] = useState(() => loadGroupCandidates());
+  // Bereiche stehen standardmäßig AUS (Aras) — der Ersteller schaltet ein, was gebraucht wird.
+  const [areas, setAreas] = useState<Set<GroupAreaKey>>(() => new Set());
 
   useEffect(() => {
     if (open) {
@@ -55,6 +67,7 @@ export default function NewGroupModal({
       // Vorbelegung nur mit tatsächlich wählbaren Kontakten.
       const candidateIds = new Set(candidates.map((c) => c.deviceId));
       setPicked(new Set((initialMemberIds ?? []).filter((id) => candidateIds.has(id))));
+      setAreas(new Set());
     }
     // initialMemberIds bewusst nur beim Öffnen ausgewertet (Schnappschuss).
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -96,6 +109,8 @@ export default function NewGroupModal({
       sortKey: Date.now(),
       unreadCount: 0,
     });
+    // Bereiche der neuen Gruppe einschalten (geteilt; Fanout an Mitglieder folgt).
+    setGroupAreasEnabled(meta.id, Array.from(areas), identity.deviceId);
     onCreated(meta.id);
   };
 
@@ -160,6 +175,27 @@ export default function NewGroupModal({
           );
         })}
       </ul>
+      <div className="px-4 py-3 border-t border-gray-800">
+        <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider">{t("kreis.newGroup.areasLabel")}</p>
+        <p className="mt-1 text-xs text-gray-500">{t("kreis.newGroup.areasHint")}</p>
+        <div className="mt-2 space-y-1">
+          {CREATE_AREA_OPTIONS.map((a) => (
+            <SettingRow
+              key={a.key}
+              title={t(a.label)}
+              checked={areas.has(a.key)}
+              onChange={(on) =>
+                setAreas((prev) => {
+                  const next = new Set(prev);
+                  if (on) next.add(a.key);
+                  else next.delete(a.key);
+                  return next;
+                })
+              }
+            />
+          ))}
+        </div>
+      </div>
       <footer className="px-4 py-3 border-t border-gray-800 flex gap-2">
         <Button variant="secondary" onClick={onClose} className="flex-1">
           {t("common.cancel")}
