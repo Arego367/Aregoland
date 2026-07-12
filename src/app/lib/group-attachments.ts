@@ -1,0 +1,144 @@
+/**
+ * Gemeinsamer Anhang-Transport für Gruppen-Objekte (11.20) — Foto/Datei an
+ * einem Pinnwand-Eintrag (11.18) ODER einem Kosten-Beleg (11.21). EIN Weg, zwei
+ * Nutzer: der Anhang reist NUR P2P an die Gruppen-Mitglieder, in 14-KB-Chunks
+ * (wie Chat-Dateien/Momente-Medien), liegt lokal in IndexedDB (nicht in
+ * localStorage — sonst Quota), nie am Server — auch kein Index.
+ *
+ * Am Objekt hängt nur eine kleine Referenz (`attachmentId` + `mime`); der Blob
+ * selbst wandert getrennt. Fehlt der Blob beim Empfänger noch (Chunks unterwegs
+ * / offline), zeigt die UI einen Platzhalter, bis er da ist.
+ */
+
+const DB_NAME = "aregoland-attachments";
+const STORE = "blobs";
+const PENDING_PREFIX = "aregoland_attachment_pending_";
+const PENDING_CAP_PER_ROOM = 20;
+
+export const ATTACHMENT_EVENT = "aregoland-attachment-changed";
+
+export interface AttachmentBlob {
+  /** Komprimierte DataURL (Foto: JPEG; sonstige Datei: base64-DataURL). */
+  dataUrl: string;
+  mime: string;
+  /** Zuordnung zur Gruppe (für die Empfangs-Bindung). */
+  groupId: string;
+}
+
+function notify(): void {
+  if (typeof window === "undefined") return;
+  try { window.dispatchEvent(new Event(ATTACHMENT_EVENT)); } catch { /* noop */ }
+}
+
+// ── IndexedDB (Blob-Speicher) ────────────────────────────────────────────────
+
+let dbPromise: Promise<IDBDatabase> | null = null;
+
+function openDb(): Promise<IDBDatabase> {
+  if (dbPromise) return dbPromise;
+  dbPromise = new Promise((resolve, reject) => {
+    try {
+      const req = indexedDB.open(DB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE);
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    } catch (e) { reject(e); }
+  });
+  return dbPromise;
+}
+
+/** Blob speichern (put by attachmentId). */
+export async function putAttachment(id: string, blob: AttachmentBlob): Promise<void> {
+  try {
+    const db = await openDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE, "readwrite");
+      tx.objectStore(STORE).put(blob, id);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    notify();
+  } catch { /* Quota/IDB-Fehler: der Anhang fehlt dann, der Text bleibt */ }
+}
+
+/** Blob laden (null, wenn noch nicht da). */
+export async function getAttachment(id: string): Promise<AttachmentBlob | null> {
+  try {
+    const db = await openDb();
+    return await new Promise<AttachmentBlob | null>((resolve) => {
+      const tx = db.transaction(STORE, "readonly");
+      const req = tx.objectStore(STORE).get(id);
+      req.onsuccess = () => resolve((req.result as AttachmentBlob) ?? null);
+      req.onerror = () => resolve(null);
+    });
+  } catch { return null; }
+}
+
+export async function hasAttachment(id: string): Promise<boolean> {
+  return (await getAttachment(id)) !== null;
+}
+
+// ── Fanout ───────────────────────────────────────────────────────────────────
+
+/**
+ * Einen Anhang an die Gruppen-Mitglieder-Geräte fächern (der Outbox-Hook fängt
+ * das Event, chunkt + sendet je Gerät, offline → Pending + Weck-Ruf). Der Blob
+ * reist im Event mit (in-memory); offline wird er über die Id aus IndexedDB
+ * nachgelesen. Kein Server.
+ */
+export function announceAttachment(
+  attachmentId: string,
+  blob: AttachmentBlob,
+  recipientDeviceIds: string[],
+): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.dispatchEvent(new CustomEvent("aregoland-send-attachment", {
+      detail: { attachmentId, dataUrl: blob.dataUrl, mime: blob.mime, groupId: blob.groupId, recipientDeviceIds },
+    }));
+  } catch { /* noop */ }
+}
+
+export function newAttachmentId(): string {
+  const r = crypto.getRandomValues(new Uint8Array(10));
+  return `att-${Array.from(r, (b) => b.toString(16).padStart(2, "0")).join("")}`;
+}
+
+// ── Pending-Outbox (Mitglied offline) — nur die Id, Blob liegt in IndexedDB ──
+
+export function loadAttachmentPending(roomId: string): string[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(PENDING_PREFIX + roomId) ?? "[]");
+    return Array.isArray(raw) ? raw.filter((x) => typeof x === "string") : [];
+  } catch { return []; }
+}
+
+function writeAttachmentPending(roomId: string, ids: string[]): void {
+  try {
+    if (ids.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);
+    else localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(ids.slice(-PENDING_CAP_PER_ROOM)));
+  } catch { /* Quota */ }
+}
+
+export function addAttachmentPending(roomId: string, attachmentId: string): void {
+  const cur = loadAttachmentPending(roomId).filter((x) => x !== attachmentId);
+  writeAttachmentPending(roomId, [...cur, attachmentId]);
+}
+
+export function removeAttachmentPending(roomId: string, attachmentId: string): void {
+  writeAttachmentPending(roomId, loadAttachmentPending(roomId).filter((x) => x !== attachmentId));
+}
+
+export function listAttachmentPendingRooms(): string[] {
+  const rooms: string[] = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key && key.startsWith(PENDING_PREFIX)) rooms.push(key.slice(PENDING_PREFIX.length));
+    }
+  } catch { /* noop */ }
+  return rooms;
+}

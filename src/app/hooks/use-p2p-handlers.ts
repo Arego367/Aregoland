@@ -83,6 +83,7 @@ import { applyIncomingPocketMoneyConfig, applyPocketMoneyEntryFromPeer, applyPoc
 import { applyIncomingGroupAreaConfig, loadGroupAreasPending, removeGroupAreasPending } from "@/app/lib/group-areas";
 import { applyReceivedPinboardEntry, loadPinboardPending, removePinboardPending } from "@/app/lib/pinboard";
 import { applyReceivedBringList, isBringSenderMember, loadBringPending, removeBringPending } from "@/app/lib/bring-list";
+import { putAttachment, getAttachment, loadAttachmentPending, removeAttachmentPending } from "@/app/lib/group-attachments";
 import { isMyChild } from "@/app/lib/guardian-children";
 import { applyIncomingFamilyRound, getFamilyRound, loadFamilyRoundPending, removeFamilyRoundPending } from "@/app/lib/family-round";
 import { isChatMuted } from "@/app/lib/chat-mute";
@@ -450,7 +451,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           // Pinnwand-Einträge (11.18) — ebenso mitglieds-gebunden.
           .then(() => flushPendingPinboard(roomId))
           // „Wer bringt was"-Listen (11.19) — ebenso.
-          .then(() => flushPendingBring(roomId));
+          .then(() => flushPendingBring(roomId))
+          // Anhänge (11.20) — Blob aus IndexedDB nachreichen, chunked.
+          .then(() => flushPendingAttachments(roomId));
         flushPending(roomId);
         flushPendingCalendar(roomId);
         flushPendingRoomTasks(roomId);
@@ -635,6 +638,20 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         if (!me) return;
         const ok = await manager.sendPinboard(roomId, { _t: 'pinboard_post', senderDeviceId: me.deviceId, entry });
         if (ok) removePinboardPending(roomId, entry.id, entry.updatedAt);
+        else break;
+      }
+    }
+
+    // Anhänge (11.20) — je Peer-Room nachreichen: Id aus der Outbox, Blob aus IndexedDB.
+    async function flushPendingAttachments(roomId: string) {
+      const ids = loadAttachmentPending(roomId);
+      for (const attachmentId of ids) {
+        const me = loadIdentity();
+        if (!me) return;
+        const blob = await getAttachment(attachmentId);
+        if (!blob) { removeAttachmentPending(roomId, attachmentId); continue; } // Blob weg → nichts nachzureichen
+        const ok = await manager.sendAttachment(roomId, { attachmentId, dataUrl: blob.dataUrl, mime: blob.mime, groupId: blob.groupId, senderDeviceId: me.deviceId });
+        if (ok) removeAttachmentPending(roomId, attachmentId);
         else break;
       }
     }
@@ -1304,6 +1321,21 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (!peerId || !isSenderAccountBound(msg.senderDeviceId, peerId)) return;
       if (!isBringSenderMember(msg.list.groupId, msg.senderDeviceId)) return;
       applyReceivedBringList(msg.list);
+    });
+
+    // Anhang (11.20): reassemblierter Blob eines Mitglieds — Absender-Bindung
+    // (konto-gebunden zum Peer + Mitglied der Gruppe), dann in IndexedDB legen.
+    manager.onAttachment((roomId, info) => {
+      if (!info?.attachmentId || !info.groupId || !info.dataUrl) return;
+      const me = loadIdentity();
+      if (!me) return;
+      const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
+      if (!peerId || !isSenderAccountBound(info.senderDeviceId, peerId)) return;
+      const isMember = loadGroupMembers(info.groupId).some(
+        (m) => m.deviceId === info.senderDeviceId || isSenderAccountBound(m.deviceId, info.senderDeviceId),
+      );
+      if (!isMember) return;
+      void putAttachment(info.attachmentId, { dataUrl: info.dataUrl, mime: info.mime, groupId: info.groupId });
     });
 
     // Familien-Runde (11.15): kommt aus BEIDEN Richtungen und trägt je Seite,

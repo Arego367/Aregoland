@@ -9,6 +9,7 @@ import {
   EyeOff,
   X,
   Heart,
+  Image as ImageIcon,
   Layers,
   Link as LinkIcon,
   ListChecks,
@@ -80,6 +81,13 @@ import {
   announceBringList,
   type BringList,
 } from "@/app/lib/bring-list";
+import {
+  ATTACHMENT_EVENT,
+  getAttachment,
+  putAttachment,
+  announceAttachment,
+  newAttachmentId,
+} from "@/app/lib/group-attachments";
 import ChoicePills from "./ChoicePills";
 import Toggle from "./Toggle";
 import { isChildLocked } from "@/app/lib/child-lock";
@@ -261,6 +269,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     window.addEventListener(GROUP_AREAS_EVENT, refresh);
     window.addEventListener(PINBOARD_EVENT, refresh);
     window.addEventListener(BRING_EVENT, refresh);
+    window.addEventListener(ATTACHMENT_EVENT, refresh);
     return () => {
       window.removeEventListener("aregoland-contacts-changed", refresh);
       window.removeEventListener("aregoland-calendar-events-changed", refresh);
@@ -276,6 +285,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       window.removeEventListener(GROUP_AREAS_EVENT, refresh);
       window.removeEventListener(PINBOARD_EVENT, refresh);
       window.removeEventListener(BRING_EVENT, refresh);
+      window.removeEventListener(ATTACHMENT_EVENT, refresh);
     };
   }, []);
 
@@ -1787,6 +1797,27 @@ function GroupMomentsSection({ moments, likesBlocked, onOpenMoment, canShare, on
   );
 }
 
+/** Zeigt ein Pinnwand-Foto aus IndexedDB (async; Platzhalter, bis der Blob per P2P da ist). */
+function PinboardPhoto({ photoId }: { photoId: string }) {
+  const { t } = useTranslation();
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const load = () => { getAttachment(photoId).then((blob) => { if (alive) setUrl(blob?.dataUrl ?? null); }); };
+    load();
+    window.addEventListener(ATTACHMENT_EVENT, load);
+    return () => { alive = false; window.removeEventListener(ATTACHMENT_EVENT, load); };
+  }, [photoId]);
+  if (!url) {
+    return (
+      <div className="mt-1 h-20 rounded-lg bg-surface border border-line flex items-center justify-center text-[11px] text-fg-muted">
+        {t("kreis.pinboardPhotoLoading")}
+      </div>
+    );
+  }
+  return <img src={url} alt={t("kreis.pinboardPhotoAlt")} className="mt-1 max-h-56 w-auto rounded-lg border border-line object-contain" />;
+}
+
 /** Der Pinnwand-Bereich einer Gruppe (angepinnte Infos/Links, 11.18). */
 function GroupPinboardSection({ entries, myDeviceId, canAdd, onAdd, onRemove, onHide, groupName }: {
   entries: PinboardEntry[];
@@ -1830,6 +1861,7 @@ function GroupPinboardSection({ entries, myDeviceId, canAdd, onAdd, onRemove, on
                   <LinkIcon size={12} aria-hidden="true" /> {e.link}
                 </a>
               )}
+              {e.photoId && <PinboardPhoto photoId={e.photoId} />}
               <div className="mt-1 flex items-center justify-between gap-2">
                 <span className="text-[11px] text-fg-muted truncate">{e.authorName}</span>
                 {e.authorDeviceId === myDeviceId && (
@@ -1862,11 +1894,20 @@ function PinboardComposeSheet({ group, identity, memberDeviceIds, onClose }: {
   const { t } = useTranslation();
   const [text, setText] = useState("");
   const [link, setLink] = useState("");
-  const canSave = text.trim().length > 0 || link.trim().length > 0;
-  const save = () => {
+  const [photo, setPhoto] = useState<{ dataUrl: string; mime: string } | null>(null);
+  const canSave = text.trim().length > 0 || link.trim().length > 0 || photo !== null;
+  const save = async () => {
     if (!canSave) return;
-    const entry = addOwnPinboardEntry(group.id, { text, link }, { deviceId: identity.deviceId, name: identity.displayName });
+    let photoId: string | undefined;
+    let photoMime: string | undefined;
+    if (photo) {
+      photoId = newAttachmentId();
+      photoMime = photo.mime;
+      await putAttachment(photoId, { dataUrl: photo.dataUrl, mime: photo.mime, groupId: group.id });
+    }
+    const entry = addOwnPinboardEntry(group.id, { text, link, photoId, photoMime }, { deviceId: identity.deviceId, name: identity.displayName });
     announcePinboardEntry(entry, memberDeviceIds);
+    if (photoId && photo) announceAttachment(photoId, { dataUrl: photo.dataUrl, mime: photo.mime, groupId: group.id }, memberDeviceIds);
     onClose();
   };
   return (
@@ -1891,6 +1932,37 @@ function PinboardComposeSheet({ group, identity, memberDeviceIds, onClose }: {
           aria-label={t("kreis.pinboardLinkPlaceholder")}
           className="w-full px-3 py-2 text-sm bg-surface-2 border border-line rounded-xl text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         />
+        {photo ? (
+          <div className="flex items-center gap-2">
+            <img src={photo.dataUrl} alt={t("kreis.pinboardPhotoAlt")} className="h-16 w-16 rounded-lg border border-line object-cover" />
+            <button
+              type="button"
+              onClick={() => setPhoto(null)}
+              className="min-h-[44px] px-2 text-xs font-semibold text-fg-muted hover:text-danger transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-lg"
+            >
+              {t("kreis.pinboardPhotoRemove")}
+            </button>
+          </div>
+        ) : (
+          <label className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl border border-dashed border-line text-xs font-medium text-fg-muted hover:text-fg hover:bg-surface cursor-pointer transition-colors focus-within:ring-2 focus-within:ring-accent">
+            <ImageIcon size={14} aria-hidden="true" /> {t("kreis.pinboardPhotoAdd")}
+            <input
+              type="file"
+              accept="image/*"
+              className="sr-only"
+              aria-label={t("kreis.pinboardPhotoAdd")}
+              onChange={async (e) => {
+                const file = e.currentTarget.files?.[0];
+                e.currentTarget.value = "";
+                if (!file) return;
+                try {
+                  const dataUrl = await compressPhotoToDataUrl(file);
+                  setPhoto({ dataUrl, mime: "image/jpeg" });
+                } catch { /* Foto-Fehler ignorieren */ }
+              }}
+            />
+          </label>
+        )}
         <div className="flex gap-2">
           <Button variant="secondary" onClick={onClose} className="flex-1">{t("common.cancel")}</Button>
           <Button onClick={save} disabled={!canSave} className="flex-1">{t("kreis.pinboardAdd")}</Button>

@@ -694,6 +694,8 @@ export interface PinboardMessage {
     authorName: string;
     text?: string;
     link?: string;
+    photoId?: string;
+    photoMime?: string;
     order: number;
     createdAt: string;
     updatedAt: string;
@@ -716,6 +718,24 @@ export interface BringListMessage {
     deleted?: boolean;
     deletedAt?: string;
   };
+}
+
+/** Anhang-Kopf (11.20) — Metadaten + Chunk-Zahl; der Blob folgt in `attachment_chunk`. */
+export interface AttachmentStartMessage {
+  _t: 'attachment_start';
+  senderDeviceId: string;
+  attachmentId: string;
+  mime: string;
+  groupId: string;
+  totalChunks: number;
+}
+
+/** Ein Anhang-Chunk (11.20) — 14-KB-DataURL-Ausschnitt. */
+export interface AttachmentChunkMessage {
+  _t: 'attachment_chunk';
+  attachmentId: string;
+  idx: number;
+  data: string;
 }
 
 /** Ein Foto-Chunk eines Moments (Base64-DataURL-Ausschnitt, 14 KB). */
@@ -933,6 +953,8 @@ export class P2PManager {
   private momentCommentCb: ((roomId: string, msg: MomentCommentMessage) => void) | null = null;
   /** Reassembly-Puffer für Moment-Medien (Key `roomId|momentId`), analog fileBuffers. */
   private momentBuffers = new Map<string, { moment: MomentWire; totalChunks: number; chunks: string[]; received: number; mediaKind: 'photo' | 'video' }>();
+  private attachmentBuffers = new Map<string, { senderDeviceId: string; mime: string; groupId: string; totalChunks: number; chunks: string[]; received: number }>();
+  private attachmentCb: ((roomId: string, info: { senderDeviceId: string; attachmentId: string; mime: string; groupId: string; dataUrl: string }) => void) | null = null;
   private roomTaskUpsertCb: ((roomId: string, msg: RoomTaskUpsertMessage) => void) | null = null;
   private roomTaskRemoveCb: ((roomId: string, msg: RoomTaskRemoveMessage) => void) | null = null;
   private roomTaskCommentCb: ((roomId: string, msg: RoomTaskCommentMessage) => void) | null = null;
@@ -1157,6 +1179,7 @@ export class P2PManager {
   onGroupAreaConfig(cb: (roomId: string, msg: GroupAreaConfigMessage) => void) { this.groupAreaConfigCb = cb; }
   onPinboardPost(cb: (roomId: string, msg: PinboardMessage) => void) { this.pinboardCb = cb; }
   onBringList(cb: (roomId: string, msg: BringListMessage) => void) { this.bringListCb = cb; }
+  onAttachment(cb: (roomId: string, info: { senderDeviceId: string; attachmentId: string; mime: string; groupId: string; dataUrl: string }) => void) { this.attachmentCb = cb; }
   onPocketMoneyEntry(cb: (roomId: string, msg: PocketMoneyEntryMessage) => void) { this.pocketMoneyEntryCb = cb; }
   onPocketMoneyRequest(cb: (roomId: string, msg: PocketMoneyRequestMessage) => void) { this.pocketMoneyRequestCb = cb; }
   onFamilyRound(cb: (roomId: string, msg: FamilyRoundMessage) => void) { this.familyRoundCb = cb; }
@@ -1784,6 +1807,32 @@ export class P2PManager {
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'bring_list_post');
       c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
+  /** Sendet einen Anhang (11.20) chunked an ein Mitglieder-Gerät (Vorbild sendMoment). */
+  async sendAttachment(roomId: string, att: { attachmentId: string; dataUrl: string; mime: string; groupId: string; senderDeviceId: string }): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    try {
+      const CHUNK_SIZE = 14_000;
+      const media = att.dataUrl ?? '';
+      const totalChunks = media ? Math.ceil(media.length / CHUNK_SIZE) : 0;
+      if (totalChunks <= 0) return false;
+      const start: AttachmentStartMessage = { _t: 'attachment_start', senderDeviceId: att.senderDeviceId, attachmentId: att.attachmentId, mime: att.mime, groupId: att.groupId, totalChunks };
+      c.channel.send(await this.encryptForConn(c, JSON.stringify(start), 'attachment_start'));
+      for (let i = 0; i < totalChunks; i++) {
+        const data = media.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
+        const chunk: AttachmentChunkMessage = { _t: 'attachment_chunk', attachmentId: att.attachmentId, idx: i, data };
+        c.channel.send(await this.encryptForConn(c, JSON.stringify(chunk), 'attachment_chunk'));
+        if (c.channel.bufferedAmount > 64_000) {
+          await new Promise<void>((resolve) => {
+            const check = () => { if (!c.channel || c.channel.bufferedAmount < 16_000) resolve(); else setTimeout(check, 10); };
+            check();
+          });
+        }
+      }
       return true;
     } catch { return false; }
   }
@@ -3080,6 +3129,35 @@ export class P2PManager {
                     c.roomId,
                     buf.mediaKind === 'video' ? { ...buf.moment, video: media } : { ...buf.moment, photo: media },
                   );
+                }
+              }
+            }
+          } catch { /* ignorieren */ }
+        } else if (msg.t === 'attachment_start') {
+          try {
+            const start = JSON.parse(text) as AttachmentStartMessage;
+            if (start._t === 'attachment_start' && start.attachmentId && start.totalChunks > 0) {
+              this.attachmentBuffers.set(`${c.roomId}|${start.attachmentId}`, {
+                senderDeviceId: start.senderDeviceId, mime: start.mime, groupId: start.groupId,
+                totalChunks: start.totalChunks, chunks: new Array(start.totalChunks).fill(''), received: 0,
+              });
+            }
+          } catch { /* ignorieren */ }
+        } else if (msg.t === 'attachment_chunk') {
+          try {
+            const chunk = JSON.parse(text) as AttachmentChunkMessage;
+            if (chunk._t === 'attachment_chunk') {
+              const key = `${c.roomId}|${chunk.attachmentId}`;
+              const buf = this.attachmentBuffers.get(key);
+              if (buf && chunk.idx >= 0 && chunk.idx < buf.totalChunks && buf.chunks[chunk.idx] === '') {
+                buf.chunks[chunk.idx] = chunk.data;
+                buf.received += 1;
+                if (buf.received >= buf.totalChunks) {
+                  this.attachmentBuffers.delete(key);
+                  this.attachmentCb?.(c.roomId, {
+                    senderDeviceId: buf.senderDeviceId, attachmentId: chunk.attachmentId,
+                    mime: buf.mime, groupId: buf.groupId, dataUrl: buf.chunks.join(''),
+                  });
                 }
               }
             }

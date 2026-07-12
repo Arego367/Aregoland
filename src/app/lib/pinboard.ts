@@ -18,6 +18,9 @@ export interface PinboardEntry {
   authorName: string;
   text?: string;
   link?: string;
+  /** Foto-Anhang (11.20): Referenz auf den Blob in IndexedDB; der Blob reist getrennt. */
+  photoId?: string;
+  photoMime?: string;
   /** Anheft-/Sortier-Reihenfolge (größer = weiter oben). */
   order: number;
   createdAt: string;
@@ -71,7 +74,7 @@ export function pinboardCount(groupId: string): number {
 /** Neuen Eintrag anlegen (liefert die Wire-Form für den Fanout). */
 export function addOwnPinboardEntry(
   groupId: string,
-  input: { text?: string; link?: string },
+  input: { text?: string; link?: string; photoId?: string; photoMime?: string },
   me: { deviceId: string; name: string },
 ): PinboardEntry {
   const now = new Date().toISOString();
@@ -84,6 +87,8 @@ export function addOwnPinboardEntry(
     authorName: me.name,
     text: input.text?.trim() || undefined,
     link: input.link?.trim() || undefined,
+    photoId: input.photoId,
+    photoMime: input.photoMime,
     order: topOrder + 1,
     createdAt: now,
     updatedAt: now,
