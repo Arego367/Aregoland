@@ -710,7 +710,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 )}
               </div>
             </CollapsibleSection>
-          ) : (
+          ) : snapshot.children.length > 0 ? (
             <CollapsibleSection
               variant="card"
               title={t("kreis.childrenTitle")}
@@ -720,11 +720,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               onToggle={() => setKinderOpen((v) => !v)}
             >
               <div className="p-4 space-y-3">
-                {snapshot.children.length === 0 ? (
-                  <p className="text-xs text-fg-muted">{t("kreis.childrenEmpty")}</p>
-                ) : (
-                  <>
-                    <div className="space-y-2">
+                <div className="space-y-2">
                       {snapshot.children.map((child) => (
                         <RealChildCard
                           key={child.childId}
@@ -777,12 +773,10 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                           }
                         />
                       ))}
-                    </div>
-                      </>
-                )}
+                </div>
               </div>
             </CollapsibleSection>
-          )}
+          ) : null}
         </div>
       </div>
 
