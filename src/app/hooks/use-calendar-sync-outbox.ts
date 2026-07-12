@@ -675,10 +675,10 @@ export function useCalendarSyncOutbox(opts: {
 
     // Bereichs-Einschalt-Stand (11.17): geteilt an alle Gruppen-Mitglieder-Geräte.
     const onSendGroupAreas = async (e: Event) => {
-      const detail = (e as CustomEvent<{ config: GroupAreaConfig; targetDeviceIds: string[] }>).detail;
-      if (!detail?.config || !Array.isArray(detail.targetDeviceIds)) return;
+      const detail = (e as CustomEvent<{ config: GroupAreaConfig; recipientDeviceIds: string[] }>).detail;
+      if (!detail?.config || !Array.isArray(detail.recipientDeviceIds)) return;
       const msg: GroupAreaConfigMessage = { _t: 'group_areas', senderDeviceId: myDeviceId, config: detail.config };
-      for (const target of detail.targetDeviceIds) {
+      for (const target of detail.recipientDeviceIds) {
         if (!target || target === myDeviceId) continue;
         const roomId = deriveRoomId(myDeviceId, target);
         manager.connect(roomId);
@@ -692,10 +692,10 @@ export function useCalendarSyncOutbox(opts: {
 
     // Pinnwand-Eintrag (11.18): P2P an alle Gruppen-Mitglieder-Geräte.
     const onSendPinboard = async (e: Event) => {
-      const detail = (e as CustomEvent<{ entry: PinboardEntry; targetDeviceIds: string[] }>).detail;
-      if (!detail?.entry || !Array.isArray(detail.targetDeviceIds)) return;
+      const detail = (e as CustomEvent<{ entry: PinboardEntry; recipientDeviceIds: string[] }>).detail;
+      if (!detail?.entry || !Array.isArray(detail.recipientDeviceIds)) return;
       const msg: PinboardMessage = { _t: 'pinboard_post', senderDeviceId: myDeviceId, entry: detail.entry };
-      for (const target of detail.targetDeviceIds) {
+      for (const target of detail.recipientDeviceIds) {
         if (!target || target === myDeviceId) continue;
         const roomId = deriveRoomId(myDeviceId, target);
         manager.connect(roomId);
@@ -709,10 +709,10 @@ export function useCalendarSyncOutbox(opts: {
 
     // „Wer bringt was"-Liste (11.19): P2P an alle Gruppen-Mitglieder-Geräte.
     const onSendBringList = async (e: Event) => {
-      const detail = (e as CustomEvent<{ list: BringList; targetDeviceIds: string[] }>).detail;
-      if (!detail?.list || !Array.isArray(detail.targetDeviceIds)) return;
+      const detail = (e as CustomEvent<{ list: BringList; recipientDeviceIds: string[] }>).detail;
+      if (!detail?.list || !Array.isArray(detail.recipientDeviceIds)) return;
       const msg: BringListMessage = { _t: 'bring_list_post', senderDeviceId: myDeviceId, list: detail.list };
-      for (const target of detail.targetDeviceIds) {
+      for (const target of detail.recipientDeviceIds) {
         if (!target || target === myDeviceId) continue;
         const roomId = deriveRoomId(myDeviceId, target);
         manager.connect(roomId);

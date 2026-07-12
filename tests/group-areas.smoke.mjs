@@ -42,6 +42,7 @@ const {
   loadGroupAreasPending,
   addGroupAreasPending,
   removeGroupAreasPending,
+  announceGroupAreaConfig,
   initGroupAreasSync,
 } = await import("../src/app/lib/group-areas.ts");
 
@@ -107,6 +108,14 @@ ok(loadGroupAreasPending(room).length === 1, "Pending: pro Gruppe nur eine Fassu
 ok(loadGroupAreasPending(room)[0].updatedAt === "t2", "Pending: neueste behalten");
 removeGroupAreasPending(room, G, "t2");
 ok(loadGroupAreasPending(room).length === 0, "Pending: entfernt");
+
+// 11. Fanout-Event-Vertrag: announce feuert mit `recipientDeviceIds` (Regression 757ad —
+//     der Outbox-Handler liest genau diesen Schlüssel; ein Mismatch verschluckte den Fanout).
+let firedGA = null;
+addEventListener("aregoland-send-group-areas", (e) => { firedGA = e.detail; });
+announceGroupAreaConfig({ groupId: G, enabled: ["events"], updatedAt: "z", setBy: "me1" }, ["dev2"]);
+ok(firedGA && Array.isArray(firedGA.recipientDeviceIds) && firedGA.recipientDeviceIds[0] === "dev2", "announce feuert mit recipientDeviceIds");
+ok(firedGA && firedGA.config && firedGA.config.groupId === G, "announce trägt die config");
 
 console.log(`${pass} ok, ${fail} fail`);
 process.exit(fail ? 1 : 0);

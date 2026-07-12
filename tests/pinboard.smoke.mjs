@@ -36,6 +36,7 @@ const {
   loadPinboardPending,
   addPinboardPending,
   removePinboardPending,
+  announcePinboardEntry,
 } = await import("../src/app/lib/pinboard.ts");
 
 let pass = 0, fail = 0;
@@ -78,6 +79,13 @@ ok(loadPinboardPending(room).length === 1, "Pending: pro Id nur eine Fassung");
 ok(loadPinboardPending(room)[0].updatedAt === "t2", "Pending: neueste behalten");
 removePinboardPending(room, "p1", "t2");
 ok(loadPinboardPending(room).length === 0, "Pending: entfernt");
+
+// Fanout-Event-Vertrag: announce feuert mit `recipientDeviceIds` (Regression 757ad).
+let firedPB = null;
+addEventListener("aregoland-send-pinboard", (e) => { firedPB = e.detail; });
+announcePinboardEntry({ id: "px", groupId: G, authorDeviceId: "me1", authorName: "Ich", order: 1, createdAt: "t", updatedAt: "t" }, ["dev2"]);
+ok(firedPB && Array.isArray(firedPB.recipientDeviceIds) && firedPB.recipientDeviceIds[0] === "dev2", "announce feuert mit recipientDeviceIds");
+ok(firedPB && firedPB.entry && firedPB.entry.id === "px", "announce trägt den Eintrag");
 
 console.log(`${pass} ok, ${fail} fail`);
 process.exit(fail ? 1 : 0);

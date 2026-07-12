@@ -13,6 +13,7 @@ import { findContactByDevice } from "@/app/lib/contact-device-rosters";
 import { getSharedContactProfile } from "@/app/lib/shared-contact-profiles";
 import { loadPersistedChats } from "@/app/lib/chats";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
+import { loadIdentity, loadAlId } from "@/app/auth/identity";
 import i18n from "@/i18n/i18n";
 import { defaultPushEnabled } from "@/app/lib/notif-settings";
 
@@ -71,6 +72,31 @@ export function resolveSenderDisplayName(deviceId: string): string {
   // Menschen-Liste / im Verwalter-Posteingang erscheinen. Existiert nirgends ein
   // Name und keine AL-ID, zeigen wir den Platzhalter „Unbekannt".
   return i18n.t("menschen.unknownLabel");
+}
+
+/**
+ * Der EIGENE aktuelle Anzeigename — frisch aus dem Identity-Blob (`loadIdentity`),
+ * NICHT der evtl. veraltete React-Prop `identity.displayName` (der bleibt bei
+ * namenloser Konto-Erstellung auf der rohen Geräte-ID stehen und wird bei einem
+ * Profil-Namens-Update in der laufenden Session nicht mitgezogen — 757ae). Fällt
+ * der Name auf die Geräte-ID zurück, nimm die AL-ID, sonst „Unbekannt".
+ */
+export function ownDisplayName(): string {
+  const name = loadIdentity()?.displayName?.trim();
+  if (name && !isDeviceId(name)) return name;
+  const alId = loadAlId();
+  if (alId) return alId;
+  return i18n.t("menschen.unknownLabel");
+}
+
+/**
+ * Anzeigename eines Gruppen-Mitglieds fürs Rendern: das eigene Gerät über
+ * {@link ownDisplayName} (der Resolver kennt den eigenen Namen nicht), alle
+ * anderen über {@link resolveSenderDisplayName}. NIE die rohe Geräte-ID.
+ */
+export function resolveMemberName(deviceId: string, myDeviceId: string): string {
+  if (deviceId && deviceId === myDeviceId) return ownDisplayName();
+  return resolveSenderDisplayName(deviceId);
 }
 
 /**

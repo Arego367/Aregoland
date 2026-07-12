@@ -38,6 +38,7 @@ const {
   loadBringPending,
   addBringPending,
   removeBringPending,
+  announceBringList,
 } = await import("../src/app/lib/bring-list.ts");
 
 let pass = 0, fail = 0;
@@ -97,6 +98,13 @@ addBringPending(room, { ...stored, title: "neu" });
 ok(loadBringPending(room).length === 1, "Pending: pro Id nur eine Fassung");
 removeBringPending(room, stored.id);
 ok(loadBringPending(room).length === 0, "Pending: entfernt");
+
+// Fanout-Event-Vertrag: announce feuert mit `recipientDeviceIds` (Regression 757ad).
+let firedBL = null;
+addEventListener("aregoland-send-bring-list", (e) => { firedBL = e.detail; });
+announceBringList(stored, ["dev2"]);
+ok(firedBL && Array.isArray(firedBL.recipientDeviceIds) && firedBL.recipientDeviceIds[0] === "dev2", "announce feuert mit recipientDeviceIds");
+ok(firedBL && firedBL.list && firedBL.list.id === stored.id, "announce trägt die Liste");
 
 console.log(`${pass} ok, ${fail} fail`);
 process.exit(fail ? 1 : 0);

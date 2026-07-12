@@ -94,7 +94,7 @@ import Toggle from "./Toggle";
 import { isChildLocked } from "@/app/lib/child-lock";
 import { getVerwalter, isChildAccount, type UserIdentity } from "@/app/auth/identity";
 import { loadLinkedChildren, type CachedLinkedChild } from "@/app/lib/guardian-children";
-import { resolveSenderDisplayName } from "@/app/lib/app-helpers";
+import { resolveSenderDisplayName, ownDisplayName, resolveMemberName } from "@/app/lib/app-helpers";
 import { loadCalendarEvents } from "@/app/lib/calendar-events-store";
 import { loadInvitations } from "@/app/lib/calendar-invitations";
 import { expandRecurrence } from "@/app/lib/rrule";
@@ -826,7 +826,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   } else if (area === "bring") {
                     sections.push(
                       <GroupBringSection key="bring" lists={loadBringLists(chat.id)}
-                        myDeviceId={identity?.deviceId ?? ""} myName={identity?.displayName ?? ""}
+                        myDeviceId={identity?.deviceId ?? ""} myName={ownDisplayName()}
                         canAdd={canCreateGroup} onCreate={() => setComposeBring(chat)} onAnnounce={announceBring}
                         onHide={() => hideArea("bring")} groupName={chat.name} />,
                     );
@@ -1873,7 +1873,7 @@ function GroupPinboardSection({ entries, myDeviceId, canAdd, onAdd, onRemove, on
               )}
               {e.photoId && <PinboardPhoto photoId={e.photoId} />}
               <div className="mt-1 flex items-center justify-between gap-2">
-                <span className="text-[11px] text-fg-muted truncate">{e.authorName}</span>
+                <span className="text-[11px] text-fg-muted truncate">{resolveMemberName(e.authorDeviceId, myDeviceId)}</span>
                 {e.authorDeviceId === myDeviceId && (
                   <button
                     type="button"
@@ -1915,7 +1915,7 @@ function PinboardComposeSheet({ group, identity, memberDeviceIds, onClose }: {
       photoMime = photo.mime;
       await putAttachment(photoId, { dataUrl: photo.dataUrl, mime: photo.mime, groupId: group.id });
     }
-    const entry = addOwnPinboardEntry(group.id, { text, link, photoId, photoMime }, { deviceId: identity.deviceId, name: identity.displayName });
+    const entry = addOwnPinboardEntry(group.id, { text, link, photoId, photoMime }, { deviceId: identity.deviceId, name: ownDisplayName() });
     announcePinboardEntry(entry, memberDeviceIds);
     if (photoId && photo) announceAttachment(photoId, { dataUrl: photo.dataUrl, mime: photo.mime, groupId: group.id }, memberDeviceIds);
     onClose();
@@ -2023,7 +2023,9 @@ function BringListCard({ list, myDeviceId, myName, onAnnounce }: {
             <li key={it.id} className="flex items-center gap-2 min-h-[44px]">
               <span className="flex-1 min-w-0 text-sm text-fg">
                 <span className="truncate">{it.label}</span>
-                {claimed && <span className="text-xs text-fg-muted"> · {it.claimedByName}</span>}
+                {claimed && it.claimedByDeviceId && (
+                  <span className="text-xs text-fg-muted"> · {resolveMemberName(it.claimedByDeviceId, myDeviceId)}</span>
+                )}
               </span>
               {!claimed ? (
                 <button
@@ -2042,7 +2044,7 @@ function BringListCard({ list, myDeviceId, myName, onAnnounce }: {
                   {t("kreis.bringRelease")}
                 </button>
               ) : (
-                <Check size={16} className="shrink-0 text-accent" aria-label={t("kreis.bringClaimedAria", { name: it.claimedByName ?? "" })} />
+                <Check size={16} className="shrink-0 text-accent" aria-label={t("kreis.bringClaimedAria", { name: it.claimedByDeviceId ? resolveMemberName(it.claimedByDeviceId, myDeviceId) : "" })} />
               )}
               {isOwner && (
                 <button
