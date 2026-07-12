@@ -1,0 +1,142 @@
+// Smoke-Test für Abstimmungen (src/app/lib/poll.ts, 11.21).
+//
+// Abgesichert (lokale Kern-Logik):
+//   • createPoll: Felder, Optionen getrimmt, Mehrfachwahl, Frist.
+//   • castVote: Einzelwahl (genau eine), Umschalten, Zurückziehen; Mehrfachwahl.
+//   • Auswertung: optionVoteCount, pollVoterCount, optionVoterNames, myPollChoice.
+//   • isPollClosed: abgelaufene Frist sperrt das Abstimmen.
+//   • removePoll: deleted-Marke, fällt aus der Liste.
+//   • applyReceivedPoll: kaputte Eingabe → false; Meta-LWW; Stimmen pro Wähler
+//     union + LWW.
+//   • Pending-Outbox: pro Abstimmung nur neueste Fassung.
+//   • Fanout-Event-Vertrag: announce feuert mit `recipientDeviceIds` (Regr. 757ad).
+//
+// Läuft als:  npx tsx tests/poll.smoke.mjs
+
+const store = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => store.set(k, String(v)),
+  removeItem: (k) => store.delete(k),
+  clear: () => store.clear(),
+  key: (i) => Array.from(store.keys())[i] ?? null,
+  get length() { return store.size; },
+};
+globalThis.window = globalThis;
+globalThis.location = { protocol: "https:", host: "localhost", hostname: "localhost", href: "https://localhost/", origin: "https://localhost" };
+const listeners = new Map();
+globalThis.addEventListener = (t, fn) => { if (!listeners.has(t)) listeners.set(t, new Set()); listeners.get(t).add(fn); };
+globalThis.removeEventListener = (t, fn) => { listeners.get(t)?.delete(fn); };
+globalThis.dispatchEvent = (ev) => { for (const fn of listeners.get(ev.type) ?? []) fn(ev); return true; };
+
+const {
+  createPoll,
+  loadPolls,
+  pollCount,
+  castVote,
+  removePoll,
+  isPollClosed,
+  optionVoteCount,
+  pollVoterCount,
+  optionVoterNames,
+  myPollChoice,
+  applyReceivedPoll,
+  loadPollPending,
+  addPollPending,
+  removePollPending,
+  announcePoll,
+} = await import("../src/app/lib/poll.ts");
+
+let pass = 0, fail = 0;
+const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.error("FAIL:", msg); } };
+
+const G = "g1";
+const me = { deviceId: "me1", name: "Ich" };
+const other = { deviceId: "them2", name: "Du" };
+
+// 1. Anlegen
+const p1 = createPoll(G, { question: "Wann?", options: ["Sa", " So ", "  "], multi: false }, me);
+ok(p1.question === "Wann?" && p1.groupId === G, "create: Frage/Gruppe");
+ok(p1.options.length === 2 && p1.options[1].label === "So", "create: leere Option raus, getrimmt");
+ok(p1.multi === false && p1.createdBy === "me1", "create: Einzelwahl + Ersteller");
+ok(pollCount(G) === 1, "count 1");
+
+const [sa, so] = p1.options.map((o) => o.id);
+
+// 2. Einzelwahl: genau eine
+castVote(p1.id, [sa], me);
+ok(myPollChoice(loadPolls(G)[0], "me1").join() === sa, "einzelwahl: Sa gewählt");
+castVote(p1.id, [so], me);
+let cur = loadPolls(G)[0];
+ok(myPollChoice(cur, "me1").join() === so, "einzelwahl: auf So umgeschaltet");
+ok(optionVoteCount(cur, sa) === 0 && optionVoteCount(cur, so) === 1, "einzelwahl: alte Stimme weg");
+castVote(p1.id, [], me); // leere Wahl = Stimme zurückziehen (Retract-Kontrakt der Lib)
+cur = loadPolls(G)[0];
+ok(myPollChoice(cur, "me1").length === 0, "einzelwahl: leere Wahl → Stimme zurückgezogen");
+
+// 3. Mehrfachwahl
+const p2 = createPoll(G, { question: "Was?", options: ["A", "B", "C"], multi: true }, me);
+const [a, b] = p2.options.map((o) => o.id);
+castVote(p2.id, [a, b], me);
+cur = loadPolls(G).find((p) => p.id === p2.id);
+ok(myPollChoice(cur, "me1").length === 2, "mehrfachwahl: zwei Optionen");
+ok(optionVoteCount(cur, a) === 1 && optionVoteCount(cur, b) === 1, "mehrfachwahl: beide zählen");
+
+// 4. Frist
+const closed = createPoll(G, { question: "Zu?", options: ["x", "y"], multi: false, deadline: "2000-01-01T23:59" }, me);
+ok(isPollClosed(closed) === true, "abgelaufene Frist → geschlossen");
+const before = optionVoteCount(loadPolls(G).find((p) => p.id === closed.id), closed.options[0].id);
+castVote(closed.id, [closed.options[0].id], me);
+const after = optionVoteCount(loadPolls(G).find((p) => p.id === closed.id), closed.options[0].id);
+ok(before === 0 && after === 0, "geschlossene Abstimmung nimmt keine Stimme an");
+const open = createPoll(G, { question: "Auf?", options: ["x", "y"], multi: false, deadline: "2999-01-01T23:59" }, me);
+ok(isPollClosed(open) === false, "künftige Frist → offen");
+
+// 5. Löschen
+const before5 = pollCount(G);
+removePoll(open.id);
+ok(pollCount(G) === before5 - 1, "remove → zählt nicht mehr");
+ok(!loadPolls(G).some((p) => p.id === open.id), "gelöschte fällt aus der Liste");
+
+// 6. Empfang: kaputt
+ok(applyReceivedPoll(null) === false, "receive null → false");
+ok(applyReceivedPoll({ id: 1 }) === false, "receive kaputte Struktur → false");
+
+// 7. Empfang: Stimmen-Union pro Wähler (LWW)
+const remoteVote = {
+  ...p2,
+  votes: [
+    { voterDeviceId: "me1", voterName: "Ich", optionIds: [a, b], updatedAt: "2020-01-01T00:00:00.000Z" }, // älter → verworfen
+    { voterDeviceId: "them2", voterName: "Du", optionIds: [a], updatedAt: "2999-01-01T00:00:00.000Z" },
+  ],
+};
+applyReceivedPoll(remoteVote);
+cur = loadPolls(G).find((p) => p.id === p2.id);
+ok(optionVoteCount(cur, a) === 2, "empfang: fremde Stimme union (me + them auf A)");
+ok(myPollChoice(cur, "me1").length === 2, "empfang: eigene neuere Stimme bleibt (LWW verwirft alte Fremd-Fassung)");
+ok(optionVoterNames(cur, a).sort().join() === ["Du", "Ich"].join(), "voter-Namen je Option");
+ok(pollVoterCount(cur) === 2, "pollVoterCount = 2 Wähler");
+
+// 8. Empfang: neue Abstimmung von einem Peer
+const fresh = createPoll("gx", { question: "Neu?", options: ["1", "2"], multi: false }, other);
+store.delete("aregoland_polls"); // lokal leeren, dann als Empfang einspielen
+ok(applyReceivedPoll(fresh) === true, "empfang: neue Abstimmung übernommen");
+ok(loadPolls("gx").length === 1, "empfang: liegt in ihrer Gruppe");
+
+// 9. Pending-Outbox
+const room = "me:peer";
+addPollPending(room, p1);
+addPollPending(room, { ...p1, updatedAt: "later" });
+ok(loadPollPending(room).length === 1, "Pending: pro Id nur eine Fassung");
+removePollPending(room, p1.id);
+ok(loadPollPending(room).length === 0, "Pending: entfernt");
+
+// 10. Fanout-Event-Vertrag: announce feuert mit `recipientDeviceIds` (Regression 757ad).
+let fired = null;
+addEventListener("aregoland-send-poll", (e) => { fired = e.detail; });
+announcePoll(p1, ["dev2"]);
+ok(fired && Array.isArray(fired.recipientDeviceIds) && fired.recipientDeviceIds[0] === "dev2", "announce feuert mit recipientDeviceIds");
+ok(fired && fired.poll && fired.poll.id === p1.id, "announce trägt die Abstimmung");
+
+console.log(`${pass} ok, ${fail} fail`);
+process.exit(fail ? 1 : 0);

@@ -746,6 +746,26 @@ export interface BringListMessage {
   };
 }
 
+/** Eine Abstimmung (11.21) — Meta per LWW, Stimmen pro Wähler per LWW (Union). */
+export interface PollMessage {
+  _t: 'poll_post';
+  senderDeviceId: string;
+  poll: {
+    id: string;
+    groupId: string;
+    question: string;
+    options: { id: string; label: string }[];
+    multi: boolean;
+    deadline?: string;
+    votes: { voterDeviceId: string; voterName: string; optionIds: string[]; updatedAt: string }[];
+    createdBy: string;
+    createdAt: string;
+    updatedAt: string;
+    deleted?: boolean;
+    deletedAt?: string;
+  };
+}
+
 /** Anhang-Kopf (11.20) — Metadaten + Chunk-Zahl; der Blob folgt in `attachment_chunk`. */
 export interface AttachmentStartMessage {
   _t: 'attachment_start';
@@ -973,6 +993,7 @@ export class P2PManager {
   private groupAreaConfigCb: ((roomId: string, msg: GroupAreaConfigMessage) => void) | null = null;
   private pinboardCb: ((roomId: string, msg: PinboardMessage) => void) | null = null;
   private bringListCb: ((roomId: string, msg: BringListMessage) => void) | null = null;
+  private pollCb: ((roomId: string, msg: PollMessage) => void) | null = null;
   private pocketMoneyEntryCb: ((roomId: string, msg: PocketMoneyEntryMessage) => void) | null = null;
   private pocketMoneyRequestCb: ((roomId: string, msg: PocketMoneyRequestMessage) => void) | null = null;
   private familyRoundCb: ((roomId: string, msg: FamilyRoundMessage) => void) | null = null;
@@ -1206,6 +1227,7 @@ export class P2PManager {
   onGroupAreaConfig(cb: (roomId: string, msg: GroupAreaConfigMessage) => void) { this.groupAreaConfigCb = cb; }
   onPinboardPost(cb: (roomId: string, msg: PinboardMessage) => void) { this.pinboardCb = cb; }
   onBringList(cb: (roomId: string, msg: BringListMessage) => void) { this.bringListCb = cb; }
+  onPoll(cb: (roomId: string, msg: PollMessage) => void) { this.pollCb = cb; }
   onAttachment(cb: (roomId: string, info: { senderDeviceId: string; attachmentId: string; mime: string; groupId: string; dataUrl: string }) => void) { this.attachmentCb = cb; }
   onPocketMoneyEntry(cb: (roomId: string, msg: PocketMoneyEntryMessage) => void) { this.pocketMoneyEntryCb = cb; }
   onPocketMoneyRequest(cb: (roomId: string, msg: PocketMoneyRequestMessage) => void) { this.pocketMoneyRequestCb = cb; }
@@ -1834,6 +1856,17 @@ export class P2PManager {
     if (!this.isEncryptionReady(c)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'bring_list_post');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
+  /** Sendet eine Abstimmung (11.21) an ein Mitglieder-Gerät. */
+  async sendPoll(roomId: string, msg: PollMessage): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'poll_post');
       c.channel.send(encrypted);
       return true;
     } catch { return false; }
@@ -3250,6 +3283,11 @@ export class P2PManager {
           try {
             const bl = JSON.parse(text) as BringListMessage;
             if (bl._t === 'bring_list_post') this.bringListCb?.(c.roomId, bl);
+          } catch { /* ignorieren */ }
+        } else if (msg.t === 'poll_post') {
+          try {
+            const pl = JSON.parse(text) as PollMessage;
+            if (pl._t === 'poll_post') this.pollCb?.(c.roomId, pl);
           } catch { /* ignorieren */ }
         } else if (msg.t === 'pocket_money_entry') {
           try {

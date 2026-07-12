@@ -83,6 +83,7 @@ import { applyIncomingPocketMoneyConfig, applyPocketMoneyEntryFromPeer, applyPoc
 import { applyIncomingGroupAreaConfig, loadGroupAreasPending, removeGroupAreasPending } from "@/app/lib/group-areas";
 import { applyReceivedPinboardEntry, loadPinboardPending, removePinboardPending } from "@/app/lib/pinboard";
 import { applyReceivedBringList, isBringSenderMember, loadBringPending, removeBringPending } from "@/app/lib/bring-list";
+import { applyReceivedPoll, isPollSenderMember, loadPollPending, removePollPending } from "@/app/lib/poll";
 import { putAttachment, getAttachment, loadAttachmentPending, removeAttachmentPending } from "@/app/lib/group-attachments";
 import { isMyChild } from "@/app/lib/guardian-children";
 import { applyIncomingFamilyRound, getFamilyRound, loadFamilyRoundPending, removeFamilyRoundPending } from "@/app/lib/family-round";
@@ -455,6 +456,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           .then(() => flushPendingPinboard(roomId))
           // „Wer bringt was"-Listen (11.19) — ebenso.
           .then(() => flushPendingBring(roomId))
+          // Abstimmungen (11.21) — ebenso mitglieds-gebunden.
+          .then(() => flushPendingPoll(roomId))
           // Anhänge (11.20) — Blob aus IndexedDB nachreichen, chunked.
           .then(() => flushPendingAttachments(roomId));
         flushPending(roomId);
@@ -667,6 +670,18 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         if (!me) return;
         const ok = await manager.sendBringList(roomId, { _t: 'bring_list_post', senderDeviceId: me.deviceId, list });
         if (ok) removeBringPending(roomId, list.id);
+        else break;
+      }
+    }
+
+    // Abstimmungen (11.21) — pro Peer-Room nachreichen
+    async function flushPendingPoll(roomId: string) {
+      const items = loadPollPending(roomId);
+      for (const poll of items) {
+        const me = loadIdentity();
+        if (!me) return;
+        const ok = await manager.sendPoll(roomId, { _t: 'poll_post', senderDeviceId: me.deviceId, poll });
+        if (ok) removePollPending(roomId, poll.id);
         else break;
       }
     }
@@ -1336,6 +1351,18 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (!peerId || !isSenderAccountBound(msg.senderDeviceId, peerId)) return;
       if (!isBringSenderMember(msg.list.groupId, msg.senderDeviceId)) return;
       applyReceivedBringList(msg.list);
+    });
+
+    // Abstimmung (11.21): der SENDER muss ein Mitglied der Gruppe sein —
+    // konto-gebunden zum Peer + in loadGroupMembers. Merge per Wähler-LWW.
+    manager.onPoll((roomId, msg) => {
+      if (!msg?.poll?.groupId) return;
+      const me = loadIdentity();
+      if (!me) return;
+      const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
+      if (!peerId || !isSenderAccountBound(msg.senderDeviceId, peerId)) return;
+      if (!isPollSenderMember(msg.poll.groupId, msg.senderDeviceId)) return;
+      applyReceivedPoll(msg.poll);
     });
 
     // Anhang (11.20): reassemblierter Blob eines Mitglieds — Absender-Bindung

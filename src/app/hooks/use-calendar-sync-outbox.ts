@@ -58,10 +58,12 @@ import type {
   GroupAreaConfigMessage,
   PinboardMessage,
   BringListMessage,
+  PollMessage,
 } from "@/app/lib/p2p-manager";
 import { addGroupAreasPending, type GroupAreaConfig } from "@/app/lib/group-areas";
 import { addPinboardPending, type PinboardEntry } from "@/app/lib/pinboard";
 import { addBringPending, type BringList } from "@/app/lib/bring-list";
+import { addPollPending, type Poll } from "@/app/lib/poll";
 import { addAttachmentPending } from "@/app/lib/group-attachments";
 
 /**
@@ -724,6 +726,23 @@ export function useCalendarSyncOutbox(opts: {
       }
     };
 
+    // Abstimmung (11.21): P2P an alle Gruppen-Mitglieder-Geräte.
+    const onSendPoll = async (e: Event) => {
+      const detail = (e as CustomEvent<{ poll: Poll; recipientDeviceIds: string[] }>).detail;
+      if (!detail?.poll || !Array.isArray(detail.recipientDeviceIds)) return;
+      const msg: PollMessage = { _t: 'poll_post', senderDeviceId: myDeviceId, poll: detail.poll };
+      for (const target of detail.recipientDeviceIds) {
+        if (!target || target === myDeviceId) continue;
+        const roomId = deriveRoomId(myDeviceId, target);
+        manager.connect(roomId);
+        const sent = await manager.sendPoll(roomId, msg);
+        if (!sent) {
+          addPollPending(roomId, detail.poll);
+          wakePeer(target, 'task');
+        }
+      }
+    };
+
     window.addEventListener('aregoland-send-pocket-money-config', onSendPocketMoneyConfig);
     window.addEventListener('aregoland-send-family-round', onSendFamilyRound);
     window.addEventListener('aregoland-send-family-group', onSendFamilyGroup);
@@ -748,6 +767,7 @@ export function useCalendarSyncOutbox(opts: {
 
     window.addEventListener('aregoland-send-pinboard', onSendPinboard);
     window.addEventListener('aregoland-send-bring-list', onSendBringList);
+    window.addEventListener('aregoland-send-poll', onSendPoll);
     window.addEventListener('aregoland-send-attachment', onSendAttachment);
     window.addEventListener('aregoland-send-pocket-money-entry', onSendPocketMoneyEntry);
     window.addEventListener('aregoland-send-pocket-money-request', onSendPocketMoneyRequest);
@@ -875,6 +895,7 @@ export function useCalendarSyncOutbox(opts: {
       window.removeEventListener('aregoland-send-group-areas', onSendGroupAreas);
       window.removeEventListener('aregoland-send-pinboard', onSendPinboard);
       window.removeEventListener('aregoland-send-bring-list', onSendBringList);
+      window.removeEventListener('aregoland-send-poll', onSendPoll);
       window.removeEventListener('aregoland-send-attachment', onSendAttachment);
       window.removeEventListener('aregoland-send-family-round', onSendFamilyRound);
       window.removeEventListener('aregoland-send-family-group', onSendFamilyGroup);

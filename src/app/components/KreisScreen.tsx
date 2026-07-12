@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import { useTranslation } from "react-i18next";
 import {
   Baby,
+  BarChart3,
   CalendarDays,
   Check,
   CheckCircle2,
@@ -82,6 +83,21 @@ import {
   announceBringList,
   type BringList,
 } from "@/app/lib/bring-list";
+import {
+  POLL_EVENT,
+  loadPolls,
+  pollCount,
+  createPoll,
+  castVote,
+  removePoll,
+  announcePoll,
+  isPollClosed,
+  optionVoteCount,
+  pollVoterCount,
+  optionVoterNames,
+  myPollChoice,
+  type Poll,
+} from "@/app/lib/poll";
 import {
   ATTACHMENT_EVENT,
   getAttachment,
@@ -271,6 +287,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     window.addEventListener(GROUP_AREAS_EVENT, refresh);
     window.addEventListener(PINBOARD_EVENT, refresh);
     window.addEventListener(BRING_EVENT, refresh);
+    window.addEventListener(POLL_EVENT, refresh);
     window.addEventListener(ATTACHMENT_EVENT, refresh);
     return () => {
       window.removeEventListener("aregoland-contacts-changed", refresh);
@@ -288,6 +305,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       window.removeEventListener(GROUP_AREAS_EVENT, refresh);
       window.removeEventListener(PINBOARD_EVENT, refresh);
       window.removeEventListener(BRING_EVENT, refresh);
+      window.removeEventListener(POLL_EVENT, refresh);
       window.removeEventListener(ATTACHMENT_EVENT, refresh);
     };
   }, []);
@@ -629,6 +647,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   const [areaManagerGroup, setAreaManagerGroup] = useState<PersistedChat | null>(null);
   const [composePinboard, setComposePinboard] = useState<PersistedChat | null>(null);
   const [composeBring, setComposeBring] = useState<PersistedChat | null>(null);
+  const [composePoll, setComposePoll] = useState<PersistedChat | null>(null);
 
   /** Gruppen-Anruf: alle Mitglieder anklingeln (Mesh-Grenze 8 inkl. mir). */
   const startGroupCallForGroup = useCallback((chat: PersistedChat, mediaType: "audio" | "video") => {
@@ -779,10 +798,12 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   moments: gMoments.length > 0,
                   pinboard: pinboardCount(chat.id) > 0,
                   bring: bringListCount(chat.id) > 0,
+                  polls: pollCount(chat.id) > 0,
                 };
                 const memberDevicesWithMe = Array.from(groupMemberDevicesById[chat.id] ?? new Set<string>());
                 const removePinboard = (id: string) => announcePinboardEntry(removeOwnPinboardEntry(id), memberDevicesWithMe);
                 const announceBring = (list: BringList | null) => announceBringList(list, memberDevicesWithMe);
+                const announcePollTo = (p: Poll | null) => announcePoll(p, memberDevicesWithMe);
                 const visible = visibleGroupAreas(chat.id, activity);
                 const hideArea = (area: GroupAreaKey) => setGroupAreaHidden(chat.id, area, true);
                 const sections: ReactNode[] = [];
@@ -829,6 +850,13 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                         myDeviceId={identity?.deviceId ?? ""} myName={ownDisplayName()}
                         canAdd={canCreateGroup} onCreate={() => setComposeBring(chat)} onAnnounce={announceBring}
                         onHide={() => hideArea("bring")} groupName={chat.name} />,
+                    );
+                  } else if (area === "polls") {
+                    sections.push(
+                      <GroupPollSection key="polls" polls={loadPolls(chat.id)}
+                        myDeviceId={identity?.deviceId ?? ""} myName={ownDisplayName()}
+                        canAdd={canCreateGroup} onCreate={() => setComposePoll(chat)} onAnnounce={announcePollTo}
+                        onHide={() => hideArea("polls")} groupName={chat.name} />,
                     );
                   }
                 }
@@ -1205,6 +1233,14 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           identity={identity}
           memberDeviceIds={Array.from(groupMemberDevicesById[composeBring.id] ?? new Set<string>())}
           onClose={() => setComposeBring(null)}
+        />
+      )}
+      {identity && composePoll && (
+        <PollComposeSheet
+          group={composePoll}
+          identity={identity}
+          memberDeviceIds={Array.from(groupMemberDevicesById[composePoll.id] ?? new Set<string>())}
+          onClose={() => setComposePoll(null)}
         />
       )}
     </div>
@@ -2185,6 +2221,227 @@ function BringComposeSheet({ group, identity, memberDeviceIds, onClose }: {
   );
 }
 
+/** Eine Abstimmungs-Karte (Baustein 0.1.23): Frage, Optionen mit Anteils-Balken. */
+function PollCard({ poll, myDeviceId, myName, onAnnounce }: {
+  poll: Poll;
+  myDeviceId: string;
+  myName: string;
+  onAnnounce: (p: Poll | null) => void;
+}) {
+  const { t } = useTranslation();
+  const [showVoters, setShowVoters] = useState(false);
+  const isOwner = poll.createdBy === myDeviceId;
+  const closed = isPollClosed(poll);
+  const myChoice = myPollChoice(poll, myDeviceId);
+  const voterTotal = pollVoterCount(poll);
+  const vote = (optionId: string) => {
+    if (closed) return;
+    const has = myChoice.includes(optionId);
+    const next = poll.multi
+      ? (has ? myChoice.filter((id) => id !== optionId) : [...myChoice, optionId])
+      : (has ? [] : [optionId]);
+    onAnnounce(castVote(poll.id, next, { deviceId: myDeviceId, name: myName }));
+  };
+  return (
+    <div className="rounded-xl bg-surface-2 border border-line px-3 py-2.5">
+      <div className="flex items-start justify-between gap-2">
+        <p className="text-sm font-semibold text-fg">{poll.question}</p>
+        {isOwner && (
+          <button
+            type="button"
+            onClick={() => onAnnounce(removePoll(poll.id))}
+            aria-label={t("kreis.pollRemoveAria", { question: poll.question })}
+            className="shrink-0 min-h-[44px] -my-2 px-2 text-[11px] font-semibold text-fg-muted hover:text-danger transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-lg"
+          >
+            {t("common.delete")}
+          </button>
+        )}
+      </div>
+      {poll.deadline && (
+        <p className="mt-0.5 text-[11px] text-fg-muted">
+          {closed ? t("kreis.pollClosedNote") : t("kreis.pollDeadlineNote", { date: new Date(poll.deadline).toLocaleDateString() })}
+        </p>
+      )}
+      <div className="mt-2 space-y-1.5">
+        {poll.options.map((o) => {
+          const count = optionVoteCount(poll, o.id);
+          const mine = myChoice.includes(o.id);
+          const share = voterTotal > 0 ? Math.round((count / voterTotal) * 100) : 0;
+          const inner = (
+            <>
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5 text-sm text-fg min-w-0">
+                  {mine && <Check size={14} className="shrink-0 text-accent" aria-hidden="true" />}
+                  <span className="truncate">{o.label}</span>
+                </span>
+                <span className="shrink-0 text-xs text-fg-muted">{count}</span>
+              </div>
+              <div className="mt-1 h-1.5 rounded-full bg-surface overflow-hidden" aria-hidden="true">
+                <div className="h-full bg-accent rounded-full transition-[width]" style={{ width: `${share}%` }} />
+              </div>
+            </>
+          );
+          if (closed) return <div key={o.id} className="px-2.5 py-1.5 rounded-lg border border-line">{inner}</div>;
+          return (
+            <button
+              key={o.id}
+              type="button"
+              role={poll.multi ? "checkbox" : "radio"}
+              aria-checked={mine}
+              onClick={() => vote(o.id)}
+              className={`w-full text-start px-2.5 py-1.5 rounded-lg border transition-colors min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${mine ? "border-accent bg-accent-soft" : "border-line hover:bg-surface"}`}
+            >
+              {inner}
+            </button>
+          );
+        })}
+      </div>
+      {voterTotal > 0 && (
+        <button
+          type="button"
+          onClick={() => setShowVoters((v) => !v)}
+          aria-expanded={showVoters}
+          className="mt-1.5 min-h-[44px] text-[11px] font-medium text-fg-muted hover:text-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-lg"
+        >
+          {t("kreis.pollVoterCount", { count: voterTotal })}
+        </button>
+      )}
+      {showVoters && (
+        <ul className="mt-1 space-y-1">
+          {poll.options.map((o) => {
+            const names = optionVoterNames(poll, o.id);
+            if (names.length === 0) return null;
+            return (
+              <li key={o.id} className="text-[11px] text-fg-muted">
+                <span className="font-semibold text-fg">{o.label}:</span> {names.join(", ")}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** Der Abstimmungs-Bereich einer Gruppe (11.21). */
+function GroupPollSection({ polls, myDeviceId, myName, canAdd, onCreate, onAnnounce, onHide, groupName }: {
+  polls: Poll[];
+  myDeviceId: string;
+  myName: string;
+  canAdd: boolean;
+  onCreate: () => void;
+  onAnnounce: (p: Poll | null) => void;
+  onHide: () => void;
+  groupName: string;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className="border-t border-line px-3 py-2.5 space-y-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <h4 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-fg-muted">
+          <BarChart3 size={13} aria-hidden="true" /> {t("kreis.areaPolls")}
+        </h4>
+        <button
+          type="button"
+          onClick={onHide}
+          aria-label={t("kreis.areaHideAria", { area: t("kreis.areaPolls"), name: groupName })}
+          className="shrink-0 -my-2.5 w-11 h-11 flex items-center justify-center rounded-lg text-fg-muted hover:text-fg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          <EyeOff size={14} aria-hidden="true" />
+        </button>
+      </div>
+      {polls.length === 0 ? (
+        <p className="text-xs text-fg-muted">{t("kreis.pollEmpty")}</p>
+      ) : (
+        <div className="space-y-2">
+          {polls.map((p) => (
+            <PollCard key={p.id} poll={p} myDeviceId={myDeviceId} myName={myName} onAnnounce={onAnnounce} />
+          ))}
+        </div>
+      )}
+      {canAdd && <DashedAddButton onClick={onCreate} label={t("kreis.pollAdd")} />}
+    </div>
+  );
+}
+
+/** Compose-Sheet für eine neue Abstimmung (Frage, Optionen, Einzel-/Mehrfachwahl, Frist). */
+function PollComposeSheet({ group, identity, memberDeviceIds, onClose }: {
+  group: PersistedChat;
+  identity: UserIdentity;
+  memberDeviceIds: string[];
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const [question, setQuestion] = useState("");
+  const [options, setOptions] = useState<string[]>(["", ""]);
+  const [multi, setMulti] = useState(false);
+  const [deadline, setDeadline] = useState("");
+  const validOptions = options.map((o) => o.trim()).filter(Boolean);
+  const canSave = question.trim().length > 0 && validOptions.length >= 2;
+  const setOption = (i: number, v: string) => setOptions((prev) => prev.map((x, idx) => (idx === i ? v : x)));
+  const save = () => {
+    if (!canSave) return;
+    const poll = createPoll(
+      group.id,
+      { question, options, multi, deadline: deadline ? `${deadline}T23:59` : undefined },
+      { deviceId: identity.deviceId },
+    );
+    announcePoll(poll, memberDeviceIds);
+    onClose();
+  };
+  return (
+    <AdaptiveSheet open onClose={onClose} size="md" ariaLabel={t("kreis.pollComposeTitle") as string}>
+      <div className="p-4 space-y-3">
+        <DialogTitle className="text-base font-bold text-fg">{t("kreis.pollComposeTitle")}</DialogTitle>
+        <input
+          value={question}
+          onChange={(e) => setQuestion(e.target.value)}
+          maxLength={140}
+          placeholder={t("kreis.pollQuestionPlaceholder")}
+          aria-label={t("kreis.pollQuestionPlaceholder")}
+          className="w-full px-3 py-2 text-sm bg-surface-2 border border-line rounded-xl text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        />
+        <div className="space-y-1.5">
+          <p className="text-xs font-semibold text-fg-muted">{t("kreis.pollOptionsLabel")}</p>
+          {options.map((o, i) => (
+            <input
+              key={i}
+              value={o}
+              onChange={(e) => setOption(i, e.target.value)}
+              maxLength={80}
+              placeholder={t("kreis.pollOptionPlaceholder")}
+              aria-label={t("kreis.pollOptionPlaceholder")}
+              className="w-full px-3 py-2 text-sm bg-surface-2 border border-line rounded-xl text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            />
+          ))}
+          <button
+            type="button"
+            onClick={() => setOptions((p) => [...p, ""])}
+            className="min-h-[44px] text-xs font-semibold text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-lg"
+          >
+            + {t("kreis.pollMoreOptions")}
+          </button>
+        </div>
+        <SettingRow title={t("kreis.pollMultiLabel")} description={t("kreis.pollMultiDesc")} checked={multi} onChange={setMulti} />
+        <div className="space-y-1">
+          <label htmlFor="poll-deadline" className="text-xs font-semibold text-fg-muted">{t("kreis.pollDeadlineLabel")}</label>
+          <input
+            id="poll-deadline"
+            type="date"
+            value={deadline}
+            onChange={(e) => setDeadline(e.target.value)}
+            className="w-full px-3 py-2 text-sm bg-surface-2 border border-line rounded-xl text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          />
+        </div>
+        <div className="flex gap-2">
+          <Button variant="secondary" onClick={onClose} className="flex-1">{t("common.cancel")}</Button>
+          <Button onClick={save} disabled={!canSave} className="flex-1">{t("kreis.pollCreate")}</Button>
+        </div>
+      </div>
+    </AdaptiveSheet>
+  );
+}
+
 /**
  * Bereichs-Verwaltung einer Gruppe (aus „Bereiche verwalten"): je Bereich
  * ein-/ausschalten (geteilt) + einen von MIR ausgeblendeten Bereich wieder
@@ -2209,6 +2466,7 @@ function GroupAreaManagerSheet({ group, identity, memberDeviceIds, onClose }: {
     { key: "lists", label: t("kreis.areaLists"), desc: t("kreis.areaListsDesc") },
     { key: "moments", label: t("kreis.areaMoments"), desc: t("kreis.areaMomentsDesc") },
     { key: "pinboard", label: t("kreis.areaPinboard"), desc: t("kreis.areaPinboardDesc") },
+    { key: "polls", label: t("kreis.areaPolls"), desc: t("kreis.areaPollsDesc") },
     { key: "bring", label: t("kreis.areaBring"), desc: t("kreis.areaBringDesc") },
   ];
   const toggle = (area: GroupAreaKey, on: boolean) => {
