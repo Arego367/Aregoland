@@ -16,6 +16,7 @@ import { addChildCalendarNotice } from "@/app/lib/child-calendar-log";
 import { addChildCloudNotice } from "@/app/lib/child-cloud-log";
 import { readNotifSettings } from "@/app/lib/app-helpers";
 import { isMyChild, getChildDisplayName, getChildPublicKey, removeLinkedChildFromCache } from "@/app/lib/guardian-children";
+import { removeFamilyGroupsFromCreator } from "@/app/lib/family-group";
 import { getAccountRoster } from "@/app/lib/account-devices";
 import { approveContactForChild } from "@/app/lib/call-permits";
 import { relockAfterGuardianLoss } from "@/app/auth/fsk";
@@ -458,6 +459,9 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     }
     if (msg.parent_id) {
       removeVerwalter(msg.parent_id);
+      // 11.15: die Familien-Gruppe(n) dieses gelösten Verwalters fallen weg — sein
+      // Momente-Publikum gilt für mich nicht mehr (LWW-sicher auch auf meinen Geräten).
+      removeFamilyGroupsFromCreator(msg.parent_id);
       // Rück-Sperre (441l): War das der letzte Verwalter, fällt das Konto zurück
       // in den stummen, unbestätigten Zustand (verified=false) — sonst behielte
       // ein gelöstes Kind seine vom Verwalter gesetzte FSK-Stufe. Eine eigene

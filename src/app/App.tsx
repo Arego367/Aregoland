@@ -103,6 +103,7 @@ import { purgeSafeSpaceGroups } from "@/app/lib/safe-space";
 import { initPocketMoneySync } from "@/app/lib/pocket-money";
 import { initGroupAreasSync } from "@/app/lib/group-areas";
 import { initFamilyRoundSync, computeFamilyRoundFor } from "@/app/lib/family-round";
+import { initFamilyGroupSync, ensureFamilyGroupsBootstrap, familyGroupsOwnedBy } from "@/app/lib/family-group";
 import SpaceCallOverlay from "@/app/components/SpaceCallOverlay";
 import { SpaceCallManager, type SpaceCallState, type SpaceCallParticipant, type CallMediaType } from "@/app/lib/space-call-manager";
 import { generateGroupCallSpaceId, buildGroupCallE2EE, cleanupGroupCallKeys, MAX_GROUP_CALL_MEMBERS } from "@/app/lib/group-call";
@@ -115,7 +116,7 @@ import { initWorldSync } from "@/app/lib/world-sync";
 import { initChildProfileSync } from "@/app/lib/child-profile-sync";
 import { initGuardianAuditSync } from "@/app/lib/guardian-audit-local";
 import { initOwnProfileSync } from "@/app/lib/own-profile-sync";
-import { initAccountDevices } from "@/app/lib/account-devices";
+import { initAccountDevices, getAccountRoster } from "@/app/lib/account-devices";
 import { initAccountKeySync } from "@/app/lib/account-key";
 import { initChatMirrorSync } from "@/app/lib/chat-mirror-sync";
 import { initCallRingSync, notifyCallHandledElsewhere, CALL_HANDLED_ELSEWHERE_EVENT, type CallHandledElsewhereDetail } from "@/app/lib/call-ring-sync";
@@ -780,7 +781,7 @@ export default function App() {
 
       // Multi-Device-Sync starten (1070 Sub b) — verteilt Kontakte/Blocklist P2P
       // an alle anderen verknüpften Geräte unter demselben EUDI-Hash.
-      startDeviceSync().then(() => { initContactSync(); initContactCategoriesSync(); initPocketMoneySync(); initGroupAreasSync(); initFamilyRoundSync(); initCalendarSync(); initTasksSync(); initCloudFileSync(); initCloudIndexSync(); initWorldSync(); initChildProfileSync(); initGuardianAuditSync(); initOwnProfileSync(); initAccountDevices(); initAccountKeySync(); initChatMirrorSync(); initCloudAccessSync(); initCloudFolderSecretSync(); initSettingsSync(); initNestPlacementSync(); initSyncEngine(); initCloudBackupManifest(); initCloudBackupScheduler(); initCallRingSync(); startNestByteTransport(); startNestSyncBridge(); }).catch(() => {});
+      startDeviceSync().then(() => { initContactSync(); initContactCategoriesSync(); initPocketMoneySync(); initGroupAreasSync(); initFamilyRoundSync(); initFamilyGroupSync(); initCalendarSync(); initTasksSync(); initCloudFileSync(); initCloudIndexSync(); initWorldSync(); initChildProfileSync(); initGuardianAuditSync(); initOwnProfileSync(); initAccountDevices(); initAccountKeySync(); initChatMirrorSync(); initCloudAccessSync(); initCloudFolderSecretSync(); initSettingsSync(); initNestPlacementSync(); initSyncEngine(); initCloudBackupManifest(); initCloudBackupScheduler(); initCallRingSync(); startNestByteTransport(); startNestSyncBridge(); }).catch(() => {});
       ensureWorldSeeded();
 
       // Auth passiert jetzt per WebSocket-Handshake, nicht per HTTP
@@ -1601,29 +1602,53 @@ export default function App() {
       // Alt-Bestände des früheren Safe-Space-Raums restlos abbauen (sonst bleibt
       // der Geister-Kontakt „Geschützter Raum <Kind>" unter Menschen — Bug 609cu).
       purgeSafeSpaceGroups();
-      // Familien-Runde (11.15): die beiden Fakten fließen je aus ihrer Autorität
-      // direkt (kein Spiegel mehr) — das KIND sendet seine Verwalter-Liste an
-      // die Verwalter (guardianIds), ein VERWALTER die Geschwister ans Kind
-      // (siblingIds). Idempotent, LWW beim Empfänger. In den nächsten Tick
+      // Familien-Runde (11.15): das KIND sendet seine Verwalter-Liste (guardianIds)
+      // an die Verwalter — Autorität über seine Verwalter, Basis für die
+      // Mit-Verwalter-Erkennung (Taschengeld). Familien-Momente laufen NICHT mehr
+      // über die abgeleitete Geschwister-Runde, sondern über EXPLIZITE Familien-
+      // Gruppen (11.15): der VERWALTER (Ersteller) verteilt jede seiner Gruppen an
+      // ihre Mitglieder. Idempotent, LWW beim Empfänger. In den nächsten Tick
       // verschoben: der Send-Listener wird erst NACH diesem Effekt registriert.
       setTimeout(() => {
         const index = buildPersonIndex();
-        const sendRound = (childId: string) => {
-          const round = computeFamilyRoundFor(childId, identity.deviceId);
-          // Empfänger = Kind + seine Verwalter (aus der Runde), alle Geräte, ohne mich.
+        // Kind → Verwalter: die eigene Verwalter-Liste (Taschengeld-Autorität).
+        if (isChildAccount()) {
+          const round = computeFamilyRoundFor(identity.deviceId, identity.deviceId);
           const targets = new Set<string>();
-          for (const pid of [childId, ...round.guardianIds]) {
+          for (const pid of [identity.deviceId, ...round.guardianIds]) {
             targets.add(pid);
             for (const d of index.devicesOf(pid)) targets.add(d.deviceId);
           }
           targets.delete(identity.deviceId);
-          if (targets.size === 0) return;
-          window.dispatchEvent(new CustomEvent("aregoland-send-family-round", {
-            detail: { round, targetDeviceIds: Array.from(targets) },
-          }));
-        };
-        if (isChildAccount()) sendRound(identity.deviceId);
-        else for (const child of loadLinkedChildren()) sendRound(child.childId);
+          if (targets.size > 0) {
+            window.dispatchEvent(new CustomEvent("aregoland-send-family-round", {
+              detail: { round, targetDeviceIds: Array.from(targets) },
+            }));
+          }
+        }
+        // Verwalter → Mitglieder: Familien-Gruppen. Erst Default-Gruppe/Abgleich
+        // sicherstellen (nur Hauptgerät), dann jede Konto-Gruppe an ihre Mitglieder-
+        // Geräte (ohne mich) verteilen — von jedem eigenen Gerät aus, damit die
+        // Gruppe auch ankommt, wenn das Hauptgerät offline ist.
+        if (loadLinkedChildren().length > 0) {
+          const myDeviceIds = [identity.deviceId, ...getAccountRoster().map((d) => d.deviceId)];
+          ensureFamilyGroupsBootstrap(identity.deviceId, {
+            myDeviceIds,
+            isMain: loadIdentity()?.isMainDevice !== false,
+          });
+          for (const group of familyGroupsOwnedBy(myDeviceIds)) {
+            const targets = new Set<string>();
+            for (const m of group.members) {
+              targets.add(m.deviceId);
+              for (const d of index.devicesOf(m.deviceId)) targets.add(d.deviceId);
+            }
+            targets.delete(identity.deviceId);
+            if (targets.size === 0) continue;
+            window.dispatchEvent(new CustomEvent("aregoland-send-family-group", {
+              detail: { group, targetDeviceIds: Array.from(targets) },
+            }));
+          }
+        }
       }, 0);
     };
     run();

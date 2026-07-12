@@ -86,6 +86,7 @@ import { applyReceivedBringList, isBringSenderMember, loadBringPending, removeBr
 import { putAttachment, getAttachment, loadAttachmentPending, removeAttachmentPending } from "@/app/lib/group-attachments";
 import { isMyChild } from "@/app/lib/guardian-children";
 import { applyIncomingFamilyRound, getFamilyRound, loadFamilyRoundPending, removeFamilyRoundPending } from "@/app/lib/family-round";
+import { applyIncomingFamilyGroup, loadFamilyGroupPending, removeFamilyGroupPending } from "@/app/lib/family-group";
 import { isChatMuted } from "@/app/lib/chat-mute";
 import { loadUnknownPolicy } from "@/app/lib/menschen-unknown";
 import { logDiag, shortId } from "@/app/lib/diagnostics";
@@ -446,6 +447,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           // Taschengeld-Einstellung ebenso (Empfänger prüft die Konto-Bindung).
           .then(() => flushPendingPocketMoney(roomId))
           .then(() => flushPendingFamilyRound(roomId))
+          // Familien-Gruppen (11.15) — Ersteller reicht sie den Mitgliedern nach.
+          .then(() => flushPendingFamilyGroup(roomId))
           // Bereichs-Einschalt-Stand (11.17) — Empfänger prüft Gruppen-Mitgliedschaft.
           .then(() => flushPendingGroupAreas(roomId))
           // Pinnwand-Einträge (11.18) — ebenso mitglieds-gebunden.
@@ -676,6 +679,18 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         if (!me) return;
         const ok = await manager.sendFamilyRound(roomId, { _t: 'family_round', senderDeviceId: me.deviceId, round });
         if (ok) removeFamilyRoundPending(roomId, round);
+        else break;
+      }
+    }
+
+    // Familien-Gruppen (11.15) — pro Peer-Room nachreichen (nur der Ersteller).
+    async function flushPendingFamilyGroup(roomId: string) {
+      const items = loadFamilyGroupPending(roomId);
+      for (const group of items) {
+        const me = loadIdentity();
+        if (!me) return;
+        const ok = await manager.sendFamilyGroup(roomId, { _t: 'family_group', senderDeviceId: me.deviceId, group });
+        if (ok) removeFamilyGroupPending(roomId, group);
         else break;
       }
     }
@@ -1360,6 +1375,35 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         if (!getVerwalter().some((g) => g === msg.senderDeviceId || isSenderAccountBound(g, msg.senderDeviceId))) return;
       }
       applyIncomingFamilyRound(msg.round);
+    });
+
+    // Familien-Gruppe (11.15) empfangen. Mehrfach abgesichert, damit ein fremder
+    // (oder ehemaliger) Absender mir keine Gruppe unterschieben kann, die mein
+    // Familien-Momente-Publikum vergiftet:
+    //  1) Absender ist konto-gebunden zum verifizierten Transport-Peer,
+    //  2) der Absender IST der Ersteller (oder ein konto-gebundenes Gerät von ihm),
+    //  3) der Ersteller ist AUCH BERECHTIGT für mich: entweder mein EIGENES Konto
+    //     (Zweitgerät-Spiegel) ODER — wenn ich ein Kind bin — einer meiner AKTUELLEN
+    //     Verwalter (`getVerwalter`). Ein Ex-Verwalter fällt damit raus und kann sich
+    //     nach der Loslösung nicht per Neu-Injektion zurück in die Runde schleusen,
+    //  4) ich (ein eigenes Gerät) bin selbst Mitglied.
+    manager.onFamilyGroup((roomId, msg) => {
+      if (!msg?.group) return;
+      const me = loadIdentity();
+      if (!me) return;
+      const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
+      if (!peerId || !isSenderAccountBound(msg.senderDeviceId, peerId)) return;
+      const group = msg.group;
+      if (!(msg.senderDeviceId === group.creatorId || isSenderAccountBound(group.creatorId, msg.senderDeviceId))) return;
+      const creatorAllowed =
+        isSenderAccountBound(group.creatorId, me.deviceId) ||
+        (isChildAccount() && getVerwalter().some((g) => g === group.creatorId || isSenderAccountBound(g, group.creatorId)));
+      if (!creatorAllowed) return;
+      const iAmMember = group.members.some(
+        (m) => m.deviceId === me.deviceId || isSenderAccountBound(m.deviceId, me.deviceId),
+      );
+      if (!iAmMember) return;
+      applyIncomingFamilyGroup(group);
     });
 
     // Absender-Bindung: die im Paket behauptete Mitglieds-ID muss KONTO-weit

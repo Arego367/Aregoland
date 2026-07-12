@@ -24,6 +24,7 @@ export const INTERNAL_CONTROL_TYPES: ReadonlySet<string> = new Set([
   'group_call_ring', 'group_call_cancel', 'group_call_key',
   'pocket_money_config', 'pocket_money_entry', 'pocket_money_request',
   'family_round',
+  'family_group',
   'group_areas',
   'pinboard_post',
   'bring_list_post',

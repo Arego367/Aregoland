@@ -16,7 +16,8 @@
     "test:group-areas": "tsx tests/group-areas.smoke.mjs",
     "test:pinboard": "tsx tests/pinboard.smoke.mjs",
     "test:bring-list": "tsx tests/bring-list.smoke.mjs",
-    "test:group-attachments": "tsx tests/group-attachments.smoke.mjs"
+    "test:group-attachments": "tsx tests/group-attachments.smoke.mjs",
+    "test:family-group": "tsx tests/family-group.smoke.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

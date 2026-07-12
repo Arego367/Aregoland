@@ -531,6 +531,14 @@ export interface MomentWire {
   createdAt: string;
   updatedAt: string;
   recipients: { deviceId: string; name: string }[];
+  /**
+   * Familien-Moment-Markierung (11.15): vom Autor (immer ein Kind) beim Verfassen
+   * gesetzt. Trennt Familien-Momente sauber von Kreis-Gruppen-Momenten, ohne dass
+   * jeder Empfänger das volle (aus mehreren Gruppen vereinigte) Publikum kennen
+   * muss — die Klassifizierung liest schlicht diese Fahne statt Empfänger-Mengen
+   * zu vergleichen.
+   */
+  family?: boolean;
 }
 
 /** Moment-Kopf: Metadaten + Medien-Chunk-Zahl (0 = ohne Medien, Paket komplett). */
@@ -615,6 +623,24 @@ export interface FamilyRoundMessage {
     guardianIds: string[];
     siblingIds: string[];
     sentBy: string;
+    updatedAt: string;
+  };
+}
+
+/**
+ * Familien-Gruppe (11.15): der ERSTELLER (Verwalter) teilt einem Mitglied die
+ * explizite Familien-Einheit mit — reine Geräte-Kennungen, kein Server. Ersetzt
+ * die frühere abgeleitete „Geschwister"-Runde; das Publikum eines Kind-Moments
+ * ist die Mitgliedschaft seiner Gruppe(n).
+ */
+export interface FamilyGroupMessage {
+  _t: 'family_group';
+  senderDeviceId: string;
+  group: {
+    id: string;
+    creatorId: string;
+    name?: string;
+    members: { deviceId: string; role: 'guardian' | 'child' }[];
     updatedAt: string;
   };
 }
@@ -950,6 +976,7 @@ export class P2PManager {
   private pocketMoneyEntryCb: ((roomId: string, msg: PocketMoneyEntryMessage) => void) | null = null;
   private pocketMoneyRequestCb: ((roomId: string, msg: PocketMoneyRequestMessage) => void) | null = null;
   private familyRoundCb: ((roomId: string, msg: FamilyRoundMessage) => void) | null = null;
+  private familyGroupCb: ((roomId: string, msg: FamilyGroupMessage) => void) | null = null;
   private momentCommentCb: ((roomId: string, msg: MomentCommentMessage) => void) | null = null;
   /** Reassembly-Puffer für Moment-Medien (Key `roomId|momentId`), analog fileBuffers. */
   private momentBuffers = new Map<string, { moment: MomentWire; totalChunks: number; chunks: string[]; received: number; mediaKind: 'photo' | 'video' }>();
@@ -1183,6 +1210,7 @@ export class P2PManager {
   onPocketMoneyEntry(cb: (roomId: string, msg: PocketMoneyEntryMessage) => void) { this.pocketMoneyEntryCb = cb; }
   onPocketMoneyRequest(cb: (roomId: string, msg: PocketMoneyRequestMessage) => void) { this.pocketMoneyRequestCb = cb; }
   onFamilyRound(cb: (roomId: string, msg: FamilyRoundMessage) => void) { this.familyRoundCb = cb; }
+  onFamilyGroup(cb: (roomId: string, msg: FamilyGroupMessage) => void) { this.familyGroupCb = cb; }
   onMomentComment(cb: (roomId: string, msg: MomentCommentMessage) => void) { this.momentCommentCb = cb; }
   onRoomTaskUpsert(cb: (roomId: string, msg: RoomTaskUpsertMessage) => void) { this.roomTaskUpsertCb = cb; }
   onRoomTaskRemove(cb: (roomId: string, msg: RoomTaskRemoveMessage) => void) { this.roomTaskRemoveCb = cb; }
@@ -1865,6 +1893,17 @@ export class P2PManager {
     if (!this.isEncryptionReady(c)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'family_round');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
+  /** Verteilt eine Familien-Gruppe (11.15) an ein Mitglied (Ersteller → Mitglied). */
+  async sendFamilyGroup(roomId: string, msg: FamilyGroupMessage): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'family_group');
       c.channel.send(encrypted);
       return true;
     } catch { return false; }
@@ -3226,6 +3265,11 @@ export class P2PManager {
           try {
             const fr = JSON.parse(text) as FamilyRoundMessage;
             if (fr._t === 'family_round') this.familyRoundCb?.(c.roomId, fr);
+          } catch { /* ignorieren */ }
+        } else if (msg.t === 'family_group') {
+          try {
+            const fg = JSON.parse(text) as FamilyGroupMessage;
+            if (fg._t === 'family_group') this.familyGroupCb?.(c.roomId, fg);
           } catch { /* ignorieren */ }
         } else if (msg.t === 'task_invite') {
           try {

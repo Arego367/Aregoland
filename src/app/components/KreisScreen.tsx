@@ -50,6 +50,7 @@ import {
   type PocketMoneyConfig, type PocketMoneyRhythm, type PocketMoneyEntry, type PocketMoneyRequest,
 } from "@/app/lib/pocket-money";
 import { getFamilyRound, FAMILY_ROUND_EVENT } from "@/app/lib/family-round";
+import { familyAudienceMemberIds, groupsForMember, FAMILY_GROUP_EVENT } from "@/app/lib/family-group";
 import {
   GROUP_AREAS_EVENT,
   visibleGroupAreas,
@@ -266,6 +267,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     window.addEventListener("aregoland-calendar-proposals-inbox-changed", refresh);
     window.addEventListener(POCKET_MONEY_EVENT, refresh);
     window.addEventListener(FAMILY_ROUND_EVENT, refresh);
+    window.addEventListener(FAMILY_GROUP_EVENT, refresh);
     window.addEventListener(GROUP_AREAS_EVENT, refresh);
     window.addEventListener(PINBOARD_EVENT, refresh);
     window.addEventListener(BRING_EVENT, refresh);
@@ -282,6 +284,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       window.removeEventListener("aregoland-calendar-proposals-inbox-changed", refresh);
       window.removeEventListener(POCKET_MONEY_EVENT, refresh);
       window.removeEventListener(FAMILY_ROUND_EVENT, refresh);
+      window.removeEventListener(FAMILY_GROUP_EVENT, refresh);
       window.removeEventListener(GROUP_AREAS_EVENT, refresh);
       window.removeEventListener(PINBOARD_EVENT, refresh);
       window.removeEventListener(BRING_EVENT, refresh);
@@ -485,72 +488,72 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     [snapshot, devicesOfPerson],
   );
 
-  // Familien-Runden (11.15): das feste Kind-Momente-Publikum. Ein Moment IST
-  // ein Familien-Moment, wenn sein Autor zur Runde gehört UND seine Empfänger
-  // komplett darin liegen — so verschwimmt die enge Runde nicht mit dem
-  // offenen Familie-Kreis (ein Kreis-Moment an Oma bleibt in der Kreis-Karte).
-  const familyRoundDevicesByChild = useMemo(() => {
-    const map: Record<string, Set<string>> = {};
-    if (!identity) return map;
-    if (snapshot.isChild) {
-      const round = getFamilyRound(identity.deviceId);
-      const ids = new Set<string>([...snapshot.guardians, identity.deviceId]);
-      if (round) {
-        for (const g of round.guardianIds) ids.add(g);
-        for (const sib of round.siblingIds) ids.add(sib);
-      }
+  // Familien-Momente (11.15): das Publikum eines Kind-Moments ist die
+  // Mitgliedschaft seiner Familien-GRUPPE(N) — explizit, nicht mehr aus
+  // Verwalter+Geschwister abgeleitet. Ein Kind kann in mehreren Gruppen sein
+  // (getrennte Verwalter je eine); sein Moment geht an ALLE, getrennte Gruppen
+  // sehen sich nichts. Ob ein Moment ein Familien-Moment IST, sagt seine
+  // `family`-Fahne (vom Kind beim Verfassen gesetzt) — so muss kein Empfänger
+  // das aus mehreren Gruppen vereinigte Publikum kennen, um zu klassifizieren.
+
+  // Kind-Sicht: Familien-Momente werden pro Gruppe GETRENNT zugestellt — getrennte
+  // Gruppen sollen sich weder über die Empfängerliste noch über Reaktionen sehen.
+  // Je Gruppe eine Zustellung mit `recipients` = genau diese Gruppe (das Kind ist
+  // die einzige Brücke). Fallback ohne Gruppe: eine Zustellung an die Verwalter,
+  // damit ein Moment schon vor Gruppen-Ankunft ankommt.
+  const familyMomentDeliveries = useMemo(() => {
+    const out: { persons: AvatarPerson[]; deviceIds: string[] }[] = [];
+    if (!identity || !snapshot.isChild) return out;
+    const me = identity.deviceId;
+    const toDelivery = (memberIds: string[]) => {
+      const persons = memberIds
+        .filter((id) => id !== me)
+        .map((id) => {
+          const resolved = resolveSenderDisplayName(id);
+          return { id, name: resolved !== id ? resolved : t("kreis.familyMemberFallback") };
+        });
       const devices = new Set<string>();
-      for (const id of ids) for (const d of devicesOfPerson(id)) devices.add(d);
-      map[identity.deviceId] = devices;
-    } else {
-      for (const child of snapshot.children) {
-        const ids = new Set<string>([child.childId, identity.deviceId]);
-        // Mit-Verwalter aus der vom Kind gesendeten Runde (kein Spiegel mehr).
-        for (const gid of getFamilyRound(child.childId)?.guardianIds ?? []) ids.add(gid);
-        for (const sib of snapshot.children) ids.add(sib.childId);
-        const devices = new Set<string>();
-        for (const id of ids) for (const d of devicesOfPerson(id)) devices.add(d);
-        map[child.childId] = devices;
-      }
+      for (const id of memberIds) for (const d of devicesOfPerson(id)) devices.add(d);
+      devices.delete(me);
+      return { persons, deviceIds: Array.from(devices) };
+    };
+    const groups = groupsForMember(me);
+    if (groups.length === 0) {
+      if (snapshot.guardians.length > 0) out.push(toDelivery([me, ...snapshot.guardians]));
+      return out;
     }
-    return map;
-  }, [snapshot, identity, devicesOfPerson]);
+    for (const g of groups) out.push(toDelivery(g.members.map((m) => m.deviceId)));
+    return out;
+  }, [snapshot, identity, devicesOfPerson, t]);
 
-  const isFamilyMomentOf = useCallback((m: Moment, childId: string): boolean => {
-    const devices = familyRoundDevicesByChild[childId];
-    if (!devices || !devices.has(m.authorDeviceId)) return false;
-    const recipients = m.recipients ?? [];
-    return recipients.length > 0 && recipients.every((r) => devices.has(r.deviceId));
-  }, [familyRoundDevicesByChild]);
-
-  // Verwalter: Momente je Kind (Autor = das Kind, Runde = seine Familie).
+  // Verwalter: Momente je Kind — Autor = ein Gerät des Kindes UND als Familien-
+  // Moment markiert (die `family`-Fahne trennt sie von Kreis-Gruppen-Momenten).
   const childMomentsById = useMemo(() => {
     const map: Record<string, Moment[]> = {};
     if (snapshot.isChild) return map;
     for (const child of snapshot.children) {
       const childDevices = new Set(devicesOfPerson(child.childId));
       map[child.childId] = snapshot.moments.filter(
-        (m) => childDevices.has(m.authorDeviceId) && isFamilyMomentOf(m, child.childId),
+        (m) => m.family === true && childDevices.has(m.authorDeviceId),
       );
     }
     return map;
-  }, [snapshot, devicesOfPerson, isFamilyMomentOf]);
+  }, [snapshot, devicesOfPerson]);
 
-  // Kind: alle Familien-Momente der Runde (Geschwister + Verwalter + eigene).
+  // Kind: alle Familien-Momente (die eigenen + die empfangenen der Runde). Ein
+  // Kind hält einen Familien-Moment nur, wenn es zu dessen Publikum gehört, darum
+  // genügt die Fahne.
   const familyMoments = useMemo(() => {
     if (!snapshot.isChild || !identity) return [];
-    return snapshot.moments.filter((m) => isFamilyMomentOf(m, identity.deviceId));
-  }, [snapshot, identity, isFamilyMomentOf]);
+    return snapshot.moments.filter((m) => m.family === true);
+  }, [snapshot, identity]);
 
-  // Kind: die Runden-PERSONEN fürs Compose (Empfänger-Anzeige + recipients).
-  const familyRoundPersons = useMemo(() => {
+  // Kind: die Publikums-PERSONEN fürs Compose (Empfänger-Anzeige + recipients) —
+  // Verwalter + die Mitglieder aller eigenen Familien-Gruppen, ohne mich.
+  const familyAudiencePersons = useMemo(() => {
     if (!snapshot.isChild || !identity) return [] as AvatarPerson[];
-    const round = getFamilyRound(identity.deviceId);
     const ids = new Set<string>(snapshot.guardians);
-    if (round) {
-      for (const g of round.guardianIds) ids.add(g);
-      for (const sib of round.siblingIds) ids.add(sib);
-    }
+    for (const id of familyAudienceMemberIds(identity.deviceId)) ids.add(id);
     ids.delete(identity.deviceId);
     return Array.from(ids).map((id) => {
       const resolved = resolveSenderDisplayName(id);
@@ -603,6 +606,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     for (const chat of allGroups) {
       const devices = groupMemberDevicesById[chat.id] ?? new Set<string>();
       map[chat.id] = snapshot.moments.filter((m) => {
+        if (m.family) return false; // Familien-Momente (11.15) gehören nie zu einer Kreis-Gruppe.
         if (!devices.has(m.authorDeviceId)) return false;
         const recipients = m.recipients ?? [];
         return recipients.length > 0 && recipients.every((r) => devices.has(r.deviceId));
@@ -1097,31 +1101,40 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       </AdaptiveSheet>
 
 
-      {/* Familien-Momente teilen (11.15): feste Runde (Verwalter + Geschwister),
-          keine Auswahl/Abwahl — bewusst auch bei aktiver Kind-Sperre erlaubt,
-          die Runde ist die strengste mögliche. */}
+      {/* Familien-Momente teilen (11.15): Publikum = die Mitglieder der eigenen
+          Familien-Gruppe(n), keine Auswahl/Abwahl — bewusst auch bei aktiver
+          Kind-Sperre erlaubt, die Familie ist die strengste mögliche Runde. */}
       {identity && composeFamily && (
         <MomentComposeSheet
           circleLabel={t("kreis.familyMomentsChild")}
-          members={familyRoundPersons}
+          members={familyAudiencePersons}
           onClose={() => setComposeFamily(false)}
           onShare={(text, photo, video) => {
-            const recipients = familyRoundPersons.map((m) => ({ deviceId: m.id, name: m.name }));
+            // Eigene Kopie trägt das ganze Publikum (das Kind ist die Brücke seiner
+            // Gruppen). Der Versand läuft aber pro Gruppe getrennt — jede Zustellung
+            // trägt nur die Empfänger DIESER Gruppe, damit getrennte Gruppen sich
+            // über die Empfängerliste/Reaktionen nicht sehen.
             const moment = addOwnMoment({
               authorDeviceId: identity.deviceId,
               authorName: identity.displayName,
               text,
               photo,
               video,
-              recipients,
+              recipients: familyAudiencePersons.map((m) => ({ deviceId: m.id, name: m.name })),
+              family: true,
             });
-            const targets = new Set(familyRoundDevicesByChild[identity.deviceId] ?? []);
-            targets.delete(identity.deviceId);
-            window.dispatchEvent(
-              new CustomEvent("aregoland-send-moment", {
-                detail: { moment, recipientDeviceIds: Array.from(targets) },
-              }),
-            );
+            for (const delivery of familyMomentDeliveries) {
+              if (delivery.deviceIds.length === 0) continue;
+              const scoped = {
+                ...moment,
+                recipients: delivery.persons.map((m) => ({ deviceId: m.id, name: m.name })),
+              };
+              window.dispatchEvent(
+                new CustomEvent("aregoland-send-moment", {
+                  detail: { moment: scoped, recipientDeviceIds: delivery.deviceIds },
+                }),
+              );
+            }
             setComposeFamily(false);
           }}
         />

@@ -91,6 +91,8 @@ export function addOwnMoment(input: {
   photo?: string;
   video?: string;
   recipients: { deviceId: string; name: string }[];
+  /** 11.15: markiert einen Familien-Moment (Publikum = Familien-Gruppe(n) des Kindes). */
+  family?: boolean;
 }): Moment {
   const now = new Date().toISOString();
   const moment: Moment = {
@@ -100,6 +102,7 @@ export function addOwnMoment(input: {
     text: input.text,
     ...(input.photo ? { photo: input.photo } : {}),
     ...(input.video ? { video: input.video } : {}),
+    ...(input.family ? { family: true } : {}),
     createdAt: now,
     updatedAt: now,
     recipients: input.recipients,
