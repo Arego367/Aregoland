@@ -222,28 +222,39 @@ export function deleteFamilyGroup(groupId: string): boolean {
   return true;
 }
 
-/** Alle Gruppen eines Erstellers verwerfen (z.B. Kind verliert einen Verwalter). */
-export function removeFamilyGroupsFromCreator(creatorId: string): boolean {
+/**
+ * Alle Gruppen verwerfen, deren Ersteller zu EINEM der übergebenen Geräte gehört
+ * (Kind verliert einen Verwalter). KONTO-WEIT: der Aufrufer gibt alle Geräte des
+ * Ex-Verwalters mit — sonst überlebte eine auf einem anderen Gerät desselben
+ * Verwalters angelegte Gruppe (Ersteller ist gerätespezifisch) und der Ex-Verwalter
+ * könnte sich über TOFU (`knownFromCreator`) zurück-injizieren. Jede gelöschte
+ * Gruppe bekommt eine Lösch-Notiz (`syncRemove` → `isResurrection` blockt die
+ * Wiederbelebung auch beim direkten P2P-Empfang).
+ */
+export function removeFamilyGroupsFromCreator(creatorDeviceIds: string[]): boolean {
+  const set = new Set(creatorDeviceIds.filter(Boolean));
+  if (set.size === 0) return false;
   let changed = false;
-  for (const g of groupsCreatedBy(creatorId)) {
-    if (deleteFamilyGroup(g.id)) changed = true;
+  for (const g of listFamilyGroups()) {
+    if (set.has(g.creatorId) && deleteFamilyGroup(g.id)) changed = true;
   }
   return changed;
 }
 
 /**
- * Startzustand/Abgleich auf der Verwalter-Seite: sorgt dafür, dass jedes aktuell
- * verknüpfte Kind in (mindestens) EINER Konto-Gruppe liegt — der schlichte „eine
- * Familie"-Default, der das bisherige Verhalten spiegelt (alle meine Kinder = eine
- * Runde), OHNE den Überschreib-Eck-Fall. Bis die Aufnahme-Abfrage (11.16) neue
- * Verknüpfungen explizit einordnet, landen sie in der Default-Gruppe; gelöste
- * Kinder fallen aus meinen Gruppen.
+ * Startzustand/Abgleich auf der Verwalter-Seite. Zwei Aufgaben, KEIN automatisches
+ * Zusammenlegen mehr (11.16, Aras): (1) gelöste Kinder fallen aus meinen Gruppen;
+ * (2) hat mein Konto noch GAR KEINE Gruppe, wird EINE Default-Gruppe „eine Familie"
+ * aus den aktuell verknüpften Kindern angelegt — das spiegelt den Bestand (die
+ * bisher als eine Runde behandelten Kinder), ohne den Überschreib-Eck-Fall. Ein
+ * SPÄTER verknüpftes Kind wird NICHT mehr automatisch in eine bestehende Gruppe
+ * gefaltet — es bleibt „ohne Familie" (siehe {@link childrenAwaitingPlacement}) und
+ * wird über die Aufnahme-Abfrage (11.16) explizit eingeordnet.
  *
  * `myDeviceIds` = alle Geräte meines Kontos (der Ersteller-Vergleich läuft konto-
- * weit). `isMain`: NUR das Hauptgerät LEGT AN/pflegt — sonst legte jedes eigene
+ * weit). `isMain`: NUR das Hauptgerät legt an/pflegt — sonst legte jedes eigene
  * Gerät eine Doppel-Gruppe an (der Ersteller ist gerätespezifisch); Zweitgeräte
- * bekommen die Gruppe über den Sync-Topf. Idempotent — true, wenn sich etwas
- * änderte (dann neu verteilen).
+ * bekommen die Gruppe über den Sync-Topf. Idempotent — true, wenn sich etwas änderte.
  */
 export function ensureFamilyGroupsBootstrap(
   myDeviceId: string,
@@ -265,30 +276,30 @@ export function ensureFamilyGroupsBootstrap(
     }
   }
 
-  // 2) Noch keine Konto-Gruppe → eine Default-Gruppe mit allen Kindern anlegen.
-  const mine = owned();
-  if (mine.length === 0) {
+  // 2) Noch keine Konto-Gruppe → eine Default-Gruppe mit allen aktuellen Kindern.
+  //    (Kein Nachfalten später verknüpfter Kinder — die fragt 11.16 explizit ab.)
+  if (owned().length === 0) {
     createFamilyGroup({
       creatorId: myDeviceId,
       members: linked.map((id) => ({ deviceId: id, role: "child" as const })),
     });
     return true;
   }
-
-  // 3) Kinder, die in KEINER meiner Gruppen sind → in die erste Gruppe falten.
-  const inAnyMine = new Set<string>();
-  for (const g of mine) for (const m of g.members) inAnyMine.add(m.deviceId);
-  const missing = linked.filter((id) => !inAnyMine.has(id));
-  if (missing.length > 0) {
-    const target = mine[0];
-    persistFamilyGroup({
-      ...target,
-      members: [...target.members, ...missing.map((id) => ({ deviceId: id, role: "child" as const }))],
-      updatedAt: new Date().toISOString(),
-    });
-    changed = true;
-  }
   return changed;
+}
+
+/**
+ * Verknüpfte Kinder, die in KEINER meiner Familien-Gruppen liegen — sie warten auf
+ * die Aufnahme-Abfrage „zu welcher Familie?" (11.16). Rein abgeleitet (kein eigener
+ * Speicher): sobald ein Kind irgendwo eingeordnet ist, fällt es hier heraus — auf
+ * jedem meiner Geräte gleich.
+ */
+export function childrenAwaitingPlacement(linkedChildIds: string[], myDeviceIds: string[]): string[] {
+  const placed = new Set<string>();
+  for (const g of familyGroupsOwnedBy(myDeviceIds)) {
+    for (const m of g.members) if (m.role === "child") placed.add(m.deviceId);
+  }
+  return linkedChildIds.filter((id) => !placed.has(id));
 }
 
 // ── Empfang (Ersteller-P2P oder eigene Geräte) — LWW ──────────────────────────

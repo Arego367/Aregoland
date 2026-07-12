@@ -36,11 +36,13 @@ const {
   createFamilyGroup,
   addFamilyGroupMember,
   removeFamilyGroupMember,
+  removeFamilyGroupsFromCreator,
   familyAudienceMemberIds,
   guardianIdsForChild,
   groupsForMember,
   familyGroupsOwnedBy,
   ensureFamilyGroupsBootstrap,
+  childrenAwaitingPlacement,
   applyIncomingFamilyGroup,
   listFamilyGroups,
   loadFamilyGroups,
@@ -118,14 +120,19 @@ reset();
   // Erneuter Lauf vom (neu gewählten) Hauptgerät D2 → KEINE Doppel-Gruppe (konto-weit erkannt).
   ok(ensureFamilyGroupsBootstrap("D2", { myDeviceIds: ["D1", "D2"], isMain: true }) === false, "Bootstrap: konto-weit — kein Duplikat nach Hauptgerät-Wechsel");
   ok(familyGroupsOwnedBy(["D1", "D2"]).length === 1, "Bootstrap: weiterhin nur eine Gruppe");
-  // Neues Kind verknüpft → in die bestehende Gruppe nachgefaltet.
+  // Neues Kind: KEIN automatisches Nachfalten mehr → es wartet auf Zuordnung.
   seedLinked(["C", "S1", "S3"]);
-  ok(ensureFamilyGroupsBootstrap("D1", { myDeviceIds: ["D1", "D2"], isMain: true }) === true, "Bootstrap: neues Kind → Änderung");
-  ok(familyAudienceMemberIds("S3").includes("C"), "Bootstrap: neues Kind ist Familien-Mitglied");
+  ok(ensureFamilyGroupsBootstrap("D1", { myDeviceIds: ["D1", "D2"], isMain: true }) === false, "Bootstrap: neues Kind wird NICHT automatisch gefaltet");
+  ok(eqSet(childrenAwaitingPlacement(["C", "S1", "S3"], ["D1", "D2"]), ["S3"]), "Awaiting: neu verknüpftes Kind wartet auf Zuordnung");
+  ok(!familyAudienceMemberIds("S3").includes("C"), "Awaiting: ungeordnetes Kind ist (noch) kein Familien-Mitglied");
+  // Zuordnen in die bestehende Familie → nicht mehr wartend, jetzt Mitglied.
+  addFamilyGroupMember(g[0].id, { deviceId: "S3", role: "child" });
+  ok(childrenAwaitingPlacement(["C", "S1", "S3"], ["D1", "D2"]).length === 0, "Awaiting: nach Zuordnung keine Wartenden");
+  ok(familyAudienceMemberIds("S3").includes("C"), "Awaiting: zugeordnetes Kind ist Familien-Mitglied");
   // Kind gelöst → aus der Gruppe geprunt.
   seedLinked(["C", "S3"]);
   ensureFamilyGroupsBootstrap("D1", { myDeviceIds: ["D1", "D2"], isMain: true });
-  ok(!familyGroupsOwnedBy(["D1"])[0].members.some((m) => m.deviceId === "S1"), "Bootstrap: gelöstes Kind entfernt");
+  ok(!familyGroupsOwnedBy(["D1"])[0].members.some((m) => m.deviceId === "S1"), "Bootstrap: gelöstes Kind (S1) entfernt");
 }
 
 // ── 4b) Lösch-Notiz-Schutz: gelöschte Gruppe nicht per P2P wiederbeleben ──────
@@ -151,6 +158,21 @@ reset();
   ok(loadFamilyGroups()[g.id].members.filter((m) => m.deviceId === "B").length === 1, "addMember: idempotent");
   removeFamilyGroupMember(g.id, "B");
   ok(!guardianIdsForChild("C").includes("B"), "removeMember: Verwalter entfernt");
+}
+
+// ── 6) Verwalter-Loslösung konto-weit: Gruppe eines ZWEITGERÄTS auch entfernen ─
+reset();
+{
+  // Familie vom Zweitgerät des Verwalters angelegt (creatorId = D2), Kind C drin.
+  createFamilyGroup({ creatorId: "D2", members: [{ deviceId: "C", role: "child" }] });
+  // Loslösung meldet nur EIN Verwalter-Gerät (D-main) — die alte Geräte-genaue
+  // Aufräumung würde die D2-Gruppe verfehlen:
+  ok(removeFamilyGroupsFromCreator(["D-main"]) === false, "Loslösung: Gruppe eines anderen Ex-Verwalter-Geräts NICHT betroffen");
+  ok(listFamilyGroups().length === 1, "Loslösung: geräte-genau bliebe die Gruppe übrig");
+  // Konto-weit (alle Geräte des Ex-Verwalters) → Gruppe fällt weg.
+  ok(removeFamilyGroupsFromCreator(["D-main", "D2"]) === true, "Loslösung: konto-weit entfernt die Zweitgerät-Gruppe");
+  ok(listFamilyGroups().length === 0, "Loslösung: Gruppe verworfen");
+  ok(!familyAudienceMemberIds("C").length, "Loslösung: Ex-Verwalter nicht mehr im Publikum");
 }
 
 console.log(failed === 0 ? "\nfamily-group smoke: ALLE BESTANDEN" : `\nfamily-group smoke: ${failed} FEHLER`);

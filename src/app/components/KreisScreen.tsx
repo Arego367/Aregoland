@@ -499,8 +499,11 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   // Kind-Sicht: Familien-Momente werden pro Gruppe GETRENNT zugestellt — getrennte
   // Gruppen sollen sich weder über die Empfängerliste noch über Reaktionen sehen.
   // Je Gruppe eine Zustellung mit `recipients` = genau diese Gruppe (das Kind ist
-  // die einzige Brücke). Fallback ohne Gruppe: eine Zustellung an die Verwalter,
-  // damit ein Moment schon vor Gruppen-Ankunft ankommt.
+  // die einzige Brücke). KEIN Verwalter-Fallback: gehört das Kind (noch) zu KEINER
+  // Familie (frisch verknüpft, noch nicht zugeordnet, oder aus der letzten Familie
+  // entfernt), hat der Moment kein Publikum — sonst bekäme z.B. ein gerade
+  // entfernter Verwalter weiter Momente. Das Publikum ist AUSSCHLIESSLICH die
+  // Familien-Mitgliedschaft.
   const familyMomentDeliveries = useMemo(() => {
     const out: { persons: AvatarPerson[]; deviceIds: string[] }[] = [];
     if (!identity || !snapshot.isChild) return out;
@@ -517,12 +520,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       devices.delete(me);
       return { persons, deviceIds: Array.from(devices) };
     };
-    const groups = groupsForMember(me);
-    if (groups.length === 0) {
-      if (snapshot.guardians.length > 0) out.push(toDelivery([me, ...snapshot.guardians]));
-      return out;
-    }
-    for (const g of groups) out.push(toDelivery(g.members.map((m) => m.deviceId)));
+    for (const g of groupsForMember(me)) out.push(toDelivery(g.members.map((m) => m.deviceId)));
     return out;
   }, [snapshot, identity, devicesOfPerson, t]);
 
@@ -548,14 +546,13 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     return snapshot.moments.filter((m) => m.family === true);
   }, [snapshot, identity]);
 
-  // Kind: die Publikums-PERSONEN fürs Compose (Empfänger-Anzeige + recipients) —
-  // Verwalter + die Mitglieder aller eigenen Familien-Gruppen, ohne mich.
+  // Kind: die Publikums-PERSONEN fürs Compose (Empfänger-Anzeige + eigene Kopie-
+  // recipients) — AUSSCHLIESSLICH die Mitglieder aller eigenen Familien-Gruppen
+  // (Verwalter + Geschwister), ohne mich. Kein Verwalter-Fallback: ohne Familie
+  // kein Publikum (konsistent mit `familyMomentDeliveries`).
   const familyAudiencePersons = useMemo(() => {
     if (!snapshot.isChild || !identity) return [] as AvatarPerson[];
-    const ids = new Set<string>(snapshot.guardians);
-    for (const id of familyAudienceMemberIds(identity.deviceId)) ids.add(id);
-    ids.delete(identity.deviceId);
-    return Array.from(ids).map((id) => {
+    return familyAudienceMemberIds(identity.deviceId).map((id) => {
       const resolved = resolveSenderDisplayName(id);
       return { id, name: resolved !== id ? resolved : t("kreis.familyMemberFallback") };
     });

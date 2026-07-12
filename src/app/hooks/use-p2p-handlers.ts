@@ -86,7 +86,7 @@ import { applyReceivedBringList, isBringSenderMember, loadBringPending, removeBr
 import { putAttachment, getAttachment, loadAttachmentPending, removeAttachmentPending } from "@/app/lib/group-attachments";
 import { isMyChild } from "@/app/lib/guardian-children";
 import { applyIncomingFamilyRound, getFamilyRound, loadFamilyRoundPending, removeFamilyRoundPending } from "@/app/lib/family-round";
-import { applyIncomingFamilyGroup, loadFamilyGroupPending, removeFamilyGroupPending } from "@/app/lib/family-group";
+import { applyIncomingFamilyGroup, loadFamilyGroupPending, removeFamilyGroupPending, getFamilyGroup, deleteFamilyGroup } from "@/app/lib/family-group";
 import { isChatMuted } from "@/app/lib/chat-mute";
 import { loadUnknownPolicy } from "@/app/lib/menschen-unknown";
 import { logDiag, shortId } from "@/app/lib/diagnostics";
@@ -1382,11 +1382,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // Familien-Momente-Publikum vergiftet:
     //  1) Absender ist konto-gebunden zum verifizierten Transport-Peer,
     //  2) der Absender IST der Ersteller (oder ein konto-gebundenes Gerät von ihm),
-    //  3) der Ersteller ist AUCH BERECHTIGT für mich: entweder mein EIGENES Konto
-    //     (Zweitgerät-Spiegel) ODER — wenn ich ein Kind bin — einer meiner AKTUELLEN
-    //     Verwalter (`getVerwalter`). Ein Ex-Verwalter fällt damit raus und kann sich
-    //     nach der Loslösung nicht per Neu-Injektion zurück in die Runde schleusen,
-    //  4) ich (ein eigenes Gerät) bin selbst Mitglied.
+    //  3) der Ersteller ist AUCH BERECHTIGT für mich (siehe `creatorAllowed`),
+    //  4) ich (ein eigenes Gerät) bin selbst Mitglied — sonst NUR fallen lassen,
+    //     falls ich die Gruppe schon kannte (ich wurde entfernt).
     manager.onFamilyGroup((roomId, msg) => {
       if (!msg?.group) return;
       const me = loadIdentity();
@@ -1394,16 +1392,40 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
       if (!peerId || !isSenderAccountBound(msg.senderDeviceId, peerId)) return;
       const group = msg.group;
-      if (!(msg.senderDeviceId === group.creatorId || isSenderAccountBound(group.creatorId, msg.senderDeviceId))) return;
+      const creator = group.creatorId;
+      if (!(msg.senderDeviceId === creator || isSenderAccountBound(creator, msg.senderDeviceId))) return;
+      const local = getFamilyGroup(group.id);
+      // Ersteller-Berechtigung für MICH:
+      //  - mein EIGENES Konto (Zweitgerät-Spiegel), ODER
+      //  - ich bin ein Kind und der Ersteller ist einer meiner AKTUELLEN Verwalter
+      //    (Ex-Verwalter fällt raus — keine Neu-Injektion nach der Loslösung), ODER
+      //  - ich bin ein Verwalter und der Ersteller ist MIT-VERWALTER eines gemeinsamen
+      //    Kindes der Gruppe (bewiesen über die vom Kind gesendete Verwalter-Liste) —
+      //    so bekommt ein beigetretener Mit-Verwalter die Gruppe, ein Fremder nicht, ODER
+      //  - TOFU: ich KENNE diese Gruppe schon von DEMSELBEN Ersteller — dann darf er sie
+      //    weiter aktualisieren (auch kinderlose Zwischenstände / meine Entfernung); die
+      //    Erst-Annahme oben bleibt streng, ein Fremder kommt so nicht rein.
+      const creatorIsMyGuardian =
+        isChildAccount() && getVerwalter().some((g) => g === creator || isSenderAccountBound(g, creator));
+      const creatorIsCoGuardian = group.members.some(
+        (m) => m.role === "child" && isMyChild(m.deviceId) &&
+          (getFamilyRound(m.deviceId)?.guardianIds ?? []).some((g) => g === creator || isSenderAccountBound(g, creator)),
+      );
+      const knownFromCreator = !!local && local.creatorId === creator;
       const creatorAllowed =
-        isSenderAccountBound(group.creatorId, me.deviceId) ||
-        (isChildAccount() && getVerwalter().some((g) => g === group.creatorId || isSenderAccountBound(g, group.creatorId)));
+        isSenderAccountBound(creator, me.deviceId) || creatorIsMyGuardian || creatorIsCoGuardian || knownFromCreator;
       if (!creatorAllowed) return;
       const iAmMember = group.members.some(
         (m) => m.deviceId === me.deviceId || isSenderAccountBound(m.deviceId, me.deviceId),
       );
-      if (!iAmMember) return;
-      applyIncomingFamilyGroup(group);
+      if (iAmMember) {
+        applyIncomingFamilyGroup(group);
+      } else if (local && (Date.parse(group.updatedAt) || 0) > (Date.parse(local.updatedAt) || 0)) {
+        // Ich war Mitglied, bin es in dieser NEUEREN (autorisierten) Fassung nicht mehr →
+        // entfernt: Gruppe lokal fallen lassen (fällt aus meinem Publikum) + Lösch-Notiz an
+        // meine eigenen Geräte. Nur bei NEUERER Fassung — ein stale-Paket entfernt mich nicht.
+        deleteFamilyGroup(group.id);
+      }
     });
 
     // Absender-Bindung: die im Paket behauptete Mitglieds-ID muss KONTO-weit
