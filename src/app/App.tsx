@@ -228,6 +228,8 @@ export default function App() {
   // im Alltag. CalendarScreen reicht das an DayView durch; dort wird die passende
   // Bubble auf-geklappt, gescrollt und der Kommentar hervorgehoben.
   const [alltagDeepLink, setAlltagDeepLink] = useState<{ containerId: string; messageId: string } | null>(null);
+  // Kreis → „Verwalten": Einstellungen direkt im Familie-Untermenü öffnen.
+  const [settingsSubmenuPreset, setSettingsSubmenuPreset] = useState<"family" | null>(null);
   // Kreis → „+ Termin/Aufgabe/Liste": Anlege-Maske im Kalender mit vorbelegten Kreis-Mitgliedern.
   const [circleCreatePreset, setCircleCreatePreset] = useState<{ kind: "event" | "task" | "list"; memberIds: string[] } | null>(null);
 
@@ -2040,6 +2042,8 @@ export default function App() {
       )}
       {currentScreen === "settings" && (
         <SettingsScreen
+          initialSubmenu={settingsSubmenuPreset}
+          onInitialSubmenuConsumed={() => setSettingsSubmenuPreset(null)}
           onBack={() => setCurrentScreen(returnTo)}
           onFskUpdated={() => setFskStatus(loadFsk())}
           onOpenProfile={() => navigateTo("profile")}
@@ -2319,6 +2323,11 @@ export default function App() {
             setCircleCreatePreset(memberIds.length ? { kind: "list", memberIds } : null);
             setCurrentScreen("calendar");
           }}
+          onManageChildren={() => {
+            setSettingsSubmenuPreset("family");
+            setCurrentScreen("settings");
+          }}
+          onAddChild={() => setCurrentScreen("childProfile")}
         />
       )}
       {/* Tagebuch — Prototyp mit Beispiel-Daten (privates Tagebuch, nur zum Anschauen). */}

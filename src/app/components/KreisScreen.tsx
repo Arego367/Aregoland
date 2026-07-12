@@ -9,7 +9,6 @@ import {
   ListChecks,
   MessageCircle,
   Phone,
-  PiggyBank,
   Play,
   Plus,
   Settings2,
@@ -46,7 +45,9 @@ import { buildPersonIndex } from "@/app/lib/person-identity";
 import { loadContacts } from "@/app/auth/contacts";
 import { loadPersistedChats, type PersistedChat } from "@/app/lib/chats";
 import { isChildLocked } from "@/app/lib/child-lock";
-import type { UserIdentity } from "@/app/auth/identity";
+import { getVerwalter, isChildAccount, type UserIdentity } from "@/app/auth/identity";
+import { loadLinkedChildren, type CachedLinkedChild } from "@/app/lib/guardian-children";
+import { resolveSenderDisplayName } from "@/app/lib/app-helpers";
 import { loadCalendarEvents } from "@/app/lib/calendar-events-store";
 import { loadInvitations } from "@/app/lib/calendar-invitations";
 import { expandRecurrence } from "@/app/lib/rrule";
@@ -80,36 +81,6 @@ import { areChildRoomLikesBlocked } from "@/app/lib/child-lock";
  * Beispiel-Daten (`MOCK_*`) mit Vorschau-Hinweis.
  */
 
-interface MockMember {
-  name: string;
-  circle: CircleId;
-  /** Palette-Soft-Ton für die Initialen-Blase (Icon-Palette 0.1.2). */
-  tone: string;
-}
-
-/* Basis-Einträge ohne Kreis-Bezug — gleiche Zeilen-Bausteine für Kreis-Karten
- * UND den Kinder-Bereich (Kinder haben dieselben Bereiche). */
-
-interface PostEntry {
-  id: string;
-  author: string;
-  when: string;
-  text: string;
-  /** Medien-Platzhalter: Emoji statt echtem Bild/Video (Vorschau). */
-  media?: { kind: "photo" | "short"; emoji: string };
-  hearts: number;
-}
-
-
-/** Zuordnung: an alle (`"all"`) oder an einen bestimmten Menschen (Name). */
-type Assignee = "all" | string;
-
-interface EventEntry {
-  id: string;
-  title: string;
-  when: string;
-  assignee: Assignee;
-}
 
 /** Kommender Kreis-Termin (echt): eigener Termin oder empfangene Einladung. */
 interface CircleEventItem {
@@ -133,87 +104,6 @@ interface CircleTaskItem {
     | { kind: "all" }
     | { kind: "person"; name: string; anchorId: string; extra: number };
 }
-
-interface TaskEntry {
-  id: string;
-  title: string;
-  assignee: Assignee;
-  done: boolean;
-}
-
-interface ListEntry {
-  id: string;
-  name: string;
-  itemCount: number;
-}
-
-/**
- * Kind im geschützten „Kinder"-Bereich (Vorschau). Anders als die Kreise:
- * ein abgeschirmter Safe Space, in dem NUR das Kind und seine Verwalter (Eltern,
- * Oma/Opa, Betreuung) direkt reden — kein anderes Kreis-Mitglied ist einbezogen.
- */
-interface MockChild {
-  id: string;
-  name: string;
-  age: number;
-  /** Verwalter des Kindes (Eltern, Großeltern, Heim-Personal). */
-  guardians: string[];
-  tone: string;
-  /** Ungelesene im geschützten Direkt-Raum. */
-  unread: number;
-  /** Taschengeld-Vorschau: aktuelles Guthaben + wiederkehrender Betrag. */
-  pocketMoney: { balance: string; weekly: string; nextPayment: string };
-}
-
-// Beispiel-Daten für die noch nicht echten Bereiche (kein UI-Text — echte
-// Inhalte kämen von Nutzern).
-const MOCK_MEMBERS: MockMember[] = [
-  { name: "Mama", circle: "family", tone: "bg-icon-pink-soft text-icon-pink" },
-  { name: "Papa", circle: "family", tone: "bg-icon-teal-soft text-icon-teal" },
-  { name: "Oma Ute", circle: "family", tone: "bg-icon-violet-soft text-icon-violet" },
-  { name: "Opa Karl", circle: "family", tone: "bg-icon-green-soft text-icon-green" },
-  { name: "Lena", circle: "family", tone: "bg-icon-amber-soft text-icon-amber" },
-  { name: "Ben", circle: "friends", tone: "bg-icon-cyan-soft text-icon-cyan" },
-  { name: "Clara", circle: "friends", tone: "bg-icon-indigo-soft text-icon-indigo" },
-  { name: "Jonas", circle: "friends", tone: "bg-icon-amber-soft text-icon-amber" },
-  { name: "Mia", circle: "friends", tone: "bg-icon-pink-soft text-icon-pink" },
-];
-
-const MOCK_CHILDREN: MockChild[] = [
-  { id: "k1", name: "Lena", age: 8, guardians: ["Mama", "Papa", "Oma Ute"], tone: "bg-icon-amber-soft text-icon-amber", unread: 2, pocketMoney: { balance: "12,50 €", weekly: "5,00 €", nextPayment: "Mo" } },
-  { id: "k2", name: "Max", age: 6, guardians: ["Mama", "Papa"], tone: "bg-icon-cyan-soft text-icon-cyan", unread: 0, pocketMoney: { balance: "6,00 €", weekly: "3,00 €", nextPayment: "Mo" } },
-];
-
-/**
- * Bereiche je Kind (Vorschau). Termine/Aufgaben/Listen leben im GESCHÜTZTEN
- * Rahmen (nur Kind + seine Verwalter). Die Momente sind bewusst anders: das
- * Kind teilt sie „für alle" — breit sichtbar, nicht abgeschirmt.
- */
-const MOCK_CHILD_CONTENT: Record<string, { events: EventEntry[]; tasks: TaskEntry[]; lists: ListEntry[]; posts: PostEntry[] }> = {
-  k1: {
-    events: [
-      { id: "ke1", title: "Schwimmkurs", when: "Mi, 16 Uhr", assignee: "Mama" },
-      { id: "ke2", title: "Schulfest", when: "Fr, 14 Uhr", assignee: "all" },
-    ],
-    tasks: [
-      { id: "kt1", title: "Mathe-Hausaufgaben", assignee: "Lena", done: false },
-      { id: "kt2", title: "Bücherei-Buch zurückgeben", assignee: "Oma Ute", done: true },
-    ],
-    lists: [{ id: "kl1", name: "Schulsachen", itemCount: 4 }],
-    posts: [
-      { id: "kp1", author: "Lena", when: "vor 1 Std", text: "Mein Bild vom Ausflug!", media: { kind: "photo", emoji: "🎨" }, hearts: 5 },
-      { id: "kp2", author: "Lena", when: "gestern", text: "Unser Baumhaus ist fertig!", media: { kind: "photo", emoji: "🌳" }, hearts: 7 },
-    ],
-  },
-  k2: {
-    events: [{ id: "ke3", title: "Kinderarzt", when: "Do, 10 Uhr", assignee: "Papa" }],
-    tasks: [{ id: "kt3", title: "Spielzeug aufräumen", assignee: "Max", done: false }],
-    lists: [{ id: "kl2", name: "Wunschzettel", itemCount: 7 }],
-    posts: [
-      { id: "kp3", author: "Max", when: "vor 2 Std", text: "Mein größter Turm!", media: { kind: "photo", emoji: "🧱" }, hearts: 4 },
-    ],
-  },
-};
 
 /** Deterministischer Palette-Soft-Ton je Person (Initialen-Blase ohne Profilbild). */
 const AVATAR_TONES = [
@@ -253,9 +143,13 @@ interface KreisScreenProps {
   onCreateCircleTask: (memberIds: string[]) => void;
   /** „+ Liste" im Kreis: Kalender öffnen + Listen-Editor mit diesen Mitgliedern vorbelegen. */
   onCreateCircleList: (memberIds: string[]) => void;
+  /** „Verwalten" am Kind: Einstellungen direkt im Familie-Untermenü öffnen. */
+  onManageChildren: () => void;
+  /** „+ Kind hinzufügen": bestehender QR-Verknüpfungs-Flow (Kind-Code zeigen). */
+  onAddChild: () => void;
 }
 
-export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, identity, onOpenGroupChat, onGroupCreated, onOpenCalendar, onCreateCircleEvent, onCreateCircleTask, onCreateCircleList }: KreisScreenProps) {
+export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, identity, onOpenGroupChat, onGroupCreated, onOpenCalendar, onCreateCircleEvent, onCreateCircleTask, onCreateCircleList, onManageChildren, onAddChild }: KreisScreenProps) {
   const { t } = useTranslation();
   // Familie zuerst offen, Freunde + Kinder zu — zeigt beides: Überblick (zu) + Details (auf).
   const [open, setOpen] = useState<Record<CircleId, boolean>>({ family: true, friends: false });
@@ -278,6 +172,11 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     moments: loadMoments(),
     // Kind-Gate wie im Haus (Engagement-Metrik): Herzen erst nach Freigabe.
     likesBlocked: areChildRoomLikesBlocked(),
+    // Kinder-Bereich: Verwalter sehen ihre verknüpften Kinder, ein Kind-Konto
+    // seinen eigenen geschützten Bereich mit seinen Verwaltern.
+    children: loadLinkedChildren(),
+    isChild: isChildAccount(),
+    guardians: isChildAccount() ? getVerwalter() : [],
   });
   const [snapshot, setSnapshot] = useState(loadSnapshot);
   const { personIndex, contactIds } = snapshot;
@@ -291,6 +190,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     window.addEventListener("aregoland-tasks-changed", refresh);
     window.addEventListener("aregoland-task-lists-changed", refresh);
     window.addEventListener(MOMENTS_EVENT, refresh);
+    window.addEventListener("aregoland-linked-children-updated", refresh);
     return () => {
       window.removeEventListener(CONTACT_CATEGORIES_EVENT, refresh);
       window.removeEventListener(GROUP_CIRCLES_EVENT, refresh);
@@ -300,6 +200,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       window.removeEventListener("aregoland-tasks-changed", refresh);
       window.removeEventListener("aregoland-task-lists-changed", refresh);
       window.removeEventListener(MOMENTS_EVENT, refresh);
+      window.removeEventListener("aregoland-linked-children-updated", refresh);
     };
   }, []);
 
@@ -733,17 +634,62 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             </CollapsibleSection>
           )}
 
-          {/* Kinder — eigener, geschützter Bereich (Safe Space), anders als die Kreise. */}
-          <CollapsibleSection
-            variant="card"
-            title={t("kreis.childrenTitle")}
-            subtitle={t("kreis.childrenSummary", { count: MOCK_CHILDREN.length })}
-            leading={<SectionTile icon={Baby} tone="green" />}
-            isOpen={kinderOpen}
-            onToggle={() => setKinderOpen((v) => !v)}
-          >
-            <KinderCardBody onMockAction={mockAction} />
-          </CollapsibleSection>
+          {/* Kinder — eigener, geschützter Bereich (Safe Space). Karten echt aus
+              den verknüpften Kindern; ein Kind-Konto sieht seine Verwalter. */}
+          {snapshot.isChild ? (
+            <CollapsibleSection
+              variant="card"
+              title={t("kreis.safeSpaceTitleChild")}
+              subtitle={t("kreis.childProtected")}
+              leading={<SectionTile icon={Baby} tone="green" />}
+              isOpen={kinderOpen}
+              onToggle={() => setKinderOpen((v) => !v)}
+            >
+              <div className="p-4 space-y-3">
+                <NoticeBox tone="accent" icon={<ShieldCheck size={18} aria-hidden="true" />}>
+                  {t("kreis.childSafeSpaceOwn")}
+                </NoticeBox>
+                {snapshot.guardians.length === 0 ? (
+                  <p className="text-xs text-fg-muted">{t("kreis.guardiansEmpty")}</p>
+                ) : (
+                  <div className="space-y-1">
+                    {snapshot.guardians.map((gid) => (
+                      <GuardianRow key={gid} deviceId={gid} />
+                    ))}
+                  </div>
+                )}
+                <NoticeBox tone="info">{t("kreis.childrenComing")}</NoticeBox>
+              </div>
+            </CollapsibleSection>
+          ) : (
+            <CollapsibleSection
+              variant="card"
+              title={t("kreis.childrenTitle")}
+              subtitle={t("kreis.childrenSummary", { count: snapshot.children.length })}
+              leading={<SectionTile icon={Baby} tone="green" />}
+              isOpen={kinderOpen}
+              onToggle={() => setKinderOpen((v) => !v)}
+            >
+              <div className="p-4 space-y-3">
+                <NoticeBox tone="accent" icon={<ShieldCheck size={18} aria-hidden="true" />}>
+                  {t("kreis.childrenSafeSpace")}
+                </NoticeBox>
+                {snapshot.children.length === 0 ? (
+                  <p className="text-xs text-fg-muted">{t("kreis.childrenEmpty")}</p>
+                ) : (
+                  <>
+                    <div className="space-y-2">
+                      {snapshot.children.map((child) => (
+                        <RealChildCard key={child.childId} child={child} onManage={onManageChildren} onMockChat={mockAction} />
+                      ))}
+                    </div>
+                    <NoticeBox tone="info">{t("kreis.childrenComing")}</NoticeBox>
+                  </>
+                )}
+                <DashedAddButton onClick={onAddChild} label={t("kreis.addChild")} />
+              </div>
+            </CollapsibleSection>
+          )}
         </div>
       </div>
 
@@ -1009,151 +955,50 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   );
 }
 
-/**
- * Inhalt des geschützten „Kinder"-Bereichs (Vorschau). Je Kind ein abgeschirmter
- * Direkt-Raum (Kind + seine Verwalter), plus der warm gerahmte Einstieg
- * „Kind hinzufügen". Kein Verwalter-Admin-Ton.
- */
-function KinderCardBody({ onMockAction }: { onMockAction: () => void }) {
+/** Verknüpftes Kind (echt): Name + Geschützt; Direkt-Chat (folgt) + Verwalten. */
+function RealChildCard({ child, onManage, onMockChat }: { child: CachedLinkedChild; onManage: () => void; onMockChat: () => void }) {
   const { t } = useTranslation();
-  return (
-    <div className="p-4 space-y-3">
-      <NoticeBox tone="accent" icon={<ShieldCheck size={18} aria-hidden="true" />}>
-        {t("kreis.childrenSafeSpace")}
-      </NoticeBox>
-
-      <div className="space-y-2">
-        {MOCK_CHILDREN.map((child) => (
-          <ChildCard key={child.id} child={child} onMockAction={onMockAction} />
-        ))}
-      </div>
-
-      <DashedAddButton onClick={onMockAction} label={t("kreis.addChild")} />
-    </div>
-  );
-}
-
-/** Ein Kind im Safe Space: Name/Alter + „Geschützt", Verwalter, Direkt-Chat + Verwalten. */
-function ChildCard({ child, onMockAction }: { child: MockChild; onMockAction: () => void }) {
-  const { t } = useTranslation();
-  const content = MOCK_CHILD_CONTENT[child.id] ?? { events: [], tasks: [], lists: [], posts: [] };
   return (
     <div className="rounded-2xl bg-surface-2 border border-line overflow-hidden">
       <div className="flex items-center gap-3 px-3 py-3">
-        <InitialBubble name={child.name} tone={child.tone} />
+        <InitialBubble name={child.displayName} tone={toneForId(child.childId)} />
         <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2">
-            <span className="text-sm font-bold text-fg truncate">{child.name}</span>
-            <span className="text-xs text-fg-muted">{t("kreis.childAge", { age: child.age })}</span>
-          </div>
+          <span className="block text-sm font-bold text-fg truncate">{child.displayName}</span>
           <span className="flex items-center gap-1 text-[11px] text-icon-green">
             <ShieldCheck size={12} aria-hidden="true" /> {t("kreis.childProtected")}
           </span>
         </div>
       </div>
-
-      {/* Verwalter des Kindes (Eltern, Oma/Opa, Betreuung) */}
-      <div className="flex items-center gap-2 px-3 pb-3">
-        <span className="text-[11px] text-fg-muted shrink-0">{t("kreis.childGuardians")}</span>
-        <span className="flex -space-x-2" aria-hidden="true">
-          {child.guardians.map((g) => {
-            const m = MOCK_MEMBERS.find((mm) => mm.name === g);
-            return <InitialBubble key={g} name={g} tone={`${m?.tone ?? "bg-surface text-fg-muted"} ring-2 ring-surface-2`} size="sm" />;
-          })}
-        </span>
-        <span className="text-[11px] text-fg-muted truncate">{child.guardians.join(", ")}</span>
-      </div>
-
-      {/* Taschengeld (Vorschau): Guthaben + wiederkehrender Betrag, antippbar. */}
-      <div className="px-3 pb-3">
-        <button
-          type="button"
-          onClick={onMockAction}
-          aria-label={t("kreis.pocketMoneyAria", { name: child.name, balance: child.pocketMoney.balance })}
-          className="w-full flex items-center gap-3 p-2.5 min-h-[44px] rounded-xl bg-icon-green-soft text-start hover:bg-icon-green-soft/70 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-        >
-          <span className="w-9 h-9 rounded-lg flex items-center justify-center bg-icon-green-solid text-white shrink-0" aria-hidden="true">
-            <PiggyBank size={18} />
-          </span>
-          <span className="flex-1 min-w-0">
-            <span className="block text-xs font-semibold text-icon-green">{t("kreis.pocketMoney")}</span>
-            <span className="block text-[11px] text-fg-muted truncate">
-              {t("kreis.pocketMoneyWeekly", { amount: child.pocketMoney.weekly, day: child.pocketMoney.nextPayment })}
-            </span>
-          </span>
-          <span className="text-base font-bold text-fg shrink-0">{child.pocketMoney.balance}</span>
-        </button>
-      </div>
-
-      {/* Termine/Aufgaben/Listen im geschützten Rahmen (nur Kind + Verwalter). */}
-      <CardSection icon={CalendarDays} title={t("kreis.eventsHeading")} onAdd={onMockAction} addLabel={t("kreis.addEvent")}>
-        <div className="space-y-1">
-          {content.events.map((e) => (
-            <EventRow key={e.id} event={e} onOpen={onMockAction} />
-          ))}
-        </div>
-      </CardSection>
-
-      <CardSection icon={ListChecks} title={t("kreis.tasksHeading")} onAdd={onMockAction} addLabel={t("kreis.addTask")}>
-        <div className="space-y-1">
-          {content.tasks.map((tk) => (
-            <TaskRow key={tk.id} task={tk} onOpen={onMockAction} />
-          ))}
-        </div>
-      </CardSection>
-
-      <CardSection icon={ShoppingCart} title={t("kreis.listsHeading")} onAdd={onMockAction} addLabel={t("kreis.addList")}>
-        <div className="space-y-1">
-          {content.lists.map((l) => (
-            <ListRow key={l.id} list={l} onOpen={onMockAction} />
-          ))}
-        </div>
-      </CardSection>
-
-      {/* Momente des Kindes — bewusst NICHT abgeschirmt, das Kind teilt „für
-          alle". Der Badge macht den Unterschied zum Rest sichtbar. */}
-      <CardSection
-        icon={Heart}
-        title={t("kreis.momentsHeading")}
-        badge={
-          <span className="normal-case tracking-normal px-2 py-0.5 rounded-full text-[10px] font-semibold bg-icon-teal-soft text-icon-teal">
-            {t("kreis.forEveryone")}
-          </span>
-        }
-        onAdd={onMockAction}
-        addLabel={t("kreis.addMoment")}
-      >
-        <div className="grid grid-cols-2 gap-2">
-          {content.posts.map((post) => (
-            <PostTile key={post.id} post={post} onOpen={onMockAction} />
-          ))}
-        </div>
-      </CardSection>
-
       <div className="flex items-center border-t border-line">
         <button
           type="button"
-          onClick={onMockAction}
-          aria-label={t("kreis.childDirectChatAria", { name: child.name, count: child.unread })}
+          onClick={onMockChat}
+          aria-label={t("kreis.childDirectChatAria", { name: child.displayName })}
           className="flex-1 flex items-center justify-center gap-1.5 py-2.5 min-h-[44px] text-xs font-medium text-fg hover:bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           <MessageCircle size={16} aria-hidden="true" /> {t("kreis.childDirectChat")}
-          {child.unread > 0 && (
-            <span aria-hidden="true" className="min-w-[18px] h-[18px] px-1 flex items-center justify-center bg-accent text-accent-fg text-[10px] font-bold rounded-full">
-              {child.unread}
-            </span>
-          )}
         </button>
         <span className="w-px self-stretch bg-line" aria-hidden="true" />
         <button
           type="button"
-          onClick={onMockAction}
-          aria-label={t("kreis.childManageAria", { name: child.name })}
+          onClick={onManage}
+          aria-label={t("kreis.childManageAria", { name: child.displayName })}
           className="flex-1 flex items-center justify-center gap-1.5 py-2.5 min-h-[44px] text-xs font-medium text-fg hover:bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           <Settings2 size={16} aria-hidden="true" /> {t("kreis.childManage")}
         </button>
       </div>
+    </div>
+  );
+}
+
+/** Verwalter-Zeile in der Kind-Sicht (Name über den kanonischen Resolver). */
+function GuardianRow({ deviceId }: { deviceId: string }) {
+  const name = resolveSenderDisplayName(deviceId);
+  return (
+    <div className="flex items-center gap-3 py-2 min-h-[44px]">
+      <InitialBubble name={name} tone={toneForId(deviceId)} />
+      <span className="flex-1 min-w-0 text-sm font-medium text-fg truncate">{name}</span>
     </div>
   );
 }
@@ -1449,30 +1294,6 @@ function InitialBubble({ name, tone, size = "md" }: { name: string; tone: string
   );
 }
 
-/** Zuordnungs-Anzeige: „Alle" als Badge oder eine Person mit Initialen-Blase. */
-function AssigneeTag({ assignee }: { assignee: Assignee }) {
-  const { t } = useTranslation();
-  if (assignee === "all") {
-    return (
-      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-surface-2 text-fg-muted shrink-0">
-        {t("kreis.assignedAll")}
-      </span>
-    );
-  }
-  // Ton aus Beispiel-Mitgliedern oder Kindern auflösen (Kinder wie Max stehen
-  // nicht in MOCK_MEMBERS, tragen ihren Ton aber selbst).
-  const tone =
-    MOCK_MEMBERS.find((m) => m.name === assignee)?.tone ??
-    MOCK_CHILDREN.find((c) => c.name === assignee)?.tone ??
-    "bg-surface-2 text-fg-muted";
-  return (
-    <span className="flex items-center gap-1 shrink-0">
-      <InitialBubble name={assignee} tone={tone} size="sm" />
-      <span className="text-[11px] text-fg-muted">{assignee}</span>
-    </span>
-  );
-}
-
 /**
  * Gruppen-Chat-Zeile (echt): Zeile öffnet den Chat; der Kreis-Knopf rechts ist
  * ein zweites Tap-Ziel (EntityCard-Muster, keine verschachtelten Buttons) und
@@ -1549,24 +1370,6 @@ function CircleEventRow({ item, onOpen }: { item: CircleEventItem; onOpen: () =>
   );
 }
 
-function EventRow({ event, onOpen }: { event: EventEntry; onOpen: () => void }) {
-  const { t } = useTranslation();
-  return (
-    <button
-      type="button"
-      onClick={onOpen}
-      className="w-full flex items-center gap-3 py-2 min-h-[44px] text-start rounded-lg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-      aria-label={t("kreis.openEventAria", { title: event.title })}
-    >
-      <span className="flex-1 min-w-0">
-        <span className="block text-sm font-medium text-fg truncate">{event.title}</span>
-        <span className="block text-xs text-fg-muted">{event.when}</span>
-      </span>
-      <AssigneeTag assignee={event.assignee} />
-    </button>
-  );
-}
-
 /** Echte Kreis-Aufgabe: Status-Häkchen, Titel, rechts die Beteiligten. */
 function CircleTaskRow({ item, onOpen }: { item: CircleTaskItem; onOpen: () => void }) {
   const { t } = useTranslation();
@@ -1602,28 +1405,6 @@ function CircleTaskRow({ item, onOpen }: { item: CircleTaskItem; onOpen: () => v
   );
 }
 
-function TaskRow({ task, onOpen }: { task: TaskEntry; onOpen: () => void }) {
-  const { t } = useTranslation();
-  return (
-    <button
-      type="button"
-      onClick={onOpen}
-      className="w-full flex items-center gap-3 py-2 min-h-[44px] text-start rounded-lg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-      aria-label={t("kreis.openTaskAria", { title: task.title })}
-    >
-      {task.done ? (
-        <CheckCircle2 size={18} className="text-icon-green shrink-0" aria-hidden="true" />
-      ) : (
-        <Circle size={18} className="text-fg-muted shrink-0" aria-hidden="true" />
-      )}
-      <span className={`flex-1 min-w-0 text-sm truncate ${task.done ? "text-fg-muted line-through" : "text-fg"}`}>
-        {task.title}
-      </span>
-      <AssigneeTag assignee={task.assignee} />
-    </button>
-  );
-}
-
 /** Echte Kreis-Liste: Name + zusammengeführter Eintrags-Zähler. */
 function CircleListRow({ list, onOpen }: { list: TaskList; onOpen: () => void }) {
   const { t } = useTranslation();
@@ -1639,54 +1420,6 @@ function CircleListRow({ list, onOpen }: { list: TaskList; onOpen: () => void })
       </span>
       <span className="flex-1 min-w-0 text-sm font-medium text-fg truncate">{list.title}</span>
       <span className="text-xs text-fg-muted shrink-0">{t("kreis.listItems", { count: list.items.length })}</span>
-    </button>
-  );
-}
-
-function ListRow({ list, onOpen }: { list: ListEntry; onOpen: () => void }) {
-  const { t } = useTranslation();
-  return (
-    <button
-      type="button"
-      onClick={onOpen}
-      className="w-full flex items-center gap-3 py-2 min-h-[44px] text-start rounded-lg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-      aria-label={t("kreis.openListAria", { name: list.name })}
-    >
-      <span className="w-9 h-9 rounded-lg flex items-center justify-center bg-surface-2 text-fg-muted shrink-0" aria-hidden="true">
-        <ShoppingCart size={16} />
-      </span>
-      <span className="flex-1 min-w-0 text-sm font-medium text-fg truncate">{list.name}</span>
-      <span className="text-xs text-fg-muted shrink-0">{t("kreis.listItems", { count: list.itemCount })}</span>
-    </button>
-  );
-}
-
-function PostTile({ post, onOpen }: { post: PostEntry; onOpen: () => void }) {
-  const { t } = useTranslation();
-  return (
-    <button
-      type="button"
-      onClick={onOpen}
-      aria-label={t("kreis.openPostAria", { author: post.author })}
-      className="text-start rounded-2xl overflow-hidden bg-surface-2 border border-line hover:bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-    >
-      <span className="relative aspect-video bg-surface flex items-center justify-center">
-        <span className="text-4xl" aria-hidden="true">{post.media?.emoji ?? "💬"}</span>
-        {post.media?.kind === "short" && (
-          <span aria-hidden="true" className="absolute top-2 end-2 w-8 h-8 rounded-full bg-black/50 flex items-center justify-center">
-            <Play size={16} className="text-white ms-0.5" />
-          </span>
-        )}
-      </span>
-      <span className="block p-2.5">
-        <span className="flex items-center justify-between gap-2">
-          <span className="text-xs font-semibold text-fg truncate">{post.author}</span>
-          <span className="flex items-center gap-1 text-[10px] text-fg-muted shrink-0">
-            <Heart size={11} aria-hidden="true" /> {post.hearts}
-          </span>
-        </span>
-        <span className="block text-[11px] text-fg-muted truncate">{post.text}</span>
-      </span>
     </button>
   );
 }

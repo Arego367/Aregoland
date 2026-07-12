@@ -36,10 +36,16 @@ interface SettingsScreenProps {
   // 607d: Führt in die Wolke-Geräteverwaltung („Geräte & Sicherung"). Nur ein
   // zweiter Einstieg auf denselben Screen — keine zweite Geräte-Liste hier.
   onOpenDevices?: () => void;
+  /** Kreis → „Verwalten": öffnet direkt ein Untermenü (z.B. Familie). */
+  initialSubmenu?: "family" | null;
+  onInitialSubmenuConsumed?: () => void;
 }
 
-export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, onExitFskDeepLink, onOpenProfile, onOpenQRCode, onOpenHelp, onOpenDevices }: SettingsScreenProps) {
-  const [activeSubmenu, setActiveSubmenu] = useState<"main" | "app" | "appearance" | "family" | "notifications" | "fsk" | "profiles" | "module" | "security">("main");
+export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, onExitFskDeepLink, onOpenProfile, onOpenQRCode, onOpenHelp, onOpenDevices, initialSubmenu, onInitialSubmenuConsumed }: SettingsScreenProps) {
+  const [activeSubmenu, setActiveSubmenu] = useState<"main" | "app" | "appearance" | "family" | "notifications" | "fsk" | "profiles" | "module" | "security">(initialSubmenu ?? "main");
+  // Preset einmalig verbrauchen — ein späterer normaler Einstieg startet wieder im Hauptmenü.
+  useEffect(() => { if (initialSubmenu) onInitialSubmenuConsumed?.(); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);
   const [moduleSubmenuId, setModuleSubmenuId] = useState<ModuleSettingsId | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
