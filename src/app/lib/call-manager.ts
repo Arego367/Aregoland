@@ -101,10 +101,23 @@ export class CallManager {
   // Kanal das Signal annimmt.
   private outgoing: CallSignal[] = [];
   private flushTimer: ReturnType<typeof setTimeout> | null = null;
+  // 750 — genau EIN flushOutgoing-Lauf zur Zeit. Vorher stieß jede enqueueSignal
+  // einen weiteren Lauf an; zwei gleichzeitige Läufe warteten auf DASSELBE
+  // Kopf-Signal, sendeten es doppelt und shifteten danach ZWEI Elemente — das
+  // zweite (z.B. ein ICE-Kandidat) ging ungesendet verloren.
+  private flushing = false;
   // 538af — der ausgehende Offer (Anrufer), für die periodische Wiederholung im
   // Klingeln. Dieselbe Objekt-Referenz behält ihren beim ersten Senden gesetzten
   // Nonce, sodass jede Wiederholung als Doppelgänger desselben Offers erkennbar ist.
   private offerSignal: CallSignal | null = null;
+  // 750 — SDP des zuletzt angenommenen Remote-Offers (Angerufener). Erkennt
+  // Doppelgänger des Anrufer-Offers (538af-Wiederholung alle 2 s, Relay-Doppel-
+  // zustellung), die an der Nonce-Dedup des Transports (isNewCallSignal,
+  // in-memory) vorbeikommen — etwa direkt nach App-Kaltstart oder auf Pfaden
+  // ohne Nonce. Ohne diese Erkennung beantwortete der Busy-Zweig in handleOffer
+  // das Doppel mit einem Hangup und schoss damit den EIGENEN klingelnden Anruf
+  // beim Anrufer ab (ringing → ended, obwohl der Angerufene noch klingelt).
+  private remoteOfferSdp: string | null = null;
   // Anruf-Schnellstart — im Klingeln getrickelte EIGENE ICE-Kandidaten (Anrufer).
   // Der Notweg-Relay puffert nichts: Joint der Angerufene den Signaling-Room erst
   // nach dem Kaltstart, sind früher relayte Kandidaten verpufft. Sie werden darum
@@ -286,6 +299,18 @@ export class CallManager {
   }
 
   private async handleOffer(signal: CallSignal): Promise<void> {
+    // 750 — Doppelgänger eines bereits angenommenen Offers (identisches SDP):
+    // die 538af-Wiederholung des Anrufers oder eine Relay-Doppelzustellung, die
+    // an der Nonce-Dedup vorbeikam. Still verwerfen — NIE mit Busy-Hangup
+    // beantworten (das beendet den eigenen Anruf beim Anrufer, während der
+    // Angerufene noch klingelt) und NIE als Renegotiation anwenden (deren
+    // setLocalDescription(answer) kippte den signalingState mitten im laufenden
+    // acceptCall auf 'stable', dessen eigenes createAnswer dann würfe).
+    if (this.remoteOfferSdp !== null && signal.sdp === this.remoteOfferSdp) {
+      console.log('[CallManager] Offer-Doppelgänger (identisches SDP) — verworfen');
+      return;
+    }
+
     // 454d — Renegotiation (Antwort auf einen ICE-Neustart nach Netzwechsel):
     // Läuft bereits ein Anruf mit bestehendem PC, ist dieser Offer KEIN neuer
     // Anruf, sondern ein erneuter SDP-Austausch zur Wiederherstellung der
@@ -294,6 +319,7 @@ export class CallManager {
     if (this.pc && (this.state === 'active' || this.state === 'connecting')) {
       try {
         await this.pc.setRemoteDescription({ type: 'offer', sdp: signal.sdp! });
+        this.remoteOfferSdp = signal.sdp ?? null; // 750 — Doppel dieses Offers künftig verwerfen
         const answer = await this.pc.createAnswer();
         await this.pc.setLocalDescription(answer);
         console.log('[CallManager] Renegotiation — Answer auf ICE-Neustart-Offer');
@@ -332,6 +358,10 @@ export class CallManager {
       return;
     }
 
+    // 750 — sofort (vor jedem await) merken: ab jetzt ist jede identische
+    // Wiederholung dieses Offers ein Doppelgänger. Schließt auch das Fenster,
+    // in dem buildIceServers() unten noch lädt und der PC deshalb fehlt.
+    this.remoteOfferSdp = signal.sdp ?? null;
     this.type = signal.callType;
     this.isCaller = false; // 454d — wir nehmen entgegen, sind also Angerufener
     this.setState('incoming');
@@ -490,6 +520,10 @@ export class CallManager {
   }
 
   private handleHangup(): void {
+    // 750 — streunendes/doppeltes Hangup ohne laufenden Anruf (z.B. Busy-Antwort
+    // auf ein Offer-Doppel, Relay-Doppelzustellung): nichts zu beenden. Ohne
+    // Guard flackerte cleanup() hier ended→idle durch alle UI-Callbacks.
+    if (this.state === 'idle') return;
     console.log('[CallManager] Hangup empfangen');
     logCallDiag('Hangup von Gegenseite empfangen');
     this.cleanup();
@@ -549,14 +583,21 @@ export class CallManager {
   }
 
   private async flushOutgoing(): Promise<void> {
-    if (!this.sendSignal) return;
-    while (this.outgoing.length > 0) {
-      const ok = await this.sendSignal(this.outgoing[0]);
-      if (!ok) break; // Kanal/Verschluesselung noch nicht bereit → drin lassen
-      this.outgoing.shift();
+    if (this.flushing || !this.sendSignal) return;
+    this.flushing = true;
+    try {
+      while (this.outgoing.length > 0) {
+        const ok = await this.sendSignal(this.outgoing[0]);
+        if (!ok) break; // Kanal/Verschluesselung noch nicht bereit → drin lassen
+        this.outgoing.shift();
+      }
+    } finally {
+      this.flushing = false;
     }
     if (this.flushTimer) { clearTimeout(this.flushTimer); this.flushTimer = null; }
     // Solange der Anruf lebt und noch etwas aussteht: gleich nochmal versuchen.
+    // Fängt auch ein Signal, das exakt zwischen Schleifen-Ende und Guard-Freigabe
+    // eingereiht wurde (dessen eigener Flush-Anstoß prallte am Guard ab).
     if (this.outgoing.length > 0 && this.state !== 'idle' && this.state !== 'ended') {
       this.flushTimer = setTimeout(() => {
         this.flushTimer = null;
@@ -795,6 +836,7 @@ export class CallManager {
     this.clearReconnect();
     this.clearOfferResend(); // 538af
     this.offerSignal = null;
+    this.remoteOfferSdp = null; // 750
     this.ringingIce = [];
     this.clearOutgoing();
     this.isCaller = false;

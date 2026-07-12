@@ -15,13 +15,17 @@ import { test, expect } from '@playwright/test';
  *   - Anrufer legt auf, BEVOR der Angerufene rangeht  → Angerufener muss zurück auf idle
  *   - Angerufener lehnt ab                            → Anrufer muss zurück auf idle
  *   - Signal fällt in eine Lücke (send liefert kurz false) → Warteschlange holt es nach
+ *   - Annehmen dauert länger als das Offer-Wiederhol-Intervall (2 s) → die beim
+ *     Angerufenen eintreffenden Offer-Doppelgänger (dieser Transport hat, wie die
+ *     App direkt nach einem Kaltstart, KEINE Nonce-Dedup) dürfen den eigenen Anruf
+ *     nicht per Busy-Hangup abschießen
  *
  * Was dieser Test NICHT prüfen kann (braucht ein echtes Handy → Tester/Aras):
  *   - wie der Klingelton KLINGT (Alarm vs. normaler Telefon-Klang)
  *   - der echte Sperrbildschirm
  */
 
-type Scenario = 'full' | 'hangup-before-answer' | 'reject' | 'flaky-send';
+type Scenario = 'full' | 'slow-accept' | 'hangup-before-answer' | 'reject' | 'flaky-send';
 
 type Result = {
   callerStates: string[];
@@ -91,6 +95,11 @@ async function runScenario(
       await waitFor(() => cmA.getState() === 'idle' && cmB.getState() === 'idle', 4000);
     } else {
       // full + flaky-send: normal annehmen, verbinden, dann auflegen.
+      // slow-accept: erst NACH mehr als einem Offer-Wiederhol-Intervall (2 s)
+      // annehmen — so treffen Offer-Doppelgänger des Anrufers den Angerufenen
+      // im 'incoming'. Genau daran brach der Anruf real: der Angerufene
+      // beantwortete sein eigenes Offer-Doppel mit einem Busy-Hangup.
+      if (scenario === 'slow-accept') await sleep(2600);
       await cmB.acceptCall();
       // Grosszuegiges Fenster fuer den ECHTEN WebRTC-Verbindungsaufbau: der
       // Video-Fall (zwei Tracks) braucht schon isoliert ~20 s, und im Gate laufen
@@ -156,6 +165,14 @@ test.describe('Anruf End-to-End (zwei Geräte)', () => {
 
   test('Voller Anruf erreicht aktiv (Video)', async ({ page }) => {
     const r = await run(page, 'full', 'video');
+    expect(r.callerStates).toContain('active');
+    expect(r.calleeStates).toContain('active');
+    expect(r.callerFinal).toBe('idle');
+    expect(r.calleeFinal).toBe('idle');
+  });
+
+  test('Annehmen erst nach Offer-Wiederholung → Doppel-Offer schießt den Anruf nicht ab (Video)', async ({ page }) => {
+    const r = await run(page, 'slow-accept', 'video');
     expect(r.callerStates).toContain('active');
     expect(r.calleeStates).toContain('active');
     expect(r.callerFinal).toBe('idle');
