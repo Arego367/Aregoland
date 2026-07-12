@@ -81,6 +81,7 @@ import { isMemberOfAnyGroup } from "@/app/lib/menschen-group-members";
 import { applyIncomingGroupCallKey } from "@/app/lib/group-call";
 import { applyIncomingPocketMoneyConfig, applyPocketMoneyEntryFromPeer, applyPocketMoneyRequestFromPeer, loadPocketMoneyPending, removePocketMoneyPending } from "@/app/lib/pocket-money";
 import { findSafeSpaceGroupId } from "@/app/lib/safe-space";
+import { applyIncomingFamilyRound, loadFamilyRoundPending, removeFamilyRoundPending } from "@/app/lib/family-round";
 import { isChatMuted } from "@/app/lib/chat-mute";
 import { loadUnknownPolicy } from "@/app/lib/menschen-unknown";
 import { logDiag, shortId } from "@/app/lib/diagnostics";
@@ -439,7 +440,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           // Momente hängen an derselben Absender-Bindung → ebenfalls HINTER dem Roster.
           .then(() => flushPendingMoments(roomId))
           // Taschengeld-Einstellung ebenso (Empfänger prüft die Konto-Bindung).
-          .then(() => flushPendingPocketMoney(roomId));
+          .then(() => flushPendingPocketMoney(roomId))
+          .then(() => flushPendingFamilyRound(roomId));
         flushPending(roomId);
         flushPendingCalendar(roomId);
         flushPendingRoomTasks(roomId);
@@ -600,6 +602,18 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           ok = await manager.sendPocketMoneyRequest(roomId, { _t: 'pocket_money_request', senderDeviceId: me.deviceId, request: item.request });
         }
         if (ok) removePocketMoneyPending(roomId, item);
+        else break;
+      }
+    }
+
+    // Familien-Runden (11.15) — pro Peer-Room nachreichen
+    async function flushPendingFamilyRound(roomId: string) {
+      const items = loadFamilyRoundPending(roomId);
+      for (const round of items) {
+        const me = loadIdentity();
+        if (!me) return;
+        const ok = await manager.sendFamilyRound(roomId, { _t: 'family_round', senderDeviceId: me.deviceId, round });
+        if (ok) removeFamilyRoundPending(roomId, round);
         else break;
       }
     }
@@ -1203,6 +1217,15 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const role = pocketMoneySenderRole(roomId, msg.senderDeviceId, msg.request.childId);
       if (!role) return;
       applyPocketMoneyRequestFromPeer(msg.request, role === 'child');
+    });
+
+    // Familien-Runde (11.15): nur ein VERWALTER des Kindes teilt sie mit —
+    // gleiche Autoritäts-Prüfung wie beim Taschengeld.
+    manager.onFamilyRound((roomId, msg) => {
+      if (!msg?.round) return;
+      const role = pocketMoneySenderRole(roomId, msg.senderDeviceId, msg.round.childId);
+      if (role !== 'guardian') return;
+      applyIncomingFamilyRound(msg.round);
     });
 
     // Absender-Bindung: die im Paket behauptete Mitglieds-ID muss KONTO-weit

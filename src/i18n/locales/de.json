@@ -199,7 +199,6 @@
   },
   "kreis": {
     "title": "Kreis",
-    "mockNotice": "Der Kreis ist echt — nur Kind-Momente folgen noch.",
     "prototypeToast": "Nur zum Anschauen — dieser Knopf tut noch nichts.",
     "circleFamily": "Familie",
     "circleFriends": "Freunde",
@@ -394,7 +393,14 @@
     "pocketWishLabel": "Dein Wunsch",
     "pocketWishPlaceholder": "z.B. neues Springseil",
     "pocketNoteLabel": "Wofür? (optional)",
-    "pocketNotePlaceholder": "z.B. Online-Bestellung Comic"
+    "pocketNotePlaceholder": "z.B. Online-Bestellung Comic",
+    "familyMomentsChild": "Familien-Momente",
+    "familyMomentsOf": "Momente von {{name}}",
+    "familyMomentsEmpty": "{{name}} hat noch nichts geteilt.",
+    "familyMomentsEmptyChild": "Noch keine Momente — teil doch den ersten!",
+    "familyMomentsShare": "Moment teilen",
+    "familyMomentsRoundHint": "Geht fest an deine Familie: deine Verwalter und Geschwister — mehr nicht.",
+    "familyMemberFallback": "Familie"
   },
   "diary": {
     "title": "Tagebuch",

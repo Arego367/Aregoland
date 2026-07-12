@@ -603,6 +603,22 @@ export interface GroupCallKeyMessage {
  * Buchungen reisen NICHT mit — Gutschriften errechnet jede Seite selbst
  * deterministisch aus dieser Einstellung.
  */
+/**
+ * Familien-Runde (11.15): der Verwalter teilt dem Kind sein festes
+ * Momente-Publikum mit (Verwalter + Geschwister) — reine Geräte-Kennungen.
+ */
+export interface FamilyRoundMessage {
+  _t: 'family_round';
+  senderDeviceId: string;
+  round: {
+    childId: string;
+    guardianIds: string[];
+    siblingIds: string[];
+    sentBy: string;
+    updatedAt: string;
+  };
+}
+
 /** Taschengeld-Buchung (Ausgabe/Auszahlungs-Quittung) Kind ↔ Verwalter. */
 export interface PocketMoneyEntryMessage {
   _t: 'pocket_money_entry';
@@ -863,6 +879,7 @@ export class P2PManager {
   private pocketMoneyConfigCb: ((roomId: string, msg: PocketMoneyConfigMessage) => void) | null = null;
   private pocketMoneyEntryCb: ((roomId: string, msg: PocketMoneyEntryMessage) => void) | null = null;
   private pocketMoneyRequestCb: ((roomId: string, msg: PocketMoneyRequestMessage) => void) | null = null;
+  private familyRoundCb: ((roomId: string, msg: FamilyRoundMessage) => void) | null = null;
   private momentCommentCb: ((roomId: string, msg: MomentCommentMessage) => void) | null = null;
   /** Reassembly-Puffer für Moment-Medien (Key `roomId|momentId`), analog fileBuffers. */
   private momentBuffers = new Map<string, { moment: MomentWire; totalChunks: number; chunks: string[]; received: number; mediaKind: 'photo' | 'video' }>();
@@ -1089,6 +1106,7 @@ export class P2PManager {
   onPocketMoneyConfig(cb: (roomId: string, msg: PocketMoneyConfigMessage) => void) { this.pocketMoneyConfigCb = cb; }
   onPocketMoneyEntry(cb: (roomId: string, msg: PocketMoneyEntryMessage) => void) { this.pocketMoneyEntryCb = cb; }
   onPocketMoneyRequest(cb: (roomId: string, msg: PocketMoneyRequestMessage) => void) { this.pocketMoneyRequestCb = cb; }
+  onFamilyRound(cb: (roomId: string, msg: FamilyRoundMessage) => void) { this.familyRoundCb = cb; }
   onMomentComment(cb: (roomId: string, msg: MomentCommentMessage) => void) { this.momentCommentCb = cb; }
   onRoomTaskUpsert(cb: (roomId: string, msg: RoomTaskUpsertMessage) => void) { this.roomTaskUpsertCb = cb; }
   onRoomTaskRemove(cb: (roomId: string, msg: RoomTaskRemoveMessage) => void) { this.roomTaskRemoveCb = cb; }
@@ -1701,6 +1719,17 @@ export class P2PManager {
     if (!this.isEncryptionReady(c)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'pocket_money_request');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
+  /** Teilt einem Kind-Gerät seine Familien-Runde mit (Momente-Publikum). */
+  async sendFamilyRound(roomId: string, msg: FamilyRoundMessage): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'family_round');
       c.channel.send(encrypted);
       return true;
     } catch { return false; }
@@ -3013,6 +3042,11 @@ export class P2PManager {
           try {
             const pm = JSON.parse(text) as PocketMoneyRequestMessage;
             if (pm._t === 'pocket_money_request') this.pocketMoneyRequestCb?.(c.roomId, pm);
+          } catch { /* ignorieren */ }
+        } else if (msg.t === 'family_round') {
+          try {
+            const fr = JSON.parse(text) as FamilyRoundMessage;
+            if (fr._t === 'family_round') this.familyRoundCb?.(c.roomId, fr);
           } catch { /* ignorieren */ }
         } else if (msg.t === 'task_invite') {
           try {

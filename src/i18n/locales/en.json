@@ -165,7 +165,6 @@
   },
   "kreis": {
     "title": "Circle",
-    "mockNotice": "The circle is real — only child moments are still to come.",
     "prototypeToast": "Just a preview — this button does nothing yet.",
     "circleFamily": "Family",
     "circleFriends": "Friends",
@@ -360,7 +359,14 @@
     "pocketWishLabel": "Your wish",
     "pocketWishPlaceholder": "e.g. a new jump rope",
     "pocketNoteLabel": "What for? (optional)",
-    "pocketNotePlaceholder": "e.g. online comic order"
+    "pocketNotePlaceholder": "e.g. online comic order",
+    "familyMomentsChild": "Family moments",
+    "familyMomentsOf": "Moments from {{name}}",
+    "familyMomentsEmpty": "{{name}} has not shared anything yet.",
+    "familyMomentsEmptyChild": "No moments yet — share the first one!",
+    "familyMomentsShare": "Share a moment",
+    "familyMomentsRoundHint": "Goes only to your family: your guardians and siblings — nothing more.",
+    "familyMemberFallback": "Family"
   },
   "diary": {
     "title": "Diary",

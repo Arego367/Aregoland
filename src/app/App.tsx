@@ -101,6 +101,7 @@ import { initContactCategoriesSync, removeContactCategories } from "@/app/lib/co
 import { initGroupCirclesSync } from "@/app/lib/group-circles";
 import { ensureSafeSpaceGroups } from "@/app/lib/safe-space";
 import { initPocketMoneySync } from "@/app/lib/pocket-money";
+import { initFamilyRoundSync, computeFamilyRoundFor } from "@/app/lib/family-round";
 import SpaceCallOverlay from "@/app/components/SpaceCallOverlay";
 import { SpaceCallManager, type SpaceCallState, type SpaceCallParticipant, type CallMediaType } from "@/app/lib/space-call-manager";
 import { generateGroupCallSpaceId, buildGroupCallE2EE, cleanupGroupCallKeys, MAX_GROUP_CALL_MEMBERS } from "@/app/lib/group-call";
@@ -766,7 +767,7 @@ export default function App() {
 
       // Multi-Device-Sync starten (1070 Sub b) — verteilt Kontakte/Blocklist P2P
       // an alle anderen verknüpften Geräte unter demselben EUDI-Hash.
-      startDeviceSync().then(() => { initContactSync(); initContactCategoriesSync(); initGroupCirclesSync(); initPocketMoneySync(); initCalendarSync(); initTasksSync(); initCloudFileSync(); initCloudIndexSync(); initWorldSync(); initChildProfileSync(); initGuardianAuditSync(); initOwnProfileSync(); initAccountDevices(); initAccountKeySync(); initChatMirrorSync(); initCloudAccessSync(); initCloudFolderSecretSync(); initSettingsSync(); initNestPlacementSync(); initSyncEngine(); initCloudBackupManifest(); initCloudBackupScheduler(); initCallRingSync(); startNestByteTransport(); startNestSyncBridge(); }).catch(() => {});
+      startDeviceSync().then(() => { initContactSync(); initContactCategoriesSync(); initGroupCirclesSync(); initPocketMoneySync(); initFamilyRoundSync(); initCalendarSync(); initTasksSync(); initCloudFileSync(); initCloudIndexSync(); initWorldSync(); initChildProfileSync(); initGuardianAuditSync(); initOwnProfileSync(); initAccountDevices(); initAccountKeySync(); initChatMirrorSync(); initCloudAccessSync(); initCloudFolderSecretSync(); initSettingsSync(); initNestPlacementSync(); initSyncEngine(); initCloudBackupManifest(); initCloudBackupScheduler(); initCallRingSync(); startNestByteTransport(); startNestSyncBridge(); }).catch(() => {});
       ensureWorldSeeded();
 
       // Auth passiert jetzt per WebSocket-Handshake, nicht per HTTP
@@ -1589,6 +1590,24 @@ export default function App() {
       void ensureSafeSpaceGroups(identity)
         .then((created) => { for (const gid of created) void announceNewGroup(gid); })
         .catch(() => {});
+      // Familien-Runde (11.15): je Kind das feste Momente-Publikum mitteilen —
+      // idempotent (LWW beim Empfänger), deckt neue Geschwister automatisch.
+      // In die nächste Task verschoben: der Send-Listener (Outbox-Hook) wird
+      // erst NACH diesem Effekt registriert — ein Dispatch im selben Commit
+      // würde beim App-Start verpuffen.
+      setTimeout(() => {
+        const index = buildPersonIndex();
+        for (const child of loadLinkedChildren()) {
+          const round = computeFamilyRoundFor(child.childId, identity.deviceId);
+          const targets = new Set<string>([child.childId]);
+          for (const d of index.devicesOf(child.childId)) targets.add(d.deviceId);
+          targets.delete(identity.deviceId);
+          if (targets.size === 0) continue;
+          window.dispatchEvent(new CustomEvent("aregoland-send-family-round", {
+            detail: { round, targetDeviceIds: Array.from(targets) },
+          }));
+        }
+      }, 0);
     };
     run();
     window.addEventListener("aregoland-linked-children-updated", run);

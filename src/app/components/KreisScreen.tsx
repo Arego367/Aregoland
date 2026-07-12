@@ -56,6 +56,7 @@ import {
   type PocketMoneyConfig, type PocketMoneyRhythm, type PocketMoneyEntry, type PocketMoneyRequest,
 } from "@/app/lib/pocket-money";
 import { findSafeSpaceGroupId } from "@/app/lib/safe-space";
+import { getFamilyRound, FAMILY_ROUND_EVENT } from "@/app/lib/family-round";
 import ChoicePills from "./ChoicePills";
 import Toggle from "./Toggle";
 import { isChildLocked } from "@/app/lib/child-lock";
@@ -232,6 +233,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     window.addEventListener("aregoland-group-members-changed", refresh);
     window.addEventListener("aregoland-calendar-proposals-inbox-changed", refresh);
     window.addEventListener(POCKET_MONEY_EVENT, refresh);
+    window.addEventListener(FAMILY_ROUND_EVENT, refresh);
     return () => {
       window.removeEventListener(CONTACT_CATEGORIES_EVENT, refresh);
       window.removeEventListener(GROUP_CIRCLES_EVENT, refresh);
@@ -245,6 +247,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       window.removeEventListener("aregoland-group-members-changed", refresh);
       window.removeEventListener("aregoland-calendar-proposals-inbox-changed", refresh);
       window.removeEventListener(POCKET_MONEY_EVENT, refresh);
+      window.removeEventListener(FAMILY_ROUND_EVENT, refresh);
     };
   }, []);
 
@@ -597,8 +600,82 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     [snapshot, devicesOfPerson],
   );
 
+  // Familien-Runden (11.15): das feste Kind-Momente-Publikum. Ein Moment IST
+  // ein Familien-Moment, wenn sein Autor zur Runde gehört UND seine Empfänger
+  // komplett darin liegen — so verschwimmt die enge Runde nicht mit dem
+  // offenen Familie-Kreis (ein Kreis-Moment an Oma bleibt in der Kreis-Karte).
+  const familyRoundDevicesByChild = useMemo(() => {
+    const map: Record<string, Set<string>> = {};
+    if (!identity) return map;
+    if (snapshot.isChild) {
+      const round = getFamilyRound(identity.deviceId);
+      const ids = new Set<string>([...snapshot.guardians, identity.deviceId]);
+      if (round) {
+        for (const g of round.guardianIds) ids.add(g);
+        for (const sib of round.siblingIds) ids.add(sib);
+      }
+      const devices = new Set<string>();
+      for (const id of ids) for (const d of devicesOfPerson(id)) devices.add(d);
+      map[identity.deviceId] = devices;
+    } else {
+      for (const child of snapshot.children) {
+        const ids = new Set<string>([child.childId, identity.deviceId]);
+        const spaceGroupId = findSafeSpaceGroupId(child.childId);
+        if (spaceGroupId) for (const m of loadGroupMembers(spaceGroupId)) ids.add(m.deviceId);
+        for (const sib of snapshot.children) ids.add(sib.childId);
+        const devices = new Set<string>();
+        for (const id of ids) for (const d of devicesOfPerson(id)) devices.add(d);
+        map[child.childId] = devices;
+      }
+    }
+    return map;
+  }, [snapshot, identity, devicesOfPerson]);
+
+  const isFamilyMomentOf = useCallback((m: Moment, childId: string): boolean => {
+    const devices = familyRoundDevicesByChild[childId];
+    if (!devices || !devices.has(m.authorDeviceId)) return false;
+    const recipients = m.recipients ?? [];
+    return recipients.length > 0 && recipients.every((r) => devices.has(r.deviceId));
+  }, [familyRoundDevicesByChild]);
+
+  // Verwalter: Momente je Kind (Autor = das Kind, Runde = seine Familie).
+  const childMomentsById = useMemo(() => {
+    const map: Record<string, Moment[]> = {};
+    if (snapshot.isChild) return map;
+    for (const child of snapshot.children) {
+      const childDevices = new Set(devicesOfPerson(child.childId));
+      map[child.childId] = snapshot.moments.filter(
+        (m) => childDevices.has(m.authorDeviceId) && isFamilyMomentOf(m, child.childId),
+      );
+    }
+    return map;
+  }, [snapshot, devicesOfPerson, isFamilyMomentOf]);
+
+  // Kind: alle Familien-Momente der Runde (Geschwister + Verwalter + eigene).
+  const familyMoments = useMemo(() => {
+    if (!snapshot.isChild || !identity) return [];
+    return snapshot.moments.filter((m) => isFamilyMomentOf(m, identity.deviceId));
+  }, [snapshot, identity, isFamilyMomentOf]);
+
+  // Kind: die Runden-PERSONEN fürs Compose (Empfänger-Anzeige + recipients).
+  const familyRoundPersons = useMemo(() => {
+    if (!snapshot.isChild || !identity) return [] as AvatarPerson[];
+    const round = getFamilyRound(identity.deviceId);
+    const ids = new Set<string>(snapshot.guardians);
+    if (round) {
+      for (const g of round.guardianIds) ids.add(g);
+      for (const sib of round.siblingIds) ids.add(sib);
+    }
+    ids.delete(identity.deviceId);
+    return Array.from(ids).map((id) => {
+      const resolved = resolveSenderDisplayName(id);
+      return { id, name: resolved !== id ? resolved : t("kreis.familyMemberFallback") };
+    });
+  }, [snapshot, identity, t]);
+
   // Momente je Kreis — ein Moment gehört zur Karte, wenn Autor ODER Empfänger
   // sich mit den Kreis-Mitgliedern schneiden. Neueste zuerst, vier im Raster.
+  // Familien-Momente (11.15) bleiben draußen — ihre Heimat ist der Kinder-Bereich.
   const momentsByCircle = useMemo(() => {
     const map: Record<CircleId, { items: Moment[]; more: number }> = {
       family: { items: [], more: 0 },
@@ -612,6 +689,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         for (const d of personIndex.devicesOf(m.id)) circleDeviceIds.add(d.deviceId);
       }
       const items = snapshot.moments
+        .filter((m) => !Object.keys(familyRoundDevicesByChild).some((cid) => isFamilyMomentOf(m, cid)))
         .filter(
           (m) =>
             circleDeviceIds.has(m.authorDeviceId) ||
@@ -621,11 +699,13 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       map[circle] = { items: items.slice(0, 4), more: Math.max(0, items.length - 4) };
     }
     return map;
-  }, [snapshot, membersByCircle, personIndex]);
+  }, [snapshot, membersByCircle, personIndex, familyRoundDevicesByChild, isFamilyMomentOf]);
 
   // Momente: Vollansicht + Compose-Sheet.
   const [momentView, setMomentView] = useState<Moment | null>(null);
   const [composeCircle, setComposeCircle] = useState<CircleId | null>(null);
+  // Familien-Momente (11.15): Compose in der Kind-Sicht — feste Runde.
+  const [composeFamily, setComposeFamily] = useState(false);
   const ownDeviceIds = useMemo(() => {
     const ids = new Set(getAccountRoster().map((d) => d.deviceId));
     if (identity) ids.add(identity.deviceId);
@@ -787,7 +867,6 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
 
       <div className="flex-1 overflow-y-auto px-4 py-3">
         <div className="max-w-2xl mx-auto space-y-3 pb-8">
-          <NoticeBox tone="info">{t("kreis.mockNotice")}</NoticeBox>
 
           {CIRCLE_IDS.map((circle) => {
             const members = membersByCircle[circle];
@@ -937,6 +1016,24 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                     />
                   </div>
                 )}
+                {identity && (
+                  <div className="rounded-2xl bg-surface-2 border border-line overflow-hidden px-3 py-2.5 space-y-1.5">
+                    <h4 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-fg-muted">
+                      <Heart size={13} aria-hidden="true" /> {t("kreis.familyMomentsChild")}
+                    </h4>
+                    <p className="text-xs text-fg-muted">{t("kreis.familyMomentsRoundHint")}</p>
+                    {familyMoments.length === 0 ? (
+                      <p className="text-xs text-fg-muted">{t("kreis.familyMomentsEmptyChild")}</p>
+                    ) : (
+                      <div className="grid grid-cols-2 gap-2">
+                        {familyMoments.slice(0, 4).map((moment) => (
+                          <MomentTile key={moment.id} moment={moment} likesBlocked={snapshot.likesBlocked} onOpen={() => setMomentView(moment)} />
+                        ))}
+                      </div>
+                    )}
+                    <DashedAddButton onClick={() => setComposeFamily(true)} label={t("kreis.familyMomentsShare")} />
+                  </div>
+                )}
                 <NoticeBox tone="info">{t("kreis.childrenComing")}</NoticeBox>
               </div>
             </CollapsibleSection>
@@ -992,6 +1089,22 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                               onResolveRequest={handleResolveRequest}
                               onConfirmReceived={handleConfirmReceived}
                             />
+                          }
+                          moments={
+                            <div className="border-t border-line px-3 py-2.5 space-y-1.5">
+                              <h4 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-fg-muted">
+                                <Heart size={13} aria-hidden="true" /> {t("kreis.familyMomentsOf", { name: child.displayName })}
+                              </h4>
+                              {(childMomentsById[child.childId] ?? []).length === 0 ? (
+                                <p className="text-xs text-fg-muted">{t("kreis.familyMomentsEmpty", { name: child.displayName })}</p>
+                              ) : (
+                                <div className="grid grid-cols-2 gap-2">
+                                  {(childMomentsById[child.childId] ?? []).slice(0, 4).map((moment) => (
+                                    <MomentTile key={moment.id} moment={moment} likesBlocked={snapshot.likesBlocked} onOpen={() => setMomentView(moment)} />
+                                  ))}
+                                </div>
+                              )}
+                            </div>
                           }
                         />
                       ))}
@@ -1254,6 +1367,36 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               }),
             );
             setComposeCircle(null);
+          }}
+        />
+      )}
+
+      {/* Familien-Momente teilen (11.15): feste Runde (Verwalter + Geschwister),
+          keine Auswahl/Abwahl — bewusst auch bei aktiver Kind-Sperre erlaubt,
+          die Runde ist die strengste mögliche. */}
+      {identity && composeFamily && (
+        <MomentComposeSheet
+          circleLabel={t("kreis.familyMomentsChild")}
+          members={familyRoundPersons}
+          onClose={() => setComposeFamily(false)}
+          onShare={(text, photo, video) => {
+            const recipients = familyRoundPersons.map((m) => ({ deviceId: m.id, name: m.name }));
+            const moment = addOwnMoment({
+              authorDeviceId: identity.deviceId,
+              authorName: identity.displayName,
+              text,
+              photo,
+              video,
+              recipients,
+            });
+            const targets = new Set(familyRoundDevicesByChild[identity.deviceId] ?? []);
+            targets.delete(identity.deviceId);
+            window.dispatchEvent(
+              new CustomEvent("aregoland-send-moment", {
+                detail: { moment, recipientDeviceIds: Array.from(targets) },
+              }),
+            );
+            setComposeFamily(false);
           }}
         />
       )}
@@ -1782,7 +1925,7 @@ function SharedRoundSection({
 }
 
 /** Verknüpftes Kind (echt): Name + Geschützt; Direkt-Chat (Safe-Space) + Verwalten. */
-function RealChildCard({ child, chat, onManage, onOpenChat, shared, money }: { child: CachedLinkedChild; chat?: PersistedChat; onManage: () => void; onOpenChat: (chat: PersistedChat) => void; shared?: ReactNode; money?: ReactNode }) {
+function RealChildCard({ child, chat, onManage, onOpenChat, shared, money, moments }: { child: CachedLinkedChild; chat?: PersistedChat; onManage: () => void; onOpenChat: (chat: PersistedChat) => void; shared?: ReactNode; money?: ReactNode; moments?: ReactNode }) {
   const { t } = useTranslation();
   return (
     <div className="rounded-2xl bg-surface-2 border border-line overflow-hidden">
@@ -1822,6 +1965,7 @@ function RealChildCard({ child, chat, onManage, onOpenChat, shared, money }: { c
       </div>
       {shared}
       {money}
+      {moments}
     </div>
   );
 }
@@ -2082,7 +2226,9 @@ function CardSection({
 }
 
 /** Avatar einer echten Person: Profilbild, sonst Initialen-Blase mit festem Palette-Ton. */
-function PersonAvatar({ entry, size = "md", ring = false }: { entry: MenschenEntry; size?: "sm" | "md"; ring?: boolean }) {
+interface AvatarPerson { id: string; name: string; avatar?: string }
+
+function PersonAvatar({ entry, size = "md", ring = false }: { entry: AvatarPerson; size?: "sm" | "md"; ring?: boolean }) {
   const cls = size === "sm" ? "w-6 h-6 text-[10px]" : "w-9 h-9 text-sm";
   const ringCls = ring ? " ring-2 ring-surface" : "";
   if (entry.avatar) {
@@ -2337,7 +2483,7 @@ function MomentComposeSheet({
   onShare,
 }: {
   circleLabel: string;
-  members: MenschenEntry[];
+  members: AvatarPerson[];
   onClose: () => void;
   onShare: (text: string, photo?: string, video?: string) => void;
 }) {

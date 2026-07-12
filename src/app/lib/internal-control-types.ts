@@ -23,6 +23,7 @@ export const INTERNAL_CONTROL_TYPES: ReadonlySet<string> = new Set([
   'moment_start', 'moment_chunk', 'moment_revoke', 'moment_react', 'moment_comment',
   'group_call_ring', 'group_call_cancel', 'group_call_key',
   'pocket_money_config', 'pocket_money_entry', 'pocket_money_request',
+  'family_round',
   'room_task_upsert', 'room_task_remove', 'room_task_comment',
   'group_event', 'mls_welcome',
   'group_file_start', 'group_file_chunk', 'file_start', 'file_chunk',
