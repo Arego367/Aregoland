@@ -560,6 +560,44 @@ export interface MomentCommentMessage {
   comment: { id: string; authorDeviceId: string; authorName: string; text: string; createdAt: string };
 }
 
+/**
+ * Gruppen-Anruf-Klingeln (11.12) über die 1:1-Leitung. Live-only — wird nie
+ * gequeut (ein Klingeln Stunden später wäre sinnlos). `callSpaceId` ist die
+ * virtuelle Space-Id `group:<callId>` des Call-Raums; `memberDeviceIds` ist
+ * die volle Runde (für Beitritts-Allowlist + E2EE-Schlüssel-Verteilung).
+ */
+export interface GroupCallRingMessage {
+  _t: 'group_call_ring';
+  callSpaceId: string;
+  callType: 'audio' | 'video';
+  senderDeviceId: string;
+  senderName: string;
+  /** Anzeige-Name der Runde (Gruppen-/Kreis-Name). */
+  contextName: string;
+  memberDeviceIds: string[];
+  ts: string;
+}
+
+/** Der Rufende hat aufgelegt, bevor angenommen wurde — Klingeln beenden. */
+export interface GroupCallCancelMessage {
+  _t: 'group_call_cancel';
+  callSpaceId: string;
+  senderDeviceId: string;
+}
+
+/**
+ * E2EE-Sender-Key für einen Gruppen-Anruf — rein P2P über die versiegelte
+ * 1:1-Leitung verteilt (KEIN Server-Briefkasten wie beim Haus-Call; der
+ * Schlüssel ist flüchtig und lebt nur für die Call-Dauer).
+ */
+export interface GroupCallKeyMessage {
+  _t: 'group_call_key';
+  channelId: string;
+  senderDeviceId: string;
+  keyBase64: string;
+  generatedAt: string;
+}
+
 /** Ein Foto-Chunk eines Moments (Base64-DataURL-Ausschnitt, 14 KB). */
 export interface MomentChunkMessage {
   _t: 'moment_chunk';
@@ -762,6 +800,9 @@ export class P2PManager {
   private momentPostCb: ((roomId: string, moment: MomentWire & { photo?: string; video?: string }) => void) | null = null;
   private momentRevokeCb: ((roomId: string, msg: MomentRevokeMessage) => void) | null = null;
   private momentReactCb: ((roomId: string, msg: MomentReactMessage) => void) | null = null;
+  private groupCallRingCb: ((roomId: string, msg: GroupCallRingMessage) => void) | null = null;
+  private groupCallCancelCb: ((roomId: string, msg: GroupCallCancelMessage) => void) | null = null;
+  private groupCallKeyCb: ((roomId: string, msg: GroupCallKeyMessage) => void) | null = null;
   private momentCommentCb: ((roomId: string, msg: MomentCommentMessage) => void) | null = null;
   /** Reassembly-Puffer für Moment-Medien (Key `roomId|momentId`), analog fileBuffers. */
   private momentBuffers = new Map<string, { moment: MomentWire; totalChunks: number; chunks: string[]; received: number; mediaKind: 'photo' | 'video' }>();
@@ -982,6 +1023,9 @@ export class P2PManager {
   onMomentPost(cb: (roomId: string, moment: MomentWire & { photo?: string; video?: string }) => void) { this.momentPostCb = cb; }
   onMomentRevoke(cb: (roomId: string, msg: MomentRevokeMessage) => void) { this.momentRevokeCb = cb; }
   onMomentReact(cb: (roomId: string, msg: MomentReactMessage) => void) { this.momentReactCb = cb; }
+  onGroupCallRing(cb: (roomId: string, msg: GroupCallRingMessage) => void) { this.groupCallRingCb = cb; }
+  onGroupCallCancel(cb: (roomId: string, msg: GroupCallCancelMessage) => void) { this.groupCallCancelCb = cb; }
+  onGroupCallKey(cb: (roomId: string, msg: GroupCallKeyMessage) => void) { this.groupCallKeyCb = cb; }
   onMomentComment(cb: (roomId: string, msg: MomentCommentMessage) => void) { this.momentCommentCb = cb; }
   onRoomTaskUpsert(cb: (roomId: string, msg: RoomTaskUpsertMessage) => void) { this.roomTaskUpsertCb = cb; }
   onRoomTaskRemove(cb: (roomId: string, msg: RoomTaskRemoveMessage) => void) { this.roomTaskRemoveCb = cb; }
@@ -1539,6 +1583,39 @@ export class P2PManager {
     if (!this.isEncryptionReady(c)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'moment_react');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
+  /** Klingelt ein Gerät für einen Gruppen-Anruf an (live-only, keine Outbox). */
+  async sendGroupCallRing(roomId: string, msg: GroupCallRingMessage): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'group_call_ring');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
+  /** Beendet ein laufendes Gruppen-Anruf-Klingeln beim Empfänger. */
+  async sendGroupCallCancel(roomId: string, msg: GroupCallCancelMessage): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'group_call_cancel');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
+  /** Verteilt den eigenen Gruppen-Call-Sender-Key P2P an einen Teilnehmer. */
+  async sendGroupCallKey(roomId: string, msg: GroupCallKeyMessage): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'group_call_key');
       c.channel.send(encrypted);
       return true;
     } catch { return false; }
@@ -2810,6 +2887,21 @@ export class P2PManager {
           try {
             const comment = JSON.parse(text) as MomentCommentMessage;
             if (comment._t === 'moment_comment') this.momentCommentCb?.(c.roomId, comment);
+          } catch { /* ignorieren */ }
+        } else if (msg.t === 'group_call_ring') {
+          try {
+            const ring = JSON.parse(text) as GroupCallRingMessage;
+            if (ring._t === 'group_call_ring') this.groupCallRingCb?.(c.roomId, ring);
+          } catch { /* ignorieren */ }
+        } else if (msg.t === 'group_call_cancel') {
+          try {
+            const cancel = JSON.parse(text) as GroupCallCancelMessage;
+            if (cancel._t === 'group_call_cancel') this.groupCallCancelCb?.(c.roomId, cancel);
+          } catch { /* ignorieren */ }
+        } else if (msg.t === 'group_call_key') {
+          try {
+            const key = JSON.parse(text) as GroupCallKeyMessage;
+            if (key._t === 'group_call_key') this.groupCallKeyCb?.(c.roomId, key);
           } catch { /* ignorieren */ }
         } else if (msg.t === 'task_invite') {
           try {

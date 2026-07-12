@@ -22,6 +22,18 @@ export interface IncomingCallInfo {
    * rein visuell (Banner + Pulse) gezeigt, ohne Ton und ohne Vibration.
    */
   vibrationEnabled?: boolean;
+  /**
+   * Gruppen-Anruf (11.12): gesetzt, wenn das Klingeln aus einem
+   * `group_call_ring` stammt. Annehmen joint den Mesh-Call-Raum (virtuelle
+   * Space-Id) statt ein 1:1-Offer zu beantworten; „Mit Nachricht ablehnen"
+   * ist dann ausgeblendet (es gibt keinen 1:1-Chat-Kontext).
+   */
+  groupCall?: {
+    callSpaceId: string;
+    memberDeviceIds: string[];
+    contextName: string;
+    initiatorDeviceId: string;
+  };
 }
 
 interface Props {
@@ -111,7 +123,9 @@ export default function IncomingCallBanner({ incomingCall, onAccept, onReject, o
                 </p>
               </div>
               <div className="flex gap-3">
-                {/* 448t: Mit Nachricht ablehnen — öffnet die Vorlagen-Auswahl. */}
+                {/* 448t: Mit Nachricht ablehnen — öffnet die Vorlagen-Auswahl.
+                    Beim Gruppen-Anruf ausgeblendet (kein 1:1-Chat-Kontext). */}
+                {!incomingCall.groupCall && (
                 <Button
                   variant="secondary"
                   size="icon"
@@ -122,6 +136,7 @@ export default function IncomingCallBanner({ incomingCall, onAccept, onReject, o
                 >
                   <MessageSquare size={20} aria-hidden="true" />
                 </Button>
+                )}
                 <Button
                   variant="danger"
                   size="icon"

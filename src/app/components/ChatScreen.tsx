@@ -49,6 +49,11 @@ import Picker from '@emoji-mart/react';
 type Message = StoredMessage;
 
 interface ChatScreenProps {
+  /**
+   * Gruppen-Anruf (11.12): die Anruf-Knöpfe einer Gruppe starten den
+   * Mesh-Gruppen-Call der App-Ebene statt des 1:1-Orchestrators.
+   */
+  onStartGroupCall?: (type: CallType) => void;
   chatId: string;
   chatName: string;
   chatAvatar: string;
@@ -316,7 +321,7 @@ const isRealP2PRoom = (roomId: string) => roomId.includes(':');
 
 
 export default function ChatScreen({
-  chatId, chatName, chatAvatar, isGroup, roomId, onBack, onDeleteContact, onLastMessage,
+  chatId, chatName, chatAvatar, isGroup, roomId, onBack, onDeleteContact, onLastMessage, onStartGroupCall,
   chatLockReason, p2pStatus, p2pError, sendP2PMessage, sendP2PFile,
   sendP2PEdit, sendP2PDelete, sendP2PChatClear, showToast,
   registerMessageHandler, unregisterMessageHandler,
@@ -717,7 +722,7 @@ export default function ChatScreen({
     // Der Orchestrator fächert selbst über alle Geräte des Kontakts auf und sendet
     // pro Ziel-Room (sendForRoom im Konstruktor).
     await cm.startCall(type);
-  }, [p2pStatus, p2pError, chatLockReason, cm, showToast, pickReadyTargetRoom, t]);
+  }, [p2pStatus, p2pError, chatLockReason, cm, showToast, pickReadyTargetRoom, t, onStartGroupCall]);
 
   const acceptCall = useCallback(async () => {
     // 506: Nimmt dieses Gerät einen eingehenden Anruf an, den anderen eigenen
@@ -1007,6 +1012,12 @@ export default function ChatScreen({
   const initiateCall = useCallback((type: CallType) => {
     if (chatLockReason) {
       showToast?.('Anruf nicht möglich — Chat ist gesperrt.', 'warning');
+      return;
+    }
+    // Gruppen-Chat: der Anruf ist ein Mesh-Gruppen-Call (11.12) — App-Ebene
+    // übernimmt (Klingeln + Call-Raum), hier läuft kein 1:1-Orchestrator an.
+    if (isGroup && onStartGroupCall) {
+      onStartGroupCall(type);
       return;
     }
     // Doppelklick-/Re-Entry-Schutz: läuft schon ein Wähl-Vorgang (outgoingDialing)

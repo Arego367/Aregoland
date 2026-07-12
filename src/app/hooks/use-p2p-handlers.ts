@@ -76,6 +76,9 @@ import { firePushTrigger } from "@/app/lib/push-triggers";
 import { loadTasks, loadTaskLists } from "@/app/lib/tasks";
 import { applyReceivedMoment, applyRemoteMomentRevoke, applyMomentReaction, applyMomentComment, loadMomentPending, removeMomentPending } from "@/app/lib/moments";
 import { getEffectiveDndForSender } from "@/app/lib/block-dnd";
+import { isSenderAccountBound } from "@/app/lib/task-invitations";
+import { isMemberOfAnyGroup } from "@/app/lib/menschen-group-members";
+import { applyIncomingGroupCallKey } from "@/app/lib/group-call";
 import { isChatMuted } from "@/app/lib/chat-mute";
 import { loadUnknownPolicy } from "@/app/lib/menschen-unknown";
 import { logDiag, shortId } from "@/app/lib/diagnostics";
@@ -120,6 +123,17 @@ export interface IncomingCallInfo {
   soundEnabled?: boolean;
   /** Ob das Banner vibrieren darf; im Stumm-Modus false → rein visuell. */
   vibrationEnabled?: boolean;
+  /**
+   * Gruppen-Anruf (11.12): gesetzt, wenn das Klingeln aus einem
+   * `group_call_ring` stammt. Annehmen joint dann den Mesh-Call-Raum
+   * (virtuelle Space-Id) statt das 1:1-Offer zu beantworten.
+   */
+  groupCall?: {
+    callSpaceId: string;
+    memberDeviceIds: string[];
+    contextName: string;
+    initiatorDeviceId: string;
+  };
 }
 
 export interface ActiveChatData {
@@ -158,7 +172,7 @@ export interface UseP2PHandlersArgs {
   setToast: (toast: AppToastInfo | null) => void;
   setChatListVersion: (fn: (v: number) => number) => void;
   setContactsVersion: (fn: (v: number) => number) => void;
-  setIncomingCall: (info: IncomingCallInfo | null) => void;
+  setIncomingCall: React.Dispatch<React.SetStateAction<IncomingCallInfo | null>>;
   setTotalUnread: (n: number) => void;
   handleContactRemovedByPeer: (deviceId: string, displayName: string, roomId: string | null) => void;
   updateContactStatus: (deviceId: string, status: ContactStatus) => void;
@@ -1065,6 +1079,69 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (!me) return;
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
       applyMomentComment(msg, peerId);
+    });
+
+    // Gruppen-Anruf-Klingeln (11.12): live-only über die 1:1-Leitung. Der
+    // behauptete Rufende muss konto-gebunden zum Transport-Peer gehören, und
+    // klingeln darf nur, wer Kontakt oder Mit-Mitglied einer Gruppe ist.
+    let groupRingDismissTimer: ReturnType<typeof setTimeout> | null = null;
+    manager.onGroupCallRing((roomId, msg) => {
+      const me = loadIdentity();
+      if (!me) return;
+      const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
+      if (!peerId || !isSenderAccountBound(msg.senderDeviceId, peerId)) return;
+      const isContact = loadContacts().some((c) => c.deviceId === msg.senderDeviceId);
+      if (!isContact && !isMemberOfAnyGroup(msg.senderDeviceId)) return;
+      // Kind-Gate: Anrufe abgeschaltet → gar nicht erst klingeln.
+      try {
+        const id = JSON.parse(localStorage.getItem('aregoland_identity') ?? '{}');
+        if (id.is_child || id.accountType === 'child') {
+          const settings = JSON.parse(localStorage.getItem('aregoland_child_settings') ?? '{}');
+          if (settings.calls_enabled === false) return;
+        }
+      } catch { /* Identität unlesbar → normal klingeln */ }
+      // Reconnect-Nachzügler verwerfen — ein Klingeln ist nur frisch etwas wert.
+      const age = Date.now() - Date.parse(msg.ts);
+      if (!Number.isFinite(age) || Math.abs(age) > 45_000) return;
+      const resolved = resolveSenderDisplayName(msg.senderDeviceId);
+      const callerName = resolved !== msg.senderDeviceId ? resolved : i18n.t('call.unknownCaller');
+      const dnd = getEffectiveDndForSender(msg.senderDeviceId);
+      setIncomingCall({
+        roomId,
+        chatId: msg.senderDeviceId,
+        chatName: `${callerName} · ${msg.contextName}`,
+        chatAvatar: '',
+        callType: msg.callType,
+        soundEnabled: dnd === null || dnd === 'normal',
+        vibrationEnabled: dnd !== 'silent',
+        groupCall: {
+          callSpaceId: msg.callSpaceId,
+          memberDeviceIds: Array.isArray(msg.memberDeviceIds) ? msg.memberDeviceIds : [],
+          contextName: msg.contextName,
+          initiatorDeviceId: msg.senderDeviceId,
+        },
+      });
+      // Empfänger-seitiges Ring-Ende: ohne Annahme verschwindet das Banner nach
+      // 30 s von selbst (der Rufende schickt zusätzlich cancel beim Auflegen).
+      if (groupRingDismissTimer) clearTimeout(groupRingDismissTimer);
+      const dismissId = msg.callSpaceId;
+      groupRingDismissTimer = setTimeout(() => {
+        setIncomingCall((cur) => (cur?.groupCall?.callSpaceId === dismissId ? null : cur));
+      }, 30_000);
+    });
+    manager.onGroupCallCancel((roomId, msg) => {
+      const me = loadIdentity();
+      if (!me) return;
+      const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
+      if (!peerId || !isSenderAccountBound(msg.senderDeviceId, peerId)) return;
+      setIncomingCall((cur) => (cur?.groupCall?.callSpaceId === msg.callSpaceId ? null : cur));
+    });
+    manager.onGroupCallKey((roomId, msg) => {
+      const me = loadIdentity();
+      if (!me) return;
+      const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
+      if (!peerId || !isSenderAccountBound(msg.senderDeviceId, peerId)) return;
+      applyIncomingGroupCallKey(msg);
     });
 
     // Absender-Bindung: die im Paket behauptete Mitglieds-ID muss KONTO-weit

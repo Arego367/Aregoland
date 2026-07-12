@@ -104,6 +104,23 @@ export function listSendersWithReceivedKey(channelId: string): string[] {
   return senders;
 }
 
+/**
+ * Räumt alle empfangenen Keys EINES Channels auf (11.12: Gruppen-Call-Ende —
+ * die `call:group:<callId>`-Schlüssel sind flüchtig und der Call kommt nie
+ * wieder, sonst sammeln sich Leichen an).
+ */
+export function deleteReceivedSenderKeysForChannel(channelId: string): void {
+  const map = readReceived();
+  let changed = false;
+  for (const byChannel of Object.values(map)) {
+    if (channelId in byChannel) {
+      delete byChannel[channelId];
+      changed = true;
+    }
+  }
+  if (changed) writeReceived(map);
+}
+
 /** Räumt alle empfangenen Keys eines Absenders auf (z.B. nach Austritt). */
 export function dropReceivedSenderKeysOf(senderDeviceId: string): void {
   const map = readReceived();

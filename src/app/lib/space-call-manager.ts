@@ -178,6 +178,13 @@ interface MeshPeer {
 export class SpaceCallManager {
   private state: SpaceCallState = 'idle';
   private spaceId: string | null = null;
+  /**
+   * Gruppen-Call (11.12): Beitritts-Allowlist (reine Geräte-Ids), die JEDER
+   * Teilnehmer beim join mitschickt. Der Server nimmt sie nur beim ERSTEN
+   * Joiner (Call-Erstellung, RAM-only) — so übersteht der Call auch einen
+   * Server-Neustart, egal welcher Teilnehmer zuerst re-joint.
+   */
+  private allowedDeviceIds: string[] | null = null;
   private myDeviceId: string | null = null;
   private moderatorId: string | null = null;
   // 202k: rollengebundene Moderation — Server schickt die ganze Moderatoren-Menge
@@ -386,6 +393,7 @@ export class SpaceCallManager {
     mediaType: CallMediaType,
     e2ee?: SpaceCallE2EE,
     authProvider?: () => Promise<CallAuthProof | null>,
+    opts?: { allowedDeviceIds?: string[] },
   ): Promise<void> {
     if (this.state !== 'idle') {
       console.warn('[SpaceCallManager] join ignoriert — State:', this.state);
@@ -397,6 +405,7 @@ export class SpaceCallManager {
     this.mediaType = mediaType;
     this.e2ee = e2ee ?? null;
     this.authProvider = authProvider ?? null;
+    this.allowedDeviceIds = opts?.allowedDeviceIds ?? null;
     this.shuttingDown = false;
     this.reconnecting = false;
     this.reconnectAttempt = 0;
@@ -473,7 +482,13 @@ export class SpaceCallManager {
 
       // 202g: Session steht — jetzt erst dem Call-Raum beitreten.
       if (msg.type === 'auth_ok') {
-        if (ws.readyState === ws.OPEN) ws.send(JSON.stringify({ type: 'join', room: `space-call:${spaceId}` }));
+        if (ws.readyState === ws.OPEN) {
+          ws.send(JSON.stringify({
+            type: 'join',
+            room: `space-call:${spaceId}`,
+            ...(this.allowedDeviceIds ? { allowedDeviceIds: this.allowedDeviceIds } : {}),
+          }));
+        }
         return;
       }
       if (msg.type === 'auth_error') {

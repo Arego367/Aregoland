@@ -100,6 +100,12 @@ import { initTasksSync } from "@/app/lib/tasks-sync";
 import { initContactCategoriesSync, removeContactCategories } from "@/app/lib/contact-categories";
 import { initGroupCirclesSync } from "@/app/lib/group-circles";
 import { ensureSafeSpaceGroups } from "@/app/lib/safe-space";
+import SpaceCallOverlay from "@/app/components/SpaceCallOverlay";
+import { SpaceCallManager, type SpaceCallState, type SpaceCallParticipant, type CallMediaType } from "@/app/lib/space-call-manager";
+import { generateGroupCallSpaceId, buildGroupCallE2EE, cleanupGroupCallKeys, MAX_GROUP_CALL_MEMBERS } from "@/app/lib/group-call";
+import type { GroupCallRingMessage, GroupCallKeyMessage } from "@/app/lib/p2p-manager";
+import { signData } from "@/app/auth/crypto";
+import { buildPersonIndex } from "@/app/lib/person-identity";
 import { initCloudFileSync } from "@/app/lib/cloud-file-sync";
 import { initCloudIndexSync } from "@/app/lib/cloud-index-sync";
 import { initWorldSync } from "@/app/lib/world-sync";
@@ -139,7 +145,7 @@ import { P2PManager, type P2PStatus, type CallSignal } from "@/app/lib/p2p-manag
 import { sendMessageWakeup, sendCallRejectPush, sendCallAcceptPush } from "@/app/lib/signal/push-wakeup";
 import { defaultRejectTemplate } from "@/app/lib/reject-templates";
 
-import { buildGroupRecipients, resolveContactRequestName, getPeerIdFromRoomId } from "@/app/lib/app-helpers";
+import { buildGroupRecipients, resolveContactRequestName, getPeerIdFromRoomId, resolveSenderDisplayName } from "@/app/lib/app-helpers";
 import { addGroupEventPending, clearSupersededGroupEventPending } from "@/app/lib/group-event-pending";
 
 import { usePushRouting } from "@/app/hooks/use-push-routing";
@@ -1339,6 +1345,188 @@ export default function App() {
     }
   };
 
+  // ── Gruppen-Anruf (11.12): App-weiter Mesh-Call über den Haus-Call-Stack ──
+  // Der Call-Raum trägt die virtuelle Space-Id `group:<callId>`; Klingeln läuft
+  // als `group_call_ring` über die 1:1-Leitungen, die E2EE-Sender-Keys reisen
+  // P2P (`group_call_key`), die Beitritts-Allowlist gibt der Ersteller dem
+  // Signaling mit (RAM-only). Immer Mesh, Cap 8 — kein Haus, kein SFU-Knoten.
+  const [groupCallState, setGroupCallState] = useState<SpaceCallState>("idle");
+  const [groupCallParticipants, setGroupCallParticipants] = useState<SpaceCallParticipant[]>([]);
+  const [groupCallLocalStream, setGroupCallLocalStream] = useState<MediaStream | null>(null);
+  const [groupCallLocalScreenStream, setGroupCallLocalScreenStream] = useState<MediaStream | null>(null);
+  const [groupCallIsScreenSharing, setGroupCallIsScreenSharing] = useState(false);
+  const [groupCallModeratorIds, setGroupCallModeratorIds] = useState<string[]>([]);
+  const [groupCallReconnecting, setGroupCallReconnecting] = useState(false);
+  const [groupCallMediaType, setGroupCallMediaType] = useState<CallMediaType>("audio");
+  const [groupCallName, setGroupCallName] = useState("");
+  const groupCallManagerRef = useRef<SpaceCallManager | null>(null);
+  const groupCallSpaceIdRef = useRef<string | null>(null);
+  /** Vom Initiator geklingelte Geräte — für das cancel an Nie-Beigetretene. */
+  const groupCallRungRef = useRef<string[]>([]);
+  const groupCallJoinedRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    const mgr = new SpaceCallManager({
+      onStateChange: (st) => {
+        setGroupCallState(st);
+        if (st !== "idle") return;
+        // Call zu Ende (aufgelegt, Fehler, gekickt): Klingeln bei Nie-
+        // Beigetretenen beenden (nur der Initiator hat geklingelt) und die
+        // flüchtigen Call-Schlüssel lokal wegräumen.
+        const callSpaceId = groupCallSpaceIdRef.current;
+        if (callSpaceId) {
+          const me = loadIdentity();
+          if (me && groupCallRungRef.current.length > 0) {
+            const joined = groupCallJoinedRef.current;
+            for (const target of groupCallRungRef.current) {
+              if (joined.has(target)) continue;
+              const rid = deriveRoomId(me.deviceId, target);
+              void manager.sendGroupCallCancel(rid, { _t: "group_call_cancel", callSpaceId, senderDeviceId: me.deviceId });
+            }
+          }
+          cleanupGroupCallKeys(callSpaceId);
+        }
+        groupCallSpaceIdRef.current = null;
+        groupCallRungRef.current = [];
+        groupCallJoinedRef.current = new Set();
+        setGroupCallParticipants([]);
+        setGroupCallLocalStream(null);
+        setGroupCallLocalScreenStream(null);
+        setGroupCallIsScreenSharing(false);
+        setGroupCallModeratorIds([]);
+        setGroupCallReconnecting(false);
+      },
+      onParticipantsChange: (parts) => {
+        setGroupCallParticipants(parts);
+        for (const part of parts) groupCallJoinedRef.current.add(part.deviceId);
+      },
+      onLocalStream: setGroupCallLocalStream,
+      onError: (err) => { showAppToast({ text: err, type: "warning" }); },
+      onModeratorsChange: setGroupCallModeratorIds,
+      onReconnectingChange: setGroupCallReconnecting,
+      onKicked: () => { showAppToast({ text: i18n.t("spaceCall.kicked"), type: "warning" }); },
+      onMutedByModerator: () => { showAppToast({ text: i18n.t("spaceCall.mutedByModerator"), type: "info" }); },
+      onScreenShareChange: (sharing, deviceId) => {
+        const me = loadIdentity();
+        if (deviceId === me?.deviceId) {
+          setGroupCallIsScreenSharing(sharing);
+          setGroupCallLocalScreenStream(sharing ? groupCallManagerRef.current?.getScreenStream() ?? null : null);
+        }
+      },
+    });
+    groupCallManagerRef.current = mgr;
+    return () => { mgr.destroy(); groupCallManagerRef.current = null; };
+  }, []);
+
+  // Eigentums-Nachweis für die Call-WS-auth (wie beim Haus-Call).
+  const groupCallAuthProvider = useCallback(() => {
+    const me = identity ?? loadIdentity();
+    if (!me) return undefined;
+    return async () => {
+      try {
+        const ts = Date.now().toString();
+        const signature = await signData(getSigningKey(me), me.deviceId + "auth" + ts);
+        return { signature, timestamp: ts, publicKeyJwk: me.publicKeyJwk };
+      } catch { return null; }
+    };
+  }, [identity]);
+
+  // E2EE-Schlüssel P2P an einen Teilnehmer — mit Verbindungsaufbau und kurzem
+  // Wiederholen (die 1:1-Leitung zu einem Mit-Gerufenen steht oft erst, wenn
+  // er annimmt; fail-closed überbrückt der Frame-Worker mit Verwerfen).
+  const sendGroupCallKeyWithRetry = useCallback((peerDeviceId: string, msg: GroupCallKeyMessage) => {
+    const me = identity ?? loadIdentity();
+    if (!me) return;
+    const rid = deriveRoomId(me.deviceId, peerDeviceId);
+    let attempts = 0;
+    const tryOnce = () => {
+      const current = groupCallSpaceIdRef.current;
+      if (!current || msg.channelId !== `call:${current}`) return; // Call vorbei
+      manager.connect(rid);
+      void manager.sendGroupCallKey(rid, msg).then((sent) => {
+        if (sent) return;
+        attempts += 1;
+        if (attempts < 10) setTimeout(tryOnce, 2500);
+      });
+    };
+    tryOnce();
+  }, [identity, manager]);
+
+  // Gemeinsamer Beitritts-Pfad (Initiator UND Annehmender).
+  const beginGroupCall = useCallback(async (args: { callSpaceId: string; memberDeviceIds: string[]; contextName: string; mediaType: CallMediaType }): Promise<boolean> => {
+    const me = identity ?? loadIdentity();
+    const mgr = groupCallManagerRef.current;
+    if (!me || !mgr || mgr.getState() !== "idle") return false;
+    groupCallSpaceIdRef.current = args.callSpaceId;
+    groupCallJoinedRef.current = new Set([me.deviceId]);
+    setGroupCallName(args.contextName);
+    setGroupCallMediaType(args.mediaType);
+    const e2ee = buildGroupCallE2EE(args.callSpaceId, me.deviceId, sendGroupCallKeyWithRetry);
+    const allow = Array.from(new Set([...args.memberDeviceIds, me.deviceId]));
+    await mgr.join(args.callSpaceId, me.deviceId, args.mediaType, e2ee, groupCallAuthProvider(), { allowedDeviceIds: allow });
+    return true;
+  }, [identity, groupCallAuthProvider, sendGroupCallKeyWithRetry]);
+
+  /**
+   * Gruppen-Anruf starten (Kreis-Karte, Gruppen-Chat, Gruppen-Profil):
+   * Call-Raum aufmachen, dann alle Geräte der gerufenen Personen anklingeln —
+   * live-only mit Weck-Ruf und kurzem Wiederholen, keine Outbox.
+   */
+  const startGroupCall = useCallback(async (args: { memberDeviceIds: string[]; contextName: string; mediaType: CallMediaType }) => {
+    const me = identity ?? loadIdentity();
+    if (!me) return;
+    try {
+      const id = JSON.parse(localStorage.getItem("aregoland_identity") ?? "{}");
+      if (id.is_child || id.accountType === "child") {
+        const settings = JSON.parse(localStorage.getItem("aregoland_child_settings") ?? "{}");
+        if (settings.calls_enabled === false) {
+          showAppToast({ text: i18n.t("groupCall.callsDisabled"), type: "warning" });
+          return;
+        }
+      }
+    } catch { /* Identität unlesbar → Server-Gate fängt es */ }
+    // Personen → ALLE ihre Geräte (Multi-Device-Klingeln wie beim 1:1-Anruf).
+    const index = buildPersonIndex();
+    const targets = new Set<string>();
+    for (const memberId of args.memberDeviceIds) {
+      if (!memberId || memberId === me.deviceId) continue;
+      targets.add(memberId);
+      for (const dev of index.devicesOf(memberId)) targets.add(dev.deviceId);
+    }
+    targets.delete(me.deviceId);
+    if (targets.size === 0) return;
+    const callSpaceId = generateGroupCallSpaceId();
+    const allDeviceIds = [...Array.from(targets), me.deviceId];
+    const ok = await beginGroupCall({ callSpaceId, memberDeviceIds: allDeviceIds, contextName: args.contextName, mediaType: args.mediaType });
+    if (!ok) return;
+    groupCallRungRef.current = Array.from(targets);
+    const signingKey = getSigningKey(me);
+    const baseRing: Omit<GroupCallRingMessage, "ts"> = {
+      _t: "group_call_ring",
+      callSpaceId,
+      callType: args.mediaType,
+      senderDeviceId: me.deviceId,
+      senderName: me.displayName,
+      contextName: args.contextName,
+      memberDeviceIds: allDeviceIds,
+    };
+    for (const target of Array.from(targets)) {
+      const rid = deriveRoomId(me.deviceId, target);
+      manager.connect(rid);
+      void sendMessageWakeup(me.deviceId, signingKey, target);
+      let attempts = 0;
+      const tryRing = () => {
+        if (groupCallSpaceIdRef.current !== callSpaceId) return; // aufgelegt
+        void manager.sendGroupCallRing(rid, { ...baseRing, ts: new Date().toISOString() }).then((sent) => {
+          if (sent) return;
+          attempts += 1;
+          if (attempts < 10) setTimeout(tryRing, 3000);
+        });
+      };
+      tryRing();
+    }
+  }, [identity, manager, beginGroupCall]);
+
   // 11.11 Safe-Space-Räume: je Kind-Beziehung eine System-Gruppe ableiten
   // (deterministische Gruppen-Id, rein lokal — kein Server). Läuft beim Start
   // und wenn sich die Kind-Verknüpfungen ändern; die KIND-Seite announced
@@ -1525,6 +1713,21 @@ export default function App() {
 
   const acceptIncomingCall = useCallback(() => {
     if (!incomingCall) return;
+    // Gruppen-Anruf (11.12): Annehmen joint den Mesh-Call-Raum — es gibt kein
+    // 1:1-Offer zu beantworten. Geschwister-Geräte hören auf zu klingeln.
+    if (incomingCall.groupCall) {
+      const gc = incomingCall.groupCall;
+      notifyCallHandledElsewhere(gc.initiatorDeviceId);
+      setIncomingCall(null);
+      suppressSystemIncomingCallUi();
+      void beginGroupCall({
+        callSpaceId: gc.callSpaceId,
+        memberDeviceIds: gc.memberDeviceIds,
+        contextName: gc.contextName,
+        mediaType: incomingCall.callType,
+      });
+      return;
+    }
     const { chatId, roomId, chatName, chatAvatar } = incomingCall;
     // 506: Den eigenen Geräten melden, dass dieses Gerät den Anruf übernimmt —
     // sie beenden sofort ihren parallelen Ring (Fan-out auf alle eigenen Geräte).
@@ -1560,6 +1763,14 @@ export default function App() {
 
   const rejectIncomingCall = useCallback(() => {
     if (!incomingCall) return;
+    // Gruppen-Anruf: nur lokal verstummen (kein hangup — der Call der anderen
+    // läuft weiter); Geschwister-Geräte hören auf zu klingeln.
+    if (incomingCall.groupCall) {
+      notifyCallHandledElsewhere(incomingCall.groupCall.initiatorDeviceId);
+      setIncomingCall(null);
+      suppressSystemIncomingCallUi();
+      return;
+    }
     const { roomId, chatId, chatName, chatAvatar, callType } = incomingCall;
     // 506: Schwester-Geräte über das Ablehnen informieren → ihr Ring endet sofort
     // (der Anrufer kennt beim Ablehnen den „ganzen Menschen lehnt ab"-Fall nicht).
@@ -1752,7 +1963,11 @@ export default function App() {
       if (!callerDeviceId || !call) return;
       const myCaller = getPeerIdFromRoomId(call.roomId, loadIdentity()?.deviceId);
       if (myCaller !== callerDeviceId) return;
-      manager.sendCallSignal(call.roomId, { _t: 'call', action: 'hangup', callType: call.callType });
+      // Gruppen-Ring (11.12): nur das Banner räumen — es gibt kein 1:1-Offer,
+      // dem Rufenden gehört kein hangup (sein Call läuft normal weiter).
+      if (!call.groupCall) {
+        manager.sendCallSignal(call.roomId, { _t: 'call', action: 'hangup', callType: call.callType });
+      }
       pendingCallOfferRef.current = null;
       pendingCallIceRef.current = [];
       setIncomingCall(null);
@@ -1971,6 +2186,19 @@ export default function App() {
           chatAvatar={activeChatData.avatarUrl}
           isGroup={activeChatData.isGroup}
           roomId={activeChatData.roomId}
+          onStartGroupCall={(type) => {
+            const gid = activeChatData.id;
+            const members = loadGroupMembers(gid);
+            if (members.length > MAX_GROUP_CALL_MEMBERS) {
+              showAppToast({ text: i18n.t("groupCall.tooMany", { max: MAX_GROUP_CALL_MEMBERS }), type: "info" });
+              return;
+            }
+            void startGroupCall({
+              memberDeviceIds: members.map((m) => m.deviceId),
+              contextName: activeChatData.name,
+              mediaType: type,
+            });
+          }}
           onBack={() => setCurrentScreen("menschen")}
           onDeleteContact={(contactId) => {
             // Forgejo #24: „Konto löschen" direkt aus dem Chat — gleiche restlose
@@ -2152,8 +2380,19 @@ export default function App() {
               });
             }
           }}
-          onStartCall={() => {
-            showAppToast({ text: 'Gruppen-Anruf folgt — vorerst nur Direkt-Anrufe.', type: 'info' });
+          onStartCall={(type) => {
+            const gid = groupProfileData.groupId;
+            const members = loadGroupMembers(gid);
+            if (members.length > MAX_GROUP_CALL_MEMBERS) {
+              showAppToast({ text: i18n.t("groupCall.tooMany", { max: MAX_GROUP_CALL_MEMBERS }), type: "info" });
+              return;
+            }
+            const meta = loadGroupMeta(gid);
+            void startGroupCall({
+              memberDeviceIds: members.map((m) => m.deviceId),
+              contextName: meta?.name ?? i18n.t("groupCall.fallbackName"),
+              mediaType: type,
+            });
           }}
           onOpenMember={(member) => {
             // 1:1-Chat dieses Mitglieds öffnen.
@@ -2311,6 +2550,7 @@ export default function App() {
       {/* 609: Kreis — Prototyp mit Beispiel-Daten (Familie & Freunde). */}
       {currentScreen === "kreis" && (
         <KreisScreen
+          onStartGroupCall={(args) => { void startGroupCall(args); }}
           onBack={() => setCurrentScreen("dashboard")}
           onOpenProfile={() => navigateTo("profile")}
           onOpenQRCode={() => navigateTo("qrcode")}
@@ -2482,6 +2722,39 @@ export default function App() {
         onReject={rejectIncomingCall}
         onRejectWithMessage={rejectIncomingCallWithMessage}
       />
+
+      {/* Gruppen-Anruf (11.12): laufender Mesh-Call — gleiche Oberfläche wie
+          der Haus-Anruf, App-weit gerendert (Kreis, Gruppen-Chat, Profil). */}
+      {groupCallState !== "idle" && identity && (
+        <SpaceCallOverlay
+          callState={groupCallState}
+          mediaType={groupCallMediaType}
+          spaceName={groupCallName}
+          participants={groupCallParticipants}
+          localStream={groupCallLocalStream}
+          localScreenStream={groupCallLocalScreenStream}
+          isScreenSharing={groupCallIsScreenSharing}
+          reconnecting={groupCallReconnecting}
+          moderatorIds={groupCallModeratorIds}
+          myDeviceId={identity.deviceId}
+          getDisplayName={(deviceId) => {
+            const resolved = resolveSenderDisplayName(deviceId);
+            return resolved !== deviceId ? resolved : i18n.t("call.unknownCaller");
+          }}
+          onLeave={() => groupCallManagerRef.current?.leave()}
+          onToggleMic={() => groupCallManagerRef.current?.toggleMic() ?? false}
+          onToggleCamera={() => groupCallManagerRef.current?.toggleCamera() ?? false}
+          onSwitchCamera={() => { groupCallManagerRef.current?.switchCamera(); }}
+          onToggleScreenShare={() => {
+            const mgr = groupCallManagerRef.current;
+            if (!mgr) return;
+            if (mgr.isScreenSharing()) mgr.stopScreenShare();
+            else void mgr.startScreenShare();
+          }}
+          onMuteRemote={(id) => groupCallManagerRef.current?.muteRemote(id)}
+          onKick={(id) => groupCallManagerRef.current?.kick(id)}
+        />
+      )}
 
       </div>
     </div>

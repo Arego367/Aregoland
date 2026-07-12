@@ -21,6 +21,7 @@ export const INTERNAL_CONTROL_TYPES: ReadonlySet<string> = new Set([
   'task_invite', 'task_status_update', 'task_list_invite', 'task_list_item_status',
   'task_invite_revoke', 'task_invite_decline',
   'moment_start', 'moment_chunk', 'moment_revoke', 'moment_react', 'moment_comment',
+  'group_call_ring', 'group_call_cancel', 'group_call_key',
   'room_task_upsert', 'room_task_remove', 'room_task_comment',
   'group_event', 'mls_welcome',
   'group_file_start', 'group_file_chunk', 'file_start', 'file_chunk',

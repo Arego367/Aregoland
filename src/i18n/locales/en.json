@@ -165,7 +165,7 @@
   },
   "kreis": {
     "title": "Circle",
-    "mockNotice": "The circle is real — only the call buttons and a rest of the children area (events, pocket money) still show a preview.",
+    "mockNotice": "The circle is real — only a rest of the children area (events, pocket money) still shows a preview.",
     "prototypeToast": "Just a preview — this button does nothing yet.",
     "circleFamily": "Family",
     "circleFriends": "Friends",
@@ -5304,5 +5304,10 @@
   },
   "verifyWall": {
     "socialBlocked": "Confirm your account first — then you can add contacts, search, and join Spaces."
+  },
+  "groupCall": {
+    "tooMany": "Calls work with up to {{max}} participants — this circle is bigger.",
+    "callsDisabled": "Calls are turned off for you.",
+    "fallbackName": "Group"
   }
 }

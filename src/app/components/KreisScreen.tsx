@@ -148,6 +148,8 @@ interface KreisScreenProps {
   onManageChildren: () => void;
   /** „+ Kind hinzufügen": bestehender QR-Verknüpfungs-Flow (Kind-Code zeigen). */
   onAddChild: () => void;
+  /** Gruppen-Anruf (11.12): Kreis-Karte ruft ihre Mitglieder an (Mesh bis 8). */
+  onStartGroupCall: (args: { memberDeviceIds: string[]; contextName: string; mediaType: "audio" | "video" }) => void;
 }
 
 /**
@@ -168,7 +170,7 @@ function splitGroupChats(): { groupChats: PersistedChat[]; safeSpaceChats: Recor
   return { groupChats, safeSpaceChats };
 }
 
-export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, identity, onOpenGroupChat, onGroupCreated, onOpenCalendar, onCreateCircleEvent, onCreateCircleTask, onCreateCircleList, onManageChildren, onAddChild }: KreisScreenProps) {
+export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, identity, onOpenGroupChat, onGroupCreated, onOpenCalendar, onCreateCircleEvent, onCreateCircleTask, onCreateCircleList, onManageChildren, onAddChild, onStartGroupCall }: KreisScreenProps) {
   const { t } = useTranslation();
   // Familie zuerst offen, Freunde + Kinder zu — zeigt beides: Überblick (zu) + Details (auf).
   const [open, setOpen] = useState<Record<CircleId, boolean>>({ family: true, friends: false });
@@ -551,9 +553,23 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     [t],
   );
 
-  // Aktionen der noch nicht echten Bereiche führen zum Vorschau-Hinweis.
-  const mockAction = () => {
-    showAppToast({ text: t("kreis.prototypeToast"), type: "info", durationMs: 2500 });
+  // Kreis-Anruf: alle Personen des Kreises anklingeln (App macht die
+  // Geräte-Auflösung + den Call-Raum). Mesh-Grenze 8 Personen inklusive mir.
+  const startCircleCall = (circle: CircleId, mediaType: "audio" | "video") => {
+    const members = membersByCircle[circle];
+    if (members.length === 0) {
+      showAppToast({ text: t("kreis.emptyCircle"), type: "info", durationMs: 2500 });
+      return;
+    }
+    if (members.length + 1 > 8) {
+      showAppToast({ text: t("groupCall.tooMany", { max: 8 }), type: "info", durationMs: 3000 });
+      return;
+    }
+    onStartGroupCall({
+      memberDeviceIds: members.map((m) => m.id),
+      contextName: circleLabel(circle),
+      mediaType,
+    });
   };
 
   const assignCandidates = useMemo(() => {
@@ -628,7 +644,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                         .filter((id) => contactIds.has(id)),
                     )
                   }
-                  onMockAction={mockAction}
+                  onStartCall={(mediaType) => startCircleCall(circle, mediaType)}
                 />
               </CollapsibleSection>
             );
@@ -1067,7 +1083,7 @@ function CircleCardBody({
   onAddEvent,
   onAddTask,
   onAddList,
-  onMockAction,
+  onStartCall,
 }: {
   members: MenschenEntry[];
   groups: PersistedChat[];
@@ -1089,13 +1105,13 @@ function CircleCardBody({
   onAddEvent: () => void;
   onAddTask: () => void;
   onAddList: () => void;
-  onMockAction: () => void;
+  onStartCall: (mediaType: "audio" | "video") => void;
 }) {
   const { t } = useTranslation();
 
   return (
     <div>
-      {/* Mitglieder-Stapel (echt) + Gruppen-Anruf (Ton/Video, Vorschau) */}
+      {/* Mitglieder-Stapel (echt) + Gruppen-Anruf (Ton/Video, echt — Mesh bis 8) */}
       <div className="flex items-center gap-3 px-4 py-3">
         <span className="flex -space-x-2" aria-hidden="true">
           {members.slice(0, 5).map((m) => (
@@ -1110,7 +1126,7 @@ function CircleCardBody({
         <span className="flex-1" />
         <button
           type="button"
-          onClick={onMockAction}
+          onClick={() => onStartCall("audio")}
           aria-label={t("kreis.callGroupAria")}
           className="w-11 h-11 flex items-center justify-center rounded-full bg-accent-soft text-accent hover:bg-accent/20 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
@@ -1118,7 +1134,7 @@ function CircleCardBody({
         </button>
         <button
           type="button"
-          onClick={onMockAction}
+          onClick={() => onStartCall("video")}
           aria-label={t("kreis.videoGroupAria")}
           className="w-11 h-11 flex items-center justify-center rounded-full bg-accent-soft text-accent hover:bg-accent/20 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >

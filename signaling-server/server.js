@@ -15521,9 +15521,17 @@ wss.on('connection', (ws, req) => {
         const spaceId = roomId.replace('space-call:', '');
         if (!spaceId) return;
 
+        // 609bb: Gruppen-Call — virtuelle Space-Id `group:<callId>` OHNE
+        // Haus-Bindung. Statt der Gründer-publizierten Haus-Allowlist gilt eine
+        // vom Ersteller mitgeschickte Geräte-Id-Allowlist, die NUR im RAM am
+        // Call-Objekt lebt und mit dem Call stirbt (eiserne Regel: der Server
+        // speichert nichts — reine Ids, keine Persistenz, keine Logs).
+        const isGroupCall = spaceId.startsWith('group:');
+
         // Aufgabe 1208: Permanent-Bann — gebannte ID (oder EUDI-Hash-Match)
-        // darf gar nicht erst in den Call-Raum.
-        const callBan = findActiveSpaceBan(spaceId, session.device_id);
+        // darf gar nicht erst in den Call-Raum. (Haus-gebunden — für
+        // Gruppen-Calls gibt es kein Haus; dort gated die Allowlist.)
+        const callBan = isGroupCall ? null : findActiveSpaceBan(spaceId, session.device_id);
         if (callBan) {
           ws.send(JSON.stringify({
             type: 'space_call_error',
@@ -15537,7 +15545,7 @@ wss.on('connection', (ws, req) => {
         // Aufgabe 1176: Soft-Block — Mitglied darf in diesem Raum keine Anrufe
         // beitreten. Konto/App selbst bleiben nutzbar, nur diese spezifische
         // Aktion (space-call in genau diesem Raum) ist gesperrt.
-        const callBlock = findActiveSoftBlock(session.device_id, 'space-call', spaceId);
+        const callBlock = isGroupCall ? null : findActiveSoftBlock(session.device_id, 'space-call', spaceId);
         if (callBlock) {
           ws.send(JSON.stringify({
             type: 'space_call_error',
@@ -15565,7 +15573,59 @@ wss.on('connection', (ws, req) => {
         // Fail-open, solange (noch) keine Allowlist publiziert ist — analog zum
         // Kanal-Gate (182k) und damit laufende Calls beim Deploy nicht abbrechen.
         // Der Sender-Key-E2EE (6.24) schützt Bild/Ton in dem Fenster ohnehin.
-        const callReaders = loadChannelReaderSet(spaceId, CALL_ACL_CHANNEL);
+        if (isGroupCall) {
+          // Eigentums-Nachweis ist beim Gruppen-Call IMMER Pflicht — die
+          // Allowlist besteht aus behauptbaren Geräte-Ids, ohne signierten
+          // WS-auth wäre sie wertlos.
+          if (!session.auth_owner) {
+            ws.send(JSON.stringify({
+              type: 'space_call_error',
+              error: 'ownership_required',
+              space_id: spaceId,
+              message: 'Beitritt erfordert einen Eigentums-Nachweis.',
+            }));
+            return;
+          }
+          const existingGroupCall = spaceCalls.get(spaceId);
+          if (existingGroupCall) {
+            // Laufender Call: NUR die beim Erstellen fixierte Allowlist zählt —
+            // eine mitgeschickte Liste späterer Joiner wird ignoriert (kein
+            // nachträgliches Aufbohren des Teilnehmerkreises).
+            if (!existingGroupCall.allowedDeviceIds || !existingGroupCall.allowedDeviceIds.has(session.device_id)) {
+              ws.send(JSON.stringify({
+                type: 'space_call_error',
+                error: 'not_a_member',
+                space_id: spaceId,
+                message: 'Nur eingeladene Mitglieder können diesem Anruf beitreten.',
+              }));
+              return;
+            }
+          } else {
+            // Erster Joiner erstellt den Call und MUSS die Allowlist mitliefern.
+            const rawAllowed = Array.isArray(msg.allowedDeviceIds) ? msg.allowedDeviceIds : null;
+            const allowed = rawAllowed
+              ? rawAllowed.filter((x) => typeof x === 'string' && x.length > 0 && x.length <= 64).slice(0, 64)
+              : [];
+            if (allowed.length === 0) {
+              ws.send(JSON.stringify({
+                type: 'space_call_error',
+                error: 'allowlist_required',
+                space_id: spaceId,
+                message: 'Gruppen-Anruf braucht eine Teilnehmer-Liste.',
+              }));
+              return;
+            }
+            if (!allowed.includes(session.device_id)) allowed.push(session.device_id);
+            spaceCalls.set(spaceId, {
+              participants: new Map(), // deviceId → WebSocket
+              moderatorId: session.device_id,
+              startTime: Date.now(),
+              allowedDeviceIds: new Set(allowed), // nur RAM, stirbt mit dem Call
+            });
+          }
+        }
+
+        const callReaders = isGroupCall ? null : loadChannelReaderSet(spaceId, CALL_ACL_CHANNEL);
         if (callReaders !== null) {
           if (!session.auth_owner) {
             ws.send(JSON.stringify({
@@ -15590,7 +15650,7 @@ wss.on('connection', (ws, req) => {
         // Aufgabe 529: Steht ein SFU-Knoten dieses Hauses online, trägt er den
         // Medien-Verkehr und der Call darf über die 8er-Mesh-Grenze wachsen
         // (höherer Cap). Ohne SFU-Knoten bleibt es beim 8er-Mesh.
-        const spaceSfu = getSpaceSfu(spaceId);
+        const spaceSfu = isGroupCall ? null : getSpaceSfu(spaceId);
 
         // Kinderschutz: calls_enabled prüfen + per-User-Teilnehmer-Cap.
         // Beide Caps gelten zusammen: Server gated immer mit dem kleineren Wert

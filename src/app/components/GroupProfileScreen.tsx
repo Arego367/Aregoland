@@ -233,7 +233,6 @@ export default function GroupProfileScreen({
               onClick={() => onStartCall("audio")}
               disabled={hideCalls}
               className="flex-col gap-1 p-3 rounded-2xl min-w-[72px] h-auto disabled:opacity-30 font-medium"
-              title={t("groupProfile.callSoonHint")}
             >
               <Phone size={22} aria-hidden="true" />
               <span className="text-xs">{t("groupProfile.call")}</span>
@@ -243,13 +242,11 @@ export default function GroupProfileScreen({
               onClick={() => onStartCall("video")}
               disabled={hideCalls}
               className="flex-col gap-1 p-3 rounded-2xl min-w-[72px] h-auto disabled:opacity-30 font-medium"
-              title={t("groupProfile.callSoonHint")}
             >
               <Video size={22} aria-hidden="true" />
               <span className="text-xs">{t("groupProfile.video")}</span>
             </Button>
           </div>
-          <p className="text-[11px] text-gray-500 mt-2 max-w-xs">{t("groupProfile.callSoonHint")}</p>
         </section>
 
         {/* 11.11: Safe-Space-Hinweis — Mitglieder folgen der Verwalter-Beziehung. */}

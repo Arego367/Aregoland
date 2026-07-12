@@ -199,7 +199,7 @@
   },
   "kreis": {
     "title": "Kreis",
-    "mockNotice": "Der Kreis ist echt — nur die Anruf-Knöpfe und ein Rest des Kinder-Bereichs (Termine, Taschengeld) zeigen noch eine Vorschau.",
+    "mockNotice": "Der Kreis ist echt — nur ein Rest des Kinder-Bereichs (Termine, Taschengeld) zeigt noch eine Vorschau.",
     "prototypeToast": "Nur zum Anschauen — dieser Knopf tut noch nichts.",
     "circleFamily": "Familie",
     "circleFriends": "Freunde",
@@ -5135,5 +5135,10 @@
     "desktopUpdateBannerInstalling": "Wird installiert …",
     "desktopUpdateBannerError": "Update fehlgeschlagen. Bitte später erneut versuchen.",
     "desktopUpdateBannerDismissAria": "Hinweis schließen"
+  },
+  "groupCall": {
+    "tooMany": "Anrufe gehen bis {{max}} Teilnehmer — diese Runde ist größer.",
+    "callsDisabled": "Anrufe sind bei dir ausgeschaltet.",
+    "fallbackName": "Gruppe"
   }
 }
