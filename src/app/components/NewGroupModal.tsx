@@ -9,7 +9,8 @@ import { resolveSenderDisplayName } from "@/app/lib/app-helpers";
 import { createGroup, type GroupMember } from "@/app/lib/menschen-group-members";
 import { savePersistedChat } from "@/app/lib/chats";
 import SettingRow from "./SettingRow";
-import { setGroupAreasEnabled, type GroupAreaKey } from "@/app/lib/group-areas";
+import { setGroupAreasEnabled, announceGroupAreaConfig, type GroupAreaKey } from "@/app/lib/group-areas";
+import { buildPersonIndex } from "@/app/lib/person-identity";
 
 /** Die schon gebauten Bereiche, die man bei der Erstellung einschalten kann. */
 const CREATE_AREA_OPTIONS: { key: GroupAreaKey; label: string }[] = [
@@ -109,8 +110,15 @@ export default function NewGroupModal({
       sortKey: Date.now(),
       unreadCount: 0,
     });
-    // Bereiche der neuen Gruppe einschalten (geteilt; Fanout an Mitglieder folgt).
-    setGroupAreasEnabled(meta.id, Array.from(areas), identity.deviceId);
+    // Bereiche der neuen Gruppe einschalten (geteilt) + an die Mitglieder fächern (kein Server).
+    const areaConfig = setGroupAreasEnabled(meta.id, Array.from(areas), identity.deviceId);
+    const idx = buildPersonIndex();
+    const recipients = new Set<string>();
+    for (const m of members) {
+      recipients.add(m.deviceId);
+      for (const d of idx.devicesOf(m.deviceId)) recipients.add(d.deviceId);
+    }
+    announceGroupAreaConfig(areaConfig, Array.from(recipients));
     onCreated(meta.id);
   };
 

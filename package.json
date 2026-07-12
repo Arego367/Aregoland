@@ -12,7 +12,8 @@
     "test:calendar": "TZ=Europe/Berlin tsx tests/calendar-dates.smoke.mjs",
     "test:menschen": "tsx tests/menschen-build.smoke.mjs",
     "test:calls": "tsx tests/call-log.smoke.mjs",
-    "test:person-identity": "tsx tests/person-identity-mutual.smoke.mjs && tsx tests/person-identity-account-key.smoke.mjs"
+    "test:person-identity": "tsx tests/person-identity-mutual.smoke.mjs && tsx tests/person-identity-account-key.smoke.mjs",
+    "test:group-areas": "tsx tests/group-areas.smoke.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

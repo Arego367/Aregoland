@@ -54,7 +54,9 @@ import type {
   RoomTaskUpsertMessage,
   RoomTaskRemoveMessage,
   RoomTaskCommentMessage,
+  GroupAreaConfigMessage,
 } from "@/app/lib/p2p-manager";
+import { addGroupAreasPending, type GroupAreaConfig } from "@/app/lib/group-areas";
 
 /**
  * Calendar/Task/Room-Task outbox: listens to `aregoland-send-*` CustomEvents
@@ -648,8 +650,26 @@ export function useCalendarSyncOutbox(opts: {
       }
     };
 
+    // Bereichs-Einschalt-Stand (11.17): geteilt an alle Gruppen-Mitglieder-Geräte.
+    const onSendGroupAreas = async (e: Event) => {
+      const detail = (e as CustomEvent<{ config: GroupAreaConfig; targetDeviceIds: string[] }>).detail;
+      if (!detail?.config || !Array.isArray(detail.targetDeviceIds)) return;
+      const msg: GroupAreaConfigMessage = { _t: 'group_areas', senderDeviceId: myDeviceId, config: detail.config };
+      for (const target of detail.targetDeviceIds) {
+        if (!target || target === myDeviceId) continue;
+        const roomId = deriveRoomId(myDeviceId, target);
+        manager.connect(roomId);
+        const sent = await manager.sendGroupAreaConfig(roomId, msg);
+        if (!sent) {
+          addGroupAreasPending(roomId, detail.config);
+          wakePeer(target, 'task');
+        }
+      }
+    };
+
     window.addEventListener('aregoland-send-pocket-money-config', onSendPocketMoneyConfig);
     window.addEventListener('aregoland-send-family-round', onSendFamilyRound);
+    window.addEventListener('aregoland-send-group-areas', onSendGroupAreas);
     window.addEventListener('aregoland-send-pocket-money-entry', onSendPocketMoneyEntry);
     window.addEventListener('aregoland-send-pocket-money-request', onSendPocketMoneyRequest);
     window.addEventListener('aregoland-send-moment', onSendMoment);
@@ -773,6 +793,7 @@ export function useCalendarSyncOutbox(opts: {
       window.removeEventListener('aregoland-send-slot-response', onSendSlotResponse);
       window.removeEventListener('aregoland-send-task-invite', onSendTaskInvite);
       window.removeEventListener('aregoland-send-pocket-money-config', onSendPocketMoneyConfig);
+      window.removeEventListener('aregoland-send-group-areas', onSendGroupAreas);
       window.removeEventListener('aregoland-send-family-round', onSendFamilyRound);
       window.removeEventListener('aregoland-send-pocket-money-entry', onSendPocketMoneyEntry);
       window.removeEventListener('aregoland-send-pocket-money-request', onSendPocketMoneyRequest);

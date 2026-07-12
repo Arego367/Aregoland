@@ -175,7 +175,7 @@ export function setGroupAreasEnabled(
 }
 
 /** Eingehende Config eines Mitglieds übernehmen (LWW über `updatedAt`). */
-export function applyIncomingGroupAreaConfig(incoming: GroupAreaConfig): boolean {
+export function applyIncomingGroupAreaConfig(incoming: { groupId: string; enabled: string[]; updatedAt: string; setBy: string }): boolean {
   if (!incoming || typeof incoming.groupId !== "string" || typeof incoming.updatedAt !== "string") {
     return false;
   }
@@ -191,6 +191,19 @@ export function applyIncomingGroupAreaConfig(incoming: GroupAreaConfig): boolean
   writeConfigs(map);
   notify();
   return true;
+}
+
+/**
+ * Den geänderten Einschalt-Stand an die Gruppen-Mitglieder-Geräte fächern
+ * (der Outbox-Hook `use-calendar-sync-outbox` fängt das Event, sendet je Gerät,
+ * offline → Pending + Weck-Ruf). `recipientDeviceIds` = alle Mitglieder-Geräte
+ * (das eigene Gerät wird beim Versand übersprungen). Kein Server.
+ */
+export function announceGroupAreaConfig(config: GroupAreaConfig | null, recipientDeviceIds: string[]): void {
+  if (!config || typeof window === "undefined") return;
+  try {
+    window.dispatchEvent(new CustomEvent("aregoland-send-group-areas", { detail: { config, recipientDeviceIds } }));
+  } catch { /* noop */ }
 }
 
 // ── Persönliches Ausblenden (nur lokal) ──────────────────────────────────────

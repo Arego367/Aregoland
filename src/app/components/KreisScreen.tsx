@@ -51,6 +51,7 @@ import {
   setGroupAreaEnabled,
   setGroupAreaHidden,
   hiddenGroupAreas,
+  announceGroupAreaConfig,
   type GroupAreaKey,
 } from "@/app/lib/group-areas";
 import ChoicePills from "./ChoicePills";
@@ -1116,6 +1117,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         <GroupAreaManagerSheet
           group={areaManagerGroup}
           identity={identity}
+          memberDeviceIds={Array.from(groupMemberDevicesById[areaManagerGroup.id] ?? new Set<string>())}
           onClose={() => setAreaManagerGroup(null)}
         />
       )}
@@ -1725,9 +1727,11 @@ function GroupMomentsSection({ moments, likesBlocked, onOpenMoment, canShare, on
  * einblenden (persönlich). Nur die schon gebauten Bereiche erscheinen hier;
  * die neuen (Pinnwand/Kosten/…) reihen sich ein, sobald sie gebaut sind.
  */
-function GroupAreaManagerSheet({ group, identity, onClose }: {
+function GroupAreaManagerSheet({ group, identity, memberDeviceIds, onClose }: {
   group: PersistedChat;
   identity: UserIdentity;
+  /** Alle Mitglieder-Geräte (für den geteilten Fanout; eigenes Gerät wird übersprungen). */
+  memberDeviceIds: string[];
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -1742,9 +1746,11 @@ function GroupAreaManagerSheet({ group, identity, onClose }: {
     { key: "moments", label: t("kreis.areaMoments"), desc: t("kreis.areaMomentsDesc") },
   ];
   const toggle = (area: GroupAreaKey, on: boolean) => {
-    setGroupAreaEnabled(group.id, area, on, identity.deviceId);
+    const config = setGroupAreaEnabled(group.id, area, on, identity.deviceId);
     // Einschalten hebt ein persönliches Ausblenden auf — „an" heißt sichtbar.
     if (on) setGroupAreaHidden(group.id, area, false);
+    // Geteilte Eigenschaft → an die Mitglieder fächern (kein Server).
+    announceGroupAreaConfig(config, memberDeviceIds);
     setRev((n) => n + 1);
   };
   const unhide = (area: GroupAreaKey) => { setGroupAreaHidden(group.id, area, false); setRev((n) => n + 1); };

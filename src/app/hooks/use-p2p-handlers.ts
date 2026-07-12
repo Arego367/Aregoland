@@ -80,6 +80,7 @@ import { isSenderAccountBound } from "@/app/lib/task-invitations";
 import { isMemberOfAnyGroup } from "@/app/lib/menschen-group-members";
 import { applyIncomingGroupCallKey } from "@/app/lib/group-call";
 import { applyIncomingPocketMoneyConfig, applyPocketMoneyEntryFromPeer, applyPocketMoneyRequestFromPeer, loadPocketMoneyPending, removePocketMoneyPending } from "@/app/lib/pocket-money";
+import { applyIncomingGroupAreaConfig, loadGroupAreasPending, removeGroupAreasPending } from "@/app/lib/group-areas";
 import { isMyChild } from "@/app/lib/guardian-children";
 import { applyIncomingFamilyRound, getFamilyRound, loadFamilyRoundPending, removeFamilyRoundPending } from "@/app/lib/family-round";
 import { isChatMuted } from "@/app/lib/chat-mute";
@@ -441,7 +442,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           .then(() => flushPendingMoments(roomId))
           // Taschengeld-Einstellung ebenso (Empfänger prüft die Konto-Bindung).
           .then(() => flushPendingPocketMoney(roomId))
-          .then(() => flushPendingFamilyRound(roomId));
+          .then(() => flushPendingFamilyRound(roomId))
+          // Bereichs-Einschalt-Stand (11.17) — Empfänger prüft Gruppen-Mitgliedschaft.
+          .then(() => flushPendingGroupAreas(roomId));
         flushPending(roomId);
         flushPendingCalendar(roomId);
         flushPendingRoomTasks(roomId);
@@ -602,6 +605,18 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           ok = await manager.sendPocketMoneyRequest(roomId, { _t: 'pocket_money_request', senderDeviceId: me.deviceId, request: item.request });
         }
         if (ok) removePocketMoneyPending(roomId, item);
+        else break;
+      }
+    }
+
+    // Bereichs-Einschalt-Stand (11.17) — pro Peer-Room nachreichen
+    async function flushPendingGroupAreas(roomId: string) {
+      const items = loadGroupAreasPending(roomId);
+      for (const config of items) {
+        const me = loadIdentity();
+        if (!me) return;
+        const ok = await manager.sendGroupAreaConfig(roomId, { _t: 'group_areas', senderDeviceId: me.deviceId, config });
+        if (ok) removeGroupAreasPending(roomId, config.groupId, config.updatedAt);
         else break;
       }
     }
@@ -1220,6 +1235,22 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const role = pocketMoneySenderRole(roomId, msg.senderDeviceId, msg.request.childId);
       if (!role) return;
       applyPocketMoneyRequestFromPeer(msg.request, role === 'child');
+    });
+
+    // Bereichs-Einschalt-Stand (11.17): geteilte Gruppen-Eigenschaft (LWW).
+    // Nur ein MITGLIED der Gruppe darf ihn setzen — Absender konto-gebunden zum
+    // Transport-Peer UND Mitglied von config.groupId.
+    manager.onGroupAreaConfig((roomId, msg) => {
+      if (!msg?.config?.groupId) return;
+      const me = loadIdentity();
+      if (!me) return;
+      const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
+      if (!peerId || !isSenderAccountBound(msg.senderDeviceId, peerId)) return;
+      const isMember = loadGroupMembers(msg.config.groupId).some(
+        (m) => m.deviceId === msg.senderDeviceId || isSenderAccountBound(m.deviceId, msg.senderDeviceId),
+      );
+      if (!isMember) return;
+      applyIncomingGroupAreaConfig(msg.config);
     });
 
     // Familien-Runde (11.15): kommt aus BEIDEN Richtungen und trägt je Seite,

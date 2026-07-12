@@ -671,6 +671,18 @@ export interface PocketMoneyConfigMessage {
   };
 }
 
+/** Geteilter Einschalt-Stand der Gruppen-Bereiche (11.17) — LWW über updatedAt. */
+export interface GroupAreaConfigMessage {
+  _t: 'group_areas';
+  senderDeviceId: string;
+  config: {
+    groupId: string;
+    enabled: string[];
+    updatedAt: string;
+    setBy: string;
+  };
+}
+
 /** Ein Foto-Chunk eines Moments (Base64-DataURL-Ausschnitt, 14 KB). */
 export interface MomentChunkMessage {
   _t: 'moment_chunk';
@@ -877,6 +889,7 @@ export class P2PManager {
   private groupCallCancelCb: ((roomId: string, msg: GroupCallCancelMessage) => void) | null = null;
   private groupCallKeyCb: ((roomId: string, msg: GroupCallKeyMessage) => void) | null = null;
   private pocketMoneyConfigCb: ((roomId: string, msg: PocketMoneyConfigMessage) => void) | null = null;
+  private groupAreaConfigCb: ((roomId: string, msg: GroupAreaConfigMessage) => void) | null = null;
   private pocketMoneyEntryCb: ((roomId: string, msg: PocketMoneyEntryMessage) => void) | null = null;
   private pocketMoneyRequestCb: ((roomId: string, msg: PocketMoneyRequestMessage) => void) | null = null;
   private familyRoundCb: ((roomId: string, msg: FamilyRoundMessage) => void) | null = null;
@@ -1104,6 +1117,7 @@ export class P2PManager {
   onGroupCallCancel(cb: (roomId: string, msg: GroupCallCancelMessage) => void) { this.groupCallCancelCb = cb; }
   onGroupCallKey(cb: (roomId: string, msg: GroupCallKeyMessage) => void) { this.groupCallKeyCb = cb; }
   onPocketMoneyConfig(cb: (roomId: string, msg: PocketMoneyConfigMessage) => void) { this.pocketMoneyConfigCb = cb; }
+  onGroupAreaConfig(cb: (roomId: string, msg: GroupAreaConfigMessage) => void) { this.groupAreaConfigCb = cb; }
   onPocketMoneyEntry(cb: (roomId: string, msg: PocketMoneyEntryMessage) => void) { this.pocketMoneyEntryCb = cb; }
   onPocketMoneyRequest(cb: (roomId: string, msg: PocketMoneyRequestMessage) => void) { this.pocketMoneyRequestCb = cb; }
   onFamilyRound(cb: (roomId: string, msg: FamilyRoundMessage) => void) { this.familyRoundCb = cb; }
@@ -1697,6 +1711,17 @@ export class P2PManager {
     if (!this.isEncryptionReady(c)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'pocket_money_config');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
+  /** Sendet den geteilten Bereichs-Einschalt-Stand einer Gruppe (11.17). */
+  async sendGroupAreaConfig(roomId: string, msg: GroupAreaConfigMessage): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'group_areas');
       c.channel.send(encrypted);
       return true;
     } catch { return false; }
@@ -3032,6 +3057,11 @@ export class P2PManager {
           try {
             const pm = JSON.parse(text) as PocketMoneyConfigMessage;
             if (pm._t === 'pocket_money_config') this.pocketMoneyConfigCb?.(c.roomId, pm);
+          } catch { /* ignorieren */ }
+        } else if (msg.t === 'group_areas') {
+          try {
+            const ga = JSON.parse(text) as GroupAreaConfigMessage;
+            if (ga._t === 'group_areas') this.groupAreaConfigCb?.(c.roomId, ga);
           } catch { /* ignorieren */ }
         } else if (msg.t === 'pocket_money_entry') {
           try {
