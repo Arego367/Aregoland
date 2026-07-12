@@ -766,6 +766,36 @@ export interface PollMessage {
   };
 }
 
+/** Ein Kosten-Item (11.22) — Ausgabe ODER Ausgleich; Union-nach-Id + LWW. */
+export interface CostItemMessage {
+  _t: 'cost_item';
+  senderDeviceId: string;
+  kind: 'expense' | 'settlement';
+  item: {
+    id: string;
+    groupId: string;
+    createdBy: string;
+    createdAt: string;
+    updatedAt: string;
+    deleted?: boolean;
+    // Ausgabe
+    note?: string;
+    amountCents?: number;
+    payerDeviceId?: string;
+    payerName?: string;
+    participants?: { deviceId: string; name: string; shares?: number }[];
+    splitMode?: string;
+    receiptId?: string;
+    receiptMime?: string;
+    // Ausgleich
+    fromDeviceId?: string;
+    fromName?: string;
+    toDeviceId?: string;
+    toName?: string;
+    status?: string;
+  };
+}
+
 /** Anhang-Kopf (11.20) — Metadaten + Chunk-Zahl; der Blob folgt in `attachment_chunk`. */
 export interface AttachmentStartMessage {
   _t: 'attachment_start';
@@ -994,6 +1024,7 @@ export class P2PManager {
   private pinboardCb: ((roomId: string, msg: PinboardMessage) => void) | null = null;
   private bringListCb: ((roomId: string, msg: BringListMessage) => void) | null = null;
   private pollCb: ((roomId: string, msg: PollMessage) => void) | null = null;
+  private costItemCb: ((roomId: string, msg: CostItemMessage) => void) | null = null;
   private pocketMoneyEntryCb: ((roomId: string, msg: PocketMoneyEntryMessage) => void) | null = null;
   private pocketMoneyRequestCb: ((roomId: string, msg: PocketMoneyRequestMessage) => void) | null = null;
   private familyRoundCb: ((roomId: string, msg: FamilyRoundMessage) => void) | null = null;
@@ -1228,6 +1259,7 @@ export class P2PManager {
   onPinboardPost(cb: (roomId: string, msg: PinboardMessage) => void) { this.pinboardCb = cb; }
   onBringList(cb: (roomId: string, msg: BringListMessage) => void) { this.bringListCb = cb; }
   onPoll(cb: (roomId: string, msg: PollMessage) => void) { this.pollCb = cb; }
+  onCostItem(cb: (roomId: string, msg: CostItemMessage) => void) { this.costItemCb = cb; }
   onAttachment(cb: (roomId: string, info: { senderDeviceId: string; attachmentId: string; mime: string; groupId: string; dataUrl: string }) => void) { this.attachmentCb = cb; }
   onPocketMoneyEntry(cb: (roomId: string, msg: PocketMoneyEntryMessage) => void) { this.pocketMoneyEntryCb = cb; }
   onPocketMoneyRequest(cb: (roomId: string, msg: PocketMoneyRequestMessage) => void) { this.pocketMoneyRequestCb = cb; }
@@ -1867,6 +1899,17 @@ export class P2PManager {
     if (!this.isEncryptionReady(c)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'poll_post');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
+  /** Sendet ein Kosten-Item (11.22) an ein Mitglieder-Gerät. */
+  async sendCostItem(roomId: string, msg: CostItemMessage): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'cost_item');
       c.channel.send(encrypted);
       return true;
     } catch { return false; }
@@ -3288,6 +3331,11 @@ export class P2PManager {
           try {
             const pl = JSON.parse(text) as PollMessage;
             if (pl._t === 'poll_post') this.pollCb?.(c.roomId, pl);
+          } catch { /* ignorieren */ }
+        } else if (msg.t === 'cost_item') {
+          try {
+            const ci = JSON.parse(text) as CostItemMessage;
+            if (ci._t === 'cost_item') this.costItemCb?.(c.roomId, ci);
           } catch { /* ignorieren */ }
         } else if (msg.t === 'pocket_money_entry') {
           try {

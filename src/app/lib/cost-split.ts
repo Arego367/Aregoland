@@ -1,0 +1,445 @@
+/**
+ * Kosten teilen (11.22, Baustein 0.1.24) — reine Übersicht/Kassenbuch je Gruppe,
+ * KEIN echtes Geld (keine Bank-/Zahlungs-Anbindung). Wer hat was bezahlt, wer war
+ * dabei, wer schuldet wem. Reist NUR P2P an die Gruppen-Mitglieder (wie die
+ * anderen Bereiche), liegt lokal, nie am Server — kein Index (eiserne Regel).
+ *
+ * Zwei Item-Sorten, beide Union-nach-Id + LWW über `updatedAt`:
+ *  - `Expense`  — eine Ausgabe (Betrag, Zahler, Teilnehmer, Aufteilung, Beleg).
+ *  - `Settlement` — ein Rückzahl-Ausgleich (Schuldner → Gläubiger), zweiseitig:
+ *    der Schuldner meldet „bezahlt" (`claimed`), der Gläubiger bestätigt
+ *    (`confirmed`) — wie der Taschengeld-Ausgleich. Nur `confirmed` verrechnet.
+ *
+ * Beträge immer in Cent. Die Aufteilung verteilt Restcents DETERMINISTISCH
+ * (größter Bruchteil zuerst, Gleichstand nach Geräte-Id) — so zeigen alle Geräte
+ * dieselbe Schuld-Übersicht. Die Schuld-Übersicht (`computeDebts`) rechnet aus
+ * allen Ausgaben + bestätigten Ausgleichen die vereinfachten Paar-Schulden.
+ */
+import { isSenderAccountBound } from "@/app/lib/task-invitations";
+import { loadGroupMembers } from "@/app/lib/menschen-group-members";
+
+export interface CostParticipant {
+  deviceId: string;
+  name: string;
+  /** Nur bei `splitMode: 'shares'` relevant (Standard 1). */
+  shares?: number;
+}
+
+export interface Expense {
+  id: string;
+  groupId: string;
+  note: string;
+  amountCents: number;
+  payerDeviceId: string;
+  payerName: string;
+  participants: CostParticipant[];
+  splitMode: "equal" | "shares";
+  receiptId?: string;
+  receiptMime?: string;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+  deleted?: boolean;
+}
+
+export type SettlementStatus = "claimed" | "confirmed";
+
+export interface Settlement {
+  id: string;
+  groupId: string;
+  /** Schuldner (zahlt zurück). */
+  fromDeviceId: string;
+  fromName: string;
+  /** Gläubiger (bekommt zurück, bestätigt). */
+  toDeviceId: string;
+  toName: string;
+  amountCents: number;
+  status: SettlementStatus;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+  deleted?: boolean;
+}
+
+export interface Debt {
+  fromDeviceId: string;
+  toDeviceId: string;
+  amountCents: number;
+}
+
+export type CostItemKind = "expense" | "settlement";
+
+const EXPENSE_KEY = "aregoland_cost_expenses";
+const SETTLE_KEY = "aregoland_cost_settlements";
+const CAP = 400;
+const PENDING_PREFIX = "aregoland_cost_pending_";
+const PENDING_CAP_PER_ROOM = 60;
+
+export const COST_EVENT = "aregoland-cost-changed";
+
+function notify(): void {
+  if (typeof window === "undefined") return;
+  try { window.dispatchEvent(new Event(COST_EVENT)); } catch { /* noop */ }
+}
+
+function rid(prefix: string): string {
+  const r = crypto.getRandomValues(new Uint8Array(8));
+  return `${prefix}-${Array.from(r, (b) => b.toString(16).padStart(2, "0")).join("")}`;
+}
+
+function readArr<T>(key: string): T[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(key) ?? "[]");
+    return Array.isArray(raw) ? raw : [];
+  } catch { return []; }
+}
+
+function writeArr<T>(key: string, items: T[]): void {
+  try { localStorage.setItem(key, JSON.stringify(items.slice(-CAP))); } catch { /* Quota */ }
+}
+
+// ── Lesen ────────────────────────────────────────────────────────────────────
+
+/** Ausgaben einer Gruppe (nicht gelöscht), neueste zuerst. */
+export function loadExpenses(groupId: string): Expense[] {
+  return readArr<Expense>(EXPENSE_KEY)
+    .filter((e) => e.groupId === groupId && !e.deleted)
+    .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+}
+
+/** Ausgleiche einer Gruppe (nicht gelöscht). */
+export function loadSettlements(groupId: string): Settlement[] {
+  return readArr<Settlement>(SETTLE_KEY).filter((s) => s.groupId === groupId && !s.deleted);
+}
+
+/** Zahl der Ausgaben — fürs Aktivitäts-Signal des Bereichs. */
+export function costCount(groupId: string): number {
+  return readArr<Expense>(EXPENSE_KEY).filter((e) => e.groupId === groupId && !e.deleted).length;
+}
+
+/** Offene (vom Gläubiger noch nicht bestätigte) Ausgleiche einer Gruppe. */
+export function claimedSettlements(groupId: string): Settlement[] {
+  return loadSettlements(groupId).filter((s) => s.status === "claimed");
+}
+
+// ── Schreiben (eigene Änderungen; liefern die Wire-Form für den Fanout) ───────
+
+/** Neue Ausgabe anlegen. */
+export function createExpense(
+  groupId: string,
+  input: {
+    note: string;
+    amountCents: number;
+    payerDeviceId: string;
+    payerName: string;
+    participants: CostParticipant[];
+    splitMode: "equal" | "shares";
+    receiptId?: string;
+    receiptMime?: string;
+  },
+  me: { deviceId: string },
+): Expense {
+  const now = new Date().toISOString();
+  const expense: Expense = {
+    id: rid("exp"),
+    groupId,
+    note: input.note.trim() || "—",
+    amountCents: Math.max(0, Math.round(input.amountCents)),
+    payerDeviceId: input.payerDeviceId,
+    payerName: input.payerName,
+    participants: input.participants,
+    splitMode: input.splitMode === "shares" ? "shares" : "equal",
+    receiptId: input.receiptId,
+    receiptMime: input.receiptMime,
+    createdBy: me.deviceId,
+    createdAt: now,
+    updatedAt: now,
+  };
+  const all = readArr<Expense>(EXPENSE_KEY);
+  all.push(expense);
+  writeArr(EXPENSE_KEY, all);
+  notify();
+  return expense;
+}
+
+/** Eine Ausgabe löschen (deleted-LWW-Marke). */
+export function removeExpense(id: string): Expense | null {
+  const all = readArr<Expense>(EXPENSE_KEY);
+  const idx = all.findIndex((e) => e.id === id);
+  if (idx < 0) return null;
+  const next: Expense = { ...all[idx], deleted: true, updatedAt: new Date().toISOString() };
+  all[idx] = next;
+  writeArr(EXPENSE_KEY, all);
+  notify();
+  return next;
+}
+
+/** Schuldner meldet „bezahlt" (Ausgleich `claimed`). */
+export function claimSettlement(
+  groupId: string,
+  from: { deviceId: string; name: string },
+  to: { deviceId: string; name: string },
+  amountCents: number,
+  me: { deviceId: string },
+): Settlement {
+  const now = new Date().toISOString();
+  const settlement: Settlement = {
+    id: rid("stl"),
+    groupId,
+    fromDeviceId: from.deviceId,
+    fromName: from.name,
+    toDeviceId: to.deviceId,
+    toName: to.name,
+    amountCents: Math.max(0, Math.round(amountCents)),
+    status: "claimed",
+    createdBy: me.deviceId,
+    createdAt: now,
+    updatedAt: now,
+  };
+  const all = readArr<Settlement>(SETTLE_KEY);
+  all.push(settlement);
+  writeArr(SETTLE_KEY, all);
+  notify();
+  return settlement;
+}
+
+/** Gläubiger bestätigt einen Ausgleich (`confirmed`) — erst dann verrechnet. */
+export function confirmSettlement(id: string): Settlement | null {
+  const all = readArr<Settlement>(SETTLE_KEY);
+  const idx = all.findIndex((s) => s.id === id);
+  if (idx < 0 || all[idx].status !== "claimed") return null;
+  const next: Settlement = { ...all[idx], status: "confirmed", updatedAt: new Date().toISOString() };
+  all[idx] = next;
+  writeArr(SETTLE_KEY, all);
+  notify();
+  return next;
+}
+
+/** Einen (noch nicht bestätigten) Ausgleich zurücknehmen. */
+export function removeSettlement(id: string): Settlement | null {
+  const all = readArr<Settlement>(SETTLE_KEY);
+  const idx = all.findIndex((s) => s.id === id);
+  if (idx < 0) return null;
+  const next: Settlement = { ...all[idx], deleted: true, updatedAt: new Date().toISOString() };
+  all[idx] = next;
+  writeArr(SETTLE_KEY, all);
+  notify();
+  return next;
+}
+
+// ── Aufteilung + Schuld-Übersicht (deterministisch) ──────────────────────────
+
+/**
+ * Verteilt `amountCents` proportional zu den Gewichten. Restcents (durch Abrunden)
+ * gehen an die größten Bruchteile zuerst, Gleichstand nach Geräte-Id — so ist die
+ * Verteilung auf allen Geräten identisch.
+ */
+export function splitByWeight(amountCents: number, weights: { deviceId: string; weight: number }[]): Map<string, number> {
+  const out = new Map<string, number>();
+  const total = weights.reduce((s, w) => s + Math.max(0, w.weight), 0);
+  if (total <= 0 || amountCents <= 0) {
+    for (const w of weights) out.set(w.deviceId, 0);
+    return out;
+  }
+  let allocated = 0;
+  const fracs: { deviceId: string; frac: number }[] = [];
+  for (const w of weights) {
+    const exact = (amountCents * Math.max(0, w.weight)) / total;
+    const floor = Math.floor(exact);
+    out.set(w.deviceId, floor);
+    allocated += floor;
+    fracs.push({ deviceId: w.deviceId, frac: exact - floor });
+  }
+  const remainder = amountCents - allocated;
+  fracs.sort((a, b) => b.frac - a.frac || (a.deviceId < b.deviceId ? -1 : 1));
+  for (let i = 0; i < remainder && i < fracs.length; i++) {
+    const d = fracs[i].deviceId;
+    out.set(d, (out.get(d) ?? 0) + 1);
+  }
+  return out;
+}
+
+/** Wie viel jeder Teilnehmer an dieser Ausgabe schuldet (deterministisch). */
+export function splitExpense(e: Expense): Map<string, number> {
+  const weights = e.participants.map((p) => ({
+    deviceId: p.deviceId,
+    weight: e.splitMode === "shares" ? Math.max(0, p.shares ?? 1) : 1,
+  }));
+  return splitByWeight(e.amountCents, weights);
+}
+
+/**
+ * Die vereinfachte Schuld-Übersicht der Gruppe: aus allen Ausgaben + BESTÄTIGTEN
+ * Ausgleichen die Netto-Salden, dann greedy zu Paar-Schulden „A → B: X"
+ * aufgelöst. Deterministisch (Sortierung nach Geräte-Id), also auf allen Geräten
+ * gleich.
+ */
+export function computeDebts(groupId: string): Debt[] {
+  const net = new Map<string, number>(); // >0 = bekommt (Gläubiger), <0 = schuldet
+  const add = (d: string, c: number) => net.set(d, (net.get(d) ?? 0) + c);
+  for (const e of loadExpenses(groupId)) {
+    // Der Zahler bekommt GENAU die Summe gutgeschrieben, die auf die Teilnehmer
+    // verteilt wurde — nicht `amountCents`. So nettet JEDE Ausgabe strukturell auf
+    // 0, auch bei fehlerhaften/manipulierten Empfangs-Items (leere Teilnehmer,
+    // doppelte Geräte-Id): die Schuld-Übersicht bleibt immer ausgeglichen.
+    let distributed = 0;
+    for (const [d, c] of splitExpense(e)) { add(d, -c); distributed += c; }
+    add(e.payerDeviceId, distributed);
+  }
+  for (const s of loadSettlements(groupId)) {
+    if (s.status !== "confirmed") continue;
+    add(s.fromDeviceId, s.amountCents); // Schuldner hat zurückgezahlt → Saldo hoch
+    add(s.toDeviceId, -s.amountCents);  // Gläubiger hat erhalten → Saldo runter
+  }
+  const creditors: { d: string; amt: number }[] = [];
+  const debtors: { d: string; amt: number }[] = [];
+  for (const [d, c] of Array.from(net.entries()).sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
+    if (c > 0) creditors.push({ d, amt: c });
+    else if (c < 0) debtors.push({ d, amt: -c });
+  }
+  const debts: Debt[] = [];
+  let ci = 0, di = 0;
+  while (ci < creditors.length && di < debtors.length) {
+    const give = Math.min(creditors[ci].amt, debtors[di].amt);
+    if (give > 0) debts.push({ fromDeviceId: debtors[di].d, toDeviceId: creditors[ci].d, amountCents: give });
+    creditors[ci].amt -= give;
+    debtors[di].amt -= give;
+    if (creditors[ci].amt === 0) ci++;
+    if (debtors[di].amt === 0) di++;
+  }
+  return debts;
+}
+
+// ── Empfang / Merge ──────────────────────────────────────────────────────────
+
+function sanitizeParticipants(p: unknown): CostParticipant[] {
+  if (!Array.isArray(p)) return [];
+  const out: CostParticipant[] = [];
+  const seen = new Set<string>();
+  for (const x of p) {
+    // Doppelte Geräte-Ids entfernen (erste gewinnt) — sonst überschriebe die
+    // Aufteilung Cents und die Summe ginge nicht mehr auf.
+    if (x && typeof x.deviceId === "string" && !seen.has(x.deviceId)) {
+      seen.add(x.deviceId);
+      out.push({
+        deviceId: x.deviceId,
+        name: typeof x.name === "string" ? x.name : "",
+        shares: typeof x.shares === "number" ? x.shares : undefined,
+      });
+    }
+  }
+  return out;
+}
+
+/** Union-nach-Id + LWW über `updatedAt` in eine der beiden Sammlungen. */
+function mergeById<T extends { id: string; updatedAt: string }>(key: string, clean: T): boolean {
+  const all = readArr<T>(key);
+  const idx = all.findIndex((x) => x.id === clean.id);
+  if (idx < 0) {
+    all.push(clean);
+    writeArr(key, all);
+    notify();
+    return true;
+  }
+  if ((clean.updatedAt ?? "") > (all[idx].updatedAt ?? "")) {
+    all[idx] = clean;
+    writeArr(key, all);
+    notify();
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Eingehendes Kosten-Item übernehmen (Ausgabe ODER Ausgleich). Die Absender-/
+ * Mitglieds-Bindung prüft der Aufrufer (use-p2p-handlers). true, wenn übernommen.
+ */
+export function applyReceivedCostItem(kind: CostItemKind, item: unknown): boolean {
+  const i = item as Record<string, unknown>;
+  if (!i || typeof i.id !== "string" || typeof i.groupId !== "string") return false;
+  const base = {
+    id: i.id as string,
+    groupId: i.groupId as string,
+    createdBy: typeof i.createdBy === "string" ? i.createdBy : "",
+    createdAt: typeof i.createdAt === "string" ? i.createdAt : new Date().toISOString(),
+    updatedAt: typeof i.updatedAt === "string" ? i.updatedAt : "",
+    deleted: i.deleted === true ? true : undefined,
+  };
+  if (kind === "expense") {
+    const clean: Expense = {
+      ...base,
+      note: typeof i.note === "string" ? i.note : "—",
+      amountCents: typeof i.amountCents === "number" ? Math.max(0, Math.round(i.amountCents)) : 0,
+      payerDeviceId: typeof i.payerDeviceId === "string" ? i.payerDeviceId : "",
+      payerName: typeof i.payerName === "string" ? i.payerName : "",
+      participants: sanitizeParticipants(i.participants),
+      splitMode: i.splitMode === "shares" ? "shares" : "equal",
+      receiptId: typeof i.receiptId === "string" ? i.receiptId : undefined,
+      receiptMime: typeof i.receiptMime === "string" ? i.receiptMime : undefined,
+    };
+    return mergeById(EXPENSE_KEY, clean);
+  }
+  const clean: Settlement = {
+    ...base,
+    fromDeviceId: typeof i.fromDeviceId === "string" ? i.fromDeviceId : "",
+    fromName: typeof i.fromName === "string" ? i.fromName : "",
+    toDeviceId: typeof i.toDeviceId === "string" ? i.toDeviceId : "",
+    toName: typeof i.toName === "string" ? i.toName : "",
+    amountCents: typeof i.amountCents === "number" ? Math.max(0, Math.round(i.amountCents)) : 0,
+    status: i.status === "confirmed" ? "confirmed" : "claimed",
+  };
+  return mergeById(SETTLE_KEY, clean);
+}
+
+/** Ein Kosten-Item an die Gruppen-Mitglieder-Geräte fächern (Outbox fängt das Event). */
+export function announceCostItem(kind: CostItemKind, item: Expense | Settlement | null, recipientDeviceIds: string[]): void {
+  if (!item || typeof window === "undefined") return;
+  try {
+    window.dispatchEvent(new CustomEvent("aregoland-send-cost-item", { detail: { kind, item, recipientDeviceIds } }));
+  } catch { /* noop */ }
+}
+
+// ── Pending-Outbox (Mitglied offline) ────────────────────────────────────────
+
+export interface PendingCostItem { kind: CostItemKind; item: Expense | Settlement; }
+
+export function loadCostPending(roomId: string): PendingCostItem[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(PENDING_PREFIX + roomId) ?? "[]");
+    return Array.isArray(raw) ? raw : [];
+  } catch { return []; }
+}
+
+function writeCostPending(roomId: string, items: PendingCostItem[]): void {
+  try {
+    if (items.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);
+    else localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(items.slice(-PENDING_CAP_PER_ROOM)));
+  } catch { /* Quota */ }
+}
+
+export function addCostPending(roomId: string, kind: CostItemKind, item: Expense | Settlement): void {
+  const rest = loadCostPending(roomId).filter((p) => p.item.id !== item.id);
+  writeCostPending(roomId, [...rest, { kind, item }]);
+}
+
+export function removeCostPending(roomId: string, itemId: string): void {
+  writeCostPending(roomId, loadCostPending(roomId).filter((p) => p.item.id !== itemId));
+}
+
+export function listCostPendingRooms(): string[] {
+  const rooms: string[] = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key && key.startsWith(PENDING_PREFIX)) rooms.push(key.slice(PENDING_PREFIX.length));
+    }
+  } catch { /* noop */ }
+  return rooms;
+}
+
+/** Absender-/Mitglieds-Bindung: der Sender muss ein Mitglied dieser Gruppe sein. */
+export function isCostSenderMember(groupId: string, senderDeviceId: string): boolean {
+  return loadGroupMembers(groupId).some(
+    (m) => m.deviceId === senderDeviceId || isSenderAccountBound(m.deviceId, senderDeviceId),
+  );
+}

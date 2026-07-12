@@ -17,6 +17,7 @@
     "test:pinboard": "tsx tests/pinboard.smoke.mjs",
     "test:bring-list": "tsx tests/bring-list.smoke.mjs",
     "test:poll": "tsx tests/poll.smoke.mjs",
+    "test:cost-split": "tsx tests/cost-split.smoke.mjs",
     "test:group-attachments": "tsx tests/group-attachments.smoke.mjs",
     "test:family-group": "tsx tests/family-group.smoke.mjs"
   },

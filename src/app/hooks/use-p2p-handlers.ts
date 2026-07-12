@@ -84,6 +84,7 @@ import { applyIncomingGroupAreaConfig, loadGroupAreasPending, removeGroupAreasPe
 import { applyReceivedPinboardEntry, loadPinboardPending, removePinboardPending } from "@/app/lib/pinboard";
 import { applyReceivedBringList, isBringSenderMember, loadBringPending, removeBringPending } from "@/app/lib/bring-list";
 import { applyReceivedPoll, isPollSenderMember, loadPollPending, removePollPending } from "@/app/lib/poll";
+import { applyReceivedCostItem, isCostSenderMember, loadCostPending, removeCostPending } from "@/app/lib/cost-split";
 import { putAttachment, getAttachment, loadAttachmentPending, removeAttachmentPending } from "@/app/lib/group-attachments";
 import { isMyChild } from "@/app/lib/guardian-children";
 import { applyIncomingFamilyRound, getFamilyRound, loadFamilyRoundPending, removeFamilyRoundPending } from "@/app/lib/family-round";
@@ -458,6 +459,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           .then(() => flushPendingBring(roomId))
           // Abstimmungen (11.21) — ebenso mitglieds-gebunden.
           .then(() => flushPendingPoll(roomId))
+          // Kosten-Items (11.22) — Ausgaben/Ausgleiche nachreichen.
+          .then(() => flushPendingCost(roomId))
           // Anhänge (11.20) — Blob aus IndexedDB nachreichen, chunked.
           .then(() => flushPendingAttachments(roomId));
         flushPending(roomId);
@@ -682,6 +685,18 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         if (!me) return;
         const ok = await manager.sendPoll(roomId, { _t: 'poll_post', senderDeviceId: me.deviceId, poll });
         if (ok) removePollPending(roomId, poll.id);
+        else break;
+      }
+    }
+
+    // Kosten-Items (11.22) — Ausgaben/Ausgleiche pro Peer-Room nachreichen
+    async function flushPendingCost(roomId: string) {
+      const items = loadCostPending(roomId);
+      for (const p of items) {
+        const me = loadIdentity();
+        if (!me) return;
+        const ok = await manager.sendCostItem(roomId, { _t: 'cost_item', senderDeviceId: me.deviceId, kind: p.kind, item: p.item });
+        if (ok) removeCostPending(roomId, p.item.id);
         else break;
       }
     }
@@ -1363,6 +1378,18 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (!peerId || !isSenderAccountBound(msg.senderDeviceId, peerId)) return;
       if (!isPollSenderMember(msg.poll.groupId, msg.senderDeviceId)) return;
       applyReceivedPoll(msg.poll);
+    });
+
+    // Kosten-Item (11.22): der SENDER muss ein Mitglied der Gruppe sein —
+    // konto-gebunden zum Peer + in loadGroupMembers. Merge union-nach-Id + LWW.
+    manager.onCostItem((roomId, msg) => {
+      if (!msg?.item?.groupId || (msg.kind !== 'expense' && msg.kind !== 'settlement')) return;
+      const me = loadIdentity();
+      if (!me) return;
+      const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
+      if (!peerId || !isSenderAccountBound(msg.senderDeviceId, peerId)) return;
+      if (!isCostSenderMember(msg.item.groupId, msg.senderDeviceId)) return;
+      applyReceivedCostItem(msg.kind, msg.item);
     });
 
     // Anhang (11.20): reassemblierter Blob eines Mitglieds — Absender-Bindung

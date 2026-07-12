@@ -99,6 +99,21 @@ import {
   type Poll,
 } from "@/app/lib/poll";
 import {
+  COST_EVENT,
+  loadExpenses,
+  costCount,
+  claimedSettlements,
+  createExpense,
+  removeExpense,
+  claimSettlement,
+  confirmSettlement,
+  removeSettlement,
+  computeDebts,
+  announceCostItem,
+  type Expense,
+  type CostParticipant,
+} from "@/app/lib/cost-split";
+import {
   ATTACHMENT_EVENT,
   getAttachment,
   putAttachment,
@@ -288,6 +303,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     window.addEventListener(PINBOARD_EVENT, refresh);
     window.addEventListener(BRING_EVENT, refresh);
     window.addEventListener(POLL_EVENT, refresh);
+    window.addEventListener(COST_EVENT, refresh);
     window.addEventListener(ATTACHMENT_EVENT, refresh);
     return () => {
       window.removeEventListener("aregoland-contacts-changed", refresh);
@@ -306,6 +322,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       window.removeEventListener(PINBOARD_EVENT, refresh);
       window.removeEventListener(BRING_EVENT, refresh);
       window.removeEventListener(POLL_EVENT, refresh);
+      window.removeEventListener(COST_EVENT, refresh);
       window.removeEventListener(ATTACHMENT_EVENT, refresh);
     };
   }, []);
@@ -648,6 +665,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   const [composePinboard, setComposePinboard] = useState<PersistedChat | null>(null);
   const [composeBring, setComposeBring] = useState<PersistedChat | null>(null);
   const [composePoll, setComposePoll] = useState<PersistedChat | null>(null);
+  const [composeCost, setComposeCost] = useState<PersistedChat | null>(null);
 
   /** Gruppen-Anruf: alle Mitglieder anklingeln (Mesh-Grenze 8 inkl. mir). */
   const startGroupCallForGroup = useCallback((chat: PersistedChat, mediaType: "audio" | "video") => {
@@ -799,11 +817,14 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   pinboard: pinboardCount(chat.id) > 0,
                   bring: bringListCount(chat.id) > 0,
                   polls: pollCount(chat.id) > 0,
+                  costs: costCount(chat.id) > 0,
                 };
                 const memberDevicesWithMe = Array.from(groupMemberDevicesById[chat.id] ?? new Set<string>());
                 const removePinboard = (id: string) => announcePinboardEntry(removeOwnPinboardEntry(id), memberDevicesWithMe);
                 const announceBring = (list: BringList | null) => announceBringList(list, memberDevicesWithMe);
                 const announcePollTo = (p: Poll | null) => announcePoll(p, memberDevicesWithMe);
+                const announceCostTo = (kind: "expense" | "settlement", item: Expense | import("@/app/lib/cost-split").Settlement | null) =>
+                  announceCostItem(kind, item, memberDevicesWithMe);
                 const visible = visibleGroupAreas(chat.id, activity);
                 const hideArea = (area: GroupAreaKey) => setGroupAreaHidden(chat.id, area, true);
                 const sections: ReactNode[] = [];
@@ -857,6 +878,13 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                         myDeviceId={identity?.deviceId ?? ""} myName={ownDisplayName()}
                         canAdd={canCreateGroup} onCreate={() => setComposePoll(chat)} onAnnounce={announcePollTo}
                         onHide={() => hideArea("polls")} groupName={chat.name} />,
+                    );
+                  } else if (area === "costs") {
+                    sections.push(
+                      <GroupCostSection key="costs" groupId={chat.id}
+                        myDeviceId={identity?.deviceId ?? ""} myName={ownDisplayName()}
+                        canAdd={canCreateGroup} onCreate={() => setComposeCost(chat)} onAnnounce={announceCostTo}
+                        onHide={() => hideArea("costs")} groupName={chat.name} />,
                     );
                   }
                 }
@@ -1241,6 +1269,15 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           identity={identity}
           memberDeviceIds={Array.from(groupMemberDevicesById[composePoll.id] ?? new Set<string>())}
           onClose={() => setComposePoll(null)}
+        />
+      )}
+      {identity && composeCost && (
+        <ExpenseComposeSheet
+          group={composeCost}
+          identity={identity}
+          members={groupMemberPersonsById[composeCost.id] ?? []}
+          memberDeviceIds={Array.from(groupMemberDevicesById[composeCost.id] ?? new Set<string>())}
+          onClose={() => setComposeCost(null)}
         />
       )}
     </div>
@@ -2442,6 +2479,296 @@ function PollComposeSheet({ group, identity, memberDeviceIds, onClose }: {
   );
 }
 
+/** Beleg-Anzeige einer Ausgabe (11.22) — kleines Symbol, Antippen zeigt groß. */
+function CostReceipt({ receiptId }: { receiptId: string }) {
+  const { t } = useTranslation();
+  const [url, setUrl] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    const load = () => { getAttachment(receiptId).then((blob) => { if (alive) setUrl(blob?.dataUrl ?? null); }); };
+    load();
+    window.addEventListener(ATTACHMENT_EVENT, load);
+    return () => { alive = false; window.removeEventListener(ATTACHMENT_EVENT, load); };
+  }, [receiptId]);
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-label={t("kreis.costReceiptView")}
+        aria-expanded={open}
+        className="shrink-0 w-11 h-11 -my-1.5 flex items-center justify-center rounded-lg text-fg-muted hover:text-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+      >
+        {url ? <img src={url} alt="" className="h-7 w-7 rounded object-cover border border-line" /> : <ImageIcon size={16} aria-hidden="true" />}
+      </button>
+      {open && url && (
+        <img src={url} alt={t("kreis.costReceiptAlt")} className="mt-1 basis-full max-h-56 w-auto rounded-lg border border-line object-contain" />
+      )}
+    </>
+  );
+}
+
+/** Der Kosten-teilen-Bereich einer Gruppe (11.22, Baustein 0.1.24). */
+function GroupCostSection({ groupId, myDeviceId, canAdd, onCreate, onAnnounce, onHide, groupName }: {
+  groupId: string;
+  myDeviceId: string;
+  myName: string;
+  canAdd: boolean;
+  onCreate: () => void;
+  onAnnounce: (kind: "expense" | "settlement", item: Expense | import("@/app/lib/cost-split").Settlement | null) => void;
+  onHide: () => void;
+  groupName: string;
+}) {
+  const { t } = useTranslation();
+  const expenses = loadExpenses(groupId);
+  const debts = computeDebts(groupId);
+  const claimed = claimedSettlements(groupId);
+  const claim = (from: { deviceId: string; name: string }, to: { deviceId: string; name: string }, amount: number) =>
+    onAnnounce("settlement", claimSettlement(groupId, from, to, amount, { deviceId: myDeviceId }));
+  return (
+    <div className="border-t border-line px-3 py-2.5 space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <h4 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-fg-muted">
+          <ShoppingCart size={13} aria-hidden="true" /> {t("kreis.areaCosts")}
+        </h4>
+        <button
+          type="button"
+          onClick={onHide}
+          aria-label={t("kreis.areaHideAria", { area: t("kreis.areaCosts"), name: groupName })}
+          className="shrink-0 -my-2.5 w-11 h-11 flex items-center justify-center rounded-lg text-fg-muted hover:text-fg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          <EyeOff size={14} aria-hidden="true" />
+        </button>
+      </div>
+
+      {expenses.length === 0 ? (
+        <p className="text-xs text-fg-muted">{t("kreis.costEmpty")}</p>
+      ) : (
+        <ul className="space-y-1">
+          {expenses.map((e) => (
+            <li key={e.id} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg bg-surface-2 border border-line px-2.5 py-1.5">
+              {e.receiptId && <CostReceipt receiptId={e.receiptId} />}
+              <span className="flex-1 min-w-0 text-sm text-fg">
+                <span className="truncate">{e.note}</span>
+                <span className="text-xs text-fg-muted"> · {resolveMemberName(e.payerDeviceId, myDeviceId)}</span>
+              </span>
+              <span className="shrink-0 text-sm font-semibold text-fg tabular-nums">{formatCents(e.amountCents)}</span>
+              {e.createdBy === myDeviceId && (
+                <button
+                  type="button"
+                  onClick={() => onAnnounce("expense", removeExpense(e.id))}
+                  aria-label={t("kreis.costRemoveAria", { note: e.note })}
+                  className="shrink-0 w-11 h-11 -my-1.5 flex items-center justify-center text-fg-muted hover:text-danger transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-lg"
+                >
+                  <X size={14} aria-hidden="true" />
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {debts.length > 0 && (
+        <div className="pt-1">
+          <p className="text-[11px] font-bold uppercase tracking-wide text-fg-muted">{t("kreis.costDebtsTitle")}</p>
+          <div className="divide-y divide-line/60">
+            {debts.map((d) => {
+              const fromName = resolveMemberName(d.fromDeviceId, myDeviceId);
+              const toName = resolveMemberName(d.toDeviceId, myDeviceId);
+              const title = `${fromName} → ${toName}: ${formatCents(d.amountCents)}`;
+              const pending = claimed.find((s) => s.fromDeviceId === d.fromDeviceId && s.toDeviceId === d.toDeviceId);
+              if (d.fromDeviceId === myDeviceId) {
+                if (pending) {
+                  return (
+                    <ActionRow key={`${d.fromDeviceId}-${d.toDeviceId}`} className="!px-0 !py-2" title={title}
+                      subtitle={t("kreis.costWaitConfirm")} actionLabel={t("common.undo")}
+                      actionAriaLabel={t("kreis.costUndoAria", { name: toName })}
+                      onAction={() => onAnnounce("settlement", removeSettlement(pending.id))} />
+                  );
+                }
+                return (
+                  <ActionRow key={`${d.fromDeviceId}-${d.toDeviceId}`} className="!px-0 !py-2" title={title}
+                    actionLabel={t("kreis.costMarkPaid")} actionVariant="primary"
+                    actionAriaLabel={t("kreis.costMarkPaidAria", { name: toName })}
+                    onAction={() => claim({ deviceId: myDeviceId, name: fromName }, { deviceId: d.toDeviceId, name: toName }, d.amountCents)} />
+                );
+              }
+              if (d.toDeviceId === myDeviceId && pending) {
+                return (
+                  <ActionRow key={`${d.fromDeviceId}-${d.toDeviceId}`} className="!px-0 !py-2" iconTone="accent" title={title}
+                    subtitle={t("kreis.costMarkedPaid", { name: fromName })} actionLabel={t("kreis.costConfirmPaid")} actionVariant="primary"
+                    actionAriaLabel={t("kreis.costConfirmPaidAria", { name: fromName })}
+                    onAction={() => onAnnounce("settlement", confirmSettlement(pending.id))} />
+                );
+              }
+              return (
+                <div key={`${d.fromDeviceId}-${d.toDeviceId}`} className="py-2 text-sm text-fg">{title}</div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {canAdd && <DashedAddButton onClick={onCreate} label={t("kreis.costAdd")} />}
+    </div>
+  );
+}
+
+/** Compose-Sheet für eine neue Ausgabe (Betrag, Zahler, Teilnehmer, Aufteilung, Beleg). */
+function ExpenseComposeSheet({ group, identity, members, memberDeviceIds, onClose }: {
+  group: PersistedChat;
+  identity: UserIdentity;
+  members: AvatarPerson[];
+  memberDeviceIds: string[];
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const allMembers: AvatarPerson[] = [{ id: identity.deviceId, name: ownDisplayName() }, ...members];
+  const [note, setNote] = useState("");
+  const [amount, setAmount] = useState("");
+  const [payerId, setPayerId] = useState(identity.deviceId);
+  const [participants, setParticipants] = useState<Set<string>>(() => new Set(allMembers.map((m) => m.id)));
+  const [splitMode, setSplitMode] = useState<"equal" | "shares">("equal");
+  const [shares, setShares] = useState<Record<string, string>>({});
+  const [photo, setPhoto] = useState<{ dataUrl: string; mime: string } | null>(null);
+  const amountCents = Math.round((parseFloat(amount.replace(",", ".")) || 0) * 100);
+  const canSave = amountCents > 0 && participants.size >= 1;
+  const toggleParticipant = (id: string) =>
+    setParticipants((prev) => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const save = async () => {
+    if (!canSave) return;
+    let receiptId: string | undefined;
+    let receiptMime: string | undefined;
+    if (photo) {
+      receiptId = newAttachmentId();
+      receiptMime = photo.mime;
+      await putAttachment(receiptId, { dataUrl: photo.dataUrl, mime: photo.mime, groupId: group.id });
+    }
+    const chosen: CostParticipant[] = allMembers
+      .filter((m) => participants.has(m.id))
+      .map((m) => ({ deviceId: m.id, name: m.name, shares: splitMode === "shares" ? Math.max(1, parseInt(shares[m.id] ?? "1", 10) || 1) : undefined }));
+    const payer = allMembers.find((m) => m.id === payerId) ?? allMembers[0];
+    const expense = createExpense(group.id, {
+      note, amountCents, payerDeviceId: payer.id, payerName: payer.name,
+      participants: chosen, splitMode, receiptId, receiptMime,
+    }, { deviceId: identity.deviceId });
+    announceCostItem("expense", expense, memberDeviceIds);
+    if (receiptId && photo) announceAttachment(receiptId, { dataUrl: photo.dataUrl, mime: photo.mime, groupId: group.id }, memberDeviceIds);
+    onClose();
+  };
+  return (
+    <AdaptiveSheet open onClose={onClose} size="md" ariaLabel={t("kreis.costComposeTitle") as string}>
+      <div className="p-4 space-y-3">
+        <DialogTitle className="text-base font-bold text-fg">{t("kreis.costComposeTitle")}</DialogTitle>
+        <input
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          maxLength={80}
+          placeholder={t("kreis.costNotePlaceholder")}
+          aria-label={t("kreis.costNotePlaceholder")}
+          className="w-full px-3 py-2 text-sm bg-surface-2 border border-line rounded-xl text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        />
+        <div className="space-y-1">
+          <label htmlFor="exp-amount" className="text-xs font-semibold text-fg-muted">{t("kreis.costAmountLabel")}</label>
+          <input
+            id="exp-amount"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            inputMode="decimal"
+            placeholder="0,00"
+            className="w-full px-3 py-2 text-sm bg-surface-2 border border-line rounded-xl text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          />
+        </div>
+        <div className="space-y-1">
+          <p className="text-xs font-semibold text-fg-muted">{t("kreis.costPayerLabel")}</p>
+          <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={t("kreis.costPayerLabel")}>
+            {allMembers.map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                role="radio"
+                aria-checked={payerId === m.id}
+                onClick={() => setPayerId(m.id)}
+                className={`min-h-[44px] px-3 rounded-xl border text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${payerId === m.id ? "border-accent bg-accent-soft text-fg" : "border-line text-fg-muted hover:bg-surface"}`}
+              >
+                {m.id === identity.deviceId ? t("kreis.costPayerMe") : m.name}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="space-y-1">
+          <p className="text-xs font-semibold text-fg-muted">{t("kreis.costParticipantsLabel")}</p>
+          <ul className="space-y-1">
+            {allMembers.map((m) => (
+              <li key={m.id} className="flex items-center gap-2">
+                <button
+                  type="button"
+                  role="checkbox"
+                  aria-checked={participants.has(m.id)}
+                  onClick={() => toggleParticipant(m.id)}
+                  className={`flex-1 flex items-center gap-2 min-h-[44px] px-2.5 rounded-lg border text-start text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${participants.has(m.id) ? "border-accent bg-accent-soft text-fg" : "border-line text-fg-muted hover:bg-surface"}`}
+                >
+                  {participants.has(m.id) && <Check size={14} className="shrink-0 text-accent" aria-hidden="true" />}
+                  <span className="truncate">{m.id === identity.deviceId ? t("kreis.costPayerMe") : m.name}</span>
+                </button>
+                {splitMode === "shares" && participants.has(m.id) && (
+                  <input
+                    value={shares[m.id] ?? "1"}
+                    onChange={(e) => setShares((p) => ({ ...p, [m.id]: e.target.value }))}
+                    inputMode="numeric"
+                    aria-label={t("kreis.costSharesAria", { name: m.id === identity.deviceId ? t("kreis.costPayerMe") : m.name })}
+                    className="w-14 min-h-[44px] px-2 text-sm text-center bg-surface-2 border border-line rounded-lg text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  />
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div className="space-y-1">
+          <p className="text-xs font-semibold text-fg-muted">{t("kreis.costSplitLabel")}</p>
+          <ChoicePills
+            options={[{ value: "equal", label: t("kreis.costSplitEqual") }, { value: "shares", label: t("kreis.costSplitShares") }]}
+            value={splitMode}
+            onChange={(v) => setSplitMode(v as "equal" | "shares")}
+            ariaLabel={t("kreis.costSplitLabel")}
+          />
+        </div>
+        {photo ? (
+          <div className="flex items-center gap-2">
+            <img src={photo.dataUrl} alt={t("kreis.costReceiptAlt")} className="h-16 w-16 rounded-lg border border-line object-cover" />
+            <button
+              type="button"
+              onClick={() => setPhoto(null)}
+              className="min-h-[44px] px-2 text-xs font-semibold text-fg-muted hover:text-danger transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-lg"
+            >
+              {t("kreis.costReceiptRemove")}
+            </button>
+          </div>
+        ) : (
+          <label className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl border border-dashed border-line text-xs font-medium text-fg-muted hover:text-fg hover:bg-surface cursor-pointer transition-colors focus-within:ring-2 focus-within:ring-accent">
+            <ImageIcon size={14} aria-hidden="true" /> {t("kreis.costReceiptAdd")}
+            <input
+              type="file"
+              accept="image/*"
+              className="sr-only"
+              aria-label={t("kreis.costReceiptAdd")}
+              onChange={async (e) => {
+                const file = e.currentTarget.files?.[0];
+                if (file) { const dataUrl = await compressPhotoToDataUrl(file); setPhoto({ dataUrl, mime: "image/jpeg" }); }
+              }}
+            />
+          </label>
+        )}
+        <div className="flex gap-2">
+          <Button variant="secondary" onClick={onClose} className="flex-1">{t("common.cancel")}</Button>
+          <Button onClick={save} disabled={!canSave} className="flex-1">{t("kreis.costCreate")}</Button>
+        </div>
+      </div>
+    </AdaptiveSheet>
+  );
+}
+
 /**
  * Bereichs-Verwaltung einer Gruppe (aus „Bereiche verwalten"): je Bereich
  * ein-/ausschalten (geteilt) + einen von MIR ausgeblendeten Bereich wieder
@@ -2466,6 +2793,7 @@ function GroupAreaManagerSheet({ group, identity, memberDeviceIds, onClose }: {
     { key: "lists", label: t("kreis.areaLists"), desc: t("kreis.areaListsDesc") },
     { key: "moments", label: t("kreis.areaMoments"), desc: t("kreis.areaMomentsDesc") },
     { key: "pinboard", label: t("kreis.areaPinboard"), desc: t("kreis.areaPinboardDesc") },
+    { key: "costs", label: t("kreis.areaCosts"), desc: t("kreis.areaCostsDesc") },
     { key: "polls", label: t("kreis.areaPolls"), desc: t("kreis.areaPollsDesc") },
     { key: "bring", label: t("kreis.areaBring"), desc: t("kreis.areaBringDesc") },
   ];
