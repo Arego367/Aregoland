@@ -162,6 +162,10 @@ interface KreisScreenProps {
   onManageChildren: (childId?: string) => void;
   /** „+ Kind hinzufügen": bestehender QR-Verknüpfungs-Flow (Kind-Code zeigen). */
   onAddChild: () => void;
+  /** Kind-Konto: „Elternteil verknüpfen" — öffnet die Familie-Sicht mit dem
+   *  Verwalter-Verknüpfungs-Flow (Scan + Code). Für ein Kind der einzige
+   *  Einstieg, seit 609cm die Settings-„Familie"-Zeile entfiel. */
+  onLinkGuardian: () => void;
   /** Gruppen-Anruf (11.12): Kreis-Karte ruft ihre Mitglieder an (Mesh bis 8). */
   onStartGroupCall: (args: { memberDeviceIds: string[]; contextName: string; mediaType: "audio" | "video" }) => void;
 }
@@ -184,7 +188,7 @@ function splitGroupChats(): { groupChats: PersistedChat[]; safeSpaceChats: Recor
   return { groupChats, safeSpaceChats };
 }
 
-export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, identity, onOpenGroupChat, onGroupCreated, onOpenCalendar, onCreateCircleEvent, onCreateCircleTask, onCreateCircleList, onManageChildren, onAddChild, onStartGroupCall }: KreisScreenProps) {
+export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, identity, onOpenGroupChat, onGroupCreated, onOpenCalendar, onCreateCircleEvent, onCreateCircleTask, onCreateCircleList, onManageChildren, onAddChild, onLinkGuardian, onStartGroupCall }: KreisScreenProps) {
   const { t } = useTranslation();
   // Familie zuerst offen, Freunde + Kinder zu — zeigt beides: Überblick (zu) + Details (auf).
   const [open, setOpen] = useState<Record<CircleId, boolean>>({ family: true, friends: false });
@@ -993,6 +997,10 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                     ))}
                   </div>
                 )}
+                {/* Kind-Einstieg in den Verwalter-Verknüpfungs-Flow (Scan + Code).
+                    Seit 609cm die Settings-„Familie"-Zeile entfiel, war dies für
+                    ein Kind sonst nicht mehr erreichbar (Support #84). */}
+                <DashedAddButton onClick={onLinkGuardian} label={t("kreis.linkGuardian")} />
                 {mySafeSpaceChat && (
                   <button
                     type="button"

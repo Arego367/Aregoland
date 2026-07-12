@@ -2713,6 +2713,11 @@ export default function App() {
             setFamilyInitialShowAddChild(true);
             setCurrentScreen("family");
           }}
+          onLinkGuardian={() => {
+            setFamilyInitialChildId(null);
+            setFamilyInitialShowAddChild(false);
+            setCurrentScreen("family");
+          }}
         />
       )}
       {/* Tagebuch — Prototyp mit Beispiel-Daten (privates Tagebuch, nur zum Anschauen). */}

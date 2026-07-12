@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { showAppToast } from "@/app/lib/app-toast";
-import { Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, Bell, Globe, HeartHandshake, Camera, Pencil, Save, Plus, Settings, History, ShieldCheck, Download, AlertTriangle, Check, LayoutGrid, MapPin, Link as LinkIcon, Trash2, MessageSquare, Inbox, Layers, Search, Calendar, UserPlus, UserMinus, Moon, Smartphone, Cloud } from "lucide-react";
+import { Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, Bell, Globe, HeartHandshake, Camera, Pencil, Save, Plus, Settings, History, ShieldCheck, Download, AlertTriangle, Check, LayoutGrid, MapPin, Link as LinkIcon, Trash2, MessageSquare, Inbox, Layers, Search, Calendar, UserPlus, UserMinus, Moon, Smartphone, Cloud, Loader2 } from "lucide-react";
 import { motion } from "motion/react";
 import { loadIdentity, createChildLinkPayload, decodeChildLinkPayload, getSigningKey, buildWhoamiUrl, type LinkedChild } from "@/app/auth/identity";
 import { loadFsk } from "@/app/auth/fsk";
@@ -394,6 +394,12 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
   const [parentLinked, setParentLinked] = useState<string | null>(null);
   const parentScannerRef = useRef<Html5Qrcode | null>(null);
   const parentScanProcessed = useRef(false);
+  // Manuelle Code-Eingabe als Alternative zum Kamera-Scan (Support #84): das
+  // Kind tippt/fügt den Verknüpfungscode vom Elternteil ein, wenn die Kamera
+  // nicht geht oder kein QR zur Hand ist.
+  const [parentManualOpen, setParentManualOpen] = useState(false);
+  const [parentManualCode, setParentManualCode] = useState("");
+  const [parentLinkBusy, setParentLinkBusy] = useState(false);
 
   const stopParentScanner = useCallback(() => {
     if (parentScannerRef.current) {
@@ -403,6 +409,28 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
     }
     setParentScanActive(false);
   }, []);
+
+  // Gemeinsamer Abschluss der Verwalter-Verknüpfung — vom Kamera-Scanner UND von
+  // der manuellen Code-Eingabe genutzt. `parentId` ist die bereits dekodierte
+  // Eltern-Geräte-ID (decodeChildLinkPayload). Signatur-Gate (281): erst Server
+  // fragen, Kind-Status wird ERST nach bestätigter Verknüpfung gesetzt (316c).
+  const finishGuardianLink = useCallback(async (parentId: string) => {
+    const childId = identity?.deviceId ?? '';
+    if (!childId) return;
+    if (parentId === childId) { setParentScanError(t('qrScreen.childLinkSelf')); return; }
+    const res = await linkToGuardian(identity!, parentId);
+    if (!res.ok) {
+      if (res.errorCode === 'network') {
+        setParentScanError(t('qrScreen.childLinkNetworkError'));
+      } else {
+        console.error('child-link fehlgeschlagen:', res.status);
+        setParentScanError(childLinkErrorMessage(t, res.status, res.errorCode));
+      }
+      return;
+    }
+    onFskUpdated?.();
+    setParentLinked(parentId);
+  }, [identity, t, onFskUpdated]);
 
   const startParentScanner = useCallback(async () => {
     setParentScanError(null);
@@ -430,34 +458,9 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
           try { await scanner.stop(); } catch {}
           try { scanner.clear(); } catch {}
           parentScannerRef.current = null;
-          const childId = identity?.deviceId ?? '';
-          if (!childId || !parentId) { setParentScanActive(false); return; }
-          if (parentId === childId) {
-            setParentScanActive(false);
-            setParentScanError(t('qrScreen.childLinkSelf'));
-            return;
-          }
-          // Seit dem Signatur-Gate (281) kann der Server die Verknüpfung
-          // ablehnen. Erst Server fragen, Ergebnis prüfen — der lokale
-          // Kind-Status + FSK-0-Abstufung werden ERST nach bestätigter
-          // Verknüpfung gesetzt, sonst verwaister Zustand (Aufgabe 316c,
-          // Befund Audit 99/3.2).
-          // Gemeinsame Kern-Aktion (441h): signiert die Verknüpfung, fragt den
-          // Server und richtet bei Bestätigung Kind-Status + FSK-0-Default ein
-          // (verified bleibt false — die Stufe setzt der Verwalter).
-          const res = await linkToGuardian(identity!, parentId);
           setParentScanActive(false);
-          if (!res.ok) {
-            if (res.errorCode === 'network') {
-              setParentScanError(t('qrScreen.childLinkNetworkError'));
-            } else {
-              console.error('child-link fehlgeschlagen:', res.status);
-              setParentScanError(childLinkErrorMessage(t, res.status, res.errorCode));
-            }
-            return;
-          }
-          onFskUpdated?.();
-          setParentLinked(parentId);
+          // Gemeinsamer Abschluss (Scan + manuelle Eingabe), siehe finishGuardianLink.
+          await finishGuardianLink(parentId);
         },
         () => {}
       );
@@ -466,7 +469,18 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
       setParentScanError(t('settings.fskParentCameraError'));
       setParentScanActive(false);
     }
-  }, [t, onFskUpdated, identity]);
+  }, [t, finishGuardianLink]);
+
+  // Manuelle Alternative zum Kamera-Scan: den Verknüpfungscode vom Elternteil
+  // eintippen/einfügen (gestempelter `AG1k:…`-Code ODER bare Eltern-Geräte-ID).
+  const submitParentCode = useCallback(async () => {
+    setParentScanError(null);
+    const parentId = decodeChildLinkPayload(parentManualCode.trim());
+    if (!parentId) { setParentScanError(t('settings.fskParentInvalidQR')); return; }
+    setParentLinkBusy(true);
+    await finishGuardianLink(parentId);
+    setParentLinkBusy(false);
+  }, [parentManualCode, t, finishGuardianLink]);
 
   // Load children from server
   useEffect(() => {
@@ -1848,7 +1862,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
   return (
     <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
       <AppHeader
-        title={t('settings.familyChildren')}
+        title={isChildAccount ? t('settings.myVerwalter') : t('settings.familyChildren')}
         onBack={() => { onBack(); setShowAddChild(false); setChildLinkCode(null); }}
         onOpenProfile={onOpenProfile}
         onOpenQRCode={onOpenQRCode}
@@ -2222,6 +2236,22 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                 <div className="flex flex-col items-center space-y-3">
                   <QrCodeTile value={childLinkCode} ariaLabel={t('settings.addChild')} maxWidthClass="max-w-[240px]" />
                   <div className="flex items-center gap-2 text-xs text-fg-muted"><QrCode size={14} aria-hidden="true" /><span>{t('settings.addChildScanInstruction')}</span></div>
+                  {/* Fallback ohne Kamera (Support #84): das Kind kann diesen Code auch
+                      abtippen/einfügen (FamilyTab → „Kein QR? Code eingeben"). */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void navigator.clipboard?.writeText(childLinkCode).then(
+                        () => showAppToast({ text: t('settings.fskParentCodeCopied'), type: 'success', durationMs: 2000 }),
+                        () => {},
+                      );
+                    }}
+                    className="flex items-center gap-2 max-w-full min-h-[44px] text-xs text-accent hover:brightness-110 rounded px-2 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                    aria-label={t('settings.fskParentShareCode')}
+                  >
+                    <LinkIcon size={13} aria-hidden="true" className="shrink-0" />
+                    <span className="font-mono break-all">{childLinkCode}</span>
+                  </button>
                 </div>
               )}
               </SettingsCard>
@@ -2248,8 +2278,37 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                   </>
                 ) : (
                   <>
-                    <Button onClick={startParentScanner} block><Camera size={18} />{t('settings.fskParentBtn')}</Button>
+                    <Button onClick={startParentScanner} block><Camera size={18} aria-hidden="true" />{t('settings.fskParentBtn')}</Button>
                     <p className="text-xs text-fg-muted text-center">{t('settings.fskParentScanHint')}</p>
+                    {/* Ohne Kamera: den Verknüpfungscode vom Elternteil eintippen/einfügen (Support #84). */}
+                    {!parentManualOpen ? (
+                      <button
+                        type="button"
+                        onClick={() => { setParentManualOpen(true); setParentScanError(null); }}
+                        className="w-full min-h-[44px] text-center text-xs text-accent hover:brightness-110 py-1.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                      >
+                        {t('settings.fskParentManualToggle')}
+                      </button>
+                    ) : (
+                      <div className="space-y-2">
+                        <input
+                          type="text"
+                          value={parentManualCode}
+                          onChange={(e) => setParentManualCode(e.target.value)}
+                          placeholder={t('settings.fskParentManualPlaceholder')}
+                          aria-label={t('settings.fskParentManualPlaceholder')}
+                          autoComplete="off"
+                          autoCapitalize="none"
+                          spellCheck={false}
+                          className="w-full bg-surface-2 border border-line rounded-xl px-3 py-2.5 text-sm text-fg placeholder-fg-muted focus:outline-none focus:border-accent"
+                        />
+                        <Button onClick={submitParentCode} block disabled={!parentManualCode.trim() || parentLinkBusy}>
+                          {parentLinkBusy ? <Loader2 size={18} className="animate-spin" aria-hidden="true" /> : <LinkIcon size={18} aria-hidden="true" />}
+                          {t('settings.fskParentManualConnect')}
+                        </Button>
+                        <p className="text-xs text-fg-muted text-center">{t('settings.fskParentManualHint')}</p>
+                      </div>
+                    )}
                   </>
                 )}
                 {parentScanError && <p className="text-xs text-danger text-center">{parentScanError}</p>}
