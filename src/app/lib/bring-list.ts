@@ -1,0 +1,280 @@
+/**
+ * „Wer bringt was" (11.19) — eine geteilte Liste beanspruchbarer Posten je
+ * Gruppe (Grillfest: Salat, Getränke, Kohle). Jeder Posten kann von EINEM
+ * Mitglied beansprucht werden („Ich bring's"). Reist NUR P2P an die Gruppen-
+ * Mitglieder (wie Pinnwand/Momente), liegt lokal, nie am Server — kein Index.
+ *
+ * Merge: EIN Paket trägt die ganze Liste; der Empfänger merged PRO FELD und PRO
+ * POSTEN per LWW (jeder Posten hat sein eigenes `updatedAt`). So überleben zwei
+ * gleichzeitige Claims auf VERSCHIEDENE Posten beide (verschiedene Posten-Ids);
+ * beim selben Posten gewinnt der neuere Claim. Titel/Löschen tragen eigene
+ * Zeitstempel (`titleUpdatedAt`/`deletedAt`). Posten werden nie hart gelöscht,
+ * sondern `removed`-markiert (LWW), damit ein Nachzügler nichts wiederbelebt.
+ */
+import { isSenderAccountBound } from "@/app/lib/task-invitations";
+import { loadGroupMembers } from "@/app/lib/menschen-group-members";
+
+export interface BringItem {
+  id: string;
+  label: string;
+  claimedByDeviceId?: string;
+  claimedByName?: string;
+  /** LWW-Stempel je Posten (Claim, Umbenennen, Entfernen). */
+  updatedAt: string;
+  removed?: boolean;
+}
+
+export interface BringList {
+  id: string;
+  groupId: string;
+  title: string;
+  /** LWW-Stempel für den Titel. */
+  titleUpdatedAt: string;
+  items: BringItem[];
+  createdBy: string;
+  createdAt: string;
+  deleted?: boolean;
+  deletedAt?: string;
+}
+
+const BRING_KEY = "aregoland_bring_lists";
+const BRING_CAP = 200;
+const PENDING_PREFIX = "aregoland_bring_pending_";
+const PENDING_CAP_PER_ROOM = 40;
+
+export const BRING_EVENT = "aregoland-bring-changed";
+
+function notify(): void {
+  if (typeof window === "undefined") return;
+  try { window.dispatchEvent(new Event(BRING_EVENT)); } catch { /* noop */ }
+}
+
+function readAll(): BringList[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(BRING_KEY) ?? "[]");
+    return Array.isArray(raw) ? raw : [];
+  } catch { return []; }
+}
+
+function writeAll(lists: BringList[]): void {
+  try { localStorage.setItem(BRING_KEY, JSON.stringify(lists.slice(-BRING_CAP))); } catch { /* Quota */ }
+}
+
+function rid(prefix: string): string {
+  const r = crypto.getRandomValues(new Uint8Array(8));
+  return `${prefix}-${Array.from(r, (b) => b.toString(16).padStart(2, "0")).join("")}`;
+}
+
+/** Sichtbare Listen einer Gruppe (nicht gelöscht), neueste zuerst; Posten ohne entfernte. */
+export function loadBringLists(groupId: string): BringList[] {
+  return readAll()
+    .filter((l) => l.groupId === groupId && !l.deleted)
+    .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
+    .map((l) => ({ ...l, items: l.items.filter((i) => !i.removed) }));
+}
+
+/** Zahl der sichtbaren Listen — fürs Aktivitäts-Signal des Bereichs. */
+export function bringListCount(groupId: string): number {
+  return readAll().filter((l) => l.groupId === groupId && !l.deleted).length;
+}
+
+/** Interne Mutation einer Liste; schreibt + notify + liefert die neue Liste. */
+function mutateList(listId: string, fn: (l: BringList) => BringList): BringList | null {
+  const all = readAll();
+  const idx = all.findIndex((l) => l.id === listId);
+  if (idx < 0) return null;
+  const next = fn(all[idx]);
+  all[idx] = next;
+  writeAll(all);
+  notify();
+  return next;
+}
+
+/** Neue „Wer bringt was"-Liste anlegen (liefert die Wire-Form für den Fanout). */
+export function createBringList(
+  groupId: string,
+  title: string,
+  itemLabels: string[],
+  me: { deviceId: string },
+): BringList {
+  const now = new Date().toISOString();
+  const list: BringList = {
+    id: rid("bring"),
+    groupId,
+    title: title.trim() || "—",
+    titleUpdatedAt: now,
+    items: itemLabels
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .map((label) => ({ id: rid("bi"), label, updatedAt: now })),
+    createdBy: me.deviceId,
+    createdAt: now,
+  };
+  const all = readAll();
+  all.push(list);
+  writeAll(all);
+  notify();
+  return list;
+}
+
+/** Einen Posten hinzufügen. */
+export function addBringItem(listId: string, label: string): BringList | null {
+  const trimmed = label.trim();
+  if (!trimmed) return null;
+  return mutateList(listId, (l) => ({
+    ...l,
+    items: [...l.items, { id: rid("bi"), label: trimmed, updatedAt: new Date().toISOString() }],
+  }));
+}
+
+/** Einen Posten beanspruchen (claimer) oder freigeben (null). */
+export function setBringClaim(
+  listId: string,
+  itemId: string,
+  claimer: { deviceId: string; name: string } | null,
+): BringList | null {
+  const now = new Date().toISOString();
+  return mutateList(listId, (l) => ({
+    ...l,
+    items: l.items.map((i) =>
+      i.id === itemId
+        ? { ...i, claimedByDeviceId: claimer?.deviceId, claimedByName: claimer?.name, updatedAt: now }
+        : i,
+    ),
+  }));
+}
+
+/** Einen Posten entfernen (removed-LWW-Marke). */
+export function removeBringItem(listId: string, itemId: string): BringList | null {
+  const now = new Date().toISOString();
+  return mutateList(listId, (l) => ({
+    ...l,
+    items: l.items.map((i) => (i.id === itemId ? { ...i, removed: true, updatedAt: now } : i)),
+  }));
+}
+
+/** Eine ganze Liste löschen (deleted-LWW-Marke). */
+export function removeBringList(listId: string): BringList | null {
+  return mutateList(listId, (l) => ({ ...l, deleted: true, deletedAt: new Date().toISOString() }));
+}
+
+/** Nur bekannte/gültige Posten übernehmen (Struktur-Schutz). */
+function sanitizeItems(items: unknown): BringItem[] {
+  if (!Array.isArray(items)) return [];
+  const out: BringItem[] = [];
+  for (const i of items) {
+    if (i && typeof i.id === "string" && typeof i.label === "string" && typeof i.updatedAt === "string") {
+      out.push({
+        id: i.id,
+        label: i.label,
+        claimedByDeviceId: typeof i.claimedByDeviceId === "string" ? i.claimedByDeviceId : undefined,
+        claimedByName: typeof i.claimedByName === "string" ? i.claimedByName : undefined,
+        updatedAt: i.updatedAt,
+        removed: i.removed === true ? true : undefined,
+      });
+    }
+  }
+  return out;
+}
+
+/**
+ * Eingehende Liste übernehmen — PRO FELD + PRO POSTEN per LWW. Die Absender-/
+ * Mitglieds-Bindung prüft der Aufrufer (use-p2p-handlers). Liefert true, wenn
+ * sich etwas geändert hat.
+ */
+export function applyReceivedBringList(incoming: BringList): boolean {
+  if (!incoming || typeof incoming.id !== "string" || typeof incoming.groupId !== "string") return false;
+  const clean: BringList = {
+    id: incoming.id,
+    groupId: incoming.groupId,
+    title: typeof incoming.title === "string" ? incoming.title : "—",
+    titleUpdatedAt: typeof incoming.titleUpdatedAt === "string" ? incoming.titleUpdatedAt : "",
+    items: sanitizeItems(incoming.items),
+    createdBy: typeof incoming.createdBy === "string" ? incoming.createdBy : "",
+    createdAt: typeof incoming.createdAt === "string" ? incoming.createdAt : new Date().toISOString(),
+    deleted: incoming.deleted === true ? true : undefined,
+    deletedAt: typeof incoming.deletedAt === "string" ? incoming.deletedAt : undefined,
+  };
+  const all = readAll();
+  const idx = all.findIndex((l) => l.id === clean.id);
+  if (idx < 0) {
+    all.push(clean);
+    writeAll(all);
+    notify();
+    return true;
+  }
+  const local = all[idx];
+  // Titel per LWW.
+  const title = clean.titleUpdatedAt > (local.titleUpdatedAt ?? "") ? clean.title : local.title;
+  const titleUpdatedAt = clean.titleUpdatedAt > (local.titleUpdatedAt ?? "") ? clean.titleUpdatedAt : local.titleUpdatedAt;
+  // Löschen per LWW.
+  const localDel = local.deletedAt ?? "";
+  const incDel = clean.deletedAt ?? "";
+  const deleted = incDel > localDel ? clean.deleted : local.deleted;
+  const deletedAt = incDel > localDel ? clean.deletedAt : local.deletedAt;
+  // Posten per Id union, je Posten LWW über updatedAt.
+  const byId = new Map<string, BringItem>();
+  for (const i of local.items) byId.set(i.id, i);
+  for (const i of clean.items) {
+    const cur = byId.get(i.id);
+    if (!cur || (i.updatedAt ?? "") > (cur.updatedAt ?? "")) byId.set(i.id, i);
+  }
+  all[idx] = { ...local, title, titleUpdatedAt, deleted, deletedAt, items: Array.from(byId.values()) };
+  writeAll(all);
+  notify();
+  return true;
+}
+
+/**
+ * Eine Liste an die Gruppen-Mitglieder-Geräte fächern (Outbox fängt das Event).
+ * Kein Server.
+ */
+export function announceBringList(list: BringList | null, recipientDeviceIds: string[]): void {
+  if (!list || typeof window === "undefined") return;
+  try {
+    window.dispatchEvent(new CustomEvent("aregoland-send-bring-list", { detail: { list, recipientDeviceIds } }));
+  } catch { /* noop */ }
+}
+
+// ── Pending-Outbox (Mitglied offline) ────────────────────────────────────────
+
+export function loadBringPending(roomId: string): BringList[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(PENDING_PREFIX + roomId) ?? "[]");
+    return Array.isArray(raw) ? raw : [];
+  } catch { return []; }
+}
+
+function writeBringPending(roomId: string, items: BringList[]): void {
+  try {
+    if (items.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);
+    else localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(items.slice(-PENDING_CAP_PER_ROOM)));
+  } catch { /* Quota */ }
+}
+
+export function addBringPending(roomId: string, list: BringList): void {
+  const rest = loadBringPending(roomId).filter((l) => l.id !== list.id);
+  writeBringPending(roomId, [...rest, list]);
+}
+
+export function removeBringPending(roomId: string, listId: string): void {
+  writeBringPending(roomId, loadBringPending(roomId).filter((l) => l.id !== listId));
+}
+
+export function listBringPendingRooms(): string[] {
+  const rooms: string[] = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key && key.startsWith(PENDING_PREFIX)) rooms.push(key.slice(PENDING_PREFIX.length));
+    }
+  } catch { /* noop */ }
+  return rooms;
+}
+
+/** Absender-/Mitglieds-Bindung: der Sender muss ein Mitglied dieser Gruppe sein. */
+export function isBringSenderMember(groupId: string, senderDeviceId: string): boolean {
+  return loadGroupMembers(groupId).some(
+    (m) => m.deviceId === senderDeviceId || isSenderAccountBound(m.deviceId, senderDeviceId),
+  );
+}

@@ -3,15 +3,18 @@ import { useTranslation } from "react-i18next";
 import {
   Baby,
   CalendarDays,
+  Check,
   CheckCircle2,
   Circle,
   EyeOff,
+  X,
   Heart,
   Layers,
   Link as LinkIcon,
   ListChecks,
   ListTodo,
   MessageCircle,
+  Package,
   Phone,
   Pin,
   Video,
@@ -65,6 +68,18 @@ import {
   announcePinboardEntry,
   type PinboardEntry,
 } from "@/app/lib/pinboard";
+import {
+  BRING_EVENT,
+  loadBringLists,
+  bringListCount,
+  createBringList,
+  addBringItem,
+  setBringClaim,
+  removeBringItem,
+  removeBringList,
+  announceBringList,
+  type BringList,
+} from "@/app/lib/bring-list";
 import ChoicePills from "./ChoicePills";
 import Toggle from "./Toggle";
 import { isChildLocked } from "@/app/lib/child-lock";
@@ -245,6 +260,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     window.addEventListener(FAMILY_ROUND_EVENT, refresh);
     window.addEventListener(GROUP_AREAS_EVENT, refresh);
     window.addEventListener(PINBOARD_EVENT, refresh);
+    window.addEventListener(BRING_EVENT, refresh);
     return () => {
       window.removeEventListener("aregoland-contacts-changed", refresh);
       window.removeEventListener("aregoland-calendar-events-changed", refresh);
@@ -259,6 +275,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       window.removeEventListener(FAMILY_ROUND_EVENT, refresh);
       window.removeEventListener(GROUP_AREAS_EVENT, refresh);
       window.removeEventListener(PINBOARD_EVENT, refresh);
+      window.removeEventListener(BRING_EVENT, refresh);
     };
   }, []);
 
@@ -600,6 +617,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   const [composeGroup, setComposeGroup] = useState<PersistedChat | null>(null);
   const [areaManagerGroup, setAreaManagerGroup] = useState<PersistedChat | null>(null);
   const [composePinboard, setComposePinboard] = useState<PersistedChat | null>(null);
+  const [composeBring, setComposeBring] = useState<PersistedChat | null>(null);
 
   /** Gruppen-Anruf: alle Mitglieder anklingeln (Mesh-Grenze 8 inkl. mir). */
   const startGroupCallForGroup = useCallback((chat: PersistedChat, mediaType: "audio" | "video") => {
@@ -749,9 +767,11 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   lists: content.lists.items.length > 0 || content.lists.more > 0,
                   moments: gMoments.length > 0,
                   pinboard: pinboardCount(chat.id) > 0,
+                  bring: bringListCount(chat.id) > 0,
                 };
                 const memberDevicesWithMe = Array.from(groupMemberDevicesById[chat.id] ?? new Set<string>());
                 const removePinboard = (id: string) => announcePinboardEntry(removeOwnPinboardEntry(id), memberDevicesWithMe);
+                const announceBring = (list: BringList | null) => announceBringList(list, memberDevicesWithMe);
                 const visible = visibleGroupAreas(chat.id, activity);
                 const hideArea = (area: GroupAreaKey) => setGroupAreaHidden(chat.id, area, true);
                 const sections: ReactNode[] = [];
@@ -791,6 +811,13 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                       <GroupPinboardSection key="pinboard" entries={loadPinboardEntries(chat.id)} myDeviceId={identity?.deviceId ?? ""}
                         canAdd={canCreateGroup} onAdd={() => setComposePinboard(chat)} onRemove={removePinboard}
                         onHide={() => hideArea("pinboard")} groupName={chat.name} />,
+                    );
+                  } else if (area === "bring") {
+                    sections.push(
+                      <GroupBringSection key="bring" lists={loadBringLists(chat.id)}
+                        myDeviceId={identity?.deviceId ?? ""} myName={identity?.displayName ?? ""}
+                        canAdd={canCreateGroup} onCreate={() => setComposeBring(chat)} onAnnounce={announceBring}
+                        onHide={() => hideArea("bring")} groupName={chat.name} />,
                     );
                   }
                 }
@@ -1150,6 +1177,14 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           identity={identity}
           memberDeviceIds={Array.from(groupMemberDevicesById[composePinboard.id] ?? new Set<string>())}
           onClose={() => setComposePinboard(null)}
+        />
+      )}
+      {identity && composeBring && (
+        <BringComposeSheet
+          group={composeBring}
+          identity={identity}
+          memberDeviceIds={Array.from(groupMemberDevicesById[composeBring.id] ?? new Set<string>())}
+          onClose={() => setComposeBring(null)}
         />
       )}
     </div>
@@ -1865,6 +1900,207 @@ function PinboardComposeSheet({ group, identity, memberDeviceIds, onClose }: {
   );
 }
 
+/** Eine „Wer bringt was"-Liste mit beanspruchbaren Posten (11.19). */
+function BringListCard({ list, myDeviceId, myName, onAnnounce }: {
+  list: BringList;
+  myDeviceId: string;
+  myName: string;
+  onAnnounce: (l: BringList | null) => void;
+}) {
+  const { t } = useTranslation();
+  const [newItem, setNewItem] = useState("");
+  const isOwner = list.createdBy === myDeviceId;
+  const claim = (itemId: string, on: boolean) =>
+    onAnnounce(setBringClaim(list.id, itemId, on ? { deviceId: myDeviceId, name: myName } : null));
+  const addItem = () => {
+    if (!newItem.trim()) return;
+    onAnnounce(addBringItem(list.id, newItem));
+    setNewItem("");
+  };
+  return (
+    <div className="rounded-xl bg-surface-2 border border-line px-3 py-2">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-sm font-semibold text-fg truncate">{list.title}</span>
+        {isOwner && (
+          <button
+            type="button"
+            onClick={() => onAnnounce(removeBringList(list.id))}
+            aria-label={t("kreis.bringRemoveListAria", { title: list.title })}
+            className="shrink-0 min-h-[44px] -my-2 px-2 text-[11px] font-semibold text-fg-muted hover:text-danger transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-lg"
+          >
+            {t("common.delete")}
+          </button>
+        )}
+      </div>
+      <ul className="mt-1 divide-y divide-line/60">
+        {list.items.length === 0 && <li className="py-1 text-xs text-fg-muted">{t("kreis.bringNoItems")}</li>}
+        {list.items.map((it) => {
+          const mine = it.claimedByDeviceId === myDeviceId;
+          const claimed = !!it.claimedByDeviceId;
+          return (
+            <li key={it.id} className="flex items-center gap-2 min-h-[44px]">
+              <span className="flex-1 min-w-0 text-sm text-fg">
+                <span className="truncate">{it.label}</span>
+                {claimed && <span className="text-xs text-fg-muted"> · {it.claimedByName}</span>}
+              </span>
+              {!claimed ? (
+                <button
+                  type="button"
+                  onClick={() => claim(it.id, true)}
+                  className="shrink-0 min-h-[44px] px-2.5 text-xs font-semibold text-accent hover:bg-accent-soft transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-lg"
+                >
+                  {t("kreis.bringClaim")}
+                </button>
+              ) : mine ? (
+                <button
+                  type="button"
+                  onClick={() => claim(it.id, false)}
+                  className="shrink-0 min-h-[44px] px-2.5 text-xs font-medium text-fg-muted hover:text-fg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-lg"
+                >
+                  {t("kreis.bringRelease")}
+                </button>
+              ) : (
+                <Check size={16} className="shrink-0 text-accent" aria-label={t("kreis.bringClaimedAria", { name: it.claimedByName ?? "" })} />
+              )}
+              {isOwner && (
+                <button
+                  type="button"
+                  onClick={() => onAnnounce(removeBringItem(list.id, it.id))}
+                  aria-label={t("kreis.bringRemoveItemAria", { label: it.label })}
+                  className="shrink-0 w-11 h-11 -my-2 flex items-center justify-center text-fg-muted hover:text-danger transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-lg"
+                >
+                  <X size={14} aria-hidden="true" />
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      <div className="mt-1.5 flex gap-1.5">
+        <input
+          value={newItem}
+          onChange={(e) => setNewItem(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter") addItem(); }}
+          maxLength={80}
+          placeholder={t("kreis.bringItemPlaceholder")}
+          aria-label={t("kreis.bringItemPlaceholder")}
+          className="flex-1 min-h-[44px] px-2.5 text-sm bg-surface border border-line rounded-lg text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        />
+        <button
+          type="button"
+          onClick={addItem}
+          disabled={!newItem.trim()}
+          aria-label={t("kreis.bringAddItemAria")}
+          className="shrink-0 w-11 h-11 flex items-center justify-center rounded-lg bg-surface border border-line text-fg-muted hover:text-accent disabled:opacity-40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          <Plus size={16} aria-hidden="true" />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Der „Wer bringt was"-Bereich einer Gruppe (11.19). */
+function GroupBringSection({ lists, myDeviceId, myName, canAdd, onCreate, onAnnounce, onHide, groupName }: {
+  lists: BringList[];
+  myDeviceId: string;
+  myName: string;
+  canAdd: boolean;
+  onCreate: () => void;
+  onAnnounce: (l: BringList | null) => void;
+  onHide: () => void;
+  groupName: string;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className="border-t border-line px-3 py-2.5 space-y-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <h4 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-fg-muted">
+          <Package size={13} aria-hidden="true" /> {t("kreis.areaBring")}
+        </h4>
+        <button
+          type="button"
+          onClick={onHide}
+          aria-label={t("kreis.areaHideAria", { area: t("kreis.areaBring"), name: groupName })}
+          className="shrink-0 -my-2.5 w-11 h-11 flex items-center justify-center rounded-lg text-fg-muted hover:text-fg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          <EyeOff size={14} aria-hidden="true" />
+        </button>
+      </div>
+      {lists.length === 0 ? (
+        <p className="text-xs text-fg-muted">{t("kreis.bringEmpty")}</p>
+      ) : (
+        <div className="space-y-2">
+          {lists.map((l) => (
+            <BringListCard key={l.id} list={l} myDeviceId={myDeviceId} myName={myName} onAnnounce={onAnnounce} />
+          ))}
+        </div>
+      )}
+      {canAdd && <DashedAddButton onClick={onCreate} label={t("kreis.bringAdd")} />}
+    </div>
+  );
+}
+
+/** Compose-Sheet für eine neue „Wer bringt was"-Liste (Titel + Posten). */
+function BringComposeSheet({ group, identity, memberDeviceIds, onClose }: {
+  group: PersistedChat;
+  identity: UserIdentity;
+  memberDeviceIds: string[];
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const [title, setTitle] = useState("");
+  const [items, setItems] = useState<string[]>(["", "", ""]);
+  const canSave = title.trim().length > 0;
+  const setItem = (i: number, v: string) => setItems((prev) => prev.map((x, idx) => (idx === i ? v : x)));
+  const save = () => {
+    if (!canSave) return;
+    const list = createBringList(group.id, title, items, { deviceId: identity.deviceId });
+    announceBringList(list, memberDeviceIds);
+    onClose();
+  };
+  return (
+    <AdaptiveSheet open onClose={onClose} size="md" ariaLabel={t("kreis.bringComposeTitle") as string}>
+      <div className="p-4 space-y-3">
+        <DialogTitle className="text-base font-bold text-fg">{t("kreis.bringComposeTitle")}</DialogTitle>
+        <input
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          maxLength={60}
+          placeholder={t("kreis.bringTitlePlaceholder")}
+          aria-label={t("kreis.bringTitlePlaceholder")}
+          className="w-full px-3 py-2 text-sm bg-surface-2 border border-line rounded-xl text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        />
+        <div className="space-y-1.5">
+          <p className="text-xs font-semibold text-fg-muted">{t("kreis.bringItemsLabel")}</p>
+          {items.map((it, i) => (
+            <input
+              key={i}
+              value={it}
+              onChange={(e) => setItem(i, e.target.value)}
+              maxLength={80}
+              placeholder={t("kreis.bringItemPlaceholder")}
+              aria-label={t("kreis.bringItemPlaceholder")}
+              className="w-full px-3 py-2 text-sm bg-surface-2 border border-line rounded-xl text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            />
+          ))}
+          <button
+            type="button"
+            onClick={() => setItems((p) => [...p, ""])}
+            className="min-h-[44px] text-xs font-semibold text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-lg"
+          >
+            + {t("kreis.bringMoreItems")}
+          </button>
+        </div>
+        <div className="flex gap-2">
+          <Button variant="secondary" onClick={onClose} className="flex-1">{t("common.cancel")}</Button>
+          <Button onClick={save} disabled={!canSave} className="flex-1">{t("kreis.bringCreate")}</Button>
+        </div>
+      </div>
+    </AdaptiveSheet>
+  );
+}
+
 /**
  * Bereichs-Verwaltung einer Gruppe (aus „Bereiche verwalten"): je Bereich
  * ein-/ausschalten (geteilt) + einen von MIR ausgeblendeten Bereich wieder
@@ -1889,6 +2125,7 @@ function GroupAreaManagerSheet({ group, identity, memberDeviceIds, onClose }: {
     { key: "lists", label: t("kreis.areaLists"), desc: t("kreis.areaListsDesc") },
     { key: "moments", label: t("kreis.areaMoments"), desc: t("kreis.areaMomentsDesc") },
     { key: "pinboard", label: t("kreis.areaPinboard"), desc: t("kreis.areaPinboardDesc") },
+    { key: "bring", label: t("kreis.areaBring"), desc: t("kreis.areaBringDesc") },
   ];
   const toggle = (area: GroupAreaKey, on: boolean) => {
     const config = setGroupAreaEnabled(group.id, area, on, identity.deviceId);

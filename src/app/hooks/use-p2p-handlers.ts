@@ -82,6 +82,7 @@ import { applyIncomingGroupCallKey } from "@/app/lib/group-call";
 import { applyIncomingPocketMoneyConfig, applyPocketMoneyEntryFromPeer, applyPocketMoneyRequestFromPeer, loadPocketMoneyPending, removePocketMoneyPending } from "@/app/lib/pocket-money";
 import { applyIncomingGroupAreaConfig, loadGroupAreasPending, removeGroupAreasPending } from "@/app/lib/group-areas";
 import { applyReceivedPinboardEntry, loadPinboardPending, removePinboardPending } from "@/app/lib/pinboard";
+import { applyReceivedBringList, isBringSenderMember, loadBringPending, removeBringPending } from "@/app/lib/bring-list";
 import { isMyChild } from "@/app/lib/guardian-children";
 import { applyIncomingFamilyRound, getFamilyRound, loadFamilyRoundPending, removeFamilyRoundPending } from "@/app/lib/family-round";
 import { isChatMuted } from "@/app/lib/chat-mute";
@@ -447,7 +448,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           // Bereichs-Einschalt-Stand (11.17) — Empfänger prüft Gruppen-Mitgliedschaft.
           .then(() => flushPendingGroupAreas(roomId))
           // Pinnwand-Einträge (11.18) — ebenso mitglieds-gebunden.
-          .then(() => flushPendingPinboard(roomId));
+          .then(() => flushPendingPinboard(roomId))
+          // „Wer bringt was"-Listen (11.19) — ebenso.
+          .then(() => flushPendingBring(roomId));
         flushPending(roomId);
         flushPendingCalendar(roomId);
         flushPendingRoomTasks(roomId);
@@ -632,6 +635,18 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         if (!me) return;
         const ok = await manager.sendPinboard(roomId, { _t: 'pinboard_post', senderDeviceId: me.deviceId, entry });
         if (ok) removePinboardPending(roomId, entry.id, entry.updatedAt);
+        else break;
+      }
+    }
+
+    // „Wer bringt was"-Listen (11.19) — pro Peer-Room nachreichen
+    async function flushPendingBring(roomId: string) {
+      const items = loadBringPending(roomId);
+      for (const list of items) {
+        const me = loadIdentity();
+        if (!me) return;
+        const ok = await manager.sendBringList(roomId, { _t: 'bring_list_post', senderDeviceId: me.deviceId, list });
+        if (ok) removeBringPending(roomId, list.id);
         else break;
       }
     }
@@ -1277,6 +1292,18 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
       if (!peerId) return;
       applyReceivedPinboardEntry(msg.entry, peerId);
+    });
+
+    // „Wer bringt was" (11.19): der SENDER (nicht ein einzelner Autor) muss ein
+    // Mitglied der Gruppe sein — konto-gebunden zum Peer + in loadGroupMembers.
+    manager.onBringList((roomId, msg) => {
+      if (!msg?.list?.groupId) return;
+      const me = loadIdentity();
+      if (!me) return;
+      const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
+      if (!peerId || !isSenderAccountBound(msg.senderDeviceId, peerId)) return;
+      if (!isBringSenderMember(msg.list.groupId, msg.senderDeviceId)) return;
+      applyReceivedBringList(msg.list);
     });
 
     // Familien-Runde (11.15): kommt aus BEIDEN Richtungen und trägt je Seite,

@@ -26,6 +26,7 @@ export const INTERNAL_CONTROL_TYPES: ReadonlySet<string> = new Set([
   'family_round',
   'group_areas',
   'pinboard_post',
+  'bring_list_post',
   'room_task_upsert', 'room_task_remove', 'room_task_comment',
   'group_event', 'mls_welcome',
   'group_file_start', 'group_file_chunk', 'file_start', 'file_chunk',

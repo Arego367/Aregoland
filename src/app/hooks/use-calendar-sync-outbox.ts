@@ -56,9 +56,11 @@ import type {
   RoomTaskCommentMessage,
   GroupAreaConfigMessage,
   PinboardMessage,
+  BringListMessage,
 } from "@/app/lib/p2p-manager";
 import { addGroupAreasPending, type GroupAreaConfig } from "@/app/lib/group-areas";
 import { addPinboardPending, type PinboardEntry } from "@/app/lib/pinboard";
+import { addBringPending, type BringList } from "@/app/lib/bring-list";
 
 /**
  * Calendar/Task/Room-Task outbox: listens to `aregoland-send-*` CustomEvents
@@ -686,10 +688,28 @@ export function useCalendarSyncOutbox(opts: {
       }
     };
 
+    // „Wer bringt was"-Liste (11.19): P2P an alle Gruppen-Mitglieder-Geräte.
+    const onSendBringList = async (e: Event) => {
+      const detail = (e as CustomEvent<{ list: BringList; targetDeviceIds: string[] }>).detail;
+      if (!detail?.list || !Array.isArray(detail.targetDeviceIds)) return;
+      const msg: BringListMessage = { _t: 'bring_list_post', senderDeviceId: myDeviceId, list: detail.list };
+      for (const target of detail.targetDeviceIds) {
+        if (!target || target === myDeviceId) continue;
+        const roomId = deriveRoomId(myDeviceId, target);
+        manager.connect(roomId);
+        const sent = await manager.sendBringList(roomId, msg);
+        if (!sent) {
+          addBringPending(roomId, detail.list);
+          wakePeer(target, 'task');
+        }
+      }
+    };
+
     window.addEventListener('aregoland-send-pocket-money-config', onSendPocketMoneyConfig);
     window.addEventListener('aregoland-send-family-round', onSendFamilyRound);
     window.addEventListener('aregoland-send-group-areas', onSendGroupAreas);
     window.addEventListener('aregoland-send-pinboard', onSendPinboard);
+    window.addEventListener('aregoland-send-bring-list', onSendBringList);
     window.addEventListener('aregoland-send-pocket-money-entry', onSendPocketMoneyEntry);
     window.addEventListener('aregoland-send-pocket-money-request', onSendPocketMoneyRequest);
     window.addEventListener('aregoland-send-moment', onSendMoment);
@@ -815,6 +835,7 @@ export function useCalendarSyncOutbox(opts: {
       window.removeEventListener('aregoland-send-pocket-money-config', onSendPocketMoneyConfig);
       window.removeEventListener('aregoland-send-group-areas', onSendGroupAreas);
       window.removeEventListener('aregoland-send-pinboard', onSendPinboard);
+      window.removeEventListener('aregoland-send-bring-list', onSendBringList);
       window.removeEventListener('aregoland-send-family-round', onSendFamilyRound);
       window.removeEventListener('aregoland-send-pocket-money-entry', onSendPocketMoneyEntry);
       window.removeEventListener('aregoland-send-pocket-money-request', onSendPocketMoneyRequest);
