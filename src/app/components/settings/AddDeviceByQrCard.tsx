@@ -17,6 +17,7 @@ import Button from "../Button";
 import NoticeBox from "../NoticeBox";
 import DeviceConfirmBanner from "./DeviceConfirmBanner";
 import { useDeviceTrust } from "@/app/auth/device-trust";
+import { isChildAccount, loadFskLevel } from "@/app/lib/child-lock";
 
 type TFn = (key: string, opts?: Record<string, unknown>) => string;
 
@@ -24,6 +25,15 @@ export default function AddDeviceByQrCard({ t, onLinked }: { t: TFn; onLinked?: 
   // 593a: Weitere Geräte hinzufügen ist eine kritische Aktion — ein unbestätigtes
   // Gerät darf seinen Konto-Anker nicht an ein neues Gerät weitergeben.
   const trusted = useDeviceTrust();
+  // 755 (Aras, Support #84): Ein Kind ohne EUDI (FSK 0/6, vom Verwalter gesetzt)
+  // kann die Geräte-Bestätigung nicht selbst leisten — es hat keinen echten
+  // Ausweis, sein Konto ist server-seitig nie eudi_verified und darum hier immer
+  // `!trusted`. Für so ein Kind koppelt der Elternteil das Gerät direkt (er
+  // bedient physisch das Kind-Handy); die EUDI-Sperre entfällt gezielt NUR für
+  // dieses Konto. Endgültige, an die FSK-Stufe gekoppelte Regel (kein
+  // Testphasen-Hack): ab FSK 12 ist EUDI ohnehin Pflicht (siehe auth/fsk.ts), da
+  // greift die normale „Gerät bestätigen"-Bestätigung wie beim Erwachsenen-Konto.
+  const childBelowEudiAge = isChildAccount() && loadFskLevel() < 12;
   const scannerRef = useRef<Html5Qrcode | null>(null);
   const scanProcessed = useRef(false);
   const [scanActive, setScanActive] = useState(false);
@@ -175,7 +185,7 @@ export default function AddDeviceByQrCard({ t, onLinked }: { t: TFn; onLinked?: 
           <Loader2 size={18} className="animate-spin" aria-hidden="true" />
           <span className="text-sm">{t('settings.deviceAddSending')}</span>
         </div>
-      ) : !trusted ? (
+      ) : (!trusted && !childBelowEudiAge) ? (
         <DeviceConfirmBanner />
       ) : (
         <div className="space-y-2">
