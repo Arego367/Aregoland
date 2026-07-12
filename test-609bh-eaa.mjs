@@ -93,7 +93,7 @@ const browser = await chromium.launch();
   await sleep(4500);
   await page.getByRole('button', { name: /^Kreis$/ }).first().click();
   await sleep(1200);
-  await page.getByRole('button', { name: /1 Kind · geschützt/ }).click();
+  await page.getByRole('button', { name: /1 Kind/ }).click();
   await sleep(800);
 
   const body = await page.textContent('body');
@@ -129,7 +129,7 @@ const browser = await chromium.launch();
   await sleep(4500);
   await page.getByRole('button', { name: /^Kreis$/ }).first().click();
   await sleep(1200);
-  await page.getByRole('button', { name: /Dein geschützter Bereich/ }).click();
+  await page.getByRole('button', { name: /Deine Familie/ }).click();
   await sleep(800);
 
   const body = await page.textContent('body');

@@ -8,6 +8,7 @@ import { getAccountRoster } from "@/app/lib/account-devices";
 import { looksLikeInternalControlText } from "@/app/lib/internal-control-types";
 import { loadCallLog, getCallsSeenAt, type CallLogEntry } from "@/app/lib/calls";
 import { loadPersistedChats, type PersistedChat } from "@/app/lib/chats";
+import { loadGroupMeta } from "@/app/lib/menschen-group-members";
 import { filterEntriesForChildLock } from "@/app/lib/child-lock";
 import { loadFloatingRoomEntries } from "@/app/lib/menschen-rooms";
 import { loadSharedContactProfiles, loadDeletedAccountContacts } from "@/app/lib/shared-contact-profiles";
@@ -95,6 +96,10 @@ export function buildMenschenEntries(): MenschenEntry[] {
   const contactIds = new Set(loadContacts().map((c) => c.deviceId));
 
   for (const chat of loadPersistedChats()) {
+    // System-Gruppen (z.B. der frühere Safe-Space-Raum) gehören nicht in die
+    // Menschen-Liste — sonst taucht „Geschützter Raum <Kind>" als Geister-
+    // Kontakt auf (Bug 609cu). Fängt auch noch nicht abgebaute Alt-Bestände ab.
+    if (chat.isGroup && loadGroupMeta(chat.id)?.system) continue;
     byId.set(chat.id, chatToEntry(chat));
   }
 

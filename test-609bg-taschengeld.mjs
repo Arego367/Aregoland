@@ -50,7 +50,7 @@ const browser = await chromium.launch();
   await sleep(4000);
   await page.getByRole('button', { name: /^Kreis$/ }).first().click();
   await sleep(1200);
-  await page.getByRole('button', { name: /1 Kind · geschützt/ }).click();
+  await page.getByRole('button', { name: /1 Kind/ }).click();
   await sleep(600);
   log('Taschengeld-Bereich mit Einrichten-Knopf', (await page.textContent('body')).includes('Taschengeld für Lena einrichten') ? 'PASS' : 'FAIL');
 
@@ -108,7 +108,7 @@ const browser = await chromium.launch();
   await sleep(4000);
   await page.getByRole('button', { name: /^Kreis$/ }).first().click();
   await sleep(1200);
-  await page.getByRole('button', { name: /Dein geschützter Bereich/ }).click();
+  await page.getByRole('button', { name: /Deine Familie/ }).click();
   await sleep(800);
   const body = await page.textContent('body');
   log('Kind: Stand aus eigener Rechnung (5,00 €)', body.includes('5,00') ? 'PASS' : 'FAIL');

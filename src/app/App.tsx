@@ -99,7 +99,7 @@ import { initCalendarSync } from "@/app/lib/calendar-sync";
 import { initTasksSync } from "@/app/lib/tasks-sync";
 import { initContactCategoriesSync, removeContactCategories } from "@/app/lib/contact-categories";
 import { initGroupCirclesSync } from "@/app/lib/group-circles";
-import { ensureSafeSpaceGroups } from "@/app/lib/safe-space";
+import { purgeSafeSpaceGroups } from "@/app/lib/safe-space";
 import { initPocketMoneySync } from "@/app/lib/pocket-money";
 import { initFamilyRoundSync, computeFamilyRoundFor } from "@/app/lib/family-round";
 import SpaceCallOverlay from "@/app/components/SpaceCallOverlay";
@@ -1582,39 +1582,43 @@ export default function App() {
     }, 35_000);
   }, [identity, manager, beginGroupCall]);
 
-  // 11.11 Safe-Space-Räume: je Kind-Beziehung eine System-Gruppe ableiten
-  // (deterministische Gruppen-Id, rein lokal — kein Server). Läuft beim Start
-  // und wenn sich die Kind-Verknüpfungen ändern; die KIND-Seite announced
-  // einen frisch entstandenen Raum an ihre Verwalter (P2P, Offline-Outbox).
+  // Kind-Verknüpfungs-Pflege beim Start + bei jeder Verknüpfungs-Änderung.
+  // Kein Safe-Space-Raum mehr (609cu) — der Kind-Chat ist der normale 1:1-Chat.
   useEffect(() => {
     if (!identity) return;
     const run = () => {
-      void ensureSafeSpaceGroups(identity)
-        .then((created) => { for (const gid of created) void announceNewGroup(gid); })
-        .catch(() => {});
-      // Familien-Runde (11.15): je Kind das feste Momente-Publikum mitteilen —
-      // idempotent (LWW beim Empfänger), deckt neue Geschwister automatisch.
-      // In die nächste Task verschoben: der Send-Listener (Outbox-Hook) wird
-      // erst NACH diesem Effekt registriert — ein Dispatch im selben Commit
-      // würde beim App-Start verpuffen.
+      // Alt-Bestände des früheren Safe-Space-Raums restlos abbauen (sonst bleibt
+      // der Geister-Kontakt „Geschützter Raum <Kind>" unter Menschen — Bug 609cu).
+      purgeSafeSpaceGroups();
+      // Familien-Runde (11.15): die beiden Fakten fließen je aus ihrer Autorität
+      // direkt (kein Spiegel mehr) — das KIND sendet seine Verwalter-Liste an
+      // die Verwalter (guardianIds), ein VERWALTER die Geschwister ans Kind
+      // (siblingIds). Idempotent, LWW beim Empfänger. In den nächsten Tick
+      // verschoben: der Send-Listener wird erst NACH diesem Effekt registriert.
       setTimeout(() => {
         const index = buildPersonIndex();
-        for (const child of loadLinkedChildren()) {
-          const round = computeFamilyRoundFor(child.childId, identity.deviceId);
-          const targets = new Set<string>([child.childId]);
-          for (const d of index.devicesOf(child.childId)) targets.add(d.deviceId);
+        const sendRound = (childId: string) => {
+          const round = computeFamilyRoundFor(childId, identity.deviceId);
+          // Empfänger = Kind + seine Verwalter (aus der Runde), alle Geräte, ohne mich.
+          const targets = new Set<string>();
+          for (const pid of [childId, ...round.guardianIds]) {
+            targets.add(pid);
+            for (const d of index.devicesOf(pid)) targets.add(d.deviceId);
+          }
           targets.delete(identity.deviceId);
-          if (targets.size === 0) continue;
+          if (targets.size === 0) return;
           window.dispatchEvent(new CustomEvent("aregoland-send-family-round", {
             detail: { round, targetDeviceIds: Array.from(targets) },
           }));
-        }
+        };
+        if (isChildAccount()) sendRound(identity.deviceId);
+        else for (const child of loadLinkedChildren()) sendRound(child.childId);
       }, 0);
     };
     run();
     window.addEventListener("aregoland-linked-children-updated", run);
     return () => window.removeEventListener("aregoland-linked-children-updated", run);
-  }, [identity, announceNewGroup]);
+  }, [identity]);
 
   // 1021s: Tap-Handler für Such-Treffer aus der Menschen-Suche
   const handleSearchOpenChatAtMessage = (entryId: string, messageId: string) => {
@@ -2689,6 +2693,30 @@ export default function App() {
               roomId: chat.roomId,
             })
           }
+          onOpenPersonChat={(deviceId, displayName) => {
+            // Normaler 1:1-Chat mit der Person (Kind/Verwalter) — derselbe Chat
+            // wie in Menschen auf die Person tippen (kein separater Raum).
+            if (!identity) return;
+            const rid = deriveRoomId(identity.deviceId, deviceId);
+            const persisted = loadPersistedChats().find((c) => c.id === deviceId);
+            if (persisted) {
+              openChat(deviceId, {
+                id: persisted.id, name: persisted.name, avatarUrl: persisted.avatarUrl,
+                isGroup: false, roomId: persisted.roomId,
+              });
+            } else {
+              savePersistedChat({
+                id: deviceId, name: displayName, avatarUrl: '',
+                isGroup: false, lastMessage: '', roomId: rid,
+                time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                sortKey: Date.now(), unreadCount: 0,
+              });
+              openChat(deviceId, {
+                id: deviceId, name: displayName, avatarUrl: '',
+                isGroup: false, roomId: rid,
+              });
+            }
+          }}
           onGroupCreated={handleGroupCreated}
           onOpenCalendar={() => setCurrentScreen("calendar")}
           onCreateCircleEvent={(inviteeIds) => {

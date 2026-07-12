@@ -13,7 +13,6 @@ import {
   Play,
   Plus,
   Settings2,
-  ShieldCheck,
   ShoppingCart,
   UserRound,
   UsersRound,
@@ -45,7 +44,7 @@ import {
 import { buildPersonIndex } from "@/app/lib/person-identity";
 import { loadContacts } from "@/app/auth/contacts";
 import { loadPersistedChats, type PersistedChat } from "@/app/lib/chats";
-import { loadGroupMeta, loadGroupMembers } from "@/app/lib/menschen-group-members";
+import { loadGroupMeta } from "@/app/lib/menschen-group-members";
 import { loadInbox as loadProposalInbox } from "@/app/lib/calendar-proposals";
 import {
   loadPocketMoneyConfigs, getPocketMoneyConfig, setPocketMoneyConfig,
@@ -55,7 +54,6 @@ import {
   markPocketMoneyPaid, confirmPocketMoneyReceived, loadPocketMoneyRequests,
   type PocketMoneyConfig, type PocketMoneyRhythm, type PocketMoneyEntry, type PocketMoneyRequest,
 } from "@/app/lib/pocket-money";
-import { findSafeSpaceGroupId } from "@/app/lib/safe-space";
 import { getFamilyRound, FAMILY_ROUND_EVENT } from "@/app/lib/family-round";
 import ChoicePills from "./ChoicePills";
 import Toggle from "./Toggle";
@@ -148,6 +146,9 @@ interface KreisScreenProps {
   identity: UserIdentity | null;
   /** Öffnet den echten Gruppen-Chat (App-Level `openChat`). */
   onOpenGroupChat: (chat: PersistedChat) => void;
+  /** Öffnet den normalen 1:1-Chat mit einer Person (Kind/Verwalter) — derselbe
+   *  Chat wie in Menschen auf die Person tippen (kein separater Raum). */
+  onOpenPersonChat: (deviceId: string, displayName: string) => void;
   /** Nach dem Anlegen: P2P-Einladung + Chat öffnen (gleicher Pfad wie in Menschen). */
   onGroupCreated: (groupId: string) => void;
   /** Öffnet den Kalender (Tap auf einen Kreis-Termin / „+N weitere"). */
@@ -176,19 +177,20 @@ interface KreisScreenProps {
  * der Gruppen-Meta. Safe-Space-Räume hängen NICHT in den Kreis-Listen,
  * sondern nur an der Kind-Karte.
  */
-function splitGroupChats(): { groupChats: PersistedChat[]; safeSpaceChats: Record<string, PersistedChat> } {
+function loadKreisGroupChats(): PersistedChat[] {
   const groupChats: PersistedChat[] = [];
-  const safeSpaceChats: Record<string, PersistedChat> = {};
   for (const c of loadPersistedChats()) {
     if (!c.isGroup) continue;
-    const sys = loadGroupMeta(c.id)?.system;
-    if (sys?.kind === "safe-space") safeSpaceChats[sys.childId] = c;
-    else groupChats.push(c);
+    // System-Gruppen (z.B. Alt-Bestände des früheren Safe-Space) gehören nicht
+    // in die Gruppen-Liste — sie werden nicht mehr erzeugt und beim Start
+    // aufgeräumt; dieser Filter fängt noch nicht abgebaute Reste ab.
+    if (loadGroupMeta(c.id)?.system) continue;
+    groupChats.push(c);
   }
-  return { groupChats, safeSpaceChats };
+  return groupChats;
 }
 
-export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, identity, onOpenGroupChat, onGroupCreated, onOpenCalendar, onCreateCircleEvent, onCreateCircleTask, onCreateCircleList, onManageChildren, onAddChild, onLinkGuardian, onStartGroupCall }: KreisScreenProps) {
+export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, identity, onOpenGroupChat, onOpenPersonChat, onGroupCreated, onOpenCalendar, onCreateCircleEvent, onCreateCircleTask, onCreateCircleList, onManageChildren, onAddChild, onLinkGuardian, onStartGroupCall }: KreisScreenProps) {
   const { t } = useTranslation();
   // Familie zuerst offen, Freunde + Kinder zu — zeigt beides: Überblick (zu) + Details (auf).
   const [open, setOpen] = useState<Record<CircleId, boolean>>({ family: true, friends: false });
@@ -198,7 +200,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   // plus Personen-Index + Kontakt-IDs — als EIN Schnappschuss, neu geladen bei
   // jeder Kontakt- oder Zuordnungs-Änderung (auch ferngesynct).
   const loadSnapshot = () => ({
-    ...splitGroupChats(),
+    groupChats: loadKreisGroupChats(),
     entries: loadMenschenEntries(),
     personIndex: buildPersonIndex(),
     contactIds: new Set(loadContacts().map((c) => c.deviceId)),
@@ -282,10 +284,12 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   // (Kind + beide Verwalter) plus alle Geräte des Kindes — ohne mich.
   const pocketTargetsFor = useCallback((childId: string): string[] => {
     const targets = new Set<string>(devicesOfPerson(childId));
-    const spaceGroupId = findSafeSpaceGroupId(childId);
-    if (spaceGroupId) {
-      for (const m of loadGroupMembers(spaceGroupId)) targets.add(m.deviceId);
+    // Verwalter-Seite: den Mit-Verwalter liefert die vom Kind gesendete Runde
+    // (guardianIds) — kein Safe-Space-Spiegel mehr.
+    for (const gid of getFamilyRound(childId)?.guardianIds ?? []) {
+      for (const d of devicesOfPerson(gid)) targets.add(d);
     }
+    // Kind-Seite: meine Verwalter kenne ich direkt.
     if (snapshot.isChild) {
       for (const gid of snapshot.guardians) for (const d of devicesOfPerson(gid)) targets.add(d);
     }
@@ -349,7 +353,6 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   };
 
   // Kind-Sicht: der eigene Safe-Space-Raum (System-Gruppe, childId = ich).
-  const mySafeSpaceChat = snapshot.isChild && identity ? snapshot.safeSpaceChats[identity.deviceId] : undefined;
 
   // Nur echte Personen (keine offenen Anfragen/Empfehlungen).
   const persons = useMemo(
@@ -624,8 +627,8 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     } else {
       for (const child of snapshot.children) {
         const ids = new Set<string>([child.childId, identity.deviceId]);
-        const spaceGroupId = findSafeSpaceGroupId(child.childId);
-        if (spaceGroupId) for (const m of loadGroupMembers(spaceGroupId)) ids.add(m.deviceId);
+        // Mit-Verwalter aus der vom Kind gesendeten Runde (kein Spiegel mehr).
+        for (const gid of getFamilyRound(child.childId)?.guardianIds ?? []) ids.add(gid);
         for (const sib of snapshot.children) ids.add(sib.childId);
         const devices = new Set<string>();
         for (const id of ids) for (const d of devicesOfPerson(id)) devices.add(d);
@@ -973,27 +976,25 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             </CollapsibleSection>
           )}
 
-          {/* Kinder — eigener, geschützter Bereich (Safe Space). Karten echt aus
-              den verknüpften Kindern; ein Kind-Konto sieht seine Verwalter. */}
+          {/* Kinder — erscheint beim Verknüpfen eines Kindes. Karten echt aus
+              den verknüpften Kindern; ein Kind-Konto sieht seine Verwalter,
+              Chat = normaler 1:1-Chat (kein Safe-Space-Raum mehr). */}
           {snapshot.isChild ? (
             <CollapsibleSection
               variant="card"
-              title={t("kreis.safeSpaceTitleChild")}
-              subtitle={t("kreis.childProtected")}
+              title={t("kreis.childrenTitleOwn")}
               leading={<SectionTile icon={Baby} tone="green" />}
               isOpen={kinderOpen}
               onToggle={() => setKinderOpen((v) => !v)}
             >
               <div className="p-4 space-y-3">
-                <NoticeBox tone="accent" icon={<ShieldCheck size={18} aria-hidden="true" />}>
-                  {t("kreis.childSafeSpaceOwn")}
-                </NoticeBox>
+                <p className="text-xs text-fg-muted">{t("kreis.childGuardiansHint")}</p>
                 {snapshot.guardians.length === 0 ? (
                   <p className="text-xs text-fg-muted">{t("kreis.guardiansEmpty")}</p>
                 ) : (
                   <div className="space-y-1">
                     {snapshot.guardians.map((gid) => (
-                      <GuardianRow key={gid} deviceId={gid} />
+                      <GuardianRow key={gid} deviceId={gid} onOpen={() => onOpenPersonChat(gid, resolveSenderDisplayName(gid))} />
                     ))}
                   </div>
                 )}
@@ -1001,20 +1002,6 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                     Seit 609cm die Settings-„Familie"-Zeile entfiel, war dies für
                     ein Kind sonst nicht mehr erreichbar (Support #84). */}
                 <DashedAddButton onClick={onLinkGuardian} label={t("kreis.linkGuardian")} />
-                {mySafeSpaceChat && (
-                  <button
-                    type="button"
-                    onClick={() => onOpenGroupChat(mySafeSpaceChat)}
-                    className="w-full flex items-center justify-center gap-2 py-2.5 min-h-[44px] rounded-xl bg-surface-2 border border-line text-sm font-medium text-fg hover:bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                  >
-                    <MessageCircle size={16} aria-hidden="true" /> {t("kreis.openSafeSpaceChat")}
-                    {mySafeSpaceChat.unreadCount > 0 && (
-                      <span aria-hidden="true" className="min-w-[22px] h-[22px] px-1.5 flex items-center justify-center bg-accent text-accent-fg text-xs font-bold rounded-full">
-                        {mySafeSpaceChat.unreadCount}
-                      </span>
-                    )}
-                  </button>
-                )}
                 {guardianShared && (
                   <div className="rounded-2xl bg-surface-2 border border-line overflow-hidden">
                     <SharedRoundSection
@@ -1075,9 +1062,6 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               onToggle={() => setKinderOpen((v) => !v)}
             >
               <div className="p-4 space-y-3">
-                <NoticeBox tone="accent" icon={<ShieldCheck size={18} aria-hidden="true" />}>
-                  {t("kreis.childrenSafeSpace")}
-                </NoticeBox>
                 {snapshot.children.length === 0 ? (
                   <p className="text-xs text-fg-muted">{t("kreis.childrenEmpty")}</p>
                 ) : (
@@ -1087,9 +1071,8 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                         <RealChildCard
                           key={child.childId}
                           child={child}
-                          chat={snapshot.safeSpaceChats[child.childId]}
                           onManage={() => onManageChildren(child.childId)}
-                          onOpenChat={onOpenGroupChat}
+                          onOpenChat={() => onOpenPersonChat(child.childId, child.displayName)}
                           shared={childShared[child.childId] && (
                             <SharedRoundSection
                               title={t("kreis.childShared", { name: child.displayName })}
@@ -1950,8 +1933,8 @@ function SharedRoundSection({
   );
 }
 
-/** Verknüpftes Kind (echt): Name + Geschützt; Direkt-Chat (Safe-Space) + Verwalten. */
-function RealChildCard({ child, chat, onManage, onOpenChat, shared, money, moments }: { child: CachedLinkedChild; chat?: PersistedChat; onManage: () => void; onOpenChat: (chat: PersistedChat) => void; shared?: ReactNode; money?: ReactNode; moments?: ReactNode }) {
+/** Verknüpftes Kind (echt): Name; Direkt-Chat (normaler 1:1-Chat) + Verwalten. */
+function RealChildCard({ child, onManage, onOpenChat, shared, money, moments }: { child: CachedLinkedChild; onManage: () => void; onOpenChat: () => void; shared?: ReactNode; money?: ReactNode; moments?: ReactNode }) {
   const { t } = useTranslation();
   return (
     <div className="rounded-2xl bg-surface-2 border border-line overflow-hidden">
@@ -1959,25 +1942,16 @@ function RealChildCard({ child, chat, onManage, onOpenChat, shared, money, momen
         <InitialBubble name={child.displayName} tone={toneForId(child.childId)} />
         <div className="flex-1 min-w-0">
           <span className="block text-sm font-bold text-fg truncate">{child.displayName}</span>
-          <span className="flex items-center gap-1 text-[11px] text-icon-green">
-            <ShieldCheck size={12} aria-hidden="true" /> {t("kreis.childProtected")}
-          </span>
         </div>
       </div>
       <div className="flex items-center border-t border-line">
         <button
           type="button"
-          onClick={() => chat && onOpenChat(chat)}
-          disabled={!chat}
+          onClick={onOpenChat}
           aria-label={t("kreis.childDirectChatAria", { name: child.displayName })}
-          className="flex-1 flex items-center justify-center gap-1.5 py-2.5 min-h-[44px] text-xs font-medium text-fg hover:bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40"
+          className="flex-1 flex items-center justify-center gap-1.5 py-2.5 min-h-[44px] text-xs font-medium text-fg hover:bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           <MessageCircle size={16} aria-hidden="true" /> {t("kreis.childDirectChat")}
-          {chat && chat.unreadCount > 0 && (
-            <span aria-hidden="true" className="min-w-[18px] h-[18px] px-1 flex items-center justify-center bg-accent text-accent-fg text-[10px] font-bold rounded-full">
-              {chat.unreadCount}
-            </span>
-          )}
         </button>
         <span className="w-px self-stretch bg-line" aria-hidden="true" />
         <button
@@ -1997,13 +1971,26 @@ function RealChildCard({ child, chat, onManage, onOpenChat, shared, money, momen
 }
 
 /** Verwalter-Zeile in der Kind-Sicht (Name über den kanonischen Resolver). */
-function GuardianRow({ deviceId }: { deviceId: string }) {
+function GuardianRow({ deviceId, onOpen }: { deviceId: string; onOpen?: () => void }) {
+  const { t } = useTranslation();
   const name = resolveSenderDisplayName(deviceId);
-  return (
-    <div className="flex items-center gap-3 py-2 min-h-[44px]">
+  const inner = (
+    <>
       <InitialBubble name={name} tone={toneForId(deviceId)} />
-      <span className="flex-1 min-w-0 text-sm font-medium text-fg truncate">{name}</span>
-    </div>
+      <span className="flex-1 min-w-0 text-sm font-medium text-fg truncate text-left">{name}</span>
+      {onOpen && <MessageCircle size={16} className="text-fg-muted shrink-0" aria-hidden="true" />}
+    </>
+  );
+  if (!onOpen) return <div className="flex items-center gap-3 py-2 min-h-[44px]">{inner}</div>;
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-label={t("kreis.childDirectChatAria", { name })}
+      className="w-full flex items-center gap-3 py-2 min-h-[44px] rounded-xl hover:bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+    >
+      {inner}
+    </button>
   );
 }
 

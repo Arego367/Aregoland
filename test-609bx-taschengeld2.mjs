@@ -62,7 +62,7 @@ function seedBase(childId, configuredBy, now) {
   await sleep(4000);
   await page.getByRole('button', { name: /^Kreis$/ }).first().click();
   await sleep(1200);
-  await page.getByRole('button', { name: /1 Kind · geschützt/ }).click();
+  await page.getByRole('button', { name: /1 Kind/ }).click();
   await sleep(600);
   const body = await page.textContent('body');
   log('Bargeld-Anfrage des Kindes sichtbar', body.includes('Möchte') && body.includes('2,50') ? 'PASS' : 'FAIL');
@@ -119,7 +119,7 @@ function seedBase(childId, configuredBy, now) {
   await sleep(4000);
   await page.getByRole('button', { name: /^Kreis$/ }).first().click();
   await sleep(1200);
-  await page.getByRole('button', { name: /Dein geschützter Bereich/ }).click();
+  await page.getByRole('button', { name: /Deine Familie/ }).click();
   await sleep(600);
   const body = await page.textContent('body');
   log('Kind: Quittungs-Frage mit Erhalten-Knopf', body.includes('bekommen?') ? 'PASS' : 'FAIL');

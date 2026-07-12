@@ -76,7 +76,7 @@ const browser = await chromium.launch();
   log('Familien-Moment NICHT in der Kreis-Karte', body1.includes('Mein Bild vom Ausflug') ? 'FAIL' : 'PASS');
   log('Kreis-Moment von Oma bleibt in der Familie-Karte', body1.includes('Kuchen ist fertig') ? 'PASS' : 'FAIL');
 
-  await page.getByRole('button', { name: /2 Kinder · geschützt/ }).click();
+  await page.getByRole('button', { name: /2 Kinder/ }).click();
   await sleep(600);
   const body2 = await page.textContent('body');
   log('Kind-Karte: „Momente von Emma" mit dem Moment', body2.includes('Momente von Emma') && body2.includes('Mein Bild vom Ausflug') ? 'PASS' : 'FAIL');
@@ -115,7 +115,7 @@ const browser = await chromium.launch();
   await sleep(1200);
   const body0 = await page.textContent('body');
   log('Kind: Geschwister-Moment NICHT in der Kreis-Karte', body0.includes('Schau mein Turnier') ? 'FAIL' : 'PASS');
-  await page.getByRole('button', { name: /Dein geschützter Bereich/ }).click();
+  await page.getByRole('button', { name: /Deine Familie/ }).click();
   await sleep(600);
   const body = await page.textContent('body');
   log('Kind: Familien-Momente-Bereich mit Runden-Hinweis', body.includes('Familien-Momente') && body.includes('deine Verwalter und Geschwister') ? 'PASS' : 'FAIL');

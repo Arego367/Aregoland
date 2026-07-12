@@ -16,8 +16,7 @@
  */
 import { registerSyncPot, syncUpsert } from "@/app/lib/sync-engine";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
-import { findSafeSpaceGroupId } from "@/app/lib/safe-space";
-import { loadGroupMembers } from "@/app/lib/menschen-group-members";
+import { getVerwalter, isChildAccount } from "@/app/auth/identity";
 
 const ROUND_KEY = "aregoland_family_round";
 const PENDING_PREFIX = "aregoland_family_round_pending_";
@@ -28,7 +27,7 @@ export const FAMILY_ROUND_EVENT = "aregoland-family-round-changed";
 export interface FamilyRound {
   /** Für welches Kind die Runde gilt (Kind-Kennung wie in der Verknüpfung). */
   childId: string;
-  /** Die Verwalter des Kindes (Nicht-Kind-Mitglieder seines Safe-Space-Spiegels). */
+  /** Die Verwalter des Kindes — autoritativ vom Kind selbst (getVerwalter). */
   guardianIds: string[];
   /** Die Geschwister: die übrigen verknüpften Kinder derselben Verwalter. */
   siblingIds: string[];
@@ -58,29 +57,32 @@ export function getFamilyRound(childId: string): FamilyRound | null {
 }
 
 /**
- * Verwalter-Seite: die Runde eines Kindes deterministisch aus dem lokalen
- * Stand — Verwalter = Nicht-Kind-Mitglieder des Safe-Space-Spiegels (deckt
- * den Mit-Verwalter, den ich nicht als Kontakt kennen muss) inkl. mir,
- * Geschwister = die übrigen verknüpften Kinder.
+ * Die Runde eines Kindes aus dem lokalen Stand — die beiden Fakten haben je
+ * EINE Autorität, die sie direkt kennt (kein Safe-Space-Spiegel mehr):
+ *
+ *  • KIND-Seite (ich BIN das Kind, `childId === myDeviceId`): ich kenne meine
+ *    Verwalter direkt (`getVerwalter`) und bin die Autorität darüber → sende
+ *    `guardianIds`. Meine Geschwister kenne ich lokal nicht → `siblingIds`
+ *    bleibt leer (die liefert ein Verwalter).
+ *  • VERWALTER-Seite (`childId` ist ein verknüpftes Kind): ich kenne die
+ *    Geschwister (die übrigen verknüpften Kinder) → sende `siblingIds`. Den
+ *    Mit-Verwalter kenne ich NICHT direkt → `guardianIds` trägt nur mich; die
+ *    volle Verwalter-Liste liefert das Kind über seine eigene Runde.
+ *
+ * Kind→Verwalter und Verwalter→Kind sind disjunkte Sende-Ziele, darum
+ * überschreiben sich die beiden Runden-Sorten beim Empfänger nie: ein
+ * Kind-Gerät bekommt nur Verwalter-Runden (`siblingIds` stabil), ein
+ * Verwalter-Gerät nur Kind-Runden (`guardianIds` stabil).
  */
 export function computeFamilyRoundFor(childId: string, myDeviceId: string): FamilyRound {
-  const guardians = new Set<string>([myDeviceId]);
-  const spaceGroupId = findSafeSpaceGroupId(childId);
-  if (spaceGroupId) {
-    for (const m of loadGroupMembers(spaceGroupId)) {
-      if (m.deviceId !== childId) guardians.add(m.deviceId);
-    }
+  const now = new Date().toISOString();
+  if (isChildAccount() && childId === myDeviceId) {
+    return { childId, guardianIds: getVerwalter(), siblingIds: [], sentBy: myDeviceId, updatedAt: now };
   }
   const siblings = loadLinkedChildren()
     .map((c) => c.childId)
     .filter((id) => id !== childId);
-  return {
-    childId,
-    guardianIds: Array.from(guardians),
-    siblingIds: siblings,
-    sentBy: myDeviceId,
-    updatedAt: new Date().toISOString(),
-  };
+  return { childId, guardianIds: [myDeviceId], siblingIds: siblings, sentBy: myDeviceId, updatedAt: now };
 }
 
 function isValidRoundShape(r: Partial<FamilyRound>): boolean {

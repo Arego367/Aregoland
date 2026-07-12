@@ -1,9 +1,11 @@
 // Smoke-Test für die Familien-Runde (src/app/lib/family-round.ts).
 //
-// Abgesichert:
-//   • computeFamilyRoundFor: Verwalter = ich + Nicht-Kind-Mitglieder des
-//     Safe-Space-Spiegels (Mit-Verwalter), Geschwister = übrige verknüpfte
-//     Kinder — deterministisch aus dem lokalen Stand.
+// Abgesichert (bidirektional, ohne Safe-Space-Spiegel):
+//   • computeFamilyRoundFor VERWALTER-Seite: guardianIds = nur ich (den
+//     Mit-Verwalter liefert das Kind selbst), siblingIds = übrige verknüpfte
+//     Kinder.
+//   • computeFamilyRoundFor KIND-Seite: guardianIds = meine Verwalter direkt
+//     (getVerwalter), siblingIds = leer (die liefert ein Verwalter).
 //   • applyIncomingFamilyRound: LWW über den Stempel, kaputte Formen verworfen.
 //   • Pending-Outbox: je Kind nur die neueste Runde.
 //
@@ -32,7 +34,6 @@ const {
   computeFamilyRoundFor, applyIncomingFamilyRound, getFamilyRound,
   addFamilyRoundPending, loadFamilyRoundPending, removeFamilyRoundPending,
 } = await import("../src/app/lib/family-round.ts");
-const { deriveSafeSpaceGroupId } = await import("../src/app/lib/safe-space.ts");
 
 let failures = 0;
 function check(name, cond) {
@@ -45,28 +46,26 @@ const CO = "AC-MAMA";
 const EMMA = "AC-EMMA";
 const MIA = "AC-MIA";
 
-// Verwalter-Stand: zwei Kinder + Safe-Space-Spiegel von Mia (mit Mit-Verwalterin Mama).
+// ── VERWALTER-Seite: zwei verknüpfte Kinder, kein Kind-Konto ────────────────
+localStorage.setItem("aregoland_identity", JSON.stringify({ deviceId: ME, displayName: "Papa" }));
 localStorage.setItem("aregoland_linked_children", JSON.stringify([
   { childId: EMMA, displayName: "Emma" },
   { childId: MIA, displayName: "Mia" },
 ]));
-const gidMia = await deriveSafeSpaceGroupId(MIA);
-localStorage.setItem("aregoland_group_meta", JSON.stringify({
-  [gidMia]: { id: gidMia, name: "Safe", createdAt: "x", system: { kind: "safe-space", childId: MIA } },
-}));
-localStorage.setItem("aregoland_group_members", JSON.stringify({
-  [gidMia]: [
-    { deviceId: MIA, displayName: "Mia", role: "owner" },
-    { deviceId: ME, displayName: "Papa", role: "member" },
-    { deviceId: CO, displayName: "Mama", role: "member" },
-  ],
-}));
 
-// 1) Deterministische Runde
+// 1) Verwalter-Runde: nur ich als Verwalter (Mit-Verwalter liefert das Kind), Geschwister = Emma.
 const round = computeFamilyRoundFor(MIA, ME);
-check("Verwalter: ich + Mit-Verwalterin aus dem Spiegel", round.guardianIds.includes(ME) && round.guardianIds.includes(CO) && !round.guardianIds.includes(MIA));
-check("Geschwister: die übrigen verknüpften Kinder", JSON.stringify(round.siblingIds) === JSON.stringify([EMMA]));
+check("Verwalter: guardianIds = nur ich", JSON.stringify(round.guardianIds) === JSON.stringify([ME]));
+check("Verwalter: Geschwister = die übrigen verknüpften Kinder", JSON.stringify(round.siblingIds) === JSON.stringify([EMMA]));
 check("Runde trägt Kind + Stempel", round.childId === MIA && typeof round.updatedAt === "string");
+
+// 1b) KIND-Seite: guardianIds = meine Verwalter direkt, siblingIds leer.
+localStorage.setItem("aregoland_identity", JSON.stringify({ deviceId: MIA, displayName: "Mia", is_child: true, guardians: [ME, CO] }));
+const childRound = computeFamilyRoundFor(MIA, MIA);
+check("Kind: guardianIds = meine Verwalter (getVerwalter)", childRound.guardianIds.includes(ME) && childRound.guardianIds.includes(CO) && !childRound.guardianIds.includes(MIA));
+check("Kind: siblingIds leer (die liefert ein Verwalter)", childRound.siblingIds.length === 0);
+// Zurück auf Verwalter-Konto für die Empfangs-/Pending-Checks.
+localStorage.setItem("aregoland_identity", JSON.stringify({ deviceId: ME, displayName: "Papa" }));
 
 // 2) Empfang: LWW + Validierung
 check("Runde wird übernommen", applyIncomingFamilyRound(round) === true && getFamilyRound(MIA) !== null);

@@ -16,7 +16,7 @@ import {
   loadGroupMembers, loadGroupMeta, saveGroupMeta, addGroupMember, removeGroupMember,
   type GroupMember,
 } from "@/app/lib/menschen-group-members";
-import { loadIdentity, getSigningKey } from "@/app/auth/identity";
+import { loadIdentity, getSigningKey, getVerwalter, isChildAccount } from "@/app/auth/identity";
 import { saveContact, loadContacts, updateContactDisplayName } from "@/app/auth/contacts";
 import { isDeviceId } from "@/app/auth/crypto";
 import {
@@ -80,8 +80,8 @@ import { isSenderAccountBound } from "@/app/lib/task-invitations";
 import { isMemberOfAnyGroup } from "@/app/lib/menschen-group-members";
 import { applyIncomingGroupCallKey } from "@/app/lib/group-call";
 import { applyIncomingPocketMoneyConfig, applyPocketMoneyEntryFromPeer, applyPocketMoneyRequestFromPeer, loadPocketMoneyPending, removePocketMoneyPending } from "@/app/lib/pocket-money";
-import { findSafeSpaceGroupId } from "@/app/lib/safe-space";
-import { applyIncomingFamilyRound, loadFamilyRoundPending, removeFamilyRoundPending } from "@/app/lib/family-round";
+import { isMyChild } from "@/app/lib/guardian-children";
+import { applyIncomingFamilyRound, getFamilyRound, loadFamilyRoundPending, removeFamilyRoundPending } from "@/app/lib/family-round";
 import { isChatMuted } from "@/app/lib/chat-mute";
 import { loadUnknownPolicy } from "@/app/lib/menschen-unknown";
 import { logDiag, shortId } from "@/app/lib/diagnostics";
@@ -1181,24 +1181,27 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       applyIncomingGroupCallKey(msg);
     });
 
-    // Taschengeld-Einstellung (11.14): nur ein VERWALTER des Kindes darf sie
-    // setzen. Autoritäts-Runde ist der Safe-Space-Spiegel des Kindes (11.11):
-    // der Absender muss konto-gebunden zum Transport-Peer gehören UND als
-    // Nicht-Kind-Mitglied im Safe-Space-Raum des Kindes stehen (deckt den
-    // Mit-Verwalter, den ich selbst nicht als Kontakt kennen muss).
-    // Gemeinsame Autoritäts-Prüfung aller Taschengeld-Pakete: Absender muss
-    // konto-gebunden zum Transport-Peer gehören und in der Safe-Space-Runde
-    // des Kindes stehen. Rückgabe: ist der Absender das KIND (Konto-weit,
-    // auch von einem Zweitgerät), Verwalter oder unberechtigt (null)?
+    // Gemeinsame Autoritäts-Prüfung aller Taschengeld-/Familien-Runden-Pakete
+    // (11.14/11.15). Der Absender muss konto-gebunden zum Transport-Peer sein;
+    // seine Rolle ergibt sich aus den DIREKTEN Verknüpfungs-Daten (kein
+    // Safe-Space-Spiegel mehr):
+    //  - KIND: der Absender ist konto-weit das Kind selbst.
+    //  - VERWALTER: der Absender steht in der Verwalter-Liste des Kindes. Die
+    //    kenne ich direkt, wenn ich das Kind bin (getVerwalter); als Verwalter
+    //    liefert sie das Kind selbst über seine Runde (family_round.guardianIds,
+    //    autoritativ vom Kind gesendet — deckt den Mit-Verwalter).
+    // Rückgabe: KIND, Verwalter oder unberechtigt (null).
     const pocketMoneySenderRole = (roomId: string, senderDeviceId: string, childId: string): 'child' | 'guardian' | null => {
       const me = loadIdentity();
       if (!me) return null;
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
       if (!peerId || !isSenderAccountBound(senderDeviceId, peerId)) return null;
-      const spaceGroupId = findSafeSpaceGroupId(childId);
-      if (!spaceGroupId) return null;
-      if (!loadGroupMembers(spaceGroupId).some((m) => m.deviceId === senderDeviceId)) return null;
-      return senderDeviceId === childId || isSenderAccountBound(childId, senderDeviceId) ? 'child' : 'guardian';
+      if (senderDeviceId === childId || isSenderAccountBound(childId, senderDeviceId)) return 'child';
+      const guardianIds = isChildAccount() && childId === me.deviceId
+        ? getVerwalter()
+        : (getFamilyRound(childId)?.guardianIds ?? []);
+      if (guardianIds.some((g) => g === senderDeviceId || isSenderAccountBound(g, senderDeviceId))) return 'guardian';
+      return null;
     };
     manager.onPocketMoneyConfig((roomId, msg) => {
       if (!msg?.config) return;
@@ -1219,12 +1222,27 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       applyPocketMoneyRequestFromPeer(msg.request, role === 'child');
     });
 
-    // Familien-Runde (11.15): nur ein VERWALTER des Kindes teilt sie mit —
-    // gleiche Autoritäts-Prüfung wie beim Taschengeld.
+    // Familien-Runde (11.15): kommt aus BEIDEN Richtungen und trägt je Seite,
+    // was nur sie weiß — das KIND sendet seine Verwalter-Liste an die Verwalter
+    // (guardianIds, autoritativ), ein VERWALTER sendet die Geschwister ans Kind
+    // (siblingIds). Autorität je Richtung (Absender konto-gebunden zum Peer):
+    //  - Absender = das Kind (isMyChild): ich muss ein Verwalter dieses Kindes
+    //    sein → seine guardianIds übernehmen.
+    //  - Absender = ein Verwalter: es muss MEINE eigene Runde sein und der
+    //    Absender einer meiner Verwalter → seine siblingIds übernehmen.
     manager.onFamilyRound((roomId, msg) => {
       if (!msg?.round) return;
-      const role = pocketMoneySenderRole(roomId, msg.senderDeviceId, msg.round.childId);
-      if (role !== 'guardian') return;
+      const me = loadIdentity();
+      if (!me) return;
+      const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
+      if (!peerId || !isSenderAccountBound(msg.senderDeviceId, peerId)) return;
+      const childId = msg.round.childId;
+      if (msg.senderDeviceId === childId || isSenderAccountBound(childId, msg.senderDeviceId)) {
+        if (!isMyChild(childId)) return;
+      } else {
+        if (childId !== me.deviceId) return;
+        if (!getVerwalter().some((g) => g === msg.senderDeviceId || isSenderAccountBound(g, msg.senderDeviceId))) return;
+      }
       applyIncomingFamilyRound(msg.round);
     });
 
