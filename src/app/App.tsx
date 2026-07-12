@@ -143,7 +143,7 @@ import { migratePendingRequestsOnce } from "@/app/lib/menschen-unknown";
 import { flushPendingContactRevokes, hasPendingContactRevokes } from "@/app/lib/call-permits";
 import { flushGuardianDeliveries, hasGuardianDeliveries } from "@/app/lib/guardian-delivery-outbox";
 import { P2PManager, type P2PStatus, type CallSignal } from "@/app/lib/p2p-manager";
-import { sendMessageWakeup, sendCallRejectPush, sendCallAcceptPush } from "@/app/lib/signal/push-wakeup";
+import { sendMessageWakeup, sendCallRejectPush, sendCallAcceptPush, sendCallPush, sendCallCancelPush } from "@/app/lib/signal/push-wakeup";
 import { defaultRejectTemplate } from "@/app/lib/reject-templates";
 
 import { buildGroupRecipients, resolveContactRequestName, getPeerIdFromRoomId, resolveSenderDisplayName } from "@/app/lib/app-helpers";
@@ -1365,6 +1365,8 @@ export default function App() {
   /** Vom Initiator geklingelte Geräte — für das cancel an Nie-Beigetretene. */
   const groupCallRungRef = useRef<string[]>([]);
   const groupCallJoinedRef = useRef<Set<string>>(new Set());
+  /** Geräte, deren native Klingel-Benachrichtigung schon weggeräumt wurde. */
+  const groupCallCancelledRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     const mgr = new SpaceCallManager({
@@ -1379,10 +1381,17 @@ export default function App() {
           const me = loadIdentity();
           if (me && groupCallRungRef.current.length > 0) {
             const joined = groupCallJoinedRef.current;
+            const signingKey = getSigningKey(me);
             for (const target of groupCallRungRef.current) {
               if (joined.has(target)) continue;
               const rid = deriveRoomId(me.deviceId, target);
               void manager.sendGroupCallCancel(rid, { _t: "group_call_cancel", callSpaceId, senderDeviceId: me.deviceId });
+              // Auch die NATIVE Klingel-Benachrichtigung wegräumen (wie 1:1) —
+              // sonst klingelt ein gesperrtes Gerät endlos weiter.
+              if (!groupCallCancelledRef.current.has(target)) {
+                groupCallCancelledRef.current.add(target);
+                void sendCallCancelPush(me.deviceId, signingKey, target, rid, me.publicKeyJwk);
+              }
             }
           }
           cleanupGroupCallKeys(callSpaceId);
@@ -1390,6 +1399,7 @@ export default function App() {
         groupCallSpaceIdRef.current = null;
         groupCallRungRef.current = [];
         groupCallJoinedRef.current = new Set();
+        groupCallCancelledRef.current = new Set();
         setGroupCallParticipants([]);
         setGroupCallLocalStream(null);
         setGroupCallLocalScreenStream(null);
@@ -1400,6 +1410,23 @@ export default function App() {
       onParticipantsChange: (parts) => {
         setGroupCallParticipants(parts);
         for (const part of parts) groupCallJoinedRef.current.add(part.deviceId);
+        // Nimmt ein Gerät einer Person an, verstummen die nativen Klingel-
+        // Benachrichtigungen ihrer ANDEREN Geräte (analog 1:1-Fan-out; das
+        // In-App-Banner der Geschwister stoppt schon über call_handled).
+        const me = loadIdentity();
+        if (!me || groupCallRungRef.current.length === 0) return;
+        const signingKey = getSigningKey(me);
+        const index = buildPersonIndex();
+        for (const part of parts) {
+          if (part.deviceId === me.deviceId) continue;
+          for (const dev of index.devicesOf(part.deviceId)) {
+            const sib = dev.deviceId;
+            if (sib === part.deviceId || !groupCallRungRef.current.includes(sib)) continue;
+            if (groupCallCancelledRef.current.has(sib)) continue;
+            groupCallCancelledRef.current.add(sib);
+            void sendCallCancelPush(me.deviceId, signingKey, sib, deriveRoomId(me.deviceId, sib), me.publicKeyJwk);
+          }
+        }
       },
       onLocalStream: setGroupCallLocalStream,
       onError: (err) => { showAppToast({ text: err, type: "warning" }); },
@@ -1464,7 +1491,11 @@ export default function App() {
     setGroupCallMediaType(args.mediaType);
     const e2ee = buildGroupCallE2EE(args.callSpaceId, me.deviceId, sendGroupCallKeyWithRetry);
     const allow = Array.from(new Set([...args.memberDeviceIds, me.deviceId]));
-    await mgr.join(args.callSpaceId, me.deviceId, args.mediaType, e2ee, groupCallAuthProvider(), { allowedDeviceIds: allow });
+    // Join nur ANSTOSSEN, nicht auswarten: das Klingeln (Ring + System-Push)
+    // soll sofort losgehen, nicht erst nach Signaling-Handshake. Scheitert der
+    // Join (Mikro verweigert, Netz), räumt der idle-Pfad die schon
+    // angeklingelten Geräte über cancel + cancel-Push automatisch ab.
+    void mgr.join(args.callSpaceId, me.deviceId, args.mediaType, e2ee, groupCallAuthProvider(), { allowedDeviceIds: allow });
     return true;
   }, [identity, groupCallAuthProvider, sendGroupCallKeyWithRetry]);
 
@@ -1514,6 +1545,11 @@ export default function App() {
     for (const target of Array.from(targets)) {
       const rid = deriveRoomId(me.deviceId, target);
       manager.connect(rid);
+      // Nativer System-Klingelton (wie 1:1): der Anruf-Push klingelt auch ein
+      // gesperrtes/geschlossenes Gerät; die Annahme dort wird über den
+      // 84b-Puffer angewandt, sobald der P2P-Ring das Banner gesetzt hat
+      // (gleicher Pair-Room). Zusätzlich der inhaltslose Weck-Ruf fürs Web.
+      void sendCallPush(me.deviceId, signingKey, target, rid, me.publicKeyJwk, args.mediaType);
       void sendMessageWakeup(me.deviceId, signingKey, target);
       let attempts = 0;
       const tryRing = () => {
@@ -1526,6 +1562,21 @@ export default function App() {
       };
       tryRing();
     }
+    // Ring-Fenster-Ende: nach 35 s (Banner-Selbstauslauf + Puffer) die nativen
+    // Klingel-Benachrichtigungen aller Nie-Beigetretenen wegräumen — der Call
+    // läuft weiter, aber niemand soll endlos klingeln.
+    setTimeout(() => {
+      if (groupCallSpaceIdRef.current !== callSpaceId) return;
+      const meNow = loadIdentity();
+      if (!meNow) return;
+      const keyNow = getSigningKey(meNow);
+      for (const target of Array.from(targets)) {
+        if (groupCallJoinedRef.current.has(target)) continue;
+        if (groupCallCancelledRef.current.has(target)) continue;
+        groupCallCancelledRef.current.add(target);
+        void sendCallCancelPush(meNow.deviceId, keyNow, target, deriveRoomId(meNow.deviceId, target), meNow.publicKeyJwk);
+      }
+    }, 35_000);
   }, [identity, manager, beginGroupCall]);
 
   // 11.11 Safe-Space-Räume: je Kind-Beziehung eine System-Gruppe ableiten
