@@ -51,7 +51,7 @@ import {
   type PocketMoneyConfig, type PocketMoneyRhythm, type PocketMoneyEntry, type PocketMoneyRequest,
 } from "@/app/lib/pocket-money";
 import { getFamilyRound, FAMILY_ROUND_EVENT } from "@/app/lib/family-round";
-import { familyAudienceMemberIds, groupsForMember, FAMILY_GROUP_EVENT } from "@/app/lib/family-group";
+import { FAMILY_GROUP_EVENT } from "@/app/lib/family-group";
 import { materializeFamilyGroups, isFamilyGroup } from "@/app/lib/family-group-materialize";
 import {
   GROUP_AREAS_EVENT,
@@ -520,73 +520,11 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     };
   }, [snapshot]);
 
-  // Kind-Sicht: die gemeinsamen Inhalte mit den eigenen Verwaltern.
-  const guardianShared = useMemo(() => {
-    if (!snapshot.isChild || snapshot.guardians.length === 0) return null;
-    const devices = new Set(snapshot.guardians.flatMap((gid) => devicesOfPerson(gid)));
-    return buildRoundContent(devices);
-  }, [snapshot, buildRoundContent, devicesOfPerson]);
-  const guardianDeviceIds = useMemo(
-    () => (snapshot.isChild ? snapshot.guardians.flatMap((gid) => devicesOfPerson(gid)) : []),
-    [snapshot, devicesOfPerson],
-  );
-
-  // Familien-Momente (11.15): das Publikum eines Kind-Moments ist die
-  // Mitgliedschaft seiner Familien-GRUPPE(N) — explizit, nicht mehr aus
-  // Verwalter+Geschwister abgeleitet. Ein Kind kann in mehreren Gruppen sein
-  // (getrennte Verwalter je eine); sein Moment geht an ALLE, getrennte Gruppen
-  // sehen sich nichts. Ob ein Moment ein Familien-Moment IST, sagt seine
-  // `family`-Fahne (vom Kind beim Verfassen gesetzt) — so muss kein Empfänger
-  // das aus mehreren Gruppen vereinigte Publikum kennen, um zu klassifizieren.
-
-  // Kind-Sicht: Familien-Momente werden pro Gruppe GETRENNT zugestellt — getrennte
-  // Gruppen sollen sich weder über die Empfängerliste noch über Reaktionen sehen.
-  // Je Gruppe eine Zustellung mit `recipients` = genau diese Gruppe (das Kind ist
-  // die einzige Brücke). KEIN Verwalter-Fallback: gehört das Kind (noch) zu KEINER
-  // Familie (frisch verknüpft, noch nicht zugeordnet, oder aus der letzten Familie
-  // entfernt), hat der Moment kein Publikum — sonst bekäme z.B. ein gerade
-  // entfernter Verwalter weiter Momente. Das Publikum ist AUSSCHLIESSLICH die
-  // Familien-Mitgliedschaft.
-  const familyMomentDeliveries = useMemo(() => {
-    const out: { persons: AvatarPerson[]; deviceIds: string[] }[] = [];
-    if (!identity || !snapshot.isChild) return out;
-    const me = identity.deviceId;
-    const toDelivery = (memberIds: string[]) => {
-      const persons = memberIds
-        .filter((id) => id !== me)
-        .map((id) => {
-          const resolved = resolveSenderDisplayName(id);
-          return { id, name: resolved !== id ? resolved : t("kreis.familyMemberFallback") };
-        });
-      const devices = new Set<string>();
-      for (const id of memberIds) for (const d of devicesOfPerson(id)) devices.add(d);
-      devices.delete(me);
-      return { persons, deviceIds: Array.from(devices) };
-    };
-    for (const g of groupsForMember(me)) out.push(toDelivery(g.members.map((m) => m.deviceId)));
-    return out;
-  }, [snapshot, identity, devicesOfPerson, t]);
-
-
-  // Kind: alle Familien-Momente (die eigenen + die empfangenen der Runde). Ein
-  // Kind hält einen Familien-Moment nur, wenn es zu dessen Publikum gehört, darum
-  // genügt die Fahne.
-  const familyMoments = useMemo(() => {
-    if (!snapshot.isChild || !identity) return [];
-    return snapshot.moments.filter((m) => m.family === true);
-  }, [snapshot, identity]);
-
-  // Kind: die Publikums-PERSONEN fürs Compose (Empfänger-Anzeige + eigene Kopie-
-  // recipients) — AUSSCHLIESSLICH die Mitglieder aller eigenen Familien-Gruppen
-  // (Verwalter + Geschwister), ohne mich. Kein Verwalter-Fallback: ohne Familie
-  // kein Publikum (konsistent mit `familyMomentDeliveries`).
-  const familyAudiencePersons = useMemo(() => {
-    if (!snapshot.isChild || !identity) return [] as AvatarPerson[];
-    return familyAudienceMemberIds(identity.deviceId).map((id) => {
-      const resolved = resolveSenderDisplayName(id);
-      return { id, name: resolved !== id ? resolved : t("kreis.familyMemberFallback") };
-    });
-  }, [snapshot, identity, t]);
+  // Familien-Momente (11.15): das Publikum eines Familien-Moments ist die
+  // Mitglieder-Runde der Familien-GRUPPE — explizit gepflegt. Klassifizierung
+  // liest die `family`-Fahne bzw. die Gruppen-Zugehörigkeit; Anzeige + Compose
+  // laufen jetzt über die Familien-Gruppen-KARTE (materialisiert, siehe oben),
+  // nicht mehr über einen eigenen Kind-Silo.
 
 
   // ── R5: Extras pro selbst-erstellter Gruppe (Aras 609cx: Kreis = Social-Ecke
@@ -664,6 +602,18 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   const [groupOpen, setGroupOpen] = useState<Record<string, boolean>>({});
   const [composeGroup, setComposeGroup] = useState<PersistedChat | null>(null);
   const [areaManagerGroup, setAreaManagerGroup] = useState<PersistedChat | null>(null);
+  // „Mitglied zuweisen" (609dv): beim Anlegen eines Termins/einer Aufgabe/Liste in
+  // einer Gruppe wählt der Nutzer die Mitglieder (Default = alle, abwählbar). Die
+  // Auswahl wird zu Geräte-Ids expandiert und als Eingeladene übergeben.
+  const [assignTarget, setAssignTarget] = useState<{ chat: PersistedChat; kind: "event" | "task" | "list" } | null>(null);
+  const confirmAssign = (memberIds: string[]) => {
+    if (!assignTarget) return;
+    const devices = Array.from(new Set(memberIds.flatMap((id) => devicesOfPerson(id))));
+    if (assignTarget.kind === "event") onCreateCircleEvent(devices);
+    else if (assignTarget.kind === "task") onCreateCircleTask(devices);
+    else onCreateCircleList(devices);
+    setAssignTarget(null);
+  };
   const [composePinboard, setComposePinboard] = useState<PersistedChat | null>(null);
   const [composeBring, setComposeBring] = useState<PersistedChat | null>(null);
   const [composePoll, setComposePoll] = useState<PersistedChat | null>(null);
@@ -681,8 +631,6 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
 
   // Momente: Vollansicht + Compose-Sheet.
   const [momentView, setMomentView] = useState<Moment | null>(null);
-  // Familien-Momente (11.15): Compose in der Kind-Sicht — feste Runde.
-  const [composeFamily, setComposeFamily] = useState(false);
   const ownDeviceIds = useMemo(() => {
     const ids = new Set(getAccountRoster().map((d) => d.deviceId));
     if (identity) ids.add(identity.deviceId);
@@ -806,7 +754,6 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           {allGroups.length > 0 ? (
             <div className="space-y-2">
               {allGroups.map((chat) => {
-                const memberDevices = Array.from(groupSharedDevicesById[chat.id] ?? new Set<string>());
                 const gMoments = groupMomentsById[chat.id] ?? [];
                 const content = groupSharedById[chat.id] ?? { events: { items: [], more: 0 }, tasks: { items: [], more: 0 }, lists: { items: [], more: 0 }, total: 0 };
                 // Ein Bereich ist "aktiv", wenn dort etwas liegt — dann blendet
@@ -821,6 +768,18 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   polls: pollCount(chat.id) > 0,
                   costs: costCount(chat.id) > 0,
                 };
+                // Familien-Karte: Kern-Bereiche standardmäßig sichtbar (Momente +
+                // gemeinsame Runde), damit die Familie ohne „Bereiche verwalten" reich
+                // ist (ersetzt den früheren pro-Kind-Silo) UND ein kind-gesperrtes Kind
+                // seinen ersten Familien-Moment teilen kann — sonst wäre der Momente-
+                // Bereich leer/unsichtbar und die Teilen-Aktion unerreichbar. Rein lokal
+                // (kein synced Config-Schreiben); persönliches Ausblenden sticht weiter.
+                if (isFamilyGroup(chat.id)) {
+                  activity.moments = true;
+                  activity.events = true;
+                  activity.tasks = true;
+                  activity.lists = true;
+                }
                 const memberDevicesWithMe = Array.from(groupMemberDevicesById[chat.id] ?? new Set<string>());
                 const removePinboard = (id: string) => announcePinboardEntry(removeOwnPinboardEntry(id), memberDevicesWithMe);
                 const announceBring = (list: BringList | null) => announceBringList(list, memberDevicesWithMe);
@@ -837,7 +796,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                         rows={content.events.items.map((item) => <CircleEventRow key={item.key} item={item} onOpen={onOpenCalendar} />)}
                         moreCount={content.events.more} onOpenMore={onOpenCalendar}
                         addLabel={t("kreis.childAddEventShort")} addAria={t("kreis.groupAddEventAria", { name: chat.name })}
-                        onAdd={() => onCreateCircleEvent(memberDevices)} onHide={() => hideArea("events")} groupName={chat.name} />,
+                        onAdd={() => setAssignTarget({ chat, kind: "event" })} onHide={() => hideArea("events")} groupName={chat.name} />,
                     );
                   } else if (area === "tasks") {
                     sections.push(
@@ -845,7 +804,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                         rows={content.tasks.items.map((item) => <CircleTaskRow key={item.key} item={item} onOpen={onOpenCalendar} />)}
                         moreCount={content.tasks.more} onOpenMore={onOpenCalendar}
                         addLabel={t("kreis.childAddTaskShort")} addAria={t("kreis.groupAddTaskAria", { name: chat.name })}
-                        onAdd={() => onCreateCircleTask(memberDevices)} onHide={() => hideArea("tasks")} groupName={chat.name} />,
+                        onAdd={() => setAssignTarget({ chat, kind: "task" })} onHide={() => hideArea("tasks")} groupName={chat.name} />,
                     );
                   } else if (area === "lists") {
                     sections.push(
@@ -853,12 +812,16 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                         rows={content.lists.items.map((l) => <CircleListRow key={l.id} list={l} onOpen={onOpenCalendar} />)}
                         moreCount={content.lists.more} onOpenMore={onOpenCalendar}
                         addLabel={t("kreis.childAddListShort")} addAria={t("kreis.groupAddListAria", { name: chat.name })}
-                        onAdd={() => onCreateCircleList(memberDevices)} onHide={() => hideArea("lists")} groupName={chat.name} />,
+                        onAdd={() => setAssignTarget({ chat, kind: "list" })} onHide={() => hideArea("lists")} groupName={chat.name} />,
                     );
                   } else if (area === "moments") {
                     sections.push(
                       <GroupMomentsSection key="moments" moments={gMoments} likesBlocked={snapshot.likesBlocked}
-                        onOpenMoment={(m) => setMomentView(m)} canShare={canCreateGroup} onShare={() => setComposeGroup(chat)}
+                        onOpenMoment={(m) => setMomentView(m)}
+                        /* Familien-Karte: Teilen auch bei aktiver Kind-Sperre erlaubt — die
+                           Familie ist die strengste mögliche Runde (Übernahme aus dem früheren
+                           composeFamily). Sonst nur, wenn Gruppen erlaubt sind. */
+                        canShare={canCreateGroup || isFamilyGroup(chat.id)} onShare={() => setComposeGroup(chat)}
                         onHide={() => hideArea("moments")} groupName={chat.name} />,
                     );
                   } else if (area === "pinboard") {
@@ -942,23 +905,9 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                     Seit 609cm die Settings-„Familie"-Zeile entfiel, war dies für
                     ein Kind sonst nicht mehr erreichbar (Support #84). */}
                 <DashedAddButton onClick={onLinkGuardian} label={t("kreis.linkGuardian")} />
-                {guardianShared && (
-                  <div className="rounded-2xl bg-surface-2 border border-line overflow-hidden">
-                    <SharedRoundSection
-                      title={t("kreis.childSharedOwn")}
-                      content={guardianShared}
-                      emptyText={t("kreis.childSharedEmptyOwn")}
-                      addEventLabel={t("kreis.childProposeEvent")}
-                      addEventAria={t("kreis.childProposeEventAria")}
-                      addTaskAria={t("kreis.childAddTaskOwnAria")}
-                      addListAria={t("kreis.childAddListOwnAria")}
-                      onOpenCalendar={onOpenCalendar}
-                      onAddEvent={() => onCreateCircleEvent(guardianDeviceIds)}
-                      onAddTask={() => onCreateCircleTask(guardianDeviceIds)}
-                      onAddList={() => onCreateCircleList(guardianDeviceIds)}
-                    />
-                  </div>
-                )}
+                {/* Gemeinsame Runde + Familien-Momente laufen jetzt über die Familien-
+                    Gruppe oben (757l Teil 2) — der frühere pro-Kind-Teilen-Silo fiel weg. */}
+                <p className="text-xs text-fg-muted">{t("kreis.childFamilyHint")}</p>
                 {identity && (
                   <div className="rounded-2xl bg-surface-2 border border-line overflow-hidden">
                     <PocketMoneySection
@@ -970,24 +919,6 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                       onResolveRequest={handleResolveRequest}
                       onConfirmReceived={handleConfirmReceived}
                     />
-                  </div>
-                )}
-                {identity && (
-                  <div className="rounded-2xl bg-surface-2 border border-line overflow-hidden px-3 py-2.5 space-y-1.5">
-                    <h4 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-fg-muted">
-                      <Heart size={13} aria-hidden="true" /> {t("kreis.familyMomentsChild")}
-                    </h4>
-                    <p className="text-xs text-fg-muted">{t("kreis.familyMomentsRoundHint")}</p>
-                    {familyMoments.length === 0 ? (
-                      <p className="text-xs text-fg-muted">{t("kreis.familyMomentsEmptyChild")}</p>
-                    ) : (
-                      <div className="grid grid-cols-2 gap-2">
-                        {familyMoments.slice(0, 4).map((moment) => (
-                          <MomentTile key={moment.id} moment={moment} likesBlocked={snapshot.likesBlocked} onOpen={() => setMomentView(moment)} />
-                        ))}
-                      </div>
-                    )}
-                    <DashedAddButton onClick={() => setComposeFamily(true)} label={t("kreis.familyMomentsShare")} />
                   </div>
                 )}
               </div>
@@ -1127,45 +1058,6 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       </AdaptiveSheet>
 
 
-      {/* Familien-Momente teilen (11.15): Publikum = die Mitglieder der eigenen
-          Familien-Gruppe(n), keine Auswahl/Abwahl — bewusst auch bei aktiver
-          Kind-Sperre erlaubt, die Familie ist die strengste mögliche Runde. */}
-      {identity && composeFamily && (
-        <MomentComposeSheet
-          circleLabel={t("kreis.familyMomentsChild")}
-          members={familyAudiencePersons}
-          onClose={() => setComposeFamily(false)}
-          onShare={(text, photo, video) => {
-            // Eigene Kopie trägt das ganze Publikum (das Kind ist die Brücke seiner
-            // Gruppen). Der Versand läuft aber pro Gruppe getrennt — jede Zustellung
-            // trägt nur die Empfänger DIESER Gruppe, damit getrennte Gruppen sich
-            // über die Empfängerliste/Reaktionen nicht sehen.
-            const moment = addOwnMoment({
-              authorDeviceId: identity.deviceId,
-              authorName: identity.displayName,
-              text,
-              photo,
-              video,
-              recipients: familyAudiencePersons.map((m) => ({ deviceId: m.id, name: m.name })),
-              family: true,
-            });
-            for (const delivery of familyMomentDeliveries) {
-              if (delivery.deviceIds.length === 0) continue;
-              const scoped = {
-                ...moment,
-                recipients: delivery.persons.map((m) => ({ deviceId: m.id, name: m.name })),
-              };
-              window.dispatchEvent(
-                new CustomEvent("aregoland-send-moment", {
-                  detail: { moment: scoped, recipientDeviceIds: delivery.deviceIds },
-                }),
-              );
-            }
-            setComposeFamily(false);
-          }}
-        />
-      )}
-
       {/* Moment in einer Gruppe teilen (R5): Empfänger = genau die Mitglieder
           dieser Gruppe (Personen als recipients, ihre Geräte als Fanout-Ziele).
           Gleiche Momente-Mechanik wie Familien-Momente, nur die Runde ist die
@@ -1212,6 +1104,14 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           }}
         />
       )}
+      {/* „Mitglied zuweisen" (609dv): Auswahl der Empfänger beim Anlegen. */}
+      <AssignMembersSheet
+        key={assignTarget ? assignTarget.chat.id + assignTarget.kind : "none"}
+        target={assignTarget}
+        members={assignTarget ? (groupMemberPersonsById[assignTarget.chat.id] ?? []) : []}
+        onClose={() => setAssignTarget(null)}
+        onConfirm={confirmAssign}
+      />
       {identity && areaManagerGroup && (
         <GroupAreaManagerSheet
           group={areaManagerGroup}
@@ -1654,109 +1554,6 @@ function PocketMoneyLedgerSheet({
   );
 }
 
-/**
- * Safe-Space-Bereich „Gemeinsam" (11.13): Termine/Aufgaben/Listen einer festen
- * Runde (Kind ↔ Verwalter) kompakt in der Kind-Karte bzw. der Kind-Sicht —
- * bestehende Zeilen-Bausteine, dazu drei Anlege-Aktionen im gestrichelten
- * Anlege-Muster (beim Kind wird aus „Termin" der Verwalter-Vorschlag).
- */
-function SharedRoundSection({
-  title,
-  content,
-  proposals,
-  emptyText,
-  addEventLabel,
-  addEventAria,
-  addTaskAria,
-  addListAria,
-  onOpenCalendar,
-  onAddEvent,
-  onAddTask,
-  onAddList,
-}: {
-  title: string;
-  content: { events: { items: CircleEventItem[]; more: number }; tasks: { items: CircleTaskItem[]; more: number }; lists: { items: TaskList[]; more: number }; total: number };
-  proposals?: number;
-  emptyText: string;
-  addEventLabel: string;
-  addEventAria: string;
-  addTaskAria: string;
-  addListAria: string;
-  onOpenCalendar: () => void;
-  onAddEvent: () => void;
-  onAddTask: () => void;
-  onAddList: () => void;
-}) {
-  const { t } = useTranslation();
-  const moreTotal = content.events.more + content.tasks.more + content.lists.more;
-  return (
-    <div className="border-t border-line px-3 py-2.5 space-y-1.5">
-      <h4 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-fg-muted">
-        <CalendarDays size={13} aria-hidden="true" /> {title}
-      </h4>
-      {proposals !== undefined && proposals > 0 && (
-        <button
-          type="button"
-          onClick={onOpenCalendar}
-          className="w-full flex items-center gap-2 px-2.5 py-2 min-h-[44px] rounded-xl bg-accent-soft text-accent text-xs font-semibold text-start hover:bg-accent/20 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-        >
-          <CalendarDays size={14} aria-hidden="true" />
-          {t("kreis.childProposalsPending", { count: proposals })}
-        </button>
-      )}
-      {content.total === 0 ? (
-        <p className="text-xs text-fg-muted">{emptyText}</p>
-      ) : (
-        <div className="space-y-1">
-          {content.events.items.map((item) => (
-            <CircleEventRow key={item.key} item={item} onOpen={onOpenCalendar} />
-          ))}
-          {content.tasks.items.map((item) => (
-            <CircleTaskRow key={item.key} item={item} onOpen={onOpenCalendar} />
-          ))}
-          {content.lists.items.map((l) => (
-            <CircleListRow key={l.id} list={l} onOpen={onOpenCalendar} />
-          ))}
-          {moreTotal > 0 && (
-            <button
-              type="button"
-              onClick={onOpenCalendar}
-              className="w-full py-2 min-h-[44px] text-xs font-semibold text-accent text-start rounded-lg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-            >
-              {t("kreis.childSharedMore", { count: moreTotal })}
-            </button>
-          )}
-        </div>
-      )}
-      <div className="flex gap-1.5">
-        <button
-          type="button"
-          onClick={onAddEvent}
-          aria-label={addEventAria}
-          className="flex-1 min-h-[44px] px-2 rounded-xl border border-dashed border-line text-xs font-medium text-fg-muted hover:text-fg hover:bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-        >
-          + {addEventLabel}
-        </button>
-        <button
-          type="button"
-          onClick={onAddTask}
-          aria-label={addTaskAria}
-          className="flex-1 min-h-[44px] px-2 rounded-xl border border-dashed border-line text-xs font-medium text-fg-muted hover:text-fg hover:bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-        >
-          + {t("kreis.childAddTaskShort")}
-        </button>
-        <button
-          type="button"
-          onClick={onAddList}
-          aria-label={addListAria}
-          className="flex-1 min-h-[44px] px-2 rounded-xl border border-dashed border-line text-xs font-medium text-fg-muted hover:text-fg hover:bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-        >
-          + {t("kreis.childAddListShort")}
-        </button>
-      </div>
-    </div>
-  );
-}
 
 /**
  * EIN eigenständig ein-/ausblendbarer Extras-Bereich einer Gruppe (Termine
@@ -2585,6 +2382,61 @@ function GroupCostSection({ groupId, myDeviceId, canAdd, onCreate, onAnnounce, o
 
       {canAdd && <DashedAddButton onClick={onCreate} label={t("kreis.costAdd")} />}
     </div>
+  );
+}
+
+/**
+ * „Mitglied zuweisen" (609dv): beim Anlegen eines Termins/einer Aufgabe/Liste in
+ * einer Gruppe wählt der Nutzer die Empfänger. Default = ALLE vorausgewählt (=
+ * bisheriges Verhalten, reibungsloses Anlegen), abwählbar auf einzelne Mitglieder
+ * („nur für Kai"). Kanonische Ankreuz-Bausteine. Der Aufrufer expandiert die
+ * gewählten Mitglieder-Ids zu Geräten. Bei jedem Öffnen frisch (Remount per key).
+ */
+function AssignMembersSheet({ target, members, onClose, onConfirm }: {
+  target: { chat: PersistedChat; kind: "event" | "task" | "list" } | null;
+  members: AvatarPerson[];
+  onClose: () => void;
+  onConfirm: (memberIds: string[]) => void;
+}) {
+  const { t } = useTranslation();
+  const [selected, setSelected] = useState<Set<string>>(() => new Set(members.map((m) => m.id)));
+  if (!target) return null;
+  const kindLabel = t(`kreis.assignKind_${target.kind}`);
+  const toggle = (id: string) => setSelected((prev) => {
+    const next = new Set(prev);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
+  return (
+    <AdaptiveSheet open onClose={onClose} size="md" ariaLabel={t("kreis.assignTitle", { kind: kindLabel }) as string}>
+      <div className="p-4 space-y-3">
+        <DialogTitle className="text-base font-bold text-fg">{t("kreis.assignTitle", { kind: kindLabel })}</DialogTitle>
+        <p className="text-xs text-fg-muted">{t("kreis.assignHint")}</p>
+        {members.length === 0 ? (
+          <p className="text-xs text-fg-muted">{t("kreis.assignNoMembers")}</p>
+        ) : (
+          <ul className="space-y-1">
+            {members.map((m) => (
+              <li key={m.id}>
+                <button
+                  type="button"
+                  role="checkbox"
+                  aria-checked={selected.has(m.id)}
+                  onClick={() => toggle(m.id)}
+                  className={`w-full flex items-center gap-2 min-h-[44px] px-2.5 rounded-lg border text-start text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${selected.has(m.id) ? "border-accent bg-accent-soft text-fg" : "border-line text-fg-muted hover:bg-surface"}`}
+                >
+                  {selected.has(m.id) && <Check size={14} className="shrink-0 text-accent" aria-hidden="true" />}
+                  <span className="truncate">{m.name}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <Button onClick={() => onConfirm(Array.from(selected))} disabled={selected.size === 0} className="w-full">
+          {t("kreis.assignConfirm")}
+        </Button>
+      </div>
+    </AdaptiveSheet>
   );
 }
 
