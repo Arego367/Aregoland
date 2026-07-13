@@ -235,6 +235,7 @@
     "openListAria": "Liste {{name}} öffnen",
     "openPostAria": "Beitrag von {{author}} öffnen",
     "childrenTitle": "Kinder",
+    "childrenSubHint": "Taschengeld und Verwaltung je Kind. Chat, Momente und die gemeinsame Runde findest du jetzt in eurer Familien-Gruppe oben.",
     "childrenSummary_one": "1 Kind",
     "childrenSummary_other": "{{count}} Kinder",
     "guardiansEmpty": "Noch keine Verwalter verknüpft.",

@@ -35,7 +35,7 @@ export interface GroupMeta {
    * verwaltet — Mitglieder/Name/Verlassen sind in der UI gesperrt.
    * `safe-space` = geschützter Raum Kind + Verwalter, `childId` ist das Kind.
    */
-  system?: { kind: "safe-space"; childId: string };
+  system?: { kind: "safe-space"; childId: string } | { kind: "family" };
 }
 
 const MEMBERS_KEY = "aregoland_group_members";

@@ -201,6 +201,7 @@
     "openListAria": "Open list {{name}}",
     "openPostAria": "Open post by {{author}}",
     "childrenTitle": "Children",
+    "childrenSubHint": "Pocket money and settings per child. Chat, moments and the shared round now live in your family group above.",
     "childrenSummary_one": "1 child",
     "childrenSummary_other": "{{count}} children",
     "guardiansEmpty": "No guardians linked yet.",

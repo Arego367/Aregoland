@@ -52,6 +52,7 @@ import {
 } from "@/app/lib/pocket-money";
 import { getFamilyRound, FAMILY_ROUND_EVENT } from "@/app/lib/family-round";
 import { familyAudienceMemberIds, groupsForMember, FAMILY_GROUP_EVENT } from "@/app/lib/family-group";
+import { materializeFamilyGroups, isFamilyGroup } from "@/app/lib/family-group-materialize";
 import {
   GROUP_AREAS_EVENT,
   visibleGroupAreas,
@@ -246,10 +247,12 @@ function loadKreisGroupChats(): PersistedChat[] {
   const groupChats: PersistedChat[] = [];
   for (const c of loadPersistedChats()) {
     if (!c.isGroup) continue;
-    // System-Gruppen (z.B. Alt-Bestände des früheren Safe-Space) gehören nicht
-    // in die Gruppen-Liste — sie werden nicht mehr erzeugt und beim Start
+    // Familien-Gruppen (11.15) sind seit 757l reguläre Gruppen-Karten und bleiben
+    // in der Liste. Andere System-Gruppen (Alt-Bestände des früheren Safe-Space)
+    // gehören nicht hierher — sie werden nicht mehr erzeugt und beim Start
     // aufgeräumt; dieser Filter fängt noch nicht abgebaute Reste ab.
-    if (loadGroupMeta(c.id)?.system) continue;
+    const meta = loadGroupMeta(c.id);
+    if (meta?.system && meta.system.kind !== "family") continue;
     groupChats.push(c);
   }
   return groupChats;
@@ -326,6 +329,25 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       window.removeEventListener(ATTACHMENT_EVENT, refresh);
     };
   }, []);
+
+  // Familien-Gruppen (11.15) als reguläre Gruppen-Karten spiegeln (757l Teil 2):
+  // einmal beim Öffnen und immer, wenn sich die Familien-Zusammensetzung ändert.
+  // materialize schreibt PersistedChat + GroupMeta(family) + Mitglieder und löst
+  // dabei „group-members-changed" aus → der Snapshot-Refresh oben zieht die frisch
+  // projizierte Familien-Karte nach. Bewusst NICHT im loadSnapshot/refresh selbst
+  // (das lauscht auf group-members-changed → Endlosschleife).
+  useEffect(() => {
+    const dev = identity?.deviceId;
+    if (!dev) return;
+    const project = () => { materializeFamilyGroups(dev, resolveSenderDisplayName, ownDisplayName()); };
+    project();
+    window.addEventListener(FAMILY_GROUP_EVENT, project);
+    window.addEventListener("aregoland-linked-children-updated", project);
+    return () => {
+      window.removeEventListener(FAMILY_GROUP_EVENT, project);
+      window.removeEventListener("aregoland-linked-children-updated", project);
+    };
+  }, [identity?.deviceId]);
 
   /** Alle Geräte einer Person (inkl. der Kennung selbst). */
   const devicesOfPerson = useCallback((id: string): string[] => {
@@ -498,20 +520,6 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     };
   }, [snapshot]);
 
-  // Verwalter-Sicht: je Kind die gemeinsamen Inhalte + offene Terminvorschläge.
-  const childShared = useMemo(() => {
-    const map: Record<string, RoundContent & { proposals: number }> = {};
-    if (snapshot.isChild) return map;
-    for (const child of snapshot.children) {
-      const devices = new Set(devicesOfPerson(child.childId));
-      map[child.childId] = {
-        ...buildRoundContent(devices),
-        proposals: snapshot.proposalInbox.filter((pr) => !pr.resolved && devices.has(pr.childDeviceId)).length,
-      };
-    }
-    return map;
-  }, [snapshot, buildRoundContent, devicesOfPerson]);
-
   // Kind-Sicht: die gemeinsamen Inhalte mit den eigenen Verwaltern.
   const guardianShared = useMemo(() => {
     if (!snapshot.isChild || snapshot.guardians.length === 0) return null;
@@ -559,19 +567,6 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     return out;
   }, [snapshot, identity, devicesOfPerson, t]);
 
-  // Verwalter: Momente je Kind — Autor = ein Gerät des Kindes UND als Familien-
-  // Moment markiert (die `family`-Fahne trennt sie von Kreis-Gruppen-Momenten).
-  const childMomentsById = useMemo(() => {
-    const map: Record<string, Moment[]> = {};
-    if (snapshot.isChild) return map;
-    for (const child of snapshot.children) {
-      const childDevices = new Set(devicesOfPerson(child.childId));
-      map[child.childId] = snapshot.moments.filter(
-        (m) => m.family === true && childDevices.has(m.authorDeviceId),
-      );
-    }
-    return map;
-  }, [snapshot, devicesOfPerson]);
 
   // Kind: alle Familien-Momente (die eigenen + die empfangenen der Runde). Ein
   // Kind hält einen Familien-Moment nur, wenn es zu dessen Publikum gehört, darum
@@ -638,7 +633,14 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     for (const chat of allGroups) {
       const devices = groupMemberDevicesById[chat.id] ?? new Set<string>();
       map[chat.id] = snapshot.moments.filter((m) => {
-        if (m.family) return false; // Familien-Momente (11.15) gehören nie zu einer Kreis-Gruppe.
+        if (m.family) {
+          // Familien-Moment (11.15): erscheint in der/den Familien-Karte(n), deren
+          // Mitglied der Autor ist — nach Autor-Zugehörigkeit gefiltert, NICHT nach
+          // Empfängern (ein Kind getrennter Eltern sendet an die Vereinigung mehrerer
+          // Familien; die Karte grenzt allein über ihre Mitglieder-Runde ab). Nie in
+          // einer Nicht-Familien-Gruppe (isFamilyGroup-Sperre) → 609cc bleibt dicht.
+          return isFamilyGroup(chat.id) && devices.has(m.authorDeviceId);
+        }
         if (!devices.has(m.authorDeviceId)) return false;
         const recipients = m.recipients ?? [];
         return recipients.length > 0 && recipients.every((r) => devices.has(r.deviceId));
@@ -1000,59 +1002,30 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               onToggle={() => setKinderOpen((v) => !v)}
             >
               <div className="p-4 space-y-3">
+                {/* „Kinder"-Sub-Sektion (757l Teil 2): je Kind nur noch Taschengeld +
+                    „Verwalten". Gemeinsame Termine/Aufgaben/Listen, Chat und Momente
+                    laufen jetzt über die Familien-Gruppe oben — kein pro-Kind-Silo mehr. */}
+                <p className="text-xs text-fg-muted">{t("kreis.childrenSubHint")}</p>
                 <div className="space-y-2">
-                      {snapshot.children.map((child) => (
-                        <RealChildCard
-                          key={child.childId}
-                          child={child}
-                          onManage={() => onManageChildren(child.childId)}
-                          onOpenChat={() => onOpenPersonChat(child.childId, child.displayName)}
-                          shared={childShared[child.childId] && (
-                            <SharedRoundSection
-                              title={t("kreis.childShared", { name: child.displayName })}
-                              content={childShared[child.childId]}
-                              proposals={childShared[child.childId].proposals}
-                              emptyText={t("kreis.childSharedEmpty")}
-                              addEventLabel={t("kreis.childAddEventShort")}
-                              addEventAria={t("kreis.childAddEventAria", { name: child.displayName })}
-                              addTaskAria={t("kreis.childAddTaskAria", { name: child.displayName })}
-                              addListAria={t("kreis.childAddListAria", { name: child.displayName })}
-                              onOpenCalendar={onOpenCalendar}
-                              onAddEvent={() => onCreateCircleEvent(devicesOfPerson(child.childId))}
-                              onAddTask={() => onCreateCircleTask(devicesOfPerson(child.childId))}
-                              onAddList={() => onCreateCircleList(devicesOfPerson(child.childId))}
-                            />
-                          )}
-                          money={
-                            <PocketMoneySection
-                              childId={child.childId}
-                              childName={child.displayName}
-                              canConfigure
-                              onConfigure={() => setPocketSheet({ childId: child.childId, childName: child.displayName })}
-                              onOpenLedger={() => setPocketLedgerSheet({ childId: child.childId, childName: child.displayName })}
-                              onAction={(mode) => setPocketAction({ mode, childId: child.childId, childName: child.displayName })}
-                              onResolveRequest={handleResolveRequest}
-                              onConfirmReceived={handleConfirmReceived}
-                            />
-                          }
-                          moments={
-                            <div className="border-t border-line px-3 py-2.5 space-y-1.5">
-                              <h4 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-fg-muted">
-                                <Heart size={13} aria-hidden="true" /> {t("kreis.familyMomentsOf", { name: child.displayName })}
-                              </h4>
-                              {(childMomentsById[child.childId] ?? []).length === 0 ? (
-                                <p className="text-xs text-fg-muted">{t("kreis.familyMomentsEmpty", { name: child.displayName })}</p>
-                              ) : (
-                                <div className="grid grid-cols-2 gap-2">
-                                  {(childMomentsById[child.childId] ?? []).slice(0, 4).map((moment) => (
-                                    <MomentTile key={moment.id} moment={moment} likesBlocked={snapshot.likesBlocked} onOpen={() => setMomentView(moment)} />
-                                  ))}
-                                </div>
-                              )}
-                            </div>
-                          }
+                  {snapshot.children.map((child) => (
+                    <RealChildCard
+                      key={child.childId}
+                      child={child}
+                      onManage={() => onManageChildren(child.childId)}
+                      money={
+                        <PocketMoneySection
+                          childId={child.childId}
+                          childName={child.displayName}
+                          canConfigure
+                          onConfigure={() => setPocketSheet({ childId: child.childId, childName: child.displayName })}
+                          onOpenLedger={() => setPocketLedgerSheet({ childId: child.childId, childName: child.displayName })}
+                          onAction={(mode) => setPocketAction({ mode, childId: child.childId, childName: child.displayName })}
+                          onResolveRequest={handleResolveRequest}
+                          onConfirmReceived={handleConfirmReceived}
                         />
-                      ))}
+                      }
+                    />
+                  ))}
                 </div>
               </div>
             </CollapsibleSection>
@@ -2834,7 +2807,7 @@ function GroupAreaManagerSheet({ group, identity, memberDeviceIds, onClose }: {
 }
 
 /** Verknüpftes Kind (echt): Name; Direkt-Chat (normaler 1:1-Chat) + Verwalten. */
-function RealChildCard({ child, onManage, onOpenChat, shared, money, moments }: { child: CachedLinkedChild; onManage: () => void; onOpenChat: () => void; shared?: ReactNode; money?: ReactNode; moments?: ReactNode }) {
+function RealChildCard({ child, onManage, money }: { child: CachedLinkedChild; onManage: () => void; money?: ReactNode }) {
   const { t } = useTranslation();
   return (
     <div className="rounded-2xl bg-surface-2 border border-line overflow-hidden">
@@ -2843,29 +2816,18 @@ function RealChildCard({ child, onManage, onOpenChat, shared, money, moments }: 
         <div className="flex-1 min-w-0">
           <span className="block text-sm font-bold text-fg truncate">{child.displayName}</span>
         </div>
-      </div>
-      <div className="flex items-center border-t border-line">
-        <button
-          type="button"
-          onClick={onOpenChat}
-          aria-label={t("kreis.childDirectChatAria", { name: child.displayName })}
-          className="flex-1 flex items-center justify-center gap-1.5 py-2.5 min-h-[44px] text-xs font-medium text-fg hover:bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-        >
-          <MessageCircle size={16} aria-hidden="true" /> {t("kreis.childDirectChat")}
-        </button>
-        <span className="w-px self-stretch bg-line" aria-hidden="true" />
+        {/* Nur noch „Verwalten" — der eigene Direkt-Chat je Kind fiel weg (757e):
+            Chat/Momente/gemeinsame Runde laufen jetzt über die Familien-Gruppe. */}
         <button
           type="button"
           onClick={onManage}
           aria-label={t("kreis.childManageAria", { name: child.displayName })}
-          className="flex-1 flex items-center justify-center gap-1.5 py-2.5 min-h-[44px] text-xs font-medium text-fg hover:bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="shrink-0 flex items-center gap-1.5 rounded-full border border-line px-3 py-2 min-h-[44px] text-xs font-medium text-fg hover:bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           <Settings2 size={16} aria-hidden="true" /> {t("kreis.childManage")}
         </button>
       </div>
-      {shared}
       {money}
-      {moments}
     </div>
   );
 }
