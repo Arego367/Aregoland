@@ -46,6 +46,9 @@ const {
   applyIncomingFamilyGroup,
   listFamilyGroups,
   loadFamilyGroups,
+  addFamilyGroupPending,
+  removeFamilyGroupPending,
+  getFamilyGroupPendingRooms,
 } = await import("../src/app/lib/family-group.ts");
 const { markTombstone } = await import("../src/app/lib/device-sync-tombstones.ts");
 
@@ -183,6 +186,20 @@ reset();
   ok(removeFamilyGroupsFromCreator(["D-main", "D2"]) === true, "Loslösung: konto-weit entfernt die Zweitgerät-Gruppe");
   ok(listFamilyGroups().length === 0, "Loslösung: Gruppe verworfen");
   ok(!familyAudienceMemberIds("C").length, "Loslösung: Ex-Verwalter nicht mehr im Publikum");
+}
+
+// ── 7) 757be: Pending-Rooms-Discovery fürs zentrale Wieder-Verbinden ──────────
+// getFamilyGroupPendingRooms MUSS Rooms mit wartender Familien-Gruppe finden —
+// sonst reicht der zentrale Flush (flushAllPending) ein frisch verknüpftes Kind
+// nie nach (der Guardian↔Kind-Room verbindet ohne Chat-Aktivität nie von selbst).
+reset();
+{
+  const g = createFamilyGroup({ creatorId: "A", members: [{ deviceId: "C", role: "child" }] });
+  ok(getFamilyGroupPendingRooms().length === 0, "Pending-Rooms: leer ohne Wartendes");
+  addFamilyGroupPending("room-A-C", g);
+  ok(getFamilyGroupPendingRooms().includes("room-A-C"), "Pending-Rooms: findet Room mit wartender Familie");
+  removeFamilyGroupPending("room-A-C", g);
+  ok(!getFamilyGroupPendingRooms().includes("room-A-C"), "Pending-Rooms: Room fällt nach Zustellung weg");
 }
 
 console.log(failed === 0 ? "\nfamily-group smoke: ALLE BESTANDEN" : `\nfamily-group smoke: ${failed} FEHLER`);

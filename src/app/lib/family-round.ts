@@ -132,6 +132,28 @@ export function removeFamilyRoundPending(roomId: string, round: FamilyRound): vo
   } catch { /* Quota */ }
 }
 
+/**
+ * Alle Rooms mit wartender Familien-Runde — Quelle für den zentralen Wieder-Online-
+ * Flush (use-p2p-handlers), analog zu den Familien-Gruppen (757be). Ein frisch
+ * verknüpftes Kind sendet seine Verwalter-Liste an den Guardian; trifft es ihn beim
+ * ersten Versuch noch nicht verbunden, hing die Runde bisher fest (der Room verbindet
+ * ohne Chat-Aktivität nie von selbst neu). So stößt das Kind die Verbindung beim
+ * nächsten Online-/Sichtbar-Werden aktiv an — was zugleich hilft, die Guardian→Kind-
+ * Familien-Gruppe auf demselben Room durchzureichen.
+ */
+export function getFamilyRoundPendingRooms(): string[] {
+  const rooms: string[] = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key || !key.startsWith(PENDING_PREFIX)) continue;
+      const roomId = key.slice(PENDING_PREFIX.length);
+      if (loadFamilyRoundPending(roomId).length > 0) rooms.push(roomId);
+    }
+  } catch { /* localStorage nicht verfügbar */ }
+  return rooms;
+}
+
 // ── Registrierung am Daten-Verteiler (eigene Geräte) ─────────────────────────
 
 let wired = false;

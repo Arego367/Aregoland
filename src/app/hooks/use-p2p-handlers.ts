@@ -87,8 +87,8 @@ import { applyReceivedPoll, isPollSenderMember, loadPollPending, removePollPendi
 import { applyReceivedCostItem, isCostSenderMember, loadCostPending, removeCostPending } from "@/app/lib/cost-split";
 import { putAttachment, getAttachment, loadAttachmentPending, removeAttachmentPending } from "@/app/lib/group-attachments";
 import { isMyChild } from "@/app/lib/guardian-children";
-import { applyIncomingFamilyRound, getFamilyRound, loadFamilyRoundPending, removeFamilyRoundPending } from "@/app/lib/family-round";
-import { applyIncomingFamilyGroup, loadFamilyGroupPending, removeFamilyGroupPending, getFamilyGroup, deleteFamilyGroup } from "@/app/lib/family-group";
+import { applyIncomingFamilyRound, getFamilyRound, loadFamilyRoundPending, removeFamilyRoundPending, getFamilyRoundPendingRooms } from "@/app/lib/family-round";
+import { applyIncomingFamilyGroup, loadFamilyGroupPending, removeFamilyGroupPending, getFamilyGroupPendingRooms, getFamilyGroup, deleteFamilyGroup } from "@/app/lib/family-group";
 import { isChatMuted } from "@/app/lib/chat-mute";
 import { loadUnknownPolicy } from "@/app/lib/menschen-unknown";
 import { logDiag, shortId } from "@/app/lib/diagnostics";
@@ -952,8 +952,19 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // ALLE Rooms mit wartenden Nachrichten durch: verbundene sofort flushen,
     // unverbundene frisch anstoßen — deren 'connected' löst dann den Flush aus.
     async function flushAllPending() {
-      for (const roomId of await getRoomsWithPending()) {
-        if (manager.isConnected(roomId)) flushPending(roomId);
+      const rooms = new Set(await getRoomsWithPending());
+      // 757be: Familien-Gruppen-Pending steht NICHT in getRoomsWithPending (das
+      // sammelt nur Text-/Datei-Rooms). Ein frisch verknüpftes Kind ohne Chat-Room
+      // bekäme die Familie sonst NIE: der erste Sende-Versuch trifft das noch nicht
+      // verbundene Kind, landet in der Pending-Outbox — und der Guardian↔Kind-Room
+      // verbindet ohne Chat-Aktivität nie von selbst neu, also feuerte der per-Room-
+      // 'connected'-Flush nie. Rooms mit wartender Familie hier aktiv anstoßen —
+      // Familien-Gruppe (Guardian→Kind) UND Familien-Runde (Kind→Guardian), damit
+      // beide Seiten desselben Guardian↔Kind-Rooms proaktiv neu verbinden.
+      for (const r of getFamilyGroupPendingRooms()) rooms.add(r);
+      for (const r of getFamilyRoundPendingRooms()) rooms.add(r);
+      for (const roomId of rooms) {
+        if (manager.isConnected(roomId)) { flushPending(roomId); flushPendingFamilyGroup(roomId); flushPendingFamilyRound(roomId); }
         else manager.ensureFreshConnection(roomId);
       }
     }
@@ -2282,6 +2293,14 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     const onUserUnlocked = () => flushAllPending();
     window.addEventListener('aregolandnative:user-unlocked', onUserUnlocked);
 
+    // 757be: Beim Start EINMAL nachreichen. Die Auslöser oben (online/sichtbar/
+    // entsperrt) feuern auf einem frisch geladenen, bereits sichtbaren+online Tab
+    // NICHT — ein wartendes Familien-/Runden-Paket hinge sonst bis zum nächsten
+    // Tab-Wechsel (genau das Reload-hilft-nicht-Symptom aus 757be). Kurzer Verzug,
+    // damit der P2P-Manager + der Sende-Effekt (App.tsx) erst ihre Erst-Verbindung
+    // anstoßen; danach zieht der Flush noch unverbundene Pending-Rooms aktiv hoch.
+    const initialFlushTimer = setTimeout(() => { void flushAllPending(); }, 4000);
+
     // 448bx: Tippen auf eine native Nachrichten-Benachrichtigung (Android) führt
     // in den Chat. Die Hülle feuert 'aregolandnative:notification-clicked' mit dem
     // Payload {type:'message', chatId?}. Liegt ein bekannter chatId an, öffnet der
@@ -2322,6 +2341,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('aregolandnative:user-unlocked', onUserUnlocked);
       window.removeEventListener('aregolandnative:notification-clicked', onNotificationClicked);
+      clearTimeout(initialFlushTimer);
       manager.disconnectAll();
     };
   }, [manager]);
