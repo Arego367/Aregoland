@@ -120,19 +120,29 @@ reset();
   // Erneuter Lauf vom (neu gewählten) Hauptgerät D2 → KEINE Doppel-Gruppe (konto-weit erkannt).
   ok(ensureFamilyGroupsBootstrap("D2", { myDeviceIds: ["D1", "D2"], isMain: true }) === false, "Bootstrap: konto-weit — kein Duplikat nach Hauptgerät-Wechsel");
   ok(familyGroupsOwnedBy(["D1", "D2"]).length === 1, "Bootstrap: weiterhin nur eine Gruppe");
-  // Neues Kind: KEIN automatisches Nachfalten mehr → es wartet auf Zuordnung.
+  // 757l (Aras 757ao): neues Kind wird jetzt AUTOMATISCH in die EINZIGE
+  // Familien-Gruppe gefaltet (das frühere „kein Nachfalten" entfällt).
   seedLinked(["C", "S1", "S3"]);
-  ok(ensureFamilyGroupsBootstrap("D1", { myDeviceIds: ["D1", "D2"], isMain: true }) === false, "Bootstrap: neues Kind wird NICHT automatisch gefaltet");
-  ok(eqSet(childrenAwaitingPlacement(["C", "S1", "S3"], ["D1", "D2"]), ["S3"]), "Awaiting: neu verknüpftes Kind wartet auf Zuordnung");
-  ok(!familyAudienceMemberIds("S3").includes("C"), "Awaiting: ungeordnetes Kind ist (noch) kein Familien-Mitglied");
-  // Zuordnen in die bestehende Familie → nicht mehr wartend, jetzt Mitglied.
-  addFamilyGroupMember(g[0].id, { deviceId: "S3", role: "child" });
-  ok(childrenAwaitingPlacement(["C", "S1", "S3"], ["D1", "D2"]).length === 0, "Awaiting: nach Zuordnung keine Wartenden");
-  ok(familyAudienceMemberIds("S3").includes("C"), "Awaiting: zugeordnetes Kind ist Familien-Mitglied");
+  ok(ensureFamilyGroupsBootstrap("D1", { myDeviceIds: ["D1", "D2"], isMain: true }) === true, "Bootstrap 757l: neues Kind automatisch nachgefaltet");
+  ok(childrenAwaitingPlacement(["C", "S1", "S3"], ["D1", "D2"]).length === 0, "757l: kein Wartender mehr (auto-gefaltet)");
+  ok(familyAudienceMemberIds("S3").includes("C"), "757l: neu verknüpftes Kind ist sofort Familien-Mitglied");
+  ok(ensureFamilyGroupsBootstrap("D1", { myDeviceIds: ["D1", "D2"], isMain: true }) === false, "Bootstrap: idempotent nach Nachfalten");
   // Kind gelöst → aus der Gruppe geprunt.
   seedLinked(["C", "S3"]);
   ensureFamilyGroupsBootstrap("D1", { myDeviceIds: ["D1", "D2"], isMain: true });
   ok(!familyGroupsOwnedBy(["D1"])[0].members.some((m) => m.deviceId === "S1"), "Bootstrap: gelöstes Kind (S1) entfernt");
+}
+
+// ── 4c) 757l: bei MEHREREN eigenen Gruppen KEIN Auto-Nachfalten (manuell) ─────
+reset();
+{
+  seedLinked(["C"]);
+  ensureFamilyGroupsBootstrap("D1", { myDeviceIds: ["D1"], isMain: true }); // Default mit C
+  createFamilyGroup({ creatorId: "D1", members: [] });                       // zweite eigene Gruppe
+  ok(familyGroupsOwnedBy(["D1"]).length === 2, "Setup: zwei eigene Gruppen");
+  seedLinked(["C", "S9"]);
+  ensureFamilyGroupsBootstrap("D1", { myDeviceIds: ["D1"], isMain: true });
+  ok(childrenAwaitingPlacement(["C", "S9"], ["D1"]).includes("S9"), "757l: mehrere Gruppen → S9 bleibt manuelle Zuordnung (kein Auto-Falten in falschen Haushalt)");
 }
 
 // ── 4b) Lösch-Notiz-Schutz: gelöschte Gruppe nicht per P2P wiederbeleben ──────

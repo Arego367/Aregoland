@@ -242,14 +242,15 @@ export function removeFamilyGroupsFromCreator(creatorDeviceIds: string[]): boole
 }
 
 /**
- * Startzustand/Abgleich auf der Verwalter-Seite. Zwei Aufgaben, KEIN automatisches
- * Zusammenlegen mehr (11.16, Aras): (1) gelöste Kinder fallen aus meinen Gruppen;
- * (2) hat mein Konto noch GAR KEINE Gruppe, wird EINE Default-Gruppe „eine Familie"
- * aus den aktuell verknüpften Kindern angelegt — das spiegelt den Bestand (die
- * bisher als eine Runde behandelten Kinder), ohne den Überschreib-Eck-Fall. Ein
- * SPÄTER verknüpftes Kind wird NICHT mehr automatisch in eine bestehende Gruppe
- * gefaltet — es bleibt „ohne Familie" (siehe {@link childrenAwaitingPlacement}) und
- * wird über die Aufnahme-Abfrage (11.16) explizit eingeordnet.
+ * Startzustand/Abgleich auf der Verwalter-Seite. Drei Aufgaben: (1) gelöste Kinder
+ * fallen aus meinen Gruppen; (2) hat mein Konto noch GAR KEINE Gruppe, wird EINE
+ * Default-Gruppe „eine Familie" aus den aktuell verknüpften Kindern angelegt — das
+ * spiegelt den Bestand, ohne den Überschreib-Eck-Fall; (3) 757l (Aras 757ao):
+ * JEDES verknüpfte Kind erscheint automatisch — auch später verknüpfte werden in
+ * die EINZIGE Familien-Gruppe nachgefaltet. NUR bei mehreren eigenen Gruppen
+ * (getrennte Haushalte, deprecated → normale Gruppen) bleibt die Aufnahme-Abfrage
+ * (11.16, {@link childrenAwaitingPlacement}), damit ein Kind nicht in den falschen
+ * Haushalt fällt. Der Verwalter darf weiter zusätzlich Mitglieder einladen.
  *
  * `myDeviceIds` = alle Geräte meines Kontos (der Ersteller-Vergleich läuft konto-
  * weit). `isMain`: NUR das Hauptgerät legt an/pflegt — sonst legte jedes eigene
@@ -277,13 +278,34 @@ export function ensureFamilyGroupsBootstrap(
   }
 
   // 2) Noch keine Konto-Gruppe → eine Default-Gruppe mit allen aktuellen Kindern.
-  //    (Kein Nachfalten später verknüpfter Kinder — die fragt 11.16 explizit ab.)
   if (owned().length === 0) {
     createFamilyGroup({
       creatorId: myDeviceId,
       members: linked.map((id) => ({ deviceId: id, role: "child" as const })),
     });
     return true;
+  }
+
+  // 3) 757l (Aras 757ao): JEDES verknüpfte Kind erscheint automatisch in der
+  //    Familien-Gruppe. Später verknüpfte Kinder werden in die EINZIGE
+  //    Familien-Gruppe nachgefaltet (das frühere „kein Nachfalten" entfällt).
+  //    Bei MEHREREN eigenen Gruppen (getrennte Haushalte — bewusst deprecated,
+  //    solche Fälle nutzen normale Gruppen) bleibt die manuelle Aufnahme-Abfrage
+  //    (11.16), damit ein Kind nicht in den falschen Haushalt fällt. Der Verwalter
+  //    darf weiter zusätzlich Mitglieder einladen (addFamilyGroupMember).
+  const ownedGroups = owned();
+  if (ownedGroups.length === 1) {
+    const g = ownedGroups[0];
+    const present = new Set(g.members.map((m) => m.deviceId));
+    const toAdd = linked.filter((id) => !present.has(id));
+    if (toAdd.length > 0) {
+      persistFamilyGroup({
+        ...g,
+        members: [...g.members, ...toAdd.map((id) => ({ deviceId: id, role: "child" as const }))],
+        updatedAt: new Date().toISOString(),
+      });
+      changed = true;
+    }
   }
   return changed;
 }
