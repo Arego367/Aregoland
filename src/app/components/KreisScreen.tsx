@@ -658,7 +658,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   const toggleMomentHeart = useCallback(
     (moment: Moment, on: boolean) => {
       if (!identity) return;
-      const msg = setOwnMomentHeart(moment.id, { deviceId: identity.deviceId, name: identity.displayName }, on);
+      const msg = setOwnMomentHeart(moment.id, { deviceId: identity.deviceId, name: ownDisplayName() }, on);
       if (!msg) return;
       window.dispatchEvent(
         new CustomEvent("aregoland-send-moment-react", {
@@ -673,7 +673,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   const commentMoment = useCallback(
     (moment: Moment, text: string) => {
       if (!identity) return;
-      const msg = addOwnMomentComment(moment.id, { deviceId: identity.deviceId, name: identity.displayName }, text);
+      const msg = addOwnMomentComment(moment.id, { deviceId: identity.deviceId, name: ownDisplayName() }, text);
       if (!msg) return;
       window.dispatchEvent(
         new CustomEvent("aregoland-send-moment-comment", {
@@ -912,10 +912,10 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   <div className="rounded-2xl bg-surface-2 border border-line overflow-hidden">
                     <PocketMoneySection
                       childId={identity.deviceId}
-                      childName={identity.displayName}
+                      childName={ownDisplayName()}
                       canConfigure={false}
-                      onOpenLedger={() => identity && setPocketLedgerSheet({ childId: identity.deviceId, childName: identity.displayName })}
-                      onAction={(mode) => setPocketAction({ mode, childId: identity.deviceId, childName: identity.displayName })}
+                      onOpenLedger={() => identity && setPocketLedgerSheet({ childId: identity.deviceId, childName: ownDisplayName() })}
+                      onAction={(mode) => setPocketAction({ mode, childId: identity.deviceId, childName: ownDisplayName() })}
                       onResolveRequest={handleResolveRequest}
                       onConfirmReceived={handleConfirmReceived}
                     />
@@ -1072,7 +1072,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             const recipients = persons.map((m) => ({ deviceId: m.id, name: m.name }));
             const moment = addOwnMoment({
               authorDeviceId: identity.deviceId,
-              authorName: identity.displayName,
+              authorName: ownDisplayName(),
               text,
               photo,
               video,
