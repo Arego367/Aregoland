@@ -49,13 +49,11 @@ function projectOne(
   // beim Kind beide den eigenen Kind-Namen. Ein selbst gesetzter Name (g.name) sticht.
   const creatorName = g.creatorId === myDeviceId ? defaultName : resolveName(g.creatorId);
   const groupName = g.name || formatFamilyName(creatorName);
-  saveGroupMembers(g.id, members);
-  saveGroupMeta({
-    id: g.id,
-    name: groupName,
-    createdAt: loadGroupMeta(g.id)?.createdAt || new Date().toISOString(),
-    system: { kind: "family" },
-  });
+  // Reihenfolge zählt (757bh): savePersistedChat ZUERST — es dispatcht selbst KEIN
+  // Event. saveGroupMeta/saveGroupMembers feuern dagegen synchron „group-members-
+  // changed", was den KreisScreen-Refresh auslöst. Käme der Chat zuletzt, läse der
+  // Refresh (durch die früheren Saves) einen noch fehlenden Chat → beim Kind bliebe
+  // „Noch keine Gruppe" bis zum Reload, obwohl die Daten gleich danach da sind.
   savePersistedChat({
     id: g.id,
     name: groupName,
@@ -67,6 +65,15 @@ function projectOne(
     unreadCount: 0,
     roomId: g.id,
   });
+  saveGroupMeta({
+    id: g.id,
+    name: groupName,
+    createdAt: loadGroupMeta(g.id)?.createdAt || new Date().toISOString(),
+    system: { kind: "family" },
+  });
+  // ZULETZT — dispatcht „group-members-changed" → KreisScreen-Refresh; Chat + Meta
+  // sind dann schon geschrieben, also zieht der Refresh die Karte sofort nach.
+  saveGroupMembers(g.id, members);
 }
 
 /**

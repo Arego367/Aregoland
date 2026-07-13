@@ -370,29 +370,6 @@ export function removeFamilyGroupPending(roomId: string, group: FamilyGroup): vo
   } catch { /* Quota */ }
 }
 
-/**
- * Alle Rooms mit wartenden Familien-Gruppen-Paketen — Quelle für den zentralen
- * Wieder-Online-Flush (`flushAllPending`, use-p2p-handlers). Ohne das erschiene
- * ein frisch verknüpftes Kind NIE in der Familien-Gruppe (757be): der erste
- * Sende-Versuch trifft das noch nicht verbundene Kind, landet in der Pending-
- * Outbox — und der Guardian↔Kind-Room verbindet ohne Chat-Aktivität nie von
- * selbst neu, also feuerte der per-Room-`connected`-Flush nie. Der zentrale
- * Flush stößt die Verbindung jetzt aktiv an (online/sichtbar/entsperrt), sobald
- * hier ein Room mit Wartendem auftaucht.
- */
-export function getFamilyGroupPendingRooms(): string[] {
-  const rooms: string[] = [];
-  try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (!key || !key.startsWith(PENDING_PREFIX)) continue;
-      const roomId = key.slice(PENDING_PREFIX.length);
-      if (loadFamilyGroupPending(roomId).length > 0) rooms.push(roomId);
-    }
-  } catch { /* localStorage nicht verfügbar */ }
-  return rooms;
-}
-
 // ── Registrierung am Daten-Verteiler (eigene Geräte) ─────────────────────────
 
 let wired = false;

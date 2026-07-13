@@ -221,6 +221,33 @@ export function updateMessagesStatus(
 
 const PENDING_PREFIX = 'aregoland_pend_';
 
+/**
+ * Alle room-gekeyten P2P-Pending-Präfixe (außer der Text-Queue oben + der IDB-
+ * Datei-Queue). Quelle für den zentralen Wieder-Online-Flush, damit JEDE wartende
+ * P2P-Nachricht einen Reconnect-Anstoß bekommt — nicht nur Text/Datei (757be/757bh).
+ * Ein neuer Pending-Typ MUSS hier eingetragen werden, sonst hängt er auf einem noch
+ * nie per Chat aktiven Room fest.
+ */
+const ROOM_PENDING_PREFIXES = [
+  'aregoland_moments_pending_',
+  'aregoland_family_group_pending_',
+  'aregoland_family_round_pending_',
+  'aregoland_pocket_money_pending_',
+  'aregoland_group_areas_pending_',
+  'aregoland_pinboard_pending_',
+  'aregoland_bring_pending_',
+  'aregoland_poll_pending_',
+  'aregoland_cost_pending_',
+  'aregoland_tasks_pending_',
+  'aregoland_attachment_pending_',
+  'aregoland_group_event_pending_',
+  'aregoland_calendar_pending_',
+  'aregoland_mls_welcome_pending_',
+  'aregoland_room_tasks_pending_',
+  'aregoland_absence_pending_',
+  'aregoland_booking_pending_',
+];
+
 export interface PendingMessage {
   msgId: string;
   text: string;
@@ -276,6 +303,23 @@ export async function getRoomsWithPending(): Promise<string[]> {
       const roomId = key.slice(PENDING_PREFIX.length);
       if (loadPendingMessages(roomId).length > 0) rooms.add(roomId);
     }
+  }
+  // 757bh: ALLE room-gekeyten P2P-Pending-Warteschlangen mit aufnehmen — nicht nur
+  // Text + Dateien. Ein frisch verknüpfter Guardian↔Kind-Room hat keine Chat-
+  // Aktivität, verbindet ohne diesen zentralen Anstoß also nie von selbst neu; ein
+  // wartender Familien-Moment / eine Familien-Gruppe / Taschengeld / Gruppen-Inhalt
+  // auf dieser Leitung hinge sonst fest (757be war der Familien-Gruppen-Fall, 757bh
+  // der Moment-Fall — dieselbe Lücke). Die Queues entfernen ihren Key beim Leeren, ein
+  // vorhandener Key mit nicht-leerem Wert = echtes Wartendes. Verbindet der Room neu,
+  // reicht der 'connected'-Flush (use-p2p-handlers) ohnehin ALLE Typen nach.
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i);
+    if (!key) continue;
+    const prefix = ROOM_PENDING_PREFIXES.find((p) => key.startsWith(p));
+    if (!prefix) continue;
+    const raw = localStorage.getItem(key);
+    if (!raw || raw === '[]' || raw === '{}') continue;
+    rooms.add(key.slice(prefix.length));
   }
   // Datei-Queue (IndexedDB, 454by) — getAllKeys liefert nur nicht-leere Rooms.
   // 454cb: Ein IndexedDB-Ausfall (Storage hart deaktiviert / bestimmte

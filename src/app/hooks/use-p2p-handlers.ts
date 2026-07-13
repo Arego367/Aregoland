@@ -87,8 +87,8 @@ import { applyReceivedPoll, isPollSenderMember, loadPollPending, removePollPendi
 import { applyReceivedCostItem, isCostSenderMember, loadCostPending, removeCostPending } from "@/app/lib/cost-split";
 import { putAttachment, getAttachment, loadAttachmentPending, removeAttachmentPending } from "@/app/lib/group-attachments";
 import { isMyChild } from "@/app/lib/guardian-children";
-import { applyIncomingFamilyRound, getFamilyRound, loadFamilyRoundPending, removeFamilyRoundPending, getFamilyRoundPendingRooms } from "@/app/lib/family-round";
-import { applyIncomingFamilyGroup, loadFamilyGroupPending, removeFamilyGroupPending, getFamilyGroupPendingRooms, getFamilyGroup, deleteFamilyGroup } from "@/app/lib/family-group";
+import { applyIncomingFamilyRound, getFamilyRound, loadFamilyRoundPending, removeFamilyRoundPending } from "@/app/lib/family-round";
+import { applyIncomingFamilyGroup, loadFamilyGroupPending, removeFamilyGroupPending, getFamilyGroup, deleteFamilyGroup } from "@/app/lib/family-group";
 import { isChatMuted } from "@/app/lib/chat-mute";
 import { loadUnknownPolicy } from "@/app/lib/menschen-unknown";
 import { logDiag, shortId } from "@/app/lib/diagnostics";
@@ -952,19 +952,13 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // ALLE Rooms mit wartenden Nachrichten durch: verbundene sofort flushen,
     // unverbundene frisch anstoßen — deren 'connected' löst dann den Flush aus.
     async function flushAllPending() {
-      const rooms = new Set(await getRoomsWithPending());
-      // 757be: Familien-Gruppen-Pending steht NICHT in getRoomsWithPending (das
-      // sammelt nur Text-/Datei-Rooms). Ein frisch verknüpftes Kind ohne Chat-Room
-      // bekäme die Familie sonst NIE: der erste Sende-Versuch trifft das noch nicht
-      // verbundene Kind, landet in der Pending-Outbox — und der Guardian↔Kind-Room
-      // verbindet ohne Chat-Aktivität nie von selbst neu, also feuerte der per-Room-
-      // 'connected'-Flush nie. Rooms mit wartender Familie hier aktiv anstoßen —
-      // Familien-Gruppe (Guardian→Kind) UND Familien-Runde (Kind→Guardian), damit
-      // beide Seiten desselben Guardian↔Kind-Rooms proaktiv neu verbinden.
-      for (const r of getFamilyGroupPendingRooms()) rooms.add(r);
-      for (const r of getFamilyRoundPendingRooms()) rooms.add(r);
-      for (const roomId of rooms) {
-        if (manager.isConnected(roomId)) { flushPending(roomId); flushPendingFamilyGroup(roomId); flushPendingFamilyRound(roomId); }
+      // getRoomsWithPending deckt jetzt ALLE room-gekeyten Pending-Typen ab (chats.ts,
+      // 757bh): Text/Datei + Momente/Familien-Gruppe/-Runde/Taschengeld/Gruppen-Inhalte.
+      // Unverbundene Rooms frisch anstoßen — deren 'connected'-Flush reicht dann ALLE
+      // Typen nach (der frisch verknüpfte Guardian↔Kind-Room verbindet ohne Chat-
+      // Aktivität sonst nie neu, 757be/757bh); verbundene direkt flushen.
+      for (const roomId of await getRoomsWithPending()) {
+        if (manager.isConnected(roomId)) flushPending(roomId);
         else manager.ensureFreshConnection(roomId);
       }
     }
