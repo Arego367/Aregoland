@@ -36,22 +36,29 @@ function projectOne(
   myDeviceId: string,
   resolveName: (deviceId: string) => string,
   defaultName: string,
+  formatFamilyName: (creatorName: string) => string,
 ): void {
   const members: GroupMember[] = g.members.map((m) => ({
     deviceId: m.deviceId,
     displayName: m.deviceId === myDeviceId ? defaultName : resolveName(m.deviceId),
     role: m.deviceId === g.creatorId ? "owner" : m.role === "guardian" ? "admin" : "member",
   }));
+  // Karten-/Gruppen-Name aus dem ERSTELLER ableiten (NICHT aus meinem eigenen
+  // Namen): ein Kind getrennter Eltern hat ZWEI Familien-Karten — die müssen
+  // unterscheidbar sein („Familie von Mama" vs. „Familie von Papa"), sonst trügen
+  // beim Kind beide den eigenen Kind-Namen. Ein selbst gesetzter Name (g.name) sticht.
+  const creatorName = g.creatorId === myDeviceId ? defaultName : resolveName(g.creatorId);
+  const groupName = g.name || formatFamilyName(creatorName);
   saveGroupMembers(g.id, members);
   saveGroupMeta({
     id: g.id,
-    name: g.name || defaultName,
+    name: groupName,
     createdAt: loadGroupMeta(g.id)?.createdAt || new Date().toISOString(),
     system: { kind: "family" },
   });
   savePersistedChat({
     id: g.id,
-    name: g.name || defaultName,
+    name: groupName,
     avatarUrl: "",
     isGroup: true,
     lastMessage: "",
@@ -72,11 +79,12 @@ export function materializeFamilyGroups(
   myDeviceId: string,
   resolveName: (deviceId: string) => string,
   defaultName: string,
+  formatFamilyName: (creatorName: string) => string,
 ): boolean {
   if (!myDeviceId) return false;
   const groups = groupsForMember(myDeviceId);
   const wanted = new Set(groups.map((g) => g.id));
-  for (const g of groups) projectOne(g, myDeviceId, resolveName, defaultName);
+  for (const g of groups) projectOne(g, myDeviceId, resolveName, defaultName, formatFamilyName);
 
   // Verwaiste Familien-Projektionen entfernen (Familie aufgelöst / ich raus).
   let removed = false;

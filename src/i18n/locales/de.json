@@ -436,6 +436,7 @@
     "childrenTitleOwn": "Deine Familie",
     "childGuardiansHint": "Tippe auf einen Verwalter, um mit ihm zu schreiben.",
     "childFamilyHint": "Gemeinsame Termine, Aufgaben, Listen und Momente teilst du in eurer Familien-Gruppe oben.",
+    "familyOf": "Familie von {{name}}",
     "groupsEmpty": "Noch keine Gruppe. Tippe oben auf das Menü und erstelle eine — für alles, was nicht als Einzel-Chat in Menschen passt.",
     "groupsEmptyChild": "Noch keine Gruppe.",
     "groupShared": "Gemeinsam",

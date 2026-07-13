@@ -339,7 +339,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   useEffect(() => {
     const dev = identity?.deviceId;
     if (!dev) return;
-    const project = () => { materializeFamilyGroups(dev, resolveSenderDisplayName, ownDisplayName()); };
+    const project = () => { materializeFamilyGroups(dev, resolveSenderDisplayName, ownDisplayName(), (creatorName) => t("kreis.familyOf", { name: creatorName })); };
     project();
     window.addEventListener(FAMILY_GROUP_EVENT, project);
     window.addEventListener("aregoland-linked-children-updated", project);
@@ -347,7 +347,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       window.removeEventListener(FAMILY_GROUP_EVENT, project);
       window.removeEventListener("aregoland-linked-children-updated", project);
     };
-  }, [identity?.deviceId]);
+  }, [identity?.deviceId, t]);
 
   /** Alle Geräte einer Person (inkl. der Kennung selbst). */
   const devicesOfPerson = useCallback((id: string): string[] => {

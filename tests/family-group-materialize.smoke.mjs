@@ -35,17 +35,20 @@ const { loadGroupMembers, loadGroupMeta } = await import("../src/app/lib/mensche
 let pass = 0, fail = 0;
 const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.error("FAIL:", msg); } };
 
-const resolve = (id) => ({ A: "Anna", C: "Kai" }[id] ?? id);
+const resolve = (id) => ({ A: "Anna", B: "Ben", C: "Kai" }[id] ?? id);
+const familyOf = (name) => `Familie von ${name}`;
 
-// Familie: Verwalter A (Ersteller) + Kind C.
-const g = createFamilyGroup({ creatorId: "A", members: [{ deviceId: "C", role: "child" }], name: "Familie" });
-ok(materializeFamilyGroups("A", resolve, "Anna") === true, "materialize: true bei einer Familie");
+// Familie: Verwalter A (Ersteller) + Kind C. OHNE eigenen Namen → Default-Name greift.
+const g = createFamilyGroup({ creatorId: "A", members: [{ deviceId: "C", role: "child" }] });
+ok(materializeFamilyGroups("A", resolve, "Anna", familyOf) === true, "materialize: true bei einer Familie");
 
 const chat = loadPersistedChats().find((c) => c.id === g.id);
 ok(chat && chat.isGroup === true, "PersistedChat als Gruppe angelegt");
 ok(chat && chat.roomId === g.id, "roomId = Familien-Gruppen-Id");
 ok(loadGroupMeta(g.id)?.system?.kind === "family", "GroupMeta.system.kind = family");
 ok(isFamilyGroup(g.id) === true, "isFamilyGroup true");
+// Befund 1 (757bc): Karten-Name aus dem ERSTELLER, nicht aus dem eigenen Namen.
+ok(chat && chat.name === "Familie von Anna", "Karten-Name aus Ersteller (Verwalter-Sicht)");
 
 const members = loadGroupMembers(g.id);
 ok(members.length === 2, "2 Mitglieder projiziert (A + C)");
@@ -54,14 +57,20 @@ ok(members.find((m) => m.deviceId === "A")?.displayName === "Anna", "eigener Nam
 ok(members.find((m) => m.deviceId === "C")?.displayName === "Kai", "Kind-Name via resolveName");
 ok(members.find((m) => m.deviceId === "C")?.role === "member", "Kind C = member");
 
+// Befund 1 (757bc), Kern: aus KIND-Sicht heißt dieselbe Familie NICHT nach dem
+// Kind, sondern nach dem Ersteller — sonst wären zwei Familien-Karten (getrennte
+// Eltern) beim Kind gleichnamig. materialize aus C's Sicht (defaultName = "Kai").
+ok(materializeFamilyGroups("C", resolve, "Kai", familyOf) === true, "materialize aus Kind-Sicht");
+ok(loadPersistedChats().find((c) => c.id === g.id)?.name === "Familie von Anna", "Karten-Name aus Ersteller (Kind-Sicht) — nicht 'Kai'");
+
 // Idempotent.
-ok(materializeFamilyGroups("A", resolve, "Anna") === true, "idempotent: erneut ok");
+ok(materializeFamilyGroups("A", resolve, "Anna", familyOf) === true, "idempotent: erneut ok");
 ok(loadGroupMembers(g.id).length === 2, "keine Doppel-Mitglieder");
 ok(loadPersistedChats().filter((c) => c.id === g.id).length === 1, "kein Doppel-Chat");
 
 // Verwaiste Projektion: Familie aufgelöst → materialize entfernt Projektion.
 removeFamilyGroupsFromCreator(["A"]);
-ok(materializeFamilyGroups("A", resolve, "Anna") === true, "materialize meldet Entfernung (removed)");
+ok(materializeFamilyGroups("A", resolve, "Anna", familyOf) === true, "materialize meldet Entfernung (removed)");
 ok(!loadPersistedChats().some((c) => c.id === g.id), "PersistedChat entfernt (verwaist)");
 ok(loadGroupMeta(g.id) === null, "GroupMeta entfernt");
 ok(isFamilyGroup(g.id) === false, "isFamilyGroup false nach Entfernen");
