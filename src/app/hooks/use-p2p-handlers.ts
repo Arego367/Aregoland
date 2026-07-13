@@ -441,36 +441,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // geteilte Geräte-Liste dem Konto zu — kommt das Task-Paket zuerst an,
         // würde die erste Meldung nach Reconnect beim Empfänger als ungebunden
         // abgewiesen.
-        flushDeviceRoster(roomId)
-          .catch(() => { /* Roster-Fehler blockiert die Task-Pakete nicht */ })
-          .then(() => flushPendingTasks(roomId))
-          // Momente hängen an derselben Absender-Bindung → ebenfalls HINTER dem Roster.
-          .then(() => flushPendingMoments(roomId))
-          // Taschengeld-Einstellung ebenso (Empfänger prüft die Konto-Bindung).
-          .then(() => flushPendingPocketMoney(roomId))
-          .then(() => flushPendingFamilyRound(roomId))
-          // Familien-Gruppen (11.15) — Ersteller reicht sie den Mitgliedern nach.
-          .then(() => flushPendingFamilyGroup(roomId))
-          // Bereichs-Einschalt-Stand (11.17) — Empfänger prüft Gruppen-Mitgliedschaft.
-          .then(() => flushPendingGroupAreas(roomId))
-          // Pinnwand-Einträge (11.18) — ebenso mitglieds-gebunden.
-          .then(() => flushPendingPinboard(roomId))
-          // „Wer bringt was"-Listen (11.19) — ebenso.
-          .then(() => flushPendingBring(roomId))
-          // Abstimmungen (11.21) — ebenso mitglieds-gebunden.
-          .then(() => flushPendingPoll(roomId))
-          // Kosten-Items (11.22) — Ausgaben/Ausgleiche nachreichen.
-          .then(() => flushPendingCost(roomId))
-          // Anhänge (11.20) — Blob aus IndexedDB nachreichen, chunked.
-          .then(() => flushPendingAttachments(roomId));
-        flushPending(roomId);
-        flushPendingCalendar(roomId);
-        flushPendingRoomTasks(roomId);
-        flushPendingBooking(roomId);
-        flushPendingAbsence(roomId);
-        flushPendingWelcome(roomId);
-        flushProfileShare(roomId);
-        flushGroupEvents(roomId);
+        // Alle Pending-Typen nachreichen (Roster ZUERST, dann roster-abhängige Typen
+        // gekettet, Rest unabhängig) — eine Quelle, siehe flushAllPendingTypes.
+        flushAllPendingTypes(roomId);
         // 538: Reaktiver Anstoß für einen vorgemerkten Anruf. Ein vorgemerkter
         // Anruf wartet nicht nur auf 'connected', sondern auch auf die geprüfte
         // Signal-Linie (getCallChannelSecurity === 'signal'). Die ECDH→Signal-
@@ -951,14 +924,44 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // Sitzung im localStorage), gäbe es ohne dies keinen Anstoß. Hier gehen wir
     // ALLE Rooms mit wartenden Nachrichten durch: verbundene sofort flushen,
     // unverbundene frisch anstoßen — deren 'connected' löst dann den Flush aus.
+    // ALLE Pending-Typen eines Rooms nachreichen — EINE Quelle, genutzt vom
+    // 'connected'-Handler (oben) UND vom zentralen Flush (unten). 757bj: früher stand
+    // diese Kette nur inline im 'connected'-Zweig; flushAllPending's „schon verbunden"-
+    // Zweig rief nur flushPending() (Text/Datei) → ein Moment/Familien-Paket auf einem
+    // bereits verbundenen Guardian↔Kind-Room (nach dem Familien-Austausch verbunden)
+    // blieb liegen. Reihenfolge: Geräte-Roster ZUERST (Absender-Bindung), dann die
+    // roster-abhängigen Typen gekettet; der Rest unabhängig.
+    function flushAllPendingTypes(roomId: string) {
+      flushDeviceRoster(roomId)
+        .catch(() => { /* Roster-Fehler blockiert die Folge-Pakete nicht */ })
+        .then(() => flushPendingTasks(roomId))
+        .then(() => flushPendingMoments(roomId))
+        .then(() => flushPendingPocketMoney(roomId))
+        .then(() => flushPendingFamilyRound(roomId))
+        .then(() => flushPendingFamilyGroup(roomId))
+        .then(() => flushPendingGroupAreas(roomId))
+        .then(() => flushPendingPinboard(roomId))
+        .then(() => flushPendingBring(roomId))
+        .then(() => flushPendingPoll(roomId))
+        .then(() => flushPendingCost(roomId))
+        .then(() => flushPendingAttachments(roomId));
+      flushPending(roomId);
+      flushPendingCalendar(roomId);
+      flushPendingRoomTasks(roomId);
+      flushPendingBooking(roomId);
+      flushPendingAbsence(roomId);
+      flushPendingWelcome(roomId);
+      flushProfileShare(roomId);
+      flushGroupEvents(roomId);
+    }
+
     async function flushAllPending() {
       // getRoomsWithPending deckt jetzt ALLE room-gekeyten Pending-Typen ab (chats.ts,
       // 757bh): Text/Datei + Momente/Familien-Gruppe/-Runde/Taschengeld/Gruppen-Inhalte.
-      // Unverbundene Rooms frisch anstoßen — deren 'connected'-Flush reicht dann ALLE
-      // Typen nach (der frisch verknüpfte Guardian↔Kind-Room verbindet ohne Chat-
-      // Aktivität sonst nie neu, 757be/757bh); verbundene direkt flushen.
+      // Unverbundene Rooms frisch anstoßen (deren 'connected'-Flush reicht dann alle
+      // Typen nach); VERBUNDENE direkt mit ALLEN Typen flushen (757bj: nicht nur Text).
       for (const roomId of await getRoomsWithPending()) {
-        if (manager.isConnected(roomId)) flushPending(roomId);
+        if (manager.isConnected(roomId)) flushAllPendingTypes(roomId);
         else manager.ensureFreshConnection(roomId);
       }
     }
