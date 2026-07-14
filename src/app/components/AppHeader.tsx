@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { User, QrCode, Settings, HelpCircle, Check } from "lucide-react";
+import { User, QrCode, Settings, HelpCircle, Check, Phone, Video } from "lucide-react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import Button from "./Button";
 import ProfileAvatar from "./ProfileAvatar";
@@ -116,6 +116,18 @@ interface AppHeaderProps {
   /** Modul-spezifische Aktionen fürs Drei-Punkte-Überlauf-Menü (vor dem Avatar). */
   actions?: AppHeaderAction[];
 
+  /**
+   * NUR Chat — die einzige sichtbare Zusatz-Aktion im Kopf (0.1.1 Ausnahme 3):
+   * die Anruf-Knöpfe (Video/Audio) rechts vor dem Drei-Punkte-Menü, weil Anrufen
+   * im Chat die Hauptaktion ist. Bewusst eng getippt statt eines freien Slots wie
+   * dem früheren `rightExtra`: so kann keine Seite wieder beliebige eigene Icons
+   * in den Kopf hängen. Jede andere Seiten-Aktion gehört in `actions`.
+   */
+  callActions?: {
+    onAudio: () => void;
+    onVideo: () => void;
+  };
+
   /** Tailwind-Klasse für den Hintergrund (z.B. `bg-gradient-to-br from-…`). Ersetzt Default `bg-background`. */
   backgroundGradient?: string;
 
@@ -134,6 +146,7 @@ export default function AppHeader({
   onBack,
   leadingContent,
   actions,
+  callActions,
   backgroundGradient,
   onOpenProfile,
   onOpenQRCode,
@@ -200,6 +213,32 @@ export default function AppHeader({
       {/* Right: Drei-Punkte-Überlauf-Menü + Avatar-Dropdown. Alle Seiten-Aktionen
           leben im Drei-Punkte-Menü (ruhiger Kopf, 0.1.1). */}
       <div className="relative flex items-center gap-1.5 shrink-0">
+        {/* Chat-Ausnahme (0.1.1): Anruf-Knöpfe vor dem Drei-Punkte-Menü. Reihenfolge
+            Video → Audio wie gehabt; Farbe/Größe kommen aus dem Standard-Button
+            (ghost, 44×44), nicht aus einer eigenen Klasse. */}
+        {callActions && (
+          <>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={callActions.onVideo}
+              aria-label={t("chat.callVideo")}
+              className="shrink-0"
+            >
+              <Video size={20} aria-hidden="true" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={callActions.onAudio}
+              aria-label={t("chat.callAudio")}
+              className="shrink-0"
+            >
+              <Phone size={20} aria-hidden="true" />
+            </Button>
+          </>
+        )}
+
         {menuActions.length > 0 && (
           <DropdownMenu.Root>
             <DropdownMenu.Trigger asChild>

@@ -187,7 +187,10 @@ const NATIVE_ACCEPT_RETRY_MS = 10_000;
 
 export default function App() {
   const [currentScreen, setCurrentScreen] = useState<"dashboard" | "profile" | "qrcode" | "settings" | "help" | "family" | "menschen" | "spaces" | "discover" | "world" | "kreis" | "diary" | "chatConversation" | "groupProfile" | "cloud" | "calendar" | "weather" | "money">("dashboard");
-  const [returnTo, setReturnTo] = useState<"dashboard" | "menschen" | "spaces" | "calendar" | "discover" | "world" | "cloud" | "weather">("dashboard");
+  // „chatConversation" ist seit dem Standard-Kopf im Chat (0.1.1) ein echter
+  // Ausgangspunkt: der Chat hat jetzt das Konto-Menü rechts, also führt der Weg
+  // Profil/QR-Code/Einstellungen/Hilfe auch wieder in den Chat zurück.
+  const [returnTo, setReturnTo] = useState<"dashboard" | "menschen" | "spaces" | "calendar" | "discover" | "world" | "cloud" | "weather" | "chatConversation">("dashboard");
   const [qrCodeMode, setQrCodeMode] = useState<"display" | "scan">("display");
   const [activeChatData, setActiveChatData] = useState<{ id: string; name: string; avatarUrl: string; isGroup: boolean; roomId: string } | null>(null);
   /** 1188: Aktuell offene Gruppen-Profil-Ansicht (groupId, Rückkehr-Screen). */
@@ -1037,6 +1040,23 @@ export default function App() {
   };
   // 448bd: Ref laufend aktuell halten (Toast-Klick → Chat öffnen).
   openChatRef.current = openChat;
+
+  /**
+   * Zurück aus Profil/QR-Code/Einstellungen/Hilfe an den Ausgangspunkt.
+   * Führt der Weg zurück in den Chat, muss er über `openChat` laufen statt nur
+   * den Bildschirm zu setzen: nur dort werden Ungelesen-Zähler und
+   * Verpasst-Marker geräumt und die Verbindung zur Room sichergestellt. Seit der
+   * Chat den Standard-Kopf mit Konto-Menü trägt (0.1.1), ist das ein echter Weg —
+   * ohne diesen Umweg blieben Nachrichten, die während des Ausflugs ankamen, in
+   * der Menschen-Liste als ungelesen markiert, obwohl der Chat sie anzeigt.
+   */
+  const goBackToReturnTo = () => {
+    if (returnTo === "chatConversation" && activeChatData) {
+      openChat(activeChatData.id, activeChatData);
+      return;
+    }
+    setCurrentScreen(returnTo);
+  };
 
   const handleStartChat = (contact: import("@/app/types").Contact) => {
     const currentIdentity = identity ?? loadIdentity();
@@ -2471,12 +2491,16 @@ export default function App() {
             setCurrentScreen("calendar");
           }}
           onOpenGroupProfile={handleOpenGroupProfile}
+          onOpenProfile={() => navigateTo("profile")}
+          onOpenQRCode={() => navigateTo("qrcode")}
+          onOpenSettings={() => navigateTo("settings")}
+          onOpenHelp={openHelp}
         />
       )}
 
       {currentScreen === "profile" && (
         <ProfileScreen
-          onBack={() => setCurrentScreen(returnTo)}
+          onBack={goBackToReturnTo}
           onOpenQRCode={() => navigateTo("qrcode")}
           onOpenSettings={() => navigateTo("settings")}
           onOpenHelp={openHelp}
@@ -2484,7 +2508,7 @@ export default function App() {
       )}
       {currentScreen === "qrcode" && (
         <QRCodeScreen
-          onBack={() => setCurrentScreen(returnTo)}
+          onBack={goBackToReturnTo}
           initialMode={qrCodeMode}
           onOpenProfile={() => navigateTo("profile")}
           onOpenSettings={() => navigateTo("settings")}
@@ -2499,7 +2523,7 @@ export default function App() {
       )}
       {currentScreen === "settings" && (
         <SettingsScreen
-          onBack={() => setCurrentScreen(returnTo)}
+          onBack={goBackToReturnTo}
           onFskUpdated={() => setFskStatus(loadFsk())}
           onOpenProfile={() => navigateTo("profile")}
           onOpenQRCode={() => navigateTo("qrcode")}
@@ -2531,7 +2555,7 @@ export default function App() {
       )}
       {currentScreen === "help" && (
         <HelpScreen
-          onBack={() => setCurrentScreen(returnTo)}
+          onBack={goBackToReturnTo}
           identity={identity}
           initialBedienungFile={pendingBedienungFile}
           onInitialBedienungConsumed={() => setPendingBedienungFile(null)}

@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
-import { ArrowLeft, Phone, Video, MoreVertical, Mic, Send, Smile, Check, Image as ImageIcon, Camera, FileText, X, Trash2, Reply, Pencil, Download, Play, Pause, Square, Search, Palette, FolderOpen, Ban, Plus, PhoneIncoming, PhoneOutgoing, PhoneMissed, Bell, BellOff, Flag, Copy } from "lucide-react";
+import { ArrowLeft, Mic, Send, Smile, Check, Image as ImageIcon, Camera, FileText, X, Trash2, Reply, Pencil, Download, Play, Pause, Square, Search, Palette, FolderOpen, Ban, Plus, PhoneIncoming, PhoneOutgoing, PhoneMissed, Bell, BellOff, Flag, Copy } from "lucide-react";
 import { useTranslation } from 'react-i18next';
 import { ImageWithFallback } from "@/app/components/ImageWithFallback";
 import { motion, AnimatePresence } from "motion/react";
@@ -21,6 +21,7 @@ import { mirrorChatMessage } from "@/app/lib/chat-mirror-sync";
 import { resolveCanonicalRoomId, getPeerIdFromRoomId } from "@/app/lib/app-helpers";
 import { notifyCallHandledElsewhere, CALL_HANDLED_ELSEWHERE_EVENT, type CallHandledElsewhereDetail } from "@/app/lib/call-ring-sync";
 import Button from "./Button";
+import AppHeader from "./AppHeader";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import type { P2PStatus, CallSignal } from "@/app/lib/p2p-manager";
 import CallOverlay from './CallOverlay';
@@ -142,6 +143,15 @@ interface ChatScreenProps {
   onOpenTaskDiscussion?: (containerId: string, messageId: string) => void;
   /** 1188: Bei Gruppen-Chat — Tap auf Header öffnet das Gruppen-Profil. */
   onOpenGroupProfile?: (groupId: string) => void;
+  /**
+   * Konto-Menü des Standard-Kopfs (AppHeader, 0.1.1). Seit der Chat den
+   * Standard-Kopf nutzt, hängt auch hier rechts der eigene Profil-Avatar —
+   * dieselben vier Handler wie bei jedem anderen Screen.
+   */
+  onOpenProfile: () => void;
+  onOpenQRCode: () => void;
+  onOpenSettings: () => void;
+  onOpenHelp?: () => void;
 }
 
 // 440ae: Gesprächsdauer als m:ss (z.B. „1:05"); ab einer Stunde h:mm:ss.
@@ -339,6 +349,10 @@ export default function ChatScreen({
   onDeepLinkConsumed,
   onOpenTaskDiscussion,
   onOpenGroupProfile,
+  onOpenProfile,
+  onOpenQRCode,
+  onOpenSettings,
+  onOpenHelp,
 }: ChatScreenProps) {
   const { t, i18n } = useTranslation();
   // Nachrichtenverlauf: aus localStorage laden (enthält auch Hintergrund-Nachrichten)
@@ -1715,16 +1729,20 @@ export default function ChatScreen({
 
   return (
     <div className="flex flex-col h-full w-full bg-gray-900 text-white relative">
-      {/* Header */}
-      <header className="px-4 py-3 flex items-center justify-between bg-gray-900/95 backdrop-blur-md sticky top-0 z-20 border-b border-gray-800">
-        <div className="flex items-center gap-3 min-w-0 flex-1">
-          <Button variant="ghost" size="icon" onClick={onBack} className="-ms-2 text-gray-400" aria-label={t("common.back")}>
-            <ArrowLeft className="rtl-mirror" size={24} aria-hidden="true" />
-          </Button>
-
+      {/* Kopf — der Standard-AppHeader (0.1.1), kein Eigenbau mehr: Höhe, Fläche,
+          Rahmen, Abstände, Zurück-Pfeil, Drei-Punkte und Profil kommen aus dem
+          Standard und reagieren aufs Erscheinungsbild. Die eine dokumentierte
+          Chat-Ausnahme (0.1.1 Ausnahme 3): Titel ist der Kontakt (Avatar + Name),
+          und die Anruf-Knöpfe bleiben als einzige sichtbare Zusatz-Aktion rechts
+          vor dem Drei-Punkte-Menü. Alles Übrige liegt im Drei-Punkte-Menü. */}
+      <AppHeader
+        onBack={onBack}
+        leadingContent={
           <button
             type="button"
-            className="flex items-center gap-3 min-w-0 cursor-pointer hover:bg-white/5 p-1 rounded-lg transition-colors pe-2 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+            // hover:bg-fg/5 statt einer deckenden Fläche: der Kopf kann ein
+            // Hintergrundbild tragen (0.1.1) — eine opake Tönung würde es zudecken.
+            className="flex items-center gap-2 min-w-0 flex-1 min-h-[44px] cursor-pointer hover:bg-fg/5 p-1 -mx-1 rounded-lg transition-colors text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             aria-label={isGroup ? t('chat.openGroupProfile', { defaultValue: 'Gruppen-Profil öffnen' }) : t('chat.openContactDetail', { defaultValue: 'Kontakt-Details öffnen' })}
             onClick={() => {
               if (isGroup && onOpenGroupProfile) onOpenGroupProfile(chatId);
@@ -1745,63 +1763,85 @@ export default function ChatScreen({
               }
             }}
           >
-            <div className="relative">
-              <div className="w-10 h-10 rounded-full overflow-hidden border border-gray-700">
-                <ImageWithFallback src={displayAvatar} alt={displayName} className="w-full h-full object-cover" />
-              </div>
+            {/* 32 px wie der Avatar-als-Titel in der Verwalter-Ansicht — im Kopf
+                teilen sich Kontakt-Avatar, Name und vier Knöpfe rechts den Platz. */}
+            <div className="w-8 h-8 rounded-full overflow-hidden border border-line shrink-0">
+              <ImageWithFallback src={displayAvatar} alt="" className="w-full h-full object-cover" />
             </div>
             <div className="min-w-0">
-              <div className="flex items-center gap-2 min-w-0">
-                <h2 className="text-base font-bold text-white leading-tight truncate">{displayName}</h2>
-              </div>
+              {/* Der Kontakt-Name IST der Titel des Kopfs — darum das <h1> hier
+                  (leadingContent ersetzt den Titel-Bereich des AppHeader). */}
+              <h1 className="text-lg font-bold text-fg leading-tight truncate">{displayName}</h1>
               {/* 454cn/469: Keine Verbindungs-/Sicherheits- und keine Online-Status-
                   Anzeige mehr — nur der vom Kontakt geteilte Status-Text, falls da.
-                  Kein „P2P · Ende-zu-Ende verschlüsselt"/„E2E"/WLAN mehr (Aras 454cm). */}
-              <p className="text-xs text-gray-400">
-                {isGroup
-                  ? t('chat.groupMembers', { n: groupMemberCount, defaultValue: `${groupMemberCount} Mitglieder · tippen für Profil` })
-                  : presenceOrStatus}
-              </p>
+                  Kein „P2P · Ende-zu-Ende verschlüsselt"/„E2E"/WLAN mehr (Aras 454cm).
+                  Ohne Status-Text bleibt die Zeile ganz weg (kein leerer Knoten). */}
+              {(isGroup || presenceOrStatus) && (
+                <p className="text-xs text-fg-muted truncate">
+                  {isGroup
+                    ? t('chat.groupMembers', { n: groupMemberCount, defaultValue: `${groupMemberCount} Mitglieder · tippen für Profil` })
+                    : presenceOrStatus}
+                </p>
+              )}
             </div>
           </button>
-        </div>
-
-        <div className="flex items-center gap-1 shrink-0">
-          {/* 1188: Gruppen-Chat hat (vorerst) keinen Anruf-Knopf — Multi-Party-Audio
-              folgt in einer eigenen Welle. 1:1-Chats: Anruf-Knöpfe immer im Header.
-              (Der Pro-Gruppe-hideCallButtons-Toggle greift erst, wenn der Gruppen-Anruf-Knopf hier gebaut wird.) */}
-          {!isGroup && (
-            <>
-              {/* 1337: Nicht mehr disabled bei p2pStatus != connected — startCall wirft Toast statt den Klick stumm zu schlucken. */}
-              <Button variant="ghost" size="icon" onClick={() => initiateCall('video')} className="text-gray-400" aria-label={t("chat.callVideo")}><Video size={22} aria-hidden="true" /></Button>
-              <Button variant="ghost" size="icon" onClick={() => initiateCall('audio')} className="text-gray-400" aria-label={t("chat.callAudio")}><Phone size={20} aria-hidden="true" /></Button>
-            </>
-          )}
-
-          <DropdownMenu.Root>
-            <DropdownMenu.Trigger asChild>
-              <Button variant="ghost" size="icon" className="text-gray-400" aria-label={t("common.more")}><MoreVertical size={20} aria-hidden="true" /></Button>
-            </DropdownMenu.Trigger>
-            <DropdownMenu.Portal>
-              <DropdownMenu.Content className="min-w-[200px] bg-gray-800 rounded-xl shadow-xl p-1.5 border border-gray-700 data-[side=bottom]:animate-slideUpAndFade z-50 me-2" sideOffset={5} align="end">
-                <DropdownMenu.Item onSelect={() => { setShowSearch(true); setTimeout(() => searchInputRef.current?.focus(), 100); }} className="flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-gray-700 data-[highlighted]:bg-gray-700 outline-none cursor-pointer"><Search size={16} className="text-gray-400" /><span>Suchen</span></DropdownMenu.Item>
-                <DropdownMenu.Item onSelect={() => setShowMediaGallery(true)} className="flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-gray-700 data-[highlighted]:bg-gray-700 outline-none cursor-pointer"><FolderOpen size={16} className="text-gray-400" /><span>Medien und Dokumente</span></DropdownMenu.Item>
-                <DropdownMenu.Item onSelect={() => setShowBgPicker((v) => !v)} className="flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-gray-700 data-[highlighted]:bg-gray-700 outline-none cursor-pointer"><Palette size={16} className="text-gray-400" /><span>Hintergrund ändern</span></DropdownMenu.Item>
-                <DropdownMenu.Item onSelect={() => { const next = !muted; setMuted(next); setChatMuted(chatId, next); }} className="flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-gray-700 data-[highlighted]:bg-gray-700 outline-none cursor-pointer">{muted ? <Bell size={16} className="text-gray-400" /> : <BellOff size={16} className="text-gray-400" />}<span>{muted ? 'Stummschaltung aufheben' : 'Stummschalten'}</span></DropdownMenu.Item>
-                <DropdownMenu.Separator className="h-px bg-gray-700 my-1" />
-                <DropdownMenu.Item onSelect={() => openReportContact()} className="flex items-center gap-3 px-3 py-2.5 text-sm text-amber-400 rounded-lg hover:bg-amber-500/10 data-[highlighted]:bg-amber-500/10 outline-none cursor-pointer"><Flag size={16} /><span>{isGroup ? t('chat.report.reportGroup') : t('chat.report.reportContact')}</span></DropdownMenu.Item>
-                <DropdownMenu.Item onSelect={() => setIsClearDialogOpen(true)} className="flex items-center gap-3 px-3 py-2.5 text-sm text-red-400 rounded-lg hover:bg-red-500/10 data-[highlighted]:bg-red-500/10 outline-none cursor-pointer"><Trash2 size={16} /><span>Chatverlauf löschen</span></DropdownMenu.Item>
-                {!isGroup && !isBlocked(chatId) && (
-                  <DropdownMenu.Item onSelect={() => { blockContact(chatId); onBack(); }} className="flex items-center gap-3 px-3 py-2.5 text-sm text-orange-400 rounded-lg hover:bg-orange-500/10 data-[highlighted]:bg-orange-500/10 outline-none cursor-pointer"><Ban size={16} /><span>Blockieren</span></DropdownMenu.Item>
-                )}
-                {!isGroup && onDeleteContact && (
-                  <DropdownMenu.Item onSelect={() => setIsDeleteContactDialogOpen(true)} className="flex items-center gap-3 px-3 py-2.5 text-sm text-red-400 rounded-lg hover:bg-red-500/10 data-[highlighted]:bg-red-500/10 outline-none cursor-pointer"><Trash2 size={16} /><span>Kontakt löschen</span></DropdownMenu.Item>
-                )}
-              </DropdownMenu.Content>
-            </DropdownMenu.Portal>
-          </DropdownMenu.Root>
-        </div>
-      </header>
+        }
+        /* 1188: Gruppen-Chat hat (vorerst) keinen Anruf-Knopf — Multi-Party-Audio
+           folgt in einer eigenen Welle. 1:1-Chats: Anruf-Knöpfe immer im Kopf.
+           1337: Nicht disabled bei p2pStatus != connected — startCall wirft einen
+           Toast, statt den Klick stumm zu schlucken. */
+        callActions={
+          isGroup
+            ? undefined
+            : { onAudio: () => initiateCall('audio'), onVideo: () => initiateCall('video') }
+        }
+        actions={[
+          {
+            id: "search",
+            label: "Suchen",
+            icon: Search,
+            onClick: () => { setShowSearch(true); setTimeout(() => searchInputRef.current?.focus(), 100); },
+          },
+          { id: "media", label: "Medien und Dokumente", icon: FolderOpen, onClick: () => setShowMediaGallery(true) },
+          { id: "background", label: "Hintergrund ändern", icon: Palette, onClick: () => setShowBgPicker((v) => !v) },
+          {
+            id: "mute",
+            label: muted ? 'Stummschaltung aufheben' : 'Stummschalten',
+            icon: muted ? Bell : BellOff,
+            onClick: () => { const next = !muted; setMuted(next); setChatMuted(chatId, next); },
+          },
+          {
+            id: "report",
+            label: isGroup ? t('chat.report.reportGroup') : t('chat.report.reportContact'),
+            icon: Flag,
+            onClick: () => openReportContact(),
+            separatorBefore: true,
+          },
+          {
+            id: "clearHistory",
+            label: "Chatverlauf löschen",
+            icon: Trash2,
+            danger: true,
+            onClick: () => setIsClearDialogOpen(true),
+          },
+          ...(!isGroup && !isBlocked(chatId)
+            ? [{ id: "block", label: "Blockieren", icon: Ban, onClick: () => { blockContact(chatId); onBack(); } }]
+            : []),
+          ...(!isGroup && onDeleteContact
+            ? [{
+                id: "deleteContact",
+                label: "Kontakt löschen",
+                icon: Trash2,
+                danger: true,
+                onClick: () => setIsDeleteContactDialogOpen(true),
+              }]
+            : []),
+        ]}
+        onOpenProfile={onOpenProfile}
+        onOpenQRCode={onOpenQRCode}
+        onOpenSettings={onOpenSettings}
+        onOpenHelp={onOpenHelp}
+      />
 
       {/* Suchleiste */}
       <AnimatePresence>
