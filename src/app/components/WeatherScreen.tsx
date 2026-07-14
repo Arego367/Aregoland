@@ -14,6 +14,31 @@ import AppHeader from './AppHeader';
 import Button from './Button';
 import { CenteredDialog, DialogTitle } from '@/app/components/ui/AppDialog';
 import { loadIdentity } from '@/app/auth/identity';
+
+/* ── Index-Skalen (Inhalt, keine Oberfläche) ──────────────────────────────────
+ * Beides sind FREMDE Normen: der EU-Luftqualitätsindex und der UV-Index der WHO
+ * geben Stufen UND Farben vor. Wir stellen sie dar, wir gestalten sie nicht —
+ * dieselbe Einordnung wie die Wetterdaten selbst. Darum bewusst NICHT auf die
+ * Theme-Rollen: die vier Funktions-Rollen können fünf bzw. sechs Stufen nicht
+ * unterscheiden (zwei Messwerte sähen gleich aus — Informationsverlust). Die
+ * Abstufung IST die Information.
+ *
+ * Hier gebündelt statt verstreut im JSX, damit die Zählung „keine harten Farben"
+ * eindeutig bleibt: was in diesen Listen steht, ist Inhalt und zählt nicht mit.
+ *
+ * Auf den Balken sitzt kein Text (die Norm gilt also nicht auf der Fläche), und
+ * die Stufe steht daneben als Wort — Farbe ist nie das einzige Merkmal.
+ * rollen-umbau: nicht anfassen
+ */
+const UV_SCALE: Record<ReturnType<typeof uvIndexLevel>, string> = {
+  low: 'bg-green-500', moderate: 'bg-yellow-400', high: 'bg-orange-500',
+  veryHigh: 'bg-red-500', extreme: 'bg-purple-500',
+};
+const AQI_SCALE: Record<ReturnType<typeof aqiLevel>, string> = {
+  good: 'bg-green-500', fair: 'bg-lime-500', moderate: 'bg-yellow-400',
+  poor: 'bg-orange-500', veryPoor: 'bg-red-500', extremelyPoor: 'bg-purple-500',
+};
+
 import {
   type WeatherLocation,
   type WeatherSnapshot,
@@ -811,16 +836,7 @@ function renderUv({ snapshot, t }: { snapshot: WeatherSnapshot; t: T }): ReactNo
   const uvShown = snapshot.current.uvIndex;
   const level = uvIndexLevel(uvShown);
   const barPct = Math.min(100, Math.round((uvShown / 11) * 100));
-  const barColor =
-    level === 'low'
-      ? 'bg-accent'
-      : level === 'moderate'
-        ? 'bg-warning'
-        : level === 'high'
-          ? 'bg-warning'
-          : level === 'veryHigh'
-            ? 'bg-danger'
-            : 'bg-icon-violet-solid';
+  const barColor = UV_SCALE[level];
   return (
     <section
       aria-label={t('weather.uvIndex')}
@@ -963,22 +979,7 @@ function renderAirQuality({
   const aqi = airSnapshot.current.europeanAqi;
   const level = aqiLevel(aqi);
   const barPct = Math.min(100, Math.round((aqi / 100) * 100));
-  // Luftqualitaets-Skala (EU-AQI): sechs abgestufte Stufen. Bewusst NICHT auf
-  // die Funktions-Rollen gezogen — die vier Rollen koennen sechs Stufen nicht
-  // unterscheiden (moderate und poor faenden beide auf bg-warning). Die Skala
-  // stellt den Messwert dar, die Abstufung IST die Information.
-  const barColor =
-    level === 'good'
-      ? 'bg-green-500'      /* rollen-umbau: nicht anfassen */
-      : level === 'fair'
-        ? 'bg-lime-500'     /* rollen-umbau: nicht anfassen */
-        : level === 'moderate'
-          ? 'bg-yellow-400' /* rollen-umbau: nicht anfassen */
-          : level === 'poor'
-            ? 'bg-orange-500' /* rollen-umbau: nicht anfassen */
-            : level === 'veryPoor'
-              ? 'bg-red-500'  /* rollen-umbau: nicht anfassen */
-              : 'bg-purple-500'; /* rollen-umbau: nicht anfassen */
+  const barColor = AQI_SCALE[level];
   return (
     <section
       aria-label={t('weather.airQuality')}
