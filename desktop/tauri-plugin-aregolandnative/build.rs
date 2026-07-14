@@ -15,6 +15,7 @@ const COMMANDS: &[&str] = &[
     "set_quiet_hours",
     "set_notif_prefs",
     "set_call_contacts",
+    "set_reminders",
     "call_readiness",
     "open_full_screen_intent_settings",
     "has_hardware_key",

@@ -56,6 +56,7 @@
 
 import { getShellInfo, isNativeShell } from "@/app/lib/native/bridge";
 import { nativeFreshnessLine } from "@/app/lib/version-sync";
+import { decodeNotificationTarget } from "@/app/lib/notification-target";
 import {
   isCallDiagnosticsEnabled,
   setCallDiagnosticsEnabled,
@@ -670,8 +671,12 @@ export function initDiagnosticsProbes(): void {
     logDiag("push", "fcm-token-changed", d?.token ? "Token erneuert" : "Token leer");
   });
   window.addEventListener("aregolandnative:notification-clicked", (e) => {
-    const d = (e as CustomEvent<{ type?: string }>).detail;
-    logDiag("push", "notification-clicked", `type=${d?.type ?? "?"}`);
+    // Nur der Screen wird protokolliert, nie die Kennung dahinter — der Screen
+    // sagt „ein Chat", nicht „welcher". `decodeNotificationTarget` deckt beide
+    // Transportformen ab: der native Weg trägt das Ziel als JSON-String
+    // (Intent-Extras sind flach), andere als Objekt.
+    const d = (e as CustomEvent<{ target?: unknown }>).detail;
+    logDiag("push", "notification-clicked", `ziel=${decodeNotificationTarget(d?.target)?.screen ?? "?"}`);
   });
   window.addEventListener("aregolandnative:user-unlocked", () => {
     logDiag("push", "user-unlocked (Gerät entsperrt)");

@@ -388,6 +388,22 @@ export function nativeSetCallContacts(contactsJson: string): void {
 }
 
 /**
+ * Spiegelt den Erinnerungs-Plan (Titel + Zeitpunkt, aus dem lokalen IndexedDB)
+ * in die Hülle, damit der FCM-Dienst den fälligen Termin BEIM NAMEN nennen kann
+ * statt nur „Erinnerung" zu sagen. Nötig, weil der Push inhaltsfrei ist und die
+ * native Hülle keinen Service Worker hat, der den Text lokal rendern könnte —
+ * bei geschlossener App kommt die WebView gar nicht erst hoch.
+ *
+ * Der Titel bleibt auf dem Gerät (app-privat, wie das IndexedDB selbst); an den
+ * Server geht weiterhin nur { hash(id), fireAt } (reminder-sync.ts). No-Op im
+ * Browser — dort macht das der Service Worker.
+ */
+export function nativeSetReminders(remindersJson: string): void {
+  if (!hasTauriAndroidShell()) return;
+  void invokeNativePlugin<void>('set_reminders', { remindersJson }).catch(() => {});
+}
+
+/**
  * 650a: Anruf-Bereitschaft der Plattform-Berechtigungen der nativen Android-Hülle.
  *  - `fullScreenIntent`: darf der Anruf-Full-Screen über dem Sperrbildschirm feuern
  *    (Android-14-Sonderberechtigung „Vollbild-Benachrichtigungen"). Fehlt sie,

@@ -19,6 +19,8 @@
 import { signData, type SigningKey } from '@/app/auth/crypto';
 import { defaultPushEnabled } from '@/app/lib/notif-settings';
 import { logDiag } from '@/app/lib/diagnostics';
+import { nativeSetReminders } from '@/app/lib/native/bridge';
+import { effectiveChatPreviewLevel } from '@/app/lib/notif-content';
 
 const SIGNALING_BASE_URL =
   (import.meta as any).env?.VITE_SIGNALING_URL_HTTP ??
@@ -98,6 +100,46 @@ async function hashReminderId(eventId: string): Promise<string> {
   return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '').slice(0, 22);
 }
 
+/**
+ * Spiegelt die Erinnerungen MIT Titel in die native Android-Hülle — der einzige
+ * Weg, wie eine Erinnerung dort den Termin NENNEN kann.
+ *
+ * Warum nötig: Im Browser/PWA rendert der Service Worker den Text beim
+ * Wecksignal aus demselben IndexedDB; er läuft auch bei geschlossener App. Die
+ * native Hülle hat keinen Service Worker — dort postet der FCM-Dienst, und der
+ * hatte keine lokale Quelle für den Titel, also blieb es bei „Erinnerung". Die
+ * WebView kann ihn auch nicht nachreichen: bei geschlossener App startet FCM nur
+ * den Dienst, nicht die WebView.
+ *
+ * Datenschutz: Das geht NICHT ans Netz. Der Titel wandert vom lokalen IndexedDB
+ * in den app-privaten Speicher derselben App auf demselben Gerät — dieselbe
+ * Vertrauensstufe. An den Server geht weiterhin nur { hash(id), fireAt }
+ * (`postReminders`), und der Push trägt weiter nur `kind:'reminder'`.
+ *
+ * No-Op im Browser (die Brücke prüft die Hülle selbst).
+ */
+function syncReminderTitlesToNative(upcoming: StoredReminder[]): void {
+  try {
+    // Vorschau-Stufe „none" → gar nichts spiegeln. Wer keine Vorschau will,
+    // bekommt auch keinen Termin-Namen auf den Sperrbildschirm; die Hülle
+    // findet dann nichts und bleibt bei der generischen „Erinnerung". Bewusst
+    // gar nicht erst spiegeln statt nativ zu filtern: was nicht auf dem Gerät
+    // liegt, kann auch nicht versehentlich angezeigt werden.
+    const payload =
+      effectiveChatPreviewLevel() === "none"
+        ? []
+        : // Die NÄCHSTEN zuerst: greift die Obergrenze, sind die bald fälligen
+          // drin — die, für die als nächstes ein Wecksignal kommt.
+          [...upcoming]
+            .sort((a, b) => a.fireAt - b.fireAt)
+            .slice(0, MAX_REMINDERS)
+            .map((r) => ({ id: r.eventId, title: r.title, body: r.body, fireAt: r.fireAt }));
+    nativeSetReminders(JSON.stringify(payload));
+  } catch {
+    /* keine native Hülle — im Browser macht das der Service Worker */
+  }
+}
+
 async function postReminders(
   deviceId: string,
   signingKey: SigningKey,
@@ -123,17 +165,28 @@ export async function syncReminderSchedule(deviceId: string, signingKey: Signing
   try {
     if (typeof indexedDB === 'undefined') return false;
     if (!isMasterPushOn()) {
+      // Push aus → beide Ziele räumen: der Server soll nicht mehr wecken, und
+      // die Hülle braucht keine Titel mehr vorzuhalten.
+      syncReminderTitlesToNative([]);
       logDiag("day", "reminder times → server", "count=0 push=off");
       return await postReminders(deviceId, signingKey, []);
     }
     const now = Date.now();
     const all = await readAllReminders();
+    const upcoming = all.filter(
+      (r) => typeof r.fireAt === 'number' && r.fireAt >= now - PAST_GRACE_MS && r.fireAt <= now + SYNC_HORIZON_MS,
+    );
+
+    // Zwei Ziele aus derselben Quelle, streng getrennt:
+    //  • auf DAS GERÄT (native Hülle) die Titel — damit die Erinnerung den
+    //    Termin nennen kann. Zuerst und ohne Netz, damit ein Server-Ausfall die
+    //    lokale Meldung nicht mit runterzieht.
+    //  • an den SERVER nur { hash(id), fireAt } — er erfährt nie, worum es geht.
+    syncReminderTitlesToNative(upcoming);
+
     const seen = new Set<string>();
     const out: { id: string; fireAt: number }[] = [];
-    for (const r of all) {
-      if (typeof r.fireAt !== 'number') continue;
-      if (r.fireAt < now - PAST_GRACE_MS) continue;
-      if (r.fireAt > now + SYNC_HORIZON_MS) continue;
+    for (const r of upcoming) {
       const id = await hashReminderId(r.eventId);
       if (seen.has(id)) continue;
       seen.add(id);

@@ -170,10 +170,16 @@ class AregolandFcmService : FirebaseMessagingService() {
             // Kontakt/Termin/Aufgabe/Liste an ihrem eigenen; Familie/Erinnerung nur
             // am Master. Default je an.
             if (NotifPrefsStore.typeEnabled(applicationContext, kind)) {
-                WakeupNotifier.show(
-                    applicationContext, kind,
-                    NotifPrefsStore.soundsEnabled(applicationContext),
-                )
+                val sounds = NotifPrefsStore.soundsEnabled(applicationContext)
+                // Erinnerungen NENNEN den Termin: der Titel liegt lokal im
+                // gespiegelten Erinnerungs-Plan (RemindersStore). Nur wenn sich
+                // nichts Fälliges zuordnen lässt, bleibt es bei der generischen
+                // „Erinnerung" — nie eine Meldung ohne Aussage weglassen.
+                if (kind == "reminder" && showDueReminders(sounds)) {
+                    // erledigt — die benannten Meldungen stehen
+                } else {
+                    WakeupNotifier.show(applicationContext, kind, sounds)
+                }
             }
         }
 
@@ -183,6 +189,47 @@ class AregolandFcmService : FirebaseMessagingService() {
         LocalBroadcastManager.getInstance(applicationContext).sendBroadcast(
             Intent(ACTION_WAKEUP).putExtra(EXTRA_PAYLOAD, payload.toString())
         )
+    }
+
+    /**
+     * Die gerade fälligen Erinnerungen MIT ihrem Termin-Namen posten — der Titel
+     * kommt rein lokal aus dem gespiegelten Erinnerungs-Plan, nie aus dem Push
+     * (der trägt nur `kind:'reminder'`). Das ist das Gegenstück zu
+     * `fireDueReminders` im Service Worker, den es in der nativen Hülle nicht
+     * gibt.
+     *
+     * @return true, wenn mindestens eine benannte Meldung steht. false → der
+     *   Aufrufer postet die generische „Erinnerung" (Plan noch nie gespiegelt,
+     *   oder nichts Fälliges zuzuordnen) — es bleibt nie ganz still.
+     */
+    private fun showDueReminders(withSound: Boolean): Boolean {
+        val ctx = applicationContext
+        val now = System.currentTimeMillis()
+        val due = try {
+            RemindersStore.due(ctx, now)
+        } catch (t: Throwable) {
+            Log.w(TAG, "reminder lookup failed", t)
+            return false
+        }
+        if (due.isEmpty()) return false
+        for (d in due) {
+            WakeupNotifier.showReminder(ctx, d.id, d.title, d.body, withSound)
+        }
+        // ALLES Gezeigte abhaken, bis zum spätesten davon — `due` enthält genau
+        // das, was gerade gepostet wurde, nie mehr.
+        //
+        // Auch einen Eintrag, den nur die Vorlauf-Toleranz hergab: Der Server
+        // schickt pro Zeitpunkt GENAU EIN Wecksignal und räumt die Zeile danach
+        // — auf einen zweiten Anlauf für dieselbe Erinnerung zu warten, hieße
+        // ewig warten. Bliebe sie offen, wäre sie beim nächsten Wecksignal
+        // „fällig" und verdeckte die Erinnerung, die dann wirklich dran ist:
+        // ab da zeigte jeder Push dauerhaft den VORHERIGEN Termin.
+        //
+        // Nur bis zum spätesten Gezeigten, nicht bis `now`: sonst gälten auch
+        // spätere Erinnerungen als erledigt und blieben bei ihrem eigenen
+        // Wecksignal stumm.
+        RemindersStore.markFired(ctx, due.last().fireAt)
+        return true
     }
 
     companion object {

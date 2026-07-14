@@ -1,0 +1,303 @@
+/**
+ * Ziel einer Benachrichtigung — wohin der Tap springt.
+ *
+ * EISERNE REGEL: Das Ziel wird REIN LOKAL aufgelöst — aus dem P2P-Inhalt bzw.
+ * dem lokalen Reminder-Speicher. Es reist NIE über den Push und NIE über den
+ * Server. Der Push bleibt das inhaltsfreie Wecksignal mit `kind` (siehe
+ * push-wakeup.ts, `WakeupKind`); wer eine Meldung POSTET, hängt das Ziel im
+ * selben Moment lokal an — Web über `notification.data`, nativ über das
+ * Intent-Extra der Hülle.
+ *
+ * Zwei Präzisionsstufen:
+ *  • GROB  — allein aus dem Weck-Typ (`targetForWakeupKind`). Kennt keine ID,
+ *    landet auf der richtigen Liste. Das kann jeder Poster ohne lokalen Inhalt.
+ *  • GENAU — lokal aufgelöst (`targetForChat`, `targetFromReminderId`). Trifft
+ *    den einzelnen Chat/Termin. Setzt voraus, dass der Inhalt schon lokal liegt.
+ *
+ * Der Transport ist bewusst ein FLACHES JSON-Objekt: es muss unverändert durch
+ * `notification.data` (strukturiert geklont), durch ein Android-Intent-Extra
+ * (String) und durch `postMessage` passen.
+ */
+
+/** Die Screens, die eine Benachrichtigung ansteuern kann. */
+export type NotificationTargetScreen = "messages" | "chat" | "contacts" | "calendar" | "family";
+
+/**
+ * Wohin der Tap springt. `screen` ist Pflicht (das grobe Ziel), alles andere
+ * verfeinert es, wenn es lokal bekannt war.
+ */
+export type NotificationTarget =
+  /** Nachrichten-/Menschen-Liste — ungelesene Chats laufen dort mit Badge auf. */
+  | { screen: "messages" }
+  /** Ein bestimmter Chat (1:1 oder Gruppe). `chatId` ist die lokale Chat-ID. */
+  | { screen: "chat"; chatId: string }
+  /** Kontakt-Anfragen. */
+  | { screen: "contacts" }
+  /**
+   * Alltag. `date` (YYYY-MM-DD) springt auf den Tag, `eventId` öffnet zusätzlich
+   * das Termin-Detail — beide optional, je nachdem was lokal auflösbar war.
+   */
+  | { screen: "calendar"; date?: string; eventId?: string }
+  /** Familien-/Verwalter-Meldungen. */
+  | { screen: "family" };
+
+/** Event, über das ein empfangenes Ziel in die App läuft. */
+export const NOTIFICATION_TARGET_EVENT = "aregoland-notification-target";
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+/** `<evId>:<YYYY-MM-DD>:r<i>` — Serien-Termin, das Datum ist das Vorkommen. */
+const SERIES_REMINDER_RE = /^(.+):(\d{4}-\d{2}-\d{2}):r\d+$/;
+/** `<evId>:r<i>` — Einmal-Termin mit mehreren Erinnerungen. */
+const MULTI_REMINDER_RE = /^(.+):r\d+$/;
+
+/**
+ * Grobes Ziel allein aus dem Weck-Typ — das, was ein Poster ohne lokalen Inhalt
+ * weiß. `sync` und Unbekanntes haben kein Ziel (dafür steht auch keine Meldung).
+ *
+ * Die Typen stammen aus `WakeupKind` (push-wakeup.ts) plus `reminder`, das der
+ * Server-Ticker selbst setzt.
+ */
+export function targetForWakeupKind(kind: string | undefined): NotificationTarget | null {
+  switch (kind) {
+    // Nachricht und Datei landen beide im Chat — ohne Absender-Auflösung nur
+    // auf der Liste. Den genauen Chat reicht die Anreicherung nach.
+    case "message":
+    case "file":
+      return { screen: "messages" };
+    case "contact":
+      return { screen: "contacts" };
+    // Termin, Aufgabe, Liste und Erinnerung leben alle im Alltag.
+    case "calendar":
+    case "task":
+    case "list":
+    case "reminder":
+      return { screen: "calendar" };
+    case "guardian":
+      return { screen: "family" };
+    default:
+      return null;
+  }
+}
+
+/** Genaues Ziel für einen lokal aufgelösten Chat. */
+export function targetForChat(chatId: string): NotificationTarget {
+  return chatId ? { screen: "chat", chatId } : { screen: "messages" };
+}
+
+/**
+ * Genaues Ziel aus einer lokalen Reminder-ID (`aregoland_reminders`).
+ *
+ * Die ID trägt den Typ als Präfix und — je nach Schema — das Datum des
+ * Vorkommens; beides ist rein lokal vergeben (reminder-scheduler.ts) und sagt
+ * uns, wohin der Tap gehört. Alles Unbekannte fällt auf „Alltag" zurück, nie
+ * auf gar kein Ziel: der Nutzer soll immer wenigstens in der richtigen Ecke
+ * landen.
+ */
+export function targetFromReminderId(reminderId: string): NotificationTarget {
+  const id = typeof reminderId === "string" ? reminderId : "";
+  if (!id) return { screen: "calendar" };
+
+  // Präfix-Typen zuerst — ihre IDs enden teils ebenfalls auf `:r<i>` und würden
+  // sonst fälschlich als Termin-ID gelesen (z.B. wäre `birthday:<id>:<jahr>:r0`
+  // sonst ein Termin namens `birthday:<id>:<jahr>`, den es nie gab).
+  for (const prefix of ["slot:", "cancel:", "birthday:", "block:", "task-rem:", "task:"]) {
+    if (id.startsWith(prefix)) {
+      // Diese Schemata haben keinen eigenen Detail-Screen — sie führen auf den
+      // Tag im Alltag. Wo das Datum steht, ist je Typ verschieden (`task:` hat
+      // es am Ende, `block:` vor dem `:r<i>`-Index, `slot:` gar nicht), darum
+      // von hinten das erste Segment nehmen, das wie ein Tag aussieht. Von
+      // hinten, damit eine Kennung, die selbst wie ein Datum aussieht, nicht
+      // den echten Tag verdrängt.
+      const day = [...id.split(":")].reverse().find((seg) => DATE_RE.test(seg));
+      return day ? { screen: "calendar", date: day } : { screen: "calendar" };
+    }
+  }
+
+  const series = SERIES_REMINDER_RE.exec(id);
+  if (series) return { screen: "calendar", eventId: series[1], date: series[2] };
+
+  const multi = MULTI_REMINDER_RE.exec(id);
+  if (multi) return { screen: "calendar", eventId: multi[1] };
+
+  // Einmal-Termin mit genau einer Erinnerung — die ID ist die blanke Event-ID.
+  return { screen: "calendar", eventId: id };
+}
+
+/**
+ * Prüft eine von außen kommende Struktur und gibt ein sauberes Ziel zurück.
+ * Alles, was nicht passt, wird verworfen (`null`) — die Empfangsseite darf sich
+ * nie auf ungeprüfte Felder verlassen, egal ob sie aus `notification.data`, aus
+ * einem Intent-Extra oder aus einem `postMessage` kommen.
+ */
+export function decodeNotificationTarget(raw: unknown): NotificationTarget | null {
+  let obj: unknown = raw;
+  // Der Android-Intent-Weg trägt das Ziel als JSON-String (Extras sind flach).
+  if (typeof obj === "string") {
+    try {
+      obj = JSON.parse(obj);
+    } catch {
+      return null;
+    }
+  }
+  if (!obj || typeof obj !== "object") return null;
+  const t = obj as Record<string, unknown>;
+  const str = (v: unknown): string | undefined => (typeof v === "string" && v ? v : undefined);
+
+  switch (t.screen) {
+    case "messages":
+      return { screen: "messages" };
+    case "chat": {
+      const chatId = str(t.chatId);
+      // Ohne ID ist „chat" wertlos — dann lieber die Liste als gar nichts.
+      return chatId ? { screen: "chat", chatId } : { screen: "messages" };
+    }
+    case "contacts":
+      return { screen: "contacts" };
+    case "calendar": {
+      const date = str(t.date);
+      return {
+        screen: "calendar",
+        ...(date && DATE_RE.test(date) ? { date } : {}),
+        ...(str(t.eventId) ? { eventId: str(t.eventId)! } : {}),
+      };
+    }
+    case "family":
+      return { screen: "family" };
+    default:
+      return null;
+  }
+}
+
+/** Serialisiert ein Ziel für Transportwege, die nur Strings tragen (Intent-Extra). */
+export function encodeNotificationTarget(target: NotificationTarget): string {
+  return JSON.stringify(target);
+}
+
+// ── Empfangsseite ───────────────────────────────────────────────────────────
+//
+// Ein Ziel kann eintreffen, BEVOR die App ihre Empfangsseite registriert hat —
+// genau der Fall „App war ganz zu": die Hülle reicht das Intent-Extra durch,
+// während die WebView noch hochkommt. Darum wird bis zur Bereitschaft gepuffert
+// statt gefeuert; sonst liefe der Tap ins Leere und der Nutzer stünde wieder
+// auf dem zuletzt gesehenen Bildschirm.
+//
+// Damit das trägt, MUSS `initNotificationTargetInbox` beim Boot laufen (main.tsx,
+// vor dem ersten Render) und nicht aus einem React-Effekt: Puffern kann nur, wer
+// schon zuhört. Hinge die Inbox an einem Effekt, wäre ein Ziel aus dem Kaltstart
+// weg, bevor der erste Mithörer steht — und der Puffer hier bliebe wirkungslos.
+
+let pendingTarget: NotificationTarget | null = null;
+let inboxReady = false;
+
+/**
+ * Übergibt ein empfangenes Ziel an die App. Vor der Bereitschaft wird es
+ * gepuffert (nur das jüngste — wer zweimal tippt, meint das zweite Ziel).
+ */
+export function deliverNotificationTarget(target: NotificationTarget | null): void {
+  if (!target) return;
+  if (!inboxReady) {
+    pendingTarget = target;
+    return;
+  }
+  try {
+    window.dispatchEvent(new CustomEvent<NotificationTarget>(NOTIFICATION_TARGET_EVENT, { detail: target }));
+  } catch {
+    /* kein window (SSR/Worker) */
+  }
+}
+
+/**
+ * Meldet die App-Empfangsseite bereit und hängt ihren Handler an. Ein während
+ * des Starts gepuffertes Ziel wird sofort nachgereicht.
+ */
+export function onNotificationTarget(handler: (target: NotificationTarget) => void): () => void {
+  const listener = (ev: Event) => {
+    const target = (ev as CustomEvent<NotificationTarget>).detail;
+    if (target) handler(target);
+  };
+  window.addEventListener(NOTIFICATION_TARGET_EVENT, listener);
+  inboxReady = true;
+  if (pendingTarget) {
+    const queued = pendingTarget;
+    pendingTarget = null;
+    // Erst nach dem Mount ausliefern — der Handler navigiert, und React mag
+    // kein setState mitten im Effekt-Aufbau. Bewusst über `deliver…` statt
+    // direkt an den Handler: meldet der sich bis dahin wieder ab, fällt das
+    // Ziel zurück in den Puffer, statt an einen toten Handler zu laufen.
+    setTimeout(() => deliverNotificationTarget(queued), 0);
+  }
+  return () => {
+    window.removeEventListener(NOTIFICATION_TARGET_EVENT, listener);
+    inboxReady = false;
+  };
+}
+
+/**
+ * Adress-FRAGMENT, über das der Web-Kaltstart sein Ziel mitbringt: `#nt=<json>`.
+ *
+ * Bewusst ein Fragment und KEIN `?`-Parameter: Ein Fragment verlässt den
+ * Browser nie — es steht in keinem HTTP-Request. Ein Query-Parameter dagegen
+ * liefe beim Öffnen des Fensters als Adresse zum Server mit und würde ihm
+ * verraten, mit wem der Nutzer gerade schreibt. Genau das darf nicht passieren
+ * (eiserne Regel), auch nicht „nur im Zugriffs-Protokoll".
+ */
+export const NOTIFICATION_TARGET_FRAGMENT = "nt";
+
+/**
+ * Kaltstart im Browser/PWA: `clients.openWindow()` kann keinen Payload
+ * mitgeben, darum hängt der Service Worker das Ziel ans Fragment. Einmal lesen
+ * und sofort wieder streichen — wie `?qr=`/`?invite=`, damit ein Reload nicht
+ * erneut dorthin springt.
+ */
+function readTargetFromUrl(): NotificationTarget | null {
+  try {
+    const hash = window.location.hash.replace(/^#/, "");
+    if (!hash) return null;
+    const params = new URLSearchParams(hash);
+    const raw = params.get(NOTIFICATION_TARGET_FRAGMENT);
+    if (!raw) return null;
+    params.delete(NOTIFICATION_TARGET_FRAGMENT);
+    const rest = params.toString();
+    const url = new URL(window.location.href);
+    window.history.replaceState({}, "", url.pathname + url.search + (rest ? `#${rest}` : ""));
+    return decodeNotificationTarget(raw);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Hängt die drei Eingänge an, über die ein Ziel hereinkommt, und normalisiert
+ * sie auf dasselbe Format:
+ *  • native Hülle — Tap auf die Android-Meldung, Ziel als Intent-Extra;
+ *  • Service Worker — Tap im Browser/PWA bei laufendem Fenster (`postMessage`);
+ *  • URL — Web-Kaltstart, wo `openWindow` nur die Adresse tragen kann.
+ *
+ * Alle drei laufen über `deliverNotificationTarget`, das bis zur Bereitschaft
+ * der App puffert.
+ */
+export function initNotificationTargetInbox(): () => void {
+  const onNativeClick = (ev: Event) => {
+    const detail = (ev as CustomEvent<{ target?: unknown }>).detail;
+    deliverNotificationTarget(decodeNotificationTarget(detail?.target));
+  };
+  window.addEventListener("aregolandnative:notification-clicked", onNativeClick);
+
+  const onSwMessage = (ev: MessageEvent) => {
+    const data = ev.data;
+    if (!data || typeof data !== "object" || data.type !== "notification-click") return;
+    const payload = (data as { payload?: { target?: unknown } }).payload;
+    deliverNotificationTarget(decodeNotificationTarget(payload?.target));
+  };
+  const swContainer = typeof navigator !== "undefined" ? navigator.serviceWorker : undefined;
+  swContainer?.addEventListener("message", onSwMessage);
+
+  // Kaltstart-Ziel aus der Adresse holen. Läuft vor der App-Empfangsseite →
+  // landet im Puffer und wird nachgereicht, sobald sie steht.
+  deliverNotificationTarget(readTargetFromUrl());
+
+  return () => {
+    window.removeEventListener("aregolandnative:notification-clicked", onNativeClick);
+    swContainer?.removeEventListener("message", onSwMessage);
+  };
+}

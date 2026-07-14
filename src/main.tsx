@@ -13,6 +13,7 @@
   import { initNativeBridge } from "./app/lib/native/bridge";
   import { initCallDiagnostics } from "./app/lib/call-diagnostics";
   import { initDiagnosticsProbes } from "./app/lib/diagnostics";
+  import { initNotificationTargetInbox } from "./app/lib/notification-target";
 
   // 1261d: Vor dem ersten fetch — wickelt window.fetch ein, sodass jedes
   // Same-Origin-Request den lokalen Bundle-Commit mitschickt. Der Signaling-
@@ -37,6 +38,13 @@
     // 564b: Push-Sonde an die nativen Weck-/Token-Events hängen (selbst-enthalten);
     // Verbindungs-/Abgleich-Sonde protokollieren direkt aus ihren Modulen.
     initDiagnosticsProbes();
+
+    // Ziel einer angetippten Benachrichtigung annehmen — VOR dem ersten Render,
+    // wie die Anruf-/Push-Sonden darüber. Beim Kaltstart („App war ganz zu")
+    // trifft das Ziel ein, während die App noch hochkommt; steht der Mithörer
+    // erst nach Reacts erstem Effekt-Lauf, ist es bis dahin ersatzlos weg.
+    // Die Inbox puffert es, bis die Empfangsseite in App.tsx sich meldet.
+    initNotificationTargetInbox();
 
     createRoot(document.getElementById("root")!).render(<App />);
 

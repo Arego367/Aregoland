@@ -150,6 +150,7 @@ import { sendMessageWakeup, sendCallRejectPush, sendCallAcceptPush, sendCallPush
 import { defaultRejectTemplate } from "@/app/lib/reject-templates";
 
 import { buildGroupRecipients, resolveContactRequestName, getPeerIdFromRoomId, resolveSenderDisplayName } from "@/app/lib/app-helpers";
+import { onNotificationTarget } from "@/app/lib/notification-target";
 import { addGroupEventPending, clearSupersededGroupEventPending } from "@/app/lib/group-event-pending";
 
 import { usePushRouting } from "@/app/hooks/use-push-routing";
@@ -239,6 +240,9 @@ export default function App() {
   // im Alltag. CalendarScreen reicht das an DayView durch; dort wird die passende
   // Bubble auf-geklappt, gescrollt und der Kommentar hervorgehoben.
   const [alltagDeepLink, setAlltagDeepLink] = useState<{ containerId: string; messageId: string } | null>(null);
+  // Tap auf eine Erinnerungs-/Termin-Benachrichtigung: springt auf den Tag und
+  // öffnet — wenn die Termin-Kennung lokal auflösbar war — direkt das Detail.
+  const [calendarDeepLink, setCalendarDeepLink] = useState<{ date?: string; eventId?: string } | null>(null);
   // Kreis → „Verwalten": Einstellungen direkt im Familie-Untermenü öffnen.
   // 11.16: Deep-Link-Vorbelegung fürs FamilyTab (jetzt vom Kreis gerendert).
   const [familyInitialChildId, setFamilyInitialChildId] = useState<string | null>(null);
@@ -359,7 +363,6 @@ export default function App() {
     setIncomingCall, setTotalUnread,
     handleContactRemovedByPeer, updateContactStatus,
     openChatRef,
-    openMessageList,
   });
 
   // 63a: Eigenes Profil (Name/Bild/Status) an verbundene Kontakte verteilen,
@@ -538,6 +541,53 @@ export default function App() {
     window.addEventListener("aregoland-open-emergency-help", open);
     return () => window.removeEventListener("aregoland-open-emergency-help", open);
   }, []);
+
+  // ── Benachrichtigungs-Ziel: Empfangsseite ─────────────────────────────────
+  // Tippt der Nutzer eine Meldung an, kommt hier ihr Ziel an — egal ob es aus
+  // der nativen Hülle (Intent-Extra), aus dem Service Worker (Tab läuft) oder
+  // aus dem Web-Kaltstart (URL) stammt; `initNotificationTargetInbox`
+  // (usePushRouting) normalisiert die drei Wege und puffert, bis dieser Handler
+  // steht. Das Ziel ist REIN LOKAL aufgelöst und kam nie über Push/Server.
+  //
+  // Jeder Zweig hat einen Rückfall auf das grobe Ziel: kennt die App den Chat
+  // oder den Termin nicht (mehr), landet der Nutzer wenigstens auf der
+  // richtigen Liste statt auf dem zuletzt gesehenen Bildschirm.
+  useEffect(() => {
+    return onNotificationTarget((target) => {
+      switch (target.screen) {
+        case "chat": {
+          const chat = loadPersistedChats().find((c) => c.id === target.chatId);
+          if (chat) {
+            openChatRef.current?.(chat.id, {
+              id: chat.id,
+              name: chat.isGroup ? chat.name : resolveSenderDisplayName(chat.id),
+              avatarUrl: chat.avatarUrl ?? "",
+              isGroup: chat.isGroup,
+              roomId: chat.roomId,
+            });
+            return;
+          }
+          openMessageList(); // Chat unbekannt → Liste, dort trägt er sein Badge.
+          return;
+        }
+        case "messages":
+        case "contacts":
+          // Beide leben auf dem Menschen-Screen: ungelesene Chats und offene
+          // Kontakt-Anfragen laufen dort nebeneinander auf.
+          setCurrentScreen("menschen");
+          return;
+        case "calendar":
+          // Datum/Termin nur setzen, wenn wirklich etwas aufgelöst wurde —
+          // sonst bleibt es beim blanken Sprung in den Alltag.
+          setCalendarDeepLink(target.date || target.eventId ? { date: target.date, eventId: target.eventId } : null);
+          setCurrentScreen("calendar");
+          return;
+        case "family":
+          setCurrentScreen("family");
+          return;
+      }
+    });
+  }, [openMessageList]);
 
   // Big-Bang-Menschen-Welle: Einmal-Migrations-Marker setzen (siehe 1021n)
   useEffect(() => { runMenschenMigrationOnce(); }, []);
@@ -2637,6 +2687,8 @@ export default function App() {
           onOpenHelp={openHelp}
           miniChatDeepLink={alltagDeepLink}
           onMiniChatDeepLinkConsumed={() => setAlltagDeepLink(null)}
+          notificationDeepLink={calendarDeepLink}
+          onNotificationDeepLinkConsumed={() => setCalendarDeepLink(null)}
           circleCreatePreset={circleCreatePreset}
           onCircleCreatePresetConsumed={() => setCircleCreatePreset(null)}
           onOpenContainerChat={(peerId) => {

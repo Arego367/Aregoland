@@ -54,6 +54,16 @@ pub(crate) fn set_call_contacts<R: Runtime>(app: AppHandle<R>, contacts_json: St
     app.aregolandnative().set_call_contacts(contacts_json)
 }
 
+/// Spiegelt den Erinnerungs-Plan (Titel + Zeitpunkt) in app-private
+/// SharedPreferences, damit der FCM-Dienst den fälligen Termin BEIM NAMEN nennen
+/// kann. Nötig, weil der Push inhaltsfrei ist (`kind:'reminder'`) und die native
+/// Hülle keinen Service Worker hat, der den Text aus dem lokalen Speicher
+/// rendern könnte. Bleibt auf dem Gerät.
+#[tauri::command]
+pub(crate) fn set_reminders<R: Runtime>(app: AppHandle<R>, reminders_json: String) -> Result<()> {
+    app.aregolandnative().set_reminders(reminders_json)
+}
+
 /// 650a: Meldet, ob die Plattform-Berechtigungen für den Sperrbildschirm-Anruf
 /// erteilt sind (Full-Screen-Intent ab Android 14, POST_NOTIFICATIONS ab Android
 /// 13). Das Frontend bietet in den Anruf-Einstellungen das Nachholen an. Desktop

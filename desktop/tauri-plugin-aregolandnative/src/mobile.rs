@@ -56,6 +56,16 @@ struct SetCallContactsPayload {
     contacts_json: String,
 }
 
+// Erinnerungs-Plan (Titel + Zeitpunkt) für die native Meldung. Bleibt auf dem
+// Gerät — der FCM-Dienst nennt daraus den fälligen Termin, weil der Push (eiserne
+// Regel) nur `kind:'reminder'` trägt und die WebView bei geschlossener App gar
+// nicht erst hochkommt. An den Server geht weiterhin nur { hash(id), fireAt }.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SetRemindersPayload {
+    reminders_json: String,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct AliasPayload {
@@ -174,6 +184,14 @@ impl<R: Runtime> AregolandNative<R> {
         self.0.run_mobile_plugin::<serde_json::Value>(
             "setCallContacts",
             SetCallContactsPayload { contacts_json },
+        )?;
+        Ok(())
+    }
+
+    pub fn set_reminders(&self, reminders_json: String) -> crate::Result<()> {
+        self.0.run_mobile_plugin::<serde_json::Value>(
+            "setReminders",
+            SetRemindersPayload { reminders_json },
         )?;
         Ok(())
     }

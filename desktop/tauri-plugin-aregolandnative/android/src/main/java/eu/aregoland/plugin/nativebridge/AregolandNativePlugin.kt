@@ -76,6 +76,11 @@ class CallContactsArgs {
 }
 
 @InvokeArg
+class RemindersArgs {
+    var remindersJson: String? = null
+}
+
+@InvokeArg
 class AliasArgs {
     var alias: String? = null
 }
@@ -497,6 +502,21 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
     fun setCallContacts(invoke: Invoke) {
         val args = invoke.parseArgs(CallContactsArgs::class.java)
         CallContactsStore.save(activity.applicationContext, args.contactsJson)
+        invoke.resolve()
+    }
+
+    /**
+     * Spiegelt den Erinnerungs-Plan der WebView (Titel + Zeitpunkt, aus dem
+     * lokalen IndexedDB) in app-private SharedPreferences. Der FCM-Dienst
+     * schlägt dort beim Wecksignal nach und NENNT den fälligen Termin, statt
+     * nur „Erinnerung" zu sagen — auch bei ganz geschlossener App, wo die
+     * WebView nichts nachreichen könnte. Bleibt auf dem Gerät; an den Server
+     * geht weiter nur { hash(id), fireAt } (siehe reminder-sync.ts).
+     */
+    @Command
+    fun setReminders(invoke: Invoke) {
+        val args = invoke.parseArgs(RemindersArgs::class.java)
+        RemindersStore.save(activity.applicationContext, args.remindersJson)
         invoke.resolve()
     }
 

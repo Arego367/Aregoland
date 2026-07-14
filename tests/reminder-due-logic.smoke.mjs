@@ -1,0 +1,177 @@
+// Fällig-Logik der nativen Erinnerungs-Meldung (RemindersStore.due +
+// AregolandFcmService.showDueReminders) — als lauffähiges Modell.
+//
+// WARUM ALS MODELL: Der Original-Code ist Kotlin und lebt in der Android-Hülle;
+// er lässt sich hier ohne Android-SDK weder bauen noch starten, und ein Fehler
+// darin fiele erst am fertigen Handy auf. Die Logik ist aber knifflig genug, um
+// zwei echte Fehler beherbergt zu haben (verfrühtes Feuern; Verlust des echten
+// Zeitpunkts). Darum ist sie hier 1:1 nachgebaut und gegen die Fälle
+// abgesichert, die sonst niemand sieht.
+//
+// WICHTIG: Ändert sich RemindersStore.kt / AregolandFcmService.kt, muss dieses
+// Modell mitziehen — es ist ein Spiegel, kein Beweis für den echten Code.
+//
+// Läuft als:  node tests/reminder-due-logic.smoke.mjs
+
+const SLACK_AHEAD_MS = 2 * 60_000;
+
+/** Spiegel von RemindersStore.due(ctx, now). */
+function due(entries, firedUntil, now) {
+  const pending = entries
+    .filter((e) => e.fireAt > 0)
+    .filter((e) => e.fireAt > firedUntil)
+    .filter((e) => e.fireAt <= now + SLACK_AHEAD_MS)
+    .filter((e) => e.id && e.title)
+    .sort((a, b) => a.fireAt - b.fireAt);
+  const ready = pending.filter((e) => e.fireAt <= now);
+  if (ready.length > 0) return ready;
+  // Nichts exakt fällig → der nächste Kandidat in der Toleranz (oder nichts).
+  return pending.slice(0, 1);
+}
+
+/**
+ * Spiegel von AregolandFcmService.showDueReminders. Gibt zurück, was der Nutzer
+ * sieht und wie firedUntil danach steht.
+ */
+function wakeup(entries, firedUntil, now) {
+  const list = due(entries, firedUntil, now);
+  if (list.length === 0) {
+    // Nichts zuzuordnen → die generische „Erinnerung" von WakeupNotifier.show.
+    return { shown: ["Erinnerung (generisch)"], firedUntil };
+  }
+  // Alles Gezeigte abhaken, bis zum spätesten davon.
+  return { shown: list.map((e) => e.title), firedUntil: list[list.length - 1].fireAt };
+}
+
+let failed = 0;
+function ok(cond, msg) {
+  if (cond) console.log(`✓ ${msg}`);
+  else { failed++; console.error(`✗ ${msg}`); }
+}
+function eq(a, b, msg) {
+  ok(JSON.stringify(a) === JSON.stringify(b), `${msg}  (erwartet ${JSON.stringify(b)}, war ${JSON.stringify(a)})`);
+}
+
+const T10_00 = Date.UTC(2026, 6, 14, 10, 0, 0);
+const T10_01 = T10_00 + 60_000;
+const A = { id: "ev-a", title: "Zahnarzt", body: "10:00 Uhr", fireAt: T10_00 };
+const B = { id: "ev-b", title: "Oma anrufen", body: "10:01 Uhr", fireAt: T10_01 };
+
+// ── 1. Der Normalfall: eine Erinnerung wird fällig ──────────────────────────
+console.log("\n— Eine Erinnerung —");
+{
+  const r = wakeup([A], 0, T10_00 + 5_000);
+  eq(r.shown, ["Zahnarzt"], "Die Erinnerung nennt den Termin");
+  eq(r.firedUntil, T10_00, "Sie ist danach abgehakt");
+  // Ein späteres, fremdes Wecksignal darf sie nicht erneut hochholen.
+  eq(wakeup([A], r.firedUntil, T10_00 + 600_000).shown, ["Erinnerung (generisch)"], "Kein zweites Mal");
+}
+
+// ── 2. Zwei dicht aufeinander — der Fehler, der hier gefunden wurde ─────────
+// Ohne Trennung von „nachschlagen" und „posten" käme B beim 10:00-Signal mit
+// (zu früh) und beim echten 10:01-Signal stünde nur noch „Erinnerung".
+console.log("\n— Zwei Erinnerungen, eine Minute auseinander —");
+{
+  let firedUntil = 0;
+  const first = wakeup([A, B], firedUntil, T10_00 + 5_000);
+  eq(first.shown, ["Zahnarzt"], "10:00 zeigt NUR den 10:00-Termin");
+  ok(!first.shown.includes("Oma anrufen"), "Der 10:01-Termin wird NICHT vorgezogen");
+  firedUntil = first.firedUntil;
+
+  const second = wakeup([A, B], firedUntil, T10_01 + 5_000);
+  eq(second.shown, ["Oma anrufen"], "10:01 nennt seinen Termin — nicht die nackte „Erinnerung“");
+  eq(second.firedUntil, T10_01, "Danach ist auch der zweite abgehakt");
+}
+
+// ── 3. Mehrere gleichzeitig fällig ──────────────────────────────────────────
+console.log("\n— Zwei zur selben Zeit —");
+{
+  const C = { id: "ev-c", title: "Geburtstag: Anna", body: "Ganztägig", fireAt: T10_00 };
+  const r = wakeup([A, C], 0, T10_00 + 5_000);
+  eq(r.shown, ["Zahnarzt", "Geburtstag: Anna"], "Beide werden genannt, keiner verschluckt");
+}
+
+// ── 4. Uhr-Versatz: der Server sagt fällig, unsere Uhr geht nach ────────────
+// Ohne Toleranz fände das Gerät nichts und zeigte „Erinnerung" — genau der
+// Fehler, den die Änderung behebt.
+console.log("\n— Uhr-Versatz —");
+{
+  const now = T10_00 - 30_000; // Gerät denkt, es sei noch 09:59:30
+  const r = wakeup([A], 0, now);
+  eq(r.shown, ["Zahnarzt"], "Trotz nachgehender Uhr wird der Termin genannt");
+  eq(r.firedUntil, T10_00, "Und ist danach abgehakt — auch über den Toleranz-Weg");
+}
+
+// ── 4b. Uhr-Versatz über mehrere Erinnerungen: keine Kaskade ────────────────
+// Der gefährlichste Fall, und der Grund für 4a's Zusicherung: Der Server
+// schickt pro Zeitpunkt GENAU EIN Wecksignal. Bliebe eine über die Toleranz
+// gezeigte Erinnerung offen, wäre sie beim NÄCHSTEN Signal „fällig" und
+// verdeckte die, die dann wirklich dran ist — ab da zeigte jeder Push
+// dauerhaft den vorherigen Termin, und der echte verschwände ganz.
+console.log("\n— Uhr-Versatz über mehrere Erinnerungen —");
+{
+  const T11 = T10_00 + 3600_000;
+  const T12 = T10_00 + 2 * 3600_000;
+  const b = { id: "ev-b2", title: "Oma anrufen", body: "11:00 Uhr", fireAt: T11 };
+  const c = { id: "ev-c2", title: "Zug nach Köln", body: "12:00 Uhr", fireAt: T12 };
+  const speicher = [A, b, c];
+  const versatz = -30_000; // Gerät geht eine halbe Minute nach
+  let firedUntil = 0;
+
+  const r1 = wakeup(speicher, firedUntil, T10_00 + versatz);
+  eq(r1.shown, ["Zahnarzt"], "Erstes Signal zeigt den 10:00-Termin");
+  firedUntil = r1.firedUntil;
+
+  const r2 = wakeup(speicher, firedUntil, T11 + versatz);
+  eq(r2.shown, ["Oma anrufen"], "Zweites Signal zeigt den 11:00-Termin — nicht nochmal den alten");
+  firedUntil = r2.firedUntil;
+
+  const r3 = wakeup(speicher, firedUntil, T12 + versatz);
+  eq(r3.shown, ["Zug nach Köln"], "Drittes Signal zeigt den 12:00-Termin — die Kette verrutscht nicht");
+}
+
+// ── 5. Die Toleranz darf nichts vorziehen ───────────────────────────────────
+console.log("\n— Toleranz zieht nichts vor —");
+{
+  // Beide fällig-fähig, aber nur A ist wirklich dran → B bleibt unangetastet.
+  const r = wakeup([A, B], 0, T10_00);
+  eq(r.shown, ["Zahnarzt"], "Nur der wirklich fällige");
+  ok(r.firedUntil === T10_00 && r.firedUntil < T10_01, "Der spätere behält seinen Zeitpunkt");
+}
+
+// ── 6. Nichts zuzuordnen → generisch, nie still ─────────────────────────────
+console.log("\n— Nichts zuzuordnen —");
+{
+  eq(wakeup([], 0, T10_00).shown, ["Erinnerung (generisch)"], "Leerer Speicher → generische Meldung");
+  // Vorschau-Stufe „none" spiegelt gar nichts → derselbe Fall.
+  eq(wakeup([], 0, T10_00).shown, ["Erinnerung (generisch)"], "Vorschau aus → generische Meldung");
+  const weitWeg = { id: "ev-z", title: "Nächste Woche", body: "", fireAt: T10_00 + 7 * 24 * 3600_000 };
+  eq(wakeup([weitWeg], 0, T10_00).shown, ["Erinnerung (generisch)"], "Weit entfernter Termin wird nicht vorgezogen");
+}
+
+// ── 7. Der Voll-Ersatz-Spiegel darf nichts wiederbeleben ────────────────────
+// Die WebView spiegelt Vergangenes mit 60 s Nachlauf nochmal mit — firedUntil
+// muss das abfangen.
+console.log("\n— Erneut gespiegelter, schon gefeuerter Eintrag —");
+{
+  const r = wakeup([A], T10_00, T10_00 + 30_000);
+  eq(r.shown, ["Erinnerung (generisch)"], "Schon gefeuerte Erinnerung kommt nicht wieder hoch");
+}
+
+// ── 8. Kaputte Einträge werden übergangen ───────────────────────────────────
+console.log("\n— Kaputte Einträge —");
+{
+  const ohneTitel = { id: "ev-x", title: "", body: "", fireAt: T10_00 };
+  const ohneZeit = { id: "ev-y", title: "Kaputt", body: "", fireAt: 0 };
+  eq(wakeup([ohneTitel, ohneZeit], 0, T10_00).shown, ["Erinnerung (generisch)"], "Unbrauchbare Einträge → generisch statt Murks");
+  eq(wakeup([ohneTitel, A], 0, T10_00).shown, ["Zahnarzt"], "Ein kaputter Eintrag verdeckt den guten nicht");
+}
+
+// ── Ergebnis ────────────────────────────────────────────────────────────────
+console.log("");
+if (failed === 0) {
+  console.log("— Alle Erinnerungs-Fällig-Tests OK —");
+} else {
+  console.error(`— ${failed} Test(s) fehlgeschlagen —`);
+  process.exit(1);
+}

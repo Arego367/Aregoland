@@ -1114,6 +1114,14 @@ interface CalendarScreenProps {
    */
   miniChatDeepLink?: { containerId: string; messageId: string } | null;
   onMiniChatDeepLinkConsumed?: () => void;
+  /**
+   * Tap auf eine Erinnerungs-/Termin-Benachrichtigung. `date` springt auf den
+   * Tag, `eventId` öffnet zusätzlich das Termin-Detail — beide optional, je
+   * nachdem was sich lokal auflösen ließ. App.tsx setzt das Ziel und schaltet
+   * auf den Alltag-Screen.
+   */
+  notificationDeepLink?: { date?: string; eventId?: string } | null;
+  onNotificationDeepLinkConsumed?: () => void;
   /** 1155d: Mini-Chat-Header „Im Chat öffnen"-Link öffnet 1:1-Chat. */
   onOpenContainerChat?: (peerDeviceId: string) => void;
   /**
@@ -1138,6 +1146,8 @@ export default function CalendarScreen({
   onOpenHelp,
   miniChatDeepLink = null,
   onMiniChatDeepLinkConsumed,
+  notificationDeepLink = null,
+  onNotificationDeepLinkConsumed,
   onOpenContainerChat,
   onOpenSpaceTasks,
   circleCreatePreset = null,
@@ -1204,6 +1214,8 @@ export default function CalendarScreen({
   const [detailEvent, setDetailEvent] = useState<CalendarEvent | null>(null);
   // Klick-Datum der Instanz (bei wiederkehrenden Terminen) — bleibt mit detailEvent/editingEvent gepaart.
   const [detailInstanceDate, setDetailInstanceDate] = useState<string | null>(null);
+  // Welches Benachrichtigungs-Ziel schon verbraucht ist (siehe Konsum-Effekt).
+  const consumedNotificationLinkRef = useRef<object | null>(null);
   const [editingInstanceDate, setEditingInstanceDate] = useState<string | null>(null);
   const [calSearchOpen, setCalSearchOpen] = useState(false);
   const [calSearchQuery, setCalSearchQuery] = useState("");
@@ -1736,6 +1748,36 @@ export default function CalendarScreen({
     setDetailEvent(master);
     setDetailInstanceDate(displayEv.date);
   }, [events, onOpenSpaceTasks]);
+
+  // Tap auf eine Erinnerungs-/Termin-Benachrichtigung (Ziel rein lokal
+  // aufgelöst, siehe notification-target.ts). Führt so weit, wie das Ziel
+  // trägt: Tag → Alltag-Ansicht, Termin → zusätzlich das Detail. Findet sich
+  // der Termin nicht mehr (inzwischen gelöscht), bleibt der Tages-Sprung
+  // stehen — nie ein Sackgassen-Sprung ins Nichts.
+  useEffect(() => {
+    if (!notificationDeepLink) return;
+    // Jedes Ziel genau einmal verbrauchen — der Effekt hängt an `events`, und die
+    // laden bei jedem Storage-/P2P-Refresh neu. Ohne die Sperre risse eine
+    // Kalender-Aktualisierung den Nutzer erneut auf den Tag zurück und klappte
+    // das Detail wieder auf, während er längst woanders liest.
+    if (consumedNotificationLinkRef.current === notificationDeepLink) return;
+    consumedNotificationLinkRef.current = notificationDeepLink;
+    const { date, eventId } = notificationDeepLink;
+    const master = eventId ? events.find((e) => e.id === eventId) : undefined;
+    // Ohne Datum im Ziel den Tag des Termins nehmen (Einmal-Termin mit genau
+    // einer Erinnerung trägt nur die blanke Termin-Kennung).
+    const day = date ?? master?.date;
+    if (day) {
+      setAlltagDay(day);
+      setSelectedDate(parseDate(day));
+      setView("alltag");
+    }
+    if (master) {
+      setDetailEvent(master);
+      setDetailInstanceDate(day ?? master.date);
+    }
+    onNotificationDeepLinkConsumed?.();
+  }, [notificationDeepLink, events, onNotificationDeepLinkConsumed]);
 
   // Öffnet die Termin-Erstellungs-Maske DIREKT (Forgejo #53). Der frühere
   // Zwischenschritt — Plus-/Stift-Einstieg öffnete den add-only

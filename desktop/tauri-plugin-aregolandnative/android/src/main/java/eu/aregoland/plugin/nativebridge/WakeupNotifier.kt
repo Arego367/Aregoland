@@ -103,6 +103,39 @@ object WakeupNotifier {
     }
 
     /**
+     * Eine EINZELNE Erinnerung mit ihrem Termin-Namen posten — der Titel kommt
+     * REIN LOKAL aus [RemindersStore] (gespiegeltes IndexedDB der WebView), NIE
+     * aus dem Push. Gegenstück zu `fireDueReminders` im Service Worker, für die
+     * native Hülle.
+     *
+     * Eigene Notification-ID je Erinnerung (abgeleitet aus der Kennung), damit
+     * zwei gleichzeitig fällige Termine nebeneinander stehen statt einander zu
+     * überschreiben — dieselbe Trennung, die im Service Worker die
+     * `reminder-<id>`-Tags leisten. Die feste Typ-ID von [show] bleibt dem
+     * generischen Fall vorbehalten.
+     */
+    fun showReminder(ctx: Context, reminderId: String, title: String, body: String?, withSound: Boolean) {
+        val r = resolve("reminder") ?: return
+        val slot = Resolved(r.category, r.textRes, reminderNotificationId(reminderId))
+        buildAndNotify(ctx, slot, withSound, title = title, body = body, firstAlert = true)
+    }
+
+    /**
+     * Stabile Notification-ID je Erinnerung: der volle Hash der Kennung, damit
+     * gleichzeitig fällige Erinnerungen einander praktisch nie überschreiben
+     * (ein auf wenige Slots gestutzter Hash täte das messbar oft). Dieselbe
+     * Kennung ergibt dieselbe ID — ein Wiederholungs-Push ersetzt die Meldung,
+     * statt sie zu verdoppeln.
+     *
+     * Die festen Typ-IDs (0x7460–0x7467) werden freigehalten: Träfe ein Hash
+     * zufällig einen, überschriebe eine Erinnerung die „Neue Nachricht".
+     */
+    private fun reminderNotificationId(reminderId: String): Int {
+        val h = reminderId.hashCode()
+        return if (h in 0x7460..0x7467) h + 0x10000 else h
+    }
+
+    /**
      * 746 (B3): Ersetzt die generische Meldung eines Typs durch die inhaltsreiche
      * lokale (Absender als Titel, Vorschau als Text) — REIN LOKAL aus dem P2P-
      * Inhalt der geweckten WebView, NIE aus dem Push. No-Op, wenn für den Typ gerade

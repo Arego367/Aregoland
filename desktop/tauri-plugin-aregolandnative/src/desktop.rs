@@ -60,6 +60,13 @@ impl<R: Runtime> AregolandNative<R> {
         Ok(())
     }
 
+    // Erinnerungs-Titel braucht nur die Android-Hülle (ihr FCM-Dienst nennt
+    // daraus den fälligen Termin). Auf Desktop rendert der Service Worker die
+    // Erinnerung selbst aus dem lokalen Speicher.
+    pub fn set_reminders(&self, _reminders_json: String) -> crate::Result<()> {
+        Ok(())
+    }
+
     // Desktop-Anrufe laufen ohnehin in der offenen App (kein Sperrbildschirm-
     // Full-Screen nötig) — beide Berechtigungen als „erteilt" melden.
     pub fn call_readiness(&self) -> crate::Result<CallReadiness> {

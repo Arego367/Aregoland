@@ -190,9 +190,6 @@ export interface UseP2PHandlersArgs {
   // Über einen Ref, weil openChat in App.tsx erst nach diesem Hook definiert wird.
   openChatRef: MutableRefObject<((chatId: string, data: ActiveChatData) => void) | null>;
   // 448bx: Tippen auf die native Nachrichten-Benachrichtigung ohne (bekannte)
-  // Chat-Kennung → in die Menschen-Liste führen (Sammel-Meldung). Stabil
-  // memoisiert in App.tsx, daher als Callback statt Ref.
-  openMessageList: () => void;
 }
 
 /**
@@ -226,7 +223,6 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     handleContactRemovedByPeer,
     updateContactStatus,
     openChatRef,
-    openMessageList,
   } = args;
 
   useEffect(() => {
@@ -2298,36 +2294,12 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // anstoßen; danach zieht der Flush noch unverbundene Pending-Rooms aktiv hoch.
     const initialFlushTimer = setTimeout(() => { void flushAllPending(); }, 4000);
 
-    // 448bx: Tippen auf eine native Nachrichten-Benachrichtigung (Android) führt
-    // in den Chat. Die Hülle feuert 'aregolandnative:notification-clicked' mit dem
-    // Payload {type:'message', chatId?}. Liegt ein bekannter chatId an, öffnet der
-    // Tap exakt diesen Chat; sonst führt er in die Menschen-Liste (Sammel-Meldung).
-    // Hinweis (508z): Die Tauri-Hülle zeigt derzeit KEINE eigene Nachrichten-
-    // Benachrichtigung (nur stiller Wakeup → die WebView rendert sie selbst), daher
-    // kommt dieser native Tap für Nachrichten aktuell nicht vor. Andere Notification-
-    // Typen (z.B. Erinnerungen über showNotification) ignorieren wir hier bewusst.
-    const onNotificationClicked = (ev: Event) => {
-      const detail = (ev as CustomEvent<{ type?: string; chatId?: string }>).detail;
-      if (detail?.type !== 'message') return;
-      const chatId = detail.chatId;
-      if (chatId) {
-        const chat = loadPersistedChats().find((c) => c.id === chatId);
-        if (chat) {
-          openChatRef.current?.(chat.id, {
-            id: chat.id,
-            name: chat.isGroup ? chat.name : resolveSenderDisplayName(chat.id),
-            avatarUrl: chat.avatarUrl ?? '',
-            isGroup: chat.isGroup,
-            roomId: chat.roomId,
-          });
-          return;
-        }
-      }
-      // Kein (bekannter) Chat → die Nachrichten-Liste öffnen, dort laufen die
-      // ungelesenen Chats mit Badge auf; der Nutzer ist einen Tipp vom Ziel weg.
-      openMessageList();
-    };
-    window.addEventListener('aregolandnative:notification-clicked', onNotificationClicked);
+    // Der Tap auf eine Benachrichtigung (nativ wie Service Worker) läuft NICHT
+    // mehr hier durch: er trägt jetzt ein Ziel und wird zentral in
+    // `notification-target.ts` angenommen und in App.tsx navigiert — für alle
+    // Weck-Typen, nicht nur für Nachrichten. Hier bleibt allein der Anruf-Fall
+    // (oben in `onSwMessage`), weil der kein Ziel meint, sondern die Verbindung
+    // hochzieht.
 
     return () => {
       swContainer?.removeEventListener('message', onSwMessage);
@@ -2337,7 +2309,6 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       window.removeEventListener('online', onBackOnline);
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('aregolandnative:user-unlocked', onUserUnlocked);
-      window.removeEventListener('aregolandnative:notification-clicked', onNotificationClicked);
       clearTimeout(initialFlushTimer);
       manager.disconnectAll();
     };
