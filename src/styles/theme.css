@@ -174,7 +174,11 @@
   /* Akzent — EINE Farbe für „an" UND „ausgewählt" (Default Blau). Ersetzt das
      frühere Grün-für-an + Blau-für-ausgewählt. -fg = Text/Icon AUF der Fläche. */
   --accent-l-light: 0.47;   /* dunkles Blau auf hellem Grund */
-  --accent-l-dark:  0.68;   /* helles Blau auf dunklem Grund */
+  /* 0.70 statt 0.68: auf der eigenen weichen Tönung (NoticeBox-Muster) trug 0.68
+     über --surface-2 nur 4,27:1. Wie im Hellen dunkelt die Tönung mit, der
+     Kontrast wächst also flacher als der L-Abstand. 0.70 ist der niedrigste
+     Wert, der auf allen drei Flächen ≥ 4,5 hält (5,70 / 5,23 / 4,52). */
+  --accent-l-dark:  0.70;   /* helles Blau auf dunklem Grund */
   --accent-c: 0.15;
   --accent-h: 252;
   --accent:     oklch(calc(var(--accent-l-light) + var(--ink) * (var(--accent-l-dark) - var(--accent-l-light))) var(--accent-c) var(--accent-h));
@@ -186,11 +190,16 @@
      4,48:1 über --background und 4,13:1 über --surface-2 — unter WCAG-AA. Weil
      die Tönung aus derselben Rolle mischt, dunkelt sie mit, der Kontrast steigt
      also flacher als der L-Abstand: 0.49 ist der höchste Wert, der auf allen
-     drei Flächen ≥ 4,5 hält (4,99 / 5,20 / 4,60). Dunkel bleibt bei 0.68 —
-     darum die Spanne 0.19 statt 0.16. */
+     drei Flächen ≥ 4,5 hält (4,99 / 5,20 / 4,60).
+     Dunkel 0.74 (vorher 0.68): dasselbe Muster riss dort ebenso — 4,05:1 über
+     --surface-2. 0.74 ist der niedrigste tragende Wert (5,72 / 5,25 / 4,58).
+     Hier gemessen statt gerechnet: ab L≈0.71 liegt Rot mit Sättigung 0.19
+     ausserhalb von sRGB, der Browser bildet es dann in den Farbraum ab — der
+     Wert stammt aus dieser echten Messung im Browser, nicht aus der Formel.
+     Die Aufschrift (--danger-fg, im Dunkeln fast schwarz) hält mit 7,6:1. */
   --danger-c: 0.19;
   --danger-h: 25;
-  --danger:     oklch(calc(0.49 + var(--ink) * 0.19) var(--danger-c) var(--danger-h));
+  --danger:     oklch(calc(0.49 + var(--ink) * 0.25) var(--danger-c) var(--danger-h));
   --danger-fg:  oklch(calc(0.98 - var(--ink) * 0.86) 0 0);
   --danger-soft: color-mix(in oklab, var(--danger) 16%, transparent);
 
@@ -477,6 +486,21 @@
      über dem Kamerabild, nicht über der Seite — dort bleibt der Grund in BEIDEN
      Themes dunkel, heller Text ist richtig. Setzt die Stufe am Element zurück. */
   html.light .bg-black\/50.text-gray-300 { color: oklch(87.2% 0.01 258.338) !important; }
+  html.light .bg-black\/40.text-green-300 { color: oklch(87.1% 0.15 154.449) !important; }
+
+  /* Ausnahme zu (a): fast deckende dunkle FARBIGE Kästen (Update-Banner, Anruf-
+     Hinweis). Sie mischen eine sehr dunkle Farbe über den Grund und bleiben
+     darum auch im Hellen dunkel — heller Text ist dort richtig (auf
+     bg-emerald-950/95 trägt er 11,6:1, das dunkle Remap nur 1,7:1). Hier steht
+     die Fläche am Kasten und der Text an den Absätzen DARIN, also wird die Stufe
+     als Variable zurückgenommen: die erbt an die Kinder, ein color-Selektor
+     träfe nur den Kasten selbst. */
+  html.light .bg-emerald-950\/95 {
+    --color-emerald-100: oklch(95% 0.052 163.051);
+    --color-emerald-200: oklch(90.5% 0.093 164.15);
+  }
+  html.light .bg-yellow-900\/80 { --color-yellow-200: oklch(94.5% 0.129 101.54); }
+  html.light .bg-amber-900\/70 { --color-amber-100: oklch(96.2% 0.059 95.617); }
 
   /* (b) Flächen: dunkle Grau-Stufen → helle Entsprechung, Hierarchie gespiegelt
      (je dunkler im Dunkeln, desto heller im Hellen). Als Selektor, weil dieselbe
@@ -527,6 +551,7 @@
   html.light .hover\:bg-gray-800\/60:hover { background-color: rgba(243, 244, 246, 0.6) !important; }
   html.light .hover\:bg-gray-900:hover { background-color: #f9fafb !important; }
   html.light .focus\:bg-gray-800:focus { background-color: #f3f4f6 !important; }
+  html.light .disabled\:bg-gray-800:disabled { background-color: #f3f4f6 !important; }
   html.light .active\:bg-gray-600:active { background-color: #d1d5db !important; }
   html.light .active\:bg-gray-700:active { background-color: #e5e7eb !important; }
   html.light .active\:bg-gray-800:active { background-color: #f3f4f6 !important; }
@@ -553,6 +578,7 @@
   html.light .bg-red-600.text-white,
   html.light .bg-purple-600.text-white,
   html.light .bg-pink-600.text-white,
+  html.light .bg-rose-600.text-white,
   html.light .bg-indigo-500.text-white,
   html.light .bg-indigo-600.text-white { color: #ffffff !important; }
 
@@ -579,9 +605,9 @@
   html.light .text-gray-400 { color: #575c66 !important; }
   html.light .text-gray-500 { color: #575c66 !important; }
   html.light .text-gray-600 { color: #4b5563 !important; }
+  /* Nur gray-400 braucht die Hover-Zeile: gray-200/300 laufen über die Variable
+     oben, die ihre Varianten schon mitnimmt. */
   html.light .hover\:text-gray-400:hover { color: #575c66 !important; }
-  html.light .hover\:text-gray-300:hover { color: #364153 !important; }
-  html.light .hover\:text-gray-200:hover { color: #1e2939 !important; }
   html.light .disabled\:text-gray-600:disabled { color: #4b5563 !important; }
   html.light .border-gray-800 { border-color: #e5e7eb !important; }
   html.light .border-gray-700 { border-color: #d1d5db !important; }
