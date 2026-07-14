@@ -218,7 +218,7 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
                   showVerifiedOnly ? "bg-warning border-warning" : "border-line"
                 }`}
               >
-                {showVerifiedOnly && <CheckCircle size={10} className="text-black" />} /* rollen-umbau: nicht anfassen — Haken sitzt nur auf gelbem Grund (10,97:1), Span ist aria-hidden */
+                {showVerifiedOnly && <CheckCircle size={10} className="text-warning-fg" />}
               </span>
               <span className="text-xs font-medium text-fg text-start">
                 {t('discover.verifiedOnly')} <span className="text-warning opacity-80">({t('discover.premium')})</span>

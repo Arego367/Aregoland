@@ -1142,9 +1142,9 @@ export function createInvitePayload(space: Space, role: SpaceRole, ttlMs: number
 
 export const ROLE_ORDER: SpaceRole[] = ["founder", "admin", "guest"];
 export const ROLE_COLORS: Record<SpaceRole, { bg: string; text: string }> = {
-  founder: { bg: "bg-yellow-500/20", text: "text-yellow-400" },
-  admin: { bg: "bg-red-500/20", text: "text-red-400" },
-  guest: { bg: "bg-gray-800", text: "text-gray-500" },
+  founder: { bg: "bg-warning-soft", text: "text-warning" },
+  admin: { bg: "bg-danger-soft", text: "text-danger" },
+  guest: { bg: "bg-surface-2", text: "text-fg-muted" },
 };
 
 // 1171a: Sichtbarkeits-Helper für Vorraum-Logik.
@@ -1392,31 +1392,31 @@ export const TEMPLATES: {
   defaultFeatures: SpaceFeatures;
 }[] = [
   {
-    id: "family", icon: Home, color: "text-pink-400", gradient: "from-pink-600 to-rose-500",
+    id: "family", icon: Home, color: "text-icon-pink", gradient: "from-pink-600 to-rose-500",
     defaultFeatures: featuresWithProtection("tasks", "events", "absence", "news"),
   },
   {
-    id: "school", icon: School, color: "text-blue-400", gradient: "from-blue-600 to-cyan-500",
+    id: "school", icon: School, color: "text-accent", gradient: "from-blue-600 to-cyan-500",
     defaultFeatures: featuresWithProtection("timetable", "tasks", "events", "news", "absence"),
   },
   {
-    id: "club", icon: Heart, color: "text-orange-400", gradient: "from-orange-600 to-amber-500",
+    id: "club", icon: Heart, color: "text-warning", gradient: "from-orange-600 to-amber-500",
     defaultFeatures: featuresWithProtection("events", "tasks", "channels", "news", "absence"),
   },
   {
-    id: "work", icon: Briefcase, color: "text-indigo-400", gradient: "from-indigo-600 to-violet-500",
+    id: "work", icon: Briefcase, color: "text-icon-indigo", gradient: "from-indigo-600 to-violet-500",
     defaultFeatures: featuresWithProtection("channels", "tasks", "customRoles", "news", "absence"),
   },
   {
-    id: "government", icon: Landmark, color: "text-emerald-400", gradient: "from-emerald-600 to-teal-500",
+    id: "government", icon: Landmark, color: "text-icon-green", gradient: "from-emerald-600 to-teal-500",
     defaultFeatures: featuresWithProtection("channels", "news", "events", "publicVisibility"),
   },
   {
-    id: "community", icon: Globe, color: "text-purple-400", gradient: "from-purple-600 to-fuchsia-500",
+    id: "community", icon: Globe, color: "text-icon-violet", gradient: "from-purple-600 to-fuchsia-500",
     defaultFeatures: featuresWithProtection("channels", "news", "events", "publicVisibility"),
   },
   {
-    id: "custom", icon: Wrench, color: "text-gray-400", gradient: "from-gray-600 to-gray-500",
+    id: "custom", icon: Wrench, color: "text-fg-muted", gradient: "from-gray-600 to-gray-500",
     defaultFeatures: featuresWithProtection(),
   },
 ];

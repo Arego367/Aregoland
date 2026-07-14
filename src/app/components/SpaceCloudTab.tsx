@@ -2597,7 +2597,7 @@ function SpaceModeButton({ active, onClick, label, icon }: {
       aria-label={label}
       aria-pressed={active}
       title={label}
-      className={`min-w-[44px] min-h-[44px] flex items-center justify-center px-2 rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-accent focus:outline-none ${active ? 'bg-icon-teal-solid' : 'text-fg-muted hover:text-white hover:bg-fg/10'}`}
+      className={`min-w-[44px] min-h-[44px] flex items-center justify-center px-2 rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-accent focus:outline-none ${active ? 'bg-icon-teal-solid' : 'text-fg-muted hover:text-fg hover:bg-fg/10'}`}
     >
       {icon}
     </button>

@@ -500,7 +500,7 @@ export default function SpaceCallOverlay({
           aria-live="polite"
           className="absolute top-24 inset-x-0 z-30 flex justify-center px-4 pointer-events-none"
         >
-          <div className="flex items-center gap-2 rounded-full bg-warning px-4 py-2 text-sm font-medium text-black shadow-lg motion-safe:animate-pulse">
+          <div className="flex items-center gap-2 rounded-full bg-warning px-4 py-2 text-sm font-medium text-warning-fg shadow-lg motion-safe:animate-pulse">
             <WifiOff size={16} aria-hidden="true" />
             <span>{t('spaceCall.reconnecting')}</span>
           </div>
