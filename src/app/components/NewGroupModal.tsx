@@ -131,14 +131,14 @@ export default function NewGroupModal({
       className="flex flex-col overflow-hidden"
       ariaLabel={t("kreis.newGroup.title") as string}
     >
-      <header className="px-4 py-3 flex items-center justify-between border-b border-gray-800">
-        <DialogTitle className="text-base font-bold text-white">{t("kreis.newGroup.title")}</DialogTitle>
-        <Button variant="ghost" size="icon" onClick={onClose} className="text-gray-400" aria-label={t("common.close")}>
+      <header className="px-4 py-3 flex items-center justify-between border-b border-line">
+        <DialogTitle className="text-base font-bold text-fg">{t("kreis.newGroup.title")}</DialogTitle>
+        <Button variant="ghost" size="icon" onClick={onClose} className="text-fg-muted" aria-label={t("common.close")}>
           <X size={20} aria-hidden="true" />
         </Button>
       </header>
-      <div className="px-4 py-3 border-b border-gray-800">
-        <label htmlFor={nameInputId} className="text-xs font-semibold text-gray-400 uppercase tracking-wider">
+      <div className="px-4 py-3 border-b border-line">
+        <label htmlFor={nameInputId} className="text-xs font-semibold text-fg-muted uppercase tracking-wider">
           {t("kreis.newGroup.nameLabel")}
         </label>
         <input aria-label={t("kreis.newGroup.namePlaceholder")}
@@ -148,17 +148,17 @@ export default function NewGroupModal({
           placeholder={t("kreis.newGroup.namePlaceholder")}
           maxLength={40}
           autoFocus
-          className="mt-1 w-full px-3 py-2 text-sm bg-gray-800 border border-gray-700 focus:border-blue-500 outline-none rounded-xl text-white"
+          className="mt-1 w-full px-3 py-2 text-sm bg-surface border border-line focus:border-accent outline-none rounded-xl text-fg"
         />
       </div>
-      <div className="px-4 py-2 border-b border-gray-800">
-        <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider">
+      <div className="px-4 py-2 border-b border-line">
+        <p className="text-xs font-semibold text-fg-muted uppercase tracking-wider">
           {t("kreis.newGroup.membersLabel", { n: picked.size })}
         </p>
       </div>
-      <ul className="flex-1 overflow-y-auto divide-y divide-gray-800/60">
+      <ul className="flex-1 overflow-y-auto divide-y divide-line">
         {contacts.length === 0 && (
-          <li className="px-4 py-8 text-center text-sm text-gray-500">
+          <li className="px-4 py-8 text-center text-sm text-fg-muted">
             {t("kreis.newGroup.noContacts")}
           </li>
         )}
@@ -169,23 +169,23 @@ export default function NewGroupModal({
               <button
                 onClick={() => togglePick(c.deviceId)}
                 aria-pressed={isPicked}
-                className="w-full min-h-[44px] px-4 py-3 flex items-center gap-3 hover:bg-gray-800/60 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                className="w-full min-h-[44px] px-4 py-3 flex items-center gap-3 hover:bg-surface text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
-                <div className="shrink-0 w-10 h-10 rounded-full overflow-hidden bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center">
-                  <span className="text-xs font-bold text-white select-none">{getInitials(c.displayName)}</span>
+                <div className="shrink-0 w-10 h-10 rounded-full overflow-hidden bg-icon-blue-solid text-white flex items-center justify-center">
+                  <span className="text-xs font-bold text-fg select-none">{getInitials(c.displayName)}</span>
                 </div>
-                <p className="text-sm font-medium text-white truncate flex-1">{c.displayName}</p>
-                <span className={`shrink-0 w-5 h-5 rounded-md border-2 ${isPicked ? "bg-blue-600 border-blue-600" : "border-gray-600"} flex items-center justify-center transition-colors`}>
-                  {isPicked && <Check size={12} className="text-white" aria-hidden="true" />}
+                <p className="text-sm font-medium text-fg truncate flex-1">{c.displayName}</p>
+                <span className={`shrink-0 w-5 h-5 rounded-md border-2 ${isPicked ? "bg-accent border-accent" : "border-line"} flex items-center justify-center transition-colors`}>
+                  {isPicked && <Check size={12} className="text-fg" aria-hidden="true" />}
                 </span>
               </button>
             </li>
           );
         })}
       </ul>
-      <div className="px-4 py-3 border-t border-gray-800">
-        <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider">{t("kreis.newGroup.areasLabel")}</p>
-        <p className="mt-1 text-xs text-gray-500">{t("kreis.newGroup.areasHint")}</p>
+      <div className="px-4 py-3 border-t border-line">
+        <p className="text-xs font-semibold text-fg-muted uppercase tracking-wider">{t("kreis.newGroup.areasLabel")}</p>
+        <p className="mt-1 text-xs text-fg-muted">{t("kreis.newGroup.areasHint")}</p>
         <div className="mt-2 space-y-1">
           {CREATE_AREA_OPTIONS.map((a) => (
             <SettingRow
@@ -204,7 +204,7 @@ export default function NewGroupModal({
           ))}
         </div>
       </div>
-      <footer className="px-4 py-3 border-t border-gray-800 flex gap-2">
+      <footer className="px-4 py-3 border-t border-line flex gap-2">
         <Button variant="secondary" onClick={onClose} className="flex-1">
           {t("common.cancel")}
         </Button>

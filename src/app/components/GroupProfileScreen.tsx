@@ -141,26 +141,26 @@ export default function GroupProfileScreen({
 
   if (!meta) {
     return (
-      <div className="flex flex-col h-full w-full bg-gray-900 text-white">
-        <header className="px-4 py-3 flex items-center gap-2 bg-gray-900 border-b border-gray-800">
-          <Button variant="ghost" size="icon" onClick={onBack} className="-ms-2 text-gray-400" aria-label={t("common.back")}>
+      <div className="flex flex-col h-full w-full bg-background text-fg">
+        <header className="px-4 py-3 flex items-center gap-2 bg-background border-b border-line">
+          <Button variant="ghost" size="icon" onClick={onBack} className="-ms-2 text-fg-muted" aria-label={t("common.back")}>
             <ArrowLeft className="rtl-mirror" size={22} aria-hidden="true" />
           </Button>
           <h1 className="text-lg font-bold truncate">{t("groupProfile.notFound")}</h1>
         </header>
         <div className="flex-1 flex flex-col items-center justify-center text-center px-6">
           <UsersIcon size={48} className="text-fg-muted mb-3" aria-hidden="true" />
-          <p className="text-sm text-gray-400">{t("groupProfile.notFoundDesc")}</p>
+          <p className="text-sm text-fg-muted">{t("groupProfile.notFoundDesc")}</p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col h-full w-full bg-gray-900 text-white">
+    <div className="flex flex-col h-full w-full bg-background text-fg">
       {/* Header */}
-      <header className="px-4 py-3 flex items-center gap-2 bg-gray-900 border-b border-gray-800 sticky top-0 z-10">
-        <Button variant="ghost" size="icon" onClick={onBack} className="-ms-2 text-gray-400" aria-label={t("common.back")}>
+      <header className="px-4 py-3 flex items-center gap-2 bg-background border-b border-line sticky top-0 z-10">
+        <Button variant="ghost" size="icon" onClick={onBack} className="-ms-2 text-fg-muted" aria-label={t("common.back")}>
           <ArrowLeft className="rtl-mirror" size={22} aria-hidden="true" />
         </Button>
         <h1 className="text-lg font-bold truncate flex-1">{t("groupProfile.title")}</h1>
@@ -168,21 +168,21 @@ export default function GroupProfileScreen({
 
       <div className="flex-1 overflow-y-auto">
         {/* Group Avatar + Name */}
-        <section className="px-6 py-8 flex flex-col items-center text-center border-b border-gray-800">
+        <section className="px-6 py-8 flex flex-col items-center text-center border-b border-line">
           <button
             onClick={() => showAppToast({ text: t("groupProfile.avatarSoon"), type: 'info', durationMs: 2400 })}
             className="relative group"
             title={t("groupProfile.avatarSoon")}
             aria-label={t("groupProfile.avatarSoon")}
           >
-            <div className="w-28 h-28 rounded-full overflow-hidden bg-gradient-to-br from-purple-600 to-purple-400 flex items-center justify-center border-4 border-gray-900 shadow-xl">
+            <div className="w-28 h-28 rounded-full overflow-hidden bg-icon-violet-solid text-white flex items-center justify-center border-4 border-line shadow-xl">
               {meta.avatar ? (
                 <ImageWithFallback src={meta.avatar} alt={meta.name} className="w-full h-full object-cover" />
               ) : (
                 <span className="text-3xl font-bold select-none">{getInitials(meta.name)}</span>
               )}
             </div>
-            <span className="absolute -bottom-1 -end-1 w-8 h-8 rounded-full bg-purple-600 border-2 border-gray-900 flex items-center justify-center">
+            <span className="absolute -bottom-1 -end-1 w-8 h-8 rounded-full bg-icon-violet-solid border-2 border-line flex items-center justify-center">
               <UsersIcon size={16} aria-hidden="true" />
             </span>
           </button>
@@ -198,7 +198,7 @@ export default function GroupProfileScreen({
                   if (e.key === "Escape") { setEditingName(false); setDraftName(meta.name); }
                 }}
                 maxLength={40}
-                className="flex-1 bg-gray-800 border border-gray-700 focus:border-blue-500 outline-none rounded-lg px-3 py-2 text-base text-white text-center"
+                className="flex-1 bg-surface border border-line focus:border-accent outline-none rounded-lg px-3 py-2 text-base text-fg text-center"
               />
               <Button onClick={handleSaveName} className="w-11 h-11 rounded-lg px-0" aria-label={t("common.save")}>
                 <Check size={18} aria-hidden="true" />
@@ -210,15 +210,15 @@ export default function GroupProfileScreen({
           ) : (
             <button
               onClick={() => { if (iAmOwner && !isSystem) { setDraftName(meta.name); setEditingName(true); } }}
-              className={`mt-4 flex items-center gap-2 ${iAmOwner && !isSystem ? "hover:bg-white/5" : "cursor-default"} px-3 py-2 rounded-lg transition-colors`}
+              className={`mt-4 flex items-center gap-2 ${iAmOwner && !isSystem ? "hover:bg-fg/5" : "cursor-default"} px-3 py-2 rounded-lg transition-colors`}
               disabled={!iAmOwner || isSystem}
             >
               <h2 className="text-2xl font-bold">{meta.name}</h2>
-              {iAmOwner && !isSystem && <Pencil size={16} className="text-gray-400" aria-hidden="true" />}
+              {iAmOwner && !isSystem && <Pencil size={16} className="text-fg-muted" aria-hidden="true" />}
             </button>
           )}
 
-          <p className="text-sm text-gray-500 mt-1">
+          <p className="text-sm text-fg-muted mt-1">
             {t("groupProfile.memberCount", { count: members.length, n: members.length })}
           </p>
 
@@ -252,9 +252,9 @@ export default function GroupProfileScreen({
         {/* 11.11: Safe-Space-Hinweis — Mitglieder folgen der Verwalter-Beziehung. */}
         {isSystem && (
           <section className="px-4 pt-4">
-            <div className="bg-blue-900/10 border border-blue-500/20 rounded-xl p-3 flex items-start gap-2.5">
-              <Shield size={18} className="text-blue-400 shrink-0 mt-0.5" aria-hidden="true" />
-              <p className="text-xs text-blue-200/90 leading-relaxed">{t("groupProfile.safeSpaceInfo")}</p>
+            <div className="bg-accent-soft border border-accent/30 rounded-xl p-3 flex items-start gap-2.5">
+              <Shield size={18} className="text-accent shrink-0 mt-0.5" aria-hidden="true" />
+              <p className="text-xs text-accent leading-relaxed">{t("groupProfile.safeSpaceInfo")}</p>
             </div>
           </section>
         )}
@@ -262,35 +262,35 @@ export default function GroupProfileScreen({
         {/* Mitglieder */}
         <section className="px-4 py-4">
           <header className="flex items-center justify-between mb-2">
-            <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wider">
+            <h3 className="text-xs font-semibold text-fg-muted uppercase tracking-wider">
               {t("groupProfile.members")}
             </h3>
             {iAmOwner && !isSystem && (
               <Button
                 size="sm"
                 onClick={() => setPickerOpen(true)}
-                className="bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 hover:text-white text-xs"
+                className="bg-accent-soft hover:bg-accent-soft text-accent hover:text-fg text-xs"
               >
                 <UserPlus size={14} aria-hidden="true" />
                 {t("groupProfile.addMember")}
               </Button>
             )}
           </header>
-          <ul className="divide-y divide-gray-800/60 bg-gray-800/40 rounded-xl overflow-hidden">
+          <ul className="divide-y divide-line bg-surface rounded-xl overflow-hidden">
             {members.map((m) => {
               const isMe = m.deviceId === myDeviceId;
               const RoleIcon = m.role === "owner" ? Crown : m.role === "admin" ? Shield : null;
               return (
                 <li
                   key={m.deviceId}
-                  className="flex items-center gap-3 px-3 py-2.5 hover:bg-gray-800/60 transition-colors"
+                  className="flex items-center gap-3 px-3 py-2.5 hover:bg-surface transition-colors"
                 >
                   <button
                     onClick={() => { if (!isMe) setDetailMember(m); }}
                     disabled={isMe}
                     className="flex items-center gap-3 flex-1 min-w-0 text-start disabled:cursor-default"
                   >
-                    <div className="shrink-0 w-10 h-10 rounded-full overflow-hidden bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center">
+                    <div className="shrink-0 w-10 h-10 rounded-full overflow-hidden bg-icon-blue-solid text-white flex items-center justify-center">
                       {m.avatar ? (
                         <ImageWithFallback src={m.avatar} alt={m.displayName} className="w-full h-full object-cover" />
                       ) : (
@@ -298,12 +298,12 @@ export default function GroupProfileScreen({
                       )}
                     </div>
                     <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium text-white truncate flex items-center gap-1.5">
+                      <p className="text-sm font-medium text-fg truncate flex items-center gap-1.5">
                         {m.displayName}
-                        {isMe && <span className="text-[10px] text-gray-500">({t("groupProfile.you")})</span>}
-                        {RoleIcon && <RoleIcon size={12} className={m.role === "owner" ? "text-yellow-400" : "text-blue-300"} />}
+                        {isMe && <span className="text-[10px] text-fg-muted">({t("groupProfile.you")})</span>}
+                        {RoleIcon && <RoleIcon size={12} className={m.role === "owner" ? "text-warning" : "text-accent"} />}
                       </p>
-                      <p className="text-xs text-gray-500 truncate">
+                      <p className="text-xs text-fg-muted truncate">
                         {t(`groupProfile.role.${m.role ?? "member"}`)}
                       </p>
                     </div>
@@ -311,7 +311,7 @@ export default function GroupProfileScreen({
                   {iAmOwner && !isMe && !isSystem && (
                     <button
                       onClick={() => setRemoveConfirm(m)}
-                      className="p-2 text-gray-500 hover:text-red-400 hover:bg-red-500/10 rounded-full transition-colors"
+                      className="p-2 text-fg-muted hover:text-danger hover:bg-danger-soft rounded-full transition-colors"
                       aria-label={t("groupProfile.removeMember")}
                       title={t("groupProfile.removeMember")}
                     >
@@ -322,7 +322,7 @@ export default function GroupProfileScreen({
               );
             })}
             {members.length === 0 && (
-              <li className="px-4 py-6 text-center text-sm text-gray-500">{t("groupProfile.noMembers")}</li>
+              <li className="px-4 py-6 text-center text-sm text-fg-muted">{t("groupProfile.noMembers")}</li>
             )}
           </ul>
         </section>
@@ -330,20 +330,20 @@ export default function GroupProfileScreen({
         {/* Owner-Aktionen */}
         {iAmOwner && (
           <section className="px-4 py-2">
-            <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2">
+            <h3 className="text-xs font-semibold text-fg-muted uppercase tracking-wider mb-2">
               {t("groupProfile.settings")}
             </h3>
-            <div className="bg-gray-800/40 rounded-xl overflow-hidden divide-y divide-gray-800/60">
-              <label className="flex items-center justify-between gap-3 px-4 py-3 cursor-pointer hover:bg-gray-800/60 transition-colors">
+            <div className="bg-surface rounded-xl overflow-hidden divide-y divide-line">
+              <label className="flex items-center justify-between gap-3 px-4 py-3 cursor-pointer hover:bg-surface transition-colors">
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm text-white">{t("contactDetail.groupHideCalls")}</p>
-                  <p className="text-xs text-gray-500 mt-0.5">{t("contactDetail.groupHideCallsDesc")}</p>
+                  <p className="text-sm text-fg">{t("contactDetail.groupHideCalls")}</p>
+                  <p className="text-xs text-fg-muted mt-0.5">{t("contactDetail.groupHideCallsDesc")}</p>
                 </div>
                 <input
                   type="checkbox"
                   checked={hideCalls}
                   onChange={handleToggleHideCalls}
-                  className="w-5 h-5 accent-blue-500"
+                  className="w-5 h-5 accent-accent"
                 />
               </label>
             </div>
@@ -355,7 +355,7 @@ export default function GroupProfileScreen({
         <section className="px-4 py-4">
           <button
             onClick={() => setLeaveConfirm(true)}
-            className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-red-500/10 hover:bg-red-500/20 text-red-400 rounded-xl text-sm font-medium transition-colors"
+            className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-danger-soft hover:bg-danger-soft text-danger rounded-xl text-sm font-medium transition-colors"
           >
             <LogOut size={16} aria-hidden="true" />
             {t("groupProfile.leaveGroup")}
@@ -386,7 +386,7 @@ export default function GroupProfileScreen({
         size="md"
       >
         <AlertDialogTitle className="text-lg font-bold">{t("groupProfile.removeMemberTitle")}</AlertDialogTitle>
-        <AlertDialogDescription className="text-sm text-gray-400 mt-2">
+        <AlertDialogDescription className="text-sm text-fg-muted mt-2">
           {t("groupProfile.removeMemberDesc", { name: removeConfirm?.displayName ?? "" })}
         </AlertDialogDescription>
         <div className="flex gap-2 mt-6">
@@ -411,7 +411,7 @@ export default function GroupProfileScreen({
       {/* Gruppe verlassen — Confirm */}
       <CenteredAlertDialog open={leaveConfirm} onOpenChange={setLeaveConfirm} size="md">
         <AlertDialogTitle className="text-lg font-bold">{t("groupProfile.leaveGroupTitle")}</AlertDialogTitle>
-        <AlertDialogDescription className="text-sm text-gray-400 mt-2">
+        <AlertDialogDescription className="text-sm text-fg-muted mt-2">
           {t("groupProfile.leaveGroupDesc")}
         </AlertDialogDescription>
         <div className="flex gap-2 mt-6">
@@ -472,13 +472,13 @@ function MemberDetailSheet({ member, onClose, onOpenChat }: MemberDetailSheetPro
     <AdaptiveSheet open={open} onClose={onClose} size="md" padding="none">
       {member && (
         <>
-          <header className="px-4 py-3 flex items-center justify-between border-b border-gray-700">
+          <header className="px-4 py-3 flex items-center justify-between border-b border-line">
             <DialogTitle className="text-base font-bold">{t("groupProfile.memberTitle")}</DialogTitle>
             <Button
               variant="ghost"
               size="icon"
               onClick={onClose}
-              className="text-gray-400"
+              className="text-fg-muted"
               aria-label={t("common.cancel")}
             >
               <X size={20} aria-hidden="true" />
@@ -486,32 +486,32 @@ function MemberDetailSheet({ member, onClose, onOpenChat }: MemberDetailSheetPro
           </header>
 
           <div className="px-6 py-6 flex flex-col items-center text-center">
-            <div className="w-20 h-20 rounded-full overflow-hidden bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center shadow-lg mb-3">
+            <div className="w-20 h-20 rounded-full overflow-hidden bg-icon-blue-solid text-white flex items-center justify-center shadow-lg mb-3">
               {member.avatar ? (
                 <ImageWithFallback src={member.avatar} alt={member.displayName} className="w-full h-full object-cover" />
               ) : (
                 <span className="text-2xl font-bold select-none">{getInitials(member.displayName)}</span>
               )}
             </div>
-            <h4 className="text-lg font-bold text-white flex items-center gap-2">
+            <h4 className="text-lg font-bold text-fg flex items-center gap-2">
               {member.displayName}
-              {RoleIcon && <RoleIcon size={16} className={member.role === "owner" ? "text-yellow-400" : "text-blue-300"} />}
+              {RoleIcon && <RoleIcon size={16} className={member.role === "owner" ? "text-warning" : "text-accent"} />}
             </h4>
-            <p className="text-xs text-gray-500 mt-0.5">{roleLabel}</p>
+            <p className="text-xs text-fg-muted mt-0.5">{roleLabel}</p>
 
             {/* 377: Aregoland-ID — die AL-ID des Mitglieds, nicht seine Geräte-ID.
                 Nur sichtbar, wenn die AL-ID lokal vorliegt. */}
             {memberAlId && (
-              <div className="w-full mt-5 bg-blue-900/10 border border-blue-500/20 rounded-xl p-3 flex flex-col items-center">
-                <span className="text-blue-400 text-[10px] font-bold uppercase tracking-wider mb-1">
+              <div className="w-full mt-5 bg-accent-soft border border-accent/30 rounded-xl p-3 flex flex-col items-center">
+                <span className="text-accent text-[10px] font-bold uppercase tracking-wider mb-1">
                   {t("groupProfile.aregolandId")}
                 </span>
                 <div className="flex items-center gap-2">
-                  <span className="text-sm font-mono font-semibold tracking-wider text-white break-all">{memberAlId}</span>
+                  <span className="text-sm font-mono font-semibold tracking-wider text-fg break-all">{memberAlId}</span>
                   <Button
                     variant="ghost"
                     onClick={handleCopy}
-                    className="w-11 h-11 rounded-lg px-0 text-blue-400 hover:bg-blue-500/20"
+                    className="w-11 h-11 rounded-lg px-0 text-accent hover:bg-accent-soft"
                     title={t("profile.copyId")}
                     aria-label={t("profile.copyId")}
                   >
@@ -568,27 +568,27 @@ function AddMemberPicker({ open, onClose, existingIds, onPick }: AddMemberPicker
       padding="none"
       className="max-h-[80vh] sm:max-h-[80vh] overflow-hidden flex flex-col"
     >
-      <header className="px-4 py-3 flex items-center justify-between border-b border-gray-700">
+      <header className="px-4 py-3 flex items-center justify-between border-b border-line">
         <DialogTitle className="text-base font-bold">{t("groupProfile.addMember")}</DialogTitle>
-        <Button variant="ghost" size="icon" onClick={onClose} className="text-gray-400" aria-label={t("common.close")}>
+        <Button variant="ghost" size="icon" onClick={onClose} className="text-fg-muted" aria-label={t("common.close")}>
           <X size={20} aria-hidden="true" />
         </Button>
       </header>
-      <div className="px-4 py-2 border-b border-gray-700">
+      <div className="px-4 py-2 border-b border-line">
         <div className="relative">
-          <Search size={16} className="absolute start-3 top-1/2 -translate-y-1/2 text-gray-500" aria-hidden="true" />
+          <Search size={16} className="absolute start-3 top-1/2 -translate-y-1/2 text-fg-muted" aria-hidden="true" />
           <input aria-label={t("groupProfile.searchContacts")}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={t("groupProfile.searchContacts")}
-            className="w-full ps-9 pe-3 py-2 text-sm bg-gray-800 border border-gray-700 focus:border-blue-500 outline-none rounded-xl"
+            className="w-full ps-9 pe-3 py-2 text-sm bg-surface border border-line focus:border-accent outline-none rounded-xl"
             autoFocus
           />
         </div>
       </div>
-      <ul className="flex-1 overflow-y-auto divide-y divide-gray-800/60">
+      <ul className="flex-1 overflow-y-auto divide-y divide-line">
         {candidates.length === 0 && (
-          <li className="px-4 py-8 text-center text-sm text-gray-500">
+          <li className="px-4 py-8 text-center text-sm text-fg-muted">
             {contacts.length === 0
               ? t("groupProfile.noContacts")
               : t("groupProfile.noPickResults")}
@@ -598,13 +598,13 @@ function AddMemberPicker({ open, onClose, existingIds, onPick }: AddMemberPicker
           <li key={c.deviceId}>
             <button
               onClick={() => onPick(c)}
-              className="w-full px-4 py-3 flex items-center gap-3 hover:bg-gray-800/60 text-start transition-colors"
+              className="w-full px-4 py-3 flex items-center gap-3 hover:bg-surface text-start transition-colors"
             >
-              <div className="shrink-0 w-10 h-10 rounded-full overflow-hidden bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center">
+              <div className="shrink-0 w-10 h-10 rounded-full overflow-hidden bg-icon-blue-solid text-white flex items-center justify-center">
                 <span className="text-xs font-bold select-none">{getInitials(c.displayName)}</span>
               </div>
-              <p className="text-sm font-medium text-white truncate flex-1">{c.displayName}</p>
-              <UserPlus size={16} className="text-blue-400 shrink-0" aria-hidden="true" />
+              <p className="text-sm font-medium text-fg truncate flex-1">{c.displayName}</p>
+              <UserPlus size={16} className="text-accent shrink-0" aria-hidden="true" />
             </button>
           </li>
         ))}

@@ -108,10 +108,10 @@ export function MenschenTabEditor({ open, editing, onClose, onSave, onDelete }: 
   return (
     <CenteredDialog open={open} onClose={onClose} radius="3xl">
       <div className="flex justify-between items-center mb-5">
-        <DialogTitle className="text-xl font-bold text-white">
+        <DialogTitle className="text-xl font-bold text-fg">
           {isNew ? t("menschen.tabEditor.titleNew") : t("menschen.tabEditor.titleEdit")}
         </DialogTitle>
-            <button onClick={onClose} className="text-gray-400 hover:text-white" aria-label={t("common.close")}>
+            <button onClick={onClose} className="text-fg-muted hover:text-fg" aria-label={t("common.close")}>
               <X size={22} aria-hidden="true" />
             </button>
           </div>
@@ -119,7 +119,7 @@ export function MenschenTabEditor({ open, editing, onClose, onSave, onDelete }: 
           <div className="space-y-5">
               {/* Name */}
               <div>
-                <label className="text-xs uppercase tracking-wide text-gray-500 mb-1.5 block">
+                <label className="text-xs uppercase tracking-wide text-fg-muted mb-1.5 block">
                   {t("menschen.tabEditor.name")}
                 </label>
                 <input aria-label={t("menschen.tabEditor.namePlaceholder")}
@@ -128,13 +128,13 @@ export function MenschenTabEditor({ open, editing, onClose, onSave, onDelete }: 
                   onChange={(e) => setLabel(e.target.value)}
                   disabled={isDefault}
                   placeholder={t("menschen.tabEditor.namePlaceholder")}
-                  className="w-full bg-gray-800 border border-gray-700 rounded-xl px-3 py-2.5 text-sm text-white placeholder-gray-500 outline-none focus:border-blue-500 disabled:opacity-50"
+                  className="w-full bg-surface border border-line rounded-xl px-3 py-2.5 text-sm text-fg placeholder:text-fg-muted outline-none focus:border-accent disabled:opacity-50"
                 />
               </div>
 
               {/* Sort mode */}
               <div>
-                <label className="text-xs uppercase tracking-wide text-gray-500 mb-1.5 block">
+                <label className="text-xs uppercase tracking-wide text-fg-muted mb-1.5 block">
                   {t("menschen.tabEditor.sortMode")}
                 </label>
                 <div className="grid grid-cols-2 gap-2">
@@ -145,8 +145,8 @@ export function MenschenTabEditor({ open, editing, onClose, onSave, onDelete }: 
                       type="button"
                       className={`px-3 py-2 rounded-lg text-sm font-medium border transition-colors ${
                         sortMode === m.id
-                          ? "bg-blue-600 border-blue-500 text-white"
-                          : "bg-gray-800 border-gray-700 text-gray-300 hover:bg-gray-700"
+                          ? "bg-accent border-accent text-accent-fg"
+                          : "bg-surface border-line text-fg-muted hover:bg-surface-2"
                       }`}
                     >
                       {t(m.key)}
@@ -159,7 +159,7 @@ export function MenschenTabEditor({ open, editing, onClose, onSave, onDelete }: 
               {!isDefault && (
                 <>
                   <div>
-                    <label className="text-xs uppercase tracking-wide text-gray-500 mb-1.5 block">
+                    <label className="text-xs uppercase tracking-wide text-fg-muted mb-1.5 block">
                       {t("menschen.tabEditor.kinds")}
                     </label>
                     <div className="flex flex-wrap gap-1.5">
@@ -172,12 +172,12 @@ export function MenschenTabEditor({ open, editing, onClose, onSave, onDelete }: 
                         />
                       ))}
                     </div>
-                    <p className="text-[11px] text-gray-500 mt-1">{t("menschen.tabEditor.kindsHint")}</p>
+                    <p className="text-[11px] text-fg-muted mt-1">{t("menschen.tabEditor.kindsHint")}</p>
                   </div>
 
                   {categoryOptions.length > 0 && (
                     <div>
-                      <label className="text-xs uppercase tracking-wide text-gray-500 mb-1.5 block">
+                      <label className="text-xs uppercase tracking-wide text-fg-muted mb-1.5 block">
                         {t("menschen.tabEditor.categories")}
                       </label>
                       <div className="flex flex-wrap gap-1.5">
@@ -190,13 +190,13 @@ export function MenschenTabEditor({ open, editing, onClose, onSave, onDelete }: 
                           />
                         ))}
                       </div>
-                      <p className="text-[11px] text-gray-500 mt-1">{t("menschen.tabEditor.categoriesHint")}</p>
+                      <p className="text-[11px] text-fg-muted mt-1">{t("menschen.tabEditor.categoriesHint")}</p>
                     </div>
                   )}
 
                   {groupOptions.length > 0 && (
                     <div>
-                      <label className="text-xs uppercase tracking-wide text-gray-500 mb-1.5 block">
+                      <label className="text-xs uppercase tracking-wide text-fg-muted mb-1.5 block">
                         {t("menschen.tabEditor.groups")}
                       </label>
                       <div className="flex flex-wrap gap-1.5">
@@ -214,7 +214,7 @@ export function MenschenTabEditor({ open, editing, onClose, onSave, onDelete }: 
 
                   {roomOptions.length > 0 && (
                     <div>
-                      <label className="text-xs uppercase tracking-wide text-gray-500 mb-1.5 block">
+                      <label className="text-xs uppercase tracking-wide text-fg-muted mb-1.5 block">
                         {t("menschen.tabEditor.rooms")}
                       </label>
                       <div className="flex flex-wrap gap-1.5">
@@ -239,7 +239,7 @@ export function MenschenTabEditor({ open, editing, onClose, onSave, onDelete }: 
                     variant="ghost"
                     size="sm"
                     onClick={() => { if (editing) onDelete(editing.id); onClose(); }}
-                    className="text-red-400 hover:text-red-300 hover:bg-red-500/10 focus-visible:ring-red-500"
+                    className="text-danger hover:text-danger hover:bg-danger-soft focus-visible:ring-danger"
                   >
                     <Trash2 size={16} aria-hidden="true" />
                     {t("menschen.tabEditor.delete")}
@@ -267,8 +267,8 @@ function FilterChip({ label, active, onClick }: { label: string; active: boolean
       type="button"
       className={`flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-medium transition-colors ${
         active
-          ? "bg-blue-600 text-white shadow-sm shadow-blue-500/25"
-          : "bg-gray-800 text-gray-300 hover:bg-gray-700 border border-gray-700"
+          ? "bg-accent text-accent-fg shadow-sm shadow-blue-500/25"
+          : "bg-surface text-fg-muted hover:bg-surface-2 border border-line"
       }`}
     >
       {active && <Check size={12} aria-hidden="true" />}

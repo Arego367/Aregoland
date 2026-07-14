@@ -329,10 +329,10 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
               abgeschnitten — so läuft gescrollter Inhalt nicht mehr in den Header. */}
           <div className="shrink-0">
             {/* Header */}
-            <div className={`relative h-32 ${isGroup ? 'bg-gradient-to-br from-indigo-600 to-cyan-600' : 'bg-gradient-to-br from-blue-600 to-purple-600'}`}>
+            <div className={`relative h-32 ${isGroup ? 'bg-icon-indigo-solid text-white' : 'bg-icon-blue-solid text-white'}`}>
               <button
                 onClick={onClose}
-                className="absolute top-4 end-4 p-2 bg-black/20 hover:bg-black/40 rounded-full text-white backdrop-blur-md transition-colors z-10"
+                className="absolute top-4 end-4 p-2 bg-fg/10 hover:bg-fg/20 rounded-full text-fg backdrop-blur-md transition-colors z-10"
                 aria-label={t('common.close')}
               >
                 <X size={20} aria-hidden="true" />
@@ -340,7 +340,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
 
               {isGroup && (
                 <div className="absolute top-4 start-4 flex gap-2">
-                   <div className="bg-black/20 backdrop-blur-md px-3 py-1 rounded-full text-xs font-medium text-white flex items-center gap-1">
+                   <div className="bg-fg/10 backdrop-blur-md px-3 py-1 rounded-full text-xs font-medium text-fg flex items-center gap-1">
                      <Users size={12} />
                      {t('contactDetail.group')}
                    </div>
@@ -349,10 +349,10 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
             </div>
 
             {/* Avatar — überlappt den Header nach oben (-mt-12), bleibt fest. */}
-            <div className="w-24 h-24 rounded-full border-4 border-gray-900 overflow-hidden bg-gray-800 shadow-xl mx-auto -mt-12 relative group">
+            <div className="w-24 h-24 rounded-full border-4 border-line overflow-hidden bg-surface shadow-xl mx-auto -mt-12 relative group">
               <ImageWithFallback src={sharedAvatar} alt={sharedName} className="w-full h-full object-cover" />
               {isGroup && (
-                <div className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer">
+                <div className="absolute inset-0 flex items-center justify-center bg-fg/20 opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer">
                   <span className="text-xs font-medium">{t('contactDetail.change')}</span>
                 </div>
               )}
@@ -368,7 +368,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                   type="text"
                   value={contact.name}
                   onChange={(e) => onUpdateContact({...contact, name: e.target.value})}
-                  className="text-2xl font-bold text-center bg-transparent border-b border-transparent hover:border-gray-600 focus:border-blue-500 outline-none w-full transition-colors text-white mb-1"
+                  className="text-2xl font-bold text-center bg-transparent border-b border-transparent hover:border-line focus:border-accent outline-none w-full transition-colors text-fg mb-1"
                   placeholder="Gruppenname"
                   aria-label={t('contactDetail.groupName')}
                 />
@@ -376,27 +376,27 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                 /* 63c: „Was [Name] teilt" — read-only aus dem vom-Kontakt-geteilten Speicher. */
                 <section
                   aria-label={t('contactDetail.sharedSectionLabel')}
-                  className="w-full rounded-2xl bg-gray-800/40 border border-gray-700/60 px-4 py-3 mb-2 flex flex-col items-center text-center"
+                  className="w-full rounded-2xl bg-surface border border-line px-4 py-3 mb-2 flex flex-col items-center text-center"
                 >
-                  <span className="inline-flex items-center gap-1.5 bg-gray-700/60 text-gray-300 px-2.5 py-1 rounded-full text-[11px] font-semibold mb-2">
+                  <span className="inline-flex items-center gap-1.5 bg-surface-2 text-fg-muted px-2.5 py-1 rounded-full text-[11px] font-semibold mb-2">
                     <User size={12} aria-hidden="true" />
                     {t('contactDetail.fromContact')}
                   </span>
-                  <h2 className="text-2xl font-bold text-white break-words w-full">{sharedName}</h2>
+                  <h2 className="text-2xl font-bold text-fg break-words w-full">{sharedName}</h2>
                   {sharedStatus ? (
-                    <p className="text-sm text-gray-300 mt-1 break-words w-full">{sharedStatus}</p>
+                    <p className="text-sm text-fg-muted mt-1 break-words w-full">{sharedStatus}</p>
                   ) : (
-                    <p className="text-sm text-gray-400 italic mt-1">{t('contactDetail.noStatusShared')}</p>
+                    <p className="text-sm text-fg-muted italic mt-1">{t('contactDetail.noStatusShared')}</p>
                   )}
                   {/* Support #74: geteilter Geburtstag / Alter (Spielerei). */}
                   {sharedProfile?.birthday && <BirthdayAge birthday={sharedProfile.birthday} />}
                 </section>
               )}
-              <div className="flex items-center gap-2 text-gray-400 text-sm flex-wrap justify-center mt-2">
+              <div className="flex items-center gap-2 text-fg-muted text-sm flex-wrap justify-center mt-2">
                 {(contact.categories || []).map(catId => {
                   const label = categoryTabs.find(t => t.id === catId)?.label ?? catId;
                   return (
-                    <span key={catId} className="bg-blue-500/15 text-blue-400 px-2.5 py-0.5 rounded-full text-xs border border-blue-500/30 font-medium">
+                    <span key={catId} className="bg-accent-soft text-accent px-2.5 py-0.5 rounded-full text-xs border border-accent/30 font-medium">
                       {label}
                     </span>
                   );
@@ -407,16 +407,16 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
             {/* 377: Aregoland-ID — die AL-ID des Kontakts, nicht seine Geräte-ID. Nur
                 bei Einzel-Kontakten und nur wenn die AL-ID lokal vorliegt. */}
             {!isGroup && contactAlId && (
-              <div className="w-full bg-blue-900/10 border border-blue-500/20 rounded-xl p-3 mb-6 flex flex-col items-center text-center">
-                <span className="text-blue-400 text-[10px] font-bold uppercase tracking-wider mb-1">
+              <div className="w-full bg-accent-soft border border-accent/30 rounded-xl p-3 mb-6 flex flex-col items-center text-center">
+                <span className="text-accent text-[10px] font-bold uppercase tracking-wider mb-1">
                   {t('contactDetail.aregolandId')}
                 </span>
                 <div className="flex items-center gap-2">
-                  <span className="text-sm font-mono font-semibold tracking-wider text-white break-all">{contactAlId}</span>
+                  <span className="text-sm font-mono font-semibold tracking-wider text-fg break-all">{contactAlId}</span>
                   <Button
                     variant="ghost"
                     onClick={handleCopyId}
-                    className="w-11 h-11 rounded-lg px-0 text-blue-400 hover:bg-blue-500/20"
+                    className="w-11 h-11 rounded-lg px-0 text-accent hover:bg-accent-soft"
                     title={t('profile.copyId')}
                     aria-label={t('profile.copyId')}
                   >
@@ -440,30 +440,30 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                   className="flex flex-col items-center gap-2 group"
                   title="Nachricht"
                 >
-                  <div className={`w-12 h-12 ${isGroup ? 'bg-indigo-600 shadow-indigo-600/30' : 'bg-blue-600 shadow-blue-600/30'} rounded-full flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform`}>
-                    <MessageCircle size={24} className="text-white" aria-hidden="true" />
+                  <div className={`w-12 h-12 ${isGroup ? 'bg-icon-indigo-solid shadow-icon-indigo/30' : 'bg-accent shadow-accent/30'} rounded-full flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform`}>
+                    <MessageCircle size={24} className="text-fg" aria-hidden="true" />
                   </div>
-                  <span className="text-xs text-gray-400 font-medium">{t('chatList.title')}</span>
+                  <span className="text-xs text-fg-muted font-medium">{t('chatList.title')}</span>
                 </button>
 
                 <button
                   onClick={() => { if (onStartCall) { onStartCall(contact, 'audio'); onClose(); } else showComingSoon(t('contactDetail.audio')); }}
                   className="flex flex-col items-center gap-2 group" title={t('contactDetail.audio')}
                 >
-                  <div className="w-12 h-12 bg-green-600 rounded-full flex items-center justify-center shadow-lg shadow-green-600/30 group-hover:scale-110 transition-transform">
-                    <Phone size={24} className="text-white" aria-hidden="true" />
+                  <div className="w-12 h-12 bg-accent rounded-full flex items-center justify-center shadow-lg shadow-accent/30 group-hover:scale-110 transition-transform">
+                    <Phone size={24} className="text-fg" aria-hidden="true" />
                   </div>
-                  <span className="text-xs text-gray-400 font-medium">{t('contactDetail.audio')}</span>
+                  <span className="text-xs text-fg-muted font-medium">{t('contactDetail.audio')}</span>
                 </button>
 
                 <button
                   onClick={() => { if (onStartCall) { onStartCall(contact, 'video'); onClose(); } else showComingSoon(t('contactDetail.video')); }}
                   className="flex flex-col items-center gap-2 group" title={t('contactDetail.video')}
                 >
-                  <div className="w-12 h-12 bg-purple-600 rounded-full flex items-center justify-center shadow-lg shadow-purple-600/30 group-hover:scale-110 transition-transform">
-                    <Video size={24} className="text-white" aria-hidden="true" />
+                  <div className="w-12 h-12 bg-icon-violet-solid rounded-full flex items-center justify-center shadow-lg shadow-icon-violet/30 group-hover:scale-110 transition-transform">
+                    <Video size={24} className="text-fg" aria-hidden="true" />
                   </div>
-                  <span className="text-xs text-gray-400 font-medium">{t('contactDetail.video')}</span>
+                  <span className="text-xs text-fg-muted font-medium">{t('contactDetail.video')}</span>
                 </button>
 
                 <button
@@ -477,24 +477,24 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                   className="flex flex-col items-center gap-2 group"
                   title={t('contactDetail.plan')}
                 >
-                  <div className="w-12 h-12 bg-orange-500 rounded-full flex items-center justify-center shadow-lg shadow-orange-500/30 group-hover:scale-110 transition-transform">
-                    <Calendar size={24} className="text-white" aria-hidden="true" />
+                  <div className="w-12 h-12 bg-warning rounded-full flex items-center justify-center shadow-lg shadow-warning/30 group-hover:scale-110 transition-transform">
+                    <Calendar size={24} className="text-fg" aria-hidden="true" />
                   </div>
-                  <span className="text-xs text-gray-400 font-medium">{t('contactDetail.plan')}</span>
+                  <span className="text-xs text-fg-muted font-medium">{t('contactDetail.plan')}</span>
                 </button>
               </div>
 
               {comingSoon && (
-                <div className="text-xs text-gray-400 bg-gray-800 border border-gray-700 rounded-full px-3 py-1.5 animate-in fade-in duration-200">
+                <div className="text-xs text-fg-muted bg-surface border border-line rounded-full px-3 py-1.5 animate-in fade-in duration-200">
                   {t('common.comingSoon', { feature: comingSoon })}
                 </div>
               )}
             </div>
             
             {/* Conditional Content */}
-            <div className="space-y-4 pt-4 border-t border-gray-800">
+            <div className="space-y-4 pt-4 border-t border-line">
               {isGroup && (
-                <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider mb-2">
+                <h3 className="text-sm font-bold text-fg-muted uppercase tracking-wider mb-2">
                   {t('contactDetail.groupInfo')}
                 </h3>
               )}
@@ -502,53 +502,53 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
               {isGroup ? (
                 /* GROUP VIEW */
                 <div className="space-y-3">
-                   <div className="bg-gray-800/30 p-3 rounded-xl border border-gray-700/50">
+                   <div className="bg-surface p-3 rounded-xl border border-line">
                      <div className="flex items-center gap-3 mb-2">
-                       <Crown size={18} className="text-yellow-500 shrink-0" />
-                       <span className="text-sm font-medium text-gray-300">{t('contactDetail.creator')}</span>
+                       <Crown size={18} className="text-warning shrink-0" />
+                       <span className="text-sm font-medium text-fg-muted">{t('contactDetail.creator')}</span>
                      </div>
                      <input aria-label={t('contactDetail.creatorPlaceholder')}
                        type="text"
                        placeholder={t('contactDetail.creatorPlaceholder')}
                        value={contact.groupCreator || "Du"}
                        onChange={(e) => onUpdateContact({...contact, groupCreator: e.target.value})}
-                       className="bg-transparent w-full outline-none text-sm text-white ps-8 placeholder-gray-600"
+                       className="bg-transparent w-full outline-none text-sm text-fg ps-8 placeholder:text-fg-muted"
                      />
                    </div>
 
-                   <div className="bg-gray-800/30 p-3 rounded-xl border border-gray-700/50">
+                   <div className="bg-surface p-3 rounded-xl border border-line">
                      <div className="flex items-center gap-3 mb-2">
-                       <Shield size={18} className="text-blue-500 shrink-0" />
-                       <span className="text-sm font-medium text-gray-300">{t('contactDetail.admin')}</span>
+                       <Shield size={18} className="text-accent shrink-0" />
+                       <span className="text-sm font-medium text-fg-muted">{t('contactDetail.admin')}</span>
                      </div>
                      <input aria-label={t('contactDetail.adminPlaceholder')}
                        type="text"
                        placeholder={t('contactDetail.adminPlaceholder')}
                        value={contact.groupAdmin || "Du"}
                        onChange={(e) => onUpdateContact({...contact, groupAdmin: e.target.value})}
-                       className="bg-transparent w-full outline-none text-sm text-white ps-8 placeholder-gray-600"
+                       className="bg-transparent w-full outline-none text-sm text-fg ps-8 placeholder:text-fg-muted"
                      />
                    </div>
 
-                   <div className="bg-gray-800/30 p-3 rounded-xl border border-gray-700/50">
+                   <div className="bg-surface p-3 rounded-xl border border-line">
                      <div className="flex items-center gap-3 mb-2">
-                       <Briefcase size={18} className="text-gray-400 shrink-0" />
-                       <span className="text-sm font-medium text-gray-300">{t('contactDetail.manager')}</span>
+                       <Briefcase size={18} className="text-fg-muted shrink-0" />
+                       <span className="text-sm font-medium text-fg-muted">{t('contactDetail.manager')}</span>
                      </div>
                      <input aria-label={t('contactDetail.addManager')}
                        type="text"
                        placeholder={t('contactDetail.addManager')}
                        value={contact.groupManagers ? contact.groupManagers.join(", ") : ""}
                        onChange={(e) => onUpdateContact({...contact, groupManagers: e.target.value.split(", ")})}
-                       className="bg-transparent w-full outline-none text-sm text-white ps-8 placeholder-gray-600"
+                       className="bg-transparent w-full outline-none text-sm text-fg ps-8 placeholder:text-fg-muted"
                      />
                    </div>
 
                    {/* 1021t: Pro-Gruppe Anruf-Knöpfe in Listen-Ansichten verbergen. */}
-                   <div className="flex items-start gap-3 bg-gray-800/30 p-3 rounded-xl border border-gray-700/50">
+                   <div className="flex items-start gap-3 bg-surface p-3 rounded-xl border border-line">
                      <div className="flex-1 min-w-0">
-                       <p className="text-sm font-semibold text-white">{t('contactDetail.groupHideCalls')}</p>
-                       <p className="text-[11px] text-gray-500 mt-0.5">{t('contactDetail.groupHideCallsDesc')}</p>
+                       <p className="text-sm font-semibold text-fg">{t('contactDetail.groupHideCalls')}</p>
+                       <p className="text-[11px] text-fg-muted mt-0.5">{t('contactDetail.groupHideCallsDesc')}</p>
                      </div>
                      <Toggle
                        tone="blue"
@@ -568,70 +568,70 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                    „vom Kontakt"-Bereich oben. */
                 <section
                   aria-label={t('contactDetail.notesSectionLabel')}
-                  className="space-y-3 rounded-2xl bg-pink-500/[0.06] border border-pink-500/25 p-4"
+                  className="space-y-3 rounded-2xl bg-pink-500/[0.06] border border-icon-pink/30 p-4"
                 >
                   <div className="flex items-center justify-between gap-2 mb-1">
-                    <h3 className="flex items-center gap-1.5 text-sm font-bold text-pink-300 uppercase tracking-wider">
+                    <h3 className="flex items-center gap-1.5 text-sm font-bold text-icon-pink uppercase tracking-wider">
                       <Pencil size={14} aria-hidden="true" />
                       {t('contactDetail.yourNotes')}
                     </h3>
-                    <span className="inline-flex items-center gap-1 bg-pink-500/20 text-pink-300 px-2.5 py-1 rounded-full text-[11px] font-semibold">
+                    <span className="inline-flex items-center gap-1 bg-icon-pink-soft text-icon-pink px-2.5 py-1 rounded-full text-[11px] font-semibold">
                       <Lock size={11} aria-hidden="true" />
                       {t('contactDetail.onlyForYou')}
                     </span>
                   </div>
 
                   {/* 63b: Spitzname — rein lokal, nur für den Betrachter. */}
-                  <div className="flex items-center gap-3 bg-gray-900/40 p-3 rounded-xl border border-pink-500/15 focus-within:border-pink-400/60 transition-colors">
-                    <User size={18} className="text-pink-400/70 shrink-0" aria-hidden="true" />
+                  <div className="flex items-center gap-3 bg-background p-3 rounded-xl border border-icon-pink/30 focus-within:border-icon-pink transition-colors">
+                    <User size={18} className="text-icon-pink shrink-0" aria-hidden="true" />
                     <input
                       type="text"
                       placeholder={t('contactDetail.addNickname')}
                       aria-label={t('contactDetail.addNickname')}
                       value={contact.nickname || ""}
                       onChange={(e) => onUpdateContact({...contact, nickname: e.target.value})}
-                      className="bg-transparent w-full outline-none text-sm text-white placeholder-gray-500"
+                      className="bg-transparent w-full outline-none text-sm text-fg placeholder:text-fg-muted"
                     />
                   </div>
 
-                  <div className="flex items-center gap-3 bg-gray-900/40 p-3 rounded-xl border border-pink-500/15 focus-within:border-pink-400/60 transition-colors">
-                    <Phone size={18} className="text-pink-400/70 shrink-0" aria-hidden="true" />
+                  <div className="flex items-center gap-3 bg-background p-3 rounded-xl border border-icon-pink/30 focus-within:border-icon-pink transition-colors">
+                    <Phone size={18} className="text-icon-pink shrink-0" aria-hidden="true" />
                     <input
                       type="text"
                       placeholder={t('contactDetail.addPhone')}
                       aria-label={t('contactDetail.addPhone')}
                       value={contact.phone || ""}
                       onChange={(e) => onUpdateContact({...contact, phone: e.target.value})}
-                      className="bg-transparent w-full outline-none text-sm text-white placeholder-gray-500"
+                      className="bg-transparent w-full outline-none text-sm text-fg placeholder:text-fg-muted"
                     />
                   </div>
 
-                  <div className="flex items-center gap-3 bg-gray-900/40 p-3 rounded-xl border border-pink-500/15 focus-within:border-pink-400/60 transition-colors">
-                    <Mail size={18} className="text-pink-400/70 shrink-0" aria-hidden="true" />
+                  <div className="flex items-center gap-3 bg-background p-3 rounded-xl border border-icon-pink/30 focus-within:border-icon-pink transition-colors">
+                    <Mail size={18} className="text-icon-pink shrink-0" aria-hidden="true" />
                     <input
                       type="email"
                       placeholder={t('contactDetail.addEmail')}
                       aria-label={t('contactDetail.addEmail')}
                       value={contact.email || ""}
                       onChange={(e) => onUpdateContact({...contact, email: e.target.value})}
-                      className="bg-transparent w-full outline-none text-sm text-white placeholder-gray-500"
+                      className="bg-transparent w-full outline-none text-sm text-fg placeholder:text-fg-muted"
                     />
                   </div>
 
-                  <div className="flex items-center gap-3 bg-gray-900/40 p-3 rounded-xl border border-pink-500/15 focus-within:border-pink-400/60 transition-colors">
-                    <MapPin size={18} className="text-pink-400/70 shrink-0" aria-hidden="true" />
+                  <div className="flex items-center gap-3 bg-background p-3 rounded-xl border border-icon-pink/30 focus-within:border-icon-pink transition-colors">
+                    <MapPin size={18} className="text-icon-pink shrink-0" aria-hidden="true" />
                     <input
                       type="text"
                       placeholder={t('contactDetail.addAddress')}
                       aria-label={t('contactDetail.addAddress')}
                       value={contact.address || ""}
                       onChange={(e) => onUpdateContact({...contact, address: e.target.value})}
-                      className="bg-transparent w-full outline-none text-sm text-white placeholder-gray-500"
+                      className="bg-transparent w-full outline-none text-sm text-fg placeholder:text-fg-muted"
                     />
                   </div>
 
-                  <div className="flex items-center gap-3 bg-gray-900/40 p-3 rounded-xl border border-pink-500/15 focus-within:border-pink-400/60 transition-colors relative">
-                    <Calendar size={18} className="text-pink-400/70 shrink-0 pointer-events-none" aria-hidden="true" />
+                  <div className="flex items-center gap-3 bg-background p-3 rounded-xl border border-icon-pink/30 focus-within:border-icon-pink transition-colors relative">
+                    <Calendar size={18} className="text-icon-pink shrink-0 pointer-events-none" aria-hidden="true" />
                     <input
                       type="date"
                       placeholder={t('contactDetail.addBirthday')}
@@ -646,24 +646,24 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                           onUpdateContact({...contact, birthday: `${d}.${m}.${y}`});
                         }
                       }}
-                      className="bg-transparent w-full outline-none text-sm text-white placeholder-gray-500 appearance-none [&::-webkit-calendar-picker-indicator]:invert [&::-webkit-calendar-picker-indicator]:opacity-50 hover:[&::-webkit-calendar-picker-indicator]:opacity-100 [&::-webkit-calendar-picker-indicator]:cursor-pointer"
+                      className="bg-transparent w-full outline-none text-sm text-fg placeholder:text-fg-muted appearance-none [&::-webkit-calendar-picker-indicator]:invert [&::-webkit-calendar-picker-indicator]:opacity-50 hover:[&::-webkit-calendar-picker-indicator]:opacity-100 [&::-webkit-calendar-picker-indicator]:cursor-pointer"
                     />
                   </div>
 
                   {/* 63b: freie Notiz — rein lokal, nur für den Betrachter. */}
-                  <div className="flex items-start gap-3 bg-gray-900/40 p-3 rounded-xl border border-pink-500/15 focus-within:border-pink-400/60 transition-colors">
-                    <Pencil size={18} className="text-pink-400/70 shrink-0 mt-1" aria-hidden="true" />
+                  <div className="flex items-start gap-3 bg-background p-3 rounded-xl border border-icon-pink/30 focus-within:border-icon-pink transition-colors">
+                    <Pencil size={18} className="text-icon-pink shrink-0 mt-1" aria-hidden="true" />
                     <textarea
                       rows={3}
                       placeholder={t('contactDetail.addNote')}
                       aria-label={t('contactDetail.addNote')}
                       value={contact.note || ""}
                       onChange={(e) => onUpdateContact({...contact, note: e.target.value})}
-                      className="bg-transparent w-full outline-none text-sm text-white placeholder-gray-500 resize-none no-scrollbar"
+                      className="bg-transparent w-full outline-none text-sm text-fg placeholder:text-fg-muted resize-none no-scrollbar"
                     />
                   </div>
 
-                  <p className="flex items-center gap-1.5 text-[11px] text-pink-300/80 px-1">
+                  <p className="flex items-center gap-1.5 text-[11px] text-icon-pink px-1">
                     <Lock size={12} className="shrink-0" aria-hidden="true" />
                     {t('contactDetail.noteHint')}
                   </p>
@@ -677,8 +677,8 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                  onClick={() => setShowListSelector(!showListSelector)}
                  className={`w-full py-3 px-4 rounded-xl flex items-center justify-center gap-2 transition-all ${
                     showListSelector
-                    ? "bg-blue-600 text-white shadow-lg shadow-blue-600/20"
-                    : "bg-gray-800 text-gray-300 hover:bg-gray-700"
+                    ? "bg-accent text-accent-fg shadow-lg shadow-accent/20"
+                    : "bg-surface text-fg-muted hover:bg-surface-2"
                  }`}
                >
                  <ListPlus size={20} aria-hidden="true" />
@@ -686,7 +686,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                </button>
 
                {showListSelector && (
-                 <div className="mt-3 bg-gray-800 border border-gray-700 rounded-xl overflow-hidden animate-slideUpAndFade">
+                 <div className="mt-3 bg-surface border border-line rounded-xl overflow-hidden animate-slideUpAndFade">
                    <div className="p-2 grid grid-cols-2 gap-2">
                      {categoryTabs.map(tab => {
                        const isSelected = (contact.categories || []).includes(tab.id);
@@ -696,8 +696,8 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                            onClick={() => handleToggleList(tab.id)}
                            className={`flex items-center justify-between p-3 rounded-lg text-sm transition-all border ${
                              isSelected
-                             ? "bg-blue-500/20 text-blue-400 border-blue-500/50 shadow-sm shadow-blue-500/10"
-                             : "bg-gray-800/50 hover:bg-gray-700 border-transparent text-gray-300"
+                             ? "bg-accent-soft text-accent border-accent/50 shadow-sm shadow-accent/30"
+                             : "bg-surface hover:bg-surface-2 border-transparent text-fg-muted"
                            }`}
                          >
                            <span className="font-medium">{tab.label}</span>
@@ -718,13 +718,13 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                 <Button
                   onClick={() => { setInsertFailed(false); setInsertDoneChild(null); setInsertOpen(true); }}
                   block
-                  className="text-teal-300 bg-teal-500/10 hover:bg-teal-500/20 border border-teal-500/25 focus-visible:ring-teal-400"
+                  className="text-icon-teal bg-icon-teal-soft hover:bg-icon-teal-soft border border-icon-teal/30 focus-visible:ring-icon-teal"
                   aria-label={t('contactDetail.insertAtChild')}
                 >
                   <Baby size={18} aria-hidden="true" />
                   <span>{t('contactDetail.insertAtChild')}</span>
                 </Button>
-                <p className="text-[11px] text-gray-400 mt-1.5 px-1">{t('contactDetail.insertAtChildHint')}</p>
+                <p className="text-[11px] text-fg-muted mt-1.5 px-1">{t('contactDetail.insertAtChildHint')}</p>
               </div>
             )}
 
@@ -753,7 +753,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                     />
                   ))}
                 </div>
-                <p className="text-[11px] text-gray-400 mt-1.5 px-1">{t('contactDetail.revokeAtChildHint')}</p>
+                <p className="text-[11px] text-fg-muted mt-1.5 px-1">{t('contactDetail.revokeAtChildHint')}</p>
               </div>
             )}
 
@@ -765,13 +765,13 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                 <Button
                   onClick={() => { setShareFailed(false); setShareDoneTo(null); setShareOpen(true); }}
                   block
-                  className="text-sky-300 bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/25 focus-visible:ring-sky-400"
+                  className="text-icon-cyan bg-icon-cyan-soft hover:bg-icon-cyan-soft border border-icon-cyan/30 focus-visible:ring-icon-cyan"
                   aria-label={t('contactDetail.shareContact')}
                 >
                   <Share2 size={18} aria-hidden="true" />
                   <span>{t('contactDetail.shareContact')}</span>
                 </Button>
-                <p className="text-[11px] text-gray-400 mt-1.5 px-1">{t('contactDetail.shareContactHint')}</p>
+                <p className="text-[11px] text-fg-muted mt-1.5 px-1">{t('contactDetail.shareContactHint')}</p>
               </div>
             )}
 
@@ -781,7 +781,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                 <Button
                   onClick={() => setShowRemoveConfirm(true)}
                   block
-                  className="text-red-400 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 focus-visible:ring-red-500"
+                  className="text-danger bg-danger-soft hover:bg-danger-soft border border-danger/30 focus-visible:ring-danger"
                 >
                   <Trash2 size={18} aria-hidden="true" />
                   <span>{t('people.removeContact')}</span>
@@ -794,7 +794,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                       onClose();
                     }}
                     block
-                    className="text-orange-400 bg-orange-500/10 hover:bg-orange-500/20 border border-orange-500/20 focus-visible:ring-orange-500"
+                    className="text-warning bg-warning-soft hover:bg-warning-soft border border-warning/30 focus-visible:ring-warning"
                   >
                     <Ban size={18} aria-hidden="true" />
                     <span>{t('people.blockContact')}</span>
@@ -808,12 +808,12 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
       <CenteredAlertDialog open={!!revokeTarget} onOpenChange={(o) => { if (!o) setRevokeTarget(null); }} layer="stacked">
         <div className="flex flex-col gap-4">
           <div className="flex items-center gap-3">
-            <div className="p-3 bg-red-500/10 rounded-full text-red-500"><PhoneOff size={24} aria-hidden="true" /></div>
+            <div className="p-3 bg-danger-soft rounded-full text-danger"><PhoneOff size={24} aria-hidden="true" /></div>
             <div>
-              <AlertDialogTitle className="text-lg font-semibold text-white">
+              <AlertDialogTitle className="text-lg font-semibold text-fg">
                 {t('contactDetail.revokeAtChildConfirmTitle')}
               </AlertDialogTitle>
-              <AlertDialogDescription className="text-sm text-gray-400 mt-1">
+              <AlertDialogDescription className="text-sm text-fg-muted mt-1">
                 {t('contactDetail.revokeAtChildConfirmBody', { contact: sharedName, child: revokeTarget?.name ?? '' })}
               </AlertDialogDescription>
             </div>
@@ -829,7 +829,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
               </Button>
             </AlertDialogAction>
             <AlertDialogCancel asChild>
-              <Button variant="ghost" block className="border border-gray-700 text-gray-400">
+              <Button variant="ghost" block className="border border-line text-fg-muted">
                 {t('common.cancel')}
               </Button>
             </AlertDialogCancel>
@@ -841,12 +841,12 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
       <CenteredAlertDialog open={showRemoveConfirm} onOpenChange={setShowRemoveConfirm} layer="stacked">
         <div className="flex flex-col gap-4">
           <div className="flex items-center gap-3">
-            <div className="p-3 bg-red-500/10 rounded-full text-red-500"><Trash2 size={24} /></div>
+            <div className="p-3 bg-danger-soft rounded-full text-danger"><Trash2 size={24} /></div>
             <div>
-              <AlertDialogTitle className="text-lg font-semibold text-white">
+              <AlertDialogTitle className="text-lg font-semibold text-fg">
                 {t('people.removeConfirmTitle', { name: sharedName })}
               </AlertDialogTitle>
-              <AlertDialogDescription className="text-sm text-gray-400 mt-1">
+              <AlertDialogDescription className="text-sm text-fg-muted mt-1">
                 {t('people.removeConfirmDesc')}
               </AlertDialogDescription>
             </div>
@@ -866,7 +866,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
               </Button>
             </AlertDialogAction>
             <AlertDialogCancel asChild>
-              <Button variant="ghost" block className="border border-gray-700 text-gray-400">
+              <Button variant="ghost" block className="border border-line text-fg-muted">
                 {t('common.cancel')}
               </Button>
             </AlertDialogCancel>
@@ -879,12 +879,12 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
         {insertDoneChild ? (
           <div className="flex flex-col gap-4">
             <div className="flex items-center gap-3">
-              <div className="p-3 bg-green-500/10 rounded-full text-green-400"><Check size={24} aria-hidden="true" /></div>
+              <div className="p-3 bg-accent-soft rounded-full text-accent"><Check size={24} aria-hidden="true" /></div>
               <div>
-                <AlertDialogTitle className="text-lg font-semibold text-white">
+                <AlertDialogTitle className="text-lg font-semibold text-fg">
                   {t('contactDetail.insertAtChildSuccess', { contact: sharedName, child: insertDoneChild })}
                 </AlertDialogTitle>
-                <AlertDialogDescription className="text-sm text-gray-300 mt-1">
+                <AlertDialogDescription className="text-sm text-fg-muted mt-1">
                   {t('contactDetail.insertAtChildSuccessHint', { contact: sharedName })}
                 </AlertDialogDescription>
               </div>
@@ -898,12 +898,12 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
         ) : (
           <div className="flex flex-col gap-4">
             <div className="flex items-center gap-3">
-              <div className="p-3 bg-teal-500/10 rounded-full text-teal-300"><Baby size={24} aria-hidden="true" /></div>
+              <div className="p-3 bg-icon-teal-soft rounded-full text-icon-teal"><Baby size={24} aria-hidden="true" /></div>
               <div>
-                <AlertDialogTitle className="text-lg font-semibold text-white">
+                <AlertDialogTitle className="text-lg font-semibold text-fg">
                   {t('contactDetail.insertAtChildTitle')}
                 </AlertDialogTitle>
-                <AlertDialogDescription className="text-sm text-gray-400 mt-1">
+                <AlertDialogDescription className="text-sm text-fg-muted mt-1">
                   {t('contactDetail.insertAtChildBody', { name: sharedName })}
                 </AlertDialogDescription>
               </div>
@@ -918,36 +918,36 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                     key={child.childId}
                     onClick={() => handleInsertAtChild(child)}
                     disabled={!!insertingChildId}
-                    className="min-h-[44px] w-full flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-gray-800/60 hover:bg-gray-700 border border-gray-700 text-start text-white transition-colors focus-visible:ring-2 focus-visible:ring-teal-400 disabled:opacity-60"
+                    className="min-h-[44px] w-full flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-surface hover:bg-surface-2 border border-line text-start text-fg transition-colors focus-visible:ring-2 focus-visible:ring-icon-teal disabled:opacity-60"
                     aria-label={t('contactDetail.insertAtChildConfirm', { contact: sharedName, child: child.displayName || child.childId })}
                   >
                     <span className="flex items-center gap-2 min-w-0">
-                      <Baby size={16} className="text-teal-300 shrink-0" aria-hidden="true" />
+                      <Baby size={16} className="text-icon-teal shrink-0" aria-hidden="true" />
                       <span className="font-medium truncate">{child.displayName || child.childId}</span>
                       {already && (
-                        <span className="text-[10px] text-gray-400 bg-gray-700/70 px-2 py-0.5 rounded-full shrink-0">
+                        <span className="text-[10px] text-fg-muted bg-surface-2 px-2 py-0.5 rounded-full shrink-0">
                           {t('contactDetail.insertAtChildAlready')}
                         </span>
                       )}
                     </span>
                     {busy
-                      ? <Loader2 size={18} className="motion-safe:animate-spin text-teal-300 shrink-0" aria-hidden="true" />
-                      : <Check size={18} className="text-gray-500 shrink-0" aria-hidden="true" />}
+                      ? <Loader2 size={18} className="motion-safe:animate-spin text-icon-teal shrink-0" aria-hidden="true" />
+                      : <Check size={18} className="text-fg-muted shrink-0" aria-hidden="true" />}
                   </button>
                 );
               })}
             </div>
 
             {hasOlderChildren && (
-              <p className="text-[11px] text-gray-400 px-1">{t('contactDetail.insertAtChildOlderHint')}</p>
+              <p className="text-[11px] text-fg-muted px-1">{t('contactDetail.insertAtChildOlderHint')}</p>
             )}
 
             {insertFailed && (
-              <p className="text-sm text-red-400" role="alert">{t('contactDetail.insertAtChildError')}</p>
+              <p className="text-sm text-danger" role="alert">{t('contactDetail.insertAtChildError')}</p>
             )}
 
             <AlertDialogCancel asChild>
-              <Button variant="ghost" block disabled={!!insertingChildId} className="border border-gray-700 text-gray-400">
+              <Button variant="ghost" block disabled={!!insertingChildId} className="border border-line text-fg-muted">
                 {t('common.cancel')}
               </Button>
             </AlertDialogCancel>
@@ -960,12 +960,12 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
         {shareDoneTo ? (
           <div className="flex flex-col gap-4">
             <div className="flex items-center gap-3">
-              <div className="p-3 bg-green-500/10 rounded-full text-green-400"><Check size={24} aria-hidden="true" /></div>
+              <div className="p-3 bg-accent-soft rounded-full text-accent"><Check size={24} aria-hidden="true" /></div>
               <div>
-                <AlertDialogTitle className="text-lg font-semibold text-white">
+                <AlertDialogTitle className="text-lg font-semibold text-fg">
                   {t('contactDetail.shareContactSuccess', { contact: sharedName, target: shareDoneTo })}
                 </AlertDialogTitle>
-                <AlertDialogDescription className="text-sm text-gray-300 mt-1">
+                <AlertDialogDescription className="text-sm text-fg-muted mt-1">
                   {t('contactDetail.shareContactSuccessHint', { target: shareDoneTo })}
                 </AlertDialogDescription>
               </div>
@@ -979,12 +979,12 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
         ) : (
           <div className="flex flex-col gap-4">
             <div className="flex items-center gap-3">
-              <div className="p-3 bg-sky-500/10 rounded-full text-sky-300"><Share2 size={24} aria-hidden="true" /></div>
+              <div className="p-3 bg-icon-cyan-soft rounded-full text-icon-cyan"><Share2 size={24} aria-hidden="true" /></div>
               <div>
-                <AlertDialogTitle className="text-lg font-semibold text-white">
+                <AlertDialogTitle className="text-lg font-semibold text-fg">
                   {t('contactDetail.shareContactTitle')}
                 </AlertDialogTitle>
-                <AlertDialogDescription className="text-sm text-gray-400 mt-1">
+                <AlertDialogDescription className="text-sm text-fg-muted mt-1">
                   {t('contactDetail.shareContactBody', { name: sharedName })}
                 </AlertDialogDescription>
               </div>
@@ -999,29 +999,29 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                     key={target.deviceId}
                     onClick={() => handleShareToContact(target.deviceId)}
                     disabled={!!sharingToId}
-                    className="min-h-[44px] w-full flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-gray-800/60 hover:bg-gray-700 border border-gray-700 text-start text-white transition-colors focus-visible:ring-2 focus-visible:ring-sky-400 disabled:opacity-60"
+                    className="min-h-[44px] w-full flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-surface hover:bg-surface-2 border border-line text-start text-fg transition-colors focus-visible:ring-2 focus-visible:ring-icon-cyan disabled:opacity-60"
                     aria-label={t('contactDetail.shareContactConfirm', { contact: sharedName, target: name })}
                   >
                     <span className="flex items-center gap-2 min-w-0">
-                      <span className="w-7 h-7 rounded-full bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center text-xs font-bold text-white shrink-0" aria-hidden="true">
+                      <span className="w-7 h-7 rounded-full bg-icon-blue-solid text-white flex items-center justify-center text-xs font-bold text-white shrink-0" aria-hidden="true">
                         {(name[0] ?? "?").toUpperCase()}
                       </span>
                       <span className="font-medium truncate">{name}</span>
                     </span>
                     {busy
-                      ? <Loader2 size={18} className="motion-safe:animate-spin text-sky-300 shrink-0" aria-hidden="true" />
-                      : <Share2 size={18} className="text-gray-500 shrink-0" aria-hidden="true" />}
+                      ? <Loader2 size={18} className="motion-safe:animate-spin text-icon-cyan shrink-0" aria-hidden="true" />
+                      : <Share2 size={18} className="text-fg-muted shrink-0" aria-hidden="true" />}
                   </button>
                 );
               })}
             </div>
 
             {shareFailed && (
-              <p className="text-sm text-red-400" role="alert">{t('contactDetail.shareContactError')}</p>
+              <p className="text-sm text-danger" role="alert">{t('contactDetail.shareContactError')}</p>
             )}
 
             <AlertDialogCancel asChild>
-              <Button variant="ghost" block disabled={!!sharingToId} className="border border-gray-700 text-gray-400">
+              <Button variant="ghost" block disabled={!!sharingToId} className="border border-line text-fg-muted">
                 {t('common.cancel')}
               </Button>
             </AlertDialogCancel>

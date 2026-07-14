@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import AppHeader from './AppHeader';
 import CollapsibleSection from './CollapsibleSection';
+import SectionTile from './SectionTile';
 import { UserIdentity, buildDirectorySearchUrl } from '@/app/auth/identity';
 import { StoredContact, saveContact, isNonceUsed, markNonceUsed, loadContacts, isBlocked } from '@/app/auth/contacts';
 import { isChildLocked, isAccountUnverified, isInPersonContactOnly } from '@/app/lib/child-lock';
@@ -139,9 +140,9 @@ function ShortCodeInput({
           onChange={(e) => handleChange(i, e.target.value)}
           onKeyDown={(e) => handleKey(i, e)}
           onClick={() => inputRefs.current[i]?.select()}
-          className={`w-11 h-14 text-center text-xl font-mono font-bold rounded-xl border-2 bg-gray-800 text-white outline-none transition-all
-            ${value[i] ? 'border-blue-500 text-blue-300' : 'border-gray-700'}
-            ${disabled ? 'opacity-50 cursor-not-allowed' : 'focus:border-blue-400'}
+          className={`w-11 h-14 text-center text-xl font-mono font-bold rounded-xl border-2 bg-surface text-fg outline-none transition-all
+            ${value[i] ? 'border-accent text-accent' : 'border-line'}
+            ${disabled ? 'opacity-50 cursor-not-allowed' : 'focus:border-accent'}
           `}
         />
       ))}
@@ -192,7 +193,7 @@ function SearchView({
   };
 
   if (!identity) {
-    return <p className="text-center text-gray-500 py-8">{t('addContact.registerFirst')}</p>;
+    return <p className="text-center text-fg-muted py-8">{t('addContact.registerFirst')}</p>;
   }
 
   // Lokale Filterung nach Name/Spitzname/ID + Sortierung — kein Server-Roundtrip,
@@ -214,24 +215,24 @@ function SearchView({
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-gray-400 text-center">{t('addContact.browseHint')}</p>
+      <p className="text-sm text-fg-muted text-center">{t('addContact.browseHint')}</p>
 
       {/* Filter (lokal) + Neu-Laden */}
       <div className="flex gap-2">
         <div className="relative flex-1">
-          <Search size={16} className="absolute start-3 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none" aria-hidden="true" />
+          <Search size={16} className="absolute start-3 top-1/2 -translate-y-1/2 text-fg-muted pointer-events-none" aria-hidden="true" />
           <input
             type="text"
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
             placeholder={t('addContact.filterPlaceholder')}
             aria-label={t('addContact.filterPlaceholder')}
-            className="w-full bg-gray-800/60 border border-gray-700 rounded-xl ps-10 pe-12 py-3 text-sm text-white placeholder-gray-600 outline-none transition-all focus-visible:ring-2 focus-visible:ring-blue-500 focus:border-blue-500"
+            className="w-full bg-surface border border-line rounded-xl ps-10 pe-12 py-3 text-sm text-fg placeholder:text-fg-muted outline-none transition-all focus-visible:ring-2 focus-visible:ring-accent focus:border-accent"
           />
           {filter && (
             <button
               onClick={() => setFilter('')}
-              className="absolute end-1 top-1/2 -translate-y-1/2 w-11 h-11 flex items-center justify-center rounded-lg text-gray-500 hover:text-white hover:bg-gray-700 focus-visible:ring-2 focus-visible:ring-blue-500 outline-none"
+              className="absolute end-1 top-1/2 -translate-y-1/2 w-11 h-11 flex items-center justify-center rounded-lg text-fg-muted hover:text-fg hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-accent outline-none"
               aria-label={t('addContact.filterClear')}
             >
               <X size={15} aria-hidden="true" />
@@ -242,7 +243,7 @@ function SearchView({
           variant="ghost"
           onClick={onReload}
           disabled={dir.loading}
-          className="w-12 px-0 shrink-0 text-gray-400 hover:bg-gray-800"
+          className="w-12 px-0 shrink-0 text-fg-muted hover:bg-surface"
           aria-label={t('addContact.reload')}
         >
           <RefreshCw size={18} className={dir.loading ? 'animate-spin' : ''} aria-hidden="true" />
@@ -261,34 +262,34 @@ function SearchView({
       />
 
       {dir.error && (
-        <div className="flex items-center gap-2 bg-red-500/10 border border-red-500/20 rounded-xl px-3 py-2">
-          <AlertCircle size={14} className="text-red-400 shrink-0" aria-hidden="true" />
-          <p className="text-xs text-red-300">{dir.error}</p>
+        <div className="flex items-center gap-2 bg-danger-soft border border-danger/30 rounded-xl px-3 py-2">
+          <AlertCircle size={14} className="text-danger shrink-0" aria-hidden="true" />
+          <p className="text-xs text-danger">{dir.error}</p>
         </div>
       )}
 
       {/* Lade-Spinner beim Erst-Abruf */}
       {dir.loading && !dir.loaded && (
         <div className="flex justify-center py-6">
-          <Loader2 size={24} className="text-blue-400 animate-spin" aria-hidden="true" />
+          <Loader2 size={24} className="text-accent animate-spin" aria-hidden="true" />
         </div>
       )}
 
       {/* Treffer-Zähler */}
       {dir.loaded && !dir.error && dir.profiles.length > 0 && (
-        <p className="text-xs text-gray-500 text-center" aria-live="polite">
+        <p className="text-xs text-fg-muted text-center" aria-live="polite">
           {t('addContact.browseCount', { count: visible.length })}
         </p>
       )}
 
       {/* Niemand öffentlich auffindbar */}
       {dir.loaded && !dir.error && dir.profiles.length === 0 && (
-        <p className="text-xs text-gray-500 text-center py-4">{t('addContact.noProfilesFound')}</p>
+        <p className="text-xs text-fg-muted text-center py-4">{t('addContact.noProfilesFound')}</p>
       )}
 
       {/* Filter ohne Treffer */}
       {dir.loaded && !dir.error && dir.profiles.length > 0 && visible.length === 0 && (
-        <p className="text-xs text-gray-500 text-center py-4">{t('addContact.noMatch')}</p>
+        <p className="text-xs text-fg-muted text-center py-4">{t('addContact.noMatch')}</p>
       )}
 
       {/* Treffer-Liste */}
@@ -300,25 +301,25 @@ function SearchView({
               <div
                 key={p.deviceId}
                 role="listitem"
-                className="flex items-center justify-between gap-3 p-3 bg-gray-800/50 rounded-xl border border-gray-700/50"
+                className="flex items-center justify-between gap-3 p-3 bg-surface rounded-xl border border-line"
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-11 h-11 rounded-full bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center text-sm font-bold text-white shrink-0" aria-hidden="true">
+                  <div className="w-11 h-11 rounded-full bg-icon-blue-solid text-white flex items-center justify-center text-sm font-bold text-white shrink-0" aria-hidden="true">
                     {(profileName(p, t)[0] ?? '?').toUpperCase()}
                   </div>
                   <div className="min-w-0">
-                    <div className="text-sm font-medium text-white truncate">{profileName(p, t)}</div>
-                    {p.nickname && <div className="text-[11px] text-gray-500 truncate">@{p.nickname}</div>}
+                    <div className="text-sm font-medium text-fg truncate">{profileName(p, t)}</div>
+                    {p.nickname && <div className="text-[11px] text-fg-muted truncate">@{p.nickname}</div>}
                     {/* 367e: Nur die kurze AL-ID zeigen, wenn freigegeben. Ist sie
                         ausgeblendet (al_id null), keine ID anzeigen — die lange
                         deviceId bleibt im Hintergrund für „Anfrage", wird aber
                         nie sichtbar geleakt. */}
-                    {p.al_id && <div className="text-[11px] text-gray-600 font-mono truncate">{p.al_id}</div>}
+                    {p.al_id && <div className="text-[11px] text-fg-muted font-mono truncate">{p.al_id}</div>}
                   </div>
                 </div>
 
                 {state === 'sent' ? (
-                  <span className="flex items-center gap-1.5 text-xs font-medium text-green-400 shrink-0 px-2">
+                  <span className="flex items-center gap-1.5 text-xs font-medium text-accent shrink-0 px-2">
                     <Check size={15} aria-hidden="true" />
                     {t('addContact.requestSent')}
                   </span>
@@ -344,9 +345,9 @@ function SearchView({
       )}
 
       {/* Datenschutz-Hinweis */}
-      <div className="flex items-start gap-2 bg-blue-500/10 border border-blue-500/20 rounded-xl p-3">
-        <ShieldCheck size={15} className="text-blue-400 shrink-0 mt-0.5" aria-hidden="true" />
-        <p className="text-xs text-blue-200/80 leading-relaxed">{t('addContact.searchPrivacy')}</p>
+      <div className="flex items-start gap-2 bg-accent-soft border border-accent/30 rounded-xl p-3">
+        <ShieldCheck size={15} className="text-accent shrink-0 mt-0.5" aria-hidden="true" />
+        <p className="text-xs text-accent leading-relaxed">{t('addContact.searchPrivacy')}</p>
       </div>
     </div>
   );
@@ -475,28 +476,28 @@ function AddView({ identity, onContactAdded, onScanQRCode }: { identity: UserIde
         animate={{ scale: 1, opacity: 1 }}
         className="flex flex-col items-center text-center py-6 space-y-4"
       >
-        <div className="bg-green-500/20 p-5 rounded-full">
-          <CheckCircle2 size={48} className="text-green-400" />
+        <div className="bg-accent-soft p-5 rounded-full">
+          <CheckCircle2 size={48} className="text-accent" />
         </div>
         <div>
-          <h3 className="text-xl font-bold text-white">{success.displayName}</h3>
+          <h3 className="text-xl font-bold text-fg">{success.displayName}</h3>
           {/* Aufgabe 439: nur die öffentliche AL-ID zeigen, nie die interne
               Geräte-ID. Fehlt die AL-ID, Platzhalter statt Geräte-ID. */}
-          <p className="text-sm text-gray-400 font-mono mt-1">{success.alId ?? t('profile.idPending')}</p>
+          <p className="text-sm text-fg-muted font-mono mt-1">{success.alId ?? t('profile.idPending')}</p>
         </div>
-        <p className="text-sm text-gray-400">{t('addContact.contactAdded')}</p>
-        <div className="flex items-center gap-2 bg-green-500/10 border border-green-500/20 rounded-xl px-4 py-2">
-          <ShieldCheck size={14} className="text-green-400" />
-          <span className="text-xs text-green-300">{t('addContact.p2pReady')}</span>
+        <p className="text-sm text-fg-muted">{t('addContact.contactAdded')}</p>
+        <div className="flex items-center gap-2 bg-accent-soft border border-accent/30 rounded-xl px-4 py-2">
+          <ShieldCheck size={14} className="text-accent" />
+          <span className="text-xs text-accent">{t('addContact.p2pReady')}</span>
         </div>
         {pairingWarning && (
           <div
             role="status"
             aria-live="polite"
-            className="flex items-start gap-2 bg-amber-500/10 border border-amber-500/30 rounded-xl px-4 py-3 text-start"
+            className="flex items-start gap-2 bg-warning-soft border border-warning/30 rounded-xl px-4 py-3 text-start"
           >
-            <AlertCircle size={16} className="text-amber-400 mt-0.5 shrink-0" aria-hidden="true" />
-            <span className="text-xs text-amber-200">{pairingWarning}</span>
+            <AlertCircle size={16} className="text-warning mt-0.5 shrink-0" aria-hidden="true" />
+            <span className="text-xs text-warning">{pairingWarning}</span>
           </div>
         )}
       </motion.div>
@@ -508,9 +509,9 @@ function AddView({ identity, onContactAdded, onScanQRCode }: { identity: UserIde
       {/* 441k: Bei FSK 6/12 nur QR-in-Person — kein Kurzcode-Tab, dafür ein
           freundlicher Hinweis. Ab FSK 16 beide Wege per Tabs. */}
       {inPersonOnly ? (
-        <div className="flex items-start gap-2 bg-blue-500/10 border border-blue-500/20 rounded-xl p-3">
-          <ShieldCheck size={15} className="text-blue-400 shrink-0 mt-0.5" aria-hidden="true" />
-          <p className="text-xs text-blue-200/80 leading-relaxed">{t('addContact.inPersonOnlyHint')}</p>
+        <div className="flex items-start gap-2 bg-accent-soft border border-accent/30 rounded-xl p-3">
+          <ShieldCheck size={15} className="text-accent shrink-0 mt-0.5" aria-hidden="true" />
+          <p className="text-xs text-accent leading-relaxed">{t('addContact.inPersonOnlyHint')}</p>
         </div>
       ) : (
         <Tabs<AddTab>
@@ -533,7 +534,7 @@ function AddView({ identity, onContactAdded, onScanQRCode }: { identity: UserIde
             exit={{ opacity: 0, x: 10 }}
             className="space-y-4"
           >
-            <p className="text-sm text-gray-400 text-center">
+            <p className="text-sm text-fg-muted text-center">
               {t('addContact.enterShortCode')}
             </p>
             <ShortCodeInput
@@ -542,9 +543,9 @@ function AddView({ identity, onContactAdded, onScanQRCode }: { identity: UserIde
               disabled={loading}
             />
             {error && (
-              <div className="flex items-center gap-2 bg-red-500/10 border border-red-500/20 rounded-xl px-3 py-2">
-                <AlertCircle size={14} className="text-red-400 shrink-0" />
-                <p className="text-xs text-red-300">{error}</p>
+              <div className="flex items-center gap-2 bg-danger-soft border border-danger/30 rounded-xl px-3 py-2">
+                <AlertCircle size={14} className="text-danger shrink-0" />
+                <p className="text-xs text-danger">{error}</p>
               </div>
             )}
             <Button
@@ -567,7 +568,7 @@ function AddView({ identity, onContactAdded, onScanQRCode }: { identity: UserIde
             exit={{ opacity: 0, x: -10 }}
             className="space-y-3"
           >
-            <p className="text-sm text-gray-400 text-center">
+            <p className="text-sm text-fg-muted text-center">
               {t('addContact.scanQRHint')}
             </p>
 
@@ -579,8 +580,8 @@ function AddView({ identity, onContactAdded, onScanQRCode }: { identity: UserIde
               block
               className="flex-col gap-3 py-10 rounded-2xl"
             >
-              <div className="w-16 h-16 rounded-full bg-white/15 flex items-center justify-center">
-                <Camera size={28} className="text-white" aria-hidden="true" />
+              <div className="w-16 h-16 rounded-full bg-fg/10 flex items-center justify-center">
+                <Camera size={28} className="text-fg" aria-hidden="true" />
               </div>
               <span className="text-sm font-medium">{t('addContact.scanQrButton')}</span>
             </Button>
@@ -592,16 +593,6 @@ function AddView({ identity, onContactAdded, onScanQRCode }: { identity: UserIde
 }
 
 // ── Sektions-Kachel ──────────────────────────────────────────────────────────
-// 40×40-Tile mit Gradient + Icon als `leading`-Slot der CollapsibleSection,
-// gleiche Optik wie die Haus-Akkordeons in den Einstellungen.
-function SectionTile({ icon: Icon, gradient }: { icon: typeof UserPlus; gradient: string }) {
-  return (
-    <div className={`w-10 h-10 rounded-xl bg-gradient-to-br ${gradient} flex items-center justify-center text-white`}>
-      <Icon size={20} aria-hidden="true" />
-    </div>
-  );
-}
-
 // ── Haupt-Screen ─────────────────────────────────────────────────────────────
 // 358c: Der Plus-Knopf öffnet keine Dropdown-Liste und kein Bottom-Sheet mehr,
 // sondern diese ganz normale Seite mit AppHeader und aufklappbaren Karten (wie die
@@ -663,7 +654,7 @@ export function AddContactScreen({
     setOpenSection((cur) => (cur === section ? null : section));
 
   return (
-    <div className="fixed inset-0 z-40 flex flex-col bg-gray-900 text-white font-sans safe-edges">
+    <div className="fixed inset-0 z-40 flex flex-col bg-background text-fg font-sans safe-edges">
       <AppHeader
         title={t('addContact.title')}
         onBack={onClose}
@@ -675,12 +666,12 @@ export function AddContactScreen({
 
       <div className="flex-1 overflow-y-auto px-4 py-4">
         {childLocked ? (
-          <div className="max-w-sm mx-auto mt-6 bg-pink-500/10 border border-pink-500/30 rounded-2xl p-6 text-center space-y-3">
-            <div className="w-14 h-14 rounded-full bg-pink-500/20 flex items-center justify-center mx-auto">
-              <ShieldCheck size={28} className="text-pink-400" aria-hidden="true" />
+          <div className="max-w-sm mx-auto mt-6 bg-icon-pink-soft border border-icon-pink/30 rounded-2xl p-6 text-center space-y-3">
+            <div className="w-14 h-14 rounded-full bg-icon-pink-soft flex items-center justify-center mx-auto">
+              <ShieldCheck size={28} className="text-icon-pink" aria-hidden="true" />
             </div>
-            <h3 className="text-base font-bold text-pink-200">{t('childLock.addContactTitle')}</h3>
-            <p className="text-sm text-pink-200/80 leading-relaxed">{t('childLock.addContactBlocked')}</p>
+            <h3 className="text-base font-bold text-icon-pink">{t('childLock.addContactTitle')}</h3>
+            <p className="text-sm text-icon-pink leading-relaxed">{t('childLock.addContactBlocked')}</p>
           </div>
         ) : (
           <div className="max-w-xl mx-auto space-y-3">
@@ -688,7 +679,7 @@ export function AddContactScreen({
             <CollapsibleSection
               variant="card"
               title={t('addContact.addMenu.addContact')}
-              leading={<SectionTile icon={UserPlus} gradient="from-pink-600 to-rose-500" />}
+              leading={<SectionTile icon={UserPlus} tone="pink" />}
               isOpen={openSection === 'add'}
               onToggle={() => toggle('add')}
             >
@@ -701,15 +692,15 @@ export function AddContactScreen({
             <CollapsibleSection
               variant="card"
               title={t('addContact.searchTab')}
-              leading={<SectionTile icon={Search} gradient="from-indigo-600 to-violet-500" />}
+              leading={<SectionTile icon={Search} tone="indigo" />}
               isOpen={openSection === 'search'}
               onToggle={() => toggle('search')}
             >
               <div className="p-4">
                 {inPersonOnly ? (
-                  <div className="flex items-start gap-2 bg-blue-500/10 border border-blue-500/20 rounded-xl p-3">
-                    <ShieldCheck size={15} className="text-blue-400 shrink-0 mt-0.5" aria-hidden="true" />
-                    <p className="text-xs text-blue-200/80 leading-relaxed">{t('addContact.searchInPersonOnly')}</p>
+                  <div className="flex items-start gap-2 bg-accent-soft border border-accent/30 rounded-xl p-3">
+                    <ShieldCheck size={15} className="text-accent shrink-0 mt-0.5" aria-hidden="true" />
+                    <p className="text-xs text-accent leading-relaxed">{t('addContact.searchInPersonOnly')}</p>
                   </div>
                 ) : (
                   <SearchView identity={identity} dir={dir} onReload={loadDirectory} />
