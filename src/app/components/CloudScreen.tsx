@@ -1108,47 +1108,47 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     <>
       <DropdownMenu.Item
         onSelect={() => void handleDownload(file)}
-        className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
+        className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-surface-2"
       >
-        <Download size={16} aria-hidden="true" className="text-gray-400" />
+        <Download size={16} aria-hidden="true" className="text-fg-muted" />
         <span>{t('cloud.download')}</span>
       </DropdownMenu.Item>
       <DropdownMenu.Item
         onSelect={() => { setDeletableAfterTarget(file); setDeletableAfterValue(file.deletable_after ?? ''); }}
-        className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
+        className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-surface-2"
       >
-        <Clock size={16} aria-hidden="true" className="text-gray-400" />
+        <Clock size={16} aria-hidden="true" className="text-fg-muted" />
         <span>{t('cloud.setDeletableAfter')}</span>
       </DropdownMenu.Item>
       {!file.external_url && !file.source_space_id && (
         <DropdownMenu.Item
           onSelect={() => void openVersionsSheet(file)}
-          className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
+          className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-surface-2"
         >
-          <History size={16} aria-hidden="true" className="text-gray-400" />
+          <History size={16} aria-hidden="true" className="text-fg-muted" />
           <span>{t('cloud.versions.menu')}</span>
         </DropdownMenu.Item>
       )}
       <DropdownMenu.Item
         onSelect={() => { setTagsTarget(file); setTagsError(null); }}
-        className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
+        className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-surface-2"
       >
-        <TagIcon size={16} aria-hidden="true" className="text-gray-400" />
+        <TagIcon size={16} aria-hidden="true" className="text-fg-muted" />
         <span>{t('cloud.tags.menu')}</span>
       </DropdownMenu.Item>
       {file.source_space_id && (
         <DropdownMenu.Item
           onSelect={() => { setDeleteRequestTarget(file); setDeleteRequestReason(''); }}
-          className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-amber-900/60 text-amber-200"
+          className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-warning-soft text-warning"
         >
           <Send size={16} aria-hidden="true" />
           <span>{t('cloud.deleteRequest')}</span>
         </DropdownMenu.Item>
       )}
-      <DropdownMenu.Separator className="my-1 h-px bg-gray-700" />
+      <DropdownMenu.Separator className="my-1 h-px bg-surface-2" />
       <DropdownMenu.Item
         onSelect={() => void handleDelete({ kind: 'file', id: file.id, name: file.name })}
-        className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-red-900/60 text-red-300"
+        className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-danger-soft text-danger"
       >
         <Trash2 size={16} aria-hidden="true" />
         <span>{t('cloud.delete')}</span>
@@ -1162,7 +1162,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       <DropdownMenu.Trigger asChild>
         <button
           aria-label={t('cloud.entryMenu', { name: file.name })}
-          className="p-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
+          className="p-2 text-fg-muted hover:text-fg hover:bg-fg/10 rounded-full focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
         >
           <MoreVertical size={18} aria-hidden="true" />
         </button>
@@ -1171,7 +1171,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         <DropdownMenu.Content
           align="end"
           sideOffset={4}
-          className="z-50 min-w-[200px] bg-gray-800 border border-gray-700 rounded-xl shadow-xl py-1 text-sm"
+          className="z-50 min-w-[200px] bg-surface border border-line rounded-xl shadow-xl py-1 text-sm"
         >
           {fileMenuItems(file)}
         </DropdownMenu.Content>
@@ -1218,7 +1218,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   }
 
   return (
-    <div className="flex flex-col h-full w-full bg-gray-900 text-white font-sans overflow-hidden">
+    <div className="flex flex-col h-full w-full bg-background text-fg font-sans overflow-hidden">
       {/* 1309: Wolke nutzt jetzt denselben AppHeader wie alle anderen Screens.
           Breadcrumb-Navigation sitzt im `leadingContent`-Slot statt eigenen
           Header-Pfad. Plus-Knopf (Ordner/Upload-Dropdown) zentral, Filter +
@@ -1240,15 +1240,15 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               const isActive = i === crumbs.length - 1;
               return (
                 <div key={`${c.id ?? 'root'}-${i}`} className="flex items-center gap-1 shrink-0">
-                  {i > 0 && <ChevronRight size={16} className="text-gray-500 rtl-mirror" aria-hidden="true" />}
+                  {i > 0 && <ChevronRight size={16} className="text-fg-muted rtl-mirror" aria-hidden="true" />}
                   {isActive ? (
-                    <h1 aria-current="page" className="px-2 py-1 text-lg font-bold text-white truncate">
+                    <h1 aria-current="page" className="px-2 py-1 text-lg font-bold text-fg truncate">
                       {c.name}
                     </h1>
                   ) : (
                     <button
                       onClick={() => navigateToCrumb(i)}
-                      className="px-2 py-1 rounded transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none text-gray-400 hover:text-white hover:bg-white/10"
+                      className="px-2 py-1 rounded transition-colors focus-visible:ring-2 focus-visible:ring-accent focus:outline-none text-fg-muted hover:text-fg hover:bg-fg/10"
                     >
                       {c.name}
                     </button>
@@ -1317,22 +1317,22 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       {/* 1253b (Card 10.18): Tag-Filter — nur in Unter-Ordnern sichtbar
           (Top-Ebene hat keine Dateien). Kommagetrennte Eingabe = AND-Filter. */}
       {currentParentId !== null && !showTrash && (
-        <div className="px-4 py-2 border-b border-gray-800 flex items-center gap-2">
-          <Search size={16} aria-hidden="true" className="text-gray-400 shrink-0" />
+        <div className="px-4 py-2 border-b border-line flex items-center gap-2">
+          <Search size={16} aria-hidden="true" className="text-fg-muted shrink-0" />
           <input
             type="search"
             value={tagFilter}
             onChange={(e) => setTagFilter(e.target.value)}
             placeholder={t('cloud.tags.filterPlaceholder')}
             aria-label={t('cloud.tags.filterAria') as string}
-            className="flex-1 bg-transparent text-sm text-white placeholder:text-gray-500 outline-none min-h-[36px]"
+            className="flex-1 bg-transparent text-sm text-fg placeholder:text-fg-muted outline-none min-h-[36px]"
           />
           {tagFilter && (
             <button
               type="button"
               onClick={() => setTagFilter('')}
               aria-label={t('cloud.tags.filterClear') as string}
-              className="text-gray-400 hover:text-white p-1 rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-w-[36px] min-h-[36px] flex items-center justify-center"
+              className="text-fg-muted hover:text-fg p-1 rounded focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-w-[36px] min-h-[36px] flex items-center justify-center"
             >
               <X size={16} aria-hidden="true" />
             </button>
@@ -1350,7 +1350,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
 
       <div className="flex-1 overflow-y-auto p-4">
         {!owner && (
-          <p className="text-center text-gray-400 py-8">{t('cloud.notLoggedIn')}</p>
+          <p className="text-center text-fg-muted py-8">{t('cloud.notLoggedIn')}</p>
         )}
 
         {/* 1242: Papierkorb-Ansicht. Ersetzt den normalen Listen-Render
@@ -1363,7 +1363,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 type="button"
                 onClick={() => setShowTrash(false)}
                 aria-label={t('common.back')}
-                className="flex items-center gap-2 px-3 py-2 text-sm text-gray-200 hover:bg-white/10 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+                className="flex items-center gap-2 px-3 py-2 text-sm text-fg-muted hover:bg-fg/10 rounded-lg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
               >
                 <ArrowLeft className="rtl-mirror" size={18} aria-hidden="true" />
                 <span>{t('cloud.title')}</span>
@@ -1372,51 +1372,51 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 type="button"
                 onClick={() => void handleEmptyTrash()}
                 disabled={busy === 'empty-trash' || trashFiles.length === 0}
-                className="flex items-center gap-2 px-3 py-2 text-sm text-red-200 bg-red-900/40 hover:bg-red-900/60 disabled:opacity-40 rounded-lg focus-visible:ring-2 focus-visible:ring-red-500 focus:outline-none min-h-[44px]"
+                className="flex items-center gap-2 px-3 py-2 text-sm text-danger bg-danger-soft hover:bg-danger-soft disabled:opacity-40 rounded-lg focus-visible:ring-2 focus-visible:ring-danger focus:outline-none min-h-[44px]"
               >
                 <Trash2 size={16} aria-hidden="true" />
                 <span>{t('cloud.trash.emptyAll')}</span>
               </button>
             </div>
             <div className="mb-3 px-1">
-              <h2 className="text-xl font-semibold text-white flex items-center gap-2">
-                <Trash2 size={20} className="text-gray-300" aria-hidden="true" />
+              <h2 className="text-xl font-semibold text-fg flex items-center gap-2">
+                <Trash2 size={20} className="text-fg-muted" aria-hidden="true" />
                 {t('cloud.trash.title')}
               </h2>
-              <p className="text-sm text-gray-400 mt-1">{t('cloud.trash.intro')}</p>
+              <p className="text-sm text-fg-muted mt-1">{t('cloud.trash.intro')}</p>
             </div>
             {trashError && (
-              <div role="alert" className="mb-3 p-3 bg-amber-900/40 border border-amber-700 rounded-lg text-amber-100 text-sm flex items-start justify-between gap-2">
+              <div role="alert" className="mb-3 p-3 bg-warning-soft border border-warning/30 rounded-lg text-warning text-sm flex items-start justify-between gap-2">
                 <span>{trashError}</span>
                 <button
                   onClick={() => setTrashError(null)}
                   aria-label={t('common.close')}
-                  className="p-1 -m-1 hover:bg-white/10 rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none"
+                  className="p-1 -m-1 hover:bg-fg/10 rounded focus-visible:ring-2 focus-visible:ring-accent focus:outline-none"
                 >
                   <X size={16} aria-hidden="true" />
                 </button>
               </div>
             )}
             {trashLoading && (
-              <div className="flex items-center justify-center py-8 gap-2 text-gray-400">
+              <div className="flex items-center justify-center py-8 gap-2 text-fg-muted">
                 <Loader2 size={20} className="animate-spin" aria-hidden="true" />
                 <span>{t('cloud.trash.loading')}</span>
               </div>
             )}
             {!trashLoading && trashFiles.length === 0 && (
-              <p className="text-center text-gray-400 py-8">{t('cloud.trash.empty')}</p>
+              <p className="text-center text-fg-muted py-8">{t('cloud.trash.empty')}</p>
             )}
             {!trashLoading && trashFiles.length > 0 && (
               <ul aria-label={t('cloud.trash.listAria')} className="space-y-1">
                 {trashFiles.map((file) => (
                   <li
                     key={`trash-${file.id}`}
-                    className="flex items-center gap-3 p-3 rounded-lg bg-gray-800/60 hover:bg-gray-800 min-h-[56px]"
+                    className="flex items-center gap-3 p-3 rounded-lg bg-surface hover:bg-surface min-h-[56px]"
                   >
-                    <FileText size={22} className="text-gray-400 shrink-0" aria-hidden="true" />
+                    <FileText size={22} className="text-fg-muted shrink-0" aria-hidden="true" />
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-white">{file.name}</div>
-                      <div className="text-xs text-gray-500 space-y-0.5">
+                      <div className="truncate text-fg">{file.name}</div>
+                      <div className="text-xs text-fg-muted space-y-0.5">
                         <div>
                           {formatBytes(
                             file.source_space_id
@@ -1434,7 +1434,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                       onClick={() => void handleRestore(file)}
                       disabled={busy === `restore-${file.id}`}
                       aria-label={t('cloud.trash.restoreAria', { name: file.name })}
-                      className="flex items-center gap-2 px-3 py-2 text-sm text-teal-200 bg-teal-900/40 hover:bg-teal-900/60 disabled:opacity-40 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px] min-w-[44px]"
+                      className="flex items-center gap-2 px-3 py-2 text-sm text-icon-teal bg-icon-teal-soft hover:bg-icon-teal-soft disabled:opacity-40 rounded-lg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px] min-w-[44px]"
                     >
                       <Undo2 size={16} aria-hidden="true" />
                       <span className="hidden sm:inline">{t('cloud.trash.restore')}</span>
@@ -1444,7 +1444,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                       onClick={() => void handlePurge(file)}
                       disabled={busy === `purge-${file.id}`}
                       aria-label={t('cloud.trash.purgeAria', { name: file.name })}
-                      className="flex items-center gap-2 px-3 py-2 text-sm text-red-200 bg-red-900/40 hover:bg-red-900/60 disabled:opacity-40 rounded-lg focus-visible:ring-2 focus-visible:ring-red-500 focus:outline-none min-h-[44px] min-w-[44px]"
+                      className="flex items-center gap-2 px-3 py-2 text-sm text-danger bg-danger-soft hover:bg-danger-soft disabled:opacity-40 rounded-lg focus-visible:ring-2 focus-visible:ring-danger focus:outline-none min-h-[44px] min-w-[44px]"
                     >
                       <Trash2 size={16} aria-hidden="true" />
                       <span className="hidden sm:inline">{t('cloud.trash.purge')}</span>
@@ -1457,26 +1457,26 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         )}
 
         {owner && !showTrash && loading && (
-          <div className="flex items-center justify-center py-8 gap-2 text-gray-400">
+          <div className="flex items-center justify-center py-8 gap-2 text-fg-muted">
             <Loader2 size={20} className="animate-spin" aria-hidden="true" />
             <span>{t('cloud.loading')}</span>
           </div>
         )}
 
         {owner && busy && (
-          <div className="flex items-center justify-center py-3 gap-2 text-teal-300 text-sm">
+          <div className="flex items-center justify-center py-3 gap-2 text-icon-teal text-sm">
             <Loader2 size={16} className="animate-spin" aria-hidden="true" />
             <span>{busy === 'upload' ? t('cloud.uploadingEncrypted') : busy.startsWith('download-') ? t('cloud.downloadingDecrypted') : t('cloud.working')}</span>
           </div>
         )}
 
         {error && (
-          <div role="alert" className="mb-4 p-3 bg-red-900/40 border border-red-700 rounded-lg text-red-200 text-sm flex items-start justify-between gap-2">
+          <div role="alert" className="mb-4 p-3 bg-danger-soft border border-danger/30 rounded-lg text-danger text-sm flex items-start justify-between gap-2">
             <span>{error}</span>
             <button
               onClick={() => setError(null)}
               aria-label={t('common.close')}
-              className="p-1 -m-1 hover:bg-white/10 rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none"
+              className="p-1 -m-1 hover:bg-fg/10 rounded focus-visible:ring-2 focus-visible:ring-accent focus:outline-none"
             >
               <X size={16} aria-hidden="true" />
             </button>
@@ -1485,11 +1485,11 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
 
         {owner && !showTrash && !loading && entries.length === 0 && (
           <div className="flex flex-col items-center justify-center py-12 text-center space-y-4">
-            <div className="w-20 h-20 bg-gray-800 rounded-full flex items-center justify-center text-teal-500 mb-2">
+            <div className="w-20 h-20 bg-surface rounded-full flex items-center justify-center text-icon-teal mb-2">
               <Cloud size={40} aria-hidden="true" />
             </div>
-            <h3 className="text-xl font-semibold text-white">{t('cloud.yourCloud')}</h3>
-            <p className="text-gray-400 max-w-xs text-sm leading-relaxed">{t('cloud.emptyHint')}</p>
+            <h3 className="text-xl font-semibold text-fg">{t('cloud.yourCloud')}</h3>
+            <p className="text-fg-muted max-w-xs text-sm leading-relaxed">{t('cloud.emptyHint')}</p>
             {currentParentId === null && (
               <div className="flex flex-wrap items-center justify-center gap-2">
                 {/* 607n: Auch im leeren Zustand erreichbar — die Geräte-Übersicht
@@ -1499,7 +1499,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   type="button"
                   onClick={() => setNestView('home')}
                   aria-label={t('cloud.nest.openAria')}
-                  className="flex items-center gap-2 px-3 py-2 text-sm text-gray-200 bg-gray-800 hover:bg-gray-700 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+                  className="flex items-center gap-2 px-3 py-2 text-sm text-fg-muted bg-surface hover:bg-surface-2 rounded-lg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
                 >
                   <MonitorSmartphone size={16} aria-hidden="true" />
                   <span>{t('cloud.nest.title')}</span>
@@ -1508,7 +1508,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   type="button"
                   onClick={() => setShowTrash(true)}
                   aria-label={t('cloud.trash.openAria')}
-                  className="flex items-center gap-2 px-3 py-2 text-sm text-gray-200 bg-gray-800 hover:bg-gray-700 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+                  className="flex items-center gap-2 px-3 py-2 text-sm text-fg-muted bg-surface hover:bg-surface-2 rounded-lg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
                 >
                   <Trash2 size={16} aria-hidden="true" />
                   <span>{t('cloud.trash.title')}</span>
@@ -1521,7 +1521,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         {/* 1226b: Filter-aktiv, aber nichts gefunden — eigene Erklärungs-Zeile,
             damit der Nutzer nicht denkt, der Ordner sei leer. */}
         {owner && !showTrash && filterDeletableReady && entries.length === 0 && hasFilesInFolder && (
-          <p className="text-sm text-gray-400 px-1 py-2">{t('cloud.filterDeletableReadyEmpty')}</p>
+          <p className="text-sm text-fg-muted px-1 py-2">{t('cloud.filterDeletableReadyEmpty')}</p>
         )}
 
         {/* 1228a (Card 10.6): Galerie- oder Video-Galerie-Modus. Ordner-Liste
@@ -1539,9 +1539,9 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                       type="button"
                       onClick={() => openFolder(f)}
                       aria-label={t('cloud.openFolder', { name: f.name })}
-                      className="flex items-center gap-2 px-3 py-2 bg-gray-800 hover:bg-gray-700 rounded-lg text-sm text-white min-h-[44px] focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none"
+                      className="flex items-center gap-2 px-3 py-2 bg-surface hover:bg-surface-2 rounded-lg text-sm text-fg min-h-[44px] focus-visible:ring-2 focus-visible:ring-accent focus:outline-none"
                     >
-                      <Folder size={16} className="text-teal-400" aria-hidden="true" />
+                      <Folder size={16} className="text-icon-teal" aria-hidden="true" />
                       <span className="truncate max-w-[160px]">{f.name}</span>
                     </button>
                   </li>
@@ -1590,7 +1590,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             role="listbox"
             aria-label={t('cloud.entriesAria')}
             onKeyDown={handleListKeyDown}
-            className="space-y-1 focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none rounded"
+            className="space-y-1 focus-visible:ring-2 focus-visible:ring-accent focus:outline-none rounded"
           >
             {/* 607n: Top-Level Geräte-Eintrag (früher als „Nest" geframt). Nur
                 auf der Wolke-Wurzel sichtbar; öffnet die Geräte-Übersicht
@@ -1598,37 +1598,37 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 immer erreichbar, auch ohne Nest. Das Nest sitzt als eigene
                 Sektion („Dein Nest") auf demselben Screen darunter. */}
             {currentParentId === null && (
-              <li className="flex items-center gap-3 p-3 rounded-lg transition-colors min-h-[56px] hover:bg-gray-800/60">
+              <li className="flex items-center gap-3 p-3 rounded-lg transition-colors min-h-[56px] hover:bg-surface">
                 <button
                   type="button"
                   onClick={() => setNestView('home')}
                   aria-label={t('cloud.nest.openAria')}
-                  className="flex items-center gap-3 flex-1 min-w-0 text-start focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none rounded -m-1 p-1"
+                  className="flex items-center gap-3 flex-1 min-w-0 text-start focus-visible:ring-2 focus-visible:ring-accent focus:outline-none rounded -m-1 p-1"
                 >
-                  <MonitorSmartphone size={22} className="text-teal-400 shrink-0" aria-hidden="true" />
+                  <MonitorSmartphone size={22} className="text-icon-teal shrink-0" aria-hidden="true" />
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-white">{t('cloud.nest.title')}</div>
-                    <div className="truncate text-xs text-gray-400">{t('cloud.nest.rootSubtitle')}</div>
+                    <div className="truncate text-fg">{t('cloud.nest.title')}</div>
+                    <div className="truncate text-xs text-fg-muted">{t('cloud.nest.rootSubtitle')}</div>
                   </div>
-                  <ChevronRight size={18} className="text-gray-500 shrink-0 rtl-mirror" aria-hidden="true" />
+                  <ChevronRight size={18} className="text-fg-muted shrink-0 rtl-mirror" aria-hidden="true" />
                 </button>
               </li>
             )}
             {/* 1242: Top-Level Papierkorb-Eintrag. Nur auf der Wolke-Wurzel
                 sichtbar; öffnet den Trash-View statt eines Ordners. */}
             {currentParentId === null && (
-              <li className="flex items-center gap-3 p-3 rounded-lg transition-colors min-h-[56px] hover:bg-gray-800/60">
+              <li className="flex items-center gap-3 p-3 rounded-lg transition-colors min-h-[56px] hover:bg-surface">
                 <button
                   type="button"
                   onClick={() => setShowTrash(true)}
                   aria-label={t('cloud.trash.openAria')}
-                  className="flex items-center gap-3 flex-1 min-w-0 text-start focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none rounded -m-1 p-1"
+                  className="flex items-center gap-3 flex-1 min-w-0 text-start focus-visible:ring-2 focus-visible:ring-accent focus:outline-none rounded -m-1 p-1"
                 >
-                  <Trash2 size={22} className="text-gray-300 shrink-0" aria-hidden="true" />
+                  <Trash2 size={22} className="text-fg-muted shrink-0" aria-hidden="true" />
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-white">{t('cloud.trash.title')}</div>
+                    <div className="truncate text-fg">{t('cloud.trash.title')}</div>
                   </div>
-                  <ChevronRight size={18} className="text-gray-500 shrink-0 rtl-mirror" aria-hidden="true" />
+                  <ChevronRight size={18} className="text-fg-muted shrink-0 rtl-mirror" aria-hidden="true" />
                 </button>
               </li>
             )}
@@ -1637,7 +1637,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 key={`${entry.kind}-${entry.id}`}
                 role="option"
                 aria-selected={i === focusIndex}
-                className={`flex items-center gap-3 p-3 rounded-lg transition-colors min-h-[56px] ${i === focusIndex ? 'bg-gray-800' : 'hover:bg-gray-800/60'}`}
+                className={`flex items-center gap-3 p-3 rounded-lg transition-colors min-h-[56px] ${i === focusIndex ? 'bg-surface' : 'hover:bg-surface'}`}
               >
                 <button
                   onClick={() => {
@@ -1650,20 +1650,20 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                       if (file) void handleDownload(file);
                     }
                   }}
-                  className="flex items-center gap-3 flex-1 min-w-0 text-start focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none rounded -m-1 p-1"
+                  className="flex items-center gap-3 flex-1 min-w-0 text-start focus-visible:ring-2 focus-visible:ring-accent focus:outline-none rounded -m-1 p-1"
                   aria-label={entry.kind === 'folder' ? t('cloud.openFolder', { name: entry.name }) : t('cloud.downloadFile', { name: entry.name })}
                 >
                   {entry.kind === 'folder' ? (
-                    <Folder size={22} className="text-teal-400 shrink-0" aria-hidden="true" />
+                    <Folder size={22} className="text-icon-teal shrink-0" aria-hidden="true" />
                   ) : (
-                    <FileText size={22} className="text-gray-400 shrink-0" aria-hidden="true" />
+                    <FileText size={22} className="text-fg-muted shrink-0" aria-hidden="true" />
                   )}
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-white flex items-center gap-2">
+                    <div className="truncate text-fg flex items-center gap-2">
                       <span className="truncate">{entry.name}</span>
                     </div>
                     {entry.kind === 'file' && (
-                      <div className="text-xs text-gray-500 space-y-0.5">
+                      <div className="text-xs text-fg-muted space-y-0.5">
                         <div>
                           {formatBytes(
                             entry.sourceSpaceId
@@ -1677,7 +1677,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                         )}
                         {/* Cross-Owner-Herkunft. */}
                         {entry.sourceSpaceId && (
-                          <div className="text-teal-400">
+                          <div className="text-icon-teal">
                             {t('cloud.receivedFromSpace', {
                               spaceName: entry.sourceSpaceName || entry.sourceSpaceId,
                               date: formatDateDe(entry.receivedAt || entry.createdAt),
@@ -1686,7 +1686,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                         )}
                         {/* Lösch-Kennzeichen — reif vs. künftig farbig differenzieren. */}
                         {entry.deletableAfter && (
-                          <div className={isDeletableNow(entry.deletableAfter) ? 'text-amber-400' : 'text-gray-400'}>
+                          <div className={isDeletableNow(entry.deletableAfter) ? 'text-warning' : 'text-fg-muted'}>
                             {isDeletableNow(entry.deletableAfter)
                               ? t('cloud.deletableAfterReady')
                               : t('cloud.deletableAfter', { date: formatDateDe(entry.deletableAfter) })}
@@ -1701,7 +1701,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                             {entry.tags.map((tag) => (
                               <span
                                 key={tag}
-                                className="inline-flex items-center gap-1 rounded-full bg-teal-500/10 px-2 py-0.5 text-[11px] text-teal-200 border border-teal-500/20"
+                                className="inline-flex items-center gap-1 rounded-full bg-icon-teal-soft px-2 py-0.5 text-[11px] text-icon-teal border border-icon-teal/30"
                               >
                                 <TagIcon size={10} aria-hidden="true" />
                                 {tag}
@@ -1717,7 +1717,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   <DropdownMenu.Trigger asChild>
                     <button
                       aria-label={t('cloud.entryMenu', { name: entry.name })}
-                      className="p-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
+                      className="p-2 text-fg-muted hover:text-fg hover:bg-fg/10 rounded-full focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
                     >
                       <MoreVertical size={18} aria-hidden="true" />
                     </button>
@@ -1726,23 +1726,23 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                     <DropdownMenu.Content
                       align="end"
                       sideOffset={4}
-                      className="z-50 min-w-[200px] bg-gray-800 border border-gray-700 rounded-xl shadow-xl py-1 text-sm"
+                      className="z-50 min-w-[200px] bg-surface border border-line rounded-xl shadow-xl py-1 text-sm"
                     >
                       {entry.kind === 'folder' && (
                         <DropdownMenu.Item
                           onSelect={() => { setRenameTarget({ kind: 'folder', id: entry.id, name: entry.name }); setRenameName(entry.name); }}
-                          className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
+                          className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-surface-2"
                         >
-                          <Pencil size={16} aria-hidden="true" className="text-gray-400" />
+                          <Pencil size={16} aria-hidden="true" className="text-fg-muted" />
                           <span>{t('cloud.rename')}</span>
                         </DropdownMenu.Item>
                       )}
                       {entry.kind === 'folder' && (
                         <DropdownMenu.Item
                           onSelect={() => setMoveTarget({ kind: 'folder', id: entry.id, name: entry.name })}
-                          className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
+                          className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-surface-2"
                         >
-                          <FolderInput size={16} aria-hidden="true" className="text-gray-400" />
+                          <FolderInput size={16} aria-hidden="true" className="text-fg-muted" />
                           <span>{t('cloud.move')}</span>
                         </DropdownMenu.Item>
                       )}
@@ -1751,9 +1751,9 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                       {entry.kind === 'folder' && currentParentId === null && (
                         <DropdownMenu.Item
                           onSelect={() => void openChainSheet(entry.id, entry.name)}
-                          className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
+                          className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-surface-2"
                         >
-                          <Cloud size={16} aria-hidden="true" className="text-gray-400" />
+                          <Cloud size={16} aria-hidden="true" className="text-fg-muted" />
                           <span>{t('cloud.providers.menuLabel')}</span>
                         </DropdownMenu.Item>
                       )}
@@ -1761,9 +1761,9 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                       {entry.kind === 'folder' && currentParentId === null && (
                         <DropdownMenu.Item
                           onSelect={() => void openOffloadSheet(entry.id, entry.name)}
-                          className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
+                          className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-surface-2"
                         >
-                          <PackageOpen size={16} aria-hidden="true" className="text-gray-400" />
+                          <PackageOpen size={16} aria-hidden="true" className="text-fg-muted" />
                           <span>{t('cloud.offload.menuLabel')}</span>
                         </DropdownMenu.Item>
                       )}
@@ -1771,9 +1771,9 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                       {entry.kind === 'folder' && currentParentId === null && (
                         <DropdownMenu.Item
                           onSelect={() => void handleToggleBookmarkMode(entry.id, !(entry.bookmarkMode))}
-                          className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
+                          className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-surface-2"
                         >
-                          <Bookmark size={16} aria-hidden="true" className={entry.bookmarkMode ? 'text-teal-400' : 'text-gray-400'} />
+                          <Bookmark size={16} aria-hidden="true" className={entry.bookmarkMode ? 'text-icon-teal' : 'text-fg-muted'} />
                           <span>
                             {entry.bookmarkMode
                               ? t('cloud.bookmarkModeDisable')
@@ -1791,10 +1791,10 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                       {/* Ordner-Löschen (Datei-Variante steckt in fileMenuItems). */}
                       {entry.kind === 'folder' && (
                         <>
-                          <DropdownMenu.Separator className="my-1 h-px bg-gray-700" />
+                          <DropdownMenu.Separator className="my-1 h-px bg-surface-2" />
                           <DropdownMenu.Item
                             onSelect={() => void handleDelete(entry)}
-                            className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-red-900/60 text-red-300"
+                            className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-danger-soft text-danger"
                           >
                             <Trash2 size={16} aria-hidden="true" />
                             <span>{t('cloud.delete')}</span>
@@ -1812,7 +1812,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
 
       {/* Ordner-Anlegen-Dialog */}
       <CenteredDialog open={createDialogOpen} onClose={() => setCreateDialogOpen(false)}>
-            <DialogTitle className="text-lg font-bold text-white mb-3">{t('cloud.newFolder')}</DialogTitle>
+            <DialogTitle className="text-lg font-bold text-fg mb-3">{t('cloud.newFolder')}</DialogTitle>
             <DialogDescription className="sr-only">{t('cloud.newFolderDesc')}</DialogDescription>
             <input
               type="text"
@@ -1822,18 +1822,18 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               placeholder={t('cloud.folderNamePlaceholder')}
               autoFocus
               aria-label={t('cloud.folderNameAria')}
-              className="w-full px-4 py-3 bg-gray-900 border border-gray-700 rounded-lg text-white focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+              className="w-full px-4 py-3 bg-background border border-line rounded-lg text-fg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
             />
             <div className="flex justify-end gap-2 mt-4">
               <DialogClose asChild>
-                <button className="px-4 py-2 text-gray-300 hover:text-white hover:bg-white/10 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]">
+                <button className="px-4 py-2 text-fg-muted hover:text-fg hover:bg-fg/10 rounded-lg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]">
                   {t('common.cancel')}
                 </button>
               </DialogClose>
               <button
                 onClick={() => void handleCreateFolder()}
                 disabled={!createName.trim() || busy === 'create'}
-                className="px-4 py-2 bg-teal-600 hover:bg-teal-500 disabled:opacity-40 text-white rounded-lg font-medium focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+                className="px-4 py-2 bg-icon-teal-solid hover:bg-icon-teal-solid disabled:opacity-40 text-white rounded-lg font-medium focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
               >
                 {t('cloud.create')}
               </button>
@@ -1842,7 +1842,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
 
       {/* Umbenennen-Dialog */}
       <CenteredDialog open={renameTarget != null} onClose={() => { setRenameTarget(null); }}>
-            <DialogTitle className="text-lg font-bold text-white mb-3">{t('cloud.rename')}</DialogTitle>
+            <DialogTitle className="text-lg font-bold text-fg mb-3">{t('cloud.rename')}</DialogTitle>
             <DialogDescription className="sr-only">{t('cloud.renameDesc')}</DialogDescription>
             <input
               type="text"
@@ -1851,18 +1851,18 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               onKeyDown={(e) => { if (e.key === 'Enter' && renameName.trim()) void handleRename(); }}
               autoFocus
               aria-label={t('cloud.folderNameAria')}
-              className="w-full px-4 py-3 bg-gray-900 border border-gray-700 rounded-lg text-white focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+              className="w-full px-4 py-3 bg-background border border-line rounded-lg text-fg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
             />
             <div className="flex justify-end gap-2 mt-4">
               <DialogClose asChild>
-                <button className="px-4 py-2 text-gray-300 hover:text-white hover:bg-white/10 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]">
+                <button className="px-4 py-2 text-fg-muted hover:text-fg hover:bg-fg/10 rounded-lg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]">
                   {t('common.cancel')}
                 </button>
               </DialogClose>
               <button
                 onClick={() => void handleRename()}
                 disabled={!renameName.trim() || busy === 'rename'}
-                className="px-4 py-2 bg-teal-600 hover:bg-teal-500 disabled:opacity-40 text-white rounded-lg font-medium focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+                className="px-4 py-2 bg-icon-teal-solid hover:bg-icon-teal-solid disabled:opacity-40 text-white rounded-lg font-medium focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
               >
                 {t('common.save')}
               </button>
@@ -1943,9 +1943,9 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
 
       {/* 1224c: Lesezeichen-Datei anlegen (Modell b). */}
       <CenteredDialog open={bookmarkTarget != null} onClose={() => { setBookmarkTarget(null); }}>
-            <DialogTitle className="text-lg font-bold text-white mb-3">{t('cloud.addBookmark')}</DialogTitle>
-            <DialogDescription className="text-sm text-gray-400 mb-3">{t('cloud.bookmarkDesc')}</DialogDescription>
-            <label className="block text-xs text-gray-400 mb-3">
+            <DialogTitle className="text-lg font-bold text-fg mb-3">{t('cloud.addBookmark')}</DialogTitle>
+            <DialogDescription className="text-sm text-fg-muted mb-3">{t('cloud.bookmarkDesc')}</DialogDescription>
+            <label className="block text-xs text-fg-muted mb-3">
               {t('cloud.bookmarkNameLabel')}
               <input
                 type="text"
@@ -1953,33 +1953,33 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 onChange={(e) => setBookmarkName(e.target.value)}
                 placeholder={t('cloud.bookmarkNamePlaceholder')}
                 autoFocus
-                className="mt-1 w-full px-3 py-2 bg-gray-900 border border-gray-700 rounded text-white focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+                className="mt-1 w-full px-3 py-2 bg-background border border-line rounded text-fg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
               />
             </label>
-            <label className="block text-xs text-gray-400 mb-2">
+            <label className="block text-xs text-fg-muted mb-2">
               {t('cloud.bookmarkUrlLabel')}
               <input
                 type="url"
                 value={bookmarkUrl}
                 onChange={(e) => setBookmarkUrl(e.target.value)}
                 placeholder="https://…"
-                className="mt-1 w-full px-3 py-2 bg-gray-900 border border-gray-700 rounded text-white focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+                className="mt-1 w-full px-3 py-2 bg-background border border-line rounded text-fg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
               />
             </label>
-            <p className="text-xs text-amber-400 mb-3 flex items-center gap-1">
+            <p className="text-xs text-warning mb-3 flex items-center gap-1">
               <ExternalLink size={12} aria-hidden="true" />
               <span>{t('cloud.bookmarkWeakerCrypto')}</span>
             </p>
             <div className="flex justify-end gap-2">
               <DialogClose asChild>
-                <button className="px-4 py-2 text-gray-300 hover:text-white hover:bg-white/10 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]">
+                <button className="px-4 py-2 text-fg-muted hover:text-fg hover:bg-fg/10 rounded-lg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]">
                   {t('common.cancel')}
                 </button>
               </DialogClose>
               <button
                 onClick={() => void handleCreateBookmark()}
                 disabled={!bookmarkName.trim() || !bookmarkUrl.trim() || busy === 'bookmark-create'}
-                className="px-4 py-2 bg-teal-600 hover:bg-teal-500 disabled:opacity-40 text-white rounded-lg font-medium focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+                className="px-4 py-2 bg-icon-teal-solid hover:bg-icon-teal-solid disabled:opacity-40 text-white rounded-lg font-medium focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
               >
                 {t('common.save')}
               </button>
@@ -1991,10 +1991,10 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         open={deletableAfterTarget != null}
         onClose={() => { setDeletableAfterTarget(null); setDeletableAfterValue(''); }}
       >
-            <DialogTitle className="text-lg font-bold text-white mb-2">
+            <DialogTitle className="text-lg font-bold text-fg mb-2">
               {t('cloud.setDeletableAfter')}
             </DialogTitle>
-            <DialogDescription className="text-sm text-gray-400 mb-3">
+            <DialogDescription className="text-sm text-fg-muted mb-3">
               {t('cloud.setDeletableAfterDesc')}
             </DialogDescription>
             <input
@@ -2003,26 +2003,26 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               onChange={(e) => setDeletableAfterValue(e.target.value)}
               aria-label={t('cloud.setDeletableAfter')}
               placeholder={t('cloud.deletableAfterPlaceholder')}
-              className="w-full px-4 py-3 bg-gray-900 border border-gray-700 rounded-lg text-white focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+              className="w-full px-4 py-3 bg-background border border-line rounded-lg text-fg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
             />
             <div className="flex justify-between gap-2 mt-4 flex-wrap">
               <button
                 onClick={() => { setDeletableAfterValue(''); void handleSubmitDeletableAfter(); }}
                 disabled={busy === 'deletable-after'}
-                className="px-4 py-2 text-amber-300 hover:bg-amber-900/30 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+                className="px-4 py-2 text-warning hover:bg-warning-soft rounded-lg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
               >
                 {t('cloud.setDeletableAfterClear')}
               </button>
               <div className="flex gap-2">
                 <DialogClose asChild>
-                  <button className="px-4 py-2 text-gray-300 hover:text-white hover:bg-white/10 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]">
+                  <button className="px-4 py-2 text-fg-muted hover:text-fg hover:bg-fg/10 rounded-lg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]">
                     {t('common.cancel')}
                   </button>
                 </DialogClose>
                 <button
                   onClick={() => void handleSubmitDeletableAfter()}
                   disabled={busy === 'deletable-after'}
-                  className="px-4 py-2 bg-teal-600 hover:bg-teal-500 disabled:opacity-40 text-white rounded-lg font-medium focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+                  className="px-4 py-2 bg-icon-teal-solid hover:bg-icon-teal-solid disabled:opacity-40 text-white rounded-lg font-medium focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
                 >
                   {t('common.save')}
                 </button>
@@ -2035,10 +2035,10 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         open={deleteRequestTarget != null}
         onClose={() => { setDeleteRequestTarget(null); setDeleteRequestReason(''); }}
       >
-            <DialogTitle className="text-lg font-bold text-white mb-2">
+            <DialogTitle className="text-lg font-bold text-fg mb-2">
               {t('cloud.deleteRequest')}
             </DialogTitle>
-            <DialogDescription className="text-sm text-gray-400 mb-3">
+            <DialogDescription className="text-sm text-fg-muted mb-3">
               {t('cloud.deleteRequestDesc')}
             </DialogDescription>
             <textarea aria-label={t('cloud.deleteRequestReasonPlaceholder')}
@@ -2047,18 +2047,18 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               placeholder={t('cloud.deleteRequestReasonPlaceholder')}
               maxLength={500}
               rows={3}
-              className="w-full px-4 py-3 bg-gray-900 border border-gray-700 rounded-lg text-white focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none"
+              className="w-full px-4 py-3 bg-background border border-line rounded-lg text-fg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none"
             />
             <div className="flex justify-end gap-2 mt-4">
               <DialogClose asChild>
-                <button className="px-4 py-2 text-gray-300 hover:text-white hover:bg-white/10 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]">
+                <button className="px-4 py-2 text-fg-muted hover:text-fg hover:bg-fg/10 rounded-lg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]">
                   {t('common.cancel')}
                 </button>
               </DialogClose>
               <button
                 onClick={() => void handleSubmitDeleteRequest()}
                 disabled={busy === 'delete-request'}
-                className="px-4 py-2 bg-amber-600 hover:bg-amber-500 disabled:opacity-40 text-white rounded-lg font-medium focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+                className="px-4 py-2 bg-warning hover:bg-warning disabled:opacity-40 text-warning-fg rounded-lg font-medium focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
               >
                 {t('cloud.deleteRequestSubmit')}
               </button>
@@ -2191,16 +2191,16 @@ function MoveDialog({ owner, signingKey, target, onClose, onDone, onError }: Mov
 
   return (
     <CenteredDialog open onClose={onClose} padding="compact" className="max-h-[80vh] flex flex-col">
-          <DialogTitle className="text-lg font-bold text-white mb-2">{t('cloud.moveTitle', { name: target.name })}</DialogTitle>
+          <DialogTitle className="text-lg font-bold text-fg mb-2">{t('cloud.moveTitle', { name: target.name })}</DialogTitle>
           <DialogDescription className="sr-only">{t('cloud.moveDesc')}</DialogDescription>
 
-          <nav aria-label={t('cloud.breadcrumbAria')} className="flex items-center gap-1 overflow-x-auto pb-2 border-b border-gray-700">
+          <nav aria-label={t('cloud.breadcrumbAria')} className="flex items-center gap-1 overflow-x-auto pb-2 border-b border-line">
             {crumbs.map((c, i) => (
               <div key={`${c.id ?? 'root'}-${i}`} className="flex items-center gap-1 shrink-0">
-                {i > 0 && <ChevronRight size={14} className="text-gray-500 rtl-mirror" aria-hidden="true" />}
+                {i > 0 && <ChevronRight size={14} className="text-fg-muted rtl-mirror" aria-hidden="true" />}
                 <button
                   onClick={() => setCrumbs((prev) => prev.slice(0, i + 1))}
-                  className={`px-2 py-1 rounded text-sm focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none ${i === crumbs.length - 1 ? 'text-white font-semibold' : 'text-gray-400 hover:text-white'}`}
+                  className={`px-2 py-1 rounded text-sm focus-visible:ring-2 focus-visible:ring-accent focus:outline-none ${i === crumbs.length - 1 ? 'text-fg font-semibold' : 'text-fg-muted hover:text-fg'}`}
                   aria-current={i === crumbs.length - 1 ? 'page' : undefined}
                 >
                   {c.name}
@@ -2211,24 +2211,24 @@ function MoveDialog({ owner, signingKey, target, onClose, onDone, onError }: Mov
 
           <div className="flex-1 overflow-y-auto py-2">
             {loading ? (
-              <div className="flex items-center justify-center py-6 gap-2 text-gray-400">
+              <div className="flex items-center justify-center py-6 gap-2 text-fg-muted">
                 <Loader2 size={18} className="animate-spin" aria-hidden="true" />
                 <span>{t('cloud.loading')}</span>
               </div>
             ) : folders.length === 0 ? (
-              <p className="text-center text-gray-500 py-6 text-sm">{t('cloud.noSubfolders')}</p>
+              <p className="text-center text-fg-muted py-6 text-sm">{t('cloud.noSubfolders')}</p>
             ) : (
               <ul className="space-y-1">
                 {folders.map((f) => (
                   <li key={f.id}>
                     <button
                       onClick={() => setCrumbs((prev) => [...prev, { id: f.id, name: f.name }])}
-                      className="w-full flex items-center gap-3 p-3 rounded-lg hover:bg-gray-700 min-h-[44px] focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none"
+                      className="w-full flex items-center gap-3 p-3 rounded-lg hover:bg-surface-2 min-h-[44px] focus-visible:ring-2 focus-visible:ring-accent focus:outline-none"
                       aria-label={t('cloud.openFolder', { name: f.name })}
                     >
-                      <Folder size={20} className="text-teal-400" aria-hidden="true" />
+                      <Folder size={20} className="text-icon-teal" aria-hidden="true" />
                       <span className="flex-1 text-start truncate">{f.name}</span>
-                      <ChevronRight size={16} className="text-gray-500 rtl-mirror" aria-hidden="true" />
+                      <ChevronRight size={16} className="text-fg-muted rtl-mirror" aria-hidden="true" />
                     </button>
                   </li>
                 ))}
@@ -2236,16 +2236,16 @@ function MoveDialog({ owner, signingKey, target, onClose, onDone, onError }: Mov
             )}
           </div>
 
-          <div className="flex justify-end gap-2 pt-3 border-t border-gray-700">
+          <div className="flex justify-end gap-2 pt-3 border-t border-line">
             <DialogClose asChild>
-              <button className="px-4 py-2 text-gray-300 hover:text-white hover:bg-white/10 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]">
+              <button className="px-4 py-2 text-fg-muted hover:text-fg hover:bg-fg/10 rounded-lg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]">
                 {t('common.cancel')}
               </button>
             </DialogClose>
             <button
               onClick={() => void handleMoveHere()}
               disabled={busy}
-              className="px-4 py-2 bg-teal-600 hover:bg-teal-500 disabled:opacity-40 text-white rounded-lg font-medium focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+              className="px-4 py-2 bg-icon-teal-solid hover:bg-icon-teal-solid disabled:opacity-40 text-white rounded-lg font-medium focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
             >
               {t('cloud.moveHere')}
             </button>

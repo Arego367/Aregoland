@@ -366,19 +366,19 @@ export function CloudProviderSettingsSheet({
   return (
     <CenteredDialog open={open} onClose={onClose}>
       <div className="flex items-start justify-between gap-3 mb-2">
-        <DialogTitle className="text-lg font-bold text-white">
+        <DialogTitle className="text-lg font-bold text-fg">
           {t('cloud.providers.walletTitle')}
         </DialogTitle>
         <DialogClose asChild>
           <button
             aria-label={t('common.close')}
-            className="p-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
+            className="p-2 text-fg-muted hover:text-fg hover:bg-fg/10 rounded-full focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
           >
             <X size={18} aria-hidden="true" />
           </button>
         </DialogClose>
       </div>
-      <DialogDescription className="text-sm text-gray-400 mb-4">
+      <DialogDescription className="text-sm text-fg-muted mb-4">
         {t('cloud.providers.walletDescription')}
       </DialogDescription>
 
@@ -387,13 +387,13 @@ export function CloudProviderSettingsSheet({
           </div>
 
           {error ? (
-            <div role="alert" className="text-sm text-red-400 bg-red-950/40 border border-red-900 rounded-lg px-3 py-2 mb-3">
+            <div role="alert" className="text-sm text-danger bg-danger-soft border border-danger/30 rounded-lg px-3 py-2 mb-3">
               {error}
             </div>
           ) : null}
 
           {loading ? (
-            <div className="flex items-center gap-2 text-sm text-gray-400 mb-3">
+            <div className="flex items-center gap-2 text-sm text-fg-muted mb-3">
               <Loader2 size={16} className="animate-spin" aria-hidden="true" />
               <span>{t('cloud.loading')}</span>
             </div>
@@ -401,19 +401,19 @@ export function CloudProviderSettingsSheet({
 
           <ul aria-label={t('cloud.providers.walletListAria')} className="space-y-2 mb-4">
             {accounts.length === 0 ? (
-              <li className="text-sm text-gray-500 text-center py-4">
+              <li className="text-sm text-fg-muted text-center py-4">
                 {t('cloud.providers.walletEmpty')}
               </li>
             ) : null}
             {accounts.map((a) => (
-              <li key={a.id} className="bg-gray-900 border border-gray-700 rounded-lg p-3">
+              <li key={a.id} className="bg-background border border-line rounded-lg p-3">
                 <div className="flex items-center gap-2">
-                  <Cloud size={16} className="text-teal-400" aria-hidden="true" />
+                  <Cloud size={16} className="text-icon-teal" aria-hidden="true" />
                   <div className="flex-1 min-w-0">
-                    <div className="text-white text-sm font-medium truncate">
+                    <div className="text-fg text-sm font-medium truncate">
                       {a.label || providerDisplayName(a.provider)}
                     </div>
-                    <div className="text-xs text-gray-400 truncate">
+                    <div className="text-xs text-fg-muted truncate">
                       {providerDisplayName(a.provider)}
                       {a.last_test_at ? (
                         <>
@@ -429,7 +429,7 @@ export function CloudProviderSettingsSheet({
                     type="button"
                     aria-label={t('cloud.providers.testAccount', { label: a.label || providerDisplayName(a.provider) })}
                     onClick={() => handleTest(a.id)}
-                    className="p-2 text-gray-300 hover:text-white hover:bg-white/10 rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
+                    className="p-2 text-fg-muted hover:text-fg hover:bg-fg/10 rounded focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
                   >
                     <RefreshCw size={16} aria-hidden="true" />
                   </button>
@@ -437,7 +437,7 @@ export function CloudProviderSettingsSheet({
                     type="button"
                     aria-label={t('cloud.providers.deleteAccount', { label: a.label || providerDisplayName(a.provider) })}
                     onClick={() => handleDelete(a.id)}
-                    className="p-2 text-red-400 hover:text-red-200 hover:bg-red-900/50 rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
+                    className="p-2 text-danger hover:text-danger hover:bg-danger-soft rounded focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
                   >
                     <Trash2 size={16} aria-hidden="true" />
                   </button>
@@ -445,31 +445,31 @@ export function CloudProviderSettingsSheet({
                 {/* 488a: Identitäts-Zusammenfassung (Cred-Provider) + in welchen
                     Ordnern dieser Anbieter genutzt wird. */}
                 {configSummary(a) ? (
-                  <div className="mt-1 ms-6 flex items-center gap-1.5 text-xs text-gray-500">
+                  <div className="mt-1 ms-6 flex items-center gap-1.5 text-xs text-fg-muted">
                     <HardDrive size={12} aria-hidden="true" />
                     <span className="truncate">{configSummary(a)}</span>
                   </div>
                 ) : null}
                 <div className="mt-1.5 ms-6 flex items-start gap-1.5 text-xs">
-                  <FolderClosed size={12} className="text-gray-500 mt-0.5 shrink-0" aria-hidden="true" />
+                  <FolderClosed size={12} className="text-fg-muted mt-0.5 shrink-0" aria-hidden="true" />
                   {a.folders && a.folders.length > 0 ? (
                     <span className="flex flex-wrap gap-1">
                       <span className="sr-only">{t('cloud.providers.usedInFolders')}</span>
                       {a.folders.map((f) => (
-                        <span key={f.folder_id} className="bg-gray-800 border border-gray-700 text-gray-300 rounded px-1.5 py-0.5 max-w-full break-all">
+                        <span key={f.folder_id} className="bg-surface border border-line text-fg-muted rounded px-1.5 py-0.5 max-w-full break-all">
                           {f.name || t('cloud.providers.unnamedFolder')}
                         </span>
                       ))}
                     </span>
                   ) : (
-                    <span className="text-gray-400">{t('cloud.providers.notAssigned')}</span>
+                    <span className="text-fg-muted">{t('cloud.providers.notAssigned')}</span>
                   )}
                 </div>
                 {/* 488d: Speicherplatz — „X von Y belegt" (Y = Kontingent, X =
                     Summe der Aregoland-Dateien dieses Anbieters). */}
                 <div className="mt-1.5 ms-6">
                   {editingQuota?.id === a.id ? (
-                    <div className="space-y-2 bg-gray-950/60 border border-gray-700 rounded-lg p-2">
+                    <div className="space-y-2 bg-background border border-line rounded-lg p-2">
                       <CapacityInput
                         value={editingQuota.num}
                         unit={editingQuota.unit}
@@ -480,14 +480,14 @@ export function CloudProviderSettingsSheet({
                         <button
                           type="button"
                           onClick={() => setEditingQuota(null)}
-                          className="px-3 py-1.5 text-gray-300 hover:text-white hover:bg-white/10 rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+                          className="px-3 py-1.5 text-fg-muted hover:text-fg hover:bg-fg/10 rounded focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
                         >
                           {t('common.cancel')}
                         </button>
                         <button
                           type="button"
                           onClick={handleSaveQuota}
-                          className="px-3 py-1.5 bg-teal-600 hover:bg-teal-500 text-white rounded font-medium focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px] flex items-center gap-1.5"
+                          className="px-3 py-1.5 bg-icon-teal-solid hover:bg-icon-teal-solid text-white rounded font-medium focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px] flex items-center gap-1.5"
                         >
                           <Check size={14} aria-hidden="true" />
                           <span>{t('cloud.providers.setup.save')}</span>
@@ -495,8 +495,8 @@ export function CloudProviderSettingsSheet({
                       </div>
                     </div>
                   ) : (
-                    <div className="flex items-center gap-1.5 text-xs text-gray-400">
-                      <HardDrive size={12} className="text-gray-500 shrink-0" aria-hidden="true" />
+                    <div className="flex items-center gap-1.5 text-xs text-fg-muted">
+                      <HardDrive size={12} className="text-fg-muted shrink-0" aria-hidden="true" />
                       <span className="flex-1 min-w-0">
                         {(a.quota_bytes && a.quota_bytes > 0)
                           ? t('cloud.providers.storageUsedOf', {
@@ -509,7 +509,7 @@ export function CloudProviderSettingsSheet({
                         type="button"
                         aria-label={t('cloud.providers.editCapacity', { label: a.label || providerDisplayName(a.provider) })}
                         onClick={() => openQuotaEditor(a)}
-                        className="p-2 text-gray-400 hover:text-white hover:bg-white/10 rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
+                        className="p-2 text-fg-muted hover:text-fg hover:bg-fg/10 rounded focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
                       >
                         <Pencil size={14} aria-hidden="true" />
                       </button>
@@ -517,10 +517,10 @@ export function CloudProviderSettingsSheet({
                   )}
                   {(a.quota_bytes && a.quota_bytes > 0 && editingQuota?.id !== a.id) ? (() => {
                     const pct = Math.min(100, Math.round(((a.used_bytes || 0) / a.quota_bytes) * 100));
-                    const barColor = pct >= 95 ? 'bg-red-500' : pct >= 80 ? 'bg-amber-500' : 'bg-teal-500';
+                    const barColor = pct >= 95 ? 'bg-danger' : pct >= 80 ? 'bg-warning' : 'bg-icon-teal-solid';
                     return (
                       <div
-                        className="mt-1 h-1.5 w-full bg-gray-800 rounded-full overflow-hidden"
+                        className="mt-1 h-1.5 w-full bg-surface rounded-full overflow-hidden"
                         role="progressbar"
                         aria-valuenow={pct}
                         aria-valuemin={0}
@@ -540,7 +540,7 @@ export function CloudProviderSettingsSheet({
             <button
               type="button"
               onClick={() => setAddState({ kind: 'picking' })}
-              className="w-full mb-4 flex items-center justify-center gap-2 px-4 py-3 bg-gray-900 hover:bg-gray-700 border border-dashed border-gray-600 text-gray-300 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+              className="w-full mb-4 flex items-center justify-center gap-2 px-4 py-3 bg-background hover:bg-surface-2 border border-dashed border-line text-fg-muted rounded-lg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
             >
               <Plus size={16} aria-hidden="true" />
               <span>{t('cloud.providers.addProvider')}</span>
@@ -548,14 +548,14 @@ export function CloudProviderSettingsSheet({
           ) : null}
 
           {addState.kind === 'picking' ? (
-            <div className="bg-gray-900 border border-gray-700 rounded-lg p-3 mb-4">
-              <div className="text-sm text-gray-400 mb-2">{t('cloud.providers.pickProvider')}</div>
+            <div className="bg-background border border-line rounded-lg p-3 mb-4">
+              <div className="text-sm text-fg-muted mb-2">{t('cloud.providers.pickProvider')}</div>
               <div className="flex flex-col gap-2">
                 {gdriveReady ? (
                   <button
                     type="button"
                     onClick={() => handleStartGoogleDrive('Google Drive')}
-                    className="text-start px-3 py-3 bg-gray-800 hover:bg-gray-700 text-white rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px] flex items-center gap-2"
+                    className="text-start px-3 py-3 bg-surface hover:bg-surface-2 text-fg rounded focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px] flex items-center gap-2"
                   >
                     <ExternalLink size={16} aria-hidden="true" />
                     <span>Google Drive {accountsByProvider['google-drive']?.length ? `(${accountsByProvider['google-drive'].length})` : ''}</span>
@@ -564,7 +564,7 @@ export function CloudProviderSettingsSheet({
                 <button
                   type="button"
                   onClick={() => setAddState({ kind: 'nextcloud-form' })}
-                  className="text-start px-3 py-3 bg-gray-800 hover:bg-gray-700 text-white rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px] flex items-center gap-2"
+                  className="text-start px-3 py-3 bg-surface hover:bg-surface-2 text-fg rounded focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px] flex items-center gap-2"
                 >
                   <Cloud size={16} aria-hidden="true" />
                   <span>NextCloud {accountsByProvider.nextcloud?.length ? `(${accountsByProvider.nextcloud.length})` : ''}</span>
@@ -576,7 +576,7 @@ export function CloudProviderSettingsSheet({
                     key={prov}
                     type="button"
                     onClick={() => setAddState({ kind: 'cred-form', provider: prov })}
-                    className="text-start px-3 py-3 bg-gray-800 hover:bg-gray-700 text-white rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px] flex items-center gap-2"
+                    className="text-start px-3 py-3 bg-surface hover:bg-surface-2 text-fg rounded focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px] flex items-center gap-2"
                   >
                     <HardDrive size={16} aria-hidden="true" />
                     <span>{providerDisplayName(prov)} {accountsByProvider[prov]?.length ? `(${accountsByProvider[prov].length})` : ''}</span>
@@ -586,7 +586,7 @@ export function CloudProviderSettingsSheet({
               <button
                 type="button"
                 onClick={() => setAddState({ kind: 'idle' })}
-                className="mt-3 text-sm text-gray-400 hover:text-white focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none rounded px-2 py-1"
+                className="mt-3 text-sm text-fg-muted hover:text-fg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none rounded px-2 py-1"
               >
                 {t('common.cancel')}
               </button>
@@ -594,16 +594,16 @@ export function CloudProviderSettingsSheet({
           ) : null}
 
           {addState.kind === 'cred-form' ? (
-            <div className="bg-gray-900 border border-gray-700 rounded-lg p-3 mb-4 space-y-3">
-              <div className="text-sm text-gray-300">
+            <div className="bg-background border border-line rounded-lg p-3 mb-4 space-y-3">
+              <div className="text-sm text-fg-muted">
                 {t('cloud.providers.setup.title', { provider: providerDisplayName(addState.provider) })}
               </div>
               <CredProviderFields provider={addState.provider} local={credCfg} set={setCredField} />
               <CapacityInput value={credCapNum} unit={credCapUnit} onValue={setCredCapNum} onUnit={setCredCapUnit} />
-              <p className="text-xs text-gray-500">{t('cloud.providers.setup.encryptedHint')}</p>
+              <p className="text-xs text-fg-muted">{t('cloud.providers.setup.encryptedHint')}</p>
               {credTest ? (
                 <div role="status" aria-live="polite"
-                  className={`text-sm rounded-lg px-3 py-2 ${credTest.ok ? 'text-emerald-300 bg-emerald-950/40 border border-emerald-900' : 'text-red-300 bg-red-950/40 border border-red-900'}`}>
+                  className={`text-sm rounded-lg px-3 py-2 ${credTest.ok ? 'text-accent bg-accent-soft border border-accent/30' : 'text-danger bg-danger-soft border border-danger/30'}`}>
                   {credTest.ok
                     ? t('cloud.providers.setup.testOk')
                     : (credTest.detail
@@ -617,7 +617,7 @@ export function CloudProviderSettingsSheet({
                     type="button"
                     onClick={handleTestCred}
                     disabled={!credConfigured || credBusy}
-                    className="px-3 py-2 bg-gray-800 hover:bg-gray-700 text-white rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none disabled:opacity-40 min-h-[44px]"
+                    className="px-3 py-2 bg-surface hover:bg-surface-2 text-fg rounded-lg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none disabled:opacity-40 min-h-[44px]"
                   >
                     {t('cloud.providers.setup.test')}
                   </button>
@@ -626,7 +626,7 @@ export function CloudProviderSettingsSheet({
                   type="button"
                   onClick={handleSubmitCred}
                   disabled={!credConfigured || credBusy}
-                  className="px-3 py-2 bg-teal-600 hover:bg-teal-500 disabled:opacity-40 text-white rounded-lg font-medium focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px] flex items-center gap-2"
+                  className="px-3 py-2 bg-icon-teal-solid hover:bg-icon-teal-solid disabled:opacity-40 text-white rounded-lg font-medium focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px] flex items-center gap-2"
                 >
                   {credBusy ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Check size={14} aria-hidden="true" />}
                   <span>{credBusy ? t('cloud.providers.saving') : t('cloud.providers.setup.save')}</span>
@@ -636,27 +636,27 @@ export function CloudProviderSettingsSheet({
           ) : null}
 
           {addState.kind === 'oauth-busy' ? (
-            <div className="bg-gray-900 border border-gray-700 rounded-lg p-3 mb-4 text-sm text-gray-300">
+            <div className="bg-background border border-line rounded-lg p-3 mb-4 text-sm text-fg-muted">
               <Loader2 size={16} className="inline animate-spin me-2" aria-hidden="true" />
               {t('cloud.providers.oauthRedirecting', { provider: providerDisplayName(addState.provider) })}
             </div>
           ) : null}
 
           {addState.kind === 'nextcloud-form' ? (
-            <div className="bg-gray-900 border border-gray-700 rounded-lg p-3 mb-4 space-y-2">
-              <div className="text-sm text-gray-300 mb-1">{t('cloud.providers.nextcloud.title')}</div>
-              <p className="text-xs text-gray-500 mb-2">{t('cloud.providers.nextcloud.hint')}</p>
-              <label className="block text-xs text-gray-400">
+            <div className="bg-background border border-line rounded-lg p-3 mb-4 space-y-2">
+              <div className="text-sm text-fg-muted mb-1">{t('cloud.providers.nextcloud.title')}</div>
+              <p className="text-xs text-fg-muted mb-2">{t('cloud.providers.nextcloud.hint')}</p>
+              <label className="block text-xs text-fg-muted">
                 {t('cloud.providers.nextcloud.labelField')}
                 <input
                   type="text"
                   value={ncLabel}
                   onChange={(e) => setNcLabel(e.target.value)}
                   placeholder="Privat"
-                  className="mt-1 w-full px-3 py-2 bg-gray-800 border border-gray-700 text-white rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none"
+                  className="mt-1 w-full px-3 py-2 bg-surface border border-line text-fg rounded focus-visible:ring-2 focus-visible:ring-accent focus:outline-none"
                 />
               </label>
-              <label className="block text-xs text-gray-400">
+              <label className="block text-xs text-fg-muted">
                 {t('cloud.providers.nextcloud.url')}
                 <input
                   type="url"
@@ -664,10 +664,10 @@ export function CloudProviderSettingsSheet({
                   value={ncUrl}
                   onChange={(e) => setNcUrl(e.target.value)}
                   placeholder="https://meine-nextcloud.de"
-                  className="mt-1 w-full px-3 py-2 bg-gray-800 border border-gray-700 text-white rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none"
+                  className="mt-1 w-full px-3 py-2 bg-surface border border-line text-fg rounded focus-visible:ring-2 focus-visible:ring-accent focus:outline-none"
                 />
               </label>
-              <label className="block text-xs text-gray-400">
+              <label className="block text-xs text-fg-muted">
                 {t('cloud.providers.nextcloud.username')}
                 <input
                   type="text"
@@ -675,17 +675,17 @@ export function CloudProviderSettingsSheet({
                   value={ncUser}
                   onChange={(e) => setNcUser(e.target.value)}
                   placeholder="ich"
-                  className="mt-1 w-full px-3 py-2 bg-gray-800 border border-gray-700 text-white rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none"
+                  className="mt-1 w-full px-3 py-2 bg-surface border border-line text-fg rounded focus-visible:ring-2 focus-visible:ring-accent focus:outline-none"
                 />
               </label>
-              <label className="block text-xs text-gray-400">
+              <label className="block text-xs text-fg-muted">
                 {t('cloud.providers.nextcloud.appPassword')}
                 <input
                   type="password"
                   required
                   value={ncPw}
                   onChange={(e) => setNcPw(e.target.value)}
-                  className="mt-1 w-full px-3 py-2 bg-gray-800 border border-gray-700 text-white rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none"
+                  className="mt-1 w-full px-3 py-2 bg-surface border border-line text-fg rounded focus-visible:ring-2 focus-visible:ring-accent focus:outline-none"
                 />
               </label>
               <CapacityInput value={ncCapNum} unit={ncCapUnit} onValue={setNcCapNum} onUnit={setNcCapUnit} />
@@ -693,7 +693,7 @@ export function CloudProviderSettingsSheet({
                 <button
                   type="button"
                   onClick={() => setAddState({ kind: 'idle' })}
-                  className="px-3 py-2 text-gray-300 hover:text-white hover:bg-white/10 rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+                  className="px-3 py-2 text-fg-muted hover:text-fg hover:bg-fg/10 rounded focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
                 >
                   {t('common.cancel')}
                 </button>
@@ -701,7 +701,7 @@ export function CloudProviderSettingsSheet({
                   type="button"
                   onClick={handleSubmitNextcloud}
                   disabled={!ncUrl.trim() || !ncUser.trim() || !ncPw || ncBusy}
-                  className="px-3 py-2 bg-teal-600 hover:bg-teal-500 disabled:opacity-40 text-white rounded font-medium focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px] flex items-center gap-2"
+                  className="px-3 py-2 bg-icon-teal-solid hover:bg-icon-teal-solid disabled:opacity-40 text-white rounded font-medium focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px] flex items-center gap-2"
                 >
                   {ncBusy ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Check size={14} aria-hidden="true" />}
                   <span>{ncBusy ? t('cloud.providers.saving') : t('cloud.providers.nextcloud.connect')}</span>
@@ -710,7 +710,7 @@ export function CloudProviderSettingsSheet({
             </div>
           ) : null}
 
-      <p className="text-xs text-gray-500">{t('cloud.providers.walletFooter')}</p>
+      <p className="text-xs text-fg-muted">{t('cloud.providers.walletFooter')}</p>
     </CenteredDialog>
   );
 }

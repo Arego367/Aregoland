@@ -1414,42 +1414,42 @@ export default function SpaceCloudTab({
       <>
         <DropdownMenu.Item
           onSelect={() => void handleDownload(file)}
-          className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
+          className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-surface-2"
         >
-          <Download size={16} aria-hidden="true" className="text-gray-400" />
+          <Download size={16} aria-hidden="true" className="text-fg-muted" />
           <span>{t('spaceCloud.download')}</span>
         </DropdownMenu.Item>
         {canWrite && (
           <DropdownMenu.Item
             onSelect={() => { setDeletableAfterTarget(file); setDeletableAfterValue(file.deletable_after ?? ''); }}
-            className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
+            className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-surface-2"
           >
-            <Clock size={16} aria-hidden="true" className="text-gray-400" />
+            <Clock size={16} aria-hidden="true" className="text-fg-muted" />
             <span>{t('spaceCloud.setDeletableAfter')}</span>
           </DropdownMenu.Item>
         )}
         {canWrite && (
           <DropdownMenu.Item
             onSelect={() => void openVersionsSheet(file)}
-            className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
+            className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-surface-2"
           >
-            <History size={16} aria-hidden="true" className="text-gray-400" />
+            <History size={16} aria-hidden="true" className="text-fg-muted" />
             <span>{t('cloud.versions.menu')}</span>
           </DropdownMenu.Item>
         )}
         {canWrite && (
           <DropdownMenu.Item
             onSelect={() => { setTagsTarget(file); setTagsError(null); }}
-            className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
+            className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-surface-2"
           >
-            <TagIcon size={16} aria-hidden="true" className="text-gray-400" />
+            <TagIcon size={16} aria-hidden="true" className="text-fg-muted" />
             <span>{t('cloud.tags.menu')}</span>
           </DropdownMenu.Item>
         )}
         {effectiveCanDelete && pendingId && (
           <DropdownMenu.Item
             onSelect={() => openDecideForFile(pendingId)}
-            className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-amber-900/60 text-amber-200"
+            className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-warning-soft text-warning"
           >
             <AlertTriangle size={16} aria-hidden="true" />
             <span>{t('spaceCloud.deleteRequestDecideTitle')}</span>
@@ -1457,10 +1457,10 @@ export default function SpaceCloudTab({
         )}
         {allowedDelete && (
           <>
-            <DropdownMenu.Separator className="my-1 h-px bg-gray-700" />
+            <DropdownMenu.Separator className="my-1 h-px bg-surface-2" />
             <DropdownMenu.Item
               onSelect={() => void handleDelete({ kind: 'file', id: file.id, name: file.name, createdBy: file.created_by_device_id })}
-              className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-red-900/60 text-red-300"
+              className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-danger-soft text-danger"
             >
               <Trash2 size={16} aria-hidden="true" />
               <span>{t('spaceCloud.delete')}</span>
@@ -1481,7 +1481,7 @@ export default function SpaceCloudTab({
         <DropdownMenu.Trigger asChild>
           <button
             aria-label={t('spaceCloud.entryMenu', { name: file.name })}
-            className="p-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
+            className="p-2 text-fg-muted hover:text-fg hover:bg-fg/10 rounded-full focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
           >
             <MoreVertical size={16} aria-hidden="true" />
           </button>
@@ -1490,7 +1490,7 @@ export default function SpaceCloudTab({
           <DropdownMenu.Content
             align="end"
             sideOffset={4}
-            className="z-50 min-w-[200px] bg-gray-800 border border-gray-700 rounded-xl shadow-xl py-1 text-sm"
+            className="z-50 min-w-[200px] bg-surface border border-line rounded-xl shadow-xl py-1 text-sm"
           >
             {fileMenuItems(file)}
           </DropdownMenu.Content>
@@ -1501,7 +1501,7 @@ export default function SpaceCloudTab({
 
   if (!canRead) {
     return (
-      <div className="flex flex-col items-center justify-center py-12 text-center space-y-3 text-gray-500">
+      <div className="flex flex-col items-center justify-center py-12 text-center space-y-3 text-fg-muted">
         <Cloud size={36} aria-hidden="true" className="opacity-40" />
         <p className="text-sm max-w-xs leading-relaxed">{t('spaceCloud.noAccess')}</p>
       </div>
@@ -1514,10 +1514,10 @@ export default function SpaceCloudTab({
         <nav aria-label={t('spaceCloud.breadcrumbAria')} className="flex items-center gap-1 min-w-0 overflow-x-auto">
           {crumbs.map((c, i) => (
             <div key={`${c.id ?? 'root'}-${i}`} className="flex items-center gap-1 shrink-0">
-              {i > 0 && <ChevronRight size={14} className="text-gray-600 rtl-mirror" aria-hidden="true" />}
+              {i > 0 && <ChevronRight size={14} className="text-fg-muted rtl-mirror" aria-hidden="true" />}
               <button
                 onClick={() => navigateToCrumb(i)}
-                className={`px-2 py-1 rounded text-xs transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none ${i === crumbs.length - 1 ? 'text-white font-semibold' : 'text-gray-400 hover:text-white hover:bg-white/10'}`}
+                className={`px-2 py-1 rounded text-xs transition-colors focus-visible:ring-2 focus-visible:ring-accent focus:outline-none ${i === crumbs.length - 1 ? 'text-fg font-semibold' : 'text-fg-muted hover:text-fg hover:bg-fg/10'}`}
                 aria-current={i === crumbs.length - 1 ? 'page' : undefined}
               >
                 {c.name}
@@ -1534,7 +1534,7 @@ export default function SpaceCloudTab({
               onClick={openDelegationDialog}
               aria-label={t('spaceCloud.delegation.menu')}
               title={t('spaceCloud.delegation.menu')}
-              className="p-2 rounded-full text-gray-300 hover:text-white hover:bg-white/10 transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
+              className="p-2 rounded-full text-fg-muted hover:text-fg hover:bg-fg/10 transition-colors focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
             >
               <ShieldCheck size={18} aria-hidden="true" />
             </button>
@@ -1547,7 +1547,7 @@ export default function SpaceCloudTab({
               onClick={() => setRoomRightsOpen(true)}
               aria-label={t('spaceCloud.roomRights.menu')}
               title={t('spaceCloud.roomRights.menu')}
-              className="p-2 rounded-full text-gray-300 hover:text-white hover:bg-white/10 transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
+              className="p-2 rounded-full text-fg-muted hover:text-fg hover:bg-fg/10 transition-colors focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
             >
               <FolderLock size={18} aria-hidden="true" />
             </button>
@@ -1558,13 +1558,13 @@ export default function SpaceCloudTab({
             onClick={() => setFilterDeletableReady((v) => !v)}
             aria-pressed={filterDeletableReady}
             aria-label={filterDeletableReady ? t('spaceCloud.filterDeletableReadyOff') : t('spaceCloud.filterDeletableReady')}
-            className={`p-2 rounded-full transition-all focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center ${filterDeletableReady ? 'text-amber-300 bg-amber-900/40' : 'text-gray-300 hover:text-white hover:bg-white/10'}`}
+            className={`p-2 rounded-full transition-all focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center ${filterDeletableReady ? 'text-warning bg-warning-soft' : 'text-fg-muted hover:text-fg hover:bg-fg/10'}`}
           >
             <Filter size={18} aria-hidden="true" />
           </button>
           {/* 1228a (Card 10.6): Anzeige-Modus pro Ordner. */}
           {currentParentId !== null && (
-            <div role="group" aria-label={t('cloud.gallery.modePickerAria')} className="flex items-center bg-gray-800 rounded-full p-0.5">
+            <div role="group" aria-label={t('cloud.gallery.modePickerAria')} className="flex items-center bg-surface rounded-full p-0.5">
               <SpaceModeButton
                 active={folderMode === 'list'}
                 onClick={() => handlePickMode('list')}
@@ -1590,7 +1590,7 @@ export default function SpaceCloudTab({
               <DropdownMenu.Trigger asChild>
                 <button
                   aria-label={t('spaceCloud.newEntry')}
-                  className="p-2 text-white bg-teal-600 hover:bg-teal-500 disabled:opacity-40 rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
+                  className="p-2 text-white bg-icon-teal-solid hover:bg-icon-teal-solid disabled:opacity-40 rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
                 >
                   <Plus size={18} aria-hidden="true" />
                 </button>
@@ -1599,21 +1599,21 @@ export default function SpaceCloudTab({
                 <DropdownMenu.Content
                   align="end"
                   sideOffset={8}
-                  className="z-50 min-w-[220px] bg-gray-800 border border-gray-700 rounded-xl shadow-xl py-1 text-sm"
+                  className="z-50 min-w-[220px] bg-surface border border-line rounded-xl shadow-xl py-1 text-sm"
                 >
                   <DropdownMenu.Item
                     onSelect={() => { setCreateName(''); setCreateDialogOpen(true); }}
-                    className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
+                    className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-surface-2"
                   >
-                    <FolderPlus size={18} aria-hidden="true" className="text-teal-400" />
+                    <FolderPlus size={18} aria-hidden="true" className="text-icon-teal" />
                     <span>{t('spaceCloud.newFolder')}</span>
                   </DropdownMenu.Item>
                   <DropdownMenu.Item
                     onSelect={handleUploadClick}
                     disabled={!currentParentId}
-                    className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700 data-[disabled]:opacity-40 data-[disabled]:cursor-not-allowed"
+                    className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-surface-2 data-[disabled]:opacity-40 data-[disabled]:cursor-not-allowed"
                   >
-                    <Upload size={18} aria-hidden="true" className="text-teal-400" />
+                    <Upload size={18} aria-hidden="true" className="text-icon-teal" />
                     <span>{t('spaceCloud.uploadFile')}</span>
                   </DropdownMenu.Item>
                   {/* 1226b: Cross-Owner-Upload (Adressat-Picker → Datei-Auswahl). */}
@@ -1621,9 +1621,9 @@ export default function SpaceCloudTab({
                     <DropdownMenu.Item
                       onSelect={handleSendToMemberClick}
                       disabled={!currentParentId}
-                      className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700 data-[disabled]:opacity-40 data-[disabled]:cursor-not-allowed"
+                      className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-surface-2 data-[disabled]:opacity-40 data-[disabled]:cursor-not-allowed"
                     >
-                      <Send size={18} aria-hidden="true" className="text-teal-400" />
+                      <Send size={18} aria-hidden="true" className="text-icon-teal" />
                       <span>{t('spaceCloud.sendToMember')}</span>
                     </DropdownMenu.Item>
                   )}
@@ -1644,22 +1644,22 @@ export default function SpaceCloudTab({
 
       {/* 1253b (Card 10.18): Tag-Filter — nur in Unter-Ordnern sichtbar. */}
       {currentParentId !== null && !showTrash && (
-        <div className="px-3 py-2 border-b border-gray-800 flex items-center gap-2">
-          <Search size={14} aria-hidden="true" className="text-gray-400 shrink-0" />
+        <div className="px-3 py-2 border-b border-line flex items-center gap-2">
+          <Search size={14} aria-hidden="true" className="text-fg-muted shrink-0" />
           <input
             type="search"
             value={tagFilter}
             onChange={(e) => setTagFilter(e.target.value)}
             placeholder={t('cloud.tags.filterPlaceholder')}
             aria-label={t('cloud.tags.filterAria') as string}
-            className="flex-1 bg-transparent text-sm text-white placeholder:text-gray-500 outline-none min-h-[32px]"
+            className="flex-1 bg-transparent text-sm text-fg placeholder:text-fg-muted outline-none min-h-[32px]"
           />
           {tagFilter && (
             <button
               type="button"
               onClick={() => setTagFilter('')}
               aria-label={t('cloud.tags.filterClear') as string}
-              className="text-gray-400 hover:text-white p-1 rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-w-[32px] min-h-[32px] flex items-center justify-center"
+              className="text-fg-muted hover:text-fg p-1 rounded focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-w-[32px] min-h-[32px] flex items-center justify-center"
             >
               <X size={14} aria-hidden="true" />
             </button>
@@ -1676,7 +1676,7 @@ export default function SpaceCloudTab({
               type="button"
               onClick={() => setShowTrash(false)}
               aria-label={t('common.back')}
-              className="flex items-center gap-2 px-3 py-2 text-sm text-gray-200 hover:bg-white/10 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+              className="flex items-center gap-2 px-3 py-2 text-sm text-fg-muted hover:bg-fg/10 rounded-lg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
             >
               <ArrowLeft className="rtl-mirror" size={16} aria-hidden="true" />
               <span>{spaceName}</span>
@@ -1686,7 +1686,7 @@ export default function SpaceCloudTab({
                 type="button"
                 onClick={() => void handleSpaceEmptyTrash()}
                 disabled={busy === 'empty-trash' || trashFiles.length === 0}
-                className="flex items-center gap-2 px-3 py-2 text-sm text-red-200 bg-red-900/40 hover:bg-red-900/60 disabled:opacity-40 rounded-lg focus-visible:ring-2 focus-visible:ring-red-500 focus:outline-none min-h-[44px]"
+                className="flex items-center gap-2 px-3 py-2 text-sm text-danger bg-danger-soft hover:bg-danger-soft disabled:opacity-40 rounded-lg focus-visible:ring-2 focus-visible:ring-danger focus:outline-none min-h-[44px]"
               >
                 <Trash2 size={14} aria-hidden="true" />
                 <span>{t('spaceCloud.trash.emptyAll')}</span>
@@ -1694,47 +1694,47 @@ export default function SpaceCloudTab({
             )}
           </div>
           <div className="mb-3 px-1">
-            <h2 className="text-base font-semibold text-white flex items-center gap-2">
-              <Trash2 size={16} className="text-gray-300" aria-hidden="true" />
+            <h2 className="text-base font-semibold text-fg flex items-center gap-2">
+              <Trash2 size={16} className="text-fg-muted" aria-hidden="true" />
               {t('spaceCloud.trash.title')}
             </h2>
-            <p className="text-xs text-gray-400 mt-1">{t('spaceCloud.trash.intro')}</p>
+            <p className="text-xs text-fg-muted mt-1">{t('spaceCloud.trash.intro')}</p>
           </div>
           {!effectiveCanDelete && (
-            <p className="text-xs text-gray-400 px-1 py-2">{t('spaceCloud.trash.noAccess')}</p>
+            <p className="text-xs text-fg-muted px-1 py-2">{t('spaceCloud.trash.noAccess')}</p>
           )}
           {trashError && (
-            <div role="alert" className="mb-3 p-3 bg-amber-900/40 border border-amber-700 rounded-lg text-amber-100 text-xs flex items-start justify-between gap-2">
+            <div role="alert" className="mb-3 p-3 bg-warning-soft border border-warning/30 rounded-lg text-warning text-xs flex items-start justify-between gap-2">
               <span>{trashError}</span>
               <button
                 onClick={() => setTrashError(null)}
                 aria-label={t('common.close')}
-                className="p-1 -m-1 hover:bg-white/10 rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none"
+                className="p-1 -m-1 hover:bg-fg/10 rounded focus-visible:ring-2 focus-visible:ring-accent focus:outline-none"
               >
                 <X size={14} aria-hidden="true" />
               </button>
             </div>
           )}
           {trashLoading && (
-            <div className="flex items-center justify-center py-6 gap-2 text-gray-400 text-sm">
+            <div className="flex items-center justify-center py-6 gap-2 text-fg-muted text-sm">
               <Loader2 size={16} className="animate-spin" aria-hidden="true" />
               <span>{t('spaceCloud.trash.loading')}</span>
             </div>
           )}
           {!trashLoading && trashFiles.length === 0 && (
-            <p className="text-center text-gray-400 py-6 text-sm">{t('spaceCloud.trash.empty')}</p>
+            <p className="text-center text-fg-muted py-6 text-sm">{t('spaceCloud.trash.empty')}</p>
           )}
           {!trashLoading && trashFiles.length > 0 && (
             <ul aria-label={t('spaceCloud.trash.listAria')} className="space-y-1">
               {trashFiles.map((file) => (
                 <li
                   key={`trash-${file.id}`}
-                  className="flex items-center gap-3 p-3 rounded-lg bg-gray-800/60 hover:bg-gray-800 min-h-[56px]"
+                  className="flex items-center gap-3 p-3 rounded-lg bg-surface hover:bg-surface min-h-[56px]"
                 >
-                  <FileText size={20} className="text-gray-400 shrink-0" aria-hidden="true" />
+                  <FileText size={20} className="text-fg-muted shrink-0" aria-hidden="true" />
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-white text-sm">{file.name}</div>
-                    <div className="text-xs text-gray-500 space-y-0.5">
+                    <div className="truncate text-fg text-sm">{file.name}</div>
+                    <div className="text-xs text-fg-muted space-y-0.5">
                       <div>
                         {formatBytes(displayPlaintextSize(file))} · {file.mime_type || 'application/octet-stream'}
                       </div>
@@ -1753,7 +1753,7 @@ export default function SpaceCloudTab({
                       onClick={() => void handleSpaceRestore(file)}
                       disabled={busy === `restore-${file.id}`}
                       aria-label={t('spaceCloud.trash.restoreAria', { name: file.name })}
-                      className="flex items-center gap-2 px-3 py-2 text-xs text-teal-200 bg-teal-900/40 hover:bg-teal-900/60 disabled:opacity-40 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px] min-w-[44px]"
+                      className="flex items-center gap-2 px-3 py-2 text-xs text-icon-teal bg-icon-teal-soft hover:bg-icon-teal-soft disabled:opacity-40 rounded-lg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px] min-w-[44px]"
                     >
                       <Undo2 size={14} aria-hidden="true" />
                       <span className="hidden sm:inline">{t('spaceCloud.trash.restore')}</span>
@@ -1765,7 +1765,7 @@ export default function SpaceCloudTab({
                       onClick={() => void handleSpacePurge(file)}
                       disabled={busy === `purge-${file.id}`}
                       aria-label={t('spaceCloud.trash.purgeAria', { name: file.name })}
-                      className="flex items-center gap-2 px-3 py-2 text-xs text-red-200 bg-red-900/40 hover:bg-red-900/60 disabled:opacity-40 rounded-lg focus-visible:ring-2 focus-visible:ring-red-500 focus:outline-none min-h-[44px] min-w-[44px]"
+                      className="flex items-center gap-2 px-3 py-2 text-xs text-danger bg-danger-soft hover:bg-danger-soft disabled:opacity-40 rounded-lg focus-visible:ring-2 focus-visible:ring-danger focus:outline-none min-h-[44px] min-w-[44px]"
                     >
                       <Trash2 size={14} aria-hidden="true" />
                       <span className="hidden sm:inline">{t('spaceCloud.trash.purge')}</span>
@@ -1779,26 +1779,26 @@ export default function SpaceCloudTab({
       )}
 
       {!showTrash && loading && (
-        <div className="flex items-center justify-center py-6 gap-2 text-gray-400 text-sm">
+        <div className="flex items-center justify-center py-6 gap-2 text-fg-muted text-sm">
           <Loader2 size={16} className="animate-spin" aria-hidden="true" />
           <span>{t('spaceCloud.loading')}</span>
         </div>
       )}
 
       {!showTrash && busy && (
-        <div className="flex items-center justify-center py-2 gap-2 text-teal-300 text-xs">
+        <div className="flex items-center justify-center py-2 gap-2 text-icon-teal text-xs">
           <Loader2 size={14} className="animate-spin" aria-hidden="true" />
           <span>{busy === 'upload' ? t('spaceCloud.uploading') : busy.startsWith('download-') ? t('spaceCloud.downloading') : t('spaceCloud.working')}</span>
         </div>
       )}
 
       {!showTrash && error && (
-        <div role="alert" className="p-3 bg-red-900/40 border border-red-700 rounded-lg text-red-200 text-xs flex items-start justify-between gap-2">
+        <div role="alert" className="p-3 bg-danger-soft border border-danger/30 rounded-lg text-danger text-xs flex items-start justify-between gap-2">
           <span>{error}</span>
           <button
             onClick={() => setError(null)}
             aria-label={t('common.close')}
-            className="p-1 -m-1 hover:bg-white/10 rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none"
+            className="p-1 -m-1 hover:bg-fg/10 rounded focus-visible:ring-2 focus-visible:ring-accent focus:outline-none"
           >
             <X size={14} aria-hidden="true" />
           </button>
@@ -1806,12 +1806,12 @@ export default function SpaceCloudTab({
       )}
 
       {!showTrash && crossOwnerNotice && (
-        <div role="status" className="p-3 bg-teal-900/40 border border-teal-700 rounded-lg text-teal-100 text-xs flex items-start justify-between gap-2">
+        <div role="status" className="p-3 bg-icon-teal-soft border border-icon-teal/30 rounded-lg text-icon-teal text-xs flex items-start justify-between gap-2">
           <span>{crossOwnerNotice}</span>
           <button
             onClick={() => setCrossOwnerNotice(null)}
             aria-label={t('common.close')}
-            className="p-1 -m-1 hover:bg-white/10 rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none"
+            className="p-1 -m-1 hover:bg-fg/10 rounded focus-visible:ring-2 focus-visible:ring-accent focus:outline-none"
           >
             <X size={14} aria-hidden="true" />
           </button>
@@ -1820,17 +1820,17 @@ export default function SpaceCloudTab({
 
       {!showTrash && !loading && entries.length === 0 && !filterDeletableReady && (
         <div className="flex flex-col items-center justify-center py-10 text-center space-y-3">
-          <div className="w-16 h-16 bg-gray-800 rounded-full flex items-center justify-center text-teal-500">
+          <div className="w-16 h-16 bg-surface rounded-full flex items-center justify-center text-icon-teal">
             <Cloud size={32} aria-hidden="true" />
           </div>
-          <h3 className="text-sm font-semibold text-white">{t('spaceCloud.emptyTitle')}</h3>
-          <p className="text-gray-400 max-w-xs text-xs leading-relaxed">{t(canWrite ? 'spaceCloud.emptyHintWrite' : 'spaceCloud.emptyHintRead')}</p>
+          <h3 className="text-sm font-semibold text-fg">{t('spaceCloud.emptyTitle')}</h3>
+          <p className="text-fg-muted max-w-xs text-xs leading-relaxed">{t(canWrite ? 'spaceCloud.emptyHintWrite' : 'spaceCloud.emptyHintRead')}</p>
           {currentParentId === null && effectiveCanDelete && (
             <button
               type="button"
               onClick={() => setShowTrash(true)}
               aria-label={t('spaceCloud.trash.openAria')}
-              className="flex items-center gap-2 px-3 py-2 text-xs text-gray-200 bg-gray-800 hover:bg-gray-700 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+              className="flex items-center gap-2 px-3 py-2 text-xs text-fg-muted bg-surface hover:bg-surface-2 rounded-lg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
             >
               <Trash2 size={14} aria-hidden="true" />
               <span>{t('spaceCloud.trash.title')}</span>
@@ -1840,7 +1840,7 @@ export default function SpaceCloudTab({
       )}
       {/* 1226b: Filter aktiv aber keine Treffer — eigene Erklärung. */}
       {!showTrash && !loading && filterDeletableReady && entries.length === 0 && hasFilesInFolder && (
-        <p className="text-xs text-gray-400 px-1 py-2">{t('spaceCloud.filterDeletableReadyEmpty')}</p>
+        <p className="text-xs text-fg-muted px-1 py-2">{t('spaceCloud.filterDeletableReadyEmpty')}</p>
       )}
 
       {/* 1228a (Card 10.6): Galerie- oder Video-Galerie-Modus für die Haus-
@@ -1857,9 +1857,9 @@ export default function SpaceCloudTab({
                     type="button"
                     onClick={() => openFolder(f)}
                     aria-label={t('spaceCloud.openFolder', { name: f.name })}
-                    className="flex items-center gap-2 px-3 py-2 bg-gray-800 hover:bg-gray-700 rounded-lg text-xs text-white min-h-[44px] focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none"
+                    className="flex items-center gap-2 px-3 py-2 bg-surface hover:bg-surface-2 rounded-lg text-xs text-fg min-h-[44px] focus-visible:ring-2 focus-visible:ring-accent focus:outline-none"
                   >
-                    <Folder size={14} className="text-teal-400" aria-hidden="true" />
+                    <Folder size={14} className="text-icon-teal" aria-hidden="true" />
                     <span className="truncate max-w-[140px]">{f.name}</span>
                   </button>
                 </li>
@@ -1907,21 +1907,21 @@ export default function SpaceCloudTab({
           role="listbox"
           aria-label={t('spaceCloud.entriesAria')}
           onKeyDown={handleListKeyDown}
-          className="space-y-1 focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none rounded"
+          className="space-y-1 focus-visible:ring-2 focus-visible:ring-accent focus:outline-none rounded"
         >
           {currentParentId === null && effectiveCanDelete && (
-            <li className="flex items-center gap-3 p-3 rounded-lg transition-colors min-h-[56px] hover:bg-gray-800/60">
+            <li className="flex items-center gap-3 p-3 rounded-lg transition-colors min-h-[56px] hover:bg-surface">
               <button
                 type="button"
                 onClick={() => setShowTrash(true)}
                 aria-label={t('spaceCloud.trash.openAria')}
-                className="flex items-center gap-3 flex-1 min-w-0 text-start focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none rounded -m-1 p-1"
+                className="flex items-center gap-3 flex-1 min-w-0 text-start focus-visible:ring-2 focus-visible:ring-accent focus:outline-none rounded -m-1 p-1"
               >
-                <Trash2 size={20} className="text-gray-300 shrink-0" aria-hidden="true" />
+                <Trash2 size={20} className="text-fg-muted shrink-0" aria-hidden="true" />
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-white text-sm">{t('spaceCloud.trash.title')}</div>
+                  <div className="truncate text-fg text-sm">{t('spaceCloud.trash.title')}</div>
                 </div>
-                <ChevronRight size={16} className="text-gray-500 shrink-0 rtl-mirror" aria-hidden="true" />
+                <ChevronRight size={16} className="text-fg-muted shrink-0 rtl-mirror" aria-hidden="true" />
               </button>
             </li>
           )}
@@ -1932,7 +1932,7 @@ export default function SpaceCloudTab({
                 key={`${entry.kind}-${entry.id}`}
                 role="option"
                 aria-selected={i === focusIndex}
-                className={`flex items-center gap-3 p-3 rounded-lg transition-colors min-h-[56px] ${i === focusIndex ? 'bg-gray-800' : 'hover:bg-gray-800/60'}`}
+                className={`flex items-center gap-3 p-3 rounded-lg transition-colors min-h-[56px] ${i === focusIndex ? 'bg-surface' : 'hover:bg-surface'}`}
               >
                 <button
                   onClick={() => {
@@ -1945,28 +1945,28 @@ export default function SpaceCloudTab({
                       if (file) void handleDownload(file);
                     }
                   }}
-                  className="flex items-center gap-3 flex-1 min-w-0 text-start focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none rounded -m-1 p-1"
+                  className="flex items-center gap-3 flex-1 min-w-0 text-start focus-visible:ring-2 focus-visible:ring-accent focus:outline-none rounded -m-1 p-1"
                   aria-label={entry.kind === 'folder' ? t('spaceCloud.openFolder', { name: entry.name }) : t('spaceCloud.downloadFile', { name: entry.name })}
                 >
                   {entry.kind === 'folder' ? (
-                    <Folder size={20} className="text-teal-400 shrink-0" aria-hidden="true" />
+                    <Folder size={20} className="text-icon-teal shrink-0" aria-hidden="true" />
                   ) : (
-                    <FileText size={20} className="text-gray-400 shrink-0" aria-hidden="true" />
+                    <FileText size={20} className="text-fg-muted shrink-0" aria-hidden="true" />
                   )}
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-white text-sm flex items-center gap-2">
+                    <div className="truncate text-fg text-sm flex items-center gap-2">
                       <span className="truncate">{entry.name}</span>
                       {/* 418h: Schloss-Marker bei eingeschränkt freigegebenem Ordner. */}
                       {entry.kind === 'folder' && restrictedFolderIds.has(entry.id) && (
                         <Lock
                           size={13}
-                          className="text-amber-400 shrink-0"
+                          className="text-warning shrink-0"
                           aria-label={t('spaceCloud.share.restrictedMarker')}
                         />
                       )}
                     </div>
                     {entry.kind === 'file' && (
-                      <div className="text-[11px] text-gray-500 space-y-0.5">
+                      <div className="text-[11px] text-fg-muted space-y-0.5">
                         <div>{formatBytes(entry.size ?? 0)} · {entry.mime || 'application/octet-stream'}</div>
                         {/* 1226b: Erstellungs-Datum als Standard-Info-Zeile. */}
                         {entry.createdAt && (
@@ -1974,7 +1974,7 @@ export default function SpaceCloudTab({
                         )}
                         {/* Cross-Owner-Audit — an wen ausgeliefert. */}
                         {entry.recipientDeviceId && (
-                          <div className="text-teal-400">
+                          <div className="text-icon-teal">
                             {t('spaceCloud.deliveredTo', {
                               name: spaceMembers.find((m) => m.deviceId === entry.recipientDeviceId)?.displayName
                                 || entry.recipientDeviceId,
@@ -1984,7 +1984,7 @@ export default function SpaceCloudTab({
                         )}
                         {/* Lösch-Kennzeichen. */}
                         {entry.deletableAfter && (
-                          <div className={isDeletableNow(entry.deletableAfter) ? 'text-amber-400' : 'text-gray-400'}>
+                          <div className={isDeletableNow(entry.deletableAfter) ? 'text-warning' : 'text-fg-muted'}>
                             {isDeletableNow(entry.deletableAfter)
                               ? t('spaceCloud.deletableAfterReady')
                               : t('spaceCloud.deletableAfter', { date: formatDateDe(entry.deletableAfter) })}
@@ -1995,7 +1995,7 @@ export default function SpaceCloudTab({
                           <button
                             type="button"
                             onClick={(e) => { e.stopPropagation(); openDecideForFile(entry.pendingDeleteRequestId!); }}
-                            className="inline-flex items-center gap-1 text-amber-300 hover:text-amber-200 focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none rounded"
+                            className="inline-flex items-center gap-1 text-warning hover:text-warning focus-visible:ring-2 focus-visible:ring-accent focus:outline-none rounded"
                           >
                             <AlertTriangle size={12} aria-hidden="true" />
                             <span>{t('spaceCloud.deleteRequestMarker')}</span>
@@ -2010,7 +2010,7 @@ export default function SpaceCloudTab({
                             {entry.tags.map((tag) => (
                               <span
                                 key={tag}
-                                className="inline-flex items-center gap-1 rounded-full bg-teal-500/10 px-2 py-0.5 text-[11px] text-teal-200 border border-teal-500/20"
+                                className="inline-flex items-center gap-1 rounded-full bg-icon-teal-soft px-2 py-0.5 text-[11px] text-icon-teal border border-icon-teal/30"
                               >
                                 <TagIcon size={10} aria-hidden="true" />
                                 {tag}
@@ -2027,7 +2027,7 @@ export default function SpaceCloudTab({
                     <DropdownMenu.Trigger asChild>
                       <button
                         aria-label={t('spaceCloud.entryMenu', { name: entry.name })}
-                        className="p-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
+                        className="p-2 text-fg-muted hover:text-fg hover:bg-fg/10 rounded-full focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
                       >
                         <MoreVertical size={16} aria-hidden="true" />
                       </button>
@@ -2036,23 +2036,23 @@ export default function SpaceCloudTab({
                       <DropdownMenu.Content
                         align="end"
                         sideOffset={4}
-                        className="z-50 min-w-[200px] bg-gray-800 border border-gray-700 rounded-xl shadow-xl py-1 text-sm"
+                        className="z-50 min-w-[200px] bg-surface border border-line rounded-xl shadow-xl py-1 text-sm"
                       >
                         {entry.kind === 'folder' && canWrite && (
                           <DropdownMenu.Item
                             onSelect={() => { setRenameTarget({ kind: 'folder', id: entry.id, name: entry.name }); setRenameName(entry.name); }}
-                            className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
+                            className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-surface-2"
                           >
-                            <Pencil size={16} aria-hidden="true" className="text-gray-400" />
+                            <Pencil size={16} aria-hidden="true" className="text-fg-muted" />
                             <span>{t('spaceCloud.rename')}</span>
                           </DropdownMenu.Item>
                         )}
                         {entry.kind === 'folder' && canWrite && (
                           <DropdownMenu.Item
                             onSelect={() => setMoveTarget({ kind: 'folder', id: entry.id, name: entry.name })}
-                            className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
+                            className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-surface-2"
                           >
-                            <FolderInput size={16} aria-hidden="true" className="text-gray-400" />
+                            <FolderInput size={16} aria-hidden="true" className="text-fg-muted" />
                             <span>{t('spaceCloud.move')}</span>
                           </DropdownMenu.Item>
                         )}
@@ -2061,9 +2061,9 @@ export default function SpaceCloudTab({
                         {entry.kind === 'folder' && canWrite && currentParentId === null && (
                           <DropdownMenu.Item
                             onSelect={() => void openChainSheet(entry.id, entry.name)}
-                            className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
+                            className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-surface-2"
                           >
-                            <Cloud size={16} aria-hidden="true" className="text-gray-400" />
+                            <Cloud size={16} aria-hidden="true" className="text-fg-muted" />
                             <span>{t('cloud.providers.menuLabel')}</span>
                           </DropdownMenu.Item>
                         )}
@@ -2073,9 +2073,9 @@ export default function SpaceCloudTab({
                         {entry.kind === 'folder' && canDelete && (
                           <DropdownMenu.Item
                             onSelect={() => openShareDialog(entry.id, entry.name)}
-                            className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-gray-700"
+                            className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-surface-2"
                           >
-                            <KeyRound size={16} aria-hidden="true" className="text-gray-400" />
+                            <KeyRound size={16} aria-hidden="true" className="text-fg-muted" />
                             <span>{t('spaceCloud.share.menu')}</span>
                           </DropdownMenu.Item>
                         )}
@@ -2089,10 +2089,10 @@ export default function SpaceCloudTab({
                         {/* Ordner-Löschen (Datei-Variante steckt in fileMenuItems). */}
                         {entry.kind === 'folder' && allowedDelete && (
                           <>
-                            <DropdownMenu.Separator className="my-1 h-px bg-gray-700" />
+                            <DropdownMenu.Separator className="my-1 h-px bg-surface-2" />
                             <DropdownMenu.Item
                               onSelect={() => void handleDelete(entry)}
-                              className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-red-900/60 text-red-300"
+                              className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-danger-soft text-danger"
                             >
                               <Trash2 size={16} aria-hidden="true" />
                               <span>{t('spaceCloud.delete')}</span>
@@ -2111,7 +2111,7 @@ export default function SpaceCloudTab({
 
       {/* Ordner-Anlegen-Dialog */}
       <CenteredDialog open={createDialogOpen} onClose={() => setCreateDialogOpen(false)}>
-            <DialogTitle className="text-lg font-bold text-white mb-3">{t('spaceCloud.newFolder')}</DialogTitle>
+            <DialogTitle className="text-lg font-bold text-fg mb-3">{t('spaceCloud.newFolder')}</DialogTitle>
             <DialogDescription className="sr-only">{t('spaceCloud.newFolderDesc')}</DialogDescription>
             <input
               type="text"
@@ -2121,18 +2121,18 @@ export default function SpaceCloudTab({
               placeholder={t('spaceCloud.folderNamePlaceholder')}
               autoFocus
               aria-label={t('spaceCloud.folderNameAria')}
-              className="w-full px-4 py-3 bg-gray-900 border border-gray-700 rounded-lg text-white focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+              className="w-full px-4 py-3 bg-background border border-line rounded-lg text-fg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
             />
             <div className="flex justify-end gap-2 mt-4">
               <DialogClose asChild>
-                <button className="px-4 py-2 text-gray-300 hover:text-white hover:bg-white/10 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]">
+                <button className="px-4 py-2 text-fg-muted hover:text-fg hover:bg-fg/10 rounded-lg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]">
                   {t('common.cancel')}
                 </button>
               </DialogClose>
               <button
                 onClick={() => void handleCreateFolder()}
                 disabled={!createName.trim() || busy === 'create'}
-                className="px-4 py-2 bg-teal-600 hover:bg-teal-500 disabled:opacity-40 text-white rounded-lg font-medium focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+                className="px-4 py-2 bg-icon-teal-solid hover:bg-icon-teal-solid disabled:opacity-40 text-white rounded-lg font-medium focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
               >
                 {t('spaceCloud.create')}
               </button>
@@ -2141,7 +2141,7 @@ export default function SpaceCloudTab({
 
       {/* Umbenennen-Dialog */}
       <CenteredDialog open={renameTarget != null} onClose={() => setRenameTarget(null)}>
-            <DialogTitle className="text-lg font-bold text-white mb-3">{t('spaceCloud.rename')}</DialogTitle>
+            <DialogTitle className="text-lg font-bold text-fg mb-3">{t('spaceCloud.rename')}</DialogTitle>
             <DialogDescription className="sr-only">{t('spaceCloud.renameDesc')}</DialogDescription>
             <input
               type="text"
@@ -2150,18 +2150,18 @@ export default function SpaceCloudTab({
               onKeyDown={(e) => { if (e.key === 'Enter' && renameName.trim()) void handleRename(); }}
               autoFocus
               aria-label={t('spaceCloud.folderNameAria')}
-              className="w-full px-4 py-3 bg-gray-900 border border-gray-700 rounded-lg text-white focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+              className="w-full px-4 py-3 bg-background border border-line rounded-lg text-fg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
             />
             <div className="flex justify-end gap-2 mt-4">
               <DialogClose asChild>
-                <button className="px-4 py-2 text-gray-300 hover:text-white hover:bg-white/10 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]">
+                <button className="px-4 py-2 text-fg-muted hover:text-fg hover:bg-fg/10 rounded-lg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]">
                   {t('common.cancel')}
                 </button>
               </DialogClose>
               <button
                 onClick={() => void handleRename()}
                 disabled={!renameName.trim() || busy === 'rename'}
-                className="px-4 py-2 bg-teal-600 hover:bg-teal-500 disabled:opacity-40 text-white rounded-lg font-medium focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+                className="px-4 py-2 bg-icon-teal-solid hover:bg-icon-teal-solid disabled:opacity-40 text-white rounded-lg font-medium focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
               >
                 {t('common.save')}
               </button>
@@ -2204,11 +2204,11 @@ export default function SpaceCloudTab({
         size="md"
         className="max-h-[85vh] flex flex-col"
       >
-        <DialogTitle className="text-lg font-bold text-white mb-1 flex items-center gap-2">
-          <KeyRound size={18} aria-hidden="true" className="text-teal-400" />
+        <DialogTitle className="text-lg font-bold text-fg mb-1 flex items-center gap-2">
+          <KeyRound size={18} aria-hidden="true" className="text-icon-teal" />
           {t('spaceCloud.share.title', { name: shareTarget?.name ?? '' })}
         </DialogTitle>
-        <DialogDescription className="text-sm text-gray-400 mb-4">
+        <DialogDescription className="text-sm text-fg-muted mb-4">
           {t('spaceCloud.share.desc')}
         </DialogDescription>
 
@@ -2220,12 +2220,12 @@ export default function SpaceCloudTab({
               role="radio"
               aria-checked={shareMode === 'all'}
               onClick={() => setShareMode('all')}
-              className={`w-full flex items-start gap-3 p-3 rounded-lg text-start border transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px] ${shareMode === 'all' ? 'border-teal-500 bg-teal-500/10' : 'border-gray-700 bg-gray-900 hover:bg-gray-800'}`}
+              className={`w-full flex items-start gap-3 p-3 rounded-lg text-start border transition-colors focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px] ${shareMode === 'all' ? 'border-icon-teal bg-icon-teal-soft' : 'border-line bg-background hover:bg-surface'}`}
             >
-              <Users size={18} aria-hidden="true" className="text-teal-400 shrink-0 mt-0.5" />
+              <Users size={18} aria-hidden="true" className="text-icon-teal shrink-0 mt-0.5" />
               <span>
-                <span className="block text-sm text-white font-medium">{t('spaceCloud.share.modeAll')}</span>
-                <span className="block text-xs text-gray-400 mt-0.5">{t('spaceCloud.share.modeAllHint')}</span>
+                <span className="block text-sm text-fg font-medium">{t('spaceCloud.share.modeAll')}</span>
+                <span className="block text-xs text-fg-muted mt-0.5">{t('spaceCloud.share.modeAllHint')}</span>
               </span>
             </button>
             <button
@@ -2233,12 +2233,12 @@ export default function SpaceCloudTab({
               role="radio"
               aria-checked={shareMode === 'restricted'}
               onClick={() => setShareMode('restricted')}
-              className={`w-full flex items-start gap-3 p-3 rounded-lg text-start border transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px] ${shareMode === 'restricted' ? 'border-teal-500 bg-teal-500/10' : 'border-gray-700 bg-gray-900 hover:bg-gray-800'}`}
+              className={`w-full flex items-start gap-3 p-3 rounded-lg text-start border transition-colors focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px] ${shareMode === 'restricted' ? 'border-icon-teal bg-icon-teal-soft' : 'border-line bg-background hover:bg-surface'}`}
             >
-              <Lock size={18} aria-hidden="true" className="text-amber-400 shrink-0 mt-0.5" />
+              <Lock size={18} aria-hidden="true" className="text-warning shrink-0 mt-0.5" />
               <span>
-                <span className="block text-sm text-white font-medium">{t('spaceCloud.share.modeRestricted')}</span>
-                <span className="block text-xs text-gray-400 mt-0.5">{t('spaceCloud.share.modeRestrictedHint')}</span>
+                <span className="block text-sm text-fg font-medium">{t('spaceCloud.share.modeRestricted')}</span>
+                <span className="block text-xs text-fg-muted mt-0.5">{t('spaceCloud.share.modeRestrictedHint')}</span>
               </span>
             </button>
           </div>
@@ -2247,12 +2247,12 @@ export default function SpaceCloudTab({
             <>
               {availableRoles.length > 0 && (
                 <div>
-                  <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-2">{t('spaceCloud.share.rolesHeading')}</h3>
+                  <h3 className="text-xs font-semibold text-fg-muted uppercase tracking-wide mb-2">{t('spaceCloud.share.rolesHeading')}</h3>
                   <ul className="space-y-1">
                     {availableRoles.map((role) => (
                       <li key={`share-role-${role}`}>
-                        <div className="flex items-center justify-between gap-3 p-3 rounded-lg bg-gray-900 min-h-[44px]">
-                          <span className="text-sm text-white truncate">{roleLabel(role)}</span>
+                        <div className="flex items-center justify-between gap-3 p-3 rounded-lg bg-background min-h-[44px]">
+                          <span className="text-sm text-fg truncate">{roleLabel(role)}</span>
                           <Toggle
                             tone="teal"
                             checked={shareRoles.has(role)}
@@ -2266,15 +2266,15 @@ export default function SpaceCloudTab({
                 </div>
               )}
               <div>
-                <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-2">{t('spaceCloud.share.membersHeading')}</h3>
+                <h3 className="text-xs font-semibold text-fg-muted uppercase tracking-wide mb-2">{t('spaceCloud.share.membersHeading')}</h3>
                 {recipientOptions.length === 0 ? (
-                  <p className="text-xs text-gray-500 px-1">{t('spaceCloud.share.noMembers')}</p>
+                  <p className="text-xs text-fg-muted px-1">{t('spaceCloud.share.noMembers')}</p>
                 ) : (
                   <ul className="space-y-1">
                     {recipientOptions.map((m) => (
                       <li key={`share-member-${m.deviceId}`}>
-                        <div className="flex items-center justify-between gap-3 p-3 rounded-lg bg-gray-900 min-h-[44px]">
-                          <span className="text-sm text-white truncate">{m.displayName || m.deviceId}</span>
+                        <div className="flex items-center justify-between gap-3 p-3 rounded-lg bg-background min-h-[44px]">
+                          <span className="text-sm text-fg truncate">{m.displayName || m.deviceId}</span>
                           <Toggle
                             tone="teal"
                             checked={shareMembers.has(m.deviceId)}
@@ -2287,23 +2287,23 @@ export default function SpaceCloudTab({
                   </ul>
                 )}
               </div>
-              <p className="text-xs text-gray-500 leading-relaxed">{t('spaceCloud.share.revokeHint')}</p>
+              <p className="text-xs text-fg-muted leading-relaxed">{t('spaceCloud.share.revokeHint')}</p>
             </>
           )}
 
           {shareError && (
-            <div role="alert" className="p-3 bg-red-900/40 border border-red-700 rounded-lg text-red-200 text-xs">
+            <div role="alert" className="p-3 bg-danger-soft border border-danger/30 rounded-lg text-danger text-xs">
               {shareError}
             </div>
           )}
           {shareNotice && (
-            <div role="status" className="p-3 bg-amber-900/40 border border-amber-700 rounded-lg text-amber-100 text-xs">
+            <div role="status" className="p-3 bg-warning-soft border border-warning/30 rounded-lg text-warning text-xs">
               {shareNotice}
             </div>
           )}
         </div>
 
-        <div className="flex justify-end gap-2 pt-4 mt-2 border-t border-gray-700">
+        <div className="flex justify-end gap-2 pt-4 mt-2 border-t border-line">
           <Button variant="secondary" onClick={() => setShareTarget(null)} disabled={shareBusy}>
             {shareNotice ? t('common.close') : t('common.cancel')}
           </Button>
@@ -2325,30 +2325,30 @@ export default function SpaceCloudTab({
         size="md"
         className="max-h-[85vh] flex flex-col"
       >
-        <DialogTitle className="text-lg font-bold text-white mb-1 flex items-center gap-2">
-          <ShieldCheck size={18} aria-hidden="true" className="text-teal-400" />
+        <DialogTitle className="text-lg font-bold text-fg mb-1 flex items-center gap-2">
+          <ShieldCheck size={18} aria-hidden="true" className="text-icon-teal" />
           {t('spaceCloud.delegation.title')}
         </DialogTitle>
-        <DialogDescription className="text-sm text-gray-400 mb-4">
+        <DialogDescription className="text-sm text-fg-muted mb-4">
           {t('spaceCloud.delegation.desc')}
         </DialogDescription>
 
         <div className="flex-1 overflow-y-auto space-y-4">
           <div>
-            <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-2">{t('spaceCloud.delegation.rolesHeading')}</h3>
+            <h3 className="text-xs font-semibold text-fg-muted uppercase tracking-wide mb-2">{t('spaceCloud.delegation.rolesHeading')}</h3>
             {availableRoles.filter((r) => r !== 'founder').length === 0 ? (
-              <p className="text-xs text-gray-500 px-1">{t('spaceCloud.delegation.noRoles')}</p>
+              <p className="text-xs text-fg-muted px-1">{t('spaceCloud.delegation.noRoles')}</p>
             ) : (
               <ul className="space-y-1">
                 {availableRoles.map((role) => {
                   const isFounderRole = role === 'founder';
                   return (
                     <li key={`delegation-role-${role}`}>
-                      <div className="flex items-center justify-between gap-3 p-3 rounded-lg bg-gray-900 min-h-[44px]">
+                      <div className="flex items-center justify-between gap-3 p-3 rounded-lg bg-background min-h-[44px]">
                         <span className="min-w-0">
-                          <span className="block text-sm text-white truncate">{roleLabel(role)}</span>
+                          <span className="block text-sm text-fg truncate">{roleLabel(role)}</span>
                           {isFounderRole && (
-                            <span className="block text-xs text-gray-500 mt-0.5">{t('spaceCloud.delegation.founderAlways')}</span>
+                            <span className="block text-xs text-fg-muted mt-0.5">{t('spaceCloud.delegation.founderAlways')}</span>
                           )}
                         </span>
                         <Toggle
@@ -2366,21 +2366,21 @@ export default function SpaceCloudTab({
             )}
           </div>
 
-          <p className="text-xs text-gray-500 leading-relaxed">{t('spaceCloud.delegation.revokeHint')}</p>
+          <p className="text-xs text-fg-muted leading-relaxed">{t('spaceCloud.delegation.revokeHint')}</p>
 
           {delegationError && (
-            <div role="alert" className="p-3 bg-red-900/40 border border-red-700 rounded-lg text-red-200 text-xs">
+            <div role="alert" className="p-3 bg-danger-soft border border-danger/30 rounded-lg text-danger text-xs">
               {delegationError}
             </div>
           )}
           {delegationNotice && (
-            <div role="status" className="p-3 bg-amber-900/40 border border-amber-700 rounded-lg text-amber-100 text-xs">
+            <div role="status" className="p-3 bg-warning-soft border border-warning/30 rounded-lg text-warning text-xs">
               {delegationNotice}
             </div>
           )}
         </div>
 
-        <div className="flex justify-end gap-2 pt-4 mt-2 border-t border-gray-700">
+        <div className="flex justify-end gap-2 pt-4 mt-2 border-t border-line">
           <Button variant="secondary" onClick={() => setDelegationOpen(false)} disabled={delegationBusy}>
             {delegationNotice ? t('common.close') : t('common.cancel')}
           </Button>
@@ -2402,26 +2402,26 @@ export default function SpaceCloudTab({
 
       {/* 1226b: Adressat-Picker für Cross-Owner-Upload. */}
       <CenteredDialog open={pickRecipientOpen} onClose={() => setPickRecipientOpen(false)}>
-            <DialogTitle className="text-lg font-bold text-white mb-2">{t('spaceCloud.sendToMember')}</DialogTitle>
-            <DialogDescription className="text-sm text-gray-400 mb-3">{t('spaceCloud.sendToMemberDesc')}</DialogDescription>
-            <p className="text-xs text-gray-500 mb-2">{t('spaceCloud.sendToMemberRecipientLabel')}</p>
+            <DialogTitle className="text-lg font-bold text-fg mb-2">{t('spaceCloud.sendToMember')}</DialogTitle>
+            <DialogDescription className="text-sm text-fg-muted mb-3">{t('spaceCloud.sendToMemberDesc')}</DialogDescription>
+            <p className="text-xs text-fg-muted mb-2">{t('spaceCloud.sendToMemberRecipientLabel')}</p>
             <ul className="space-y-1 max-h-72 overflow-y-auto" role="listbox" aria-label={t('spaceCloud.sendToMemberRecipientLabel')}>
               {recipientOptions.map((m) => (
                 <li key={m.deviceId}>
                   <button
                     type="button"
                     onClick={() => handleRecipientPicked(m)}
-                    className="w-full flex items-center justify-between gap-2 px-3 py-3 rounded-lg bg-gray-900 hover:bg-gray-700 text-white text-sm focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+                    className="w-full flex items-center justify-between gap-2 px-3 py-3 rounded-lg bg-background hover:bg-surface-2 text-fg text-sm focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
                   >
                     <span className="truncate">{m.displayName || m.deviceId}</span>
-                    <Send size={14} aria-hidden="true" className="text-teal-400 shrink-0" />
+                    <Send size={14} aria-hidden="true" className="text-icon-teal shrink-0" />
                   </button>
                 </li>
               ))}
             </ul>
             <div className="flex justify-end gap-2 mt-4">
               <DialogClose asChild>
-                <button className="px-4 py-2 text-gray-300 hover:text-white hover:bg-white/10 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]">
+                <button className="px-4 py-2 text-fg-muted hover:text-fg hover:bg-fg/10 rounded-lg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]">
                   {t('spaceCloud.sendToMemberCancel')}
                 </button>
               </DialogClose>
@@ -2500,34 +2500,34 @@ export default function SpaceCloudTab({
         open={deletableAfterTarget != null}
         onClose={() => { setDeletableAfterTarget(null); setDeletableAfterValue(''); }}
       >
-            <DialogTitle className="text-lg font-bold text-white mb-2">{t('spaceCloud.setDeletableAfter')}</DialogTitle>
-            <DialogDescription className="text-sm text-gray-400 mb-3">{t('spaceCloud.setDeletableAfterDesc')}</DialogDescription>
+            <DialogTitle className="text-lg font-bold text-fg mb-2">{t('spaceCloud.setDeletableAfter')}</DialogTitle>
+            <DialogDescription className="text-sm text-fg-muted mb-3">{t('spaceCloud.setDeletableAfterDesc')}</DialogDescription>
             <input
               type="date"
               value={deletableAfterValue ? deletableAfterValue.slice(0, 10) : ''}
               onChange={(e) => setDeletableAfterValue(e.target.value)}
               aria-label={t('spaceCloud.setDeletableAfter')}
               placeholder={t('spaceCloud.deletableAfterPlaceholder')}
-              className="w-full px-4 py-3 bg-gray-900 border border-gray-700 rounded-lg text-white focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+              className="w-full px-4 py-3 bg-background border border-line rounded-lg text-fg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
             />
             <div className="flex justify-between gap-2 mt-4 flex-wrap">
               <button
                 onClick={() => { setDeletableAfterValue(''); void handleSubmitDeletableAfter(); }}
                 disabled={busy === 'deletable-after'}
-                className="px-4 py-2 text-amber-300 hover:bg-amber-900/30 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+                className="px-4 py-2 text-warning hover:bg-warning-soft rounded-lg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
               >
                 {t('spaceCloud.setDeletableAfterClear')}
               </button>
               <div className="flex gap-2">
                 <DialogClose asChild>
-                  <button className="px-4 py-2 text-gray-300 hover:text-white hover:bg-white/10 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]">
+                  <button className="px-4 py-2 text-fg-muted hover:text-fg hover:bg-fg/10 rounded-lg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]">
                     {t('common.cancel')}
                   </button>
                 </DialogClose>
                 <button
                   onClick={() => void handleSubmitDeletableAfter()}
                   disabled={busy === 'deletable-after'}
-                  className="px-4 py-2 bg-teal-600 hover:bg-teal-500 disabled:opacity-40 text-white rounded-lg font-medium focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+                  className="px-4 py-2 bg-icon-teal-solid hover:bg-icon-teal-solid disabled:opacity-40 text-white rounded-lg font-medium focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
                 >
                   {t('common.save')}
                 </button>
@@ -2540,14 +2540,14 @@ export default function SpaceCloudTab({
         open={decideTarget != null}
         onClose={() => { setDecideTarget(null); setDecideReason(''); }}
       >
-            <DialogTitle className="text-lg font-bold text-white mb-2">{t('spaceCloud.deleteRequestDecideTitle')}</DialogTitle>
+            <DialogTitle className="text-lg font-bold text-fg mb-2">{t('spaceCloud.deleteRequestDecideTitle')}</DialogTitle>
             {decideTarget && (
-              <DialogDescription className="text-sm text-gray-300 mb-3 space-y-2">
+              <DialogDescription className="text-sm text-fg-muted mb-3 space-y-2">
                 <div>{t('spaceCloud.deleteRequestFromHint', {
                   name: spaceMembers.find((m) => m.deviceId === decideTarget.requested_by_device_id)?.displayName
                     || decideTarget.requested_by_device_id,
                 })}</div>
-                <div className="text-xs text-gray-400">
+                <div className="text-xs text-fg-muted">
                   {decideTarget.reason
                     ? t('spaceCloud.deleteRequestReason', { reason: decideTarget.reason })
                     : t('spaceCloud.deleteRequestNoReason')}
@@ -2560,14 +2560,14 @@ export default function SpaceCloudTab({
               placeholder={t('spaceCloud.deleteRequestDecisionPlaceholder')}
               maxLength={500}
               rows={3}
-              className="w-full px-4 py-3 bg-gray-900 border border-gray-700 rounded-lg text-white focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none"
+              className="w-full px-4 py-3 bg-background border border-line rounded-lg text-fg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none"
             />
             <div className="flex justify-between gap-2 mt-4 flex-wrap">
               <Button
                 variant="secondary"
                 onClick={() => void handleDecide('reject')}
                 disabled={busy === 'decide'}
-                className="bg-gray-700 hover:bg-gray-600 text-gray-100"
+                className="bg-surface-2 hover:bg-surface-2 text-fg"
               >
                 {t('spaceCloud.deleteRequestReject')}
               </Button>
@@ -2597,7 +2597,7 @@ function SpaceModeButton({ active, onClick, label, icon }: {
       aria-label={label}
       aria-pressed={active}
       title={label}
-      className={`min-w-[44px] min-h-[44px] flex items-center justify-center px-2 rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none ${active ? 'bg-teal-600 text-white' : 'text-gray-300 hover:text-white hover:bg-white/10'}`}
+      className={`min-w-[44px] min-h-[44px] flex items-center justify-center px-2 rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-accent focus:outline-none ${active ? 'bg-icon-teal-solid' : 'text-fg-muted hover:text-fg hover:bg-fg/10'}`}
     >
       {icon}
     </button>
@@ -2651,16 +2651,16 @@ function SpaceMoveDialog({ actorDeviceId, spaceId, spaceName, signingKey, target
 
   return (
     <CenteredDialog open onClose={onClose} padding="compact" className="max-h-[80vh] flex flex-col">
-          <DialogTitle className="text-lg font-bold text-white mb-2">{t('spaceCloud.moveTitle', { name: target.name })}</DialogTitle>
+          <DialogTitle className="text-lg font-bold text-fg mb-2">{t('spaceCloud.moveTitle', { name: target.name })}</DialogTitle>
           <DialogDescription className="sr-only">{t('spaceCloud.moveDesc')}</DialogDescription>
 
-          <nav aria-label={t('spaceCloud.breadcrumbAria')} className="flex items-center gap-1 overflow-x-auto pb-2 border-b border-gray-700">
+          <nav aria-label={t('spaceCloud.breadcrumbAria')} className="flex items-center gap-1 overflow-x-auto pb-2 border-b border-line">
             {crumbs.map((c, i) => (
               <div key={`${c.id ?? 'root'}-${i}`} className="flex items-center gap-1 shrink-0">
-                {i > 0 && <ChevronRight size={14} className="text-gray-500 rtl-mirror" aria-hidden="true" />}
+                {i > 0 && <ChevronRight size={14} className="text-fg-muted rtl-mirror" aria-hidden="true" />}
                 <button
                   onClick={() => setCrumbs((prev) => prev.slice(0, i + 1))}
-                  className={`px-2 py-1 rounded text-sm focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none ${i === crumbs.length - 1 ? 'text-white font-semibold' : 'text-gray-400 hover:text-white'}`}
+                  className={`px-2 py-1 rounded text-sm focus-visible:ring-2 focus-visible:ring-accent focus:outline-none ${i === crumbs.length - 1 ? 'text-fg font-semibold' : 'text-fg-muted hover:text-fg'}`}
                   aria-current={i === crumbs.length - 1 ? 'page' : undefined}
                 >
                   {c.name}
@@ -2671,24 +2671,24 @@ function SpaceMoveDialog({ actorDeviceId, spaceId, spaceName, signingKey, target
 
           <div className="flex-1 overflow-y-auto py-2">
             {loading ? (
-              <div className="flex items-center justify-center py-6 gap-2 text-gray-400">
+              <div className="flex items-center justify-center py-6 gap-2 text-fg-muted">
                 <Loader2 size={18} className="animate-spin" aria-hidden="true" />
                 <span>{t('spaceCloud.loading')}</span>
               </div>
             ) : folders.length === 0 ? (
-              <p className="text-center text-gray-500 py-6 text-sm">{t('spaceCloud.noSubfolders')}</p>
+              <p className="text-center text-fg-muted py-6 text-sm">{t('spaceCloud.noSubfolders')}</p>
             ) : (
               <ul className="space-y-1">
                 {folders.map((f) => (
                   <li key={f.id}>
                     <button
                       onClick={() => setCrumbs((prev) => [...prev, { id: f.id, name: f.name }])}
-                      className="w-full flex items-center gap-3 p-3 rounded-lg hover:bg-gray-700 min-h-[44px] focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none"
+                      className="w-full flex items-center gap-3 p-3 rounded-lg hover:bg-surface-2 min-h-[44px] focus-visible:ring-2 focus-visible:ring-accent focus:outline-none"
                       aria-label={t('spaceCloud.openFolder', { name: f.name })}
                     >
-                      <Folder size={20} className="text-teal-400" aria-hidden="true" />
+                      <Folder size={20} className="text-icon-teal" aria-hidden="true" />
                       <span className="flex-1 text-start truncate">{f.name}</span>
-                      <ChevronRight size={16} className="text-gray-500 rtl-mirror" aria-hidden="true" />
+                      <ChevronRight size={16} className="text-fg-muted rtl-mirror" aria-hidden="true" />
                     </button>
                   </li>
                 ))}
@@ -2696,16 +2696,16 @@ function SpaceMoveDialog({ actorDeviceId, spaceId, spaceName, signingKey, target
             )}
           </div>
 
-          <div className="flex justify-end gap-2 pt-3 border-t border-gray-700">
+          <div className="flex justify-end gap-2 pt-3 border-t border-line">
             <DialogClose asChild>
-              <button className="px-4 py-2 text-gray-300 hover:text-white hover:bg-white/10 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]">
+              <button className="px-4 py-2 text-fg-muted hover:text-fg hover:bg-fg/10 rounded-lg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]">
                 {t('common.cancel')}
               </button>
             </DialogClose>
             <button
               onClick={() => void handleMoveHere()}
               disabled={busy}
-              className="px-4 py-2 bg-teal-600 hover:bg-teal-500 disabled:opacity-40 text-white rounded-lg font-medium focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+              className="px-4 py-2 bg-icon-teal-solid hover:bg-icon-teal-solid disabled:opacity-40 text-white rounded-lg font-medium focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
             >
               {t('spaceCloud.moveHere')}
             </button>

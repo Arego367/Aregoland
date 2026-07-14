@@ -219,31 +219,31 @@ export function ProviderChainSheet({
   return (
     <CenteredDialog open={open} onClose={onClose}>
       <div className="flex items-start justify-between gap-3 mb-2">
-        <DialogTitle className="text-lg font-bold text-white">
+        <DialogTitle className="text-lg font-bold text-fg">
           {t('cloud.providers.title')}
         </DialogTitle>
         <DialogClose asChild>
           <button
             aria-label={t('common.close')}
-            className="p-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
+            className="p-2 text-fg-muted hover:text-fg hover:bg-fg/10 rounded-full focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
           >
             <X size={18} aria-hidden="true" />
           </button>
         </DialogClose>
       </div>
-      <DialogDescription className="text-sm text-gray-400 mb-4">
+      <DialogDescription className="text-sm text-fg-muted mb-4">
         {t('cloud.providers.descriptionFor', { folder: folderName })}
       </DialogDescription>
 
           {errorMessage ? (
-            <div role="alert" className="text-sm text-red-400 bg-red-950/40 border border-red-900 rounded-lg px-3 py-2 mb-3">
+            <div role="alert" className="text-sm text-danger bg-danger-soft border border-danger/30 rounded-lg px-3 py-2 mb-3">
               {errorMessage}
             </div>
           ) : null}
 
           <ul aria-label={t('cloud.providers.listAria')} className="space-y-2 mb-4">
             {entries.length === 0 ? (
-              <li className="text-sm text-gray-500 text-center py-4">
+              <li className="text-sm text-fg-muted text-center py-4">
                 {t('cloud.providers.empty')}
               </li>
             ) : null}
@@ -256,7 +256,7 @@ export function ProviderChainSheet({
               return (
                 <li
                   key={`${entry.provider}-${idx}`}
-                  className="bg-gray-900 border border-gray-700 rounded-lg"
+                  className="bg-background border border-line rounded-lg"
                 >
                   <div
                     draggable
@@ -265,8 +265,8 @@ export function ProviderChainSheet({
                     onDrop={onDrop(idx)}
                     className="flex items-center gap-2 p-2"
                   >
-                    <span aria-hidden="true" className="text-gray-500 text-sm tabular-nums px-1">{idx + 1}.</span>
-                    <span className="flex-1 text-white truncate">
+                    <span aria-hidden="true" className="text-fg-muted text-sm tabular-nums px-1">{idx + 1}.</span>
+                    <span className="flex-1 text-fg truncate">
                       {walletMode ? (() => {
                         // 488c: Eintrag zeigt den zugewiesenen Wallet-Anbieter.
                         const accId = (entry.config as { account_id?: string }).account_id;
@@ -276,7 +276,7 @@ export function ProviderChainSheet({
                             return (
                               <>
                                 {acc.label || providerDisplayName(entry.provider)}
-                                <span className="ms-2 text-xs text-gray-400 align-middle">
+                                <span className="ms-2 text-xs text-fg-muted align-middle">
                                   {providerDisplayName(entry.provider)}
                                 </span>
                               </>
@@ -286,7 +286,7 @@ export function ProviderChainSheet({
                           return (
                             <>
                               {providerDisplayName(entry.provider)}
-                              <span className="ms-2 text-xs text-amber-400 align-middle">
+                              <span className="ms-2 text-xs text-warning align-middle">
                                 {t('cloud.providers.accountRemoved')}
                               </span>
                             </>
@@ -298,7 +298,7 @@ export function ProviderChainSheet({
                           <>
                             {providerDisplayName(entry.provider)}
                             {inlineLabel ? (
-                              <span className="ms-2 text-xs text-teal-400 align-middle">
+                              <span className="ms-2 text-xs text-icon-teal align-middle">
                                 {String(inlineLabel)}
                               </span>
                             ) : null}
@@ -308,7 +308,7 @@ export function ProviderChainSheet({
                         <>
                           {providerDisplayName(entry.provider)}
                           {needsEditor && !configured ? (
-                            <span className="ms-2 text-xs text-amber-400 align-middle">
+                            <span className="ms-2 text-xs text-warning align-middle">
                               {needsAccount
                                 ? t('cloud.providers.account.pickHint')
                                 : t('cloud.providers.setup.edit')}
@@ -318,13 +318,13 @@ export function ProviderChainSheet({
                             const accId = (entry.config as { account_id?: string }).account_id;
                             const acc = walletAccounts?.find((a) => a.id === accId);
                             return acc ? (
-                              <span className="ms-2 text-xs text-teal-400 align-middle">
+                              <span className="ms-2 text-xs text-icon-teal align-middle">
                                 {acc.label || ''}
                               </span>
                             ) : null;
                           })() : null}
                           {needsCreds && (entry.config as { label?: string }).label ? (
-                            <span className="ms-2 text-xs text-teal-400 align-middle">
+                            <span className="ms-2 text-xs text-icon-teal align-middle">
                               {String((entry.config as { label?: string }).label)}
                             </span>
                           ) : null}
@@ -337,7 +337,7 @@ export function ProviderChainSheet({
                         aria-label={t('cloud.providers.setup.title', { provider: providerDisplayName(entry.provider) })}
                         disabled={busy}
                         onClick={() => setEditingIdx(isEditing ? null : idx)}
-                        className="p-2 text-gray-300 hover:text-white hover:bg-white/10 rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none disabled:opacity-30 disabled:cursor-not-allowed min-w-[44px] min-h-[44px] flex items-center justify-center"
+                        className="p-2 text-fg-muted hover:text-fg hover:bg-fg/10 rounded focus-visible:ring-2 focus-visible:ring-accent focus:outline-none disabled:opacity-30 disabled:cursor-not-allowed min-w-[44px] min-h-[44px] flex items-center justify-center"
                       >
                         <Settings2 size={16} aria-hidden="true" />
                       </button>
@@ -347,7 +347,7 @@ export function ProviderChainSheet({
                       aria-label={t('cloud.providers.moveUp', { position: idx + 1 })}
                       disabled={idx === 0 || busy}
                       onClick={() => move(idx, idx - 1)}
-                      className="p-2 text-gray-400 hover:text-white hover:bg-white/10 rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none disabled:opacity-30 disabled:cursor-not-allowed min-w-[44px] min-h-[44px] flex items-center justify-center"
+                      className="p-2 text-fg-muted hover:text-fg hover:bg-fg/10 rounded focus-visible:ring-2 focus-visible:ring-accent focus:outline-none disabled:opacity-30 disabled:cursor-not-allowed min-w-[44px] min-h-[44px] flex items-center justify-center"
                     >
                       <ArrowUp size={16} aria-hidden="true" />
                     </button>
@@ -356,7 +356,7 @@ export function ProviderChainSheet({
                       aria-label={t('cloud.providers.moveDown', { position: idx + 1 })}
                       disabled={idx === entries.length - 1 || busy}
                       onClick={() => move(idx, idx + 1)}
-                      className="p-2 text-gray-400 hover:text-white hover:bg-white/10 rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none disabled:opacity-30 disabled:cursor-not-allowed min-w-[44px] min-h-[44px] flex items-center justify-center"
+                      className="p-2 text-fg-muted hover:text-fg hover:bg-fg/10 rounded focus-visible:ring-2 focus-visible:ring-accent focus:outline-none disabled:opacity-30 disabled:cursor-not-allowed min-w-[44px] min-h-[44px] flex items-center justify-center"
                     >
                       <ArrowDown size={16} aria-hidden="true" />
                     </button>
@@ -365,7 +365,7 @@ export function ProviderChainSheet({
                       aria-label={t('cloud.providers.remove', { provider: providerDisplayName(entry.provider) })}
                       disabled={entries.length <= 1 || busy}
                       onClick={() => removeAt(idx)}
-                      className="p-2 text-red-400 hover:text-red-200 hover:bg-red-900/50 rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none disabled:opacity-30 disabled:cursor-not-allowed min-w-[44px] min-h-[44px] flex items-center justify-center"
+                      className="p-2 text-danger hover:text-danger hover:bg-danger-soft rounded focus-visible:ring-2 focus-visible:ring-accent focus:outline-none disabled:opacity-30 disabled:cursor-not-allowed min-w-[44px] min-h-[44px] flex items-center justify-center"
                     >
                       <Trash2 size={16} aria-hidden="true" />
                     </button>
@@ -401,12 +401,12 @@ export function ProviderChainSheet({
             // 488c: Zuweisung aus dem Bestand — die zentral verbundenen Anbieter
             // (gleiche Liste wie im „Verbundene Anbieter"-Sheet) werden hier dem
             // Ordner zugewiesen. Ein neuer Anbieter wird zentral angelegt.
-            <div className="bg-gray-900 border border-gray-700 rounded-lg p-3 mb-4">
-              <div className="text-sm text-gray-400 mb-1">{t('cloud.providers.assignFromWallet')}</div>
-              <p className="text-xs text-gray-500 mb-2">{t('cloud.providers.assignHint')}</p>
+            <div className="bg-background border border-line rounded-lg p-3 mb-4">
+              <div className="text-sm text-fg-muted mb-1">{t('cloud.providers.assignFromWallet')}</div>
+              <p className="text-xs text-fg-muted mb-2">{t('cloud.providers.assignHint')}</p>
               <div className="flex flex-col gap-2">
                 {(walletAccounts || []).length === 0 ? (
-                  <p className="text-sm text-gray-500 py-2">{t('cloud.providers.assignNoAccounts')}</p>
+                  <p className="text-sm text-fg-muted py-2">{t('cloud.providers.assignNoAccounts')}</p>
                 ) : null}
                 {(walletAccounts || []).map((acc) => {
                   const already = assignedAccountIds.has(acc.id);
@@ -416,12 +416,12 @@ export function ProviderChainSheet({
                       type="button"
                       onClick={() => assignAccount(acc)}
                       disabled={already || busy}
-                      className="text-start px-3 py-2 bg-gray-800 hover:bg-gray-700 text-white rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px] disabled:opacity-40 disabled:cursor-not-allowed"
+                      className="text-start px-3 py-2 bg-surface hover:bg-surface-2 text-fg rounded focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px] disabled:opacity-40 disabled:cursor-not-allowed"
                     >
                       <span className="text-sm font-medium">{acc.label || providerDisplayName(acc.provider)}</span>
-                      <span className="ms-2 text-xs text-gray-400">{providerDisplayName(acc.provider)}</span>
+                      <span className="ms-2 text-xs text-fg-muted">{providerDisplayName(acc.provider)}</span>
                       {already ? (
-                        <span className="ms-2 text-xs text-gray-500">{t('cloud.providers.assignAlready')}</span>
+                        <span className="ms-2 text-xs text-fg-muted">{t('cloud.providers.assignAlready')}</span>
                       ) : null}
                     </button>
                   );
@@ -431,7 +431,7 @@ export function ProviderChainSheet({
                 <button
                   type="button"
                   onClick={onManageWallet}
-                  className="flex items-center gap-2 text-sm text-teal-300 hover:text-teal-100 hover:bg-teal-900/30 rounded px-2 py-1 focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+                  className="flex items-center gap-2 text-sm text-icon-teal hover:text-icon-teal hover:bg-icon-teal-soft rounded px-2 py-1 focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
                 >
                   <Plus size={14} aria-hidden="true" />
                   <span>{t('cloud.providers.addNewCentral')}</span>
@@ -439,22 +439,22 @@ export function ProviderChainSheet({
                 <button
                   type="button"
                   onClick={() => setAddOpen(false)}
-                  className="text-sm text-gray-400 hover:text-white focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none rounded px-2 py-1"
+                  className="text-sm text-fg-muted hover:text-fg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none rounded px-2 py-1"
                 >
                   {t('common.cancel')}
                 </button>
               </div>
             </div>
           ) : addOpen ? (
-            <div className="bg-gray-900 border border-gray-700 rounded-lg p-3 mb-4">
-              <div className="text-sm text-gray-400 mb-2">{t('cloud.providers.pickProvider')}</div>
+            <div className="bg-background border border-line rounded-lg p-3 mb-4">
+              <div className="text-sm text-fg-muted mb-2">{t('cloud.providers.pickProvider')}</div>
               <div className="flex flex-col gap-2">
                 {addOptions.map((prov) => (
                   <button
                     key={prov}
                     type="button"
                     onClick={() => addEntry(prov)}
-                    className="text-start px-3 py-2 bg-gray-800 hover:bg-gray-700 text-white rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+                    className="text-start px-3 py-2 bg-surface hover:bg-surface-2 text-fg rounded focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
                   >
                     {providerDisplayName(prov)}
                   </button>
@@ -463,7 +463,7 @@ export function ProviderChainSheet({
               <button
                 type="button"
                 onClick={() => setAddOpen(false)}
-                className="mt-3 text-sm text-gray-400 hover:text-white focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none rounded"
+                className="mt-3 text-sm text-fg-muted hover:text-fg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none rounded"
               >
                 {t('common.cancel')}
               </button>
@@ -473,7 +473,7 @@ export function ProviderChainSheet({
               type="button"
               onClick={() => setAddOpen(true)}
               disabled={busy}
-              className="w-full mb-4 flex items-center justify-center gap-2 px-4 py-3 bg-gray-900 hover:bg-gray-700 border border-dashed border-gray-600 text-gray-300 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none disabled:opacity-40 min-h-[44px]"
+              className="w-full mb-4 flex items-center justify-center gap-2 px-4 py-3 bg-background hover:bg-surface-2 border border-dashed border-line text-fg-muted rounded-lg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none disabled:opacity-40 min-h-[44px]"
             >
               <Plus size={16} aria-hidden="true" />
               <span>{t('cloud.providers.add')}</span>
@@ -481,7 +481,7 @@ export function ProviderChainSheet({
           )}
 
           {!walletMode ? (
-            <p className="text-xs text-gray-500 mb-4">{t('cloud.providers.comingSoonHint')}</p>
+            <p className="text-xs text-fg-muted mb-4">{t('cloud.providers.comingSoonHint')}</p>
           ) : null}
 
           <div className="flex justify-end gap-2">
@@ -489,7 +489,7 @@ export function ProviderChainSheet({
               type="button"
               onClick={handleSave}
               disabled={entries.length === 0 || busy}
-              className="px-4 py-2 bg-teal-600 hover:bg-teal-500 disabled:opacity-40 text-white rounded-lg font-medium focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+              className="px-4 py-2 bg-icon-teal-solid hover:bg-icon-teal-solid disabled:opacity-40 text-white rounded-lg font-medium focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
             >
           {busy ? t('cloud.providers.saving') : t('common.save')}
         </button>
@@ -548,18 +548,18 @@ function ProviderConfigEditor({ provider, config, onChange, onClose, onTestConne
   };
 
   return (
-    <div className="px-3 pb-3 border-t border-gray-700 space-y-3">
-      <h3 className="text-sm font-medium text-white pt-3">
+    <div className="px-3 pb-3 border-t border-line space-y-3">
+      <h3 className="text-sm font-medium text-fg pt-3">
         {t('cloud.providers.setup.title', { provider: providerDisplayName(provider) })}
       </h3>
 
       <CredProviderFields provider={provider} local={local} set={set} />
 
-      <p className="text-xs text-gray-500">{t('cloud.providers.setup.encryptedHint')}</p>
+      <p className="text-xs text-fg-muted">{t('cloud.providers.setup.encryptedHint')}</p>
 
       {testResult ? (
         <div role="status" aria-live="polite"
-          className={`text-sm rounded-lg px-3 py-2 ${testResult.ok ? 'text-emerald-300 bg-emerald-950/40 border border-emerald-900' : 'text-red-300 bg-red-950/40 border border-red-900'}`}>
+          className={`text-sm rounded-lg px-3 py-2 ${testResult.ok ? 'text-accent bg-accent-soft border border-accent/30' : 'text-danger bg-danger-soft border border-danger/30'}`}>
           {testResult.ok
             ? t('cloud.providers.setup.testOk')
             : (testResult.detail
@@ -571,12 +571,12 @@ function ProviderConfigEditor({ provider, config, onChange, onClose, onTestConne
       <div className="flex flex-wrap gap-2 justify-end">
         {onTestConnection ? (
           <button type="button" onClick={handleTest} disabled={testing}
-            className="px-3 py-2 bg-gray-800 hover:bg-gray-700 text-white rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none disabled:opacity-40 min-h-[44px]">
+            className="px-3 py-2 bg-surface hover:bg-surface-2 text-fg rounded-lg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none disabled:opacity-40 min-h-[44px]">
             {testing ? t('cloud.providers.setup.testing') : t('cloud.providers.setup.test')}
           </button>
         ) : null}
         <button type="button" onClick={handleApply}
-          className="px-3 py-2 bg-teal-600 hover:bg-teal-500 text-white rounded-lg font-medium focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]">
+          className="px-3 py-2 bg-icon-teal-solid hover:bg-icon-teal-solid text-white rounded-lg font-medium focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]">
           {t('cloud.providers.setup.save')}
         </button>
       </div>
@@ -603,12 +603,12 @@ interface AccountPickerProps {
 function AccountPicker({ provider, currentAccountId, accounts, onPick, onClose, onManageWallet }: AccountPickerProps) {
   const { t } = useTranslation();
   return (
-    <div className="bg-gray-950/60 border-t border-gray-700 px-3 py-3 space-y-2">
-      <div className="text-sm text-gray-300">
+    <div className="bg-background border-t border-line px-3 py-3 space-y-2">
+      <div className="text-sm text-fg-muted">
         {t('cloud.providers.account.pick', { provider: providerDisplayName(provider) })}
       </div>
       {accounts.length === 0 ? (
-        <p className="text-xs text-gray-500">
+        <p className="text-xs text-fg-muted">
           {t('cloud.providers.account.empty', { provider: providerDisplayName(provider) })}
         </p>
       ) : null}
@@ -619,14 +619,14 @@ function AccountPicker({ provider, currentAccountId, accounts, onPick, onClose, 
             type="button"
             onClick={() => onPick(a.id)}
             aria-pressed={a.id === currentAccountId}
-            className={`text-start px-3 py-2 rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px] ${
+            className={`text-start px-3 py-2 rounded focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px] ${
               a.id === currentAccountId
-                ? 'bg-teal-700/40 border border-teal-600 text-white'
-                : 'bg-gray-800 hover:bg-gray-700 text-gray-100 border border-gray-700'
+                ? 'bg-icon-teal-soft border border-icon-teal/30 text-fg'
+                : 'bg-surface hover:bg-surface-2 text-fg border border-line'
             }`}
           >
             <div className="text-sm font-medium">{a.label || providerDisplayName(provider)}</div>
-            <div className="text-xs text-gray-400">
+            <div className="text-xs text-fg-muted">
               {a.last_test_ok === undefined
                 ? t('cloud.providers.statusUnknown')
                 : a.last_test_ok
@@ -641,7 +641,7 @@ function AccountPicker({ provider, currentAccountId, accounts, onPick, onClose, 
           <button
             type="button"
             onClick={onManageWallet}
-            className="px-3 py-2 text-sm text-teal-300 hover:text-teal-100 hover:bg-teal-900/30 rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+            className="px-3 py-2 text-sm text-icon-teal hover:text-icon-teal hover:bg-icon-teal-soft rounded focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
           >
             {t('cloud.providers.account.manage')}
           </button>
@@ -649,7 +649,7 @@ function AccountPicker({ provider, currentAccountId, accounts, onPick, onClose, 
         <button
           type="button"
           onClick={onClose}
-          className="px-3 py-2 text-sm text-gray-300 hover:text-white hover:bg-white/10 rounded focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+          className="px-3 py-2 text-sm text-fg-muted hover:text-fg hover:bg-fg/10 rounded focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
         >
           {t('common.close')}
         </button>

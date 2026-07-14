@@ -128,7 +128,7 @@ export default function FileVersionsSheet(props: FileVersionsSheetProps): JSX.El
         <DialogClose asChild>
               <button
                 type="button"
-                className="flex h-11 w-11 items-center justify-center rounded-md text-white/70 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                className="flex h-11 w-11 items-center justify-center rounded-md text-fg-muted hover:bg-fg/10 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 aria-label={t('cloud.versions.close')}
               >
                 <X className="h-5 w-5" aria-hidden="true" />
@@ -139,13 +139,13 @@ export default function FileVersionsSheet(props: FileVersionsSheetProps): JSX.El
           {errorMessage && (
             <div
               role="alert"
-              className="mt-3 rounded-md border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-200"
+              className="mt-3 rounded-md border border-danger/30 bg-danger-soft p-3 text-sm text-danger"
             >
               {errorMessage}
             </div>
           )}
 
-          <p className="mt-2 text-sm text-white/70">
+          <p className="mt-2 text-sm text-fg-muted">
             {t('cloud.versions.intro', {
               count: versions.length,
               total: formatBytes(totalBytes),
@@ -157,7 +157,7 @@ export default function FileVersionsSheet(props: FileVersionsSheetProps): JSX.El
               type="button"
               onClick={onUploadNewVersion}
               disabled={busy}
-              className="flex min-h-[44px] items-center gap-2 rounded-md bg-teal-600 px-4 text-sm font-medium text-white hover:bg-teal-500 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+              className="flex min-h-[44px] items-center gap-2 rounded-md bg-icon-teal-solid px-4 text-sm font-medium text-white hover:bg-icon-teal-solid disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-icon-teal"
             >
               <Upload className="h-4 w-4" aria-hidden="true" />
               <span>{t('cloud.versions.uploadNewVersion')}</span>
@@ -165,11 +165,11 @@ export default function FileVersionsSheet(props: FileVersionsSheetProps): JSX.El
           </div>
 
           {/* Retention-Form */}
-          <fieldset className="mt-4 rounded-lg border border-white/10 bg-white/5 p-4">
-            <legend className="px-2 text-sm font-medium text-white/90">
+          <fieldset className="mt-4 rounded-lg border border-line bg-fg/5 p-4">
+            <legend className="px-2 text-sm font-medium text-fg">
               {t('cloud.versions.retentionLegend')}
             </legend>
-            <p className="text-xs text-white/60">
+            <p className="text-xs text-fg-muted">
               {retention.source === 'default'
                 ? t('cloud.versions.retentionSourceDefault')
                 : t('cloud.versions.retentionSourceFile')}
@@ -179,22 +179,22 @@ export default function FileVersionsSheet(props: FileVersionsSheetProps): JSX.El
                 type="checkbox"
                 checked={overrideEnabled}
                 onChange={(e) => setOverrideEnabled(e.target.checked)}
-                className="h-4 w-4 rounded border-white/20 bg-zinc-800"
+                className="h-4 w-4 rounded border-line bg-surface"
                 aria-describedby={`${titleId}-override-hint`}
               />
               <span>{t('cloud.versions.overrideToggle')}</span>
             </label>
-            <p id={`${titleId}-override-hint`} className="ms-6 text-xs text-white/50">
+            <p id={`${titleId}-override-hint`} className="ms-6 text-xs text-fg-muted">
               {t('cloud.versions.overrideHint')}
             </p>
             <div className={`mt-3 grid gap-3 ${overrideEnabled ? '' : 'opacity-50'}`}>
               <label className="text-sm">
-                <span className="block mb-1 text-white/80">{t('cloud.versions.modeLabel')}</span>
+                <span className="block mb-1 text-fg">{t('cloud.versions.modeLabel')}</span>
                 <select
                   value={mode}
                   onChange={(e) => setMode(e.target.value as RetentionMode)}
                   disabled={!overrideEnabled}
-                  className="w-full rounded-md border border-white/20 bg-zinc-800 px-3 py-2 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                  className="w-full rounded-md border border-line bg-surface px-3 py-2 text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 >
                   <option value="all">{t('cloud.versions.modeAll')}</option>
                   <option value="count">{t('cloud.versions.modeCount')}</option>
@@ -203,7 +203,7 @@ export default function FileVersionsSheet(props: FileVersionsSheetProps): JSX.El
               </label>
               {(mode === 'count' || mode === 'days') && (
                 <label className="text-sm">
-                  <span className="block mb-1 text-white/80">
+                  <span className="block mb-1 text-fg">
                     {mode === 'count'
                       ? t('cloud.versions.valueLabelCount')
                       : t('cloud.versions.valueLabelDays')}
@@ -214,7 +214,7 @@ export default function FileVersionsSheet(props: FileVersionsSheetProps): JSX.El
                     value={valueStr}
                     onChange={(e) => setValueStr(e.target.value)}
                     disabled={!overrideEnabled}
-                    className="w-full rounded-md border border-white/20 bg-zinc-800 px-3 py-2 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                    className="w-full rounded-md border border-line bg-surface px-3 py-2 text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                   />
                 </label>
               )}
@@ -224,7 +224,7 @@ export default function FileVersionsSheet(props: FileVersionsSheetProps): JSX.El
                 type="button"
                 onClick={handleApplyRetention}
                 disabled={busy}
-                className="min-h-[44px] rounded-md bg-blue-600 px-4 text-sm font-medium text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                className="min-h-[44px] rounded-md bg-accent px-4 text-sm font-medium text-accent-fg hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
                 {t('cloud.versions.applyRetention')}
               </button>
@@ -232,7 +232,7 @@ export default function FileVersionsSheet(props: FileVersionsSheetProps): JSX.El
           </fieldset>
 
           {/* Versions-Liste */}
-          <ul className="mt-4 divide-y divide-white/10 rounded-lg border border-white/10" aria-label={t('cloud.versions.listAria')}>
+          <ul className="mt-4 divide-y divide-line rounded-lg border border-line" aria-label={t('cloud.versions.listAria')}>
             {versions.map((v) => (
               <li key={v.id} className="flex items-center gap-3 p-3">
                 <div className="min-w-0 flex-1">
@@ -242,11 +242,11 @@ export default function FileVersionsSheet(props: FileVersionsSheetProps): JSX.El
                         ? t('cloud.versions.currentBadge')
                         : t('cloud.versions.archivedBadge')}
                     </span>
-                    <span className="rounded bg-white/10 px-2 py-0.5 text-xs text-white/70">
+                    <span className="rounded bg-fg/10 px-2 py-0.5 text-xs text-fg-muted">
                       {formatBytes(v.size_bytes)}
                     </span>
                   </div>
-                  <div className="text-xs text-white/60">
+                  <div className="text-xs text-fg-muted">
                     {v.is_current
                       ? t('cloud.versions.createdAt', { date: formatDate(v.created_at) })
                       : t('cloud.versions.archivedAt', { date: formatDate(v.archived_at) })}
@@ -258,7 +258,7 @@ export default function FileVersionsSheet(props: FileVersionsSheetProps): JSX.El
                       type="button"
                       onClick={() => onRestore(v.id)}
                       disabled={busy}
-                      className="flex h-11 min-w-[44px] items-center gap-1 rounded-md bg-teal-600/20 px-3 text-sm text-teal-200 hover:bg-teal-600/30 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+                      className="flex h-11 min-w-[44px] items-center gap-1 rounded-md bg-icon-teal-soft px-3 text-sm text-icon-teal hover:bg-icon-teal-soft disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-icon-teal"
                       aria-label={t('cloud.versions.restoreAria', { date: formatDate(v.archived_at) })}
                     >
                       <Undo2 className="h-4 w-4" aria-hidden="true" />
@@ -268,7 +268,7 @@ export default function FileVersionsSheet(props: FileVersionsSheetProps): JSX.El
                       type="button"
                       onClick={() => onDelete(v.id)}
                       disabled={busy}
-                      className="flex h-11 min-w-[44px] items-center justify-center rounded-md bg-red-600/20 text-red-200 hover:bg-red-600/30 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
+                      className="flex h-11 min-w-[44px] items-center justify-center rounded-md bg-danger-soft text-danger hover:bg-danger-soft disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger"
                       aria-label={t('cloud.versions.deleteAria', { date: formatDate(v.archived_at) })}
                     >
                       <Trash2 className="h-4 w-4" aria-hidden="true" />

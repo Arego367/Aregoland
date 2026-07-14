@@ -154,7 +154,7 @@ export function CloudFirstSetupWizard({
   return (
     <CenteredDialog open={open} onClose={finishAndClose} size="lg">
       <div className="flex items-start justify-between gap-3 mb-2">
-        <DialogTitle className="text-lg font-bold text-white">
+        <DialogTitle className="text-lg font-bold text-fg">
           {step === 'pc'
             ? t('cloud.firstSetup.pcTitle')
             : t('cloud.firstSetup.title')}
@@ -163,34 +163,34 @@ export function CloudFirstSetupWizard({
               type="button"
               aria-label={t('common.close')}
               onClick={finishAndClose}
-              className="p-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
+              className="p-2 text-fg-muted hover:text-fg hover:bg-fg/10 rounded-full focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
             >
               <X size={18} aria-hidden="true" />
             </button>
           </div>
 
           {error && (
-            <div role="alert" className="text-sm text-red-400 bg-red-950/40 border border-red-900 rounded-lg px-3 py-2 mb-3">
+            <div role="alert" className="text-sm text-danger bg-danger-soft border border-danger/30 rounded-lg px-3 py-2 mb-3">
               {error}
             </div>
           )}
 
           {step === 'pick' && (
             <>
-              <DialogDescription className="text-sm text-gray-300 mb-5 leading-relaxed">
+              <DialogDescription className="text-sm text-fg-muted mb-5 leading-relaxed">
                 {t('cloud.firstSetup.intro')}
               </DialogDescription>
 
               <div className="flex flex-col gap-3" role="group" aria-label={t('cloud.firstSetup.optionsAria')}>
                 <PathButton
-                  icon={<HardDrive size={24} aria-hidden="true" className="text-teal-400" />}
+                  icon={<HardDrive size={24} aria-hidden="true" className="text-icon-teal" />}
                   title={t('cloud.firstSetup.pcChoice')}
                   hint={t('cloud.firstSetup.pcHint')}
                   onClick={handlePc}
                 />
                 {gdriveReady ? (
                   <PathButton
-                    icon={<Cloud size={24} aria-hidden="true" className="text-amber-400" />}
+                    icon={<Cloud size={24} aria-hidden="true" className="text-warning" />}
                     title={t('cloud.firstSetup.gdriveChoice')}
                     hint={t('cloud.firstSetup.gdriveHint')}
                     onClick={() => void handleGoogleDrive()}
@@ -198,7 +198,7 @@ export function CloudFirstSetupWizard({
                   />
                 ) : null}
                 <PathButton
-                  icon={<Server size={24} aria-hidden="true" className="text-purple-400" />}
+                  icon={<Server size={24} aria-hidden="true" className="text-icon-violet" />}
                   title={t('cloud.firstSetup.ownServerChoice')}
                   hint={t('cloud.firstSetup.ownServerHint')}
                   onClick={handleOwnServer}
@@ -214,13 +214,13 @@ export function CloudFirstSetupWizard({
                 type="button"
                 onClick={() => setStep('pick')}
                 aria-label={t('common.back')}
-                className="flex items-center gap-1 text-sm text-gray-400 hover:text-white mb-3 focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none rounded px-2 py-1 min-h-[44px]"
+                className="flex items-center gap-1 text-sm text-fg-muted hover:text-fg mb-3 focus-visible:ring-2 focus-visible:ring-accent focus:outline-none rounded px-2 py-1 min-h-[44px]"
               >
                 <ChevronLeft className="rtl-mirror" size={16} aria-hidden="true" />
                 <span>{t('common.back')}</span>
               </button>
 
-              <p className="text-sm text-gray-300 mb-4 leading-relaxed">
+              <p className="text-sm text-fg-muted mb-4 leading-relaxed">
                 {t('cloud.firstSetup.pcIntro')}
               </p>
 
@@ -235,14 +235,14 @@ export function CloudFirstSetupWizard({
                 />
               </div>
 
-              <p className="text-xs text-gray-500 mt-4 leading-relaxed">
+              <p className="text-xs text-fg-muted mt-4 leading-relaxed">
                 {t('cloud.firstSetup.pcFooter')}
               </p>
             </>
           )}
 
           {step === 'busy' && (
-            <div className="flex items-center gap-2 text-sm text-gray-300 py-6">
+            <div className="flex items-center gap-2 text-sm text-fg-muted py-6">
               <Loader2 size={16} className="animate-spin" aria-hidden="true" />
               <span>{t('cloud.firstSetup.redirecting')}</span>
             </div>
@@ -265,19 +265,19 @@ function PathButton({ icon, title, hint, onClick, disabled, comingSoon, comingSo
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="flex items-start gap-3 px-4 py-4 bg-gray-900 hover:bg-gray-700 border border-gray-700 hover:border-gray-600 text-start rounded-xl focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none disabled:opacity-40 disabled:cursor-not-allowed min-h-[44px]"
+      className="flex items-start gap-3 px-4 py-4 bg-background hover:bg-surface-2 border border-line hover:border-line text-start rounded-xl focus-visible:ring-2 focus-visible:ring-accent focus:outline-none disabled:opacity-40 disabled:cursor-not-allowed min-h-[44px]"
     >
       <span className="shrink-0 mt-0.5">{icon}</span>
       <span className="flex-1 min-w-0">
         <span className="flex items-center gap-2 flex-wrap">
-          <span className="block text-white font-medium">{title}</span>
+          <span className="block text-fg font-medium">{title}</span>
           {comingSoon && comingSoonLabel ? (
-            <span className="text-[10px] uppercase tracking-wide font-semibold text-amber-300 bg-amber-900/40 border border-amber-800/60 rounded-full px-2 py-0.5">
+            <span className="text-[10px] uppercase tracking-wide font-semibold text-warning bg-warning-soft border border-warning/30 rounded-full px-2 py-0.5">
               {comingSoonLabel}
             </span>
           ) : null}
         </span>
-        <span className="block text-xs text-gray-400 leading-relaxed mt-1">{hint}</span>
+        <span className="block text-xs text-fg-muted leading-relaxed mt-1">{hint}</span>
       </span>
     </button>
   );
@@ -291,11 +291,11 @@ function PlatformButton({ title, onClick }: {
     <button
       type="button"
       onClick={onClick}
-      className="flex items-center gap-3 px-4 py-3 bg-gray-900 hover:bg-gray-700 border border-gray-700 text-white rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+      className="flex items-center gap-3 px-4 py-3 bg-background hover:bg-surface-2 border border-line text-fg rounded-lg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
     >
-      <Monitor size={18} aria-hidden="true" className="text-teal-400" />
+      <Monitor size={18} aria-hidden="true" className="text-icon-teal" />
       <span className="flex-1 text-start">{title}</span>
-      <ExternalLink size={16} aria-hidden="true" className="text-gray-500" />
+      <ExternalLink size={16} aria-hidden="true" className="text-fg-muted" />
     </button>
   );
 }

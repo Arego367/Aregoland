@@ -42,11 +42,11 @@ const OS_ICON: Record<DownloadGroup["os"], typeof Smartphone> = {
   macos: Monitor,
 };
 
-const OS_GRADIENT: Record<DownloadGroup["os"], string> = {
-  android: "from-emerald-600 to-green-500",
-  windows: "from-blue-600 to-cyan-500",
-  linux: "from-amber-600 to-orange-500",
-  macos: "from-gray-500 to-gray-400",
+const OS_TILE: Record<DownloadGroup["os"], string> = {
+  android: "bg-icon-green-solid text-white",
+  windows: "bg-icon-blue-solid text-white",
+  linux: "bg-icon-amber-solid text-white",
+  macos: "bg-surface-2 text-fg",
 };
 
 function formatSize(bytes: number): string {
@@ -86,24 +86,24 @@ export function DownloadPanel() {
 
   return (
     <div className="space-y-4">
-      <div className="bg-gray-800/50 border border-gray-700/50 rounded-xl p-4">
-        <p className="text-sm text-gray-300 leading-relaxed">
+      <div className="bg-surface border border-line rounded-xl p-4">
+        <p className="text-sm text-fg-muted leading-relaxed">
           {t("spaces.officialDownloadIntro")}
         </p>
       </div>
 
       {loading && (
-        <div className="text-center text-sm text-gray-500 py-8">{t("spaces.officialDownloadLoading")}</div>
+        <div className="text-center text-sm text-fg-muted py-8">{t("spaces.officialDownloadLoading")}</div>
       )}
 
       {error && !loading && (
-        <div className="bg-rose-500/10 border border-rose-500/30 rounded-xl p-4 text-sm text-rose-300">
+        <div className="bg-danger-soft border border-danger/30 rounded-xl p-4 text-sm text-danger">
           {t("spaces.officialDownloadError", { error })}
         </div>
       )}
 
       {!loading && !error && data && data.groups.length === 0 && (
-        <div className="bg-gray-800/50 border border-gray-700/50 rounded-xl p-4 text-sm text-gray-400">
+        <div className="bg-surface border border-line rounded-xl p-4 text-sm text-fg-muted">
           {t("spaces.officialDownloadEmpty")}
         </div>
       )}
@@ -114,21 +114,21 @@ export function DownloadPanel() {
           return (
             <div
               key={group.os}
-              className="bg-gray-800/50 border border-gray-700/50 rounded-xl p-4"
+              className="bg-surface border border-line rounded-xl p-4"
             >
               <div className="flex items-center gap-3 mb-3">
                 <div
-                  className={`w-9 h-9 rounded-lg bg-gradient-to-br ${OS_GRADIENT[group.os]} flex items-center justify-center shrink-0`}
+                  className={`w-9 h-9 rounded-lg ${OS_TILE[group.os]} flex items-center justify-center shrink-0`}
                 >
-                  <Icon size={18} className="text-white" aria-hidden="true" />
+                  <Icon size={18} className="text-fg" aria-hidden="true" />
                 </div>
                 <div className="min-w-0">
-                  <h3 className="text-sm font-bold text-white">{group.label}</h3>
+                  <h3 className="text-sm font-bold text-fg">{group.label}</h3>
                   <a
                     href={group.release_url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-[11px] text-gray-500 hover:text-gray-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded"
+                    className="text-[11px] text-fg-muted hover:text-fg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
                   >
                     {t("spaces.officialDownloadVersion", { version: group.release_tag.replace(/^(desktop-)?v/, "") })}
                   </a>
@@ -136,18 +136,18 @@ export function DownloadPanel() {
               </div>
 
               {group.sideload && (
-                <div className="bg-blue-500/10 border border-blue-500/30 rounded-xl px-3 py-2 flex items-start gap-2 mb-3">
-                  <Info size={14} className="text-blue-400 shrink-0 mt-0.5" aria-hidden="true" />
-                  <div className="text-[11px] text-blue-200/90 leading-relaxed">
+                <div className="bg-accent-soft border border-accent/30 rounded-xl px-3 py-2 flex items-start gap-2 mb-3">
+                  <Info size={14} className="text-accent shrink-0 mt-0.5" aria-hidden="true" />
+                  <div className="text-[11px] text-accent leading-relaxed">
                     {t("spaces.officialDownloadSideload")}
                   </div>
                 </div>
               )}
 
               {group.os === "linux" && (
-                <div className="bg-blue-500/10 border border-blue-500/30 rounded-xl px-3 py-2 flex items-start gap-2 mb-3">
-                  <Info size={14} className="text-blue-400 shrink-0 mt-0.5" aria-hidden="true" />
-                  <div className="text-[11px] text-blue-200/90 leading-relaxed">
+                <div className="bg-accent-soft border border-accent/30 rounded-xl px-3 py-2 flex items-start gap-2 mb-3">
+                  <Info size={14} className="text-accent shrink-0 mt-0.5" aria-hidden="true" />
+                  <div className="text-[11px] text-accent leading-relaxed">
                     {t("spaces.officialDownloadLinuxHint")}
                   </div>
                 </div>
@@ -157,23 +157,23 @@ export function DownloadPanel() {
                 {group.files.map(file => (
                   <div
                     key={file.filename}
-                    className="bg-gray-900/40 border border-gray-700/50 rounded-xl p-3"
+                    className="bg-background border border-line rounded-xl p-3"
                   >
                     <a
                       href={file.url}
                       download
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="flex items-center gap-3 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded-lg min-h-[44px]"
+                      className="flex items-center gap-3 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-lg min-h-[44px]"
                     >
-                      <div className="w-10 h-10 rounded-lg bg-blue-600/20 border border-blue-500/30 flex items-center justify-center shrink-0 group-hover:bg-blue-600/30 transition-colors">
-                        <Download size={18} className="text-blue-400" aria-hidden="true" />
+                      <div className="w-10 h-10 rounded-lg bg-accent-soft border border-accent/30 flex items-center justify-center shrink-0 group-hover:bg-accent-soft transition-colors">
+                        <Download size={18} className="text-accent" aria-hidden="true" />
                       </div>
                       <div className="flex-1 min-w-0">
-                        <div className="text-sm font-medium text-white group-hover:text-blue-400 transition-colors leading-snug">
+                        <div className="text-sm font-medium text-fg group-hover:text-accent transition-colors leading-snug">
                           {file.label}
                         </div>
-                        <div className="text-[11px] text-gray-500 truncate">
+                        <div className="text-[11px] text-fg-muted truncate">
                           {file.filename} · {formatSize(file.size)}
                         </div>
                       </div>

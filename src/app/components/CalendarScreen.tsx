@@ -5707,7 +5707,7 @@ function DndSettingsForm({
               key={m.value}
               onClick={() => onChange({ ...dnd, notificationMode: m.value })}
               className={`flex-1 px-2 py-1.5 rounded-lg text-xs font-bold transition-colors ${
-                dnd.notificationMode === m.value ? "bg-icon-violet-solid text-white" : "bg-surface text-white-muted hover:text-white"
+                dnd.notificationMode === m.value ? "bg-icon-violet-solid text-white" : "bg-surface text-fg-muted hover:text-white"
               }`}
             >
               {m.label}
@@ -7356,7 +7356,7 @@ function BirthdayAddForm({
         <button
           onClick={() => setTab('import')}
           className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
-            tab === 'import' ? 'bg-icon-pink-solid text-white' : 'text-white-muted hover:text-white'
+            tab === 'import' ? 'bg-icon-pink-solid text-white' : 'text-fg-muted hover:text-white'
           }`}
         >
           <Import size={14} />
@@ -7365,7 +7365,7 @@ function BirthdayAddForm({
         <button
           onClick={() => setTab('manual')}
           className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
-            tab === 'manual' ? 'bg-icon-pink-solid text-white' : 'text-white-muted hover:text-white'
+            tab === 'manual' ? 'bg-icon-pink-solid text-white' : 'text-fg-muted hover:text-white'
           }`}
         >
           <PenLine size={14} />

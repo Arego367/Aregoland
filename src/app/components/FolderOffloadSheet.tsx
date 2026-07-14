@@ -103,13 +103,13 @@ export default function FolderOffloadSheet(props: FolderOffloadSheetProps): JSX.
     <AdaptiveSheet open={open} onClose={onClose} size="xl" ariaLabel={t('cloud.offload.title', { name: folderName }) as string}>
       <div className="flex items-start justify-between gap-4">
         <DialogTitle className="flex items-center gap-2 text-lg font-semibold">
-          <PackageOpen className="h-5 w-5 text-teal-400" aria-hidden="true" />
+          <PackageOpen className="h-5 w-5 text-icon-teal" aria-hidden="true" />
           {t('cloud.offload.title', { name: folderName })}
         </DialogTitle>
         <DialogClose asChild>
           <button
             type="button"
-            className="flex h-11 w-11 items-center justify-center rounded-md text-white/70 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+            className="flex h-11 w-11 items-center justify-center rounded-md text-fg-muted hover:bg-fg/10 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             aria-label={t('cloud.offload.close') as string}
           >
             <X className="h-5 w-5" aria-hidden="true" />
@@ -117,23 +117,23 @@ export default function FolderOffloadSheet(props: FolderOffloadSheetProps): JSX.
         </DialogClose>
       </div>
 
-      <p className="mt-2 text-sm text-white/70">{t('cloud.offload.intro')}</p>
+      <p className="mt-2 text-sm text-fg-muted">{t('cloud.offload.intro')}</p>
 
       {!hasProvider && (
-        <div role="note" className="mt-3 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-100">
+        <div role="note" className="mt-3 rounded-md border border-warning/30 bg-warning-soft p-3 text-sm text-warning">
           {t('cloud.offload.noProviderHint')}
         </div>
       )}
 
       {(errorMessage || localError) && (
-        <div role="alert" className="mt-3 rounded-md border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-200">
+        <div role="alert" className="mt-3 rounded-md border border-danger/30 bg-danger-soft p-3 text-sm text-danger">
           {errorMessage || localError}
         </div>
       )}
 
       {/* Vorlagen — Datei-Arten */}
       <div className="mt-4">
-        <div className="text-sm font-medium text-white/90">{t('cloud.offload.kindsLabel')}</div>
+        <div className="text-sm font-medium text-fg">{t('cloud.offload.kindsLabel')}</div>
         <ul className="mt-2 flex flex-wrap gap-2" aria-label={t('cloud.offload.kindsLabel') as string}>
           {OFFLOAD_KINDS.map((k) => {
             const active = kinds.includes(k);
@@ -144,10 +144,10 @@ export default function FolderOffloadSheet(props: FolderOffloadSheetProps): JSX.
                   onClick={() => toggleKind(k)}
                   disabled={busy}
                   aria-pressed={active}
-                  className={`inline-flex min-h-[44px] items-center gap-2 rounded-full border px-4 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 disabled:opacity-50 ${
+                  className={`inline-flex min-h-[44px] items-center gap-2 rounded-full border px-4 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-icon-teal disabled:opacity-50 ${
                     active
-                      ? 'border-teal-500/50 bg-teal-500/20 text-teal-100'
-                      : 'border-white/15 bg-zinc-800 text-white/80 hover:bg-white/10'
+                      ? 'border-icon-teal/30 bg-icon-teal-soft text-icon-teal'
+                      : 'border-line bg-surface text-fg hover:bg-fg/10'
                   }`}
                 >
                   {active && <Check className="h-4 w-4" aria-hidden="true" />}
@@ -161,7 +161,7 @@ export default function FolderOffloadSheet(props: FolderOffloadSheetProps): JSX.
 
       {/* Eigene Datei-Endungen */}
       <div className="mt-4">
-        <label htmlFor={inputId} className="block text-sm font-medium text-white/90">
+        <label htmlFor={inputId} className="block text-sm font-medium text-fg">
           {t('cloud.offload.extLabel')}
         </label>
         <div className="mt-2 flex gap-2">
@@ -173,14 +173,14 @@ export default function FolderOffloadSheet(props: FolderOffloadSheetProps): JSX.
             onKeyDown={handleKeyDown}
             maxLength={MAX_EXT_LENGTH + 1}
             placeholder={t('cloud.offload.extPlaceholder') as string}
-            className="min-h-[44px] flex-1 rounded-md border border-white/15 bg-zinc-800 px-3 text-sm text-white placeholder:text-white/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+            className="min-h-[44px] flex-1 rounded-md border border-line bg-surface px-3 text-sm text-fg placeholder:text-fg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             aria-label={t('cloud.offload.extLabel') as string}
           />
           <button
             type="button"
             onClick={addExtension}
             disabled={!draft.trim() || busy}
-            className="flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-md bg-teal-600 px-3 text-sm font-medium text-white hover:bg-teal-500 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+            className="flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-md bg-icon-teal-solid px-3 text-sm font-medium text-white hover:bg-icon-teal-solid disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-icon-teal"
             aria-label={t('cloud.offload.extAdd') as string}
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
@@ -191,13 +191,13 @@ export default function FolderOffloadSheet(props: FolderOffloadSheetProps): JSX.
           <ul className="mt-2 flex flex-wrap gap-2" aria-label={t('cloud.offload.extListAria') as string}>
             {extensions.map((ext, idx) => (
               <li key={`${idx}-${ext}`}>
-                <span className="inline-flex items-center gap-2 rounded-full border border-teal-500/30 bg-teal-500/10 py-1 ps-3 pe-1 text-sm text-teal-100">
+                <span className="inline-flex items-center gap-2 rounded-full border border-icon-teal/30 bg-icon-teal-soft py-1 ps-3 pe-1 text-sm text-icon-teal">
                   <span>.{ext}</span>
                   <button
                     type="button"
                     onClick={() => removeExtension(idx)}
                     disabled={busy}
-                    className="flex h-7 w-7 items-center justify-center rounded-full text-teal-100/80 hover:bg-teal-500/20 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 disabled:opacity-50"
+                    className="flex h-7 w-7 items-center justify-center rounded-full text-icon-teal hover:bg-icon-teal-soft hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-icon-teal disabled:opacity-50"
                     aria-label={t('cloud.offload.extRemoveAria', { ext }) as string}
                   >
                     <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -214,7 +214,7 @@ export default function FolderOffloadSheet(props: FolderOffloadSheetProps): JSX.
           type="button"
           onClick={onClose}
           disabled={busy}
-          className="min-h-[44px] rounded-md border border-white/15 px-4 text-sm font-medium text-white/80 hover:bg-white/10 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+          className="min-h-[44px] rounded-md border border-line px-4 text-sm font-medium text-fg hover:bg-fg/10 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           {t('cloud.offload.cancel')}
         </button>
@@ -222,7 +222,7 @@ export default function FolderOffloadSheet(props: FolderOffloadSheetProps): JSX.
           type="button"
           onClick={handleSave}
           disabled={busy}
-          className="min-h-[44px] rounded-md bg-teal-600 px-4 text-sm font-semibold text-white hover:bg-teal-500 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+          className="min-h-[44px] rounded-md bg-icon-teal-solid px-4 text-sm font-semibold text-white hover:bg-icon-teal-solid disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-icon-teal"
         >
           {t('cloud.offload.save')}
         </button>

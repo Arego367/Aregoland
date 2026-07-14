@@ -315,7 +315,7 @@ export default function RoomTaskTemplatesSection({
                     variant="secondary"
                     size="sm"
                     onClick={() => setConfirmDeleteId(tpl.id)}
-                    className="bg-surface-2 hover:bg-danger text-danger-fg-muted hover:text-danger-fg text-xs font-normal"
+                    className="bg-surface-2 hover:bg-danger text-fg-muted hover:text-danger-fg text-xs font-normal"
                     aria-label={t("spaces.taskTemplates.delete")}
                   >
                     <Trash2 size={14} aria-hidden="true" />
