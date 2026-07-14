@@ -64,6 +64,7 @@ import { stampAregoCode, parseAregoCode } from "@/app/lib/arego-code";
 import ProfileAvatar from "./ProfileAvatar";
 import AppHeader from "./AppHeader";
 import Button from "./Button";
+import { MediaScrim, MEDIA_SURFACE, MEDIA_SURFACE_HOVER } from "./MediaOverlay";
 import aregolandNews from "@/app/data/aregoland-news.json";
 import SpaceCallOverlay from "./SpaceCallOverlay";
 import AddParticipantSheet from "./AddParticipantSheet";
@@ -5020,22 +5021,22 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             <div>
               <label className="text-xs font-medium text-fg-muted px-1 mb-1.5 block">{t('spaces.banner')}</label>
               <div className={`relative w-full h-24 rounded-2xl overflow-hidden border border-line ${bannerClass}`}>
-                <div className="absolute inset-0 bg-gradient-to-b from-transparent to-gray-900/60" />
+                <MediaScrim side="bottom" />
                 {/* Centered Icon */}
                 <div className="absolute inset-0 flex items-center justify-center">
                   <button onClick={() => setShowIconPicker(!showIconPicker)}
                     aria-label="Symbol wählen"
-                    className="w-16 h-16 rounded-xl bg-white/15 backdrop-blur-sm flex items-center justify-center hover:bg-white/25 transition-all overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+                    className={`w-16 h-16 rounded-xl ${MEDIA_SURFACE} ${MEDIA_SURFACE_HOVER} backdrop-blur-sm flex items-center justify-center transition-all overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent`}>
                     {spaceIcon?.type === "image" ? <img src={spaceIcon.value} className="w-full h-full object-cover" /> :
                      spaceIcon?.type === "emoji" ? <span className="text-2xl">{spaceIcon.value}</span> :
-                     name.trim() ? <span className="text-xl font-bold text-white">{name.trim()[0].toUpperCase()}</span> :
-                     <Edit2 size={18} className="text-white/50"  aria-hidden="true" />}
+                     name.trim() ? <span className="text-xl font-bold">{name.trim()[0].toUpperCase()}</span> :
+                     <Edit2 size={18} aria-hidden="true" />}
                   </button>
                 </div>
                 {/* Banner color picker toggle */}
                 <button onClick={() => setShowBannerPicker(!showBannerPicker)}
                   aria-label="Banner bearbeiten"
-                  className="absolute top-2 end-2 p-1.5 bg-black/40 backdrop-blur-sm rounded-lg text-white/50 hover:text-white transition-colors z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+                  className={`absolute top-2 end-2 p-1.5 ${MEDIA_SURFACE} ${MEDIA_SURFACE_HOVER} backdrop-blur-sm rounded-lg transition-colors z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent`}>
                   <Edit2 size={14} aria-hidden="true" />
                 </button>
               </div>

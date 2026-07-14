@@ -488,6 +488,14 @@
   html.light .bg-black\/50.text-gray-300 { color: oklch(87.2% 0.01 258.338) !important; }
   html.light .bg-black\/40.text-green-300 { color: oklch(87.1% 0.15 154.449) !important; }
 
+  /* Ausnahme zu (a): der Baustein „Aufschrift auf Medien" (0.1.27) bringt seine
+     eigene dunkle Fläche mit und liegt über Inhalt (Banner, Video, Kamera) — die
+     Schrift darauf muss in BEIDEN Themes weiss bleiben, sonst kippt sie im
+     Hellen ins Dunkle und verschwindet auf der eigenen Fläche. */
+  html.light .bg-black\/60.text-white,
+  html.light .bg-black\/60.text-white *,
+  html.light .hover\:bg-black\/75.text-white:hover { color: #ffffff !important; }
+
   /* Ausnahme zu (a): fast deckende dunkle FARBIGE Kästen (Update-Banner, Anruf-
      Hinweis). Sie mischen eine sehr dunkle Farbe über den Grund und bleiben
      darum auch im Hellen dunkel — heller Text ist dort richtig (auf
