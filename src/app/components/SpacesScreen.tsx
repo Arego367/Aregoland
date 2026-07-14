@@ -10458,9 +10458,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
               const statusColor = (s: TimetableEntryStatus) => {
                 switch (s) {
-                  case "normal": return "border-green-500/30 bg-green-500/5";
-                  case "cancelled": return "border-red-500/30 bg-red-500/5";
-                  case "substitution": return "border-orange-500/30 bg-orange-500/5";
+                  case "normal": return "border-accent/30 bg-accent-soft";
+                  case "cancelled": return "border-danger/30 bg-danger-soft";
+                  case "substitution": return "border-warning/30 bg-warning-soft";
                 }
               };
               const statusLabel = (s: TimetableEntryStatus) => {
@@ -10472,9 +10472,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               };
               const statusBadgeColor = (s: TimetableEntryStatus) => {
                 switch (s) {
-                  case "normal": return "bg-green-500/20 text-green-400";
-                  case "cancelled": return "bg-red-500/20 text-red-400";
-                  case "substitution": return "bg-orange-500/20 text-orange-400";
+                  case "normal": return "bg-accent-soft text-accent";
+                  case "cancelled": return "bg-danger-soft text-danger";
+                  case "substitution": return "bg-warning-soft text-warning";
                 }
               };
 
@@ -10571,13 +10571,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 <div className="space-y-4">
                   {/* Cancellation alert banner */}
                   {todayCancellations.length > 0 && (
-                    <div className="bg-red-500/10 border border-red-500/30 rounded-xl p-3 flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-lg bg-red-500/20 flex items-center justify-center shrink-0">
-                        <X size={16} className="text-red-400"  aria-hidden="true" />
+                    <div className="bg-danger-soft border border-danger/30 rounded-xl p-3 flex items-center gap-3">
+                      <div className="w-8 h-8 rounded-lg bg-danger-soft flex items-center justify-center shrink-0">
+                        <X size={16} className="text-danger"  aria-hidden="true" />
                       </div>
                       <div className="flex-1 min-w-0">
-                        <div className="text-xs font-semibold text-red-300">{t('spaces.timetableCancellationAlert')}</div>
-                        <div className="text-[11px] text-red-400/70 mt-0.5">
+                        <div className="text-xs font-semibold text-danger">{t('spaces.timetableCancellationAlert')}</div>
+                        <div className="text-[11px] text-danger mt-0.5">
                           {todayCancellations.map(e => e.subject).join(", ")}
                         </div>
                       </div>
@@ -10585,15 +10585,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   )}
 
                   {/* Header */}
-                  <div className="bg-gray-800/50 rounded-xl border border-gray-700/50 p-4">
+                  <div className="bg-surface rounded-xl border border-line p-4">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-lg bg-indigo-500/20 flex items-center justify-center">
-                          <Calendar size={20} className="text-indigo-400"  aria-hidden="true" />
+                        <div className="w-10 h-10 rounded-lg bg-icon-indigo-soft flex items-center justify-center">
+                          <Calendar size={20} className="text-icon-indigo"  aria-hidden="true" />
                         </div>
                         <div>
-                          <div className="text-sm font-semibold text-white">{t('spaces.timetableTitle')}</div>
-                          <div className="text-xs text-gray-500">
+                          <div className="text-sm font-semibold text-fg">{t('spaces.timetableTitle')}</div>
+                          <div className="text-xs text-fg-muted">
                             {entries.length} {t('spaces.timetableLessonCount', { count: entries.length })}
                           </div>
                         </div>
@@ -10602,9 +10602,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         <button
                           onClick={() => openForm()}
                           aria-label="Hinzufügen"
-                          className="w-8 h-8 rounded-lg bg-indigo-600 hover:bg-indigo-500 flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                          className="w-8 h-8 rounded-lg bg-icon-indigo-solid hover:bg-icon-indigo-solid/90 flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                         >
-                          <Plus size={16} className="text-white" aria-hidden="true" />
+                          <Plus size={16} className="text-fg" aria-hidden="true" />
                         </button>
                       )}
                     </div>
@@ -10618,8 +10618,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         onClick={() => setTimetableDay(wd.key)}
                         className={`flex-1 py-2 rounded-lg text-xs font-medium border transition-all ${
                           timetableDay === wd.key
-                            ? "border-indigo-500 bg-indigo-500/10 text-indigo-300"
-                            : "border-gray-700 bg-gray-800/50 text-gray-400 hover:border-gray-600"
+                            ? "border-icon-indigo bg-icon-indigo-soft text-icon-indigo"
+                            : "border-line bg-surface text-fg-muted hover:border-line"
                         }`}
                       >
                         {wd.short}
@@ -10630,10 +10630,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   {/* Entry list */}
                   {entries.length === 0 ? (
                     <div className="flex flex-col items-center py-10 text-center space-y-3">
-                      <div className="w-16 h-16 rounded-full bg-gray-800 flex items-center justify-center">
-                        <Calendar size={28} className="text-gray-600"  aria-hidden="true" />
+                      <div className="w-16 h-16 rounded-full bg-surface flex items-center justify-center">
+                        <Calendar size={28} className="text-fg-muted"  aria-hidden="true" />
                       </div>
-                      <p className="text-sm text-gray-400">{t('spaces.timetableEmpty')}</p>
+                      <p className="text-sm text-fg-muted">{t('spaces.timetableEmpty')}</p>
                     </div>
                   ) : (
                     <div className="space-y-2">
@@ -10644,20 +10644,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           tabIndex={canManage ? 0 : undefined}
                           aria-label={canManage ? t("common.edit") : undefined}
                           onKeyDown={canManage ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openForm(entry); } } : undefined}
-                          className={`rounded-xl border p-3 ${statusColor(entry.status)} ${canManage ? "cursor-pointer hover:bg-gray-800/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500" : ""}`}
+                          className={`rounded-xl border p-3 ${statusColor(entry.status)} ${canManage ? "cursor-pointer hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent" : ""}`}
                           onClick={canManage ? () => openForm(entry) : undefined}
                         >
                           <div className="flex items-start gap-3">
                             {/* Time column */}
                             <div className="text-center shrink-0 w-14">
-                              <div className="text-sm font-bold text-white">{entry.startTime}</div>
-                              <div className="text-[10px] text-gray-500">{entry.endTime}</div>
+                              <div className="text-sm font-bold text-fg">{entry.startTime}</div>
+                              <div className="text-[10px] text-fg-muted">{entry.endTime}</div>
                             </div>
 
                             {/* Content */}
                             <div className="flex-1 min-w-0">
                               <div className="flex items-center gap-2">
-                                <span className={`text-sm font-semibold ${entry.status === "cancelled" ? "line-through text-red-400" : "text-white"}`}>
+                                <span className={`text-sm font-semibold ${entry.status === "cancelled" ? "line-through text-danger" : "text-fg"}`}>
                                   {entry.subject}
                                 </span>
                                 {entry.status !== "normal" && (
@@ -10669,7 +10669,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
                               {/* Teacher & Room — hidden for child view */}
                               {!isChild && (
-                                <div className="text-xs text-gray-500 mt-0.5">
+                                <div className="text-xs text-fg-muted mt-0.5">
                                   {entry.teacherName && <span>{entry.teacherName}</span>}
                                   {entry.teacherName && entry.room && <span> · </span>}
                                   {entry.room && <span>{entry.room}</span>}
@@ -10678,7 +10678,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
                               {/* Substitution info — hidden for child view */}
                               {!isChild && entry.status === "substitution" && entry.substituteTeacherName && (
-                                <div className="text-xs text-orange-400 mt-1">
+                                <div className="text-xs text-warning mt-1">
                                   {t('spaces.timetableSubstituteInfo', {
                                     teacher: entry.substituteTeacherName,
                                     room: entry.substituteRoom ?? entry.room,
@@ -10688,14 +10688,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
                               {/* Status note — moderators only */}
                               {canManage && entry.statusNote && (
-                                <div className="text-xs text-gray-500 mt-1 italic">
+                                <div className="text-xs text-fg-muted mt-1 italic">
                                   {entry.statusNote}
                                 </div>
                               )}
                             </div>
 
                             {canManage && (
-                              <ChevronRight size={14} className="text-gray-600 shrink-0 mt-1 rtl-mirror"  aria-hidden="true" />
+                              <ChevronRight size={14} className="text-fg-muted shrink-0 mt-1 rtl-mirror"  aria-hidden="true" />
                             )}
                           </div>
                         </div>
@@ -10766,28 +10766,28 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
                     return (
                       <>
-                        <div className="bg-gray-800/50 rounded-xl border border-gray-700/50 p-4">
+                        <div className="bg-surface rounded-xl border border-line p-4">
                           <div className="flex items-center justify-between mb-2">
-                            <div className="text-xs font-semibold text-white">{t('spaces.schoolHolidayTitle')}</div>
+                            <div className="text-xs font-semibold text-fg">{t('spaces.schoolHolidayTitle')}</div>
                             <button onClick={() => openHolidayForm()}
                               aria-label="Hinzufügen"
-                              className="w-6 h-6 rounded-md bg-indigo-600 hover:bg-indigo-500 flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
-                              <Plus size={12} className="text-white" aria-hidden="true" />
+                              className="w-6 h-6 rounded-md bg-icon-indigo-solid hover:bg-icon-indigo-solid/90 flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+                              <Plus size={12} className="text-fg" aria-hidden="true" />
                             </button>
                           </div>
                           {holidays.length === 0 ? (
-                            <div className="text-[11px] text-gray-500 py-2">{t('spaces.schoolHolidayEmpty')}</div>
+                            <div className="text-[11px] text-fg-muted py-2">{t('spaces.schoolHolidayEmpty')}</div>
                           ) : (
                             <div className="space-y-1.5">
                               {holidays.map(h => (
                                 <button key={h.id} onClick={() => openHolidayForm(h)}
-                                  className="w-full flex items-center gap-2.5 p-2 rounded-lg bg-gray-800 hover:bg-gray-700/50 border border-gray-700/50 transition-all text-start">
+                                  className="w-full flex items-center gap-2.5 p-2 rounded-lg bg-surface hover:bg-surface-2 border border-line transition-all text-start">
                                   <span className="text-sm">{hdTypeIcon(h.type)}</span>
                                   <div className="flex-1 min-w-0">
-                                    <div className="text-[11px] font-medium text-white truncate">{h.title}</div>
-                                    <div className="text-[10px] text-gray-500">{h.startDate} – {h.endDate}</div>
+                                    <div className="text-[11px] font-medium text-fg truncate">{h.title}</div>
+                                    <div className="text-[10px] text-fg-muted">{h.startDate} – {h.endDate}</div>
                                   </div>
-                                  <span className="text-[9px] px-1.5 py-0.5 rounded bg-gray-700 text-gray-400">{t(`spaces.schoolHolidayType_${h.type}`)}</span>
+                                  <span className="text-[9px] px-1.5 py-0.5 rounded bg-surface-2 text-fg-muted">{t(`spaces.schoolHolidayType_${h.type}`)}</span>
                                 </button>
                               ))}
                             </div>
@@ -10798,44 +10798,44 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         {showHolidayForm && (
                           <AdaptiveSheet open onClose={() => setShowHolidayForm(false)} size="md" className="space-y-4">
                                 <div className="flex items-center justify-between">
-                                  <DialogTitle className="text-base font-bold text-white">
+                                  <DialogTitle className="text-base font-bold text-fg">
                                     {editingHoliday ? t('spaces.schoolHolidayEdit') : t('spaces.schoolHolidayAdd')}
                                   </DialogTitle>
                                   <DialogClose asChild>
-                                    <button className="-me-2 min-h-[44px] min-w-[44px] flex items-center justify-center text-gray-500 hover:text-white rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" aria-label={t('common.close')}><X size={18} aria-hidden="true" /></button>
+                                    <button className="-me-2 min-h-[44px] min-w-[44px] flex items-center justify-center text-fg-muted hover:text-fg rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label={t('common.close')}><X size={18} aria-hidden="true" /></button>
                                   </DialogClose>
                                 </div>
                                 <div className="space-y-3">
                                   <div>
-                                    <label className="text-xs text-gray-400 mb-1 block">{t('spaces.schoolHolidayName')}</label>
+                                    <label className="text-xs text-fg-muted mb-1 block">{t('spaces.schoolHolidayName')}</label>
                                     <input aria-label={t('spaces.schoolHolidayName')} value={hdTitle} onChange={e => setHdTitle(e.target.value)}
                                       placeholder={t('spaces.schoolHolidayNamePlaceholder')}
-                                      className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white placeholder-gray-600 focus:border-indigo-500 focus:outline-none" />
+                                      className="w-full bg-surface border border-line rounded-lg px-3 py-2 text-sm text-fg placeholder:text-fg-muted focus:border-icon-indigo focus:outline-none" />
                                   </div>
                                   <div className="grid grid-cols-2 gap-3">
                                     <div>
-                                      <label className="text-xs text-gray-400 mb-1 block">{t('spaces.timetableStart')}</label>
+                                      <label className="text-xs text-fg-muted mb-1 block">{t('spaces.timetableStart')}</label>
                                       <input aria-label={t('spaces.timetableStart')} type="date" value={hdStart} onChange={e => { setHdStart(e.target.value); setHdError(""); }}
-                                        className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none" />
+                                        className="w-full bg-surface border border-line rounded-lg px-3 py-2 text-sm text-fg focus:border-icon-indigo focus:outline-none" />
                                     </div>
                                     <div>
-                                      <label className="text-xs text-gray-400 mb-1 block">{t('spaces.timetableEnd')}</label>
+                                      <label className="text-xs text-fg-muted mb-1 block">{t('spaces.timetableEnd')}</label>
                                       <input aria-label={t('spaces.timetableEnd')} type="date" value={hdEnd} onChange={e => { setHdEnd(e.target.value); setHdError(""); }}
-                                        className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none" />
+                                        className="w-full bg-surface border border-line rounded-lg px-3 py-2 text-sm text-fg focus:border-icon-indigo focus:outline-none" />
                                     </div>
                                   </div>
                                   {hdError && (
-                                    <div role="alert" className="text-xs text-red-400">{hdError}</div>
+                                    <div role="alert" className="text-xs text-danger">{hdError}</div>
                                   )}
                                   <div>
-                                    <label className="text-xs text-gray-400 mb-1 block">{t('spaces.schoolHolidayTypeLabel')}</label>
+                                    <label className="text-xs text-fg-muted mb-1 block">{t('spaces.schoolHolidayTypeLabel')}</label>
                                     <div className="flex gap-1.5">
                                       {(["holiday", "closure", "teacher_day"] as const).map(tp => (
                                         <button key={tp} type="button" onClick={() => setHdType(tp)}
                                           className={`flex-1 py-2 rounded-lg text-xs font-medium border transition-all ${
                                             hdType === tp
-                                              ? "border-indigo-500 bg-indigo-500/10 text-indigo-300"
-                                              : "border-gray-700 bg-gray-800/50 text-gray-400"
+                                              ? "border-icon-indigo bg-icon-indigo-soft text-icon-indigo"
+                                              : "border-line bg-surface text-fg-muted"
                                           }`}>
                                           {hdTypeIcon(tp)} {t(`spaces.schoolHolidayType_${tp}`)}
                                         </button>
@@ -10848,16 +10848,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     <Button
                                       size="sm"
                                       onClick={() => { deleteHoliday(editingHoliday.id); updateSpace(selectedSpace); setShowHolidayForm(false); }}
-                                      className="bg-red-600/20 text-red-400 hover:bg-red-600/30 focus-visible:ring-red-500 text-xs font-medium"
+                                      className="bg-danger-soft text-danger hover:bg-danger-soft focus-visible:ring-danger text-xs font-medium"
                                       aria-label={t('common.delete')}
                                     >
                                       <Trash2 size={14}  aria-hidden="true" />
                                     </Button>
                                   )}
-                                  <Button variant="secondary" size="sm" onClick={() => setShowHolidayForm(false)} className="flex-1 text-gray-400 text-xs font-medium">
+                                  <Button variant="secondary" size="sm" onClick={() => setShowHolidayForm(false)} className="flex-1 text-fg-muted text-xs font-medium">
                                     {t('common.cancel')}
                                   </Button>
-                                  <Button size="sm" onClick={handleSaveHoliday} disabled={!hdTitle.trim() || !hdStart || !hdEnd} className="flex-1 bg-indigo-600 hover:bg-indigo-500 focus-visible:ring-indigo-500 text-xs font-bold">
+                                  <Button size="sm" onClick={handleSaveHoliday} disabled={!hdTitle.trim() || !hdStart || !hdEnd} className="flex-1 bg-icon-indigo-solid hover:bg-icon-indigo-solid/90 focus-visible:ring-icon-indigo text-xs font-bold">
                                     {editingHoliday ? t('common.save') : t('spaces.schoolHolidayAdd')}
                                   </Button>
                                 </div>
@@ -10931,8 +10931,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
                     return (
                       <>
-                        <div className="bg-gray-800/50 rounded-xl border border-gray-700/50 p-4">
-                          <div className="text-xs font-semibold text-white mb-2">{t('spaces.childScheduleTitle')}</div>
+                        <div className="bg-surface rounded-xl border border-line p-4">
+                          <div className="text-xs font-semibold text-fg mb-2">{t('spaces.childScheduleTitle')}</div>
                           <div className="space-y-2">
                             {childIds.map(cid => {
                               const name = childProfiles[cid]?.name ?? cid.slice(0, 8);
@@ -10942,14 +10942,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 <button
                                   key={cid}
                                   onClick={() => openChildConfig(cid)}
-                                  className="w-full flex items-center gap-3 p-2.5 rounded-lg bg-gray-800 hover:bg-gray-700/50 border border-gray-700/50 transition-all text-start"
+                                  className="w-full flex items-center gap-3 p-2.5 rounded-lg bg-surface hover:bg-surface-2 border border-line transition-all text-start"
                                 >
-                                  <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${hasConfig ? "bg-green-500/20" : "bg-gray-700"}`}>
-                                    <User size={14} className={hasConfig ? "text-green-400" : "text-gray-500"}  aria-hidden="true" />
+                                  <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${hasConfig ? "bg-accent-soft" : "bg-surface-2"}`}>
+                                    <User size={14} className={hasConfig ? "text-accent" : "text-fg-muted"}  aria-hidden="true" />
                                   </div>
                                   <div className="flex-1 min-w-0">
-                                    <div className="text-xs font-medium text-white truncate">{name}</div>
-                                    <div className="text-[10px] text-gray-500">
+                                    <div className="text-xs font-medium text-fg truncate">{name}</div>
+                                    <div className="text-[10px] text-fg-muted">
                                       {hasConfig
                                         ? (() => {
                                             const s = getScheduleSummary(config);
@@ -10958,7 +10958,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                         : t('spaces.childScheduleNotConfigured')}
                                     </div>
                                   </div>
-                                  <ChevronRight size={14} className="text-gray-600 shrink-0 rtl-mirror"  aria-hidden="true" />
+                                  <ChevronRight size={14} className="text-fg-muted shrink-0 rtl-mirror"  aria-hidden="true" />
                                 </button>
                               );
                             })}
@@ -10969,64 +10969,64 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         {showChildScheduleModal && (
                           <AdaptiveSheet open onClose={() => setShowChildScheduleModal(false)} size="md" className="space-y-4">
                                 <div className="flex items-center justify-between">
-                                  <DialogTitle className="text-base font-bold text-white">{t('spaces.childScheduleEditTitle')}</DialogTitle>
+                                  <DialogTitle className="text-base font-bold text-fg">{t('spaces.childScheduleEditTitle')}</DialogTitle>
                                   <DialogClose asChild>
-                                    <button className="-me-2 min-h-[44px] min-w-[44px] flex items-center justify-center text-gray-500 hover:text-white rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" aria-label={t('common.close')}>
+                                    <button className="-me-2 min-h-[44px] min-w-[44px] flex items-center justify-center text-fg-muted hover:text-fg rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label={t('common.close')}>
                                       <X size={18} aria-hidden="true" />
                                     </button>
                                   </DialogClose>
                                 </div>
                                 <div className="space-y-3">
-                                  <div className="text-xs text-gray-400 font-medium">{t('spaces.childScheduleOgs')}</div>
+                                  <div className="text-xs text-fg-muted font-medium">{t('spaces.childScheduleOgs')}</div>
                                   <div className="grid grid-cols-2 gap-3">
                                     <div>
-                                      <label className="text-[10px] text-gray-500 mb-1 block">{t('spaces.timetableStart')}</label>
+                                      <label className="text-[10px] text-fg-muted mb-1 block">{t('spaces.timetableStart')}</label>
                                       <input aria-label={t('spaces.timetableStart')} type="time" value={csOgsStart} onChange={e => setCsOgsStart(e.target.value)}
-                                        className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none" />
+                                        className="w-full bg-surface border border-line rounded-lg px-3 py-2 text-sm text-fg focus:border-icon-indigo focus:outline-none" />
                                     </div>
                                     <div>
-                                      <label className="text-[10px] text-gray-500 mb-1 block">{t('spaces.timetableEnd')}</label>
+                                      <label className="text-[10px] text-fg-muted mb-1 block">{t('spaces.timetableEnd')}</label>
                                       <input aria-label={t('spaces.timetableEnd')} type="time" value={csOgsEnd} onChange={e => setCsOgsEnd(e.target.value)}
-                                        className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none" />
+                                        className="w-full bg-surface border border-line rounded-lg px-3 py-2 text-sm text-fg focus:border-icon-indigo focus:outline-none" />
                                     </div>
                                   </div>
-                                  <div className="text-xs text-gray-400 font-medium">{t('spaces.childScheduleHort')}</div>
+                                  <div className="text-xs text-fg-muted font-medium">{t('spaces.childScheduleHort')}</div>
                                   <div className="grid grid-cols-2 gap-3">
                                     <div>
-                                      <label className="text-[10px] text-gray-500 mb-1 block">{t('spaces.timetableStart')}</label>
+                                      <label className="text-[10px] text-fg-muted mb-1 block">{t('spaces.timetableStart')}</label>
                                       <input aria-label={t('spaces.timetableStart')} type="time" value={csHortStart} onChange={e => setCsHortStart(e.target.value)}
-                                        className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none" />
+                                        className="w-full bg-surface border border-line rounded-lg px-3 py-2 text-sm text-fg focus:border-icon-indigo focus:outline-none" />
                                     </div>
                                     <div>
-                                      <label className="text-[10px] text-gray-500 mb-1 block">{t('spaces.timetableEnd')}</label>
+                                      <label className="text-[10px] text-fg-muted mb-1 block">{t('spaces.timetableEnd')}</label>
                                       <input aria-label={t('spaces.timetableEnd')} type="time" value={csHortEnd} onChange={e => setCsHortEnd(e.target.value)}
-                                        className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none" />
+                                        className="w-full bg-surface border border-line rounded-lg px-3 py-2 text-sm text-fg focus:border-icon-indigo focus:outline-none" />
                                     </div>
                                   </div>
-                                  <div className="text-xs text-gray-400 font-medium">{t('spaces.childScheduleBus')}</div>
+                                  <div className="text-xs text-fg-muted font-medium">{t('spaces.childScheduleBus')}</div>
                                   <div className="grid grid-cols-2 gap-3">
                                     <div>
-                                      <label className="text-[10px] text-gray-500 mb-1 block">{t('spaces.childScheduleBusArrival')}</label>
+                                      <label className="text-[10px] text-fg-muted mb-1 block">{t('spaces.childScheduleBusArrival')}</label>
                                       <input aria-label={t('spaces.childScheduleBusArrival')} type="time" value={csBusArr} onChange={e => setCsBusArr(e.target.value)}
-                                        className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none" />
+                                        className="w-full bg-surface border border-line rounded-lg px-3 py-2 text-sm text-fg focus:border-icon-indigo focus:outline-none" />
                                     </div>
                                     <div>
-                                      <label className="text-[10px] text-gray-500 mb-1 block">{t('spaces.childScheduleBusDeparture')}</label>
+                                      <label className="text-[10px] text-fg-muted mb-1 block">{t('spaces.childScheduleBusDeparture')}</label>
                                       <input aria-label={t('spaces.childScheduleBusDeparture')} type="time" value={csBusDep} onChange={e => setCsBusDep(e.target.value)}
-                                        className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none" />
+                                        className="w-full bg-surface border border-line rounded-lg px-3 py-2 text-sm text-fg focus:border-icon-indigo focus:outline-none" />
                                     </div>
                                   </div>
                                   <div>
-                                    <label className="text-xs text-gray-400 mb-1 block">{t('spaces.childScheduleNotes')}</label>
+                                    <label className="text-xs text-fg-muted mb-1 block">{t('spaces.childScheduleNotes')}</label>
                                     <input aria-label={t('spaces.childScheduleNotes')} value={csNotes} onChange={e => setCsNotes(e.target.value)}
                                       placeholder={t('spaces.childScheduleNotesPlaceholder')}
-                                      className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white placeholder-gray-600 focus:border-indigo-500 focus:outline-none" />
+                                      className="w-full bg-surface border border-line rounded-lg px-3 py-2 text-sm text-fg placeholder:text-fg-muted focus:border-icon-indigo focus:outline-none" />
                                   </div>
                                 </div>
                                 {csErrors.length > 0 && (
-                                  <div role="alert" className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 space-y-1">
+                                  <div role="alert" className="rounded-lg border border-warning/30 bg-warning-soft px-3 py-2 space-y-1">
                                     {csErrors.map((msg, i) => (
-                                      <div key={i} className="flex items-start gap-2 text-[11px] text-amber-300">
+                                      <div key={i} className="flex items-start gap-2 text-[11px] text-warning">
                                         <AlertTriangle size={13} className="mt-px shrink-0" aria-hidden="true" />
                                         <span>{msg}</span>
                                       </div>
@@ -11035,11 +11035,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 )}
                                 <div className="flex gap-2 pt-1">
                                   <button onClick={() => setShowChildScheduleModal(false)}
-                                    className="flex-1 min-h-[44px] py-2.5 bg-gray-800 text-gray-400 text-xs font-medium rounded-xl hover:bg-gray-700 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+                                    className="flex-1 min-h-[44px] py-2.5 bg-surface text-fg-muted text-xs font-medium rounded-xl hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
                                     {t('common.cancel')}
                                   </button>
                                   <button onClick={handleSaveConfig} disabled={csErrors.length > 0}
-                                    className="flex-1 min-h-[44px] py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-indigo-600">
+                                    className="flex-1 min-h-[44px] py-2.5 bg-icon-indigo-solid hover:bg-icon-indigo-solid/90 text-white text-xs font-bold rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-icon-indigo-solid">
                                     {t('common.save')}
                                   </button>
                                 </div>
@@ -11071,11 +11071,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     };
                     const typeColor = (t: DayPlanEntryType) => {
                       switch (t) {
-                        case "lesson": return "border-blue-500/30 bg-blue-500/5";
-                        case "break": return "border-gray-500/30 bg-gray-500/5";
-                        case "ogs": return "border-green-500/30 bg-green-500/5";
-                        case "bus": return "border-yellow-500/30 bg-yellow-500/5";
-                        case "hort": return "border-purple-500/30 bg-purple-500/5";
+                        case "lesson": return "border-icon-blue/30 bg-icon-blue-soft";
+                        case "break": return "border-line bg-surface-2";
+                        case "ogs": return "border-icon-green/30 bg-icon-green-soft";
+                        case "bus": return "border-icon-amber/30 bg-icon-amber-soft";
+                        case "hort": return "border-icon-violet/30 bg-icon-violet-soft";
                       }
                     };
 
@@ -11099,15 +11099,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       : dayPlan;
 
                     return (
-                      <div className="bg-gray-800/50 rounded-xl border border-gray-700/50 p-4 space-y-3">
+                      <div className="bg-surface rounded-xl border border-line p-4 space-y-3">
                         <div className="flex items-center justify-between">
-                          <div className="text-xs font-semibold text-white">{t('spaces.dayPlanTitle')}</div>
+                          <div className="text-xs font-semibold text-fg">{t('spaces.dayPlanTitle')}</div>
                           <div className="flex items-center gap-1">
-                            <button onClick={() => shiftDate(-1)} aria-label="Vorheriger Tag" className="w-7 h-7 rounded-lg bg-gray-700 hover:bg-gray-600 flex items-center justify-center text-gray-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+                            <button onClick={() => shiftDate(-1)} aria-label="Vorheriger Tag" className="w-7 h-7 rounded-lg bg-surface-2 hover:bg-surface-2 flex items-center justify-center text-fg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
                               <ArrowLeft className="rtl-mirror" size={12} aria-hidden="true" />
                             </button>
-                            <span className="text-[11px] text-gray-400 min-w-[70px] text-center">{dayLabel}</span>
-                            <button onClick={() => shiftDate(1)} aria-label="Nächster Tag" className="w-7 h-7 rounded-lg bg-gray-700 hover:bg-gray-600 flex items-center justify-center text-gray-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+                            <span className="text-[11px] text-fg-muted min-w-[70px] text-center">{dayLabel}</span>
+                            <button onClick={() => shiftDate(1)} aria-label="Nächster Tag" className="w-7 h-7 rounded-lg bg-surface-2 hover:bg-surface-2 flex items-center justify-center text-fg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
                               <ChevronRight className="rtl-mirror" size={12} aria-hidden="true" />
                             </button>
                           </div>
@@ -11122,8 +11122,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 onClick={() => setDayPlanChildId(cid)}
                                 className={`px-2.5 py-1 rounded-lg text-[10px] font-medium border transition-all ${
                                   selectedChild === cid
-                                    ? "border-indigo-500 bg-indigo-500/10 text-indigo-300"
-                                    : "border-gray-700 bg-gray-800/50 text-gray-400"
+                                    ? "border-icon-indigo bg-icon-indigo-soft text-icon-indigo"
+                                    : "border-line bg-surface text-fg-muted"
                                 }`}
                               >
                                 {childProfiles[cid]?.name ?? cid.slice(0, 8)}
@@ -11136,13 +11136,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         {holiday ? (
                           <div className="flex flex-col items-center py-6 text-center space-y-2">
                             <div className="text-2xl">🎉</div>
-                            <div className="text-sm font-semibold text-white">{t('spaces.dayPlanNoSchool')}</div>
-                            <div className="text-xs text-gray-500">{holiday.title}</div>
+                            <div className="text-sm font-semibold text-fg">{t('spaces.dayPlanNoSchool')}</div>
+                            <div className="text-xs text-fg-muted">{holiday.title}</div>
                           </div>
                         ) : visiblePlan.length === 0 ? (
                           <div className="flex flex-col items-center py-6 text-center space-y-2">
                             <div className="text-2xl">📭</div>
-                            <div className="text-xs text-gray-400">{t('spaces.dayPlanEmpty')}</div>
+                            <div className="text-xs text-fg-muted">{t('spaces.dayPlanEmpty')}</div>
                           </div>
                         ) : (
                           <div className="space-y-1.5">
@@ -11150,24 +11150,24 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               <div key={i} className={`rounded-lg border p-2.5 flex items-center gap-3 ${typeColor(entry.type)}`}>
                                 <div className="text-base shrink-0">{typeIcon(entry.type)}</div>
                                 <div className="text-center shrink-0 w-12">
-                                  <div className="text-[11px] font-bold text-white">{entry.time}</div>
+                                  <div className="text-[11px] font-bold text-fg">{entry.time}</div>
                                   {entry.time !== entry.endTime && (
-                                    <div className="text-[9px] text-gray-500">{entry.endTime}</div>
+                                    <div className="text-[9px] text-fg-muted">{entry.endTime}</div>
                                   )}
                                 </div>
                                 <div className="flex-1 min-w-0">
-                                  <div className={`text-xs font-medium ${entry.status === "cancelled" ? "line-through text-red-400" : "text-white"}`}>
+                                  <div className={`text-xs font-medium ${entry.status === "cancelled" ? "line-through text-danger" : "text-fg"}`}>
                                     {entry.label}
                                   </div>
                                   {!isChild && entry.detail && (
-                                    <div className={`text-[10px] mt-0.5 ${entry.status === "substitution" ? "text-orange-400" : "text-gray-500"}`}>
+                                    <div className={`text-[10px] mt-0.5 ${entry.status === "substitution" ? "text-warning" : "text-fg-muted"}`}>
                                       {entry.detail}
                                     </div>
                                   )}
                                 </div>
                                 {entry.status && entry.status !== "normal" && (
                                   <div className={`text-[9px] px-1.5 py-0.5 rounded font-medium shrink-0 ${
-                                    entry.status === "cancelled" ? "bg-red-500/20 text-red-400" : "bg-orange-500/20 text-orange-400"
+                                    entry.status === "cancelled" ? "bg-danger-soft text-danger" : "bg-warning-soft text-warning"
                                   }`}>
                                     {entry.status === "cancelled" ? "✕" : "↻"}
                                   </div>
@@ -11190,65 +11190,65 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       >
                         <motion.div
                           initial={{ y: 100 }} animate={{ y: 0 }} exit={{ y: 100 }}
-                          className="bg-gray-900 border border-gray-700/50 rounded-t-2xl sm:rounded-2xl w-full sm:max-w-md p-5 space-y-4"
+                          className="bg-background border border-line rounded-t-2xl sm:rounded-2xl w-full sm:max-w-md p-5 space-y-4"
                           onClick={e => e.stopPropagation()}
                         >
                           <div className="flex items-center justify-between">
-                            <h3 className="text-base font-bold text-white">
+                            <h3 className="text-base font-bold text-fg">
                               {editingEntry ? t('spaces.timetableEditEntry') : t('spaces.timetableAddEntry')}
                             </h3>
-                            <button onClick={() => setShowTimetableForm(false)} aria-label={t('common.close')} className="text-gray-500 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded">
+                            <button onClick={() => setShowTimetableForm(false)} aria-label={t('common.close')} className="text-fg-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded">
                               <X size={18} aria-hidden="true" />
                             </button>
                           </div>
 
                           <div className="space-y-3">
                             <div>
-                              <label className="text-xs text-gray-400 mb-1 block">{t('spaces.timetableSubject')}</label>
+                              <label className="text-xs text-fg-muted mb-1 block">{t('spaces.timetableSubject')}</label>
                               <input aria-label={t('spaces.timetableSubject')}
                                 value={ttSubject} onChange={e => setTtSubject(e.target.value)}
                                 placeholder={t('spaces.timetableSubjectPlaceholder')}
-                                className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white placeholder-gray-600 focus:border-indigo-500 focus:outline-none"
+                                className="w-full bg-surface border border-line rounded-lg px-3 py-2 text-sm text-fg placeholder:text-fg-muted focus:border-icon-indigo focus:outline-none"
                               />
                             </div>
                             <div className="grid grid-cols-2 gap-3">
                               <div>
-                                <label className="text-xs text-gray-400 mb-1 block">{t('spaces.timetableTeacher')}</label>
+                                <label className="text-xs text-fg-muted mb-1 block">{t('spaces.timetableTeacher')}</label>
                                 <input aria-label={t('spaces.timetableTeacher')}
                                   value={ttTeacher} onChange={e => setTtTeacher(e.target.value)}
                                   placeholder={t('spaces.timetableTeacherPlaceholder')}
-                                  className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white placeholder-gray-600 focus:border-indigo-500 focus:outline-none"
+                                  className="w-full bg-surface border border-line rounded-lg px-3 py-2 text-sm text-fg placeholder:text-fg-muted focus:border-icon-indigo focus:outline-none"
                                 />
                               </div>
                               <div>
-                                <label className="text-xs text-gray-400 mb-1 block">{t('spaces.timetableRoom')}</label>
+                                <label className="text-xs text-fg-muted mb-1 block">{t('spaces.timetableRoom')}</label>
                                 <input aria-label={t('spaces.timetableRoom')}
                                   value={ttRoom} onChange={e => setTtRoom(e.target.value)}
                                   placeholder={t('spaces.timetableRoomPlaceholder')}
-                                  className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white placeholder-gray-600 focus:border-indigo-500 focus:outline-none"
+                                  className="w-full bg-surface border border-line rounded-lg px-3 py-2 text-sm text-fg placeholder:text-fg-muted focus:border-icon-indigo focus:outline-none"
                                 />
                               </div>
                             </div>
                             <div className="grid grid-cols-2 gap-3">
                               <div>
-                                <label className="text-xs text-gray-400 mb-1 block">{t('spaces.timetableStart')}</label>
+                                <label className="text-xs text-fg-muted mb-1 block">{t('spaces.timetableStart')}</label>
                                 <input aria-label={t('spaces.timetableStart')}
                                   type="time" value={ttStart} onChange={e => setTtStart(e.target.value)}
-                                  className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none"
+                                  className="w-full bg-surface border border-line rounded-lg px-3 py-2 text-sm text-fg focus:border-icon-indigo focus:outline-none"
                                 />
                               </div>
                               <div>
-                                <label className="text-xs text-gray-400 mb-1 block">{t('spaces.timetableEnd')}</label>
+                                <label className="text-xs text-fg-muted mb-1 block">{t('spaces.timetableEnd')}</label>
                                 <input aria-label={t('spaces.timetableEnd')}
                                   type="time" value={ttEnd} onChange={e => setTtEnd(e.target.value)}
-                                  className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none"
+                                  className="w-full bg-surface border border-line rounded-lg px-3 py-2 text-sm text-fg focus:border-icon-indigo focus:outline-none"
                                 />
                               </div>
                             </div>
 
                             {/* Status selector */}
                             <div>
-                              <label className="text-xs text-gray-400 mb-1 block">{t('spaces.timetableStatusLabel')}</label>
+                              <label className="text-xs text-fg-muted mb-1 block">{t('spaces.timetableStatusLabel')}</label>
                               <div className="flex gap-1.5">
                                 {(["normal", "cancelled", "substitution"] as const).map(s => (
                                   <button
@@ -11257,10 +11257,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     onClick={() => setTtStatus(s)}
                                     className={`flex-1 py-2 rounded-lg text-xs font-medium border transition-all ${
                                       ttStatus === s
-                                        ? s === "normal" ? "border-green-500 bg-green-500/10 text-green-300"
-                                          : s === "cancelled" ? "border-red-500 bg-red-500/10 text-red-300"
-                                          : "border-orange-500 bg-orange-500/10 text-orange-300"
-                                        : "border-gray-700 bg-gray-800/50 text-gray-400"
+                                        ? s === "normal" ? "border-accent bg-accent-soft text-accent"
+                                          : s === "cancelled" ? "border-danger bg-danger-soft text-danger"
+                                          : "border-warning bg-warning-soft text-warning"
+                                        : "border-line bg-surface text-fg-muted"
                                     }`}
                                   >
                                     {statusLabel(s)}
@@ -11273,19 +11273,19 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             {ttStatus === "substitution" && (
                               <div className="grid grid-cols-2 gap-3">
                                 <div>
-                                  <label className="text-xs text-gray-400 mb-1 block">{t('spaces.timetableSubTeacher')}</label>
+                                  <label className="text-xs text-fg-muted mb-1 block">{t('spaces.timetableSubTeacher')}</label>
                                   <input aria-label={t('spaces.timetableSubTeacher')}
                                     value={ttSubTeacher} onChange={e => setTtSubTeacher(e.target.value)}
                                     placeholder={t('spaces.timetableSubTeacherPlaceholder')}
-                                    className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white placeholder-gray-600 focus:border-orange-500 focus:outline-none"
+                                    className="w-full bg-surface border border-line rounded-lg px-3 py-2 text-sm text-fg placeholder:text-fg-muted focus:border-warning focus:outline-none"
                                   />
                                 </div>
                                 <div>
-                                  <label className="text-xs text-gray-400 mb-1 block">{t('spaces.timetableSubRoom')}</label>
+                                  <label className="text-xs text-fg-muted mb-1 block">{t('spaces.timetableSubRoom')}</label>
                                   <input aria-label={t('spaces.timetableSubRoom')}
                                     value={ttSubRoom} onChange={e => setTtSubRoom(e.target.value)}
                                     placeholder={t('spaces.timetableRoomPlaceholder')}
-                                    className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white placeholder-gray-600 focus:border-orange-500 focus:outline-none"
+                                    className="w-full bg-surface border border-line rounded-lg px-3 py-2 text-sm text-fg placeholder:text-fg-muted focus:border-warning focus:outline-none"
                                   />
                                 </div>
                               </div>
@@ -11294,11 +11294,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             {/* Status note */}
                             {ttStatus !== "normal" && (
                               <div>
-                                <label className="text-xs text-gray-400 mb-1 block">{t('spaces.timetableStatusNote')}</label>
+                                <label className="text-xs text-fg-muted mb-1 block">{t('spaces.timetableStatusNote')}</label>
                                 <input aria-label={t('spaces.timetableStatusNote')}
                                   value={ttNote} onChange={e => setTtNote(e.target.value)}
                                   placeholder={t('spaces.timetableStatusNotePlaceholder')}
-                                  className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white placeholder-gray-600 focus:border-indigo-500 focus:outline-none"
+                                  className="w-full bg-surface border border-line rounded-lg px-3 py-2 text-sm text-fg placeholder:text-fg-muted focus:border-icon-indigo focus:outline-none"
                                 />
                               </div>
                             )}
@@ -11309,20 +11309,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               <Button
                                 size="sm"
                                 onClick={() => handleDelete(editingEntry.id)}
-                                className="bg-red-600/20 text-red-400 hover:bg-red-600/30 focus-visible:ring-red-500 text-xs font-medium"
+                                className="bg-danger-soft text-danger hover:bg-danger-soft focus-visible:ring-danger text-xs font-medium"
                                 aria-label={t('common.delete')}
                               >
                                 <Trash2 size={14}  aria-hidden="true" />
                               </Button>
                             )}
-                            <Button variant="secondary" size="sm" onClick={() => setShowTimetableForm(false)} className="flex-1 text-gray-400 text-xs font-medium">
+                            <Button variant="secondary" size="sm" onClick={() => setShowTimetableForm(false)} className="flex-1 text-fg-muted text-xs font-medium">
                               {t('common.cancel')}
                             </Button>
                             <Button
                               size="sm"
                               onClick={handleSave}
                               disabled={!ttSubject.trim()}
-                              className="flex-1 bg-indigo-600 hover:bg-indigo-500 focus-visible:ring-indigo-500 text-xs font-bold"
+                              className="flex-1 bg-icon-indigo-solid hover:bg-icon-indigo-solid/90 focus-visible:ring-icon-indigo text-xs font-bold"
                             >
                               {editingEntry ? t('common.save') : t('spaces.timetableAddEntry')}
                             </Button>
