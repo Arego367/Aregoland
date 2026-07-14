@@ -1,27 +1,22 @@
-import { useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentPropsWithoutRef } from "react";
 import { useTranslation } from "react-i18next";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import {
-  Bold,
   BookOpen,
   Camera,
-  Heading,
   HelpCircle,
   History,
-  Italic,
   Lightbulb,
-  List,
-  ListOrdered,
   type LucideIcon,
   MapPin,
   Mic,
   Pencil,
   Plus,
-  Quote,
   RefreshCw,
   Smile,
-  Table,
+  Square,
   Trash2,
-  Type,
   X,
 } from "lucide-react";
 import AppHeader from "./AppHeader";
@@ -30,26 +25,47 @@ import SectionTile from "./SectionTile";
 import NoticeBox from "./NoticeBox";
 import SettingRow from "./SettingRow";
 import Button from "./Button";
+import FormatToolbar, { type FormatToolId } from "./FormatToolbar";
+import { ConfirmDialog, FullScreenDialog } from "./ui/AppDialog";
 import { showAppToast } from "@/app/lib/app-toast";
+import { applyFormat, stripMarkdown } from "@/app/lib/diary-format";
+import { compressPhotoToDataUrl } from "@/app/lib/moments";
+import { getCurrentPosition } from "@/app/lib/weather";
+import { logDiag } from "@/app/lib/diagnostics";
+import { useVoiceRecorder } from "@/app/hooks/use-voice-recorder";
+import {
+  DIARY_EVENT,
+  MAX_DIARY_QUESTIONS,
+  addDiaryQuestion,
+  deleteDiaryEntry,
+  entriesOnThisDay,
+  loadDiaryEntries,
+  loadDiarySettings,
+  moodWeek,
+  newDiaryMediaId,
+  removeDiaryQuestion,
+  saveDiaryEntry,
+  setDiaryQuestionsEnabled,
+  updateDiaryQuestion,
+  type DiaryEntry,
+  type DiaryMood,
+  type DiaryPlace,
+} from "@/app/lib/diary";
+import { deleteDiaryMedia, getDiaryMedia, putDiaryMedia } from "@/app/lib/diary-media";
 
 /**
- * Tagebuch (Prototyp, Kreis-Stil). Privates Tagebuch: schnell schreiben ohne
- * Pflicht-Vorlage, Stimmung pro Eintrag + Verlauf, Anhänge (Foto/Sprachnotiz/
- * Ort) als Platzhalter, ein Schreib-Impuls direkt über dem Schreibfeld, ein
- * Rückblick „An diesem Tag" über alle vergangenen Jahre, optionale eigene
- * tägliche Fragen (freiwillig) und eine per Schalter zuschaltbare Formatier-
- * Leiste (Standard bleibt einfaches Schreiben).
+ * Tagebuch — schnell schreiben ohne Pflicht-Vorlage, Stimmung pro Eintrag +
+ * Verlauf, Anhänge (Foto/Sprachnotiz/Ort), ein Schreib-Impuls direkt über dem
+ * Schreibfeld, Rückblick „An diesem Tag" über alle vergangenen Jahre,
+ * optionale eigene tägliche Fragen (freiwillig, Standard aus) und eine per
+ * Schalter zuschaltbare Formatier-Leiste (0.1.25).
  *
- * Diese Fassung ist NUR ZUM ANSEHEN: alle Einträge sind ausgedacht, keine
- * echte Datenanbindung, kein Storage. Jeder Knopf zeigt denselben
- * Prototyp-Hinweis; nur das Schreibfeld (samt Impuls, täglichen Fragen und
- * Formatier-Schalter) lässt sich echt bedienen, damit der Fluss fühlbar ist.
+ * Alles liegt LOKAL auf dem Gerät (`diary.ts` + `diary-media.ts`): kein
+ * Server sieht einen Eintrag, eine Stimmung, einen Anhang oder auch nur die
+ * Liste — auch nicht verschlüsselt. Kein KI-Mitlesen.
  */
 
-/** Stimmungs-Skala 1–5 (5 = richtig gut). Emoji trägt die Semantik sichtbar. */
-type MoodLevel = 1 | 2 | 3 | 4 | 5;
-
-const MOODS: { level: MoodLevel; emoji: string; labelKey: string }[] = [
+const MOODS: { level: DiaryMood; emoji: string; labelKey: string }[] = [
   { level: 5, emoji: "😄", labelKey: "diary.moodGreat" },
   { level: 4, emoji: "🙂", labelKey: "diary.moodGood" },
   { level: 3, emoji: "😐", labelKey: "diary.moodOkay" },
@@ -57,90 +73,71 @@ const MOODS: { level: MoodLevel; emoji: string; labelKey: string }[] = [
   { level: 1, emoji: "😢", labelKey: "diary.moodSad" },
 ];
 
-function moodEmoji(level: MoodLevel): string {
+function moodEmoji(level: DiaryMood): string {
   return MOODS.find((m) => m.level === level)?.emoji ?? "😐";
 }
-
-type AttachmentKind = "photo" | "voice" | "location";
-
-interface MockEntry {
-  id: string;
-  /** Anzeige-Datum (ausgedacht, wie alle Mock-Inhalte). */
-  when: string;
-  mood: MoodLevel;
-  text: string;
-  attachments?: AttachmentKind[];
-}
-
-// Beispiel-Daten (ausgedacht, kein UI-Text — echte Einträge kämen vom Nutzer).
-const MOCK_ENTRIES: MockEntry[] = [
-  { id: "d1", when: "Heute", mood: 5, text: "Mit Papa am See gewesen — wir haben Stockbrot gemacht und ich bin zum ersten Mal vom Steg gesprungen!", attachments: ["photo", "location"] },
-  { id: "d2", when: "Gestern", mood: 4, text: "Lena hat mir ihr neues Fahrrad gezeigt. Nachmittags Regen — wir haben drinnen Karten gespielt.", attachments: ["voice"] },
-  { id: "d3", when: "Donnerstag", mood: 3, text: "Mathearbeit zurückbekommen. War okay, aber nächstes Mal übe ich früher." },
-  { id: "d4", when: "Mittwoch", mood: 5, text: "Oma war da und wir haben zusammen Apfelkuchen gebacken. Bester Nachmittag!", attachments: ["photo"] },
-  { id: "d5", when: "Montag", mood: 2, text: "Streit mit Ben in der Pause. Abends haben wir uns wieder vertragen — trotzdem ein doofer Tag." },
-  { id: "d6", when: "Samstag, 4. Juli", mood: 4, text: "Fußballturnier! Wir sind Zweiter geworden und der Trainer war richtig stolz auf uns.", attachments: ["photo", "location"] },
-];
-
-/** Letzte 7 Tage für den Stimmungs-Verlauf; Tage ohne Eintrag bleiben leer. */
-const MOCK_MOOD_WEEK: { day: string; mood: MoodLevel | null }[] = [
-  { day: "So", mood: null },
-  { day: "Mo", mood: 2 },
-  { day: "Di", mood: null },
-  { day: "Mi", mood: 5 },
-  { day: "Do", mood: 3 },
-  { day: "Fr", mood: 4 },
-  { day: "Sa", mood: 5 },
-];
-
-/**
- * „An diesem Tag" — Rückblick über ALLE vergangenen Jahre (nicht nur vor einem
- * Jahr, Aras 749): je ein alter Eintrag von heute vor 1, 2, 3 … Jahren.
- */
-interface MemoryEntry {
-  yearsAgo: number;
-  /** Ausgedachtes Datum des alten Eintrags. */
-  date: string;
-  mood: MoodLevel;
-  text: string;
-}
-
-const MOCK_MEMORIES: MemoryEntry[] = [
-  { yearsAgo: 1, date: "12. Juli 2025", mood: 5, text: "Erster Ferientag! Wir sind ans Meer gefahren und ich habe eine Sandburg mit drei Türmen gebaut." },
-  { yearsAgo: 2, date: "12. Juli 2024", mood: 4, text: "Schulausflug in den Zoo. Die Erdmännchen waren am lustigsten — eins hat direkt in unsere Richtung geschaut." },
-  { yearsAgo: 3, date: "12. Juli 2023", mood: 3, text: "Verregneter Tag zu Hause. Wir haben ein riesiges Puzzle angefangen und Kakao getrunken." },
-];
 
 /** Schreib-Impulse gegen die leere Seite (kleine Fragen, wechselbar). */
 const PROMPT_KEYS = ["diary.prompt1", "diary.prompt2", "diary.prompt3", "diary.prompt4", "diary.prompt5"];
 
-/**
- * Eigene tägliche Fragen (freiwillig, NIE Pflicht — Aras 749): der Nutzer legt
- * sich bis zu 5 kleine Fragen an, die beim Schreiben oben im Feld auftauchen.
- * Mock: drei Beispiel-Fragen. Standard ist AUS (opt-in), damit „klein schreiben"
- * die Voreinstellung bleibt.
- */
-const DAILY_QUESTION_KEYS = ["diary.dailyQ1", "diary.dailyQ2", "diary.dailyQ3"];
-const MAX_DAILY_QUESTIONS = 5;
-
-/** Zuschaltbare Formatier-Werkzeuge (versteckt bis der Nutzer sie einschaltet). */
-const FORMAT_TOOLS: { icon: LucideIcon; labelKey: string }[] = [
-  { icon: Bold, labelKey: "diary.formatBold" },
-  { icon: Italic, labelKey: "diary.formatItalic" },
-  { icon: Heading, labelKey: "diary.formatHeading" },
-  { icon: List, labelKey: "diary.formatList" },
-  { icon: ListOrdered, labelKey: "diary.formatNumberedList" },
-  { icon: Quote, labelKey: "diary.formatQuote" },
-  { icon: Table, labelKey: "diary.formatTable" },
-];
-
 /** Balken-Höhe je Stimmungs-Stufe — volle Literale für den Tailwind-Scanner. */
-const BAR_HEIGHT: Record<MoodLevel, string> = {
+const BAR_HEIGHT: Record<DiaryMood, string> = {
   1: "h-4",
   2: "h-8",
   3: "h-12",
   4: "h-16",
   5: "h-20",
+};
+
+function ymdToDate(ymd: string): Date {
+  const [y, m, d] = ymd.split("-").map(Number);
+  return new Date(y, (m ?? 1) - 1, d ?? 1);
+}
+
+/**
+ * Anzeige des fertigen Eintrags. Der Text liegt als Markdown vor (das fügt die
+ * Formatier-Leiste ein); gerendert wird mit dem Renderer, den die App schon
+ * nutzt. Farben/Abstände ausschließlich aus den Theme-Rollen.
+ */
+const DIARY_MARKDOWN = {
+  h1: (props: ComponentPropsWithoutRef<"h1">) => (
+    <h1 className="text-lg font-bold text-fg mt-3 mb-1 first:mt-0" {...props} />
+  ),
+  h2: (props: ComponentPropsWithoutRef<"h2">) => (
+    <h2 className="text-base font-bold text-fg mt-3 mb-1 first:mt-0" {...props} />
+  ),
+  h3: (props: ComponentPropsWithoutRef<"h3">) => (
+    <h3 className="text-sm font-bold text-fg mt-3 mb-1 first:mt-0" {...props} />
+  ),
+  p: (props: ComponentPropsWithoutRef<"p">) => (
+    <p className="text-sm text-fg leading-relaxed mb-2" {...props} />
+  ),
+  ul: (props: ComponentPropsWithoutRef<"ul">) => (
+    <ul className="list-disc ms-5 space-y-0.5 mb-2 text-sm text-fg" {...props} />
+  ),
+  ol: (props: ComponentPropsWithoutRef<"ol">) => (
+    <ol className="list-decimal ms-5 space-y-0.5 mb-2 text-sm text-fg" {...props} />
+  ),
+  blockquote: (props: ComponentPropsWithoutRef<"blockquote">) => (
+    <blockquote className="border-s-2 border-accent ps-3 my-2 text-sm text-fg-muted italic" {...props} />
+  ),
+  table: (props: ComponentPropsWithoutRef<"table">) => (
+    <div className="overflow-x-auto mb-2">
+      <table className="w-full text-sm border-collapse" {...props} />
+    </div>
+  ),
+  th: (props: ComponentPropsWithoutRef<"th">) => (
+    <th className="border border-line px-2 py-1 text-start font-semibold text-fg" {...props} />
+  ),
+  td: (props: ComponentPropsWithoutRef<"td">) => (
+    <td className="border border-line px-2 py-1 text-fg" {...props} />
+  ),
+  strong: (props: ComponentPropsWithoutRef<"strong">) => (
+    <strong className="font-bold text-fg" {...props} />
+  ),
+  a: (props: ComponentPropsWithoutRef<"a">) => (
+    <a className="text-accent underline" {...props} />
+  ),
 };
 
 interface DiaryScreenProps {
@@ -152,45 +149,242 @@ interface DiaryScreenProps {
 }
 
 export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp }: DiaryScreenProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const [entries, setEntries] = useState<DiaryEntry[]>(() => loadDiaryEntries());
+  const [settings, setSettings] = useState(() => loadDiarySettings());
+
+  // Composer
   const [writing, setWriting] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
-  const [mood, setMood] = useState<MoodLevel | null>(null);
+  const [mood, setMood] = useState<DiaryMood | null>(null);
+  const [photos, setPhotos] = useState<string[]>([]);
+  const [voices, setVoices] = useState<string[]>([]);
+  const [place, setPlace] = useState<DiaryPlace | null>(null);
+  const [answers, setAnswers] = useState<Record<string, string>>({});
+  /** Medien-Ids, die der Eintrag beim Öffnen hatte — für das Aufräumen. */
+  const [initialMedia, setInitialMedia] = useState<string[]>([]);
+  /** id → DataURL, damit Vorschau/Abspielen ohne erneuten IndexedDB-Zugriff geht. */
+  const [mediaCache, setMediaCache] = useState<Record<string, string>>({});
   const [promptIndex, setPromptIndex] = useState(0);
-  /** Impuls im Schreibfeld ausgeblendet (bis der Editor neu geöffnet wird). */
   const [impulseHidden, setImpulseHidden] = useState(false);
-  /** Formatier-Leiste eingeblendet — Standard aus (nur wer will). */
   const [formatOpen, setFormatOpen] = useState(false);
-  /** Eigene tägliche Fragen aktiv (opt-in, Standard aus). */
-  const [dailyEnabled, setDailyEnabled] = useState(false);
-  /** Tägliche Fragen für diese Sitzung übersprungen (kein Zwang). */
   const [dailySkipped, setDailySkipped] = useState(false);
-  const [dailyOpen, setDailyOpen] = useState(true);
-  const [moodOpen, setMoodOpen] = useState(true);
+  const [busyPhoto, setBusyPhoto] = useState(false);
+  const [busyPlace, setBusyPlace] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  /** Gelesener Eintrag (fertig formatiert) — Schreiben läuft über den Composer. */
+  const [viewingId, setViewingId] = useState<string | null>(null);
+
+  // Fragen-Verwaltung
+  const [questionsOpen, setQuestionsOpen] = useState(false);
+  const [addingQuestion, setAddingQuestion] = useState(false);
+  const [questionDraft, setQuestionDraft] = useState("");
+  const [editingQuestionId, setEditingQuestionId] = useState<string | null>(null);
+
   const [memoryOpen, setMemoryOpen] = useState(true);
+  const [moodOpen, setMoodOpen] = useState(true);
   const [entriesOpen, setEntriesOpen] = useState(true);
 
-  // Jede Aktion im Prototyp führt zum selben Hinweis: nur zum Anschauen.
-  const mockAction = () => {
-    showAppToast({ text: t("diary.prototypeToast"), type: "info", durationMs: 2500 });
-  };
+  const recorder = useVoiceRecorder();
 
-  const openEditor = () => {
-    setWriting(true);
-    setImpulseHidden(false);
-    setDailySkipped(false);
-  };
+  useEffect(() => {
+    const refresh = () => {
+      setEntries(loadDiaryEntries());
+      setSettings(loadDiarySettings());
+    };
+    window.addEventListener(DIARY_EVENT, refresh);
+    return () => window.removeEventListener(DIARY_EVENT, refresh);
+  }, []);
 
-  const closeEditor = () => {
+  const memories = useMemo(() => entriesOnThisDay(entries), [entries]);
+  const week = useMemo(() => moodWeek(entries), [entries]);
+  const viewingEntry = useMemo(
+    () => entries.find((e) => e.id === viewingId) ?? null,
+    [entries, viewingId],
+  );
+  const hasAnyMood = useMemo(() => week.some((d) => d.mood != null), [week]);
+  const weekdayFmt = useMemo(
+    () => new Intl.DateTimeFormat(i18n.language, { weekday: "short" }),
+    [i18n.language],
+  );
+  const dateFmt = useMemo(
+    () => new Intl.DateTimeFormat(i18n.language, { day: "numeric", month: "long", year: "numeric" }),
+    [i18n.language],
+  );
+
+  const showDaily = settings.questionsEnabled && settings.questions.length > 0 && !dailySkipped;
+
+  const resetComposer = useCallback(() => {
     setWriting(false);
+    setEditingId(null);
     setDraft("");
     setMood(null);
+    setPhotos([]);
+    setVoices([]);
+    setPlace(null);
+    setAnswers({});
+    setInitialMedia([]);
     setFormatOpen(false);
     setImpulseHidden(false);
     setDailySkipped(false);
+  }, []);
+
+  const openNew = () => {
+    resetComposer();
+    setWriting(true);
   };
 
-  const showDailyInComposer = dailyEnabled && !dailySkipped;
+  const openEntry = async (entry: DiaryEntry) => {
+    const media = [...(entry.photos ?? []), ...(entry.voices ?? [])];
+    setEditingId(entry.id);
+    setDraft(entry.text);
+    setMood(entry.mood);
+    setPhotos(entry.photos ?? []);
+    setVoices(entry.voices ?? []);
+    setPlace(entry.place ?? null);
+    setAnswers(entry.answers ?? {});
+    setInitialMedia(media);
+    setFormatOpen(false);
+    // Beim Bearbeiten drängt sich weder Impuls noch Fragen-Block auf; die
+    // Fragen erscheinen nur, wenn der Eintrag schon Antworten trägt.
+    setImpulseHidden(true);
+    setDailySkipped(!(entry.answers && Object.keys(entry.answers).length > 0));
+    setWriting(true);
+
+    const loaded: Record<string, string> = {};
+    for (const id of media) {
+      const found = await getDiaryMedia(id);
+      if (found) loaded[id] = found.dataUrl;
+    }
+    setMediaCache((cache) => ({ ...cache, ...loaded }));
+  };
+
+  /** Abbrechen: neu angelegte Medien wieder wegräumen, nichts bleibt liegen. */
+  const cancelComposer = async () => {
+    recorder.cancel();
+    const added = [...photos, ...voices].filter((id) => !initialMedia.includes(id));
+    resetComposer();
+    await deleteDiaryMedia(added);
+  };
+
+  const handleSave = async () => {
+    const text = draft.trim();
+    const cleanAnswers = Object.fromEntries(
+      Object.entries(answers).filter(([, value]) => value.trim()).map(([k, v]) => [k, v.trim()]),
+    );
+    const empty =
+      !text && photos.length === 0 && voices.length === 0 && !place && mood == null &&
+      Object.keys(cleanAnswers).length === 0;
+    if (empty) {
+      showAppToast({ text: t("diary.nothingToSave"), type: "info", durationMs: 2500 });
+      return;
+    }
+    saveDiaryEntry({
+      id: editingId ?? undefined,
+      text,
+      mood,
+      photos,
+      voices,
+      place: place ?? undefined,
+      answers: cleanAnswers,
+    });
+    // Beim Bearbeiten entfernte Medien endgültig löschen.
+    const removed = initialMedia.filter((id) => !photos.includes(id) && !voices.includes(id));
+    resetComposer();
+    await deleteDiaryMedia(removed);
+    showAppToast({ text: t("diary.saved"), type: "success", durationMs: 2000 });
+  };
+
+  const handleDelete = async (id: string) => {
+    setConfirmDeleteId(null);
+    setViewingId(null);
+    await deleteDiaryEntry(id);
+    resetComposer();
+    showAppToast({ text: t("diary.deleted"), type: "success", durationMs: 2000 });
+  };
+
+  const onPickPhoto = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = ""; // dieselbe Datei soll erneut wählbar sein
+    if (!file) return;
+    setBusyPhoto(true);
+    try {
+      const dataUrl = await compressPhotoToDataUrl(file);
+      const id = newDiaryMediaId();
+      await putDiaryMedia({ id, kind: "photo", dataUrl, storedAt: new Date().toISOString() });
+      setMediaCache((cache) => ({ ...cache, [id]: dataUrl }));
+      setPhotos((list) => [...list, id]);
+    } catch {
+      showAppToast({ text: t("diary.photoError"), type: "warning", durationMs: 3000 });
+    } finally {
+      setBusyPhoto(false);
+    }
+  };
+
+  const onVoiceToggle = async () => {
+    if (recorder.recording) {
+      const dataUrl = await recorder.stop();
+      if (!dataUrl) {
+        showAppToast({ text: t("diary.voiceTooShort"), type: "info", durationMs: 2500 });
+        return;
+      }
+      const id = newDiaryMediaId();
+      await putDiaryMedia({ id, kind: "voice", dataUrl, storedAt: new Date().toISOString() });
+      setMediaCache((cache) => ({ ...cache, [id]: dataUrl }));
+      setVoices((list) => [...list, id]);
+      return;
+    }
+    const ok = await recorder.start();
+    if (!ok) showAppToast({ text: t("diary.micError"), type: "warning", durationMs: 3000 });
+  };
+
+  const onAddPlace = async () => {
+    setBusyPlace(true);
+    try {
+      // Sensor-Sonde: nur die Tatsache, nie die Koordinaten (die sind Inhalt).
+      logDiag("sensors", "location requested (diary)");
+      const pos = await getCurrentPosition();
+      setPlace({
+        lat: pos.coords.latitude,
+        lon: pos.coords.longitude,
+        name: t("diary.placeDefaultName"),
+      });
+    } catch {
+      showAppToast({ text: t("diary.placeError"), type: "warning", durationMs: 4000 });
+    } finally {
+      setBusyPlace(false);
+    }
+  };
+
+  /** Formatier-Werkzeug auf die aktuelle Auswahl anwenden (Text ist Markdown). */
+  const onApplyFormat = (tool: FormatToolId) => {
+    const node = textareaRef.current;
+    const start = node?.selectionStart ?? draft.length;
+    const end = node?.selectionEnd ?? draft.length;
+    const result = applyFormat(draft, start, end, tool);
+    setDraft(result.text);
+    // Auswahl nach dem Neu-Zeichnen zurücksetzen, sonst springt der Cursor ans Ende.
+    requestAnimationFrame(() => {
+      const el = textareaRef.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(result.start, result.end);
+    });
+  };
+
+  const submitQuestion = () => {
+    const text = questionDraft.trim();
+    if (!text) return;
+    if (editingQuestionId) updateDiaryQuestion(editingQuestionId, text);
+    else addDiaryQuestion(text);
+    setQuestionDraft("");
+    setAddingQuestion(false);
+    setEditingQuestionId(null);
+  };
+
+  const atQuestionLimit = settings.questions.length >= MAX_DIARY_QUESTIONS;
 
   return (
     <div className="flex flex-col h-full w-full bg-gray-900 text-white font-sans overflow-hidden">
@@ -205,14 +399,10 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
 
       <div className="flex-1 overflow-y-auto px-4 py-3">
         <div className="max-w-2xl mx-auto space-y-3 pb-8">
-          <NoticeBox tone="info">{t("diary.mockNotice")}</NoticeBox>
-
-          {/* Schnell schreiben: antippen, dann schreiben — keine Pflicht-Vorlage.
-              Impuls + tägliche Fragen + Formatierung leben direkt im Schreibfeld. */}
+          {/* Schnell schreiben: antippen, dann schreiben — keine Pflicht-Vorlage. */}
           {writing ? (
             <div className="rounded-2xl bg-surface-2 border border-line p-3 space-y-3">
-              {/* Schreib-Impuls direkt über dem Feld (Aras 749): antippen zum
-                  Wechseln, ausblendbar — sofort hier weiterschreiben. */}
+              {/* Schreib-Impuls direkt über dem Feld. */}
               {!impulseHidden && (
                 <div className="flex items-center gap-2 p-2 rounded-xl bg-icon-amber-soft">
                   <Lightbulb size={18} className="text-icon-amber shrink-0" aria-hidden="true" />
@@ -235,9 +425,8 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 </div>
               )}
 
-              {/* Eigene tägliche Fragen (nur wenn eingeschaltet) — freiwillig,
-                  überspringbar, kein Zwang und keine Schuld-Anzeige. */}
-              {showDailyInComposer && (
+              {/* Eigene tägliche Fragen — freiwillig, überspringbar, kein Zwang. */}
+              {showDaily && (
                 <div className="rounded-xl bg-surface border border-line p-3 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] font-bold uppercase tracking-wide text-fg-muted">
@@ -253,14 +442,16 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   </div>
                   <p className="text-[11px] text-fg-muted leading-snug">{t("diary.dailyComposerHint")}</p>
                   <div className="space-y-2.5">
-                    {DAILY_QUESTION_KEYS.map((key, i) => (
-                      <div key={key}>
-                        <label htmlFor={`diary-daily-${i}`} className="block text-xs font-medium text-fg mb-1">
-                          {t(key)}
+                    {settings.questions.map((question) => (
+                      <div key={question.id}>
+                        <label htmlFor={`diary-answer-${question.id}`} className="block text-xs font-medium text-fg mb-1">
+                          {question.text}
                         </label>
                         <textarea
-                          id={`diary-daily-${i}`}
+                          id={`diary-answer-${question.id}`}
                           rows={2}
+                          value={answers[question.id] ?? ""}
+                          onChange={(e) => setAnswers((a) => ({ ...a, [question.id]: e.target.value }))}
                           placeholder={t("diary.dailyAnswerPlaceholder")}
                           className="w-full p-2.5 rounded-lg bg-surface-2 border border-line text-sm text-fg placeholder:text-fg-muted resize-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                         />
@@ -271,39 +462,16 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               )}
 
               {/* Formatierung: Standard aus, ein Schalter blendet die Leiste ein. */}
-              <div>
-                <div className="flex justify-end">
-                  <button
-                    type="button"
-                    onClick={() => setFormatOpen((v) => !v)}
-                    aria-pressed={formatOpen}
-                    aria-label={formatOpen ? t("diary.formatHide") : t("diary.formatShow")}
-                    className={`inline-flex items-center gap-1.5 min-h-[44px] px-2.5 rounded-lg text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
-                      formatOpen ? "bg-accent-soft text-accent" : "text-fg-muted hover:text-fg hover:bg-white/5"
-                    }`}
-                  >
-                    <Type size={18} aria-hidden="true" />
-                    <span>{t("diary.formatGroupAria")}</span>
-                  </button>
-                </div>
-                {formatOpen && (
-                  <>
-                    <div
-                      role="group"
-                      aria-label={t("diary.formatGroupAria")}
-                      className="mt-1.5 flex flex-wrap gap-0.5 p-1 rounded-xl bg-surface border border-line"
-                    >
-                      {FORMAT_TOOLS.map((tool) => (
-                        <IconButton key={tool.labelKey} icon={tool.icon} label={t(tool.labelKey)} onClick={mockAction} />
-                      ))}
-                    </div>
-                    <p className="mt-1.5 text-[11px] text-fg-muted leading-snug">{t("diary.formatHint")}</p>
-                  </>
-                )}
-              </div>
+              <FormatToolbar
+                open={formatOpen}
+                onToggle={setFormatOpen}
+                onApply={onApplyFormat}
+                hint={t("diary.formatHint")}
+              />
 
               <textarea
                 autoFocus
+                ref={textareaRef}
                 rows={4}
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
@@ -311,6 +479,57 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 aria-label={t("diary.editorAria")}
                 className="w-full p-3 rounded-xl bg-surface border border-line text-sm text-fg placeholder:text-fg-muted resize-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
               />
+
+              {/* Angehängte Fotos */}
+              {photos.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {photos.map((id) => (
+                    <span key={id} className="relative">
+                      <img
+                        src={mediaCache[id]}
+                        alt={t("diary.photoAlt")}
+                        className="w-20 h-20 object-cover rounded-xl border border-line"
+                      />
+                      <IconButton
+                        icon={X}
+                        label={t("diary.removePhoto")}
+                        onClick={() => setPhotos((list) => list.filter((x) => x !== id))}
+                        className="absolute -top-2 -end-2 w-8 h-8 bg-surface-2 border border-line"
+                      />
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              {/* Angehängte Sprachnotizen */}
+              {voices.map((id) => (
+                <VoiceNote
+                  key={id}
+                  dataUrl={mediaCache[id]}
+                  onRemove={() => setVoices((list) => list.filter((x) => x !== id))}
+                />
+              ))}
+
+              {/* Angehängter Ort — Name tippt der Nutzer selbst, kein Dienst. */}
+              {place && (
+                <div className="flex items-center gap-2 p-2 rounded-xl bg-surface border border-line">
+                  <MapPin size={18} className="text-icon-teal shrink-0" aria-hidden="true" />
+                  <input
+                    value={place.name}
+                    onChange={(e) => setPlace({ ...place, name: e.target.value })}
+                    aria-label={t("diary.placeNameAria")}
+                    placeholder={t("diary.placeDefaultName")}
+                    className="flex-1 min-w-0 bg-transparent text-sm text-fg placeholder:text-fg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded px-1 py-2"
+                  />
+                  <IconButton icon={X} label={t("diary.removePlace")} onClick={() => setPlace(null)} className="-my-2" />
+                </div>
+              )}
+
+              {recorder.recording && (
+                <NoticeBox tone="danger" icon={<Mic size={18} aria-hidden="true" />}>
+                  {t("diary.recording", { seconds: recorder.seconds })}
+                </NoticeBox>
+              )}
 
               <div>
                 <span className="block text-xs font-bold uppercase tracking-wide text-fg-muted mb-2">
@@ -334,16 +553,41 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 </div>
               </div>
 
-              {/* Anhänge als Platzhalter: Foto, Sprachnotiz, Ort. */}
+              {/* Anhänge: Foto, Sprachnotiz, Ort */}
               <div className="flex items-center gap-1 pt-2 border-t border-line">
-                <IconButton icon={Camera} label={t("diary.attachPhoto")} onClick={mockAction} />
-                <IconButton icon={Mic} label={t("diary.attachVoice")} onClick={mockAction} />
-                <IconButton icon={MapPin} label={t("diary.attachLocation")} onClick={mockAction} />
+                <label className="w-11 h-11 flex items-center justify-center rounded-full shrink-0 text-fg-muted hover:text-fg hover:bg-white/5 transition-colors cursor-pointer focus-within:ring-2 focus-within:ring-blue-500">
+                  <Camera size={18} aria-hidden="true" />
+                  <span className="sr-only">{t("diary.attachPhoto")}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="sr-only"
+                    disabled={busyPhoto}
+                    onChange={onPickPhoto}
+                  />
+                </label>
+                <IconButton
+                  icon={recorder.recording ? Square : Mic}
+                  label={recorder.recording ? t("diary.recordStop") : t("diary.attachVoice")}
+                  onClick={onVoiceToggle}
+                  className={recorder.recording ? "text-danger" : undefined}
+                />
+                <IconButton
+                  icon={MapPin}
+                  label={t("diary.attachLocation")}
+                  onClick={onAddPlace}
+                  className={busyPlace ? "opacity-50" : undefined}
+                />
                 <span className="flex-1" />
-                <Button variant="ghost" size="sm" onClick={closeEditor}>
+                {editingId && (
+                  <Button variant="ghost" size="sm" onClick={() => setConfirmDeleteId(editingId)}>
+                    {t("diary.delete")}
+                  </Button>
+                )}
+                <Button variant="ghost" size="sm" onClick={cancelComposer}>
                   {t("common.cancel")}
                 </Button>
-                <Button size="sm" onClick={mockAction}>
+                <Button size="sm" onClick={handleSave}>
                   {t("diary.save")}
                 </Button>
               </div>
@@ -351,7 +595,7 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           ) : (
             <button
               type="button"
-              onClick={openEditor}
+              onClick={openNew}
               aria-label={t("diary.quickWriteAria")}
               className="w-full flex items-center gap-3 p-3 min-h-[56px] rounded-2xl bg-surface-2 border border-line text-start hover:bg-white/5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
             >
@@ -366,30 +610,63 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           <CollapsibleSection
             variant="card"
             title={t("diary.dailyTitle")}
-            subtitle={t("diary.dailySubtitle", { count: DAILY_QUESTION_KEYS.length })}
+            subtitle={t("diary.dailySubtitle", { count: settings.questions.length })}
             leading={<SectionTile icon={HelpCircle} tone="indigo" />}
-            isOpen={dailyOpen}
-            onToggle={() => setDailyOpen((v) => !v)}
+            isOpen={questionsOpen}
+            onToggle={() => setQuestionsOpen((v) => !v)}
           >
             <div className="p-4 space-y-3">
               <NoticeBox tone="info">{t("diary.dailyIntro")}</NoticeBox>
               <SettingRow
                 title={t("diary.dailyEnable")}
                 description={t("diary.dailyEnableDesc")}
-                checked={dailyEnabled}
-                onChange={setDailyEnabled}
+                checked={settings.questionsEnabled}
+                onChange={setDiaryQuestionsEnabled}
               />
-              <div className="space-y-1">
-                {DAILY_QUESTION_KEYS.map((key) => (
-                  <QuestionRow key={key} question={t(key)} onEdit={mockAction} onRemove={mockAction} />
-                ))}
-              </div>
-              {DAILY_QUESTION_KEYS.length >= MAX_DAILY_QUESTIONS ? (
+              {settings.questions.length > 0 && (
+                <div className="space-y-1">
+                  {settings.questions.map((question) =>
+                    editingQuestionId === question.id ? (
+                      <QuestionInput
+                        key={question.id}
+                        value={questionDraft}
+                        onChange={setQuestionDraft}
+                        onSubmit={submitQuestion}
+                        onCancel={() => { setEditingQuestionId(null); setQuestionDraft(""); }}
+                      />
+                    ) : (
+                      <div key={question.id} className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-white/5 transition-colors">
+                        <span className="flex-1 min-w-0 text-sm text-fg">{question.text}</span>
+                        <IconButton
+                          icon={Pencil}
+                          label={t("diary.dailyEditAria", { question: question.text })}
+                          onClick={() => { setEditingQuestionId(question.id); setQuestionDraft(question.text); setAddingQuestion(false); }}
+                          className="-my-1"
+                        />
+                        <IconButton
+                          icon={Trash2}
+                          label={t("diary.dailyRemoveAria", { question: question.text })}
+                          onClick={() => removeDiaryQuestion(question.id)}
+                          className="-my-1"
+                        />
+                      </div>
+                    ),
+                  )}
+                </div>
+              )}
+              {addingQuestion ? (
+                <QuestionInput
+                  value={questionDraft}
+                  onChange={setQuestionDraft}
+                  onSubmit={submitQuestion}
+                  onCancel={() => { setAddingQuestion(false); setQuestionDraft(""); }}
+                />
+              ) : atQuestionLimit ? (
                 <NoticeBox tone="info">{t("diary.dailyMax")}</NoticeBox>
               ) : (
                 <button
                   type="button"
-                  onClick={mockAction}
+                  onClick={() => { setAddingQuestion(true); setEditingQuestionId(null); setQuestionDraft(""); }}
                   aria-label={t("diary.dailyAdd")}
                   className="w-full flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] rounded-2xl border border-dashed border-gray-700 text-sm font-semibold text-blue-400 hover:text-blue-300 hover:border-gray-600 hover:bg-gray-800/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                 >
@@ -400,61 +677,153 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           </CollapsibleSection>
 
           {/* Rückblick: „An diesem Tag" über alle vergangenen Jahre. */}
-          <CollapsibleSection
-            variant="card"
-            title={t("diary.memoryTitle")}
-            subtitle={t("diary.memorySubtitle", { count: MOCK_MEMORIES.length })}
-            leading={<SectionTile icon={History} tone="violet" />}
-            isOpen={memoryOpen}
-            onToggle={() => setMemoryOpen((v) => !v)}
-          >
-            <div className="px-2 py-2 space-y-1">
-              {MOCK_MEMORIES.map((memory) => (
-                <MemoryRow key={memory.yearsAgo} memory={memory} onOpen={mockAction} />
-              ))}
-            </div>
-          </CollapsibleSection>
+          {memories.length > 0 && (
+            <CollapsibleSection
+              variant="card"
+              title={t("diary.memoryTitle")}
+              subtitle={t("diary.memorySubtitle", { count: memories.length })}
+              leading={<SectionTile icon={History} tone="violet" />}
+              isOpen={memoryOpen}
+              onToggle={() => setMemoryOpen((v) => !v)}
+            >
+              <div className="px-2 py-2 space-y-1">
+                {memories.map(({ yearsAgo, entry }) => (
+                  <MemoryRow
+                    key={entry.id}
+                    yearsAgo={yearsAgo}
+                    entry={entry}
+                    dateLabel={dateFmt.format(ymdToDate(entry.date))}
+                    onOpen={() => setViewingId(entry.id)}
+                  />
+                ))}
+              </div>
+            </CollapsibleSection>
+          )}
 
-          {/* Stimmungs-Verlauf: einfache Balken, Emoji trägt die Bedeutung. */}
-          <CollapsibleSection
-            variant="card"
-            title={t("diary.moodHistoryTitle")}
-            subtitle={t("diary.moodHistorySubtitle")}
-            leading={<SectionTile icon={Smile} tone="teal" />}
-            isOpen={moodOpen}
-            onToggle={() => setMoodOpen((v) => !v)}
-          >
-            <div className="p-4">
-              <MoodWeekChart />
-            </div>
-          </CollapsibleSection>
+          {/* Stimmungs-Verlauf: Tage ohne Eintrag bleiben leer — kein Schreib-Zwang. */}
+          {hasAnyMood && (
+            <CollapsibleSection
+              variant="card"
+              title={t("diary.moodHistoryTitle")}
+              subtitle={t("diary.moodHistorySubtitle")}
+              leading={<SectionTile icon={Smile} tone="teal" />}
+              isOpen={moodOpen}
+              onToggle={() => setMoodOpen((v) => !v)}
+            >
+              <div className="p-4">
+                <MoodWeekChart week={week} weekdayFmt={weekdayFmt} />
+              </div>
+            </CollapsibleSection>
+          )}
 
-          {/* Einträge-Liste: Datum + kurzer Text + Stimmungs-Symbol. */}
-          <CollapsibleSection
-            variant="card"
-            title={t("diary.entriesTitle")}
-            subtitle={t("diary.entriesSummary", { count: MOCK_ENTRIES.length })}
-            leading={<SectionTile icon={BookOpen} tone="pink" />}
-            isOpen={entriesOpen}
-            onToggle={() => setEntriesOpen((v) => !v)}
-          >
-            <div className="px-2 py-2 space-y-1">
-              {MOCK_ENTRIES.map((entry) => (
-                <EntryRow key={entry.id} entry={entry} onOpen={mockAction} />
-              ))}
-            </div>
-          </CollapsibleSection>
+          {/* Einträge-Liste */}
+          {entries.length > 0 ? (
+            <CollapsibleSection
+              variant="card"
+              title={t("diary.entriesTitle")}
+              subtitle={t("diary.entriesSummary", { count: entries.length })}
+              leading={<SectionTile icon={BookOpen} tone="pink" />}
+              isOpen={entriesOpen}
+              onToggle={() => setEntriesOpen((v) => !v)}
+            >
+              <div className="px-2 py-2 space-y-1">
+                {entries.map((entry) => (
+                  <EntryRow
+                    key={entry.id}
+                    entry={entry}
+                    dateLabel={dateFmt.format(ymdToDate(entry.date))}
+                    onOpen={() => setViewingId(entry.id)}
+                  />
+                ))}
+              </div>
+            </CollapsibleSection>
+          ) : (
+            !writing && <NoticeBox tone="info">{t("diary.empty")}</NoticeBox>
+          )}
         </div>
       </div>
+
+      {/* Eintrag lesen — fertig formatiert. Geschrieben wird im Composer. */}
+      <FullScreenDialog
+        open={viewingEntry !== null}
+        onClose={() => setViewingId(null)}
+        title={viewingEntry ? dateFmt.format(ymdToDate(viewingEntry.date)) : ""}
+        ariaLabel={t("diary.readAria")}
+      >
+        {viewingEntry && (
+          <div className="space-y-4">
+            {viewingEntry.mood && (
+              <div className="flex items-center gap-2">
+                <span className="text-2xl" aria-hidden="true">{moodEmoji(viewingEntry.mood)}</span>
+                <span className="text-sm text-fg-muted">
+                  {t(MOODS.find((m) => m.level === viewingEntry.mood)?.labelKey ?? "")}
+                </span>
+              </div>
+            )}
+
+            {viewingEntry.text && (
+              <ReactMarkdown remarkPlugins={[remarkGfm]} components={DIARY_MARKDOWN}>
+                {viewingEntry.text}
+              </ReactMarkdown>
+            )}
+
+            {viewingEntry.answers &&
+              Object.entries(viewingEntry.answers).map(([questionId, answer]) => {
+                const question = settings.questions.find((q) => q.id === questionId);
+                return (
+                  <div key={questionId}>
+                    <div className="text-xs font-semibold text-fg-muted">
+                      {question?.text ?? t("diary.questionGone")}
+                    </div>
+                    <div className="text-sm text-fg whitespace-pre-wrap">{answer}</div>
+                  </div>
+                );
+              })}
+
+            <ReadMedia entry={viewingEntry} />
+
+            {viewingEntry.place && (
+              <div className="flex items-center gap-2 text-sm text-fg">
+                <MapPin size={18} className="text-icon-teal shrink-0" aria-hidden="true" />
+                {viewingEntry.place.name}
+              </div>
+            )}
+
+            <div className="flex items-center gap-2 pt-2 border-t border-line">
+              <Button
+                onClick={() => {
+                  const entry = viewingEntry;
+                  setViewingId(null);
+                  void openEntry(entry);
+                }}
+              >
+                {t("diary.edit")}
+              </Button>
+              <Button variant="ghost" onClick={() => setConfirmDeleteId(viewingEntry.id)}>
+                {t("diary.delete")}
+              </Button>
+            </div>
+          </div>
+        )}
+      </FullScreenDialog>
+
+      <ConfirmDialog
+        open={confirmDeleteId !== null}
+        onOpenChange={(open) => { if (!open) setConfirmDeleteId(null); }}
+        title={t("diary.deleteConfirmTitle")}
+        description={t("diary.deleteConfirmBody")}
+        confirmLabel={t("diary.delete")}
+        cancelLabel={t("common.cancel")}
+        variant="destructive"
+        onConfirm={() => { if (confirmDeleteId) void handleDelete(confirmDeleteId); }}
+      />
     </div>
   );
 }
 
 /**
- * Einheitlicher 44×44-Icon-Knopf (Glyph 18) für alle Aktionen im Schreibfeld
- * (Impuls wechseln/ausblenden, Anhänge, Formatier-Werkzeuge, Frage bearbeiten/
- * entfernen). Eine Größe app-weit im Tagebuch (Aras 749: „Icons gleich groß").
- * Touch-Ziel ≥ 44 px (EAA); `className` erlaubt negative Ränder in engen Leisten.
+ * Einheitlicher 44×44-Icon-Knopf (Glyph 18) für die Aktionen im Schreibfeld.
+ * Eine Größe im ganzen Tagebuch; Touch-Ziel ≥ 44 px (EAA).
  */
 function IconButton({
   icon: Icon,
@@ -479,98 +848,219 @@ function IconButton({
   );
 }
 
-/** Eine anlegbare tägliche Frage in der Verwaltung: Text + Bearbeiten + Entfernen. */
-function QuestionRow({ question, onEdit, onRemove }: { question: string; onEdit: () => void; onRemove: () => void }) {
+/** Eingabe für eine eigene tägliche Frage (anlegen oder ändern). */
+function QuestionInput({
+  value,
+  onChange,
+  onSubmit,
+  onCancel,
+}: {
+  value: string;
+  onChange: (next: string) => void;
+  onSubmit: () => void;
+  onCancel: () => void;
+}) {
   const { t } = useTranslation();
   return (
-    <div className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-white/5 transition-colors">
-      <span className="flex-1 min-w-0 text-sm text-fg">{question}</span>
-      <IconButton icon={Pencil} label={t("diary.dailyEditAria", { question })} onClick={onEdit} className="-my-1" />
-      <IconButton icon={Trash2} label={t("diary.dailyRemoveAria", { question })} onClick={onRemove} className="-my-1" />
+    <div className="flex items-center gap-2">
+      <input
+        autoFocus
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") { e.preventDefault(); onSubmit(); }
+          if (e.key === "Escape") onCancel();
+        }}
+        aria-label={t("diary.dailyQuestionAria")}
+        placeholder={t("diary.dailyAddPlaceholder")}
+        className="flex-1 min-w-0 min-h-[44px] px-3 rounded-lg bg-surface-2 border border-line text-sm text-fg placeholder:text-fg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+      />
+      <Button size="sm" onClick={onSubmit}>{t("diary.dailySaveQuestion")}</Button>
+      <Button variant="ghost" size="sm" onClick={onCancel}>{t("common.cancel")}</Button>
     </div>
   );
 }
 
-/** Ein Rückblick-Eintrag „vor N Jahren": Stimmungs-Blase, Jahr-Pille, Datum, Text. */
-function MemoryRow({ memory, onOpen }: { memory: MemoryEntry; onOpen: () => void }) {
+/**
+ * Sprachnotiz abspielen. Die DataURL wird in eine Blob-URL gewandelt — manche
+ * Browser (Edge) spielen `data:audio/webm` nicht ab. Native `<audio controls>`
+ * bringt Tastatur-Bedienung und Screenreader-Namen mit.
+ */
+function VoiceNote({ dataUrl, onRemove }: { dataUrl?: string; onRemove?: () => void }) {
   const { t } = useTranslation();
-  const yearsAgo = t("diary.memoryYearsAgo", { count: memory.yearsAgo });
+  const [src, setSrc] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!dataUrl) { setSrc(null); return; }
+    let url: string | null = null;
+    try {
+      const [meta, base64] = dataUrl.split(",");
+      const mime = /:(.*?);/.exec(meta)?.[1] ?? "audio/webm";
+      const binary = atob(base64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      url = URL.createObjectURL(new Blob([bytes], { type: mime }));
+      setSrc(url);
+    } catch {
+      setSrc(null);
+    }
+    return () => { if (url) URL.revokeObjectURL(url); };
+  }, [dataUrl]);
+
   return (
-    <button
-      type="button"
-      onClick={onOpen}
-      aria-label={t("diary.openEntryAria", { when: yearsAgo })}
-      className="w-full flex items-start gap-3 px-2 py-2.5 min-h-[44px] text-start rounded-lg hover:bg-white/5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-    >
-      <span className="w-9 h-9 rounded-full flex items-center justify-center bg-surface-2 text-lg shrink-0" aria-hidden="true">
-        {moodEmoji(memory.mood)}
-      </span>
-      <span className="flex-1 min-w-0">
-        <span className="flex items-center gap-2">
-          <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-icon-violet-soft text-icon-violet shrink-0">
-            {yearsAgo}
-          </span>
-          <span className="text-[11px] text-gray-400">{memory.date}</span>
-        </span>
-        <span className="block text-sm text-fg mt-1 line-clamp-2">{memory.text}</span>
-      </span>
-    </button>
+    <div className="flex items-center gap-2 p-2 rounded-xl bg-surface border border-line">
+      <Mic size={18} className="text-icon-violet shrink-0" aria-hidden="true" />
+      <audio controls src={src ?? undefined} aria-label={t("diary.voiceAria")} className="flex-1 min-w-0 h-9" />
+      {onRemove && <IconButton icon={X} label={t("diary.removeVoice")} onClick={onRemove} className="-my-2" />}
+    </div>
+  );
+}
+
+/** Lädt die Medien eines gelesenen Eintrags aus der lokalen IndexedDB. */
+function ReadMedia({ entry }: { entry: DiaryEntry }) {
+  const { t } = useTranslation();
+  const [media, setMedia] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      const out: Record<string, string> = {};
+      for (const id of [...(entry.photos ?? []), ...(entry.voices ?? [])]) {
+        const found = await getDiaryMedia(id);
+        if (found) out[id] = found.dataUrl;
+      }
+      if (alive) setMedia(out);
+    })();
+    return () => { alive = false; };
+  }, [entry]);
+
+  return (
+    <>
+      {(entry.photos ?? []).length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {(entry.photos ?? []).map((id) =>
+            media[id] ? (
+              <img
+                key={id}
+                src={media[id]}
+                alt={t("diary.photoAlt")}
+                className="w-28 h-28 object-cover rounded-xl border border-line"
+              />
+            ) : null,
+          )}
+        </div>
+      )}
+      {(entry.voices ?? []).map((id) => (media[id] ? <VoiceNote key={id} dataUrl={media[id]} /> : null))}
+    </>
   );
 }
 
 /** 7-Tage-Stimmung als Balken (Höhe = Stufe) + Emoji; leere Tage bleiben leer. */
-function MoodWeekChart() {
+function MoodWeekChart({
+  week,
+  weekdayFmt,
+}: {
+  week: { date: string; mood: DiaryMood | null }[];
+  weekdayFmt: Intl.DateTimeFormat;
+}) {
   const { t } = useTranslation();
-  const summary = MOCK_MOOD_WEEK.map((d) => {
-    const label = d.mood ? t(MOODS.find((m) => m.level === d.mood)?.labelKey ?? "") : t("diary.noEntry");
-    return `${d.day}: ${label}`;
-  }).join(", ");
+  const summary = week
+    .map((day) => {
+      const label = day.mood
+        ? t(MOODS.find((m) => m.level === day.mood)?.labelKey ?? "")
+        : t("diary.noEntry");
+      return `${weekdayFmt.format(ymdToDate(day.date))}: ${label}`;
+    })
+    .join(", ");
   return (
     <div role="img" aria-label={t("diary.moodHistoryAria", { summary })} className="flex items-end justify-between gap-1">
-      {MOCK_MOOD_WEEK.map((d) => (
-        <div key={d.day} className="flex-1 flex flex-col items-center gap-1" aria-hidden="true">
+      {week.map((day) => (
+        <div key={day.date} className="flex-1 flex flex-col items-center gap-1" aria-hidden="true">
           <div className="h-24 flex flex-col items-center justify-end gap-1">
-            {d.mood ? (
+            {day.mood ? (
               <>
-                <span className="text-base leading-none">{moodEmoji(d.mood)}</span>
-                <span className={`w-3 rounded-full bg-accent ${BAR_HEIGHT[d.mood]}`} />
+                <span className="text-base leading-none">{moodEmoji(day.mood)}</span>
+                <span className={`w-3 rounded-full bg-accent ${BAR_HEIGHT[day.mood]}`} />
               </>
             ) : (
               <span className="w-3 h-1.5 rounded-full bg-line" />
             )}
           </div>
-          <span className="text-[10px] text-gray-400">{d.day}</span>
+          <span className="text-[10px] text-gray-400">{weekdayFmt.format(ymdToDate(day.date))}</span>
         </div>
       ))}
     </div>
   );
 }
 
-/** Ein Tagebuch-Eintrag in der Liste: Stimmungs-Blase, Datum, Text, Anhänge. */
-function EntryRow({ entry, onOpen }: { entry: MockEntry; onOpen: () => void }) {
+/** Ein Rückblick-Eintrag „vor N Jahren". */
+function MemoryRow({
+  yearsAgo,
+  entry,
+  dateLabel,
+  onOpen,
+}: {
+  yearsAgo: number;
+  entry: DiaryEntry;
+  dateLabel: string;
+  onOpen: () => void;
+}) {
   const { t } = useTranslation();
+  const label = t("diary.memoryYearsAgo", { count: yearsAgo });
   return (
     <button
       type="button"
       onClick={onOpen}
-      aria-label={t("diary.openEntryAria", { when: entry.when })}
+      aria-label={t("diary.openEntryAria", { when: label })}
       className="w-full flex items-start gap-3 px-2 py-2.5 min-h-[44px] text-start rounded-lg hover:bg-white/5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
     >
       <span className="w-9 h-9 rounded-full flex items-center justify-center bg-surface-2 text-lg shrink-0" aria-hidden="true">
-        {moodEmoji(entry.mood)}
+        {entry.mood ? moodEmoji(entry.mood) : "📖"}
       </span>
       <span className="flex-1 min-w-0">
         <span className="flex items-center gap-2">
-          <span className="text-[11px] font-semibold text-gray-400">{entry.when}</span>
-          {entry.attachments && entry.attachments.length > 0 && (
+          <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-icon-violet-soft text-icon-violet shrink-0">
+            {label}
+          </span>
+          <span className="text-[11px] text-gray-400">{dateLabel}</span>
+        </span>
+        <span className="block text-sm text-fg mt-1 line-clamp-2">
+          {stripMarkdown(entry.text) || t("diary.noText")}
+        </span>
+      </span>
+    </button>
+  );
+}
+
+/** Ein Tagebuch-Eintrag in der Liste: Stimmung, Datum, Text, Anhang-Symbole. */
+function EntryRow({ entry, dateLabel, onOpen }: { entry: DiaryEntry; dateLabel: string; onOpen: () => void }) {
+  const { t } = useTranslation();
+  const hasPhoto = (entry.photos?.length ?? 0) > 0;
+  const hasVoice = (entry.voices?.length ?? 0) > 0;
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-label={t("diary.openEntryAria", { when: dateLabel })}
+      className="w-full flex items-start gap-3 px-2 py-2.5 min-h-[44px] text-start rounded-lg hover:bg-white/5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+    >
+      <span className="w-9 h-9 rounded-full flex items-center justify-center bg-surface-2 text-lg shrink-0" aria-hidden="true">
+        {entry.mood ? moodEmoji(entry.mood) : "📖"}
+      </span>
+      <span className="flex-1 min-w-0">
+        <span className="flex items-center gap-2">
+          <span className="text-[11px] font-semibold text-gray-400">{dateLabel}</span>
+          {(hasPhoto || hasVoice || entry.place) && (
             <span className="flex items-center gap-1 text-gray-400" aria-hidden="true">
-              {entry.attachments.includes("photo") && <Camera size={14} />}
-              {entry.attachments.includes("voice") && <Mic size={14} />}
-              {entry.attachments.includes("location") && <MapPin size={14} />}
+              {hasPhoto && <Camera size={14} />}
+              {hasVoice && <Mic size={14} />}
+              {entry.place && <MapPin size={14} />}
             </span>
           )}
         </span>
-        <span className="block text-sm text-fg line-clamp-2">{entry.text}</span>
+        <span className="block text-sm text-fg line-clamp-2">
+          {stripMarkdown(entry.text) || t("diary.noText")}
+        </span>
       </span>
     </button>
   );

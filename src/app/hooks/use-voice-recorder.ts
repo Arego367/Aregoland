@@ -1,0 +1,145 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { logDiag } from "@/app/lib/diagnostics";
+
+/**
+ * Sprachnotiz aufnehmen — gekapselt als Hook, damit kein Screen die
+ * MediaRecorder-Mechanik erneut selbst verdrahtet.
+ *
+ * Liefert die fertige Aufnahme als DataURL; wo sie landet, entscheidet der
+ * Aufrufer (im Tagebuch: lokale IndexedDB, nichts verlässt das Gerät).
+ *
+ * Sensor-Sonde: gemeldet wird NUR die Tatsache, dass das Mikrofon angefragt/
+ * gestartet wurde — nie der Inhalt der Aufnahme (Inhalt bliebe sonst im
+ * Mitschnitt stehen).
+ */
+export interface VoiceRecorder {
+  recording: boolean;
+  /** Laufzeit in Sekunden (für die Anzeige). */
+  seconds: number;
+  /** `false` = Mikrofon nicht verfügbar oder abgelehnt. */
+  start: () => Promise<boolean>;
+  /** Beendet die Aufnahme; `null` = nichts Verwertbares (zu kurz). */
+  stop: () => Promise<string | null>;
+  /** Bricht ab und verwirft die Aufnahme restlos. */
+  cancel: () => void;
+}
+
+/** Kürzer als das ist keine Sprachnotiz, sondern ein Verklicker. */
+const MIN_BLOB_BYTES = 1000;
+
+function pickMimeType(): string {
+  if (MediaRecorder.isTypeSupported("audio/webm;codecs=opus")) return "audio/webm;codecs=opus";
+  if (MediaRecorder.isTypeSupported("audio/webm")) return "audio/webm";
+  return "audio/mp4";
+}
+
+export function useVoiceRecorder(): VoiceRecorder {
+  const [recording, setRecording] = useState(false);
+  const [seconds, setSeconds] = useState(0);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const mimeRef = useRef<string>("audio/webm");
+
+  const clearTimer = () => {
+    if (timerRef.current) { clearInterval(timerRef.current); timerRef.current = null; }
+  };
+
+  const stopStream = () => {
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
+  };
+
+  const start = useCallback(async (): Promise<boolean> => {
+    try {
+      logDiag("sensors", "microphone requested (diary)");
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      streamRef.current = stream;
+      chunksRef.current = [];
+
+      const mimeType = pickMimeType();
+      mimeRef.current = mimeType;
+      const recorder = new MediaRecorder(stream, { mimeType });
+      recorderRef.current = recorder;
+      recorder.ondataavailable = (e) => {
+        if (e.data.size > 0) chunksRef.current.push(e.data);
+      };
+      recorder.start(100); // 100-ms-Takt, damit regelmäßig Daten anfallen
+
+      setRecording(true);
+      setSeconds(0);
+      timerRef.current = setInterval(() => setSeconds((s) => s + 1), 1000);
+      logDiag("sensors", "microphone started (diary)");
+      return true;
+    } catch {
+      logDiag("sensors", "microphone unavailable (diary)");
+      stopStream();
+      recorderRef.current = null;
+      return false;
+    }
+  }, []);
+
+  const stop = useCallback(async (): Promise<string | null> => {
+    clearTimer();
+    setRecording(false);
+    setSeconds(0);
+    const recorder = recorderRef.current;
+    if (!recorder || recorder.state !== "recording") {
+      stopStream();
+      recorderRef.current = null;
+      return null;
+    }
+    const mimeType = mimeRef.current;
+    const dataUrl = await new Promise<string | null>((resolve) => {
+      recorder.onstop = () => {
+        stopStream();
+        const blob = new Blob(chunksRef.current, { type: mimeType });
+        chunksRef.current = [];
+        if (blob.size < MIN_BLOB_BYTES) { resolve(null); return; }
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result as string);
+        reader.onerror = () => resolve(null);
+        reader.readAsDataURL(blob);
+      };
+      recorder.stop();
+    });
+    recorderRef.current = null;
+    logDiag("sensors", "microphone stopped (diary)");
+    return dataUrl;
+  }, []);
+
+  const cancel = useCallback((): void => {
+    clearTimer();
+    setRecording(false);
+    setSeconds(0);
+    const recorder = recorderRef.current;
+    if (recorder && recorder.state === "recording") {
+      // Erst die Handler kappen, DANN stoppen — sonst feuert `onstop` und die
+      // abgebrochene Aufnahme würde trotzdem verwertet.
+      recorder.ondataavailable = null;
+      recorder.onstop = null;
+      recorder.stop();
+    }
+    stopStream();
+    recorderRef.current = null;
+    chunksRef.current = [];
+    logDiag("sensors", "microphone stopped (diary)");
+  }, []);
+
+  // Beim Verlassen nichts offen lassen — das Mikrofon wird freigegeben.
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+      const recorder = recorderRef.current;
+      if (recorder && recorder.state === "recording") {
+        recorder.ondataavailable = null;
+        recorder.onstop = null;
+        recorder.stop();
+      }
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+    };
+  }, []);
+
+  return { recording, seconds, start, stop, cancel };
+}
