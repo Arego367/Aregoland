@@ -923,15 +923,19 @@ function ReadMedia({ entry }: { entry: DiaryEntry }) {
 
   useEffect(() => {
     let alive = true;
-    void (async () => {
+    const load = async () => {
       const out: Record<string, string> = {};
       for (const id of [...(entry.photos ?? []), ...(entry.voices ?? [])]) {
         const found = await getDiaryMedia(id);
         if (found) out[id] = found.dataUrl;
       }
       if (alive) setMedia(out);
-    })();
-    return () => { alive = false; };
+    };
+    void load();
+    // Trifft ein Foto erst später vom anderen Gerät ein, taucht es sofort auf.
+    const onChange = () => { void load(); };
+    window.addEventListener(DIARY_EVENT, onChange);
+    return () => { alive = false; window.removeEventListener(DIARY_EVENT, onChange); };
   }, [entry]);
 
   return (

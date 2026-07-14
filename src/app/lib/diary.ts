@@ -29,13 +29,16 @@
  * Dienst wäre eine nicht freigegebene Fremd-Abhängigkeit — und der
  * datensparsamste Weg ist ohnehin, gar keinen zu fragen.
  */
-import { deleteDiaryMedia } from "@/app/lib/diary-media";
+import { deleteDiaryMedia, getDiaryMedia, putDiaryMedia, type DiaryMediaKind } from "@/app/lib/diary-media";
 import { registerSyncPot, registerSyncedValue, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
 
 const ENTRIES_KEY = "aregoland_diary_entries";
 const SETTINGS_KEY = "aregoland_diary_settings";
+const WANTS_KEY = "aregoland_diary_media_wants";
 const POT_ENTRY = "diary_entry";
 const POT_SETTINGS = "diary_settings";
+const POT_MEDIA = "diary_media";
+const POT_MEDIA_WANT = "diary_media_want";
 
 export const DIARY_EVENT = "aregoland-diary-changed";
 
@@ -344,6 +347,127 @@ function applyIncomingDiarySettings(value: unknown): void {
   notify();
 }
 
+// ── Medien zwischen den eigenen Geräten ──────────────────────────────────────
+
+/**
+ * Die Bytes reisen auf Nachfrage, nicht mit dem Eintrag:
+ *
+ * 1. Der Eintrag (klein) trägt nur die Medien-Ids und wird normal abgeglichen.
+ * 2. Bekommt ein Gerät einen Eintrag, dessen Medium es nicht hat, legt es einen
+ *    **Wunsch** an (`diary_media_want`) — winzig, normal gepuffert. Er wartet
+ *    also lokal, weckt das andere Gerät und übersteht App-Schließen.
+ * 3. Das haltende Gerät sieht den Wunsch und schickt die Bytes (`diary_media`)
+ *    — **volatil**: nie in die Outbox (die puffert Klartext in localStorage)
+ *    und nie in den Voll-Stand. Der Mesh zerlegt große Sachen selbst; dasselbe
+ *    macht heute schon das eigene Profilbild.
+ * 4. Erst wenn die Bytes wirklich liegen, nimmt der Wünschende den Wunsch
+ *    zurück. Kommt die Antwort nicht an, bleibt der Wunsch stehen und wird beim
+ *    nächsten Treffen erneut beantwortet — so konvergiert es.
+ */
+interface DiaryMediaWant {
+  id: string;
+  updatedAt: string;
+}
+
+/** Nur zum Transport — die Bytes landen beim Empfänger sofort in der IndexedDB. */
+interface DiaryMediaWire {
+  id: string;
+  kind: DiaryMediaKind;
+  dataUrl: string;
+  updatedAt: string;
+}
+
+function readWants(): DiaryMediaWant[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(WANTS_KEY) ?? "[]");
+    return Array.isArray(raw) ? raw : [];
+  } catch { return []; }
+}
+
+function writeWants(wants: DiaryMediaWant[]): void {
+  try { localStorage.setItem(WANTS_KEY, JSON.stringify(wants)); } catch { /* Quota */ }
+}
+
+function removeWantLocal(id: string): boolean {
+  const wants = readWants();
+  const next = wants.filter((w) => w.id !== id);
+  if (next.length === wants.length) return false;
+  writeWants(next);
+  return true;
+}
+
+/** Habe ich die Bytes? Dann live rüberschicken. */
+async function answerMediaWant(id: string): Promise<void> {
+  try {
+    const media = await getDiaryMedia(id);
+    if (!media) return;
+    syncUpsert(POT_MEDIA, {
+      id: media.id,
+      kind: media.kind,
+      dataUrl: media.dataUrl,
+      updatedAt: media.storedAt,
+    } satisfies DiaryMediaWire);
+  } catch { /* nächster Versuch beim nächsten Treffen */ }
+}
+
+/** Fehlt zu einem frisch eingetroffenen Eintrag ein Medium? Dann danach fragen. */
+async function requestMissingMedia(entries: DiaryEntry[]): Promise<void> {
+  const wanted = new Set<string>();
+  for (const entry of entries) {
+    for (const id of [...(entry.photos ?? []), ...(entry.voices ?? [])]) {
+      if (wanted.has(id)) continue;
+      try {
+        if (await getDiaryMedia(id)) continue; // schon da
+      } catch { /* im Zweifel fragen */ }
+      wanted.add(id);
+    }
+  }
+  if (wanted.size === 0) return;
+  const wants = readWants();
+  const now = new Date().toISOString();
+  for (const id of wanted) {
+    if (wants.some((w) => w.id === id)) continue;
+    const want: DiaryMediaWant = { id, updatedAt: now };
+    wants.push(want);
+    syncUpsert(POT_MEDIA_WANT, want);
+  }
+  writeWants(wants);
+}
+
+/** Fern-Bytes übernehmen — der Wunsch fällt erst weg, wenn sie wirklich liegen. */
+async function applyIncomingDiaryMedia(media: DiaryMediaWire): Promise<boolean> {
+  if (!media || typeof media.id !== "string" || typeof media.dataUrl !== "string") return false;
+  try {
+    await putDiaryMedia({
+      id: media.id,
+      kind: media.kind === "voice" ? "voice" : "photo",
+      dataUrl: media.dataUrl,
+      storedAt: new Date().toISOString(),
+    });
+  } catch {
+    // Speicher voll/verweigert: Wunsch stehen lassen, sonst ist das Foto still weg.
+    return false;
+  }
+  if (removeWantLocal(media.id)) syncRemove(POT_MEDIA_WANT, media.id);
+  notify();
+  return true;
+}
+
+/**
+ * Fern-Wunsch: merken UND immer zu beantworten versuchen — auch wenn der Wunsch
+ * schon bekannt ist. Genau das macht den erneuten Versuch beim Wiedersehen aus
+ * (die Bytes sind volatil, ihre Zustellung also nie quittiert).
+ */
+function applyIncomingDiaryMediaWant(want: DiaryMediaWant): boolean {
+  if (!want || typeof want.id !== "string") return false;
+  void answerMediaWant(want.id);
+  const wants = readWants();
+  if (wants.some((w) => w.id === want.id)) return false;
+  wants.push({ id: want.id, updatedAt: want.updatedAt ?? new Date().toISOString() });
+  writeWants(wants);
+  return true;
+}
+
 // ── Registrierung am Daten-Verteiler (eigene Geräte) ─────────────────────────
 
 let wired = false;
@@ -359,11 +483,34 @@ export function initDiarySync(): void {
     applyRemove: (id) => applyRemoveDiaryEntry(id),
     // Nur die Einträge (klein: Text/Stimmung/Ids) — nie Medien-Bytes.
     readState: () => readEntries(),
+    // Fehlt zu einem eingetroffenen Eintrag ein Foto/eine Sprachnotiz, danach fragen.
+    afterApply: (applied) => { void requestMissingMedia(applied); },
   });
   registerSyncedValue({
     pot: POT_SETTINGS,
     read: () => loadDiarySettings(),
     apply: (value) => applyIncomingDiarySettings(value),
     changeEvents: [DIARY_EVENT],
+  });
+  // Die Bytes: nur live, nie gepuffert, nie im Voll-Stand.
+  registerSyncPot<DiaryMediaWire>({
+    pot: POT_MEDIA,
+    idOf: (m) => m.id,
+    updatedAtOf: (m) => m.updatedAt ?? "",
+    applyUpsert: (m) => applyIncomingDiaryMedia(m),
+    applyRemove: () => false,
+    // LEER mit Absicht: ein Foto im Schnappschuss würde ihn sprengen.
+    readState: () => [],
+    // NIE in die Outbox — die puffert im Klartext in localStorage.
+    volatileItem: () => true,
+  });
+  // Der Wunsch: winzig, normal gepuffert — er trägt die Warte-Garantie.
+  registerSyncPot<DiaryMediaWant>({
+    pot: POT_MEDIA_WANT,
+    idOf: (w) => w.id,
+    updatedAtOf: (w) => w.updatedAt ?? "",
+    applyUpsert: (w) => applyIncomingDiaryMediaWant(w),
+    applyRemove: (id) => removeWantLocal(id),
+    readState: () => readWants(),
   });
 }
