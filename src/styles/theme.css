@@ -239,7 +239,14 @@
   --icon-l-light: 0.50;    /* Glyph auf hellem Grund (~4.5:1 auf Karte) */
   --icon-l-dark: 0.72;     /* Glyph auf dunklem Grund */
   --icon-l: calc(var(--icon-l-light) + var(--ink) * (var(--icon-l-dark) - var(--icon-l-light)));
-  --icon-solid-l: 0.55;    /* voll-deckende Kachel, fester Mittelton, weißer Glyph */
+  /* Voll-deckende Kachel, fester Mittelton, weiße Aufschrift. 0.53 statt 0.55:
+     bei 0.55 trugen zwei der acht Töne keinen weißen TEXT (teal 4,27 · cyan
+     4,36) — für Glyphen reicht das (3:1), für einen Buchstaben auf der Kachel
+     (Avatar-Ersatz) nicht. Eine Palette, bei der sechs Töne Text tragen und zwei
+     nicht, ist eine Falle. 0.53 ist der höchste Wert, der auf allen achten ≥ 4,5
+     hält (teal 4,62 als engster). Optisch eine Spur dunkler (größter Schritt
+     8 von 255 Stufen), Glyphen unverändert. */
+  --icon-solid-l: 0.53;
 
   --icon-amber-h:  70;
   --icon-green-h:  150;
