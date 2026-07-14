@@ -537,8 +537,8 @@
     "signalingUnreachable": "Signaling unreachable",
     "tapGroupInfo": "Tap for group info",
     "blockedBanner": "You have blocked this user",
-    "groupMembers_one": "{{n}} member · tap for profile",
-    "groupMembers_other": "{{n}} members · tap for profile",
+    "groupMembers_one": "{{count}} member · tap for profile",
+    "groupMembers_other": "{{count}} members · tap for profile",
     "onlineStatus": "Online",
     "offlineStatus": "Offline",
     "callAudio": "Start voice call",
@@ -589,7 +589,109 @@
           "text": "Your messages are already encrypted, but the verified connection to {{name}} is still being set up. It's usually ready after a moment."
         }
       }
-    }
+    },
+    "today": "Today",
+    "edited": "edited",
+    "menu": {
+      "search": "Search",
+      "media": "Media and documents",
+      "background": "Change background",
+      "mute": "Mute",
+      "unmute": "Unmute",
+      "clearHistory": "Clear chat history",
+      "block": "Block",
+      "deleteContact": "Delete contact"
+    },
+    "actions": {
+      "reply": "Reply",
+      "copy": "Copy",
+      "edit": "Edit",
+      "deleteForMe": "Delete for me",
+      "deleteForBoth": "Delete for both"
+    },
+    "toast": {
+      "copied": "Message copied",
+      "copyFailed": "Could not copy"
+    },
+    "search": {
+      "label": "Search in chat",
+      "placeholder": "Search in chat..."
+    },
+    "background": {
+      "label": "Background:",
+      "default": "Default",
+      "dark": "Dark",
+      "blue": "Blue",
+      "purple": "Purple",
+      "green": "Green",
+      "red": "Red"
+    },
+    "media": {
+      "title": "Media and documents",
+      "empty": "No media or documents in this chat.",
+      "images_one": "Image ({{count}})",
+      "images_other": "Images ({{count}})",
+      "voice_one": "Voice message ({{count}})",
+      "voice_other": "Voice messages ({{count}})",
+      "documents_one": "Document ({{count}})",
+      "documents_other": "Documents ({{count}})"
+    },
+    "file": {
+      "fallbackName": "File"
+    },
+    "audio": {
+      "play": "Play",
+      "pause": "Pause",
+      "slider": "Playback position",
+      "position": "{{current}} of {{total}}"
+    },
+    "reply": {
+      "to": "Reply to {{name}}",
+      "you": "you",
+      "discard": "Discard reply"
+    },
+    "edit": {
+      "title": "Edit message",
+      "cancel": "Cancel editing"
+    },
+    "recording": {
+      "cancel": "Cancel recording",
+      "running": "Recording..."
+    },
+    "emoji": {
+      "insert": "Insert emoji"
+    },
+    "input": {
+      "label": "Write a message",
+      "placeholder": "Message...",
+      "placeholderEdit": "Edit your message..."
+    },
+    "attach": {
+      "label": "Add attachment",
+      "photos": "Photos & videos",
+      "camera": "Camera",
+      "document": "Document"
+    },
+    "clearDialog": {
+      "title": "Clear chat history?",
+      "desc": "Do you really want to delete all messages in this chat? This action cannot be undone.",
+      "localOnly": "Delete locally only"
+    },
+    "deleteContactDialog": {
+      "title": "Delete contact?",
+      "desc": "This entry, along with all its old device IDs, the chat history and the call history, will be removed from your devices. This action cannot be undone.",
+      "confirm": "Delete"
+    },
+    "camera": {
+      "capture": "Take photo"
+    },
+    "image": {
+      "download": "Download image",
+      "previewAlt": "Preview"
+    },
+    "send": "Send",
+    "openGroupProfile": "Open group profile",
+    "openContactDetail": "Open contact details"
   },
   "people": {
     "title": "Contacts",

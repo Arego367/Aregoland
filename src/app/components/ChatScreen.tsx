@@ -166,7 +166,8 @@ function formatCallDuration(totalSeconds: number): string {
 
 // ── Audio-Player für Sprachnachrichten ───────────────────────────────────────
 
-function AudioMessage({ src, isMine, timestamp }: { src: string; isMine: boolean; timestamp?: string }) {
+function AudioMessage({ src, timestamp }: { src: string; timestamp?: string }) {
+  const { t } = useTranslation();
   const audioRef = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -271,26 +272,30 @@ function AudioMessage({ src, isMine, timestamp }: { src: string; isMine: boolean
         onLoadedMetadata={() => setDuration(audioRef.current?.duration ?? 0)}
         onEnded={() => { setPlaying(false); setProgress(0); }}
       />
-      <button onClick={toggle} aria-label={playing ? 'Pause' : 'Abspielen'} className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${isMine ? 'bg-blue-500/30 text-white' : 'bg-gray-600/50 text-gray-200'}`}>
+      {/* Der Player sitzt IN der Blase: Knopf-Fläche, Spur und Zeit tönen sich
+          über currentColor aus der Blasen-Schrift (bg-accent → accent-fg,
+          bg-surface → fg). Feste Weiß-/Grau-Werte wären in genau einer der
+          beiden Blasen unsichtbar. */}
+      <button onClick={toggle} aria-label={playing ? t('chat.audio.pause') : t('chat.audio.play')} className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full shrink-0 bg-current/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current">
         {playing ? <Pause size={16} aria-hidden="true" /> : <Play size={16} className="ms-0.5" aria-hidden="true" />}
       </button>
       <div
         role="slider"
         tabIndex={0}
-        aria-label="Wiedergabeposition"
+        aria-label={t('chat.audio.slider')}
         aria-valuemin={0}
         aria-valuemax={Math.round(duration)}
         aria-valuenow={Math.round(progress * duration)}
-        aria-valuetext={`${fmt(progress * duration)} von ${fmt(duration)}`}
+        aria-valuetext={t('chat.audio.position', { current: fmt(progress * duration), total: fmt(duration) })}
         onClick={seek}
         onKeyDown={onSliderKeyDown}
-        className="relative flex-1 self-stretch flex items-center cursor-pointer outline-none rounded-full focus-visible:ring-2 focus-visible:ring-blue-500"
+        className="relative flex-1 self-stretch flex items-center cursor-pointer outline-none rounded-full focus-visible:ring-2 focus-visible:ring-current"
       >
-        <div className="relative h-1.5 w-full rounded-full bg-white/15">
-          <div className="absolute inset-y-0 start-0 rounded-full bg-white/60 transition-[width]" style={{ width: `${progress * 100}%` }} />
+        <div className="relative h-1.5 w-full rounded-full bg-current/20">
+          <div className="absolute inset-y-0 start-0 rounded-full bg-current/70 transition-[width]" style={{ width: `${progress * 100}%` }} />
         </div>
       </div>
-      <span className={`text-[10px] shrink-0 tabular-nums ${isMine ? 'text-blue-200' : 'text-gray-400'}`}>
+      <span className="text-[10px] shrink-0 tabular-nums opacity-80">
         {playing ? fmt(audioRef.current?.currentTime ?? 0) : fmt(duration)}
         {timestamp ? ` · ${timestamp}` : ''}
       </span>
@@ -326,6 +331,29 @@ function linkifyText(text: string): (string | JSX.Element)[] {
     ) : part
   );
 }
+
+/**
+ * Hintergrund-Vorlagen der Nachrichten-Fläche (Wahl pro Unterhaltung, rein
+ * lokal in localStorage). `id` wird als className auf die Nachrichten-Fläche
+ * gelegt und ist der gespeicherte Wert — nicht ändern, ohne die Altwerte zu
+ * berücksichtigen. `swatch` ist nur die Vorschau im Wähler.
+ *
+ * „Standard" ist die Theme-Rolle `bg-background` und tönt sich damit mit dem
+ * Erscheinungsbild. Die farbigen Vorlagen sind bewusst weiterhin feste
+ * Verläufe: für „Hintergrund-Vorlage" gibt es in `0 App Modul.md` 0.1 keine
+ * Rolle und keinen Baustein, und die Icon-Palette deckt „Dunkel"/„Rot" nicht
+ * ab. Bis das dort definiert ist, bleiben sie unverändert (erst Doku, dann
+ * Code). Weil sie auf jedem Grund dunkel bleiben, trägt jede Blase/Pille ihre
+ * eigene Fläche — Text sitzt nie direkt auf der Vorlage.
+ */
+const CHAT_BACKGROUNDS: { id: string; labelKey: string; swatch: string }[] = [
+  { id: '', labelKey: 'chat.background.default', swatch: 'bg-background' },
+  { id: 'bg-gradient-to-b from-gray-900 to-gray-950', labelKey: 'chat.background.dark', swatch: 'bg-gradient-to-b from-gray-800 to-gray-950' },
+  { id: 'bg-gradient-to-br from-blue-950 to-gray-950', labelKey: 'chat.background.blue', swatch: 'bg-gradient-to-br from-blue-900 to-gray-950' },
+  { id: 'bg-gradient-to-br from-purple-950 to-gray-950', labelKey: 'chat.background.purple', swatch: 'bg-gradient-to-br from-purple-900 to-gray-950' },
+  { id: 'bg-gradient-to-br from-green-950 to-gray-950', labelKey: 'chat.background.green', swatch: 'bg-gradient-to-br from-green-900 to-gray-950' },
+  { id: 'bg-gradient-to-br from-red-950 to-gray-950', labelKey: 'chat.background.red', swatch: 'bg-gradient-to-br from-red-900/60 to-gray-950' },
+];
 
 const isRealP2PRoom = (roomId: string) => roomId.includes(':');
 
@@ -1728,7 +1756,7 @@ export default function ChatScreen({
   // ── UI ─────────────────────────────────────────────────────────────────────
 
   return (
-    <div className="flex flex-col h-full w-full bg-gray-900 text-white relative">
+    <div className="flex flex-col h-full w-full bg-background text-fg relative">
       {/* Kopf — der Standard-AppHeader (0.1.1), kein Eigenbau mehr: Höhe, Fläche,
           Rahmen, Abstände, Zurück-Pfeil, Drei-Punkte und Profil kommen aus dem
           Standard und reagieren aufs Erscheinungsbild. Die eine dokumentierte
@@ -1743,7 +1771,7 @@ export default function ChatScreen({
             // hover:bg-fg/5 statt einer deckenden Fläche: der Kopf kann ein
             // Hintergrundbild tragen (0.1.1) — eine opake Tönung würde es zudecken.
             className="flex items-center gap-2 min-w-0 flex-1 min-h-[44px] cursor-pointer hover:bg-fg/5 p-1 -mx-1 rounded-lg transition-colors text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-            aria-label={isGroup ? t('chat.openGroupProfile', { defaultValue: 'Gruppen-Profil öffnen' }) : t('chat.openContactDetail', { defaultValue: 'Kontakt-Details öffnen' })}
+            aria-label={isGroup ? t('chat.openGroupProfile') : t('chat.openContactDetail')}
             onClick={() => {
               if (isGroup && onOpenGroupProfile) onOpenGroupProfile(chatId);
               else {
@@ -1779,7 +1807,7 @@ export default function ChatScreen({
               {(isGroup || presenceOrStatus) && (
                 <p className="text-xs text-fg-muted truncate">
                   {isGroup
-                    ? t('chat.groupMembers', { n: groupMemberCount, defaultValue: `${groupMemberCount} Mitglieder · tippen für Profil` })
+                    ? t('chat.groupMembers', { count: groupMemberCount })
                     : presenceOrStatus}
                 </p>
               )}
@@ -1798,15 +1826,15 @@ export default function ChatScreen({
         actions={[
           {
             id: "search",
-            label: "Suchen",
+            label: t('chat.menu.search'),
             icon: Search,
             onClick: () => { setShowSearch(true); setTimeout(() => searchInputRef.current?.focus(), 100); },
           },
-          { id: "media", label: "Medien und Dokumente", icon: FolderOpen, onClick: () => setShowMediaGallery(true) },
-          { id: "background", label: "Hintergrund ändern", icon: Palette, onClick: () => setShowBgPicker((v) => !v) },
+          { id: "media", label: t('chat.menu.media'), icon: FolderOpen, onClick: () => setShowMediaGallery(true) },
+          { id: "background", label: t('chat.menu.background'), icon: Palette, onClick: () => setShowBgPicker((v) => !v) },
           {
             id: "mute",
-            label: muted ? 'Stummschaltung aufheben' : 'Stummschalten',
+            label: muted ? t('chat.menu.unmute') : t('chat.menu.mute'),
             icon: muted ? Bell : BellOff,
             onClick: () => { const next = !muted; setMuted(next); setChatMuted(chatId, next); },
           },
@@ -1819,18 +1847,18 @@ export default function ChatScreen({
           },
           {
             id: "clearHistory",
-            label: "Chatverlauf löschen",
+            label: t('chat.menu.clearHistory'),
             icon: Trash2,
             danger: true,
             onClick: () => setIsClearDialogOpen(true),
           },
           ...(!isGroup && !isBlocked(chatId)
-            ? [{ id: "block", label: "Blockieren", icon: Ban, onClick: () => { blockContact(chatId); onBack(); } }]
+            ? [{ id: "block", label: t('chat.menu.block'), icon: Ban, onClick: () => { blockContact(chatId); onBack(); } }]
             : []),
           ...(!isGroup && onDeleteContact
             ? [{
                 id: "deleteContact",
-                label: "Kontakt löschen",
+                label: t('chat.menu.deleteContact'),
                 icon: Trash2,
                 danger: true,
                 onClick: () => setIsDeleteContactDialogOpen(true),
@@ -1850,19 +1878,19 @@ export default function ChatScreen({
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: 'auto', opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
-            className="bg-gray-900 border-b border-gray-800 overflow-hidden"
+            className="bg-background border-b border-line overflow-hidden"
           >
             <div className="px-4 py-2 flex items-center gap-2">
-              <Search size={18} className="text-gray-500 shrink-0" />
-              <input aria-label={"Im Chat suchen"}
+              <Search size={18} className="text-fg-muted shrink-0" aria-hidden="true" />
+              <input aria-label={t('chat.search.label')}
                 ref={searchInputRef}
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Im Chat suchen..."
-                className="flex-1 bg-transparent text-white placeholder-gray-500 text-sm outline-none"
+                placeholder={t('chat.search.placeholder')}
+                className="flex-1 bg-transparent text-fg placeholder:text-fg-muted text-sm outline-none"
               />
-              <button onClick={() => { setShowSearch(false); setSearchQuery(''); }} className="p-1 text-gray-400 hover:text-white" aria-label={t("common.close")}>
+              <button onClick={() => { setShowSearch(false); setSearchQuery(''); }} className="min-h-[44px] min-w-[44px] flex items-center justify-center text-fg-muted hover:text-fg rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label={t("common.close")}>
                 <X size={18} aria-hidden="true" />
               </button>
             </div>
@@ -1877,26 +1905,29 @@ export default function ChatScreen({
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: 'auto', opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
-            className="bg-gray-900 border-b border-gray-800 overflow-hidden"
+            className="bg-background border-b border-line overflow-hidden"
           >
-            <div className="px-4 py-3 flex items-center gap-3">
-              <span className="text-xs text-gray-400 shrink-0">Hintergrund:</span>
-              {[
-                { id: '', label: 'Standard', style: 'bg-gray-900' },
-                { id: 'bg-gradient-to-b from-gray-900 to-gray-950', label: 'Dunkel', style: 'bg-gradient-to-b from-gray-800 to-gray-950' },
-                { id: 'bg-gradient-to-br from-blue-950 to-gray-950', label: 'Blau', style: 'bg-gradient-to-br from-blue-900 to-gray-950' },
-                { id: 'bg-gradient-to-br from-purple-950 to-gray-950', label: 'Lila', style: 'bg-gradient-to-br from-purple-900 to-gray-950' },
-                { id: 'bg-gradient-to-br from-green-950 to-gray-950', label: 'Gruen', style: 'bg-gradient-to-br from-green-900 to-gray-950' },
-                { id: 'bg-gradient-to-br from-red-950 to-gray-950', label: 'Rot', style: 'bg-gradient-to-br from-red-900/60 to-gray-950' },
-              ].map((bg) => (
+            <div className="px-4 py-3 flex items-center gap-1">
+              <span className="text-xs text-fg-muted shrink-0 me-2">{t('chat.background.label')}</span>
+              {CHAT_BACKGROUNDS.map((bg) => (
                 <button
                   key={bg.id || 'default'}
                   onClick={() => { setChatBg(bg.id); localStorage.setItem(`aregoland_chatbg_${roomId}`, bg.id); setShowBgPicker(false); }}
-                  className={`w-8 h-8 rounded-full border-2 shrink-0 transition-all ${bg.style} ${chatBg === bg.id ? 'border-blue-500 scale-110' : 'border-gray-600 hover:border-gray-400'}`}
-                  title={bg.label}
-                />
+                  aria-label={t(bg.labelKey)}
+                  aria-pressed={chatBg === bg.id}
+                  /* EAA-Touch-Ziel: der Knopf ist der 44×44-Trefferbereich, das
+                     sichtbare Plättchen bleibt 32 px (innerer span). -my-[6px]
+                     zieht die Mehrhöhe wieder aus dem Layout — wie beim Toggle
+                     (0.1.4). */
+                  className="min-h-[44px] min-w-[44px] -my-[6px] flex items-center justify-center shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`w-8 h-8 rounded-full border-2 transition-all ${bg.swatch} ${chatBg === bg.id ? 'border-accent scale-110' : 'border-line hover:border-fg-muted'}`}
+                  />
+                </button>
               ))}
-              <button onClick={() => setShowBgPicker(false)} className="ms-auto p-1 text-gray-400 hover:text-white" aria-label={t("common.close")}><X size={16} aria-hidden="true" /></button>
+              <button onClick={() => setShowBgPicker(false)} className="ms-auto min-h-[44px] min-w-[44px] -my-[6px] flex items-center justify-center text-fg-muted hover:text-fg rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label={t("common.close")}><X size={16} aria-hidden="true" /></button>
             </div>
           </motion.div>
         )}
@@ -1909,13 +1940,13 @@ export default function ChatScreen({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="absolute inset-0 z-30 bg-gray-900 flex flex-col"
+            className="absolute inset-0 z-30 bg-background flex flex-col"
           >
-            <div className="px-4 py-3 flex items-center gap-3 border-b border-gray-800">
-              <button onClick={() => setShowMediaGallery(false)} className="p-2 text-gray-400 hover:text-white rounded-full hover:bg-white/10" aria-label={t("common.back")}>
+            <div className="px-4 py-3 flex items-center gap-3 border-b border-line">
+              <button onClick={() => setShowMediaGallery(false)} className="min-h-[44px] min-w-[44px] flex items-center justify-center text-fg-muted hover:text-fg rounded-full hover:bg-fg/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label={t("common.back")}>
                 <ArrowLeft className="rtl-mirror" size={20} aria-hidden="true" />
               </button>
-              <h3 className="text-base font-bold text-white">Medien und Dokumente</h3>
+              <h3 className="text-base font-bold text-fg">{t('chat.media.title')}</h3>
             </div>
             <div className="flex-1 overflow-y-auto p-4">
               {(() => {
@@ -1925,14 +1956,14 @@ export default function ChatScreen({
                 const hasContent = media.length > 0 || audio.length > 0 || files.length > 0;
 
                 if (!hasContent) return (
-                  <p className="text-gray-500 text-sm text-center mt-12">Keine Medien oder Dokumente in diesem Chat.</p>
+                  <p className="text-fg-muted text-sm text-center mt-12">{t('chat.media.empty')}</p>
                 );
 
                 return (
                   <div className="space-y-6">
                     {media.length > 0 && (
                       <div>
-                        <h4 className="text-xs text-gray-400 font-semibold uppercase mb-3">Bilder ({media.length})</h4>
+                        <h4 className="text-xs text-fg-muted font-semibold uppercase mb-3">{t('chat.media.images', { count: media.length })}</h4>
                         <div className="grid grid-cols-3 gap-2">
                           {media.map((m) => (
                             <img
@@ -1948,12 +1979,12 @@ export default function ChatScreen({
                     )}
                     {audio.length > 0 && (
                       <div>
-                        <h4 className="text-xs text-gray-400 font-semibold uppercase mb-3">Sprachnachrichten ({audio.length})</h4>
+                        <h4 className="text-xs text-fg-muted font-semibold uppercase mb-3">{t('chat.media.voice', { count: audio.length })}</h4>
                         <div className="space-y-2">
                           {audio.map((m) => (
-                            <div key={m.id} className="bg-gray-800 rounded-xl p-3">
-                              <AudioMessage src={m.fileData!} isMine={m.sender === 'me'} />
-                              <span className="text-[10px] text-gray-500">{m.timestamp}</span>
+                            <div key={m.id} className="bg-surface border border-line rounded-xl p-3">
+                              <AudioMessage src={m.fileData!} />
+                              <span className="text-[10px] text-fg-muted">{m.timestamp}</span>
                             </div>
                           ))}
                         </div>
@@ -1961,21 +1992,21 @@ export default function ChatScreen({
                     )}
                     {files.length > 0 && (
                       <div>
-                        <h4 className="text-xs text-gray-400 font-semibold uppercase mb-3">Dokumente ({files.length})</h4>
+                        <h4 className="text-xs text-fg-muted font-semibold uppercase mb-3">{t('chat.media.documents', { count: files.length })}</h4>
                         <div className="space-y-2">
                           {files.map((m) => (
                             <a
                               key={m.id}
                               href={m.fileData!.startsWith('data:') ? m.fileData! : `data:${m.fileMime};base64,${m.fileData}`}
-                              download={m.fileName ?? 'datei'}
-                              className="flex items-center gap-3 bg-gray-800 rounded-xl p-3 hover:bg-gray-700 transition-colors"
+                              download={m.fileName ?? t('chat.file.fallbackName')}
+                              className="flex items-center gap-3 bg-surface border border-line rounded-xl p-3 hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                             >
-                              <FileText size={20} className="text-blue-400 shrink-0" />
+                              <FileText size={20} className="text-accent shrink-0" aria-hidden="true" />
                               <div className="flex-1 min-w-0">
-                                <p className="text-sm text-white truncate">{m.fileName ?? 'Datei'}</p>
-                                <p className="text-[10px] text-gray-500">{m.timestamp}</p>
+                                <p className="text-sm text-fg truncate">{m.fileName ?? t('chat.file.fallbackName')}</p>
+                                <p className="text-[10px] text-fg-muted">{m.timestamp}</p>
                               </div>
-                              <Download size={16} className="text-gray-400 shrink-0" />
+                              <Download size={16} className="text-fg-muted shrink-0" aria-hidden="true" />
                             </a>
                           ))}
                         </div>
@@ -1994,9 +2025,11 @@ export default function ChatScreen({
           unsicheren Zustand zum Anzeigen (Aras 454cm). */}
 
       {/* Messages Area */}
-      <div className={`flex-1 overflow-y-auto p-4 space-y-4 ${chatBg || 'bg-gray-900'}`}>
+      <div className={`flex-1 overflow-y-auto p-4 space-y-4 ${chatBg || 'bg-background'}`}>
         <div className="flex justify-center my-4">
-          <span className="bg-gray-800/80 text-gray-400 text-xs px-3 py-1 rounded-full shadow-sm backdrop-blur-sm">Heute</span>
+          {/* deckend, nicht /80 — siehe Anruf-Pille: eine Hintergrund-Vorlage darf
+              nicht durchscheinen, sonst stimmt der Auto-Kontrast nicht mehr. */}
+          <span className="bg-surface border border-line text-fg-muted text-xs px-3 py-1 rounded-full shadow-sm">{t('chat.today')}</span>
         </div>
 
         {messages.map((msg) => {
@@ -2022,22 +2055,27 @@ export default function ChatScreen({
             return (
               <div key={msg.id} data-msg-id={msg.id} className="flex justify-center px-2">
                 <div
-                  className={`max-w-full flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 px-3 py-1.5 rounded-2xl border text-sm ${
-                    isMissed
-                      ? 'bg-red-500/10 border-red-500/30 text-red-200'
-                      : 'bg-gray-800/70 border-gray-700 text-gray-200'
+                  className={`max-w-full flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 px-3 py-1.5 rounded-2xl border text-sm bg-surface ${
+                    isMissed ? 'border-danger/40 text-danger' : 'border-line text-fg'
                   }`}
                 >
-                  <CallIcon size={15} className={`shrink-0 ${isMissed ? 'text-red-300' : 'text-gray-300'}`} aria-hidden="true" />
+                  {/* Fläche DECKEND (bg-surface), nicht als -soft-Tönung: unter der
+                      Pille kann eine dunkle Hintergrund-Vorlage liegen, und eine
+                      durchscheinende Tönung würde sie durchlassen — der
+                      Auto-Kontrast rechnet aber gegen --background, nicht gegen
+                      die Vorlage. Auf deckendem bg-surface stimmt er wieder. Die
+                      Bedeutung trägt Rand + Schriftfarbe, die Abstufung
+                      Gewicht/Größe. */}
+                  <CallIcon size={15} className="shrink-0" aria-hidden="true" />
                   <span className="font-medium whitespace-nowrap">{label}</span>
                   {detail && (
                     <>
-                      <span className="text-gray-500" aria-hidden="true">·</span>
-                      <span className="text-gray-400 whitespace-nowrap">{detail}</span>
+                      <span aria-hidden="true">·</span>
+                      <span className="whitespace-nowrap">{detail}</span>
                     </>
                   )}
-                  <span className="text-gray-500" aria-hidden="true">·</span>
-                  <span className="text-xs text-gray-500 whitespace-nowrap">{msg.timestamp}</span>
+                  <span aria-hidden="true">·</span>
+                  <span className="text-xs whitespace-nowrap">{msg.timestamp}</span>
                 </div>
               </div>
             );
@@ -2054,51 +2092,57 @@ export default function ChatScreen({
               <div
                 key={msg.id}
                 data-msg-id={msg.id}
-                className={`flex justify-center transition-all ${highlightedMsgId === msg.id ? 'ring-2 ring-yellow-400 rounded-2xl' : ''}`}
+                className={`flex justify-center transition-all ${highlightedMsgId === msg.id ? 'ring-2 ring-warning rounded-2xl' : ''}`}
               >
                 <button
                   type="button"
                   disabled={!clickable}
                   onClick={() => onOpenTaskDiscussion?.(msg.relatedTaskId!, msg.id)}
-                  className={`max-w-[85%] flex items-start gap-2 px-3 py-2 rounded-xl border text-start transition-colors ${
-                    isMe
-                      ? 'bg-blue-900/40 border-blue-700/60 hover:bg-blue-900/60'
-                      : 'bg-gray-800/70 border-gray-700 hover:bg-gray-800'
+                  /* Deckendes bg-surface aus demselben Grund wie die Anruf-Pille:
+                     eine -soft-Tönung liesse eine dunkle Hintergrund-Vorlage
+                     durchscheinen und der Auto-Kontrast (rechnet gegen
+                     --background) würde daneben liegen. „Von mir" trägt der
+                     Akzent-Rand, nicht die Fläche. */
+                  className={`max-w-[85%] flex items-start gap-2 px-3 py-2 rounded-xl border text-start transition-colors bg-surface hover:bg-surface-2 ${
+                    isMe ? 'border-accent/40' : 'border-line'
                   } ${clickable ? 'cursor-pointer' : 'cursor-default'}`}
                 >
                   <span className="text-base shrink-0 mt-0.5" aria-hidden="true">📋</span>
                   <span className="min-w-0 flex-1">
-                    <span className="block text-[12px] text-gray-300">
+                    <span className="block text-[12px] text-fg-muted">
                       <span className="font-semibold">{authorLabel}</span>
-                      <span className="mx-1 text-gray-500">·</span>
+                      <span className="mx-1" aria-hidden="true">·</span>
                       <span>{verb}</span>
                     </span>
-                    <span className="block text-[13px] text-gray-100 mt-0.5 line-clamp-2">
+                    <span className="block text-[13px] text-fg mt-0.5 line-clamp-2">
                       {preview}
                     </span>
-                    <span className="block text-[10px] text-gray-500 mt-0.5">{msg.timestamp}</span>
+                    <span className="block text-[10px] text-fg-muted mt-0.5">{msg.timestamp}</span>
                   </span>
                 </button>
               </div>
             );
           }
           return (
-          <div key={msg.id} data-msg-id={msg.id} className={`flex ${msg.sender === "me" ? "justify-end" : "justify-start"} transition-all ${highlightedMsgId === msg.id ? "ring-2 ring-yellow-400 rounded-2xl" : ""}`}>
+          <div key={msg.id} data-msg-id={msg.id} className={`flex ${msg.sender === "me" ? "justify-end" : "justify-start"} transition-all ${highlightedMsgId === msg.id ? "ring-2 ring-warning rounded-2xl" : ""}`}>
             <ContextMenu.Root>
               <ContextMenu.Trigger asChild>
                 {/* pointer-coarse: Long-Press öffnet das Aktionsmenü — die native
                     Android-Textauswahl (Griffe + System-Toolbar + Scroll-Sprung)
                     würde gleichzeitig losgehen und kollidieren. Kopieren geht auf
                     Touch über den Menü-Eintrag; am Desktop bleibt Text markierbar. */}
-                <div className={`max-w-[75%] min-w-0 rounded-2xl px-4 py-2 shadow-sm relative group cursor-pointer overflow-hidden pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none] ${msg.sender === "me" ? "bg-blue-600 text-white rounded-se-none" : "bg-gray-800 text-gray-100 rounded-ss-none border border-gray-700"}`}>
+                <div className={`max-w-[75%] min-w-0 rounded-2xl px-4 py-2 shadow-sm relative group cursor-pointer overflow-hidden pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none] ${msg.sender === "me" ? "bg-accent text-accent-fg rounded-se-none" : "bg-surface text-fg rounded-ss-none border border-line"}`}>
                   {/* 1188: Sender-Label über them-Bubbles im Gruppen-Chat. */}
                   {isGroup && msg.sender === 'them' && msg.senderLabel && (
-                    <p className="text-[11px] font-semibold text-blue-300 mb-1 truncate">
+                    <p className="text-[11px] font-semibold text-accent mb-1 truncate">
                       {msg.senderLabel}
                     </p>
                   )}
+                  {/* Zitat/Anhang tönen sich über currentColor aus der Blasen-
+                      Schrift — eine Regel für beide Blasen-Sorten, statt je ein
+                      fester Blau- und Grau-Wert. */}
                   {msg.replyTo && (
-                    <div className={`mb-2 rounded-lg p-2 text-xs border-s-4 ${msg.sender === "me" ? "bg-blue-700/50 border-blue-300" : "bg-gray-700/50 border-gray-500"}`}>
+                    <div className="mb-2 rounded-lg p-2 text-xs border-s-4 bg-current/15 border-current/50">
                       <p className="font-bold opacity-80 mb-0.5">{msg.replyTo.sender}</p>
                       <p className="line-clamp-1 opacity-70">{msg.replyTo.text}</p>
                     </div>
@@ -2117,7 +2161,6 @@ export default function ChatScreen({
                   {isVoiceMessage(msg) && msg.fileData && (
                     <AudioMessage
                       src={msg.fileData}
-                      isMine={msg.sender === 'me'}
                       timestamp={msg.timestamp}
                     />
                   )}
@@ -2125,7 +2168,7 @@ export default function ChatScreen({
                     <a
                       href={msg.fileData.startsWith('data:') ? msg.fileData : `data:${msg.fileMime ?? 'application/octet-stream'};base64,${msg.fileData}`}
                       download={msg.fileName ?? 'datei'}
-                      className={`flex items-center gap-2 p-2 rounded-lg mb-1 ${msg.sender === 'me' ? 'bg-blue-700/40' : 'bg-gray-700/60'}`}
+                      className="flex items-center gap-2 p-2 rounded-lg mb-1 bg-current/15"
                     >
                       <Download size={18} />
                       <span className="text-sm truncate">{msg.fileName ?? 'Datei'}</span>
@@ -2136,7 +2179,7 @@ export default function ChatScreen({
                       {searchQuery && msg.text.toLowerCase().includes(searchQuery.toLowerCase())
                         ? msg.text.split(new RegExp(`(${searchQuery.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi')).map((part, i) =>
                             part.toLowerCase() === searchQuery.toLowerCase()
-                              ? <mark key={i} className="bg-yellow-500/40 text-white rounded px-0.5">{part}</mark>
+                              ? <mark key={i} className="bg-warning text-warning-fg rounded px-0.5">{part}</mark>
                               : linkifyText(part)
                           )
                         : linkifyText(msg.text)}
@@ -2145,8 +2188,11 @@ export default function ChatScreen({
                   {/* Sprachnachricht: Uhrzeit steht inline in der Player-Zeile —
                       keine zweite Zeile, die Blase bleibt eine Zeile hoch. */}
                   {!(isVoiceMessage(msg) && msg.fileData) && (
-                    <div className={`flex items-center justify-end gap-1 mt-1 ${msg.sender === "me" ? "text-blue-200" : "text-gray-400"}`}>
-                      {msg.isEdited && <span className="text-[10px] italic opacity-80 me-1">bearbeitet</span>}
+                    // Nur EINE Deckkraft-Stufe auf der Zeile: ein zweites
+                    // opacity-80 am „bearbeitet" multipliziert sich (0,64) und
+                    // reisst WCAG-AA. Die Kursive unterscheidet es genug.
+                    <div className="flex items-center justify-end gap-1 mt-1 opacity-80">
+                      {msg.isEdited && <span className="text-[10px] italic me-1">{t('chat.edited')}</span>}
                       <span className="text-[10px]">{msg.timestamp}</span>
                       {/* 454az: Keine Zustell-/Lese-Status-Anzeige mehr (kein Häkchen,
                           kein „zugestellt"/„gelesen") — app-weit entfernt. */}
@@ -2155,31 +2201,31 @@ export default function ChatScreen({
                 </div>
               </ContextMenu.Trigger>
               <ContextMenu.Portal>
-                <ContextMenu.Content collisionPadding={12} className="min-w-[180px] max-h-[var(--radix-context-menu-content-available-height)] overflow-y-auto bg-gray-800 rounded-xl shadow-xl p-1.5 border border-gray-700 z-50 animate-in fade-in zoom-in-95 duration-200">
-                  <ContextMenu.Item onSelect={() => handleReply(msg)} className="flex items-center gap-2 px-2 py-2 text-sm text-gray-200 rounded-lg hover:bg-gray-700 data-[highlighted]:bg-gray-700 outline-none cursor-pointer"><Reply size={16} /><span>Antworten</span></ContextMenu.Item>
+                <ContextMenu.Content collisionPadding={12} className="min-w-[180px] max-h-[var(--radix-context-menu-content-available-height)] overflow-y-auto bg-surface rounded-xl shadow-xl p-1.5 border border-line z-50 animate-in fade-in zoom-in-95 duration-200">
+                  <ContextMenu.Item onSelect={() => handleReply(msg)} className="flex items-center gap-2 px-2 py-2 text-sm text-fg rounded-lg hover:bg-accent hover:text-accent-fg data-[highlighted]:bg-accent data-[highlighted]:text-accent-fg outline-none cursor-pointer"><Reply size={16} aria-hidden="true" /><span>{t('chat.actions.reply')}</span></ContextMenu.Item>
                   {msg.type !== 'image' && !isVoiceMessage(msg) && !!msg.text && (
                     <ContextMenu.Item
                       onSelect={() => {
                         navigator.clipboard?.writeText(msg.text)
-                          .then(() => showToast?.('Nachricht kopiert', 'info'))
-                          .catch(() => showToast?.('Kopieren nicht möglich', 'warning'));
+                          .then(() => showToast?.(t('chat.toast.copied'), 'info'))
+                          .catch(() => showToast?.(t('chat.toast.copyFailed'), 'warning'));
                       }}
-                      className="flex items-center gap-2 px-2 py-2 text-sm text-gray-200 rounded-lg hover:bg-gray-700 data-[highlighted]:bg-gray-700 outline-none cursor-pointer"
-                    ><Copy size={16} /><span>Kopieren</span></ContextMenu.Item>
+                      className="flex items-center gap-2 px-2 py-2 text-sm text-fg rounded-lg hover:bg-accent hover:text-accent-fg data-[highlighted]:bg-accent data-[highlighted]:text-accent-fg outline-none cursor-pointer"
+                    ><Copy size={16} aria-hidden="true" /><span>{t('chat.actions.copy')}</span></ContextMenu.Item>
                   )}
                   {msg.sender === "me" && (
-                    <ContextMenu.Item onSelect={() => handleEdit(msg)} className="flex items-center gap-2 px-2 py-2 text-sm text-gray-200 rounded-lg hover:bg-gray-700 data-[highlighted]:bg-gray-700 outline-none cursor-pointer"><Pencil size={16} /><span>Bearbeiten</span></ContextMenu.Item>
+                    <ContextMenu.Item onSelect={() => handleEdit(msg)} className="flex items-center gap-2 px-2 py-2 text-sm text-fg rounded-lg hover:bg-accent hover:text-accent-fg data-[highlighted]:bg-accent data-[highlighted]:text-accent-fg outline-none cursor-pointer"><Pencil size={16} aria-hidden="true" /><span>{t('chat.actions.edit')}</span></ContextMenu.Item>
                   )}
                   {/* 555b: fremde Nachricht melden — eigene Nachrichten meldet man nicht. */}
                   {msg.sender !== "me" && (
-                    <ContextMenu.Item onSelect={() => openReportMessage(msg)} className="flex items-center gap-2 px-2 py-2 text-sm text-amber-400 rounded-lg hover:bg-amber-500/10 data-[highlighted]:bg-amber-500/10 outline-none cursor-pointer"><Flag size={16} /><span>{t('chat.report.reportMessage')}</span></ContextMenu.Item>
+                    <ContextMenu.Item onSelect={() => openReportMessage(msg)} className="flex items-center gap-2 px-2 py-2 text-sm text-warning rounded-lg hover:bg-warning hover:text-warning-fg data-[highlighted]:bg-warning data-[highlighted]:text-warning-fg outline-none cursor-pointer"><Flag size={16} aria-hidden="true" /><span>{t('chat.report.reportMessage')}</span></ContextMenu.Item>
                   )}
                   {/* Löschen flach statt seitlichem Untermenü — Flyouts werden auf
                       schmalen Handy-Schirmen am Rand abgeschnitten (gleiche Regel
                       wie bei den Kopf-Menüs im AppHeader). */}
-                  <ContextMenu.Separator className="h-px bg-gray-700 my-1" />
-                  <ContextMenu.Item onSelect={() => handleDeleteMessage(msg.id)} className="flex items-center gap-2 px-2 py-2 text-sm text-red-400 rounded-lg hover:bg-red-500/10 data-[highlighted]:bg-red-500/10 outline-none cursor-pointer"><Trash2 size={16} /><span>Für mich löschen</span></ContextMenu.Item>
-                  <ContextMenu.Item onSelect={() => handleDeleteForBoth(msg.id)} className="flex items-center gap-2 px-2 py-2 text-sm text-red-400 rounded-lg hover:bg-red-500/10 data-[highlighted]:bg-red-500/10 outline-none cursor-pointer"><Trash2 size={16} /><span>Für beide löschen</span></ContextMenu.Item>
+                  <ContextMenu.Separator className="h-px bg-line my-1" />
+                  <ContextMenu.Item onSelect={() => handleDeleteMessage(msg.id)} className="flex items-center gap-2 px-2 py-2 text-sm text-danger rounded-lg hover:bg-danger hover:text-danger-fg data-[highlighted]:bg-danger data-[highlighted]:text-danger-fg outline-none cursor-pointer"><Trash2 size={16} aria-hidden="true" /><span>{t('chat.actions.deleteForMe')}</span></ContextMenu.Item>
+                  <ContextMenu.Item onSelect={() => handleDeleteForBoth(msg.id)} className="flex items-center gap-2 px-2 py-2 text-sm text-danger rounded-lg hover:bg-danger hover:text-danger-fg data-[highlighted]:bg-danger data-[highlighted]:text-danger-fg outline-none cursor-pointer"><Trash2 size={16} aria-hidden="true" /><span>{t('chat.actions.deleteForBoth')}</span></ContextMenu.Item>
                 </ContextMenu.Content>
               </ContextMenu.Portal>
             </ContextMenu.Root>
@@ -2190,35 +2236,35 @@ export default function ChatScreen({
       </div>
 
       {/* Input Area */}
-      <div className="bg-gray-900 border-t border-gray-800 sticky bottom-0 z-20">
+      <div className="bg-background border-t border-line sticky bottom-0 z-20">
         {isBlocked(chatId) ? (
           <div className="p-4 text-center flex items-center justify-center gap-2">
-            <Ban size={16} className="text-orange-400" />
-            <p className="text-orange-400 text-sm font-medium">{t('chat.blockedBanner')}</p>
+            <Ban size={16} className="text-warning" aria-hidden="true" />
+            <p className="text-warning text-sm font-medium">{t('chat.blockedBanner')}</p>
           </div>
         ) : chatLockReason ? (
           <div className="p-4 text-center">
-            <p className="text-gray-500 text-sm">{chatLockReason}</p>
+            <p className="text-fg-muted text-sm">{chatLockReason}</p>
           </div>
         ) : (
         <>
         <AnimatePresence>
           {replyTo && (
-            <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="bg-gray-800/50 backdrop-blur-md border-b border-gray-700 px-4 py-2 flex items-center justify-between">
+            <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="bg-surface/50 backdrop-blur-md border-b border-line px-4 py-2 flex items-center justify-between">
               <div className="flex items-start gap-3 overflow-hidden">
-                <Reply size={20} className="text-blue-400 mt-1 shrink-0" />
-                <div className="border-s-2 border-blue-500 ps-3">
-                  <p className="text-blue-400 text-xs font-bold mb-0.5">Antwort an {replyTo.sender === "me" ? "Dich" : chatName}</p>
-                  <p className="text-gray-300 text-sm line-clamp-1">{replyTo.text}</p>
+                <Reply size={20} className="text-accent mt-1 shrink-0" aria-hidden="true" />
+                <div className="border-s-2 border-accent ps-3">
+                  <p className="text-accent text-xs font-bold mb-0.5">{t('chat.reply.to', { name: replyTo.sender === "me" ? t('chat.reply.you') : chatName })}</p>
+                  <p className="text-fg-muted text-sm line-clamp-1">{replyTo.text}</p>
                 </div>
               </div>
-              <button onClick={() => setReplyTo(null)} className="p-1 hover:bg-gray-700 rounded-full text-gray-400 hover:text-white transition-colors" aria-label="Antwort verwerfen"><X size={20} aria-hidden="true" /></button>
+              <button onClick={() => setReplyTo(null)} className="min-h-[44px] min-w-[44px] -my-[6px] flex items-center justify-center hover:bg-fg/10 rounded-full text-fg-muted hover:text-fg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label={t('chat.reply.discard')}><X size={20} aria-hidden="true" /></button>
             </motion.div>
           )}
           {editingMessageId && (
-            <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="bg-gray-800/50 backdrop-blur-md border-b border-gray-700 px-4 py-2 flex items-center justify-between">
-              <div className="flex items-center gap-3"><Pencil size={18} className="text-blue-400" /><p className="text-blue-400 text-sm font-bold">Nachricht bearbeiten</p></div>
-              <button onClick={() => { setEditingMessageId(null); setInputText(""); }} className="p-1 hover:bg-gray-700 rounded-full text-gray-400 hover:text-white transition-colors" aria-label="Bearbeitung abbrechen"><X size={20} aria-hidden="true" /></button>
+            <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="bg-surface/50 backdrop-blur-md border-b border-line px-4 py-2 flex items-center justify-between">
+              <div className="flex items-center gap-3"><Pencil size={18} className="text-accent" aria-hidden="true" /><p className="text-accent text-sm font-bold">{t('chat.edit.title')}</p></div>
+              <button onClick={() => { setEditingMessageId(null); setInputText(""); }} className="min-h-[44px] min-w-[44px] -my-[6px] flex items-center justify-center hover:bg-fg/10 rounded-full text-fg-muted hover:text-fg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label={t('chat.edit.cancel')}><X size={20} aria-hidden="true" /></button>
             </motion.div>
           )}
         </AnimatePresence>
@@ -2255,17 +2301,17 @@ export default function ChatScreen({
             <>
               <button
                 onClick={cancelRecording}
-                className="p-3 text-gray-400 hover:text-white bg-gray-800 hover:bg-gray-700 rounded-full transition-colors shrink-0"
-                aria-label="Aufnahme abbrechen"
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center text-fg-muted hover:text-fg bg-surface-2 hover:bg-surface rounded-full transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                aria-label={t('chat.recording.cancel')}
               >
                 <X size={20} aria-hidden="true" />
               </button>
-              <div className="flex-1 bg-red-950/60 rounded-2xl flex items-center min-h-[48px] border border-red-800/50 px-4 gap-3">
-                <div className="w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse shrink-0" />
-                <span className="text-red-400 text-sm font-mono font-medium">
+              <div className="flex-1 bg-danger-soft rounded-2xl flex items-center min-h-[48px] border border-danger/30 px-4 gap-3">
+                <div className="w-2.5 h-2.5 rounded-full bg-danger animate-pulse shrink-0" aria-hidden="true" />
+                <span className="text-danger text-sm font-mono font-medium">
                   {Math.floor(recordingSeconds / 60).toString().padStart(2, '0')}:{(recordingSeconds % 60).toString().padStart(2, '0')}
                 </span>
-                <span className="text-red-400/60 text-xs">Aufnahme...</span>
+                <span className="text-danger text-xs">{t('chat.recording.running')}</span>
               </div>
               <Button
                 variant="danger"
@@ -2282,22 +2328,23 @@ export default function ChatScreen({
             <>
               <PlusIconWrapper onPickFile={() => fileInputRef.current?.click()} onCamera={openCamera} />
 
-              <div className="flex-1 bg-gray-800 rounded-2xl flex items-center min-h-[48px] border border-gray-700 focus-within:border-blue-500/50 transition-colors">
+              <div className="flex-1 bg-surface-2 rounded-2xl flex items-center min-h-[48px] border border-line focus-within:border-accent/50 transition-colors">
                 <button
                   onClick={() => setShowEmojiPicker((v) => !v)}
-                  aria-label="Emoji einfügen"
-                  className={`ps-3 pe-2 transition-colors ${showEmojiPicker ? 'text-yellow-400' : 'text-gray-400 hover:text-yellow-400'}`}
+                  aria-label={t('chat.emoji.insert')}
+                  aria-pressed={showEmojiPicker}
+                  className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${showEmojiPicker ? 'text-accent' : 'text-fg-muted hover:text-accent'}`}
                 >
                   <Smile size={24} aria-hidden="true" />
                 </button>
-                <textarea aria-label={"Nachricht schreiben"}
+                <textarea aria-label={t('chat.input.label')}
                   ref={textareaRef}
                   value={inputText}
                   onChange={(e) => setInputText(e.target.value)}
                   onKeyDown={handleKeyPress}
                   onFocus={() => setShowEmojiPicker(false)}
-                  placeholder={editingMessageId ? "Bearbeite deine Nachricht..." : "Nachricht..."}
-                  className="flex-1 bg-transparent border-none focus:ring-0 text-white placeholder-gray-500 max-h-32 py-3 resize-none overflow-y-auto leading-relaxed outline-none"
+                  placeholder={editingMessageId ? t('chat.input.placeholderEdit') : t('chat.input.placeholder')}
+                  className="flex-1 bg-transparent border-none focus:ring-0 text-fg placeholder:text-fg-muted max-h-32 py-3 resize-none overflow-y-auto leading-relaxed outline-none"
                   rows={1}
                   style={{ minHeight: "24px" }}
                 />
@@ -2318,7 +2365,7 @@ export default function ChatScreen({
                   variant="secondary"
                   size="icon"
                   onPointerDown={(e) => { e.preventDefault(); startRecording(); }}
-                  className="text-gray-400 shadow-lg select-none"
+                  className="shadow-lg select-none"
                   aria-label={t("chat.startRecording")}
                 >
                   <Mic size={20} aria-hidden="true" />
@@ -2358,21 +2405,21 @@ export default function ChatScreen({
       <CenteredAlertDialog open={isClearDialogOpen} onOpenChange={setIsClearDialogOpen}>
         <div className="flex flex-col gap-4">
           <div className="flex items-center gap-3">
-            <div className="p-3 bg-red-500/10 rounded-full text-red-500"><Trash2 size={24} /></div>
+            <div className="p-3 bg-danger-soft rounded-full text-danger"><Trash2 size={24} aria-hidden="true" /></div>
             <div>
-              <AlertDialogTitle className="text-lg font-semibold text-white">Chatverlauf löschen?</AlertDialogTitle>
-              <AlertDialogDescription className="text-sm text-gray-400 mt-1">Möchtest du wirklich alle Nachrichten in diesem Chat löschen? Diese Aktion kann nicht rückgängig gemacht werden.</AlertDialogDescription>
+              <AlertDialogTitle className="text-lg font-semibold text-fg">{t('chat.clearDialog.title')}</AlertDialogTitle>
+              <AlertDialogDescription className="text-sm text-fg-muted mt-1">{t('chat.clearDialog.desc')}</AlertDialogDescription>
             </div>
           </div>
           <div className="flex flex-col gap-2 mt-2">
             <AlertDialogAction asChild>
-              <Button variant="secondary" onClick={handleClearLocal} block>Nur lokal löschen</Button>
+              <Button variant="secondary" onClick={handleClearLocal} block>{t('chat.clearDialog.localOnly')}</Button>
             </AlertDialogAction>
             <AlertDialogAction asChild>
-              <Button variant="danger" onClick={handleClearForBoth} block>Für beide löschen</Button>
+              <Button variant="danger" onClick={handleClearForBoth} block>{t('chat.actions.deleteForBoth')}</Button>
             </AlertDialogAction>
             <AlertDialogCancel asChild>
-              <Button variant="ghost" block className="border border-gray-700 text-gray-400">Abbrechen</Button>
+              <Button variant="ghost" block className="border border-line">{t('common.cancel')}</Button>
             </AlertDialogCancel>
           </div>
         </div>
@@ -2383,18 +2430,18 @@ export default function ChatScreen({
       <CenteredAlertDialog open={isDeleteContactDialogOpen} onOpenChange={setIsDeleteContactDialogOpen}>
         <div className="flex flex-col gap-4">
           <div className="flex items-center gap-3">
-            <div className="p-3 bg-red-500/10 rounded-full text-red-500"><Trash2 size={24} /></div>
+            <div className="p-3 bg-danger-soft rounded-full text-danger"><Trash2 size={24} aria-hidden="true" /></div>
             <div>
-              <AlertDialogTitle className="text-lg font-semibold text-white">Kontakt löschen?</AlertDialogTitle>
-              <AlertDialogDescription className="text-sm text-gray-400 mt-1">Dieser Eintrag wird mit allen seinen alten Geräte-Kennungen, dem Chatverlauf und dem Anrufverlauf von deinen Geräten entfernt. Diese Aktion kann nicht rückgängig gemacht werden.</AlertDialogDescription>
+              <AlertDialogTitle className="text-lg font-semibold text-fg">{t('chat.deleteContactDialog.title')}</AlertDialogTitle>
+              <AlertDialogDescription className="text-sm text-fg-muted mt-1">{t('chat.deleteContactDialog.desc')}</AlertDialogDescription>
             </div>
           </div>
           <div className="flex flex-col gap-2 mt-2">
             <AlertDialogAction asChild>
-              <Button variant="danger" onClick={() => { setIsDeleteContactDialogOpen(false); onDeleteContact?.(chatId); }} block>Löschen</Button>
+              <Button variant="danger" onClick={() => { setIsDeleteContactDialogOpen(false); onDeleteContact?.(chatId); }} block>{t('chat.deleteContactDialog.confirm')}</Button>
             </AlertDialogAction>
             <AlertDialogCancel asChild>
-              <Button variant="ghost" block className="border border-gray-700 text-gray-400">Abbrechen</Button>
+              <Button variant="ghost" block className="border border-line">{t('common.cancel')}</Button>
             </AlertDialogCancel>
           </div>
         </div>
@@ -2410,22 +2457,22 @@ export default function ChatScreen({
       >
         <div className="flex flex-col gap-4">
           <div className="flex items-start gap-3">
-            <div className="p-3 bg-amber-500/10 rounded-full text-amber-400 shrink-0"><Flag size={22} aria-hidden="true" /></div>
+            <div className="p-3 bg-warning-soft rounded-full text-warning shrink-0"><Flag size={22} aria-hidden="true" /></div>
             <div className="min-w-0">
-              <DialogTitle className="text-lg font-semibold text-white">{t('chat.report.dialogTitle')}</DialogTitle>
-              <DialogDescription className="text-sm text-gray-400 mt-1">{t('chat.report.dialogDesc')}</DialogDescription>
+              <DialogTitle className="text-lg font-semibold text-fg">{t('chat.report.dialogTitle')}</DialogTitle>
+              <DialogDescription className="text-sm text-fg-muted mt-1">{t('chat.report.dialogDesc')}</DialogDescription>
             </div>
           </div>
 
           {reportTarget?.kind === 'message' && reportTarget.preview && (
-            <div className="bg-gray-900/60 border border-gray-700 rounded-lg px-3 py-2">
-              <div className="text-[10px] uppercase tracking-wider text-gray-500 mb-0.5">{t('chat.report.previewLabel')}</div>
-              <p className="text-sm text-gray-200 line-clamp-3 break-words">{reportTarget.preview}</p>
+            <div className="bg-surface-2 border border-line rounded-lg px-3 py-2">
+              <div className="text-[10px] uppercase tracking-wider text-fg-muted mb-0.5">{t('chat.report.previewLabel')}</div>
+              <p className="text-sm text-fg line-clamp-3 break-words">{reportTarget.preview}</p>
             </div>
           )}
 
           <div>
-            <label htmlFor="chat-report-note" className="block text-sm font-medium text-gray-300 mb-1.5">{t('chat.report.noteLabel')}</label>
+            <label htmlFor="chat-report-note" className="block text-sm font-medium text-fg mb-1.5">{t('chat.report.noteLabel')}</label>
             <textarea
               id="chat-report-note"
               value={reportNote}
@@ -2433,12 +2480,12 @@ export default function ChatScreen({
               rows={3}
               maxLength={1000}
               placeholder={t('chat.report.notePlaceholder')}
-              className="w-full rounded-xl bg-gray-900 border border-gray-700 px-3 py-2 text-sm text-white placeholder-gray-500 resize-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              className="w-full rounded-xl bg-surface-2 border border-line px-3 py-2 text-sm text-fg placeholder:text-fg-muted resize-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             />
           </div>
 
           <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
-            <Button variant="ghost" block className="border border-gray-700 text-gray-400 sm:w-auto" disabled={reportSending} onClick={() => { setReportTarget(null); setReportNote(""); }}>
+            <Button variant="ghost" block className="border border-line sm:w-auto" disabled={reportSending} onClick={() => { setReportTarget(null); setReportNote(""); }}>
               {t('common.cancel')}
             </Button>
             <Button variant="primary" block className="sm:w-auto" disabled={reportSending} onClick={() => void submitReport()}>
@@ -2477,11 +2524,17 @@ export default function ChatScreen({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
+            /* Sucher-Fläche bleibt bewusst hart schwarz (wie die feste weiße
+               QR-Kachel, 0.1.19): das ist eine Medien-Fläche, kein Theme-Grund.
+               Darum bleibt auch der Auslöser unten weiß — eine Rolle wäre im
+               Hell-Theme dunkel und auf Schwarz unsichtbar. Die schwebenden
+               Knöpfe tragen dagegen ihre eigene Rollen-Fläche und sind so in
+               beiden Themes lesbar. */
             className="fixed inset-0 z-50 bg-black flex flex-col items-center justify-center"
           >
             <button
               onClick={closeCamera}
-              className="absolute top-4 end-4 p-2 bg-gray-800/80 rounded-full text-white hover:bg-gray-700 transition-colors z-10"
+              className="absolute top-4 end-4 min-h-[44px] min-w-[44px] flex items-center justify-center bg-surface/80 rounded-full text-fg hover:bg-surface transition-colors z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               aria-label={t("common.close")}
             >
               <X size={24} aria-hidden="true" />
@@ -2496,8 +2549,8 @@ export default function ChatScreen({
             <div className="absolute bottom-8 flex items-center justify-center">
               <button
                 onClick={capturePhoto}
-                className="w-16 h-16 rounded-full border-4 border-white bg-white/20 hover:bg-white/40 transition-colors"
-                aria-label="Foto aufnehmen"
+                className="w-16 h-16 rounded-full border-4 border-white bg-white/20 hover:bg-white/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                aria-label={t('chat.camera.capture')}
               />
             </div>
           </motion.div>
@@ -2511,12 +2564,14 @@ export default function ChatScreen({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
+            /* Wie der Kamera-Sucher: der abdunkelnde Grund ist eine Medien-
+               Fläche und bleibt fest schwarz; die Knöpfe darauf tragen Rollen. */
             className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center"
             onClick={() => setPreviewImage(null)}
           >
             <button
               onClick={() => setPreviewImage(null)}
-              className="absolute top-4 end-4 p-2 bg-gray-800/80 rounded-full text-white hover:bg-gray-700 transition-colors z-10"
+              className="absolute top-4 end-4 min-h-[44px] min-w-[44px] flex items-center justify-center bg-surface/80 rounded-full text-fg hover:bg-surface transition-colors z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               aria-label={t("common.close")}
             >
               <X size={24} aria-hidden="true" />
@@ -2525,14 +2580,14 @@ export default function ChatScreen({
               href={previewImage}
               download="bild.png"
               onClick={(e) => e.stopPropagation()}
-              className="absolute top-4 end-16 p-2 bg-gray-800/80 rounded-full text-white hover:bg-gray-700 transition-colors z-10"
-              aria-label="Bild herunterladen"
+              className="absolute top-4 end-[4.5rem] min-h-[44px] min-w-[44px] flex items-center justify-center bg-surface/80 rounded-full text-fg hover:bg-surface transition-colors z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              aria-label={t('chat.image.download')}
             >
               <Download size={24} aria-hidden="true" />
             </a>
             <img
               src={previewImage}
-              alt="Vorschau"
+              alt={t('chat.image.previewAlt')}
               className="max-w-[90vw] max-h-[90vh] object-contain rounded-lg"
               onClick={(e) => e.stopPropagation()}
             />
@@ -2543,24 +2598,40 @@ export default function ChatScreen({
   );
 }
 
+/**
+ * Menü-Zeile im Anhang-Menü. Bewusst NICHT die Akzent-Auswahl der Kopf-Menüs
+ * (0.1.1): deren Einträge tragen nackte Icons, die `text-accent-fg` erben. Hier
+ * hat jede Zeile eine Kachel mit EIGENER Palette-Farbe auf 18-%-Tönung — eine
+ * deckende Akzent-Fläche darunter schlägt durch die Tönung, und weil Palette
+ * und Akzent per Bauart auf derselben Helligkeit liegen (theme.css --icon-l /
+ * --accent-l), verschwindet der Glyph beim Überfahren. Darum die neutrale
+ * Flächen-Auswahl.
+ */
+const ATTACH_ITEM =
+  "flex items-center gap-3 px-3 py-2.5 text-sm text-fg rounded-lg hover:bg-surface-2 data-[highlighted]:bg-surface-2 cursor-pointer outline-none";
+
 function PlusIconWrapper({ onPickFile, onCamera }: { onPickFile?: () => void; onCamera?: () => void }) {
+  const { t } = useTranslation();
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
         <Button
           variant="secondary"
           size="icon"
-          aria-label="Anhang hinzufuegen"
-          className="shrink-0 text-gray-400 hover:text-white"
+          aria-label={t('chat.attach.label')}
+          className="shrink-0"
         >
           <Plus size={20} aria-hidden="true" />
         </Button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content className="min-w-[160px] bg-gray-800 rounded-xl shadow-2xl p-2 border border-gray-700 mb-2 ms-2 data-[side=top]:animate-slideUpAndFade z-50" sideOffset={10} align="start" side="top">
-          <DropdownMenu.Item onSelect={() => onPickFile?.()} className="flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-gray-700 data-[highlighted]:bg-gray-700 cursor-pointer outline-none"><div className="p-1.5 bg-purple-500/20 text-purple-400 rounded-lg"><ImageIcon size={18}/></div>Fotos & Videos</DropdownMenu.Item>
-          <DropdownMenu.Item onSelect={() => onCamera?.()} className="flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-gray-700 data-[highlighted]:bg-gray-700 cursor-pointer outline-none"><div className="p-1.5 bg-blue-500/20 text-blue-400 rounded-lg"><Camera size={18}/></div>Kamera</DropdownMenu.Item>
-          <DropdownMenu.Item onSelect={() => onPickFile?.()} className="flex items-center gap-3 px-3 py-2.5 text-sm text-gray-200 rounded-lg hover:bg-gray-700 data-[highlighted]:bg-gray-700 cursor-pointer outline-none"><div className="p-1.5 bg-indigo-500/20 text-indigo-400 rounded-lg"><FileText size={18}/></div>Dokument</DropdownMenu.Item>
+        <DropdownMenu.Content className="min-w-[160px] bg-surface rounded-xl shadow-2xl p-2 border border-line mb-2 ms-2 data-[side=top]:animate-slideUpAndFade z-50" sideOffset={10} align="start" side="top">
+          {/* Die Kachel-Töne kommen aus der Icon-Palette (0.1.2), nicht aus
+              festen Tailwind-Farben — die Glyphe bleibt fest, nur die Farbe
+              zieht aus der Rolle. */}
+          <DropdownMenu.Item onSelect={() => onPickFile?.()} className={ATTACH_ITEM}><div className="p-1.5 bg-icon-violet-soft text-icon-violet rounded-lg"><ImageIcon size={18} aria-hidden="true" /></div>{t('chat.attach.photos')}</DropdownMenu.Item>
+          <DropdownMenu.Item onSelect={() => onCamera?.()} className={ATTACH_ITEM}><div className="p-1.5 bg-icon-blue-soft text-icon-blue rounded-lg"><Camera size={18} aria-hidden="true" /></div>{t('chat.attach.camera')}</DropdownMenu.Item>
+          <DropdownMenu.Item onSelect={() => onPickFile?.()} className={ATTACH_ITEM}><div className="p-1.5 bg-icon-indigo-soft text-icon-indigo rounded-lg"><FileText size={18} aria-hidden="true" /></div>{t('chat.attach.document')}</DropdownMenu.Item>
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>

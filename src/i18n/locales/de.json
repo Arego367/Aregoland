@@ -766,8 +766,8 @@
     "connectingP2P": "Verbindung wird aufgebaut...",
     "signalingUnreachable": "Signaling nicht erreichbar",
     "tapGroupInfo": "Tippen für Gruppeninfo",
-    "groupMembers_one": "{{n}} Mitglied · tippen für Profil",
-    "groupMembers_other": "{{n}} Mitglieder · tippen für Profil",
+    "groupMembers_one": "{{count}} Mitglied · tippen für Profil",
+    "groupMembers_other": "{{count}} Mitglieder · tippen für Profil",
     "blockedBanner": "Du hast diesen Nutzer blockiert",
     "onlineStatus": "Online",
     "offlineStatus": "Offline",
@@ -819,7 +819,109 @@
           "text": "Eure Nachrichten sind schon verschlüsselt, aber die geprüfte Verbindung zu {{name}} wird gerade erst aufgebaut. Meist ist sie nach einem Moment da."
         }
       }
-    }
+    },
+    "today": "Heute",
+    "edited": "bearbeitet",
+    "menu": {
+      "search": "Suchen",
+      "media": "Medien und Dokumente",
+      "background": "Hintergrund ändern",
+      "mute": "Stummschalten",
+      "unmute": "Stummschaltung aufheben",
+      "clearHistory": "Chatverlauf löschen",
+      "block": "Blockieren",
+      "deleteContact": "Kontakt löschen"
+    },
+    "actions": {
+      "reply": "Antworten",
+      "copy": "Kopieren",
+      "edit": "Bearbeiten",
+      "deleteForMe": "Für mich löschen",
+      "deleteForBoth": "Für beide löschen"
+    },
+    "toast": {
+      "copied": "Nachricht kopiert",
+      "copyFailed": "Kopieren nicht möglich"
+    },
+    "search": {
+      "label": "Im Chat suchen",
+      "placeholder": "Im Chat suchen..."
+    },
+    "background": {
+      "label": "Hintergrund:",
+      "default": "Standard",
+      "dark": "Dunkel",
+      "blue": "Blau",
+      "purple": "Lila",
+      "green": "Grün",
+      "red": "Rot"
+    },
+    "media": {
+      "title": "Medien und Dokumente",
+      "empty": "Keine Medien oder Dokumente in diesem Chat.",
+      "images_one": "Bild ({{count}})",
+      "images_other": "Bilder ({{count}})",
+      "voice_one": "Sprachnachricht ({{count}})",
+      "voice_other": "Sprachnachrichten ({{count}})",
+      "documents_one": "Dokument ({{count}})",
+      "documents_other": "Dokumente ({{count}})"
+    },
+    "file": {
+      "fallbackName": "Datei"
+    },
+    "audio": {
+      "play": "Abspielen",
+      "pause": "Pause",
+      "slider": "Wiedergabeposition",
+      "position": "{{current}} von {{total}}"
+    },
+    "reply": {
+      "to": "Antwort an {{name}}",
+      "you": "Dich",
+      "discard": "Antwort verwerfen"
+    },
+    "edit": {
+      "title": "Nachricht bearbeiten",
+      "cancel": "Bearbeitung abbrechen"
+    },
+    "recording": {
+      "cancel": "Aufnahme abbrechen",
+      "running": "Aufnahme..."
+    },
+    "emoji": {
+      "insert": "Emoji einfügen"
+    },
+    "input": {
+      "label": "Nachricht schreiben",
+      "placeholder": "Nachricht...",
+      "placeholderEdit": "Bearbeite deine Nachricht..."
+    },
+    "attach": {
+      "label": "Anhang hinzufügen",
+      "photos": "Fotos & Videos",
+      "camera": "Kamera",
+      "document": "Dokument"
+    },
+    "clearDialog": {
+      "title": "Chatverlauf löschen?",
+      "desc": "Möchtest du wirklich alle Nachrichten in diesem Chat löschen? Diese Aktion kann nicht rückgängig gemacht werden.",
+      "localOnly": "Nur lokal löschen"
+    },
+    "deleteContactDialog": {
+      "title": "Kontakt löschen?",
+      "desc": "Dieser Eintrag wird mit allen seinen alten Geräte-Kennungen, dem Chatverlauf und dem Anrufverlauf von deinen Geräten entfernt. Diese Aktion kann nicht rückgängig gemacht werden.",
+      "confirm": "Löschen"
+    },
+    "camera": {
+      "capture": "Foto aufnehmen"
+    },
+    "image": {
+      "download": "Bild herunterladen",
+      "previewAlt": "Vorschau"
+    },
+    "send": "Senden",
+    "openGroupProfile": "Gruppen-Profil öffnen",
+    "openContactDetail": "Kontakt-Details öffnen"
   },
   "people": {
     "addContact": "Kontakt hinzufügen",
