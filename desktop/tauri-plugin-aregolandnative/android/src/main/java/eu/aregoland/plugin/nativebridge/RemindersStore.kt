@@ -58,12 +58,17 @@ object RemindersStore {
      */
     private const val SLACK_AHEAD_MS = 2 * 60_000L
 
-    /** Ein fälliger Eintrag: Titel/Text für die Meldung, Kennung fürs Sprung-Ziel. */
-    data class Due(val id: String, val title: String, val body: String?, val fireAt: Long)
+    /**
+     * Ein fälliger Eintrag. `target` ist das fertige Sprung-Ziel als JSON — die
+     * WebView löst es beim Spiegeln aus der Reminder-Kennung auf, damit die
+     * Kotlin-Seite die Kennungs-Schemata nicht ein zweites Mal auseinandernehmen
+     * muss.
+     */
+    data class Due(val id: String, val title: String, val body: String?, val target: String?, val fireAt: Long)
 
     /**
      * Erinnerungs-Plan der WebView übernehmen (Voll-Ersatz).
-     * JSON: `[{ id, title, body, fireAt }]`.
+     * JSON: `[{ id, title, body, target, fireAt }]`.
      */
     fun save(ctx: Context, remindersJson: String?) {
         if (remindersJson == null) return
@@ -109,7 +114,8 @@ object RemindersStore {
                 val title = o.optString("title", "")
                 if (id.isEmpty() || title.isEmpty()) continue
                 val body = o.optString("body", "").takeIf { it.isNotEmpty() }
-                pending.add(Due(id, title, body, fireAt))
+                val target = o.optString("target", "").takeIf { it.isNotEmpty() }
+                pending.add(Due(id, title, body, target, fireAt))
             }
         } catch (t: Throwable) {
             Log.w(TAG, "due failed", t)

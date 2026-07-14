@@ -122,6 +122,9 @@ struct EnrichWakeupPayload {
     kind: String,
     title: Option<String>,
     body: Option<String>,
+    // Genaues Sprung-Ziel (JSON) — die WebView kennt beim Anreichern den Chat,
+    // also kann der Tap dorthin führen statt nur auf die Liste.
+    target: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -377,10 +380,11 @@ impl<R: Runtime> AregolandNative<R> {
         kind: String,
         title: Option<String>,
         body: Option<String>,
+        target: Option<String>,
     ) -> crate::Result<()> {
         self.0.run_mobile_plugin::<serde_json::Value>(
             "enrichWakeup",
-            EnrichWakeupPayload { kind, title, body },
+            EnrichWakeupPayload { kind, title, body, target },
         )?;
         Ok(())
     }

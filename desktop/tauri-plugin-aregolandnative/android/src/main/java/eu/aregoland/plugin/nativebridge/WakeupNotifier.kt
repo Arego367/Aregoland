@@ -35,9 +35,17 @@ import androidx.core.content.ContextCompat
  */
 object WakeupNotifier {
     private const val TAG = "AregoWakeupNotifier"
-    // Eigener Request-Code (≠ MissedCall REQ_OPEN 0x30), damit sich die
-    // PendingIntents nicht überschreiben.
+    // Basis für den Request-Code (≠ MissedCall REQ_OPEN 0x30), damit sich die
+    // PendingIntents nicht überschreiben. Je Meldung kommt die Notification-ID
+    // dazu (siehe openAppPendingIntent): Die festen Typ-IDs landen alle im
+    // 0x74xx-Bereich und treffen die Anruf-Codes (0x20–0x22, 0x30) nie. Nur der
+    // Hash-Code einer Erinnerung könnte rechnerisch einen davon treffen (1 zu
+    // 4 Mrd.); der Ausgang wäre harmlos — eine der beiden Meldungen verlöre ihr
+    // Ziel-Extra und ihr Tap öffnete nur die App, wie vorher überall.
     private const val REQ_OPEN = 0x74
+
+    /** Intent-Extra mit dem Sprung-Ziel (JSON, siehe notification-target.ts). */
+    const val EXTRA_TARGET = "aregoland_notification_target"
 
     /** Kanal-Kategorie: lauter Kanal (Ton/Vibration) + leise Variante. */
     private enum class Category(
@@ -98,8 +106,28 @@ object WakeupNotifier {
         val k = kind ?: return
         val r = resolve(k) ?: return
         val text = ctx.getString(r.textRes)
-        buildAndNotify(ctx, r, withSound, title = text, body = null, firstAlert = true)
+        buildAndNotify(ctx, r, withSound, title = text, body = null, firstAlert = true, target = targetForKind(k))
         shownSound[k] = withSound
+    }
+
+    /**
+     * GROBES Sprung-Ziel für einen Weck-Typ, als JSON fürs Intent-Extra.
+     *
+     * Spiegel von `targetForWakeupKind` in `src/app/lib/notification-target.ts` —
+     * dort steht das Format, hier die Kotlin-Seite. Das Doppel ist unvermeidbar:
+     * Der FCM-Dienst muss die Meldung samt Ziel posten können, wenn die WebView
+     * gar nicht läuft, und über den Push darf das Ziel nicht kommen (eiserne
+     * Regel). Ändert sich das Mapping dort, muss es hier mit.
+     *
+     * Nur der Screen, nie eine Kennung: mehr weiß an dieser Stelle niemand — den
+     * genauen Chat/Termin löst die App selbst lokal auf.
+     */
+    private fun targetForKind(kind: String): String? = when (kind) {
+        "message", "file" -> """{"screen":"messages"}"""
+        "contact" -> """{"screen":"contacts"}"""
+        "calendar", "task", "list", "reminder" -> """{"screen":"calendar"}"""
+        "guardian" -> """{"screen":"family"}"""
+        else -> null
     }
 
     /**
@@ -114,10 +142,23 @@ object WakeupNotifier {
      * `reminder-<id>`-Tags leisten. Die feste Typ-ID von [show] bleibt dem
      * generischen Fall vorbehalten.
      */
-    fun showReminder(ctx: Context, reminderId: String, title: String, body: String?, withSound: Boolean) {
+    fun showReminder(
+        ctx: Context,
+        reminderId: String,
+        title: String,
+        body: String?,
+        target: String?,
+        withSound: Boolean,
+    ) {
         val r = resolve("reminder") ?: return
         val slot = Resolved(r.category, r.textRes, reminderNotificationId(reminderId))
-        buildAndNotify(ctx, slot, withSound, title = title, body = body, firstAlert = true)
+        // Das GENAUE Ziel (welcher Termin) kommt fertig aus dem gespiegelten
+        // Plan — die WebView hat es beim Spiegeln aus der Reminder-Kennung
+        // aufgelöst. Fehlt es, trägt der Tap wenigstens in den Alltag.
+        buildAndNotify(
+            ctx, slot, withSound, title = title, body = body, firstAlert = true,
+            target = target ?: targetForKind("reminder"),
+        )
     }
 
     /**
@@ -142,13 +183,20 @@ object WakeupNotifier {
      * keine Meldung steht (z.B. App war sichtbar → nichts gepostet, oder schon
      * weggewischt). Kein erneuter Ton/Aufpoppen (`onlyAlertOnce`, LOW-Priorität).
      */
-    fun enrich(ctx: Context, kind: String?, title: String?, body: String?) {
+    fun enrich(ctx: Context, kind: String?, title: String?, body: String?, target: String?) {
         val k = kind ?: return
         val r = resolve(k) ?: return
         if (!shownSound.containsKey(k)) return
         val withSound = shownSound[k] ?: false
         val safeTitle = title?.takeIf { it.isNotBlank() } ?: ctx.getString(r.textRes)
-        buildAndNotify(ctx, r, withSound, title = safeTitle, body = body?.takeIf { it.isNotBlank() }, firstAlert = false)
+        buildAndNotify(
+            ctx, r, withSound, title = safeTitle, body = body?.takeIf { it.isNotBlank() },
+            firstAlert = false,
+            // Beim Anreichern weiß die WebView, WER geschrieben hat — also auch,
+            // welcher Chat gemeint ist. Der Tap führt dann direkt dorthin statt
+            // nur auf die Liste. Fehlt das genaue Ziel, bleibt es beim groben.
+            target = target?.takeIf { it.isNotBlank() } ?: targetForKind(k),
+        )
     }
 
     private fun buildAndNotify(
@@ -158,6 +206,7 @@ object WakeupNotifier {
         title: String,
         body: String?,
         firstAlert: Boolean,
+        target: String?,
     ) {
         val channelId = ensureChannel(ctx, r.category, withSound)
         val category = when (r.category) {
@@ -177,20 +226,30 @@ object WakeupNotifier {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setAutoCancel(true)
             .setShowWhen(true)
-            .setContentIntent(openAppPendingIntent(ctx))
+            .setContentIntent(openAppPendingIntent(ctx, r.notificationId, target))
         if (body != null) builder.setContentText(body)
 
         val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.notify(r.notificationId, builder.build())
     }
 
-    /** Tap öffnet die App (Launch-Intent des eigenen Pakets). */
-    private fun openAppPendingIntent(ctx: Context): PendingIntent {
+    /**
+     * Tap öffnet die App AN DER STELLE, um die es ging: Das Ziel reist als
+     * Intent-Extra mit (JSON, weil Extras flach sind) — rein lokal gebildet, nie
+     * aus dem Push. `AregolandNativePlugin` liest es und reicht es in die
+     * WebView.
+     */
+    private fun openAppPendingIntent(ctx: Context, notificationId: Int, target: String?): PendingIntent {
         val intent = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)
             ?: Intent(Intent.ACTION_MAIN).setPackage(ctx.packageName)
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        if (target != null) intent.putExtra(EXTRA_TARGET, target)
         return PendingIntent.getActivity(
-            ctx, REQ_OPEN, intent,
+            // Request-Code je Meldung: Zwei PendingIntents mit gleichem Code und
+            // gleichem Intent gelten Android als identisch — dann bekäme die
+            // Erinnerung „Zahnarzt" das Ziel der zuletzt gebauten Meldung
+            // untergeschoben. Die Notification-ID trennt sie sauber.
+            ctx, REQ_OPEN xor notificationId, intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
     }

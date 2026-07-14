@@ -82,6 +82,75 @@ test('Kaltstart-Puffer: ein Ziel vor der Empfangsseite geht nicht verloren', asy
   expect(result).toEqual([{ screen: 'calendar', eventId: 'ev-42', date: '2026-07-14' }]);
 });
 
+test('Nativer Tap: dasselbe Ziel springt nur einmal, ein neues aber sehr wohl', async ({ page }) => {
+  await page.goto('/');
+
+  const result = await page.evaluate(async () => {
+    const mod: any = await import('/src/app/lib/notification-target.ts');
+    const offInbox = mod.initNotificationTargetInbox();
+    const seen: any[] = [];
+    const off = mod.onNotificationTarget((t: any) => seen.push(t));
+    const tap = (target: string, tid: number) =>
+      window.dispatchEvent(new CustomEvent('aregolandnative:notification-clicked', { detail: { target, tid } }));
+
+    // Die Hülle stellt denselben Tap bewusst mehrfach zu (live + „Frontend
+    // bereit"), weil sie nicht weiß, ob die WebView beim Tap noch lebte.
+    tap('{"screen":"chat","chatId":"anna"}', 1001);
+    tap('{"screen":"chat","chatId":"anna"}', 1001);
+    // Ein ECHTER zweiter Tap muss durchkommen — sonst wäre das Ziel verloren.
+    tap('{"screen":"calendar","date":"2026-07-14"}', 1002);
+    await new Promise((r) => setTimeout(r, 80));
+    off();
+    offInbox();
+    return seen;
+  });
+
+  expect(result).toEqual([
+    { screen: 'chat', chatId: 'anna' },
+    { screen: 'calendar', date: '2026-07-14' },
+  ]);
+});
+
+test('Nativer Tap: der Dedup überlebt einen Neuladen der Seite', async ({ page }) => {
+  // Der native Puffer hält das Ziel bis zu zwei Minuten und liefert erneut aus.
+  // Verwirft Android in der Zeit die WebView, darf die frisch geladene Seite
+  // NICHT ein zweites Mal springen.
+  await page.goto('/');
+  await page.evaluate(async () => {
+    const mod: any = await import('/src/app/lib/notification-target.ts');
+    const offInbox = mod.initNotificationTargetInbox();
+    window.dispatchEvent(new CustomEvent('aregolandnative:notification-clicked', {
+      detail: { target: '{"screen":"chat","chatId":"anna"}', tid: 2001 },
+    }));
+    await new Promise((r) => setTimeout(r, 50));
+    offInbox();
+  });
+
+  await page.reload(); // Android verwirft die WebView, sie lädt neu.
+
+  const afterReload = await page.evaluate(async () => {
+    const mod: any = await import('/src/app/lib/notification-target.ts');
+    const offInbox = mod.initNotificationTargetInbox();
+    const seen: any[] = [];
+    const off = mod.onNotificationTarget((t: any) => seen.push(t));
+    // Der native Drain liefert dasselbe (target, tid) noch einmal.
+    window.dispatchEvent(new CustomEvent('aregolandnative:notification-clicked', {
+      detail: { target: '{"screen":"chat","chatId":"anna"}', tid: 2001 },
+    }));
+    // Ein Ziel aus einem NEUEN Prozess trägt eine andere Nummer (die Hülle sät
+    // sie aus der Uhrzeit) — das muss ankommen.
+    window.dispatchEvent(new CustomEvent('aregolandnative:notification-clicked', {
+      detail: { target: '{"screen":"family"}', tid: 2002 },
+    }));
+    await new Promise((r) => setTimeout(r, 80));
+    off();
+    offInbox();
+    return seen;
+  });
+
+  expect(afterReload).toEqual([{ screen: 'family' }]);
+});
+
 test('Web-Kaltstart: Ziel kommt aus dem Adress-Fragment und wird sofort gestrichen', async ({ page }) => {
   // So öffnet der Service Worker die App, wenn sie ganz zu war (sw.ts,
   // `notificationclick` → `openWindow`): das Ziel hängt am Fragment, weil

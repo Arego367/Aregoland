@@ -12,6 +12,7 @@
     "test:calendar": "TZ=Europe/Berlin tsx tests/calendar-dates.smoke.mjs",
     "test:notification-target": "tsx tests/notification-target.smoke.mjs",
     "test:reminder-due": "node tests/reminder-due-logic.smoke.mjs",
+    "test:notification-target-parity": "tsx tests/notification-target-native-parity.smoke.mjs",
     "test:menschen": "tsx tests/menschen-build.smoke.mjs",
     "test:calls": "tsx tests/call-log.smoke.mjs",
     "test:person-identity": "tsx tests/person-identity-mutual.smoke.mjs && tsx tests/person-identity-account-key.smoke.mjs",

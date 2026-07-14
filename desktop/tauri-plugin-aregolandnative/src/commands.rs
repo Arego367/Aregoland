@@ -309,8 +309,9 @@ pub(crate) fn enrich_wakeup<R: Runtime>(
     kind: String,
     title: Option<String>,
     body: Option<String>,
+    target: Option<String>,
 ) -> Result<()> {
-    app.aregolandnative().enrich_wakeup(kind, title, body)
+    app.aregolandnative().enrich_wakeup(kind, title, body, target)
 }
 
 /// Das Frontend ruft diesen Befehl nach dem Registrieren seiner window-Hörer

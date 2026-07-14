@@ -127,6 +127,8 @@ class EnrichWakeupArgs {
     var kind: String? = null
     var title: String? = null
     var body: String? = null
+    /** Genaues Sprung-Ziel (JSON), von der WebView lokal aufgelöst. */
+    var target: String? = null
 }
 
 @InvokeArg
@@ -254,6 +256,47 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
     private var callEventSeq = 0L
     private data class PendingCallEvent(val event: String, val data: JSObject, val at: Long)
     private val pendingCallEvents = ArrayList<PendingCallEvent>()
+    /**
+     * Ziel einer angetippten Weck-Meldung (JSON), bis die WebView es abholt.
+     *
+     * Wird IMMER gepuffert, auch wenn [callJsReady] „bereit" behauptet — genau
+     * wie [emitCall] und aus demselben Grund (550aa): `callJsReady` ist beim
+     * `onNewIntent` womöglich eine Lüge. Hat Android die Hintergrund-WebView
+     * verworfen, steht es noch auf true, denn zurückgesetzt wird es erst in
+     * `load()` — und das läuft NACH `onNewIntent`. Ein Live-`trigger` liefe dann
+     * in eine tote Seite ohne Hörer. Und weil der FCM-Dienst die Meldung nur bei
+     * NICHT sichtbarer App postet, trifft jeder Tap genau diesen Zustand: Wer
+     * hier auf den Live-Pfad vertraut und den Puffer leert, verliert das Ziel im
+     * Normalfall des Features.
+     *
+     * Der Puffer bleibt darum stehen, bis [notificationTargetTtlMs] ihn räumt;
+     * die JS-Seite verwirft eine doppelte Zustellung über `tid` (dasselbe Muster
+     * wie `cid` beim Anruf) — sonst spränge die Sichtbarkeits-Drain nach jedem
+     * Live-Tap ein zweites Mal.
+     */
+    private var pendingNotificationTarget: String? = null
+    /**
+     * Laufende Nummer des gepufferten Ziels — die JS-Seite dedupliziert darüber.
+     *
+     * Startwert ist die UHRZEIT, nicht 0: Der Zähler lebt nur im Prozess, die
+     * JS-Seite muss sich die zuletzt gesehene Nummer aber über einen
+     * WebView-Neustart hinweg merken (sonst spränge sie nach einem Reload
+     * erneut zum selben Ziel, solange der Puffer noch steht). Begänne der Zähler
+     * bei jedem Prozessstart wieder bei 0, hielte die JS-Seite ein legitim NEUES
+     * Ziel für ein schon gesehenes und verwürfe es — der Verlust wäre zurück,
+     * nur seltener und schwerer zu finden. Mit der Uhrzeit als Startwert ist
+     * jede Nummer prozessübergreifend neu.
+     */
+    private var notificationTargetSeq = System.currentTimeMillis()
+    /** Wann das Ziel angetippt wurde (elapsedRealtime), für die TTL. */
+    private var pendingNotificationTargetAt = 0L
+    /**
+     * Wie lange ein unzugestelltes Ziel gilt. Großzügig, weil eine kalt
+     * startende WebView ihr Frontend aus dem Netz lädt — aber nicht unbegrenzt:
+     * Sonst spränge ein Tap, dessen Start damals scheiterte, Stunden später beim
+     * nächsten Öffnen in einen längst gelesenen Chat.
+     */
+    private val notificationTargetTtlMs = 120_000L
     // 666k: Deckt die volle Warte-Kette ab — der Anrufer wartet bei gemeldetem
     // „Angenommen" bis zu 120s (RING_ACCEPT_MAX_TOTAL_MS im CallManager), und die
     // WebView lädt ihr Frontend remote (Kaltstart kann auf langsamem Netz deutlich
@@ -350,6 +393,10 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
         // (Annehmen/Ablehnen/Full-Screen) gestartet, traegt der Launch-Intent die
         // Anruf-Action — jetzt verarbeiten (Events puffern bis drainPendingCallEvents).
         consumeCallIntent(activity.intent)
+        // Kaltstart über den Tap auf eine Weck-Meldung: Das Ziel liegt schon im
+        // Launch-Intent, die JS-Hörer stehen erst gleich — hier nur puffern, das
+        // Ausliefern macht drainPendingCallEvents („Frontend ist bereit").
+        consumeNotificationTargetIntent(activity.intent)
     }
 
     /**
@@ -360,6 +407,9 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         consumeCallIntent(intent)
+        // Tap auf eine Weck-Meldung bei lebender App — das Ziel geht direkt in
+        // die WebView. Beim Kaltstart greift stattdessen der load()-Pfad.
+        consumeNotificationTargetIntent(intent)
     }
 
     /**
@@ -856,7 +906,7 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
         val kind = args.kind
         if (!kind.isNullOrBlank()) {
             try {
-                WakeupNotifier.enrich(activity.applicationContext, kind, args.title, args.body)
+                WakeupNotifier.enrich(activity.applicationContext, kind, args.title, args.body, args.target)
             } catch (t: Throwable) {
                 Log.w(TAG, "enrichWakeup failed", t)
             }
@@ -992,6 +1042,10 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
             toFlush.forEach { trigger(it.event, it.data) }
             trigger("callNativeDiag", JSObject().put("entries", nativeDiag))
         }
+        // „Frontend ist bereit" gilt auch fürs Benachrichtigungs-Ziel: Hat der
+        // Nutzer die App über den Tap auf eine Meldung gestartet, wartet es hier
+        // und wird jetzt nachgereicht (einmalig — siehe pendingNotificationTarget).
+        flushPendingNotificationTarget()
         invoke.resolve()
     }
 
@@ -1011,6 +1065,60 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
             args.speaker ?: false,
         )
         invoke.resolve()
+    }
+
+    /**
+     * Tap auf eine Weck-Meldung: Das Ziel aus dem Intent-Extra holen und in die
+     * WebView reichen. Läuft sie schon, sofort; sonst puffern, bis sie sich
+     * bereit meldet (Kaltstart). Das Extra wird entfernt, damit ein erneutes
+     * onResume denselben Sprung nicht wiederholt — genau wie der Anruf-Pfad
+     * seine Action auf null setzt.
+     */
+    private fun consumeNotificationTargetIntent(intent: Intent?) {
+        if (intent == null) return
+        val target = intent.getStringExtra(WakeupNotifier.EXTRA_TARGET) ?: return
+        intent.removeExtra(WakeupNotifier.EXTRA_TARGET)
+        if (target.isBlank()) return
+        val deliverLive: Boolean
+        val tid: Long
+        synchronized(callEventLock) {
+            tid = ++notificationTargetSeq
+            // IMMER puffern (zeitgestempelt), NICHT nur wenn JS gerade unbereit
+            // scheint — siehe pendingNotificationTarget: `callJsReady` kann hier
+            // lügen, und dann wäre das Ziel weg.
+            pendingNotificationTarget = target
+            pendingNotificationTargetAt = SystemClock.elapsedRealtime()
+            deliverLive = callJsReady
+        }
+        // Zusätzlich live feuern, falls die WebView wirklich lebt — dann springt
+        // die App sofort, ohne auf den nächsten Drain zu warten.
+        if (deliverLive) emitNotificationTarget(target, tid)
+    }
+
+    /**
+     * Das gepufferte Ziel (falls noch frisch) an die WebView geben. Leert den
+     * Puffer NICHT: Eine erneut ladende WebView soll dasselbe Ziel wiedersehen —
+     * die JS-Seite verwirft das Doppel über `tid`.
+     */
+    private fun flushPendingNotificationTarget() {
+        val target: String?
+        val tid: Long
+        synchronized(callEventLock) {
+            if (pendingNotificationTarget != null &&
+                SystemClock.elapsedRealtime() - pendingNotificationTargetAt > notificationTargetTtlMs
+            ) {
+                pendingNotificationTarget = null
+            }
+            target = pendingNotificationTarget
+            tid = notificationTargetSeq
+        }
+        if (target != null) emitNotificationTarget(target, tid)
+    }
+
+    private fun emitNotificationTarget(target: String, tid: Long) {
+        activity.runOnUiThread {
+            trigger("notificationClicked", JSObject().put("target", target).put("tid", tid))
+        }
     }
 
     /**

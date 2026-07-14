@@ -191,6 +191,7 @@ impl<R: Runtime> AregolandNative<R> {
         _kind: String,
         _title: Option<String>,
         _body: Option<String>,
+        _target: Option<String>,
     ) -> crate::Result<()> {
         Ok(())
     }

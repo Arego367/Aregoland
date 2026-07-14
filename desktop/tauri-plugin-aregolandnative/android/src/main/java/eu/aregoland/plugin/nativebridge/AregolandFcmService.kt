@@ -213,7 +213,7 @@ class AregolandFcmService : FirebaseMessagingService() {
         }
         if (due.isEmpty()) return false
         for (d in due) {
-            WakeupNotifier.showReminder(ctx, d.id, d.title, d.body, withSound)
+            WakeupNotifier.showReminder(ctx, d.id, d.title, d.body, d.target, withSound)
         }
         // ALLES Gezeigte abhaken, bis zum spätesten davon — `due` enthält genau
         // das, was gerade gepostet wurde, nie mehr.

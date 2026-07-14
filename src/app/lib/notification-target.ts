@@ -267,6 +267,30 @@ function readTargetFromUrl(): NotificationTarget | null {
 }
 
 /**
+ * Zuletzt von der Hülle zugestellte Tap-Nummer. Nur eine Zahl — kein Inhalt,
+ * kein Ziel; sie sagt „diesen Tap habe ich schon behandelt".
+ */
+const LAST_NATIVE_TID_KEY = "aregoland_last_notification_tid";
+
+function readLastNativeTid(): number | null {
+  try {
+    const raw = localStorage.getItem(LAST_NATIVE_TID_KEY);
+    const n = raw === null ? NaN : Number(raw);
+    return Number.isFinite(n) ? n : null;
+  } catch {
+    return null; // kein Speicher → schlimmstenfalls ein Sprung zu viel
+  }
+}
+
+function writeLastNativeTid(tid: number): void {
+  try {
+    localStorage.setItem(LAST_NATIVE_TID_KEY, String(tid));
+  } catch {
+    /* kein Speicher — der Dedup entfällt dann, das Ziel geht aber nie verloren */
+  }
+}
+
+/**
  * Hängt die drei Eingänge an, über die ein Ziel hereinkommt, und normalisiert
  * sie auf dasselbe Format:
  *  • native Hülle — Tap auf die Android-Meldung, Ziel als Intent-Extra;
@@ -277,8 +301,24 @@ function readTargetFromUrl(): NotificationTarget | null {
  * der App puffert.
  */
 export function initNotificationTargetInbox(): () => void {
+  // Die Hülle stellt dasselbe Ziel bewusst mehrfach zu (live beim Tap UND bei
+  // jedem „Frontend ist bereit"), weil sie nicht sicher wissen kann, ob die
+  // WebView beim Tap noch lebte. `tid` ist die laufende Nummer dieses Taps —
+  // damit verwerfen wir das Doppel. Ohne das spränge die App nach jedem
+  // Sichtbarwerden erneut zum selben Chat, den der Nutzer längst gelesen hat.
+  //
+  // Bewusst dauerhaft gemerkt und nicht nur hier im Speicher: Der native Puffer
+  // hält das Ziel bis zu zwei Minuten, und verwirft Android in der Zeit die
+  // WebView, liefe eine reine Variable mit ihr weg — die frisch geladene Seite
+  // spränge dann ein zweites Mal. Die Nummer ist prozessübergreifend eindeutig
+  // (die Hülle sät sie aus der Uhrzeit), darum ist ein Vergleich über
+  // App-Starts hinweg gefahrlos.
   const onNativeClick = (ev: Event) => {
-    const detail = (ev as CustomEvent<{ target?: unknown }>).detail;
+    const detail = (ev as CustomEvent<{ target?: unknown; tid?: unknown }>).detail;
+    if (typeof detail?.tid === "number") {
+      if (detail.tid === readLastNativeTid()) return;
+      writeLastNativeTid(detail.tid);
+    }
     deliverNotificationTarget(decodeNotificationTarget(detail?.target));
   };
   window.addEventListener("aregolandnative:notification-clicked", onNativeClick);

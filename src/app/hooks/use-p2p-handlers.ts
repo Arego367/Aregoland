@@ -17,6 +17,7 @@ import {
   type GroupMember,
 } from "@/app/lib/menschen-group-members";
 import { loadIdentity, getSigningKey, getVerwalter, isChildAccount } from "@/app/auth/identity";
+import { targetForChat, encodeNotificationTarget } from "@/app/lib/notification-target";
 import { saveContact, loadContacts, updateContactDisplayName } from "@/app/auth/contacts";
 import { isDeviceId } from "@/app/auth/crypto";
 import {
@@ -399,7 +400,15 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           // Namen zeigt (bei „none" bleibt die generische Meldung). No-Op, wenn
           // keine native Meldung steht (App war sichtbar) oder im Browser.
           if (wantNotify && previewLevel !== 'none') {
-            nativeEnrichWakeup('message', previewTitle, previewLevel === 'full' ? previewBody : undefined);
+            // Das Sprung-Ziel gleich mitgeben: Hier steht fest, WER geschrieben
+            // hat — also führt der Tap direkt in diesen Chat statt nur auf die
+            // Menschen-Liste. Rein lokal aufgelöst wie Name und Vorschau.
+            nativeEnrichWakeup(
+              'message',
+              previewTitle,
+              previewLevel === 'full' ? previewBody : undefined,
+              chatId ? encodeNotificationTarget(targetForChat(chatId)) : undefined,
+            );
           }
           if ('Notification' in window && Notification.permission === 'granted') {
             if (wantNotify) {

@@ -21,6 +21,7 @@ import { defaultPushEnabled } from '@/app/lib/notif-settings';
 import { logDiag } from '@/app/lib/diagnostics';
 import { nativeSetReminders } from '@/app/lib/native/bridge';
 import { effectiveChatPreviewLevel } from '@/app/lib/notif-content';
+import { targetFromReminderId, encodeNotificationTarget } from '@/app/lib/notification-target';
 
 const SIGNALING_BASE_URL =
   (import.meta as any).env?.VITE_SIGNALING_URL_HTTP ??
@@ -133,7 +134,17 @@ function syncReminderTitlesToNative(upcoming: StoredReminder[]): void {
           [...upcoming]
             .sort((a, b) => a.fireAt - b.fireAt)
             .slice(0, MAX_REMINDERS)
-            .map((r) => ({ id: r.eventId, title: r.title, body: r.body, fireAt: r.fireAt }));
+            .map((r) => ({
+              id: r.eventId,
+              title: r.title,
+              body: r.body,
+              // Sprung-Ziel gleich hier auflösen: Die Kennungs-Schemata
+              // (`<evId>:<datum>:r<i>`, `birthday:…`, `task:…`) kennt diese
+              // Seite ohnehin — so muss die Hülle sie nicht ein zweites Mal in
+              // Kotlin auseinandernehmen und trägt das Ziel nur durch.
+              target: encodeNotificationTarget(targetFromReminderId(r.eventId)),
+              fireAt: r.fireAt,
+            }));
     nativeSetReminders(JSON.stringify(payload));
   } catch {
     /* keine native Hülle — im Browser macht das der Service Worker */

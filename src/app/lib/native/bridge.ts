@@ -166,6 +166,9 @@ async function bridgeTauriNativeEvents(): Promise<void> {
     };
     await addPluginListener(TAURI_NATIVE_PLUGIN, 'fcmTokenChanged', relay('aregolandnative:fcm-token-changed'));
     await addPluginListener(TAURI_NATIVE_PLUGIN, 'pushWakeup', relay('aregolandnative:push-wakeup'));
+    // Tap auf eine Weck-Meldung: `detail.target` trägt das Sprung-Ziel (JSON,
+    // rein lokal gebildet). Nimmt die Inbox in notification-target.ts an.
+    await addPluginListener(TAURI_NATIVE_PLUGIN, 'notificationClicked', relay('aregolandnative:notification-clicked'));
     // Foto-Sicherung (Aufgabe 497ap): neue Aufnahmen + Permission-Ergebnis auf
     // dieselben window-Events spiegeln, die photo-backup-bridge schon hört.
     await addPluginListener(TAURI_NATIVE_PLUGIN, 'photoBackupBatch', relay('aregolandnative:photo-backup-batch'));
@@ -347,10 +350,17 @@ export function nativeNotifyMissedCallCaller(name: string): void {
  * steht NIE im Push/Firebase. No-Op, wenn für den Typ keine Meldung steht, im
  * Browser oder wenn die Hülle die Methode nicht kennt.
  */
-export function nativeEnrichWakeup(kind: string, title: string, body?: string): void {
+export function nativeEnrichWakeup(kind: string, title: string, body?: string, target?: string): void {
   if (!kind) return;
   if (!hasTauriAndroidShell()) return;
-  void invokeNativePlugin<void>('enrich_wakeup', { kind, title, body: body ?? null }).catch(() => {});
+  void invokeNativePlugin<void>('enrich_wakeup', {
+    kind,
+    title,
+    body: body ?? null,
+    // Beim Anreichern kennt die WebView den Chat — also kann der Tap dorthin
+    // führen statt nur auf die Liste. Rein lokal aufgelöst, nie aus dem Push.
+    target: target ?? null,
+  }).catch(() => {});
 }
 
 /**
