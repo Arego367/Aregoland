@@ -1469,7 +1469,7 @@ function SpaceMarker({
   space: AggregatedRoomTask["space"];
 }) {
   const initial = (space.name || "?").trim().slice(0, 1).toUpperCase();
-  const gradient = space.color ?? "from-gray-600 to-gray-500";
+  const gradient = space.color ?? "from-gray-600 to-gray-500"; /* rollen-umbau: nicht anfassen — Haus-Farbe ist Inhalt */
   return (
     <div
       className={`w-9 h-9 rounded-xl shrink-0 bg-gradient-to-br ${gradient} flex items-center justify-center text-fg text-sm font-bold shadow-inner`}

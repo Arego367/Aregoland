@@ -24,7 +24,7 @@
 import type { ReactNode } from 'react'
 
 /** Fläche + Schrift für eine Aufschrift auf Inhalt. Trägt über jedem Grund. */
-export const MEDIA_SURFACE = 'bg-black/60 text-white'
+export const MEDIA_SURFACE = 'bg-black/60 text-white' /* rollen-umbau: nicht anfassen — theme-unabhängig, das ist der Kern des Bausteins */
 
 /** Zusatz für anklickbare Aufschriften; bleibt beim Überfahren über der Norm. */
 export const MEDIA_SURFACE_HOVER = 'hover:bg-black/75'

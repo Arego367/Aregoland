@@ -192,7 +192,7 @@ function ParticipantTile({
           <Button
             variant="ghost"
             onClick={(e) => { e.stopPropagation(); onMute(); }}
-            className="w-11 h-11 min-h-[44px] px-0 rounded-full bg-black/50 text-fg-muted hover:bg-red-600/80 hover:text-fg"
+            className="w-11 h-11 min-h-[44px] px-0 rounded-full bg-black/50 text-fg-muted hover:bg-danger hover:text-danger-fg"
             title="Stummschalten"
             aria-label="Stummschalten"
           >
@@ -201,7 +201,7 @@ function ParticipantTile({
           <Button
             variant="ghost"
             onClick={(e) => { e.stopPropagation(); onKick(); }}
-            className="w-11 h-11 min-h-[44px] px-0 rounded-full bg-black/50 text-fg-muted hover:bg-red-600/80 hover:text-fg"
+            className="w-11 h-11 min-h-[44px] px-0 rounded-full bg-black/50 text-fg-muted hover:bg-danger hover:text-danger-fg"
             title="Entfernen"
             aria-label="Entfernen"
           >
@@ -500,7 +500,7 @@ export default function SpaceCallOverlay({
           aria-live="polite"
           className="absolute top-24 inset-x-0 z-30 flex justify-center px-4 pointer-events-none"
         >
-          <div className="flex items-center gap-2 rounded-full bg-amber-500/90 px-4 py-2 text-sm font-medium text-black shadow-lg motion-safe:animate-pulse">
+          <div className="flex items-center gap-2 rounded-full bg-warning px-4 py-2 text-sm font-medium text-black shadow-lg motion-safe:animate-pulse">
             <WifiOff size={16} aria-hidden="true" />
             <span>{t('spaceCall.reconnecting')}</span>
           </div>
@@ -572,7 +572,7 @@ export default function SpaceCallOverlay({
               <button
                 onClick={handleToggleMic}
                 className={`p-4 rounded-full transition-colors ${
-                  isMuted ? 'bg-danger text-danger-fg' : 'bg-black/60 text-white hover:bg-black/75'
+                  isMuted ? 'bg-danger text-danger-fg' : 'bg-black/60 text-danger-fg hover:bg-black/75'
                 }`}
                 aria-label={isMuted ? t('call.micOn') : t('call.micOff')}
               >
@@ -584,7 +584,7 @@ export default function SpaceCallOverlay({
                 <button
                   onClick={handleToggleCamera}
                   className={`p-4 rounded-full transition-colors ${
-                    isCameraOff ? 'bg-danger text-danger-fg' : 'bg-black/60 text-white hover:bg-black/75'
+                    isCameraOff ? 'bg-danger text-danger-fg' : 'bg-black/60 text-danger-fg hover:bg-black/75'
                   }`}
                   aria-label={isCameraOff ? t('call.cameraOn') : t('call.cameraOff')}
                 >
@@ -596,7 +596,7 @@ export default function SpaceCallOverlay({
               {isVideoCall && !cameraUnavailable && (
                 <button
                   onClick={onSwitchCamera}
-                  className="p-4 rounded-full bg-black/60 text-white hover:bg-black/75 transition-colors"
+                  className="p-4 rounded-full bg-black/60 text-fg hover:bg-black/75 transition-colors"
                   aria-label={t('spaceCall.switchCamera')}
                 >
                   <RotateCcw size={24} aria-hidden="true" />
@@ -612,7 +612,7 @@ export default function SpaceCallOverlay({
                     ? 'bg-surface text-fg-muted cursor-not-allowed'
                     : isScreenSharing
                     ? 'bg-accent text-accent-fg'
-                    : 'bg-black/60 text-white hover:bg-black/75'
+                    : 'bg-black/60 text-fg hover:bg-black/75'
                 }`}
                 aria-label={
                   !screenShareSupported ? t('call.screenShareNotSupported') :
@@ -632,7 +632,7 @@ export default function SpaceCallOverlay({
                 <button
                   onClick={toggleSpeaker}
                   className={`p-4 rounded-full transition-colors ${
-                    speaker ? 'bg-danger text-danger-fg' : 'bg-black/60 text-white hover:bg-black/75'
+                    speaker ? 'bg-danger text-danger-fg' : 'bg-black/60 text-danger-fg hover:bg-black/75'
                   }`}
                   aria-label={speaker ? t('call.speakerOff') : t('call.speakerOn')}
                 >
@@ -644,7 +644,7 @@ export default function SpaceCallOverlay({
               {onAddParticipant && (
                 <button
                   onClick={onAddParticipant}
-                  className="p-4 rounded-full bg-black/60 text-white hover:bg-black/75 transition-colors"
+                  className="p-4 rounded-full bg-black/60 text-fg hover:bg-black/75 transition-colors"
                   aria-label={t('call.addParticipant')}
                 >
                   <UserPlus size={24} aria-hidden="true" />

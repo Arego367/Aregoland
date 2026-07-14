@@ -77,7 +77,7 @@ function ControlButton({ icon, onClick, active, danger, label }: ControlButtonPr
           ? 'bg-danger text-danger-fg shadow-lg shadow-danger/30 hover:bg-danger'
           : active
           ? 'bg-danger text-danger-fg'
-          : 'bg-black/60 text-white hover:bg-black/75'
+          : 'bg-black/60 text-fg hover:bg-black/75'
       }`}
     >
       {icon}

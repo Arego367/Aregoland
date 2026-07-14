@@ -1268,9 +1268,9 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                   className="relative group cursor-pointer rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 >
                   <div className="w-24 h-24 rounded-full border-4 border-line shadow-xl bg-icon-pink-solid flex items-center justify-center overflow-hidden">
-                    {childAvatarBase64 ? <img src={childAvatarBase64} alt="" className="w-full h-full object-cover" /> : <span className="text-3xl font-bold text-white select-none">{childInitial}</span>}
+                    {childAvatarBase64 ? <img src={childAvatarBase64} alt="" className="w-full h-full object-cover" /> : <span className="text-3xl font-bold text-fg select-none">{childInitial}</span>}
                   </div>
-                  <div className="absolute inset-0 bg-black/40 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"><Camera size={24} className="text-white" aria-hidden="true" /></div>
+                  <div className="absolute inset-0 bg-fg/20 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"><Camera size={24} className="text-fg" aria-hidden="true" /></div>
                   <div className="absolute bottom-0 end-0 bg-icon-pink-solid p-1.5 rounded-full border-3 border-background text-white"><Camera size={12} aria-hidden="true" /></div>
                   {childAvatarBase64 && <Button variant="danger" onClick={(e) => { e.stopPropagation(); setChildAvatarBase64(null); }} className="absolute top-0 end-0 min-h-0 w-7 h-7 px-0 rounded-full border-2 border-background" aria-label="Avatar entfernen"><X size={10} aria-hidden="true" /></Button>}
                   <input ref={childAvatarInputRef} type="file" accept="image/*" className="hidden" onChange={handleChildAvatarUpload} />

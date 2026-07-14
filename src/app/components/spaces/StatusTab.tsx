@@ -66,10 +66,10 @@ export default function StatusTab({ selectedSpace, identity, statusFilter, setSt
   };
   const typeColor = (type: AbsenceStatusType) => {
     switch (type) {
-      case "sick": return "text-red-400 bg-red-500/10 border-red-500/30";
-      case "vacation": return "text-blue-400 bg-blue-500/10 border-blue-500/30";
-      case "homeoffice": return "text-green-400 bg-green-500/10 border-green-500/30";
-      case "other": return "text-gray-400 bg-gray-500/10 border-gray-500/30";
+      case "sick": return "text-danger bg-danger-soft border-danger/30";
+      case "vacation": return "text-accent bg-accent-soft border-accent/30";
+      case "homeoffice": return "text-accent bg-accent-soft border-accent/30";
+      case "other": return "text-fg-muted bg-surface-2 border-line";
     }
   };
 
@@ -77,17 +77,17 @@ export default function StatusTab({ selectedSpace, identity, statusFilter, setSt
 
   return (
     <div className="space-y-4">
-      <div className="bg-gray-800/50 rounded-xl border border-gray-700/50 p-4">
+      <div className="bg-surface rounded-xl border border-line p-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-lg bg-rose-500/20 flex items-center justify-center">
-              <ClipboardList size={20} className="text-rose-400" aria-hidden="true" />
+            <div className="w-10 h-10 rounded-lg bg-danger-soft flex items-center justify-center">
+              <ClipboardList size={20} className="text-danger" aria-hidden="true" />
             </div>
             <div>
-              <div className="text-sm font-semibold text-white">
+              <div className="text-sm font-semibold text-fg">
                 {t('spaces.statusBoardModeratorTitle')}
               </div>
-              <div className="text-xs text-gray-500">
+              <div className="text-xs text-fg-muted">
                 {t('spaces.absenceAbsentCount', { count: activeAbsences.length })} / {totalMembers} {t('spaces.members')}
               </div>
             </div>
@@ -102,8 +102,8 @@ export default function StatusTab({ selectedSpace, identity, statusFilter, setSt
             onClick={() => setStatusFilter(f)}
             className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-all ${
               statusFilter === f
-                ? "border-rose-500 bg-rose-500/10 text-rose-300"
-                : "border-gray-700 bg-gray-800/50 text-gray-400 hover:border-gray-600"
+                ? "border-danger bg-danger-soft text-danger"
+                : "border-line bg-surface text-fg-muted hover:border-line"
             }`}
           >
             {f === "all" ? t('spaces.filterAll') : `${typeIcon(f)} ${t(`spaces.absenceType${f.charAt(0).toUpperCase() + f.slice(1)}`)}`}
@@ -114,7 +114,7 @@ export default function StatusTab({ selectedSpace, identity, statusFilter, setSt
       <div className="flex items-center gap-2">
         <button
           onClick={() => setStatusSort(statusSort === "name" ? "date" : "name")}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-gray-700 bg-gray-800/50 text-gray-400 hover:border-gray-600 transition-all"
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-line bg-surface text-fg-muted hover:border-line transition-all"
         >
           <ArrowUpDown size={12} aria-hidden="true" />
           {statusSort === "name" ? t('spaces.sortByName') : t('spaces.sortByDate')}
@@ -123,10 +123,10 @@ export default function StatusTab({ selectedSpace, identity, statusFilter, setSt
 
       {sorted.length === 0 ? (
         <div className="flex flex-col items-center py-10 text-center space-y-3">
-          <div className="w-16 h-16 rounded-full bg-gray-800 flex items-center justify-center">
-            <CheckCircle2 size={28} className="text-green-500" aria-hidden="true" />
+          <div className="w-16 h-16 rounded-full bg-surface flex items-center justify-center">
+            <CheckCircle2 size={28} className="text-accent" aria-hidden="true" />
           </div>
-          <p className="text-sm text-gray-400">{t('spaces.absenceNoAbsences')}</p>
+          <p className="text-sm text-fg-muted">{t('spaces.absenceNoAbsences')}</p>
         </div>
       ) : (
         <div className="space-y-2">
@@ -144,24 +144,24 @@ export default function StatusTab({ selectedSpace, identity, statusFilter, setSt
                   <div className="text-lg mt-0.5">{typeIcon(absence.type)}</div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className="text-sm font-semibold text-white truncate">
+                      <span className="text-sm font-semibold text-fg truncate">
                         {member?.displayName ?? absence.displayName ?? absence.memberId}
                       </span>
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-gray-800/50 text-gray-400 shrink-0">
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-surface text-fg-muted shrink-0">
                         {t(`spaces.absenceType${absence.type.charAt(0).toUpperCase() + absence.type.slice(1)}`)}
                       </span>
                     </div>
-                    <div className="text-xs text-gray-500 mt-0.5">{dateLabel}</div>
+                    <div className="text-xs text-fg-muted mt-0.5">{dateLabel}</div>
                     {absence.label && (
-                      <div className="text-xs text-gray-400 mt-1">{absence.label}</div>
+                      <div className="text-xs text-fg-muted mt-1">{absence.label}</div>
                     )}
                     {absence.note && (
-                      <div className="text-xs text-gray-500 mt-1 italic">
+                      <div className="text-xs text-fg-muted mt-1 italic">
                         💬 {absence.note}
                       </div>
                     )}
                     {reporter && (
-                      <div className="text-[10px] text-gray-600 mt-1">
+                      <div className="text-[10px] text-fg-muted mt-1">
                         {t('spaces.absenceReportedBy')}: {reporter.displayName}
                       </div>
                     )}

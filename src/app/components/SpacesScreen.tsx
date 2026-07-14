@@ -5076,7 +5076,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       <div className="flex flex-wrap gap-2">
                         {BANNER_PRESETS.map(g => (
                           <button key={g} onClick={() => { setSpaceBanner({ type: "color", value: g }); setShowBannerPicker(false); }}
-                            className={`w-10 h-10 rounded-lg bg-gradient-to-br ${g} border-2 ${spaceBanner?.value === g ? "border-white" : "border-transparent"} hover:border-gray-400 transition-all`} />
+                            className={`w-10 h-10 rounded-lg bg-gradient-to-br ${g} border-2 ${spaceBanner?.value === g ? "border-white" : "border-transparent"} hover:border-line transition-all`} />
                         ))}
                       </div>
                     </div>
@@ -5298,7 +5298,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               onClick={() => setActiveTab(tileId as typeof activeTab)}
                               className="w-full relative bg-surface hover:bg-surface border border-line rounded-2xl p-4 text-start transition-all group flex items-center gap-4"
                             >
-                              <div className={`w-12 h-12 rounded-xl ${cfg.tile} text-white flex items-center justify-center shrink-0`}>
+                              <div className={`w-12 h-12 rounded-xl ${cfg.tile} text-fg flex items-center justify-center shrink-0`}>
                                 <Icon size={22} aria-hidden="true" />
                               </div>
                               <div className="flex-1 min-w-0">
@@ -6256,7 +6256,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 onClick={() => cfg.onClick ? cfg.onClick() : setActiveTab(tileId as Exclude<TileId, "reportAbsence" | "createBookingSlots">)}
                                 className="w-full relative bg-surface hover:bg-surface border border-line rounded-2xl p-4 text-start transition-all group flex items-center gap-4"
                               >
-                                <div className={`w-12 h-12 rounded-xl ${cfg.tile} text-white flex items-center justify-center shrink-0`}>
+                                <div className={`w-12 h-12 rounded-xl ${cfg.tile} text-fg flex items-center justify-center shrink-0`}>
                                   <Icon size={22} aria-hidden="true" />
                                 </div>
                                 <div className="flex-1 min-w-0">

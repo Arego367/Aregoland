@@ -328,7 +328,7 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
                     {t('dashboard.comingSoon')}
                   </span>
                 )}
-                <div className={`relative ${three ? "mb-3" : "mb-4"} rounded-2xl shadow-lg shadow-black/20 text-white overflow-hidden ${tile.image ? "" : tile.color} ${tile.image ? "" : three ? "p-4" : "p-5"}`}>
+                <div className={`relative ${three ? "mb-3" : "mb-4"} rounded-2xl shadow-lg shadow-fg/20 text-fg overflow-hidden ${tile.image ? "" : tile.color} ${tile.image ? "" : three ? "p-4" : "p-5"}`}>
                   {tile.image ? (
                     // 725: Eigenes Bild — füllt die quadratische Icon-Fläche.
                     <img
@@ -342,7 +342,7 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
                   )}
                   {tile.id === 'menschen' && chatUnreadCount > 0 && (
                     <>
-                      <span aria-hidden="true" className="absolute -top-2 -end-2 min-w-[22px] h-[22px] px-1.5 flex items-center justify-center bg-red-500 text-white text-xs font-bold rounded-full shadow-lg">
+                      <span aria-hidden="true" className="absolute -top-2 -end-2 min-w-[22px] h-[22px] px-1.5 flex items-center justify-center bg-danger text-danger-fg text-xs font-bold rounded-full shadow-lg">
                         {chatUnreadCount > 99 ? '99+' : chatUnreadCount}
                       </span>
                       {/* 586p: Ungelesen-Zahl als Text für Screenreader — der rote Badge

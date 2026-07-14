@@ -145,13 +145,13 @@ export default function FileTagsSheet(props: FileTagsSheetProps): JSX.Element {
     <AdaptiveSheet open={open} onClose={onClose} size="xl" ariaLabel={t('cloud.tags.title', { name: fileName }) as string}>
       <div className="flex items-start justify-between gap-4">
         <DialogTitle className="flex items-center gap-2 text-lg font-semibold">
-          <TagIcon className="h-5 w-5 text-teal-400" aria-hidden="true" />
+          <TagIcon className="h-5 w-5 text-icon-teal" aria-hidden="true" />
           {t('cloud.tags.title', { name: fileName })}
         </DialogTitle>
             <DialogClose asChild>
               <button
                 type="button"
-                className="flex h-11 w-11 items-center justify-center rounded-md text-white/70 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                className="flex h-11 w-11 items-center justify-center rounded-md text-fg-muted hover:bg-fg/10 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 aria-label={t('cloud.tags.close')}
               >
                 <X className="h-5 w-5" aria-hidden="true" />
@@ -159,19 +159,19 @@ export default function FileTagsSheet(props: FileTagsSheetProps): JSX.Element {
             </DialogClose>
           </div>
 
-          <p className="mt-2 text-sm text-white/70">{t('cloud.tags.intro')}</p>
+          <p className="mt-2 text-sm text-fg-muted">{t('cloud.tags.intro')}</p>
 
           {(errorMessage || localError) && (
             <div
               role="alert"
-              className="mt-3 rounded-md border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-200"
+              className="mt-3 rounded-md border border-danger/30 bg-danger-soft p-3 text-sm text-danger"
             >
               {errorMessage || localError}
             </div>
           )}
 
           <div className="mt-4">
-            <label htmlFor={inputId} className="block text-sm font-medium text-white/90">
+            <label htmlFor={inputId} className="block text-sm font-medium text-fg">
               {t('cloud.tags.addLabel')}
             </label>
             <div className="mt-2 flex gap-2">
@@ -183,14 +183,14 @@ export default function FileTagsSheet(props: FileTagsSheetProps): JSX.Element {
                 onKeyDown={handleKeyDown}
                 maxLength={MAX_TAG_LENGTH}
                 placeholder={t('cloud.tags.placeholder') as string}
-                className="min-h-[44px] flex-1 rounded-md border border-white/15 bg-zinc-800 px-3 text-sm text-white placeholder:text-white/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                className="min-h-[44px] flex-1 rounded-md border border-line bg-surface px-3 text-sm text-fg placeholder:text-fg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 aria-label={t('cloud.tags.addLabel') as string}
               />
               <button
                 type="button"
                 onClick={addTag}
                 disabled={!draft.trim() || busy}
-                className="flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-md bg-teal-600 px-3 text-sm font-medium text-white hover:bg-teal-500 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+                className="flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-md bg-icon-teal-solid px-3 text-sm font-medium text-white hover:bg-icon-teal-solid disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-icon-teal"
                 aria-label={t('cloud.tags.add') as string}
               >
                 <Plus className="h-4 w-4" aria-hidden="true" />
@@ -200,11 +200,11 @@ export default function FileTagsSheet(props: FileTagsSheetProps): JSX.Element {
           </div>
 
           <div className="mt-4">
-            <div className="text-sm font-medium text-white/90">
+            <div className="text-sm font-medium text-fg">
               {t('cloud.tags.currentLabel', { count: tags.length })}
             </div>
             {tags.length === 0 ? (
-              <p className="mt-2 text-sm text-white/50">{t('cloud.tags.empty')}</p>
+              <p className="mt-2 text-sm text-fg-muted">{t('cloud.tags.empty')}</p>
             ) : (
               <ul
                 className="mt-2 flex flex-wrap gap-2"
@@ -212,13 +212,13 @@ export default function FileTagsSheet(props: FileTagsSheetProps): JSX.Element {
               >
                 {tags.map((tag, idx) => (
                   <li key={`${idx}-${tag}`}>
-                    <span className="inline-flex items-center gap-2 rounded-full border border-teal-500/30 bg-teal-500/10 py-1 ps-3 pe-1 text-sm text-teal-100">
+                    <span className="inline-flex items-center gap-2 rounded-full border border-icon-teal/30 bg-icon-teal-soft py-1 ps-3 pe-1 text-sm text-icon-teal">
                       <span>{tag}</span>
                       <button
                         type="button"
                         onClick={() => removeTag(idx)}
                         disabled={busy}
-                        className="flex h-7 w-7 items-center justify-center rounded-full text-teal-100/80 hover:bg-teal-500/20 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 disabled:opacity-50"
+                        className="flex h-7 w-7 items-center justify-center rounded-full text-icon-teal hover:bg-icon-teal-soft hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-icon-teal disabled:opacity-50"
                         aria-label={t('cloud.tags.removeAria', { tag }) as string}
                       >
                         <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -235,7 +235,7 @@ export default function FileTagsSheet(props: FileTagsSheetProps): JSX.Element {
               <button
                 type="button"
                 disabled={busy}
-                className="min-h-[44px] rounded-md border border-white/15 px-4 text-sm font-medium text-white hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50"
+                className="min-h-[44px] rounded-md border border-line px-4 text-sm font-medium text-fg hover:bg-fg/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50"
               >
                 {t('cloud.tags.cancel')}
               </button>
@@ -244,7 +244,7 @@ export default function FileTagsSheet(props: FileTagsSheetProps): JSX.Element {
               type="button"
               onClick={handleSave}
               disabled={busy}
-              className="min-h-[44px] rounded-md bg-teal-600 px-4 text-sm font-medium text-white hover:bg-teal-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 disabled:cursor-not-allowed disabled:opacity-50"
+              className="min-h-[44px] rounded-md bg-icon-teal-solid px-4 text-sm font-medium text-white hover:bg-icon-teal-solid focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-icon-teal disabled:cursor-not-allowed disabled:opacity-50"
             >
               {busy ? t('cloud.tags.saving') : t('cloud.tags.save')}
             </button>

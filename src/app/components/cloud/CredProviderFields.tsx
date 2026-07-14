@@ -56,7 +56,7 @@ export function normalizeProviderConfig(provider: string, config: Record<string,
   return config;
 }
 
-export const INPUT_CLASS = 'w-full px-3 py-2 bg-gray-800 border border-gray-700 rounded text-white placeholder-gray-500 focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none';
+export const INPUT_CLASS = 'w-full px-3 py-2 bg-surface border border-line rounded text-fg placeholder:text-fg-muted focus-visible:ring-2 focus-visible:ring-accent focus:outline-none';
 
 // ── 488d: Speicherplatz (Kontingent) ───────────────────────────────────────
 // Anbieter werben in Dezimal-Einheiten (1 TB = 1000 GB = 10^12 Byte), darum
@@ -109,7 +109,7 @@ export function CapacityInput({ value, unit, onValue, onUnit }: {
         <select
           value={unit} onChange={(e) => onUnit(e.target.value as CapacityUnit)}
           aria-label={t('cloud.providers.setup.capacityUnit')}
-          className="px-3 py-2 bg-gray-800 border border-gray-700 rounded text-white focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-h-[44px]"
+          className="px-3 py-2 bg-surface border border-line rounded text-fg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
         >
           <option value="GB">GB</option>
           <option value="TB">TB</option>
@@ -122,9 +122,9 @@ export function CapacityInput({ value, unit, onValue, onUnit }: {
 export function Field({ label, help, children }: { label: string; help?: string; children: ReactNode }) {
   return (
     <label className="block space-y-1">
-      <span className="text-xs text-gray-300">{label}</span>
+      <span className="text-xs text-fg-muted">{label}</span>
       {children}
-      {help ? <span className="block text-xs text-gray-500">{help}</span> : null}
+      {help ? <span className="block text-xs text-fg-muted">{help}</span> : null}
     </label>
   );
 }

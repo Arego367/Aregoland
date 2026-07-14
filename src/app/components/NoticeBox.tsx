@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 // Aufgabe 434c: Kanonische Hinweis-/Erklärbox. Davor erfand jede Seite ihre
-// eigene `flex items-start gap-2 bg-amber-500/10 border border-amber-500/20
+// eigene `flex items-start gap-2 bg-warning-soft border border-warning/30
 // rounded-lg p-2.5`-Variante (mal amber, mal pink, mal blau, mit wechselnden
 // Alpha-Stufen). Hier EIN Stil, der Ton kommt aus den Farb-Rollen — keine
 // harten Hex/Tailwind-Paare mehr.

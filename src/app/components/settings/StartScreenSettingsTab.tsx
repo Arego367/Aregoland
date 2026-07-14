@@ -480,7 +480,7 @@ function TileRow({ pref, onToggle, onPersonalize }: TileRowProps) {
       {image ? (
         <img src={image} alt="" aria-hidden="true" className="w-9 h-9 rounded-lg object-cover shrink-0" />
       ) : badgeTone ? (
-        <div className={`${badgeTone} p-2 rounded-lg text-white shrink-0`}>
+        <div className={`${badgeTone} p-2 rounded-lg text-fg shrink-0`}>
           <Icon size={18} aria-hidden="true" />
         </div>
       ) : (
@@ -552,7 +552,7 @@ function TilePersonalizeDialog({ pref, onClose, onLabel, onTone, onIcon, onPickI
     <CenteredDialog open onClose={onClose} size="md" radius="3xl" ariaLabel={t("startScreen.personalizeTitle", { name: defaultLabel })}>
       <div className="flex items-center gap-3 mb-4">
         {/* Live-Vorschau der Kachel */}
-        <div className="w-14 h-14 rounded-2xl overflow-hidden shrink-0 flex items-center justify-center text-white shadow-lg shadow-black/20">
+        <div className="w-14 h-14 rounded-2xl overflow-hidden shrink-0 flex items-center justify-center text-fg shadow-lg shadow-fg/20">
           {image ? (
             <img src={image} alt="" aria-hidden="true" className="w-14 h-14 object-cover" />
           ) : (
@@ -597,7 +597,7 @@ function TilePersonalizeDialog({ pref, onClose, onLabel, onTone, onIcon, onPickI
                   onClick={() => onTone(tone)}
                   className={`w-11 h-11 rounded-xl ${TONE_SOLID[tone]} flex items-center justify-center transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${selected ? "ring-2 ring-accent ring-offset-2 ring-offset-surface" : ""}`}
                 >
-                  {selected && <Check size={16} className="text-white" aria-hidden="true" />}
+                  {selected && <Check size={16} className="text-fg" aria-hidden="true" />}
                 </button>
               );
             })}

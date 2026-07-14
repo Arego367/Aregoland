@@ -88,7 +88,7 @@ function CopyField({ label, hint, value, copyAriaLabel, copyable, onCopy, copied
             type="button"
             onClick={onCopy}
             aria-label={copyAriaLabel}
-            className={`shrink-0 min-w-[44px] min-h-[44px] flex items-center justify-center gap-1.5 px-3 rounded-xl border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+            className={`shrink-0 min-w-[44px] min-h-[44px] flex items-center justify-center gap-1.5 px-3 rounded-xl border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
               copied
                 ? "bg-icon-green-soft border-icon-green/30 text-icon-green"
                 : "bg-surface border-line text-fg hover:bg-surface-2"
@@ -135,11 +135,11 @@ export default function MoneyScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   };
 
   return (
-    <div className="flex flex-col h-full w-full bg-gray-900 text-white font-sans">
+    <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
       <AppHeader
         title={t("money.title")}
         titleIcon={
-          <span className={`inline-flex items-center justify-center w-7 h-7 rounded-lg ${green.bg} text-white`}>
+          <span className={`inline-flex items-center justify-center w-7 h-7 rounded-lg ${green.bg} text-fg`}>
             <Euro size={16} aria-hidden="true" />
           </span>
         }

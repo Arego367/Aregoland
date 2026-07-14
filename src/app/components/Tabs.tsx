@@ -25,7 +25,7 @@ interface TabsProps<V extends string> {
 /**
  * Aregoland-Tab-Wechsler. Aufgabe 1356: vier Eigenbauten (AddContactScreen,
  * QRCodeScreen, CloudScreen, PrivacyTab) zusammengelegt. Container mit
- * `bg-gray-800/60`, aktiver Tab `bg-blue-600`, jede Pille mindestens 44 px hoch
+ * `bg-surface`, aktiver Tab `bg-accent`, jede Pille mindestens 44 px hoch
  * (EAA-Touch-Ziel).
  *
  * Tastatur: ArrowLeft/Right wechselt den Tab (roving tabindex, ARIA
@@ -56,7 +56,7 @@ export default function Tabs<V extends string>({
       role="tablist"
       aria-label={ariaLabel}
       onKeyDown={handleKey}
-      className={cn("flex gap-1 bg-gray-800/60 rounded-xl p-1", className)}
+      className={cn("flex gap-1 bg-surface rounded-xl p-1", className)}
     >
       {options.map((opt) => {
         const active = opt.value === value;
@@ -74,10 +74,10 @@ export default function Tabs<V extends string>({
               "flex-1 inline-flex items-center justify-center gap-2",
               "min-h-[44px] px-3 text-sm font-semibold rounded-lg",
               "transition-colors",
-              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500",
+              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
               active
-                ? "bg-blue-600 text-white shadow-lg shadow-blue-600/25"
-                : "text-gray-400 hover:text-white hover:bg-white/5",
+                ? "bg-accent text-accent-fg shadow-lg shadow-accent/30"
+                : "text-fg-muted hover:text-fg hover:bg-fg/5",
             )}
           >
             {Icon && <Icon size={16} aria-hidden="true" />}

@@ -45,7 +45,7 @@ export function OrgDroppable({
   return (
     <div
       ref={setNodeRef}
-      className={`${className ?? ''} ${isOver && !disabled ? (activeClassName ?? 'ring-2 ring-indigo-400') : ''} transition-all`}
+      className={`${className ?? ''} ${isOver && !disabled ? (activeClassName ?? 'ring-2 ring-icon-indigo') : ''} transition-all`}
     >
       {children}
     </div>

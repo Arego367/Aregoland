@@ -227,7 +227,7 @@ export function CloudFolderGalleryView({
     <div className="space-y-4">
       {clusters.map((cluster) => (
         <section key={cluster.key} aria-label={t(cluster.labelKey)}>
-          <h4 className="text-xs uppercase tracking-wider text-gray-400 mb-2 px-1">
+          <h4 className="text-xs uppercase tracking-wider text-fg-muted mb-2 px-1">
             {t(cluster.labelKey)}
           </h4>
           <ul
@@ -307,7 +307,7 @@ function GalleryTile({ file, state, isVideoMode, onIntersect, onActivate, render
         type="button"
         onClick={onActivate}
         aria-label={labelType}
-        className="w-full aspect-square bg-gray-800 rounded-lg overflow-hidden flex items-center justify-center text-gray-500 hover:ring-2 hover:ring-teal-500 focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none transition-shadow"
+        className="w-full aspect-square bg-surface rounded-lg overflow-hidden flex items-center justify-center text-fg-muted hover:ring-2 hover:ring-icon-teal focus-visible:ring-2 focus-visible:ring-accent focus:outline-none transition-shadow"
       >
         {state.url && isImage && (
           <img
@@ -327,7 +327,7 @@ function GalleryTile({ file, state, isVideoMode, onIntersect, onActivate, render
           />
         )}
         {!state.url && state.loading && (
-          <Loader2 size={28} className="animate-spin text-gray-500" aria-hidden="true" />
+          <Loader2 size={28} className="animate-spin text-fg-muted" aria-hidden="true" />
         )}
         {!state.url && !state.loading && (
           isVideo ? (
@@ -341,20 +341,20 @@ function GalleryTile({ file, state, isVideoMode, onIntersect, onActivate, render
         {/* Video-Längen-Overlay (auch im Galerie-Modus, falls Video-Datei im
             Bilder-Ordner liegt). */}
         {isVideo && state.duration != null && state.duration > 0 && (
-          <span className="absolute bottom-1 end-1 bg-black/70 text-white text-[10px] font-medium px-1.5 py-0.5 rounded">
+          <span className="absolute bottom-1 end-1 bg-black/70 text-fg text-[10px] font-medium px-1.5 py-0.5 rounded">
             {formatDurationSec(state.duration)}
           </span>
         )}
         {/* Im Video-Galerie-Modus: Play-Icon-Overlay über jedes Tile, auch
             mit geladenem Poster. Macht „Klick = Abspielen" sichtbar. */}
         {isVideoMode && isVideo && state.url && (
-          <span aria-hidden="true" className="absolute inset-0 flex items-center justify-center bg-black/20 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
-            <Play size={36} className="text-white drop-shadow-lg" />
+          <span aria-hidden="true" className="absolute inset-0 flex items-center justify-center bg-fg/10 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+            <Play size={36} className="text-fg drop-shadow-lg" />
           </span>
         )}
       </button>
       <div className="mt-1 px-1 flex items-start justify-between gap-1">
-        <p className="text-xs text-gray-300 truncate min-w-0 flex-1" title={file.name}>
+        <p className="text-xs text-fg-muted truncate min-w-0 flex-1" title={file.name}>
           {file.name}
         </p>
         {renderMenu && (
@@ -372,7 +372,7 @@ function GalleryTile({ file, state, isVideoMode, onIntersect, onActivate, render
           {file.tags.map((tag) => (
             <span
               key={tag}
-              className="inline-flex items-center gap-1 rounded-full bg-teal-500/10 px-1.5 py-0.5 text-[10px] text-teal-200 border border-teal-500/20"
+              className="inline-flex items-center gap-1 rounded-full bg-icon-teal-soft px-1.5 py-0.5 text-[10px] text-icon-teal border border-icon-teal/30"
             >
               <TagIcon size={9} aria-hidden="true" />
               {tag}
@@ -381,7 +381,7 @@ function GalleryTile({ file, state, isVideoMode, onIntersect, onActivate, render
         </div>
       )}
       {state.error && (
-        <p className="text-[10px] text-red-400 px-1 truncate" title={state.error}>
+        <p className="text-[10px] text-danger px-1 truncate" title={state.error}>
           {state.error}
         </p>
       )}
@@ -414,19 +414,19 @@ function Lightbox({ file, state, onClose }: LightboxProps) {
           type="button"
           onClick={onClose}
           aria-label={t('common.close')}
-          className="absolute top-2 end-2 text-white bg-black/50 hover:bg-black/70 rounded-full p-2 focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
+          className="absolute top-2 end-2 text-fg bg-black/50 hover:bg-black/70 rounded-full p-2 focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
         >
           <X size={20} aria-hidden="true" />
         </button>
         <div className="max-w-full max-h-[80vh] flex items-center justify-center">
           {state.loading && (
-            <div className="flex items-center gap-2 text-gray-300 text-sm">
+            <div className="flex items-center gap-2 text-fg-muted text-sm">
               <Loader2 size={20} className="animate-spin" aria-hidden="true" />
               <span>{t('cloud.gallery.loadingPreview')}</span>
             </div>
           )}
           {!state.loading && state.error && (
-            <p className="text-red-300 text-sm">{state.error}</p>
+            <p className="text-danger text-sm">{state.error}</p>
           )}
           {!state.loading && state.url && isImage && (
             <img
@@ -444,7 +444,7 @@ function Lightbox({ file, state, onClose }: LightboxProps) {
             />
           )}
         </div>
-        <p className="mt-3 text-white text-sm font-medium truncate max-w-full" title={file.name}>
+        <p className="mt-3 text-fg text-sm font-medium truncate max-w-full" title={file.name}>
           {file.name}
         </p>
       </div>

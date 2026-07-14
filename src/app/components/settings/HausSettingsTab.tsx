@@ -344,7 +344,7 @@ function HouseAccordion({
 }) {
   const tile = (
     <div
-      className={`w-10 h-10 rounded-xl ${TILE_SOLID[toneFromColor(color)]} flex items-center justify-center text-base font-bold text-white`}
+      className={`w-10 h-10 rounded-xl ${TILE_SOLID[toneFromColor(color)]} flex items-center justify-center text-base font-bold text-fg`}
       aria-hidden="true"
     >
       {initial}

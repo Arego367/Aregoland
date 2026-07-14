@@ -134,7 +134,7 @@ function SwatchPicker<V extends string>({
               style={{ backgroundColor: opt.color }}
               aria-hidden="true"
             >
-              {active && <Check size={18} className="text-white drop-shadow" strokeWidth={3} />}
+              {active && <Check size={18} className="text-fg drop-shadow" strokeWidth={3} />}
             </span>
             <span className={`text-[11px] font-medium ${active ? "text-accent" : "text-fg-muted"}`}>
               {opt.label}
@@ -295,7 +295,7 @@ function ThemeShareSection({
                   aria-label={t("settings.themeShareCopyCode")}
                   className="w-11 h-11 shrink-0 flex items-center justify-center rounded-lg text-fg-muted hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 >
-                  {copied === "code" ? <Check size={16} className="text-green-500" aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
+                  {copied === "code" ? <Check size={16} className="text-accent" aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
                 </button>
               </div>
               <p className="text-xs text-fg-muted">{t("settings.themeShareCodeHint")}</p>
@@ -314,8 +314,8 @@ function ThemeShareSection({
           <div className="space-y-3">
             {applied ? (
               <div className="flex flex-col items-center text-center gap-3 py-4">
-                <div className="w-14 h-14 rounded-full bg-green-500/15 flex items-center justify-center">
-                  <Check size={28} className="text-green-500" aria-hidden="true" />
+                <div className="w-14 h-14 rounded-full bg-accent-soft flex items-center justify-center">
+                  <Check size={28} className="text-accent" aria-hidden="true" />
                 </div>
                 <p className="text-sm font-medium text-fg">{t("settings.themeShareApplied")}</p>
                 <p className="text-xs text-fg-muted">{t("settings.themeShareAppliedDesc")}</p>
@@ -364,7 +364,7 @@ function ThemeShareSection({
                       type="button"
                       onClick={stopScanner}
                       aria-label={t("common.close")}
-                      className="absolute top-2 end-2 z-10 w-11 h-11 flex items-center justify-center rounded-lg bg-black/60 text-white hover:bg-black/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                      className="absolute top-2 end-2 z-10 w-11 h-11 flex items-center justify-center rounded-lg bg-black/60 text-fg hover:bg-black/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                     >
                       <X size={18} aria-hidden="true" />
                     </button>

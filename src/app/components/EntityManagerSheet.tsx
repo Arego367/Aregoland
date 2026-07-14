@@ -69,7 +69,7 @@ export function EntityManagerSheet({
           <DialogTitle className="text-lg font-bold">{title}</DialogTitle>
           <button
             onClick={onClose}
-            className="min-h-[44px] min-w-[44px] p-2 rounded-full hover:bg-gray-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+            className="min-h-[44px] min-w-[44px] p-2 rounded-full hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             aria-label={t("common.close")}
           >
             <X size={20} aria-hidden="true" />
@@ -79,13 +79,13 @@ export function EntityManagerSheet({
         <div className="space-y-2 mb-2">{children}</div>
 
         {hint && (
-          <p className="text-xs text-gray-500 text-center mb-4">{hint}</p>
+          <p className="text-xs text-fg-muted text-center mb-4">{hint}</p>
         )}
 
         {!showAddForm ? (
           <button
             onClick={handleAddClick}
-            className="w-full min-h-[44px] py-3 rounded-2xl border border-dashed border-gray-600 text-gray-400 hover:text-white hover:border-gray-400 text-sm font-bold transition-colors mb-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+            className="w-full min-h-[44px] py-3 rounded-2xl border border-dashed border-line text-fg-muted hover:text-fg hover:border-line text-sm font-bold transition-colors mb-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
             + {addLabel}
           </button>
@@ -165,7 +165,7 @@ export function EntityManagerRow({
 
   return (
     <div
-      className={`rounded-xl border overflow-hidden ${className ?? "border-gray-700 bg-gray-800/50"}`}
+      className={`rounded-xl border overflow-hidden ${className ?? "border-line bg-surface"}`}
       style={style}
     >
       <div
@@ -174,16 +174,16 @@ export function EntityManagerRow({
         aria-expanded={isOpen}
         aria-label={t("common.expandCollapse")}
         onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setIsOpen((v) => !v); } }}
-        className="flex items-center gap-2 p-3 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 rounded-t-xl"
+        className="flex items-center gap-2 p-3 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent rounded-t-xl"
         onClick={() => setIsOpen((v) => !v)}
       >
         {dragHandle}
         <div className="flex-1 min-w-0">{preview}</div>
         <div className="flex items-center gap-1">
           {isOpen ? (
-            <ChevronUp size={14} className="text-gray-500" aria-hidden="true" />
+            <ChevronUp size={14} className="text-fg-muted" aria-hidden="true" />
           ) : (
-            <ChevronDown size={14} className="text-gray-500" aria-hidden="true" />
+            <ChevronDown size={14} className="text-fg-muted" aria-hidden="true" />
           )}
           {onDelete && (
             <button
@@ -193,8 +193,8 @@ export function EntityManagerRow({
               }}
               className={`p-1 rounded transition-colors ${
                 confirmingDelete
-                  ? "bg-red-600 text-white animate-pulse"
-                  : "text-gray-500 hover:text-red-400"
+                  ? "bg-danger text-danger-fg animate-pulse"
+                  : "text-fg-muted hover:text-danger"
               }`}
               title={confirmingDelete ? t("calendar.confirmDelete") : t("common.delete")}
             >
@@ -211,7 +211,7 @@ export function EntityManagerRow({
             animate={{ height: "auto", opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
             transition={{ duration: 0.18 }}
-            className="overflow-hidden border-t border-gray-700/50"
+            className="overflow-hidden border-t border-line"
           >
             <div className="p-4 space-y-3">
               {typeof expandedContent === "function"

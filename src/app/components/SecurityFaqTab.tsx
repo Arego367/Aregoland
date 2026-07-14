@@ -28,7 +28,7 @@ export default function SecurityFaqTab({ onBack, onOpenProfile, onOpenQRCode, on
   };
 
   return (
-    <div className="flex flex-col h-full w-full bg-gray-900 text-white font-sans">
+    <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
       <AppHeader
         title={t("help.securityFaq")}
         onBack={onBack}
@@ -39,7 +39,7 @@ export default function SecurityFaqTab({ onBack, onOpenProfile, onOpenQRCode, on
       />
 
       <div className="flex-1 overflow-y-auto p-4 pb-20 space-y-3">
-        <p className="text-sm text-gray-400 mb-4">
+        <p className="text-sm text-fg-muted mb-4">
           {t("help.securityFaqIntro")}
         </p>
 
@@ -48,7 +48,7 @@ export default function SecurityFaqTab({ onBack, onOpenProfile, onOpenQRCode, on
           return (
           <div key={i} className="space-y-3">
           {heading && (
-            <h2 className={`text-xs font-semibold uppercase tracking-wide text-gray-400 ${i === 0 ? '' : 'pt-3'}`}>
+            <h2 className={`text-xs font-semibold uppercase tracking-wide text-fg-muted ${i === 0 ? '' : 'pt-3'}`}>
               {heading}
             </h2>
           )}
@@ -58,13 +58,13 @@ export default function SecurityFaqTab({ onBack, onOpenProfile, onOpenQRCode, on
               aria-expanded={openIdx === i}
               className="w-full text-start p-4 flex items-start gap-3"
             >
-              <Shield size={18} className="text-yellow-400 mt-0.5 shrink-0" aria-hidden="true" />
+              <Shield size={18} className="text-warning mt-0.5 shrink-0" aria-hidden="true" />
               <span className="font-medium text-sm flex-1">{item.q}</span>
-              <ChevronRight size={18} aria-hidden="true" className={`text-gray-500 transition-transform shrink-0 ${openIdx === i ? 'rotate-90' : ''} rtl-mirror`} />
+              <ChevronRight size={18} aria-hidden="true" className={`text-fg-muted transition-transform shrink-0 ${openIdx === i ? 'rotate-90' : ''} rtl-mirror`} />
             </button>
             {openIdx === i && (
               <div className="px-4 pb-4 ps-11">
-                <p className="text-sm text-gray-300 leading-relaxed">{item.a}</p>
+                <p className="text-sm text-fg-muted leading-relaxed">{item.a}</p>
               </div>
             )}
           </SettingsCard>

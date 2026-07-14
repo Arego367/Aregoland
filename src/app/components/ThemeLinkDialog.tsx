@@ -43,10 +43,10 @@ export default function ThemeLinkDialog({ config, onClose }: ThemeLinkDialogProp
         <div className="space-y-5">
           {applied ? (
             <div className="flex flex-col items-center text-center space-y-3">
-              <div className="w-16 h-16 rounded-full bg-green-500/20 flex items-center justify-center">
-                <CheckCircle2 size={30} className="text-green-400" aria-hidden="true" />
+              <div className="w-16 h-16 rounded-full bg-accent-soft flex items-center justify-center">
+                <CheckCircle2 size={30} className="text-accent" aria-hidden="true" />
               </div>
-              <AlertDialogTitle className="text-xl font-bold text-green-400">
+              <AlertDialogTitle className="text-xl font-bold text-accent">
                 {t("settings.themeShareApplied")}
               </AlertDialogTitle>
               <p className="text-sm text-fg-muted">{t("settings.themeShareAppliedDesc")}</p>

@@ -55,18 +55,18 @@ export default function AccountLockedModal({ onUnlock, onOpenEmergencyContacts }
   };
 
   return (
-    <div className="fixed inset-0 z-[70] bg-gray-950 flex items-center justify-center safe-area">
-      <div className="bg-gray-900 border border-amber-500/40 rounded-2xl p-6 w-full max-w-md shadow-2xl">
+    <div className="fixed inset-0 z-[70] bg-background flex items-center justify-center safe-area">
+      <div className="bg-background border border-warning/30 rounded-2xl p-6 w-full max-w-md shadow-2xl">
         <div className="flex items-center gap-3 mb-4">
-          <div className="bg-amber-500/20 p-2 rounded-lg text-amber-400">
+          <div className="bg-warning-soft p-2 rounded-lg text-warning">
             <Lock size={22} aria-hidden="true" />
           </div>
-          <h2 className="text-lg font-bold text-white">{t('settings.accountLockedTitle')}</h2>
+          <h2 className="text-lg font-bold text-fg">{t('settings.accountLockedTitle')}</h2>
         </div>
-        <p className="text-sm text-gray-400 mb-2 leading-relaxed">
+        <p className="text-sm text-fg-muted mb-2 leading-relaxed">
           {t('settings.accountLockedBody')}
         </p>
-        <p className="text-xs text-gray-500 mb-4 leading-relaxed">
+        <p className="text-xs text-fg-muted mb-4 leading-relaxed">
           {t('settings.accountLockedHint')}
         </p>
         <input aria-label={t('settings.accountLockedHashLabel')}
@@ -75,14 +75,14 @@ export default function AccountLockedModal({ onUnlock, onOpenEmergencyContacts }
           onChange={(e) => { setInput(e.target.value); setError(null); }}
           placeholder={t('settings.accountLockedHashLabel')}
           autoFocus
-          className="w-full px-3 py-2 bg-gray-950 border border-gray-700 rounded-lg text-sm text-white placeholder-gray-500 focus:outline-none focus:ring-1 focus:ring-amber-500 mb-3"
+          className="w-full px-3 py-2 bg-background border border-line rounded-lg text-sm text-fg placeholder:text-fg-muted focus:outline-none focus:ring-1 focus:ring-warning mb-3"
         />
-        {error && <p role="alert" className="text-sm text-red-400 mb-3">{error}</p>}
+        {error && <p role="alert" className="text-sm text-danger mb-3">{error}</p>}
         <div className="flex gap-2">
           <Button
             onClick={tryUnlock}
             disabled={!input.trim()}
-            className="flex-1 bg-amber-600 hover:bg-amber-500 disabled:bg-amber-600 disabled:opacity-40 focus-visible:ring-amber-500"
+            className="flex-1 bg-warning hover:bg-warning disabled:bg-warning disabled:opacity-40 focus-visible:ring-warning"
           >
             <ShieldCheck size={14} aria-hidden="true" /> {t('settings.accountLockedUnlockBtn')}
           </Button>

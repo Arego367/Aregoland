@@ -41,8 +41,8 @@ export default function BirthdayAge({ birthday }: { birthday: SharedBirthday }) 
     const frag = formatBirthdayFragment(birthday, locale);
     if (!frag) return null;
     return (
-      <p className="text-sm text-gray-300 mt-1 inline-flex items-center gap-1.5">
-        <Cake size={14} className="text-pink-400 shrink-0" aria-hidden="true" />
+      <p className="text-sm text-fg-muted mt-1 inline-flex items-center gap-1.5">
+        <Cake size={14} className="text-icon-pink shrink-0" aria-hidden="true" />
         <span>{t("birthday.onlyDate", { date: frag })}</span>
       </p>
     );
@@ -54,8 +54,8 @@ export default function BirthdayAge({ birthday }: { birthday: SharedBirthday }) 
   if (!age) {
     // Geburtstag liegt in der Zukunft (Tippfehler) — nur das Datum zeigen.
     return (
-      <p className="text-sm text-gray-300 mt-1 inline-flex items-center gap-1.5">
-        <Cake size={14} className="text-pink-400 shrink-0" aria-hidden="true" />
+      <p className="text-sm text-fg-muted mt-1 inline-flex items-center gap-1.5">
+        <Cake size={14} className="text-icon-pink shrink-0" aria-hidden="true" />
         <span>{full}</span>
       </p>
     );
@@ -68,15 +68,15 @@ export default function BirthdayAge({ birthday }: { birthday: SharedBirthday }) 
 
   return (
     <div
-      className="mt-2 w-full rounded-xl bg-pink-500/10 border border-pink-500/20 px-3 py-2 text-center"
+      className="mt-2 w-full rounded-xl bg-icon-pink-soft border border-icon-pink/30 px-3 py-2 text-center"
       role="group"
       aria-label={ariaLabel}
     >
-      <div className="inline-flex items-center gap-1.5 text-pink-300 font-semibold">
+      <div className="inline-flex items-center gap-1.5 text-icon-pink font-semibold">
         <Cake size={15} aria-hidden="true" />
         <span>{t("birthday.years", { count: age.years })}</span>
       </div>
-      <p className="text-xs text-gray-400 mt-1 leading-relaxed" aria-hidden="true">
+      <p className="text-xs text-fg-muted mt-1 leading-relaxed" aria-hidden="true">
         {t("birthday.funLine", {
           months: nf.format(age.totalMonths),
           days: nf.format(age.totalDays),
@@ -85,7 +85,7 @@ export default function BirthdayAge({ birthday }: { birthday: SharedBirthday }) 
           seconds: nf.format(age.totalSeconds),
         })}
       </p>
-      <p className="text-[11px] text-gray-400 mt-0.5">{full}</p>
+      <p className="text-[11px] text-fg-muted mt-0.5">{full}</p>
     </div>
   );
 }

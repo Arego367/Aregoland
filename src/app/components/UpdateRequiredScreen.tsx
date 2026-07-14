@@ -42,22 +42,22 @@ export default function UpdateRequiredScreen() {
       aria-modal="true"
       aria-labelledby="update-required-title"
       aria-describedby="update-required-desc"
-      className="fixed inset-0 z-[80] bg-gray-950 flex items-center justify-center safe-area"
+      className="fixed inset-0 z-[80] bg-background flex items-center justify-center safe-area"
     >
-      <div className="bg-gray-900 border border-blue-500/40 rounded-2xl p-6 w-full max-w-md shadow-2xl">
+      <div className="bg-background border border-accent/30 rounded-2xl p-6 w-full max-w-md shadow-2xl">
         <div className="flex items-center gap-3 mb-4">
-          <div className="bg-blue-500/20 p-2 rounded-lg text-blue-300" aria-hidden="true">
+          <div className="bg-accent-soft p-2 rounded-lg text-accent" aria-hidden="true">
             <Download size={22} />
           </div>
-          <h2 id="update-required-title" className="text-lg font-bold text-white">
+          <h2 id="update-required-title" className="text-lg font-bold text-fg">
             {t("version.updateRequiredTitle")}
           </h2>
         </div>
-        <p id="update-required-desc" className="text-sm text-gray-300 mb-2 leading-relaxed">
+        <p id="update-required-desc" className="text-sm text-fg-muted mb-2 leading-relaxed">
           {t("version.updateRequiredDesc")}
         </p>
         {sub && (
-          <p className="text-xs text-gray-500 mb-4 leading-relaxed">{sub}</p>
+          <p className="text-xs text-fg-muted mb-4 leading-relaxed">{sub}</p>
         )}
         <Button
           onClick={handleApply}

@@ -199,7 +199,7 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
 
           {/* Intro Card */}
           <div className="bg-icon-indigo-solid text-white rounded-2xl p-6 relative overflow-hidden border border-line">
-            <div className="absolute top-0 end-0 -me-10 -mt-10 w-40 h-40 bg-purple-500/30 blur-3xl rounded-full" />
+            <div className="absolute top-0 end-0 -me-10 -mt-10 w-40 h-40 bg-icon-violet-soft blur-3xl rounded-full" />
             <h2 className="text-2xl font-bold mb-2 relative z-10">{t('discover.findCommunity')}</h2>
             <p className="text-icon-violet text-sm relative z-10 mb-4 max-w-[80%]">
               {t('discover.findCommunityDesc')}
@@ -218,7 +218,7 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
                   showVerifiedOnly ? "bg-warning border-warning" : "border-line"
                 }`}
               >
-                {showVerifiedOnly && <CheckCircle size={10} className="text-black" />}
+                {showVerifiedOnly && <CheckCircle size={10} className="text-black" />} /* rollen-umbau: nicht anfassen — Haken sitzt nur auf gelbem Grund (10,97:1), Span ist aria-hidden */
               </span>
               <span className="text-xs font-medium text-fg text-start">
                 {t('discover.verifiedOnly')} <span className="text-warning opacity-80">({t('discover.premium')})</span>

@@ -418,7 +418,7 @@ export default function MenschenScreen({
                   // Fallback gehoert dazu. rollen-umbau: nicht anfassen
                   const avatarGradient = isRoom
                     ? (entry.roomColor ?? "from-purple-600 to-purple-400")
-                    : "from-blue-600 to-blue-400";
+                    : "from-blue-600 to-blue-400"; /* rollen-umbau: nicht anfassen — Raum-/Kontakt-Farbe ist Inhalt */
                   // 343a: Eingehende Kontakt-Anfrage — eigener Marker, hat Vorrang
                   // vor der „Unbekannt"-Markierung.
                   const isRequest = entry.contactRequest === true;

@@ -52,25 +52,25 @@ export default function NativeUpdateRequiredScreen() {
       aria-modal="true"
       aria-labelledby="native-update-required-title"
       aria-describedby="native-update-required-desc"
-      className="fixed inset-0 z-[81] bg-gray-950 flex items-center justify-center safe-area"
+      className="fixed inset-0 z-[81] bg-background flex items-center justify-center safe-area"
     >
-      <div className="bg-gray-900 border border-emerald-500/40 rounded-2xl p-6 w-full max-w-md shadow-2xl text-center">
+      <div className="bg-background border border-accent/30 rounded-2xl p-6 w-full max-w-md shadow-2xl text-center">
         {/* Text-first (Support #78): Titel + Erklärung ganz oben, damit sie ohne
             Ablenkung durch Icon lesbar sind. Icon und Knopf folgen darunter. */}
-        <h2 id="native-update-required-title" className="text-xl font-bold text-white mb-3">
+        <h2 id="native-update-required-title" className="text-xl font-bold text-fg mb-3">
           {t("version.nativeUpdateRequiredTitle")}
         </h2>
         <p
           id="native-update-required-desc"
-          className="text-base text-gray-200 mb-2 leading-relaxed"
+          className="text-base text-fg-muted mb-2 leading-relaxed"
         >
           {t("version.nativeUpdateRequiredDesc")}
         </p>
         {versionInfo && (
-          <p className="text-xs text-gray-400 mb-5 leading-relaxed">{versionInfo}</p>
+          <p className="text-xs text-fg-muted mb-5 leading-relaxed">{versionInfo}</p>
         )}
         <div
-          className="mx-auto mb-5 w-fit bg-emerald-500/20 p-3 rounded-full text-emerald-300"
+          className="mx-auto mb-5 w-fit bg-accent-soft p-3 rounded-full text-accent"
           aria-hidden="true"
         >
           <Download size={32} />
@@ -80,7 +80,7 @@ export default function NativeUpdateRequiredScreen() {
           disabled={opening}
           autoFocus
           aria-label={t("version.nativeUpdateOpenAria")}
-          className="w-full min-h-[44px] bg-emerald-600 hover:bg-emerald-500 focus-visible:ring-2 focus-visible:ring-emerald-300 focus-visible:outline-none disabled:opacity-60 text-white font-medium py-3 rounded-xl flex items-center justify-center gap-2"
+          className="w-full min-h-[44px] bg-accent hover:bg-accent focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none disabled:opacity-60 text-accent-fg font-medium py-3 rounded-xl flex items-center justify-center gap-2"
         >
           <ExternalLink size={16} aria-hidden="true" />
           {opening ? t("version.nativeUpdateOpening") : t("version.nativeUpdateOpen")}

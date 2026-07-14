@@ -267,7 +267,7 @@ function FilterChip({ label, active, onClick }: { label: string; active: boolean
       type="button"
       className={`flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-medium transition-colors ${
         active
-          ? "bg-accent text-accent-fg shadow-sm shadow-blue-500/25"
+          ? "bg-accent text-accent-fg shadow-sm shadow-accent/30"
           : "bg-surface text-fg-muted hover:bg-surface-2 border border-line"
       }`}
     >

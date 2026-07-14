@@ -78,14 +78,14 @@ export default function SupportTicketsTab({
       : t("help.ticketsStatusWaiting");
   };
   const statusTone = (ticket: SupportTicket): string => {
-    if (ticket.state === "closed") return "bg-gray-700/60 text-gray-300";
+    if (ticket.state === "closed") return "bg-surface-2 text-fg-muted";
     return ticket.messages.some((m) => m.from === "team")
-      ? "bg-blue-500/20 text-blue-300"
-      : "bg-amber-500/20 text-amber-300";
+      ? "bg-accent-soft text-accent"
+      : "bg-warning-soft text-warning";
   };
 
   return (
-    <div className="flex flex-col h-full w-full bg-gray-900 text-white font-sans">
+    <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
       <AppHeader
         title={t("help.myTickets")}
         onBack={onBack}
@@ -97,15 +97,15 @@ export default function SupportTicketsTab({
 
       <div className="flex-1 overflow-y-auto p-4">
         <div className="space-y-4 max-w-lg mx-auto">
-          <p className="text-xs text-gray-500 leading-relaxed px-1">{t("help.ticketsHint")}</p>
+          <p className="text-xs text-fg-muted leading-relaxed px-1">{t("help.ticketsHint")}</p>
 
           {tickets.length === 0 ? (
             <div className="text-center py-12">
-              <div className="w-14 h-14 rounded-full bg-gray-800 flex items-center justify-center mx-auto mb-3">
-                <Inbox size={24} className="text-gray-500" aria-hidden="true" />
+              <div className="w-14 h-14 rounded-full bg-surface flex items-center justify-center mx-auto mb-3">
+                <Inbox size={24} className="text-fg-muted" aria-hidden="true" />
               </div>
               <h3 className="text-sm font-bold mb-1">{t("help.ticketsEmptyHeading")}</h3>
-              <p className="text-xs text-gray-500 leading-relaxed max-w-xs mx-auto">{t("help.ticketsEmptyDesc")}</p>
+              <p className="text-xs text-fg-muted leading-relaxed max-w-xs mx-auto">{t("help.ticketsEmptyDesc")}</p>
             </div>
           ) : (
             <SettingsCard padding="none">
@@ -118,16 +118,16 @@ export default function SupportTicketsTab({
                   return (
                     <li
                       key={ticket.issueNumber}
-                      className="flex items-stretch border-b border-gray-700/50 last:border-0"
+                      className="flex items-stretch border-b border-line last:border-0"
                     >
                       <button
                         onClick={() => onOpenTicket(ticket.issueNumber)}
-                        className="flex-1 min-w-0 flex items-center gap-3 p-4 text-start hover:bg-gray-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
+                        className="flex-1 min-w-0 flex items-center gap-3 p-4 text-start hover:bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
                         aria-label={t("help.ticketsOpenAria", { number: ticket.issueNumber })}
                       >
                         {unread && (
                           <span
-                            className="w-2.5 h-2.5 rounded-full bg-blue-400 shrink-0"
+                            className="w-2.5 h-2.5 rounded-full bg-accent shrink-0"
                             role="img"
                             aria-label={t("help.ticketsUnread")}
                           />
@@ -142,16 +142,16 @@ export default function SupportTicketsTab({
                             </span>
                           </div>
                           {(reply || subject) && (
-                            <p className="text-xs text-gray-400 mt-0.5 truncate">
+                            <p className="text-xs text-fg-muted mt-0.5 truncate">
                               {reply ? `${t("help.ticketsLastReplyPrefix")} ${preview}` : preview}
                             </p>
                           )}
                         </div>
-                        <ChevronRight size={20} className="text-gray-500 rtl-mirror shrink-0" aria-hidden="true" />
+                        <ChevronRight size={20} className="text-fg-muted rtl-mirror shrink-0" aria-hidden="true" />
                       </button>
                       <button
                         onClick={() => handleRemove(ticket.issueNumber)}
-                        className="w-12 shrink-0 flex items-center justify-center text-gray-500 hover:text-red-400 hover:bg-gray-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-red-500"
+                        className="w-12 shrink-0 flex items-center justify-center text-fg-muted hover:text-danger hover:bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-danger"
                         aria-label={t("help.ticketsRemoveAria", { number: ticket.issueNumber })}
                       >
                         <Trash2 size={18} aria-hidden="true" />

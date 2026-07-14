@@ -2903,7 +2903,7 @@ function MomentTile({ moment, onOpen, likesBlocked }: { moment: Moment; onOpen: 
       ) : moment.video ? (
         <span className="relative aspect-video bg-surface flex items-center justify-center">
           <span aria-hidden="true" className="w-10 h-10 rounded-full bg-black/50 flex items-center justify-center">
-            <Play size={18} className="text-white ms-0.5" />
+            <Play size={18} className="text-fg ms-0.5" />
           </span>
         </span>
       ) : (
@@ -3036,7 +3036,7 @@ function MomentComposeSheet({
               type="button"
               onClick={() => { setPhoto(undefined); setVideo(undefined); }}
               aria-label={t("kreis.composeRemovePhoto")}
-              className="absolute top-2 end-2 w-11 h-11 flex items-center justify-center rounded-full bg-black/60 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              className="absolute top-2 end-2 w-11 h-11 flex items-center justify-center rounded-full bg-black/60 text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               <Plus size={18} className="rotate-45" aria-hidden="true" />
             </button>

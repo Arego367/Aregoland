@@ -460,7 +460,7 @@ function SpaceEventFormFields({ form, onChange }: SpaceEventFormFieldsProps) {
         role="switch"
         aria-checked={form.public}
         onClick={() => onChange({ ...form, public: !form.public })}
-        className={`w-full min-h-[44px] flex items-center justify-between p-2.5 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${form.public ? "bg-accent-soft text-accent ring-1 ring-accent/50" : "bg-background text-fg-muted hover:bg-surface"}`}
+        className={`w-full min-h-[44px] flex items-center justify-between p-2.5 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${form.public ? "bg-accent-soft text-accent ring-1 ring-accent/50" : "bg-background text-fg-muted hover:bg-surface"}`}
       >
         <span className="text-xs font-medium">{t('spaces.publicToggle')}</span>
         <ToggleTrack checked={form.public} />

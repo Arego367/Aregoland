@@ -109,16 +109,16 @@ export default function IncomingCallBanner({ incomingCall, onAccept, onReject, o
           animate={{ y: 0, opacity: 1 }}
           exit={{ y: -100, opacity: 0 }}
           role="alert"
-          className="fixed top-0 inset-x-0 z-[200] px-4 pb-4 pt-[calc(1rem_+_env(safe-area-inset-top))] bg-gray-900/95 backdrop-blur-xl border-b border-gray-700 shadow-2xl"
+          className="fixed top-0 inset-x-0 z-[200] px-4 pb-4 pt-[calc(1rem_+_env(safe-area-inset-top))] bg-background backdrop-blur-xl border-b border-line shadow-2xl"
         >
           <div className="max-w-lg mx-auto">
             <div className="flex items-center gap-4">
               {/* Icon mit visuellem Puls (Seh-/Hör-Alternative) — bei reduzierter Bewegung statisch. */}
-              <div className="relative p-3 rounded-full bg-blue-600/20 text-blue-400">
+              <div className="relative p-3 rounded-full bg-accent-soft text-accent">
                 {!reduceMotion && (
                   <motion.span
                     aria-hidden="true"
-                    className="absolute inset-0 rounded-full bg-blue-500/40"
+                    className="absolute inset-0 rounded-full bg-accent-soft"
                     initial={{ opacity: 0.6, scale: 1 }}
                     animate={{ opacity: 0, scale: 1.9 }}
                     transition={{ duration: 1.4, repeat: Infinity, ease: 'easeOut' }}
@@ -129,8 +129,8 @@ export default function IncomingCallBanner({ incomingCall, onAccept, onReject, o
                 </span>
               </div>
               <div className="flex-1 min-w-0">
-                <p className="text-white font-bold truncate">{incomingCall.chatName}</p>
-                <p className="text-gray-300 text-sm">
+                <p className="text-fg font-bold truncate">{incomingCall.chatName}</p>
+                <p className="text-fg-muted text-sm">
                   {connecting
                     ? i18n.t('call.connecting', { defaultValue: 'Verbindung wird hergestellt …' })
                     : incomingCall.callType === 'video' ? 'Eingehender Videoanruf …' : 'Eingehender Anruf …'}
@@ -175,7 +175,7 @@ export default function IncomingCallBanner({ incomingCall, onAccept, onReject, o
                         ? i18n.t('call.acceptVideo', { defaultValue: 'Videoanruf annehmen' })
                         : i18n.t('common.accept', { defaultValue: 'Annehmen' })
                     }
-                    className="bg-green-600 hover:bg-green-500 active:bg-green-700 focus-visible:ring-green-500 shadow-lg"
+                    className="bg-accent hover:bg-accent active:bg-accent focus-visible:ring-accent shadow-lg"
                   >
                     {incomingCall.callType === 'video'
                       ? <Video size={20} aria-hidden="true" />
@@ -199,9 +199,9 @@ export default function IncomingCallBanner({ incomingCall, onAccept, onReject, o
                       <button
                         key={tpl.id}
                         onClick={() => { setShowTemplates(false); onRejectWithMessage(tpl.text); }}
-                        className="w-full min-h-[44px] flex items-center gap-2 px-4 py-2.5 rounded-xl text-left text-sm font-medium text-white bg-gray-800 hover:bg-gray-700 active:bg-gray-700 border border-gray-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                        className="w-full min-h-[44px] flex items-center gap-2 px-4 py-2.5 rounded-xl text-left text-sm font-medium text-fg bg-surface hover:bg-surface-2 active:bg-surface-2 border border-line focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                       >
-                        <MessageSquare size={16} aria-hidden="true" className="shrink-0 text-gray-400" />
+                        <MessageSquare size={16} aria-hidden="true" className="shrink-0 text-fg-muted" />
                         <span className="truncate">{tpl.text}</span>
                       </button>
                     ))}

@@ -67,24 +67,24 @@ export function ContactRequestDialog({
         <div className="space-y-5">
           <div className="flex flex-col items-center text-center space-y-3">
             <div className="w-20 h-20 rounded-full overflow-hidden bg-icon-blue-solid text-white flex items-center justify-center">
-              <span className="text-2xl font-bold text-white select-none" aria-hidden="true">
+              <span className="text-2xl font-bold text-fg select-none" aria-hidden="true">
                 {getInitials(name)}
               </span>
             </div>
             <div>
-              <AlertDialogTitle className="text-xl font-bold text-white">
+              <AlertDialogTitle className="text-xl font-bold text-fg">
                 {name}
               </AlertDialogTitle>
-              <p className="text-sm text-gray-400 font-mono mt-1 break-all">{request.alId ?? t('profile.idPending')}</p>
+              <p className="text-sm text-fg-muted font-mono mt-1 break-all">{request.alId ?? t('profile.idPending')}</p>
             </div>
-            <AlertDialogDescription className="text-sm text-gray-300 leading-relaxed">
+            <AlertDialogDescription className="text-sm text-fg-muted leading-relaxed">
               {t('contactRequest.body', { name })}
             </AlertDialogDescription>
           </div>
 
-          <div className="flex items-start gap-2 bg-blue-500/10 border border-blue-500/20 rounded-xl p-3">
-            <ShieldCheck size={15} className="text-blue-400 shrink-0 mt-0.5" aria-hidden="true" />
-            <p className="text-xs text-blue-200/80 leading-relaxed">{t('contactRequest.hint')}</p>
+          <div className="flex items-start gap-2 bg-accent-soft border border-accent/30 rounded-xl p-3">
+            <ShieldCheck size={15} className="text-accent shrink-0 mt-0.5" aria-hidden="true" />
+            <p className="text-xs text-accent leading-relaxed">{t('contactRequest.hint')}</p>
           </div>
 
           <div className="space-y-2">
@@ -101,7 +101,7 @@ export function ContactRequestDialog({
               {t('contactRequest.reject')}
             </Button>
             <Button variant="ghost" block onClick={() => { if (!busy) onBlock(request); }} disabled={busy}
-              className="text-red-300 hover:text-red-200 hover:bg-red-500/10">
+              className="text-danger hover:text-danger hover:bg-danger-soft">
               <Ban size={18} aria-hidden="true" />
               {t('contactRequest.block')}
             </Button>

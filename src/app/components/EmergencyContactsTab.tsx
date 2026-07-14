@@ -18,7 +18,7 @@ export default function EmergencyContactsTab({ onBack, onOpenProfile, onOpenQRCo
   const { t } = useTranslation();
 
   return (
-    <div className="flex flex-col h-full w-full bg-gray-900 text-white font-sans">
+    <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
       <AppHeader
         title={t("help.emergency")}
         onBack={onBack}
@@ -30,14 +30,14 @@ export default function EmergencyContactsTab({ onBack, onOpenProfile, onOpenQRCo
 
       <div className="flex-1 overflow-y-auto p-4 pb-20">
         <div className="max-w-lg mx-auto space-y-6">
-          <p className="text-sm text-gray-400">
+          <p className="text-sm text-fg-muted">
             {t("help.emergencyIntro")}
           </p>
 
           {/* Country is fixed to DE today; at Live-Gang pass the user's region here. */}
           {getEmergencyCategories().map((cat) => (
             <section key={cat.id} className="space-y-3">
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-gray-500 px-1">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-fg-muted px-1">
                 {cat.title}
               </h2>
               <div className="space-y-3">
@@ -62,9 +62,9 @@ function ContactCard({ contact }: { contact: EmergencyContact }) {
     <SettingsCard className="space-y-3">
       <div className="space-y-1">
         <h3 className="font-semibold text-base">{contact.name}</h3>
-        <p className="text-sm text-gray-300 leading-relaxed">{contact.description}</p>
+        <p className="text-sm text-fg-muted leading-relaxed">{contact.description}</p>
         {contact.hours && (
-          <div className="flex items-center gap-1.5 text-xs text-gray-400 pt-1">
+          <div className="flex items-center gap-1.5 text-xs text-fg-muted pt-1">
             <Clock size={12} className="shrink-0" aria-hidden="true" />
             <span>{contact.hours}</span>
           </div>
@@ -75,7 +75,7 @@ function ContactCard({ contact }: { contact: EmergencyContact }) {
         <a
           href={telHref(contact.phone)}
           aria-label={t("help.emergencyCallAria", { name: contact.name, number: contact.phone })}
-          className="flex items-center justify-center gap-2 w-full bg-red-500/90 hover:bg-red-500 active:bg-red-600 text-white font-semibold py-3 px-4 rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+          className="flex items-center justify-center gap-2 w-full bg-danger hover:bg-danger active:bg-danger text-danger-fg font-semibold py-3 px-4 rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           <Phone size={18} className="shrink-0" aria-hidden="true" />
           <span>{contact.phone}</span>
@@ -89,7 +89,7 @@ function ContactCard({ contact }: { contact: EmergencyContact }) {
               key={p}
               href={telHref(p)}
               aria-label={t("help.emergencyCallAria", { name: contact.name, number: p })}
-              className="flex items-center gap-1.5 bg-gray-700/60 hover:bg-gray-700 active:bg-gray-600 text-gray-100 text-sm py-2 px-3 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              className="flex items-center gap-1.5 bg-surface-2 hover:bg-surface-2 active:bg-surface-2 text-fg text-sm py-2 px-3 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               <Phone size={14} className="shrink-0" aria-hidden="true" />
               <span>{p}</span>
@@ -106,7 +106,7 @@ function ContactCard({ contact }: { contact: EmergencyContact }) {
               target="_blank"
               rel="noopener noreferrer"
               aria-label={t("help.emergencyChatAria", { name: contact.name })}
-              className="flex items-center gap-1.5 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 text-sm py-2 px-3 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              className="flex items-center gap-1.5 bg-accent-soft hover:bg-accent-soft text-accent text-sm py-2 px-3 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               <MessageSquare size={14} className="shrink-0" aria-hidden="true" />
               <span>{t("help.emergencyLinkChat")}</span>
@@ -118,7 +118,7 @@ function ContactCard({ contact }: { contact: EmergencyContact }) {
               target="_blank"
               rel="noopener noreferrer"
               aria-label={t("help.emergencyWebsiteAria", { name: contact.name })}
-              className="flex items-center gap-1.5 bg-blue-500/20 hover:bg-blue-500/30 text-blue-300 text-sm py-2 px-3 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              className="flex items-center gap-1.5 bg-accent-soft hover:bg-accent-soft text-accent text-sm py-2 px-3 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               <Globe size={14} className="shrink-0" aria-hidden="true" />
               <span>{t("help.emergencyLinkWebsite")}</span>
@@ -128,7 +128,7 @@ function ContactCard({ contact }: { contact: EmergencyContact }) {
             <a
               href={contact.mailUrl.startsWith("mailto:") ? contact.mailUrl : `mailto:${contact.mailUrl}`}
               aria-label={t("help.emergencyMailAria", { name: contact.name })}
-              className="flex items-center gap-1.5 bg-purple-500/20 hover:bg-purple-500/30 text-purple-300 text-sm py-2 px-3 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              className="flex items-center gap-1.5 bg-icon-violet-soft hover:bg-icon-violet-soft text-icon-violet text-sm py-2 px-3 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               <Mail size={14} className="shrink-0" aria-hidden="true" />
               <span>{t("help.emergencyLinkMail")}</span>

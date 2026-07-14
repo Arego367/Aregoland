@@ -49,7 +49,7 @@ function statusToneClass(status: SlotRequestStatus): string {
     case "pending":
       return "bg-warning-soft text-warning border-warning/30";
     case "accepted":
-      return "bg-accent-soft text-accent border-emerald-500/30";
+      return "bg-accent-soft text-accent border-accent/30";
     case "declined":
       return "bg-danger-soft text-danger border-danger/30";
     case "countered":
@@ -92,7 +92,7 @@ function SlotList({
             key={i}
             className={`flex items-center gap-2 text-xs rounded-lg px-2.5 py-1.5 border ${
               isResolved
-                ? "bg-accent-soft border-emerald-500/30 text-accent"
+                ? "bg-accent-soft border-accent/30 text-accent"
                 : "bg-surface border-line text-fg-muted"
             }`}
           >
@@ -325,7 +325,7 @@ function IncomingDetails({
             <Button
               size="sm"
               onClick={onCounter}
-              className="flex-1 min-w-[140px] bg-warning-soft hover:bg-amber-600/30 text-warning border border-amber-700/50 focus-visible:ring-amber-500 font-bold text-xs"
+              className="flex-1 min-w-[140px] bg-warning-soft hover:bg-warning-soft text-warning border border-warning/30 focus-visible:ring-warning font-bold text-xs"
             >
               <ArrowRight className="rtl-mirror" size={14} /> {t("calendar.slotRequestManager.counter")}
             </Button>
@@ -407,7 +407,7 @@ function OutgoingDetails({
               <Button
                 size="sm"
                 onClick={onCounter}
-                className="flex-1 min-w-[140px] bg-warning-soft hover:bg-amber-600/30 text-warning border border-amber-700/50 focus-visible:ring-amber-500 font-bold text-xs"
+                className="flex-1 min-w-[140px] bg-warning-soft hover:bg-warning-soft text-warning border border-warning/30 focus-visible:ring-warning font-bold text-xs"
               >
                 <ArrowRight className="rtl-mirror" size={14} /> {t("calendar.slotRequestManager.counter")}
               </Button>

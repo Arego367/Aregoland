@@ -66,12 +66,12 @@ function loadLayersLocal(): CalendarLayer[] {
 
 // Farb-Palette für den Layer-Color-Override-Picker — Spiegel zu CalendarScreen.
 const LAYER_COLORS = [
-  { id: "blue", bg: "bg-blue-600", ring: "ring-blue-500" },
-  { id: "purple", bg: "bg-purple-600", ring: "ring-purple-500" },
-  { id: "pink", bg: "bg-pink-600", ring: "ring-pink-500" },
-  { id: "green", bg: "bg-green-600", ring: "ring-green-500" },
-  { id: "orange", bg: "bg-orange-600", ring: "ring-orange-500" },
-  { id: "teal", bg: "bg-teal-600", ring: "ring-teal-500" },
+  { id: "blue", bg: "bg-accent", ring: "ring-accent" },
+  { id: "purple", bg: "bg-icon-violet-solid", ring: "ring-icon-violet" },
+  { id: "pink", bg: "bg-icon-pink-solid", ring: "ring-icon-pink" },
+  { id: "green", bg: "bg-accent", ring: "ring-accent" },
+  { id: "orange", bg: "bg-warning", ring: "ring-warning" },
+  { id: "teal", bg: "bg-icon-teal-solid", ring: "ring-icon-teal" },
 ];
 
 // Spiegel zu mapSpaceColor in CalendarScreen — Raum-Farbnamen → Tailwind-IDs;

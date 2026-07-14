@@ -603,7 +603,7 @@ export default function OnboardingScreen({ onComplete }: Props) {
                       />
                     ) : (
                       <div className="bg-white p-6 rounded-3xl shadow-xl w-full max-w-[260px] aspect-square flex items-center justify-center">
-                        <Loader2 size={24} className="animate-spin text-gray-400" aria-hidden="true" />
+                        <Loader2 size={24} className="animate-spin text-fg-muted" aria-hidden="true" />
                       </div>
                     )}
                   </div>
@@ -621,17 +621,17 @@ export default function OnboardingScreen({ onComplete }: Props) {
       {/* ── Datenschutzerklärung als Vollbild-Overlay (dunkel wie im Info-Bereich) ── */}
       {showPolicy && (
         <div
-          className="fixed inset-0 z-[60] bg-gray-900 text-white overflow-y-auto safe-edges"
+          className="fixed inset-0 z-[60] bg-background text-fg overflow-y-auto safe-edges"
           role="dialog"
           aria-modal="true"
           aria-label={t("onboarding.policyTitle")}
         >
-          <div className="sticky top-0 z-10 bg-gray-900/95 backdrop-blur border-b border-gray-700/50 flex items-center gap-3 px-4 py-3">
+          <div className="sticky top-0 z-10 bg-background backdrop-blur border-b border-line flex items-center gap-3 px-4 py-3">
             <button
               type="button"
               onClick={() => setShowPolicy(false)}
               aria-label={t("common.back")}
-              className="p-2 rounded-full bg-black/40 text-white min-w-[44px] min-h-[44px] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              className="p-2 rounded-full bg-fg/20 text-fg min-w-[44px] min-h-[44px] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               <ArrowLeft size={20} className="rtl-mirror" aria-hidden="true" />
             </button>

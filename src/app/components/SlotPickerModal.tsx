@@ -112,12 +112,12 @@ function effectiveBlockType(b: TimeBlock): string {
 // einen neutralen grauen Ton (die Verfügbarkeits-Ampel trägt die eigentliche Info).
 function blockColor(type: string): { bg: string; ring: string; label: string } {
   switch (type) {
-    case "fixed_meeting": return { bg: "bg-danger-soft", ring: "ring-rose-500/40", label: "fixed_meeting" };
-    case "sport_hobby":   return { bg: "bg-warning-soft", ring: "ring-orange-500/40", label: "sport_hobby" };
+    case "fixed_meeting": return { bg: "bg-danger-soft", ring: "ring-danger/50", label: "fixed_meeting" };
+    case "sport_hobby":   return { bg: "bg-warning-soft", ring: "ring-warning/50", label: "sport_hobby" };
     case "available":     return { bg: "bg-accent-soft", ring: "ring-accent/50", label: "available" };
-    case "work":          return { bg: "bg-accent-soft", ring: "ring-blue-500/40", label: "work" };
-    case "interruptible": return { bg: "bg-warning-soft", ring: "ring-amber-500/40", label: "interruptible" };
-    default:              return { bg: "bg-gray-600/20", ring: "ring-gray-500/30", label: type };
+    case "work":          return { bg: "bg-accent-soft", ring: "ring-accent/50", label: "work" };
+    case "interruptible": return { bg: "bg-warning-soft", ring: "ring-warning/50", label: "interruptible" };
+    default:              return { bg: "bg-surface-2", ring: "ring-line", label: type };
   }
 }
 
@@ -280,9 +280,9 @@ export default function SlotPickerModal({
                 {candidates.map((cand, i) => {
                   const ev = evaluations[i];
                   const tone =
-                    ev.state === "available" ? { dot: "bg-emerald-400", label: t("calendar.slotPicker.stateAvailable") } :
+                    ev.state === "available" ? { dot: "bg-accent", label: t("calendar.slotPicker.stateAvailable") } :
                     ev.state === "context" ? { dot: "bg-warning", label: t("calendar.slotPicker.stateContext") } :
-                    { dot: "bg-rose-400", label: t("calendar.slotPicker.stateBusy") };
+                    { dot: "bg-danger", label: t("calendar.slotPicker.stateBusy") };
                   const blockClass = ev.block ? blockColor(effectiveBlockType(ev.block)) : null;
                   return (
                     <div key={i} className={`relative rounded-xl border border-line overflow-hidden ${blockClass?.bg ?? "bg-surface"}`}>
@@ -372,7 +372,7 @@ export default function SlotPickerModal({
                 {allowCounter && (
                   <Button
                     onClick={() => setCounterMode(true)}
-                    className="flex-1 bg-amber-600/15 hover:bg-amber-600/25 text-warning border border-amber-700/50 focus-visible:ring-amber-500"
+                    className="flex-1 bg-warning-soft hover:bg-warning-soft text-warning border border-warning/30 focus-visible:ring-warning"
                   >
                     <ArrowRight className="rtl-mirror" size={16} /> {t("calendar.slotPicker.counter")}
                   </Button>
@@ -390,7 +390,7 @@ export default function SlotPickerModal({
                 <Button
                   onClick={handleCounter}
                   disabled={!counterDate || !counterStart || !counterEnd || counterStart >= counterEnd}
-                  className="flex-1 bg-warning hover:bg-warning focus-visible:ring-amber-500"
+                  className="flex-1 bg-warning hover:bg-warning focus-visible:ring-warning"
                 >
                   <ArrowRight className="rtl-mirror" size={16} /> {t("calendar.slotPicker.sendCounter")}
                 </Button>

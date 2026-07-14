@@ -102,15 +102,15 @@ export default function CalendarPrioritiesModal({ layers, subscriptions, onClose
   return (
     <CenteredDialog open onClose={onClose} padding="none">
       <DialogTitle className="sr-only">{t("calendar.priorities.title")}</DialogTitle>
-      <div className="sticky top-0 bg-gray-900/95 backdrop-blur border-b border-gray-800 p-4 flex items-center justify-between">
-        <h2 className="text-base font-bold text-white">{t("calendar.priorities.title")}</h2>
-        <button onClick={onClose} aria-label={t("common.close")} className="p-1.5 rounded-full text-gray-400 hover:text-white hover:bg-white/10">
+      <div className="sticky top-0 bg-background backdrop-blur border-b border-line p-4 flex items-center justify-between">
+        <h2 className="text-base font-bold text-fg">{t("calendar.priorities.title")}</h2>
+        <button onClick={onClose} aria-label={t("common.close")} className="p-1.5 rounded-full text-fg-muted hover:text-fg hover:bg-fg/10">
           <X size={18} aria-hidden="true" />
         </button>
       </div>
 
       <div className="p-4">
-        <p className="text-xs text-gray-400 leading-relaxed mb-4">{t("calendar.priorities.hint")}</p>
+        <p className="text-xs text-fg-muted leading-relaxed mb-4">{t("calendar.priorities.hint")}</p>
         <CalendarPrioritiesList layers={layers} subscriptions={subscriptions} />
       </div>
     </CenteredDialog>
@@ -128,19 +128,19 @@ function PriorityItem({ row, index }: { row: PriorityRow; index: number }) {
     <div
       ref={setNodeRef}
       style={style}
-      className="flex items-center gap-3 bg-gray-800 rounded-xl p-3 border border-gray-700"
+      className="flex items-center gap-3 bg-surface rounded-xl p-3 border border-line"
     >
-      <button {...attributes} {...listeners} aria-label="Zum Sortieren ziehen" className="text-gray-500 hover:text-gray-300 cursor-grab active:cursor-grabbing touch-none">
+      <button {...attributes} {...listeners} aria-label="Zum Sortieren ziehen" className="text-fg-muted hover:text-fg-muted cursor-grab active:cursor-grabbing touch-none">
         <GripVertical size={18} aria-hidden="true" />
       </button>
-      <span className="text-xs font-mono bg-gray-900/50 text-gray-400 rounded px-1.5 py-0.5 w-6 text-center">{index + 1}</span>
+      <span className="text-xs font-mono bg-background text-fg-muted rounded px-1.5 py-0.5 w-6 text-center">{index + 1}</span>
       {row.color && (
         <span
           className="w-3 h-3 rounded-full shrink-0"
           style={row.color.startsWith("#") ? { backgroundColor: row.color } : undefined}
         />
       )}
-      <span className="text-sm text-white font-medium flex-1 truncate">{row.label}</span>
+      <span className="text-sm text-fg font-medium flex-1 truncate">{row.label}</span>
     </div>
   );
 }

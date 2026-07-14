@@ -197,9 +197,9 @@ export default function MiniChat({
   // 1167b: Read-Only-Hinweis bei ≥ 2 weiteren Mitgliedern.
   if (multiMemberReadOnly) {
     return (
-      <div className="border-t border-gray-700/60 bg-gray-900/40 px-4 py-3">
-        <div className="flex items-start gap-2 text-xs text-gray-400">
-          <UsersRound size={14} className="text-gray-500 shrink-0 mt-0.5" aria-hidden="true" />
+      <div className="border-t border-line bg-background px-4 py-3">
+        <div className="flex items-start gap-2 text-xs text-fg-muted">
+          <UsersRound size={14} className="text-fg-muted shrink-0 mt-0.5" aria-hidden="true" />
           <span className="flex-1">{t("day.miniChatGroupPending")}</span>
         </div>
       </div>
@@ -225,15 +225,15 @@ export default function MiniChat({
   })();
 
   return (
-    <div className="border-t border-gray-700/60 bg-gray-900/30 px-3 py-2 space-y-1">
+    <div className="border-t border-line bg-background px-3 py-2 space-y-1">
       <div className="flex items-center gap-2 px-1">
-        <MessageSquare size={13} className="text-gray-400 shrink-0" aria-hidden="true" />
-        <span className="text-xs text-gray-400 flex-1">{headerLabel}</span>
+        <MessageSquare size={13} className="text-fg-muted shrink-0" aria-hidden="true" />
+        <span className="text-xs text-fg-muted flex-1">{headerLabel}</span>
         {count > 0 && onOpenChat && (
           <button
             type="button"
             onClick={() => onOpenChat()}
-            className="flex items-center gap-1 text-[11px] text-blue-400 hover:text-blue-300"
+            className="flex items-center gap-1 text-[11px] text-accent hover:text-accent"
           >
             <ExternalLink size={11} aria-hidden="true" />
             <span>{t("day.miniChatOpen")}</span>
@@ -242,7 +242,7 @@ export default function MiniChat({
       </div>
 
       {displayed.length === 0 ? (
-        <div className="px-1 py-1 text-[11px] text-gray-500 italic">
+        <div className="px-1 py-1 text-[11px] text-fg-muted italic">
           {t("day.miniChatEmpty")}
         </div>
       ) : (
@@ -255,23 +255,23 @@ export default function MiniChat({
                 key={m.id}
                 data-mini-chat-msg={m.id}
                 className={`flex items-start gap-2 px-1 py-1 rounded-md transition-colors ${
-                  isHighlighted ? "bg-cyan-900/40" : ""
+                  isHighlighted ? "bg-icon-cyan-soft" : ""
                 }`}
               >
                 <div
                   className={`w-5 h-5 rounded-full text-[9px] font-bold flex items-center justify-center shrink-0 ${
                     m.isMe
-                      ? "bg-blue-700 text-white"
-                      : "bg-gray-700 text-gray-200"
+                      ? "bg-accent text-accent-fg"
+                      : "bg-surface-2 text-fg-muted"
                   }`}
                   title={m.authorName}
                 >
                   {initial}
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="text-[12px] text-gray-200 truncate">{m.text}</p>
+                  <p className="text-[12px] text-fg-muted truncate">{m.text}</p>
                 </div>
-                <span className="text-[10px] text-gray-500 shrink-0">{m.timeLabel}</span>
+                <span className="text-[10px] text-fg-muted shrink-0">{m.timeLabel}</span>
               </div>
             );
           })}
@@ -292,7 +292,7 @@ export default function MiniChat({
           }}
           placeholder={t("day.miniChatPlaceholder")}
           aria-label={t("day.miniChatPlaceholder")}
-          className="flex-1 bg-gray-800 border border-gray-700 rounded-md px-2 py-1 text-[12px] text-white placeholder:text-gray-500 outline-none focus:border-blue-500"
+          className="flex-1 bg-surface border border-line rounded-md px-2 py-1 text-[12px] text-fg placeholder:text-fg-muted outline-none focus:border-accent"
         />
         <Button
           onClick={handleSend}

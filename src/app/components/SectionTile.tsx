@@ -2,7 +2,7 @@ import type { LucideIcon } from "lucide-react";
 
 // Aufgabe 434d: Kanonische 40×40-Icon-Kachel für den `leading`-Slot der
 // CollapsibleSection (variant="card") und gleichartige Settings-Köpfe. Davor
-// baute jede Seite ihr eigenes `bg-icon-teal-solid text-white`-
+// baute jede Seite ihr eigenes `bg-gradient-to-br from-teal-600 to-cyan-500`-
 // Tile mit harten Tailwind-Gradienten — die kennen keinen Auto-Kontrast und
 // fallen aus dem Farb-System. Hier EIN Baustein: voll-deckende Kachel aus der
 // Icon-Palette (434b, gleiche OKLCH-Helligkeit pro Ton) mit weißem Glyph. Der
@@ -48,7 +48,8 @@ interface SectionTileProps {
 export default function SectionTile({ icon: Icon, tone, className }: SectionTileProps) {
   return (
     <div
-      className={`w-10 h-10 rounded-xl ${SOLID[tone]} flex items-center justify-center text-white ${className ?? ""}`}
+      /* rollen-umbau: nicht anfassen — die Palette-Kachel ist theme-fest, ihr Glyph bleibt weiss */
+      className={`w-10 h-10 rounded-xl ${SOLID[tone]} flex items-center justify-center text-white ${className ?? ""}`} /* rollen-umbau: nicht anfassen */
       aria-hidden="true"
     >
       <Icon size={20} />

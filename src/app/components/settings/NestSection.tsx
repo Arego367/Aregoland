@@ -291,7 +291,7 @@ function NestStorageDeviceCard({
             onChange={(e) => { setName(e.target.value); setSaved(false); }}
             placeholder={t("settings.nestSettingsNamePlaceholder")}
             aria-label={t("settings.nestSettingsNameLabel")}
-            className="w-full bg-surface-2 border border-line rounded-xl px-3 py-2.5 text-sm text-fg placeholder-fg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus:border-accent"
+            className="w-full bg-surface-2 border border-line rounded-xl px-3 py-2.5 text-sm text-fg placeholder-fg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus:border-accent"
           />
         </div>
 
@@ -313,7 +313,7 @@ function NestStorageDeviceCard({
             placeholder={t("settings.nestSettingsLimitPlaceholder")}
             aria-label={t("settings.nestSettingsLimitLabel")}
             aria-describedby={`nest-limit-hint-${endpoint.url}`}
-            className="w-full bg-surface-2 border border-line rounded-xl px-3 py-2.5 text-sm text-fg placeholder-fg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus:border-accent"
+            className="w-full bg-surface-2 border border-line rounded-xl px-3 py-2.5 text-sm text-fg placeholder-fg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus:border-accent"
           />
           <p id={`nest-limit-hint-${endpoint.url}`} className="text-xs text-fg-muted px-1">
             {t("settings.nestSettingsLimitHint")}
@@ -394,7 +394,7 @@ function NestStorageAddCard({ t, onAdd, existing }: {
               placeholder={t("settings.nestStoragePlaceholder")}
               aria-label={t("settings.nestStorageAddLabel")}
               aria-invalid={error ? true : undefined}
-              className="flex-1 min-w-0 bg-surface-2 border border-line rounded-xl px-3 py-2.5 text-sm text-fg placeholder-fg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus:border-accent"
+              className="flex-1 min-w-0 bg-surface-2 border border-line rounded-xl px-3 py-2.5 text-sm text-fg placeholder-fg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus:border-accent"
             />
             <Button
               variant="primary"

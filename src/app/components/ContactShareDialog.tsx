@@ -53,24 +53,24 @@ export function ContactShareDialog({ share, onClose, onRequest, onDismiss }: Con
         <div className="space-y-5">
           <div className="flex flex-col items-center text-center space-y-3">
             <div className="w-20 h-20 rounded-full overflow-hidden bg-icon-blue-solid text-white flex items-center justify-center">
-              <span className="text-2xl font-bold text-white select-none" aria-hidden="true">
+              <span className="text-2xl font-bold text-fg select-none" aria-hidden="true">
                 {getInitials(share.recommendedDisplayName)}
               </span>
             </div>
             <div>
-              <AlertDialogTitle className="text-xl font-bold text-white">
+              <AlertDialogTitle className="text-xl font-bold text-fg">
                 {share.recommendedDisplayName}
               </AlertDialogTitle>
-              <p className="text-sm text-gray-400 font-mono mt-1 break-all">{share.recommendedDeviceId}</p>
+              <p className="text-sm text-fg-muted font-mono mt-1 break-all">{share.recommendedDeviceId}</p>
             </div>
-            <AlertDialogDescription className="text-sm text-gray-300 leading-relaxed">
+            <AlertDialogDescription className="text-sm text-fg-muted leading-relaxed">
               {t('contactShare.body', { from: share.fromDisplayName, name: share.recommendedDisplayName })}
             </AlertDialogDescription>
           </div>
 
-          <div className="flex items-start gap-2 bg-sky-500/10 border border-sky-500/20 rounded-xl p-3">
-            <Share2 size={15} className="text-sky-400 shrink-0 mt-0.5" aria-hidden="true" />
-            <p className="text-xs text-sky-200/80 leading-relaxed">{t('contactShare.hint')}</p>
+          <div className="flex items-start gap-2 bg-icon-cyan-soft border border-icon-cyan/30 rounded-xl p-3">
+            <Share2 size={15} className="text-icon-cyan shrink-0 mt-0.5" aria-hidden="true" />
+            <p className="text-xs text-icon-cyan leading-relaxed">{t('contactShare.hint')}</p>
           </div>
 
           <div className="space-y-2">

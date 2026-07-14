@@ -52,10 +52,10 @@ export default function AddParticipantSheet({
       <div className="flex flex-col h-full">
         {/* Header */}
         <div className="flex items-center justify-between px-4 pt-2 pb-2">
-          <h3 className="text-white font-bold text-base">{t('call.addParticipant')}</h3>
+          <h3 className="text-fg font-bold text-base">{t('call.addParticipant')}</h3>
           <button
             onClick={onClose}
-            className="min-h-[44px] min-w-[44px] p-2 rounded-full text-gray-400 hover:bg-gray-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+            className="min-h-[44px] min-w-[44px] p-2 rounded-full text-fg-muted hover:bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             aria-label={t('common.close')}
           >
             <X size={20} aria-hidden="true" />
@@ -65,14 +65,14 @@ export default function AddParticipantSheet({
         {/* Suchfeld */}
         <div className="px-4 pb-3">
           <div className="relative">
-            <Search size={16} className="absolute start-3 top-1/2 -translate-y-1/2 text-gray-500" aria-hidden="true" />
+            <Search size={16} className="absolute start-3 top-1/2 -translate-y-1/2 text-fg-muted" aria-hidden="true" />
             <input
               type="text"
               value={search}
               onChange={e => setSearch(e.target.value)}
               placeholder={t('call.searchContacts')}
               aria-label={t('call.searchContacts')}
-              className="w-full ps-9 pe-3 py-2.5 bg-gray-800 border border-gray-700 rounded-xl text-sm text-white placeholder:text-gray-500 focus:outline-none focus:border-blue-500 transition-colors"
+              className="w-full ps-9 pe-3 py-2.5 bg-surface border border-line rounded-xl text-sm text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent transition-colors"
               autoFocus
             />
           </div>
@@ -81,7 +81,7 @@ export default function AddParticipantSheet({
         {/* Kontaktliste */}
         <div className="flex-1 overflow-y-auto px-2 pb-6">
           {filtered.length === 0 ? (
-            <p className="text-center text-gray-500 text-sm py-8">
+            <p className="text-center text-fg-muted text-sm py-8">
               {search.trim() ? t('call.noContactsFound') : t('call.noContacts')}
             </p>
           ) : (
@@ -92,17 +92,17 @@ export default function AddParticipantSheet({
                   onSelect(contact);
                   onClose();
                 }}
-                className="w-full min-h-[44px] flex items-center gap-3 px-3 py-3 rounded-xl hover:bg-gray-800 transition-colors text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                className="w-full min-h-[44px] flex items-center gap-3 px-3 py-3 rounded-xl hover:bg-surface transition-colors text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
                 {/* Avatar: Initialen */}
                 <div className="w-10 h-10 rounded-full bg-icon-blue-solid text-white flex items-center justify-center text-white font-bold text-sm shrink-0">
                   {contact.displayName.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()}
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="text-white text-sm font-medium truncate">{contact.displayName}</p>
-                  <p className="text-gray-500 text-xs truncate">{contact.deviceId.slice(0, 12)}...</p>
+                  <p className="text-fg text-sm font-medium truncate">{contact.displayName}</p>
+                  <p className="text-fg-muted text-xs truncate">{contact.deviceId.slice(0, 12)}...</p>
                 </div>
-                <UserPlus size={18} className="text-gray-500 shrink-0" aria-hidden="true" />
+                <UserPlus size={18} className="text-fg-muted shrink-0" aria-hidden="true" />
               </button>
             ))
           )}

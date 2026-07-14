@@ -7,7 +7,7 @@ interface EntityCardBaseProps {
   icon: ReactNode;
   /**
    * Tailwind-Gradient-Klassen-Paar (z.B. `"from-emerald-500 to-teal-500"`).
-   * Wenn nicht gesetzt, bekommt das Icon-Tile einen neutralen `bg-gray-700`-Hintergrund.
+   * Wenn nicht gesetzt, bekommt das Icon-Tile einen neutralen `bg-surface-2`-Hintergrund.
    */
   gradient?: string;
   /** Hauptzeile. */
@@ -69,7 +69,7 @@ export default function EntityCard({
   // Aufgabe 434c: Karten-Chrome auf Farb-Rollen. Das Gradient-Tile bleibt ein
   // freier Aufrufer-Prop (dekorativ); ohne Gradient ein neutrales Rollen-Tile.
   const tileBg = gradient
-    ? `bg-gradient-to-br ${gradient} text-white`
+    ? `bg-gradient-to-br ${gradient} text-fg`
     : "bg-surface-2 text-fg-muted";
 
   return (
@@ -92,7 +92,7 @@ export default function EntityCard({
       >
         <div
           className={cn(
-            "shrink-0 w-12 h-12 rounded-xl flex items-center justify-center shadow-md shadow-black/20",
+            "shrink-0 w-12 h-12 rounded-xl flex items-center justify-center shadow-md shadow-fg/20",
             tileBg,
           )}
           aria-hidden="true"

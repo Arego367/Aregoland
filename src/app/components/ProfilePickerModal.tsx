@@ -15,7 +15,7 @@ interface ProfilePickerModalProps {
  *
  * Container über AppDialog/CenteredDialog (Welle 4b, 1358) — vorher
  * eigenes Overlay mit `bg-black/80 backdrop-blur-md`, jetzt zentrale
- * Tokens (`bg-black/70 backdrop-blur-sm`, `bg-gray-900`, `rounded-2xl`).
+ * Tokens (`bg-black/70 backdrop-blur-sm`, `bg-background`, `rounded-2xl`).
  * Dismiss deaktiviert: Profil-Wahl ist Pflicht-Schritt.
  */
 export default function ProfilePickerModal({ profiles, activeId, onPick }: ProfilePickerModalProps) {
@@ -23,12 +23,12 @@ export default function ProfilePickerModal({ profiles, activeId, onPick }: Profi
   return (
     <CenteredDialog open onClose={() => {}} dismissable={false} size="md">
       <div className="flex items-center gap-3 mb-4">
-        <div className="bg-blue-500/20 p-2 rounded-lg text-blue-400">
+        <div className="bg-accent-soft p-2 rounded-lg text-accent">
           <Users size={22} aria-hidden="true" />
         </div>
-        <DialogTitle className="text-lg font-bold text-white">Profil wählen</DialogTitle>
+        <DialogTitle className="text-lg font-bold text-fg">Profil wählen</DialogTitle>
       </div>
-      <p className="text-sm text-gray-400 mb-4">
+      <p className="text-sm text-fg-muted mb-4">
         Du hast mehrere Profile auf diesem Gerät. Welches möchtest du diese Sitzung nutzen?
       </p>
       <div className="space-y-2">
@@ -38,21 +38,21 @@ export default function ProfilePickerModal({ profiles, activeId, onPick }: Profi
             <button
               key={p.id}
               onClick={() => onPick(p.id)}
-              className={`w-full text-start px-4 py-3 rounded-xl border transition-colors flex items-center gap-3 ${isActive ? "bg-blue-600/20 border-blue-500/40 text-white" : "bg-gray-800 border-gray-700 hover:bg-gray-700 text-white"}`}
+              className={`w-full text-start px-4 py-3 rounded-xl border transition-colors flex items-center gap-3 ${isActive ? "bg-accent-soft border-accent/30 text-fg" : "bg-surface border-line hover:bg-surface-2 text-fg"}`}
             >
-              <div className={`p-2 rounded-lg shrink-0 ${isActive ? "bg-blue-500/20 text-blue-400" : p.isHidden ? "bg-purple-500/20 text-purple-400" : "bg-gray-700/60 text-gray-300"}`}>
+              <div className={`p-2 rounded-lg shrink-0 ${isActive ? "bg-accent-soft text-accent" : p.isHidden ? "bg-icon-violet-soft text-icon-violet" : "bg-surface-2 text-fg-muted"}`}>
                 {p.isHidden ? <EyeOff size={18} aria-hidden="true" /> : <Users size={18} aria-hidden="true" />}
               </div>
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="font-medium">{p.name}</span>
                   {isActive && (
-                    <span className="inline-flex items-center gap-1 text-xs bg-blue-500/20 text-blue-300 px-2 py-0.5 rounded-full">
+                    <span className="inline-flex items-center gap-1 text-xs bg-accent-soft text-accent px-2 py-0.5 rounded-full">
                       <CheckCircle2 size={11} aria-hidden="true" /> Zuletzt aktiv
                     </span>
                   )}
                 </div>
-                <p className="text-xs text-gray-500 font-mono truncate mt-0.5">…{p.deviceId.slice(-12)}</p>
+                <p className="text-xs text-fg-muted font-mono truncate mt-0.5">…{p.deviceId.slice(-12)}</p>
               </div>
             </button>
           );

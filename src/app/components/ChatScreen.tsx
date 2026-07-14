@@ -2488,7 +2488,7 @@ export default function ChatScreen({
             <div className="absolute bottom-8 flex items-center justify-center">
               <button
                 onClick={capturePhoto}
-                className="w-16 h-16 rounded-full border-4 border-white bg-white/20 hover:bg-white/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                className="w-16 h-16 rounded-full border-4 border-white bg-fg/20 hover:bg-white/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
                 aria-label={t('chat.camera.capture')}
               />
             </div>

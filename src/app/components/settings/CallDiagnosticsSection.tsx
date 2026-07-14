@@ -142,7 +142,7 @@ export default function CallDiagnosticsSection({
           readOnly
           value={text}
           rows={12}
-          className="w-full rounded-lg border border-line bg-surface p-2 font-mono text-[11px] leading-snug text-fg whitespace-pre overflow-auto focus-visible:ring-2 focus-visible:ring-blue-500"
+          className="w-full rounded-lg border border-line bg-surface p-2 font-mono text-[11px] leading-snug text-fg whitespace-pre overflow-auto focus-visible:ring-2 focus-visible:ring-accent"
           aria-label={t("settings.callDiagnostics.logLabel")}
         />
 

@@ -336,7 +336,7 @@ export default function AppHeader({
                   {supportUnread && (
                     <span
                       // EAA: als Bild mit Namen für Screenreader; ans Zeilenende (ms-auto).
-                      className="ms-auto w-2.5 h-2.5 rounded-full bg-red-500 shrink-0"
+                      className="ms-auto w-2.5 h-2.5 rounded-full bg-danger shrink-0"
                       role="img"
                       aria-label={t("help.supportUnreadBadge")}
                     />
