@@ -106,7 +106,7 @@ export default function IcsImportModal({ onImport, onClose }: Props) {
       <div className="p-6 pt-2 overflow-y-auto max-h-[85vh]">
         <div className="flex items-center justify-between mb-4">
           <DialogTitle className="text-lg font-bold flex items-center gap-2">
-            <Upload size={20} className="text-blue-400" aria-hidden="true" />
+            <Upload size={20} className="text-accent" aria-hidden="true" />
             {t("calendar.icsImportTitle")}
           </DialogTitle>
           <Button variant="ghost" size="icon" onClick={onClose} aria-label={t("common.close")}>
@@ -116,7 +116,7 @@ export default function IcsImportModal({ onImport, onClose }: Props) {
 
         {!parsed && (
           <div className="space-y-3">
-            <p className="text-sm text-gray-400">{t("calendar.icsImportIntro")}</p>
+            <p className="text-sm text-fg-muted">{t("calendar.icsImportIntro")}</p>
 
             <button
               type="button"
@@ -128,15 +128,15 @@ export default function IcsImportModal({ onImport, onClose }: Props) {
               onDrop={onDrop}
               onClick={() => fileInputRef.current?.click()}
               aria-label={t("calendar.icsImportDrop")}
-              className={`w-full flex flex-col items-center justify-center gap-2 px-6 py-10 rounded-2xl border-2 border-dashed cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+              className={`w-full flex flex-col items-center justify-center gap-2 px-6 py-10 rounded-2xl border-2 border-dashed cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                 dragActive
-                  ? "border-blue-500 bg-blue-500/10"
-                  : "border-gray-700 hover:border-gray-600 bg-gray-800/40"
+                  ? "border-accent bg-accent-soft"
+                  : "border-line hover:border-line bg-surface"
               }`}
             >
-              <Upload size={32} className="text-gray-400" aria-hidden="true" />
-              <p className="text-sm font-medium text-gray-200">{t("calendar.icsImportDrop")}</p>
-              <p className="text-xs text-gray-500">{t("calendar.icsImportPickHint")}</p>
+              <Upload size={32} className="text-fg-muted" aria-hidden="true" />
+              <p className="text-sm font-medium text-fg-muted">{t("calendar.icsImportDrop")}</p>
+              <p className="text-xs text-fg-muted">{t("calendar.icsImportPickHint")}</p>
             </button>
             <input
               ref={fileInputRef}
@@ -146,15 +146,15 @@ export default function IcsImportModal({ onImport, onClose }: Props) {
               onChange={onFileChange}
             />
 
-            {error && <p className="text-sm text-red-400">{error}</p>}
+            {error && <p className="text-sm text-danger">{error}</p>}
           </div>
         )}
 
         {parsed && (
           <div className="space-y-3">
-            <div className="flex items-center gap-2 px-3 py-2 bg-gray-800/60 rounded-lg">
-              <FileText size={16} className="text-blue-400 shrink-0" aria-hidden="true" />
-              <span className="text-sm text-gray-200 truncate flex-1">{fileName}</span>
+            <div className="flex items-center gap-2 px-3 py-2 bg-surface rounded-lg">
+              <FileText size={16} className="text-accent shrink-0" aria-hidden="true" />
+              <span className="text-sm text-fg-muted truncate flex-1">{fileName}</span>
               <button
                 onClick={() => {
                   setParsed(null);
@@ -162,26 +162,26 @@ export default function IcsImportModal({ onImport, onClose }: Props) {
                   setFileName(null);
                   setError(null);
                 }}
-                className="text-xs text-blue-400 hover:text-blue-300 font-medium"
+                className="text-xs text-accent hover:text-accent font-medium"
               >
                 {t("calendar.icsImportPickOther")}
               </button>
             </div>
 
             <div className="flex items-center justify-between text-xs">
-              <span className="text-gray-400">
+              <span className="text-fg-muted">
                 {t("calendar.icsImportFound", { count: parsed.length })}
               </span>
               <div className="flex items-center gap-3">
                 <button
                   onClick={selectAll}
-                  className="text-blue-400 hover:text-blue-300 font-medium"
+                  className="text-accent hover:text-accent font-medium"
                 >
                   {t("calendar.icsImportSelectAll")}
                 </button>
                 <button
                   onClick={deselectAll}
-                  className="text-gray-400 hover:text-white font-medium"
+                  className="text-fg-muted hover:text-fg font-medium"
                 >
                   {t("calendar.icsImportDeselectAll")}
                 </button>
@@ -199,24 +199,24 @@ export default function IcsImportModal({ onImport, onClose }: Props) {
                     key={ev.id}
                     onClick={() => toggle(ev.id)}
                     className={`w-full flex items-center gap-3 p-3 rounded-xl transition-colors text-start ${
-                      selected ? "bg-blue-600/20 ring-1 ring-blue-500" : "bg-gray-800 hover:bg-gray-750"
+                      selected ? "bg-accent-soft ring-1 ring-accent" : "bg-surface hover:bg-surface-2"
                     }`}
                   >
                     <div
                       className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
-                        selected ? "border-blue-500 bg-blue-500" : "border-gray-600"
+                        selected ? "border-accent bg-accent" : "border-line"
                       }`}
                     >
-                      {selected && <Check size={12} className="text-white" aria-hidden="true" />}
+                      {selected && <Check size={12} className="text-fg" aria-hidden="true" />}
                     </div>
                     <div className="flex-1 min-w-0">
-                      <p className="text-sm font-semibold text-gray-100 truncate">{ev.title}</p>
-                      <p className="text-xs text-gray-400">
+                      <p className="text-sm font-semibold text-fg truncate">{ev.title}</p>
+                      <p className="text-xs text-fg-muted">
                         {dateLabel} · {timeLabel}
                         {ev.rrule ? ` · ${t("calendar.icsImportRecurring")}` : ""}
                       </p>
                       {ev.address && (
-                        <p className="text-xs text-gray-500 truncate">📍 {ev.address}</p>
+                        <p className="text-xs text-fg-muted truncate">📍 {ev.address}</p>
                       )}
                     </div>
                   </button>

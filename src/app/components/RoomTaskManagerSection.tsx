@@ -465,14 +465,14 @@ export default function RoomTaskManagerSection({
   return (
     <div className="space-y-3">
       {/* Header mit Counter */}
-      <div className="px-1 text-xs text-gray-400 font-medium">
+      <div className="px-1 text-xs text-fg-muted font-medium">
         {t("spaces.roomTasks.counter", { open: openCount, total: totalCount })}
       </div>
 
       {/* Liste */}
       <div className="space-y-2">
         {sortedTasks.length === 0 && (
-          <div className="text-center text-sm text-gray-500 py-6">
+          <div className="text-center text-sm text-fg-muted py-6">
             {t("spaces.roomTasks.empty")}
           </div>
         )}
@@ -509,13 +509,13 @@ export default function RoomTaskManagerSection({
             setAddForm(EMPTY_FORM);
             setShowAddForm(true);
           }}
-          className="w-full min-h-[44px] py-3 rounded-2xl border border-dashed border-gray-600 text-gray-400 hover:text-white hover:border-gray-400 text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+          className="w-full min-h-[44px] py-3 rounded-2xl border border-dashed border-line text-fg-muted hover:text-fg hover:border-line text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           + {t("spaces.roomTasks.add")}
         </button>
       )}
       {canCreate && showAddForm && (
-        <div className="rounded-2xl border border-gray-700 bg-gray-800/50 p-4 space-y-3">
+        <div className="rounded-2xl border border-line bg-surface p-4 space-y-3">
           <RoomTaskFormFields
             form={addForm}
             members={members}
@@ -542,7 +542,7 @@ export default function RoomTaskManagerSection({
                 setAddForm(EMPTY_FORM);
                 setShowAddForm(false);
               }}
-              className="bg-gray-700 hover:bg-gray-600 text-gray-200"
+              className="bg-surface-2 hover:bg-surface-2 text-fg-muted"
             >
               {t("common.cancel")}
             </Button>
@@ -681,19 +681,19 @@ function RoomTaskRow({
     const map: Record<RoomTaskStatus, { label: string; color: string }> = {
       open: {
         label: t("spaces.roomTasks.statusOpen"),
-        color: "bg-gray-500/20 text-gray-300",
+        color: "bg-surface-2 text-fg-muted",
       },
       in_progress: {
         label: t("spaces.roomTasks.statusInProgress"),
-        color: "bg-blue-500/20 text-blue-300",
+        color: "bg-accent-soft text-accent",
       },
       done: {
         label: t("spaces.roomTasks.statusDone"),
-        color: "bg-green-500/20 text-green-300",
+        color: "bg-accent-soft text-accent",
       },
       rejected: {
         label: t("spaces.roomTasks.statusRejected"),
-        color: "bg-red-500/20 text-red-300",
+        color: "bg-danger-soft text-danger",
       },
     };
     return map[task.status];
@@ -719,21 +719,21 @@ function RoomTaskRow({
         {task.recurrence && (
           <Repeat
             size={12}
-            className="text-teal-300 shrink-0"
+            className="text-icon-teal shrink-0"
             aria-label={t("spaces.roomTasks.recurringBadge")}
           />
         )}
         {/* 1158f — „für [Kindname]"-Marker, wenn die Task an mein verknüpftes
             Kind geht. Mehrere Kinder werden komma-separiert in eine Pill geschrieben. */}
         {isParentOfAssignee && !isAssignee && (
-          <span className="text-[10px] uppercase tracking-wider font-bold px-2 py-0.5 rounded bg-purple-500/20 text-purple-300">
+          <span className="text-[10px] uppercase tracking-wider font-bold px-2 py-0.5 rounded bg-icon-violet-soft text-icon-violet">
             {t("spaces.roomTasks.forChild", {
               name: childAssignees.map((c) => c.name).join(", "),
             })}
           </span>
         )}
       </div>
-      <div className="text-[11px] text-gray-500 mt-0.5 flex items-center gap-2 flex-wrap">
+      <div className="text-[11px] text-fg-muted mt-0.5 flex items-center gap-2 flex-wrap">
         {task.dueDate && (
           <span className="flex items-center gap-1">
             <CalendarIcon size={10} aria-hidden="true" />
@@ -760,7 +760,7 @@ function RoomTaskRow({
         )}
         {/* 1172c: Belohnungs-Pille in der Vorschau-Zeile. */}
         {rewardActive && task.rewardPoints && task.rewardPoints > 0 && (
-          <span className="flex items-center gap-1 text-amber-300/90" aria-label={t("spaces.roomTasks.rewardLabel", { points: task.rewardPoints })}>
+          <span className="flex items-center gap-1 text-warning" aria-label={t("spaces.roomTasks.rewardLabel", { points: task.rewardPoints })}>
             <span aria-hidden="true">⭐</span>
             {t("spaces.roomTasks.rewardShort", { points: task.rewardPoints })}
           </span>
@@ -818,27 +818,27 @@ function RoomTaskRow({
       />
 
       {/* Kommentar-Reihe */}
-      <div className="border-t border-gray-700/50 pt-3 space-y-2">
-        <div className="text-[10px] uppercase tracking-wider text-gray-500 font-semibold">
+      <div className="border-t border-line pt-3 space-y-2">
+        <div className="text-[10px] uppercase tracking-wider text-fg-muted font-semibold">
           {t("spaces.roomTasks.commentsTitle", { count: comments.length })}
         </div>
         {comments.length === 0 && (
-          <div className="text-xs text-gray-600 italic">
+          <div className="text-xs text-fg-muted italic">
             {t("spaces.roomTasks.commentsEmpty")}
           </div>
         )}
         {comments.map((c) => (
           <div
             key={c.id}
-            className="text-xs bg-gray-900/50 border border-gray-800 rounded-lg p-2"
+            className="text-xs bg-background border border-line rounded-lg p-2"
           >
-            <div className="flex items-center justify-between text-[10px] text-gray-500 mb-1">
-              <span className="font-semibold text-gray-300">
+            <div className="flex items-center justify-between text-[10px] text-fg-muted mb-1">
+              <span className="font-semibold text-fg-muted">
                 {memberMap.get(c.authorId) ?? c.authorId}
               </span>
               <span>{formatDateTime(c.createdAt, locale)}</span>
             </div>
-            <div className="text-gray-200 whitespace-pre-wrap break-words">
+            <div className="text-fg-muted whitespace-pre-wrap break-words">
               {c.text}
             </div>
           </div>
@@ -852,7 +852,7 @@ function RoomTaskRow({
               onChange={(e) => setCommentDraft(e.target.value)}
               placeholder={t("spaces.roomTasks.commentPlaceholder")}
               aria-label={t("spaces.roomTasks.commentPlaceholder")}
-              className="flex-1 px-3 py-1.5 rounded-lg bg-gray-900 border border-gray-700 text-xs text-white placeholder:text-gray-600"
+              className="flex-1 px-3 py-1.5 rounded-lg bg-background border border-line text-xs text-fg placeholder:text-fg-muted"
             />
             <button
               onClick={() => {
@@ -860,7 +860,7 @@ function RoomTaskRow({
                 setCommentDraft("");
               }}
               disabled={!commentDraft.trim()}
-              className="px-3 py-1.5 rounded-lg bg-gray-700 hover:bg-gray-600 disabled:bg-gray-800 disabled:text-gray-600 text-xs text-gray-200 font-semibold transition-colors"
+              className="px-3 py-1.5 rounded-lg bg-surface-2 hover:bg-surface-2 disabled:bg-surface disabled:text-fg-muted text-xs text-fg-muted font-semibold transition-colors"
             >
               {t("spaces.roomTasks.commentSend")}
             </button>
@@ -923,13 +923,13 @@ function StatusActions({
       buttons.push({
         key: "accept",
         label: t("spaces.roomTasks.actionAccept"),
-        color: "bg-blue-600 hover:bg-blue-500 text-white",
+        color: "bg-accent hover:bg-accent text-accent-fg",
         onClick: () => onChange("in_progress"),
       });
       buttons.push({
         key: "decline",
         label: t("spaces.roomTasks.actionDecline"),
-        color: "bg-gray-700 hover:bg-gray-600 text-gray-200",
+        color: "bg-surface-2 hover:bg-surface-2 text-fg-muted",
         onClick: () => onSetRejectMode(true),
       });
     } else if (task.status === "in_progress" && !task.proofRequired) {
@@ -937,7 +937,7 @@ function StatusActions({
       buttons.push({
         key: "done",
         label: t("spaces.roomTasks.actionDone"),
-        color: "bg-green-600 hover:bg-green-500 text-white",
+        color: "bg-accent hover:bg-accent text-accent-fg",
         onClick: () => onChange("done"),
       });
     }
@@ -950,13 +950,13 @@ function StatusActions({
       buttons.push({
         key: "proof_accept",
         label: t("spaces.roomTasks.proofAccept"),
-        color: "bg-green-600 hover:bg-green-500 text-white",
+        color: "bg-accent hover:bg-accent text-accent-fg",
         onClick: () => onChange("done"),
       });
       buttons.push({
         key: "proof_reject",
         label: t("spaces.roomTasks.proofReject"),
-        color: "bg-red-600/80 hover:bg-red-500 text-white",
+        color: "bg-danger hover:bg-danger/90 text-danger-fg",
         onClick: () => onSetRejectMode(true),
       });
     }
@@ -964,7 +964,7 @@ function StatusActions({
       buttons.push({
         key: "reopen",
         label: t("spaces.roomTasks.actionReopen"),
-        color: "bg-gray-700 hover:bg-gray-600 text-gray-200",
+        color: "bg-surface-2 hover:bg-surface-2 text-fg-muted",
         onClick: () => onChange("in_progress"),
       });
     }
@@ -972,7 +972,7 @@ function StatusActions({
       buttons.push({
         key: "reopen2",
         label: t("spaces.roomTasks.actionReopen"),
-        color: "bg-gray-700 hover:bg-gray-600 text-gray-200",
+        color: "bg-surface-2 hover:bg-surface-2 text-fg-muted",
         onClick: () => onChange("open"),
       });
     }
@@ -993,8 +993,8 @@ function StatusActions({
 
   if (rejectMode) {
     return (
-      <div className="rounded-lg border border-red-500/30 bg-red-500/5 p-3 space-y-2">
-        <div className="text-xs text-red-300 font-semibold">
+      <div className="rounded-lg border border-danger/30 bg-danger-soft p-3 space-y-2">
+        <div className="text-xs text-danger font-semibold">
           {t("spaces.roomTasks.rejectReasonTitle")}
         </div>
         <input aria-label={t("spaces.roomTasks.rejectReasonPlaceholder")}
@@ -1002,7 +1002,7 @@ function StatusActions({
           value={commentDraft}
           onChange={(e) => onSetCommentDraft(e.target.value)}
           placeholder={t("spaces.roomTasks.rejectReasonPlaceholder")}
-          className="w-full px-3 py-2 rounded-lg bg-gray-900 border border-gray-700 text-xs text-white placeholder:text-gray-600"
+          className="w-full px-3 py-2 rounded-lg bg-background border border-line text-xs text-fg placeholder:text-fg-muted"
         />
         <div className="flex gap-2">
           <Button
@@ -1020,7 +1020,7 @@ function StatusActions({
               onSetRejectMode(false);
               onSetCommentDraft("");
             }}
-            className="bg-gray-700 hover:bg-gray-600 text-gray-200 text-xs"
+            className="bg-surface-2 hover:bg-surface-2 text-fg-muted text-xs"
           >
             {t("common.cancel")}
           </Button>
@@ -1032,12 +1032,12 @@ function StatusActions({
   return (
     <div className="space-y-2">
       {showAwaitingProofHint && (
-        <div className="text-[11px] text-amber-300/80">
+        <div className="text-[11px] text-warning">
           {t("spaces.roomTasks.proofRequiredHint")}
         </div>
       )}
       {showAwaitingReviewHint && (
-        <div className="text-[11px] text-blue-300/80">
+        <div className="text-[11px] text-accent">
           {t("spaces.roomTasks.proofAwaitingReview")}
         </div>
       )}
@@ -1144,8 +1144,8 @@ function ProofSection({
   };
 
   return (
-    <div className="rounded-lg border border-gray-700 bg-gray-900/40 p-3 space-y-2">
-      <div className="flex items-center gap-2 text-[10px] uppercase tracking-wider text-gray-400 font-semibold">
+    <div className="rounded-lg border border-line bg-background p-3 space-y-2">
+      <div className="flex items-center gap-2 text-[10px] uppercase tracking-wider text-fg-muted font-semibold">
         <Paperclip size={12} aria-hidden="true" />
         {t("spaces.roomTasks.proofTitle")}
       </div>
@@ -1154,7 +1154,7 @@ function ProofSection({
         <ProofPreview attachment={attachment} myDeviceId={myDeviceId} />
       )}
       {attachment && !canSeeProof && (
-        <div className="text-[11px] text-gray-500 italic">
+        <div className="text-[11px] text-fg-muted italic">
           {t("spaces.roomTasks.proofRestrictedHint")}
         </div>
       )}
@@ -1185,7 +1185,7 @@ function ProofSection({
               type="button"
               onClick={handleRemove}
               disabled={uploading}
-              className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-gray-700 hover:bg-gray-600 text-xs text-gray-200 font-medium transition-colors disabled:opacity-50"
+              className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-surface-2 hover:bg-surface-2 text-xs text-fg-muted font-medium transition-colors disabled:opacity-50"
             >
               <Trash2 size={12} aria-hidden="true" />
               {t("spaces.roomTasks.proofRemove")}
@@ -1194,7 +1194,7 @@ function ProofSection({
         </div>
       )}
       {error && (
-        <div role="alert" className="text-[11px] text-red-300">{error}</div>
+        <div role="alert" className="text-[11px] text-danger">{error}</div>
       )}
     </div>
   );
@@ -1281,10 +1281,10 @@ function ProofPreview({ attachment, myDeviceId }: ProofPreviewProps) {
 
   return (
     <div className="space-y-2">
-      <div className="flex items-center gap-2 text-[11px] text-gray-300">
+      <div className="flex items-center gap-2 text-[11px] text-fg-muted">
         {isImage ? <ImageIcon size={14} aria-hidden="true" /> : <FileText size={14} aria-hidden="true" />}
         <span className="truncate">{attachment.fileName || attachment.id}</span>
-        <span className="text-gray-500">
+        <span className="text-fg-muted">
           · {(attachment.size / 1024).toFixed(0)} KB
         </span>
       </div>
@@ -1292,7 +1292,7 @@ function ProofPreview({ attachment, myDeviceId }: ProofPreviewProps) {
         <button
           type="button"
           onClick={handleOpen}
-          className="block w-full overflow-hidden rounded-lg border border-gray-700 bg-black/40"
+          className="block w-full overflow-hidden rounded-lg border border-line bg-black/60"
         >
           <img
             src={objectUrl}
@@ -1306,7 +1306,7 @@ function ProofPreview({ attachment, myDeviceId }: ProofPreviewProps) {
           type="button"
           onClick={handleOpen}
           disabled={loading}
-          className="px-3 py-1.5 rounded-lg bg-gray-700 hover:bg-gray-600 text-xs text-gray-200 font-semibold transition-colors disabled:opacity-50"
+          className="px-3 py-1.5 rounded-lg bg-surface-2 hover:bg-surface-2 text-xs text-fg-muted font-semibold transition-colors disabled:opacity-50"
         >
           {loading
             ? t("spaces.roomTasks.proofLoading")
@@ -1314,7 +1314,7 @@ function ProofPreview({ attachment, myDeviceId }: ProofPreviewProps) {
         </button>
       )}
       {error && (
-        <div role="alert" className="text-[11px] text-red-300">{error}</div>
+        <div role="alert" className="text-[11px] text-danger">{error}</div>
       )}
     </div>
   );
@@ -1339,31 +1339,31 @@ function RoomTaskReadOnlyFields({
   return (
     <div className="space-y-2 text-sm">
       {task.description && (
-        <div className="text-gray-300 whitespace-pre-wrap">{task.description}</div>
+        <div className="text-fg-muted whitespace-pre-wrap">{task.description}</div>
       )}
       <div className="grid grid-cols-2 gap-2 text-xs">
         <div>
-          <div className="text-gray-500 mb-0.5">{t("spaces.roomTasks.fieldAssigned")}</div>
-          <div className="text-gray-200">
+          <div className="text-fg-muted mb-0.5">{t("spaces.roomTasks.fieldAssigned")}</div>
+          <div className="text-fg-muted">
             {task.assignedTo.length > 0
               ? task.assignedTo.map((id) => memberMap.get(id) ?? id).join(", ")
               : "–"}
           </div>
         </div>
         <div>
-          <div className="text-gray-500 mb-0.5">{t("spaces.roomTasks.fieldDueDate")}</div>
-          <div className="text-gray-200">
+          <div className="text-fg-muted mb-0.5">{t("spaces.roomTasks.fieldDueDate")}</div>
+          <div className="text-fg-muted">
             {task.dueDate ? formatDate(task.dueDate, locale) : "–"}
           </div>
         </div>
         {task.tags.length > 0 && (
           <div className="col-span-2">
-            <div className="text-gray-500 mb-0.5">{t("spaces.roomTasks.fieldTags")}</div>
+            <div className="text-fg-muted mb-0.5">{t("spaces.roomTasks.fieldTags")}</div>
             <div className="flex flex-wrap gap-1">
               {task.tags.map((tag) => (
                 <span
                   key={tag}
-                  className="px-2 py-0.5 rounded bg-gray-700/60 text-gray-200 text-[11px]"
+                  className="px-2 py-0.5 rounded bg-surface-2 text-fg-muted text-[11px]"
                 >
                   {tag}
                 </span>
@@ -1372,14 +1372,14 @@ function RoomTaskReadOnlyFields({
           </div>
         )}
         {task.proofRequired && (
-          <div className="col-span-2 text-amber-300/80 text-[11px]">
+          <div className="col-span-2 text-warning text-[11px]">
             {t("spaces.roomTasks.proofRequiredHint")}
           </div>
         )}
         {rewardActive && task.rewardPoints && task.rewardPoints > 0 && (
           <div className="col-span-2">
-            <div className="text-gray-500 mb-0.5">{t("spaces.roomTasks.fieldReward")}</div>
-            <div className="text-amber-300/90 flex items-center gap-1">
+            <div className="text-fg-muted mb-0.5">{t("spaces.roomTasks.fieldReward")}</div>
+            <div className="text-warning flex items-center gap-1">
               <span aria-hidden="true">⭐</span>
               {t("spaces.roomTasks.rewardValue", { points: task.rewardPoints })}
             </div>
@@ -1416,7 +1416,7 @@ function RoomTaskFormFields({ form, members, onChange, rewardActive }: RoomTaskF
   return (
     <div className="space-y-3">
       <div>
-        <label className="block text-[11px] text-gray-400 mb-1 font-medium">
+        <label className="block text-[11px] text-fg-muted mb-1 font-medium">
           {t("spaces.roomTasks.fieldTitle")}
         </label>
         <input aria-label={t("spaces.roomTasks.fieldTitlePlaceholder")}
@@ -1424,12 +1424,12 @@ function RoomTaskFormFields({ form, members, onChange, rewardActive }: RoomTaskF
           value={form.title}
           onChange={(e) => update("title", e.target.value)}
           placeholder={t("spaces.roomTasks.fieldTitlePlaceholder")}
-          className="w-full px-3 py-2 rounded-lg bg-gray-900 border border-gray-700 text-sm text-white placeholder:text-gray-600"
+          className="w-full px-3 py-2 rounded-lg bg-background border border-line text-sm text-fg placeholder:text-fg-muted"
         />
       </div>
 
       <div>
-        <label className="block text-[11px] text-gray-400 mb-1 font-medium">
+        <label className="block text-[11px] text-fg-muted mb-1 font-medium">
           {t("spaces.roomTasks.fieldDescription")}
         </label>
         <textarea aria-label={t("spaces.roomTasks.fieldDescriptionPlaceholder")}
@@ -1437,16 +1437,16 @@ function RoomTaskFormFields({ form, members, onChange, rewardActive }: RoomTaskF
           onChange={(e) => update("description", e.target.value)}
           rows={2}
           placeholder={t("spaces.roomTasks.fieldDescriptionPlaceholder")}
-          className="w-full px-3 py-2 rounded-lg bg-gray-900 border border-gray-700 text-sm text-white placeholder:text-gray-600 resize-y"
+          className="w-full px-3 py-2 rounded-lg bg-background border border-line text-sm text-fg placeholder:text-fg-muted resize-y"
         />
       </div>
 
       <div>
-        <label className="block text-[11px] text-gray-400 mb-1 font-medium">
+        <label className="block text-[11px] text-fg-muted mb-1 font-medium">
           {t("spaces.roomTasks.fieldAssigned")}
         </label>
         {members.length === 0 ? (
-          <div className="text-[11px] text-gray-600 italic">
+          <div className="text-[11px] text-fg-muted italic">
             {t("spaces.roomTasks.noMembers")}
           </div>
         ) : (
@@ -1459,8 +1459,8 @@ function RoomTaskFormFields({ form, members, onChange, rewardActive }: RoomTaskF
                   onClick={() => toggleAssignee(m.deviceId)}
                   className={`px-2 py-1 rounded-full text-[11px] font-medium border transition-colors ${
                     active
-                      ? "bg-blue-600 border-blue-500 text-white"
-                      : "bg-gray-900 border-gray-700 text-gray-300 hover:border-gray-500"
+                      ? "bg-accent border-accent text-accent-fg"
+                      : "bg-background border-line text-fg-muted hover:border-line"
                   }`}
                 >
                   {m.displayName}
@@ -1473,18 +1473,18 @@ function RoomTaskFormFields({ form, members, onChange, rewardActive }: RoomTaskF
 
       <div className="grid grid-cols-2 gap-3">
         <div>
-          <label className="block text-[11px] text-gray-400 mb-1 font-medium">
+          <label className="block text-[11px] text-fg-muted mb-1 font-medium">
             {t("spaces.roomTasks.fieldDueDate")}
           </label>
           <input aria-label={t("spaces.roomTasks.fieldDueDate")}
             type="date"
             value={form.dueDate}
             onChange={(e) => update("dueDate", e.target.value)}
-            className="w-full px-3 py-2 rounded-lg bg-gray-900 border border-gray-700 text-sm text-white"
+            className="w-full px-3 py-2 rounded-lg bg-background border border-line text-sm text-fg"
           />
         </div>
         <div>
-          <label className="block text-[11px] text-gray-400 mb-1 font-medium">
+          <label className="block text-[11px] text-fg-muted mb-1 font-medium">
             {t("spaces.roomTasks.fieldTags")}
           </label>
           <input aria-label={t("spaces.roomTasks.fieldTagsPlaceholder")}
@@ -1492,21 +1492,21 @@ function RoomTaskFormFields({ form, members, onChange, rewardActive }: RoomTaskF
             value={form.tags}
             onChange={(e) => update("tags", e.target.value)}
             placeholder={t("spaces.roomTasks.fieldTagsPlaceholder")}
-            className="w-full px-3 py-2 rounded-lg bg-gray-900 border border-gray-700 text-sm text-white placeholder:text-gray-600"
+            className="w-full px-3 py-2 rounded-lg bg-background border border-line text-sm text-fg placeholder:text-fg-muted"
           />
         </div>
       </div>
 
       {/* 1172b — Wiederholung */}
       <div>
-        <label className="block text-[11px] text-gray-400 mb-1 font-medium">
+        <label className="block text-[11px] text-fg-muted mb-1 font-medium">
           {t("spaces.roomTasks.fieldRecurrence")}
         </label>
         <select
           value={form.recurFreq}
           onChange={(e) => update("recurFreq", e.target.value as RecurFreq)}
           disabled={!form.dueDate}
-          className="w-full px-3 py-2 rounded-lg bg-gray-900 border border-gray-700 text-sm text-white disabled:opacity-50"
+          className="w-full px-3 py-2 rounded-lg bg-background border border-line text-sm text-fg disabled:opacity-50"
         >
           <option value="NONE">{t("spaces.roomTasks.recurNone")}</option>
           <option value="DAILY">{t("spaces.roomTasks.recurDaily")}</option>
@@ -1517,7 +1517,7 @@ function RoomTaskFormFields({ form, members, onChange, rewardActive }: RoomTaskF
         </select>
         {form.recurFreq === 'CUSTOM' && form.dueDate && (
           <div className="flex items-center gap-2 mt-2">
-            <span className="text-[11px] text-gray-400">
+            <span className="text-[11px] text-fg-muted">
               {t("spaces.roomTasks.recurEvery")}
             </span>
             <input aria-label={t("spaces.roomTasks.recurEvery")}
@@ -1527,14 +1527,14 @@ function RoomTaskFormFields({ form, members, onChange, rewardActive }: RoomTaskF
               onChange={(e) =>
                 update("recurInterval", Math.max(1, parseInt(e.target.value, 10) || 1))
               }
-              className="w-16 px-2 py-1.5 rounded-lg bg-gray-900 border border-gray-700 text-sm text-white text-center"
+              className="w-16 px-2 py-1.5 rounded-lg bg-background border border-line text-sm text-fg text-center"
             />
             <select
               value={form.recurUnit}
               onChange={(e) =>
                 update("recurUnit", e.target.value as FormState["recurUnit"])
               }
-              className="flex-1 px-2 py-1.5 rounded-lg bg-gray-900 border border-gray-700 text-sm text-white"
+              className="flex-1 px-2 py-1.5 rounded-lg bg-background border border-line text-sm text-fg"
             >
               <option value="days">{t("spaces.roomTasks.recurUnitDays")}</option>
               <option value="weeks">{t("spaces.roomTasks.recurUnitWeeks")}</option>
@@ -1544,14 +1544,14 @@ function RoomTaskFormFields({ form, members, onChange, rewardActive }: RoomTaskF
           </div>
         )}
         {!form.dueDate && (
-          <p className="text-[11px] text-gray-500 mt-1">
+          <p className="text-[11px] text-fg-muted mt-1">
             {t("spaces.roomTasks.recurNeedsDueDate")}
           </p>
         )}
       </div>
 
       <div className="space-y-2">
-        <label className="flex items-center gap-2 text-xs text-gray-300 cursor-pointer">
+        <label className="flex items-center gap-2 text-xs text-fg-muted cursor-pointer">
           <input
             type="checkbox"
             checked={form.proofRequired}
@@ -1562,7 +1562,7 @@ function RoomTaskFormFields({ form, members, onChange, rewardActive }: RoomTaskF
         </label>
         {form.proofRequired && (
           <div className="ms-6">
-            <div className="text-[11px] text-gray-500 mb-1">
+            <div className="text-[11px] text-fg-muted mb-1">
               {t("spaces.roomTasks.fieldProofVisibility")}
             </div>
             <div className="flex gap-1.5">
@@ -1570,8 +1570,8 @@ function RoomTaskFormFields({ form, members, onChange, rewardActive }: RoomTaskF
                 onClick={() => update("proofVisibility", "requester_and_assignee")}
                 className={`px-3 py-1 rounded-full text-[11px] font-medium border transition-colors ${
                   form.proofVisibility === "requester_and_assignee"
-                    ? "bg-blue-600 border-blue-500 text-white"
-                    : "bg-gray-900 border-gray-700 text-gray-300 hover:border-gray-500"
+                    ? "bg-accent border-accent text-accent-fg"
+                    : "bg-background border-line text-fg-muted hover:border-line"
                 }`}
               >
                 {t("spaces.roomTasks.proofVisibilityRequester")}
@@ -1580,8 +1580,8 @@ function RoomTaskFormFields({ form, members, onChange, rewardActive }: RoomTaskF
                 onClick={() => update("proofVisibility", "whole_space")}
                 className={`px-3 py-1 rounded-full text-[11px] font-medium border transition-colors ${
                   form.proofVisibility === "whole_space"
-                    ? "bg-blue-600 border-blue-500 text-white"
-                    : "bg-gray-900 border-gray-700 text-gray-300 hover:border-gray-500"
+                    ? "bg-accent border-accent text-accent-fg"
+                    : "bg-background border-line text-fg-muted hover:border-line"
                 }`}
               >
                 {t("spaces.roomTasks.proofVisibilityWholeSpace")}
@@ -1597,7 +1597,7 @@ function RoomTaskFormFields({ form, members, onChange, rewardActive }: RoomTaskF
         role="switch"
         aria-checked={form.public}
         onClick={() => update("public", !form.public)}
-        className={`w-full min-h-[44px] flex items-center justify-between p-2.5 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${form.public ? "bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/40" : "bg-gray-900/40 text-gray-400 hover:bg-gray-800/60"}`}
+        className={`w-full min-h-[44px] flex items-center justify-between p-2.5 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${form.public ? "bg-accent-soft text-accent ring-1 ring-accent/50" : "bg-background text-fg-muted hover:bg-surface"}`}
       >
         <span className="text-xs font-medium">{t('spaces.publicToggle')}</span>
         <ToggleTrack checked={form.public} />
@@ -1605,8 +1605,8 @@ function RoomTaskFormFields({ form, members, onChange, rewardActive }: RoomTaskF
 
       {/* 1172c: Belohnung — nur in Familien-Räumen oder Räumen mit markiertem Kind */}
       {rewardActive && (
-        <div className="rounded-lg bg-amber-500/10 border border-amber-500/30 p-3 space-y-2">
-          <div className="flex items-center gap-1.5 text-amber-300">
+        <div className="rounded-lg bg-warning-soft border border-warning/30 p-3 space-y-2">
+          <div className="flex items-center gap-1.5 text-warning">
             <span aria-hidden="true">⭐</span>
             <span className="text-xs font-semibold">{t("spaces.roomTasks.fieldReward")}</span>
           </div>
@@ -1622,11 +1622,11 @@ function RoomTaskFormFields({ form, members, onChange, rewardActive }: RoomTaskF
                   Math.max(0, Math.floor(parseInt(e.target.value, 10) || 0)),
                 )
               }
-              className="w-20 px-2 py-1.5 rounded-lg bg-gray-900 border border-gray-700 text-sm text-white text-center"
+              className="w-20 px-2 py-1.5 rounded-lg bg-background border border-line text-sm text-fg text-center"
             />
-            <span className="text-[11px] text-gray-400">{t("spaces.roomTasks.fieldRewardSuffix")}</span>
+            <span className="text-[11px] text-fg-muted">{t("spaces.roomTasks.fieldRewardSuffix")}</span>
           </div>
-          <p className="text-[11px] text-gray-500 leading-relaxed">
+          <p className="text-[11px] text-fg-muted leading-relaxed">
             {t("spaces.roomTasks.fieldRewardHint")}
           </p>
         </div>

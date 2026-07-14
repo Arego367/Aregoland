@@ -94,12 +94,12 @@ interface Props {
 // ── Picker-Konstanten (gleicher Wertebereich wie Termin-Editor in CalendarScreen.tsx) ──
 
 const COLORS = [
-  { id: "blue", bg: "bg-blue-600", ring: "ring-blue-500" },
-  { id: "purple", bg: "bg-purple-600", ring: "ring-purple-500" },
-  { id: "pink", bg: "bg-pink-600", ring: "ring-pink-500" },
-  { id: "green", bg: "bg-green-600", ring: "ring-green-500" },
-  { id: "orange", bg: "bg-orange-600", ring: "ring-orange-500" },
-  { id: "teal", bg: "bg-teal-600", ring: "ring-teal-500" },
+  { id: "blue", bg: "bg-accent", ring: "ring-accent" },
+  { id: "purple", bg: "bg-icon-violet-solid", ring: "ring-icon-violet" },
+  { id: "pink", bg: "bg-icon-pink-solid", ring: "ring-icon-pink" },
+  { id: "green", bg: "bg-accent", ring: "ring-accent" },
+  { id: "orange", bg: "bg-warning", ring: "ring-warning" },
+  { id: "teal", bg: "bg-icon-teal-solid", ring: "ring-icon-teal" },
 ];
 
 // Reminder-Uhrzeit (ab 485): statt fester Offsets stellt der Nutzer die genaue
@@ -342,13 +342,13 @@ export default function TaskEditorModal({
   const formBody = (
     <>
         {readOnly && (
-          <div className="mb-4 flex items-start gap-2 px-4 py-3 rounded-xl bg-gray-800 border border-gray-700 text-sm text-gray-300">
-            <Lock size={16} className="mt-0.5 shrink-0 text-gray-400" aria-hidden="true" />
+          <div className="mb-4 flex items-start gap-2 px-4 py-3 rounded-xl bg-surface border border-line text-sm text-fg-muted">
+            <Lock size={16} className="mt-0.5 shrink-0 text-fg-muted" aria-hidden="true" />
             <span>{t("day.editorReadOnlyHint")}</span>
           </div>
         )}
         <label className="block">
-          <span className="text-xs text-gray-500 font-bold mb-1 block">
+          <span className="text-xs text-fg-muted font-bold mb-1 block">
             {t("day.editorTitle")}
           </span>
           <input
@@ -358,12 +358,12 @@ export default function TaskEditorModal({
             placeholder={t("day.taskPlaceholder")}
             autoFocus={!inline}
             disabled={readOnly}
-            className="w-full px-4 py-3 rounded-xl bg-gray-800 border border-gray-700 text-white placeholder-gray-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="w-full px-4 py-3 rounded-xl bg-surface border border-line text-fg placeholder:text-fg-muted text-sm focus:outline-none focus:ring-2 focus:ring-accent disabled:opacity-50 disabled:cursor-not-allowed"
           />
         </label>
 
         <label className="block mt-4">
-          <span className="text-xs text-gray-500 font-bold mb-1 block">
+          <span className="text-xs text-fg-muted font-bold mb-1 block">
             {t("day.editorDueDate")}
           </span>
           <input
@@ -371,19 +371,19 @@ export default function TaskEditorModal({
             value={dueDate}
             onChange={(e) => setDueDate(e.target.value)}
             disabled={readOnly}
-            className="w-full px-4 py-3 rounded-xl bg-gray-800 border border-gray-700 text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 [color-scheme:dark] disabled:opacity-50 disabled:cursor-not-allowed"
+            className="w-full px-4 py-3 rounded-xl bg-surface border border-line text-fg text-sm focus:outline-none focus:ring-2 focus:ring-accent [color-scheme:dark] disabled:opacity-50 disabled:cursor-not-allowed"
           />
         </label>
 
         <label className="block mt-4">
-          <span className="text-xs text-gray-500 font-bold mb-1 block">
+          <span className="text-xs text-fg-muted font-bold mb-1 block">
             {t("day.editorList")}
           </span>
           <select
             value={listId}
             onChange={(e) => setListId(e.target.value)}
             disabled={readOnly}
-            className="w-full px-4 py-3 rounded-xl bg-gray-800 border border-gray-700 text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="w-full px-4 py-3 rounded-xl bg-surface border border-line text-fg text-sm focus:outline-none focus:ring-2 focus:ring-accent disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <option value="">{t("day.editorListNone")}</option>
             {lists.map((l) => (
@@ -395,7 +395,7 @@ export default function TaskEditorModal({
         </label>
 
         <label className="block mt-4">
-          <span className="text-xs text-gray-500 font-bold mb-1 block">
+          <span className="text-xs text-fg-muted font-bold mb-1 block">
             {t("day.editorDescription")}
           </span>
           <textarea
@@ -404,13 +404,13 @@ export default function TaskEditorModal({
             placeholder={t("day.editorDescriptionPlaceholder")}
             rows={3}
             disabled={readOnly}
-            className="w-full px-4 py-3 rounded-xl bg-gray-800 border border-gray-700 text-white placeholder-gray-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none disabled:opacity-50 disabled:cursor-not-allowed"
+            className="w-full px-4 py-3 rounded-xl bg-surface border border-line text-fg placeholder:text-fg-muted text-sm focus:outline-none focus:ring-2 focus:ring-accent resize-none disabled:opacity-50 disabled:cursor-not-allowed"
           />
         </label>
 
         {/* Farb-Picker (Sub c) — gleicher Wertebereich wie Termin-Farb-Picker */}
         <div className="mt-4">
-          <span className="text-xs text-gray-500 font-bold mb-1 block">
+          <span className="text-xs text-fg-muted font-bold mb-1 block">
             {t("day.editorColor")}
           </span>
           <div className="flex items-center gap-2 flex-wrap">
@@ -419,7 +419,7 @@ export default function TaskEditorModal({
               onClick={() => setColor("")}
               disabled={readOnly}
               className={`w-7 h-7 rounded-full border-2 border-dashed transition-all disabled:opacity-50 disabled:cursor-not-allowed ${
-                color === "" ? "border-white scale-110" : "border-gray-600 hover:border-gray-400"
+                color === "" ? "border-fg scale-110" : "border-line hover:border-line"
               }`}
               aria-label={t("day.editorColorNone")}
               title={t("day.editorColorNone")}
@@ -451,19 +451,19 @@ export default function TaskEditorModal({
 
         {/* Erinnerung-Picker (Uhrzeit am Fälligkeitstag, 485) */}
         <div className="mt-4">
-          <span className="text-xs text-gray-500 font-bold mb-1 block">
+          <span className="text-xs text-fg-muted font-bold mb-1 block">
             {t("day.editorReminder")}
           </span>
           <div className="flex items-center gap-2">
-            <label className="flex items-center gap-2 min-h-[44px] px-4 py-3 rounded-xl bg-gray-800 border border-gray-700 cursor-pointer has-[:disabled]:opacity-50 has-[:disabled]:cursor-not-allowed">
+            <label className="flex items-center gap-2 min-h-[44px] px-4 py-3 rounded-xl bg-surface border border-line cursor-pointer has-[:disabled]:opacity-50 has-[:disabled]:cursor-not-allowed">
               <input
                 type="checkbox"
                 checked={effectiveReminderEnabled}
                 onChange={(e) => setReminderEnabled(e.target.checked)}
                 disabled={readOnly || !canRemind}
-                className="w-5 h-5 accent-blue-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                className="w-5 h-5 accent-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               />
-              <span className="text-sm text-gray-200">{t("day.editorReminderEnable")}</span>
+              <span className="text-sm text-fg-muted">{t("day.editorReminderEnable")}</span>
             </label>
             {effectiveReminderEnabled && (
               <input
@@ -472,18 +472,18 @@ export default function TaskEditorModal({
                 onChange={(e) => setReminderMinutes(hhmmToMinutes(e.target.value))}
                 disabled={readOnly}
                 aria-label={t("day.editorReminderTime")}
-                className="min-h-[44px] px-4 py-3 rounded-xl bg-gray-800 border border-gray-700 text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 [color-scheme:dark] disabled:opacity-50 disabled:cursor-not-allowed"
+                className="min-h-[44px] px-4 py-3 rounded-xl bg-surface border border-line text-fg text-sm focus:outline-none focus:ring-2 focus:ring-accent [color-scheme:dark] disabled:opacity-50 disabled:cursor-not-allowed"
               />
             )}
           </div>
           {!dueDate && (
-            <p className="text-xs text-gray-500 mt-1">{t("day.editorReminderNeedsDueDate")}</p>
+            <p className="text-xs text-fg-muted mt-1">{t("day.editorReminderNeedsDueDate")}</p>
           )}
         </div>
 
         {/* Wiederholung-Picker (Sub c) */}
         <div className="mt-4">
-          <span className="text-xs text-gray-500 font-bold mb-1 block">
+          <span className="text-xs text-fg-muted font-bold mb-1 block">
             {t("day.editorRecurrence")}
           </span>
           <div className="flex items-center gap-2">
@@ -491,7 +491,7 @@ export default function TaskEditorModal({
               value={effectiveRecurFreq}
               onChange={(e) => setRecurFreq(e.target.value as RecurFreq)}
               disabled={readOnly || !canRecur}
-              className="flex-1 px-4 py-3 rounded-xl bg-gray-800 border border-gray-700 text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50"
+              className="flex-1 px-4 py-3 rounded-xl bg-surface border border-line text-fg text-sm focus:outline-none focus:ring-2 focus:ring-accent disabled:opacity-50"
             >
               <option value="NONE">{t("day.editorRecurNone")}</option>
               <option value="DAILY">{t("day.editorRecurDaily")}</option>
@@ -501,28 +501,28 @@ export default function TaskEditorModal({
             </select>
             {effectiveRecurFreq !== 'NONE' && (
               <div className="flex items-center gap-1">
-                <span className="text-xs text-gray-400">{t("day.editorRecurEvery")}</span>
+                <span className="text-xs text-fg-muted">{t("day.editorRecurEvery")}</span>
                 <input aria-label={t("day.editorRecurEvery")}
                   type="number"
                   min={1}
                   value={recurInterval}
                   onChange={(e) => setRecurInterval(parseInt(e.target.value, 10) || 1)}
                   disabled={readOnly}
-                  className="w-16 px-2 py-3 rounded-xl bg-gray-800 border border-gray-700 text-white text-sm text-center focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="w-16 px-2 py-3 rounded-xl bg-surface border border-line text-fg text-sm text-center focus:outline-none focus:ring-2 focus:ring-accent disabled:opacity-50 disabled:cursor-not-allowed"
                 />
               </div>
             )}
           </div>
           {!canRecur && (
-            <p className="text-xs text-gray-500 mt-1">{t("day.editorRecurNeedsDueDate")}</p>
+            <p className="text-xs text-fg-muted mt-1">{t("day.editorRecurNeedsDueDate")}</p>
           )}
         </div>
 
         {/* Multi-Tap-Schalter (1155b) — nur bei Recurrence */}
         {isRecurring && (
           <div className="mt-4">
-            <label className="flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-gray-800 border border-gray-700 cursor-pointer">
-              <span className="text-sm text-gray-200">
+            <label className="flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-surface border border-line cursor-pointer">
+              <span className="text-sm text-fg-muted">
                 {t("day.editorMultiTap")}
               </span>
               <input
@@ -530,16 +530,16 @@ export default function TaskEditorModal({
                 checked={allowMultiTap}
                 onChange={(e) => setAllowMultiTap(e.target.checked)}
                 disabled={readOnly}
-                className="w-5 h-5 accent-blue-500"
+                className="w-5 h-5 accent-accent"
               />
             </label>
-            <p className="text-xs text-gray-500 mt-1">{t("day.editorMultiTapHint")}</p>
+            <p className="text-xs text-fg-muted mt-1">{t("day.editorMultiTapHint")}</p>
           </div>
         )}
 
         {/* Trigger-Picker (1155b) — Hängt ab von … */}
         <div className="mt-4">
-          <span className="text-xs text-gray-500 font-bold mb-1 block">
+          <span className="text-xs text-fg-muted font-bold mb-1 block">
             {t("day.editorTrigger")}
           </span>
           <select
@@ -557,7 +557,7 @@ export default function TaskEditorModal({
               }
             }}
             disabled={readOnly || triggerSources.length === 0}
-            className="w-full px-4 py-3 rounded-xl bg-gray-800 border border-gray-700 text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50"
+            className="w-full px-4 py-3 rounded-xl bg-surface border border-line text-fg text-sm focus:outline-none focus:ring-2 focus:ring-accent disabled:opacity-50"
           >
             <option value="">{t("day.editorTriggerSourceNone")}</option>
             {triggerSources.map(({ task, list }) => (
@@ -578,9 +578,9 @@ export default function TaskEditorModal({
                     checked={trigger.mode === 'COUNT'}
                     onChange={() => setTrigger((prev) => ({ ...prev, mode: 'COUNT' }))}
                     disabled={readOnly}
-                    className="accent-blue-500"
+                    className="accent-accent"
                   />
-                  <span className="text-gray-300">{t("day.editorTriggerModeCount")}</span>
+                  <span className="text-fg-muted">{t("day.editorTriggerModeCount")}</span>
                 </label>
                 <label className="flex items-center gap-1.5 cursor-pointer">
                   <input
@@ -589,9 +589,9 @@ export default function TaskEditorModal({
                     checked={trigger.mode === 'TIME'}
                     onChange={() => setTrigger((prev) => ({ ...prev, mode: 'TIME' }))}
                     disabled={readOnly}
-                    className="accent-blue-500"
+                    className="accent-accent"
                   />
-                  <span className="text-gray-300">{t("day.editorTriggerModeTime")}</span>
+                  <span className="text-fg-muted">{t("day.editorTriggerModeTime")}</span>
                 </label>
               </div>
               <div className="flex items-center gap-2">
@@ -608,9 +608,9 @@ export default function TaskEditorModal({
                         }))
                       }
                       disabled={readOnly}
-                      className="w-20 px-3 py-2 rounded-lg bg-gray-800 border border-gray-700 text-white text-sm text-center focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50"
+                      className="w-20 px-3 py-2 rounded-lg bg-surface border border-line text-fg text-sm text-center focus:outline-none focus:ring-2 focus:ring-accent disabled:opacity-50"
                     />
-                    <span className="text-xs text-gray-400">
+                    <span className="text-xs text-fg-muted">
                       {t("day.editorTriggerCountLabel")}
                     </span>
                   </>
@@ -627,16 +627,16 @@ export default function TaskEditorModal({
                         }))
                       }
                       disabled={readOnly}
-                      className="w-20 px-3 py-2 rounded-lg bg-gray-800 border border-gray-700 text-white text-sm text-center focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50"
+                      className="w-20 px-3 py-2 rounded-lg bg-surface border border-line text-fg text-sm text-center focus:outline-none focus:ring-2 focus:ring-accent disabled:opacity-50"
                     />
-                    <span className="text-xs text-gray-400">
+                    <span className="text-xs text-fg-muted">
                       {t("day.editorTriggerDaysLabel")}
                     </span>
                   </>
                 )}
               </div>
               {triggerSourceTitle && (
-                <p className="text-xs text-blue-300/80 italic">
+                <p className="text-xs text-accent italic">
                   {trigger.mode === 'COUNT'
                     ? t("day.editorTriggerPreviewCount", {
                         count: Math.max(1, Math.floor(trigger.threshold)),
@@ -651,14 +651,14 @@ export default function TaskEditorModal({
             </div>
           )}
           {triggerSources.length === 0 ? null : (
-            <p className="text-xs text-gray-500 mt-1">{t("day.editorTriggerHint")}</p>
+            <p className="text-xs text-fg-muted mt-1">{t("day.editorTriggerHint")}</p>
           )}
         </div>
 
         {/* Mitglieder-Picker (Sub d, 1108d) — Aufgabe einladen */}
         {availableContacts.length > 0 && (
           <div className="mt-4">
-            <span className="text-xs text-gray-500 font-bold mb-1 block">
+            <span className="text-xs text-fg-muted font-bold mb-1 block">
               {t("day.editorMembers")}
             </span>
             {memberIds.length > 0 && (
@@ -670,14 +670,14 @@ export default function TaskEditorModal({
                   return (
                     <span
                       key={id}
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-blue-600/20 text-blue-300 text-xs font-medium"
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-accent-soft text-accent text-xs font-medium"
                     >
                       {dot}{c?.displayName ?? id.slice(0, 8)}
                       {!readOnly && (
                         <button
                           type="button"
                           onClick={() => toggleMember(id)}
-                          className="hover:text-white"
+                          className="hover:text-fg"
                           aria-label={t("common.close")}
                         >
                           <X size={12} aria-hidden="true" />
@@ -692,13 +692,13 @@ export default function TaskEditorModal({
               <button
                 type="button"
                 onClick={() => setShowMemberPicker((v) => !v)}
-                className="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-bold bg-gray-800 text-gray-400 hover:text-white transition-colors"
+                className="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-bold bg-surface text-fg-muted hover:text-fg transition-colors"
               >
                 <UserPlus size={14} aria-hidden="true" /> {t("day.editorAddMembers")}
               </button>
             )}
             {readOnly && (
-              <div className="flex items-center gap-1.5 text-xs text-gray-500">
+              <div className="flex items-center gap-1.5 text-xs text-fg-muted">
                 <Lock size={12} aria-hidden="true" />
                 {t("day.editorMembersReadOnly")}
               </div>
@@ -711,7 +711,7 @@ export default function TaskEditorModal({
                   exit={{ height: 0, opacity: 0 }}
                   className="overflow-hidden mt-2"
                 >
-                  <div className="max-h-40 overflow-y-auto space-y-1 bg-gray-800/50 rounded-xl p-2">
+                  <div className="max-h-40 overflow-y-auto space-y-1 bg-surface rounded-xl p-2">
                     {availableContacts.map((c) => {
                       const selected = memberIds.includes(c.deviceId);
                       return (
@@ -720,11 +720,11 @@ export default function TaskEditorModal({
                           type="button"
                           onClick={() => toggleMember(c.deviceId)}
                           className={`w-full flex items-center justify-between p-2 rounded-lg text-sm transition-all ${
-                            selected ? "bg-blue-600/15 text-blue-300" : "text-gray-300 hover:bg-gray-700"
+                            selected ? "bg-accent-soft text-accent" : "text-fg-muted hover:bg-surface-2"
                           }`}
                         >
                           <span className="truncate">{c.displayName}</span>
-                          {selected && <Check size={14} className="text-blue-400 shrink-0" aria-hidden="true" />}
+                          {selected && <Check size={14} className="text-accent shrink-0" aria-hidden="true" />}
                         </button>
                       );
                     })}
@@ -738,12 +738,12 @@ export default function TaskEditorModal({
         {/* Sub-Aufgaben (1155b) — nur für Top-Level-Aufgaben außerhalb von Listen */}
         {showSubtaskSection && (
           <div className="mt-4">
-            <span className="text-xs text-gray-500 font-bold mb-1 block">
+            <span className="text-xs text-fg-muted font-bold mb-1 block">
               {t("day.editorSubtasks")}
             </span>
-            <p className="text-xs text-gray-500 mb-2">{t("day.editorSubtasksHint")}</p>
+            <p className="text-xs text-fg-muted mb-2">{t("day.editorSubtasksHint")}</p>
             {subtasks.length === 0 ? (
-              <p className="text-xs text-gray-500 py-1">{t("day.editorSubtasksEmpty")}</p>
+              <p className="text-xs text-fg-muted py-1">{t("day.editorSubtasksEmpty")}</p>
             ) : (
               <div className="space-y-1 mb-2">
                 {subtasks.map((sub) => {
@@ -755,12 +755,12 @@ export default function TaskEditorModal({
                     >
                       <CornerDownRight
                         size={14}
-                        className="text-gray-600 shrink-0"
+                        className="text-fg-muted shrink-0"
                         aria-hidden
                       />
                       <span
                         className={`w-2.5 h-2.5 rounded-full shrink-0 ${
-                          done ? 'bg-blue-500' : 'bg-gray-700'
+                          done ? 'bg-accent' : 'bg-surface-2'
                         }`}
                         aria-hidden
                       />
@@ -770,13 +770,13 @@ export default function TaskEditorModal({
                         disabled={!onOpenSubtask}
                         aria-label={`${t("day.editorSubtaskOpen")}: ${sub.title}`}
                         className={`flex-1 text-start text-sm truncate ${
-                          done ? 'line-through text-gray-500' : 'text-gray-200'
-                        } ${onOpenSubtask ? 'hover:text-blue-300' : 'cursor-default'}`}
+                          done ? 'line-through text-fg-muted' : 'text-fg-muted'
+                        } ${onOpenSubtask ? 'hover:text-accent' : 'cursor-default'}`}
                       >
                         {sub.title}
                       </button>
                       {onOpenSubtask && (
-                        <ChevronRight size={14} className="text-gray-500 shrink-0 rtl-mirror" aria-hidden />
+                        <ChevronRight size={14} className="text-fg-muted shrink-0 rtl-mirror" aria-hidden />
                       )}
                     </div>
                   );
@@ -796,14 +796,14 @@ export default function TaskEditorModal({
                     }
                   }}
                   placeholder={t("day.editorSubtaskPlaceholder")}
-                  className="flex-1 px-3 py-2 rounded-lg bg-gray-800 border border-gray-700 text-white placeholder-gray-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="flex-1 px-3 py-2 rounded-lg bg-surface border border-line text-fg placeholder:text-fg-muted text-sm focus:outline-none focus:ring-2 focus:ring-accent"
                 />
                 <Button
                   variant="secondary"
                   size="sm"
                   onClick={handleAddSubtask}
                   disabled={!subDraft.trim()}
-                  className="text-gray-300 hover:bg-blue-600 hover:text-white font-bold"
+                  className="text-fg-muted hover:bg-accent hover:text-accent-fg font-bold"
                 >
                   {t("day.editorSubtaskAdd")}
                 </Button>
@@ -812,7 +812,7 @@ export default function TaskEditorModal({
           </div>
         )}
         {!showSubtaskSection && !initial && !listId && (
-          <p className="mt-4 text-xs text-gray-500 italic">
+          <p className="mt-4 text-xs text-fg-muted italic">
             {t("day.editorSubtasksNeedSave")}
           </p>
         )}
@@ -828,14 +828,14 @@ export default function TaskEditorModal({
               <Button
                 variant="secondary"
                 onClick={() => setConfirmDelete(true)}
-                className="text-red-400 hover:bg-red-600/20"
+                className="text-danger hover:bg-danger-soft"
               >
                 <Trash2 size={16} aria-hidden="true" /> {t("day.editorDelete")}
               </Button>
             )
           )}
           <div className="flex-1" />
-          <Button variant="secondary" onClick={onClose} className="text-gray-300">
+          <Button variant="secondary" onClick={onClose} className="text-fg-muted">
             {readOnly ? t("day.editorClose") : t("day.editorCancel")}
           </Button>
           {!readOnly && (
@@ -858,12 +858,12 @@ export default function TaskEditorModal({
         onKeyDown={handleKey}
       >
         <div className="flex items-center justify-between mb-6">
-          <DialogTitle className="text-lg font-bold text-white">
+          <DialogTitle className="text-lg font-bold text-fg">
             {initial ? t("day.taskEdit") : t("day.taskNew")}
           </DialogTitle>
           <button
             onClick={onClose}
-            className="min-h-[44px] min-w-[44px] p-2 rounded-full hover:bg-gray-800 text-gray-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+            className="min-h-[44px] min-w-[44px] p-2 rounded-full hover:bg-surface text-fg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             aria-label={t("common.close")}
           >
             <X size={20} aria-hidden="true" />

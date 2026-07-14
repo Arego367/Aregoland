@@ -810,7 +810,7 @@ export default function DayView({
         <ContainerBubble
           kind="freestanding"
           title={t('day.freestandingTasksTitle')}
-          icon={<CheckSquare size={18} className="text-green-400" />}
+          icon={<CheckSquare size={18} className="text-accent" />}
           items={dayTaskItems}
           allTasks={tasks}
           subsByParentId={subsByParentId}
@@ -838,7 +838,7 @@ export default function DayView({
             kind="list"
             list={list}
             title={list.title}
-            icon={<ListChecks size={18} className="text-orange-400" />}
+            icon={<ListChecks size={18} className="text-warning" />}
             items={[
               // Nicht-wiederkehrende Listen-Items zeigen wir tag-unabhängig (eine
               // Liste ist eine persistente Sammlung). Wiederkehrende werden — wie
@@ -927,7 +927,7 @@ function SectionHeader({
     <div className="flex items-center justify-between">
       <div className="flex items-center gap-2">
         {icon}
-        <h2 className="text-sm font-semibold text-gray-300 uppercase tracking-wider">
+        <h2 className="text-sm font-semibold text-fg-muted uppercase tracking-wider">
           {title}
         </h2>
       </div>
@@ -986,29 +986,29 @@ function EventsSection({
   };
 
   return (
-    <div className="bg-gray-800 border border-gray-700 rounded-2xl overflow-hidden">
+    <div className="bg-surface border border-line rounded-2xl overflow-hidden">
       <div className="flex items-stretch">
         <button
           type="button"
           onClick={handleAccordionToggle}
           aria-expanded={expanded}
           aria-label={expanded ? t("day.bubbleCollapse") : t("day.bubbleExpand")}
-          className="flex-1 min-w-0 flex items-center gap-2 px-4 py-3 text-start hover:bg-gray-750 transition-colors"
+          className="flex-1 min-w-0 flex items-center gap-2 px-4 py-3 text-start hover:bg-surface-2 transition-colors"
         >
           <span className="shrink-0">
-            <CalendarDays size={18} className="text-purple-400" aria-hidden="true" />
+            <CalendarDays size={18} className="text-icon-violet" aria-hidden="true" />
           </span>
           <span className="flex-1 min-w-0">
-            <span className="block text-sm font-semibold text-white truncate">
+            <span className="block text-sm font-semibold text-fg truncate">
               {t("day.eventsTitle")}
             </span>
-            <span className="block text-xs text-gray-500">
+            <span className="block text-xs text-fg-muted">
               {t("day.eventsCount", { count })}
             </span>
           </span>
           <ChevronDown
             size={18}
-            className={`text-gray-400 transition-transform shrink-0 ${expanded ? "rotate-180" : ""}`}
+            className={`text-fg-muted transition-transform shrink-0 ${expanded ? "rotate-180" : ""}`}
             aria-hidden="true"
           />
         </button>
@@ -1021,20 +1021,20 @@ function EventsSection({
             animate={{ height: "auto", opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
             transition={{ duration: 0.18 }}
-            className="overflow-hidden border-t border-gray-700"
+            className="overflow-hidden border-t border-line"
           >
             <div className="px-2 py-2 space-y-1">
               {birthdays.map((b) => (
                 <div
                   key={b.id}
-                  className="flex items-center gap-3 px-4 py-3 bg-pink-600/15 border border-pink-600/30 rounded-2xl"
+                  className="flex items-center gap-3 px-4 py-3 bg-icon-pink-soft border border-icon-pink/30 rounded-2xl"
                 >
-                  <div className="p-2 bg-pink-600/30 rounded-xl text-pink-200">
+                  <div className="p-2 bg-icon-pink-soft rounded-xl text-icon-pink">
                     <Cake size={18} aria-hidden="true" />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <div className="text-sm font-semibold text-white truncate">{b.name}</div>
-                    <div className="text-xs text-pink-200/80">
+                    <div className="text-sm font-semibold text-fg truncate">{b.name}</div>
+                    <div className="text-xs text-icon-pink">
                       {b.year ? t("day.birthdayAge", { age: yearsSince(b) }) : t("day.birthdayToday")}
                     </div>
                   </div>
@@ -1044,15 +1044,15 @@ function EventsSection({
                 <button
                   key={inst.id}
                   onClick={() => onOpenEvent({ ...inst.source, date: inst.occurrenceDate })}
-                  className="w-full flex items-center gap-3 px-4 py-3 bg-gray-800 hover:bg-gray-750 border border-gray-700 rounded-2xl text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                  className="w-full flex items-center gap-3 px-4 py-3 bg-surface hover:bg-surface-2 border border-line rounded-2xl text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 >
                   <div
                     className="w-1 h-10 rounded-full shrink-0"
                     style={{ backgroundColor: hexFromColor(inst.source.color) }}
                   />
                   <div className="flex-1 min-w-0">
-                    <div className="text-sm font-semibold text-white truncate">{inst.source.title}</div>
-                    <div className="text-xs text-gray-400 flex items-center gap-1.5">
+                    <div className="text-sm font-semibold text-fg truncate">{inst.source.title}</div>
+                    <div className="text-xs text-fg-muted flex items-center gap-1.5">
                       <Clock size={12} aria-hidden="true" />
                       {inst.duration === "allday" ? t("day.allDay") : inst.startTime}
                     </div>
@@ -1060,7 +1060,7 @@ function EventsSection({
                 </button>
               ))}
               {empty && (
-                <div className="text-sm text-gray-500 italic px-2 py-2">
+                <div className="text-sm text-fg-muted italic px-2 py-2">
                   {t("day.eventsEmpty")}
                 </div>
               )}
@@ -1099,7 +1099,7 @@ function AddEntryButton({
       type="button"
       onClick={onClick}
       aria-label={label}
-      className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-2xl border border-dashed border-gray-700 text-sm font-semibold text-blue-400 hover:text-blue-300 hover:border-gray-600 hover:bg-gray-800/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+      className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-2xl border border-dashed border-line text-sm font-semibold text-accent hover:text-accent hover:border-line hover:bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
     >
       <Plus size={18} aria-hidden="true" /> {label}
     </button>
@@ -1150,29 +1150,29 @@ function ListsSection({
   };
 
   return (
-    <div className="bg-gray-800 border border-gray-700 rounded-2xl overflow-hidden">
+    <div className="bg-surface border border-line rounded-2xl overflow-hidden">
       <div className="flex items-stretch">
         <button
           type="button"
           onClick={handleAccordionToggle}
           aria-expanded={expanded}
           aria-label={expanded ? t("day.bubbleCollapse") : t("day.bubbleExpand")}
-          className="flex-1 min-w-0 flex items-center gap-2 px-4 py-3 text-start hover:bg-gray-750 transition-colors"
+          className="flex-1 min-w-0 flex items-center gap-2 px-4 py-3 text-start hover:bg-surface-2 transition-colors"
         >
           <span className="shrink-0">
-            <ListChecks size={18} className="text-orange-400" aria-hidden="true" />
+            <ListChecks size={18} className="text-warning" aria-hidden="true" />
           </span>
           <span className="flex-1 min-w-0">
-            <span className="block text-sm font-semibold text-white truncate">
+            <span className="block text-sm font-semibold text-fg truncate">
               {t("day.listsTitle")}
             </span>
-            <span className="block text-xs text-gray-500">
+            <span className="block text-xs text-fg-muted">
               {t("day.listsCount", { count })}
             </span>
           </span>
           <ChevronDown
             size={18}
-            className={`text-gray-400 transition-transform shrink-0 ${expanded ? "rotate-180" : ""}`}
+            className={`text-fg-muted transition-transform shrink-0 ${expanded ? "rotate-180" : ""}`}
             aria-hidden="true"
           />
         </button>
@@ -1185,14 +1185,14 @@ function ListsSection({
             animate={{ height: "auto", opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
             transition={{ duration: 0.18 }}
-            className="overflow-hidden border-t border-gray-700"
+            className="overflow-hidden border-t border-line"
           >
             {count > 0 && (
-              <div className="divide-y divide-gray-700/60">{children}</div>
+              <div className="divide-y divide-line">{children}</div>
             )}
             <div className="px-2 py-2 space-y-1">
               {count === 0 && (
-                <div className="text-sm text-gray-500 italic px-2 py-2">
+                <div className="text-sm text-fg-muted italic px-2 py-2">
                   {t("day.listsEmpty")}
                 </div>
               )}
@@ -1244,7 +1244,7 @@ function FromSpacesSection({
   return (
     <section>
       <SectionHeader
-        icon={<Building2 size={18} className="text-teal-400" />}
+        icon={<Building2 size={18} className="text-icon-teal" />}
         title={t("day.fromSpacesTitle")}
       />
       <div className="mt-3 space-y-2">
@@ -1255,28 +1255,28 @@ function FromSpacesSection({
           return (
             <div
               key={`${space.id}:${task.id}`}
-              className="bg-gray-800 border border-gray-700 rounded-2xl overflow-hidden"
+              className="bg-surface border border-line rounded-2xl overflow-hidden"
             >
               <button
                 type="button"
                 onClick={() => onOpenSpaceTasks?.(space.id)}
-                className="w-full flex items-center gap-3 px-4 py-3 text-start hover:bg-gray-750 transition-colors"
+                className="w-full flex items-center gap-3 px-4 py-3 text-start hover:bg-surface-2 transition-colors"
                 aria-label={t("day.fromSpacesOpenInSpace", { space: space.name })}
               >
                 <SpaceMarker space={space} />
                 <div className="flex-1 min-w-0">
-                  <div className="text-sm font-semibold text-white truncate flex items-center gap-1.5">
+                  <div className="text-sm font-semibold text-fg truncate flex items-center gap-1.5">
                     <span className="truncate">{task.title}</span>
                     {task.recurrence && (
                       <Repeat
                         size={12}
-                        className="text-teal-300 shrink-0"
+                        className="text-icon-teal shrink-0"
                         aria-label={t("spaces.roomTasks.recurringBadge")}
                       />
                     )}
                   </div>
-                  <div className="text-xs text-gray-400 flex items-center gap-2 flex-wrap mt-0.5">
-                    <span className="truncate text-teal-300/90">{space.name}</span>
+                  <div className="text-xs text-fg-muted flex items-center gap-2 flex-wrap mt-0.5">
+                    <span className="truncate text-icon-teal">{space.name}</span>
                     {task.dueDate && (
                       <span className="flex items-center gap-1">
                         <Clock size={11} />
@@ -1286,7 +1286,7 @@ function FromSpacesSection({
                     <StatusBadge status={task.status} />
                   </div>
                 </div>
-                <ClipboardList size={16} className="text-gray-500 shrink-0" aria-hidden="true" />
+                <ClipboardList size={16} className="text-fg-muted shrink-0" aria-hidden="true" />
               </button>
               {isAssignee && !inReject && (
                 <div className="flex flex-wrap gap-2 px-4 pb-3">
@@ -1307,7 +1307,7 @@ function FromSpacesSection({
                     <Button
                       size="sm"
                       onClick={() => onStatusChange(space.id, task.id, "done")}
-                      className="bg-green-600 hover:bg-green-500 focus-visible:ring-green-500 text-xs"
+                      className="bg-accent hover:bg-accent focus-visible:ring-accent text-xs"
                     >
                       {t("spaces.roomTasks.actionDone")}
                     </Button>
@@ -1320,7 +1320,7 @@ function FromSpacesSection({
                         setRejectingId(task.id);
                         setRejectReason("");
                       }}
-                      className="bg-gray-700 hover:bg-gray-600 text-gray-200 text-xs"
+                      className="bg-surface-2 hover:bg-surface-2 text-fg-muted text-xs"
                     >
                       {t("spaces.roomTasks.actionDecline")}
                     </Button>
@@ -1329,8 +1329,8 @@ function FromSpacesSection({
               )}
               {isAssignee && inReject && (
                 <div className="px-4 pb-3">
-                  <div className="rounded-lg border border-red-500/30 bg-red-500/5 p-3 space-y-2">
-                    <div className="text-xs text-red-300 font-semibold">
+                  <div className="rounded-lg border border-danger/30 bg-danger-soft p-3 space-y-2">
+                    <div className="text-xs text-danger font-semibold">
                       {t("spaces.roomTasks.rejectReasonTitle")}
                     </div>
                     <input aria-label={t("spaces.roomTasks.rejectReasonPlaceholder")}
@@ -1338,7 +1338,7 @@ function FromSpacesSection({
                       value={rejectReason}
                       onChange={(e) => setRejectReason(e.target.value)}
                       placeholder={t("spaces.roomTasks.rejectReasonPlaceholder")}
-                      className="w-full px-3 py-2 rounded-lg bg-gray-900 border border-gray-700 text-xs text-white placeholder:text-gray-600"
+                      className="w-full px-3 py-2 rounded-lg bg-background border border-line text-xs text-fg placeholder:text-fg-muted"
                     />
                     <div className="flex gap-2">
                       <Button
@@ -1360,7 +1360,7 @@ function FromSpacesSection({
                           setRejectingId(null);
                           setRejectReason("");
                         }}
-                        className="bg-gray-700 hover:bg-gray-600 text-gray-200 text-xs"
+                        className="bg-surface-2 hover:bg-surface-2 text-fg-muted text-xs"
                       >
                         {t("common.cancel")}
                       </Button>
@@ -1399,19 +1399,19 @@ function ChildFromSpacesSection({
   return (
     <section>
       <SectionHeader
-        icon={<Building2 size={18} className="text-purple-400" />}
+        icon={<Building2 size={18} className="text-icon-violet" />}
         title={t("day.fromSpacesChildTitle", { name: bundle.child.displayName })}
       />
       {hasRewardActivity && (
-        <div className="mt-2 flex items-center gap-3 px-4 py-2 bg-amber-500/10 border border-amber-500/30 rounded-2xl text-xs">
-          <span className="text-amber-300 font-semibold flex items-center gap-1" aria-hidden="true">
+        <div className="mt-2 flex items-center gap-3 px-4 py-2 bg-warning-soft border border-warning/30 rounded-2xl text-xs">
+          <span className="text-warning font-semibold flex items-center gap-1" aria-hidden="true">
             ⭐ {childBalance.stars}
           </span>
-          <span className="text-amber-200">
+          <span className="text-warning">
             {t("day.fromSpacesChildPoints", { points: childBalance.points })}
           </span>
           {childBalance.streak > 0 && (
-            <span className="text-orange-300 font-semibold flex items-center gap-1 ms-auto" aria-hidden="true">
+            <span className="text-warning font-semibold flex items-center gap-1 ms-auto" aria-hidden="true">
               🔥 {t("day.fromSpacesChildStreak", { count: childBalance.streak })}
             </span>
           )}
@@ -1425,24 +1425,24 @@ function ChildFromSpacesSection({
               key={`${space.id}:${task.id}`}
               type="button"
               onClick={() => onOpenSpaceTasks?.(space.id)}
-              className="w-full flex items-center gap-3 px-4 py-3 text-start bg-gray-800 border border-gray-700 rounded-2xl hover:bg-gray-750 transition-colors"
+              className="w-full flex items-center gap-3 px-4 py-3 text-start bg-surface border border-line rounded-2xl hover:bg-surface-2 transition-colors"
               aria-label={t("day.fromSpacesOpenInSpace", { space: space.name })}
             >
               <SpaceMarker space={space} />
               <div className="flex-1 min-w-0">
-                <div className="text-sm font-semibold text-white truncate flex items-center gap-1.5">
+                <div className="text-sm font-semibold text-fg truncate flex items-center gap-1.5">
                   <span className="truncate">{task.title}</span>
                   {task.recurrence && (
                     <Repeat
                       size={12}
-                      className="text-teal-300 shrink-0"
+                      className="text-icon-teal shrink-0"
                       aria-label={t("spaces.roomTasks.recurringBadge")}
                     />
                   )}
                 </div>
-                <div className="text-xs text-gray-400 flex items-center gap-2 flex-wrap mt-0.5">
-                  <span className="truncate text-teal-300/90">{space.name}</span>
-                  <span className="text-purple-300/90 truncate">
+                <div className="text-xs text-fg-muted flex items-center gap-2 flex-wrap mt-0.5">
+                  <span className="truncate text-icon-teal">{space.name}</span>
+                  <span className="text-icon-violet truncate">
                     {t("day.fromSpacesForChild", { name: bundle.child.displayName })}
                   </span>
                   {task.dueDate && (
@@ -1454,7 +1454,7 @@ function ChildFromSpacesSection({
                   <StatusBadge status={task.status} />
                 </div>
               </div>
-              <ClipboardList size={16} className="text-gray-500 shrink-0" />
+              <ClipboardList size={16} className="text-fg-muted shrink-0" />
             </button>
           );
         })}
@@ -1472,7 +1472,7 @@ function SpaceMarker({
   const gradient = space.color ?? "from-gray-600 to-gray-500";
   return (
     <div
-      className={`w-9 h-9 rounded-xl shrink-0 bg-gradient-to-br ${gradient} flex items-center justify-center text-white text-sm font-bold shadow-inner`}
+      className={`w-9 h-9 rounded-xl shrink-0 bg-gradient-to-br ${gradient} flex items-center justify-center text-fg text-sm font-bold shadow-inner`}
       aria-hidden="true"
       title={space.name}
     >
@@ -1484,13 +1484,13 @@ function SpaceMarker({
 function StatusBadge({ status }: { status: RoomTaskStatus }) {
   const { t } = useTranslation();
   const map: Record<RoomTaskStatus, { label: string; color: string }> = {
-    open: { label: t("spaces.roomTasks.statusOpen"), color: "bg-gray-600/40 text-gray-200" },
+    open: { label: t("spaces.roomTasks.statusOpen"), color: "bg-surface-2 text-fg-muted" },
     in_progress: {
       label: t("spaces.roomTasks.statusInProgress"),
-      color: "bg-blue-600/40 text-blue-200",
+      color: "bg-accent-soft text-accent",
     },
-    done: { label: t("spaces.roomTasks.statusDone"), color: "bg-green-600/40 text-green-200" },
-    rejected: { label: t("spaces.roomTasks.statusRejected"), color: "bg-red-600/40 text-red-200" },
+    done: { label: t("spaces.roomTasks.statusDone"), color: "bg-accent-soft text-accent" },
+    rejected: { label: t("spaces.roomTasks.statusRejected"), color: "bg-danger-soft text-danger" },
   };
   const entry = map[status];
   return (
@@ -1542,14 +1542,14 @@ function SnoozeMenu({
     { key: "nextWeek", label: t("day.snoozeNextWeek"), offset: 7 },
   ];
   return (
-    <div className="absolute end-2 top-full mt-1 z-30 bg-gray-800 border border-gray-700 rounded-xl shadow-2xl p-1 min-w-[180px]">
-      <div className="flex items-center justify-between px-2 py-1.5 border-b border-gray-700 mb-1">
-        <span className="text-xs font-semibold text-gray-400 uppercase tracking-wider">
+    <div className="absolute end-2 top-full mt-1 z-30 bg-surface border border-line rounded-xl shadow-2xl p-1 min-w-[180px]">
+      <div className="flex items-center justify-between px-2 py-1.5 border-b border-line mb-1">
+        <span className="text-xs font-semibold text-fg-muted uppercase tracking-wider">
           {t("day.snooze")}
         </span>
         <button
           onClick={onClose}
-          className="text-gray-500 hover:text-white"
+          className="text-fg-muted hover:text-fg"
           aria-label={t("common.close")}
         >
           <X size={14} aria-hidden="true" />
@@ -1559,7 +1559,7 @@ function SnoozeMenu({
         <button
           key={opt.key}
           onClick={() => onPick(shiftDay(baseDay, opt.offset))}
-          className="w-full flex items-center gap-2 px-3 py-2 text-sm text-gray-200 hover:bg-blue-600 hover:text-white rounded-lg transition-colors"
+          className="w-full flex items-center gap-2 px-3 py-2 text-sm text-fg-muted hover:bg-accent hover:text-accent-fg rounded-lg transition-colors"
         >
           <AlarmClock size={14} /> {opt.label}
         </button>
@@ -1785,7 +1785,7 @@ function ContainerBubble({
   const bodyContent = (
     <>
       {showMiniInfo && (
-              <div className="px-4 py-2 border-b border-gray-700/60 bg-gray-800/60">
+              <div className="px-4 py-2 border-b border-line bg-surface">
                 <ListMemberStrip
                   members={listMembers}
                   myDeviceId={myDeviceId}
@@ -1796,7 +1796,7 @@ function ContainerBubble({
 
             <div className="px-2 py-2 space-y-1">
               {visibleItems.length === 0 && blockedItems.length === 0 && (
-                <div className="text-sm text-gray-500 italic px-2 py-2">
+                <div className="text-sm text-fg-muted italic px-2 py-2">
                   {emptyLabel ?? t("day.bubbleEmpty")}
                 </div>
               )}
@@ -1827,7 +1827,7 @@ function ContainerBubble({
               {onAddItem && (
                 adding ? (
                   <div className="flex items-center gap-2 px-2 py-1.5">
-                    <div className="w-4 h-4 rounded border-2 border-gray-600 shrink-0" />
+                    <div className="w-4 h-4 rounded border-2 border-line shrink-0" />
                     <input aria-label={t("day.itemPlaceholder")}
                       autoFocus
                       value={itemDraft}
@@ -1841,14 +1841,14 @@ function ContainerBubble({
                         }
                       }}
                       placeholder={t("day.itemPlaceholder")}
-                      className="flex-1 bg-transparent text-sm text-white placeholder:text-gray-500 outline-none"
+                      className="flex-1 bg-transparent text-sm text-fg placeholder:text-fg-muted outline-none"
                     />
                   </div>
                 ) : (
                   <button
                     type="button"
                     onClick={() => setAdding(true)}
-                    className="flex items-center gap-2 px-2 py-1.5 text-sm text-blue-400 hover:text-blue-300 w-full text-start"
+                    className="flex items-center gap-2 px-2 py-1.5 text-sm text-accent hover:text-accent w-full text-start"
                   >
                     <Plus size={14} /> {t("day.addItem")}
                   </button>
@@ -1860,17 +1860,17 @@ function ContainerBubble({
             </div>
 
             {blockedItems.length > 0 && (
-              <div className="border-t border-gray-700/60 px-2 py-2 bg-gray-900/40">
+              <div className="border-t border-line px-2 py-2 bg-background">
                 <button
                   type="button"
                   onClick={() => setShowBlocked((v) => !v)}
-                  className="w-full flex items-center gap-2 px-2 py-1.5 text-xs text-gray-400 hover:text-white"
+                  className="w-full flex items-center gap-2 px-2 py-1.5 text-xs text-fg-muted hover:text-fg"
                 >
                   {showBlocked ? <EyeOff size={12} /> : <Eye size={12} />}
                   <span className="flex-1 text-start">
                     {showBlocked ? t("day.bubbleHideBlocked") : t("day.bubbleShowBlocked")}
                   </span>
-                  <span className="text-gray-500">
+                  <span className="text-fg-muted">
                     {t("day.bubbleBlockedCountHint", { count: blockedItems.length })}
                   </span>
                 </button>
@@ -1924,8 +1924,8 @@ function ContainerBubble({
           <div className="flex-1 min-w-0 flex items-center gap-2 px-4 py-2.5">
             <span className="shrink-0">{icon}</span>
             <span className="flex-1 min-w-0">
-              <span className="block text-sm font-semibold text-white truncate">{title}</span>
-              <span className="block text-xs text-gray-500">
+              <span className="block text-sm font-semibold text-fg truncate">{title}</span>
+              <span className="block text-xs text-fg-muted">
                 {subtitleOverride ??
                   t("day.bubbleCount", { open: openCount, total: totalCount })}
               </span>
@@ -1936,7 +1936,7 @@ function ContainerBubble({
               type="button"
               onClick={onOpenEditContainer}
               aria-label={t("day.bubbleEdit")}
-              className="px-3 text-gray-400 hover:text-white hover:bg-gray-750 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              className="px-3 text-fg-muted hover:text-fg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               <Pencil size={16} aria-hidden="true" />
             </button>
@@ -1948,26 +1948,26 @@ function ContainerBubble({
   }
 
   return (
-    <div className="bg-gray-800 border border-gray-700 rounded-2xl overflow-hidden">
+    <div className="bg-surface border border-line rounded-2xl overflow-hidden">
       <div className="flex items-stretch">
         <button
           type="button"
           onClick={handleAccordionToggle}
           aria-expanded={expanded}
           aria-label={expanded ? t("day.bubbleCollapse") : t("day.bubbleExpand")}
-          className="flex-1 min-w-0 flex items-center gap-2 px-4 py-3 text-start hover:bg-gray-750 transition-colors"
+          className="flex-1 min-w-0 flex items-center gap-2 px-4 py-3 text-start hover:bg-surface-2 transition-colors"
         >
           <span className="shrink-0">{icon}</span>
           <span className="flex-1 min-w-0">
-            <span className="block text-sm font-semibold text-white truncate">{title}</span>
-            <span className="block text-xs text-gray-500">
+            <span className="block text-sm font-semibold text-fg truncate">{title}</span>
+            <span className="block text-xs text-fg-muted">
               {subtitleOverride ??
                 t("day.bubbleCount", { open: openCount, total: totalCount })}
             </span>
           </span>
           <ChevronDown
             size={18}
-            className={`text-gray-400 transition-transform shrink-0 ${expanded ? "rotate-180" : ""}`}
+            className={`text-fg-muted transition-transform shrink-0 ${expanded ? "rotate-180" : ""}`}
             aria-hidden="true"
           />
         </button>
@@ -1976,7 +1976,7 @@ function ContainerBubble({
             type="button"
             onClick={onOpenEditContainer}
             aria-label={t("day.bubbleEdit")}
-            className="px-3 border-s border-gray-700 text-gray-400 hover:text-white hover:bg-gray-750 transition-colors"
+            className="px-3 border-s border-line text-fg-muted hover:text-fg hover:bg-surface-2 transition-colors"
           >
             <Pencil size={16} aria-hidden="true" />
           </button>
@@ -1990,7 +1990,7 @@ function ContainerBubble({
             animate={{ height: "auto", opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
             transition={{ duration: 0.18 }}
-            className="overflow-hidden border-t border-gray-700"
+            className="overflow-hidden border-t border-line"
           >
             {bodyContent}
           </motion.div>
@@ -2079,7 +2079,7 @@ function ItemRow({
       <div
         className={`flex items-start gap-2 px-2 py-1.5 rounded-xl ${
           isDone ? "opacity-70" : ""
-        } ${nested ? "" : "hover:bg-gray-750"}`}
+        } ${nested ? "" : "hover:bg-surface-2"}`}
         onMouseDown={startPress}
         onMouseUp={cancelPress}
         onMouseLeave={cancelPress}
@@ -2088,7 +2088,7 @@ function ItemRow({
         onContextMenu={(e) => { e.preventDefault(); setSnoozeOpen(true); }}
       >
         {nested && (
-          <CornerDownRight size={12} className="mt-1.5 text-gray-600 shrink-0" aria-hidden="true" />
+          <CornerDownRight size={12} className="mt-1.5 text-fg-muted shrink-0" aria-hidden="true" />
         )}
         {!nested && master.color && (
           <div
@@ -2102,8 +2102,8 @@ function ItemRow({
           onClick={(e) => { e.stopPropagation(); onToggle(item.id); }}
           className={`mt-0.5 w-4 h-4 rounded border-2 shrink-0 flex items-center justify-center transition-colors ${
             isDone
-              ? "bg-green-600 border-green-600 text-white"
-              : "border-gray-500 hover:border-green-500"
+              ? "bg-accent border-accent text-accent-fg"
+              : "border-line hover:border-accent"
           }`}
           aria-label={isDone ? t("day.taskUncheck") : t("day.taskCheck")}
         >
@@ -2123,14 +2123,14 @@ function ItemRow({
           className="flex-1 min-w-0 text-start"
         >
           <div className={`text-sm flex items-center gap-1.5 ${
-            isDone ? "line-through text-gray-500" : nested ? "text-gray-200" : "text-white"
+            isDone ? "line-through text-fg-muted" : nested ? "text-fg-muted" : "text-fg"
           }`}>
             <span className="truncate">{item.title}</span>
             {isRecurrenceInstance && (
-              <span className="text-[10px] text-blue-400/80 shrink-0" title={t("day.taskRecurring")}>↻</span>
+              <span className="text-[10px] text-accent shrink-0" title={t("day.taskRecurring")}>↻</span>
             )}
             {hasReminder && (
-              <AlarmClock size={11} className="text-amber-400/70 shrink-0" aria-label={t("day.taskHasReminder")} />
+              <AlarmClock size={11} className="text-warning shrink-0" aria-label={t("day.taskHasReminder")} />
             )}
             {isInvited && (
               <InlineMemberStatus
@@ -2139,14 +2139,14 @@ function ItemRow({
               />
             )}
             {isNew && (
-              <span className="inline-flex items-center gap-1 h-4 px-1.5 rounded-full text-[10px] font-semibold bg-cyan-700/70 border border-cyan-400/60 text-cyan-50 shrink-0">
+              <span className="inline-flex items-center gap-1 h-4 px-1.5 rounded-full text-[10px] font-semibold bg-icon-cyan-soft border border-icon-cyan/30 text-icon-cyan shrink-0">
                 <Sparkles size={9} />
                 {t("day.newForYou")}
               </span>
             )}
           </div>
           {isSnoozed && (item.snoozedUntil || master.snoozedUntil) && (
-            <div className="text-xs text-amber-400/80 flex items-center gap-1 mt-0.5">
+            <div className="text-xs text-warning flex items-center gap-1 mt-0.5">
               <AlarmClock size={12} />
               {t("day.snoozedUntil", { date: (item.snoozedUntil ?? master.snoozedUntil ?? '').slice(0, 10) })}
             </div>
@@ -2242,7 +2242,7 @@ function MultiTapCounter({
       onTouchStart={(e) => { e.stopPropagation(); start(); }}
       onTouchEnd={cancel}
       onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); }}
-      className="mt-0.5 inline-flex items-center justify-center h-4 px-1.5 rounded-full text-[10px] font-bold bg-green-700/80 border border-green-500/70 text-green-50 shrink-0 hover:bg-green-600"
+      className="mt-0.5 inline-flex items-center justify-center h-4 px-1.5 rounded-full text-[10px] font-bold bg-accent-soft border border-accent/30 text-accent shrink-0 hover:bg-accent"
       aria-label={t("day.multiTapIncrement")}
       title={`${t("day.multiTapIncrement")} · ${t("day.multiTapDecrement")}`}
     >
@@ -2275,12 +2275,12 @@ function BlockedItemRow({
     <button
       type="button"
       onClick={() => onOpenItem(item)}
-      className="w-full flex items-start gap-2 px-2 py-1.5 rounded-xl text-start opacity-60 hover:opacity-90 hover:bg-gray-800"
+      className="w-full flex items-start gap-2 px-2 py-1.5 rounded-xl text-start opacity-60 hover:opacity-90 hover:bg-surface"
     >
-      <div className="mt-0.5 w-4 h-4 rounded border-2 border-gray-600 shrink-0" aria-hidden="true" />
+      <div className="mt-0.5 w-4 h-4 rounded border-2 border-line shrink-0" aria-hidden="true" />
       <div className="flex-1 min-w-0">
-        <div className="text-sm text-gray-400 truncate">{item.title}</div>
-        <div className="text-xs text-gray-500 italic">{hint}</div>
+        <div className="text-sm text-fg-muted truncate">{item.title}</div>
+        <div className="text-xs text-fg-muted italic">{hint}</div>
       </div>
     </button>
   );
@@ -2358,8 +2358,8 @@ function InlineMemberStatus({
         title={`${m.name}: ${statusLabel(status)}`}
         className={`inline-flex items-center gap-0.5 h-4 px-1.5 rounded-full text-[10px] font-semibold border shrink-0 ${
           status === "done"
-            ? "bg-green-700/70 border-green-500/60 text-green-50"
-            : "bg-amber-700/70 border-amber-500/60 text-amber-50"
+            ? "bg-accent-soft border-accent/30 text-accent"
+            : "bg-warning-soft border-warning/30 text-warning"
         }`}
       >
         <span className="leading-none">{statusGlyph(status)}</span>
@@ -2379,19 +2379,19 @@ function InlineMemberStatus({
           <span
             key={m.deviceId}
             title={`${m.name}: ${statusLabel(status)}`}
-            className={`relative inline-flex items-center justify-center w-5 h-5 rounded-full text-[9px] font-bold border-2 border-gray-900 ${
-              status === "done" ? "bg-green-700 text-green-50" : "bg-amber-700 text-amber-50"
+            className={`relative inline-flex items-center justify-center w-5 h-5 rounded-full text-[9px] font-bold border-2 border-line ${
+              status === "done" ? "bg-accent text-accent-fg" : "bg-warning text-warning-fg"
             }`}
           >
             {initial}
-            <span className="absolute -end-0.5 -bottom-0.5 w-2.5 h-2.5 rounded-full bg-gray-900 flex items-center justify-center text-[7px] text-white">
+            <span className="absolute -end-0.5 -bottom-0.5 w-2.5 h-2.5 rounded-full bg-background flex items-center justify-center text-[7px] text-fg">
               {statusGlyph(status)}
             </span>
           </span>
         );
       })}
       {overflow > 0 && (
-        <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-gray-700 border-2 border-gray-900 text-[9px] font-bold text-gray-200">
+        <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-surface-2 border-2 border-line text-[9px] font-bold text-fg-muted">
           +{overflow}
         </span>
       )}
@@ -2437,31 +2437,31 @@ function MemberRow({
               title={tooltip}
               className={`relative w-5 h-5 rounded-full text-[9px] font-bold flex items-center justify-center border-2 ${
                 isMe
-                  ? "bg-blue-700 border-blue-300 text-white"
-                  : "bg-gray-700 border-gray-900 text-gray-200"
+                  ? "bg-accent border-accent-fg text-accent-fg"
+                  : "bg-surface-2 border-line text-fg-muted"
               }`}
             >
               {initial}
               {m.status === 'done' && (
-                <StatusDot size="sm" tone="bg-green-500" ariaLabel={t('day.statusDone')}>✓</StatusDot>
+                <StatusDot size="sm" tone="bg-accent" ariaLabel={t('day.statusDone')}>✓</StatusDot>
               )}
               {m.status === 'snoozed' && (
-                <StatusDot size="sm" tone="bg-amber-500" ariaLabel={t('day.statusSnoozed')}>⏸</StatusDot>
+                <StatusDot size="sm" tone="bg-warning" ariaLabel={t('day.statusSnoozed')}>⏸</StatusDot>
               )}
             </div>
           );
         })}
         {members.length > 5 && (
-          <div className="w-5 h-5 rounded-full bg-gray-700 border-2 border-gray-900 text-[9px] font-bold flex items-center justify-center text-gray-300">
+          <div className="w-5 h-5 rounded-full bg-surface-2 border-2 border-line text-[9px] font-bold flex items-center justify-center text-fg-muted">
             +{members.length - 5}
           </div>
         )}
       </div>
-      <span className="text-xs text-gray-500">
+      <span className="text-xs text-fg-muted">
         {t("day.memberProgress", { done: doneCount, total: totalCount })}
       </span>
       {inviter && (
-        <span className="text-xs text-gray-500 italic">
+        <span className="text-xs text-fg-muted italic">
           {t("day.memberInvitedBy", { name: inviter.name })}
         </span>
       )}
@@ -2498,8 +2498,8 @@ function ListMemberStrip({
               title={m.name}
               className={`w-4 h-4 rounded-full text-[8px] font-bold flex items-center justify-center border ${
                 isMe
-                  ? "bg-blue-700 border-blue-300 text-white"
-                  : "bg-gray-700 border-gray-800 text-gray-200"
+                  ? "bg-accent border-accent-fg text-accent-fg"
+                  : "bg-surface-2 border-line text-fg-muted"
               }`}
             >
               {initial}
@@ -2507,13 +2507,13 @@ function ListMemberStrip({
           );
         })}
         {members.length > 5 && (
-          <div className="w-4 h-4 rounded-full bg-gray-700 border border-gray-800 text-[8px] font-bold flex items-center justify-center text-gray-300">
+          <div className="w-4 h-4 rounded-full bg-surface-2 border border-line text-[8px] font-bold flex items-center justify-center text-fg-muted">
             +{members.length - 5}
           </div>
         )}
       </div>
       {inviter && (
-        <span className="text-[10px] text-gray-500 italic">
+        <span className="text-[10px] text-fg-muted italic">
           {t("day.memberInvitedBy", { name: inviter.name })}
         </span>
       )}

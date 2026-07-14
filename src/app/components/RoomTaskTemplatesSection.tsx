@@ -247,11 +247,11 @@ export default function RoomTaskTemplatesSection({
   const headerLabel = t("spaces.taskTemplates.heading", { count: templates.length });
 
   return (
-    <div className="mt-6 border-t border-gray-800 pt-4">
+    <div className="mt-6 border-t border-line pt-4">
       <button
         type="button"
         onClick={() => setExpanded((v) => !v)}
-        className="w-full flex items-center gap-2 text-start text-xs font-semibold uppercase tracking-wider text-gray-400 hover:text-white transition-colors"
+        className="w-full flex items-center gap-2 text-start text-xs font-semibold uppercase tracking-wider text-fg-muted hover:text-fg transition-colors"
       >
         <ListPlus size={14} aria-hidden="true" />
         <span className="flex-1">{headerLabel}</span>
@@ -265,7 +265,7 @@ export default function RoomTaskTemplatesSection({
       {expanded && (
         <div className="mt-3 space-y-2">
           {templates.length === 0 && (
-            <div className="text-xs text-gray-500 italic py-2">
+            <div className="text-xs text-fg-muted italic py-2">
               {t("spaces.taskTemplates.empty")}
             </div>
           )}
@@ -273,17 +273,17 @@ export default function RoomTaskTemplatesSection({
           {templates.map((tpl) => (
             <div
               key={tpl.id}
-              className="rounded-xl border border-gray-700 bg-gray-800/50 p-3 space-y-2"
+              className="rounded-xl border border-line bg-surface p-3 space-y-2"
             >
               <div className="flex items-start gap-2">
                 <div className="flex-1 min-w-0">
-                  <div className="text-sm font-semibold text-white truncate">{tpl.name}</div>
+                  <div className="text-sm font-semibold text-fg truncate">{tpl.name}</div>
                   {tpl.description && (
-                    <div className="text-xs text-gray-400 mt-0.5 line-clamp-2">
+                    <div className="text-xs text-fg-muted mt-0.5 line-clamp-2">
                       {tpl.description}
                     </div>
                   )}
-                  <div className="text-[11px] text-gray-500 mt-1">
+                  <div className="text-[11px] text-fg-muted mt-1">
                     {t("spaces.taskTemplates.itemCount", { count: tpl.items.length })}
                   </div>
                 </div>
@@ -304,7 +304,7 @@ export default function RoomTaskTemplatesSection({
                     variant="secondary"
                     size="sm"
                     onClick={() => handleStartEdit(tpl)}
-                    className="bg-gray-700 hover:bg-gray-600 text-gray-100 text-xs"
+                    className="bg-surface-2 hover:bg-surface-2 text-fg text-xs"
                   >
                     <Pencil size={14} aria-hidden="true" />
                     {t("spaces.taskTemplates.edit")}
@@ -315,7 +315,7 @@ export default function RoomTaskTemplatesSection({
                     variant="secondary"
                     size="sm"
                     onClick={() => setConfirmDeleteId(tpl.id)}
-                    className="bg-gray-700 hover:bg-red-700 text-gray-300 hover:text-white text-xs font-normal"
+                    className="bg-surface-2 hover:bg-danger text-danger-fg-muted hover:text-danger-fg text-xs font-normal"
                     aria-label={t("spaces.taskTemplates.delete")}
                   >
                     <Trash2 size={14} aria-hidden="true" />
@@ -335,7 +335,7 @@ export default function RoomTaskTemplatesSection({
                       variant="secondary"
                       size="sm"
                       onClick={() => setConfirmDeleteId(null)}
-                      className="bg-gray-700 hover:bg-gray-600 text-gray-200 text-xs font-normal"
+                      className="bg-surface-2 hover:bg-surface-2 text-fg-muted text-xs font-normal"
                     >
                       {t("common.cancel")}
                     </Button>
@@ -348,7 +348,7 @@ export default function RoomTaskTemplatesSection({
           {canManage && !showAddForm && (
             <button
               onClick={handleStartAdd}
-              className="w-full py-2.5 rounded-xl border border-dashed border-gray-600 text-gray-400 hover:text-white hover:border-gray-400 text-xs font-semibold transition-colors"
+              className="w-full py-2.5 rounded-xl border border-dashed border-line text-fg-muted hover:text-fg hover:border-line text-xs font-semibold transition-colors"
             >
               + {t("spaces.taskTemplates.create")}
             </button>
@@ -421,15 +421,15 @@ function TemplateFormCard({
   const canSave = form.name.trim() && itemsValid;
 
   return (
-    <div className="rounded-xl border border-gray-700 bg-gray-800/70 p-3 space-y-3">
-      <div className="text-xs font-semibold text-white">
+    <div className="rounded-xl border border-line bg-surface p-3 space-y-3">
+      <div className="text-xs font-semibold text-fg">
         {isEditing
           ? t("spaces.taskTemplates.editHeading")
           : t("spaces.taskTemplates.createHeading")}
       </div>
 
       <div>
-        <label className="text-[11px] text-gray-400 block mb-1">
+        <label className="text-[11px] text-fg-muted block mb-1">
           {t("spaces.taskTemplates.name")}
         </label>
         <input aria-label={t("spaces.taskTemplates.namePlaceholder")}
@@ -437,12 +437,12 @@ function TemplateFormCard({
           value={form.name}
           onChange={(e) => onChange({ ...form, name: e.target.value })}
           placeholder={t("spaces.taskTemplates.namePlaceholder")}
-          className="w-full px-2.5 py-1.5 rounded-lg bg-gray-900 border border-gray-700 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-blue-500"
+          className="w-full px-2.5 py-1.5 rounded-lg bg-background border border-line text-sm text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent"
         />
       </div>
 
       <div>
-        <label className="text-[11px] text-gray-400 block mb-1">
+        <label className="text-[11px] text-fg-muted block mb-1">
           {t("spaces.taskTemplates.description")}
         </label>
         <textarea aria-label={t("spaces.taskTemplates.descriptionPlaceholder")}
@@ -450,18 +450,18 @@ function TemplateFormCard({
           onChange={(e) => onChange({ ...form, description: e.target.value })}
           placeholder={t("spaces.taskTemplates.descriptionPlaceholder")}
           rows={2}
-          className="w-full px-2.5 py-1.5 rounded-lg bg-gray-900 border border-gray-700 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 resize-none"
+          className="w-full px-2.5 py-1.5 rounded-lg bg-background border border-line text-sm text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent resize-none"
         />
       </div>
 
       <div className="space-y-2">
-        <div className="text-[11px] font-semibold text-gray-300">
+        <div className="text-[11px] font-semibold text-fg-muted">
           {t("spaces.taskTemplates.items")}
         </div>
         {form.items.map((item, idx) => (
           <div
             key={idx}
-            className="rounded-lg border border-gray-700 bg-gray-900/60 p-2.5 space-y-2"
+            className="rounded-lg border border-line bg-background p-2.5 space-y-2"
           >
             <div className="flex items-start gap-2">
               <div className="flex-1 min-w-0 space-y-2">
@@ -470,18 +470,18 @@ function TemplateFormCard({
                   value={item.title}
                   onChange={(e) => updateItem(idx, { title: e.target.value })}
                   placeholder={t("spaces.taskTemplates.itemTitle")}
-                  className="w-full px-2 py-1 rounded bg-gray-800 border border-gray-700 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-blue-500"
+                  className="w-full px-2 py-1 rounded bg-surface border border-line text-xs text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent"
                 />
                 <input aria-label={t("spaces.taskTemplates.itemDescription")}
                   type="text"
                   value={item.description}
                   onChange={(e) => updateItem(idx, { description: e.target.value })}
                   placeholder={t("spaces.taskTemplates.itemDescription")}
-                  className="w-full px-2 py-1 rounded bg-gray-800 border border-gray-700 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-blue-500"
+                  className="w-full px-2 py-1 rounded bg-surface border border-line text-xs text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent"
                 />
                 <div className="grid grid-cols-3 gap-1.5">
                   <div>
-                    <label className="text-[10px] text-gray-500 block mb-0.5">
+                    <label className="text-[10px] text-fg-muted block mb-0.5">
                       {t("spaces.taskTemplates.itemDueDays")}
                     </label>
                     <input aria-label={t("spaces.taskTemplates.itemDueDays")}
@@ -491,11 +491,11 @@ function TemplateFormCard({
                         updateItem(idx, { relativeDueDaysText: e.target.value })
                       }
                       placeholder="—"
-                      className="w-full px-1.5 py-1 rounded bg-gray-800 border border-gray-700 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-blue-500"
+                      className="w-full px-1.5 py-1 rounded bg-surface border border-line text-xs text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent"
                     />
                   </div>
                   <div>
-                    <label className="text-[10px] text-gray-500 block mb-0.5">
+                    <label className="text-[10px] text-fg-muted block mb-0.5">
                       {t("spaces.taskTemplates.itemDefaultRole")}
                     </label>
                     <select
@@ -503,7 +503,7 @@ function TemplateFormCard({
                       onChange={(e) =>
                         updateItem(idx, { defaultAssigneeRole: e.target.value })
                       }
-                      className="w-full px-1.5 py-1 rounded bg-gray-800 border border-gray-700 text-xs text-white focus:outline-none focus:border-blue-500"
+                      className="w-full px-1.5 py-1 rounded bg-surface border border-line text-xs text-fg focus:outline-none focus:border-accent"
                     >
                       <option value="">{t("spaces.taskTemplates.itemDefaultRoleNone")}</option>
                       {roleOptions.map((r) => (
@@ -514,7 +514,7 @@ function TemplateFormCard({
                     </select>
                   </div>
                   <div>
-                    <label className="text-[10px] text-gray-500 block mb-0.5">
+                    <label className="text-[10px] text-fg-muted block mb-0.5">
                       {t("spaces.taskTemplates.itemReward")}
                     </label>
                     <input aria-label={t("spaces.taskTemplates.itemReward")}
@@ -525,7 +525,7 @@ function TemplateFormCard({
                         updateItem(idx, { defaultRewardPointsText: e.target.value })
                       }
                       placeholder="—"
-                      className="w-full px-1.5 py-1 rounded bg-gray-800 border border-gray-700 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-blue-500"
+                      className="w-full px-1.5 py-1 rounded bg-surface border border-line text-xs text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent"
                     />
                   </div>
                 </div>
@@ -533,7 +533,7 @@ function TemplateFormCard({
               {form.items.length > 1 && (
                 <button
                   onClick={() => removeItem(idx)}
-                  className="p-1 rounded text-gray-500 hover:text-red-400 hover:bg-red-500/10 transition-colors"
+                  className="p-1 rounded text-fg-muted hover:text-danger hover:bg-danger-soft transition-colors"
                   aria-label={t("spaces.taskTemplates.removeItem")}
                 >
                   <X size={14} aria-hidden="true" />
@@ -544,7 +544,7 @@ function TemplateFormCard({
         ))}
         <button
           onClick={addItem}
-          className="w-full py-1.5 rounded-lg border border-dashed border-gray-700 text-gray-500 hover:text-white hover:border-gray-500 text-xs font-medium flex items-center justify-center gap-1 transition-colors"
+          className="w-full py-1.5 rounded-lg border border-dashed border-line text-fg-muted hover:text-fg hover:border-line text-xs font-medium flex items-center justify-center gap-1 transition-colors"
         >
           <Plus size={12} aria-hidden="true" />
           {t("spaces.taskTemplates.addItem")}
@@ -559,7 +559,7 @@ function TemplateFormCard({
           variant="secondary"
           size="sm"
           onClick={onCancel}
-          className="bg-gray-700 hover:bg-gray-600 text-gray-200 text-xs font-normal"
+          className="bg-surface-2 hover:bg-surface-2 text-fg-muted text-xs font-normal"
         >
           {t("common.cancel")}
         </Button>
@@ -652,16 +652,16 @@ function ApplySheet({
       <div className="space-y-3 max-h-[85vh] overflow-y-auto">
         <div className="flex items-start gap-2">
           <div className="flex-1 min-w-0">
-            <DialogTitle className="text-sm font-semibold text-white">
+            <DialogTitle className="text-sm font-semibold text-fg">
               {t("spaces.taskTemplates.applyHeading", { name: template.name })}
             </DialogTitle>
-            <div className="text-[11px] text-gray-400 mt-0.5">
+            <div className="text-[11px] text-fg-muted mt-0.5">
               {t("spaces.taskTemplates.itemCount", { count: template.items.length })}
             </div>
           </div>
           <button
             onClick={onClose}
-            className="min-h-[44px] min-w-[44px] p-1 rounded text-gray-400 hover:text-white hover:bg-gray-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+            className="min-h-[44px] min-w-[44px] p-1 rounded text-fg-muted hover:text-fg hover:bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             aria-label={t("common.cancel")}
           >
             <X size={16} aria-hidden="true" />
@@ -669,22 +669,22 @@ function ApplySheet({
         </div>
 
         <div>
-          <label className="text-[11px] text-gray-400 block mb-1">
+          <label className="text-[11px] text-fg-muted block mb-1">
             {t("spaces.taskTemplates.anchorDate")}
           </label>
           <input aria-label={t("spaces.taskTemplates.anchorDate")}
             type="date"
             value={anchorDate}
             onChange={(e) => setAnchorDate(e.target.value)}
-            className="w-full px-2.5 py-1.5 rounded-lg bg-gray-800 border border-gray-700 text-sm text-white focus:outline-none focus:border-blue-500"
+            className="w-full px-2.5 py-1.5 rounded-lg bg-surface border border-line text-sm text-fg focus:outline-none focus:border-accent"
           />
-          <div className="text-[11px] text-gray-500 mt-1">
+          <div className="text-[11px] text-fg-muted mt-1">
             {t("spaces.taskTemplates.anchorDateHint")}
           </div>
         </div>
 
         <div className="space-y-2">
-          <div className="text-[11px] font-semibold text-gray-300">
+          <div className="text-[11px] font-semibold text-fg-muted">
             {t("spaces.taskTemplates.assignmentTitle")}
           </div>
           {template.items.map((it, idx) => {
@@ -693,12 +693,12 @@ function ApplySheet({
             return (
               <div
                 key={idx}
-                className="rounded-lg border border-gray-700 bg-gray-800/60 p-2.5 space-y-1.5"
+                className="rounded-lg border border-line bg-surface p-2.5 space-y-1.5"
               >
-                <div className="text-xs text-white font-medium">{it.title}</div>
+                <div className="text-xs text-fg font-medium">{it.title}</div>
                 {hasDefault ? (
                   <>
-                    <div className="text-[11px] text-gray-500">
+                    <div className="text-[11px] text-fg-muted">
                       {t("spaces.taskTemplates.assignmentRoleNote", {
                         role: it.defaultAssigneeRole,
                       })}
@@ -712,8 +712,8 @@ function ApplySheet({
                             onClick={() => toggleAssignee(idx, m.deviceId)}
                             className={`px-2 py-0.5 rounded-full text-[11px] border transition-colors ${
                               isOn
-                                ? "bg-blue-600/30 border-blue-500 text-blue-200"
-                                : "bg-gray-900 border-gray-700 text-gray-400 hover:text-white"
+                                ? "bg-accent-soft border-accent text-accent"
+                                : "bg-background border-line text-fg-muted hover:text-fg"
                             }`}
                           >
                             {m.displayName}
@@ -723,7 +723,7 @@ function ApplySheet({
                     </div>
                   </>
                 ) : (
-                  <div className="text-[11px] text-gray-500 italic">
+                  <div className="text-[11px] text-fg-muted italic">
                     {t("spaces.taskTemplates.assignmentNoneNote")}
                   </div>
                 )}
@@ -740,7 +740,7 @@ function ApplySheet({
             variant="secondary"
             size="sm"
             onClick={onClose}
-            className="bg-gray-700 hover:bg-gray-600 text-gray-200 font-normal"
+            className="bg-surface-2 hover:bg-surface-2 text-fg-muted font-normal"
           >
             {t("common.cancel")}
           </Button>

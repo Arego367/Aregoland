@@ -210,11 +210,11 @@ export default function IcsExportModal({ onClose }: Props) {
         <DialogTitle className="sr-only">{t("calendar.icsExportDoneTitle")}</DialogTitle>
         <div className="p-6 pt-2">
           <div className="flex flex-col items-center gap-3 py-6 text-center">
-            <div className="w-14 h-14 rounded-full bg-green-500/20 flex items-center justify-center">
-              <Check size={28} className="text-green-400" aria-hidden="true" />
+            <div className="w-14 h-14 rounded-full bg-accent-soft flex items-center justify-center">
+              <Check size={28} className="text-accent" aria-hidden="true" />
             </div>
             <h3 className="text-lg font-bold">{t("calendar.icsExportDoneTitle")}</h3>
-            <p className="text-sm text-gray-400 max-w-xs">
+            <p className="text-sm text-fg-muted max-w-xs">
               {done === "shared" ? t("calendar.icsExportDoneShared") : t("calendar.icsExportDoneDownloaded")}
             </p>
             <Button onClick={onClose} className="mt-2 px-6 font-bold">
@@ -231,7 +231,7 @@ export default function IcsExportModal({ onClose }: Props) {
       <div className="p-6 pt-2 overflow-y-auto max-h-[88vh]">
         <div className="flex items-center justify-between mb-4">
           <DialogTitle className="text-lg font-bold flex items-center gap-2">
-            <Download size={20} className="text-blue-400" aria-hidden="true" />
+            <Download size={20} className="text-accent" aria-hidden="true" />
             {t("calendar.icsExportTitle")}
           </DialogTitle>
           <Button variant="ghost" size="icon" onClick={onClose} aria-label={t("common.close")}>
@@ -239,7 +239,7 @@ export default function IcsExportModal({ onClose }: Props) {
           </Button>
         </div>
 
-        <p className="text-xs text-gray-400 mb-5">{t("calendar.icsExportIntro")}</p>
+        <p className="text-xs text-fg-muted mb-5">{t("calendar.icsExportIntro")}</p>
 
         {/* ── Kalender-Layer ─────────────────────────────────────────────── */}
         <Section title={t("calendar.icsExportLayers")} subtitle={t("calendar.icsExportLayersHint")}>
@@ -248,7 +248,7 @@ export default function IcsExportModal({ onClose }: Props) {
             label={t("calendar.icsExportPersonalLayer")}
             checked={selectedLayers.has(PERSONAL_LAYER_ID)}
             onToggle={toggleLayer}
-            dotClass="bg-blue-500"
+            dotClass="bg-accent"
           />
           {visibleSpaceLayers.map(layer => (
             <LayerRow
@@ -257,7 +257,7 @@ export default function IcsExportModal({ onClose }: Props) {
               label={layer.spaceName}
               checked={selectedLayers.has(spaceLayerId(layer.spaceId))}
               onToggle={toggleLayer}
-              dotClass="bg-purple-500"
+              dotClass="bg-icon-violet-solid"
             />
           ))}
           {subscriptions.map(sub => (
@@ -267,7 +267,7 @@ export default function IcsExportModal({ onClose }: Props) {
               label={sub.spaceName}
               checked={selectedLayers.has(subscriptionLayerId(sub.spaceId))}
               onToggle={toggleLayer}
-              dotClass="bg-amber-500"
+              dotClass="bg-warning"
               badge={t("calendar.icsExportSubBadge")}
             />
           ))}
@@ -281,7 +281,7 @@ export default function IcsExportModal({ onClose }: Props) {
                 key={p}
                 onClick={() => setRangePreset(p)}
                 className={`px-3 py-2 rounded-lg text-xs font-medium transition-colors ${
-                  rangePreset === p ? "bg-blue-600 text-white" : "bg-gray-800 text-gray-300 hover:bg-gray-700"
+                  rangePreset === p ? "bg-accent text-accent-fg" : "bg-surface text-fg-muted hover:bg-surface-2"
                 }`}
               >
                 {t(`calendar.icsExportRange_${p}`)}
@@ -290,27 +290,27 @@ export default function IcsExportModal({ onClose }: Props) {
           </div>
           {rangePreset === "custom" && (
             <div className="mt-3 grid grid-cols-2 gap-2">
-              <label className="text-xs text-gray-400">
+              <label className="text-xs text-fg-muted">
                 {t("calendar.icsExportRangeFrom")}
                 <input
                   type="date"
                   value={customStart}
                   onChange={(e) => setCustomStart(e.target.value)}
-                  className="mt-1 w-full px-2 py-2 bg-gray-800 rounded-lg text-sm text-white border border-gray-700 outline-none"
+                  className="mt-1 w-full px-2 py-2 bg-surface rounded-lg text-sm text-fg border border-line outline-none"
                 />
               </label>
-              <label className="text-xs text-gray-400">
+              <label className="text-xs text-fg-muted">
                 {t("calendar.icsExportRangeTo")}
                 <input
                   type="date"
                   value={customEnd}
                   onChange={(e) => setCustomEnd(e.target.value)}
-                  className="mt-1 w-full px-2 py-2 bg-gray-800 rounded-lg text-sm text-white border border-gray-700 outline-none"
+                  className="mt-1 w-full px-2 py-2 bg-surface rounded-lg text-sm text-fg border border-line outline-none"
                 />
               </label>
             </div>
           )}
-          <p className="text-xs text-gray-500 mt-2">
+          <p className="text-xs text-fg-muted mt-2">
             {formatDateDE(resolvedRange.start)} – {formatDateDE(resolvedRange.end)}
           </p>
         </Section>
@@ -320,28 +320,28 @@ export default function IcsExportModal({ onClose }: Props) {
           <ContentRow
             id="events"
             label={t("calendar.icsExportContentEvents")}
-            icon={<Calendar size={16} className="text-blue-400" aria-hidden="true" />}
+            icon={<Calendar size={16} className="text-accent" aria-hidden="true" />}
             checked={contentTypes.has("events")}
             onToggle={toggleContent}
           />
           <ContentRow
             id="birthdays"
             label={t("calendar.icsExportContentBirthdays")}
-            icon={<Cake size={16} className="text-pink-400" aria-hidden="true" />}
+            icon={<Cake size={16} className="text-icon-pink" aria-hidden="true" />}
             checked={contentTypes.has("birthdays")}
             onToggle={toggleContent}
           />
           <ContentRow
             id="blocks"
             label={t("calendar.icsExportContentBlocks")}
-            icon={<Timer size={16} className="text-amber-400" aria-hidden="true" />}
+            icon={<Timer size={16} className="text-warning" aria-hidden="true" />}
             checked={contentTypes.has("blocks")}
             onToggle={toggleContent}
           />
         </Section>
 
         {/* ── Privacy-Shield-Hinweis ─────────────────────────────────────── */}
-        <p className="text-xs text-gray-500 italic mb-5 flex items-start gap-1.5">
+        <p className="text-xs text-fg-muted italic mb-5 flex items-start gap-1.5">
           <FileText size={12} className="mt-0.5 shrink-0" aria-hidden="true" />
           {t("calendar.icsExportShieldNote")}
         </p>
@@ -362,8 +362,8 @@ function Section({ title, subtitle, children }: { title: string; subtitle?: stri
   return (
     <div className="mb-5">
       <div className="mb-2">
-        <h3 className="text-sm font-bold text-gray-200">{title}</h3>
-        {subtitle && <p className="text-xs text-gray-500">{subtitle}</p>}
+        <h3 className="text-sm font-bold text-fg-muted">{title}</h3>
+        {subtitle && <p className="text-xs text-fg-muted">{subtitle}</p>}
       </div>
       <div className="space-y-1.5">{children}</div>
     </div>
@@ -384,18 +384,18 @@ function LayerRow({
     <button
       onClick={() => onToggle(id)}
       className={`w-full flex items-center gap-3 p-2.5 rounded-lg transition-colors text-start ${
-        checked ? "bg-blue-600/10 ring-1 ring-blue-500/40" : "bg-gray-800/60 hover:bg-gray-800"
+        checked ? "bg-accent-soft ring-1 ring-accent/50" : "bg-surface hover:bg-surface"
       }`}
     >
       <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
-        checked ? "border-blue-500 bg-blue-500" : "border-gray-600"
+        checked ? "border-accent bg-accent" : "border-line"
       }`}>
-        {checked && <Check size={12} className="text-white" aria-hidden="true" />}
+        {checked && <Check size={12} className="text-fg" aria-hidden="true" />}
       </div>
       <div className={`w-2.5 h-2.5 rounded-full shrink-0 ${dotClass}`} aria-hidden="true" />
-      <span className="text-sm text-gray-100 truncate flex-1">{label}</span>
+      <span className="text-sm text-fg truncate flex-1">{label}</span>
       {badge && (
-        <span className="text-[10px] uppercase tracking-wide bg-gray-700/70 text-gray-300 px-1.5 py-0.5 rounded shrink-0">
+        <span className="text-[10px] uppercase tracking-wide bg-surface-2 text-fg-muted px-1.5 py-0.5 rounded shrink-0">
           {badge}
         </span>
       )}
@@ -416,16 +416,16 @@ function ContentRow({
     <button
       onClick={() => onToggle(id)}
       className={`w-full flex items-center gap-3 p-2.5 rounded-lg transition-colors text-start ${
-        checked ? "bg-blue-600/10 ring-1 ring-blue-500/40" : "bg-gray-800/60 hover:bg-gray-800"
+        checked ? "bg-accent-soft ring-1 ring-accent/50" : "bg-surface hover:bg-surface"
       }`}
     >
       <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
-        checked ? "border-blue-500 bg-blue-500" : "border-gray-600"
+        checked ? "border-accent bg-accent" : "border-line"
       }`}>
-        {checked && <Check size={12} className="text-white" aria-hidden="true" />}
+        {checked && <Check size={12} className="text-fg" aria-hidden="true" />}
       </div>
       {icon}
-      <span className="text-sm text-gray-100">{label}</span>
+      <span className="text-sm text-fg">{label}</span>
     </button>
   );
 }

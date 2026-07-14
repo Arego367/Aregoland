@@ -387,7 +387,7 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   const atQuestionLimit = settings.questions.length >= MAX_DIARY_QUESTIONS;
 
   return (
-    <div className="flex flex-col h-full w-full bg-gray-900 text-white font-sans overflow-hidden">
+    <div className="flex flex-col h-full w-full bg-background text-fg font-sans overflow-hidden">
       <AppHeader
         title={t("diary.title")}
         onBack={onBack}
@@ -435,7 +435,7 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                     <button
                       type="button"
                       onClick={() => setDailySkipped(true)}
-                      className="min-h-[44px] -my-2 px-2 text-xs text-gray-400 hover:text-white rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                      className="min-h-[44px] -my-2 px-2 text-xs text-fg-muted hover:text-fg rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                     >
                       {t("diary.dailySkipToday")}
                     </button>
@@ -453,7 +453,7 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                           value={answers[question.id] ?? ""}
                           onChange={(e) => setAnswers((a) => ({ ...a, [question.id]: e.target.value }))}
                           placeholder={t("diary.dailyAnswerPlaceholder")}
-                          className="w-full p-2.5 rounded-lg bg-surface-2 border border-line text-sm text-fg placeholder:text-fg-muted resize-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                          className="w-full p-2.5 rounded-lg bg-surface-2 border border-line text-sm text-fg placeholder:text-fg-muted resize-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                         />
                       </div>
                     ))}
@@ -477,7 +477,7 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 onChange={(e) => setDraft(e.target.value)}
                 placeholder={t("diary.editorPlaceholder")}
                 aria-label={t("diary.editorAria")}
-                className="w-full p-3 rounded-xl bg-surface border border-line text-sm text-fg placeholder:text-fg-muted resize-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                className="w-full p-3 rounded-xl bg-surface border border-line text-sm text-fg placeholder:text-fg-muted resize-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               />
 
               {/* Angehängte Fotos */}
@@ -519,7 +519,7 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                     onChange={(e) => setPlace({ ...place, name: e.target.value })}
                     aria-label={t("diary.placeNameAria")}
                     placeholder={t("diary.placeDefaultName")}
-                    className="flex-1 min-w-0 bg-transparent text-sm text-fg placeholder:text-fg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded px-1 py-2"
+                    className="flex-1 min-w-0 bg-transparent text-sm text-fg placeholder:text-fg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded px-1 py-2"
                   />
                   <IconButton icon={X} label={t("diary.removePlace")} onClick={() => setPlace(null)} className="-my-2" />
                 </div>
@@ -543,8 +543,8 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                       onClick={() => setMood(mood === m.level ? null : m.level)}
                       aria-pressed={mood === m.level}
                       aria-label={t(m.labelKey)}
-                      className={`w-11 h-11 rounded-full flex items-center justify-center text-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
-                        mood === m.level ? "bg-accent-soft ring-2 ring-accent" : "bg-surface hover:bg-white/5"
+                      className={`w-11 h-11 rounded-full flex items-center justify-center text-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                        mood === m.level ? "bg-accent-soft ring-2 ring-accent" : "bg-surface hover:bg-fg/5"
                       }`}
                     >
                       <span aria-hidden="true">{m.emoji}</span>
@@ -555,7 +555,7 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
 
               {/* Anhänge: Foto, Sprachnotiz, Ort */}
               <div className="flex items-center gap-1 pt-2 border-t border-line">
-                <label className="w-11 h-11 flex items-center justify-center rounded-full shrink-0 text-fg-muted hover:text-fg hover:bg-white/5 transition-colors cursor-pointer focus-within:ring-2 focus-within:ring-blue-500">
+                <label className="w-11 h-11 flex items-center justify-center rounded-full shrink-0 text-fg-muted hover:text-fg hover:bg-fg/5 transition-colors cursor-pointer focus-within:ring-2 focus-within:ring-accent">
                   <Camera size={18} aria-hidden="true" />
                   <span className="sr-only">{t("diary.attachPhoto")}</span>
                   <input
@@ -597,12 +597,12 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               type="button"
               onClick={openNew}
               aria-label={t("diary.quickWriteAria")}
-              className="w-full flex items-center gap-3 p-3 min-h-[56px] rounded-2xl bg-surface-2 border border-line text-start hover:bg-white/5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              className="w-full flex items-center gap-3 p-3 min-h-[56px] rounded-2xl bg-surface-2 border border-line text-start hover:bg-fg/5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               <span className="w-9 h-9 rounded-full flex items-center justify-center bg-accent-soft text-accent shrink-0" aria-hidden="true">
                 <Pencil size={18} />
               </span>
-              <span className="flex-1 min-w-0 text-sm text-gray-400">{t("diary.quickWritePlaceholder")}</span>
+              <span className="flex-1 min-w-0 text-sm text-fg-muted">{t("diary.quickWritePlaceholder")}</span>
             </button>
           )}
 
@@ -635,7 +635,7 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                         onCancel={() => { setEditingQuestionId(null); setQuestionDraft(""); }}
                       />
                     ) : (
-                      <div key={question.id} className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-white/5 transition-colors">
+                      <div key={question.id} className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-fg/5 transition-colors">
                         <span className="flex-1 min-w-0 text-sm text-fg">{question.text}</span>
                         <IconButton
                           icon={Pencil}
@@ -668,7 +668,7 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   type="button"
                   onClick={() => { setAddingQuestion(true); setEditingQuestionId(null); setQuestionDraft(""); }}
                   aria-label={t("diary.dailyAdd")}
-                  className="w-full flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] rounded-2xl border border-dashed border-gray-700 text-sm font-semibold text-blue-400 hover:text-blue-300 hover:border-gray-600 hover:bg-gray-800/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                  className="w-full flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] rounded-2xl border border-dashed border-line text-sm font-semibold text-accent hover:text-accent hover:border-line hover:bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 >
                   <Plus size={18} aria-hidden="true" /> {t("diary.dailyAdd")}
                 </button>
@@ -841,7 +841,7 @@ function IconButton({
       type="button"
       onClick={onClick}
       aria-label={label}
-      className={`w-11 h-11 flex items-center justify-center rounded-full shrink-0 text-fg-muted hover:text-fg hover:bg-white/5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${className ?? ""}`}
+      className={`w-11 h-11 flex items-center justify-center rounded-full shrink-0 text-fg-muted hover:text-fg hover:bg-fg/5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${className ?? ""}`}
     >
       <Icon size={18} aria-hidden="true" />
     </button>
@@ -873,7 +873,7 @@ function QuestionInput({
         }}
         aria-label={t("diary.dailyQuestionAria")}
         placeholder={t("diary.dailyAddPlaceholder")}
-        className="flex-1 min-w-0 min-h-[44px] px-3 rounded-lg bg-surface-2 border border-line text-sm text-fg placeholder:text-fg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+        className="flex-1 min-w-0 min-h-[44px] px-3 rounded-lg bg-surface-2 border border-line text-sm text-fg placeholder:text-fg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
       />
       <Button size="sm" onClick={onSubmit}>{t("diary.dailySaveQuestion")}</Button>
       <Button variant="ghost" size="sm" onClick={onCancel}>{t("common.cancel")}</Button>
@@ -990,7 +990,7 @@ function MoodWeekChart({
               <span className="w-3 h-1.5 rounded-full bg-line" />
             )}
           </div>
-          <span className="text-[10px] text-gray-400">{weekdayFmt.format(ymdToDate(day.date))}</span>
+          <span className="text-[10px] text-fg-muted">{weekdayFmt.format(ymdToDate(day.date))}</span>
         </div>
       ))}
     </div>
@@ -1016,7 +1016,7 @@ function MemoryRow({
       type="button"
       onClick={onOpen}
       aria-label={t("diary.openEntryAria", { when: label })}
-      className="w-full flex items-start gap-3 px-2 py-2.5 min-h-[44px] text-start rounded-lg hover:bg-white/5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+      className="w-full flex items-start gap-3 px-2 py-2.5 min-h-[44px] text-start rounded-lg hover:bg-fg/5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
     >
       <span className="w-9 h-9 rounded-full flex items-center justify-center bg-surface-2 text-lg shrink-0" aria-hidden="true">
         {entry.mood ? moodEmoji(entry.mood) : "📖"}
@@ -1026,7 +1026,7 @@ function MemoryRow({
           <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-icon-violet-soft text-icon-violet shrink-0">
             {label}
           </span>
-          <span className="text-[11px] text-gray-400">{dateLabel}</span>
+          <span className="text-[11px] text-fg-muted">{dateLabel}</span>
         </span>
         <span className="block text-sm text-fg mt-1 line-clamp-2">
           {stripMarkdown(entry.text) || t("diary.noText")}
@@ -1046,16 +1046,16 @@ function EntryRow({ entry, dateLabel, onOpen }: { entry: DiaryEntry; dateLabel: 
       type="button"
       onClick={onOpen}
       aria-label={t("diary.openEntryAria", { when: dateLabel })}
-      className="w-full flex items-start gap-3 px-2 py-2.5 min-h-[44px] text-start rounded-lg hover:bg-white/5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+      className="w-full flex items-start gap-3 px-2 py-2.5 min-h-[44px] text-start rounded-lg hover:bg-fg/5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
     >
       <span className="w-9 h-9 rounded-full flex items-center justify-center bg-surface-2 text-lg shrink-0" aria-hidden="true">
         {entry.mood ? moodEmoji(entry.mood) : "📖"}
       </span>
       <span className="flex-1 min-w-0">
         <span className="flex items-center gap-2">
-          <span className="text-[11px] font-semibold text-gray-400">{dateLabel}</span>
+          <span className="text-[11px] font-semibold text-fg-muted">{dateLabel}</span>
           {(hasPhoto || hasVoice || entry.place) && (
-            <span className="flex items-center gap-1 text-gray-400" aria-hidden="true">
+            <span className="flex items-center gap-1 text-fg-muted" aria-hidden="true">
               {hasPhoto && <Camera size={14} />}
               {hasVoice && <Mic size={14} />}
               {entry.place && <MapPin size={14} />}
