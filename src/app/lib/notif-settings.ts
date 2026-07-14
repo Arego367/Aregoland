@@ -34,6 +34,21 @@ export interface NotifSettings {
   calendar: boolean;
   task: boolean;
   list: boolean;
+  /**
+   * Nennt die Erinnerungs-Meldung den Termin („Termin: Zahnarzt") oder bleibt
+   * sie generisch („Erinnerung")?
+   *
+   * DEFAULT AUS (Aras-Entscheidung): Ein Termin-Name steht sonst ungefragt auf
+   * dem Sperrbildschirm, wo jeder danebenstehende ihn mitliest. Wer ihn sehen
+   * will, schaltet ihn bewusst ein.
+   *
+   * Bewusst HIER und nicht in den Inhalts-Einstellungen (notif-content.ts):
+   * Deren Werte gehen an den Server (`collectPushPrefs` → `reveal`), der Termin-
+   * Name darf das nie. Von hier wird nur lokal gespiegelt — in den Service
+   * Worker und die native Hülle, die die Meldung bei geschlossener App bauen.
+   * Nicht an FSK gebunden: Es ist der eigene Termin, kein fremder Inhalt.
+   */
+  reminderTitle: boolean;
 }
 
 export const NOTIF_SETTINGS_KEY = "aregoland_notifications";
@@ -47,6 +62,7 @@ export const NOTIF_SETTINGS_DEFAULTS: NotifSettings = {
   calendar: true,
   task: true,
   list: true,
+  reminderTitle: false,
 };
 
 /**

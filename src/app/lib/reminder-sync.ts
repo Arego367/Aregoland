@@ -17,10 +17,9 @@
  */
 
 import { signData, type SigningKey } from '@/app/auth/crypto';
-import { defaultPushEnabled } from '@/app/lib/notif-settings';
+import { defaultPushEnabled, loadNotifSettings } from '@/app/lib/notif-settings';
 import { logDiag } from '@/app/lib/diagnostics';
 import { nativeSetReminders } from '@/app/lib/native/bridge';
-import { effectiveChatPreviewLevel } from '@/app/lib/notif-content';
 import { targetFromReminderId, encodeNotificationTarget } from '@/app/lib/notification-target';
 
 const SIGNALING_BASE_URL =
@@ -119,33 +118,50 @@ async function hashReminderId(eventId: string): Promise<string> {
  *
  * No-Op im Browser (die Brücke prüft die Hülle selbst).
  */
+export interface NativeReminderEntry {
+  id: string;
+  title: string;
+  body: string;
+  target: string;
+  fireAt: number;
+}
+
+/**
+ * Was von den Erinnerungen in die Hülle gespiegelt wird — als reine Funktion,
+ * damit die Entscheidung prüfbar ist statt nur behauptet.
+ *
+ * `showTitles` aus → LEERE Liste. Wer den Schalter aus hat, bekommt keinen
+ * Termin-Namen auf den Sperrbildschirm; die Hülle findet dann nichts und bleibt
+ * bei der generischen „Erinnerung". Bewusst gar nicht erst spiegeln statt nativ
+ * zu filtern: Was nicht auf dem Gerät liegt, kann auch nicht versehentlich
+ * angezeigt werden.
+ */
+export function buildNativeReminderPayload(
+  upcoming: StoredReminder[],
+  showTitles: boolean,
+): NativeReminderEntry[] {
+  if (!showTitles) return [];
+  // Die NÄCHSTEN zuerst: greift die Obergrenze, sind die bald fälligen drin —
+  // die, für die als nächstes ein Wecksignal kommt.
+  return [...upcoming]
+    .sort((a, b) => a.fireAt - b.fireAt)
+    .slice(0, MAX_REMINDERS)
+    .map((r) => ({
+      id: r.eventId,
+      title: r.title,
+      body: r.body,
+      // Sprung-Ziel gleich hier auflösen: Die Kennungs-Schemata
+      // (`<evId>:<datum>:r<i>`, `birthday:…`, `task:…`) kennt diese Seite
+      // ohnehin — so muss die Hülle sie nicht ein zweites Mal in Kotlin
+      // auseinandernehmen und trägt das Ziel nur durch.
+      target: encodeNotificationTarget(targetFromReminderId(r.eventId)),
+      fireAt: r.fireAt,
+    }));
+}
+
 function syncReminderTitlesToNative(upcoming: StoredReminder[]): void {
   try {
-    // Vorschau-Stufe „none" → gar nichts spiegeln. Wer keine Vorschau will,
-    // bekommt auch keinen Termin-Namen auf den Sperrbildschirm; die Hülle
-    // findet dann nichts und bleibt bei der generischen „Erinnerung". Bewusst
-    // gar nicht erst spiegeln statt nativ zu filtern: was nicht auf dem Gerät
-    // liegt, kann auch nicht versehentlich angezeigt werden.
-    const payload =
-      effectiveChatPreviewLevel() === "none"
-        ? []
-        : // Die NÄCHSTEN zuerst: greift die Obergrenze, sind die bald fälligen
-          // drin — die, für die als nächstes ein Wecksignal kommt.
-          [...upcoming]
-            .sort((a, b) => a.fireAt - b.fireAt)
-            .slice(0, MAX_REMINDERS)
-            .map((r) => ({
-              id: r.eventId,
-              title: r.title,
-              body: r.body,
-              // Sprung-Ziel gleich hier auflösen: Die Kennungs-Schemata
-              // (`<evId>:<datum>:r<i>`, `birthday:…`, `task:…`) kennt diese
-              // Seite ohnehin — so muss die Hülle sie nicht ein zweites Mal in
-              // Kotlin auseinandernehmen und trägt das Ziel nur durch.
-              target: encodeNotificationTarget(targetFromReminderId(r.eventId)),
-              fireAt: r.fireAt,
-            }));
-    nativeSetReminders(JSON.stringify(payload));
+    nativeSetReminders(JSON.stringify(buildNativeReminderPayload(upcoming, loadNotifSettings().reminderTitle)));
   } catch {
     /* keine native Hülle — im Browser macht das der Service Worker */
   }

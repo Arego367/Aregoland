@@ -197,8 +197,9 @@ async function isQuietNow(): Promise<boolean> {
 }
 
 // ── Master-Schalter der Benachrichtigungen (448aj) ───────────────────────────
-// Die Seite spiegelt push/messages/calls/sounds hierher (IndexedDB), damit der
-// Push-Handler sie auch ohne offene App liest. Web-Push verlangt zu JEDEM Push
+// Die Seite spiegelt push/messages/calls/sounds und den Erinnerungs-Titel-
+// Schalter hierher (IndexedDB), damit der Push-Handler sie auch ohne offene App
+// liest. Web-Push verlangt zu JEDEM Push
 // eine sichtbare Notification (userVisibleOnly) — anders als der native FCM-
 // Dienst kann der SW eine Benachrichtigung also nicht ganz verschlucken. Ist ein
 // Typ abgeschaltet, zeigt er deshalb eine STILLE, generische Meldung statt der
@@ -208,6 +209,8 @@ interface NotifPrefsLite {
   push: boolean; messages: boolean; calls: boolean; sounds: boolean;
   // 746 (B5): Per-Typ-Schalter für die Hintergrund-Anzeige.
   contact: boolean; calendar: boolean; task: boolean; list: boolean;
+  /** Nennt die Erinnerung den Termin? Default AUS — siehe notif-settings.ts. */
+  reminderTitle: boolean;
 }
 
 const NP_DB_NAME = "aregoland_notif_prefs";
@@ -217,6 +220,7 @@ const NP_KEY = "current";
 const NP_DEFAULTS: NotifPrefsLite = {
   push: true, messages: true, calls: true, sounds: true,
   contact: true, calendar: true, task: true, list: true,
+  reminderTitle: false,
 };
 
 /**
@@ -275,16 +279,23 @@ async function loadNotifPrefs(): Promise<NotifPrefsLite> {
 
 async function fireDueReminders(): Promise<number> {
   const due = await getDueReminders();
+  if (due.length === 0) return 0;
+  // Nennt die Meldung den Termin? Default AUS — dann steht kein Termin-Name auf
+  // dem Sperrbildschirm, wo jeder Danebenstehende ihn mitliest. Der Schalter
+  // gilt hier genauso wie in der nativen Hülle: gleiche Erwartung auf beiden
+  // Plattformen (vorher nannte der Browser den Termin ungefragt).
+  const named = (await loadNotifPrefs()).reminderTitle;
   for (const reminder of due) {
-    await self.registration.showNotification(reminder.title, {
-      body: reminder.body,
+    await self.registration.showNotification(named ? reminder.title : "Erinnerung", {
+      ...(named ? { body: reminder.body } : {}),
       icon: "/favicon.ico",
       badge: "/pwa-192x192.png",
       tag: `reminder-${reminder.eventId}`,
       // Ziel für den Tap: aus der Reminder-Kennung REIN LOKAL abgeleitet (sie
       // trägt Typ und Tag) — sie stammt aus unserem eigenen IndexedDB, nie aus
       // dem Push. Führt in den Alltag auf den Tag, bei einem Termin zusätzlich
-      // ins Detail.
+      // ins Detail. Hängt NICHT am Schalter: Der regelt nur, was auf dem
+      // Sperrbildschirm LESBAR ist — wohin der Tap führt, sieht dort niemand.
       data: { type: "reminder", target: targetFromReminderId(reminder.eventId) },
     });
     await deleteReminder(reminder.eventId);
@@ -379,6 +390,11 @@ self.addEventListener("message", (event) => {
         calendar: parsed.calendar !== false,
         task: parsed.task !== false,
         list: parsed.list !== false,
+        // Default AUS — anders als die Schalter darüber (`!== false`) muss hier
+        // ein fehlender Wert `false` ergeben: Eine ältere Seite, die das Feld
+        // noch nicht spiegelt, darf keinen Termin-Namen auf den Sperrbildschirm
+        // bringen.
+        reminderTitle: parsed.reminderTitle === true,
       }));
     } catch {
       /* ungültige Nutzlast — ignorieren */

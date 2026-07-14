@@ -17,6 +17,7 @@ import {
   loadGuardianQuietHours,
   type QuietHoursSettings,
 } from "@/app/lib/quiet-hours";
+import { loadNotifSettings, saveNotifSettings } from "@/app/lib/notif-settings";
 
 // Start-Bildschirm-Auswahl — identische Whitelist wie die Migration in App.tsx
 // und das eigene Start-Screen-Setting (StartScreenSettingsTab).
@@ -131,7 +132,16 @@ export function applyGuardianSetting(kategorie: string, payload: string): Guardi
           prev.messages !== next.messages ||
           prev.calls !== next.calls ||
           prev.sounds !== next.sounds;
-        localStorage.setItem("aregoland_notifications", JSON.stringify(next));
+        // Der Verwalter setzt nur diese VIER Schalter — die übrigen sind seine
+        // Sache nicht und müssen den Befehl überstehen. Darum mischen statt
+        // ersetzen und über `saveNotifSettings` gehen: Ein direktes
+        // `setItem(JSON.stringify(next))` schriebe ein Vier-Feld-Objekt über den
+        // ganzen Schlüssel und ließe alles andere auf den Default zurückfallen —
+        // die Per-Typ-Schalter (Default AN) gingen dem Kind wieder AN, obwohl der
+        // Verwalter sie abgestellt hat, und der Termin-Name in der Erinnerung
+        // spränge still auf aus. `saveNotifSettings` spiegelt zugleich in die
+        // Hintergrund-Pfade (Service Worker + native Hülle), was hier fehlte.
+        saveNotifSettings({ ...loadNotifSettings(), ...next });
         window.dispatchEvent(new Event("aregoland-notifications-changed"));
         return { applied: true, changed };
       }

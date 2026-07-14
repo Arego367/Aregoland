@@ -1682,6 +1682,8 @@
     "notifContentDesc": "By default a notification only shows „New message“ or „Incoming call“ — no name, no content. Here you can show more. Name and content are always put together right on your device, never via someone else's server.",
     "notifContentCallerName": "Call: who is calling",
     "notifContentCallerNameDesc": "Show the caller's name in the call notification.",
+    "notifContentReminderTitle": "Show event name in reminders",
+    "notifContentReminderTitleDesc": "Reminders name the event (\"Event: Dentist\") instead of just \"Reminder\". The name then appears on your lock screen — it stays on your device and never goes to the server.",
     "notifChatPreviewTitle": "Chat: what the notification says",
     "notifChatPreviewDesc": "Choose how much of a new message shows on the lock screen. More is put together right on your device, never via someone else's server.",
     "notifChatPreviewNone": "Only „New message“",

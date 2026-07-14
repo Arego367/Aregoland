@@ -326,6 +326,17 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
                 onChange={toggleCallerName}
               />
 
+              {/* Termin-Name in der Erinnerung. Eigener Schalter, NICHT an die
+                  Chat-Vorschau gekoppelt: Der Termin ist eigener Inhalt und
+                  liegt schon auf dem Gerät — es läuft nichts über Google, darum
+                  auch keine FSK-Schranke. Default aus (Aras-Entscheidung). */}
+              <SettingRow
+                title={t("settings.notifContentReminderTitle")}
+                description={t("settings.notifContentReminderTitleDesc")}
+                checked={notif.reminderTitle}
+                onChange={() => toggleNotif("reminderTitle")}
+              />
+
               {/* 459h: Chat-Vorschau-Auswahl (sender/full → über Google) NUR für
                   FSK-18-Konten. Alle anderen sehen sie gar nicht und bleiben auf
                   der zuverlässig-anonymen „Neue Nachricht". */}

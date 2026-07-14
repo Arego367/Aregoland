@@ -1490,6 +1490,8 @@
     "notifContentDesc": "Standardmäßig zeigt eine Benachrichtigung nur „Neue Nachricht“ bzw. „Eingehender Anruf“ — ohne Name, ohne Inhalt. Hier kannst du mehr einblenden. Name und Inhalt werden immer nur direkt auf deinem Gerät zusammengesetzt, nie über fremde Server.",
     "notifContentCallerName": "Anruf: wer anruft",
     "notifContentCallerNameDesc": "Den Namen des Anrufers in der Anruf-Benachrichtigung zeigen.",
+    "notifContentReminderTitle": "Termin-Namen in der Erinnerung zeigen",
+    "notifContentReminderTitleDesc": "Die Erinnerung nennt den Termin („Termin: Zahnarzt“) statt nur „Erinnerung“. Der Name steht dann auf dem Sperrbildschirm — er bleibt aber auf deinem Gerät und geht nie an den Server.",
     "notifChatPreviewTitle": "Chat: was in der Benachrichtigung steht",
     "notifChatPreviewDesc": "Wähle, wie viel von einer neuen Nachricht auf dem Sperrbildschirm zu sehen ist. Mehr wird nur direkt auf deinem Gerät zusammengesetzt, nie über fremde Server.",
     "notifChatPreviewNone": "Nur „Neue Nachricht“",
