@@ -226,12 +226,12 @@ const DEFAULT_BIRTHDAY_REMINDERS: BirthdayReminder[] = [
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
 const COLORS = [
-  { id: "blue", bg: "bg-blue-600", dot: "bg-blue-400", ring: "ring-blue-500", nameKey: "calendar.colorBlue" },
-  { id: "purple", bg: "bg-purple-600", dot: "bg-purple-400", ring: "ring-purple-500", nameKey: "calendar.colorPurple" },
-  { id: "pink", bg: "bg-pink-600", dot: "bg-pink-400", ring: "ring-pink-500", nameKey: "calendar.colorPink" },
-  { id: "green", bg: "bg-green-600", dot: "bg-green-400", ring: "ring-green-500", nameKey: "calendar.colorGreen" },
-  { id: "orange", bg: "bg-orange-600", dot: "bg-orange-400", ring: "ring-orange-500", nameKey: "calendar.colorOrange" },
-  { id: "teal", bg: "bg-teal-600", dot: "bg-teal-400", ring: "ring-teal-500", nameKey: "calendar.colorTeal" },
+  { id: "blue", bg: "bg-accent", dot: "bg-accent", ring: "ring-accent", nameKey: "calendar.colorBlue" },
+  { id: "purple", bg: "bg-icon-violet-solid", dot: "bg-icon-violet-solid", ring: "ring-icon-violet", nameKey: "calendar.colorPurple" },
+  { id: "pink", bg: "bg-icon-pink-solid", dot: "bg-icon-pink-solid", ring: "ring-icon-pink", nameKey: "calendar.colorPink" },
+  { id: "green", bg: "bg-accent", dot: "bg-accent", ring: "ring-accent", nameKey: "calendar.colorGreen" },
+  { id: "orange", bg: "bg-warning", dot: "bg-warning", ring: "ring-warning", nameKey: "calendar.colorOrange" },
+  { id: "teal", bg: "bg-icon-teal-solid", dot: "bg-icon-teal-solid", ring: "ring-icon-teal", nameKey: "calendar.colorTeal" },
 ];
 
 const DURATIONS: { value: CalendarEvent["duration"]; labelKey: string }[] = [
@@ -369,12 +369,12 @@ function colorBgClass(id: string): string {
  * Fällt auf Pink zurück wenn nichts gesetzt — bestehende Optik bleibt unverändert.
  */
 const BIRTHDAY_PILL_CLASSES: Record<string, string> = {
-  blue:   "bg-blue-500/20 border-blue-500/30 text-blue-300",
-  purple: "bg-purple-500/20 border-purple-500/30 text-purple-300",
-  pink:   "bg-pink-500/20 border-pink-500/30 text-pink-300",
-  green:  "bg-green-500/20 border-green-500/30 text-green-300",
-  orange: "bg-orange-500/20 border-orange-500/30 text-orange-300",
-  teal:   "bg-teal-500/20 border-teal-500/30 text-teal-300",
+  blue:   "bg-accent-soft border-accent/30 text-accent",
+  purple: "bg-icon-violet-soft border-icon-violet/30 text-icon-violet",
+  pink:   "bg-icon-pink-soft border-icon-pink/30 text-icon-pink",
+  green:  "bg-accent-soft border-accent/30 text-accent",
+  orange: "bg-warning-soft border-warning/30 text-warning",
+  teal:   "bg-icon-teal-soft border-icon-teal/30 text-icon-teal",
 };
 
 function birthdayPillStyle(color?: string): { className: string; style: React.CSSProperties } {
@@ -418,7 +418,7 @@ const MIN_LABEL_GAP_PX = 26;  // Mindestabstand zweier Stunden-Labels im Gutter
 // `Button size="icon"` mit rundem Hover-Kreis). Nur das Icon; 44 px Touch-Höhe,
 // schmale Breite, damit alles in EINE Kopf-Zeile passt. Hover nur als Farb-Tönung.
 const NAV_ARROW_CLS =
-  "inline-flex items-center justify-center w-9 min-h-[44px] shrink-0 text-fg-muted hover:text-fg transition-colors rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500";
+  "inline-flex items-center justify-center w-9 min-h-[44px] shrink-0 text-fg-muted hover:text-fg transition-colors rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
 
 function toMinutes(t: string): number {
   const [h, m] = t.split(":").map(Number);
@@ -594,7 +594,7 @@ function DraggableEventPill({ event, dateStr, compact, onSelectEvent, topPx, hei
       {...(enableDrag ? attributes : {})}
       {...(enableDrag ? listeners : {})}
       onClick={() => onSelectEvent(event)}
-      className={`absolute flex flex-col justify-start ${compact ? "px-1" : "px-1.5"} py-0.5 text-start text-white ${colorBgClass(event.color)} rounded-md overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${enableDrag ? "touch-none" : ""}`}
+      className={`absolute flex flex-col justify-start ${compact ? "px-1" : "px-1.5"} py-0.5 text-start text-fg ${colorBgClass(event.color)} rounded-md overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-fg/70 ${enableDrag ? "touch-none" : ""}`}
       style={{
         top: topPx, height: heightPx, insetInlineStart: `${leftPct}%`, width: `calc(${widthPct}% - 2px)`,
         ...colorStyle(event.color), zIndex: 2, opacity: isDragging ? 0.4 : 1,
@@ -700,7 +700,7 @@ function DayTimeColumn({
     const h = Math.max(8, (Math.min(dragHoverSlot.endMin, windowEndMin) - Math.max(dragHoverSlot.startMin, windowStartMin)) * pxPerMin);
     return (
       <div
-        className="absolute start-0 end-0 bg-blue-500/30 border-y border-blue-400/70 pointer-events-none"
+        className="absolute start-0 end-0 bg-accent-soft border-y border-accent/50 pointer-events-none"
         style={{ top, height: h, zIndex: 5 }}
       />
     );
@@ -737,8 +737,8 @@ function DayTimeColumn({
             onClick={blocked ? undefined : () => onClickFreeSlot?.(start, end)}
             disabled={blocked}
             aria-label={blocked ? undefined : `${freeLabel} ${formatMinuteOfDay(start)}`}
-            className={`absolute start-0 end-0 border-t ${isHour ? "border-line" : "border-gray-800/40"} ${
-              blocked ? "cursor-not-allowed" : "hover:bg-gray-500/10 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-500"
+            className={`absolute start-0 end-0 border-t ${isHour ? "border-line" : "border-line"} ${
+              blocked ? "cursor-not-allowed" : "hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
             }`}
             style={{ top: yOf(start), height: (end - start) * pxPerMin, zIndex: 1 }}
           />
@@ -819,30 +819,42 @@ function saveTimeBlocks(blocks: TimeBlock[]) {
   localStorage.setItem(TIME_BLOCKS_KEY, JSON.stringify(indexed));
 }
 
-const TIME_BLOCK_COLOR = "bg-blue-500/10 border-blue-500/20";
+const TIME_BLOCK_COLOR = "bg-accent-soft border-accent/30";
 
 /** Derive time-block background/border/text classes from an optional color value.
  *  Supports Tailwind color IDs (e.g. "blue") and hex strings (e.g. "#ff5500").
  *  Falls back to default blue when no color is set. */
+/** Die wählbaren Block-Farben, je auf einen Ton der Icon-Palette (0.1.2). Deren
+ *  Helligkeiten sind am Muster „Tönung + passende Schrift" gemessen, halten die
+ *  Norm also in beiden Themes — anders als die früheren festen Tailwind-Töne mit
+ *  70/50 % Deckkraft, die im Hellen verblassten. `bgFaint` ist derselbe Ton, nur
+ *  ohne eigene Abstufung: eine zweite, noch blassere Stufe hätte die Norm wieder
+ *  gerissen. Orange gibt es in der Palette nicht → Bernstein. */
+const PALETTE: Record<string, { bg: string; bgFaint: string; border: string; text: string; textFaint: string }> = {
+  blue:   { bg: "bg-icon-blue-soft",   bgFaint: "bg-icon-blue-soft",   border: "border-icon-blue/30",   text: "text-icon-blue",   textFaint: "text-icon-blue" },
+  purple: { bg: "bg-icon-violet-soft", bgFaint: "bg-icon-violet-soft", border: "border-icon-violet/30", text: "text-icon-violet", textFaint: "text-icon-violet" },
+  pink:   { bg: "bg-icon-pink-soft",   bgFaint: "bg-icon-pink-soft",   border: "border-icon-pink/30",   text: "text-icon-pink",   textFaint: "text-icon-pink" },
+  green:  { bg: "bg-icon-green-soft",  bgFaint: "bg-icon-green-soft",  border: "border-icon-green/30",  text: "text-icon-green",  textFaint: "text-icon-green" },
+  orange: { bg: "bg-icon-amber-soft",  bgFaint: "bg-icon-amber-soft",  border: "border-icon-amber/30",  text: "text-icon-amber",  textFaint: "text-icon-amber" },
+  teal:   { bg: "bg-icon-teal-soft",   bgFaint: "bg-icon-teal-soft",   border: "border-icon-teal/30",   text: "text-icon-teal",   textFaint: "text-icon-teal" },
+};
+
 function tbColor(color?: string): { bg: string; bgFaint: string; border: string; text: string; textFaint: string; style: React.CSSProperties; styleFaint: React.CSSProperties } {
   if (!color) {
-    return { bg: "bg-blue-500/10", bgFaint: "bg-blue-500/8", border: "border-blue-500/20", text: "text-blue-400/70", textFaint: "text-blue-400/50", style: {}, styleFaint: {} };
+    return { ...PALETTE.blue, style: {}, styleFaint: {} };
   }
   if (color.startsWith("#")) {
+    // Frei gewählte Farbe (Inhalt): volle Deckkraft für die Schrift. Die
+    // frühere Blässe (b3/80 = 70/50 %) war der Grund, warum diese Blöcke im
+    // Hellen unter der Norm lagen — auf der eigenen 10-%-Tönung verblasst eine
+    // ohnehin schon transparente Schrift vollends.
     return {
       bg: "", bgFaint: "", border: "", text: "", textFaint: "",
-      style: { backgroundColor: `${color}1a`, borderColor: `${color}33`, color: `${color}b3` },
-      styleFaint: { backgroundColor: `${color}14`, color: `${color}80` },
+      style: { backgroundColor: `${color}1a`, borderColor: `${color}33`, color },
+      styleFaint: { backgroundColor: `${color}14`, color },
     };
   }
-  const map: Record<string, { bg: string; bgFaint: string; border: string; text: string; textFaint: string }> = {
-    blue:   { bg: "bg-blue-500/10",   bgFaint: "bg-blue-500/8",   border: "border-blue-500/20",   text: "text-blue-400/70",   textFaint: "text-blue-400/50" },
-    purple: { bg: "bg-purple-500/10", bgFaint: "bg-purple-500/8", border: "border-purple-500/20", text: "text-purple-400/70", textFaint: "text-purple-400/50" },
-    pink:   { bg: "bg-pink-500/10",   bgFaint: "bg-pink-500/8",   border: "border-pink-500/20",   text: "text-pink-400/70",   textFaint: "text-pink-400/50" },
-    green:  { bg: "bg-green-500/10",  bgFaint: "bg-green-500/8",  border: "border-green-500/20",  text: "text-green-400/70",  textFaint: "text-green-400/50" },
-    orange: { bg: "bg-orange-500/10", bgFaint: "bg-orange-500/8", border: "border-orange-500/20", text: "text-orange-400/70", textFaint: "text-orange-400/50" },
-    teal:   { bg: "bg-teal-500/10",   bgFaint: "bg-teal-500/8",   border: "border-teal-500/20",   text: "text-teal-400/70",   textFaint: "text-teal-400/50" },
-  };
+  const map = PALETTE;
   const m = map[color] ?? map.blue;
   return { ...m, style: {}, styleFaint: {} };
 }
@@ -2498,7 +2510,7 @@ export default function CalendarScreen({
   // ── Render ─────────────────────────────────────────────────────────────────
 
   return (
-    <div className="flex flex-col h-full w-full bg-gray-900 text-white font-sans overflow-hidden">
+    <div className="flex flex-col h-full w-full bg-background text-fg font-sans overflow-hidden">
       <AppHeader
         title={t('calendar.title')}
         onBack={onBack}
@@ -2562,13 +2574,13 @@ export default function CalendarScreen({
       {!isChild && proposalInbox.filter((p) => !p.resolved).length > 0 && (
         <button
           onClick={() => setShowProposalInbox(true)}
-          className="w-full flex items-center justify-between px-4 py-2.5 bg-pink-500/15 hover:bg-pink-500/25 border-b border-pink-500/30 text-pink-200 transition-colors"
+          className="w-full flex items-center justify-between px-4 py-2.5 bg-icon-pink-soft hover:bg-icon-pink-soft border-b border-icon-pink/30 text-icon-pink transition-colors"
         >
           <span className="flex items-center gap-2 text-sm font-medium">
             <Inbox size={16} />
             {t('calendar.proposal.bannerLabel', { count: proposalInbox.filter((p) => !p.resolved).length })}
           </span>
-          <span className="min-w-[20px] h-5 bg-pink-500 text-white text-[11px] font-bold rounded-full flex items-center justify-center px-1.5">
+          <span className="min-w-[20px] h-5 bg-icon-pink-solid text-white text-[11px] font-bold rounded-full flex items-center justify-center px-1.5">
             {proposalInbox.filter((p) => !p.resolved).length}
           </span>
         </button>
@@ -2577,13 +2589,13 @@ export default function CalendarScreen({
       {/* Expandable search bar */}
       <AnimatePresence>
         {calSearchOpen && (
-          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden border-b border-gray-800 bg-gray-900">
+          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden border-b border-line bg-background">
             {hasActiveSearchFilters && (
               <div className="px-4 pt-2.5 flex flex-wrap gap-1.5">
                 {(searchDateFrom || searchDateTo) && (
                   <button
                     onClick={() => { setSearchDateFrom(""); setSearchDateTo(""); }}
-                    className="inline-flex items-center gap-1 bg-blue-500/15 text-blue-300 text-[11px] font-medium px-2 py-1 rounded-full hover:bg-blue-500/25 transition-colors"
+                    className="inline-flex items-center gap-1 bg-accent-soft text-accent text-[11px] font-medium px-2 py-1 rounded-full hover:bg-accent-soft transition-colors"
                   >
                     {`${t('calendar.searchFilterDate')}: ${searchDateFrom || '…'} – ${searchDateTo || '…'}`}
                     <X size={11} aria-hidden="true" />
@@ -2596,7 +2608,7 @@ export default function CalendarScreen({
                     <button
                       key={`pill-label-${id}`}
                       onClick={() => setSearchLabels((prev) => prev.filter((x) => x !== id))}
-                      className="inline-flex items-center gap-1 bg-blue-500/15 text-blue-300 text-[11px] font-medium px-2 py-1 rounded-full hover:bg-blue-500/25 transition-colors"
+                      className="inline-flex items-center gap-1 bg-accent-soft text-accent text-[11px] font-medium px-2 py-1 rounded-full hover:bg-accent-soft transition-colors"
                     >
                       {`${t('calendar.searchFilterLabel')}: ${lbl.name}`}
                       <X size={11} aria-hidden="true" />
@@ -2610,7 +2622,7 @@ export default function CalendarScreen({
                     <button
                       key={`pill-inv-${id}`}
                       onClick={() => setSearchInvitees((prev) => prev.filter((x) => x !== id))}
-                      className="inline-flex items-center gap-1 bg-blue-500/15 text-blue-300 text-[11px] font-medium px-2 py-1 rounded-full hover:bg-blue-500/25 transition-colors"
+                      className="inline-flex items-center gap-1 bg-accent-soft text-accent text-[11px] font-medium px-2 py-1 rounded-full hover:bg-accent-soft transition-colors"
                     >
                       {`${t('calendar.searchFilterInvitee')}: ${pickerName(c.deviceId, c.displayName)}`}
                       <X size={11} aria-hidden="true" />
@@ -2619,33 +2631,33 @@ export default function CalendarScreen({
                 })}
                 <button
                   onClick={resetSearchFilters}
-                  className="inline-flex items-center gap-1 text-[11px] text-gray-400 hover:text-white px-2 py-1 transition-colors"
+                  className="inline-flex items-center gap-1 text-[11px] text-fg-muted hover:text-fg px-2 py-1 transition-colors"
                 >
                   {t('calendar.searchFilterClearAll')}
                 </button>
               </div>
             )}
             <div className="px-4 py-2.5 relative">
-              <Search size={16} className="absolute start-7 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none" />
+              <Search size={16} className="absolute start-7 top-1/2 -translate-y-1/2 text-fg-muted pointer-events-none" />
               <input aria-label={t('calendar.searchPlaceholder')}
                 ref={calSearchRef}
                 type="text"
                 value={calSearchQuery}
                 onChange={e => setCalSearchQuery(e.target.value)}
                 placeholder={t('calendar.searchPlaceholder')}
-                className="w-full bg-gray-800/50 border border-gray-700/50 rounded-xl ps-9 pe-16 py-2.5 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all"
+                className="w-full bg-surface border border-line rounded-xl ps-9 pe-16 py-2.5 text-sm text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent transition-all"
               />
               <button
                 onClick={() => setCalSearchFiltersOpen((v) => !v)}
                 aria-label={t('calendar.searchFiltersToggle')}
-                className={`absolute end-14 top-1/2 -translate-y-1/2 transition-colors ${calSearchFiltersOpen || hasActiveSearchFilters ? "text-blue-400" : "text-gray-500 hover:text-white"}`}
+                className={`absolute end-14 top-1/2 -translate-y-1/2 transition-colors ${calSearchFiltersOpen || hasActiveSearchFilters ? "text-accent" : "text-fg-muted hover:text-fg"}`}
               >
                 <ListFilter size={16} aria-hidden="true" />
               </button>
               <button
                 onClick={() => { setCalSearchOpen(false); setCalSearchQuery(""); resetSearchFilters(); setCalSearchFiltersOpen(false); }}
                 aria-label={t('common.close')}
-                className="absolute end-7 top-1/2 -translate-y-1/2 text-gray-500 hover:text-white transition-colors"
+                className="absolute end-7 top-1/2 -translate-y-1/2 text-fg-muted hover:text-fg transition-colors"
               >
                 <X size={16} aria-hidden="true" />
               </button>
@@ -2653,30 +2665,30 @@ export default function CalendarScreen({
             <AnimatePresence>
               {calSearchFiltersOpen && (
                 <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
-                  <div className="px-4 pb-3 space-y-3 border-t border-gray-800/60 pt-3">
+                  <div className="px-4 pb-3 space-y-3 border-t border-line pt-3">
                     <div>
-                      <div className="text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1.5">{t('calendar.searchFilterDate')}</div>
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-fg-muted mb-1.5">{t('calendar.searchFilterDate')}</div>
                       <div className="flex items-center gap-2">
                         <input
                           type="date"
                           value={searchDateFrom}
                           onChange={(e) => setSearchDateFrom(e.target.value)}
-                          className="flex-1 bg-gray-800/50 border border-gray-700/50 rounded-lg px-2 py-1.5 text-xs text-white focus:outline-none focus:border-blue-500"
+                          className="flex-1 bg-surface border border-line rounded-lg px-2 py-1.5 text-xs text-fg focus:outline-none focus:border-accent"
                           aria-label={t('calendar.searchFilterDateFrom')}
                         />
-                        <span className="text-xs text-gray-500">–</span>
+                        <span className="text-xs text-fg-muted">–</span>
                         <input
                           type="date"
                           value={searchDateTo}
                           onChange={(e) => setSearchDateTo(e.target.value)}
-                          className="flex-1 bg-gray-800/50 border border-gray-700/50 rounded-lg px-2 py-1.5 text-xs text-white focus:outline-none focus:border-blue-500"
+                          className="flex-1 bg-surface border border-line rounded-lg px-2 py-1.5 text-xs text-fg focus:outline-none focus:border-accent"
                           aria-label={t('calendar.searchFilterDateTo')}
                         />
                       </div>
                     </div>
                     {searchLabelsList.length > 0 && (
                       <div>
-                        <div className="text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1.5">{t('calendar.searchFilterLabel')}</div>
+                        <div className="text-[11px] font-bold uppercase tracking-wider text-fg-muted mb-1.5">{t('calendar.searchFilterLabel')}</div>
                         <div className="flex flex-wrap gap-1.5">
                           {searchLabelsList.map((lbl) => {
                             const active = searchLabels.includes(lbl.id);
@@ -2690,8 +2702,8 @@ export default function CalendarScreen({
                                 }
                                 className={`text-[11px] px-2 py-1 rounded-full border transition-colors ${
                                   active
-                                    ? "bg-blue-500/20 border-blue-500/60 text-blue-200"
-                                    : "bg-gray-800/50 border-gray-700/50 text-gray-300 hover:text-white"
+                                    ? "bg-accent-soft border-accent/50 text-accent"
+                                    : "bg-surface border-line text-fg-muted hover:text-fg"
                                 }`}
                               >
                                 <span className="inline-block w-2 h-2 rounded-full me-1.5 align-middle" style={{ backgroundColor: lbl.color }} />
@@ -2704,7 +2716,7 @@ export default function CalendarScreen({
                     )}
                     {searchContactsList.length > 0 && (
                       <div>
-                        <div className="text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1.5">{t('calendar.searchFilterInvitee')}</div>
+                        <div className="text-[11px] font-bold uppercase tracking-wider text-fg-muted mb-1.5">{t('calendar.searchFilterInvitee')}</div>
                         <div className="flex flex-wrap gap-1.5">
                           {searchContactsList.map((c) => {
                             const active = searchInvitees.includes(c.deviceId);
@@ -2718,8 +2730,8 @@ export default function CalendarScreen({
                                 }
                                 className={`text-[11px] px-2 py-1 rounded-full border transition-colors ${
                                   active
-                                    ? "bg-blue-500/20 border-blue-500/60 text-blue-200"
-                                    : "bg-gray-800/50 border-gray-700/50 text-gray-300 hover:text-white"
+                                    ? "bg-accent-soft border-accent/50 text-accent"
+                                    : "bg-surface border-line text-fg-muted hover:text-fg"
                                 }`}
                               >
                                 {pickerName(c.deviceId, c.displayName)}
@@ -2743,7 +2755,7 @@ export default function CalendarScreen({
             {!isCrisisQuery(calSearchQuery) && (calSearchQuery.trim() || hasActiveSearchFilters) && (
               <div className="px-4 pb-3 max-h-64 overflow-y-auto space-y-1.5">
                 {searchResults.length === 0 ? (
-                  <p className="text-xs text-gray-500 text-center py-3">{t('calendar.noSearchResults')}</p>
+                  <p className="text-xs text-fg-muted text-center py-3">{t('calendar.noSearchResults')}</p>
                 ) : (
                   searchResults.map(ev => {
                     const [y, m, d] = ev.date.split("-").map(Number);
@@ -2757,11 +2769,11 @@ export default function CalendarScreen({
                           resetSearchFilters();
                           setCalSearchFiltersOpen(false);
                         }}
-                        className="w-full flex items-center gap-3 p-2.5 bg-gray-800/50 rounded-xl hover:bg-gray-800 transition-colors text-start">
+                        className="w-full flex items-center gap-3 p-2.5 bg-surface rounded-xl hover:bg-surface transition-colors text-start">
                         <div className={`w-2 h-8 rounded-full ${colorBgClass(ev.color)} shrink-0`} style={colorStyle(ev.color)} />
                         <div className="flex-1 min-w-0">
                           <div className="text-sm font-medium truncate">{ev.title}</div>
-                          <div className="text-[11px] text-gray-500">{d}. {MONTHS[m - 1]} {y}{ev.startTime !== "00:00" ? ` · ${ev.startTime}` : ""}</div>
+                          <div className="text-[11px] text-fg-muted">{d}. {MONTHS[m - 1]} {y}{ev.startTime !== "00:00" ? ` · ${ev.startTime}` : ""}</div>
                         </div>
                       </button>
                     );
@@ -2788,7 +2800,7 @@ export default function CalendarScreen({
           dezenter Außen-Rundung (`rounded-md`), min-h-[44px] hält das Touch-Ziel
           EAA-konform. Auf sehr schmalen Handys bricht die Zeile per `flex-wrap`
           sauber um, statt rechts abgeschnitten zu werden. */}
-      <div className="px-1 pt-2 pb-2 flex flex-wrap items-center justify-between gap-1 bg-gray-900">
+      <div className="px-1 pt-2 pb-2 flex flex-wrap items-center justify-between gap-1 bg-background">
         {/* Segment-Umschalter (links): Monat / Tage / Alltag als EIN verbundener
             Block — geteilte Umrandung + dünne Trenner (`divide-x`), aktives Segment
             per `bg-accent` hervorgehoben. Genau eine Ansicht aktiv. Dezente
@@ -2800,7 +2812,7 @@ export default function CalendarScreen({
           type="button"
           onClick={() => { setView("month"); setShowDaysTabMenu(false); setShowYearPicker(false); }}
           aria-pressed={view === "month"}
-          className={`relative inline-flex items-center justify-center min-h-[44px] px-1.5 rounded-s-md text-xs font-semibold whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 ${view === "month" ? "bg-accent text-accent-fg" : "text-fg hover:bg-fg/10"}`}
+          className={`relative inline-flex items-center justify-center min-h-[44px] px-1.5 rounded-s-md text-xs font-semibold whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${view === "month" ? "bg-accent text-accent-fg" : "text-fg hover:bg-fg/10"}`}
         >
           {t('calendar.month')}
         </button>
@@ -2820,7 +2832,7 @@ export default function CalendarScreen({
                 setShowDaysTabMenu(!showDaysTabMenu);
               }
             }}
-            className={`relative inline-flex items-center justify-center gap-1 min-h-[44px] px-1.5 text-xs font-semibold whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 ${view === "days" ? "bg-accent text-accent-fg" : "text-fg hover:bg-fg/10"}`}
+            className={`relative inline-flex items-center justify-center gap-1 min-h-[44px] px-1.5 text-xs font-semibold whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${view === "days" ? "bg-accent text-accent-fg" : "text-fg hover:bg-fg/10"}`}
           >
             {t('calendar.days')}
             {view === "days" && <Settings size={12} aria-hidden="true" />}
@@ -2831,9 +2843,9 @@ export default function CalendarScreen({
             <>
             {/* Invisible backdrop to close menu on outside click */}
             <div className="fixed inset-0 z-40" onClick={() => setShowDaysTabMenu(false)} />
-            <div className="absolute top-full start-0 mt-1 bg-gray-800 rounded-xl shadow-2xl border border-gray-700 p-2 z-50 min-w-[200px]">
+            <div className="absolute top-full start-0 mt-1 bg-surface rounded-xl shadow-2xl border border-line p-2 z-50 min-w-[200px]">
               {/* Day count selection */}
-              <div className="text-[10px] font-bold text-gray-500 uppercase px-2 pb-1">{t('calendar.daysCount')}</div>
+              <div className="text-[10px] font-bold text-fg-muted uppercase px-2 pb-1">{t('calendar.daysCount')}</div>
               <div className="flex flex-wrap gap-1 px-1 pb-2">
                 {[1, 2, 3, 4, 5].map((n) => (
                   <button
@@ -2845,8 +2857,8 @@ export default function CalendarScreen({
                     }}
                     className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${
                       daysConfig.count === n
-                        ? "bg-blue-600 text-white"
-                        : "bg-gray-700 text-gray-300 hover:bg-gray-600"
+                        ? "bg-accent text-accent-fg"
+                        : "bg-surface-2 text-fg-muted hover:bg-surface-2"
                     }`}
                   >
                     {n}
@@ -2857,8 +2869,8 @@ export default function CalendarScreen({
               {/* Weekday selection — only for multi-day */}
               {daysConfig.count > 1 && (
                 <>
-                  <div className="border-t border-gray-700 my-1" />
-                  <div className="text-[10px] font-bold text-gray-500 uppercase px-2 pb-1">{t('calendar.daysWhich')}</div>
+                  <div className="border-t border-line my-1" />
+                  <div className="text-[10px] font-bold text-fg-muted uppercase px-2 pb-1">{t('calendar.daysWhich')}</div>
                   {WEEKDAYS_FULL.map((name, i) => (
                     <button
                       key={i}
@@ -2874,14 +2886,14 @@ export default function CalendarScreen({
                       }}
                       className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs font-medium transition-colors ${
                         daysConfig.selectedDays.includes(i)
-                          ? "bg-blue-600/20 text-blue-400"
-                          : "text-gray-400 hover:text-white hover:bg-gray-700"
+                          ? "bg-accent-soft text-accent"
+                          : "text-fg-muted hover:text-fg hover:bg-surface-2"
                       }`}
                     >
                       <div className={`w-4 h-4 rounded border-2 flex items-center justify-center shrink-0 ${
-                        daysConfig.selectedDays.includes(i) ? "bg-blue-600 border-blue-600" : "border-gray-600"
+                        daysConfig.selectedDays.includes(i) ? "bg-accent border-accent" : "border-line"
                       }`}>
-                        {daysConfig.selectedDays.includes(i) && <span className="text-white text-[10px] font-bold">✓</span>}
+                        {daysConfig.selectedDays.includes(i) && <span className="text-fg text-[10px] font-bold">✓</span>}
                       </div>
                       {name}
                     </button>
@@ -2890,8 +2902,8 @@ export default function CalendarScreen({
               )}
 
               {/* Sichtbares Stunden-Fenster (Aufgabe 482) */}
-              <div className="border-t border-gray-700 my-1" />
-              <div className="text-[10px] font-bold text-gray-500 uppercase px-2 pb-1">{t('calendar.daysHours')}</div>
+              <div className="border-t border-line my-1" />
+              <div className="text-[10px] font-bold text-fg-muted uppercase px-2 pb-1">{t('calendar.daysHours')}</div>
               <div className="flex items-center gap-2 px-2 pb-1">
                 <select
                   aria-label={t('calendar.from')}
@@ -2903,13 +2915,13 @@ export default function CalendarScreen({
                     setDaysConfig(cfg);
                     saveDaysConfig(cfg);
                   }}
-                  className="flex-1 min-w-0 bg-gray-700 text-gray-200 text-xs rounded-lg px-2 min-h-[44px] select-chevron focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                  className="flex-1 min-w-0 bg-surface-2 text-fg-muted text-xs rounded-lg px-2 min-h-[44px] select-chevron focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 >
                   {Array.from({ length: 24 }, (_, h) => h).map((h) => (
                     <option key={h} value={h}>{String(h).padStart(2, "0")}:00</option>
                   ))}
                 </select>
-                <span className="text-xs text-gray-500" aria-hidden="true">–</span>
+                <span className="text-xs text-fg-muted" aria-hidden="true">–</span>
                 <select
                   aria-label={t('calendar.to')}
                   value={daysConfig.endHour}
@@ -2920,7 +2932,7 @@ export default function CalendarScreen({
                     setDaysConfig(cfg);
                     saveDaysConfig(cfg);
                   }}
-                  className="flex-1 min-w-0 bg-gray-700 text-gray-200 text-xs rounded-lg px-2 min-h-[44px] select-chevron focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                  className="flex-1 min-w-0 bg-surface-2 text-fg-muted text-xs rounded-lg px-2 min-h-[44px] select-chevron focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 >
                   {Array.from({ length: 24 }, (_, i) => i + 1).map((h) => (
                     <option key={h} value={h}>{String(h).padStart(2, "0")}:00</option>
@@ -2934,7 +2946,7 @@ export default function CalendarScreen({
                     setDaysConfig(cfg);
                     saveDaysConfig(cfg);
                   }}
-                  className="w-full text-start px-2 py-1.5 text-[11px] text-blue-400 hover:text-blue-300 rounded-lg hover:bg-gray-700 transition-colors"
+                  className="w-full text-start px-2 py-1.5 text-[11px] text-accent hover:text-accent rounded-lg hover:bg-surface-2 transition-colors"
                 >
                   {t('calendar.daysHoursReset')}
                 </button>
@@ -2942,7 +2954,7 @@ export default function CalendarScreen({
 
               <button
                 onClick={() => setShowDaysTabMenu(false)}
-                className="w-full mt-1 py-1.5 text-[11px] font-bold text-gray-500 hover:text-white rounded-lg hover:bg-gray-700 transition-colors"
+                className="w-full mt-1 py-1.5 text-[11px] font-bold text-fg-muted hover:text-fg rounded-lg hover:bg-surface-2 transition-colors"
               >
                 {t('common.close')}
               </button>
@@ -2956,7 +2968,7 @@ export default function CalendarScreen({
           type="button"
           aria-pressed={view === "alltag"}
           onClick={() => { setView("alltag"); setShowDaysTabMenu(false); setShowYearPicker(false); }}
-          className={`relative inline-flex items-center justify-center min-h-[44px] px-1.5 rounded-e-md text-xs font-semibold whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 ${view === "alltag" ? "bg-accent text-accent-fg" : "text-fg hover:bg-fg/10"}`}
+          className={`relative inline-flex items-center justify-center min-h-[44px] px-1.5 rounded-e-md text-xs font-semibold whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${view === "alltag" ? "bg-accent text-accent-fg" : "text-fg hover:bg-fg/10"}`}
         >
           {t('calendar.alltag')}
         </button>
@@ -2971,7 +2983,7 @@ export default function CalendarScreen({
           type="button"
           onClick={goToday}
           aria-label={t('calendar.today')}
-          className="relative shrink-0 inline-flex items-center justify-center min-h-[44px] rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+          className="relative shrink-0 inline-flex items-center justify-center min-h-[44px] rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm text-xs font-semibold whitespace-nowrap border border-line text-fg hover:bg-fg/10 transition-colors">
             {t('calendar.today')}
@@ -2985,9 +2997,9 @@ export default function CalendarScreen({
             <button type="button" className={NAV_ARROW_CLS} onClick={() => navigate(-1)} aria-label={t('common.previous', { defaultValue: 'Vorheriger' })}>
               <ChevronLeft className="rtl-mirror" size={18} aria-hidden="true" />
             </button>
-            <span className="text-xs font-bold text-gray-200 whitespace-nowrap">
+            <span className="text-xs font-bold text-fg-muted whitespace-nowrap">
               {MONTHS[selectedDate.getMonth()]}{' '}
-              <button onClick={() => setShowYearPicker(!showYearPicker)} className="inline text-xs font-bold text-blue-400 hover:text-blue-300 transition-colors">
+              <button onClick={() => setShowYearPicker(!showYearPicker)} className="inline text-xs font-bold text-accent hover:text-accent transition-colors">
                 {selectedDate.getFullYear()}
               </button>
             </span>
@@ -3001,7 +3013,7 @@ export default function CalendarScreen({
             <button type="button" className={NAV_ARROW_CLS} onClick={() => navigate(-1)} aria-label={t('common.previous', { defaultValue: 'Vorheriger' })}>
               <ChevronLeft className="rtl-mirror" size={18} aria-hidden="true" />
             </button>
-            <span className="text-xs font-bold text-gray-200 whitespace-nowrap">
+            <span className="text-xs font-bold text-fg-muted whitespace-nowrap">
               {(() => {
                 const a = daysAnchor ?? new Date();
                 const vis = computeRollingDates(a, daysConfig.count, daysConfig.selectedDays);
@@ -3029,7 +3041,7 @@ export default function CalendarScreen({
             >
               <ChevronLeft className="rtl-mirror" size={18} aria-hidden="true" />
             </button>
-            <span className="text-xs font-bold text-gray-200 whitespace-nowrap">
+            <span className="text-xs font-bold text-fg-muted whitespace-nowrap">
               {(() => {
                 const d = parseDate(alltagDay);
                 const weekday = d.toLocaleDateString(i18n.language, { weekday: 'short' }).replace(/\.$/, '');
@@ -3073,7 +3085,7 @@ export default function CalendarScreen({
             padding="compact"
             className="flex flex-col max-h-[60vh]"
           >
-              <DialogTitle className="text-xs font-bold text-gray-400 uppercase mb-3 text-center shrink-0">{t('calendar.selectYear', 'Jahr wählen')}</DialogTitle>
+              <DialogTitle className="text-xs font-bold text-fg-muted uppercase mb-3 text-center shrink-0">{t('calendar.selectYear', 'Jahr wählen')}</DialogTitle>
               <div
                 ref={yearPickerRef}
                 onScroll={(e) => setYearPickerScroll(e.currentTarget.scrollTop)}
@@ -3096,12 +3108,12 @@ export default function CalendarScreen({
                           setSelectedDate(newDate);
                           setShowYearPicker(false);
                         }}
-                        className={`h-11 px-1 rounded-lg text-xs font-bold flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                        className={`h-11 px-1 rounded-lg text-xs font-bold flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                           y === selectedYear
-                            ? "bg-blue-600 text-white"
+                            ? "bg-accent text-accent-fg"
                             : y === currentYear
-                              ? "bg-gray-700 text-blue-400 ring-1 ring-blue-500"
-                              : "bg-gray-700/50 text-gray-300 hover:bg-gray-600"
+                              ? "bg-surface-2 text-accent ring-1 ring-accent"
+                              : "bg-surface-2 text-fg-muted hover:bg-surface-2"
                         }`}
                       >
                         {y}
@@ -3119,7 +3131,7 @@ export default function CalendarScreen({
         <Button
           size="sm"
           onClick={() => setShowConflictModal(true)}
-          className="mx-4 mb-2 justify-between bg-red-500/15 border border-red-500/40 text-red-300 hover:bg-red-500/25 focus-visible:ring-red-500"
+          className="mx-4 mb-2 justify-between bg-danger-soft border border-danger/30 text-danger hover:bg-danger-soft focus-visible:ring-danger"
         >
           <span className="text-xs font-bold flex items-center gap-2">
             <AlertTriangle size={14} aria-hidden="true" />
@@ -3273,23 +3285,23 @@ export default function CalendarScreen({
             <DialogTitle className="text-lg font-bold">{t('calendar.dragMovePrompt')}</DialogTitle>
             <Button variant="ghost" size="icon" onClick={() => setPendingDragMove(null)} aria-label={t('common.close')}><X size={20} aria-hidden="true" /></Button>
           </div>
-          <p className="text-sm text-gray-400 mb-5">{t('calendar.recurEditPromptHint')}</p>
+          <p className="text-sm text-fg-muted mb-5">{t('calendar.recurEditPromptHint')}</p>
           <div className="flex flex-col gap-2">
             <button
               onClick={() => applyDragMoveWithScope('one')}
-              className="w-full min-h-[44px] py-3 rounded-xl bg-gray-800 hover:bg-gray-700 text-white text-sm font-bold transition-colors text-start px-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              className="w-full min-h-[44px] py-3 rounded-xl bg-surface hover:bg-surface-2 text-fg text-sm font-bold transition-colors text-start px-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               {t('calendar.recurScopeOne')}
             </button>
             <button
               onClick={() => applyDragMoveWithScope('future')}
-              className="w-full min-h-[44px] py-3 rounded-xl bg-gray-800 hover:bg-gray-700 text-white text-sm font-bold transition-colors text-start px-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              className="w-full min-h-[44px] py-3 rounded-xl bg-surface hover:bg-surface-2 text-fg text-sm font-bold transition-colors text-start px-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               {t('calendar.recurScopeFuture')}
             </button>
             <button
               onClick={() => applyDragMoveWithScope('all')}
-              className="w-full min-h-[44px] py-3 rounded-xl bg-gray-800 hover:bg-gray-700 text-white text-sm font-bold transition-colors text-start px-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              className="w-full min-h-[44px] py-3 rounded-xl bg-surface hover:bg-surface-2 text-fg text-sm font-bold transition-colors text-start px-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               {t('calendar.recurScopeAll')}
             </button>
@@ -3670,7 +3682,7 @@ function MonthView({
       {/* Weekday headers */}
       <div className="grid grid-cols-7 mb-1">
         {WEEKDAYS_SHORT.map((wd) => (
-          <div key={wd} className="text-center text-[11px] font-bold text-gray-500 py-1">{wd}</div>
+          <div key={wd} className="text-center text-[11px] font-bold text-fg-muted py-1">{wd}</div>
         ))}
       </div>
       {/* Days */}
@@ -3698,11 +3710,11 @@ function MonthView({
                 key={ci}
                 onClick={() => onSelectDate(cell)}
                 className={`flex flex-col items-stretch p-0.5 rounded-lg transition-colors relative ${
-                  isToday ? "bg-blue-600/20 ring-1 ring-blue-500"
-                    : hasBirthday ? "bg-pink-500/10" : "hover:bg-gray-800"
+                  isToday ? "bg-accent-soft ring-1 ring-accent"
+                    : hasBirthday ? "bg-icon-pink-soft" : "hover:bg-surface"
                 }`}
               >
-                <span className={`text-[11px] font-bold text-center mb-0.5 ${isToday ? "text-blue-400" : hasBirthday ? "text-pink-300" : "text-gray-300"}`}>
+                <span className={`text-[11px] font-bold text-center mb-0.5 ${isToday ? "text-accent" : hasBirthday ? "text-icon-pink" : "text-fg-muted"}`}>
                   {cell.getDate()}
                 </span>
                 <div className="flex flex-col gap-0.5 flex-1 min-w-0">
@@ -3721,7 +3733,7 @@ function MonthView({
                             onSelectBirthday(bd);
                           }
                         }}
-                        className={`${pill.className} border rounded px-1 h-4 flex items-center truncate text-[11px] leading-none font-semibold cursor-pointer hover:brightness-125 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500`}
+                        className={`${pill.className} border rounded px-1 h-4 flex items-center truncate text-[11px] leading-none font-semibold cursor-pointer hover:brightness-125 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent`}
                         style={pill.style}
                       >
                         {bd.name}
@@ -3736,7 +3748,7 @@ function MonthView({
                     return (
                       <div
                         key={ev.id}
-                        className={`${colorBgClass(ev.color)} rounded px-1 h-4 truncate text-[11px] leading-none font-semibold text-white flex items-center gap-1 min-w-0 ${isDoneTask ? "opacity-60" : ""}`}
+                        className={`${colorBgClass(ev.color)} rounded px-1 h-4 truncate text-[11px] leading-none font-semibold text-fg flex items-center gap-1 min-w-0 ${isDoneTask ? "opacity-60" : ""}`}
                         style={colorStyle(ev.color)}
                         title={childName ? t('calendar.roomTaskChildTitle', { name: childName, title: ev.title }) : undefined}
                       >
@@ -3762,7 +3774,7 @@ function MonthView({
                     );
                   })}
                   {overflow > 0 && (
-                    <span className="text-[10px] text-gray-500 font-bold text-center leading-none">
+                    <span className="text-[10px] text-fg-muted font-bold text-center leading-none">
                       {t('calendar.moreEvents', { count: overflow })}
                     </span>
                   )}
@@ -3796,8 +3808,8 @@ function DroppableDayColumn({
     <div
       ref={setNodeRef}
       data-day-col={dateStr}
-      className={`flex-1 min-w-0 border-e border-gray-800/40 last:border-e-0 min-h-0 transition-colors ${
-        dragOverActive ? (isToday ? "bg-blue-500/10" : "bg-blue-500/8") : ""
+      className={`flex-1 min-w-0 border-e border-line last:border-e-0 min-h-0 transition-colors ${
+        dragOverActive ? (isToday ? "bg-accent-soft" : "bg-accent-soft") : ""
       }`}
     >
       {children}
@@ -3873,10 +3885,10 @@ function DaysView({
             return (
               <div
                 key={ds}
-                className={`flex-1 min-w-0 flex flex-col items-center py-1 ${isToday ? "text-blue-400" : "text-gray-400"}`}
+                className={`flex-1 min-w-0 flex flex-col items-center py-1 ${isToday ? "text-accent" : "text-fg-muted"}`}
               >
                 <span className="text-[10px] font-medium uppercase">{WEEKDAYS_SHORT[weekdayMon(d)]}</span>
-                <span className={`text-sm font-bold leading-tight ${isToday ? "bg-blue-600 text-white w-7 h-7 rounded-full flex items-center justify-center" : ""}`}>
+                <span className={`text-sm font-bold leading-tight ${isToday ? "bg-accent text-accent-fg w-7 h-7 rounded-full flex items-center justify-center" : ""}`}>
                   {d.getDate()}
                 </span>
               </div>
@@ -3886,12 +3898,12 @@ function DaysView({
 
         {/* Birthday banner row */}
         {visibleDates.some((d) => (birthdaysMap.get(toDateStr(d)) ?? []).length > 0) && (
-          <div className="shrink-0 flex flex-row border-b border-pink-500/20 bg-pink-500/5">
+          <div className="shrink-0 flex flex-row border-b border-icon-pink/30 bg-icon-pink-soft">
             {visibleDates.map((d) => {
               const ds = toDateStr(d);
               const dayBds = birthdaysMap.get(ds) ?? [];
               return (
-                <div key={ds} className="flex-1 min-w-0 px-0.5 py-0.5 border-e border-gray-800/40 last:border-e-0">
+                <div key={ds} className="flex-1 min-w-0 px-0.5 py-0.5 border-e border-line last:border-e-0">
                   {dayBds.map((bd) => {
                     const age = bd.year ? (d.getFullYear() - bd.year) : null;
                     const pill = birthdayPillStyle(bd.color);
@@ -3915,12 +3927,12 @@ function DaysView({
 
         {/* All-day row (if any day has all-day events) */}
         {visibleDates.some((d) => (eventsMap.get(toDateStr(d)) ?? []).some((e) => e.duration === "allday")) && (
-          <div className="shrink-0 flex flex-row border-b border-gray-800/60">
+          <div className="shrink-0 flex flex-row border-b border-line">
             {visibleDates.map((d) => {
               const ds = toDateStr(d);
               const allDay = (eventsMap.get(ds) ?? []).filter((e) => e.duration === "allday");
               return (
-                <div key={ds} className="flex-1 min-w-0 px-0.5 py-0.5 border-e border-gray-800/40 last:border-e-0">
+                <div key={ds} className="flex-1 min-w-0 px-0.5 py-0.5 border-e border-line last:border-e-0">
                   {allDay.map((ev) => {
                     const isRoomTask = isRoomTaskEventId(ev.id);
                     const isDoneTask = isDoneTaskEventId(ev.id);
@@ -3930,7 +3942,7 @@ function DaysView({
                       <button
                         key={ev.id}
                         onClick={() => onSelectEvent(ev)}
-                        className={`w-full text-start px-1.5 py-0.5 rounded text-[10px] font-semibold text-white truncate ${colorBgClass(ev.color)} mb-0.5 flex items-center gap-1 min-w-0 ${isDoneTask ? "opacity-60" : ""}`}
+                        className={`w-full text-start px-1.5 py-0.5 rounded text-[10px] font-semibold text-fg truncate ${colorBgClass(ev.color)} mb-0.5 flex items-center gap-1 min-w-0 ${isDoneTask ? "opacity-60" : ""}`}
                         style={colorStyle(ev.color)}
                         title={childName ? t('calendar.roomTaskChildTitle', { name: childName, title: ev.title }) : undefined}
                         aria-label={isDoneTask ? t('calendar.doneTaskAria', { title: ev.title }) : undefined}
@@ -4003,18 +4015,18 @@ function DayEventList({ events, label, onSelect }: { events: CalendarEvent[]; la
   if (events.length === 0) return null;
   return (
     <div className="mt-4">
-      <h3 className="text-xs font-bold text-gray-500 mb-2">{label}</h3>
+      <h3 className="text-xs font-bold text-fg-muted mb-2">{label}</h3>
       <div className="space-y-1.5">
         {events.map((ev) => (
           <button
             key={ev.id}
             onClick={() => onSelect(ev)}
-            className="w-full flex items-center gap-3 p-3 rounded-xl bg-gray-800 hover:bg-gray-750 transition-colors text-start"
+            className="w-full flex items-center gap-3 p-3 rounded-xl bg-surface hover:bg-surface-2 transition-colors text-start"
           >
             <div className={`w-1 h-10 rounded-full ${colorBgClass(ev.color)}`} style={colorStyle(ev.color)} />
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-semibold text-gray-100 truncate">{ev.title}</p>
-              <p className="text-xs text-gray-400">
+              <p className="text-sm font-semibold text-fg truncate">{ev.title}</p>
+              <p className="text-xs text-fg-muted">
                 {ev.duration === "allday" ? t('calendar.allDay') : `${ev.startTime} – ${addMinutesToTime(ev.startTime, durationMinutes(ev.duration, ev.customDurationMinutes))}`}
               </p>
             </div>
@@ -4184,7 +4196,7 @@ function ChildAvatarPill({ name }: { name: string }) {
   const initial = name.trim().slice(0, 1).toUpperCase() || '?';
   return (
     <span
-      className="shrink-0 inline-flex items-center justify-center w-3.5 h-3.5 rounded-full bg-purple-500/80 text-[8px] font-bold text-white"
+      className="shrink-0 inline-flex items-center justify-center w-3.5 h-3.5 rounded-full bg-icon-violet-solid text-[8px] font-bold text-white"
       aria-hidden="true"
       title={name}
     >
@@ -4214,7 +4226,7 @@ function SectionPill({
         type="button"
         onClick={onToggle}
         className={`w-full flex items-center justify-between px-4 py-2.5 rounded-xl text-sm transition-colors ${
-          isOpen ? "bg-gray-700 border border-gray-600" : "bg-gray-800 border border-gray-700 hover:bg-gray-750"
+          isOpen ? "bg-surface-2 border border-line" : "bg-surface border border-line hover:bg-surface-2"
         }`}
       >
         <div className="flex items-center gap-2 min-w-0">
@@ -4224,12 +4236,12 @@ function SectionPill({
               style={colorDot.startsWith("#") ? { backgroundColor: colorDot } : undefined}
             />
           )}
-          <span className="text-gray-400 font-bold shrink-0">{label}</span>
-          <span className="text-white truncate">{summary}</span>
+          <span className="text-fg-muted font-bold shrink-0">{label}</span>
+          <span className="text-fg truncate">{summary}</span>
         </div>
         <ChevronDown
           size={16}
-          className={`text-gray-500 shrink-0 transition-transform ${isOpen ? "rotate-180" : ""}`}
+          className={`text-fg-muted shrink-0 transition-transform ${isOpen ? "rotate-180" : ""}`}
         />
       </button>
       <AnimatePresence>
@@ -4621,23 +4633,23 @@ function EventFormModal({
             <DialogTitle className="text-lg font-bold">{t('calendar.recurEditPrompt')}</DialogTitle>
             <Button variant="ghost" size="icon" onClick={onClose} aria-label={t('common.close')}><X size={20} aria-hidden="true" /></Button>
           </div>
-          <p className="text-sm text-gray-400 mb-5">{t('calendar.recurEditPromptHint')}</p>
+          <p className="text-sm text-fg-muted mb-5">{t('calendar.recurEditPromptHint')}</p>
           <div className="flex flex-col gap-2">
             <button
               onClick={() => { setRecurrenceScope('one'); if (instanceDate) setDate(instanceDate); }}
-              className="w-full min-h-[44px] py-3 rounded-xl bg-gray-800 hover:bg-gray-700 text-white text-sm font-bold transition-colors text-start px-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              className="w-full min-h-[44px] py-3 rounded-xl bg-surface hover:bg-surface-2 text-fg text-sm font-bold transition-colors text-start px-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               {t('calendar.recurScopeOne')}
             </button>
             <button
               onClick={() => { setRecurrenceScope('future'); if (instanceDate) setDate(instanceDate); }}
-              className="w-full min-h-[44px] py-3 rounded-xl bg-gray-800 hover:bg-gray-700 text-white text-sm font-bold transition-colors text-start px-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              className="w-full min-h-[44px] py-3 rounded-xl bg-surface hover:bg-surface-2 text-fg text-sm font-bold transition-colors text-start px-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               {t('calendar.recurScopeFuture')}
             </button>
             <button
               onClick={() => { setRecurrenceScope('all'); if (initial?.date) setDate(initial.date); }}
-              className="w-full min-h-[44px] py-3 rounded-xl bg-gray-800 hover:bg-gray-700 text-white text-sm font-bold transition-colors text-start px-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              className="w-full min-h-[44px] py-3 rounded-xl bg-surface hover:bg-surface-2 text-fg text-sm font-bold transition-colors text-start px-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               {t('calendar.recurScopeAll')}
             </button>
@@ -4656,22 +4668,22 @@ function EventFormModal({
           onChange={(e) => setTitle(e.target.value)}
           placeholder={t('calendar.eventTitle')}
           autoFocus
-          className="w-full px-4 py-3 rounded-xl bg-gray-800 border border-gray-700 text-white placeholder-gray-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 mb-4"
+          className="w-full px-4 py-3 rounded-xl bg-surface border border-line text-fg placeholder:text-fg-muted text-sm focus:outline-none focus:ring-2 focus:ring-accent mb-4"
         />
 
         {/* Date + Time + Bis (End) */}
         <div className="grid grid-cols-3 gap-2 mb-4">
           <div>
-            <label className="text-xs text-gray-500 font-bold mb-1 block">{t('calendar.date')}</label>
+            <label className="text-xs text-fg-muted font-bold mb-1 block">{t('calendar.date')}</label>
             <input aria-label={t('calendar.date')}
               type="date"
               value={date}
               onChange={(e) => setDate(e.target.value)}
-              className="w-full px-3 py-2.5 rounded-xl bg-gray-800 border border-gray-700 text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 [color-scheme:dark]"
+              className="w-full px-3 py-2.5 rounded-xl bg-surface border border-line text-fg text-sm focus:outline-none focus:ring-2 focus:ring-accent [color-scheme:dark]"
             />
           </div>
           <div>
-            <label className="text-xs text-gray-500 font-bold mb-1 block">{t('calendar.time')}</label>
+            <label className="text-xs text-fg-muted font-bold mb-1 block">{t('calendar.time')}</label>
             <input aria-label={t('calendar.time')}
               type="text"
               inputMode="numeric"
@@ -4684,11 +4696,11 @@ function EventFormModal({
                 if (formatted) setStartTime(formatted);
               }}
               disabled={duration === "allday"}
-              className="w-full px-3 py-2.5 rounded-xl bg-gray-800 border border-gray-700 text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-40 tabular-nums"
+              className="w-full px-3 py-2.5 rounded-xl bg-surface border border-line text-fg text-sm focus:outline-none focus:ring-2 focus:ring-accent disabled:opacity-40 tabular-nums"
             />
           </div>
           <div className="relative" ref={endDropdownRef}>
-            <label className="text-xs text-gray-500 font-bold mb-1 block">{t('calendar.endTime')}</label>
+            <label className="text-xs text-fg-muted font-bold mb-1 block">{t('calendar.endTime')}</label>
             <div className="flex items-center">
               <input aria-label={t('calendar.endTime')}
                 type="text"
@@ -4721,20 +4733,20 @@ function EventFormModal({
                   e.target.select();
                 }}
                 disabled={duration === "allday"}
-                className="w-full px-3 py-2.5 rounded-xl bg-gray-800 border border-gray-700 text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-40 tabular-nums"
+                className="w-full px-3 py-2.5 rounded-xl bg-surface border border-line text-fg text-sm focus:outline-none focus:ring-2 focus:ring-accent disabled:opacity-40 tabular-nums"
               />
               <button
                 type="button"
                 onClick={() => setShowEndDropdown((p) => !p)}
                 aria-label="Dauer wählen"
                 aria-expanded={showEndDropdown}
-                className="ms-1 p-2 rounded-lg text-gray-400 hover:text-white hover:bg-gray-700 shrink-0"
+                className="ms-1 p-2 rounded-lg text-fg-muted hover:text-fg hover:bg-surface-2 shrink-0"
               >
                 <ChevronDown size={14} aria-hidden="true" />
               </button>
             </div>
             {showEndDropdown && (
-              <div className="absolute z-50 top-full end-0 min-w-[13rem] mt-1 bg-gray-800 border border-gray-700 rounded-xl shadow-xl overflow-hidden max-h-72 overflow-y-auto">
+              <div className="absolute z-50 top-full end-0 min-w-[13rem] mt-1 bg-surface border border-line rounded-xl shadow-xl overflow-hidden max-h-72 overflow-y-auto">
                 {durationOptionMins.map((mins) => {
                   const isCustom = !BUILTIN_DURATION_MINUTES.includes(mins);
                   const active = selectedDurationMins === mins;
@@ -4743,19 +4755,19 @@ function EventFormModal({
                       <button
                         type="button"
                         onClick={() => selectDurationMins(mins)}
-                        className={`flex-1 min-w-0 px-3 py-2 text-sm text-start hover:bg-gray-700 flex items-center justify-between ${
-                          active ? "text-blue-400 font-bold" : "text-gray-300"
+                        className={`flex-1 min-w-0 px-3 py-2 text-sm text-start hover:bg-surface-2 flex items-center justify-between ${
+                          active ? "text-accent font-bold" : "text-fg-muted"
                         }`}
                       >
                         <span className="truncate">+{fmtDurationMins(mins)}</span>
-                        <span className="text-gray-500 tabular-nums shrink-0 ps-2">{addMinutesToTime(startTime, mins)}</span>
+                        <span className="text-fg-muted tabular-nums shrink-0 ps-2">{addMinutesToTime(startTime, mins)}</span>
                       </button>
                       {isCustom && (
                         <button
                           type="button"
                           onClick={() => removeDurationPreset(mins)}
                           aria-label={t('common.delete')}
-                          className="p-2 text-gray-500 hover:text-red-400 hover:bg-gray-700 shrink-0 focus-visible:ring-2 focus-visible:ring-blue-500"
+                          className="p-2 text-fg-muted hover:text-danger hover:bg-surface-2 shrink-0 focus-visible:ring-2 focus-visible:ring-accent"
                         >
                           <X size={14} aria-hidden="true" />
                         </button>
@@ -4764,7 +4776,7 @@ function EventFormModal({
                   );
                 })}
                 {/* Eigene Dauer hinzufügen (Support #73) */}
-                <div className="flex items-center gap-2 px-3 py-2 border-t border-gray-700">
+                <div className="flex items-center gap-2 px-3 py-2 border-t border-line">
                   <input
                     aria-label={t('calendar.addOwnDuration')}
                     type="number"
@@ -4775,14 +4787,14 @@ function EventFormModal({
                     value={newDurationInput}
                     onChange={(e) => setNewDurationInput(e.target.value)}
                     onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addDurationPreset(); } }}
-                    className="w-20 px-2 py-1.5 rounded-lg bg-gray-900 border border-gray-700 text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 [color-scheme:dark]"
+                    className="w-20 px-2 py-1.5 rounded-lg bg-background border border-line text-fg text-sm focus:outline-none focus:ring-2 focus:ring-accent [color-scheme:dark]"
                   />
-                  <span className="text-xs text-gray-400">{t('calendar.minShort')}</span>
+                  <span className="text-xs text-fg-muted">{t('calendar.minShort')}</span>
                   <button
                     type="button"
                     onClick={addDurationPreset}
                     aria-label={t('calendar.addDuration')}
-                    className="ms-auto flex items-center justify-center min-w-[44px] min-h-[36px] px-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white focus-visible:ring-2 focus-visible:ring-blue-500"
+                    className="ms-auto flex items-center justify-center min-w-[44px] min-h-[36px] px-2 rounded-lg bg-accent hover:bg-accent text-accent-fg focus-visible:ring-2 focus-visible:ring-accent"
                   >
                     <Plus size={16} aria-hidden="true" />
                   </button>
@@ -4794,8 +4806,8 @@ function EventFormModal({
                     setCustomEndTimeInput("");
                     setShowEndDropdown(false);
                   }}
-                  className={`w-full px-3 py-2 text-sm text-start hover:bg-gray-700 border-t border-gray-700 ${
-                    duration === "allday" ? "text-blue-400 font-bold" : "text-gray-300"
+                  className={`w-full px-3 py-2 text-sm text-start hover:bg-surface-2 border-t border-line ${
+                    duration === "allday" ? "text-accent font-bold" : "text-fg-muted"
                   }`}
                 >
                   {t('calendar.allDay')}
@@ -4825,7 +4837,7 @@ function EventFormModal({
                     next[idx] = { ...r, preset: e.target.value as EventReminderPreset };
                     setEventReminders(next);
                   }}
-                  className="flex-1 px-3 py-2 rounded-lg bg-gray-800 border border-gray-700 text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 appearance-none"
+                  className="flex-1 px-3 py-2 rounded-lg bg-surface border border-line text-fg text-sm focus:outline-none focus:ring-2 focus:ring-accent appearance-none"
                 >
                   {REMINDERS.filter(rem => rem.value !== 'none').map((rem) => (
                     <option key={rem.value} value={rem.value}>{t(rem.labelKey)}</option>
@@ -4846,7 +4858,7 @@ function EventFormModal({
                         next[idx] = { ...r, customMinutes: toCustomReminderMinutes(val, unit) };
                         setEventReminders(next);
                       }}
-                      className="w-16 px-2 py-2 rounded-lg bg-gray-800 border border-gray-700 text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 [color-scheme:dark]"
+                      className="w-16 px-2 py-2 rounded-lg bg-surface border border-line text-fg text-sm focus:outline-none focus:ring-2 focus:ring-accent [color-scheme:dark]"
                     />
                     <select
                       value={r.customMinutes ? fromCustomReminderMinutes(r.customMinutes).unit : 'minutes'}
@@ -4857,7 +4869,7 @@ function EventFormModal({
                         next[idx] = { ...r, customMinutes: toCustomReminderMinutes(val, unit) };
                         setEventReminders(next);
                       }}
-                      className="px-2 py-2 rounded-lg bg-gray-800 border border-gray-700 text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 appearance-none"
+                      className="px-2 py-2 rounded-lg bg-surface border border-line text-fg text-sm focus:outline-none focus:ring-2 focus:ring-accent appearance-none"
                     >
                       <option value="minutes">{t('calendar.unitMinutes')}</option>
                       <option value="hours">{t('calendar.unitHours')}</option>
@@ -4869,7 +4881,7 @@ function EventFormModal({
                 <button
                   onClick={() => setEventReminders(prev => prev.filter((_, i) => i !== idx))}
                   aria-label={t('common.delete')}
-                  className="p-1.5 rounded-full hover:bg-gray-800 text-gray-500 hover:text-red-400 shrink-0"
+                  className="p-1.5 rounded-full hover:bg-surface text-fg-muted hover:text-danger shrink-0"
                 >
                   <X size={14} aria-hidden="true" />
                 </button>
@@ -4878,7 +4890,7 @@ function EventFormModal({
           </div>
           <button
             onClick={() => setEventReminders(prev => [...prev, { preset: '10min' }])}
-            className="text-xs text-blue-400 hover:text-blue-300 font-medium"
+            className="text-xs text-accent hover:text-accent font-medium"
           >
             + {t('calendar.bdAddReminder')}
           </button>
@@ -4899,7 +4911,7 @@ function EventFormModal({
                 key={r.value}
                 onClick={() => setRecurrence(r.value)}
                 className={`px-3 py-1.5 rounded-full text-xs font-bold transition-colors ${
-                  recurrence === r.value ? "bg-blue-600 text-white" : "bg-gray-800 text-gray-400 hover:text-white"
+                  recurrence === r.value ? "bg-accent text-accent-fg" : "bg-surface text-fg-muted hover:text-fg"
                 }`}
               >
                 {t(r.labelKey)}
@@ -4908,7 +4920,7 @@ function EventFormModal({
             <button
               onClick={() => setRecurrence('custom')}
               className={`px-3 py-1.5 rounded-full text-xs font-bold transition-colors ${
-                recurrence === 'custom' ? "bg-blue-600 text-white" : "bg-gray-800 text-gray-400 hover:text-white"
+                recurrence === 'custom' ? "bg-accent text-accent-fg" : "bg-surface text-fg-muted hover:text-fg"
               }`}
             >
               {t('calendar.recurCustom')}
@@ -4922,12 +4934,12 @@ function EventFormModal({
                 max={999}
                 value={customRecInterval}
                 onChange={(e) => setCustomRecInterval(Math.max(1, parseInt(e.target.value) || 1))}
-                className="w-20 px-3 py-2 rounded-lg bg-gray-800 border border-gray-700 text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 [color-scheme:dark]"
+                className="w-20 px-3 py-2 rounded-lg bg-surface border border-line text-fg text-sm focus:outline-none focus:ring-2 focus:ring-accent [color-scheme:dark]"
               />
               <select
                 value={customRecUnit}
                 onChange={(e) => setCustomRecUnit(e.target.value as RecurrenceUnit)}
-                className="flex-1 px-3 py-2 rounded-lg bg-gray-800 border border-gray-700 text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 appearance-none"
+                className="flex-1 px-3 py-2 rounded-lg bg-surface border border-line text-fg text-sm focus:outline-none focus:ring-2 focus:ring-accent appearance-none"
               >
                 <option value="days">{t('calendar.unitDays')}</option>
                 <option value="weeks">{t('calendar.unitWeeks')}</option>
@@ -4938,7 +4950,7 @@ function EventFormModal({
           )}
           {showWeekdayPicker && (
             <div className="mt-3">
-              <p className="text-xs font-bold text-gray-400 mb-2">{t('calendar.recurWeekdays')}</p>
+              <p className="text-xs font-bold text-fg-muted mb-2">{t('calendar.recurWeekdays')}</p>
               <div className="flex flex-wrap gap-2" role="group" aria-label={t('calendar.recurWeekdays')}>
                 {BYDAY_ORDER.map((code, i) => {
                   const active = selectedWeekdays.includes(code);
@@ -4950,8 +4962,8 @@ function EventFormModal({
                       onClick={() => setSelectedWeekdays((prev) =>
                         active ? prev.filter((c) => c !== code) : [...prev, code],
                       )}
-                      className={`min-w-[44px] min-h-[44px] px-3 rounded-full text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
-                        active ? "bg-blue-600 text-white" : "bg-gray-800 text-gray-400 hover:text-white"
+                      className={`min-w-[44px] min-h-[44px] px-3 rounded-full text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                        active ? "bg-accent text-accent-fg" : "bg-surface text-fg-muted hover:text-fg"
                       }`}
                     >
                       {weekdaysShort[i]}
@@ -4963,7 +4975,7 @@ function EventFormModal({
           )}
           {recurrence !== 'none' && (
             <div className="mt-3">
-              <p className="text-xs font-bold text-gray-400 mb-2">{t('calendar.recurEnd')}</p>
+              <p className="text-xs font-bold text-fg-muted mb-2">{t('calendar.recurEnd')}</p>
               <div className="flex flex-wrap gap-2" role="group" aria-label={t('calendar.recurEnd')}>
                 {([
                   { value: 'never', labelKey: 'calendar.recurEndNever' },
@@ -4975,8 +4987,8 @@ function EventFormModal({
                     type="button"
                     aria-pressed={recEnd === opt.value}
                     onClick={() => setRecEnd(opt.value)}
-                    className={`min-h-[44px] px-3 py-1.5 rounded-full text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
-                      recEnd === opt.value ? "bg-blue-600 text-white" : "bg-gray-800 text-gray-400 hover:text-white"
+                    className={`min-h-[44px] px-3 py-1.5 rounded-full text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                      recEnd === opt.value ? "bg-accent text-accent-fg" : "bg-surface text-fg-muted hover:text-fg"
                     }`}
                   >
                     {t(opt.labelKey)}
@@ -4991,9 +5003,9 @@ function EventFormModal({
                     max={999}
                     value={recCount}
                     onChange={(e) => setRecCount(Math.max(1, parseInt(e.target.value) || 1))}
-                    className="w-20 px-3 py-2 rounded-lg bg-gray-800 border border-gray-700 text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 [color-scheme:dark]"
+                    className="w-20 px-3 py-2 rounded-lg bg-surface border border-line text-fg text-sm focus:outline-none focus:ring-2 focus:ring-accent [color-scheme:dark]"
                   />
-                  <span className="text-sm text-gray-300">{t('calendar.recurEndCountSuffix')}</span>
+                  <span className="text-sm text-fg-muted">{t('calendar.recurEndCountSuffix')}</span>
                 </div>
               )}
               {recEnd === 'until' && (
@@ -5003,7 +5015,7 @@ function EventFormModal({
                     min={date}
                     value={recUntil}
                     onChange={(e) => setRecUntil(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg bg-gray-800 border border-gray-700 text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 [color-scheme:dark]"
+                    className="w-full px-3 py-2 rounded-lg bg-surface border border-line text-fg text-sm focus:outline-none focus:ring-2 focus:ring-accent [color-scheme:dark]"
                   />
                 </div>
               )}
@@ -5044,7 +5056,7 @@ function EventFormModal({
                 title={t('calendar.colorPickerTitle')}
               />
               {color.startsWith("#") && (
-                <div className="absolute -top-1 -end-1 w-3 h-3 bg-blue-500 rounded-full border border-gray-900" />
+                <div className="absolute -top-1 -end-1 w-3 h-3 bg-accent rounded-full border border-line" />
               )}
             </div>
           </div>
@@ -5055,20 +5067,20 @@ function EventFormModal({
             value={labelText}
             onChange={(e) => setLabelText(e.target.value)}
             placeholder={t('calendar.labelNamePlaceholder')}
-            className="w-full px-3 py-2 rounded-lg bg-gray-800 border border-gray-700 text-white placeholder-gray-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 mb-3"
+            className="w-full px-3 py-2 rounded-lg bg-surface border border-line text-fg placeholder:text-fg-muted text-sm focus:outline-none focus:ring-2 focus:ring-accent mb-3"
           />
 
           {/* Saved labels */}
           {labels.length > 0 && (
             <div>
-              <p className="text-xs text-gray-500 font-bold mb-1.5">{t('calendar.savedLabels')}</p>
+              <p className="text-xs text-fg-muted font-bold mb-1.5">{t('calendar.savedLabels')}</p>
               <div className="flex flex-wrap gap-1.5">
                 {labels.map((l) => (
                   <button
                     key={l.id}
                     onClick={() => handleSelectLabel(l)}
                     className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium transition-colors ${
-                      labelText === l.name ? "bg-gray-600 text-white" : "bg-gray-800 text-gray-300 hover:bg-gray-700"
+                      labelText === l.name ? "bg-surface-2 text-fg" : "bg-surface text-fg-muted hover:bg-surface-2"
                     }`}
                   >
                     <span
@@ -5079,7 +5091,7 @@ function EventFormModal({
                     <button
                       onClick={(e) => { e.stopPropagation(); handleDeleteLabel(l.id); }}
                       aria-label={t('common.delete')}
-                      className="ms-0.5 text-gray-500 hover:text-red-400"
+                      className="ms-0.5 text-fg-muted hover:text-danger"
                     >
                       <X size={10} aria-hidden="true" />
                     </button>
@@ -5093,15 +5105,15 @@ function EventFormModal({
         {/* Invitees */}
         {contacts.length > 0 && (
           <div className="mb-4">
-            <label className="text-xs text-gray-500 font-bold mb-2 block">{t('calendar.invitees')}</label>
+            <label className="text-xs text-fg-muted font-bold mb-2 block">{t('calendar.invitees')}</label>
             {selectedInvitees.length > 0 && (
               <div className="flex flex-wrap gap-1.5 mb-2">
                 {selectedInvitees.map((id) => {
                   const c = contacts.find((ct) => ct.deviceId === id);
                   return (
-                    <span key={id} className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-purple-600/20 text-purple-300 text-xs font-medium">
+                    <span key={id} className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-icon-violet-soft text-icon-violet text-xs font-medium">
                       {pickerName(id, c?.displayName)}
-                      <button onClick={() => toggleInvitee(id)} aria-label={t('common.delete')} className="hover:text-white"><X size={12} aria-hidden="true" /></button>
+                      <button onClick={() => toggleInvitee(id)} aria-label={t('common.delete')} className="hover:text-fg"><X size={12} aria-hidden="true" /></button>
                     </span>
                   );
                 })}
@@ -5109,7 +5121,7 @@ function EventFormModal({
             )}
             <button
               onClick={() => setShowInviteePicker(!showInviteePicker)}
-              className="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-bold bg-gray-800 text-gray-400 hover:text-white transition-colors"
+              className="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-bold bg-surface text-fg-muted hover:text-fg transition-colors"
             >
               <UserPlus size={14} /> {t('calendar.addInvitees')}
             </button>
@@ -5121,7 +5133,7 @@ function EventFormModal({
                   exit={{ height: 0, opacity: 0 }}
                   className="overflow-hidden mt-2"
                 >
-                  <div className="max-h-40 overflow-y-auto space-y-1 bg-gray-800/50 rounded-xl p-2">
+                  <div className="max-h-40 overflow-y-auto space-y-1 bg-surface rounded-xl p-2">
                     {contacts.map((c) => {
                       const selected = selectedInvitees.includes(c.deviceId);
                       return (
@@ -5129,11 +5141,11 @@ function EventFormModal({
                           key={c.deviceId}
                           onClick={() => toggleInvitee(c.deviceId)}
                           className={`w-full flex items-center justify-between p-2 rounded-lg text-sm transition-all ${
-                            selected ? "bg-purple-600/15 text-purple-300" : "text-gray-300 hover:bg-gray-700"
+                            selected ? "bg-icon-violet-soft text-icon-violet" : "text-fg-muted hover:bg-surface-2"
                           }`}
                         >
                           <span className="truncate">{pickerName(c.deviceId, c.displayName)}</span>
-                          {selected && <Check size={14} className="text-purple-400 shrink-0" />}
+                          {selected && <Check size={14} className="text-icon-violet shrink-0" />}
                         </button>
                       );
                     })}
@@ -5150,7 +5162,7 @@ function EventFormModal({
           value={address}
           onChange={(e) => setAddress(e.target.value)}
           placeholder={t('calendar.addressOptional')}
-          className="w-full px-4 py-3 rounded-xl bg-gray-800 border border-gray-700 text-white placeholder-gray-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 mb-3"
+          className="w-full px-4 py-3 rounded-xl bg-surface border border-line text-fg placeholder:text-fg-muted text-sm focus:outline-none focus:ring-2 focus:ring-accent mb-3"
         />
 
         {/* Note */}
@@ -5159,23 +5171,23 @@ function EventFormModal({
           onChange={(e) => setNote(e.target.value)}
           placeholder={t('calendar.noteOptional')}
           rows={2}
-          className="w-full px-4 py-3 rounded-xl bg-gray-800 border border-gray-700 text-white placeholder-gray-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 mb-4 resize-none"
+          className="w-full px-4 py-3 rounded-xl bg-surface border border-line text-fg placeholder:text-fg-muted text-sm focus:outline-none focus:ring-2 focus:ring-accent mb-4 resize-none"
         />
 
         {/* Zeitblock overlap hint (Weg A) — nur fuer nicht-unterbrechbare Bloecke (siehe Doku 5.10.2) */}
         {overlappingBlocks.filter(tb => !tb.isInterruptible && !dismissedTbHints.has(tb.id)).map(tb => (
-          <div key={tb.id} className="mb-3 p-3 rounded-xl bg-yellow-600/15 border border-yellow-500/30 text-sm">
-            <p className="text-yellow-200 mb-2">{t('calendar.tbHintInBlock', { name: tb.name })}</p>
+          <div key={tb.id} className="mb-3 p-3 rounded-xl bg-warning-soft border border-warning/30 text-sm">
+            <p className="text-warning mb-2">{t('calendar.tbHintInBlock', { name: tb.name })}</p>
             <div className="flex gap-2">
               <button
                 onClick={() => handlePauseBlock(tb.id)}
-                className="flex-1 py-1.5 rounded-lg bg-yellow-600/30 hover:bg-yellow-600/50 text-yellow-200 text-xs font-bold transition-colors"
+                className="flex-1 py-1.5 rounded-lg bg-warning-soft hover:bg-warning-soft text-warning text-xs font-bold transition-colors"
               >
                 {t('calendar.tbHintPause')}
               </button>
               <button
                 onClick={() => setDismissedTbHints(prev => new Set(prev).add(tb.id))}
-                className="flex-1 py-1.5 rounded-lg bg-gray-700/50 hover:bg-gray-700 text-gray-300 text-xs font-bold transition-colors"
+                className="flex-1 py-1.5 rounded-lg bg-surface-2 hover:bg-surface-2 text-fg-muted text-xs font-bold transition-colors"
               >
                 {t('calendar.tbHintIgnore')}
               </button>
@@ -5188,17 +5200,17 @@ function EventFormModal({
           const autoFixed = !priorityTouched && overlappingBlocks.some((b) => blockTypeLocksPriority(effectiveBlockType(b)));
           const effective: 'fixed' | 'flexible' = autoFixed ? 'fixed' : priority;
           return (
-            <div className="mb-3 px-4 py-2.5 rounded-xl bg-gray-800 border border-gray-700">
+            <div className="mb-3 px-4 py-2.5 rounded-xl bg-surface border border-line">
               <div className="flex items-center justify-between gap-2 mb-2">
-                <span className="text-xs font-bold text-gray-400">{t('calendar.priorityLabel')}</span>
-                {autoFixed && <span className="text-[10px] text-amber-400 font-bold">{t('calendar.priorityAutoFixed')}</span>}
+                <span className="text-xs font-bold text-fg-muted">{t('calendar.priorityLabel')}</span>
+                {autoFixed && <span className="text-[10px] text-warning font-bold">{t('calendar.priorityAutoFixed')}</span>}
               </div>
               <div className="flex gap-2">
                 <button
                   type="button"
                   onClick={() => { setPriority('fixed'); setPriorityTouched(true); }}
                   className={`flex-1 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
-                    effective === 'fixed' ? "bg-rose-600 text-white" : "bg-gray-700 text-gray-300 hover:bg-gray-600"
+                    effective === 'fixed' ? "bg-danger text-danger-fg" : "bg-surface-2 text-fg-muted hover:bg-surface-2"
                   }`}
                 >
                   <Lock size={12} className="inline me-1" />
@@ -5208,13 +5220,13 @@ function EventFormModal({
                   type="button"
                   onClick={() => { setPriority('flexible'); setPriorityTouched(true); }}
                   className={`flex-1 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
-                    effective === 'flexible' ? "bg-emerald-600 text-white" : "bg-gray-700 text-gray-300 hover:bg-gray-600"
+                    effective === 'flexible' ? "bg-accent text-accent-fg" : "bg-surface-2 text-fg-muted hover:bg-surface-2"
                   }`}
                 >
                   {t('calendar.priorityFlexible')}
                 </button>
               </div>
-              <p className="text-[11px] text-gray-500 mt-2">{t('calendar.priorityHint')}</p>
+              <p className="text-[11px] text-fg-muted mt-2">{t('calendar.priorityHint')}</p>
             </div>
           );
         })()}
@@ -5225,19 +5237,19 @@ function EventFormModal({
           onClick={() => setShielded((s) => !s)}
           className={`w-full mb-3 px-4 py-3 rounded-xl border text-sm transition-colors flex items-start gap-3 text-start ${
             shielded
-              ? "bg-purple-600/15 border-purple-500/40 text-purple-200"
-              : "bg-gray-800 border-gray-700 text-gray-300 hover:bg-gray-750"
+              ? "bg-icon-violet-soft border-icon-violet/30 text-icon-violet"
+              : "bg-surface border-line text-fg-muted hover:bg-surface-2"
           }`}
         >
           <div className="flex items-center justify-center w-9 h-5 rounded-full shrink-0 mt-0.5 relative" style={{ background: shielded ? "rgba(168,85,247,0.35)" : "#374151" }}>
-            <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-all ${shielded ? "end-0.5" : "start-0.5"}`} />
+            <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-fg transition-all ${shielded ? "end-0.5" : "start-0.5"}`} />
           </div>
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-1.5 font-bold">
               <EyeOff size={14} />
               {t('calendar.shieldedToggle')}
             </div>
-            <p className="text-xs text-gray-400 mt-0.5">
+            <p className="text-xs text-fg-muted mt-0.5">
               {t('calendar.shieldedDesc')}
             </p>
           </div>
@@ -5248,19 +5260,19 @@ function EventFormModal({
             Lite-Verhalten (nichts versendet). Auswahl [] = alle bekommen
             blocked-only („Geblockt"-Marker), niemand sieht Title/Ort. */}
         {shielded && selectedInvitees.length > 0 && (
-          <div className="mb-3 p-3 rounded-xl border border-purple-500/30 bg-purple-600/5">
+          <div className="mb-3 p-3 rounded-xl border border-icon-violet/30 bg-icon-violet-soft">
             <div className="flex items-start justify-between gap-3 mb-2">
               <div>
-                <p className="text-xs font-bold text-purple-200">{t('calendar.shieldedRecipientsTitle')}</p>
-                <p className="text-[11px] text-gray-400 mt-0.5">{t('calendar.shieldedRecipientsDesc')}</p>
+                <p className="text-xs font-bold text-icon-violet">{t('calendar.shieldedRecipientsTitle')}</p>
+                <p className="text-[11px] text-fg-muted mt-0.5">{t('calendar.shieldedRecipientsDesc')}</p>
               </div>
               <button
                 type="button"
                 onClick={() => setShieldedRecipients((cur) => (cur === undefined ? [] : undefined))}
                 className={`text-[11px] font-bold px-2 py-1 rounded-full shrink-0 ${
                   shieldedRecipients === undefined
-                    ? 'bg-gray-700 text-gray-300'
-                    : 'bg-purple-600/25 text-purple-200'
+                    ? 'bg-surface-2 text-fg-muted'
+                    : 'bg-icon-violet-soft text-icon-violet'
                 }`}
               >
                 {shieldedRecipients === undefined ? t('calendar.shieldedRecipientsActivate') : t('calendar.shieldedRecipientsActive')}
@@ -5282,16 +5294,16 @@ function EventFormModal({
                         })
                       }
                       className={`w-full flex items-center justify-between p-2 rounded-lg text-sm transition-all ${
-                        checked ? 'bg-purple-600/15 text-purple-200' : 'text-gray-300 hover:bg-gray-700/60'
+                        checked ? 'bg-icon-violet-soft text-icon-violet' : 'text-fg-muted hover:bg-surface-2'
                       }`}
                     >
                       <span className="truncate">{pickerName(id, c?.displayName)}</span>
-                      {checked && <Check size={14} className="text-purple-400 shrink-0" />}
+                      {checked && <Check size={14} className="text-icon-violet shrink-0" />}
                     </button>
                   );
                 })}
                 {shieldedRecipients.length === 0 && (
-                  <p className="text-[11px] text-amber-300 mt-1">{t('calendar.shieldedRecipientsAllBlocked')}</p>
+                  <p className="text-[11px] text-warning mt-1">{t('calendar.shieldedRecipientsAllBlocked')}</p>
                 )}
               </div>
             )}
@@ -5306,12 +5318,12 @@ function EventFormModal({
         {/* Save as Default */}
         <button
           onClick={handleSaveDefaults}
-          className="w-full py-2.5 rounded-xl bg-gray-800 border border-gray-700 text-gray-300 font-medium text-xs hover:bg-gray-750 hover:text-white transition-colors flex items-center justify-center gap-2"
+          className="w-full py-2.5 rounded-xl bg-surface border border-line text-fg-muted font-medium text-xs hover:bg-surface-2 hover:text-fg transition-colors flex items-center justify-center gap-2"
         >
           {showDefaultsSaved ? (
             <>
-              <Check size={14} className="text-green-400" />
-              <span className="text-green-400">{t('calendar.defaultsSaved')}</span>
+              <Check size={14} className="text-accent" />
+              <span className="text-accent">{t('calendar.defaultsSaved')}</span>
             </>
           ) : (
             <>
@@ -5369,25 +5381,25 @@ function EventDetailModal({
         animate={{ scale: 1, opacity: 1 }}
         exit={{ scale: 0.9, opacity: 0 }}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm bg-gray-900 rounded-3xl border border-gray-700 p-6 shadow-2xl"
+        className="w-full max-w-sm bg-background rounded-3xl border border-line p-6 shadow-2xl"
       >
         {/* Color bar */}
         <div className={`w-full h-1.5 rounded-full ${colorBgClass(event.color)} mb-4`} style={colorStyle(event.color)} />
 
-        <h2 className="text-xl font-bold text-white mb-1 flex items-center gap-2">
+        <h2 className="text-xl font-bold text-fg mb-1 flex items-center gap-2">
           {event.title}
           {event.shielded && (
             <span title={t('calendar.shieldedHint')}>
-              <EyeOff size={14} className="text-purple-400 shrink-0" />
+              <EyeOff size={14} className="text-icon-violet shrink-0" />
             </span>
           )}
         </h2>
-        <p className="text-sm text-gray-400 mb-4">
+        <p className="text-sm text-fg-muted mb-4">
           {dateObj.getDate()}. {MONTHS[dateObj.getMonth()]} {dateObj.getFullYear()}
           {event.duration !== "allday" && ` | ${t('calendar.atTime', { time: event.startTime })}`}
         </p>
 
-        <div className="flex items-center gap-2 text-sm text-gray-400 mb-2">
+        <div className="flex items-center gap-2 text-sm text-fg-muted mb-2">
           <Clock size={14} />
           <span>
             {event.duration === "allday"
@@ -5397,50 +5409,50 @@ function EventDetailModal({
         </div>
 
         {((event.reminders && event.reminders.length > 0) || event.reminder !== "none") && (
-          <div className="flex items-center gap-2 text-sm text-gray-400 mb-2">
+          <div className="flex items-center gap-2 text-sm text-fg-muted mb-2">
             <span>{t('calendar.reminderLabel', { label: event.reminders && event.reminders.length > 0 ? multiReminderSummary(event.reminders, t) : reminderSummary(event.reminder, event.customReminderMinutes, t) })}</span>
           </div>
         )}
 
         {event.label && (
-          <div className="flex items-center gap-2 text-sm text-gray-400 mb-2">
+          <div className="flex items-center gap-2 text-sm text-fg-muted mb-2">
             <Tag size={14} />
             <span>{event.label}</span>
           </div>
         )}
 
         {event.rrule && (
-          <div className="flex items-center gap-2 text-sm text-gray-400 mb-2">
+          <div className="flex items-center gap-2 text-sm text-fg-muted mb-2">
             <Repeat size={14} />
             <span>{rruleLabel(event.rrule, t)}</span>
           </div>
         )}
 
         {event.address && (
-          <div className="flex items-start gap-2 text-sm text-gray-300 mt-3 p-3 rounded-xl bg-gray-800">
+          <div className="flex items-start gap-2 text-sm text-fg-muted mt-3 p-3 rounded-xl bg-surface">
             <span className="shrink-0">📍</span>
             <span className="whitespace-pre-wrap break-words">{event.address}</span>
           </div>
         )}
 
         {event.note && (
-          <p className="text-sm text-gray-300 mt-3 p-3 rounded-xl bg-gray-800 whitespace-pre-wrap break-words">{event.note}</p>
+          <p className="text-sm text-fg-muted mt-3 p-3 rounded-xl bg-surface whitespace-pre-wrap break-words">{event.note}</p>
         )}
 
         {/* Invitees display */}
         {event.invitees && event.invitees.length > 0 && (
           <div className="mt-3">
-            <p className="text-xs text-gray-500 font-bold mb-1.5">{t('calendar.invitees')}</p>
+            <p className="text-xs text-fg-muted font-bold mb-1.5">{t('calendar.invitees')}</p>
             <div className="space-y-1">
               {event.invitees.map((inv) => (
                 <div key={inv.deviceId} className="flex items-center gap-2 text-sm">
                   <span className={`w-2 h-2 rounded-full ${
-                    inv.status === "accepted" ? "bg-green-500" :
-                    inv.status === "declined" ? "bg-red-500" :
-                    inv.status === "maybe" ? "bg-yellow-500" : "bg-gray-500"
+                    inv.status === "accepted" ? "bg-accent" :
+                    inv.status === "declined" ? "bg-danger" :
+                    inv.status === "maybe" ? "bg-warning" : "bg-surface-2"
                   }`} />
-                  <span className="text-gray-300">{pickerName(inv.deviceId, inv.displayName)}</span>
-                  <span className="text-xs text-gray-500">{t(`calendar.rsvp${inv.status.charAt(0).toUpperCase() + inv.status.slice(1)}`)}</span>
+                  <span className="text-fg-muted">{pickerName(inv.deviceId, inv.displayName)}</span>
+                  <span className="text-xs text-fg-muted">{t(`calendar.rsvp${inv.status.charAt(0).toUpperCase() + inv.status.slice(1)}`)}</span>
                 </div>
               ))}
             </div>
@@ -5450,18 +5462,18 @@ function EventDetailModal({
         {/* RSVP buttons for received invitations */}
         {event.id.startsWith("invite-") && onRsvp && (
           <div className="mt-4">
-            <p className="text-xs text-gray-500 font-bold mb-2">{t('calendar.yourResponse')}</p>
+            <p className="text-xs text-fg-muted font-bold mb-2">{t('calendar.yourResponse')}</p>
             <div className="flex gap-2">
               <button onClick={() => onRsvp(event.id.replace("invite-", ""), "accepted")}
-                className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl bg-green-600/20 hover:bg-green-600/30 text-green-400 text-xs font-bold transition-colors">
+                className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl bg-accent-soft hover:bg-accent-soft text-accent text-xs font-bold transition-colors">
                 <Check size={14} /> {t('calendar.rsvpAccept')}
               </button>
               <button onClick={() => onRsvp(event.id.replace("invite-", ""), "maybe")}
-                className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl bg-yellow-600/20 hover:bg-yellow-600/30 text-yellow-400 text-xs font-bold transition-colors">
+                className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl bg-warning-soft hover:bg-warning-soft text-warning text-xs font-bold transition-colors">
                 <HelpCircle size={14} /> {t('calendar.rsvpMaybe')}
               </button>
               <button onClick={() => onRsvp(event.id.replace("invite-", ""), "declined")}
-                className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl bg-red-600/20 hover:bg-red-600/30 text-red-400 text-xs font-bold transition-colors">
+                className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl bg-danger-soft hover:bg-danger-soft text-danger text-xs font-bold transition-colors">
                 <XCircle size={14} /> {t('calendar.rsvpDecline')}
               </button>
             </div>
@@ -5481,7 +5493,7 @@ function EventDetailModal({
           {!showConfirm ? (
             <Button
               onClick={() => setShowConfirm(true)}
-              className="flex-1 bg-red-600/20 hover:bg-red-600/30 text-red-400 focus-visible:ring-red-500 font-bold"
+              className="flex-1 bg-danger-soft hover:bg-danger-soft text-danger focus-visible:ring-danger font-bold"
             >
               <Trash2 size={16} /> {t('common.delete')}
             </Button>
@@ -5494,14 +5506,14 @@ function EventDetailModal({
 
         {/* Serien-Lösch-Auswahl: Bei Instanz einer wiederkehrenden Serie den Scope vor dem Löschen wählen. */}
         {showConfirm && isSeriesInstance && (
-          <div className="mt-4 p-3 rounded-xl bg-gray-800 border border-gray-700">
-            <p className="text-xs font-bold text-gray-300 mb-2">{t('calendar.recurDeletePrompt')}</p>
+          <div className="mt-4 p-3 rounded-xl bg-surface border border-line">
+            <p className="text-xs font-bold text-fg-muted mb-2">{t('calendar.recurDeletePrompt')}</p>
             <div className="flex flex-col gap-2">
               <Button
                 size="sm"
                 onClick={() => onDelete('one')}
                 block
-                className="bg-red-600/20 hover:bg-red-600/30 text-red-300 focus-visible:ring-red-500 text-xs font-bold"
+                className="bg-danger-soft hover:bg-danger-soft text-danger focus-visible:ring-danger text-xs font-bold"
               >
                 {t('calendar.recurScopeOne')}
               </Button>
@@ -5509,7 +5521,7 @@ function EventDetailModal({
                 size="sm"
                 onClick={() => onDelete('future')}
                 block
-                className="bg-red-600/20 hover:bg-red-600/30 text-red-300 focus-visible:ring-red-500 text-xs font-bold"
+                className="bg-danger-soft hover:bg-danger-soft text-danger focus-visible:ring-danger text-xs font-bold"
               >
                 {t('calendar.recurScopeFuture')}
               </Button>
@@ -5521,7 +5533,7 @@ function EventDetailModal({
                 size="sm"
                 onClick={() => setShowConfirm(false)}
                 block
-                className="text-gray-500 hover:text-gray-300 text-xs font-normal"
+                className="text-fg-muted hover:text-fg-muted text-xs font-normal"
               >
                 {t('common.cancel')}
               </Button>
@@ -5618,7 +5630,7 @@ function DndSettingsForm({
     <div className="space-y-3 mt-2">
       {/* Wer darf mich erreichen? — Contact/List Picker */}
       <div>
-        <label className="text-xs text-gray-500 mb-1 flex items-center gap-1.5">
+        <label className="text-xs text-fg-muted mb-1 flex items-center gap-1.5">
           <Users size={12} /> {t('calendar.dndAllowedContacts')}
         </label>
 
@@ -5630,19 +5642,19 @@ function DndSettingsForm({
           aria-haspopup="listbox"
           aria-label={t('calendar.dndAllowedContacts')}
           onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setPickerOpen(!pickerOpen); } }}
-          className={`min-h-[38px] flex flex-wrap gap-1.5 p-1.5 rounded-lg border border-gray-700 bg-gray-800 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-purple-500 ${pickerOpen ? 'border-purple-500' : ''}`}
+          className={`min-h-[38px] flex flex-wrap gap-1.5 p-1.5 rounded-lg border border-line bg-surface cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-icon-violet ${pickerOpen ? 'border-icon-violet' : ''}`}
           onClick={() => setPickerOpen(!pickerOpen)}
         >
           {selected.length === 0 && (
-            <span className="text-xs text-gray-500 px-1 py-1">{t('calendar.dndContactsPlaceholder')}</span>
+            <span className="text-xs text-fg-muted px-1 py-1">{t('calendar.dndContactsPlaceholder')}</span>
           )}
           {selected.map((id) => (
             <span key={id} className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium ${
-              kindFor(id) === 'list' ? 'bg-purple-600/30 text-purple-300' : 'bg-blue-600/30 text-blue-300'
+              kindFor(id) === 'list' ? 'bg-icon-violet-soft text-icon-violet' : 'bg-accent-soft text-accent'
             }`}>
               {kindFor(id) === 'list' && <Users size={10} aria-hidden="true" />}
               {labelFor(id)}
-              <button onClick={(e) => { e.stopPropagation(); removeEntry(id); }} aria-label={t('common.delete')} className="hover:text-white ms-0.5">
+              <button onClick={(e) => { e.stopPropagation(); removeEntry(id); }} aria-label={t('common.delete')} className="hover:text-fg ms-0.5">
                 <X size={10} aria-hidden="true" />
               </button>
             </span>
@@ -5651,19 +5663,19 @@ function DndSettingsForm({
 
         {/* Dropdown picker */}
         {pickerOpen && (
-          <div className="mt-1 rounded-lg border border-gray-700 bg-gray-900 overflow-hidden max-h-48 flex flex-col">
+          <div className="mt-1 rounded-lg border border-line bg-background overflow-hidden max-h-48 flex flex-col">
             <input aria-label={t('calendar.dndContactsPlaceholder')}
               type="text"
               value={pickerSearch}
               onChange={(e) => setPickerSearch(e.target.value)}
               placeholder={t('calendar.dndContactsPlaceholder')}
-              className="w-full bg-gray-800 border-b border-gray-700 px-2 py-1.5 text-xs text-white outline-none"
+              className="w-full bg-surface border-b border-line px-2 py-1.5 text-xs text-fg outline-none"
               autoFocus
               onClick={(e) => e.stopPropagation()}
             />
             <div className="overflow-y-auto flex-1">
               {filtered.length === 0 && (
-                <p className="text-xs text-gray-500 text-center py-3">—</p>
+                <p className="text-xs text-fg-muted text-center py-3">—</p>
               )}
               {filtered.map((e) => {
                 const isSelected = selected.includes(e.id);
@@ -5672,12 +5684,12 @@ function DndSettingsForm({
                     key={e.id}
                     onClick={(ev) => { ev.stopPropagation(); toggleEntry(e.id); }}
                     className={`w-full flex items-center gap-2 px-3 py-2 text-xs text-start transition-colors ${
-                      isSelected ? 'bg-purple-600/20 text-purple-300' : 'text-gray-300 hover:bg-gray-800'
+                      isSelected ? 'bg-icon-violet-soft text-icon-violet' : 'text-fg-muted hover:bg-surface'
                     }`}
                   >
-                    {e.kind === 'list' && <Users size={12} className="text-purple-400 shrink-0" />}
+                    {e.kind === 'list' && <Users size={12} className="text-icon-violet shrink-0" />}
                     <span className="flex-1 truncate">{e.label}</span>
-                    {isSelected && <Check size={12} className="text-purple-400 shrink-0" />}
+                    {isSelected && <Check size={12} className="text-icon-violet shrink-0" />}
                   </button>
                 );
               })}
@@ -5688,14 +5700,14 @@ function DndSettingsForm({
 
       {/* Benachrichtigungsmodus */}
       <div>
-        <label className="text-xs text-gray-500 mb-1 block">{t('calendar.dndNotificationMode')}</label>
+        <label className="text-xs text-fg-muted mb-1 block">{t('calendar.dndNotificationMode')}</label>
         <div className="flex gap-1.5">
           {modes.map((m) => (
             <button
               key={m.value}
               onClick={() => onChange({ ...dnd, notificationMode: m.value })}
               className={`flex-1 px-2 py-1.5 rounded-lg text-xs font-bold transition-colors ${
-                dnd.notificationMode === m.value ? "bg-purple-600 text-white" : "bg-gray-800 text-gray-400 hover:text-white"
+                dnd.notificationMode === m.value ? "bg-icon-violet-solid text-white" : "bg-surface text-white-muted hover:text-white"
               }`}
             >
               {m.label}
@@ -5782,7 +5794,7 @@ function SortableBlockItem({
         tabIndex={0}
         aria-expanded={expanded}
         aria-label={expanded ? t('common.close') : t('common.edit')}
-        className="flex items-center gap-2 p-3 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+        className="flex items-center gap-2 p-3 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         onClick={() => setExpanded(!expanded)}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
@@ -5791,33 +5803,33 @@ function SortableBlockItem({
           }
         }}
       >
-        <button {...attributes} {...listeners} className="p-1 text-gray-500 hover:text-gray-300 cursor-grab touch-none" onClick={(e) => e.stopPropagation()}>
+        <button {...attributes} {...listeners} className="p-1 text-fg-muted hover:text-fg-muted cursor-grab touch-none" onClick={(e) => e.stopPropagation()}>
           <GripVertical size={14} />
         </button>
-        <div className="text-sm font-bold text-gray-400 w-5 text-center">{index + 1}.</div>
+        <div className="text-sm font-bold text-fg-muted w-5 text-center">{index + 1}.</div>
         <div className="flex-1 min-w-0">
           <div className="text-sm font-medium flex items-center gap-1.5">
-            <span className="text-gray-400 shrink-0" title={blockTypeLabel(blockTypeDefs.find((d) => d.id === effectiveBlockType(block)) ?? getBlockTypeDef(effectiveBlockType(block)), t)}>
+            <span className="text-fg-muted shrink-0" title={blockTypeLabel(blockTypeDefs.find((d) => d.id === effectiveBlockType(block)) ?? getBlockTypeDef(effectiveBlockType(block)), t)}>
               <BlockTypeGlyph typeId={effectiveBlockType(block)} defs={blockTypeDefs} size={12} />
             </span>
             <span className="truncate">{block.name} | {formatDays(block.daysOfWeek, weekdays)} {block.startTime}–{block.endTime} | {block.isInterruptible ? t('calendar.interruptibleYes') : t('calendar.interruptibleNo')}</span>
           </div>
           {(block.bufferBefore || block.bufferAfter) && (
-            <div className="text-xs text-gray-400 mt-0.5">
+            <div className="text-xs text-fg-muted mt-0.5">
               {block.bufferBefore && <span>{t('calendar.bufferBefore')}: {block.bufferBefore.minutes} min{block.bufferBefore.name ? ` (${block.bufferBefore.name})` : ""} </span>}
               {block.bufferAfter && <span>{t('calendar.bufferAfter')}: {block.bufferAfter.minutes} min{block.bufferAfter.name ? ` (${block.bufferAfter.name})` : ""}</span>}
             </div>
           )}
           {block.exceptions && block.exceptions.length > 0 && (
-            <div className="text-xs text-teal-400 mt-0.5">{t('calendar.vacationLabel')}: {block.exceptions.length}</div>
+            <div className="text-xs text-icon-teal mt-0.5">{t('calendar.vacationLabel')}: {block.exceptions.length}</div>
           )}
           {block.doNotDisturb?.enabled && (
-            <div className="text-xs text-purple-400 mt-0.5 flex items-center gap-1"><BellOff size={10} /> {t('calendar.dndActive')}</div>
+            <div className="text-xs text-icon-violet mt-0.5 flex items-center gap-1"><BellOff size={10} /> {t('calendar.dndActive')}</div>
           )}
         </div>
         <div className="flex items-center gap-1">
-          {expanded ? <ChevronUp size={14} className="text-gray-500" aria-hidden="true" /> : <ChevronDown size={14} className="text-gray-500" aria-hidden="true" />}
-          <button onClick={(e) => { e.stopPropagation(); onRemove(block.id); }} aria-label={t('common.delete')} className="p-1 text-gray-500 hover:text-red-400">
+          {expanded ? <ChevronUp size={14} className="text-fg-muted" aria-hidden="true" /> : <ChevronDown size={14} className="text-fg-muted" aria-hidden="true" />}
+          <button onClick={(e) => { e.stopPropagation(); onRemove(block.id); }} aria-label={t('common.delete')} className="p-1 text-fg-muted hover:text-danger">
             <Trash2 size={14} aria-hidden="true" />
           </button>
         </div>
@@ -5825,10 +5837,10 @@ function SortableBlockItem({
 
       {/* Expanded edit form */}
       {expanded && (
-        <div className="border-t border-gray-700/50 p-4 space-y-3">
+        <div className="border-t border-line p-4 space-y-3">
           {/* Name */}
           <div>
-            <label className="text-xs text-gray-500 mb-1 block">{t('calendar.blockName')}</label>
+            <label className="text-xs text-fg-muted mb-1 block">{t('calendar.blockName')}</label>
             <input aria-label={t('calendar.blockNamePlaceholder')} type="text" value={editName} onChange={(e) => setEditName(e.target.value)}
               placeholder={t('calendar.blockNamePlaceholder')} className={inputClass} />
           </div>
@@ -5836,14 +5848,14 @@ function SortableBlockItem({
           {/* Block-Typ */}
           <div>
             <div className="flex items-center justify-between mb-1">
-              <label className="text-xs text-gray-500 block">{t('calendar.blockType')}</label>
+              <label className="text-xs text-fg-muted block">{t('calendar.blockType')}</label>
               <button type="button" onClick={onManageTypes}
-                className="flex items-center gap-1 text-xs text-blue-400 hover:text-blue-300 focus-visible:ring-2 focus-visible:ring-blue-500 rounded px-1">
+                className="flex items-center gap-1 text-xs text-accent hover:text-accent focus-visible:ring-2 focus-visible:ring-accent rounded px-1">
                 <Settings size={12} aria-hidden="true" /> {t('calendar.manageTypes')}
               </button>
             </div>
             <div className="relative">
-              <span className="pointer-events-none absolute start-2 top-1/2 -translate-y-1/2 text-gray-400">
+              <span className="pointer-events-none absolute start-2 top-1/2 -translate-y-1/2 text-fg-muted">
                 <BlockTypeGlyph typeId={editBlockType} defs={blockTypeDefs} size={14} />
               </span>
               <select
@@ -5864,7 +5876,7 @@ function SortableBlockItem({
 
           {/* Color picker */}
           <div>
-            <label className="text-xs text-gray-500 mb-1 block">{t('calendar.color', 'Farbe')}</label>
+            <label className="text-xs text-fg-muted mb-1 block">{t('calendar.color', 'Farbe')}</label>
             <div className="flex items-center gap-2">
               {COLORS.map((c) => (
                 <button key={c.id} type="button" onClick={() => setEditColor(c.id)}
@@ -5879,7 +5891,7 @@ function SortableBlockItem({
                   className="w-7 h-7 rounded-full cursor-pointer border-0 p-0 bg-transparent [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-full [&::-webkit-color-swatch]:border-0"
                   aria-label={t('calendar.colorPickerTitle')} title={t('calendar.colorPickerTitle')} />
                 {editColor.startsWith("#") && (
-                  <div className="absolute -top-1 -end-1 w-2.5 h-2.5 bg-blue-500 rounded-full border border-gray-900" />
+                  <div className="absolute -top-1 -end-1 w-2.5 h-2.5 bg-accent rounded-full border border-line" />
                 )}
               </div>
             </div>
@@ -5887,12 +5899,12 @@ function SortableBlockItem({
 
           {/* Weekday chips */}
           <div>
-            <label className="text-xs text-gray-500 mb-1 block">{t('calendar.days')}</label>
+            <label className="text-xs text-fg-muted mb-1 block">{t('calendar.days')}</label>
             <div className="flex flex-wrap gap-1.5">
               {weekdayIndices.map((i) => (
                 <button key={i} onClick={() => toggleEditDay(i)}
                   className={`px-3 py-1.5 rounded-full text-xs font-bold transition-colors ${
-                    editDays.includes(i) ? "bg-blue-600 text-white" : "bg-gray-800 text-gray-400 hover:text-white"
+                    editDays.includes(i) ? "bg-accent text-accent-fg" : "bg-surface text-fg-muted hover:text-fg"
                   }`}>
                   {weekdays[i]}
                 </button>
@@ -5903,21 +5915,21 @@ function SortableBlockItem({
           {/* Time range */}
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className="text-xs text-gray-500 mb-1 block">{t('calendar.from')}</label>
+              <label className="text-xs text-fg-muted mb-1 block">{t('calendar.from')}</label>
               <input aria-label={t('calendar.from')} type="time" value={editStart} onChange={(e) => setEditStart(e.target.value)} onFocus={(e) => e.target.select()} className={inputClass} />
             </div>
             <div>
-              <label className="text-xs text-gray-500 mb-1 block">{t('calendar.to')}</label>
+              <label className="text-xs text-fg-muted mb-1 block">{t('calendar.to')}</label>
               <input aria-label={t('calendar.to')} type="time" value={editEnd} onChange={(e) => setEditEnd(e.target.value)} onFocus={(e) => e.target.select()} className={inputClass} />
             </div>
           </div>
 
           {/* Puffer — collapsible pill */}
-          <div className="rounded-xl border border-gray-700/50 overflow-hidden">
+          <div className="rounded-xl border border-line overflow-hidden">
             <button
               onClick={() => setShowBuffer(!showBuffer)}
               className={`w-full flex items-center justify-between px-3 py-2 text-sm font-medium transition-colors ${
-                showBuffer ? "bg-orange-600/20 text-orange-300" : "bg-gray-800/50 text-gray-400 hover:text-gray-300"
+                showBuffer ? "bg-warning-soft text-warning" : "bg-surface text-fg-muted hover:text-fg-muted"
               }`}
             >
               <span className="flex items-center gap-2">
@@ -5929,27 +5941,27 @@ function SortableBlockItem({
               {showBuffer ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
             </button>
             {showBuffer && (
-              <div className="px-3 pb-3 pt-2 bg-gray-800/30 space-y-2">
+              <div className="px-3 pb-3 pt-2 bg-surface space-y-2">
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="text-xs text-gray-500 mb-1 block">{t('calendar.bufferBefore')} (min)</label>
+                    <label className="text-xs text-fg-muted mb-1 block">{t('calendar.bufferBefore')} (min)</label>
                     <input aria-label={t('calendar.bufferBefore')} type="number" min="0" value={editBufferBefore} onChange={(e) => setEditBufferBefore(e.target.value)}
                       placeholder="0" className={inputClass} />
                   </div>
                   <div>
-                    <label className="text-xs text-gray-500 mb-1 block">{t('calendar.bufferName')}</label>
+                    <label className="text-xs text-fg-muted mb-1 block">{t('calendar.bufferName')}</label>
                     <input aria-label={t('calendar.bufferNamePlaceholder')} type="text" value={editBufferBeforeName} onChange={(e) => setEditBufferBeforeName(e.target.value)}
                       placeholder={t('calendar.bufferNamePlaceholder')} className={inputClass} />
                   </div>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="text-xs text-gray-500 mb-1 block">{t('calendar.bufferAfter')} (min)</label>
+                    <label className="text-xs text-fg-muted mb-1 block">{t('calendar.bufferAfter')} (min)</label>
                     <input aria-label={t('calendar.bufferAfter')} type="number" min="0" value={editBufferAfter} onChange={(e) => setEditBufferAfter(e.target.value)}
                       placeholder="0" className={inputClass} />
                   </div>
                   <div>
-                    <label className="text-xs text-gray-500 mb-1 block">{t('calendar.bufferName')}</label>
+                    <label className="text-xs text-fg-muted mb-1 block">{t('calendar.bufferName')}</label>
                     <input aria-label={t('calendar.bufferNamePlaceholder')} type="text" value={editBufferAfterName} onChange={(e) => setEditBufferAfterName(e.target.value)}
                       placeholder={t('calendar.bufferNamePlaceholder')} className={inputClass} />
                   </div>
@@ -5959,11 +5971,11 @@ function SortableBlockItem({
           </div>
 
           {/* Unterbrechbar — collapsible pill */}
-          <div className="rounded-xl border border-gray-700/50 overflow-hidden">
+          <div className="rounded-xl border border-line overflow-hidden">
             <button
               onClick={() => setShowInterruptible(!showInterruptible)}
               className={`w-full flex items-center justify-between px-3 py-2 text-sm font-medium transition-colors ${
-                showInterruptible ? "bg-green-600/20 text-green-300" : "bg-gray-800/50 text-gray-400 hover:text-gray-300"
+                showInterruptible ? "bg-accent-soft text-accent" : "bg-surface text-fg-muted hover:text-fg-muted"
               }`}
             >
               <span className="flex items-center gap-2">
@@ -5973,9 +5985,9 @@ function SortableBlockItem({
               {showInterruptible ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
             </button>
             {showInterruptible && (
-              <div className="px-3 pb-3 pt-2 bg-gray-800/30 space-y-3">
+              <div className="px-3 pb-3 pt-2 bg-surface space-y-3">
                 <div className="flex items-center justify-between">
-                  <label className="text-sm text-gray-300">{t('calendar.interruptible')}</label>
+                  <label className="text-sm text-fg-muted">{t('calendar.interruptible')}</label>
                   <Toggle checked={editInterruptible} onChange={setEditInterruptible} aria-label={t('calendar.interruptible')} />
                 </div>
               </div>
@@ -5983,11 +5995,11 @@ function SortableBlockItem({
           </div>
 
           {/* Urlaub / Auszeit — collapsible pill */}
-          <div className="rounded-xl border border-gray-700/50 overflow-hidden">
+          <div className="rounded-xl border border-line overflow-hidden">
             <button
               onClick={() => setShowVacation(!showVacation)}
               className={`w-full flex items-center justify-between px-3 py-2 text-sm font-medium transition-colors ${
-                showVacation ? "bg-teal-600/20 text-teal-300" : "bg-gray-800/50 text-gray-400 hover:text-gray-300"
+                showVacation ? "bg-icon-teal-soft text-icon-teal" : "bg-surface text-fg-muted hover:text-fg-muted"
               }`}
             >
               <span className="flex items-center gap-2">
@@ -5997,21 +6009,21 @@ function SortableBlockItem({
               {showVacation ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
             </button>
             {showVacation && (
-              <div className="px-3 pb-3 pt-2 bg-gray-800/30">
-                <p className="text-xs text-gray-500 mb-2">{t('calendar.vacationHint')}</p>
+              <div className="px-3 pb-3 pt-2 bg-surface">
+                <p className="text-xs text-fg-muted mb-2">{t('calendar.vacationHint')}</p>
                 {editExceptions.length === 0 && (
-                  <p className="text-xs text-gray-500 italic mb-1">{t('calendar.noVacation')}</p>
+                  <p className="text-xs text-fg-muted italic mb-1">{t('calendar.noVacation')}</p>
                 )}
                 {editExceptions.map((ex) => (
                   <div key={ex.id} className="flex items-center gap-2 mb-1">
-                    <span className="text-xs text-gray-300">
+                    <span className="text-xs text-fg-muted">
                       {ex.startDate === ex.endDate
                         ? ex.startDate.split("-").reverse().join(".")
                         : `${ex.startDate.split("-").reverse().join(".")} – ${ex.endDate.split("-").reverse().join(".")}`}
                     </span>
                     <button onClick={() => setEditExceptions(prev => prev.filter(e => e.id !== ex.id))}
                       aria-label={t('common.delete')}
-                      className="p-0.5 rounded-full hover:bg-gray-800 text-gray-500 hover:text-red-400">
+                      className="p-0.5 rounded-full hover:bg-surface text-fg-muted hover:text-danger">
                       <X size={12} aria-hidden="true" />
                     </button>
                   </div>
@@ -6021,7 +6033,7 @@ function SortableBlockItem({
                     const today = new Date().toISOString().slice(0, 10);
                     setEditExceptions(prev => [...prev, { id: `exc-${Date.now()}`, startDate: today, endDate: today }]);
                   }}
-                  className="text-xs text-blue-400 hover:text-blue-300 font-medium"
+                  className="text-xs text-accent hover:text-accent font-medium"
                 >
                   + {t('calendar.addVacation')}
                 </button>
@@ -6029,7 +6041,7 @@ function SortableBlockItem({
                 {editExceptions.map((ex, idx) => (
                   <div key={`edit-${ex.id}`} className="grid grid-cols-2 gap-2 mt-1">
                     <div>
-                      <label className="text-xs text-gray-500 block">{t('calendar.exceptionFrom')}</label>
+                      <label className="text-xs text-fg-muted block">{t('calendar.exceptionFrom')}</label>
                       <input aria-label={t('calendar.exceptionFrom')} type="date" value={ex.startDate}
                         onChange={(e) => {
                           const next = [...editExceptions];
@@ -6039,7 +6051,7 @@ function SortableBlockItem({
                         className={inputClass} />
                     </div>
                     <div>
-                      <label className="text-xs text-gray-500 block">{t('calendar.exceptionTo')}</label>
+                      <label className="text-xs text-fg-muted block">{t('calendar.exceptionTo')}</label>
                       <input aria-label={t('calendar.exceptionTo')} type="date" value={ex.endDate} min={ex.startDate}
                         onChange={(e) => {
                           const next = [...editExceptions];
@@ -6055,11 +6067,11 @@ function SortableBlockItem({
           </div>
 
           {/* Do Not Disturb — collapsible pill */}
-          <div className="rounded-xl border border-gray-700/50 overflow-hidden">
+          <div className="rounded-xl border border-line overflow-hidden">
             <button
               onClick={() => { setShowDnd(!showDnd); if (!showDnd) setEditDnd(prev => ({ ...prev, enabled: true })); }}
               className={`w-full flex items-center justify-between px-3 py-2 text-sm font-medium transition-colors ${
-                showDnd ? "bg-purple-600/20 text-purple-300" : "bg-gray-800/50 text-gray-400 hover:text-gray-300"
+                showDnd ? "bg-icon-violet-soft text-icon-violet" : "bg-surface text-fg-muted hover:text-fg-muted"
               }`}
             >
               <span className="flex items-center gap-2">
@@ -6069,18 +6081,18 @@ function SortableBlockItem({
               {showDnd ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
             </button>
             {showDnd && (
-              <div className="px-3 pb-3 bg-gray-800/30">
+              <div className="px-3 pb-3 bg-surface">
                 <DndSettingsForm dnd={editDnd} onChange={setEditDnd} inputClass={inputClass} />
               </div>
             )}
           </div>
 
           {/* Reminders — collapsible pill */}
-          <div className="rounded-xl border border-gray-700/50 overflow-hidden">
+          <div className="rounded-xl border border-line overflow-hidden">
             <button
               onClick={() => setShowReminders(!showReminders)}
               className={`w-full flex items-center justify-between px-3 py-2 text-sm font-medium transition-colors ${
-                showReminders ? "bg-blue-600/20 text-blue-300" : "bg-gray-800/50 text-gray-400 hover:text-gray-300"
+                showReminders ? "bg-accent-soft text-accent" : "bg-surface text-fg-muted hover:text-fg-muted"
               }`}
             >
               <span className="flex items-center gap-2">
@@ -6090,7 +6102,7 @@ function SortableBlockItem({
               {showReminders ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
             </button>
             {showReminders && (
-              <div className="px-3 pb-3 pt-2 bg-gray-800/30 space-y-2">
+              <div className="px-3 pb-3 pt-2 bg-surface space-y-2">
                 {editReminders.map((r, idx) => (
                   <div key={idx} className="flex items-center gap-2">
                     <select
@@ -6100,7 +6112,7 @@ function SortableBlockItem({
                         next[idx] = { ...r, preset: e.target.value as TimeBlockReminder['preset'] };
                         setEditReminders(next);
                       }}
-                      className="flex-1 px-3 py-2 bg-gray-800 rounded-lg text-sm text-white border border-gray-700 outline-none"
+                      className="flex-1 px-3 py-2 bg-surface rounded-lg text-sm text-fg border border-line outline-none"
                     >
                       <option value="5min">{t('calendar.tbRem5min')}</option>
                       <option value="10min">{t('calendar.rem10min')}</option>
@@ -6118,19 +6130,19 @@ function SortableBlockItem({
                           next[idx] = { ...r, customMinutes: parseInt(e.target.value, 10) || 15 };
                           setEditReminders(next);
                         }}
-                        className="w-20 px-2 py-2 bg-gray-800 rounded-lg text-sm text-white border border-gray-700 outline-none"
+                        className="w-20 px-2 py-2 bg-surface rounded-lg text-sm text-fg border border-line outline-none"
                       />
                     )}
                     <button onClick={() => setEditReminders(prev => prev.filter((_, i) => i !== idx))}
                       aria-label={t('common.delete')}
-                      className="p-1.5 rounded-full hover:bg-gray-800 text-gray-500 hover:text-red-400">
+                      className="p-1.5 rounded-full hover:bg-surface text-fg-muted hover:text-danger">
                       <X size={14} aria-hidden="true" />
                     </button>
                   </div>
                 ))}
                 <button
                   onClick={() => setEditReminders(prev => [...prev, { preset: '10min' }])}
-                  className="text-xs text-blue-400 hover:text-blue-300 font-medium"
+                  className="text-xs text-accent hover:text-accent font-medium"
                 >
                   + {t('calendar.bdAddReminder')}
                 </button>
@@ -6245,8 +6257,8 @@ function BlockTypeManager({
   return (
     <CenteredDialog open onClose={onClose} layer="stacked" size="md" ariaLabel={t('calendar.manageTypes')}>
       <div className="flex items-center justify-between mb-4">
-        <DialogTitle className="text-lg font-bold text-white">{t('calendar.manageTypes')}</DialogTitle>
-        <button onClick={onClose} aria-label={t('common.close')} className="p-1 rounded-full hover:bg-gray-700 text-gray-500 hover:text-gray-300 focus-visible:ring-2 focus-visible:ring-blue-500">
+        <DialogTitle className="text-lg font-bold text-fg">{t('calendar.manageTypes')}</DialogTitle>
+        <button onClick={onClose} aria-label={t('common.close')} className="p-1 rounded-full hover:bg-surface-2 text-fg-muted hover:text-fg-muted focus-visible:ring-2 focus-visible:ring-accent">
           <X size={18} aria-hidden="true" />
         </button>
       </div>
@@ -6256,17 +6268,17 @@ function BlockTypeManager({
           {defs.map((d) => {
             const Glyph = blockTypeIconComponent(d.icon);
             return (
-              <div key={d.id} className="flex items-center gap-2 rounded-xl bg-gray-800/60 px-3 py-2">
-                <span className="text-gray-300 shrink-0"><Glyph size={16} aria-hidden="true" /></span>
-                <span className="flex-1 min-w-0 truncate text-sm text-white">{blockTypeLabel(d, t)}</span>
+              <div key={d.id} className="flex items-center gap-2 rounded-xl bg-surface px-3 py-2">
+                <span className="text-fg-muted shrink-0"><Glyph size={16} aria-hidden="true" /></span>
+                <span className="flex-1 min-w-0 truncate text-sm text-fg">{blockTypeLabel(d, t)}</span>
                 {d.locksPriority && (
-                  <span className="text-[10px] text-amber-300 shrink-0" title={t('calendar.typeLocksPriorityHint')}>{t('calendar.typeLocksPriorityShort')}</span>
+                  <span className="text-[10px] text-warning shrink-0" title={t('calendar.typeLocksPriorityHint')}>{t('calendar.typeLocksPriorityShort')}</span>
                 )}
-                <button onClick={() => startEdit(d)} aria-label={t('common.edit')} className="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-gray-700 focus-visible:ring-2 focus-visible:ring-blue-500">
+                <button onClick={() => startEdit(d)} aria-label={t('common.edit')} className="p-1.5 rounded-lg text-fg-muted hover:text-fg hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-accent">
                   <PenLine size={14} aria-hidden="true" />
                 </button>
                 {!d.builtin && (
-                  <button onClick={() => remove(d)} aria-label={t('common.delete')} className="p-1.5 rounded-lg text-gray-400 hover:text-red-400 hover:bg-gray-700 focus-visible:ring-2 focus-visible:ring-red-500">
+                  <button onClick={() => remove(d)} aria-label={t('common.delete')} className="p-1.5 rounded-lg text-fg-muted hover:text-danger hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-danger">
                     <Trash2 size={14} aria-hidden="true" />
                   </button>
                 )}
@@ -6274,7 +6286,7 @@ function BlockTypeManager({
             );
           })}
           <button onClick={startNew}
-            className="w-full mt-2 py-2 rounded-xl border border-dashed border-gray-600 text-sm font-bold text-gray-300 hover:text-white hover:border-gray-500 focus-visible:ring-2 focus-visible:ring-blue-500 flex items-center justify-center gap-1.5">
+            className="w-full mt-2 py-2 rounded-xl border border-dashed border-line text-sm font-bold text-fg-muted hover:text-fg hover:border-line focus-visible:ring-2 focus-visible:ring-accent flex items-center justify-center gap-1.5">
             <Plus size={14} aria-hidden="true" /> {t('calendar.addType')}
           </button>
         </div>
@@ -6282,9 +6294,9 @@ function BlockTypeManager({
         <div className="space-y-4">
           {/* Name */}
           <div>
-            <label className="text-xs text-gray-500 mb-1 block">{t('calendar.typeName')}</label>
+            <label className="text-xs text-fg-muted mb-1 block">{t('calendar.typeName')}</label>
             <div className="relative">
-              <span className="pointer-events-none absolute start-2 top-1/2 -translate-y-1/2 text-gray-400">
+              <span className="pointer-events-none absolute start-2 top-1/2 -translate-y-1/2 text-fg-muted">
                 <CurrentIcon size={16} aria-hidden="true" />
               </span>
               <input aria-label={t('calendar.typeName')} type="text" value={name} onChange={(e) => setName(e.target.value)}
@@ -6294,7 +6306,7 @@ function BlockTypeManager({
 
           {/* Icon-Auswahl */}
           <div>
-            <label className="text-xs text-gray-500 mb-1 block">{t('calendar.typeIcon')}</label>
+            <label className="text-xs text-fg-muted mb-1 block">{t('calendar.typeIcon')}</label>
             <div className="grid grid-cols-8 gap-1.5 max-h-40 overflow-y-auto p-1">
               {BLOCK_TYPE_ICON_KEYS.map((key) => {
                 const Ico = blockTypeIconComponent(key);
@@ -6302,8 +6314,8 @@ function BlockTypeManager({
                 return (
                   <button key={key} type="button" onClick={() => setIcon(key)}
                     aria-label={key} aria-pressed={active}
-                    className={`flex items-center justify-center h-11 rounded-lg transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 ${
-                      active ? "bg-blue-600 text-white" : "bg-gray-800 text-gray-400 hover:text-white hover:bg-gray-700"
+                    className={`flex items-center justify-center h-11 rounded-lg transition-colors focus-visible:ring-2 focus-visible:ring-accent ${
+                      active ? "bg-accent text-accent-fg" : "bg-surface text-fg-muted hover:text-fg hover:bg-surface-2"
                     }`}>
                     <Ico size={18} aria-hidden="true" />
                   </button>
@@ -6314,12 +6326,12 @@ function BlockTypeManager({
 
           {/* Farbe */}
           <div>
-            <label className="text-xs text-gray-500 mb-1 block">{t('calendar.color', 'Farbe')}</label>
+            <label className="text-xs text-fg-muted mb-1 block">{t('calendar.color', 'Farbe')}</label>
             <div className="flex items-center flex-wrap gap-2">
               {COLORS.map((c) => (
                 <button key={c.id} type="button" onClick={() => setColor(c.id)}
                   aria-label={t(c.nameKey)} aria-pressed={color === c.id}
-                  className={`w-7 h-7 rounded-full ${c.bg} transition-all focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                  className={`w-7 h-7 rounded-full ${c.bg} transition-all focus-visible:ring-2 focus-visible:ring-accent ${
                     color === c.id ? `ring-2 ${c.ring} ring-offset-2 ring-offset-gray-900 scale-110` : "opacity-60 hover:opacity-100"
                   }`} />
               ))}
@@ -6327,12 +6339,12 @@ function BlockTypeManager({
           </div>
 
           {/* Vorrang */}
-          <div className="rounded-xl border border-gray-700/50 px-3 py-2.5">
+          <div className="rounded-xl border border-line px-3 py-2.5">
             <div className="flex items-center justify-between gap-3">
-              <label className="text-sm text-gray-300">{t('calendar.typeLocksPriority')}</label>
+              <label className="text-sm text-fg-muted">{t('calendar.typeLocksPriority')}</label>
               <Toggle checked={locksPriority} onChange={setLocksPriority} aria-label={t('calendar.typeLocksPriority')} />
             </div>
-            <p className="text-xs text-gray-500 mt-1">{t('calendar.typeLocksPriorityHint')}</p>
+            <p className="text-xs text-fg-muted mt-1">{t('calendar.typeLocksPriorityHint')}</p>
           </div>
 
           <div className="flex gap-2 pt-1">
@@ -6462,20 +6474,20 @@ export function TimeBlockEditor({
     }
   };
 
-  const inputClass = "w-full bg-gray-800 border border-gray-700 rounded-lg px-2 py-1.5 text-sm text-white [color-scheme:dark]";
+  const inputClass = "w-full bg-surface border border-line rounded-lg px-2 py-1.5 text-sm text-fg [color-scheme:dark]";
 
   const renderAddBlockForm = (closeForm: () => void) => (
         <SettingsCard className="space-y-3">
           <div className="flex items-center justify-between">
-            <p className="text-xs text-gray-500 font-bold uppercase">{t('calendar.addTimeBlock')}</p>
-            <button onClick={closeForm} aria-label={t('common.close')} className="p-1 rounded-full hover:bg-gray-700 text-gray-500 hover:text-gray-300">
+            <p className="text-xs text-fg-muted font-bold uppercase">{t('calendar.addTimeBlock')}</p>
+            <button onClick={closeForm} aria-label={t('common.close')} className="p-1 rounded-full hover:bg-surface-2 text-fg-muted hover:text-fg-muted">
               <X size={14} aria-hidden="true" />
             </button>
           </div>
 
           {/* Name */}
           <div>
-            <label className="text-xs text-gray-500 mb-1 block">{t('calendar.blockName')}</label>
+            <label className="text-xs text-fg-muted mb-1 block">{t('calendar.blockName')}</label>
             <input aria-label={t('calendar.blockNamePlaceholder')} type="text" value={addName} onChange={(e) => setAddName(e.target.value)}
               placeholder={t('calendar.blockNamePlaceholder')}
               className={inputClass} />
@@ -6484,14 +6496,14 @@ export function TimeBlockEditor({
           {/* Block-Typ */}
           <div>
             <div className="flex items-center justify-between mb-1">
-              <label className="text-xs text-gray-500 block">{t('calendar.blockType')}</label>
+              <label className="text-xs text-fg-muted block">{t('calendar.blockType')}</label>
               <button type="button" onClick={() => setShowTypeManager(true)}
-                className="flex items-center gap-1 text-xs text-blue-400 hover:text-blue-300 focus-visible:ring-2 focus-visible:ring-blue-500 rounded px-1">
+                className="flex items-center gap-1 text-xs text-accent hover:text-accent focus-visible:ring-2 focus-visible:ring-accent rounded px-1">
                 <Settings size={12} aria-hidden="true" /> {t('calendar.manageTypes')}
               </button>
             </div>
             <div className="relative">
-              <span className="pointer-events-none absolute start-2 top-1/2 -translate-y-1/2 text-gray-400">
+              <span className="pointer-events-none absolute start-2 top-1/2 -translate-y-1/2 text-fg-muted">
                 <BlockTypeGlyph typeId={addBlockType} defs={blockTypeDefs} size={14} />
               </span>
               <select
@@ -6517,7 +6529,7 @@ export function TimeBlockEditor({
 
           {/* Color picker */}
           <div>
-            <label className="text-xs text-gray-500 mb-1 block">{t('calendar.color', 'Farbe')}</label>
+            <label className="text-xs text-fg-muted mb-1 block">{t('calendar.color', 'Farbe')}</label>
             <div className="flex items-center gap-2">
               {COLORS.map((c) => (
                 <button key={c.id} type="button" onClick={() => setAddColor(c.id)}
@@ -6532,7 +6544,7 @@ export function TimeBlockEditor({
                   className="w-7 h-7 rounded-full cursor-pointer border-0 p-0 bg-transparent [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-full [&::-webkit-color-swatch]:border-0"
                   aria-label={t('calendar.colorPickerTitle')} title={t('calendar.colorPickerTitle')} />
                 {addColor.startsWith("#") && (
-                  <div className="absolute -top-1 -end-1 w-2.5 h-2.5 bg-blue-500 rounded-full border border-gray-900" />
+                  <div className="absolute -top-1 -end-1 w-2.5 h-2.5 bg-accent rounded-full border border-line" />
                 )}
               </div>
             </div>
@@ -6540,12 +6552,12 @@ export function TimeBlockEditor({
 
           {/* Weekday chips */}
           <div>
-            <label className="text-xs text-gray-500 mb-1 block">{t('calendar.days')}</label>
+            <label className="text-xs text-fg-muted mb-1 block">{t('calendar.days')}</label>
             <div className="flex flex-wrap gap-1.5">
               {WEEKDAY_INDICES.map((i) => (
                 <button key={i} onClick={() => toggleDay(i)}
                   className={`px-3 py-1.5 rounded-full text-xs font-bold transition-colors ${
-                    addDays.includes(i) ? "bg-blue-600 text-white" : "bg-gray-800 text-gray-400 hover:text-white"
+                    addDays.includes(i) ? "bg-accent text-accent-fg" : "bg-surface text-fg-muted hover:text-fg"
                   }`}>
                   {WEEKDAYS_SHORT[i]}
                 </button>
@@ -6556,21 +6568,21 @@ export function TimeBlockEditor({
           {/* Time range */}
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className="text-xs text-gray-500 mb-1 block">{t('calendar.from')}</label>
+              <label className="text-xs text-fg-muted mb-1 block">{t('calendar.from')}</label>
               <input aria-label={t('calendar.from')} type="time" value={addStart} onChange={(e) => setAddStart(e.target.value)} onFocus={(e) => e.target.select()} className={inputClass} />
             </div>
             <div>
-              <label className="text-xs text-gray-500 mb-1 block">{t('calendar.to')}</label>
+              <label className="text-xs text-fg-muted mb-1 block">{t('calendar.to')}</label>
               <input aria-label={t('calendar.to')} type="time" value={addEnd} onChange={(e) => setAddEnd(e.target.value)} onFocus={(e) => e.target.select()} className={inputClass} />
             </div>
           </div>
 
           {/* Puffer — collapsible pill */}
-          <div className="rounded-xl border border-gray-700/50 overflow-hidden">
+          <div className="rounded-xl border border-line overflow-hidden">
             <button
               onClick={() => setAddShowBuffer(!addShowBuffer)}
               className={`w-full flex items-center justify-between px-3 py-2 text-sm font-medium transition-colors ${
-                addShowBuffer ? "bg-orange-600/20 text-orange-300" : "bg-gray-800/50 text-gray-400 hover:text-gray-300"
+                addShowBuffer ? "bg-warning-soft text-warning" : "bg-surface text-fg-muted hover:text-fg-muted"
               }`}
             >
               <span className="flex items-center gap-2">
@@ -6582,27 +6594,27 @@ export function TimeBlockEditor({
               {addShowBuffer ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
             </button>
             {addShowBuffer && (
-              <div className="px-3 pb-3 pt-2 bg-gray-800/30 space-y-2">
+              <div className="px-3 pb-3 pt-2 bg-surface space-y-2">
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="text-xs text-gray-500 mb-1 block">{t('calendar.bufferBefore')} (min)</label>
+                    <label className="text-xs text-fg-muted mb-1 block">{t('calendar.bufferBefore')} (min)</label>
                     <input aria-label={t('calendar.bufferBefore')} type="number" min="0" value={addBufferBefore} onChange={(e) => setAddBufferBefore(e.target.value)}
                       placeholder="0" className={inputClass} />
                   </div>
                   <div>
-                    <label className="text-xs text-gray-500 mb-1 block">{t('calendar.bufferName')}</label>
+                    <label className="text-xs text-fg-muted mb-1 block">{t('calendar.bufferName')}</label>
                     <input aria-label={t('calendar.bufferNamePlaceholder')} type="text" value={addBufferBeforeName} onChange={(e) => setAddBufferBeforeName(e.target.value)}
                       placeholder={t('calendar.bufferNamePlaceholder')} className={inputClass} />
                   </div>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="text-xs text-gray-500 mb-1 block">{t('calendar.bufferAfter')} (min)</label>
+                    <label className="text-xs text-fg-muted mb-1 block">{t('calendar.bufferAfter')} (min)</label>
                     <input aria-label={t('calendar.bufferAfter')} type="number" min="0" value={addBufferAfter} onChange={(e) => setAddBufferAfter(e.target.value)}
                       placeholder="0" className={inputClass} />
                   </div>
                   <div>
-                    <label className="text-xs text-gray-500 mb-1 block">{t('calendar.bufferName')}</label>
+                    <label className="text-xs text-fg-muted mb-1 block">{t('calendar.bufferName')}</label>
                     <input aria-label={t('calendar.bufferNamePlaceholder')} type="text" value={addBufferAfterName} onChange={(e) => setAddBufferAfterName(e.target.value)}
                       placeholder={t('calendar.bufferNamePlaceholder')} className={inputClass} />
                   </div>
@@ -6612,11 +6624,11 @@ export function TimeBlockEditor({
           </div>
 
           {/* Unterbrechbar — collapsible pill */}
-          <div className="rounded-xl border border-gray-700/50 overflow-hidden">
+          <div className="rounded-xl border border-line overflow-hidden">
             <button
               onClick={() => setAddShowInterruptible(!addShowInterruptible)}
               className={`w-full flex items-center justify-between px-3 py-2 text-sm font-medium transition-colors ${
-                addShowInterruptible ? "bg-green-600/20 text-green-300" : "bg-gray-800/50 text-gray-400 hover:text-gray-300"
+                addShowInterruptible ? "bg-accent-soft text-accent" : "bg-surface text-fg-muted hover:text-fg-muted"
               }`}
             >
               <span className="flex items-center gap-2">
@@ -6626,9 +6638,9 @@ export function TimeBlockEditor({
               {addShowInterruptible ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
             </button>
             {addShowInterruptible && (
-              <div className="px-3 pb-3 pt-2 bg-gray-800/30 space-y-3">
+              <div className="px-3 pb-3 pt-2 bg-surface space-y-3">
                 <div className="flex items-center justify-between">
-                  <label className="text-sm text-gray-300">{t('calendar.interruptible')}</label>
+                  <label className="text-sm text-fg-muted">{t('calendar.interruptible')}</label>
                   <Toggle checked={addInterruptible} onChange={setAddInterruptible} aria-label={t('calendar.interruptible')} />
                 </div>
               </div>
@@ -6636,11 +6648,11 @@ export function TimeBlockEditor({
           </div>
 
           {/* Urlaub / Auszeit — collapsible pill for new block */}
-          <div className="rounded-xl border border-gray-700/50 overflow-hidden">
+          <div className="rounded-xl border border-line overflow-hidden">
             <button
               onClick={() => setAddShowVacation(!addShowVacation)}
               className={`w-full flex items-center justify-between px-3 py-2 text-sm font-medium transition-colors ${
-                addShowVacation ? "bg-teal-600/20 text-teal-300" : "bg-gray-800/50 text-gray-400 hover:text-gray-300"
+                addShowVacation ? "bg-icon-teal-soft text-icon-teal" : "bg-surface text-fg-muted hover:text-fg-muted"
               }`}
             >
               <span className="flex items-center gap-2">
@@ -6650,21 +6662,21 @@ export function TimeBlockEditor({
               {addShowVacation ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
             </button>
             {addShowVacation && (
-              <div className="px-3 pb-3 pt-2 bg-gray-800/30">
-                <p className="text-xs text-gray-500 mb-2">{t('calendar.vacationHint')}</p>
+              <div className="px-3 pb-3 pt-2 bg-surface">
+                <p className="text-xs text-fg-muted mb-2">{t('calendar.vacationHint')}</p>
                 {addExceptions.length === 0 && (
-                  <p className="text-xs text-gray-500 italic mb-1">{t('calendar.noVacation')}</p>
+                  <p className="text-xs text-fg-muted italic mb-1">{t('calendar.noVacation')}</p>
                 )}
                 {addExceptions.map((ex) => (
                   <div key={ex.id} className="flex items-center gap-2 mb-1">
-                    <span className="text-xs text-gray-300">
+                    <span className="text-xs text-fg-muted">
                       {ex.startDate === ex.endDate
                         ? ex.startDate.split("-").reverse().join(".")
                         : `${ex.startDate.split("-").reverse().join(".")} – ${ex.endDate.split("-").reverse().join(".")}`}
                     </span>
                     <button onClick={() => setAddExceptions(prev => prev.filter(e => e.id !== ex.id))}
                       aria-label={t('common.delete')}
-                      className="p-0.5 rounded-full hover:bg-gray-800 text-gray-500 hover:text-red-400">
+                      className="p-0.5 rounded-full hover:bg-surface text-fg-muted hover:text-danger">
                       <X size={12} aria-hidden="true" />
                     </button>
                   </div>
@@ -6674,14 +6686,14 @@ export function TimeBlockEditor({
                     const today = new Date().toISOString().slice(0, 10);
                     setAddExceptions(prev => [...prev, { id: `exc-${Date.now()}`, startDate: today, endDate: today }]);
                   }}
-                  className="text-xs text-blue-400 hover:text-blue-300 font-medium"
+                  className="text-xs text-accent hover:text-accent font-medium"
                 >
                   + {t('calendar.addVacation')}
                 </button>
                 {addExceptions.map((ex, idx) => (
                   <div key={`edit-${ex.id}`} className="grid grid-cols-2 gap-2 mt-1">
                     <div>
-                      <label className="text-xs text-gray-500 block">{t('calendar.exceptionFrom')}</label>
+                      <label className="text-xs text-fg-muted block">{t('calendar.exceptionFrom')}</label>
                       <input aria-label={t('calendar.exceptionFrom')} type="date" value={ex.startDate}
                         onChange={(e) => {
                           const next = [...addExceptions];
@@ -6691,7 +6703,7 @@ export function TimeBlockEditor({
                         className={inputClass} />
                     </div>
                     <div>
-                      <label className="text-xs text-gray-500 block">{t('calendar.exceptionTo')}</label>
+                      <label className="text-xs text-fg-muted block">{t('calendar.exceptionTo')}</label>
                       <input aria-label={t('calendar.exceptionTo')} type="date" value={ex.endDate} min={ex.startDate}
                         onChange={(e) => {
                           const next = [...addExceptions];
@@ -6707,11 +6719,11 @@ export function TimeBlockEditor({
           </div>
 
           {/* Do Not Disturb — collapsible pill for new block */}
-          <div className="rounded-xl border border-gray-700/50 overflow-hidden">
+          <div className="rounded-xl border border-line overflow-hidden">
             <button
               onClick={() => { setAddShowDnd(!addShowDnd); if (!addShowDnd) setAddDnd(prev => ({ ...prev, enabled: true })); }}
               className={`w-full flex items-center justify-between px-3 py-2 text-sm font-medium transition-colors ${
-                addShowDnd ? "bg-purple-600/20 text-purple-300" : "bg-gray-800/50 text-gray-400 hover:text-gray-300"
+                addShowDnd ? "bg-icon-violet-soft text-icon-violet" : "bg-surface text-fg-muted hover:text-fg-muted"
               }`}
             >
               <span className="flex items-center gap-2">
@@ -6721,18 +6733,18 @@ export function TimeBlockEditor({
               {addShowDnd ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
             </button>
             {addShowDnd && (
-              <div className="px-3 pb-3 bg-gray-800/30">
+              <div className="px-3 pb-3 bg-surface">
                 <DndSettingsForm dnd={addDnd} onChange={setAddDnd} inputClass={inputClass} />
               </div>
             )}
           </div>
 
           {/* Reminders — collapsible pill */}
-          <div className="rounded-xl border border-gray-700/50 overflow-hidden">
+          <div className="rounded-xl border border-line overflow-hidden">
             <button
               onClick={() => setAddShowReminders(!addShowReminders)}
               className={`w-full flex items-center justify-between px-3 py-2 text-sm font-medium transition-colors ${
-                addShowReminders ? "bg-blue-600/20 text-blue-300" : "bg-gray-800/50 text-gray-400 hover:text-gray-300"
+                addShowReminders ? "bg-accent-soft text-accent" : "bg-surface text-fg-muted hover:text-fg-muted"
               }`}
             >
               <span className="flex items-center gap-2">
@@ -6742,7 +6754,7 @@ export function TimeBlockEditor({
               {addShowReminders ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
             </button>
             {addShowReminders && (
-              <div className="px-3 pb-3 pt-2 bg-gray-800/30 space-y-2">
+              <div className="px-3 pb-3 pt-2 bg-surface space-y-2">
                 {addReminders.map((r, idx) => (
                   <div key={idx} className="flex items-center gap-2">
                     <select
@@ -6752,7 +6764,7 @@ export function TimeBlockEditor({
                         next[idx] = { ...r, preset: e.target.value as TimeBlockReminder['preset'] };
                         setAddReminders(next);
                       }}
-                      className="flex-1 px-3 py-2 bg-gray-800 rounded-lg text-sm text-white border border-gray-700 outline-none"
+                      className="flex-1 px-3 py-2 bg-surface rounded-lg text-sm text-fg border border-line outline-none"
                     >
                       <option value="5min">{t('calendar.tbRem5min')}</option>
                       <option value="10min">{t('calendar.rem10min')}</option>
@@ -6770,19 +6782,19 @@ export function TimeBlockEditor({
                           next[idx] = { ...r, customMinutes: parseInt(e.target.value, 10) || 15 };
                           setAddReminders(next);
                         }}
-                        className="w-20 px-2 py-2 bg-gray-800 rounded-lg text-sm text-white border border-gray-700 outline-none"
+                        className="w-20 px-2 py-2 bg-surface rounded-lg text-sm text-fg border border-line outline-none"
                       />
                     )}
                     <button onClick={() => setAddReminders(prev => prev.filter((_, i) => i !== idx))}
                       aria-label={t('common.delete')}
-                      className="p-1.5 rounded-full hover:bg-gray-800 text-gray-500 hover:text-red-400">
+                      className="p-1.5 rounded-full hover:bg-surface text-fg-muted hover:text-danger">
                       <X size={14} aria-hidden="true" />
                     </button>
                   </div>
                 ))}
                 <button
                   onClick={() => setAddReminders(prev => [...prev, { preset: '10min' }])}
-                  className="text-xs text-blue-400 hover:text-blue-300 font-medium"
+                  className="text-xs text-accent hover:text-accent font-medium"
                 >
                   + {t('calendar.bdAddReminder')}
                 </button>
@@ -6792,7 +6804,7 @@ export function TimeBlockEditor({
 
           <button onClick={() => { addBlock(); closeForm(); }}
             disabled={!addName.trim() || addDays.length === 0}
-            className="w-full py-2 rounded-xl bg-gray-700 hover:bg-gray-600 disabled:opacity-40 disabled:cursor-not-allowed text-white text-sm font-bold transition-colors">
+            className="w-full py-2 rounded-xl bg-surface-2 hover:bg-surface-2 disabled:opacity-40 disabled:cursor-not-allowed text-fg text-sm font-bold transition-colors">
             + {t('calendar.addTimeBlock')}
           </button>
         </SettingsCard>
@@ -6812,7 +6824,7 @@ export function TimeBlockEditor({
       }
     >
       {editing.length === 0 && (
-        <p className="text-sm text-gray-500 text-center py-4">{t('calendar.noTimeBlocks')}</p>
+        <p className="text-sm text-fg-muted text-center py-4">{t('calendar.noTimeBlocks')}</p>
       )}
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
         <SortableContext items={editing.map((b) => b.id)} strategy={verticalListSortingStrategy}>
@@ -6865,7 +6877,7 @@ function computeBirthdayAgeInfo(bd: CalendarBirthday): string | null {
 }
 
 const BIRTHDAY_REMINDER_INPUT_CLASS =
-  "w-full px-3 py-2 bg-gray-800 rounded-lg text-sm text-white border border-gray-700 focus:border-pink-500 focus:ring-1 focus:ring-pink-500 outline-none transition-colors";
+  "w-full px-3 py-2 bg-surface rounded-lg text-sm text-fg border border-line focus:border-icon-pink focus:ring-1 focus:ring-icon-pink outline-none transition-colors";
 
 // ── BirthdayInlineForm ──────────────────────────────────────────────────────
 //
@@ -6942,7 +6954,7 @@ function BirthdayInlineForm({
   return (
     <div className="space-y-3">
       <div>
-        <label className="text-xs text-gray-500 mb-1 block">{t('calendar.bdName')}</label>
+        <label className="text-xs text-fg-muted mb-1 block">{t('calendar.bdName')}</label>
         <input aria-label={t('calendar.bdNamePlaceholder')}
           type="text"
           value={name}
@@ -6954,7 +6966,7 @@ function BirthdayInlineForm({
       </div>
 
       <div>
-        <label className="text-xs text-gray-500 mb-1 block">{t('calendar.date')}</label>
+        <label className="text-xs text-fg-muted mb-1 block">{t('calendar.date')}</label>
         <input aria-label={t('calendar.date')}
           type="date"
           value={dateStr}
@@ -6965,7 +6977,7 @@ function BirthdayInlineForm({
 
       <div>
         <div className="flex items-center justify-between gap-3">
-          <span className="text-sm text-gray-200">{t('calendar.bdYearKnown')}</span>
+          <span className="text-sm text-fg-muted">{t('calendar.bdYearKnown')}</span>
           <Toggle
             checked={hasYear}
             onChange={setHasYear}
@@ -6974,12 +6986,12 @@ function BirthdayInlineForm({
           />
         </div>
         {!hasYear && (
-          <p className="text-xs text-gray-500 mt-1">{t('calendar.bdYearIgnored')}</p>
+          <p className="text-xs text-fg-muted mt-1">{t('calendar.bdYearIgnored')}</p>
         )}
       </div>
 
       <div>
-        <label className="text-xs text-gray-500 mb-1 block">{t('calendar.noteOptional')}</label>
+        <label className="text-xs text-fg-muted mb-1 block">{t('calendar.noteOptional')}</label>
         <input aria-label={t('calendar.notePlaceholder')}
           type="text"
           value={note}
@@ -6990,7 +7002,7 @@ function BirthdayInlineForm({
       </div>
 
       <div>
-        <label className="text-xs text-gray-500 mb-2 block">{t('calendarSettings.bdColor')}</label>
+        <label className="text-xs text-fg-muted mb-2 block">{t('calendarSettings.bdColor')}</label>
         <div className="flex flex-wrap gap-2 items-center">
           {COLORS.map(c => (
             <button
@@ -7007,19 +7019,19 @@ function BirthdayInlineForm({
               type="color"
               value={color.startsWith('#') ? color : '#ec4899'}
               onChange={(e) => setColor(e.target.value)}
-              className="w-9 h-9 rounded-full cursor-pointer border-2 border-gray-700"
+              className="w-9 h-9 rounded-full cursor-pointer border-2 border-line"
               aria-label={t('calendar.colorPickerTitle')}
               title={t('calendar.colorPickerTitle')}
             />
             {color.startsWith('#') && (
-              <div className="absolute -top-1 -end-1 w-3 h-3 bg-blue-500 rounded-full border border-gray-900" />
+              <div className="absolute -top-1 -end-1 w-3 h-3 bg-accent rounded-full border border-line" />
             )}
           </div>
         </div>
       </div>
 
       <div>
-        <label className="text-xs text-gray-500 mb-1 flex items-center gap-1.5">
+        <label className="text-xs text-fg-muted mb-1 flex items-center gap-1.5">
           <Bell size={12} /> {t('calendar.reminder')}
         </label>
         <div className="space-y-2">
@@ -7028,7 +7040,7 @@ function BirthdayInlineForm({
               <select
                 value={r.preset}
                 onChange={(e) => setReminders(prev => prev.map((old, i) => i === idx ? { ...old, preset: e.target.value as BirthdayReminderPreset } : old))}
-                className="flex-1 px-3 py-2 bg-gray-800 rounded-lg text-sm text-white border border-gray-700 outline-none"
+                className="flex-1 px-3 py-2 bg-surface rounded-lg text-sm text-fg border border-line outline-none"
               >
                 {REMINDER_PRESETS.map(p => (
                   <option key={p.value} value={p.value}>{p.label}</option>
@@ -7040,17 +7052,17 @@ function BirthdayInlineForm({
                   min={1}
                   value={r.customMinutes ?? 60}
                   onChange={(e) => setReminders(prev => prev.map((old, i) => i === idx ? { ...old, customMinutes: parseInt(e.target.value, 10) || 60 } : old))}
-                  className="w-20 px-2 py-2 bg-gray-800 rounded-lg text-sm text-white border border-gray-700 outline-none"
+                  className="w-20 px-2 py-2 bg-surface rounded-lg text-sm text-fg border border-line outline-none"
                 />
               )}
-              <button onClick={() => setReminders(prev => prev.filter((_, i) => i !== idx))} aria-label={t('common.delete')} className="p-1.5 rounded-full hover:bg-gray-800 text-gray-500 hover:text-red-400">
+              <button onClick={() => setReminders(prev => prev.filter((_, i) => i !== idx))} aria-label={t('common.delete')} className="p-1.5 rounded-full hover:bg-surface text-fg-muted hover:text-danger">
                 <X size={14} aria-hidden="true" />
               </button>
             </div>
           ))}
           <button
             onClick={() => setReminders(prev => [...prev, { preset: '1day' }])}
-            className="text-xs text-pink-400 hover:text-pink-300 font-medium"
+            className="text-xs text-icon-pink hover:text-icon-pink font-medium"
           >
             + {t('calendar.bdAddReminder')}
           </button>
@@ -7060,7 +7072,7 @@ function BirthdayInlineForm({
       <button
         onClick={handleSave}
         disabled={!name.trim() || !dateStr}
-        className="w-full py-3 rounded-xl bg-pink-600 text-white font-bold text-sm hover:bg-pink-500 transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+        className="w-full py-3 rounded-xl bg-icon-pink-solid text-white font-bold text-sm hover:bg-icon-pink-solid transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2"
       >
         <Check size={16} />
         {submitLabel}
@@ -7173,7 +7185,7 @@ function BirthdayImportPanel({
         <select
           value={filterCategory}
           onChange={(e) => setFilterCategory(e.target.value)}
-          className="px-3 py-2 bg-gray-800 rounded-lg text-sm text-white border border-gray-700 outline-none"
+          className="px-3 py-2 bg-surface rounded-lg text-sm text-fg border border-line outline-none"
         >
           <option value="all">{t('calendar.dndAllLists')}</option>
           {tabs.map(tab => (
@@ -7184,12 +7196,12 @@ function BirthdayImportPanel({
 
       <div className="max-h-[40vh] overflow-y-auto space-y-1">
         {filteredContacts.length === 0 ? (
-          <p className="text-sm text-gray-500 text-center py-6">{t('calendar.bdNoContacts')}</p>
+          <p className="text-sm text-fg-muted text-center py-6">{t('calendar.bdNoContacts')}</p>
         ) : (
           <>
             <button
               onClick={selectAll}
-              className="text-xs text-pink-400 hover:text-pink-300 font-medium mb-1"
+              className="text-xs text-icon-pink hover:text-icon-pink font-medium mb-1"
             >
               {t('calendar.bdSelectAll')}
             </button>
@@ -7200,22 +7212,22 @@ function BirthdayImportPanel({
                   key={contact.id}
                   onClick={() => toggleContact(contact.id)}
                   className={`w-full flex items-center gap-3 p-3 rounded-xl transition-colors text-start ${
-                    selected ? 'bg-pink-600/20 ring-1 ring-pink-500' : 'bg-gray-800 hover:bg-gray-750'
+                    selected ? 'bg-icon-pink-soft ring-1 ring-icon-pink' : 'bg-surface hover:bg-surface-2'
                   }`}
                 >
                   <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
-                    selected ? 'border-pink-500 bg-pink-500' : 'border-gray-600'
+                    selected ? 'border-icon-pink bg-icon-pink-solid' : 'border-line'
                   }`}>
-                    {selected && <Check size={12} className="text-white" />}
+                    {selected && <Check size={12} className="text-fg" />}
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm font-semibold text-gray-100 truncate">{contact.name}</p>
-                    <p className="text-xs text-gray-400">
+                    <p className="text-sm font-semibold text-fg truncate">{contact.name}</p>
+                    <p className="text-xs text-fg-muted">
                       {String(parsed.day).padStart(2, '0')}.{String(parsed.month).padStart(2, '0')}.
                       {parsed.year ?? '????'}
                     </p>
                   </div>
-                  <Cake size={16} className="text-pink-400 shrink-0" />
+                  <Cake size={16} className="text-icon-pink shrink-0" />
                 </button>
               );
             })}
@@ -7226,7 +7238,7 @@ function BirthdayImportPanel({
       <button
         onClick={handleImport}
         disabled={selectedContactIds.size === 0}
-        className="w-full py-3 rounded-xl bg-pink-600 text-white font-bold text-sm hover:bg-pink-500 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+        className="w-full py-3 rounded-xl bg-icon-pink-solid text-white font-bold text-sm hover:bg-icon-pink-solid transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
       >
         {t('calendar.bdImportBtn', { count: selectedContactIds.size })}
       </button>
@@ -7267,7 +7279,7 @@ function BirthdayManagerSheet({
     const dateLabel = `${dd}.${mm}.${bd.year ?? ''}`.replace(/\.$/, '');
     const colorPreset = COLORS.find(c => c.id === bd.color);
     const dotStyle = bd.color?.startsWith('#') ? { backgroundColor: bd.color } : undefined;
-    const dotClass = colorPreset?.dot ?? (bd.color ? '' : 'bg-pink-400');
+    const dotClass = colorPreset?.dot ?? (bd.color ? '' : 'bg-icon-pink-solid');
     return (
       <div className="flex items-center gap-2 min-w-0">
         <span
@@ -7275,10 +7287,10 @@ function BirthdayManagerSheet({
           style={dotStyle}
           aria-hidden
         />
-        <Cake size={14} className="text-pink-400 shrink-0" />
+        <Cake size={14} className="text-icon-pink shrink-0" />
         <div className="min-w-0 flex-1">
           <div className="text-sm font-bold truncate">{bd.name}</div>
-          <div className="text-xs text-gray-400 truncate tabular-nums">
+          <div className="text-xs text-fg-muted truncate tabular-nums">
             {dateLabel}{ageInfo && <span className="ms-2">· {ageInfo}</span>}
           </div>
         </div>
@@ -7303,7 +7315,7 @@ function BirthdayManagerSheet({
       onClose={onClose}
     >
       {sorted.length === 0 ? (
-        <p className="text-sm text-gray-500 py-6 text-center">{t('calendar.manager.birthdaysEmpty')}</p>
+        <p className="text-sm text-fg-muted py-6 text-center">{t('calendar.manager.birthdaysEmpty')}</p>
       ) : (
         sorted.map((bd) => (
           <EntityManagerRow
@@ -7340,11 +7352,11 @@ function BirthdayAddForm({
 
   return (
     <div className="space-y-3">
-      <div className="flex gap-1 bg-gray-800 rounded-xl p-1">
+      <div className="flex gap-1 bg-surface rounded-xl p-1">
         <button
           onClick={() => setTab('import')}
           className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
-            tab === 'import' ? 'bg-pink-600 text-white' : 'text-gray-400 hover:text-white'
+            tab === 'import' ? 'bg-icon-pink-solid text-white' : 'text-white-muted hover:text-white'
           }`}
         >
           <Import size={14} />
@@ -7353,7 +7365,7 @@ function BirthdayAddForm({
         <button
           onClick={() => setTab('manual')}
           className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
-            tab === 'manual' ? 'bg-pink-600 text-white' : 'text-gray-400 hover:text-white'
+            tab === 'manual' ? 'bg-icon-pink-solid text-white' : 'text-white-muted hover:text-white'
           }`}
         >
           <PenLine size={14} />
@@ -7449,10 +7461,10 @@ function ConflictModal({
         exit={{ y: "100%" }}
         transition={{ type: "spring", damping: 30, stiffness: 350 }}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-gray-900 rounded-t-3xl border-t border-gray-700 p-5 pb-[calc(1.25rem_+_env(safe-area-inset-bottom))]"
+        className="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-background rounded-t-3xl border-t border-line p-5 pb-[calc(1.25rem_+_env(safe-area-inset-bottom))]"
       >
         <div className="flex items-center justify-between mb-4">
-          <h2 className="text-base font-bold flex items-center gap-2 text-red-300">
+          <h2 className="text-base font-bold flex items-center gap-2 text-danger">
             <AlertTriangle size={18} />
             {t('calendar.conflictModalTitle')}
           </h2>
@@ -7461,32 +7473,32 @@ function ConflictModal({
 
         {altProposals.length > 0 && (
           <div className="mb-4">
-            <div className="text-xs font-bold text-gray-400 uppercase mb-2">{t('calendar.altInboxTitle')}</div>
+            <div className="text-xs font-bold text-fg-muted uppercase mb-2">{t('calendar.altInboxTitle')}</div>
             <div className="space-y-2">
               {altProposals.map((p) => (
-                <div key={p.proposalId} className="rounded-xl bg-amber-500/10 border border-amber-500/30 p-3">
-                  <div className="text-xs text-amber-300 font-bold mb-1">
+                <div key={p.proposalId} className="rounded-xl bg-warning-soft border border-warning/30 p-3">
+                  <div className="text-xs text-warning font-bold mb-1">
                     {p.kind === 'counter' ? t('calendar.altKindCounter') : t('calendar.altKindDecline')} — {p.fromName}
                   </div>
                   {p.kind === 'counter' && p.counterDate && p.counterStartTime && (
-                    <div className="text-sm text-white">
+                    <div className="text-sm text-fg">
                       {p.counterDate} · {p.counterStartTime}
                       {p.counterDurationMinutes ? ` (${p.counterDurationMinutes} Min)` : ''}
                     </div>
                   )}
-                  {p.note && <div className="text-xs text-gray-400 mt-1">{p.note}</div>}
+                  {p.note && <div className="text-xs text-fg-muted mt-1">{p.note}</div>}
                   <div className="flex gap-2 mt-2">
                     {p.kind === 'counter' && (
                       <button
                         onClick={() => onApplyIncomingAlt(p)}
-                        className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold"
+                        className="px-3 py-1.5 rounded-lg bg-accent hover:bg-accent/90 text-accent-fg text-xs font-bold"
                       >
                         {t('calendar.altApply')}
                       </button>
                     )}
                     <button
                       onClick={() => onDismissIncomingAlt(p)}
-                      className="px-3 py-1.5 rounded-lg bg-gray-700 hover:bg-gray-600 text-gray-200 text-xs font-bold"
+                      className="px-3 py-1.5 rounded-lg bg-surface-2 hover:bg-surface-2 text-fg-muted text-xs font-bold"
                     >
                       {t('calendar.altDismiss')}
                     </button>
@@ -7498,7 +7510,7 @@ function ConflictModal({
         )}
 
         {conflicts.length === 0 && altProposals.length === 0 && (
-          <p className="text-sm text-gray-500 text-center py-6">{t('calendar.conflictNone')}</p>
+          <p className="text-sm text-fg-muted text-center py-6">{t('calendar.conflictNone')}</p>
         )}
 
         <div className="space-y-3">
@@ -7515,25 +7527,25 @@ function ConflictModal({
             const proposeOpenFor = proposeFor?.key === c.key ? proposeFor.ev : null;
 
             return (
-              <div key={c.key} className="rounded-xl bg-gray-800/60 border border-gray-700 p-3">
-                <div className="text-[10px] font-bold uppercase text-red-300 mb-1">{kindLabel(c.kind)} · {c.date}</div>
-                <div className="text-sm text-white">
+              <div key={c.key} className="rounded-xl bg-surface border border-line p-3">
+                <div className="text-[10px] font-bold uppercase text-danger mb-1">{kindLabel(c.kind)} · {c.date}</div>
+                <div className="text-sm text-fg">
                   <div className="flex justify-between gap-2">
                     <span className="font-semibold truncate">{c.a.title}</span>
-                    <span className="tabular-nums text-gray-400 text-xs shrink-0">{c.a.startTime} ({eventPriority(c.a)})</span>
+                    <span className="tabular-nums text-fg-muted text-xs shrink-0">{c.a.startTime} ({eventPriority(c.a)})</span>
                   </div>
                   <div className="flex justify-between gap-2">
                     <span className="font-semibold truncate">{c.b.title}</span>
-                    <span className="tabular-nums text-gray-400 text-xs shrink-0">{c.b.startTime} ({eventPriority(c.b)})</span>
+                    <span className="tabular-nums text-fg-muted text-xs shrink-0">{c.b.startTime} ({eventPriority(c.b)})</span>
                   </div>
                 </div>
-                <p className="text-[11px] text-gray-400 italic mt-2">{advice}</p>
+                <p className="text-[11px] text-fg-muted italic mt-2">{advice}</p>
 
                 {!proposeOpenFor && (
                   <div className="grid grid-cols-2 gap-2 mt-3">
                     <button
                       onClick={() => onAccept(c)}
-                      className="px-3 py-1.5 rounded-lg bg-emerald-600/80 hover:bg-emerald-500 text-white text-xs font-bold"
+                      className="px-3 py-1.5 rounded-lg bg-accent hover:bg-accent/90 text-accent-fg text-xs font-bold"
                     >
                       {t('calendar.conflictActionAccept')}
                     </button>
@@ -7541,7 +7553,7 @@ function ConflictModal({
                       <Button
                         size="sm"
                         onClick={() => onDecline(c, suggestedTarget)}
-                        className="bg-rose-600/80 hover:bg-rose-500 focus-visible:ring-rose-500 text-xs font-bold"
+                        className="bg-danger hover:bg-danger/90 focus-visible:ring-danger text-xs font-bold"
                       >
                         {t('calendar.conflictActionDecline')}
                       </Button>
@@ -7550,7 +7562,7 @@ function ConflictModal({
                       <Button
                         size="sm"
                         onClick={() => openPropose(c, suggestedTarget)}
-                        className="bg-blue-600/80 text-xs font-bold"
+                        className="bg-accent text-xs font-bold"
                       >
                         {t('calendar.conflictActionPropose')}
                       </Button>
@@ -7559,7 +7571,7 @@ function ConflictModal({
                       variant="secondary"
                       size="sm"
                       onClick={() => onIgnore(c)}
-                      className="bg-gray-700 hover:bg-gray-600 text-gray-200 text-xs font-bold"
+                      className="bg-surface-2 hover:bg-surface-2 text-fg-muted text-xs font-bold"
                     >
                       {t('calendar.conflictActionIgnore')}
                     </Button>
@@ -7567,8 +7579,8 @@ function ConflictModal({
                 )}
 
                 {proposeOpenFor && (
-                  <div className="mt-3 space-y-2 border-t border-gray-700 pt-3">
-                    <div className="text-[11px] text-gray-400">
+                  <div className="mt-3 space-y-2 border-t border-line pt-3">
+                    <div className="text-[11px] text-fg-muted">
                       {t('calendar.conflictProposeFor', { title: proposeOpenFor.title })}
                     </div>
                     <div className="grid grid-cols-3 gap-2">
@@ -7576,7 +7588,7 @@ function ConflictModal({
                         type="date"
                         value={propDate}
                         onChange={(e) => setPropDate(e.target.value)}
-                        className="px-2 py-1.5 rounded-lg bg-gray-800 border border-gray-700 text-white text-xs [color-scheme:dark]"
+                        className="px-2 py-1.5 rounded-lg bg-surface border border-line text-fg text-xs [color-scheme:dark]"
                       />
                       <input aria-label={t('calendar.time')}
                         type="text"
@@ -7589,7 +7601,7 @@ function ConflictModal({
                           const f = formatTimeInput(e.target.value);
                           if (f) setPropStart(f);
                         }}
-                        className="px-2 py-1.5 rounded-lg bg-gray-800 border border-gray-700 text-white text-xs tabular-nums"
+                        className="px-2 py-1.5 rounded-lg bg-surface border border-line text-fg text-xs tabular-nums"
                       />
                       <input aria-label={t('calendar.duration')}
                         type="number"
@@ -7598,14 +7610,14 @@ function ConflictModal({
                         step={5}
                         value={propDuration}
                         onChange={(e) => setPropDuration(Math.max(5, parseInt(e.target.value) || 60))}
-                        className="px-2 py-1.5 rounded-lg bg-gray-800 border border-gray-700 text-white text-xs tabular-nums"
+                        className="px-2 py-1.5 rounded-lg bg-surface border border-line text-fg text-xs tabular-nums"
                       />
                     </div>
                     <textarea aria-label={t('calendar.conflictProposeNote')}
                       value={propNote}
                       onChange={(e) => setPropNote(e.target.value)}
                       placeholder={t('calendar.conflictProposeNote')}
-                      className="w-full px-2 py-1.5 rounded-lg bg-gray-800 border border-gray-700 text-white text-xs resize-none"
+                      className="w-full px-2 py-1.5 rounded-lg bg-surface border border-line text-fg text-xs resize-none"
                       rows={2}
                     />
                     <div className="flex gap-2">
@@ -7616,7 +7628,7 @@ function ConflictModal({
                         variant="secondary"
                         size="sm"
                         onClick={() => setProposeFor(null)}
-                        className="bg-gray-700 hover:bg-gray-600 text-gray-200 text-xs font-bold"
+                        className="bg-surface-2 hover:bg-surface-2 text-fg-muted text-xs font-bold"
                       >
                         {t('common.cancel')}
                       </Button>
@@ -7678,49 +7690,49 @@ function ProposalFormModal({ defaultDate, defaultStartTime, outbox, onSubmit, on
     >
       <motion.div
         initial={{ y: 40, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 40, opacity: 0 }}
-        className="w-full sm:max-w-md bg-gray-900 border border-pink-500/30 rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden pb-[env(safe-area-inset-bottom)] sm:pb-0"
+        className="w-full sm:max-w-md bg-background border border-icon-pink/30 rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden pb-[env(safe-area-inset-bottom)] sm:pb-0"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-5 py-4 flex items-center justify-between bg-pink-500/10 border-b border-pink-500/30">
-          <h2 className="text-base font-bold text-pink-200">{t('calendar.proposal.title')}</h2>
-          <button onClick={onClose} aria-label={t('common.close')} className="text-pink-200/70 hover:text-white p-1 rounded-full">
+        <div className="px-5 py-4 flex items-center justify-between bg-icon-pink-soft border-b border-icon-pink/30">
+          <h2 className="text-base font-bold text-icon-pink">{t('calendar.proposal.title')}</h2>
+          <button onClick={onClose} aria-label={t('common.close')} className="text-icon-pink hover:text-fg p-1 rounded-full">
             <X size={18} aria-hidden="true" />
           </button>
         </div>
         <div className="px-5 py-4 space-y-3">
           <label className="block">
-            <span className="text-xs font-medium text-gray-300">{t('calendar.proposal.fieldTitle')}</span>
+            <span className="text-xs font-medium text-fg-muted">{t('calendar.proposal.fieldTitle')}</span>
             <input
               type="text"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder={t('calendar.proposal.placeholderTitle')}
-              className="mt-1 w-full px-3 py-2 rounded-lg bg-gray-800 border border-gray-700 text-white text-sm focus:border-pink-400 outline-none"
+              className="mt-1 w-full px-3 py-2 rounded-lg bg-surface border border-line text-fg text-sm focus:border-icon-pink outline-none"
             />
           </label>
           <div className="grid grid-cols-2 gap-3">
             <label className="block">
-              <span className="text-xs font-medium text-gray-300">{t('calendar.proposal.fieldDate')}</span>
+              <span className="text-xs font-medium text-fg-muted">{t('calendar.proposal.fieldDate')}</span>
               <input
                 type="date"
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
-                className="mt-1 w-full px-3 py-2 rounded-lg bg-gray-800 border border-gray-700 text-white text-sm focus:border-pink-400 outline-none [color-scheme:dark]"
+                className="mt-1 w-full px-3 py-2 rounded-lg bg-surface border border-line text-fg text-sm focus:border-icon-pink outline-none [color-scheme:dark]"
               />
             </label>
             <label className="block">
-              <span className="text-xs font-medium text-gray-300">{t('calendar.proposal.fieldStartTime')}</span>
+              <span className="text-xs font-medium text-fg-muted">{t('calendar.proposal.fieldStartTime')}</span>
               <input
                 type="time"
                 value={startTime}
                 onChange={(e) => setStartTime(e.target.value)}
                 onFocus={(e) => e.target.select()}
-                className="mt-1 w-full px-3 py-2 rounded-lg bg-gray-800 border border-gray-700 text-white text-sm focus:border-pink-400 outline-none [color-scheme:dark]"
+                className="mt-1 w-full px-3 py-2 rounded-lg bg-surface border border-line text-fg text-sm focus:border-icon-pink outline-none [color-scheme:dark]"
               />
             </label>
           </div>
           <div>
-            <span className="text-xs font-medium text-gray-300">{t('calendar.proposal.fieldDuration')}</span>
+            <span className="text-xs font-medium text-fg-muted">{t('calendar.proposal.fieldDuration')}</span>
             <div className="mt-1 grid grid-cols-4 gap-2">
               {(["30min", "1h", "2h", "allday"] as const).map((d) => (
                 <button
@@ -7729,8 +7741,8 @@ function ProposalFormModal({ defaultDate, defaultStartTime, outbox, onSubmit, on
                   onClick={() => setDuration(d)}
                   className={`px-2 py-2 rounded-lg text-xs font-medium transition-colors ${
                     duration === d
-                      ? "bg-pink-500 text-white"
-                      : "bg-gray-800 text-gray-300 hover:bg-gray-700"
+                      ? "bg-icon-pink-solid text-white"
+                      : "bg-surface text-fg-muted hover:bg-surface-2"
                   }`}
                 >
                   {t(`calendar.proposal.duration.${d}`)}
@@ -7739,26 +7751,26 @@ function ProposalFormModal({ defaultDate, defaultStartTime, outbox, onSubmit, on
             </div>
           </div>
           <label className="block">
-            <span className="text-xs font-medium text-gray-300">{t('calendar.proposal.fieldNote')}</span>
+            <span className="text-xs font-medium text-fg-muted">{t('calendar.proposal.fieldNote')}</span>
             <textarea
               value={note}
               onChange={(e) => setNote(e.target.value)}
               placeholder={t('calendar.proposal.placeholderNote')}
               rows={2}
-              className="mt-1 w-full px-3 py-2 rounded-lg bg-gray-800 border border-gray-700 text-white text-sm focus:border-pink-400 outline-none resize-none"
+              className="mt-1 w-full px-3 py-2 rounded-lg bg-surface border border-line text-fg text-sm focus:border-icon-pink outline-none resize-none"
             />
           </label>
           {recent.length > 0 && (
-            <div className="pt-2 border-t border-gray-800">
-              <div className="text-[11px] font-medium text-gray-400 mb-1.5">{t('calendar.proposal.recentLabel')}</div>
+            <div className="pt-2 border-t border-line">
+              <div className="text-[11px] font-medium text-fg-muted mb-1.5">{t('calendar.proposal.recentLabel')}</div>
               <div className="space-y-1">
                 {recent.map((entry) => (
-                  <div key={entry.proposalId} className="flex items-center gap-2 text-xs text-gray-300">
+                  <div key={entry.proposalId} className="flex items-center gap-2 text-xs text-fg-muted">
                     <span
                       className={`w-2 h-2 rounded-full shrink-0 ${
-                        entry.status === 'pending' ? 'bg-yellow-400'
-                        : entry.status === 'approved' ? 'bg-green-400'
-                        : 'bg-red-400'
+                        entry.status === 'pending' ? 'bg-warning'
+                        : entry.status === 'approved' ? 'bg-accent'
+                        : 'bg-danger'
                       }`}
                       title={t(`calendar.proposal.status.${entry.status}`)}
                     />
@@ -7771,14 +7783,14 @@ function ProposalFormModal({ defaultDate, defaultStartTime, outbox, onSubmit, on
             </div>
           )}
         </div>
-        <div className="px-5 py-3 bg-gray-950/50 border-t border-gray-800 flex gap-2 justify-end">
-          <button onClick={onClose} className="px-3 py-2 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-200 text-xs font-bold">
+        <div className="px-5 py-3 bg-background border-t border-line flex gap-2 justify-end">
+          <button onClick={onClose} className="px-3 py-2 rounded-lg bg-surface hover:bg-surface-2 text-fg-muted text-xs font-bold">
             {t('common.cancel')}
           </button>
           <button
             onClick={submit}
             disabled={!canSubmit}
-            className="px-4 py-2 rounded-lg bg-pink-500 hover:bg-pink-400 disabled:bg-pink-500/40 disabled:cursor-not-allowed text-white text-xs font-bold"
+            className="px-4 py-2 rounded-lg bg-icon-pink-solid hover:bg-icon-pink-solid disabled:bg-icon-pink-soft disabled:cursor-not-allowed text-white text-xs font-bold"
           >
             {t('calendar.proposal.send')}
           </button>
@@ -7808,57 +7820,57 @@ function ProposalsInboxModal({ inbox, onApprove, onDecline, onClose }: Proposals
     >
       <motion.div
         initial={{ y: 40, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 40, opacity: 0 }}
-        className="w-full sm:max-w-lg max-h-[90vh] flex flex-col bg-gray-900 border border-pink-500/30 rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden pb-[env(safe-area-inset-bottom)] sm:pb-0"
+        className="w-full sm:max-w-lg max-h-[90vh] flex flex-col bg-background border border-icon-pink/30 rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden pb-[env(safe-area-inset-bottom)] sm:pb-0"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-5 py-4 flex items-center justify-between bg-pink-500/10 border-b border-pink-500/30">
-          <h2 className="text-base font-bold text-pink-200">{t('calendar.proposal.inboxTitle')}</h2>
-          <button onClick={onClose} aria-label={t('common.close')} className="text-pink-200/70 hover:text-white p-1 rounded-full">
+        <div className="px-5 py-4 flex items-center justify-between bg-icon-pink-soft border-b border-icon-pink/30">
+          <h2 className="text-base font-bold text-icon-pink">{t('calendar.proposal.inboxTitle')}</h2>
+          <button onClick={onClose} aria-label={t('common.close')} className="text-icon-pink hover:text-fg p-1 rounded-full">
             <X size={18} aria-hidden="true" />
           </button>
         </div>
         <div className="px-5 py-4 space-y-3 overflow-y-auto">
           {inbox.length === 0 ? (
-            <p className="text-sm text-gray-400 text-center py-6">{t('calendar.proposal.inboxEmpty')}</p>
+            <p className="text-sm text-fg-muted text-center py-6">{t('calendar.proposal.inboxEmpty')}</p>
           ) : inbox.map((entry) => {
             const isDeclining = declineFor === entry.proposalId;
             return (
-              <div key={entry.proposalId} className="rounded-xl bg-gray-800 border border-gray-700 p-3 space-y-2">
+              <div key={entry.proposalId} className="rounded-xl bg-surface border border-line p-3 space-y-2">
                 <div className="flex items-baseline justify-between gap-3">
-                  <h3 className="text-sm font-bold text-white truncate">{entry.title}</h3>
-                  <span className="text-[11px] text-gray-400 shrink-0">{entry.date} {entry.startTime}</span>
+                  <h3 className="text-sm font-bold text-fg truncate">{entry.title}</h3>
+                  <span className="text-[11px] text-fg-muted shrink-0">{entry.date} {entry.startTime}</span>
                 </div>
-                <div className="text-xs text-gray-400">
+                <div className="text-xs text-fg-muted">
                   {t('calendar.proposal.fromChild', { name: entry.childName ?? entry.childDeviceId })}
                 </div>
                 {entry.note && (
-                  <p className="text-xs text-gray-300 bg-gray-900/50 rounded-lg p-2 border border-gray-700">{entry.note}</p>
+                  <p className="text-xs text-fg-muted bg-background rounded-lg p-2 border border-line">{entry.note}</p>
                 )}
                 {!isDeclining ? (
                   <div className="flex gap-2 pt-1">
                     <button
                       onClick={() => onApprove(entry)}
-                      className="flex-1 px-3 py-1.5 rounded-lg bg-green-600 hover:bg-green-500 text-white text-xs font-bold flex items-center justify-center gap-1.5"
+                      className="flex-1 px-3 py-1.5 rounded-lg bg-accent hover:bg-accent text-accent-fg text-xs font-bold flex items-center justify-center gap-1.5"
                     >
                       <Check size={14} />
                       {t('calendar.proposal.approve')}
                     </button>
                     <button
                       onClick={() => { setDeclineFor(entry.proposalId); setDeclineNote(""); }}
-                      className="flex-1 px-3 py-1.5 rounded-lg bg-gray-700 hover:bg-gray-600 text-gray-200 text-xs font-bold flex items-center justify-center gap-1.5"
+                      className="flex-1 px-3 py-1.5 rounded-lg bg-surface-2 hover:bg-surface-2 text-fg-muted text-xs font-bold flex items-center justify-center gap-1.5"
                     >
                       <XCircle size={14} />
                       {t('calendar.proposal.decline')}
                     </button>
                   </div>
                 ) : (
-                  <div className="space-y-2 pt-1 border-t border-gray-700">
+                  <div className="space-y-2 pt-1 border-t border-line">
                     <textarea aria-label={t('calendar.proposal.declinePlaceholder')}
                       value={declineNote}
                       onChange={(e) => setDeclineNote(e.target.value)}
                       placeholder={t('calendar.proposal.declinePlaceholder')}
                       rows={2}
-                      className="w-full px-2 py-1.5 rounded-lg bg-gray-900 border border-gray-700 text-white text-xs resize-none focus:border-pink-400 outline-none"
+                      className="w-full px-2 py-1.5 rounded-lg bg-background border border-line text-fg text-xs resize-none focus:border-icon-pink outline-none"
                     />
                     <div className="flex gap-2">
                       <Button
@@ -7873,7 +7885,7 @@ function ProposalsInboxModal({ inbox, onApprove, onDecline, onClose }: Proposals
                         variant="secondary"
                         size="sm"
                         onClick={() => setDeclineFor(null)}
-                        className="bg-gray-700 hover:bg-gray-600 text-gray-200 text-xs font-bold"
+                        className="bg-surface-2 hover:bg-surface-2 text-fg-muted text-xs font-bold"
                       >
                         {t('common.cancel')}
                       </Button>
