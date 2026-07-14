@@ -57,31 +57,31 @@ export function AppSecurityStatusBlock() {
 
   return (
     <div
-      className="bg-gray-800/50 border border-gray-700/50 rounded-xl p-4 space-y-3"
+      className="bg-surface border border-line rounded-xl p-4 space-y-3"
       aria-label={t("spaces.officialStatusAria")}
     >
       <div className="flex items-center gap-2 mb-1">
-        <ShieldCheck size={14} className="text-blue-400" aria-hidden="true" />
+        <ShieldCheck size={14} className="text-accent" aria-hidden="true" />
         <h4 className="text-sm font-bold">{t("spaces.officialStatusHeading")}</h4>
       </div>
 
       <div className="grid grid-cols-1 gap-2">
         <StatusRow
-          icon={<Globe size={12} className="text-blue-300" aria-hidden="true" />}
+          icon={<Globe size={12} className="text-accent" aria-hidden="true" />}
           label={t("spaces.officialStatusChannel")}
           value={channelLabel}
         />
         <StatusRow
-          icon={<RefreshCw size={12} className="text-blue-300" aria-hidden="true" />}
+          icon={<RefreshCw size={12} className="text-accent" aria-hidden="true" />}
           label={t("spaces.officialStatusVersion")}
           value={`${localCommitShort} · ${__BUILD_DATE__}`}
         />
         <StatusRow
           icon={
             bundleStatus === "verified" ? (
-              <CheckCircle2 size={12} className="text-emerald-400" aria-hidden="true" />
+              <CheckCircle2 size={12} className="text-accent" aria-hidden="true" />
             ) : (
-              <ShieldAlert size={12} className="text-amber-400" aria-hidden="true" />
+              <ShieldAlert size={12} className="text-warning" aria-hidden="true" />
             )
           }
           label={t("spaces.officialStatusBundle")}
@@ -96,7 +96,7 @@ export function AppSecurityStatusBlock() {
         />
         {lastSync && (
           <StatusRow
-            icon={<RefreshCw size={12} className="text-blue-300" aria-hidden="true" />}
+            icon={<RefreshCw size={12} className="text-accent" aria-hidden="true" />}
             label={t("spaces.officialStatusLastSync")}
             value={lastSync}
           />
@@ -104,7 +104,7 @@ export function AppSecurityStatusBlock() {
 
         {bundleStatus === "unknown" && (
           <div
-            className="bg-amber-500/10 border border-amber-500/30 rounded-lg px-3 py-2 mt-2 text-[11px] text-amber-200 leading-relaxed"
+            className="bg-warning-soft border border-warning/30 rounded-lg px-3 py-2 mt-2 text-[11px] text-warning leading-relaxed"
             role="status"
           >
             {t("spaces.officialStatusUnsigned", { domain: "app.aregoland.eu" })}
@@ -113,18 +113,18 @@ export function AppSecurityStatusBlock() {
 
         {shellInfo && (
           <>
-            <div className="border-t border-gray-700/50 my-1" />
+            <div className="border-t border-line my-1" />
             <div className="flex items-center gap-2 mt-1">
-              <Smartphone size={12} className="text-purple-300" aria-hidden="true" />
-              <span className="text-[11px] text-gray-400 uppercase tracking-wider">{t("spaces.officialStatusNativeProtection")}</span>
+              <Smartphone size={12} className="text-icon-violet" aria-hidden="true" />
+              <span className="text-[11px] text-fg-muted uppercase tracking-wider">{t("spaces.officialStatusNativeProtection")}</span>
             </div>
 
             <StatusRow
               icon={
                 shellInfo.rootDetected ? (
-                  <ShieldAlert size={12} className="text-red-400" aria-hidden="true" />
+                  <ShieldAlert size={12} className="text-danger" aria-hidden="true" />
                 ) : (
-                  <CheckCircle2 size={12} className="text-emerald-400" aria-hidden="true" />
+                  <CheckCircle2 size={12} className="text-accent" aria-hidden="true" />
                 )
               }
               label={t("spaces.officialStatusRoot")}
@@ -134,9 +134,9 @@ export function AppSecurityStatusBlock() {
             <StatusRow
               icon={
                 shellInfo.certPinning ? (
-                  <CheckCircle2 size={12} className="text-emerald-400" aria-hidden="true" />
+                  <CheckCircle2 size={12} className="text-accent" aria-hidden="true" />
                 ) : (
-                  <ShieldAlert size={12} className="text-amber-400" aria-hidden="true" />
+                  <ShieldAlert size={12} className="text-warning" aria-hidden="true" />
                 )
               }
               label={t("spaces.officialStatusCertPinning")}
@@ -146,9 +146,9 @@ export function AppSecurityStatusBlock() {
             <StatusRow
               icon={
                 shellInfo.playIntegrityAvailable ? (
-                  <CheckCircle2 size={12} className="text-emerald-400" aria-hidden="true" />
+                  <CheckCircle2 size={12} className="text-accent" aria-hidden="true" />
                 ) : (
-                  <ShieldAlert size={12} className="text-amber-400" aria-hidden="true" />
+                  <ShieldAlert size={12} className="text-warning" aria-hidden="true" />
                 )
               }
               label={t("spaces.officialStatusPlayIntegrity")}
@@ -158,9 +158,9 @@ export function AppSecurityStatusBlock() {
             <StatusRow
               icon={
                 shellInfo.hardwareKeystore ? (
-                  <CheckCircle2 size={12} className="text-emerald-400" aria-hidden="true" />
+                  <CheckCircle2 size={12} className="text-accent" aria-hidden="true" />
                 ) : (
-                  <ShieldAlert size={12} className="text-amber-400" aria-hidden="true" />
+                  <ShieldAlert size={12} className="text-warning" aria-hidden="true" />
                 )
               }
               label={t("spaces.officialStatusHardwareKey")}
@@ -189,10 +189,10 @@ interface StatusRowProps {
 
 function StatusRow({ icon, label, value, valueTone = "neutral" }: StatusRowProps) {
   const tone =
-    valueTone === "ok" ? "text-emerald-300" : valueTone === "warn" ? "text-amber-300" : "text-gray-200";
+    valueTone === "ok" ? "text-accent" : valueTone === "warn" ? "text-warning" : "text-fg-muted";
   return (
     <div className="flex items-center justify-between gap-3 text-xs">
-      <span className="flex items-center gap-2 text-gray-400 shrink-0">
+      <span className="flex items-center gap-2 text-fg-muted shrink-0">
         {icon}
         {label}
       </span>

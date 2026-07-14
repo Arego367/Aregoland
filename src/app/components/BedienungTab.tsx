@@ -20,61 +20,61 @@ interface BedienungTabProps {
 
 const markdownComponents = {
   h1: (props: ComponentPropsWithoutRef<"h1">) => (
-    <h1 className="text-2xl font-bold text-white mt-6 mb-4 first:mt-0" {...props} />
+    <h1 className="text-2xl font-bold text-fg mt-6 mb-4 first:mt-0" {...props} />
   ),
   h2: (props: ComponentPropsWithoutRef<"h2">) => (
-    <h2 className="text-xl font-semibold text-white mt-6 mb-3" {...props} />
+    <h2 className="text-xl font-semibold text-fg mt-6 mb-3" {...props} />
   ),
   h3: (props: ComponentPropsWithoutRef<"h3">) => (
-    <h3 className="text-lg font-semibold text-white mt-5 mb-2" {...props} />
+    <h3 className="text-lg font-semibold text-fg mt-5 mb-2" {...props} />
   ),
   h4: (props: ComponentPropsWithoutRef<"h4">) => (
-    <h4 className="text-base font-semibold text-white mt-4 mb-2" {...props} />
+    <h4 className="text-base font-semibold text-fg mt-4 mb-2" {...props} />
   ),
   p: (props: ComponentPropsWithoutRef<"p">) => (
-    <p className="text-sm text-gray-300 leading-relaxed my-3" {...props} />
+    <p className="text-sm text-fg-muted leading-relaxed my-3" {...props} />
   ),
   ul: (props: ComponentPropsWithoutRef<"ul">) => (
-    <ul className="list-disc list-outside ps-5 my-3 space-y-1.5 text-sm text-gray-300" {...props} />
+    <ul className="list-disc list-outside ps-5 my-3 space-y-1.5 text-sm text-fg-muted" {...props} />
   ),
   ol: (props: ComponentPropsWithoutRef<"ol">) => (
-    <ol className="list-decimal list-outside ps-5 my-3 space-y-1.5 text-sm text-gray-300" {...props} />
+    <ol className="list-decimal list-outside ps-5 my-3 space-y-1.5 text-sm text-fg-muted" {...props} />
   ),
   li: (props: ComponentPropsWithoutRef<"li">) => (
     <li className="leading-relaxed" {...props} />
   ),
   a: (props: ComponentPropsWithoutRef<"a">) => (
-    <a className="text-blue-400 hover:underline" target="_blank" rel="noreferrer" {...props} />
+    <a className="text-accent hover:underline" target="_blank" rel="noreferrer" {...props} />
   ),
   strong: (props: ComponentPropsWithoutRef<"strong">) => (
-    <strong className="text-white font-semibold" {...props} />
+    <strong className="text-fg font-semibold" {...props} />
   ),
   em: (props: ComponentPropsWithoutRef<"em">) => (
-    <em className="italic text-gray-200" {...props} />
+    <em className="italic text-fg-muted" {...props} />
   ),
   code: (props: ComponentPropsWithoutRef<"code">) => (
-    <code className="bg-gray-800 text-emerald-300 px-1.5 py-0.5 rounded text-[0.85em]" {...props} />
+    <code className="bg-surface text-accent px-1.5 py-0.5 rounded text-[0.85em]" {...props} />
   ),
   pre: (props: ComponentPropsWithoutRef<"pre">) => (
-    <pre className="bg-gray-800 text-gray-200 p-3 rounded-lg overflow-x-auto text-xs my-3" {...props} />
+    <pre className="bg-surface text-fg-muted p-3 rounded-lg overflow-x-auto text-xs my-3" {...props} />
   ),
   blockquote: (props: ComponentPropsWithoutRef<"blockquote">) => (
-    <blockquote className="border-s-4 border-gray-600 ps-4 my-3 text-gray-400 italic" {...props} />
+    <blockquote className="border-s-4 border-line ps-4 my-3 text-fg-muted italic" {...props} />
   ),
-  hr: () => <hr className="border-gray-700 my-6" />,
+  hr: () => <hr className="border-line my-6" />,
   table: (props: ComponentPropsWithoutRef<"table">) => (
     <div className="overflow-x-auto my-3">
-      <table className="w-full text-sm border border-gray-700 rounded-lg overflow-hidden" {...props} />
+      <table className="w-full text-sm border border-line rounded-lg overflow-hidden" {...props} />
     </div>
   ),
   thead: (props: ComponentPropsWithoutRef<"thead">) => (
-    <thead className="bg-gray-800" {...props} />
+    <thead className="bg-surface" {...props} />
   ),
   th: (props: ComponentPropsWithoutRef<"th">) => (
-    <th className="text-start p-2 border-b border-gray-700 font-semibold text-white" {...props} />
+    <th className="text-start p-2 border-b border-line font-semibold text-fg" {...props} />
   ),
   td: (props: ComponentPropsWithoutRef<"td">) => (
-    <td className="p-2 border-b border-gray-700/60 text-gray-300 align-top" {...props} />
+    <td className="p-2 border-b border-line text-fg-muted align-top" {...props} />
   ),
 };
 
@@ -118,7 +118,7 @@ export default function BedienungTab({ onBack, initialFile, onInitialFileConsume
 
   if (active) {
     return (
-      <div className="flex flex-col h-full w-full bg-gray-900 text-white font-sans">
+      <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
         <AppHeader
           title={active.title}
           onBack={() => setActiveFile(null)}
@@ -140,7 +140,7 @@ export default function BedienungTab({ onBack, initialFile, onInitialFileConsume
   }
 
   return (
-    <div className="flex flex-col h-full w-full bg-gray-900 text-white font-sans">
+    <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
       <AppHeader
         title={t("help.usage")}
         onBack={onBack}
@@ -153,33 +153,33 @@ export default function BedienungTab({ onBack, initialFile, onInitialFileConsume
       <div className="flex-1 overflow-y-auto">
         <div className="p-4 max-w-lg mx-auto space-y-4">
           <div className="relative">
-            <Search size={18} aria-hidden="true" className="absolute start-3 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none" />
+            <Search size={18} aria-hidden="true" className="absolute start-3 top-1/2 -translate-y-1/2 text-fg-muted pointer-events-none" />
             <input aria-label={t("help.bedienung.searchPlaceholder")}
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={t("help.bedienung.searchPlaceholder")}
-              className="w-full bg-gray-800/60 border border-gray-700/50 rounded-xl ps-10 pe-4 py-3 text-sm text-white placeholder:text-gray-500 focus:outline-none focus:border-emerald-500/60 focus:bg-gray-800"
+              className="w-full bg-surface border border-line rounded-xl ps-10 pe-4 py-3 text-sm text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent focus:bg-surface"
             />
           </div>
 
           {filtered.length === 0 ? (
-            <p className="text-sm text-gray-500 text-center py-8">{t("help.bedienung.noResults")}</p>
+            <p className="text-sm text-fg-muted text-center py-8">{t("help.bedienung.noResults")}</p>
           ) : (
             <SettingsCard padding="none">
               {filtered.map((entry) => (
                 <button
                   key={entry.file}
                   onClick={() => setActiveFile(entry.file)}
-                  className="w-full flex items-center justify-between gap-3 p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0 text-start"
+                  className="w-full flex items-center justify-between gap-3 p-4 hover:bg-surface transition-colors border-b border-line last:border-0 text-start"
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className="bg-emerald-500/20 p-2 rounded-lg text-emerald-400 shrink-0">
+                    <div className="bg-accent-soft p-2 rounded-lg text-accent shrink-0">
                       <BookOpen size={18} aria-hidden="true" />
                     </div>
                     <span className="font-medium truncate">{entry.title}</span>
                   </div>
-                  <ChevronRight size={20} className="text-gray-500 shrink-0 rtl-mirror" aria-hidden="true" />
+                  <ChevronRight size={20} className="text-fg-muted shrink-0 rtl-mirror" aria-hidden="true" />
                 </button>
               ))}
             </SettingsCard>

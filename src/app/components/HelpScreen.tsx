@@ -129,7 +129,7 @@ export default function HelpScreen({ onBack, identity, initialBedienungFile, onI
   }
 
   return (
-    <div className="flex flex-col h-full w-full bg-gray-900 text-white font-sans">
+    <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
       <AppHeader
         title={t("help.title")}
         onBack={onBack}
@@ -147,15 +147,15 @@ export default function HelpScreen({ onBack, identity, initialBedienungFile, onI
                 setSupportInitialIssue(null);
                 setActive("support");
               }}
-              className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
+              className="w-full flex items-center justify-between p-4 hover:bg-surface transition-colors border-b border-line last:border-0"
             >
               <div className="flex items-center gap-3">
-                <div className="bg-blue-500/20 p-2 rounded-lg text-blue-400">
+                <div className="bg-accent-soft p-2 rounded-lg text-accent">
                   <MessageCircle size={20} aria-hidden="true" />
                 </div>
                 <span className="font-medium">{t("help.supportChat")}</span>
               </div>
-              <ChevronRight size={20} className="text-gray-500 rtl-mirror" aria-hidden="true" />
+              <ChevronRight size={20} className="text-fg-muted rtl-mirror" aria-hidden="true" />
             </button>
 
             {/* 570b: Meine Anliegen — Liste der eigenen Support-Fäden, direkt nach dem
@@ -163,23 +163,23 @@ export default function HelpScreen({ onBack, identity, initialBedienungFile, onI
                 (kein Server-Verzeichnis, Anonymität). Antippen öffnet den Faden. */}
             <button
               onClick={() => setActive("tickets")}
-              className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
+              className="w-full flex items-center justify-between p-4 hover:bg-surface transition-colors border-b border-line last:border-0"
             >
               <div className="flex items-center gap-3">
-                <div className="bg-indigo-500/20 p-2 rounded-lg text-indigo-400">
+                <div className="bg-icon-indigo-soft p-2 rounded-lg text-icon-indigo">
                   <Inbox size={20} aria-hidden="true" />
                 </div>
                 <span className="font-medium">{t("help.myTickets")}</span>
                 {supportUnread && (
                   <span
                     // EAA: als Bild mit Namen für Screenreader.
-                    className="w-2.5 h-2.5 rounded-full bg-red-500 shrink-0"
+                    className="w-2.5 h-2.5 rounded-full bg-danger shrink-0"
                     role="img"
                     aria-label={t("help.supportUnreadBadge")}
                   />
                 )}
               </div>
-              <ChevronRight size={20} className="text-gray-500 rtl-mirror" aria-hidden="true" />
+              <ChevronRight size={20} className="text-fg-muted rtl-mirror" aria-hidden="true" />
             </button>
 
             {/* 564b: Diagnose — geräte-lokale Sonden zum Teilen, wenn etwas hängt.
@@ -187,54 +187,54 @@ export default function HelpScreen({ onBack, identity, initialBedienungFile, onI
                 gleich den Mitschnitt zum Mitschicken. */}
             <button
               onClick={() => setActive("diagnostics")}
-              className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
+              className="w-full flex items-center justify-between p-4 hover:bg-surface transition-colors border-b border-line last:border-0"
             >
               <div className="flex items-center gap-3">
-                <div className="bg-amber-500/20 p-2 rounded-lg text-amber-400">
+                <div className="bg-warning-soft p-2 rounded-lg text-warning">
                   <Activity size={20} aria-hidden="true" />
                 </div>
                 <span className="font-medium">{t("help.diagnostics")}</span>
               </div>
-              <ChevronRight size={20} className="text-gray-500 rtl-mirror" aria-hidden="true" />
+              <ChevronRight size={20} className="text-fg-muted rtl-mirror" aria-hidden="true" />
             </button>
 
             <button
               onClick={() => setActive("usage")}
-              className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
+              className="w-full flex items-center justify-between p-4 hover:bg-surface transition-colors border-b border-line last:border-0"
             >
               <div className="flex items-center gap-3">
-                <div className="bg-emerald-500/20 p-2 rounded-lg text-emerald-400">
+                <div className="bg-accent-soft p-2 rounded-lg text-accent">
                   <BookOpen size={20} aria-hidden="true" />
                 </div>
                 <span className="font-medium">{t("help.usage")}</span>
               </div>
-              <ChevronRight size={20} className="text-gray-500 rtl-mirror" aria-hidden="true" />
+              <ChevronRight size={20} className="text-fg-muted rtl-mirror" aria-hidden="true" />
             </button>
 
             <button
               onClick={() => setActive("securityFaq")}
-              className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
+              className="w-full flex items-center justify-between p-4 hover:bg-surface transition-colors border-b border-line last:border-0"
             >
               <div className="flex items-center gap-3">
-                <div className="bg-yellow-500/20 p-2 rounded-lg text-yellow-400">
+                <div className="bg-warning-soft p-2 rounded-lg text-warning">
                   <Shield size={20} aria-hidden="true" />
                 </div>
                 <span className="font-medium">{t("help.securityFaq")}</span>
               </div>
-              <ChevronRight size={20} className="text-gray-500 rtl-mirror" aria-hidden="true" />
+              <ChevronRight size={20} className="text-fg-muted rtl-mirror" aria-hidden="true" />
             </button>
 
             <button
               onClick={() => setActive("emergency")}
-              className="w-full flex items-center justify-between p-4 hover:bg-gray-800 transition-colors border-b border-gray-700/50 last:border-0"
+              className="w-full flex items-center justify-between p-4 hover:bg-surface transition-colors border-b border-line last:border-0"
             >
               <div className="flex items-center gap-3">
-                <div className="bg-red-500/20 p-2 rounded-lg text-red-400">
+                <div className="bg-danger-soft p-2 rounded-lg text-danger">
                   <Phone size={20} aria-hidden="true" />
                 </div>
                 <span className="font-medium">{t("help.emergency")}</span>
               </div>
-              <ChevronRight size={20} className="text-gray-500 rtl-mirror" aria-hidden="true" />
+              <ChevronRight size={20} className="text-fg-muted rtl-mirror" aria-hidden="true" />
             </button>
           </SettingsCard>
         </div>
@@ -245,8 +245,8 @@ export default function HelpScreen({ onBack, identity, initialBedienungFile, onI
 
 function TabLoading() {
   return (
-    <div className="flex flex-col h-full w-full bg-gray-900 text-white items-center justify-center">
-      <div className="h-6 w-6 rounded-full border-2 border-gray-700 border-t-emerald-400 animate-spin" />
+    <div className="flex flex-col h-full w-full bg-background text-fg items-center justify-center">
+      <div className="h-6 w-6 rounded-full border-2 border-line border-t-emerald-400 animate-spin" />
     </div>
   );
 }

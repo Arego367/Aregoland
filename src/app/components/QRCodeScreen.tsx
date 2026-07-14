@@ -549,7 +549,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
   };
 
   return (
-    <div className="flex flex-col h-full w-full bg-gray-900 text-white font-sans">
+    <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
       <AppHeader
         title={t('qrScreen.title')}
         onBack={() => { stopScanner(); onBack(); }}
@@ -569,7 +569,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
             { value: "display", label: t('qrScreen.myCode') },
             { value: "scan", label: t('qrScreen.scan') },
           ]}
-          className="bg-gray-800"
+          className="bg-surface"
         />
       </div>
 
@@ -577,12 +577,12 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
 
         {/* ── DISPLAY MODE — bei FSK < 12 gesperrt (328c) ── */}
         {mode === "display" && myCodeBlocked && (
-          <div className="w-full max-w-sm mx-auto mt-6 bg-pink-500/10 border border-pink-500/30 rounded-2xl p-6 text-center space-y-3">
-            <div className="w-14 h-14 rounded-full bg-pink-500/20 flex items-center justify-center mx-auto">
-              <ShieldCheck size={28} className="text-pink-400" aria-hidden="true" />
+          <div className="w-full max-w-sm mx-auto mt-6 bg-icon-pink-soft border border-icon-pink/30 rounded-2xl p-6 text-center space-y-3">
+            <div className="w-14 h-14 rounded-full bg-icon-pink-soft flex items-center justify-center mx-auto">
+              <ShieldCheck size={28} className="text-icon-pink" aria-hidden="true" />
             </div>
-            <h3 className="text-base font-bold text-pink-200">{t('qrScreen.myCodeFskTitle')}</h3>
-            <p className="text-sm text-pink-200/80 leading-relaxed">{t('qrScreen.myCodeFskBlocked')}</p>
+            <h3 className="text-base font-bold text-icon-pink">{t('qrScreen.myCodeFskTitle')}</h3>
+            <p className="text-sm text-icon-pink leading-relaxed">{t('qrScreen.myCodeFskBlocked')}</p>
           </div>
         )}
 
@@ -610,10 +610,10 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                     sr-only Status-Region darunter einmalig an. */}
                 <div role="timer" className={`flex items-center gap-2 px-4 py-1.5 rounded-full text-sm font-mono font-medium mb-6 transition-colors ${
                   shortCodeExpired
-                    ? "bg-red-500/10 text-red-400 border border-red-500/20"
+                    ? "bg-danger-soft text-danger border border-danger/30"
                     : shortCodeMs < 60_000
-                      ? "bg-orange-500/10 text-orange-400 border border-orange-500/20 animate-pulse"
-                      : "bg-blue-500/10 text-blue-400 border border-blue-500/20"
+                      ? "bg-warning-soft text-warning border border-warning/30 animate-pulse"
+                      : "bg-accent-soft text-accent border border-accent/30"
                 }`}>
                   <Clock size={14} aria-hidden="true" />
                   {shortCodeExpired ? t('qrScreen.expired') : t('qrScreen.validFor', { time: formatTime(Math.ceil(shortCodeMs / 1000)) })}
@@ -628,11 +628,11 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                     ein. Gemeinsamer Baustein (582c, QrCodeTile). */}
                 <div className="relative group">
                   {shortCodeLoading ? (
-                    <div className="bg-white p-6 rounded-3xl shadow-2xl mb-6 w-full max-w-[280px] aspect-square flex items-center justify-center">
-                      <Loader2 size={32} className="text-gray-400 animate-spin" aria-hidden="true" />
+                    <div /* rollen-umbau: nicht anfassen — QR braucht weissen Grund (0.1.19) */ className="bg-white p-6 rounded-3xl shadow-2xl mb-6 w-full max-w-[280px] aspect-square flex items-center justify-center">
+                      <Loader2 size={32} className="text-fg-muted animate-spin" aria-hidden="true" />
                     </div>
                   ) : shortCodeError ? (
-                    <div className="bg-white p-6 rounded-3xl shadow-2xl mb-6 w-full max-w-[280px] aspect-square flex items-center justify-center text-red-500 text-sm text-center px-4" role="alert">
+                    <div /* rollen-umbau: nicht anfassen — QR braucht weissen Grund (0.1.19) */ className="bg-white p-6 rounded-3xl shadow-2xl mb-6 w-full max-w-[280px] aspect-square flex items-center justify-center text-danger text-sm text-center px-4" role="alert">
                       {shortCodeError}
                     </div>
                   ) : shortCode ? (
@@ -650,13 +650,13 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                     // kippen. Darum auch die Schrift theme-unabhängig dunkel: eine
                     // Text-Rolle wäre im Dunkel-Modus hell und damit auf Weiss
                     // unlesbar (text-gray-400 lag hier bei 2,6:1).
-                    <div className="bg-white p-6 rounded-3xl shadow-2xl mb-6 w-full max-w-[280px] aspect-square flex items-center justify-center text-gray-700">...</div>
+                    <div /* rollen-umbau: nicht anfassen — QR braucht weissen Grund (0.1.19) */ className="bg-white p-6 rounded-3xl shadow-2xl mb-6 w-full max-w-[280px] aspect-square flex items-center justify-center text-fg-muted">...</div>
                   )}
 
                   {shortCodeExpired && (
                     <div className="absolute inset-0 flex flex-col items-center justify-center z-10">
-                      <div className="bg-gray-900/90 backdrop-blur-sm p-4 rounded-2xl border border-gray-700 shadow-xl flex flex-col items-center gap-3">
-                        <span className="text-gray-300 font-medium">{t('qrScreen.codeExpired')}</span>
+                      <div className="bg-background backdrop-blur-sm p-4 rounded-2xl border border-line shadow-xl flex flex-col items-center gap-3">
+                        <span className="text-fg-muted font-medium">{t('qrScreen.codeExpired')}</span>
                         <Button onClick={regenerate} size="sm" className="font-bold">
                           <RotateCcw size={16} aria-hidden="true" />
                           {t('qrScreen.recreate')}
@@ -667,12 +667,12 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                 </div>
 
                 {/* Name + ID */}
-                <h2 className="text-2xl font-bold mb-1 text-center text-white">{displayName}</h2>
-                <p className="text-blue-400 font-mono tracking-widest text-lg mb-6 bg-blue-500/10 px-3 py-1 rounded-lg border border-blue-500/20">
+                <h2 className="text-2xl font-bold mb-1 text-center text-fg">{displayName}</h2>
+                <p className="text-accent font-mono tracking-widest text-lg mb-6 bg-accent-soft px-3 py-1 rounded-lg border border-accent/30">
                   {displayId || t('profile.idPending')}
                 </p>
 
-                <p className="text-gray-400 text-center text-sm leading-relaxed mb-6 px-2">
+                <p className="text-fg-muted text-center text-sm leading-relaxed mb-6 px-2">
                   {t('qrScreen.scanHint')} <br />
                   <span className="text-xs opacity-60">{t('qrScreen.autoRenew')}</span>
                 </p>
@@ -682,7 +682,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                   <Button
                     onClick={handleShare}
                     disabled={shortCodeExpired}
-                    className="flex-1 py-3.5 shadow-lg shadow-blue-600/20 active:scale-95"
+                    className="flex-1 py-3.5 shadow-lg shadow-accent/20 active:scale-95"
                   >
                     <Share2 size={20} aria-hidden="true" />
                     {t('common.share')}
@@ -691,7 +691,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                     variant="secondary"
                     onClick={handleDownload}
                     disabled={shortCodeExpired}
-                    className="py-3.5 border border-gray-700 active:scale-95"
+                    className="py-3.5 border border-line active:scale-95"
                     title={t('qrScreen.saveAsImage')}
                     aria-label={t('qrScreen.saveAsImage')}
                   >
@@ -713,7 +713,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
               <div className="p-4 space-y-4">
                 {/* Timer (Kurzcode) */}
                 <div role="timer" className={`flex items-center justify-center gap-1.5 text-xs font-medium ${
-                  shortCodeExpired ? "text-red-400" : shortCodeMs < 60_000 ? "text-orange-400" : "text-gray-300"
+                  shortCodeExpired ? "text-danger" : shortCodeMs < 60_000 ? "text-warning" : "text-fg-muted"
                 }`}>
                   <Clock size={12} aria-hidden="true" />
                   <span>{shortCodeExpired ? t('addContact.expired') : t('qrScreen.validFor', { time: formatTime(Math.ceil(shortCodeMs / 1000)) })}</span>
@@ -725,13 +725,13 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                 {/* Kurzcode */}
                 {shortCodeLoading ? (
                   <div className="flex justify-center py-3">
-                    <Loader2 size={22} className="text-blue-400 animate-spin" aria-hidden="true" />
+                    <Loader2 size={22} className="text-accent animate-spin" aria-hidden="true" />
                   </div>
                 ) : shortCodeError ? (
-                  <p className="text-sm text-red-400 text-center" role="alert">{shortCodeError}</p>
+                  <p className="text-sm text-danger text-center" role="alert">{shortCodeError}</p>
                 ) : shortCode ? (
-                  <div className={`flex items-center justify-between bg-gray-900/60 rounded-xl px-4 py-3 ${shortCodeExpired ? "opacity-40" : ""}`}>
-                    <span className="text-2xl font-mono font-bold tracking-[0.3em] text-blue-300" aria-label={shortCode.split("").join(" ")}>
+                  <div className={`flex items-center justify-between bg-background rounded-xl px-4 py-3 ${shortCodeExpired ? "opacity-40" : ""}`}>
+                    <span className="text-2xl font-mono font-bold tracking-[0.3em] text-accent" aria-label={shortCode.split("").join(" ")}>
                       {shortCode}
                     </span>
                     <Button
@@ -742,22 +742,22 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                         setTimeout(() => setShortCodeCopied(false), 2000);
                       }}
                       disabled={shortCodeExpired}
-                      className="w-11 h-11 rounded-lg text-gray-400 hover:bg-gray-700 px-0"
+                      className="w-11 h-11 rounded-lg text-fg-muted hover:bg-surface-2 px-0"
                       aria-label={t('common.copy')}
                     >
-                      {shortCodeCopied ? <Check size={16} className="text-green-400" aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
+                      {shortCodeCopied ? <Check size={16} className="text-accent" aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
                     </Button>
                   </div>
                 ) : null}
 
-                <p className="text-xs text-gray-400 text-center">{t('addContact.singleUse')}</p>
+                <p className="text-xs text-fg-muted text-center">{t('addContact.singleUse')}</p>
 
                 <Button
                   variant="ghost"
                   onClick={generateShortCode}
                   disabled={shortCodeLoading}
                   block
-                  className="text-gray-400 hover:bg-gray-800 rounded-xl font-normal"
+                  className="text-fg-muted hover:bg-surface rounded-xl font-normal"
                 >
                   <RefreshCw size={14} aria-hidden="true" />
                   {t('addContact.generateNewCodes')}
@@ -780,10 +780,10 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                 <div
                   id="qr-scan-region"
                   ref={scanContainerRef}
-                  className="w-full max-w-[320px] aspect-square rounded-3xl overflow-hidden border border-gray-700 mt-4 bg-black"
+                  className="w-full max-w-[320px] aspect-square rounded-3xl overflow-hidden border border-line mt-4 bg-black"
                 />
                 {scanError && (
-                  <p className="text-red-400 text-sm mt-4 text-center" role="alert">{scanError}</p>
+                  <p className="text-danger text-sm mt-4 text-center" role="alert">{scanError}</p>
                 )}
                 {!scanning && !scanError && (
                   <Button onClick={startScanner} size="lg" className="mt-4">
@@ -791,7 +791,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                     {t('qrScreen.startCamera')}
                   </Button>
                 )}
-                <p className="text-gray-400 text-center text-sm mt-6 max-w-xs">
+                <p className="text-fg-muted text-center text-sm mt-6 max-w-xs">
                   {t('qrScreen.pointCamera')}
                 </p>
               </>
@@ -809,16 +809,16 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                   {scanResult.type === "device" && deviceCoupleState !== "sent" && deviceCoupleState !== "unconfirmed" && (
                     <SettingsCard padding="lg" className="space-y-4">
                       <div className="flex items-center gap-4">
-                        <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-teal-600 to-teal-400 flex items-center justify-center">
-                          <Smartphone size={26} className="text-white" aria-hidden="true" />
+                        <div className="w-14 h-14 rounded-2xl bg-icon-teal-solid text-white flex items-center justify-center">
+                          <Smartphone size={26} className="text-fg" aria-hidden="true" />
                         </div>
                         <div className="min-w-0">
                           <div className="font-bold text-lg">{t('qrScreen.deviceDetected')}</div>
-                          <div className="text-sm text-gray-400">{t('qrScreen.deviceCoupleQuestion')}</div>
+                          <div className="text-sm text-fg-muted">{t('qrScreen.deviceCoupleQuestion')}</div>
                         </div>
                       </div>
                       {deviceCoupleState === "sending" ? (
-                        <div className="flex items-center justify-center gap-2 py-3 text-gray-300" role="status">
+                        <div className="flex items-center justify-center gap-2 py-3 text-fg-muted" role="status">
                           <Loader2 size={18} className="animate-spin" aria-hidden="true" />
                           <span className="text-sm">{t('settings.deviceAddSending')}</span>
                         </div>
@@ -831,26 +831,26 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                           <Button
                             variant="secondary"
                             onClick={resetScan}
-                            className="border border-gray-700"
+                            className="border border-line"
                             aria-label={t('common.cancel')}
                           >
                             <X size={18} aria-hidden="true" />
                           </Button>
                         </div>
                       )}
-                      {scanError && <p className="text-red-400 text-sm" role="alert">{scanError}</p>}
+                      {scanError && <p className="text-danger text-sm" role="alert">{scanError}</p>}
                     </SettingsCard>
                   )}
 
                   {/* Gerät gekoppelt — Erfolg */}
                   {scanResult.type === "device" && deviceCoupleState === "sent" && (
-                    <div role="status" className="bg-green-500/10 border border-green-500/30 rounded-2xl p-5 text-center space-y-3">
-                      <div className="w-16 h-16 rounded-full bg-green-500/20 flex items-center justify-center mx-auto">
-                        <Check size={28} className="text-green-400" aria-hidden="true" />
+                    <div role="status" className="bg-accent-soft border border-accent/30 rounded-2xl p-5 text-center space-y-3">
+                      <div className="w-16 h-16 rounded-full bg-accent-soft flex items-center justify-center mx-auto">
+                        <Check size={28} className="text-accent" aria-hidden="true" />
                       </div>
-                      <div className="font-bold text-lg text-green-400">{t('qrScreen.deviceCoupled')}</div>
-                      <div className="text-sm text-gray-400">{t('qrScreen.deviceCoupledDesc')}</div>
-                      <Button variant="secondary" size="sm" onClick={resetScan} className="mt-2 border border-gray-700">
+                      <div className="font-bold text-lg text-accent">{t('qrScreen.deviceCoupled')}</div>
+                      <div className="text-sm text-fg-muted">{t('qrScreen.deviceCoupledDesc')}</div>
+                      <Button variant="secondary" size="sm" onClick={resetScan} className="mt-2 border border-line">
                         {t('qrScreen.scanAnother')}
                       </Button>
                     </div>
@@ -859,13 +859,13 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                   {/* 582i: Anker abgeschickt, aber das neue Gerät hat sich nicht
                       gemeldet — vermutlich offline. KEIN falscher Erfolg. */}
                   {scanResult.type === "device" && deviceCoupleState === "unconfirmed" && (
-                    <div className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-5 text-center space-y-3">
-                      <div className="w-16 h-16 rounded-full bg-amber-500/20 flex items-center justify-center mx-auto">
-                        <Smartphone size={28} className="text-amber-400" aria-hidden="true" />
+                    <div className="bg-warning-soft border border-warning/30 rounded-2xl p-5 text-center space-y-3">
+                      <div className="w-16 h-16 rounded-full bg-warning-soft flex items-center justify-center mx-auto">
+                        <Smartphone size={28} className="text-warning" aria-hidden="true" />
                       </div>
-                      <div className="font-bold text-lg text-amber-400" role="status">{t('qrScreen.deviceCoupleUnconfirmed')}</div>
-                      <div className="text-sm text-gray-400">{t('qrScreen.deviceCoupleUnconfirmedDesc')}</div>
-                      <Button variant="secondary" size="sm" onClick={resetScan} className="mt-2 border border-gray-700">
+                      <div className="font-bold text-lg text-warning" role="status">{t('qrScreen.deviceCoupleUnconfirmed')}</div>
+                      <div className="text-sm text-fg-muted">{t('qrScreen.deviceCoupleUnconfirmedDesc')}</div>
+                      <Button variant="secondary" size="sm" onClick={resetScan} className="mt-2 border border-line">
                         {t('qrScreen.scanAnother')}
                       </Button>
                     </div>
@@ -875,7 +875,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                   {scanResult.type === "contact" && !contactAdded && (
                     <SettingsCard padding="lg" className="space-y-4">
                       <div className="flex items-center gap-4">
-                        <div className="w-14 h-14 rounded-full bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center text-xl font-bold text-white">
+                        <div className="w-14 h-14 rounded-full bg-icon-blue-solid text-white flex items-center justify-center text-xl font-bold text-white">
                           {(scanResult.payload.displayName[0] ?? "").toUpperCase()}
                         </div>
                         <div>
@@ -883,16 +883,16 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                           {/* Aufgabe 439: nur die öffentliche AL-ID zeigen, nie die
                               interne Geräte-ID. Ältere Clients senden keine al_id im
                               QR-Payload — dann Platzhalter statt Geräte-ID. */}
-                          <div className="text-sm text-gray-400 font-mono">{scanResult.payload.al_id ?? t('profile.idPending')}</div>
+                          <div className="text-sm text-fg-muted font-mono">{scanResult.payload.al_id ?? t('profile.idPending')}</div>
                         </div>
                       </div>
                       {isChildLocked() ? (
-                        <div className="bg-pink-500/10 border border-pink-500/20 rounded-xl p-3 flex items-start gap-2">
-                          <ShieldCheck size={16} className="text-pink-400 shrink-0 mt-0.5" />
-                          <p className="text-xs text-pink-200/90 leading-relaxed">{t('childLock.addContactBlocked')}</p>
+                        <div className="bg-icon-pink-soft border border-icon-pink/30 rounded-xl p-3 flex items-start gap-2">
+                          <ShieldCheck size={16} className="text-icon-pink shrink-0 mt-0.5" />
+                          <p className="text-xs text-icon-pink leading-relaxed">{t('childLock.addContactBlocked')}</p>
                         </div>
                       ) : (
-                        <p className="text-sm text-gray-400">{t('qrScreen.addContactQuestion')}</p>
+                        <p className="text-sm text-fg-muted">{t('qrScreen.addContactQuestion')}</p>
                       )}
                       <div className="flex gap-3">
                         <Button
@@ -906,35 +906,35 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                         <Button
                           variant="secondary"
                           onClick={resetScan}
-                          className="border border-gray-700"
+                          className="border border-line"
                           aria-label={t('common.cancel')}
                         >
                           <X size={18} aria-hidden="true" />
                         </Button>
                       </div>
-                      {scanError && <p className="text-red-400 text-sm" role="alert">{scanError}</p>}
+                      {scanError && <p className="text-danger text-sm" role="alert">{scanError}</p>}
                     </SettingsCard>
                   )}
 
                   {/* Contact added success */}
                   {scanResult.type === "contact" && contactAdded && (
-                    <div role="status" className="bg-green-500/10 border border-green-500/30 rounded-2xl p-5 text-center space-y-3">
-                      <div className="w-16 h-16 rounded-full bg-green-500/20 flex items-center justify-center mx-auto">
-                        <UserPlus size={28} className="text-green-400" />
+                    <div role="status" className="bg-accent-soft border border-accent/30 rounded-2xl p-5 text-center space-y-3">
+                      <div className="w-16 h-16 rounded-full bg-accent-soft flex items-center justify-center mx-auto">
+                        <UserPlus size={28} className="text-accent" />
                       </div>
-                      <div className="font-bold text-lg text-green-400">{t('addContact.contactAdded')}</div>
-                      <div className="text-sm text-gray-400">{scanResult.payload.displayName}</div>
+                      <div className="font-bold text-lg text-accent">{t('addContact.contactAdded')}</div>
+                      <div className="text-sm text-fg-muted">{scanResult.payload.displayName}</div>
                       {contactPairingWarning && (
                         <div
                           role="status"
                           aria-live="polite"
-                          className="flex items-start gap-2 bg-amber-500/10 border border-amber-500/30 rounded-xl px-4 py-3 text-start"
+                          className="flex items-start gap-2 bg-warning-soft border border-warning/30 rounded-xl px-4 py-3 text-start"
                         >
-                          <Smartphone size={16} className="text-amber-400 mt-0.5 shrink-0" aria-hidden="true" />
-                          <span className="text-xs text-amber-200">{contactPairingWarning}</span>
+                          <Smartphone size={16} className="text-warning mt-0.5 shrink-0" aria-hidden="true" />
+                          <span className="text-xs text-warning">{contactPairingWarning}</span>
                         </div>
                       )}
-                      <Button variant="secondary" size="sm" onClick={resetScan} className="mt-2 border border-gray-700">
+                      <Button variant="secondary" size="sm" onClick={resetScan} className="mt-2 border border-line">
                         {t('qrScreen.scanAnother')}
                       </Button>
                     </div>
@@ -942,24 +942,24 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
 
                   {/* Child link — Eltern-Kind-Verknüpfung */}
                   {scanResult.type === "child-link" && !childLinked && (
-                    <div className="bg-pink-500/10 border border-pink-500/30 rounded-2xl p-5 text-center space-y-3">
-                      <div className="w-16 h-16 rounded-full bg-pink-500/20 flex items-center justify-center mx-auto">
-                        <Baby size={28} className="text-pink-400" />
+                    <div className="bg-icon-pink-soft border border-icon-pink/30 rounded-2xl p-5 text-center space-y-3">
+                      <div className="w-16 h-16 rounded-full bg-icon-pink-soft flex items-center justify-center mx-auto">
+                        <Baby size={28} className="text-icon-pink" />
                       </div>
                       <div className="font-bold text-lg">{t('qrScreen.childLinkDetected')}</div>
                       {childLinkBlocked ? (
-                        <div className="bg-pink-500/10 border border-pink-500/20 rounded-xl p-3 flex items-start gap-2 text-start">
-                          <ShieldCheck size={16} className="text-pink-400 shrink-0 mt-0.5" aria-hidden="true" />
-                          <p className="text-xs text-pink-200/90 leading-relaxed">{t('qrScreen.childLinkFsk18Blocked')}</p>
+                        <div className="bg-icon-pink-soft border border-icon-pink/30 rounded-xl p-3 flex items-start gap-2 text-start">
+                          <ShieldCheck size={16} className="text-icon-pink shrink-0 mt-0.5" aria-hidden="true" />
+                          <p className="text-xs text-icon-pink leading-relaxed">{t('qrScreen.childLinkFsk18Blocked')}</p>
                         </div>
                       ) : (
-                        <div className="text-sm text-gray-400">{t('qrScreen.childLinkConfirm', { parentId: scanResult.parentId })}</div>
+                        <div className="text-sm text-fg-muted">{t('qrScreen.childLinkConfirm', { parentId: scanResult.parentId })}</div>
                       )}
                       <div className="flex gap-3 pt-2">
                         <Button
                           onClick={handleLinkParent}
                           disabled={childLinking || childLinkBlocked}
-                          className="flex-1 bg-pink-600 hover:bg-pink-500 focus-visible:ring-pink-500"
+                          className="flex-1 bg-icon-pink-solid hover:bg-icon-pink-solid focus-visible:ring-icon-pink"
                         >
                           <Baby size={18} />
                           {childLinking ? t('common.loading') : t('qrScreen.childLinkConfirmButton')}
@@ -967,25 +967,25 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                         <Button
                           variant="secondary"
                           onClick={resetScan}
-                          className="border border-gray-700"
+                          className="border border-line"
                           aria-label={t('common.cancel')}
                         >
                           <X size={18} aria-hidden="true" />
                         </Button>
                       </div>
-                      {scanError && <p className="text-red-400 text-sm" role="alert">{scanError}</p>}
+                      {scanError && <p className="text-danger text-sm" role="alert">{scanError}</p>}
                     </div>
                   )}
 
                   {/* Child link — Erfolg */}
                   {scanResult.type === "child-link" && childLinked && (
-                    <div role="status" className="bg-green-500/10 border border-green-500/30 rounded-2xl p-5 text-center space-y-3">
-                      <div className="w-16 h-16 rounded-full bg-green-500/20 flex items-center justify-center mx-auto">
-                        <Baby size={28} className="text-green-400" />
+                    <div role="status" className="bg-accent-soft border border-accent/30 rounded-2xl p-5 text-center space-y-3">
+                      <div className="w-16 h-16 rounded-full bg-accent-soft flex items-center justify-center mx-auto">
+                        <Baby size={28} className="text-accent" />
                       </div>
-                      <div className="font-bold text-lg text-green-400">{t('qrScreen.childLinkDone')}</div>
-                      <div className="text-sm text-gray-400">{t('qrScreen.childLinkDoneDesc')}</div>
-                      <Button variant="secondary" size="sm" onClick={resetScan} className="mt-2 border border-gray-700">
+                      <div className="font-bold text-lg text-accent">{t('qrScreen.childLinkDone')}</div>
+                      <div className="text-sm text-fg-muted">{t('qrScreen.childLinkDoneDesc')}</div>
+                      <Button variant="secondary" size="sm" onClick={resetScan} className="mt-2 border border-line">
                         {t('qrScreen.scanAnother')}
                       </Button>
                     </div>
@@ -993,13 +993,13 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
 
                   {/* Recovery — bewusst kein Roh-Text, enthält private Schlüssel */}
                   {scanResult.type === "recovery" && (
-                    <div className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-5 text-center space-y-3">
-                      <div className="w-16 h-16 rounded-full bg-amber-500/20 flex items-center justify-center mx-auto">
-                        <KeyRound size={28} className="text-amber-400" />
+                    <div className="bg-warning-soft border border-warning/30 rounded-2xl p-5 text-center space-y-3">
+                      <div className="w-16 h-16 rounded-full bg-warning-soft flex items-center justify-center mx-auto">
+                        <KeyRound size={28} className="text-warning" />
                       </div>
                       <div className="font-bold text-lg">{t('qrScreen.recoveryDetected')}</div>
-                      <div className="text-sm text-gray-400">{t('qrScreen.recoveryDesc')}</div>
-                      <Button variant="secondary" size="sm" onClick={resetScan} className="mt-2 border border-gray-700">
+                      <div className="text-sm text-fg-muted">{t('qrScreen.recoveryDesc')}</div>
+                      <Button variant="secondary" size="sm" onClick={resetScan} className="mt-2 border border-line">
                         OK
                       </Button>
                     </div>
@@ -1009,15 +1009,15 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                   {scanResult.type === "space-invite" && (
                     <SettingsCard padding="lg" className="space-y-4">
                       <div className="flex items-center gap-4">
-                        <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-violet-600 to-violet-400 flex items-center justify-center">
-                          <Home size={26} className="text-white" aria-hidden="true" />
+                        <div className="w-14 h-14 rounded-2xl bg-icon-violet-solid text-white flex items-center justify-center">
+                          <Home size={26} className="text-fg" aria-hidden="true" />
                         </div>
                         <div className="min-w-0">
                           <div className="font-bold text-lg truncate">{scanResult.spaceName || t('qrScreen.spaceInviteDetected')}</div>
-                          <div className="text-sm text-gray-400">{t('qrScreen.spaceInviteDetected')}</div>
+                          <div className="text-sm text-fg-muted">{t('qrScreen.spaceInviteDetected')}</div>
                         </div>
                       </div>
-                      <p className="text-sm text-gray-400">
+                      <p className="text-sm text-fg-muted">
                         {scanResult.spaceName
                           ? t('qrScreen.spaceInviteConfirm', { name: scanResult.spaceName })
                           : t('qrScreen.spaceInviteConfirmNoName')}
@@ -1033,7 +1033,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                         <Button
                           variant="secondary"
                           onClick={resetScan}
-                          className="border border-gray-700"
+                          className="border border-line"
                           aria-label={t('common.cancel')}
                         >
                           <X size={18} aria-hidden="true" />
@@ -1046,12 +1046,12 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                   {scanResult.type === "link" && (
                     <SettingsCard padding="lg" className="space-y-4">
                       <div className="flex items-center gap-3">
-                        <div className="w-12 h-12 rounded-xl bg-blue-500/20 flex items-center justify-center">
-                          <ExternalLink size={22} className="text-blue-400" />
+                        <div className="w-12 h-12 rounded-xl bg-accent-soft flex items-center justify-center">
+                          <ExternalLink size={22} className="text-accent" />
                         </div>
                         <div className="flex-1 min-w-0">
                           <div className="text-sm font-medium">Link</div>
-                          <div className="text-xs text-gray-400 truncate">{scanResult.url}</div>
+                          <div className="text-xs text-fg-muted truncate">{scanResult.url}</div>
                         </div>
                       </div>
                       <div className="flex gap-3">
@@ -1065,7 +1065,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                         <Button
                           variant="secondary"
                           onClick={resetScan}
-                          className="border border-gray-700"
+                          className="border border-line"
                           aria-label={t('common.cancel')}
                         >
                           <X size={18} aria-hidden="true" />
@@ -1078,26 +1078,26 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                   {scanResult.type === "unknown" && (
                     <SettingsCard padding="lg" className="space-y-4">
                       <div className="flex items-center gap-3 mb-2">
-                        <div className="w-12 h-12 rounded-xl bg-gray-700/50 flex items-center justify-center">
-                          <FileText size={22} className="text-gray-400" />
+                        <div className="w-12 h-12 rounded-xl bg-surface-2 flex items-center justify-center">
+                          <FileText size={22} className="text-fg-muted" />
                         </div>
                         <div className="font-medium">{t('qrScreen.scannedContent')}</div>
                       </div>
-                      <div className="bg-gray-900/50 rounded-xl p-3 text-sm text-gray-300 font-mono break-all max-h-40 overflow-y-auto">
+                      <div className="bg-background rounded-xl p-3 text-sm text-fg-muted font-mono break-all max-h-40 overflow-y-auto">
                         {scanResult.raw}
                       </div>
                       <div className="flex gap-3">
                         <Button
                           variant="secondary"
                           onClick={() => { navigator.clipboard.writeText(scanResult.raw); }}
-                          className="flex-1 border border-gray-700"
+                          className="flex-1 border border-line"
                         >
                           {t('common.copy')}
                         </Button>
                         <Button
                           variant="secondary"
                           onClick={resetScan}
-                          className="border border-gray-700"
+                          className="border border-line"
                           aria-label={t('common.cancel')}
                         >
                           <X size={18} aria-hidden="true" />

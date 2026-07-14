@@ -131,27 +131,27 @@ export default function LockScreen({ onUnlock }: Props) {
   if (recovery) {
     return (
       <div
-        className="fixed inset-0 z-[80] bg-gray-950 flex items-center justify-center safe-area"
+        className="fixed inset-0 z-[80] bg-background flex items-center justify-center safe-area"
         role="dialog"
         aria-modal="true"
         aria-labelledby="app-lock-recovery-title"
       >
-        <div className="bg-gray-900 border border-gray-700/60 rounded-2xl p-6 w-full max-w-sm shadow-2xl">
+        <div className="bg-background border border-line rounded-2xl p-6 w-full max-w-sm shadow-2xl">
           <div className="flex flex-col items-center text-center mb-5">
-            <div className="bg-blue-500/20 p-3 rounded-2xl text-blue-400 mb-3" aria-hidden="true">
+            <div className="bg-accent-soft p-3 rounded-2xl text-accent mb-3" aria-hidden="true">
               <ShieldCheck size={26} />
             </div>
-            <h2 id="app-lock-recovery-title" className="text-lg font-bold text-white">
+            <h2 id="app-lock-recovery-title" className="text-lg font-bold text-fg">
               App-Sperre zurücksetzen
             </h2>
-            <p className="text-sm text-gray-400 mt-1">
+            <p className="text-sm text-fg-muted mt-1">
               Gib deinen EUDI-Nachweis ein — den Hash, den du bei der Registrierung
               gewählt hast. Gehört er zu deinem Konto, wird die App-Sperre auf
               diesem Gerät entfernt und du kommst wieder rein.
             </p>
           </div>
 
-          <label htmlFor="app-lock-recovery-hash" className="block text-sm font-medium text-gray-200 mb-1">
+          <label htmlFor="app-lock-recovery-hash" className="block text-sm font-medium text-fg-muted mb-1">
             EUDI-Nachweis
           </label>
           <input
@@ -166,11 +166,11 @@ export default function LockScreen({ onUnlock }: Props) {
             }}
             disabled={recoveryBusy}
             placeholder="EUDI-Hash eingeben…"
-            className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 mb-3 min-h-[44px] text-sm placeholder-gray-500 focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:outline-none"
+            className="w-full bg-surface border border-line rounded-lg px-3 py-2 mb-3 min-h-[44px] text-sm placeholder:text-fg-muted focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
           />
 
           {recoveryError && (
-            <p role="alert" className="mb-3 text-sm text-red-400">
+            <p role="alert" className="mb-3 text-sm text-danger">
               {recoveryError}
             </p>
           )}
@@ -201,20 +201,20 @@ export default function LockScreen({ onUnlock }: Props) {
 
   return (
     <div
-      className="fixed inset-0 z-[80] bg-gray-950 flex items-center justify-center p-4"
+      className="fixed inset-0 z-[80] bg-background flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="app-lock-title"
     >
-      <div className="bg-gray-900 border border-gray-700/60 rounded-2xl p-6 w-full max-w-sm shadow-2xl">
+      <div className="bg-background border border-line rounded-2xl p-6 w-full max-w-sm shadow-2xl">
         <div className="flex flex-col items-center text-center mb-6">
-          <div className="bg-blue-500/20 p-3 rounded-2xl text-blue-400 mb-3" aria-hidden="true">
+          <div className="bg-accent-soft p-3 rounded-2xl text-accent mb-3" aria-hidden="true">
             <Lock size={26} />
           </div>
-          <h2 id="app-lock-title" className="text-lg font-bold text-white">
+          <h2 id="app-lock-title" className="text-lg font-bold text-fg">
             App gesperrt
           </h2>
-          <p className="text-sm text-gray-400 mt-1">
+          <p className="text-sm text-fg-muted mt-1">
             Bestätige dich, um Aregoland zu öffnen.
           </p>
         </div>
@@ -235,7 +235,7 @@ export default function LockScreen({ onUnlock }: Props) {
         {pinEnabled && (
           <>
             {bioEnabled && (
-              <div className="my-3 text-center text-xs text-gray-500">oder PIN eingeben</div>
+              <div className="my-3 text-center text-xs text-fg-muted">oder PIN eingeben</div>
             )}
             <div
               className="flex justify-center gap-2 mb-3"
@@ -246,7 +246,7 @@ export default function LockScreen({ onUnlock }: Props) {
               {Array.from({ length: Math.max(pin.length, PIN_MIN_DIGITS) }).map((_, i) => (
                 <span
                   key={i}
-                  className={`w-3 h-3 rounded-full ${i < pin.length ? "bg-blue-400" : "bg-gray-700"}`}
+                  className={`w-3 h-3 rounded-full ${i < pin.length ? "bg-accent" : "bg-surface-2"}`}
                   aria-hidden="true"
                 />
               ))}
@@ -302,7 +302,7 @@ export default function LockScreen({ onUnlock }: Props) {
         {error && (
           <p
             role="alert"
-            className="mt-4 text-sm text-red-400 text-center"
+            className="mt-4 text-sm text-danger text-center"
           >
             {error}
           </p>
@@ -314,7 +314,7 @@ export default function LockScreen({ onUnlock }: Props) {
           onClick={openRecovery}
           disabled={busy}
           block
-          className="mt-4 text-gray-400"
+          className="mt-4 text-fg-muted"
         >
           Ich komme nicht mehr rein
         </Button>

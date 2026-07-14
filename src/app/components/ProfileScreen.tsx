@@ -414,7 +414,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
   };
 
   return (
-    <div className="flex flex-col h-full w-full bg-gray-900 text-white font-sans">
+    <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
 
       <AppHeader
         title={t('profile.title')}
@@ -434,28 +434,28 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
             role="button"
             tabIndex={0}
             aria-label="Profilbild ändern"
-            className="relative mb-8 group cursor-pointer rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+            className="relative mb-8 group cursor-pointer rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             onClick={() => fileInputRef.current?.click()}
             onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fileInputRef.current?.click(); } }}
           >
-            <div className="w-32 h-32 rounded-full border-4 border-gray-800 shadow-xl bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center overflow-hidden">
+            <div className="w-32 h-32 rounded-full border-4 border-line shadow-xl bg-icon-blue-solid text-white flex items-center justify-center overflow-hidden">
               {profile.avatarBase64 ? (
                 <img src={profile.avatarBase64} alt="Avatar" className="w-full h-full object-cover" />
               ) : (
-                <span className="text-4xl font-bold text-white select-none">{initials}</span>
+                <span className="text-4xl font-bold text-fg select-none">{initials}</span>
               )}
             </div>
-            <div className="absolute inset-0 bg-black/40 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-              <Camera size={32} className="text-white" aria-hidden="true" />
+            <div className="absolute inset-0 bg-fg/20 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+              <Camera size={32} className="text-fg" aria-hidden="true" />
             </div>
-            <div className="absolute bottom-1 end-1 bg-blue-600 p-2 rounded-full border-4 border-gray-900 text-white">
+            <div className="absolute bottom-1 end-1 bg-accent p-2 rounded-full border-4 border-line text-accent-fg">
               <Camera size={16} aria-hidden="true" />
             </div>
             {profile.avatarBase64 && (
               <Button
                 variant="danger"
                 onClick={(e) => { e.stopPropagation(); update({ avatarBase64: null }); }}
-                className="absolute top-0 end-0 min-h-0 w-7 h-7 px-0 rounded-full border-2 border-gray-900"
+                className="absolute top-0 end-0 min-h-0 w-7 h-7 px-0 rounded-full border-2 border-line"
                 aria-label={t('common.delete')}
               >
                 <X size={12} aria-hidden="true" />
@@ -471,23 +471,23 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
           </div>
 
           {avatarError && (
-            <p role="alert" className="-mt-6 mb-6 text-sm text-red-400 text-center max-w-xs">
+            <p role="alert" className="-mt-6 mb-6 text-sm text-danger text-center max-w-xs">
               {avatarError}
             </p>
           )}
 
           {/* Unique ID Section */}
-          <div className="w-full bg-blue-900/20 border border-blue-500/30 rounded-2xl p-4 mb-4 flex flex-col items-center text-center relative overflow-hidden">
-            <div className="absolute top-0 start-0 w-1 h-full bg-blue-500"></div>
-            <span className="text-blue-400 text-xs font-bold uppercase tracking-wider mb-1">{t('profile.yourId')}</span>
+          <div className="w-full bg-accent-soft border border-accent/30 rounded-2xl p-4 mb-4 flex flex-col items-center text-center relative overflow-hidden">
+            <div className="absolute top-0 start-0 w-1 h-full bg-accent"></div>
+            <span className="text-accent text-xs font-bold uppercase tracking-wider mb-1">{t('profile.yourId')}</span>
             <div className="flex items-center gap-3">
               {uniqueId ? (
                 <>
-                  <span className="text-2xl font-mono font-bold tracking-widest text-white">{uniqueId}</span>
+                  <span className="text-2xl font-mono font-bold tracking-widest text-fg">{uniqueId}</span>
                   <Button
                     variant="ghost"
                     onClick={handleCopyId}
-                    className="w-11 h-11 rounded-lg px-0 text-blue-400 hover:bg-blue-500/20"
+                    className="w-11 h-11 rounded-lg px-0 text-accent hover:bg-accent-soft"
                     title={t('profile.copyId')}
                     aria-label={t('profile.copyId')}
                   >
@@ -495,16 +495,16 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                   </Button>
                 </>
               ) : (
-                <span className="text-lg font-medium text-gray-400">{t('profile.idPending')}</span>
+                <span className="text-lg font-medium text-fg-muted">{t('profile.idPending')}</span>
               )}
             </div>
-            <p className="text-xs text-gray-400 mt-2">{t('profile.idUnique')}</p>
+            <p className="text-xs text-fg-muted mt-2">{t('profile.idUnique')}</p>
           </div>
 
           {/* Privacy Notice */}
-          <div className="w-full bg-yellow-500/10 border border-yellow-500/20 rounded-xl p-3 mb-8 flex items-start gap-3">
-             <AlertTriangle className="text-yellow-500 shrink-0 mt-0.5" size={18} />
-             <p className="text-xs text-yellow-200/80 leading-relaxed">
+          <div className="w-full bg-warning-soft border border-warning/30 rounded-xl p-3 mb-8 flex items-start gap-3">
+             <AlertTriangle className="text-warning shrink-0 mt-0.5" size={18} />
+             <p className="text-xs text-warning leading-relaxed">
                <strong>Hinweis:</strong>{' '}
                <Trans i18nKey="profile.privacyNote" components={{ u: <u /> }} />
              </p>
@@ -515,44 +515,44 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
 
             {/* Personal Info */}
             <div className="space-y-4">
-               <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider mb-2 border-b border-gray-800 pb-1">{t('profile.personalData')}</h3>
+               <h3 className="text-sm font-bold text-fg-muted uppercase tracking-wider mb-2 border-b border-line pb-1">{t('profile.personalData')}</h3>
 
                {isChild && (
-                 <div className="bg-orange-500/10 border border-orange-500/20 rounded-xl p-3 flex items-start gap-2">
-                   <Lock size={14} className="text-orange-400 shrink-0 mt-0.5" />
-                   <p className="text-xs text-orange-300/80">{t('settings.childNameOnlyVerwalter')}</p>
+                 <div className="bg-warning-soft border border-warning/30 rounded-xl p-3 flex items-start gap-2">
+                   <Lock size={14} className="text-warning shrink-0 mt-0.5" />
+                   <p className="text-xs text-warning">{t('settings.childNameOnlyVerwalter')}</p>
                  </div>
                )}
 
                <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-1">
-                    <label className="text-xs font-medium text-gray-400">{t('profile.firstName')}</label>
+                    <label className="text-xs font-medium text-fg-muted">{t('profile.firstName')}</label>
                     <input aria-label={t('profile.firstName')}
                       type="text"
                       value={profile.firstName}
                       onChange={(e) => update({ firstName: e.target.value })}
                       placeholder="Max"
                       readOnly={isChild}
-                      className={`w-full bg-gray-800/50 border border-gray-700 rounded-xl px-4 py-2.5 text-white placeholder-gray-600 focus:outline-none transition-all ${isChild ? 'opacity-60 cursor-not-allowed' : 'focus:border-blue-500 focus:ring-1 focus:ring-blue-500'}`}
+                      className={`w-full bg-surface border border-line rounded-xl px-4 py-2.5 text-fg placeholder:text-fg-muted focus:outline-none transition-all ${isChild ? 'opacity-60 cursor-not-allowed' : 'focus:border-accent focus:ring-1 focus:ring-accent'}`}
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-xs font-medium text-gray-400">{t('profile.lastName')}</label>
+                    <label className="text-xs font-medium text-fg-muted">{t('profile.lastName')}</label>
                     <input aria-label={t('profile.lastName')}
                       type="text"
                       value={profile.lastName}
                       onChange={(e) => update({ lastName: e.target.value })}
                       placeholder="Mustermann"
                       readOnly={isChild}
-                      className={`w-full bg-gray-800/50 border border-gray-700 rounded-xl px-4 py-2.5 text-white placeholder-gray-600 focus:outline-none transition-all ${isChild ? 'opacity-60 cursor-not-allowed' : 'focus:border-blue-500 focus:ring-1 focus:ring-blue-500'}`}
+                      className={`w-full bg-surface border border-line rounded-xl px-4 py-2.5 text-fg placeholder:text-fg-muted focus:outline-none transition-all ${isChild ? 'opacity-60 cursor-not-allowed' : 'focus:border-accent focus:ring-1 focus:ring-accent'}`}
                     />
                   </div>
                </div>
 
                <div className="space-y-1">
-                  <label className="text-xs font-medium text-gray-400 flex items-center gap-1">
+                  <label className="text-xs font-medium text-fg-muted flex items-center gap-1">
                     <User size={12}/> {t('profile.nickname')}
-                    {isChild && !canEditNickname && <Lock size={10} className="text-orange-400 ms-1" />}
+                    {isChild && !canEditNickname && <Lock size={10} className="text-warning ms-1" />}
                   </label>
                   <input aria-label={t('profile.nicknamePlaceholder')}
                     type="text"
@@ -560,33 +560,33 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                     onChange={(e) => update({ nickname: e.target.value })}
                     placeholder={t('profile.nicknamePlaceholder')}
                     readOnly={!canEditNickname}
-                    className={`w-full bg-gray-800/50 border border-gray-700 rounded-xl px-4 py-2.5 text-white placeholder-gray-600 focus:outline-none transition-all ${!canEditNickname ? 'opacity-60 cursor-not-allowed' : 'focus:border-blue-500 focus:ring-1 focus:ring-blue-500'}`}
+                    className={`w-full bg-surface border border-line rounded-xl px-4 py-2.5 text-fg placeholder:text-fg-muted focus:outline-none transition-all ${!canEditNickname ? 'opacity-60 cursor-not-allowed' : 'focus:border-accent focus:ring-1 focus:ring-accent'}`}
                   />
                   {isChild && !canEditNickname && (
-                    <p className="text-[10px] text-orange-400/70 mt-1">{t('settings.childNicknameLockedByVerwalter')}</p>
+                    <p className="text-[10px] text-warning mt-1">{t('settings.childNicknameLockedByVerwalter')}</p>
                   )}
                </div>
 
                <div className="space-y-1">
-                  <label className="text-xs font-medium text-gray-400 flex items-center gap-1"><Info size={12}/> {t('profile.status')}</label>
+                  <label className="text-xs font-medium text-fg-muted flex items-center gap-1"><Info size={12}/> {t('profile.status')}</label>
                   <input aria-label={t('profile.statusPlaceholder')}
                     type="text"
                     value={profile.status}
                     onChange={(e) => update({ status: e.target.value })}
                     placeholder={t('profile.statusPlaceholder')}
-                    className="w-full bg-gray-800/50 border border-gray-700 rounded-xl px-4 py-2.5 text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all"
+                    className="w-full bg-surface border border-line rounded-xl px-4 py-2.5 text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent transition-all"
                   />
                </div>
             </div>
 
             {/* Birthday — Support #74 */}
             <div className="space-y-4">
-              <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider mb-2 border-b border-gray-800 pb-1 flex items-center gap-2">
+              <h3 className="text-sm font-bold text-fg-muted uppercase tracking-wider mb-2 border-b border-line pb-1 flex items-center gap-2">
                 <Cake size={14} /> {t('birthday.section')}
               </h3>
 
               <div className="space-y-1">
-                <label htmlFor="birthday-input" className="text-xs font-medium text-gray-400">{t('birthday.dateLabel')}</label>
+                <label htmlFor="birthday-input" className="text-xs font-medium text-fg-muted">{t('birthday.dateLabel')}</label>
                 <div className="flex gap-2">
                   <input
                     id="birthday-input"
@@ -594,13 +594,13 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                     value={profile.birthday}
                     max={todayIso}
                     onChange={(e) => update({ birthday: e.target.value })}
-                    className="flex-1 bg-gray-800/50 border border-gray-700 rounded-xl px-4 py-2.5 text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all [color-scheme:dark]"
+                    className="flex-1 bg-surface border border-line rounded-xl px-4 py-2.5 text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent transition-all [color-scheme:dark]"
                   />
                   {profile.birthday && (
                     <Button
                       variant="ghost"
                       onClick={() => update({ birthday: "" })}
-                      className="w-11 h-11 rounded-lg px-0 text-gray-400 hover:text-red-400 hover:bg-red-500/10"
+                      className="w-11 h-11 rounded-lg px-0 text-fg-muted hover:text-danger hover:bg-danger-soft"
                       aria-label={t('birthday.clear')}
                     >
                       <Trash2 size={16} aria-hidden="true" />
@@ -613,7 +613,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                 <>
                   {/* Genauigkeit — was andere zu sehen bekommen */}
                   <div className="space-y-2">
-                    <span className="text-xs font-medium text-gray-400">{t('birthday.precisionLabel')}</span>
+                    <span className="text-xs font-medium text-fg-muted">{t('birthday.precisionLabel')}</span>
                     <RadioCardGroup<BirthdayPrecision>
                       ariaLabel={t('birthday.precisionLabel')}
                       value={profile.birthdayPrecision}
@@ -630,14 +630,14 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                   {/* Live-Vorschau dessen, was ein Kontakt sieht */}
                   {profile.birthdayVisibility !== 'none' && birthdayPreview && (
                     <div className="space-y-1">
-                      <span className="text-xs font-medium text-gray-400">{t('birthday.previewLabel')}</span>
+                      <span className="text-xs font-medium text-fg-muted">{t('birthday.previewLabel')}</span>
                       <BirthdayAge birthday={birthdayPreview} />
                     </div>
                   )}
 
                   {/* Sichtbarkeit — öffentlich / nur Kontakte / niemand */}
                   <div className="space-y-2">
-                    <span className="text-xs font-medium text-gray-400 flex items-center gap-1.5">
+                    <span className="text-xs font-medium text-fg-muted flex items-center gap-1.5">
                       {profile.birthdayVisibility === 'public' ? <Globe size={12} aria-hidden="true" />
                         : profile.birthdayVisibility === 'contacts' ? <Users size={12} aria-hidden="true" />
                         : <EyeOff size={12} aria-hidden="true" />}
@@ -653,7 +653,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                         { value: 'none', label: t('birthday.visNone') },
                       ]}
                     />
-                    <p className="text-[11px] text-gray-500 leading-relaxed">
+                    <p className="text-[11px] text-fg-muted leading-relaxed">
                       {profile.birthdayVisibility === 'none'
                         ? t('birthday.withdrawHint')
                         : t('birthday.shareHint')}
@@ -665,7 +665,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
 
             {/* Addresses — dynamic */}
             <div className="space-y-4">
-              <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider mb-2 border-b border-gray-800 pb-1 flex items-center gap-2">
+              <h3 className="text-sm font-bold text-fg-muted uppercase tracking-wider mb-2 border-b border-line pb-1 flex items-center gap-2">
                 <MapPin size={14} /> {t('profile.address')}
               </h3>
 
@@ -674,25 +674,25 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                 const line1 = [addr.street, addr.houseNumber].filter(Boolean).join(" ");
                 const line2 = [addr.zipCode, addr.city].filter(Boolean).join(" ");
                 return (
-                  <div key={idx} className="bg-gray-800/50 border border-gray-700/50 rounded-xl p-4">
+                  <div key={idx} className="bg-surface border border-line rounded-xl p-4">
                     <div className="flex items-start justify-between mb-1">
                       <div className="flex items-center gap-2">
-                        <MapPin size={14} className="text-blue-400 shrink-0" />
-                        <span className="text-sm font-semibold text-blue-400">{addr.label}</span>
+                        <MapPin size={14} className="text-accent shrink-0" />
+                        <span className="text-sm font-semibold text-accent">{addr.label}</span>
                       </div>
                       <div className="flex items-center gap-1">
-                        <button onClick={() => openEditAddress(idx)} className="p-1.5 text-gray-500 hover:text-white hover:bg-white/10 rounded-lg transition-colors" aria-label={t('common.edit')}>
+                        <button onClick={() => openEditAddress(idx)} className="p-1.5 text-fg-muted hover:text-fg hover:bg-fg/10 rounded-lg transition-colors" aria-label={t('common.edit')}>
                           <Pencil size={14} aria-hidden="true" />
                         </button>
-                        <button onClick={() => removeAddress(idx)} className="p-1.5 text-gray-500 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors" aria-label={t('common.delete')}>
+                        <button onClick={() => removeAddress(idx)} className="p-1.5 text-fg-muted hover:text-danger hover:bg-danger-soft rounded-lg transition-colors" aria-label={t('common.delete')}>
                           <Trash2 size={14} aria-hidden="true" />
                         </button>
                       </div>
                     </div>
-                    <div className="text-sm text-gray-300 ps-[22px]">
+                    <div className="text-sm text-fg-muted ps-[22px]">
                       {line1 && <div>{line1}</div>}
                       {line2 && <div>{line2}</div>}
-                      {addr.country && addr.country !== "Deutschland" && <div className="text-gray-500">{addr.country}</div>}
+                      {addr.country && addr.country !== "Deutschland" && <div className="text-fg-muted">{addr.country}</div>}
                     </div>
                   </div>
                 );
@@ -704,7 +704,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                   variant="ghost"
                   onClick={() => openAddAddress()}
                   block
-                  className="py-3 bg-gray-800/50 border border-gray-700/50 border-dashed text-gray-400 hover:text-white hover:border-blue-500/50 hover:bg-blue-500/5 font-medium"
+                  className="py-3 bg-surface border border-line border-dashed text-fg-muted hover:text-fg hover:border-accent/50 hover:bg-accent-soft font-medium"
                 >
                   <Plus size={16} />
                   {t('profile.addAddress')}
@@ -720,19 +720,19 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                     exit={{ opacity: 0, height: 0 }}
                     className="overflow-hidden"
                   >
-                    <div className="bg-gray-800/50 border border-blue-500/30 rounded-xl p-4 space-y-4">
+                    <div className="bg-surface border border-accent/30 rounded-xl p-4 space-y-4">
                       <div className="flex items-center justify-between">
-                        <h4 className="text-sm font-bold text-white">
+                        <h4 className="text-sm font-bold text-fg">
                           {editingAddressIdx !== null ? t('profile.editAddress') : t('profile.addAddress')}
                         </h4>
-                        <button onClick={() => setShowAddressForm(false)} className="p-1 text-gray-500 hover:text-white" aria-label={t('common.close')}>
+                        <button onClick={() => setShowAddressForm(false)} className="p-1 text-fg-muted hover:text-fg" aria-label={t('common.close')}>
                           <X size={18} aria-hidden="true" />
                         </button>
                       </div>
 
                       {/* Label presets */}
                       <div className="space-y-1">
-                        <label className="text-xs font-medium text-gray-400">{t('profile.addressLabel')}</label>
+                        <label className="text-xs font-medium text-fg-muted">{t('profile.addressLabel')}</label>
                         <div className="flex flex-wrap gap-2 mb-2">
                           {ADDRESS_PRESETS.slice(0, 4).map((p) => (
                             <button
@@ -740,8 +740,8 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                               onClick={() => setAddressDraft(d => ({ ...d, label: p.label }))}
                               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
                                 addressDraft.label === p.label
-                                  ? "bg-blue-600/20 text-blue-400 border border-blue-500/50"
-                                  : "bg-gray-700/50 text-gray-400 border border-gray-700/50 hover:border-gray-600"
+                                  ? "bg-accent-soft text-accent border border-accent/50"
+                                  : "bg-surface-2 text-fg-muted border border-line hover:border-line"
                               }`}
                             >
                               <p.icon size={12} />
@@ -754,40 +754,40 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                           value={addressDraft.label}
                           onChange={(e) => setAddressDraft(d => ({ ...d, label: e.target.value }))}
                           placeholder={t('profile.addressLabelPlaceholder')}
-                          className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-4 py-2.5 text-white text-sm placeholder-gray-600 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all"
+                          className="w-full bg-background border border-line rounded-xl px-4 py-2.5 text-fg text-sm placeholder:text-fg-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent transition-all"
                         />
                       </div>
 
                       <div className="grid grid-cols-3 gap-3">
                         <div className="col-span-2 space-y-1">
-                          <label className="text-xs font-medium text-gray-400">{t('profile.street')}</label>
+                          <label className="text-xs font-medium text-fg-muted">{t('profile.street')}</label>
                           <input aria-label={t('profile.street')} type="text" value={addressDraft.street} onChange={(e) => setAddressDraft(d => ({ ...d, street: e.target.value }))} placeholder="Musterstr."
-                            className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2 text-white text-sm placeholder-gray-600 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all" />
+                            className="w-full bg-background border border-line rounded-xl px-3 py-2 text-fg text-sm placeholder:text-fg-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent transition-all" />
                         </div>
                         <div className="space-y-1">
-                          <label className="text-xs font-medium text-gray-400">{t('profile.houseNumber')}</label>
+                          <label className="text-xs font-medium text-fg-muted">{t('profile.houseNumber')}</label>
                           <input aria-label={t('profile.houseNumber')} type="text" value={addressDraft.houseNumber} onChange={(e) => setAddressDraft(d => ({ ...d, houseNumber: e.target.value }))} placeholder="1"
-                            className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2 text-white text-sm placeholder-gray-600 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all" />
+                            className="w-full bg-background border border-line rounded-xl px-3 py-2 text-fg text-sm placeholder:text-fg-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent transition-all" />
                         </div>
                       </div>
 
                       <div className="grid grid-cols-3 gap-3">
                         <div className="space-y-1">
-                          <label className="text-xs font-medium text-gray-400">{t('profile.zip')}</label>
+                          <label className="text-xs font-medium text-fg-muted">{t('profile.zip')}</label>
                           <input aria-label={t('profile.zip')} type="text" value={addressDraft.zipCode} onChange={(e) => setAddressDraft(d => ({ ...d, zipCode: e.target.value }))} placeholder="12345"
-                            className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2 text-white text-sm placeholder-gray-600 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all" />
+                            className="w-full bg-background border border-line rounded-xl px-3 py-2 text-fg text-sm placeholder:text-fg-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent transition-all" />
                         </div>
                         <div className="col-span-2 space-y-1">
-                          <label className="text-xs font-medium text-gray-400">{t('profile.city')}</label>
+                          <label className="text-xs font-medium text-fg-muted">{t('profile.city')}</label>
                           <input aria-label={t('profile.cityPlaceholder')} type="text" value={addressDraft.city} onChange={(e) => setAddressDraft(d => ({ ...d, city: e.target.value }))} placeholder={t('profile.cityPlaceholder')}
-                            className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2 text-white text-sm placeholder-gray-600 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all" />
+                            className="w-full bg-background border border-line rounded-xl px-3 py-2 text-fg text-sm placeholder:text-fg-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent transition-all" />
                         </div>
                       </div>
 
                       <div className="space-y-1">
-                        <label className="text-xs font-medium text-gray-400">{t('profile.country')}</label>
+                        <label className="text-xs font-medium text-fg-muted">{t('profile.country')}</label>
                         <input aria-label={t('profile.country')} type="text" value={addressDraft.country} onChange={(e) => setAddressDraft(d => ({ ...d, country: e.target.value }))} placeholder="Deutschland"
-                          className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2 text-white text-sm placeholder-gray-600 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all" />
+                          className="w-full bg-background border border-line rounded-xl px-3 py-2 text-fg text-sm placeholder:text-fg-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent transition-all" />
                       </div>
 
                       <Button
@@ -806,7 +806,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
 
             {/* Social Media — dynamic */}
             <div className="space-y-4">
-              <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider mb-2 border-b border-gray-800 pb-1 flex items-center gap-2">
+              <h3 className="text-sm font-bold text-fg-muted uppercase tracking-wider mb-2 border-b border-line pb-1 flex items-center gap-2">
                 <LinkIcon size={14} /> {t('profile.socialMedia')}
               </h3>
 
@@ -815,24 +815,24 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                 const p = getPlatform(link.platform);
                 return (
                   <div key={idx} className="flex items-center gap-2">
-                    <div className="shrink-0 w-9 h-9 rounded-lg bg-gray-800 flex items-center justify-center text-gray-400">
+                    <div className="shrink-0 w-9 h-9 rounded-lg bg-surface flex items-center justify-center text-fg-muted">
                       {p.icon}
                     </div>
                     <div className="flex-1 relative">
                       {p.prefix && (
-                        <span className="absolute start-3 top-2.5 text-gray-500 text-sm">{p.prefix}</span>
+                        <span className="absolute start-3 top-2.5 text-fg-muted text-sm">{p.prefix}</span>
                       )}
                       <input aria-label={p.label}
                         type="text"
                         value={link.username}
                         onChange={(e) => updateSocialLink(idx, e.target.value)}
                         placeholder={p.label}
-                        className={`w-full bg-gray-800/50 border border-gray-700 rounded-xl ${p.prefix ? "ps-7" : "ps-3"} pe-3 py-2.5 text-white text-sm placeholder-gray-600 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all`}
+                        className={`w-full bg-surface border border-line rounded-xl ${p.prefix ? "ps-7" : "ps-3"} pe-3 py-2.5 text-fg text-sm placeholder:text-fg-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent transition-all`}
                       />
                     </div>
                     <button
                       onClick={() => removeSocialLink(idx)}
-                      className="shrink-0 p-2 text-gray-600 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors"
+                      className="shrink-0 p-2 text-fg-muted hover:text-danger hover:bg-danger-soft rounded-lg transition-colors"
                       aria-label={t('common.delete')}
                     >
                       <Trash2 size={16} aria-hidden="true" />
@@ -846,7 +846,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                 variant="ghost"
                 onClick={() => setShowPlatformPicker(true)}
                 block
-                className="py-3 bg-gray-800/50 border border-gray-700/50 border-dashed text-gray-400 hover:text-white hover:border-blue-500/50 hover:bg-blue-500/5 font-medium"
+                className="py-3 bg-surface border border-line border-dashed text-fg-muted hover:text-fg hover:border-accent/50 hover:bg-accent-soft font-medium"
               >
                 <Plus size={16} />
                 {t('profile.addSocial')}
@@ -859,7 +859,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                 ariaLabel={t('profile.choosePlatform')}
               >
                 <div className="flex items-center justify-between px-5 py-3">
-                  <DialogTitle className="font-bold text-lg text-white">{t('profile.choosePlatform')}</DialogTitle>
+                  <DialogTitle className="font-bold text-lg text-fg">{t('profile.choosePlatform')}</DialogTitle>
                   <DialogClose asChild>
                     <Button variant="ghost" size="icon" aria-label={t('common.close')}>
                       <X size={20} aria-hidden="true" />
@@ -872,10 +872,10 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                       <button
                         key={p.id}
                         onClick={() => addSocialLink(p.id)}
-                        className="flex items-center gap-3 p-3 min-h-[44px] bg-gray-800/50 hover:bg-gray-800 border border-gray-700/50 rounded-xl transition-colors text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                        className="flex items-center gap-3 p-3 min-h-[44px] bg-surface hover:bg-surface border border-line rounded-xl transition-colors text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                       >
-                        <div className="text-gray-400" aria-hidden="true">{p.icon}</div>
-                        <span className="text-sm font-medium text-white">{p.label}</span>
+                        <div className="text-fg-muted" aria-hidden="true">{p.icon}</div>
+                        <span className="text-sm font-medium text-fg">{p.label}</span>
                       </button>
                     ))}
                   </div>
@@ -885,26 +885,26 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
 
             {/* Contact — dynamic */}
             <div className="space-y-4">
-              <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider mb-2 border-b border-gray-800 pb-1">{t('profile.contact')}</h3>
+              <h3 className="text-sm font-bold text-fg-muted uppercase tracking-wider mb-2 border-b border-line pb-1">{t('profile.contact')}</h3>
 
               {/* Contact cards */}
               {profile.contactEntries.map((entry, idx) => {
                 const ct = getContactType(entry.type);
                 const Icon = ct.icon;
                 return (
-                  <div key={idx} className="bg-gray-800/50 border border-gray-700/50 rounded-xl p-3 flex items-center gap-3">
-                    <div className="shrink-0 w-9 h-9 rounded-lg bg-gray-700/50 flex items-center justify-center text-gray-400">
+                  <div key={idx} className="bg-surface border border-line rounded-xl p-3 flex items-center gap-3">
+                    <div className="shrink-0 w-9 h-9 rounded-lg bg-surface-2 flex items-center justify-center text-fg-muted">
                       <Icon size={16} />
                     </div>
                     <div className="flex-1 min-w-0">
-                      <div className="text-sm text-white truncate">{entry.value}</div>
-                      <div className="text-xs text-gray-500">{ct.label} · {entry.label}</div>
+                      <div className="text-sm text-fg truncate">{entry.value}</div>
+                      <div className="text-xs text-fg-muted">{ct.label} · {entry.label}</div>
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
-                      <button onClick={() => openEditContact(idx)} className="p-1.5 text-gray-500 hover:text-white hover:bg-white/10 rounded-lg transition-colors" aria-label={t('common.edit')}>
+                      <button onClick={() => openEditContact(idx)} className="p-1.5 text-fg-muted hover:text-fg hover:bg-fg/10 rounded-lg transition-colors" aria-label={t('common.edit')}>
                         <Pencil size={14} aria-hidden="true" />
                       </button>
-                      <button onClick={() => removeContact(idx)} className="p-1.5 text-gray-500 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors" aria-label={t('common.delete')}>
+                      <button onClick={() => removeContact(idx)} className="p-1.5 text-fg-muted hover:text-danger hover:bg-danger-soft rounded-lg transition-colors" aria-label={t('common.delete')}>
                         <Trash2 size={14} aria-hidden="true" />
                       </button>
                     </div>
@@ -918,7 +918,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                   variant="ghost"
                   onClick={openAddContact}
                   block
-                  className="py-3 bg-gray-800/50 border border-gray-700/50 border-dashed text-gray-400 hover:text-white hover:border-blue-500/50 hover:bg-blue-500/5 font-medium"
+                  className="py-3 bg-surface border border-line border-dashed text-fg-muted hover:text-fg hover:border-accent/50 hover:bg-accent-soft font-medium"
                 >
                   <Plus size={16} />
                   {t('profile.addContact')}
@@ -934,19 +934,19 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                     exit={{ opacity: 0, height: 0 }}
                     className="overflow-hidden"
                   >
-                    <div className="bg-gray-800/50 border border-blue-500/30 rounded-xl p-4 space-y-4">
+                    <div className="bg-surface border border-accent/30 rounded-xl p-4 space-y-4">
                       <div className="flex items-center justify-between">
-                        <h4 className="text-sm font-bold text-white">
+                        <h4 className="text-sm font-bold text-fg">
                           {editingContactIdx !== null ? t('profile.editContact') : t('profile.addContact')}
                         </h4>
-                        <button onClick={() => setShowContactForm(false)} className="p-1 text-gray-500 hover:text-white" aria-label={t('common.close')}>
+                        <button onClick={() => setShowContactForm(false)} className="p-1 text-fg-muted hover:text-fg" aria-label={t('common.close')}>
                           <X size={18} aria-hidden="true" />
                         </button>
                       </div>
 
                       {/* Type selection */}
                       <div className="space-y-1">
-                        <label className="text-xs font-medium text-gray-400">{t('profile.contactType')}</label>
+                        <label className="text-xs font-medium text-fg-muted">{t('profile.contactType')}</label>
                         <div className="flex flex-wrap gap-2">
                           {CONTACT_TYPES.map((ct) => {
                             const Icon = ct.icon;
@@ -956,8 +956,8 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                                 onClick={() => setContactDraft(d => ({ ...d, type: ct.id }))}
                                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
                                   contactDraft.type === ct.id
-                                    ? "bg-blue-600/20 text-blue-400 border border-blue-500/50"
-                                    : "bg-gray-700/50 text-gray-400 border border-gray-700/50 hover:border-gray-600"
+                                    ? "bg-accent-soft text-accent border border-accent/50"
+                                    : "bg-surface-2 text-fg-muted border border-line hover:border-line"
                                 }`}
                               >
                                 <Icon size={12} />
@@ -970,7 +970,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
 
                       {/* Label selection */}
                       <div className="space-y-1">
-                        <label className="text-xs font-medium text-gray-400">{t('profile.contactLabel')}</label>
+                        <label className="text-xs font-medium text-fg-muted">{t('profile.contactLabel')}</label>
                         <div className="flex flex-wrap gap-2 mb-2">
                           {CONTACT_LABELS.map((lbl) => (
                             <button
@@ -978,8 +978,8 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                               onClick={() => setContactDraft(d => ({ ...d, label: lbl }))}
                               className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
                                 contactDraft.label === lbl
-                                  ? "bg-blue-600/20 text-blue-400 border border-blue-500/50"
-                                  : "bg-gray-700/50 text-gray-400 border border-gray-700/50 hover:border-gray-600"
+                                  ? "bg-accent-soft text-accent border border-accent/50"
+                                  : "bg-surface-2 text-fg-muted border border-line hover:border-line"
                               }`}
                             >
                               {lbl}
@@ -991,19 +991,19 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                           value={contactDraft.label}
                           onChange={(e) => setContactDraft(d => ({ ...d, label: e.target.value }))}
                           placeholder={t('profile.contactLabelPlaceholder')}
-                          className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-4 py-2 text-white text-sm placeholder-gray-600 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all"
+                          className="w-full bg-background border border-line rounded-xl px-4 py-2 text-fg text-sm placeholder:text-fg-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent transition-all"
                         />
                       </div>
 
                       {/* Value input */}
                       <div className="space-y-1">
-                        <label className="text-xs font-medium text-gray-400">{getContactType(contactDraft.type).label}</label>
+                        <label className="text-xs font-medium text-fg-muted">{getContactType(contactDraft.type).label}</label>
                         <input aria-label={getContactType(contactDraft.type).label}
                           type={getContactType(contactDraft.type).inputType}
                           value={contactDraft.value}
                           onChange={(e) => setContactDraft(d => ({ ...d, value: e.target.value }))}
                           placeholder={getContactType(contactDraft.type).placeholder}
-                          className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-4 py-2.5 text-white text-sm placeholder-gray-600 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all"
+                          className="w-full bg-background border border-line rounded-xl px-4 py-2.5 text-fg text-sm placeholder:text-fg-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent transition-all"
                         />
                       </div>
 
@@ -1028,7 +1028,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
           <Button
             onClick={handleSave}
             block
-            className="py-3.5 shadow-lg shadow-blue-600/20 active:scale-98 sticky bottom-6 z-10"
+            className="py-3.5 shadow-lg shadow-accent/20 active:scale-98 sticky bottom-6 z-10"
           >
             <Check size={20} />
             {t('common.save')}
