@@ -581,6 +581,19 @@
      bleibt die Schrift weiss. Nur die Töne, auf denen Weiss messbar besser trägt
      als das dunkle Remap (z.B. bg-blue-600: 5,3:1 weiss gegen 3,4:1 dunkel); auf
      den helleren 500ern ist das Remap besser und greift oben. */
+  /* Die voll-deckenden Palette-Kacheln (--icon-*-solid, 0.1.2) haben einen
+     FESTEN Mittelton — sie kippen bewusst nicht mit dem Theme, damit die Module
+     überall gleich aussehen. Ihr Glyph muss darum in beiden Themes weiss bleiben;
+     das Remap drückte ihn im Hellen auf #111827 (z.B. pink 5,24 → 3,39). Trifft
+     app-weit jede SectionTile (0.1.11) und die Kachel-Gitter. */
+  html.light .bg-icon-amber-solid.text-white,
+  html.light .bg-icon-green-solid.text-white,
+  html.light .bg-icon-teal-solid.text-white,
+  html.light .bg-icon-cyan-solid.text-white,
+  html.light .bg-icon-blue-solid.text-white,
+  html.light .bg-icon-indigo-solid.text-white,
+  html.light .bg-icon-violet-solid.text-white,
+  html.light .bg-icon-pink-solid.text-white,
   html.light .bg-blue-600.text-white,
   html.light .bg-blue-700.text-white,
   html.light .bg-red-600.text-white,

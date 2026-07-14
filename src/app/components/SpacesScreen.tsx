@@ -4566,8 +4566,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               aria-disabled={!canCreateSpace}
               className={`w-full flex items-center gap-4 p-5 bg-surface border border-line rounded-2xl transition-all text-start ${canCreateSpace ? "hover:bg-surface focus-visible:ring-2 focus-visible:ring-accent" : "opacity-50 cursor-not-allowed"}`}
             >
-              <div className="w-12 h-12 rounded-xl bg-icon-blue-solid flex items-center justify-center shrink-0">
-                <Plus size={22} className="text-fg" aria-hidden="true" />
+              <div className="w-12 h-12 rounded-xl bg-icon-blue-solid text-white flex items-center justify-center shrink-0">
+                <Plus size={22} aria-hidden="true" />
               </div>
               <div className="flex-1 min-w-0">
                 <div className="font-bold text-sm">{t('spaces.createSpace')}</div>
@@ -4590,8 +4590,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               onClick={() => setView("discover")}
               className="w-full flex items-center gap-4 p-5 bg-surface hover:bg-surface border border-line rounded-2xl transition-all text-start"
             >
-              <div className="w-12 h-12 rounded-xl bg-icon-violet-solid flex items-center justify-center shrink-0">
-                <Search size={22} className="text-fg"  aria-hidden="true" />
+              <div className="w-12 h-12 rounded-xl bg-icon-violet-solid text-white flex items-center justify-center shrink-0">
+                <Search size={22} aria-hidden="true" />
               </div>
               <div className="flex-1 min-w-0">
                 <div className="font-bold text-sm">Spaces entdecken</div>
@@ -4605,8 +4605,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               onClick={() => setView("scanInvite")}
               className="w-full flex items-center gap-4 p-5 bg-surface hover:bg-surface border border-line rounded-2xl transition-all text-start"
             >
-              <div className="w-12 h-12 rounded-xl bg-icon-amber-solid flex items-center justify-center shrink-0">
-                <QrCode size={22} className="text-fg"  aria-hidden="true" />
+              <div className="w-12 h-12 rounded-xl bg-icon-amber-solid text-white flex items-center justify-center shrink-0">
+                <QrCode size={22} aria-hidden="true" />
               </div>
               <div className="flex-1 min-w-0">
                 <div className="font-bold text-sm">Einladung annehmen</div>
@@ -5225,23 +5225,23 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       } catch { return OFFICIAL_TILE_DEFAULTS; }
     };
 
-    const officialTileConfig: Record<OfficialTileId, { icon: typeof Newspaper; gradient: string; label: string; desc: string; activity?: string }> = {
-      news: { icon: Newspaper, gradient: "from-amber-600 to-orange-500", label: t("spaces.officialTabNews"), desc: t("spaces.officialTileNewsDesc"), activity: (aregolandNews as unknown[]).length > 0 ? t("spaces.officialTileNewsCount", { count: (aregolandNews as unknown[]).length }) : undefined },
-      download: { icon: Download, gradient: "from-emerald-600 to-green-500", label: t("spaces.officialTabDownload"), desc: t("spaces.officialTileDownloadDesc") },
-      about: { icon: Heart, gradient: "from-pink-600 to-rose-500", label: t("spaces.officialTabAbout"), desc: t("spaces.officialTileAboutDesc") },
-      world: { icon: Globe, gradient: "from-cyan-600 to-teal-500", label: t("spaces.officialTabWorld"), desc: t("spaces.officialTileWorldDesc"), activity: t("spaces.officialTileWorldActivity") },
-      privacy: { icon: Shield, gradient: "from-emerald-600 to-green-500", label: t("spaces.officialTabPrivacy"), desc: t("spaces.officialTilePrivacyDesc") },
+    const officialTileConfig: Record<OfficialTileId, { icon: typeof Newspaper; tile: string; label: string; desc: string; activity?: string }> = {
+      news: { icon: Newspaper, tile: "bg-icon-amber-solid", label: t("spaces.officialTabNews"), desc: t("spaces.officialTileNewsDesc"), activity: (aregolandNews as unknown[]).length > 0 ? t("spaces.officialTileNewsCount", { count: (aregolandNews as unknown[]).length }) : undefined },
+      download: { icon: Download, tile: "bg-icon-green-solid", label: t("spaces.officialTabDownload"), desc: t("spaces.officialTileDownloadDesc") },
+      about: { icon: Heart, tile: "bg-icon-pink-solid", label: t("spaces.officialTabAbout"), desc: t("spaces.officialTileAboutDesc") },
+      world: { icon: Globe, tile: "bg-icon-cyan-solid", label: t("spaces.officialTabWorld"), desc: t("spaces.officialTileWorldDesc"), activity: t("spaces.officialTileWorldActivity") },
+      privacy: { icon: Shield, tile: "bg-icon-green-solid", label: t("spaces.officialTabPrivacy"), desc: t("spaces.officialTilePrivacyDesc") },
     };
 
     return (
-      <div className="flex flex-col h-full w-full bg-gray-900 text-white font-sans">
+      <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
         {/* Header */}
         <div className={`relative ${currentOfficialTab === "overview" ? "h-36" : "h-20"} shrink-0 overflow-hidden bg-gradient-to-br from-blue-600 via-purple-600 to-indigo-700 transition-all`}>
-          <div className="absolute inset-0 bg-gradient-to-b from-gray-900/30 to-gray-900 pointer-events-none" />
+          <MediaScrim side="bottom" />
           <button
             onClick={() => currentOfficialTab === "overview" ? setView("list") : setActiveTab("overview" as typeof activeTab)}
             aria-label={t('common.back')}
-            className="absolute top-4 start-4 p-2 bg-black/40 backdrop-blur-md rounded-full text-white z-20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 min-w-[44px] min-h-[44px] flex items-center justify-center"
+            className={`absolute top-4 start-4 p-2 ${MEDIA_SURFACE} ${MEDIA_SURFACE_HOVER} backdrop-blur-md rounded-full z-20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent min-w-[44px] min-h-[44px] flex items-center justify-center`}
           >
             <ArrowLeft className="rtl-mirror" size={20} aria-hidden="true" />
           </button>
@@ -5265,8 +5265,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             const tiles = loadOfficialTileOrder();
             return (
               <div className="space-y-4">
-                <div className="bg-gray-800/50 rounded-xl border border-gray-700/50 p-4">
-                  <p className="text-sm text-gray-300 leading-relaxed">
+                <div className="bg-surface rounded-xl border border-line p-4">
+                  <p className="text-sm text-fg-muted leading-relaxed">
                     {t("spaces.officialOverviewIntro")}
                   </p>
                 </div>
@@ -5294,22 +5294,22 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           <SortableTile key={tileId} id={tileId}>
                             <button
                               onClick={() => setActiveTab(tileId as typeof activeTab)}
-                              className="w-full relative bg-gray-800/50 hover:bg-gray-800 border border-gray-700/50 rounded-2xl p-4 text-start transition-all group flex items-center gap-4"
+                              className="w-full relative bg-surface hover:bg-surface border border-line rounded-2xl p-4 text-start transition-all group flex items-center gap-4"
                             >
-                              <div className={`w-12 h-12 rounded-xl bg-gradient-to-br ${cfg.gradient} flex items-center justify-center shrink-0`}>
-                                <Icon size={22} className="text-white"  aria-hidden="true" />
+                              <div className={`w-12 h-12 rounded-xl ${cfg.tile} text-white flex items-center justify-center shrink-0`}>
+                                <Icon size={22} aria-hidden="true" />
                               </div>
                               <div className="flex-1 min-w-0">
-                                <div className="text-sm font-bold text-white group-hover:text-blue-400 transition-colors">{cfg.label}</div>
-                                <div className="text-[11px] text-gray-500 mt-0.5 leading-snug">{cfg.desc}</div>
+                                <div className="text-sm font-bold text-fg group-hover:text-accent transition-colors">{cfg.label}</div>
+                                <div className="text-[11px] text-fg-muted mt-0.5 leading-snug">{cfg.desc}</div>
                                 {cfg.activity && (
-                                  <div className="text-[10px] text-gray-600 mt-1 flex items-center gap-1">
+                                  <div className="text-[10px] text-fg-muted mt-1 flex items-center gap-1">
                                     <Clock size={10} className="shrink-0"  aria-hidden="true" />
                                     <span className="truncate">{cfg.activity}</span>
                                   </div>
                                 )}
                               </div>
-                              <ChevronRight size={16} className="text-gray-600 shrink-0 rtl-mirror"  aria-hidden="true" />
+                              <ChevronRight size={16} className="text-fg-muted shrink-0 rtl-mirror"  aria-hidden="true" />
                             </button>
                           </SortableTile>
                         );
@@ -5325,18 +5325,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             <div className="space-y-3">
               {(aregolandNews as { id: string; date: string; title: string; text: string }[]).length === 0 ? (
                 <div className="flex flex-col items-center justify-center text-center py-12 px-4">
-                  <Newspaper size={32} className="text-gray-600 mb-3" aria-hidden="true" />
-                  <p className="text-sm text-gray-400">{t("spaces.officialNewsEmpty")}</p>
+                  <Newspaper size={32} className="text-fg-muted mb-3" aria-hidden="true" />
+                  <p className="text-sm text-fg-muted">{t("spaces.officialNewsEmpty")}</p>
                 </div>
               ) : (
                 (aregolandNews as { id: string; date: string; title: string; text: string }[]).slice().reverse().map(entry => (
-                  <div key={entry.id} className="bg-gray-800/50 border border-gray-700/50 rounded-xl p-4">
+                  <div key={entry.id} className="bg-surface border border-line rounded-xl p-4">
                     <div className="flex items-center gap-2 mb-1.5">
-                      <Newspaper size={14} className="text-blue-400"  aria-hidden="true" />
-                      <span className="text-xs text-gray-500">{entry.date}</span>
+                      <Newspaper size={14} className="text-accent"  aria-hidden="true" />
+                      <span className="text-xs text-fg-muted">{entry.date}</span>
                     </div>
                     <h3 className="text-sm font-bold mb-1">{entry.title}</h3>
-                    <p className="text-xs text-gray-400 leading-relaxed">{entry.text}</p>
+                    <p className="text-xs text-fg-muted leading-relaxed">{entry.text}</p>
                   </div>
                 ))
               )}
@@ -5348,25 +5348,25 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           {currentOfficialTab === "about" && (
             <div className="space-y-4">
               {/* Hintergrund */}
-              <div className="bg-gray-800/50 border border-gray-700/50 rounded-xl p-5">
-                <h3 className="text-sm font-bold mb-3 flex items-center gap-2"><Heart size={14} className="text-pink-400"  aria-hidden="true" /> {t("spaces.officialAboutBackgroundTitle")}</h3>
-                <p className="text-sm text-gray-300 leading-relaxed mb-3">
+              <div className="bg-surface border border-line rounded-xl p-5">
+                <h3 className="text-sm font-bold mb-3 flex items-center gap-2"><Heart size={14} className="text-icon-pink"  aria-hidden="true" /> {t("spaces.officialAboutBackgroundTitle")}</h3>
+                <p className="text-sm text-fg-muted leading-relaxed mb-3">
                   {t("spaces.officialAboutBackgroundP1")}
                 </p>
-                <p className="text-sm text-gray-300 leading-relaxed">
+                <p className="text-sm text-fg-muted leading-relaxed">
                   {t("spaces.officialAboutBackgroundP2")}
                 </p>
               </div>
 
               {/* Projekt unterstützen — verweist auf das Geld-Modul (355b) */}
-              <div className="bg-gray-800/50 border border-gray-700/50 rounded-xl p-5">
-                <h3 className="text-sm font-bold mb-3 flex items-center gap-2"><Heart size={14} className="text-blue-400"  aria-hidden="true" /> {t("spaces.officialAboutSupportTitle")}</h3>
-                <p className="text-sm text-gray-300 leading-relaxed mb-4">
+              <div className="bg-surface border border-line rounded-xl p-5">
+                <h3 className="text-sm font-bold mb-3 flex items-center gap-2"><Heart size={14} className="text-accent"  aria-hidden="true" /> {t("spaces.officialAboutSupportTitle")}</h3>
+                <p className="text-sm text-fg-muted leading-relaxed mb-4">
                   {t("spaces.officialAboutSupportText")}
                 </p>
                 <button
                   onClick={() => onOpenMoney?.()}
-                  className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-blue-600/20 border border-blue-500/30 text-blue-400 text-sm font-medium hover:bg-blue-600/30 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 min-h-[44px]"
+                  className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-accent-soft border border-accent/30 text-accent text-sm font-medium hover:bg-accent-soft transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent min-h-[44px]"
                 >
                   <Euro size={16} aria-hidden="true" />
                   {t("spaces.officialAboutSupportButton")}
@@ -5384,7 +5384,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               <div className="text-center py-8">
                 <div className="text-4xl mb-3" aria-hidden="true">🌍</div>
                 <h3 className="text-lg font-bold mb-2">{t("spaces.officialWorldComingTitle")}</h3>
-                <p className="text-sm text-gray-400 leading-relaxed max-w-xs mx-auto">
+                <p className="text-sm text-fg-muted leading-relaxed max-w-xs mx-auto">
                   {t("spaces.officialWorldComingText")}
                 </p>
               </div>
@@ -5417,15 +5417,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           size="md"
           className="space-y-3"
         >
-          <DialogTitle className="flex items-center gap-2 text-yellow-400 text-sm font-bold">
+          <DialogTitle className="flex items-center gap-2 text-warning text-sm font-bold">
             <Crown size={18} aria-hidden="true" />
             {t('spaces.successionHintTitle')}
           </DialogTitle>
-          <p className="text-sm text-gray-300 leading-relaxed">{t('spaces.successionHintBody', { name: successionHint.spaceName })}</p>
-          <p className="text-xs text-gray-400 leading-relaxed">{t('spaces.successionHintAdvice')}</p>
+          <p className="text-sm text-fg-muted leading-relaxed">{t('spaces.successionHintBody', { name: successionHint.spaceName })}</p>
+          <p className="text-xs text-fg-muted leading-relaxed">{t('spaces.successionHintAdvice')}</p>
           <button
             onClick={() => setSuccessionHint(null)}
-            className="w-full min-h-[44px] bg-yellow-600 hover:bg-yellow-500 text-white font-semibold py-2.5 rounded-xl transition-colors text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+            className="w-full min-h-[44px] bg-warning hover:bg-warning/90 text-warning-fg font-semibold py-2.5 rounded-xl transition-colors text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
             {t('spaces.successionHintAck')}
           </button>
@@ -5450,20 +5450,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               <span className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: roleColor }} aria-hidden="true" />
               {t('spaces.manageRoleMembersTitle', { role: roleLabel })}
             </DialogTitle>
-            <p className="text-xs text-gray-400 leading-relaxed">{t('spaces.manageRoleMembersHint')}</p>
+            <p className="text-xs text-fg-muted leading-relaxed">{t('spaces.manageRoleMembersHint')}</p>
 
             {/* Mitglieder mit dieser Rolle — entfernen */}
             <div className="space-y-2">
-              <p className="text-xs font-semibold text-gray-300">{t('spaces.roleMembersCurrent', { count: withRole.length })}</p>
+              <p className="text-xs font-semibold text-fg-muted">{t('spaces.roleMembersCurrent', { count: withRole.length })}</p>
               {withRole.length === 0 ? (
-                <p className="text-[11px] text-gray-500">{t('spaces.roleMembersNone')}</p>
+                <p className="text-[11px] text-fg-muted">{t('spaces.roleMembersNone')}</p>
               ) : (
                 <ul className="space-y-1.5 max-h-48 overflow-y-auto">
                   {withRole.map(m => {
                     const name = memberDisplayName(m);
                     return (
-                      <li key={m.deviceId} className="flex items-center gap-2 bg-gray-800/50 rounded-lg p-2">
-                        <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center text-xs font-bold text-white shrink-0" aria-hidden="true">
+                      <li key={m.deviceId} className="flex items-center gap-2 bg-surface rounded-lg p-2">
+                        <div className="w-8 h-8 rounded-full bg-icon-blue-solid text-white flex items-center justify-center text-xs font-bold shrink-0" aria-hidden="true">
                           {(name[0] ?? "?").toUpperCase()}
                         </div>
                         <span className="text-sm flex-1 truncate">{name}</span>
@@ -5486,16 +5486,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
             {/* Mitglieder ohne diese Rolle — hinzufügen */}
             <div className="space-y-2">
-              <p className="text-xs font-semibold text-gray-300">{t('spaces.roleMembersAdd')}</p>
+              <p className="text-xs font-semibold text-fg-muted">{t('spaces.roleMembersAdd')}</p>
               {withoutRole.length === 0 ? (
-                <p className="text-[11px] text-gray-500">{t('spaces.roleMembersAllAssigned')}</p>
+                <p className="text-[11px] text-fg-muted">{t('spaces.roleMembersAllAssigned')}</p>
               ) : (
                 <ul className="space-y-1.5 max-h-48 overflow-y-auto">
                   {withoutRole.map(m => {
                     const name = memberDisplayName(m);
                     return (
-                      <li key={m.deviceId} className="flex items-center gap-2 bg-gray-800/50 rounded-lg p-2">
-                        <div className="w-8 h-8 rounded-full bg-gradient-to-br from-gray-600 to-gray-500 flex items-center justify-center text-xs font-bold text-white shrink-0" aria-hidden="true">
+                      <li key={m.deviceId} className="flex items-center gap-2 bg-surface rounded-lg p-2">
+                        <div className="w-8 h-8 rounded-full bg-surface-2 text-fg flex items-center justify-center text-xs font-bold shrink-0" aria-hidden="true">
                           {(name[0] ?? "?").toUpperCase()}
                         </div>
                         <span className="text-sm flex-1 truncate">{name}</span>
@@ -5526,9 +5526,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         return (
           <AdaptiveSheet open onClose={() => setOrgAddMemberRoomId(null)} layer="stacked" size="md" className="space-y-4">
             <DialogTitle className="text-sm font-bold">{t('spaces.organigram.editMode.assignMemberTitle', { room: room.name })}</DialogTitle>
-            <p className="text-xs text-gray-400 leading-relaxed">{t('spaces.organigram.editMode.assignMemberHint')}</p>
+            <p className="text-xs text-fg-muted leading-relaxed">{t('spaces.organigram.editMode.assignMemberHint')}</p>
             {candidates.length === 0 ? (
-              <p className="text-[11px] text-gray-500">{t('spaces.organigram.editMode.assignMemberAllIn')}</p>
+              <p className="text-[11px] text-fg-muted">{t('spaces.organigram.editMode.assignMemberAllIn')}</p>
             ) : (
               <ul className="space-y-1.5 max-h-72 overflow-y-auto">
                 {candidates.map(m => {
@@ -5538,12 +5538,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       <button
                         type="button"
                         onClick={() => { addMemberToRoom(m.deviceId, room.id); setOrgAddMemberRoomId(null); }}
-                        className="w-full flex items-center gap-2 bg-gray-800/50 hover:bg-gray-800 rounded-lg p-2 text-start min-h-[44px] focus-visible:ring-2 focus-visible:ring-blue-500 transition-colors"
+                        className="w-full flex items-center gap-2 bg-surface hover:bg-surface rounded-lg p-2 text-start min-h-[44px] focus-visible:ring-2 focus-visible:ring-accent transition-colors"
                         aria-label={t('spaces.organigram.editMode.assignMemberAria', { name, room: room.name })}
                       >
-                        <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center text-xs font-bold text-white shrink-0" aria-hidden="true">{(name[0] ?? '?').toUpperCase()}</div>
+                        <div className="w-8 h-8 rounded-full bg-icon-blue-solid text-white flex items-center justify-center text-xs font-bold shrink-0" aria-hidden="true">{(name[0] ?? '?').toUpperCase()}</div>
                         <span className="text-sm flex-1 truncate">{name}</span>
-                        <UserPlus size={15} className="text-gray-400 shrink-0" aria-hidden="true" />
+                        <UserPlus size={15} className="text-fg-muted shrink-0" aria-hidden="true" />
                       </button>
                     </li>
                   );
@@ -5563,7 +5563,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         return (
           <AdaptiveSheet open onClose={() => setOrgChangeRoleMember(null)} layer="stacked" size="md" className="space-y-4">
             <DialogTitle className="text-sm font-bold">{t('spaces.organigram.editMode.changeRoleTitle', { name })}</DialogTitle>
-            <p className="text-xs text-gray-400 leading-relaxed">{t('spaces.organigram.editMode.changeRoleHint')}</p>
+            <p className="text-xs text-fg-muted leading-relaxed">{t('spaces.organigram.editMode.changeRoleHint')}</p>
             <ul className="space-y-1.5 max-h-72 overflow-y-auto">
               {roleNames.map(r => {
                 const colors = ROLE_COLORS[r as SpaceRole];
@@ -5576,7 +5576,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       type="button"
                       onClick={() => { if (!isCurrent) handleChangeRole(member.deviceId, r as SpaceRole); setOrgChangeRoleMember(null); }}
                       aria-current={isCurrent ? 'true' : undefined}
-                      className={`w-full flex items-center gap-2 rounded-lg p-2 text-start min-h-[44px] focus-visible:ring-2 focus-visible:ring-blue-500 transition-colors ${isCurrent ? 'bg-indigo-500/15 ring-1 ring-indigo-400/40' : 'bg-gray-800/50 hover:bg-gray-800'}`}
+                      className={`w-full flex items-center gap-2 rounded-lg p-2 text-start min-h-[44px] focus-visible:ring-2 focus-visible:ring-accent transition-colors ${isCurrent ? 'bg-icon-indigo-soft ring-1 ring-icon-indigo/50' : 'bg-surface hover:bg-surface'}`}
                       aria-label={t('spaces.organigram.editMode.changeRoleAria', { name, role: label })}
                     >
                       <span
@@ -5587,7 +5587,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         {label}
                       </span>
                       <span className="flex-1" />
-                      {isCurrent && <span className="text-[10px] text-indigo-300 shrink-0">{t('spaces.organigram.editMode.currentRoleBadge')}</span>}
+                      {isCurrent && <span className="text-[10px] text-icon-indigo shrink-0">{t('spaces.organigram.editMode.currentRoleBadge')}</span>}
                     </button>
                   </li>
                 );
@@ -5647,7 +5647,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           if (onShowToast) onShowToast(t('call.participantAdded', { name: contact.displayName }), 'info');
         }}
       />
-      <div className="flex flex-col h-full w-full bg-gray-900 text-white font-sans">
+      <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
         {/* Aufgabe 1304/1307/1360: Haus-Detail-Header über AppHeader — gleiche
             Linie wie Haus-Liste, Menschen, Settings. Pfeil-zurück links,
             Haus-Name als Titel, Suche-Lupe + Plus + Mein-Konto-Avatar rechts.
@@ -5720,9 +5720,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               const myRoleForBanner = selectedSpace.members.find(m => m.deviceId === identity?.deviceId)?.role;
               if (myRoleForBanner !== "guest") return null;
               return (
-                <div className="bg-gray-800/70 border border-gray-700/50 rounded-xl px-3 py-2 flex items-start gap-2.5">
-                  <UserPlus size={14} className="text-gray-400 shrink-0 mt-0.5"  aria-hidden="true" />
-                  <p className="text-[11px] text-gray-300 leading-snug">{t('spaces.guestBanner')}</p>
+                <div className="bg-surface border border-line rounded-xl px-3 py-2 flex items-start gap-2.5">
+                  <UserPlus size={14} className="text-fg-muted shrink-0 mt-0.5"  aria-hidden="true" />
+                  <p className="text-[11px] text-fg-muted leading-snug">{t('spaces.guestBanner')}</p>
                 </div>
               );
             })()}
@@ -5787,12 +5787,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               };
               if (amHeir) {
                 return (
-                  <div className="bg-yellow-500/10 border border-yellow-500/40 rounded-xl p-4 space-y-3">
+                  <div className="bg-warning-soft border border-warning/30 rounded-xl p-4 space-y-3">
                     <div className="flex gap-3 items-start">
-                      <Crown size={20} className="text-yellow-400 shrink-0 mt-0.5"  aria-hidden="true" />
+                      <Crown size={20} className="text-warning shrink-0 mt-0.5"  aria-hidden="true" />
                       <div className="flex-1 text-sm">
-                        <p className="font-semibold text-yellow-300">{t('spaces.heirBannerTitle')}</p>
-                        <p className="text-xs text-yellow-200/80 mt-0.5 leading-relaxed">
+                        <p className="font-semibold text-warning">{t('spaces.heirBannerTitle')}</p>
+                        <p className="text-xs text-warning mt-0.5 leading-relaxed">
                           {t('spaces.heirBannerHeirDesc', { name: selectedSpace.name, days: daysToWindow })}
                         </p>
                       </div>
@@ -5800,13 +5800,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     <div className="flex gap-2">
                       <button
                         onClick={handleAccept}
-                        className="flex-1 bg-yellow-600 hover:bg-yellow-500 text-white font-semibold py-2 rounded-lg text-sm"
+                        className="flex-1 bg-warning hover:bg-warning/90 text-warning-fg font-semibold py-2 rounded-lg text-sm"
                       >
                         {t('spaces.heirAcceptButton')}
                       </button>
                       <button
                         onClick={handleDecline}
-                        className="flex-1 bg-gray-700 hover:bg-gray-600 text-gray-200 font-medium py-2 rounded-lg text-sm"
+                        className="flex-1 bg-surface-2 hover:bg-surface-2 text-fg-muted font-medium py-2 rounded-lg text-sm"
                       >
                         {t('spaces.heirDeclineButton')}
                       </button>
@@ -5815,10 +5815,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 );
               }
               return (
-                <div className="bg-gray-800/70 border border-gray-700/50 rounded-xl p-3 flex gap-3 items-start">
-                  <Crown size={16} className="text-yellow-400 shrink-0 mt-0.5"  aria-hidden="true" />
-                  <div className="flex-1 text-xs text-gray-300 leading-relaxed">
-                    <p className="font-medium text-gray-200">{t('spaces.heirBannerObserverTitle')}</p>
+                <div className="bg-surface border border-line rounded-xl p-3 flex gap-3 items-start">
+                  <Crown size={16} className="text-warning shrink-0 mt-0.5"  aria-hidden="true" />
+                  <div className="flex-1 text-xs text-fg-muted leading-relaxed">
+                    <p className="font-medium text-fg-muted">{t('spaces.heirBannerObserverTitle')}</p>
                     <p className="mt-0.5">
                       {noHeirsAtAll
                         ? t('spaces.heirBannerNoCandidates', { days: daysToGrace })
@@ -5838,11 +5838,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               if (payStatusEff === "grace") {
                 const days = spaceGraceDaysRemaining(payState);
                 return (
-                  <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-3 flex gap-3 items-start">
-                    <Euro size={18} className="text-amber-400 shrink-0 mt-0.5"  aria-hidden="true" />
+                  <div className="bg-warning-soft border border-warning/30 rounded-xl p-3 flex gap-3 items-start">
+                    <Euro size={18} className="text-warning shrink-0 mt-0.5"  aria-hidden="true" />
                     <div className="flex-1 text-sm">
-                      <p className="font-medium text-amber-300">{t('spaces.roomSubBannerGraceTitle')}</p>
-                      <p className="text-xs text-amber-200/80 mt-0.5">{t('spaces.roomSubBannerGraceDesc', { days })}</p>
+                      <p className="font-medium text-warning">{t('spaces.roomSubBannerGraceTitle')}</p>
+                      <p className="text-xs text-warning mt-0.5">{t('spaces.roomSubBannerGraceDesc', { days })}</p>
                     </div>
                     {isFounder && (
                       <Button
@@ -5862,12 +5862,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 // Gründer-Sicht: prominenter Hinweis + Direkt-CTA in Settings.
                 if (isFounder) {
                   return (
-                    <div className="bg-red-500/10 border border-red-500/30 rounded-xl p-4 space-y-3">
+                    <div className="bg-danger-soft border border-danger/30 rounded-xl p-4 space-y-3">
                       <div className="flex gap-3 items-start">
-                        <Lock size={20} className="text-red-400 shrink-0 mt-0.5"  aria-hidden="true" />
+                        <Lock size={20} className="text-danger shrink-0 mt-0.5"  aria-hidden="true" />
                         <div className="flex-1 text-sm">
-                          <p className="font-semibold text-red-300">{t('spaces.roomSubBannerSuspendedTitle')}</p>
-                          <p className="text-xs text-red-200/80 mt-0.5">{t('spaces.roomSubBannerSuspendedFounder', { days })}</p>
+                          <p className="font-semibold text-danger">{t('spaces.roomSubBannerSuspendedTitle')}</p>
+                          <p className="text-xs text-danger mt-0.5">{t('spaces.roomSubBannerSuspendedFounder', { days })}</p>
                         </div>
                       </div>
                       <Button
@@ -5900,11 +5900,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               if (!isFounder && (payStatusEff === "suspended" || payStatusEff === "deleted_pending")) {
                 const days = spaceDeleteDaysRemaining(payState);
                 return (
-                  <div className="bg-gray-800/60 border border-gray-700/40 rounded-2xl p-6 text-center space-y-3">
-                    <Lock size={40} className="mx-auto text-red-400"  aria-hidden="true" />
-                    <p className="text-base font-semibold text-red-300">{t('spaces.roomSubOverlayTitle')}</p>
-                    <p className="text-sm text-gray-300 leading-relaxed">{t('spaces.roomSubOverlayDesc', { days })}</p>
-                    <p className="text-xs text-gray-500">{t('spaces.roomSubOverlayHint')}</p>
+                  <div className="bg-surface border border-line rounded-2xl p-6 text-center space-y-3">
+                    <Lock size={40} className="mx-auto text-danger"  aria-hidden="true" />
+                    <p className="text-base font-semibold text-danger">{t('spaces.roomSubOverlayTitle')}</p>
+                    <p className="text-sm text-fg-muted leading-relaxed">{t('spaces.roomSubOverlayDesc', { days })}</p>
+                    <p className="text-xs text-fg-muted">{t('spaces.roomSubOverlayHint')}</p>
                   </div>
                 );
               }
@@ -5988,14 +5988,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               const myModeratorRooms = (selectedSpace.rooms ?? []).filter(sr => !!identity?.deviceId && (sr.creatorId === identity.deviceId || sr.moderatorId === identity.deviceId));
               const todayStr = new Date().toISOString().slice(0, 10);
               const activeAbsenceCount = getActiveAbsences(selectedSpace.id, todayStr).length;
-              const TILE_CONFIG: Record<TileId, { icon: typeof Newspaper; color: string; gradient: string; label: string; desc: string; activity?: string; onClick?: () => void }> = {
+              const TILE_CONFIG: Record<TileId, { icon: typeof Newspaper; color: string; tile: string; label: string; desc: string; activity?: string; onClick?: () => void }> = {
                 news: {
-                  icon: Newspaper, color: "text-amber-400", gradient: "from-amber-600 to-orange-500",
+                  icon: Newspaper, color: "text-warning", tile: "bg-icon-amber-solid",
                   label: t('spaces.tab_news'), desc: "Beiträge, Ankündigungen, Events",
                   activity: newsCount > 0 ? `${timeAgo(lastNewsTime)}${newsCount > 0 ? ` · ${newsCount} Beiträge` : ""}` : undefined,
                 },
                 chats: {
-                  icon: MessageCircle, color: "text-blue-400", gradient: "from-blue-600 to-cyan-500",
+                  icon: MessageCircle, color: "text-accent", tile: "bg-icon-blue-solid",
                   label: t('spaces.tab_chats'), desc: `${visibleChannels.length} Kanäle`,
                   activity: lastChatTime ? `${timeAgo(lastChatTime)}${chatUnread > 0 ? ` · ${chatUnread} neu` : ""}` : undefined,
                 },
@@ -6007,7 +6007,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   const allTasks = myRole === "guest" ? rawTasks.filter(rt => rt.public === true) : rawTasks;
                   const openTasks = allTasks.filter(rt => rt.status === "open" || rt.status === "in_progress").length;
                   return {
-                    icon: ListChecks, color: "text-teal-400", gradient: "from-teal-600 to-cyan-500",
+                    icon: ListChecks, color: "text-icon-teal", tile: "bg-icon-teal-solid",
                     label: t('spaces.tab_tasks'), desc: t('spaces.roomTasks.tileDesc'),
                     activity: allTasks.length > 0
                       ? t('spaces.roomTasks.tileActivity', { open: openTasks, total: allTasks.length })
@@ -6020,7 +6020,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   const today = new Date().toISOString().slice(0, 10);
                   const upcomingEvents = eventPosts.filter(p => (p.eventDate ?? "") >= today).length;
                   return {
-                    icon: Calendar, color: "text-purple-400", gradient: "from-purple-600 to-fuchsia-500",
+                    icon: Calendar, color: "text-icon-violet", tile: "bg-icon-violet-solid",
                     label: t('spaces.tab_events'), desc: t('spaces.events.tileDesc'),
                     activity: eventPosts.length > 0
                       ? t('spaces.events.tileActivity', { upcoming: upcomingEvents, total: eventPosts.length })
@@ -6028,24 +6028,24 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   };
                 })(),
                 myRooms: {
-                  icon: LayoutGrid, color: "text-orange-400", gradient: "from-orange-600 to-red-500",
+                  icon: LayoutGrid, color: "text-warning", tile: "bg-icon-amber-solid",
                   label: t('spaces.tab_myRooms'), desc: `${myModeratorRooms.length} ${t('spaces.myRoomsCount')}`,
                 },
                 members: {
-                  icon: Users, color: "text-green-400", gradient: "from-green-600 to-emerald-500",
+                  icon: Users, color: "text-accent", tile: "bg-icon-green-solid",
                   label: t('spaces.tab_members'), desc: `${selectedSpace.members.length} Mitglieder`,
                 },
                 settings: {
-                  icon: Settings, color: "text-gray-400", gradient: "from-gray-600 to-gray-500",
+                  icon: Settings, color: "text-fg-muted", tile: "bg-surface-2 !text-fg",
                   label: t('spaces.tab_settings'), desc: isFounderOrAdmin ? "Verwalten" : "Ansehen",
                 },
                 world: {
-                  icon: Globe, color: "text-cyan-400", gradient: "from-cyan-600 to-teal-500",
+                  icon: Globe, color: "text-icon-cyan", tile: "bg-icon-cyan-solid",
                   label: t('spaces.tab_world'), desc: "Öffentlicher Feed",
                   activity: "Bald verfügbar",
                 },
                 status: {
-                  icon: ClipboardList, color: "text-rose-400", gradient: "from-rose-600 to-pink-500",
+                  icon: ClipboardList, color: "text-icon-pink", tile: "bg-icon-pink-solid",
                   label: t('spaces.absenceStatusBoard'), desc: t('spaces.statusBoardDesc'),
                   activity: activeAbsenceCount > 0 ? t('spaces.absenceAbsentCount', { count: activeAbsenceCount }) : undefined,
                 },
@@ -6054,8 +6054,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   const todayEntries = getEntriesBySpace(selectedSpace.id).filter(e => e.weekday === todayWd);
                   const cancelledToday = todayEntries.filter(e => e.status === "cancelled" || e.status === "substitution").length;
                   return {
-                    icon: Calendar, color: cancelledToday > 0 ? "text-red-400" : "text-indigo-400",
-                    gradient: cancelledToday > 0 ? "from-red-600 to-orange-500" : "from-indigo-600 to-purple-500",
+                    icon: Calendar, color: cancelledToday > 0 ? "text-danger" : "text-icon-indigo",
+                    tile: cancelledToday > 0 ? "bg-icon-amber-solid" : "bg-icon-indigo-solid",
                     label: t('spaces.timetableTitle'), desc: t('spaces.timetableDesc'),
                     activity: cancelledToday > 0
                       ? t('spaces.timetableCancellationCount', { count: cancelledToday })
@@ -6065,7 +6065,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 reports: (() => {
                   const openInbox = myReportInbox.filter(r => !isReportSeen(r.id)).length;
                   return {
-                    icon: Flag, color: "text-amber-400", gradient: "from-amber-600 to-orange-500",
+                    icon: Flag, color: "text-warning", tile: "bg-icon-amber-solid",
                     label: t('spaces.reportsTab'), desc: t('spaces.reportsTabDesc'),
                     activity: openInbox > 0 ? t('spaces.reportsOpenCount', { count: openInbox }) : undefined,
                   };
@@ -6084,7 +6084,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     nodes.reduce((sum, n) => sum + 1 + countNodes(n.children), 0);
                   const visibleCount = countNodes(visibleTree);
                   return {
-                    icon: Network, color: "text-indigo-400", gradient: "from-indigo-600 to-blue-500",
+                    icon: Network, color: "text-icon-indigo", tile: "bg-icon-indigo-solid",
                     label: t('spaces.tab_organigram'), desc: t('spaces.organigram.tileDesc'),
                     activity: visibleCount > 0
                       ? t('spaces.organigram.tileActivityRooms', { count: visibleCount })
@@ -6098,7 +6098,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     ? getActiveAbsences(selectedSpace.id, todayStr).filter(a => a.memberId === identity.deviceId).length
                     : 0;
                   return {
-                    icon: Phone, color: "text-orange-400", gradient: "from-orange-600 to-amber-500",
+                    icon: Phone, color: "text-warning", tile: "bg-icon-amber-solid",
                     label: t("spaces.reportAbsence"), desc: t("spaces.reportAbsenceDesc"),
                     activity: myAbsenceCount > 0 ? t("spaces.absenceAbsentCount", { count: myAbsenceCount }) : undefined,
                     onClick: openAbsenceModal,
@@ -6107,7 +6107,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 createBookingSlots: (() => {
                   const tmplCount = spaceBookingTemplates.length;
                   return {
-                    icon: Calendar, color: "text-blue-400", gradient: "from-blue-600 to-cyan-500",
+                    icon: Calendar, color: "text-accent", tile: "bg-icon-blue-solid",
                     label: t("spaces.bookingCreateSlots"), desc: t("spaces.bookingCreateSlotsDesc"),
                     activity: tmplCount > 0 ? t("spaces.bookingTemplateCount", { count: tmplCount }) : undefined,
                     onClick: openBookingWizard,
@@ -6120,9 +6120,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               return (
                 <>
                   {/* Space-Info */}
-                  <div className="bg-gray-800/50 rounded-xl border border-gray-700/50 p-4 mb-2">
-                    {selectedSpace.description && <p className="text-sm text-gray-300 mb-2">{selectedSpace.description}</p>}
-                    <div className="flex items-center gap-3 text-xs text-gray-500">
+                  <div className="bg-surface rounded-xl border border-line p-4 mb-2">
+                    {selectedSpace.description && <p className="text-sm text-fg-muted mb-2">{selectedSpace.description}</p>}
+                    <div className="flex items-center gap-3 text-xs text-fg-muted">
                       <span className="flex items-center gap-1"><Users size={12}  aria-hidden="true" /> {selectedSpace.members.length} {t('spaces.members')}</span>
                       <span className="flex items-center gap-1"><MessageCircle size={12}  aria-hidden="true" /> {visibleChannels.length} Kanäle</span>
                       {(selectedSpace.tags ?? []).length > 0 && <span className="flex items-center gap-1"><Tag size={12}  aria-hidden="true" /> {selectedSpace.tags!.slice(0, 2).join(", ")}</span>}
@@ -6132,7 +6132,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   {/* ── Buchbare Termine (Member-View) ── */}
                   {spaceBookingTemplates.length > 0 && (
                     <div className="space-y-2">
-                      <h4 className="text-xs font-semibold text-gray-500 uppercase tracking-wider">{t("spaces.bookingAvailableTitle")}</h4>
+                      <h4 className="text-xs font-semibold text-fg-muted uppercase tracking-wider">{t("spaces.bookingAvailableTitle")}</h4>
                       {spaceBookingTemplates.map(tmpl => {
                         const freeCount = tmpl.slots.filter(s => s.status === "free").length;
                         const myBookings = identity ? tmpl.slots.filter(s => s.bookedBy === identity.deviceId).length : 0;
@@ -6143,24 +6143,24 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         const tmplRequests = isModerator ? (myTemplateRequests[tmpl.id] ?? []) : [];
                         const pendingReqCount = tmplRequests.filter(r => r.status === "pending").length;
                         return (
-                          <div key={tmpl.id} className="bg-gray-800/50 rounded-xl border border-gray-700/50 p-3">
+                          <div key={tmpl.id} className="bg-surface rounded-xl border border-line p-3">
                             <div className="flex items-center justify-between gap-2 mb-1">
-                              <span className="text-sm font-semibold text-white truncate">{tmpl.title}</span>
+                              <span className="text-sm font-semibold text-fg truncate">{tmpl.title}</span>
                               <div className="flex items-center gap-1 shrink-0">
-                                <span className="text-[10px] text-gray-500">{tmpl.date}</span>
+                                <span className="text-[10px] text-fg-muted">{tmpl.date}</span>
                                 {isModerator && (
                                   <>
                                     <button
                                       onClick={() => openEditTemplate(tmpl)}
                                       aria-label={t("spaces.bookingEditTemplate")}
-                                      className="flex items-center justify-center min-w-[44px] min-h-[44px] rounded-lg text-gray-400 hover:text-white hover:bg-gray-700/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                                      className="flex items-center justify-center min-w-[44px] min-h-[44px] rounded-lg text-fg-muted hover:text-fg hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                                     >
                                       <Edit2 size={14} aria-hidden="true" />
                                     </button>
                                     <button
                                       onClick={() => setDeleteTemplateId(tmpl.id)}
                                       aria-label={t("spaces.bookingDeleteTemplate")}
-                                      className="flex items-center justify-center min-w-[44px] min-h-[44px] rounded-lg text-gray-400 hover:text-red-400 hover:bg-gray-700/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                                      className="flex items-center justify-center min-w-[44px] min-h-[44px] rounded-lg text-fg-muted hover:text-danger hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                                     >
                                       <Trash2 size={14} aria-hidden="true" />
                                     </button>
@@ -6168,11 +6168,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 )}
                               </div>
                             </div>
-                            <div className="flex items-center gap-3 text-xs text-gray-400 mb-2">
+                            <div className="flex items-center gap-3 text-xs text-fg-muted mb-2">
                               <span className="flex items-center gap-1"><Clock size={10}  aria-hidden="true" /> {tmpl.startTime} – {tmpl.endTime}</span>
                               <span className="flex items-center gap-1"><Calendar size={10}  aria-hidden="true" /> {t("spaces.bookingFreeSlots", { count: freeCount })}</span>
                               {myBookings > 0 && (
-                                <span className={`flex items-center gap-1 ${quotaReached ? "text-amber-400" : "text-green-400"}`}>
+                                <span className={`flex items-center gap-1 ${quotaReached ? "text-warning" : "text-accent"}`}>
                                   <Check size={10}  aria-hidden="true" /> {maxPerMember > 1 ? t("spaces.bookingMyBookingsQuota", { count: myBookings, max: maxPerMember }) : t("spaces.bookingMyBookings", { count: myBookings })}
                                 </span>
                               )}
@@ -6188,16 +6188,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   variant="secondary"
                                   size="sm"
                                   onClick={() => openBookingRequestForm(tmpl.id)}
-                                  className="flex-1 bg-gray-700 hover:bg-gray-600 text-gray-300 text-xs"
+                                  className="flex-1 bg-surface-2 hover:bg-surface-2 text-fg-muted text-xs"
                                 >
                                   {t("spaces.bookingRequestSlot")}
                                 </Button>
                               )}
                               {freeCount === 0 && tmpl.slotFlex === "fixed" && !quotaReached && (
-                                <div className="flex-1 py-2 text-xs text-center text-gray-600 italic">{t("spaces.bookingAllBooked")}</div>
+                                <div className="flex-1 py-2 text-xs text-center text-fg-muted italic">{t("spaces.bookingAllBooked")}</div>
                               )}
                               {quotaReached && (
-                                <div className="flex-1 py-2 text-xs text-center text-amber-500 italic">{t("spaces.bookingMaxReached")}</div>
+                                <div className="flex-1 py-2 text-xs text-center text-warning italic">{t("spaces.bookingMaxReached")}</div>
                               )}
                             </div>
                             {/* Moderator: Anfragen-Inbox (Aufgabe 190d) */}
@@ -6206,12 +6206,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 variant="secondary"
                                 size="sm"
                                 onClick={() => openRequestInbox(tmpl.id)}
-                                className="mt-2 w-full bg-gray-700 hover:bg-gray-600 text-gray-200 text-xs flex items-center justify-center gap-2"
+                                className="mt-2 w-full bg-surface-2 hover:bg-surface-2 text-fg-muted text-xs flex items-center justify-center gap-2"
                               >
                                 <Inbox size={14} aria-hidden="true" />
                                 <span>{t("spaces.bookingRequestsButton")}</span>
                                 {pendingReqCount > 0 && (
-                                  <span className="ms-1 inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-amber-500 text-gray-900 text-[10px] font-bold">{pendingReqCount}</span>
+                                  <span className="ms-1 inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-warning text-warning-fg text-[10px] font-bold">{pendingReqCount}</span>
                                 )}
                               </Button>
                             )}
@@ -6252,27 +6252,27 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             <SortableTile key={tileId} id={tileId}>
                               <button
                                 onClick={() => cfg.onClick ? cfg.onClick() : setActiveTab(tileId as Exclude<TileId, "reportAbsence" | "createBookingSlots">)}
-                                className="w-full relative bg-gray-800/50 hover:bg-gray-800 border border-gray-700/50 rounded-2xl p-4 text-start transition-all group flex items-center gap-4"
+                                className="w-full relative bg-surface hover:bg-surface border border-line rounded-2xl p-4 text-start transition-all group flex items-center gap-4"
                               >
-                                <div className={`w-12 h-12 rounded-xl bg-gradient-to-br ${cfg.gradient} flex items-center justify-center shrink-0`}>
-                                  <Icon size={22} className="text-white"  aria-hidden="true" />
+                                <div className={`w-12 h-12 rounded-xl ${cfg.tile} text-white flex items-center justify-center shrink-0`}>
+                                  <Icon size={22} aria-hidden="true" />
                                 </div>
                                 <div className="flex-1 min-w-0">
-                                  <div className="text-sm font-bold text-white group-hover:text-blue-400 transition-colors">{cfg.label}</div>
-                                  <div className="text-[11px] text-gray-500 mt-0.5 leading-snug">{cfg.desc}</div>
+                                  <div className="text-sm font-bold text-fg group-hover:text-accent transition-colors">{cfg.label}</div>
+                                  <div className="text-[11px] text-fg-muted mt-0.5 leading-snug">{cfg.desc}</div>
                                   {cfg.activity && (
-                                    <div className="text-[10px] text-gray-600 mt-1 flex items-center gap-1">
+                                    <div className="text-[10px] text-fg-muted mt-1 flex items-center gap-1">
                                       <Clock size={10} className="shrink-0"  aria-hidden="true" />
                                       <span className="truncate">{cfg.activity}</span>
                                     </div>
                                   )}
                                 </div>
                                 {tileId === "chats" && chatUnread > 0 && (
-                                  <div className="w-6 h-6 rounded-full bg-blue-600 text-white text-[10px] font-bold flex items-center justify-center shrink-0">
+                                  <div className="w-6 h-6 rounded-full bg-accent text-accent-fg text-[10px] font-bold flex items-center justify-center shrink-0">
                                     {chatUnread > 9 ? "9+" : chatUnread}
                                   </div>
                                 )}
-                                <ChevronRight size={16} className="text-gray-600 shrink-0 rtl-mirror"  aria-hidden="true" />
+                                <ChevronRight size={16} className="text-fg-muted shrink-0 rtl-mirror"  aria-hidden="true" />
                               </button>
                             </SortableTile>
                           );
@@ -6317,9 +6317,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               // an unrelated status color. See task 317g — this is a deliberate exclusion, not
               // a missed migration, so audits should not re-flag it as module-color drift.
               const BADGE_STYLES: Record<string, { bg: string; text: string; label: string }> = {
-                announcement: { bg: "bg-red-500/20", text: "text-red-400", label: t('spaces.badgeAnnouncement') },
-                news: { bg: "bg-blue-500/20", text: "text-blue-400", label: t('spaces.badgeNews') },
-                event: { bg: "bg-purple-500/20", text: "text-purple-400", label: t('spaces.badgeEvent') },
+                announcement: { bg: "bg-danger-soft", text: "text-danger", label: t('spaces.badgeAnnouncement') },
+                news: { bg: "bg-accent-soft", text: "text-accent", label: t('spaces.badgeNews') },
+                event: { bg: "bg-icon-violet-soft", text: "text-icon-violet", label: t('spaces.badgeEvent') },
               };
 
               return (
@@ -6331,7 +6331,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         key={f}
                         onClick={() => setNewsFilter(f)}
                         className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-all ${
-                          newsFilter === f ? "bg-blue-600/20 text-blue-400 ring-1 ring-blue-500/50" : "bg-gray-800 text-gray-500 hover:bg-gray-700"
+                          newsFilter === f ? "bg-accent-soft text-accent ring-1 ring-accent/50" : "bg-surface text-fg-muted hover:bg-surface-2"
                         }`}
                       >
                         {f === "all" ? t('spaces.filterAll') : BADGE_STYLES[f]?.label ?? f}
@@ -6345,9 +6345,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       variant="ghost"
                       onClick={() => setShowCreatePost(true)}
                       block
-                      className="justify-start gap-3 bg-gray-800/50 border border-gray-700/50 border-dashed hover:border-blue-500/50 hover:bg-blue-500/5 text-gray-400 font-medium"
+                      className="justify-start gap-3 bg-surface border border-line border-dashed hover:border-accent/50 hover:bg-accent-soft text-fg-muted font-medium"
                     >
-                      <Plus size={18} className="text-gray-500" aria-hidden="true" />
+                      <Plus size={18} className="text-fg-muted" aria-hidden="true" />
                       <span>{t('spaces.createPost')}</span>
                     </Button>
                   )}
@@ -6356,48 +6356,48 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   <AnimatePresence>
                     {showCreatePost && (
                       <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden">
-                        <div className="bg-gray-800/50 border border-blue-500/30 rounded-xl p-4 space-y-3">
+                        <div className="bg-surface border border-accent/30 rounded-xl p-4 space-y-3">
                           <div className="flex items-center justify-between">
                             <h4 className="text-sm font-bold">{t('spaces.createPost')}</h4>
-                            <button onClick={() => setShowCreatePost(false)} aria-label={t('common.close')} className="p-1 text-gray-500 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded"><X size={18} aria-hidden="true" /></button>
+                            <button onClick={() => setShowCreatePost(false)} aria-label={t('common.close')} className="p-1 text-fg-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"><X size={18} aria-hidden="true" /></button>
                           </div>
                           <input type="text" value={postTitle} onChange={e => setPostTitle(e.target.value)} placeholder={t('spaces.postTitlePlaceholder')} aria-label={t('spaces.postTitlePlaceholder')}
-                            className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2.5 text-white text-sm placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all" />
+                            className="w-full bg-background border border-line rounded-xl px-3 py-2.5 text-fg text-sm placeholder:text-fg-muted focus:outline-none focus:border-accent transition-all" />
                           <textarea value={postText} onChange={e => setPostText(e.target.value)} placeholder={t('spaces.postTextPlaceholder')} aria-label={t('spaces.postTextPlaceholder')} rows={3}
-                            className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2.5 text-white text-sm placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all resize-none" />
+                            className="w-full bg-background border border-line rounded-xl px-3 py-2.5 text-fg text-sm placeholder:text-fg-muted focus:outline-none focus:border-accent transition-all resize-none" />
                           <div className="flex items-center gap-2">
                             {(["announcement", "news", "event"] as const).map(b => (
                               <button key={b} onClick={() => setPostBadge(b)}
-                                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${postBadge === b ? `${BADGE_STYLES[b].bg} ${BADGE_STYLES[b].text} ring-1 ring-current` : "bg-gray-800 text-gray-500"}`}>
+                                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${postBadge === b ? `${BADGE_STYLES[b].bg} ${BADGE_STYLES[b].text} ring-1 ring-current` : "bg-surface text-fg-muted"}`}>
                                 {BADGE_STYLES[b].label}
                               </button>
                             ))}
                             <button onClick={() => setPostPinned(!postPinned)}
                               aria-label="Anpinnen"
                               aria-pressed={postPinned}
-                              className={`ms-auto p-2 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${postPinned ? "bg-yellow-500/20 text-yellow-400" : "text-gray-600 hover:text-gray-400"}`}>
+                              className={`ms-auto p-2 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${postPinned ? "bg-warning-soft text-warning" : "text-fg-muted hover:text-fg-muted"}`}>
                               <Pin size={16} aria-hidden="true" />
                             </button>
                           </div>
                           {/* Event-specific fields */}
                           {postBadge === "event" && (
-                            <div className="space-y-2 bg-purple-500/5 border border-purple-500/20 rounded-xl p-3">
+                            <div className="space-y-2 bg-icon-violet-soft border border-icon-violet/30 rounded-xl p-3">
                               <div className="flex gap-2">
                                 <div className="flex-1 space-y-1">
-                                  <label className="text-xs text-gray-400">{t('spaces.eventDate')}</label>
+                                  <label className="text-xs text-fg-muted">{t('spaces.eventDate')}</label>
                                   <input aria-label={t('spaces.eventDate')} type="date" value={postEventDate} onChange={e => setPostEventDate(e.target.value)}
-                                    className="w-full bg-gray-900/50 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-purple-500 transition-all" />
+                                    className="w-full bg-background border border-line rounded-lg px-3 py-2 text-sm text-fg focus:outline-none focus:border-icon-violet transition-all" />
                                 </div>
                                 <div className="flex-1 space-y-1">
-                                  <label className="text-xs text-gray-400">{t('spaces.eventTime')}</label>
+                                  <label className="text-xs text-fg-muted">{t('spaces.eventTime')}</label>
                                   <input aria-label={t('spaces.eventTime')} type="time" value={postEventTime} onChange={e => setPostEventTime(e.target.value)}
-                                    className="w-full bg-gray-900/50 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-purple-500 transition-all" />
+                                    className="w-full bg-background border border-line rounded-lg px-3 py-2 text-sm text-fg focus:outline-none focus:border-icon-violet transition-all" />
                                 </div>
                               </div>
                               <div className="space-y-1">
-                                <label className="text-xs text-gray-400">{t('spaces.eventLocation')}</label>
+                                <label className="text-xs text-fg-muted">{t('spaces.eventLocation')}</label>
                                 <input aria-label={t('spaces.eventLocation')} type="text" value={postEventLocation} onChange={e => setPostEventLocation(e.target.value)} placeholder={t('spaces.eventLocationPlaceholder')}
-                                  className="w-full bg-gray-900/50 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-purple-500 transition-all" />
+                                  className="w-full bg-background border border-line rounded-lg px-3 py-2 text-sm text-fg placeholder:text-fg-muted focus:outline-none focus:border-icon-violet transition-all" />
                               </div>
                             </div>
                           )}
@@ -6407,7 +6407,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             role="switch"
                             aria-checked={postPublic}
                             onClick={() => setPostPublic(p => !p)}
-                            className={`w-full min-h-[44px] flex items-center justify-between p-2.5 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${postPublic ? "bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/40" : "bg-gray-900/40 text-gray-400 hover:bg-gray-800/60"}`}
+                            className={`w-full min-h-[44px] flex items-center justify-between p-2.5 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${postPublic ? "bg-accent-soft text-accent ring-1 ring-accent/50" : "bg-background text-fg-muted hover:bg-surface"}`}
                           >
                             <span className="text-xs font-medium">{t('spaces.publicToggle')}</span>
                             <ToggleTrack checked={postPublic} />
@@ -6422,7 +6422,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
                   {/* Posts list */}
                   {sortedPosts.length === 0 && (
-                    <div className="text-center py-10 text-gray-600">
+                    <div className="text-center py-10 text-fg-muted">
                       <Newspaper size={32} className="mx-auto mb-2 opacity-50"  aria-hidden="true" />
                       <p className="text-sm">{t('spaces.noPosts')}</p>
                     </div>
@@ -6434,32 +6434,32 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     const hasUpvoted = identity ? post.upvotes.includes(identity.deviceId) : false;
                     const canManagePost = identity && (post.authorId === identity.deviceId || selectedSpace.founderId === identity.deviceId);
                     return (
-                      <div key={post.id} className={`bg-gray-800/50 border rounded-xl overflow-hidden ${post.pinned ? "border-yellow-500/30" : "border-gray-700/50"}`}>
+                      <div key={post.id} className={`bg-surface border rounded-xl overflow-hidden ${post.pinned ? "border-warning/30" : "border-line"}`}>
                         {/* Post header */}
                         <div className="p-4 pb-2">
                           <div className="flex items-center justify-between mb-2">
                             <div className="flex items-center gap-2">
-                              <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center text-xs font-bold text-white">
+                              <div className="w-8 h-8 rounded-full bg-icon-blue-solid text-white flex items-center justify-center text-xs font-bold">
                                 {((() => { const m = selectedSpace.members.find(mm => mm.deviceId === post.authorId); return m ? memberDisplayName(m) : post.authorName; })()[0] ?? "?").toUpperCase()}
                               </div>
                               <div>
                                 <div className="text-sm font-medium">{(() => { const m = selectedSpace.members.find(mm => mm.deviceId === post.authorId); return m ? memberDisplayName(m) : post.authorName; })()}</div>
-                                <div className="text-xs text-gray-500">{t(`spaces.role_${post.authorRole}`)} · {new Date(post.createdAt).toLocaleDateString()}</div>
+                                <div className="text-xs text-fg-muted">{t(`spaces.role_${post.authorRole}`)} · {new Date(post.createdAt).toLocaleDateString()}</div>
                               </div>
                             </div>
                             <div className="flex items-center gap-1.5">
                               <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${badge.bg} ${badge.text}`}>{badge.label}</span>
-                              {post.pinned && <Pin size={12} className="text-yellow-400"  aria-hidden="true" />}
+                              {post.pinned && <Pin size={12} className="text-warning"  aria-hidden="true" />}
                             </div>
                           </div>
                           <h4 className="font-bold text-sm mb-1">{post.title}</h4>
-                          {post.text && <p className="text-sm text-gray-300 leading-relaxed">{post.text}</p>}
+                          {post.text && <p className="text-sm text-fg-muted leading-relaxed">{post.text}</p>}
                           {/* Event details */}
                           {post.badge === "event" && post.eventDate && (
-                            <div className="mt-2 bg-purple-500/10 border border-purple-500/20 rounded-lg p-3 space-y-2">
+                            <div className="mt-2 bg-icon-violet-soft border border-icon-violet/30 rounded-lg p-3 space-y-2">
                               <div className="flex items-center gap-4 text-sm">
-                                <span className="flex items-center gap-1.5 text-purple-300"><Calendar size={14}  aria-hidden="true" /> {new Date(post.eventDate + "T00:00").toLocaleDateString()}{post.eventTime ? ` · ${post.eventTime}` : ""}</span>
-                                {post.eventLocation && <span className="flex items-center gap-1.5 text-gray-400"><Home size={14}  aria-hidden="true" /> {post.eventLocation}</span>}
+                                <span className="flex items-center gap-1.5 text-icon-violet"><Calendar size={14}  aria-hidden="true" /> {new Date(post.eventDate + "T00:00").toLocaleDateString()}{post.eventTime ? ` · ${post.eventTime}` : ""}</span>
+                                {post.eventLocation && <span className="flex items-center gap-1.5 text-fg-muted"><Home size={14}  aria-hidden="true" /> {post.eventLocation}</span>}
                               </div>
                               {/* RSVP */}
                               <div className="flex gap-2">
@@ -6467,10 +6467,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   const myRsvp = post.rsvp?.[identity?.deviceId ?? ""];
                                   const count = Object.values(post.rsvp ?? {}).filter(v => v === r).length;
                                   const isSelected = myRsvp === r;
-                                  const colors = r === "yes" ? "bg-green-500/20 text-green-400 ring-green-500/50" : r === "no" ? "bg-red-500/20 text-red-400 ring-red-500/50" : "bg-yellow-500/20 text-yellow-400 ring-yellow-500/50";
+                                  const colors = r === "yes" ? "bg-accent-soft text-accent ring-accent/50" : r === "no" ? "bg-danger-soft text-danger ring-danger/50" : "bg-warning-soft text-warning ring-warning/50";
                                   return (
                                     <button key={r} onClick={() => handleRsvp(post.id, r)} disabled={!canReact}
-                                      className={`flex-1 py-2 rounded-lg text-xs font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed ${isSelected ? `${colors} ring-1` : `bg-gray-800 text-gray-500 ${canReact ? "hover:bg-gray-700" : ""}`}`}>
+                                      className={`flex-1 py-2 rounded-lg text-xs font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed ${isSelected ? `${colors} ring-1` : `bg-surface text-fg-muted ${canReact ? "hover:bg-surface-2" : ""}`}`}>
                                       {t(`spaces.rsvp_${r}`)} {count > 0 && <span className="ms-1 opacity-70">({count})</span>}
                                     </button>
                                   );
@@ -6480,26 +6480,26 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           )}
                         </div>
                         {/* Actions */}
-                        <div className="px-4 py-2 border-t border-gray-700/30 flex items-center gap-4">
+                        <div className="px-4 py-2 border-t border-line flex items-center gap-4">
                           {/* 552h: Like-/Upvote-Knopf + -Zähler sind eine Engagement-
                               Metrik — für nicht freigeschaltete Kind-Konten komplett
                               ausgeblendet (EU-Leitlinie 6.3.1.9), nicht nur deaktiviert.
                               Der Verwalter schaltet sie über die Verwalter-Einstellungen
                               frei. Kommentare/Zusagen bleiben unberührt. */}
                           {!childLikesBlocked && (
-                          <button onClick={() => handleUpvote(post.id)} disabled={!canReact} aria-label="Gefällt mir" aria-pressed={hasUpvoted} className={`flex items-center gap-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded disabled:cursor-not-allowed ${hasUpvoted ? "text-blue-400" : `text-gray-500 ${canReact ? "hover:text-gray-300" : ""}`}`}>
+                          <button onClick={() => handleUpvote(post.id)} disabled={!canReact} aria-label="Gefällt mir" aria-pressed={hasUpvoted} className={`flex items-center gap-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded disabled:cursor-not-allowed ${hasUpvoted ? "text-accent" : `text-fg-muted ${canReact ? "hover:text-fg-muted" : ""}`}`}>
                             <ThumbsUp size={14} aria-hidden="true" /> {post.upvotes.length || ""}
                           </button>
                           )}
                           <button onClick={() => setExpandedComments(prev => { const n = new Set(prev); if (n.has(post.id)) n.delete(post.id); else n.add(post.id); return n; })}
                             aria-label="Kommentare"
-                            className="flex items-center gap-1.5 text-xs font-medium text-gray-500 hover:text-gray-300 transition-colors">
+                            className="flex items-center gap-1.5 text-xs font-medium text-fg-muted hover:text-fg-muted transition-colors">
                             <MessageSquare size={14} aria-hidden="true" /> {post.comments.length || ""}
                           </button>
                           {canManagePost && (
                             <>
-                              <button onClick={() => handleTogglePin(post.id)} aria-label={post.pinned ? "Lösen" : "Anpinnen"} aria-pressed={post.pinned} className={`text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded ${post.pinned ? "text-yellow-400" : "text-gray-600 hover:text-gray-400"}`}><Pin size={14} aria-hidden="true" /></button>
-                              <button onClick={() => handleDeletePost(post.id)} aria-label={t('common.delete')} className="text-xs text-gray-600 hover:text-red-400 ms-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded"><Trash2 size={14} aria-hidden="true" /></button>
+                              <button onClick={() => handleTogglePin(post.id)} aria-label={post.pinned ? "Lösen" : "Anpinnen"} aria-pressed={post.pinned} className={`text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded ${post.pinned ? "text-warning" : "text-fg-muted hover:text-fg-muted"}`}><Pin size={14} aria-hidden="true" /></button>
+                              <button onClick={() => handleDeletePost(post.id)} aria-label={t('common.delete')} className="text-xs text-fg-muted hover:text-danger ms-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"><Trash2 size={14} aria-hidden="true" /></button>
                             </>
                           )}
                         </div>
@@ -6507,13 +6507,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         <AnimatePresence>
                           {isExpanded && (
                             <motion.div initial={{ height: 0 }} animate={{ height: "auto" }} exit={{ height: 0 }} className="overflow-hidden">
-                              <div className="px-4 pb-3 space-y-2 border-t border-gray-700/30 pt-2">
+                              <div className="px-4 pb-3 space-y-2 border-t border-line pt-2">
                                 {post.comments.map(c => (
                                   <div key={c.id} className="flex gap-2">
-                                    <div className="w-6 h-6 rounded-full bg-gray-700 flex items-center justify-center text-[10px] font-bold text-gray-400 shrink-0 mt-0.5">{(c.authorName[0] ?? "").toUpperCase()}</div>
+                                    <div className="w-6 h-6 rounded-full bg-surface-2 flex items-center justify-center text-[10px] font-bold text-fg-muted shrink-0 mt-0.5">{(c.authorName[0] ?? "").toUpperCase()}</div>
                                     <div>
-                                      <span className="text-xs font-medium text-gray-300">{c.authorName}</span>
-                                      <p className="text-xs text-gray-400">{c.text}</p>
+                                      <span className="text-xs font-medium text-fg-muted">{c.authorName}</span>
+                                      <p className="text-xs text-fg-muted">{c.text}</p>
                                     </div>
                                   </div>
                                 ))}
@@ -6523,11 +6523,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   <div className="flex gap-2 mt-1">
                                     <input type="text" value={commentText[post.id] ?? ""} onChange={e => setCommentText(prev => ({ ...prev, [post.id]: e.target.value }))}
                                       placeholder={t('spaces.commentPlaceholder')} aria-label={t('spaces.commentPlaceholder')} onKeyDown={e => e.key === "Enter" && handleAddComment(post.id)}
-                                      className="flex-1 bg-gray-900/50 border border-gray-700 rounded-lg px-3 py-1.5 text-xs text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all" />
-                                    <Button variant="ghost" onClick={() => handleAddComment(post.id)} className="w-9 h-9 min-h-0 rounded-lg px-0 text-blue-400 hover:bg-blue-600/20" aria-label={t('spaces.commentSend')}><Send size={14}  aria-hidden="true" /></Button>
+                                      className="flex-1 bg-background border border-line rounded-lg px-3 py-1.5 text-xs text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent transition-all" />
+                                    <Button variant="ghost" onClick={() => handleAddComment(post.id)} className="w-9 h-9 min-h-0 rounded-lg px-0 text-accent hover:bg-accent-soft" aria-label={t('spaces.commentSend')}><Send size={14}  aria-hidden="true" /></Button>
                                   </div>
                                 ) : post.comments.length === 0 ? (
-                                  <p className="text-[11px] text-gray-600 mt-1">{t('spaces.reactRestricted')}</p>
+                                  <p className="text-[11px] text-fg-muted mt-1">{t('spaces.reactRestricted')}</p>
                                 ) : null}
                               </div>
                             </motion.div>
