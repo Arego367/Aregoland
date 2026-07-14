@@ -149,7 +149,7 @@ export default function GroupProfileScreen({
           <h1 className="text-lg font-bold truncate">{t("groupProfile.notFound")}</h1>
         </header>
         <div className="flex-1 flex flex-col items-center justify-center text-center px-6">
-          <UsersIcon size={48} className="text-gray-700 mb-3" aria-hidden="true" />
+          <UsersIcon size={48} className="text-fg-muted mb-3" aria-hidden="true" />
           <p className="text-sm text-gray-400">{t("groupProfile.notFoundDesc")}</p>
         </div>
       </div>

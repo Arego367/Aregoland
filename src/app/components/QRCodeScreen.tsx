@@ -644,7 +644,13 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                       className="mb-6"
                     />
                   ) : (
-                    <div className="bg-white p-6 rounded-3xl shadow-2xl mb-6 w-full max-w-[280px] aspect-square flex items-center justify-center text-gray-400">...</div>
+                    // Warte-Kachel, solange kein Code da ist. Fläche bewusst fest
+                    // weiss wie QrCodeTile (0.1.19) — ein QR-Code braucht weissen
+                    // Grund zum Scannen, die Kachel darf also NICHT mit dem Theme
+                    // kippen. Darum auch die Schrift theme-unabhängig dunkel: eine
+                    // Text-Rolle wäre im Dunkel-Modus hell und damit auf Weiss
+                    // unlesbar (text-gray-400 lag hier bei 2,6:1).
+                    <div className="bg-white p-6 rounded-3xl shadow-2xl mb-6 w-full max-w-[280px] aspect-square flex items-center justify-center text-gray-700">...</div>
                   )}
 
                   {shortCodeExpired && (
