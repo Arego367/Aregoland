@@ -595,7 +595,6 @@
     "menu": {
       "search": "Search",
       "media": "Media and documents",
-      "background": "Change background",
       "mute": "Mute",
       "unmute": "Unmute",
       "clearHistory": "Clear chat history",
@@ -616,15 +615,6 @@
     "search": {
       "label": "Search in chat",
       "placeholder": "Search in chat..."
-    },
-    "background": {
-      "label": "Background:",
-      "default": "Default",
-      "dark": "Dark",
-      "blue": "Blue",
-      "purple": "Purple",
-      "green": "Green",
-      "red": "Red"
     },
     "media": {
       "title": "Media and documents",

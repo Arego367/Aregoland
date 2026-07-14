@@ -124,7 +124,10 @@ const CATEGORY_SOURCES: Record<CloudBackupCategoryId, CategorySource> = {
   // und Sprachnotizen liegen in der IndexedDB und haben hier bewusst KEINE
   // Quelle — der Motor sammelt nur localStorage (wie cloudFiles/chatMedia).
   diary: { keys: ['aregoland_diary_entries', 'aregoland_diary_settings'] },
-  chats: { keys: ['aregoland_chats'], prefixes: ['aregoland_msg_', 'aregoland_chatbg_'] },
+  // `aregoland_chatbg_` ist raus: die Hintergrund-Vorlagen des Chats sind
+  // entfallen (der Hintergrund kommt aus dem Erscheinungsbild), den Key schreibt
+  // niemand mehr und die Migration räumt Altbestände weg.
+  chats: { keys: ['aregoland_chats'], prefixes: ['aregoland_msg_'] },
   chatMedia: { keys: [] },
 };
 

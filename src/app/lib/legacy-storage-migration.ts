@@ -26,3 +26,23 @@
     }
   } catch { /* ignore */ }
 })();
+
+/**
+ * Die Hintergrund-Vorlagen des Chats sind entfallen — der Chat-Hintergrund
+ * kommt jetzt überall aus dem Erscheinungsbild. Die früher pro Unterhaltung
+ * gespeicherte Wahl (`aregoland_chatbg_<roomId>`) liest niemand mehr; sie hier
+ * einmalig wegräumen, damit sie nicht als Karteileiche liegen bleibt und in die
+ * Sicherung wandert. Idempotent — beim zweiten Lauf ist nichts mehr zu tun.
+ */
+(function dropChatBackgroundChoices() {
+  try {
+    // Erst sammeln, dann löschen: `localStorage.key(i)` rutscht sonst, weil
+    // sich der Index beim Entfernen live verschiebt.
+    const stale: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k?.startsWith('aregoland_chatbg_')) stale.push(k);
+    }
+    for (const k of stale) localStorage.removeItem(k);
+  } catch { /* ignore */ }
+})();

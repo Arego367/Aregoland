@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
-import { ArrowLeft, Mic, Send, Smile, Check, Image as ImageIcon, Camera, FileText, X, Trash2, Reply, Pencil, Download, Play, Pause, Square, Search, Palette, FolderOpen, Ban, Plus, PhoneIncoming, PhoneOutgoing, PhoneMissed, Bell, BellOff, Flag, Copy } from "lucide-react";
+import { ArrowLeft, Mic, Send, Smile, Check, Image as ImageIcon, Camera, FileText, X, Trash2, Reply, Pencil, Download, Play, Pause, Square, Search, FolderOpen, Ban, Plus, PhoneIncoming, PhoneOutgoing, PhoneMissed, Bell, BellOff, Flag, Copy } from "lucide-react";
 import { useTranslation } from 'react-i18next';
 import { ImageWithFallback } from "@/app/components/ImageWithFallback";
 import { motion, AnimatePresence } from "motion/react";
@@ -332,29 +332,6 @@ function linkifyText(text: string): (string | JSX.Element)[] {
   );
 }
 
-/**
- * Hintergrund-Vorlagen der Nachrichten-Fläche (Wahl pro Unterhaltung, rein
- * lokal in localStorage). `id` wird als className auf die Nachrichten-Fläche
- * gelegt und ist der gespeicherte Wert — nicht ändern, ohne die Altwerte zu
- * berücksichtigen. `swatch` ist nur die Vorschau im Wähler.
- *
- * „Standard" ist die Theme-Rolle `bg-background` und tönt sich damit mit dem
- * Erscheinungsbild. Die farbigen Vorlagen sind bewusst weiterhin feste
- * Verläufe: für „Hintergrund-Vorlage" gibt es in `0 App Modul.md` 0.1 keine
- * Rolle und keinen Baustein, und die Icon-Palette deckt „Dunkel"/„Rot" nicht
- * ab. Bis das dort definiert ist, bleiben sie unverändert (erst Doku, dann
- * Code). Weil sie auf jedem Grund dunkel bleiben, trägt jede Blase/Pille ihre
- * eigene Fläche — Text sitzt nie direkt auf der Vorlage.
- */
-const CHAT_BACKGROUNDS: { id: string; labelKey: string; swatch: string }[] = [
-  { id: '', labelKey: 'chat.background.default', swatch: 'bg-background' },
-  { id: 'bg-gradient-to-b from-gray-900 to-gray-950', labelKey: 'chat.background.dark', swatch: 'bg-gradient-to-b from-gray-800 to-gray-950' },
-  { id: 'bg-gradient-to-br from-blue-950 to-gray-950', labelKey: 'chat.background.blue', swatch: 'bg-gradient-to-br from-blue-900 to-gray-950' },
-  { id: 'bg-gradient-to-br from-purple-950 to-gray-950', labelKey: 'chat.background.purple', swatch: 'bg-gradient-to-br from-purple-900 to-gray-950' },
-  { id: 'bg-gradient-to-br from-green-950 to-gray-950', labelKey: 'chat.background.green', swatch: 'bg-gradient-to-br from-green-900 to-gray-950' },
-  { id: 'bg-gradient-to-br from-red-950 to-gray-950', labelKey: 'chat.background.red', swatch: 'bg-gradient-to-br from-red-900/60 to-gray-950' },
-];
-
 const isRealP2PRoom = (roomId: string) => roomId.includes(':');
 
 
@@ -404,8 +381,6 @@ export default function ChatScreen({
   const [searchQuery, setSearchQuery] = useState('');
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [showMediaGallery, setShowMediaGallery] = useState(false);
-  const [chatBg, setChatBg] = useState<string>(() => localStorage.getItem(`aregoland_chatbg_${roomId}`) ?? '');
-  const [showBgPicker, setShowBgPicker] = useState(false);
   // 446f: Pro-Chat stummschalten — kein Ton/Banner für diesen Chat.
   const [muted, setMuted] = useState(() => isChatMuted(chatId));
   const [showContactDetail, setShowContactDetail] = useState(false);
@@ -1831,7 +1806,6 @@ export default function ChatScreen({
             onClick: () => { setShowSearch(true); setTimeout(() => searchInputRef.current?.focus(), 100); },
           },
           { id: "media", label: t('chat.menu.media'), icon: FolderOpen, onClick: () => setShowMediaGallery(true) },
-          { id: "background", label: t('chat.menu.background'), icon: Palette, onClick: () => setShowBgPicker((v) => !v) },
           {
             id: "mute",
             label: muted ? t('chat.menu.unmute') : t('chat.menu.mute'),
@@ -1893,41 +1867,6 @@ export default function ChatScreen({
               <button onClick={() => { setShowSearch(false); setSearchQuery(''); }} className="min-h-[44px] min-w-[44px] flex items-center justify-center text-fg-muted hover:text-fg rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label={t("common.close")}>
                 <X size={18} aria-hidden="true" />
               </button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Hintergrund-Picker */}
-      <AnimatePresence>
-        {showBgPicker && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            className="bg-background border-b border-line overflow-hidden"
-          >
-            <div className="px-4 py-3 flex items-center gap-1">
-              <span className="text-xs text-fg-muted shrink-0 me-2">{t('chat.background.label')}</span>
-              {CHAT_BACKGROUNDS.map((bg) => (
-                <button
-                  key={bg.id || 'default'}
-                  onClick={() => { setChatBg(bg.id); localStorage.setItem(`aregoland_chatbg_${roomId}`, bg.id); setShowBgPicker(false); }}
-                  aria-label={t(bg.labelKey)}
-                  aria-pressed={chatBg === bg.id}
-                  /* EAA-Touch-Ziel: der Knopf ist der 44×44-Trefferbereich, das
-                     sichtbare Plättchen bleibt 32 px (innerer span). -my-[6px]
-                     zieht die Mehrhöhe wieder aus dem Layout — wie beim Toggle
-                     (0.1.4). */
-                  className="min-h-[44px] min-w-[44px] -my-[6px] flex items-center justify-center shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                >
-                  <span
-                    aria-hidden="true"
-                    className={`w-8 h-8 rounded-full border-2 transition-all ${bg.swatch} ${chatBg === bg.id ? 'border-accent scale-110' : 'border-line hover:border-fg-muted'}`}
-                  />
-                </button>
-              ))}
-              <button onClick={() => setShowBgPicker(false)} className="ms-auto min-h-[44px] min-w-[44px] -my-[6px] flex items-center justify-center text-fg-muted hover:text-fg rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label={t("common.close")}><X size={16} aria-hidden="true" /></button>
             </div>
           </motion.div>
         )}
@@ -2025,7 +1964,7 @@ export default function ChatScreen({
           unsicheren Zustand zum Anzeigen (Aras 454cm). */}
 
       {/* Messages Area */}
-      <div className={`flex-1 overflow-y-auto p-4 space-y-4 ${chatBg || 'bg-background'}`}>
+      <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-background">
         <div className="flex justify-center my-4">
           {/* deckend, nicht /80 — siehe Anruf-Pille: eine Hintergrund-Vorlage darf
               nicht durchscheinen, sonst stimmt der Auto-Kontrast nicht mehr. */}

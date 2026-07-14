@@ -825,7 +825,6 @@
     "menu": {
       "search": "Suchen",
       "media": "Medien und Dokumente",
-      "background": "Hintergrund ändern",
       "mute": "Stummschalten",
       "unmute": "Stummschaltung aufheben",
       "clearHistory": "Chatverlauf löschen",
@@ -846,15 +845,6 @@
     "search": {
       "label": "Im Chat suchen",
       "placeholder": "Im Chat suchen..."
-    },
-    "background": {
-      "label": "Hintergrund:",
-      "default": "Standard",
-      "dark": "Dunkel",
-      "blue": "Blau",
-      "purple": "Lila",
-      "green": "Grün",
-      "red": "Rot"
     },
     "media": {
       "title": "Medien und Dokumente",
