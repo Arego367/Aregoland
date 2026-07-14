@@ -82,6 +82,21 @@ test('Kaltstart-Puffer: ein Ziel vor der Empfangsseite geht nicht verloren', asy
   expect(result).toEqual([{ screen: 'calendar', eventId: 'ev-42', date: '2026-07-14' }]);
 });
 
+test('Web-Kaltstart: Ziel kommt aus dem Adress-Fragment und wird sofort gestrichen', async ({ page }) => {
+  // So öffnet der Service Worker die App, wenn sie ganz zu war (sw.ts,
+  // `notificationclick` → `openWindow`): das Ziel hängt am Fragment, weil
+  // `openWindow` keinen Payload tragen kann.
+  const target = encodeURIComponent(JSON.stringify({ screen: 'calendar', date: '2026-07-14' }));
+  await page.goto(`/#nt=${target}`);
+  await page.waitForFunction(() => (document.getElementById('root')?.childElementCount ?? 0) > 0, { timeout: 15_000 });
+
+  // Das Fragment muss weg sein: Es ist verbraucht (ein Reload dürfte nicht
+  // erneut dorthin springen) und hat in der Adresse nichts verloren.
+  expect(await page.evaluate(() => window.location.hash)).toBe('');
+  // Und es darf niemals als `?`-Parameter dastehen — der liefe zum Server.
+  expect(await page.evaluate(() => window.location.search)).not.toContain('nt=');
+});
+
 test('Müll aus einer fremden Quelle wird verworfen, nicht durchgereicht', async ({ page }) => {
   await page.goto('/');
 

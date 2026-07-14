@@ -1,5 +1,14 @@
 /// <reference lib="webworker" />
 import { precacheAndRoute, cleanupOutdatedCaches } from "workbox-precaching";
+// Nur die reinen Ziel-Helfer — sie fassen kein `window` an und laufen darum auch
+// hier im Worker. Der Rest des Moduls (Empfangsseite) fällt beim Bauen weg.
+import {
+  targetForWakeupKind,
+  targetFromReminderId,
+  encodeNotificationTarget,
+  NOTIFICATION_TARGET_FRAGMENT,
+  type NotificationTarget,
+} from "@/app/lib/notification-target";
 
 declare const self: ServiceWorkerGlobalScope;
 
@@ -272,6 +281,11 @@ async function fireDueReminders(): Promise<number> {
       icon: "/favicon.ico",
       badge: "/pwa-192x192.png",
       tag: `reminder-${reminder.eventId}`,
+      // Ziel für den Tap: aus der Reminder-Kennung REIN LOKAL abgeleitet (sie
+      // trägt Typ und Tag) — sie stammt aus unserem eigenen IndexedDB, nie aus
+      // dem Push. Führt in den Alltag auf den Tag, bei einem Termin zusätzlich
+      // ins Detail.
+      data: { type: "reminder", target: targetFromReminderId(reminder.eventId) },
     });
     await deleteReminder(reminder.eventId);
   }
@@ -588,7 +602,10 @@ self.addEventListener("push", (event) => {
             badge: "/pwa-192x192.png",
             tag: typeof data.kind === "string" ? data.kind : "wakeup",
             silent: muted,
-            data: { type: data.kind },
+            // Grobes Ziel aus dem Weck-Typ — mehr weiß hier niemand (der Push
+            // trägt keine Kennung). Führt auf die richtige Liste; den genauen
+            // Chat/Termin kennt nur die App selbst.
+            data: { type: data.kind, target: targetForWakeupKind(data.kind) },
           });
         }
       } else if (firedReminders === 0) {
@@ -633,19 +650,36 @@ self.addEventListener("pushsubscriptionchange", ((event: ExtendableEvent & {
   })());
 }) as EventListener);
 
-// On notification click, focus the app (and route call notifications to it).
+// Tap auf eine Meldung: die App in den Vordergrund holen und sie an die Stelle
+// führen, um die es ging (`target`, siehe notification-target.ts). Läuft die App
+// schon, geht das Ziel per postMessage an sie; ist sie zu, muss es die Adresse
+// tragen — `openWindow` kann keinen Payload mitgeben.
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const notifData = (event.notification.data ?? {}) as { type?: string; room?: string };
+  const notifData = (event.notification.data ?? {}) as {
+    type?: string;
+    room?: string;
+    target?: NotificationTarget;
+  };
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
-      for (const client of clients) {
-        if ("focus" in client) {
-          client.postMessage({ type: "notification-click", payload: notifData });
-          return client.focus();
-        }
+      // Den SICHTBAREN Client bevorzugen: bei mehreren offenen Fenstern soll das
+      // Ziel dort landen, wo der Nutzer hinschaut — nicht im erstbesten aus der
+      // Liste.
+      const client =
+        clients.find((c) => c.visibilityState === "visible" && "focus" in c) ??
+        clients.find((c) => "focus" in c);
+      if (client) {
+        client.postMessage({ type: "notification-click", payload: notifData });
+        return client.focus();
       }
-      return self.clients.openWindow("/");
+      // Kaltstart: Ziel im ADRESS-FRAGMENT mitgeben. Bewusst `#` und kein `?` —
+      // ein Fragment steht in keinem HTTP-Request, ein Parameter liefe als
+      // Adresse zum Server und verriete ihm, mit wem der Nutzer schreibt.
+      const url = notifData.target
+        ? `/#${NOTIFICATION_TARGET_FRAGMENT}=${encodeURIComponent(encodeNotificationTarget(notifData.target))}`
+        : "/";
+      return self.clients.openWindow(url);
     })
   );
 });
