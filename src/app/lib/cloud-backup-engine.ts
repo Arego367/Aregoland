@@ -120,6 +120,10 @@ const CATEGORY_SOURCES: Record<CloudBackupCategoryId, CategorySource> = {
   },
   cloudFiles: { keys: [] },
   kreis: { keys: ['aregoland_moments'] },
+  // Tagebuch: Einträge (Text/Stimmung/Datum) + eigene tägliche Fragen. Die Fotos
+  // und Sprachnotizen liegen in der IndexedDB und haben hier bewusst KEINE
+  // Quelle — der Motor sammelt nur localStorage (wie cloudFiles/chatMedia).
+  diary: { keys: ['aregoland_diary_entries', 'aregoland_diary_settings'] },
   chats: { keys: ['aregoland_chats'], prefixes: ['aregoland_msg_', 'aregoland_chatbg_'] },
   chatMedia: { keys: [] },
 };
@@ -135,6 +139,7 @@ const CATEGORY_FOLDER: Record<CloudBackupCategoryId, string> = {
   settings: 'Backups',
   cloudFiles: 'Wolke',
   kreis: 'Kreis',
+  diary: 'Tagebuch',
   chats: 'Chats',
   chatMedia: 'Chats',
 };

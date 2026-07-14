@@ -1318,6 +1318,8 @@
     "cloudScopeCatCloudFiles": "Cloud file list",
     "cloudScopeCatKreis": "Circle",
     "cloudScopeCatKreisDesc": "Moments and the circle assignment of your groups.",
+    "cloudScopeCatDiary": "Diary",
+    "cloudScopeCatDiaryDesc": "Your entries, moods and your own daily questions. Photos and voice notes stay on the device.",
     "cloudScopeCatCloudFilesDesc": "The list of your cloud files (the files themselves are already in your cloud).",
     "cloudScopeCatChats": "Chat history",
     "cloudScopeCatChatsDesc": "Your messages from chats and rooms.",

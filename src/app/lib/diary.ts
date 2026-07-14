@@ -10,10 +10,18 @@
  * in localStorage; die Medien selbst (Fotos, Sprachnotizen) in einer eigenen
  * IndexedDB (`diary-media.ts`) — Bytes sprengen sonst das ~5-MB-Limit.
  *
- * Datenmodell: `id` + `updatedAt` (echter Änderungs-Zeitpunkt) machen den
- * Eintrag anschlussfähig für den späteren Geräte-Abgleich (LWW, neuester
- * Änderungs-Zeitstempel gewinnt). Der Abgleich selbst ist bewusst NOCH NICHT
- * angemeldet — dieses Modul bleibt vorerst rein gerätelokal.
+ * Geräte-Abgleich: Einträge (`diary_entry`) und die eigenen Fragen
+ * (`diary_settings`) gleichen sich über den Daten-Verteiler direkt zwischen den
+ * EIGENEN Geräten ab — LWW über `updatedAt` (echter Änderungs-Zeitpunkt, nie der
+ * Abgleich-Zeitpunkt). Steht keine Verbindung, wartet die Änderung lokal in der
+ * Outbox, egal wie lange. Der Server puffert nichts.
+ *
+ * WICHTIG — warum die Medien NICHT im Eintrag stecken: Die Outbox des
+ * Daten-Verteilers puffert im Klartext in localStorage (Deckel 200 Einträge).
+ * Ein Foto-DataURL (~350 KB) im Eintrag würde das ~5-MB-Budget nach wenigen
+ * Einträgen sprengen — und der Quota-Fehler wird still verschluckt, der Abgleich
+ * fröre unbemerkt ein. Darum trägt der Eintrag nur Medien-Ids; die Bytes bleiben
+ * in der IndexedDB. Aus demselben Grund gehören sie nie in `readState()`.
  *
  * Ort: bewusst OHNE Dienst — wir speichern die Koordinaten und den Namen, den
  * der Nutzer selbst vergibt. Koordinaten in einen Ortsnamen umzurechnen kann
@@ -22,9 +30,12 @@
  * datensparsamste Weg ist ohnehin, gar keinen zu fragen.
  */
 import { deleteDiaryMedia } from "@/app/lib/diary-media";
+import { registerSyncPot, registerSyncedValue, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
 
 const ENTRIES_KEY = "aregoland_diary_entries";
 const SETTINGS_KEY = "aregoland_diary_settings";
+const POT_ENTRY = "diary_entry";
+const POT_SETTINGS = "diary_settings";
 
 export const DIARY_EVENT = "aregoland-diary-changed";
 
@@ -159,6 +170,7 @@ export function saveDiaryEntry(input: DiaryEntryInput): DiaryEntry {
   if (idx >= 0) entries[idx] = entry;
   else entries.push(entry);
   writeEntries(entries);
+  syncUpsert(POT_ENTRY, entry);
   notify();
   return entry;
 }
@@ -169,8 +181,38 @@ export async function deleteDiaryEntry(id: string): Promise<void> {
   const entry = entries.find((e) => e.id === id);
   if (!entry) return;
   writeEntries(entries.filter((e) => e.id !== id));
+  // Lösch-Notiz + Historie macht der Verteiler; ohne sie käme der Eintrag beim
+  // nächsten Abgleich wieder zurück.
+  syncRemove(POT_ENTRY, id);
   notify();
   await deleteDiaryMedia([...(entry.photos ?? []), ...(entry.voices ?? [])]);
+}
+
+// ── Eingehend von den eigenen Geräten (LWW, KEIN Re-Broadcast) ───────────────
+
+/** Fern-Eintrag übernehmen. True = übernommen. Neuester `updatedAt` gewinnt. */
+export function applyIncomingDiaryEntry(entry: DiaryEntry): boolean {
+  if (!entry || typeof entry.id !== "string") return false;
+  const entries = readEntries();
+  const idx = entries.findIndex((e) => e.id === entry.id);
+  const local = idx >= 0 ? entries[idx] : null;
+  if (local && Date.parse(local.updatedAt ?? "") >= (Date.parse(entry.updatedAt ?? "") || 0)) return false;
+  if (idx >= 0) entries[idx] = entry;
+  else entries.push(entry);
+  writeEntries(entries);
+  notify();
+  return true;
+}
+
+/** Fern-Löschung übernehmen — die Medien gehen lokal mit weg. */
+export function applyRemoveDiaryEntry(id: string): boolean {
+  const entries = readEntries();
+  const entry = entries.find((e) => e.id === id);
+  if (!entry) return false;
+  writeEntries(entries.filter((e) => e.id !== id));
+  notify();
+  void deleteDiaryMedia([...(entry.photos ?? []), ...(entry.voices ?? [])]);
+  return true;
 }
 
 // ── „An diesem Tag" ──────────────────────────────────────────────────────────
@@ -280,4 +322,48 @@ export function updateDiaryQuestion(id: string, text: string): void {
 
 export function removeDiaryQuestion(id: string): void {
   mutateSettings((s) => { s.questions = s.questions.filter((x) => x.id !== id); });
+}
+
+/** Fern-Einstellung übernehmen — OHNE Re-Broadcast (der Verteiler schützt vor Echo). */
+function applyIncomingDiarySettings(value: unknown): void {
+  if (!value || typeof value !== "object") return;
+  const incoming = value as Partial<DiarySettings>;
+  const settings: DiarySettings = {
+    questionsEnabled: incoming.questionsEnabled === true,
+    questions: Array.isArray(incoming.questions)
+      ? incoming.questions
+          .filter((q): q is DiaryQuestion =>
+            !!q && typeof q === "object" &&
+            typeof (q as DiaryQuestion).id === "string" &&
+            typeof (q as DiaryQuestion).text === "string")
+          .slice(0, MAX_DIARY_QUESTIONS)
+      : [],
+    updatedAt: typeof incoming.updatedAt === "string" ? incoming.updatedAt : new Date().toISOString(),
+  };
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch { /* Quota */ }
+  notify();
+}
+
+// ── Registrierung am Daten-Verteiler (eigene Geräte) ─────────────────────────
+
+let wired = false;
+
+export function initDiarySync(): void {
+  if (wired) return;
+  wired = true;
+  registerSyncPot<DiaryEntry>({
+    pot: POT_ENTRY,
+    idOf: (e) => e.id,
+    updatedAtOf: (e) => e.updatedAt ?? e.createdAt ?? "",
+    applyUpsert: (e) => applyIncomingDiaryEntry(e),
+    applyRemove: (id) => applyRemoveDiaryEntry(id),
+    // Nur die Einträge (klein: Text/Stimmung/Ids) — nie Medien-Bytes.
+    readState: () => readEntries(),
+  });
+  registerSyncedValue({
+    pot: POT_SETTINGS,
+    read: () => loadDiarySettings(),
+    apply: (value) => applyIncomingDiarySettings(value),
+    changeEvents: [DIARY_EVENT],
+  });
 }
