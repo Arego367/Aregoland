@@ -73,6 +73,7 @@ import ActionRow from "../ActionRow";
 import NestSection from "./NestSection";
 import TransferRateCard from "./TransferRateCard";
 import RelinkThisDeviceCard from "./RelinkThisDeviceCard";
+import AddDeviceByQrCard from "./AddDeviceByQrCard";
 
 type TFn = (key: string, opts?: Record<string, unknown>) => string;
 
@@ -480,6 +481,13 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
             </div>
           )}
           </div>
+
+          {/* Gerät hinzufügen — steht bewusst direkt an der Geräte-Liste: wer ein
+              Gerät dazunehmen will, sucht es hier. 578 hatte die Karte in die
+              Wolke-Einstellung verschoben; dort fand sie niemand mehr, seit 598k
+              das Nest ins Wolke-Modul zog und Liste und Hinzufügen dadurch an
+              zwei verschiedenen Orten lagen. Nicht erneut dorthin verschieben. */}
+          <AddDeviceByQrCard t={t} onLinked={refresh} />
 
           {/* Dieses Gerät neu koppeln — Heilungsweg, wenn der Abgleich das
               Konto-Geheimnis der anderen Geräte nicht (mehr) hat: Empfang wie

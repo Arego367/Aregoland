@@ -1,6 +1,7 @@
 /**
- * AddDeviceByQrCard — „Gerät per QR hinzufügen" (Aufgabe 503e, 578: in die Wolke-
- * Einstellung verschoben).
+ * AddDeviceByQrCard — „Gerät per QR hinzufügen" (Aufgabe 503e). Sitzt an der
+ * Geräte-Liste (CloudDeviceBackupTab), wo ein Gerät dazukommt; 578 hatte die
+ * Karte in die Wolke-Einstellung verschoben, 755 hat sie zurückgeholt.
  *
  * Dieses (bestehende) Gerät scannt den QR eines NEUEN Geräts (das in seinem
  * Onboarding den QR zeigt), prüft die Selbst-Zertifizierung und stellt den

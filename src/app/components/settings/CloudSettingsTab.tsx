@@ -18,7 +18,6 @@ import {
 } from "lucide-react";
 import CloudDeviceBackupTab from "./CloudDeviceBackupTab";
 import DataDeletionSection from "./DataDeletionSection";
-import AddDeviceByQrCard from "./AddDeviceByQrCard";
 import OffloadCleanupCard from "./OffloadCleanupCard";
 import { CloudOffloadEntryCard, CloudBackupScopeView, CloudRestoreView } from "./CloudOffloadViews";
 import { downloadGdprExportFull } from "@/app/lib/gdpr-export";
@@ -139,10 +138,9 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
           {/* 598k: Das „Nest" (Geräte-Liste, Abgleich, Bereichs-Verteilung) und
               die Nest-Kopplung („Nest hinzufügen") sind aus den Einstellungen in
               die Wolke selbst gezogen — sichtbar als Eintrag auf der Wolke-Wurzel
-              bzw. im „+"-Menü (siehe CloudScreen). Hier nur noch Gerät-per-QR. */}
-
-          {/* Gerät per QR hinzufügen (578: aus der Nest-Seite hierher verschoben). */}
-          <AddDeviceByQrCard t={t} />
+              bzw. im „+"-Menü (siehe CloudScreen). „Gerät hinzufügen" sitzt seit
+              755 ebenfalls dort, direkt an der Geräte-Liste — Geräte gehören an
+              einen Ort, nicht in die Einstellungen. */}
 
           <CloudStatsSection t={t} deviceId={identity?.deviceId ?? null} />
 
