@@ -34,7 +34,8 @@ export type CloudBackupCategoryId =
   | 'chats'
   | 'chatMedia'
   | 'kreis'
-  | 'diary';
+  | 'diary'
+  | 'pocketMoney';
 
 /** Pro Kategorie: sichert dieses Gerät sie hoch / lädt es sie herunter? */
 export interface CloudBackupCategoryScope {
@@ -88,6 +89,8 @@ export const CLOUD_BACKUP_CATEGORIES: CloudBackupCategoryDef[] = [
   { id: 'kreis',      labelKey: 'cloudScopeCatKreis',      descKey: 'cloudScopeCatKreisDesc',      default: ON,
     backupFields: [] },
   { id: 'diary',      labelKey: 'cloudScopeCatDiary',      descKey: 'cloudScopeCatDiaryDesc',      default: ON,
+    backupFields: [] },
+  { id: 'pocketMoney', labelKey: 'cloudScopeCatPocketMoney', descKey: 'cloudScopeCatPocketMoneyDesc', default: ON,
     backupFields: [] },
   { id: 'chats',      labelKey: 'cloudScopeCatChats',      descKey: 'cloudScopeCatChatsDesc',      default: OPT_IN,
     sizeHintKey: 'cloudScopeCatChatsSize',

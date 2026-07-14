@@ -1917,6 +1917,8 @@
     "cloudScopeCatKreisDesc": "Momente und die Kreis-Zuordnung deiner Gruppen.",
     "cloudScopeCatDiary": "Tagebuch",
     "cloudScopeCatDiaryDesc": "Deine Einträge, Stimmungen und deine eigenen täglichen Fragen. Fotos und Sprachnotizen bleiben auf dem Gerät.",
+    "cloudScopeCatPocketMoney": "Taschengeld",
+    "cloudScopeCatPocketMoneyDesc": "Das Kassenbuch, der eingestellte Betrag und offene Wünsche.",
     "cloudScopeCatCloudFilesDesc": "Die Liste deiner Wolke-Dateien (die Dateien selbst liegen schon in deiner Cloud).",
     "cloudScopeCatChats": "Chat-Verlauf",
     "cloudScopeCatChatsDesc": "Deine Nachrichten aus Chats und Räumen.",

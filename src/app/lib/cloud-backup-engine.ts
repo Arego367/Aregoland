@@ -124,6 +124,11 @@ const CATEGORY_SOURCES: Record<CloudBackupCategoryId, CategorySource> = {
   // und Sprachnotizen liegen in der IndexedDB und haben hier bewusst KEINE
   // Quelle — der Motor sammelt nur localStorage (wie cloudFiles/chatMedia).
   diary: { keys: ['aregoland_diary_entries', 'aregoland_diary_settings'] },
+  // Taschengeld: Einstellung (Betrag/Rhythmus), Kassenbuch und offene Anfragen.
+  // `aregoland_pocket_money_pending_*` ist bewusst NICHT dabei: das ist die
+  // Outbox noch nicht zugestellter P2P-Pakete — sie gehört dem Sende-Weg, nicht
+  // dem Stand. Ein wiederhergestelltes Gerät würde sie sonst erneut abschicken.
+  pocketMoney: { keys: ['aregoland_pocket_money_config', 'aregoland_pocket_money_ledger', 'aregoland_pocket_money_requests'] },
   // `aregoland_chatbg_` ist raus: die Hintergrund-Vorlagen des Chats sind
   // entfallen (der Hintergrund kommt aus dem Erscheinungsbild), den Key schreibt
   // niemand mehr und die Migration räumt Altbestände weg.
@@ -143,6 +148,7 @@ const CATEGORY_FOLDER: Record<CloudBackupCategoryId, string> = {
   cloudFiles: 'Wolke',
   kreis: 'Kreis',
   diary: 'Tagebuch',
+  pocketMoney: 'Kreis',
   chats: 'Chats',
   chatMedia: 'Chats',
 };

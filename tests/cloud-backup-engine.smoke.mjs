@@ -152,6 +152,11 @@ const pcStore = mapStore({
   aregoland_calendar_events: '[{"id":"e1"}]',
   aregoland_msg_room1: '["hi"]',
   aregoland_language: '"de"',
+  aregoland_pocket_money_config: '{"kid1":{"amountCents":500}}',
+  aregoland_pocket_money_ledger: '[{"id":"pm-kid1-2026-06-01"}]',
+  aregoland_pocket_money_requests: '[{"id":"rq1"}]',
+  // Outbox — darf NICHT mitreisen (sonst sendet ein wiederhergestelltes Gerät erneut).
+  aregoland_pocket_money_pending_room1: '[{"msgId":"m1"}]',
 });
 const nowRef = { t: Date.parse('2026-06-17T08:00:00Z') };
 const pcDeps = depsFor(cloud, pcStore, pcCtx, nowRef);
@@ -177,6 +182,14 @@ expect('neues Gerät hat Kontakte zurück', freshStore.getItem('aregoland_contac
 expect('neues Gerät hat Profil zurück', freshStore.getItem('aregoland_profile'), '{"name":"Aras"}');
 expect('neues Gerät hat Chat-Nachricht zurück', freshStore.getItem('aregoland_msg_room1'), '["hi"]');
 expect('neues Gerät hat Konto-Anker (AL-ID) zurück', freshStore.getItem('aregoland_al_id'), 'al-xyz');
+
+// Taschengeld: Kassenbuch + Einstellung + Anfragen kommen zurück, die Outbox NICHT.
+ok('Taschengeld gesichert', backup.uploaded.includes('pocketMoney'));
+ok('Taschengeld wiederhergestellt', restore.restored.includes('pocketMoney'));
+expect('neues Gerät hat das Kassenbuch zurück', freshStore.getItem('aregoland_pocket_money_ledger'), '[{"id":"pm-kid1-2026-06-01"}]');
+expect('neues Gerät hat die Taschengeld-Einstellung zurück', freshStore.getItem('aregoland_pocket_money_config'), '{"kid1":{"amountCents":500}}');
+expect('neues Gerät hat die offenen Anfragen zurück', freshStore.getItem('aregoland_pocket_money_requests'), '[{"id":"rq1"}]');
+expect('Taschengeld-Outbox reist NICHT mit', freshStore.getItem('aregoland_pocket_money_pending_room1'), null);
 
 // Zweiter Restore ohne force: nichts Neues → alles übersprungen.
 const restore2 = await runCloudRestore(freshDeps, { respectScope: false });
