@@ -7582,19 +7582,19 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
                 const preview = (
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-9 h-9 rounded-full bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center text-sm font-bold text-white shrink-0">
+                    <div className="w-9 h-9 rounded-full bg-icon-blue-solid text-white flex items-center justify-center text-sm font-bold shrink-0">
                       {(name[0] ?? "?").toUpperCase()}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className="text-sm font-medium truncate">{name}{isMe && <span className="text-[10px] text-gray-500 ms-1">({t('spaces.you')})</span>}</div>
+                      <div className="text-sm font-medium truncate">{name}{isMe && <span className="text-[10px] text-fg-muted ms-1">({t('spaces.you')})</span>}</div>
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
                       {isKidMarked && (
-                        <span className="flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-pink-500/15 text-pink-300" title={t('spaces.kidProtect.badgeHint')}>
+                        <span className="flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-icon-pink-soft text-icon-pink" title={t('spaces.kidProtect.badgeHint')}>
                           <Shield size={10}  aria-hidden="true" /> {t('spaces.kidProtect.badge')}
                         </span>
                       )}
-                      <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md ${ROLE_COLORS[member.role]?.bg ?? "bg-gray-700"} ${ROLE_COLORS[member.role]?.text ?? "text-gray-400"}`}>
+                      <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md ${ROLE_COLORS[member.role]?.bg ?? "bg-surface-2"} ${ROLE_COLORS[member.role]?.text ?? "text-fg-muted"}`}>
                         {t(`spaces.role_${member.role}`, member.role)}
                       </span>
                     </div>
@@ -7604,13 +7604,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 const expanded = (
                   <>
                     <div className="flex items-center justify-between text-[11px]">
-                      <span className="text-gray-500">{t('spaces.joinedAt')}</span>
-                      <span className="text-gray-300">{formatJoinDate(member.joinedAt)}</span>
+                      <span className="text-fg-muted">{t('spaces.joinedAt')}</span>
+                      <span className="text-fg-muted">{formatJoinDate(member.joinedAt)}</span>
                     </div>
 
                     {canManage && !isMe && member.role !== "founder" && (
                       <div className="space-y-1.5">
-                        <p className="text-xs text-gray-500 font-medium">{t('spaces.assignRole')}</p>
+                        <p className="text-xs text-fg-muted font-medium">{t('spaces.assignRole')}</p>
                         <div className="flex flex-wrap gap-1.5">
                           {ROLE_ORDER.filter(r => r !== "founder").map(r => (
                             <button key={r}
@@ -7618,7 +7618,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
                                 member.role === r
                                   ? `${ROLE_COLORS[r].bg} ${ROLE_COLORS[r].text} ring-1 ring-current`
-                                  : "bg-gray-800 text-gray-500 hover:bg-gray-700"
+                                  : "bg-surface text-fg-muted hover:bg-surface-2"
                               }`}>
                               {t(`spaces.role_${r}`)}
                             </button>
@@ -7629,7 +7629,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
                                 member.role === (cr.name as SpaceRole)
                                   ? "ring-1 ring-current"
-                                  : "bg-gray-800 text-gray-500 hover:bg-gray-700"
+                                  : "bg-surface text-fg-muted hover:bg-surface-2"
                               }`}
                               style={member.role === (cr.name as SpaceRole) ? { backgroundColor: `${cr.color}30`, color: cr.color } : undefined}>
                               {cr.name}
@@ -7650,8 +7650,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         <>
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-1.5 min-w-0">
-                              <Shield size={12} className="text-pink-400 shrink-0"  aria-hidden="true" />
-                              <span className="text-xs text-gray-300 truncate">{t('spaces.markAsKid')}</span>
+                              <Shield size={12} className="text-icon-pink shrink-0"  aria-hidden="true" />
+                              <span className="text-xs text-fg-muted truncate">{t('spaces.markAsKid')}</span>
                             </div>
                             <Toggle
                               checked={isKidMarked}
@@ -7678,7 +7678,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             />
                           </div>
                           {isServerChild && (
-                            <p className="text-[10px] text-gray-500 leading-relaxed">
+                            <p className="text-[10px] text-fg-muted leading-relaxed">
                               {t('spaces.kidServerLocked', { name })}
                             </p>
                           )}
@@ -7691,23 +7691,23 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       const balance = getRewardBalance(selectedSpace.id, member.deviceId);
                       if (!balance) return null;
                       return (
-                        <div className="bg-amber-500/10 border border-amber-500/30 rounded-lg p-2.5">
+                        <div className="bg-warning-soft border border-warning/30 rounded-lg p-2.5">
                           <div className="flex items-center gap-1.5 mb-2">
                             <span aria-hidden="true">⭐</span>
-                            <span className="text-[11px] font-semibold text-amber-200">{t('spaces.rewards.parentTitle', { name })}</span>
+                            <span className="text-[11px] font-semibold text-warning">{t('spaces.rewards.parentTitle', { name })}</span>
                           </div>
                           <div className="grid grid-cols-3 gap-1.5 text-center">
-                            <div className="bg-gray-900/40 rounded px-1 py-1">
-                              <div className="text-sm font-bold text-amber-300" aria-hidden="true">⭐ {balance.stars}</div>
-                              <div className="text-[9px] text-gray-400 uppercase">{t('spaces.rewards.stars')}</div>
+                            <div className="bg-background rounded px-1 py-1">
+                              <div className="text-sm font-bold text-warning" aria-hidden="true">⭐ {balance.stars}</div>
+                              <div className="text-[9px] text-fg-muted uppercase">{t('spaces.rewards.stars')}</div>
                             </div>
-                            <div className="bg-gray-900/40 rounded px-1 py-1">
-                              <div className="text-sm font-bold text-amber-200">{balance.points}</div>
-                              <div className="text-[9px] text-gray-400 uppercase">{t('spaces.rewards.points')}</div>
+                            <div className="bg-background rounded px-1 py-1">
+                              <div className="text-sm font-bold text-warning">{balance.points}</div>
+                              <div className="text-[9px] text-fg-muted uppercase">{t('spaces.rewards.points')}</div>
                             </div>
-                            <div className="bg-gray-900/40 rounded px-1 py-1">
-                              <div className="text-sm font-bold text-orange-300" aria-hidden="true">🔥 {balance.streak}</div>
-                              <div className="text-[9px] text-gray-400 uppercase">{t('spaces.rewards.streak')}</div>
+                            <div className="bg-background rounded px-1 py-1">
+                              <div className="text-sm font-bold text-warning" aria-hidden="true">🔥 {balance.streak}</div>
+                              <div className="text-[9px] text-fg-muted uppercase">{t('spaces.rewards.streak')}</div>
                             </div>
                           </div>
                         </div>
@@ -7715,8 +7715,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     })()}
 
                     {!canManage && isKidMarked && (
-                      <div className="space-y-2 bg-pink-500/5 border border-pink-500/20 rounded-lg p-3">
-                        <p className="text-xs text-pink-200/90 leading-relaxed">
+                      <div className="space-y-2 bg-icon-pink-soft border border-icon-pink/30 rounded-lg p-3">
+                        <p className="text-xs text-icon-pink leading-relaxed">
                           {t('spaces.kidProtect.body', { name })}
                         </p>
                         {defaultChannel && (
@@ -7734,12 +7734,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           </Button>
                         )}
                         {guardianName && (
-                          <div className="text-center text-[10px] text-pink-200/70 px-2 py-1">
+                          <div className="text-center text-[10px] text-icon-pink px-2 py-1">
                             {t('spaces.kidProtect.guardianHint', { name: guardianName })}
                           </div>
                         )}
                         {!guardianName && (
-                          <div className="text-center text-[10px] text-gray-500 px-2 py-1">
+                          <div className="text-center text-[10px] text-fg-muted px-2 py-1">
                             {t('spaces.kidProtect.guardianUnknown')}
                           </div>
                         )}
@@ -7757,7 +7757,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             onShowToast?.(t('spaces.contactRemovedToast', { name }), 'warning');
                           }}
                           block
-                          className="bg-red-600/15 hover:bg-red-600/25 text-red-400 border border-red-500/20 focus-visible:ring-red-500 text-xs font-medium"
+                          className="bg-danger-soft hover:bg-danger-soft text-danger border border-danger/30 focus-visible:ring-danger text-xs font-medium"
                         >
                           <Trash2 size={12}  aria-hidden="true" />
                           {t('spaces.removeContact')}
@@ -7783,7 +7783,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             );
                           }}
                           block
-                          className="bg-blue-600/15 hover:bg-blue-600/25 text-blue-400 border border-blue-500/20 text-xs font-medium"
+                          className="bg-accent-soft hover:bg-accent-soft text-accent border border-accent/30 text-xs font-medium"
                         >
                           <UserPlus size={12}  aria-hidden="true" />
                           {t('spaces.insertContact')}
@@ -7795,7 +7795,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     {!isMe && (
                       <button
                         onClick={() => openReportMember(member.deviceId)}
-                        className="w-full flex items-center justify-center gap-2 py-2 bg-amber-600/10 hover:bg-amber-600/20 text-amber-400 font-medium rounded-lg transition-all border border-amber-500/20 text-xs"
+                        className="w-full flex items-center justify-center gap-2 py-2 bg-warning-soft hover:bg-warning-soft text-warning font-medium rounded-lg transition-all border border-warning/30 text-xs"
                       >
                         <Flag size={12}  aria-hidden="true" />
                         {t('spaces.reportMember')}
@@ -7822,14 +7822,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   {/* Beitrittsanfragen — nur Gründer/Admin */}
                   {canManage && spaceJoinRequests.length > 0 && (
                     <div className="space-y-2 mb-3">
-                      <h3 className="text-xs font-bold text-amber-400 uppercase tracking-wider px-1 flex items-center gap-1.5">
+                      <h3 className="text-xs font-bold text-warning uppercase tracking-wider px-1 flex items-center gap-1.5">
                         <UserPlus size={12}  aria-hidden="true" /> Beitrittsanfragen ({spaceJoinRequests.length})
                       </h3>
                       {spaceJoinRequests.map(req => (
-                        <div key={req.id} className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-3">
+                        <div key={req.id} className="bg-warning-soft border border-warning/30 rounded-xl p-3">
                           <div className="flex items-center justify-between">
                             <div className="flex items-center gap-3">
-                              <div className="w-9 h-9 rounded-full bg-gradient-to-br from-amber-600 to-orange-400 flex items-center justify-center text-xs font-bold text-white">
+                              <div className="w-9 h-9 rounded-full bg-icon-amber-solid text-white flex items-center justify-center text-xs font-bold">
                                 {(req.user_name[0] ?? "?").toUpperCase()}
                               </div>
                               <div>
@@ -7839,12 +7839,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                       angegeben" ist heute der einzige Prüfgrad; ein späteres
                                       EUDI-„geprüft" dockt über req.name_verification an. */}
                                   {req.name_kind === 'fullName' && (
-                                    <span className="text-[9px] font-bold text-blue-300 px-1.5 py-0.5 bg-blue-500/15 rounded uppercase tracking-wide">
+                                    <span className="text-[9px] font-bold text-accent px-1.5 py-0.5 bg-accent-soft rounded uppercase tracking-wide">
                                       {req.name_verification === 'eudi' ? t('spaces.joinNameBadgeVerified') : t('spaces.joinNameBadgeSelf')}
                                     </span>
                                   )}
                                 </div>
-                                <div className="text-[10px] text-gray-500 font-mono">{req.user_id}</div>
+                                <div className="text-[10px] text-fg-muted font-mono">{req.user_id}</div>
                               </div>
                             </div>
                             <div className="flex items-center gap-1.5">
@@ -7886,7 +7886,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   }
                                 }}
                                 aria-label="Annehmen"
-                                className="px-3 py-1.5 bg-green-600 hover:bg-green-500 text-white text-xs font-bold rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                                className="px-3 py-1.5 bg-accent hover:bg-accent text-accent-fg text-xs font-bold rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                               >
                                 <Check size={14} aria-hidden="true" />
                               </button>
@@ -7905,7 +7905,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     setJoinRequests(prev => prev.filter(r => r.id !== req.id));
                                   }
                                 }}
-                                className="bg-red-600/20 hover:bg-red-600/30 text-red-400 border border-red-500/30 focus-visible:ring-red-500 text-xs font-bold"
+                                className="bg-danger-soft hover:bg-danger-soft text-danger border border-danger/30 focus-visible:ring-danger text-xs font-bold"
                                 aria-label={t('common.reject')}
                               >
                                 <X size={14} aria-hidden="true" />
@@ -7926,7 +7926,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           else { setMemberSort(s); setMemberSortAsc(true); }
                         }}
                         className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all flex items-center gap-1 ${
-                          memberSort === s ? "bg-blue-500/20 text-blue-400 ring-1 ring-blue-500/50" : "bg-gray-800 text-gray-500 hover:bg-gray-700"
+                          memberSort === s ? "bg-accent-soft text-accent ring-1 ring-accent/50" : "bg-surface text-fg-muted hover:bg-surface-2"
                         }`}>
                         {s === "name" ? t('spaces.sortByName') : t('spaces.sortByDate')}
                         {memberSort === s && (
@@ -7938,16 +7938,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
                   {/* 1171a: Pending-Sektion — Gäste warten auf Rollen-Zuweisung */}
                   {pendingMembers.length > 0 && (
-                    <div className="mb-3 rounded-2xl border border-amber-500/30 bg-amber-500/5 overflow-hidden">
+                    <div className="mb-3 rounded-2xl border border-warning/30 bg-warning-soft overflow-hidden">
                       <button
                         onClick={() => setPendingMembersOpen(o => !o)}
-                        className="w-full flex items-center gap-2 px-3 py-2.5 hover:bg-amber-500/10 transition-colors"
+                        className="w-full flex items-center gap-2 px-3 py-2.5 hover:bg-warning-soft transition-colors"
                       >
-                        <UserPlus size={12} className="text-amber-400"  aria-hidden="true" />
-                        <span className="text-xs font-bold text-amber-300 uppercase tracking-wider flex-1 text-start">
+                        <UserPlus size={12} className="text-warning"  aria-hidden="true" />
+                        <span className="text-xs font-bold text-warning uppercase tracking-wider flex-1 text-start">
                           {t('spaces.pendingMembersSection')} ({pendingMembers.length})
                         </span>
-                        <ChevronDown size={14} className={`text-amber-400/70 transition-transform ${pendingMembersOpen ? "rotate-180" : ""}`}  aria-hidden="true" />
+                        <ChevronDown size={14} className={`text-warning transition-transform ${pendingMembersOpen ? "rotate-180" : ""}`}  aria-hidden="true" />
                       </button>
                       <AnimatePresence>
                         {pendingMembersOpen && (
@@ -7976,7 +7976,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   {canManage && (
                     <button
                       onClick={handleOpenInvite}
-                      className="w-full min-h-[44px] py-3 mt-3 rounded-2xl border border-dashed border-gray-600 text-gray-400 hover:text-white hover:border-gray-400 text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                      className="w-full min-h-[44px] py-3 mt-3 rounded-2xl border border-dashed border-line text-fg-muted hover:text-fg hover:border-line text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                     >
                       + {t('spaces.inviteMember')}
                     </button>
@@ -8017,9 +8017,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
               const visibilityBadgeClass = (v: OrgVisibility): string => {
                 switch (v) {
-                  case 'house_members': return 'bg-blue-500/15 text-blue-300';
-                  case 'room_members': return 'bg-amber-500/15 text-amber-300';
-                  case 'none': return 'bg-rose-500/15 text-rose-300';
+                  case 'house_members': return 'bg-accent-soft text-accent';
+                  case 'room_members': return 'bg-warning-soft text-warning';
+                  case 'none': return 'bg-icon-pink-soft text-icon-pink';
                 }
               };
 
@@ -8050,19 +8050,19 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       <OrgDroppable
                         id={`room:${node.room.id}`}
                         disabled={roomDropDisabled}
-                        className="bg-gray-800/50 rounded-lg border border-gray-700/40 hover:border-indigo-500/30"
-                        activeClassName="ring-2 ring-emerald-400 border-emerald-400/60 bg-emerald-500/5"
+                        className="bg-surface rounded-lg border border-line hover:border-icon-indigo/30"
+                        activeClassName="ring-2 ring-accent border-accent/30 bg-accent-soft"
                       >
                         <button
                           onClick={() => toggleNode(node.room.id)}
                           className="w-full flex items-center gap-2 px-3 py-2 text-start"
                           aria-expanded={!isCollapsed}
                         >
-                          <span className="w-4 shrink-0 text-gray-500">
+                          <span className="w-4 shrink-0 text-fg-muted">
                             {hasChildren ? (isCollapsed ? <ChevronRight className="rtl-mirror" size={14}  aria-hidden="true" /> : <ChevronDown size={14}  aria-hidden="true" />) : <span className="block w-3.5" />}
                           </span>
-                          <div className="w-7 h-7 rounded-md bg-gradient-to-br from-indigo-600 to-blue-500 flex items-center justify-center shrink-0">
-                            <Layers size={14} className="text-white"  aria-hidden="true" />
+                          <div className="w-7 h-7 rounded-md bg-icon-indigo-solid text-white flex items-center justify-center shrink-0">
+                            <Layers size={14} className="text-fg"  aria-hidden="true" />
                           </div>
                           <div className="flex-1 min-w-0">
                             <div className="text-sm font-semibold truncate">{node.room.name}</div>
@@ -8071,7 +8071,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 {t(`spaces.organigram.visibility_${node.visibility}`)}
                               </span>
                               {node.showMembers && (
-                                <span className="flex items-center gap-1 text-[11px] text-gray-500">
+                                <span className="flex items-center gap-1 text-[11px] text-fg-muted">
                                   <Users size={11}  aria-hidden="true" /> {t('spaces.organigram.memberCount', { count: memberCount })}
                                 </span>
                               )}
@@ -8079,13 +8079,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           </div>
                         </button>
                         {!isCollapsed && (
-                          <div className="border-t border-gray-700/30 px-3 py-2 space-y-2">
+                          <div className="border-t border-line px-3 py-2 space-y-2">
                             {/* 526b: Tastatur-Alternative zum „Mitglied auf Raum ziehen". */}
                             {editActive && (
                               <button
                                 type="button"
                                 onClick={() => setOrgAddMemberRoomId(node.room.id)}
-                                className="w-full flex items-center justify-center gap-1.5 min-h-[44px] rounded-lg border border-dashed border-indigo-500/40 bg-indigo-500/5 hover:bg-indigo-500/10 text-[12px] font-medium text-indigo-200 focus-visible:ring-2 focus-visible:ring-blue-500 transition-colors"
+                                className="w-full flex items-center justify-center gap-1.5 min-h-[44px] rounded-lg border border-dashed border-icon-indigo/30 bg-icon-indigo-soft hover:bg-icon-indigo-soft text-[12px] font-medium text-icon-indigo focus-visible:ring-2 focus-visible:ring-accent transition-colors"
                                 aria-label={t('spaces.organigram.editMode.assignMemberAriaRoom', { room: node.room.name })}
                               >
                                 <UserPlus size={14} aria-hidden="true" />
@@ -8093,22 +8093,22 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               </button>
                             )}
                             {!node.showMembers && (
-                              <p className="text-[11px] text-gray-500 italic">{t('spaces.organigram.membersHidden')}</p>
+                              <p className="text-[11px] text-fg-muted italic">{t('spaces.organigram.membersHidden')}</p>
                             )}
                             {node.showMembers && memberCount > 0 && (
                               <>
                                 <div>
-                                  <p className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1">{t('spaces.organigram.membersHeading')}</p>
+                                  <p className="text-[10px] font-semibold text-fg-muted uppercase tracking-wider mb-1">{t('spaces.organigram.membersHeading')}</p>
                                   <div className="flex flex-wrap gap-1.5">
                                     {effectiveMembers.map(m => {
                                       const isMe = m.deviceId === viewerDeviceId;
                                       const name = memberDisplayName(m);
                                       const memberChip = (
-                                        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-gray-900/60 text-[11px] text-gray-300 border border-gray-700/40">
-                                          <span className="w-4 h-4 rounded-full bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center text-[9px] font-bold text-white">
+                                        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-background text-[11px] text-fg-muted border border-line">
+                                          <span className="w-4 h-4 rounded-full bg-icon-blue-solid text-white flex items-center justify-center text-[9px] font-bold">
                                             {(name[0] ?? '?').toUpperCase()}
                                           </span>
-                                          <span className="truncate max-w-[120px]">{name}{isMe && <span className="text-gray-500 ms-1">({t('spaces.you')})</span>}</span>
+                                          <span className="truncate max-w-[120px]">{name}{isMe && <span className="text-fg-muted ms-1">({t('spaces.you')})</span>}</span>
                                         </span>
                                       );
                                       return (
@@ -8117,7 +8117,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                             id={`member:${m.deviceId}@${node.room.id}`}
                                             disabled={memberDropDisabled}
                                             className="rounded-md"
-                                            activeClassName="ring-2 ring-amber-400"
+                                            activeClassName="ring-2 ring-warning"
                                           >
                                             {memberChip}
                                           </OrgDroppable>
@@ -8126,7 +8126,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                             <button
                                               type="button"
                                               onClick={() => setOrgChangeRoleMember({ deviceId: m.deviceId, name })}
-                                              className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-md text-gray-400 hover:text-indigo-300 hover:bg-indigo-500/10 focus-visible:ring-2 focus-visible:ring-blue-500 transition-colors"
+                                              className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-md text-fg-muted hover:text-icon-indigo hover:bg-icon-indigo-soft focus-visible:ring-2 focus-visible:ring-accent transition-colors"
                                               aria-label={t('spaces.organigram.editMode.changeRoleAriaButton', { name })}
                                             >
                                               <Edit2 size={14} aria-hidden="true" />
@@ -8139,7 +8139,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 </div>
                                 {distinctRoles.length > 0 && (
                                   <div>
-                                    <p className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1">{t('spaces.organigram.rolesHeading')}</p>
+                                    <p className="text-[10px] font-semibold text-fg-muted uppercase tracking-wider mb-1">{t('spaces.organigram.rolesHeading')}</p>
                                     <div className="flex flex-wrap gap-1.5">
                                       {distinctRoles.map(r => {
                                         const colors = ROLE_COLORS[r as SpaceRole];
@@ -8173,21 +8173,21 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               };
 
               const treeBody = tree.length === 0 ? (
-                <div className="text-center py-12 text-gray-600">
+                <div className="text-center py-12 text-fg-muted">
                   <Network size={32} className="mx-auto mb-2 opacity-50"  aria-hidden="true" />
                   <p className="text-sm">{t('spaces.organigram.empty')}</p>
                 </div>
               ) : (
                 <div className="space-y-2">
                   {/* Wurzel-Knoten = Haus selbst. Sub-Knoten sind die für mich sichtbaren Top-Level-Räume. */}
-                  <div className="bg-gray-800/60 rounded-xl border border-indigo-500/30 px-3 py-3 flex items-center gap-3">
+                  <div className="bg-surface rounded-xl border border-icon-indigo/30 px-3 py-3 flex items-center gap-3">
                     <div className={`w-10 h-10 rounded-xl bg-gradient-to-br ${selectedSpace.color} flex items-center justify-center shrink-0`}>
-                      <Home size={18} className="text-white"  aria-hidden="true" />
+                      <Home size={18} className="text-fg"  aria-hidden="true" />
                     </div>
                     <div className="flex-1 min-w-0">
-                      <div className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider">{t('spaces.organigram.houseRoot')}</div>
+                      <div className="text-[10px] font-semibold text-fg-muted uppercase tracking-wider">{t('spaces.organigram.houseRoot')}</div>
                       <div className="text-sm font-bold truncate">{selectedSpace.name}</div>
-                      <div className="flex items-center gap-1 text-[11px] text-gray-500 mt-0.5">
+                      <div className="flex items-center gap-1 text-[11px] text-fg-muted mt-0.5">
                         <Users size={11}  aria-hidden="true" /> {t('spaces.organigram.memberCount', { count: selectedSpace.members.length })}
                       </div>
                     </div>
@@ -8206,8 +8206,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     onClick={() => setOrganigramEditMode(prev => !prev)}
                     className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
                       organigramEditMode
-                        ? "bg-indigo-500/20 text-indigo-300 ring-1 ring-indigo-400/50"
-                        : "bg-gray-800 text-gray-400 hover:bg-gray-700"
+                        ? "bg-icon-indigo-soft text-icon-indigo ring-1 ring-icon-indigo/50"
+                        : "bg-surface text-fg-muted hover:bg-surface-2"
                     }`}
                   >
                     {organigramEditMode ? <Check size={12}  aria-hidden="true" /> : <Edit2 size={12}  aria-hidden="true" />}
@@ -8225,10 +8225,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   ...((selectedSpace.customRoles ?? []).map(cr => cr.name)),
                 ];
                 return (
-                  <div className="mb-3 p-3 rounded-lg bg-indigo-500/5 border border-indigo-500/20 space-y-3">
-                    <p className="text-[11px] text-indigo-200/80 leading-snug">{t('spaces.organigram.editMode.hint')}</p>
+                  <div className="mb-3 p-3 rounded-lg bg-icon-indigo-soft border border-icon-indigo/30 space-y-3">
+                    <p className="text-[11px] text-icon-indigo leading-snug">{t('spaces.organigram.editMode.hint')}</p>
                     <div>
-                      <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">{t('spaces.organigram.editMode.rolesPaletteHeading')}</p>
+                      <p className="text-[10px] font-semibold text-fg-muted uppercase tracking-wider mb-1.5">{t('spaces.organigram.editMode.rolesPaletteHeading')}</p>
                       <div className="flex flex-wrap gap-1.5">
                         {draggableRoleNames.map(r => {
                           const colors = ROLE_COLORS[r as SpaceRole];
@@ -8247,14 +8247,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       </div>
                     </div>
                     <div>
-                      <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">{t('spaces.organigram.editMode.membersPaletteHeading')}</p>
+                      <p className="text-[10px] font-semibold text-fg-muted uppercase tracking-wider mb-1.5">{t('spaces.organigram.editMode.membersPaletteHeading')}</p>
                       <div className="flex flex-wrap gap-1.5">
                         {selectedSpace.members.map(m => {
                           const name = memberDisplayName(m);
                           return (
                             <OrgDraggable key={m.deviceId} id={`palette-member:${m.deviceId}`}>
-                              <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-gray-900/60 text-[11px] text-gray-200 border border-gray-700/60 select-none">
-                                <span className="w-4 h-4 rounded-full bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center text-[9px] font-bold text-white">
+                              <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-background text-[11px] text-fg-muted border border-line select-none">
+                                <span className="w-4 h-4 rounded-full bg-icon-blue-solid text-white flex items-center justify-center text-[9px] font-bold">
                                   {(name[0] ?? '?').toUpperCase()}
                                 </span>
                                 <span className="truncate max-w-[100px]">{name}</span>
@@ -8282,7 +8282,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     {treeBody}
                     <DragOverlay>
                       {organigramActiveDragType && (
-                        <span className="inline-block text-[11px] font-bold px-2 py-1 rounded-md bg-indigo-600 text-white shadow-lg">
+                        <span className="inline-block text-[11px] font-bold px-2 py-1 rounded-md bg-icon-indigo-solid text-white shadow-lg">
                           {organigramActiveDragLabel}
                         </span>
                       )}
