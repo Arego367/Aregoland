@@ -137,7 +137,7 @@ export default function SpaceEventManagerSection({
   return (
     <div className="space-y-3">
       {/* Header mit Counter */}
-      <div className="px-1 text-xs text-gray-400 font-medium">
+      <div className="px-1 text-xs text-fg-muted font-medium">
         {t("spaces.events.counter", {
           upcoming: upcomingCount,
           total: events.length,
@@ -145,7 +145,7 @@ export default function SpaceEventManagerSection({
       </div>
 
       {/* Layer-Hinweis (5.8) */}
-      <div className="px-1 text-[11px] text-gray-500">
+      <div className="px-1 text-[11px] text-fg-muted">
         {t("spaces.events.layerHint")}
       </div>
 
@@ -157,8 +157,8 @@ export default function SpaceEventManagerSection({
             onClick={() => setFilter(opt)}
             className={`px-3 py-1.5 rounded-full text-xs font-bold transition-colors ${
               filter === opt
-                ? "bg-blue-600 text-white"
-                : "bg-gray-800 text-gray-400 hover:text-white"
+                ? "bg-accent text-accent-fg"
+                : "bg-surface text-fg-muted hover:text-fg"
             }`}
           >
             {t(
@@ -173,7 +173,7 @@ export default function SpaceEventManagerSection({
       {/* Liste */}
       <div className="space-y-2">
         {visibleEvents.length === 0 && (
-          <div className="text-center text-sm text-gray-500 py-6">
+          <div className="text-center text-sm text-fg-muted py-6">
             {t("spaces.events.empty")}
           </div>
         )}
@@ -196,13 +196,13 @@ export default function SpaceEventManagerSection({
             setAddForm({ ...EMPTY_FORM, eventDate: today });
             setShowAddForm(true);
           }}
-          className="w-full min-h-[44px] py-3 rounded-2xl border border-dashed border-gray-600 text-gray-400 hover:text-white hover:border-gray-400 text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+          className="w-full min-h-[44px] py-3 rounded-2xl border border-dashed border-line text-fg-muted hover:text-fg hover:border-line text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           + {t("spaces.events.add")}
         </button>
       )}
       {canCreate && showAddForm && (
-        <div className="rounded-2xl border border-gray-700 bg-gray-800/50 p-4 space-y-3">
+        <div className="rounded-2xl border border-line bg-surface p-4 space-y-3">
           <SpaceEventFormFields form={addForm} onChange={setAddForm} />
           <div className="flex gap-2">
             <Button
@@ -232,7 +232,7 @@ export default function SpaceEventManagerSection({
                 setAddForm(EMPTY_FORM);
                 setShowAddForm(false);
               }}
-              className="bg-gray-700 hover:bg-gray-600 text-gray-200"
+              className="bg-surface-2 hover:bg-surface-2 text-fg-muted"
             >
               {t("common.cancel")}
             </Button>
@@ -298,10 +298,10 @@ function SpaceEventRow({ event, canManage, formatDate, onSave, onDelete }: Space
   const preview = (
     <div className="min-w-0">
       <div className="flex items-center gap-2 min-w-0">
-        <CalendarIcon size={14} className="text-purple-300 shrink-0" aria-hidden="true" />
+        <CalendarIcon size={14} className="text-icon-violet shrink-0" aria-hidden="true" />
         <span className="text-sm font-bold truncate">{event.title}</span>
       </div>
-      <div className="text-xs text-gray-400 truncate tabular-nums">
+      <div className="text-xs text-fg-muted truncate tabular-nums">
         {dateLabel}
         {timeLabel}
         {event.eventLocation ? ` · ${event.eventLocation}` : ""}
@@ -360,24 +360,24 @@ function SpaceEventReadOnly({ event, formatDate }: SpaceEventReadOnlyProps) {
   return (
     <div className="space-y-2 text-sm">
       {event.text?.trim() && (
-        <p className="text-gray-200 whitespace-pre-wrap">{event.text}</p>
+        <p className="text-fg-muted whitespace-pre-wrap">{event.text}</p>
       )}
       <dl className="space-y-1 text-xs">
         <div className="flex gap-2">
-          <dt className="text-gray-500">{t("spaces.events.fieldDate")}:</dt>
-          <dd className="text-gray-200 tabular-nums">
+          <dt className="text-fg-muted">{t("spaces.events.fieldDate")}:</dt>
+          <dd className="text-fg-muted tabular-nums">
             {dateLabel}
             {timeLabel}
           </dd>
         </div>
         {event.eventLocation && (
           <div className="flex gap-2">
-            <dt className="text-gray-500">{t("spaces.events.fieldLocation")}:</dt>
-            <dd className="text-gray-200">{event.eventLocation}</dd>
+            <dt className="text-fg-muted">{t("spaces.events.fieldLocation")}:</dt>
+            <dd className="text-fg-muted">{event.eventLocation}</dd>
           </div>
         )}
       </dl>
-      <p className="text-[11px] text-gray-500">{t("spaces.events.readOnlyHint")}</p>
+      <p className="text-[11px] text-fg-muted">{t("spaces.events.readOnlyHint")}</p>
     </div>
   );
 }
@@ -394,7 +394,7 @@ function SpaceEventFormFields({ form, onChange }: SpaceEventFormFieldsProps) {
   return (
     <div className="space-y-2">
       <div>
-        <label className="block text-[11px] text-gray-400 mb-1">
+        <label className="block text-[11px] text-fg-muted mb-1">
           {t("spaces.events.fieldTitle")}
         </label>
         <input aria-label={t("spaces.events.fieldTitlePlaceholder")}
@@ -402,36 +402,36 @@ function SpaceEventFormFields({ form, onChange }: SpaceEventFormFieldsProps) {
           value={form.title}
           onChange={(e) => onChange({ ...form, title: e.target.value })}
           placeholder={t("spaces.events.fieldTitlePlaceholder")}
-          className="w-full px-3 py-2 rounded-lg bg-gray-900 border border-gray-700 text-sm text-white placeholder:text-gray-600"
+          className="w-full px-3 py-2 rounded-lg bg-background border border-line text-sm text-fg placeholder:text-fg-muted"
         />
       </div>
       <div className="grid grid-cols-2 gap-2">
         <div>
-          <label className="block text-[11px] text-gray-400 mb-1">
+          <label className="block text-[11px] text-fg-muted mb-1">
             {t("spaces.events.fieldDate")}
           </label>
           <input aria-label={t("spaces.events.fieldDate")}
             type="date"
             value={form.eventDate}
             onChange={(e) => onChange({ ...form, eventDate: e.target.value })}
-            className="w-full px-3 py-2 rounded-lg bg-gray-900 border border-gray-700 text-sm text-white"
+            className="w-full px-3 py-2 rounded-lg bg-background border border-line text-sm text-fg"
           />
         </div>
         <div>
-          <label className="block text-[11px] text-gray-400 mb-1">
+          <label className="block text-[11px] text-fg-muted mb-1">
             {t("spaces.events.fieldTime")}
           </label>
           <input aria-label={t("spaces.events.fieldTime")}
             type="time"
             value={form.eventTime}
             onChange={(e) => onChange({ ...form, eventTime: e.target.value })}
-            className="w-full px-3 py-2 rounded-lg bg-gray-900 border border-gray-700 text-sm text-white"
+            className="w-full px-3 py-2 rounded-lg bg-background border border-line text-sm text-fg"
           />
         </div>
       </div>
       <div>
-        <label className="block text-[11px] text-gray-400 mb-1 flex items-center gap-1">
-          <Home size={12} className="text-gray-500" aria-hidden="true" />
+        <label className="block text-[11px] text-fg-muted mb-1 flex items-center gap-1">
+          <Home size={12} className="text-fg-muted" aria-hidden="true" />
           {t("spaces.events.fieldLocation")}
         </label>
         <input aria-label={t("spaces.events.fieldLocationPlaceholder")}
@@ -439,11 +439,11 @@ function SpaceEventFormFields({ form, onChange }: SpaceEventFormFieldsProps) {
           value={form.eventLocation}
           onChange={(e) => onChange({ ...form, eventLocation: e.target.value })}
           placeholder={t("spaces.events.fieldLocationPlaceholder")}
-          className="w-full px-3 py-2 rounded-lg bg-gray-900 border border-gray-700 text-sm text-white placeholder:text-gray-600"
+          className="w-full px-3 py-2 rounded-lg bg-background border border-line text-sm text-fg placeholder:text-fg-muted"
         />
       </div>
       <div>
-        <label className="block text-[11px] text-gray-400 mb-1">
+        <label className="block text-[11px] text-fg-muted mb-1">
           {t("spaces.events.fieldDescription")}
         </label>
         <textarea aria-label={t("spaces.events.fieldDescriptionPlaceholder")}
@@ -451,7 +451,7 @@ function SpaceEventFormFields({ form, onChange }: SpaceEventFormFieldsProps) {
           onChange={(e) => onChange({ ...form, description: e.target.value })}
           placeholder={t("spaces.events.fieldDescriptionPlaceholder")}
           rows={2}
-          className="w-full px-3 py-2 rounded-lg bg-gray-900 border border-gray-700 text-sm text-white placeholder:text-gray-600 resize-none"
+          className="w-full px-3 py-2 rounded-lg bg-background border border-line text-sm text-fg placeholder:text-fg-muted resize-none"
         />
       </div>
       {/* 1171a: Vorraum-Toggle */}
@@ -460,7 +460,7 @@ function SpaceEventFormFields({ form, onChange }: SpaceEventFormFieldsProps) {
         role="switch"
         aria-checked={form.public}
         onClick={() => onChange({ ...form, public: !form.public })}
-        className={`w-full min-h-[44px] flex items-center justify-between p-2.5 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${form.public ? "bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/40" : "bg-gray-900/40 text-gray-400 hover:bg-gray-800/60"}`}
+        className={`w-full min-h-[44px] flex items-center justify-between p-2.5 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${form.public ? "bg-accent-soft text-accent ring-1 ring-accent/50" : "bg-background text-fg-muted hover:bg-surface"}`}
       >
         <span className="text-xs font-medium">{t('spaces.publicToggle')}</span>
         <ToggleTrack checked={form.public} />

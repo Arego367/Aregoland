@@ -149,7 +149,7 @@ function ParticipantTile({
       transition={{ duration: 0.3 }}
       className={`relative rounded-2xl overflow-hidden ${
         isPrimarySpeaker && isSpeakerView ? 'col-span-2 row-span-2' : ''
-      } ${isActiveSpeaker ? 'ring-2 ring-green-400' : 'ring-1 ring-gray-700'} bg-gray-900`}
+      } ${isActiveSpeaker ? 'ring-2 ring-accent' : 'ring-1 ring-line'} bg-background`}
     >
       {/* Dauerhaftes Remote-<video>: trägt Bild UND Ton, nie display:none. Mit Bild
           füllt es die Kachel; ohne Bild auf 1px verkleinert — der Ton läuft weiter,
@@ -168,9 +168,9 @@ function ParticipantTile({
         />
       )}
       {!hasVideo && (
-        <div className="w-full h-full flex flex-col items-center justify-center gap-2 bg-gray-900">
+        <div className="w-full h-full flex flex-col items-center justify-center gap-2 bg-background">
           <div className={`w-16 h-16 rounded-full flex items-center justify-center text-xl font-bold ${
-            isActiveSpeaker ? 'bg-green-600 text-white' : 'bg-gray-700 text-gray-300'
+            isActiveSpeaker ? 'bg-accent text-accent-fg' : 'bg-surface-2 text-fg-muted'
           }`}>
             {initials}
           </div>
@@ -179,10 +179,10 @@ function ParticipantTile({
 
       {/* Name + Moderator Badge */}
       <div className="absolute bottom-0 inset-x-0 px-3 py-2 bg-gradient-to-t from-black/70 to-transparent flex items-center gap-1.5">
-        {isModerator && <Crown size={12} className="text-yellow-400 shrink-0" aria-hidden="true" />}
-        <span className="text-xs text-white font-medium truncate">{displayName}</span>
+        {isModerator && <Crown size={12} className="text-warning shrink-0" aria-hidden="true" />}
+        <span className="text-xs text-fg font-medium truncate">{displayName}</span>
         {isActiveSpeaker && (
-          <Volume2 size={12} className="text-green-400 shrink-0 animate-pulse" aria-hidden="true" />
+          <Volume2 size={12} className="text-accent shrink-0 animate-pulse" aria-hidden="true" />
         )}
       </div>
 
@@ -192,7 +192,7 @@ function ParticipantTile({
           <Button
             variant="ghost"
             onClick={(e) => { e.stopPropagation(); onMute(); }}
-            className="w-11 h-11 min-h-[44px] px-0 rounded-full bg-black/50 text-gray-300 hover:bg-red-600/80 hover:text-white"
+            className="w-11 h-11 min-h-[44px] px-0 rounded-full bg-black/50 text-fg-muted hover:bg-red-600/80 hover:text-fg"
             title="Stummschalten"
             aria-label="Stummschalten"
           >
@@ -201,7 +201,7 @@ function ParticipantTile({
           <Button
             variant="ghost"
             onClick={(e) => { e.stopPropagation(); onKick(); }}
-            className="w-11 h-11 min-h-[44px] px-0 rounded-full bg-black/50 text-gray-300 hover:bg-red-600/80 hover:text-white"
+            className="w-11 h-11 min-h-[44px] px-0 rounded-full bg-black/50 text-fg-muted hover:bg-red-600/80 hover:text-fg"
             title="Entfernen"
             aria-label="Entfernen"
           >
@@ -240,7 +240,7 @@ function LocalPip({
       dragElastic={0.05}
       dragMomentum={false}
       initial={{ x: 16, y: typeof window !== 'undefined' ? window.innerHeight - 200 : 500 }}
-      className="absolute top-0 start-0 w-24 h-32 rounded-2xl border-2 border-white/20 shadow-2xl z-10 cursor-grab active:cursor-grabbing overflow-hidden"
+      className="absolute top-0 start-0 w-24 h-32 rounded-2xl border-2 border-line shadow-2xl z-10 cursor-grab active:cursor-grabbing overflow-hidden"
       style={{ touchAction: 'none' }}
     >
       {hasVideo ? (
@@ -253,9 +253,9 @@ function LocalPip({
           style={{ transform: 'scaleX(-1)' }}
         />
       ) : (
-        <div className="w-full h-full bg-gray-800 flex flex-col items-center justify-center gap-1">
-          <CameraOff size={16} className="text-gray-500" aria-hidden="true" />
-          <span className="text-[9px] text-gray-500 text-center px-1">
+        <div className="w-full h-full bg-surface flex flex-col items-center justify-center gap-1">
+          <CameraOff size={16} className="text-fg-muted" aria-hidden="true" />
+          <span className="text-[9px] text-fg-muted text-center px-1">
             {cameraUnavailable ? 'Keine Kamera' : 'Kamera aus'}
           </span>
         </div>
@@ -283,16 +283,16 @@ function ScreenShareView({
   }, [stream]);
 
   return (
-    <div className="relative w-full flex-1 min-h-0 bg-gray-950 rounded-xl overflow-hidden border-2 border-blue-500/30">
+    <div className="relative w-full flex-1 min-h-0 bg-background rounded-xl overflow-hidden border-2 border-accent/30">
       <video
         ref={videoRef}
         autoPlay
         playsInline
         className="w-full h-full object-contain"
       />
-      <div className="absolute top-3 start-3 bg-blue-600/80 backdrop-blur-sm rounded-lg px-3 py-1 flex items-center gap-2">
-        <Monitor size={14} className="text-white" aria-hidden="true" />
-        <span className="text-xs text-white font-medium">
+      <div className="absolute top-3 start-3 bg-accent backdrop-blur-sm rounded-lg px-3 py-1 flex items-center gap-2">
+        <Monitor size={14} className="text-fg" aria-hidden="true" />
+        <span className="text-xs text-fg font-medium">
           {t('call.screenShareRemote', { name: sharerName })}
         </span>
       </div>
@@ -428,13 +428,13 @@ export default function SpaceCallOverlay({
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
-        className="fixed inset-0 z-[100] bg-gray-950 flex flex-col items-center justify-center gap-6 safe-area"
+        className="fixed inset-0 z-[100] bg-background flex flex-col items-center justify-center gap-6 safe-area"
       >
-        <div className="w-20 h-20 rounded-full bg-blue-600/20 flex items-center justify-center">
-          <Phone size={32} className="text-blue-400 animate-pulse" aria-hidden="true" />
+        <div className="w-20 h-20 rounded-full bg-accent-soft flex items-center justify-center">
+          <Phone size={32} className="text-accent animate-pulse" aria-hidden="true" />
         </div>
-        <h2 className="text-xl font-bold text-white">{spaceName}</h2>
-        <p className="text-gray-400 text-sm">{t('spaceCall.joining')}</p>
+        <h2 className="text-xl font-bold text-fg">{spaceName}</h2>
+        <p className="text-fg-muted text-sm">{t('spaceCall.joining')}</p>
         <Button variant="danger" onClick={onLeave} className="mt-4 px-6 rounded-full">
           {t('spaceCall.cancel')}
         </Button>
@@ -449,9 +449,9 @@ export default function SpaceCallOverlay({
         initial={{ opacity: 1 }}
         animate={{ opacity: 0 }}
         transition={{ duration: 0.5 }}
-        className="fixed inset-0 z-[100] bg-gray-950 flex items-center justify-center"
+        className="fixed inset-0 z-[100] bg-background flex items-center justify-center"
       >
-        <p className="text-gray-400 text-sm">{t('spaceCall.leaving')}</p>
+        <p className="text-fg-muted text-sm">{t('spaceCall.leaving')}</p>
       </motion.div>
     );
   }
@@ -463,7 +463,7 @@ export default function SpaceCallOverlay({
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="fixed inset-0 z-[100] bg-gray-950 flex flex-col"
+      className="fixed inset-0 z-[100] bg-background flex flex-col"
       onClick={resetHideTimer}
     >
       {/* Header */}
@@ -473,17 +473,17 @@ export default function SpaceCallOverlay({
             initial={{ opacity: 0, y: -20 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -20 }}
-            className="absolute top-0 inset-x-0 z-20 pt-[calc(3rem_+_env(safe-area-inset-top))] pb-4 px-4 bg-gradient-to-b from-gray-950/80 to-transparent flex items-center justify-between"
+            className="absolute top-0 inset-x-0 z-20 pt-[calc(3rem_+_env(safe-area-inset-top))] pb-4 px-4 bg-gradient-to-b from-black/60 to-transparent flex items-center justify-between"
           >
             <div className="flex items-center gap-2">
-              <span className="text-white font-bold text-sm truncate max-w-[180px]">{spaceName}</span>
-              <span className="text-gray-400 text-xs">
+              <span className="text-fg font-bold text-sm truncate max-w-[180px]">{spaceName}</span>
+              <span className="text-fg-muted text-xs">
                 <Users size={12} className="inline me-1" aria-hidden="true" />
                 {totalParticipants}
               </span>
             </div>
             <div className="flex items-center gap-2">
-              <span className="text-white/80 text-xs font-medium bg-black/30 px-3 py-1 rounded-full backdrop-blur-sm">
+              <span className="text-fg text-xs font-medium bg-black/30 px-3 py-1 rounded-full backdrop-blur-sm">
                 {formatTime(elapsed)}
               </span>
             </div>
@@ -564,7 +564,7 @@ export default function SpaceCallOverlay({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 40 }}
             transition={{ duration: 0.2 }}
-            className="absolute bottom-0 inset-x-0 z-20 pb-[calc(2.5rem_+_env(safe-area-inset-bottom))] pt-6 px-6 bg-gradient-to-t from-gray-950 via-gray-950/80 to-transparent"
+            className="absolute bottom-0 inset-x-0 z-20 pb-[calc(2.5rem_+_env(safe-area-inset-bottom))] pt-6 px-6 bg-gradient-to-t from-black/60 to-transparent"
             onClick={e => e.stopPropagation()}
           >
             <div className="flex justify-center gap-5">
@@ -572,7 +572,7 @@ export default function SpaceCallOverlay({
               <button
                 onClick={handleToggleMic}
                 className={`p-4 rounded-full transition-colors ${
-                  isMuted ? 'bg-red-600/80 text-white' : 'bg-gray-800/90 text-gray-300 hover:bg-gray-700'
+                  isMuted ? 'bg-danger text-danger-fg' : 'bg-black/60 text-white hover:bg-black/75'
                 }`}
                 aria-label={isMuted ? t('call.micOn') : t('call.micOff')}
               >
@@ -584,7 +584,7 @@ export default function SpaceCallOverlay({
                 <button
                   onClick={handleToggleCamera}
                   className={`p-4 rounded-full transition-colors ${
-                    isCameraOff ? 'bg-red-600/80 text-white' : 'bg-gray-800/90 text-gray-300 hover:bg-gray-700'
+                    isCameraOff ? 'bg-danger text-danger-fg' : 'bg-black/60 text-white hover:bg-black/75'
                   }`}
                   aria-label={isCameraOff ? t('call.cameraOn') : t('call.cameraOff')}
                 >
@@ -596,7 +596,7 @@ export default function SpaceCallOverlay({
               {isVideoCall && !cameraUnavailable && (
                 <button
                   onClick={onSwitchCamera}
-                  className="p-4 rounded-full bg-gray-800/90 text-gray-300 hover:bg-gray-700 transition-colors"
+                  className="p-4 rounded-full bg-black/60 text-white hover:bg-black/75 transition-colors"
                   aria-label={t('spaceCall.switchCamera')}
                 >
                   <RotateCcw size={24} aria-hidden="true" />
@@ -609,10 +609,10 @@ export default function SpaceCallOverlay({
                 disabled={!screenShareSupported || !canScreenShare}
                 className={`p-4 rounded-full transition-colors ${
                   !screenShareSupported || !canScreenShare
-                    ? 'bg-gray-800/40 text-gray-600 cursor-not-allowed'
+                    ? 'bg-surface text-fg-muted cursor-not-allowed'
                     : isScreenSharing
-                    ? 'bg-blue-600 text-white'
-                    : 'bg-gray-800/90 text-gray-300 hover:bg-gray-700'
+                    ? 'bg-accent text-accent-fg'
+                    : 'bg-black/60 text-white hover:bg-black/75'
                 }`}
                 aria-label={
                   !screenShareSupported ? t('call.screenShareNotSupported') :
@@ -632,7 +632,7 @@ export default function SpaceCallOverlay({
                 <button
                   onClick={toggleSpeaker}
                   className={`p-4 rounded-full transition-colors ${
-                    speaker ? 'bg-red-600/80 text-white' : 'bg-gray-800/90 text-gray-300 hover:bg-gray-700'
+                    speaker ? 'bg-danger text-danger-fg' : 'bg-black/60 text-white hover:bg-black/75'
                   }`}
                   aria-label={speaker ? t('call.speakerOff') : t('call.speakerOn')}
                 >
@@ -644,7 +644,7 @@ export default function SpaceCallOverlay({
               {onAddParticipant && (
                 <button
                   onClick={onAddParticipant}
-                  className="p-4 rounded-full bg-gray-800/90 text-gray-300 hover:bg-gray-700 transition-colors"
+                  className="p-4 rounded-full bg-black/60 text-white hover:bg-black/75 transition-colors"
                   aria-label={t('call.addParticipant')}
                 >
                   <UserPlus size={24} aria-hidden="true" />
@@ -655,7 +655,7 @@ export default function SpaceCallOverlay({
               <Button
                 variant="danger"
                 onClick={onLeave}
-                className="w-14 h-14 px-0 rounded-full shadow-lg shadow-red-900/40"
+                className="w-14 h-14 px-0 rounded-full shadow-lg shadow-danger/30"
                 aria-label={t('call.hangup')}
               >
                 <PhoneOff size={24} aria-hidden="true" />
@@ -663,10 +663,10 @@ export default function SpaceCallOverlay({
             </div>
             {/* Hinweis wenn Screen Share nicht verfuegbar */}
             {!screenShareSupported && (
-              <p className="text-center text-xs text-yellow-400 mt-2">{t('call.screenShareNotSupported')}</p>
+              <p className="text-center text-xs text-warning mt-2">{t('call.screenShareNotSupported')}</p>
             )}
             {screenShareSupported && !canScreenShare && (
-              <p className="text-center text-xs text-yellow-400 mt-2">{t('call.screenShareFskRequired')}</p>
+              <p className="text-center text-xs text-warning mt-2">{t('call.screenShareFskRequired')}</p>
             )}
           </motion.div>
         )}

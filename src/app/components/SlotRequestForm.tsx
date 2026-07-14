@@ -129,9 +129,9 @@ export default function SlotRequestForm({ presetRecipient, outboxTotal = 0, outb
   return (
     <CenteredDialog open onClose={onClose} padding="none">
       <DialogTitle className="sr-only">{t("calendar.slotRequest.title")}</DialogTitle>
-          <div className="sticky top-0 bg-gray-900/95 backdrop-blur border-b border-gray-800 p-4 flex items-center justify-between">
-            <h2 className="text-base font-bold text-white">{t("calendar.slotRequest.title")}</h2>
-            <button onClick={onClose} aria-label={t("common.close")} className="p-1.5 rounded-full text-gray-400 hover:text-white hover:bg-white/10">
+          <div className="sticky top-0 bg-background backdrop-blur border-b border-line p-4 flex items-center justify-between">
+            <h2 className="text-base font-bold text-fg">{t("calendar.slotRequest.title")}</h2>
+            <button onClick={onClose} aria-label={t("common.close")} className="p-1.5 rounded-full text-fg-muted hover:text-fg hover:bg-fg/10">
               <X size={18} aria-hidden="true" />
             </button>
           </div>
@@ -140,60 +140,60 @@ export default function SlotRequestForm({ presetRecipient, outboxTotal = 0, outb
             {outboxTotal > 0 && onOpenOutbox && (
               <button
                 onClick={onOpenOutbox}
-                className="w-full flex items-center justify-between bg-gray-800 hover:bg-gray-700 border border-gray-700 rounded-xl px-3 py-2.5 text-sm text-gray-200 transition-colors"
+                className="w-full flex items-center justify-between bg-surface hover:bg-surface-2 border border-line rounded-xl px-3 py-2.5 text-sm text-fg-muted transition-colors"
               >
                 <span className="flex items-center gap-2">
-                  <Inbox size={16} className="text-blue-400" />
+                  <Inbox size={16} className="text-accent" />
                   <span className="font-medium">{t("calendar.slotRequest.outboxTitle")}</span>
                 </span>
                 {outboxPendingCount > 0 && (
-                  <span className="px-2 py-0.5 text-xs bg-blue-600 text-white rounded-full font-bold min-w-[20px] text-center">
+                  <span className="px-2 py-0.5 text-xs bg-accent text-accent-fg rounded-full font-bold min-w-[20px] text-center">
                     {outboxPendingCount}
                   </span>
                 )}
               </button>
             )}
 
-            <p className="text-xs text-gray-400 leading-relaxed">
+            <p className="text-xs text-fg-muted leading-relaxed">
               {t("calendar.slotRequest.privacyHint")}
             </p>
 
             <div>
-              <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-2 block">
+              <label className="text-xs font-bold text-fg-muted uppercase tracking-wider mb-2 block">
                 {t("calendar.slotRequest.recipient")}
               </label>
               {!pickerOpen && recipient ? (
                 <button
                   onClick={() => setPickerOpen(true)}
-                  className="w-full flex items-center justify-between bg-gray-800 hover:bg-gray-700 rounded-xl p-3 border border-gray-700 transition-colors"
+                  className="w-full flex items-center justify-between bg-surface hover:bg-surface-2 rounded-xl p-3 border border-line transition-colors"
                 >
-                  <span className="text-white font-medium">{recipient.displayName}</span>
-                  <span className="text-xs text-gray-400">{t("calendar.slotRequest.changeRecipient")}</span>
+                  <span className="text-fg font-medium">{recipient.displayName}</span>
+                  <span className="text-xs text-fg-muted">{t("calendar.slotRequest.changeRecipient")}</span>
                 </button>
               ) : (
-                <div className="bg-gray-800 rounded-xl border border-gray-700 overflow-hidden">
+                <div className="bg-surface rounded-xl border border-line overflow-hidden">
                   <input aria-label={t("calendar.slotRequest.searchContact")}
                     type="text"
                     value={filter}
                     onChange={(e) => setFilter(e.target.value)}
                     placeholder={t("calendar.slotRequest.searchContact")}
-                    className="w-full bg-gray-900 px-3 py-2 text-sm text-white outline-none border-b border-gray-700"
+                    className="w-full bg-background px-3 py-2 text-sm text-fg outline-none border-b border-line"
                   />
                   <div className="max-h-48 overflow-y-auto">
                     {filteredContacts.length === 0 ? (
-                      <p className="p-3 text-sm text-gray-500 text-center">{t("calendar.slotRequest.noContacts")}</p>
+                      <p className="p-3 text-sm text-fg-muted text-center">{t("calendar.slotRequest.noContacts")}</p>
                     ) : filteredContacts.map((c) => (
                       <button
                         key={c.deviceId}
                         onClick={() => { setRecipient(c); setPickerOpen(false); setFilter(""); }}
-                        className="w-full flex items-center gap-3 p-3 hover:bg-gray-700 transition-colors text-start border-b border-gray-700/50 last:border-0"
+                        className="w-full flex items-center gap-3 p-3 hover:bg-surface-2 transition-colors text-start border-b border-line last:border-0"
                       >
-                        <div className="w-8 h-8 rounded-full bg-blue-600/20 flex items-center justify-center text-blue-400">
+                        <div className="w-8 h-8 rounded-full bg-accent-soft flex items-center justify-center text-accent">
                           <UserPlus size={14} />
                         </div>
                         <div className="flex-1 min-w-0">
-                          <p className="text-sm text-white font-medium truncate">{c.displayName}</p>
-                          <p className="text-xs text-gray-500 truncate">{c.alId ?? c.deviceId}</p>
+                          <p className="text-sm text-fg font-medium truncate">{c.displayName}</p>
+                          <p className="text-xs text-fg-muted truncate">{c.alId ?? c.deviceId}</p>
                         </div>
                       </button>
                     ))}
@@ -204,47 +204,47 @@ export default function SlotRequestForm({ presetRecipient, outboxTotal = 0, outb
 
             <div>
               <div className="flex items-center justify-between mb-2">
-                <label className="text-xs font-bold text-gray-500 uppercase tracking-wider">
+                <label className="text-xs font-bold text-fg-muted uppercase tracking-wider">
                   {t("calendar.slotRequest.candidates")}
                 </label>
                 <button
                   onClick={addCandidate}
-                  className="flex items-center gap-1 text-xs text-blue-400 hover:text-blue-300"
+                  className="flex items-center gap-1 text-xs text-accent hover:text-accent"
                 >
                   <Plus size={14} /> {t("calendar.slotRequest.addSlot")}
                 </button>
               </div>
               <div className="space-y-2">
                 {candidates.map((c) => (
-                  <div key={c.id} className="bg-gray-800 rounded-xl p-3 border border-gray-700 space-y-2">
+                  <div key={c.id} className="bg-surface rounded-xl p-3 border border-line space-y-2">
                     <div className="flex items-center gap-2">
-                      <Calendar size={14} className="text-gray-400 shrink-0" />
+                      <Calendar size={14} className="text-fg-muted shrink-0" />
                       <input aria-label={t("calendar.date")}
                         type="date"
                         value={c.date}
                         onChange={(e) => updateCandidate(c.id, { date: e.target.value })}
-                        className="flex-1 bg-gray-900 rounded-lg px-2 py-1.5 text-sm text-white outline-none border border-gray-700"
+                        className="flex-1 bg-background rounded-lg px-2 py-1.5 text-sm text-fg outline-none border border-line"
                       />
                     </div>
                     <div className="flex items-center gap-2">
-                      <Clock size={14} className="text-gray-400 shrink-0" />
+                      <Clock size={14} className="text-fg-muted shrink-0" />
                       <input aria-label={t("calendar.from")}
                         type="time"
                         value={c.start}
                         onChange={(e) => updateCandidate(c.id, { start: e.target.value })}
-                        className="flex-1 bg-gray-900 rounded-lg px-2 py-1.5 text-sm text-white outline-none border border-gray-700"
+                        className="flex-1 bg-background rounded-lg px-2 py-1.5 text-sm text-fg outline-none border border-line"
                       />
-                      <span className="text-xs text-gray-500">{t("calendar.slotRequest.until")}</span>
+                      <span className="text-xs text-fg-muted">{t("calendar.slotRequest.until")}</span>
                       <input aria-label={t("calendar.to")}
                         type="time"
                         value={c.end}
                         onChange={(e) => updateCandidate(c.id, { end: e.target.value })}
-                        className="flex-1 bg-gray-900 rounded-lg px-2 py-1.5 text-sm text-white outline-none border border-gray-700"
+                        className="flex-1 bg-background rounded-lg px-2 py-1.5 text-sm text-fg outline-none border border-line"
                       />
                       {candidates.length > 1 && (
                         <button
                           onClick={() => removeCandidate(c.id)}
-                          className="p-1.5 rounded-lg text-gray-400 hover:text-red-400 hover:bg-red-500/10 shrink-0"
+                          className="p-1.5 rounded-lg text-fg-muted hover:text-danger hover:bg-danger-soft shrink-0"
                           aria-label={t("common.delete")}
                         >
                           <Trash2 size={14} aria-hidden="true" />
@@ -257,7 +257,7 @@ export default function SlotRequestForm({ presetRecipient, outboxTotal = 0, outb
             </div>
 
             <div>
-              <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-2 block">
+              <label className="text-xs font-bold text-fg-muted uppercase tracking-wider mb-2 block">
                 {t("calendar.slotRequest.note")}
               </label>
               <textarea aria-label={t("calendar.slotRequest.notePlaceholder")}
@@ -265,18 +265,18 @@ export default function SlotRequestForm({ presetRecipient, outboxTotal = 0, outb
                 onChange={(e) => setNote(e.target.value)}
                 placeholder={t("calendar.slotRequest.notePlaceholder")}
                 rows={2}
-                className="w-full bg-gray-800 rounded-xl px-3 py-2 text-sm text-white outline-none border border-gray-700 resize-none"
+                className="w-full bg-surface rounded-xl px-3 py-2 text-sm text-fg outline-none border border-line resize-none"
               />
             </div>
 
-            <label className="flex items-start justify-between gap-3 bg-gray-800 rounded-xl px-3 py-2.5 border border-gray-700 cursor-pointer">
+            <label className="flex items-start justify-between gap-3 bg-surface rounded-xl px-3 py-2.5 border border-line cursor-pointer">
               <span className="flex items-start gap-2 min-w-0">
-                <Repeat2 size={16} className="text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
+                <Repeat2 size={16} className="text-warning shrink-0 mt-0.5" aria-hidden="true" />
                 <span className="min-w-0">
-                  <span className="block text-sm font-medium text-white">
+                  <span className="block text-sm font-medium text-fg">
                     {t("calendar.slotRequest.allowCounter")}
                   </span>
-                  <span className="block text-xs text-gray-400">
+                  <span className="block text-xs text-fg-muted">
                     {t("calendar.slotRequest.allowCounterHint")}
                   </span>
                 </span>
@@ -290,8 +290,8 @@ export default function SlotRequestForm({ presetRecipient, outboxTotal = 0, outb
             </label>
           </div>
 
-          <div className="sticky bottom-0 bg-gray-900/95 backdrop-blur border-t border-gray-800 p-4 flex gap-2">
-            <Button variant="secondary" onClick={onClose} className="flex-1 border border-gray-700">
+          <div className="sticky bottom-0 bg-background backdrop-blur border-t border-line p-4 flex gap-2">
+            <Button variant="secondary" onClick={onClose} className="flex-1 border border-line">
               {t("common.cancel")}
             </Button>
             <Button onClick={handleSend} disabled={!canSend || sending} className="flex-1">

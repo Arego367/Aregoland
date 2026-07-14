@@ -7,10 +7,11 @@
  */
 
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { Phone, PhoneOff, Video, VideoOff, Mic, MicOff, CameraOff, UserPlus, Circle, Square, Volume2, VolumeX } from 'lucide-react';
+import { Phone, PhoneOff, Video, VideoOff, Mic, MicOff, CameraOff, UserPlus, Circle, Square, Volume2, VolumeX, Clock, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useTranslation } from 'react-i18next';
 import { ImageWithFallback } from '@/app/components/ImageWithFallback';
+import { MEDIA_SURFACE } from '@/app/components/MediaOverlay';
 import Button from '@/app/components/Button';
 import { CallTone } from '@/app/lib/call-tone';
 import { isNativeShell, nativeSetCallAudioMode } from '@/app/lib/native/bridge';
@@ -71,12 +72,12 @@ function ControlButton({ icon, onClick, active, danger, label }: ControlButtonPr
     <button
       onClick={onClick}
       aria-label={label}
-      className={`p-3 sm:p-4 rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none ${
+      className={`p-3 sm:p-4 rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none ${
         danger
-          ? 'bg-red-600 text-white shadow-lg shadow-red-900/40 hover:bg-red-500'
+          ? 'bg-danger text-danger-fg shadow-lg shadow-danger/30 hover:bg-danger'
           : active
-          ? 'bg-red-600/80 text-white'
-          : 'bg-gray-800/90 text-gray-300 hover:bg-gray-700'
+          ? 'bg-danger text-danger-fg'
+          : 'bg-black/60 text-white hover:bg-black/75'
       }`}
     >
       {icon}
@@ -179,18 +180,18 @@ function RecordConsentDialog({
       className="absolute inset-0 z-30 flex items-center justify-center bg-black/60 backdrop-blur-sm"
       onClick={(e) => e.stopPropagation()}
     >
-      <div className="bg-gray-900 border border-gray-700 rounded-2xl p-6 mx-6 max-w-sm w-full shadow-2xl">
+      <div className="bg-background border border-line rounded-2xl p-6 mx-6 max-w-sm w-full shadow-2xl">
         <div className="flex items-center gap-3 mb-4">
-          <div className="p-3 bg-red-500/10 rounded-full">
-            <Circle size={24} className="text-red-500" aria-hidden="true" />
+          <div className="p-3 bg-danger-soft rounded-full">
+            <Circle size={24} className="text-danger" aria-hidden="true" />
           </div>
-          <h3 className="text-lg font-semibold text-white">{t('call.recordConsentTitle')}</h3>
+          <h3 className="text-lg font-semibold text-fg">{t('call.recordConsentTitle')}</h3>
         </div>
-        <p className="text-sm text-gray-300 mb-6">
+        <p className="text-sm text-fg-muted mb-6">
           {t('call.recordConsentMessage', { name: contactName })}
         </p>
         <div className="flex gap-3">
-          <Button variant="secondary" onClick={onReject} className="flex-1 text-gray-300">
+          <Button variant="secondary" onClick={onReject} className="flex-1 text-fg-muted">
             {t('call.recordConsentReject')}
           </Button>
           <Button variant="danger" onClick={onAccept} className="flex-1">
@@ -213,10 +214,10 @@ function RecordingIndicator({ elapsed }: { elapsed: number }) {
       initial={{ opacity: 0, y: -10 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -10 }}
-      className="inline-flex items-center gap-2 bg-red-600/90 px-3 py-1 rounded-full backdrop-blur-sm"
+      className="inline-flex items-center gap-2 bg-danger px-3 py-1 rounded-full backdrop-blur-sm"
     >
       <span className="w-2 h-2 rounded-full bg-white animate-pulse" />
-      <span className="text-xs text-white font-medium">{t('call.recording')} {formatTime(elapsed)}</span>
+      <span className="text-xs text-fg font-medium">{t('call.recording')} {formatTime(elapsed)}</span>
     </motion.div>
   );
 }
@@ -412,14 +413,11 @@ export default function CallOverlay({
     <span
       role="status"
       aria-live="polite"
-      className={`inline-flex items-center gap-1.5 text-xs px-3 py-1 rounded-full backdrop-blur-sm ${
-        remoteVideoLive ? 'bg-black/40 text-green-300' : 'bg-amber-900/70 text-amber-100'
-      }`}
+      className={`inline-flex items-center gap-1.5 text-xs px-3 py-1 rounded-full backdrop-blur-sm ${MEDIA_SURFACE}`}
     >
-      <span
-        aria-hidden="true"
-        className={`w-2 h-2 rounded-full ${remoteVideoLive ? 'bg-green-400' : 'bg-amber-400'}`}
-      />
+      {remoteVideoLive
+        ? <Video size={12} className="shrink-0" aria-hidden="true" />
+        : <VideoOff size={12} className="shrink-0" aria-hidden="true" />}
       {remoteVideoLive ? t('call.remoteVideoAlive') : t('call.remoteVideoSilent')}
     </span>
   ) : null;
@@ -430,7 +428,7 @@ export default function CallOverlay({
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="fixed inset-0 z-[100] bg-gray-950 flex flex-col"
+      className="fixed inset-0 z-[100] bg-background flex flex-col"
       onClick={handleScreenTap}
     >
       {/* 504g: EIN dauerhaftes Remote-<video> trägt Bild UND Ton. Sobald ein
@@ -460,12 +458,12 @@ export default function CallOverlay({
           {/* Remote-Bild kommt aus dem dauerhaften <video> oben; ohne Bild den
               Avatar-Fallback darüberlegen. */}
           {!hasRemoteVideo && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-gray-950">
-              <div className="w-32 h-32 rounded-full overflow-hidden border-4 border-gray-700 shadow-2xl">
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-background">
+              <div className="w-32 h-32 rounded-full overflow-hidden border-4 border-line shadow-2xl">
                 <ImageWithFallback src={contactAvatar} alt={contactName} className="w-full h-full object-cover" />
               </div>
-              <h2 className="text-xl font-bold text-white">{contactName}</h2>
-              <p className="text-gray-400 text-sm">{formatTime(elapsed)}</p>
+              <h2 className="text-xl font-bold text-fg">{contactName}</h2>
+              <p className="text-fg-muted text-sm">{formatTime(elapsed)}</p>
             </div>
           )}
 
@@ -476,19 +474,21 @@ export default function CallOverlay({
                 initial={{ opacity: 0, y: -20 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -20 }}
-                className="absolute top-0 inset-x-0 z-20 pt-[calc(3rem_+_env(safe-area-inset-top))] pb-4 flex flex-wrap justify-center items-center gap-2 bg-gradient-to-b from-gray-950/70 to-transparent"
+                className="absolute top-0 inset-x-0 z-20 pt-[calc(3rem_+_env(safe-area-inset-top))] pb-4 flex flex-wrap justify-center items-center gap-2 bg-gradient-to-b from-black/60 to-transparent"
               >
-                <span className="text-white/80 text-sm font-medium bg-black/30 px-4 py-1 rounded-full backdrop-blur-sm">
+                <span className="text-fg text-sm font-medium bg-black/30 px-4 py-1 rounded-full backdrop-blur-sm">
                   {formatTime(elapsed)}
                 </span>
                 {recording?.isRecording && <RecordingIndicator elapsed={recording.elapsed} />}
                 {recording?.consent === 'requesting' && (
-                  <span className="text-xs text-yellow-400 bg-black/30 px-3 py-1 rounded-full backdrop-blur-sm">
+                  <span className={`inline-flex items-center gap-1.5 text-xs px-3 py-1 rounded-full backdrop-blur-sm ${MEDIA_SURFACE}`}>
+                    <Clock size={12} className="shrink-0" aria-hidden="true" />
                     {t('call.recordConsentWaiting')}
                   </span>
                 )}
                 {recording?.consent === 'rejected' && (
-                  <span className="text-xs text-red-400 bg-black/30 px-3 py-1 rounded-full backdrop-blur-sm">
+                  <span className={`inline-flex items-center gap-1.5 text-xs px-3 py-1 rounded-full backdrop-blur-sm ${MEDIA_SURFACE}`}>
+                    <X size={12} className="shrink-0" aria-hidden="true" />
                     {t('call.recordConsentRejected')}
                   </span>
                 )}
@@ -517,7 +517,7 @@ export default function CallOverlay({
             // Startposition oberhalb der unten liegenden Steuerleiste (~160px
             // inkl. Safe-Area), damit das PiP die Knöpfe nicht verdeckt.
             initial={{ x: 16, y: typeof window !== 'undefined' ? window.innerHeight - 360 : 400 }}
-            className="absolute top-0 start-0 w-28 h-40 rounded-2xl border-2 border-white/20 shadow-2xl z-10 cursor-grab active:cursor-grabbing overflow-hidden"
+            className="absolute top-0 start-0 w-28 h-40 rounded-2xl border-2 border-line shadow-2xl z-10 cursor-grab active:cursor-grabbing overflow-hidden"
             style={{ touchAction: 'none' }}
           >
             {hasLocalVideo && !isCameraOff ? (
@@ -530,9 +530,9 @@ export default function CallOverlay({
                 style={{ transform: 'scaleX(-1)' }}
               />
             ) : (
-              <div className="w-full h-full bg-gray-800 flex flex-col items-center justify-center gap-2">
-                <CameraOff size={20} className="text-gray-500" aria-hidden="true" />
-                <span className="text-[10px] text-gray-500 text-center px-1">
+              <div className="w-full h-full bg-surface flex flex-col items-center justify-center gap-2">
+                <CameraOff size={20} className="text-fg-muted" aria-hidden="true" />
+                <span className="text-[10px] text-fg-muted text-center px-1">
                   {cameraUnavailable ? t('call.noCamera') : t('call.cameraOff')}
                 </span>
               </div>
@@ -546,10 +546,10 @@ export default function CallOverlay({
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
-                className="absolute top-14 start-4 end-4 z-20 bg-yellow-900/80 border border-yellow-700 rounded-xl px-3 py-2 flex items-center gap-2"
+                className={`absolute top-14 start-4 end-4 z-20 ${MEDIA_SURFACE} rounded-xl px-3 py-2 flex items-center gap-2`}
               >
-                <CameraOff size={14} className="text-yellow-400 shrink-0" aria-hidden="true" />
-                <span className="text-xs text-yellow-200">{t('call.cameraUnavailable')}</span>
+                <CameraOff size={14} className="shrink-0" aria-hidden="true" />
+                <span className="text-xs">{t('call.cameraUnavailable')}</span>
               </motion.div>
             )}
           </AnimatePresence>
@@ -557,11 +557,11 @@ export default function CallOverlay({
       ) : (
         /* ── Audio-Anruf oder Wartezustand ──────────────────────────────────── */
         <div className="flex-1 flex flex-col items-center justify-center gap-6">
-          <div className="w-28 h-28 rounded-full overflow-hidden border-4 border-gray-700 shadow-2xl">
+          <div className="w-28 h-28 rounded-full overflow-hidden border-4 border-line shadow-2xl">
             <ImageWithFallback src={contactAvatar} alt={contactName} className="w-full h-full object-cover" />
           </div>
-          <h2 className="text-2xl font-bold text-white">{contactName}</h2>
-          <p className="text-gray-400 text-sm">
+          <h2 className="text-2xl font-bold text-fg">{contactName}</h2>
+          <p className="text-fg-muted text-sm">
             {callState === 'dialing' && t(remoteAcceptPending ? 'call.acceptedConnecting' : 'call.dialing')}
             {callState === 'ringing' && t(remoteAcceptPending ? 'call.acceptedConnecting' : 'call.ringing')}
             {callState === 'incoming' && (callType === 'video' ? t('call.incomingVideo') : t('call.incomingAudio'))}
@@ -570,10 +570,10 @@ export default function CallOverlay({
           </p>
           {callState === 'active' && recording?.isRecording && <RecordingIndicator elapsed={recording.elapsed} />}
           {callState === 'active' && recording?.consent === 'requesting' && (
-            <span className="text-xs text-yellow-400">{t('call.recordConsentWaiting')}</span>
+            <span className="text-xs text-warning">{t('call.recordConsentWaiting')}</span>
           )}
           {callState === 'active' && recording?.consent === 'rejected' && (
-            <span className="text-xs text-red-400">{t('call.recordConsentRejected')}</span>
+            <span className="text-xs text-danger">{t('call.recordConsentRejected')}</span>
           )}
           {/* Aufnahme-Einwilligungsdialog (Audio) */}
           <AnimatePresence>
@@ -600,7 +600,7 @@ export default function CallOverlay({
             // anderen Elemente absolut positioniert — als einziges Fluss-Kind der
             // flex-col rutschte die Leiste sonst nach OBEN (Forgejo #43). Unten
             // stimmt auch der Verlauf (deckend unten, transparent nach oben).
-            className="absolute bottom-0 inset-x-0 z-20 pb-[calc(3rem_+_env(safe-area-inset-bottom))] pt-6 px-6 bg-gradient-to-t from-gray-950 via-gray-950/80 to-transparent"
+            className="absolute bottom-0 inset-x-0 z-20 pb-[calc(3rem_+_env(safe-area-inset-bottom))] pt-6 px-6 bg-gradient-to-t from-black/60 to-transparent"
             onClick={(e) => e.stopPropagation()}
           >
             {callState === 'incoming' ? (
@@ -613,7 +613,7 @@ export default function CallOverlay({
                 />
                 <Button
                   onClick={onAccept}
-                  className="w-16 h-16 px-0 rounded-full bg-green-600 hover:bg-green-500 focus-visible:ring-green-500 shadow-lg shadow-green-900/40"
+                  className="w-16 h-16 px-0 rounded-full bg-accent hover:bg-accent focus-visible:ring-accent shadow-lg shadow-accent/30"
                   aria-label={callType === 'video' ? t('call.acceptVideo') : t('call.accept')}
                 >
                   {callType === 'video'

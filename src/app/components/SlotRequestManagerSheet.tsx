@@ -47,15 +47,15 @@ type ManagerItem =
 function statusToneClass(status: SlotRequestStatus): string {
   switch (status) {
     case "pending":
-      return "bg-amber-500/15 text-amber-300 border-amber-500/30";
+      return "bg-warning-soft text-warning border-warning/30";
     case "accepted":
-      return "bg-emerald-500/15 text-emerald-300 border-emerald-500/30";
+      return "bg-accent-soft text-accent border-emerald-500/30";
     case "declined":
-      return "bg-rose-500/15 text-rose-300 border-rose-500/30";
+      return "bg-danger-soft text-danger border-danger/30";
     case "countered":
-      return "bg-blue-500/15 text-blue-300 border-blue-500/30";
+      return "bg-accent-soft text-accent border-accent/30";
     case "withdrawn":
-      return "bg-gray-500/15 text-gray-300 border-gray-500/30";
+      return "bg-surface-2 text-fg-muted border-line";
   }
 }
 
@@ -92,15 +92,15 @@ function SlotList({
             key={i}
             className={`flex items-center gap-2 text-xs rounded-lg px-2.5 py-1.5 border ${
               isResolved
-                ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-200"
-                : "bg-gray-800/60 border-gray-700 text-gray-200"
+                ? "bg-accent-soft border-emerald-500/30 text-accent"
+                : "bg-surface border-line text-fg-muted"
             }`}
           >
-            <Calendar size={12} className="text-gray-400 shrink-0" />
+            <Calendar size={12} className="text-fg-muted shrink-0" />
             <span className="font-medium">{s.date}</span>
-            <Clock size={12} className="text-gray-400 shrink-0" />
+            <Clock size={12} className="text-fg-muted shrink-0" />
             <span>{s.start} – {s.end}</span>
-            {isResolved && <Check size={12} className="ms-auto text-emerald-300" />}
+            {isResolved && <Check size={12} className="ms-auto text-accent" />}
           </li>
         );
       })}
@@ -114,10 +114,10 @@ function IncomingPreview({ request }: { request: ReceivedSlotRequest }) {
   const { t } = useTranslation();
   return (
     <div className="flex items-center gap-2 min-w-0">
-      <Inbox size={14} className="text-amber-400 shrink-0" />
+      <Inbox size={14} className="text-warning shrink-0" />
       <div className="min-w-0 flex-1">
-        <div className="text-sm font-bold text-white truncate">{request.requesterName}</div>
-        <div className="text-xs text-gray-400 truncate">
+        <div className="text-sm font-bold text-fg truncate">{request.requesterName}</div>
+        <div className="text-xs text-fg-muted truncate">
           {t("calendar.slotRequestManager.direction.incoming")} · {request.candidates.length}{" "}
           {t("calendar.slotRequest.candidates")}
         </div>
@@ -131,10 +131,10 @@ function OutgoingPreview({ entry }: { entry: OutboxSlotRequest }) {
   const { t } = useTranslation();
   return (
     <div className="flex items-center gap-2 min-w-0">
-      <Send size={14} className="text-blue-400 shrink-0" />
+      <Send size={14} className="text-accent shrink-0" />
       <div className="min-w-0 flex-1">
-        <div className="text-sm font-bold text-white truncate">{entry.recipientName}</div>
-        <div className="text-xs text-gray-400 truncate">
+        <div className="text-sm font-bold text-fg truncate">{entry.recipientName}</div>
+        <div className="text-xs text-fg-muted truncate">
           {t("calendar.slotRequestManager.direction.outgoing")} · {entry.candidates.length}{" "}
           {t("calendar.slotRequest.candidates")}
         </div>
@@ -230,7 +230,7 @@ export default function SlotRequestManagerSheet({
       onClose={onClose}
     >
       {items.length === 0 ? (
-        <p className="text-sm text-gray-500 py-6 text-center">
+        <p className="text-sm text-fg-muted py-6 text-center">
           {t("calendar.slotRequestManager.empty")}
         </p>
       ) : (
@@ -296,14 +296,14 @@ function IncomingDetails({
   return (
     <div className="space-y-3">
       <div>
-        <div className="text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1.5">
+        <div className="text-[11px] font-bold text-fg-muted uppercase tracking-wider mb-1.5">
           {t(isActionableCounter ? "calendar.slotRequestManager.counterSlot" : "calendar.slotRequestManager.proposedSlots")}
         </div>
         <SlotList slots={shownSlots} highlight={request.resolvedSlot ?? null} />
       </div>
 
       {request.note && (
-        <div className="text-xs text-gray-300 bg-gray-800/50 border border-gray-700 rounded-lg p-2.5">
+        <div className="text-xs text-fg-muted bg-surface border border-line rounded-lg p-2.5">
           „{request.note}"
         </div>
       )}
@@ -317,7 +317,7 @@ function IncomingDetails({
             variant="secondary"
             size="sm"
             onClick={onDecline}
-            className="flex-1 min-w-[100px] text-rose-300 border border-gray-700 font-bold text-xs"
+            className="flex-1 min-w-[100px] text-danger border border-line font-bold text-xs"
           >
             <XCircle size={14} /> {t("calendar.slotRequestManager.decline")}
           </Button>
@@ -325,7 +325,7 @@ function IncomingDetails({
             <Button
               size="sm"
               onClick={onCounter}
-              className="flex-1 min-w-[140px] bg-amber-600/20 hover:bg-amber-600/30 text-amber-200 border border-amber-700/50 focus-visible:ring-amber-500 font-bold text-xs"
+              className="flex-1 min-w-[140px] bg-warning-soft hover:bg-amber-600/30 text-warning border border-amber-700/50 focus-visible:ring-amber-500 font-bold text-xs"
             >
               <ArrowRight className="rtl-mirror" size={14} /> {t("calendar.slotRequestManager.counter")}
             </Button>
@@ -366,7 +366,7 @@ function OutgoingDetails({
       size="sm"
       onClick={onWithdraw}
       block
-      className="text-gray-300 border border-gray-700 font-bold text-xs"
+      className="text-fg-muted border border-line font-bold text-xs"
     >
       <Undo2 size={14} /> {t("calendar.slotRequestManager.withdraw")}
     </Button>
@@ -374,21 +374,21 @@ function OutgoingDetails({
   return (
     <div className="space-y-3">
       <div>
-        <div className="text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1.5">
+        <div className="text-[11px] font-bold text-fg-muted uppercase tracking-wider mb-1.5">
           {t(entry.status === "countered" ? "calendar.slotRequestManager.counterSlot" : "calendar.slotRequestManager.proposedSlots")}
         </div>
         <SlotList slots={shownSlots} highlight={entry.responseSlot ?? null} />
       </div>
 
       {entry.note && (
-        <div className="text-xs text-gray-300 bg-gray-800/50 border border-gray-700 rounded-lg p-2.5">
+        <div className="text-xs text-fg-muted bg-surface border border-line rounded-lg p-2.5">
           „{entry.note}"
         </div>
       )}
 
       {entry.responseNote && (
-        <div className="text-xs text-gray-400 bg-gray-800/30 border border-gray-700/50 rounded-lg p-2.5">
-          <span className="font-bold text-gray-300">
+        <div className="text-xs text-fg-muted bg-surface border border-line rounded-lg p-2.5">
+          <span className="font-bold text-fg-muted">
             {t("calendar.slotRequestManager.responseNote")}:
           </span>{" "}
           „{entry.responseNote}"
@@ -407,7 +407,7 @@ function OutgoingDetails({
               <Button
                 size="sm"
                 onClick={onCounter}
-                className="flex-1 min-w-[140px] bg-amber-600/20 hover:bg-amber-600/30 text-amber-200 border border-amber-700/50 focus-visible:ring-amber-500 font-bold text-xs"
+                className="flex-1 min-w-[140px] bg-warning-soft hover:bg-amber-600/30 text-warning border border-amber-700/50 focus-visible:ring-amber-500 font-bold text-xs"
               >
                 <ArrowRight className="rtl-mirror" size={14} /> {t("calendar.slotRequestManager.counter")}
               </Button>
@@ -440,12 +440,12 @@ function ResolvedNote({
 }) {
   const { t } = useTranslation();
   return (
-    <p className="text-xs text-gray-400">
+    <p className="text-xs text-fg-muted">
       {t(waiting ? "calendar.slotRequestManager.awaitingResponse" : `calendar.slotRequestManager.resolvedNote.${status}`)}
       {resolvedSlot && (
         <>
           {" "}
-          <span className="text-gray-200">
+          <span className="text-fg-muted">
             {resolvedSlot.date} · {resolvedSlot.start} – {resolvedSlot.end}
           </span>
         </>

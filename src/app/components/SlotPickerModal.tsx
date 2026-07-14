@@ -112,11 +112,11 @@ function effectiveBlockType(b: TimeBlock): string {
 // einen neutralen grauen Ton (die Verfügbarkeits-Ampel trägt die eigentliche Info).
 function blockColor(type: string): { bg: string; ring: string; label: string } {
   switch (type) {
-    case "fixed_meeting": return { bg: "bg-rose-500/15", ring: "ring-rose-500/40", label: "fixed_meeting" };
-    case "sport_hobby":   return { bg: "bg-orange-500/15", ring: "ring-orange-500/40", label: "sport_hobby" };
-    case "available":     return { bg: "bg-emerald-500/15", ring: "ring-emerald-500/40", label: "available" };
-    case "work":          return { bg: "bg-blue-500/15", ring: "ring-blue-500/40", label: "work" };
-    case "interruptible": return { bg: "bg-amber-500/15", ring: "ring-amber-500/40", label: "interruptible" };
+    case "fixed_meeting": return { bg: "bg-danger-soft", ring: "ring-rose-500/40", label: "fixed_meeting" };
+    case "sport_hobby":   return { bg: "bg-warning-soft", ring: "ring-orange-500/40", label: "sport_hobby" };
+    case "available":     return { bg: "bg-accent-soft", ring: "ring-accent/50", label: "available" };
+    case "work":          return { bg: "bg-accent-soft", ring: "ring-blue-500/40", label: "work" };
+    case "interruptible": return { bg: "bg-warning-soft", ring: "ring-amber-500/40", label: "interruptible" };
     default:              return { bg: "bg-gray-600/20", ring: "ring-gray-500/30", label: type };
   }
 }
@@ -258,19 +258,19 @@ export default function SlotPickerModal({
   return (
     <CenteredDialog open onClose={onClose} padding="none">
       <DialogTitle className="sr-only">{t("calendar.slotPicker.title")}</DialogTitle>
-          <div className="sticky top-0 bg-gray-900/95 backdrop-blur border-b border-gray-800 p-4 flex items-center justify-between">
+          <div className="sticky top-0 bg-background backdrop-blur border-b border-line p-4 flex items-center justify-between">
             <div>
-              <h2 className="text-base font-bold text-white">{t("calendar.slotPicker.title")}</h2>
-              <p className="text-xs text-gray-400">{t("calendar.slotPicker.from", { name: peerName })}</p>
+              <h2 className="text-base font-bold text-fg">{t("calendar.slotPicker.title")}</h2>
+              <p className="text-xs text-fg-muted">{t("calendar.slotPicker.from", { name: peerName })}</p>
             </div>
-            <button onClick={onClose} aria-label={t("common.close")} className="p-1.5 rounded-full text-gray-400 hover:text-white hover:bg-white/10">
+            <button onClick={onClose} aria-label={t("common.close")} className="p-1.5 rounded-full text-fg-muted hover:text-fg hover:bg-fg/10">
               <X size={18} aria-hidden="true" />
             </button>
           </div>
 
           <div className="p-4 space-y-4">
             {note && (
-              <div className="bg-gray-800/50 border border-gray-700 rounded-xl p-3 text-sm text-gray-300">
+              <div className="bg-surface border border-line rounded-xl p-3 text-sm text-fg-muted">
                 „{note}"
               </div>
             )}
@@ -281,31 +281,31 @@ export default function SlotPickerModal({
                   const ev = evaluations[i];
                   const tone =
                     ev.state === "available" ? { dot: "bg-emerald-400", label: t("calendar.slotPicker.stateAvailable") } :
-                    ev.state === "context" ? { dot: "bg-amber-400", label: t("calendar.slotPicker.stateContext") } :
+                    ev.state === "context" ? { dot: "bg-warning", label: t("calendar.slotPicker.stateContext") } :
                     { dot: "bg-rose-400", label: t("calendar.slotPicker.stateBusy") };
                   const blockClass = ev.block ? blockColor(effectiveBlockType(ev.block)) : null;
                   return (
-                    <div key={i} className={`relative rounded-xl border border-gray-700 overflow-hidden ${blockClass?.bg ?? "bg-gray-800/50"}`}>
+                    <div key={i} className={`relative rounded-xl border border-line overflow-hidden ${blockClass?.bg ?? "bg-surface"}`}>
                       <div className="p-3">
                         <div className="flex items-center justify-between gap-2 mb-2">
                           <div className="flex items-center gap-2 min-w-0">
-                            <Calendar size={14} className="text-gray-400 shrink-0" />
-                            <span className="text-sm font-medium text-white truncate">{formatDateLabel(cand.date)}</span>
-                            <Clock size={14} className="text-gray-400 shrink-0" />
-                            <span className="text-sm text-gray-200">{cand.start} – {cand.end}</span>
+                            <Calendar size={14} className="text-fg-muted shrink-0" />
+                            <span className="text-sm font-medium text-fg truncate">{formatDateLabel(cand.date)}</span>
+                            <Clock size={14} className="text-fg-muted shrink-0" />
+                            <span className="text-sm text-fg-muted">{cand.start} – {cand.end}</span>
                           </div>
                           <div className="flex items-center gap-1.5 shrink-0">
                             <span className={`w-2 h-2 rounded-full ${tone.dot}`} />
-                            <span className="text-[10px] font-bold uppercase text-gray-300">{tone.label}</span>
+                            <span className="text-[10px] font-bold uppercase text-fg-muted">{tone.label}</span>
                           </div>
                         </div>
                         {ev.block && (
-                          <p className="text-[11px] text-gray-400 mb-1">
+                          <p className="text-[11px] text-fg-muted mb-1">
                             {t("calendar.slotPicker.inBlock", { name: ev.block.name })}
                           </p>
                         )}
                         {ev.conflicts.length > 0 && (
-                          <div className="flex items-center gap-1 text-[11px] text-rose-300 mb-2">
+                          <div className="flex items-center gap-1 text-[11px] text-danger mb-2">
                             <AlertCircle size={12} />
                             <span>
                               {t("calendar.slotPicker.conflicts", { count: ev.conflicts.length, title: ev.conflicts[0].event.title })}
@@ -328,51 +328,51 @@ export default function SlotPickerModal({
             )}
 
             {counterMode && (
-              <div className="bg-gray-800/50 border border-gray-700 rounded-xl p-3 space-y-3">
-                <p className="text-xs text-gray-400">{t("calendar.slotPicker.counterHint")}</p>
+              <div className="bg-surface border border-line rounded-xl p-3 space-y-3">
+                <p className="text-xs text-fg-muted">{t("calendar.slotPicker.counterHint")}</p>
                 <div className="flex items-center gap-2">
-                  <Calendar size={14} className="text-gray-400 shrink-0" />
+                  <Calendar size={14} className="text-fg-muted shrink-0" />
                   <input aria-label={t("calendar.date")}
                     type="date"
                     value={counterDate}
                     onChange={(e) => setCounterDate(e.target.value)}
-                    className="flex-1 bg-gray-900 rounded-lg px-2 py-1.5 text-sm text-white outline-none border border-gray-700"
+                    className="flex-1 bg-background rounded-lg px-2 py-1.5 text-sm text-fg outline-none border border-line"
                   />
                 </div>
                 <div className="flex items-center gap-2">
-                  <Clock size={14} className="text-gray-400 shrink-0" />
+                  <Clock size={14} className="text-fg-muted shrink-0" />
                   <input aria-label={t("calendar.from")}
                     type="time"
                     value={counterStart}
                     onChange={(e) => setCounterStart(e.target.value)}
-                    className="flex-1 bg-gray-900 rounded-lg px-2 py-1.5 text-sm text-white outline-none border border-gray-700"
+                    className="flex-1 bg-background rounded-lg px-2 py-1.5 text-sm text-fg outline-none border border-line"
                   />
-                  <span className="text-xs text-gray-500">{t("calendar.slotRequest.until")}</span>
+                  <span className="text-xs text-fg-muted">{t("calendar.slotRequest.until")}</span>
                   <input aria-label={t("calendar.to")}
                     type="time"
                     value={counterEnd}
                     onChange={(e) => setCounterEnd(e.target.value)}
-                    className="flex-1 bg-gray-900 rounded-lg px-2 py-1.5 text-sm text-white outline-none border border-gray-700"
+                    className="flex-1 bg-background rounded-lg px-2 py-1.5 text-sm text-fg outline-none border border-line"
                   />
                 </div>
               </div>
             )}
           </div>
 
-          <div className="sticky bottom-0 bg-gray-900/95 backdrop-blur border-t border-gray-800 p-4 flex flex-wrap gap-2">
+          <div className="sticky bottom-0 bg-background backdrop-blur border-t border-line p-4 flex flex-wrap gap-2">
             {!counterMode ? (
               <>
                 <Button
                   variant="secondary"
                   onClick={handleDecline}
-                  className="flex-1 text-rose-400 border border-gray-700"
+                  className="flex-1 text-danger border border-line"
                 >
                   <XCircle size={16} /> {t("calendar.slotPicker.decline")}
                 </Button>
                 {allowCounter && (
                   <Button
                     onClick={() => setCounterMode(true)}
-                    className="flex-1 bg-amber-600/15 hover:bg-amber-600/25 text-amber-300 border border-amber-700/50 focus-visible:ring-amber-500"
+                    className="flex-1 bg-amber-600/15 hover:bg-amber-600/25 text-warning border border-amber-700/50 focus-visible:ring-amber-500"
                   >
                     <ArrowRight className="rtl-mirror" size={16} /> {t("calendar.slotPicker.counter")}
                   </Button>
@@ -383,14 +383,14 @@ export default function SlotPickerModal({
                 <Button
                   variant="secondary"
                   onClick={() => setCounterMode(false)}
-                  className="flex-1 border border-gray-700"
+                  className="flex-1 border border-line"
                 >
                   {t("common.cancel")}
                 </Button>
                 <Button
                   onClick={handleCounter}
                   disabled={!counterDate || !counterStart || !counterEnd || counterStart >= counterEnd}
-                  className="flex-1 bg-amber-600 hover:bg-amber-500 focus-visible:ring-amber-500"
+                  className="flex-1 bg-warning hover:bg-warning focus-visible:ring-amber-500"
                 >
                   <ArrowRight className="rtl-mirror" size={16} /> {t("calendar.slotPicker.sendCounter")}
                 </Button>
