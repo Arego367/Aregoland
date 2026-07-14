@@ -78,17 +78,17 @@ const supportMarkdownComponents = {
   ),
   li: (props: ComponentPropsWithoutRef<"li">) => <li className="leading-relaxed" {...props} />,
   a: (props: ComponentPropsWithoutRef<"a">) => (
-    <a className="text-blue-300 underline hover:text-blue-200" target="_blank" rel="noreferrer" {...props} />
+    <a className="text-accent underline hover:text-accent" target="_blank" rel="noreferrer" {...props} />
   ),
   strong: (props: ComponentPropsWithoutRef<"strong">) => (
     <strong className="font-semibold" {...props} />
   ),
   em: (props: ComponentPropsWithoutRef<"em">) => <em className="italic" {...props} />,
   code: (props: ComponentPropsWithoutRef<"code">) => (
-    <code className="bg-black/30 text-emerald-200 px-1 py-0.5 rounded text-[0.85em] break-words" {...props} />
+    <code className="bg-surface-2 text-accent px-1 py-0.5 rounded text-[0.85em] break-words" {...props} />
   ),
   pre: (props: ComponentPropsWithoutRef<"pre">) => (
-    <pre className="bg-black/30 text-gray-100 p-2 rounded-lg overflow-x-auto text-xs my-1.5" {...props} />
+    <pre className="bg-surface-2 text-fg p-2 rounded-lg overflow-x-auto text-xs my-1.5" {...props} />
   ),
   h1: (props: ComponentPropsWithoutRef<"h1">) => (
     <h1 className="text-base font-bold my-1.5 first:mt-0" {...props} />
@@ -103,19 +103,19 @@ const supportMarkdownComponents = {
     <h4 className="text-sm font-semibold my-1.5 first:mt-0" {...props} />
   ),
   blockquote: (props: ComponentPropsWithoutRef<"blockquote">) => (
-    <blockquote className="border-s-2 border-gray-500 ps-3 my-1.5 opacity-90 italic" {...props} />
+    <blockquote className="border-s-2 border-line ps-3 my-1.5 opacity-90 italic" {...props} />
   ),
-  hr: () => <hr className="border-gray-600/60 my-2" />,
+  hr: () => <hr className="border-line my-2" />,
   table: (props: ComponentPropsWithoutRef<"table">) => (
     <div className="overflow-x-auto my-1.5">
-      <table className="w-full border border-gray-600/60 rounded-lg overflow-hidden" {...props} />
+      <table className="w-full border border-line rounded-lg overflow-hidden" {...props} />
     </div>
   ),
   th: (props: ComponentPropsWithoutRef<"th">) => (
-    <th className="text-start p-1.5 border-b border-gray-600/60 font-semibold" {...props} />
+    <th className="text-start p-1.5 border-b border-line font-semibold" {...props} />
   ),
   td: (props: ComponentPropsWithoutRef<"td">) => (
-    <td className="p-1.5 border-b border-gray-600/40 align-top" {...props} />
+    <td className="p-1.5 border-b border-line align-top" {...props} />
   ),
 };
 
@@ -600,7 +600,7 @@ export default function SupportChatTab({
   }, [supportTicket?.issueNumber, supportTicket?.token, supportTicket?.state]);
 
   return (
-    <div className="flex flex-col h-full w-full bg-gray-900 text-white font-sans">
+    <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
       <AppHeader
         title={t("help.supportChat")}
         onBack={onBack}
@@ -614,14 +614,14 @@ export default function SupportChatTab({
         <div className="space-y-4 max-w-lg mx-auto">
           {/* Öffentlichkeits-Hinweis */}
           {!supportHintDismissed && (
-            <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl px-3 py-2 flex items-start gap-2">
-              <Info size={14} className="text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
-              <div className="flex-1 text-[11px] text-amber-200/90 leading-relaxed">
+            <div className="bg-warning-soft border border-warning/30 rounded-xl px-3 py-2 flex items-start gap-2">
+              <Info size={14} className="text-warning shrink-0 mt-0.5" aria-hidden="true" />
+              <div className="flex-1 text-[11px] text-warning leading-relaxed">
                 {t("spaces.officialSupportPublicWarn")}
               </div>
               <button
                 onClick={dismissSupportHint}
-                className="text-amber-300/70 hover:text-amber-200 shrink-0 focus-visible:ring-2 focus-visible:ring-amber-400 rounded"
+                className="text-warning hover:text-warning shrink-0 focus-visible:ring-2 focus-visible:ring-warning rounded"
                 aria-label={t("spaces.officialSupportDismissHint")}
               >
                 <X size={14} aria-hidden="true" />
@@ -631,11 +631,11 @@ export default function SupportChatTab({
 
           {/* Einleitung */}
           <div className="text-center py-2">
-            <div className="w-14 h-14 rounded-full bg-blue-600/20 flex items-center justify-center mx-auto mb-3">
-              <MessageCircle size={24} className="text-blue-400" aria-hidden="true" />
+            <div className="w-14 h-14 rounded-full bg-accent-soft flex items-center justify-center mx-auto mb-3">
+              <MessageCircle size={24} className="text-accent" aria-hidden="true" />
             </div>
             <h3 className="text-sm font-bold mb-1">{t("spaces.officialSupportHeading")}</h3>
-            <p className="text-xs text-gray-500 leading-relaxed max-w-xs mx-auto">
+            <p className="text-xs text-fg-muted leading-relaxed max-w-xs mx-auto">
               {t("spaces.officialSupportIntro")}
             </p>
           </div>
@@ -645,12 +645,12 @@ export default function SupportChatTab({
           {supportTicket && supportTicket.messages.length > 0 && (
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] text-gray-500">
+                <span className="text-[11px] text-fg-muted">
                   {t("spaces.officialSupportTicketLabel", { number: supportTicket.issueNumber })}
                 </span>
                 <button
                   onClick={startNewTicket}
-                  className="text-[11px] text-blue-400 hover:text-blue-300 underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded px-1 min-h-[44px]"
+                  className="text-[11px] text-accent hover:text-accent underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded px-1 min-h-[44px]"
                 >
                   {t("spaces.officialSupportNewTicket")}
                 </button>
@@ -663,13 +663,13 @@ export default function SupportChatTab({
                       <div
                         className={`max-w-[85%] rounded-2xl px-3 py-2 text-sm leading-relaxed break-words ${
                           m.from === "me"
-                            ? "bg-blue-600 text-white rounded-br-sm whitespace-pre-wrap"
-                            : "bg-gray-800 border border-gray-700/50 text-gray-100 rounded-bl-sm"
+                            ? "bg-accent text-accent-fg rounded-br-sm whitespace-pre-wrap"
+                            : "bg-surface border border-line text-fg rounded-bl-sm"
                         }`}
                       >
                         {m.from === "team" ? (
                           <>
-                            <div className="text-[10px] font-semibold text-blue-200 mb-0.5">
+                            <div className="text-[10px] font-semibold text-accent mb-0.5">
                               {t("spaces.officialSupportTeamLabel")}
                             </div>
                             {/* 657a: Team-Antworten als Markdown gerendert (fett, Listen,
@@ -690,7 +690,7 @@ export default function SupportChatTab({
                           return (
                             <div
                               className={`text-[10px] mt-1 text-end ${
-                                m.from === "me" ? "text-blue-100/70" : "text-gray-400"
+                                m.from === "me" ? "text-accent" : "text-fg-muted"
                               }`}
                               title={stamp.full}
                               aria-label={stamp.full}
@@ -704,7 +704,7 @@ export default function SupportChatTab({
                   ))}
               </ul>
               {supportTicket.state === "open" && supportTicket.messages.some((m) => m.from === "team") === false && (
-                <p className="text-[11px] text-gray-500 text-center">{t("spaces.officialSupportWaiting")}</p>
+                <p className="text-[11px] text-fg-muted text-center">{t("spaces.officialSupportWaiting")}</p>
               )}
             </div>
           )}
@@ -715,9 +715,9 @@ export default function SupportChatTab({
               Eingabe darunter bleibt sichtbar. Ein frisches Anliegen geht weiter über
               „Neues Anliegen" oben im Verlauf. */}
           {supportTicket && supportTicket.state === "closed" && (
-            <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl px-3 py-2 flex items-start gap-2">
-              <Info size={14} className="text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
-              <p className="flex-1 text-[11px] text-amber-200/90 leading-relaxed">
+            <div className="bg-warning-soft border border-warning/30 rounded-xl px-3 py-2 flex items-start gap-2">
+              <Info size={14} className="text-warning shrink-0 mt-0.5" aria-hidden="true" />
+              <p className="flex-1 text-[11px] text-warning leading-relaxed">
                 {t("spaces.officialSupportReopenHint")}
               </p>
             </div>
@@ -738,23 +738,23 @@ export default function SupportChatTab({
                       playsInline
                       preload="metadata"
                       aria-label={f.name}
-                      className="h-14 w-14 object-cover rounded-lg border border-gray-700 bg-black"
+                      className="h-14 w-14 object-cover rounded-lg border border-line bg-black"
                       onLoadedMetadata={(e) => URL.revokeObjectURL((e.target as HTMLVideoElement).src)}
                     />
                   ) : (
                     <img
                       src={URL.createObjectURL(f)}
                       alt={f.name}
-                      className="h-14 w-14 object-cover rounded-lg border border-gray-700"
+                      className="h-14 w-14 object-cover rounded-lg border border-line"
                       onLoad={(e) => URL.revokeObjectURL((e.target as HTMLImageElement).src)}
                     />
                   )}
                   <button
                     onClick={() => removeSupportPendingFile(i)}
-                    className="absolute -top-1.5 -end-1.5 w-11 h-11 -m-3 flex items-center justify-center focus-visible:ring-2 focus-visible:ring-red-400 rounded-full"
+                    className="absolute -top-1.5 -end-1.5 w-11 h-11 -m-3 flex items-center justify-center focus-visible:ring-2 focus-visible:ring-danger rounded-full"
                     aria-label={t("spaces.officialSupportRemoveScreenshot", { name: f.name })}
                   >
-                    <span className="w-5 h-5 bg-gray-700 hover:bg-red-600 rounded-full flex items-center justify-center text-white">
+                    <span className="w-5 h-5 bg-surface-2 hover:bg-danger rounded-full flex items-center justify-center text-danger-fg">
                       <X size={10} aria-hidden="true" />
                     </span>
                   </button>
@@ -768,39 +768,39 @@ export default function SupportChatTab({
               geht das Gewählte automatisch mit (kein eigener Anhäng-Knopf mehr); die
               Vorschau zeigt vorher den fertigen, kennungs-freien Text. Diagnose legt
               nur NEUES seit dem letzten Senden bei (Wasserzeichen). */}
-          <div className="bg-gray-800/40 border border-gray-700/50 rounded-xl">
+          <div className="bg-surface border border-line rounded-xl">
             <button
               type="button"
               onClick={() => setAttachOpen((o) => !o)}
               aria-expanded={attachOpen}
-              className="w-full flex items-center justify-between gap-3 px-3 py-2.5 min-h-[44px] text-start focus-visible:ring-2 focus-visible:ring-blue-500 rounded-xl"
+              className="w-full flex items-center justify-between gap-3 px-3 py-2.5 min-h-[44px] text-start focus-visible:ring-2 focus-visible:ring-accent rounded-xl"
             >
               <div className="flex-1">
-                <div className="text-sm text-white font-medium">{t("spaces.officialSupportAttachSection")}</div>
-                <div className="text-[11px] text-gray-400 mt-0.5">
+                <div className="text-sm text-fg font-medium">{t("spaces.officialSupportAttachSection")}</div>
+                <div className="text-[11px] text-fg-muted mt-0.5">
                   {attachCount > 0
                     ? t("spaces.officialSupportAttachSummary", { count: attachCount })
                     : t("spaces.officialSupportAttachSummaryNone")}
                 </div>
               </div>
               {attachOpen ? (
-                <ChevronUp size={18} className="text-gray-400 shrink-0" aria-hidden="true" />
+                <ChevronUp size={18} className="text-fg-muted shrink-0" aria-hidden="true" />
               ) : (
-                <ChevronDown size={18} className="text-gray-400 shrink-0" aria-hidden="true" />
+                <ChevronDown size={18} className="text-fg-muted shrink-0" aria-hidden="true" />
               )}
             </button>
 
             {attachOpen && (
-              <div className="px-3 pb-3 space-y-3 border-t border-gray-700/50 pt-3">
+              <div className="px-3 pb-3 space-y-3 border-t border-line pt-3">
                 {/* Technische Infos — Schalter bleibt dauerhaft, darunter die sichtbare
                     Liste dessen, was mitgeht (keine Nutzer-/Geräte-Kennung, keine IP). */}
                 <div>
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex-1">
-                      <div className="text-sm text-white font-medium">
+                      <div className="text-sm text-fg font-medium">
                         {t("spaces.officialSupportTechInfoToggle")}
                       </div>
-                      <div className="text-[11px] text-gray-400 leading-relaxed mt-0.5">
+                      <div className="text-[11px] text-fg-muted leading-relaxed mt-0.5">
                         {t("spaces.officialSupportTechInfoDesc")}
                       </div>
                     </div>
@@ -810,7 +810,7 @@ export default function SupportChatTab({
                       aria-label={t("spaces.officialSupportTechInfoToggle")}
                     />
                   </div>
-                  <ul className="mt-2 pt-2 border-t border-gray-700/50 space-y-1 text-[11px]">
+                  <ul className="mt-2 pt-2 border-t border-line space-y-1 text-[11px]">
                     {(() => {
                       const ti = getTechInfo();
                       const rows: Array<[string, string]> = [
@@ -833,8 +833,8 @@ export default function SupportChatTab({
                       }
                       return rows.map(([label, value]) => (
                         <li key={label} className="flex justify-between gap-3">
-                          <span className="text-gray-400">{label}</span>
-                          <span className="text-gray-200 text-end break-all">{value}</span>
+                          <span className="text-fg-muted">{label}</span>
+                          <span className="text-fg-muted text-end break-all">{value}</span>
                         </li>
                       ));
                     })()}
@@ -848,10 +848,10 @@ export default function SupportChatTab({
                 <div className="pt-1">
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex-1">
-                      <div className="text-sm text-white font-medium">
+                      <div className="text-sm text-fg font-medium">
                         {t("spaces.officialSupportDiagSendToggle")}
                       </div>
-                      <div className="text-[11px] text-gray-400 leading-relaxed mt-0.5">
+                      <div className="text-[11px] text-fg-muted leading-relaxed mt-0.5">
                         {t("spaces.officialSupportDiagSendDesc")}
                       </div>
                     </div>
@@ -864,7 +864,7 @@ export default function SupportChatTab({
                   {/* Nur-lesender Hinweis, wie viele Kategorien in Hilfe → Diagnose an
                       sind — die Auswahl selbst passiert dort, nicht hier. */}
                   {supportAttachDiag && (
-                    <div className="text-[11px] text-gray-400 mt-2 pt-2 border-t border-gray-700/50">
+                    <div className="text-[11px] text-fg-muted mt-2 pt-2 border-t border-line">
                       {diagSummary.on > 0
                         ? t("spaces.officialSupportDiagSendCount", {
                             on: diagSummary.on,
@@ -877,7 +877,7 @@ export default function SupportChatTab({
 
                 {/* Vorschau: der fertige, kennungs-freie Text, der beim Senden mitgeht. */}
                 <div className="pt-1">
-                  <div className="text-[11px] text-gray-400 mb-1">
+                  <div className="text-[11px] text-fg-muted mb-1">
                     {t("spaces.officialSupportAttachPreviewLabel")}
                   </div>
                   {attachmentPreview ? (
@@ -886,10 +886,10 @@ export default function SupportChatTab({
                       value={attachmentPreview}
                       rows={8}
                       aria-label={t("spaces.officialSupportAttachPreviewLabel")}
-                      className="w-full bg-gray-900/60 border border-gray-700/50 rounded-lg p-2 font-mono text-[10px] leading-snug text-gray-200 whitespace-pre overflow-auto focus-visible:ring-2 focus-visible:ring-blue-500"
+                      className="w-full bg-background border border-line rounded-lg p-2 font-mono text-[10px] leading-snug text-fg-muted whitespace-pre overflow-auto focus-visible:ring-2 focus-visible:ring-accent"
                     />
                   ) : (
-                    <p className="text-[11px] text-gray-500">{t("spaces.officialSupportAttachPreviewEmpty")}</p>
+                    <p className="text-[11px] text-fg-muted">{t("spaces.officialSupportAttachPreviewEmpty")}</p>
                   )}
                 </div>
               </div>
@@ -928,13 +928,13 @@ export default function SupportChatTab({
                 }
                 disabled={supportSending}
                 rows={5}
-                className="w-full bg-gray-800/50 border border-gray-700/50 rounded-xl px-4 py-2.5 text-sm text-white placeholder-gray-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 transition-all resize-y"
+                className="w-full bg-surface border border-line rounded-xl px-4 py-2.5 text-sm text-fg placeholder:text-fg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent transition-all resize-y"
               />
               <div className="flex items-center gap-2 mt-2">
                 <button
                   onClick={() => supportFileInputRef.current?.click()}
                   disabled={supportSending || supportPendingFiles.length >= SUPPORT_MAX_FILES}
-                  className="min-w-[44px] min-h-[44px] flex items-center justify-center bg-gray-800/50 hover:bg-gray-700 disabled:opacity-40 rounded-xl text-gray-300 transition-all focus-visible:ring-2 focus-visible:ring-blue-500"
+                  className="min-w-[44px] min-h-[44px] flex items-center justify-center bg-surface hover:bg-surface-2 disabled:opacity-40 rounded-xl text-fg-muted transition-all focus-visible:ring-2 focus-visible:ring-accent"
                   aria-label={t("spaces.officialSupportAttach")}
                   title={t("spaces.officialSupportAttachTitle")}
                 >
@@ -956,7 +956,7 @@ export default function SupportChatTab({
           {supportResult?.kind === "error" && (
             <div
               role="alert"
-              className="bg-red-500/10 border border-red-500/30 rounded-xl px-3 py-2.5 text-xs text-red-200/90 leading-relaxed"
+              className="bg-danger-soft border border-danger/30 rounded-xl px-3 py-2.5 text-xs text-danger leading-relaxed"
             >
               {supportResult.text}
             </div>
@@ -966,7 +966,7 @@ export default function SupportChatTab({
           {supportResult?.kind === "success" && (
             <div
               role="status"
-              className="bg-green-500/10 border border-green-500/30 rounded-xl px-3 py-2.5 text-xs text-green-200/90 leading-relaxed"
+              className="bg-accent-soft border border-accent/30 rounded-xl px-3 py-2.5 text-xs text-accent leading-relaxed"
             >
               {supportResult.text}
             </div>
