@@ -157,6 +157,9 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   const [writing, setWriting] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
+  /** Titel-Zeile nur da, wenn geholt — das Schreibfeld fragt nie von selbst. */
+  const [titleOpen, setTitleOpen] = useState(false);
+  const [title, setTitle] = useState("");
   const [mood, setMood] = useState<DiaryMood | null>(null);
   const [photos, setPhotos] = useState<string[]>([]);
   const [voices, setVoices] = useState<string[]>([]);
@@ -220,6 +223,8 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     setWriting(false);
     setEditingId(null);
     setDraft("");
+    setTitle("");
+    setTitleOpen(false);
     setMood(null);
     setPhotos([]);
     setVoices([]);
@@ -240,6 +245,9 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     const media = [...(entry.photos ?? []), ...(entry.voices ?? [])];
     setEditingId(entry.id);
     setDraft(entry.text);
+    // Hat der Eintrag einen Titel, ist die Zeile natürlich da — sonst nicht.
+    setTitle(entry.title ?? "");
+    setTitleOpen(!!entry.title);
     setMood(entry.mood);
     setPhotos(entry.photos ?? []);
     setVoices(entry.voices ?? []);
@@ -271,11 +279,13 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
 
   const handleSave = async () => {
     const text = draft.trim();
+    const cleanTitle = title.trim();
     const cleanAnswers = Object.fromEntries(
       Object.entries(answers).filter(([, value]) => value.trim()).map(([k, v]) => [k, v.trim()]),
     );
+    // Ein Titel allein ist auch Inhalt; ein leerer Titel hält nie vom Speichern ab.
     const empty =
-      !text && photos.length === 0 && voices.length === 0 && !place && mood == null &&
+      !text && !cleanTitle && photos.length === 0 && voices.length === 0 && !place && mood == null &&
       Object.keys(cleanAnswers).length === 0;
     if (empty) {
       showAppToast({ text: t("diary.nothingToSave"), type: "info", durationMs: 2500 });
@@ -283,6 +293,7 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     }
     saveDiaryEntry({
       id: editingId ?? undefined,
+      title: cleanTitle,
       text,
       mood,
       photos,
@@ -461,13 +472,46 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 </div>
               )}
 
-              {/* Formatierung: Standard aus, ein Schalter blendet die Leiste ein. */}
-              <FormatToolbar
-                open={formatOpen}
-                onToggle={setFormatOpen}
-                onApply={onApplyFormat}
-                hint={t("diary.formatHint")}
-              />
+              {/* Zwei ruhige Angebote nebeneinander: Titel holen, Formatierung
+                  einblenden. Beides sieht nur, wer es antippt. */}
+              <div className="flex items-start gap-2">
+                {!titleOpen && (
+                  <button
+                    type="button"
+                    onClick={() => setTitleOpen(true)}
+                    className="inline-flex items-center gap-1.5 min-h-[44px] px-2.5 rounded-lg text-xs font-medium text-fg-muted hover:text-fg hover:bg-white/5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 shrink-0"
+                  >
+                    <Plus size={18} aria-hidden="true" />
+                    <span>{t("diary.addTitle")}</span>
+                  </button>
+                )}
+                <FormatToolbar
+                  className="flex-1 min-w-0"
+                  open={formatOpen}
+                  onToggle={setFormatOpen}
+                  onApply={onApplyFormat}
+                  hint={t("diary.formatHint")}
+                />
+              </div>
+
+              {/* Titel-Zeile — nur da, wenn geholt. Leer lassen ist immer erlaubt. */}
+              {titleOpen && (
+                <div className="flex items-center gap-2">
+                  <input
+                    autoFocus
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    aria-label={t("diary.titleAria")}
+                    placeholder={t("diary.titlePlaceholder")}
+                    className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl bg-surface border border-line text-sm font-semibold text-fg placeholder:text-fg-muted placeholder:font-normal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                  />
+                  <IconButton
+                    icon={X}
+                    label={t("diary.removeTitle")}
+                    onClick={() => { setTitle(""); setTitleOpen(false); }}
+                  />
+                </div>
+              )}
 
               <textarea
                 autoFocus
@@ -752,6 +796,9 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       >
         {viewingEntry && (
           <div className="space-y-4">
+            {viewingEntry.title && (
+              <h2 className="text-lg font-bold text-fg">{viewingEntry.title}</h2>
+            )}
             {viewingEntry.mood && (
               <div className="flex items-center gap-2">
                 <span className="text-2xl" aria-hidden="true">{moodEmoji(viewingEntry.mood)}</span>
@@ -1028,8 +1075,9 @@ function MemoryRow({
           </span>
           <span className="text-[11px] text-fg-muted">{dateLabel}</span>
         </span>
-        <span className="block text-sm text-fg mt-1 line-clamp-2">
-          {stripMarkdown(entry.text) || t("diary.noText")}
+        {entry.title && <span className="block text-sm font-semibold text-fg mt-1">{entry.title}</span>}
+        <span className={`block text-sm text-fg line-clamp-2 ${entry.title ? "" : "mt-1"}`}>
+          {stripMarkdown(entry.text) || (entry.title ? "" : t("diary.noText"))}
         </span>
       </span>
     </button>
@@ -1062,8 +1110,13 @@ function EntryRow({ entry, dateLabel, onOpen }: { entry: DiaryEntry; dateLabel: 
             </span>
           )}
         </span>
+        {/* Hat der Tag einen Titel, steht er statt der Text-Vorschau. */}
         <span className="block text-sm text-fg line-clamp-2">
-          {stripMarkdown(entry.text) || t("diary.noText")}
+          {entry.title ? (
+            <span className="font-semibold">{entry.title}</span>
+          ) : (
+            stripMarkdown(entry.text) || t("diary.noText")
+          )}
         </span>
       </span>
     </button>

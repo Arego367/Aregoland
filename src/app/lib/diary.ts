@@ -56,6 +56,12 @@ export interface DiaryEntry {
   id: string;
   /** Tag des Eintrags (YYYY-MM-DD) — „An diesem Tag" und der Verlauf rechnen damit. */
   date: string;
+  /**
+   * Optionaler Titel des Tages — Klartext, keine Formatierung. Fehlt meistens:
+   * das Schreibfeld fragt NICHT danach, der Titel kommt nur, wenn der Nutzer
+   * ihn selbst holt. Winzig, reist deshalb im Eintrag mit.
+   */
+  title?: string;
   text: string;
   mood: DiaryMood | null;
   /** Medien-Ids in der Tagebuch-IndexedDB. */
@@ -142,6 +148,8 @@ export interface DiaryEntryInput {
   /** Gesetzt = bestehenden Eintrag ändern; leer = neuer Eintrag. */
   id?: string;
   date?: string;
+  /** Leer/weg = kein Titel; das ist der Normalfall und völlig in Ordnung. */
+  title?: string;
   text: string;
   mood: DiaryMood | null;
   photos?: string[];
@@ -157,9 +165,11 @@ export function saveDiaryEntry(input: DiaryEntryInput): DiaryEntry {
   const idx = input.id ? entries.findIndex((e) => e.id === input.id) : -1;
   const existing = idx >= 0 ? entries[idx] : null;
 
+  const title = input.title?.trim();
   const entry: DiaryEntry = {
     id: existing?.id ?? randomId("dia"),
     date: input.date ?? existing?.date ?? todayYmd(),
+    ...(title ? { title } : {}),
     text: input.text,
     mood: input.mood,
     photos: input.photos ?? [],
