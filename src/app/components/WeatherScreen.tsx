@@ -350,7 +350,7 @@ export default function WeatherScreen({
   };
 
   return (
-    <div className="flex flex-col h-full w-full bg-gray-900 text-white font-sans overflow-hidden">
+    <div className="flex flex-col h-full w-full bg-background text-fg font-sans overflow-hidden">
       <AppHeader
         title={t('weather.title')}
         onBack={onBack}
@@ -375,7 +375,7 @@ export default function WeatherScreen({
 
       {/* Standort-Reiter */}
       {locations.length > 0 && (
-        <div className="flex gap-2 overflow-x-auto px-4 py-3 border-b border-gray-800 shrink-0">
+        <div className="flex gap-2 overflow-x-auto px-4 py-3 border-b border-line shrink-0">
           {locations.map((loc) => {
             const isActive = active?.id === loc.id;
             const Icon = loc.kind === 'home' ? Home : loc.kind === 'gps' ? Locate : MapPin;
@@ -384,8 +384,8 @@ export default function WeatherScreen({
                 key={loc.id}
                 className={`flex items-center rounded-xl whitespace-nowrap ${
                   isActive
-                    ? 'bg-blue-600 text-white'
-                    : 'bg-gray-800 text-gray-200'
+                    ? 'bg-accent text-accent-fg'
+                    : 'bg-surface text-fg-muted'
                 }`}
               >
                 {/* EAA: zwei Geschwister-Knöpfe statt verschachteltem role="button"
@@ -396,7 +396,7 @@ export default function WeatherScreen({
                     setActiveIdState(loc.id);
                   }}
                   aria-pressed={isActive}
-                  className={`flex items-center gap-2 ps-3 pe-2 py-2 rounded-s-xl text-sm font-medium min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-300 ${isActive ? '' : 'hover:bg-gray-700'}`}
+                  className={`flex items-center gap-2 ps-3 pe-2 py-2 rounded-s-xl text-sm font-medium min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${isActive ? '' : 'hover:bg-surface-2'}`}
                 >
                   <Icon size={16} aria-hidden="true" />
                   <span>{loc.name}</span>
@@ -407,7 +407,7 @@ export default function WeatherScreen({
                     handleRemove(loc.id);
                   }}
                   aria-label={t('weather.removeLocation')}
-                  className="opacity-60 hover:opacity-100 min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-e-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-300"
+                  className="opacity-60 hover:opacity-100 min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-e-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
                 >
                   <Trash2 size={14} aria-hidden="true" />
                 </button>
@@ -422,12 +422,12 @@ export default function WeatherScreen({
         {!active && (
           <div className="max-w-md mx-auto text-center pt-12">
             <p className="text-6xl mb-4" aria-hidden="true">🌤️</p>
-            <h2 className="text-xl font-bold text-gray-100 mb-2">{t('weather.empty.title')}</h2>
-            <p className="text-sm text-gray-400 mb-6 leading-relaxed">{t('weather.empty.body')}</p>
+            <h2 className="text-xl font-bold text-fg mb-2">{t('weather.empty.title')}</h2>
+            <p className="text-sm text-fg-muted mb-6 leading-relaxed">{t('weather.empty.body')}</p>
             {error && (
               <div
                 role="alert"
-                className="mb-6 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-200 text-start"
+                className="mb-6 rounded-xl border border-danger/30 bg-danger-soft px-4 py-3 text-sm text-danger text-start"
               >
                 {error}
               </div>
@@ -437,16 +437,16 @@ export default function WeatherScreen({
                 <Home size={18} aria-hidden="true" />
                 {t('weather.chooseHome')}
               </Button>
-              <Button variant="secondary" onClick={() => openSearch('manual')} block className="text-gray-100">
+              <Button variant="secondary" onClick={() => openSearch('manual')} block className="text-fg">
                 <MapPin size={18} aria-hidden="true" />
                 {t('weather.addByCity')}
               </Button>
-              <Button variant="secondary" onClick={() => void addLocationByGps()} block className="text-gray-100">
+              <Button variant="secondary" onClick={() => void addLocationByGps()} block className="text-fg">
                 <Locate size={18} aria-hidden="true" />
                 {t('weather.useGps')}
               </Button>
             </div>
-            <p className="text-xs text-gray-500 mt-6 leading-relaxed">{t('weather.privacyNote')}</p>
+            <p className="text-xs text-fg-muted mt-6 leading-relaxed">{t('weather.privacyNote')}</p>
           </div>
         )}
 
@@ -599,7 +599,7 @@ export default function WeatherScreen({
             {error && (
               <div
                 role="alert"
-                className="mb-4 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-200"
+                className="mb-4 rounded-xl border border-danger/30 bg-danger-soft px-4 py-3 text-sm text-danger"
               >
                 {error}
               </div>
@@ -613,13 +613,13 @@ export default function WeatherScreen({
                 return <div key={id}>{node}</div>;
               })}
 
-            <footer className="mt-6 pt-4 border-t border-gray-800 text-center">
-              <p className="text-[11px] text-gray-500 leading-relaxed">
+            <footer className="mt-6 pt-4 border-t border-line text-center">
+              <p className="text-[11px] text-fg-muted leading-relaxed">
                 <a
                   href="https://open-meteo.com"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-gray-300 underline underline-offset-2 hover:text-white focus-visible:ring-2 focus-visible:ring-blue-500 rounded"
+                  className="text-fg-muted underline underline-offset-2 hover:text-fg focus-visible:ring-2 focus-visible:ring-accent rounded"
                 >
                   {t('weather.sourceLink')}
                 </a>{' '}
@@ -640,8 +640,8 @@ export default function WeatherScreen({
         className="flex flex-col overflow-hidden max-h-[80vh]"
       >
         <DialogTitle className="sr-only">{t('weather.searchTitle')}</DialogTitle>
-        <div className="flex items-center gap-3 px-4 py-3 border-b border-gray-800">
-          <Search size={18} className="text-gray-400 shrink-0" aria-hidden="true" />
+        <div className="flex items-center gap-3 px-4 py-3 border-b border-line">
+          <Search size={18} className="text-fg-muted shrink-0" aria-hidden="true" />
           <input
             autoFocus
             type="text"
@@ -649,22 +649,22 @@ export default function WeatherScreen({
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder={t('weather.searchPlaceholder')}
             aria-label={t('weather.searchPlaceholder')}
-            className="flex-1 bg-transparent text-white placeholder-gray-500 outline-none text-sm"
+            className="flex-1 bg-transparent text-fg placeholder:text-fg-muted outline-none text-sm"
           />
           <button
             onClick={() => setSearchOpen(false)}
             aria-label={t('common.close')}
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full text-gray-400 hover:text-white hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-blue-500"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full text-fg-muted hover:text-fg hover:bg-fg/10 focus-visible:ring-2 focus-visible:ring-accent"
           >
             <X size={18} aria-hidden="true" />
           </button>
         </div>
         <div className="flex-1 overflow-y-auto">
           {searching && (
-            <p className="px-4 py-6 text-sm text-gray-400">{t('weather.searching')}</p>
+            <p className="px-4 py-6 text-sm text-fg-muted">{t('weather.searching')}</p>
           )}
           {!searching && searchQuery.trim() && searchResults.length === 0 && (
-            <p className="px-4 py-6 text-sm text-gray-400">{t('weather.noMatches')}</p>
+            <p className="px-4 py-6 text-sm text-fg-muted">{t('weather.noMatches')}</p>
           )}
           {searchResults.map((hit, idx) => {
             const sub = [hit.admin1, hit.country].filter(Boolean).join(', ');
@@ -672,18 +672,18 @@ export default function WeatherScreen({
               <button
                 key={`${hit.latitude}-${hit.longitude}-${idx}`}
                 onClick={() => pickHit(hit)}
-                className="w-full flex items-center gap-3 px-4 py-3 min-h-[44px] hover:bg-gray-800 text-start transition-colors focus-visible:ring-2 focus-visible:ring-blue-500"
+                className="w-full flex items-center gap-3 px-4 py-3 min-h-[44px] hover:bg-surface text-start transition-colors focus-visible:ring-2 focus-visible:ring-accent"
               >
-                <MapPin size={16} className="text-gray-500 shrink-0" aria-hidden="true" />
+                <MapPin size={16} className="text-fg-muted shrink-0" aria-hidden="true" />
                 <div className="min-w-0">
-                  <p className="text-sm font-medium text-gray-100 truncate">{hit.name}</p>
-                  {sub && <p className="text-xs text-gray-400 truncate">{sub}</p>}
+                  <p className="text-sm font-medium text-fg truncate">{hit.name}</p>
+                  {sub && <p className="text-xs text-fg-muted truncate">{sub}</p>}
                 </div>
               </button>
             );
           })}
         </div>
-        <p className="px-4 py-2 text-[10px] text-gray-500 border-t border-gray-800">
+        <p className="px-4 py-2 text-[10px] text-fg-muted border-t border-line">
           {t('weather.searchSourceNote')}
         </p>
       </CenteredDialog>
@@ -714,14 +714,14 @@ function renderSimple({ icon, label, value }: SimpleCellProps): ReactNode {
   return (
     <section
       aria-label={label}
-      className="flex items-center gap-3 rounded-2xl bg-gray-800/60 border border-gray-700 px-4 py-3 mb-3 min-h-[56px]"
+      className="flex items-center gap-3 rounded-2xl bg-surface border border-line px-4 py-3 mb-3 min-h-[56px]"
     >
       <span className="text-2xl shrink-0" aria-hidden="true">{icon}</span>
       <div className="min-w-0 flex-1">
-        <p className="text-[11px] text-gray-400 leading-tight uppercase tracking-wide truncate">
+        <p className="text-[11px] text-fg-muted leading-tight uppercase tracking-wide truncate">
           {label}
         </p>
-        <p className="text-base font-semibold text-white leading-tight truncate">{value}</p>
+        <p className="text-base font-semibold text-fg leading-tight truncate">{value}</p>
       </div>
     </section>
   );
@@ -741,13 +741,13 @@ function renderCurrent({
   return (
     <section
       aria-label={t('weather.currentLabel', { name: active.name })}
-      className="rounded-2xl bg-gradient-to-br from-blue-700/40 to-gray-800 border border-gray-700 p-6 mb-3"
+      className="rounded-2xl bg-accent-soft border border-line p-6 mb-3"
     >
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
-          <h2 className="text-lg font-bold text-white truncate">{active.name}</h2>
+          <h2 className="text-lg font-bold text-fg truncate">{active.name}</h2>
           {active.shortLabel && (
-            <p className="text-xs text-gray-400 truncate">{active.shortLabel}</p>
+            <p className="text-xs text-fg-muted truncate">{active.shortLabel}</p>
           )}
         </div>
         <div className="text-5xl shrink-0" aria-hidden="true">
@@ -758,10 +758,10 @@ function renderCurrent({
       </div>
       {snapshot ? (
         <>
-          <p className="text-5xl font-extrabold text-white mt-3">
+          <p className="text-5xl font-extrabold text-fg mt-3">
             {Math.round(snapshot.current.temperature)}°
           </p>
-          <p className="text-sm text-gray-300 mt-1">
+          <p className="text-sm text-fg-muted mt-1">
             {weatherCodeLabel(snapshot.current.weatherCode)} ·{' '}
             {t('weather.wind', { speed: Math.round(snapshot.current.windSpeed) })} ·{' '}
             {t('weather.humidityValue', { percent: Math.round(snapshot.current.humidity) })}
@@ -771,7 +771,7 @@ function renderCurrent({
             const snowToday = snapshot.daily.snowfallSum[0] ?? 0;
             if (rainToday < 0.1 && snowToday < 0.1) return null;
             return (
-              <p className="text-sm text-blue-200 mt-1 flex items-center gap-3 flex-wrap">
+              <p className="text-sm text-accent mt-1 flex items-center gap-3 flex-wrap">
                 {rainToday >= 0.1 && (
                   <span aria-label={t('weather.rainTodayAria')}>
                     <span aria-hidden="true">💧</span>{' '}
@@ -787,7 +787,7 @@ function renderCurrent({
               </p>
             );
           })()}
-          <p className="text-[10px] text-gray-500 mt-3">
+          <p className="text-[10px] text-fg-muted mt-3">
             {t('weather.lastUpdate', {
               time: new Date(snapshot.fetchedAt).toLocaleTimeString('de-DE', {
                 hour: '2-digit',
@@ -797,7 +797,7 @@ function renderCurrent({
           </p>
         </>
       ) : (
-        <p className="text-sm text-gray-400 mt-4">
+        <p className="text-sm text-fg-muted mt-4">
           {loading ? t('weather.loading') : t('weather.noData')}
         </p>
       )}
@@ -813,30 +813,30 @@ function renderUv({ snapshot, t }: { snapshot: WeatherSnapshot; t: T }): ReactNo
   const barPct = Math.min(100, Math.round((uvShown / 11) * 100));
   const barColor =
     level === 'low'
-      ? 'bg-green-500'
+      ? 'bg-accent'
       : level === 'moderate'
-        ? 'bg-yellow-400'
+        ? 'bg-warning'
         : level === 'high'
-          ? 'bg-orange-500'
+          ? 'bg-warning'
           : level === 'veryHigh'
-            ? 'bg-red-500'
-            : 'bg-purple-500';
+            ? 'bg-danger'
+            : 'bg-icon-violet-solid';
   return (
     <section
       aria-label={t('weather.uvIndex')}
-      className="rounded-2xl bg-gray-800/60 border border-gray-700 p-4 mb-3"
+      className="rounded-2xl bg-surface border border-line p-4 mb-3"
     >
       <div className="flex items-baseline justify-between gap-2">
-        <span className="text-xs font-semibold text-gray-300 uppercase tracking-wide">
+        <span className="text-xs font-semibold text-fg-muted uppercase tracking-wide">
           {t('weather.uvIndex')}
         </span>
-        <span className="text-sm text-gray-200">
-          <span className="font-bold text-white">{uvShown.toFixed(1)}</span>{' '}
-          <span className="text-gray-300">· {t(`weather.uvLevel.${level}`)}</span>
+        <span className="text-sm text-fg-muted">
+          <span className="font-bold text-fg">{uvShown.toFixed(1)}</span>{' '}
+          <span className="text-fg-muted">· {t(`weather.uvLevel.${level}`)}</span>
         </span>
       </div>
       <div
-        className="mt-2 h-1.5 w-full rounded-full bg-gray-700 overflow-hidden"
+        className="mt-2 h-1.5 w-full rounded-full bg-surface-2 overflow-hidden"
         role="meter"
         aria-valuenow={Math.round(uvShown)}
         aria-valuemin={0}
@@ -855,20 +855,20 @@ function renderSun({ snapshot, t }: { snapshot: WeatherSnapshot; t: T }): ReactN
   return (
     <section
       aria-label={`${t('weather.sunrise')} / ${t('weather.sunset')}`}
-      className="rounded-2xl bg-gray-800/60 border border-gray-700 p-4 mb-3 grid grid-cols-2 gap-4"
+      className="rounded-2xl bg-surface border border-line p-4 mb-3 grid grid-cols-2 gap-4"
     >
       <div className="flex items-center gap-2">
         <span className="text-2xl" aria-hidden="true">🌅</span>
         <div className="min-w-0">
-          <p className="text-[11px] text-gray-400 leading-tight">{t('weather.sunrise')}</p>
-          <p className="text-sm font-semibold text-white leading-tight">{formatClock(sunrise)}</p>
+          <p className="text-[11px] text-fg-muted leading-tight">{t('weather.sunrise')}</p>
+          <p className="text-sm font-semibold text-fg leading-tight">{formatClock(sunrise)}</p>
         </div>
       </div>
       <div className="flex items-center gap-2">
         <span className="text-2xl" aria-hidden="true">🌇</span>
         <div className="min-w-0">
-          <p className="text-[11px] text-gray-400 leading-tight">{t('weather.sunset')}</p>
-          <p className="text-sm font-semibold text-white leading-tight">{formatClock(sunset)}</p>
+          <p className="text-[11px] text-fg-muted leading-tight">{t('weather.sunset')}</p>
+          <p className="text-sm font-semibold text-fg leading-tight">{formatClock(sunset)}</p>
         </div>
       </div>
     </section>
@@ -911,36 +911,36 @@ function renderCloudLayers({
   return (
     <section
       aria-label={t('weather.cloudLayersTitle')}
-      className="rounded-2xl bg-gray-800/60 border border-gray-700 p-4 mb-3"
+      className="rounded-2xl bg-surface border border-line p-4 mb-3"
     >
-      <h3 className="text-xs font-semibold text-gray-300 uppercase tracking-wide mb-3">
+      <h3 className="text-xs font-semibold text-fg-muted uppercase tracking-wide mb-3">
         {t('weather.cloudLayersTitle')}
       </h3>
       <dl className="grid grid-cols-3 gap-2 text-xs">
-        <div className="flex flex-col items-center gap-1 rounded-xl bg-gray-900/50 border border-gray-700/60 px-2 py-3">
+        <div className="flex flex-col items-center gap-1 rounded-xl bg-background border border-line px-2 py-3">
           <span className="text-2xl" aria-hidden="true">🌥️</span>
-          <dt className="text-[10px] text-gray-400 uppercase tracking-wide">
+          <dt className="text-[10px] text-fg-muted uppercase tracking-wide">
             {t('weather.cloudLayerLow')}
           </dt>
-          <dd className="text-sm font-semibold text-white tabular-nums">
+          <dd className="text-sm font-semibold text-fg tabular-nums">
             {t('weather.cloudLayerValue', { percent: Math.round(c.cloudCoverLow) })}
           </dd>
         </div>
-        <div className="flex flex-col items-center gap-1 rounded-xl bg-gray-900/50 border border-gray-700/60 px-2 py-3">
+        <div className="flex flex-col items-center gap-1 rounded-xl bg-background border border-line px-2 py-3">
           <span className="text-2xl" aria-hidden="true">⛅</span>
-          <dt className="text-[10px] text-gray-400 uppercase tracking-wide">
+          <dt className="text-[10px] text-fg-muted uppercase tracking-wide">
             {t('weather.cloudLayerMid')}
           </dt>
-          <dd className="text-sm font-semibold text-white tabular-nums">
+          <dd className="text-sm font-semibold text-fg tabular-nums">
             {t('weather.cloudLayerValue', { percent: Math.round(c.cloudCoverMid) })}
           </dd>
         </div>
-        <div className="flex flex-col items-center gap-1 rounded-xl bg-gray-900/50 border border-gray-700/60 px-2 py-3">
+        <div className="flex flex-col items-center gap-1 rounded-xl bg-background border border-line px-2 py-3">
           <span className="text-2xl" aria-hidden="true">☁️</span>
-          <dt className="text-[10px] text-gray-400 uppercase tracking-wide">
+          <dt className="text-[10px] text-fg-muted uppercase tracking-wide">
             {t('weather.cloudLayerHigh')}
           </dt>
-          <dd className="text-sm font-semibold text-white tabular-nums">
+          <dd className="text-sm font-semibold text-fg tabular-nums">
             {t('weather.cloudLayerValue', { percent: Math.round(c.cloudCoverHigh) })}
           </dd>
         </div>
@@ -963,35 +963,39 @@ function renderAirQuality({
   const aqi = airSnapshot.current.europeanAqi;
   const level = aqiLevel(aqi);
   const barPct = Math.min(100, Math.round((aqi / 100) * 100));
+  // Luftqualitaets-Skala (EU-AQI): sechs abgestufte Stufen. Bewusst NICHT auf
+  // die Funktions-Rollen gezogen — die vier Rollen koennen sechs Stufen nicht
+  // unterscheiden (moderate und poor faenden beide auf bg-warning). Die Skala
+  // stellt den Messwert dar, die Abstufung IST die Information.
   const barColor =
     level === 'good'
-      ? 'bg-green-500'
+      ? 'bg-green-500'      /* rollen-umbau: nicht anfassen */
       : level === 'fair'
-        ? 'bg-lime-500'
+        ? 'bg-lime-500'     /* rollen-umbau: nicht anfassen */
         : level === 'moderate'
-          ? 'bg-yellow-400'
+          ? 'bg-yellow-400' /* rollen-umbau: nicht anfassen */
           : level === 'poor'
-            ? 'bg-orange-500'
+            ? 'bg-orange-500' /* rollen-umbau: nicht anfassen */
             : level === 'veryPoor'
-              ? 'bg-red-500'
-              : 'bg-purple-500';
+              ? 'bg-red-500'  /* rollen-umbau: nicht anfassen */
+              : 'bg-purple-500'; /* rollen-umbau: nicht anfassen */
   return (
     <section
       aria-label={t('weather.airQuality')}
-      className="rounded-2xl bg-gray-800/60 border border-gray-700 p-4 mb-3"
+      className="rounded-2xl bg-surface border border-line p-4 mb-3"
     >
-      <h3 className="text-xs font-semibold text-gray-300 uppercase tracking-wide mb-2">
+      <h3 className="text-xs font-semibold text-fg-muted uppercase tracking-wide mb-2">
         {t('weather.airQuality')}
       </h3>
       <div className="flex items-baseline justify-between gap-2">
-        <span className="text-xs text-gray-400">{t('weather.airQuality')}</span>
-        <span className="text-sm text-gray-200">
-          <span className="font-bold text-white">{Math.round(aqi)}</span>{' '}
-          <span className="text-gray-300">· {t(`weather.aqiLevel.${level}`)}</span>
+        <span className="text-xs text-fg-muted">{t('weather.airQuality')}</span>
+        <span className="text-sm text-fg-muted">
+          <span className="font-bold text-fg">{Math.round(aqi)}</span>{' '}
+          <span className="text-fg-muted">· {t(`weather.aqiLevel.${level}`)}</span>
         </span>
       </div>
       <div
-        className="mt-2 h-1.5 w-full rounded-full bg-gray-700 overflow-hidden"
+        className="mt-2 h-1.5 w-full rounded-full bg-surface-2 overflow-hidden"
         role="meter"
         aria-valuenow={Math.round(aqi)}
         aria-valuemin={0}
@@ -1005,7 +1009,7 @@ function renderAirQuality({
         onClick={() => setAirDetailOpen((v) => !v)}
         aria-expanded={airDetailOpen}
         aria-controls="weather-air-detail"
-        className="mt-3 flex items-center gap-1 text-xs text-blue-300 hover:text-blue-200 focus-visible:ring-2 focus-visible:ring-blue-500 rounded min-h-[44px]"
+        className="mt-3 flex items-center gap-1 text-xs text-accent hover:text-accent focus-visible:ring-2 focus-visible:ring-accent rounded min-h-[44px]"
       >
         <ChevronDown
           size={14}
@@ -1019,20 +1023,20 @@ function renderAirQuality({
           id="weather-air-detail"
           className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs"
         >
-          <dt className="text-gray-400">{t('weather.pm25')}</dt>
-          <dd className="text-white text-end tabular-nums">
+          <dt className="text-fg-muted">{t('weather.pm25')}</dt>
+          <dd className="text-fg text-end tabular-nums">
             {airSnapshot.current.pm2_5.toFixed(1)} µg/m³
           </dd>
-          <dt className="text-gray-400">{t('weather.pm10')}</dt>
-          <dd className="text-white text-end tabular-nums">
+          <dt className="text-fg-muted">{t('weather.pm10')}</dt>
+          <dd className="text-fg text-end tabular-nums">
             {airSnapshot.current.pm10.toFixed(1)} µg/m³
           </dd>
-          <dt className="text-gray-400">{t('weather.no2')}</dt>
-          <dd className="text-white text-end tabular-nums">
+          <dt className="text-fg-muted">{t('weather.no2')}</dt>
+          <dd className="text-fg text-end tabular-nums">
             {airSnapshot.current.nitrogenDioxide.toFixed(1)} µg/m³
           </dd>
-          <dt className="text-gray-400">{t('weather.o3')}</dt>
-          <dd className="text-white text-end tabular-nums">
+          <dt className="text-fg-muted">{t('weather.o3')}</dt>
+          <dd className="text-fg text-end tabular-nums">
             {airSnapshot.current.ozone.toFixed(1)} µg/m³
           </dd>
         </dl>
@@ -1053,9 +1057,9 @@ function renderPollen({
   return (
     <section
       aria-label={t('weather.pollenTitle')}
-      className="rounded-2xl bg-gray-800/60 border border-gray-700 p-4 mb-3"
+      className="rounded-2xl bg-surface border border-line p-4 mb-3"
     >
-      <h3 className="text-xs font-semibold text-gray-300 uppercase tracking-wide mb-2">
+      <h3 className="text-xs font-semibold text-fg-muted uppercase tracking-wide mb-2">
         {t('weather.pollenTitle')}
       </h3>
       <ul className="space-y-1.5">
@@ -1064,26 +1068,26 @@ function renderPollen({
           const lvl = pollenLevel(current);
           const lvlColor =
             lvl === 'none'
-              ? 'bg-gray-500'
+              ? 'bg-surface-2'
               : lvl === 'low'
-                ? 'bg-green-500'
+                ? 'bg-accent'
                 : lvl === 'moderate'
-                  ? 'bg-yellow-400'
+                  ? 'bg-warning'
                   : lvl === 'high'
-                    ? 'bg-orange-500'
-                    : 'bg-red-500';
+                    ? 'bg-warning'
+                    : 'bg-danger';
           return (
             <li key={kind} className="flex items-center gap-3 text-xs">
-              <span className="text-gray-200 w-20 shrink-0">
+              <span className="text-fg-muted w-20 shrink-0">
                 {t(`weather.pollen.${kind}`)}
               </span>
               <span
                 className={`inline-block h-2 w-2 rounded-full ${lvlColor}`}
                 aria-hidden="true"
               />
-              <span className="text-gray-300 flex-1">{t(`weather.pollenLevel.${lvl}`)}</span>
-              <span className="text-gray-400 tabular-nums shrink-0">
-                {Math.round(current)} <span className="text-gray-500">grains/m³</span>
+              <span className="text-fg-muted flex-1">{t(`weather.pollenLevel.${lvl}`)}</span>
+              <span className="text-fg-muted tabular-nums shrink-0">
+                {Math.round(current)} <span className="text-fg-muted">grains/m³</span>
               </span>
             </li>
           );
@@ -1115,20 +1119,20 @@ function renderMarine({
   return (
     <section
       aria-label={t('weather.waterSection')}
-      className="rounded-2xl bg-gray-800/60 border border-gray-700 p-4 mb-3"
+      className="rounded-2xl bg-surface border border-line p-4 mb-3"
     >
-      <h3 className="text-xs font-semibold text-gray-300 uppercase tracking-wide mb-3 flex items-center gap-2">
+      <h3 className="text-xs font-semibold text-fg-muted uppercase tracking-wide mb-3 flex items-center gap-2">
         <span aria-hidden="true">🌊</span>
         {t('weather.waterSection')}
       </h3>
       <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
         {wave !== null && (
           <>
-            <dt className="text-gray-400">{t('weather.waveHeight')}</dt>
-            <dd className="text-white text-end tabular-nums">
+            <dt className="text-fg-muted">{t('weather.waveHeight')}</dt>
+            <dd className="text-fg text-end tabular-nums">
               {wave.toFixed(2)} m
               {dir !== null && (
-                <span className="text-gray-400 ms-2">
+                <span className="text-fg-muted ms-2">
                   {t(`weather.compass.${compassDirection(dir)}`)} ({Math.round(dir)}°)
                 </span>
               )}
@@ -1137,21 +1141,21 @@ function renderMarine({
         )}
         {sst !== null && (
           <>
-            <dt className="text-gray-400">{t('weather.seaSurfaceTemperature')}</dt>
-            <dd className="text-white text-end tabular-nums">{sst.toFixed(1)} °C</dd>
+            <dt className="text-fg-muted">{t('weather.seaSurfaceTemperature')}</dt>
+            <dd className="text-fg text-end tabular-nums">{sst.toFixed(1)} °C</dd>
           </>
         )}
       </dl>
       {nextTides.length > 0 && (
-        <div className="mt-4 pt-3 border-t border-gray-700/60">
-          <p className="text-xs text-gray-400 mb-2">{t('weather.tideTitle')}</p>
+        <div className="mt-4 pt-3 border-t border-line">
+          <p className="text-xs text-fg-muted mb-2">{t('weather.tideTitle')}</p>
           <ul className="space-y-1.5">
             {nextTides.map((tide) => (
               <li key={tide.time + tide.kind} className="flex items-center gap-3 text-xs">
                 <span aria-hidden="true">{tide.kind === 'high' ? '🔼' : '🔽'}</span>
-                <span className="text-gray-200 w-28 shrink-0">{t(`weather.tide.${tide.kind}`)}</span>
-                <span className="text-gray-300 tabular-nums flex-1">{formatTideTime(tide.time)}</span>
-                <span className="text-gray-400 tabular-nums shrink-0">
+                <span className="text-fg-muted w-28 shrink-0">{t(`weather.tide.${tide.kind}`)}</span>
+                <span className="text-fg-muted tabular-nums flex-1">{formatTideTime(tide.time)}</span>
+                <span className="text-fg-muted tabular-nums shrink-0">
                   {tide.height >= 0 ? '+' : ''}
                   {tide.height.toFixed(2)} m
                 </span>
@@ -1167,7 +1171,7 @@ function renderMarine({
             onClick={() => setMarineDetailOpen((v) => !v)}
             aria-expanded={marineDetailOpen}
             aria-controls="weather-marine-detail"
-            className="mt-3 flex items-center gap-1 text-xs text-blue-300 hover:text-blue-200 focus-visible:ring-2 focus-visible:ring-blue-500 rounded min-h-[44px]"
+            className="mt-3 flex items-center gap-1 text-xs text-accent hover:text-accent focus-visible:ring-2 focus-visible:ring-accent rounded min-h-[44px]"
           >
             <ChevronDown
               size={14}
@@ -1183,15 +1187,15 @@ function renderMarine({
             >
               {hasWindWave && (
                 <>
-                  <span className="col-span-2 text-gray-400 mt-1">{t('weather.windWaves')}</span>
-                  <span className="text-gray-400 ps-3">{t('weather.waveHeight')}</span>
-                  <span className="text-white text-end tabular-nums">
+                  <span className="col-span-2 text-fg-muted mt-1">{t('weather.windWaves')}</span>
+                  <span className="text-fg-muted ps-3">{t('weather.waveHeight')}</span>
+                  <span className="text-fg text-end tabular-nums">
                     {(m.windWaveHeight ?? 0).toFixed(2)} m
                   </span>
                   {m.windWaveDirection !== null && (
                     <>
-                      <span className="text-gray-400 ps-3">{t('weather.waveDirection')}</span>
-                      <span className="text-white text-end tabular-nums">
+                      <span className="text-fg-muted ps-3">{t('weather.waveDirection')}</span>
+                      <span className="text-fg text-end tabular-nums">
                         {t(`weather.compass.${compassDirection(m.windWaveDirection)}`)}{' '}
                         ({Math.round(m.windWaveDirection)}°)
                       </span>
@@ -1199,8 +1203,8 @@ function renderMarine({
                   )}
                   {m.windWavePeriod !== null && (
                     <>
-                      <span className="text-gray-400 ps-3">{t('weather.wavePeriod')}</span>
-                      <span className="text-white text-end tabular-nums">
+                      <span className="text-fg-muted ps-3">{t('weather.wavePeriod')}</span>
+                      <span className="text-fg text-end tabular-nums">
                         {m.windWavePeriod.toFixed(1)} s
                       </span>
                     </>
@@ -1209,15 +1213,15 @@ function renderMarine({
               )}
               {hasSwell && (
                 <>
-                  <span className="col-span-2 text-gray-400 mt-2">{t('weather.swellWaves')}</span>
-                  <span className="text-gray-400 ps-3">{t('weather.waveHeight')}</span>
-                  <span className="text-white text-end tabular-nums">
+                  <span className="col-span-2 text-fg-muted mt-2">{t('weather.swellWaves')}</span>
+                  <span className="text-fg-muted ps-3">{t('weather.waveHeight')}</span>
+                  <span className="text-fg text-end tabular-nums">
                     {(m.swellWaveHeight ?? 0).toFixed(2)} m
                   </span>
                   {m.swellWaveDirection !== null && (
                     <>
-                      <span className="text-gray-400 ps-3">{t('weather.waveDirection')}</span>
-                      <span className="text-white text-end tabular-nums">
+                      <span className="text-fg-muted ps-3">{t('weather.waveDirection')}</span>
+                      <span className="text-fg text-end tabular-nums">
                         {t(`weather.compass.${compassDirection(m.swellWaveDirection)}`)}{' '}
                         ({Math.round(m.swellWaveDirection)}°)
                       </span>
@@ -1225,8 +1229,8 @@ function renderMarine({
                   )}
                   {m.swellWavePeriod !== null && (
                     <>
-                      <span className="text-gray-400 ps-3">{t('weather.wavePeriod')}</span>
-                      <span className="text-white text-end tabular-nums">
+                      <span className="text-fg-muted ps-3">{t('weather.wavePeriod')}</span>
+                      <span className="text-fg text-end tabular-nums">
                         {m.swellWavePeriod.toFixed(1)} s
                       </span>
                     </>
@@ -1259,7 +1263,7 @@ function renderHourly({
   }
   return (
     <section aria-label={t('weather.hourly')} className="mb-3">
-      <h3 className="text-sm font-semibold text-gray-300 mb-2 px-1">{t('weather.hourly')}</h3>
+      <h3 className="text-sm font-semibold text-fg-muted mb-2 px-1">{t('weather.hourly')}</h3>
       <div className="flex gap-2 overflow-x-auto pb-2">
         {items.map(({ idx, iso }) => {
           const prob = snapshot.hourly.precipitationProbability[idx] ?? 0;
@@ -1268,18 +1272,18 @@ function renderHourly({
           return (
             <div
               key={iso}
-              className="flex flex-col items-center gap-1 px-3 py-2 rounded-xl bg-gray-800/60 min-w-[64px] shrink-0"
+              className="flex flex-col items-center gap-1 px-3 py-2 rounded-xl bg-surface min-w-[64px] shrink-0"
             >
-              <span className="text-[11px] text-gray-400">{formatHour(iso)}</span>
+              <span className="text-[11px] text-fg-muted">{formatHour(iso)}</span>
               <span className="text-xl" aria-hidden="true">
                 {weatherCodeEmoji(snapshot.hourly.weatherCode[idx] ?? 0)}
               </span>
-              <span className="text-sm font-semibold text-white">
+              <span className="text-sm font-semibold text-fg">
                 {Math.round(snapshot.hourly.temperature[idx] ?? 0)}°
               </span>
               {prob >= 10 && (
                 <span
-                  className="text-[10px] text-blue-300 flex items-center gap-0.5"
+                  className="text-[10px] text-accent flex items-center gap-0.5"
                   aria-label={t('weather.rainProbAria', { percent: prob })}
                 >
                   <span aria-hidden="true">💧</span>
@@ -1288,7 +1292,7 @@ function renderHourly({
               )}
               {rainMm >= 0.1 && (
                 <span
-                  className="text-[10px] text-blue-200 tabular-nums"
+                  className="text-[10px] text-accent tabular-nums"
                   aria-label={t('weather.rainAmountAria', { mm: rainMm.toFixed(1) })}
                 >
                   {rainMm.toFixed(1)} mm
@@ -1296,7 +1300,7 @@ function renderHourly({
               )}
               {snowCm >= 0.1 && (
                 <span
-                  className="text-[10px] text-sky-200 tabular-nums flex items-center gap-0.5"
+                  className="text-[10px] text-icon-cyan tabular-nums flex items-center gap-0.5"
                   aria-label={t('weather.snowAmountAria', { cm: snowCm.toFixed(1) })}
                 >
                   <span aria-hidden="true">❄️</span>
@@ -1320,28 +1324,28 @@ function renderWeekly({
 }): ReactNode {
   return (
     <section aria-label={t('weather.weekly')} className="mb-3">
-      <h3 className="text-sm font-semibold text-gray-300 mb-2 px-1">{t('weather.weekly')}</h3>
-      <div className="rounded-2xl bg-gray-800/60 border border-gray-700 divide-y divide-gray-700/70">
+      <h3 className="text-sm font-semibold text-fg-muted mb-2 px-1">{t('weather.weekly')}</h3>
+      <div className="rounded-2xl bg-surface border border-line divide-y divide-line">
         {snapshot.daily.time.map((iso, idx) => (
           <div key={iso} className="flex items-center gap-3 px-4 py-3">
-            <span className="text-sm font-medium text-gray-200 w-16 shrink-0">
+            <span className="text-sm font-medium text-fg-muted w-16 shrink-0">
               {isToday(iso) ? t('weather.today') : formatWeekday(iso)}
             </span>
             <span className="text-xl shrink-0" aria-hidden="true">
               {weatherCodeEmoji(snapshot.daily.weatherCode[idx] ?? 0)}
             </span>
-            <span className="flex-1 text-xs text-gray-400 truncate">
+            <span className="flex-1 text-xs text-fg-muted truncate">
               {weatherCodeLabel(snapshot.daily.weatherCode[idx] ?? 0)}
             </span>
             {(snapshot.daily.precipitationProbabilityMax[idx] ?? 0) >= 10 && (
-              <span className="text-xs text-blue-300 shrink-0">
+              <span className="text-xs text-accent shrink-0">
                 {snapshot.daily.precipitationProbabilityMax[idx]}%
               </span>
             )}
-            <span className="text-sm font-semibold text-gray-300 shrink-0 w-12 text-end">
+            <span className="text-sm font-semibold text-fg-muted shrink-0 w-12 text-end">
               {Math.round(snapshot.daily.temperatureMin[idx] ?? 0)}°
             </span>
-            <span className="text-sm font-semibold text-white shrink-0 w-12 text-end">
+            <span className="text-sm font-semibold text-fg shrink-0 w-12 text-end">
               {Math.round(snapshot.daily.temperatureMax[idx] ?? 0)}°
             </span>
           </div>
@@ -1373,35 +1377,35 @@ function renderClimate({
   return (
     <section
       aria-label={t('weather.climateSection')}
-      className="mt-3 rounded-2xl bg-gray-800/60 border border-gray-700 p-4 mb-3"
+      className="mt-3 rounded-2xl bg-surface border border-line p-4 mb-3"
     >
       <button
         type="button"
         onClick={() => setClimateOpen((v) => !v)}
         aria-expanded={climateOpen}
         aria-controls="weather-climate-detail"
-        className="w-full flex items-center justify-between gap-3 text-start min-h-[44px] focus-visible:ring-2 focus-visible:ring-blue-500 rounded"
+        className="w-full flex items-center justify-between gap-3 text-start min-h-[44px] focus-visible:ring-2 focus-visible:ring-accent rounded"
       >
         <div>
-          <h3 className="text-xs font-semibold text-gray-300 uppercase tracking-wide flex items-center gap-2">
+          <h3 className="text-xs font-semibold text-fg-muted uppercase tracking-wide flex items-center gap-2">
             <span aria-hidden="true">🌍</span>
             {t('weather.climateSection')}
           </h3>
-          <p className="text-[11px] text-gray-400 mt-0.5">{t('weather.climateIntro')}</p>
+          <p className="text-[11px] text-fg-muted mt-0.5">{t('weather.climateIntro')}</p>
         </div>
         <ChevronDown
           size={18}
           aria-hidden="true"
-          className={`shrink-0 text-gray-400 transition-transform ${climateOpen ? 'rotate-180' : ''}`}
+          className={`shrink-0 text-fg-muted transition-transform ${climateOpen ? 'rotate-180' : ''}`}
         />
       </button>
       {climateOpen && (
         <div id="weather-climate-detail" className="mt-4 space-y-5">
           {climateLoading && !climateSnapshot && (
-            <p className="text-sm text-gray-400">{t('weather.climateLoading')}</p>
+            <p className="text-sm text-fg-muted">{t('weather.climateLoading')}</p>
           )}
           {climateError && !climateSnapshot && (
-            <p className="text-sm text-red-300">
+            <p className="text-sm text-danger">
               {t('weather.climateError')}: {climateError}
             </p>
           )}
@@ -1463,11 +1467,11 @@ function ClimateBody({ snapshot, scenario, onScenarioChange }: ClimateBodyProps)
     <>
       {/* Vergangenheit — Dekaden-Vergleich Temperatur */}
       <div>
-        <h4 className="text-xs font-semibold text-gray-200 mb-1">
+        <h4 className="text-xs font-semibold text-fg-muted mb-1">
           {t('weather.climateHistoryTitle')}
         </h4>
         {dec1980 && dec2010 && (
-          <p className="text-xs text-gray-300 mb-2">
+          <p className="text-xs text-fg-muted mb-2">
             {t('weather.climateHistoryNote', {
               from: dec1980.temperatureMean.toFixed(1),
               to: dec2010.temperatureMean.toFixed(1),
@@ -1485,7 +1489,7 @@ function ClimateBody({ snapshot, scenario, onScenarioChange }: ClimateBodyProps)
 
       {/* Niederschlag */}
       <div>
-        <h4 className="text-xs font-semibold text-gray-200 mb-1">
+        <h4 className="text-xs font-semibold text-fg-muted mb-1">
           {t('weather.climatePrecipTitle')}
         </h4>
         <ClimateLineChart
@@ -1499,7 +1503,7 @@ function ClimateBody({ snapshot, scenario, onScenarioChange }: ClimateBodyProps)
       {/* Zukunft — Szenario-Picker + Linie */}
       <div>
         <div className="flex items-center justify-between gap-2 flex-wrap mb-2">
-          <h4 className="text-xs font-semibold text-gray-200">{t('weather.climateFutureTitle')}</h4>
+          <h4 className="text-xs font-semibold text-fg-muted">{t('weather.climateFutureTitle')}</h4>
           <div role="radiogroup" aria-label={t('weather.climateScenarioGroup')} className="flex gap-1">
             {CLIMATE_SCENARIOS.map((s) => {
               const active = scenario === s;
@@ -1510,8 +1514,8 @@ function ClimateBody({ snapshot, scenario, onScenarioChange }: ClimateBodyProps)
                   role="radio"
                   aria-checked={active}
                   onClick={() => onScenarioChange(s)}
-                  className={`px-2 py-1 rounded text-[11px] font-medium min-h-[28px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
-                    active ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-200 hover:bg-gray-600'
+                  className={`px-2 py-1 rounded text-[11px] font-medium min-h-[28px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                    active ? 'bg-accent text-accent-fg' : 'bg-surface-2 text-fg-muted hover:bg-surface-2'
                   }`}
                 >
                   {t(`weather.climateScenarios.${s}`)}
@@ -1527,7 +1531,7 @@ function ClimateBody({ snapshot, scenario, onScenarioChange }: ClimateBodyProps)
           ariaLabel={t('weather.climateFutureTitle')}
           highlightFrom={2020}
         />
-        <p className="text-[10px] text-gray-500 mt-2 leading-relaxed">
+        <p className="text-[10px] text-fg-muted mt-2 leading-relaxed">
           {t('weather.climateScenarioModelsNote', {
             model: CLIMATE_MODELS[scenario],
           })}
@@ -1554,7 +1558,7 @@ function ClimateLineChart({ points, unit, color, ariaLabel, highlightFrom }: Cha
   const valid = points.filter((p) => Number.isFinite(p.y));
   if (valid.length < 2) {
     return (
-      <p className="text-xs text-gray-500 italic">
+      <p className="text-xs text-fg-muted italic">
         — keine Daten —
       </p>
     );
