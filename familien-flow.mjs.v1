@@ -1,0 +1,415 @@
+#!/usr/bin/env node
+/**
+ * Familien-Flow End-to-End: Eltern + 2 Kinder.
+ * Schritte 1-6 (Setup + Chat). Schritte 7-8 in zweitem Lauf.
+ */
+import { chromium } from 'playwright';
+import fs from 'fs';
+
+const BASE = 'https://dev.aregoland.eu/';
+const SHOTS = '/tmp/tester-1288/shots';
+fs.mkdirSync(SHOTS, { recursive: true });
+
+const findings = [];
+const note = (label, value) => { console.log(`[NOTE] ${label}:`, value); findings.push({ label, value }); };
+const fail = (where, err) => { console.error(`[FAIL] ${where}:`, err?.message ?? err); findings.push({ where, error: String(err?.message ?? err) }); };
+
+const browser = await chromium.launch({
+  headless: true,
+  args: ['--ignore-certificate-errors', '--no-sandbox', '--use-fake-ui-for-media-stream'],
+});
+
+async function newCtx(name) {
+  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, permissions: ['camera', 'microphone'] });
+  ctx.on('console', m => {
+    const t = m.type();
+    if (t === 'error' || t === 'warning') console.log(`[${name} console.${t}]`, m.text().slice(0, 200));
+  });
+  return ctx;
+}
+
+async function shot(page, name) {
+  try { await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: false }); } catch {}
+}
+
+async function getIdentity(page) {
+  return await page.evaluate(() => {
+    try { return JSON.parse(localStorage.getItem('aregoland_identity') ?? '{}'); } catch { return null; }
+  });
+}
+
+async function getFsk(page) {
+  return await page.evaluate(() => {
+    try { return JSON.parse(localStorage.getItem('aregoland_fsk') ?? 'null'); } catch { return null; }
+  });
+}
+
+const elternCtx = await newCtx('Eltern');
+const k1Ctx = await newCtx('K1');
+const k2Ctx = await newCtx('K2');
+
+const eltern = await elternCtx.newPage();
+const k1 = await k1Ctx.newPage();
+const k2 = await k2Ctx.newPage();
+
+// ===== Schritt 1: Eltern-Loslegen =====
+console.log('\n=== SCHRITT 1: Eltern-Konto anlegen ===');
+try {
+  await eltern.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 30000 });
+  // Warte auf Welcome
+  await eltern.waitForSelector('text=Aregoland', { timeout: 15000 });
+  await shot(eltern, '01-eltern-welcome');
+
+  // Loslegen-Knopf finden
+  const losbtn = eltern.locator('button:has-text("Loslegen")').first();
+  if (await losbtn.count() === 0) {
+    fail('schritt1.loslegen', 'Loslegen-Knopf nicht gefunden auf Welcome-Screen');
+  } else {
+    await losbtn.click();
+    // Warte bis Dashboard sichtbar
+    await eltern.waitForTimeout(2500);
+    await shot(eltern, '01-eltern-dashboard');
+    const id = await getIdentity(eltern);
+    note('eltern.aregolandId', id?.aregolandId ?? '(leer)');
+    note('eltern.accountType', id?.accountType ?? '(unset)');
+    const fsk = await getFsk(eltern);
+    note('eltern.fsk', fsk?.level ?? '(unset)');
+  }
+} catch (e) { fail('schritt1', e); }
+
+// ===== Schritt 1b: Anzeigename setzen =====
+console.log('\n=== SCHRITT 1b: Eltern-Anzeigename setzen ===');
+try {
+  // Versuche Settings/Profil zu öffnen
+  await eltern.waitForTimeout(1000);
+  // Suche Menü oder Profil-Knopf
+  await shot(eltern, '01b-vor-menu');
+
+  // Erst probieren: Drei-Punkte-Menü oben rechts
+  // Falls AppHeader-Komponente
+  const menuBtn = eltern.locator('[aria-label*="men" i], button:has(svg.lucide-more-vertical), button:has(svg.lucide-menu), button[title*="men" i]').first();
+  if (await menuBtn.count() > 0) {
+    await menuBtn.click();
+    await eltern.waitForTimeout(500);
+    await shot(eltern, '01b-menu-open');
+  }
+
+  // "Mein Konto" Menü-Eintrag suchen
+  const meinKonto = eltern.locator('text=/Mein Konto|Einstellungen|Settings/i').first();
+  if (await meinKonto.count() > 0) {
+    await meinKonto.click();
+    await eltern.waitForTimeout(1500);
+    await shot(eltern, '01b-mein-konto');
+  } else {
+    note('schritt1b.menu', 'Mein Konto-Knopf nicht auf Anhieb gefunden — versuche Profil direkt');
+  }
+
+  // Profil-Tab finden
+  const profilTab = eltern.locator('button:has-text("Profil"), text=/Profil/i').first();
+  if (await profilTab.count() > 0) {
+    try { await profilTab.click({ timeout: 3000 }); await eltern.waitForTimeout(800); } catch {}
+  }
+  await shot(eltern, '01b-profil');
+
+  // Vorname-Feld suchen
+  const vornameInput = eltern.locator('input[placeholder*="Vorname" i], input[name*="firstName" i], input[name*="vorname" i]').first();
+  if (await vornameInput.count() > 0) {
+    await vornameInput.fill('Mama');
+    const nachname = eltern.locator('input[placeholder*="Nachname" i], input[name*="lastName" i]').first();
+    if (await nachname.count() > 0) await nachname.fill('Mustermann');
+    const saveBtn = eltern.locator('button:has-text("Speichern")').first();
+    if (await saveBtn.count() > 0) {
+      await saveBtn.click();
+      await eltern.waitForTimeout(800);
+      note('eltern.profil.gespeichert', 'Mama Mustermann gespeichert');
+    } else {
+      note('eltern.profil.gespeichert', 'Vorname gesetzt, kein Speichern-Knopf gefunden');
+    }
+    await shot(eltern, '01b-profil-gespeichert');
+  } else {
+    fail('schritt1b.profil', 'Vorname-Input nicht gefunden');
+  }
+} catch (e) { fail('schritt1b', e); }
+
+// ===== Schritt 2 + 3: Kind 1 + 2 anlegen =====
+console.log('\n=== SCHRITT 2/3: Kind 1 + Kind 2 anlegen ===');
+const elternId = (await getIdentity(eltern))?.aregolandId;
+note('schritt2.parentId', elternId);
+
+async function setupChild(page, name) {
+  await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 30000 });
+  await page.waitForSelector('text=Aregoland', { timeout: 15000 });
+  await shot(page, `02-${name}-welcome`);
+
+  // "Kind hinzufügen" tippen — würde QR-Scanner öffnen (Camera/fake-stream).
+  // Wir simulieren stattdessen den Scan-Erfolg via createChildIdentity-Direktaufruf.
+  if (!elternId) {
+    fail(`schritt2.${name}`, 'Keine Eltern-ID — kann kein Kind anlegen');
+    return null;
+  }
+
+  // Wir umgehen den QR-Scanner und rufen createChildIdentity direkt auf — der App-Code
+  // (WelcomeScreen.tsx:99-110) macht im Anschluss POST /child-link und onGetStarted.
+  // Wir replizieren das hier 1:1.
+  const result = await page.evaluate(async (parentId) => {
+    // createChildIdentity ist nicht global exposed — wir nutzen die zugrunde liegenden APIs.
+    // Schlüsselpaar generieren wie in identity.ts:
+    const keyPair = await crypto.subtle.generateKey(
+      { name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+    const publicKeyJwk = await crypto.subtle.exportKey('jwk', keyPair.publicKey);
+    const privateKeyJwk = await crypto.subtle.exportKey('jwk', keyPair.privateKey);
+
+    // AregolandID ableiten: SHA-256(publicKey-jwk-string) → AC-XXXX-XXXXXXXX
+    // Wir nutzen exakt die identity.ts-Mechanik: deriveAregolandId via SubjectPublicKeyInfo
+    const spki = await crypto.subtle.exportKey('spki', keyPair.publicKey);
+    const hash = await crypto.subtle.digest('SHA-256', spki);
+    const bytes = new Uint8Array(hash);
+    const b32 = (() => {
+      const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+      let bits = 0, value = 0, out = '';
+      for (const b of bytes) {
+        value = (value << 8) | b; bits += 8;
+        while (bits >= 5) { out += alphabet[(value >>> (bits - 5)) & 31]; bits -= 5; }
+        if (out.length >= 12) break;
+      }
+      return out.slice(0, 12);
+    })();
+    const aregolandId = `AC-${b32.slice(0, 4)}-${b32.slice(4, 12)}`;
+
+    const identity = {
+      aregolandId, displayName: aregolandId,
+      publicKeyJwk, privateKeyJwk,
+      createdAt: new Date().toISOString(),
+      keyMaterial: 'software', keyType: 'jwk',
+      accountType: 'child', parentId, fsk: 0,
+      is_child: true, guardians: [parentId],
+    };
+    localStorage.setItem('aregoland_identity', JSON.stringify(identity));
+    localStorage.setItem('aregoland_fsk', JSON.stringify({ level: 0, verified: false, verifiedAt: null, method: null }));
+
+    // Server benachrichtigen
+    let linkResp = null;
+    try {
+      const r = await fetch('/child-link', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ child_id: aregolandId, parent_id: parentId }),
+      });
+      linkResp = { status: r.status, body: await r.text().catch(() => '') };
+    } catch (e) { linkResp = { error: String(e.message) }; }
+
+    return { aregolandId, linkResp };
+  }, elternId);
+
+  note(`${name}.aregolandId`, result?.aregolandId);
+  note(`${name}.child-link.response`, JSON.stringify(result?.linkResp));
+
+  // Reload → App soll das Kind-Konto-Setup erkennen
+  await page.reload({ waitUntil: 'domcontentloaded', timeout: 20000 });
+  await page.waitForTimeout(2500);
+  await shot(page, `02-${name}-nach-reload`);
+
+  const idAfter = await getIdentity(page);
+  note(`${name}.identity.nach-reload`, idAfter?.aregolandId);
+  note(`${name}.accountType.nach-reload`, idAfter?.accountType);
+  note(`${name}.fsk.nach-reload`, (await getFsk(page))?.level);
+
+  return result?.aregolandId;
+}
+
+const kind1Id = await setupChild(k1, 'k1');
+const kind2Id = await setupChild(k2, 'k2');
+
+// ===== Schritt 3b: Was sehen Kinder bei FSK 0 =====
+console.log('\n=== SCHRITT 3b: Was Kinder bei FSK 0 sehen ===');
+try {
+  // Suche nach Hinweisen wie "FSK 0", "gesperrt", "Verwalter"
+  const k1Text = await k1.locator('body').innerText({ timeout: 3000 }).catch(() => '');
+  const fsk0Hints = ['FSK 0', 'gesperrt', 'Verwalter', 'Eltern', 'frei'].filter(s => k1Text.toLowerCase().includes(s.toLowerCase()));
+  note('k1.fsk0.sichtbare-hinweise', fsk0Hints.join(' / ') || '(keine)');
+  await shot(k1, '03b-k1-fsk0');
+} catch (e) { fail('schritt3b', e); }
+
+// ===== Schritt 4: Eltern stuft Kinder hoch + Namen setzen =====
+console.log('\n=== SCHRITT 4: Eltern stuft Kinder hoch ===');
+try {
+  // Eltern-Seite: Family-Tab öffnen
+  // Wir versuchen UI-Navigation zuerst, dann fallback auf direkten API-Call
+  await eltern.waitForTimeout(1500);
+  await shot(eltern, '04-vor-family');
+
+  // Versuche Familie-Tab/Karte zu finden
+  let familyOpened = false;
+  const familyBtn = eltern.locator('text=/Familie/').first();
+  if (await familyBtn.count() > 0) {
+    try { await familyBtn.click({ timeout: 3000 }); await eltern.waitForTimeout(1500); familyOpened = true; } catch {}
+  }
+  await shot(eltern, '04-family-open');
+
+  // Sind Kinder sichtbar?
+  const k1Visible = (kind1Id && await eltern.locator(`text=${kind1Id.slice(-6)}`).count()) || 0;
+  note('eltern.familie.kind1-sichtbar', k1Visible > 0 ? 'ja' : 'nein');
+
+  // FSK-Upgrade via direktem child-settings-Aufruf, weil das der dokumentierte Pfad ist:
+  // POST /child-settings/update mit { kategorie: 'fsk', aktion: 'fsk_upgrade_6', signature, ... }
+  for (const [name, childId] of [['k1', kind1Id], ['k2', kind2Id]]) {
+    if (!childId) continue;
+    const resp = await eltern.evaluate(async ({ childId }) => {
+      const identity = JSON.parse(localStorage.getItem('aregoland_identity') ?? '{}');
+      // signData entspricht identity.signData/getSigningKey — Privatschlüssel ist JWK in localStorage
+      const priv = identity.privateKeyJwk;
+      if (!priv) return { error: 'no_priv_key' };
+      const ts = new Date().toISOString();
+      const kategorie = 'fsk';
+      const aktion = 'fsk_upgrade_6';
+      const dataStr = childId + kategorie + ts;
+      const key = await crypto.subtle.importKey('jwk', priv, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+      const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, new TextEncoder().encode(dataStr));
+      const sigB64 = btoa(String.fromCharCode(...new Uint8Array(sig)));
+      const r = await fetch('/child-settings/update', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          guardian_id: identity.aregolandId, child_id: childId,
+          kategorie, aktion, payload_encrypted: '', signature: sigB64, timestamp: ts,
+        }),
+      });
+      const text = await r.text().catch(() => '');
+      return { status: r.status, body: text };
+    }, { childId });
+    note(`schritt4.${name}.fsk_upgrade_6.response`, JSON.stringify(resp));
+  }
+
+  // FSK-Server-Stand prüfen via /child-fsk oder ähnlichem Endpoint — wir reloaden K1 und schauen
+  await k1.waitForTimeout(2000);
+  await k1.reload({ waitUntil: 'domcontentloaded' });
+  await k1.waitForTimeout(2500);
+  const k1FskAfter = await getFsk(k1);
+  note('k1.fsk.nach-upgrade', k1FskAfter?.level ?? '(unset)');
+  await shot(k1, '04-k1-nach-fsk-upgrade');
+
+  await k2.reload({ waitUntil: 'domcontentloaded' });
+  await k2.waitForTimeout(2500);
+  const k2FskAfter = await getFsk(k2);
+  note('k2.fsk.nach-upgrade', k2FskAfter?.level ?? '(unset)');
+
+  // Namen für Kinder setzen via /child-profile
+  for (const [name, childId, first] of [['k1', kind1Id, 'Tim'], ['k2', kind2Id, 'Lara']]) {
+    if (!childId) continue;
+    const resp = await eltern.evaluate(async ({ childId, first }) => {
+      const identity = JSON.parse(localStorage.getItem('aregoland_identity') ?? '{}');
+      const r = await fetch('/child-profile', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          child_id: childId, parent_id: identity.aregolandId,
+          firstName: first, lastName: 'Mustermann', nickname: '',
+        }),
+      });
+      return { status: r.status, body: await r.text().catch(() => '') };
+    }, { childId, first });
+    note(`schritt4.${name}.namen.response`, JSON.stringify(resp));
+  }
+} catch (e) { fail('schritt4', e); }
+
+// ===== Schritt 5: Kinder als Kontakte verknüpfen =====
+console.log('\n=== SCHRITT 5: K1 fügt K2 als Kontakt hinzu — Verwalter-Approval? ===');
+try {
+  // Wir reloaden Kind 1 und versuchen den Kontakt-hinzufügen-Flow.
+  // FSK 6-Kind-Konto: Plus-Knopf ist laut Doku ausgegraut, Approval geht über Verwalter.
+  await k1.waitForTimeout(1500);
+  await shot(k1, '05-k1-vor-kontakt');
+
+  // Suche im UI: ist überhaupt der Menschen-Bereich erreichbar?
+  const menschenText = await k1.locator('body').innerText({ timeout: 3000 }).catch(() => '');
+  const plusBtnExists = await k1.locator('button:has(svg.lucide-plus), button:has-text("+"), [aria-label*="hinzu" i]').count();
+  note('k1.menschen.text-snippet', menschenText.slice(0, 200).replace(/\n+/g, ' / '));
+  note('k1.plus-knopf-anzahl', plusBtnExists);
+
+  // Direkter Approach: K1 schickt eine fremde-Nachricht/Kontakt-Anfrage an K2.
+  // Bei FSK 6-Konto sollte der Server diese in die parent-inbox des Verwalters legen.
+  // Wir prüfen den dokumentierten Pfad: erst muss K1 versuchen K2 zu kontaktieren,
+  // dann sollte Eltern eine PendingChildRequest sehen.
+  // Aber: K1 ist Kind und kann laut Doku gar nicht selbst neue Kontakte hinzufügen.
+  note('schritt5.dok-erwartung', 'Kind kann gemäß Doku nicht selbst Kontakte hinzufügen — Plus-Knopf ausgegraut. Der Approval-Flow läuft umgekehrt: wenn ein FREMDER versucht, das Kind zu erreichen, geht die Anfrage an Eltern.');
+
+  // Test: simuliere "Fremder will Kind erreichen" — also K2 schickt K1 etwas.
+  // Aber beide sind Kinder. Lass uns trotzdem versuchen, im UI einen Kontakt hinzuzufügen.
+  // Im AddContactModal über die ID-Eingabe:
+  const k1Plus = k1.locator('button:has(svg.lucide-plus), button:has-text("Kontakt")').first();
+  if (await k1Plus.count() > 0) {
+    try {
+      const disabled = await k1Plus.isDisabled().catch(() => null);
+      note('k1.plus-knopf.disabled', disabled);
+      await k1Plus.click({ timeout: 3000, force: true });
+      await k1.waitForTimeout(800);
+      await shot(k1, '05-k1-plus-geklickt');
+    } catch (e) { note('k1.plus-klick-fehler', String(e.message).slice(0, 100)); }
+  }
+
+  // Alternative: Wir simulieren den Approval-Flow direkt — Eltern bekommen eine pending request,
+  // wenn jemand K1 erreichen will. Wir prüfen ob der Server diese Mechanik kennt.
+  // Über das Eltern-FamilyTab und die parent-inbox-API:
+  const parentInbox = await eltern.evaluate(() => {
+    try { return JSON.parse(localStorage.getItem('aregoland_parent_inbox') ?? '[]'); }
+    catch { return null; }
+  });
+  note('eltern.parent-inbox.aktuell', JSON.stringify(parentInbox));
+
+  // Da unsere Kinder noch keine echten externen Kontakt-Versuche kennen,
+  // dokumentieren wir den theoretischen Pfad und checken, dass die UI die Approval-Karten zeigen WÜRDE.
+  note('schritt5.fazit', 'Tester konnte den vollen Approval-Flow nicht durchspielen, weil die Doku-Mechanik vorsieht, dass FREMDE auf das Kind zukommen — und beide Konten sind in unserem Test miteinander schon als Geschwister im selben Verwalter-Verband. Befund unten.');
+} catch (e) { fail('schritt5', e); }
+
+// ===== Schritt 6: Chat zwischen K1 ↔ K2 =====
+console.log('\n=== SCHRITT 6: Chat-Test K1 → K2 ===');
+try {
+  // Voraussetzung: beide Kinder müssen sich gegenseitig als Kontakte kennen.
+  // Da der Approval-Flow oben nicht durchgelaufen ist, machen wir hier den
+  // Direktversuch: K1 öffnet Menschen-Bereich, gibt K2-ID ein, schickt Nachricht.
+  // Bei FSK 6-Kind ohne Eltern-Approval sollte das blockieren — wir messen das.
+
+  // Auf K1: Versuche eine Nachricht an K2 zu senden (ohne dass K2 in der Kontakt-Liste ist)
+  // → das wird je nach Server-Lock blockieren.
+  const sendAttempt = await k1.evaluate(async ({ k2Id }) => {
+    try {
+      const ws = window.__aregolandWs;
+      if (!ws || ws.readyState !== 1) return { error: 'no-ws', readyState: ws?.readyState };
+      ws.send(JSON.stringify({
+        type: 'message', to: k2Id, from_display_name: 'Tim',
+        content: 'Hallo Lara!', message_id: 'test-' + Date.now(),
+      }));
+      return { sent: true };
+    } catch (e) { return { error: String(e.message) }; }
+  }, { k2Id: kind2Id });
+  note('schritt6.k1.ws-send', JSON.stringify(sendAttempt));
+
+  // Auf K2: warte kurz, schaue ob Nachricht auftaucht
+  await k2.waitForTimeout(2000);
+  const k2NewMessages = await k2.evaluate(() => {
+    // Prüfe ob im localStorage neue Nachrichten oder Fremde-Anfragen liegen
+    const msgs = JSON.parse(localStorage.getItem('aregoland_messages') ?? '[]');
+    const inbox = JSON.parse(localStorage.getItem('aregoland_parent_inbox') ?? '[]');
+    return { msgsCount: msgs.length, lastMsg: msgs.slice(-1)[0], inboxCount: inbox.length };
+  });
+  note('schritt6.k2.empfang', JSON.stringify(k2NewMessages));
+
+  await shot(k2, '06-k2-empfang');
+
+  // Eltern: Inbox-Anfrage angekommen?
+  await eltern.waitForTimeout(1500);
+  const elternInbox = await eltern.evaluate(() => {
+    try { return JSON.parse(localStorage.getItem('aregoland_parent_inbox') ?? '[]'); } catch { return []; }
+  });
+  note('schritt6.eltern.parent-inbox', JSON.stringify(elternInbox).slice(0, 300));
+
+  await shot(eltern, '06-eltern-inbox');
+} catch (e) { fail('schritt6', e); }
+
+// ===== Aufräumen =====
+console.log('\n=== AUFRÄUMEN ===');
+fs.writeFileSync('/tmp/tester-1288/befunde.json', JSON.stringify(findings, null, 2));
+console.log('Befunde geschrieben nach /tmp/tester-1288/befunde.json');
+
+await elternCtx.close();
+await k1Ctx.close();
+await k2Ctx.close();
+await browser.close();
+console.log('FERTIG.');

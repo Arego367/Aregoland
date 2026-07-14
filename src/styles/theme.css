@@ -181,10 +181,16 @@
   --accent-fg:  oklch(calc(0.98 - var(--ink) * 0.86) 0 0);
   --accent-soft: color-mix(in oklab, var(--accent) 16%, transparent);
 
-  /* Gefahr (Rot) — Löschen, Zurücksetzen. */
+  /* Gefahr (Rot) — Löschen, Zurücksetzen. Hell L 0.49: auf der eigenen weichen
+     Tönung (NoticeBox-Muster, text-danger auf bg-danger-soft) trug L 0.52 nur
+     4,48:1 über --background und 4,13:1 über --surface-2 — unter WCAG-AA. Weil
+     die Tönung aus derselben Rolle mischt, dunkelt sie mit, der Kontrast steigt
+     also flacher als der L-Abstand: 0.49 ist der höchste Wert, der auf allen
+     drei Flächen ≥ 4,5 hält (4,99 / 5,20 / 4,60). Dunkel bleibt bei 0.68 —
+     darum die Spanne 0.19 statt 0.16. */
   --danger-c: 0.19;
   --danger-h: 25;
-  --danger:     oklch(calc(0.52 + var(--ink) * 0.16) var(--danger-c) var(--danger-h));
+  --danger:     oklch(calc(0.49 + var(--ink) * 0.19) var(--danger-c) var(--danger-h));
   --danger-fg:  oklch(calc(0.98 - var(--ink) * 0.86) 0 0);
   --danger-soft: color-mix(in oklab, var(--danger) 16%, transparent);
 
@@ -387,46 +393,259 @@
     font-family: var(--app-font);
   }
 
-  /* Light mode overrides for hardcoded dark classes */
-  html.light .bg-gray-900 { background-color: #f9fafb !important; }
-  html.light .bg-gray-800 { background-color: #f3f4f6 !important; }
-  html.light .bg-gray-800\/50 { background-color: rgba(243, 244, 246, 0.5) !important; }
+  /* ==========================================================================
+     NOTLÖSUNG Hell-Modus — Umrechnung der noch hartkodierten Dunkel-Klassen.
+     --------------------------------------------------------------------------
+     Die App ist im Dunkeln gebaut: Seiten setzen feste Tailwind-Farben statt der
+     Rollen oben. Im Hellen kippt deren Sinn (heller Text braucht dunklen Grund
+     und umgekehrt), darum diese Umrechnung. Sie ist ein PFLASTER: jede Seite,
+     die auf die Rollen wandert, macht ein Stück davon überflüssig; steht keine
+     alte Klasse mehr im Code, fällt der ganze Block weg.
+
+     Zwei Techniken, bewusst getrennt:
+     a) Theme-VARIABLE umbelegen — für Farbstufen, die im Code ausschliesslich
+        Text färben. Tailwind löst jede Variante über die Variable auf
+        (`text-x`, `text-x/80`, `hover:text-x`, `group-hover:text-x`), ein
+        Klassen-Selektor träfe nur die Grundform. Das schliesst den Long-Tail
+        der Varianten ohne Regel-Explosion.
+     b) Klassen-SELEKTOR — überall, wo dieselbe Stufe mehrere Rollen hat
+        (`text-gray-600` ist Text, `bg-gray-600` ist Fläche, `border-gray-700`
+        braucht mehr Kontrast als `bg-gray-700`). Eine Variable kann das nicht
+        trennen, ein Selektor schon.
+
+     Grenze der Notlösung: Sie kennt nur die Klasse, nicht den Grund darunter.
+     Wo dieselbe Klasse mal auf hellem, mal auf dunklem Grund sitzt (Text auf
+     Video-Overlays, auf farbigen Chips), gibt es keinen richtigen Wert — solche
+     Stellen heilt erst der Umbau auf die Rollen. Die bekannten Fälle stehen
+     unten als Ausnahme.
+     ========================================================================== */
+
+  /* (a) Text-Stufen 100–300: im Code reine Text-Farben (keine Fläche nutzt sie).
+     Im Dunkel-Design sind sie der helle/wichtige Text → im Hellen der dunkle.
+     Die Grau-Abstufung bleibt erhalten (100 am wichtigsten), die farbigen Töne
+     kollabieren auf die 800er-Stufe der Familie — wie schon bei 400/500 unten.
+     Die 50er-Stufe fehlt hier bewusst: sie steht ausschliesslich auf dunklen
+     farbigen Chips (`bg-green-700 text-green-50`), wo heller Text richtig ist. */
+  html.light {
+    --color-gray-100: var(--color-gray-900);
+    --color-gray-200: var(--color-gray-800);
+    --color-gray-300: var(--color-gray-700);
+    --color-red-200: var(--color-red-800);
+    --color-red-300: var(--color-red-800);
+    --color-orange-300: var(--color-orange-800);
+    --color-amber-100: var(--color-amber-800);
+    --color-amber-200: var(--color-amber-800);
+    --color-amber-300: var(--color-amber-800);
+    --color-yellow-100: var(--color-yellow-800);
+    --color-yellow-200: var(--color-yellow-800);
+    --color-yellow-300: var(--color-yellow-800);
+    --color-green-200: var(--color-green-800);
+    --color-green-300: var(--color-green-800);
+    --color-emerald-100: var(--color-emerald-800);
+    --color-emerald-200: var(--color-emerald-800);
+    --color-teal-100: var(--color-teal-800);
+    --color-teal-200: var(--color-teal-800);
+    --color-teal-300: var(--color-teal-800);
+    --color-sky-200: var(--color-sky-800);
+    --color-sky-300: var(--color-sky-800);
+    --color-blue-100: var(--color-blue-800);
+    --color-blue-200: var(--color-blue-800);
+    --color-indigo-200: var(--color-indigo-800);
+    --color-indigo-300: var(--color-indigo-800);
+    --color-violet-200: var(--color-violet-800);
+    --color-purple-200: var(--color-purple-800);
+    --color-purple-300: var(--color-purple-800);
+    --color-pink-200: var(--color-pink-800);
+    --color-pink-300: var(--color-pink-800);
+    --color-rose-300: var(--color-rose-800);
+  }
+
+  /* blue-300 und emerald-300 stehen NICHT im Block oben, obwohl sie überwiegend
+     Text sind: sie malen auch `border-blue-300` (markiert am Avatar-Punkt „das
+     bin ich", auf bg-blue-700) und `focus-visible:ring-emerald-300`/`-blue-300`
+     (Fokus-Ring auf farbigem Knopf). Diese Flächen bleiben im Hellen farbig —
+     eine umbelegte Variable hätte Markierung und Fokus-Ring dort dunkel auf
+     dunkel gesetzt, also unsichtbar. Darum hier nur die Text-Varianten. */
+  html.light .text-blue-300 { color: var(--color-blue-800) !important; }
+  html.light .text-blue-300\/80 { color: color-mix(in oklab, var(--color-blue-800) 80%, transparent) !important; }
+  html.light .text-blue-300\/90 { color: color-mix(in oklab, var(--color-blue-800) 90%, transparent) !important; }
+  html.light .hover\:text-blue-300:hover { color: var(--color-blue-800) !important; }
+  html.light .text-emerald-300 { color: var(--color-emerald-800) !important; }
+  html.light .text-emerald-300\/80 { color: color-mix(in oklab, var(--color-emerald-800) 80%, transparent) !important; }
+
+  /* Ausnahme zu (a): Bedienknöpfe auf den Video-Kacheln im Gruppen-Anruf liegen
+     über dem Kamerabild, nicht über der Seite — dort bleibt der Grund in BEIDEN
+     Themes dunkel, heller Text ist richtig. Setzt die Stufe am Element zurück. */
+  html.light .bg-black\/50.text-gray-300 { color: oklch(87.2% 0.01 258.338) !important; }
+
+  /* (b) Flächen: dunkle Grau-Stufen → helle Entsprechung, Hierarchie gespiegelt
+     (je dunkler im Dunkeln, desto heller im Hellen). Als Selektor, weil dieselbe
+     Stufe auch Text/Rand färbt und dort die andere Helligkeit braucht. Die
+     Deckkraft-Varianten brauchen je eine eigene Regel: `bg-gray-800/70` ist eine
+     eigene CSS-Klasse und mischte sonst die DUNKLE Grundfarbe über den hellen
+     Grund — ein Mittelton, auf dem weder heller noch dunkler Text trägt. */
+  html.light .bg-gray-600 { background-color: #d1d5db !important; }
+  html.light .bg-gray-600\/20 { background-color: rgba(209, 213, 219, 0.2) !important; }
+  html.light .bg-gray-600\/40 { background-color: rgba(209, 213, 219, 0.4) !important; }
+  html.light .bg-gray-600\/50 { background-color: rgba(209, 213, 219, 0.5) !important; }
   html.light .bg-gray-700 { background-color: #e5e7eb !important; }
   html.light .bg-gray-700\/50 { background-color: rgba(229, 231, 235, 0.5) !important; }
+  html.light .bg-gray-700\/60 { background-color: rgba(229, 231, 235, 0.6) !important; }
+  html.light .bg-gray-700\/70 { background-color: rgba(229, 231, 235, 0.7) !important; }
+  html.light .bg-gray-800 { background-color: #f3f4f6 !important; }
+  html.light .bg-gray-800\/30 { background-color: rgba(243, 244, 246, 0.3) !important; }
+  html.light .bg-gray-800\/40 { background-color: rgba(243, 244, 246, 0.4) !important; }
+  html.light .bg-gray-800\/50 { background-color: rgba(243, 244, 246, 0.5) !important; }
+  html.light .bg-gray-800\/60 { background-color: rgba(243, 244, 246, 0.6) !important; }
+  html.light .bg-gray-800\/70 { background-color: rgba(243, 244, 246, 0.7) !important; }
+  html.light .bg-gray-800\/80 { background-color: rgba(243, 244, 246, 0.8) !important; }
+  html.light .bg-gray-800\/90 { background-color: rgba(243, 244, 246, 0.9) !important; }
+  html.light .bg-gray-900 { background-color: #f9fafb !important; }
+  html.light .bg-gray-900\/30 { background-color: rgba(249, 250, 251, 0.3) !important; }
+  html.light .bg-gray-900\/40 { background-color: rgba(249, 250, 251, 0.4) !important; }
+  html.light .bg-gray-900\/50 { background-color: rgba(249, 250, 251, 0.5) !important; }
+  html.light .bg-gray-900\/60 { background-color: rgba(249, 250, 251, 0.6) !important; }
+  html.light .bg-gray-900\/80 { background-color: rgba(249, 250, 251, 0.8) !important; }
+  html.light .bg-gray-900\/90 { background-color: rgba(249, 250, 251, 0.9) !important; }
+  html.light .bg-gray-900\/95 { background-color: rgba(249, 250, 251, 0.95) !important; }
+  html.light .bg-gray-950 { background-color: #ffffff !important; }
+  html.light .bg-gray-950\/50 { background-color: rgba(255, 255, 255, 0.5) !important; }
+  html.light .bg-gray-950\/60 { background-color: rgba(255, 255, 255, 0.6) !important; }
+  html.light .bg-zinc-800 { background-color: #f3f4f6 !important; }
+
+  /* Dieselben Flächen in den Zustands-Varianten. `hover:bg-gray-700` ist eine
+     eigene CSS-Klasse — ohne diese Zeilen sprang jeder so gebaute Knopf im
+     Hellen beim Überfahren von hell auf DUNKEL zurück und verschluckte dabei
+     seine (dunkle) Aufschrift. Betrifft ~300 Stellen, also fast jeden Knopf. */
+  html.light .hover\:bg-gray-600:hover { background-color: #d1d5db !important; }
+  html.light .hover\:bg-gray-700:hover { background-color: #e5e7eb !important; }
+  html.light .hover\:bg-gray-700\/50:hover { background-color: rgba(229, 231, 235, 0.5) !important; }
+  html.light .hover\:bg-gray-700\/60:hover { background-color: rgba(229, 231, 235, 0.6) !important; }
+  html.light .hover\:bg-gray-800:hover { background-color: #f3f4f6 !important; }
+  html.light .hover\:bg-gray-800\/30:hover { background-color: rgba(243, 244, 246, 0.3) !important; }
+  html.light .hover\:bg-gray-800\/50:hover { background-color: rgba(243, 244, 246, 0.5) !important; }
+  html.light .hover\:bg-gray-800\/60:hover { background-color: rgba(243, 244, 246, 0.6) !important; }
+  html.light .hover\:bg-gray-900:hover { background-color: #f9fafb !important; }
+  html.light .focus\:bg-gray-800:focus { background-color: #f3f4f6 !important; }
+  html.light .active\:bg-gray-600:active { background-color: #d1d5db !important; }
+  html.light .active\:bg-gray-700:active { background-color: #e5e7eb !important; }
+  html.light .active\:bg-gray-800:active { background-color: #f3f4f6 !important; }
+
+  /* text-white ist im Dunkel-Design der Haupttext → im Hellen dunkel. */
   html.light .text-white { color: #111827 !important; }
-  /* WCAG-AA: muted grays must keep >=4.5:1 on white..gray-100 surfaces.
-     #646b78 = 5.4:1 on white, 4.9:1 on gray-100. The former #9ca3af for
-     gray-500 was only 2.5:1 (fail); gray-400/500 collapse to one AA tier. */
-  html.light .text-gray-400 { color: #646b78 !important; }
-  html.light .text-gray-500 { color: #646b78 !important; }
+  html.light .hover\:text-white:hover { color: #111827 !important; }
+  html.light .hover\:text-white\/70:hover { color: rgba(17, 24, 39, 0.7) !important; }
+  html.light .placeholder\:text-white\/40::placeholder { color: rgba(17, 24, 39, 0.4) !important; }
+  html.light .text-white\/40 { color: rgba(17, 24, 39, 0.4) !important; }
+  html.light .text-white\/50 { color: rgba(17, 24, 39, 0.5) !important; }
+  html.light .text-white\/60 { color: rgba(17, 24, 39, 0.6) !important; }
+  html.light .text-white\/70 { color: rgba(17, 24, 39, 0.7) !important; }
+  html.light .text-white\/80 { color: rgba(17, 24, 39, 0.8) !important; }
+  html.light .text-white\/90 { color: rgba(17, 24, 39, 0.9) !important; }
+
+  /* Ausnahme: auf einer deckenden farbigen Fläche meint `text-white` die
+     Aufschrift eines farbigen Knopfes — die Fläche bleibt im Hellen farbig, also
+     bleibt die Schrift weiss. Nur die Töne, auf denen Weiss messbar besser trägt
+     als das dunkle Remap (z.B. bg-blue-600: 5,3:1 weiss gegen 3,4:1 dunkel); auf
+     den helleren 500ern ist das Remap besser und greift oben. */
+  html.light .bg-blue-600.text-white,
+  html.light .bg-blue-700.text-white,
+  html.light .bg-red-600.text-white,
+  html.light .bg-purple-600.text-white,
+  html.light .bg-pink-600.text-white,
+  html.light .bg-indigo-500.text-white,
+  html.light .bg-indigo-600.text-white { color: #ffffff !important; }
+
+  /* Dasselbe für den Hover-Zustand: `… hover:bg-blue-600 hover:text-white` färbt
+     die Fläche beim Überfahren farbig ein — die Aufschrift muss dann weiss
+     werden, nicht dunkel. Die 500er und die schwachen Tönungen (/20, /30) fehlen
+     hier bewusst: die bleiben im Hellen hell, dort trägt das dunkle Remap. */
+  html.light .hover\:bg-blue-600.hover\:text-white:hover,
+  html.light .hover\:bg-blue-700.hover\:text-white:hover,
+  html.light .hover\:bg-red-600.hover\:text-white:hover,
+  html.light .hover\:bg-red-600\/80.hover\:text-white:hover,
+  html.light .hover\:bg-red-700.hover\:text-white:hover,
+  html.light .hover\:bg-purple-600.hover\:text-white:hover,
+  html.light .hover\:bg-indigo-600.hover\:text-white:hover { color: #ffffff !important; }
+
+  /* WCAG-AA: muted grays must keep >=4.5:1. Der frühere Wert #646b78 war nur
+     gegen Weiss und gray-100 geprüft (5,4 / 4,9) — auf den DUNKLEREN der oben
+     remappten Flächen trug er nicht: 4,33 auf der bg-gray-700-Fläche (#e5e7eb),
+     3,64 auf bg-gray-600 (#d1d5db); 28 Stellen im Code sitzen genau so. #575c66
+     ist der hellste Wert, der auf allen fünf Hell-Flächen ≥ 4,5 hält (4,56 im
+     schlechtesten Fall) und bleibt sichtbar gemutet gegen text-gray-300.
+     gray-400/500 fallen weiter auf EINE AA-Stufe zusammen (das frühere #9ca3af
+     für gray-500 war 2,5:1 und damit durchgefallen). */
+  html.light .text-gray-400 { color: #575c66 !important; }
+  html.light .text-gray-500 { color: #575c66 !important; }
   html.light .text-gray-600 { color: #4b5563 !important; }
+  html.light .hover\:text-gray-400:hover { color: #575c66 !important; }
+  html.light .hover\:text-gray-300:hover { color: #364153 !important; }
+  html.light .hover\:text-gray-200:hover { color: #1e2939 !important; }
+  html.light .disabled\:text-gray-600:disabled { color: #4b5563 !important; }
   html.light .border-gray-800 { border-color: #e5e7eb !important; }
   html.light .border-gray-700 { border-color: #d1d5db !important; }
   html.light .border-gray-700\/50 { border-color: rgba(209, 213, 219, 0.5) !important; }
-  html.light .placeholder-gray-500::placeholder { color: #646b78 !important; }
-  html.light .placeholder-gray-600::placeholder { color: #646b78 !important; }
+  html.light .placeholder-gray-500::placeholder { color: #575c66 !important; }
+  html.light .placeholder-gray-600::placeholder { color: #575c66 !important; }
+  html.light .placeholder\:text-gray-500::placeholder { color: #575c66 !important; }
 
   /* WCAG-AA: colored text tokens (text-red-400, text-green-500, …) are tuned for
      the dark default and sit far below 4.5:1 on the light surfaces (white, the
-     gray remaps above, and the bg-*-500/10../30 badge tints). The 300/400/500
-     tiers all collapse onto the family's 800 shade, which clears AA on every
-     light surface up to the /30 tints (min 4.9:1) while keeping the hue legible.
+     gray remaps above, and the bg-*-500/10../30 badge tints). The 400/500 tiers
+     collapse onto the family's 800 shade, which clears AA on every light surface
+     up to the /30 tints (min 4.9:1) while keeping the hue legible.
      Only true text needs this; remapping decorative icons in the same families
-     is harmless (just darker). Shades 300/400/500 are the only colored text
-     tiers used in the app. */
-  html.light .text-red-300, html.light .text-red-400, html.light .text-red-500 { color: #991b1b !important; }
-  html.light .text-orange-300, html.light .text-orange-400, html.light .text-orange-500 { color: #9a3412 !important; }
-  html.light .text-amber-300, html.light .text-amber-400, html.light .text-amber-500 { color: #92400e !important; }
-  html.light .text-yellow-300, html.light .text-yellow-400, html.light .text-yellow-500 { color: #854d0e !important; }
-  html.light .text-green-300, html.light .text-green-400, html.light .text-green-500 { color: #166534 !important; }
-  html.light .text-emerald-300, html.light .text-emerald-400, html.light .text-emerald-500 { color: #065f46 !important; }
-  html.light .text-teal-300, html.light .text-teal-400, html.light .text-teal-500 { color: #115e59 !important; }
-  html.light .text-cyan-300, html.light .text-cyan-400, html.light .text-cyan-500 { color: #155e75 !important; }
-  html.light .text-blue-300, html.light .text-blue-400, html.light .text-blue-500 { color: #1e40af !important; }
-  html.light .text-indigo-300, html.light .text-indigo-400, html.light .text-indigo-500 { color: #3730a3 !important; }
-  html.light .text-purple-300, html.light .text-purple-400, html.light .text-purple-500 { color: #6b21a8 !important; }
-  html.light .text-pink-300, html.light .text-pink-400, html.light .text-pink-500 { color: #9d174d !important; }
-  html.light .text-rose-300, html.light .text-rose-400, html.light .text-rose-500 { color: #9f1239 !important; }
+     is harmless (just darker).
+     Die 300er stehen NICHT mehr hier — sie laufen oben über die Variable, die
+     zugleich ihre `hover:`/Deckkraft-Varianten mitnimmt. Bei 400/500 geht das
+     nicht: dort malen dieselben Stufen auch Flächen (Farb-Punkte im Kalender,
+     Status-Kacheln) und Verläufe, die hell bleiben müssen — darum hier die
+     Grundform per Selektor und darunter die im Code vorkommenden Varianten. */
+  html.light .text-red-400, html.light .text-red-500 { color: #991b1b !important; }
+  html.light .text-orange-400, html.light .text-orange-500 { color: #9a3412 !important; }
+  html.light .text-amber-400, html.light .text-amber-500 { color: #92400e !important; }
+  html.light .text-yellow-400, html.light .text-yellow-500 { color: #854d0e !important; }
+  html.light .text-green-400, html.light .text-green-500 { color: #166534 !important; }
+  html.light .text-emerald-400, html.light .text-emerald-500 { color: #065f46 !important; }
+  html.light .text-teal-400, html.light .text-teal-500 { color: #115e59 !important; }
+  html.light .text-cyan-400, html.light .text-cyan-500 { color: #155e75 !important; }
+  html.light .text-blue-400, html.light .text-blue-500 { color: #1e40af !important; }
+  html.light .text-indigo-400, html.light .text-indigo-500 { color: #3730a3 !important; }
+  html.light .text-purple-400, html.light .text-purple-500 { color: #6b21a8 !important; }
+  html.light .text-pink-400, html.light .text-pink-500 { color: #9d174d !important; }
+  html.light .text-rose-400, html.light .text-rose-500 { color: #9f1239 !important; }
+  html.light .text-sky-400, html.light .text-sky-500 { color: #075985 !important; }
+
+  /* Varianten der 400/500-Stufen. Eigene CSS-Klassen, die die Regeln oben nicht
+     mit erfassen — ohne diese Zeilen bleibt z.B. ein Menüpunkt beim Überfahren
+     im Hellen unlesbar. */
+  html.light .hover\:text-red-400:hover { color: #991b1b !important; }
+  html.light .hover\:text-orange-400:hover { color: #9a3412 !important; }
+  html.light .hover\:text-yellow-400:hover { color: #854d0e !important; }
+  html.light .hover\:text-green-400:hover { color: #166534 !important; }
+  html.light .hover\:text-blue-400:hover { color: #1e40af !important; }
+  html.light .hover\:text-purple-400:hover { color: #6b21a8 !important; }
+  html.light .group-hover\:text-blue-400:is(:where(.group):hover *) { color: #1e40af !important; }
+  html.light .text-red-400\/60 { color: color-mix(in oklab, #991b1b 60%, transparent) !important; }
+  html.light .text-red-400\/70 { color: color-mix(in oklab, #991b1b 70%, transparent) !important; }
+  html.light .text-orange-400\/50 { color: color-mix(in oklab, #9a3412 50%, transparent) !important; }
+  html.light .text-orange-400\/70 { color: color-mix(in oklab, #9a3412 70%, transparent) !important; }
+  html.light .text-amber-400\/70 { color: color-mix(in oklab, #92400e 70%, transparent) !important; }
+  html.light .text-amber-400\/80 { color: color-mix(in oklab, #92400e 80%, transparent) !important; }
+  html.light .text-yellow-400\/70 { color: color-mix(in oklab, #854d0e 70%, transparent) !important; }
+  html.light .text-yellow-500\/80 { color: color-mix(in oklab, #854d0e 80%, transparent) !important; }
+  html.light .text-green-400\/50 { color: color-mix(in oklab, #166534 50%, transparent) !important; }
+  html.light .text-green-400\/70 { color: color-mix(in oklab, #166534 70%, transparent) !important; }
+  html.light .text-teal-400\/50 { color: color-mix(in oklab, #115e59 50%, transparent) !important; }
+  html.light .text-teal-400\/70 { color: color-mix(in oklab, #115e59 70%, transparent) !important; }
+  html.light .text-blue-400\/50 { color: color-mix(in oklab, #1e40af 50%, transparent) !important; }
+  html.light .text-blue-400\/70 { color: color-mix(in oklab, #1e40af 70%, transparent) !important; }
+  html.light .text-blue-400\/80 { color: color-mix(in oklab, #1e40af 80%, transparent) !important; }
+  html.light .text-purple-400\/50 { color: color-mix(in oklab, #6b21a8 50%, transparent) !important; }
+  html.light .text-purple-400\/70 { color: color-mix(in oklab, #6b21a8 70%, transparent) !important; }
+  html.light .text-pink-400\/50 { color: color-mix(in oklab, #9d174d 50%, transparent) !important; }
+  html.light .text-pink-400\/70 { color: color-mix(in oklab, #9d174d 70%, transparent) !important; }
 
   /* Dark mode (default theme) WCAG-AA: raw Tailwind gray-500 (#6b7280) and
      gray-600 (#4b5563) fall below 4.5:1 on the dark surfaces (gray-600 fails
