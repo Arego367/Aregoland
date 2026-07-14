@@ -8339,8 +8339,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       sonst leere beschriftete Box für eingeschränkte Rollen. */}
                   {(canSeeSection("appearance") || canSeeSection("visibility") || canSeeSection("tags")) && (
                   <div>
-                    <p className="text-[10px] font-bold text-gray-600 uppercase tracking-widest px-2 mb-2">{t('spaces.settingsGroupGeneral')}</p>
-                    <div className="rounded-2xl overflow-hidden border border-gray-700/40 divide-y divide-gray-700/40">
+                    <p className="text-[10px] font-bold text-fg-muted uppercase tracking-widest px-2 mb-2">{t('spaces.settingsGroupGeneral')}</p>
+                    <div className="rounded-2xl overflow-hidden border border-line divide-y divide-line">
                   <SettingsSection id="appearance" icon={<Edit2 size={16} aria-hidden="true" />} title={t('spaces.appearance')} visible={canSeeSection("appearance")} isOpen={settingsOpen["appearance"] ?? false} onToggle={() => toggleSection("appearance")}>
                     {(() => {
                       const app = loadAppearance(selectedSpace.id);
@@ -8348,21 +8348,21 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         <>
                           <div className="flex gap-3">
                             <div className="shrink-0 space-y-1.5">
-                              <label className="text-[10px] text-gray-500 px-0.5">{t('spaces.icon')}</label>
+                              <label className="text-[10px] text-fg-muted px-0.5">{t('spaces.icon')}</label>
                               <button onClick={() => setShowIconPicker(!showIconPicker)}
                                 aria-label="Symbol wählen"
-                                className="w-16 h-16 rounded-xl border-2 border-gray-700/50 hover:border-gray-500 flex items-center justify-center transition-all overflow-hidden bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+                                className="w-16 h-16 rounded-xl border-2 border-line hover:border-line flex items-center justify-center transition-all overflow-hidden bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
                                 {app.icon?.type === "image" ? <img src={app.icon.value} className="w-full h-full object-cover" /> :
                                  app.icon?.type === "emoji" ? <span className="text-2xl">{app.icon.value}</span> :
-                                 <span className="text-xl font-bold text-white">{(selectedSpace.name[0] ?? "").toUpperCase()}</span>}
+                                 <span className="text-xl font-bold text-fg">{(selectedSpace.name[0] ?? "").toUpperCase()}</span>}
                               </button>
                             </div>
                             <div className="flex-1 space-y-1.5">
-                              <label className="text-[10px] text-gray-500 px-0.5">{t('spaces.banner')}</label>
+                              <label className="text-[10px] text-fg-muted px-0.5">{t('spaces.banner')}</label>
                               <button onClick={() => setShowBannerPicker(!showBannerPicker)}
                                 aria-label="Banner bearbeiten"
-                                className={`w-full h-16 rounded-xl border-2 border-gray-700/50 hover:border-gray-500 overflow-hidden transition-all bg-gradient-to-br focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${selectedSpace.color}`}>
-                                <div className="w-full h-full flex items-center justify-center text-white/40 hover:text-white/70 transition-colors">
+                                className={`w-full h-16 rounded-xl border-2 border-line hover:border-line overflow-hidden transition-all bg-gradient-to-br focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${selectedSpace.color}`}>
+                                <div className="w-full h-full flex items-center justify-center text-fg-muted hover:text-fg transition-colors">
                                   <Edit2 size={16} aria-hidden="true" />
                                 </div>
                               </button>
@@ -8382,16 +8382,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           <AnimatePresence>
                             {showIconPicker && (
                               <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden">
-                                <div className="bg-gray-800/50 border border-gray-700/50 rounded-xl p-3 space-y-2">
+                                <div className="bg-surface border border-line rounded-xl p-3 space-y-2">
                                   <div className="flex flex-wrap gap-2">
                                     {EMOJI_QUICK.map(em => (
                                       <button key={em} onClick={() => {
                                         saveAppearance(selectedSpace.id, { ...app, icon: { type: "emoji", value: em } });
                                         saveSettings({ ...selectedSpace }); setShowIconPicker(false);
-                                      }} className="w-10 h-10 rounded-lg bg-gray-800 hover:bg-gray-700 flex items-center justify-center text-xl transition-colors">{em}</button>
+                                      }} className="w-10 h-10 rounded-lg bg-surface hover:bg-surface-2 flex items-center justify-center text-xl transition-colors">{em}</button>
                                     ))}
                                   </div>
-                                  <button onClick={() => iconFileRef.current?.click()} className="w-full py-2 text-xs text-gray-400 hover:text-white bg-gray-800 rounded-lg transition-colors">
+                                  <button onClick={() => iconFileRef.current?.click()} className="w-full py-2 text-xs text-fg-muted hover:text-fg bg-surface rounded-lg transition-colors">
                                     {t('spaces.uploadIcon')}
                                   </button>
                                 </div>
@@ -8401,13 +8401,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           <AnimatePresence>
                             {showBannerPicker && (
                               <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden">
-                                <div className="bg-gray-800/50 border border-gray-700/50 rounded-xl p-3">
+                                <div className="bg-surface border border-line rounded-xl p-3">
                                   <div className="flex flex-wrap gap-2">
                                     {BANNER_PRESETS.map(g => (
                                       <button key={g} onClick={() => {
                                         saveAppearance(selectedSpace.id, { ...app, banner: { type: "color", value: g } });
                                         saveSettings({ ...selectedSpace, color: g }); setShowBannerPicker(false);
-                                      }} className={`w-10 h-10 rounded-lg bg-gradient-to-br ${g} border-2 ${selectedSpace.color === g ? "border-white" : "border-transparent"} hover:border-gray-400 transition-all`} />
+                                      }} className={`w-10 h-10 rounded-lg bg-gradient-to-br ${g} border-2 ${selectedSpace.color === g ? "border-white" : "border-transparent"} hover:border-line transition-all`} />
                                     ))}
                                   </div>
                                 </div>
@@ -8415,11 +8415,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             )}
                           </AnimatePresence>
                           {appearanceError && (
-                            <p role="alert" className="text-xs text-red-300">{appearanceError}</p>
+                            <p role="alert" className="text-xs text-danger">{appearanceError}</p>
                           )}
                           {/* Beschreibung */}
                           <div className="space-y-1.5">
-                            <label className="text-[10px] text-gray-500 px-0.5">Beschreibung</label>
+                            <label className="text-[10px] text-fg-muted px-0.5">Beschreibung</label>
                             <textarea aria-label={t('spaces.descriptionAria')}
                               defaultValue={selectedSpace.description}
                               onBlur={e => {
@@ -8428,7 +8428,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               }}
                               placeholder="Worum geht es in diesem Space?"
                               rows={3}
-                              className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2.5 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all resize-none"
+                              className="w-full bg-background border border-line rounded-xl px-3 py-2.5 text-sm text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent transition-all resize-none"
                             />
                           </div>
                         </>
@@ -8441,21 +8441,21 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     <div className="space-y-2">
                       <div className="flex flex-wrap gap-1.5 items-center">
                         {(selectedSpace.tags ?? []).map(tag => (
-                          <span key={tag} className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium bg-blue-500/20 text-blue-400 ring-1 ring-blue-500/50">
+                          <span key={tag} className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium bg-accent-soft text-accent ring-1 ring-accent/50">
                             {tag}
                             <button onClick={() => saveSettings({ ...selectedSpace, tags: (selectedSpace.tags ?? []).filter(t => t !== tag) })}
-                              className="hover:text-white transition-colors"><X size={11}  aria-hidden="true" /></button>
+                              className="hover:text-fg transition-colors"><X size={11}  aria-hidden="true" /></button>
                           </span>
                         ))}
                         <button onClick={() => setShowSettingsTagPicker(p => !p)}
-                          className="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-gray-800 text-gray-500 hover:bg-gray-700 hover:text-gray-300 transition-all flex items-center gap-1">
+                          className="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-surface text-fg-muted hover:bg-surface-2 hover:text-fg-muted transition-all flex items-center gap-1">
                           <Plus size={11}  aria-hidden="true" /> Tag
                         </button>
                       </div>
                       <AnimatePresence>
                         {showSettingsTagPicker && (
                           <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden">
-                            <div className="bg-gray-800/80 border border-gray-700 rounded-xl p-3 space-y-2">
+                            <div className="bg-surface border border-line rounded-xl p-3 space-y-2">
                               <div className="flex flex-wrap gap-1.5">
                                 {SPACE_TAGS.map(tag => {
                                   const active = (selectedSpace.tags ?? []).includes(tag);
@@ -8467,7 +8467,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                         saveSettings({ ...selectedSpace, tags: next });
                                       }}
                                       className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-all ${
-                                        active ? "bg-blue-500/20 text-blue-400 ring-1 ring-blue-500/50" : "bg-gray-700 text-gray-500 hover:bg-gray-600"
+                                        active ? "bg-accent-soft text-accent ring-1 ring-accent/50" : "bg-surface-2 text-fg-muted hover:bg-surface-2"
                                       }`}>
                                       {tag}
                                     </button>
@@ -8484,7 +8484,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     }
                                   }}
                                   placeholder={t('spaces.customTag') || "Eigenen Tag erstellen"}
-                                  className="flex-1 bg-gray-900 border border-gray-700 rounded-lg px-3 py-1.5 text-xs text-white placeholder-gray-500 outline-none focus:border-blue-500" />
+                                  className="flex-1 bg-background border border-line rounded-lg px-3 py-1.5 text-xs text-fg placeholder:text-fg-muted outline-none focus:border-accent" />
                                 <button onClick={() => {
                                     if (settingsCustomTag.trim()) {
                                       const current = selectedSpace.tags ?? [];
@@ -8493,11 +8493,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     }
                                   }}
                                   disabled={!settingsCustomTag.trim()}
-                                  className="p-1.5 bg-gray-700 hover:bg-gray-600 text-gray-300 rounded-lg transition-colors disabled:opacity-30">
+                                  className="p-1.5 bg-surface-2 hover:bg-surface-2 text-fg-muted rounded-lg transition-colors disabled:opacity-30">
                                   <Plus size={14}  aria-hidden="true" />
                                 </button>
                               </div>
-                              <button onClick={() => setShowSettingsTagPicker(false)} className="w-full text-center text-xs text-gray-500 hover:text-gray-300 pt-1">
+                              <button onClick={() => setShowSettingsTagPicker(false)} className="w-full text-center text-xs text-fg-muted hover:text-fg-muted pt-1">
                                 {t('common.close') || "Schließen"}
                               </button>
                             </div>
@@ -8516,8 +8516,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       Custom-Rolle mit „emoji" in visibleSettingsSections. */}
                   {canSeeSection("emoji") && (
                     <div>
-                      <p className="text-[10px] font-bold text-gray-600 uppercase tracking-widest px-2 mb-2">{t('spaces.settingsGroupCustomEmoji')}</p>
-                      <div className="rounded-2xl overflow-hidden border border-gray-700/40">
+                      <p className="text-[10px] font-bold text-fg-muted uppercase tracking-widest px-2 mb-2">{t('spaces.settingsGroupCustomEmoji')}</p>
+                      <div className="rounded-2xl overflow-hidden border border-line">
                         <SettingsSection
                           id="emoji"
                           icon={<Smile size={16} aria-hidden="true" />}
@@ -8526,7 +8526,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           isOpen={settingsOpen["emoji"] ?? false}
                           onToggle={() => toggleSection("emoji")}
                         >
-                          <p className="text-[11px] text-gray-500 leading-relaxed px-0.5">
+                          <p className="text-[11px] text-fg-muted leading-relaxed px-0.5">
                             {t('spaces.customEmoji_subtitle')}
                           </p>
                           <input
@@ -8555,13 +8555,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           {customEmojis.length > 0 && (
                             <div className="grid grid-cols-3 gap-2">
                               {customEmojis.map(em => (
-                                <div key={em.id} className="bg-gray-800/50 border border-gray-700/40 rounded-xl p-2 flex flex-col items-center gap-1">
+                                <div key={em.id} className="bg-surface border border-line rounded-xl p-2 flex flex-col items-center gap-1">
                                   <img src={em.imageData} alt={em.shortcode} className="w-12 h-12 object-contain" />
-                                  <span className="text-[10px] text-gray-400 font-mono truncate w-full text-center">:{em.shortcode}:</span>
+                                  <span className="text-[10px] text-fg-muted font-mono truncate w-full text-center">:{em.shortcode}:</span>
                                   <button
                                     type="button"
                                     onClick={() => setDeleteEmojiId(em.id)}
-                                    className="text-[10px] text-red-400 hover:text-red-300 transition-colors"
+                                    className="text-[10px] text-danger hover:text-danger transition-colors"
                                     aria-label={t('spaces.customEmoji_delete')}
                                   >
                                     <Trash2 size={12} aria-hidden="true" />
@@ -8571,17 +8571,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             </div>
                           )}
                           {customEmojis.length === 0 && !newEmojiPreview && (
-                            <p className="text-[11px] text-gray-600 text-center py-2">{t('spaces.customEmoji_empty')}</p>
+                            <p className="text-[11px] text-fg-muted text-center py-2">{t('spaces.customEmoji_empty')}</p>
                           )}
                           {/* Upload-Formular */}
                           {newEmojiPreview ? (
-                            <div className="bg-gray-800/50 border border-blue-500/30 rounded-xl p-3 space-y-2">
+                            <div className="bg-surface border border-accent/30 rounded-xl p-3 space-y-2">
                               <div className="flex items-center gap-3">
-                                <img src={newEmojiPreview.dataUrl} alt="preview" className="w-12 h-12 object-contain rounded-lg bg-gray-900/50" />
+                                <img src={newEmojiPreview.dataUrl} alt="preview" className="w-12 h-12 object-contain rounded-lg bg-background" />
                                 <div className="flex-1">
-                                  <label className="text-[10px] text-gray-500 px-0.5">{t('spaces.customEmoji_shortcodeLabel')}</label>
-                                  <div className="flex items-center gap-1 bg-gray-900/50 border border-gray-700 rounded-lg px-2 py-1.5">
-                                    <span className="text-gray-500 text-sm">:</span>
+                                  <label className="text-[10px] text-fg-muted px-0.5">{t('spaces.customEmoji_shortcodeLabel')}</label>
+                                  <div className="flex items-center gap-1 bg-background border border-line rounded-lg px-2 py-1.5">
+                                    <span className="text-fg-muted text-sm">:</span>
                                     <input aria-label={t('spaces.customEmoji_shortcodeLabel')}
                                       type="text"
                                       value={newEmojiShortcode}
@@ -8589,14 +8589,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                       maxLength={32}
                                       onChange={e => setNewEmojiShortcode(e.target.value.toLowerCase())}
                                       placeholder="logo"
-                                      className="flex-1 bg-transparent text-sm text-white placeholder-gray-600 focus:outline-none"
+                                      className="flex-1 bg-transparent text-sm text-fg placeholder:text-fg-muted focus:outline-none"
                                     />
-                                    <span className="text-gray-500 text-sm">:</span>
+                                    <span className="text-fg-muted text-sm">:</span>
                                   </div>
                                 </div>
                               </div>
                               {newEmojiUploadError && (
-                                <p className="text-[10px] text-red-400 px-0.5">{newEmojiUploadError}</p>
+                                <p className="text-[10px] text-danger px-0.5">{newEmojiUploadError}</p>
                               )}
                               <div className="flex gap-2">
                                 <Button
@@ -8641,7 +8641,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   variant="secondary"
                                   size="sm"
                                   onClick={() => { setNewEmojiPreview(null); setNewEmojiShortcode(""); setNewEmojiUploadError(null); }}
-                                  className="text-gray-300 text-xs"
+                                  className="text-fg-muted text-xs"
                                 >
                                   {t('common.cancel')}
                                 </Button>
@@ -8652,17 +8652,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               <button
                                 type="button"
                                 onClick={() => emojiFileRef.current?.click()}
-                                className="w-full flex items-center justify-center gap-2 p-2.5 rounded-xl bg-gray-800/50 border border-gray-700/50 border-dashed hover:border-blue-500/50 hover:bg-blue-500/5 transition-all"
+                                className="w-full flex items-center justify-center gap-2 p-2.5 rounded-xl bg-surface border border-line border-dashed hover:border-accent/50 hover:bg-accent-soft transition-all"
                               >
-                                <Plus size={14} className="text-gray-500"  aria-hidden="true" />
-                                <span className="text-xs text-gray-400 font-medium">{t('spaces.customEmoji_addBtn')}</span>
+                                <Plus size={14} className="text-fg-muted"  aria-hidden="true" />
+                                <span className="text-xs text-fg-muted font-medium">{t('spaces.customEmoji_addBtn')}</span>
                               </button>
                               {newEmojiUploadError && (
-                                <p className="text-[10px] text-red-400 px-0.5">{newEmojiUploadError}</p>
+                                <p className="text-[10px] text-danger px-0.5">{newEmojiUploadError}</p>
                               )}
                             </>
                           )}
-                          <p className="text-[10px] text-gray-600 px-0.5 leading-relaxed">
+                          <p className="text-[10px] text-fg-muted px-0.5 leading-relaxed">
                             {t('spaces.customEmoji_hint')}
                           </p>
                         </SettingsSection>
@@ -8675,12 +8675,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     const target = customEmojis.find(e => e.id === deleteEmojiId);
                     if (!target) return null;
                     return (
-                      <div className="bg-red-500/10 border border-red-500/30 rounded-2xl p-3 space-y-2">
+                      <div className="bg-danger-soft border border-danger/30 rounded-2xl p-3 space-y-2">
                         <div className="flex items-center gap-3">
                           <img src={target.imageData} alt={target.shortcode} className="w-10 h-10 object-contain" />
                           <div className="flex-1 text-xs">
-                            <p className="font-semibold text-red-300">{t('spaces.customEmoji_confirmTitle')}</p>
-                            <p className="text-red-200/80">:{target.shortcode}:</p>
+                            <p className="font-semibold text-danger">{t('spaces.customEmoji_confirmTitle')}</p>
+                            <p className="text-danger">:{target.shortcode}:</p>
                           </div>
                         </div>
                         <div className="flex gap-2">
@@ -8701,7 +8701,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             variant="secondary"
                             size="sm"
                             onClick={() => setDeleteEmojiId(null)}
-                            className="text-gray-300 text-xs"
+                            className="text-fg-muted text-xs"
                           >
                             {t('common.cancel')}
                           </Button>
@@ -8731,8 +8731,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     };
                     return (
                       <div>
-                        <p className="text-[10px] font-bold text-gray-600 uppercase tracking-widest px-2 mb-2">{t('spaces.settingsGroupFeatures')}</p>
-                        <div className="rounded-2xl overflow-hidden border border-gray-700/40 divide-y divide-gray-700/40">
+                        <p className="text-[10px] font-bold text-fg-muted uppercase tracking-widest px-2 mb-2">{t('spaces.settingsGroupFeatures')}</p>
+                        <div className="rounded-2xl overflow-hidden border border-line divide-y divide-line">
                           <div>
                           <SettingsSection
                             id="features"
@@ -8742,13 +8742,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             isOpen={settingsOpen["features"] ?? false}
                             onToggle={() => toggleSection("features")}
                           >
-                            <p className="text-[11px] text-gray-500 leading-relaxed px-0.5">
+                            <p className="text-[11px] text-fg-muted leading-relaxed px-0.5">
                               {t('spaces.featuresSection_subtitle')}
                             </p>
                             {FEATURE_GROUPS.map(group => (
                               <div key={group.titleKey} className="space-y-1.5">
-                                <div className="text-[10px] uppercase tracking-wider text-gray-500 px-0.5 font-bold">{t(group.titleKey)}</div>
-                                <div className="bg-gray-900/50 border border-gray-700/40 rounded-xl divide-y divide-gray-700/40">
+                                <div className="text-[10px] uppercase tracking-wider text-fg-muted px-0.5 font-bold">{t(group.titleKey)}</div>
+                                <div className="bg-background border border-line rounded-xl divide-y divide-line">
                                   {group.keys.map(key => {
                                     const on = features[key];
                                     return (
@@ -8756,20 +8756,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                         key={key}
                                         type="button"
                                         onClick={() => handleToggle(key)}
-                                        className="w-full flex items-center gap-3 p-3 hover:bg-gray-800/60 transition-colors text-start"
+                                        className="w-full flex items-center gap-3 p-3 hover:bg-surface transition-colors text-start"
                                       >
                                         <div className="flex-1 min-w-0">
                                           <div className="text-xs font-bold flex items-center gap-2 flex-wrap">
                                             {t(`spaces.feature_${key}_label`)}
                                             {FEATURE_NOT_IMPLEMENTED.has(key) && (
-                                              <span className="text-[9px] font-semibold text-amber-300 bg-amber-500/15 border border-amber-500/30 rounded-full px-1.5 py-0.5">
+                                              <span className="text-[9px] font-semibold text-warning bg-warning-soft border border-warning/30 rounded-full px-1.5 py-0.5">
                                                 {t('spaces.feature_notImplementedBadge')}
                                               </span>
                                             )}
                                           </div>
-                                          <div className="text-[10px] text-gray-500 mt-0.5 leading-snug">{t(`spaces.feature_${key}_desc`)}</div>
+                                          <div className="text-[10px] text-fg-muted mt-0.5 leading-snug">{t(`spaces.feature_${key}_desc`)}</div>
                                         </div>
-                                        <div className={`w-9 h-5 rounded-full p-0.5 transition-colors shrink-0 ${on ? 'bg-blue-600' : 'bg-gray-700'}`}>
+                                        <div className={`w-9 h-5 rounded-full p-0.5 transition-colors shrink-0 ${on ? 'bg-accent' : 'bg-surface-2'}`}>
                                           <div className={`w-4 h-4 rounded-full bg-white transition-transform ${on ? 'translate-x-4 rtl:-translate-x-4' : 'translate-x-0'}`} />
                                         </div>
                                       </button>
@@ -8787,9 +8787,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     {/* Create Channel button */}
                       {!showCreateChannel && (
                         <button onClick={() => { resetChannelForm(); setShowCreateChannel(true); }}
-                          className="w-full flex items-center gap-2 p-2.5 rounded-xl bg-gray-800/50 border border-gray-700/50 border-dashed hover:border-blue-500/50 hover:bg-blue-500/5 transition-all">
-                          <Plus size={16} className="text-gray-500"  aria-hidden="true" />
-                          <span className="text-xs text-gray-400 font-medium">{t('spaces.createChat')}</span>
+                          className="w-full flex items-center gap-2 p-2.5 rounded-xl bg-surface border border-line border-dashed hover:border-accent/50 hover:bg-accent-soft transition-all">
+                          <Plus size={16} className="text-fg-muted"  aria-hidden="true" />
+                          <span className="text-xs text-fg-muted font-medium">{t('spaces.createChat')}</span>
                         </button>
                       )}
 
@@ -8797,13 +8797,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       <AnimatePresence>
                         {showCreateChannel && (
                           <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden">
-                            <div className="bg-gray-800/50 border border-blue-500/30 rounded-xl p-4 space-y-3">
+                            <div className="bg-surface border border-accent/30 rounded-xl p-4 space-y-3">
                               <div className="flex items-center justify-between">
                                 <h4 className="text-sm font-bold">{editingChannelId ? t('spaces.editChat') : t('spaces.createChat')}</h4>
-                                <button onClick={() => { setShowCreateChannel(false); resetChannelForm(); }} aria-label={t('common.close')} className="p-1 text-gray-500 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded"><X size={18} aria-hidden="true" /></button>
+                                <button onClick={() => { setShowCreateChannel(false); resetChannelForm(); }} aria-label={t('common.close')} className="p-1 text-fg-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"><X size={18} aria-hidden="true" /></button>
                               </div>
                               <input type="text" value={channelName} onChange={e => setChannelName(e.target.value)} placeholder={t('spaces.chatNamePlaceholder')} aria-label={t('spaces.chatNamePlaceholder')} autoFocus
-                                className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2.5 text-white text-sm placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all" />
+                                className="w-full bg-background border border-line rounded-xl px-3 py-2.5 text-fg text-sm placeholder:text-fg-muted focus:outline-none focus:border-accent transition-all" />
                               {(() => {
                                 // 1173b: founder/admin sind jetzt normale Picker-Optionen
                                 // (kein Auto-Insert mehr). Wer Sicht-Zugriff will, muss seine
@@ -8819,7 +8819,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   <>
                                     {/* Lesezugriff oben */}
                                     <div className="space-y-1.5">
-                                      <label className="text-xs font-medium text-gray-400">{t('spaces.readAccess')}</label>
+                                      <label className="text-xs font-medium text-fg-muted">{t('spaces.readAccess')}</label>
                                       <div className="flex flex-wrap gap-1.5">
                                         {allRoles.map(r => (
                                           <button key={r.id}
@@ -8834,35 +8834,35 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                                 return n;
                                               });
                                             }}
-                                            className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-all ${channelReadRoles.has(r.id) ? "bg-blue-500/20 text-blue-400 ring-1 ring-blue-500/50" : "bg-gray-800 text-gray-600"}`}>
+                                            className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-all ${channelReadRoles.has(r.id) ? "bg-accent-soft text-accent ring-1 ring-accent/50" : "bg-surface text-fg-muted"}`}>
                                             {r.label}
                                           </button>
                                         ))}
                                       </div>
-                                      <p className="text-[10px] text-gray-600 px-0.5">{t('spaces.channelSelfAccessHint')}</p>
-                                      <p className="text-[10px] text-gray-500 px-0.5">{t('spaces.guestHint')}</p>
+                                      <p className="text-[10px] text-fg-muted px-0.5">{t('spaces.channelSelfAccessHint')}</p>
+                                      <p className="text-[10px] text-fg-muted px-0.5">{t('spaces.guestHint')}</p>
                                     </div>
                                     {/* Schreibzugriff — nur wenn mindestens eine Rolle Lesen hat */}
                                     {hasAnyRead && (
                                       <div className="space-y-1.5">
-                                        <label className="text-xs font-medium text-gray-400">{t('spaces.writeAccess')}</label>
+                                        <label className="text-xs font-medium text-fg-muted">{t('spaces.writeAccess')}</label>
                                         <div className="flex flex-wrap gap-1.5">
                                           {allRoles.filter(r => channelReadRoles.has(r.id)).map(r => (
                                             <button key={r.id}
                                               onClick={() => setChannelWriteRoles(prev => { const n = new Set(prev); if (n.has(r.id)) n.delete(r.id); else n.add(r.id); return n; })}
-                                              className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-all ${channelWriteRoles.has(r.id) ? "bg-blue-500/20 text-blue-400 ring-1 ring-blue-500/50" : "bg-gray-800 text-gray-600"}`}>
+                                              className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-all ${channelWriteRoles.has(r.id) ? "bg-accent-soft text-accent ring-1 ring-accent/50" : "bg-surface text-fg-muted"}`}>
                                               {r.label}
                                             </button>
                                           ))}
                                         </div>
-                                        <p className="text-[10px] text-gray-500 px-0.5">{t('spaces.writeRequiresRead')}</p>
+                                        <p className="text-[10px] text-fg-muted px-0.5">{t('spaces.writeRequiresRead')}</p>
                                       </div>
                                     )}
                                     {/* 1171a: Vorraum-Sicht für Gäste */}
-                                    <div className="flex items-center justify-between p-2.5 bg-gray-900/30 rounded-lg">
+                                    <div className="flex items-center justify-between p-2.5 bg-background rounded-lg">
                                       <div className="min-w-0">
-                                        <div className="text-xs text-gray-300">{t('spaces.publicToggle')}</div>
-                                        <div className="text-[10px] text-gray-500">{t('spaces.publicToggleHint')}</div>
+                                        <div className="text-xs text-fg-muted">{t('spaces.publicToggle')}</div>
+                                        <div className="text-[10px] text-fg-muted">{t('spaces.publicToggleHint')}</div>
                                       </div>
                                       <Toggle checked={channelPublic} onChange={setChannelPublic} aria-label={t('spaces.publicToggle')} />
                                     </div>
@@ -8881,14 +8881,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       {(selectedSpace.channels ?? []).filter(ch => !ch.isGlobal).length > 0 && (
                         <div className="space-y-1.5">
                           {(selectedSpace.channels ?? []).filter(ch => !ch.isGlobal).map(ch => (
-                            <div key={ch.id} className="bg-gray-800/30 rounded-xl border border-gray-700/30 p-2.5">
+                            <div key={ch.id} className="bg-surface rounded-xl border border-line p-2.5">
                               <div className="flex items-center gap-2">
-                                <Hash size={14} className="text-blue-400 shrink-0" aria-hidden="true" />
+                                <Hash size={14} className="text-accent shrink-0" aria-hidden="true" />
                                 <span className="text-xs font-medium flex-1">{ch.name}</span>
-                                <button onClick={() => startEditChannel(ch)} aria-label={t('common.edit')} className="p-1 text-gray-600 hover:text-blue-400 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded">
+                                <button onClick={() => startEditChannel(ch)} aria-label={t('common.edit')} className="p-1 text-fg-muted hover:text-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded">
                                   <Edit2 size={13} aria-hidden="true" />
                                 </button>
-                                <button onClick={() => handleDeleteChannel(ch.id)} aria-label={t('common.delete')} className="p-1 text-gray-600 hover:text-red-400 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded">
+                                <button onClick={() => handleDeleteChannel(ch.id)} aria-label={t('common.delete')} className="p-1 text-fg-muted hover:text-danger transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded">
                                   <Trash2 size={13} aria-hidden="true" />
                                 </button>
                               </div>
@@ -8903,7 +8903,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     : r === "guest" ? t('spaces.role_guest')
                                     : (selectedSpace.customRoles ?? []).find(cr => cr.name === r)?.name ?? String(r);
                                   return (
-                                    <span key={String(r)} className={`px-2 py-0.5 rounded-md text-[10px] font-medium ${canWrite ? "bg-green-500/15 text-green-400" : "bg-blue-500/15 text-blue-400"}`}>
+                                    <span key={String(r)} className={`px-2 py-0.5 rounded-md text-[10px] font-medium ${canWrite ? "bg-accent-soft text-accent" : "bg-accent-soft text-accent"}`}>
                                       {label} · {canWrite ? t('spaces.channelBadge_write') : t('spaces.channelBadge_read')}
                                     </span>
                                   );
@@ -8921,27 +8921,27 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   <SettingsSection id="roles" icon={<Shield size={16} aria-hidden="true" />} title={t('spaces.rolesAndPermissions')} visible={canSeeSection("roles")} isOpen={settingsOpen["roles"] ?? false} onToggle={() => toggleSection("roles")}>
                     {/* 225e: Ohne Schreibrecht manageRoles ist die Sektion nur lesbar. */}
                     {!canManageRoles && (
-                      <p className="text-[11px] text-gray-500 leading-relaxed px-1 pb-1">{t('spaces.rolesReadOnlyHint')}</p>
+                      <p className="text-[11px] text-fg-muted leading-relaxed px-1 pb-1">{t('spaces.rolesReadOnlyHint')}</p>
                     )}
                     {/* ── Gründer (fest) ── */}
-                      <div className="bg-gray-800/50 rounded-xl border border-gray-700/50 p-3 opacity-60 cursor-not-allowed">
+                      <div className="bg-surface rounded-xl border border-line p-3 opacity-60 cursor-not-allowed">
                         <div className="flex items-center gap-2 mb-1">
-                          <Crown size={14} className="text-yellow-400"  aria-hidden="true" />
-                          <span className="text-sm font-medium text-yellow-400">{t('spaces.role_founder')}</span>
-                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-yellow-500/20 text-yellow-400 font-bold ms-auto">{t('spaces.fullAccess')}</span>
+                          <Crown size={14} className="text-warning"  aria-hidden="true" />
+                          <span className="text-sm font-medium text-warning">{t('spaces.role_founder')}</span>
+                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-warning-soft text-warning font-bold ms-auto">{t('spaces.fullAccess')}</span>
                         </div>
-                        <p className="text-[10px] text-gray-500 leading-relaxed">{t('spaces.founderHint')}</p>
+                        <p className="text-[10px] text-fg-muted leading-relaxed">{t('spaces.founderHint')}</p>
                       </div>
 
                       {/* ── Admin (Rechte fest, Mitglieder verwaltbar — 187k Weg 2) ── */}
-                      <div className="bg-gray-800/50 rounded-xl border border-gray-700/50 p-3">
+                      <div className="bg-surface rounded-xl border border-line p-3">
                         <div className="opacity-60">
                           <div className="flex items-center gap-2 mb-1">
-                            <Shield size={14} className="text-red-400"  aria-hidden="true" />
-                            <span className="text-sm font-medium text-red-400">{t('spaces.role_admin')}</span>
-                            <span className="text-[9px] px-1.5 py-0.5 rounded bg-red-500/20 text-red-400 font-bold ms-auto">{t('spaces.fullAccess')}</span>
+                            <Shield size={14} className="text-danger"  aria-hidden="true" />
+                            <span className="text-sm font-medium text-danger">{t('spaces.role_admin')}</span>
+                            <span className="text-[9px] px-1.5 py-0.5 rounded bg-danger-soft text-danger font-bold ms-auto">{t('spaces.fullAccess')}</span>
                           </div>
-                          <p className="text-[10px] text-gray-500 leading-relaxed">{t('spaces.adminHint')}</p>
+                          <p className="text-[10px] text-fg-muted leading-relaxed">{t('spaces.adminHint')}</p>
                         </div>
                         {/* 225e: Mitglieder-Verwaltung nur mit Schreibrecht manageRoles. */}
                         {canManageRoles && (
@@ -8958,16 +8958,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         )}
                       </div>
 
-                      <p className="text-[10px] text-gray-600 px-1">{t('spaces.fullAccessHint')}</p>
+                      <p className="text-[10px] text-fg-muted px-1">{t('spaces.fullAccessHint')}</p>
 
                       {/* 213g: Master-Schalter — Reagieren (Liken/Kommentieren/Zusagen)
                           auf Rollen mit dem reactNews-Recht beschränken. Aus (Default) =
                           jeder, der den Beitrag sieht, darf reagieren. */}
-                      <div className="bg-gray-800/50 rounded-xl border border-gray-700/50 p-3">
+                      <div className="bg-surface rounded-xl border border-line p-3">
                         <div className="flex items-center justify-between gap-3">
                           <div className="min-w-0">
-                            <span className="text-sm font-medium text-gray-200">{t('spaces.restrictReactions')}</span>
-                            <p className="text-[10px] text-gray-500 leading-relaxed mt-0.5">{t('spaces.restrictReactionsHint')}</p>
+                            <span className="text-sm font-medium text-fg-muted">{t('spaces.restrictReactions')}</span>
+                            <p className="text-[10px] text-fg-muted leading-relaxed mt-0.5">{t('spaces.restrictReactionsHint')}</p>
                           </div>
                           <Toggle
                             checked={!!selectedSpace.restrictReactions}
@@ -8981,7 +8981,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       {/* ── Benutzerdefinierte Rollen ── */}
                       {(selectedSpace.customRoles ?? []).map(cr => {
                         return (
-                          <div key={cr.id} className="bg-gray-800/50 rounded-xl border border-gray-700/50 p-3">
+                          <div key={cr.id} className="bg-surface rounded-xl border border-line p-3">
                             <div className="flex items-center justify-between mb-2">
                               <div className="flex items-center gap-2">
                                 <div className="w-3 h-3 rounded-full" style={{ backgroundColor: cr.color }} />
@@ -8990,7 +8990,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               {/* 225e: Bearbeiten/Löschen nur mit Schreibrecht manageRoles. */}
                               {canManageRoles && (
                               <div className="flex items-center gap-1">
-                                <button onClick={() => startEditRole(cr)} aria-label={t('common.edit')} className="p-1 text-gray-600 hover:text-blue-400 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded">
+                                <button onClick={() => startEditRole(cr)} aria-label={t('common.edit')} className="p-1 text-fg-muted hover:text-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded">
                                   <Edit2 size={13} aria-hidden="true" />
                                 </button>
                                 <button onClick={() => {
@@ -9017,7 +9017,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                       isMainDevice: true,
                                     }).catch(err => console.warn("[sender-keys] rotate after role delete failed", err));
                                   }
-                                }} aria-label={t('common.delete')} className="p-1 text-gray-600 hover:text-red-400 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded">
+                                }} aria-label={t('common.delete')} className="p-1 text-fg-muted hover:text-danger transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded">
                                   <Trash2 size={13} aria-hidden="true" />
                                 </button>
                               </div>
@@ -9025,7 +9025,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             </div>
                             <div className="flex flex-wrap gap-1">
                               {(["inviteMembers", "removeMembers", "manageChats", "postNews", "createEvents", "reactNews", "viewSettings", "manageSchedule", "reportAbsence", "viewAbsenceDetails", "manageBookingSlots", "moderateCalls", "manageRoles"] as const).map(key => (
-                                <span key={key} className={`px-2 py-0.5 rounded-md text-[10px] font-medium ${cr.permissions[key] ? "bg-green-500/15 text-green-400" : "bg-gray-800 text-gray-600"}`}>
+                                <span key={key} className={`px-2 py-0.5 rounded-md text-[10px] font-medium ${cr.permissions[key] ? "bg-accent-soft text-accent" : "bg-surface text-fg-muted"}`}>
                                   {t(`spaces.perm_${key}`)}
                                 </span>
                               ))}
@@ -9033,7 +9033,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             {cr.permissions.viewSettings && (cr.permissions.visibleSettingsSections ?? []).length > 0 && (
                               <div className="mt-1.5 flex flex-wrap gap-1">
                                 {(cr.permissions.visibleSettingsSections ?? []).map(sec => (
-                                  <span key={sec} className="px-1.5 py-0.5 rounded text-[9px] font-medium bg-blue-500/15 text-blue-400">
+                                  <span key={sec} className="px-1.5 py-0.5 rounded text-[9px] font-medium bg-accent-soft text-accent">
                                     {t(`spaces.section_${sec}`)}
                                   </span>
                                 ))}
@@ -9060,25 +9060,25 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       {/* Rolle erstellen / bearbeiten — 225e: nur mit Schreibrecht manageRoles. */}
                       {canManageRoles && (!showCreateRole ? (
                         <button onClick={() => setShowCreateRole(true)}
-                          className="w-full flex items-center gap-2 p-2.5 rounded-xl bg-gray-800/50 border border-gray-700/50 border-dashed hover:border-blue-500/50 hover:bg-blue-500/5 transition-all">
-                          <Plus size={16} className="text-gray-500"  aria-hidden="true" />
-                          <span className="text-xs text-gray-400 font-medium">{t('spaces.createRole')}</span>
+                          className="w-full flex items-center gap-2 p-2.5 rounded-xl bg-surface border border-line border-dashed hover:border-accent/50 hover:bg-accent-soft transition-all">
+                          <Plus size={16} className="text-fg-muted"  aria-hidden="true" />
+                          <span className="text-xs text-fg-muted font-medium">{t('spaces.createRole')}</span>
                         </button>
                       ) : (
-                        <div className="bg-gray-800/50 border border-blue-500/30 rounded-xl p-4 space-y-3">
+                        <div className="bg-surface border border-accent/30 rounded-xl p-4 space-y-3">
                           <div className="flex items-center justify-between">
                             <h4 className="text-sm font-bold">{editingRoleId ? t('spaces.editRole') : t('spaces.createRole')}</h4>
-                            <button onClick={() => { setShowCreateRole(false); setEditingRoleId(null); setNewRoleName(""); setNewRoleColor("#3b82f6"); }} aria-label={t('common.close')} className="p-1 text-gray-500 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded"><X size={18} aria-hidden="true" /></button>
+                            <button onClick={() => { setShowCreateRole(false); setEditingRoleId(null); setNewRoleName(""); setNewRoleColor("#3b82f6"); }} aria-label={t('common.close')} className="p-1 text-fg-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"><X size={18} aria-hidden="true" /></button>
                           </div>
                           <div className="flex items-center gap-2">
                             <input aria-label={t('spaces.roleColorAria')} type="color" value={newRoleColor} onChange={e => setNewRoleColor(e.target.value)}
-                              className="w-8 h-8 rounded-lg border border-gray-700 cursor-pointer bg-transparent" />
+                              className="w-8 h-8 rounded-lg border border-line cursor-pointer bg-transparent" />
                             <input type="text" value={newRoleName} onChange={e => setNewRoleName(e.target.value)} placeholder={t('spaces.roleNamePlaceholder')} aria-label={t('spaces.roleNamePlaceholder')} autoFocus
                               aria-invalid={!!roleNameError} aria-describedby={roleNameError ? "role-name-error" : undefined}
-                              className={`flex-1 bg-gray-900/50 border rounded-xl px-3 py-2.5 text-white text-sm placeholder-gray-600 focus:outline-none transition-all ${roleNameError ? "border-red-500 focus:border-red-500" : "border-gray-700 focus:border-blue-500"}`} />
+                              className={`flex-1 bg-background border rounded-xl px-3 py-2.5 text-fg text-sm placeholder:text-fg-muted focus:outline-none transition-all ${roleNameError ? "border-danger focus:border-danger" : "border-line focus:border-accent"}`} />
                           </div>
                           {roleNameError && (
-                            <p id="role-name-error" role="alert" className="text-[11px] text-red-400 leading-relaxed">{roleNameError}</p>
+                            <p id="role-name-error" role="alert" className="text-[11px] text-danger leading-relaxed">{roleNameError}</p>
                           )}
                           {/* Berechtigungen */}
                           <div className="space-y-1">
@@ -9091,8 +9091,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     return next;
                                   });
                                 }}
-                                className="w-full min-h-[44px] flex items-center justify-between p-2.5 rounded-lg transition-colors hover:bg-gray-800/50 bg-gray-900/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
-                                <span className="text-xs text-gray-300">{t(`spaces.perm_${perm}`)}</span>
+                                className="w-full min-h-[44px] flex items-center justify-between p-2.5 rounded-lg transition-colors hover:bg-surface bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+                                <span className="text-xs text-fg-muted">{t(`spaces.perm_${perm}`)}</span>
                                 <ToggleTrack checked={newRolePerms[perm]} />
                               </button>
                             ))}
@@ -9100,8 +9100,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           {/* Einstellungen-Sektionen Dropdown (nur wenn viewSettings aktiv) */}
                           {newRolePerms.viewSettings && (
                             <div className="space-y-1.5">
-                              <label className="text-xs font-medium text-gray-400">{t('spaces.settingsSections')}</label>
-                              <p className="text-[10px] text-gray-600">{t('spaces.settingsSectionsHint')}</p>
+                              <label className="text-xs font-medium text-fg-muted">{t('spaces.settingsSections')}</label>
+                              <p className="text-[10px] text-fg-muted">{t('spaces.settingsSectionsHint')}</p>
                               <div className="space-y-1">
                                 {(["appearance", "tags", "emoji", "visibility", "invite", "chats", "roles"] as const).map(sec => {
                                   const active = (newRolePerms.visibleSettingsSections ?? []).includes(sec);
@@ -9117,10 +9117,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                           }
                                         });
                                       }}
-                                      className="w-full flex items-center justify-between p-2 rounded-lg transition-colors hover:bg-gray-800/50 bg-gray-900/30">
-                                      <span className="text-[11px] text-gray-300">{t(`spaces.section_${sec}`)}</span>
-                                      <div className={`w-4 h-4 rounded flex items-center justify-center transition-colors ${active ? "bg-blue-600" : "bg-gray-700"}`}>
-                                        {active && <Check size={10} className="text-white"  aria-hidden="true" />}
+                                      className="w-full flex items-center justify-between p-2 rounded-lg transition-colors hover:bg-surface bg-background">
+                                      <span className="text-[11px] text-fg-muted">{t(`spaces.section_${sec}`)}</span>
+                                      <div className={`w-4 h-4 rounded flex items-center justify-center transition-colors ${active ? "bg-accent" : "bg-surface-2"}`}>
+                                        {active && <Check size={10} className="text-fg"  aria-hidden="true" />}
                                       </div>
                                     </button>
                                   );
@@ -9173,13 +9173,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       ))}
 
                       {/* ── Gast (fest, nur lesen) ── */}
-                      <div className="bg-gray-800/50 rounded-xl border border-gray-700/50 p-3 opacity-60 cursor-not-allowed">
+                      <div className="bg-surface rounded-xl border border-line p-3 opacity-60 cursor-not-allowed">
                         <div className="flex items-center gap-2 mb-1">
-                          <div className="w-3 h-3 rounded-full bg-gray-600" />
-                          <span className="text-sm font-medium text-gray-400">{t('spaces.role_guest')}</span>
-                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-gray-700 text-gray-500 ms-auto">{t('spaces.guestReadOnly')}</span>
+                          <div className="w-3 h-3 rounded-full bg-surface-2" />
+                          <span className="text-sm font-medium text-fg-muted">{t('spaces.role_guest')}</span>
+                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-surface-2 text-fg-muted ms-auto">{t('spaces.guestReadOnly')}</span>
                         </div>
-                        <p className="text-[10px] text-gray-500 leading-relaxed">{t('spaces.guestRoleHint')}</p>
+                        <p className="text-[10px] text-fg-muted leading-relaxed">{t('spaces.guestRoleHint')}</p>
                       </div>
                   </SettingsSection>
                   </div>
@@ -9193,8 +9193,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       invite-Sektion sichtbar ist (caldav hängt an visibility). */}
                   {(canSeeSection("visibility") || canSeeSection("invite")) && (
                   <div>
-                    <p className="text-[10px] font-bold text-gray-600 uppercase tracking-widest px-2 mb-2">{t('spaces.settingsGroupAccess')}</p>
-                    <div className="rounded-2xl overflow-hidden border border-gray-700/40 divide-y divide-gray-700/40">
+                    <p className="text-[10px] font-bold text-fg-muted uppercase tracking-widest px-2 mb-2">{t('spaces.settingsGroupAccess')}</p>
+                    <div className="rounded-2xl overflow-hidden border border-line divide-y divide-line">
                   <SettingsSection id="visibility" icon={<Eye size={16} aria-hidden="true" />} title="Sichtbarkeit" visible={canSeeSection("visibility")} isOpen={settingsOpen["visibility"] ?? false} onToggle={() => toggleSection("visibility")}>
                       {/* 1178b: Einbahnstraße — sobald eine öffentliche URL aktiv ist, darf
                           die Sichtbarkeit nicht mehr auf privat zurückgestellt werden.
@@ -9203,8 +9203,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         const urlActive = urlRequest?.status === 'approved';
                         if (!urlActive) return null;
                         return (
-                          <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-3 mb-3">
-                            <p className="text-[11px] text-amber-300/90 leading-relaxed">
+                          <div className="bg-warning-soft border border-warning/30 rounded-xl p-3 mb-3">
+                            <p className="text-[11px] text-warning leading-relaxed">
                               {t('spaces.visibilityLockedByUrl', { defaultValue: 'Dieser Raum hat eine öffentliche URL — Sichtbarkeit kann nicht mehr reduziert werden. Wenn du das willst, lösche den Raum.' })}
                             </p>
                           </div>
@@ -9247,8 +9247,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             }}
                             className={`flex-1 flex flex-col items-center gap-1.5 p-3 rounded-xl border transition-all disabled:opacity-40 disabled:cursor-not-allowed ${
                               (selectedSpace.visibility ?? "private") === opt.id
-                                ? "border-blue-500/50 bg-blue-500/10 text-blue-400"
-                                : "border-gray-700/50 bg-gray-800/50 text-gray-500 hover:border-gray-600"
+                                ? "border-accent/50 bg-accent-soft text-accent"
+                                : "border-line bg-surface text-fg-muted hover:border-line"
                             }`}>
                             {opt.icon}
                             <span className="text-xs font-bold">{opt.label}</span>
@@ -9263,21 +9263,21 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         <div className="space-y-2">
                           {/* Aufgabe 359: öffentliche, einzigartige AL-H-ID des Hauses */}
                           {selectedSpace.alId && (
-                            <div className="bg-gray-800/50 border border-gray-700/50 rounded-xl p-3">
-                              <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">AL-ID des Hauses</p>
-                              <p className="text-sm font-mono text-white" aria-label={`AL-ID dieses Hauses: ${selectedSpace.alId}`}>{selectedSpace.alId}</p>
-                              <p className="text-[10px] text-gray-400 mt-1">Einzigartig und fest — so wird dein Haus gefunden.</p>
+                            <div className="bg-surface border border-line rounded-xl p-3">
+                              <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1">AL-ID des Hauses</p>
+                              <p className="text-sm font-mono text-fg" aria-label={`AL-ID dieses Hauses: ${selectedSpace.alId}`}>{selectedSpace.alId}</p>
+                              <p className="text-[10px] text-fg-muted mt-1">Einzigartig und fest — so wird dein Haus gefunden.</p>
                             </div>
                           )}
-                          <div className="bg-blue-500/10 border border-blue-500/20 rounded-xl p-3">
-                            <p className="text-[10px] font-bold text-blue-400 uppercase tracking-wider mb-1">Gemeldete Daten</p>
-                            <p className="text-[11px] text-blue-300/80 leading-relaxed">
+                          <div className="bg-accent-soft border border-accent/30 rounded-xl p-3">
+                            <p className="text-[10px] font-bold text-accent uppercase tracking-wider mb-1">Gemeldete Daten</p>
+                            <p className="text-[11px] text-accent leading-relaxed">
                               Name, Beschreibung, Sprache, Tags, Mitgliederzahl und Gründer-ID werden an den Server gemeldet. Keine Chat-Inhalte oder Mitgliederlisten.
                             </p>
                           </div>
-                          <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-3">
-                            <p className="text-[10px] font-bold text-amber-400 uppercase tracking-wider mb-1">Inaktivität</p>
-                            <p className="text-[11px] text-amber-300/80 leading-relaxed">
+                          <div className="bg-warning-soft border border-warning/30 rounded-xl p-3">
+                            <p className="text-[10px] font-bold text-warning uppercase tracking-wider mb-1">Inaktivität</p>
+                            <p className="text-[11px] text-warning leading-relaxed">
                               Nach 30 Tagen ohne Aktivität wird der Space automatisch aus der öffentlichen Liste entfernt. Ein stiller Heartbeat wird alle 3 Tage gesendet.
                             </p>
                           </div>
@@ -9288,7 +9288,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   {/* ── Aufgabe 415: Beitritts-Anforderung — was der Gründer von
                        Anfragenden sehen will (none/displayName/fullName). ── */}
                   <SettingsSection id="joinIdentity" icon={<UserPlus size={16} aria-hidden="true" />} title={t('spaces.joinIdentityTitle')} visible={canSeeSection("joinIdentity")} isOpen={settingsOpen["joinIdentity"] ?? false} onToggle={() => toggleSection("joinIdentity")}>
-                    <p className="text-[11px] text-gray-400 leading-relaxed mb-3">{t('spaces.joinIdentityDesc')}</p>
+                    <p className="text-[11px] text-fg-muted leading-relaxed mb-3">{t('spaces.joinIdentityDesc')}</p>
                     <div className="space-y-2">
                       {([
                         { id: "none" as const, label: t('spaces.joinIdentityNoneLabel'), desc: t('spaces.joinIdentityNoneDesc') },
@@ -9320,24 +9320,24 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               }
                             }}
                             aria-pressed={selected}
-                            className={`w-full text-left flex items-start gap-3 p-3 rounded-xl border transition-all min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                            className={`w-full text-left flex items-start gap-3 p-3 rounded-xl border transition-all min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                               selected
-                                ? "border-blue-500/50 bg-blue-500/10"
-                                : "border-gray-700/50 bg-gray-800/50 hover:border-gray-600"
+                                ? "border-accent/50 bg-accent-soft"
+                                : "border-line bg-surface hover:border-line"
                             }`}
                           >
-                            <span className={`mt-0.5 w-4 h-4 rounded-full border-2 shrink-0 ${selected ? "border-blue-400 bg-blue-400" : "border-gray-600"}`} aria-hidden="true" />
+                            <span className={`mt-0.5 w-4 h-4 rounded-full border-2 shrink-0 ${selected ? "border-accent bg-accent" : "border-line"}`} aria-hidden="true" />
                             <span>
-                              <span className={`block text-sm font-bold ${selected ? "text-blue-300" : "text-gray-200"}`}>{opt.label}</span>
-                              <span className="block text-[11px] text-gray-400 leading-relaxed mt-0.5">{opt.desc}</span>
+                              <span className={`block text-sm font-bold ${selected ? "text-accent" : "text-fg-muted"}`}>{opt.label}</span>
+                              <span className="block text-[11px] text-fg-muted leading-relaxed mt-0.5">{opt.desc}</span>
                             </span>
                           </button>
                         );
                       })}
                     </div>
                     {(selectedSpace.joinIdentityRequirement ?? 'displayName') === 'fullName' && (
-                      <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-3 mt-3">
-                        <p className="text-[11px] text-amber-300/90 leading-relaxed">{t('spaces.joinIdentityFullNameNote')}</p>
+                      <div className="bg-warning-soft border border-warning/30 rounded-xl p-3 mt-3">
+                        <p className="text-[11px] text-warning leading-relaxed">{t('spaces.joinIdentityFullNameNote')}</p>
                       </div>
                     )}
                   </SettingsSection>
@@ -9360,31 +9360,31 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         <div className="space-y-4">
                           {/* Status-Anzeige */}
                           {urlRequestLoading && !urlRequest && (
-                            <div className="flex items-center gap-2 bg-gray-900/50 rounded-xl p-3">
-                              <div className="w-3 h-3 rounded-full bg-gray-500 animate-pulse" />
-                              <p className="text-sm text-gray-400">{t('spaces.publicUrlStatusLoading')}</p>
+                            <div className="flex items-center gap-2 bg-background rounded-xl p-3">
+                              <div className="w-3 h-3 rounded-full bg-surface-2 animate-pulse" />
+                              <p className="text-sm text-fg-muted">{t('spaces.publicUrlStatusLoading')}</p>
                             </div>
                           )}
                           {!urlRequestLoading && !urlRequest && (
-                            <div className="flex items-center gap-3 bg-gray-900/50 rounded-xl p-3">
-                              <div className="w-3 h-3 rounded-full bg-gray-500" />
+                            <div className="flex items-center gap-3 bg-background rounded-xl p-3">
+                              <div className="w-3 h-3 rounded-full bg-surface-2" />
                               <div>
                                 <p className="text-sm font-medium">{t('spaces.publicUrlStatusNone')}</p>
-                                <p className="text-[10px] text-gray-500">{t('spaces.publicUrlStatusNoneHint')}</p>
+                                <p className="text-[10px] text-fg-muted">{t('spaces.publicUrlStatusNoneHint')}</p>
                               </div>
                             </div>
                           )}
                           {urlRequest && status === "pending" && (
-                            <div className="flex items-center gap-3 bg-amber-500/10 border border-amber-500/20 rounded-xl p-3">
-                              <div className="w-3 h-3 rounded-full bg-amber-400" />
+                            <div className="flex items-center gap-3 bg-warning-soft border border-warning/30 rounded-xl p-3">
+                              <div className="w-3 h-3 rounded-full bg-warning" />
                               <div className="flex-1 min-w-0">
-                                <p className="text-sm font-medium text-amber-300">{t('spaces.publicUrlStatusPending', { number: issueNumber ?? '–' })}</p>
-                                <p className="text-[10px] text-amber-300/70 truncate">{t('spaces.publicUrlStatusPendingHint', { slug: slug ?? '' })}</p>
+                                <p className="text-sm font-medium text-warning">{t('spaces.publicUrlStatusPending', { number: issueNumber ?? '–' })}</p>
+                                <p className="text-[10px] text-warning truncate">{t('spaces.publicUrlStatusPendingHint', { slug: slug ?? '' })}</p>
                               </div>
                               {urlRequest.html_url && (
                                 <button
                                   onClick={() => window.open(urlRequest.html_url!, '_blank')}
-                                  className="shrink-0 text-[10px] font-medium text-amber-300 hover:text-amber-200 underline"
+                                  className="shrink-0 text-[10px] font-medium text-warning hover:text-warning underline"
                                 >
                                   {t('spaces.publicUrlOpenIssue')}
                                 </button>
@@ -9393,11 +9393,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           )}
                           {urlRequest && status === "approved" && slug && (
                             <div className="space-y-2">
-                              <div className="flex items-center gap-3 bg-green-500/10 border border-green-500/20 rounded-xl p-3">
-                                <div className="w-3 h-3 rounded-full bg-green-400" />
+                              <div className="flex items-center gap-3 bg-accent-soft border border-accent/30 rounded-xl p-3">
+                                <div className="w-3 h-3 rounded-full bg-accent" />
                                 <div className="flex-1 min-w-0">
-                                  <p className="text-sm font-medium text-green-300">{t('spaces.publicUrlStatusActive')}</p>
-                                  <p className="text-[10px] text-green-300/70 font-mono truncate">aregoland.eu/{slug}</p>
+                                  <p className="text-sm font-medium text-accent">{t('spaces.publicUrlStatusActive')}</p>
+                                  <p className="text-[10px] text-accent font-mono truncate">aregoland.eu/{slug}</p>
                                 </div>
                               </div>
                               <div className="flex gap-2">
@@ -9426,16 +9426,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           )}
                           {/* 1178b: Antrag abgelehnt — Status + Grund, neuer Antrag möglich */}
                           {urlRequest && status === "rejected" && (
-                            <div className="flex items-start gap-3 bg-red-500/10 border border-red-500/20 rounded-xl p-3">
-                              <div className="w-3 h-3 rounded-full bg-red-400 mt-1 shrink-0" />
+                            <div className="flex items-start gap-3 bg-danger-soft border border-danger/30 rounded-xl p-3">
+                              <div className="w-3 h-3 rounded-full bg-danger mt-1 shrink-0" />
                               <div className="flex-1 min-w-0">
-                                <p className="text-sm font-medium text-red-300">
+                                <p className="text-sm font-medium text-danger">
                                   {t('spaces.publicUrlStatusRejected', { defaultValue: 'Antrag abgelehnt' })}
                                 </p>
                                 {urlRequest.rejection_reason ? (
-                                  <p className="text-[11px] text-red-300/80 leading-relaxed mt-0.5">{urlRequest.rejection_reason}</p>
+                                  <p className="text-[11px] text-danger leading-relaxed mt-0.5">{urlRequest.rejection_reason}</p>
                                 ) : (
-                                  <p className="text-[10px] text-red-300/60 leading-relaxed mt-0.5">
+                                  <p className="text-[10px] text-danger leading-relaxed mt-0.5">
                                     {t('spaces.publicUrlStatusRejectedHint', { defaultValue: 'Du kannst einen neuen Antrag stellen.' })}
                                   </p>
                                 )}
@@ -9444,8 +9444,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           )}
 
                           {/* Erklärung */}
-                          <div className="bg-blue-500/10 border border-blue-500/20 rounded-xl p-3">
-                            <p className="text-xs text-blue-300/80 leading-relaxed">{t('spaces.publicUrlExplanation')}</p>
+                          <div className="bg-accent-soft border border-accent/30 rounded-xl p-3">
+                            <p className="text-xs text-accent leading-relaxed">{t('spaces.publicUrlExplanation')}</p>
                           </div>
 
                           {/* Antrag-Button-Bereich (kein laufender Antrag ODER vorheriger
@@ -9454,11 +9454,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           {(!urlRequest || status === "rejected") && (
                             <>
                               {!isPublic && (
-                                <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-3 space-y-2">
-                                  <p className="text-xs text-amber-300/90 leading-relaxed">{t('spaces.publicUrlNotPublicHint')}</p>
+                                <div className="bg-warning-soft border border-warning/30 rounded-xl p-3 space-y-2">
+                                  <p className="text-xs text-warning leading-relaxed">{t('spaces.publicUrlNotPublicHint')}</p>
                                   <button
                                     onClick={() => toggleSection("visibility")}
-                                    className="text-[11px] font-medium text-amber-300 hover:text-amber-200 underline"
+                                    className="text-[11px] font-medium text-warning hover:text-warning underline"
                                   >
                                     {t('spaces.publicUrlGoToVisibility')}
                                   </button>
@@ -9518,7 +9518,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       }
                     }}
                   >
-                    <p className="text-[11px] text-gray-400 leading-relaxed">
+                    <p className="text-[11px] text-fg-muted leading-relaxed">
                       {t('spaces.caldavFeedDesc')}
                     </p>
                     {!caldavToken && (
@@ -9537,16 +9537,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             onShowToast?.(t('spaces.caldavFeedError'), 'warning');
                           }
                         }}
-                        className="w-full py-2.5 rounded-xl bg-blue-500/10 border border-blue-500/30 text-blue-300 text-sm font-semibold hover:bg-blue-500/20 transition-colors disabled:opacity-50"
+                        className="w-full py-2.5 rounded-xl bg-accent-soft border border-accent/30 text-accent text-sm font-semibold hover:bg-accent-soft transition-colors disabled:opacity-50"
                       >
                         {caldavLoading ? '…' : t('spaces.caldavFeedEnable')}
                       </button>
                     )}
                     {caldavToken && (
                       <div className="space-y-2">
-                        <div className="bg-gray-800/60 border border-gray-700/50 rounded-xl p-3">
-                          <p className="text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1">{t('spaces.caldavFeedUrlLabel')}</p>
-                          <p className="text-[11px] font-mono text-blue-300 break-all leading-snug select-all">
+                        <div className="bg-surface border border-line rounded-xl p-3">
+                          <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1">{t('spaces.caldavFeedUrlLabel')}</p>
+                          <p className="text-[11px] font-mono text-accent break-all leading-snug select-all">
                             {buildCaldavFeedUrl(selectedSpace.id, caldavToken)}
                           </p>
                         </div>
@@ -9563,7 +9563,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 onShowToast?.(t('spaces.caldavFeedCopyError'), 'warning');
                               }
                             }}
-                            className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl bg-blue-500/10 border border-blue-500/30 text-blue-300 text-[12px] font-semibold hover:bg-blue-500/20 transition-colors"
+                            className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl bg-accent-soft border border-accent/30 text-accent text-[12px] font-semibold hover:bg-accent-soft transition-colors"
                           >
                             {caldavCopied ? <Check size={14}  aria-hidden="true" /> : <Copy size={14}  aria-hidden="true" />}
                             {caldavCopied ? t('spaces.caldavFeedCopiedShort') : t('spaces.caldavFeedCopyBtn')}
@@ -9584,7 +9584,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 onShowToast?.(t('spaces.caldavFeedError'), 'warning');
                               }
                             }}
-                            className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[12px] font-semibold hover:bg-amber-500/20 transition-colors disabled:opacity-50"
+                            className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl bg-warning-soft border border-warning/30 text-warning text-[12px] font-semibold hover:bg-warning-soft transition-colors disabled:opacity-50"
                           >
                             <RotateCcw size={14}  aria-hidden="true" />
                             {t('spaces.caldavFeedRegenerate')}
@@ -9606,15 +9606,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               onShowToast?.(t('spaces.caldavFeedError'), 'warning');
                             }
                           }}
-                          className="w-full py-2 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-[12px] font-semibold hover:bg-rose-500/20 transition-colors disabled:opacity-50"
+                          className="w-full py-2 rounded-xl bg-danger-soft border border-danger/30 text-icon-pink text-[12px] font-semibold hover:bg-danger-soft transition-colors disabled:opacity-50"
                         >
                           {t('spaces.caldavFeedDisable')}
                         </button>
                       </div>
                     )}
-                    <div className="bg-blue-500/5 border border-blue-500/20 rounded-xl p-3">
-                      <p className="text-[10px] font-bold text-blue-400 uppercase tracking-wider mb-1">{t('spaces.caldavFeedHowToTitle')}</p>
-                      <p className="text-[11px] text-blue-300/80 leading-relaxed whitespace-pre-line">
+                    <div className="bg-accent-soft border border-accent/30 rounded-xl p-3">
+                      <p className="text-[10px] font-bold text-accent uppercase tracking-wider mb-1">{t('spaces.caldavFeedHowToTitle')}</p>
+                      <p className="text-[11px] text-accent leading-relaxed whitespace-pre-line">
                         {t('spaces.caldavFeedHowToBody')}
                       </p>
                     </div>
@@ -9628,11 +9628,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           if (!settingsInviteOpen) handleOpenInvite();
                           else setSettingsInviteOpen(false);
                         }}
-                        className="w-full flex items-center gap-3 px-4 py-3.5 hover:bg-gray-800/50 transition-colors"
+                        className="w-full flex items-center gap-3 px-4 py-3.5 hover:bg-surface transition-colors"
                       >
-                        <div className="text-gray-400"><QrCode size={16}  aria-hidden="true" /></div>
-                        <span className="text-sm font-semibold text-white flex-1 text-start">QR-Code</span>
-                        <ChevronDown size={14} className={`transition-all ${settingsInviteOpen ? "rotate-180 text-blue-400" : "text-gray-600"}`}  aria-hidden="true" />
+                        <div className="text-fg-muted"><QrCode size={16}  aria-hidden="true" /></div>
+                        <span className="text-sm font-semibold text-fg flex-1 text-start">QR-Code</span>
+                        <ChevronDown size={14} className={`transition-all ${settingsInviteOpen ? "rotate-180 text-accent" : "text-fg-muted"}`}  aria-hidden="true" />
                       </button>
 
                       <AnimatePresence>
@@ -9647,11 +9647,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               {/* Rolle + Gültigkeit */}
                               <div className="flex gap-3">
                                 <div className="flex-1 space-y-1.5">
-                                  <label className="text-[10px] font-medium text-gray-500 px-1">{t('spaces.inviteAs')}</label>
+                                  <label className="text-[10px] font-medium text-fg-muted px-1">{t('spaces.inviteAs')}</label>
                                   <select
                                     value={inviteRole}
                                     onChange={e => { const r = e.target.value as SpaceRole; setInviteRole(r); regenerateInvite(r); }}
-                                    className="w-full bg-gray-800/50 border border-gray-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-blue-500 transition-all appearance-none cursor-pointer select-chevron"
+                                    className="w-full bg-surface border border-line rounded-xl px-3 py-2 text-xs text-fg focus:outline-none focus:border-accent transition-all appearance-none cursor-pointer select-chevron"
                                   >
                                     {INVITABLE_ROLES.map(({ role }) => (
                                       <option key={role} value={role}>{t(`spaces.role_${role}`)}</option>
@@ -9659,7 +9659,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   </select>
                                 </div>
                                 <div className="flex-1 space-y-1.5">
-                                  <label className="text-[10px] font-medium text-gray-500 px-1">{t('spaces.inviteTtl')}</label>
+                                  <label className="text-[10px] font-medium text-fg-muted px-1">{t('spaces.inviteTtl')}</label>
                                   <select
                                     value={inviteTtlId}
                                     onChange={e => {
@@ -9668,7 +9668,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                       setInviteTtlId(id);
                                       if (id !== "custom") regenerateInvite(undefined, id);
                                     }}
-                                    className="w-full bg-gray-800/50 border border-gray-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-blue-500 transition-all appearance-none cursor-pointer select-chevron"
+                                    className="w-full bg-surface border border-line rounded-xl px-3 py-2 text-xs text-fg focus:outline-none focus:border-accent transition-all appearance-none cursor-pointer select-chevron"
                                   >
                                     {INVITE_TTLS.map(ttl => {
                                       const disabled = ttl.id === "unlimited" && isHighRole(inviteRole);
@@ -9688,10 +9688,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   <input aria-label={t('spaces.customTtlAria')} type="number" min={1} max={customTtlUnit === "hours" ? 720 : 365}
                                     value={customTtlValue} onChange={e => setCustomTtlValue(e.target.value)}
                                     onBlur={() => regenerateInvite(undefined, "custom")}
-                                    className="w-20 bg-gray-800/50 border border-gray-700 rounded-xl px-2 py-2 text-xs text-white text-center focus:outline-none focus:border-blue-500 transition-all" />
+                                    className="w-20 bg-surface border border-line rounded-xl px-2 py-2 text-xs text-fg text-center focus:outline-none focus:border-accent transition-all" />
                                   <select value={customTtlUnit}
                                     onChange={e => { setCustomTtlUnit(e.target.value as "hours" | "days"); setTimeout(() => regenerateInvite(undefined, "custom"), 0); }}
-                                    className="bg-gray-800/50 border border-gray-700 rounded-xl px-2 py-2 text-xs text-white focus:outline-none focus:border-blue-500 transition-all appearance-none cursor-pointer select-chevron">
+                                    className="bg-surface border border-line rounded-xl px-2 py-2 text-xs text-fg focus:outline-none focus:border-accent transition-all appearance-none cursor-pointer select-chevron">
                                     <option value="hours">{t('spaces.ttlHours')}</option>
                                     <option value="days">{t('spaces.ttlDays')}</option>
                                   </select>
@@ -9699,7 +9699,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               )}
 
                               {isHighRole(inviteRole) && (
-                                <p className="text-[10px] text-yellow-400/70 px-1">{t('spaces.ttlMaxForRole')}</p>
+                                <p className="text-[10px] text-warning px-1">{t('spaces.ttlMaxForRole')}</p>
                               )}
 
                               {/* QR-Code — einheitliche Schablone (599i): QrCodeTile,
@@ -9709,7 +9709,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               {inviteEncoded && (
                                 <div className="flex flex-col items-center">
                                   <QrCodeTile value={stampAregoCode("space", inviteEncoded)} ariaLabel={t('spaces.qrInviteAria')} maxWidthClass="max-w-[220px]" />
-                                  <div className="mt-2 flex items-center gap-1.5 text-xs text-gray-400">
+                                  <div className="mt-2 flex items-center gap-1.5 text-xs text-fg-muted">
                                     <Clock size={12}  aria-hidden="true" />
                                     <span>{t('spaces.inviteValidFor', { time: getInviteTtlLabel() })}</span>
                                   </div>
@@ -9717,34 +9717,34 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               )}
 
                               {/* Kurzcode */}
-                              <div className="bg-gray-800/60 border border-gray-700 rounded-2xl p-3">
+                              <div className="bg-surface border border-line rounded-2xl p-3">
                                 <div className="flex items-center justify-between mb-2">
                                   <div className="flex items-center gap-1.5">
-                                    <Hash size={13} className="text-blue-400"  aria-hidden="true" />
-                                    <span className="text-xs font-semibold text-white">Kurzcode</span>
-                                    <span className="text-[10px] text-gray-500">— 1h gültig, einmalig</span>
+                                    <Hash size={13} className="text-accent"  aria-hidden="true" />
+                                    <span className="text-xs font-semibold text-fg">Kurzcode</span>
+                                    <span className="text-[10px] text-fg-muted">— 1h gültig, einmalig</span>
                                   </div>
                                 </div>
                                 {inviteCodeLoading ? (
                                   <div className="flex justify-center py-2">
-                                    <div className="w-5 h-5 border-2 border-blue-400 border-t-transparent rounded-full animate-spin" />
+                                    <div className="w-5 h-5 border-2 border-accent border-t-transparent rounded-full animate-spin" />
                                   </div>
                                 ) : inviteShortCode ? (
-                                  <div className="flex items-center justify-between bg-gray-900/60 rounded-xl px-4 py-2.5">
-                                    <span className="text-xl font-mono font-bold tracking-[0.3em] text-blue-300">{inviteShortCode}</span>
+                                  <div className="flex items-center justify-between bg-background rounded-xl px-4 py-2.5">
+                                    <span className="text-xl font-mono font-bold tracking-[0.3em] text-accent">{inviteShortCode}</span>
                                     <button
                                       onClick={async () => {
                                         await navigator.clipboard.writeText(inviteShortCode);
                                         setInviteCodeCopied(true);
                                         setTimeout(() => setInviteCodeCopied(false), 2000);
                                       }}
-                                      className="p-1.5 text-gray-500 hover:text-white hover:bg-gray-700 rounded-lg transition-all"
+                                      className="p-1.5 text-fg-muted hover:text-fg hover:bg-surface-2 rounded-lg transition-all"
                                     >
-                                      {inviteCodeCopied ? <Check size={14} className="text-green-400"  aria-hidden="true" /> : <Copy size={14}  aria-hidden="true" />}
+                                      {inviteCodeCopied ? <Check size={14} className="text-accent"  aria-hidden="true" /> : <Copy size={14}  aria-hidden="true" />}
                                     </button>
                                   </div>
                                 ) : (
-                                  <p className="text-[10px] text-gray-600 text-center">Server nicht erreichbar</p>
+                                  <p className="text-[10px] text-fg-muted text-center">Server nicht erreichbar</p>
                                 )}
                               </div>
 
@@ -9767,7 +9767,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 </Button>
                                 <Button
                                   onClick={() => { setInviteEncoded(""); setInviteShortCode(""); setSettingsInviteOpen(false); }}
-                                  className="bg-red-600/20 hover:bg-red-600/30 text-red-400 border border-red-500/30 focus-visible:ring-red-500 font-bold"
+                                  className="bg-danger-soft hover:bg-danger-soft text-danger border border-danger/30 focus-visible:ring-danger font-bold"
                                   aria-label={t('common.cancel')}
                                 >
                                   <X size={14}  aria-hidden="true" />
@@ -9786,42 +9786,42 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   {/* ━━ Gruppe 3: FSK ━━ */}
                   {myRole === "founder" && (
                     <div>
-                      <p className="text-[10px] font-bold text-gray-600 uppercase tracking-widest px-2 mb-2">{t('spaces.settingsGroupFsk')}</p>
-                      <div className="rounded-2xl overflow-hidden border border-gray-700/40 divide-y divide-gray-700/40">
+                      <p className="text-[10px] font-bold text-fg-muted uppercase tracking-widest px-2 mb-2">{t('spaces.settingsGroupFsk')}</p>
+                      <div className="rounded-2xl overflow-hidden border border-line divide-y divide-line">
                         <SettingsSection id="spaceFsk" icon={<Shield size={16} aria-hidden="true" />} title={t('spaces.protectionRequestTitle')} visible={myRole === "founder"} isOpen={settingsOpen["spaceFsk"] ?? false} onToggle={() => toggleSection("spaceFsk")}>
                           <div className="space-y-4">
                             {/* 1266: Aktueller Status aller Schutz-Schalter — kompakte Übersicht */}
-                            <div className="bg-gray-900/50 rounded-xl p-3 space-y-1.5">
+                            <div className="bg-background rounded-xl p-3 space-y-1.5">
                               <div className="flex items-center justify-between text-xs">
-                                <span className="text-gray-500">FSK-Stufe</span>
-                                <span className="font-medium text-white">FSK {selectedSpace.fsk}</span>
+                                <span className="text-fg-muted">FSK-Stufe</span>
+                                <span className="font-medium text-fg">FSK {selectedSpace.fsk}</span>
                               </div>
                               <div className="flex items-center justify-between text-xs">
-                                <span className="text-gray-500">FSK-Modul</span>
-                                <span className="font-medium text-white">{(selectedSpace.features?.fsk ?? true) ? '✓ an' : '✕ aus'}</span>
+                                <span className="text-fg-muted">FSK-Modul</span>
+                                <span className="font-medium text-fg">{(selectedSpace.features?.fsk ?? true) ? '✓ an' : '✕ aus'}</span>
                               </div>
                             </div>
 
                             {/* Erklaerung */}
-                            <div className="bg-orange-500/10 border border-orange-500/20 rounded-xl p-3">
-                              <p className="text-xs text-orange-300/80 leading-relaxed">{t('spaces.protectionExplanation')}</p>
+                            <div className="bg-warning-soft border border-warning/30 rounded-xl p-3">
+                              <p className="text-xs text-warning leading-relaxed">{t('spaces.protectionExplanation')}</p>
                             </div>
 
                             {/* Antrag-Formular */}
                             {!fskAntragSent && (
                               <div className="space-y-3">
-                                <p className="text-xs font-medium text-gray-400 uppercase tracking-wider">{t('spaces.protectionApplicationTitle')}</p>
+                                <p className="text-xs font-medium text-fg-muted uppercase tracking-wider">{t('spaces.protectionApplicationTitle')}</p>
 
                                 {/* Schalter-Picker */}
                                 <div className="space-y-1">
-                                  <label className="text-[11px] text-gray-500">{t('spaces.protectionFieldLabel')}</label>
+                                  <label className="text-[11px] text-fg-muted">{t('spaces.protectionFieldLabel')}</label>
                                   <div className="grid grid-cols-2 gap-2">
                                     {([
                                       { id: "fsk" as ProtectionField, label: t('spaces.protectionFieldFsk') },
                                       { id: "featureFsk" as ProtectionField, label: t('spaces.protectionFieldFeatureFsk') },
                                     ]).map(opt => (
                                       <button key={opt.id} onClick={() => setProtectionField(opt.id)}
-                                        className={`py-2 px-3 rounded-xl text-[11px] font-medium transition-all text-start ${protectionField === opt.id ? 'bg-blue-500/20 text-blue-300 ring-2 ring-blue-500' : 'bg-gray-800 text-gray-400 hover:bg-gray-700'}`}>
+                                        className={`py-2 px-3 rounded-xl text-[11px] font-medium transition-all text-start ${protectionField === opt.id ? 'bg-accent-soft text-accent ring-2 ring-accent' : 'bg-surface text-fg-muted hover:bg-surface-2'}`}>
                                         {opt.label}
                                       </button>
                                     ))}
@@ -9830,16 +9830,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
                                 {/* Zielwert je nach Schalter */}
                                 <div className="space-y-1">
-                                  <label className="text-[11px] text-gray-500">{t('spaces.protectionTargetLabel')}</label>
+                                  <label className="text-[11px] text-fg-muted">{t('spaces.protectionTargetLabel')}</label>
                                   {protectionField === "fsk" && (
                                     <div role="radiogroup" aria-label={t('spaces.protectionTargetLabel')} className="grid grid-cols-3 gap-2">
                                       {([6, 12, 16] as const).map(level => {
                                         const active = fskAntragStufe === level;
                                         const activeClass = level === 6
-                                          ? 'bg-green-500/20 text-green-400 ring-2 ring-green-500'
+                                          ? 'bg-accent-soft text-accent ring-2 ring-accent'
                                           : level === 12
-                                            ? 'bg-yellow-500/20 text-yellow-400 ring-2 ring-yellow-500'
-                                            : 'bg-orange-500/20 text-orange-400 ring-2 ring-orange-500';
+                                            ? 'bg-warning-soft text-warning ring-2 ring-warning'
+                                            : 'bg-warning-soft text-warning ring-2 ring-warning';
                                         return (
                                           <button
                                             key={level}
@@ -9847,7 +9847,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                             role="radio"
                                             aria-checked={active}
                                             onClick={() => setFskAntragStufe(level)}
-                                            className={`inline-flex items-center justify-center min-h-[44px] px-3 rounded-xl text-sm font-bold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${active ? activeClass : 'bg-gray-800 text-gray-400 hover:bg-gray-700'}`}
+                                            className={`inline-flex items-center justify-center min-h-[44px] px-3 rounded-xl text-sm font-bold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${active ? activeClass : 'bg-surface text-fg-muted hover:bg-surface-2'}`}
                                           >
                                             FSK {level}
                                           </button>
@@ -9856,29 +9856,29 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     </div>
                                   )}
                                   {protectionField === "featureFsk" && (
-                                    <div className="bg-gray-800 rounded-xl px-3 py-2 text-xs text-gray-300">{t('spaces.protectionTargetFeatureOff')}</div>
+                                    <div className="bg-surface rounded-xl px-3 py-2 text-xs text-fg-muted">{t('spaces.protectionTargetFeatureOff')}</div>
                                   )}
                                 </div>
 
                                 {/* Institutions-Felder */}
                                 <div className="space-y-1">
-                                  <label className="text-[11px] text-gray-500">{t('spaces.fskInstitution')}</label>
-                                  <input aria-label={t('spaces.fskInstitution')} type="text" value={fskAntragInstitution} onChange={e => setFskAntragInstitution(e.target.value)} placeholder={t('spaces.fskInstitutionPlaceholder')} className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all" />
+                                  <label className="text-[11px] text-fg-muted">{t('spaces.fskInstitution')}</label>
+                                  <input aria-label={t('spaces.fskInstitution')} type="text" value={fskAntragInstitution} onChange={e => setFskAntragInstitution(e.target.value)} placeholder={t('spaces.fskInstitutionPlaceholder')} className="w-full bg-background border border-line rounded-xl px-3 py-2 text-sm text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent transition-all" />
                                 </div>
 
                                 <div className="space-y-1">
-                                  <label className="text-[11px] text-gray-500">{t('spaces.fskWebsite')}</label>
-                                  <input aria-label={t('spaces.fskWebsite')} type="url" value={fskAntragWebsite} onChange={e => setFskAntragWebsite(e.target.value)} placeholder="https://..." className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all" />
+                                  <label className="text-[11px] text-fg-muted">{t('spaces.fskWebsite')}</label>
+                                  <input aria-label={t('spaces.fskWebsite')} type="url" value={fskAntragWebsite} onChange={e => setFskAntragWebsite(e.target.value)} placeholder="https://..." className="w-full bg-background border border-line rounded-xl px-3 py-2 text-sm text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent transition-all" />
                                 </div>
 
                                 <div className="space-y-1">
-                                  <label className="text-[11px] text-gray-500">{t('spaces.fskEmail')}</label>
-                                  <input aria-label={t('spaces.fskEmail')} type="email" value={fskAntragEmail} onChange={e => setFskAntragEmail(e.target.value)} placeholder="kontakt@institution.de" className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all" />
+                                  <label className="text-[11px] text-fg-muted">{t('spaces.fskEmail')}</label>
+                                  <input aria-label={t('spaces.fskEmail')} type="email" value={fskAntragEmail} onChange={e => setFskAntragEmail(e.target.value)} placeholder="kontakt@institution.de" className="w-full bg-background border border-line rounded-xl px-3 py-2 text-sm text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent transition-all" />
                                 </div>
 
                                 <div className="space-y-1">
-                                  <label className="text-[11px] text-gray-500">{t('spaces.protectionJustification')}</label>
-                                  <textarea aria-label={t('spaces.protectionJustification')} value={protectionJustification} onChange={e => setProtectionJustification(e.target.value)} placeholder={t('spaces.protectionJustificationPlaceholder')} rows={3} className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 transition-all resize-none" />
+                                  <label className="text-[11px] text-fg-muted">{t('spaces.protectionJustification')}</label>
+                                  <textarea aria-label={t('spaces.protectionJustification')} value={protectionJustification} onChange={e => setProtectionJustification(e.target.value)} placeholder={t('spaces.protectionJustificationPlaceholder')} rows={3} className="w-full bg-background border border-line rounded-xl px-3 py-2 text-sm text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent transition-all resize-none" />
                                 </div>
 
                                 <Button
@@ -9932,17 +9932,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             )}
 
                             {fskAntragSent && (
-                              <div className="bg-green-500/10 border border-green-500/20 rounded-xl p-3 flex gap-2">
-                                <Check size={16} className="text-green-400 shrink-0 mt-0.5"  aria-hidden="true" />
-                                <p className="text-xs text-green-300/80">{t('spaces.fskApplicationSent')}</p>
+                              <div className="bg-accent-soft border border-accent/30 rounded-xl p-3 flex gap-2">
+                                <Check size={16} className="text-accent shrink-0 mt-0.5"  aria-hidden="true" />
+                                <p className="text-xs text-accent">{t('spaces.fskApplicationSent')}</p>
                               </div>
                             )}
 
                             {/* 366ad: Kein Selbst-Freischalten mehr (Code/Token raus).
                                 Nach geprüftem Antrag setzt die Kommandozentrale die
                                 Altersfreigabe zentral — der Gründer muss nichts eingeben. */}
-                            <div className="space-y-2 pt-2 border-t border-gray-700/50">
-                              <p className="text-[11px] text-gray-500">{t('spaces.fskManualHint')}</p>
+                            <div className="space-y-2 pt-2 border-t border-line">
+                              <p className="text-[11px] text-fg-muted">{t('spaces.fskManualHint')}</p>
                             </div>
                           </div>
                         </SettingsSection>
@@ -9955,8 +9955,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       Gruppe nur für diese Rollen rendern. */}
                   {(myRole === "founder" || myRole === "admin") && (
                   <div>
-                    <p className="text-[10px] font-bold text-gray-600 uppercase tracking-widest px-2 mb-2">{t('spaces.settingsGroupManagement')}</p>
-                    <div className="rounded-2xl overflow-hidden border border-gray-700/40 divide-y divide-gray-700/40">
+                    <p className="text-[10px] font-bold text-fg-muted uppercase tracking-widest px-2 mb-2">{t('spaces.settingsGroupManagement')}</p>
+                    <div className="rounded-2xl overflow-hidden border border-line divide-y divide-line">
                   {/* Mitglieder-Verwaltung lebt seit 1159a im Mitglieder-Tab (Manager-Pattern). */}
 
                   {/* ── Knoten (1217c, Card 6.73 Sub c) ── */}
@@ -9979,19 +9979,19 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           );
                       const roomNameById = new Map((selectedSpace.rooms ?? []).map(r => [r.id, r.name]));
                       return (
-                        <div className="bg-gray-800/50 rounded-xl border border-gray-700/50 p-4 space-y-3">
-                          <p className="text-xs text-gray-400 leading-relaxed">{t('spaces.nodesDesc')}</p>
+                        <div className="bg-surface rounded-xl border border-line p-4 space-y-3">
+                          <p className="text-xs text-fg-muted leading-relaxed">{t('spaces.nodesDesc')}</p>
 
                           <div className="flex gap-2">
                             <div className="flex-1 relative">
-                              <Search size={14} className="absolute start-3 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none" aria-hidden="true" />
+                              <Search size={14} className="absolute start-3 top-1/2 -translate-y-1/2 text-fg-muted pointer-events-none" aria-hidden="true" />
                               <input
                                 type="text"
                                 value={nodesFilter}
                                 onChange={e => setNodesFilter(e.target.value)}
                                 placeholder={t('spaces.nodesSearchPlaceholder')}
                                 aria-label={t('spaces.nodesSearchAria')}
-                                className="w-full bg-gray-900/50 border border-gray-700 rounded-xl ps-9 pe-3 py-2.5 text-sm text-white placeholder-gray-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus:border-blue-500 transition-all min-h-11"
+                                className="w-full bg-background border border-line rounded-xl ps-9 pe-3 py-2.5 text-sm text-fg placeholder:text-fg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus:border-accent transition-all min-h-11"
                               />
                             </div>
                             <Button
@@ -10011,9 +10011,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           </div>
 
                           {nodesLoading && spaceNodes.length === 0 ? (
-                            <p className="text-xs text-gray-500 italic">{t('spaces.nodesLoading')}</p>
+                            <p className="text-xs text-fg-muted italic">{t('spaces.nodesLoading')}</p>
                           ) : filtered.length === 0 ? (
-                            <p className="text-xs text-gray-500 italic">
+                            <p className="text-xs text-fg-muted italic">
                               {nodesFilter.trim() ? t('spaces.nodesNoMatch') : t('spaces.nodesEmpty')}
                             </p>
                           ) : (
@@ -10029,25 +10029,25 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 return (
                                   <li
                                     key={node.id}
-                                    className="bg-gray-900/50 rounded-xl border border-gray-700 p-3 flex items-start gap-3"
+                                    className="bg-background rounded-xl border border-line p-3 flex items-start gap-3"
                                   >
                                     <span
                                       role="img"
                                       aria-label={online ? t('spaces.nodesStatusOnline') : t('spaces.nodesStatusOffline')}
-                                      className={`mt-1.5 block w-2.5 h-2.5 rounded-full shrink-0 ${online ? 'bg-green-400' : 'bg-gray-600'}`}
+                                      className={`mt-1.5 block w-2.5 h-2.5 rounded-full shrink-0 ${online ? 'bg-accent' : 'bg-surface-2'}`}
                                     />
                                     <div className="flex-1 min-w-0 space-y-0.5">
-                                      <p className="text-sm font-medium text-white truncate">{labelText}</p>
-                                      <p className="text-[10px] text-gray-500 truncate font-mono">{node.id}</p>
-                                      <p className="text-[11px] text-gray-400 truncate">
-                                        <span className="text-gray-500">{t('spaces.nodesScopeLabel')}:</span> {scope}
+                                      <p className="text-sm font-medium text-fg truncate">{labelText}</p>
+                                      <p className="text-[10px] text-fg-muted truncate font-mono">{node.id}</p>
+                                      <p className="text-[11px] text-fg-muted truncate">
+                                        <span className="text-fg-muted">{t('spaces.nodesScopeLabel')}:</span> {scope}
                                       </p>
                                     </div>
                                     <button
                                       type="button"
                                       onClick={() => setRevokeNodeId(node.id)}
                                       aria-label={t('spaces.nodesRevokeAria', { label: labelText })}
-                                      className="shrink-0 w-11 h-11 flex items-center justify-center rounded-xl bg-gray-800 text-red-400 hover:bg-red-500/20 hover:text-red-300 focus-visible:ring-2 focus-visible:ring-red-500 transition-colors"
+                                      className="shrink-0 w-11 h-11 flex items-center justify-center rounded-xl bg-surface text-danger hover:bg-danger-soft hover:text-danger focus-visible:ring-2 focus-visible:ring-danger transition-colors"
                                     >
                                       <Trash2 size={16} aria-hidden="true" />
                                     </button>
@@ -10057,7 +10057,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             </ul>
                           )}
 
-                          <p className="text-[10px] text-gray-500 leading-relaxed">{t('spaces.nodesPairingHint')}</p>
+                          <p className="text-[10px] text-fg-muted leading-relaxed">{t('spaces.nodesPairingHint')}</p>
                         </div>
                       );
                     })()}
@@ -10083,18 +10083,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     const deleteDays = spaceDeleteDaysRemaining(payState);
                     return (
                       <div>
-                        <p className="text-[10px] font-bold text-gray-600 uppercase tracking-widest px-2 mb-2">{t('spaces.settingsGroupRoomSub')}</p>
-                        <div className="rounded-2xl overflow-hidden border border-gray-700/40">
+                        <p className="text-[10px] font-bold text-fg-muted uppercase tracking-widest px-2 mb-2">{t('spaces.settingsGroupRoomSub')}</p>
+                        <div className="rounded-2xl overflow-hidden border border-line">
                           <SettingsSection id="roomsub" icon={<Euro size={16} aria-hidden="true" />} title={t('spaces.roomSubTitle')} visible={true} isOpen={settingsOpen["roomsub"] ?? false} onToggle={() => toggleSection("roomsub")}>
                             <div className="space-y-3">
                               {/* Status-Block */}
-                              <div className="bg-gray-800/50 rounded-xl border border-gray-700/50 p-3 space-y-2">
+                              <div className="bg-surface rounded-xl border border-line p-3 space-y-2">
                                 {status === "trial" && (
                                   <div className="flex items-center gap-3">
-                                    <div className="w-2.5 h-2.5 rounded-full bg-blue-400" />
+                                    <div className="w-2.5 h-2.5 rounded-full bg-accent" />
                                     <div>
-                                      <p className="text-sm font-medium text-blue-400">{t('spaces.roomSubStatusTrial')}</p>
-                                      <p className="text-xs text-gray-400">
+                                      <p className="text-sm font-medium text-accent">{t('spaces.roomSubStatusTrial')}</p>
+                                      <p className="text-xs text-fg-muted">
                                         {payState.paidUntil
                                           ? t('spaces.roomSubTrialRemaining', { days: daysUntilIso(payState.paidUntil), date: formatPayDateDE(payState.paidUntil) })
                                           : t('spaces.roomSubTrialActive')}
@@ -10104,10 +10104,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 )}
                                 {status === "active" && (
                                   <div className="flex items-center gap-3">
-                                    <div className="w-2.5 h-2.5 rounded-full bg-green-400" />
+                                    <div className="w-2.5 h-2.5 rounded-full bg-accent" />
                                     <div>
-                                      <p className="text-sm font-medium text-green-400">{t('spaces.roomSubStatusActive')}</p>
-                                      <p className="text-xs text-gray-400">
+                                      <p className="text-sm font-medium text-accent">{t('spaces.roomSubStatusActive')}</p>
+                                      <p className="text-xs text-fg-muted">
                                         {payState.paidUntil
                                           ? t('spaces.roomSubPaidUntil', { date: formatPayDateDE(payState.paidUntil) })
                                           : t('spaces.roomSubStatusActive')}
@@ -10117,29 +10117,29 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 )}
                                 {status === "grace" && (
                                   <div className="flex items-center gap-3">
-                                    <div className="w-2.5 h-2.5 rounded-full bg-amber-400" />
+                                    <div className="w-2.5 h-2.5 rounded-full bg-warning" />
                                     <div>
-                                      <p className="text-sm font-medium text-amber-400">{t('spaces.roomSubStatusGrace')}</p>
-                                      <p className="text-xs text-amber-200/80">{t('spaces.roomSubGraceWarn', { days: graceDays })}</p>
+                                      <p className="text-sm font-medium text-warning">{t('spaces.roomSubStatusGrace')}</p>
+                                      <p className="text-xs text-warning">{t('spaces.roomSubGraceWarn', { days: graceDays })}</p>
                                     </div>
                                   </div>
                                 )}
                                 {(status === "suspended" || status === "deleted_pending") && (
                                   <div className="flex items-center gap-3">
-                                    <div className="w-2.5 h-2.5 rounded-full bg-red-400" />
+                                    <div className="w-2.5 h-2.5 rounded-full bg-danger" />
                                     <div>
-                                      <p className="text-sm font-medium text-red-400">{t('spaces.roomSubStatusSuspended')}</p>
-                                      <p className="text-xs text-red-200/80">{t('spaces.roomSubSuspendedWarn', { days: deleteDays })}</p>
+                                      <p className="text-sm font-medium text-danger">{t('spaces.roomSubStatusSuspended')}</p>
+                                      <p className="text-xs text-danger">{t('spaces.roomSubSuspendedWarn', { days: deleteDays })}</p>
                                     </div>
                                   </div>
                                 )}
                               </div>
 
                               {/* Auto-Renew-Regler */}
-                              <div className="flex items-center justify-between bg-gray-800/50 rounded-xl border border-gray-700/50 p-3">
+                              <div className="flex items-center justify-between bg-surface rounded-xl border border-line p-3">
                                 <div>
                                   <p className="text-sm font-medium">{t('spaces.roomSubAutoRenew')}</p>
-                                  <p className="text-[10px] text-gray-500">{t('spaces.roomSubAutoRenewDesc')}</p>
+                                  <p className="text-[10px] text-fg-muted">{t('spaces.roomSubAutoRenewDesc')}</p>
                                 </div>
                                 <Toggle
                                   checked={!!payState.autoRenew}
@@ -10201,12 +10201,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   aber als "Bald verfügbar" deaktiviert (Eingabe
                                   und Knopf inaktiv), bis die Einlöse-Funktion
                                   gebaut ist. Kein toter Knopf mehr. */}
-                              <div className="bg-gray-800/50 rounded-xl border border-gray-700/50 p-3 space-y-2">
+                              <div className="bg-surface rounded-xl border border-line p-3 space-y-2">
                                 <div className="flex items-center justify-between gap-2">
-                                  <p className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">{t('spaces.roomSubVoucher')}</p>
-                                  <span className="px-2 py-0.5 rounded-full bg-gray-800 border border-gray-700/50 text-[10px] font-medium text-gray-400">{t('spaces.comingSoon')}</span>
+                                  <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider">{t('spaces.roomSubVoucher')}</p>
+                                  <span className="px-2 py-0.5 rounded-full bg-surface border border-line text-[10px] font-medium text-fg-muted">{t('spaces.comingSoon')}</span>
                                 </div>
-                                <p className="text-[10px] text-gray-500">{t('spaces.roomSubVoucherDesc')}</p>
+                                <p className="text-[10px] text-fg-muted">{t('spaces.roomSubVoucherDesc')}</p>
                                 <div className="flex gap-2">
                                   <input
                                     type="text"
@@ -10215,7 +10215,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     placeholder={t('spaces.roomSubVoucherPlaceholder')}
                                     disabled
                                     aria-label={t('spaces.roomSubVoucher')}
-                                    className="flex-1 bg-gray-900 border border-gray-700 rounded-lg px-3 py-1.5 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-amber-500 font-mono tracking-wider disabled:opacity-50 disabled:cursor-not-allowed"
+                                    className="flex-1 bg-background border border-line rounded-lg px-3 py-1.5 text-xs text-fg placeholder:text-fg-muted focus:outline-none focus:border-warning font-mono tracking-wider disabled:opacity-50 disabled:cursor-not-allowed"
                                   />
                                   <Button
                                     variant="warn"
@@ -10241,8 +10241,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       (Löschen seit 221b Befund 1) — Gruppe nur für Gründer. */}
                   {myRole === "founder" && (
                   <div>
-                    <p className="text-[10px] font-bold text-gray-600 uppercase tracking-widest px-2 mb-2">{t('spaces.settingsGroupSecurity')}</p>
-                    <div className="rounded-2xl overflow-hidden border border-gray-700/40 divide-y divide-gray-700/40">
+                    <p className="text-[10px] font-bold text-fg-muted uppercase tracking-widest px-2 mb-2">{t('spaces.settingsGroupSecurity')}</p>
+                    <div className="rounded-2xl overflow-hidden border border-line divide-y divide-line">
                   {/* Aufgabe 1173a: Erbfolge-Section (nur Gründer). Pflegt
                       sortierte Admin-Liste + Inaktivitäts-Tage. */}
                   <div>
@@ -10276,24 +10276,24 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         updateSpace({ ...selectedSpace, inactivitySuccessionDays: clamped });
                       };
                       return (
-                        <div className="bg-gray-800/50 rounded-xl border border-yellow-900/30 p-4 space-y-3">
-                          <p className="text-xs text-gray-400 leading-relaxed">{t('spaces.heirsDesc')}</p>
+                        <div className="bg-surface rounded-xl border border-warning/30 p-4 space-y-3">
+                          <p className="text-xs text-fg-muted leading-relaxed">{t('spaces.heirsDesc')}</p>
                           {effective.length === 0 ? (
-                            <p className="text-xs text-gray-500 italic">{t('spaces.heirsEmpty')}</p>
+                            <p className="text-xs text-fg-muted italic">{t('spaces.heirsEmpty')}</p>
                           ) : (
                             <ol className="space-y-2">
                               {effective.map((aid, idx) => {
                                 const m = selectedSpace.members.find(mm => mm.deviceId === aid);
                                 const name = m ? memberDisplayName(m) : aid;
                                 return (
-                                  <li key={aid} className="flex items-center gap-2 bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2">
-                                    <span className="text-xs font-bold text-yellow-400 w-5 text-center">{idx + 1}</span>
-                                    <span className="flex-1 text-sm text-white truncate">{name}</span>
+                                  <li key={aid} className="flex items-center gap-2 bg-background border border-line rounded-xl px-3 py-2">
+                                    <span className="text-xs font-bold text-warning w-5 text-center">{idx + 1}</span>
+                                    <span className="flex-1 text-sm text-fg truncate">{name}</span>
                                     <button
                                       onClick={() => moveUp(idx)}
                                       disabled={idx === 0}
                                       aria-label={t('spaces.heirsMoveUp')}
-                                      className="w-7 h-7 flex items-center justify-center rounded-lg bg-gray-800 text-gray-300 hover:bg-gray-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                                      className="w-7 h-7 flex items-center justify-center rounded-lg bg-surface text-fg-muted hover:bg-surface-2 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
                                     >
                                       <ChevronUp size={14} aria-hidden="true" />
                                     </button>
@@ -10301,7 +10301,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                       onClick={() => moveDown(idx)}
                                       disabled={idx >= effective.length - 1}
                                       aria-label={t('spaces.heirsMoveDown')}
-                                      className="w-7 h-7 flex items-center justify-center rounded-lg bg-gray-800 text-gray-300 hover:bg-gray-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                                      className="w-7 h-7 flex items-center justify-center rounded-lg bg-surface text-fg-muted hover:bg-surface-2 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
                                     >
                                       <ChevronDown size={14} aria-hidden="true" />
                                     </button>
@@ -10310,17 +10310,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               })}
                             </ol>
                           )}
-                          <div className="pt-2 border-t border-gray-700/50 space-y-2">
-                            <label className="block text-xs text-gray-400">{t('spaces.heirsDaysLabel')}</label>
+                          <div className="pt-2 border-t border-line space-y-2">
+                            <label className="block text-xs text-fg-muted">{t('spaces.heirsDaysLabel')}</label>
                             <input aria-label={t('spaces.heirsDaysLabel')}
                               type="number"
                               min={1}
                               max={3650}
                               value={days}
                               onChange={e => setDays(parseInt(e.target.value, 10) || DEFAULT_INACTIVITY_SUCCESSION_DAYS)}
-                              className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-yellow-500"
+                              className="w-full bg-background border border-line rounded-xl px-3 py-2 text-sm text-fg focus:outline-none focus:border-warning"
                             />
-                            <p className="text-[11px] text-gray-500 leading-relaxed">{t('spaces.heirsDaysHint', { days })}</p>
+                            <p className="text-[11px] text-fg-muted leading-relaxed">{t('spaces.heirsDaysHint', { days })}</p>
                           </div>
                         </div>
                       );
@@ -10330,12 +10330,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
                   <div>
                   <SettingsSection id="transfer" icon={<Crown size={16} aria-hidden="true" />} title={t('spaces.transferFounder')} visible={myRole === "founder"} isOpen={settingsOpen["transfer"] ?? false} onToggle={() => toggleSection("transfer")}>
-                    <div className="bg-gray-800/50 rounded-xl border border-yellow-900/30 p-4 space-y-3">
-                        <p className="text-xs text-gray-400 leading-relaxed">{t('spaces.transferFounderDesc')}</p>
+                    <div className="bg-surface rounded-xl border border-warning/30 p-4 space-y-3">
+                        <p className="text-xs text-fg-muted leading-relaxed">{t('spaces.transferFounderDesc')}</p>
                         <select
                           value={transferToMember ?? ""}
                           onChange={e => setTransferToMember(e.target.value || null)}
-                          className="w-full bg-gray-900/50 border border-gray-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-yellow-500 transition-all appearance-none cursor-pointer select-chevron-lg"
+                          className="w-full bg-background border border-line rounded-xl px-3 py-2.5 text-sm text-fg focus:outline-none focus:border-warning transition-all appearance-none cursor-pointer select-chevron-lg"
                         >
                           <option value="">{t('spaces.selectMember')}</option>
                           {selectedSpace.members.filter(m => m.role === "admin").map(m => (
@@ -10345,7 +10345,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         {transferToMember && (
                           <button
                             onClick={() => { if (confirm(t('spaces.transferFounderConfirm'))) handleTransferFounder(transferToMember); }}
-                            className="w-full bg-yellow-600 hover:bg-yellow-500 text-white font-semibold py-2.5 rounded-xl transition-all text-sm"
+                            className="w-full bg-warning hover:bg-warning/90 text-warning-fg font-semibold py-2.5 rounded-xl transition-all text-sm"
                           >
                             {t('spaces.transferFounderButton')}
                           </button>
@@ -10364,7 +10364,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     {deleteStep === 0 && (
                       <button
                         onClick={() => setDeleteStep(1)}
-                        className="w-full flex items-center justify-center gap-2 p-3 text-red-400 font-medium hover:bg-red-500/10 rounded-xl transition-colors border border-red-900/40"
+                        className="w-full flex items-center justify-center gap-2 p-3 text-danger font-medium hover:bg-danger-soft rounded-xl transition-colors border border-danger/30"
                       >
                         <Trash2 size={18}  aria-hidden="true" />
                         {t('spaces.deleteSpace')}
@@ -10373,20 +10373,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
                     {/* Schritt 1: Bestätigung */}
                     {deleteStep === 1 && (
-                      <div className="bg-red-500/10 border border-red-500/30 rounded-xl p-4 space-y-3">
-                        <p className="text-sm font-bold text-red-400">{t('spaces.deleteConfirmTitle')}</p>
-                        <p className="text-xs text-gray-400 leading-relaxed">{t('spaces.deleteConfirmDesc')}</p>
+                      <div className="bg-danger-soft border border-danger/30 rounded-xl p-4 space-y-3">
+                        <p className="text-sm font-bold text-danger">{t('spaces.deleteConfirmTitle')}</p>
+                        <p className="text-xs text-fg-muted leading-relaxed">{t('spaces.deleteConfirmDesc')}</p>
                         <div className="flex gap-2">
                           <Button variant="danger" size="sm" onClick={() => setDeleteStep(2)} className="flex-1 text-xs font-medium">{t('spaces.deleteYes')}</Button>
-                          <Button variant="secondary" size="sm" onClick={() => setDeleteStep(0)} className="flex-1 text-gray-400 text-xs font-medium">{t('common.cancel')}</Button>
+                          <Button variant="secondary" size="sm" onClick={() => setDeleteStep(0)} className="flex-1 text-fg-muted text-xs font-medium">{t('common.cancel')}</Button>
                         </div>
                       </div>
                     )}
 
                     {/* Schritt 2: Übertragen? */}
                     {deleteStep === 2 && (
-                      <div className="bg-yellow-500/10 border border-yellow-500/30 rounded-xl p-4 space-y-3">
-                        <p className="text-sm font-bold text-yellow-300">{t('spaces.deleteTransferTitle')}</p>
+                      <div className="bg-warning-soft border border-warning/30 rounded-xl p-4 space-y-3">
+                        <p className="text-sm font-bold text-warning">{t('spaces.deleteTransferTitle')}</p>
                         <div className="flex gap-2">
                           <Button size="sm" onClick={() => {
                             setDeleteStep(0);
@@ -10394,19 +10394,19 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             if (myRole === "founder") {
                               setTransferToMember(null);
                             }
-                          }} className="flex-1 bg-yellow-600 hover:bg-yellow-500 focus-visible:ring-yellow-500 text-xs font-medium">{t('spaces.deleteTransferYes')}</Button>
-                          <Button variant="secondary" size="sm" onClick={() => setDeleteStep(3)} className="flex-1 text-gray-400 text-xs font-medium">{t('spaces.deleteTransferNo')}</Button>
+                          }} className="flex-1 bg-warning hover:bg-warning/90 focus-visible:ring-warning text-xs font-medium">{t('spaces.deleteTransferYes')}</Button>
+                          <Button variant="secondary" size="sm" onClick={() => setDeleteStep(3)} className="flex-1 text-fg-muted text-xs font-medium">{t('spaces.deleteTransferNo')}</Button>
                         </div>
                       </div>
                     )}
 
                     {/* Schritt 3: Endgültig */}
                     {deleteStep === 3 && (
-                      <div className="bg-red-500/10 border border-red-500/30 rounded-xl p-4 space-y-3">
-                        <p className="text-sm font-bold text-red-400">{t('spaces.deleteFinalTitle')}</p>
+                      <div className="bg-danger-soft border border-danger/30 rounded-xl p-4 space-y-3">
+                        <p className="text-sm font-bold text-danger">{t('spaces.deleteFinalTitle')}</p>
                         <div className="flex gap-2">
                           <Button variant="danger" size="sm" onClick={() => { handleDeleteSpace(selectedSpace.id); setDeleteStep(0); }} className="flex-1 text-xs font-medium">{t('spaces.deleteFinalConfirm')}</Button>
-                          <Button variant="secondary" size="sm" onClick={() => setDeleteStep(0)} className="flex-1 text-gray-400 text-xs font-medium">{t('common.cancel')}</Button>
+                          <Button variant="secondary" size="sm" onClick={() => setDeleteStep(0)} className="flex-1 text-fg-muted text-xs font-medium">{t('common.cancel')}</Button>
                         </div>
                       </div>
                     )}
