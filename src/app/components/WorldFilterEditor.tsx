@@ -95,15 +95,15 @@ export default function WorldFilterEditor({
         ariaLabel={t("world.filterEditorTitle")}
       >
         <div className="flex flex-col max-h-[90vh]">
-          <header className="flex items-center justify-between p-4 border-b border-gray-700 shrink-0">
-            <DialogTitle className="text-lg font-bold text-white">
+          <header className="flex items-center justify-between p-4 border-b border-line shrink-0">
+            <DialogTitle className="text-lg font-bold text-fg">
               {isNew ? t("world.filterEditorNew") : t("world.filterEditorEdit")}
             </DialogTitle>
             <button
               type="button"
               onClick={onClose}
               aria-label={t("common.close")}
-              className="w-11 h-11 rounded-full flex items-center justify-center text-gray-400 hover:bg-gray-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              className="w-11 h-11 rounded-full flex items-center justify-center text-fg-muted hover:bg-surface hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               <X size={20} aria-hidden="true" />
             </button>
@@ -117,7 +117,7 @@ export default function WorldFilterEditor({
                 value={draft.name}
                 onChange={(e) => update("name", e.target.value)}
                 placeholder={t("world.fieldNamePlaceholder")}
-                className="w-full bg-gray-800 border border-gray-700 rounded-xl p-3 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                className="w-full bg-surface border border-line rounded-xl p-3 text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent"
               />
             </Section>
 
@@ -133,10 +133,10 @@ export default function WorldFilterEditor({
                       onClick={() => update("icon", key)}
                       aria-label={t("world.fieldIconChoose", { name: key })}
                       aria-pressed={active}
-                      className={`w-11 h-11 rounded-xl flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                      className={`w-11 h-11 rounded-xl flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                         active
-                          ? "bg-blue-600 text-white"
-                          : "bg-gray-800 text-gray-300 hover:bg-gray-700"
+                          ? "bg-accent text-accent-fg"
+                          : "bg-surface text-fg-muted hover:bg-surface-2"
                       }`}
                     >
                       <Icon size={20} aria-hidden="true" />
@@ -158,7 +158,7 @@ export default function WorldFilterEditor({
                       onClick={() => update("gradient", g)}
                       aria-label={t("world.fieldGradientChoose")}
                       aria-pressed={active}
-                      className={`h-11 rounded-xl bg-gradient-to-br ${g} relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                      className={`h-11 rounded-xl bg-gradient-to-br ${g} relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                         active ? "ring-2 ring-white" : ""
                       }`}
                     />
@@ -170,10 +170,10 @@ export default function WorldFilterEditor({
             {/* Quelle */}
             <Section title={t("world.fieldSource")}>
               <SettingsCard padding="sm">
-                <div className="px-2 py-1 text-sm text-white">
+                <div className="px-2 py-1 text-sm text-fg">
                   {t("world.sourceArdZdf")}
                 </div>
-                <div className="px-2 pb-1 text-xs text-gray-400">
+                <div className="px-2 pb-1 text-xs text-fg-muted">
                   {t("world.fieldSourceHint")}
                 </div>
               </SettingsCard>
@@ -186,7 +186,7 @@ export default function WorldFilterEditor({
                   const groupBroadcasters = broadcasters.filter((b) => b.group === group);
                   return (
                     <div key={group}>
-                      <div className="text-xs font-semibold uppercase tracking-wider text-gray-500 mb-2">
+                      <div className="text-xs font-semibold uppercase tracking-wider text-fg-muted mb-2">
                         {group === "ard" ? "ARD" : "ZDF"}
                       </div>
                       <div className="flex flex-wrap gap-2">
@@ -200,10 +200,10 @@ export default function WorldFilterEditor({
                                 update("broadcasters", toggleInList(draft.broadcasters, b.id))
                               }
                               aria-pressed={active}
-                              className={`min-h-[44px] px-3 rounded-xl text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                              className={`min-h-[44px] px-3 rounded-xl text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                                 active
-                                  ? "bg-blue-600 text-white"
-                                  : "bg-gray-800 text-gray-300 hover:bg-gray-700"
+                                  ? "bg-accent text-accent-fg"
+                                  : "bg-surface text-fg-muted hover:bg-surface-2"
                               }`}
                             >
                               {b.name}
@@ -214,7 +214,7 @@ export default function WorldFilterEditor({
                     </div>
                   );
                 })}
-                <p className="text-xs text-gray-500">{t("world.fieldBroadcastersHint")}</p>
+                <p className="text-xs text-fg-muted">{t("world.fieldBroadcastersHint")}</p>
               </div>
             </Section>
 
@@ -231,10 +231,10 @@ export default function WorldFilterEditor({
                         update("categories", toggleInList(draft.categories, c.id))
                       }
                       aria-pressed={active}
-                      className={`min-h-[44px] px-3 rounded-xl text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                      className={`min-h-[44px] px-3 rounded-xl text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                         active
-                          ? "bg-blue-600 text-white"
-                          : "bg-gray-800 text-gray-300 hover:bg-gray-700"
+                          ? "bg-accent text-accent-fg"
+                          : "bg-surface text-fg-muted hover:bg-surface-2"
                       }`}
                     >
                       {t(c.labelKey)}
@@ -242,7 +242,7 @@ export default function WorldFilterEditor({
                   );
                 })}
               </div>
-              <p className="text-xs text-gray-500 mt-2">{t("world.fieldCategoriesHint")}</p>
+              <p className="text-xs text-fg-muted mt-2">{t("world.fieldCategoriesHint")}</p>
             </Section>
 
             {/* Sendungen / Personen */}
@@ -250,7 +250,7 @@ export default function WorldFilterEditor({
               <div className="relative">
                 <Search
                   size={16}
-                  className="absolute start-3 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none"
+                  className="absolute start-3 top-1/2 -translate-y-1/2 text-fg-muted pointer-events-none"
                   aria-hidden="true"
                 />
                 <input aria-label={t("world.fieldShowsSearch")}
@@ -258,13 +258,13 @@ export default function WorldFilterEditor({
                   value={showQuery}
                   onChange={(e) => setShowQuery(e.target.value)}
                   placeholder={t("world.fieldShowsSearch")}
-                  className="w-full bg-gray-800 border border-gray-700 rounded-xl ps-9 pe-3 py-3 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                  className="w-full bg-surface border border-line rounded-xl ps-9 pe-3 py-3 text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent"
                 />
               </div>
               {showQuery.length > 0 ? (
                 <div className="mt-2 space-y-1">
                   {matchingShows.length === 0 ? (
-                    <p className="text-xs text-gray-500">{t("world.fieldShowsNoMatches")}</p>
+                    <p className="text-xs text-fg-muted">{t("world.fieldShowsNoMatches")}</p>
                   ) : (
                     matchingShows.map((s) => {
                       const active = draft.shows.includes(s.id);
@@ -276,14 +276,14 @@ export default function WorldFilterEditor({
                             update("shows", toggleInList(draft.shows, s.id))
                           }
                           aria-pressed={active}
-                          className={`w-full text-start min-h-[44px] px-3 rounded-xl text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                          className={`w-full text-start min-h-[44px] px-3 rounded-xl text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                             active
-                              ? "bg-blue-600 text-white"
-                              : "bg-gray-800 text-gray-300 hover:bg-gray-700"
+                              ? "bg-accent text-accent-fg"
+                              : "bg-surface text-fg-muted hover:bg-surface-2"
                           }`}
                         >
                           {s.name}
-                          <span className="ms-2 text-xs text-gray-400">
+                          <span className="ms-2 text-xs text-fg-muted">
                             {broadcasters.find((b) => b.id === s.broadcaster)?.name}
                           </span>
                         </button>
@@ -304,7 +304,7 @@ export default function WorldFilterEditor({
                           update("shows", toggleInList(draft.shows, id))
                         }
                         aria-label={t("world.fieldShowsRemove", { name: show.name })}
-                        className="min-h-[44px] px-3 rounded-xl bg-blue-600 text-white text-sm font-medium flex items-center gap-1.5"
+                        className="min-h-[44px] px-3 rounded-xl bg-accent text-accent-fg text-sm font-medium flex items-center gap-1.5"
                       >
                         {show.name}
                         <X size={14} aria-hidden="true" />
@@ -313,7 +313,7 @@ export default function WorldFilterEditor({
                   })}
                 </div>
               ) : (
-                <p className="text-xs text-gray-500 mt-2">{t("world.fieldShowsHint")}</p>
+                <p className="text-xs text-fg-muted mt-2">{t("world.fieldShowsHint")}</p>
               )}
             </Section>
 
@@ -324,10 +324,10 @@ export default function WorldFilterEditor({
                   type="button"
                   onClick={() => update("fskOverride", undefined)}
                   aria-pressed={draft.fskOverride === undefined}
-                  className={`min-h-[44px] px-3 rounded-xl text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                  className={`min-h-[44px] px-3 rounded-xl text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                     draft.fskOverride === undefined
-                      ? "bg-blue-600 text-white"
-                      : "bg-gray-800 text-gray-300 hover:bg-gray-700"
+                      ? "bg-accent text-accent-fg"
+                      : "bg-surface text-fg-muted hover:bg-surface-2"
                   }`}
                 >
                   {t("world.fskFromAccount", {
@@ -342,10 +342,10 @@ export default function WorldFilterEditor({
                       type="button"
                       onClick={() => update("fskOverride", lvl)}
                       aria-pressed={active}
-                      className={`min-h-[44px] w-11 rounded-xl text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                      className={`min-h-[44px] w-11 rounded-xl text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                         active
-                          ? "bg-blue-600 text-white"
-                          : "bg-gray-800 text-gray-300 hover:bg-gray-700"
+                          ? "bg-accent text-accent-fg"
+                          : "bg-surface text-fg-muted hover:bg-surface-2"
                       }`}
                     >
                       {lvl}
@@ -353,7 +353,7 @@ export default function WorldFilterEditor({
                   );
                 })}
               </div>
-              <p className="text-xs text-gray-500 mt-2">{t("world.fieldFskHint")}</p>
+              <p className="text-xs text-fg-muted mt-2">{t("world.fieldFskHint")}</p>
             </Section>
 
             {/* Schlüsselwörter */}
@@ -368,16 +368,16 @@ export default function WorldFilterEditor({
                   )
                 }
                 placeholder={t("world.fieldHideKeywordsPlaceholder")}
-                className="w-full bg-gray-800 border border-gray-700 rounded-xl p-3 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                className="w-full bg-surface border border-line rounded-xl p-3 text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent"
               />
-              <p className="text-xs text-gray-500 mt-2">{t("world.fieldHideKeywordsHint")}</p>
+              <p className="text-xs text-fg-muted mt-2">{t("world.fieldHideKeywordsHint")}</p>
             </Section>
 
             {/* Gesehene verstecken */}
             <Section title={t("world.fieldHideSeen")}>
               <SettingsCard padding="md">
                 <label className="flex items-center justify-between gap-3">
-                  <span className="text-sm text-white">{t("world.fieldHideSeenLabel")}</span>
+                  <span className="text-sm text-fg">{t("world.fieldHideSeenLabel")}</span>
                   <Toggle
                     checked={draft.hideSeen}
                     onChange={(v) => update("hideSeen", v)}
@@ -398,10 +398,10 @@ export default function WorldFilterEditor({
                       type="button"
                       onClick={() => update("sort", m)}
                       aria-pressed={active}
-                      className={`min-h-[44px] px-3 rounded-xl text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                      className={`min-h-[44px] px-3 rounded-xl text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                         active
-                          ? "bg-blue-600 text-white"
-                          : "bg-gray-800 text-gray-300 hover:bg-gray-700"
+                          ? "bg-accent text-accent-fg"
+                          : "bg-surface text-fg-muted hover:bg-surface-2"
                       }`}
                     >
                       {t(`world.sort_${m}`)}
@@ -424,10 +424,10 @@ export default function WorldFilterEditor({
                         update("contentTypes", toggleInList(draft.contentTypes, c))
                       }
                       aria-pressed={active}
-                      className={`min-h-[44px] px-3 rounded-xl text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                      className={`min-h-[44px] px-3 rounded-xl text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                         active
-                          ? "bg-blue-600 text-white"
-                          : "bg-gray-800 text-gray-300 hover:bg-gray-700"
+                          ? "bg-accent text-accent-fg"
+                          : "bg-surface text-fg-muted hover:bg-surface-2"
                       }`}
                     >
                       {t(`world.contentType_${c}`)}
@@ -435,7 +435,7 @@ export default function WorldFilterEditor({
                   );
                 })}
               </div>
-              <p className="text-xs text-gray-500 mt-2">{t("world.fieldContentTypesHint")}</p>
+              <p className="text-xs text-fg-muted mt-2">{t("world.fieldContentTypesHint")}</p>
             </Section>
 
             {/* Anzeige-Form */}
@@ -445,10 +445,10 @@ export default function WorldFilterEditor({
                   type="button"
                   onClick={() => update("displayMode", undefined)}
                   aria-pressed={draft.displayMode === undefined}
-                  className={`min-h-[44px] px-3 rounded-xl text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                  className={`min-h-[44px] px-3 rounded-xl text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                     draft.displayMode === undefined
-                      ? "bg-blue-600 text-white"
-                      : "bg-gray-800 text-gray-300 hover:bg-gray-700"
+                      ? "bg-accent text-accent-fg"
+                      : "bg-surface text-fg-muted hover:bg-surface-2"
                   }`}
                 >
                   {t("world.displayModeFromGlobal")}
@@ -461,10 +461,10 @@ export default function WorldFilterEditor({
                       type="button"
                       onClick={() => update("displayMode", m)}
                       aria-pressed={active}
-                      className={`min-h-[44px] px-3 rounded-xl text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                      className={`min-h-[44px] px-3 rounded-xl text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                         active
-                          ? "bg-blue-600 text-white"
-                          : "bg-gray-800 text-gray-300 hover:bg-gray-700"
+                          ? "bg-accent text-accent-fg"
+                          : "bg-surface text-fg-muted hover:bg-surface-2"
                       }`}
                     >
                       {t(`world.displayMode_${m}`)}
@@ -475,7 +475,7 @@ export default function WorldFilterEditor({
             </Section>
           </div>
 
-          <footer className="flex items-center gap-2 p-4 border-t border-gray-700 shrink-0">
+          <footer className="flex items-center gap-2 p-4 border-t border-line shrink-0">
             {!isNew && (
               <Button
                 variant="danger"
@@ -516,7 +516,7 @@ export default function WorldFilterEditor({
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div>
-      <div className="text-sm font-semibold text-gray-300 mb-2">{title}</div>
+      <div className="text-sm font-semibold text-fg-muted mb-2">{title}</div>
       {children}
     </div>
   );

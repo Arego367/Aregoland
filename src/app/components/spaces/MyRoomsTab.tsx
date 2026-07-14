@@ -44,7 +44,7 @@ export default function MyRoomsTab({ selectedSpace, myDeviceId, setActiveTab, se
               onClick={() => { setActiveTab("chats"); setOpenRoom(sr); }}
               className="w-full flex items-center gap-3 p-3 text-start"
             >
-              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-orange-600 to-red-500 flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-icon-amber-solid text-white flex items-center justify-center shrink-0">
                 <Layers size={18} className="text-white" aria-hidden="true" />
               </div>
               <div className="flex-1 min-w-0">

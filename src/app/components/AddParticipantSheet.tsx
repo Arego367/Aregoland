@@ -95,7 +95,7 @@ export default function AddParticipantSheet({
                 className="w-full min-h-[44px] flex items-center gap-3 px-3 py-3 rounded-xl hover:bg-gray-800 transition-colors text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
               >
                 {/* Avatar: Initialen */}
-                <div className="w-10 h-10 rounded-full bg-gradient-to-br from-blue-600 to-violet-600 flex items-center justify-center text-white font-bold text-sm shrink-0">
+                <div className="w-10 h-10 rounded-full bg-icon-blue-solid text-white flex items-center justify-center text-white font-bold text-sm shrink-0">
                   {contact.displayName.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()}
                 </div>
                 <div className="flex-1 min-w-0">

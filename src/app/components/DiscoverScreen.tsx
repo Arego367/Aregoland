@@ -36,35 +36,35 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
       label: t('discover.dating'),
       description: t('discover.datingDesc'),
       icon: Heart,
-      color: "from-pink-500 to-rose-500"
+      color: "bg-icon-pink-solid text-white"
     },
     {
       id: "friends",
       label: t('discover.friendships'),
       description: t('discover.friendshipsDesc'),
       icon: Users,
-      color: "from-blue-500 to-cyan-500"
+      color: "bg-icon-blue-solid text-white"
     },
     {
       id: "travel",
       label: t('discover.travel'),
       description: t('discover.travelDesc'),
       icon: Map,
-      color: "from-green-500 to-emerald-500"
+      color: "bg-icon-green-solid text-white"
     },
     {
       id: "events",
       label: t('discover.events'),
       description: t('discover.eventsDesc'),
       icon: Calendar,
-      color: "from-purple-500 to-violet-500"
+      color: "bg-icon-violet-solid text-white"
     },
     {
       id: "networking",
       label: t('discover.networking'),
       description: t('discover.networkingDesc'),
       icon: Globe,
-      color: "from-orange-500 to-amber-500"
+      color: "bg-icon-amber-solid text-white"
     }
   ];
   const [view, setView] = useState<"overview" | "create">("overview");
@@ -95,7 +95,7 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
 
   if (view === "create") {
     return (
-      <div className="flex flex-col h-full w-full bg-gray-900 text-white font-sans">
+      <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
         {renderHeader(t('discover.createSpace'), () => setView("overview"))}
         
         <div className="flex-1 overflow-y-auto p-4 pb-24">
@@ -103,19 +103,19 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
             
             {/* Name */}
             <div className="space-y-2">
-              <label className="text-sm font-medium text-gray-400 ms-1">{t('discover.spaceName')}</label>
+              <label className="text-sm font-medium text-fg-muted ms-1">{t('discover.spaceName')}</label>
               <input aria-label={t('discover.spaceNamePlaceholder')} 
                 type="text" 
                 value={newSpaceName}
                 onChange={(e) => setNewSpaceName(e.target.value)}
                 placeholder={t('discover.spaceNamePlaceholder')}
-                className="w-full bg-gray-800 border border-gray-700 rounded-xl p-4 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all"
+                className="w-full bg-surface border border-line rounded-xl p-4 text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent transition-all"
               />
             </div>
 
             {/* Category */}
             <div className="space-y-2">
-              <label className="text-sm font-medium text-gray-400 ms-1">{t('discover.category')}</label>
+              <label className="text-sm font-medium text-fg-muted ms-1">{t('discover.category')}</label>
               <div className="grid grid-cols-2 gap-2">
                 {CATEGORIES.map((cat) => (
                   <button
@@ -123,8 +123,8 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
                     onClick={() => setSelectedCategory(cat.id)}
                     className={`flex items-center gap-2 p-3 rounded-xl border transition-all text-start ${
                       selectedCategory === cat.id
-                        ? "bg-blue-600 border-blue-500 text-white"
-                        : "bg-gray-800 border-gray-700 text-gray-400 hover:bg-gray-700"
+                        ? "bg-accent border-accent text-accent-fg"
+                        : "bg-surface border-line text-fg-muted hover:bg-surface-2"
                     }`}
                   >
                     <cat.icon size={16} aria-hidden="true" />
@@ -136,25 +136,25 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
 
             {/* Description */}
             <div className="space-y-2">
-              <label className="text-sm font-medium text-gray-400 ms-1">{t('discover.description')}</label>
+              <label className="text-sm font-medium text-fg-muted ms-1">{t('discover.description')}</label>
               <textarea aria-label={t('discover.descPlaceholder')} 
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder={t('discover.descPlaceholder')}
                 rows={4}
-                className="w-full bg-gray-800 border border-gray-700 rounded-xl p-4 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all resize-none"
+                className="w-full bg-surface border border-line rounded-xl p-4 text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent transition-all resize-none"
               />
             </div>
 
             {/* Verification Toggle */}
-            <div className="bg-gray-800/50 border border-gray-700/50 rounded-xl p-4 flex items-center justify-between">
+            <div className="bg-surface border border-line rounded-xl p-4 flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <div className="bg-yellow-500/10 p-2 rounded-lg text-yellow-500">
+                <div className="bg-warning-soft p-2 rounded-lg text-warning">
                   <CheckCircle size={20} aria-hidden="true" />
                 </div>
                 <div>
-                  <div className="font-medium text-sm text-white">{t('discover.verifiedOnly')}</div>
-                  <div className="text-xs text-yellow-500/80">{t('discover.premiumFeature')}</div>
+                  <div className="font-medium text-sm text-fg">{t('discover.verifiedOnly')}</div>
+                  <div className="text-xs text-warning">{t('discover.premiumFeature')}</div>
                 </div>
               </div>
               <Toggle
@@ -167,7 +167,7 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
 
             <button 
               onClick={handleCreateSpace}
-              className="w-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold py-4 rounded-xl shadow-lg shadow-blue-600/20"
+              className="w-full bg-accent hover:bg-accent/90 text-accent-fg font-bold py-4 rounded-xl shadow-lg shadow-accent/20"
             >
               {t('discover.createBtn')}
             </button>
@@ -179,29 +179,29 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
   }
 
   return (
-    <div className="flex flex-col h-full w-full bg-gray-900 text-white font-sans relative">
+    <div className="flex flex-col h-full w-full bg-background text-fg font-sans relative">
       {renderHeader(t('discover.title'), onBack)}
       
       <div className="flex-1 overflow-y-auto p-4 pb-24">
         <div className="max-w-lg mx-auto space-y-6">
 
           <div
-            className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-4 flex gap-3"
+            className="bg-warning-soft border border-warning/30 rounded-2xl p-4 flex gap-3"
             role="note"
             aria-label={t('discover.previewTitle')}
           >
-            <Info size={20} className="text-amber-400 flex-shrink-0 mt-0.5" aria-hidden="true" />
+            <Info size={20} className="text-warning flex-shrink-0 mt-0.5" aria-hidden="true" />
             <div className="text-sm">
-              <div className="font-medium text-amber-200 mb-1">{t('discover.previewTitle')}</div>
-              <p className="text-amber-100/80">{t('discover.previewBody')}</p>
+              <div className="font-medium text-warning mb-1">{t('discover.previewTitle')}</div>
+              <p className="text-warning">{t('discover.previewBody')}</p>
             </div>
           </div>
 
           {/* Intro Card */}
-          <div className="bg-gradient-to-br from-indigo-900 to-purple-900 rounded-2xl p-6 relative overflow-hidden border border-white/10">
+          <div className="bg-icon-indigo-solid text-white rounded-2xl p-6 relative overflow-hidden border border-line">
             <div className="absolute top-0 end-0 -me-10 -mt-10 w-40 h-40 bg-purple-500/30 blur-3xl rounded-full" />
             <h2 className="text-2xl font-bold mb-2 relative z-10">{t('discover.findCommunity')}</h2>
-            <p className="text-purple-200 text-sm relative z-10 mb-4 max-w-[80%]">
+            <p className="text-icon-violet text-sm relative z-10 mb-4 max-w-[80%]">
               {t('discover.findCommunityDesc')}
             </p>
             
@@ -210,18 +210,18 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
               type="button"
               onClick={() => setShowVerifiedOnly(!showVerifiedOnly)}
               aria-pressed={showVerifiedOnly}
-              className="flex items-center gap-3 bg-black/20 backdrop-blur-sm p-3 rounded-xl border border-white/10 w-fit relative z-10 min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-yellow-500"
+              className="flex items-center gap-3 bg-fg/10 backdrop-blur-sm p-3 rounded-xl border border-line w-fit relative z-10 min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-warning"
             >
               <span
                 aria-hidden="true"
                 className={`w-4 h-4 rounded-full border flex items-center justify-center ${
-                  showVerifiedOnly ? "bg-yellow-500 border-yellow-500" : "border-gray-400"
+                  showVerifiedOnly ? "bg-warning border-warning" : "border-line"
                 }`}
               >
                 {showVerifiedOnly && <CheckCircle size={10} className="text-black" />}
               </span>
-              <span className="text-xs font-medium text-white text-start">
-                {t('discover.verifiedOnly')} <span className="text-yellow-400 opacity-80">({t('discover.premium')})</span>
+              <span className="text-xs font-medium text-fg text-start">
+                {t('discover.verifiedOnly')} <span className="text-warning opacity-80">({t('discover.premium')})</span>
               </span>
             </button>
           </div>
@@ -234,7 +234,7 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: index * 0.1 }}
-                className="group relative h-28 w-full rounded-2xl overflow-hidden border border-gray-700 shadow-lg"
+                className="group relative h-28 w-full rounded-2xl overflow-hidden border border-line shadow-lg"
               >
                 {/* Background Gradient (Privacy-First: no external images) */}
                 <div className="absolute inset-0">
@@ -244,14 +244,14 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
                 
                 {/* Content */}
                 <div className="absolute inset-0 p-5 flex flex-col justify-center items-start">
-                  <div className={`mb-2 p-2 rounded-lg bg-gradient-to-br ${cat.color} text-white shadow-lg`}>
+                  <div className={`mb-2 p-2 rounded-lg bg-gradient-to-br ${cat.color} text-fg shadow-lg`}>
                     <cat.icon size={20} aria-hidden="true" />
                   </div>
-                  <h3 className="text-xl font-bold text-white">{cat.label}</h3>
-                  <p className="text-xs text-gray-300">{cat.description}</p>
+                  <h3 className="text-xl font-bold text-fg">{cat.label}</h3>
+                  <p className="text-xs text-fg-muted">{cat.description}</p>
                 </div>
                 
-                <div className="absolute end-4 top-1/2 -translate-y-1/2 bg-white/10 backdrop-blur-sm p-2 rounded-full opacity-0 group-hover:opacity-100 transition-opacity">
+                <div className="absolute end-4 top-1/2 -translate-y-1/2 bg-fg/10 backdrop-blur-sm p-2 rounded-full opacity-0 group-hover:opacity-100 transition-opacity">
                   <ChevronRight className="rtl-mirror" size={20} aria-hidden="true" />
                 </div>
               </motion.div>
@@ -260,9 +260,9 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
 
           <button 
             onClick={() => setView("create")}
-            className="w-full bg-gray-800 border border-gray-700 hover:bg-gray-700 text-white font-bold py-4 rounded-xl flex items-center justify-center gap-2 transition-colors"
+            className="w-full bg-surface border border-line hover:bg-surface-2 text-fg font-bold py-4 rounded-xl flex items-center justify-center gap-2 transition-colors"
           >
-            <Plus size={20} className="text-blue-400" aria-hidden="true" /> {t('discover.newConnectSpace')}
+            <Plus size={20} className="text-accent" aria-hidden="true" /> {t('discover.newConnectSpace')}
           </button>
 
         </div>

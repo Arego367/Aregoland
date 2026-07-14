@@ -66,7 +66,7 @@ const ProfileAvatar = forwardRef<HTMLButtonElement, ProfileAvatarProps>(
       <button
         ref={ref}
         type="button"
-        className={`relative rounded-full border-2 border-transparent hover:border-blue-500 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center shrink-0 ${className ?? ""}`}
+        className={`relative rounded-full border-2 border-transparent hover:border-blue-500 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 bg-icon-blue-solid text-white flex items-center justify-center shrink-0 ${className ?? ""}`}
         style={{ width: size, height: size }}
         {...rest}
       >

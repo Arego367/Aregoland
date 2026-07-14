@@ -127,7 +127,7 @@ export default function WorldScreen({
 
   if (worldOff) {
     return (
-      <div className="flex flex-col h-full w-full bg-gray-900 text-white font-sans">
+      <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
         <AppHeader
           title={t("world.title")}
           onBack={onBack}
@@ -139,9 +139,9 @@ export default function WorldScreen({
         <div className="flex-1 overflow-y-auto p-4">
           <div className="max-w-lg mx-auto">
             <SettingsCard className="text-center space-y-3 py-8">
-              <Globe size={40} className="mx-auto text-gray-500" aria-hidden="true" />
+              <Globe size={40} className="mx-auto text-fg-muted" aria-hidden="true" />
               <h2 className="text-lg font-semibold">{t("world.offTitle")}</h2>
-              <p className="text-sm text-gray-400">{t("world.offText")}</p>
+              <p className="text-sm text-fg-muted">{t("world.offText")}</p>
             </SettingsCard>
           </div>
         </div>
@@ -175,7 +175,7 @@ export default function WorldScreen({
   }
 
   return (
-    <div className="flex flex-col h-full w-full bg-gray-900 text-white font-sans">
+    <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
       <AppHeader
         title={t("world.title")}
         onBack={onBack}
@@ -297,10 +297,10 @@ export default function WorldScreen({
         size="md"
         ariaLabel={t("world.createDialogTitle")}
       >
-        <DialogTitle className="text-lg font-bold text-white">
+        <DialogTitle className="text-lg font-bold text-fg">
           {t("world.createDialogTitle")}
         </DialogTitle>
-        <DialogDescription className="text-sm text-gray-300 mt-2">
+        <DialogDescription className="text-sm text-fg-muted mt-2">
           {t("world.createDialogIntro")}
         </DialogDescription>
         <div className="mt-5 space-y-3">
@@ -310,14 +310,14 @@ export default function WorldScreen({
               setCreateDialogOpen(false);
               setFilterEditor(emptyFilter());
             }}
-            className="w-full flex items-start gap-3 p-4 rounded-2xl bg-gray-800 border border-gray-700 hover:border-blue-500 hover:bg-gray-700 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 min-h-[64px]"
+            className="w-full flex items-start gap-3 p-4 rounded-2xl bg-surface border border-line hover:border-accent hover:bg-surface-2 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent min-h-[64px]"
           >
-            <div className={`shrink-0 w-10 h-10 rounded-xl ${MODULE_COLORS.world.bg} flex items-center justify-center text-white`} aria-hidden="true">
+            <div className={`shrink-0 w-10 h-10 rounded-xl ${MODULE_COLORS.world.bg} flex items-center justify-center text-fg`} aria-hidden="true">
               <FilterIcon size={20} />
             </div>
             <div className="min-w-0">
-              <div className="font-semibold text-white">{t("world.createFilterTitle")}</div>
-              <div className="text-xs text-gray-400 mt-0.5">{t("world.createFilterDesc")}</div>
+              <div className="font-semibold text-fg">{t("world.createFilterTitle")}</div>
+              <div className="text-xs text-fg-muted mt-0.5">{t("world.createFilterDesc")}</div>
             </div>
           </button>
           <button
@@ -326,14 +326,14 @@ export default function WorldScreen({
               setCreateDialogOpen(false);
               setListEditor(emptyList());
             }}
-            className="w-full flex items-start gap-3 p-4 rounded-2xl bg-gray-800 border border-gray-700 hover:border-blue-500 hover:bg-gray-700 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 min-h-[64px]"
+            className="w-full flex items-start gap-3 p-4 rounded-2xl bg-surface border border-line hover:border-accent hover:bg-surface-2 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent min-h-[64px]"
           >
-            <div className="shrink-0 w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-500 flex items-center justify-center text-white" aria-hidden="true">
+            <div className="shrink-0 w-10 h-10 rounded-xl bg-icon-green-solid text-white flex items-center justify-center text-white" aria-hidden="true">
               <Bookmark size={20} />
             </div>
             <div className="min-w-0">
-              <div className="font-semibold text-white">{t("world.createListTitle")}</div>
-              <div className="text-xs text-gray-400 mt-0.5">{t("world.createListDesc")}</div>
+              <div className="font-semibold text-fg">{t("world.createListTitle")}</div>
+              <div className="text-xs text-fg-muted mt-0.5">{t("world.createListDesc")}</div>
             </div>
           </button>
         </div>
@@ -368,8 +368,8 @@ function Section({
 }) {
   return (
     <div className="space-y-2">
-      <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-gray-400 px-1">
-        <span className="text-gray-400">{icon}</span>
+      <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-fg-muted px-1">
+        <span className="text-fg-muted">{icon}</span>
         {title}
       </div>
       {children}
@@ -379,7 +379,7 @@ function Section({
 
 function SectionEmpty({ text }: { text: string }) {
   return (
-    <SettingsCard padding="md" className="text-sm text-gray-400 text-center">
+    <SettingsCard padding="md" className="text-sm text-fg-muted text-center">
       {text}
     </SettingsCard>
   );
@@ -394,11 +394,11 @@ function EmptyState({
 }) {
   return (
     <SettingsCard padding="xl" className="text-center space-y-3">
-      <div className="mx-auto w-14 h-14 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-500 flex items-center justify-center text-white" aria-hidden="true">
+      <div className="mx-auto w-14 h-14 rounded-2xl bg-icon-green-solid text-white flex items-center justify-center text-white" aria-hidden="true">
         <Globe size={28} />
       </div>
-      <h2 className="text-lg font-bold text-white">{t("world.emptyStateTitle")}</h2>
-      <p className="text-sm text-gray-300">{t("world.emptyStateBody")}</p>
+      <h2 className="text-lg font-bold text-fg">{t("world.emptyStateTitle")}</h2>
+      <p className="text-sm text-fg-muted">{t("world.emptyStateBody")}</p>
       <div className="pt-2">
         <Button onClick={onCreate}>{t("world.emptyStateButton")}</Button>
       </div>

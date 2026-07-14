@@ -152,7 +152,7 @@ export default function WorldContentView({
   };
 
   return (
-    <div className="flex flex-col h-full w-full bg-gray-900 text-white font-sans">
+    <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
       <AppHeader
         title={
           entity.kind === "list" && entity.builtin === "forLater"
@@ -183,7 +183,7 @@ export default function WorldContentView({
       <div className="flex-1 overflow-y-auto p-4">
         <div className="max-w-2xl mx-auto">
           {loading ? (
-            <p className="text-sm text-gray-400 text-center py-8">{t("world.loading")}</p>
+            <p className="text-sm text-fg-muted text-center py-8">{t("world.loading")}</p>
           ) : sortedFiltered.length === 0 ? (
             <EmptyView entity={entity} t={t} />
           ) : (
@@ -263,7 +263,7 @@ function EmptyView({
 }) {
   return (
     <SettingsCard padding="xl" className="text-center mt-4">
-      <p className="text-sm text-gray-400">
+      <p className="text-sm text-fg-muted">
         {entity.kind === "filter"
           ? t("world.contentEmptyFilter")
           : entity.kind === "list" && entity.builtin === "forLater"
@@ -367,13 +367,13 @@ function ContentCardItem({
   const { t } = useTranslation();
   return (
     <article
-      className={`bg-gray-800/60 border border-gray-700/60 rounded-2xl overflow-hidden ${
+      className={`bg-surface border border-line rounded-2xl overflow-hidden ${
         seen ? "opacity-70" : ""
       }`}
     >
       <div className={`p-4 ${compact ? "space-y-1.5" : "space-y-2"}`}>
-        <div className="flex items-center gap-2 text-xs text-gray-400">
-          <span className="font-medium text-emerald-300">
+        <div className="flex items-center gap-2 text-xs text-fg-muted">
+          <span className="font-medium text-accent">
             {broadcasterLabel(item.broadcaster)}
           </span>
           {item.showName && <span aria-hidden="true">·</span>}
@@ -381,13 +381,13 @@ function ContentCardItem({
           <span aria-hidden="true">·</span>
           <span>{formatDuration(item.durationSec)}</span>
         </div>
-        <h3 className={`${compact ? "text-sm" : "text-base"} font-bold text-white leading-snug`}>
+        <h3 className={`${compact ? "text-sm" : "text-base"} font-bold text-fg leading-snug`}>
           {item.title}
         </h3>
         {!compact && item.description && (
-          <p className="text-sm text-gray-300 leading-relaxed">{item.description}</p>
+          <p className="text-sm text-fg-muted leading-relaxed">{item.description}</p>
         )}
-        <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-gray-500">
+        <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-fg-muted">
           <span>{formatRelativeTime(item.publishedAt, t)}</span>
           <span aria-hidden="true">·</span>
           <span>{t(`world.contentType_${item.contentType}`)}</span>
@@ -418,20 +418,20 @@ function ContentRowItem({
   const { t } = useTranslation();
   return (
     <div
-      className={`bg-gray-800/60 border border-gray-700/60 rounded-xl ${
+      className={`bg-surface border border-line rounded-xl ${
         seen ? "opacity-70" : ""
       }`}
     >
       <div className={`flex items-center gap-3 p-3 ${slim ? "min-h-[44px]" : ""}`}>
         <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-1.5 text-[11px] text-gray-400 truncate">
-            <span className="text-emerald-300 font-medium">{broadcasterLabel(item.broadcaster)}</span>
+          <div className="flex items-center gap-1.5 text-[11px] text-fg-muted truncate">
+            <span className="text-accent font-medium">{broadcasterLabel(item.broadcaster)}</span>
             <span aria-hidden="true">·</span>
             <span>{formatDuration(item.durationSec)}</span>
             <span aria-hidden="true">·</span>
             <span>{formatRelativeTime(item.publishedAt, t)}</span>
           </div>
-          <div className="text-sm font-semibold text-white truncate">{item.title}</div>
+          <div className="text-sm font-semibold text-fg truncate">{item.title}</div>
         </div>
         <RowActions
           item={item}
@@ -455,7 +455,7 @@ function ActionRow({
   const { t } = useTranslation();
   const seen = isSeen(item.id);
   return (
-    <div className="flex items-center gap-1 px-2 py-2 border-t border-gray-700/40">
+    <div className="flex items-center gap-1 px-2 py-2 border-t border-line">
       <ActionButton
         icon={<BookmarkPlus size={16} aria-hidden="true" />}
         label={t("world.actionForLater")}
@@ -532,7 +532,7 @@ function ActionButton({
       onClick={onClick}
       aria-label={label}
       title={label}
-      className="flex-1 min-h-[44px] flex items-center justify-center gap-1.5 px-2 text-xs font-medium text-gray-300 hover:text-white hover:bg-white/5 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+      className="flex-1 min-h-[44px] flex items-center justify-center gap-1.5 px-2 text-xs font-medium text-fg-muted hover:text-fg hover:bg-fg/5 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
     >
       {icon}
       <span className="hidden sm:inline">{label}</span>
@@ -555,7 +555,7 @@ function IconButton({
       onClick={onClick}
       aria-label={label}
       title={label}
-      className="w-11 h-11 flex items-center justify-center rounded-full text-gray-300 hover:text-white hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+      className="w-11 h-11 flex items-center justify-center rounded-full text-fg-muted hover:text-fg hover:bg-fg/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
     >
       {children}
     </button>
@@ -597,7 +597,7 @@ function PickListSheet({
       kind: "list",
       name: "",
       icon: "Bookmark",
-      gradient: "from-blue-500 to-cyan-500",
+      gradient: "bg-icon-blue-solid text-white",
       sort: "newest",
       contentTypes: [],
       hideSeen: false,
@@ -615,7 +615,7 @@ function PickListSheet({
         size="md"
         ariaLabel={t("world.pickListTitle")}
       >
-        <DialogTitle className="text-lg font-bold text-white">
+        <DialogTitle className="text-lg font-bold text-fg">
           {t("world.pickListTitle")}
         </DialogTitle>
         <div className="mt-4 space-y-2">
@@ -624,14 +624,14 @@ function PickListSheet({
               key={l.id}
               type="button"
               onClick={() => addToList(l)}
-              className="w-full flex items-center justify-between gap-3 p-3 rounded-xl bg-gray-800 hover:bg-gray-700 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 min-h-[44px]"
+              className="w-full flex items-center justify-between gap-3 p-3 rounded-xl bg-surface hover:bg-surface-2 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent min-h-[44px]"
             >
-              <span className="text-sm text-white font-medium">
+              <span className="text-sm text-fg font-medium">
                 {l.builtin === "forLater" ? t("world.forLater.title") : l.name}
               </span>
               <ChevronDown
                 size={16}
-                className="-rotate-90 text-gray-500"
+                className="-rotate-90 text-fg-muted"
                 aria-hidden="true"
               />
             </button>
@@ -639,10 +639,10 @@ function PickListSheet({
           <button
             type="button"
             onClick={startNewList}
-            className="w-full flex items-center gap-3 p-3 rounded-xl border-2 border-dashed border-gray-700 hover:border-blue-500 hover:bg-gray-800/50 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 min-h-[44px]"
+            className="w-full flex items-center gap-3 p-3 rounded-xl border-2 border-dashed border-line hover:border-accent hover:bg-surface text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent min-h-[44px]"
           >
-            <Plus size={16} aria-hidden="true" className="text-gray-400" />
-            <span className="text-sm text-gray-300 font-medium">
+            <Plus size={16} aria-hidden="true" className="text-fg-muted" />
+            <span className="text-sm text-fg-muted font-medium">
               {t("world.pickListCreate")}
             </span>
           </button>

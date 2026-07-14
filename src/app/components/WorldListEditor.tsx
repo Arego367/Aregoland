@@ -77,8 +77,8 @@ export default function WorldListEditor({
         ariaLabel={t("world.listEditorTitle")}
       >
         <div className="flex flex-col max-h-[90vh]">
-          <header className="flex items-center justify-between p-4 border-b border-gray-700 shrink-0">
-            <DialogTitle className="text-lg font-bold text-white">
+          <header className="flex items-center justify-between p-4 border-b border-line shrink-0">
+            <DialogTitle className="text-lg font-bold text-fg">
               {isBuiltin
                 ? t("world.listEditorBuiltin")
                 : isNew
@@ -89,7 +89,7 @@ export default function WorldListEditor({
               type="button"
               onClick={onClose}
               aria-label={t("common.close")}
-              className="w-11 h-11 rounded-full flex items-center justify-center text-gray-400 hover:bg-gray-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              className="w-11 h-11 rounded-full flex items-center justify-center text-fg-muted hover:bg-surface hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               <X size={20} aria-hidden="true" />
             </button>
@@ -104,10 +104,10 @@ export default function WorldListEditor({
                 onChange={(e) => update("name", e.target.value)}
                 disabled={isBuiltin}
                 placeholder={t("world.fieldListNamePlaceholder")}
-                className="w-full bg-gray-800 border border-gray-700 rounded-xl p-3 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 disabled:opacity-60"
+                className="w-full bg-surface border border-line rounded-xl p-3 text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent disabled:opacity-60"
               />
               {isBuiltin && (
-                <p className="text-xs text-gray-500 mt-2">{t("world.fieldNameBuiltinHint")}</p>
+                <p className="text-xs text-fg-muted mt-2">{t("world.fieldNameBuiltinHint")}</p>
               )}
             </Section>
 
@@ -124,10 +124,10 @@ export default function WorldListEditor({
                         onClick={() => update("icon", key)}
                         aria-label={t("world.fieldIconChoose", { name: key })}
                         aria-pressed={active}
-                        className={`w-11 h-11 rounded-xl flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                        className={`w-11 h-11 rounded-xl flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                           active
-                            ? "bg-blue-600 text-white"
-                            : "bg-gray-800 text-gray-300 hover:bg-gray-700"
+                            ? "bg-accent text-accent-fg"
+                            : "bg-surface text-fg-muted hover:bg-surface-2"
                         }`}
                       >
                         <Icon size={20} aria-hidden="true" />
@@ -151,7 +151,7 @@ export default function WorldListEditor({
                         onClick={() => update("gradient", g)}
                         aria-label={t("world.fieldGradientChoose")}
                         aria-pressed={active}
-                        className={`h-11 rounded-xl bg-gradient-to-br ${g} relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                        className={`h-11 rounded-xl bg-gradient-to-br ${g} relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                           active ? "ring-2 ring-white" : ""
                         }`}
                       />
@@ -172,10 +172,10 @@ export default function WorldListEditor({
                       type="button"
                       onClick={() => update("sort", m)}
                       aria-pressed={active}
-                      className={`min-h-[44px] px-3 rounded-xl text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                      className={`min-h-[44px] px-3 rounded-xl text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                         active
-                          ? "bg-blue-600 text-white"
-                          : "bg-gray-800 text-gray-300 hover:bg-gray-700"
+                          ? "bg-accent text-accent-fg"
+                          : "bg-surface text-fg-muted hover:bg-surface-2"
                       }`}
                     >
                       {t(`world.sort_${m}`)}
@@ -198,10 +198,10 @@ export default function WorldListEditor({
                         update("contentTypes", toggleInList(draft.contentTypes, c))
                       }
                       aria-pressed={active}
-                      className={`min-h-[44px] px-3 rounded-xl text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                      className={`min-h-[44px] px-3 rounded-xl text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                         active
-                          ? "bg-blue-600 text-white"
-                          : "bg-gray-800 text-gray-300 hover:bg-gray-700"
+                          ? "bg-accent text-accent-fg"
+                          : "bg-surface text-fg-muted hover:bg-surface-2"
                       }`}
                     >
                       {t(`world.contentType_${c}`)}
@@ -209,14 +209,14 @@ export default function WorldListEditor({
                   );
                 })}
               </div>
-              <p className="text-xs text-gray-500 mt-2">{t("world.fieldContentTypesHint")}</p>
+              <p className="text-xs text-fg-muted mt-2">{t("world.fieldContentTypesHint")}</p>
             </Section>
 
             {/* Gesehene verstecken */}
             <Section title={t("world.fieldHideSeen")}>
               <SettingsCard padding="md">
                 <label className="flex items-center justify-between gap-3">
-                  <span className="text-sm text-white">{t("world.fieldHideSeenLabel")}</span>
+                  <span className="text-sm text-fg">{t("world.fieldHideSeenLabel")}</span>
                   <Toggle
                     checked={draft.hideSeen}
                     onChange={(v) => update("hideSeen", v)}
@@ -233,10 +233,10 @@ export default function WorldListEditor({
                   type="button"
                   onClick={() => update("displayMode", undefined)}
                   aria-pressed={draft.displayMode === undefined}
-                  className={`min-h-[44px] px-3 rounded-xl text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                  className={`min-h-[44px] px-3 rounded-xl text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                     draft.displayMode === undefined
-                      ? "bg-blue-600 text-white"
-                      : "bg-gray-800 text-gray-300 hover:bg-gray-700"
+                      ? "bg-accent text-accent-fg"
+                      : "bg-surface text-fg-muted hover:bg-surface-2"
                   }`}
                 >
                   {t("world.displayModeFromGlobal")}
@@ -249,10 +249,10 @@ export default function WorldListEditor({
                       type="button"
                       onClick={() => update("displayMode", m)}
                       aria-pressed={active}
-                      className={`min-h-[44px] px-3 rounded-xl text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                      className={`min-h-[44px] px-3 rounded-xl text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                         active
-                          ? "bg-blue-600 text-white"
-                          : "bg-gray-800 text-gray-300 hover:bg-gray-700"
+                          ? "bg-accent text-accent-fg"
+                          : "bg-surface text-fg-muted hover:bg-surface-2"
                       }`}
                     >
                       {t(`world.displayMode_${m}`)}
@@ -263,7 +263,7 @@ export default function WorldListEditor({
             </Section>
           </div>
 
-          <footer className="flex items-center gap-2 p-4 border-t border-gray-700 shrink-0">
+          <footer className="flex items-center gap-2 p-4 border-t border-line shrink-0">
             {!isNew && !isBuiltin && (
               <Button
                 variant="danger"
@@ -302,7 +302,7 @@ export default function WorldListEditor({
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div>
-      <div className="text-sm font-semibold text-gray-300 mb-2">{title}</div>
+      <div className="text-sm font-semibold text-fg-muted mb-2">{title}</div>
       {children}
     </div>
   );
