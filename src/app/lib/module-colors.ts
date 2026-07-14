@@ -17,7 +17,12 @@ export interface ModuleColor {
   bg: string;
   /** Transparente Tönung (z.B. Settings-Icon-Tile) — Palette-`soft`-Ton. */
   bgSoft: string;
-  /** Glyph-Farbe passend zu bgSoft — Auto-Kontrast gegen den Grund. */
+  /**
+   * Glyph-/Text-Farbe passend zu bgSoft. Der Auto-Kontrast klemmt sie gegen den
+   * THEME-Grund, nicht gegen die Tönung darunter — die Helligkeiten
+   * (`--icon-l-light`/`-dark`) sind darum eigens am Muster `text` auf `bgSoft`
+   * gemessen, damit das Paar die Norm hält.
+   */
   text: string;
   /** Ring (Focus, Borders) im selben Ton. */
   ring: string;

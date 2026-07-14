@@ -236,7 +236,13 @@
    -------------------------------------------------------------------------- */
 :root {
   --icon-c: 0.14;          /* gemeinsame Sättigung (von Natur aus Gamut-geklemmt) */
-  --icon-l-light: 0.50;    /* Glyph auf hellem Grund (~4.5:1 auf Karte) */
+  /* Glyph/Text auf hellem Grund. 0.44 statt 0.50: Maßgabe ist — wie bei den
+     Funktions-Rollen — das Kachel-Muster `text-icon-<t>` auf `bg-icon-<t>-soft`.
+     Weil die Tönung aus demselben Ton mischt, hellt sie mit; der Kontrast wächst
+     flacher als der L-Abstand, `surface-2` ist der engste Fall. Bei 0.50 riss
+     das an ALLEN acht Tönen (teal 3,63 · cyan 3,77 … pink 4,47). 0.44 ist der
+     höchste Wert, der überall ≥ 4,5 hält (teal 4,64). Dunkel bleibt 0.72. */
+  --icon-l-light: 0.44;
   --icon-l-dark: 0.72;     /* Glyph auf dunklem Grund */
   --icon-l: calc(var(--icon-l-light) + var(--ink) * (var(--icon-l-dark) - var(--icon-l-light)));
   /* Voll-deckende Kachel, fester Mittelton, weiße Aufschrift. 0.53 statt 0.55:
