@@ -25,7 +25,7 @@ import { test, expect } from '@playwright/test';
  *   - der echte Sperrbildschirm
  */
 
-type Scenario = 'full' | 'slow-accept' | 'hangup-before-answer' | 'reject' | 'flaky-send';
+type Scenario = 'full' | 'slow-accept' | 'hangup-before-answer' | 'hangup-during-setup' | 'reject' | 'flaky-send';
 
 type Result = {
   callerStates: string[];
@@ -34,6 +34,14 @@ type Result = {
   calleeFinal: string;
   callerGotRemote: boolean;
   calleeGotRemote: boolean;
+  // Nur 'hangup-during-setup': Zustand des Angerufenen NACH dem Abbruch, gemessen
+  // bevor destroy() im finally ohnehin alles abräumt (calleeFinal wäre danach
+  // nichtssagend). `HasPc` = hängt noch eine Verbindung am Manager?
+  // `WindowWasOpen` = stand das Aufbau-Fenster beim Auflegen überhaupt offen (sonst
+  // prüft der Test nichts).
+  calleeHasPcAfterAbort: boolean;
+  calleeStateAfterAbort: string;
+  calleeWindowWasOpen: boolean;
 };
 
 // Läuft IM Browser (page.evaluate serialisiert die Funktion). Baut zwei CallManager,
@@ -53,6 +61,9 @@ async function runScenario(
   const calleeStates: string[] = [];
   let callerGotRemote = false;
   let calleeGotRemote = false;
+  let calleeHasPcAfterAbort = false;
+  let calleeStateAfterAbort = '';
+  let calleeWindowWasOpen = false;
   cmA.onStateChange((s) => callerStates.push(s));
   cmB.onStateChange((s) => calleeStates.push(s));
   cmA.onStreamsChange((_l, r) => { if (r && r.getTracks().length) callerGotRemote = true; });
@@ -90,6 +101,25 @@ async function runScenario(
       // Anrufer legt auf, während der Angerufene noch klingelt.
       cmA.hangup();
       await waitFor(() => cmB.getState() === 'idle' && cmA.getState() === 'idle', 4000);
+    } else if (scenario === 'hangup-during-setup') {
+      // Der Angerufene steht bereits auf 'incoming', seine RTCPeerConnection
+      // entsteht aber erst nach dem TURN-Abruf — der ist hier per Route gebremst,
+      // das Fenster steht also sicher offen. Genau da hinein legt der Anrufer auf.
+      // Belegen, dass das Fenster beim Auflegen WIRKLICH offen stand (noch keine
+      // Verbindung gebaut). Ohne diesen Beleg hinge die ganze Aussagekraft still
+      // an der 800-ms-Bremse: greift die eines Tages ins Leere (Route-Muster passt
+      // nicht mehr, anderer Origin, Cache greift doch), wäre der Aufbau beim
+      // Auflegen längst durch — der Test liefe weiter grün und prüfte nichts mehr.
+      calleeWindowWasOpen = (cmB as any).pc === null;
+      cmA.hangup();
+      await waitFor(() => cmB.getState() === 'idle' && cmA.getState() === 'idle', 4000);
+      // Erst wenn der gebremste TURN-Abruf durch ist, zeigt sich, ob der Aufbau
+      // stur weitergelaufen ist und eine Verbindung an den längst aufgeräumten
+      // Manager gehängt hat. Bricht sofort ab, sobald eine auftaucht (= Fehler
+      // wieder da); bleibt es bei null, läuft die Frist aus.
+      await waitFor(() => (cmB as any).pc !== null, 3000);
+      calleeHasPcAfterAbort = (cmB as any).pc !== null;
+      calleeStateAfterAbort = cmB.getState();
     } else if (scenario === 'reject') {
       cmB.reject();
       await waitFor(() => cmA.getState() === 'idle' && cmB.getState() === 'idle', 4000);
@@ -122,6 +152,9 @@ async function runScenario(
     calleeFinal: cmB.getState(),
     callerGotRemote,
     calleeGotRemote,
+    calleeHasPcAfterAbort,
+    calleeStateAfterAbort,
+    calleeWindowWasOpen,
   };
 }
 
@@ -199,6 +232,29 @@ test.describe('Anruf End-to-End (zwei Geräte)', () => {
     expect(r.calleeStates).toContain('active');
     expect(r.callerFinal).toBe('idle');
     expect(r.calleeFinal).toBe('idle');
+  });
+
+  // Dasselbe Aufbau-Fenster, andere Seite: hier nimmt niemand an, sondern die
+  // Gegenseite legt auf, WÄHREND der TURN-Abruf des Angerufenen noch läuft. Sein
+  // cleanup() ist damit durch, bevor es überhaupt eine Verbindung gibt — der noch
+  // laufende Aufbau darf danach keine mehr bauen. Tat er es doch, hing sie an
+  // einem idlen Manager: niemand schloss sie je (die TURN-Allokation auf unserem
+  // coturn blieb offen — der Relay-Bereich fasst nur ~100 gleichzeitige Sitzungen),
+  // und meldete sie später 'failed', flackerte ihr cleanup() ended→idle durch die
+  // Oberfläche eines Managers, der längst nichts mehr zu tun hatte.
+  test('Auflegen im Aufbau-Fenster (TURN-Abruf bummelt) → keine verwaiste Verbindung', async ({ page }) => {
+    await page.route('**/turn-credentials', async (route) => {
+      await new Promise((res) => setTimeout(res, 800));
+      await route.fulfill({ status: 404, contentType: 'text/plain', body: 'keine TURN-Daten' });
+    });
+    const r = await run(page, 'hangup-during-setup');
+    expect(r.calleeStates).toContain('incoming');
+    // Zuerst: stand das Fenster beim Auflegen offen? Sonst prüfen die Zeilen
+    // darunter nichts mehr und der Test wäre still wertlos (s. Szenario).
+    expect(r.calleeWindowWasOpen).toBe(true);
+    expect(r.calleeHasPcAfterAbort).toBe(false);
+    expect(r.calleeStateAfterAbort).toBe('idle');
+    expect(r.callerFinal).toBe('idle');
   });
 
   test('Anrufer legt auf BEVOR angenommen → Angerufener klingelt nicht weiter', async ({ page }) => {

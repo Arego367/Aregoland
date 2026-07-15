@@ -413,6 +413,22 @@ export class CallManager {
     try {
       // PC erstellen und Offer setzen — Media erst bei acceptCall()
       const iceServers = await buildIceServers();
+      // Der TURN-Abruf oben geht übers Netz — in dieser Wartezeit kann der Anruf
+      // längst abgeräumt sein (Gegenseite legt auf, Ablehnen, destroy(), oder die
+      // Klingel-Frist läuft ab, die seit dem pcReady-Fix schon VOR diesem await
+      // startet). cleanup() ist dann durch und kennt die erst JETZT entstehende
+      // Verbindung nicht mehr: sie bliebe für immer offen und hielte eine TURN-
+      // Allokation auf unserem coturn (Relay-Bereich: nur ~100 Sitzungen), und ihr
+      // späteres 'failed' riefe cleanup() auf einem idlen Manager → ended→idle-
+      // Flackern durch die Oberfläche. Ab `this.pc = pc` unten räumt cleanup()
+      // selbst auf — nur dieses Fenster davor ist ungedeckt.
+      // Zustand über getState(): `this.state` verengt der Compiler ab der Weiche
+      // oben auf 'idle' (die Zuweisung in setState() sieht er nicht).
+      const stateNow = this.getState();
+      if (stateNow !== 'incoming') {
+        logCallDiag('Offer-Aufbau abgebrochen', `Anruf während TURN-Abruf beendet (state=${stateNow})`);
+        return;
+      }
       const pc = new RTCPeerConnection({ iceServers });
       this.pc = pc;
       this.setupPcCallbacks(pc);
