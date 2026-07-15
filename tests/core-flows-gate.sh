@@ -285,6 +285,32 @@ PLAYWRIGHT_TESTS=(
   # signaling-server/call-push-childsafety.smoke.mjs — hier steht bewusst nur der
   # Teil, den der Server nicht sehen KANN (1:1 ueber den Daten-Kanal).
   tests/child-call-guard.spec.ts
+  # SICHERHEIT — Schalter 1 der Geraeteverlust-Schalter (kein Internet →
+  # gesperrt): faellt das Netz weg, sperrt das Gate; ist der Server wieder
+  # erreichbar, hebt es sich von selbst. Dazu die EAA-Grundlagen am Gate
+  # (zugaenglicher Name, Live-Status). Ohne WebRTC → ~3 s, deterministisch.
+  # Aufgenommen auf CEO-Entscheid (790b/790d).
+  #
+  # Warum ausgerechnet der: er war monatelang unbemerkt rot (Deckblatt 790) — er
+  # stand in keinem Gate, also rief ihn niemand auf. Genau die Lage, in der eine
+  # Sicherheits-Zusage still verrottet: „Geraet weg = kein Zugriff" ist ein
+  # Versprechen der App, das gehoert bewiesen, nicht behauptet.
+  #
+  # Gegenprobe vor dem Eintragen (Quelltext gebrochen, jedes Mal wie erwartet):
+  # `onOffline` in use-security-gate.ts entschaerft (Gate sperrt nie) → rot;
+  # `isServerReachable` auf POST umgestellt (der echte Server bedient nur GET —
+  # live bliebe jeder Nutzer mit Schalter 1 dauerhaft ausgesperrt) → rot;
+  # `isServerReachable` fest auf false (Gate hebt sich nie) → rot; ein
+  # `console.error` im Ablauf → rot.
+  #
+  # Wer die Spec anfasst, zwei Dinge muessen so bleiben, sonst ist das Gate unter
+  # Last falsch rot: (1) „kein Internet" wird ueber navigator.onLine + die
+  # online/offline-Ereignisse nachgestellt, NICHT ueber context.setOffline — das
+  # Kappen des echten Netzes killt unter `vite dev` die dynamischen Modul-Importe
+  # der App (ERR_INTERNET_DISCONNECTED auf .vite/deps/...), ein Dev-Artefakt, das
+  # es im gebauten Stand nicht geben kann. (2) Gewartet wird auf den
+  # Kontakt-Stempel, nie auf eine feste Frist.
+  tests/security-gate-574e.spec.ts
 )
 
 # ── Signaling-Server-Abhaengigkeiten sicherstellen ──────────────────────────
