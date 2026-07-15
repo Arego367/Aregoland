@@ -257,6 +257,35 @@ PLAYWRIGHT_TESTS=(
   # nachzutragen. Ein ECHTER Fehler wird nie per Ausnahmeliste stummgeschaltet —
   # er wird behoben (ein fehlender Server-Endpunkt gehoert per page.route bedient,
   # nicht ins Rauschen).
+  #
+  # ── DIE DRITTE SORTE ATTRAPPE (CEO-Entscheid 790e/790f) ────────────────────
+  # Gilt fuer JEDEN Test dieser Liste, nicht nur fuer den drueber. Es gibt drei
+  # Sorten: der Rauschen-Filter (verboten, siehe oben), die Attrappe fuer einen im
+  # Dev FEHLENDEN Endpunkt (erlaubt, siehe oben) — und diese hier:
+  #
+  # 1. ERLAUBT — eine INFRASTRUKTUR-Antwort bedienen, an der die App haengt und
+  #    deren Antwortzeit der Test nicht beherrscht (die Erreichbarkeits-Frage
+  #    `/version`). Auch dann, wenn der Dev-Server sie durchaus beantwortet: sie
+  #    ist nicht "fehlend", aber unter Last langsam — und dann waere das Gate rot,
+  #    ohne dass an der App etwas falsch ist, und blockierte Deploys mit falschem
+  #    Rot.
+  # 2. NICHT ERLAUBT — eine Attrappe, die APP-Verhalten ersetzt oder eine
+  #    Fehlermeldung schluckt. Der Unterschied ist die RICHTUNG: ein
+  #    Rauschen-Filter macht den Test blind fuer einen echten Bruch, eine
+  #    Infrastruktur-Attrappe nicht.
+  # 3. PFLICHT-BELEG, sonst kommt die Attrappe NICHT ins Gate: per BRUCH-PROBE
+  #    nachweisen, dass der Test die echten Brueche noch faengt — Quelltext kaputt
+  #    machen, Test MUSS rot werden. Behaupten reicht nicht, messen. Beispiel
+  #    (security-gate-574e, jedes Mal wie erwartet rot): Sperre greift beim
+  #    Netzverlust nicht mehr; Erreichbarkeits-Frage auf eine Methode umgestellt,
+  #    die der Server nicht bedient (live waere jeder Nutzer mit Schalter 1
+  #    dauerhaft ausgesperrt); Server gilt immer als unerreichbar, Sperre hebt
+  #    sich nie.
+  # 4. Die Attrappe bedient NUR die Frage-Art (HTTP-Methode), die der echte Server
+  #    auch bedient — `/version` kennt nur GET. Wer jede Methode mit 200 quittiert,
+  #    macht genau den zweiten Bruch aus (3) unsichtbar; alles andere geht an den
+  #    Dev-Server weiter und wird dort zum 404.
+  # ───────────────────────────────────────────────────────────────────────────
   tests/console-errors.spec.ts
   # KINDERSCHUTZ — der Verwalter-Schalter „Anrufe" auf der GERAETE-Seite: kommt die
   # Zustellung am Gate an, sperrt sie den ausgehenden 1:1-Anruf, und laesst sie
