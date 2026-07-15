@@ -361,7 +361,12 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
         contactDeviceId: req.fromDeviceId,
         contactDisplayName: req.fromDisplayName,
         contactPublicKeyJwk: req.fromPublicKeyJwk,
-        childPublicKeyJwk: linkedChildren.find((c) => c.child_id === req.childId)?.public_key_jwk ?? null,
+        // 374: Der linked_children-Cache trägt den Kind-Schlüssel nur noch als
+        // Bestand — der Server liefert ihn nicht mehr. Ohne den Rückfall auf
+        // getChildPublicKey (Kontakt-Eintrag, live gelernter Anwesenheits-Key)
+        // bliebe der Name unverschlüsselt und damit ganz weg.
+        childPublicKeyJwk: linkedChildren.find((c) => c.child_id === req.childId)?.public_key_jwk
+          ?? getChildPublicKey(req.childId),
       });
     } catch { /* Server-Sync läuft asynchron, Inbox-Status ist bereits lokal aktuell. */ }
   };
@@ -381,7 +386,10 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
         childId: req.childId,
         spaceId: req.spaceId,
         spaceName: req.spaceName,
-        childPublicKeyJwk: linkedChildren.find((c) => c.child_id === req.childId)?.public_key_jwk ?? null,
+        // 374: wie beim Kontakt-Annehmen — ohne den Rückfall auf getChildPublicKey
+        // bliebe der Raum-Name unverschlüsselt und käme beim Kind nie an.
+        childPublicKeyJwk: linkedChildren.find((c) => c.child_id === req.childId)?.public_key_jwk
+          ?? getChildPublicKey(req.childId),
       });
     } catch { /* Server-Sync läuft asynchron; Inbox-Status ist bereits lokal aktuell. */ }
   };

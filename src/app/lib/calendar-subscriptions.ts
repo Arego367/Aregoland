@@ -408,6 +408,12 @@ export async function approveCalendarSubscriptionForChild(args: {
     // 483h: Kein Server-Offline-Puffer mehr (guardian_settings_sync). Die Freigabe
     // wird lokal gehalten und über den Inbox-Relay (Hold-und-Pull, Weck-Ruf +
     // Backoff) ans Kind geschickt, bis es quittiert — auch wenn es offline ist.
+    // 368c: Der Relay reicht das Paket UNVERSCHLÜSSELT über den Server durch — ein
+    // Klartext-Name wäre für ihn lesbar. Der Raum-Name reist hier deshalb nur als
+    // Ciphertext; `space_name` (Übergangs-Rückfall für Kind-Clients von vor 368c,
+    // die den Ciphertext noch nicht lasen) hängt nicht mehr am Paket. Ohne
+    // Kind-Schlüssel bleibt der Name weg und das Kind zeigt die Raum-ID, bis der
+    // Schlüssel gelernt ist (374).
     if (res.ok) {
       sendGuardianDelivery(childId, calendarDeliveryKey(spaceId), {
         type: "child_calendar_sub_approved",
@@ -415,7 +421,6 @@ export async function approveCalendarSubscriptionForChild(args: {
         child_id: childId,
         space_id: spaceId,
         space_name_encrypted: spaceNameEncrypted,
-        ...(spaceName ? { space_name: spaceName } : {}),
         parent_public_key_jwk: identity.publicKeyJwk,
         signature: sig,
         timestamp: ts,

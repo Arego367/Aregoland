@@ -419,14 +419,18 @@ export async function approveContactForChild(args: {
   // 483h: Kein Server-Offline-Puffer mehr (guardian_settings_sync). Die Freigabe
   // wird lokal gehalten und über den Inbox-Relay (Hold-und-Pull, Weck-Ruf +
   // Backoff) ans Kind geschickt, bis es quittiert — auch wenn es offline ist.
-  // Gleiches Paket wie der frühere Server-Push (child_contact_approved).
+  // 368c: Der Relay reicht das Paket UNVERSCHLÜSSELT über den Server durch — ein
+  // Klartext-Name wäre für ihn lesbar. Der Anzeigename reist hier deshalb nur als
+  // Ciphertext; `contact_display_name` (Übergangs-Rückfall für Kind-Clients von
+  // vor 368c, die den Ciphertext noch nicht lasen) hängt nicht mehr am Paket.
+  // Ohne Kind-Schlüssel bleibt der Name weg und das Kind zeigt die Kontakt-ID,
+  // bis der Schlüssel gelernt ist (374).
   sendGuardianDelivery(childId, contactDeliveryKey(contactDeviceId), {
     type: "child_contact_approved",
     parent_id: guardianId,
     child_id: childId,
     contact_device_id: contactDeviceId,
     display_name_encrypted: displayNameEncrypted,
-    ...(contactDisplayName ? { contact_display_name: contactDisplayName } : {}),
     contact_public_key_jwk: contactPublicKeyJwk ?? null,
     parent_public_key_jwk: parentPublicKeyJwk,
     signature: sig,
