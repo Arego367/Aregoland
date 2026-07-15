@@ -179,6 +179,28 @@ test.describe('Anruf End-to-End (zwei Geräte)', () => {
     expect(r.calleeFinal).toBe('idle');
   });
 
+  // Der Angerufene steht auf 'incoming' — und zeigt den Annehmen-Knopf —, bevor
+  // seine Verbindung gebaut ist: handleOffer holt vorher noch die TURN-Zugangsdaten
+  // übers Netz. Wer in dieses Fenster annimmt, verlor seinen Tastendruck still
+  // (acceptCall stieg am PC-Guard aus), der Anruf verband nie, der Anrufer
+  // klingelte weiter. Real trifft das Sperrbildschirm und Auto-Annehmen, die
+  // sofort auf den Zustandswechsel reagieren.
+  // Hier deterministisch provoziert, indem der TURN-Abruf gebremst wird — ohne
+  // Bremse entscheidet die Tagesform der Maschine, ob das Fenster getroffen wird
+  // (genau daran war das Gate sporadisch rot, ohne dass sich der Anruf-Code
+  // geändert hatte).
+  test('Annehmen im Aufbau-Fenster (TURN-Abruf bummelt) → Anruf verbindet trotzdem', async ({ page }) => {
+    await page.route('**/turn-credentials', async (route) => {
+      await new Promise((res) => setTimeout(res, 800));
+      await route.fulfill({ status: 404, contentType: 'text/plain', body: 'keine TURN-Daten' });
+    });
+    const r = await run(page, 'full', 'video');
+    expect(r.callerStates).toContain('active');
+    expect(r.calleeStates).toContain('active');
+    expect(r.callerFinal).toBe('idle');
+    expect(r.calleeFinal).toBe('idle');
+  });
+
   test('Anrufer legt auf BEVOR angenommen → Angerufener klingelt nicht weiter', async ({ page }) => {
     const r = await run(page, 'hangup-before-answer');
     expect(r.calleeStates).toContain('incoming');

@@ -125,6 +125,16 @@ export class CallManager {
   // das Doppel mit einem Hangup und schoss damit den EIGENEN klingelnden Anruf
   // beim Anrufer ab (ringing → ended, obwohl der Angerufene noch klingelt).
   private remoteOfferSdp: string | null = null;
+  // Der Angerufene steht schon auf 'incoming' — und zeigt damit den Annehmen-Knopf —,
+  // bevor seine RTCPeerConnection existiert: handleOffer baut sie erst nach
+  // `await buildIceServers()`, das die TURN-Zugangsdaten übers Netz holt. Dieses
+  // Versprechen wird eingelöst, sobald der Aufbau durch ist (geglückt ODER
+  // gescheitert); acceptCall wartet darauf. Ohne das lief ein Annehmen in dieser
+  // Lücke in den PC-Guard von acceptCall und verpuffte still: der Anruf verband
+  // nie, der Anrufer klingelte weiter. Getroffen hat es vor allem Sperrbildschirm
+  // und Auto-Annehmen, die sofort auf den Zustandswechsel reagieren.
+  private pcReady: Promise<void> | null = null;
+  private resolvePcReady: (() => void) | null = null;
   // Anruf-Schnellstart — im Klingeln getrickelte EIGENE ICE-Kandidaten (Anrufer).
   // Der Notweg-Relay puffert nichts: Joint der Angerufene den Signaling-Room erst
   // nach dem Kaltstart, sind früher relayte Kandidaten verpufft. Sie werden darum
@@ -387,8 +397,18 @@ export class CallManager {
     this.remoteOfferSdp = signal.sdp ?? null;
     this.type = signal.callType;
     this.isCaller = false; // 454d — wir nehmen entgegen, sind also Angerufener
-    this.setState('incoming');
     this.pendingIceCandidates = [];
+    // Bereitschafts-Versprechen VOR dem Zustandswechsel anlegen: ab 'incoming'
+    // zeigt die Oberfläche den Annehmen-Knopf, ab da muss ein Tastendruck auf
+    // genau dieses Versprechen warten können (s. pcReady, acceptCall).
+    this.pcReady = new Promise<void>((res) => { this.resolvePcReady = res; });
+    this.setState('incoming');
+
+    // 30s Klingel-Frist SOFORT starten — nicht erst nach dem Aufbau: der
+    // TURN-Abruf unten hat kein eigenes Zeitlimit; hängt er, klingelte es sonst
+    // fristlos weiter. Die Frist begrenzt zugleich, wie lange ein wartendes
+    // acceptCall hängen kann (cleanup löst das Versprechen ein).
+    this.startRingTimeout();
 
     try {
       // PC erstellen und Offer setzen — Media erst bei acceptCall()
@@ -401,12 +421,14 @@ export class CallManager {
 
       // 538: vor dem Offer getrickelte Kandidaten jetzt nachschieben.
       await this.flushPendingIce();
-
-      // 30s Timeout: wenn nicht angenommen → beenden
-      this.startRingTimeout();
     } catch (err) {
       console.error('[CallManager] Offer verarbeiten FEHLER:', err);
       this.cleanup();
+    } finally {
+      // In JEDEM Fall einlösen, auch wenn der Aufbau scheiterte: ein wartendes
+      // acceptCall darf nicht hängen bleiben. Es prüft danach selbst, ob Zustand
+      // und PC noch stimmen.
+      this.releasePcReady();
     }
   }
 
@@ -415,6 +437,18 @@ export class CallManager {
    * Fordert Media an, erstellt SDP Answer.
    */
   async acceptCall(): Promise<void> {
+    // Annehmen kann eintreffen, BEVOR handleOffer den PC fertig hat: der Zustand
+    // 'incoming' (und damit der Annehmen-Knopf) steht früher als die fertige
+    // Verbindung (s. pcReady). Auf den Aufbau warten, statt den Tastendruck in
+    // den Guard unten laufen zu lassen — der verschluckte ihn still, und der
+    // Anruf verband nie. Das Warten ist durch die Klingel-Frist begrenzt: läuft
+    // sie ab oder legt die Gegenseite auf, löst cleanup das Versprechen ein und
+    // der Guard unten greift dann regulär.
+    if (this.state === 'incoming' && !this.pc && this.pcReady) {
+      logCallDiag('acceptCall wartet auf Verbindungsaufbau', 'PC noch nicht bereit');
+      await this.pcReady;
+    }
+
     if (this.state !== 'incoming' || !this.pc) {
       console.warn('[CallManager] acceptCall ignoriert — State:', this.state, 'PC:', !!this.pc);
       logCallDiag('acceptCall IGNORIERT', `state=${this.state} pc=${!!this.pc}`);
@@ -875,6 +909,15 @@ export class CallManager {
     if (this.reconnectTimer) { clearTimeout(this.reconnectTimer); this.reconnectTimer = null; }
   }
 
+  /**
+   * Bereitschafts-Versprechen einlösen (s. pcReady). Idempotent — der Aufbau
+   * löst es normal ein, cleanup notfalls, und beides zusammen ist harmlos.
+   */
+  private releasePcReady(): void {
+    this.resolvePcReady?.();
+    this.resolvePcReady = null;
+  }
+
   // ── Cleanup ───────────────────────────────────────────────────────────
 
   /** Alles aufraeumen: Tracks stoppen, PC schliessen, State → ended → idle. */
@@ -883,6 +926,11 @@ export class CallManager {
     this.clearConnectTimeout();
     this.clearReconnect();
     this.clearOfferResend(); // 538af
+    // Ein acceptCall, das noch auf den Verbindungsaufbau wartet, darf hier nicht
+    // hängen bleiben (Klingel-Frist abgelaufen, Gegenseite hat aufgelegt): einlösen,
+    // damit es weiterläuft und an seinem Guard sauber abbricht.
+    this.releasePcReady();
+    this.pcReady = null;
     this.offerSignal = null;
     this.remoteOfferSdp = null; // 750
     this.ringingIce = [];
