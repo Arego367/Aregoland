@@ -5682,5 +5682,31 @@
     "dissolveConfirm": "Dissolve “{{name}}”? Its members will no longer share family moments through this family.",
     "addChildAria": "Add {{name}} to the family",
     "addGuardianAria": "Add {{name}} as guardian"
+  },
+  "appLock": {
+    "title": "App locked",
+    "subtitle": "Confirm it's you to open Aregoland.",
+    "unlockBiometric": "Unlock with biometrics",
+    "biometricFailed": "Biometrics could not be confirmed.",
+    "orEnterPin": "or enter PIN",
+    "pinInputAria_one": "PIN entry, {{count}} digit entered",
+    "pinInputAria_other": "PIN entry, {{count}} digits entered",
+    "digitAria": "Digit {{digit}}",
+    "deleteDigitAria": "Delete last digit",
+    "unlock": "Unlock",
+    "wrongPin": "Wrong PIN.",
+    "pinTooShort_one": "PIN needs at least {{count}} digit.",
+    "pinTooShort_other": "PIN needs at least {{count}} digits.",
+    "lockedOut": "I can't get in",
+    "recoveryTitle": "Reset app lock",
+    "recoveryBody": "Enter your EUDI proof — the hash you chose when you registered. If it belongs to your account, the app lock is removed on this device and you're back in.",
+    "recoveryHashLabel": "EUDI proof",
+    "recoveryHashPlaceholder": "Enter EUDI hash…",
+    "recoverySubmit": "Remove app lock",
+    "recoveryChecking": "Checking…",
+    "recoveryBack": "Back to lock screen",
+    "recoveryNotFound": "This proof is not registered. Please check your entry.",
+    "recoveryWrongAccount": "This proof belongs to a different account.",
+    "recoveryError": "Recovery failed. Please try again."
   }
 }

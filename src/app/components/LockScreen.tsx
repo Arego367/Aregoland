@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { useTranslation } from "react-i18next";
 import { Lock, Fingerprint, Delete, ShieldCheck, ArrowLeft } from "lucide-react";
 import {
   isPinEnabled,
@@ -16,12 +17,15 @@ import Button from "./Button";
  * Blockiert die App nach Cold-Start, solange eine Sperre aktiv ist. Zeigt
  * Biometrie-Button (sofern eingeschaltet) und ein Ziffern-Pad für die PIN
  * (sofern eingeschaltet). Erfolgreiche Entsperrung ruft `onUnlock()`.
+ *
+ * Alle sichtbaren Texte und aria-Labels liegen unter i18n `appLock.*`.
  */
 interface Props {
   onUnlock: () => void;
 }
 
 export default function LockScreen({ onUnlock }: Props) {
+  const { t } = useTranslation();
   const pinEnabled = isPinEnabled();
   const bioEnabled = isBiometricEnabled();
   const [pin, setPin] = useState("");
@@ -45,7 +49,7 @@ export default function LockScreen({ onUnlock }: Props) {
     if (ok) {
       onUnlock();
     } else {
-      setError("Biometrie konnte nicht bestätigt werden.");
+      setError(t("appLock.biometricFailed"));
     }
   };
 
@@ -66,7 +70,7 @@ export default function LockScreen({ onUnlock }: Props) {
     if (ok) {
       onUnlock();
     } else {
-      setError("Falsche PIN.");
+      setError(t("appLock.wrongPin"));
       setPin("");
     }
   };
@@ -88,7 +92,7 @@ export default function LockScreen({ onUnlock }: Props) {
 
   const onPinSubmit = () => {
     if (pin.length < PIN_MIN_DIGITS) {
-      setError(`PIN braucht mindestens ${PIN_MIN_DIGITS} Ziffern.`);
+      setError(t("appLock.pinTooShort", { count: PIN_MIN_DIGITS }));
       return;
     }
     void submitPin(pin);
@@ -106,11 +110,11 @@ export default function LockScreen({ onUnlock }: Props) {
       return;
     }
     if (result === "not_found") {
-      setRecoveryError("Dieser Nachweis ist nicht registriert. Bitte prüfe die Eingabe.");
+      setRecoveryError(t("appLock.recoveryNotFound"));
     } else if (result === "wrong_account") {
-      setRecoveryError("Dieser Nachweis gehört zu einem anderen Konto.");
+      setRecoveryError(t("appLock.recoveryWrongAccount"));
     } else {
-      setRecoveryError("Wiederherstellung fehlgeschlagen. Bitte versuche es erneut.");
+      setRecoveryError(t("appLock.recoveryError"));
     }
   };
 
@@ -142,17 +146,15 @@ export default function LockScreen({ onUnlock }: Props) {
               <ShieldCheck size={26} />
             </div>
             <h2 id="app-lock-recovery-title" className="text-lg font-bold text-fg">
-              App-Sperre zurücksetzen
+              {t("appLock.recoveryTitle")}
             </h2>
             <p className="text-sm text-fg-muted mt-1">
-              Gib deinen EUDI-Nachweis ein — den Hash, den du bei der Registrierung
-              gewählt hast. Gehört er zu deinem Konto, wird die App-Sperre auf
-              diesem Gerät entfernt und du kommst wieder rein.
+              {t("appLock.recoveryBody")}
             </p>
           </div>
 
           <label htmlFor="app-lock-recovery-hash" className="block text-sm font-medium text-fg-muted mb-1">
-            EUDI-Nachweis
+            {t("appLock.recoveryHashLabel")}
           </label>
           <input
             id="app-lock-recovery-hash"
@@ -165,7 +167,7 @@ export default function LockScreen({ onUnlock }: Props) {
               setRecoveryError(null);
             }}
             disabled={recoveryBusy}
-            placeholder="EUDI-Hash eingeben…"
+            placeholder={t("appLock.recoveryHashPlaceholder")}
             className="w-full bg-surface border border-line rounded-lg px-3 py-2 mb-3 min-h-[44px] text-sm placeholder:text-fg-muted focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
           />
 
@@ -181,7 +183,7 @@ export default function LockScreen({ onUnlock }: Props) {
             block
           >
             <ShieldCheck size={18} aria-hidden="true" />
-            <span>{recoveryBusy ? "Wird geprüft…" : "App-Sperre entfernen"}</span>
+            <span>{recoveryBusy ? t("appLock.recoveryChecking") : t("appLock.recoverySubmit")}</span>
           </Button>
 
           <Button
@@ -192,7 +194,7 @@ export default function LockScreen({ onUnlock }: Props) {
             className="mt-2"
           >
             <ArrowLeft size={18} aria-hidden="true" />
-            <span>Zurück zur Sperre</span>
+            <span>{t("appLock.recoveryBack")}</span>
           </Button>
         </div>
       </div>
@@ -212,10 +214,10 @@ export default function LockScreen({ onUnlock }: Props) {
             <Lock size={26} />
           </div>
           <h2 id="app-lock-title" className="text-lg font-bold text-fg">
-            App gesperrt
+            {t("appLock.title")}
           </h2>
           <p className="text-sm text-fg-muted mt-1">
-            Bestätige dich, um Aregoland zu öffnen.
+            {t("appLock.subtitle")}
           </p>
         </div>
 
@@ -225,23 +227,23 @@ export default function LockScreen({ onUnlock }: Props) {
             disabled={busy}
             block
             className="mb-4"
-            aria-label="Mit Biometrie entsperren"
+            aria-label={t("appLock.unlockBiometric")}
           >
             <Fingerprint size={20} aria-hidden="true" />
-            <span>Mit Biometrie entsperren</span>
+            <span>{t("appLock.unlockBiometric")}</span>
           </Button>
         )}
 
         {pinEnabled && (
           <>
             {bioEnabled && (
-              <div className="my-3 text-center text-xs text-fg-muted">oder PIN eingeben</div>
+              <div className="my-3 text-center text-xs text-fg-muted">{t("appLock.orEnterPin")}</div>
             )}
             <div
               className="flex justify-center gap-2 mb-3"
               role="status"
               aria-live="polite"
-              aria-label={`PIN-Eingabe, ${pin.length} Ziffern eingegeben`}
+              aria-label={t("appLock.pinInputAria", { count: pin.length })}
             >
               {Array.from({ length: Math.max(pin.length, PIN_MIN_DIGITS) }).map((_, i) => (
                 <span
@@ -261,7 +263,7 @@ export default function LockScreen({ onUnlock }: Props) {
                   onClick={() => appendDigit(d)}
                   disabled={busy}
                   className="text-xl"
-                  aria-label={`Ziffer ${d}`}
+                  aria-label={t("appLock.digitAria", { digit: d })}
                 >
                   {d}
                 </Button>
@@ -273,7 +275,7 @@ export default function LockScreen({ onUnlock }: Props) {
                 onClick={() => appendDigit("0")}
                 disabled={busy}
                 className="text-xl"
-                aria-label="Ziffer 0"
+                aria-label={t("appLock.digitAria", { digit: "0" })}
               >
                 0
               </Button>
@@ -282,7 +284,7 @@ export default function LockScreen({ onUnlock }: Props) {
                 size="lg"
                 onClick={removeDigit}
                 disabled={busy || pin.length === 0}
-                aria-label="Letzte Ziffer löschen"
+                aria-label={t("appLock.deleteDigitAria")}
               >
                 <Delete size={20} aria-hidden="true" />
               </Button>
@@ -294,7 +296,7 @@ export default function LockScreen({ onUnlock }: Props) {
               block
               className="mt-4"
             >
-              Entsperren
+              {t("appLock.unlock")}
             </Button>
           </>
         )}
@@ -316,7 +318,7 @@ export default function LockScreen({ onUnlock }: Props) {
           block
           className="mt-4 text-fg-muted"
         >
-          Ich komme nicht mehr rein
+          {t("appLock.lockedOut")}
         </Button>
       </div>
     </div>

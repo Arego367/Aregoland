@@ -5513,5 +5513,31 @@
     "dissolveConfirm": "„{{name}}“ auflösen? Die Mitglieder teilen dann keine Familien-Momente mehr über diese Familie.",
     "addChildAria": "{{name}} zur Familie hinzufügen",
     "addGuardianAria": "{{name}} als Verwalter hinzufügen"
+  },
+  "appLock": {
+    "title": "App gesperrt",
+    "subtitle": "Bestätige dich, um Aregoland zu öffnen.",
+    "unlockBiometric": "Mit Biometrie entsperren",
+    "biometricFailed": "Biometrie konnte nicht bestätigt werden.",
+    "orEnterPin": "oder PIN eingeben",
+    "pinInputAria_one": "PIN-Eingabe, {{count}} Ziffer eingegeben",
+    "pinInputAria_other": "PIN-Eingabe, {{count}} Ziffern eingegeben",
+    "digitAria": "Ziffer {{digit}}",
+    "deleteDigitAria": "Letzte Ziffer löschen",
+    "unlock": "Entsperren",
+    "wrongPin": "Falsche PIN.",
+    "pinTooShort_one": "PIN braucht mindestens {{count}} Ziffer.",
+    "pinTooShort_other": "PIN braucht mindestens {{count}} Ziffern.",
+    "lockedOut": "Ich komme nicht mehr rein",
+    "recoveryTitle": "App-Sperre zurücksetzen",
+    "recoveryBody": "Gib deinen EUDI-Nachweis ein — den Hash, den du bei der Registrierung gewählt hast. Gehört er zu deinem Konto, wird die App-Sperre auf diesem Gerät entfernt und du kommst wieder rein.",
+    "recoveryHashLabel": "EUDI-Nachweis",
+    "recoveryHashPlaceholder": "EUDI-Hash eingeben…",
+    "recoverySubmit": "App-Sperre entfernen",
+    "recoveryChecking": "Wird geprüft…",
+    "recoveryBack": "Zurück zur Sperre",
+    "recoveryNotFound": "Dieser Nachweis ist nicht registriert. Bitte prüfe die Eingabe.",
+    "recoveryWrongAccount": "Dieser Nachweis gehört zu einem anderen Konto.",
+    "recoveryError": "Wiederherstellung fehlgeschlagen. Bitte versuche es erneut."
   }
 }
