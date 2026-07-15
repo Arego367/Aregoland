@@ -13,10 +13,11 @@ import path from 'path';
  *
  * Was diese Datei deckt — und was NICHT:
  *  - Die Oberflächen-Prüfungen brauchen nur public/bedienung und laufen überall.
- *  - Der Wächter unten vergleicht nur die Datei-NAMEN: er schlägt an, wenn ein
- *    Kapitel der Quelle in der App fehlt (der Tagebuch-Fall). INHALTLICHE Drift
- *    eines schon gespiegelten Kapitels deckt er NICHT ab — Inhaltsgleichheit
- *    wird nur fürs Tagebuch zugesichert, es ist der Anlass.
+ *  - Der Wächter unten prüft den TEXT, nicht nur die Datei-Namen: er schlägt an,
+ *    wenn ein Kapitel fehlt (der Tagebuch-Fall) UND wenn ein gespiegeltes
+ *    Kapitel inhaltlich hinter der Quelle zurückliegt. Der wahrscheinlichere
+ *    Schaden ist die stille inhaltliche Drift — ein Kapitel, das eine App
+ *    beschreibt, die es nicht mehr gibt.
  *  - Der Quellen-Abgleich läuft nur, wo die Quelle liegt (KZ-Box). Der
  *    Aregoland-Server, auf dem der Deploy baut, hat kein /root/kz — dort
  *    überspringt er sich, sagt das aber laut im Lauf. Im CI-Gate steht er
@@ -85,7 +86,7 @@ test('Bedienungs-Suche findet das Tagebuch am Text, nicht nur am Titel', async (
   await expect(page.getByRole('button', { name: 'Wolke', exact: true })).toBeHidden();
 });
 
-test('kein Kapitel der KZ-Doku fehlt in der App', async () => {
+test('die App-Kopie der Bedienung ist deckungsgleich mit der KZ-Doku', async () => {
   // Übersprungen darf sein — still übersprungen nicht. Ein Test, der ohne ein
   // Wort durchrutscht, sieht aus wie ein Netz und ist keins. Darum sagt er
   // laut im Lauf, dass er NICHT geprüft hat.
@@ -103,10 +104,30 @@ test('kein Kapitel der KZ-Doku fehlt in der App', async () => {
   const quelle = readdirSync(SRC_DIR).filter((f) => f.endsWith('.md'));
   const app = readdirSync(DST_DIR).filter((f) => f.endsWith('.md'));
 
+  // Erst die groben Löcher: ein Kapitel fehlt ganz (der Tagebuch-Fall).
   const fehlend = quelle.filter((f) => !app.includes(f));
-  expect(fehlend, `Kapitel fehlen in public/bedienung: ${fehlend.join(', ')}`).toEqual([]);
+  expect(
+    fehlend,
+    `Kapitel fehlen in public/bedienung — spiegeln mit: node scripts/sync-bedienung.mjs --apply`,
+  ).toEqual([]);
 
-  // Das Tagebuch muss zusätzlich inhaltsgleich sein — es ist der Anlass.
+  // Dann der eigentliche Punkt: gleicher Name heißt noch nicht gleicher Text.
+  // Byte-genau ist hier die richtige Latte, nicht zu streng: sync-bedienung.mjs
+  // kopiert roh (kein Normalisieren, keine Zeilenenden-Wandlung), beide Repos
+  // liegen auf derselben Linux-Box. Was das Skript herstellt, prüft der Test.
+  const abweichend = quelle.filter(
+    (f) =>
+      app.includes(f) &&
+      readFileSync(path.join(SRC_DIR, f), 'utf-8') !==
+        readFileSync(path.join(DST_DIR, f), 'utf-8'),
+  );
+  expect(
+    abweichend,
+    `Text weicht von der KZ-Doku ab (App-Kopie veraltet) — spiegeln mit: node scripts/sync-bedienung.mjs --apply`,
+  ).toEqual([]);
+
+  // Das Tagebuch nochmal einzeln — es ist der Anlass, und ein eigener Fehlschlag
+  // hier zeigt sofort, dass genau dieses Kapitel gemeint ist.
   expect(readFileSync(path.join(DST_DIR, TAGEBUCH), 'utf-8')).toBe(
     readFileSync(path.join(SRC_DIR, TAGEBUCH), 'utf-8'),
   );
