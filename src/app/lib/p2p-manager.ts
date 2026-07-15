@@ -170,12 +170,32 @@ const TURN_WAIT_MS = 5_000;
 const TURN_FETCH_ABORT_MS = 20_000;
 
 /**
- * 769: So lange wird ein Fehlschlag gemerkt. Sinn: drei Anruf-Versuche
+ * 769: So lange wird ein LANGSAMER Fehlschlag gemerkt. Sinn: drei Anruf-Versuche
  * hintereinander sollen nicht dreimal in dasselbe Warte-Limit laufen. Nicht
  * länger, weil ein Funkloch nach einer halben Minute oft weg ist und wir TURN
  * nicht unnötig lange wegwerfen wollen.
  */
 const TURN_FAILURE_MEMORY_MS = 30_000;
+
+/**
+ * 769: Ab dieser Dauer gilt ein Fehlschlag als LANGSAM — und nur langsame werden
+ * gemerkt.
+ *
+ * Warum überhaupt unterschieden: STUN und TURN kommen aus DERSELBEN Antwort.
+ * Solange das Gedächtnis scharf ist, liefert `buildIceServers()` also auch kein
+ * STUN — der Aufbau hat dann nur Host-Kandidaten und trägt faktisch nur im
+ * gleichen WLAN. Das ist der Preis des Gedächtnisses, und er lohnt nur dort, wo
+ * das Fragen wirklich weh tut: beim hängenden Server, für den es gedacht ist.
+ *
+ * Ein Server, der in Millisekunden mit einem Fehler antwortet (falsches Geheimnis,
+ * kaputte Konfiguration, halb hochgefahren — Signaling steht, nur die TURN-
+ * Auskunft klemmt), kostet uns nichts. Den fragen wir beim nächsten Anruf ruhig
+ * nochmal: vielleicht liefert er inzwischen wieder, und bis dahin ist genau das
+ * der Fall, in dem STUN noch nützlich wäre. „Anruf ging schief, sofort nochmal"
+ * ist das übliche Nutzer-Verhalten — dieser zweite Versuch darf nicht schlechter
+ * sein als vor dem Gedächtnis.
+ */
+const TURN_SLOW_FAILURE_MS = 1_000;
 
 /**
  * 769: Untergrenze für den Auffrisch-Timer. Der Server liefert 1 h Gültigkeit
@@ -258,6 +278,7 @@ function scheduleTurnRefreshAfter(ttlMs: number | null): void {
 }
 
 async function runTurnFetch(): Promise<TurnCredentials | null> {
+  const startedAt = Date.now(); // entscheidet, ob ein Fehlschlag als langsam gilt
   const ctrl = new AbortController();
   const abortTimer = setTimeout(() => ctrl.abort(), TURN_FETCH_ABORT_MS);
   try {
@@ -274,11 +295,15 @@ async function runTurnFetch(): Promise<TurnCredentials | null> {
     scheduleTurnRefreshAfter(ttlMs);
     return creds;
   } catch {
-    // Gedächtnis ab JETZT — der jüngste Fehlschlag zählt. Hat ein Anruf-Aufbau
-    // schon am Warte-Limit aufgegeben und stirbt der Abruf später am Abbruch,
-    // verlängert das die Sperre entsprechend; sie misst bewusst ab dem letzten
-    // Beleg, dass der Server nicht erreichbar ist.
-    _turnFailedUntil = Date.now() + TURN_FAILURE_MEMORY_MS;
+    // Nur LANGSAME Fehlschläge merken (s. TURN_SLOW_FAILURE_MS): ein Server, der
+    // sofort mit einem Fehler antwortet, kostet uns nichts — den fragen wir beim
+    // nächsten Anruf ruhig nochmal, statt 30 s lang auch das STUN aus derselben
+    // Antwort wegzuwerfen. Gemerkt wird ab JETZT: der jüngste Beleg zählt (gibt
+    // ein Aufbau am Warte-Limit auf und stirbt der Abruf später am Abbruch,
+    // verlängert das die Sperre entsprechend — beides sind langsame Fehlschläge).
+    if (Date.now() - startedAt >= TURN_SLOW_FAILURE_MS) {
+      _turnFailedUntil = Date.now() + TURN_FAILURE_MEMORY_MS;
+    }
     scheduleTurnRefreshAfter(null);
     return null;
   } finally {
@@ -318,10 +343,22 @@ function waitAtMost(p: Promise<TurnCredentials | null>, ms: number): Promise<Tur
     const t = setTimeout(() => {
       if (settled) return;
       settled = true;
-      // Aufgeben zählt als Fehlschlag: sonst liefe der nächste Anruf-Versuch in
-      // genau dasselbe Limit. Landet der Abruf doch noch, räumt runTurnFetch das
-      // Gedächtnis wieder ab (und der Cache-Treffer sticht es ohnehin).
-      _turnFailedUntil = Date.now() + TURN_FAILURE_MEMORY_MS;
+      // Aufgeben ist der langsame Fehlschlag schlechthin — es hat gerade `ms`
+      // gewartet, und genau dafür ist das Gedächtnis da: sonst liefe der nächste
+      // Anruf-Versuch in dasselbe Limit. Landet der Abruf doch noch, räumt
+      // runTurnFetch das Gedächtnis wieder ab (und der Cache-Treffer sticht es
+      // ohnehin).
+      //
+      // Die Dauer wird auch hier geprüft, statt sich darauf zu verlassen, dass
+      // der einzige Aufrufer TURN_WAIT_MS (5 s) übergibt: dieselbe Regel wie in
+      // runTurnFetch, lokal sichtbar. Sonst hinge die Richtigkeit an zwei
+      // Konstanten weit auseinander — fiele TURN_WAIT_MS je unter die Schwelle,
+      // würden hier wieder schnelle Fehlschläge gemerkt (genau der Fehler, den
+      // die Unterscheidung behebt), ohne dass ein Test anschlägt. `ms` IST die
+      // gewartete Zeit, wenn dieser Timer feuert.
+      if (ms >= TURN_SLOW_FAILURE_MS) {
+        _turnFailedUntil = Date.now() + TURN_FAILURE_MEMORY_MS;
+      }
       resolve(null);
     }, ms);
     void p.then(

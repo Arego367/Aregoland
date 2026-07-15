@@ -71,18 +71,46 @@ test.describe('TURN-Abruf im Anruf-Aufbau', () => {
     expect(r.ms).toBeLessThan(12_000);
   });
 
-  test('Fehlschlag wird gemerkt → nächster Aufbau wartet nicht nochmal', async ({ page }) => {
+  test('Hängender Abruf → der ZWEITE Aufbau wartet nicht nochmal ins Limit', async ({ page }) => {
+    // Der Kern-Zweck des Gedächtnisses: drei Anruf-Versuche hintereinander sollen
+    // nicht dreimal die vollen 5 s kosten. Hier armt das Gedächtnis über das
+    // Aufgeben in `waitAtMost` (der Abruf antwortet nie, kommt also selbst nie in
+    // seinen Fehler-Zweig) — der Pfad, den der Test darunter NICHT trifft: dort
+    // löst der Abruf nach ~2 s selbst auf und armt über `runTurnFetch`.
+    let hits = 0;
+    await page.route('**/turn-credentials', () => {
+      hits++; // antwortet NIE
+    });
+
+    const r = await page.evaluate(async () => {
+      const { buildIceServers } = await import('/src/app/lib/p2p-manager.ts');
+      const t0 = Date.now();
+      await buildIceServers(); // 1. Versuch: gibt am Warte-Limit auf
+      const firstMs = Date.now() - t0;
+      const t1 = Date.now();
+      const servers = await buildIceServers(); // 2. Versuch: darf NICHT nochmal warten
+      return { firstMs, secondMs: Date.now() - t1, count: servers.length };
+    });
+
+    expect(r.firstMs).toBeGreaterThan(4_000); // der erste hat wirklich gewartet
+    expect(r.count).toBe(0);
+    expect(r.secondMs).toBeLessThan(300); // der zweite kam sofort zurück
+    expect(hits).toBe(1); // und fragte den hängenden Server gar nicht erst nochmal
+  });
+
+  test('LANGSAMER Fehlschlag wird gemerkt → nächster Aufbau wartet nicht nochmal', async ({ page }) => {
     let hits = 0;
     await page.route('**/turn-credentials', async (route: Route) => {
       hits++;
       // Langsam UND kaputt: ohne Gedächtnis liefe der 2. Aufbau in dieselbe Frist.
-      await new Promise((res) => setTimeout(res, 700));
+      // Deutlich über TURN_SLOW_FAILURE_MS (1 s), damit er als langsam zählt.
+      await new Promise((res) => setTimeout(res, 2_000));
       await route.fulfill({ status: 500, contentType: 'text/plain', body: 'kaputt' });
     });
 
     const r = await page.evaluate(async () => {
       const { buildIceServers } = await import('/src/app/lib/p2p-manager.ts');
-      await buildIceServers(); // 1. Versuch → Fehlschlag, wird gemerkt
+      await buildIceServers(); // 1. Versuch → langsamer Fehlschlag, wird gemerkt
       const t0 = Date.now();
       const servers = await buildIceServers(); // 2. Versuch → darf nicht nochmal warten
       return { ms: Date.now() - t0, count: servers.length };
@@ -91,6 +119,36 @@ test.describe('TURN-Abruf im Anruf-Aufbau', () => {
     expect(r.count).toBe(0);
     expect(r.ms).toBeLessThan(300); // kam sofort zurück, statt erneut zu bummeln
     expect(hits).toBe(1); // und fragte den Server gar nicht erst nochmal
+  });
+
+  test('SCHNELLER Fehlschlag wird NICHT gemerkt → nächster Aufbau fragt neu', async ({ page }) => {
+    // Der Gegenpol zum Test darüber. Ein Server, der sofort mit einem Fehler
+    // antwortet (falsches Geheimnis, halb hochgefahren — Signaling steht, nur die
+    // TURN-Auskunft klemmt), kostet uns nichts. Ihn zu merken wäre teuer statt
+    // billig: STUN kommt aus DERSELBEN Antwort und wäre 30 s lang mit weg,
+    // obwohl es gerade dann noch nützlich ist. „Ging schief, sofort nochmal" ist
+    // das übliche Nutzer-Verhalten — dieser zweite Versuch muss neu fragen dürfen.
+    let hits = 0;
+    await page.route('**/turn-credentials', async (route: Route) => {
+      hits++;
+      // Antwortet der Server ab dem 2. Abruf wieder, MUSS der Aufbau das sehen.
+      if (hits >= 2) {
+        await route.fulfill({ status: 200, contentType: 'application/json', body: FULL_TURN_BODY });
+        return;
+      }
+      await route.fulfill({ status: 500, contentType: 'text/plain', body: 'kurz gezuckt' });
+    });
+
+    const r = await page.evaluate(async () => {
+      const { buildIceServers } = await import('/src/app/lib/p2p-manager.ts');
+      const first = await buildIceServers(); // 1. Versuch → schneller Fehler
+      const second = await buildIceServers(); // 2. Versuch → muss neu fragen
+      return { first: first.length, second: second.length };
+    });
+
+    expect(r.first).toBe(0); // erster Versuch geht leer aus (Server zuckt)
+    expect(hits).toBe(2); // ← der Kern: der 2. Aufbau hat WIRKLICH neu gefragt
+    expect(r.second).toBe(2); // und kriegt STUN + TURN, statt 30 s blind zu bleiben
   });
 
   test('Vorabruf wärmt den Cache → Aufbau findet die Daten fertig vor', async ({ page }) => {
