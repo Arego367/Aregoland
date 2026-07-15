@@ -19,7 +19,7 @@ import { loadFsk, type FskLevel } from "@/app/auth/fsk";
 import CrisisHelpCard from "./CrisisHelpCard";
 import { isCrisisQuery } from "@/app/lib/crisis-help";
 import { getActiveAbsences } from "@/app/lib/member-absence";
-import { isAccountUnverified, areChildRoomLikesBlocked } from "@/app/lib/child-lock";
+import { isAccountUnverified, areChildRoomLikesBlocked, areChildCallsBlocked } from "@/app/lib/child-lock";
 import { reportAbsence, withdrawAbsence, requestAbsenceSyncFrom, subscribeAbsenceChanged } from "@/app/lib/absence-sync";
 import { getEntriesBySpace, addTimetableEntry, updateTimetableEntry, deleteTimetableEntry } from "@/app/lib/timetable";
 import { loadRoomTasks, createAllowed, getRewardBalance, pointsToStars, isRewardActiveForSpace, POINTS_PER_STAR } from "@/app/lib/room-tasks";
@@ -1366,15 +1366,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const spaceCallManagerRef = useRef<SpaceCallManager | null>(null);
   const [showAddParticipant, setShowAddParticipant] = useState(false);
 
-  // Kinderschutz: calls_enabled pruefen
-  const callsAllowed = useMemo(() => {
-    try {
-      const id = JSON.parse(localStorage.getItem("aregoland_identity") ?? "{}");
-      if (!id.is_child && id.accountType !== "child") return true;
-      // Kind-Konto: calls_enabled aus child_settings
-      const settings = JSON.parse(localStorage.getItem("aregoland_child_settings") ?? "{}");
-      return settings.calls_enabled !== false;
-    } catch { return true; }
+  // Kinderschutz: Verwalter-Schalter „Anrufe" — versteckt die Haus-Anruf-Knöpfe
+  // und sperrt den Beitritt. 786: live halten. Vorher ein useMemo mit leerer
+  // Abhängigkeitsliste — der Schalter hätte erst nach einem Neustart gegriffen.
+  const [callsAllowed, setCallsAllowed] = useState(() => !areChildCallsBlocked());
+  useEffect(() => {
+    const refresh = () => setCallsAllowed(!areChildCallsBlocked());
+    window.addEventListener("storage", refresh);
+    window.addEventListener("aregoland-child-settings-changed", refresh);
+    return () => {
+      window.removeEventListener("storage", refresh);
+      window.removeEventListener("aregoland-child-settings-changed", refresh);
+    };
   }, []);
 
   const maxCallParticipants = useMemo(() => {

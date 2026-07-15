@@ -13,6 +13,7 @@ import {
   getContactStatus,
 } from "@/app/lib/chats";
 import { externalizeMedia } from "@/app/lib/chat-media";
+import { areChildCallsBlocked } from "@/app/lib/child-lock";
 import {
   loadGroupMembers, loadGroupMeta, saveGroupMeta, addGroupMember, removeGroupMember,
   type GroupMember,
@@ -981,6 +982,23 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     manager.onCallSignal((roomId, signal) => {
       console.log('[App] Call-Signal empfangen:', signal.action, 'roomId:', roomId, 'chatOffen:', activeChatDataRef.current?.roomId === roomId, 'imAnruf:', activeCallRoomsRef.current.has(roomId), 'handler:', !!activeChatCallRef.current);
 
+      // 786: Kind-Gate für den EINGEHENDEN 1:1-Anruf. Ist der Angerufene online,
+      // kommt das Offer direkt über den Daten-Kanal — der Server ist nicht im Weg
+      // und sein /push/call-Gate greift gar nicht. Nur hier lässt sich das noch
+      // stoppen. Muss VOR der Weiterleitung an den aktiven Chat-Handler stehen:
+      // ist der Chat offen, liefe das Offer sonst dort hinein.
+      // NUR ein Offer gaten, das einen NEUEN Anruf aufmacht. Zwei Fallen:
+      // (a) answer/ice/hangup eines laufenden Anrufs müssen durch, sonst bliebe er
+      //     beim Umlegen hängen statt sauber aufzulegen;
+      // (b) ein ICE-Neustart (Netzwechsel, call-manager `attemptIceRestart`) ist
+      //     ebenfalls `action: 'offer'` — auf einen laufenden Anruf angewendet
+      //     würde dieses Gate ihn an der Erholung hindern und still sterben lassen.
+      // `activeCallRoomsRef` hält die Räume eines laufenden Anrufs: ist der Raum
+      // drin, ist es eine Neuverhandlung, kein neues Klingeln.
+      // Still verwerfen wie beim Gruppen-Ring — kein Ablehn-Signal zurück, das dem
+      // Anrufer die Einstellung des Kindes verriete. Er läuft in seinen Timeout.
+      if (signal.action === 'offer' && !activeCallRoomsRef.current.has(roomId) && areChildCallsBlocked()) return;
+
       // 506 Multi-Device: an den aktiven Anruf-Handler liefern, wenn die Room die
       // offene Chat-Room IST oder zum laufenden Anruf-Fan-out gehört (Zusatz-Geräte).
       if (
@@ -1256,13 +1274,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const isContact = loadContacts().some((c) => c.deviceId === msg.senderDeviceId);
       if (!isContact && !isMemberOfAnyGroup(msg.senderDeviceId)) return;
       // Kind-Gate: Anrufe abgeschaltet → gar nicht erst klingeln.
-      try {
-        const id = JSON.parse(localStorage.getItem('aregoland_identity') ?? '{}');
-        if (id.is_child || id.accountType === 'child') {
-          const settings = JSON.parse(localStorage.getItem('aregoland_child_settings') ?? '{}');
-          if (settings.calls_enabled === false) return;
-        }
-      } catch { /* Identität unlesbar → normal klingeln */ }
+      if (areChildCallsBlocked()) return;
       // Reconnect-Nachzügler verwerfen — ein Klingeln ist nur frisch etwas wert.
       const age = Date.now() - Date.parse(msg.ts);
       if (!Number.isFinite(age) || Math.abs(age) > 45_000) return;

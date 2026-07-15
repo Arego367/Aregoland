@@ -1114,6 +1114,14 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
           setLinkedChildren(prev => prev.map(c =>
             c.child_id === activeChild.child_id ? { ...c, calls_enabled: newVal } : c
           ));
+          // Der Server-Schalter oben ist die Wahrheitsquelle und setzt Anrufe dort
+          // durch, wo der Server vermittelt (Weck-Ruf, Haus-Beitritt). Zusätzlich
+          // ans Kind-Gerät zustellen: nur das gated den 1:1-Anruf, der direkt über
+          // den Daten-Kanal läuft — da ist der Server nicht im Weg. Bewusst NACH
+          // dem Server-POST und best-effort: fehlt der Kind-Schlüssel, bricht nur
+          // diese Zustellung ab, der Server-Schalter bleibt gesetzt und das
+          // Kind-Gerät zieht den Stand beim nächsten Start (/whoami).
+          void handleVerwalterSettingUpdate('calls', 'update', String(newVal));
         }
       } catch (err) { console.error('child-settings calls_enabled Fehler:', err); }
     };

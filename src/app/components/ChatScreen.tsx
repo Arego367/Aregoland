@@ -16,6 +16,7 @@ import {
   AlertDialogCancel,
 } from "@/app/components/ui/AppDialog";
 import { loadHistory, saveHistory, clearChatLocal, type StoredMessage } from "@/app/lib/chats";
+import { areChildCallsBlocked } from "@/app/lib/child-lock";
 import { externalizeMedia, hasMedia } from "@/app/lib/chat-media";
 import { useMediaUrl } from "@/app/hooks/use-chat-media";
 import { logDiag } from "@/app/lib/diagnostics";
@@ -794,6 +795,14 @@ export default function ChatScreen({
       showToast?.('Anruf nicht möglich — Chat ist gesperrt.', 'warning');
       return;
     }
+    // 786: Zweites Gate wie bei chatLockReason. Nicht nur Wiederholung von
+    // initiateCall: ein vorgemerkter Anruf (Empfänger war noch nicht verbunden)
+    // läuft später über tryFlushPendingCall hier herein — legt der Verwalter den
+    // Schalter in diesem Fenster um, ginge er sonst trotzdem raus.
+    if (areChildCallsBlocked()) {
+      showToast?.(t('groupCall.callsDisabled'), 'warning');
+      return;
+    }
     // 635 (Schicht 3): Start sobald IRGENDEIN Ziel-Gerät der Person eine geprüfte
     // Linie hat — nicht nur das eine bekannte Haupt-Gerät. pickReadyTargetRoom
     // deckt den FAST-PATH (Haupt-Gerät online) wie den Geschwister-Fall ab.
@@ -828,6 +837,17 @@ export default function ChatScreen({
   }, [p2pStatus, p2pError, chatLockReason, cm, showToast, pickReadyTargetRoom, t, onStartGroupCall]);
 
   const acceptCall = useCallback(async () => {
+    // 786: Annehmen ist der letzte Schritt, an dem der Schalter noch greifen kann.
+    // Normalerweise unerreichbar (das Offer-Gate in use-p2p-handlers lässt es gar
+    // nicht erst klingeln), aber es gibt ein Rennen: Offer kommt an, WÄHREND das
+    // Gerät noch darf, dann legt der Verwalter um — das Banner steht schon. Ohne
+    // dieses Gate liefe der Anruf trotzdem los. Gegenstück zu beginGroupCall
+    // (App.tsx), wo das Annehmen eines Gruppen-Anrufs genauso gated ist; beide
+    // Anruf-Arten müssen sich gleich verhalten.
+    if (areChildCallsBlocked()) {
+      showToast?.(t('groupCall.callsDisabled'), 'warning');
+      return;
+    }
     // 506: Nimmt dieses Gerät einen eingehenden Anruf an, den anderen eigenen
     // Geräten Bescheid geben → ihr paralleler Ring (Fan-out) endet sofort.
     if (cm.getState() === 'incoming') {
@@ -835,7 +855,7 @@ export default function ChatScreen({
       if (callerId) notifyCallHandledElsewhere(callerId);
     }
     await cm.acceptCall();
-  }, [cm]);
+  }, [cm, showToast, t]);
 
   // 426: Anruf direkt aus dem Toast/Banner annehmen. App.tsx feuert dieses Event,
   // wenn der Nutzer dort schon „Annehmen" getippt hat. Wir merken das vor und
@@ -1135,6 +1155,14 @@ export default function ChatScreen({
       showToast?.('Anruf nicht möglich — Chat ist gesperrt.', 'warning');
       return;
     }
+    // 786: Verwalter-Schalter „Anrufe" — aus heißt auch AUSGEHEND aus, ausnahmslos
+    // (auch nicht zum Verwalter; der hat den Schalter selbst in der Hand). Deckt
+    // zugleich den entkoppelten Einstieg über das 'aregoland-start-call'-Ereignis
+    // (Menschen-Liste, Kontakt-Detail) mit ab, der hier zusammenläuft.
+    if (areChildCallsBlocked()) {
+      showToast?.(t('groupCall.callsDisabled'), 'warning');
+      return;
+    }
     // Gruppen-Chat: der Anruf ist ein Mesh-Gruppen-Call (11.12) — App-Ebene
     // übernimmt (Klingeln + Call-Raum), hier läuft kein 1:1-Orchestrator an.
     if (isGroup && onStartGroupCall) {
@@ -1237,7 +1265,7 @@ export default function ChatScreen({
         endOutgoingDialing(true);
       }
     }, 20_000);
-  }, [chatLockReason, isGroup, chatId, startCall, showToast, endOutgoingDialing, connectCallRoom, pickReadyTargetRoom]);
+  }, [chatLockReason, isGroup, chatId, startCall, showToast, endOutgoingDialing, connectCallRoom, pickReadyTargetRoom, t]);
 
   useEffect(() => {
     const handler = (e: Event) => {

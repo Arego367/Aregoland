@@ -33,6 +33,14 @@ const APPROVED_KEY = "aregoland_guardian_approved";
 export const CHILD_ROOM_LIKES_KEY = "aregoland_child_room_likes";
 /** Verwalter-Welt-Hebel fürs FSK-0/6-Kind (694): "on" | "limited" | "off". */
 export const CHILD_WORLD_MODE_KEY = "aregoland_child_world_mode";
+/**
+ * Sammel-Schlüssel der vom Verwalter zugestellten Kind-Einstellungen.
+ * ACHTUNG: geteiltes Objekt — `calendar-proposals.ts` legt hier `visibleSpaceIds`
+ * ab, hier kommt `calls_enabled` dazu. Beide Seiten MÜSSEN lesen-ändern-schreiben
+ * (siehe {@link saveChildCallsEnabled}); ein `setItem` mit dem ganzen Objekt
+ * löschte die Felder der jeweils anderen Seite.
+ */
+export const CHILD_SETTINGS_KEY = "aregoland_child_settings";
 
 interface IdentityShape {
   is_child?: boolean;
@@ -239,6 +247,68 @@ export function loadChildWorldMode(): ChildWorldMode {
 /** True, wenn der Verwalter die Welt fürs Kind ganz abgeschaltet hat (694). */
 export function isChildWorldOff(): boolean {
   return loadChildWorldMode() === "off";
+}
+
+/**
+ * Roher Verwalter-Wert des Anruf-Schalters. `undefined` = nie zugestellt.
+ * Getrennt von {@link areChildCallsBlocked}, damit der Zustell-Pfad
+ * (guardian-settings 'calls') den Vorher-Wert für seinen `changed`-Vergleich
+ * unabhängig vom Konto-Typ lesen kann.
+ */
+export function loadChildCallsEnabled(): boolean | undefined {
+  try {
+    const settings = JSON.parse(localStorage.getItem(CHILD_SETTINGS_KEY) ?? "{}");
+    return typeof settings?.calls_enabled === "boolean" ? settings.calls_enabled : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Verwalter-Hauptschalter „Anrufe" — aus heißt AUSNAHMSLOS aus: das Kind wird
+ * nicht angeklingelt UND kann selbst nicht anrufen, 1:1 wie Haus-Runde, auch
+ * nicht den Verwalter (der hat den Schalter ja selbst in der Hand).
+ *
+ * Nicht zu verwechseln mit `notifications.calls` (guardian-settings) — das ist
+ * nur der Klingelton. Hier geht es um die Erlaubnis selbst.
+ *
+ * Wahrheitsquelle ist der Server (`user_auth.calls_enabled`), der den Schalter
+ * dort durchsetzt, wo er ohnehin vermittelt: Weck-Ruf (`/push/call`, Anrufer wie
+ * Angerufener) und Haus-Beitritt. Diese Geräte-Prüfung deckt den Rest ab — den
+ * 1:1-Anruf, der direkt über den Daten-Kanal läuft, wo der Server gar nicht
+ * gefragt wird und darum nichts blocken KANN.
+ *
+ * Default ist ERLAUBT (Server-Spalte steht auf 1): nur ein ausdrückliches
+ * `false` sperrt. Ein unlesbarer Speicher sperrt daher bewusst NICHT — sonst
+ * verlöre ein Kind, dessen Verwalter den Schalter nie angefasst hat, bei einem
+ * Speicher-Fehler jeden Anruf (auch den zum Verwalter). Das ist der Unterschied
+ * zu {@link areChildRoomLikesBlocked}, dessen Default AUS ist und das darum
+ * umgekehrt fail-closed geht. Dass das Gerät hier fail-open ist, ist tragbar,
+ * weil die harte Sperre server-seitig sitzt und ohne localStorage auskommt.
+ */
+export function areChildCallsBlocked(): boolean {
+  if (!isChildAccount()) return false;
+  return loadChildCallsEnabled() === false;
+}
+
+/**
+ * Anruf-Schalter aufs Kind-Gerät schreiben. Zwei Schreiber, beide gewollt:
+ * der Boot-`/whoami` (App.tsx) holt den Grundstand aus der Server-Wahrheit —
+ * auch nach Neuinstallation/Gerätewechsel, wo eine einmal quittierte Zustellung
+ * nie wieder käme —, und die E2E-Zustellung (guardian-settings 'calls') hält ihn
+ * live, damit die Sperre sofort greift statt erst beim nächsten Start.
+ * Lesen-ändern-schreiben, siehe {@link CHILD_SETTINGS_KEY}.
+ */
+export function saveChildCallsEnabled(enabled: boolean): void {
+  try {
+    const raw = JSON.parse(localStorage.getItem(CHILD_SETTINGS_KEY) ?? "{}");
+    const settings = raw && typeof raw === "object" ? raw : {};
+    settings.calls_enabled = enabled;
+    localStorage.setItem(CHILD_SETTINGS_KEY, JSON.stringify(settings));
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event("aregoland-child-settings-changed"));
+    }
+  } catch { /* Speicher voll/gesperrt — Server-Gate bleibt die harte Sperre */ }
 }
 
 /** Liste der vom Verwalter genehmigten Kontakt-IDs. */

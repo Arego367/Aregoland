@@ -12,6 +12,7 @@ import { saveVisibleSpaceIds, loadVisibleSpaceIds } from "@/app/lib/calendar-pro
 import { LANGUAGE_CODES } from "@/app/lib/languages";
 import { decryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
 import { applyGuardianFsk, loadFsk, isStaleGuardianFsk, isGuardianFskLocked } from "@/app/auth/fsk";
+import { loadChildCallsEnabled, saveChildCallsEnabled } from "@/app/lib/child-lock";
 import {
   saveGuardianQuietHours,
   loadGuardianQuietHours,
@@ -70,6 +71,7 @@ export const GUARDIAN_SETTING_CATEGORIES = [
   "fsk",
   "room_likes",
   "world",
+  "calls",
   // 569a: 'call_diagnostics'/'diagnostics' entfernt — das Kind schaltet die
   // Diagnose auf seinem eigenen Gerät selbst, der Verwalter steuert sie nicht.
 ];
@@ -244,6 +246,26 @@ export function applyGuardianSetting(kategorie: string, payload: string): Guardi
         window.dispatchEvent(new Event("aregoland-world-mode-changed"));
         return { applied: true, changed };
       }
+      case "calls": {
+        // Verwalter-Hauptschalter „Anrufe" ("true"/"false"). AUS heißt ausnahmslos
+        // aus — nicht angeklingelt werden UND nicht selbst anrufen können, 1:1 wie
+        // Haus-Runde. Nicht zu verwechseln mit `notifications.calls` oben: das ist
+        // nur der Klingelton, hier geht es um die Erlaubnis selbst.
+        //
+        // Wahrheitsquelle bleibt der Server (`user_auth.calls_enabled`, gesetzt
+        // über POST /child-settings), der die Sperre dort durchsetzt, wo er
+        // vermittelt (Weck-Ruf, Haus-Beitritt). Diese Zustellung ist der LIVE-Weg
+        // aufs Gerät: sie gated den 1:1-Anruf, der direkt über den Daten-Kanal
+        // läuft und den der Server gar nicht sieht. Den Grundstand (auch nach
+        // Neuinstallation) holt der Boot-`/whoami` in App.tsx.
+        const raw = (payload ?? "").trim();
+        if (raw !== "true" && raw !== "false") return NOT_APPLIED;
+        const enabled = raw === "true";
+        // Nie zugestellt → galt bisher als erlaubt (Server-Default 1).
+        const changed = (loadChildCallsEnabled() ?? true) !== enabled;
+        saveChildCallsEnabled(enabled);
+        return { applied: true, changed };
+      }
       // 569a: case "call_diagnostics"/"diagnostics" entfernt — das Kind schaltet
       // die Diagnose auf seinem eigenen Gerät selbst (kein Verwalter-Zwang).
       default:
@@ -340,6 +362,8 @@ export function childSettingToastText(kategorie: string): string {
       return "Dein Verwalter hat die Gefällt-mir-Knöpfe im Haus angepasst.";
     case "world":
       return "Dein Verwalter hat die Welt für dich angepasst.";
+    case "calls":
+      return "Dein Verwalter hat das Anrufen für dich angepasst.";
     default:
       return "Dein Verwalter hat eine Einstellung geändert.";
   }

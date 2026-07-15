@@ -14880,11 +14880,14 @@ const server = createServer(async (req, res) => {
   // ── POST /push/call — High-Priority-Anruf-Push an Arego-ID (84a) ────────────
   // Weckt das geschlossene/gesperrte Gerät des Angerufenen für einen eingehenden
   // Anruf. Inhaltsfrei (Variante A): nur { _t:'call', room } — KEIN Name/Foto.
-  // KINDERSCHUTZ (550a): Das Anruf-Gate liegt auf dem EMPFÄNGER-Gerät (Kontaktliste).
-  // Der Server kennt keine Kontakte und gatet nicht mehr nach Anrufer; er respektiert
-  // nur den Verwalter-Hauptschalter `calls_enabled` (Anrufe fürs Kind ganz aus → kein
-  // Push). Ein Unbekannter, der die ID kennt, kann zwar wecken — das Kind-Gerät
-  // verwirft den Anruf bei FSK 0/6 aber sofort (kein Klingeln).
+  // KINDERSCHUTZ (550a): Wer wen anrufen DARF (Kontakt-/FSK-Treppe) entscheidet das
+  // EMPFÄNGER-Gerät — der Server kennt keine Kontakte und gatet nicht nach Beziehung.
+  // Ein Unbekannter, der die ID kennt, kann zwar wecken — das Kind-Gerät verwirft den
+  // Anruf bei FSK 0/6 aber sofort (kein Klingeln).
+  // Der Server respektiert hier nur den Verwalter-Hauptschalter `calls_enabled` — und
+  // zwar für BEIDE Seiten (786): fürs angerufene Kind (wird nicht geweckt) wie fürs
+  // anrufende (kann nicht wecken). Das ist je ein Bit über das Kind selbst, KEINE
+  // Kontaktliste.
   if (req.method === 'POST' && req.url === '/push/call') {
     try {
       const body = await readBody(req);
@@ -14940,6 +14943,26 @@ const server = createServer(async (req, res) => {
       const isChildTarget = !!(v1 || v2);
       if (isChildTarget && callsEnabled === 0) {
         // Anrufe für dieses Kind vom Verwalter ganz abgeschaltet → kein Push.
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'calls_disabled' }));
+        return;
+      }
+      // 786: Auch den ANRUFER prüfen. „Anrufe aus" heißt ausnahmslos aus — das
+      // Kind wird nicht angeklingelt UND kann selbst nicht rausrufen. Vorher galt
+      // der Schalter nur für den Angerufenen, ein Kind konnte also trotz „aus"
+      // selbst anrufen. `device_id` ist hier signatur-geprüft (verifyIdentityOwnership
+      // oben), diese Sperre ist damit nicht vom Gerät aus umgehbar — anders als die
+      // Geräte-Prüfung, die nur auf Vertrauen beruht.
+      // Kein neues Server-Wissen: dasselbe Bit über dasselbe Kind, das der Server
+      // für den Angerufenen ohnehin schon liest. Er lernt nichts über „wer mit wem".
+      const callerRows = db.exec(
+        `SELECT guardian_1, guardian_2, calls_enabled FROM user_auth WHERE device_id = ?`,
+        [device_id]
+      );
+      const crow = callerRows.length && callerRows[0].values.length ? callerRows[0].values[0] : null;
+      const isChildCaller = !!(crow && (crow[0] || crow[1]));
+      const callerCallsEnabled = crow ? crow[2] : 1;
+      if (isChildCaller && callerCallsEnabled === 0) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'calls_disabled' }));
         return;

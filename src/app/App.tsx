@@ -62,7 +62,7 @@ import { decodeThemeShare, type ThemeConfig } from "@/app/lib/theme";
 import {
   getContactRequest, removeContactRequest, type IncomingContactRequest,
 } from "@/app/lib/contact-requests";
-import { isChildAccount, loadFskLevel } from "@/app/lib/child-lock";
+import { isChildAccount, loadFskLevel, areChildCallsBlocked, saveChildCallsEnabled, loadChildCallsEnabled } from "@/app/lib/child-lock";
 import { ensureChildAccountAnchor } from "@/app/lib/fsk-actions";
 import { notifyGuardiansOfChildDecision, type ChildRequestDecision } from "@/app/lib/parent-inbox";
 import {
@@ -809,6 +809,19 @@ export default function App() {
             // Aufgabe 593a: Geräte-Vertrauensstatus aus der Server-Wahrheit
             // spiegeln (treibt das UI-Gate für kritische Aktionen).
             if (typeof data.eudi_verified === 'boolean') setDeviceTrust(data.eudi_verified);
+            // 786: Verwalter-Hauptschalter „Anrufe" aus der Server-Wahrheit
+            // spiegeln. Der Server setzt ihn dort durch, wo er vermittelt
+            // (Weck-Ruf, Haus-Beitritt); den 1:1-Anruf über den Daten-Kanal sieht
+            // er nicht — dafür gated das Gerät selbst und braucht den Wert lokal.
+            // Die E2E-Zustellung ('calls') hält ihn live; dieser Anker holt ihn
+            // nach Neuinstallation/Gerätewechsel zurück, wo eine einmal
+            // quittierte Zustellung nie wieder käme (sonst still fail-open).
+            // Nur bei echter Abweichung schreiben — sonst feuerte jeder Start für
+            // JEDEN Nutzer ein 'aregoland-child-settings-changed' (Kalender und
+            // Haus hängen daran), obwohl sich nichts geändert hat.
+            if (typeof data.calls_enabled === 'boolean' && loadChildCallsEnabled() !== data.calls_enabled) {
+              saveChildCallsEnabled(data.calls_enabled);
+            }
             const serverFsk: FskLevel = [0, 6, 12, 16, 18].includes(data.fsk_stufe) ? data.fsk_stufe : 0;
             const localVerified = fsk?.verified ?? false;
             const updatedFsk: FskStatus = {
@@ -1572,6 +1585,14 @@ export default function App() {
     const me = identity ?? loadIdentity();
     const mgr = groupCallManagerRef.current;
     if (!me || !mgr || mgr.getState() !== "idle") return false;
+    // 786: Kind-Gate am gemeinsamen Beitritt — deckt BEIDE Wege ab. Der Check in
+    // startGroupCall fängt nur den Initiator; das ANNEHMEN eines Gruppen-Anrufs
+    // (acceptIncomingCall) landet direkt hier und lief sonst am Schalter vorbei,
+    // obwohl Annehmen echten Mikro-/Kamera-Fluss startet.
+    if (areChildCallsBlocked()) {
+      showAppToast({ text: i18n.t("groupCall.callsDisabled"), type: "warning" });
+      return false;
+    }
     groupCallSpaceIdRef.current = args.callSpaceId;
     groupCallJoinedRef.current = new Set([me.deviceId]);
     setGroupCallName(args.contextName);
@@ -1594,16 +1615,12 @@ export default function App() {
   const startGroupCall = useCallback(async (args: { memberDeviceIds: string[]; contextName: string; mediaType: CallMediaType }) => {
     const me = identity ?? loadIdentity();
     if (!me) return;
-    try {
-      const id = JSON.parse(localStorage.getItem("aregoland_identity") ?? "{}");
-      if (id.is_child || id.accountType === "child") {
-        const settings = JSON.parse(localStorage.getItem("aregoland_child_settings") ?? "{}");
-        if (settings.calls_enabled === false) {
-          showAppToast({ text: i18n.t("groupCall.callsDisabled"), type: "warning" });
-          return;
-        }
-      }
-    } catch { /* Identität unlesbar → Server-Gate fängt es */ }
+    // Früh raus, bevor Ziele aufgelöst und ein Call-Raum erzeugt wird. Die harte
+    // Sperre sitzt in beginGroupCall (deckt auch das Annehmen ab).
+    if (areChildCallsBlocked()) {
+      showAppToast({ text: i18n.t("groupCall.callsDisabled"), type: "warning" });
+      return;
+    }
     // Personen → ALLE ihre Geräte (Multi-Device-Klingeln wie beim 1:1-Anruf).
     const index = buildPersonIndex();
     const targets = new Set<string>();
