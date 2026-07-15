@@ -163,6 +163,10 @@ const pcStore = mapStore({
   aregoland_contacts: '[{"id":"c1"}]',
   aregoland_calendar_events: '[{"id":"e1"}]',
   aregoland_msg_room1: '["hi"]',
+  // Chat-Medien liegen inline in den Nachrichten — sie reisen über `chats` mit.
+  aregoland_msg_room2: '[{"id":"m2","type":"image","fileData":"BILD-BASE64"}]',
+  // Haus-Chat-Verläufe (samt ihrer Medien) — standen bisher in KEINER Kategorie.
+  aregoland_space_chats: '{"ch1":[{"id":"s1","fileData":"HAUS-BILD"}]}',
   aregoland_language: '"de"',
   // Wolke: der Index (Namen/Ordner/Zuordnung). Ohne ihn sind die Bytes beim
   // Anbieter unbrauchbar — niemand wüsste mehr, welcher Blob welche Datei ist.
@@ -201,6 +205,13 @@ expect('neues Gerät hat Kontakte zurück', freshStore.getItem('aregoland_contac
 expect('neues Gerät hat Profil zurück', freshStore.getItem('aregoland_profile'), '{"name":"Aras"}');
 expect('neues Gerät hat Chat-Nachricht zurück', freshStore.getItem('aregoland_msg_room1'), '["hi"]');
 expect('neues Gerät hat Konto-Anker (AL-ID) zurück', freshStore.getItem('aregoland_al_id'), 'al-xyz');
+
+// Chat-Medien: liegen inline in den Nachrichten und kommen über `chats` mit —
+// samt der Haus-Chat-Verläufe, die vorher in keiner Kategorie standen.
+expect('Chat-Medien kommen mit dem Verlauf zurück',
+  freshStore.getItem('aregoland_msg_room2'), '[{"id":"m2","type":"image","fileData":"BILD-BASE64"}]');
+expect('Haus-Chat-Verläufe (samt Medien) kommen zurück',
+  freshStore.getItem('aregoland_space_chats'), '{"ch1":[{"id":"s1","fileData":"HAUS-BILD"}]}');
 
 // Wolke: der Index kommt zurück (sonst liegen die Bytes beim Anbieter, aber
 // niemand weiß mehr, welcher Blob welche Datei ist). Die Replica-Buchführung

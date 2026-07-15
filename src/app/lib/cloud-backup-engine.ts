@@ -234,7 +234,18 @@ const CATEGORY_SOURCES: Record<CloudBackupCategoryId, CategorySource> = {
   // `aregoland_chatbg_` ist raus: die Hintergrund-Vorlagen des Chats sind
   // entfallen (der Hintergrund kommt aus dem Erscheinungsbild), den Key schreibt
   // niemand mehr und die Migration räumt Altbestände weg.
-  chats: { keys: ['aregoland_chats'], prefixes: ['aregoland_msg_'] },
+  // Chats: die Chat-Liste, die 1:1-/Raum-Verläufe (`aregoland_msg_<room>`) UND die
+  // Haus-Chat-Verläufe. Die Medien (Bilder, Sprachnachrichten, Anhänge) stecken als
+  // Base64 IN den Nachrichten und reisen damit hier mit — es gibt keinen getrennten
+  // Medien-Speicher, den man anhängen könnte (siehe `chatMedia` unten).
+  chats: {
+    keys: ['aregoland_chats', 'aregoland_space_chats'],
+    prefixes: ['aregoland_msg_'],
+  },
+  // `chatMedia` hat bewusst keine eigene Quelle: die Chat-Medien liegen inline in
+  // den Nachrichten und sind über `chats` schon abgedeckt. Die Kategorie ist damit
+  // wirkungslos — was die Umfang-Auswahl dem Nutzer aber als eigenen Schalter
+  // verkauft. Das ist eine offene Entscheidung, kein fertiger Zustand.
   chatMedia: { keys: [] },
 };
 
