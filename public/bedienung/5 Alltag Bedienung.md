@@ -40,7 +40,7 @@ Pfeile **Vor/Zurück** rechts neben dem Datum oben — in **Monat** blätterst d
 
 ### Heute-Button
 
-Der **Heute**-Button oben rechts springt zum heutigen Datum. Pro Tab leicht unterschiedlich:
+Der **Heute**-Knopf — eine umrandete Pille in normaler Textfarbe, in der Tab-Zeile zwischen dem Alltag-Tab und dem Datum — springt zum heutigen Datum. Pro Tab leicht unterschiedlich:
 
 * **Monat** → springt zum aktuellen Monat
 * **Tage** → springt zum heutigen Tag im Raster (rollend wieder ab heute)
@@ -54,9 +54,11 @@ Tippe in der Monatsansicht auf die Jahreszahl → Jahres-Picker öffnet sich (1 
 
 In der Tages-Ansicht: tippe auf einen freien Slot. Der Termin-Dialog öffnet sich mit Startzeit auf volle Stunde gerundet.
 
-Oder: oben das Plus-Symbol → „Termine" öffnet den **Termine-Manager** mit allen deinen Eigen-Terminen, chronologisch sortiert. Über die Pillen oben wechselst du zwischen **Kommende** (Default) und **Alle**. Tippe auf einen Eintrag — die kompletten Termin-Felder klappen direkt darunter auf. Unten in der Liste der gestrichelte Button **„+ Termin hinzufügen"** legt einen neuen Termin im selben Sheet an. Der Papierkorb rechts neben jedem Eintrag löscht ihn (zweistufig — erst rot, dann tatsächlich weg). Wiederkehrende Termine erscheinen als ein Eintrag mit „↻"-Hinweis; Bearbeiten oder Löschen wirkt auf die ganze Serie.
+Oder: oben das Drei-Punkte-Menü → „Termine" (auch der Stift an der Termine-Bubble) öffnet **direkt die Termin-Maske** — kein Zwischenschritt, keine Liste. Die kommenden Termine siehst du ohnehin im Kalender.
 
-Im Dialog (sowohl im Manager als auch beim Slot-Tipp):
+**Bestehende Termine bearbeiten oder löschen:** Tippe den Termin direkt im Kalender an (in der Termine-Bubble oder in der Tages-/Monatsansicht) → die Termin-Details öffnen sich → **„Bearbeiten"** oder **Papierkorb** (zweistufig — erst rot, dann tatsächlich weg). Bei wiederkehrenden Terminen wirkt Bearbeiten oder Löschen auf die ganze Serie.
+
+Im Termin-Dialog (beim Anlegen wie beim Bearbeiten):
 * **Titel** *(Pflicht)*
 * **Datum + Startzeit + Endzeit** in einer Zeile. Tipp die Uhrzeit ohne Doppelpunkt ein („9" wird automatisch zu „09:00").
 * **Endzeit-Schnelloptionen** — Dropdown mit +15 Min, +30 Min, +1 Std, +2 Std oder „Ganztägig".
@@ -78,6 +80,8 @@ Bei **Wöchentlich** (oder „Eigene" mit Einheit Wochen) erscheint zusätzlich 
 Erinnerungs-Pille → wähle eine oder mehrere aus: 10 Min, 30 Min, 1 Std, 1 Tag vorher — oder **eigene Eingabe** (Zahl + Einheit Minuten/Stunden/Tage/Wochen). Pro Termin beliebig viele Erinnerungen kombinierbar.
 
 Erinnerungen feuern auch wenn die App geschlossen ist — dafür läuft im Browser ein kleiner Hintergrund-Dienst weiter, solange der Browser selbst noch offen ist. Bist du komplett offline und hast den Tab zu, kommt die Erinnerung erst beim nächsten Browser-Start — die zuverlässigere Offline-Variante kommt später.
+
+**Steht der Termin-Name in der Erinnerung?** Standardmäßig nicht — die Meldung sagt nur „Erinnerung". Wenn du willst, dass sie den Termin nennt („Termin: Zahnarzt"), schaltest du das in Mein Konto → Einstellungen → Benachrichtigungen an („Termin-Namen in der Erinnerung zeigen"). Dann steht der Name auch auf dem Sperrbildschirm — wer danebensteht, kann ihn lesen. Antippen führt in beiden Fällen zum Termin.
 
 ### Eigene Farbe wählen
 
@@ -183,7 +187,7 @@ Es gibt **keine fortlaufende Synchronisation** — die Datei ist ein Schnappschu
 
 ### Geburtstage importieren oder eintragen
 
-Im Kalender oben auf das **Plus-Symbol** → **„Geburtstage"**. Zuerst öffnet sich der Geburtstags-Manager (deine Geburtstage als Liste); über **„+ Geburtstag hinzufügen"** erscheint ein Dialog mit zwei Tabs:
+Im Kalender oben auf das **Drei-Punkte-Menü** → **„Geburtstage"**. Zuerst öffnet sich der Geburtstags-Manager (deine Geburtstage als Liste); über **„+ Geburtstag hinzufügen"** erscheint ein Dialog mit zwei Tabs:
 
 * **Aus Kontakten importieren** — alle Kontakte mit eingetragenem Geburtstag erscheinen in einer Liste, gefiltert nach Listen-Kategorie und Suchfeld. Du kannst alle markieren oder einzeln auswählen. Mit „Importieren" werden sie als jährlich wiederkehrender Eintrag im Kalender angelegt.
 * **Manuell eintragen** — Name, Datum (Jahrgang optional, aber dann sieht man das Alter), optionale Notiz.
@@ -197,7 +201,7 @@ Geburtstage erscheinen als **dezenter farbiger Banner** in der Tages-Ansicht (mi
 
 ### Zeitblöcke einrichten
 
-Im Kalender oben auf das **Plus-Symbol** → **„Zeitblöcke"**. Zuerst kommt die Zeitblock-Liste; über **„+ Zeitblock hinzufügen"** öffnet sich der Editor. Zeitblöcke sind dein Lebensrhythmus als farbige Hintergrund-Schichten — z.B. „Arbeit Mo-Fr 8-17 Uhr" als blauer Block, „Schule 8-15" als grüner Block, „Sport Mi/Sa 19-21" als orangener Block.
+Im Kalender oben auf das **Drei-Punkte-Menü** → **„Zeitblöcke"**. Zuerst kommt die Zeitblock-Liste; über **„+ Zeitblock hinzufügen"** öffnet sich der Editor. Zeitblöcke sind dein Lebensrhythmus als farbige Hintergrund-Schichten — z.B. „Arbeit Mo-Fr 8-17 Uhr" als blauer Block, „Schule 8-15" als grüner Block, „Sport Mi/Sa 19-21" als orangener Block.
 
 Pro Block stellst du ein:
 * **Name** und **Farbe**
@@ -209,14 +213,13 @@ Pro Block stellst du ein:
 * **Nicht stören** — keine Erinnerungen während des Blocks
 * **Ausnahmen** — Datumsbereiche, an denen der Block nicht gilt (z.B. „Urlaub vom 01.07–15.07.")
 
-**Die sechs Block-Typen** beschreiben, was in dieser Zeit eigentlich passiert. Wichtig für später, wenn andere dich über Aregoland um Termine fragen — Aregoland weiß dann, ob du verfügbar bist:
+**Block-Typen** beschreiben, was in dieser Zeit eigentlich passiert. Wichtig für später, wenn andere dich über Aregoland um Termine fragen — Aregoland weiß dann, ob du verfügbar bist. Die App bringt viele **fertige Typen** mit, jeder mit eigenem Symbol und eigener Farbe: Arbeitszeit, Festes Meeting, Sport/Hobby, Puffer, Verfügbar, Schule, Lernen / Hausaufgaben, Familie, Essen, Schlaf, Weg/Pendeln, Freizeit, Termin, Fokuszeit, Betreuung, Besorgungen, Kreativ.
 
-* **Arbeitszeit** — reguläre Arbeit. Beispiel: „Mo-Fr 8-17 Uhr Büro". Für Arbeits-Anfragen verfügbar, für private nicht.
-* **Festes Meeting** — nicht verschiebbar, nicht verfügbar. Beispiel: „Di 14:00 Stand-Up", „Do 10:00 Kunden-Termin".
-* **Unterbrechbar** — Arbeit läuft, aber eine kurze Pause geht. Beispiel: „Homeoffice — kann mal kurz weg für Lieferung".
-* **Sport / Hobby** — persönliche Aktivität, nicht verfügbar. Beispiel: „Mi 19-21 Volleyball", „Sa 8-10 Yoga".
-* **Puffer** — bewusst freigehalten, kontextabhängig nutzbar. Beispiel: „Fr Nachmittag offen für Spontanes".
-* **Verfügbar** — explizit freigegeben für Anfragen. Beispiel: „Di + Do 16-18 Sprechstunde".
+**Eigene Typen anlegen.** Neben dem Typ-Feld tippst du auf das **Zahnrad („Typen verwalten")**. Dort legst du einen **eigenen Typ** an — mit **Name**, **Symbol** (aus dem App-Symbol-Satz) und **Farbe**. Bei bestehenden Typen kannst du das Symbol ebenfalls ändern. Deine eigenen Typen erscheinen danach dauerhaft in der Auswahlliste. Sie liegen **nur auf deinen Geräten** und gleichen sich zwischen deinen eigenen Geräten ab — nichts davon geht an einen Server.
+
+**„Vorrang".** Beim Anlegen/Bearbeiten eines Typs gibt es den Schalter **„Fester Termin (hat Vorrang)"**. Ist er an (z.B. bei „Festes Meeting"), bekommt ein Termin, der in so einen Block fällt, automatisch Vorrang und wird als „Fest" vorgeschlagen. Ein kleines **„Vorrang"-Schildchen** zeigt das am Typ.
+
+Ob ein einzelner Block **unterbrechbar** ist, stellst du weiterhin pro Block über den Schalter **„Unterbrechbar?"** ein (siehe oben) — das ist kein eigener Typ mehr.
 
 Wenn du einen Termin anlegst, der einen **nicht unterbrechbaren** Block überschneidet, erscheint ein gelber Hinweis mit zwei Optionen:
 * **„Block für diesen Tag pausieren"** — legt automatisch eine Eintags-Ausnahme an
@@ -279,7 +282,7 @@ Wenn der Raum von öffentlich auf privat geschaltet wird, hört der Feed automat
 
 ### Im Kalender suchen
 
-Tipp oben in der Kopfzeile auf den **Such-Knopf** (Lupe) — ein eigener Knopf, kein Drei-Punkte-Menü. Eine Suchleiste „Termine suchen…" schiebt sich auf, Ergebnisse erscheinen als Dropdown-Liste — Titel und Notiz werden durchsucht. Tipp ein Ergebnis → springt direkt in die Tages-Ansicht auf das Datum.
+Öffne oben in der Kopfzeile das **Drei-Punkte-Menü** → **Suche** (Lupe) — einen eigenen Such-Knopf im Kopf gibt es nicht mehr. Eine Suchleiste „Termine suchen…" schiebt sich auf, Ergebnisse erscheinen als Dropdown-Liste — Titel und Notiz werden durchsucht. Tipp ein Ergebnis → springt direkt in die Tages-Ansicht auf das Datum.
 
 Du kannst die Suche zusätzlich filtern. Tippe auf das **Filter-Symbol** rechts im Suchfeld — ein Block klappt auf:
 
@@ -297,7 +300,7 @@ Im Termin-Dialog → Endzeit-Dropdown → **„Ganztägig"**. Uhrzeiten werden a
 
 ### Wenn du ein Kind-Konto hast — vereinfachter Kalender
 
-Kinder sehen den Kalender in einer reduzierten Form. Kein Layer-Panel, kein verschachteltes Plus-Menü, kein Zeitblock-Editor — stattdessen ein einzelner großer pinker Button **„+ Termin vorschlagen"**.
+Kinder sehen den Kalender in einer reduzierten Form. Kein Layer-Panel, kein verschachteltes Drei-Punkte-Menü, kein Zeitblock-Editor — stattdessen ein einzelner großer pinker Button **„+ Termin vorschlagen"**.
 
 Was passiert wenn du auf den Button tippst (oder auf einen freien Slot in der Tagesansicht):
 
@@ -321,13 +324,13 @@ Du brauchst einen Termin mit jemandem, willst aber nicht in seinem Kalender heru
 
 So geht's:
 
-1. **Anfragen.** Im Kalender oben das Plus-Menü → **„Termin anfragen"**. Oder: in **Menschen** auf eine Person tippen → der orange Kalender-Knopf im Kontakt-Detail. Du wählst einen Empfänger, fügst einen oder mehrere Vorschlags-Slots hinzu (Datum + Von-Bis-Uhrzeit), schreibst optional einen kurzen Hinweis worum's geht, und tippst **Anfragen**.
+1. **Anfragen.** Im Kalender oben das Drei-Punkte-Menü → **„Termin anfragen"**. Oder: in **Menschen** auf eine Person tippen → der orange Kalender-Knopf im Kontakt-Detail. Du wählst einen Empfänger, fügst einen oder mehrere Vorschlags-Slots hinzu (Datum + Von-Bis-Uhrzeit), schreibst optional einen kurzen Hinweis worum's geht, und tippst **Anfragen**.
 2. **Antworten.** Wenn dich jemand anfragt, taucht oben im Kalender ein orangenes **Inbox-Symbol** mit Pending-Zähler auf. Antippen → **Liste der Anfragen** → **Öffnen**. Im Slot-Picker siehst du **deine eigenen Zeitblöcke** als farbigen Hintergrund (Arbeit, Sport, Schlaf — eben dein Lebensrhythmus aus dem Zeitblock-Editor) und dazu pro Slot eine Ampel:
    * **Grün** — frei, der Slot fällt in „verfügbare" Zeit oder in keinen Block
    * **Gelb** — kontextabhängig (z.B. Arbeitszeit — du entscheidest, ob du das beruflich passt)
    * **Rot** — belegt (Konflikt mit eigenem Termin oder festes Meeting / Sport)
 3. **Drei Aktionen.** **„Slot wählen"** sagt dem Anfragenden zu — er bekommt nur den einen Slot zurück, sonst nichts. **„Ablehnen"** sagt komplett ab. **„Gegenvorschlag"** lässt dich einen anderen Zeit-Bereich vorschlagen — auch hier sieht er nur den einen Slot, kein Auszug deines Kalenders.
-4. **Outbox.** Einen eigenen „Gesendete Anfragen"-Eintrag im Plus-Menü gibt es nicht — deine gesendeten Anfragen liegen im selben **„Termin anfragen"**-Manager (Plus → „Termin anfragen", oder das orange Inbox-Symbol oben, wenn etwas ansteht). Dort steht der Status jeder eigenen Anfrage: Wartet auf Antwort / Slot bestätigt / Abgesagt / Gegenvorschlag erhalten. Kommt ein Gegenvorschlag rein, kannst du ihn als normalen Termin anlegen oder abermals einen Gegenvorschlag schicken.
+4. **Outbox.** Einen eigenen „Gesendete Anfragen"-Eintrag im Drei-Punkte-Menü gibt es nicht — deine gesendeten Anfragen liegen im selben **„Termin anfragen"**-Manager (Drei-Punkte-Menü → „Termin anfragen", oder das orange Inbox-Symbol oben, wenn etwas ansteht). Dort steht der Status jeder eigenen Anfrage: Wartet auf Antwort / Slot bestätigt / Abgesagt / Gegenvorschlag erhalten. Kommt ein Gegenvorschlag rein, kannst du ihn als normalen Termin anlegen oder abermals einen Gegenvorschlag schicken.
 
 **Wichtig:** Niemand sieht je deinen Kalender. Auch nicht beim Gegenvorschlag, auch nicht durch die Hintertür. Der einzige Datenpunkt, der je den Sender erreicht, ist deine Antwort: ja/nein/Gegenvorschlag — plus der eine gewählte Slot. Welche Termine du sonst hast, wann du arbeitest, ob du krank bist — komplett unsichtbar.
 
@@ -418,7 +421,7 @@ Kann jemand sehen, wann ich frei bin?
 Nein — niemand sieht je deinen Kalender. Aber jemand kann **Termine anfragen**: Du bekommst Slot-Vorschläge und entscheidest selbst, was du daraus machst.
 
 Wie frage ich jemanden für einen Termin an?
-Zwei Wege. Im Kalender oben das Plus-Menü → „Termin anfragen". Oder: in einem Kontakt-Detail (Menschen → Person antippen) auf den orange Kalender-Knopf. Dann wählst du einen oder mehrere Vorschlags-Slots (Datum + Zeit-Bereich), schreibst optional kurz wozu, und schickst. Der andere bekommt die Anfrage und entscheidet.
+Zwei Wege. Im Kalender oben das Drei-Punkte-Menü → „Termin anfragen". Oder: in einem Kontakt-Detail (Menschen → Person antippen) auf den orange Kalender-Knopf. Dann wählst du einen oder mehrere Vorschlags-Slots (Datum + Zeit-Bereich), schreibst optional kurz wozu, und schickst. Der andere bekommt die Anfrage und entscheidet.
 
 Wie entscheide ich über eine eingehende Termin-Anfrage?
 Wenn jemand dich anfragt, taucht oben im Kalender ein orange-Inbox-Symbol mit Zähler auf. Antippen öffnet die Liste, dort „Öffnen". Du siehst pro Slot einen kleinen Block-Hintergrund (deine eigenen Zeitblöcke aus dem Lebensrhythmus) und einen Punkt: **grün** = frei, **gelb** = passt vielleicht (z.B. Arbeitszeit, je nachdem), **rot** = belegt. Drei Aktionen: **„Slot wählen"** sagt dem Anfragenden zu (er bekommt nur den einen Slot zurück, sonst nichts), **„Ablehnen"** sagt komplett ab, **„Gegenvorschlag"** lässt dich einen anderen Slot anbieten.
@@ -450,12 +453,12 @@ Du siehst ihn oben im Konflikt-Modal, mit dem neuen Datum, der Uhrzeit und einer
 
 ## Aufgaben & Listen anlegen, ändern, löschen
 
-Im Alltag-Tab gibt es unter den Terminen zwei eigene Bereiche: **Aufgaben** und **Listen**. Beide pflegst du über denselben Sheet-Editor wie Termine — von unten ins Bild geschoben, mit „Speichern", „Abbrechen" und (im Bearbeiten-Modus) „Löschen". **Neu anlegen** geht ausschließlich über das **Plus-Symbol** oben im Kalender-Header.
+Im Alltag-Tab gibt es unter den Terminen zwei eigene Bereiche: **Aufgaben** und **Listen**. Beide pflegst du über denselben Sheet-Editor wie Termine — von unten ins Bild geschoben, mit „Speichern", „Abbrechen" und (im Bearbeiten-Modus) „Löschen". **Neu anlegen** geht ausschließlich über das **Drei-Punkte-Menü** oben im Kalender-Header.
 
-**Eine Aufgabe anlegen.** Tipp oben auf das **Plus-Symbol** → **„Aufgaben"**. Zuerst öffnet sich der Aufgaben-Manager (deine Aufgaben als Liste, bei einem frischen Konto „Noch keine Aufgaben"); über **„+ Aufgabe hinzufügen"** klappt der Editor auf:
+**Eine Aufgabe anlegen.** Tipp oben auf das **Drei-Punkte-Menü** → **„Aufgaben"**. Der Editor öffnet sich direkt:
 
 * **Titel** — die einzige Pflicht. Z.B. „Spülmaschine ausräumen".
-* **Fälligkeitsdatum** — optional. Lässt du es leer, rollt die Aufgabe automatisch mit auf den nächsten Tag, bis sie erledigt ist (kein Verfall, keine Liste „verpasst"). Setzt du ein Datum, taucht die Aufgabe ab dann in der Tagesliste auf. Wenn du das Plus-Menü vom Alltag-Tab aus an einem anderen Tag als heute öffnest, ist das Fälligkeitsdatum bereits dieser Tag — du musst nichts mehr eintragen.
+* **Fälligkeitsdatum** — optional. Lässt du es leer, rollt die Aufgabe automatisch mit auf den nächsten Tag, bis sie erledigt ist (kein Verfall, keine Liste „verpasst"). Setzt du ein Datum, taucht die Aufgabe ab dann in der Tagesliste auf. Wenn du das Drei-Punkte-Menü vom Alltag-Tab aus an einem anderen Tag als heute öffnest, ist das Fälligkeitsdatum bereits dieser Tag — du musst nichts mehr eintragen.
 * **Liste** — optional. Wenn du eine bestehende Liste auswählst, landet die Aufgabe als Eintrag in dieser Liste statt in der Top-Aufgabenliste.
 * **Farbe** — optional. 7 Voreinstellungen oder ein eigener Farbwert.
 * **Erinnerung** — optional. Keine / Am Fälligkeitstag (9 Uhr) / 30 Min / 1 Std / 3 Std / 1 Tag / 1 Woche vorher / eigene Minuten-Zahl. Braucht ein Fälligkeitsdatum.
@@ -467,7 +470,7 @@ Die hier eingestellte **Erinnerung** ist ein gezielter Wecker für genau diese A
 
 **Eine Aufgabe ändern oder löschen.** Tipp einfach auf eine bestehende Aufgabe — der gleiche Editor öffnet sich mit den aktuellen Werten. Ändere, was du willst, und speichere. **Löschen** ist links unten im Editor und zweistufig: erster Klick zeigt „Wirklich löschen?", zweiter Klick führt aus. Direkte Aktions-Icons in der Zeile gibt es nicht mehr — der Editor ist der eine Weg, was zu ändern oder zu entfernen.
 
-**Eine Liste anlegen.** Plus-Symbol → **„Listen"**. Zuerst kommt der Listen-Manager; über **„+ Liste hinzufügen"** öffnet der Editor — nur ein Titel, Speichern. Beispiele: „Wocheneinkauf", „Reise-Checkliste", „Geschenkideen". Listen sind global, hängen nicht an einem Tag.
+**Eine Liste anlegen.** Drei-Punkte-Menü → **„Listen"**. Der Editor öffnet sich direkt — nur ein Titel, Speichern. Beispiele: „Wocheneinkauf", „Reise-Checkliste", „Geschenkideen". Listen sind global, hängen nicht an einem Tag.
 
 **Eine Liste umbenennen oder löschen.** Tipp auf den **Listen-Header** (also die Zeile mit dem Titel oben in jeder Liste). Wieder derselbe Editor: Titel ändern, Speichern. **Löschen** ist auch hier zweistufig. **Wichtig:** beim Löschen einer Liste werden die enthaltenen Aufgaben **nicht** gelöscht — sie werden zu freistehenden Aufgaben und tauchen wieder direkt in der Top-Aufgabenliste auf.
 
@@ -508,7 +511,7 @@ Im Browser: Benachrichtigungs-Berechtigung für Aregoland entziehen — dann kom
 
 Eine Aufgabe oder eine ganze Liste muss nicht bei dir bleiben. Du kannst beides mit einer oder mehreren Personen aus deinen Kontakten teilen — und jede Person hat ihren **eigenen Erledigt-Stand**. Du siehst auf einen Blick, wer schon abgehakt hat und wer noch offen ist.
 
-**Eine Aufgabe einladen.** Öffne den Editor (Plus-Symbol → „Neue Aufgabe" oder Tap auf eine bestehende Aufgabe). Unter den Wiederholungs-Einstellungen findest du das Feld **„Eingeladene Mitglieder"** mit einem Knopf **„Einladen"**. Tipp drauf — eine kleine Liste deiner Kontakte klappt auf. Wähle aus, wen du einladen willst, und speichere die Aufgabe. Beim Speichern geht ein verschlüsseltes Paket pro Eingeladener Person über den P2P-Datenkanal raus — wer offline ist, bekommt die Einladung beim nächsten Reconnect.
+**Eine Aufgabe einladen.** Öffne den Editor (Drei-Punkte-Menü → „Neue Aufgabe" oder Tap auf eine bestehende Aufgabe). Unter den Wiederholungs-Einstellungen findest du das Feld **„Eingeladene Mitglieder"** mit einem Knopf **„Einladen"**. Tipp drauf — eine kleine Liste deiner Kontakte klappt auf. Wähle aus, wen du einladen willst, und speichere die Aufgabe. Beim Speichern geht ein verschlüsseltes Paket pro Eingeladener Person über den P2P-Datenkanal raus — wer offline ist, bekommt die Einladung beim nächsten Reconnect.
 
 **Eine Liste einladen.** Geht genauso über den Listen-Editor — Knopf „Einladen", Kontakte aussuchen, Speichern. **Wichtig:** alle Items, die schon in der Liste sind, werden automatisch mit den neuen Mitgliedern geteilt. Genauso werden zukünftige Einträge in dieser Liste sofort an alle Mitglieder verteilt — du musst nicht jeden einzelnen Banana-Eintrag separat einladen. Listen-Mitglieder dürfen Items pflegen wie du selbst.
 
@@ -531,4 +534,3 @@ Eine Aufgabe oder eine ganze Liste muss nicht bei dir bleiben. Du kannst beides 
 **Negativ-Liste:** keine Tombstones beim Mitglied-Entfernen (entfernte Mitglieder fallen mit dem nächsten Aufgaben-Edit raus); kein „Verschieben in andere Liste = neue Mitgliedschaft erben" (Mitglieder werden nur beim Anlegen + beim Setzen der Listen-Mitglieder propagiert); kein Mehr-Stufen-Recht (jeder Eingeladene kann seinen eigenen Stand ändern, niemand zwischen ihnen ist „Moderator" außer dem Sender für Inhalts-Edits).
 
 ---
-_Stand: 14.06.2026_

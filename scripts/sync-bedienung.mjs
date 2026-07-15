@@ -12,7 +12,9 @@
  * Leere. Darum läuft DIESES Skript auf der KZ (wo beide Repos liegen) und das
  * Ergebnis wird ins App-Repo committet — was committet ist, wird ausgeliefert.
  *
- * Quelle:  $BEDIENUNG_SRC  (Default: ../kz/Doku/Bedienung relativ zum Repo-Root)
+ * Quelle:  $BEDIENUNG_SRC  (Default: ../kz/Doku/Bedienung relativ zum Repo-Root,
+ *          sonst /root/kz/Doku/Bedienung — der Developer arbeitet pro Aufgabe in
+ *          einem Worktree unter /root/Aregoland-work/<nr>, wo ../kz ins Leere zeigt)
  * Ziel:    public/bedienung/
  *
  * Aufruf:
@@ -30,15 +32,23 @@ import { fileURLToPath } from 'url'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(__dirname, '..')
 
-const srcDir = process.env.BEDIENUNG_SRC
-  ? path.resolve(process.env.BEDIENUNG_SRC)
-  : path.resolve(repoRoot, '../kz/Doku/Bedienung')
+// Kandidaten der Reihe nach: erst das Nachbar-Repo (Repo direkt unter /root),
+// dann der feste KZ-Pfad (greift aus einem Worktree wie /root/Aregoland-work/780,
+// von wo aus ../kz nicht existiert).
+const srcCandidates = process.env.BEDIENUNG_SRC
+  ? [path.resolve(process.env.BEDIENUNG_SRC)]
+  : [path.resolve(repoRoot, '../kz/Doku/Bedienung'), '/root/kz/Doku/Bedienung']
+
+// isDirectory(), nicht bloss existsSync: zeigt BEDIENUNG_SRC auf eine DATEI,
+// käme der Kandidat sonst durch und das readdirSync unten stürzte mit einem
+// rohen ENOTDIR ab statt mit der Meldung hier drunter.
+const srcDir = srcCandidates.find((c) => existsSync(c) && statSync(c).isDirectory())
 const dstDir = path.resolve(repoRoot, 'public/bedienung')
 
 const apply = process.argv.includes('--apply')
 
-if (!existsSync(srcDir)) {
-  console.error(`Quelle nicht gefunden: ${srcDir}`)
+if (!srcDir) {
+  console.error(`Quelle nicht gefunden. Gesucht in:\n  ${srcCandidates.join('\n  ')}`)
   console.error('Dieses Skript läuft nur dort, wo die KZ-Doku-Quelle liegt (KZ-Box).')
   console.error('Andere Quelle via Umgebungsvariable BEDIENUNG_SRC setzen.')
   process.exit(1)
@@ -58,9 +68,12 @@ for (const file of srcFiles) {
     continue
   }
   changed++
+  // Nur ein schwacher Hinweis: ein git-Checkout stempelt alle Dateien frisch, im
+  // Worktree ist das Ziel darum IMMER "neuer". Wer Rück-Drift ausschließen will,
+  // muss den Inhalt vergleichen (diff), nicht die Zeitstempel.
   const newer =
     dstBody !== null && statSync(d).mtimeMs > statSync(s).mtimeMs
-      ? '  ⚠ Ziel-Datei ist NEUER (mögliche Rück-Drift — vor Überschreiben prüfen!)'
+      ? '  ⚠ Ziel-Zeitstempel neuer (nach Checkout normal — mit diff prüfen, nicht raten)'
       : ''
   console.log(`${dstBody === null ? 'NEU' : 'UPDATE'}: ${file}${newer}`)
   if (apply) writeFileSync(d, srcBody)

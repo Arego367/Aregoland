@@ -1,7 +1,5 @@
 # Haus
 
-Stand: 14.06.2026
-
 ## Was ist das?
 
 Ein **Haus** ist ein größerer Bereich in Aregoland — gedacht für Familie, Schulklassen, Vereine, Firmen, Gemeinden und Communities. Im Gegensatz zu einem 1:1-Chat (Post) hat ein Haus Struktur: Mitglieder mit Rollen, beliebig tief verschachtelte **Räume** drin, Kanäle, ein Neuigkeiten-Bereich, Termine, Moderation. Jedes Haus gehört einem **Gründer** und kann beliebig viele Mitglieder haben.

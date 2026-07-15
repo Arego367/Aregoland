@@ -1,7 +1,5 @@
 # Geld
 
-Stand: 16.06.2026
-
 ## Was ist das?
 
 Geld ist der Bereich, in dem du freiwillig mithilfst, die Server von Aregoland zu bezahlen. Aregoland nimmt nur die Betriebskosten ein — **kein Gewinn, keine Werbung, kein Zahlungsdienstleister**. Du überweist ganz normal von deiner Bank direkt aufs Konto, dein Beitrag kommt also zu 100 % an.

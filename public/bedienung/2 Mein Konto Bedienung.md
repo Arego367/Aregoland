@@ -1,10 +1,9 @@
 # Mein Konto
 
-*Stand: 2026-06-14*
 
 ## Was ist das?
 
-„Mein Konto" ist dein persönlicher Bereich in Aregoland. Hier verwaltest du dein Profil, deinen QR-Code zum Kontakte-Teilen, deine Alters-Verifizierung, alle Einstellungen, App-Sperre, Backup und die Familien-Funktionen für Kind-Konten. Alles was dich als Person betrifft, findest du an einer Stelle.
+„Mein Konto" ist dein persönlicher Bereich in Aregoland. Hier verwaltest du dein Profil, deinen QR-Code zum Kontakte-Teilen, deine Alters-Verifizierung, alle Einstellungen, App-Sperre und Backup. Alles was dich als Person betrifft, findest du an einer Stelle. Die Familien-Funktionen für Kind-Konten (Kinder verwalten, Verwalter verknüpfen) sind in die **Kreis**-Kachel umgezogen — siehe dort den Kinder-Bereich.
 
 Du erreichst „Mein Konto" über den **Avatar (deine AL-Initialen) oben rechts** in der App. Das Menü hat vier Einträge: **Profil**, **QR-Code**, **Einstellungen**, **Hilfe**.
 
@@ -13,8 +12,8 @@ Du erreichst „Mein Konto" über den **Avatar (deine AL-Initialen) oben rechts*
 * **Profil bearbeiten** — Name, Spitzname, Foto, Adressen, Kontaktdaten, soziale Links
 * **QR-Code teilen / scannen** — Kontakte hinzufügen (eigener Code ab 12 Jahren)
 * **Alter bestätigen** — über die EUDI-Verifizierung (schaltet die alters-passenden Funktionen frei)
-* **Einstellungen anpassen** — Sprache, Erscheinungsbild, Benachrichtigungen, Startseite, Datenschutz, App-Sperre (Backup & Wiederherstellung liegt unter Privatsphäre & Sicherheit)
-* **Familie & Kinderschutz** — Kind-Konten verwalten, Eltern-Schalter pflegen, oder selbst einen Verwalter verknüpfen
+* **Einstellungen anpassen** — Sprache, Erscheinungsbild, Benachrichtigungen, Startseite, App-Sperre (Daten löschen und Backup & Wiederherstellung liegen bei der Wolke)
+* **Familie & Kinderschutz** — Kind-Konten verwalten, Eltern-Schalter pflegen, oder selbst einen Verwalter verknüpfen (jetzt in der **Kreis**-Kachel, Kinder-Bereich)
 * **Backup machen / Konto wiederherstellen**
 * **Konto zurücksetzen, Cache leeren oder Profildaten löschen**
 * **Hilfe holen** — Support-Chat, Bedienung, Sicherheit, Notfall-Anlaufstellen
@@ -68,25 +67,25 @@ Die FSK-Stufen:
 
 ### Einstellungen — Überblick
 
-Avatar → „Einstellungen". Oben im Header: eine **Lupe** („Einstellungen durchsuchen") und der Avatar. Ganz unten steht die App-Version (z.B. „Version: 2e5f65e — 14.06.2026"). Die Einstellungen sind eine **Liste mit anklickbaren Zeilen**, gruppiert in vier Überschriften — jede Zeile öffnet eine eigene Unterseite:
+Avatar → „Einstellungen". Oben im Header: eine **Lupe** („Einstellungen durchsuchen") und der Avatar. Ganz unten steht die App-Version. Die Einstellungen sind eine **Liste mit anklickbaren Zeilen**, gruppiert in drei Überschriften — jede Zeile öffnet eine eigene Unterseite:
 
 **KONTO**
 * **FSK Verifizierung** — Alter bestätigen (siehe oben)
-* **Geräte** — deine verknüpften Geräte verwalten
 * **Profile** — mehrere Profile anlegen und wechseln
-
-**PRIVATSPHÄRE & SICHERHEIT**
-* **Datenschutz & Sicherheit** — enthält den Abschnitt „Daten löschen" (siehe unten)
-
-Hinweis: **Backup & Wiederherstellung** liegt unter Einstellungen → **Privatsphäre & Sicherheit** → „Backup & Wiederherstellung". Siehe unten.
+* **Geräte** — deine verknüpften Geräte verwalten
+* **Sicherheit** — Schalter gegen Geräteverlust und Diebstahl
 
 **APP**
-* **App Einstellungen** — bündelt **Erscheinungsbild** (eine eigene Seite fürs ganze Aussehen, siehe unten), **Sprache** (Deutsch und Englisch), die **App-Sperre** (Biometrie oder PIN beim App-Start), die **Startseite** (was beim App-Start zuerst kommt) und die App-Aktualisierung
-* **Benachrichtigungen** — Push, Nachrichten, Anrufe, Töne, Aufgaben-Trigger, Ruhezeiten, und was in der Benachrichtigung erscheint
-* … sowie je eine Zeile pro Modul (Menschen, Alltag, Haus, Welt, Entdecken, Geld, Wolke) für die modul-eigenen Einstellungen
+* **App Einstellungen** — bündelt die **Sprache**, die **App-Sperre** (Biometrie oder PIN beim App-Start), die **Startseite** (was beim App-Start zuerst kommt) und die App-Aktualisierung
+* **Erscheinungsbild** — eine eigene Seite fürs ganze Aussehen der App (siehe unten), neben „App Einstellungen"
+* **Benachrichtigungen** — Push, Nachrichten, Anrufe, Töne, Aufgaben-Trigger, Ruhezeiten, und was in Benachrichtigungen erscheint
 
-**FAMILIE**
-* **Familie & Kinder** — Kind-Konten und Verwalter-Verknüpfung (siehe unten)
+**MODULE**
+* Je eine Zeile pro Modul (Menschen, Alltag, Haus, Welt, Entdecken, Geld, Wolke) für die modul-eigenen Einstellungen
+
+Hinweis: **Familie & Kinder** ist nicht in den Einstellungen — Kind-Konten verwalten und Verwalter verknüpfen läuft über die **Kreis**-Kachel (Kinder-Bereich). Siehe „Familie & Kinderschutz" unten.
+
+Hinweis: **Daten löschen** und **Backup & Wiederherstellung** liegen in der **Wolke**, nicht in den Einstellungen.
 
 Hinweis: Schalter wie „Öffentlich auffindbar", „Profil-Sichtbarkeit", „Blockierte Nutzer" und „eigener Anruf-Server" sind ins Modul **Menschen** gewandert (Einstellungen → Menschen), nicht mehr in der App- oder Datenschutz-Seite.
 
@@ -100,7 +99,7 @@ Einstellungen → APP → „App Einstellungen", Abschnitt „Startseite". Drei 
 
 ### Erscheinungsbild
 
-Einstellungen → APP → „App Einstellungen" → „Erscheinungsbild" (eine eigene Seite). Hier stellst du das Aussehen der ganzen App ein — viel mehr als nur Hell/Dunkel:
+Einstellungen → APP → „Erscheinungsbild" (ein eigener Eintrag direkt unter APP). Hier stellst du das Aussehen der ganzen App ein — viel mehr als nur Hell/Dunkel:
 
 * **Hell oder Dunkel**
 * **Akzentfarbe** — acht Farben, Standard Blau
@@ -113,14 +112,29 @@ Einstellungen → APP → „App Einstellungen" → „Erscheinungsbild" (eine e
 
 Du kannst nichts kaputtmachen: die App sorgt selbst dafür, dass alles gut lesbar bleibt (heller Hintergrund → dunklere Schrift, und umgekehrt).
 
+### Was in Benachrichtigungen erscheint
+
+Einstellungen → APP → „Benachrichtigungen", Karte **„Was in Benachrichtigungen erscheint"**. Hier entscheidest du, wie viel eine Meldung verrät, wenn sie auf deinem Bildschirm auftaucht. (Nicht zu verwechseln mit der Karte „Was in der Benachrichtigung steht" — die regelt die Chat-Vorschau.)
+
+**Termin-Namen in der Erinnerung zeigen** — Standard: **aus**.
+
+* **Aus:** Die Erinnerung sagt nur „Erinnerung". Wer aufs Handy schaut, sieht nicht, worum es geht.
+* **An:** Die Erinnerung nennt den Termin — „Termin: Zahnarzt". Der Name steht dann auch auf dem Sperrbildschirm, also kann ihn lesen, wer danebensteht. Genau darum ist er standardmäßig aus.
+
+Der Schalter gilt gleich auf dem Handy und im Browser. Der Termin-Name bleibt dabei immer auf deinem Gerät: er geht nie an einen Server und nie über Google. Deshalb hat dieser Schalter auch keine FSK-Schranke — es ist dein eigener Termin, keine fremde Nachricht. (Bei der Chat-Vorschau ist das anders: dort bedeutet Hochstellen genau, dass Absender/Text über Google laufen — darum die Schranke dort.)
+
+**Antippen führt immer zum Termin**, egal wie der Schalter steht. Er regelt nur, was *lesbar* ist — wohin der Tipp führt, sieht auf dem Sperrbildschirm ohnehin niemand.
+
 ### Familie & Kinderschutz
 
-Einstellungen → FAMILIE → „Familie & Kinder". Der Bereich hat zwei Teile:
+Kreis-Kachel → Kinder-Bereich. Du siehst dort **entweder das eine oder das andere**, je nachdem wer du bist:
 
-* **Verknüpfte Kinder** — oben, mit Knopf „Kind hinzufügen". Hier siehst du deine Kinder und steuerst die Eltern-Einstellungen pro Kind.
-* **Elternteil verknüpfen** — darunter, „QR-Code scannen": *„Dein Elternteil zeigt dir einen QR-Code — du scannst ihn hier."* Das ist die Kind-Seite (ein Kind-Gerät verknüpft sich mit seinem Verwalter).
+* **Kinder** — wenn du Kinder verknüpft hast: deine Kinder als Karten. **Kind hinzufügen** läuft über das Drei-Punkte-Menü oben im Kreis-Kopf. Pro Kind steuerst du die Eltern-Einstellungen über **„Verwalten"** an der Kind-Karte.
+* **Deine Familie** — wenn du selbst Kind bist: „QR-Code scannen": *„Dein Elternteil zeigt dir einen QR-Code — du scannst ihn hier."* (so verknüpft sich ein Kind-Gerät mit seinem Verwalter).
 
-**Eltern-Einstellungen pro Kind** (Kind antippen):
+Bist du Verwalter **ohne** verknüpftes Kind, ist dort noch gar kein Kinder-Bereich.
+
+**Eltern-Einstellungen pro Kind** („Verwalten" an der Kind-Karte):
 
 * **Benachrichtigungen** — wie das Kind benachrichtigt wird
 * **Sprache**
@@ -153,7 +167,7 @@ Wichtig: Die Sperre wirkt **nur auf diesem Gerät**. **Kein Reset über den Serv
 
 ### Backup & Wiederherstellung
 
-Backup lebt unter Einstellungen → **Privatsphäre & Sicherheit** → **Backup & Wiederherstellung**. Dort gibt es:
+Backup lebt in der **Wolke** → **„Geräte & Sicherung"** (der Eintrag „Geräte" in den Einstellungen führt auf denselben Bildschirm). Dort gibt es:
 
 * **Backup erstellen** — eine verschlüsselte `.aregoland`-Datei. Die Verschlüsselung passiert auf deinem Gerät; Aregoland-Server sehen nur unlesbaren Salat.
 * **Backup importieren** — eine `.aregoland`-Datei zurückspielen.
@@ -169,7 +183,7 @@ Was im Backup steckt: Identität, Kalender, Einstellungen, Blockliste, Räume, P
 
 Aregoland läuft auf mehreren Geräten gleichzeitig. Sie teilen denselben EUDI-Hash und dieselbe AL-ID, aber jedes hat eigene Geräte-ID und eigenen Schlüssel. Der Server stellt jede Nachricht nur einmal zu (an dein primäres Gerät, sonst an ein anderes); zwischen deinen Geräten läuft die Synchronisation per P2P, Ende-zu-Ende verschlüsselt.
 
-**Neues Gerät hinzufügen:** auf dem neuen Gerät über Einstellungen → Privatsphäre & Sicherheit → „Backup & Wiederherstellung" den EUDI-Hash eingeben → bestehende Geräte erscheinen → „Dieses Gerät hinzufügen". **Gerät verloren?** In der Geräte-Liste auf das verlorene Gerät → „Entfernen" (oder „Ablösen") — nur diese eine Geräte-ID wird ungültig, die anderen laufen weiter.
+**Neues Gerät hinzufügen:** Auf dem **neuen** Gerät die App starten — beim Einrichten zeigt sie einen QR-Code mit einem Code darunter. Auf einem Gerät, das schon läuft: Einstellungen → „Geräte" → „Gerät per QR hinzufügen" → den QR **scannen** oder den **Code einfügen**. Danach teilen beide Geräte dasselbe Konto und gleichen sich ab. Bei einem **Kind unter FSK 12** ist dafür kein EUDI-Nachweis nötig — der Verwalter richtet das zweite Gerät direkt ein; ab FSK 12 fragt die App den EUDI-Nachweis. **Gerät verloren?** In der Geräte-Liste auf das verlorene Gerät → „Entfernen" (oder „Ablösen") — nur diese eine Geräte-ID wird ungültig, die anderen laufen weiter.
 
 **Geräte verwalten:** Einstellungen → KONTO → „Geräte" — alle Geräte mit Online-Status, umbenennen, Hauptgerät umstellen, einzelne entfernen.
 
@@ -181,7 +195,7 @@ Privates und Arbeit getrennt halten? Aregoland kennt „Profile". Jedes Profil h
 
 ### Daten löschen (Konto zurücksetzen / lokal löschen / Profildaten)
 
-In Einstellungen → PRIVATSPHÄRE & SICHERHEIT → **Datenschutz & Sicherheit** gibt es den Abschnitt **„Daten löschen"** mit drei Zeilen. Sie sehen ähnlich aus, machen aber sehr Unterschiedliches — bitte ruhig lesen, bevor du tippst.
+In Einstellungen → MODULE → **Wolke** gibt es den Abschnitt **„Daten löschen"** mit drei Zeilen. Sie sehen ähnlich aus, machen aber sehr Unterschiedliches — bitte ruhig lesen, bevor du tippst.
 
 **Lokal löschen — App-Cache leeren, Konto bleibt.** Räumt nur die App-Daten auf **diesem** Gerät weg (Chats, Kontakte, Kalender, Profil-Texte). AL-ID, EUDI-Hash und Abo bleiben auf dem Server. Nach dem Bestätigen lädt die App neu und holt deine Daten nach und nach wieder rein. Sprache und Dark-Mode bleiben erhalten. Gut bei „App fühlt sich verklemmt an" oder „Gerät kurz aus der Hand geben".
 
@@ -199,7 +213,7 @@ Avatar oben rechts → „Hilfe". Das Hilfe-Menü hat sechs Knöpfe: **Support-C
 
 **Support-Chat** — eine Nachricht ans Aregoland-Team. Sie wird als **Forgejo-Issue** in einem **privaten** Repo (`Aregoland/aregoland-support`) angelegt, das nur das Team sieht — nicht öffentlich (eigene Infrastruktur, kein GitHub/Microsoft). **Anonym:** deine AL-ID wird nie ins Issue geschrieben; im Footer steht nur deine Sprache. Du kannst bis zu 20 Screenshots anhängen (max. 20 MB pro Bild). **Das Team kann dir direkt antworten** — die Antwort erscheint im selben Chat (deine Nachrichten rechts, Team-Antworten links mit „Aregoland-Team"). Folge-Nachrichten gehören zum selben Anliegen; mit **„Neues Anliegen"** startest du einen frischen Faden. Die Zuordnung läuft anonym über eine Anliegen-Nummer und ein kleines Geheimnis auf deinem Gerät — keine Kennung. **Technische Infos beilegen** (Schalter, standardmäßig AUS): schaltest du ihn an, kommen zusätzlich Betriebssystem + Version, Geräte-Typ, App-Version und Plattform mit — darunter steht sichtbar, was genau. Ohne den Schalter geht nichts davon mit. **Hinweis:** Auch wenn nur das Team mitliest — schick keine Passwörter mit.
 
-**Meine Anliegen** — eine Liste deiner Support-Anliegen mit Stand (**Wartet**, **Antwort vom Team** oder **Abgeschlossen**) und der letzten Antwort; Antippen öffnet den Faden. Die Liste liegt **nur auf deinem Gerät** — der Server weiß nicht, welche Anliegen dir gehören (anonym). Der Mülleimer entfernt ein Anliegen **nur lokal** aus deiner Liste.
+**Meine Anliegen** — eine Liste deiner Support-Anliegen mit Stand (**Wartet**, **Antwort vom Team** oder **Abgeschlossen**) und der letzten Antwort; Antippen öffnet den Faden. Die Liste liegt **nur auf deinem Gerät** — der Server weiß nicht, welche Anliegen dir gehören (anonym). Der Mülleimer entfernt ein Anliegen **nur lokal** aus deiner Liste. **Roter Punkt = neue Antwort:** Kommt eine Team-Antwort, erscheint ein roter Punkt am Profilbild oben rechts und zieht sich als durchgehende Spur weiter — über den Menü-Eintrag „Hilfe" bis zu „Meine Anliegen" und der betroffenen Zeile. Ein Tipp auf den markierten „Hilfe"-Eintrag springt direkt zu „Meine Anliegen", damit du die neue Antwort schnell findest. Sobald du das Anliegen öffnest, verschwindet der Punkt überall wieder.
 
 **Diagnose** — eine technische Mitschrift auf deinem Gerät, die hilft, wenn etwas klemmt (Anruf kommt nicht an, keine Benachrichtigung, zweites Gerät hängt hinterher). Vier Sonden zum Einschalten: **Anruf**, **Verbindung**, **Push-Zustellung** und **Geräte-Abgleich**.
 * **Standardmäßig AUS:** Es wird erst mitgeschrieben, nachdem du eine Sonde bewusst einschaltest (Schalter oben in der jeweiligen Karte). Davor liegt nichts vor.
@@ -244,10 +258,10 @@ Solange die echte EU-Wallet noch nicht angebunden ist, generiert die App den EUD
 Nein, nur was du freigegeben hast. Die Sichtbarkeit pro Kategorie stellst du in Einstellungen → Menschen ein (alle Kontakte / bestimmte Listen / niemand).
 
 **Mein Kind soll seinen Spitznamen selbst wählen — wie?**
-Einstellungen → Familie & Kinder → Kind auswählen → Spitzname-Einstellung. Ab FSK 16 verwaltet das Kind ihn ohnehin selbst. Änderungen bekommst du als Echtzeit-Benachrichtigung.
+Kreis-Kachel → Kinder-Bereich → Kind-Karte „Verwalten" → Spitzname-Einstellung. Ab FSK 16 verwaltet das Kind ihn ohnehin selbst. Änderungen bekommst du als Echtzeit-Benachrichtigung.
 
 **Wie lösche ich mein gesamtes Konto?**
-Einstellungen → Datenschutz & Sicherheit → „Daten löschen" → „Konto zurücksetzen" (zweistufige Bestätigung). Ohne App-Zugang: per E-Mail an `support@aregoland.de`.
+Einstellungen → MODULE → Wolke → „Daten löschen" → „Konto zurücksetzen" (zweistufige Bestätigung). Ohne App-Zugang: per E-Mail an `support@aregoland.de`.
 
 **Ich habe „Konto zurücksetzen" gedrückt und sehe eine Fehlermeldung — sind meine Daten weg?**
 Nein. Bei Server-Fehler bleibt der Dialog im Fehler-Zustand und lokal wird **nichts** angefasst. Erst wenn der Server-Cleanup durchging, werden lokale Daten gelöscht.
@@ -265,4 +279,3 @@ Nein — nur den Hash und die Altersstufe, garantiert durch das EUDI-Protokoll s
 Später, ohne feste Deadline. Er soll lokal auf dem Gerät laufen (Privacy by Design) — Aregoland sieht nie, was du ihn fragst.
 
 ---
-_Stand: 14.06.2026_

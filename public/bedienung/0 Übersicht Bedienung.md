@@ -14,7 +14,7 @@ Jede Bedienungs-Datei folgt der gleichen Struktur:
 4. **Wichtig zu wissen** — Privacy, Limits, Kind-/Eltern-Hinweise
 5. **Häufige Fragen** — Q&A-Format
 
-Sprache: alltagsdeutsch, ohne Fachjargon. KI übersetzt später in alle 27 Aregoland-Sprachen.
+Sprache: alltagsdeutsch, ohne Fachjargon. Gepflegt werden aktuell Deutsch und Englisch; weitere Sprachen kommen später.
 
 ## Themen — eine Datei pro Modul
 
@@ -28,6 +28,7 @@ Die Bedienung ist 1:1 nach den Modulen aufgebaut (Nummerierung wie `1 Inhalt.md`
 | `5 Alltag.md` | Termine, Aufgaben, Listen, Geburtstage, Stundenplan, Zeitblöcke |
 | `6 Haus.md` | Haus mit Räumen und Kanälen — Familie, Schule, Verein, Gemeinde, Firma |
 | `10 Wolke.md` | Eigene Wolke + Backup + Datenspeicher-Übersicht + Foto-Backup + Papierkorb + Versionierung — Aregoland verkauft keinen Speicher |
+| `12 Tagebuch.md` | Privates Tagebuch — schreiben, Stimmung, Anhänge, Rückblick „An diesem Tag", eigene tägliche Fragen |
 
 Module **Welt** (7), **Entdecken** (8) und **Geld** (9) sind heute reine Stub-Kacheln im Dashboard — kein Screen, kein Backend. Vision lebt in der Modul-Doku (`Doku/7 Welt.md`, `Doku/8 Entdecken.md`) und als Idee-Deckblätter im Aufgaben-System. Geld wartet vor allem auf die EUDI-Wallet-Zahlung, damit die Bezahl-Schicht ohne Kreditkartendaten und Drittanbieter laufen kann. Sobald die Module gebaut sind, bekommen sie ihre eigenen Bedienungs-Dateien. Das Raum-Abo lebt in der Zwischenzeit in `6 Haus.md`.
 
@@ -71,4 +72,3 @@ Aregoland kann Inhalte technisch nicht herausgeben (die Schlüssel liegen nur au
 EUDI dient dabei zwei Zwecken: dem **Alters-Schutz** (du beweist dein Alter, ohne den Namen preiszugeben) und der **Eindeutigkeit** (Aregoland erkennt, wenn dieselbe Person viele Konten anlegt). EUDI ersetzt **nicht** deine pseudonyme AL-ID — du bleibst pseudonym, EUDI ist nur die staatliche Bestätigung, dass dahinter eine echte Person steht. Eine Wallet pro Person funktioniert für viele Dienste (Behörden, Banken, Aregoland …).
 
 ---
-_Stand: 16.06.2026_
