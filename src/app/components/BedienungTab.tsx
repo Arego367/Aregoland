@@ -1,11 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import type { ComponentPropsWithoutRef } from "react";
 import { useTranslation } from "react-i18next";
 import { BookOpen, ChevronRight, Search } from "lucide-react";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
 import bedienungIndex from "../data/bedienung-index.generated";
 import AppHeader from "./AppHeader";
+import FormattedText from "./FormattedText";
 import SettingsCard from "./SettingsCard";
 
 interface BedienungTabProps {
@@ -17,66 +15,6 @@ interface BedienungTabProps {
   onOpenSettings: () => void;
   onOpenHelp?: () => void;
 }
-
-const markdownComponents = {
-  h1: (props: ComponentPropsWithoutRef<"h1">) => (
-    <h1 className="text-2xl font-bold text-fg mt-6 mb-4 first:mt-0" {...props} />
-  ),
-  h2: (props: ComponentPropsWithoutRef<"h2">) => (
-    <h2 className="text-xl font-semibold text-fg mt-6 mb-3" {...props} />
-  ),
-  h3: (props: ComponentPropsWithoutRef<"h3">) => (
-    <h3 className="text-lg font-semibold text-fg mt-5 mb-2" {...props} />
-  ),
-  h4: (props: ComponentPropsWithoutRef<"h4">) => (
-    <h4 className="text-base font-semibold text-fg mt-4 mb-2" {...props} />
-  ),
-  p: (props: ComponentPropsWithoutRef<"p">) => (
-    <p className="text-sm text-fg-muted leading-relaxed my-3" {...props} />
-  ),
-  ul: (props: ComponentPropsWithoutRef<"ul">) => (
-    <ul className="list-disc list-outside ps-5 my-3 space-y-1.5 text-sm text-fg-muted" {...props} />
-  ),
-  ol: (props: ComponentPropsWithoutRef<"ol">) => (
-    <ol className="list-decimal list-outside ps-5 my-3 space-y-1.5 text-sm text-fg-muted" {...props} />
-  ),
-  li: (props: ComponentPropsWithoutRef<"li">) => (
-    <li className="leading-relaxed" {...props} />
-  ),
-  a: (props: ComponentPropsWithoutRef<"a">) => (
-    <a className="text-accent hover:underline" target="_blank" rel="noreferrer" {...props} />
-  ),
-  strong: (props: ComponentPropsWithoutRef<"strong">) => (
-    <strong className="text-fg font-semibold" {...props} />
-  ),
-  em: (props: ComponentPropsWithoutRef<"em">) => (
-    <em className="italic text-fg-muted" {...props} />
-  ),
-  code: (props: ComponentPropsWithoutRef<"code">) => (
-    <code className="bg-surface text-accent px-1.5 py-0.5 rounded text-[0.85em]" {...props} />
-  ),
-  pre: (props: ComponentPropsWithoutRef<"pre">) => (
-    <pre className="bg-surface text-fg-muted p-3 rounded-lg overflow-x-auto text-xs my-3" {...props} />
-  ),
-  blockquote: (props: ComponentPropsWithoutRef<"blockquote">) => (
-    <blockquote className="border-s-4 border-line ps-4 my-3 text-fg-muted italic" {...props} />
-  ),
-  hr: () => <hr className="border-line my-6" />,
-  table: (props: ComponentPropsWithoutRef<"table">) => (
-    <div className="overflow-x-auto my-3">
-      <table className="w-full text-sm border border-line rounded-lg overflow-hidden" {...props} />
-    </div>
-  ),
-  thead: (props: ComponentPropsWithoutRef<"thead">) => (
-    <thead className="bg-surface" {...props} />
-  ),
-  th: (props: ComponentPropsWithoutRef<"th">) => (
-    <th className="text-start p-2 border-b border-line font-semibold text-fg" {...props} />
-  ),
-  td: (props: ComponentPropsWithoutRef<"td">) => (
-    <td className="p-2 border-b border-line text-fg-muted align-top" {...props} />
-  ),
-};
 
 export default function BedienungTab({ onBack, initialFile, onInitialFileConsumed, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp }: BedienungTabProps) {
   const { t } = useTranslation();
@@ -130,9 +68,7 @@ export default function BedienungTab({ onBack, initialFile, onInitialFileConsume
 
         <div className="flex-1 overflow-y-auto p-4 pb-20">
           <article className="max-w-2xl mx-auto">
-            <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
-              {active.body}
-            </ReactMarkdown>
+            <FormattedText text={active.body} variant="reader" />
           </article>
         </div>
       </div>

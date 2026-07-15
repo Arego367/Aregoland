@@ -1,7 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentPropsWithoutRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
 import {
   BookOpen,
   Camera,
@@ -21,6 +19,7 @@ import {
 } from "lucide-react";
 import AppHeader from "./AppHeader";
 import CollapsibleSection from "./CollapsibleSection";
+import FormattedText from "./FormattedText";
 import SectionTile from "./SectionTile";
 import NoticeBox from "./NoticeBox";
 import SettingRow from "./SettingRow";
@@ -28,7 +27,8 @@ import Button from "./Button";
 import FormatToolbar, { type FormatToolId } from "./FormatToolbar";
 import { ConfirmDialog, FullScreenDialog } from "./ui/AppDialog";
 import { showAppToast } from "@/app/lib/app-toast";
-import { applyFormat, stripMarkdown } from "@/app/lib/diary-format";
+import { applyFormat } from "@/app/lib/diary-format";
+import { plainText } from "@/app/lib/text-format";
 import { compressPhotoToDataUrl } from "@/app/lib/moments";
 import { getCurrentPosition } from "@/app/lib/weather";
 import { logDiag } from "@/app/lib/diagnostics";
@@ -93,52 +93,6 @@ function ymdToDate(ymd: string): Date {
   const [y, m, d] = ymd.split("-").map(Number);
   return new Date(y, (m ?? 1) - 1, d ?? 1);
 }
-
-/**
- * Anzeige des fertigen Eintrags. Der Text liegt als Markdown vor (das fügt die
- * Formatier-Leiste ein); gerendert wird mit dem Renderer, den die App schon
- * nutzt. Farben/Abstände ausschließlich aus den Theme-Rollen.
- */
-const DIARY_MARKDOWN = {
-  h1: (props: ComponentPropsWithoutRef<"h1">) => (
-    <h1 className="text-lg font-bold text-fg mt-3 mb-1 first:mt-0" {...props} />
-  ),
-  h2: (props: ComponentPropsWithoutRef<"h2">) => (
-    <h2 className="text-base font-bold text-fg mt-3 mb-1 first:mt-0" {...props} />
-  ),
-  h3: (props: ComponentPropsWithoutRef<"h3">) => (
-    <h3 className="text-sm font-bold text-fg mt-3 mb-1 first:mt-0" {...props} />
-  ),
-  p: (props: ComponentPropsWithoutRef<"p">) => (
-    <p className="text-sm text-fg leading-relaxed mb-2" {...props} />
-  ),
-  ul: (props: ComponentPropsWithoutRef<"ul">) => (
-    <ul className="list-disc ms-5 space-y-0.5 mb-2 text-sm text-fg" {...props} />
-  ),
-  ol: (props: ComponentPropsWithoutRef<"ol">) => (
-    <ol className="list-decimal ms-5 space-y-0.5 mb-2 text-sm text-fg" {...props} />
-  ),
-  blockquote: (props: ComponentPropsWithoutRef<"blockquote">) => (
-    <blockquote className="border-s-2 border-accent ps-3 my-2 text-sm text-fg-muted italic" {...props} />
-  ),
-  table: (props: ComponentPropsWithoutRef<"table">) => (
-    <div className="overflow-x-auto mb-2">
-      <table className="w-full text-sm border-collapse" {...props} />
-    </div>
-  ),
-  th: (props: ComponentPropsWithoutRef<"th">) => (
-    <th className="border border-line px-2 py-1 text-start font-semibold text-fg" {...props} />
-  ),
-  td: (props: ComponentPropsWithoutRef<"td">) => (
-    <td className="border border-line px-2 py-1 text-fg" {...props} />
-  ),
-  strong: (props: ComponentPropsWithoutRef<"strong">) => (
-    <strong className="font-bold text-fg" {...props} />
-  ),
-  a: (props: ComponentPropsWithoutRef<"a">) => (
-    <a className="text-accent underline" {...props} />
-  ),
-};
 
 interface DiaryScreenProps {
   onBack: () => void;
@@ -369,7 +323,7 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     }
   };
 
-  /** Formatier-Werkzeug auf die aktuelle Auswahl anwenden (Text ist Markdown). */
+  /** Formatier-Werkzeug auf die aktuelle Auswahl anwenden (App-Textformat). */
   const onApplyFormat = (tool: FormatToolId) => {
     const node = textareaRef.current;
     const start = node?.selectionStart ?? draft.length;
@@ -814,11 +768,7 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               </div>
             )}
 
-            {viewingEntry.text && (
-              <ReactMarkdown remarkPlugins={[remarkGfm]} components={DIARY_MARKDOWN}>
-                {viewingEntry.text}
-              </ReactMarkdown>
-            )}
+            {viewingEntry.text && <FormattedText text={viewingEntry.text} variant="compact" />}
 
             {viewingEntry.answers &&
               Object.entries(viewingEntry.answers).map(([questionId, answer]) => {
@@ -1064,6 +1014,9 @@ function MemoryRow({
 }) {
   const { t } = useTranslation();
   const label = t("diary.memoryYearsAgo", { count: yearsAgo });
+  // Gemerkt statt bei jedem Neuzeichnen erneut zerlegt — die Liste zeichnet
+  // sich bei jeder Änderung neu, der Eintragstext ändert sich dabei nicht.
+  const preview = useMemo(() => plainText(entry.text), [entry.text]);
   return (
     <button
       type="button"
@@ -1083,7 +1036,7 @@ function MemoryRow({
         </span>
         {entry.title && <span className="block text-sm font-semibold text-fg mt-1">{entry.title}</span>}
         <span className={`block text-sm text-fg line-clamp-2 ${entry.title ? "" : "mt-1"}`}>
-          {stripMarkdown(entry.text) || (entry.title ? "" : t("diary.noText"))}
+          {preview || (entry.title ? "" : t("diary.noText"))}
         </span>
       </span>
     </button>
@@ -1095,6 +1048,9 @@ function EntryRow({ entry, dateLabel, onOpen }: { entry: DiaryEntry; dateLabel: 
   const { t } = useTranslation();
   const hasPhoto = (entry.photos?.length ?? 0) > 0;
   const hasVoice = (entry.voices?.length ?? 0) > 0;
+  // Siehe MemoryRow: gemerkt, damit die Liste nicht bei jedem Neuzeichnen jeden
+  // Eintrag erneut zerlegt.
+  const preview = useMemo(() => plainText(entry.text), [entry.text]);
   return (
     <button
       type="button"
@@ -1121,7 +1077,7 @@ function EntryRow({ entry, dateLabel, onOpen }: { entry: DiaryEntry; dateLabel: 
           {entry.title ? (
             <span className="font-semibold">{entry.title}</span>
           ) : (
-            stripMarkdown(entry.text) || t("diary.noText")
+            preview || t("diary.noText")
           )}
         </span>
       </span>

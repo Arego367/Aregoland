@@ -552,7 +552,9 @@
     "list": "Aufzählung",
     "orderedList": "Nummerierte Liste",
     "quote": "Zitat",
-    "table": "Tabelle einfügen"
+    "table": "Tabelle einfügen",
+    "tableAria": "Tabelle, seitlich verschiebbar",
+    "codeBlockAria": "Code, seitlich verschiebbar"
   },
   "money": {
     "title": "Geld",

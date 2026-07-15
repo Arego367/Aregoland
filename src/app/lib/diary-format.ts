@@ -1,13 +1,12 @@
 import type { FormatToolId } from "@/app/components/FormatToolbar";
 
 /**
- * Formatierung im Tagebuch-Schreibfeld. Der Text wird als Markdown gehalten;
- * die Formatier-Leiste (0.1.25) meldet nur, WELCHES Werkzeug gewählt wurde —
- * eingefügt wird hier, rund um die aktuelle Auswahl.
+ * Die Schreib-Seite des Textformats: was die Formatier-Leiste (0.1.25) in das
+ * Schreibfeld einfügt. Die Leiste meldet nur, WELCHES Werkzeug gewählt wurde —
+ * die Zeichen kommen hier rund um die aktuelle Auswahl dazu.
  *
- * Angezeigt wird der fertige Eintrag mit dem Markdown-Renderer, den die App
- * schon nutzt (Bedienung/Support). Für die kurze Vorschau in der Liste zieht
- * `stripMarkdown` die Zeichen wieder ab, damit dort kein `**` steht.
+ * Die Lese-Seite liegt in `text-format.ts`: `parseText` für die Anzeige
+ * (Baustein 0.1.28), `plainText` für die kurze Vorschau in der Liste.
  */
 
 export interface FormatResult {
@@ -77,21 +76,4 @@ export function applyFormat(text: string, start: number, end: number, tool: Form
   const prefix = LINE_PREFIX[tool];
   if (prefix) return prefixLines(text, start, end, () => prefix);
   return { text, start, end };
-}
-
-/**
- * Markdown-Zeichen für die kurze Listen-Vorschau abziehen. Bewusst grob: in der
- * Vorschau darf KEIN Markdown-Zeichen stehen — auch nicht, wenn die Auszeichnung
- * unpaarig oder über mehrere Zeilen verteilt ist.
- */
-export function stripMarkdown(text: string): string {
-  return text
-    .replace(/^\s{0,3}#{1,6}\s+/gm, "")
-    .replace(/^\s{0,3}>\s?/gm, "")
-    .replace(/^\s{0,3}[-*+]\s+/gm, "")
-    .replace(/^\s{0,3}\d+\.\s+/gm, "")
-    .replace(/^\s*\|.*$/gm, "")
-    .replace(/\*+/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
 }

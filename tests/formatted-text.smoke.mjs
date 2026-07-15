@@ -1,0 +1,77 @@
+// Smoke-Test für den Anzeige-Baustein (src/app/components/FormattedText.tsx,
+// 0 App Modul.md 0.1.28). Prüft am ECHTEN Render-Ergebnis, was der Baustein zusagt:
+//
+//   • EAA: echte Überschriften/Listen/Tabellen (nicht gemalt), kein zweites h1,
+//     scope=col, Links unterstrichen statt nur farbig, scrollbare Bereiche per
+//     Tastatur erreichbar und benannt.
+//   • Aussehen nur aus den Theme-Rollen (0.1.2) — keine harten Farb-Literale.
+//   • Die zwei Dichten sind unabhängig voneinander (kein geteilter Zustand).
+//
+// Läuft als:  npx tsx tests/formatted-text.smoke.mjs
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import FormattedText from "../src/app/components/FormattedText.tsx";
+
+// i18n stumm stellen: t(key) -> key reicht, wir prüfen nur DASS ein Name da ist.
+import { initReactI18next } from "react-i18next";
+import i18n from "i18next";
+await i18n.use(initReactI18next).init({
+  lng: "de", resources: { de: { translation: { format: {
+    tableAria: "Tabelle, seitlich verschiebbar", codeBlockAria: "Code, seitlich verschiebbar" } } } },
+});
+
+const probe = [
+  "# Titel", "## Zweite", "### Dritte",
+  "Ein **fetter** und *kursiver* Absatz mit `Code` und [Link](https://aregoland.eu).",
+  "- Punkt eins\n- Punkt zwei",
+  "> Ein Zitat",
+  "```\ncode block\n```",
+  "| Kopf A | Kopf B |\n| --- | --- |\n| 1 | 2 |",
+  "---",
+].join("\n\n");
+
+const html = renderToStaticMarkup(React.createElement(FormattedText, { text: probe, variant: "reader" }));
+
+let pass = 0, fail = 0;
+const ok = (c, n) => { c ? pass++ : (fail++, console.error(`  FAIL: ${n}`)); };
+
+// 1. Überschriften: echte Elemente, und KEIN h1 (der Seitentitel im AppHeader ist das h1)
+ok(!/<h1[\s>]/.test(html), "kein zweites h1 auf der Seite — Text beginnt bei h2");
+ok(/<h2[\s>]/.test(html) && /<h3[\s>]/.test(html) && /<h4[\s>]/.test(html), "Überschriften sind echte h2/h3/h4-Elemente");
+
+// 2. Struktur ist echt, nicht gemalt
+ok(/<ul[\s>]/.test(html) && /<li[\s>]/.test(html), "Liste ist eine echte Liste");
+ok(/<blockquote[\s>]/.test(html), "Zitat ist ein echtes Zitat-Element");
+ok(/<table[\s>]/.test(html) && /<thead[\s>]/.test(html), "Tabelle ist eine echte Tabelle mit Kopf");
+ok(/<th [^>]*scope="col"/.test(html), "Kopfzellen tragen scope=col");
+ok(/<strong[\s>]/.test(html) && /<em[\s>]/.test(html), "fett und kursiv sind echte Elemente");
+
+// 3. Links: unterstrichen (Farbe nie das einzige Merkmal) + sicher geöffnet
+const link = html.match(/<a [^>]*>/)?.[0] ?? "";
+ok(/underline/.test(link), "Link ist unterstrichen, nicht nur farbig");
+ok(/rel="noreferrer"/.test(link), "Link öffnet mit rel=noreferrer");
+ok(/target="_blank"/.test(link), "Link öffnet in neuem Tab");
+ok(/href="https:\/\/aregoland\.eu"/.test(link), "Link trägt sein geprüftes Ziel");
+
+// 4. Scrollbare Bereiche per Tastatur erreichbar + benannt
+const pre = html.match(/<pre [^>]*>/)?.[0] ?? "";
+ok(/tabindex="0"/.test(pre), "Code-Block ist per Tastatur erreichbar");
+ok(/aria-label="[^"]+"/.test(pre), "Code-Block hat einen Namen für den Screenreader");
+ok(/focus-visible:ring/.test(pre), "Code-Block zeigt einen Fokus-Ring");
+const tw = html.match(/<div [^>]*aria-label="Tabelle[^"]*"[^>]*>/)?.[0] ?? "";
+ok(/tabindex="0"/.test(tw), "Tabelle ist per Tastatur erreichbar");
+ok(/focus-visible:ring/.test(tw), "Tabelle zeigt einen Fokus-Ring");
+
+// 5. Keine harten Farb-Literale — alles aus den Theme-Rollen (0.1.2)
+const hart = html.match(/(?:bg|text|border)-(?:red|blue|green|gray|slate|zinc|emerald|amber)-\d{2,3}/g) ?? [];
+ok(hart.length === 0, `keine harten Farben (gefunden: ${hart.join(", ") || "keine"})`);
+ok(!/#[0-9a-fA-F]{6}/.test(html), "keine Farb-Codes im Markup");
+
+// 6. Beide Dichten funktionieren unabhängig voneinander (kein geteilter Zustand)
+const a = renderToStaticMarkup(React.createElement(FormattedText, { text: "`x`", variant: "reader" }));
+const b = renderToStaticMarkup(React.createElement(FormattedText, { text: "`x`", variant: "compact" }));
+ok(a !== b, "reader und compact liefern verschiedene Dichte");
+ok(/px-1\.5/.test(a) && /px-1[^.]/.test(b), "jede Dichte nutzt ihre eigenen Abstände");
+
+console.log(`\n${pass} ok, ${fail} fail`);
+process.exit(fail ? 1 : 0);

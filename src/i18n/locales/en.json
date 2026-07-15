@@ -518,7 +518,9 @@
     "list": "Bullet list",
     "orderedList": "Numbered list",
     "quote": "Quote",
-    "table": "Insert table"
+    "table": "Insert table",
+    "tableAria": "Table, scrollable sideways",
+    "codeBlockAria": "Code, scrollable sideways"
   },
   "chatList": {
     "title": "Messages",
