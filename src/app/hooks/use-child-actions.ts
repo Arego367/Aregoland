@@ -144,9 +144,9 @@ export interface ChildActionHandlers {
 export function createChildActionHandlers(ctx: ChildActionsContext): ChildActionHandlers {
   const { identity, manager, updateContactStatus, setContactsVersion, setChatListVersion } = ctx;
 
-  // 1186e: Verwalter hat fremden Kontakt für dieses Konto genehmigt — sowohl WS-Push
-  // (`child_contact_approved`) als auch Offline-Queue-Eintrag (`kategorie === 'contact_approved'`)
-  // landen hier. Wir speichern den Kontakt lokal, markieren ihn als guardian-approved
+  // 1186e: Verwalter hat fremden Kontakt für dieses Konto genehmigt — hier landet der
+  // Live-WS-Push (`child_contact_approved`) ebenso wie dasselbe Paket aus der
+  // Hold-und-Pull-Outbox des Verwalter-Geräts (483h: kein Server-Offline-Puffer mehr). Wir speichern den Kontakt lokal, markieren ihn als guardian-approved
   // (sonst filtert der 4.9-Hardlock ihn raus), legen einen PersistedChat an und
   // verbinden den P2P-Room.
   //
@@ -910,9 +910,9 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     );
   };
 
-  // Kind: Verwalter hat einen Kalender-Abo-Wunsch freigegeben (154q). Sowohl
-  // WS-Push (`child_calendar_sub_approved`) als auch Offline-Queue-Eintrag
-  // (`kategorie === 'calendar_sub_approved'`) landen hier.
+  // Kind: Verwalter hat einen Kalender-Abo-Wunsch freigegeben (154q). Hier landet der
+  // Live-WS-Push (`child_calendar_sub_approved`) ebenso wie dasselbe Paket aus der
+  // Hold-und-Pull-Outbox des Verwalter-Geräts (483h: kein Server-Offline-Puffer mehr).
   //
   // Echtheit (wie 297 bei applyApprovedContact): Der offene Inbox-WS-Relay
   // authentifiziert den Absender nicht. Das Abo wird NUR angelegt, wenn die

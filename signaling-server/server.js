@@ -12282,7 +12282,9 @@ const server = createServer(async (req, res) => {
   // ── POST /child-settings/approve-contact — Verwalter genehmigt fremden Kontakt (1186e/4.9) ──
   // Verwalter-Inbox-Approve-Flow: Eltern sehen in FamilyTab eine fremde Anfrage an ihr
   // Kind, drücken „Annehmen" → signierter POST hierher → Server pusht den genehmigten
-  // Kontakt ans Kind-Gerät (WS oder Offline-Queue). Kind speichert Kontakt + markiert
+  // Kontakt live per WS ans Kind-Gerät (kein Puffer — ist das Kind offline, hält das
+  // Verwalter-Gerät die Freigabe und stellt sie per Hold-und-Pull zu, 483h).
+  // Kind speichert Kontakt + markiert
   // ihn als guardian-approved (`aregoland_guardian_approved`), wodurch der 4.9-Hardlock
   // ihn durchlässt. Ein "Reject" läuft rein lokal auf dem Eltern-Gerät (kein Endpoint
   // nötig — die Anfrage wird nur aus der Eltern-Inbox entfernt, das Kind hatte sie nie).
@@ -12350,7 +12352,7 @@ const server = createServer(async (req, res) => {
         [parent_id, child_id, 'approve_contact', 'contact_approval', now]
       );
       const auditId = db.exec(`SELECT last_insert_rowid()`)[0].values[0][0];
-      // Zustellung ans Kind: WS oder Offline-Queue.
+      // Zustellung ans Kind: nur Live-WS (kein Server-Puffer, 483h).
       // 297: Die Verwalter-Signatur (parent_id + signature + timestamp) wird ans
       // Kind-Gerät durchgereicht. Das Kind prüft sie gegen den Public-Key seines
       // Verwalters, bevor es den Kontakt als genehmigt markiert — der offene
@@ -12417,8 +12419,9 @@ const server = createServer(async (req, res) => {
 
   // ── POST /child-settings/approve-calendar-subscription — Verwalter gibt Kalender-Abo frei (154q) ──
   // FSK-<12-Kind hat in FamilyTab einen Abo-Wunsch gestellt; Verwalter drückt
-  // „Annehmen" → signierter POST hierher → Server pusht die Freigabe ans Kind-
-  // Gerät (WS oder Offline-Queue). Das Kind verifiziert die Signatur und legt
+  // „Annehmen" → signierter POST hierher → Server pusht die Freigabe live per WS ans
+  // Kind-Gerät (kein Puffer — offline trägt die Hold-und-Pull-Outbox des Verwalter-
+  // Geräts, 483h). Das Kind verifiziert die Signatur und legt
   // dann das anonyme Abo an (`applyApprovedCalendarSubscription`). Spiegelt
   // /child-settings/approve-contact. „Ablehnen" läuft rein lokal auf dem
   // Verwalter-Gerät (kein Endpoint — die Anfrage wird nur aus der Inbox entfernt).
@@ -12479,7 +12482,7 @@ const server = createServer(async (req, res) => {
         [parent_id, child_id, 'approve_calendar_sub', 'calendar_sub_approval', now]
       );
       const auditId = db.exec(`SELECT last_insert_rowid()`)[0].values[0][0];
-      // Zustellung ans Kind: WS oder Offline-Queue. Die Verwalter-Signatur
+      // Zustellung ans Kind: nur Live-WS (kein Server-Puffer, 483h). Die Verwalter-Signatur
       // (parent_id + signature + timestamp) wird durchgereicht; das Kind prüft sie
       // gegen den Public-Key seines Verwalters, bevor es das Abo anlegt.
       // dataToVerify am Kind = child_id + 'approve_calendar_sub' + space_id + timestamp.
