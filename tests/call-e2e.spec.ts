@@ -25,7 +25,7 @@ import { test, expect } from '@playwright/test';
  *   - der echte Sperrbildschirm
  */
 
-type Scenario = 'full' | 'slow-accept' | 'hangup-before-answer' | 'hangup-during-setup' | 'reject' | 'flaky-send';
+type Scenario = 'full' | 'slow-accept' | 'hangup-before-answer' | 'hangup-during-setup' | 'double-offer-during-setup' | 'reject' | 'flaky-send';
 
 type Result = {
   callerStates: string[];
@@ -42,6 +42,12 @@ type Result = {
   calleeHasPcAfterAbort: boolean;
   calleeStateAfterAbort: string;
   calleeWindowWasOpen: boolean;
+  // Verwaiste Verbindungen: erzeugt, nie geschlossen, von keinem Manager mehr
+  // gehalten — genau die halten draußen eine TURN-Allokation offen. Muss 0 sein.
+  orphanPcs: number;
+  // Nur 'double-offer-during-setup': hält der Angerufene am Ende noch die Verbindung
+  // des ZWEITEN Offers (true) — oder hat ein toter Aufbau sie überschrieben (false)?
+  calleeKeptSecondOfferPc: boolean;
 };
 
 // Läuft IM Browser (page.evaluate serialisiert die Funktion). Baut zwei CallManager,
@@ -50,6 +56,21 @@ async function runScenario(
   { scenario, callType }: { scenario: Scenario; callType: 'audio' | 'video' },
 ): Promise<Result> {
   const { CallManager } = await import('/src/app/lib/call-manager.ts');
+
+  // Jede erzeugte RTCPeerConnection mitschreiben. Damit lässt sich am Ende die
+  // VERWAISTE erkennen: erzeugt, nie geschlossen, von keinem Manager mehr gehalten.
+  // Genau so eine hält draußen eine TURN-Allokation auf dem coturn offen (der Relay-
+  // Bereich fasst nur ~100 gleichzeitige Sitzungen). Proxy statt Unterklasse, damit
+  // Prototyp und instanceof unangetastet bleiben.
+  const createdPcs: RTCPeerConnection[] = [];
+  const OrigPC = window.RTCPeerConnection;
+  window.RTCPeerConnection = new Proxy(OrigPC, {
+    construct(target, args) {
+      const pc = new (target as typeof RTCPeerConnection)(...(args as [RTCConfiguration?]));
+      createdPcs.push(pc);
+      return pc;
+    },
+  });
 
   // Niedrigere Arego-ID gewinnt die Glare-Auflösung → AAA ist Anrufer, BBB Angerufener.
   const cmA = new CallManager();
@@ -64,6 +85,8 @@ async function runScenario(
   let calleeHasPcAfterAbort = false;
   let calleeStateAfterAbort = '';
   let calleeWindowWasOpen = false;
+  let orphanPcs = 0;
+  let calleeKeptSecondOfferPc = false;
   cmA.onStateChange((s) => callerStates.push(s));
   cmB.onStateChange((s) => calleeStates.push(s));
   cmA.onStreamsChange((_l, r) => { if (r && r.getTracks().length) callerGotRemote = true; });
@@ -120,6 +143,30 @@ async function runScenario(
       await waitFor(() => (cmB as any).pc !== null, 3000);
       calleeHasPcAfterAbort = (cmB as any).pc !== null;
       calleeStateAfterAbort = cmB.getState();
+    } else if (scenario === 'double-offer-during-setup') {
+      // Der Angerufene hängt im Aufbau-Fenster (sein TURN-Abruf bummelt, s. Route).
+      // 1) Gegenseite legt auf → er räumt auf (idle, keine Verbindung). Der Manager
+      //    selbst bleibt bestehen — real ist das der Fall, in dem der Orchestrator
+      //    ihn NICHT wegwirft (er räumt nur ab, wenn der aufräumende Manager der
+      //    Primär-Raum ist; läuft nebenher ein Anruf in einem anderen Raum, überlebt
+      //    dieser hier). Hier hält der Test ihn ohnehin direkt.
+      calleeWindowWasOpen = (cmB as any).pc === null;
+      cmA.hangup();
+      await waitFor(() => cmB.getState() === 'idle', 4000);
+
+      // 2) Noch WÄHREND der erste TURN-Abruf hängt: ein ZWEITES Offer auf denselben
+      //    Manager. Er geht wieder auf 'incoming' und baut eine neue Verbindung —
+      //    der Zustand allein unterscheidet den toten vom neuen Aufbau also nicht mehr.
+      await cmA.startCall(callType, sendA);
+      await waitFor(() => cmB.getState() === 'incoming' && (cmB as any).pc !== null, 6000);
+      const pcOfSecondOffer = (cmB as any).pc;
+
+      // 3) Jetzt den gebremsten ERSTEN Abruf zurückkommen lassen. Er gehört zu einem
+      //    längst toten Offer und darf nichts mehr anfassen. Bricht früh ab, sobald
+      //    er die Verbindung des zweiten Offers überschreibt (= Fehler wieder da).
+      await waitFor(() => (cmB as any).pc !== pcOfSecondOffer, 6000);
+      calleeKeptSecondOfferPc = (cmB as any).pc === pcOfSecondOffer;
+      calleeStateAfterAbort = cmB.getState();
     } else if (scenario === 'reject') {
       cmB.reject();
       await waitFor(() => cmA.getState() === 'idle' && cmB.getState() === 'idle', 4000);
@@ -141,8 +188,13 @@ async function runScenario(
       await waitFor(() => cmA.getState() === 'idle' && cmB.getState() === 'idle', 4000);
     }
   } finally {
+    // VOR destroy() zählen — das schließt sonst alles und die Spur wäre weg.
+    // Verwaist = erzeugt, nicht geschlossen, von keinem Manager mehr gehalten.
+    const held = [(cmA as any).pc, (cmB as any).pc];
+    orphanPcs = createdPcs.filter((pc) => pc.connectionState !== 'closed' && !held.includes(pc)).length;
     cmA.destroy();
     cmB.destroy();
+    window.RTCPeerConnection = OrigPC;
   }
 
   return {
@@ -155,6 +207,8 @@ async function runScenario(
     calleeHasPcAfterAbort,
     calleeStateAfterAbort,
     calleeWindowWasOpen,
+    orphanPcs,
+    calleeKeptSecondOfferPc,
   };
 }
 
@@ -255,6 +309,31 @@ test.describe('Anruf End-to-End (zwei Geräte)', () => {
     expect(r.calleeHasPcAfterAbort).toBe(false);
     expect(r.calleeStateAfterAbort).toBe('idle');
     expect(r.callerFinal).toBe('idle');
+  });
+
+  // Härtefall desselben Fensters: der Angerufene wird im Fenster abgeräumt UND
+  // bekommt danach gleich ein neues Offer — sein Zustand steht dann wieder auf
+  // 'incoming', während der TURN-Abruf des TOTEN Offers noch läuft. Ein Wächter,
+  // der nur den Zustand prüft, ließe diesen toten Aufbau durch: er würde dem neuen
+  // Anruf seine Verbindung unterschieben (mit dem SDP des alten Offers) und dessen
+  // eigene verwaisen lassen — nie geschlossen, TURN-Allokation bleibt offen.
+  // Real erreichbar, wenn nebenher ein Anruf in einem anderen Raum läuft: dann wirft
+  // der CallOrchestrator den aufgeräumten Manager nicht weg (er räumt nur ab, wenn
+  // der aufräumende Manager der Primär-Raum ist), und ein zweites Offer trifft ihn.
+  test('Zweites Offer im Aufbau-Fenster → toter Aufbau kapert den neuen Anruf nicht', async ({ page }) => {
+    // Nur der ERSTE Abruf des Angerufenen bummelt (Abruf 1 gehört dem Anrufer):
+    // so steht dessen Fenster noch offen, wenn das zweite Offer eintrifft.
+    let turnHits = 0;
+    await page.route('**/turn-credentials', async (route) => {
+      turnHits++;
+      if (turnHits === 2) await new Promise((res) => setTimeout(res, 4000));
+      await route.fulfill({ status: 404, contentType: 'text/plain', body: 'keine TURN-Daten' });
+    });
+    const r = await run(page, 'double-offer-during-setup');
+    expect(r.calleeWindowWasOpen).toBe(true);
+    expect(r.calleeKeptSecondOfferPc).toBe(true);
+    expect(r.orphanPcs).toBe(0);
+    expect(r.calleeStateAfterAbort).toBe('incoming');
   });
 
   test('Anrufer legt auf BEVOR angenommen → Angerufener klingelt nicht weiter', async ({ page }) => {

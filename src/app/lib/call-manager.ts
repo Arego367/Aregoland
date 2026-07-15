@@ -403,6 +403,12 @@ export class CallManager {
     // genau dieses Versprechen warten können (s. pcReady, acceptCall).
     this.pcReady = new Promise<void>((res) => { this.resolvePcReady = res; });
     this.setState('incoming');
+    // Ausweis dieses Aufbaus: alles unten gehört zu GENAU diesem Offer. Räumt der
+    // Anruf zwischendurch ab und startet ein neues Offer einen neuen Aufbau, legt
+    // handleOffer ein frisches pcReady an — daran (und nur daran) erkennt ein noch
+    // laufender alter Aufbau nach seinem await, dass er nicht mehr zuständig ist.
+    // Der Zustand allein reicht dafür nicht: er steht dann wieder auf 'incoming'.
+    const myPcReady = this.pcReady;
 
     // 30s Klingel-Frist SOFORT starten — nicht erst nach dem Aufbau: der
     // TURN-Abruf unten hat kein eigenes Zeitlimit; hängt er, klingelte es sonst
@@ -424,9 +430,13 @@ export class CallManager {
       // selbst auf — nur dieses Fenster davor ist ungedeckt.
       // Zustand über getState(): `this.state` verengt der Compiler ab der Weiche
       // oben auf 'idle' (die Zuweisung in setState() sieht er nicht).
+      // Zusätzlich der pcReady-Ausweis (s. myPcReady): kam nach dem Abräumen schon
+      // ein NEUES Offer, steht der Zustand wieder auf 'incoming' und der Zustand
+      // allein ließe diesen toten Aufbau durch — er würde dem neuen seine Verbindung
+      // unterschieben und dessen eigene verwaisen lassen.
       const stateNow = this.getState();
-      if (stateNow !== 'incoming') {
-        logCallDiag('Offer-Aufbau abgebrochen', `Anruf während TURN-Abruf beendet (state=${stateNow})`);
+      if (stateNow !== 'incoming' || this.pcReady !== myPcReady) {
+        logCallDiag('Offer-Aufbau abgebrochen', `nicht mehr zuständig (state=${stateNow})`);
         return;
       }
       const pc = new RTCPeerConnection({ iceServers });
@@ -444,7 +454,12 @@ export class CallManager {
       // In JEDEM Fall einlösen, auch wenn der Aufbau scheiterte: ein wartendes
       // acceptCall darf nicht hängen bleiben. Es prüft danach selbst, ob Zustand
       // und PC noch stimmen.
-      this.releasePcReady();
+      // Aber nur das EIGENE Versprechen (s. myPcReady): gehört das aktuelle einem
+      // neueren Offer, würde dieser tote Lauf dessen Bereitschaft fälschlich melden
+      // — ein wartendes acceptCall liefe zu früh los, fände noch keine Verbindung
+      // und verschluckte den Tastendruck. Das eigene Versprechen hat in dem Fall
+      // längst cleanup() eingelöst.
+      if (this.pcReady === myPcReady) this.releasePcReady();
     }
   }
 
