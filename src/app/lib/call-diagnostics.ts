@@ -20,9 +20,10 @@
  * localStorage liegen. So ist der Ablauf des fehlgeschlagenen Anrufs noch da,
  * wenn der Nutzer die App danach öffnet.
  *
- * Hinweis: Im Produktions-Build entfernt esbuild alle `console.*` (vite.config).
- * Dieser Mitschnitt ist davon UNABHÄNGIG — er ist genau dafür da, im echten Build
- * etwas in der Hand zu haben.
+ * Hinweis: Im Produktions-Build entfernt esbuild alle `console.*` aus dem
+ * App-Quelltext — nur dort, der Dev-Server liefert sie aus (`esbuild.drop` hängt
+ * in vite.config an `command === 'build'`). Dieser Mitschnitt ist davon
+ * UNABHÄNGIG — er ist genau dafür da, im echten Build etwas in der Hand zu haben.
  */
 
 import { getShellInfo, isNativeShell } from "@/app/lib/native/bridge";

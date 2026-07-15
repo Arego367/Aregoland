@@ -48,10 +48,12 @@
  *     Raum-/Geräte-IDs sind opak und werden gekürzt ({@link shortId}).
  *   • KEINE SCHNAPPSCHÜSSE: die App macht unter keinen Umständen ein Bild.
  *
- * Hinweis: Im Produktions-Build entfernt esbuild alle `console.*` (vite.config).
- * Dieser Mitschnitt ist davon UNABHÄNGIG — genau dafür da, im echten Build etwas
- * in der Hand zu haben. Pro Sonde ein Ringpuffer (max. MAX_ENTRIES) im
- * localStorage, der den Kaltstart der WebView überlebt.
+ * Hinweis: Im Produktions-Build entfernt esbuild alle `console.*` aus dem
+ * App-Quelltext — nur dort, der Dev-Server liefert sie aus (`esbuild.drop` hängt
+ * in vite.config an `command === 'build'`). Dieser Mitschnitt ist davon
+ * UNABHÄNGIG — genau dafür da, im echten Build etwas in der Hand zu haben. Pro
+ * Sonde ein Ringpuffer (max. MAX_ENTRIES) im localStorage, der den Kaltstart der
+ * WebView überlebt.
  */
 
 import { getShellInfo, isNativeShell } from "@/app/lib/native/bridge";

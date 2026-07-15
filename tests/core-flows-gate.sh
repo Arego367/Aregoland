@@ -228,9 +228,10 @@ PLAYWRIGHT_TESTS=(
   # gewesen, Zusicherung hatte sie keine.
   #
   # Gegenprobe vor dem Eintragen: ein `throw` beim Start → beide Tests rot; ohne
-  # → gruen. (Ein `console.error` an derselben Stelle macht NICHT rot — vite.config
-  # `esbuild.drop` nimmt console auch im Dev-Server weg. Steht als Reichweiten-
-  # Notiz im Kopf der Spec; eigenes Deckblatt 785.)
+  # → gruen. Ein `console.error` aus dem App-Quelltext macht inzwischen ebenfalls
+  # rot: `esbuild.drop` haengt jetzt am Build (vite.config), der Dev-Server liefert
+  # console also aus. Vorher galt der Drop fuer JEDE Umwandlung — auch die des
+  # Dev-Servers — und verschluckte genau den Aufruf, gegen den hier gemessen wird.
   #
   # BEDINGUNG DES CEO (784f), beim Erweitern lesen: KNOWN_DEV_NOISE in der Spec
   # bleibt kurz, und jeder Eintrag traegt seinen Grund. Waechst die Liste, ist das

@@ -15,29 +15,38 @@ import { test, expect, type Page, type ConsoleMessage } from '@playwright/test';
  * Das ist genau die „leise kaputt"-Klasse — ein Absturz beim Hochfahren faellt
  * sonst erst auf, wenn eine Handy-Version draussen ist.
  *
- * REICHWEITE — was hier ankommt und was nicht. Ein `console.error(...)` aus dem
- * APP-Quelltext erreicht diese Tests NIE: vite.config.ts setzt
- * `esbuild: { drop: ['console'] }`, und diese Option wirkt auf JEDE TS/TSX-
- * Umwandlung — auch auf dem Dev-Server, gegen den hier gemessen wird. (Der
- * Kommentar dort behauptet „Dev-Server unangetastet"; nachgemessen stimmt das
- * nicht — im ausgelieferten /src/main.tsx fehlt ein eingebautes console.error
- * spurlos. Eigenes Deckblatt, aufgefallen bei 784.) Geprueft ist darum:
- * unbehandelte Ausnahmen (`pageerror` — die kann kein Drop wegnehmen) und
+ * REICHWEITE — was hier ankommt. Vier Quellen: `console.error` aus dem
+ * APP-Quelltext, `console.error` aus FREMDCODE (React-Dev-Warnungen wie die
+ * Liste ohne `key`, i18next, livekit), unbehandelte Ausnahmen (`pageerror`) und
  * Konsolen-Fehler, die der BROWSER selbst schreibt (404er, gescheiterte
- * Registrierungen, CSP). Belegt per Gegenprobe, nicht vermutet: ein `throw` beim
- * Start macht die beiden Tests unten rot, ein `console.error` an derselben Stelle
- * nicht. Wer den Drop fuer den Dev-Server abstellt, muss hier erneut gegenpruefen
- * — dann koennen 277 bisher stumme console-Aufrufe aus dem App-Code sichtbar
- * werden und diese Tests zu Recht oder zu Unrecht rot faerben.
+ * Registrierungen, CSP).
  *
- * STEHT (noch) NICHT IM GATE. Bewusst so gelassen, nicht vergessen: die Datei
- * stand vorher nicht drin, und wer die Liste erweitert, vergroessert die Flaeche,
- * die einen Deploy blockieren kann. Der Kandidat waere sie: ~7 s, deterministisch,
- * lokal gruen verifiziert, und sie hat beim Bau sofort einen echten Fund gemacht
- * (404 auf /identity/revocation-check → jetzt per Attrappe bedient). Dagegen
- * spricht die Abhaengigkeit von KNOWN_DEV_NOISE unten: taucht neues Dev-Server-
- * Rauschen auf, waere das Gate falsch rot. Entscheidung gehoert an die KZ, nicht
- * in einen Nebensatz hier.
+ * Die erste Quelle kam frueher NIE an: `esbuild.drop` stand global in
+ * vite.config.ts und wirkte damit auf JEDE TS/TSX-Umwandlung — auch auf die des
+ * Dev-Servers, gegen den hier gemessen wird. Der Drop haengt jetzt am Build; im
+ * Dev liefert Vite console aus. Belegt per Gegenprobe, nicht vermutet: ein
+ * `console.error` vor `createRoot` steht im ausgelieferten /src/main.tsx und
+ * kommt in der Konsole an; nach `pnpm build` fehlt es im Bundle. Die 48
+ * `console.error`-Aufrufe im App-Code (die restlichen ~230 sind warn/log/debug/
+ * info und werden unten nicht gesammelt) koennen die Tests damit rot faerben — zu
+ * Recht. Beide Schirme sind nachgemessen fehlerfrei; keiner feuert beim Hochfahren.
+ *
+ * Die zweite Quelle war NIE stumm und ist es auch jetzt nicht — der Drop hat sie
+ * nie erreicht: er fasst nur `.ts/.tsx` an (Vite filtert `.js` aus), und React
+ * schreibt seine Warnungen ueber ein dynamisches `console[level]`, das kein Drop
+ * entfernen koennte. Wird dieser Test wegen einer React-Warnung rot, steht der
+ * console-Aufruf in node_modules, die URSACHE aber in `src/` (z.B. die Liste ohne
+ * `key`) — dort suchen, nicht im App-Code nach einem `console.error` greppen.
+ *
+ * Rot heisst so oder so: Fund, kein Rauschen. Die Ursache gehoert behoben, nicht
+ * in KNOWN_DEV_NOISE (siehe Bedingung des CEO in tests/core-flows-gate.sh).
+ *
+ * STEHT IM GATE (tests/core-flows-gate.sh), aufgenommen auf CEO-Entscheid
+ * (784e/784f): ~7 s, deterministisch, und sie hat beim Bau sofort einen echten
+ * Fund gemacht (404 auf /identity/revocation-check → jetzt per Attrappe bedient).
+ * Der Preis steht unten: die Tests haengen an KNOWN_DEV_NOISE — taucht neues
+ * Dev-Server-Rauschen auf, ist das Gate falsch rot. Darum bleibt die Liste kurz
+ * und jeder Eintrag traegt seinen Grund.
  */
 
 /**

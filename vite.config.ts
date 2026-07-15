@@ -145,7 +145,7 @@ const buildDate = new Date().toLocaleString('de-DE', {
   timeZone: 'Europe/Berlin',
 });
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
     __GIT_HASH__: JSON.stringify(gitHash),
@@ -153,9 +153,12 @@ export default defineConfig({
     __BUILD_DATE__: JSON.stringify(buildDate),
   },
   esbuild: {
-    // Production-Build entfernt alle console.*- und debugger-Aufrufe. Dev-Server
-    // unangetastet — esbuild.drop wirkt nur waehrend `vite build`.
-    drop: ['console', 'debugger'],
+    // Nur der Produktions-Build wirft console.*- und debugger-Aufrufe weg, darum
+    // die Bindung an `command`. Die `esbuild`-Option gilt naemlich fuer JEDE
+    // TS/TSX-Umwandlung — auch fuer die des Dev-Servers. Global gesetzt war sie
+    // deshalb ein stiller Maulkorb fuer die Entwicklung: ein console.log kam nie
+    // an, und man sucht den Fehler an der falschen Stelle.
+    drop: command === 'build' ? ['console', 'debugger'] : [],
   },
   build: {
     rollupOptions: {
@@ -250,4 +253,4 @@ export default defineConfig({
       '@': path.resolve(__dirname, './src'),
     },
   },
-})
+}))
