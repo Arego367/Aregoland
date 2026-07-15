@@ -30,8 +30,28 @@ Avatar oben rechts → „Profil". Dort siehst du:
 * **Kontakteinträge** — Telefon, Handy, E-Mail, Fax mit Label (Privat, Arbeit, Schule). Beliebig viele.
 * **Adressen** — Zuhause, Arbeit, Lieferadresse, eigenes Label. Beliebig viele.
 * **Soziale Links** — 11 Plattformen (Instagram, TikTok, YouTube, Discord, Twitch, Mastodon, LinkedIn, X/Twitter, Snapchat, Pinterest, Telegram) plus Sonstiges.
+* **Geburtstag** — Datumsfeld, ein Tag in der Zukunft geht nicht. Der Mülleimer daneben löscht ihn wieder. Was davon andere sehen, stellst du selbst ein — siehe „Geburtstag: du bestimmst, was andere sehen".
 
 Alle Felder sind **optional** und bleiben **lokal** auf deinem Gerät. Unten auf **Speichern** tippen.
+
+### Geburtstag: du bestimmst, was andere sehen
+
+Unter dem Datumsfeld stehen zwei Gruppen von Schaltern. Du kannst sie frei mischen — es gibt keine festen Stufen.
+
+**Welche Teile andere sehen** — drei einzelne Schalter: **Tag**, **Monat**, **Jahr**. Jede Mischung ist erlaubt. Neben jedem Schalter steht der echte Wert, den du gerade freigibst, also zum Beispiel „Andere sehen: August". Sind alle drei aus, bekommt niemand deinen Geburtstag.
+
+**In welchen Einheiten dein Alter erscheint** — wähle aus **Jahre, Monate, Tage, Stunden, Minuten, Sekunden**, so viele du magst. Die gröbste Einheit steht oben („41 Jahre alt"), der Rest darunter als Spielerei. Die Sekunden zählen live hoch.
+
+Ein Alter lässt sich nur ausrechnen, wenn **Tag, Monat und Jahr** freigegeben sind. Fehlt einer davon, ist die Einheiten-Auswahl grau und ein Hinweis sagt dir warum — andere sehen dann nur das Datum, kein Alter.
+
+Die **Vorschau** darunter zeigt dir sofort genau das, was dein Kontakt zu sehen bekommt.
+
+**Wer darf das sehen?** — Öffentlich, Nur Kontakte oder Niemand.
+
+Zwei Dinge, nach denen oft gefragt wird:
+
+* **Abgewähltes verlässt dein Gerät gar nicht erst.** Schaltest du das Jahr aus, wird es nicht etwa beim anderen ausgeblendet — es wird schlicht nicht mitgeschickt.
+* **Freigabe zurücknehmen wirkt rückwirkend.** Stellst du später auf „Niemand" oder schaltest Teile ab, verschwindet der Geburtstag beim Kontakt beim nächsten Austausch von selbst.
 
 ### QR-Code teilen und scannen
 
