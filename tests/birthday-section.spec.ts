@@ -92,6 +92,46 @@ test('Ohne jeden Teil wird nichts geteilt — und das steht da', async ({ page }
   await expect(page.getByText(/Vorschau/)).toBeHidden();
 });
 
+test('Die Vorschau steht auch bei Sichtbarkeit „Niemand" da', async ({ page }) => {
+  // Aras' Rückmeldung: „Vorhin war da ein Beispiel was andere sehen, der soll
+  // auch wieder angezeigt werden." Die Vorschau hing an der Sichtbarkeit — und
+  // `none` ist die VOREINSTELLUNG. Wer seinen Geburtstag einträgt, bekam also
+  // ausgerechnet beim Einstellen keine Rückmeldung, was die Schalter bewirken.
+  await mount(page, { ...FULL_PROFILE, birthdayVisibility: 'none' });
+
+  await expect(page.getByText('Vorschau — so sehen es andere')).toBeVisible();
+  await expect(page.getByRole('group', { name: /Jahre alt/ })).toBeVisible();
+  // Dass gerade niemand ihn bekommt, muss trotzdem dastehen.
+  await expect(page.getByText(/Wird an niemanden geteilt/)).toBeVisible();
+});
+
+test('Ohne Alters-Einheiten klebt die Vorschau nicht an der Überschrift', async ({ page }) => {
+  // Ohne Alter ist die Anzeige ein Inline-Element; ohne `block` am Label floss
+  // beides in EINE Zeile („Vorschau — so sehen es andere🎂 15. März 1985").
+  await mount(page, { ...FULL_PROFILE, birthdayAgeUnits: [] });
+
+  const label = page.getByText('Vorschau — so sehen es andere');
+  // Volles Datum ohne Einheiten → das blanke Datum, ohne „Geburtstag:"-Präfix
+  // (das trägt nur ein Teil-Datum).
+  const datum = page.getByText('15. März 1985', { exact: true });
+  await expect(label).toBeVisible();
+  await expect(datum).toBeVisible();
+
+  const l = await label.boundingBox();
+  const d = await datum.boundingBox();
+  expect(d!.y, 'Die Anzeige muss UNTER der Überschrift stehen, nicht daneben')
+    .toBeGreaterThanOrEqual(l!.y + l!.height);
+});
+
+test('Die Schalter-Hinweise behaupten nichts Falsches, wenn der Schalter aus ist', async ({ page }) => {
+  // „Andere sehen: März" war gelogen, sobald der Monat-Schalter aus stand.
+  // Der Hinweis nennt jetzt neutral den Wert; was rausgeht, sagt die Vorschau.
+  await mount(page, { ...FULL_PROFILE, birthdayParts: { day: false, month: false, year: false } });
+
+  await expect(page.getByText(/Andere sehen:/)).toHaveCount(0);
+  await expect(page.getByText('Dein Monat: März')).toBeVisible();
+});
+
 test('Die Vorschau zeigt nur die gewählten Einheiten', async ({ page }) => {
   await mount(page, { ...FULL_PROFILE, birthdayAgeUnits: ['years'] });
 

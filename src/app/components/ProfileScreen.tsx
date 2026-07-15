@@ -725,10 +725,16 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                     )}
                   </div>
 
-                  {/* Live-Vorschau dessen, was ein Kontakt sieht */}
-                  {profile.birthdayVisibility !== 'none' && birthdayPreview && (
+                  {/* Live-Vorschau dessen, was die Schalter oben freigeben. Hängt
+                      bewusst NICHT an der Sichtbarkeit: sie gehört zur Frage „was
+                      gebe ich frei", nicht „wer darf es sehen" — sonst ist die
+                      Rückmeldung ausgerechnet in der Voreinstellung „Niemand" weg.
+                      Dass gerade niemand es bekommt, sagt der Hinweis darunter.
+                      `block` am Label, weil die Anzeige ohne Alter ein
+                      Inline-Element ist und sonst an der Überschrift klebt. */}
+                  {birthdayPreview && (
                     <div className="space-y-1">
-                      <span className="text-xs font-medium text-fg-muted">{t('birthday.previewLabel')}</span>
+                      <span className="block text-xs font-medium text-fg-muted">{t('birthday.previewLabel')}</span>
                       <BirthdayAge birthday={birthdayPreview} />
                     </div>
                   )}
