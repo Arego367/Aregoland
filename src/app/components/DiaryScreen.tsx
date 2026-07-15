@@ -597,43 +597,49 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 </div>
               </div>
 
-              {/* Anhänge: Foto, Sprachnotiz, Ort */}
-              <div className="flex items-center gap-1 pt-2 border-t border-line">
-                <label className="w-11 h-11 flex items-center justify-center rounded-full shrink-0 text-fg-muted hover:text-fg hover:bg-fg/5 transition-colors cursor-pointer focus-within:ring-2 focus-within:ring-accent">
-                  <Camera size={18} aria-hidden="true" />
-                  <span className="sr-only">{t("diary.attachPhoto")}</span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    className="sr-only"
-                    disabled={busyPhoto}
-                    onChange={onPickPhoto}
+              {/* Anhänge links, Aktionen rechts. Die Knöpfe dürfen NICHT
+                  schrumpfen (sonst wird die Beschriftung abgeschnitten) — also
+                  bricht die Zeile um, statt über den Rand zu laufen: auf
+                  schmalen Fenstern rutschen die Aktionen in eine zweite Zeile. */}
+              <div className="flex flex-wrap items-center gap-1 pt-2 border-t border-line">
+                <div className="flex items-center gap-1">
+                  <label className="w-11 h-11 flex items-center justify-center rounded-full shrink-0 text-fg-muted hover:text-fg hover:bg-fg/5 transition-colors cursor-pointer focus-within:ring-2 focus-within:ring-accent">
+                    <Camera size={18} aria-hidden="true" />
+                    <span className="sr-only">{t("diary.attachPhoto")}</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="sr-only"
+                      disabled={busyPhoto}
+                      onChange={onPickPhoto}
+                    />
+                  </label>
+                  <IconButton
+                    icon={recorder.recording ? Square : Mic}
+                    label={recorder.recording ? t("diary.recordStop") : t("diary.attachVoice")}
+                    onClick={onVoiceToggle}
+                    className={recorder.recording ? "text-danger" : undefined}
                   />
-                </label>
-                <IconButton
-                  icon={recorder.recording ? Square : Mic}
-                  label={recorder.recording ? t("diary.recordStop") : t("diary.attachVoice")}
-                  onClick={onVoiceToggle}
-                  className={recorder.recording ? "text-danger" : undefined}
-                />
-                <IconButton
-                  icon={MapPin}
-                  label={t("diary.attachLocation")}
-                  onClick={onAddPlace}
-                  className={busyPlace ? "opacity-50" : undefined}
-                />
-                <span className="flex-1" />
-                {editingId && (
-                  <Button variant="ghost" size="sm" onClick={() => setConfirmDeleteId(editingId)}>
-                    {t("diary.delete")}
+                  <IconButton
+                    icon={MapPin}
+                    label={t("diary.attachLocation")}
+                    onClick={onAddPlace}
+                    className={busyPlace ? "opacity-50" : undefined}
+                  />
+                </div>
+                <div className="flex flex-wrap items-center justify-end gap-1 ms-auto">
+                  {editingId && (
+                    <Button variant="ghost" size="sm" onClick={() => setConfirmDeleteId(editingId)}>
+                      {t("diary.delete")}
+                    </Button>
+                  )}
+                  <Button variant="ghost" size="sm" onClick={cancelComposer}>
+                    {t("common.cancel")}
                   </Button>
-                )}
-                <Button variant="ghost" size="sm" onClick={cancelComposer}>
-                  {t("common.cancel")}
-                </Button>
-                <Button size="sm" onClick={handleSave}>
-                  {t("diary.save")}
-                </Button>
+                  <Button size="sm" onClick={handleSave}>
+                    {t("diary.save")}
+                  </Button>
+                </div>
               </div>
             </div>
           ) : (
