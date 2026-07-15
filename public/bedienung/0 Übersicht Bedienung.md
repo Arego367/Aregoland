@@ -28,6 +28,7 @@ Die Bedienung ist 1:1 nach den Modulen aufgebaut (Nummerierung wie `1 Inhalt.md`
 | `5 Alltag.md` | Termine, Aufgaben, Listen, Geburtstage, Stundenplan, Zeitblöcke |
 | `6 Haus.md` | Haus mit Räumen und Kanälen — Familie, Schule, Verein, Gemeinde, Firma |
 | `10 Wolke.md` | Eigene Wolke + Backup + Datenspeicher-Übersicht + Foto-Backup + Papierkorb + Versionierung — Aregoland verkauft keinen Speicher |
+| `11 Kreis.md` | Selbst angelegte Gruppen — Gruppen-Chat/Anruf, Bereiche an/aus, gemeinsame Termine/Aufgaben/Listen, Momente, Pinnwand, Abstimmungen, Kosten teilen, Wer bringt was, Frei-Betrag; **Familie als automatische Gruppe** + Taschengeld |
 | `12 Tagebuch.md` | Privates Tagebuch — schreiben, Stimmung, Anhänge, Rückblick „An diesem Tag", eigene tägliche Fragen |
 
 Module **Welt** (7), **Entdecken** (8) und **Geld** (9) sind heute reine Stub-Kacheln im Dashboard — kein Screen, kein Backend. Vision lebt in der Modul-Doku (`Doku/7 Welt.md`, `Doku/8 Entdecken.md`) und als Idee-Deckblätter im Aufgaben-System. Geld wartet vor allem auf die EUDI-Wallet-Zahlung, damit die Bezahl-Schicht ohne Kreditkartendaten und Drittanbieter laufen kann. Sobald die Module gebaut sind, bekommen sie ihre eigenen Bedienungs-Dateien. Das Raum-Abo lebt in der Zwischenzeit in `6 Haus.md`.
