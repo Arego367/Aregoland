@@ -42,12 +42,26 @@ function prefixLines(
   end: number,
   prefixOf: (index: number) => string,
 ): FormatResult {
-  const lineStart = text.lastIndexOf("\n", Math.max(0, start - 1)) + 1;
+  // Position 0 liegt immer auf der ersten Zeile. Der Sonderfall muss sein:
+  // `lastIndexOf` klemmt eine negative Suchstelle auf 0, statt -1 zu liefern —
+  // bei einem Entwurf, der mit einer Leerzeile beginnt, fände die Suche also den
+  // Umbruch an Stelle 0 und setzte den Zeilenanfang dahinter, statt auf die
+  // Zeile, in der der Cursor steht.
+  const lineStart = start === 0 ? 0 : text.lastIndexOf("\n", start - 1) + 1;
   let lineEnd = text.indexOf("\n", end);
   if (lineEnd === -1) lineEnd = text.length;
-  const block = text.slice(lineStart, lineEnd);
-  const prefixed = block.split("\n").map((line, i) => prefixOf(i) + line).join("\n");
+  const lines = text.slice(lineStart, lineEnd).split("\n");
+  const prefixed = lines.map((line, i) => prefixOf(i) + line).join("\n");
   const next = `${text.slice(0, lineStart)}${prefixed}${text.slice(lineEnd)}`;
+  // Eine Zeile: Cursor statt Auswahl — stünde die Zeile unter Auswahl, löschte
+  // das nächste getippte Zeichen den gerade gesetzten Marker. Der Cursor rückt
+  // um den Marker weiter und bleibt damit an seiner Stelle im Text; im leeren
+  // Feld heißt das: direkt hinter dem Marker.
+  if (lines.length === 1) {
+    const cursor = end + prefixOf(0).length;
+    return { text: next, start: cursor, end: cursor };
+  }
+  // Mehrere Zeilen: die Auswahl bleibt auf dem Block stehen, den sie umfasst.
   return { text: next, start: lineStart, end: lineStart + prefixed.length };
 }
 

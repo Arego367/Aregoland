@@ -9,6 +9,9 @@
 //   • Die 12 Bausteine und ihre Kanten.
 //   • Rundlauf mit der Formatier-Leiste: was `applyFormat` schreibt, muss der
 //     Zerleger auch lesen.
+//   • Auswahl nach der Leiste: der frische Marker darf nicht unter Auswahl
+//     stehen — sonst löscht ihn das nächste getippte Zeichen und der Knopf
+//     bleibt folgenlos.
 //
 // Läuft als:  npx tsx tests/text-format.smoke.mjs
 
@@ -340,7 +343,106 @@ ok(!plainText("- Punkt").includes("-"), "Vorschau zeigt keine Aufzählungs-Stric
   ok(parseText(table.text).some((b) => b.kind === "table"), "Leiste: Tabelle wird gelesen");
 }
 
-// ===== 15. Grenzen =====
+// ===== 15. Auswahl nach der Formatier-Leiste =====
+//
+// Die Auswahl, die `applyFormat` zurückgibt, setzt der Composer per
+// `setSelectionRange` ins Schreibfeld. Steht der frische Marker mit unter
+// Auswahl, löscht ihn das nächste getippte Zeichen — der Knopf wäre folgenlos
+// (gemessen: „Überschrift" drücken, lostippen, „Titel" statt „## Titel").
+
+/** Tippt ein Zeichen in die hinterlassene Auswahl — genau das macht das Schreibfeld. */
+const tippen = (r, zeichen = "X") => `${r.text.slice(0, r.start)}${zeichen}${r.text.slice(r.end)}`;
+
+{
+  // Der Kern-Fall: leeres Feld, Knopf, lostippen. Der Marker muss stehen bleiben.
+  for (const [tool, marker, art] of [
+    ["heading", "## ", "heading"],
+    ["list", "- ", "list"],
+    ["orderedList", "1. ", "list"],
+    ["quote", "> ", "quote"],
+  ]) {
+    const r = applyFormat("", 0, 0, tool);
+    ok(r.text === marker, `Leiste im leeren Feld: ${tool} schreibt "${marker}"`);
+    ok(r.start === marker.length && r.end === marker.length, `Leiste im leeren Feld: ${tool} lässt einen Cursor hinter dem Marker, keine Auswahl`);
+    ok(tippen(r) === `${marker}X`, `Leiste im leeren Feld: ${tool} — der Marker überlebt das erste getippte Zeichen`);
+    ok(first(tippen(r)).kind === art, `Leiste im leeren Feld: ${tool} — das Getippte wird als ${art} gelesen`);
+  }
+
+  // Fett/Kursiv/Tabelle waren nie betroffen — festnageln, damit sie es bleiben.
+  const fett = applyFormat("", 0, 0, "bold");
+  ok(fett.start === 2 && fett.end === 2, "Leiste im leeren Feld: Fett lässt den Cursor zwischen den Sternchen");
+  ok(tippen(fett) === "**X**", "Leiste im leeren Feld: Fett — das Getippte landet zwischen den Sternchen");
+  ok(shape(first(tippen(fett)).children) === "bold>text", "Leiste im leeren Feld: das Getippte wird fett gelesen");
+
+  const kursiv = applyFormat("", 0, 0, "italic");
+  ok(kursiv.start === 1 && kursiv.end === 1, "Leiste im leeren Feld: Kursiv lässt den Cursor zwischen den Sternchen");
+  ok(shape(first(tippen(kursiv)).children) === "italic>text", "Leiste im leeren Feld: das Getippte wird kursiv gelesen");
+
+  const tabelle = applyFormat("", 0, 0, "table");
+  ok(tabelle.start === tabelle.end, "Leiste im leeren Feld: die Tabelle lässt einen Cursor, keine Auswahl");
+  ok(tippen(tabelle).startsWith("| X |"), "Leiste im leeren Feld: der Cursor sitzt in der ersten Zelle");
+}
+
+{
+  // Cursor mitten im Wort: der Marker kommt an den Zeilenanfang, der Cursor
+  // rückt um ihn mit — er springt nicht weg.
+  const mitte = applyFormat("Hallo", 2, 2, "list");
+  ok(mitte.text === "- Hallo", "Leiste: Aufzählung setzt den Marker an den Zeilenanfang");
+  ok(mitte.start === 4 && mitte.end === 4, "Leiste: der Cursor rückt um den Marker mit und bleibt im Wort");
+  ok(tippen(mitte) === "- HaXllo", "Leiste: Tippen fügt an der alten Stelle ein, statt die Zeile zu ersetzen");
+
+  // Cursor am Zeilenende: der Nutzer schreibt einfach weiter.
+  const ende = applyFormat("Hallo", 5, 5, "heading");
+  ok(ende.text === "## Hallo", "Leiste: Überschrift vor der Zeile, in der der Cursor steht");
+  ok(ende.start === 8 && ende.end === 8, "Leiste: am Zeilenende bleibt der Cursor hinter dem Text");
+  ok(tippen(ende) === "## HalloX", "Leiste: nach der Überschrift schreibt der Nutzer weiter");
+
+  // Eine markierte Zeile: Cursor statt Auswahl, damit der Marker sicher ist.
+  const eine = applyFormat("Hallo", 0, 5, "quote");
+  ok(eine.text === "> Hallo", "Leiste: Zitat für eine markierte Zeile");
+  ok(eine.start === eine.end, "Leiste: eine markierte Zeile hinterlässt einen Cursor, keine Auswahl");
+  ok(tippen(eine) === "> HalloX", "Leiste: der Marker überlebt auch nach einer markierten Zeile");
+
+  // Nur die eigene Zeile wird angefasst, nicht die Nachbarn.
+  const nachbar = applyFormat("eins\nzwei", 6, 6, "heading");
+  ok(nachbar.text === "eins\n## zwei", "Leiste: der Marker trifft nur die Zeile, in der der Cursor steht");
+  ok(nachbar.start === 9 && nachbar.end === 9, "Leiste: der Cursor bleibt in der zweiten Zeile stehen");
+
+  // Entwurf beginnt mit einer Leerzeile, Cursor ganz oben (Pos1). Stelle 0 liegt
+  // immer auf der ersten Zeile — `lastIndexOf` klemmt eine negative Suchstelle
+  // aber auf 0 und fand darum den Umbruch der eigenen Zeile: der Marker wurde
+  // hinter dem Umbruch als neue Zeile eingeschoben („\n## \nabc", der Text wuchs
+  // um einen Umbruch), stand ganz unter Auswahl und war nach dem ersten Zeichen
+  // restlos weg („\nX\nabc").
+  const oben = applyFormat("\nabc", 0, 0, "heading");
+  ok(oben.text === "## \nabc", "Leiste: bei führender Leerzeile kommt der Marker auf die erste Zeile, nicht auf die zweite");
+  // Nicht die blosse Zahl prüfen: im alten, kaputten Text läge Stelle 3 ebenfalls
+  // im Marker. Vor dem Cursor muss GENAU der Marker stehen.
+  ok(oben.text.slice(0, oben.start) === "## " && oben.start === oben.end, "Leiste: bei führender Leerzeile steht der Cursor hinter dem Marker, nicht darin");
+  ok(tippen(oben) === "## X\nabc", "Leiste: bei führender Leerzeile überlebt der Marker das erste getippte Zeichen");
+  const obenGetippt = parseText(tippen(oben));
+  ok(obenGetippt.map((b) => b.kind).join(",") === "heading,paragraph", "Leiste: bei führender Leerzeile wird nur die erste Zeile Überschrift, der Text darunter bleibt Absatz");
+}
+
+{
+  // Mehrere markierte Zeilen: die Auswahl bleibt auf dem Block stehen. Sie ist
+  // hier sinnvoll — der Nutzer sieht, was er umformatiert hat, und kann direkt
+  // den nächsten Knopf darauf drücken.
+  const zwei = applyFormat("eins\nzwei", 0, 9, "list");
+  ok(zwei.text === "- eins\n- zwei", "Leiste: Aufzählung setzt vor jede markierte Zeile einen Marker");
+  ok(zwei.start === 0 && zwei.end === zwei.text.length, "Leiste: mehrere Zeilen bleiben unter Auswahl");
+
+  const nummern = applyFormat("eins\nzwei", 0, 9, "orderedList");
+  ok(nummern.text === "1. eins\n2. zwei", "Leiste: die nummerierte Liste zählt je Zeile hoch");
+  ok(nummern.start === 0 && nummern.end === nummern.text.length, "Leiste: auch die nummerierte Liste hält die Auswahl über dem Block");
+
+  // Genau dafür ist die Auswahl da: zweiter Knopf auf denselben Block.
+  const zitiert = applyFormat(zwei.text, zwei.start, zwei.end, "quote");
+  ok(zitiert.text === "> - eins\n> - zwei", "Leiste: der zweite Knopf trifft denselben Block noch einmal");
+  ok(first(zitiert.text).kind === "quote", "Leiste: zitierte Aufzählung wird gelesen");
+}
+
+// ===== 16. Grenzen =====
 
 {
   const riesig = "a".repeat(250_000);
