@@ -89,6 +89,7 @@ export const CLOUD_BACKUP_CATEGORIES: CloudBackupCategoryDef[] = [
   { id: 'kreis',      labelKey: 'cloudScopeCatKreis',      descKey: 'cloudScopeCatKreisDesc',      default: ON,
     backupFields: [] },
   { id: 'diary',      labelKey: 'cloudScopeCatDiary',      descKey: 'cloudScopeCatDiaryDesc',      default: ON,
+    sizeHintKey: 'cloudScopeCatDiarySize',
     backupFields: [] },
   { id: 'pocketMoney', labelKey: 'cloudScopeCatPocketMoney', descKey: 'cloudScopeCatPocketMoneyDesc', default: ON,
     backupFields: [] },

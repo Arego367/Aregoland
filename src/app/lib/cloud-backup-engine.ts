@@ -198,8 +198,8 @@ const CATEGORY_SOURCES: Record<CloudBackupCategoryId, CategorySource> = {
   cloudFiles: { keys: [] },
   kreis: { keys: ['aregoland_moments'] },
   // Tagebuch: Einträge (Text/Stimmung/Datum) + eigene tägliche Fragen. Die Fotos
-  // und Sprachnotizen liegen in der IndexedDB und haben hier bewusst KEINE
-  // Quelle — der Motor sammelt nur localStorage (wie cloudFiles/chatMedia).
+  // und Sprachnotizen liegen in der IndexedDB und kommen über die Binär-Quelle
+  // derselben Kategorie mit (`diaryBinarySource`, angemeldet in `cloud-backup-sources`).
   diary: { keys: ['aregoland_diary_entries', 'aregoland_diary_settings'] },
   // Taschengeld: Einstellung (Betrag/Rhythmus), Kassenbuch und offene Anfragen.
   // `aregoland_pocket_money_pending_*` ist bewusst NICHT dabei: das ist die

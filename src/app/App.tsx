@@ -128,6 +128,7 @@ import { initNestPlacementSync } from "@/app/lib/nest/nest-placement-sync";
 import { startNestByteTransport } from "@/app/lib/nest/nest-byte-transport";
 import { initCloudBackupManifest } from "@/app/lib/cloud-backup-manifest";
 import { initCloudBackupScheduler } from "@/app/lib/cloud-backup-scheduler";
+import { initCloudBackupSources } from "@/app/lib/cloud-backup-sources";
 import { ensureWorldSeeded } from "@/app/lib/world-storage";
 import { initPhotoBackupManager } from "@/app/lib/photo-backup-manager";
 import { initNestCaptureManager } from "@/app/lib/nest/nest-capture-manager";
@@ -835,7 +836,7 @@ export default function App() {
 
       // Multi-Device-Sync starten (1070 Sub b) — verteilt Kontakte/Blocklist P2P
       // an alle anderen verknüpften Geräte unter demselben EUDI-Hash.
-      startDeviceSync().then(() => { initContactSync(); initContactCategoriesSync(); initPocketMoneySync(); initDiarySync(); initGroupAreasSync(); initFamilyRoundSync(); initFamilyGroupSync(); initCalendarSync(); initTasksSync(); initCloudFileSync(); initCloudIndexSync(); initWorldSync(); initChildProfileSync(); initGuardianAuditSync(); initOwnProfileSync(); initAccountDevices(); initAccountKeySync(); initChatMirrorSync(); initCloudAccessSync(); initCloudFolderSecretSync(); initSettingsSync(); initNestPlacementSync(); initSyncEngine(); initCloudBackupManifest(); initCloudBackupScheduler(); initCallRingSync(); startNestByteTransport(); startNestSyncBridge(); }).catch(() => {});
+      startDeviceSync().then(() => { initContactSync(); initContactCategoriesSync(); initPocketMoneySync(); initDiarySync(); initGroupAreasSync(); initFamilyRoundSync(); initFamilyGroupSync(); initCalendarSync(); initTasksSync(); initCloudFileSync(); initCloudIndexSync(); initWorldSync(); initChildProfileSync(); initGuardianAuditSync(); initOwnProfileSync(); initAccountDevices(); initAccountKeySync(); initChatMirrorSync(); initCloudAccessSync(); initCloudFolderSecretSync(); initSettingsSync(); initNestPlacementSync(); initSyncEngine(); initCloudBackupManifest(); initCloudBackupSources(); initCloudBackupScheduler(); initCallRingSync(); startNestByteTransport(); startNestSyncBridge(); }).catch(() => {});
       ensureWorldSeeded();
 
       // Auth passiert jetzt per WebSocket-Handshake, nicht per HTTP
