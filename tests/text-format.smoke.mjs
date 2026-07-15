@@ -442,6 +442,41 @@ const tippen = (r, zeichen = "X") => `${r.text.slice(0, r.start)}${zeichen}${r.t
   ok(first(zitiert.text).kind === "quote", "Leiste: zitierte Aufzählung wird gelesen");
 }
 
+{
+  // Umschalt+Pfeil-ab vom Zeilenanfang aus: sichtbar markiert ist EINE Zeile,
+  // die Auswahl endet aber schon auf Spalte 0 der nächsten. Diese nur mit ihrem
+  // Anfang berührte Zeile bekommt keinen Marker — markiert ist, was der Nutzer
+  // markiert sieht.
+  const abwaerts = applyFormat("eins\nzwei", 0, 5, "list");
+  ok(abwaerts.text === "- eins\nzwei", "Leiste: eine Auswahl bis Spalte 0 der Folgezeile lässt diese Zeile aus");
+  ok(abwaerts.start === abwaerts.end, "Leiste: bleibt so nur eine Zeile übrig, hinterlässt die Leiste einen Cursor");
+  // Nicht die blosse Zahl prüfen: der Cursor muss am Ende der formatierten
+  // Zeile stehen, nicht in der ausgelassenen darunter.
+  ok(abwaerts.text.slice(0, abwaerts.start) === "- eins", "Leiste: der Cursor bleibt in der markierten Zeile, statt in die ausgelassene zu rutschen");
+  ok(tippen(abwaerts) === "- einsX\nzwei", "Leiste: das erste getippte Zeichen landet in der markierten Zeile");
+  ok(parseText(abwaerts.text).map((b) => b.kind).join(",") === "list,paragraph", "Leiste: nur die markierte Zeile wird Aufzählung, die darunter bleibt Absatz");
+
+  // Die Regel greift nur bei echter Auswahl: der blosse Cursor auf Spalte 0
+  // formatiert weiter die Zeile, in der er steht.
+  const cursorSpalte0 = applyFormat("eins\nzwei", 5, 5, "list");
+  ok(cursorSpalte0.text === "eins\n- zwei", "Leiste: der blosse Cursor auf Spalte 0 formatiert seine eigene Zeile");
+  ok(cursorSpalte0.text.slice(0, cursorSpalte0.start) === "eins\n- " && cursorSpalte0.start === cursorSpalte0.end, "Leiste: auf Spalte 0 rückt der Cursor um den Marker mit");
+
+  // Nur die angebrochene Zeile fällt weg — die voll markierten bleiben alle.
+  const drei = applyFormat("eins\nzwei\ndrei", 0, 10, "list");
+  ok(drei.text === "- eins\n- zwei\ndrei", "Leiste: von drei Zeilen bekommen die zwei markierten einen Marker, die angebrochene nicht");
+  ok(drei.start === 0 && drei.end === 13, "Leiste: die Auswahl bleibt auf dem Block, der wirklich formatiert wurde");
+
+  // Markiert ist nur der Umbruch selbst: das ist das Ende der ersten Zeile.
+  const nurUmbruch = applyFormat("eins\nzwei", 4, 5, "list");
+  ok(nurUmbruch.text === "- eins\nzwei", "Leiste: ist nur der Umbruch markiert, trifft der Marker die Zeile davor");
+
+  // Die Regel sitzt in `prefixLines` — alle vier Zeilen-Werkzeuge gehen hindurch.
+  ok(applyFormat("eins\nzwei", 0, 5, "heading").text === "## eins\nzwei", "Leiste: Überschrift lässt die angebrochene Folgezeile ebenfalls aus");
+  ok(applyFormat("eins\nzwei", 0, 5, "quote").text === "> eins\nzwei", "Leiste: Zitat lässt die angebrochene Folgezeile ebenfalls aus");
+  ok(applyFormat("eins\nzwei", 0, 5, "orderedList").text === "1. eins\nzwei", "Leiste: die nummerierte Liste lässt die angebrochene Folgezeile ebenfalls aus");
+}
+
 // ===== 16. Grenzen =====
 
 {

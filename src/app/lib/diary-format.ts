@@ -48,7 +48,13 @@ function prefixLines(
   // Umbruch an Stelle 0 und setzte den Zeilenanfang dahinter, statt auf die
   // Zeile, in der der Cursor steht.
   const lineStart = start === 0 ? 0 : text.lastIndexOf("\n", start - 1) + 1;
-  let lineEnd = text.indexOf("\n", end);
+  // Umschalt+Pfeil-ab vom Zeilenanfang markiert sichtbar EINE Zeile, endet aber
+  // schon auf Spalte 0 der nächsten. Diese nur mit ihrem Anfang berührte Zeile
+  // bleibt aussen vor: einen Marker bekommt, was der Nutzer markiert sieht. Nur
+  // bei echter Auswahl — steht der Cursor bloss irgendwo, gilt weiter die Zeile,
+  // in der er steht, auch auf Spalte 0.
+  const selEnd = end > start && text[end - 1] === "\n" ? end - 1 : end;
+  let lineEnd = text.indexOf("\n", selEnd);
   if (lineEnd === -1) lineEnd = text.length;
   const lines = text.slice(lineStart, lineEnd).split("\n");
   const prefixed = lines.map((line, i) => prefixOf(i) + line).join("\n");
@@ -58,7 +64,7 @@ function prefixLines(
   // um den Marker weiter und bleibt damit an seiner Stelle im Text; im leeren
   // Feld heißt das: direkt hinter dem Marker.
   if (lines.length === 1) {
-    const cursor = end + prefixOf(0).length;
+    const cursor = selEnd + prefixOf(0).length;
     return { text: next, start: cursor, end: cursor };
   }
   // Mehrere Zeilen: die Auswahl bleibt auf dem Block stehen, den sie umfasst.
