@@ -39,6 +39,16 @@ function openDb(): Promise<IDBDatabase> {
   if (dbPromise) return dbPromise;
   dbPromise = new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
+    // Ein anderer Tab hält noch die ALTE Fassung dieser Datenbank offen und
+    // blockiert damit die Versions-Anhebung. Ohne diese beiden Handler bliebe
+    // das Versprechen für immer offen — und weil der Sicherungs-Motor auf
+    // `list()` wartet, liefe sein Lauf nie zu Ende: der Zeitgeber hielte sich
+    // dauerhaft für „läuft noch" und würde danach GAR NICHTS mehr sichern, auch
+    // Profil und Kontakte nicht. Lieber der alte Tab schließt seine Verbindung
+    // (`onversionchange`), und falls das nicht reicht, scheitern wir hier
+    // ehrlich statt ewig zu warten (`onblocked`). Gleiches Muster wie in
+    // `cloud-crypto.ts`.
+    req.onblocked = () => reject(new Error("diary_media_db_blocked"));
     req.onupgradeneeded = () => {
       const db = req.result;
       const os = db.objectStoreNames.contains(STORE)
@@ -56,9 +66,18 @@ function openDb(): Promise<IDBDatabase> {
         os.createIndex("storedAt", "storedAt", { unique: false });
       }
     };
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => {
+      // Hebt ein anderer Tab später die Version an, geben wir unsere Verbindung
+      // frei, statt ihn zu blockieren.
+      req.result.onversionchange = () => { req.result.close(); dbPromise = null; };
+      resolve(req.result);
+    };
     req.onerror = () => reject(req.error);
   });
+  // Ein gescheiterter Versuch darf nicht für immer hängen bleiben: sonst
+  // scheitert auch jeder spätere Zugriff, obwohl der blockierende Tab längst zu
+  // ist. Nächster Aufruf versucht es frisch.
+  dbPromise.catch(() => { dbPromise = null; });
   return dbPromise;
 }
 

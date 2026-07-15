@@ -806,30 +806,6 @@ export async function runCloudBackup(
 }
 
 /**
- * Die großen Sachen: sichert jedes Element einer registrierten Binär-Quelle als
- * EIGENES Cloud-Objekt.
- *
- * Inkrementell über den Änderungs-Zeitstempel: ein bereits hochgeladenes,
- * unverändertes Element wird übersprungen (kein Neu-Upload). Was lokal gelöscht
- * wurde, wird auch in der eigenen Cloud entfernt — sonst holt die
- * Wiederherstellung ein gelöschtes Foto als Zombie zurück.
- *
- * Fehler bleiben PRO ELEMENT: ein kaputtes/zu großes Foto lässt den Rest der
- * Kategorie weiterlaufen, und der Zustand wird nach jedem Element geschrieben —
- * bricht der Lauf ab (App zu, Netz weg), ist alles bis dahin gesichert und der
- * nächste Lauf setzt genau dort fort.
- *
- * JEDES SICHERNDE GERÄT HÄLT SEINE EIGENE KOPIE (der Pfad trägt die Geräte-
- * Kennung, gleiche Regel wie bei den Paketen). Ein Gerät, das Elemente zurück-
- * geholt hat, lädt sie beim nächsten Lauf also unter SEINEM Pfad erneut hoch —
- * die Sammlung liegt dann mehrfach in der eigenen Cloud. Das ist bewusst so:
- * jedes Gerät steht für sich, und räumt ein Gerät seine Objekte weg (Element
- * lokal gelöscht), bleibt die Sicherung der anderen unberührt. Bei Fotos kostet
- * das spürbar Platz — der Hebel dagegen ist die Pro-Gerät-Auswahl
- * (`cloud-backup-scope`): „Sichern" für die Kategorie auf den Zweitgeräten
- * abschalten, dann trägt nur das Hauptgerät die Bytes.
- */
-/**
  * Räumt die vorgemerkten früheren Fassungen eines Elements aus der eigenen Cloud.
  * Was jetzt nicht wegzubekommen ist, bleibt vorgemerkt — ein späterer Lauf holt
  * es nach. So kann keine Waise liegen bleiben, die niemand mehr kennt.
@@ -869,6 +845,30 @@ async function sweepStale(
   persist();
 }
 
+/**
+ * Die großen Sachen: sichert jedes Element einer registrierten Binär-Quelle als
+ * EIGENES Cloud-Objekt.
+ *
+ * Inkrementell über den Änderungs-Zeitstempel: ein bereits hochgeladenes,
+ * unverändertes Element wird übersprungen (kein Neu-Upload). Was lokal gelöscht
+ * wurde, wird auch in der eigenen Cloud entfernt — sonst holt die
+ * Wiederherstellung ein gelöschtes Foto als Zombie zurück.
+ *
+ * Fehler bleiben PRO ELEMENT: ein kaputtes/zu großes Foto lässt den Rest der
+ * Kategorie weiterlaufen, und der Zustand wird nach jedem Element geschrieben —
+ * bricht der Lauf ab (App zu, Netz weg), ist alles bis dahin gesichert und der
+ * nächste Lauf setzt genau dort fort.
+ *
+ * JEDES SICHERNDE GERÄT HÄLT SEINE EIGENE KOPIE (der Pfad trägt die Geräte-
+ * Kennung, gleiche Regel wie bei den Paketen). Ein Gerät, das Elemente zurück-
+ * geholt hat, lädt sie beim nächsten Lauf also unter SEINEM Pfad erneut hoch —
+ * die Sammlung liegt dann mehrfach in der eigenen Cloud. Das ist bewusst so:
+ * jedes Gerät steht für sich, und räumt ein Gerät seine Objekte weg (Element
+ * lokal gelöscht), bleibt die Sicherung der anderen unberührt. Bei Fotos kostet
+ * das spürbar Platz — der Hebel dagegen ist die Pro-Gerät-Auswahl
+ * (`cloud-backup-scope`): „Sichern" für die Kategorie auf den Zweitgeräten
+ * abschalten, dann trägt nur das Hauptgerät die Bytes.
+ */
 async function backupBinaryItems(
   deps: CloudBackupDeps,
   ctx: BackupContext,

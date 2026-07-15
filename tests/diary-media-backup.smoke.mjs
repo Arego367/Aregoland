@@ -82,6 +82,8 @@ function makeIndexedDB() {
         };
         req.result = handle;
         if (version > db.version) {
+          // Ein anderer Tab hält die alte Fassung offen → blockiert.
+          if (db.blocked) { fire(req, 'onblocked'); return; }
           req.transaction = { objectStore: (n) => objectStoreFor(db.stores.get(n)) };
           db.version = version;
           fire(req, 'onupgradeneeded');
@@ -219,6 +221,31 @@ const restore2 = await runCloudRestore(deps, { respectScope: false, force: true 
 expect('nur das Foto kommt zurück', restore2.binary.restored, 1);
 ok('die gelöschte Sprachnotiz kommt NICHT als Zombie zurück', !(await hasDiaryMedia('dm-notiz')));
 ok('das Foto ist sehr wohl wieder da', await hasDiaryMedia('dm-foto'));
+
+// ── 5) Blockierte Datenbank: scheitern statt ewig warten ────────────────────
+//
+// Diese Datenbank ist die einzige im Code, die je eine Version anhebt — der
+// Blockier-Fall (alter Tab hält die alte Fassung offen) tritt also erstmals hier
+// auf. Ohne `onblocked` würde das Öffnen NIE fertig, `list()` nie zurückkehren,
+// der Sicherungs-Lauf nie enden — und der Zeitgeber hielte sich für immer für
+// „läuft noch" und sicherte danach GAR NICHTS mehr, auch Profil und Kontakte nicht.
+{
+  const blockedIdb = makeIndexedDB();
+  blockedIdb.__dbs.set('aregoland-diary-media', {
+    version: 1, blocked: true,
+    stores: new Map([['media', { keyPath: 'id', indexes: new Set(['kind']), rows: new Map() }]]),
+  });
+  const realIdb = globalThis.indexedDB;
+  globalThis.indexedDB = blockedIdb;
+  // Frischer Modul-Import, damit die zwischengespeicherte Verbindung nicht greift.
+  const fresh = await import('../src/app/lib/diary-media.ts?blocked');
+  const outcome = await Promise.race([
+    fresh.listDiaryMediaMeta().then(() => 'fertig').catch(() => 'gescheitert'),
+    new Promise((r) => setTimeout(() => r('HÄNGT'), 300)),
+  ]);
+  ok('blockierte Datenbank scheitert ehrlich, statt ewig zu hängen', outcome === 'gescheitert');
+  globalThis.indexedDB = realIdb;
+}
 
 __clearBackupBinarySources();
 console.log(failed ? '\nFEHLGESCHLAGEN' : '\nALLE TESTS GRÜN');
