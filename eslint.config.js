@@ -3,13 +3,50 @@ import tseslint from "typescript-eslint";
 import reactHooks from "eslint-plugin-react-hooks";
 import reactRefresh from "eslint-plugin-react-refresh";
 import globals from "globals";
+import fs from "node:fs";
+
+// Was nicht ins Repo gehört, lintet auch niemand — .gitignore ist dafür die eine
+// Quelle, statt einer zweiten Liste von Hand daneben.
+//
+// Anlass: `dist-app/` (der fertige Live-Build) stand in .gitignore, aber nicht in
+// dieser Liste. eslint liest die .gitignore nicht von sich aus, hat sich also bei
+// jedem `eslint .` die fertigen Bundles gegriffen — 4,6 MB zusammengepressten Code
+// in ein paar Zeilen. Daran ist der Speicher gerissen (Abbruch mit "heap out of
+// memory"), seit das Gate den Linter scharf schaltet: Deploy blockiert, ohne dass
+// am Code etwas falsch war. Zwei getrennt gepflegte Listen laufen zwangsläufig
+// auseinander, und die Lücke fällt erst auf, wenn sie kracht — darum nur noch eine.
+//
+// Wo git den Schrägstrich anders liest als eslint, wird übersetzt. Sonst greift ein
+// Muster stillschweigend nicht: kein Fehler, nur ein Ordner mehr im Linter.
+const gitignored = fs
+  .readFileSync(new URL(".gitignore", import.meta.url), "utf8")
+  .split("\n")
+  .map((line) => line.trim())
+  .filter((line) => line && !line.startsWith("#"))
+  .map((line) => {
+    const negated = line.startsWith("!");
+    let pattern = negated ? line.slice(1) : line;
+    if (pattern.startsWith("/")) {
+      // "/dist" — bei git an die Wurzel geheftet. Bei eslint ist genau das der
+      // Normalfall; der Schrägstrich vorne wäre dort nur ein Pfad-Teil und träfe nie.
+      pattern = pattern.slice(1);
+    } else if (!pattern.replace(/\/$/, "").includes("/")) {
+      // "dist", "secrets/" — bei git auf JEDER Ebene, bei eslint nur an der Wurzel.
+      // Steht ein Schrägstrich mitten im Muster ("daemon/data"), heftet git es
+      // ohnehin an die Wurzel, dann passt es schon. Der Schrägstrich am Ende bleibt
+      // dran: eslint versteht ihn und trifft damit nur Ordner, nie eine gleichnamige
+      // Datei.
+      pattern = `**/${pattern}`;
+    }
+    return negated ? `!${pattern}` : pattern;
+  });
 
 export default tseslint.config(
   {
     ignores: [
-      "dist",
-      "dist-dev",
-      "node_modules",
+      // Build-Ausgaben, Fremd-Pakete, lokale Daten — siehe .gitignore.
+      ...gitignored,
+      // Der Rest liegt im Repo, wird aber bewusst nicht gelintet.
       "android",
       "desktop",
       "daemon",

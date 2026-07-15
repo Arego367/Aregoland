@@ -2,6 +2,12 @@ node_modules
 dist
 dist-app
 dist-dev
+# Zwischenstände des Build-Swaps in restart-frontend.sh: es baut nach
+# dist-build-tmp-<ziel> und schiebt das alte Verzeichnis nach dist-<ziel>.previous,
+# bevor es umschaltet. Bricht der Build dazwischen ab, bleiben beide liegen — mit
+# den fertigen Bundles darin.
+dist-build-tmp-*
+dist-*.previous
 test-results
 .env
 .env.*
