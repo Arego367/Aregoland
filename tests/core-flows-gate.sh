@@ -9,6 +9,9 @@
 # etwas rot, wird NICHT deployt und der Developer bekommt eine KZ-Aufgabe. So
 # faengt das Netz "leise kaputt" VOR der naechsten Handy-Version.
 #
+# Davor laeuft seit 774 Phase 0: Lint (eslint). Gleicher Anlass — der Linter war
+# auf main unbemerkt rot, weil ihn kein Gate aufrief. Begruendung siehe dort.
+#
 # KURATIERT, nicht "alles in tests/": die Liste unten enthaelt NUR Tests, die
 # gegen den aktuellen Code verifiziert gruen sind. Veraltete Tests (Test-Rot aus
 # alten Refactors — falsche Identity-Form, entfernte Funktionen, Quelltext-Regex
@@ -33,9 +36,45 @@ echo "==================================================================="
 echo " KERN-ABLAUF-GATE  (Anruf · Chat · Geraete-Abgleich · Anmelden)"
 echo "==================================================================="
 
+# ── Phase 0: Lint (eslint, deterministisch, Sekunden) ───────────────────────
+# Anlass 774: `eslint .` lief nirgends scharf — kein Workflow, kein Gate, und
+# `pnpm build` ist nur `tsc --noEmit && vite build`. Darum war der Linter auf main
+# unbemerkt rot, und keinem fiel es auf. Ein Pruefwerkzeug, das nie scharf laeuft,
+# ist Deko: es verrottet. Genau die "leise kaputt"-Klasse, gegen die dieses Netz
+# gebaut ist — also laeuft Lint hier bei JEDEM Push mit.
+#
+# Zuerst, weil am billigsten: Sekunden statt Minuten und 100% deterministisch
+# (kein Browser, kein WebRTC) — dieselbe Fail-Fast-Logik wie Phase 1 vor Phase 2.
+#
+# STRENGE — nur Fehler blockieren, Warnungen werden geduldet: eslint exitet bei
+# Warnungen mit 0, ein --max-warnings bleibt BEWUSST weg. Der Bestand hat 152
+# Warnungen; eine Obergrenze wuerde den Deploy an einem einzelnen `prefer-const`
+# aufhalten und das Gate nach der Kuratierungs-Regel oben wertlos machen.
+#
+# Die Fehler-Ebene hat trotzdem echte Zaehne (58 Regeln), gerade fuer Bugs, die
+# der Typcheck NICHT sieht: react-hooks/rules-of-hooks (ein Hook hinter einer
+# Bedingung → Absturz zur Laufzeit), no-debugger (vergessenes `debugger` ginge
+# sonst live), no-constant-binary-expression / no-dupe-else-if /
+# no-unsafe-optional-chaining (echte Logik-Fehler) und no-undef in den
+# Node-Skripten.
+#
+# --quiet zeigt nur Fehler. Nicht Kosmetik: das Failure-Issue haengt nur die
+# LETZTEN 6000 Zeichen des Logs an (deploy.yml) — ungefiltert wuerden die 152
+# Warnungen genau die Fehler aus dem Ausschnitt draengen, wegen derer das Gate
+# rot ist. Am Urteil aendert --quiet nichts (Warnungen zaehlen ohnehin nicht).
+#
+# `pnpm lint` statt `npx eslint`: eine einzige Definition von "Lint"
+# (package.json), identisch zum Hand-Lauf. `npx` wuerde eslint bei fehlendem
+# node_modules still aus dem Netz nachladen und mit einer FREMDEN Version pruefen.
+echo
+echo "── Phase 0: Lint (eslint) ──────────────────────────────────────────"
+pnpm lint --quiet
+echo "Phase 0 gruen."
+
 # ── Phase 1: Smoke-Tests (Node/tsx, deterministisch, schnell) ────────────────
-# Logik-Ebene der vier Ablaeufe ohne Browser. Laeuft zuerst → bricht der billige,
-# 100% verlaessliche Teil, sparen wir uns den teuren Browser-Lauf (fail-fast).
+# Logik-Ebene der vier Ablaeufe ohne Browser. Laeuft vor dem Browser-Lauf →
+# bricht der billige, 100% verlaessliche Teil, sparen wir uns den teuren
+# Browser-Lauf (fail-fast).
 SMOKE_TESTS=(
   # CHAT — Ende-zu-Ende-Verschluesselung der Nachrichten (Signal/MLS-Fundament)
   #        + Sicherheitsnummer-Algorithmus (MITM-Schutz, treibt fail-closed)
