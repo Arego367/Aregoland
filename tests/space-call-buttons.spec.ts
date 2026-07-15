@@ -1,25 +1,39 @@
 /**
- * Aufgabe 787a — Anruf-Knöpfe im Kanal-Kopf des Hauses (SpacesScreen).
+ * Knöpfe im Kanal-Kopf des Hauses (SpacesScreen) — alle vier, nicht nur die
+ * Anruf-Knöpfe: Zurück, Sprachanruf, Videoanruf, Rollen-Übersicht.
  *
  * Klagt die EAA-Punkte an der Stelle ein, an der sie gerissen waren:
- *  - Touch-Ziel >= 44 px (WCAG 2.5.5) — vorher `p-2` + 18-px-Symbol = 34 px.
- *  - `aria-label` je Knopf — vorher nur `title`, für beide Knöpfe derselbe
- *    Text („Anruf starten"), Symbole `aria-hidden` → kein zugänglicher Name
- *    und Audio/Video für einen Screenreader nicht unterscheidbar. Darum auch
- *    die Prüfung, dass die beiden Namen verschieden sind.
- *  - Sichtbarer Fokus-Ring beim Tabben (WCAG 2.4.7).
+ *  - Touch-Ziel >= 44 px (WCAG 2.5.5) — die Anruf-Knöpfe sassen auf `p-2` +
+ *    18-px-Symbol = 34 px, der Zurück-Knopf auf `p-1.5` = 30 px, der
+ *    Schild-Knopf auf 34 px.
+ *  - Zugänglicher Name je Knopf — Anruf- und Schild-Knopf trugen nur `title`,
+ *    die Symbole sind `aria-hidden` → kein Name. Bei den Anruf-Knöpfen stand
+ *    in beiden `title` derselbe Text („Anruf starten"), für einen Screenreader
+ *    also nicht unterscheidbar. Darum auch die Prüfung, dass alle Namen im
+ *    Kopf verschieden sind.
+ *  - Sichtbarer Fokus-Ring beim Tabben (WCAG 2.4.7) — fehlte am Schild-Knopf.
+ *  - `aria-expanded` am Schild-Knopf: er klappt die Rollen-Übersicht auf/zu,
+ *    sagte den Zustand aber nicht an (WCAG 4.1.2).
  *
- * Die Knöpfe hängen im Reiter „Chats" eines geöffneten Hauses, im Kopf eines
- * geöffneten Kanals, und nur solange `callsAllowed` (kein gesperrtes Kind) und
- * `spaceCallState === "idle"`. Seed-Vorlage: `role-member-manage.spec.ts`,
- * Mess- und Kontroll-Muster: `call-overlay-ui.spec.ts`.
+ * Der Kopf hängt im Reiter „Chats" eines geöffneten Hauses; die Anruf-Knöpfe
+ * darin nur solange `callsAllowed` (kein gesperrtes Kind) und `spaceCallState
+ * === "idle"`. Seed-Vorlage: `role-member-manage.spec.ts`, Mess- und
+ * Kontroll-Muster: `call-overlay-ui.spec.ts`.
  *
- * Gegenprobe (jeder Punkt einzeln gebrochen, Rest heil):
- *  - `size="icon"` → `className="p-2 w-auto h-auto"`: rot, „Touch-Ziele unter
- *    44 px — Sprachanruf starten 34x44".
- *  - `aria-label` entfernt: rot, „Knöpfe ohne aria-label — 44x44".
- *  - `className="focus-visible:ring-0"`: rot, „Knöpfe ohne sichtbaren
- *    Fokus-Ring". Zurückgebaut jeweils wieder grün.
+ * Gegenprobe (jeder Punkt einzeln gebrochen, Rest heil, jedes Mal rot,
+ * zurückgebaut jedes Mal wieder grün):
+ *  - Am Zurück-Knopf `size="icon"` → `className="p-1.5 w-auto h-auto"`:
+ *    „Touch-Ziele unter 44 px" → ["Zurück 30x30"]. Der Punkt, an dem der
+ *    geweitete Selektor hängt: an der Anruf-Gruppe allein lief dieser Bruch
+ *    still durch, weil der Zurück-Knopf gar nicht gemessen wurde.
+ *  - Am Schild-Knopf `aria-label` entfernt: „Knöpfe ohne zugänglichen Namen"
+ *    → ["44x44"] (die Größe stimmt, der Name fehlt).
+ *  - Am Schild-Knopf `focus-visible:ring-0`: „Knöpfe ohne sichtbaren
+ *    Fokus-Ring".
+ *  - Am Schild-Knopf `tabIndex={-1}`: „nicht alle Knöpfe im Kopf per Tab
+ *    erreicht".
+ *  - Am Schild-Knopf `aria-expanded` entfernt: „Schild-Knopf sagt den
+ *    Auf-/Zu-Zustand nicht an".
  */
 
 import { test, expect, type Page } from '@playwright/test';
@@ -29,6 +43,12 @@ const SPACE_NAME = 'Anruf-Knöpfe Test';
 const CHANNEL_NAME = 'Global';
 const MIN_TOUCH_PX = 44;
 const MAX_TAB_STOPS = 40;
+/** Alle Knöpfe im Kanal-Kopf, nicht nur die Anruf-Gruppe darin. */
+const HEADER_BUTTONS = '[data-testid="space-channel-header"] button';
+/** Zurück + Sprachanruf + Videoanruf + Rollen-Übersicht. */
+const HEADER_BUTTON_COUNT = 4;
+const SHIELD_LABEL = 'Rollen-Zugriff anzeigen';
+const ROLE_PANEL_TEXT = 'Wer hat Zugriff auf diesen Kanal?';
 
 function buildSpace(ownerId: string) {
   const now = new Date().toISOString();
@@ -104,20 +124,27 @@ async function openChannelHeader(page: Page) {
   await page.waitForTimeout(600);
 
   // Kontrolle vor jeder Messung: ohne den Kopf misst der Test nichts und
-  // „alle Knöpfe in Ordnung" wäre trivial erfüllt.
+  // „alle Knöpfe in Ordnung" wäre trivial erfüllt. Die Anruf-Gruppe extra,
+  // weil sie an `callsAllowed` + `spaceCallState === "idle"` hängt: fiele sie
+  // weg, stünden nur noch zwei Knöpfe im Kopf und die Messung liefe still an
+  // den Anruf-Knöpfen vorbei.
+  await expect(
+    page.getByTestId('space-channel-header'),
+    'Kanal-Kopf kam nicht hoch',
+  ).toBeVisible({ timeout: 10_000 });
   await expect(
     page.getByTestId('space-call-actions'),
-    'Kanal-Kopf mit Anruf-Knöpfen kam nicht hoch',
+    'Anruf-Knöpfe fehlen im Kanal-Kopf',
   ).toBeVisible({ timeout: 10_000 });
 }
 
-test('Anruf-Knöpfe im Kanal-Kopf: aria-label und Touch-Ziel ab 44 px', async ({ page }) => {
+test('Knöpfe im Kanal-Kopf: aria-label und Touch-Ziel ab 44 px', async ({ page }) => {
   test.setTimeout(60_000);
   await openChannelHeader(page);
 
-  const buttons = await page.evaluate((min) => {
+  const buttons = await page.evaluate(({ min, sel }) => {
     const found = Array.from(
-      document.querySelectorAll<HTMLElement>('[data-testid="space-call-actions"] button'),
+      document.querySelectorAll<HTMLElement>(sel),
     ).map((b) => {
       const r = b.getBoundingClientRect();
       return {
@@ -134,25 +161,61 @@ test('Anruf-Knöpfe im Kanal-Kopf: aria-label und Touch-Ziel ab 44 px', async ({
         .filter((b) => b.w < min || b.h < min)
         .map((b) => `${b.label} ${b.w}x${b.h}`),
     };
-  }, MIN_TOUCH_PX);
+  }, { min: MIN_TOUCH_PX, sel: HEADER_BUTTONS });
 
   // Kontrolle: ohne Untergrenze wären „alle beschriftet" und „alle groß genug"
   // auf einem leeren Container trivial erfüllt — der Test könnte nicht mehr
   // durchfallen.
-  expect(buttons.count, 'Zu wenige Knöpfe — Kopf nicht gemessen').toBeGreaterThanOrEqual(2);
+  expect(buttons.count, 'Zu wenige Knöpfe — Kopf nicht gemessen')
+    .toBeGreaterThanOrEqual(HEADER_BUTTON_COUNT);
   // „Zugänglicher Name", nicht „aria-label": sichtbarer Text zählt genauso. Für
   // diese reinen Icon-Knöpfe (Symbole sind `aria-hidden`) läuft es auf das
   // aria-label hinaus, aber der Test bliebe richtig, wenn hier je Text stünde.
   expect(buttons.unlabelled, 'Knöpfe ohne zugänglichen Namen').toEqual([]);
   expect(buttons.tooSmall, `Touch-Ziele unter ${MIN_TOUCH_PX} px`).toEqual([]);
 
-  // Audio und Video müssen unterscheidbar heißen — vorher trugen beide
-  // denselben `title` („Anruf starten"), was ein Screenreader nicht trennen kann.
+  // Die Knöpfe im Kopf müssen unterscheidbar heißen — Audio und Video trugen
+  // vorher denselben `title` („Anruf starten"), was ein Screenreader nicht
+  // trennen kann. Gilt für den ganzen Kopf: vier gleich klingende Symbol-
+  // Knöpfe nebeneinander sind ohne Blick auf den Schirm nicht bedienbar.
   expect(new Set(buttons.labels).size, `Knöpfe klingen gleich: ${buttons.labels.join(' / ')}`)
     .toBe(buttons.labels.length);
 });
 
-test('Anruf-Knöpfe im Kanal-Kopf: sichtbarer Fokus-Ring', async ({ page }) => {
+test('Schild-Knopf im Kanal-Kopf: sagt den Auf-/Zu-Zustand an', async ({ page }) => {
+  test.setTimeout(60_000);
+  await openChannelHeader(page);
+
+  // Über den zugänglichen Namen gegriffen, nicht über ein Test-Attribut: genau
+  // so findet ein Screenreader den Knopf. Fehlt der Name, ist der Knopf hier
+  // schon nicht auffindbar — dann ist der Test rot, bevor er `aria-expanded`
+  // überhaupt liest, und das ist richtig so.
+  const shield = page.getByTestId('space-channel-header')
+    .getByRole('button', { name: SHIELD_LABEL });
+  await expect(shield, 'Schild-Knopf nicht über seinen Namen auffindbar').toBeVisible();
+
+  const panel = page.getByText(ROLE_PANEL_TEXT);
+
+  // Zu: Zustand angesagt UND Übersicht wirklich zu. Beides zusammen — ein
+  // `aria-expanded`, das nicht zum sichtbaren Zustand passt, ist schlimmer als
+  // keins, darum wird gegen die Übersicht selbst geprüft, nicht nur gegen das
+  // Attribut.
+  await expect(shield, 'Schild-Knopf sagt den Auf-/Zu-Zustand nicht an')
+    .toHaveAttribute('aria-expanded', 'false');
+  await expect(panel, 'Rollen-Übersicht steht offen, bevor geklickt wurde').toBeHidden();
+
+  await shield.click();
+  await expect(panel, 'Rollen-Übersicht kam nach dem Klick nicht hoch').toBeVisible();
+  await expect(shield, 'Schild-Knopf meldet „zu", obwohl die Übersicht offen ist')
+    .toHaveAttribute('aria-expanded', 'true');
+
+  await shield.click();
+  await expect(panel, 'Rollen-Übersicht ging nach dem zweiten Klick nicht zu').toBeHidden();
+  await expect(shield, 'Schild-Knopf meldet „offen", obwohl die Übersicht zu ist')
+    .toHaveAttribute('aria-expanded', 'false');
+});
+
+test('Knöpfe im Kanal-Kopf: sichtbarer Fokus-Ring', async ({ page }) => {
   test.setTimeout(60_000);
   await openChannelHeader(page);
 
@@ -182,7 +245,7 @@ test('Anruf-Knöpfe im Kanal-Kopf: sichtbarer Fokus-Ring', async ({ page }) => {
   // Fokus per Tab von selbst weiter — kein `blur()`/`focus()` aus dem Skript,
   // das den Tastatur-Modus wieder verwerfen könnte.
   await page.mouse.move(0, 0); // Hover-Tönung aus dem Bild halten
-  const buttons = page.locator('[data-testid="space-call-actions"] button');
+  const buttons = page.locator(HEADER_BUTTONS);
   const count = await buttons.count();
   const clips: { x: number; y: number; width: number; height: number }[] = [];
   const atRest: Buffer[] = [];
@@ -204,16 +267,14 @@ test('Anruf-Knöpfe im Kanal-Kopf: sichtbarer Fokus-Ring', async ({ page }) => {
   for (let i = 0; i < MAX_TAB_STOPS && seen.size < count; i++) {
     await page.keyboard.press('Tab');
 
-    const hit = await page.evaluate(() => {
+    const hit = await page.evaluate((sel) => {
       const el = document.activeElement as HTMLElement | null;
       if (!el || el === document.body) return null;
-      const list = Array.from(
-        document.querySelectorAll<HTMLElement>('[data-testid="space-call-actions"] button'),
-      );
+      const list = Array.from(document.querySelectorAll<HTMLElement>(sel));
       const idx = list.indexOf(el);
       if (idx < 0) return null;
       return { idx, label: el.getAttribute('aria-label') || '(ohne Namen)' };
-    });
+    }, HEADER_BUTTONS);
     if (!hit || seen.has(hit.idx)) continue;
     seen.add(hit.idx);
 
@@ -226,10 +287,10 @@ test('Anruf-Knöpfe im Kanal-Kopf: sichtbarer Fokus-Ring', async ({ page }) => {
   // Kontrolle: ohne sie wäre „keiner ohne Ring" auf einer leeren Liste trivial
   // erfüllt — der Test könnte nicht mehr durchfallen. Zugleich die Zusicherung,
   // dass jeder Knopf per Tab erreichbar ist (WCAG 2.1.1).
-  expect(count, 'Zu wenige Knöpfe im Kopf').toBeGreaterThanOrEqual(2);
+  expect(count, 'Zu wenige Knöpfe im Kopf').toBeGreaterThanOrEqual(HEADER_BUTTON_COUNT);
   expect(
-    [...seen].sort(),
-    'nicht alle Anruf-Knöpfe per Tab erreicht',
+    [...seen].sort((a, b) => a - b),
+    'nicht alle Knöpfe im Kopf per Tab erreicht',
   ).toEqual([...Array(count).keys()]);
   expect(withoutRing, 'Knöpfe ohne sichtbaren Fokus-Ring').toEqual([]);
 });

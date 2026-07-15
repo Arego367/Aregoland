@@ -6639,10 +6639,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 return (
                   <div className="flex flex-col -m-4 h-[calc(100vh-12rem)]">
                     {/* Channel header */}
-                    <div className="flex items-center gap-3 px-4 py-3 border-b border-line shrink-0">
-                      <button onClick={handleCloseChannel} aria-label={t('common.back')} className="p-1.5 text-fg-muted hover:text-fg rounded-full hover:bg-fg/10 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+                    <div className="flex items-center gap-3 px-4 py-3 border-b border-line shrink-0" data-testid="space-channel-header">
+                      <Button variant="ghost" size="icon" onClick={handleCloseChannel} aria-label={t('common.back')}>
                         <ArrowLeft className="rtl-mirror" size={18} aria-hidden="true" />
-                      </button>
+                      </Button>
                       <Hash size={16} className="text-fg-muted"  aria-hidden="true" />
                       <div className="flex-1 min-w-0">
                         <h3 className="text-sm font-bold truncate flex items-center gap-1.5">
@@ -6705,13 +6705,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           <span>{t("spaceCall.activeParticipants", { count: spaceCallParticipants.length + 1 })}</span>
                         </Button>
                       )}
-                      <button
+                      <Button
+                        variant="ghost"
+                        size="icon"
                         onClick={() => setShowChannelRoles(v => !v)}
-                        className={`p-2 rounded-full transition-all shrink-0 ${showChannelRoles ? "text-accent bg-accent-soft" : "text-fg-muted hover:text-accent hover:bg-accent-soft"}`}
-                        title={t('spaces.channelRoleInfo')}
+                        aria-label={t('spaces.channelRoleInfo')}
+                        aria-expanded={showChannelRoles}
+                        className={showChannelRoles ? "bg-accent-soft text-accent hover:bg-accent-soft hover:text-accent" : undefined}
                       >
                         <Shield size={18} aria-hidden="true" />
-                      </button>
+                      </Button>
                     </div>
 
                     {/* Channel Role Transparency Panel */}

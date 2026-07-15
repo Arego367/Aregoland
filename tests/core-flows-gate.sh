@@ -195,18 +195,29 @@ PLAYWRIGHT_TESTS=(
   # Frist waere unter Gate-Last falsch rot. Der Ausblend-Weg hat einen eigenen
   # Test, dessen Zusicherungen last-fest in die sichere Richtung warten.
   tests/call-overlay-ui.spec.ts
-  # HAUS — Anruf-Knoepfe im Kanal-Kopf (SpacesScreen), EAA. Dieselbe Luecke wie
-  # bei call-overlay-ui, nur eine Ebene hoeher: die Knoepfe, die den Haus-Anruf
-  # STARTEN, hatte kein Test je angefasst. Sie sassen auf 34 px statt 44, trugen
-  # nur `title` (fuer beide Knoepfe denselben Text, also fuer einen Screenreader
-  # nicht unterscheidbar) und keinen eigenen Fokus-Ring.
+  # HAUS — alle Knoepfe im Kanal-Kopf (SpacesScreen), EAA: Zurueck, Sprach-
+  # anruf, Videoanruf, Rollen-Uebersicht. Dieselbe Luecke wie bei
+  # call-overlay-ui, nur eine Ebene hoeher: den Kopf, der den Haus-Anruf
+  # STARTET, hatte kein Test je angefasst. Die Knoepfe sassen auf 30–34 px
+  # statt 44, trugen teils nur `title` (bei den Anruf-Knoepfen fuer beide
+  # denselben Text, also fuer einen Screenreader nicht unterscheidbar) und
+  # keinen eigenen Fokus-Ring; der Schild-Knopf klappte die Rollen-Uebersicht
+  # auf, ohne den Zustand anzusagen.
+  #
+  # Der Selektor greift bewusst den GANZEN Kopf (`space-channel-header`), nicht
+  # nur die Anruf-Gruppe darin: so faellt jeder Knopf, der spaeter dazukommt,
+  # von selbst unter dieselben Zusicherungen. Wer ihn wieder verengt, nimmt
+  # genau diesen Schutz raus.
   #
   # Gegenprobe vor dem Eintragen (jeder Punkt einzeln gebrochen, Rest heil,
-  # jedes Mal rot): `size="icon"` → `p-2 w-auto h-auto` → „Touch-Ziele unter
-  # 44 px — 34x44"; `aria-label` entfernt → „Knoepfe ohne zugaenglichen Namen";
-  # `focus-visible:ring-0` → „Knoepfe ohne sichtbaren Fokus-Ring";
-  # `tabIndex={-1}` am Video-Knopf → „nicht alle Anruf-Knoepfe per Tab
-  # erreicht". Zurueckgebaut jedes Mal wieder gruen.
+  # jedes Mal rot): am Zurueck-Knopf `size="icon"` → `p-1.5 w-auto h-auto` →
+  # „Touch-Ziele unter 44 px — Zurueck 30x30" (faellt NUR auf, weil der Selektor
+  # den ganzen Kopf greift; an der Anruf-Gruppe allein lief das durch);
+  # `aria-label` am Schild-Knopf entfernt → „Knoepfe ohne zugaenglichen Namen";
+  # `focus-visible:ring-0` am Schild-Knopf → „Knoepfe ohne sichtbaren
+  # Fokus-Ring"; `tabIndex={-1}` am Schild-Knopf → „nicht alle Knoepfe im Kopf
+  # per Tab erreicht"; `aria-expanded` am Schild-Knopf entfernt → „Schild-Knopf
+  # sagt den Auf-/Zu-Zustand nicht an". Zurueckgebaut jedes Mal wieder gruen.
   #
   # Der Fokus-Ring wird auf PIXELN geprueft (Ruhebild gegen Bild im Fokus), nicht
   # am berechneten Stil: `ring-0` malt einen box-shadow mit Breite 0, den ein
