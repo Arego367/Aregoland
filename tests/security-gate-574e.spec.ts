@@ -6,6 +6,30 @@ import { test, expect } from './fixtures/account-fixture';
 test('Sicherheit-Tab: Schalter 1 sperrt offline, hebt sich online', async ({ useAccount }) => {
   const page = await useAccount('sec-574e');
 
+  // „Kein Internet" wird über den Vertrag nachgestellt, an dem die App hängt —
+  // `navigator.onLine` plus die `online`/`offline`-Ereignisse. Etwas anderes liest
+  // das Gate nicht (security-lock.ts, use-security-gate.ts).
+  //
+  // BEWUSST NICHT `context.setOffline()`: das kappt das ECHTE Netz, und unter
+  // `vite dev` holt die App ihren eigenen Quelltext über genau dieses Netz nach
+  // (App.tsx lädt beim Mounten `signal/key-manager` und `mls/key-package` per
+  // dynamischem Import, auf kaltem Konto zusätzlich `ts-mls`). Kappen killt diese
+  // Modul-Abrufe → `ERR_INTERNET_DISCONNECTED` auf `.vite/deps/…`. Solche Fehler
+  // kann es im gebauten Stand GAR NICHT geben: dort liegt der Code gebündelt vor,
+  // lange bevor dem Nutzer das Netz wegbricht. Das Kappen prüft hier also ein
+  // Dev-Artefakt statt der Sache — und es zwang zu einer Wette darauf, ob die App
+  // „schon fertig geladen" hat, die unter Last nicht zu gewinnen ist.
+  await page.addInitScript(() => {
+    let online = true;
+    Object.defineProperty(window.navigator, 'onLine', { get: () => online, configurable: true });
+    (window as unknown as { __setOnline(v: boolean): void }).__setOnline = (v: boolean) => {
+      online = v;
+      window.dispatchEvent(new Event(v ? 'online' : 'offline'));
+    };
+  });
+  const setOnline = (v: boolean) =>
+    page.evaluate((on) => (window as unknown as { __setOnline(x: boolean): void }).__setOnline(on), v);
+
   // Beim Hochfahren fragt die App von SELBST beim Signaling-Server nach — das
   // gehört nicht zu diesem Test, färbte ihn aber rot. Hinter der Test-Adresse
   // steht nur Vite: dessen SPA-Rückfall beantwortet jedes GET mit index.html
@@ -35,6 +59,40 @@ test('Sicherheit-Tab: Schalter 1 sperrt offline, hebt sich online', async ({ use
     r.fulfill({ contentType: 'application/json', body: '{"ok":true,"count":0}' }),
   );
 
+  // /version ist die Erreichbarkeits-Frage des Gates selbst (`isServerReachable`
+  // in security-lock.ts) — hier NICHT wegen Lärm bedient (Vite beantwortet das GET
+  // ohnehin mit 200), sondern damit sie deterministisch und sofort beantwortet
+  // ist: Beim Wieder-Online-Gehen hängt die Erholung an dieser einen Rückfrage
+  // (use-security-gate.ts `onMaybeRecover` → `evaluate`), die bis zu 5 s auf
+  // Antwort wartet; scheitert sie, kommt die nächste Chance erst mit dem
+  // 20-s-Tick — weit hinter der Zusicherung unten. Eine langsame Antwort (Rechner
+  // unter Last) hätte den Test gekippt, ohne dass an der App etwas falsch ist.
+  //
+  // Das Gate wird damit NICHT vorgetäuscht — der Sperr-Nachweis kommt gar nicht
+  // an der Attrappe vorbei, gleich zweifach: Gesperrt wird beim `offline`-Ereignis
+  // synchron aus dem lokalen Schalter heraus (use-security-gate.ts `onOffline`),
+  // ganz ohne Server-Frage; und liefe doch eine Auswertung, stiege sie bei
+  // `navigator.onLine === false` aus, BEVOR sie fragt (security-lock.ts). In der
+  // Offline-Phase unten wird /version deshalb kein einziges Mal abgerufen. Die
+  // Attrappe beantwortet nur die Rückfrage beim Wieder-Online-Gehen.
+  //
+  // `buildCommit: null` ist die Antwort des echten Servers, solange kein
+  // Build-Manifest liegt, und hält den Auto-Update-Pfad still: version-sync.ts:204
+  // wertet „kein Server-Commit" als `state: "ok"` → kein Drift, kein Neuladen
+  // mitten im Test. Genau dieser Zustand gilt heute schon (Vites index.html ist
+  // kein JSON → `catch` → kein Server-Commit).
+  //
+  // NUR GET beantworten — wie der echte Server, der ausschließlich `GET /version`
+  // bedient. Eine Attrappe, die jede Methode mit 200 quittiert, würde die in
+  // security-lock.ts ausdrücklich notierte Falle zudecken: Würde die Rückfrage je
+  // auf POST/HEAD umgestellt, liefe sie live immer ins Leere und sperrte jeden
+  // Nutzer mit Schalter 1 dauerhaft aus. Das soll dieser Test sehen, nicht
+  // schlucken — also geht alles außer GET an Vite weiter und wird dort zum 404.
+  await page.route('**/version', (r) => {
+    if (r.request().method() !== 'GET') return r.continue();
+    return r.fulfill({ contentType: 'application/json', body: '{"buildCommit":null}' });
+  });
+
   // Direkt in die Sicherheit-Einstellungen über den State-Schalter der App
   // wäre ideal; robuster ist die UI-Navigation. Wir setzen den Schalter aber
   // direkt im Storage und prüfen das Gate-Verhalten — der Tab-Render wird
@@ -58,12 +116,35 @@ test('Sicherheit-Tab: Schalter 1 sperrt offline, hebt sich online', async ({ use
   page.on('console', (m) => {
     if (m.type() === 'error') errors.push({ text: m.text(), url: m.location().url });
   });
+  // Den Kontakt-Stempel des vorigen Laufs wegräumen: er kommt über den
+  // gespeicherten Sitzungszustand mit und würde die Warte-Bedingung unten sofort
+  // erfüllen, ohne dass dieser Aufbau je etwas geprüft hätte.
+  await page.evaluate(() => localStorage.removeItem('aregoland_last_contact'));
   await page.reload();
-  await page.waitForTimeout(800);
 
-  // Offline erzwingen → Gate muss erscheinen.
-  await page.context().setOffline(true);
-  await page.evaluate(() => window.dispatchEvent(new Event('offline')));
+  // Auf den echten Zustand warten statt auf eine feste Zeit — eine feste Frist
+  // wettet in beide Richtungen falsch: zu kurz → die Fehler-Zusicherung unten
+  // prüft ins Leere und wird still grün, ohne je etwas gesehen zu haben; zu lang
+  // → verschenkte Zeit. Zwei Belege:
+  //
+  //  (1) Ein sichtbarer Knopf — React hat gerendert, die Hooks hängen.
+  //  (2) Der Kontakt-Stempel steht — die Erreichbarkeits-Prüfung des Gates beim
+  //      Hochfahren ist DURCH. `evaluate()` in use-security-gate.ts ruft bei
+  //      Erfolg `recordContact()` (schreibt `aregoland_last_contact`) und setzt im
+  //      SELBEN synchronen Block `apply(OPEN)` — steht der Stempel, ist der Lauf
+  //      also fertig und kann sein Ergebnis nicht mehr nachträglich anwenden.
+  //      Ohne das könnte er noch offen sein und das Gate gleich nach dem
+  //      Offline-Schalten wieder aufziehen (der Hook kennt keinen Abbruch pro
+  //      Lauf) — der Test wäre aus einem Grund rot, der nichts mit der Sache zu
+  //      tun hat. Auf /version-Abrufe zu zählen taugt dafür NICHT: version-sync.ts
+  //      pollt dieselbe Adresse und ist am Request nicht vom Gate zu unterscheiden.
+  await page.waitForSelector('button', { state: 'visible' });
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem('aregoland_last_contact')))
+    .not.toBeNull();
+
+  // Offline → Gate muss erscheinen.
+  await setOnline(false);
   const gate = page.getByRole('dialog').filter({ hasText: 'Keine Internet-Verbindung' });
   await expect(gate).toBeVisible({ timeout: 5000 });
 
@@ -72,8 +153,7 @@ test('Sicherheit-Tab: Schalter 1 sperrt offline, hebt sich online', async ({ use
   await expect(gate.getByRole('status')).toBeVisible();
 
   // Wieder online → Gate hebt sich von selbst (reversibel).
-  await page.context().setOffline(false);
-  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await setOnline(true);
   await expect(gate).toBeHidden({ timeout: 8000 });
 
   // Dev-Server-Artefakt: der Service-Worker wird unter `vite dev` mit
