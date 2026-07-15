@@ -240,6 +240,33 @@ PLAYWRIGHT_TESTS=(
   # er wird behoben (ein fehlender Server-Endpunkt gehoert per page.route bedient,
   # nicht ins Rauschen).
   tests/console-errors.spec.ts
+  # KINDERSCHUTZ — der Verwalter-Schalter „Anrufe" auf der GERAETE-Seite: kommt die
+  # Zustellung am Gate an, sperrt sie den ausgehenden 1:1-Anruf, und laesst sie
+  # Erwachsene in Ruhe. Ohne WebRTC → ~10 s, deterministisch. Aufgenommen auf
+  # CEO-Entscheid (784h/784i).
+  #
+  # Warum ausgerechnet die: diese Regel war schon einmal KOMPLETT tot, ohne dass es
+  # jemandem auffiel — vier Geraete-Pruefungen lasen
+  # `aregoland_child_settings.calls_enabled`, einen Schluessel, den im Client
+  # niemand schrieb (Deckblatt 786). Kein Test haette das gemeldet; die drei, die es
+  # gab, prueften selbstgebaute Objekt-Literale zurueck. Kinderschutz ist ein
+  # Versprechen der App — das gehoert bewiesen, nicht behauptet.
+  #
+  # Gegenprobe vor dem Eintragen (Quelltext gebrochen, jedes Mal wie erwartet):
+  # `calls`-Fall aus applyGuardianSetting raus (= genau der Zustand mit dem
+  # Original-Fehler) → alle 5 rot; Gate in ChatScreen.initiateCall raus → gezielt
+  # nur der 1:1-Test rot; lesen-aendern-schreiben in saveChildCallsEnabled gebrochen
+  # → nur der Sammel-Objekt-Test rot.
+  #
+  # Die Spec setzt ueber den ECHTEN Zustellweg auf (applyGuardianSetting), nie per
+  # Von-Hand-Seed des Schluessels — sonst pruefte sie einen Zustand, den nur sie
+  # selbst herstellen kann, und haette die tote Verdrahtung nie bemerkt. Wer sie
+  # anfasst: das muss so bleiben.
+  #
+  # Die SERVER-Haelfte (Weck-Ruf beidseitig, Haus-Beitritt) haengt in Phase 1 an
+  # signaling-server/call-push-childsafety.smoke.mjs — hier steht bewusst nur der
+  # Teil, den der Server nicht sehen KANN (1:1 ueber den Daten-Kanal).
+  tests/child-call-guard.spec.ts
 )
 
 # ── Signaling-Server-Abhaengigkeiten sicherstellen ──────────────────────────
