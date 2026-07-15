@@ -12,6 +12,11 @@
 # Davor laeuft seit 774 Phase 0: Lint (eslint). Gleicher Anlass — der Linter war
 # auf main unbemerkt rot, weil ihn kein Gate aufrief. Begruendung siehe dort.
 #
+# Dazu die EAA-Basics (eaa-basics.spec.ts): kein Kern-Ablauf, aber dieselbe
+# Bruchart — Zusicherungen, die der Quelltext ausdruecklich gibt und deren Bruch
+# niemand bemerkt, bis eine Handy-Version draussen ist, die sich nicht mehr
+# bedienen laesst.
+#
 # KURATIERT, nicht "alles in tests/": die Liste unten enthaelt NUR Tests, die
 # gegen den aktuellen Code verifiziert gruen sind. Veraltete Tests (Test-Rot aus
 # alten Refactors — falsche Identity-Form, entfernte Funktionen, Quelltext-Regex
@@ -184,6 +189,14 @@ PLAYWRIGHT_TESTS=(
   tests/signal-qa.spec.ts
   tests/avatar-chunk-transport.spec.ts
   tests/app-runtime.spec.ts
+  # EAA — Dokument-Basics: Pinch-Zoom erlaubt, <html lang/dir>, beide
+  #       reduced-motion-Wege, sichtbarer Fokus auf jedem Tab-Ziel. Kein
+  #       Kern-Ablauf, aber dieselbe Bruchart: alle vier sind Zusicherungen, die
+  #       der Quelltext ausdruecklich gibt (Kommentare in index.html, i18n.ts,
+  #       theme.css) und die niemand bemerkt, wenn sie brechen — bis eine
+  #       Handy-Version draussen ist, die niemand mehr bedienen kann. Ohne
+  #       Browser-Anmeldung und ohne WebRTC → ~10 s, deterministisch.
+  tests/eaa-basics.spec.ts
 )
 
 # ── Signaling-Server-Abhaengigkeiten sicherstellen ──────────────────────────
