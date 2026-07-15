@@ -57,7 +57,7 @@ Aregoland ist als **Vermittler** gebaut, nicht als Speicher. Der Server kennt be
 
 * **Identität:** Dein Konto-Schlüssel (ECDSA P-256) verlässt das Gerät nie; die Geräte-Kennung ist der Fingerabdruck des öffentlichen Schlüssels, und du meldest dich per Signatur an statt per Passwort.
 * **App-Sperre** (`2 Mein Konto.md`): zusätzliche PIN (mind. 4 Ziffern, verschlüsselt) oder Biometrie. PIN vergessen? Über „Ich komme nicht mehr rein" auf dem Sperr-Bildschirm den eigenen EUDI-Nachweis eingeben — gehört er zum Konto dieses Geräts, fällt die Sperre, die Daten bleiben. Bewusst EUDI-only, keine Hintertür.
-* **Backup:** lokal verschlüsselt (PBKDF2 mit 310.000 Runden, AES-256), bevor die Datei das Gerät verlässt; der Schlüssel kommt aus dem EUDI-Hash oder einem selbst gewählten Backup-Passwort.
+* **Sicherung** (`2 Mein Konto Bedienung.md`): keine Backup-Datei, kein Backup-Passwort — deine Geräte gleichen sich von selbst ab, zusätzlich kannst du ein eigenes Gerät oder eine Cloud als dauerhafte Sicherung wählen. Der Schlüssel dazu liegt **nur auf deinen Geräten** (nie auf einem Server, auch nicht verschlüsselt) und reist ausschließlich über die Geräte-Kopplung. Darum: **ein zweites Gerät ist der Rettungsanker** — der EUDI-Hash findet das Konto wieder, öffnet die Daten aber nicht.
 * **Daten löschen** (`2 Mein Konto.md`): „Profildaten löschen", „Konto zurücksetzen" (zweistufig) und „Lokal löschen". Hardware-Schlüssel-Schutz (Android-Keystore / WebAuthn / Software) ist in den Geräte-Einstellungen sichtbar.
 
 ## Auffindbarkeit & wer dich erreichen darf

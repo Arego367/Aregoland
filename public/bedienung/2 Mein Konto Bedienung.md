@@ -163,21 +163,41 @@ Standardmäßig fragt Aregoland beim Öffnen niemanden — du landest direkt dri
 * **Biometrie** — Touch ID, Face ID, Windows Hello oder Android-Biometrie (nur wenn das Gerät es anbietet).
 * **PIN** — mindestens 4 Ziffern, verschlüsselt auf dem Gerät gespeichert (nie im Klartext).
 
-Wichtig: Die Sperre wirkt **nur auf diesem Gerät**. **Kein Reset über den Server** — vergisst du die PIN ohne Biometrie, hilft nur „Lokal löschen" + Wiederherstellung über EUDI-Hash oder Backup. Und: die App-Sperre ist eine Geräte-Hürde, **kein** Identitäts-Schutz — wer den EUDI-Hash hat, kommt über ein anderes Gerät trotzdem ans Konto.
+Wichtig: Die Sperre wirkt **nur auf diesem Gerät**. **Kein Reset über den Server** — vergisst du die PIN ohne Biometrie, hilft nur „Lokal löschen" und danach das Gerät neu mit einem deiner anderen Geräte koppeln. Und: die App-Sperre ist eine Geräte-Hürde, **kein** Identitäts-Schutz — wer den EUDI-Hash hat, kommt über ein anderes Gerät trotzdem ans Konto.
 
 ### Backup & Wiederherstellung
 
-Backup lebt in der **Wolke** → **„Geräte & Sicherung"** (der Eintrag „Geräte" in den Einstellungen führt auf denselben Bildschirm). Dort gibt es:
+Es gibt **keine Backup-Datei** und **kein Backup-Passwort**. Du musst nichts anlegen und dir nichts merken — deine Geräte sichern sich gegenseitig. Das findest du in der **Wolke** → **„Geräte & Sicherung"** (der Eintrag „Geräte" in den Einstellungen führt auf denselben Bildschirm). Vier Dinge stehen dort:
 
-* **Backup erstellen** — eine verschlüsselte `.aregoland`-Datei. Die Verschlüsselung passiert auf deinem Gerät; Aregoland-Server sehen nur unlesbaren Salat.
-* **Backup importieren** — eine `.aregoland`-Datei zurückspielen.
-* **EUDI-Wallet-Wiederherstellung** — ein Konto über den EUDI-Hash auf diesem Gerät wiederherstellen (der Weg, der **nicht** im Willkommen-Screen sitzt).
-* **Alle Daten exportieren** — JSON-Export nach Art. 20 DSGVO.
-* **DSGVO Re-Import**.
+* **Automatischer Abgleich** — läuft immer, ohne Schalter, ohne Einrichten. Deine Geräte gleichen sich von selbst ab. Solange **ein** Gerät da ist, ist alles da.
+* **Deine Geräte** — jedes mit einer Rolle: Hauptgerät, Dauer-Sicherung oder Abbild. Umbenennen, Hauptgerät wechseln, einzelne entfernen.
+* **Zusätzliche Sicherung** — eine Frage, drei Antworten: **ein eigenes Gerät** (ein PC hält dauerhaft alles — souverän und kostenlos), **eine Cloud** (immer erreichbar, z.B. dein eigener Speicher bei Hetzner) oder **nichts, nur Abgleich**. Der Abgleich läuft so oder so.
+* **Umfang** — was gesichert wird. Eine Zeile pro Kachel (siehe unten).
 
-Was im Backup steckt: Identität, Kalender, Einstellungen, Blockliste, Räume, Profil, FSK, Kind-Profile. Chats nur, wenn du den Schalter anmachst (sie können groß werden).
+**Was gesichert wird: eine Zeile pro Kachel**
 
-**Backup-Passwort:** Hast du keinen EUDI-Hash, ist das Backup-Passwort der einzige Schlüssel. Verlierst du es, sind die Daten weg — Aregoland kann es nicht zurücksetzen (by Design).
+Der Umfang ist nach den Kacheln deiner App geschnitten: Mein Konto, Menschen, Alltag, Kreis, Tagebuch, Haus, Welt, Geld, Wolke. **„Menschen" heißt alles, was in Menschen drin ist** — Kontakte und Chats. Du musst nicht überlegen, welcher technische Teil wozu gehört.
+
+Jede Zeile ist eine **aufklappbare Karte**. Zugeklappt siehst du nur Symbol und Name. Tippst du sie an, kommen die Schalter:
+
+* **Sichern** und **Zurückholen** — die Richtung. Soll diese Kachel rausgehen, soll sie zurückkommen.
+* **Fotos & Videos** und **Sprachnachrichten** — der Inhalt. Diese beiden gelten für beide Richtungen gemeinsam. Sie erscheinen nur bei Kacheln, die solche Inhalte überhaupt haben — bei Geld oder Alltag gibt es keinen Fotos-Schalter.
+
+Fotos, Videos und Sprachnachrichten sind standardmäßig **aus**: sie sind groß, das soll deine Entscheidung sein. Der **Chat-Verlauf** dagegen ist standardmäßig **an** — reiner Text ist winzig und reist einfach mit.
+
+Ein Punkt zum Merken: **deine Haus-Chats hängen an der Kachel „Haus"**, nicht an „Menschen". Wer „Haus" abwählt, sichert seine Haus-Chats und deren Bilder nicht mehr.
+
+**Das Wichtigste: dein Rettungsanker ist ein zweites Gerät.**
+
+Der Schlüssel zu deinen Daten liegt **nur auf deinen Geräten** — nie auf einem Server, auch nicht verschlüsselt. Er kommt auf ein neues Gerät **ausschließlich** über die Geräte-Kopplung (QR-Code von einem Gerät, das schon läuft).
+
+Daraus folgt das, was du wirklich wissen musst:
+
+* **Hast du nur ein Gerät und es geht verloren, sind deine Daten weg.** Auch eine Cloud-Sicherung rettet dich dann nicht — sie ist verschlossen, und der Schlüssel lag auf dem verlorenen Gerät. Das ist keine Panne, sondern der Preis echter Ende-zu-Ende-Verschlüsselung: *auch Aregoland* kann es nicht öffnen.
+* **Der Schutz ist simpel: koppel ein zweites Gerät.** Ein alter Laptop, ein Tablet, irgendwas. Solange eines übrig ist, holst du dir alles zurück.
+* **Die EU-Wallet (EUDI-Hash) findet dein Konto wieder, aber öffnet deine Daten nicht.** Ein Gerät, das nur über den Hash reinkommt, hängt am Konto, sieht aber die alten Inhalte nicht — bis du es einmal sauber mit einem Bestandsgerät koppelst.
+
+**Alle Daten exportieren** (DSGVO Art. 15 und 20) und der **Re-Import** liegen woanders: Einstellungen → MODULE → **Wolke**.
 
 ### Mehrere Geräte verwenden
 
@@ -199,7 +219,7 @@ In Einstellungen → MODULE → **Wolke** gibt es den Abschnitt **„Daten lösc
 
 **Lokal löschen — App-Cache leeren, Konto bleibt.** Räumt nur die App-Daten auf **diesem** Gerät weg (Chats, Kontakte, Kalender, Profil-Texte). AL-ID, EUDI-Hash und Abo bleiben auf dem Server. Nach dem Bestätigen lädt die App neu und holt deine Daten nach und nach wieder rein. Sprache und Dark-Mode bleiben erhalten. Gut bei „App fühlt sich verklemmt an" oder „Gerät kurz aus der Hand geben".
 
-**Konto zurücksetzen — endgültig.** Dein Konto ist danach **weg** — auf allen Geräten und auf dem Server, nicht wiederherstellbar. Alle Geräte-IDs unter deinem EUDI-Hash werden gelöscht, das Push-Token entfernt, Räume in denen du Gründer warst aufgelöst. Zweistufige Bestätigung; **online erforderlich** (offline ist der Knopf grau). Willst du Daten behalten, mach **vorher** ein Backup. Deine Geräte-IDs sind danach 30 Tage gesperrt, dann „vergessen".
+**Konto zurücksetzen — endgültig.** Dein Konto ist danach **weg** — auf allen Geräten und auf dem Server, nicht wiederherstellbar. Alle Geräte-IDs unter deinem EUDI-Hash werden gelöscht, das Push-Token entfernt, Räume in denen du Gründer warst aufgelöst. Zweistufige Bestätigung; **online erforderlich** (offline ist der Knopf grau). Willst du Daten behalten, exportiere sie **vorher** (Einstellungen → MODULE → Wolke → „Alle Daten exportieren"). Deine Geräte-IDs sind danach 30 Tage gesperrt, dann „vergessen".
 
 **Profildaten löschen.** Löscht nur dein lokales Profil-Objekt (Foto, Name, Adressen, Links). AL-ID und Konto bleiben. Eine reine Datenschutz-Aktion.
 

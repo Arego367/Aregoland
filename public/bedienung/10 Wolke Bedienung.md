@@ -78,7 +78,7 @@ Standardmäßig ist das aus. Beim ersten Anschalten wird ein Anfangs-Stempel ges
 
 ## Backup deiner Aregoland-Daten — liegt in Mein Konto
 
-Das Backup deiner Aregoland-Daten (Chats, Profile, Kontakte, Einstellungen) machst du **nicht** bei deinen Dateien, sondern in der Wolke unter **„Geräte & Sicherung"**. Dort: Backup erstellen, Backup importieren (`.aregoland`-Datei), Wiederherstellung über den EUDI-Hash und der DSGVO-Daten-Export (Artikel 20).
+Die Sicherung deiner Aregoland-Daten (Chats, Profile, Kontakte, Einstellungen) sitzt **nicht** bei deinen Dateien, sondern in der Wolke unter **„Geräte & Sicherung"**. Du musst dort nichts anlegen: deine Geräte gleichen sich von selbst ab, und du sagst nur, ob zusätzlich ein eigenes Gerät oder eine Cloud dauerhaft alles halten soll. Unter **Umfang** stellst du ein, was gesichert wird — eine Zeile pro Kachel, Fotos und Sprachnachrichten getrennt schaltbar. Details und der wichtige Hinweis, warum ein zweites Gerät dein Rettungsanker ist: `Bedienung/2 Mein Konto Bedienung.md`.
 
 Das **Foto-Backup** vom Handy (siehe oben) ist eine andere Sache — das schaltest du in den Wolke-Einstellungen separat ein und es sichert nur Fotos und Videos.
 

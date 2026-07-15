@@ -29,7 +29,9 @@ Es gibt **keinen** Weg, das Alters-Gate zu überspringen. Solange du nichts best
 
 ### Konto wiederherstellen / weiteres Gerät
 
-Das passiert **nicht** im Willkommen-Screen, sondern über die Wolke → „Geräte & Sicherung" (Geräte & Profile bleiben unter „Mein Konto"). Ein bestehendes Konto auf ein neues Gerät holst du über die EU-Wallet (EUDI-Hash) oder eine `.aregoland`-Backup-Datei. Details: `Bedienung/2 Mein Konto.md`.
+Das passiert **genau hier** im Willkommen-Screen: das neue Gerät zeigt beim Einrichten einen QR-Code, und du **scannst ihn mit einem Gerät, das schon läuft** (dort: Wolke → „Geräte & Sicherung", bzw. Einstellungen → „Geräte"). Danach holt sich das neue Gerät alles von selbst.
+
+Ein **zweites Gerät ist dein einziger Rettungsweg** — der Schlüssel zu deinen Daten liegt nur auf deinen Geräten. Die EU-Wallet (EUDI-Hash) findet dein Konto zwar wieder, öffnet die alten Inhalte aber nicht. Details: `Bedienung/2 Mein Konto Bedienung.md`.
 
 ### Wichtig zu wissen (Start)
 
@@ -57,7 +59,7 @@ Auf dem Gerät des Kindes wählst du „Dieses Gerät gehört einem Kind", tipps
 Unter „Mein Konto → Einstellungen → Sprache". Siehe `Bedienung/2 Mein Konto.md`.
 
 **Wie hole ich mein altes Konto auf ein neues Gerät?**
-Über die Wolke → „Geräte & Sicherung" — mit der EU-Wallet (EUDI-Hash) oder einer `.aregoland`-Backup-Datei. Im Willkommen-Screen gibt es dafür keinen Knopf.
+Das neue Gerät starten — es zeigt beim Einrichten einen QR-Code. Den scannst du mit einem Gerät, auf dem Aregoland schon läuft. Fertig, der Rest kommt von allein. **Hast du kein zweites Gerät mehr, kommst du an die alten Daten nicht zurück** — der Schlüssel lag nur auf dem verlorenen Gerät, und niemand sonst hat ihn, auch Aregoland nicht.
 
 **Bin ich ein Eltern- oder ein Kind-Konto?**
 Beim Start bekommt jeder zunächst ein normales Konto. Ein **Kind-Konto** entsteht dadurch, dass das Gerät über „Dieses Gerät gehört einem Kind" mit einem Verwalter verbunden wird. Ein normales Konto kann später Verwalter eines oder mehrerer Kinder werden.
