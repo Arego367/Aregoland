@@ -94,20 +94,20 @@ jq --argjson vc "${NEW_CODE}" '.bundle.android.versionCode = $vc' "${ANDROID_CON
 #     der Desktop-Build den `version`-Wert aus tauri.conf.json. Bleiben die
 #     stehen, zeigt das Web-Bundle ewig eine alte Nummer, während die
 #     Android-Hülle die Tag-Version trägt — alle teilen sich dieselbe Nummer.
+#     pnpm-lock.yaml trägt keine Projekt-Version und braucht deshalb keinen Bump.
 node -e '
   const fs = require("fs");
   const v = process.argv[1];
-  const files = ["package.json", "package-lock.json", "desktop/src-tauri/tauri.conf.json"];
+  const files = ["package.json", "desktop/src-tauri/tauri.conf.json"];
   for (const f of files) {
     const j = JSON.parse(fs.readFileSync(f, "utf8"));
     j.version = v;
-    if (j.packages && j.packages[""]) j.packages[""].version = v;
     fs.writeFileSync(f, JSON.stringify(j, null, 2) + "\n");
   }
 ' "${NEW_VERSION}"
 log "Sichtbare Version (package.json + tauri.conf.json): → ${NEW_VERSION}"
 
-git add "${ANDROID_CONF}" package.json package-lock.json "${TAURI_DIR}/tauri.conf.json"
+git add "${ANDROID_CONF}" package.json "${TAURI_DIR}/tauri.conf.json"
 git commit -m "chore(android): Release ${NEW_TAG} (versionCode ${NEW_CODE}, Web-Version ${NEW_VERSION})"
 log "Bump-Commit erstellt — push nach origin/${BRANCH} …"
 git push origin "${BRANCH}"
