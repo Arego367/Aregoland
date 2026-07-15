@@ -18,6 +18,7 @@ import { createSharePayload, encodePayload, decodePayload, registerShortCode, re
 import { sendSymPairing, learnPairedSignalBundle } from "@/app/lib/contact-pairing";
 import { setContactStatus } from "@/app/lib/chats";
 import { saveContact, isNonceUsed, markNonceUsed, type StoredContact } from "@/app/auth/contacts";
+import { ensureContactChat } from '@/app/lib/contact-link';
 import { loadFsk, saveFsk, type FskStatus } from "@/app/auth/fsk";
 import { isChildLocked, isAccountUnverified } from "@/app/lib/child-lock";
 import { isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
@@ -428,6 +429,10 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
       ...(p.accountKeyJwk ? { accountKeyJwk: p.accountKeyJwk } : {}),
     };
     saveContact(contact);
+    // Chat + Pair-Room anlegen — sonst ist der SCANNER unerreichbar: die Start-
+    // Verbindungen speisen sich nur aus der Chat-Liste, nie aus den Kontakten (der
+    // Kurzcode-Pfad in AddContactScreen hat dieselbe Stelle).
+    if (identity) ensureContactChat(identity.deviceId, contact);
     // 599d: gleiche Parität wie der frühere Kontakt-Scanner in AddContactScreen
     // (der jetzt hierher zusammengelegt ist): sofort als gegenseitig markieren,
     // die geprüfte Signal-Linie aus dem gescannten Code lernen (454k) und den

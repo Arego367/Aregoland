@@ -11,6 +11,7 @@ import CollapsibleSection from './CollapsibleSection';
 import SectionTile from './SectionTile';
 import { UserIdentity, buildDirectorySearchUrl } from '@/app/auth/identity';
 import { StoredContact, saveContact, isNonceUsed, markNonceUsed, loadContacts, isBlocked } from '@/app/auth/contacts';
+import { ensureContactChat } from '@/app/lib/contact-link';
 import { isChildLocked, isAccountUnverified, isInPersonContactOnly } from '@/app/lib/child-lock';
 import { isKeySelfCertifying } from '@/app/lib/learned-identity-keys';
 import { sendSymPairing, sendContactRequest, learnPairedSignalBundle } from '@/app/lib/contact-pairing';
@@ -423,6 +424,12 @@ function AddView({ identity, onContactAdded, onScanQRCode }: { identity: UserIde
     };
     saveContact(contact);
     setContactStatus(payload.deviceId, "mutual");
+    // Chat + Pair-Room anlegen — sonst ist der EINLÖSER unerreichbar: die Start-
+    // Verbindungen speisen sich nur aus der Chat-Liste, nie aus den Kontakten. Ohne
+    // Chat betritt er den Room nie, und alles, was die Gegenseite ihm schickt
+    // (Gruppen-Einladung, Momente …), verpufft in einem leeren Room. Die Gegenseite
+    // macht das längst (use-inbox-listener) — das ist die fehlende Hälfte.
+    if (identity) ensureContactChat(identity.deviceId, contact);
     // 454k: die geprüfte Signal-Linie sofort aus dem gescannten/eingelösten Code
     // lernen (Bundle gegen die Arego-ID geprüft) — der erste Chat/Anruf läuft dann
     // über Signal, nie über den schwachen ECDH-Pfad. Rein lokal; Fehler/Abwesenheit

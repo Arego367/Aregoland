@@ -10,6 +10,7 @@ import { showAppToast } from "@/app/lib/app-toast";
 import IncomingCallBanner, { type IncomingCallInfo } from "@/app/components/IncomingCallBanner";
 import ProfileScreen from "@/app/components/ProfileScreen";
 import QRCodeScreen from "@/app/components/QRCodeScreen";
+import { backfillContactChats, CONTACT_LINKED_EVENT } from "@/app/lib/contact-link";
 import SettingsScreen from "@/app/components/SettingsScreen";
 import HelpScreen from "@/app/components/HelpScreen";
 import DashboardScreen from "@/app/components/DashboardScreen";
@@ -415,8 +416,13 @@ export default function App() {
       // .finally()-Aufruf Rooms der alten Identität und armierte Timer, die
       // kein Cleanup mehr sieht.
       if (connectsCancelled) return;
-      const chats = loadPersistedChats();
       const me = identity ?? loadIdentity();
+      // Alt-Bestand heilen: wer einen Kurzcode/QR eingelöst hat, BEVOR der
+      // Einlöser-Pfad den Chat anlegte, hat einen Kontakt ohne Chat — und wäre
+      // ohne dieses Nachziehen für immer unerreichbar (die Start-Verbindungen
+      // unten lesen NUR die Chats). Idempotent, ohne Alt-Bestand ein No-Op.
+      if (me) backfillContactChats(me.deviceId);
+      const chats = loadPersistedChats();
       const roomIds: string[] = [];
       for (const chat of chats) {
         if (chat.roomId.includes(':')) {
@@ -435,6 +441,15 @@ export default function App() {
         connectTimers.push(window.setTimeout(() => manager.connect(roomId), Math.min(i * 150, 2_500)));
       });
     };
+
+    // Frisch verknüpfter Kontakt (Kurzcode/QR eingelöst): sofort den Pair-Room
+    // betreten. Ohne das wartet die Gegenseite in einem leeren Room — sie
+    // offeriert erst, wenn wir joinen (der Handshake hängt an `peer_joined`).
+    const onContactLinked = (e: Event) => {
+      const roomId = (e as CustomEvent<{ roomId?: string }>).detail?.roomId;
+      if (roomId) manager.ensureFreshConnection(roomId);
+    };
+    window.addEventListener(CONTACT_LINKED_EVENT, onContactLinked);
 
     // Signal Key-Manager initialisieren (ARE-342; 379e: kein Server-Vorrat, das
     // signierte Live-Bundle geht im id-Handshake direkt P2P raus).
@@ -486,6 +501,7 @@ export default function App() {
     return () => {
       connectsCancelled = true;
       connectTimers.forEach(clearTimeout);
+      window.removeEventListener(CONTACT_LINKED_EVENT, onContactLinked);
     };
   }, [identity?.deviceId, manager]);
 

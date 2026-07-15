@@ -32,7 +32,8 @@
     "test:formatted-text": "tsx tests/formatted-text.smoke.mjs",
     "test:chat-media-migration": "tsx tests/chat-media-migration.smoke.mjs",
     "test:birthday": "TZ=Europe/Berlin tsx tests/birthday.smoke.mjs",
-    "test:group-budget": "tsx tests/group-budget.smoke.mjs"
+    "test:group-budget": "tsx tests/group-budget.smoke.mjs",
+    "test:contact-link": "tsx tests/contact-link.smoke.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

@@ -318,6 +318,10 @@ export function useCalendarSyncOutbox(opts: {
       for (const peerId of detail.recipientDeviceIds) {
         if (peerId === myDeviceId) continue;
         const roomId = deriveRoomId(myDeviceId, peerId);
+        // Room betreten wie bei JEDEM anderen Gruppen-Inhalt (Pinnwand/Bring/Poll/
+        // Kosten/Budget) — der Momente-Versand war als einziger ohne. Steht die
+        // Leitung noch nicht, ginge der Versand sonst unnötig erst in die Pending.
+        manager.connect(roomId);
         const sent = await manager.sendMoment(roomId, detail.moment);
         if (!sent) {
           addMomentPending(roomId, { kind: 'post', momentId: detail.moment.id, moment: detail.moment });
