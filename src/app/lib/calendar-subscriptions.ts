@@ -369,8 +369,8 @@ export async function approveCalendarSubscriptionForChild(args: {
   spaceId: string;
   spaceName: string;
   /**
-   * 368c: Identitäts-Public-Key des Kindes (PWCv1-Anker, aus
-   * `linked_children[].public_key_jwk`). Damit wird der Raum-Name Ende-zu-Ende
+   * 368c: Identitäts-Public-Key des Kindes (PWCv1-Anker, über
+   * `getChildPublicKey`). Damit wird der Raum-Name Ende-zu-Ende
    * fürs Kind verschlüsselt, sodass der Server ihn nicht im Klartext sieht.
    * Fehlt er, wird der Name weggelassen (das Kind fällt auf die Raum-ID zurück)
    * — niemals als Klartext gesendet.

@@ -352,8 +352,8 @@ export async function approveContactForChild(args: {
   contactDisplayName: string;
   contactPublicKeyJwk?: JsonWebKey | null;
   /**
-   * 368c: Identitäts-Public-Key des Kindes (PWCv1-Anker, aus
-   * `linked_children[].public_key_jwk`). Damit wird der Kontakt-Anzeigename
+   * 368c: Identitäts-Public-Key des Kindes (PWCv1-Anker, über
+   * `getChildPublicKey`). Damit wird der Kontakt-Anzeigename
    * Ende-zu-Ende fürs Kind verschlüsselt, sodass der Server ihn nicht im
    * Klartext zu sehen bekommt. Fehlt er, wird der Name weggelassen (das Kind
    * fällt auf die Kontakt-ID zurück) — niemals als Klartext gesendet.

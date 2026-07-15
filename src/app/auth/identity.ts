@@ -297,13 +297,6 @@ export interface LinkedChild {
   nickname?: string;
   displayName?: string;
   /**
-   * ECDH-fähiger P-256-Identitäts-Public-Key des Kindes (verankert in
-   * `identity_key_anchors`, Aufgabe 283). Vom Server über `/whoami` geliefert,
-   * damit der Verwalter die Einstellungs-Payload Ende-zu-Ende für das Kind
-   * verschlüsseln kann (Aufgabe 154f). Fehlt bei Konten ohne Schlüssel-Anker.
-   */
-  public_key_jwk?: JsonWebKey;
-  /**
    * Gruppen-Schlüssel mehrerer Geräte DESSELBEN Kind-Menschen (Aufgabe 503c). Alle
    * Geräte eines Kindes (gleicher Account-Anker) tragen denselben `group_id` — die
    * `child_id` des primären Geräts. Der Verwalter zeigt sie als EINE Kind-Karte mit

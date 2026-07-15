@@ -57,12 +57,6 @@ export interface CachedLinkedChild {
    */
   alId?: string | null;
   /**
-   * 368c: Verankerter P-256-Identitäts-Public-Key des Kindes (Anker 283). Quelle
-   * für die Ende-zu-Ende-Verschlüsselung von Verwalter-Freigaben (Kontakt-/Raum-
-   * Name) auch offline, ohne separaten /whoami-Aufruf.
-   */
-  publicKeyJwk?: JsonWebKey | null;
-  /**
    * 437i: FSK-Stufe des Kindes (vom Server beim auth_ok mitgeliefert). Steuert
    * auf der Verwalter-Seite, ob „Beim Kind einfügen" angeboten wird: nur für
    * Kinder unter FSK 12 (gelockt). Ab FSK 12 bestimmt das Kind selbst — dort
@@ -80,7 +74,6 @@ interface RawLinkedChild {
   nickname?: string;
   displayName?: string;
   al_id?: string | null;
-  public_key_jwk?: JsonWebKey | null;
   fsk_stufe?: number;
 }
 
@@ -220,9 +213,11 @@ export function saveLinkedChildrenFromServer(rawList: unknown): void {
   }
   const profiles = loadChildProfiles();
   // 448bd: bisher gecachte Kinder, um einen zuvor bekannten echten Namen / eine
-  // bekannte AL-ID / einen gelernten Schlüssel NICHT zurückzustufen, wenn der
-  // Server sie (A3-Privacy) nicht mehr liefert und der lokale Profil-Cache gerade
-  // leer ist (z.B. nach Konto-Reset oder auf einem Zweitgerät).
+  // bekannte AL-ID NICHT zurückzustufen, wenn der Server sie (A3-Privacy) nicht
+  // mehr liefert und der lokale Profil-Cache gerade leer ist (z.B. nach
+  // Konto-Reset oder auf einem Zweitgerät). Der Kind-Schlüssel gehört bewusst
+  // NICHT mehr dazu — er kommt nur noch aus fingerabdruck-geprüften Quellen
+  // (siehe getChildPublicKey).
   const previous = loadLinkedChildren();
   const cleaned: CachedLinkedChild[] = [];
   for (const raw of rawList as RawLinkedChild[]) {
@@ -244,7 +239,6 @@ export function saveLinkedChildrenFromServer(rawList: unknown): void {
       lastName: raw.lastName ?? profiles[childId]?.lastName ?? prev?.lastName,
       nickname: raw.nickname ?? profiles[childId]?.nickname ?? prev?.nickname,
       alId: raw.al_id ?? prev?.alId ?? null,
-      publicKeyJwk: raw.public_key_jwk ?? prev?.publicKeyJwk ?? null,
       fsk_stufe: typeof raw.fsk_stufe === 'number' ? raw.fsk_stufe : prev?.fsk_stufe,
     });
   }
@@ -303,17 +297,23 @@ export function getChildDisplayName(childId: string): string {
  * des Kindes live, sobald beide gleichzeitig online sind: der Verwalter beobachtet
  * das Kind (Familien-Kontakt), der Schlüssel reist im Anwesenheits-Signal mit und
  * landet im learned-identity-keys-Speicher. Reihenfolge der Quellen:
- *   1) alter linked_children-Cache (Bestand, falls ein Server ihn noch lieferte),
- *   2) Kontakt-Eintrag des Kindes (beim Verknüpfen per contact_reverse mit echtem
+ *   1) Kontakt-Eintrag des Kindes (beim Verknüpfen per contact_reverse mit echtem
  *      Schlüssel angelegt — der Normalfall direkt nach dem Verknüpfen),
- *   3) live gelernter Schlüssel aus dem Anwesenheits-Signal (374, Reinstall/Sync).
+ *   2) live gelernter Schlüssel aus dem Anwesenheits-Signal (374, Reinstall/Sync).
+ * Beide Quellen sind beim Anlegen fingerabdruck-geprüft (`isKeySelfCertifying`:
+ * Arego-ID == Fingerabdruck des Schlüssels, Muster 454r/454af) — von hier kommt
+ * also nie ein Schlüssel zurück, den der Server bestimmt hat. Der frühere
+ * `linked_children`-Cache-Zweig ist RAUS: dort landete der Schlüssel ungeprüft aus
+ * der Server-Antwort und stand VOR den geprüften Quellen. Ein bösartiger Server
+ * hätte darüber seinen eigenen Schlüssel unterschieben und die E2E-verschlüsselten
+ * Verwalter-Freigaben (368c, Kontakt-/Raum-Name) mitlesen können. Der Server
+ * liefert das Feld seit 374 ohnehin nicht mehr; ein Alt-Bestand im Cache wird beim
+ * nächsten auth_ok verworfen.
  * `null`, wenn das Kind noch nie gemeinsam online war — dann wartet die Eltern→
  * Kind-Verschlüsselung, bis das Kind einmal erreichbar ist (konsistent mit der
  * P2P-Grundregel „irgendwann beide online").
  */
 export function getChildPublicKey(childId: string): JsonWebKey | null {
-  const c = loadLinkedChildren().find((x) => x.childId === childId);
-  if (c?.publicKeyJwk) return c.publicKeyJwk;
   const contact = loadContacts().find((x) => x.deviceId === childId);
   if (contact?.publicKeyJwk) return contact.publicKeyJwk;
   return getLearnedIdentityKey(childId);

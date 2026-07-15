@@ -361,12 +361,11 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
         contactDeviceId: req.fromDeviceId,
         contactDisplayName: req.fromDisplayName,
         contactPublicKeyJwk: req.fromPublicKeyJwk,
-        // 374: Der linked_children-Cache trägt den Kind-Schlüssel nur noch als
-        // Bestand — der Server liefert ihn nicht mehr. Ohne den Rückfall auf
-        // getChildPublicKey (Kontakt-Eintrag, live gelernter Anwesenheits-Key)
-        // bliebe der Name unverschlüsselt und damit ganz weg.
-        childPublicKeyJwk: linkedChildren.find((c) => c.child_id === req.childId)?.public_key_jwk
-          ?? getChildPublicKey(req.childId),
+        // 374: Der Server liefert keinen Kind-Schlüssel mehr — er kommt aus den
+        // fingerabdruck-geprüften Quellen (Kontakt-Eintrag, live gelernter
+        // Anwesenheits-Schlüssel). Ohne ihn bleibt der Name unverschlüsselt und
+        // damit ganz weg; das Kind zeigt die Kontakt-ID (368c).
+        childPublicKeyJwk: getChildPublicKey(req.childId),
       });
     } catch { /* Server-Sync läuft asynchron, Inbox-Status ist bereits lokal aktuell. */ }
   };
@@ -386,10 +385,9 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
         childId: req.childId,
         spaceId: req.spaceId,
         spaceName: req.spaceName,
-        // 374: wie beim Kontakt-Annehmen — ohne den Rückfall auf getChildPublicKey
-        // bliebe der Raum-Name unverschlüsselt und käme beim Kind nie an.
-        childPublicKeyJwk: linkedChildren.find((c) => c.child_id === req.childId)?.public_key_jwk
-          ?? getChildPublicKey(req.childId),
+        // 374: wie beim Kontakt-Annehmen — ohne Kind-Schlüssel bliebe der
+        // Raum-Name unverschlüsselt und käme beim Kind nie an.
+        childPublicKeyJwk: getChildPublicKey(req.childId),
       });
     } catch { /* Server-Sync läuft asynchron; Inbox-Status ist bereits lokal aktuell. */ }
   };
@@ -690,7 +688,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
               contactDeviceId: c.deviceId,
               contactDisplayName: contactName(c),
               contactPublicKeyJwk: c.publicKeyJwk,
-              childPublicKeyJwk: d.public_key_jwk ?? getChildPublicKey(d.child_id),
+              childPublicKeyJwk: getChildPublicKey(d.child_id),
             });
             anyOk = true;
           } catch (err) { lastErr = err; }
@@ -729,9 +727,9 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
 
     // Aufgabe 154f: `payload` kommt als Klartext rein und wird hier echt
     // Ende-zu-Ende für das Kind verschlüsselt (PWCv1 gegen seinen Identitäts-
-    // Schlüssel aus `linked_children[].public_key_jwk`, Anker 283). Der Server
-    // sieht nur noch den Ciphertext. Fehlt der Schlüssel des Kindes (Konto ohne
-    // Anker), wird NICHT im Klartext gesendet — der Versand bricht ab.
+    // Schlüssel über `getChildPublicKey`, Anker 283). Der Server sieht nur noch
+    // den Ciphertext. Fehlt der Schlüssel des Kindes (nie gleichzeitig online),
+    // wird NICHT im Klartext gesendet — der Versand bricht ab.
     const handleVerwalterSettingUpdate = async (kategorie: string, aktion: string, payload?: string) => {
       if (!identity) return;
       setChildSettingSaving(true);
@@ -744,11 +742,11 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
           let payloadEncrypted = '';
           if (payload) {
             // 417e: Der Server liefert seit 374 keinen Kind-Schlüssel mehr in
-            // linked_children (d.public_key_jwk ist daher meist leer). Auf den
-            // live gelernten bzw. beim Verknüpfen als Kontakt abgelegten Schlüssel
-            // zurückfallen (getChildPublicKey). Ohne Schlüssel dieses Geräts kein
+            // linked_children — er kommt aus dem live gelernten bzw. beim
+            // Verknüpfen als Kontakt abgelegten Schlüssel (getChildPublicKey,
+            // beide fingerabdruck-geprüft). Ohne Schlüssel dieses Geräts kein
             // E2E — das Gerät überspringen (kein Klartext-Versand).
-            const childKey = d.public_key_jwk ?? getChildPublicKey(d.child_id);
+            const childKey = getChildPublicKey(d.child_id);
             if (!childKey) continue;
             anyKey = true;
             payloadEncrypted = await encryptGuardianSettingPayload(d.child_id, childKey, payload);
@@ -810,9 +808,9 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
     ) => {
       // Aufgabe 154f: ohne Kind-Schlüssel kann nicht E2E verschlüsselt werden —
       // fail-closed (kein optimistisches Übernehmen, keine Erfolgsmeldung).
-      // 417e: gelernten/Kontakt-Schlüssel mitzählen (Server liefert seit 374 keinen).
+      // 417e: gelernter/Kontakt-Schlüssel zählt (Server liefert seit 374 keinen).
       // 503d: mindestens EIN Gerät des Kindes muss einen Schlüssel haben.
-      if (!groupDevices.some(d => d.public_key_jwk ?? getChildPublicKey(d.child_id))) {
+      if (!groupDevices.some(d => getChildPublicKey(d.child_id))) {
         showAppToast({ text: 'Konnte Einstellung nicht sicher senden — Schlüssel des Kindes fehlt.', type: 'danger', durationMs: 4000 });
         return;
       }
@@ -841,7 +839,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
       // auf den live gelernten/Kontakt-Schlüssel zurückfallen, sonst meldet das
       // FSK-Setzen „Schlüssel des Kindes fehlt", obwohl der Schlüssel da ist.
       // 503d: mindestens EIN Gerät des Kindes muss einen Schlüssel haben.
-      const hasAnyKey = groupDevices.some(d => d.public_key_jwk ?? getChildPublicKey(d.child_id));
+      const hasAnyKey = groupDevices.some(d => getChildPublicKey(d.child_id));
       if (!hasAnyKey) {
         showAppToast({ text: 'Konnte FSK nicht sicher senden — Schlüssel des Kindes fehlt.', type: 'danger', durationMs: 4000 });
         return;
@@ -854,7 +852,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
         // Schlüssel verschlüsselt werden.
         let anyOk = false;
         for (const d of groupDevices) {
-          const childKey = d.public_key_jwk ?? getChildPublicKey(d.child_id);
+          const childKey = getChildPublicKey(d.child_id);
           if (!childKey) continue;
           const ts = new Date().toISOString();
           // 694: Der FSK-Auftrag trägt seinen Setz-Zeitstempel im E2E-Payload mit
@@ -994,7 +992,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
       void (async () => {
         const profileJson = JSON.stringify(profile);
         const encrypted: Record<string, string> = {};
-        const childKey = activeChild.public_key_jwk ?? getChildPublicKey(activeChild.child_id);
+        const childKey = getChildPublicKey(activeChild.child_id);
         if (childKey) {
           try {
             encrypted[activeChild.child_id] = await encryptGuardianSettingPayload(

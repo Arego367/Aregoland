@@ -221,7 +221,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
         contactDeviceId: contact.id,
         contactDisplayName: stored.displayName || sharedName,
         contactPublicKeyJwk: stored.publicKeyJwk,
-        childPublicKeyJwk: child.publicKeyJwk ?? getChildPublicKey(child.childId),
+        childPublicKeyJwk: getChildPublicKey(child.childId),
       });
       setInsertDoneChild(child.displayName || child.childId);
     } catch {

@@ -10,8 +10,9 @@
  *
  * Jetzt echt Ende-zu-Ende: Der Verwalter verschlüsselt mit dem ECDH-fähigen
  * P-256-Identitäts-Public-Key des Kindes (verankert in `identity_key_anchors`,
- * Aufgabe 283; vom Server über `/whoami` → `linked_children[].public_key_jwk`
- * an den Verwalter geliefert). Schema ist PWCv1 aus `cross-owner-crypto.ts`
+ * Aufgabe 283). Der Server liefert diesen Schlüssel seit 374 NICHT mehr — der
+ * Verwalter bezieht ihn über `getChildPublicKey` (`guardian-children.ts`) aus
+ * fingerabdruck-geprüften Quellen. Schema ist PWCv1 aus `cross-owner-crypto.ts`
  * (Aufgabe 1226b): ephemerales ECDH → HKDF → AES-GCM-256, empfänger-gebunden.
  * Der Server speichert/leitet nur noch den Ciphertext (Base64), das Kind
  * entschlüsselt lokal mit seinem eigenen Private-Key — kein Verwalter-Key nötig.
