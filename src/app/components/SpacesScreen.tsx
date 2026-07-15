@@ -6675,31 +6675,35 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       </div>
                       {/* Space Call Buttons */}
                       {callsAllowed && spaceCallState === "idle" && (
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button
+                        <div className="flex items-center gap-1.5 shrink-0" data-testid="space-call-actions">
+                          <Button
+                            variant="ghost"
+                            size="icon"
                             onClick={() => handleJoinSpaceCall("audio")}
-                            className="p-2 text-fg-muted hover:text-accent rounded-full hover:bg-accent-soft transition-all"
-                            title={t("spaceCall.startCall")}
+                            aria-label={t("spaceCall.startAudioCall")}
                           >
                             <Phone size={18} aria-hidden="true" />
-                          </button>
-                          <button
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
                             onClick={() => handleJoinSpaceCall("video")}
-                            className="p-2 text-fg-muted hover:text-accent rounded-full hover:bg-accent-soft transition-all"
-                            title={t("spaceCall.startCall")}
+                            aria-label={t("spaceCall.startVideoCall")}
                           >
                             <Video size={18} aria-hidden="true" />
-                          </button>
+                          </Button>
                         </div>
                       )}
                       {spaceCallState === "active" && (
-                        <button
+                        <Button
+                          size="sm"
                           onClick={handleLeaveSpaceCall}
-                          className="flex items-center gap-1.5 px-3 py-1.5 bg-accent text-accent-fg text-xs font-medium rounded-full animate-pulse"
+                          aria-label={t("spaceCall.leaveCallAria", { count: spaceCallParticipants.length + 1 })}
+                          className="rounded-full text-xs animate-pulse motion-reduce:animate-none"
                         >
                           <Phone size={14} aria-hidden="true" />
                           <span>{t("spaceCall.activeParticipants", { count: spaceCallParticipants.length + 1 })}</span>
-                        </button>
+                        </Button>
                       )}
                       <button
                         onClick={() => setShowChannelRoles(v => !v)}

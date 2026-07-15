@@ -4990,6 +4990,9 @@
   "spaceCall": {
     "joinCall": "Anruf beitreten",
     "startCall": "Anruf starten",
+    "startAudioCall": "Sprachanruf starten",
+    "startVideoCall": "Videoanruf starten",
+    "leaveCallAria": "Anruf verlassen – {{count}} aktiv",
     "joining": "Tritt bei...",
     "leaving": "Verlasse Anruf...",
     "reconnecting": "Verbindung wird wiederhergestellt …",

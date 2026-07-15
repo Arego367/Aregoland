@@ -5583,6 +5583,9 @@
   "spaceCall": {
     "joinCall": "Join call",
     "startCall": "Start call",
+    "startAudioCall": "Start voice call",
+    "startVideoCall": "Start video call",
+    "leaveCallAria": "Leave call – {{count}} active",
     "joining": "Joining...",
     "leaving": "Leaving call...",
     "reconnecting": "Reconnecting …",

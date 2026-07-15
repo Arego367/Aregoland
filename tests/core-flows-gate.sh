@@ -195,6 +195,24 @@ PLAYWRIGHT_TESTS=(
   # Frist waere unter Gate-Last falsch rot. Der Ausblend-Weg hat einen eigenen
   # Test, dessen Zusicherungen last-fest in die sichere Richtung warten.
   tests/call-overlay-ui.spec.ts
+  # HAUS — Anruf-Knoepfe im Kanal-Kopf (SpacesScreen), EAA. Dieselbe Luecke wie
+  # bei call-overlay-ui, nur eine Ebene hoeher: die Knoepfe, die den Haus-Anruf
+  # STARTEN, hatte kein Test je angefasst. Sie sassen auf 34 px statt 44, trugen
+  # nur `title` (fuer beide Knoepfe denselben Text, also fuer einen Screenreader
+  # nicht unterscheidbar) und keinen eigenen Fokus-Ring.
+  #
+  # Gegenprobe vor dem Eintragen (jeder Punkt einzeln gebrochen, Rest heil,
+  # jedes Mal rot): `size="icon"` → `p-2 w-auto h-auto` → „Touch-Ziele unter
+  # 44 px — 34x44"; `aria-label` entfernt → „Knoepfe ohne zugaenglichen Namen";
+  # `focus-visible:ring-0` → „Knoepfe ohne sichtbaren Fokus-Ring";
+  # `tabIndex={-1}` am Video-Knopf → „nicht alle Anruf-Knoepfe per Tab
+  # erreicht". Zurueckgebaut jedes Mal wieder gruen.
+  #
+  # Der Fokus-Ring wird auf PIXELN geprueft (Ruhebild gegen Bild im Fokus), nicht
+  # am berechneten Stil: `ring-0` malt einen box-shadow mit Breite 0, den ein
+  # Stil-Vergleich als „hat Ring" durchwinkt. Wer die Spec anfasst: das muss so
+  # bleiben, sonst prueft der Fokus-Teil nichts.
+  tests/space-call-buttons.spec.ts
   tests/signal-call-convergence.spec.ts
   # ANRUF — Beschaffung der TURN-Zugangsdaten im Aufbau (Zeitlimit, Fehler-
   # Gedaechtnis, Vorabruf). Ohne Zeitlimit wartete der Aufbau unbegrenzt aufs
