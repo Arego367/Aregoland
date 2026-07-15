@@ -164,6 +164,13 @@ const pcStore = mapStore({
   aregoland_calendar_events: '[{"id":"e1"}]',
   aregoland_msg_room1: '["hi"]',
   aregoland_language: '"de"',
+  // Wolke: der Index (Namen/Ordner/Zuordnung). Ohne ihn sind die Bytes beim
+  // Anbieter unbrauchbar — niemand wüsste mehr, welcher Blob welche Datei ist.
+  aregoland_cloud_index_folders: '[{"id":"f1","name":"Urlaub"}]',
+  aregoland_cloud_index_files: '[{"id":"file1","storage_key":"abc"}]',
+  aregoland_cloud_index_providers: '[{"id":"p1","kind":"custom-s3"}]',
+  // Laufzeit-Buchführung, wer was vorhält — darf NICHT mitreisen.
+  aregoland_cloud_index_replicas: '[{"device_id":"PC-device-123456","status":"cached"}]',
   aregoland_pocket_money_config: '{"kid1":{"amountCents":500}}',
   aregoland_pocket_money_ledger: '[{"id":"pm-kid1-2026-06-01"}]',
   aregoland_pocket_money_requests: '[{"id":"rq1"}]',
@@ -194,6 +201,16 @@ expect('neues Gerät hat Kontakte zurück', freshStore.getItem('aregoland_contac
 expect('neues Gerät hat Profil zurück', freshStore.getItem('aregoland_profile'), '{"name":"Aras"}');
 expect('neues Gerät hat Chat-Nachricht zurück', freshStore.getItem('aregoland_msg_room1'), '["hi"]');
 expect('neues Gerät hat Konto-Anker (AL-ID) zurück', freshStore.getItem('aregoland_al_id'), 'al-xyz');
+
+// Wolke: der Index kommt zurück (sonst liegen die Bytes beim Anbieter, aber
+// niemand weiß mehr, welcher Blob welche Datei ist). Die Replica-Buchführung
+// bleibt draußen — auf einem neuen Gerät wäre sie schlicht falsch.
+ok('Wolke-Index gesichert', backup.uploaded.includes('cloudFiles'));
+ok('Wolke-Index wiederhergestellt', restore.restored.includes('cloudFiles'));
+expect('neues Gerät kennt seine Ordner wieder', freshStore.getItem('aregoland_cloud_index_folders'), '[{"id":"f1","name":"Urlaub"}]');
+expect('neues Gerät kennt seine Dateien wieder', freshStore.getItem('aregoland_cloud_index_files'), '[{"id":"file1","storage_key":"abc"}]');
+expect('neues Gerät kennt seine Anbieter-Zuordnung wieder', freshStore.getItem('aregoland_cloud_index_providers'), '[{"id":"p1","kind":"custom-s3"}]');
+expect('die Replica-Buchführung reist NICHT mit', freshStore.getItem('aregoland_cloud_index_replicas'), null);
 
 // Taschengeld: Kassenbuch + Einstellung + Anfragen kommen zurück, die Outbox NICHT.
 ok('Taschengeld gesichert', backup.uploaded.includes('pocketMoney'));

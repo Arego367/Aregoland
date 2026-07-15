@@ -195,7 +195,32 @@ const CATEGORY_SOURCES: Record<CloudBackupCategoryId, CategorySource> = {
       'aregoland_child_profiles', 'aregoland_child_settings',
     ],
   },
-  cloudFiles: { keys: [] },
+  // Wolke: der INDEX (Ordnerbaum, Dateinamen, Versionen, Etiketten, Einstellungen,
+  // Anbieter-Zuordnung). Die Datei-BYTES gehören bewusst NICHT hierher — sie
+  // liegen per Konstruktion schon beim Anbieter des Nutzers (der lokale Cache ist
+  // immer nur eine Kopie nach geglücktem Up-/Download, nie der Geburtsort der
+  // Bytes). Sie ein zweites Mal zu sichern verdoppelte den ausgelagerten Bestand
+  // und liefe dem Zweck der Wolke — Platz sparen — direkt zuwider.
+  //
+  // Ohne den Index ist der Bestand beim Anbieter aber WERTLOS: er liegt dort als
+  // verschlüsselte Blobs, deren Namen und Zuordnung nur der Index kennt. Genau
+  // das ist der „PC verbrennt"-Fall — Bytes da, aber niemand weiß mehr, was sie
+  // sind. Der Index überlebte bisher nur über den P2P-Geräte-Abgleich, und der
+  // braucht ein zweites lebendes Gerät.
+  //
+  // `aregoland_cloud_index_replicas` fehlt bewusst: das ist Laufzeit-Buchführung
+  // darüber, WELCHES Gerät welche Datei gerade vorhält (samt Online-Stand). Auf
+  // einem frisch wiederhergestellten Gerät wären die eigenen Einträge schlicht
+  // falsch (es hält noch nichts), und im Voll-Restore existieren die anderen
+  // Geräte oft gar nicht mehr. Dasselbe Muster wie bei der Taschengeld-Outbox:
+  // was den Sende-/Laufzeit-Weg beschreibt, gehört nicht in den Stand.
+  cloudFiles: {
+    keys: [
+      'aregoland_cloud_index_folders', 'aregoland_cloud_index_files',
+      'aregoland_cloud_index_versions', 'aregoland_cloud_index_tags',
+      'aregoland_cloud_index_settings', 'aregoland_cloud_index_providers',
+    ],
+  },
   kreis: { keys: ['aregoland_moments'] },
   // Tagebuch: Einträge (Text/Stimmung/Datum) + eigene tägliche Fragen. Die Fotos
   // und Sprachnotizen liegen in der IndexedDB und kommen über die Binär-Quelle
