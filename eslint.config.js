@@ -20,7 +20,6 @@ export default tseslint.config(
       "tests",
       "**/*.generated.ts",
       "*.mjs",
-      "*.mjs.v1",
       "vite.config.ts",
       "playwright.config.ts",
       "playwright.prod.config.ts",
