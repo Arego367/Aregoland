@@ -44,6 +44,7 @@ const mod = await import('../src/app/lib/cloud-backup-engine.ts');
 const {
   collectCategory, applyCategory, backupObjectKey, parseBackupObjectKey, pickNewestPerContentType,
   runCloudBackup, runCloudRestore,
+  binaryObjectKey, parseBinaryObjectKey, registerBackupBinarySource, __clearBackupBinarySources,
 } = mod;
 
 // ── 1) Pure Helfer ───────────────────────────────────────────────────────────
@@ -125,6 +126,17 @@ function depsFor(cloud, store, ctx, nowRef) {
       if (!cloud.objects.has(storageKey)) throw new Error('not_found');
       return new Blob([new Uint8Array(cloud.objects.get(storageKey).bytes)]);
     },
+    // Präfix-Listing am Anbieter (wie S3 ListObjectsV2) — findet die einzeln
+    // abgelegten großen Elemente einer Kategorie.
+    list: async (prefix) => {
+      const out = [];
+      for (const [storageKey, obj] of cloud.objects) {
+        if (!storageKey.startsWith(prefix)) continue;
+        out.push({ storageKey, lastModified: obj.updatedAt, sizeBytes: obj.bytes.byteLength });
+      }
+      return out;
+    },
+    remove: async (storageKey) => { cloud.objects.delete(storageKey); },
     // 486u: `full` = direkte Cloud-Liste (Vollquelle). Ohne `full` simulieren wir die
     // P2P-Abkürzung, die nur einen UNVOLLSTÄNDIGEN Ausschnitt (online Geräte) kennt.
     discover: async (_ctx, opts) => {
@@ -212,6 +224,306 @@ const freshDeps2 = depsFor(cloud, freshStore2, { deviceId: 'NEW2-device-777', al
 const restore3 = await runCloudRestore(freshDeps2, { respectScope: false, force: true });
 ok('Voll-Abgleich holte das P2P-unsichtbare Offline-Paket aus der Cloud', restore3.restored.includes('profile'));
 expect('Profil kommt aus dem neuesten Cloud-Paket (Vollquelle)', freshStore2.getItem('aregoland_profile'), '{"name":"Aras-NEU"}');
+
+// ── 5) Die GROSSEN Sachen: Binär-Quelle (Fotos/Sprachnotizen/Dateien) ────────
+//
+// Fundament-Test: ein Modul hängt sich mit einer Binär-Quelle an seine Kategorie.
+// Geprüft wird, was der Motor dafür zusichert:
+//   • jedes Element wird ein EIGENES Cloud-Objekt (Stückelung — ein Abbruch
+//     verwirft nur das laufende Element, nie den Rest),
+//   • unveränderte Elemente gehen NICHT erneut hoch (inkrementell),
+//   • lokal gelöscht → auch in der Cloud weg (kein Zombie beim Zurückholen),
+//   • ein leeres Gerät bekommt die Bytes an ihren Platz zurück,
+//   • schon vorhandene Elemente werden beim Zurückholen übersprungen.
+
+/** In-Memory-Binär-Quelle — steht für IndexedDB-Medien eines Moduls. */
+function makeBinarySource(initial = {}) {
+  const items = new Map(Object.entries(initial)); // id → { updatedAt, text }
+  return {
+    items,
+    list: async () => Array.from(items, ([id, v]) => ({ id, updatedAt: v.updatedAt })),
+    read: async (id) => (items.has(id) ? new Blob([items.get(id).text]) : null),
+    has: async (id) => items.has(id),
+    write: async (item, blob) => { items.set(item.id, { updatedAt: item.updatedAt, text: await blob.text() }); },
+  };
+}
+
+const mediaCloud = makeCloud();
+const mediaCtx = { deviceId: 'PC-device-123456', alId: 'al-xyz', signingKey: { keyType: 'jwk' } };
+const mediaStore = mapStore({
+  aregoland_identity: '{"deviceId":"PC-device-123456"}',
+  aregoland_al_id: 'al-xyz',
+  aregoland_diary_entries: '[{"id":"d1","photos":["dm-a"]}]',
+});
+const source = makeBinarySource({
+  'dm-a': { updatedAt: '2026-06-01T10:00:00Z', text: 'FOTO-BYTES-A' },
+  'dm-b': { updatedAt: '2026-06-02T10:00:00Z', text: 'SPRACHNOTIZ-B' },
+});
+__clearBackupBinarySources();
+registerBackupBinarySource('diary', source);
+
+const mediaDeps = depsFor(mediaCloud, mediaStore, mediaCtx, { t: Date.parse('2026-06-17T08:00:00Z') });
+const bBackup = await runCloudBackup(mediaDeps, { respectScope: false });
+ok('Binär-Backup lief ohne Fehler', bBackup.ran && bBackup.failed.length === 0);
+expect('beide Elemente hochgeladen', bBackup.binary.uploaded, 2);
+
+// Stückelung: ein Objekt PRO Element, nicht ein Sammel-Paket.
+const binKeys = [...mediaCloud.objects.keys()].filter((k) => k.endsWith('.bbv1'));
+expect('ein eigenes Cloud-Objekt je Element', binKeys.length, 2);
+ok('Element-Objekte liegen getrennt von den Paketen', binKeys.every((k) => k.startsWith('Aregoland-Dateien/Tagebuch/diary/')));
+ok('Paket-Discovery ignoriert die Element-Objekte', binKeys.every((k) => parseBackupObjectKey(k) === null));
+expect('Element-Pfad ist rückparsebar (inkl. Änderungs-Zeitstempel)',
+  parseBinaryObjectKey(binaryObjectKey('Tagebuch', 'diary', 'dm-a', '2026-06-01T10:00:00Z', 'PC-device-123456')),
+  { itemId: 'dm-a', updatedAt: '2026-06-01T10:00:00.000Z', deviceId: 'PC-device-123456' });
+ok('Element-Pfad mit kaputtem Zeitstempel wirft, statt NaN einzubauen', (() => {
+  try { binaryObjectKey('Tagebuch', 'diary', 'dm-a', 'kein-datum', 'dev'); return false; } catch { return true; }
+})());
+
+// Inkrementell: unverändert → kein erneuter Upload.
+const bBackup2 = await runCloudBackup(mediaDeps, { respectScope: false });
+expect('zweiter Lauf lädt kein Element erneut hoch', bBackup2.binary.uploaded, 0);
+expect('zweiter Lauf erkennt beide als unverändert', bBackup2.binary.unchanged, 2);
+
+// Geändertes Element geht wieder hoch.
+source.items.set('dm-a', { updatedAt: '2026-06-05T10:00:00Z', text: 'FOTO-BYTES-A2' });
+const bBackup3 = await runCloudBackup(mediaDeps, { respectScope: false });
+expect('geändertes Element geht erneut hoch', bBackup3.binary.uploaded, 1);
+
+// ── „PC verbrennt" → leeres Gerät holt die großen Sachen zurück ──────────────
+const freshSource = makeBinarySource();
+__clearBackupBinarySources();
+registerBackupBinarySource('diary', freshSource);
+const freshMediaStore = mapStore();
+const freshMediaDeps = depsFor(mediaCloud, freshMediaStore, { deviceId: 'NEW-device-999', alId: 'al-xyz', signingKey: { keyType: 'jwk' } }, { t: Date.parse('2026-06-18T08:00:00Z') });
+
+const bRestore = await runCloudRestore(freshMediaDeps, { respectScope: false, force: true });
+ok('Binär-Restore lief ohne Fehler', bRestore.failed.length === 0);
+expect('beide Elemente zurückgeholt', bRestore.binary.restored, 2);
+expect('Foto liegt wieder an seinem Platz', freshSource.items.get('dm-a')?.text, 'FOTO-BYTES-A2');
+expect('Sprachnotiz liegt wieder an ihrem Platz', freshSource.items.get('dm-b')?.text, 'SPRACHNOTIZ-B');
+
+// Zweiter Restore ohne force: gleicher Stand → übersprungen, nichts doppelt geladen.
+const bRestore2 = await runCloudRestore(freshMediaDeps, { respectScope: false });
+expect('Elemente auf gleichem Stand werden übersprungen', bRestore2.binary.restored, 0);
+expect('beide als aktuell erkannt', bRestore2.binary.skipped, 2);
+
+// ── Eine Änderung muss ein Gerät erreichen, das das Element SCHON HAT ────────
+//
+// Der gefährliche Denkfehler: nur „hab ich das?" zu fragen statt „hab ich das
+// in DIESER Fassung?". Sonst gewinnt auf jedem Gerät, das die Datei kennt,
+// für immer die alte lokale Kopie und die Bearbeitung kommt nie an.
+// Die Registrier-Stelle ist global (in der App läuft genau ein Gerät je
+// Prozess) — für die Zwei-Geräte-Simulation vor jedem Lauf umschalten.
+const useSource = (s) => { __clearBackupBinarySources(); registerBackupBinarySource('diary', s); };
+
+useSource(source);
+source.items.set('dm-a', { updatedAt: '2026-06-09T10:00:00Z', text: 'FOTO-BYTES-A3' });
+await runCloudBackup(mediaDeps, { respectScope: false });
+useSource(freshSource);
+const bRestore3 = await runCloudRestore(freshMediaDeps, { respectScope: false });
+expect('veraltetes Element wird ersetzt', bRestore3.binary.restored, 1);
+expect('das Gerät hat jetzt die neue Fassung', freshSource.items.get('dm-a')?.text, 'FOTO-BYTES-A3');
+expect('die unveränderte Sprachnotiz bleibt unangetastet', bRestore3.binary.skipped, 1);
+
+// Umgekehrt: die eigene Fassung ist NEUER → sie wird nicht überschrieben.
+freshSource.items.set('dm-a', { updatedAt: '2026-06-30T10:00:00Z', text: 'LOKAL-NEUER' });
+const bRestore4 = await runCloudRestore(freshMediaDeps, { respectScope: false });
+expect('neuere eigene Fassung bleibt stehen', freshSource.items.get('dm-a')?.text, 'LOKAL-NEUER');
+expect('nichts wurde zurückgeholt', bRestore4.binary.restored, 0);
+
+// „Neueste gewinnt" heißt zuletzt GEÄNDERT, nicht zuletzt hochgeladen: ein
+// spät hochgeladenes altes Foto darf ein früher hochgeladenes neues nicht schlagen.
+const lateCloud = makeCloud();
+const lateSource = makeBinarySource();
+__clearBackupBinarySources();
+registerBackupBinarySource('diary', lateSource);
+const lateDeps = depsFor(lateCloud, mapStore(), { deviceId: 'X', alId: 'al-xyz', signingKey: { keyType: 'jwk' } }, { t: 0 });
+// Gerät A: neu geändert (t=20), FRÜH hochgeladen.
+lateCloud.objects.set(binaryObjectKey('Tagebuch', 'diary', 'dm-z', '2026-06-20T00:00:00Z', 'GERAET-A'),
+  { bytes: new TextEncoder().encode('NEUER-INHALT').buffer, updatedAt: '2026-06-21T00:00:00Z' });
+// Gerät B: alt geändert (t=10), SPÄT hochgeladen (war lange offline).
+lateCloud.objects.set(binaryObjectKey('Tagebuch', 'diary', 'dm-z', '2026-06-10T00:00:00Z', 'GERAET-B'),
+  { bytes: new TextEncoder().encode('AELTERER-INHALT').buffer, updatedAt: '2026-06-30T00:00:00Z' });
+await runCloudRestore(lateDeps, { respectScope: false, force: true });
+expect('zuletzt GEÄNDERT gewinnt (nicht zuletzt hochgeladen)', lateSource.items.get('dm-z')?.text, 'NEUER-INHALT');
+expect('der echte Änderungs-Zeitstempel kommt zurück, nicht der Hochlade-Zeitpunkt',
+  lateSource.items.get('dm-z')?.updatedAt, '2026-06-20T00:00:00.000Z');
+
+// force repariert eine lokal kaputte Fassung, obwohl der Stand gleich ist.
+lateSource.items.set('dm-z', { updatedAt: '2026-06-20T00:00:00.000Z', text: 'HALB-GESCHRIEBEN' });
+await runCloudRestore(lateDeps, { respectScope: false, force: true });
+expect('force lädt auch bei gleichem Stand neu (repariert Kaputtes)', lateSource.items.get('dm-z')?.text, 'NEUER-INHALT');
+
+// Zurück zum Tagebuch-Aufbau für die folgenden Fälle.
+__clearBackupBinarySources();
+registerBackupBinarySource('diary', freshSource);
+
+// ── Lokal gelöscht → auch aus der eigenen Cloud raus (kein Zombie) ───────────
+__clearBackupBinarySources();
+registerBackupBinarySource('diary', source);
+source.items.delete('dm-b');
+const bBackup4 = await runCloudBackup(mediaDeps, { respectScope: false });
+expect('gelöschtes Element auch in der Cloud entfernt', bBackup4.binary.removed, 1);
+expect('nur noch ein Element-Objekt in der Cloud',
+  [...mediaCloud.objects.keys()].filter((k) => k.endsWith('.bbv1')).length, 1);
+
+const zombieSource = makeBinarySource();
+__clearBackupBinarySources();
+registerBackupBinarySource('diary', zombieSource);
+const zombieDeps = depsFor(mediaCloud, mapStore(), { deviceId: 'NEW3-device-5', alId: 'al-xyz', signingKey: { keyType: 'jwk' } }, { t: Date.parse('2026-06-19T08:00:00Z') });
+await runCloudRestore(zombieDeps, { respectScope: false, force: true });
+ok('gelöschte Sprachnotiz kommt NICHT als Zombie zurück', !zombieSource.items.has('dm-b'));
+ok('das übrige Foto kommt sehr wohl zurück', zombieSource.items.has('dm-a'));
+
+// ── Härtung: eine lückenhafte Liste darf die Sicherung NICHT wegräumen ───────
+//
+// Der gefährlichste Fall: `list()` liefert (Datenbank halb offen, Modul-Fehler)
+// weniger Elemente als wirklich da sind. Ohne Gegenprobe würde der Motor die
+// „fehlenden" Elemente aus der Cloud löschen — Sicherung weg, obwohl die Fotos
+// lokal noch liegen. Die Gegenprobe `has()` muss das abfangen.
+const liarCloud = makeCloud();
+const liarStore = mapStore({ aregoland_identity: '{"deviceId":"LIAR-1"}', aregoland_al_id: 'al-xyz' });
+const liarDeps = depsFor(liarCloud, liarStore, { deviceId: 'LIAR-1', alId: 'al-xyz', signingKey: { keyType: 'jwk' } }, { t: Date.parse('2026-06-22T08:00:00Z') });
+const liar = makeBinarySource({
+  'dm-1': { updatedAt: '2026-06-01T10:00:00Z', text: 'WICHTIG-1' },
+  'dm-2': { updatedAt: '2026-06-01T10:00:00Z', text: 'WICHTIG-2' },
+});
+__clearBackupBinarySources();
+registerBackupBinarySource('diary', liar);
+await runCloudBackup(liarDeps, { respectScope: false });
+expect('beide Elemente sind gesichert', [...liarCloud.objects.keys()].filter((k) => k.endsWith('.bbv1')).length, 2);
+
+// Jetzt lügt die Liste: sie verschweigt dm-2, obwohl has()/read() es noch kennen.
+liar.list = async () => [{ id: 'dm-1', updatedAt: '2026-06-01T10:00:00Z' }];
+const liarBackup = await runCloudBackup(liarDeps, { respectScope: false });
+expect('lückenhafte Liste löscht NICHTS aus der Sicherung', liarBackup.binary.removed, 0);
+expect('beide Elemente liegen weiterhin in der Cloud', [...liarCloud.objects.keys()].filter((k) => k.endsWith('.bbv1')).length, 2);
+
+// Und wenn die Quelle beim Aufzählen WIRFT, bleibt die Sicherung ebenfalls unangetastet.
+liar.list = async () => { throw new Error('indexeddb_kaputt'); };
+const liarBackup2 = await runCloudBackup(liarDeps, { respectScope: false });
+expect('kaputte Quelle löscht NICHTS aus der Sicherung', liarBackup2.binary.removed, 0);
+expect('Sicherung bleibt vollständig', [...liarCloud.objects.keys()].filter((k) => k.endsWith('.bbv1')).length, 2);
+ok('kaputte Quelle wird als Fehler gemeldet, nicht verschluckt', liarBackup2.failed.some((f) => f.category === 'diary'));
+
+// ── Scheitert das Aufräumen der alten Fassung, darf sie nicht verwaisen ──────
+//
+// Weil der Änderungs-Zeitstempel im Pfad steckt, erzeugt jede Änderung ein NEUES
+// Objekt. Klappt das Wegräumen des alten nicht (Netz-Blip), darf es nicht
+// vergessen werden: sonst bleibt eine Waise liegen, die niemand mehr kennt —
+// und nach dem Löschen des Fotos käme sie als Zombie mit VERALTETEM Inhalt zurück.
+const orphanCloud = makeCloud();
+const orphanStore = mapStore({ aregoland_identity: '{"deviceId":"ORPH-1"}', aregoland_al_id: 'al-xyz' });
+const orphanDeps = depsFor(orphanCloud, orphanStore, { deviceId: 'ORPH-1', alId: 'al-xyz', signingKey: { keyType: 'jwk' } }, { t: Date.parse('2026-06-23T08:00:00Z') });
+const orphanSource = makeBinarySource({ 'dm-o': { updatedAt: '2026-06-01T00:00:00Z', text: 'FOTO-V1' } });
+useSource(orphanSource);
+await runCloudBackup(orphanDeps, { respectScope: false });
+
+// Foto geändert — und ausgerechnet jetzt scheitert das Löschen der alten Fassung.
+const realRemove = orphanDeps.remove;
+orphanDeps.remove = async () => { throw new Error('netz_weg'); };
+orphanSource.items.set('dm-o', { updatedAt: '2026-06-02T00:00:00Z', text: 'FOTO-V2' });
+await runCloudBackup(orphanDeps, { respectScope: false });
+expect('alte Fassung liegt noch da (Löschen scheiterte)', [...orphanCloud.objects.keys()].filter((k) => k.endsWith('.bbv1')).length, 2);
+
+// Netz wieder da: der nächste Lauf muss die vorgemerkte alte Fassung nachräumen.
+orphanDeps.remove = realRemove;
+const orphanBackup = await runCloudBackup(orphanDeps, { respectScope: false });
+expect('nächster Lauf räumt die alte Fassung nach', orphanBackup.binary.removed, 1);
+expect('nur noch die neue Fassung liegt in der Cloud', [...orphanCloud.objects.keys()].filter((k) => k.endsWith('.bbv1')).length, 1);
+
+// Und die Härte-Probe: Foto löschen, während eine Waise vorgemerkt ist →
+// BEIDE Fassungen müssen weg, sonst kommt die alte als Zombie zurück.
+const orphan2Cloud = makeCloud();
+const orphan2Deps = depsFor(orphan2Cloud, mapStore({ aregoland_identity: '{"deviceId":"ORPH-2"}', aregoland_al_id: 'al-xyz' }), { deviceId: 'ORPH-2', alId: 'al-xyz', signingKey: { keyType: 'jwk' } }, { t: Date.parse('2026-06-24T08:00:00Z') });
+const orphan2Source = makeBinarySource({ 'dm-p': { updatedAt: '2026-06-01T00:00:00Z', text: 'FOTO-V1' } });
+useSource(orphan2Source);
+await runCloudBackup(orphan2Deps, { respectScope: false });
+const realRemove2 = orphan2Deps.remove;
+orphan2Deps.remove = async () => { throw new Error('netz_weg'); };
+orphan2Source.items.set('dm-p', { updatedAt: '2026-06-02T00:00:00Z', text: 'FOTO-V2' });
+await runCloudBackup(orphan2Deps, { respectScope: false });
+orphan2Deps.remove = realRemove2;
+orphan2Source.items.delete('dm-p'); // Nutzer löscht das Foto
+await runCloudBackup(orphan2Deps, { respectScope: false });
+expect('beim Löschen gehen ALLE Fassungen weg', [...orphan2Cloud.objects.keys()].filter((k) => k.endsWith('.bbv1')).length, 0);
+
+const zombie2 = makeBinarySource();
+useSource(zombie2);
+await runCloudRestore(depsFor(orphan2Cloud, mapStore(), { deviceId: 'ZZ', alId: 'al-xyz', signingKey: { keyType: 'jwk' } }, { t: 0 }), { respectScope: false, force: true });
+ok('keine veraltete Fassung kommt als Zombie zurück', !zombie2.items.has('dm-p'));
+
+// Stirbt der Lauf MITTEN im Löschversuch (App zu während des Netz-Timeouts —
+// genau der Offline-Fall, für den die Vormerkung existiert), muss sie schon auf
+// der Platte stehen. Sonst wüsste danach niemand mehr von der alten Fassung.
+const crashCloud = makeCloud();
+const crashStore = mapStore({ aregoland_identity: '{"deviceId":"CRASH-1"}', aregoland_al_id: 'al-xyz' });
+const crashDeps = depsFor(crashCloud, crashStore, { deviceId: 'CRASH-1', alId: 'al-xyz', signingKey: { keyType: 'jwk' } }, { t: Date.parse('2026-06-26T08:00:00Z') });
+const crashSource = makeBinarySource({ 'dm-c': { updatedAt: '2026-06-01T00:00:00Z', text: 'V1' } });
+useSource(crashSource);
+await runCloudBackup(crashDeps, { respectScope: false });
+// Der Prozess stirbt im remove — kein catch, kein Nachspiel.
+crashDeps.remove = async () => { throw { fatal: true }; };
+crashSource.items.set('dm-c', { updatedAt: '2026-06-02T00:00:00Z', text: 'V2' });
+try { await runCloudBackup(crashDeps, { respectScope: false }); } catch { /* Absturz */ }
+ok('die alte Fassung ist auf der Platte vorgemerkt, bevor gelöscht wird',
+  (JSON.parse(crashStore.getItem('aregoland_cloud_backup_binary_state')).diary['dm-c'].stale ?? []).length === 1);
+
+// Springt ein Zeitstempel zurück (Modul-Fehler, eingespielter Alt-Stand), darf
+// das Aufräumen NIEMALS die gerade hochgeladene Fassung treffen.
+const backCloud = makeCloud();
+const backDeps = depsFor(backCloud, mapStore({ aregoland_identity: '{"deviceId":"BACK-1"}', aregoland_al_id: 'al-xyz' }), { deviceId: 'BACK-1', alId: 'al-xyz', signingKey: { keyType: 'jwk' } }, { t: Date.parse('2026-06-25T08:00:00Z') });
+const backSource = makeBinarySource({ 'dm-b': { updatedAt: '2026-06-01T00:00:00Z', text: 'FASSUNG-ALT' } });
+useSource(backSource);
+await runCloudBackup(backDeps, { respectScope: false }); // Fassung t1
+const realRemove3 = backDeps.remove;
+backDeps.remove = async () => { throw new Error('netz_weg'); };
+backSource.items.set('dm-b', { updatedAt: '2026-06-02T00:00:00Z', text: 'FASSUNG-NEU' });
+await runCloudBackup(backDeps, { respectScope: false }); // t2, t1 bleibt vorgemerkt
+backDeps.remove = realRemove3;
+// Jetzt springt der Stempel zurück auf t1 — der Pfad ist wieder der vorgemerkte.
+backSource.items.set('dm-b', { updatedAt: '2026-06-01T00:00:00Z', text: 'ZURUECK-AUF-ALT' });
+await runCloudBackup(backDeps, { respectScope: false });
+const backKey = binaryObjectKey('Tagebuch', 'diary', 'dm-b', '2026-06-01T00:00:00Z', 'BACK-1');
+ok('die gerade hochgeladene Fassung wird nicht selbst weggeräumt', backCloud.objects.has(backKey));
+
+// Ein unlesbarer lokaler Zeitstempel darf die eigene Fassung nicht still ersetzen.
+const nanCloud = makeCloud();
+const nanSource = makeBinarySource();
+useSource(nanSource);
+const nanDeps = depsFor(nanCloud, mapStore(), { deviceId: 'NAN-1', alId: 'al-xyz', signingKey: { keyType: 'jwk' } }, { t: 0 });
+nanCloud.objects.set(binaryObjectKey('Tagebuch', 'diary', 'dm-n', '2026-06-01T00:00:00Z', 'GERAET-A'),
+  { bytes: new TextEncoder().encode('CLOUD-ALT').buffer, updatedAt: '2026-06-01T00:00:00Z' });
+nanSource.items.set('dm-n', { updatedAt: 'gestern', text: 'LOKAL-KAPUTTER-STEMPEL' });
+const nanRestore = await runCloudRestore(nanDeps, { respectScope: false });
+expect('lokale Fassung bleibt bei unlesbarem Zeitstempel unangetastet', nanSource.items.get('dm-n')?.text, 'LOKAL-KAPUTTER-STEMPEL');
+ok('und es wird gemeldet statt verschwiegen', nanRestore.failed.some((f) => f.error === 'local_bad_updatedAt'));
+
+// Abwahl greift: Kategorie nicht zum Sichern gewählt → kein Element geht hoch.
+// Die Umfang-Auswahl liest `cloud-backup-scope` direkt aus dem echten
+// localStorage (nicht aus deps.store) — genau wie beim Paket-Weg. Also dort setzen.
+__clearBackupBinarySources();
+registerBackupBinarySource('diary', makeBinarySource({ 'dm-x': { updatedAt: '2026-06-01T10:00:00Z', text: 'X' } }));
+localStorage.setItem('aregoland_cloud_backup_scope', JSON.stringify({ diary: { backup: false, load: false } }));
+const scopedStore = mapStore({
+  aregoland_identity: '{"deviceId":"SCOPED-1"}',
+  aregoland_al_id: 'al-xyz',
+});
+const scopedCloud = makeCloud();
+const scopedDeps = depsFor(scopedCloud, scopedStore, { deviceId: 'SCOPED-1', alId: 'al-xyz', signingKey: { keyType: 'jwk' } }, { t: Date.parse('2026-06-20T08:00:00Z') });
+const scopedBackup = await runCloudBackup(scopedDeps, { respectScope: true });
+expect('abgewählte Kategorie sichert keine Elemente', scopedBackup.binary.uploaded, 0);
+
+// …und Zurückholen ebenso: abgewählt → kein Element wird geschrieben.
+const scopedRestoreSource = makeBinarySource();
+__clearBackupBinarySources();
+registerBackupBinarySource('diary', scopedRestoreSource);
+mediaCloud.objects.forEach((v, k) => { if (k.endsWith('.bbv1')) scopedCloud.objects.set(k, v); });
+const scopedRestore = await runCloudRestore(scopedDeps, { respectScope: true });
+expect('abgewählte Kategorie holt keine Elemente zurück', scopedRestore.binary.restored, 0);
+localStorage.removeItem('aregoland_cloud_backup_scope');
+
+__clearBackupBinarySources();
 
 console.log(failed ? '\nFEHLGESCHLAGEN' : '\nALLE TESTS GRÜN');
 process.exit(failed ? 1 : 0);

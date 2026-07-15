@@ -1949,6 +1949,7 @@
     "cloudSyncBackingUp": "Sichere …",
     "cloudSyncBackupDone": "Gesichert: {{count}} Bereiche.",
     "cloudSyncBackupNothing": "Nichts Neues zu sichern.",
+    "cloudSyncBackupPartial": "Gesichert: {{count}}. {{failed}} hat es nicht geschafft — beim nächsten Sichern wird es erneut versucht.",
     "cloudSyncBackupFailed": "Sichern fehlgeschlagen. Prüfe deinen Cloud-Zugang.",
     "cloudSyncBackupCorsFailed": "Dieses Gerät kommt nicht an deinen Speicher heran. Fast immer fehlt deinem Speicher die Erlaubnis, Zugriffe von dieser App anzunehmen (CORS). So stellst du es ein:",
     "cloudSyncRestoreEntry": "Aus eigener Cloud wiederherstellen",

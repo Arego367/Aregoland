@@ -1448,6 +1448,7 @@
     "cloudSyncBackingUp": "Backing up …",
     "cloudSyncBackupDone": "Backed up: {{count}} areas.",
     "cloudSyncBackupNothing": "Nothing new to back up.",
+    "cloudSyncBackupPartial": "Backed up: {{count}}. {{failed}} did not make it — the next backup will try again.",
     "cloudSyncBackupFailed": "Backup failed. Check your cloud access.",
     "cloudSyncBackupCorsFailed": "This device can't reach your storage. Almost always your storage is missing permission to accept access from this app (CORS). Here's how to set it up:",
     "cloudSyncRestoreEntry": "Restore from your own cloud",

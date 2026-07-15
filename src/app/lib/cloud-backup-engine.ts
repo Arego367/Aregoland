@@ -35,6 +35,17 @@
  *     gewinnt), lädt es aus der eigenen Cloud, entschlüsselt und schreibt es lokal
  *     zurück. Das ist Aras' „PC verbrennt → neues Gerät → alles ist wieder da" (486c).
  *
+ * GROSSE SACHEN: Neben den kleinen localStorage-Werten sammelt der Motor auch
+ * Binär-Inhalte ein (Fotos, Sprachnotizen, Datei-Inhalte). Ein Modul hängt sich
+ * dafür mit {@link registerBackupBinarySource} an seine Kategorie; der Motor
+ * bleibt modul-blind. Jedes Element wird ein EIGENES Cloud-Objekt unter
+ * `Aregoland-Dateien/<Kachel>/<typ>/<id>.<geändert-ms>.<gerät>.bbv1` — das ist
+ * zugleich die Stückelung (ein Abbruch verwirft nur das laufende Element, nie
+ * den Rest) und die Inkrementalität (unveränderte Elemente gehen nicht erneut
+ * hoch). Der Änderungs-Zeitstempel steht im Pfad, damit „neueste gewinnt" den
+ * ECHTEN Änderungs-Zeitpunkt meint und nicht den Hochlade-Zeitpunkt des
+ * Anbieters — siehe {@link binaryObjectKey}.
+ *
  * SICHTBARE STRUKTUR (Aras' Wunsch 486a/486d): Der Schlüssel-Pfad in der eigenen
  * Cloud IST die sichtbare Kachel-Struktur — `Aregoland/<Kachel>/<typ>.<gerät>.bkv1`.
  * Da der Server keine Namen mehr führt, brauchen wir sie nicht mehr zu verschlüsseln
@@ -61,6 +72,7 @@ import {
 import {
   uploadBackupObject,
   downloadBackupObject,
+  deleteBackupObject,
   listBackupObjects,
   isBackupTransferAvailable,
 } from '@/app/lib/cloud-backup-transfer';
@@ -70,12 +82,12 @@ import type { SigningKey } from '@/app/auth/crypto';
 
 // ── Kategorie → lokale Speicher-Schlüssel ─────────────────────────────────────
 //
-// Spiegelt die `BACKUP_KEYS`/`SETTINGS_KEYS` aus `backup.ts`, gruppiert nach der
-// App-Kachel-Struktur (Aras' Entscheidung 486a/486d). Statische Schlüssel +
-// optionale dynamische Präfixe (Chats schreiben pro Raum eigene Schlüssel).
-// `cloudFiles`/`chatMedia` haben heute keine lokal einsammelbare Quelle (die
-// Wolke-Liste führt der Server pro Gerät, Medien liegen on-demand als Einzel-
-// Dateien) — sie bleiben hier leer und werden übersprungen, bis ihre Quelle steht.
+// Gruppiert nach der App-Kachel-Struktur (Aras' Entscheidung 486a/486d).
+// Statische Schlüssel + optionale dynamische Präfixe (Chats schreiben pro Raum
+// eigene Schlüssel). Das sind die KLEINEN Sachen — die großen (Fotos, Dateien)
+// hängen als Binär-Quelle an derselben Kategorie (siehe `BinarySource` unten).
+// Eine Kategorie darf hier leer bleiben: sie sichert dann ausschließlich über
+// ihre Binär-Quelle.
 
 interface CategorySource {
   keys: string[];
@@ -83,6 +95,71 @@ interface CategorySource {
   prefixes?: string[];
   /** Diese Kategorie betrifft DIESES Gerät (Einstellungen) — Info für die Doku. */
   perDevice?: boolean;
+}
+
+// ── Binär-Quellen: die großen Sachen (Fotos, Sprachnotizen, Datei-Inhalte) ────
+//
+// Die kleinen Sachen (oben) sind localStorage-Strings und reisen als EIN JSON-
+// Paket pro Kategorie. Große Inhalte passen da nicht durch: sie liegen in der
+// IndexedDB, sind Blobs statt Strings und werden async gelesen. Darum diese
+// zweite, asynchrone Quelle — ein Modul hängt sich mit `registerBackupBinarySource`
+// an seine Kategorie und der Motor holt die Bytes darüber ab.
+//
+// STÜCKELUNG (Aras/CEO: „ein Abbruch darf nicht alles verwerfen"): JEDES Element
+// wird ein EIGENES Cloud-Objekt, nicht ein Sammel-Paket. Damit ist der Lauf von
+// Natur aus inkrementell (nur neue/geänderte Elemente gehen hoch) und ein Abbruch
+// verwirft nur das eine gerade laufende Element — alles davor liegt schon sicher
+// in der Cloud, der nächste Lauf macht dort weiter.
+//
+// EISERNE REGEL unverändert: die Bytes gehen client-direkt in die EIGENE Cloud
+// des Nutzers, verschlüsselt auf diesem Gerät. Der Server sieht nichts, führt
+// keine Liste, hält keine Kopie. Entdeckt wird per Cloud-Listing des eigenen
+// Schließfachs (kein Server-Index).
+
+/** Ein einzelnes großes Element einer Kategorie (ein Foto, eine Sprachnotiz, eine Datei). */
+export interface BinaryItem {
+  /** Stabile Id des Elements — geräteübergreifend dieselbe (z.B. die Medien-Id). */
+  id: string;
+  /** „Zuletzt geändert" (ISO). Treibt den Inkrement-Vergleich und „neueste gewinnt". */
+  updatedAt: string;
+  sizeBytes?: number;
+}
+
+/**
+ * Die Binär-Quelle eines Moduls. Das Modul kennt seinen Speicher (IndexedDB,
+ * Cache, …) — der Motor kennt nur diese vier Fragen und bleibt so modul-blind.
+ *
+ * PFLICHT für jede Umsetzung: `list()` und `has()` müssen WERFEN, wenn sie den
+ * Bestand nicht sicher kennen — niemals still eine leere Liste bzw. `false`
+ * liefern. Der Motor liest daraus „das hat der Nutzer gelöscht" und räumt das
+ * Element aus der Sicherung. Eine geschluckte Fehlermeldung wird so zu echtem
+ * Datenverlust; ein geworfener Fehler lässt den Motor nur diesen Lauf aussetzen.
+ */
+export interface BinarySource {
+  /** Welche Elemente liegen auf DIESEM Gerät? Wirft, wenn der Bestand unklar ist. */
+  list(): Promise<BinaryItem[]>;
+  /** Die Bytes eines Elements — `null`, wenn es inzwischen weg ist. */
+  read(id: string): Promise<Blob | null>;
+  /** Liegt das Element hier schon? Wirft, wenn das nicht sicher zu beantworten ist. */
+  has(id: string): Promise<boolean>;
+  /** Schreibt ein Element zurück an seinen Platz (Wiederherstellung). */
+  write(item: BinaryItem, blob: Blob): Promise<void>;
+}
+
+const BINARY_SOURCES = new Map<CloudBackupCategoryId, BinarySource>();
+
+/**
+ * Registrier-Stelle: ein Modul hängt seine großen Inhalte an seine Kategorie.
+ * Aufruf beim App-Start (wie `registerSyncPot`). Ohne Registrierung bleibt eine
+ * Kategorie reine localStorage-Sicherung — nichts bricht.
+ */
+export function registerBackupBinarySource(category: CloudBackupCategoryId, source: BinarySource): void {
+  BINARY_SOURCES.set(category, source);
+}
+
+/** Nur für Tests: Registrierungen zurücksetzen. */
+export function __clearBackupBinarySources(): void {
+  BINARY_SOURCES.clear();
 }
 
 /**
@@ -154,6 +231,19 @@ const CATEGORY_FOLDER: Record<CloudBackupCategoryId, string> = {
 };
 
 export const ROOT_FOLDER_NAME = 'Aregoland';
+/**
+ * Eigener Wurzel-Ordner für die großen Einzel-Elemente (Fotos, Sprachnotizen,
+ * Datei-Inhalte) — dieselbe sichtbare Kachel-Struktur darunter.
+ *
+ * WARUM GETRENNT und nicht als Unterordner in `Aregoland/`: Die Paket-Discovery
+ * listet `Aregoland/` am Stück (mit Seiten-Deckel). Lägen die Elemente darunter,
+ * müsste sie sich bei einem Nutzer mit vielen Fotos durch Zehntausende Objekte
+ * wühlen, nur um zwölf Pakete zu finden — und bei sehr vielen Elementen fiele
+ * ein Paket sogar hinten aus dem Deckel heraus und wäre nicht mehr auffindbar.
+ * `Aregoland/` als Präfix trifft `Aregoland-Dateien/…` nicht (`-` ist nicht `/`),
+ * damit bleiben beide Welten sauber getrennt.
+ */
+export const BINARY_ROOT_FOLDER_NAME = 'Aregoland-Dateien';
 const ACCOUNT_CONTENT_TYPE = 'account';
 const ACCOUNT_FOLDER = 'Backups';
 
@@ -162,8 +252,29 @@ const ACCOUNT_FOLDER = 'Backups';
 export const UPLOAD_STATE_KEY = 'aregoland_cloud_backup_upload_state';
 const LOAD_STATE_KEY = 'aregoland_cloud_backup_load_state';
 const ENABLED_KEY = 'aregoland_cloud_backup_enabled';
+/**
+ * Was dieses Gerät je an EINZELNEN großen Elementen hochgeladen hat:
+ * `{ [kategorie]: { [elementId]: { updatedAt, storageKey } } }`. Getrennt vom
+ * Paket-Zustand, damit das P2P-Manifest (`getLocalBackupManifest`) weiterhin nur
+ * die Kategorie-Pakete meldet und nicht mit Zehntausenden Foto-Einträgen antwortet.
+ */
+const BINARY_STATE_KEY = 'aregoland_cloud_backup_binary_state';
 
 interface UploadEntry { hash: string; changeTs: string; storageKey: string; }
+interface BinaryEntry {
+  updatedAt: string;
+  storageKey: string;
+  /**
+   * Pfade früherer Fassungen dieses Elements, die noch aus der Cloud müssen.
+   * Da der Änderungs-Zeitstempel im Pfad steckt, erzeugt jede Änderung ein NEUES
+   * Objekt; klappt das Wegräumen des alten nicht sofort (offline, 5xx), darf es
+   * nicht einfach vergessen werden — sonst bleibt eine Waise liegen, die
+   * niemand mehr kennt, und taucht nach dem Löschen des Elements als Zombie mit
+   * VERALTETEM Inhalt wieder auf. Hier vorgemerkt, räumt sie ein späterer Lauf.
+   */
+  stale?: string[];
+}
+type BinaryState = Record<string, Record<string, BinaryEntry>>;
 
 // ── Discovery-Meta (ersetzt den früheren Server-Index-Eintrag, 486t) ──────────
 
@@ -206,6 +317,18 @@ export interface CloudBackupDeps {
   decrypt(blob: Blob): Promise<ArrayBuffer>;
   upload(storageKey: string, blob: Blob): Promise<void>;
   download(storageKey: string): Promise<Blob>;
+  /**
+   * Listet das EIGENE Cloud-Schließfach unter einem Präfix (kein Server —
+   * S3-ListObjects am Anbieter). Entdeckt die einzeln abgelegten großen
+   * Elemente einer Kategorie.
+   */
+  list(prefix: string): Promise<{ storageKey: string; lastModified: string; sizeBytes: number }[]>;
+  /**
+   * Entfernt ein Objekt aus der eigenen Cloud. Nötig, damit ein lokal gelöschtes
+   * Foto nicht als Zombie in der Sicherung liegen bleibt und beim nächsten
+   * Zurückholen wieder auftaucht. Löschen = Objekt weg (kein Grabstein-Index).
+   */
+  remove(storageKey: string): Promise<void>;
   /**
    * 486t — Entdeckt OHNE Server, welche Pakete in der eigenen Cloud liegen:
    * zuerst P2P (Hauptgerät/online Gerät fragen), sonst direktes Cloud-Listing.
@@ -259,6 +382,8 @@ export function defaultCloudBackupDeps(): CloudBackupDeps {
     decrypt: (blob) => decryptBackupBlob(blob),
     upload: (storageKey, blob) => uploadBackupObject(storageKey, blob),
     download: (storageKey) => downloadBackupObject(storageKey),
+    list: (prefix) => listBackupObjects(prefix),
+    remove: (storageKey) => deleteBackupObject(storageKey),
     discover: (ctx, opts) => discoverBackupObjects(ctx, opts),
   };
 }
@@ -341,6 +466,69 @@ export function parseBackupObjectKey(storageKey: string): { category: string; de
   const category = core.slice(0, dot);
   try {
     return { category, deviceId: b64urlDecode(core.slice(dot + 1)) };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Pfad eines EINZELNEN großen Elements:
+ * `Aregoland-Dateien/<Kachel>/<typ>/<id>.<geändert-ms>.<gerät>.bbv1`.
+ *
+ * Eigene Endung `.bbv1` (statt `.bkv1`): so kann die Paket-Discovery
+ * (`parseBackupObjectKey`) ein Element-Objekt gar nicht erst für ein Kategorie-
+ * Paket halten — sonst würde `pickNewestPerContentType` (dedupliziert PRO
+ * KATEGORIE) aus tausend Fotos eins machen und den Rest verwerfen.
+ *
+ * WARUM DER ZEITSTEMPEL IM PFAD STEHT: Der Änderungs-Zeitstempel muss beim
+ * Zurückholen bekannt sein — sonst bliebe nur das `LastModified` des Anbieters,
+ * und das ist der HOCHLADE-Zeitpunkt, nicht der Änderungs-Zeitpunkt. „Neueste
+ * gewinnt" würde damit zu „zuletzt hochgeladen gewinnt": ein Gerät, das eine
+ * alte Fassung spät hochlädt, würde die neuere eines anderen Geräts schlagen.
+ * Im Pfad steht er als Millisekunden (kurz, keine Sonderzeichen) und die
+ * Discovery liest ihn direkt aus dem Listing — ohne die Bytes zu laden.
+ *
+ * `<id>` ist base64url-kodiert: eine Modul-Id darf sonst `/` oder `.` enthalten
+ * und würde den Pfad bzw. den Trenner sprengen. `<gerät>` ebenso — damit sich
+ * zwei Geräte, die dasselbe Element halten, nicht gegenseitig überschreiben.
+ *
+ * Wirft bei einem `updatedAt`, das kein lesbares Datum ist — der Vertrag von
+ * {@link BinaryItem} verlangt ISO. Lieber ein gemeldeter Fehler an einem
+ * Element als ein Pfad mit `NaN`, der die Versions-Wahl still verdirbt.
+ */
+export function binaryObjectKey(
+  folderName: string,
+  category: string,
+  itemId: string,
+  updatedAt: string,
+  deviceId: string,
+): string {
+  const ms = Date.parse(updatedAt);
+  if (Number.isNaN(ms)) throw new Error(`binary_item_bad_updatedAt: ${itemId}`);
+  return `${BINARY_ROOT_FOLDER_NAME}/${folderName}/${category}/${b64urlEncode(itemId)}.${ms}.${b64urlEncode(deviceId)}.bbv1`;
+}
+
+/** Präfix aller Element-Objekte eines Inhalts-Typs — für das Cloud-Listing. */
+export function binaryObjectPrefix(folderName: string, category: string): string {
+  return `${BINARY_ROOT_FOLDER_NAME}/${folderName}/${category}/`;
+}
+
+/** Liest `itemId`, `updatedAt` und `deviceId` aus einem Element-Pfad zurück (oder null). */
+export function parseBinaryObjectKey(
+  storageKey: string,
+): { itemId: string; updatedAt: string; deviceId: string } | null {
+  const file = storageKey.slice(storageKey.lastIndexOf('/') + 1);
+  if (!file.endsWith('.bbv1')) return null;
+  const parts = file.slice(0, -'.bbv1'.length).split('.'); // <id>.<ms>.<gerät>
+  if (parts.length !== 3) return null;
+  const ms = Number(parts[1]);
+  if (!Number.isFinite(ms)) return null;
+  try {
+    return {
+      itemId: b64urlDecode(parts[0]),
+      updatedAt: new Date(ms).toISOString(),
+      deviceId: b64urlDecode(parts[2]),
+    };
   } catch {
     return null;
   }
@@ -448,6 +636,13 @@ function readLoadState(store: KVStore): Record<string, string> {
   } catch { return {}; }
 }
 
+function readBinaryState(store: KVStore): BinaryState {
+  try {
+    const raw = store.getItem(BINARY_STATE_KEY);
+    return raw ? (JSON.parse(raw) as BinaryState) : {};
+  } catch { return {}; }
+}
+
 /**
  * 486t — Lokales Backup-Manifest DIESES Geräts (für die P2P-Antwort „was ist neu?"):
  * was hat dieses Gerät zuletzt in die eigene Cloud gelegt? Quelle ist der
@@ -495,6 +690,8 @@ export interface CloudBackupResult {
   uploaded: string[];
   unchanged: string[];
   failed: { category: string; error: string }[];
+  /** Die großen Einzel-Elemente (Fotos, Sprachnotizen, Dateien) je Kategorie. */
+  binary: { uploaded: number; unchanged: number; removed: number };
 }
 
 interface BackupItem {
@@ -529,7 +726,10 @@ export async function runCloudBackup(
   opts: { respectScope?: boolean } = {},
 ): Promise<CloudBackupResult> {
   const respectScope = opts.respectScope ?? true;
-  const result: CloudBackupResult = { ran: false, uploaded: [], unchanged: [], failed: [] };
+  const result: CloudBackupResult = {
+    ran: false, uploaded: [], unchanged: [], failed: [],
+    binary: { uploaded: 0, unchanged: 0, removed: 0 },
+  };
   if (!deps.ready()) { result.reason = 'not-ready'; return result; }
   const ctx = deps.context();
   if (!ctx) { result.reason = 'no-context'; return result; }
@@ -564,7 +764,173 @@ export async function runCloudBackup(
   }
 
   try { deps.store.setItem(UPLOAD_STATE_KEY, JSON.stringify(uploadState)); } catch { /* Quota */ }
+
+  await backupBinaryItems(deps, ctx, respectScope, result);
   return result;
+}
+
+/**
+ * Die großen Sachen: sichert jedes Element einer registrierten Binär-Quelle als
+ * EIGENES Cloud-Objekt.
+ *
+ * Inkrementell über den Änderungs-Zeitstempel: ein bereits hochgeladenes,
+ * unverändertes Element wird übersprungen (kein Neu-Upload). Was lokal gelöscht
+ * wurde, wird auch in der eigenen Cloud entfernt — sonst holt die
+ * Wiederherstellung ein gelöschtes Foto als Zombie zurück.
+ *
+ * Fehler bleiben PRO ELEMENT: ein kaputtes/zu großes Foto lässt den Rest der
+ * Kategorie weiterlaufen, und der Zustand wird nach jedem Element geschrieben —
+ * bricht der Lauf ab (App zu, Netz weg), ist alles bis dahin gesichert und der
+ * nächste Lauf setzt genau dort fort.
+ *
+ * JEDES SICHERNDE GERÄT HÄLT SEINE EIGENE KOPIE (der Pfad trägt die Geräte-
+ * Kennung, gleiche Regel wie bei den Paketen). Ein Gerät, das Elemente zurück-
+ * geholt hat, lädt sie beim nächsten Lauf also unter SEINEM Pfad erneut hoch —
+ * die Sammlung liegt dann mehrfach in der eigenen Cloud. Das ist bewusst so:
+ * jedes Gerät steht für sich, und räumt ein Gerät seine Objekte weg (Element
+ * lokal gelöscht), bleibt die Sicherung der anderen unberührt. Bei Fotos kostet
+ * das spürbar Platz — der Hebel dagegen ist die Pro-Gerät-Auswahl
+ * (`cloud-backup-scope`): „Sichern" für die Kategorie auf den Zweitgeräten
+ * abschalten, dann trägt nur das Hauptgerät die Bytes.
+ */
+/**
+ * Räumt die vorgemerkten früheren Fassungen eines Elements aus der eigenen Cloud.
+ * Was jetzt nicht wegzubekommen ist, bleibt vorgemerkt — ein späterer Lauf holt
+ * es nach. So kann keine Waise liegen bleiben, die niemand mehr kennt.
+ */
+async function sweepStale(
+  deps: CloudBackupDeps,
+  entry: BinaryEntry,
+  result: CloudBackupResult,
+  persist: () => void,
+): Promise<void> {
+  // Einzige Quelle der Wahrheit ist `entry.stale` — es steht schon auf der
+  // Platte, bevor der erste Lösch-Versuch losgeht. Stirbt der Lauf mitten im
+  // Netz-Timeout, findet der nächste die Vormerkung vor und räumt nach.
+  //
+  // NIE die aktuelle Fassung anfassen: springt ein `updatedAt` zurück (Modul-
+  // Fehler, eingespielter Alt-Stand), trägt der aktuelle Pfad denselben Namen
+  // wie eine frühere Fassung — und wir würden das gerade Hochgeladene wieder
+  // löschen. Das `Set` wirft dabei das Duplikat aus genau diesem Rücksprung-Fall
+  // raus; die Liste bleibt ansonsten so lang wie die Zahl der Objekte, die
+  // wirklich noch wegmüssen.
+  const todo = [...new Set(entry.stale ?? [])].filter((k) => k !== entry.storageKey);
+  if (!todo.length) {
+    if (entry.stale) { delete entry.stale; persist(); }
+    return;
+  }
+  const left: string[] = [];
+  for (const key of todo) {
+    try {
+      await deps.remove(key);
+      result.binary.removed++;
+    } catch {
+      left.push(key); // bleibt vorgemerkt
+    }
+  }
+  if (left.length) entry.stale = left;
+  else delete entry.stale;
+  persist();
+}
+
+async function backupBinaryItems(
+  deps: CloudBackupDeps,
+  ctx: BackupContext,
+  respectScope: boolean,
+  result: CloudBackupResult,
+): Promise<void> {
+  if (BINARY_SOURCES.size === 0) return;
+  const state = readBinaryState(deps.store);
+  const persist = () => {
+    try { deps.store.setItem(BINARY_STATE_KEY, JSON.stringify(state)); } catch { /* Quota */ }
+  };
+
+  for (const [category, source] of BINARY_SOURCES) {
+    if (respectScope && !shouldBackupCategory(category)) continue;
+    const folderName = CATEGORY_FOLDER[category];
+    try {
+      const items = await source.list();
+      const known = state[category] ?? {};
+      state[category] = known;
+      const liveIds = new Set(items.map((i) => i.id));
+
+      for (const item of items) {
+        const prev = known[item.id];
+        try {
+          const storageKey = binaryObjectKey(folderName, category, item.id, item.updatedAt, ctx.deviceId);
+          // Wie beim Paket-Weg zählt auch der Pfad: wechselt die Geräte-Kennung,
+          // liegt unter dem neuen Pfad noch nichts — dann trotz gleichem
+          // Zeitstempel hochladen, sonst wäre das Element dort ungesichert.
+          if (prev && prev.updatedAt === item.updatedAt && prev.storageKey === storageKey) {
+            result.binary.unchanged++;
+            // Nichts Neues hochzuladen, aber vielleicht liegt noch eine frühere
+            // Fassung herum, die beim letzten Mal nicht wegzubekommen war.
+            if (prev.stale?.length) await sweepStale(deps, prev, result, persist);
+            continue;
+          }
+          const blob = await source.read(item.id);
+          if (!blob) continue; // zwischenzeitlich weg — nächster Lauf räumt den Zustand
+          const sealed = await deps.encrypt(await blob.arrayBuffer());
+          await deps.upload(storageKey, sealed);
+          // Die alte Fassung liegt unter einem anderen Pfad (der Zeitstempel
+          // steckt darin) — erst NACH dem geglückten Upload wegräumen, sonst
+          // klafft bei einem Abbruch dazwischen eine Lücke in der Sicherung.
+          // Klappt das Räumen nicht (offline, 5xx), wird der alte Pfad
+          // VORGEMERKT: einfach vergessen dürfen wir ihn nicht, sonst bleibt
+          // eine Waise liegen, die niemand mehr kennt — und die nach dem
+          // Löschen des Elements als Zombie mit veraltetem Inhalt zurückkäme.
+          const stale = [...(prev?.stale ?? [])];
+          if (prev && prev.storageKey !== storageKey) stale.push(prev.storageKey);
+          // Die Vormerkung wandert MIT in den Eintrag, bevor `persist()` ihn
+          // schreibt: sonst lebte sie nur in dieser Variable, und stirbt der
+          // Lauf im Lösch-Timeout (App zu — genau der Offline-Fall, für den es
+          // sie gibt), wüsste danach niemand mehr von der alten Fassung.
+          known[item.id] = { updatedAt: item.updatedAt, storageKey, ...(stale.length ? { stale } : {}) };
+          result.binary.uploaded++;
+          persist();
+          await sweepStale(deps, known[item.id], result, persist);
+        } catch (err) {
+          result.failed.push({
+            category: `${category}/${item.id}`,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        }
+      }
+
+      // Lokal gelöscht → auch aus der eigenen Cloud raus (kein Zombie beim
+      // Zurückholen). Nur die Objekte DIESES Geräts: ein anderes Gerät führt
+      // seinen eigenen Zustand und räumt seine eigenen Objekte.
+      //
+      // GEGENPROBE vor jedem Löschen: `list()` könnte unvollständig sein (halb
+      // geöffnete Datenbank, Modul-Fehler) — dann würden wir dem Nutzer seine
+      // Sicherung wegräumen, während die Daten lokal noch da sind. Darum wird
+      // jedes Element vor dem Löschen einzeln gegengefragt. Sagt `has()` „doch
+      // da" oder wirft es, bleibt das Objekt liegen: ein Zombie ist ärgerlich,
+      // verlorene Fotos sind eine Katastrophe.
+      for (const [id, entry] of Object.entries(known)) {
+        if (liveIds.has(id)) continue;
+        try {
+          if (await source.has(id)) continue; // Liste war unvollständig — Element ist noch da
+          // Die aktuelle Fassung UND alle vorgemerkten früheren müssen weg —
+          // sonst bliebe eine alte Fassung liegen und käme als Zombie zurück.
+          for (const key of [entry.storageKey, ...(entry.stale ?? [])]) await deps.remove(key);
+          delete known[id];
+          result.binary.removed++;
+          persist();
+        } catch (err) {
+          // Im Zweifel NICHT löschen. Aber auch nicht schweigen: eine dauerhaft
+          // werfende Quelle würde sonst nie aufräumen, ohne dass es jemand merkt.
+          result.failed.push({
+            category: `${category}/${id}`,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        }
+      }
+    } catch (err) {
+      result.failed.push({ category, error: err instanceof Error ? err.message : String(err) });
+    }
+  }
+  persist();
 }
 
 // ── Wiederherstellung (Herunterladen) ─────────────────────────────────────────
@@ -575,6 +941,8 @@ export interface CloudRestoreResult {
   restored: string[];
   skipped: string[];
   failed: { category: string; error: string }[];
+  /** Die großen Einzel-Elemente (Fotos, Sprachnotizen, Dateien) je Kategorie. */
+  binary: { restored: number; skipped: number };
 }
 
 /**
@@ -596,7 +964,10 @@ export async function runCloudRestore(
 ): Promise<CloudRestoreResult> {
   const respectScope = opts.respectScope ?? true;
   const force = opts.force ?? false;
-  const result: CloudRestoreResult = { ran: false, restored: [], skipped: [], failed: [] };
+  const result: CloudRestoreResult = {
+    ran: false, restored: [], skipped: [], failed: [],
+    binary: { restored: 0, skipped: 0 },
+  };
   if (!deps.ready()) { result.reason = 'not-ready'; return result; }
   const ctx = deps.context();
   if (!ctx) { result.reason = 'no-context'; return result; }
@@ -638,7 +1009,97 @@ export async function runCloudRestore(
   }
 
   try { deps.store.setItem(LOAD_STATE_KEY, JSON.stringify(loadState)); } catch { /* Quota */ }
+
+  await restoreBinaryItems(deps, respectScope, force, result);
   return result;
+}
+
+/**
+ * Die großen Sachen zurückholen: listet die Element-Objekte der Kategorie im
+ * eigenen Cloud-Schließfach (Präfix-Listing, kein Server-Index) und schreibt
+ * jedes fehlende ODER VERALTETE Element über die Binär-Quelle des Moduls an
+ * seinen Platz.
+ *
+ * Halten mehrere eigene Geräte dasselbe Element, gewinnt das zuletzt GEÄNDERTE
+ * (nicht das zuletzt hochgeladene) — der Zeitstempel steht im Pfad, siehe
+ * {@link binaryObjectKey}. Verglichen wird gegen den lokalen Stand aus
+ * `source.list()`: fehlt das Element oder ist die eigene Fassung älter, wird
+ * geladen; ist sie gleich alt oder neuer, bleibt sie stehen. Das macht den Lauf
+ * inkrementell und einen Abbruch harmlos — der nächste holt nur noch den Rest.
+ *
+ * `force` (Voll-Wiederherstellung) lädt auch bei gleichem Stand neu: genau das
+ * repariert ein lokal kaputtes oder halb geschriebenes Foto aus der Sicherung.
+ */
+async function restoreBinaryItems(
+  deps: CloudBackupDeps,
+  respectScope: boolean,
+  force: boolean,
+  result: CloudRestoreResult,
+): Promise<void> {
+  if (BINARY_SOURCES.size === 0) return;
+
+  for (const [category, source] of BINARY_SOURCES) {
+    if (respectScope && !shouldLoadCategory(category)) continue;
+    const folderName = CATEGORY_FOLDER[category];
+    try {
+      const listing = await deps.list(binaryObjectPrefix(folderName, category));
+
+      // Der lokale Stand: Element-Id → „zuletzt geändert". Auf einem neuen Gerät
+      // ist das leer, dann kommt alles zurück („PC verbrennt").
+      const localVersion = new Map<string, string>();
+      for (const it of await source.list()) localVersion.set(it.id, it.updatedAt);
+
+      // Pro Element-Id die zuletzt GEÄNDERTE Fassung über alle eigenen Geräte.
+      const newest = new Map<string, { storageKey: string; updatedAt: string; sizeBytes: number }>();
+      for (const obj of listing) {
+        const parsed = parseBinaryObjectKey(obj.storageKey);
+        if (!parsed) continue;
+        const cur = newest.get(parsed.itemId);
+        if (!cur || Date.parse(parsed.updatedAt) > Date.parse(cur.updatedAt)) {
+          newest.set(parsed.itemId, {
+            storageKey: obj.storageKey,
+            updatedAt: parsed.updatedAt,
+            sizeBytes: obj.sizeBytes,
+          });
+        }
+      }
+
+      for (const [itemId, meta] of newest) {
+        try {
+          const local = localVersion.get(itemId);
+          if (!force && local !== undefined) {
+            const localMs = Date.parse(local);
+            // Unlesbarer lokaler Zeitstempel (Modul-Vertragsbruch): dann ist
+            // nicht zu entscheiden, welche Fassung neuer ist. Im Zweifel die
+            // lokale NICHT überschreiben, aber auch nicht schweigen — sonst
+            // ersetzt ein stiller Vergleich gegen NaN sie durch eine ältere.
+            if (Number.isNaN(localMs)) {
+              result.failed.push({ category: `${category}/${itemId}`, error: 'local_bad_updatedAt' });
+              continue;
+            }
+            if (localMs >= Date.parse(meta.updatedAt)) { result.binary.skipped++; continue; }
+          }
+          const sealed = await deps.download(meta.storageKey);
+          const plain = await deps.decrypt(sealed);
+          // Die Größe aus dem Klartext, NICHT `meta.sizeBytes` aus dem Listing:
+          // das ist die Größe des verschlüsselten Objekts (Magic + IV + Tag obendrauf)
+          // und das Modul bekäme sonst eine andere Größe zurück, als es gesichert hat.
+          await source.write(
+            { id: itemId, updatedAt: meta.updatedAt, sizeBytes: plain.byteLength },
+            new Blob([plain]),
+          );
+          result.binary.restored++;
+        } catch (err) {
+          result.failed.push({
+            category: `${category}/${itemId}`,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        }
+      }
+    } catch (err) {
+      result.failed.push({ category, error: err instanceof Error ? err.message : String(err) });
+    }
+  }
 }
 
 /**

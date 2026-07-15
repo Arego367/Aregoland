@@ -149,8 +149,9 @@ function CloudSyncControls({ t }: { t: TFn }) {
   const [accessKey, setAccessKey] = useState('');
   const [secretKey, setSecretKey] = useState('');
   const [accessSaved, setAccessSaved] = useState(false);
-  const [backupState, setBackupState] = useState<'idle' | 'running' | 'done' | 'nothing' | 'failed' | 'cors'>('idle');
+  const [backupState, setBackupState] = useState<'idle' | 'running' | 'done' | 'nothing' | 'partial' | 'failed' | 'cors'>('idle');
   const [backupCount, setBackupCount] = useState(0);
+  const [backupFailedCount, setBackupFailedCount] = useState(0);
 
   const keyReady = useMemo(() => isCloudBackupKeyAvailable(), []);
   const transferReady = hasAccess && isBackupTransferAvailable();
@@ -176,13 +177,20 @@ function CloudSyncControls({ t }: { t: TFn }) {
     setBackupState('running');
     try {
       const res = await runCloudBackup();
-      if (!res.ran || res.failed.length) {
+      // Die großen Sachen zählen mit: ein Lauf, der nur Fotos gesichert hat, darf
+      // nicht „nichts gesichert" melden.
+      const saved = res.uploaded.length + res.binary.uploaded;
+      if (!res.ran || (res.failed.length && !saved)) {
         const corsLikely = !isNativeHttpAvailable() && res.failed.some(f => isBackupTransferNetworkError(f.error));
         setBackupState(corsLikely ? 'cors' : 'failed');
         return;
       }
-      setBackupCount(res.uploaded.length);
-      setBackupState(res.uploaded.length ? 'done' : 'nothing');
+      setBackupCount(saved);
+      // Teil-Erfolg ehrlich benennen: einzelne Elemente scheitern pro Stück (ein
+      // kaputtes Foto), der Rest liegt sicher — und der nächste Lauf holt die
+      // Fehlenden nach, weil ihr Zustand nur bei Erfolg geschrieben wird.
+      if (res.failed.length) { setBackupFailedCount(res.failed.length); setBackupState('partial'); return; }
+      setBackupState(saved ? 'done' : 'nothing');
     } catch (err) {
       setBackupState(!isNativeHttpAvailable() && isBackupTransferNetworkError(err) ? 'cors' : 'failed');
     }
@@ -262,6 +270,7 @@ function CloudSyncControls({ t }: { t: TFn }) {
         </Button>
         {backupState === 'done' && <p className="text-xs text-accent" role="status">{t('settings.cloudSyncBackupDone', { count: backupCount })}</p>}
         {backupState === 'nothing' && <p className="text-xs text-fg-muted" role="status">{t('settings.cloudSyncBackupNothing')}</p>}
+        {backupState === 'partial' && <p className="text-xs text-warning" role="status">{t('settings.cloudSyncBackupPartial', { count: backupCount, failed: backupFailedCount })}</p>}
         {backupState === 'failed' && <p className="text-xs text-danger" role="alert">{t('settings.cloudSyncBackupFailed')}</p>}
         {backupState === 'cors' && (
           <div role="alert" className="space-y-1.5">
@@ -373,7 +382,9 @@ export function CloudRestoreView({ onBack, t, ...sub }: { onBack: () => void; t:
     setCorsError(false);
     try {
       const res = await runCloudRestore(undefined, { respectScope: false, force: true });
-      if (!res.ran || (res.restored.length === 0 && res.failed.length > 0)) {
+      // Die großen Sachen zählen mit: ein Lauf, der nur Fotos zurückgeholt hat,
+      // ist kein Fehlschlag.
+      if (!res.ran || (res.restored.length + res.binary.restored === 0 && res.failed.length > 0)) {
         if (!isNativeHttpAvailable() && res.failed.some(f => isBackupTransferNetworkError(f.error))) { setError(t('settings.cloudRestoreCorsFailed')); setCorsError(true); }
         else setError(t('settings.cloudRestoreFailed'));
         return;
