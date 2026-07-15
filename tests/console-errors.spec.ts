@@ -130,8 +130,11 @@ test('Nach dem Anlegen einer Identitaet kommt das Dashboard ohne Fehler hoch', a
   // eines echten Servers fuer ein nicht gesperrtes Geraet ist genau das hier.
   // Bewusst als Attrappe statt als Ausnahme in KNOWN_DEV_NOISE: eine Ausnahme
   // muesste ALLE 404er durchlassen und wuerde echte Fehler mitverschlucken.
-  // (Die App selbst behandelt den 404 korrekt — device-revocation.ts:
-  // „Server-Fehler → niemals löschen". Der Konsolen-Eintrag bleibt trotzdem.)
+  // KEIN echter Fehler, der hier stummgeschaltet wird: den Endpunkt gibt es
+  // (signaling-server/server.js, POST /identity/revocation-check), und die App
+  // behandelt seinen Ausfall sicher — src/app/auth/device-revocation.ts:150
+  // `if (!resp.ok) return; // Server-Fehler → niemals löschen`, dazu ein `catch`,
+  // das ebenso aussteigt. Der Konsolen-Eintrag bleibt trotzdem stehen.
   await page.route('**/identity/revocation-check', (r) =>
     r.fulfill({ contentType: 'application/json', body: '{"revocation":null}' }),
   );

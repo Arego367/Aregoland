@@ -220,6 +220,25 @@ PLAYWRIGHT_TESTS=(
   #       Handy-Version draussen ist, die niemand mehr bedienen kann. Ohne
   #       Browser-Anmeldung und ohne WebRTC → ~10 s, deterministisch.
   tests/eaa-basics.spec.ts
+  # START — kommen Startseite und Dashboard ohne unbehandelten Fehler hoch. Genau
+  # die „leise kaputt"-Klasse, gegen die dieses Gate gebaut ist: ein Absturz beim
+  # Hochfahren faellt sonst erst auf, wenn eine Handy-Version draussen ist. Ohne
+  # WebRTC → ~7 s, deterministisch. Aufgenommen auf CEO-Entscheid (784e/784f);
+  # vorher stand die Datei nur da und log — bei 50 Seitenfehlern waere sie gruen
+  # gewesen, Zusicherung hatte sie keine.
+  #
+  # Gegenprobe vor dem Eintragen: ein `throw` beim Start → beide Tests rot; ohne
+  # → gruen. (Ein `console.error` an derselben Stelle macht NICHT rot — vite.config
+  # `esbuild.drop` nimmt console auch im Dev-Server weg. Steht als Reichweiten-
+  # Notiz im Kopf der Spec; eigenes Deckblatt 785.)
+  #
+  # BEDINGUNG DES CEO (784f), beim Erweitern lesen: KNOWN_DEV_NOISE in der Spec
+  # bleibt kurz, und jeder Eintrag traegt seinen Grund. Waechst die Liste, ist das
+  # ein Zeichen, dass etwas anderes kaputt ist → Schritt an ceo, statt still
+  # nachzutragen. Ein ECHTER Fehler wird nie per Ausnahmeliste stummgeschaltet —
+  # er wird behoben (ein fehlender Server-Endpunkt gehoert per page.route bedient,
+  # nicht ins Rauschen).
+  tests/console-errors.spec.ts
 )
 
 # ── Signaling-Server-Abhaengigkeiten sicherstellen ──────────────────────────
