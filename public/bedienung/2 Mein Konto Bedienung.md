@@ -163,7 +163,11 @@ Standardmäßig fragt Aregoland beim Öffnen niemanden — du landest direkt dri
 * **Biometrie** — Touch ID, Face ID, Windows Hello oder Android-Biometrie (nur wenn das Gerät es anbietet).
 * **PIN** — mindestens 4 Ziffern, verschlüsselt auf dem Gerät gespeichert (nie im Klartext).
 
-Wichtig: Die Sperre wirkt **nur auf diesem Gerät**. **Kein Reset über den Server** — vergisst du die PIN ohne Biometrie, hilft nur „Lokal löschen" und danach das Gerät neu mit einem deiner anderen Geräte koppeln. Und: die App-Sperre ist eine Geräte-Hürde, **kein** Identitäts-Schutz — wer den EUDI-Hash hat, kommt über ein anderes Gerät trotzdem ans Konto.
+**PIN vergessen? Deine Daten bleiben.** Auf dem Sperr-Bildschirm gibt es den Knopf **„Ich komme nicht mehr rein"**: dort gibst du deinen eigenen EUDI-Nachweis ein, und wenn er zum Konto dieses Geräts gehört, fällt die Sperre — **alle Daten bleiben erhalten**. Lösche in dem Fall **nicht** die App-Daten; das wäre der Weg, auf dem du sie wirklich verlierst.
+
+Der Weg ist bewusst nur über den EUDI-Nachweis möglich — keine Hintertür, kein Dritter, keine Verwalter-Freigabe, keine E-Mail. **Auch der Server kann die Sperre nicht aufheben**, nur du mit deinem eigenen Nachweis.
+
+Wichtig außerdem: Die Sperre wirkt **nur auf diesem Gerät**. Sie ist eine Geräte-Hürde, **kein** Identitäts-Schutz — wer den EUDI-Hash hat, kommt über ein anderes Gerät trotzdem ans Konto.
 
 ### Backup & Wiederherstellung
 
