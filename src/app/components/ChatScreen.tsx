@@ -16,6 +16,8 @@ import {
   AlertDialogCancel,
 } from "@/app/components/ui/AppDialog";
 import { loadHistory, saveHistory, clearChatLocal, type StoredMessage } from "@/app/lib/chats";
+import { externalizeMedia, hasMedia } from "@/app/lib/chat-media";
+import { useMediaUrl } from "@/app/hooks/use-chat-media";
 import { logDiag } from "@/app/lib/diagnostics";
 import { mirrorChatMessage } from "@/app/lib/chat-mirror-sync";
 import { resolveCanonicalRoomId, getPeerIdFromRoomId } from "@/app/lib/app-helpers";
@@ -166,8 +168,88 @@ function formatCallDuration(totalSeconds: number): string {
 
 // ── Audio-Player für Sprachnachrichten ───────────────────────────────────────
 
-function AudioMessage({ src, timestamp }: { src: string; timestamp?: string }) {
+/** Ein Medium, das (noch) nicht hier liegt — z.B. weil es gerade erst ankommt. */
+function MediaPlaceholder({ label }: { label: string }) {
+  return (
+    <div
+      className="flex items-center gap-2 p-2 rounded-lg mb-1 bg-current/10 text-xs opacity-70"
+      role="img"
+      aria-label={label}
+    >
+      <ImageIcon size={16} aria-hidden="true" />
+      <span>{label}</span>
+    </div>
+  );
+}
+
+function ImageBubble({
+  msg,
+  onPreview,
+}: {
+  msg: Message;
+  onPreview: (src: string) => void;
+}) {
   const { t } = useTranslation();
+  const url = useMediaUrl(msg);
+  if (!url) return <MediaPlaceholder label={t('chat.mediaLoading')} />;
+  return (
+    <img
+      src={url}
+      alt={msg.fileName ?? t('chat.image.alt')}
+      className="rounded-lg max-w-full max-h-64 object-contain mb-1 cursor-pointer"
+      onClick={() => onPreview(url)}
+    />
+  );
+}
+
+function FileBubble({ msg }: { msg: Message }) {
+  const { t } = useTranslation();
+  const url = useMediaUrl(msg);
+  if (!url) return <MediaPlaceholder label={t('chat.mediaLoading')} />;
+  return (
+    <a
+      href={url}
+      download={msg.fileName ?? 'datei'}
+      className="flex items-center gap-2 p-2 rounded-lg mb-1 bg-current/15"
+    >
+      <Download size={18} aria-hidden="true" />
+      <span className="text-sm truncate">{msg.fileName ?? t('chat.file.fallbackName')}</span>
+    </a>
+  );
+}
+
+function GalleryThumb({ msg }: { msg: Message }) {
+  const { t } = useTranslation();
+  const url = useMediaUrl(msg);
+  if (!url) return <div className="w-full aspect-square rounded-lg bg-surface-2 animate-none" aria-hidden="true" />;
+  return (
+    <img
+      src={url}
+      alt={msg.fileName ?? t('chat.image.alt')}
+      className="w-full aspect-square object-cover rounded-lg cursor-pointer hover:opacity-80 transition-opacity"
+      onClick={() => window.open(url, '_blank')}
+    />
+  );
+}
+
+function GalleryFile({ msg, children }: { msg: Message; children: React.ReactNode }) {
+  const url = useMediaUrl(msg);
+  const { t } = useTranslation();
+  if (!url) return null;
+  return (
+    <a
+      href={url}
+      download={msg.fileName ?? t('chat.file.fallbackName')}
+      className="flex items-center gap-3 bg-surface border border-line rounded-xl p-3 hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+    >
+      {children}
+    </a>
+  );
+}
+
+function AudioMessage({ msg, timestamp }: { msg: Message; timestamp?: string }) {
+  const { t } = useTranslation();
+  const src = useMediaUrl(msg) ?? '';
   const audioRef = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -543,7 +625,11 @@ export default function ChatScreen({
       fileName: `foto_${msgId}.jpg`,
       fileMime: 'image/jpeg',
     };
-    setMessages((prev) => [...prev, newMsg]);
+    // Bytes in den Medien-Speicher, bevor die Nachricht in den Zustand geht:
+    // aus dem Zustand heraus schreibt `saveHistory` sie sonst inline in den
+    // localStorage — genau das, was die Trennung verhindern soll.
+    const storedMsg = await externalizeMedia(newMsg, 'direct');
+    setMessages((prev) => [...prev, storedMsg]);
     onLastMessageRef.current?.('Bild');
 
     const sent = await sendP2PFile(base64, `foto_${msgId}.jpg`, 'image/jpeg', msgId);
@@ -1514,11 +1600,12 @@ export default function ChatScreen({
         timestamp: ts,
         status: 'sent',
         type: isImage ? 'image' : 'file',
-        fileData: reader.result as string, // data:mime;base64,...  (für Anzeige)
+        fileData: reader.result as string, // data:mime;base64,...
         fileName: file.name,
         fileMime: file.type,
       };
-      setMessages((prev) => [...prev, newMsg]);
+      const storedMsg = await externalizeMedia(newMsg, 'direct');
+      setMessages((prev) => [...prev, storedMsg]);
       onLastMessageRef.current?.(isImage ? 'Bild' : file.name);
 
       // Chunked über P2P senden (nicht als Text-Nachricht, sondern via sendFile)
@@ -1568,7 +1655,8 @@ export default function ChatScreen({
             status: 'sent', type: 'audio',
             fileData: dataUrl, fileName: 'voice.webm', fileMime: mimeType,
           };
-          setMessages((prev) => [...prev, newMsg]);
+          const storedMsg = await externalizeMedia(newMsg, 'direct');
+          setMessages((prev) => [...prev, storedMsg]);
           onLastMessageRef.current?.('Sprachnachricht');
 
           const sent = await sendP2PFile(base64, 'voice.webm', mimeType, msgId);
@@ -1889,9 +1977,9 @@ export default function ChatScreen({
             </div>
             <div className="flex-1 overflow-y-auto p-4">
               {(() => {
-                const media = messages.filter((m) => m.type === 'image' && m.fileData);
-                const audio = messages.filter((m) => isVoiceMessage(m) && m.fileData);
-                const files = messages.filter((m) => m.type === 'file' && !isVoiceMessage(m) && m.fileData);
+                const media = messages.filter((m) => m.type === 'image' && hasMedia(m));
+                const audio = messages.filter((m) => isVoiceMessage(m) && hasMedia(m));
+                const files = messages.filter((m) => m.type === 'file' && !isVoiceMessage(m) && hasMedia(m));
                 const hasContent = media.length > 0 || audio.length > 0 || files.length > 0;
 
                 if (!hasContent) return (
@@ -1905,13 +1993,7 @@ export default function ChatScreen({
                         <h4 className="text-xs text-fg-muted font-semibold uppercase mb-3">{t('chat.media.images', { count: media.length })}</h4>
                         <div className="grid grid-cols-3 gap-2">
                           {media.map((m) => (
-                            <img
-                              key={m.id}
-                              src={m.fileData!.startsWith('data:') ? m.fileData! : `data:${m.fileMime};base64,${m.fileData}`}
-                              alt={m.fileName ?? ''}
-                              className="w-full aspect-square object-cover rounded-lg cursor-pointer hover:opacity-80 transition-opacity"
-                              onClick={() => window.open(m.fileData!.startsWith('data:') ? m.fileData! : `data:${m.fileMime};base64,${m.fileData}`, '_blank')}
-                            />
+                            <GalleryThumb key={m.id} msg={m} />
                           ))}
                         </div>
                       </div>
@@ -1922,7 +2004,7 @@ export default function ChatScreen({
                         <div className="space-y-2">
                           {audio.map((m) => (
                             <div key={m.id} className="bg-surface border border-line rounded-xl p-3">
-                              <AudioMessage src={m.fileData!} />
+                              <AudioMessage msg={m} />
                               <span className="text-[10px] text-fg-muted">{m.timestamp}</span>
                             </div>
                           ))}
@@ -1934,19 +2016,14 @@ export default function ChatScreen({
                         <h4 className="text-xs text-fg-muted font-semibold uppercase mb-3">{t('chat.media.documents', { count: files.length })}</h4>
                         <div className="space-y-2">
                           {files.map((m) => (
-                            <a
-                              key={m.id}
-                              href={m.fileData!.startsWith('data:') ? m.fileData! : `data:${m.fileMime};base64,${m.fileData}`}
-                              download={m.fileName ?? t('chat.file.fallbackName')}
-                              className="flex items-center gap-3 bg-surface border border-line rounded-xl p-3 hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                            >
+                            <GalleryFile key={m.id} msg={m}>
                               <FileText size={20} className="text-accent shrink-0" aria-hidden="true" />
                               <div className="flex-1 min-w-0">
                                 <p className="text-sm text-fg truncate">{m.fileName ?? t('chat.file.fallbackName')}</p>
                                 <p className="text-[10px] text-fg-muted">{m.timestamp}</p>
                               </div>
                               <Download size={16} className="text-fg-muted shrink-0" aria-hidden="true" />
-                            </a>
+                            </GalleryFile>
                           ))}
                         </div>
                       </div>
@@ -2086,32 +2163,14 @@ export default function ChatScreen({
                       <p className="line-clamp-1 opacity-70">{msg.replyTo.text}</p>
                     </div>
                   )}
-                  {msg.type === 'image' && msg.fileData && (
-                    <img
-                      src={msg.fileData.startsWith('data:') ? msg.fileData : `data:${msg.fileMime ?? 'image/png'};base64,${msg.fileData}`}
-                      alt={msg.fileName ?? 'Bild'}
-                      className="rounded-lg max-w-full max-h-64 object-contain mb-1 cursor-pointer"
-                      onClick={() => {
-                        const src = msg.fileData!.startsWith('data:') ? msg.fileData! : `data:${msg.fileMime ?? 'image/png'};base64,${msg.fileData}`;
-                        setPreviewImage(src);
-                      }}
-                    />
+                  {msg.type === 'image' && hasMedia(msg) && (
+                    <ImageBubble msg={msg} onPreview={setPreviewImage} />
                   )}
-                  {isVoiceMessage(msg) && msg.fileData && (
-                    <AudioMessage
-                      src={msg.fileData}
-                      timestamp={msg.timestamp}
-                    />
+                  {isVoiceMessage(msg) && hasMedia(msg) && (
+                    <AudioMessage msg={msg} timestamp={msg.timestamp} />
                   )}
-                  {msg.type === 'file' && !isVoiceMessage(msg) && msg.fileData && (
-                    <a
-                      href={msg.fileData.startsWith('data:') ? msg.fileData : `data:${msg.fileMime ?? 'application/octet-stream'};base64,${msg.fileData}`}
-                      download={msg.fileName ?? 'datei'}
-                      className="flex items-center gap-2 p-2 rounded-lg mb-1 bg-current/15"
-                    >
-                      <Download size={18} />
-                      <span className="text-sm truncate">{msg.fileName ?? 'Datei'}</span>
-                    </a>
+                  {msg.type === 'file' && !isVoiceMessage(msg) && hasMedia(msg) && (
+                    <FileBubble msg={msg} />
                   )}
                   {msg.type !== 'image' && !isVoiceMessage(msg) && (
                     <p className="text-[15px] leading-relaxed whitespace-pre-wrap break-words" style={{ overflowWrap: 'anywhere' }}>

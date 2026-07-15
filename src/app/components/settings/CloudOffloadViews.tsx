@@ -19,13 +19,19 @@ import { useState, useMemo } from "react";
 import i18n from "@/i18n/i18n";
 import {
   Cloud, Check, Loader2, RefreshCcw, HardDrive, AlertTriangle, ShieldCheck,
-  Upload, Download,
+  Upload, Download, Users, Calendar, BookHeart, LayoutGrid, Globe, Euro, UserCog,
+  type LucideIcon,
 } from "lucide-react";
+import CircleOfPeople from "../icons/CircleOfPeople";
 import {
-  CLOUD_BACKUP_CATEGORIES,
+  CLOUD_BACKUP_TILES,
   getCloudBackupScope,
-  setCloudBackupCategory,
+  setCloudBackupTile,
+  tileOfCategory,
   type CloudBackupScope,
+  type CloudBackupTileDef,
+  type CloudBackupTileId,
+  type CloudBackupTileScope,
 } from "@/app/lib/cloud-backup-scope";
 import {
   isCloudBackupEnabled, setCloudBackupEnabled,
@@ -39,10 +45,9 @@ import AppHeader from "../AppHeader";
 import Button from "../Button";
 import SettingsCard from "../SettingsCard";
 import NoticeBox from "../NoticeBox";
-import Toggle from "../Toggle";
 import StatusCard from "../StatusCard";
 import CollapsibleSection from "../CollapsibleSection";
-import SectionTile from "../SectionTile";
+import SectionTile, { type SectionTileTone } from "../SectionTile";
 import ActionRow from "../ActionRow";
 import SettingRow from "../SettingRow";
 
@@ -283,8 +288,103 @@ function CloudSyncControls({ t }: { t: TFn }) {
   );
 }
 
+/**
+ * Icon + Farbe je Kachel — dieselbe Sprache wie auf dem Startbildschirm, damit
+ * die Zeile „Menschen" hier so aussieht wie die Kachel „Menschen" dort.
+ * „Mein Konto" ist keine Startbildschirm-Kachel und bekommt darum hier seinen
+ * eigenen Eintrag.
+ */
+const SCOPE_TILE_META: Record<CloudBackupTileId, { icon: LucideIcon; tone: SectionTileTone }> = {
+  account: { icon: UserCog, tone: 'blue' },
+  menschen: { icon: Users, tone: 'pink' },
+  calendar: { icon: Calendar, tone: 'amber' },
+  kreis: { icon: CircleOfPeople, tone: 'violet' },
+  diary: { icon: BookHeart, tone: 'teal' },
+  community: { icon: LayoutGrid, tone: 'indigo' },
+  world: { icon: Globe, tone: 'cyan' },
+  money: { icon: Euro, tone: 'green' },
+  cloud: { icon: Cloud, tone: 'blue' },
+};
+
+/**
+ * Eine Kachel-Zeile im Sicherungs-Umfang (Struktur A: aufklappbare Karte).
+ *
+ * Zugeklappt sind NULL Schalter zu sehen, nur Icon + Name. Das ist der Grund
+ * für die Klappe: mit Richtung (Sichern/Zurückholen) und Inhalt (Fotos/Sprache)
+ * hat eine Kachel bis zu vier Schalter — als flache Liste wären das über dreißig
+ * auf einem Bildschirm.
+ */
+function ScopeTileCard({
+  tile, scope, isOpen, onToggle, onChange, t,
+}: {
+  tile: CloudBackupTileDef;
+  scope: CloudBackupTileScope;
+  isOpen: boolean;
+  onToggle: () => void;
+  onChange: (patch: Partial<CloudBackupTileScope>) => void;
+  t: TFn;
+}) {
+  const label = t(`settings.${tile.labelKey}`);
+  const meta = SCOPE_TILE_META[tile.id];
+  // Weder hoch noch runter: dann sagen die Medien-Schalter nichts mehr aus.
+  const anyDirection = scope.backup || scope.load;
+  return (
+    <CollapsibleSection
+      variant="card"
+      title={label}
+      leading={<SectionTile icon={meta.icon} tone={meta.tone} />}
+      isOpen={isOpen}
+      onToggle={onToggle}
+    >
+      <div className="p-3 space-y-3">
+        <p className="text-xs text-fg-muted">{t(`settings.${tile.descKey}`)}</p>
+        <SettingRow
+          title={t('settings.cloudScopeBackup')}
+          description={t('settings.cloudScopeBackupHint')}
+          checked={scope.backup}
+          onChange={(next) => onChange({ backup: next })}
+        />
+        <SettingRow
+          title={t('settings.cloudScopeLoad')}
+          description={t('settings.cloudScopeLoadHint')}
+          checked={scope.load}
+          onChange={(next) => onChange({ load: next })}
+        />
+        {(tile.hasPhotos || tile.hasVoice) && (
+          <div className={`space-y-3 ${anyDirection ? '' : 'opacity-60'}`}>
+            {tile.sizeHintKey && (
+              <NoticeBox tone="warning" icon={<AlertTriangle size={14} aria-hidden="true" />}>
+                {t(`settings.${tile.sizeHintKey}`)}
+              </NoticeBox>
+            )}
+            {tile.hasPhotos && (
+              <SettingRow
+                title={t('settings.cloudScopePhotos')}
+                description={t('settings.cloudScopePhotosHint')}
+                checked={scope.photos}
+                disabled={!anyDirection}
+                onChange={(next) => onChange({ photos: next })}
+              />
+            )}
+            {tile.hasVoice && (
+              <SettingRow
+                title={t('settings.cloudScopeVoice')}
+                description={t('settings.cloudScopeVoiceHint')}
+                checked={scope.voice}
+                disabled={!anyDirection}
+                onChange={(next) => onChange({ voice: next })}
+              />
+            )}
+          </div>
+        )}
+      </div>
+    </CollapsibleSection>
+  );
+}
+
 export function CloudBackupScopeView({ onBack, t, ...sub }: { onBack: () => void; t: TFn } & SubHeaderProps) {
   const [scope, setScope] = useState<CloudBackupScope>(() => getCloudBackupScope());
+  const [openTile, setOpenTile] = useState<CloudBackupTileId | null>(null);
   return (
     <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
       <AppHeader
@@ -307,30 +407,17 @@ export function CloudBackupScopeView({ onBack, t, ...sub }: { onBack: () => void
           <NoticeBox tone="info" icon={<ShieldCheck size={14} aria-hidden="true" />}>{t('settings.cloudScopeAlwaysIdentity')}</NoticeBox>
 
           <div className="space-y-3">
-            {CLOUD_BACKUP_CATEGORIES.map(cat => {
-              const label = t(`settings.${cat.labelKey}`);
-              const s = scope[cat.id];
-              const setFlag = (patch: { backup?: boolean; load?: boolean }) => setScope(setCloudBackupCategory(cat.id, patch));
-              return (
-                <SettingsCard key={cat.id} className="space-y-3">
-                  <div>
-                    <p className="text-sm font-medium">{label}</p>
-                    <p className="text-xs text-fg-muted mt-0.5">{t(`settings.${cat.descKey}`)}</p>
-                    {cat.sizeHintKey && <p className="text-[11px] text-warning mt-1">{t(`settings.${cat.sizeHintKey}`)}</p>}
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <div className="flex items-center justify-between gap-2 bg-surface-2 rounded-lg px-3 py-2 min-h-[44px]">
-                      <span className="text-xs font-medium">{t('settings.cloudScopeBackup')}</span>
-                      <Toggle checked={s.backup} onChange={(next) => setFlag({ backup: next })} aria-label={t('settings.cloudScopeBackupAria', { category: label })} />
-                    </div>
-                    <div className="flex items-center justify-between gap-2 bg-surface-2 rounded-lg px-3 py-2 min-h-[44px]">
-                      <span className="text-xs font-medium">{t('settings.cloudScopeLoad')}</span>
-                      <Toggle checked={s.load} onChange={(next) => setFlag({ load: next })} aria-label={t('settings.cloudScopeLoadAria', { category: label })} />
-                    </div>
-                  </div>
-                </SettingsCard>
-              );
-            })}
+            {CLOUD_BACKUP_TILES.map(tile => (
+              <ScopeTileCard
+                key={tile.id}
+                tile={tile}
+                scope={scope[tile.id]}
+                isOpen={openTile === tile.id}
+                onToggle={() => setOpenTile(openTile === tile.id ? null : tile.id)}
+                onChange={(patch) => setScope(setCloudBackupTile(tile.id, patch))}
+                t={t}
+              />
+            ))}
           </div>
 
           <NoticeBox tone="info">{t('settings.cloudScopeFootnote')}</NoticeBox>
@@ -340,11 +427,15 @@ export function CloudBackupScopeView({ onBack, t, ...sub }: { onBack: () => void
   );
 }
 
-/** Inhalts-Typ (content_type aus dem Index) → Anzeige-Label. */
+/**
+ * Inhalts-Typ (Kategorie aus dem Cloud-Pfad) → Anzeige-Label. In der Cloud liegt
+ * ein Paket je Kategorie; dem Nutzer zeigen wir die KACHEL, zu der es gehört —
+ * „Menschen", nicht „chats".
+ */
 function restoreCategoryLabel(t: (k: string) => string, contentType: string): string {
   if (contentType === 'account') return t('settings.cloudScopeAlwaysIdentity');
-  const cat = CLOUD_BACKUP_CATEGORIES.find(c => c.id === contentType);
-  return cat ? t(`settings.${cat.labelKey}`) : contentType;
+  const tile = tileOfCategory(contentType);
+  return tile ? t(`settings.${tile.labelKey}`) : contentType;
 }
 
 /**

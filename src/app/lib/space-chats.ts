@@ -21,6 +21,7 @@ import {
   loadOwnSenderKey,
   loadReceivedSenderKey,
 } from "./sender-keys";
+import { externalizeMedia } from "./chat-media";
 
 export interface SpaceChatMessage {
   id: string;
@@ -31,6 +32,19 @@ export interface SpaceChatMessage {
   /** ISO timestamp. */
   timestamp: string;
   type?: "text" | "image" | "audio" | "file";
+  /**
+   * Verweis auf die Bytes im Medien-Speicher (`chat-media.ts`, IndexedDB) —
+   * so liegt die Nachricht LOKAL. Rein lokales Feld: es reist nie über den
+   * Relay und gehört darum weder in `canonicalContent` noch in
+   * `EncryptedPayload` — die Bytes sind auf dem anderen Gerät andere Bytes mit
+   * einer anderen Id.
+   */
+  mediaId?: string;
+  /**
+   * Die Bytes selbst. Im WIRE-FORMAT unverändert der Träger (verschlüsselt in
+   * `enc.ct`, gedeckt vom `contentHash` der Signatur); lokal ausgelagert nach
+   * `mediaId`, sobald `saveSpaceChatMessage` die Nachricht ablegt.
+   */
   fileData?: string;
   fileName?: string;
   fileMime?: string;
@@ -115,11 +129,23 @@ export function loadSpaceChatMessages(channelId: string): SpaceChatMessage[] {
   return readAll()[channelId] ?? [];
 }
 
-export function saveSpaceChatMessage(channelId: string, msg: SpaceChatMessage): void {
+/**
+ * Legt eine Nachricht im Verlauf ab. Die EINZIGE Stelle, an der eine Haus-Chat-
+ * Nachricht in den localStorage geht — darum wird hier ausgelagert: die Bytes
+ * wandern in den Medien-Speicher, im Verlauf bleibt nur die `mediaId`. Ein
+ * einziges Bild hätte den ~5-MB-Speicher sonst allein füllen können, und der
+ * `catch` unten hätte den Quota-Fehler still geschluckt — der Verlauf wäre
+ * einfach nicht mehr gewachsen, ohne dass es jemand merkt.
+ *
+ * Das WIRE-Format bleibt unberührt: `msg` kommt hier mit `fileData` an (so ist
+ * es signiert und verschlüsselt), erst die lokale Fassung trägt `mediaId`.
+ */
+export async function saveSpaceChatMessage(channelId: string, msg: SpaceChatMessage): Promise<void> {
+  const stored = await externalizeMedia(msg, "space");
   try {
     const all = readAll();
     const msgs = all[channelId] ?? [];
-    msgs.push(msg);
+    msgs.push(stored);
     all[channelId] = msgs.slice(-500);
     localStorage.setItem(SPACE_CHATS_KEY, JSON.stringify(all));
     dispatchSpaceChatsChanged(channelId);

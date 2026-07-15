@@ -154,7 +154,11 @@ export function initChatMirrorSync(): void {
     pot: POT_CHAT_MESSAGE,
     idOf: (item) => item.message?.id ?? "",
     updatedAtOf: (item) => item.message?.timestamp ?? "",
-    volatileItem: (item) => !!item.message?.fileData,
+    // Medien reisen NICHT über die Outbox: die Bytes liegen im Medien-Speicher,
+    // die Nachricht trägt nur noch die `mediaId`. Erkannt wird das an beidem —
+    // `mediaId` ist der Normalfall, `fileData` der Bestand, den die Migration
+    // noch nicht angefasst hat.
+    volatileItem: (item) => !!(item.message?.mediaId ?? item.message?.fileData),
     applyUpsert: (item, ctx) => {
       const localRoomId = localizeMirroredRoomId(item.roomId);
       if (!mergeMirrored(localRoomId, item.message)) return false;
@@ -172,7 +176,7 @@ export function initChatMirrorSync(): void {
     readState: () =>
       listHistoryRoomIds().flatMap((roomId) =>
         loadHistory(roomId)
-          .filter((m) => !m.fileData)
+          .filter((m) => !m.mediaId && !m.fileData)
           .slice(-SNAPSHOT_PER_ROOM)
           .map((message) => ({ roomId, message })),
       ),

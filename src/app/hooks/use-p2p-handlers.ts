@@ -12,6 +12,7 @@ import {
   hasPendingChatClear, clearPendingChatClear, clearChatLocal,
   getContactStatus,
 } from "@/app/lib/chats";
+import { externalizeMedia } from "@/app/lib/chat-media";
 import {
   loadGroupMembers, loadGroupMeta, saveGroupMeta, addGroupMember, removeGroupMember,
   type GroupMember,
@@ -228,7 +229,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
 
   useEffect(() => {
     // Eingehende P2P-Nachricht
-    manager.onMessage((transportRoomId, msg) => {
+    manager.onMessage(async (transportRoomId, msg) => {
       // Multi-Device (506): Nachrichten von JEDEM Gerät eines bekannten Kontakts
       // in DESSEN eine Unterhaltung führen. Die Transport-Room-ID gehört zum
       // sendenden Gerät; die kanonische Room-ID bündelt alle Geräte des Kontakts.
@@ -262,7 +263,12 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       }
 
       const msgId = msg.senderMsgId ?? `p2p-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-      const stored: StoredMessage = {
+      // Die Bytes gehen in den Medien-Speicher, BEVOR die Nachricht in den
+      // Verlauf geht — sonst schriebe `saveHistory` unten ein mehrere MB großes
+      // Bild in den ~5-MB-localStorage und flöge (ungefangen) mit einem
+      // Quota-Fehler heraus: die Nachricht wäre weg. Für Text-Nachrichten ist
+      // das ein Nichts-Tun, sie laufen unverändert durch.
+      const stored: StoredMessage = await externalizeMedia({
         id: msgId,
         text: msg.text,
         sender: 'them',
@@ -274,7 +280,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         fileMime: msg.fileMime,
         relatedTaskId: msg.relatedTaskId,
         relatedTaskTitle: msg.relatedTaskTitle,
-      };
+      }, 'direct');
 
       const chatId = chat?.id;
 
@@ -1594,7 +1600,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // legen wir die Stammdaten (Meta + Mitglieder) anhand der mitgelieferten
     // Felder lokal an, damit der Empfänger sofort einen Gruppen-Eintrag in
     // der Menschen-Liste hat.
-    manager.onGroupMessage((_connRoomId, msg) => {
+    manager.onGroupMessage(async (_connRoomId, msg) => {
       const me = loadIdentity();
       if (!me) return;
 
@@ -1628,7 +1634,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const groupRoomId = msg.groupId;
       const msgId = msg.senderMsgId ?? `g2p-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
       const senderLabel = msg.senderName || msg.senderDeviceId;
-      const stored: StoredMessage = {
+      // Bytes in den Medien-Speicher, bevor der Verlauf sie sähe (s. 1:1-Empfang).
+      const stored: StoredMessage = await externalizeMedia({
         id: msgId,
         text: msg.text,
         sender: 'them',
@@ -1640,7 +1647,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         fileMime: msg.fileMime,
         senderLabel,
         senderDeviceId: msg.senderDeviceId,
-      };
+      }, 'direct');
 
       const persisted = loadPersistedChats().find((c) => c.id === groupRoomId);
       if (!persisted) {

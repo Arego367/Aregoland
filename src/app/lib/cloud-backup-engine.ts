@@ -64,9 +64,10 @@
  */
 
 import {
-  CLOUD_BACKUP_CATEGORIES,
+  CLOUD_BACKUP_CATEGORY_IDS,
   shouldBackupCategory,
   shouldLoadCategory,
+  shouldSyncMediaKind,
   type CloudBackupCategoryId,
 } from '@/app/lib/cloud-backup-scope';
 import {
@@ -116,6 +117,16 @@ interface CategorySource {
 // keine Liste, hält keine Kopie. Entdeckt wird per Cloud-Listing des eigenen
 // Schließfachs (kein Server-Index).
 
+/**
+ * Art eines großen Elements. Der Nutzer wählt sie je Kachel getrennt ab
+ * („Fotos & Videos", „Sprachnachrichten") — mehr Arten kennt der Motor nicht,
+ * und was `file` ist, hängt schlicht an der Kachel selbst.
+ *
+ * `photo` deckt Bilder UND Videos ab: dafür gibt es EINEN Schalter, also ist es
+ * hier auch eine Einheit.
+ */
+export type BinaryMediaKind = 'photo' | 'voice' | 'file';
+
 /** Ein einzelnes großes Element einer Kategorie (ein Foto, eine Sprachnotiz, eine Datei). */
 export interface BinaryItem {
   /** Stabile Id des Elements — geräteübergreifend dieselbe (z.B. die Medien-Id). */
@@ -123,6 +134,16 @@ export interface BinaryItem {
   /** „Zuletzt geändert" (ISO). Treibt den Inkrement-Vergleich und „neueste gewinnt". */
   updatedAt: string;
   sizeBytes?: number;
+  /**
+   * Art des Elements — steuert die Medien-Schalter der Kachel und steht dafür im
+   * Pfad. Beim Sichern von `list()` gesetzt, beim Zurückholen aus dem Pfad
+   * gelesen und an `write()` durchgereicht, damit die Quelle sie nicht raten muss.
+   *
+   * Fehlt sie, ist das Element aus der Zeit vor der Trennung (Pfad ohne
+   * Art-Segment): dann gilt es als „unbekannt" und wird im Zweifel MITGENOMMEN —
+   * lieber ein Foto zu viel gesichert als eine Sprachnotiz still verloren.
+   */
+  kind?: BinaryMediaKind;
 }
 
 /**
@@ -234,19 +255,26 @@ const CATEGORY_SOURCES: Record<CloudBackupCategoryId, CategorySource> = {
   // `aregoland_chatbg_` ist raus: die Hintergrund-Vorlagen des Chats sind
   // entfallen (der Hintergrund kommt aus dem Erscheinungsbild), den Key schreibt
   // niemand mehr und die Migration räumt Altbestände weg.
-  // Chats: die Chat-Liste, die 1:1-/Raum-Verläufe (`aregoland_msg_<room>`) UND die
-  // Haus-Chat-Verläufe. Die Medien (Bilder, Sprachnachrichten, Anhänge) stecken als
-  // Base64 IN den Nachrichten und reisen damit hier mit — es gibt keinen getrennten
-  // Medien-Speicher, den man anhängen könnte (siehe `chatMedia` unten).
+  // Chats der Kachel „Menschen": die Chat-Liste und die 1:1-/Gruppen-Verläufe
+  // (`aregoland_msg_<room>`). Das ist nur noch TEXT — die Medien liegen seit der
+  // Trennung im Medien-Speicher und kommen über `chatMedia` (unten). Genau
+  // deshalb darf der Verlauf jetzt standardmäßig mitreisen: er ist winzig.
   chats: {
-    keys: ['aregoland_chats', 'aregoland_space_chats'],
+    keys: ['aregoland_chats'],
     prefixes: ['aregoland_msg_'],
   },
-  // `chatMedia` hat bewusst keine eigene Quelle: die Chat-Medien liegen inline in
-  // den Nachrichten und sind über `chats` schon abgedeckt. Die Kategorie ist damit
-  // wirkungslos — was die Umfang-Auswahl dem Nutzer aber als eigenen Schalter
-  // verkauft. Das ist eine offene Entscheidung, kein fertiger Zustand.
+  // Haus-Chat-Verläufe gehören zur Kachel „Haus", nicht zu „Menschen" — sonst
+  // sicherte ein Nutzer, der „Haus" abwählt, seine Haus-Chats trotzdem. Früher
+  // lagen sie in `chats`; alte Cloud-Pakete tragen sie darum noch. Das ist
+  // unkritisch: beim Zurückholen schreiben beide denselben localStorage-Schlüssel,
+  // und der erste neue Sicherungs-Lauf überschreibt das alte `chats`-Paket unter
+  // seinem unveränderten Pfad ohne die Haus-Chats.
+  spaceChats: { keys: ['aregoland_space_chats'] },
+  // Die beiden Medien-Kategorien haben KEINE localStorage-Schlüssel: ihre
+  // Inhalte sind Bytes und kommen ausschließlich über die Binär-Quelle
+  // (`chatMediaBinarySource`, angemeldet in `cloud-backup-sources.ts`).
   chatMedia: { keys: [] },
+  spaceChatMedia: { keys: [] },
 };
 
 /** Sichtbare deutsche Ordnernamen (Kachel-Struktur, Aras' Wunsch) im Schlüssel-Pfad. */
@@ -264,6 +292,8 @@ const CATEGORY_FOLDER: Record<CloudBackupCategoryId, string> = {
   pocketMoney: 'Kreis',
   chats: 'Chats',
   chatMedia: 'Chats',
+  spaceChats: 'Haus',
+  spaceChatMedia: 'Haus',
 };
 
 export const ROOT_FOLDER_NAME = 'Aregoland';
@@ -509,7 +539,20 @@ export function parseBackupObjectKey(storageKey: string): { category: string; de
 
 /**
  * Pfad eines EINZELNEN großen Elements:
- * `Aregoland-Dateien/<Kachel>/<typ>/<id>.<geändert-ms>.<gerät>.bbv1`.
+ * `Aregoland-Dateien/<Kachel>/<typ>/<art>/<id>.<geändert-ms>.<gerät>.bbv1`.
+ *
+ * WARUM DIE ART IM PFAD STEHT: Der Nutzer kann „Fotos & Videos" oder
+ * „Sprachnachrichten" je Kachel abwählen. Beim Zurückholen kennt das Gerät nur
+ * das Cloud-Listing — steckte die Art nicht im Pfad, müsste jedes Objekt erst
+ * heruntergeladen und entschlüsselt werden, um zu erfahren, ob es überhaupt
+ * gewollt ist. Das ist genau die Bandbreite, die der Schalter sparen soll.
+ *
+ * ELEMENTE AUS DER ZEIT DAVOR liegen eine Ebene höher (ohne `<art>`). Das
+ * Listing läuft über `<typ>/` und findet damit beide Formen; `parseBinaryObjectKey`
+ * gibt für die alten `kind: undefined` zurück → sie gelten als „unbekannt" und
+ * werden im Zweifel mitgenommen. Sobald ein Sicherungs-Lauf sie unter dem neuen
+ * Pfad ablegt, räumt der `stale`-Mechanismus die alte Fassung weg — der Umzug
+ * passiert von selbst, ohne dass zwischendurch etwas fehlt.
  *
  * Eigene Endung `.bbv1` (statt `.bkv1`): so kann die Paket-Discovery
  * (`parseBackupObjectKey`) ein Element-Objekt gar nicht erst für ein Kategorie-
@@ -538,32 +581,48 @@ export function binaryObjectKey(
   itemId: string,
   updatedAt: string,
   deviceId: string,
+  kind?: BinaryMediaKind,
 ): string {
   const ms = Date.parse(updatedAt);
   if (Number.isNaN(ms)) throw new Error(`binary_item_bad_updatedAt: ${itemId}`);
-  return `${BINARY_ROOT_FOLDER_NAME}/${folderName}/${category}/${b64urlEncode(itemId)}.${ms}.${b64urlEncode(deviceId)}.bbv1`;
+  const kindSeg = kind ? `${kind}/` : '';
+  return `${BINARY_ROOT_FOLDER_NAME}/${folderName}/${category}/${kindSeg}${b64urlEncode(itemId)}.${ms}.${b64urlEncode(deviceId)}.bbv1`;
 }
 
-/** Präfix aller Element-Objekte eines Inhalts-Typs — für das Cloud-Listing. */
+/**
+ * Präfix aller Element-Objekte eines Inhalts-Typs — für das Cloud-Listing.
+ * Bewusst OHNE Art-Segment: so findet ein Lauf die nach Art einsortierten
+ * Elemente UND die aus der Zeit davor, die noch eine Ebene höher liegen.
+ */
 export function binaryObjectPrefix(folderName: string, category: string): string {
   return `${BINARY_ROOT_FOLDER_NAME}/${folderName}/${category}/`;
 }
 
-/** Liest `itemId`, `updatedAt` und `deviceId` aus einem Element-Pfad zurück (oder null). */
+/**
+ * Liest `itemId`, `updatedAt`, `deviceId` und (wenn im Pfad) die Art zurück
+ * (oder null). `kind: undefined` heißt „Element aus der Zeit vor der Trennung" —
+ * nicht „keine Art".
+ */
 export function parseBinaryObjectKey(
   storageKey: string,
-): { itemId: string; updatedAt: string; deviceId: string } | null {
+): { itemId: string; updatedAt: string; deviceId: string; kind?: BinaryMediaKind } | null {
   const file = storageKey.slice(storageKey.lastIndexOf('/') + 1);
   if (!file.endsWith('.bbv1')) return null;
   const parts = file.slice(0, -'.bbv1'.length).split('.'); // <id>.<ms>.<gerät>
   if (parts.length !== 3) return null;
   const ms = Number(parts[1]);
   if (!Number.isFinite(ms)) return null;
+  // Das Segment direkt vor dem Dateinamen trägt die Art — aber nur, wenn es
+  // eine bekannte ist: bei Alt-Objekten steht dort die Kategorie.
+  const dir = storageKey.slice(0, storageKey.lastIndexOf('/'));
+  const lastSeg = dir.slice(dir.lastIndexOf('/') + 1);
+  const kind = (['photo', 'voice', 'file'] as const).find((k) => k === lastSeg);
   try {
     return {
       itemId: b64urlDecode(parts[0]),
       updatedAt: new Date(ms).toISOString(),
       deviceId: b64urlDecode(parts[2]),
+      ...(kind ? { kind } : {}),
     };
   } catch {
     return null;
@@ -741,11 +800,11 @@ function backupItems(includeScope: boolean): BackupItem[] {
   const items: BackupItem[] = [
     { category: ACCOUNT_CONTENT_TYPE, source: { keys: ACCOUNT_KEYS }, folderName: ACCOUNT_FOLDER, always: true },
   ];
-  for (const cat of CLOUD_BACKUP_CATEGORIES) {
-    if (includeScope && !shouldBackupCategory(cat.id)) continue;
-    const source = CATEGORY_SOURCES[cat.id];
+  for (const id of CLOUD_BACKUP_CATEGORY_IDS) {
+    if (includeScope && !shouldBackupCategory(id)) continue;
+    const source = CATEGORY_SOURCES[id];
     if (!source.keys.length && !source.prefixes?.length) continue; // keine lokale Quelle
-    items.push({ category: cat.id, source, folderName: CATEGORY_FOLDER[cat.id], always: false });
+    items.push({ category: id, source, folderName: CATEGORY_FOLDER[id], always: false });
   }
   return items;
 }
@@ -892,8 +951,14 @@ async function backupBinaryItems(
 
       for (const item of items) {
         const prev = known[item.id];
+        // Hat der Nutzer diese Art an der Kachel abgewählt („Fotos & Videos"
+        // aus), geht sie nicht hoch. Schon Gesichertes bleibt dabei liegen: das
+        // Element steht in `liveIds`, die Zombie-Räumung unten fasst es also
+        // nicht an. Ein Schalter für „ab jetzt nicht mehr" darf nicht
+        // rückwirkend die Sicherung räumen.
+        if (respectScope && !shouldSyncMediaKind(category, item.kind)) continue;
         try {
-          const storageKey = binaryObjectKey(folderName, category, item.id, item.updatedAt, ctx.deviceId);
+          const storageKey = binaryObjectKey(folderName, category, item.id, item.updatedAt, ctx.deviceId, item.kind);
           // Wie beim Paket-Weg zählt auch der Pfad: wechselt die Geräte-Kennung,
           // liegt unter dem neuen Pfad noch nichts — dann trotz gleichem
           // Zeitstempel hochladen, sonst wäre das Element dort ungesichert.
@@ -1018,7 +1083,7 @@ export async function runCloudRestore(
   for (const [contentType, meta] of newest) {
     const isAccount = contentType === ACCOUNT_CONTENT_TYPE;
     if (!isAccount) {
-      const known = CLOUD_BACKUP_CATEGORIES.some((c) => c.id === contentType);
+      const known = CLOUD_BACKUP_CATEGORY_IDS.some((id) => id === contentType);
       if (!known) { result.skipped.push(contentType); continue; }
       if (respectScope && !shouldLoadCategory(contentType as CloudBackupCategoryId)) {
         result.skipped.push(contentType);
@@ -1086,16 +1151,24 @@ async function restoreBinaryItems(
       for (const it of await source.list()) localVersion.set(it.id, it.updatedAt);
 
       // Pro Element-Id die zuletzt GEÄNDERTE Fassung über alle eigenen Geräte.
-      const newest = new Map<string, { storageKey: string; updatedAt: string; sizeBytes: number }>();
+      const newest = new Map<string, { storageKey: string; updatedAt: string; sizeBytes: number; kind?: BinaryMediaKind }>();
       for (const obj of listing) {
         const parsed = parseBinaryObjectKey(obj.storageKey);
         if (!parsed) continue;
+        // Abgewählte Art gar nicht erst herunterladen — die Art steht im Pfad,
+        // dafür ist sie dort. Sonst zöge dieses Gerät jedes Foto durch die
+        // Leitung, nur um es danach wegzuwerfen.
+        if (respectScope && !shouldSyncMediaKind(category, parsed.kind)) {
+          result.binary.skipped++;
+          continue;
+        }
         const cur = newest.get(parsed.itemId);
         if (!cur || Date.parse(parsed.updatedAt) > Date.parse(cur.updatedAt)) {
           newest.set(parsed.itemId, {
             storageKey: obj.storageKey,
             updatedAt: parsed.updatedAt,
             sizeBytes: obj.sizeBytes,
+            ...(parsed.kind ? { kind: parsed.kind } : {}),
           });
         }
       }
@@ -1120,8 +1193,10 @@ async function restoreBinaryItems(
           // Die Größe aus dem Klartext, NICHT `meta.sizeBytes` aus dem Listing:
           // das ist die Größe des verschlüsselten Objekts (Magic + IV + Tag obendrauf)
           // und das Modul bekäme sonst eine andere Größe zurück, als es gesichert hat.
+          // `kind` aus dem Pfad durchreichen: so muss die Quelle nicht aus den
+          // Bytes raten, wohin das Element gehört.
           await source.write(
-            { id: itemId, updatedAt: meta.updatedAt, sizeBytes: plain.byteLength },
+            { id: itemId, updatedAt: meta.updatedAt, sizeBytes: plain.byteLength, ...(meta.kind ? { kind: meta.kind } : {}) },
             new Blob([plain]),
           );
           result.binary.restored++;

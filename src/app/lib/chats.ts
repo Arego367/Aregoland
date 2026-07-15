@@ -126,7 +126,23 @@ export interface StoredMessage {
   type: 'text' | 'image' | 'audio' | 'file' | 'task_discussion_marker' | 'call';
   replyTo?: { id: string; text: string; sender: string };
   isEdited?: boolean;
-  /** Base64-Daten für Bilder / Dateien */
+  /**
+   * Verweis auf die Bytes im Medien-Speicher (`chat-media.ts`, IndexedDB) —
+   * der Normalfall für Bilder, Videos, Sprachnachrichten und Anhänge.
+   *
+   * Die Bytes stecken NICHT mehr in der Nachricht: ein einziges Foto konnte den
+   * ~5-MB-localStorage sonst allein füllen, und `saveHistory` scheiterte still
+   * am Quota. Ausgelagert wird an der Speicher-Grenze (`externalizeMedia`),
+   * nicht im Wire-Format — was über die Leitung geht, trägt weiter `fileData`.
+   */
+  mediaId?: string;
+  /**
+   * Base64-/DataURL-Daten inline. Nur noch zwei Fälle: (1) Nachrichten aus der
+   * Zeit vor der Trennung, die die Migration noch nicht angefasst hat, und
+   * (2) der Notfall, dass der Medien-Speicher beim Ablegen scheitert. Beim
+   * Anzeigen deckt `resolveMediaUrl` beide Formen ab — direkt lesen sollte das
+   * Feld niemand mehr.
+   */
   fileData?: string;
   /** Original-Dateiname */
   fileName?: string;

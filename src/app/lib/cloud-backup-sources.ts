@@ -17,6 +17,7 @@
 
 import { registerBackupBinarySource } from '@/app/lib/cloud-backup-engine';
 import { diaryBinarySource } from '@/app/lib/diary-media';
+import { chatMediaBinarySource, migrateInlineChatMedia } from '@/app/lib/chat-media';
 
 let started = false;
 
@@ -27,4 +28,13 @@ export function initCloudBackupSources(): void {
   // Tagebuch: Fotos + Sprachnotizen (die Einträge selbst reisen als kleiner
   // localStorage-Wert in derselben Kategorie mit).
   registerBackupBinarySource('diary', diaryBinarySource());
+  // Chat-Medien, getrennt nach Kachel: was aus einem 1:1-Chat stammt, hängt an
+  // „Menschen"; was aus einem Haus-Chat stammt, an „Haus". Beide liegen im
+  // selben Speicher — die Herkunft trennt sie.
+  registerBackupBinarySource('chatMedia', chatMediaBinarySource('direct'));
+  registerBackupBinarySource('spaceChatMedia', chatMediaBinarySource('space'));
+  // Bestands-Nachrichten mit inline liegenden Bytes einsammeln. Läuft im
+  // Hintergrund: nichts wartet darauf, und scheitert es, bleiben die
+  // Nachrichten unverändert (die Anzeige kommt mit beiden Formen zurecht).
+  void migrateInlineChatMedia();
 }

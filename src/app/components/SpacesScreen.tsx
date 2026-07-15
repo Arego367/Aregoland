@@ -92,6 +92,8 @@ import {
   addPendingDecrypt,
   removePendingDecrypt,
 } from "@/app/lib/space-chats";
+import { hasMedia } from "@/app/lib/chat-media";
+import { useMediaUrl } from "@/app/hooks/use-chat-media";
 import { getSigningKey } from "@/app/auth/identity";
 import { redistributeFolderKeysToMember } from "@/app/lib/space-cloud-folder-key-sync";
 import { signData } from "@/app/auth/crypto";
@@ -269,6 +271,72 @@ const BOOKING_REQUEST_STATUS_META: Record<BookingRequestStatus, { tone: string; 
 // Code abgeleiteten Schlüssel sealen kann (der Server vergab den Code früher erst
 // NACH dem Empfang der Klartext-Namen — zu spät zum Verschlüsseln).
 const INVITE_CODE_CHARSET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+// ── Medien-Bubbles im Haus-Chat ─────────────────────────────────────────────
+//
+// Die Bytes liegen im Medien-Speicher, die Nachricht trägt nur die `mediaId` —
+// geholt wird erst beim Rendern. Eigene Komponenten, weil ein Hook nicht in
+// einer `.map()`-Schleife stehen darf.
+
+function SpaceImageBubble({ msg, children }: { msg: SpaceChatMessage; children?: React.ReactNode }) {
+  const { t } = useTranslation();
+  const url = useMediaUrl(msg);
+  if (!url) return <div className="px-3 py-2 text-xs opacity-70">{t("chat.mediaLoading")}</div>;
+  return (
+    <div>
+      <img
+        src={url}
+        alt={msg.fileName ?? t("chat.image.alt")}
+        className="max-w-full rounded-t-2xl cursor-pointer"
+        onClick={() => window.open(url, "_blank")}
+      />
+      {children}
+    </div>
+  );
+}
+
+function SpaceAudioBubble({
+  msg, isMe, playing, onToggle,
+}: {
+  msg: SpaceChatMessage;
+  isMe: boolean;
+  playing: boolean;
+  onToggle: (url: string) => void;
+}) {
+  const { t } = useTranslation();
+  const url = useMediaUrl(msg);
+  if (!url) return <div className="px-3 py-2 text-xs opacity-70">{t("chat.mediaLoading")}</div>;
+  return (
+    <div className="px-3 py-2 flex items-center gap-2">
+      <button
+        onClick={() => onToggle(url)}
+        aria-label={playing ? t("common.pause") : t("common.play")}
+        className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${isMe ? "bg-fg/20 hover:bg-fg/30" : "bg-surface-2 hover:bg-surface-2"} transition-colors`}
+      >
+        {playing ? <Pause size={14} aria-hidden="true" /> : <Play size={14} className="ms-0.5" aria-hidden="true" />}
+      </button>
+      <div className="flex-1">
+        <div className={`h-1 rounded-full ${isMe ? "bg-fg/30" : "bg-surface-2"}`}>
+          <div className={`h-1 rounded-full w-0 ${isMe ? "bg-fg/70" : "bg-accent"}`} />
+        </div>
+      </div>
+      <Mic size={12} className="opacity-50 shrink-0" aria-hidden="true" />
+    </div>
+  );
+}
+
+function SpaceFileBubble({ msg }: { msg: SpaceChatMessage }) {
+  const { t } = useTranslation();
+  const url = useMediaUrl(msg);
+  if (!url) return <div className="px-3 py-2 text-xs opacity-70">{t("chat.mediaLoading")}</div>;
+  return (
+    <a href={url} download={msg.fileName} className="px-3 py-2 flex items-center gap-2 hover:opacity-80 transition-opacity">
+      <FileText size={18} className="shrink-0 opacity-70" aria-hidden="true" />
+      <span className="text-sm truncate flex-1">{msg.fileName ?? t("chat.file.fallbackName")}</span>
+      <Download size={14} className="shrink-0 opacity-50" aria-hidden="true" />
+    </a>
+  );
+}
+
 function generateInviteCode(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(6));
   return Array.from(bytes, (b) => INVITE_CODE_CHARSET[b % INVITE_CODE_CHARSET.length]).join('');
@@ -6837,35 +6905,23 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   <div className="px-3 py-2 text-sm leading-relaxed">{renderText(msg.text)}</div>
                                 )}
                                 {/* Image */}
-                                {msgType === "image" && msg.fileData && (
-                                  <div>
-                                    <img src={msg.fileData} alt={msg.fileName ?? "Bild"} className="max-w-full rounded-t-2xl cursor-pointer" onClick={() => window.open(msg.fileData, "_blank")} />
+                                {msgType === "image" && hasMedia(msg) && (
+                                  <SpaceImageBubble msg={msg}>
                                     {msg.text && <div className="px-3 py-1.5 text-sm">{renderText(msg.text)}</div>}
-                                  </div>
+                                  </SpaceImageBubble>
                                 )}
                                 {/* Audio */}
-                                {msgType === "audio" && msg.fileData && (
-                                  <div className="px-3 py-2 flex items-center gap-2">
-                                    <button onClick={() => toggleAudioPlayback(msg.id, msg.fileData!)}
-                                      aria-label={playingAudio === msg.id ? "Pause" : "Abspielen"}
-                                      className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${isMe ? "bg-fg/20 hover:bg-fg/30" : "bg-surface-2 hover:bg-surface-2"} transition-colors`}>
-                                      {playingAudio === msg.id ? <Pause size={14} aria-hidden="true" /> : <Play size={14} className="ms-0.5" aria-hidden="true" />}
-                                    </button>
-                                    <div className="flex-1">
-                                      <div className={`h-1 rounded-full ${isMe ? "bg-fg/30" : "bg-surface-2"}`}>
-                                        <div className={`h-1 rounded-full w-0 ${isMe ? "bg-fg/70" : "bg-accent"}`} />
-                                      </div>
-                                    </div>
-                                    <Mic size={12} className="opacity-50 shrink-0"  aria-hidden="true" />
-                                  </div>
+                                {msgType === "audio" && hasMedia(msg) && (
+                                  <SpaceAudioBubble
+                                    msg={msg}
+                                    isMe={isMe}
+                                    playing={playingAudio === msg.id}
+                                    onToggle={(url) => toggleAudioPlayback(msg.id, url)}
+                                  />
                                 )}
                                 {/* File */}
-                                {msgType === "file" && msg.fileData && (
-                                  <a href={msg.fileData} download={msg.fileName} className="px-3 py-2 flex items-center gap-2 hover:opacity-80 transition-opacity">
-                                    <FileText size={18} className="shrink-0 opacity-70"  aria-hidden="true" />
-                                    <span className="text-sm truncate flex-1">{msg.fileName ?? "Datei"}</span>
-                                    <Download size={14} className="shrink-0 opacity-50"  aria-hidden="true" />
-                                  </a>
+                                {msgType === "file" && hasMedia(msg) && (
+                                  <SpaceFileBubble msg={msg} />
                                 )}
                               </div>
                               <span className={`text-[10px] text-fg-muted mt-0.5 flex items-center gap-1 ${isMe ? "justify-end me-1" : "ms-1"}`}>
