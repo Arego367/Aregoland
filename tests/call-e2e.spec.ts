@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Route } from '@playwright/test';
 
 /**
  * End-to-End Anruf-Test (Aufgabe 440 — "Schritt 1": Sicherheitsnetz)
@@ -212,6 +212,39 @@ async function runScenario(
   };
 }
 
+/**
+ * Route-Antwort für die Aufbau-Fenster-Tests: bummelt `ms` und antwortet dann
+ * genau wie unser Server OHNE konfiguriertes TURN — 200 mit leerer `urls`-Liste
+ * und `ttl: 0`. `buildIceServers()` liefert daraus wie bei einem 404 keine
+ * ICE-Server; am Ergebnis ändert sich also nichts. Der Unterschied liegt im
+ * Cache-Verhalten von `p2p-manager.ts` — und daran hängt, ob diese Tests
+ * überhaupt noch etwas prüfen:
+ *
+ *   - `ttl: 0` ist NICHT cachebar (expiresAt liegt sofort in der Vergangenheit)
+ *     → jeder Aufbau fetcht wirklich neu → das Aufbau-Fenster steht bei JEDEM
+ *     Abruf deterministisch offen. Genau das trug vorher der 404 (Fehler wurden
+ *     nie gecacht).
+ *   - Ein 404 ist ein Fehlschlag und landet seit 769 im 30-s-Fehler-Gedächtnis.
+ *     Der Abruf des Anrufers stellt es scharf, der des Angerufenen entfiele dann
+ *     komplett — sein Fenster wäre zu, `calleeWindowWasOpen` rot bzw. das Fenster
+ *     still weg. Die 200-Antwort umgeht das Gedächtnis, ohne etwas zu verstellen.
+ *
+ * Wichtig: dass der Anrufer das Gedächtnis des Angerufenen überhaupt scharf
+ * stellen kann, ist ein ARTEFAKT dieses Tests — beide „Geräte" teilen sich hier
+ * eine Seite und damit EINE Modul-Instanz (s. Kopf der Datei), das Gedächtnis ist
+ * ein Modul-Global. Auf echten Geräten passiert das nie; kein Produkt-Verhalten.
+ */
+function slowNoTurn(ms: number) {
+  return async (route: Route) => {
+    await new Promise((res) => setTimeout(res, ms));
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ urls: [], stunUrls: [], ttl: 0 }),
+    });
+  };
+}
+
 // Service-Worker blocken: die PWA lädt nach dem ersten Start einmal neu, was bei
 // den länger laufenden Szenarien den Browser-Kontext mitten im Test zerstören würde.
 test.use({ permissions: ['camera', 'microphone'], serviceWorkers: 'block' });
@@ -277,10 +310,7 @@ test.describe('Anruf End-to-End (zwei Geräte)', () => {
   // (genau daran war das Gate sporadisch rot, ohne dass sich der Anruf-Code
   // geändert hatte).
   test('Annehmen im Aufbau-Fenster (TURN-Abruf bummelt) → Anruf verbindet trotzdem', async ({ page }) => {
-    await page.route('**/turn-credentials', async (route) => {
-      await new Promise((res) => setTimeout(res, 800));
-      await route.fulfill({ status: 404, contentType: 'text/plain', body: 'keine TURN-Daten' });
-    });
+    await page.route('**/turn-credentials', slowNoTurn(800));
     const r = await run(page, 'full', 'video');
     expect(r.callerStates).toContain('active');
     expect(r.calleeStates).toContain('active');
@@ -297,10 +327,7 @@ test.describe('Anruf End-to-End (zwei Geräte)', () => {
   // und meldete sie später 'failed', flackerte ihr cleanup() ended→idle durch die
   // Oberfläche eines Managers, der längst nichts mehr zu tun hatte.
   test('Auflegen im Aufbau-Fenster (TURN-Abruf bummelt) → keine verwaiste Verbindung', async ({ page }) => {
-    await page.route('**/turn-credentials', async (route) => {
-      await new Promise((res) => setTimeout(res, 800));
-      await route.fulfill({ status: 404, contentType: 'text/plain', body: 'keine TURN-Daten' });
-    });
+    await page.route('**/turn-credentials', slowNoTurn(800));
     const r = await run(page, 'hangup-during-setup');
     expect(r.calleeStates).toContain('incoming');
     // Zuerst: stand das Fenster beim Auflegen offen? Sonst prüfen die Zeilen
@@ -323,11 +350,21 @@ test.describe('Anruf End-to-End (zwei Geräte)', () => {
   test('Zweites Offer im Aufbau-Fenster → toter Aufbau kapert den neuen Anruf nicht', async ({ page }) => {
     // Nur der ERSTE Abruf des Angerufenen bummelt (Abruf 1 gehört dem Anrufer):
     // so steht dessen Fenster noch offen, wenn das zweite Offer eintrifft.
+    // Die Zählung stimmt nur, solange jeder Aufbau seinen EIGENEN Abruf macht —
+    // würde p2p-manager.ts parallele Abrufe bündeln, hinge der zweite Anruf des
+    // Anrufers am gebremsten Abruf des Angerufenen, und das zweite Offer käme erst
+    // NACH dessen Ende: der tote Aufbau wäre längst am Wächter abgeprallt und
+    // dieser Test liefe still grün, ohne noch etwas zu prüfen (769).
+    // Die 4 s liegen bewusst UNTER dem Warte-Limit des Anruf-Aufbaus
+    // (`TURN_WAIT_MS` = 5 s in `p2p-manager.ts`): so hält der gebremste Abruf das
+    // Fenster wirklich bis zu seiner Antwort offen, statt dass der Aufbau vorher
+    // aufgibt. Wer eine der beiden Zahlen ändert, muss die andere mitdenken —
+    // sonst prüft der Test still eine andere Prämisse (der grobe Fall fällt an
+    // `calleeWindowWasOpen` auf).
     let turnHits = 0;
     await page.route('**/turn-credentials', async (route) => {
       turnHits++;
-      if (turnHits === 2) await new Promise((res) => setTimeout(res, 4000));
-      await route.fulfill({ status: 404, contentType: 'text/plain', body: 'keine TURN-Daten' });
+      await slowNoTurn(turnHits === 2 ? 4000 : 0)(route);
     });
     const r = await run(page, 'double-offer-during-setup');
     expect(r.calleeWindowWasOpen).toBe(true);

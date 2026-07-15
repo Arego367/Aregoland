@@ -14,6 +14,7 @@
   import { initCallDiagnostics } from "./app/lib/call-diagnostics";
   import { initDiagnosticsProbes } from "./app/lib/diagnostics";
   import { initNotificationTargetInbox } from "./app/lib/notification-target";
+  import { initTurnPrefetch } from "./app/lib/p2p-manager";
 
   // 1261d: Vor dem ersten fetch — wickelt window.fetch ein, sodass jedes
   // Same-Origin-Request den lokalen Bundle-Commit mitschickt. Der Signaling-
@@ -45,6 +46,13 @@
     // erst nach Reacts erstem Effekt-Lauf, ist es bis dahin ersatzlos weg.
     // Die Inbox puffert es, bis die Empfangsseite in App.tsx sich meldet.
     initNotificationTargetInbox();
+
+    // 769: TURN-Zugangsdaten im Hintergrund holen und frisch halten (App-Start,
+    // Netz-Wechsel, Halbzeit der Gültigkeit). Sonst holt sie erst der Anruf-Aufbau
+    // selbst — und wartet dann im Kaltstart-Fall auf das Netz, statt zu klingeln.
+    // Kostet keinen Start-Verzug: nur ein abgesetzter fetch, auf den niemand wartet,
+    // und p2p-manager hängt über App.tsx ohnehin schon im Start-Bündel.
+    initTurnPrefetch();
 
     createRoot(document.getElementById("root")!).render(<App />);
 

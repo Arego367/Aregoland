@@ -138,9 +138,61 @@ export interface P2PGroupEvent {
 // Der Browser holt kurzlebige Zugangsdaten per fetch vom /turn-credentials-
 // Endpoint und cached sie bis kurz vor Ablauf, damit nicht jeder Anruf einen
 // Request macht. Bei Fetch-Fehler: nur STUN (graceful degrade, kein Crash).
+//
+// 769: Der Abruf hängt nicht mehr am Anruf. Zwei Teile:
+//   (1) Vorabruf im Hintergrund (initTurnPrefetch, aus main.tsx) — beim App-Start,
+//       bei jedem `online`-Ereignis und zur Halbzeit der Gültigkeit. Im Normalfall
+//       liegen die Daten beim Anruf-Aufbau also längst da (Cache-Treffer, 0 ms).
+//   (2) Bleibt nur der Kaltstart-Fall (Cache leer), wartet der Aufbau HÖCHSTENS
+//       TURN_WAIT_MS und baut dann OHNE TURN weiter. Ein Anruf ohne TURN ist besser
+//       als gar keiner: wer TURN zwingend braucht (strenges NAT/CGNAT), dessen Anruf
+//       scheitert im Zeitlimit-Fall ohnehin — er scheitert nur schneller. Wer TURN
+//       nicht braucht (gleiches WLAN), gewinnt einen Anruf, der sonst an der 30-s-
+//       Klingel-Frist gestorben wäre.
 
 const SIGNALING_HTTP_BASE = import.meta.env.VITE_SIGNALING_HTTP_URL ?? '';
 const TURN_REFRESH_MARGIN_MS = 5 * 60 * 1000; // 5 Min vor Ablauf erneuern
+
+/**
+ * 769: So lange wartet ein Anruf-Aufbau HÖCHSTENS auf die Zugangsdaten, bevor er
+ * ohne TURN weiterbaut. Ein normaler Abruf liegt im Millisekunden-Bereich — wer
+ * 5 s braucht, hat ein Netz-Problem, das TURN meist auch nicht mehr rettet.
+ * Dank des Vorabrufs trifft das Limit fast nie jemanden.
+ */
+const TURN_WAIT_MS = 5_000;
+
+/**
+ * 769: Leck-Schutz für den Abruf SELBST (nicht fürs Warten). Bewusst großzügiger
+ * als TURN_WAIT_MS: gibt der Anrufer nach 5 s auf, läuft der Abruf im Hintergrund
+ * weiter und wärmt den Cache für den nächsten Versuch — nur ewig hängen darf er
+ * nicht. Ohne AbortController hinge ein toter Request bis zum Reload.
+ */
+const TURN_FETCH_ABORT_MS = 20_000;
+
+/**
+ * 769: So lange wird ein Fehlschlag gemerkt. Sinn: drei Anruf-Versuche
+ * hintereinander sollen nicht dreimal in dasselbe Warte-Limit laufen. Nicht
+ * länger, weil ein Funkloch nach einer halben Minute oft weg ist und wir TURN
+ * nicht unnötig lange wegwerfen wollen.
+ */
+const TURN_FAILURE_MEMORY_MS = 30_000;
+
+/**
+ * 769: Untergrenze für den Auffrisch-Timer. Der Server liefert 1 h Gültigkeit
+ * (Halbzeit = 30 Min), aber ein `ttl`, das kleiner ist als gedacht, darf keine
+ * enge Schleife auslösen.
+ */
+const TURN_MIN_REFRESH_MS = 60_000;
+
+/**
+ * 769: Abstand, in dem die Hintergrund-Auffrischung nach einem FEHLSCHLAG erneut
+ * probiert. Ohne das risse der Auffrisch-Faden am ersten Server-Schluckauf ab
+ * (der Timer plant sich sonst nur aus dem Erfolgsfall neu) und wäre für den Rest
+ * der Sitzung tot — genau der Kaltstart-Fall, den der Vorabruf abschaffen soll.
+ * Deutlich seltener als die Halbzeit: nach einem Erfolg trägt der Cache noch
+ * ~25 Min, das reicht für mehrere Anläufe, ohne den Server vollzuspammen.
+ */
+const TURN_RETRY_REFRESH_MS = 5 * 60 * 1000;
 
 interface TurnCredentials {
   username?: string;
@@ -153,22 +205,169 @@ interface TurnCredentials {
 }
 
 let _turnCache: { creds: TurnCredentials; expiresAt: number } | null = null;
+/** 769: Zeitpunkt, bis zu dem wir nach einem Fehlschlag gar nicht erst fragen. */
+let _turnFailedUntil = 0;
+let _turnRefreshTimer: ReturnType<typeof setTimeout> | null = null;
+/** 769: Hintergrund-Auffrischung nur, wenn initTurnPrefetch() sie eingeschaltet hat. */
+let _turnPrefetchOn = false;
 
-async function fetchTurnCredentials(): Promise<TurnCredentials | null> {
-  const now = Date.now();
-  if (_turnCache && _turnCache.expiresAt - TURN_REFRESH_MARGIN_MS > now) {
-    return _turnCache.creds;
+function turnCacheHit(now: number): TurnCredentials | null {
+  if (_turnCache && _turnCache.expiresAt - TURN_REFRESH_MARGIN_MS > now) return _turnCache.creds;
+  return null;
+}
+
+/**
+ * 769: Nächste Hintergrund-Auffrischung planen (immer nur EINE — ein schon
+ * geplanter Timer wird ersetzt). Läuft nur, wenn initTurnPrefetch() den Vorabruf
+ * eingeschaltet hat.
+ */
+function scheduleTurnRefreshIn(delayMs: number): void {
+  if (_turnRefreshTimer) {
+    clearTimeout(_turnRefreshTimer);
+    _turnRefreshTimer = null;
   }
+  if (!_turnPrefetchOn) return;
+  _turnRefreshTimer = setTimeout(() => {
+    _turnRefreshTimer = null;
+    void fetchTurnCredentials(true);
+  }, delayMs);
+}
+
+/**
+ * 769: Nach einem Abruf den Faden weiterspinnen — der Auffrisch-Timer plant sich
+ * IMMER neu, auch nach einem Fehlschlag. Sonst risse die Kette am ersten
+ * Server-Schluckauf ab und die Hintergrund-Auffrischung wäre für den Rest der
+ * Sitzung tot (der Cache trüge noch ~25 Min, danach hinge jeder Anruf wieder am
+ * Live-Abruf — genau das, was der Vorabruf verhindern soll).
+ *
+ * Ausnahme `ttl <= 0`: der Server hat gar kein TURN konfiguriert und antwortet
+ * `{urls: [], ttl: 0}` (der lokale Dev-Default). Dann gibt es schlicht nichts
+ * frisch zu halten — der Timer entfällt, statt sinnlos im Minutentakt dieselbe
+ * leere Antwort zu holen. Vorabruf, `online` und der Anruf-Abruf decken den Fall
+ * ab, falls doch mal TURN dazukommt. (Gegen eine ENGE Schleife schützt hier
+ * nicht diese Wache, sondern der `TURN_MIN_REFRESH_MS`-Boden unten — auch ein
+ * unerwartet winziges `ttl` wird nie schneller als eine Minute wiederholt.)
+ */
+function scheduleTurnRefreshAfter(ttlMs: number | null): void {
+  if (ttlMs === null) {
+    scheduleTurnRefreshIn(TURN_RETRY_REFRESH_MS); // Fehlschlag → später nochmal
+    return;
+  }
+  if (ttlMs <= 0) return;
+  scheduleTurnRefreshIn(Math.max(TURN_MIN_REFRESH_MS, Math.floor(ttlMs / 2)));
+}
+
+async function runTurnFetch(): Promise<TurnCredentials | null> {
+  const ctrl = new AbortController();
+  const abortTimer = setTimeout(() => ctrl.abort(), TURN_FETCH_ABORT_MS);
   try {
-    const res = await fetch(`${SIGNALING_HTTP_BASE}/turn-credentials`);
-    if (!res.ok) return null;
+    const res = await fetch(`${SIGNALING_HTTP_BASE}/turn-credentials`, { signal: ctrl.signal });
+    if (!res.ok) throw new Error(`turn-credentials HTTP ${res.status}`);
     const creds = (await res.json()) as TurnCredentials;
-    if (!Array.isArray(creds.urls)) return null;
-    _turnCache = { creds, expiresAt: now + (creds.ttl || 0) * 1000 };
+    if (!Array.isArray(creds.urls)) throw new Error('turn-credentials malformed');
+    const ttlMs = (creds.ttl || 0) * 1000;
+    // `ttl: 0` (Server ohne TURN-Konfiguration) ist damit bewusst NICHT cachebar —
+    // expiresAt liegt sofort in der Vergangenheit, der nächste Abruf holt wirklich
+    // neu. Genau das ist gewollt: gäbe es später doch TURN, wollen wir es sehen.
+    _turnCache = { creds, expiresAt: Date.now() + ttlMs };
+    _turnFailedUntil = 0; // Erfolg hebt ein Fehler-Gedächtnis auf
+    scheduleTurnRefreshAfter(ttlMs);
     return creds;
   } catch {
+    // Gedächtnis ab JETZT — der jüngste Fehlschlag zählt. Hat ein Anruf-Aufbau
+    // schon am Warte-Limit aufgegeben und stirbt der Abruf später am Abbruch,
+    // verlängert das die Sperre entsprechend; sie misst bewusst ab dem letzten
+    // Beleg, dass der Server nicht erreichbar ist.
+    _turnFailedUntil = Date.now() + TURN_FAILURE_MEMORY_MS;
+    scheduleTurnRefreshAfter(null);
     return null;
+  } finally {
+    clearTimeout(abortTimer);
   }
+}
+
+/**
+ * 769: Zugangsdaten besorgen — OHNE Warte-Limit (Hintergrund-Pfad).
+ * `force` übergeht Cache und Fehler-Gedächtnis: zur Halbzeit gilt der Cache ja
+ * noch (er soll trotzdem erneuert werden), und nach einem Netz-Wechsel sagt ein
+ * Fehlschlag von eben über das neue Netz nichts mehr.
+ *
+ * Bewusst OHNE Bündelung paralleler Abrufe: die würde zwei logisch unabhängige
+ * Aufbauten aneinanderketten (der eine wartet auf den Abruf des anderen). Auf
+ * einem echten Gerät ist ein doppelter Abruf ohnehin nur im Kaltstart-Fenster
+ * möglich — danach greift der Cache.
+ */
+async function fetchTurnCredentials(force = false): Promise<TurnCredentials | null> {
+  if (!force) {
+    const now = Date.now();
+    const hit = turnCacheHit(now);
+    if (hit) return hit;
+    if (now < _turnFailedUntil) return null;
+  }
+  return runTurnFetch();
+}
+
+/**
+ * 769: Auf einen Abruf höchstens `ms` warten. Wir geben auf, der Abruf nicht —
+ * er läuft weiter und wärmt den Cache für den nächsten Anruf (und hebt bei Erfolg
+ * das Fehler-Gedächtnis wieder auf).
+ */
+function waitAtMost(p: Promise<TurnCredentials | null>, ms: number): Promise<TurnCredentials | null> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const t = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      // Aufgeben zählt als Fehlschlag: sonst liefe der nächste Anruf-Versuch in
+      // genau dasselbe Limit. Landet der Abruf doch noch, räumt runTurnFetch das
+      // Gedächtnis wieder ab (und der Cache-Treffer sticht es ohnehin).
+      _turnFailedUntil = Date.now() + TURN_FAILURE_MEMORY_MS;
+      resolve(null);
+    }, ms);
+    void p.then(
+      (v) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(t);
+        resolve(v);
+      },
+      () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(t);
+        resolve(null);
+      },
+    );
+  });
+}
+
+/**
+ * 769: Zugangsdaten für einen Anruf-Aufbau — hier gilt das Warte-Limit.
+ * Reihenfolge zählt: der Cache sticht IMMER zuerst, auch wenn kurz zuvor etwas
+ * fehlschlug (ein Vorabruf kann inzwischen gelandet sein).
+ */
+async function turnCredentialsForSetup(): Promise<TurnCredentials | null> {
+  const now = Date.now();
+  const hit = turnCacheHit(now);
+  if (hit) return hit; // Normalfall dank Vorabruf
+  if (now < _turnFailedUntil) return null; // frischer Fehlschlag → gar nicht erst fragen
+  return waitAtMost(runTurnFetch(), TURN_WAIT_MS);
+}
+
+/**
+ * 769: Vorabruf einschalten — aus `main.tsx`, vor dem ersten Render.
+ * Identitätsfrei (der Endpoint braucht keine Anmeldung), darum kein Login-Gate.
+ * Idempotent; ohne `window` (Node/Smoke-Tests) ein No-Op.
+ */
+export function initTurnPrefetch(): void {
+  if (_turnPrefetchOn || typeof window === 'undefined') return;
+  _turnPrefetchOn = true;
+  window.addEventListener('online', () => {
+    // Netz gewechselt → das alte Fehler-Urteil ist hinfällig, sofort neu fragen.
+    _turnFailedUntil = 0;
+    void fetchTurnCredentials(true);
+  });
+  void fetchTurnCredentials(true);
 }
 
 export async function buildIceServers(): Promise<RTCIceServer[]> {
@@ -176,7 +375,7 @@ export async function buildIceServers(): Promise<RTCIceServer[]> {
   // STUN-Server (coturn auf dem Aregoland-Knoten), nicht mehr über Google. Beide
   // Adressen (STUN ohne, TURN mit Zugangsdaten) liefert /turn-credentials.
   const servers: RTCIceServer[] = [];
-  const turn = await fetchTurnCredentials();
+  const turn = await turnCredentialsForSetup();
   if (turn) {
     if (turn.stunUrls && turn.stunUrls.length) {
       servers.push({ urls: turn.stunUrls });

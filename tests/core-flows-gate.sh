@@ -90,6 +90,11 @@ PLAYWRIGHT_TESTS=(
   tests/call-overlay-ui.spec.ts
   tests/video-call-ui.spec.ts
   tests/signal-call-convergence.spec.ts
+  # ANRUF — Beschaffung der TURN-Zugangsdaten im Aufbau (Zeitlimit, Fehler-
+  # Gedaechtnis, Vorabruf). Ohne Zeitlimit wartete der Aufbau unbegrenzt aufs
+  # Netz und der Anruf starb an der Klingel-Frist, statt es ohne TURN zu
+  # versuchen. Ohne echtes WebRTC → schnell und deterministisch.
+  tests/turn-credentials-fetch.spec.ts
   # ANRUF — echte Zwei-Kontext-/Gruppen-/Reconnect-Anrufe (Signaling+WebRTC)
   tests/call-2ctx-e2e.spec.ts
   tests/group-call-seal.spec.ts
