@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { showAppToast } from "@/app/lib/app-toast";
 import { Fingerprint, KeyRound, AlertCircle, Timer } from "lucide-react";
 import { CenteredDialog, DialogTitle, DialogDescription } from "@/app/components/ui/AppDialog";
@@ -46,6 +47,11 @@ import DurationInput from "../DurationInput";
  * den Akkordeon-Zustand der App-Einstellungsseite teilen (nur eine Karte offen,
  * Schlüssel `appLockBio`/`appLockPin`, app-weit eindeutig). Vorbild ist 513b
  * (`ThemeSettingsSections`). PIN-Setup-Modal über AppDialog/CenteredDialog.
+ *
+ * Alle sichtbaren Texte, Toasts und aria-Labels liegen unter i18n
+ * `appLock.settings*` — nichts steht fest im Code. Das zählt hier so viel wie
+ * beim `LockScreen` selbst: wer die Sperre nicht versteht, während er sie
+ * einrichtet, sperrt sich damit aus.
  */
 interface AppLockSettingsSectionsProps {
   // Geteilter Akkordeon-Zustand der App-Einstellungsseite — app-weit ist immer
@@ -55,6 +61,7 @@ interface AppLockSettingsSectionsProps {
 }
 
 export function AppLockSettingsSections({ openSection, onToggle }: AppLockSettingsSectionsProps) {
+  const { t } = useTranslation();
   const [bioOn, setBioOn] = useState(() => isBiometricEnabled());
   const [pinOn, setPinOn] = useState(() => isPinEnabled());
   const [platformAvail, setPlatformAvail] = useState(false);
@@ -90,11 +97,11 @@ export function AppLockSettingsSections({ openSection, onToggle }: AppLockSettin
     if (bioOn) {
       disableBiometric();
       setBioOn(false);
-      showAppToast({ text: 'Biometrie ausgeschaltet.', type: 'success', durationMs: 2400 });
+      showAppToast({ text: t('appLock.settingsBioOffToast'), type: 'success', durationMs: 2400 });
       return;
     }
     if (!webAuthnSupported || !platformAvail) {
-      setBioError("Dein Gerät unterstützt keine Biometrie für die App-Sperre.");
+      setBioError(t("appLock.settingsBioUnavailable"));
       return;
     }
     setBioBusy(true);
@@ -105,15 +112,15 @@ export function AppLockSettingsSections({ openSection, onToggle }: AppLockSettin
         displayName: me?.displayName ?? "Aregoland",
       });
       setBioOn(true);
-      showAppToast({ text: 'Biometrie eingeschaltet.', type: 'success', durationMs: 2400 });
+      showAppToast({ text: t('appLock.settingsBioOnToast'), type: 'success', durationMs: 2400 });
     } catch (e: any) {
       const code = e?.message ?? "";
       if (code === "biometric_cancelled") {
-        setBioError("Abgebrochen — die Biometrie blieb aus.");
+        setBioError(t("appLock.settingsBioCancelled"));
       } else if (code === "biometric_unavailable") {
-        setBioError("Dein Gerät unterstützt keine Biometrie für die App-Sperre.");
+        setBioError(t("appLock.settingsBioUnavailable"));
       } else {
-        setBioError("Biometrie konnte nicht eingerichtet werden.");
+        setBioError(t("appLock.settingsBioFailed"));
       }
     } finally {
       setBioBusy(false);
@@ -125,7 +132,7 @@ export function AppLockSettingsSections({ openSection, onToggle }: AppLockSettin
     if (pinOn) {
       disablePin();
       setPinOn(false);
-      showAppToast({ text: 'PIN ausgeschaltet.', type: 'success', durationMs: 2400 });
+      showAppToast({ text: t('appLock.settingsPinOffToast'), type: 'success', durationMs: 2400 });
       return;
     }
     setPinValue("");
@@ -136,11 +143,11 @@ export function AppLockSettingsSections({ openSection, onToggle }: AppLockSettin
   const savePin = async () => {
     setPinError(null);
     if (!isValidPinFormat(pinValue)) {
-      setPinError(`PIN braucht mindestens ${PIN_MIN_DIGITS} Ziffern (nur Zahlen).`);
+      setPinError(t("appLock.settingsPinTooShort", { count: PIN_MIN_DIGITS }));
       return;
     }
     if (pinValue !== pinValue2) {
-      setPinError("Die beiden PINs stimmen nicht überein.");
+      setPinError(t("appLock.settingsPinMismatch"));
       return;
     }
     try {
@@ -149,9 +156,9 @@ export function AppLockSettingsSections({ openSection, onToggle }: AppLockSettin
       setPinSetupOpen(false);
       setPinValue("");
       setPinValue2("");
-      showAppToast({ text: 'PIN eingeschaltet.', type: 'success', durationMs: 2400 });
+      showAppToast({ text: t('appLock.settingsPinOnToast'), type: 'success', durationMs: 2400 });
     } catch {
-      setPinError("PIN konnte nicht gespeichert werden.");
+      setPinError(t("appLock.settingsPinSaveFailed"));
     }
   };
 
@@ -160,30 +167,27 @@ export function AppLockSettingsSections({ openSection, onToggle }: AppLockSettin
       {/* Biometrie */}
       <CollapsibleSection
         variant="card"
-        title="Biometrie"
+        title={t("appLock.settingsBioTitle")}
         leading={<SectionTile icon={Fingerprint} tone="blue" />}
         isOpen={openSection === "appLockBio"}
         onToggle={() => onToggle("appLockBio")}
       >
         <div className="p-3 space-y-3">
-          <p className="text-xs text-fg-muted">
-            Touch ID, Face ID, Windows Hello oder Android-Biometrie. Funktioniert nur,
-            wenn dein Gerät das anbietet.
-          </p>
+          <p className="text-xs text-fg-muted">{t("appLock.settingsBioIntro")}</p>
           <SettingRow
-            title="App mit Biometrie sperren"
+            title={t("appLock.settingsBioRow")}
             checked={bioOn}
             onChange={() => void toggleBiometric()}
             disabled={bioBusy || (!bioOn && (!webAuthnSupported || !platformAvail))}
           />
           {!webAuthnSupported && (
             <NoticeBox tone="info" icon={<AlertCircle size={14} aria-hidden="true" />}>
-              Auf diesem Gerät ist die Fingerabdruck-Sperre (noch) nicht verfügbar.
+              {t("appLock.settingsBioNoWebAuthn")}
             </NoticeBox>
           )}
           {webAuthnSupported && !platformAvail && (
             <NoticeBox tone="info" icon={<AlertCircle size={14} aria-hidden="true" />}>
-              Auf diesem Gerät steht keine eingebaute Biometrie zur Verfügung.
+              {t("appLock.settingsBioNoPlatform")}
             </NoticeBox>
           )}
           {bioError && (
@@ -197,18 +201,17 @@ export function AppLockSettingsSections({ openSection, onToggle }: AppLockSettin
       {/* PIN */}
       <CollapsibleSection
         variant="card"
-        title="PIN"
+        title={t("appLock.settingsPinTitle")}
         leading={<SectionTile icon={KeyRound} tone="amber" />}
         isOpen={openSection === "appLockPin"}
         onToggle={() => onToggle("appLockPin")}
       >
         <div className="p-3 space-y-3">
           <p className="text-xs text-fg-muted">
-            Mindestens {PIN_MIN_DIGITS} Ziffern. Wird auf deinem Gerät verschlüsselt
-            gespeichert (PBKDF2-Hash, kein Klartext).
+            {t("appLock.settingsPinIntro", { count: PIN_MIN_DIGITS })}
           </p>
           <SettingRow
-            title="App mit PIN sperren"
+            title={t("appLock.settingsPinRow")}
             checked={pinOn}
             onChange={() => togglePin()}
           />
@@ -218,26 +221,21 @@ export function AppLockSettingsSections({ openSection, onToggle }: AppLockSettin
       {/* Automatische Sperre (574d Schalter 3) */}
       <CollapsibleSection
         variant="card"
-        title="Automatische Sperre"
+        title={t("appLock.settingsAutoTitle")}
         leading={<SectionTile icon={Timer} tone="violet" />}
         isOpen={openSection === "appLockAuto"}
         onToggle={() => onToggle("appLockAuto")}
       >
         <div className="p-3 space-y-3">
-          <p className="text-xs text-fg-muted">
-            Sperrt die App von selbst wieder — nach einer Zeit ohne Nutzung oder
-            sobald du sie in den Hintergrund schiebst. Greift nur, wenn oben
-            Biometrie oder PIN eingeschaltet ist.
-          </p>
+          <p className="text-xs text-fg-muted">{t("appLock.settingsAutoIntro")}</p>
           {!lockConfigured && (
             <NoticeBox tone="info" icon={<AlertCircle size={14} aria-hidden="true" />}>
-              Schalte zuerst Biometrie oder eine PIN ein — sonst gibt es nichts,
-              wonach automatisch gefragt werden könnte.
+              {t("appLock.settingsAutoNeedsFactor")}
             </NoticeBox>
           )}
           <SettingRow
-            title="Nach Inaktivität sperren"
-            description="Nach der eingestellten Zeit ohne Tippen oder Wischen fragt die App erneut."
+            title={t("appLock.settingsAutoIdleRow")}
+            description={t("appLock.settingsAutoIdleRowDesc")}
             checked={auto.idleEnabled}
             onChange={(next) => updateAuto({ ...auto, idleEnabled: next })}
             disabled={!lockConfigured}
@@ -245,11 +243,11 @@ export function AppLockSettingsSections({ openSection, onToggle }: AppLockSettin
           {auto.idleEnabled && lockConfigured && (
             <div className="ps-1">
               <label className="block text-xs text-fg-muted mb-1" htmlFor="autoLockIdle">
-                Zeit ohne Nutzung
+                {t("appLock.settingsAutoIdleLabel")}
               </label>
               <DurationInput
                 id="autoLockIdle"
-                ariaLabel="Zeit ohne Nutzung bis zur Sperre"
+                ariaLabel={t("appLock.settingsAutoIdleAria")}
                 valueMs={auto.idleMs}
                 minMs={AUTO_LOCK_MIN_IDLE_MS}
                 maxMs={AUTO_LOCK_MAX_IDLE_MS}
@@ -258,8 +256,8 @@ export function AppLockSettingsSections({ openSection, onToggle }: AppLockSettin
             </div>
           )}
           <SettingRow
-            title="Im Hintergrund sofort sperren"
-            description="Sobald du die App verlässt, ist sie beim Zurückkommen gesperrt."
+            title={t("appLock.settingsAutoBgRow")}
+            description={t("appLock.settingsAutoBgRowDesc")}
             checked={auto.lockOnBackground}
             onChange={(next) => updateAuto({ ...auto, lockOnBackground: next })}
             disabled={!lockConfigured}
@@ -278,15 +276,14 @@ export function AppLockSettingsSections({ openSection, onToggle }: AppLockSettin
         size="sm"
       >
         <DialogTitle className="text-lg font-bold mb-1">
-          PIN vergeben
+          {t("appLock.settingsPinDialogTitle")}
         </DialogTitle>
         <DialogDescription className="text-sm text-fg-muted mb-4">
-          Mindestens {PIN_MIN_DIGITS} Ziffern. Diese PIN brauchst du in Zukunft
-          beim Start der App.
+          {t("appLock.settingsPinDialogBody", { count: PIN_MIN_DIGITS })}
         </DialogDescription>
 
         <label htmlFor="pin1" className="block text-sm font-medium mb-1 text-fg">
-          PIN
+          {t("appLock.settingsPinLabel")}
         </label>
         <input
           id="pin1"
@@ -304,7 +301,7 @@ export function AppLockSettingsSections({ openSection, onToggle }: AppLockSettin
         />
 
         <label htmlFor="pin2" className="block text-sm font-medium mb-1 text-fg">
-          PIN wiederholen
+          {t("appLock.settingsPinRepeatLabel")}
         </label>
         <input
           id="pin2"
@@ -338,10 +335,10 @@ export function AppLockSettingsSections({ openSection, onToggle }: AppLockSettin
             }}
             className="flex-1"
           >
-            Abbrechen
+            {t("common.cancel")}
           </Button>
           <Button onClick={() => void savePin()} className="flex-1">
-            Speichern
+            {t("common.save")}
           </Button>
         </div>
       </CenteredDialog>

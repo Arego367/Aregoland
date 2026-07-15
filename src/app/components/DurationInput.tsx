@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import { useTranslation } from "react-i18next";
 import ChoicePills from "./ChoicePills";
 
 // Aufgabe 574d: Kanonisches Dauer-Eingabefeld (Zahl + Einheit). Davor gab es
@@ -15,10 +16,12 @@ const UNIT_MS: Record<DurationUnit, number> = {
   d: 86_400_000,
 };
 
-const UNIT_LABELS: Record<DurationUnit, string> = {
-  min: "Minuten",
-  h: "Stunden",
-  d: "Tage",
+// Die Einheiten-Beschriftung gehört dem Baustein, nicht dem Aufrufer — darum
+// liegt sie unter `common.durationUnit*` und nicht bei einer einzelnen Seite.
+const UNIT_LABEL_KEYS: Record<DurationUnit, string> = {
+  min: "common.durationUnitMinutes",
+  h: "common.durationUnitHours",
+  d: "common.durationUnitDays",
 };
 
 interface DurationInputProps {
@@ -65,6 +68,7 @@ export default function DurationInput({
   disabled,
   className,
 }: DurationInputProps) {
+  const { t } = useTranslation();
   const generatedId = useId();
   const inputId = id ?? generatedId;
   const [unit, setUnit] = useState<DurationUnit>(() => pickUnit(valueMs, units));
@@ -113,8 +117,8 @@ export default function DurationInput({
         className="w-20 bg-surface-2 border border-line rounded-lg px-3 text-fg text-sm min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
       />
       <ChoicePills
-        ariaLabel={`${ariaLabel} — Einheit`}
-        options={units.map((u) => ({ value: u, label: UNIT_LABELS[u] }))}
+        ariaLabel={t("common.durationUnitAria", { label: ariaLabel })}
+        options={units.map((u) => ({ value: u, label: t(UNIT_LABEL_KEYS[u]) }))}
         value={unit}
         onChange={(u) => {
           setUnit(u);
