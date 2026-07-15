@@ -30,6 +30,6 @@
       "@/*": ["./src/*"]
     }
   },
-  "include": ["src", "vite.config.ts"],
+  "include": ["src", "vite.config.ts", "playwright*.config.ts"],
   "exclude": ["node_modules", "dist", "dist-dev", "tests", "signaling-server", "android", "desktop", "daemon", "deploy", "icon", "public"]
 }

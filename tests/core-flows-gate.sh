@@ -36,15 +36,23 @@ echo "==================================================================="
 echo " KERN-ABLAUF-GATE  (Anruf · Chat · Geraete-Abgleich · Anmelden)"
 echo "==================================================================="
 
-# ── Phase 0: Lint (eslint, deterministisch, Sekunden) ───────────────────────
+# ── Phase 0: Statische Pruefung (Lint + Typecheck, deterministisch, Sekunden) ─
 # Anlass 774: `eslint .` lief nirgends scharf — kein Workflow, kein Gate, und
 # `pnpm build` ist nur `tsc --noEmit && vite build`. Darum war der Linter auf main
 # unbemerkt rot, und keinem fiel es auf. Ein Pruefwerkzeug, das nie scharf laeuft,
 # ist Deko: es verrottet. Genau die "leise kaputt"-Klasse, gegen die dieses Netz
 # gebaut ist — also laeuft Lint hier bei JEDEM Push mit.
 #
+# 775: Derselbe Befund beim Typcheck, nur besser getarnt. `pnpm build` ruft zwar
+# `tsc --noEmit` — aber den Ruf gibt niemand ab: der Deploy baut ueber
+# restart-frontend.sh mit `pnpm exec vite build` DIREKT, und vite streift die
+# Typen per esbuild ab, ohne sie zu pruefen. `tsc` lief also nirgends scharf,
+# sondern nur von Hand. Die Zeile unten ("Bugs, die der Typcheck NICHT sieht")
+# setzte einen Typcheck voraus, den es scharf gar nicht gab. Jetzt gibt es ihn.
+#
 # Zuerst, weil am billigsten: Sekunden statt Minuten und 100% deterministisch
 # (kein Browser, kein WebRTC) — dieselbe Fail-Fast-Logik wie Phase 1 vor Phase 2.
+# Lint vor Typecheck, weil schneller (~6 s vs. ~23 s) — fail-fast auch hier drin.
 #
 # STRENGE — nur Fehler blockieren, Warnungen werden geduldet: eslint exitet bei
 # Warnungen mit 0, ein --max-warnings bleibt BEWUSST weg. Der Bestand hat 152
@@ -63,12 +71,43 @@ echo "==================================================================="
 # Warnungen genau die Fehler aus dem Ausschnitt draengen, wegen derer das Gate
 # rot ist. Am Urteil aendert --quiet nichts (Warnungen zaehlen ohnehin nicht).
 #
-# `pnpm lint` statt `npx eslint`: eine einzige Definition von "Lint"
-# (package.json), identisch zum Hand-Lauf. `npx` wuerde eslint bei fehlendem
-# node_modules still aus dem Netz nachladen und mit einer FREMDEN Version pruefen.
+# `pnpm lint`/`pnpm typecheck` statt `npx eslint`/`npx tsc`: eine einzige
+# Definition beider Pruefungen (package.json), identisch zum Hand-Lauf. `npx`
+# wuerde das Werkzeug bei fehlendem node_modules still aus dem Netz nachladen und
+# mit einer FREMDEN Version pruefen.
+#
+# Der Typcheck deckt ab, was eslint prinzipiell nicht kann: tseslint schaltet die
+# Regeln ab, die der Compiler uebernimmt (`no-dupe-keys`, `no-undef`,
+# `no-redeclare` — fuer .ts alle auf "off"), im Vertrauen darauf, dass tsc sie
+# faengt. Lief tsc nicht, pruefte sie NIEMAND: genau in dieser Luecke stand in
+# einer Wurzel-Config ein doppelter `timeout`-Schluessel (der zweite gewinnt
+# still), den weder eslint noch tsc je zu sehen bekamen. Beide Werkzeuge greifen
+# ineinander — laeuft nur eines, meldet die Luecke dazwischen keiner (775).
+#
+# ABHAENGIGKEITEN ZUERST — sonst haengt sich das Gate selbst auf. Der Gate-Pfad
+# installiert NICHT: deploy.yml macht `git fetch` → `git reset --hard <sha>` →
+# dieses Skript. Das einzige `pnpm install` im Repo steht in restart-frontend.sh
+# und laeuft im Job `deploy`, der per `needs` HINTER diesem Gate haengt. Zur
+# Gate-Zeit stammt node_modules also immer vom VORIGEN Deploy.
+#
+# Bringt ein Commit eine neue Abhaengigkeit mit, pruefte tsc gegen ein veraltetes
+# node_modules → "Cannot find module" → Phase 0 rot → Deploy blockiert → der
+# einzige Installer laeuft nie → dauerhaft rot, bis jemand sich per SSH einloggt
+# und von Hand installiert. Der Typcheck ist die erste Phase, die ein
+# lockfile-konformes node_modules WIRKLICH braucht (eslint loest keine Importe
+# auf, Phase 1/2 fassen nur an, was ihre Tests importieren) — darum faellt es
+# jetzt auf. Gleiche Selbstheilung wie beim signaling-server weiter unten, nur
+# unbedingt: ein reiner Existenz-Check (`[ -d node_modules ]`) wuerde genau den
+# Fall verfehlen, um den es geht — der Ordner IST da, ihm fehlt nur das neue
+# Paket. Ist alles schon da, kostet der Lauf ~1 s (pnpm prueft und macht nichts).
+#
+# BEWUSST ohne das `|| pnpm install`-Netz aus restart-frontend.sh: dort entschaerft
+# es einen Lockfile-Drift still, hier soll er laut rot werden.
 echo
-echo "── Phase 0: Lint (eslint) ──────────────────────────────────────────"
+echo "── Phase 0: Statische Pruefung (Lint + Typecheck) ──────────────────"
+pnpm install --frozen-lockfile
 pnpm lint --quiet
+pnpm typecheck
 echo "Phase 0 gruen."
 
 # ── Phase 1: Smoke-Tests (Node/tsx, deterministisch, schnell) ────────────────

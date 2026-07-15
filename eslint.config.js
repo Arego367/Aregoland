@@ -70,7 +70,9 @@ export default tseslint.config(
       "@typescript-eslint/no-empty-object-type": "off",
       // @ts-nocheck/@ts-ignore verboten (true = verbieten): beide schalten die
       // Typprüfung still ab — @ts-nocheck sogar für die GANZE Datei, am
-      // `tsc --noEmit` des Deploy-Builds vorbei, ohne dass irgendetwas meckert.
+      // Typcheck des Gates (Phase 0, tests/core-flows-gate.sh) vorbei, ohne dass
+      // irgendetwas meckert. NICHT "am Deploy-Build vorbei": der Deploy baut über
+      // restart-frontend.sh mit `pnpm exec vite build` und prüft gar keine Typen.
       // @ts-expect-error bleibt erlaubt, aber nur mit Begründung: es gilt nur für
       // die nächste Zeile und meldet sich selbst, sobald es unnötig wird.
       // @ts-check schaltet Prüfung EIN und bleibt darum frei (false = erlaubt).
