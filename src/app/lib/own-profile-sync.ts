@@ -29,6 +29,13 @@
  */
 
 import { registerSyncedValue, syncValueChanged } from "@/app/lib/sync-engine";
+import {
+  readBirthdayParts,
+  readAgeUnits,
+  legacyPrecisionFor,
+  type BirthdayParts,
+  type AgeUnit,
+} from "@/app/lib/birthday";
 
 const PROFILE_KEY = "aregoland_profile";
 const IDENTITY_KEY = "aregoland_identity";
@@ -54,10 +61,17 @@ export interface OwnProfileSync {
   lastName: string;
   nickname: string;
   status: string;
-  // Support #74: Geburtstag + Sichtbarkeit/Genauigkeit reisen zwischen den
+  // Support #74: Geburtstag + Sichtbarkeit + beide Auswahlen reisen zwischen den
   // eigenen Geräten mit (derselbe Mensch bekommt das ganze Profil, ungefiltert).
   birthday: string;
   birthdayVisibility: string;
+  birthdayParts: BirthdayParts;
+  birthdayAgeUnits: AgeUnit[];
+  // Die abgelöste feste Stufe reist weiter mit — NUR für Geräte, die die freie
+  // Auswahl noch nicht kennen. Sie lesen ausschließlich dieses Feld; fehlte es,
+  // fielen sie auf ihre Voreinstellung `full` zurück und teilten das Jahr, das
+  // der Nutzer verborgen hat. Neue Geräte ignorieren es (`readBirthdayParts`
+  // zieht `birthdayParts` vor). Fällt weg, sobald keine alte App mehr läuft.
   birthdayPrecision: string;
   socialLinks: { platform: string; username: string }[];
   addresses: { label: string; street: string; houseNumber: string; zipCode: string; city: string; country: string }[];
@@ -78,6 +92,7 @@ function loadOwnProfile(): OwnProfileSync | null {
     if (typeof id.displayName === "string") displayName = id.displayName;
   } catch { /* ignore */ }
 
+  const parts = readBirthdayParts(p);
   return {
     firstName: typeof p.firstName === "string" ? p.firstName : "",
     lastName: typeof p.lastName === "string" ? p.lastName : "",
@@ -85,7 +100,13 @@ function loadOwnProfile(): OwnProfileSync | null {
     status: typeof p.status === "string" ? p.status : "",
     birthday: typeof p.birthday === "string" ? p.birthday : "",
     birthdayVisibility: typeof p.birthdayVisibility === "string" ? p.birthdayVisibility : "none",
-    birthdayPrecision: typeof p.birthdayPrecision === "string" ? p.birthdayPrecision : "full",
+    // Übersetzt unterwegs auch eine alte `birthdayPrecision` mit — so kommt beim
+    // anderen Gerät die neue Form an, egal welchen Stand dieses hier liegen hat.
+    birthdayParts: parts,
+    birthdayAgeUnits: readAgeUnits(p),
+    // …und zurück in die alte Form, damit ein Gerät mit älterer App die
+    // Einstellung nicht auf `full` zurückfallen lässt (siehe legacyPrecisionFor).
+    birthdayPrecision: legacyPrecisionFor(parts),
     socialLinks: Array.isArray(p.socialLinks) ? (p.socialLinks as OwnProfileSync["socialLinks"]) : [],
     addresses: Array.isArray(p.addresses) ? (p.addresses as OwnProfileSync["addresses"]) : [],
     contactEntries: Array.isArray(p.contactEntries) ? (p.contactEntries as OwnProfileSync["contactEntries"]) : [],

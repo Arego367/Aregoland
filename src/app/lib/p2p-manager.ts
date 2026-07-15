@@ -1148,7 +1148,9 @@ export interface ProfileShareMessage {
     lastName?: string;
     nickname?: string;
     status?: string;
-    // Support #74: reduzierter Geburtstag (nur freigegebene Teile).
+    // Support #74: reduzierter Geburtstag — nur die freigegebenen Teile, dazu
+    // die gewählten Alters-Einheiten. Welche Teile freigegeben sind, sagt das
+    // Objekt selbst: was fehlt, ist nicht geteilt.
     birthday?: SharedBirthday;
     avatarBase64?: string | null;
   };

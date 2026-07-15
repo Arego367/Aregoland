@@ -12,7 +12,13 @@
  */
 
 import { isDeviceId } from "@/app/auth/crypto";
-import { reduceBirthday, type SharedBirthday, type BirthdayPrecision } from "@/app/lib/birthday";
+import {
+  reduceBirthday,
+  readBirthdayParts,
+  readAgeUnits,
+  sanitizeSharedBirthday,
+  type SharedBirthday,
+} from "@/app/lib/birthday";
 
 const SHARED_KEY = 'aregoland_shared_contact_profiles';
 const MY_UPDATED_AT_KEY = 'aregoland_profile_updated_at';
@@ -49,8 +55,8 @@ export interface SharedProfileData {
   lastName?: string;
   nickname?: string;
   status?: string;
-  // Support #74: reduzierter Geburtstag (nur die per Genauigkeit freigegebenen
-  // Teile — ohne Jahr kein Alter). Fehlt das Feld, teilt der Absender es nicht
+  // Support #74: reduzierter Geburtstag (nur die freigegebenen Teile plus die
+  // gewählten Alters-Einheiten — ohne Jahr kein Alter). Fehlt das Feld, teilt der Absender es nicht
   // (oder hat die Freigabe zurückgenommen) → Empfänger löscht es (Snapshot-
   // Ersetzung in `saveSharedContactProfile`, das ist der Withdraw-Flow).
   birthday?: SharedBirthday;
@@ -88,6 +94,16 @@ export function saveSharedContactProfile(
   if (existing && Date.parse(existing.updatedAt) >= Date.parse(updatedAt)) return false;
 
   const { avatarBase64, ...core } = profile;
+  // Der Geburtstag kommt roh vom Gerät der Gegenseite. Vor dem Speichern prüfen:
+  // ungeprüft liefe `{month: 99}` beim Formatieren still in einen falschen Monat
+  // über und eine kaputte Einheiten-Liste bis in die Anzeige. Bleibt nichts
+  // Brauchbares übrig, fällt das Feld weg — der Withdraw-Flow räumt es beim
+  // nächsten Austausch ohnehin so ab.
+  if (core.birthday !== undefined) {
+    const clean = sanitizeSharedBirthday(core.birthday);
+    if (clean) core.birthday = clean;
+    else delete core.birthday;
+  }
   all[deviceId] = { ...core, updatedAt };
   try { localStorage.setItem(SHARED_KEY, JSON.stringify(all)); } catch { return false; }
 
@@ -204,11 +220,13 @@ export function buildMyProfileShare(): SharedProfileData {
   // Support #74: Geburtstag NUR mitgeben, wenn die Sichtbarkeit ihn freigibt
   // (public/contacts). Bei `none` (oder ohne Datum) bleibt das Feld weg — der
   // Empfänger löscht dann seinen Stand beim nächsten Austausch (Withdraw-Flow).
-  // Ohne volle Genauigkeit reist das Jahr gar nicht erst mit (Daten-Sparsamkeit).
+  // Abgewählte Teile reisen gar nicht erst mit (Daten-Sparsamkeit): ist das Jahr
+  // aus, verlässt es das Gerät nicht — der Empfänger blendet es nicht etwa aus.
+  // Dasselbe gilt, wenn alle drei Teile aus sind: `reduceBirthday` gibt `null`,
+  // das Feld fehlt, der Withdraw-Flow räumt beim Empfänger auf.
   const visibility = typeof p.birthdayVisibility === 'string' ? p.birthdayVisibility : 'none';
   if (typeof p.birthday === 'string' && p.birthday && visibility !== 'none') {
-    const precision = (typeof p.birthdayPrecision === 'string' ? p.birthdayPrecision : 'full') as BirthdayPrecision;
-    const reduced = reduceBirthday(p.birthday, precision);
+    const reduced = reduceBirthday(p.birthday, readBirthdayParts(p), readAgeUnits(p));
     if (reduced) out.birthday = reduced;
   }
   if (typeof p.avatarBase64 === 'string' && p.avatarBase64.length <= AVATAR_SHARE_MAX) {

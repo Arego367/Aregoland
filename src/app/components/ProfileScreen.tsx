@@ -1,15 +1,29 @@
 import { useState, useMemo, useRef, useEffect } from "react";
 import { showAppToast } from "@/app/lib/app-toast";
-import { Camera, Copy, Check, User, Info, Phone, Mail, MapPin, Link as LinkIcon, AlertTriangle, X, Plus, Trash2, Pencil, Home, Briefcase, Package, FileText, Smartphone, Printer, Lock, Cake, Globe, Users, EyeOff } from "lucide-react";
+import { Camera, Copy, Check, User, Info, Phone, Mail, MapPin, Link as LinkIcon, AlertTriangle, AlertCircle, X, Plus, Trash2, Pencil, Home, Briefcase, Package, FileText, Smartphone, Printer, Lock, Cake, Globe, Users, EyeOff } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { useTranslation, Trans } from 'react-i18next';
 import { loadIdentity, isChildAccount, loadAlId, saveAlId } from "@/app/auth/identity";
 import { isDeviceId } from "@/app/auth/crypto";
 import Button from "./Button";
 import ChoicePills from "./ChoicePills";
-import RadioCardGroup from "./RadioCardGroup";
+import SettingsCard from "./SettingsCard";
+import SettingRow from "./SettingRow";
+import NoticeBox from "./NoticeBox";
 import BirthdayAge from "./BirthdayAge";
-import { reduceBirthday, type BirthdayVisibility, type BirthdayPrecision } from "@/app/lib/birthday";
+import {
+  reduceBirthday,
+  readBirthdayParts,
+  readAgeUnits,
+  partsAllowAge,
+  parseBirthday,
+  formatBirthdayFragment,
+  AGE_UNITS,
+  ALL_BIRTHDAY_PARTS,
+  type BirthdayVisibility,
+  type BirthdayParts,
+  type AgeUnit,
+} from "@/app/lib/birthday";
 import { loadFsk } from "@/app/auth/fsk";
 import { broadcastOwnProfile } from "@/app/lib/own-profile-sync";
 import AppHeader from "./AppHeader";
@@ -47,13 +61,33 @@ interface ProfileData {
   // Wer den Geburtstag sehen darf. `none` = nichts wird geteilt (Withdraw-Flow:
   // beim nächsten Austausch fällt das Feld raus und der Empfänger löscht es).
   birthdayVisibility: BirthdayVisibility;
-  // Wie genau: volles Datum (mit Alter) bis nur Monat/Tag ohne Jahr.
-  birthdayPrecision: BirthdayPrecision;
+  // Welche Teile des Datums rausgehen — frei kombinierbar, nichts an = nichts teilen.
+  birthdayParts: BirthdayParts;
+  // In welchen Einheiten der Empfänger das Alter sieht. Nur wirksam, wenn alle
+  // drei Datums-Teile geteilt werden — sonst ist kein Alter berechenbar.
+  birthdayAgeUnits: AgeUnit[];
   socialLinks: SocialLink[];
   addresses: Address[];
   contactEntries: ContactEntry[];
   avatarBase64: string | null;
 }
+
+/** Die drei Datums-Schalter, in der Reihenfolge Tag → Monat → Jahr. */
+const BIRTHDAY_PART_ROWS: { key: keyof BirthdayParts; labelKey: string; hintKey: string }[] = [
+  { key: "day", labelKey: "birthday.partDay", hintKey: "birthday.partDayHint" },
+  { key: "month", labelKey: "birthday.partMonth", hintKey: "birthday.partMonthHint" },
+  { key: "year", labelKey: "birthday.partYear", hintKey: "birthday.partYearHint" },
+];
+
+/** Schlüssel je Alters-Einheit — ausgeschrieben, damit sie auffindbar bleiben. */
+const AGE_UNIT_LABELS: Record<AgeUnit, string> = {
+  years: "birthday.unitYears",
+  months: "birthday.unitMonths",
+  days: "birthday.unitDays",
+  hours: "birthday.unitHours",
+  minutes: "birthday.unitMinutes",
+  seconds: "birthday.unitSeconds",
+};
 
 const CONTACT_TYPES = [
   { id: "phone", label: "Telefon", icon: Phone, inputType: "tel", placeholder: "+49 123 4567890" },
@@ -128,7 +162,8 @@ function defaultProfile(identity: { displayName: string } | null): ProfileData {
     status: "",
     birthday: "",
     birthdayVisibility: "none",
-    birthdayPrecision: "full",
+    birthdayParts: { ...ALL_BIRTHDAY_PARTS },
+    birthdayAgeUnits: [...AGE_UNITS],
     socialLinks: [],
     addresses: [],
     contactEntries: [],
@@ -179,6 +214,13 @@ function loadProfile(identity: { displayName: string } | null): ProfileData {
       if (oldContact.email && !merged.contactEntries.some(c => c.type === "email")) {
         merged.contactEntries.push({ type: "email", label: "Privat", value: oldContact.email as string });
       }
+      // Support #87: alte feste Genauigkeits-Stufe → freie Teil-Auswahl. Muss
+      // NACH dem Merge stehen: ein Bestandsprofil hat kein `birthdayParts`, bekäme
+      // also die Voreinstellung „alles an" und würde plötzlich das Jahr teilen,
+      // obwohl der Nutzer „Tag und Monat" eingestellt hatte. Die Reader kennen
+      // beide Stände und sind idempotent.
+      merged.birthdayParts = readBirthdayParts(saved);
+      merged.birthdayAgeUnits = readAgeUnits(saved);
       return merged;
     }
   } catch { /* ignore */ }
@@ -193,7 +235,7 @@ interface ProfileScreenProps {
 }
 
 export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, onOpenHelp }: ProfileScreenProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const identity = useMemo(() => loadIdentity(), []);
   // Aufgabe 359: öffentliche AL-ID anzeigen statt des Krypto-Fingerabdrucks.
   // Fallback auf den Fingerabdruck, solange der Server noch keine AL-ID geliefert
@@ -240,8 +282,24 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
   const todayIso = useMemo(() => new Date().toISOString().slice(0, 10), []);
   // Vorschau: genau das, was ein Kontakt bei der gewählten Genauigkeit sieht.
   const birthdayPreview = profile.birthday
-    ? reduceBirthday(profile.birthday, profile.birthdayPrecision)
+    ? reduceBirthday(profile.birthday, profile.birthdayParts, profile.birthdayAgeUnits)
     : null;
+  // Ein Alter gibt es nur mit vollem Datum — sonst ist die Einheiten-Auswahl
+  // gegenstandslos und wird sichtbar gesperrt statt still wirkungslos.
+  const birthdayHasAge = partsAllowAge(profile.birthdayParts);
+  // Jede Schalter-Zeile sagt mit dem ECHTEN Datum, was sie preisgibt („Andere
+  // sehen: März"). Ein festes Beispiel im Text stünde sonst im Widerspruch zur
+  // Vorschau zwei Zeilen darunter. Gleicher Formatierer wie beim Empfänger —
+  // was hier steht, sieht der Kontakt genau so.
+  const birthdayLocale = i18n.language?.startsWith('en') ? 'en-GB' : 'de-DE';
+  const birthdayParsed = parseBirthday(profile.birthday);
+  const partExample = (key: keyof BirthdayParts): string => {
+    if (!birthdayParsed) return '';
+    const only = key === 'day' ? { day: birthdayParsed.day }
+      : key === 'month' ? { month: birthdayParsed.month }
+      : { year: birthdayParsed.year };
+    return formatBirthdayFragment(only, birthdayLocale);
+  };
 
   const addSocialLink = (platformId: string) => {
     setProfile(prev => ({
@@ -357,7 +415,8 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
       status: profile.status ?? "",
       birthday: profile.birthday ?? "",
       birthdayVisibility: profile.birthdayVisibility ?? "none",
-      birthdayPrecision: profile.birthdayPrecision ?? "full",
+      birthdayParts: profile.birthdayParts,
+      birthdayAgeUnits: profile.birthdayAgeUnits,
       socialLinks: (profile.socialLinks ?? []).filter(l => l.username.trim()),
       addresses: (profile.addresses ?? []).filter(a => a.label.trim()),
       contactEntries: (profile.contactEntries ?? []).filter(c => c.value.trim()),
@@ -611,20 +670,59 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
 
               {profile.birthday && (
                 <>
-                  {/* Genauigkeit — was andere zu sehen bekommen */}
-                  <div className="space-y-2">
-                    <span className="text-xs font-medium text-fg-muted">{t('birthday.precisionLabel')}</span>
-                    <RadioCardGroup<BirthdayPrecision>
-                      ariaLabel={t('birthday.precisionLabel')}
-                      value={profile.birthdayPrecision}
-                      onChange={(v) => update({ birthdayPrecision: v })}
-                      options={[
-                        { value: 'full', label: t('birthday.precisionFull'), description: t('birthday.precisionFullHint') },
-                        { value: 'monthday', label: t('birthday.precisionMonthDay'), description: t('birthday.precisionMonthDayHint') },
-                        { value: 'month', label: t('birthday.precisionMonth'), description: t('birthday.precisionMonthHint') },
-                        { value: 'day', label: t('birthday.precisionDay'), description: t('birthday.precisionDayHint') },
-                      ]}
-                    />
+                  {/* Was rausgeht — drei freie Schalter, jede Kombination erlaubt.
+                      Die Gruppe trägt ihre sichtbare Überschrift als Namen: sonst
+                      hört ein Screenreader beim Durchspringen nur „Tag" und kurz
+                      darauf „Tage" (die Alters-Einheit) — ohne zu wissen, wozu
+                      welcher Schalter gehört. */}
+                  <div className="space-y-2" role="group" aria-labelledby="birthday-parts-label">
+                    <span id="birthday-parts-label" className="text-xs font-medium text-fg-muted">{t('birthday.partsLabel')}</span>
+                    <SettingsCard padding="none" className="divide-y divide-line">
+                      {BIRTHDAY_PART_ROWS.map(({ key, labelKey, hintKey }) => (
+                        <div className="p-3" key={key}>
+                          <SettingRow
+                            title={t(labelKey)}
+                            description={t(hintKey, { value: partExample(key) })}
+                            checked={profile.birthdayParts[key]}
+                            onChange={(next) => update({ birthdayParts: { ...profile.birthdayParts, [key]: next } })}
+                          />
+                        </div>
+                      ))}
+                    </SettingsCard>
+                    {!birthdayPreview && (
+                      <NoticeBox tone="info" icon={<EyeOff size={14} aria-hidden="true" />}>
+                        {t('birthday.partsNoneHint')}
+                      </NoticeBox>
+                    )}
+                  </div>
+
+                  {/* Alters-Einheiten — nur wirksam, wenn ein Alter berechenbar ist */}
+                  <div className="space-y-2" role="group" aria-labelledby="birthday-units-label">
+                    <span id="birthday-units-label" className="text-xs font-medium text-fg-muted">{t('birthday.unitsLabel')}</span>
+                    <div className={birthdayHasAge ? undefined : "opacity-60"}>
+                      <SettingsCard padding="none" className="divide-y divide-line">
+                        {AGE_UNITS.map((unit) => (
+                          <div className="p-3" key={unit}>
+                            <SettingRow
+                              title={t(AGE_UNIT_LABELS[unit])}
+                              checked={profile.birthdayAgeUnits.includes(unit)}
+                              disabled={!birthdayHasAge}
+                              onChange={(next) => update({
+                                // Reihenfolge bleibt die kanonische aus AGE_UNITS,
+                                // nicht die Klick-Reihenfolge des Nutzers.
+                                birthdayAgeUnits: AGE_UNITS.filter((u) =>
+                                  u === unit ? next : profile.birthdayAgeUnits.includes(u)),
+                              })}
+                            />
+                          </div>
+                        ))}
+                      </SettingsCard>
+                    </div>
+                    {!birthdayHasAge && (
+                      <NoticeBox tone="info" icon={<AlertCircle size={14} aria-hidden="true" />}>
+                        {t('birthday.unitsLockedHint')}
+                      </NoticeBox>
+                    )}
                   </div>
 
                   {/* Live-Vorschau dessen, was ein Kontakt sieht */}
