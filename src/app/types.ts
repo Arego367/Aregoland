@@ -694,6 +694,38 @@ export interface RoomTask {
 }
 
 /**
+ * Ein gutgeschriebener Belohnungs-Award am `SpaceMember`-Eintrag des Kindes.
+ *
+ * Die Bilanz ist bewusst ein append-only Ledger und KEIN Zähler: Punkte werden
+ * von dem Gerät vergeben, das die Aufgabe auf `done` setzt — das ist mal das
+ * Kind selbst, mal der Aufgabensteller (Nachweis akzeptieren). Zwei Geräte, die
+ * ohne zwischenzeitlichen Sync je einen Award vergeben, würden auf einem
+ * geteilten `points`-Zähler ein Lost-Update erzeugen (5 + 3 → 5 statt 8) — das
+ * rettet keine Empfangs-Regel, weil `points: prev + n` ein Read-modify-write auf
+ * repliziertem Zustand ist. Als Ledger ist der Merge eine Vereinigung über `id`:
+ * verlustfrei und unabhängig von der Reihenfolge.
+ *
+ * Gleiches Muster wie das Kassenbuch beim Taschengeld (`pocket-money.ts`) und
+ * der Kommentar-Merge in `applyReceivedComment` — Stand wird abgeleitet, nicht
+ * fortgeschrieben.
+ */
+export interface RoomTaskAward {
+  /**
+   * Stabile ID des gutgeschriebenen VORKOMMENS (`roomTaskOccurrenceId`):
+   * `<taskId>` bei einfachen Aufgaben, `<taskId>:<dueDate>` bei Serien. Damit
+   * dedupliziert die Vereinigung auch den Fall, dass Kind und Elternteil
+   * dieselbe Aufgabe erledigen, bevor der Aufgaben-Sync ankommt — beide
+   * erzeugen denselben Eintrag, gezählt wird er einmal. Eindeutig innerhalb
+   * eines Member-Eintrags; der Beschenkte steckt in der Position im Ledger.
+   */
+  id: string;
+  /** Gutgeschriebene Punkte dieses Vorkommens. */
+  points: number;
+  /** YYYY-MM-DD des Erledigungstags — Grundlage der abgeleiteten Serie. */
+  day: string;
+}
+
+/**
  * Verschlüsselter Nachweis-Anhang an einer RoomTask (1158e). Datei wird
  * clientseitig mit AES-GCM-256 (pro-Attachment-Key) verschlüsselt und ins
  * Hetzner-Object-Storage hochgeladen. Schlüssel + IV reisen mit der RoomTask

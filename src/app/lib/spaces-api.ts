@@ -660,7 +660,12 @@ export interface SpaceSyncPayload {
   // Bleibt im Typ optional für Abwärtskompat mit Alt-Klartext-Syncs.
   // 187i: `roles` = Multi-Role-Liste (Aufgabe 187). Optional für Abwärtskompat —
   // Alt-Clients schicken nur `role`, der Empfänger leitet `roles` daraus ab.
-  members: { deviceId: string; displayName: string; role: string; roles?: string[]; joinedAt?: string; is_child?: boolean }[];
+  // 1172c: `rewardAwards` = Belohnungs-Ledger des Kindes (Punkte/Serie werden
+  // daraus abgeleitet). Ohne dieses Feld verließ die Bilanz nie das Gerät, auf
+  // dem die Aufgabe abgehakt wurde. Der Empfänger vereinigt es über die
+  // Vorkommens-`id` (`mergeSpaceMembers`) statt es zu ersetzen — ein Alt-Client
+  // ohne das Feld löscht damit keine Punkte mehr.
+  members: { deviceId: string; displayName: string; role: string; roles?: string[]; joinedAt?: string; is_child?: boolean; rewardAwards?: import('../types').RoomTaskAward[] }[];
   channels: unknown[];
   customRoles: unknown[];
   // Aufgabe 213b: News-/Ankündigungs-/Event-Posts eines Raums (`space.posts`).

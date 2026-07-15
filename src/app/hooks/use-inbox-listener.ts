@@ -42,7 +42,7 @@ import { getEntriesBySpace as getTimetableEntriesBySpace, replaceTimetableForSpa
 import { getHolidaysBySpace, getConfigsBySpace, replaceHolidaysForSpace, replaceConfigsForSpace } from "@/app/lib/school-schedule";
 import { notifyCancellation } from "@/app/lib/reminder-scheduler";
 import { registerFamilyVerbund } from "@/app/lib/person-identity";
-import { buildSyncPayload, mergeSpacePosts, mergeSpaceMembers, canSeeContent, DEFAULT_INACTIVITY_SUCCESSION_DAYS, ALL_FEATURES_ON, normalizeFeatures, memberHasRole, memberRoleList, filterMembersForRecipient, filterPostsForRecipient, filterReportsForRecipient, filterChannelsForRecipient, filterRoomsForRecipient, mergeSpaceChannels, mergeSpaceRooms, sanitizeAppearance } from "@/app/lib/spaces-domain";
+import { buildSyncPayload, mergeSpacePosts, mergeSpaceMembers, mergeRewardAwardsOnly, canSeeContent, DEFAULT_INACTIVITY_SUCCESSION_DAYS, ALL_FEATURES_ON, normalizeFeatures, memberHasRole, memberRoleList, filterMembersForRecipient, filterPostsForRecipient, filterReportsForRecipient, filterChannelsForRecipient, filterRoomsForRecipient, mergeSpaceChannels, mergeSpaceRooms, sanitizeAppearance } from "@/app/lib/spaces-domain";
 import { loadCustomEmojis, replaceCustomEmojis, sanitizeCustomEmojis } from "@/app/lib/space-custom-emojis";
 import { computeAccessChangeNotices } from "@/app/lib/space-access-notify";
 import { getCurrentHeirAtIndex } from "@/app/lib/space-heirs";
@@ -1319,7 +1319,11 @@ export function useInboxListener(args: InboxListenerArgs) {
                 // sind (filterMembersForRecipient) — wie buildSyncPayload. Sonst
                 // bekäme jeder Fremde mit bekannter Raum-ID die komplette
                 // Klarnamen-Liste; die Inhalts-Filter darunter greifen längst.
-                members: filterMembersForRecipient((space.members ?? []) as any[], msg.requester_id).map((m: any) => ({ deviceId: m.deviceId, displayName: m.displayName, role: m.role, roles: (Array.isArray(m.roles) && m.roles.length > 0) ? m.roles : (m.role ? [m.role] : []), joinedAt: m.joinedAt })),
+                // 1172c: `rewardAwards` (Belohnungs-Ledger) wie buildSyncPayload
+                // mitschicken — sonst antwortet ausgerechnet der Anfrage-Pfad,
+                // über den ein frisches Gerät seinen Erst-Stand holt, ohne die
+                // Punkte-Bilanz der Kinder.
+                members: filterMembersForRecipient((space.members ?? []) as any[], msg.requester_id).map((m: any) => ({ deviceId: m.deviceId, displayName: m.displayName, role: m.role, roles: (Array.isArray(m.roles) && m.roles.length > 0) ? m.roles : (m.role ? [m.role] : []), joinedAt: m.joinedAt, ...(Array.isArray(m.rewardAwards) && m.rewardAwards.length > 0 ? { rewardAwards: m.rewardAwards } : {}) })),
                 // 237g: Pro Anfrager auf die sichtbaren Kanäle filtern
                 // (filterChannelsForRecipient → canSeeChannel) — wie buildSyncPayload.
                 // Sonst liefe dieser Inline-Responder am Sende-Filter vorbei und
@@ -1507,6 +1511,18 @@ export function useInboxListener(args: InboxListenerArgs) {
             // neue Mitglied bekäme nie Daten. Beim Update schützt sie vor Stale-
             // Overwrite (alter Stand überschreibt frischeren).
             if (idx >= 0 && msg.versionMeta && !SpaceVersionStore.shouldAccept(msg.space_id, msg.versionMeta)) {
+              // 1172c: Den Belohnungs-Ledger trotzdem einsammeln. Er wird
+              // vereinigt statt ersetzt, kann von einem abgelehnten Sync also
+              // nicht beschädigt werden — wohl aber Awards enthalten, die uns
+              // fehlen. Ohne diese Ausnahme bliebe genau der Nebenläufigkeits-
+              // Fall stecken, für den der Ledger gebaut ist (Begründung an
+              // `mergeRewardAwardsOnly`).
+              const rescue = mergeRewardAwardsOnly(existing[idx]?.members, msg.members);
+              if (rescue.changed) {
+                existing[idx] = { ...existing[idx], members: rescue.members };
+                localStorage.setItem(SPACES_KEY, JSON.stringify(existing));
+                notifySpacesChanged();
+              }
               return;
             }
             // Mitglieder über `mergeSpaceMembers` normalisieren (Rollen-Liste

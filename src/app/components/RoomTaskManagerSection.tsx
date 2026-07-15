@@ -341,7 +341,7 @@ export default function RoomTaskManagerSection({
         // 6.34a: `result.awarded` ist false, wenn dieses Vorkommen bereits
         // einmal Punkte vergeben hat (Reopen-Zyklus) — dann nicht erneut.
         if (result.awarded && prev?.rewardPoints && prev.assignedTo.length > 0) {
-          awardRoomTaskCompletion(spaceId, prev.assignedTo, prev.rewardPoints);
+          awardRoomTaskCompletion(spaceId, prev.assignedTo, prev.rewardPoints, result.occurrenceId);
         }
         // Beim Vorrücken auf das nächste Vorkommen ist der alte Nachweis
         // hinfällig — S3-Blob best-effort entsorgen (Cleanup-Fehler werden

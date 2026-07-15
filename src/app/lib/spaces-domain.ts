@@ -7,6 +7,7 @@
 
 import { Home, School, Heart, Briefcase, Landmark, Globe, Wrench } from "lucide-react";
 import type { FskLevel } from "@/app/auth/fsk";
+import type { RoomTaskAward } from "@/app/types";
 import { loadRoomTasks } from "@/app/lib/room-tasks";
 import { getEntriesBySpace } from "@/app/lib/timetable";
 import { getHolidaysBySpace, getConfigsBySpace } from "@/app/lib/school-schedule";
@@ -46,14 +47,34 @@ export interface SpaceMember {
    */
   roles?: (SpaceRole | string)[];
   joinedAt?: string;
-  // 1172c: Belohnungs-Bilanz pro Kind in diesem Raum. Werden in der
-  // `room-tasks.ts`-Funktion `awardRoomTaskCompletion` aktualisiert, sobald
-  // eine RoomTask mit `rewardPoints` auf `done` geht und der Bearbeiter als
-  // Kind markiert ist (isProtectedChildInRoom). Nicht-Kind-Mitglieder lassen
-  // die Felder undefined.
+  /**
+   * 1172c: Belohnungs-Ledger pro Kind in diesem Raum — die Wahrheit hinter
+   * Punkten/Sternen/Serie. Ein Eintrag pro gutgeschriebenem Aufgaben-Vorkommen,
+   * geschrieben von `awardRoomTaskCompletion` (`room-tasks.ts`). Punkte, Serie
+   * und letzter Erledigungstag werden daraus abgeleitet (`getRewardBalance`)
+   * statt fortgeschrieben — Begründung am {@link RoomTaskAward}-Typ.
+   * Nicht-Kind-Mitglieder lassen das Feld undefined.
+   */
+  rewardAwards?: RoomTaskAward[];
+  /**
+   * Bestands-Bilanz vor dem Ledger-Umbau. STRIKT LOKAL: die Felder reisen
+   * nicht im Sync (kein Wire-Feld) und können daher auch nicht von einem
+   * eingehenden Sync überschrieben werden. `awardRoomTaskCompletion` hebt sie
+   * beim nächsten Award verlustfrei in den Ledger (`legacy:<deviceId>`) und
+   * löscht sie; bis dahin zählt `getRewardBalance` sie lokal mit. Was hier
+   * liegt, hat zwingend dieses Gerät vergeben — die Werte wurden nie
+   * synchronisiert, deshalb ist die Geräte-ID in der Ledger-ID korrekt und
+   * zwei Geräte addieren sich sauber statt sich zu überschreiben.
+   */
   points?: number;
+  /**
+   * Bestands-Serie. Wird NICHT mehr gelesen: eine Serie ist eine Kette von
+   * Tagen und aus einem blossen Zähler nicht rekonstruierbar — sie wächst ab
+   * dem ersten Ledger-Award neu (`deriveStreak`). Bleibt nur im Typ, damit
+   * Bestandsdaten weiter sauber parsen.
+   */
   streak?: number;
-  /** YYYY-MM-DD des Tages, an dem die letzte Aufgabe erledigt wurde — für die Streak-Berechnung. */
+  /** YYYY-MM-DD des letzten Erledigungstags — Bestandsfeld, siehe `points`. */
   lastTaskDoneDay?: string;
   /**
    * 4.11: Server-propagierter Kind-Flag (`true` für FSK 6/12-Konten,
@@ -996,7 +1017,9 @@ export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncP
     // Der Klarnamen-Roster geht nur an Empfänger, die selbst Mitglied sind
     // (filterMembersForRecipient) — ein fremder Anfrager mit bekannter Raum-ID
     // bekommt eine leere Liste.
-    members: filterMembersForRecipient(space.members, recipientId).map(m => ({ deviceId: m.deviceId, displayName: m.displayName, role: m.role, roles: memberRoleList(m), joinedAt: m.joinedAt })),
+    // 1172c: `rewardAwards` mitschicken — sonst bleibt die Belohnungs-Bilanz auf
+    // dem Gerät liegen, das die Aufgabe abgehakt hat, und der Verwalter sieht 0.
+    members: filterMembersForRecipient(space.members, recipientId).map(m => ({ deviceId: m.deviceId, displayName: m.displayName, role: m.role, roles: memberRoleList(m), joinedAt: m.joinedAt, ...(m.rewardAwards?.length ? { rewardAwards: m.rewardAwards } : {}) })),
     // 237g: Pro Empfänger auf die Kanäle filtern, die seine Rolle sehen darf
     // (canSeeChannel) — die Struktur nicht-öffentlicher Kanäle darf nicht auf
     // Geräten landen, die sie laut Rolle nicht sehen (Gast → nur global/public).
@@ -1084,6 +1107,91 @@ export function memberDisplayName(member: SpaceMember): string {
   return member.displayName || member.deviceId;
 }
 
+/** YYYY-MM-DD — Tagesformat der Ledger-Einträge. */
+const AWARD_DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Empfangs-Härtung für den Belohnungs-Ledger: nur wohlgeformte Einträge
+ * übernehmen. Spiegelt die Regel, die `awardRoomTaskCompletion` beim Schreiben
+ * anlegt (`Number.isFinite` + positiv) — ohne sie könnte ein kaputter oder
+ * manipulierter Eintrag vom Peer die abgeleitete Bilanz zerstören: ein einziges
+ * `points: -1000` zöge die Summe ins Negative, ein unförmiges `day` bräche die
+ * Serien-Ableitung. Verworfen statt korrigiert, damit ein defekter Eintrag nicht
+ * still als 0-Punkte-Award weiterlebt.
+ */
+function sanitizeRewardAwards(raw: unknown): RoomTaskAward[] {
+  if (!Array.isArray(raw)) return [];
+  const out: RoomTaskAward[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const { id, points, day } = item as Record<string, unknown>;
+    if (typeof id !== "string" || !id) continue;
+    if (typeof points !== "number" || !Number.isFinite(points) || points <= 0) continue;
+    if (typeof day !== "string" || !AWARD_DAY_PATTERN.test(day)) continue;
+    out.push({ id, points: Math.floor(points), day });
+  }
+  return out;
+}
+
+/**
+ * Vereinigt zwei Belohnungs-Ledger über die Vorkommens-`id`.
+ *
+ * Append-only: ein Award, den eine Seite kennt, überlebt den Merge immer. Bei
+ * gleicher `id` gewinnt der lokale Eintrag — dieselbe `id` beschreibt dasselbe
+ * Vorkommen, die Punkte sind also identisch, und der Vergleich fällt weg. Damit
+ * ist der Merge kommutativ und idempotent: jede Reihenfolge und jede
+ * Wiederholung eingehender Syncs liefert denselben Stand.
+ */
+function mergeRewardAwards(
+  existing: RoomTaskAward[] | undefined,
+  incoming: RoomTaskAward[] | undefined,
+): RoomTaskAward[] | undefined {
+  const local = sanitizeRewardAwards(existing);
+  const remote = sanitizeRewardAwards(incoming);
+  if (!local.length) return remote.length ? remote : undefined;
+  if (!remote.length) return local;
+  const byId = new Map<string, RoomTaskAward>();
+  for (const award of remote) byId.set(award.id, award);
+  for (const award of local) byId.set(award.id, award);
+  return [...byId.values()];
+}
+
+/**
+ * Rettet NUR die Belohnungs-Ledger aus einem Sync, den das Versions-Gate als
+ * Ganzes ablehnt. Basis bleibt die lokale Mitglieder-Liste — der abgelehnte
+ * Stand darf nichts anderes anfassen. Liefert `changed: false`, wenn kein neuer
+ * Award dabei war (dann nicht speichern).
+ *
+ * Warum am Gate vorbei: Das Gate ist Space-global und schützt ersetzte Felder
+ * (Name, Farbe) vor einem Stale-Overwrite. Der Ledger wird nie ersetzt, sondern
+ * vereinigt — ein „alter" Sync kann ihn nicht beschädigen, wohl aber Awards
+ * tragen, die uns fehlen. Ohne diese Ausnahme bliebe der Ledger ausgerechnet im
+ * Nebenläufigkeits-Fall stecken, für den er gebaut ist: Erledigen Kind und
+ * Verwalter je eine Aufgabe, bumpen beide dieselbe Space-Version, und bei
+ * Gleichstand entscheidet die Rolle (`resolveConflict`) — das Gerät des Kindes
+ * (Gast/Mitglied) verlöre also systematisch gegen den Gründer, und der Award
+ * des Kindes käme nie an.
+ */
+export function mergeRewardAwardsOnly(
+  existing: SpaceMember[] | undefined,
+  incoming: SpaceMember[] | undefined,
+): { members: SpaceMember[]; changed: boolean } {
+  const local = existing ?? [];
+  if (!incoming?.length) return { members: local, changed: false };
+  const incomingById = new Map(incoming.map(m => [m.deviceId, m]));
+  let changed = false;
+  const members = local.map(m => {
+    const inc = incomingById.get(m.deviceId);
+    const fresh = sanitizeRewardAwards(inc?.rewardAwards);
+    if (!fresh.length) return m;
+    const known = new Set((m.rewardAwards ?? []).map(a => a.id));
+    if (fresh.every(a => known.has(a.id))) return m;
+    changed = true;
+    return { ...m, rewardAwards: mergeRewardAwards(m.rewardAwards, fresh) };
+  });
+  return { members, changed };
+}
+
 /**
  * Mitglieder-Liste aus einem Sync übernehmen. Wer Mitglied ist, kommt komplett
  * aus dem Sync (Voll-Ersetzung über die LWW-Versionsprüfung wie bisher).
@@ -1093,13 +1201,42 @@ export function memberDisplayName(member: SpaceMember): string {
  * (Alt-Client schickt nur `role`), wird sie aus `role` abgeleitet, statt den
  * Mehrfach-Rollen-Stand still zu verlieren. `normalizeMemberRoles` leitet `role`
  * daraus neu ab.
+ *
+ * 1172c: Die Belohnungs-Bilanz ist von der Voll-Ersetzung AUSGENOMMEN — sie ist
+ * das einzige Pro-Person-Feld am Mitglied, das nicht dem Sender gehört. Der
+ * Ledger wird vereinigt (`mergeRewardAwards`), die lokalen Bestandsfelder
+ * (`points`/`streak`/`lastTaskDoneDay`) bleiben unangetastet stehen. Ohne diese
+ * Ausnahme löschte jeder eingehende Sync die Punkte jedes Kindes: der Sender
+ * schickt die Felder nicht mit, und das Versions-Gate schützt nicht, weil ein
+ * Award die Space-Version gar nicht erhöhte.
  */
 export function mergeSpaceMembers(
   existing: SpaceMember[] | undefined,
   incoming: SpaceMember[] | undefined,
 ): SpaceMember[] {
-  if (!incoming) return existing ?? [];
-  return incoming.map(inc => normalizeMemberRoles(inc));
+  // Leerer Roster = kein Stand, nicht „Haus ohne Mitglieder": der Sende-Filter
+  // (`filterMembersForRecipient`) liefert bewusst eine leere Liste an jeden, den
+  // der Sender nicht als Mitglied führt — etwa weil er einen frischen Beitritt
+  // noch nicht gesehen hat. Ohne diesen Guard löschte so ein Sync die komplette
+  // lokale Mitgliederliste samt Belohnungs-Ledger. Ein Haus hat immer mindestens
+  // den Gründer, ein legitimer Leer-Roster existiert also nicht.
+  if (!incoming?.length) return existing ?? [];
+  const localById = new Map((existing ?? []).map(m => [m.deviceId, m]));
+  return incoming.map(inc => {
+    const local = localById.get(inc.deviceId);
+    const normalized = normalizeMemberRoles(inc);
+    if (!local) return normalized;
+    const rewardAwards = mergeRewardAwards(local.rewardAwards, inc.rewardAwards);
+    return {
+      ...normalized,
+      ...(rewardAwards ? { rewardAwards } : {}),
+      // Bestandsfelder sind strikt lokal (reisen nicht) — der eingehende Stand
+      // hat dazu nichts zu sagen, also den lokalen durchreichen.
+      points: local.points,
+      streak: local.streak,
+      lastTaskDoneDay: local.lastTaskDoneDay,
+    };
+  });
 }
 
 export const ORDER_KEY = "aregoland_spaces_order";
