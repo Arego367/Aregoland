@@ -19,7 +19,6 @@ export default tseslint.config(
       "signaling-server",
       "tests",
       "**/*.generated.ts",
-      "*.mjs",
       "vite.config.ts",
       "playwright.config.ts",
       "playwright.prod.config.ts",
