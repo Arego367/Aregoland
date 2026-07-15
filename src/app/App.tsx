@@ -145,7 +145,7 @@ import {
 } from "@/app/lib/profiles";
 import { lookupIsChild } from "@/app/lib/spaces-api";
 import { migratePendingRequestsOnce } from "@/app/lib/menschen-unknown";
-import { flushPendingContactRevokes, hasPendingContactRevokes } from "@/app/lib/call-permits";
+import { flushPendingContactRevokes, hasPendingContactRevokes } from "@/app/lib/contact-grants";
 import { flushGuardianDeliveries, hasGuardianDeliveries } from "@/app/lib/guardian-delivery-outbox";
 import { P2PManager, type P2PStatus, type CallSignal } from "@/app/lib/p2p-manager";
 import { sendMessageWakeup, sendCallRejectPush, sendCallAcceptPush, sendCallPush, sendCallCancelPush } from "@/app/lib/signal/push-wakeup";

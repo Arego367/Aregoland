@@ -9,7 +9,7 @@
  * lange Offline-Zeiten leisten die jeweiligen Hold-und-Pull-Treiber (Kontakt-
  * Widerrufe 454cx, Verwalter→Kind-Zustellungen 483h) plus der Empfänger-Pull.
  *
- * Eigenes Mini-Modul (statt in call-permits.ts), damit sowohl `call-permits.ts`
+ * Eigenes Mini-Modul (statt in contact-grants.ts), damit sowohl `contact-grants.ts`
  * als auch `guardian-delivery-outbox.ts` es nutzen können, ohne sich gegenseitig
  * zu importieren (Zyklus-frei).
  */

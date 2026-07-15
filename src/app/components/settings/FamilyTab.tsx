@@ -8,7 +8,7 @@ import { signData } from "@/app/auth/crypto";
 import { childLinkErrorMessage } from "@/app/lib/child-link-error";
 import { linkToGuardian } from "@/app/lib/fsk-actions";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
-import { loadCallGrants, approveContactForChild, removeCallGrant, notifyContactRevoked } from "@/app/lib/call-permits";
+import { loadCallGrants, approveContactForChild, removeCallGrant, notifyContactRevoked } from "@/app/lib/contact-grants";
 import {
   loadPendingChildRequests,
   acceptPendingChildRequest,
@@ -352,9 +352,8 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
     acceptPendingChildRequest(req.id);
     if (!identity) return;
     try {
-      // Gemeinsamer Freigabe-Pfad (signiert + Anruf-Erlaubnis-Schein 84a + lokal
-      // gemerkt für die Erneuerung + Push ans Kind). Identisch zu „Beim Kind
-      // einfügen" aus dem Kontakt-Profil (Aufgabe 81).
+      // Gemeinsamer Freigabe-Pfad (signiert + lokal gemerkt + Push ans Kind).
+      // Identisch zu „Beim Kind einfügen" aus dem Kontakt-Profil (Aufgabe 81).
       await approveContactForChild({
         signingKey: getSigningKey(identity),
         guardianId: identity.deviceId,
@@ -700,7 +699,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
 
     // 478: Eine erteilte Freigabe zurückziehen — derselbe Pfad wie „Zurücknehmen"
     // im Kontakt-Profil (ContactDetailModal, 454i): removeCallGrant löscht die
-    // Freigabe auf dem Verwalter-Gerät (stoppt die 7-Tage-Schein-Erneuerung),
+    // Freigabe auf dem Verwalter-Gerät (Bookkeeping/UI-Status),
     // notifyContactRevoked stellt dem Kind den Widerruf zu (Hold-und-Pull, 454cx),
     // bis es ihn quittiert und den Kontakt lokal entfernt. Bestätigungs-Dialog
     // davor, damit nichts versehentlich gekappt wird.
@@ -709,7 +708,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
       setRevokeReleaseBusy(true);
       try {
         // 503d: Widerruf über ALLE Geräte des Kindes — sonst behält ein zweites
-        // Gerät die Freigabe (und seinen erneuerten Schein).
+        // Gerät den Kontakt in seiner Liste und bleibt für ihn erreichbar.
         for (const d of groupDevices) removeCallGrant(d.child_id, deviceId);
         await notifyContactRevoked(groupDevices.map(d => ({ childId: d.child_id, contactId: deviceId })));
         setGrantsVersion(v => v + 1);

@@ -7,7 +7,7 @@
 // als genehmigt übernehmen, wenn die Freigabe ECDSA-signiert ist von einem
 // tatsächlichen Verwalter des Kindes — über den kanonischen Sign-String
 // `child_id + 'approve_contact' + contact_device_id + timestamp` (identisch zu
-// FamilyTab/call-permits beim Signieren und zum Server bei approve-contact).
+// FamilyTab/contact-grants beim Signieren und zum Server bei approve-contact).
 //
 // Dieser Test spiegelt die Verifikations-Kette aus
 // `src/app/hooks/use-child-actions.ts > applyApprovedContact` (Public-Key des

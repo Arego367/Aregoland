@@ -11,7 +11,7 @@
  * kurzzeitig" (Aras, 483h). Diese Queue ist ENTFERNT.
  *
  * Ersatz — dasselbe Hold-und-Pull-Muster wie die Kontakt-Widerrufe (454cx,
- * `call-permits.ts`) und der Geräte-Sync (483g):
+ * `contact-grants.ts`) und der Geräte-Sync (483g):
  *  - Das VERWALTER-Gerät hält jede Zustellung lokal (`localStorage`), bis das
  *    Kind den Empfang quittiert — überlebt App-Schließen, kein Ablauf.
  *  - Sofort beim Ändern UND in wachsenden Abständen (Backoff-Treiber in App.tsx)

@@ -24,7 +24,7 @@ import { getGroupSettings, setGroupSettings } from "@/app/lib/menschen-groups";
 import { getSharedContactProfile, type StoredSharedProfile } from "@/app/lib/shared-contact-profiles";
 import BirthdayAge from "@/app/components/BirthdayAge";
 import { loadLinkedChildren, getChildPublicKey, type CachedLinkedChild } from "@/app/lib/guardian-children";
-import { approveContactForChild, loadCallGrants, removeCallGrant, notifyContactRevoked } from "@/app/lib/call-permits";
+import { approveContactForChild, loadCallGrants, removeCallGrant, notifyContactRevoked } from "@/app/lib/contact-grants";
 import ActionRow from "@/app/components/ActionRow";
 import { loadIdentity, getSigningKey } from "@/app/auth/identity";
 import { isDeviceId } from "@/app/auth/crypto";

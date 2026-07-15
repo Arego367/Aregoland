@@ -1048,7 +1048,7 @@
     "revokeAtChildActionShort": "Zurücknehmen",
     "revokeAtChildActionFor": "Freigabe für {{child}} zurücknehmen",
     "revokeAtChildConfirmTitle": "Freigabe zurücknehmen?",
-    "revokeAtChildConfirmBody": "{{contact}} wird als erlaubter Anrufer für {{child}} zurückgenommen. Die Erlaubnis wird nicht mehr verlängert und läuft aus.",
+    "revokeAtChildConfirmBody": "{{contact}} wird als erlaubter Anrufer für {{child}} zurückgenommen. Der Kontakt wird auf dem Gerät von {{child}} entfernt, sobald es das nächste Mal online ist — danach kommt kein Anruf mehr durch.",
     "shareContact": "Kontakt teilen",
     "shareContactHint": "Die Kontaktkarte dieser Person einem anderen deiner Kontakte empfehlen. Verbunden wird niemand ohne eigene Zustimmung.",
     "shareContactTitle": "Wem empfehlen?",

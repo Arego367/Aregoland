@@ -19,11 +19,11 @@ import { isMyChild, getChildDisplayName, getChildPublicKey, removeLinkedChildFro
 import { removeFamilyGroupsFromCreator } from "@/app/lib/family-group";
 import { buildPersonIndex } from "@/app/lib/person-identity";
 import { getAccountRoster } from "@/app/lib/account-devices";
-import { approveContactForChild } from "@/app/lib/call-permits";
+import { approveContactForChild } from "@/app/lib/contact-grants";
 import { relockAfterGuardianLoss } from "@/app/auth/fsk";
 import { persistChildProfile, removeChildProfile } from "@/app/lib/child-profile-sync";
 import { deviceIdHex, getLearnedIdentityKey, isKeySelfCertifying, storeLearnedIdentityKey } from "@/app/lib/learned-identity-keys";
-import { relayToInbox } from "@/app/lib/call-permits";
+import { relayToInbox } from "@/app/lib/inbox-relay";
 import {
   sendGuardianDeliveryAck,
   settingDeliveryKey,

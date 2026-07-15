@@ -9,7 +9,7 @@ import { clearGuardianTarget, clearGuardianTargets } from "@/app/lib/signal/guar
 import { deleteContactNote, deleteAllContactNotes } from "@/app/lib/contact-notes";
 import { clearContactVerification, deleteAllContactVerifications } from "@/app/lib/contact-verification";
 import { registerContactBan, revokeContactBan } from "@/app/lib/contact-bans";
-import { removeCallGrantsForContact, notifyContactRevoked } from "@/app/lib/call-permits";
+import { removeCallGrantsForContact, notifyContactRevoked } from "@/app/lib/contact-grants";
 import {
   clearTombstone,
   tombstonedAt,

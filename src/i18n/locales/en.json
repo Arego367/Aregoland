@@ -829,7 +829,7 @@
     "revokeAtChildActionShort": "Take back",
     "revokeAtChildActionFor": "Take back permission for {{child}}",
     "revokeAtChildConfirmTitle": "Take permission back?",
-    "revokeAtChildConfirmBody": "{{contact}} will be taken back as an allowed caller for {{child}}. The permission won't be renewed and will expire.",
+    "revokeAtChildConfirmBody": "{{contact}} will be taken back as an allowed caller for {{child}}. The contact will be removed on {{child}}'s device the next time it's online — after that no call gets through.",
     "shareContact": "Share contact",
     "shareContactHint": "Recommend this person's contact card to another of your contacts. No one is connected without their own agreement.",
     "shareContactTitle": "Recommend to whom?",

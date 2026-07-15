@@ -15,7 +15,8 @@ import { isChildLocked, markVerwalterApproved, isChildAccount } from "@/app/lib/
 import { addContactRequest, removeContactRequest } from "@/app/lib/contact-requests";
 import { addContactShare, removeContactShare } from "@/app/lib/contact-shares";
 import { forwardStrangerRequestToGuardians } from "@/app/lib/parent-inbox";
-import { handleContactRevokedAck, relayToInbox, flushPendingContactRevokes } from "@/app/lib/call-permits";
+import { handleContactRevokedAck, flushPendingContactRevokes } from "@/app/lib/contact-grants";
+import { relayToInbox } from "@/app/lib/inbox-relay";
 import { flushGuardianDeliveries, handleGuardianDeliveryAck } from "@/app/lib/guardian-delivery-outbox";
 import {
   loadSubscriptions as loadCalendarSubscriptions,

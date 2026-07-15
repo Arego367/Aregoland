@@ -12411,8 +12411,9 @@ const server = createServer(async (req, res) => {
   // hält/merkt/sperrt nichts über Widerrufe mehr. Der Kontakt-Entzug wirkt jetzt
   // rein client-gehalten: das Verwalter-Gerät hält den signierten Widerruf, solange
   // nötig, und stellt ihn dem Kind beim Online-Gehen zu (Hold-und-Pull, siehe
-  // call-permits.ts notifyContactRevoked / flushPendingContactRevokes). Der
-  // Anruf-Schein läuft als Backstop nach ≤14 Tagen ohnehin aus.
+  // contact-grants.ts notifyContactRevoked / flushPendingContactRevokes). 550a:
+  // Einen ablaufenden Schein als Backstop gibt es nicht mehr — das Anruf-Gate
+  // liegt allein auf dem Empfänger-Gerät (Kontaktliste).
 
   // ── POST /child-settings/approve-calendar-subscription — Verwalter gibt Kalender-Abo frei (154q) ──
   // FSK-<12-Kind hat in FamilyTab einen Abo-Wunsch gestellt; Verwalter drückt

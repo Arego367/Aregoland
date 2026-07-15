@@ -19,6 +19,13 @@
  *   freigegeben sind (UI-Status, Widerruf-Basis).
  * - Kontakt-Entzug (`notifyContactRevoked`) — Hold-und-Pull-Widerruf ans Kind, das
  *   den Kontakt entfernt; danach verwirft sein Gate jeden Anruf/jede Nachricht.
+ *
+ * Der Speicher-Schlüssel heißt weiter `aregoland_call_grants` und die Typen/Getter
+ * weiter `CallGrant`/`loadCallGrants`: der Schlüssel liegt auf echten Verwalter-
+ * Geräten, ein Umbenennen ohne Migration würde ihr Bookkeeping stillschweigend
+ * verlieren (die UI zeigte „nicht freigegeben", ein Entzug fände nichts mehr zum
+ * Widerrufen). Nur der Datei-Name ist gewandert — „permits" beschrieb die
+ * ausgebaute Schein-Mechanik, „grants" die gebliebene Freigabe.
  */
 
 import {
@@ -111,7 +118,8 @@ export function removeCallGrantsForContact(contactId: string): CallGrant[] {
 //  - Kommt das Kind online, fragt es seine Verwalter aktiv nach offenen Updates
 //    (`child_pull_contact_revokes`); der Verwalter relayed dann seine offenen
 //    Widerrufe für dieses Kind erneut (Pull).
-// Der Anruf-Schein läuft als Backstop nach ≤14 Tagen ohnehin aus. „Server weiß nicht,
+// 550a: Einen ablaufenden Schein als Backstop gibt es nicht mehr — der Widerruf gilt,
+// sobald das Kind ihn entgegennimmt, und wird bis dahin gehalten. „Server weiß nicht,
 // wer mit wem" bleibt gewahrt: der Relay leitet nur durch, speichert nichts.
 
 const PENDING_CONTACT_REVOKES_KEY = "aregoland_pending_contact_revokes";
@@ -242,11 +250,10 @@ export async function handleContactRevokedAck(msg: {
 
 // ── Relay-Zustellung (reine Server-Vermittlung, kein Speicher) ────────────────
 
-// 483h: relayToInbox lebt jetzt in `inbox-relay.ts` (zyklusfrei für
-// guardian-delivery-outbox.ts) und wird hier re-exportiert — bestehende
-// Importeure (`@/app/lib/call-permits`) bleiben unverändert. Der Import bringt
-// es zugleich in den lokalen Scope (relayRevokeFor nutzt es).
-export { relayToInbox };
+// 483h: relayToInbox lebt in `inbox-relay.ts` (zyklusfrei für
+// guardian-delivery-outbox.ts) und wird oben importiert, weil relayRevokeFor es
+// nutzt. Die frühere Re-Export-Zeile ist weg — wer nur den Relay braucht,
+// importiert ihn direkt aus `inbox-relay.ts`.
 
 /**
  * Relayed EINEN Kontakt-Widerruf (child+contact) ans Kind. Frisch signiert: das Kind
@@ -391,9 +398,9 @@ export async function approveContactForChild(args: {
   });
   // 467: Lehnt der Server die Freigabe ab (Rate-Limit, Signatur-Versatz,
   // not_guardian …), darf sie NICHT als Erfolg gelten — sonst zeigt das
-  // Verwalter-Gerät „freigegeben", merkt die Freigabe lokal als erteilt und
-  // erneuert ab da Scheine, während beim Kind NIE ein Kontakt ankommt (genau
-  // der gemeldete Befund). Hart abbrechen, bevor irgendetwas lokal als erteilt
+  // Verwalter-Gerät „freigegeben" und merkt die Freigabe lokal als erteilt,
+  // während beim Kind NIE ein Kontakt ankommt (genau der gemeldete Befund).
+  // Hart abbrechen, bevor irgendetwas lokal als erteilt
   // festgehalten wird; die aufrufenden UIs (FamilyTab „Kontakte freigeben",
   // ContactDetailModal „Beim Kind einfügen", Inbox-Annehmen) fangen den Fehler
   // und zeigen ihn an.
