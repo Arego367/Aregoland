@@ -314,6 +314,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     window.addEventListener(BRING_EVENT, refresh);
     window.addEventListener(POLL_EVENT, refresh);
     window.addEventListener(COST_EVENT, refresh);
+    window.addEventListener(BUDGET_EVENT, refresh);
     window.addEventListener(ATTACHMENT_EVENT, refresh);
     return () => {
       window.removeEventListener("aregoland-contacts-changed", refresh);
@@ -333,6 +334,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       window.removeEventListener(BRING_EVENT, refresh);
       window.removeEventListener(POLL_EVENT, refresh);
       window.removeEventListener(COST_EVENT, refresh);
+      window.removeEventListener(BUDGET_EVENT, refresh);
       window.removeEventListener(ATTACHMENT_EVENT, refresh);
     };
   }, []);
