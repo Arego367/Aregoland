@@ -33,6 +33,7 @@ localStorage.setItem("aregoland_family_group_pending_room-A-C", JSON.stringify([
 localStorage.setItem("aregoland_family_round_pending_room-C-A", JSON.stringify([{ childId: "C" }]));
 localStorage.setItem("aregoland_pocket_money_pending_room-P", JSON.stringify([{ id: "pm1" }]));
 localStorage.setItem("aregoland_cost_pending_room-K", JSON.stringify([{ id: "c1" }]));
+localStorage.setItem("aregoland_budget_pending_room-B", JSON.stringify([{ kind: "config", item: { groupId: "g", memberDeviceId: "d" } }]));
 localStorage.setItem("aregoland_bring_pending_room-EMPTY", "[]"); // leer → NICHT dabei
 localStorage.setItem("aregoland_unrelated_key", "x");             // kein Pending-Präfix
 
@@ -43,6 +44,7 @@ ok(rooms.has("room-A-C"), "Familien-Gruppen-Pending-Room erfasst (757be)");
 ok(rooms.has("room-C-A"), "Familien-Runden-Pending-Room erfasst");
 ok(rooms.has("room-P"), "Taschengeld-Pending-Room erfasst");
 ok(rooms.has("room-K"), "Kosten-Pending-Room erfasst");
+ok(rooms.has("room-B"), "Budget-Pending-Room erfasst (11.23)");
 ok(!rooms.has("room-EMPTY"), "leere Queue wird NICHT als Pending gezählt");
 ok(!rooms.has("aregoland_unrelated_key"), "Nicht-Pending-Key ignoriert");
 

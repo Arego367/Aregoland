@@ -26,6 +26,7 @@ import {
   Settings2,
   ShoppingCart,
   UsersRound,
+  Wallet,
 } from "lucide-react";
 import AppHeader from "./AppHeader";
 import CollapsibleSection from "./CollapsibleSection";
@@ -50,6 +51,12 @@ import {
   markPocketMoneyPaid, confirmPocketMoneyReceived, loadPocketMoneyRequests,
   type PocketMoneyConfig, type PocketMoneyRhythm, type PocketMoneyEntry, type PocketMoneyRequest,
 } from "@/app/lib/pocket-money";
+import {
+  getBudgetConfig, setBudgetConfig, listBudgetConfigs, listAllBudgetConfigs,
+  ensureBudgetCredits, budgetBalanceCents, loadBudgetLedger, addBudgetExpense, removeBudgetExpense,
+  announceBudgetItem, budgetCount, BUDGET_EVENT,
+  type BudgetConfig, type BudgetEntry, type BudgetRhythm,
+} from "@/app/lib/group-budget";
 import { getFamilyRound, FAMILY_ROUND_EVENT } from "@/app/lib/family-round";
 import { FAMILY_GROUP_EVENT } from "@/app/lib/family-group";
 import { materializeFamilyGroups, isFamilyGroup } from "@/app/lib/family-group-materialize";
@@ -368,6 +375,18 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     return () => window.removeEventListener(POCKET_MONEY_EVENT, run);
   }, []);
 
+  // Budget (11.23): dieselbe Mechanik je MITGLIED. Läuft über ALLE bekannten
+  // Einstellungen — auch die der anderen Mitglieder, denn Gutschriften reisen nie
+  // (jedes Gerät rechnet sie selbst; feste Ids + Zäsur machen das deckungsgleich).
+  useEffect(() => {
+    const run = () => {
+      for (const c of listAllBudgetConfigs()) ensureBudgetCredits(c.groupId, c.memberDeviceId);
+    };
+    run();
+    window.addEventListener(BUDGET_EVENT, run);
+    return () => window.removeEventListener(BUDGET_EVENT, run);
+  }, []);
+
   // Taschengeld-Sheets: Einrichten/Ändern (Verwalter) + Voll-Verlauf.
   const [pocketSheet, setPocketSheet] = useState<{ childId: string; childName: string } | null>(null);
   const [pocketLedgerSheet, setPocketLedgerSheet] = useState<{ childId: string; childName: string } | null>(null);
@@ -541,6 +560,15 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     return map;
   }, [allGroups, devicesOfPerson]);
 
+  // Budget-Fanout (11.23): an alle Mitglieder-Geräte der Gruppe. Die Menge enthält
+  // auch MEINE weiteren Geräte (devicesOfPerson expandiert jedes Mitglied) — der
+  // Outbox-Handler überspringt nur das sendende Gerät selbst.
+  const announceBudgetForGroup = useCallback(
+    (groupId: string, kind: "config" | "entry", item: BudgetConfig | BudgetEntry | null) =>
+      announceBudgetItem(kind, item, Array.from(groupMemberDevicesById[groupId] ?? new Set<string>())),
+    [groupMemberDevicesById],
+  );
+
   // Extras-Runde OHNE meine eigenen Geräte: buildRoundContent matcht Aufgaben/
   // Listen per .some() — und JEDES geteilte Element enthält mich als Sender.
   // Mit mir in der Menge würde jede Gruppe alle meine geteilten Inhalte zeigen
@@ -618,6 +646,9 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   const [composeBring, setComposeBring] = useState<PersistedChat | null>(null);
   const [composePoll, setComposePoll] = useState<PersistedChat | null>(null);
   const [composeCost, setComposeCost] = useState<PersistedChat | null>(null);
+  const [budgetConfigTarget, setBudgetConfigTarget] = useState<{ groupId: string; groupName: string } | null>(null);
+  const [budgetSpendTarget, setBudgetSpendTarget] = useState<{ groupId: string; groupName: string } | null>(null);
+  const [budgetLedgerTarget, setBudgetLedgerTarget] = useState<{ groupId: string; groupName: string } | null>(null);
 
   /** Gruppen-Anruf: alle Mitglieder anklingeln (Mesh-Grenze 8 inkl. mir). */
   const startGroupCallForGroup = useCallback((chat: PersistedChat, mediaType: "audio" | "video") => {
@@ -767,6 +798,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   bring: bringListCount(chat.id) > 0,
                   polls: pollCount(chat.id) > 0,
                   costs: costCount(chat.id) > 0,
+                  budget: budgetCount(chat.id) > 0,
                 };
                 // Familien-Karte: Kern-Bereiche standardmäßig sichtbar (Momente +
                 // gemeinsame Runde), damit die Familie ohne „Bereiche verwalten" reich
@@ -843,6 +875,16 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                         myDeviceId={identity?.deviceId ?? ""} myName={ownDisplayName()}
                         canAdd={canCreateGroup} onCreate={() => setComposePoll(chat)} onAnnounce={announcePollTo}
                         onHide={() => hideArea("polls")} groupName={chat.name} />,
+                    );
+                  } else if (area === "budget") {
+                    sections.push(
+                      <GroupBudgetSection key="budget" groupId={chat.id}
+                        myDeviceId={identity?.deviceId ?? ""}
+                        onConfigure={() => setBudgetConfigTarget({ groupId: chat.id, groupName: chat.name })}
+                        onSpend={() => setBudgetSpendTarget({ groupId: chat.id, groupName: chat.name })}
+                        onOpenLedger={() => setBudgetLedgerTarget({ groupId: chat.id, groupName: chat.name })}
+                        onRemove={(entry) => announceBudgetForGroup(entry.groupId, "entry", removeBudgetExpense(entry.id, identity?.deviceId ?? ""))}
+                        onHide={() => hideArea("budget")} groupName={chat.name} />,
                     );
                   } else if (area === "costs") {
                     sections.push(
@@ -1144,6 +1186,18 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           onClose={() => setComposePoll(null)}
         />
       )}
+      {identity && (
+        <>
+          <BudgetConfigSheet target={budgetConfigTarget} myDeviceId={identity.deviceId}
+            onClose={() => setBudgetConfigTarget(null)}
+            onSaved={(config) => announceBudgetForGroup(config.groupId, "config", config)} />
+          <BudgetSpendSheet target={budgetSpendTarget} myDeviceId={identity.deviceId}
+            onClose={() => setBudgetSpendTarget(null)}
+            onSaved={(entry) => announceBudgetForGroup(entry.groupId, "entry", entry)} />
+          <BudgetLedgerSheet target={budgetLedgerTarget} myDeviceId={identity.deviceId}
+            onClose={() => setBudgetLedgerTarget(null)} />
+        </>
+      )}
       {identity && composeCost && (
         <ExpenseComposeSheet
           group={composeCost}
@@ -1163,6 +1217,15 @@ function pocketRhythmLine(t: (k: string, o?: Record<string, unknown>) => string,
   const base = config.rhythm === "weekly"
     ? t("kreis.pocketWeekly", { amount, day: t(`kreis.weekday${config.weekday ?? 0}`) })
     : t("kreis.pocketMonthly", { amount, day: config.dayOfMonth ?? 1 });
+  return config.active ? base : `${base} · ${t("kreis.pocketPaused")}`;
+}
+
+/** Rhythmus-Zeile des Frei-Betrags (11.23) — gleiches Muster wie beim Taschengeld. */
+function budgetRhythmLine(t: (k: string, o?: Record<string, unknown>) => string, config: BudgetConfig): string {
+  const amount = formatCents(config.amountCents);
+  const base = config.rhythm === "weekly"
+    ? t("kreis.budgetWeekly", { amount, day: t(`kreis.weekday${config.weekday ?? 0}`) })
+    : t("kreis.budgetMonthly", { amount, day: config.dayOfMonth ?? 1 });
   return config.active ? base : `${base} · ${t("kreis.pocketPaused")}`;
 }
 
@@ -2440,6 +2503,335 @@ function AssignMembersSheet({ target, members, onClose, onConfirm }: {
   );
 }
 
+/**
+ * Budget-Bereich (11.23) — der persönliche Frei-Betrag je Mitglied. Komponiert aus
+ * denselben Bausteinen wie die Kosten-Karte (0.1.24): Kopfzeile mit Ausblenden,
+ * Zeilen-Liste, `formatCents` rechts. Oben das EIGENE Budget (nur ich darf es
+ * einstellen und bebuchen), darunter die Übersicht der anderen Mitglieder.
+ */
+function GroupBudgetSection({ groupId, myDeviceId, onConfigure, onSpend, onOpenLedger, onRemove, onHide, groupName }: {
+  groupId: string;
+  myDeviceId: string;
+  onConfigure: () => void;
+  onSpend: () => void;
+  onOpenLedger: () => void;
+  onRemove: (entry: BudgetEntry) => void;
+  onHide: () => void;
+  groupName: string;
+}) {
+  const { t } = useTranslation();
+  const mine = getBudgetConfig(groupId, myDeviceId);
+  // Auch PAUSIERTE Mitglieder zeigen (mit „· pausiert" in der Zeile) — sonst
+  // verschwindet ein Mitglied kommentarlos aus der Übersicht.
+  const others = listBudgetConfigs(groupId).filter((c) => c.memberDeviceId !== myDeviceId);
+  const balance = mine ? budgetBalanceCents(groupId, myDeviceId) : 0;
+  const ledger = mine ? loadBudgetLedger(groupId, myDeviceId) : [];
+  const recent = ledger.slice(0, 2);
+  return (
+    <div className="border-t border-line px-3 py-2.5 space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <h4 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-fg-muted">
+          <Wallet size={13} aria-hidden="true" /> {t("kreis.areaBudget")}
+        </h4>
+        <button
+          type="button"
+          onClick={onHide}
+          aria-label={t("kreis.areaHideAria", { area: t("kreis.areaBudget"), name: groupName })}
+          className="shrink-0 -my-2.5 w-11 h-11 flex items-center justify-center rounded-lg text-fg-muted hover:text-fg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          <EyeOff size={14} aria-hidden="true" />
+        </button>
+      </div>
+
+      {!mine ? (
+        <>
+          <p className="text-xs text-fg-muted">{t("kreis.budgetEmpty")}</p>
+          <DashedAddButton onClick={onConfigure} label={t("kreis.budgetSetUp")} />
+        </>
+      ) : (
+        <>
+          <div className="flex items-center justify-between gap-2 rounded-lg bg-surface-2 border border-line px-2.5 py-2">
+            <span className="min-w-0 text-xs text-fg-muted">
+              {t("kreis.budgetFreeLeft")}
+              <span className="block truncate">{budgetRhythmLine(t, mine)}</span>
+            </span>
+            <span className={`shrink-0 text-base font-bold tabular-nums ${balance < 0 ? "text-danger" : "text-fg"}`}>
+              {formatCents(balance)}
+            </span>
+          </div>
+
+          {recent.length > 0 && (
+            <ul className="space-y-1">
+              {recent.map((e) => (
+                <li key={e.id} className="flex items-center gap-2 px-2.5 text-xs">
+                  <span className="flex-1 min-w-0 truncate text-fg-muted">
+                    {e.kind === "credit" ? t("kreis.budgetCredit") : (e.note || t("kreis.budgetExpense"))}
+                  </span>
+                  <span className={`shrink-0 tabular-nums ${e.kind === "credit" ? "text-icon-green" : "text-fg-muted"}`}>
+                    {e.kind === "credit" ? "+" : "−"}{formatCents(e.amountCents)}
+                  </span>
+                  {e.kind === "expense" && (
+                    <button
+                      type="button"
+                      onClick={() => onRemove(e)}
+                      aria-label={t("kreis.budgetRemoveAria", { note: e.note || t("kreis.budgetExpense") })}
+                      className="shrink-0 w-11 h-11 -my-3 flex items-center justify-center rounded-lg text-fg-muted hover:text-danger transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                    >
+                      <X size={14} aria-hidden="true" />
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {ledger.length > recent.length && (
+            <button
+              type="button"
+              onClick={onOpenLedger}
+              className="w-full min-h-[44px] px-2.5 text-xs font-medium text-fg-muted hover:text-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-lg"
+            >
+              {t("kreis.budgetLedgerAll", { count: ledger.length })}
+            </button>
+          )}
+
+          <DashedAddButton onClick={onSpend} label={t("kreis.budgetAddExpense")} />
+          <button
+            type="button"
+            onClick={onConfigure}
+            className="w-full min-h-[44px] px-3 rounded-lg border border-line text-sm text-fg-muted hover:text-accent hover:border-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            {t("kreis.budgetChangeAria")}
+          </button>
+        </>
+      )}
+
+      {others.length > 0 && (
+        <ul className="space-y-1 pt-1 border-t border-line">
+          {others.map((c) => (
+            <li key={c.memberDeviceId} className="flex items-center gap-2 px-2.5 pt-1.5 text-xs">
+              <span className="flex-1 min-w-0 truncate text-fg-muted">
+                {resolveMemberName(c.memberDeviceId, myDeviceId)}
+                {!c.active && ` · ${t("kreis.pocketPaused")}`}
+              </span>
+              <span className="shrink-0 tabular-nums text-fg-muted">
+                {formatCents(budgetBalanceCents(groupId, c.memberDeviceId))}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Eigenen Frei-Betrag einstellen (11.23). Nur fürs EIGENE Budget — der Sheet wird
+ * nie für ein fremdes Mitglied geöffnet. Zäsur-Hinweis wie beim Taschengeld: ein
+ * geänderter Betrag gilt ab heute, nicht rückwirkend.
+ */
+function BudgetConfigSheet({ target, myDeviceId, onClose, onSaved }: {
+  target: { groupId: string; groupName: string } | null;
+  myDeviceId: string;
+  onClose: () => void;
+  onSaved: (config: BudgetConfig) => void;
+}) {
+  const { t } = useTranslation();
+  const existing = target ? getBudgetConfig(target.groupId, myDeviceId) : null;
+  const [amount, setAmount] = useState("");
+  const [rhythm, setRhythm] = useState<BudgetRhythm>("monthly");
+  const [weekday, setWeekday] = useState("1");
+  const [dayOfMonth, setDayOfMonth] = useState("1");
+  const [active, setActive] = useState(true);
+  useEffect(() => {
+    if (!target) return;
+    const cfg = getBudgetConfig(target.groupId, myDeviceId);
+    setAmount(cfg ? (cfg.amountCents / 100).toLocaleString("de-DE", { minimumFractionDigits: 2 }) : "");
+    setRhythm(cfg?.rhythm ?? "monthly");
+    setWeekday(String(cfg?.weekday ?? 1));
+    setDayOfMonth(String(cfg?.dayOfMonth ?? 1));
+    setActive(cfg?.active ?? true);
+  }, [target, myDeviceId]);
+  const parsedCents = Math.round(parseFloat(amount.replace(",", ".")) * 100);
+  const valid = Number.isFinite(parsedCents) && parsedCents > 0 && parsedCents <= 100000;
+  const save = () => {
+    if (!target || !valid) return;
+    const config = setBudgetConfig({
+      groupId: target.groupId,
+      memberDeviceId: myDeviceId,
+      amountCents: parsedCents,
+      rhythm,
+      weekday: Number(weekday),
+      dayOfMonth: Number(dayOfMonth),
+      active,
+    });
+    if (config) {
+      ensureBudgetCredits(target.groupId, myDeviceId);
+      onSaved(config);
+    }
+    onClose();
+  };
+  return (
+    <AdaptiveSheet open={target !== null} onClose={onClose} size="md">
+      {target && (
+        <div className="space-y-4">
+          <DialogTitle className="text-lg font-bold text-fg">
+            {t("kreis.budgetSheetTitle", { name: target.groupName })}
+          </DialogTitle>
+          <NoticeBox tone="info">{t("kreis.budgetNoRealMoney")}</NoticeBox>
+          <div>
+            <label htmlFor="budget-amount" className="block text-xs font-semibold text-fg-muted mb-1">
+              {t("kreis.budgetAmountLabel")}
+            </label>
+            <input
+              id="budget-amount"
+              inputMode="decimal"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              placeholder="200,00"
+              className="w-full px-3 py-2.5 min-h-[44px] text-base bg-surface-2 border border-line focus:border-accent outline-none rounded-xl text-fg"
+            />
+          </div>
+          <RadioCardGroup<string>
+            options={[
+              { value: "monthly", label: t("kreis.pocketRhythmMonthly") },
+              { value: "weekly", label: t("kreis.pocketRhythmWeekly") },
+            ]}
+            value={rhythm}
+            onChange={(v) => setRhythm(v as BudgetRhythm)}
+            ariaLabel={t("kreis.pocketRhythmAria")}
+          />
+          {rhythm === "weekly" ? (
+            <ChoicePills
+              options={[1, 2, 3, 4, 5, 6, 0].map((d) => ({ value: String(d), label: t(`kreis.weekdayShort${d}`) }))}
+              value={weekday}
+              onChange={setWeekday}
+              ariaLabel={t("kreis.pocketWeekdayAria")}
+            />
+          ) : (
+            <ChoicePills
+              options={["1", "15", "28"].map((d) => ({ value: d, label: `${d}.` }))}
+              value={dayOfMonth}
+              onChange={setDayOfMonth}
+              ariaLabel={t("kreis.pocketDayAria")}
+            />
+          )}
+          {existing && (
+            <label className="flex items-center justify-between gap-3 min-h-[44px]">
+              <span className="text-sm text-fg">{t("kreis.budgetActiveLabel")}</span>
+              <Toggle checked={active} onChange={setActive} aria-label={t("kreis.budgetActiveLabel")} />
+            </label>
+          )}
+          <NoticeBox tone="accent">{t("kreis.pocketFromToday")}</NoticeBox>
+          <div className="flex gap-2">
+            <Button variant="secondary" className="flex-1" onClick={onClose}>{t("common.cancel")}</Button>
+            <Button className="flex-1" disabled={!valid} onClick={save}>{t("common.save")}</Button>
+          </div>
+        </div>
+      )}
+    </AdaptiveSheet>
+  );
+}
+
+/** Eigene persönliche Ausgabe gegen den eigenen Frei-Betrag (11.23). */
+function BudgetSpendSheet({ target, myDeviceId, onClose, onSaved }: {
+  target: { groupId: string; groupName: string } | null;
+  myDeviceId: string;
+  onClose: () => void;
+  onSaved: (entry: BudgetEntry) => void;
+}) {
+  const { t } = useTranslation();
+  const [amount, setAmount] = useState("");
+  const [note, setNote] = useState("");
+  useEffect(() => { setAmount(""); setNote(""); }, [target]);
+  const parsedCents = Math.round(parseFloat(amount.replace(",", ".")) * 100);
+  const valid = Number.isFinite(parsedCents) && parsedCents > 0 && parsedCents <= 100000;
+  const save = () => {
+    if (!target || !valid) return;
+    const entry = addBudgetExpense({ groupId: target.groupId, memberDeviceId: myDeviceId, amountCents: parsedCents, note });
+    if (entry) onSaved(entry);
+    onClose();
+  };
+  return (
+    <AdaptiveSheet open={target !== null} onClose={onClose} size="sm">
+      {target && (
+        <div className="space-y-4">
+          <DialogTitle className="text-lg font-bold text-fg">{t("kreis.budgetSpendTitle")}</DialogTitle>
+          <div>
+            <label htmlFor="budget-spend-amount" className="block text-xs font-semibold text-fg-muted mb-1">
+              {t("kreis.budgetAmountLabel")}
+            </label>
+            <input
+              id="budget-spend-amount"
+              inputMode="decimal"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              placeholder="12,50"
+              className="w-full px-3 py-2.5 min-h-[44px] text-base bg-surface-2 border border-line focus:border-accent outline-none rounded-xl text-fg"
+            />
+          </div>
+          <div>
+            <label htmlFor="budget-spend-note" className="block text-xs font-semibold text-fg-muted mb-1">
+              {t("kreis.budgetNoteLabel")}
+            </label>
+            <input
+              id="budget-spend-note"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder={t("kreis.budgetNotePlaceholder")}
+              className="w-full px-3 py-2.5 min-h-[44px] text-base bg-surface-2 border border-line focus:border-accent outline-none rounded-xl text-fg"
+            />
+          </div>
+          <div className="flex gap-2">
+            <Button variant="secondary" className="flex-1" onClick={onClose}>{t("common.cancel")}</Button>
+            <Button className="flex-1" disabled={!valid} onClick={save}>{t("common.save")}</Button>
+          </div>
+        </div>
+      )}
+    </AdaptiveSheet>
+  );
+}
+
+/** Voll-Verlauf des eigenen Frei-Betrags (11.23, read-only) — Vorbild `PocketMoneyLedgerSheet`. */
+function BudgetLedgerSheet({ target, myDeviceId, onClose }: {
+  target: { groupId: string; groupName: string } | null;
+  myDeviceId: string;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const ledger = target ? loadBudgetLedger(target.groupId, myDeviceId) : [];
+  return (
+    <AdaptiveSheet open={target !== null} onClose={onClose} size="lg" className="max-h-[80vh] overflow-y-auto">
+      {target && (
+        <div className="space-y-3">
+          <DialogTitle className="text-lg font-bold text-fg">
+            {t("kreis.budgetLedgerTitle", { name: target.groupName })}
+          </DialogTitle>
+          <p className="text-sm font-bold text-fg">{formatCents(budgetBalanceCents(target.groupId, myDeviceId))}</p>
+          {ledger.length === 0 ? (
+            <p className="text-xs text-fg-muted">{t("kreis.budgetLedgerEmpty")}</p>
+          ) : (
+            <div className="divide-y divide-line">
+              {ledger.map((e) => (
+                <div key={e.id} className="flex items-center justify-between gap-2 py-2 text-sm">
+                  <span className="text-fg-muted truncate">
+                    {new Date(e.date + "T00:00:00").toLocaleDateString("de-DE")}
+                    {" · "}
+                    {e.kind === "credit" ? t("kreis.budgetCredit") : e.note ?? t("kreis.budgetExpense")}
+                  </span>
+                  <span className={`font-semibold ${e.kind === "credit" ? "text-icon-green" : "text-fg"}`}>
+                    {e.kind === "credit" ? "+" : "−"}{formatCents(e.amountCents)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </AdaptiveSheet>
+  );
+}
+
 /** Compose-Sheet für eine neue Ausgabe (Betrag, Zahler, Teilnehmer, Aufteilung, Beleg). */
 function ExpenseComposeSheet({ group, identity, members, memberDeviceIds, onClose }: {
   group: PersistedChat;
@@ -2619,6 +3011,7 @@ function GroupAreaManagerSheet({ group, identity, memberDeviceIds, onClose }: {
     { key: "moments", label: t("kreis.areaMoments"), desc: t("kreis.areaMomentsDesc") },
     { key: "pinboard", label: t("kreis.areaPinboard"), desc: t("kreis.areaPinboardDesc") },
     { key: "costs", label: t("kreis.areaCosts"), desc: t("kreis.areaCostsDesc") },
+    { key: "budget", label: t("kreis.areaBudget"), desc: t("kreis.areaBudgetDesc") },
     { key: "polls", label: t("kreis.areaPolls"), desc: t("kreis.areaPollsDesc") },
     { key: "bring", label: t("kreis.areaBring"), desc: t("kreis.areaBringDesc") },
   ];

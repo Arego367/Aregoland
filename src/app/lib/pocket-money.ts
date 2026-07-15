@@ -434,11 +434,29 @@ export function applyPocketMoneyRequestFromPeer(raw: unknown, senderIsChild: boo
 }
 
 /**
+ * Gutschrift-Plan — der strukturelle Kern, den `computeDueCreditDates` braucht.
+ * Bewusst OHNE Kind-Bezug: dieselbe Termin-Logik trägt das Taschengeld (je KIND)
+ * und den Budget-Modus (je MITGLIED, `group-budget.ts`). Die Termine hängen nur am
+ * Rhythmus + der Zäsur, nicht daran, WESSEN Kassenbuch es ist. `PocketMoneyConfig`
+ * und `BudgetConfig` erfüllen den Typ strukturell.
+ */
+export interface CreditSchedule {
+  active: boolean;
+  /** YYYY-MM-DD — die Zäsur; jede Einstellungs-Änderung setzt sie auf heute. */
+  startDate: string;
+  rhythm: PocketMoneyRhythm;
+  /** 0-6, nur bei `weekly`. */
+  weekday?: number;
+  /** 1-28, nur bei `monthly`. */
+  dayOfMonth?: number;
+}
+
+/**
  * Deterministische fällige Gutschrift-Termine einer Einstellung: alle
  * passenden Tage von `startDate` bis `today` (einschließlich), begrenzt auf
  * 370 Tage rückwärts (Uhr-Schutz) und 120 Termine je Lauf.
  */
-export function computeDueCreditDates(config: PocketMoneyConfig, today: string): string[] {
+export function computeDueCreditDates(config: CreditSchedule, today: string): string[] {
   if (!config.active) return [];
   const out: string[] = [];
   const todayMs = Date.parse(today + "T00:00:00Z");

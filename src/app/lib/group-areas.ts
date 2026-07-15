@@ -27,6 +27,7 @@ export type GroupAreaKey =
   | "moments"
   | "pinboard"
   | "costs"
+  | "budget"
   | "polls"
   | "bring";
 
@@ -38,6 +39,7 @@ export const GROUP_AREA_KEYS: GroupAreaKey[] = [
   "moments",
   "pinboard",
   "costs",
+  "budget",
   "polls",
   "bring",
 ];

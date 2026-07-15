@@ -88,6 +88,7 @@ import { applyReceivedPinboardEntry, loadPinboardPending, removePinboardPending 
 import { applyReceivedBringList, isBringSenderMember, loadBringPending, removeBringPending } from "@/app/lib/bring-list";
 import { applyReceivedPoll, isPollSenderMember, loadPollPending, removePollPending } from "@/app/lib/poll";
 import { applyReceivedCostItem, isCostSenderMember, loadCostPending, removeCostPending } from "@/app/lib/cost-split";
+import { applyReceivedBudgetItem, isBudgetSenderMember, loadBudgetPending, removeBudgetPending } from "@/app/lib/group-budget";
 import { putAttachment, getAttachment, loadAttachmentPending, removeAttachmentPending } from "@/app/lib/group-attachments";
 import { isMyChild } from "@/app/lib/guardian-children";
 import { applyIncomingFamilyRound, getFamilyRound, loadFamilyRoundPending, removeFamilyRoundPending } from "@/app/lib/family-round";
@@ -686,6 +687,18 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       }
     }
 
+    // Budget-Items (11.23) — pro Peer-Room nachreichen
+    async function flushPendingBudget(roomId: string) {
+      const items = loadBudgetPending(roomId);
+      for (const p of items) {
+        const me = loadIdentity();
+        if (!me) return;
+        const ok = await manager.sendBudgetItem(roomId, { _t: 'budget_item', senderDeviceId: me.deviceId, kind: p.kind, item: p.item });
+        if (ok) removeBudgetPending(roomId, p);
+        else break;
+      }
+    }
+
     // Familien-Runden (11.15) — pro Peer-Room nachreichen
     async function flushPendingFamilyRound(roomId: string) {
       const items = loadFamilyRoundPending(roomId);
@@ -956,6 +969,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         .then(() => flushPendingBring(roomId))
         .then(() => flushPendingPoll(roomId))
         .then(() => flushPendingCost(roomId))
+        .then(() => flushPendingBudget(roomId))
         .then(() => flushPendingAttachments(roomId));
       flushPending(roomId);
       flushPendingCalendar(roomId);
@@ -1421,6 +1435,19 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (!peerId || !isSenderAccountBound(msg.senderDeviceId, peerId)) return;
       if (!isCostSenderMember(msg.item.groupId, msg.senderDeviceId)) return;
       applyReceivedCostItem(msg.kind, msg.item);
+    });
+
+    // Budget-Item (11.23): Einstellung/Ausgabe eines persönlichen Frei-Betrags.
+    // Drei Schichten: Absender konto-gebunden zum Peer (kein Spoofing) + Mitglied
+    // der Gruppe + Eigentümer-Regel (prüft die Lib: nur das eigene Budget).
+    manager.onBudgetItem((roomId, msg) => {
+      if (!msg?.item?.groupId || (msg.kind !== 'config' && msg.kind !== 'entry')) return;
+      const me = loadIdentity();
+      if (!me) return;
+      const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
+      if (!peerId || !isSenderAccountBound(msg.senderDeviceId, peerId)) return;
+      if (!isBudgetSenderMember(msg.item.groupId, msg.senderDeviceId)) return;
+      applyReceivedBudgetItem(msg.kind, msg.item, msg.senderDeviceId);
     });
 
     // Anhang (11.20): reassemblierter Blob eines Mitglieds — Absender-Bindung

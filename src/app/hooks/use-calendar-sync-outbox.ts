@@ -60,12 +60,14 @@ import type {
   BringListMessage,
   PollMessage,
   CostItemMessage,
+  BudgetItemMessage,
 } from "@/app/lib/p2p-manager";
 import { addGroupAreasPending, type GroupAreaConfig } from "@/app/lib/group-areas";
 import { addPinboardPending, type PinboardEntry } from "@/app/lib/pinboard";
 import { addBringPending, type BringList } from "@/app/lib/bring-list";
 import { addPollPending, type Poll } from "@/app/lib/poll";
 import { addCostPending, type Expense, type Settlement, type CostItemKind } from "@/app/lib/cost-split";
+import { addBudgetPending, type BudgetConfig, type BudgetEntry, type BudgetItemKind } from "@/app/lib/group-budget";
 import { addAttachmentPending } from "@/app/lib/group-attachments";
 
 /**
@@ -762,6 +764,26 @@ export function useCalendarSyncOutbox(opts: {
       }
     };
 
+    // Budget-Item (11.23): Einstellung/Ausgabe des persönlichen Frei-Betrags P2P an
+    // alle Gruppen-Mitglieder-Geräte. Gutschriften reisen NICHT — die rechnet jedes
+    // Gerät selbst aus der Einstellung.
+    const onSendBudgetItem = async (e: Event) => {
+      const detail = (e as CustomEvent<{ kind: BudgetItemKind; item: BudgetConfig | BudgetEntry; recipientDeviceIds: string[] }>).detail;
+      if (!detail?.item || !detail?.kind || !Array.isArray(detail.recipientDeviceIds)) return;
+      const msg: BudgetItemMessage = { _t: 'budget_item', senderDeviceId: myDeviceId, kind: detail.kind, item: detail.item };
+      for (const target of detail.recipientDeviceIds) {
+        if (!target || target === myDeviceId) continue;
+        const roomId = deriveRoomId(myDeviceId, target);
+        manager.connect(roomId);
+        const sent = await manager.sendBudgetItem(roomId, msg);
+        if (!sent) {
+          addBudgetPending(roomId, { kind: detail.kind, item: detail.item });
+          wakePeer(target, 'task');
+        }
+      }
+    };
+
+    window.addEventListener('aregoland-send-budget-item', onSendBudgetItem);
     window.addEventListener('aregoland-send-pocket-money-config', onSendPocketMoneyConfig);
     window.addEventListener('aregoland-send-family-round', onSendFamilyRound);
     window.addEventListener('aregoland-send-family-group', onSendFamilyGroup);
@@ -917,6 +939,7 @@ export function useCalendarSyncOutbox(opts: {
       window.removeEventListener('aregoland-send-bring-list', onSendBringList);
       window.removeEventListener('aregoland-send-poll', onSendPoll);
       window.removeEventListener('aregoland-send-cost-item', onSendCostItem);
+      window.removeEventListener('aregoland-send-budget-item', onSendBudgetItem);
       window.removeEventListener('aregoland-send-attachment', onSendAttachment);
       window.removeEventListener('aregoland-send-family-round', onSendFamilyRound);
       window.removeEventListener('aregoland-send-family-group', onSendFamilyGroup);

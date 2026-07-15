@@ -1,0 +1,460 @@
+/**
+ * Budget-Modus (11.23) — optionaler persönlicher Frei-Betrag je GRUPPEN-MITGLIED.
+ * Reines Kassenbuch/Übersicht wie das Taschengeld: KEIN echtes Geld, keine Bank-/
+ * Zahlungs-Anbindung. Jedes Mitglied setzt seinen EIGENEN Frei-Betrag (Aras' Bild:
+ * Paar, jeder 200 €/Monat frei); persönliche Ausgaben laufen davon ab, der Rest ist
+ * „noch frei". Gilt für Familien- UND normale Gruppen.
+ *
+ * Auf dem Taschengeld-Unterbau (`pocket-money.ts`): dieselbe Termin-Engine
+ * (`computeDueCreditDates` über den geteilten `CreditSchedule`), dieselbe Cent-
+ * Buchhaltung (`formatCents`) — und derselbe DREI-SCHICHTEN-Schutz gegen Doppel-
+ * Gutschrift, nur vom „je Kind" aufs „je Mitglied" verallgemeinert:
+ *   1. FESTE Gutschrift-Id `gb-<groupId>-<memberDeviceId>-<date>` — auf jedem Gerät
+ *      identisch, die Insert-only-Union per Id schluckt Duplikate.
+ *   2. ZÄSUR — jede Einstellungs-Änderung setzt `startDate` auf HEUTE, damit zwei
+ *      Geräte nie denselben Termin mit unterschiedlichem Betrag berechnen.
+ *   3. Gutschriften reisen NIE P2P — jedes Gerät rechnet sie selbst aus der
+ *      Einstellung. Über die Leitung gehen nur EINSTELLUNG + AUSGABEN.
+ *
+ * Eiserne Regel: alles lokal/P2P zwischen den Gruppen-Mitgliedern — kein Server,
+ * kein Server-Index, KEIN echtes Geld.
+ *
+ * Autorität: jedes Mitglied besitzt NUR sein eigenes Budget. Einstellung und
+ * Ausgaben trägt ausschließlich der Eigentümer ein; der Empfang nimmt ein Paket nur
+ * an, wenn der Absender konto-gebunden zum `memberDeviceId` ist (niemand setzt oder
+ * bebucht ein fremdes Budget) UND Mitglied der Gruppe ist.
+ */
+import { isSenderAccountBound } from "@/app/lib/task-invitations";
+import { loadGroupMembers } from "@/app/lib/menschen-group-members";
+import { computeDueCreditDates, type CreditSchedule, type PocketMoneyRhythm } from "@/app/lib/pocket-money";
+
+export type BudgetRhythm = PocketMoneyRhythm;
+
+/** Der Frei-Betrag EINES Mitglieds in EINER Gruppe. Erfüllt `CreditSchedule`. */
+export interface BudgetConfig {
+  groupId: string;
+  /** Wessen Budget — zugleich der einzige, der es setzen/bebuchen darf. */
+  memberDeviceId: string;
+  /** Frei-Betrag je Rhythmus-Termin, in Cent (immer positiv). */
+  amountCents: number;
+  rhythm: BudgetRhythm;
+  /** 0-6, nur bei `weekly`. */
+  weekday?: number;
+  /** 1-28, nur bei `monthly` (29+ gibt es nicht in jedem Monat). */
+  dayOfMonth?: number;
+  /** YYYY-MM-DD — die Zäsur; jede Änderung setzt sie auf heute. */
+  startDate: string;
+  active: boolean;
+  updatedAt: string;
+}
+
+export type BudgetEntryKind = "credit" | "expense";
+
+export interface BudgetEntry {
+  id: string;
+  groupId: string;
+  memberDeviceId: string;
+  kind: BudgetEntryKind;
+  /** IMMER positiv — das Vorzeichen steckt in `kind`. */
+  amountCents: number;
+  /** YYYY-MM-DD. */
+  date: string;
+  note?: string;
+  createdAt: string;
+  updatedAt?: string;
+  deleted?: boolean;
+}
+
+export type BudgetItemKind = "config" | "entry";
+
+const CONFIG_KEY = "aregoland_budget_config";
+const LEDGER_KEY = "aregoland_budget_ledger";
+const PENDING_PREFIX = "aregoland_budget_pending_";
+const PENDING_CAP_PER_ROOM = 60;
+const MAX_AMOUNT_CENTS = 1_000_00;
+/** Zufalls-Band der AUSGABEN — sauber getrennt von den festen `gb-`-Gutschrift-Ids. */
+const EXPENSE_ID_PREFIX = "gbe-";
+/**
+ * Kontingent EMPFANGENER Ausgaben je Mitglied+Gruppe. Ersetzt einen globalen
+ * Speicher-Deckel: der wäre hier gefährlich, weil Gutschriften NACHWACHSEN
+ * (`ensureBudgetCredits` materialisiert jeden fälligen Termin im 370-Tage-Fenster
+ * neu). Deckel + Nachwachsen + synchrones `notify()` ergäben eine Endlos-Schleife —
+ * rauswerfen, neu berechnen, rauswerfen … — und einen stillen Verlust der Ausgaben
+ * (die wachsen nicht nach), sodass der Stand auf jedem Gerät anders davondriftet.
+ * Das Taschengeld (das Vorbild fürs Nachwachsen) deckelt sein Kassenbuch deshalb
+ * ebenfalls nicht; der Kosten-Strang darf deckeln, weil dort nichts nachwächst.
+ * Statt zu deckeln begrenzen wir, was ein FREMDES Mitglied einkippen kann.
+ */
+const MAX_INCOMING_ENTRIES_PER_MEMBER = 150;
+export const BUDGET_EVENT = "aregoland-budget-changed";
+
+function notify(): void {
+  if (typeof window === "undefined") return;
+  try { window.dispatchEvent(new Event(BUDGET_EVENT)); } catch { /* noop */ }
+}
+
+function rid(prefix: string): string {
+  const r = crypto.getRandomValues(new Uint8Array(8));
+  return `${prefix}-${Array.from(r, (b) => b.toString(16).padStart(2, "0")).join("")}`;
+}
+
+function today(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+export function budgetConfigKey(groupId: string, memberDeviceId: string): string {
+  return `${groupId}:${memberDeviceId}`;
+}
+
+// ── Speicher ────────────────────────────────────────────────────────────────
+
+function readConfigs(): Record<string, BudgetConfig> {
+  try {
+    const raw = JSON.parse(localStorage.getItem(CONFIG_KEY) ?? "{}");
+    return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  } catch { return {}; }
+}
+
+function writeConfigs(map: Record<string, BudgetConfig>): void {
+  try { localStorage.setItem(CONFIG_KEY, JSON.stringify(map)); } catch { /* Quota */ }
+}
+
+function readLedger(): BudgetEntry[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(LEDGER_KEY) ?? "[]");
+    return Array.isArray(raw) ? raw : [];
+  } catch { return []; }
+}
+
+// KEIN Deckel — siehe MAX_INCOMING_ENTRIES_PER_MEMBER. Ein Rauswerfen würde
+// nachwachsende Gutschriften wiederbeleben und Ausgaben still verlieren.
+function writeLedger(all: BudgetEntry[]): void {
+  try { localStorage.setItem(LEDGER_KEY, JSON.stringify(all)); } catch { /* Quota */ }
+}
+
+// ── Einstellung ─────────────────────────────────────────────────────────────
+
+export function getBudgetConfig(groupId: string, memberDeviceId: string): BudgetConfig | null {
+  return readConfigs()[budgetConfigKey(groupId, memberDeviceId)] ?? null;
+}
+
+/** Alle Budget-Einstellungen EINER Gruppe (für die Übersicht je Mitglied). */
+export function listBudgetConfigs(groupId: string): BudgetConfig[] {
+  return Object.values(readConfigs()).filter((c) => c.groupId === groupId);
+}
+
+/**
+ * ALLE bekannten Einstellungen (jede Gruppe, jedes Mitglied). Grundlage fürs
+ * Materialisieren: weil Gutschriften nie reisen, rechnet jedes Gerät auch die
+ * Gutschriften der ANDEREN Mitglieder selbst aus deren Einstellung — sonst stünde
+ * deren Übersicht hier auf 0. Feste Ids + Zäsur machen das überall deckungsgleich.
+ */
+export function listAllBudgetConfigs(): BudgetConfig[] {
+  return Object.values(readConfigs());
+}
+
+function isValidConfigShape(c: Partial<BudgetConfig>): boolean {
+  if (!c || typeof c.groupId !== "string" || !c.groupId) return false;
+  if (typeof c.memberDeviceId !== "string" || !c.memberDeviceId) return false;
+  if (typeof c.amountCents !== "number" || !Number.isFinite(c.amountCents)) return false;
+  if (c.amountCents < 0 || c.amountCents > MAX_AMOUNT_CENTS) return false;
+  if (c.rhythm !== "weekly" && c.rhythm !== "monthly") return false;
+  if (c.rhythm === "weekly" && !(typeof c.weekday === "number" && c.weekday >= 0 && c.weekday <= 6)) return false;
+  if (c.rhythm === "monthly" && !(typeof c.dayOfMonth === "number" && c.dayOfMonth >= 1 && c.dayOfMonth <= 28)) return false;
+  if (typeof c.startDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(c.startDate)) return false;
+  if (typeof c.active !== "boolean") return false;
+  if (typeof c.updatedAt !== "string") return false;
+  return true;
+}
+
+/**
+ * Eigenen Frei-Betrag setzen/ändern. ZÄSUR: `startDate` ist IMMER heute — ein
+ * geänderter Betrag gilt ab jetzt, nie rückwirkend; so berechnen zwei Geräte nie
+ * denselben Termin mit unterschiedlichem Betrag. Schon materialisierte Gutschriften
+ * bleiben als Bestand stehen.
+ */
+export function setBudgetConfig(input: {
+  groupId: string;
+  memberDeviceId: string;
+  amountCents: number;
+  rhythm: BudgetRhythm;
+  weekday?: number;
+  dayOfMonth?: number;
+  active?: boolean;
+}): BudgetConfig | null {
+  const config: BudgetConfig = {
+    groupId: input.groupId,
+    memberDeviceId: input.memberDeviceId,
+    amountCents: Math.min(MAX_AMOUNT_CENTS, Math.max(0, Math.round(input.amountCents))),
+    rhythm: input.rhythm === "weekly" ? "weekly" : "monthly",
+    ...(input.rhythm === "weekly" ? { weekday: input.weekday ?? 1 } : { dayOfMonth: input.dayOfMonth ?? 1 }),
+    startDate: today(),
+    active: input.active !== false,
+    updatedAt: new Date().toISOString(),
+  };
+  if (!isValidConfigShape(config)) return null;
+  const map = readConfigs();
+  map[budgetConfigKey(config.groupId, config.memberDeviceId)] = config;
+  writeConfigs(map);
+  notify();
+  return config;
+}
+
+/** Empfang einer fremden Einstellung — reines LWW über `updatedAt`. */
+export function applyIncomingBudgetConfig(raw: unknown): boolean {
+  const c = raw as Partial<BudgetConfig>;
+  if (!isValidConfigShape(c)) return false;
+  const map = readConfigs();
+  const key = budgetConfigKey(c.groupId as string, c.memberDeviceId as string);
+  const local = map[key];
+  if (local && (local.updatedAt ?? "") >= (c.updatedAt ?? "")) return false;
+  map[key] = c as BudgetConfig;
+  writeConfigs(map);
+  notify();
+  return true;
+}
+
+// ── Kassenbuch ──────────────────────────────────────────────────────────────
+
+/** Feste Gutschrift-Id — auf jedem Gerät identisch (Schutz 1 gegen Doppel-Gutschrift). */
+export function budgetCreditIdFor(groupId: string, memberDeviceId: string, date: string): string {
+  return `gb-${groupId}-${memberDeviceId}-${date}`;
+}
+
+export function loadBudgetLedger(groupId: string, memberDeviceId: string): BudgetEntry[] {
+  return readLedger()
+    .filter((e) => e.groupId === groupId && e.memberDeviceId === memberDeviceId && !e.deleted)
+    .sort((a, b) => (b.date + b.createdAt).localeCompare(a.date + a.createdAt));
+}
+
+/** Noch frei = Gutschriften − Ausgaben (in Cent). */
+export function budgetBalanceCents(groupId: string, memberDeviceId: string): number {
+  let sum = 0;
+  for (const e of readLedger()) {
+    if (e.groupId !== groupId || e.memberDeviceId !== memberDeviceId || e.deleted) continue;
+    if (e.kind === "credit") sum += e.amountCents;
+    else if (e.kind === "expense") sum -= e.amountCents;
+  }
+  return sum;
+}
+
+/**
+ * Fällige Gutschriften materialisieren — idempotent über die feste Id. Läuft lokal
+ * auf JEDEM Gerät (Gutschriften reisen nie P2P, Schutz 3); ohne Neues ein No-Op.
+ */
+export function ensureBudgetCredits(groupId: string, memberDeviceId: string, at = today()): boolean {
+  const config = getBudgetConfig(groupId, memberDeviceId);
+  if (!config) return false;
+  const ledger = readLedger();
+  const known = new Set(ledger.map((e) => e.id));
+  let added = false;
+  for (const date of computeDueCreditDates(config as CreditSchedule, at)) {
+    const id = budgetCreditIdFor(groupId, memberDeviceId, date);
+    if (known.has(id)) continue;
+    ledger.push({
+      id, groupId, memberDeviceId, kind: "credit",
+      amountCents: config.amountCents, date,
+      createdAt: new Date().toISOString(),
+    });
+    known.add(id);
+    added = true;
+  }
+  if (added) { writeLedger(ledger); notify(); }
+  return added;
+}
+
+/** Eigene persönliche Ausgabe gegen den eigenen Frei-Betrag. Liefert den Eintrag zum Fanout. */
+export function addBudgetExpense(input: {
+  groupId: string;
+  memberDeviceId: string;
+  amountCents: number;
+  note?: string;
+}): BudgetEntry | null {
+  const amountCents = Math.max(0, Math.round(input.amountCents));
+  if (amountCents <= 0) return null;
+  const entry: BudgetEntry = {
+    id: rid("gbe"),
+    groupId: input.groupId,
+    memberDeviceId: input.memberDeviceId,
+    kind: "expense",
+    amountCents,
+    date: today(),
+    note: input.note?.trim() || undefined,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+  const ledger = readLedger();
+  ledger.push(entry);
+  writeLedger(ledger);
+  notify();
+  return entry;
+}
+
+/**
+ * EIGENE Ausgabe zurücknehmen (Grabstein, LWW). Liefert den Eintrag zum Fanout.
+ * `ownerDeviceId` ist Pflicht: die Id allein erteilt keine Autorität — sonst nähme
+ * die nächste Verdrahtung versehentlich eine FREMDE Ausgabe zurück.
+ */
+export function removeBudgetExpense(id: string, ownerDeviceId: string): BudgetEntry | null {
+  const ledger = readLedger();
+  const idx = ledger.findIndex((e) => e.id === id);
+  if (idx < 0 || ledger[idx].kind !== "expense") return null;
+  if (ledger[idx].memberDeviceId !== ownerDeviceId) return null;
+  const next: BudgetEntry = { ...ledger[idx], deleted: true, updatedAt: new Date().toISOString() };
+  ledger[idx] = next;
+  writeLedger(ledger);
+  notify();
+  return next;
+}
+
+/**
+ * Empfang eines fremden Eintrags. Insert-only-Union per Id; die EINZIGE erlaubte
+ * Änderung an einem bekannten Eintrag ist der Grabstein (LWW über `updatedAt`).
+ * GUTSCHRIFTEN werden NIE übernommen (Schutz 3) — jedes Gerät rechnet sie selbst.
+ */
+export function applyIncomingBudgetEntry(raw: unknown): boolean {
+  const e = raw as Partial<BudgetEntry>;
+  if (!e || typeof e.id !== "string" || !e.id) return false;
+  if (typeof e.groupId !== "string" || !e.groupId) return false;
+  if (typeof e.memberDeviceId !== "string" || !e.memberDeviceId) return false;
+  if (e.kind === "credit") return false; // Gutschriften reisen nicht.
+  if (e.kind !== "expense") return false;
+  // ID-BAND: Ausgaben tragen IMMER das Zufalls-Band `gbe-`, Gutschriften das
+  // deterministische `gb-<groupId>-<memberDeviceId>-<date>`. Die `kind`-Sperre oben
+  // prüft nur das FELD — ohne diese Id-Trennung könnte ein Paket, das sich
+  // `kind: "expense"` nennt, eine GUTSCHRIFT-Zeile adressieren: deren Id kann jedes
+  // Mitglied vorausberechnen, und die Gutschrift käme nie zurück, weil
+  // `ensureBudgetCredits` bekannte Ids überspringt.
+  if (!e.id.startsWith(EXPENSE_ID_PREFIX)) return false;
+  const clean: BudgetEntry = {
+    id: e.id,
+    groupId: e.groupId,
+    memberDeviceId: e.memberDeviceId,
+    kind: "expense",
+    amountCents: typeof e.amountCents === "number" && Number.isFinite(e.amountCents)
+      ? Math.min(MAX_AMOUNT_CENTS, Math.max(0, Math.round(e.amountCents)))
+      : 0,
+    date: typeof e.date === "string" ? e.date : today(),
+    note: typeof e.note === "string" ? e.note : undefined,
+    createdAt: typeof e.createdAt === "string" ? e.createdAt : new Date().toISOString(),
+    updatedAt: typeof e.updatedAt === "string" ? e.updatedAt : undefined,
+    ...(e.deleted === true ? { deleted: true as const } : {}),
+  };
+  const ledger = readLedger();
+  const idx = ledger.findIndex((x) => x.id === clean.id);
+  if (idx < 0) {
+    // Kontingent: begrenzt, wie viele Zeilen EIN Mitglied in EINER Gruppe belegen kann.
+    const mine = ledger.reduce(
+      (n, x) => n + (x.groupId === clean.groupId && x.memberDeviceId === clean.memberDeviceId ? 1 : 0), 0);
+    if (mine >= MAX_INCOMING_ENTRIES_PER_MEMBER) return false;
+    ledger.push(clean);
+    writeLedger(ledger);
+    notify();
+    return true;
+  }
+  // Eine BEKANNTE Zeile darf nur ihr Eigentümer in derselben Gruppe ändern. Die Id
+  // WÄHLT die Zeile — sie ERTEILT keine Autorität: `applyReceivedBudgetItem` prüft
+  // nur den SELBST BEHAUPTETEN Eigentümer des eingehenden Pakets. Ohne diesen
+  // Abgleich gegen die GESPEICHERTE Zeile trägt ein Mitglied einfach seinen eigenen
+  // Namen ein und übernimmt per Id eine fremde Zeile (Ausgabe löschen, Gutschrift
+  // überschreiben). Deshalb: Eigentümer + Gruppe + Art müssen übereinstimmen.
+  const local = ledger[idx];
+  if (local.groupId !== clean.groupId) return false;
+  if (local.memberDeviceId !== clean.memberDeviceId) return false;
+  if (local.kind !== "expense") return false;
+  if ((clean.updatedAt ?? "") <= (local.updatedAt ?? local.createdAt ?? "")) return false;
+  // Nur die veränderlichen Felder übernehmen — NIE die ganze Zeile ersetzen.
+  ledger[idx] = {
+    ...local,
+    amountCents: clean.amountCents,
+    note: clean.note,
+    date: clean.date,
+    updatedAt: clean.updatedAt,
+    ...(clean.deleted === true ? { deleted: true as const } : {}),
+  };
+  writeLedger(ledger);
+  notify();
+  return true;
+}
+
+/**
+ * Empfangs-Einstieg. Die Absender-/Mitglieds-Bindung prüft der Aufrufer
+ * (use-p2p-handlers); hier gilt zusätzlich die EIGENTÜMER-Regel: ein Paket zählt
+ * nur, wenn der Absender konto-gebunden zum `memberDeviceId` ist — niemand setzt
+ * oder bebucht ein fremdes Budget.
+ */
+export function applyReceivedBudgetItem(kind: BudgetItemKind, item: unknown, senderDeviceId: string): boolean {
+  const owner = (item as { memberDeviceId?: unknown })?.memberDeviceId;
+  if (typeof owner !== "string" || !owner) return false;
+  if (owner !== senderDeviceId && !isSenderAccountBound(owner, senderDeviceId)) return false;
+  if (kind === "config") return applyIncomingBudgetConfig(item);
+  if (kind === "entry") return applyIncomingBudgetEntry(item);
+  return false;
+}
+
+/** Ist der Absender Mitglied dieser Gruppe? (wie beim Kosten-Strang). */
+export function isBudgetSenderMember(groupId: string, senderDeviceId: string): boolean {
+  return loadGroupMembers(groupId).some(
+    (m) => m.deviceId === senderDeviceId || isSenderAccountBound(m.deviceId, senderDeviceId),
+  );
+}
+
+/** Aktivitäts-Signal fürs Bereichs-Register (11.17). */
+export function budgetCount(groupId: string): number {
+  return listBudgetConfigs(groupId).length;
+}
+
+// ── Fanout ──────────────────────────────────────────────────────────────────
+
+/**
+ * Einstellung/Ausgabe an die Gruppen-Mitglieder-Geräte melden. Detail-Schlüssel ist
+ * `recipientDeviceIds` — die Konvention von Momente/Pinnwand/Kosten (NICHT
+ * `targetDeviceIds`); der Outbox-Handler liest denselben Schlüssel, die Smokes
+ * bewachen den Vertrag (Regr. 757ad).
+ */
+export function announceBudgetItem(
+  kind: BudgetItemKind,
+  item: BudgetConfig | BudgetEntry | null,
+  recipientDeviceIds: string[],
+): void {
+  if (!item || typeof window === "undefined") return;
+  try {
+    window.dispatchEvent(new CustomEvent("aregoland-send-budget-item", {
+      detail: { kind, item, recipientDeviceIds },
+    }));
+  } catch { /* noop */ }
+}
+
+// ── Pending-Outbox (Empfänger offline) ──────────────────────────────────────
+
+export interface PendingBudgetItem { kind: BudgetItemKind; item: BudgetConfig | BudgetEntry }
+
+export function loadBudgetPending(roomId: string): PendingBudgetItem[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(PENDING_PREFIX + roomId) ?? "[]");
+    return Array.isArray(raw) ? raw : [];
+  } catch { return []; }
+}
+
+function slotOf(p: PendingBudgetItem): string {
+  return p.kind === "config"
+    ? `c:${budgetConfigKey((p.item as BudgetConfig).groupId, (p.item as BudgetConfig).memberDeviceId)}`
+    : `e:${(p.item as BudgetEntry).id}`;
+}
+
+/** Einreihen — je Slot nur der NEUESTE Stand (ersetzt Wartendes). */
+export function addBudgetPending(roomId: string, item: PendingBudgetItem): void {
+  const queue = loadBudgetPending(roomId).filter((p) => slotOf(p) !== slotOf(item));
+  queue.push(item);
+  try {
+    localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(queue.slice(-PENDING_CAP_PER_ROOM)));
+  } catch { /* Quota */ }
+}
+
+export function removeBudgetPending(roomId: string, item: PendingBudgetItem): void {
+  const queue = loadBudgetPending(roomId).filter((p) => slotOf(p) !== slotOf(item));
+  try {
+    if (queue.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);
+    else localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(queue));
+  } catch { /* Quota */ }
+}

@@ -23,6 +23,7 @@
     "test:bring-list": "tsx tests/bring-list.smoke.mjs",
     "test:poll": "tsx tests/poll.smoke.mjs",
     "test:cost-split": "tsx tests/cost-split.smoke.mjs",
+    "test:pocket-money": "tsx tests/pocket-money.smoke.mjs",
     "test:group-attachments": "tsx tests/group-attachments.smoke.mjs",
     "test:family-group": "tsx tests/family-group.smoke.mjs",
     "test:family-group-materialize": "tsx tests/family-group-materialize.smoke.mjs",
@@ -30,7 +31,8 @@
     "test:text-format": "tsx tests/text-format.smoke.mjs",
     "test:formatted-text": "tsx tests/formatted-text.smoke.mjs",
     "test:chat-media-migration": "tsx tests/chat-media-migration.smoke.mjs",
-    "test:birthday": "TZ=Europe/Berlin tsx tests/birthday.smoke.mjs"
+    "test:birthday": "TZ=Europe/Berlin tsx tests/birthday.smoke.mjs",
+    "test:group-budget": "tsx tests/group-budget.smoke.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
