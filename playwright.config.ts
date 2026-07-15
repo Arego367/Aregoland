@@ -1,8 +1,20 @@
 import { defineConfig } from '@playwright/test';
+import { devServerUrl } from './dev-server';
+
+// Adresse aus DIESEM Checkout ableiten (Haupt-Checkout 5173, Worktree eigener
+// Port) — dieselbe Quelle, aus der auch vite.config.ts seinen Port nimmt. Sonst
+// fragt Playwright einen Port ab, auf dem der Server eines anderen Arbeitsordners
+// antwortet, und misst dessen Code. Siehe dev-server.ts.
+const DEV_SERVER_URL = devServerUrl(import.meta.dirname);
 
 export default defineConfig({
   testDir: './tests',
   timeout: 30_000,
+  // Sicherheitsnetz gegen genau diese Verwechslung: fragt VOR allen Tests den
+  // Server unter baseURL nach seinem Checkout und bricht ab, wenn es nicht dieser
+  // Arbeitsordner ist. Der abgeleitete Port allein reicht nicht — zwei Worktrees
+  // können auf denselben Port fallen.
+  globalSetup: './tests/assert-own-dev-server.ts',
   // 508d: Der Anruf-Regressionstest war im CI sporadisch rot (z.B. call-e2e.spec
   // "Voller Anruf … aktiv"), lokal beim Wiederholen aber grün — ein echter Flaky.
   // Ursache: die Anruf-Tests bauen ECHTE WebRTC-Verbindungen auf; laufen mehrere
@@ -15,7 +27,7 @@ export default defineConfig({
   retries: process.env.CI ? 2 : 0,
   workers: process.env.CI ? 2 : undefined,
   use: {
-    baseURL: 'http://127.0.0.1:5173',
+    baseURL: DEV_SERVER_URL,
     headless: true,
     ignoreHTTPSErrors: true,
     screenshot: 'only-on-failure',
@@ -26,9 +38,19 @@ export default defineConfig({
   },
   webServer: {
     command: 'pnpm dev',
-    url: 'http://127.0.0.1:5173',
+    url: DEV_SERVER_URL,
     ignoreHTTPSErrors: true,
+    // Bleibt an: läuft im Haupt-Checkout gerade der systemd-Dienst `aregoland-vite`
+    // auf 5173, nutzt das Deploy-Gate ihn, statt einen zweiten Server zu starten.
+    // Verlassen darf man sich darauf nicht — die Unit ist `disabled` und
+    // restart-frontend.sh stoppt sie bei jedem Frontend-Deploy; dann startet
+    // Playwright sich selbst einen. Beide Wege sind richtig, solange der Server
+    // zum eigenen Checkout gehört — und genau das sichert globalSetup ab, statt
+    // wie bisher blind zu nehmen, was auf einem festen Port antwortet.
     reuseExistingServer: true,
-    timeout: 15_000,
+    // Der Kaltstart ist der Regelfall, nicht die Ausnahme (siehe oben), und beim
+    // ersten Start in einem Arbeitsordner bündelt Vite die Abhängigkeiten vor.
+    // Die alten 15 s trugen nur, solange immer schon ein warmer Server lief.
+    timeout: 60_000,
   },
 });

@@ -6,7 +6,34 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 import type { Plugin } from 'vite'
+import { devServerPort, DEV_SERVER_ROOT_PATH } from './dev-server'
 const pkg = JSON.parse(readFileSync('./package.json', 'utf-8'));
+
+/**
+ * Vite plugin: answers DEV_SERVER_ROOT_PATH with the checkout this server serves
+ * ({ root }). Only in dev (`apply: 'serve'`) — the built app never sees it.
+ *
+ * Wofür: Auf dem Aregoland-Server laufen mehrere Checkouts nebeneinander
+ * (geteilter Haupt-Checkout + ein Git-Worktree je Aufgabe). Ein Testlauf muss
+ * feststellen können, ob der Dev-Server unter seiner baseURL wirklich SEINEN
+ * Code ausliefert — sonst misst er stumm fremden. Gemeldet wird `config.root`,
+ * weil genau der bestimmt, wogegen die Specs ihre `import('/src/…')` auflösen.
+ * Von außen ist das nicht zuverlässig feststellbar: eine unbekannte Adresse
+ * beantwortet Vite per SPA-Fallback mit index.html und HTTP 200, ein Raten am
+ * Status wäre also wertlos. Siehe tests/assert-own-dev-server.ts.
+ */
+function devServerRootPlugin(): Plugin {
+  return {
+    name: 'aregoland-dev-server-root',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use(DEV_SERVER_ROOT_PATH, (_req, res) => {
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ root: server.config.root }));
+      });
+    },
+  };
+}
 
 /**
  * Vite plugin: scans public/bedienung/*.md and generates
@@ -147,7 +174,15 @@ export default defineConfig({
   },
   server: {
     host: '0.0.0.0',
-    port: 5173,
+    // Haupt-Checkout: 5173 (daran hängen systemd-Dienst, Deploy-Gate, tauri dev).
+    // Git-Worktree: eigener Port — sonst schnappt sich ein Testlauf aus dem
+    // Worktree den Server des Haupt-Checkouts und misst fremden Code. Siehe
+    // dev-server.ts.
+    port: devServerPort(__dirname),
+    // Ohne strictPort weicht Vite still auf den nächsten freien Port aus. Genau so
+    // entstand ein zweiter, verwaister Dev-Server auf 5174, den niemand erwartete.
+    // Lieber lauter Abbruch als ein Server auf einem Port, den keiner kennt.
+    strictPort: true,
     allowedHosts: true,
     hmr: {
       overlay: false,
@@ -156,6 +191,7 @@ export default defineConfig({
   plugins: [
     // The React and Tailwind plugins are both required for Make, even if
     // Tailwind is not being actively used – do not remove them
+    devServerRootPlugin(),
     bedienungIndexPlugin(),
     react(),
     tailwindcss(),

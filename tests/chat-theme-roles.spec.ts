@@ -16,13 +16,15 @@ async function probe(page: import('@playwright/test').Page, bgTint: string): Pro
     try {
       m = await import('/tests/chat-theme-roles.mount.ts');
     } catch (e) {
-      // Stolperfalle: playwright.config hat `reuseExistingServer: true` und
-      // baseURL :5173. Läuft dort schon ein Dev-Server aus einem ANDEREN
-      // Arbeitsordner, liefert der für diesen Pfad seine index.html (SPA-
-      // Fallback, HTTP 200) — der Test würde stumm fremden Code messen.
+      // Gegen einen Dev-Server aus einem FREMDEN Arbeitsordner schützt
+      // tests/assert-own-dev-server.ts (globalSetup) — der fragt den Server nach
+      // seinem Checkout und bricht vor allen Tests ab, statt dass hier stumm
+      // fremder Code gemessen wird. Dieser Zweig bleibt als lokales Netz für den
+      // Rest: fehlt der Mount-Helfer, liefert der SPA-Fallback index.html mit
+      // HTTP 200, und der Import platzt erst beim Auswerten als text/html.
       throw new Error(
-        'Mount-Helfer nicht ladbar — der Dev-Server unter baseURL gehört ' +
-        'vermutlich zu einem anderen Arbeitsordner. Ursprung: ' + String(e),
+        'Mount-Helfer nicht ladbar — /tests/chat-theme-roles.mount.ts kam nicht ' +
+        'als Modul zurück. Ursprung: ' + String(e),
       );
     }
     return await m.mountChatForTest(t);
