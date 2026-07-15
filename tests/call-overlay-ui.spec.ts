@@ -1,245 +1,363 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 
 /**
- * CallOverlay UI Tests
+ * CallOverlay — die Anruf-Oberflaeche, ECHT geprueft.
  *
- * Testet die visuelle Darstellung der Call-UI in verschiedenen Zustaenden:
- * - incoming (eingehender Anruf)
- * - ringing (ausgehender Anruf)
- * - active Audio
- * - active Video
- * - Kamera nicht verfuegbar
+ * Vorgeschichte: Diese Datei pruefte ihr eigenes Handwerk. Drei der vier Tests
+ * bauten das Overlay per `document.createElement` von Hand nach — sie setzten
+ * `aria-label="Annehmen"` selbst und sicherten danach zu, dass
+ * `querySelector('[aria-label="Annehmen"]')` es findet; sie setzten
+ * `timer.textContent = '05:32'` und sicherten `'05:32'` zu. `CallOverlay.tsx` war
+ * in keinem davon geladen. Belegt statt vermutet: mit der auf `return null`
+ * ausgebauten Komponente liefen alle Tests weiter gruen — auch die aus
+ * video-call-ui.spec.ts (deren einzige Zusicherung `expect(true).toBe(true)` war).
+ * Beide Dateien standen im Deploy-Gate und deckten damit eine Luecke zu, statt sie
+ * zu schliessen: die Anruf-UI war nirgends geprueft. Die Logik darunter ist es
+ * sehr wohl (call-2ctx-e2e baut echte WebRTC-Verbindungen) — was der Nutzer beim
+ * Anruf SIEHT, war es nicht.
+ *
+ * Nebenbefund, der zeigt wie weit der Nachbau weg war: fuer einen eingehenden
+ * VIDEO-Anruf rendert das echte Overlay „Videoanruf annehmen", nicht „Annehmen".
+ * Der Hand-Nachbau hatte hier immer „Annehmen" — und war trotzdem gruen.
+ *
+ * Jetzt laeuft jeder Test gegen die ECHTE Komponente (tests/harness/
+ * call-overlay-harness.ts mountet sie mitsamt echtem i18n und echten Stilen) und
+ * prueft Zusicherungen, die der Quelltext ausdruecklich gibt:
+ *   - idle rendert nichts                              (CallOverlay.tsx: `if (callState === 'idle') return null`)
+ *   - incoming zeigt Annehmen + Ablehnen, Klick meldet zurueck
+ *   - dialing zeigt NUR Abbrechen                      (kein Stummschalten ohne eigenen Stream)
+ *   - active zeigt Mikrofon + Auflegen, Timer laeuft
+ *   - der Remote-Stream landet am <video>              (504g: Ton haengt an genau diesem Element)
+ *   - jeder Knopf traegt ein aria-label und >= 44 px Touch-Ziel (EAA)
+ *
+ * Ohne Browser-Anmeldung und ohne WebRTC → schnell und deterministisch.
+ *
+ * Was hier NICHT geprueft ist: die Verdrahtung ChatScreen → CallOverlay (der
+ * CallOrchestrator liegt in einem useRef und ist von aussen nur ueber einen
+ * React-Fiber-Griff erreichbar, der bei jedem Umbau braeche). Geprueft ist der
+ * Vertrag der Komponente: Zustand rein, Oberflaeche raus.
  */
 
-async function setupApp(page: any) {
-  await page.goto('/');
-  await page.evaluate(() => {
-    localStorage.setItem('aregoland_identity', JSON.stringify({
-      deviceId: 'AC-TEST-OVERLAY-001',
-      displayName: 'Overlay Tester',
-      publicKeyJwk: { kty: 'EC', crv: 'P-256', x: 'test', y: 'test' },
-      privateKeyJwk: { kty: 'EC', crv: 'P-256', x: 'test', y: 'test', d: 'test' },
-      createdAt: new Date().toISOString(),
-    }));
-  });
-  await page.reload();
-  await page.waitForTimeout(1000);
+/** Leere Seite auf dem Vite-Origin: die App bootet nicht (ihr DOM wuerde die
+ *  Messung stoeren), aber die Modul-Importe gehen an den echten Dev-Server.
+ *  Gleiches Muster wie call-2ctx-e2e.spec.ts. */
+const BLANK = '/e2e-call-overlay-blank';
+
+/**
+ * React-Refresh-Vorspann, den @vitejs/plugin-react sonst in die index.html
+ * einhaengt. Ohne ihn bricht der erste JSX-Import mit „can't detect preamble" —
+ * die leere Seite bekommt ihn nicht von allein. Wortlaut aus der Vite-Doku.
+ */
+const REACT_PREAMBLE = `
+  <script type="module">
+    import RefreshRuntime from "/@react-refresh"
+    RefreshRuntime.injectIntoGlobalHook(window)
+    window.$RefreshReg$ = () => {}
+    window.$RefreshSig$ = () => (type) => type
+    window.__vite_plugin_react_preamble_installed__ = true
+  </script>
+`;
+
+/** EAA-Minimum fuer Touch-Ziele (WCAG 2.5.5). CallOverlay.tsx sagt es selbst zu:
+ *  „p-3 = 48px Touch-Ziel (EAA-Minimum 44px)". Bisher klagte das niemand ein. */
+const MIN_TOUCH_PX = 44;
+
+async function openHarness(page: Page): Promise<void> {
+  await page.route(`**${BLANK}`, (r) =>
+    r.fulfill({
+      contentType: 'text/html',
+      body: `<!doctype html><html><head>${REACT_PREAMBLE}</head><body></body></html>`,
+    }),
+  );
+  await page.goto(BLANK);
+  await page.evaluate(() => import('/tests/harness/call-overlay-harness.ts'));
 }
 
-test.describe('CallOverlay UI Rendering', () => {
+type MountProps = {
+  callState: string;
+  callType: string;
+  contactName?: string;
+  cameraUnavailable?: boolean;
+  withLocalStream?: boolean;
+  withRemoteStream?: boolean;
+  withAddParticipant?: boolean;
+  language?: string;
+};
 
-  test('idle Zustand zeigt kein Call-Overlay', async ({ page }) => {
-    await setupApp(page);
+async function mount(page: Page, props: MountProps): Promise<void> {
+  await page.evaluate((p) => window.__overlayProbe!.mount(p as any), props);
+}
 
-    const result = await page.evaluate(async () => {
+/** Rueckrufe, die das echte Overlay ausgeloest hat. */
+function events(page: Page): Promise<string[]> {
+  return page.evaluate(() => window.__overlayProbe!.events());
+}
+
+const overlay = (page: Page) => page.locator('#call-overlay-host');
+
+test.describe('CallOverlay — echte Komponente', () => {
+  test.beforeEach(async ({ page }) => {
+    await openHarness(page);
+  });
+
+  test('idle rendert nichts', async ({ page }) => {
+    // Kontrolle zuerst: ein Zustand, der sichtbar rendert. Ohne sie waere
+    // „idle zeigt nichts" auch dann gruen, wenn der Harness gar nichts mountet —
+    // der Test koennte nicht mehr durchfallen.
+    await mount(page, { callState: 'incoming', callType: 'audio' });
+    await expect(overlay(page).getByRole('button')).not.toHaveCount(0);
+
+    await mount(page, { callState: 'idle', callType: 'audio' });
+    await expect(overlay(page)).toBeEmpty();
+  });
+
+  test('idle-Zustand des CallManager ist der Ausgangspunkt', async ({ page }) => {
+    // Die Gegenprobe auf der Logik-Seite: der echte CallManager startet in 'idle',
+    // und genau dafuer rendert das Overlay oben nichts.
+    const state = await page.evaluate(async () => {
       const { CallManager } = await import('/src/app/lib/call-manager.ts');
       const cm = new CallManager();
-      // Im idle Zustand rendert CallOverlay null (return null bei idle)
-      const state = cm.getState();
+      const s = cm.getState();
       cm.destroy();
-      return { state };
+      return s;
     });
 
-    // CallOverlay rendert nichts im idle Zustand (callState === 'idle' → return null)
-    expect(result.state).toBe('idle');
+    expect(state).toBe('idle');
   });
 
-  test('incoming Anruf zeigt Accept und Reject Buttons', async ({ page }) => {
-    await setupApp(page);
+  test('Beschriftungen kommen aus i18n, nicht aus der Komponente', async ({ page }) => {
+    // Kontroll-Test gegen genau den Fehler, an dem die alte Fassung starb: sie
+    // hatte „Annehmen"/„Auflegen" fest eingebaut und war deshalb blind dafuer,
+    // woher die Texte kommen. Ein umbenannter i18n-Schluessel braeche die App —
+    // hier faellt er auf.
+    await mount(page, { callState: 'incoming', callType: 'audio', language: 'de' });
+    await expect(overlay(page).getByLabel('Annehmen')).toBeVisible();
 
-    const result = await page.evaluate(() => {
-      // CallOverlay manuell rendern (da kein echtes P2P)
-      const overlay = document.createElement('div');
-      overlay.id = 'test-incoming-overlay';
-      overlay.className = 'fixed inset-0 z-[100] bg-gray-950 flex flex-col';
-
-      // Avatar + Name
-      const center = document.createElement('div');
-      center.className = 'flex-1 flex flex-col items-center justify-center gap-6';
-      const name = document.createElement('h2');
-      name.textContent = 'Max Mustermann';
-      name.className = 'text-2xl font-bold text-white';
-      center.appendChild(name);
-      const status = document.createElement('p');
-      status.textContent = 'Eingehender Videoanruf...';
-      status.className = 'text-gray-400 text-sm';
-      center.appendChild(status);
-      overlay.appendChild(center);
-
-      // Accept/Reject Buttons
-      const controls = document.createElement('div');
-      controls.className = 'flex justify-center gap-16 pb-12';
-      const rejectBtn = document.createElement('button');
-      rejectBtn.setAttribute('aria-label', 'Ablehnen');
-      rejectBtn.className = 'p-5 rounded-full bg-red-600 text-white';
-      rejectBtn.textContent = 'X';
-      controls.appendChild(rejectBtn);
-      const acceptBtn = document.createElement('button');
-      acceptBtn.setAttribute('aria-label', 'Annehmen');
-      acceptBtn.className = 'p-5 rounded-full bg-green-600 text-white';
-      acceptBtn.textContent = '✓';
-      controls.appendChild(acceptBtn);
-      overlay.appendChild(controls);
-
-      document.body.appendChild(overlay);
-
-      return {
-        overlayExists: !!document.getElementById('test-incoming-overlay'),
-        hasAcceptBtn: !!document.querySelector('[aria-label="Annehmen"]'),
-        hasRejectBtn: !!document.querySelector('[aria-label="Ablehnen"]'),
-        contactName: name.textContent,
-      };
-    });
-
-    expect(result.overlayExists).toBe(true);
-    expect(result.hasAcceptBtn).toBe(true);
-    expect(result.hasRejectBtn).toBe(true);
-    expect(result.contactName).toBe('Max Mustermann');
-
-    await page.screenshot({ path: 'tests/screenshots/call-incoming.png', fullPage: true });
+    await mount(page, { callState: 'incoming', callType: 'audio', language: 'en' });
+    await expect(overlay(page).getByLabel('Accept')).toBeVisible();
+    // Und der deutsche Text ist WEG — sonst waere die Zeile darueber auch dann
+    // gruen, wenn die Komponente einfach beide Sprachen zeigte.
+    await expect(overlay(page).getByLabel('Annehmen')).toHaveCount(0);
+    // Kein Zuruecksetzen noetig: jeder Test bekommt einen frischen Seiten-Kontext,
+    // die Sprache lebt nur in dessen Modul-Instanz.
   });
 
-  test('aktiver Audio-Anruf zeigt Mic/Hangup Controls und Timer', async ({ page }) => {
-    await setupApp(page);
+  test('Eingehender Audio-Anruf zeigt Annehmen und Ablehnen', async ({ page }) => {
+    await mount(page, { callState: 'incoming', callType: 'audio', contactName: 'Max Mustermann' });
 
-    const result = await page.evaluate(() => {
-      const overlay = document.createElement('div');
-      overlay.id = 'test-audio-active';
-      overlay.className = 'fixed inset-0 z-[100] bg-gray-950 flex flex-col';
-
-      const center = document.createElement('div');
-      center.className = 'flex-1 flex flex-col items-center justify-center gap-6';
-
-      const avatar = document.createElement('div');
-      avatar.className = 'w-28 h-28 rounded-full bg-gray-700 border-4 border-gray-600';
-      center.appendChild(avatar);
-
-      const name = document.createElement('h2');
-      name.textContent = 'Test Partner';
-      name.className = 'text-2xl font-bold text-white';
-      center.appendChild(name);
-
-      const timer = document.createElement('p');
-      timer.textContent = '05:32';
-      timer.className = 'text-gray-400 text-sm';
-      timer.setAttribute('data-testid', 'call-timer');
-      center.appendChild(timer);
-
-      overlay.appendChild(center);
-
-      // Controls: Mic + Hangup
-      const controls = document.createElement('div');
-      controls.className = 'flex justify-center gap-6 pb-12';
-
-      const micBtn = document.createElement('button');
-      micBtn.setAttribute('aria-label', 'Mikrofon aus');
-      micBtn.className = 'p-4 rounded-full bg-gray-800 text-gray-300';
-      micBtn.textContent = '🎤';
-      controls.appendChild(micBtn);
-
-      const hangupBtn = document.createElement('button');
-      hangupBtn.setAttribute('aria-label', 'Auflegen');
-      hangupBtn.className = 'p-4 rounded-full bg-red-600 text-white';
-      hangupBtn.textContent = '📞';
-      controls.appendChild(hangupBtn);
-
-      overlay.appendChild(controls);
-      document.body.appendChild(overlay);
-
-      return {
-        hasTimer: !!document.querySelector('[data-testid="call-timer"]'),
-        timerText: timer.textContent,
-        hasMicBtn: !!document.querySelector('[aria-label="Mikrofon aus"]'),
-        hasHangupBtn: !!document.querySelector('[aria-label="Auflegen"]'),
-      };
-    });
-
-    expect(result.hasTimer).toBe(true);
-    expect(result.timerText).toBe('05:32');
-    expect(result.hasMicBtn).toBe(true);
-    expect(result.hasHangupBtn).toBe(true);
-
-    await page.screenshot({ path: 'tests/screenshots/call-audio-active.png', fullPage: true });
+    await expect(overlay(page).getByLabel('Annehmen')).toBeVisible();
+    await expect(overlay(page).getByLabel('Ablehnen')).toBeVisible();
+    await expect(overlay(page).getByText('Max Mustermann')).toBeVisible();
+    await expect(overlay(page).getByText('Eingehender Anruf')).toBeVisible();
   });
 
-  test('aktiver Video-Anruf zeigt Remote Video und lokales PiP', async ({ page }) => {
-    await setupApp(page);
+  test('Eingehender Video-Anruf beschriftet Annehmen als Videoanruf', async ({ page }) => {
+    await mount(page, { callState: 'incoming', callType: 'video' });
 
-    const result = await page.evaluate(() => {
-      const overlay = document.createElement('div');
-      overlay.id = 'test-video-active';
-      overlay.className = 'fixed inset-0 z-[100] bg-gray-950 flex flex-col';
+    // callType steuert das Label (CallOverlay.tsx: acceptVideo vs. accept).
+    await expect(overlay(page).getByLabel('Videoanruf annehmen')).toBeVisible();
+    await expect(overlay(page).getByLabel('Ablehnen')).toBeVisible();
+    await expect(overlay(page).getByText('Eingehender Videoanruf')).toBeVisible();
+  });
 
-      // Remote Video (Vollbild)
-      const canvas = document.createElement('canvas');
-      canvas.width = 640;
-      canvas.height = 480;
-      const ctx = canvas.getContext('2d')!;
-      ctx.fillStyle = '#1a1a2e';
-      ctx.fillRect(0, 0, 640, 480);
-      const remoteStream = canvas.captureStream(15);
+  test('Klick auf Annehmen meldet zurueck', async ({ page }) => {
+    await mount(page, { callState: 'incoming', callType: 'audio' });
 
-      const remoteVideo = document.createElement('video');
-      remoteVideo.autoplay = true;
-      remoteVideo.playsInline = true;
-      remoteVideo.muted = true;
-      remoteVideo.srcObject = remoteStream;
-      remoteVideo.setAttribute('data-testid', 'remote-video');
-      remoteVideo.className = 'absolute inset-0 w-full h-full object-cover';
-      overlay.appendChild(remoteVideo);
+    expect(await events(page)).toEqual([]);
+    await overlay(page).getByLabel('Annehmen').click();
+    expect(await events(page)).toEqual(['accept']);
+  });
 
-      // Lokales PiP Video
-      const canvas2 = document.createElement('canvas');
-      canvas2.width = 320;
-      canvas2.height = 240;
-      const ctx2 = canvas2.getContext('2d')!;
-      ctx2.fillStyle = '#16213e';
-      ctx2.fillRect(0, 0, 320, 240);
-      const localStream = canvas2.captureStream(15);
+  test('Klick auf Ablehnen meldet zurueck', async ({ page }) => {
+    await mount(page, { callState: 'incoming', callType: 'audio' });
 
-      const localVideo = document.createElement('video');
-      localVideo.autoplay = true;
-      localVideo.playsInline = true;
-      localVideo.muted = true;
-      localVideo.srcObject = localStream;
-      localVideo.setAttribute('data-testid', 'local-video');
-      localVideo.className = 'absolute top-4 right-4 w-28 h-40 rounded-2xl border-2 border-white/20 z-10';
-      overlay.appendChild(localVideo);
+    await overlay(page).getByLabel('Ablehnen').click();
+    expect(await events(page)).toEqual(['reject']);
+  });
 
-      // Timer
-      const timer = document.createElement('div');
-      timer.textContent = '01:45';
-      timer.className = 'absolute top-12 left-1/2 transform -translate-x-1/2 z-20 text-white bg-black/30 px-4 py-1 rounded-full';
-      timer.setAttribute('data-testid', 'video-timer');
-      overlay.appendChild(timer);
+  test('Ausgehender Anruf im Aufbau zeigt NUR Abbrechen', async ({ page }) => {
+    await mount(page, { callState: 'dialing', callType: 'audio' });
 
-      // Controls
-      const controls = document.createElement('div');
-      controls.className = 'absolute bottom-0 inset-x-0 z-20 pb-12 pt-6 px-6 bg-gradient-to-t from-gray-950 to-transparent flex justify-center gap-6';
+    await expect(overlay(page).getByLabel('Abbrechen')).toBeVisible();
+    await expect(overlay(page).getByText('Sichere Verbindung wird erstellt …')).toBeVisible();
+    // Der Quelltext begruendet das ausdruecklich: „Stummschalten/Kamera ergeben
+    // ohne eigenen Stream noch keinen Sinn." Genau ein Knopf, sonst nichts.
+    await expect(overlay(page).getByRole('button')).toHaveCount(1);
 
-      ['Mikrofon', 'Kamera', 'Auflegen'].forEach(label => {
-        const btn = document.createElement('button');
-        btn.setAttribute('aria-label', label);
-        btn.className = `p-4 rounded-full ${label === 'Auflegen' ? 'bg-red-600' : 'bg-gray-800'} text-white`;
-        controls.appendChild(btn);
-      });
+    await overlay(page).getByLabel('Abbrechen').click();
+    expect(await events(page)).toEqual(['hangup']);
+  });
 
-      overlay.appendChild(controls);
-      document.body.appendChild(overlay);
+  test('Aktiver Audio-Anruf zeigt Mikrofon und Auflegen, Timer laeuft', async ({ page }) => {
+    await mount(page, { callState: 'active', callType: 'audio', withLocalStream: true });
 
-      return {
-        hasRemoteVideo: !!document.querySelector('[data-testid="remote-video"]'),
-        hasLocalVideo: !!document.querySelector('[data-testid="local-video"]'),
-        hasTimer: !!document.querySelector('[data-testid="video-timer"]'),
-        hasControls: document.querySelectorAll('[aria-label]').length >= 3,
-      };
+    await expect(overlay(page).getByLabel('Mikrofon aus')).toBeVisible();
+    await expect(overlay(page).getByLabel('Auflegen')).toBeVisible();
+    // Audio-Anruf: kein Kamera-Knopf (CallOverlay zeigt ihn nur bei callType video).
+    await expect(overlay(page).getByLabel('Kamera aus')).toHaveCount(0);
+
+    // Der Timer startet bei 00:00 und zaehlt jede Sekunde hoch. Die alte Fassung
+    // schrieb '05:32' selbst hin und sicherte '05:32' zu; hier zaehlt die echte
+    // Komponente.
+    await expect(overlay(page).getByText('00:00')).toBeVisible();
+    await expect(overlay(page).getByText('00:02')).toBeVisible({ timeout: 5000 });
+  });
+
+  test('Stummschalten schaltet die Mikrofon-Spur ab und beschriftet um', async ({ page }) => {
+    await mount(page, { callState: 'active', callType: 'audio', withLocalStream: true });
+
+    const micEnabled = () => page.evaluate(() => window.__overlayProbe!.localAudioEnabled());
+
+    // Ausgangslage — belegt zugleich, dass ueberhaupt eine Mikrofon-Spur da ist.
+    // Ohne diese Zeile waere „aus" nach dem Klick auch bei fehlendem Stream gruen.
+    expect(await micEnabled()).toBe(true);
+
+    await overlay(page).getByLabel('Mikrofon aus').click();
+
+    // Nicht nur die Aufschrift: die ECHTE Audio-Spur muss aus sein (toggleMute
+    // setzt `audio.enabled`). Daran haengt, ob die Gegenseite wirklich nichts
+    // mehr hoert — ein reiner Label-Wechsel waere der Bug, nicht der Beleg.
+    await expect(overlay(page).getByLabel('Mikrofon an')).toBeVisible();
+    expect(await micEnabled()).toBe(false);
+
+    // Und wieder an.
+    await overlay(page).getByLabel('Mikrofon an').click();
+    await expect(overlay(page).getByLabel('Mikrofon aus')).toBeVisible();
+    expect(await micEnabled()).toBe(true);
+  });
+
+  test('Klick auf Auflegen meldet zurueck', async ({ page }) => {
+    await mount(page, { callState: 'active', callType: 'audio', withLocalStream: true });
+
+    await overlay(page).getByLabel('Auflegen').click();
+    expect(await events(page)).toEqual(['hangup']);
+  });
+
+  test('Aktiver Video-Anruf bindet den Remote-Stream ans <video>', async ({ page }) => {
+    await mount(page, {
+      callState: 'active',
+      callType: 'video',
+      withLocalStream: true,
+      withRemoteStream: true,
     });
 
-    expect(result.hasRemoteVideo).toBe(true);
-    expect(result.hasLocalVideo).toBe(true);
-    expect(result.hasTimer).toBe(true);
-    expect(result.hasControls).toBe(true);
+    // 504g: Bild UND Ton haengen an genau diesem einen <video>. Die Bindung ist
+    // der Kern — bricht sie, sieht und hoert der Nutzer die Gegenseite nicht.
+    // Identitaets-Vergleich gegen den uebergebenen Stream, nicht „irgendein Stream".
+    await expect
+      .poll(() => page.evaluate(() => window.__overlayProbe!.remoteStreamBound()), {
+        timeout: 5000,
+      })
+      .toBe(true);
 
-    await page.screenshot({ path: 'tests/screenshots/call-video-active.png', fullPage: true });
+    // 504m: erst wenn wirklich ein Bild dekodiert wird (videoWidth > 0), schaltet
+    // die Anzeige auf Vollbild.
+    await expect
+      .poll(
+        () =>
+          page.evaluate(
+            () =>
+              document.querySelector<HTMLVideoElement>('#call-overlay-host video')?.videoWidth ?? 0,
+          ),
+        { timeout: 10_000 },
+      )
+      .toBeGreaterThan(0);
+  });
+
+  test('Ohne Kamera zeigt der Video-Anruf den Hinweis statt des PiP-Bildes', async ({ page }) => {
+    await mount(page, {
+      callState: 'active',
+      callType: 'video',
+      withLocalStream: true,
+      cameraUnavailable: true,
+    });
+
+    await expect(overlay(page).getByText('Keine Kamera')).toBeVisible();
+    // Ohne Kamera gibt es nichts umzuschalten — der Kamera-Knopf faellt weg.
+    await expect(overlay(page).getByLabel('Kamera aus')).toHaveCount(0);
+    await expect(overlay(page).getByLabel('Auflegen')).toBeVisible();
+  });
+
+  /**
+   * Zustaende mit STABILER Steuerleiste, je mit der Zahl der Knoepfe, die dort
+   * stehen muessen. Bewusst NICHT active+video: dort blendet die Leiste nach 3 s
+   * aus (`setControlsVisible(false)`), und ein Messen im Rennen gegen diese Frist
+   * waere unter Last falsch rot — das Gate blockiert dann einen gesunden Deploy.
+   * Der Ausblend-Weg hat seinen eigenen Test unten.
+   *
+   * Die Auswahl deckt beide Knopf-Bauteile ab: `ControlButton` (p-3 sm:p-4) und
+   * den Annehmen-Knopf, der der `Button`-Baustein ist (w-16 h-16).
+   */
+  const STABLE_STATES: { name: string; props: MountProps; minButtons: number }[] = [
+    { name: 'eingehender Video-Anruf', props: { callState: 'incoming', callType: 'video' }, minButtons: 2 },
+    { name: 'Aufbau', props: { callState: 'dialing', callType: 'audio' }, minButtons: 1 },
+    {
+      name: 'aktiver Audio-Anruf',
+      props: { callState: 'active', callType: 'audio', withLocalStream: true, withAddParticipant: true },
+      minButtons: 3,
+    },
+  ];
+
+  for (const { name, props, minButtons } of STABLE_STATES) {
+    test(`Knoepfe im Zustand „${name}": aria-label und Touch-Ziel ab 44 px`, async ({ page }) => {
+      await mount(page, props);
+
+      const buttons = await page.evaluate((min) => {
+        const found = Array.from(
+          document.querySelectorAll<HTMLElement>('#call-overlay-host button'),
+        ).map((b) => {
+          const r = b.getBoundingClientRect();
+          return {
+            label: b.getAttribute('aria-label') || (b.textContent || '').trim(),
+            w: Math.round(r.width),
+            h: Math.round(r.height),
+          };
+        });
+        return {
+          count: found.length,
+          unlabelled: found.filter((b) => !b.label).map((b) => `${b.w}x${b.h}`),
+          tooSmall: found
+            .filter((b) => b.w < min || b.h < min)
+            .map((b) => `${b.label} ${b.w}x${b.h}`),
+        };
+      }, MIN_TOUCH_PX);
+
+      // Kontrolle: ohne Untergrenze waeren „alle beschriftet" und „alle gross
+      // genug" auf einem leeren Container trivial erfuellt — der Test koennte
+      // nicht mehr durchfallen.
+      expect(buttons.count, 'Overlay kam nicht hoch — zu wenige Knoepfe').toBeGreaterThanOrEqual(
+        minButtons,
+      );
+      expect(buttons.unlabelled, 'Knoepfe ohne aria-label').toEqual([]);
+      expect(buttons.tooSmall, `Touch-Ziele unter ${MIN_TOUCH_PX} px`).toEqual([]);
+    });
+  }
+
+  test('Im aktiven Video-Anruf blendet die Steuerleiste aus und kommt per Tipp zurueck', async ({
+    page,
+  }) => {
+    await mount(page, {
+      callState: 'active',
+      callType: 'video',
+      withLocalStream: true,
+      withRemoteStream: true,
+    });
+
+    // Erst da (Kontrolle: sonst waere „ausgeblendet" von Anfang an erfuellt und
+    // der Test belegte nichts).
+    await expect(overlay(page).getByLabel('Auflegen')).toBeVisible();
+
+    // Nach 3 s ohne Zutun weg. Die Richtung ist last-fest: laenger warten macht
+    // sie nur sicherer weg, nie faelschlich da.
+    await expect(overlay(page).getByLabel('Auflegen')).toBeHidden({ timeout: 10_000 });
+
+    // Tipp auf die Flaeche holt sie zurueck (handleScreenTap → resetHideTimer).
+    // Per Maus-Koordinate statt per Locator: der Host-`div` selbst hat keine
+    // Ausdehnung (sein einziges Kind ist `fixed inset-0`, also aus dem Fluss) —
+    // Playwright haelt ihn deshalb fuer unsichtbar und klickt ihn nie an. Das
+    // Overlay liegt fix ueber dem ganzen Fenster; oben links trifft es sicher,
+    // ohne die untere Steuerleiste (stoppt die Weitergabe) oder das PiP.
+    await page.mouse.click(200, 120);
+    await expect(overlay(page).getByLabel('Auflegen')).toBeVisible({ timeout: 5000 });
   });
 });

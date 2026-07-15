@@ -170,8 +170,31 @@ PLAYWRIGHT_TESTS=(
   tests/call-e2e.spec.ts
   tests/call-manager.spec.ts
   tests/call-edge-cases.spec.ts
+  # ANRUF-UI — die Oberflaeche, die der Nutzer beim Anruf SIEHT: Annehmen/
+  # Ablehnen, Auflegen, Stummschalten, Timer, das Remote-<video>. Mountet die
+  # ECHTE CallOverlay-Komponente (tests/harness/call-overlay-harness.ts) mit
+  # echtem i18n und echten Stilen; ohne WebRTC → ~17 s, deterministisch.
+  #
+  # Warum der Hinweis hier steht: An dieser Stelle standen ZWEI Dateien, die ihr
+  # eigenes Handwerk prueften — sie bauten das Overlay per document.createElement
+  # nach und sicherten es zurueck; video-call-ui.spec.ts endete auf
+  # `expect(true).toBe(true)`. CallOverlay.tsx war in keiner von beiden geladen:
+  # mit der auf `return null` ausgebauten Komponente blieben alle sechs Tests
+  # gruen. Das Gate haette einen Totalausfall der Anruf-UI durchgewinkt. Die
+  # Logik darunter faengt das NICHT — call-2ctx-e2e prueft Verbindung und
+  # Audio-Pakete, aber kein einziger Anruf-Test fasst DOM an.
+  #
+  # Gegenprobe vor dem Eintragen (drei Mal Quelltext gebrochen, jedes Mal rot):
+  # CallOverlay auf `return null` ausgebaut → 16 von 17 rot (der 17. ist die
+  # CallManager-Gegenprobe, die bewusst ohne Overlay auskommt); srcObject-Bindung
+  # entfernt (die echte 504g-Regression) → rot; Polsterung der Knoepfe entfernt →
+  # Touch-Ziel-Test rot.
+  #
+  # Touch-Ziele werden NUR in Zustaenden mit stabiler Steuerleiste gemessen: im
+  # aktiven Video-Anruf blendet sie nach 3 s aus, ein Messen im Rennen gegen diese
+  # Frist waere unter Gate-Last falsch rot. Der Ausblend-Weg hat einen eigenen
+  # Test, dessen Zusicherungen last-fest in die sichere Richtung warten.
   tests/call-overlay-ui.spec.ts
-  tests/video-call-ui.spec.ts
   tests/signal-call-convergence.spec.ts
   # ANRUF — Beschaffung der TURN-Zugangsdaten im Aufbau (Zeitlimit, Fehler-
   # Gedaechtnis, Vorabruf). Ohne Zeitlimit wartete der Aufbau unbegrenzt aufs

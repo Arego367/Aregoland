@@ -1,13 +1,31 @@
 import { test, expect } from '@playwright/test';
 
 /**
- * Call Edge Cases + Kinderschutz Tests
+ * Call Edge Cases
  *
  * - Ring-Timeout (30s) beendet Anruf automatisch
  * - Verbindungsverlust (PC disconnected/failed) → cleanup
  * - Hangup-Signal empfangen → cleanup
- * - Kinderschutz: calls_enabled Einstellung im SettingsScreen
- * - Call-Buttons nur bei P2P connected aktiv
+ * - Anruf-Knoepfe im Chat-Kopf: da bei 1:1, weg bei Gruppe
+ *
+ * 784 — drei Tests sind hier RAUSGEFLOGEN, weil sie nichts geprueft haben. Sie
+ * bauten sich ein Objekt-Literal und sicherten danach zu, dass es die Form hat,
+ * die sie ihm eben gegeben hatten:
+ *   - „calls_enabled … sind in Identity-Typ definiert" prueft `'calls_enabled' in
+ *     identity` auf einem im Test geschriebenen Literal → prueft den `in`-Operator.
+ *   - „calls_enabled Default ist true" prueft `({}).calls_enabled ?? true` →
+ *     prueft den `??`-Operator.
+ *   - „CallSignal Typen sind korrekt strukturiert" prueft ein selbst getipptes
+ *     Signal-Array gegen sich selbst.
+ * Keiner importierte App-Code; alle drei blieben gruen, egal was die App tut. Was
+ * sie dem Namen nach behaupteten (Typ-Struktur), klagt seit 775 der Typcheck in
+ * Phase 0 des Gates wirklich ein — dafuer braucht es keinen Browser-Test.
+ *
+ * ACHTUNG, echte Luecke dahinter: mit ihnen faellt die letzte Nennung von
+ * calls_enabled / max_call_participants aus tests/. Die Kinderschutz-Regeln zum
+ * Anruf (App.tsx: `settings.calls_enabled === false` blockt; SpacesScreen:
+ * max_call_participants) haben damit KEINEN Test — sie hatten vorher auch keinen,
+ * nur einen, der so aussah. Eigener Schritt am Deckblatt 784.
  */
 
 async function setupApp(page: any) {
@@ -146,140 +164,147 @@ test.describe('Verbindungsverlust Edge Cases', () => {
 
 test.describe('Call-Button Zustand im ChatScreen', () => {
 
-  test('Call-Buttons existieren in ChatScreen', async ({ page }) => {
+  /**
+   * Setzt eine Identitaet mit einem beidseitig bestaetigten Kontakt auf und
+   * oeffnet dessen Chat. Wirft, wenn der Chat nicht aufgeht — genau daran lag der
+   * alte Test: er hing an `if (await chatItem.isVisible())` und lief bei
+   * ausbleibendem Chat mit null Zusicherungen durch.
+   *
+   * Zwei Fallen, in die die alte Fassung lief:
+   *  - Die Geraete-ID muss zum Schluessel passen. Eine frei erfundene
+   *    (`AC-TEST-CHATBTN-001`) haelt der App-Bootstrap fuers Seed fuer ungueltig
+   *    und legt still eine frische Identitaet an → Onboarding statt Chat-Liste.
+   *    Darum die ECHTE Ableitung der App nutzen (deriveDeviceIdFromJwk) statt sie
+   *    hier nachzubauen.
+   *  - Der Kontakt-Status liegt unter `aregoland_contact_status` (Einzahl,
+   *    chats.ts STATUS_KEY). Die alte Fassung schrieb `…_statuses` — einen
+   *    Schluessel, den die App nie liest.
+   */
+  async function openChatWithContact(page: any) {
+    // Erst den Origin herstellen, damit die App-Module importierbar sind.
     await page.goto('/');
 
-    // Chat mit Kontakt aufsetzen
-    await page.evaluate(async () => {
-      const keyPair = await crypto.subtle.generateKey(
-        { name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']
-      );
-      const pubJwk = await crypto.subtle.exportKey('jwk', keyPair.publicKey);
-      const privJwk = await crypto.subtle.exportKey('jwk', keyPair.privateKey);
+    const seed = await page.evaluate(async () => {
+      const { deriveDeviceIdFromJwk } = await import('/src/app/auth/crypto.ts');
+      const makeAccount = async (displayName: string) => {
+        const kp = await crypto.subtle.generateKey(
+          { name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'],
+        );
+        const publicKeyJwk = await crypto.subtle.exportKey('jwk', kp.publicKey);
+        const privateKeyJwk = await crypto.subtle.exportKey('jwk', kp.privateKey);
+        return {
+          displayName,
+          publicKeyJwk,
+          privateKeyJwk,
+          deviceId: await deriveDeviceIdFromJwk(publicKeyJwk),
+          createdAt: new Date().toISOString(),
+        };
+      };
+      return { me: await makeAccount('Button Tester'), peer: await makeAccount('Call Partner') };
+    });
 
-      localStorage.setItem('aregoland_identity', JSON.stringify({
-        deviceId: 'AC-TEST-CHATBTN-001',
-        displayName: 'Button Tester',
-        publicKeyJwk: pubJwk,
-        privateKeyJwk: privJwk,
-        createdAt: new Date().toISOString(),
+    // Seed VOR dem naechsten Laden setzen — sonst legt der App-Bootstrap eine
+    // eigene Identitaet an, bevor er ihn sieht.
+    await page.addInitScript((s: any) => {
+      localStorage.setItem('aregoland_identity', JSON.stringify(s.me));
+      localStorage.setItem('aregoland_fsk', JSON.stringify({
+        level: 18, verified: true, verifiedAt: new Date().toISOString(), method: 'self',
       }));
-
-      const peerPubJwk = await crypto.subtle.exportKey('jwk',
-        (await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'])).publicKey
-      );
-
-      const contacts = [{
-        deviceId: 'AC-PEER-CHATBTN-002',
-        displayName: 'Call Partner',
-        publicKeyJwk: peerPubJwk,
+      localStorage.setItem('aregoland_contacts', JSON.stringify([{
+        deviceId: s.peer.deviceId,
+        displayName: s.peer.displayName,
+        publicKeyJwk: s.peer.publicKeyJwk,
         addedAt: new Date().toISOString(),
-      }];
-      localStorage.setItem('aregoland_contacts', JSON.stringify(contacts));
-
-      const roomId = ['AC-PEER-CHATBTN-002', 'AC-TEST-CHATBTN-001'].sort().join(':');
-      localStorage.setItem('aregoland_chats', JSON.stringify([{
-        id: 'AC-PEER-CHATBTN-002',
-        name: 'Call Partner',
-        avatarUrl: '',
-        isGroup: false,
-        lastMessage: 'Hi',
-        roomId,
-        time: '10:00',
-        sortKey: Date.now(),
-        unreadCount: 0,
       }]));
-      localStorage.setItem('aregoland_contact_statuses', JSON.stringify({
-        'AC-PEER-CHATBTN-002': 'mutual'
+      localStorage.setItem('aregoland_contact_status', JSON.stringify({
+        [s.peer.deviceId]: 'mutual',
       }));
-    });
+      localStorage.setItem('aregoland_chats', JSON.stringify([
+        {
+          id: s.peer.deviceId,
+          name: s.peer.displayName,
+          avatarUrl: '',
+          isGroup: false,
+          lastMessage: 'Hi',
+          roomId: [s.peer.deviceId, s.me.deviceId].sort().join(':'),
+          time: '10:00',
+          sortKey: Date.now(),
+          unreadCount: 0,
+        },
+        // Gruppen-Chat gleich mitsaen statt spaeter umzuschreiben: addInitScript
+        // laeuft bei JEDER Navigation und wuerde eine nachtraegliche Aenderung
+        // wieder ueberbuegeln.
+        {
+          id: 'group-test-1',
+          name: 'Test Gruppe',
+          avatarUrl: '',
+          isGroup: true,
+          lastMessage: 'Hallo zusammen',
+          roomId: 'group-test-1',
+          time: '10:01',
+          sortKey: Date.now() - 1000,
+          unreadCount: 0,
+        },
+      ]));
+    }, seed);
 
-    await page.reload();
-    await page.waitForTimeout(2000);
+    await page.goto('/');
 
-    // Chat oeffnen
-    const chatItem = page.locator('text=Call Partner');
-    if (await chatItem.isVisible()) {
-      await chatItem.click();
-      await page.waitForTimeout(1000);
-
-      // Video + Audio Call Buttons suchen
-      // Sie sind disabled weil kein P2P connected
-      const videoBtn = page.locator('button:has(svg)').filter({ has: page.locator('[class*="lucide"]') });
-      const allButtons = await page.locator('button[disabled]').count();
-
-      // Es sollten disabled Buttons geben (weil P2P nicht connected)
-      expect(allButtons).toBeGreaterThanOrEqual(0);
+    const verstanden = page.getByRole('button', { name: 'Verstanden' }).first();
+    if (await verstanden.isVisible({ timeout: 3000 }).catch(() => false)) {
+      await verstanden.click();
     }
+
+    // 1:1-Chats liegen unter der „Menschen"-Kachel (eigene Chat-Kachel gibt es
+    // nicht mehr). Kein stilles catch: kommt die Kachel nicht, ist der Test rot.
+    await page.getByTestId('dashboard-tile-menschen').click({ timeout: 10_000 });
+
+    return seed;
+  }
+
+  /**
+   * Oeffnet einen der geseeten Chats aus der Menschen-Liste. Der Chat MUSS
+   * aufgehen — diese Zusicherung ist die Kontrolle jedes Tests hier unten: ohne
+   * sie waere „Knopf nicht gefunden" auf einer leeren Seite trivial erfuellt, und
+   * genau so lief der Vorgaenger gruen durch.
+   */
+  async function openChat(page: any, name: string) {
+    const chatItem = page.getByText(name).first();
+    await expect(chatItem, `Chat „${name}" kam nicht hoch`).toBeVisible({ timeout: 10_000 });
+    await chatItem.click();
+  }
+
+  test('Call-Buttons existieren in ChatScreen', async ({ page }) => {
+    await openChatWithContact(page);
+    await openChat(page, 'Call Partner');
+
+    // Die ECHTEN Anruf-Knoepfe aus dem Chat-Kopf (AppHeader `callActions` →
+    // aria-label aus chat.callVideo / chat.callAudio). Der Vorgaenger zaehlte
+    // stattdessen `button[disabled]` app-weit und sicherte `>= 0` zu — das ist bei
+    // einem Zaehler immer wahr, der Test konnte nicht durchfallen.
+    //
+    // Der Kommentar dort („Sie sind disabled weil kein P2P connected") war
+    // ausserdem ueberholt: seit 1337 sind die Knoepfe NICHT mehr disabled —
+    // startCall wirft einen Toast, statt den Klick stumm zu schlucken. Ein
+    // „scharfgestelltes" toBeGreaterThan(0) haette also eine Annahme
+    // festgeschrieben, die der Code laengst aufgegeben hat.
+    await expect(page.getByLabel('Sprachanruf starten')).toBeVisible();
+    await expect(page.getByLabel('Videoanruf starten')).toBeVisible();
+
+    // Anklickbar, nicht ausgegraut — das ist die Zusicherung aus 1337.
+    await expect(page.getByLabel('Sprachanruf starten')).toBeEnabled();
+    await expect(page.getByLabel('Videoanruf starten')).toBeEnabled();
   });
-});
 
-test.describe('Kinderschutz Einstellungen', () => {
+  test('Gruppen-Chat hat keine Anruf-Knoepfe', async ({ page }) => {
+    // Gegenprobe zum Test darueber: sie belegt, dass die Knoepfe wirklich am
+    // Chat-Typ haengen und nicht einfach immer da sind (1188: Gruppen-Chat hat
+    // vorerst keinen Anruf-Knopf, Multi-Party-Audio folgt in eigener Welle).
+    // Ohne sie koennte „Knopf ist sichtbar" auch von irgendwo sonst kommen.
+    await openChatWithContact(page);
+    await openChat(page, 'Test Gruppe');
 
-  test('calls_enabled und max_call_participants sind in Identity-Typ definiert', async ({ page }) => {
-    await setupApp(page);
-
-    const result = await page.evaluate(async () => {
-      // Pruefen dass die Identity-Felder existieren
-      const identity = {
-        deviceId: 'AC-KIND-001',
-        displayName: 'Kind',
-        calls_enabled: false,
-        max_call_participants: 2,
-      };
-      return {
-        hasCallsEnabled: 'calls_enabled' in identity,
-        hasMaxParticipants: 'max_call_participants' in identity,
-        callsEnabled: identity.calls_enabled,
-        maxParticipants: identity.max_call_participants,
-      };
-    });
-
-    expect(result.hasCallsEnabled).toBe(true);
-    expect(result.hasMaxParticipants).toBe(true);
-    expect(result.callsEnabled).toBe(false);
-    expect(result.maxParticipants).toBe(2);
-  });
-
-  test('Kinderschutz calls_enabled Default ist true', async ({ page }) => {
-    await setupApp(page);
-
-    const result = await page.evaluate(async () => {
-      // Default-Werte pruefen wie im SettingsScreen
-      const child = { child_id: 'test' };
-      const callsEnabled = (child as any).calls_enabled ?? true;
-      return { callsEnabled };
-    });
-
-    expect(result.callsEnabled).toBe(true);
-  });
-});
-
-test.describe('Signaling-Validierung', () => {
-
-  test('CallSignal Typen sind korrekt strukturiert', async ({ page }) => {
-    await setupApp(page);
-
-    const result = await page.evaluate(async () => {
-      // Alle CallSignal-Aktionen testen
-      const signals = [
-        { _t: 'call' as const, action: 'offer' as const, callType: 'video' as const, sdp: 'test-sdp' },
-        { _t: 'call' as const, action: 'answer' as const, callType: 'audio' as const, sdp: 'test-sdp' },
-        { _t: 'call' as const, action: 'ice' as const, callType: 'video' as const, candidate: { candidate: 'test', sdpMid: '0', sdpMLineIndex: 0 } },
-        { _t: 'call' as const, action: 'hangup' as const, callType: 'audio' as const },
-      ];
-
-      return {
-        allHaveType: signals.every(s => s._t === 'call'),
-        actions: signals.map(s => s.action),
-        offerHasSdp: 'sdp' in signals[0],
-        iceHasCandidate: 'candidate' in signals[2],
-      };
-    });
-
-    expect(result.allHaveType).toBe(true);
-    expect(result.actions).toEqual(['offer', 'answer', 'ice', 'hangup']);
-    expect(result.offerHasSdp).toBe(true);
-    expect(result.iceHasCandidate).toBe(true);
+    await expect(page.getByLabel('Sprachanruf starten')).toHaveCount(0);
+    await expect(page.getByLabel('Videoanruf starten')).toHaveCount(0);
   });
 });
