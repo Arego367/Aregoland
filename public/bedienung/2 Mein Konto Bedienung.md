@@ -38,13 +38,13 @@ Alle Felder sind **optional** und bleiben **lokal** auf deinem Gerät. Unten auf
 
 Unter dem Datumsfeld stehen zwei Gruppen von Schaltern. Du kannst sie frei mischen — es gibt keine festen Stufen.
 
-**Welche Teile andere sehen** — drei einzelne Schalter: **Tag**, **Monat**, **Jahr**. Jede Mischung ist erlaubt. Neben jedem Schalter steht der echte Wert, den du gerade freigibst, also zum Beispiel „Andere sehen: August". Sind alle drei aus, bekommt niemand deinen Geburtstag.
+**Welche Teile andere sehen** — drei einzelne Schalter: **Tag**, **Monat**, **Jahr**. Jede Mischung ist erlaubt. Neben jedem Schalter steht dein eigener Wert, also zum Beispiel „Dein Monat: August" — damit du siehst, worum es bei dem Schalter geht. Der Wert steht immer da, egal ob der Schalter an oder aus ist; was tatsächlich rausgeht, sagt dir die Vorschau. Sind alle drei aus, bekommt niemand deinen Geburtstag.
 
 **In welchen Einheiten dein Alter erscheint** — wähle aus **Jahre, Monate, Tage, Stunden, Minuten, Sekunden**, so viele du magst. Die gröbste Einheit steht oben („41 Jahre alt"), der Rest darunter als Spielerei. Die Sekunden zählen live hoch.
 
 Ein Alter lässt sich nur ausrechnen, wenn **Tag, Monat und Jahr** freigegeben sind. Fehlt einer davon, ist die Einheiten-Auswahl grau und ein Hinweis sagt dir warum — andere sehen dann nur das Datum, kein Alter.
 
-Die **Vorschau** darunter zeigt dir sofort genau das, was dein Kontakt zu sehen bekommt.
+Die **Vorschau** darunter zeigt dir sofort, was deine Schalter freigeben. Sie steht immer da — auch bei „Niemand", damit du beim Einrichten gleich siehst, was die Schalter bewirken. Ob es überhaupt jemand bekommt, entscheidest du eine Zeile darunter.
 
 **Wer darf das sehen?** — Öffentlich, Nur Kontakte oder Niemand.
 
