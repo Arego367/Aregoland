@@ -87,11 +87,14 @@ done
 ${build_linux} || ${build_windows} || fail "Keine Plattform gewählt (DESKTOP_PLATFORMS=${PLATFORMS})"
 log "Plattformen: linux=${build_linux} windows=${build_windows}"
 
-# Schritt 1 — kein Web-Bundle nötig. Seit Aufgabe 481a ist
-# tauri.conf.json -> frontendDist die Remote-URL https://app.aregoland.eu;
-# der Desktop lädt die Live-Seite und bündelt keinen lokalen App-Stand mehr.
-# Damit ist der Desktop immer automatisch aktuell und trägt keinen lokal
-# manipulierbaren App-Code. Ein dist-app-Build entfällt.
+# Schritt 1 — Web-Bundle bauen (Weg A, 799v). tauri.conf.json -> frontendDist
+# ist jetzt der LOKALE Ordner `../../dist`; die Hülle bettet dieses Bundle ein
+# (kein Remote-Laden mehr — der `build.rs`-Guard erzwingt den lokalen Pfad).
+# Also VOR dem Tauri-Build einen frischen `vite build` in die Repo-Wurzel
+# `dist/` legen. Signatur/OTA laufen separat; dies ist der eingebettete
+# Auslieferungsstand. `--emptyOutDir` räumt einen Alt-Stand weg.
+log "Web-Bundle (vite build → dist/) für die eingebettete Hülle…"
+( cd "${REPO_ROOT}" && pnpm install --frozen-lockfile && pnpm exec vite build --outDir dist --emptyOutDir )
 
 # Schritt 2 — Icon-Set IMMER frisch aus der Quell-PNG erzeugen. Der Build
 # braucht das vollständige Set (icon.ico, icon.icns, *.png); das Repo hält nur

@@ -1,21 +1,21 @@
-// Aregoland Desktop — Build-Guard (Aufgabe 481a).
+// Aregoland Desktop — Build-Guard (Aufgabe 481a, umgedreht in 799v).
 //
-// Analog zum Android `WEBVIEW_URL_PRODUCTION`-Guard in `app/build.gradle`:
-// Der Desktop lädt im Release fest die Production-Domain app.aregoland.eu
-// (build.frontendDist als Remote-URL). Kein Umbiegen auf dev/staging/localhost
-// in Release-Builds, kein lokal eingefrorenes App-Bundle. Der Guard bricht den
-// Build, sobald die URL abweicht oder ein verbotener Host reinrutscht.
-// (devUrl = http://localhost:5173 bleibt erlaubt — nur für `tauri dev`.)
+// FRÜHER (bis Weg A): Der Release lud die Oberfläche fest von der Remote-URL
+// https://app.aregoland.eu (frontendDist als Remote-URL), und der Guard
+// verbot ein lokal eingefrorenes Bundle.
+//
+// JETZT (Weg A, eingebettetes Bundle): Der Release liefert die Oberfläche als
+// EINGEBETTETES lokales Bundle aus (frontendDist zeigt auf den vom Web-Build
+// erzeugten Ordner). Der Guard dreht sich um: er verlangt genau diesen lokalen
+// Pfad und verbietet JEDE Remote-URL (kein Nachladen fremder Oberfläche im
+// Release — der eingebettete Bundle ist die Vertrauensbasis; Online-Updates
+// laufen über den signierten OTA-Weg, nicht über frontendDist). devUrl
+// (http://localhost:5173) bleibt erlaubt — nur für `tauri dev`.
 
-const FRONTEND_DIST_PRODUCTION: &str = "https://app.aregoland.eu";
-const FRONTEND_DIST_FORBIDDEN_HOSTS: &[&str] = &[
-    "dev.aregoland.eu",
-    "staging.aregoland.eu",
-    "test.aregoland.eu",
-    "localhost",
-    "127.0.0.1",
-    "0.0.0.0",
-];
+/// Der vom Web-Build erzeugte Bundle-Ordner, relativ zu `desktop/src-tauri/`.
+/// = Repo-Wurzel `dist/` (`vite build --outDir dist`). Die Build-Pipeline
+/// (release.sh / android-release.sh) baut ihn VOR `cargo tauri build`.
+const FRONTEND_DIST_EMBEDDED: &str = "../../dist";
 
 fn main() {
     println!("cargo:rerun-if-changed=tauri.conf.json");
@@ -25,17 +25,18 @@ fn main() {
         serde_json::from_str(conf).expect("tauri.conf.json ist kein gültiges JSON");
     let dist = parsed["build"]["frontendDist"]
         .as_str()
-        .expect("build.frontendDist muss exakt die Production-URL als String sein");
+        .expect("build.frontendDist muss der lokale Bundle-Pfad als String sein");
 
-    if dist != FRONTEND_DIST_PRODUCTION {
-        panic!("build.frontendDist muss exakt '{FRONTEND_DIST_PRODUCTION}' sein — got: '{dist}'");
+    if dist != FRONTEND_DIST_EMBEDDED {
+        panic!(
+            "build.frontendDist muss exakt '{FRONTEND_DIST_EMBEDDED}' sein (eingebettetes Bundle, Weg A) — got: '{dist}'"
+        );
     }
-    for host in FRONTEND_DIST_FORBIDDEN_HOSTS {
-        if dist.contains(host) {
-            panic!(
-                "build.frontendDist enthält verbotenen Host '{host}' — nur app.aregoland.eu ist für Release-Builds erlaubt"
-            );
-        }
+    // Kein Remote-Nachladen im Release: frontendDist darf keine URL sein.
+    if dist.contains("://") || dist.starts_with("http") {
+        panic!(
+            "build.frontendDist darf keine Remote-URL sein — nur der lokale Bundle-Ordner ist erlaubt (got: '{dist}')"
+        );
     }
 
     tauri_build::build()

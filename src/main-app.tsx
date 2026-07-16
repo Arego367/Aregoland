@@ -18,6 +18,7 @@
   import { initStoragePersist } from "./app/lib/storage-persist";
   import { initStorageMirror } from "./app/lib/native/storage-mirror";
   import { initIdbMirror } from "./app/lib/native/idb-mirror";
+  import { isEmbeddedShell } from "./app/lib/server-base";
 
   // 1261d: Vor dem ersten fetch — wickelt window.fetch ein, sodass jedes
   // Same-Origin-Request den lokalen Bundle-Commit mitschickt. Der Signaling-
@@ -86,6 +87,9 @@
       host.startsWith("dev.") ||
       host === "localhost" ||
       /^\d+\.\d+\.\d+\.\d+$/.test(host);
+    // Service-Worker NICHT im eingebetteten Bundle (Weg A, Origin tauri.localhost):
+    // die Shell liegt lokal, ein Precache/Netz-first-Navigations-SW ist unnötig
+    // und der Push läuft nativ (FCM), nicht über den Web-Push-SW.
     if (isAppDomain && "serviceWorker" in navigator) {
       window.addEventListener("load", () => {
         navigator.serviceWorker.register("/sw.js", { scope: "/" });
@@ -93,8 +97,11 @@
     }
     // 799: Den Browser bitten, unseren Origin-Speicher NICHT bei Platznot zu
     // räumen (localStorage + IndexedDB sind der einzige Stand — der Server
-    // speichert nichts). Fire-and-forget, blockiert den Boot nie.
-    if (isAppDomain) {
+    // speichert nichts). Fire-and-forget, blockiert den Boot nie. AUCH im
+    // eingebetteten Bundle (799v) — dort existiert derselbe Browser-Speicher
+    // unter tauri.localhost und soll ebenso gehalten werden; der SW bleibt dort
+    // aber aus (siehe oben).
+    if (isAppDomain || isEmbeddedShell()) {
       initStoragePersist();
     }
   }

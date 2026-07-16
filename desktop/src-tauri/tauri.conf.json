@@ -4,7 +4,7 @@
   "version": "0.0.31",
   "identifier": "eu.aregoland.desktop",
   "build": {
-    "frontendDist": "https://app.aregoland.eu",
+    "frontendDist": "../../dist",
     "devUrl": "http://localhost:5173"
   },
   "app": {
@@ -20,7 +20,7 @@
       }
     ],
     "security": {
-      "csp": null
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; child-src 'self' blob:; connect-src * data: blob: ws: wss:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
     }
   },
   "plugins": {

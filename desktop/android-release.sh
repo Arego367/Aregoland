@@ -253,6 +253,13 @@ PYEOF
 # Anruf-Abstürze (538/550/558) der lesbarste Stacktrace.
 export CARGO_PROFILE_RELEASE_DEBUG=2
 
+# Schritt 4c — Web-Bundle bauen (Weg A, 799v). frontendDist ist der lokale
+# Ordner `../../dist`; die Hülle bettet dieses Bundle ein (der build.rs-Guard
+# erzwingt den lokalen Pfad, kein Remote-Laden mehr). Also VOR dem Tauri-Build
+# einen frischen `vite build` in die Repo-Wurzel `dist/` legen.
+log "Web-Bundle (vite build → dist/) für die eingebettete Hülle…"
+( cd "${REPO_ROOT}" && pnpm install --frozen-lockfile && pnpm exec vite build --outDir dist --emptyOutDir )
+
 # Schritt 5 — bauen.
 ARTIFACTS=()
 if [[ "${build_apk}" == true ]]; then
