@@ -192,6 +192,8 @@ import {
   memberRoleList,
   addMemberRole,
   removeMemberRole,
+  addRemovedMember,
+  clearRemovedMember,
 } from "@/app/lib/spaces-domain";
 import { AdaptiveSheet, DialogTitle, DialogClose, ConfirmDialog } from "./ui/AppDialog";
 
@@ -2105,9 +2107,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           ...space,
           founderId: myId,
           founderLastSeen: new Date(now).toISOString(),
+          // `updatedAt` = LWW-Anker des Roster-Merges — beide Rollen-Wechsel stempeln.
           members: (space.members ?? []).map(m => {
-            if (m.deviceId === myId) return { ...m, role: "founder" as SpaceRole };
-            if (m.deviceId === oldFounderId) return { ...m, role: "admin" as SpaceRole };
+            if (m.deviceId === myId) return { ...m, role: "founder" as SpaceRole, updatedAt: new Date(now).toISOString() };
+            if (m.deviceId === oldFounderId) return { ...m, role: "admin" as SpaceRole, updatedAt: new Date(now).toISOString() };
             return m;
           }),
         };
@@ -2388,8 +2391,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // das übersetzte Label, Custom-Rollen führen ihren eigenen Namen (= newRole).
     const roleLabel = (ROLE_ORDER as string[]).includes(newRole) ? t(`spaces.role_${newRole}`) : newRole;
 
-    // Mitgliederliste aktualisieren
-    const updatedMembers = selectedSpace.members.map(m => m.deviceId === deviceId ? { ...m, role: newRole } : m);
+    // Mitgliederliste aktualisieren. `updatedAt` = LWW-Anker des Roster-Merges:
+    // ohne frischen Stempel verlöre der Rollenwechsel gegen jeden Peer-Stand
+    // mit jüngerem Eintrag desselben Mitglieds.
+    const updatedMembers = selectedSpace.members.map(m => m.deviceId === deviceId ? { ...m, role: newRole, updatedAt: new Date().toISOString() } : m);
 
     // Automatischer Neuigkeiten-Post
     const rolePost: SpacePost = {
@@ -2443,7 +2448,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (!selectedSpace || !identity) return;
     const member = selectedSpace.members.find(m => m.deviceId === deviceId);
     if (!member || memberHasRole(member, roleId)) return;
-    const updatedMembers = selectedSpace.members.map(m => m.deviceId === deviceId ? addMemberRole(m, roleId) : m);
+    // `updatedAt` = LWW-Anker des Roster-Merges (wie handleChangeRole).
+    const updatedMembers = selectedSpace.members.map(m => m.deviceId === deviceId ? { ...addMemberRole(m, roleId), updatedAt: new Date().toISOString() } : m);
     const updated = { ...selectedSpace, members: updatedMembers };
     updateSpace(updated);
     onShowToast?.(t('spaces.changeSaved'), "info");
@@ -2463,7 +2469,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (!selectedSpace || !identity) return;
     const member = selectedSpace.members.find(m => m.deviceId === deviceId);
     if (!member || !memberHasRole(member, roleId)) return;
-    const updatedMembers = selectedSpace.members.map(m => m.deviceId === deviceId ? removeMemberRole(m, roleId) : m);
+    // `updatedAt` = LWW-Anker des Roster-Merges (wie handleChangeRole).
+    const updatedMembers = selectedSpace.members.map(m => m.deviceId === deviceId ? { ...removeMemberRole(m, roleId), updatedAt: new Date().toISOString() } : m);
     const updated = { ...selectedSpace, members: updatedMembers };
     updateSpace(updated);
     onShowToast?.(t('spaces.changeSaved'), "info");
@@ -2834,6 +2841,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const updated = {
       ...selectedSpace,
       members: selectedSpace.members.filter(m => m.deviceId !== deviceId),
+      // Entfernungs-Tombstone: macht die Entfernung im Sync explizit. Ohne ihn
+      // wäre sie nur als Abwesenheit codiert und ununterscheidbar von „Sender
+      // kennt den Beitritt nicht" — der Union-Merge (`mergeSpaceRoster`) würde
+      // den Entfernten auf den anderen Geräten behalten, und ein Peer-Stand,
+      // der den Kick noch nicht kennt, könnte ihn hier wiederbeleben.
+      removedMembers: addRemovedMember(selectedSpace.removedMembers, deviceId, new Date().toISOString()),
     };
     updateSpace(updated);
     // 1175c: nach Austritt eines Mitglieds rotieren bestehende Mitglieder ihren
@@ -4313,9 +4326,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // Auto-Übernahme-Pfad. Sonst erbt der neue Gründer einen evtl. alten
       // founderLastSeen und heilt sich erst beim nächsten 6h-Heartbeat.
       founderLastSeen: new Date().toISOString(),
+      // `updatedAt` = LWW-Anker des Roster-Merges — beide Rollen-Wechsel stempeln.
       members: selectedSpace.members.map(m => {
-        if (m.deviceId === toDeviceId) return { ...m, role: "founder" as SpaceRole };
-        if (m.deviceId === identity.deviceId && m.role === "founder") return { ...m, role: "admin" as SpaceRole };
+        if (m.deviceId === toDeviceId) return { ...m, role: "founder" as SpaceRole, updatedAt: new Date().toISOString() };
+        if (m.deviceId === identity.deviceId && m.role === "founder") return { ...m, role: "admin" as SpaceRole, updatedAt: new Date().toISOString() };
         return m;
       }),
     };
@@ -5747,12 +5761,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         ]}
         onSelect={(contact) => {
           if (!selectedSpace) return;
+          // `updatedAt` = LWW-Anker des Roster-Merges; alter Tombstone wird
+          // abgeräumt (Re-Join überstimmt die frühere Entfernung).
+          const joinStamp = new Date().toISOString();
           const updated: Space = {
             ...selectedSpace,
             members: [
               ...selectedSpace.members,
-              { deviceId: contact.deviceId, displayName: contact.displayName, role: "guest" as SpaceRole, joinedAt: new Date().toISOString() },
+              { deviceId: contact.deviceId, displayName: contact.displayName, role: "guest" as SpaceRole, joinedAt: joinStamp, updatedAt: joinStamp },
             ],
+            removedMembers: clearRemovedMember(selectedSpace.removedMembers, contact.deviceId),
           };
           updateSpace(updated);
           sendSpaceSync(contact.deviceId, buildSyncPayload(updated, contact.deviceId)).catch(() => {});
@@ -5872,9 +5890,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   ...selectedSpace,
                   founderId: myId,
                   founderLastSeen: new Date().toISOString(),
+                  // `updatedAt` = LWW-Anker des Roster-Merges — beide Rollen-Wechsel stempeln.
                   members: selectedSpace.members.map(m => {
-                    if (m.deviceId === myId) return { ...m, role: "founder" as SpaceRole };
-                    if (m.deviceId === fd.oldFounderId) return { ...m, role: "admin" as SpaceRole };
+                    if (m.deviceId === myId) return { ...m, role: "founder" as SpaceRole, updatedAt: new Date().toISOString() };
+                    if (m.deviceId === fd.oldFounderId) return { ...m, role: "admin" as SpaceRole, updatedAt: new Date().toISOString() };
                     return m;
                   }),
                   founderDeletion: undefined,
@@ -8010,14 +8029,22 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     gruender_name: identity.displayName,
                                   }, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
                                   if (ok) {
-                                    // Mitglied hinzufügen
+                                    // Mitglied hinzufügen. `updatedAt` = LWW-Anker
+                                    // des Roster-Merges; ein evtl. alter Entfernungs-
+                                    // Tombstone wird abgeräumt (Re-Join überstimmt).
+                                    const joinStamp = new Date().toISOString();
                                     const newMember = {
                                       deviceId: req.user_id,
                                       displayName: req.user_name || req.user_id,
                                       role: "guest" as SpaceRole,
-                                      joinedAt: new Date().toISOString(),
+                                      joinedAt: joinStamp,
+                                      updatedAt: joinStamp,
                                     };
-                                    const updatedSpace = { ...selectedSpace, members: [...selectedSpace.members, newMember] };
+                                    const updatedSpace = {
+                                      ...selectedSpace,
+                                      members: [...selectedSpace.members, newMember],
+                                      removedMembers: clearRemovedMember(selectedSpace.removedMembers, req.user_id),
+                                    };
                                     updateSpace(updatedSpace);
                                     setJoinRequests(prev => prev.filter(r => r.id !== req.id));
                                     // Vollständigen Space-Sync an neues Mitglied senden

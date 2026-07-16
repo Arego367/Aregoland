@@ -48,6 +48,16 @@ export interface SpaceMember {
   roles?: (SpaceRole | string)[];
   joinedAt?: string;
   /**
+   * Änderungs-Stempel dieses Mitglieds-Eintrags (Beitritt, Rollenwechsel,
+   * Gründer-Übergabe) — der LWW-Anker des Roster-Merges (`mergeSpaceRoster`):
+   * bei zwei Ständen desselben Mitglieds gewinnt der jüngere Stempel, und ein
+   * Eintrag überlebt einen Entfernungs-Tombstone nur, wenn sein Stempel jünger
+   * als `removedAt` ist (Re-Join). Fehlend (Bestand) zählt als ältester Stand —
+   * ein eingehender Eintrag ersetzt ihn wie vor dem Umbau. Wird an den
+   * Mutations-Stellen gesetzt, nicht automatisch.
+   */
+  updatedAt?: string;
+  /**
    * 1172c: Belohnungs-Ledger pro Kind in diesem Raum — die Wahrheit hinter
    * Punkten/Sternen/Serie. Ein Eintrag pro gutgeschriebenem Aufgaben-Vorkommen,
    * geschrieben von `awardRoomTaskCompletion` (`room-tasks.ts`). Punkte, Serie
@@ -83,6 +93,20 @@ export interface SpaceMember {
    * werden vom Backfill-useEffect bei App-Start nachgezogen.
    */
   is_child?: boolean;
+}
+
+/**
+ * Entfernungs-Tombstone: dieses Gerät weiß, dass das Mitglied `deviceId` zum
+ * Zeitpunkt `removedAt` aus dem Haus entfernt wurde. Nötig, weil der Sync-
+ * Payload Abwesenheit nicht deuten kann — „Sender kennt den Beitritt nicht"
+ * und „Sender hat das Mitglied entfernt" sehen ohne Tombstone identisch aus.
+ * Lebt am Space (`removedMembers`), reist im Sync-Payload mit und wird per
+ * Union gemergt; ein Re-Join (Mitglieds-`updatedAt` jünger als `removedAt`)
+ * überstimmt den Tombstone und räumt ihn ab (`mergeSpaceRoster`).
+ */
+export interface RemovedSpaceMember {
+  deviceId: string;
+  removedAt: string;
 }
 
 export interface SpaceComment {
@@ -227,6 +251,13 @@ export interface Space {
   color: string;
   founderId: string;
   members: SpaceMember[];
+  /**
+   * Entfernungs-Tombstones (siehe {@link RemovedSpaceMember}) — halten eine
+   * Entfernung gegen Sync-Stände wirksam, die das Mitglied noch führen, und
+   * unterscheiden sie vom bloßen Nicht-Kennen eines Beitritts. Gedeckelt auf
+   * `MAX_REMOVED_MEMBERS` (älteste fliegen zuerst).
+   */
+  removedMembers?: RemovedSpaceMember[];
   posts: SpacePost[];
   channels: SpaceChannel[];
   rooms: Room[];
@@ -916,11 +947,12 @@ export function filterRoomsForRecipient(
  *
  * Regel: Empfänger steht in `members` → volle Liste (Mitglieder brauchen den
  * Roster für Anzeige und Rollen-Ableitung). Empfänger unbekannt oder nicht in
- * `members` → leere Liste (fail-closed, wie `filterReportsForRecipient`). Die
- * leere Liste (statt Weglassen) ist bewusst: `mergeSpaceMembers` ersetzt bei
- * vorhandenem Feld voll — ein Entfernter verliert so auch seinen alten
- * Roster-Stand, statt ihn ewig zu behalten. Legitimer Gast-Sync (öffentliche
- * Inhalte) läuft unverändert weiter — nur der Roster fehlt.
+ * `members` → leere Liste (fail-closed, wie `filterReportsForRecipient`). Der
+ * Empfänger deutet die leere Liste als „keine Aussage" und lässt seinen
+ * Bestand unangetastet (Leer-Guard in `mergeSpaceMembers`/`mergeSpaceRoster`) —
+ * ein Haus hat immer mindestens den Gründer, ein legitimer Leer-Roster
+ * existiert nicht. Legitimer Gast-Sync (öffentliche Inhalte) läuft unverändert
+ * weiter — nur der Roster fehlt.
  *
  * Stale-Schutz: Antwortet ein Peer mit veraltetem Stand (Empfänger ist dort
  * noch nicht Mitglied), verhindert die Versions-LWW-Prüfung beim Empfänger
@@ -1019,7 +1051,18 @@ export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncP
     // bekommt eine leere Liste.
     // 1172c: `rewardAwards` mitschicken — sonst bleibt die Belohnungs-Bilanz auf
     // dem Gerät liegen, das die Aufgabe abgehakt hat, und der Verwalter sieht 0.
-    members: filterMembersForRecipient(space.members, recipientId).map(m => ({ deviceId: m.deviceId, displayName: m.displayName, role: m.role, roles: memberRoleList(m), joinedAt: m.joinedAt, ...(m.rewardAwards?.length ? { rewardAwards: m.rewardAwards } : {}) })),
+    // `updatedAt` (LWW-Anker) mitschicken, sonst zählt jeder Eintrag beim
+    // Empfänger als ältester Stand und verliert jeden Roster-Vergleich.
+    members: filterMembersForRecipient(space.members, recipientId).map(m => ({ deviceId: m.deviceId, displayName: m.displayName, role: m.role, roles: memberRoleList(m), joinedAt: m.joinedAt, ...(m.updatedAt ? { updatedAt: m.updatedAt } : {}), ...(m.rewardAwards?.length ? { rewardAwards: m.rewardAwards } : {}) })),
+    // Entfernungs-Tombstones — IMMER als Array (auch leer): die Feld-Anwesenheit
+    // sagt dem Empfänger „dieser Sender spricht Tombstones", erst dann darf er
+    // vom Ersetzen auf den Union-Merge umschalten (`mergeSpaceRoster`). Wie der
+    // Roster nur an Mitglieder — ein Fremder bekommt auch keine Entfernungs-
+    // Historie (leere Liste löst beim Empfänger wegen des Leer-Roster-Guards
+    // nichts aus).
+    removedMembers: (space.members ?? []).some(m => m.deviceId === recipientId)
+      ? (space.removedMembers ?? [])
+      : [],
     // 237g: Pro Empfänger auf die Kanäle filtern, die seine Rolle sehen darf
     // (canSeeChannel) — die Struktur nicht-öffentlicher Kanäle darf nicht auf
     // Geräten landen, die sie laut Rolle nicht sehen (Gast → nur global/public).
@@ -1193,8 +1236,14 @@ export function mergeRewardAwardsOnly(
 }
 
 /**
- * Mitglieder-Liste aus einem Sync übernehmen. Wer Mitglied ist, kommt komplett
- * aus dem Sync (Voll-Ersetzung über die LWW-Versionsprüfung wie bisher).
+ * ALT-SENDER-Pfad des Roster-Merges: Voll-Ersetzung durch den eingehenden
+ * Stand. Gilt nur noch für Payloads OHNE `removedMembers`-Feld (Clients vor dem
+ * Tombstone-Umbau) — dort ist Abwesenheit die einzige Form, eine Entfernung zu
+ * transportieren, also muss der Empfänger ersetzen, sonst würde jeder Alt-Kick
+ * unwirksam. Neue Payloads (Feld vorhanden, auch leer) laufen über
+ * `mergeSpaceRoster` (Union + LWW + Tombstones), das den Kernfehler der
+ * Ersetzung behebt: ein Mitglied, das der Sender schlicht noch nicht kennt,
+ * fiel hier mitsamt Rollen und Belohnungs-Ledger aus dem Roster.
  *
  * 187i: `roles` konsistent auffüllen — trägt der eingehende Payload schon eine
  * Liste, gewinnt sie (Voll-Ersetzung wie der Rest des Mitglieds); fehlt sie
@@ -1237,6 +1286,277 @@ export function mergeSpaceMembers(
       lastTaskDoneDay: local.lastTaskDoneDay,
     };
   });
+}
+
+/** Obergrenze der Tombstone-Liste — Schutz vor Flutung durch manipulierte
+ * Payloads. Bei Überlauf fliegen die ältesten Entfernungen zuerst: die haben
+ * alle aktiven Geräte längst gesehen. */
+export const MAX_REMOVED_MEMBERS = 500;
+
+/** Toleranz für Geräte-Uhren-Versatz, bevor ein Zeitstempel als „aus der
+ * Zukunft" gilt und gekappt wird. */
+const CLOCK_SKEW_TOLERANCE_MS = 5 * 60 * 1000;
+
+/**
+ * LWW-Stempel eines Mitglieds-Eintrags (`updatedAt`). Entscheidet bei zwei
+ * Ständen desselben Mitglieds, wessen Rollen/Name gewinnen. Fehlend/kaputt = 0
+ * (ältester Stand) — Bestand ohne Stempel verhält sich wie vor dem Umbau.
+ *
+ * WICHTIG: NICHT für die Tombstone-Prüfung verwenden — dafür `memberJoinStamp`.
+ * `updatedAt` bumpt bei JEDER Mutation (auch Rollenwechsel); ein Rollenwechsel
+ * ist aber kein Re-Join und darf eine Entfernung nicht aufheben.
+ */
+function memberStamp(m: { updatedAt?: string }): number {
+  return m.updatedAt ? (Date.parse(m.updatedAt) || 0) : 0;
+}
+
+/**
+ * Re-Join-Anker eines Mitglieds (`joinedAt`) — der Zeitpunkt des (letzten)
+ * Beitritts, gegen den ein Entfernungs-Tombstone geprüft wird: ein Mitglied
+ * überlebt einen Tombstone nur, wenn es NACH der Entfernung wieder beigetreten
+ * ist (`joinedAt > removedAt`). Anders als `memberStamp` (`updatedAt`) bleibt
+ * `joinedAt` bei Rollenwechseln/Übergaben unberührt — nur ein echter (Re-)Beitritt
+ * setzt ihn frisch. Fehlend = 0 (fail-closed: ein Tombstone entfernt das
+ * Mitglied, bis ein Re-Join `joinedAt` setzt).
+ */
+function memberJoinStamp(m: { joinedAt?: string }): number {
+  return m.joinedAt ? (Date.parse(m.joinedAt) || 0) : 0;
+}
+
+/** Der spätere zweier ISO-Zeitstempel (undefined-tolerant). Für den monotonen
+ * Merge von `joinedAt`: der jüngste bekannte Beitritt gewinnt, unabhängig vom
+ * `updatedAt`-LWW — sonst könnte ein späterer Rollenwechsel (höheres
+ * `updatedAt`, aber altes `joinedAt`) einen frischen Re-Join-Anker überschreiben
+ * und das Mitglied fiele fälschlich einem alten Tombstone zum Opfer. */
+function maxIso(a: string | undefined, b: string | undefined): string | undefined {
+  if (!a) return b;
+  if (!b) return a;
+  return (Date.parse(a) || 0) >= (Date.parse(b) || 0) ? a : b;
+}
+
+/**
+ * Kappt Zeitstempel aus der Zukunft auf „jetzt". Ohne die Kappung könnte ein
+ * manipulierter Payload mit `updatedAt`/`joinedAt`/`removedAt` weit in der
+ * Zukunft jeden künftigen legitimen LWW-Vergleich für immer gewinnen (ein
+ * Mitglied unentfernbar machen bzw. einen Re-Join dauerhaft blocken). Gekappt
+ * wirkt der Eintrag wie eine frische Änderung — die nächste legitime Änderung
+ * überstimmt ihn.
+ */
+function clampFutureIso(iso: string, nowMs: number): string {
+  const t = Date.parse(iso) || 0;
+  return t > nowMs + CLOCK_SKEW_TOLERANCE_MS ? new Date(nowMs).toISOString() : iso;
+}
+
+/** Klemmt beide Zeit-Anker eines eingehenden Mitglieds (`updatedAt`,
+ * `joinedAt`) gegen die Zukunft — ein manipulierter Ewigkeits-Stempel darf
+ * weder den LWW noch die Re-Join-Prüfung dauerhaft gewinnen. */
+function clampMemberStamps<M extends { updatedAt?: string; joinedAt?: string }>(m: M, nowMs: number): M {
+  const updatedAt = m.updatedAt ? clampFutureIso(m.updatedAt, nowMs) : m.updatedAt;
+  const joinedAt = m.joinedAt ? clampFutureIso(m.joinedAt, nowMs) : m.joinedAt;
+  return (updatedAt === m.updatedAt && joinedAt === m.joinedAt) ? m : { ...m, updatedAt, joinedAt };
+}
+
+/**
+ * Empfangs-Härtung für Tombstones: nur wohlgeformte Einträge (nicht-leere
+ * `deviceId`, parsebares `removedAt`), Zukunfts-Stempel gekappt, pro `deviceId`
+ * nur der jüngste, absteigend nach `removedAt` sortiert und auf
+ * `MAX_REMOVED_MEMBERS` gedeckelt.
+ */
+export function sanitizeRemovedMembers(raw: unknown, nowMs: number): RemovedSpaceMember[] {
+  if (!Array.isArray(raw)) return [];
+  const byId = new Map<string, RemovedSpaceMember>();
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const { deviceId, removedAt } = item as Record<string, unknown>;
+    if (typeof deviceId !== "string" || !deviceId) continue;
+    if (typeof removedAt !== "string" || !Date.parse(removedAt)) continue;
+    const clamped = clampFutureIso(removedAt, nowMs);
+    const prev = byId.get(deviceId);
+    if (!prev || Date.parse(clamped) > Date.parse(prev.removedAt)) {
+      byId.set(deviceId, { deviceId, removedAt: clamped });
+    }
+  }
+  return [...byId.values()]
+    .sort((a, b) => Date.parse(b.removedAt) - Date.parse(a.removedAt) || (a.deviceId < b.deviceId ? -1 : 1))
+    .slice(0, MAX_REMOVED_MEMBERS);
+}
+
+/** Tombstone für `deviceId` anhängen (bestehenden ersetzen) — für die lokale
+ * Entfern-Stelle. Deckelt wie der Merge. */
+export function addRemovedMember(
+  removed: RemovedSpaceMember[] | undefined,
+  deviceId: string,
+  removedAt: string,
+): RemovedSpaceMember[] {
+  const nowMs = Date.now();
+  return sanitizeRemovedMembers([...(removed ?? []).filter(t => t.deviceId !== deviceId), { deviceId, removedAt }], nowMs);
+}
+
+/** Tombstone für `deviceId` abräumen — für die lokalen Hinzufüge-Stellen
+ * (Re-Join: die neue Mitgliedschaft überstimmt die alte Entfernung). */
+export function clearRemovedMember(
+  removed: RemovedSpaceMember[] | undefined,
+  deviceId: string,
+): RemovedSpaceMember[] {
+  return (removed ?? []).filter(t => t.deviceId !== deviceId);
+}
+
+/**
+ * Roster-Merge für Payloads MIT `removedMembers`-Feld: Union + LWW pro Mitglied
+ * + Tombstones. Ersetzt die Voll-Ersetzung (`mergeSpaceMembers`), die zwei
+ * ununterscheidbare Fälle gleich behandelte — „Sender hat das Mitglied
+ * entfernt" und „Sender kennt den Beitritt noch nicht". Mit Tombstones ist die
+ * Entfernung explizit belegt, Abwesenheit heißt nur noch „kenne ich nicht":
+ *
+ * - **Union:** ein lokal bekanntes Mitglied, das im Payload fehlt, bleibt —
+ *   solange kein Tombstone es entfernt. Kein stiller Mitglieder-Verlust mehr,
+ *   wenn zwei Geräte dieselbe Versionsnummer nebenläufig bumpen (Split-Brain)
+ *   und der Stand mit dem fehlenden Beitritt das Versions-Gate gewinnt.
+ * - **LWW pro Mitglied** über `updatedAt` (`memberStamp`): der jüngere Stand
+ *   eines Eintrags gewinnt Rollen/Namen; bei Gleichstand der eingehende
+ *   (Bestand ohne Stempel verhält sich wie die frühere Ersetzung). `joinedAt`
+ *   (der Re-Join-Anker) wird dagegen MONOTON als Maximum gemergt (`maxIso`),
+ *   nicht dem `updatedAt`-LWW nachgezogen — sonst überschriebe ein späterer
+ *   Rollenwechsel (höheres `updatedAt`, altes `joinedAt`) einen frischen
+ *   Re-Join-Anker und das Mitglied fiele einem alten Tombstone zum Opfer.
+ *   Belohnungs-Ledger wird immer vereinigt, `points`/`streak`/`lastTaskDoneDay`
+ *   bleiben strikt lokal, ein lokal angereichertes `is_child` überlebt einen
+ *   Payload ohne das Flag (der Empfänger ermittelt es selbst, es gehört nicht
+ *   dem Sender).
+ * - **Tombstones:** Union beider Listen (jüngster `removedAt` pro Gerät); ein
+ *   Mitglied fliegt, wenn sein Beitritts-Anker (`joinedAt`, `memberJoinStamp` —
+ *   NICHT `updatedAt`, sonst höbe jeder Rollenwechsel die Entfernung auf) nicht
+ *   jünger als `removedAt` ist. Bei Gleichstand gewinnt die Entfernung (fail-
+ *   closed: rausgeworfen heißt keine Klarnamen mehr). Ein Re-Join (jüngeres
+ *   `joinedAt`) überlebt und räumt den Tombstone ab. Verworfen werden
+ *   Tombstones auf `founderId` (ein Haus verliert seinen Gründer nie per
+ *   Tombstone; bei legitimer Übergabe wechselt `founderId` zuerst) UND auf die
+ *   eigene `selfDeviceId` (mein Mitgliedsstatus im eigenen Roster wird nicht
+ *   von fremden Tombstones bestimmt — sonst würfe ein Mit-Mitglied mich aus
+ *   meinem eigenen Haus und mein Gerät propagierte das viral weiter).
+ *
+ * Der Merge ist kommutativ und idempotent (Union, pro-Eintrag-LWW, `joinedAt`-
+ * Maximum, Tombstone-Maximum) — er darf deshalb wie der Belohnungs-Ledger AM
+ * VERSIONS-GATE VORBEI laufen (`use-inbox-listener.ts`, Reject-Zweig): ein
+ * „alter" Sync kann ihn nicht beschädigen, wohl aber Beitritte oder
+ * Entfernungen tragen, die uns fehlen. Ohne den Bypass strandete ein per Union
+ * gerettetes Mitglied auf dem Gerät, das es gerettet hat — der Stand trägt
+ * dieselbe `versionMeta` wie der Sender und würde von jedem Dritten mit
+ * identischer Meta abgelehnt.
+ *
+ * Leerer eingehender Roster bleibt „keine Aussage" (Guard wie
+ * `mergeSpaceMembers`): der Sende-Filter (`filterMembersForRecipient`) schickt
+ * bewusst eine leere Liste an jeden, den der Sender nicht als Mitglied führt —
+ * dann werden auch dessen Tombstones ignoriert, sonst könnte ein solcher Sync
+ * den Roster über Tombstones doch noch leeren.
+ *
+ * Alt-Payloads (Feld fehlt): Voll-Ersetzung wie bisher (eingehende Stempel
+ * vorher gegen die Zukunft geklemmt — sonst machte ein `updatedAt: "9999"` im
+ * Alt-Pfad ein Mitglied unentfernbar), danach lokale Tombstones anwenden — eine
+ * hiesige Entfernung bleibt so auch gegen den Re-Add eines Alt-Stands wirksam,
+ * und Alt-Kicks (Abwesenheit) wirken weiter.
+ *
+ * `founderId`/`selfDeviceId`: die beiden vor Tombstones geschützten IDs. Beide
+ * müssen VERTRAUENSWÜRDIG (lokal ermittelt) übergeben werden — der Aufrufer gibt
+ * den lokal bekannten `founderId` und die eigene Geräte-ID, NICHT die aus dem
+ * (angreifer-kontrollierten) Payload.
+ */
+export function mergeSpaceRoster(
+  local: { members?: SpaceMember[]; removedMembers?: RemovedSpaceMember[] },
+  incoming: { members?: SpaceSyncPayload["members"]; removedMembers?: unknown },
+  founderId?: string,
+  selfDeviceId?: string,
+): { members: SpaceMember[]; removedMembers: RemovedSpaceMember[] } {
+  const nowMs = Date.now();
+  // Vor Tombstones geschützte IDs — Gründer + eigenes Gerät (beide lokal, nie
+  // aus dem Payload). Filtert in BEIDEN Tombstone-Quellen (lokal + eingehend).
+  // Zusätzlich zum übergebenen `founderId` jeder LOKAL als Gründer geführte
+  // Eintrag: das `founderId`-Feld wird beim Empfang unauthentifiziert aus dem
+  // Payload übernommen, die lokale founder-ROLLE ist der stabilere Anker —
+  // sonst könnte ein Angreifer erst `founderId` überschreiben und dann den
+  // echten Gründer per Tombstone entfernen. Die Rolle des Gründers selbst per
+  // LWW herabzustufen bliebe nötig und ist ein eigenes, breiteres Thema
+  // (Sync-Payload-Authentizität), das dieser Roster-Fix nicht abdeckt.
+  const guarded = new Set([founderId, selfDeviceId].filter(Boolean) as string[]);
+  for (const m of local.members ?? []) {
+    if (m.role === "founder" || (Array.isArray(m.roles) && m.roles.includes("founder"))) {
+      guarded.add(m.deviceId);
+    }
+  }
+  const localRemoved = sanitizeRemovedMembers(local.removedMembers, nowMs)
+    .filter(t => !guarded.has(t.deviceId));
+
+  // Alt-Sender ohne Tombstone-Feld: Voll-Ersetzung wie bisher, lokale
+  // Tombstones bleiben und wirken (siehe Doku oben). Eingehende Stempel
+  // vorher klemmen — mergeSpaceMembers selbst tut es nicht.
+  if (!Array.isArray(incoming.removedMembers)) {
+    const clampedIncoming = (incoming.members as SpaceMember[] | undefined)?.map(m => clampMemberStamps(m, nowMs));
+    const replaced = mergeSpaceMembers(local.members, clampedIncoming);
+    return applyMemberTombstones(replaced, localRemoved);
+  }
+
+  // Leerer Roster = keine Aussage über Mitglieder — dann auch keine über
+  // Entfernungen übernehmen (Begründung an `mergeSpaceMembers`).
+  const incomingMembers = incoming.members ?? [];
+  if (!incomingMembers.length) {
+    return { members: local.members ?? [], removedMembers: localRemoved };
+  }
+
+  const removedMerged = sanitizeRemovedMembers(
+    [...localRemoved, ...sanitizeRemovedMembers(incoming.removedMembers, nowMs)],
+    nowMs,
+  ).filter(t => !guarded.has(t.deviceId));
+
+  // Union + LWW pro Mitglied.
+  const byId = new Map<string, SpaceMember>();
+  for (const m of local.members ?? []) byId.set(m.deviceId, m);
+  for (const incRaw of incomingMembers) {
+    const inc = clampMemberStamps(incRaw as SpaceMember, nowMs);
+    const localM = byId.get(inc.deviceId);
+    if (!localM) {
+      byId.set(inc.deviceId, normalizeMemberRoles(inc));
+      continue;
+    }
+    const rewardAwards = mergeRewardAwards(localM.rewardAwards, inc.rewardAwards);
+    // joinedAt monoton (jüngster Beitritt gewinnt), unabhängig vom LWW.
+    const joinedAt = maxIso(localM.joinedAt, inc.joinedAt);
+    if (memberStamp(inc) >= memberStamp(localM)) {
+      byId.set(inc.deviceId, {
+        ...normalizeMemberRoles(inc),
+        ...(joinedAt ? { joinedAt } : {}),
+        ...(rewardAwards ? { rewardAwards } : {}),
+        ...(inc.is_child === undefined && localM.is_child !== undefined ? { is_child: localM.is_child } : {}),
+        points: localM.points,
+        streak: localM.streak,
+        lastTaskDoneDay: localM.lastTaskDoneDay,
+      });
+    } else {
+      byId.set(inc.deviceId, { ...localM, ...(joinedAt ? { joinedAt } : {}), ...(rewardAwards ? { rewardAwards } : {}) });
+    }
+  }
+
+  return applyMemberTombstones([...byId.values()], removedMerged);
+}
+
+/**
+ * Wendet Tombstones auf eine Mitglieder-Liste an: Einträge, deren Beitritts-
+ * Anker (`joinedAt`) nicht jünger als `removedAt` ist, fliegen; ein Re-Join
+ * (jüngeres `joinedAt`) überlebt und räumt seinen Tombstone ab.
+ */
+function applyMemberTombstones(
+  members: SpaceMember[],
+  removed: RemovedSpaceMember[],
+): { members: SpaceMember[]; removedMembers: RemovedSpaceMember[] } {
+  if (!removed.length) return { members, removedMembers: removed };
+  const removedById = new Map(removed.map(t => [t.deviceId, t]));
+  const surviving: SpaceMember[] = [];
+  for (const m of members) {
+    const tomb = removedById.get(m.deviceId);
+    if (tomb && Date.parse(tomb.removedAt) >= memberJoinStamp(m)) continue;
+    if (tomb) removedById.delete(m.deviceId);
+    surviving.push(m);
+  }
+  return { members: surviving, removedMembers: [...removedById.values()] };
 }
 
 export const ORDER_KEY = "aregoland_spaces_order";

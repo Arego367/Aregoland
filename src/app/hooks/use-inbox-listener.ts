@@ -44,7 +44,7 @@ import { getEntriesBySpace as getTimetableEntriesBySpace, replaceTimetableForSpa
 import { getHolidaysBySpace, getConfigsBySpace, replaceHolidaysForSpace, replaceConfigsForSpace } from "@/app/lib/school-schedule";
 import { notifyCancellation } from "@/app/lib/reminder-scheduler";
 import { registerFamilyVerbund } from "@/app/lib/person-identity";
-import { buildSyncPayload, mergeSpacePosts, mergeSpaceMembers, mergeRewardAwardsOnly, canSeeContent, DEFAULT_INACTIVITY_SUCCESSION_DAYS, ALL_FEATURES_ON, normalizeFeatures, memberHasRole, memberRoleList, filterMembersForRecipient, filterPostsForRecipient, filterReportsForRecipient, filterChannelsForRecipient, filterRoomsForRecipient, mergeSpaceChannels, mergeSpaceRooms, sanitizeAppearance } from "@/app/lib/spaces-domain";
+import { buildSyncPayload, mergeSpacePosts, mergeSpaceRoster, mergeRewardAwardsOnly, canSeeContent, clearRemovedMember, DEFAULT_INACTIVITY_SUCCESSION_DAYS, ALL_FEATURES_ON, normalizeFeatures, memberHasRole, memberRoleList, filterMembersForRecipient, filterPostsForRecipient, filterReportsForRecipient, filterChannelsForRecipient, filterRoomsForRecipient, mergeSpaceChannels, mergeSpaceRooms, sanitizeAppearance } from "@/app/lib/spaces-domain";
 import { loadCustomEmojis, replaceCustomEmojis, sanitizeCustomEmojis } from "@/app/lib/space-custom-emojis";
 import { computeAccessChangeNotices } from "@/app/lib/space-access-notify";
 import { getCurrentHeirAtIndex } from "@/app/lib/space-heirs";
@@ -1155,7 +1155,11 @@ export function useInboxListener(args: InboxListenerArgs) {
                   space_description: sp?.description ?? '', gruender_name: identity.displayName,
                 }, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
                 if (sp) {
-                  sp.members = [...(sp.members ?? []), { deviceId: reqUserId, displayName: reqUserName, role: 'guest', joinedAt: new Date().toISOString() }];
+                  // `updatedAt` = LWW-Anker des Roster-Merges; ein evtl. alter
+                  // Entfernungs-Tombstone wird abgeräumt (Re-Join überstimmt).
+                  const joinStamp = new Date().toISOString();
+                  sp.members = [...(sp.members ?? []), { deviceId: reqUserId, displayName: reqUserName, role: 'guest', joinedAt: joinStamp, updatedAt: joinStamp }];
+                  sp.removedMembers = clearRemovedMember(sp.removedMembers, reqUserId);
                   localStorage.setItem('aregoland_spaces', JSON.stringify(spaces));
                   // Versions-Bump wie der Annehmen-Pfad im Mitglieder-Tab
                   // (SpacesScreen `updateSpace`) — der Roster hat sich geändert.
@@ -1314,7 +1318,13 @@ export function useInboxListener(args: InboxListenerArgs) {
                 // mitschicken — sonst antwortet ausgerechnet der Anfrage-Pfad,
                 // über den ein frisches Gerät seinen Erst-Stand holt, ohne die
                 // Punkte-Bilanz der Kinder.
-                members: filterMembersForRecipient((space.members ?? []) as any[], msg.requester_id).map((m: any) => ({ deviceId: m.deviceId, displayName: m.displayName, role: m.role, roles: (Array.isArray(m.roles) && m.roles.length > 0) ? m.roles : (m.role ? [m.role] : []), joinedAt: m.joinedAt, ...(Array.isArray(m.rewardAwards) && m.rewardAwards.length > 0 ? { rewardAwards: m.rewardAwards } : {}) })),
+                members: filterMembersForRecipient((space.members ?? []) as any[], msg.requester_id).map((m: any) => ({ deviceId: m.deviceId, displayName: m.displayName, role: m.role, roles: (Array.isArray(m.roles) && m.roles.length > 0) ? m.roles : (m.role ? [m.role] : []), joinedAt: m.joinedAt, ...(m.updatedAt ? { updatedAt: m.updatedAt } : {}), ...(Array.isArray(m.rewardAwards) && m.rewardAwards.length > 0 ? { rewardAwards: m.rewardAwards } : {}) })),
+                // Entfernungs-Tombstones wie buildSyncPayload: immer als Array
+                // (Feld-Anwesenheit = „Sender spricht Tombstones"), Inhalt nur
+                // an Mitglieder.
+                removedMembers: ((space.members ?? []) as any[]).some((m: any) => m.deviceId === msg.requester_id)
+                  ? (space.removedMembers ?? [])
+                  : [],
                 // 237g: Pro Anfrager auf die sichtbaren Kanäle filtern
                 // (filterChannelsForRecipient → canSeeChannel) — wie buildSyncPayload.
                 // Sonst liefe dieser Inline-Responder am Sende-Filter vorbei und
@@ -1502,12 +1512,53 @@ export function useInboxListener(args: InboxListenerArgs) {
             // neue Mitglied bekäme nie Daten. Beim Update schützt sie vor Stale-
             // Overwrite (alter Stand überschreibt frischeren).
             if (idx >= 0 && msg.versionMeta && !SpaceVersionStore.shouldAccept(msg.space_id, msg.versionMeta)) {
-              // 1172c: Den Belohnungs-Ledger trotzdem einsammeln. Er wird
-              // vereinigt statt ersetzt, kann von einem abgelehnten Sync also
-              // nicht beschädigt werden — wohl aber Awards enthalten, die uns
-              // fehlen. Ohne diese Ausnahme bliebe genau der Nebenläufigkeits-
-              // Fall stecken, für den der Ledger gebaut ist (Begründung an
-              // `mergeRewardAwardsOnly`).
+              // Spricht der Sender Tombstones (Feld vorhanden), läuft der KOMPLETTE
+              // Roster-Merge am Versions-Gate vorbei: Union + LWW + Tombstones sind
+              // kommutativ/idempotent — ein „alter" Sync kann den Roster nicht
+              // beschädigen, wohl aber Beitritte, Rollen-Stände oder Entfernungen
+              // tragen, die uns fehlen. Ohne den Bypass strandete ein per Union
+              // gerettetes Mitglied auf dem Gerät, das es gerettet hat (der Stand
+              // trägt dieselbe versionMeta wie der Sender und würde von Dritten
+              // mit identischer Meta abgelehnt), und ein Kick vom Gerät mit der
+              // niedrigeren Rolle erreichte das Gründer-Gerät erst beim nächsten
+              // Versions-Sprung. Die Space-Version selbst bleibt unangetastet.
+              if (Array.isArray(msg.removedMembers)) {
+                const localSpace = existing[idx] ?? {};
+                // Guards VERTRAUENSWÜRDIG (lokal): Gründer + eigenes Gerät nie
+                // per fremdem Tombstone entfernen.
+                const roster = mergeSpaceRoster(
+                  { members: localSpace.members, removedMembers: localSpace.removedMembers },
+                  { members: msg.members, removedMembers: msg.removedMembers },
+                  localSpace.founderId,
+                  identity?.deviceId,
+                );
+                // Substanz-Signatur: entscheidet, ob der Bypass speichert. Erfasst
+                // alle rettens-werten Änderungen — Mitglieder-Menge, Rollen, Name,
+                // `joinedAt` (Re-Join-Anker), Reward-IDs, Tombstone-Menge UND deren
+                // `removedAt` (ein neuerer Kick-Stempel muss durch). RAUS bleibt
+                // allein `updatedAt`: der reine LWW-Timestamp trägt keine eigene
+                // Substanz und wandert bei jeder Zukunfts-Kappung gegen die lokale
+                // Uhr — nur er erzeugte den Stale-Resend-Churn. `joinedAt`/`removedAt`
+                // sind bei ehrlichen Geräten stabil (nur echte (Re-)Beitritte/Kicks
+                // bewegen sie), bringen den Churn also nicht zurück.
+                const rosterSig = (members: any[], removed: any[]) => JSON.stringify([
+                  members.map((m: any) => [m.deviceId, m.role, memberRoleList(m).join('|'), m.displayName ?? '', m.joinedAt ?? '', (m.rewardAwards ?? []).map((a: any) => a.id).sort().join('|')]).sort(),
+                  removed.map((t: any) => [t.deviceId, t.removedAt]).sort(),
+                ]);
+                const changed = rosterSig(roster.members, roster.removedMembers) !== rosterSig(localSpace.members ?? [], localSpace.removedMembers ?? []);
+                if (changed) {
+                  existing[idx] = { ...localSpace, members: roster.members, removedMembers: roster.removedMembers };
+                  localStorage.setItem(SPACES_KEY, JSON.stringify(existing));
+                  notifySpacesChanged();
+                }
+                return;
+              }
+              // 1172c (Alt-Sender ohne Tombstone-Feld): nur den Belohnungs-Ledger
+              // einsammeln. Er wird vereinigt statt ersetzt, kann von einem
+              // abgelehnten Sync also nicht beschädigt werden — wohl aber Awards
+              // enthalten, die uns fehlen. Ohne diese Ausnahme bliebe genau der
+              // Nebenläufigkeits-Fall stecken, für den der Ledger gebaut ist
+              // (Begründung an `mergeRewardAwardsOnly`).
               const rescue = mergeRewardAwardsOnly(existing[idx]?.members, msg.members);
               if (rescue.changed) {
                 existing[idx] = { ...existing[idx], members: rescue.members };
@@ -1516,10 +1567,23 @@ export function useInboxListener(args: InboxListenerArgs) {
               }
               return;
             }
-            // Mitglieder über `mergeSpaceMembers` normalisieren (Rollen-Liste
-            // auffüllen). 238b: vor das Literal gezogen, damit der reports-Merge
-            // die eigene Rolle kennt.
-            const mergedMembers = mergeSpaceMembers(existing[idx]?.members, msg.members);
+            // Roster mergen (`mergeSpaceRoster`): Union + LWW pro Mitglied +
+            // Entfernungs-Tombstones bei neuen Sendern, Voll-Ersetzung bei
+            // Alt-Payloads ohne `removedMembers`-Feld. Normalisiert dabei die
+            // Rollen-Liste. 238b: vor das Literal gezogen, damit der
+            // reports-Merge die eigene Rolle kennt.
+            const roster = mergeSpaceRoster(
+              { members: existing[idx]?.members, removedMembers: existing[idx]?.removedMembers },
+              { members: msg.members, removedMembers: msg.removedMembers },
+              // Tombstone-Gründer-Guard: LOKALEN founderId bevorzugen (nicht den
+              // angreifer-kontrollierten `msg.founderId`) — sonst könnte ein
+              // gespoofter `msg.founderId` den Schutz des echten Gründers
+              // aushebeln. Nur beim Erst-Sync (kein lokaler Stand) auf den
+              // eingehenden zurückfallen. Zusätzlich das eigene Gerät schützen.
+              existing[idx]?.founderId ?? msg.founderId,
+              identity?.deviceId,
+            );
+            const mergedMembers = roster.members;
             const mergedSpace = {
               ...(idx >= 0 ? existing[idx] : {}),
               id: msg.space_id,
@@ -1529,6 +1593,7 @@ export function useInboxListener(args: InboxListenerArgs) {
               color: msg.color ?? existing[idx]?.color ?? 'from-purple-600 to-fuchsia-500',
               founderId: msg.founderId ?? '',
               members: mergedMembers,
+              removedMembers: roster.removedMembers,
               // Aufgabe 213b: Eingehende Posts mit den lokalen vereinigen statt
               // zu verwerfen — vorher gingen alle fremden Beiträge verloren.
               // 237e: Defense-in-depth — nach dem Union nur die Beiträge behalten,

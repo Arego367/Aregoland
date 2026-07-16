@@ -665,7 +665,17 @@ export interface SpaceSyncPayload {
   // dem die Aufgabe abgehakt wurde. Der Empfänger vereinigt es über die
   // Vorkommens-`id` (`mergeSpaceMembers`) statt es zu ersetzen — ein Alt-Client
   // ohne das Feld löscht damit keine Punkte mehr.
-  members: { deviceId: string; displayName: string; role: string; roles?: string[]; joinedAt?: string; is_child?: boolean; rewardAwards?: import('../types').RoomTaskAward[] }[];
+  // `updatedAt` = Pro-Mitglied-Änderungsstempel (LWW-Anker des Roster-Merges,
+  // siehe `mergeSpaceRoster` in spaces-domain.ts). Optional für Abwärtskompat —
+  // fehlend zählt beim Empfänger als ältester Stand (Ersetzungs-Verhalten).
+  members: { deviceId: string; displayName: string; role: string; roles?: string[]; joinedAt?: string; updatedAt?: string; is_child?: boolean; rewardAwards?: import('../types').RoomTaskAward[] }[];
+  // Entfernungs-Tombstones des Rosters. Semantik der FELD-Anwesenheit: trägt
+  // der Payload das Feld (auch leer), spricht der Sender Tombstones — der
+  // Empfänger merged den Roster per Union + LWW + Tombstones statt zu ersetzen
+  // (`mergeSpaceRoster`). Fehlt das Feld (Alt-Client), bleibt die Voll-
+  // Ersetzung, sonst würde jede Alt-Entfernung (nur als Abwesenheit codiert)
+  // unwirksam.
+  removedMembers?: { deviceId: string; removedAt: string }[];
   channels: unknown[];
   customRoles: unknown[];
   // Aufgabe 213b: News-/Ankündigungs-/Event-Posts eines Raums (`space.posts`).
