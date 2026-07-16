@@ -265,6 +265,15 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       }
 
       const msgId = msg.senderMsgId ?? `p2p-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      // ERST die Entdopplung, DANN die Bytes ablegen — die Reihenfolge ist der
+      // Punkt. `externalizeMedia` vergibt IMMER eine frische Id; lief es vor der
+      // Prüfung, hinterließ jede Doppel-Zustellung ein Medium, auf das nie eine
+      // Nachricht zeigt: kein Löschen erwischt es, und in die Sicherung wandert
+      // es trotzdem. Doppelt kommt real an — der Nachsende-Flush nach
+      // ausgebliebener Quittung schickt dieselbe msgId erneut, und auf einem
+      // Multi-Device-Konto trifft jede Datei zusätzlich als Spiegel ein.
+      // Dieselbe Reihenfolge hält der Spiegel-Pfad ein (`chat-mirror-sync`).
+      if (loadHistory(roomId).some((m) => m.id === msgId)) return;
       // Die Bytes gehen in den Medien-Speicher, BEVOR die Nachricht in den
       // Verlauf geht — sonst schriebe `saveHistory` unten ein mehrere MB großes
       // Bild in den ~5-MB-localStorage und flöge (ungefangen) mit einem
@@ -303,6 +312,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // drin, auch nach App-Neustart weg"). Synchrones Schreiben hier ist das
         // Sicherheitsnetz; der ChatScreen-Handler und sein Persist-Effekt
         // entdoppeln über die msgId, es entsteht kein Doppel-Eintrag.
+        // Die id-Prüfung deckt jetzt nur noch das enge Rest-Fenster ab, in dem
+        // ein Doppel GENAU während des `await` oben eintrifft — der Normalfall
+        // ist vorher raus.
         const history = loadHistory(roomId);
         if (!history.some((m) => m.id === msgId)) {
           history.push(stored);
@@ -317,9 +329,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // 454n: Eine nachgesendete 1:1-Nachricht (ausgebliebene Empfangs-Quittung
         // → Reconnect-Flush, 448ag) trägt DIESELBE msgId. Steht sie schon im
         // Verlauf, ist sie ein Doppel — nicht erneut anhängen und keine Folge-
-        // Effekte (Ungelesen-Zähler, Toast, Benachrichtigung) auslösen. Der OFFENE
-        // Chat entdoppelt analog über die id-Prüfung im ChatScreen-Handler; nur der
-        // GESCHLOSSENE Pfad hatte diese Prüfung bisher nicht. Die Empfangs-Quittung
+        // Effekte (Ungelesen-Zähler, Toast, Benachrichtigung) auslösen. Wie im
+        // offenen Zweig bleibt hier nur das Rest-Fenster des `await`; der
+        // Normalfall ist schon vor dem Ablegen der Bytes raus. Die Empfangs-Quittung
         // an den Absender schickt der P2PManager unabhängig hiervon (sendDeliveryAck
         // direkt nach messageCb), der Nachsende-Zyklus endet also trotzdem.
         const history = loadHistory(roomId);
@@ -1673,7 +1685,12 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const groupRoomId = msg.groupId;
       const msgId = msg.senderMsgId ?? `g2p-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
       const senderLabel = msg.senderName || msg.senderDeviceId;
-      // Bytes in den Medien-Speicher, bevor der Verlauf sie sähe (s. 1:1-Empfang).
+      // Erst entdoppeln, dann die Bytes ablegen (s. 1:1-Empfang): der
+      // Nachsende-Flush der Gruppen-Queue schickt dieselbe msgId erneut, und
+      // eine frische Id vor der Prüfung ließe jedes Mal Bytes ohne Nachricht
+      // zurück. Ohne `senderMsgId` gibt es nichts zu entdoppeln — die Id oben
+      // ist dann frisch gewürfelt und kann gar nicht schon dastehen.
+      if (msg.senderMsgId && loadHistory(groupRoomId).some((m) => m.id === msg.senderMsgId)) return;
       const stored: StoredMessage = await externalizeMedia({
         id: msgId,
         text: msg.text,

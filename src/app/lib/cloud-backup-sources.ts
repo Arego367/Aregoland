@@ -17,7 +17,7 @@
 
 import { registerBackupBinarySource } from '@/app/lib/cloud-backup-engine';
 import { diaryBinarySource } from '@/app/lib/diary-media';
-import { chatMediaBinarySource, migrateInlineChatMedia } from '@/app/lib/chat-media';
+import { chatMediaBinarySource, migrateInlineChatMedia, sweepOrphanedChatMedia } from '@/app/lib/chat-media';
 
 let started = false;
 
@@ -36,5 +36,13 @@ export function initCloudBackupSources(): void {
   // Bestands-Nachrichten mit inline liegenden Bytes einsammeln. Läuft im
   // Hintergrund: nichts wartet darauf, und scheitert es, bleiben die
   // Nachrichten unverändert (die Anzeige kommt mit beiden Formen zurecht).
-  void migrateInlineChatMedia();
+  //
+  // Danach — nicht daneben — die Medien wegräumen, auf die keine Nachricht mehr
+  // zeigt: der Umzug legt reihenweise Bytes ab, deren Nachricht erst am Ende
+  // eines Raums geschrieben wird. Gleichzeitig sähe das Aufräumen genau die als
+  // verwaist. Der Sicherungs-Motor braucht auf keines von beidem zu warten: er
+  // liest den Medien-Speicher, wie er ihn vorfindet.
+  void migrateInlineChatMedia()
+    .then(() => sweepOrphanedChatMedia())
+    .catch(() => { /* nicht aufräumen ist immer die sichere Seite */ });
 }

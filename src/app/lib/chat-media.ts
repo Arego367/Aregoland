@@ -371,6 +371,161 @@ export async function migrateInlineChatMedia(): Promise<void> {
   }
 }
 
+// ── Aufräumen: Bytes ohne Nachricht ─────────────────────────────────────────
+
+/** Wann zuletzt aufgeräumt wurde. */
+const SWEEP_KEY = "aregoland_chat_media_swept";
+/** Medien ohne Nachricht — Id → wann sie zum ersten Mal so gesehen wurde (ms). */
+const ORPHAN_KEY = "aregoland_chat_media_orphans";
+/** Höchstens einmal am Tag: ein Lauf liest jeden Verlauf einmal ganz. */
+const SWEEP_INTERVAL_MS = 24 * 60 * 60 * 1000;
+/**
+ * Wie lange ein Medium ohne Nachricht liegen bleibt, bevor es fällt.
+ *
+ * Großzügig, weil die Frist der einzige Schutz ist, der IMMER greift — die
+ * Quellen-Sperre unten deckt nur den Total-Ausfall. Wer aus der Sicherung
+ * zurückholt und dabei seine Verläufe NICHT zurückbekommt (die Medien kommen
+ * unabhängig davon), hat damit einen Monat Zeit, es zu wiederholen, bevor die
+ * Bilder fallen. Länger liegen zu lassen kostet nur Platz im großzügigen
+ * Medien-Speicher; zu früh zu löschen kostet die Bilder endgültig.
+ */
+const ORPHAN_GRACE_MS = 30 * 24 * 60 * 60 * 1000;
+
+interface ReferenceScan {
+  ids: Set<string>;
+  /** Steht die Verlaufs-Quelle dieser Herkunft überhaupt da? */
+  hasDirectSource: boolean;
+  hasSpaceSource: boolean;
+}
+
+/**
+ * Sammelt jede `mediaId`, auf der eine Nachricht steht.
+ *
+ * DIESE LISTE IST DIE GANZE SICHERHEIT des Aufräumens: jede vergessene Quelle
+ * ist ein Bild, das gelöscht wird, obwohl eine Nachricht noch darauf zeigt.
+ * Darum wird hier selbst geparst und bei kaputtem JSON GEWORFEN, statt wie
+ * `loadHistory` still auf `[]` auszuweichen — ein unlesbarer Verlauf sähe sonst
+ * aus wie „referenziert nichts" und nähme seine Bilder mit.
+ *
+ * - `aregoland_msg_*` — 1:1- UND Gruppen-Verläufe. Der Präfix-Vergleich fasst
+ *   beide: eine Gruppen-Room heißt `group-…` und hat kein `:`.
+ * - `aregoland_space_chats` — alle Haus-Kanäle unter einem Schlüssel.
+ * - `aregoland_space_chat_pending_decrypt` — der Warte-Puffer des Haus-Chats,
+ *   für Nachrichten, deren Schlüssel noch fehlt. Meist trägt der gar keine
+ *   `mediaId` (die Wire-Form entsteht VOR dem Auslagern) oder die des Absenders,
+ *   die hier auf nichts zeigt. Ein Fall bleibt aber: der Backfill liefert auch
+ *   die EIGENEN Nachrichten zurück, und `stripPlaintextContent`
+ *   (`space-chats.ts`) räumt `fileData` weg, lässt `mediaId` aber stehen — eine
+ *   eigene, wartende Nachricht hält damit einen echten Verweis, und den
+ *   einzigen, sobald ihr Kanal-Eintrag aus dem 500er-Deckel gefallen ist.
+ *   Mitzulesen kostet nichts und macht nur vorsichtiger.
+ *
+ * Nur die beiden ECHTEN Verläufe zählen als „Quelle steht da" (`has…Source`) —
+ * der Warte-Puffer ausdrücklich NICHT. Er ist ein Seiten-Puffer, der schon von
+ * einer einzigen unentschlüsselbaren Live-Nachricht angelegt wird, und
+ * `removePendingDecrypt` lässt sein leeres `{}` für immer liegen. Sein bloßes
+ * Dasein als „die Haus-Verläufe sind da" zu lesen, hebelte die Sperre genau
+ * dann aus, wenn sie gebraucht wird.
+ */
+function collectReferencedMediaIds(): ReferenceScan {
+  const ids = new Set<string>();
+  let hasDirectSource = false;
+  let hasSpaceSource = false;
+
+  const take = (msgs: unknown) => {
+    if (!Array.isArray(msgs)) return;
+    for (const m of msgs as MediaCarrier[]) if (m?.mediaId) ids.add(m.mediaId);
+  };
+
+  for (const key of Object.keys(localStorage)) {
+    if (!key.startsWith("aregoland_msg_")) continue;
+    hasDirectSource = true;
+    take(JSON.parse(localStorage.getItem(key) ?? "[]"));
+  }
+
+  for (const key of ["aregoland_space_chats", "aregoland_space_chat_pending_decrypt"]) {
+    const raw = localStorage.getItem(key);
+    if (!raw) continue;
+    // Nur der echte Verlauf zählt als Quelle — der Warte-Puffer daneben nicht.
+    if (key === "aregoland_space_chats") hasSpaceSource = true;
+    for (const msgs of Object.values(JSON.parse(raw) as Record<string, unknown>)) take(msgs);
+  }
+
+  return { ids, hasDirectSource, hasSpaceSource };
+}
+
+/**
+ * Wirft die Medien weg, auf die keine Nachricht mehr zeigt.
+ *
+ * Nötig, seit die Bytes nicht mehr IN der Nachricht stecken: fällt eine
+ * Nachricht aus dem Verlauf (500er-Deckel, Notfall-Kürzen am vollen Speicher,
+ * einzeln gelöscht), fällt nur noch der VERWEIS — die Bytes blieben für immer
+ * liegen. Sie überlebten sogar „Chatverlauf löschen" (`clearChatLocal` kennt nur
+ * die Ids AUS dem Verlauf) und wanderten weiter in die Sicherung.
+ *
+ * WARUM ZWEI LÄUFE MIT ABSTAND und nicht sofort: ein Medium wird abgelegt,
+ * BEVOR seine Nachricht im Verlauf steht — dazwischen liegt je nach Weg ein
+ * `await` oder ein ganzer React-Effekt. Ein Lauf, der einfach löscht, was er
+ * gerade nicht referenziert sieht, erwischt genau das gerade eintreffende Bild.
+ * Darum zählt nicht, wie ALT ein Medium ist, sondern wie lange es schon OHNE
+ * Nachricht dasteht: der erste Lauf merkt es nur vor, erst ein Lauf nach der
+ * Frist löscht. Ist die Nachricht bis dahin da, fällt der Vermerk weg.
+ *
+ * Auf `storedAt` darf sich das ausdrücklich NICHT stützen, so nahe es liegt:
+ * aus der Sicherung zurückgeholte Medien tragen den ALTEN Zeitstempel von
+ * damals (`chatMediaBinarySource.write`). Eine Alters-Schonfrist träfe also
+ * ausgerechnet sie — die Medien, deren Verläufe womöglich noch gar nicht
+ * zurückgeschrieben sind.
+ *
+ * Fehlt die Verlaufs-Quelle einer Herkunft GANZ, bleibt diese Herkunft
+ * unangetastet: „nichts gelesen" ist von „nichts referenziert" nicht zu
+ * unterscheiden, und ein Zurückholen, dessen Verläufe scheitern (die Medien
+ * kommen unabhängig davon), sähe sonst aus wie „alles verwaist". Was hier
+ * fälschlich fällt, ist endgültig weg — der nächste Sicherungs-Lauf räumt es
+ * binnen Minuten auch aus der Cloud, und ein Server, der es zurückgäbe, ist
+ * nicht vorgesehen (eiserne Regel).
+ */
+export async function sweepOrphanedChatMedia(): Promise<void> {
+  const now = Date.now();
+  const last = Date.parse(localStorage.getItem(SWEEP_KEY) ?? "");
+  if (Number.isFinite(last) && now - last < SWEEP_INTERVAL_MS) return;
+
+  // Wirft bei einem unlesbaren Verlauf — dann wird lieber gar nicht geräumt.
+  const scan = collectReferencedMediaIds();
+  const seen = JSON.parse(localStorage.getItem(ORPHAN_KEY) ?? "{}") as Record<string, number>;
+  const next: Record<string, number> = {};
+  const doomed: string[] = [];
+
+  for (const origin of ["direct", "space"] as const) {
+    if (!(origin === "direct" ? scan.hasDirectSource : scan.hasSpaceSource)) continue;
+    // Nur die Ids, ohne eine einzige DataURL anzufassen. Ein Medium, dessen
+    // Herkunft fehlt, steht in keinem der beiden Läufe und bleibt damit liegen —
+    // die sichere Richtung.
+    for (const meta of await listChatMediaMeta(origin)) {
+      if (scan.ids.has(meta.id)) continue;
+      const since = seen[meta.id] ?? now;
+      if (now - since >= ORPHAN_GRACE_MS) doomed.push(meta.id);
+      else next[meta.id] = since;
+    }
+  }
+
+  await deleteChatMedia(doomed);
+
+  // Erst nach dem Löschen: scheitert das, steht die Marke nicht und der nächste
+  // Lauf nimmt denselben Stand noch einmal vor.
+  //
+  // Zwei getrennte `try`, Marke zuerst — und das ist kein Schönheitsgriff: in
+  // EINEM Block reißt die volle Merkliste die Marke mit, und ohne Marke fährt
+  // JEDER App-Start wieder den vollen Scan über alle Verläufe. Ausgerechnet am
+  // vollen Speicher wäre das Aufräumen dann dauerhaft teuer.
+  try { localStorage.setItem(SWEEP_KEY, new Date(now).toISOString()); } catch { /* Quota */ }
+  // Passt die Merkliste nicht mehr, fängt jede Frist beim nächsten Lauf neu an:
+  // es wird dann nichts gelöscht, statt zu früh. Die sichere Richtung — und der
+  // Platz gehört ohnehin erst den Verläufen (die Liste ist um Größenordnungen
+  // kleiner als ein einziges Bild, aber sie hat keinen Vorrang).
+  try { localStorage.setItem(ORPHAN_KEY, JSON.stringify(next)); } catch { /* Quota */ }
+}
+
 /** Löscht Medien restlos (beim Löschen eines Verlaufs — nichts bleibt liegen). */
 export async function deleteChatMedia(ids: string[]): Promise<void> {
   if (ids.length === 0) return;
