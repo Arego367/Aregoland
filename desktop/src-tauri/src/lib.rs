@@ -441,7 +441,6 @@ fn app_storage_list(app: tauri::AppHandle, prefix: String) -> Result<Vec<String>
     Ok(out)
 }
 
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
 // ── Aufgabe 799ab: OTA-Kommandos für die Auto-Update-Mechanik ────────────────
 //
 // Das Frontend (version-sync.ts) entscheidet über den Swap-Neustart anhand
@@ -464,6 +463,10 @@ async fn ota_check_now(app: tauri::AppHandle) -> Option<String> {
     ota_downloader::check_and_stage(&app).await
 }
 
+// WICHTIG: dieses Attribut muss DIREKT über `run()` stehen (es macht run zum
+// 0-Argument-Mobile-Einstiegspunkt; auf Desktop ist es inaktiv — ein Item
+// dazwischen bricht NUR den Android-Build, E0593).
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[allow(unused_mut)]
     let mut builder = tauri::Builder::default()
