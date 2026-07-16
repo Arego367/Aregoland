@@ -69,6 +69,11 @@ async function seedAndOpenSpace(page: Page) {
   await page.route('**/whoami/**', route => route.abort());
   await page.goto('/');
   await page.waitForLoadState('domcontentloaded');
+  // Auf die still erzeugte Identität WARTEN, nicht schlafen — der Boot läuft
+  // seit dem Speicher-Umbau asynchron (src/main.tsx); wer VOR der Identität
+  // seedet und neu lädt, dem überschreibt createIdentity→initFsk das FSK und
+  // das Onboarding fängt jeden Klick ab (Muster wie space-call-buttons.spec).
+  await page.waitForFunction(() => !!localStorage.getItem('aregoland_identity'), undefined, { timeout: 20_000 });
   await page.waitForTimeout(1500);
   const verstanden = page.locator('text=Verstanden').first();
   if (await verstanden.isVisible({ timeout: 3000 }).catch(() => false)) await verstanden.click();

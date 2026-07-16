@@ -122,6 +122,13 @@ async function openChannel(page: Page, myRole: 'founder' | 'guest', withOtherMem
   await page.route('**/whoami/**', route => route.abort());
   await page.goto('/');
   await page.waitForLoadState('domcontentloaded');
+  // Auf die still erzeugte Identität WARTEN, nicht schlafen: der Boot läuft
+  // seit dem Speicher-Umbau asynchron (Rückholung vor dynamischem App-Chunk,
+  // src/main.tsx), unter Gate-Last/kaltem Vite dauert er länger als jeder
+  // feste Schlaf. Wer VOR der Identität seedet und neu lädt, dem überschreibt
+  // der zweite Boot per createIdentity→initFsk das geseedete FSK — und das
+  // Onboarding fängt dann jeden Klick ab.
+  await page.waitForFunction(() => !!localStorage.getItem('aregoland_identity'), undefined, { timeout: 20_000 });
   await page.waitForTimeout(1500);
   const verstanden = page.locator('text=Verstanden').first();
   if (await verstanden.isVisible({ timeout: 3000 }).catch(() => false)) await verstanden.click();
