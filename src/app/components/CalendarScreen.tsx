@@ -1895,6 +1895,9 @@ export default function CalendarScreen({
       timeBlockId: patch.timeBlockId,
       priority: patch.priority,
       priorityEscalation: patch.recurrence ? patch.priorityEscalation : undefined,
+      // Freigabe-Schalter (5.60): nur geteilt + ohne Wiederholung.
+      requiresApproval:
+        invitedMembers && !patch.recurrence ? patch.requiresApproval : undefined,
     });
     if (invitedMembers && allMemberIds.length > 0) {
       const recipients = allMemberIds.filter((id) => id !== myDeviceId);

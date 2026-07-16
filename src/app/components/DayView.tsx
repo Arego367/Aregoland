@@ -40,6 +40,7 @@ import {
   Building2,
   ClipboardList,
   Repeat,
+  Clock3,
 } from "lucide-react";
 import type {
   CalendarEvent,
@@ -75,6 +76,8 @@ import {
   setLocalMemberStatus,
   setListMembers,
   effectiveTaskPriority,
+  reportLocalApproval,
+  decideLocalApproval,
 } from "@/app/lib/tasks";
 import {
   DAY_COLLAPSE_DEFAULT_EVENT,
@@ -94,6 +97,8 @@ import type {
   TaskStatusUpdateMessage,
   TaskListInviteMessage,
   TaskListItemStatusMessage,
+  TaskApprovalReportMessage,
+  TaskApprovalDecisionMessage,
 } from "@/app/lib/p2p-manager";
 import TaskEditorModal, {
   type TaskEditorPatch,
@@ -102,6 +107,17 @@ import TaskEditorModal, {
 import TaskListEditorModal, {
   type TaskListEditorPatch,
 } from "./TaskListEditorModal";
+import {
+  TaskApprovalReportDialog,
+  TaskApprovalDecideDialog,
+  type ApprovalPhoto,
+} from "./TaskApprovalDialogs";
+import {
+  putAttachment,
+  announceAttachment,
+  newAttachmentId,
+} from "@/app/lib/group-attachments";
+import { loadHistory, saveHistory, type StoredMessage } from "@/app/lib/chats";
 import MiniChat from "./MiniChat";
 import StatusDot from "./StatusDot";
 import { deriveRoomId } from "@/app/auth/share";
@@ -296,6 +312,12 @@ export default function DayView({
   // der CalendarScreen als direkte Erstellungs-Maske (Forgejo #53).
   const [editingTask, setEditingTask] = useState<Task | null>(null);
   const [editingList, setEditingList] = useState<TaskList | null>(null);
+  // Freigabe-Aufgaben (5.60): Melde-Dialog (Mitglied) + Prüf-Dialog (Urheber).
+  const [reportingTask, setReportingTask] = useState<Task | null>(null);
+  const [decidingApproval, setDecidingApproval] = useState<{
+    task: Task;
+    member: TaskInvitedMember;
+  } | null>(null);
 
   // 1158c — Cross-Raum-Aggregator. Alle mir zugewiesenen, offenen RoomTasks
   // über alle Räume hinweg; raum-übergreifend und tag-unabhängig (Sortierung
@@ -436,6 +458,121 @@ export default function DayView({
     [myDeviceId, myName],
   );
 
+  /** Empfänger einer Freigabe-Nachricht (5.60): alle Mitglieder + Urheber, ohne mich. */
+  const approvalRecipients = useCallback(
+    (task: Task): string[] => {
+      const recipients = new Set<string>();
+      for (const m of task.invitedMembers ?? []) {
+        if (m.deviceId !== myDeviceId) recipients.add(m.deviceId);
+      }
+      if (task.invitedBy && task.invitedBy !== myDeviceId) recipients.add(task.invitedBy);
+      return Array.from(recipients);
+    },
+    [myDeviceId],
+  );
+
+  /** Meldet die eigene Erledigung einer Freigabe-Aufgabe (5.60) — mit optionalem
+   *  Foto-Beweis: Blob in die Anhang-Ablage, Chunk-Fanout an die Empfänger, am
+   *  Task reist nur der Verweis. */
+  const handleSubmitApprovalReport = (task: Task, photo: ApprovalPhoto | null) => {
+    if (!myDeviceId) return;
+    const report = {
+      reportedAt: new Date().toISOString(),
+      ...(photo
+        ? { attachmentId: newAttachmentId(), attachmentMime: photo.mime }
+        : {}),
+    };
+    const updated = reportLocalApproval(task.id, myDeviceId, myName, report);
+    setReportingTask(null);
+    if (!updated) return;
+    const recipients = approvalRecipients(updated);
+    if (photo && report.attachmentId) {
+      void putAttachment(report.attachmentId, {
+        dataUrl: photo.dataUrl,
+        mime: photo.mime,
+        groupId: task.id,
+        scope: 'task',
+      });
+      announceAttachment(report.attachmentId, {
+        dataUrl: photo.dataUrl,
+        mime: photo.mime,
+        groupId: task.id,
+        scope: 'task',
+      }, recipients);
+    }
+    const msg: TaskApprovalReportMessage = {
+      _t: 'task_approval_report',
+      taskId: task.id,
+      deviceId: myDeviceId,
+      name: myName,
+      reportedAt: report.reportedAt,
+      attachmentId: report.attachmentId,
+      attachmentMime: report.attachmentMime,
+      updatedAt: report.reportedAt,
+    };
+    window.dispatchEvent(new CustomEvent('aregoland-send-task-approval-report', {
+      detail: { msg, recipientDeviceIds: recipients },
+    }));
+    refreshTasksAndLists();
+  };
+
+  /** Entscheidung des Urhebers (5.60): bestätigen oder ablehnen. Der optionale
+   *  Ablehnungs-Text geht als normale 1:1-Nachricht mit Aufgaben-Pille in den
+   *  Chat des Mitglieds (5.51-Mechanik). */
+  const handleApprovalDecision = (
+    task: Task,
+    member: TaskInvitedMember,
+    decision: 'approved' | 'rejected',
+    rejectText?: string,
+  ) => {
+    if (!myDeviceId) return;
+    const updated = decideLocalApproval(task.id, member.deviceId, decision);
+    setDecidingApproval(null);
+    if (!updated) { refreshTasksAndLists(); return; }
+    const msg: TaskApprovalDecisionMessage = {
+      _t: 'task_approval_decision',
+      taskId: task.id,
+      senderDeviceId: updated.invitedBy ?? myDeviceId,
+      memberDeviceId: member.deviceId,
+      decision,
+      updatedAt: updated.invitedMembers?.find((m) => m.deviceId === member.deviceId)?.updatedAt
+        ?? new Date().toISOString(),
+    };
+    window.dispatchEvent(new CustomEvent('aregoland-send-task-approval-decision', {
+      detail: { msg, recipientDeviceIds: approvalRecipients(updated) },
+    }));
+    if (decision === 'rejected' && rejectText) {
+      // Ablehnungs-Text als normale 1:1-Nachricht mit Aufgaben-Pille (5.51):
+      // lokal in den Verlauf, dann über den bestehenden task_discussion-Sendepfad.
+      const roomId = deriveRoomId(myDeviceId, member.deviceId);
+      const msgId = `tdm-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const stored: StoredMessage = {
+        id: msgId,
+        text: rejectText,
+        sender: "me",
+        timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        status: "sent",
+        type: "task_discussion_marker",
+        relatedTaskId: task.id,
+        relatedTaskTitle: task.title,
+      };
+      saveHistory(roomId, [...loadHistory(roomId), stored]);
+      window.dispatchEvent(new CustomEvent("aregoland-chat-history-changed", {
+        detail: { roomId },
+      }));
+      window.dispatchEvent(new CustomEvent("aregoland-send-task-discussion", {
+        detail: {
+          peerDeviceId: member.deviceId,
+          msgId,
+          text: rejectText,
+          relatedTaskId: task.id,
+          relatedTaskTitle: task.title,
+        },
+      }));
+    }
+    refreshTasksAndLists();
+  };
+
   const dayEvents = useMemo(() => getEventsForDay(events, day), [events, day]);
   const dayBirthdays = useMemo(() => getBirthdaysForDay(birthdays, day), [birthdays, day]);
 
@@ -549,6 +686,9 @@ export default function DayView({
       timeBlockId: patch.timeBlockId,
       priority: patch.priority,
       priorityEscalation: patch.recurrence ? patch.priorityEscalation : undefined,
+      // Freigabe-Schalter (5.60): nur geteilt + ohne Wiederholung.
+      requiresApproval:
+        invitedMembers && !patch.recurrence ? patch.requiresApproval : undefined,
     });
     setEditingTask(null);
     refreshTasksAndLists();
@@ -675,6 +815,27 @@ export default function DayView({
     const multiTap = !!master.recurrence && master.allowMultiTap === true;
 
     if (isInvitedTask(master) && myDeviceId) {
+      // Freigabe-Aufgabe (5.60): als Mitglied (nicht Urheber) läuft „erledigt"
+      // über den Melde-Weg — der Status bleibt offen, bis der Urheber bestätigt.
+      // Tap im Schwebe-Zustand zieht die Meldung zurück (Status-Update `open`
+      // räumt sie auf beiden Seiten). Der Urheber selbst hakt normal ab.
+      const ownEntry = master.invitedMembers?.find((m) => m.deviceId === myDeviceId);
+      const isApprovalMember =
+        master.requiresApproval && !master.recurrence &&
+        !!master.invitedBy && master.invitedBy !== myDeviceId;
+      if (isApprovalMember && ownEntry?.pendingApproval) {
+        const updated = setLocalMemberStatus(taskId, myDeviceId, myName, 'open');
+        if (updated) {
+          dispatchTaskStatusUpdate(updated, 'open');
+          if (master.listId) broadcastListItemStatus(master, 'open');
+        }
+        refreshTasksAndLists();
+        return;
+      }
+      if (isApprovalMember && nextStatus === 'done') {
+        setReportingTask(master);
+        return;
+      }
       const updated = setLocalMemberStatus(taskId, myDeviceId, myName, nextStatus);
       if (updated) {
         dispatchTaskStatusUpdate(updated, nextStatus);
@@ -883,6 +1044,7 @@ export default function DayView({
           onDecrementCounter={handleDecrementCounter}
           onSnoozeItem={handleSnoozeItem}
           onOpenItem={handleOpenItemEditor}
+          onOpenApproval={(task, member) => setDecidingApproval({ task, member })}
           onCreateEntry={onCreateTask}
           createEntryLabel={t('day.taskNew')}
         />
@@ -927,6 +1089,7 @@ export default function DayView({
             onDecrementCounter={handleDecrementCounter}
             onSnoozeItem={handleSnoozeItem}
             onOpenItem={handleOpenItemEditor}
+            onOpenApproval={(task, member) => setDecidingApproval({ task, member })}
             onAddItem={(title) => handleAddListItem(list.id, title)}
             onOpenEditContainer={() => setEditingList(list)}
             miniChatDeepLink={miniChatDeepLink}
@@ -969,6 +1132,26 @@ export default function DayView({
             onSave={(patch) => handleUpdateList(editingList.id, patch)}
             onDelete={() => handleDeleteListFromEditor(editingList.id)}
             onClose={() => setEditingList(null)}
+          />
+        )}
+        {/* Freigabe-Aufgaben (5.60): Erledigung melden (Mitglied) … */}
+        {reportingTask && (
+          <TaskApprovalReportDialog
+            task={reportingTask}
+            onSubmit={(photo) => handleSubmitApprovalReport(reportingTask, photo)}
+            onClose={() => setReportingTask(null)}
+          />
+        )}
+        {/* … und Meldung prüfen (Urheber). */}
+        {decidingApproval && (
+          <TaskApprovalDecideDialog
+            task={decidingApproval.task}
+            member={decidingApproval.member}
+            onApprove={() =>
+              handleApprovalDecision(decidingApproval.task, decidingApproval.member, 'approved')}
+            onReject={(text) =>
+              handleApprovalDecision(decidingApproval.task, decidingApproval.member, 'rejected', text)}
+            onClose={() => setDecidingApproval(null)}
           />
         )}
       </AnimatePresence>
@@ -1671,6 +1854,7 @@ function ContainerBubble({
   onDecrementCounter,
   onSnoozeItem,
   onOpenItem,
+  onOpenApproval,
   onAddItem,
   onOpenEditContainer,
   onCreateEntry,
@@ -1720,6 +1904,8 @@ function ContainerBubble({
   onDecrementCounter: (id: string) => void;
   onSnoozeItem: (id: string, untilDay: string) => void;
   onOpenItem: (task: Task) => void;
+  /** Prüf-Dialog des Urhebers für gemeldete Erledigungen (5.60). */
+  onOpenApproval?: (task: Task, member: TaskInvitedMember) => void;
   onAddItem?: (title: string) => void;
   onOpenEditContainer?: () => void;
   /** Öffnet die Erstellungs-Maske für einen neuen Eintrag dieses Topfs
@@ -1903,6 +2089,7 @@ function ContainerBubble({
       onDecrement={onDecrementCounter}
       onSnooze={onSnoozeItem}
       onOpenItem={onOpenItem}
+      onOpenApproval={onOpenApproval}
     />
   );
 
@@ -2137,6 +2324,7 @@ function ItemRow({
   onDecrement,
   onSnooze,
   onOpenItem,
+  onOpenApproval,
   nested = false,
 }: {
   item: Task;
@@ -2153,6 +2341,8 @@ function ItemRow({
   onDecrement: (id: string) => void;
   onSnooze: (id: string, until: string) => void;
   onOpenItem: (task: Task) => void;
+  /** Öffnet den Prüf-Dialog des Urhebers für eine gemeldete Erledigung (5.60). */
+  onOpenApproval?: (task: Task, member: TaskInvitedMember) => void;
   nested?: boolean;
 }) {
   const { t } = useTranslation();
@@ -2194,6 +2384,16 @@ function ItemRow({
     ? timeBlockById.get(master.timeBlockId)
     : undefined;
 
+  // Freigabe-Aufgabe (5.60): eigener Schwebe-Zustand (gemeldet, wartet auf den
+  // Urheber) + als Urheber die gemeldeten Mitglieder zum Prüfen.
+  const isApprovalTask = !!master.requiresApproval && !master.recurrence && isInvited;
+  const ownPendingApproval = isApprovalTask ? ownMember?.pendingApproval : undefined;
+  const reportedMembers = isApprovalTask && master.invitedBy === myDeviceId
+    ? (master.invitedMembers ?? []).filter(
+        (m) => m.deviceId !== myDeviceId && m.pendingApproval,
+      )
+    : [];
+
   return (
     <div className={`relative ${nested ? "ps-6" : ""}`}>
       <div
@@ -2223,11 +2423,18 @@ function ItemRow({
           className={`mt-0.5 w-4 h-4 rounded border-2 shrink-0 flex items-center justify-center transition-colors ${
             isDone
               ? "bg-accent border-accent text-accent-fg"
-              : "border-line hover:border-accent"
+              : ownPendingApproval
+                ? "border-warning text-warning"
+                : "border-line hover:border-accent"
           }`}
-          aria-label={isDone ? t("day.taskUncheck") : t("day.taskCheck")}
+          aria-label={
+            ownPendingApproval
+              ? t("day.approvalWithdraw")
+              : isDone ? t("day.taskUncheck") : t("day.taskCheck")
+          }
         >
           {isDone && <Check size={10} aria-hidden="true" />}
+          {!isDone && ownPendingApproval && <Clock3 size={10} aria-hidden="true" />}
         </button>
         {showCounterPill && (
           <MultiTapCounter
@@ -2261,6 +2468,12 @@ function ItemRow({
                 myDeviceId={myDeviceId}
               />
             )}
+            {ownPendingApproval && (
+              <span className="inline-flex items-center gap-1 h-4 px-1.5 rounded-full text-[10px] font-semibold bg-warning-soft border border-warning/30 text-warning shrink-0">
+                <Clock3 size={9} aria-hidden="true" />
+                {t("day.approvalPendingPill")}
+              </span>
+            )}
             {isNew && (
               <span className="inline-flex items-center gap-1 h-4 px-1.5 rounded-full text-[10px] font-semibold bg-icon-cyan-soft border border-icon-cyan/30 text-icon-cyan shrink-0">
                 <Sparkles size={9} />
@@ -2283,6 +2496,20 @@ function ItemRow({
           )}
         </button>
       </div>
+      {/* Prüf-Streifen (5.60) — nur beim Urheber: pro gemeldetem Mitglied ein
+          eigener Knopf, öffnet den Bestätigen/Ablehnen-Dialog. Außerhalb des
+          Titel-Buttons (kein Button im Button). */}
+      {onOpenApproval && reportedMembers.map((m) => (
+        <button
+          key={m.deviceId}
+          type="button"
+          onClick={() => onOpenApproval(master, m)}
+          className="ms-8 mb-1 flex items-center gap-1.5 px-3 py-2 min-h-[44px] rounded-xl text-xs font-semibold bg-warning-soft border border-warning/30 text-warning hover:brightness-110 focus-visible:ring-2 ring-blue-500"
+        >
+          <Clock3 size={12} aria-hidden="true" />
+          {t("day.approvalReviewButton", { name: m.name })}
+        </button>
+      ))}
       {snoozeOpen && (
         <SnoozeMenu
           baseDay={day}
@@ -2308,6 +2535,7 @@ function ItemRow({
               onDecrement={onDecrement}
               onSnooze={onSnooze}
               onOpenItem={onOpenItem}
+              onOpenApproval={onOpenApproval}
               nested
             />
           ))}

@@ -68,6 +68,9 @@ export interface TaskEditorPatch {
   priority?: number;
   /** „mit Prio"-Schalter (803). Nur sinnvoll bei `recurrence`. */
   priorityEscalation?: boolean;
+  /** Freigabe-Schalter „Erledigung muss ich bestätigen" (5.60). Nur sinnvoll
+   *  bei geteilten Aufgaben ohne `recurrence` — sonst verworfen. */
+  requiresApproval?: boolean;
 }
 
 export interface ContactPickerEntry {
@@ -277,6 +280,9 @@ export default function TaskEditorModal({
     : (defaultInvitedMemberIds ?? []).filter((id) => id !== myDeviceId);
   const [memberIds, setMemberIds] = useState<string[]>(initialMemberIds);
   const [showMemberPicker, setShowMemberPicker] = useState(false);
+  const [requiresApproval, setRequiresApproval] = useState<boolean>(
+    initial?.requiresApproval ?? false,
+  );
   const memberStatus = useMemo(() => {
     const map = new Map<string, TaskInvitedMember>();
     for (const m of initial?.invitedMembers ?? []) map.set(m.deviceId, m);
@@ -358,6 +364,11 @@ export default function TaskEditorModal({
       timeBlockId: timeBlockId || undefined,
       priority: clampTaskPriority(priority),
       priorityEscalation: recurrence && priorityEscalation ? true : undefined,
+      // Freigabe nur bei geteilten Aufgaben ohne Wiederholung (5.60) — sonst
+      // verworfen (Muster allowMultiTap): ohne Mitglieder gibt es niemanden,
+      // der melden könnte; pro Vorkommen gibt es keinen Schwebe-Zustand.
+      requiresApproval:
+        !recurrence && memberIds.length > 0 && requiresApproval ? true : undefined,
     });
   };
 
@@ -855,6 +866,31 @@ export default function TaskEditorModal({
                 </motion.div>
               )}
             </AnimatePresence>
+
+            {/* Freigabe-Schalter (5.60) — nur bei geteilten Aufgaben ohne
+                Wiederholung. Beim Empfänger sichtbar aber gesperrt, damit er
+                erkennt, dass seine Erledigung bestätigt werden muss. */}
+            {(memberIds.length > 0 || initial?.requiresApproval) && !isRecurring && (
+              <div className="mt-3">
+                <label className="flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-surface border border-line cursor-pointer">
+                  <span className="text-sm text-fg-muted">
+                    {t("day.editorRequiresApproval")}
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={requiresApproval}
+                    onChange={(e) => setRequiresApproval(e.target.checked)}
+                    disabled={readOnly}
+                    className="w-5 h-5 accent-accent"
+                  />
+                </label>
+                <p className="text-xs text-fg-muted mt-1">
+                  {readOnly
+                    ? t("day.editorRequiresApprovalReadOnlyHint")
+                    : t("day.editorRequiresApprovalHint")}
+                </p>
+              </div>
+            )}
           </div>
         )}
 

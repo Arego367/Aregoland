@@ -21,7 +21,9 @@ export type PushTriggerKey =
   | "list_item_member_added"
   | "task_comment"
   | "task_threshold_reached"
-  | "task_parent_auto_done";
+  | "task_parent_auto_done"
+  | "task_member_reported"
+  | "task_approval_decided";
 
 export const PUSH_TRIGGER_KEYS: PushTriggerKey[] = [
   "task_member_done",
@@ -31,15 +33,21 @@ export const PUSH_TRIGGER_KEYS: PushTriggerKey[] = [
   "task_comment",
   "task_threshold_reached",
   "task_parent_auto_done",
+  "task_member_reported",
+  "task_approval_decided",
 ];
 
 /** Trigger, die auf Kinder-Konten (FSK 6/12) trotzdem feuern dürfen — alles
  *  was den User selbst betrifft (eigene Trigger-Aufgaben, eigene Sub-Cascade).
  *  Kollaborative Member-Trigger werden auf Kind-Konten unterdrückt, weil der
- *  FSK-Hardlock dort die Mitglieder-Pools ohnehin eng kuratiert hält (4.9). */
+ *  FSK-Hardlock dort die Mitglieder-Pools ohnehin eng kuratiert hält (4.9).
+ *  `task_approval_decided` gehört zur Selbst-Kategorie: das Kind ist der
+ *  typische Melder einer Freigabe-Aufgabe (5.60) und muss die Bestätigung/
+ *  Ablehnung seiner eigenen Meldung mitbekommen. */
 export const CHILD_ALLOWED_TRIGGERS: PushTriggerKey[] = [
   "task_threshold_reached",
   "task_parent_auto_done",
+  "task_approval_decided",
 ];
 
 export interface PushTriggerSettings {
@@ -50,6 +58,8 @@ export interface PushTriggerSettings {
   task_comment: boolean;
   task_threshold_reached: boolean;
   task_parent_auto_done: boolean;
+  task_member_reported: boolean;
+  task_approval_decided: boolean;
 }
 
 export const PUSH_TRIGGER_KEY = "aregoland_push_triggers";
@@ -63,6 +73,8 @@ export const PUSH_TRIGGER_DEFAULTS: PushTriggerSettings = {
   task_comment: true,
   task_threshold_reached: true,
   task_parent_auto_done: true,
+  task_member_reported: true,
+  task_approval_decided: true,
 };
 
 export function loadPushTriggerSettings(): PushTriggerSettings {

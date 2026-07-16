@@ -39,6 +39,7 @@
 import type {
   Task,
   TaskList,
+  TaskApprovalReport,
   TaskInvitedMember,
   TaskListInvitedMember,
   TaskStatus,
@@ -1092,6 +1093,225 @@ export function applyRemoteMemberStatus(
   return true;
 }
 
+// ── Freigabe-Aufgaben (5.60): melden → bestätigen/ablehnen ───────────────────
+
+/** Konto-weite „ich"-Sicht: eigene deviceId + verknüpfte eigene Geräte. */
+function ownDeviceIds(): Set<string> {
+  const me = loadIdentity();
+  const own = new Set<string>([me?.deviceId ?? "", ...loadOwnLinkedDeviceIds()]);
+  own.delete("");
+  return own;
+}
+
+/**
+ * Meldet die eigene Erledigung einer Freigabe-Aufgabe (5.60) — setzt den
+ * Schwebe-Zustand `pendingApproval` am eigenen Mitglieder-Eintrag. Der Status
+ * bleibt `open` (die Aufgabe gilt erst mit der Bestätigung des Urhebers als
+ * erledigt); ein bestehender Snooze wird geräumt. Rückzug der Meldung läuft
+ * über den regulären Status-Weg (`setLocalMemberStatus(…, 'open')` — der baut
+ * den Eintrag ohne `pendingApproval` neu).
+ *
+ * Nur für Aufgaben ohne `recurrence` — Freigabe pro Vorkommen gibt es nicht.
+ */
+export function reportLocalApproval(
+  taskId: string,
+  deviceId: string,
+  name: string,
+  report: TaskApprovalReport,
+): Task | undefined {
+  const all = loadTasks();
+  const idx = all.findIndex((t) => t.id === taskId);
+  if (idx < 0) return undefined;
+  const master = all[idx];
+  if (!master.requiresApproval || master.recurrence) return undefined;
+  const members = (master.invitedMembers ?? []).slice();
+  const memberIdx = members.findIndex((m) => m.deviceId === deviceId);
+  const memberEntry: TaskInvitedMember = {
+    deviceId,
+    name,
+    status: 'open',
+    // Member-Stempel = `reportedAt` — exakt der Wert, den das gesendete
+    // `task_approval_report` als `updatedAt` trägt (DayView). So halten
+    // Sender-Geräte und Empfänger denselben LWW-Anker für dasselbe Ereignis
+    // (kein Lost-Update bei Echo-/Sync-Merges).
+    updatedAt: report.reportedAt,
+    pendingApproval: report,
+  };
+  if (memberIdx >= 0) members[memberIdx] = memberEntry;
+  else members.push(memberEntry);
+  const nextMaster: Task = {
+    ...master,
+    invitedMembers: members,
+    status: 'open',
+    snoozedUntil: undefined,
+    completedAt: undefined,
+    updatedAt: report.reportedAt,
+  };
+  all[idx] = nextMaster;
+  saveTasks(all);
+  broadcastTaskUpsert(nextMaster, 'update');
+  reconcileTaskScheduling(nextMaster, nextMaster.id);
+  return nextMaster;
+}
+
+/**
+ * Merged eine via P2P empfangene Erledigungs-Meldung (`task_approval_report`)
+ * in den lokalen Task — LWW gegen den `updatedAt`-Anker des Mitglieder-Eintrags
+ * (analog {@link applyRemoteMemberStatus}).
+ *
+ * Härtung: greift nur auf echten Freigabe-Aufgaben (`requiresApproval`, ohne
+ * `recurrence`) — ein manipulierter Client kann auf normalen Aufgaben keinen
+ * Schwebe-Zustand erzeugen. Fehlender Task läuft still ins Leere (gelöschte
+ * Aufgabe, keine Lösch-Notiz aus Approval-Paketen).
+ *
+ * **Zweitgerät-Propagation:** Bin ich das Urheber-Konto (`invitedBy` unter
+ * meinen Geräten), wird die Meldung mit Master-Bump an meine eigenen Geräte
+ * gebroadcastet — sonst erschiene der Prüf-Bedarf nur auf dem Gerät, das das
+ * Paket empfangen hat, und bliebe auf dem gerade genutzten Gerät unsichtbar
+ * (die Freigabe ist eine Bringschuld des Urhebers). Als reines Mitglied kein
+ * Broadcast (fremde Meldung, analog `applyRemoteMemberStatus`).
+ */
+export function applyRemoteApprovalReport(
+  taskId: string,
+  member: { deviceId: string; name: string; updatedAt: string },
+  report: TaskApprovalReport,
+): boolean {
+  const all = loadTasks();
+  const idx = all.findIndex((t) => t.id === taskId);
+  if (idx < 0) return false;
+  const master = all[idx];
+  if (!master.requiresApproval || master.recurrence) return false;
+  const members = (master.invitedMembers ?? []).slice();
+  const memberIdx = members.findIndex((m) => m.deviceId === member.deviceId);
+  const incoming: TaskInvitedMember = {
+    deviceId: member.deviceId,
+    name: member.name,
+    status: 'open',
+    updatedAt: member.updatedAt,
+    pendingApproval: report,
+  };
+  if (memberIdx >= 0) {
+    const existing = members[memberIdx];
+    if (Date.parse(existing.updatedAt) >= Date.parse(member.updatedAt)) return false;
+    members[memberIdx] = incoming;
+  } else {
+    members.push(incoming);
+  }
+  const iAmOwner = !!master.invitedBy && ownDeviceIds().has(master.invitedBy);
+  const next: Task = iAmOwner
+    ? { ...master, invitedMembers: members, updatedAt: nowIso() }
+    : { ...master, invitedMembers: members };
+  all[idx] = next;
+  saveTasks(all);
+  if (iAmOwner) broadcastTaskUpsert(next, 'update');
+  return true;
+}
+
+/**
+ * Entscheidung des Urhebers über eine gemeldete Erledigung (5.60) — lokale
+ * Schreibseite. `approved` setzt den Mitglieds-Status auf `done`, `rejected`
+ * lässt ihn offen; beides räumt die Schwebe. Master-Stempel + Broadcast wie
+ * {@link setLocalMemberStatus}, damit die eigenen Zweitgeräte des Urhebers
+ * den Stand mitbekommen. Kein `task.status`-Spiegel — der Eintrag gehört
+ * einem FREMDEN Mitglied, der eigene Status des Urhebers bleibt unberührt.
+ *
+ * Liefert den aktualisierten Master nur, wenn tatsächlich eine Meldung
+ * schwebte (sonst `undefined` — z.B. Doppel-Tap nach bereits gefallener
+ * Entscheidung).
+ */
+export function decideLocalApproval(
+  taskId: string,
+  memberDeviceId: string,
+  decision: 'approved' | 'rejected',
+): Task | undefined {
+  const all = loadTasks();
+  const idx = all.findIndex((t) => t.id === taskId);
+  if (idx < 0) return undefined;
+  const master = all[idx];
+  // Defense-in-depth (5.60): nur das Urheber-Konto entscheidet. Die belastbare
+  // Fern-Prüfung sitzt in `applyRemoteApprovalDecision` (senderDeviceId ===
+  // invitedBy); dieser lokale Guard hält den Schreibpfad auch für künftige
+  // Aufrufer sauber, statt sich allein auf die UI-Gate zu verlassen.
+  if (!master.invitedBy || !ownDeviceIds().has(master.invitedBy)) return undefined;
+  const members = (master.invitedMembers ?? []).slice();
+  const memberIdx = members.findIndex((m) => m.deviceId === memberDeviceId);
+  if (memberIdx < 0 || !members[memberIdx].pendingApproval) return undefined;
+  const stamp = nowIso();
+  members[memberIdx] = {
+    deviceId: memberDeviceId,
+    name: members[memberIdx].name,
+    status: decision === 'approved' ? 'done' : 'open',
+    updatedAt: stamp,
+  };
+  const nextMaster: Task = { ...master, invitedMembers: members, updatedAt: stamp };
+  all[idx] = nextMaster;
+  saveTasks(all);
+  broadcastTaskUpsert(nextMaster, 'update');
+  return nextMaster;
+}
+
+/**
+ * Empfangs-Seite der Urheber-Entscheidung (`task_approval_decision`).
+ *
+ * Die Absender-Prüfung ist zweistufig (Muster Revoke): der Handler bindet die
+ * behauptete `senderDeviceId` an den Transport-Kanal, HIER wird zusätzlich
+ * `senderDeviceId === task.invitedBy` erzwungen — nur das Urheber-Konto darf
+ * fremde Erledigungen finalisieren. Genau die Lücke der Haus-Variante
+ * (Rechte-Prüfung nur in der UI) wird damit NICHT kopiert.
+ *
+ * LWW gegen den Mitglieder-`updatedAt`. Betrifft die Entscheidung den EIGENEN
+ * Eintrag (konto-weit), wird der Master-Status gespiegelt (`done` inkl.
+ * `completedAt`-Stempel bzw. wieder `open`) und an die eigenen Geräte
+ * gebroadcastet; fremde Einträge bleiben ohne Master-Bump (Muster
+ * {@link applyRemoteMemberStatus}).
+ */
+export function applyRemoteApprovalDecision(
+  taskId: string,
+  senderDeviceId: string,
+  memberDeviceId: string,
+  decision: 'approved' | 'rejected',
+  updatedAt: string,
+): boolean {
+  const all = loadTasks();
+  const idx = all.findIndex((t) => t.id === taskId);
+  if (idx < 0) return false;
+  const master = all[idx];
+  if (!master.requiresApproval) return false;
+  if (!master.invitedBy || master.invitedBy !== senderDeviceId) return false;
+  const members = (master.invitedMembers ?? []).slice();
+  const memberIdx = members.findIndex((m) => m.deviceId === memberDeviceId);
+  if (memberIdx < 0) return false;
+  const existing = members[memberIdx];
+  if (Date.parse(existing.updatedAt) >= Date.parse(updatedAt)) return false;
+  const nextStatus: TaskStatus = decision === 'approved' ? 'done' : 'open';
+  members[memberIdx] = {
+    deviceId: memberDeviceId,
+    name: existing.name,
+    status: nextStatus,
+    updatedAt,
+  };
+  let next: Task = { ...master, invitedMembers: members };
+  const mine = ownDeviceIds().has(memberDeviceId);
+  if (mine && !master.recurrence) {
+    // Eigener Eintrag: Master-Status spiegeln (Tag-Filter, Roll-Over) und den
+    // Erledigungs-Anker stempeln — die Erledigung zählt erst ab Bestätigung.
+    next = {
+      ...next,
+      status: nextStatus,
+      snoozedUntil: undefined,
+      completedAt: nextStatus === 'done' ? (master.completedAt ?? updatedAt) : undefined,
+      updatedAt,
+    };
+  }
+  all[idx] = next;
+  saveTasks(all);
+  if (mine) {
+    broadcastTaskUpsert(next, 'update');
+    reconcileTaskScheduling(next, next.id);
+  }
+  return true;
+}
+
 /**
  * Speichert eine empfangene eingeladene Aufgabe lokal. Wenn die Aufgabe noch
  * nicht im Topf liegt, wird sie hinzugefügt. Sonst wird sie gemerged:
@@ -1122,6 +1342,17 @@ export function applyReceivedInvite(
   myDeviceId: string,
   myName: string,
   senderDeviceId: string,
+  /**
+   * Ist der Absender das (etablierte) Urheber-Konto? Nur dann darf ein Invite
+   * auf einer Freigabe-Aufgabe (5.60) einen Mitglieds-Status auf `done` heben,
+   * eine Meldung (`pendingApproval`) setzen, den `invitedBy` wechseln oder die
+   * `requiresApproval`-Pflicht ausschalten. Sonst könnte ein manipulierter
+   * Mitglieder-Client die Freigabe über den ungebundenen Invite-Weg umgehen
+   * (der `task_status_update`-Weg ist bereits durch `approvalGuardAllowsDone`
+   * gedeckt — dies schließt den funktionsgleichen Invite-Weg). Default `false`
+   * (sicher): der Aufrufer muss die Urheberschaft ausdrücklich bestätigen.
+   */
+  senderIsOwner = false,
 ): Task | undefined {
   // Wiederbelebungs-Schutz: eine hier gelöschte Aufgabe darf ein nachzügelnder
   // Invite (Outbox-Retry / Re-Send mit altem Stand) nicht zurückbringen. Nur
@@ -1138,12 +1369,28 @@ export function applyReceivedInvite(
   const stamp = nowIso();
   const existing = idx >= 0 ? all[idx] : undefined;
 
+  // Freigabe-Aufgabe (5.60): der `requiresApproval`-Stand richtet sich nach dem
+  // ETABLIERTEN lokalen Wert (falls vorhanden), sonst dem eingehenden — sonst
+  // könnte ein Angreifer die Pflicht durch einen Invite ohne das Feld abstreifen.
+  const wasApprovalTask = !!existing?.requiresApproval;
+  const isApprovalTask = wasApprovalTask || !!incoming.requiresApproval;
+  // Nicht-Urheber-Invite auf einer Freigabe-Aufgabe: der Absender darf keine
+  // Erledigung/Meldung fremder Mitglieder behaupten. Bei einer bereits lokal
+  // etablierten Freigabe-Aufgabe (`wasApprovalTask`) greift der Schutz auch,
+  // wenn der eingehende Stand das Feld (böswillig) weglässt.
+  const guardMembers = (wasApprovalTask || isApprovalTask) && !senderIsOwner;
+
   // Mitglieder pro Eintrag über den eigenen updatedAt-Anker mergen — lokaler
   // Stand bleibt erhalten, sofern er nicht älter als der eingehende ist.
   const memberMap = new Map<string, TaskInvitedMember>();
   for (const m of existing?.invitedMembers ?? []) memberMap.set(m.deviceId, m);
   for (const m of incoming.invitedMembers ?? []) {
     const local = memberMap.get(m.deviceId);
+    // Härtung (5.60): ein Nicht-Urheber-Invite darf `done`/`pendingApproval`
+    // nicht durchbringen — done kommt ausschließlich über die Urheber-Decision
+    // (`applyRemoteApprovalDecision`), eine Meldung über den gebundenen
+    // `task_approval_report`-Weg. Der lokale Stand bleibt unangetastet.
+    if (guardMembers && (m.status === 'done' || m.pendingApproval)) continue;
     if (!local || Date.parse(m.updatedAt) > Date.parse(local.updatedAt)) {
       memberMap.set(m.deviceId, m);
     }
@@ -1165,6 +1412,20 @@ export function applyReceivedInvite(
   const incomingTs = incoming.updatedAt ? Date.parse(incoming.updatedAt) : 0;
   const content = existing && existingTs >= incomingTs ? existing : incoming;
 
+  // Urheber (`invitedBy`) ist bei einer etablierten Freigabe-Aufgabe stabil:
+  // ein Nicht-Urheber-Invite darf ihn NICHT übernehmen (sonst erschliche sich
+  // ein Angreifer die Entscheidungs-Hoheit — `applyRemoteApprovalDecision`
+  // hängt allein an `invitedBy`). Beim ersten Empfang (kein `existing`) lädt
+  // der Invite legitim ein; dort gilt der behauptete Urheber.
+  const nextInvitedBy = (guardMembers && existing)
+    ? existing.invitedBy
+    : (incoming.invitedBy ?? senderDeviceId);
+  // `requiresApproval` bei etablierter Freigabe-Aufgabe nicht durch einen
+  // Nicht-Urheber-Invite abschaltbar (sonst fiele der done-Guard danach weg).
+  const nextRequiresApproval = (wasApprovalTask && !senderIsOwner)
+    ? existing!.requiresApproval
+    : content.requiresApproval;
+
   // Master-Status/-Snooze aus dem EIGENEN Mitglieder-Eintrag. Recurrente
   // Aufgaben führen den Status pro Vorkommen — Master bleibt wie geliefert.
   // snoozedUntil lebt nicht im Member-Eintrag, daher beim eigenen Snooze den
@@ -1175,7 +1436,8 @@ export function applyReceivedInvite(
   const merged: Task = {
     ...content,
     invitedMembers: members,
-    invitedBy: incoming.invitedBy ?? senderDeviceId,
+    invitedBy: nextInvitedBy,
+    requiresApproval: nextRequiresApproval,
     status: content.recurrence ? content.status : ownMember.status,
     snoozedUntil: content.recurrence ? content.snoozedUntil : ownSnoozedUntil,
     // Eigener Erledigungs-Anker überlebt Sender-Inhalts-Edits (Forgejo #63) —

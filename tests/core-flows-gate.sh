@@ -149,6 +149,7 @@ SMOKE_TESTS=(
   tests/transfer-throttle.smoke.mjs
   tests/task-sender-binding.smoke.mjs
   tests/task-item-ownership.smoke.mjs
+  tests/task-approval.smoke.mjs
   # ANMELDEN — Menschen-Aufbau, Org-Baum, Kind-Kontakt-Freigabe, Verwalter-Krypto
   tests/menschen-build.smoke.mjs
   tests/org-tree.smoke.mjs

@@ -758,6 +758,45 @@ export interface TaskInviteDeclineMessage {
   updatedAt: string;
 }
 
+/**
+ * Erledigungs-Meldung eines Mitglieds auf einer Freigabe-Aufgabe (5.60,
+ * `Task.requiresApproval`): „ich habe es erledigt — bitte bestätigen". Geht an
+ * alle Eingeladenen + den Urheber; der Status des Mitglieds bleibt `open`, bis
+ * der Urheber per `task_approval_decision` entscheidet. Optionaler Foto-Beweis
+ * reist getrennt über den chunked Anhang-Transport (`attachment_start`/`_chunk`
+ * mit `scope: 'task'`); hier hängt nur der Verweis.
+ */
+export interface TaskApprovalReportMessage {
+  _t: 'task_approval_report';
+  taskId: string;
+  /** Das meldende Mitglied (Konto-Vertreter-Eintrag in `invitedMembers`). */
+  deviceId: string;
+  name: string;
+  reportedAt: string;
+  attachmentId?: string;
+  attachmentMime?: string;
+  /** LWW-Anker für den Mitglieder-Eintrag. */
+  updatedAt: string;
+}
+
+/**
+ * Entscheidung des Urhebers über eine gemeldete Erledigung (5.60). Geht an
+ * alle Eingeladenen; `approved` setzt den Status des gemeldeten Mitglieds auf
+ * `done`, `rejected` lässt die Aufgabe wieder offen. Der optionale
+ * Ablehnungs-Text reist NICHT hier, sondern als normale 1:1-Chat-Nachricht
+ * mit Aufgaben-Verweis (`task_discussion`-Mechanik, 5.51).
+ */
+export interface TaskApprovalDecisionMessage {
+  _t: 'task_approval_decision';
+  taskId: string;
+  /** Muss der Urheber (`task.invitedBy`) sein — sonst wird ignoriert. */
+  senderDeviceId: string;
+  /** Wessen Meldung entschieden wird. */
+  memberDeviceId: string;
+  decision: 'approved' | 'rejected';
+  updatedAt: string;
+}
+
 /** Kreis-Moment (privater Feed) — Wire-Form; Foto reist getrennt in Chunks. */
 export interface MomentWire {
   id: string;
@@ -1069,7 +1108,13 @@ export interface AttachmentStartMessage {
   senderDeviceId: string;
   attachmentId: string;
   mime: string;
+  /** Container-Schlüssel für die Empfangs-Bindung: Gruppen-ID — bzw. bei
+   *  `scope: 'task'` die Task-ID der Freigabe-Aufgabe (5.60). */
   groupId: string;
+  /** Woran der Anhang hängt (Default fehlend = `group`, Bestand 11.20).
+   *  `task` = Foto-Beweis einer Freigabe-Aufgabe; der Empfänger prüft die
+   *  Mitgliedschaft dann gegen `task.invitedMembers`/`invitedBy`. */
+  scope?: 'group' | 'task';
   totalChunks: number;
 }
 
@@ -1282,6 +1327,8 @@ export class P2PManager {
   private taskListItemStatusCb: ((roomId: string, msg: TaskListItemStatusMessage) => void) | null = null;
   private taskInviteRevokeCb: ((roomId: string, msg: TaskInviteRevokeMessage) => void) | null = null;
   private taskInviteDeclineCb: ((roomId: string, msg: TaskInviteDeclineMessage) => void) | null = null;
+  private taskApprovalReportCb: ((roomId: string, msg: TaskApprovalReportMessage) => void) | null = null;
+  private taskApprovalDecisionCb: ((roomId: string, msg: TaskApprovalDecisionMessage) => void) | null = null;
   private momentPostCb: ((roomId: string, moment: MomentWire & { photo?: string; video?: string }) => void) | null = null;
   private momentRevokeCb: ((roomId: string, msg: MomentRevokeMessage) => void) | null = null;
   private momentReactCb: ((roomId: string, msg: MomentReactMessage) => void) | null = null;
@@ -1302,8 +1349,8 @@ export class P2PManager {
   private momentCommentCb: ((roomId: string, msg: MomentCommentMessage) => void) | null = null;
   /** Reassembly-Puffer für Moment-Medien (Key `roomId|momentId`), analog fileBuffers. */
   private momentBuffers = new Map<string, { moment: MomentWire; totalChunks: number; chunks: string[]; received: number; mediaKind: 'photo' | 'video' }>();
-  private attachmentBuffers = new Map<string, { senderDeviceId: string; mime: string; groupId: string; totalChunks: number; chunks: string[]; received: number }>();
-  private attachmentCb: ((roomId: string, info: { senderDeviceId: string; attachmentId: string; mime: string; groupId: string; dataUrl: string }) => void) | null = null;
+  private attachmentBuffers = new Map<string, { senderDeviceId: string; mime: string; groupId: string; scope?: 'group' | 'task'; totalChunks: number; chunks: string[]; received: number }>();
+  private attachmentCb: ((roomId: string, info: { senderDeviceId: string; attachmentId: string; mime: string; groupId: string; scope?: 'group' | 'task'; dataUrl: string }) => void) | null = null;
   private roomTaskUpsertCb: ((roomId: string, msg: RoomTaskUpsertMessage) => void) | null = null;
   private roomTaskRemoveCb: ((roomId: string, msg: RoomTaskRemoveMessage) => void) | null = null;
   private roomTaskCommentCb: ((roomId: string, msg: RoomTaskCommentMessage) => void) | null = null;
@@ -1518,6 +1565,8 @@ export class P2PManager {
   onTaskListItemStatus(cb: (roomId: string, msg: TaskListItemStatusMessage) => void) { this.taskListItemStatusCb = cb; }
   onTaskInviteRevoke(cb: (roomId: string, msg: TaskInviteRevokeMessage) => void) { this.taskInviteRevokeCb = cb; }
   onTaskInviteDecline(cb: (roomId: string, msg: TaskInviteDeclineMessage) => void) { this.taskInviteDeclineCb = cb; }
+  onTaskApprovalReport(cb: (roomId: string, msg: TaskApprovalReportMessage) => void) { this.taskApprovalReportCb = cb; }
+  onTaskApprovalDecision(cb: (roomId: string, msg: TaskApprovalDecisionMessage) => void) { this.taskApprovalDecisionCb = cb; }
   onMomentPost(cb: (roomId: string, moment: MomentWire & { photo?: string; video?: string }) => void) { this.momentPostCb = cb; }
   onMomentRevoke(cb: (roomId: string, msg: MomentRevokeMessage) => void) { this.momentRevokeCb = cb; }
   onMomentReact(cb: (roomId: string, msg: MomentReactMessage) => void) { this.momentReactCb = cb; }
@@ -1531,7 +1580,7 @@ export class P2PManager {
   onPoll(cb: (roomId: string, msg: PollMessage) => void) { this.pollCb = cb; }
   onCostItem(cb: (roomId: string, msg: CostItemMessage) => void) { this.costItemCb = cb; }
   onBudgetItem(cb: (roomId: string, msg: BudgetItemMessage) => void) { this.budgetItemCb = cb; }
-  onAttachment(cb: (roomId: string, info: { senderDeviceId: string; attachmentId: string; mime: string; groupId: string; dataUrl: string }) => void) { this.attachmentCb = cb; }
+  onAttachment(cb: (roomId: string, info: { senderDeviceId: string; attachmentId: string; mime: string; groupId: string; scope?: 'group' | 'task'; dataUrl: string }) => void) { this.attachmentCb = cb; }
   onPocketMoneyEntry(cb: (roomId: string, msg: PocketMoneyEntryMessage) => void) { this.pocketMoneyEntryCb = cb; }
   onPocketMoneyRequest(cb: (roomId: string, msg: PocketMoneyRequestMessage) => void) { this.pocketMoneyRequestCb = cb; }
   onFamilyRound(cb: (roomId: string, msg: FamilyRoundMessage) => void) { this.familyRoundCb = cb; }
@@ -2198,7 +2247,7 @@ export class P2PManager {
   }
 
   /** Sendet einen Anhang (11.20) chunked an ein Mitglieder-Gerät (Vorbild sendMoment). */
-  async sendAttachment(roomId: string, att: { attachmentId: string; dataUrl: string; mime: string; groupId: string; senderDeviceId: string }): Promise<boolean> {
+  async sendAttachment(roomId: string, att: { attachmentId: string; dataUrl: string; mime: string; groupId: string; scope?: 'group' | 'task'; senderDeviceId: string }): Promise<boolean> {
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
     try {
@@ -2206,7 +2255,7 @@ export class P2PManager {
       const media = att.dataUrl ?? '';
       const totalChunks = media ? Math.ceil(media.length / CHUNK_SIZE) : 0;
       if (totalChunks <= 0) return false;
-      const start: AttachmentStartMessage = { _t: 'attachment_start', senderDeviceId: att.senderDeviceId, attachmentId: att.attachmentId, mime: att.mime, groupId: att.groupId, totalChunks };
+      const start: AttachmentStartMessage = { _t: 'attachment_start', senderDeviceId: att.senderDeviceId, attachmentId: att.attachmentId, mime: att.mime, groupId: att.groupId, scope: att.scope, totalChunks };
       c.channel.send(await this.encryptForConn(c, JSON.stringify(start), 'attachment_start'));
       for (let i = 0; i < totalChunks; i++) {
         const data = media.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
@@ -2349,6 +2398,28 @@ export class P2PManager {
     if (!this.isEncryptionReady(c)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'task_invite_decline');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
+  /** Sendet die Erledigungs-Meldung eines Mitglieds auf einer Freigabe-Aufgabe (5.60) */
+  async sendTaskApprovalReport(roomId: string, msg: TaskApprovalReportMessage): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'task_approval_report');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
+  /** Sendet die Urheber-Entscheidung über eine gemeldete Erledigung (5.60) */
+  async sendTaskApprovalDecision(roomId: string, msg: TaskApprovalDecisionMessage): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'task_approval_decision');
       c.channel.send(encrypted);
       return true;
     } catch { return false; }
@@ -3536,6 +3607,7 @@ export class P2PManager {
             if (start._t === 'attachment_start' && start.attachmentId && start.totalChunks > 0) {
               this.attachmentBuffers.set(`${c.roomId}|${start.attachmentId}`, {
                 senderDeviceId: start.senderDeviceId, mime: start.mime, groupId: start.groupId,
+                scope: start.scope,
                 totalChunks: start.totalChunks, chunks: new Array(start.totalChunks).fill(''), received: 0,
               });
             }
@@ -3553,7 +3625,7 @@ export class P2PManager {
                   this.attachmentBuffers.delete(key);
                   this.attachmentCb?.(c.roomId, {
                     senderDeviceId: buf.senderDeviceId, attachmentId: chunk.attachmentId,
-                    mime: buf.mime, groupId: buf.groupId, dataUrl: buf.chunks.join(''),
+                    mime: buf.mime, groupId: buf.groupId, scope: buf.scope, dataUrl: buf.chunks.join(''),
                   });
                 }
               }
@@ -3673,6 +3745,16 @@ export class P2PManager {
           try {
             const decline = JSON.parse(text) as TaskInviteDeclineMessage;
             if (decline._t === 'task_invite_decline') this.taskInviteDeclineCb?.(c.roomId, decline);
+          } catch { /* ignorieren */ }
+        } else if (msg.t === 'task_approval_report') {
+          try {
+            const report = JSON.parse(text) as TaskApprovalReportMessage;
+            if (report._t === 'task_approval_report') this.taskApprovalReportCb?.(c.roomId, report);
+          } catch { /* ignorieren */ }
+        } else if (msg.t === 'task_approval_decision') {
+          try {
+            const decision = JSON.parse(text) as TaskApprovalDecisionMessage;
+            if (decision._t === 'task_approval_decision') this.taskApprovalDecisionCb?.(c.roomId, decision);
           } catch { /* ignorieren */ }
         } else if (msg.t === 'room_task_upsert') {
           try {

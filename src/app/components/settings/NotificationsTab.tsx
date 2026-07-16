@@ -181,6 +181,8 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
     { key: "task_comment", label: t("settings.notifTaskComment"), desc: t("settings.notifTaskCommentDesc") },
     { key: "task_threshold_reached", label: t("settings.notifTaskThresholdReached"), desc: t("settings.notifTaskThresholdReachedDesc") },
     { key: "task_parent_auto_done", label: t("settings.notifTaskParentAutoDone"), desc: t("settings.notifTaskParentAutoDoneDesc") },
+    { key: "task_member_reported", label: t("settings.notifTaskMemberReported"), desc: t("settings.notifTaskMemberReportedDesc") },
+    { key: "task_approval_decided", label: t("settings.notifTaskApprovalDecided"), desc: t("settings.notifTaskApprovalDecidedDesc") },
   ];
 
   const chatPreviewOptions: RadioCardOption<ChatPreviewLevel>[] = [

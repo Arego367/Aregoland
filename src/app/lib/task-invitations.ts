@@ -20,6 +20,8 @@ import type {
   TaskListItemStatusMessage,
   TaskInviteRevokeMessage,
   TaskInviteDeclineMessage,
+  TaskApprovalReportMessage,
+  TaskApprovalDecisionMessage,
 } from "@/app/lib/p2p-manager";
 import {
   applyReceivedInvite,
@@ -27,6 +29,9 @@ import {
   applyRemoteMemberStatus,
   applyRemoteInviteRevoke,
   applyRemoteInviteDecline,
+  applyRemoteApprovalReport,
+  applyRemoteApprovalDecision,
+  loadTasks,
 } from "@/app/lib/tasks";
 import { loadIdentity } from "@/app/auth/identity";
 import { loadOwnLinkedDeviceIds } from "@/app/lib/device-sync";
@@ -75,13 +80,30 @@ export interface PendingTaskInviteDecline {
   msg: TaskInviteDeclineMessage;
 }
 
+export interface PendingTaskApprovalReport {
+  kind: "task_approval_report";
+  taskId: string;
+  msg: TaskApprovalReportMessage;
+}
+
+export interface PendingTaskApprovalDecision {
+  kind: "task_approval_decision";
+  // Schlüssel pro taskId+memberDeviceId — der Urheber kann Meldungen mehrerer
+  // Mitglieder derselben Aufgabe entscheiden, ohne dass sie sich verdrängen.
+  taskId: string;
+  memberDeviceId: string;
+  msg: TaskApprovalDecisionMessage;
+}
+
 export type PendingTaskItem =
   | PendingTaskInvite
   | PendingTaskStatus
   | PendingTaskListInvite
   | PendingTaskListItemStatus
   | PendingTaskInviteRevoke
-  | PendingTaskInviteDecline;
+  | PendingTaskInviteDecline
+  | PendingTaskApprovalReport
+  | PendingTaskApprovalDecision;
 
 function pendingItemKey(item: PendingTaskItem): string {
   switch (item.kind) {
@@ -89,11 +111,14 @@ function pendingItemKey(item: PendingTaskItem): string {
     case "task_status_update":
     case "task_invite_revoke":
     case "task_invite_decline":
+    case "task_approval_report":
       return item.taskId;
     case "task_list_invite":
       return item.listId;
     case "task_list_item_status":
       return `${item.listId}:${item.taskId}`;
+    case "task_approval_decision":
+      return `${item.taskId}:${item.memberDeviceId}`;
   }
 }
 
@@ -165,8 +190,39 @@ export function handleTaskInvite(
   msg: TaskInviteMessage,
   myDeviceId: string,
   myName: string,
+  transportPeerId: string | null,
 ): void {
-  applyReceivedInvite(msg.task, myDeviceId, myName, msg.senderDeviceId);
+  // Freigabe-Aufgaben (5.60): der Invite-Weg ist NICHT absender-gebunden (ein
+  // Listen-Eigentümer verteilt legitim fremde Items). Für die Freigabe-Härtung
+  // stellen wir dennoch fest, ob der Absender das URHEBER-Konto ist — nur dann
+  // darf ein Invite auf einer Freigabe-Aufgabe einen Mitglieds-`done`, eine
+  // Meldung, den `invitedBy`-Wechsel oder das Abschalten der Pflicht tragen.
+  // Maßgeblich ist der ETABLIERTE lokale Urheber (sonst könnte der Angreifer
+  // sich per `invitedBy = ich` selbst zum Urheber erklären); erst beim ersten
+  // Empfang gilt der behauptete Urheber (der Invite lädt legitim ein).
+  const local = loadTasks().find((t) => t.id === msg.taskId);
+  const ownerRef = local?.invitedBy ?? msg.task.invitedBy;
+  const senderIsOwner = !!ownerRef && isSenderAccountBound(ownerRef, transportPeerId);
+  applyReceivedInvite(msg.task, myDeviceId, myName, msg.senderDeviceId, senderIsOwner);
+}
+
+/**
+ * Härtung für Freigabe-Aufgaben (5.60): ein direktes `done` via Status-Paket
+ * akzeptiert der Empfänger nur vom URHEBER-Konto (der bestätigt sich nicht
+ * selbst — sein eigenes Abhaken bleibt ein normaler Status-Wechsel). Mitglieder
+ * erledigen ausschließlich über `task_approval_report` + Urheber-Entscheidung.
+ * Ohne diese Prüfung könnte eine veränderte App die Freigabe umgehen, indem
+ * sie schlicht das alte `task_status_update`-Paket schickt — genau die Lücke
+ * der Haus-Variante (Rechte-Prüfung nur in der Oberfläche), die hier bewusst
+ * nicht kopiert wird. `open`/`snoozed` bleiben frei (kein Erledigt-Behaupten).
+ */
+function approvalGuardAllowsDone(
+  taskId: string,
+  transportPeerId: string | null,
+): boolean {
+  const task = loadTasks().find((t) => t.id === taskId);
+  if (!task?.requiresApproval) return true;
+  return !!task.invitedBy && isSenderAccountBound(task.invitedBy, transportPeerId);
 }
 
 /**
@@ -178,6 +234,7 @@ export function handleTaskStatusUpdate(
   transportPeerId: string | null,
 ): boolean {
   if (!isSenderAccountBound(msg.deviceId, transportPeerId)) return false;
+  if (msg.status === 'done' && !approvalGuardAllowsDone(msg.taskId, transportPeerId)) return false;
   applyRemoteMemberStatus(msg.taskId, {
     deviceId: msg.deviceId,
     name: msg.name,
@@ -185,6 +242,47 @@ export function handleTaskStatusUpdate(
     updatedAt: msg.updatedAt,
   });
   return true;
+}
+
+/**
+ * Erledigungs-Meldung auf einer Freigabe-Aufgabe (5.60). Die behauptete
+ * Mitglieds-ID wird an den Kanal gebunden; `applyRemoteApprovalReport` prüft
+ * zusätzlich, dass die Aufgabe wirklich eine Freigabe-Aufgabe ist.
+ */
+export function handleTaskApprovalReport(
+  msg: TaskApprovalReportMessage,
+  transportPeerId: string | null,
+): boolean {
+  if (!isSenderAccountBound(msg.deviceId, transportPeerId)) return false;
+  return applyRemoteApprovalReport(
+    msg.taskId,
+    { deviceId: msg.deviceId, name: msg.name, updatedAt: msg.updatedAt },
+    {
+      reportedAt: msg.reportedAt,
+      attachmentId: msg.attachmentId,
+      attachmentMime: msg.attachmentMime,
+    },
+  );
+}
+
+/**
+ * Urheber-Entscheidung über eine gemeldete Erledigung (5.60). Zweistufige
+ * Prüfung wie beim Revoke: Kanal-Bindung hier, `senderDeviceId === invitedBy`
+ * in {@link applyRemoteApprovalDecision} — nur das Urheber-Konto darf fremde
+ * Erledigungen finalisieren.
+ */
+export function handleTaskApprovalDecision(
+  msg: TaskApprovalDecisionMessage,
+  transportPeerId: string | null,
+): boolean {
+  if (!isSenderAccountBound(msg.senderDeviceId, transportPeerId)) return false;
+  return applyRemoteApprovalDecision(
+    msg.taskId,
+    msg.senderDeviceId,
+    msg.memberDeviceId,
+    msg.decision,
+    msg.updatedAt,
+  );
 }
 
 export function handleTaskListInvite(
@@ -228,6 +326,7 @@ export function handleTaskListItemStatus(
   // Item-Status entspricht semantisch einem Member-Status auf einer Aufgabe
   // (das Listen-Item ist eine Aufgabe mit `listId`).
   if (!isSenderAccountBound(msg.deviceId, transportPeerId)) return false;
+  if (msg.status === 'done' && !approvalGuardAllowsDone(msg.taskId, transportPeerId)) return false;
   applyRemoteMemberStatus(msg.taskId, {
     deviceId: msg.deviceId,
     name: msg.name,

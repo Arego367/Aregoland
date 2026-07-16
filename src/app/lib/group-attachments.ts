@@ -21,8 +21,13 @@ export interface AttachmentBlob {
   /** Komprimierte DataURL (Foto: JPEG; sonstige Datei: base64-DataURL). */
   dataUrl: string;
   mime: string;
-  /** Zuordnung zur Gruppe (für die Empfangs-Bindung). */
+  /** Zuordnung zum Container (für die Empfangs-Bindung): Gruppen-ID — bzw. bei
+   *  `scope: 'task'` die Task-ID der Freigabe-Aufgabe (5.60). */
   groupId: string;
+  /** Woran der Anhang hängt (fehlend = `group`, Bestand 11.20). Liegt AM Blob,
+   *  damit der Offline-Flush (liest per Id aus IndexedDB nach) den richtigen
+   *  Empfangs-Prüfpfad mitsendet. */
+  scope?: 'group' | 'task';
 }
 
 function notify(): void {
@@ -84,10 +89,10 @@ export async function hasAttachment(id: string): Promise<boolean> {
 // ── Fanout ───────────────────────────────────────────────────────────────────
 
 /**
- * Einen Anhang an die Gruppen-Mitglieder-Geräte fächern (der Outbox-Hook fängt
- * das Event, chunkt + sendet je Gerät, offline → Pending + Weck-Ruf). Der Blob
- * reist im Event mit (in-memory); offline wird er über die Id aus IndexedDB
- * nachgelesen. Kein Server.
+ * Einen Anhang an die Container-Mitglieder-Geräte fächern (der Outbox-Hook
+ * fängt das Event, chunkt + sendet je Gerät, offline → Pending + Weck-Ruf).
+ * Der Blob reist im Event mit (in-memory); offline wird er über die Id aus
+ * IndexedDB nachgelesen. Kein Server.
  */
 export function announceAttachment(
   attachmentId: string,
@@ -97,7 +102,7 @@ export function announceAttachment(
   if (typeof window === "undefined") return;
   try {
     window.dispatchEvent(new CustomEvent("aregoland-send-attachment", {
-      detail: { attachmentId, dataUrl: blob.dataUrl, mime: blob.mime, groupId: blob.groupId, recipientDeviceIds },
+      detail: { attachmentId, dataUrl: blob.dataUrl, mime: blob.mime, groupId: blob.groupId, scope: blob.scope, recipientDeviceIds },
     }));
   } catch { /* noop */ }
 }

@@ -52,6 +52,8 @@ import type {
   TaskListItemStatusMessage,
   TaskInviteRevokeMessage,
   TaskInviteDeclineMessage,
+  TaskApprovalReportMessage,
+  TaskApprovalDecisionMessage,
   RoomTaskUpsertMessage,
   RoomTaskRemoveMessage,
   RoomTaskCommentMessage,
@@ -413,6 +415,43 @@ export function useCalendarSyncOutbox(opts: {
         const sent = await manager.sendTaskInviteDecline(roomId, detail.msg);
         if (!sent) {
           addTaskPending(roomId, { kind: 'task_invite_decline', taskId: detail.msg.taskId, msg: detail.msg });
+        }
+      }
+    };
+
+    // Erledigungs-Meldung einer Freigabe-Aufgabe an Urheber + Mitglieder (5.60)
+    const onSendTaskApprovalReport = async (e: Event) => {
+      const detail = (e as CustomEvent<{ msg: TaskApprovalReportMessage; recipientDeviceIds: string[] }>).detail;
+      if (!detail?.msg || !detail?.recipientDeviceIds) return;
+      for (const peerId of detail.recipientDeviceIds) {
+        if (peerId === myDeviceId) continue;
+        const roomId = deriveRoomId(myDeviceId, peerId);
+        const sent = await manager.sendTaskApprovalReport(roomId, detail.msg);
+        if (!sent) {
+          addTaskPending(roomId, { kind: 'task_approval_report', taskId: detail.msg.taskId, msg: detail.msg });
+          wakePeer(peerId, 'task');
+        }
+      }
+    };
+
+    // Urheber-Entscheidung (bestätigt/abgelehnt) an alle Mitglieder (5.60).
+    // Eine noch unzugestellte eigene Meldung derselben Aufgabe gibt es beim
+    // Urheber nicht (er meldet nie) — nichts vorab zu räumen.
+    const onSendTaskApprovalDecision = async (e: Event) => {
+      const detail = (e as CustomEvent<{ msg: TaskApprovalDecisionMessage; recipientDeviceIds: string[] }>).detail;
+      if (!detail?.msg || !detail?.recipientDeviceIds) return;
+      for (const peerId of detail.recipientDeviceIds) {
+        if (peerId === myDeviceId) continue;
+        const roomId = deriveRoomId(myDeviceId, peerId);
+        const sent = await manager.sendTaskApprovalDecision(roomId, detail.msg);
+        if (!sent) {
+          addTaskPending(roomId, {
+            kind: 'task_approval_decision',
+            taskId: detail.msg.taskId,
+            memberDeviceId: detail.msg.memberDeviceId,
+            msg: detail.msg,
+          });
+          wakePeer(peerId, 'task');
         }
       }
     };
@@ -794,14 +833,14 @@ export function useCalendarSyncOutbox(opts: {
     window.addEventListener('aregoland-send-group-areas', onSendGroupAreas);
     // Anhang (11.20): chunked P2P an alle Gruppen-Mitglieder-Geräte.
     const onSendAttachment = async (e: Event) => {
-      const detail = (e as CustomEvent<{ attachmentId: string; dataUrl: string; mime: string; groupId: string; recipientDeviceIds: string[] }>).detail;
+      const detail = (e as CustomEvent<{ attachmentId: string; dataUrl: string; mime: string; groupId: string; scope?: 'group' | 'task'; recipientDeviceIds: string[] }>).detail;
       if (!detail?.attachmentId || !detail.dataUrl || !Array.isArray(detail.recipientDeviceIds)) return;
       for (const target of detail.recipientDeviceIds) {
         if (!target || target === myDeviceId) continue;
         const roomId = deriveRoomId(myDeviceId, target);
         manager.connect(roomId);
         const sent = await manager.sendAttachment(roomId, {
-          attachmentId: detail.attachmentId, dataUrl: detail.dataUrl, mime: detail.mime, groupId: detail.groupId, senderDeviceId: myDeviceId,
+          attachmentId: detail.attachmentId, dataUrl: detail.dataUrl, mime: detail.mime, groupId: detail.groupId, scope: detail.scope, senderDeviceId: myDeviceId,
         });
         if (!sent) {
           addAttachmentPending(roomId, detail.attachmentId);
@@ -824,6 +863,8 @@ export function useCalendarSyncOutbox(opts: {
     window.addEventListener('aregoland-send-task-status-update', onSendTaskStatusUpdate);
     window.addEventListener('aregoland-send-task-invite-revoke', onSendTaskInviteRevoke);
     window.addEventListener('aregoland-send-task-invite-decline', onSendTaskInviteDecline);
+    window.addEventListener('aregoland-send-task-approval-report', onSendTaskApprovalReport);
+    window.addEventListener('aregoland-send-task-approval-decision', onSendTaskApprovalDecision);
     window.addEventListener('aregoland-send-task-list-invite', onSendTaskListInvite);
     window.addEventListener('aregoland-send-task-list-item-status', onSendTaskListItemStatus);
     window.addEventListener('aregoland-send-task-discussion', onSendTaskDiscussion);
@@ -873,6 +914,21 @@ export function useCalendarSyncOutbox(opts: {
           } else if (item.kind === 'task_list_item_status') {
             ok = await manager.sendTaskListItemStatus(roomId, item.msg);
             key = `${item.listId}:${item.taskId}`;
+          } else if (item.kind === 'task_invite_revoke') {
+            // Revoke/Decline fehlten hier bisher — ein solches Item am Queue-
+            // Anfang blockierte den ganzen Mount-Flush der Room-Queue (`break`),
+            // bis der Reconnect-Flush (use-p2p-handlers) ihn heilte.
+            ok = await manager.sendTaskInviteRevoke(roomId, item.msg);
+            key = item.taskId;
+          } else if (item.kind === 'task_invite_decline') {
+            ok = await manager.sendTaskInviteDecline(roomId, item.msg);
+            key = item.taskId;
+          } else if (item.kind === 'task_approval_report') {
+            ok = await manager.sendTaskApprovalReport(roomId, item.msg);
+            key = item.taskId;
+          } else if (item.kind === 'task_approval_decision') {
+            ok = await manager.sendTaskApprovalDecision(roomId, item.msg);
+            key = `${item.taskId}:${item.memberDeviceId}`;
           }
           if (ok) removeTaskPending(roomId, item.kind, key);
           else break;
@@ -956,6 +1012,8 @@ export function useCalendarSyncOutbox(opts: {
       window.removeEventListener('aregoland-send-task-status-update', onSendTaskStatusUpdate);
       window.removeEventListener('aregoland-send-task-invite-revoke', onSendTaskInviteRevoke);
       window.removeEventListener('aregoland-send-task-invite-decline', onSendTaskInviteDecline);
+      window.removeEventListener('aregoland-send-task-approval-report', onSendTaskApprovalReport);
+      window.removeEventListener('aregoland-send-task-approval-decision', onSendTaskApprovalDecision);
       window.removeEventListener('aregoland-send-task-list-invite', onSendTaskListInvite);
       window.removeEventListener('aregoland-send-task-list-item-status', onSendTaskListItemStatus);
       window.removeEventListener('aregoland-send-task-discussion', onSendTaskDiscussion);

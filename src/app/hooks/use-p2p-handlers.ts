@@ -57,6 +57,8 @@ import {
   handleTaskListItemStatus,
   handleTaskInviteRevoke,
   handleTaskInviteDecline,
+  handleTaskApprovalReport,
+  handleTaskApprovalDecision,
   loadTaskPending, removeTaskPending,
   type PendingTaskItem,
 } from "@/app/lib/task-invitations";
@@ -588,6 +590,12 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         } else if (item.kind === 'task_invite_decline') {
           ok = await manager.sendTaskInviteDecline(roomId, item.msg);
           key = item.taskId;
+        } else if (item.kind === 'task_approval_report') {
+          ok = await manager.sendTaskApprovalReport(roomId, item.msg);
+          key = item.taskId;
+        } else if (item.kind === 'task_approval_decision') {
+          ok = await manager.sendTaskApprovalDecision(roomId, item.msg);
+          key = `${item.taskId}:${item.memberDeviceId}`;
         }
         if (ok) removeTaskPending(roomId, item.kind, key);
         else break;
@@ -659,7 +667,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         if (!me) return;
         const blob = await getAttachment(attachmentId);
         if (!blob) { removeAttachmentPending(roomId, attachmentId); continue; } // Blob weg → nichts nachzureichen
-        const ok = await manager.sendAttachment(roomId, { attachmentId, dataUrl: blob.dataUrl, mime: blob.mime, groupId: blob.groupId, senderDeviceId: me.deviceId });
+        const ok = await manager.sendAttachment(roomId, { attachmentId, dataUrl: blob.dataUrl, mime: blob.mime, groupId: blob.groupId, scope: blob.scope, senderDeviceId: me.deviceId });
         if (ok) removeAttachmentPending(roomId, attachmentId);
         else break;
       }
@@ -1257,10 +1265,13 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       }));
     });
 
-    manager.onTaskInvite((_roomId, msg) => {
+    manager.onTaskInvite((roomId, msg) => {
       const me = loadIdentity();
       if (!me) return;
-      handleTaskInvite(msg, me.deviceId, me.displayName);
+      // Transport-Peer für die Freigabe-Härtung (5.60): entscheidet, ob der
+      // Invite vom Urheber-Konto kommt und damit `done`/Meldung/`invitedBy`/
+      // Pflicht tragen darf. Der Invite selbst bleibt (wie bisher) ungebunden.
+      handleTaskInvite(msg, me.deviceId, me.displayName, getPeerIdFromRoomId(roomId, me.deviceId));
     });
 
     // Kreis-Momente: Übernahme mit Absender-Bindung (der behauptete Autor muss
@@ -1465,16 +1476,32 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     });
 
     // Anhang (11.20): reassemblierter Blob eines Mitglieds — Absender-Bindung
-    // (konto-gebunden zum Peer + Mitglied der Gruppe), dann in IndexedDB legen.
+    // (konto-gebunden zum Peer + Mitglied des Containers), dann in IndexedDB
+    // legen. `scope: 'task'` (5.60, Foto-Beweis einer Freigabe-Aufgabe): der
+    // Container ist die geteilte Aufgabe, geprüft wird gegen deren
+    // `invitedMembers` + Urheber statt gegen eine Kreis-Gruppe.
     manager.onAttachment((roomId, info) => {
       if (!info?.attachmentId || !info.groupId || !info.dataUrl) return;
       const me = loadIdentity();
       if (!me) return;
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
       if (!peerId || !isSenderAccountBound(info.senderDeviceId, peerId)) return;
-      const isMember = loadGroupMembers(info.groupId).some(
-        (m) => m.deviceId === info.senderDeviceId || isSenderAccountBound(m.deviceId, info.senderDeviceId),
-      );
+      let isMember = false;
+      if (info.scope === 'task') {
+        const task = loadTasks().find((t) => t.id === info.groupId);
+        if (!task) return;
+        const allowedIds = [
+          ...(task.invitedMembers ?? []).map((m) => m.deviceId),
+          ...(task.invitedBy ? [task.invitedBy] : []),
+        ];
+        isMember = allowedIds.some(
+          (id) => id === info.senderDeviceId || isSenderAccountBound(id, info.senderDeviceId),
+        );
+      } else {
+        isMember = loadGroupMembers(info.groupId).some(
+          (m) => m.deviceId === info.senderDeviceId || isSenderAccountBound(m.deviceId, info.senderDeviceId),
+        );
+      }
       if (!isMember) return;
       void putAttachment(info.attachmentId, { dataUrl: info.dataUrl, mime: info.mime, groupId: info.groupId });
     });
@@ -1590,6 +1617,39 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const me = loadIdentity();
       if (!me) return;
       handleTaskInviteDecline(msg, getPeerIdFromRoomId(roomId, me.deviceId));
+    });
+
+    // Erledigungs-Meldung einer Freigabe-Aufgabe (5.60) — Hinweis vor allem für
+    // den Urheber, der bestätigen/ablehnen soll. Fälschungen unterdrücken den
+    // Push (handleTaskApprovalReport liefert dann false).
+    manager.onTaskApprovalReport((roomId, msg) => {
+      const me = loadIdentity();
+      if (!me) return;
+      if (!handleTaskApprovalReport(msg, getPeerIdFromRoomId(roomId, me.deviceId))) return;
+      if (me.deviceId === msg.deviceId) return;
+      const task = loadTasks().find((t) => t.id === msg.taskId);
+      firePushTrigger('task_member_reported', {
+        title: task?.title ?? 'Aufgabe',
+        body: `${msg.name} meldet erledigt`,
+        tag: `aregoland-task-reported-${msg.taskId}-${msg.deviceId}`,
+      });
+    });
+
+    // Urheber-Entscheidung über eine gemeldete Erledigung (5.60) — Hinweis nur
+    // für das gemeldete Mitglied selbst (bestätigt/abgelehnt).
+    manager.onTaskApprovalDecision((roomId, msg) => {
+      const me = loadIdentity();
+      if (!me) return;
+      if (!handleTaskApprovalDecision(msg, getPeerIdFromRoomId(roomId, me.deviceId))) return;
+      if (me.deviceId !== msg.memberDeviceId) return;
+      const task = loadTasks().find((t) => t.id === msg.taskId);
+      firePushTrigger('task_approval_decided', {
+        title: task?.title ?? 'Aufgabe',
+        body: msg.decision === 'approved'
+          ? 'Deine Erledigung wurde bestätigt'
+          : 'Deine Erledigung wurde abgelehnt — Aufgabe wieder offen',
+        tag: `aregoland-task-decided-${msg.taskId}-${msg.memberDeviceId}`,
+      });
     });
 
     manager.onTaskListInvite((_roomId, msg) => {

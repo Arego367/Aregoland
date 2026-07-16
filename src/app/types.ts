@@ -417,6 +417,24 @@ export function reminderMinuteOfDay(r: TaskReminder): number {
 }
 
 /**
+ * Schwebe-Zustand einer Freigabe-Aufgabe (5.60): ein Mitglied hat „erledigt"
+ * gemeldet, der Urheber hat noch nicht bestätigt oder abgelehnt. Lebt am
+ * Mitglieder-Eintrag und verschwindet mit der Entscheidung bzw. jedem
+ * regulären Status-Wechsel des Mitglieds (Rückzug = Status `open` senden).
+ */
+export interface TaskApprovalReport {
+  /** ISO datetime der Meldung. */
+  reportedAt: string;
+  /**
+   * Foto-Beweis: Verweis auf einen Blob in der Anhang-Ablage (IndexedDB
+   * `aregoland-attachments`, siehe `group-attachments.ts`). Der Blob reist
+   * getrennt über den chunked P2P-Anhang-Transport; am Task hängt nur die ID.
+   */
+  attachmentId?: string;
+  attachmentMime?: string;
+}
+
+/**
  * Pro-Person-Status einer eingeladenen Aufgabe (Tag-Modul Sub d, 1108d).
  *
  * Wenn ein Sender eine Aufgabe mit Mitgliedern teilt, wird sie zum kollaborativen
@@ -431,6 +449,13 @@ export interface TaskInvitedMember {
   status: TaskStatus;
   /** ISO datetime — LWW-Anker für den Pro-Person-Status. */
   updatedAt: string;
+  /**
+   * Nur bei Freigabe-Aufgaben (`Task.requiresApproval`): gemeldete, noch
+   * unbestätigte Erledigung (5.60). Der Status bleibt dabei `open` — erst die
+   * Bestätigung des Urhebers setzt ihn auf `done`. Der gesamte Eintrag merged
+   * weiterhin wholesale über `updatedAt`; Status-Wechsel räumen die Schwebe.
+   */
+  pendingApproval?: TaskApprovalReport;
 }
 
 /**
@@ -577,6 +602,18 @@ export interface Task {
    * Ohne `recurrence`/`dueDate` wirkungslos.
    */
   priorityEscalation?: boolean;
+  /**
+   * Freigabe-Sorte (5.60): Erledigungen von Mitgliedern muss der Urheber
+   * (`invitedBy`) bestätigen. Das Mitglied meldet „erledigt" (Schwebe-Zustand
+   * `TaskInvitedMember.pendingApproval`, optional mit Foto-Beweis); der Urheber
+   * bestätigt (Mitglieds-Status → `done`) oder lehnt ab (wieder offen, optional
+   * mit Nachricht im 1:1-Chat). Der Urheber selbst hakt ohne Schwebe direkt ab.
+   * Nur bei geteilten Aufgaben ohne `recurrence` sinnvoll — der Editor verwirft
+   * den Schalter sonst. Empfängerseitig hart geprüft: ein direktes `done` via
+   * `task_status_update` wird bei Freigabe-Aufgaben verworfen, wenn es nicht
+   * vom Urheber-Konto kommt (Lücke aus der Haus-Variante nicht kopiert).
+   */
+  requiresApproval?: boolean;
 }
 
 /** Wertebereich der Aufgaben-Priorität (1 = niedrig, 10 = am wichtigsten). */
