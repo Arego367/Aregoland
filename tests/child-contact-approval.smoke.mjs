@@ -6,8 +6,16 @@
 // direkt an das Kind-Gerät schicken. Das Kind darf einen Kontakt darum nur dann
 // als genehmigt übernehmen, wenn die Freigabe ECDSA-signiert ist von einem
 // tatsächlichen Verwalter des Kindes — über den kanonischen Sign-String
-// `child_id + 'approve_contact' + contact_device_id + timestamp` (identisch zu
-// FamilyTab/contact-grants beim Signieren und zum Server bei approve-contact).
+// `child_id + 'approve_contact' + contact_device_id + timestamp
+//  + display_name_encrypted` (identisch zu contact-grants beim Signieren und zum
+// Server bei approve-contact).
+//
+// Der verschlüsselte Anzeigename hängt MIT im Sign-String. Ohne ihn deckte die
+// Signatur nur child+contact+Zeit ab — der Server sieht alle Freigabe-Pakete
+// durchs Relay laufen und kennt damit echte, für DIESES Kind verschlüsselte
+// Namens-Blobs aus ANDEREN Freigaben. Er könnte den Blob aus „Oma" an die
+// Freigabe für „Lena" hängen: das Kind entschlüsselt sauber, zeigt „Oma" bei
+// Lenas Kontakt-ID, und die Signatur bliebe gültig.
 //
 // Dieser Test spiegelt die Verifikations-Kette aus
 // `src/app/hooks/use-child-actions.ts > applyApprovedContact` (Public-Key des
@@ -18,6 +26,9 @@
 //   2) Gefälschte Freigabe (Fremder signiert)         → verworfen
 //   3) Unsignierte Freigabe (signature/timestamp fehlt) → verworfen
 //   4) Manipuliertes Feld (anderer Kontakt als signiert) → verworfen
+//   7) Freigabe mit mitsigniertem Namens-Blob          → akzeptiert
+//   8) Umgehängter Namens-Blob aus anderer Freigabe    → verworfen
+//   9) Blob nachgeschoben, wo der Verwalter keinen sendete → verworfen
 //
 // Lauf:  node tests/child-contact-approval.smoke.mjs
 
@@ -107,7 +118,11 @@ async function childAcceptsApproval(childId, childGuardians, guardianPublicKeys,
     ? payload.parent_public_key_jwk : null;
   const guardianKey = await resolveGuardianKey(parentId, guardianPublicKeys, fallbackJwk);
   if (!guardianKey) return false;
-  const dataToVerify = childId + 'approve_contact' + contactId + timestamp;
+  // Der Namens-Ciphertext hängt mit in der Signatur; fehlt er, zählt '' mit —
+  // so kann der Server auch dann keinen Blob nachschieben, wenn der Verwalter
+  // mangels Kind-Schlüssel gar keinen Namen mitschickt.
+  const encName = typeof payload.display_name_encrypted === 'string' ? payload.display_name_encrypted : '';
+  const dataToVerify = childId + 'approve_contact' + contactId + timestamp + encName;
   return verifyAnyIdentitySignature(guardianKey, signature, dataToVerify);
 }
 
@@ -189,6 +204,47 @@ const canonical = CHILD + 'approve_contact' + CONTACT + ts;
       signature: sig, timestamp: ts2, parent_public_key_jwk: evil.publicKeyJwk,
     });
     expect('467: Freigabe mit untergeschobenem (nicht self-zert.) parent_public_key_jwk wird verworfen', accepted, false);
+  }
+}
+
+// ── Der verschlüsselte Name hängt in der Signatur ────────────────────────────
+// Der Angriff, den das verhindert: Der Server tauscht NICHT den Klartext (den
+// gibt es nicht mehr), sondern hängt einen ECHTEN, für dieses Kind gültigen
+// Namens-Blob aus einer ANDEREN Freigabe um. Das Kind entschlüsselt ihn sauber —
+// nur die Signatur kann den Tausch aufdecken.
+{
+  const BLOB_LENA = 'enc:pw1:blob-fuer-lena'; // Blob dieser Freigabe
+  const BLOB_OMA = 'enc:pw1:blob-fuer-oma';   // echter Blob aus einer anderen Freigabe
+
+  // 7) Freigabe mit mitsigniertem Namens-Blob → akzeptiert
+  {
+    const sig = await signData(guardian.privateKey, CHILD + 'approve_contact' + CONTACT + ts + BLOB_LENA);
+    const accepted = await childAcceptsApproval(CHILD, childGuardians, guardianPublicKeys, {
+      contact_device_id: CONTACT, parent_id: 'guardian-aregoland-id', child_id: CHILD,
+      signature: sig, timestamp: ts, display_name_encrypted: BLOB_LENA,
+    });
+    expect('Freigabe mit mitsigniertem Namens-Blob wird akzeptiert', accepted, true);
+  }
+
+  // 8) Server hängt den Blob einer anderen Freigabe um → verworfen
+  {
+    const sig = await signData(guardian.privateKey, CHILD + 'approve_contact' + CONTACT + ts + BLOB_LENA);
+    const accepted = await childAcceptsApproval(CHILD, childGuardians, guardianPublicKeys, {
+      contact_device_id: CONTACT, parent_id: 'guardian-aregoland-id', child_id: CHILD,
+      signature: sig, timestamp: ts, display_name_encrypted: BLOB_OMA,
+    });
+    expect('Umgehängter Namens-Blob (aus anderer Freigabe) wird verworfen', accepted, false);
+  }
+
+  // 9) Verwalter hatte keinen Kind-Schlüssel (leerer Ciphertext, mitsigniert),
+  //    der Server schiebt einen Blob nach → verworfen
+  {
+    const sig = await signData(guardian.privateKey, CHILD + 'approve_contact' + CONTACT + ts + '');
+    const accepted = await childAcceptsApproval(CHILD, childGuardians, guardianPublicKeys, {
+      contact_device_id: CONTACT, parent_id: 'guardian-aregoland-id', child_id: CHILD,
+      signature: sig, timestamp: ts, display_name_encrypted: BLOB_OMA,
+    });
+    expect('Nachgeschobener Blob bei leerem Ciphertext wird verworfen', accepted, false);
   }
 }
 

@@ -12291,7 +12291,7 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/child-settings/approve-contact') {
     try {
       const body = await readBody(req);
-      const { parent_id, child_id, contact_device_id, contact_display_name, display_name_encrypted, contact_public_key_jwk, parent_public_key_jwk, signature, timestamp } = JSON.parse(body);
+      const { parent_id, child_id, contact_device_id, display_name_encrypted, contact_public_key_jwk, parent_public_key_jwk, signature, timestamp } = JSON.parse(body);
       if (!parent_id || !child_id || !contact_device_id || !signature || !timestamp) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'parent_id, child_id, contact_device_id, signature, timestamp erforderlich' }));
@@ -12304,8 +12304,12 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'timestamp_expired' }));
         return;
       }
-      // ECDSA-Signaturverifikation des Verwalters
-      const dataToVerify = child_id + 'approve_contact' + contact_device_id + timestamp;
+      // ECDSA-Signaturverifikation des Verwalters. Der verschlüsselte Anzeigename
+      // hängt mit im signierten String (gleiche Reihenfolge wie Client + Kind:
+      // child + Art + contact + Zeit + Ciphertext) — er ist damit an genau diese
+      // Freigabe gebunden und nicht mehr gegen einen Blob aus einer anderen
+      // Freigabe austauschbar. Der leere Ciphertext ('') zählt mit.
+      const dataToVerify = child_id + 'approve_contact' + contact_device_id + timestamp + (display_name_encrypted ?? '');
       const valid = await verifyEcdsaSignature(parent_id, signature, dataToVerify);
       if (!valid) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
@@ -12358,15 +12362,17 @@ const server = createServer(async (req, res) => {
       // Verwalters, bevor es den Kontakt als genehmigt markiert — der offene
       // Inbox-WS-Relay authentifiziert den Absender nicht, also ist die
       // Signatur die einzige Echtheitsgarantie am Kind-Gerät. dataToVerify am
-      // Kind = child_id + 'approve_contact' + contact_device_id + timestamp.
+      // Kind = child_id + 'approve_contact' + contact_device_id + timestamp
+      //        + display_name_encrypted.
       //
       // 368c: Der Anzeigename des Kontakts ist Klartext-Inhalt, der den Server
-      // nichts angeht — er läuft jetzt nur noch als PWCv1-Ciphertext
+      // nichts angeht — er läuft nur als PWCv1-Ciphertext
       // (`display_name_encrypted`, vom Verwalter gegen den Identitäts-Key des
       // Kindes verschlüsselt). Der Server speichert/leitet nur den Ciphertext.
-      // `contact_display_name` wird für in-flight Alt-Clients noch durchgereicht
-      // (Übergang); neue Clients senden es nicht mehr. contact_device_id und
-      // der Public-Key bleiben Klartext — reine Metadaten fürs Funktionieren
+      // Ein Klartext-Feld `contact_display_name` gibt es NICHT mehr — weder
+      // gesendet noch durchgereicht: es wäre von der Signatur nicht gedeckt, der
+      // Server könnte den Namen also frei setzen. contact_device_id und der
+      // Public-Key bleiben Klartext — reine Metadaten fürs Funktionieren
       // (Signatur deckt die contact_device_id ab, der Server kennt den Key
       // ohnehin aus dem Verzeichnis).
       // 467: Verwalter-Public-Key (self-zertifizierend gegen parent_id) ans Kind
@@ -12380,7 +12386,6 @@ const server = createServer(async (req, res) => {
         child_id,
         contact_device_id,
         display_name_encrypted: display_name_encrypted ?? '',
-        ...(contact_display_name ? { contact_display_name } : {}),
         contact_public_key_jwk: contact_public_key_jwk ?? null,
         parent_public_key_jwk: parent_public_key_jwk ?? null,
         signature,
@@ -12428,7 +12433,7 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/child-settings/approve-calendar-subscription') {
     try {
       const body = await readBody(req);
-      const { parent_id, child_id, space_id, space_name, space_name_encrypted, parent_public_key_jwk, signature, timestamp } = JSON.parse(body);
+      const { parent_id, child_id, space_id, space_name_encrypted, parent_public_key_jwk, signature, timestamp } = JSON.parse(body);
       if (!parent_id || !child_id || !space_id || !signature || !timestamp) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'parent_id, child_id, space_id, signature, timestamp erforderlich' }));
@@ -12441,8 +12446,11 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'timestamp_expired' }));
         return;
       }
-      // ECDSA-Signaturverifikation des Verwalters
-      const dataToVerify = child_id + 'approve_calendar_sub' + space_id + timestamp;
+      // ECDSA-Signaturverifikation des Verwalters. Der verschlüsselte Raum-Name
+      // hängt mit im signierten String (gleiche Reihenfolge wie Client + Kind:
+      // child + Art + space + Zeit + Ciphertext) — nicht mehr austauschbar.
+      // Der leere Ciphertext ('') zählt mit.
+      const dataToVerify = child_id + 'approve_calendar_sub' + space_id + timestamp + (space_name_encrypted ?? '');
       const valid = await verifyEcdsaSignature(parent_id, signature, dataToVerify);
       if (!valid) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
@@ -12485,13 +12493,14 @@ const server = createServer(async (req, res) => {
       // Zustellung ans Kind: nur Live-WS (kein Server-Puffer, 483h). Die Verwalter-Signatur
       // (parent_id + signature + timestamp) wird durchgereicht; das Kind prüft sie
       // gegen den Public-Key seines Verwalters, bevor es das Abo anlegt.
-      // dataToVerify am Kind = child_id + 'approve_calendar_sub' + space_id + timestamp.
+      // dataToVerify am Kind = child_id + 'approve_calendar_sub' + space_id
+      //                        + timestamp + space_name_encrypted.
       // 368c: Der Raum-Name ist Klartext-Inhalt, der den Server nichts angeht —
-      // er läuft jetzt nur noch als PWCv1-Ciphertext (`space_name_encrypted`, vom
-      // Verwalter gegen den Identitäts-Key des Kindes verschlüsselt). Der Server
-      // speichert/leitet nur den Ciphertext. `space_name` wird für in-flight
-      // Alt-Clients noch durchgereicht (Übergang); neue Clients senden es nicht
-      // mehr. space_id bleibt Klartext — reine Metadaten (die Signatur deckt sie ab).
+      // er läuft nur als PWCv1-Ciphertext (`space_name_encrypted`, vom Verwalter
+      // gegen den Identitäts-Key des Kindes verschlüsselt). Der Server
+      // speichert/leitet nur den Ciphertext. Ein Klartext-Feld `space_name` gibt
+      // es NICHT mehr — weder gesendet noch durchgereicht (von der Signatur nicht
+      // gedeckt). space_id bleibt Klartext — reine Metadaten (Signatur deckt sie ab).
       // 467: Verwalter-Public-Key (self-zertifizierend gegen parent_id) ans Kind
       // durchreichen — wie bei approve-contact, damit die Signaturprüfung auch
       // dann gelingt, wenn das Kind den Verwalter nicht als Kontakt kennt.
@@ -12501,7 +12510,6 @@ const server = createServer(async (req, res) => {
         child_id,
         space_id,
         space_name_encrypted: space_name_encrypted ?? '',
-        ...(space_name ? { space_name } : {}),
         parent_public_key_jwk: parent_public_key_jwk ?? null,
         signature,
         timestamp,

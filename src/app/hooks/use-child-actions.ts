@@ -104,8 +104,11 @@ export interface ChildActionsContext {
 export interface ChildActionHandlers {
   applyApprovedContact: (payload: {
     contact_device_id?: unknown;
-    contact_display_name?: unknown;
-    /** 368c: PWCv1-Ciphertext des Kontakt-Anzeigenamens (E2E vom Verwalter). */
+    /**
+     * 368c: PWCv1-Ciphertext des Kontakt-Anzeigenamens (E2E vom Verwalter).
+     * Einzige Namensquelle — ein Klartext-Feld gibt es bewusst nicht, es wäre von
+     * der Verwalter-Signatur nicht gedeckt.
+     */
     display_name_encrypted?: unknown;
     contact_public_key_jwk?: unknown;
     parent_id?: unknown;
@@ -158,7 +161,8 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
   // Ein Kontakt gilt darum NUR dann als genehmigt, wenn die Freigabe
   // kryptografisch von einem tatsächlichen Verwalter des Kindes signiert ist
   // (dieselbe ECDSA-Signatur, die der Server bei /child-settings/approve-contact
-  // prüft: child_id + 'approve_contact' + contact_device_id + timestamp).
+  // prüft: child_id + 'approve_contact' + contact_device_id + timestamp
+  // + display_name_encrypted).
   // Gibt true zurück, wenn der Kontakt akzeptiert wurde, sonst false.
   const applyApprovedContact: ChildActionHandlers['applyApprovedContact'] = async (payload) => {
     // 467: Diese drei Frühausstiege gaben bisher KEINE Diagnose aus — bei einer
@@ -199,7 +203,15 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       console.warn('[297] Verwalter-Public-Key nicht auflösbar — Freigabe verworfen');
       return false;
     }
-    const dataToVerify = identity.deviceId + 'approve_contact' + contactId + timestamp;
+    // Der verschlüsselte Anzeigename hängt mit in der Signatur — er muss also VOR
+    // der Prüfung feststehen. Ohne ihn deckte die Signatur nur child+contact+Zeit
+    // ab: der Server könnte einen ECHTEN, für dieses Kind gültigen Namens-Blob aus
+    // einer anderen Freigabe umhängen (Blob „Oma" an die Freigabe für „Lena"), das
+    // Kind entschlüsselte ihn sauber und die Signatur bliebe gültig. Passt der Blob
+    // nicht zur Signatur, wird die ganze Freigabe verworfen (fail-closed) — wie
+    // beim untergeschobenen Kontakt-Schlüssel weiter unten.
+    const encName = typeof payload.display_name_encrypted === 'string' ? payload.display_name_encrypted : '';
+    const dataToVerify = identity.deviceId + 'approve_contact' + contactId + timestamp + encName;
     const valid = await verifyAnyIdentitySignature(guardianKey, signature, dataToVerify);
     if (!valid) {
       console.warn('[297] child_contact_approved mit ungültiger Signatur verworfen');
@@ -208,17 +220,16 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
 
     // 368c: Der Anzeigename kommt als PWCv1-Ciphertext (`display_name_encrypted`,
     // E2E vom Verwalter). Lokal mit dem eigenen Private-Key entschlüsseln. Schlägt
-    // das fehl oder fehlt das Feld, auf den Alt-Client-Klartext bzw. die Kontakt-ID
-    // zurückfallen (der Server hält den Namen selbst nicht mehr im Klartext).
+    // das fehl oder fehlt das Feld, bleibt die Kontakt-ID stehen. KEIN
+    // Klartext-Rückfall mehr: ein Klartext-Name wäre von der Signatur nicht gedeckt
+    // (der Verwalter sendet ihn seit 811b ohnehin nicht mehr), der Server könnte
+    // ihn also frei erfinden und das Kind vertraut anhand des Namens.
     let displayName = contactId;
-    const encName = typeof payload.display_name_encrypted === 'string' ? payload.display_name_encrypted : '';
     if (encName && identity.privateKeyJwk) {
       try {
         const dec = await decryptGuardianSettingPayload(identity.privateKeyJwk, identity.deviceId, encName);
         if (dec) displayName = dec;
       } catch { /* Entschlüsselung fehlgeschlagen → Kontakt-ID */ }
-    } else if (typeof payload.contact_display_name === 'string' && payload.contact_display_name) {
-      displayName = payload.contact_display_name;
     }
     const publicKeyJwk = (payload.contact_public_key_jwk && typeof payload.contact_public_key_jwk === 'object')
       ? payload.contact_public_key_jwk as JsonWebKey : null;
@@ -681,10 +692,12 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     // (gefälschte/unsignierte Freigabe) keinen Toast und keine Übernahme.
     void applyApprovedContact(msg).then(async (accepted) => {
       if (!accepted || !identity) return;
-      // 368c: Name für den Toast aus dem PWCv1-Ciphertext entschlüsseln (E2E);
-      // fällt auf Alt-Klartext bzw. Kontakt-ID zurück.
-      let name = typeof msg.contact_display_name === 'string' && msg.contact_display_name
-        ? msg.contact_display_name : msg.contact_device_id;
+      // 368c: Name für den Toast aus dem PWCv1-Ciphertext entschlüsseln (E2E); ohne
+      // ihn zeigt der Toast die Kontakt-ID. KEIN Klartext-Rückfall — der wäre von
+      // der Signatur nicht gedeckt (siehe applyApprovedContact); sonst zeigte der
+      // Toast einen server-erfundenen Namen, während der gespeicherte Kontakt
+      // längst die ID trägt.
+      let name = msg.contact_device_id;
       const encName = typeof msg.display_name_encrypted === 'string' ? msg.display_name_encrypted : '';
       if (encName && identity.privateKeyJwk) {
         try {
@@ -956,7 +969,8 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
   // Echtheit (wie 297 bei applyApprovedContact): Der offene Inbox-WS-Relay
   // authentifiziert den Absender nicht. Das Abo wird NUR angelegt, wenn die
   // Freigabe kryptografisch von einem tatsächlichen Verwalter signiert ist
-  // (child_id + 'approve_calendar_sub' + space_id + timestamp).
+  // (child_id + 'approve_calendar_sub' + space_id + timestamp
+  // + space_name_encrypted).
   const handleChildCalendarSubApproved: ChildActionHandlers['handleChildCalendarSubApproved'] = async (msg) => {
     if (!identity) return;
     const spaceId = typeof msg.space_id === 'string' ? msg.space_id : null;
@@ -980,24 +994,25 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       console.warn('[154q] Verwalter-Public-Key nicht auflösbar — Kalender-Freigabe verworfen');
       return;
     }
-    const dataToVerify = identity.deviceId + 'approve_calendar_sub' + spaceId + timestamp;
+    // Der verschlüsselte Raum-Name hängt mit in der Signatur — er muss also VOR der
+    // Prüfung feststehen (wie bei der Kontakt-Freigabe). Passt er nicht zur
+    // Signatur, wird die ganze Freigabe verworfen (fail-closed).
+    const encName = typeof msg.space_name_encrypted === 'string' ? msg.space_name_encrypted : '';
+    const dataToVerify = identity.deviceId + 'approve_calendar_sub' + spaceId + timestamp + encName;
     const valid = await verifyAnyIdentitySignature(guardianKey, signature, dataToVerify);
     if (!valid) {
       console.warn('[154q] child_calendar_sub_approved mit ungültiger Signatur verworfen');
       return;
     }
     // 368c: Raum-Name kommt als PWCv1-Ciphertext (`space_name_encrypted`, E2E vom
-    // Verwalter). Lokal entschlüsseln; bei Fehler/Fehlen auf Alt-Klartext bzw. die
-    // Raum-ID zurückfallen (der Server hält den Namen nicht mehr im Klartext).
+    // Verwalter). Lokal entschlüsseln; bei Fehler/Fehlen bleibt die Raum-ID stehen.
+    // KEIN Klartext-Rückfall mehr (nicht von der Signatur gedeckt, siehe oben).
     let spaceName = spaceId;
-    const encName = typeof msg.space_name_encrypted === 'string' ? msg.space_name_encrypted : '';
     if (encName && identity.privateKeyJwk) {
       try {
         const dec = await decryptGuardianSettingPayload(identity.privateKeyJwk, identity.deviceId, encName);
         if (dec) spaceName = dec;
       } catch { /* Raum-ID als Rückfall */ }
-    } else if (typeof msg.space_name === 'string' && msg.space_name) {
-      spaceName = msg.space_name;
     }
     const sub = await applyApprovedCalendarSubscription({ id: spaceId, name: spaceName, color: 'purple' });
     if (sub) {

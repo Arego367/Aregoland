@@ -366,7 +366,8 @@ export async function approveContactForChild(args: {
   // „entfernen" zustellen, obwohl es den Kontakt gerade wieder erlaubt.
   removePendingContactRevoke(childId, contactDeviceId);
   const ts = new Date().toISOString();
-  const sig = await signData(signingKey, childId + 'approve_contact' + contactDeviceId + ts);
+  // Erst verschlüsseln, DANN signieren: der Ciphertext ist Teil des signierten
+  // Strings (siehe unten), muss also vorher feststehen.
   let displayNameEncrypted = '';
   if (childPublicKeyJwk && contactDisplayName) {
     try {
@@ -375,6 +376,15 @@ export async function approveContactForChild(args: {
       displayNameEncrypted = '';
     }
   }
+  // Der verschlüsselte Name gehört IN die Signatur. Sonst deckt sie nur
+  // child+contact+Zeit ab, und der Server könnte einen ECHTEN, für dieses Kind
+  // gültigen Namens-Blob aus einer ANDEREN Freigabe umhängen (er sieht alle
+  // Pakete durchs Relay laufen): Blob aus „Oma" an die Freigabe für „Lena"
+  // gehängt → das Kind entschlüsselt sauber und zeigt „Oma" bei Lenas ID, die
+  // Signatur bliebe gültig. Der leere Ciphertext ('') wird mitsigniert — so kann
+  // der Server auch dann keinen Blob nachschieben, wenn der Verwalter mangels
+  // Kind-Schlüssel gar keinen Namen mitschickt.
+  const sig = await signData(signingKey, childId + 'approve_contact' + contactDeviceId + ts + displayNameEncrypted);
   // 467: Den eigenen Verwalter-Public-Key mitschicken. Das Kind kennt den
   // Verwalter oft NICHT als Kontakt — dann scheiterte die Signaturprüfung still
   // und der Kontakt kam nie an. Der Schlüssel ist self-zertifizierend an die
@@ -421,8 +431,7 @@ export async function approveContactForChild(args: {
   // Backoff) ans Kind geschickt, bis es quittiert — auch wenn es offline ist.
   // 368c: Der Relay reicht das Paket UNVERSCHLÜSSELT über den Server durch — ein
   // Klartext-Name wäre für ihn lesbar. Der Anzeigename reist hier deshalb nur als
-  // Ciphertext; `contact_display_name` (Übergangs-Rückfall für Kind-Clients von
-  // vor 368c, die den Ciphertext noch nicht lasen) hängt nicht mehr am Paket.
+  // Ciphertext, und der ist oben mitsigniert (also weder les- noch austauschbar).
   // Ohne Kind-Schlüssel bleibt der Name weg und das Kind zeigt die Kontakt-ID,
   // bis der Schlüssel gelernt ist (374).
   sendGuardianDelivery(childId, contactDeliveryKey(contactDeviceId), {

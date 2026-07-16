@@ -355,8 +355,9 @@ export async function clearChildSubscriptions(): Promise<void> {
 /**
  * 154q — Verwalter-Seite: Genehmigt eine Kalender-Abo-Anfrage eines FSK-<12-
  * Kindes. Mirror des Kontakt-Freigabe-Pfads (`approveContactForChild`): der
- * Verwalter signiert `child_id + 'approve_calendar_sub' + space_id + timestamp`
- * mit dem Identitäts-Schlüssel und schickt sie an `/child-settings/approve-
+ * Verwalter signiert `child_id + 'approve_calendar_sub' + space_id + timestamp
+ * + space_name_encrypted` mit dem Identitäts-Schlüssel und schickt sie an
+ * `/child-settings/approve-
  * calendar-subscription`. Der Server prüft Signatur + Verwalter-Beziehung und
  * pusht die signierte Freigabe ans Kind-Gerät (WS oder Offline-Queue). Das Kind
  * verifiziert die Signatur erneut, bevor es das Abo anlegt — der offene Inbox-
@@ -380,7 +381,8 @@ export async function approveCalendarSubscriptionForChild(args: {
   const { identity, childId, spaceId, spaceName, childPublicKeyJwk } = args;
   try {
     const ts = new Date().toISOString();
-    const sig = await signData(getSigningKey(identity), childId + "approve_calendar_sub" + spaceId + ts);
+    // Erst verschlüsseln, DANN signieren: der Ciphertext ist Teil des signierten
+    // Strings (siehe unten), muss also vorher feststehen.
     let spaceNameEncrypted = "";
     if (childPublicKeyJwk && spaceName) {
       try {
@@ -389,6 +391,11 @@ export async function approveCalendarSubscriptionForChild(args: {
         spaceNameEncrypted = "";
       }
     }
+    // Der verschlüsselte Raum-Name gehört IN die Signatur — wie bei der
+    // Kontakt-Freigabe (contact-grants.ts). Sonst könnte der Server einen echten
+    // Namens-Blob aus einer anderen Freigabe an dieses Kind umhängen, ohne die
+    // Signatur zu brechen. Der leere Ciphertext ('') wird mitsigniert.
+    const sig = await signData(getSigningKey(identity), childId + "approve_calendar_sub" + spaceId + ts + spaceNameEncrypted);
     const res = await fetch(`/child-settings/approve-calendar-subscription`, {
       method: "POST",
       headers: JSON_HEADERS,
@@ -410,10 +417,9 @@ export async function approveCalendarSubscriptionForChild(args: {
     // Backoff) ans Kind geschickt, bis es quittiert — auch wenn es offline ist.
     // 368c: Der Relay reicht das Paket UNVERSCHLÜSSELT über den Server durch — ein
     // Klartext-Name wäre für ihn lesbar. Der Raum-Name reist hier deshalb nur als
-    // Ciphertext; `space_name` (Übergangs-Rückfall für Kind-Clients von vor 368c,
-    // die den Ciphertext noch nicht lasen) hängt nicht mehr am Paket. Ohne
-    // Kind-Schlüssel bleibt der Name weg und das Kind zeigt die Raum-ID, bis der
-    // Schlüssel gelernt ist (374).
+    // Ciphertext, und der ist oben mitsigniert (weder les- noch austauschbar).
+    // Ohne Kind-Schlüssel bleibt der Name weg und das Kind zeigt die Raum-ID, bis
+    // der Schlüssel gelernt ist (374).
     if (res.ok) {
       sendGuardianDelivery(childId, calendarDeliveryKey(spaceId), {
         type: "child_calendar_sub_approved",
