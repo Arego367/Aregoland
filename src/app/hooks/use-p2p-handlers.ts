@@ -1728,6 +1728,16 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
 
       if (isOpen) {
         stored.status = 'read';
+        // Durabilität wie im 1:1-Empfang: SOFORT synchron in den Verlauf, nicht
+        // nur an den React-Handler des offenen Chats. Dessen Persist-Effekt
+        // läuft ASYNCHRON — friert/killt Android den WebView vorher, ist die
+        // Nachricht für immer weg. Der ChatScreen-Handler und sein Effekt
+        // entdoppeln über die id, es entsteht kein Doppel-Eintrag.
+        const history = loadHistory(groupRoomId);
+        if (!history.some((m) => m.id === msgId)) {
+          history.push(stored);
+          saveHistory(groupRoomId, history);
+        }
         activeChatHandlerRef.current!(stored);
       } else {
         const history = loadHistory(groupRoomId);

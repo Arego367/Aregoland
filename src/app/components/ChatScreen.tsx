@@ -15,7 +15,7 @@ import {
   AlertDialogAction,
   AlertDialogCancel,
 } from "@/app/components/ui/AppDialog";
-import { loadHistory, saveHistory, clearChatLocal, type StoredMessage } from "@/app/lib/chats";
+import { loadHistory, saveHistory, clearChatLocal, isPersistableRoom, type StoredMessage } from "@/app/lib/chats";
 import { areChildCallsBlocked } from "@/app/lib/child-lock";
 import { externalizeMedia, hasMedia } from "@/app/lib/chat-media";
 import { PHOTO_MAX_EDGE } from "@/app/lib/moments";
@@ -416,7 +416,19 @@ function linkifyText(text: string): (string | JSX.Element)[] {
   );
 }
 
-const isRealP2PRoom = (roomId: string) => roomId.includes(':');
+/**
+ * Pair-Room (`id1:id2`) — genau EIN Gegenüber am anderen Ende. Eine Gruppe
+ * (`group-…`) ist das nicht: viele Mitglieder, kein einzelner Peer. Gate für
+ * alles, was sich an dieses eine Gegenüber richtet: der Geräte-Spiegel (er
+ * braucht die Kontakt-Liste als Gegenstück, die es für Gruppen nicht gibt) und
+ * „Für beide löschen" (bei einer Gruppe undefiniert — `savePendingChatClear`
+ * sagt dasselbe).
+ *
+ * NICHT das Gate fürs lokale Ablegen — dafür ist `isPersistableRoom`
+ * zuständig, das `group-…` einschließt. Die beiden auseinanderzuhalten ist der
+ * Kern: der Verlauf einer Gruppe liegt lokal wie jeder andere.
+ */
+const isPairRoom = (roomId: string) => roomId.includes(':');
 
 
 export default function ChatScreen({
@@ -448,6 +460,21 @@ export default function ChatScreen({
   const [messages, setMessages] = useState<Message[]>(() =>
     loadHistory(roomId)
   );
+  // Der `messages`-State gehört zu genau EINEM Raum, der Seed oben läuft aber nur
+  // beim Mount. Beim Chat-Wechsel tauscht App.tsx nur die `roomId`-Prop (der
+  // Screen bleibt `chatConversation`, es gibt keinen Remount und kein `key`) —
+  // ohne diesen Abgleich behielte der State den Verlauf des VORIGEN Chats, und
+  // der Persist-Effekt schriebe ihn unter die NEUE Raum-Id: der Verlauf des
+  // geöffneten Chats wäre überschrieben. Real erreichbar, ohne den Screen zu
+  // verlassen: Toast oder Benachrichtigung einer anderen Unterhaltung antippen
+  // (`openChat` aus dem offenen Chat heraus). Der Abgleich läuft im Render und
+  // nicht in einem Effekt, damit er VOR dem Persist-Effekt greift; ein Effekt
+  // käme zu spät, er liefe in derselben Runde mit dem alten State.
+  const messagesRoomRef = useRef(roomId);
+  if (messagesRoomRef.current !== roomId) {
+    messagesRoomRef.current = roomId;
+    setMessages(loadHistory(roomId));
+  }
   const [inputText, setInputText] = useState("");
   const [replyTo, setReplyTo] = useState<Message | null>(null);
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
@@ -1456,9 +1483,12 @@ export default function ChatScreen({
     return () => unregisterClearHandler();
   }, [roomId, registerClearHandler, unregisterClearHandler, showToast]);
 
-  // Verlauf bei jeder Änderung persistieren
+  // Verlauf bei jeder Änderung persistieren — 1:1 UND Gruppe, darum
+  // `isPersistableRoom` und nicht `isPairRoom`: dieser Effekt ist der EINZIGE
+  // Punkt, an dem SELBST gesendete Nachrichten in den Speicher gehen. Am
+  // Pair-Room-Gate ist jede gesendete Gruppen-Nachricht nach dem Neuladen weg.
   useEffect(() => {
-    if (isRealP2PRoom(roomId)) saveHistory(roomId, messages);
+    if (isPersistableRoom(roomId)) saveHistory(roomId, messages);
   }, [messages, roomId]);
 
   // 506 Phase 4c: EIGENE gesendete Nachrichten an die eigenen verknüpften Geräte
@@ -1471,7 +1501,7 @@ export default function ChatScreen({
   const mirroredIdsRef = useRef<Set<string>>(new Set());
   const seededRoomRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!isRealP2PRoom(roomId)) return;
+    if (!isPairRoom(roomId)) return;
     const canonical = resolveCanonicalRoomId(roomId, loadIdentity()?.deviceId);
     if (seededRoomRef.current !== roomId) {
       seededRoomRef.current = roomId;
@@ -1490,7 +1520,7 @@ export default function ChatScreen({
   // betroffene Chat gerade offen, fehlende Einträge live aus dem Verlauf in den
   // State mischen (Entdopplung über die msgId).
   useEffect(() => {
-    if (!isRealP2PRoom(roomId)) return;
+    if (!isPairRoom(roomId)) return;
     const canonical = resolveCanonicalRoomId(roomId, loadIdentity()?.deviceId);
     const onHistoryChanged = (ev: Event) => {
       const detail = (ev as CustomEvent<{ roomId?: string }>).detail;
@@ -1824,10 +1854,17 @@ export default function ChatScreen({
     setReportSending(false);
   };
 
-  /** Lokales Aufräumen (UI + localStorage) — gemeinsam für „Nur lokal" und „Für beide" */
+  /**
+   * Lokales Aufräumen (UI + localStorage) — gemeinsam für „Nur lokal" und „Für
+   * beide". Räumt 1:1 UND Gruppe, darum `isPersistableRoom`: `clearChatLocal`
+   * hängt an keiner Peer-ID, es räumt reine Raum-Schlüssel (Verlauf,
+   * Warteschlangen) plus die Medien-Bytes und verträgt eine Gruppen-Id
+   * unverändert. Am Pair-Room-Gate leert `setMessages([])` nur die Ansicht: der
+   * Verlauf steht beim nächsten Öffnen wieder da und die Bilder bleiben liegen.
+   */
   const performLocalClear = () => {
     setMessages([]);
-    if (isRealP2PRoom(roomId)) clearChatLocal(roomId);
+    if (isPersistableRoom(roomId)) clearChatLocal(roomId);
     setIsClearDialogOpen(false);
     onChatCleared?.();
   };
@@ -1838,7 +1875,7 @@ export default function ChatScreen({
 
   const handleClearForBoth = async () => {
     performLocalClear();
-    if (!isRealP2PRoom(roomId)) return;
+    if (!isPairRoom(roomId)) return;
     try {
       const result = await sendP2PChatClear();
       if (result === 'delivered') {
@@ -2454,9 +2491,18 @@ export default function ChatScreen({
             <AlertDialogAction asChild>
               <Button variant="secondary" onClick={handleClearLocal} block>{t('chat.clearDialog.localOnly')}</Button>
             </AlertDialogAction>
-            <AlertDialogAction asChild>
-              <Button variant="danger" onClick={handleClearForBoth} block>{t('chat.actions.deleteForBoth')}</Button>
-            </AlertDialogAction>
+            {/* „Für beide" nur im Pair-Room: das Lösch-Signal geht über dessen
+                einen DataChannel an genau ein Gegenüber. Eine Gruppe hat keins,
+                der Knopf verspräche dort etwas, das nie passiert. Bedingung ist
+                bewusst `isPairRoom` und nicht `!isGroup` — dieselbe Prüfung, an
+                der auch `handleClearForBoth` hängt, sodass der Knopf genau dann
+                sichtbar ist, wenn er wirkt. Übrig bleibt „Nur lokal löschen",
+                und das sagt die Wahrheit. */}
+            {isPairRoom(roomId) && (
+              <AlertDialogAction asChild>
+                <Button variant="danger" onClick={handleClearForBoth} block>{t('chat.actions.deleteForBoth')}</Button>
+              </AlertDialogAction>
+            )}
             <AlertDialogCancel asChild>
               <Button variant="ghost" block className="border border-line">{t('common.cancel')}</Button>
             </AlertDialogCancel>
