@@ -19,6 +19,7 @@
     "test:room-task-rewards": "tsx tests/room-task-rewards.smoke.mjs",
     "test:calls": "tsx tests/call-log.smoke.mjs",
     "test:person-identity": "tsx tests/person-identity-mutual.smoke.mjs && tsx tests/person-identity-account-key.smoke.mjs",
+    "test:guardian-relay": "tsx tests/guardian-relay-crypto.smoke.mjs",
     "test:group-areas": "tsx tests/group-areas.smoke.mjs",
     "test:pinboard": "tsx tests/pinboard.smoke.mjs",
     "test:bring-list": "tsx tests/bring-list.smoke.mjs",

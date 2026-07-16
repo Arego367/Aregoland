@@ -1050,38 +1050,12 @@ export function useInboxListener(args: InboxListenerArgs) {
           return;
         }
 
-        // Verwalter: Kind-Gerät hat eine fremde Kontaktanfrage weitergereicht (302 — Bridge).
-        // Landet in der Verwalter-Inbox (nur für eigene verknüpfte Kinder).
-        if (msg.type === 'child_stranger_request' && typeof msg.child_id === 'string') {
-          child.handleStrangerRequest(msg);
-          return;
-        }
-
-        // Verwalter: FSK-12-Kind hat eine eingehende Kontakt-Anfrage selbst
-        // entschieden (343d). Rein informativ — landet im Entscheidungs-Log.
-        if (msg.type === 'child_request_decision' && typeof msg.child_id === 'string') {
-          child.handleChildRequestDecision(msg);
-          return;
-        }
-
-        // Verwalter: FSK-12-Kind hat einen Raum-Kalender abonniert/das Abo beendet
-        // (154l). Rein informativ — landet im Kalender-Abo-Log.
-        if (msg.type === 'child_calendar_subscription' && typeof msg.child_id === 'string') {
-          child.handleChildCalendarSubscription(msg);
-          return;
-        }
-
-        // Verwalter: Kind (FSK 0/6/12) hat eine eigene externe Cloud angebunden
-        // (590b). Rein informativ — landet im Cloud-Dienst-Log.
-        if (msg.type === 'child_cloud_service_added' && typeof msg.child_id === 'string') {
-          child.handleChildCloudService(msg);
-          return;
-        }
-
-        // Verwalter: FSK-<12-Kind bittet um Freigabe eines Kalender-Abos (154q).
-        // Landet in der Verwalter-Inbox (nur für eigene verknüpfte Kinder).
-        if (msg.type === 'child_calendar_subscription_request' && typeof msg.child_id === 'string') {
-          child.handleChildCalendarSubscriptionRequest(msg);
+        // Verwalter: verschlossene Kind→Verwalter-Bridge (812). EIN Wire-Typ für alle
+        // Meldungen eines Kind-Geräts (fremde Kontaktanfrage 302, eigene Entscheidung
+        // 343d, Kalender-Abo 154l, Abo-Wunsch 154q, eigene Cloud 590b) — was drin
+        // steht, sagt erst der geöffnete Umschlag. Der Server sieht nur den Umschlag.
+        if (msg.type === 'child_guardian_relay' && typeof msg.child_id === 'string') {
+          child.handleGuardianRelay(msg);
           return;
         }
 

@@ -9,6 +9,7 @@ import type { P2PManager } from "@/app/lib/p2p-manager";
 import { applyGuardianSettingEncrypted, childSettingToastText } from "@/app/lib/guardian-settings";
 import { decryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
 import { addPendingChildRequest, addPendingChildCalendarRequest } from "@/app/lib/parent-inbox";
+import { openGuardianRelay } from "@/app/lib/guardian-relay-crypto";
 import { sendContactRequest } from "@/app/lib/contact-pairing";
 import { applyApprovedCalendarSubscription } from "@/app/lib/calendar-subscriptions";
 import { addChildDecisionNotice, type ChildDecisionNotice } from "@/app/lib/child-decision-log";
@@ -128,6 +129,7 @@ export interface ChildActionHandlers {
   handleChildContactRevoked: (msg: any) => void;
   handleChildSettingsUpdate: (msg: any) => void;
   handleGuardianAccessChanged: (msg: any) => void;
+  handleGuardianRelay: (msg: any) => void;
   handleStrangerRequest: (msg: any) => void;
   handleChildRequestDecision: (msg: any) => void;
   handleChildCalendarSubscription: (msg: any) => void;
@@ -910,6 +912,43 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     );
   };
 
+  // Verwalter: verschlossene Kind→Verwalter-Bridge öffnen (812). Bis 812 kamen die
+  // Meldungen eines Kind-Geräts als fünf Klartext-Nachrichten durch den Server; jetzt
+  // liegen sie in einem für unser Gerät verschlossenen Umschlag, und erst der
+  // geöffnete Inhalt sagt, worum es geht. Wir bauen daraus die gewohnte Nachrichten-
+  // Form und geben sie an denselben Handler wie bisher — die Prüf-Logik dahinter
+  // (isMyChild, Echtheit) bleibt unverändert.
+  //
+  // Der Umschlag trägt die Kind-ID nochmal in sich: außen setzt sie der Server aus der
+  // Sitzung, innen das Kind selbst. Weichen sie ab, verwerfen wir. Das stoppt ein
+  // bösartiges Geschwister-Kind, das sich für ein anderes Kind desselben Verwalters
+  // ausgeben will — dessen äußere ID setzt der Server aus der Sitzung.
+  //
+  // Gegen den SERVER trägt die Prüfung NICHT: Der Umschlag ist mit dem öffentlichen
+  // Schlüssel gebaut und weist den Absender nicht aus, und der Server kennt die
+  // Schlüssel der Online-Geräte — er könnte selbst einen gültigen Umschlag bauen und
+  // beide IDs gleich setzen. 812 bringt Vertraulichkeit, nicht Echtheit; das ist keine
+  // Verschlechterung (bis 812 baute der Server diese Nachrichten ohnehin selbst). Die
+  // Echtheit trägt unverändert erst der signierte Freigabe-Pfad (4.9/297) — eine
+  // Fälschung erzeugt hier höchstens einen Inbox-Eintrag, den der Verwalter ablehnt.
+  const handleGuardianRelay: ChildActionHandlers['handleGuardianRelay'] = (msg) => {
+    const outerChildId = typeof msg.child_id === 'string' ? msg.child_id : '';
+    if (!outerChildId) return;
+    void (async () => {
+      const inner = await openGuardianRelay(msg.sealed);
+      if (!inner || inner.child_id !== outerChildId) return;
+      const payload = { ...inner, child_id: outerChildId };
+      switch (inner.t) {
+        case 'stranger_request': handleStrangerRequest(payload); break;
+        case 'child_request_decision': handleChildRequestDecision(payload); break;
+        case 'child_calendar_subscription': handleChildCalendarSubscription(payload); break;
+        case 'child_cloud_service_added': handleChildCloudService(payload); break;
+        case 'calendar_subscription_request': handleChildCalendarSubscriptionRequest(payload); break;
+        default: break;
+      }
+    })();
+  };
+
   // Kind: Verwalter hat einen Kalender-Abo-Wunsch freigegeben (154q). Hier landet der
   // Live-WS-Push (`child_calendar_sub_approved`) ebenso wie dasselbe Paket aus der
   // Hold-und-Pull-Outbox des Verwalter-Geräts (483h: kein Server-Offline-Puffer mehr).
@@ -996,6 +1035,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     handleChildContactRevoked,
     handleChildSettingsUpdate,
     handleGuardianAccessChanged,
+    handleGuardianRelay,
     handleStrangerRequest,
     handleChildRequestDecision,
     handleChildCalendarSubscription,

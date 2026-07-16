@@ -9,26 +9,77 @@
  *
  * Workflow (302):
  * 1. Fremde Anfrage trifft am Kind-Gerät ein → `forwardStrangerRequestToGuardians`
- *    schickt sie über die bereits authentifizierte Inbox-WebSocket zum Server;
- *    lokal wird nichts gepuffert.
- * 2. Server (`stranger_request`-Handler) fächert sie via `pushToGuardianDevicesLive`
- *    an ALLE Verwalter-Geräte auf (372: reine Live-Zustellung + Weck-Ruf an
- *    offline Geräte, KEIN 24-h-Puffer — das Kind-Gerät wiederholt beim nächsten
- *    Versuch).
- * 3. Verwalter-Gerät empfängt `child_stranger_request`, prüft `isMyChild` und legt
- *    den Eintrag via `addPendingChildRequest` in die lokale Inbox.
+ *    verschließt sie für jedes bekannte Verwalter-Gerät und schickt den Umschlag
+ *    über die bereits authentifizierte Inbox-WebSocket zum Server; lokal wird
+ *    nichts gepuffert.
+ * 2. Server (`guardian_relay`-Handler) fächert den Umschlag via
+ *    `pushToGuardianDevicesLive` an ALLE Verwalter-Geräte auf (372: reine
+ *    Live-Zustellung + Weck-Ruf an offline Geräte, KEIN 24-h-Puffer — das
+ *    Kind-Gerät wiederholt beim nächsten Versuch). Er kann ihn nicht öffnen.
+ * 3. Verwalter-Gerät empfängt `child_guardian_relay`, öffnet den Umschlag
+ *    (`openGuardianRelay`), prüft `isMyChild` und legt den Eintrag via
+ *    `addPendingChildRequest` in die lokale Inbox.
  * 4. Verwalter-Inbox zeigt Anfrage in FamilyTab → Verwalter wählt Annehmen/Ablehnen.
  * 5. Annehmen: Kontakt landet als vom Verwalter genehmigt am Kind (markVerwalterApproved
  *    + signierter Push via /child-settings/approve-contact, 4.9/297).
  * 6. Ablehnen: Anfrage wird rein lokal verworfen, Absender erfährt nichts.
+ *
+ * 812: ALLE Kind→Verwalter-Meldungen dieser Datei laufen über denselben
+ * verschlossenen Umschlag (`sendGuardianRelay`) — der Server sieht weder ihren
+ * Inhalt noch, um welche der Meldungen es sich handelt.
  *
  * Fail-closed: ohne den signierten Verwalter-Freigabe-Pfad kommt nie ein Kontakt
  * beim Kind durch — der Bridge-Weg stellt nur die Sichtbarkeit beim Verwalter her.
  */
 
 import { markVerwalterApproved, isChildAccount, loadFskLevel } from "@/app/lib/child-lock";
+import { loadIdentity } from "@/app/auth/identity";
+import { sealForGuardians } from "@/app/lib/guardian-relay-crypto";
 
 const INBOX_KEY = "aregoland_parent_inbox";
+
+/** Längen-Grenzen der Bridge-Felder. Bis 812 kürzte der Server sie — er sieht sie jetzt nicht mehr. */
+const MAX_ID_LEN = 64;
+const MAX_NAME_LEN = 80;
+const MAX_PROVIDER_LEN = 32;
+
+function cap(value: unknown, max: number): string {
+  return String(value ?? "").slice(0, max);
+}
+
+/**
+ * 812 — Der gemeinsame Weg jeder Kind→Verwalter-Bridge. Die Nutzdaten werden für
+ * jedes bekannte Verwalter-Gerät verschlossen und als EIN Wire-Typ
+ * (`guardian_relay`) durch den Server gereicht: Er sieht nur gleich große,
+ * verschlossene Umschläge — nicht mehr, WAS für eine Meldung es ist (Fremd-Anfrage,
+ * Entscheidung, Kalender-Abo, Cloud-Dienst), und nichts von ihrem Inhalt. Die
+ * Fall-Unterscheidung (`t`) liegt IM Umschlag.
+ *
+ * `child_id` steckt mit im Umschlag: Der Server setzt es außen aus der
+ * authentifizierten Sitzung; der Verwalter vergleicht beide und verwirft bei
+ * Abweichung. Das hält ein Geschwister-Kind ab, sich für ein anderes Kind
+ * auszugeben — gegen den Server trägt es nicht (Begründung bei
+ * `handleGuardianRelay` in `use-child-actions.ts`).
+ *
+ * Fail-closed und best-effort wie bisher: Ohne Verwalter-Schlüssel oder ohne offene
+ * WS verfällt die Meldung — es geht NIE Klartext raus. Die Sache selbst steht
+ * lokal beim Kind bereits bzw. der Fremde erreicht das Kind ohnehin nicht.
+ */
+async function sendGuardianRelay(payload: Record<string, unknown>): Promise<void> {
+  try {
+    const identity = loadIdentity();
+    if (!identity?.deviceId) return;
+    const sealed = await sealForGuardians({ ...payload, child_id: identity.deviceId });
+    if (!sealed.length) return;
+    // WS erst NACH dem Verschließen holen — der Krypto-Schritt ist asynchron, die
+    // Verbindung kann sich zwischenzeitlich erneuert haben.
+    const ws: WebSocket | null = (window as unknown as { __aregolandWs?: WebSocket | null }).__aregolandWs ?? null;
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    ws.send(JSON.stringify({ type: "guardian_relay", sealed }));
+  } catch {
+    /* Verschließen/Versand fehlgeschlagen — Meldung verfällt; fail-closed bleibt gewahrt */
+  }
+}
 
 export interface PendingChildRequest {
   /** Eindeutige ID der Anfrage (Server-generiert oder lokal Random). */
@@ -133,6 +184,11 @@ export function rejectPendingChildRequest(id: string): PendingChildRequest | nul
  * ausgewiesen, der Server liest `child_id` aus der Sitzung — keine zusätzliche
  * ECDSA-Signatur (und damit kein Passkey-Touch) pro Fremd-Anfrage nötig.
  *
+ * 812: Name des Fremden und Nachrichten-Vorschau sind für die Verwalter-Geräte
+ * verschlossen (siehe {@link sendGuardianRelay}) — der Server reicht nur einen
+ * Umschlag durch. Fällt-und-vergisst: Das Verschließen ist asynchron, die
+ * Auslöse-Stelle wartet bewusst nicht darauf.
+ *
  * Best-effort: Ist die WS gerade nicht offen, verfällt die Anfrage — fail-closed
  * bleibt gewahrt (der Fremde erreicht das Kind ohnehin nicht), und ein
  * hartnäckiger Absender löst die Weiterleitung beim nächsten Versuch erneut aus.
@@ -144,20 +200,14 @@ export function forwardStrangerRequestToGuardians(req: {
   kind: "message" | "call" | "connect";
   preview?: string;
 }): void {
-  try {
-    const ws: WebSocket | null = (window as unknown as { __aregolandWs?: WebSocket | null }).__aregolandWs ?? null;
-    if (!ws || ws.readyState !== WebSocket.OPEN) return;
-    ws.send(JSON.stringify({
-      type: "stranger_request",
-      from_device_id: req.fromDeviceId,
-      from_display_name: req.fromDisplayName,
-      from_public_key_jwk: req.fromPublicKeyJwk ?? null,
-      kind: req.kind,
-      preview: req.kind === "message" ? (req.preview ?? "") : undefined,
-    }));
-  } catch {
-    /* WS-Versand fehlgeschlagen — Anfrage verfällt; fail-closed bleibt gewahrt */
-  }
+  void sendGuardianRelay({
+    t: "stranger_request",
+    from_device_id: cap(req.fromDeviceId, MAX_ID_LEN),
+    from_display_name: cap(req.fromDisplayName, MAX_NAME_LEN),
+    from_public_key_jwk: req.fromPublicKeyJwk ?? null,
+    kind: req.kind,
+    preview: req.kind === "message" ? cap(req.preview, MAX_NAME_LEN) : undefined,
+  });
 }
 
 /** Entscheidung eines FSK-12-Kindes über eine eingehende Kontakt-Anfrage. */
@@ -172,26 +222,21 @@ export type ChildRequestDecision = "accepted" | "rejected" | "blocked";
  * sie als reiner Hinweis (ohne Aktion) landet und eine Push-Benachrichtigung auslöst.
  *
  * Touch-frei wie die Stranger-Bridge: child_id liest der Server aus der Sitzung,
- * keine ECDSA-Signatur pro Entscheidung nötig. Best-effort — ist die WS gerade zu,
- * verfällt der Hinweis (die Entscheidung selbst steht lokal beim Kind bereits).
+ * keine ECDSA-Signatur pro Entscheidung nötig. 812: Name und Entscheidung sind für
+ * die Verwalter-Geräte verschlossen. Best-effort — ist die WS gerade zu, verfällt
+ * der Hinweis (die Entscheidung selbst steht lokal beim Kind bereits).
  */
 export function notifyGuardiansOfChildDecision(d: {
   decision: ChildRequestDecision;
   fromDeviceId: string;
   fromDisplayName: string;
 }): void {
-  try {
-    const ws: WebSocket | null = (window as unknown as { __aregolandWs?: WebSocket | null }).__aregolandWs ?? null;
-    if (!ws || ws.readyState !== WebSocket.OPEN) return;
-    ws.send(JSON.stringify({
-      type: "child_request_decision",
-      decision: d.decision,
-      from_device_id: d.fromDeviceId,
-      from_display_name: d.fromDisplayName,
-    }));
-  } catch {
-    /* WS-Versand fehlgeschlagen — Hinweis verfällt; die Entscheidung steht lokal bereits */
-  }
+  void sendGuardianRelay({
+    t: "child_request_decision",
+    decision: d.decision,
+    from_device_id: cap(d.fromDeviceId, MAX_ID_LEN),
+    from_display_name: cap(d.fromDisplayName, MAX_NAME_LEN),
+  });
 }
 
 /** Ein Kind hat einen Raum-Kalender abonniert oder das Abo beendet. */
@@ -208,7 +253,8 @@ export type ChildCalendarSubscriptionAction = "subscribed" | "unsubscribed";
  * der Verwalter merkt dann nichts (Aras-Regel aus 154k).
  *
  * Touch-frei: child_id liest der Server aus der Sitzung, keine ECDSA-Signatur
- * (kein Passkey-Touch) pro Hinweis. Best-effort — ist die WS gerade zu, verfällt
+ * (kein Passkey-Touch) pro Hinweis. 812: Raum-ID und Raum-Name sind für die
+ * Verwalter-Geräte verschlossen. Best-effort — ist die WS gerade zu, verfällt
  * der Hinweis (das Abo selbst steht lokal beim Kind bereits).
  */
 export function notifyGuardiansOfChildCalendarSubscription(d: {
@@ -216,18 +262,12 @@ export function notifyGuardiansOfChildCalendarSubscription(d: {
   spaceId: string;
   spaceName: string;
 }): void {
-  try {
-    const ws: WebSocket | null = (window as unknown as { __aregolandWs?: WebSocket | null }).__aregolandWs ?? null;
-    if (!ws || ws.readyState !== WebSocket.OPEN) return;
-    ws.send(JSON.stringify({
-      type: "child_calendar_subscription",
-      action: d.action,
-      space_id: d.spaceId,
-      space_name: d.spaceName,
-    }));
-  } catch {
-    /* WS-Versand fehlgeschlagen — Hinweis verfällt; das Abo steht lokal bereits */
-  }
+  void sendGuardianRelay({
+    t: "child_calendar_subscription",
+    action: d.action,
+    space_id: cap(d.spaceId, MAX_ID_LEN),
+    space_name: cap(d.spaceName, MAX_NAME_LEN),
+  });
 }
 
 /**
@@ -241,21 +281,16 @@ export function notifyGuardiansOfChildCalendarSubscription(d: {
  * Gegated über notifyGuardiansIfChildCloudService — wird NUR bei FSK 0/6/12
  * gerufen, nie bei FSK 16+ (Aras-Regel aus 590a). Touch-frei: child_id liest der
  * Server aus der Sitzung, keine ECDSA-Signatur (kein Passkey-Touch) pro Hinweis.
+ * 812: Anbieter und Bezeichnung sind für die Verwalter-Geräte verschlossen.
  * Best-effort — ist die WS gerade zu, verfällt der Hinweis (der Dienst steht
  * lokal beim Kind bereits).
  */
 function notifyGuardiansOfChildCloudService(d: { provider: string; label: string }): void {
-  try {
-    const ws: WebSocket | null = (window as unknown as { __aregolandWs?: WebSocket | null }).__aregolandWs ?? null;
-    if (!ws || ws.readyState !== WebSocket.OPEN) return;
-    ws.send(JSON.stringify({
-      type: "child_cloud_service_added",
-      provider: d.provider,
-      label: d.label,
-    }));
-  } catch {
-    /* WS-Versand fehlgeschlagen — Hinweis verfällt; der Dienst steht lokal bereits */
-  }
+  void sendGuardianRelay({
+    t: "child_cloud_service_added",
+    provider: cap(d.provider, MAX_PROVIDER_LEN),
+    label: cap(d.label, MAX_NAME_LEN),
+  });
 }
 
 /**
@@ -345,22 +380,23 @@ export function removePendingChildCalendarRequest(id: string): void {
  * abonnieren. Statt das Abo selbst anzulegen, schickt das Kind-Gerät eine
  * Anfrage über die bereits authentifizierte Inbox-WebSocket an den Server, der
  * sie via pushToGuardianDevices an alle Verwalter-Geräte auffächert. Touch-frei
- * wie die Stranger-Bridge: child_id liest der Server aus der Sitzung. Best-effort
- * — ist die WS gerade zu, verfällt die Anfrage (kein Abo entsteht; fail-closed).
+ * wie die Stranger-Bridge: child_id liest der Server aus der Sitzung.
+ *
+ * 812: Raum-ID und Raum-Name sind für die Verwalter-Geräte verschlossen. Damit
+ * greift auch die Kalender-Hälfte von 811 endlich — der Raum-Name, den der
+ * Verwalter dort verschlüsselt zurückschickt, stammt aus genau dieser Anfrage;
+ * bis 812 kannte der Server ihn längst aus dem Hinweg.
+ *
+ * Best-effort — ist die WS gerade zu, verfällt die Anfrage (kein Abo entsteht;
+ * fail-closed).
  */
 export function requestCalendarSubscriptionApproval(req: {
   spaceId: string;
   spaceName: string;
 }): void {
-  try {
-    const ws: WebSocket | null = (window as unknown as { __aregolandWs?: WebSocket | null }).__aregolandWs ?? null;
-    if (!ws || ws.readyState !== WebSocket.OPEN) return;
-    ws.send(JSON.stringify({
-      type: "calendar_subscription_request",
-      space_id: req.spaceId,
-      space_name: req.spaceName,
-    }));
-  } catch {
-    /* WS-Versand fehlgeschlagen — Anfrage verfällt; fail-closed bleibt gewahrt */
-  }
+  void sendGuardianRelay({
+    t: "calendar_subscription_request",
+    space_id: cap(req.spaceId, MAX_ID_LEN),
+    space_name: cap(req.spaceName, MAX_NAME_LEN),
+  });
 }

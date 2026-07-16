@@ -16614,149 +16614,42 @@ wss.on('connection', (ws, req) => {
       return;
     }
 
-    // ── Kind reicht fremde Kontaktanfrage an Verwalter weiter (302 — Bridge) ──
-    // Eine fremde Person versucht ein gelocktes Kind (4.9-Hardlock) zu erreichen.
-    // Das Kind-Gerät führt KEINE Inbox, sondern reicht die Anfrage über seine
-    // bereits authentifizierte Sitzung an den Server. Wir fächern sie via
-    // pushToGuardianDevicesLive an ALLE Verwalter-Geräte auf (372: reine
-    // Live-Zustellung + Weck-Ruf an offline Geräte, KEIN 24-h-Puffer mehr),
-    // damit der Verwalter sie cross-device in FamilyTab sieht und annehmen/
-    // ablehnen kann. child_id stammt aus der authentifizierten
-    // Sitzung — kein Vertrauen auf vom Client gesetzte Felder, keine Signatur
-    // (und damit kein Passkey-Touch) pro Anfrage nötig. Fail-closed: ohne den
-    // signierten approve-contact-Pfad (4.9/297) kommt nie ein Kontakt durch.
-    if (msg.type === 'stranger_request') {
+    // ── Kind→Verwalter-Bridge: verschlossener Umschlag (812) ─────────────────
+    // Ein Kind-Gerät meldet seinen Verwaltern etwas: eine fremde Kontaktanfrage an
+    // ein gelocktes Kind (302), seine eigene Entscheidung darüber (343d), ein
+    // Kalender-Abo bzw. den Wunsch danach (154l/154q) oder eine angebundene eigene
+    // Cloud (590b). Bis 812 waren das FÜNF Wire-Typen, und wir lasen ihren Inhalt im
+    // Klartext mit — Name des Fremden, bis zu 80 Zeichen echter Nachrichten-Text,
+    // Raum-Name. Wir haben ihn sogar selbst gekürzt.
+    //
+    // EISERNE REGEL: Wir dürfen vermitteln, nicht mitlesen. Das Kind verschließt die
+    // Nutzdaten jetzt gegen den Schlüssel JEDES ihm bekannten Verwalter-Geräts
+    // (`sealForGuardians`); wir sehen nur noch gleich große, undurchsichtige
+    // Umschläge. Auch WELCHE der fünf Meldungen es ist, steht im Umschlag — darum
+    // ein einziger Wire-Typ statt fünf. Nichts wird gespeichert: reines
+    // Live-Durchreichen (372) + inhaltsfreier Weck-Ruf an offline Geräte.
+    //
+    // child_id stammt weiter aus der authentifizierten Sitzung (kein Vertrauen auf
+    // Client-Felder, keine Signatur und damit kein Passkey-Touch pro Meldung). Das
+    // Kind legt seine eigene ID zusätzlich IN den Umschlag; der Verwalter vergleicht
+    // beide und verwirft bei Abweichung. Fail-closed bleibt: ohne den signierten
+    // approve-contact-Pfad (4.9/297) kommt nie ein Kontakt beim Kind durch.
+    if (msg.type === 'guardian_relay') {
       const session = wsSessions.get(ws);
       if (!session?.is_child || !session.guardians?.length) return;
-      const fromId = String(msg.from_device_id ?? '').slice(0, 64);
-      if (!fromId) return;
-      // 437: 'connect' = die Gegenseite (oder ihr Kind) möchte sich als Kontakt
-      // verbinden (beidseitiges Einfügen). Wie 'message'/'call' nur ein
-      // Anzeige-Typ für die Verwalter-Inbox — die Freigabe läuft unverändert über
-      // den signierten approve-contact-Pfad.
-      const kind = msg.kind === 'call' ? 'call' : (msg.kind === 'connect' ? 'connect' : 'message');
-      const fromKey = (msg.from_public_key_jwk && typeof msg.from_public_key_jwk === 'object')
-        ? msg.from_public_key_jwk : null;
+      // Ein Umschlag pro Verwalter-Gerät. Deckel gegen Aufblähen: mehr Geräte als
+      // hier kann eine Verwalter-Person real nicht haben.
+      const sealed = Array.isArray(msg.sealed)
+        ? msg.sealed.filter((s) => typeof s === 'string' && s.length <= 8192).slice(0, 16)
+        : [];
+      if (!sealed.length) return;
       const notify = JSON.stringify({
-        type: 'child_stranger_request',
+        type: 'child_guardian_relay',
         child_id: session.device_id,
-        from_device_id: fromId,
-        from_display_name: String(msg.from_display_name ?? '').slice(0, 80),
-        from_public_key_jwk: fromKey,
-        kind,
-        preview: kind === 'message' ? String(msg.preview ?? '').slice(0, 80) : undefined,
-        received_at: Date.now(),
+        sealed,
       });
-      // 372: reine P2P-Zustellung + Weck-Ruf, kein 24-h-Puffer (366g-Bridge).
       for (const parentId of session.guardians) {
         pushToGuardianDevicesLive(parentId, notify);
-      }
-      return;
-    }
-
-    // ── FSK-12-Kind meldet seine Anfrage-Entscheidung an die Verwalter (343d) ──
-    // Ab FSK 12 entscheidet das Kind eingehende Kontakt-Anfragen selbst. Der
-    // Verwalter greift nicht ein, sieht die Entscheidung aber: Wir fächern den
-    // reinen Hinweis via pushToGuardianDevices an ALLE Verwalter-Geräte (online WS
-    // + Offline-Inbox) auf. child_id stammt aus der authentifizierten Sitzung —
-    // keine Signatur (kein Passkey-Touch) pro Entscheidung nötig. Rein informativ:
-    // ein durchgereichter Hinweis löst beim Verwalter keine Kontakt-Änderung aus.
-    if (msg.type === 'child_request_decision') {
-      const session = wsSessions.get(ws);
-      if (!session?.is_child || !session.guardians?.length) return;
-      const fromId = String(msg.from_device_id ?? '').slice(0, 64);
-      const decision = ['accepted', 'rejected', 'blocked'].includes(msg.decision) ? msg.decision : null;
-      if (!fromId || !decision) return;
-      const notify = JSON.stringify({
-        type: 'child_request_decision',
-        child_id: session.device_id,
-        from_device_id: fromId,
-        from_display_name: String(msg.from_display_name ?? '').slice(0, 80),
-        decision,
-        decided_at: Date.now(),
-      });
-      for (const parentId of session.guardians) {
-        pushToGuardianDevices(parentId, notify);
-      }
-      return;
-    }
-
-    // ── FSK-12-Kind meldet ein Kalender-Abo an die Verwalter (154l) ──────────
-    // Ab FSK 12 darf das Kind Raum-Kalender selbst abonnieren; der Verwalter
-    // greift nicht ein, SIEHT es aber. Wir fächern den reinen Hinweis via
-    // pushToGuardianDevices an ALLE Verwalter-Geräte (online WS + Offline-Inbox)
-    // auf. child_id stammt aus der authentifizierten Sitzung — keine Signatur
-    // (kein Passkey-Touch) nötig. Rein informativ; löst keine Aktion aus. Bei
-    // FSK 16+ sendet das Kind-Gerät diese Nachricht bewusst nicht (still).
-    if (msg.type === 'child_calendar_subscription') {
-      const session = wsSessions.get(ws);
-      if (!session?.is_child || !session.guardians?.length) return;
-      const action = ['subscribed', 'unsubscribed'].includes(msg.action) ? msg.action : null;
-      const spaceId = String(msg.space_id ?? '').slice(0, 64);
-      if (!action || !spaceId) return;
-      const notify = JSON.stringify({
-        type: 'child_calendar_subscription',
-        child_id: session.device_id,
-        action,
-        space_id: spaceId,
-        space_name: String(msg.space_name ?? '').slice(0, 80),
-        noticed_at: Date.now(),
-      });
-      for (const parentId of session.guardians) {
-        pushToGuardianDevices(parentId, notify);
-      }
-      return;
-    }
-
-    // ── Kind (FSK 0/6/12) bindet eine eigene externe Cloud an (590b) ─────────
-    // Aras-Entscheidung 590a: KEIN Kind-Gate — das Kind darf die Cloud-Sicherung
-    // voll nutzen. Bindet ein Kind unter FSK 16 aber eine EIGENE externe Cloud an
-    // (Google Drive, NextCloud, eigenes S3/WebDAV), bekommt der Verwalter eine
-    // reine Info darüber. Wir fächern den Hinweis via pushToGuardianDevices an
-    // ALLE Verwalter-Geräte auf (online WS + Offline-Inbox). child_id stammt aus
-    // der authentifizierten Sitzung — keine Signatur (kein Passkey-Touch) nötig.
-    // Rein informativ; löst keine Aktion aus. Bei FSK 16/18 sendet das Kind-Gerät
-    // diese Nachricht bewusst nicht (still).
-    if (msg.type === 'child_cloud_service_added') {
-      const session = wsSessions.get(ws);
-      if (!session?.is_child || !session.guardians?.length) return;
-      const provider = String(msg.provider ?? '').slice(0, 32);
-      if (!provider) return;
-      const notify = JSON.stringify({
-        type: 'child_cloud_service_added',
-        child_id: session.device_id,
-        provider,
-        label: String(msg.label ?? '').slice(0, 80),
-        noticed_at: Date.now(),
-      });
-      for (const parentId of session.guardians) {
-        pushToGuardianDevices(parentId, notify);
-      }
-      return;
-    }
-
-    // ── FSK-<12-Kind bittet um Freigabe eines Kalender-Abos (154q) ───────────
-    // Aras-Entscheidung 154q (ersetzt den harten Block aus 154o): Ein Kind unter
-    // FSK 12 darf den Abo-Knopf drücken — daraus wird eine ANFRAGE an die
-    // Verwalter (kein Abo). Wir fächern sie via pushToGuardianDevices an ALLE
-    // Verwalter-Geräte auf (online WS + Offline-Inbox). child_id stammt aus der
-    // authentifizierten Sitzung — keine Signatur (kein Passkey-Touch) nötig.
-    // Erst die signierte Freigabe (POST /child-settings/approve-calendar-
-    // subscription) lässt das Abo beim Kind entstehen.
-    if (msg.type === 'calendar_subscription_request') {
-      const session = wsSessions.get(ws);
-      if (!session?.is_child || !session.guardians?.length) return;
-      const spaceId = String(msg.space_id ?? '').slice(0, 64);
-      if (!spaceId) return;
-      const notify = JSON.stringify({
-        type: 'child_calendar_subscription_request',
-        child_id: session.device_id,
-        space_id: spaceId,
-        space_name: String(msg.space_name ?? '').slice(0, 80),
-        requested_at: Date.now(),
-      });
-      for (const parentId of session.guardians) {
-        pushToGuardianDevices(parentId, notify);
       }
       return;
     }
