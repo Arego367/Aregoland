@@ -1056,6 +1056,14 @@ export function applyRemoteMemberStatus(
  * - **Eigener `task.status` / `snoozedUntil`** werden aus dem EIGENEN
  *   Mitglieder-Eintrag abgeleitet, nie aus dem Sender-Stand — sonst leakt
  *   z.B. ein Sender-Snooze in den lokalen Tag-Filter.
+ * - **`invitedBy` (Urheber)** kommt vom ITEM (`incoming.invitedBy`), nicht vom
+ *   Absender: ein Listen-Invite trägt auch die Items der anderen Mitglieder mit
+ *   (`applyReceivedListInvite`), gesendet vom Listen-Eigentümer. Gewänne der
+ *   Absender, wanderte das Eigentum an fremden Items zum Listen-Eigentümer und
+ *   der echte Urheber verlöre das Editier-Recht an seinem eigenen Eintrag.
+ *   Der Absender ist nur Fallback für Items, die VOR dem Teilen angelegt wurden
+ *   (`invitedBy: undefined`, `setListMembers` setzt es nicht nach) — dort ist
+ *   der sendende Listen-Eigentümer tatsächlich der Urheber.
  *
  * Der Empfänger bekommt einen eigenen Mitglieder-Eintrag mit `status: 'open'`,
  * falls noch nicht vorhanden.
@@ -1064,7 +1072,7 @@ export function applyReceivedInvite(
   incoming: Task,
   myDeviceId: string,
   myName: string,
-  invitedBy: string,
+  senderDeviceId: string,
 ): Task | undefined {
   // Wiederbelebungs-Schutz: eine hier gelöschte Aufgabe darf ein nachzügelnder
   // Invite (Outbox-Retry / Re-Send mit altem Stand) nicht zurückbringen. Nur
@@ -1118,7 +1126,7 @@ export function applyReceivedInvite(
   const merged: Task = {
     ...content,
     invitedMembers: members,
-    invitedBy,
+    invitedBy: incoming.invitedBy ?? senderDeviceId,
     status: content.recurrence ? content.status : ownMember.status,
     snoozedUntil: content.recurrence ? content.snoozedUntil : ownSnoozedUntil,
     // Eigener Erledigungs-Anker überlebt Sender-Inhalts-Edits (Forgejo #63) —
@@ -1271,12 +1279,19 @@ export function setListMembers(
  * ein neu eingeladenes Mitglied auch die bereits VOR dem Teilen angelegten
  * Einträge; nach dem Teilen angelegte Items kommen weiterhin als separates
  * `task_invite`. Beides merged via LWW pro Item.
+ *
+ * Das Listen-`invitedBy` kommt anders als beim Item vom Absender: eine selbst
+ * angelegte Liste trägt lokal nie ein `invitedBy` (`addTaskList`), der Payload
+ * kann es also nicht liefern. Das ist unkritisch, weil nur der Listen-Eigentümer
+ * überhaupt Listen-Invites senden darf (Guard in `DayView.handleUpdateList`) —
+ * der Absender IST hier der Eigentümer. Items dagegen reisen durch fremde Hand
+ * und tragen ihren Urheber deshalb selbst (siehe `applyReceivedInvite`).
  */
 export function applyReceivedListInvite(
   incoming: TaskList,
   myDeviceId: string,
   myName: string,
-  invitedBy: string,
+  senderDeviceId: string,
 ): TaskList | undefined {
   // Wiederbelebungs-Schutz analog `applyReceivedInvite`: eine hier gelöschte
   // Liste darf ein nachzügelnder Invite mit altem Stand nicht zurückbringen.
@@ -1296,14 +1311,17 @@ export function applyReceivedListInvite(
     createdAt: incoming.createdAt,
     updatedAt: incoming.updatedAt ?? nowIso(),
     invitedMembers: members,
-    invitedBy,
+    invitedBy: senderDeviceId,
   };
   // Bestands-Items materialisieren — unabhängig vom Metadaten-LWW-Ausgang, da
-  // jedes Item separat via LWW merged. Items tragen ihre `listId` bereits, der
-  // Listen-Eigentümer (`invitedBy`) ist auch der ursprüngliche Item-Sender.
+  // jedes Item separat via LWW merged. Items tragen ihre `listId` bereits. Der
+  // Listen-Eigentümer ist NICHT zwangsläufig der Urheber der Items: Mitglieder
+  // dürfen eigene Items anlegen, und die reisen in diesem Paket mit. Den Urheber
+  // liest `applyReceivedInvite` deshalb am Item selbst, der Absender ist dort nur
+  // Fallback.
   for (const item of incoming.items ?? []) {
     if (item.listId !== incoming.id) continue;
-    applyReceivedInvite(item, myDeviceId, myName, invitedBy);
+    applyReceivedInvite(item, myDeviceId, myName, senderDeviceId);
   }
   if (idx < 0) {
     stored.push(meta);
