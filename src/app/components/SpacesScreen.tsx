@@ -64,6 +64,7 @@ import { stampAregoCode, parseAregoCode } from "@/app/lib/arego-code";
 import ProfileAvatar from "./ProfileAvatar";
 import AppHeader from "./AppHeader";
 import Button from "./Button";
+import NoticeBox from "./NoticeBox";
 import { MediaScrim, MEDIA_SURFACE, MEDIA_SURFACE_HOVER } from "./MediaOverlay";
 import aregolandNews from "@/app/data/aregoland-news.json";
 import SpaceCallOverlay from "./SpaceCallOverlay";
@@ -6644,35 +6645,31 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         <ArrowLeft className="rtl-mirror" size={18} aria-hidden="true" />
                       </Button>
                       <Hash size={16} className="text-fg-muted"  aria-hidden="true" />
-                      <div className="flex-1 min-w-0">
-                        <h3 className="text-sm font-bold truncate flex items-center gap-1.5">
-                          {openChannel.name}
-                          {e2eReady ? (
-                            <span title={t('spaces.channelEncrypted')} className="shrink-0">
-                              <Lock size={12} className="text-accent" aria-label={t('spaces.channelEncrypted')} />
-                            </span>
-                          ) : (
-                            <span title={t('spaces.channelKeysPending')} className="shrink-0">
-                              <Unlock size={12} className="text-warning" aria-label={t('spaces.channelKeysPending')} />
-                            </span>
-                          )}
-                          {getActiveEncryptionMode(selectedSpace) === 'mls' && (
-                            <span
-                              title={t('spaces.channelMls', { defaultValue: 'Raum nutzt MLS-Verschlüsselung für sehr große Gruppen' })}
-                              aria-label={t('spaces.channelMls', { defaultValue: 'Raum nutzt MLS-Verschlüsselung für sehr große Gruppen' })}
-                              className="shrink-0 px-1.5 py-0.5 rounded-md bg-icon-indigo-soft text-icon-indigo text-[9px] font-bold uppercase tracking-wider ring-1 ring-icon-indigo/50"
-                            >
-                              MLS
-                            </span>
-                          )}
-                        </h3>
-                        {openChannel.isGlobal && (
-                          <span className="text-[10px] text-warning">{t('spaces.globalChatHint')}</span>
+                      {/* Platz-Kette gegen den harten Abschnitt ohne „…": der
+                          `truncate`-Knoten muss der Text selbst sein, nicht der
+                          Flex-Container — dort greift `text-overflow` nicht,
+                          weil der Name nur ein anonymes Flex-Kind ist. */}
+                      <h3 className="flex flex-1 min-w-0 items-center gap-1.5 text-sm font-bold">
+                        <span className="truncate">{openChannel.name}</span>
+                        {e2eReady ? (
+                          <span title={t('spaces.channelEncrypted')} className="shrink-0">
+                            <Lock size={12} className="text-accent" aria-label={t('spaces.channelEncrypted')} />
+                          </span>
+                        ) : (
+                          <span title={t('spaces.channelKeysPending')} className="shrink-0">
+                            <Unlock size={12} className="text-warning" aria-label={t('spaces.channelKeysPending')} />
+                          </span>
                         )}
-                        {!e2eReady && (
-                          <span className="text-[10px] text-warning">{t('spaces.channelKeysPendingWarning')}</span>
+                        {getActiveEncryptionMode(selectedSpace) === 'mls' && (
+                          <span
+                            title={t('spaces.channelMls', { defaultValue: 'Raum nutzt MLS-Verschlüsselung für sehr große Gruppen' })}
+                            aria-label={t('spaces.channelMls', { defaultValue: 'Raum nutzt MLS-Verschlüsselung für sehr große Gruppen' })}
+                            className="shrink-0 px-1.5 py-0.5 rounded-md bg-icon-indigo-soft text-icon-indigo text-[9px] font-bold uppercase tracking-wider ring-1 ring-icon-indigo/50"
+                          >
+                            MLS
+                          </span>
                         )}
-                      </div>
+                      </h3>
                       {/* Space Call Buttons */}
                       {callsAllowed && spaceCallState === "idle" && (
                         <div className="flex items-center gap-1.5 shrink-0" data-testid="space-call-actions">
@@ -6776,6 +6773,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         </motion.div>
                       )}
                     </AnimatePresence>
+
+                    {/* Schlüssel-Austausch läuft noch — Hinweis über der
+                        Nachrichtenliste statt im Kopf, wo er den schmalen
+                        Mittelteil auf dem Handy auf bis zu neun Zeilen trieb.
+                        Geht mit `e2eReady` von selbst weg; wo die Heuristik nie
+                        auf ready kippt (1-Mitglied-Kanal), steht er dauerhaft —
+                        siehe `isChannelEncryptedReady`. */}
+                    {!e2eReady && (
+                      <div className="px-4 pt-3 shrink-0">
+                        <NoticeBox tone="warning" icon={<Unlock size={14} />}>
+                          {t('spaces.channelKeysPendingWarning')}
+                        </NoticeBox>
+                      </div>
+                    )}
 
                     {/* Messages */}
                     <div className="flex-1 overflow-y-auto px-4 py-3 space-y-3">
@@ -7103,10 +7114,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         )}
                       </div>
                     ) : (
+                      /* An der Stelle des Schreibfelds steht, WARUM hier nichts
+                         zu schreiben ist. Im globalen Kanal ist die Rollen-Regel
+                         der Grund — sie ersetzt den allgemeinen Sperr-Text, statt
+                         eine zweite Zeile zu kosten. */
                       <div className="px-4 py-3 border-t border-line shrink-0">
                         <div className="flex items-center gap-2 text-fg-muted text-xs justify-center">
                           <Lock size={14}  aria-hidden="true" />
-                          <span>{t('spaces.readOnlyChat')}</span>
+                          <span>{openChannel.isGlobal ? t('spaces.globalChatHint') : t('spaces.readOnlyChat')}</span>
                         </div>
                       </div>
                     )}

@@ -226,6 +226,30 @@ PLAYWRIGHT_TESTS=(
   # Stil-Vergleich als „hat Ring" durchwinkt. Wer die Spec anfasst: das muss so
   # bleiben, sonst prueft der Fokus-Teil nichts.
   tests/space-call-buttons.spec.ts
+  # HAUS — derselbe Kanal-Kopf, andere Frage: bleibt er auf Handy-Breite EINE
+  # Zeile, und endet der Kanalname mit „…"? Im Kopf standen zwei Hinweistexte,
+  # die im schmalen Mittelteil umbrachen; gemessen wuchs er dadurch auf 261 px
+  # (390 px Schirm) bzw. 453 px (320 px Schirm) — rund ein Drittel des Schirms,
+  # bevor die erste Nachricht kam. Beide Texte stehen jetzt dort, wo sie wirken
+  # (Schluessel-Hinweis als NoticeBox ueber der Liste, Schreibrecht-Regel am
+  # gesperrten Schreibfeld). Der Name wiederum trug `truncate` auf dem
+  # FLEX-CONTAINER, wo `text-overflow` nicht greift — er brach ohne
+  # Auslassungszeichen hart ab.
+  #
+  # Der Test prueft beide Haelften: „nicht mehr im Kopf" UND „am neuen Platz
+  # wirklich da". Ohne die zweite Haelfte waere schlichtes Loeschen auch gruen.
+  #
+  # Gegenprobe vor dem Eintragen (jeder Punkt einzeln zurueckgebaut, Rest heil,
+  # jedes Mal rot, zurueckgebaut wieder gruen): `truncate` zurueck auf den `<h3>`
+  # → „Kanalname hat keinen eigenen truncate-Knoten im <h3>"; Schluessel-Hinweis
+  # zurueck in den Kopf → „Schluessel-Hinweis steht wieder im Kopf"; NoticeBox
+  # ersatzlos entfernt → „Schluessel-Hinweis ist nirgends zu sehen"; am
+  # Schreibfeld `globalChatHint` → `readOnlyChat` → „Grund fuer die Sperre fehlt
+  # am Schreibfeld"; neutraler Umbruch-Text in den Kopf (bricht keine Text-
+  # Pruefung, nur die Hoehe) → „Kopf waechst auf schmalem Schirm (320 px)",
+  # 145 statt 69 px — ohne diese letzte Gegenprobe waere offen, ob die
+  # Hoehen-Grenze ueberhaupt je anschlaegt.
+  tests/space-channel-header-slim.spec.ts
   tests/signal-call-convergence.spec.ts
   # ANRUF — Beschaffung der TURN-Zugangsdaten im Aufbau (Zeitlimit, Fehler-
   # Gedaechtnis, Vorabruf). Ohne Zeitlimit wartete der Aufbau unbegrenzt aufs
