@@ -1,6 +1,6 @@
-// Aregoland Desktop — Wolke-Bridge (Aufgabe 1227a, Card 10.4).
+// Aregoland Desktop — Wolke-Bridge (Aufgabe 1227a, Card 10.4) + App-Ablage.
 //
-// Tauri-Wrapper um die bestehende Web-App. Exponiert fünf Commands an die
+// Tauri-Wrapper um die bestehende Web-App. Exponiert Commands an die
 // Web-Seite (`@tauri-apps/api/core` → `invoke`):
 //
 //   desktop_get_root_folder    — aktueller Wolke-Wurzelordner (Option<String>)
@@ -10,6 +10,8 @@
 //                                ablegen
 //   desktop_read_file          — Blob unter <root>/<key> zurückliefern
 //   desktop_delete_file        — Datei unter <root>/<key> löschen (idempotent)
+//   app_storage_*              — app-private Datei-Ablage (nativer Speicher,
+//                                Card 0.11) — eigener Block weiter unten
 //
 // Storage-Key-Format vom Server: `user-cloud/<owner>/<file_id>` bzw.
 // `space-cloud/<space_id>/<file_id>`. Path-Traversal-Schutz: nur
@@ -246,6 +248,196 @@ async fn native_http_request(request: NativeHttpRequest) -> Result<NativeHttpRes
     })
 }
 
+// ── Aufgabe 799: app-private Datei-Ablage (nativer Speicher) ─────────────────
+//
+// Fundament für den Speicher-Umbau: eine Ablage im APP-PRIVATEN Datenordner
+// (Android: getDataDir — überlebt Cache-Räumungen, weg nur mit Deinstallation;
+// Desktop: app_local_data_dir), in die der Web-Teil schreiben kann — kein
+// Browser-Kontingent, kein Räumen durch das System. Anders als die Wolke-Bridge
+// oben hängt sie NICHT am nutzer-gewählten Wurzelordner: hier liegen App-Daten
+// (Spiegel des Browser-Speichers), keine Wolke-Dateien.
+//
+// Bytes laufen base64 über die IPC-Grenze (kompakter als JSON-Zahlen-Arrays).
+// Große Werte stückelt die TS-Seite (src/app/lib/native/app-storage.ts) und
+// schreibt ATOMAR: Chunks nach `<key>.part` (append), am Ende
+// app_storage_rename aufs Ziel — ein Absturz mittendrin lässt den alten Stand
+// unversehrt. Die Kern-Helfer nehmen &Path und sind unten unit-getestet; die
+// Commands bleiben dünne Hüllen.
+
+const APP_STORE_DIR: &str = "app-store";
+/// Obergrenze je IPC-Lese-Stück — schützt vor absurden Allokationen.
+const APP_STORE_MAX_READ: u32 = 4 * 1024 * 1024;
+
+fn app_store_root(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    Ok(app_data_root(app)?.join(APP_STORE_DIR))
+}
+
+fn resolve_app_store_key(app: &tauri::AppHandle, key: &str) -> Result<PathBuf, String> {
+    let rel = validate_storage_key(key)?;
+    Ok(app_store_root(app)?.join(rel))
+}
+
+fn store_write(target: &Path, bytes: &[u8], append: bool) -> Result<(), String> {
+    if let Some(parent) = target.parent() {
+        fs::create_dir_all(parent).map_err(|err| format!("mkdir: {err}"))?;
+    }
+    let mut opts = fs::OpenOptions::new();
+    if append {
+        opts.append(true).create(true);
+    } else {
+        opts.write(true).create(true).truncate(true);
+    }
+    let mut file = opts.open(target).map_err(|err| format!("open: {err}"))?;
+    file.write_all(bytes).map_err(|err| format!("write: {err}"))?;
+    Ok(())
+}
+
+fn store_read(target: &Path, offset: u64, max_len: u32) -> Result<Option<Vec<u8>>, String> {
+    use std::io::{Read, Seek, SeekFrom};
+    if max_len > APP_STORE_MAX_READ {
+        return Err("max_len_too_large".to_string());
+    }
+    let mut file = match fs::File::open(target) {
+        Ok(f) => f,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(err) => return Err(format!("open: {err}")),
+    };
+    file.seek(SeekFrom::Start(offset))
+        .map_err(|err| format!("seek: {err}"))?;
+    let mut buf = vec![0u8; max_len as usize];
+    let mut filled = 0usize;
+    while filled < buf.len() {
+        let n = file
+            .read(&mut buf[filled..])
+            .map_err(|err| format!("read: {err}"))?;
+        if n == 0 {
+            break;
+        }
+        filled += n;
+    }
+    buf.truncate(filled);
+    Ok(Some(buf))
+}
+
+fn store_rename(from: &Path, to: &Path) -> Result<(), String> {
+    if let Some(parent) = to.parent() {
+        fs::create_dir_all(parent).map_err(|err| format!("mkdir: {err}"))?;
+    }
+    match fs::rename(from, to) {
+        Ok(()) => Ok(()),
+        // Windows: rename ersetzt kein bestehendes Ziel — Ziel räumen und einmal
+        // nachfassen (winziges nicht-atomares Fenster, nur dort; Android/Linux
+        // ersetzen atomar).
+        Err(_) if to.exists() => {
+            fs::remove_file(to).map_err(|err| format!("replace_remove: {err}"))?;
+            fs::rename(from, to).map_err(|err| format!("rename: {err}"))
+        }
+        Err(err) => Err(format!("rename: {err}")),
+    }
+}
+
+/// Alle Datei-Schlüssel unter `dir` einsammeln, relativ zu `base`, mit `/`
+/// getrennt (auch auf Windows — die Schlüssel-Sprache ist plattformneutral).
+fn store_collect_keys(base: &Path, dir: &Path, out: &mut Vec<String>) -> Result<(), String> {
+    let entries = match fs::read_dir(dir) {
+        Ok(e) => e,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(err) => return Err(format!("read_dir: {err}")),
+    };
+    for entry in entries {
+        let entry = entry.map_err(|err| format!("read_dir_entry: {err}"))?;
+        let path = entry.path();
+        if path.is_dir() {
+            store_collect_keys(base, &path, out)?;
+        } else if let Ok(rel) = path.strip_prefix(base) {
+            let key = rel
+                .components()
+                .filter_map(|c| match c {
+                    Component::Normal(seg) => Some(seg.to_string_lossy().into_owned()),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+                .join("/");
+            out.push(key);
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn app_storage_write(
+    app: tauri::AppHandle,
+    storage_key: String,
+    data_b64: String,
+    append: bool,
+) -> Result<(), String> {
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(&data_b64)
+        .map_err(|err| format!("bad_base64: {err}"))?;
+    let target = resolve_app_store_key(&app, &storage_key)?;
+    store_write(&target, &bytes, append)
+}
+
+#[tauri::command]
+fn app_storage_read(
+    app: tauri::AppHandle,
+    storage_key: String,
+    offset: u64,
+    max_len: u32,
+) -> Result<Option<String>, String> {
+    let target = resolve_app_store_key(&app, &storage_key)?;
+    Ok(store_read(&target, offset, max_len)?
+        .map(|bytes| base64::engine::general_purpose::STANDARD.encode(&bytes)))
+}
+
+/// Datei-Größe in Bytes, `None` wenn es den Schlüssel (als Datei) nicht gibt.
+#[tauri::command]
+fn app_storage_stat(app: tauri::AppHandle, storage_key: String) -> Result<Option<u64>, String> {
+    let target = resolve_app_store_key(&app, &storage_key)?;
+    match fs::metadata(&target) {
+        Ok(m) if m.is_file() => Ok(Some(m.len())),
+        Ok(_) => Ok(None),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(err) => Err(format!("stat: {err}")),
+    }
+}
+
+#[tauri::command]
+fn app_storage_delete(app: tauri::AppHandle, storage_key: String) -> Result<(), String> {
+    let target = resolve_app_store_key(&app, &storage_key)?;
+    match fs::remove_file(&target) {
+        Ok(()) => Ok(()),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(err) => Err(format!("remove: {err}")),
+    }
+}
+
+#[tauri::command]
+fn app_storage_rename(
+    app: tauri::AppHandle,
+    from_key: String,
+    to_key: String,
+) -> Result<(), String> {
+    let from = resolve_app_store_key(&app, &from_key)?;
+    let to = resolve_app_store_key(&app, &to_key)?;
+    store_rename(&from, &to)
+}
+
+/// Schlüssel unter einem Ordner-Präfix (leer = ganze Ablage), sortiert.
+#[tauri::command]
+fn app_storage_list(app: tauri::AppHandle, prefix: String) -> Result<Vec<String>, String> {
+    let root = app_store_root(&app)?;
+    let dir = if prefix.is_empty() {
+        root.clone()
+    } else {
+        root.join(validate_storage_key(&prefix)?)
+    };
+    let mut out = Vec::new();
+    store_collect_keys(&root, &dir, &mut out)?;
+    out.sort();
+    Ok(out)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[allow(unused_mut)]
@@ -292,6 +484,12 @@ pub fn run() {
             desktop_read_file,
             desktop_delete_file,
             native_http_request,
+            app_storage_write,
+            app_storage_read,
+            app_storage_stat,
+            app_storage_delete,
+            app_storage_rename,
+            app_storage_list,
         ])
         .run(tauri::generate_context!())
         .expect("error while running aregoland-desktop");
@@ -328,5 +526,74 @@ mod tests {
         // Punkte in der Mitte erlaubt — nur `..`-Segmente blockt der Component-
         // Test (Component::ParentDir matcht nicht `Component::Normal`).
         assert!(validate_storage_key("user-cloud/abc/foto.jpg.enc").is_ok());
+    }
+
+    // ── app-store-Helfer (799) — gegen ein temporäres Verzeichnis ────────────
+
+    use super::{store_collect_keys, store_read, store_rename, store_write};
+
+    fn temp_dir(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "aregoland-store-test-{name}-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn write_read_roundtrip_with_offsets() {
+        let dir = temp_dir("roundtrip");
+        let f = dir.join("kv/snapshot.json");
+        store_write(&f, b"hallo ", false).unwrap();
+        store_write(&f, b"welt", true).unwrap(); // append
+        assert_eq!(store_read(&f, 0, 1024).unwrap().unwrap(), b"hallo welt");
+        assert_eq!(store_read(&f, 6, 1024).unwrap().unwrap(), b"welt");
+        assert_eq!(store_read(&f, 6, 2).unwrap().unwrap(), b"we");
+        // Offset hinter Dateiende → leeres Stück, kein Fehler.
+        assert_eq!(store_read(&f, 99, 8).unwrap().unwrap(), b"");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn read_missing_is_none_and_truncate_resets() {
+        let dir = temp_dir("missing");
+        let f = dir.join("fehlt.bin");
+        assert!(store_read(&f, 0, 16).unwrap().is_none());
+        store_write(&f, b"lang-lang-lang", false).unwrap();
+        store_write(&f, b"kurz", false).unwrap(); // truncate ersetzt komplett
+        assert_eq!(store_read(&f, 0, 1024).unwrap().unwrap(), b"kurz");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn rename_replaces_existing_target() {
+        let dir = temp_dir("rename");
+        let part = dir.join("kv/a.part");
+        let fin = dir.join("kv/a");
+        store_write(&fin, b"alt", false).unwrap();
+        store_write(&part, b"neu", false).unwrap();
+        store_rename(&part, &fin).unwrap();
+        assert_eq!(store_read(&fin, 0, 16).unwrap().unwrap(), b"neu");
+        assert!(store_read(&part, 0, 16).unwrap().is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn collect_keys_recursive_with_slashes() {
+        let dir = temp_dir("collect");
+        store_write(&dir.join("kv/a.bin"), b"1", false).unwrap();
+        store_write(&dir.join("kv/tief/b.bin"), b"2", false).unwrap();
+        store_write(&dir.join("wurzel.txt"), b"3", false).unwrap();
+        let mut keys = Vec::new();
+        store_collect_keys(&dir, &dir, &mut keys).unwrap();
+        keys.sort();
+        assert_eq!(keys, vec!["kv/a.bin", "kv/tief/b.bin", "wurzel.txt"]);
+        // Fehlender Unterordner → leer, kein Fehler.
+        let mut none = Vec::new();
+        store_collect_keys(&dir, &dir.join("gibtsnicht"), &mut none).unwrap();
+        assert!(none.is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -85,9 +85,23 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
 
+    <!--
+      Kein Google-Auto-Backup (Speicher-Umbau, nativer App-Store): das von Tauri
+      generierte App-Manifest setzt allowBackup nicht -> Android-Default TRUE,
+      d.h. App-Daten (bald: der native Spiegel des Browser-Speichers samt
+      Identitaet) wanderten in Googles Backup — eine Server-Kopie bei einem
+      Dritten (eiserne Regel: der Server speichert nichts, auch kein fremder).
+      Dazu waere ein Google-Restore auf einem NEUEN Geraet ein geklonter,
+      kaputter Stand: die Geraete-Identitaet referenziert den Hardware-Schluessel
+      im Keystore, und DER wird nie mitgesichert. Geraetewechsel laeuft bei uns
+      ueber QR-Kopplung + Nest, nicht ueber Google. tools:replace uebersteuert
+      den Default im Manifest-Merge (gleicher Mechanismus wie
+      networkSecurityConfig darunter).
+    -->
     <application
+        android:allowBackup="false"
         android:networkSecurityConfig="@xml/network_security_config"
-        tools:replace="android:networkSecurityConfig">
+        tools:replace="android:networkSecurityConfig,android:allowBackup">
         <service
             android:name="eu.aregoland.plugin.nativebridge.AregolandFcmService"
             android:exported="false">
