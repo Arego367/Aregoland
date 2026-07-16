@@ -145,18 +145,35 @@ ok(find("Y")?.invitedBy === "B1", "Einzel-Invite ohne Urheber im Paket fällt au
 // `applyRemoteInviteRevoke` verlangt `senderDeviceId === task.invitedBy`. Kippt
 // der Urheber bei Carol auf Alice, prallt Bobs Rückzug dort ab und sein Eintrag
 // bleibt bei ihr verwaist liegen — ein zweites Symptom desselben Fehlers.
+//
+// Geprüft wird die Empfangs-Seite: WENN der Rückzug ankommt, nimmt Carol ihn an.
+// Ob er ankommt, ist eine Frage der Outbox/Zustellung und liegt bewusst außerhalb
+// dieses Tests (`handleTaskInviteRevoke` wird direkt gerufen, ohne Transport).
 seed([itemY("B1")]);
 removeTask("Y");
 const revoke = lastSent("aregoland-send-task-invite-revoke");
 ok(revoke?.msg?.senderDeviceId === "B1", "Bob zieht seinen eigenen Eintrag als Urheber zurück");
 ok(revoke?.recipientDeviceIds?.includes("C1"), "Bobs Rückzug geht auch an Carol");
 
+// Carol lernt Bobs Eintrag auf beiden real vorkommenden Wegen: direkt von Bob
+// (`handleAddListItem` lädt alle Listen-Mitglieder ein) und später erneut über
+// Alices Listen-Paket. Beide müssen Bob als Urheber liefern, sonst prallt sein
+// Rückzug ab.
+const bobsInvite = { _t: "task_invite", task: itemY("B1"), senderDeviceId: "B1", senderName: "Bob" };
+const carolRevoke = () =>
+  handleTaskInviteRevoke({ _t: "task_invite_revoke", taskId: "Y", senderDeviceId: "B1", deletedAt: NEW }, "B1");
+
 seed([], "C1", "Carol");
-handleTaskListInvite(aliceListEdit([itemY("B1")]), "C1", "Carol");
-ok(find("Y")?.invitedBy === "B1", "Carol lernt Bob als Urheber, nicht die sendende Alice");
-ok(handleTaskInviteRevoke({ _t: "task_invite_revoke", taskId: "Y", senderDeviceId: "B1", deletedAt: NEW }, "B1") === true,
-  "Carol nimmt Bobs Rückzug an");
+handleTaskInvite(bobsInvite, "C1", "Carol");
+ok(find("Y")?.invitedBy === "B1", "Carol lernt Bob als Urheber direkt von Bob");
+ok(carolRevoke() === true, "Carol nimmt Bobs Rückzug an (Eintrag kam direkt von Bob)");
 ok(!find("Y"), "Bobs Eintrag ist bei Carol entfernt — kein verwaister Rest");
+
+seed([], "C1", "Carol");
+handleTaskInvite(bobsInvite, "C1", "Carol");
+handleTaskListInvite(aliceListEdit([itemY("B1")]), "C1", "Carol");
+ok(find("Y")?.invitedBy === "B1", "Alices späteres Listen-Paket lässt Bob als Urheber stehen");
+ok(carolRevoke() === true, "Carol nimmt Bobs Rückzug auch nach Alices Listen-Edit an");
 
 console.log(failed === 0 ? "\nAlle Prüfungen bestanden." : `\n${failed} Prüfung(en) fehlgeschlagen.`);
 process.exit(failed === 0 ? 0 : 1);
