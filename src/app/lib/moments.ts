@@ -329,11 +329,19 @@ export function listMomentPendingRooms(): string[] {
 // ── Foto-Kompression (Standard-Web-APIs, kein Roh-Upload) ────────────────────
 
 /**
+ * Längste Kante eines aufgenommenen/verkleinerten Fotos. Reicht für jeden
+ * Bildschirm, den wir bedienen — die volle Kamera-Auflösung ist ein Vielfaches
+ * an Bytes für Pixel, die nie jemand sieht. Auch der Kamera-Pfad des Chats
+ * rechnet damit, damit es EINE Zahl bleibt.
+ */
+export const PHOTO_MAX_EDGE = 1280;
+
+/**
  * Verkleinert ein Bild auf max. `maxEdge` px Kantenlänge und komprimiert als
  * JPEG-DataURL — kleine Pakete für den Chunk-Transport. Fällt die erste Stufe
  * zu groß aus (> ~350 KB), wird eine kleinere Stufe versucht.
  */
-export async function compressPhotoToDataUrl(file: File, maxEdge = 1280): Promise<string> {
+export async function compressPhotoToDataUrl(file: File, maxEdge = PHOTO_MAX_EDGE): Promise<string> {
   const bitmap = await createImageBitmap(file);
   const render = (edge: number, quality: number): string => {
     const scale = Math.min(1, edge / Math.max(bitmap.width, bitmap.height));

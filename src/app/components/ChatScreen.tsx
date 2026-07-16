@@ -18,6 +18,7 @@ import {
 import { loadHistory, saveHistory, clearChatLocal, type StoredMessage } from "@/app/lib/chats";
 import { areChildCallsBlocked } from "@/app/lib/child-lock";
 import { externalizeMedia, hasMedia } from "@/app/lib/chat-media";
+import { PHOTO_MAX_EDGE } from "@/app/lib/moments";
 import { useMediaUrl } from "@/app/hooks/use-chat-media";
 import { logDiag } from "@/app/lib/diagnostics";
 import { mirrorChatMessage } from "@/app/lib/chat-mirror-sync";
@@ -602,12 +603,20 @@ export default function ChatScreen({
   const capturePhoto = useCallback(async () => {
     const video = cameraVideoRef.current;
     if (!video) return;
+    // Auf PHOTO_MAX_EDGE herunterrechnen, statt den Video-Frame in voller
+    // Auflösung (bis 1920×1080) zu nehmen: das ist ein Vielfaches an Bytes für
+    // Pixel, die auf keinem Bildschirm ankommen — sie reisen über die Leitung
+    // und belegen auf BEIDEN Geräten Platz. Dieselbe Kante wie bei jedem anderen
+    // Foto der App (Kreis, Tagebuch — `compressPhotoToDataUrl`); hier direkt am
+    // Canvas, weil der Frame schon eins ist und ein Umweg über eine Datei nur
+    // ein zweites Mal kodieren würde.
+    const scale = Math.min(1, PHOTO_MAX_EDGE / Math.max(video.videoWidth, video.videoHeight));
     const canvas = document.createElement('canvas');
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
+    canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+    canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    ctx.drawImage(video, 0, 0);
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
     closeCamera();
 
     const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
@@ -2212,8 +2221,12 @@ export default function ChatScreen({
                     </p>
                   )}
                   {/* Sprachnachricht: Uhrzeit steht inline in der Player-Zeile —
-                      keine zweite Zeile, die Blase bleibt eine Zeile hoch. */}
-                  {!(isVoiceMessage(msg) && msg.fileData) && (
+                      keine zweite Zeile, die Blase bleibt eine Zeile hoch.
+                      `hasMedia` statt `fileData`: seit die Bytes im Medien-
+                      Speicher liegen, trägt die Nachricht nur noch die Id — auf
+                      `fileData` zu prüfen war ab dann immer falsch und die
+                      Uhrzeit stand doppelt da. */}
+                  {!(isVoiceMessage(msg) && hasMedia(msg)) && (
                     // Nur EINE Deckkraft-Stufe auf der Zeile: ein zweites
                     // opacity-80 am „bearbeitet" multipliziert sich (0,64) und
                     // reisst WCAG-AA. Die Kursive unterscheidet es genug.

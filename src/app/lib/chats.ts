@@ -1,6 +1,9 @@
 /** Persistente Chat-Liste + Nachrichtenverlauf — localStorage, kein Server */
 
 import { idbGetFiles, idbPutFiles, idbAllRoomIdsWithFiles } from './pending-file-store';
+import { deleteChatMedia } from '@/app/lib/chat-media';
+import { showAppToast } from '@/app/lib/app-toast';
+import i18n from '@/i18n/i18n';
 
 // ── Chat-Liste ────────────────────────────────────────────────────────────────
 
@@ -191,13 +194,90 @@ export function loadHistory(roomId: string): StoredMessage[] {
   }
 }
 
-/** Speichert bis zu MAX_MESSAGES Nachrichten pro Room */
+/** Gekürzte Räume dieser Sitzung — die Warnung dazu genügt einmal pro Raum. */
+const trimWarnedRooms = new Set<string>();
+
+/**
+ * Schreibt den größten Rest des Verlaufs, der noch ins Kontingent passt, und
+ * meldet, wie viele Nachrichten das sind (0 = nicht einmal die jüngste passt).
+ * Die jüngsten bleiben immer — sie sind der Grund für den Schreibvorgang.
+ *
+ * Warum gesucht und nicht einfach grob gekürzt: jede weggeworfene Nachricht ist
+ * für IMMER weg, die holt kein Server zurück (eiserne Regel). Feste Stufen
+ * (200 → 50 → 10) würden bei einem Verlauf, von dem 88 gepasst hätten, auf 50
+ * springen und 38 Nachrichten ohne Not vernichten. Darum halbiert sich die
+ * Suche an die Grenze heran: passt ein Rest, wird ein größerer versucht, sonst
+ * ein kleinerer. Das kostet ein gutes Dutzend Versuche statt einer Handvoll —
+ * im Notfall, in dem wir hier sind, ist das der bessere Tausch.
+ *
+ * Dass die Suche gilt, hängt daran, dass ein kürzerer Rest nie mehr Platz
+ * braucht als ein längerer: sie ist eine Teilmenge derselben Nachrichten.
+ * Der zuletzt erfolgreiche Schreibvorgang ist dabei immer der größte — nach
+ * jedem Erfolg sucht die Schleife nur noch oberhalb davon weiter.
+ */
+function writeLargestFittingHistory(key: string, capped: StoredMessage[]): number {
+  let lo = 1;
+  let hi = capped.length - 1;
+  let kept = 0;
+  while (lo <= hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    try {
+      localStorage.setItem(key, JSON.stringify(capped.slice(-mid)));
+      kept = mid;
+      lo = mid + 1;
+    } catch {
+      hi = mid - 1;
+    }
+  }
+  return kept;
+}
+
+/**
+ * Speichert bis zu MAX_MESSAGES Nachrichten pro Room — quota-sicher.
+ *
+ * Der Schreibvorgang ist alles-oder-nichts pro Raum-Schlüssel: reißt das
+ * localStorage-Kontingent (~5 MB, geteilt mit dem ganzen Origin), wirft
+ * `setItem`. Ungefangen war das je nach Aufrufer verschieden schlimm — im
+ * Sende-Pfad flog es bis in die `AppErrorBoundary` (Vollbild-Absturz), im
+ * P2P-Empfang (außerhalb von React, ohne Fangnetz) verschwand die Nachricht
+ * spurlos. Und danach scheiterte JEDER weitere Schreibversuch dieses Raums,
+ * auch reiner Text: der Chat nahm gar nichts mehr an.
+ *
+ * Darum wie beim Anruf-Log (`calls.ts`): kürzen und erneut versuchen, statt zu
+ * werfen. Anders als dort NICHT still — ein Chat-Verlauf liegt nur hier, den
+ * holt kein Server zurück (eiserne Regel). Verschwindet etwas, muss der Nutzer
+ * es erfahren, sonst merkt er den Verlust erst, wenn er die Nachricht sucht.
+ *
+ * Seit die Medien im Medien-Speicher liegen (`chat-media.ts`) ist das der
+ * Notfall und nicht mehr der Normalfall: es trifft noch Verläufe aus der Zeit
+ * davor, den Fall „Medien-Speicher nicht verfügbar" (dann bleiben die Bytes
+ * inline) und einen von anderer Stelle vollgeschriebenen Origin.
+ */
 export function saveHistory(roomId: string, messages: StoredMessage[]): void {
   if (!isStorableRoom(roomId) || messages.length === 0) return;
-  localStorage.setItem(
-    HISTORY_PREFIX + roomId,
-    JSON.stringify(messages.slice(-MAX_MESSAGES))
-  );
+  const key = HISTORY_PREFIX + roomId;
+  const capped = messages.slice(-MAX_MESSAGES);
+  try {
+    localStorage.setItem(key, JSON.stringify(capped));
+    return;
+  } catch {
+    /* Kontingent voll — stufenweise kürzen, siehe unten. */
+  }
+
+  // Lieber die ältesten Nachrichten verlieren als den ganzen Raum: ohne das
+  // Kürzen käme auch die GERADE eingetroffene Nachricht nie an.
+  if (writeLargestFittingHistory(key, capped) > 0) {
+    if (!trimWarnedRooms.has(roomId)) {
+      trimWarnedRooms.add(roomId);
+      showAppToast({ text: i18n.t('chat.storageFullTrimmed'), type: 'warning', durationMs: 10_000 });
+    }
+    return;
+  }
+
+  // Nicht einmal die jüngste Nachricht allein passt. Nichts mehr zu kürzen,
+  // also melden: hier geht gerade eine Nachricht verloren. Der Flut-Schutz im
+  // Toast-Store dämpft die Wiederholung, solange die Meldung noch steht.
+  showAppToast({ text: i18n.t('chat.storageFullUnsaved'), type: 'danger', durationMs: 10_000 });
 }
 
 /** Löscht den Verlauf eines Rooms (Chatverlauf löschen) */
@@ -458,11 +538,23 @@ export function clearPendingChatClear(roomId: string): void {
  * Entfernt History und alle ausstehenden Nachrichten für diesen Room.
  * Wird sowohl beim eigenen „Nur lokal/Für beide löschen" als auch beim
  * Empfang eines `chat_clear`-Signals vom Peer aufgerufen.
+ *
+ * Die Bytes der Bilder und Sprachnachrichten liegen NICHT im Verlauf, sondern
+ * im Medien-Speicher (`chat-media.ts`) — den Verlauf zu löschen räumt sie also
+ * nicht mit weg. Ohne diesen Griff bliebe von einem gelöschten Chat genau das
+ * liegen, was man am wenigsten liegen lassen will: die Bilder. Sie wandern
+ * sonst sogar weiter in die Sicherung (`chatMediaBinarySource`). Darum werden
+ * die Medien-Ids VOR dem Löschen eingesammelt — danach ist der Verlauf weg und
+ * mit ihm der einzige Verweis auf sie.
  */
 export function clearChatLocal(roomId: string): void {
+  const mediaIds = loadHistory(roomId)
+    .map((m) => m.mediaId)
+    .filter((id): id is string => !!id);
   clearHistory(roomId);
   clearPendingMessages(roomId);
   void clearPendingFiles(roomId);  // 454br/454by — async (IndexedDB), Cleanup
+  void deleteChatMedia(mediaIds);
 }
 
 /** Prüft, ob ein Room speicherbar ist (1:1 oder Gruppe). */

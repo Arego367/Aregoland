@@ -30,9 +30,19 @@
  * Outbox gepuffert (device-sync-outbox.isTransient) — sie laufen rein live. Der
  * Snapshot trägt NIE Datei-Bytes (Media-Einträge werden ausgelassen), bleibt also
  * klein.
+ *
+ * MEDIEN-BYTES REISEN, DIE ID BLEIBT: seit die Bytes im Medien-Speicher liegen
+ * (`chat-media.ts`), trägt die Nachricht im Verlauf nur noch die `mediaId` — und
+ * die zeigt in den Speicher DIESES Geräts. Gespiegelt weitergereicht wäre sie
+ * drüben ein Verweis ins Leere (leere Bild-Blase). Darum werden die Bytes beim
+ * Spiegeln wieder angehängt (`resolveMediaUrl`) und drüben unter DERSELBEN Id
+ * abgelegt (`internalizeMedia`). Gespeichert wird auf beiden Seiten nur die Id;
+ * die Bytes sind nur auf der Leitung dabei, genau wie beim P2P-Empfang vom
+ * Kontakt.
  */
 
-import { registerSyncPot, syncUpsert } from "@/app/lib/sync-engine";
+import { registerSyncPot, syncUpsert, type SyncPotSpec } from "@/app/lib/sync-engine";
+import { hasMedia, resolveMediaUrl, internalizeMedia } from "@/app/lib/chat-media";
 import {
   loadHistory,
   saveHistory,
@@ -114,6 +124,12 @@ function localizeMirroredRoomId(incomingRoomId: string): string {
   return resolveCanonicalRoomId(deriveRoomId(me, contactId), me);
 }
 
+/** Steht diese msgId noch nicht im Verlauf? (Vorprüfung, siehe `applyUpsert`) */
+function isNewInHistory(canonicalRoomId: string, msgId: string): boolean {
+  if (!isPersistableRoom(canonicalRoomId)) return false;
+  return !loadHistory(canonicalRoomId).some((m) => m.id === msgId);
+}
+
 function mergeMirrored(canonicalRoomId: string, message: StoredMessage): boolean {
   if (!isPersistableRoom(canonicalRoomId)) return false;
   const history = loadHistory(canonicalRoomId);
@@ -130,10 +146,33 @@ function mergeMirrored(canonicalRoomId: string, message: StoredMessage): boolean
  * Geräte. Aufgerufen aus dem Sende-Pfad (ChatScreen, eigene 'me'-Nachrichten) und
  * dem Empfangs-Pfad (use-p2p-handlers, eingehende 'them'-Nachrichten) NACH dem
  * lokalen saveHistory. `canonicalRoomId` muss bereits kanonisch sein.
+ *
+ * Bei einer Medien-Nachricht werden die Bytes für die Reise wieder angehängt —
+ * die `mediaId` allein wäre drüben wertlos (siehe Kopf). Das Nachladen aus dem
+ * Medien-Speicher ist asynchron, das Spiegeln selbst bleibt „abschicken und
+ * weiter": kein Aufrufer wartet darauf, und der Verlauf steht zu diesem
+ * Zeitpunkt lokal schon. Die Reihenfolge darf dabei verrutschen — entdoppelt
+ * wird über die msgId, sortiert über den Zeitstempel.
  */
 export function mirrorChatMessage(canonicalRoomId: string, message: StoredMessage): void {
   if (!isPersistableRoom(canonicalRoomId)) return;
-  syncUpsert(POT_CHAT_MESSAGE, { roomId: canonicalRoomId, message } satisfies ChatMirrorItem);
+  if (!hasMedia(message)) {
+    syncUpsert(POT_CHAT_MESSAGE, { roomId: canonicalRoomId, message } satisfies ChatMirrorItem);
+    return;
+  }
+  // Ohne Bytes wird die Nachricht trotzdem gespiegelt: die Blase bleibt drüben
+  // leer, aber Text, Zeit und Verlauf stimmen — besser als sie ganz zu
+  // verschlucken. `catch` gehört dazu: der Medien-Speicher WIRFT, wenn er nicht
+  // aufgeht (anderer Tab hält die alte Fassung) — ohne das Fangen liefe das
+  // Spiegeln nie und die Nachricht käme auf keinem eigenen Gerät an.
+  void resolveMediaUrl(message)
+    .catch(() => null)
+    .then((dataUrl) => {
+      syncUpsert(POT_CHAT_MESSAGE, {
+        roomId: canonicalRoomId,
+        message: dataUrl ? { ...message, fileData: dataUrl } : message,
+      } satisfies ChatMirrorItem);
+    });
 }
 
 // ── Registrierung am Verteiler (idempotent) ──────────────────────────────────
@@ -146,39 +185,64 @@ export function mirrorChatMessage(canonicalRoomId: string, message: StoredMessag
 
 let chatMirrorWired = false;
 
+/**
+ * Die Topf-Beschreibung, wie sie sich am Verteiler anmeldet. Benannt statt
+ * inline, damit der Test die Empfangsseite (`applyUpsert`) direkt fahren kann —
+ * der Verteiler gibt einen angemeldeten Topf nicht wieder heraus.
+ */
+export const chatMirrorPot: SyncPotSpec<ChatMirrorItem> = {
+  pot: POT_CHAT_MESSAGE,
+  idOf: (item) => item.message?.id ?? "",
+  updatedAtOf: (item) => item.message?.timestamp ?? "",
+  // Medien-Nachrichten reisen NICHT über die Outbox: sie tragen für die Reise
+  // die vollen Bytes (siehe `mirrorChatMessage`), und eine 5-MB-Base64-Datei
+  // würde das localStorage-Kontingent der Outbox sprengen — sie laufen rein
+  // live. Erkannt wird das an beidem: `mediaId` ist der Normalfall, `fileData`
+  // der Bestand, den die Migration noch nicht angefasst hat.
+  volatileItem: (item) => !!(item.message?.mediaId ?? item.message?.fileData),
+  applyUpsert: async (item, ctx) => {
+    const localRoomId = localizeMirroredRoomId(item.roomId);
+    // ERST prüfen, ob die Nachricht überhaupt neu ist, DANN die Bytes ablegen.
+    // Andersherum wäre jede Doppel-Zustellung ein Medium ohne Nachricht: eine
+    // eingehende Datei erreicht ein Schwestergerät zweimal — direkt über den
+    // Fan-out und noch einmal gespiegelt, beide mit derselben msgId. Der
+    // Nachzügler fiele unten aus der Entdopplung, hätte seine Bytes aber schon
+    // abgelegt. Auf die zeigt dann nie eine Nachricht: kein Löschen erwischt
+    // sie (`clearChatLocal` kennt nur, was im Verlauf steht), und in die
+    // Sicherung wandern sie trotzdem.
+    if (!isNewInHistory(localRoomId, item.message.id)) return false;
+    const message = await internalizeMedia(item.message, "direct");
+    // Zweite Prüfung: das `await` oben ist ein Spalt, in dem der Fan-out die
+    // Nachricht eingetragen haben kann. Trifft sie GENAU dort ein, liegen ihre
+    // Bytes schon und werden hier doch nicht gebraucht — das bleibt ein enges
+    // Rest-Fenster, in dem eine Waise entsteht. Vor der Vorprüfung oben war das
+    // der Normalfall bei jeder Doppel-Zustellung, jetzt ein Zufallstreffer.
+    // `mergeMirrored` bleibt synchron: läge ein `await` zwischen seinem Laden
+    // und Speichern, überschrieben sich zwei gleichzeitige Spiegel-Einträge
+    // gegenseitig.
+    if (!mergeMirrored(localRoomId, message)) return false;
+    // Backfill (Voll-/Delta-Stand) ändert NICHT die Vorschau/Sortierung —
+    // alte Unterhaltungen springen sonst „nach oben". Nur live bumpen.
+    if (ctx.live) applyMirroredChatPreview(localRoomId, previewFor(message));
+    window.dispatchEvent(
+      new CustomEvent("aregoland-chat-history-changed", {
+        detail: { roomId: localRoomId },
+      }),
+    );
+    return true;
+  },
+  applyRemove: () => false, // Spiegel ist Insert-only (kein Fern-Löschen)
+  readState: () =>
+    listHistoryRoomIds().flatMap((roomId) =>
+      loadHistory(roomId)
+        .filter((m) => !m.mediaId && !m.fileData)
+        .slice(-SNAPSHOT_PER_ROOM)
+        .map((message) => ({ roomId, message })),
+    ),
+};
+
 export function initChatMirrorSync(): void {
   if (chatMirrorWired) return;
   chatMirrorWired = true;
-
-  registerSyncPot<ChatMirrorItem>({
-    pot: POT_CHAT_MESSAGE,
-    idOf: (item) => item.message?.id ?? "",
-    updatedAtOf: (item) => item.message?.timestamp ?? "",
-    // Medien reisen NICHT über die Outbox: die Bytes liegen im Medien-Speicher,
-    // die Nachricht trägt nur noch die `mediaId`. Erkannt wird das an beidem —
-    // `mediaId` ist der Normalfall, `fileData` der Bestand, den die Migration
-    // noch nicht angefasst hat.
-    volatileItem: (item) => !!(item.message?.mediaId ?? item.message?.fileData),
-    applyUpsert: (item, ctx) => {
-      const localRoomId = localizeMirroredRoomId(item.roomId);
-      if (!mergeMirrored(localRoomId, item.message)) return false;
-      // Backfill (Voll-/Delta-Stand) ändert NICHT die Vorschau/Sortierung —
-      // alte Unterhaltungen springen sonst „nach oben". Nur live bumpen.
-      if (ctx.live) applyMirroredChatPreview(localRoomId, previewFor(item.message));
-      window.dispatchEvent(
-        new CustomEvent("aregoland-chat-history-changed", {
-          detail: { roomId: localRoomId },
-        }),
-      );
-      return true;
-    },
-    applyRemove: () => false, // Spiegel ist Insert-only (kein Fern-Löschen)
-    readState: () =>
-      listHistoryRoomIds().flatMap((roomId) =>
-        loadHistory(roomId)
-          .filter((m) => !m.mediaId && !m.fileData)
-          .slice(-SNAPSHOT_PER_ROOM)
-          .map((message) => ({ roomId, message })),
-      ),
-  });
+  registerSyncPot(chatMirrorPot);
 }

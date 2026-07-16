@@ -795,6 +795,8 @@
     "title": "Post"
   },
   "chat": {
+    "storageFullTrimmed": "Der Speicher ist voll. Die ältesten Nachrichten in diesem Chat wurden gelöscht, damit neue ankommen.",
+    "storageFullUnsaved": "Der Speicher ist voll. Diese Nachricht konnte nicht gespeichert werden und ist nach dem Schließen der App weg.",
     "waiting": "Warte",
     "p2p": "P2P",
     "p2pEncrypted": "P2P · Ende-zu-Ende verschlüsselt",

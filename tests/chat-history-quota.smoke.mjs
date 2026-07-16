@@ -1,0 +1,278 @@
+// Aufgabe 800 — Der Verlauf darf am vollen Speicher nicht zerbrechen.
+//
+// Drei Wege, auf denen bisher etwas verloren ging:
+// 1) QUOTA: `saveHistory` schrieb nackt in den localStorage. Lief er über, flog
+//    der Fehler bis in die ErrorBoundary (Absturz) oder verschwand im
+//    P2P-Empfang spurlos — und DANACH nahm der Raum gar nichts mehr an, auch
+//    keinen reinen Text. Jetzt: kürzen, weiterschreiben, den Nutzer warnen.
+// 2) SPIEGEL: Die Nachricht trägt nur die Medien-Id. An ein eigenes Gerät
+//    gespiegelt zeigte die ins Leere (leere Bild-Blase). `internalizeMedia` legt
+//    die mitgereisten Bytes unter DERSELBEN Id ab.
+// 3) LÖSCHEN: Die Bytes liegen im Medien-Speicher, nicht im Verlauf — den
+//    Verlauf zu löschen ließ sie liegen.
+//
+// Lauf:  npx tsx tests/chat-history-quota.smoke.mjs
+
+let failed = 0;
+const ok = (label, cond) => {
+  console.log((cond ? "✓ " : "✗ ") + label);
+  if (!cond) failed++;
+};
+
+// ── Browser-Ersatz ──────────────────────────────────────────────────────────
+// localStorage mit echtem Kontingent: `setItem` wirft, wenn der Gesamt-Inhalt
+// die Grenze reißt — genau das Verhalten, um das es geht. Wie beim 781a-Test
+// Eigenbau statt Fremd-Abhängigkeit.
+let quotaLimit = Infinity;
+function makeLocalStorage() {
+  return new Proxy({}, {
+    get(t, k) {
+      if (k === "getItem") return (key) => (key in t ? t[key] : null);
+      if (k === "setItem") return (key, v) => {
+        const others = Object.keys(t).reduce((s, kk) => (kk === key ? s : s + kk.length + t[kk].length), 0);
+        if (others + key.length + String(v).length > quotaLimit) {
+          const err = new Error("quota");
+          err.name = "QuotaExceededError";
+          throw err;
+        }
+        t[key] = String(v);
+      };
+      if (k === "removeItem") return (key) => { delete t[key]; };
+      if (k === "length") return Object.keys(t).length;
+      return t[k];
+    },
+  });
+}
+
+const rows = new Map();
+// Schalter, um das Lesen scheitern zu lassen (Datenbank klemmt). Nötig, weil
+// `chat-media.ts` die einmal geöffnete Datenbank festhält — `open` später
+// auszutauschen bliebe wirkungslos, der Fehler muss aus dem Lesen kommen.
+let idbReadFails = false;
+function makeIndexedDB() {
+  const store = {
+    put: (v) => { rows.set(v.id, v); return {}; },
+    get: (k) => {
+      const r = {};
+      queueMicrotask(() => {
+        if (idbReadFails) { r.error = new Error("lesen klemmt"); r.onerror?.(); return; }
+        r.result = rows.get(k);
+        r.onsuccess?.();
+      });
+      return r;
+    },
+    getKey: (k) => { const r = {}; queueMicrotask(() => { r.result = rows.has(k) ? k : undefined; r.onsuccess?.(); }); return r; },
+    delete: (k) => { rows.delete(k); return {}; },
+    indexNames: { contains: () => true },
+    createIndex: () => {},
+  };
+  return {
+    open: () => {
+      const req = {};
+      queueMicrotask(() => {
+        req.result = {
+          objectStoreNames: { contains: () => false },
+          createObjectStore: () => store,
+          transaction: () => {
+            const tx = { objectStore: () => store };
+            queueMicrotask(() => tx.oncomplete?.());
+            return tx;
+          },
+          onversionchange: null,
+        };
+        req.onupgradeneeded?.();
+        req.onsuccess?.();
+      });
+      return req;
+    },
+  };
+}
+
+globalThis.localStorage = makeLocalStorage();
+globalThis.indexedDB = makeIndexedDB();
+globalThis.window = {
+  dispatchEvent: () => true,
+  addEventListener: () => {},
+  removeEventListener: () => {},
+  location: { protocol: "https:", host: "localhost", origin: "https://localhost" },
+};
+globalThis.CustomEvent = class { constructor(type, init) { this.type = type; this.detail = init?.detail; } };
+
+const { saveHistory, loadHistory, clearChatLocal } = await import("../src/app/lib/chats.ts");
+const { internalizeMedia, externalizeMedia } = await import("../src/app/lib/chat-media.ts");
+const { subscribeAppToast, hideAppToast } = await import("../src/app/lib/app-toast.ts");
+
+// Was der Nutzer zu sehen bekommt — der Kern von „nicht still verlieren".
+let toasts = [];
+subscribeAppToast((list) => { toasts = list; });
+
+// Wegräumen wie das Auto-Ausblenden in der App: NUR die lokale Liste zu leeren
+// würde den Store weiterlaufen lassen — sein Flut-Schutz schluckte dann jede
+// Wiederholung und der Test wäre auch mit kaputter Dämpfung grün.
+const clearToasts = () => { hideAppToast(); toasts = []; };
+
+const msg = (id, text = "hallo") => ({
+  id, text, sender: "them", timestamp: "12:00", status: "delivered", type: "text",
+});
+
+// ── 1) Quota: kürzen statt werfen ───────────────────────────────────────────
+
+const ROOM = "a:b";
+
+// Reichlich Platz: ganz normaler Lauf, nichts fällt weg.
+quotaLimit = Infinity;
+saveHistory(ROOM, [msg("m1"), msg("m2")]);
+ok("mit Platz wird alles gespeichert", loadHistory(ROOM).length === 2);
+ok("dabei keine Meldung an den Nutzer", toasts.length === 0);
+
+// Jetzt so eng, dass die vollen 300 nicht passen — aber eine gekürzte Fassung schon.
+const many = Array.from({ length: 300 }, (_, i) => msg(`x${i}`, "x".repeat(40)));
+quotaLimit = 12_000;
+let threw = false;
+try { saveHistory(ROOM, many); } catch { threw = true; }
+ok("wirft nicht mehr (kein Absturz, kein stiller Verlust)", !threw);
+
+const trimmed = loadHistory(ROOM);
+ok("es wurde gekürzt gespeichert statt gar nicht", trimmed.length > 0 && trimmed.length < 300);
+// Die NEUESTEN müssen überleben — sie sind der Grund für den Schreibvorgang.
+ok("die jüngste Nachricht ist dabei", trimmed[trimmed.length - 1].id === "x299");
+ok("die ältesten sind die, die wegfallen", trimmed[0].id !== "x0");
+ok("der Nutzer wird gewarnt (nicht still)", toasts.some((t) => t.type === "warning"));
+
+// Der Kern: es darf nicht mehr weggeworfen werden als nötig. Jede Nachricht,
+// die gepasst hätte und trotzdem fiel, ist für immer weg. Also nachrechnen,
+// wie viele wirklich Platz gehabt hätten — genau so viele müssen dastehen.
+const fitting = (() => {
+  let n = 0;
+  while (n < many.length) {
+    const probe = "aregoland_msg_" + ROOM;
+    if (probe.length + JSON.stringify(many.slice(-(n + 1))).length > quotaLimit) break;
+    n++;
+  }
+  return n;
+})();
+ok(`es bleibt der größtmögliche Rest (${trimmed.length} von ${fitting} möglichen)`, trimmed.length === fitting);
+
+// Der eigentliche Folgeschaden von früher: Ist der Topf einmal voll, muss ein
+// simpler Text trotzdem noch durchkommen.
+clearToasts();
+saveHistory(ROOM, [msg("t1", "kurzer text")]);
+ok("nach dem vollen Topf geht reiner Text weiter", loadHistory(ROOM).some((m) => m.id === "t1"));
+
+// Zweiter Anlauf im selben Raum: die Warnung wiederholt sich nicht endlos.
+clearToasts();
+quotaLimit = 12_000;
+saveHistory(ROOM, many);
+ok("die Kürzungs-Warnung kommt nur einmal je Raum", !toasts.some((t) => t.type === "warning"));
+
+// Ein kurzer Verlauf, dessen ÄLTESTE Nachricht ein dickes Bild ist: keine grobe
+// Stufe greift bei so wenigen Stücken — die Leiter muss trotzdem bis nach unten
+// gehen, sonst geht die gerade eingetroffene Nachricht verloren.
+// Das Kontingent gilt für den ganzen Origin, also erst die Räume der Tests davor
+// wegräumen — sonst drücken die hier mit rein und nichts passt mehr.
+clearToasts();
+quotaLimit = Infinity;
+localStorage.removeItem("aregoland_msg_" + ROOM);
+const shortRoom = "g:h";
+const fatOld = { ...msg("alt", "x".repeat(3_500)), type: "image" };
+const shortHistory = [fatOld, ...Array.from({ length: 8 }, (_, i) => msg(`n${i}`, "kurz"))];
+quotaLimit = 4_000;
+saveHistory(shortRoom, shortHistory);
+const shortSaved = loadHistory(shortRoom);
+ok("kurzer Verlauf mit dickem Alt-Bild: es wird trotzdem gespeichert", shortSaved.length > 0);
+ok("… das dicke Alte ist raus, das Neue drin",
+  !shortSaved.some((m) => m.id === "alt") && shortSaved.some((m) => m.id === "n7"));
+
+// Nicht mal die kleinste Stufe passt: das ist der Fall, den der Nutzer wissen MUSS.
+clearToasts();
+quotaLimit = 60;
+saveHistory("c:d", many);
+ok("passt gar nichts, wird deutlich gemeldet", toasts.some((t) => t.type === "danger"));
+
+quotaLimit = Infinity;
+
+// ── 2) Spiegel: die Id überlebt die Reise ───────────────────────────────────
+
+// So kommt eine gespiegelte Nachricht vom eigenen Gerät an: Id UND Bytes.
+const mirrored = await internalizeMedia({
+  id: "m9", type: "image", mediaId: "cm-abc123", fileMime: "image/jpeg",
+  fileData: "data:image/jpeg;base64,ZZZ",
+}, "direct");
+
+ok("gespiegelt: die Id bleibt, wie sie war", mirrored.mediaId === "cm-abc123");
+ok("gespiegelt: die Bytes liegen unter GENAU dieser Id", rows.get("cm-abc123")?.dataUrl === "data:image/jpeg;base64,ZZZ");
+ok("gespiegelt: die Bytes bleiben nicht in der Nachricht", !mirrored.fileData);
+ok("gespiegelt: Art und Herkunft stimmen", rows.get("cm-abc123")?.kind === "photo" && rows.get("cm-abc123")?.origin === "direct");
+
+// Ohne Id (Weg vom Kontakt, nicht vom eigenen Gerät) → frische Id wie bisher.
+const fresh = await internalizeMedia({
+  id: "m10", type: "image", fileMime: "image/jpeg", fileData: "data:image/jpeg;base64,YYY",
+}, "direct");
+ok("ohne Id wird wie gehabt eine neue vergeben", !!fresh.mediaId && fresh.mediaId !== "cm-abc123");
+
+// Text-Nachrichten laufen unverändert durch (der häufigste Fall).
+const plain = await internalizeMedia(msg("m11"), "direct");
+ok("Text-Nachricht bleibt unangetastet", !plain.mediaId && plain.text === "hallo");
+
+// Doppelte Zustellung: dieselbe Nachricht erreicht ein eigenes Gerät zweimal —
+// direkt vom Kontakt UND gespiegelt vom Schwestergerät. Steht sie schon, darf
+// der Nachzügler KEINE Bytes ablegen: auf die zeigt sonst nie eine Nachricht,
+// kein Löschen erwischt sie, und in die Sicherung wandern sie trotzdem.
+const { chatMirrorPot, mirrorChatMessage } = await import("../src/app/lib/chat-mirror-sync.ts");
+
+const ROOM_M = "k:l";
+// Der Direkt-Weg war zuerst da: die Nachricht steht schon im Verlauf.
+saveHistory(ROOM_M, [{ ...msg("dup1"), type: "image", mediaId: "cm-direkt" }]);
+const rowsBefore = rows.size;
+const appliedDup = await chatMirrorPot.applyUpsert(
+  { roomId: ROOM_M, message: { ...msg("dup1"), type: "image", mediaId: "cm-spiegel", fileData: "data:image/jpeg;base64,DDD" } },
+  { live: true },
+);
+ok("doppelt zugestellte Nachricht wird nicht ein zweites Mal eingetragen", appliedDup === false);
+ok("… und hinterlässt dabei KEINE herrenlosen Bytes", rows.size === rowsBefore && !rows.has("cm-spiegel"));
+
+// Der Normalfall dagegen: neue Nachricht → Bytes landen, Verlauf wächst.
+const appliedNew = await chatMirrorPot.applyUpsert(
+  { roomId: ROOM_M, message: { ...msg("neu1"), type: "image", mediaId: "cm-frisch", fileData: "data:image/jpeg;base64,EEE" } },
+  { live: true },
+);
+ok("eine wirklich neue Spiegel-Nachricht wird übernommen", appliedNew === true);
+ok("… ihre Bytes liegen unter der mitgeschickten Id", rows.get("cm-frisch")?.dataUrl === "data:image/jpeg;base64,EEE");
+ok("… und im Verlauf steht nur die Id, nicht die Bytes",
+  loadHistory(ROOM_M).some((m) => m.id === "neu1" && m.mediaId === "cm-frisch" && !m.fileData));
+
+// ── 2b) Die Sendeseite überlebt einen klemmenden Medien-Speicher ────────────
+// Der Speicher WIRFT, wenn er nicht aufgeht (anderer Tab hält die alte Fassung).
+// Ohne Fangen liefe das Spiegeln nie: die Nachricht käme auf keinem eigenen
+// Gerät an, und der Fehler bliebe unbehandelt liegen.
+const unhandled = [];
+process.on("unhandledRejection", (e) => unhandled.push(e));
+
+idbReadFails = true;
+let mirrorThrew = false;
+try {
+  mirrorChatMessage("k:l", { ...msg("kaputt1"), type: "image", mediaId: "cm-weg" });
+} catch { mirrorThrew = true; }
+await new Promise((r) => setTimeout(r, 30));
+idbReadFails = false;
+
+ok("Spiegeln wirft nicht, wenn der Medien-Speicher klemmt", !mirrorThrew);
+ok("… und hinterlässt keinen unbehandelten Fehler", unhandled.length === 0);
+
+// ── 3) Löschen räumt die Bytes mit weg ──────────────────────────────────────
+
+const withMedia = await externalizeMedia({
+  id: "p1", text: "Foto", sender: "me", timestamp: "12:00", status: "sent", type: "image",
+  fileMime: "image/jpeg", fileData: "data:image/jpeg;base64,QQQ",
+}, "direct");
+saveHistory("e:f", [withMedia]);
+ok("Vorbereitung: Bild liegt im Medien-Speicher", rows.has(withMedia.mediaId));
+
+clearChatLocal("e:f");
+await new Promise((r) => setTimeout(r, 20)); // Löschen läuft asynchron (IndexedDB)
+
+ok("Verlauf gelöscht", loadHistory("e:f").length === 0);
+ok("… und die Bild-Bytes sind mit weg (nicht nur der Verweis)", !rows.has(withMedia.mediaId));
+
+console.log(failed ? `\n${failed} FEHLGESCHLAGEN` : "\nALLE TESTS GRÜN");
+process.exit(failed ? 1 : 0);

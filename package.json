@@ -32,6 +32,7 @@
     "test:text-format": "tsx tests/text-format.smoke.mjs",
     "test:formatted-text": "tsx tests/formatted-text.smoke.mjs",
     "test:chat-media-migration": "tsx tests/chat-media-migration.smoke.mjs",
+    "test:chat-history-quota": "tsx tests/chat-history-quota.smoke.mjs",
     "test:birthday": "TZ=Europe/Berlin tsx tests/birthday.smoke.mjs",
     "test:group-budget": "tsx tests/group-budget.smoke.mjs",
     "test:contact-link": "tsx tests/contact-link.smoke.mjs"

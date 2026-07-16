@@ -240,6 +240,47 @@ export async function externalizeMedia<T extends MediaCarrier>(
 }
 
 /**
+ * Gegenstück zu `externalizeMedia` für eine Nachricht, die MIT Bytes UND einer
+ * schon vergebenen `mediaId` ankommt: der Chat-Spiegel zwischen den EIGENEN
+ * Geräten. Die Bytes werden unter GENAU DIESER Id abgelegt, damit die Nachricht
+ * auf beiden Geräten auf dasselbe Medium zeigt.
+ *
+ * `externalizeMedia` kann das nicht und darf es auch nicht: es vergibt eine neue
+ * Id und lässt eine Nachricht mit `mediaId` unangetastet — die mitgereisten
+ * Bytes fielen weg und die Blase zeigte auf dem Schwestergerät ins Leere. Genau
+ * das ist der Unterschied zwischen den beiden Wegen: was vom KONTAKT kommt,
+ * bekommt hier eine frische Id (`externalizeMedia`), was vom EIGENEN Gerät
+ * gespiegelt wird, behält seine (hier).
+ *
+ * Scheitert das Ablegen, bleibt `fileData` inline stehen — wie bei
+ * `externalizeMedia`: lieber ein Bild im engen localStorage als ein Verweis ins
+ * Leere.
+ */
+export async function internalizeMedia<T extends MediaCarrier>(
+  msg: T,
+  origin: ChatMediaOrigin,
+): Promise<T> {
+  if (!msg.fileData) return msg;
+  if (!msg.mediaId) return externalizeMedia(msg, origin);
+  try {
+    await putChatMedia({
+      id: msg.mediaId,
+      kind: chatMediaKindOf(msg.type, msg.fileMime),
+      origin,
+      dataUrl: msg.fileData.startsWith("data:")
+        ? msg.fileData
+        : `data:${msg.fileMime ?? "application/octet-stream"};base64,${msg.fileData}`,
+      storedAt: new Date().toISOString(),
+    });
+  } catch {
+    return msg; // Bytes bleiben in der Nachricht — wie vor der Trennung
+  }
+  const out = { ...msg };
+  delete out.fileData;
+  return out;
+}
+
+/**
  * Die Bytes einer Nachricht zum Anzeigen bzw. Weiterschicken — egal ob sie
  * schon getrennt ist (`mediaId`) oder noch aus der Zeit davor stammt
  * (`fileData` inline). Gibt immer eine vollständige DataURL zurück oder `null`,

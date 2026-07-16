@@ -2,12 +2,17 @@
  * Pending-Datei-Store (454by) — IndexedDB statt localStorage für die
  * Sender-seitige Datei-Wiederhol-Queue (454br).
  *
- * Grund (454by-Befund): Eine wartende Datei wird als Base64 abgelegt — eine
- * 5-MB-Datei (das harte Limit, ChatScreen) ergibt ~6,7 MB Text. Das sprengt
- * das localStorage-Kontingent (~5 MB, geteilt mit dem ganzen Verlauf): das
- * Vormerken scheiterte dann still und die Datei ging verloren — gerade unter
- * FSK 18, wo es ohne 'pending'-Anzeige keine Spur gibt. IndexedDB ist für
- * Binär-/MB-Größen gedacht und fasst die Datei mühelos.
+ * Grund (454by-Befund): Eine wartende Datei wird als Base64 abgelegt, was sie um
+ * rund ein Drittel aufbläht — 5 MB Datei ergeben ~6,7 MB Text. Das sprengt das
+ * localStorage-Kontingent (~5 MB, geteilt mit dem ganzen Verlauf): das Vormerken
+ * scheiterte dann still und die Datei ging verloren — gerade unter FSK 18, wo es
+ * ohne 'pending'-Anzeige keine Spur gibt. IndexedDB ist für Binär-/MB-Größen
+ * gedacht und fasst die Datei mühelos.
+ *
+ * Eine Obergrenze, an der sich das bemessen ließe, gibt es NICHT (mehr): der
+ * ChatScreen nimmt jede Datei an, die der Nutzer aussucht. Was hier ankommt,
+ * kann also beliebig groß sein — genau darum liegt die Queue hier und nicht im
+ * localStorage.
  *
  * Schema: ein Eintrag pro Room (key = roomId, value = PendingFile[]) — gleiche
  * Semantik wie die alte localStorage-Queue. Leere Arrays werden gelöscht, damit

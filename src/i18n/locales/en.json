@@ -565,6 +565,8 @@
     "searchPlaceholder": "Search chats..."
   },
   "chat": {
+    "storageFullTrimmed": "Storage is full. The oldest messages in this chat were deleted so that new ones can arrive.",
+    "storageFullUnsaved": "Storage is full. This message could not be saved and will be gone once you close the app.",
     "waiting": "Wait",
     "p2p": "P2P",
     "p2pEncrypted": "P2P · End-to-end encrypted",
