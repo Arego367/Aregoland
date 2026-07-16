@@ -370,21 +370,29 @@ function extractPayload(msg: SpaceChatMessage): EncryptedPayload {
  * Liste und fallen weg. Reiner Text kommt weiter an (`canonicalContent` setzt
  * `type ?? "text"` und die Datei-Felder auf `""` — der contentHash trifft
  * denselben Wert); eine Klartext-DATEI-Nachricht faellt dagegen durch die
- * Signatur-Pruefung und wird verworfen. Das ist der Preis dafuer, dass EINE
- * Liste beide Richtungen deckt: eingehend zuzulassen, was ausgehend zwingend
- * raus muss (es ist versiegelt), waeren wieder zwei Wahrheiten. Der heutige
- * Sendepfad erzeugt solche Nachrichten nicht mehr.
+ * Signatur-Pruefung und wird verworfen.
  *
- * WARUM EINGEHEND EINE ALLOWLIST und keine Vorwaerts-Vertraeglichkeit: die
- * Wire-Huelle ist nicht signatur-gedeckt — genau deshalb funktioniert der
- * Angriff, gegen den die Liste steht (unten). Ein Feld, das jeder Weiterleiter
- * frei erfinden oder aendern kann, taugt ohnehin nicht als Transportweg fuer
- * neue Inhalts-Features: die Gegenseite duerfte ihm nicht glauben. Neue
- * Inhalts-Felder gehoeren in den Ciphertext (`EncryptedPayload`) — dort deckt
- * die Signatur sie, und dort lesen `extractPayload`/`applyDecryptedContent`
- * Feld fuer Feld. Ein neues WIRE-Feld heisst: diese Liste um eine Zeile
- * ergaenzen. Das ist der richtige Preis dafuer, dass ein Feld transport-
- * kritisch ist.
+ * NICHT ZURUECKBAUEN — das Verwerfen ist gewollt, kein Kollateralschaden. Der
+ * naheliegende "Fix" waere, die Felder eingehend doch zuzulassen (zwei Listen:
+ * schmal ausgehend, weit eingehend). Er waere falsch: eine solche Nachricht ist
+ * eine, deren Inhalt der RELAY IM KLARTEXT GESEHEN hat — ein Bruch der eisernen
+ * Regel (der Server sieht nie lesbaren Inhalt). Code zu bauen, damit genau die
+ * sicher ankommt, konservierte den Bruch. Wir wollen sie nicht. Sicherheitsnetz
+ * ist die Regel selbst: der Server speichert nichts, es liegt also nirgends eine
+ * Halde alter Klartext-Nachrichten, die spaeter hereinbricht — es braeuchte
+ * einen seit Wochen durchgehend verbundenen Uralt-Client, und auch bei dem waere
+ * Verwerfen die richtige Antwort.
+ *
+ * WARUM EINGEHEND EINE ALLOWLIST und keine Vorwaerts-Vertraeglichkeit: ein
+ * UNBEKANNTES Feld ist nie signatur-gedeckt — `canonicalContent` kennt es nicht,
+ * es aendert den contentHash also nicht, und genau darauf beruht der Angriff,
+ * gegen den die Liste steht (unten). Ein Feld, das jeder Weiterleiter frei
+ * erfinden oder aendern kann, taugt ohnehin nicht als Transportweg fuer neue
+ * Inhalts-Features: die Gegenseite duerfte ihm nicht glauben. Neue Inhalts-
+ * Felder gehoeren in den Ciphertext (`EncryptedPayload`) — dort deckt die
+ * Signatur sie, und dort lesen `extractPayload`/`applyDecryptedContent` Feld
+ * fuer Feld. Ein neues WIRE-Feld heisst: diese Liste um eine Zeile ergaenzen.
+ * Das ist der richtige Preis dafuer, dass ein Feld transport-kritisch ist.
  */
 const WIRE_FIELDS = [
   "id",
