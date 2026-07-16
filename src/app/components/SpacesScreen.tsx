@@ -6657,7 +6657,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           weil der Name nur ein anonymes Flex-Kind ist. */}
                       <h3 className="flex flex-1 min-w-0 items-center gap-1.5 text-sm font-bold">
                         <span className="truncate">{openChannel.name}</span>
-                        {e2eReady ? (
+                        {/* Ohne andere Mitglieder gar kein Schloss. Es sagt aus,
+                            wie eine Nachricht auf dem Weg zu jemand anderem
+                            geschützt ist — gibt es den nicht, gibt es dazu
+                            nichts auszusagen, und kein Zustand ist der ehrliche
+                            Zustand. Hier stünde sonst dauerhaft „Verschlüsselt —
+                            Schlüssel-Austausch läuft noch", während der Code den
+                            Kanal bewusst im Klartext fährt (`others.length === 0`
+                            in `isChannelEncryptedReady`): eine Sicherheits-
+                            Beschriftung, die etwas anderes behauptet als der Code
+                            tut. Kein Ersatztext — die Schloss-Stelle muss nicht
+                            gefüllt werden. Tritt jemand bei, kommt das Schloss
+                            ganz normal. `isChannelEncryptedReady` bleibt
+                            unberührt; hier hängt nur die Anzeige. */}
+                        {hasOtherMembers && (e2eReady ? (
                           <span title={t('spaces.channelEncrypted')} className="shrink-0">
                             <Lock size={12} className="text-accent" aria-label={t('spaces.channelEncrypted')} />
                           </span>
@@ -6665,7 +6678,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           <span title={t('spaces.channelKeysPending')} className="shrink-0">
                             <Unlock size={12} className="text-warning" aria-label={t('spaces.channelKeysPending')} />
                           </span>
-                        )}
+                        ))}
                         {getActiveEncryptionMode(selectedSpace) === 'mls' && (
                           <span
                             title={t('spaces.channelMls', { defaultValue: 'Raum nutzt MLS-Verschlüsselung für sehr große Gruppen' })}

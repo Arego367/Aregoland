@@ -40,6 +40,10 @@
  *  - Box unbedingt versteckt: „Schlüssel-Hinweis ist nirgends zu sehen" (die
  *    2-Mitglieder-Fälle). Beide Richtungen zusammen nageln die Bedingung fest —
  *    zu viel UND zu wenig fällt auf.
+ *  - `hasOtherMembers` aus der Schloss-Bedingung entfernt: „Offenes Schloss
+ *    steht im 1-Mitglied-Haus, wo es Klartext behauptet-zu-verschlüsseln".
+ *  - Schloss unbedingt versteckt: „Schloss fehlt im Kopf, wo es hingehört
+ *    (andere Mitglieder da)" — dieselbe Zange wie bei der Box.
  */
 
 import { test, expect, type Page } from '@playwright/test';
@@ -50,6 +54,10 @@ const SPACE_NAME = 'Kanal-Kopf Test';
 const CHANNEL_NAME = 'Ankuendigungen fuer alle Klassen und Eltern des Schuljahres';
 const KEYS_PENDING_TEXT = 'Nachrichten sind verschlüsselt';
 const GLOBAL_HINT_TEXT = 'Nur Admins/Moderatoren können schreiben';
+/** Beschriftung des amber offenen Schlosses (`spaces.channelKeysPending`). */
+const LOCK_PENDING_LABEL = 'Schlüssel-Austausch läuft';
+/** Beschriftung des grünen Schlosses (`spaces.channelEncrypted`). */
+const LOCK_READY_LABEL = 'Ende-zu-Ende-verschlüsselt';
 /** Zurück-Knopf (44 px Touch-Ziel) + py-3 + Rand — eine Zeile, nicht mehr. */
 const MAX_HEAD_PX = 80;
 
@@ -168,6 +176,12 @@ for (const width of [390, 320]) {
     await expect(page.getByText(KEYS_PENDING_TEXT, { exact: false }), 'Schlüssel-Hinweis ist nirgends zu sehen')
       .toBeVisible();
 
+    // 3. Gegenstück zum 1-Mitglied-Fall unten: MIT anderen Mitgliedern gehört
+    //    das Schloss in den Kopf. Ohne diese Prüfung wäre „kein Schloss im
+    //    1-Mitglied-Haus" auch durch dauerhaftes Ausblenden erfüllt.
+    await expect(head.getByLabel(LOCK_PENDING_LABEL, { exact: false }),
+      'Schloss fehlt im Kopf, wo es hingehört (andere Mitglieder da)').toBeVisible();
+
     const m = await page.evaluate(() => {
       const el = document.querySelector<HTMLElement>('[data-testid="space-channel-header"]')!;
       const name = el.querySelector<HTMLElement>('h3 span.truncate');
@@ -180,7 +194,7 @@ for (const width of [390, 320]) {
       };
     });
 
-    // 3. Der Name hängt an einem eigenen Text-Knoten — sonst greift `ellipsis`
+    // 4. Der Name hängt an einem eigenen Text-Knoten — sonst greift `ellipsis`
     //    nicht (das war der Fehler: `truncate` sass auf dem Flex-Container).
     expect(m, 'Kanalname hat keinen eigenen truncate-Knoten im <h3>').not.toBeNull();
     // Kontrolle: passt der Name ganz rein, sagt `text-overflow` nichts aus —
@@ -188,7 +202,7 @@ for (const width of [390, 320]) {
     expect(m!.clipped, 'Name wird nicht gekürzt — Messung sagt nichts über „…"').toBe(true);
     expect(m!.textOverflow, 'Kanalname endet nicht mit „…"').toBe('ellipsis');
 
-    // 4. Der Kopf bleibt eine Zeile. Vorher: 261 px hier bei 390 px Schirm,
+    // 5. Der Kopf bleibt eine Zeile. Vorher: 261 px hier bei 390 px Schirm,
     //    453 px bei 320 px — er wuchs, je schmaler der Schirm wurde.
     expect(m!.headH, `Kopf wächst auf schmalem Schirm (${width} px)`).toBeLessThanOrEqual(MAX_HEAD_PX);
   });
@@ -213,24 +227,28 @@ test('Globaler Kanal ohne Schreibrecht: der Grund steht an der Stelle des Schrei
     .toHaveCount(0);
 });
 
-test('Frisch angelegtes Haus (nur ich): kein Schlüssel-Hinweis über der Liste', async ({ page }) => {
+test('Frisch angelegtes Haus (nur ich): kein Schlüssel-Hinweis und kein Schloss', async ({ page }) => {
   test.setTimeout(90_000);
   await page.setViewportSize({ width: 390, height: 844 });
   await openChannel(page, 'founder', false);
 
-  // Der Hinweis spricht von Mitgliedern, die erst mitlesen können, wenn der
-  // Austausch fertig ist. Hier gibt es die nicht, und `isChannelEncryptedReady`
-  // kippt nie auf ready (`others.length === 0` → Plaintext) — er stünde also
-  // dauerhaft und dauerhaft falsch da. Darum hängt die Box zusätzlich an
-  // „gibt es überhaupt andere?".
+  // Beides sagt etwas über andere Mitglieder — den Hinweis, dass sie erst nach
+  // dem Austausch mitlesen können, und das Schloss, das den Weg zu ihnen
+  // beschreibt. Hier gibt es sie nicht, und `isChannelEncryptedReady` kippt nie
+  // auf ready (`others.length === 0` → Plaintext). Beides stünde also dauerhaft
+  // und dauerhaft falsch da; das Schloss behauptete sogar „Verschlüsselt", wo
+  // der Code Klartext fährt. Darum hängen beide zusätzlich an „gibt es
+  // überhaupt andere?" — ohne Ersatztext an der Schloss-Stelle.
   await expect(page.getByText(KEYS_PENDING_TEXT, { exact: false }),
     'Schlüssel-Hinweis steht im 1-Mitglied-Haus, wo er nicht stimmt').toHaveCount(0);
+  await expect(page.getByTestId('space-channel-header').getByLabel(LOCK_PENDING_LABEL, { exact: false }),
+    'Offenes Schloss steht im 1-Mitglied-Haus, wo es Klartext behauptet-zu-verschlüsseln').toHaveCount(0);
+  await expect(page.getByTestId('space-channel-header').getByLabel(LOCK_READY_LABEL, { exact: false }),
+    'Grünes Schloss steht im 1-Mitglied-Haus').toHaveCount(0);
 
-  // Kontrolle: der Kanal ist wirklich offen und wirklich NICHT verschlüsselt-
-  // fertig — sonst wäre die Box schon wegen `e2eReady` weg und der Test grün,
-  // ohne die neue Bedingung je zu berühren. Das offene Schloss im Kopf ist der
-  // sichtbare Beleg dafür; es hängt weiter allein an `e2eReady`.
-  await expect(page.getByTestId('space-channel-header')
-    .getByLabel('Schlüssel-Austausch läuft', { exact: false }),
-    'Kopf zeigt kein offenes Schloss — Kanal ist nicht im gemessenen Zustand').toBeVisible();
+  // Kontrolle, dass wirklich der richtige Kanal offen ist — sonst wären die drei
+  // Abwesenheits-Prüfungen oben trivial erfüllt (leere Seite ist auch „kein
+  // Schloss").
+  await expect(page.getByTestId('space-channel-header').getByText(CHANNEL_NAME, { exact: false }),
+    'Falscher oder kein Kanal offen — Abwesenheit sagt dann nichts').toBeVisible();
 });

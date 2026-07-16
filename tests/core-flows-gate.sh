@@ -239,12 +239,16 @@ PLAYWRIGHT_TESTS=(
   # Der Test prueft beide Haelften: „nicht mehr im Kopf" UND „am neuen Platz
   # wirklich da". Ohne die zweite Haelfte waere schlichtes Loeschen auch gruen.
   #
-  # Dazu: die NoticeBox haengt zusaetzlich daran, dass es ueberhaupt ANDERE
-  # Mitglieder gibt. Im frisch angelegten Haus (nur der Gruender) kippt
-  # `isChannelEncryptedReady` nie auf ready (`others.length === 0` → Plaintext) —
-  # der Hinweis stuende dort dauerhaft und spraeche von Mitgliedern, die es nicht
-  # gibt. Beim Beitritt von einem Nicht-Hauptgeraet stimmt er dagegen und bleibt.
-  # Das Schloss im Kopf haengt weiter allein an `e2eReady` (unveraendert).
+  # Dazu: NoticeBox UND Schloss haengen daran, dass es ueberhaupt ANDERE
+  # Mitglieder gibt. Beide sagen etwas ueber andere aus — die Box, dass sie erst
+  # nach dem Austausch mitlesen koennen; das Schloss, wie eine Nachricht auf dem
+  # Weg zu ihnen geschuetzt ist. Im frisch angelegten Haus (nur der Gruender)
+  # kippt `isChannelEncryptedReady` nie auf ready (`others.length === 0` →
+  # Plaintext): die Box spraeche dort dauerhaft von Mitgliedern, die es nicht
+  # gibt, und das Schloss behauptete „Verschluesselt", wo der Code Klartext
+  # faehrt — darum dort beides weg, am Schloss ohne Ersatztext. Beim Beitritt von
+  # einem Nicht-Hauptgeraet stimmt beides und bleibt. `isChannelEncryptedReady`
+  # selbst ist unberuehrt; es haengt nur die Anzeige daran.
   #
   # Gegenprobe vor dem Eintragen (jeder Punkt einzeln zurueckgebaut, Rest heil,
   # jedes Mal rot, zurueckgebaut wieder gruen): `truncate` zurueck auf den `<h3>`
@@ -258,7 +262,9 @@ PLAYWRIGHT_TESTS=(
   # Hoehen-Grenze ueberhaupt je anschlaegt; `hasOtherMembers` aus der
   # Box-Bedingung entfernt → „Schluessel-Hinweis steht im 1-Mitglied-Haus, wo er
   # nicht stimmt"; Box unbedingt versteckt → „Schluessel-Hinweis ist nirgends zu
-  # sehen" (nagelt die Bedingung von der anderen Seite fest).
+  # sehen" (nagelt die Bedingung von der anderen Seite fest); dasselbe Paar am
+  # Schloss → „Offenes Schloss steht im 1-Mitglied-Haus, wo es Klartext
+  # behauptet-zu-verschluesseln" bzw. „Schloss fehlt im Kopf, wo es hingehoert".
   tests/space-channel-header-slim.spec.ts
   tests/signal-call-convergence.spec.ts
   # ANRUF — Beschaffung der TURN-Zugangsdaten im Aufbau (Zeitlimit, Fehler-
