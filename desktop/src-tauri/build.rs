@@ -39,5 +39,20 @@ fn main() {
         );
     }
 
+    // 799aa: Commit des eingebetteten Bundles im Build verdrahten. Der
+    // OTA-Downloader vergleicht ihn gegen den `buildCommit` im Server-Manifest
+    // und lädt so kein Bundle, dessen Inhalt schon eingebettet ist. Fehlt git
+    // (o.ä.) → leer; dann gilt jede Server-Version als neu (einmaliger
+    // Nachlade-Lauf, harmlos).
+    let baseline = std::process::Command::new("git")
+        .args(["rev-parse", "HEAD"])
+        .output()
+        .ok()
+        .filter(|out| out.status.success())
+        .map(|out| String::from_utf8_lossy(&out.stdout).trim().to_string())
+        .unwrap_or_default();
+    println!("cargo:rustc-env=CONTENT_BASELINE_COMMIT={baseline}");
+    println!("cargo:rerun-if-changed=../../.git/HEAD");
+
     tauri_build::build()
 }

@@ -32,6 +32,7 @@ use base64::Engine;
 use tauri::Manager;
 
 mod ota_assets;
+mod ota_downloader;
 
 struct RootFolderState(Mutex<Option<PathBuf>>);
 
@@ -487,6 +488,14 @@ pub fn run() {
         .setup(|app| {
             let initial = read_persisted_root(&app.handle());
             app.manage(RootFolderState(Mutex::new(initial)));
+            // OTA-Content-Update im Hintergrund prüfen (799aa): signiertes
+            // Bundle holen + verifizieren + entpacken. Nicht blockierend; das
+            // neue Bundle serviert die Hülle beim nächsten Start (ota_assets
+            // pinnt die laufende Sitzung).
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                ota_downloader::run_check(handle).await;
+            });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

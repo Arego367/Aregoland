@@ -27,35 +27,33 @@ use tauri::utils::assets::{AssetKey, AssetsIter, CspHash};
 use tauri::{App, Assets, Manager, Runtime};
 
 /// Basis-Ordnername unter dem app-lokalen Datenordner.
-const OTA_DIR: &str = "ota-bundle";
+pub(crate) const OTA_DIR: &str = "ota-bundle";
 /// Zeiger-Datei mit dem Namen des aktiven Versions-Ordners.
-const ACTIVE_PTR: &str = "active";
+pub(crate) const ACTIVE_PTR: &str = "active";
 
 /// Asset-Provider, der zuerst den OTA-Ordner liest und sonst auf das
 /// eingebettete Bundle zurückfällt.
 pub struct OtaAssets<R: Runtime> {
-    /// `<app-data>/ota-bundle`, in `setup()` aufgelöst (vorher unbekannt, weil
-    /// der Pfad-Resolver erst mit dem gebauten App-Handle existiert).
-    base: OnceLock<PathBuf>,
+    /// Der beim Start EINMAL aufgelöste aktive OTA-Versions-Ordner (oder `None`
+    /// = nur eingebettetes Bundle). Bewusst einmalig gepinnt: der Downloader
+    /// (799aa) kann den Zeiger MITTEN in der Sitzung auf eine neue Version
+    /// umsetzen — würde `get()` den Zeiger je Asset frisch lesen, käme ein
+    /// später nachgeladener Chunk aus der NEUEN Version, der Rest aus der alten
+    /// → Misch-Bundle. Das Pinnen hält die laufende Sitzung auf EINER Version;
+    /// die neue greift erst beim nächsten Start (dann läuft `setup()` erneut).
+    active: OnceLock<Option<PathBuf>>,
     /// Eingebettetes Bundle — Fallback für alles, was der OTA-Ordner nicht hat.
     embedded: Box<dyn Assets<R>>,
 }
 
 impl<R: Runtime> OtaAssets<R> {
     pub fn new(embedded: Box<dyn Assets<R>>) -> Self {
-        Self { base: OnceLock::new(), embedded }
-    }
-
-    /// Der gerade aktive OTA-Versions-Ordner, falls Zeiger + Ordner gültig sind.
-    fn active_dir(&self) -> Option<PathBuf> {
-        let base = self.base.get()?;
-        let version = std::fs::read_to_string(base.join(ACTIVE_PTR)).ok()?;
-        active_version_dir(base, version.trim())
+        Self { active: OnceLock::new(), embedded }
     }
 
     fn read_ota(&self, key: &str) -> Option<Vec<u8>> {
-        let dir = self.active_dir()?;
-        let target = resolve_under(&dir, key)?;
+        let dir = self.active.get()?.as_ref()?;
+        let target = resolve_under(dir, key)?;
         std::fs::read(target).ok()
     }
 }
@@ -63,12 +61,16 @@ impl<R: Runtime> OtaAssets<R> {
 impl<R: Runtime> Assets<R> for OtaAssets<R> {
     fn setup(&self, app: &App<R>) {
         self.embedded.setup(app);
-        // App-lokalen Datenordner auflösen und die OTA-Basis merken. setup()
-        // läuft bei der App-Init, VOR dem ersten Asset-Request (die WebView
-        // navigiert erst danach) — der OnceLock ist dann gesetzt.
-        if let Ok(dir) = app.path().app_local_data_dir() {
-            let _ = self.base.set(dir.join(OTA_DIR));
-        }
+        // App-lokalen Datenordner auflösen und den aktiven Versions-Ordner
+        // EINMAL bestimmen. setup() läuft bei der App-Init, VOR dem ersten
+        // Asset-Request (die WebView navigiert erst danach) — der OnceLock ist
+        // dann gesetzt und pinnt die Sitzung auf diese Version.
+        let resolved = app.path().app_local_data_dir().ok().and_then(|dir| {
+            let base = dir.join(OTA_DIR);
+            let version = std::fs::read_to_string(base.join(ACTIVE_PTR)).ok()?;
+            active_version_dir(&base, version.trim())
+        });
+        let _ = self.active.set(resolved);
     }
 
     fn get(&self, key: &AssetKey) -> Option<Cow<'_, [u8]>> {
@@ -109,17 +111,25 @@ impl<R: Runtime> Assets<R> for EmptyAssets {
 
 // ── reine Pfad-Logik (ohne App, damit unit-testbar) ──────────────────────────
 
-/// Prüft den Versions-Namen (genau EIN normales Segment, kein `..`/absolut) und
-/// gibt den Ordner zurück, falls er existiert.
-fn active_version_dir(base: &Path, version: &str) -> Option<PathBuf> {
+/// Genau EIN normales Pfad-Segment (nicht leer, kein `..`, nicht absolut, kein
+/// `a/b`). Gemeinsame Regel für den Zeiger-Namen (hier) und die vom Downloader
+/// (799aa) aus dem Manifest übernommene Versions-Kennung.
+pub(crate) fn valid_version_segment(version: &str) -> bool {
     if version.is_empty() {
-        return None;
+        return false;
     }
-    let p = Path::new(version);
-    let mut comps = p.components();
-    match (comps.next(), comps.next()) {
-        (Some(Component::Normal(_)), None) => {}
-        _ => return None, // mehr als ein Segment, `..`, absolut → ablehnen
+    let mut comps = Path::new(version).components();
+    matches!(
+        (comps.next(), comps.next()),
+        (Some(Component::Normal(_)), None)
+    )
+}
+
+/// Prüft den Versions-Namen (ein normales Segment) und gibt den Ordner zurück,
+/// falls er existiert.
+fn active_version_dir(base: &Path, version: &str) -> Option<PathBuf> {
+    if !valid_version_segment(version) {
+        return None;
     }
     let dir = base.join(version);
     if dir.is_dir() {
@@ -146,8 +156,9 @@ fn resolve_under(dir: &Path, key: &str) -> Option<PathBuf> {
 
 /// Asset-Key (z.B. `index.html`, `/assets/main.js`) in einen sicheren relativen
 /// Pfad umwandeln — führendes `/` weg, nur `Component::Normal`, `.` erlaubt,
-/// `..`/absolut/Prefix abgelehnt.
-fn sanitize_key(key: &str) -> Option<PathBuf> {
+/// `..`/absolut/Prefix abgelehnt. Auch vom Downloader (799aa) genutzt, um
+/// tar-Eintragspfade zu härten (Symmetrie Schreiben/Lesen).
+pub(crate) fn sanitize_key(key: &str) -> Option<PathBuf> {
     let key = key.trim_start_matches('/');
     if key.is_empty() {
         return None;

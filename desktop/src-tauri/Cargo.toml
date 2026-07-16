@@ -25,6 +25,12 @@ serde_json = "1"
 # und brauchen kein CORS am Bucket. rustls-tls statt System-OpenSSL.
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 base64 = "0.22"
+# Aufgabe 799aa: minisign-Signaturprüfung für das OTA-Content-Bundle. GEPRÜFTE
+# Krypto (eiserne Regel: Signal/Verschlüsselung nicht selbst bauen) — exakt der
+# Mechanismus des freigegebenen tauri-plugin-updater, das dieses Crate ohnehin
+# nutzt. Hier als DIREKTE, nicht plattform-gekoppelte Dependency, weil der
+# Downloader auch auf Android läuft (über den Updater käme es nur auf Desktop).
+minisign-verify = "0.2"
 
 # Aufgabe 497y: native Android-Brücke (Geräte-Info, Play-Store-Link, Ruhezeiten,
 # Benachrichtigungs-Schalter) als sauberes Tauri-Mobil-Plugin (Rust+Kotlin) —
