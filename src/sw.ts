@@ -15,14 +15,31 @@ declare const self: ServiceWorkerGlobalScope;
 // ── Navigation Routing: domain-aware ─────────────────────────────────────────
 // aregoland.de (public website): Netz holt public.html via nginx — kein SW-Intercept.
 // dev.aregoland.de (App): Netz-first, offline-Fallback auf gecachte /index.html.
+//
+// Timeout am Netz-Versuch (Frieren beim Öffnen): Ein halbtoter Socket direkt
+// nach dem Android-Aufwachen kann weder auflösen noch scheitern — ohne Timeout
+// hinge die GANZE Navigation daran, und der Nutzer säße hinter dem Vollbild-
+// Boot-Splash ohne Ausweg. Nach Ablauf entscheidet der Cache-Fallback.
+const NAV_FETCH_TIMEOUT_MS = 8_000;
+
 self.addEventListener('fetch', (event) => {
   if (event.request.mode !== 'navigate') return;
   if (self.location.hostname === 'aregoland.de') return;
   event.respondWith(
-    fetch(event.request).catch(async () => {
-      const cached = await caches.match('/index.html');
-      return cached ?? Response.error();
-    })
+    (async () => {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), NAV_FETCH_TIMEOUT_MS);
+      try {
+        return await fetch(event.request, { signal: ctrl.signal });
+      } catch {
+        // ignoreSearch: der Precache legt index.html mit Revisions-Query ab
+        // (__WB_REVISION__) — der exakte Match würde daran vorbeigreifen.
+        const cached = await caches.match('/index.html', { ignoreSearch: true });
+        return cached ?? Response.error();
+      } finally {
+        clearTimeout(timer);
+      }
+    })()
   );
 });
 

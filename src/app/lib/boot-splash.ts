@@ -16,6 +16,11 @@
 
 const SPLASH_ID = "boot-splash";
 
+// Deutlich über dem 8-s-Navigations-Timeout des Service Workers (src/sw.ts) —
+// der Totmann greift nur, wenn selbst der Cache-Fallback die Navigation nicht
+// zustande bringt.
+const RELOAD_SPLASH_DEADMAN_MS = 15_000;
+
 /** Splash nach dem ersten App-Render ausblenden und entfernen. */
 export function hideBootSplash(): void {
   if (typeof document === "undefined") return;
@@ -65,6 +70,12 @@ export function reloadWithTransition(label = "Aregoland wird aktualisiert"): voi
     if (!document.getElementById(SPLASH_ID)) {
       document.body.appendChild(makeSplash(label));
     }
+    // Totmann-Schalter (Frieren beim Öffnen): Kommt die Reload-Navigation nie
+    // an (Netz ganz weg UND kein Cache-Fallback), lebt DIESES Dokument hinter
+    // dem Splash weiter — der Nutzer säße vor einem ewigen Ladekreis. Dann den
+    // Splash wieder lösen und die alte Seite zurückgeben. Bei erfolgreicher
+    // Navigation stirbt das Dokument vorher, der Timer feuert nie.
+    window.setTimeout(() => hideBootSplash(), RELOAD_SPLASH_DEADMAN_MS);
     // Zwei Frames warten, damit der Splash sicher einen Paint bekommt, bevor die
     // WebView für den Reload abgebaut wird.
     requestAnimationFrame(() => requestAnimationFrame(() => window.location.reload()));

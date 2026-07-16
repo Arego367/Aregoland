@@ -118,20 +118,69 @@ function writeDriftSince(localCommit: string, serverCommit: string, value: numbe
   }
 }
 
-function clearAllDriftKeys(keep?: string): void {
+function clearAllDriftKeys(keepPair?: { localCommit: string; serverCommit: string }): void {
   try {
+    const keepDrift = keepPair ? driftStorageKey(keepPair.localCommit, keepPair.serverCommit) : null;
+    const keepAttempt = keepPair ? reloadAttemptKey(keepPair.localCommit, keepPair.serverCommit) : null;
     const toRemove: string[] = [];
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
       if (!key) continue;
-      if (!key.startsWith(STORAGE_KEY_PREFIX)) continue;
-      if (keep && key === keep) continue;
+      if (!key.startsWith(STORAGE_KEY_PREFIX) && !key.startsWith(RELOAD_ATTEMPT_PREFIX)) continue;
+      if (key === keepDrift || key === keepAttempt) continue;
       toRemove.push(key);
     }
     for (const key of toRemove) localStorage.removeItem(key);
   } catch {
     // Best-effort; nichts kritisch wenn alte Einträge liegen bleiben.
   }
+}
+
+// ── Stilles-Reload-Budget (Frieren beim Öffnen) ──────────────────────────────
+// Der stille Reload lädt nur, was der Service Worker liefert. Scheitert das
+// Netz genau im Aufwach-Moment (Funk noch nicht oben, Zombie-Socket), liefert
+// der SW-Fallback die GECACHTE ALTE index.html — die frisch gebootete Seite
+// erkennt dieselbe Drift erneut und würde beim nächsten Sichtbar-Werden wieder
+// laden: „die App aktualisiert sich bei jedem Öffnen", jedes Mal hinter dem
+// Vollbild-Splash. Das Budget erlaubt pro Commit-Paar nur wenige stille
+// Versuche je Zeitfenster; danach bleibt die alte Version ruhig stehen. Der
+// Hard-Block (24 h) bietet weiter den manuellen Weg (applyVersionUpdate zählt
+// bewusst NICHT gegen das Budget), und ein echter neuer Deploy ändert das
+// Commit-Paar → frisches Budget.
+const RELOAD_ATTEMPT_PREFIX = "version-reload-attempt:";
+const RELOAD_ATTEMPT_MAX = 2;
+const RELOAD_ATTEMPT_WINDOW_MS = 6 * 60 * 60 * 1000;
+
+function reloadAttemptKey(localCommit: string, serverCommit: string): string {
+  return `${RELOAD_ATTEMPT_PREFIX}${localCommit}:${serverCommit}`;
+}
+
+/** Einen stillen Reload-Versuch verbuchen; `false` = Budget aufgebraucht. */
+function tryConsumeReloadBudget(localCommit: string, serverCommit: string): boolean {
+  const key = reloadAttemptKey(localCommit, serverCommit);
+  const now = Date.now();
+  let count = 0;
+  let last = 0;
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw) {
+      const parsed = JSON.parse(raw) as { count?: number; last?: number };
+      if (typeof parsed.count === "number" && typeof parsed.last === "number") {
+        count = parsed.count;
+        last = parsed.last;
+      }
+    }
+  } catch {
+    // Kaputter Eintrag → wie leer behandeln.
+  }
+  if (now - last > RELOAD_ATTEMPT_WINDOW_MS) count = 0;
+  if (count >= RELOAD_ATTEMPT_MAX) return false;
+  try {
+    localStorage.setItem(key, JSON.stringify({ count: count + 1, last: now }));
+  } catch {
+    // Speicher voll — lieber laden als klemmen; das Budget greift dann eben nicht.
+  }
+  return true;
 }
 
 /**
@@ -245,7 +294,7 @@ export async function fetchVersionInfo(): Promise<VersionInfo> {
   if (driftSince === null || driftSince > now) {
     driftSince = now;
     writeDriftSince(localCommit, serverCommit, driftSince);
-    clearAllDriftKeys(driftStorageKey(localCommit, serverCommit));
+    clearAllDriftKeys({ localCommit, serverCommit });
   }
 
   const elapsed = now - driftSince;
@@ -424,8 +473,24 @@ export function startSilentAutoUpdate(): void {
     // dem Store-eigenen visibilitychange-Poll), dann bei bereitliegender oder
     // frisch erkannter neuer Version still durchschalten.
     void (async () => {
-      await refreshVersionStore();
-      if (pendingReload) reloadWithTransition();
+      const info = await refreshVersionStore();
+      if (!pendingReload) return;
+      // Frisch gegengeprüft: Drift weg oder Server gerade nicht erreichbar
+      // (state "ok" ohne serverCommit) → jetzt nicht laden. Kommt die Drift
+      // wieder, re-armiert onInfo den Merker von selbst.
+      if (info.state === "ok" || !info.serverCommit) {
+        pendingReload = false;
+        return;
+      }
+      // Frieren beim Öffnen: höchstens wenige stille Versuche je Commit-Paar —
+      // sonst lädt eine Seite, die immer wieder den alten Stand serviert
+      // bekommt, bei JEDEM Öffnen erneut (Reload-Schleife hinterm Splash).
+      if (!tryConsumeReloadBudget(info.localCommit, info.serverCommit)) {
+        pendingReload = false;
+        return;
+      }
+      pendingReload = false;
+      reloadWithTransition();
     })();
   });
 }
