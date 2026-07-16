@@ -13,10 +13,26 @@
  * Ablauf: „Empfang starten" → QR mit der EIGENEN öffentlichen Identität zeigen
  * (buildDeviceAddQrPayload) → ein funktionierendes Gerät desselben Kontos scannt
  * ihn („Gerät per QR hinzufügen", AddDeviceByQrCard/QRCodeScreen) und stellt den
- * Anker zu → hier prüfen (eudi_hash MUSS zum lokalen Konto passen; ein fremdes
- * Konto wird abgewiesen), Konto-Geheimnis übernehmen, Erst-Schnappschuss-Marker
+ * Anker zu → hier prüfen, Konto-Geheimnis übernehmen, Erst-Schnappschuss-Marker
  * setzen (voller Aufhol-Abgleich nach dem Neustart) → Ack an das scannende Gerät,
  * dann Reload (die Boot-Kette leitet Sync-/Cloud-Schlüssel neu ab).
+ *
+ * Konto-Übernahme (Support #88): Trägt der Anker ein ANDERES Konto als das
+ * lokale, wird er nicht mehr hart abgewiesen — die Karte bietet die bewusste
+ * Übernahme an. Das ist der Heilungsweg für ein Gerät, das beim Erst-Start
+ * fälschlich ein eigenes Konto (eigene AL-ID) angelegt hat und nachträglich
+ * Teil des bestehenden Kontos werden soll: Nach expliziter Bestätigung (mit
+ * Nennung des Ziel-Kontos und der Verlust-Konsequenz) wird dieses Gerät aus
+ * seinem alten Konto herausgelöst — NUR dieses Gerät (self-unlink über
+ * /identity/unlink, wenn ein Konto-Anker da ist); ein Wechsel löscht NIE ein
+ * ganzes Konto (kein /account/delete — das würde am selben Hash hängende
+ * Geschwister-Geräte mitreißen). Ohne Anker gibt es nichts zu lösen, die
+ * isolierte alte ID räumt der Auto-Cleanup. Dann wird lokal alles gewipt
+ * (wie Konto-Reset; Sprache/Dunkelmodus/Datenschutz-
+ * Zustimmung überleben) und dann exakt der Onboarding-Tür-C-Pfad gefahren:
+ * addThisDeviceToEudi (neue Identität + /identity/link), Konto-Geheimnis
+ * setzen, Erst-Schnappschuss-Marker, Ack mit der alten QR-ID, Reload.
+ * Kind-Konten sind vom Wechsel ausgenommen (Verwalter-Bindung).
  *
  * Geräte mit Hardware-Schlüssel (WebAuthn/Android-Keystore) können den
  * ECDH-Umschlag nicht entschlüsseln — für sie zeigt die Karte einen Hinweis
@@ -24,9 +40,19 @@
  */
 
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
-import { RefreshCcw, Loader2, Copy, Check, X } from "lucide-react";
-import { loadIdentity, getEudiHash } from "@/app/auth/identity";
+import { RefreshCcw, Loader2, Copy, Check, X, ArrowRightLeft } from "lucide-react";
+import {
+  loadIdentity,
+  getEudiHash,
+  isChildAccount,
+  recoverByEudiHash,
+  addThisDeviceToEudi,
+  defaultDeviceName,
+  signIdentityUnlink,
+  type RecoverFoundResult,
+} from "@/app/auth/identity";
 import { setAccountSecret } from "@/app/auth/account-secret";
+import { wipeLocalAccount } from "@/app/auth/account-deletion";
 import {
   buildDeviceAddQrPayload,
   decodeReceivedAccountAnchor,
@@ -48,24 +74,41 @@ interface Props {
   onToggle: () => void;
 }
 
-type RelinkState = "idle" | "waiting" | "applying" | "error";
+type RelinkState = "idle" | "waiting" | "confirm" | "applying" | "error";
+
+/** Anstehende Konto-Übernahme — zwischen Anker-Empfang und Nutzer-Bestätigung
+ *  festgehalten (Anker-Inhalt + geladener Ziel-Konto-Stand + Anzeige-Infos). */
+interface PendingSwitch {
+  eudiHash: string;
+  accountSecret: string;
+  from: string | null;
+  /** Geräte-ID aus dem gezeigten QR — der Ack muss sie tragen, nicht die neue. */
+  ackDeviceId: string | undefined;
+  existing: RecoverFoundResult;
+  targetName: string | null;
+  targetAlId: string | null;
+}
 
 export default function RelinkThisDeviceCard({ t, isOpen, onToggle }: Props) {
   const [state, setState] = useState<RelinkState>("idle");
   const [qr, setQr] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [switchTarget, setSwitchTarget] = useState<string | null>(null);
   const processed = useRef(false);
+  const pendingSwitch = useRef<PendingSwitch | null>(null);
 
   // Hardware-Schlüssel können den ECDH-Anker nicht entschlüsseln — Empfang unmöglich.
   const canReceive = useMemo(() => !!loadIdentity()?.privateKeyJwk, []);
 
   const stopReceiving = useCallback(() => {
     processed.current = false;
+    pendingSwitch.current = null;
     setQr(null);
     setState("idle");
     setError(null);
     setCopied(false);
+    setSwitchTarget(null);
   }, []);
 
   const startReceiving = useCallback(() => {
@@ -100,14 +143,45 @@ export default function RelinkThisDeviceCard({ t, isOpen, onToggle }: Props) {
         try {
           const self = loadIdentity();
           const { eudiHash, accountSecret } = await decodeReceivedAccountAnchor(sealed);
-          // Nur das EIGENE Konto heilen: ein Anker eines fremden Kontos wird
-          // abgewiesen — Konto-Wechsel läuft weiter über den Reset-Weg.
+          // Ohne Konto-Geheimnis heilt/koppelt der Anker nichts (Sender mit alter App).
+          if (!accountSecret) throw new Error("relink_no_secret");
           const localHash = getEudiHash();
           if (!localHash || eudiHash.trim() !== localHash.trim()) {
-            throw new Error("relink_wrong_account");
+            // Anker eines ANDEREN Kontos: nicht mehr hart abweisen, sondern die
+            // bewusste Übernahme anbieten (Support #88 — ein Gerät mit fälschlich
+            // eigenem Konto wird nachträglich Teil des bestehenden Kontos).
+            // Kind-Konten sind ausgenommen: der Wechsel würde die Verwalter-
+            // Bindung dieses Geräts abstreifen.
+            if (isChildAccount()) throw new Error("relink_child_locked");
+            const recovered = await recoverByEudiHash(eudiHash);
+            if (!recovered.found) throw new Error("relink_error");
+            // AL-ID des Ziel-Kontos für die Bestätigung holen (best-effort,
+            // rein informativ — /whoami liefert sie ohne Eigentümer-Nachweis).
+            let targetAlId: string | null = null;
+            try {
+              const resp = await fetch(`/whoami/${encodeURIComponent(recovered.existing.deviceId)}`);
+              if (resp.ok) {
+                const data = await resp.json();
+                targetAlId = typeof data?.al_id === "string" && data.al_id ? data.al_id : null;
+              }
+            } catch { /* Anzeige-Detail — Bestätigung geht auch ohne */ }
+            const targetName = recovered.existing.profile?.displayName?.trim() || null;
+            pendingSwitch.current = {
+              eudiHash,
+              accountSecret,
+              from: typeof from === "string" && from ? from : null,
+              ackDeviceId: self?.deviceId,
+              existing: recovered.existing,
+              targetName,
+              targetAlId,
+            };
+            setSwitchTarget(
+              targetName && targetAlId ? `${targetName} (${targetAlId})`
+                : targetName || targetAlId || t("settings.deviceRelinkSwitchUnknownAccount"),
+            );
+            setState("confirm");
+            return;
           }
-          // Ohne Konto-Geheimnis heilt der Anker nichts (Sender mit alter App).
-          if (!accountSecret) throw new Error("relink_no_secret");
           setAccountSecret(accountSecret);
           // Sync anhalten: der laufende Manager entschlüsselt bis zum Reload
           // noch mit dem ALTEN Schlüssel — jeder Frame der Gegenseite würde den
@@ -141,8 +215,8 @@ export default function RelinkThisDeviceCard({ t, isOpen, onToggle }: Props) {
           const code = err instanceof Error ? err.message : "";
           setState("error");
           setError(
-            code === "relink_wrong_account"
-              ? t("settings.deviceRelinkWrongAccount")
+            code === "relink_child_locked"
+              ? t("settings.deviceRelinkChildLocked")
               : code === "relink_no_secret"
                 ? t("settings.deviceRelinkOldSender")
                 : t("settings.deviceRelinkError"),
@@ -153,6 +227,96 @@ export default function RelinkThisDeviceCard({ t, isOpen, onToggle }: Props) {
     window.addEventListener(DEVICE_ADD_ANCHOR_EVENT, handler);
     return () => window.removeEventListener(DEVICE_ADD_ANCHOR_EVENT, handler);
   }, [state, t]);
+
+  // Bestätigte Konto-Übernahme: altes Konto dieses Geräts aufgeben, dann exakt
+  // der Onboarding-Tür-C-Pfad (neue Identität unter dem Ziel-Konto-Anker).
+  const confirmSwitch = useCallback(() => {
+    const p = pendingSwitch.current;
+    if (!p) return;
+    pendingSwitch.current = null;
+    void (async () => {
+      setState("applying");
+      setError(null);
+      try {
+        // Laufenden Geräte-Abgleich anhalten — er gehört noch zum ALTEN Konto.
+        stopDeviceSync();
+        // Dieses Gerät aus seinem ALTEN Konto herauslösen — und NUR dieses Gerät.
+        // Ein Konto-Wechsel darf nie ein ganzes Konto löschen: /account/delete
+        // löscht server-seitig ALLE Geräte am selben Hash (collectDeviceIdsForDeletion
+        // über den SERVER-Hash, unabhängig vom lokalen), und der device_not_verified-
+        // Wächter garantiert das Gegenteil NICHT (eine fehlende Link-Zeile gilt als
+        // verified). Also ausschließlich self-unlink (target = eigene ID), das der
+        // Server signatur- + verified-gated genau auf dieses Gerät begrenzt. Ohne
+        // lokalen Konto-Anker gibt es nichts zu lösen — die dann isolierte alte ID
+        // bleibt als verwaiste Zeile zurück und wird vom Inaktivitäts-Auto-Cleanup
+        // geräumt (best-effort; scheitert der Aufruf, ändert das nichts am Wechsel).
+        const oldIdentity = loadIdentity();
+        const oldHash = getEudiHash();
+        if (oldHash && oldIdentity) {
+          try {
+            const trimmed = oldHash.trim();
+            const { signature, timestamp } = await signIdentityUnlink(oldIdentity, trimmed, oldIdentity.deviceId);
+            await fetch("/identity/unlink", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                eudi_hash: trimmed,
+                device_id: oldIdentity.deviceId,
+                target_device_id: oldIdentity.deviceId,
+                signature,
+                timestamp,
+                public_key_jwk: oldIdentity.publicKeyJwk,
+              }),
+            });
+          } catch { /* best-effort — verwaiste ID räumt der Auto-Cleanup */ }
+        }
+        // Lokal ALLES vom alten Konto wipen (wie Konto-Reset) — sonst würden
+        // dessen Kontakte/Chats ins neue Konto verschleppt und hochgesynct.
+        // Geräte-gebundene UI-Vorlieben und die Datenschutz-Zustimmung der
+        // Person überleben (kommen nie per Sync zurück; die Person am Gerät
+        // bleibt dieselbe).
+        const keepKeys = ["aregoland_language", "aregoland_dark_mode", "aregoland_privacy_consent"];
+        const kept: Record<string, string> = {};
+        for (const k of keepKeys) {
+          try {
+            const v = localStorage.getItem(k);
+            if (v !== null) kept[k] = v;
+          } catch { /* Quota/Privacy-Mode */ }
+        }
+        await wipeLocalAccount();
+        for (const [k, v] of Object.entries(kept)) {
+          try { localStorage.setItem(k, v); } catch { /* Quota */ }
+        }
+        // Dem gescannten Konto beitreten — exakt der Tür-C-Pfad des Onboardings.
+        await addThisDeviceToEudi(p.eudiHash, p.existing, defaultDeviceName());
+        // Konto-Geheimnis VOR dem Reload persistieren, sonst erzeugt die
+        // Boot-Kette ein eigenes (falsches) und der Abgleich bleibt unlesbar.
+        setAccountSecret(p.accountSecret);
+        markDeviceNeedsInitialSnapshot();
+        // Wie Tür C: Reload erst NACH dem echten Ack-Versand (an ws.onopen
+        // verankert) + Nachlauf; Fallback, falls die Ack-WS nie öffnet. Der Ack
+        // trägt die ALTE QR-ID — auf sie wartet das scannende Gerät.
+        const reloadOnce = (() => {
+          let done = false;
+          return () => { if (!done) { done = true; window.location.reload(); } };
+        })();
+        if (p.from) {
+          sendAccountAnchorAck(p.from, p.ackDeviceId, () => setTimeout(reloadOnce, 1500));
+          setTimeout(reloadOnce, 8000);
+        } else {
+          setTimeout(reloadOnce, 1500);
+        }
+      } catch (err) {
+        // Wirft praktisch nur addThisDeviceToEudi (/identity/link) — das lokale
+        // Konto ist dann schon gewipt. Beim nächsten App-Start greift das frische
+        // Onboarding, wo Tür C die Kopplung erneut versuchen kann.
+        console.error("Konto-Übernahme fehlgeschlagen:", err);
+        processed.current = false;
+        setState("error");
+        setError(t("settings.deviceRelinkSwitchError"));
+      }
+    })();
+  }, [t]);
 
   const copyCode = useCallback(async () => {
     if (!qr) return;
@@ -188,6 +352,26 @@ export default function RelinkThisDeviceCard({ t, isOpen, onToggle }: Props) {
           <div className="flex flex-col items-center gap-3 py-6 text-fg-muted" role="status">
             <Loader2 size={24} className="animate-spin text-accent" aria-hidden="true" />
             <p className="text-sm">{t("settings.deviceRelinkApplying")}</p>
+          </div>
+        ) : state === "confirm" ? (
+          <div className="space-y-3">
+            <div className="flex items-start gap-2">
+              <ArrowRightLeft size={18} className="text-accent shrink-0 mt-0.5" aria-hidden="true" />
+              <p className="text-sm text-fg leading-relaxed">
+                {t("settings.deviceRelinkSwitchIntro", { account: switchTarget ?? "" })}
+              </p>
+            </div>
+            <NoticeBox tone="warning">
+              <p role="alert">{t("settings.deviceRelinkSwitchWarning")}</p>
+            </NoticeBox>
+            <div className="space-y-2">
+              <Button variant="danger" block onClick={confirmSwitch}>
+                {t("settings.deviceRelinkSwitchConfirm")}
+              </Button>
+              <Button variant="secondary" block onClick={stopReceiving}>
+                <X size={18} aria-hidden="true" /> {t("common.cancel")}
+              </Button>
+            </div>
           </div>
         ) : state === "waiting" && qr ? (
           <div className="space-y-3">

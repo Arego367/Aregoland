@@ -43,7 +43,7 @@
  * bestehenden PWCv1-Pfad (cross-owner-crypto.ts).
  */
 
-import { type UserIdentity, loadIdentity, getEudiHash } from "@/app/auth/identity";
+import { type UserIdentity, loadIdentity, getEudiHash, ensureEudiHashRegistered } from "@/app/auth/identity";
 import { ensureAccountSecret } from "@/app/auth/account-secret";
 import { deriveDeviceIdFromJwk } from "@/app/auth/crypto";
 import { encryptStringForRecipient, decryptStringFromSender } from "@/app/lib/cross-owner-crypto";
@@ -252,6 +252,14 @@ async function parseLegacyJsonDeviceAddCode(s: string): Promise<DeviceAddQr | nu
 export async function sendAccountAnchorToNewDevice(target: DeviceAddQr): Promise<void> {
   const self = loadIdentity();
   if (!self) throw new Error("device_pairing_no_identity");
+  // Support #88: Bevor der Anker rausgeht, muss der SERVER das eigene Konto
+  // kennen — sonst findet das neue Gerät es via /eudi/recover nicht und bleibt
+  // auf seinem eigenen (fälschlich angelegten) Konto sitzen. registerEudiHash
+  // meldet den Anker nur einmalig best-effort; schlug das damals fehl, blieb er
+  // rein lokal. Hier gegen den Server prüfen und nachmelden (offline No-op).
+  // Zentral im gemeinsamen Sende-Kanal → deckt beide Sender (AddDeviceByQrCard
+  // UND den Haupt-Scanner QRCodeScreen) ab.
+  await ensureEudiHashRegistered();
   const eudiHash = getEudiHash();
   if (!eudiHash) throw new Error("device_pairing_no_eudi_hash");
   // Das scannende Gerät ist die Quelle der Wahrheit fürs Konto-Geheimnis —

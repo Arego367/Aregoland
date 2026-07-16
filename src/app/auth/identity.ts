@@ -695,6 +695,26 @@ export function getEudiHash(): string | null {
   return localStorage.getItem(EUDI_HASH_KEY);
 }
 
+/**
+ * Stellt sicher, dass der lokale Konto-Anker dem SERVER bekannt ist.
+ *
+ * `registerEudiHash` setzt den Hash sofort lokal und meldet ihn dann nur
+ * best-effort — schlug der Server-Teil fehl (Netz-Blip, App zu), blieb der
+ * Anker rein lokales Wissen und wurde nirgends nachgemeldet (den im alten
+ * Kommentar erwähnten Heartbeat-Nachmelde-Pfad gibt es nicht). Folge: die
+ * Gegenseite einer Geräte-Kopplung findet das Konto via /eudi/recover nicht
+ * und die Kopplung bricht ab. Hier wird der lokale Hash gegen /eudi/recover
+ * geprüft und bei Unbekanntheit nachregistriert. Offline ist das ein No-op:
+ * der Erreichbarkeits-Fallback von recoverByEudiHash meldet den eigenen
+ * lokalen Hash als gefunden — nichts wird blind erneut gesendet.
+ */
+export async function ensureEudiHashRegistered(): Promise<void> {
+  const local = getEudiHash();
+  if (!local) return;
+  const known = await recoverByEudiHash(local);
+  if (!known.found) await registerEudiHash(local);
+}
+
 // ── Multi-Device-Mapping (Aufgabe 1070, Sub b) ──────────────────────────────
 
 /**
@@ -997,27 +1017,58 @@ export async function addThisDeviceToEudi(
   // Aufgabe 289: das neue Gerät signiert seine eigene Verknüpfung. public_key_jwk
   // mitschicken — eine frisch erzeugte Geräte-ID steht nie im Verzeichnis.
   setOwnDeviceName(deviceName ?? defaultDeviceName());
-  const { signature, timestamp } = await signIdentityLink(identity, normalized);
-  const resp = await fetch('/identity/link', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      eudi_hash: normalized,
-      device_id: identity.deviceId,
-      device_name: deviceName ?? defaultDeviceName(),
-      key_material: identity.keyMaterial ?? 'software',
-      public_key_jwk: identity.publicKeyJwk,
-      signature,
-      timestamp,
-      ...(identity.hardwareSecurityLevel
-        ? { hardware_security_level: identity.hardwareSecurityLevel }
-        : {}),
-      ...(attestation ? { attestation } : {}),
-      ...(attestationChain ? { attestation_chain: attestationChain } : {}),
-    }),
-  });
-  if (!resp.ok) {
-    // Lokal wieder entfernen, damit Welcome-Flow nicht hängen bleibt
+  // Die lokal vorgemerkte Identität ist ohne erfolgreichen /identity/link nutzlos.
+  // Sie wird bei JEDEM Scheitern wieder entfernt — nicht nur bei einer non-ok-
+  // Antwort, sondern auch bei einem Netz-Reject / Sign-Abbruch (früher rollte nur
+  // der !resp.ok-Zweig zurück). Ohne diese atomare Rücknahme bliebe bei einem
+  // Netz-Reject eine verwaiste Identität ohne eudi_hash zurück; nach dem lokalen
+  // Wipe im Konto-Wechsel (Support #88, siehe RelinkThisDeviceCard) startete das
+  // Gerät sonst als leeres Eigen-Konto mit eigener AL-ID — genau der Zustand, den
+  // der Wechsel heilen soll.
+  try {
+    const { signature, timestamp } = await signIdentityLink(identity, normalized);
+    const resp = await fetch('/identity/link', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        eudi_hash: normalized,
+        device_id: identity.deviceId,
+        device_name: deviceName ?? defaultDeviceName(),
+        key_material: identity.keyMaterial ?? 'software',
+        public_key_jwk: identity.publicKeyJwk,
+        signature,
+        timestamp,
+        ...(identity.hardwareSecurityLevel
+          ? { hardware_security_level: identity.hardwareSecurityLevel }
+          : {}),
+        ...(attestation ? { attestation } : {}),
+        ...(attestationChain ? { attestation_chain: attestationChain } : {}),
+      }),
+    });
+    if (!resp.ok) throw new Error('identity_link_failed');
+    applyRecoverState(normalized, existing, identity);
+    // Aufgabe 593a: Vertrauensstatus aus der Server-Wahrheit spiegeln. Das erste
+    // (primäre) Gerät unter einem Hash gilt als bestätigt, jedes weitere neu
+    // angehängte Gerät startet unbestätigt → kritische Aktionen sofort gesperrt,
+    // bis der Nutzer es per EUDI bestätigt. Fällt der eigene Eintrag mal weg, bleibt
+    // der lokale Default (bestätigt) und der nächste /whoami korrigiert.
+    try {
+      const data = await resp.clone().json();
+      const own = mapLinked(data.linked_identities).find(d => d.deviceId === identity.deviceId);
+      if (own && own.eudiVerified !== undefined) {
+        // Direkt in den Trust-Cache schreiben (Schlüssel/Event aus device-trust.ts);
+        // kein Import von dort, um einen Modul-Zyklus identity↔device-trust zu vermeiden.
+        const next = own.eudiVerified ? 'true' : 'false';
+        if (localStorage.getItem('aregoland_device_trusted') !== next) {
+          localStorage.setItem('aregoland_device_trusted', next);
+          window.dispatchEvent(new Event('aregoland-device-trust-changed'));
+        }
+      }
+    } catch { /* Antwort nicht lesbar — Default bleibt, /whoami korrigiert */ }
+    return identity;
+  } catch (err) {
+    // Atomare Rücknahme (siehe Kommentar oben): non-ok-Antwort UND Netz-Reject/
+    // Sign-Abbruch landen hier. Lokale Identität wieder entfernen.
     localStorage.removeItem(STORAGE_KEY);
     // Aufgabe 316d: den frisch erzeugten Hardware-Schlüssel nicht verwaisen lassen.
     // Der Android-Keystore-Schlüssel lässt sich gezielt über seinen Alias löschen;
@@ -1026,28 +1077,8 @@ export async function addThisDeviceToEudi(
     if (identity.keyType === 'android-keystore' && identity.keystoreAlias) {
       nativeDeleteHardwareKey(identity.keystoreAlias);
     }
-    throw new Error('identity_link_failed');
+    throw err;
   }
-  applyRecoverState(normalized, existing, identity);
-  // Aufgabe 593a: Vertrauensstatus aus der Server-Wahrheit spiegeln. Das erste
-  // (primäre) Gerät unter einem Hash gilt als bestätigt, jedes weitere neu
-  // angehängte Gerät startet unbestätigt → kritische Aktionen sofort gesperrt,
-  // bis der Nutzer es per EUDI bestätigt. Fällt der eigene Eintrag mal weg, bleibt
-  // der lokale Default (bestätigt) und der nächste /whoami korrigiert.
-  try {
-    const data = await resp.clone().json();
-    const own = mapLinked(data.linked_identities).find(d => d.deviceId === identity.deviceId);
-    if (own && own.eudiVerified !== undefined) {
-      // Direkt in den Trust-Cache schreiben (Schlüssel/Event aus device-trust.ts);
-      // kein Import von dort, um einen Modul-Zyklus identity↔device-trust zu vermeiden.
-      const next = own.eudiVerified ? 'true' : 'false';
-      if (localStorage.getItem('aregoland_device_trusted') !== next) {
-        localStorage.setItem('aregoland_device_trusted', next);
-        window.dispatchEvent(new Event('aregoland-device-trust-changed'));
-      }
-    }
-  } catch { /* Antwort nicht lesbar — Default bleibt, /whoami korrigiert */ }
-  return identity;
 }
 
 /**

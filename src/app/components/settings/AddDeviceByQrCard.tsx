@@ -13,6 +13,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { Check, X, Loader2, QrCode, Camera } from "lucide-react";
 import { Html5Qrcode } from "html5-qrcode";
 import { parseDeviceAddQrPayload, sendAccountAnchorToNewDevice, waitForAccountAnchorAck, type DeviceAddQr } from "@/app/lib/device-pairing";
+import { ensureChildAccountAnchor } from "@/app/lib/fsk-actions";
 import SettingsCard from "../SettingsCard";
 import Button from "../Button";
 import NoticeBox from "../NoticeBox";
@@ -52,6 +53,11 @@ export default function AddDeviceByQrCard({ t, onLinked }: { t: TFn; onLinked?: 
   const deliverAnchor = useCallback(async (target: DeviceAddQr) => {
     setState('sending');
     try {
+      // Support #88: fürs Kind-Konto den Anker ggf. erst erzeugen (755), bevor
+      // er ans neue Gerät geht. Die Server-Nachmeldung des Ankers (falls die
+      // damalige Registrierung fehlschlug) macht sendAccountAnchorToNewDevice
+      // selbst — zentral für alle Sende-Pfade.
+      await ensureChildAccountAnchor();
       const ackPromise = waitForAccountAnchorAck(target.deviceId);
       await sendAccountAnchorToNewDevice(target);
       const confirmed = await ackPromise;

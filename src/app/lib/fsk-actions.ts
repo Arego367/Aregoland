@@ -5,7 +5,7 @@
  * sowie von FskTab (EUDI) und FamilyTab (Verwalter-Anbinden), damit die
  * Netzwerk-/Krypto-Logik nur an einer Stelle lebt.
  */
-import { getSigningKey, setKindStatus, isChildAccount, getEudiHash, generateEudiHashCandidate, registerEudiHash, type UserIdentity } from "@/app/auth/identity";
+import { getSigningKey, setKindStatus, isChildAccount, getEudiHash, generateEudiHashCandidate, registerEudiHash, ensureEudiHashRegistered, type UserIdentity } from "@/app/auth/identity";
 import { signData } from "@/app/auth/crypto";
 import { saveFsk, loadFsk, type FskStatus } from "@/app/auth/fsk";
 import { ensureAccountSecret } from "@/app/auth/account-secret";
@@ -136,7 +136,14 @@ export async function ensureChildAccountAnchor(): Promise<void> {
   // Nur FSK 0/6 (kein EUDI). Ab FSK 12 ist EUDI Pflicht — so ein Kind holt sich
   // den Anker über die echte EUDI-Hochstufung (Tür A/FskTab), NIE als Mock hier.
   if ((loadFsk()?.level ?? 0) >= 12) return;
-  if (getEudiHash()) return;
+  if (getEudiHash()) {
+    // Anker lokal da, aber evtl. nur lokal (Support #88): registerEudiHash
+    // meldet den Hash nur EINMALIG best-effort — schlug der Server-Teil damals
+    // fehl, kannte /eudi/recover das Konto nie und das Koppeln eines zweiten
+    // Kind-Geräts lief ins Leere. Server-Kenntnis prüfen und nachmelden.
+    await ensureEudiHashRegistered();
+    return;
+  }
   ensureAccountSecret();
   const hash = generateEudiHashCandidate();
   await registerEudiHash(hash);
