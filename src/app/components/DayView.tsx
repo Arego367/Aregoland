@@ -74,6 +74,7 @@ import {
   isInvitedTask,
   setLocalMemberStatus,
   setListMembers,
+  effectiveTaskPriority,
 } from "@/app/lib/tasks";
 import {
   DAY_COLLAPSE_DEFAULT_EVENT,
@@ -480,8 +481,28 @@ export default function DayView({
       day,
     );
     out.push(...recurring);
-    return out;
-  }, [tasks, day, isToday]);
+
+    // Sortierung nach Priorität (803): Offene zuerst, absteigend nach der
+    // EFFEKTIVEN Priorität (Basis + „mit Prio"-Steigerung, siehe
+    // `effectiveTaskPriority`); bei gleicher Priorität bleibt die bisherige
+    // Reihenfolge (Array.sort ist stabil). Erledigte hängen dahinter in ihrer
+    // bisherigen Reihenfolge — sie sind Historie des Tages (5.57), kein Fokus.
+    // Vorkommen (`master@datum`) rechnen über den Master — das Vorkommen selbst
+    // trägt weder `recurrence` noch `completedDates`.
+    const prioById = new Map<string, number>();
+    for (const item of out) {
+      const masterId = parseTaskOccurrenceId(item.id)?.masterId;
+      const master = masterId ? tasks.find((t) => t.id === masterId) : undefined;
+      prioById.set(item.id, effectiveTaskPriority(master ?? item, todayIsoStr));
+    }
+    // Gleiche Done-Sicht wie Bubble-Zähler und Anzeige-Deckel (effectiveStatus:
+    // bei geteilten Aufgaben zählt der eigene Mitglieder-Status).
+    const isDoneItem = (item: Task) => effectiveStatus(item, myDeviceId) === "done";
+    const open = out.filter((item) => !isDoneItem(item));
+    const done = out.filter((item) => isDoneItem(item));
+    open.sort((a, b) => (prioById.get(b.id) ?? 0) - (prioById.get(a.id) ?? 0));
+    return [...open, ...done];
+  }, [tasks, day, isToday, todayIsoStr, myDeviceId]);
 
   const refreshTasksAndLists = () => {
     setTasks(loadTasks());
@@ -526,6 +547,8 @@ export default function DayView({
       dependsOn: patch.dependsOn === null ? undefined : patch.dependsOn,
       allowMultiTap: patch.recurrence ? patch.allowMultiTap : undefined,
       timeBlockId: patch.timeBlockId,
+      priority: patch.priority,
+      priorityEscalation: patch.recurrence ? patch.priorityEscalation : undefined,
     });
     setEditingTask(null);
     refreshTasksAndLists();
@@ -843,6 +866,10 @@ export default function DayView({
           title={t('day.freestandingTasksTitle')}
           icon={<CheckSquare size={18} className="text-accent" />}
           items={dayTaskItems}
+          // 803: höchstens 3 offene Aufgaben zeigen — sortiert nach Priorität
+          // (dayTaskItems), der Rest steht in der „+N weitere"-Zeile. Sind
+          // weniger da, werden alle gezeigt.
+          maxOpenItems={3}
           allTasks={tasks}
           subsByParentId={subsByParentId}
           timeBlockById={timeBlockById}
@@ -1650,6 +1677,7 @@ function ContainerBubble({
   createEntryLabel,
   subtitleOverride,
   emptyLabel,
+  maxOpenItems,
   miniChatDeepLink,
   onMiniChatDeepLinkConsumed,
   onOpenContainerChat,
@@ -1670,6 +1698,12 @@ function ContainerBubble({
   subtitleOverride?: string;
   /** Ersetzt den Standard-Leertext `day.bubbleEmpty` (z.B. Listen-Hinweis, 477). */
   emptyLabel?: string;
+  /** Anzeige-Deckel für OFFENE Items (803): es werden höchstens so viele offene
+   *  Items gerendert (die Items kommen vorsortiert nach Priorität, siehe
+   *  `dayTaskItems`); die übrigen fasst eine „+N weitere"-Zeile zusammen.
+   *  Erledigte und blockierte Items zählen nicht gegen den Deckel. Ohne Prop
+   *  wird alles gezeigt (Listen). */
+  maxOpenItems?: number;
   allTasks: Task[];
   subsByParentId: Map<string, Task[]>;
   /** Zeitblock-Lookup für die Block-Pille an zugeordneten Aufgaben (5.58). */
@@ -1808,6 +1842,26 @@ function ContainerBubble({
   }, [visibleItems, myDeviceId]);
   const totalCount = visibleItems.length;
 
+  // Anzeige-Deckel (803): höchstens `maxOpenItems` OFFENE Items rendern — die
+  // Items kommen nach Priorität vorsortiert (dayTaskItems), gezeigt werden also
+  // die wichtigsten. Erledigte bleiben vollständig sichtbar (Erledigungstag-
+  // Historie, 5.57) und rendern als eigene Gruppe HINTER der „+N weitere"-Zeile,
+  // damit der Hinweis direkt an den offenen hängt. Der Kopf-Zähler zählt weiter
+  // den echten Stand. Ohne Deckel (Listen) bleibt alles eine Gruppe in
+  // Original-Reihenfolge.
+  const { displayItems, displayTrailingDone, cappedOpenCount } = useMemo(() => {
+    if (maxOpenItems == null || maxOpenItems < 0) {
+      return { displayItems: visibleItems, displayTrailingDone: [] as Task[], cappedOpenCount: 0 };
+    }
+    const open = visibleItems.filter((item) => effectiveStatus(item, myDeviceId) !== 'done');
+    const done = visibleItems.filter((item) => effectiveStatus(item, myDeviceId) === 'done');
+    return {
+      displayItems: open.slice(0, maxOpenItems),
+      displayTrailingDone: done,
+      cappedOpenCount: Math.max(0, open.length - maxOpenItems),
+    };
+  }, [visibleItems, maxOpenItems, myDeviceId]);
+
   const submitNewItem = () => {
     const trimmed = itemDraft.trim();
     if (trimmed && onAddItem) onAddItem(trimmed);
@@ -1823,6 +1877,34 @@ function ContainerBubble({
   const listMembers = kind === "list" ? list?.invitedMembers ?? [] : [];
   const listInvitedBy = kind === "list" ? list?.invitedBy : undefined;
   const showMiniInfo = (nested || expanded) && listMembers.length > 0;
+
+  // Gemeinsamer Renderer für Haupt-Gruppe und (im Deckel-Fall) die Erledigt-
+  // Gruppe hinter der „+N weitere"-Zeile — identische Props, eine Quelle.
+  const renderItemRow = (item: Task) => (
+    <ItemRow
+      key={item.id}
+      item={item}
+      allTasks={allTasks}
+      // Sub-Aufgaben sind nach Master-ID indiziert; ein Recurrence-
+      // Vorkommen hat die ID `master@datum`. Erst zum Master auflösen,
+      // sonst verfehlt der Lookup und die Subs rendern nicht (174c).
+      subs={
+        subsByParentId.get(
+          parseTaskOccurrenceId(item.id)?.masterId ?? item.id,
+        ) ?? []
+      }
+      timeBlockById={timeBlockById}
+      blockTypeCatalog={blockTypeCatalog}
+      myDeviceId={myDeviceId}
+      day={day}
+      todayIso={todayIso}
+      onToggle={onToggleItem}
+      onIncrement={onIncrementCounter}
+      onDecrement={onDecrementCounter}
+      onSnooze={onSnoozeItem}
+      onOpenItem={onOpenItem}
+    />
+  );
 
   const bodyContent = (
     <>
@@ -1842,31 +1924,15 @@ function ContainerBubble({
                   {emptyLabel ?? t("day.bubbleEmpty")}
                 </div>
               )}
-              {visibleItems.map((item) => (
-                <ItemRow
-                  key={item.id}
-                  item={item}
-                  allTasks={allTasks}
-                  // Sub-Aufgaben sind nach Master-ID indiziert; ein Recurrence-
-                  // Vorkommen hat die ID `master@datum`. Erst zum Master auflösen,
-                  // sonst verfehlt der Lookup und die Subs rendern nicht (174c).
-                  subs={
-                    subsByParentId.get(
-                      parseTaskOccurrenceId(item.id)?.masterId ?? item.id,
-                    ) ?? []
-                  }
-                  timeBlockById={timeBlockById}
-                  blockTypeCatalog={blockTypeCatalog}
-                  myDeviceId={myDeviceId}
-                  day={day}
-                  todayIso={todayIso}
-                  onToggle={onToggleItem}
-                  onIncrement={onIncrementCounter}
-                  onDecrement={onDecrementCounter}
-                  onSnooze={onSnoozeItem}
-                  onOpenItem={onOpenItem}
-                />
-              ))}
+              {displayItems.map(renderItemRow)}
+
+              {cappedOpenCount > 0 && (
+                <div className="text-xs text-fg-muted italic px-2 py-1.5">
+                  {t("day.bubbleMoreOpen", { count: cappedOpenCount })}
+                </div>
+              )}
+
+              {displayTrailingDone.map(renderItemRow)}
 
               {onAddItem && (
                 adding ? (

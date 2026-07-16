@@ -37,7 +37,14 @@ import type {
   TaskDependency,
   TimeBlock,
 } from "@/app/types";
-import { reminderMinuteOfDay } from "@/app/types";
+import {
+  reminderMinuteOfDay,
+  clampTaskPriority,
+  TASK_PRIORITY_MIN,
+  TASK_PRIORITY_MAX,
+  TASK_PRIORITY_DEFAULT,
+} from "@/app/types";
+import { effectiveTaskPriority } from "@/app/lib/tasks";
 import { buildRRule, parseRRule } from "@/app/lib/rrule";
 import Button from "./Button";
 
@@ -57,6 +64,10 @@ export interface TaskEditorPatch {
   allowMultiTap?: boolean;
   /** Zeitblock-Zuordnung (5.58) — TimeBlock-ID oder `undefined` = kein Block. */
   timeBlockId?: string;
+  /** Priorität 1–10 (803). Höher = wichtiger; 5 = neutral. */
+  priority?: number;
+  /** „mit Prio"-Schalter (803). Nur sinnvoll bei `recurrence`. */
+  priorityEscalation?: boolean;
 }
 
 export interface ContactPickerEntry {
@@ -241,6 +252,15 @@ export default function TaskEditorModal({
   const [allowMultiTap, setAllowMultiTap] = useState<boolean>(
     initial?.allowMultiTap ?? false,
   );
+  // Priorität 1–10 (803). Fehlendes Feld = neutraler Mittelwert 5.
+  const [priority, setPriority] = useState<number>(clampTaskPriority(initial?.priority));
+  // „mit Prio" (803): Opt-in — verpasste Fälligkeitstermine heben die Priorität.
+  const [priorityEscalation, setPriorityEscalation] = useState<boolean>(
+    initial?.priorityEscalation ?? false,
+  );
+  // Aktuell wirksame (eskalierte) Priorität der Bestandsaufgabe — nur als
+  // Transparenz-Hinweis, wenn sie über der Basis liegt.
+  const escalatedPriority = initial ? effectiveTaskPriority(initial) : clampTaskPriority(undefined);
   // Trigger-Picker-State (1155b).
   const [trigger, setTrigger] = useState<TriggerState>(() =>
     dependencyToTrigger(initial?.dependsOn),
@@ -336,6 +356,8 @@ export default function TaskEditorModal({
       dependsOn: triggerToDependency(trigger),
       allowMultiTap: recurrence ? allowMultiTap : undefined,
       timeBlockId: timeBlockId || undefined,
+      priority: clampTaskPriority(priority),
+      priorityEscalation: recurrence && priorityEscalation ? true : undefined,
     });
   };
 
@@ -385,6 +407,39 @@ export default function TaskEditorModal({
             disabled={readOnly}
             className="w-full px-4 py-3 rounded-xl bg-surface border border-line text-fg text-sm focus:outline-none focus:ring-2 focus:ring-accent [color-scheme:dark] disabled:opacity-50 disabled:cursor-not-allowed"
           />
+        </label>
+
+        {/* Priorität 1–10 (803) — höher = wichtiger, sortiert die Alltag-Anzeige. */}
+        <label className="block mt-4">
+          <span className="text-xs text-fg-muted font-bold mb-1 block">
+            {t("day.editorPriority")}
+          </span>
+          <select
+            value={priority}
+            onChange={(e) => setPriority(clampTaskPriority(parseInt(e.target.value, 10)))}
+            disabled={readOnly}
+            className="w-full px-4 py-3 rounded-xl bg-surface border border-line text-fg text-sm focus:outline-none focus:ring-2 focus:ring-accent disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            {Array.from(
+              { length: TASK_PRIORITY_MAX - TASK_PRIORITY_MIN + 1 },
+              (_, i) => TASK_PRIORITY_MIN + i,
+            ).map((p) => (
+              <option key={p} value={p}>
+                {p === TASK_PRIORITY_MIN
+                  ? t("day.editorPriorityLowest", { value: p })
+                  : p === TASK_PRIORITY_DEFAULT
+                    ? t("day.editorPriorityNormal", { value: p })
+                    : p === TASK_PRIORITY_MAX
+                      ? t("day.editorPriorityHighest", { value: p })
+                      : `${p}`}
+              </option>
+            ))}
+          </select>
+          {escalatedPriority > clampTaskPriority(initial?.priority) && (
+            <p className="text-xs text-warning mt-1">
+              {t("day.editorPriorityEscalatedHint", { value: escalatedPriority })}
+            </p>
+          )}
         </label>
 
         {/* Zeitblock-Zuordnung (5.58) — die Aufgabe weiß, in welchem Block sie
@@ -565,6 +620,26 @@ export default function TaskEditorModal({
             <p className="text-xs text-fg-muted mt-1">{t("day.editorRecurNeedsDueDate")}</p>
           )}
         </div>
+
+        {/* „mit Prio"-Schalter (803) — nur bei Recurrence: verpasste
+            Fälligkeitstermine heben die Priorität automatisch um je 1 (Deckel 10). */}
+        {isRecurring && (
+          <div className="mt-4">
+            <label className="flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-surface border border-line cursor-pointer">
+              <span className="text-sm text-fg-muted">
+                {t("day.editorPriorityEscalation")}
+              </span>
+              <input
+                type="checkbox"
+                checked={priorityEscalation}
+                onChange={(e) => setPriorityEscalation(e.target.checked)}
+                disabled={readOnly}
+                className="w-5 h-5 accent-accent"
+              />
+            </label>
+            <p className="text-xs text-fg-muted mt-1">{t("day.editorPriorityEscalationHint")}</p>
+          </div>
+        )}
 
         {/* Multi-Tap-Schalter (1155b) — nur bei Recurrence */}
         {isRecurring && (

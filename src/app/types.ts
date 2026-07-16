@@ -560,6 +560,35 @@ export interface Task {
    * einen Platzhalter bis zur nächsten manuellen Auswahl.
    */
   timeBlockId?: string;
+  /**
+   * Vom Nutzer gewählte Priorität 1–10 (höher = wichtiger). Fehlend = neutral
+   * ({@link TASK_PRIORITY_DEFAULT}); Bestand ohne Feld verhält sich unverändert.
+   * Bei geteilten Aufgaben ist die Priorität Teil des Inhalts und für alle
+   * Mitglieder gleich — sie reist im Task-Objekt (Geräte-Sync + `task_invite`).
+   */
+  priority?: number;
+  /**
+   * Opt-in-Schalter „mit Prio": bei wiederkehrenden Aufgaben steigt die
+   * angezeigte Priorität automatisch um 1 pro verpasstem Vorkommen (nicht
+   * erledigt bis zum Erreichen des NÄCHSTEN Fälligkeitstermins), Deckel 10.
+   * Die Steigerung wird lazy berechnet (`effectiveTaskPriority` in `tasks.ts`)
+   * — `priority` selbst bleibt die vom Nutzer gesetzte Basis und wird nicht
+   * mutiert; eine Erledigung setzt die Steigerung damit automatisch zurück.
+   * Ohne `recurrence`/`dueDate` wirkungslos.
+   */
+  priorityEscalation?: boolean;
+}
+
+/** Wertebereich der Aufgaben-Priorität (1 = niedrig, 10 = am wichtigsten). */
+export const TASK_PRIORITY_MIN = 1;
+export const TASK_PRIORITY_MAX = 10;
+/** Neutraler Mittelwert — gilt für Aufgaben ohne gesetztes `priority`-Feld. */
+export const TASK_PRIORITY_DEFAULT = 5;
+
+/** Klemmt eine (fehlende/kaputte) Priorität auf den gültigen Bereich 1–10. */
+export function clampTaskPriority(p: number | undefined): number {
+  if (typeof p !== 'number' || !Number.isFinite(p)) return TASK_PRIORITY_DEFAULT;
+  return Math.max(TASK_PRIORITY_MIN, Math.min(TASK_PRIORITY_MAX, Math.round(p)));
 }
 
 /**

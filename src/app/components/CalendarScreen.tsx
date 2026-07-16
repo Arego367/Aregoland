@@ -1893,6 +1893,8 @@ export default function CalendarScreen({
       dependsOn: patch.dependsOn === null ? undefined : patch.dependsOn,
       allowMultiTap: patch.recurrence ? patch.allowMultiTap : undefined,
       timeBlockId: patch.timeBlockId,
+      priority: patch.priority,
+      priorityEscalation: patch.recurrence ? patch.priorityEscalation : undefined,
     });
     if (invitedMembers && allMemberIds.length > 0) {
       const recipients = allMemberIds.filter((id) => id !== myDeviceId);

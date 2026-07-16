@@ -43,6 +43,7 @@ import type {
   TaskListInvitedMember,
   TaskStatus,
 } from "@/app/types";
+import { clampTaskPriority, TASK_PRIORITY_MAX } from "@/app/types";
 import { expandRecurrence } from "@/app/lib/rrule";
 import {
   broadcastTaskUpsert,
@@ -724,6 +725,54 @@ export function snoozeTask(id: string, until: string): Task | undefined {
   const occ = parseTaskOccurrenceId(id);
   if (occ) return snoozeTaskOccurrence(occ.masterId, occ.date, until);
   return updateTask(id, { status: "snoozed", snoozedUntil: until });
+}
+
+// ── Priorität (Aufgabe 803) ──────────────────────────────────────────────────
+
+/**
+ * Effektive Priorität einer Aufgabe für Sortierung/Anzeige.
+ *
+ * Basis ist die vom Nutzer gesetzte `priority` (1–10, fehlend = 5). Für
+ * wiederkehrende Aufgaben mit eingeschaltetem „mit Prio" (`priorityEscalation`)
+ * steigt sie um 1 pro VERPASSTEM Vorkommen: ein Vorkommen gilt als verpasst,
+ * sobald der NÄCHSTE Fälligkeitstermin erreicht ist und es bis dahin nicht
+ * erledigt wurde („Rasen mähen alle 2 Wochen, nicht gemäht → steigt"). Deckel
+ * bei 10. Gezählt wird nur die aktuelle Überfälligkeits-Strecke — Vorkommen bis
+ * einschließlich der letzten Erledigung sind abgegolten, eine Erledigung setzt
+ * die Steigerung also automatisch auf die Basis zurück.
+ *
+ * Lazy wie der Roll-Over (`getOpenTasksForToday`): reine Berechnung, keine
+ * Datenmutation, kein nächtlicher Job — dadurch auf jedem Gerät deterministisch
+ * derselbe Wert aus demselben Task-Stand (kein Sync-Konflikt). Ohne
+ * `recurrence`/`dueDate` oder ohne Schalter bleibt es bei der Basis („Dachboden
+ * räumen darf liegen bleiben").
+ *
+ * Bei Vorkommen-Objekten (`master@datum`) den MASTER übergeben —
+ * `buildOccurrence` entfernt `recurrence`/`completedDates`, das Vorkommen
+ * selbst liefert nur die Basis.
+ */
+export function effectiveTaskPriority(task: Task, today: string = todayIso()): number {
+  const base = clampTaskPriority(task.priority);
+  if (!task.priorityEscalation || !task.recurrence || !task.dueDate) return base;
+  if (base >= TASK_PRIORITY_MAX) return base;
+  // Alle bereits erreichten Fälligkeitstermine (Serienstart bis heute).
+  const reached = expandRecurrence(task.dueDate, task.recurrence, task.dueDate, today);
+  if (reached.length < 2) return base;
+  // Letztes erledigtes Vorkommen (Multi-Tap-Counter > 0 zählt als erledigt).
+  let lastDone: string | undefined;
+  for (const [date, count] of Object.entries(task.completedDates ?? {})) {
+    if (count > 0 && (!lastDone || date > lastDone)) lastDone = date;
+  }
+  let missed = 0;
+  // Paar-Logik: Vorkommen reached[i] wird geprüft, sobald sein Nachfolger
+  // reached[i+1] erreicht ist (alle reached liegen ≤ today). Snooze schützt
+  // nicht — „nicht erledigt" ist nicht erledigt.
+  for (let i = 0; i + 1 < reached.length; i++) {
+    const occDate = reached[i];
+    if (lastDone && occDate <= lastDone) continue;
+    if ((task.completedDates?.[occDate] ?? 0) === 0) missed++;
+  }
+  return Math.min(TASK_PRIORITY_MAX, base + missed);
 }
 
 // ── Trigger-Engine (1155a) ───────────────────────────────────────────────────
