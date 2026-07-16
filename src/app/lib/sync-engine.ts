@@ -540,6 +540,30 @@ export interface NestChangeEntry {
  * Horizont → Voll-Stand (alle Einträge aller Töpfe + alle Lösch-Notizen).
  * Nest-gedrückte Töpfe (`only-this`) bleiben draußen (setPotEmitFilter).
  */
+/**
+ * Frieren beim Öffnen: `readState()` ist je Topf teuer — der Chat-Spiegel etwa
+ * lädt ALLE Verläufe — und stand PRO geändertem Eintrag in den Delta-Schleifen
+ * (exportChangesSince/buildStateSince). Bei N Änderungen × großem Bestand
+ * blockierte das den JS-Thread sekundenlang, genau im Aufwach-Moment (die Peers
+ * fragen dann ihre Deltas an). Ein Index je Topf und Aufruf macht die Suche
+ * O(1); bei doppelter id gewinnt wie beim früheren `find()` der ERSTE Treffer.
+ */
+function makePotIndex(): (pot: string, spec: SyncPotSpec<any>, id: string) => unknown {
+  const cache = new Map<string, Map<string, unknown>>();
+  return (pot, spec, id) => {
+    let idx = cache.get(pot);
+    if (!idx) {
+      idx = new Map();
+      for (const item of spec.readState()) {
+        const itemId = spec.idOf(item);
+        if (!idx.has(itemId)) idx.set(itemId, item);
+      }
+      cache.set(pot, idx);
+    }
+    return idx.get(id);
+  };
+}
+
 export function exportChangesSince(since: number | null): {
   maxSeq: number;
   full: boolean;
@@ -564,6 +588,7 @@ export function exportChangesSince(since: number | null): {
     }
     return { maxSeq: h.seq, full: true, changes };
   }
+  const itemFor = makePotIndex();
   for (const [key, entry] of Object.entries(h.entries)) {
     if (entry.s <= since) continue;
     const sep = key.indexOf("\u0000");
@@ -572,7 +597,7 @@ export function exportChangesSince(since: number | null): {
     const id = key.slice(sep + 1);
     const spec = pots.get(pot);
     if (!spec || isPotSuppressed(pot)) continue;
-    const item = spec.readState().find((x) => spec.idOf(x) === id);
+    const item = itemFor(pot, spec, id);
     if (item !== undefined) {
       changes.push({ pot, id, op: "upsert", updatedAt: spec.updatedAtOf(item) || "", origin: entry.o, item });
     } else {
@@ -590,6 +615,7 @@ function buildStateSince(since: number | null): SyncStateEvent {
   const state: Record<string, unknown[]> = {};
   const removes: Record<string, { id: string; at: number }[]> = {};
   const touchedPots = new Set<string>();
+  const itemFor = makePotIndex();
   for (const [key, entry] of Object.entries(h.entries)) {
     if (entry.s <= since) continue;
     const sep = key.indexOf("\u0000");
@@ -600,7 +626,7 @@ function buildStateSince(since: number | null): SyncStateEvent {
     if (!spec) continue;
     if (isPotSuppressed(pot)) continue; // Nest `only-this`: Bestand bleibt lokal
     touchedPots.add(pot);
-    const item = spec.readState().find((x) => spec.idOf(x) === id);
+    const item = itemFor(pot, spec, id);
     if (item !== undefined) {
       (state[pot] ??= []).push(item);
     } else {
@@ -623,9 +649,22 @@ async function applyState(event: SyncStateEvent, fromDeviceId: string): Promise<
   const senderName = typeof event.origin === "string" ? event.origin : "";
   const perPotApplied = new Map<string, unknown[]>();
   const perPotRemoved = new Map<string, string[]>();
+  // Frieren beim Öffnen: eine lange Voll-/Delta-Antwort lief als EINE
+  // ununterbrochene await-Kette durch — der Chat-Spiegel parst+schreibt dabei
+  // je Nachricht den ganzen Raum-Verlauf, sekundenlang keine Eingabe-
+  // Verarbeitung, Android zeigt „schließen oder warten". Alle 25 Einträge
+  // einmal echt an die Event-Loop abgeben (Macro-Task), damit Eingaben und
+  // Paints dazwischenkommen. Interleaving mit Live-Ereignissen ist dadurch
+  // nicht neu — die `await`s der Upsert-Handler gaben den Thread schon her.
+  let processed = 0;
+  const maybeYield = async () => {
+    processed += 1;
+    if (processed % 25 === 0) await new Promise((r) => setTimeout(r, 0));
+  };
   for (const [pot, items] of Object.entries(event.pots ?? {})) {
     if (!Array.isArray(items)) continue;
     for (const item of items) {
+      await maybeYield();
       if (await applyIncomingUpsert(pot, item, fromDeviceId, senderName, false)) {
         (perPotApplied.get(pot) ?? perPotApplied.set(pot, []).get(pot)!).push(item);
       }
@@ -634,6 +673,7 @@ async function applyState(event: SyncStateEvent, fromDeviceId: string): Promise<
   for (const [pot, entries] of Object.entries(event.removes ?? {})) {
     if (!Array.isArray(entries)) continue;
     for (const e of entries) {
+      await maybeYield();
       if (e && typeof e.id === "string" && applyIncomingRemove(pot, e.id, clampFutureMs(Number(e.at) || Date.now()), senderName)) {
         (perPotRemoved.get(pot) ?? perPotRemoved.set(pot, []).get(pot)!).push(e.id);
       }
