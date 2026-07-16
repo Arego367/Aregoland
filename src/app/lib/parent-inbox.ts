@@ -33,8 +33,7 @@
  */
 
 import { markVerwalterApproved, isChildAccount, loadFskLevel } from "@/app/lib/child-lock";
-import { loadIdentity } from "@/app/auth/identity";
-import { sealForGuardians } from "@/app/lib/guardian-relay-crypto";
+import { enqueueGuardianRelay, flushGuardianRelayOutbox } from "@/app/lib/guardian-relay-outbox";
 
 const INBOX_KEY = "aregoland_parent_inbox";
 
@@ -61,24 +60,15 @@ function cap(value: unknown, max: number): string {
  * auszugeben — gegen den Server trägt es nicht (Begründung bei
  * `handleGuardianRelay` in `use-child-actions.ts`).
  *
- * Fail-closed und best-effort wie bisher: Ohne Verwalter-Schlüssel oder ohne offene
- * WS verfällt die Meldung — es geht NIE Klartext raus. Die Sache selbst steht
- * lokal beim Kind bereits bzw. der Fremde erreicht das Kind ohnehin nicht.
+ * Fail-closed: Es geht NIE Klartext raus. Und die Meldung verfällt auch nicht mehr
+ * (812d) — fehlt der Verwalter-Schlüssel, ist der Verwalter offline oder die WS zu,
+ * WARTET sie lokal in `guardian-relay-outbox.ts` und geht raus, sobald Schlüssel und
+ * Verbindung da sind. Das ist die eiserne Regel wörtlich: Der Sender hält die Sache
+ * lokal, sendet bei Gelegenheit, löscht sie dann aus seiner Outbox.
  */
-async function sendGuardianRelay(payload: Record<string, unknown>): Promise<void> {
-  try {
-    const identity = loadIdentity();
-    if (!identity?.deviceId) return;
-    const sealed = await sealForGuardians({ ...payload, child_id: identity.deviceId });
-    if (!sealed.length) return;
-    // WS erst NACH dem Verschließen holen — der Krypto-Schritt ist asynchron, die
-    // Verbindung kann sich zwischenzeitlich erneuert haben.
-    const ws: WebSocket | null = (window as unknown as { __aregolandWs?: WebSocket | null }).__aregolandWs ?? null;
-    if (!ws || ws.readyState !== WebSocket.OPEN) return;
-    ws.send(JSON.stringify({ type: "guardian_relay", sealed }));
-  } catch {
-    /* Verschließen/Versand fehlgeschlagen — Meldung verfällt; fail-closed bleibt gewahrt */
-  }
+function sendGuardianRelay(payload: Record<string, unknown>): void {
+  enqueueGuardianRelay(payload);
+  void flushGuardianRelayOutbox();
 }
 
 export interface PendingChildRequest {
@@ -176,9 +166,8 @@ export function rejectPendingChildRequest(id: string): PendingChildRequest | nul
 /**
  * 302 — Bridge (Kind-Seite): leitet eine fremde Kontaktanfrage an ein gelocktes
  * Kind über die bestehende, bereits authentifizierte Inbox-WebSocket an den
- * Server weiter, der sie an alle Verwalter-Geräte auffächert. Das Kind-Gerät
- * führt bewusst keine eigene Inbox — die Anfrage wird nach dem Weiterreichen
- * lokal verworfen (kein Sammeln von Fremd-Klartext im Kind-localStorage).
+ * Server weiter, der sie an alle Verwalter-Geräte auffächert. Das Kind-Gerät zeigt
+ * die Anfrage nicht an (keine sichtbare Inbox beim Kind).
  *
  * Touch-frei: Die WS-Sitzung ist beim auth-Handshake bereits als Eigentümer
  * ausgewiesen, der Server liest `child_id` aus der Sitzung — keine zusätzliche
@@ -186,12 +175,17 @@ export function rejectPendingChildRequest(id: string): PendingChildRequest | nul
  *
  * 812: Name des Fremden und Nachrichten-Vorschau sind für die Verwalter-Geräte
  * verschlossen (siehe {@link sendGuardianRelay}) — der Server reicht nur einen
- * Umschlag durch. Fällt-und-vergisst: Das Verschließen ist asynchron, die
- * Auslöse-Stelle wartet bewusst nicht darauf.
+ * Umschlag durch.
  *
- * Best-effort: Ist die WS gerade nicht offen, verfällt die Anfrage — fail-closed
- * bleibt gewahrt (der Fremde erreicht das Kind ohnehin nicht), und ein
- * hartnäckiger Absender löst die Weiterleitung beim nächsten Versuch erneut aus.
+ * 812d: Konnte die Meldung nicht sofort raus (kein Verwalter-Schlüssel, Verwalter
+ * offline, WS zu), verfällt sie NICHT mehr, sondern wartet lokal in
+ * `guardian-relay-outbox.ts`, bis sie zustellbar ist (eiserne Regel wörtlich). Das
+ * heißt: der Fremd-Klartext (Name, Vorschau) liegt jetzt in dieser Warteschlange,
+ * bis die Zustellung klappt — anders als der frühere „sofort weiterreichen und
+ * verwerfen"-Weg. Ob dieser lokale Fremd-Klartext akzeptabel ist und ob die
+ * Warteschlange eine Mengen-Grenze braucht (Fremd-Flut), ist eine offene Frage an
+ * den CEO (812d) — der Dedupe-Schlüssel begrenzt pro Fremdem, nicht die Zahl der
+ * Fremden.
  */
 export function forwardStrangerRequestToGuardians(req: {
   fromDeviceId: string;

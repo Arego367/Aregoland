@@ -101,7 +101,7 @@ function unpadPlaintext(buf: ArrayBuffer): string | null {
   return new TextDecoder().decode(bytes.subarray(4, 4 + len));
 }
 
-interface Recipient {
+export interface Recipient {
   deviceId: string;
   jwk: JsonWebKey;
 }
@@ -111,7 +111,7 @@ interface Recipient {
  * Verwalter-Gerät selbst plus seine Zweitgeräte aus der geteilten Geräte-Liste.
  * Doppelte (zwei Verwalter-Slots desselben Menschen) fallen über die Map weg.
  */
-function guardianRecipients(): Recipient[] {
+export function guardianRecipients(): Recipient[] {
   const found = new Map<string, JsonWebKey>();
   const contacts = loadContacts();
   for (const guardianId of getVerwalter()) {
@@ -133,7 +133,19 @@ function guardianRecipients(): Recipient[] {
  * lokal vorliegt (dann geht nichts raus; niemals Klartext als Rückfall).
  */
 export async function sealForGuardians(payload: unknown): Promise<string[]> {
-  const recipients = guardianRecipients();
+  return sealForRecipients(guardianRecipients(), payload);
+}
+
+/**
+ * Wie {@link sealForGuardians}, aber für eine VORGEGEBENE Empfänger-Menge. Die
+ * Outbox (`guardian-relay-outbox.ts`) nutzt das, um gezielt nur die Geräte zu
+ * bedienen, die gerade erreichbar und noch nicht bedient sind — statt bei jedem
+ * Anlass alles erneut zu verschließen.
+ */
+export async function sealForRecipients(
+  recipients: Recipient[],
+  payload: unknown,
+): Promise<string[]> {
   if (!recipients.length) return [];
   const padded = padPlaintext(JSON.stringify(payload));
   const sealed: string[] = [];

@@ -39,6 +39,7 @@ import {
   handleIncomingDeviceRoster,
   isRosterPeer,
 } from "@/app/lib/device-roster-share";
+import { flushGuardianRelayOutbox } from "@/app/lib/guardian-relay-outbox";
 import {
   addInvitation,
   removeInvitation,
@@ -1973,7 +1974,14 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (!me) return;
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
       if (!peerId || !isRosterPeer(peerId)) return;
-      void handleIncomingDeviceRoster(peerId, roster);
+      void (async () => {
+        const saved = await handleIncomingDeviceRoster(peerId, roster);
+        // 812d: Kind-Seite — die Liste eines Verwalters ist neu/aktualisiert, also
+        // kennen wir jetzt womöglich Zweitgeräte, für die eine Bridge-Meldung
+        // wartet. Der Beleg „erreichbar" kommt weiter aus der Anwesenheit; hier
+        // erst einmal die Empfänger-Menge neu bewerten.
+        if (saved && getVerwalter().includes(peerId)) void flushGuardianRelayOutbox();
+      })();
     });
 
     manager.onProfileShare((_roomId, share) => {

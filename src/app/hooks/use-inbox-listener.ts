@@ -37,6 +37,8 @@ import { isSpaceFolderProviderSecretMessage, applyIncomingSpaceFolderProviderSec
 import { isRoomRightsMessage, applyIncomingRoomRights, type RoomRightsMessage } from "@/app/lib/space-room-rights-sync";
 import { isSpaceCloudRelayMessage, applyIncomingSpaceCloudRelay, type SpaceCloudRelayMessage } from "@/app/lib/space-cloud-relay";
 import { isCrossOwnerDeliveryMessage, applyIncomingCrossOwnerDelivery, flushCrossOwnerOutbox, type CrossOwnerDeliveryMessage } from "@/app/lib/cross-owner-delivery";
+import { noteGuardianPresence } from "@/app/lib/guardian-relay-outbox";
+import { getContactDevices } from "@/app/lib/contact-device-rosters";
 import { loadTemplatesForSpace, replaceTemplates as replaceTaskTemplates } from "@/app/lib/room-task-templates";
 import { getEntriesBySpace as getTimetableEntriesBySpace, replaceTimetableForSpace } from "@/app/lib/timetable";
 import { getHolidaysBySpace, getConfigsBySpace, replaceHolidaysForSpace, replaceConfigsForSpace } from "@/app/lib/school-schedule";
@@ -202,11 +204,17 @@ export function useInboxListener(args: InboxListenerArgs) {
         // entfallenen Server-Schlüssel (Anker) ersetzt: der Verwalter lernt den
         // Kind-Schlüssel (Eltern→Kind-Verschlüsselung), das Kind den Verwalter-
         // Schlüssel — sobald beide online sind.
+        // 812d: zusätzlich die ZWEITGERÄTE der eigenen Verwalter beobachten (aus
+        // deren geteilter, geprüfter Geräte-Liste). Ohne sie erfährt das Kind nie,
+        // wann der PC des Verwalters erreichbar ist — und eine für den PC wartende
+        // Bridge-Meldung ginge nie raus. Kein neues Server-Wissen: dass diese Geräte
+        // zum Verwalter gehören, weiß der Server ohnehin (er fächert selbst an sie auf).
         watchIds: [...new Set([
           ...contacts.map((c) => c.deviceId),
           ...contactOutboxTargets(),
           ...loadLinkedChildren().map((c) => c.childId),
           ...getVerwalter(),
+          ...getVerwalter().flatMap((g) => getContactDevices(g).map((d) => d.deviceId)),
         ])],
         hideOnlineStatus: hideOnline,
         ...(authProof ?? {}),
@@ -490,6 +498,11 @@ export function useInboxListener(args: InboxListenerArgs) {
               for (const id of onlineIds) {
                 if (outboxTargets.has(id)) onContactTargetOnline(identity, id);
               }
+              // 812d: Kind-Seite — voller Anwesenheits-Stand an die Bridge-
+              // Warteschlange. Der Server puffert nichts (372), darum zählt der
+              // Online-Beleg: eine wartende Meldung gilt für ein Verwalter-Gerät
+              // erst dann als raus, wenn sie gesendet wurde, WÄHREND es online war.
+              noteGuardianPresence([...onlineIds]);
               // 417d: Nach dem Lernen einen zweiten Familien-Kontakt-Lauf — ein
               // Verwalter, dessen Schlüssel erst in diesem auth_ok kam, erscheint
               // jetzt sofort statt erst beim nächsten Reconnect.
@@ -713,6 +726,10 @@ export function useInboxListener(args: InboxListenerArgs) {
                 const onlineNow = new Set<string>(presenceKeys ? Object.keys(presenceKeys) : []);
                 for (const [id, online] of Object.entries(msg.statuses)) if (online === true) onlineNow.add(id);
                 for (const id of onlineNow) void flushCrossOwnerOutbox(id);
+                // 812d: gleiches Muster für die Kind→Verwalter-Bridge — voller
+                // Stand, damit ein inzwischen offline gegangenes Verwalter-Gerät
+                // nicht weiter als erreichbar gilt.
+                noteGuardianPresence([...onlineNow]);
               }
               if (outboxTargets.size > 0) {
                 // 467b: Unter 469 ist der sichtbare Status IMMER null (alle
