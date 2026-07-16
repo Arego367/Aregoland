@@ -442,6 +442,28 @@ fn app_storage_list(app: tauri::AppHandle, prefix: String) -> Result<Vec<String>
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+// ── Aufgabe 799ab: OTA-Kommandos für die Auto-Update-Mechanik ────────────────
+//
+// Das Frontend (version-sync.ts) entscheidet über den Swap-Neustart anhand
+// dessen, was der NÄCHSTE Start servieren würde — nie blind: ein Reload ohne
+// bereitliegendes anderes Bundle serviert denselben Stand und verbrennt nur
+// das Reload-Budget (Frieren-Fix 799c).
+
+/// Version, die der nächste Start serviert (Aktive-Version-Zeiger, sonst der
+/// Commit des eingebetteten Bundles).
+#[tauri::command]
+fn ota_staged_version(app: tauri::AppHandle) -> Option<String> {
+    ota_downloader::staged_version(&app)
+}
+
+/// Downloader-Lauf anstoßen (Manifest → Download → Signatur-Prüfung → Stage)
+/// und die danach gestagte Version zurückgeben. Läuft schon eine Prüfung,
+/// kommt der aktuelle Stand zurück (kein Doppel-Download).
+#[tauri::command]
+async fn ota_check_now(app: tauri::AppHandle) -> Option<String> {
+    ota_downloader::check_and_stage(&app).await
+}
+
 pub fn run() {
     #[allow(unused_mut)]
     let mut builder = tauri::Builder::default()
@@ -494,7 +516,7 @@ pub fn run() {
             // pinnt die laufende Sitzung).
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
-                ota_downloader::run_check(handle).await;
+                let _ = ota_downloader::check_and_stage(&handle).await;
             });
             Ok(())
         })
@@ -505,6 +527,8 @@ pub fn run() {
             desktop_read_file,
             desktop_delete_file,
             native_http_request,
+            ota_staged_version,
+            ota_check_now,
             app_storage_write,
             app_storage_read,
             app_storage_stat,

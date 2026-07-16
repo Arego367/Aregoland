@@ -29,6 +29,13 @@ import { useEffect, useState, useCallback } from "react";
 import { getShellInfo } from "@/app/lib/native/bridge";
 import { applyKnownCommits } from "./bundle-integrity";
 import { reloadWithTransition } from "./boot-splash";
+import { isEmbeddedShell } from "./server-base";
+import { otaCheckNow, otaStagedVersion } from "./native/ota";
+import {
+  decideOtaSwap,
+  nextReloadBudget,
+  type ReloadBudgetState,
+} from "./ota-swap";
 
 declare const __BUILD_COMMIT__: string;
 
@@ -148,35 +155,34 @@ function clearAllDriftKeys(keepPair?: { localCommit: string; serverCommit: strin
 // bewusst NICHT gegen das Budget), und ein echter neuer Deploy ändert das
 // Commit-Paar → frisches Budget.
 const RELOAD_ATTEMPT_PREFIX = "version-reload-attempt:";
-const RELOAD_ATTEMPT_MAX = 2;
-const RELOAD_ATTEMPT_WINDOW_MS = 6 * 60 * 60 * 1000;
 
 function reloadAttemptKey(localCommit: string, serverCommit: string): string {
   return `${RELOAD_ATTEMPT_PREFIX}${localCommit}:${serverCommit}`;
 }
 
-/** Einen stillen Reload-Versuch verbuchen; `false` = Budget aufgebraucht. */
+/**
+ * Einen stillen Reload-Versuch verbuchen; `false` = Budget aufgebraucht.
+ * Die Rechnung selbst (Fenster, Höchstzahl) ist rein und unit-getestet
+ * (`nextReloadBudget` in ota-swap.ts); hier nur die localStorage-Anbindung.
+ */
 function tryConsumeReloadBudget(localCommit: string, serverCommit: string): boolean {
   const key = reloadAttemptKey(localCommit, serverCommit);
-  const now = Date.now();
-  let count = 0;
-  let last = 0;
+  let prev: ReloadBudgetState | null = null;
   try {
     const raw = localStorage.getItem(key);
     if (raw) {
       const parsed = JSON.parse(raw) as { count?: number; last?: number };
       if (typeof parsed.count === "number" && typeof parsed.last === "number") {
-        count = parsed.count;
-        last = parsed.last;
+        prev = { count: parsed.count, last: parsed.last };
       }
     }
   } catch {
     // Kaputter Eintrag → wie leer behandeln.
   }
-  if (now - last > RELOAD_ATTEMPT_WINDOW_MS) count = 0;
-  if (count >= RELOAD_ATTEMPT_MAX) return false;
+  const { allowed, next } = nextReloadBudget(prev, Date.now());
+  if (!allowed) return false;
   try {
-    localStorage.setItem(key, JSON.stringify({ count: count + 1, last: now }));
+    localStorage.setItem(key, JSON.stringify(next));
   } catch {
     // Speicher voll — lieber laden als klemmen; das Budget greift dann eben nicht.
   }
@@ -332,7 +338,13 @@ export async function fetchVersionInfo(): Promise<VersionInfo> {
  */
 export async function applyVersionUpdate(): Promise<void> {
   try {
-    if ("serviceWorker" in navigator) {
+    if (isEmbeddedShell()) {
+      // Eingebettet (Weg A): keinen Service-Worker — die neue Version besorgt
+      // der Rust-Downloader (signiertes Bundle). Erst stagen lassen, sonst
+      // serviert der Reload denselben Stand. Fehler egal: der Reload folgt
+      // trotzdem (manueller Weg, zählt bewusst nicht gegen das Budget).
+      await otaCheckNow();
+    } else if ("serviceWorker" in navigator) {
       const reg = await navigator.serviceWorker.getRegistration();
       if (reg) {
         try { await reg.update(); } catch { /* offline o.ä. — Reload macht den Rest */ }
@@ -454,12 +466,38 @@ export function startSilentAutoUpdate(): void {
   if (typeof document === "undefined") return;
 
   let pendingReload = false;
+  const embedded = isEmbeddedShell();
+  let otaCheckInFlight = false;
+
+  // Eingebettet (Weg A): kein Service-Worker — die neue Version besorgt der
+  // Rust-Downloader der Hülle (signiertes Bundle, ota_downloader.rs).
+  // `pendingReload` wird erst gesetzt, wenn wirklich ein ANDERES Bundle
+  // bereitliegt: ein Reload vorher servierte denselben Stand und verbrennte
+  // nur das Budget (Frieren-Fix). Der Downloader selbst drosselt (kein
+  // Doppel-Lauf; ein signatur-gescheitertes Bundle wird nicht erneut geladen),
+  // sodass der 5-Min-Poll hier höchstens einen kleinen Manifest-Abruf kostet.
+  const ensureOtaStaged = async (localCommit: string): Promise<void> => {
+    if (otaCheckInFlight) return;
+    otaCheckInFlight = true;
+    try {
+      const staged = await otaCheckNow();
+      if (staged && staged !== localCommit) pendingReload = true;
+    } finally {
+      otaCheckInFlight = false;
+    }
+  };
 
   // Am gemeinsamen Versions-Store hängen — kein eigener Poll mehr. Bei Web-
-  // Bundle-Drift (info.state) den Service-Worker vorwärmen und Reload merken.
-  // Der Native-State läuft über den Play Store und ist per Reload nicht lösbar.
+  // Bundle-Drift (info.state): im Web den Service-Worker vorwärmen und Reload
+  // merken; eingebettet den Downloader anstoßen (der Merker kommt erst mit dem
+  // gestagten Bundle). Der Native-State läuft über den Play Store und ist per
+  // Reload nicht lösbar.
   const onInfo = (info: VersionInfo) => {
     if (pendingReload || info.state === "ok") return;
+    if (embedded) {
+      void ensureOtaStaged(info.localCommit);
+      return;
+    }
     pendingReload = true;
     void warmServiceWorker();
   };
@@ -481,6 +519,24 @@ export function startSilentAutoUpdate(): void {
       if (info.state === "ok" || !info.serverCommit) {
         pendingReload = false;
         return;
+      }
+      if (embedded) {
+        // Frisch gegengeprüft (Zeiger der Hülle): liegt doch kein anderes
+        // Bundle bereit, nicht laden — der Reload servierte denselben Stand.
+        // Downloader ggf. erneut anstoßen; der Merker re-armiert sich, sobald
+        // er liefert.
+        const staged = await otaStagedVersion();
+        const action = decideOtaSwap({
+          driftState: info.state,
+          serverCommit: info.serverCommit,
+          localCommit: info.localCommit,
+          stagedVersion: staged,
+        });
+        if (action !== "reload") {
+          pendingReload = false;
+          if (action === "check") void ensureOtaStaged(info.localCommit);
+          return;
+        }
       }
       // Frieren beim Öffnen: höchstens wenige stille Versuche je Commit-Paar —
       // sonst lädt eine Seite, die immer wieder den alten Stand serviert

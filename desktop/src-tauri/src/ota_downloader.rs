@@ -35,6 +35,8 @@
 // kein Update). Die Inhalts-Echtheit garantiert allein die Bundle-Signatur.
 
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
 
 use base64::Engine;
 use tauri::Manager;
@@ -61,12 +63,43 @@ struct Manifest {
     shell_bundle_signature: Option<String>,
 }
 
-/// Einstieg: prüft im Hintergrund auf ein neues signiertes Content-Bundle und
-/// aktiviert es bei Erfolg. Best-effort — jeder Fehler wird geloggt und
-/// verschluckt (nie Panik, nie Blockade des Starts).
-pub async fn run_check(app: tauri::AppHandle) {
-    if let Err(err) = try_update(&app).await {
+/// Läuft gerade eine Prüfung? Verhindert parallele Downloads, wenn der
+/// Start-Lauf und ein `ota_check_now`-Aufruf (799ab) zusammenfallen.
+static CHECK_RUNNING: AtomicBool = AtomicBool::new(false);
+
+/// Commit, dessen Bundle die Signatur-Prüfung NICHT bestanden hat — wird nicht
+/// erneut heruntergeladen (sonst zöge ein kompromittierter/kaputter Stand bei
+/// jedem Anstoß erneut Megabytes). Ein neuer Deploy ändert den Commit →
+/// frischer Versuch.
+static VERIFY_FAILED: Mutex<Option<String>> = Mutex::new(None);
+
+/// Einstieg (Start-Lauf UND `ota_check_now`-Command, 799ab): prüft auf ein
+/// neues signiertes Content-Bundle, aktiviert es bei Erfolg und gibt die danach
+/// gestagte Version zurück. Best-effort — Fehler werden geloggt und verschluckt
+/// (nie Panik, nie Blockade des Starts); läuft schon eine Prüfung, wird nicht
+/// doppelt geladen, sondern der aktuelle Stand gemeldet.
+pub async fn check_and_stage(app: &tauri::AppHandle) -> Option<String> {
+    if CHECK_RUNNING.swap(true, Ordering::SeqCst) {
+        return staged_version(app);
+    }
+    if let Err(err) = try_update(app).await {
         eprintln!("[ota] update check skipped: {err}");
+    }
+    CHECK_RUNNING.store(false, Ordering::SeqCst);
+    staged_version(app)
+}
+
+/// Die Version, die der NÄCHSTE Start serviert: der Aktive-Version-Zeiger,
+/// sonst der Commit des eingebetteten Bundles. Fürs Frontend (799ab,
+/// version-sync.ts): weicht sie vom laufenden `__BUILD_COMMIT__` ab, wechselt
+/// ein Swap-Neustart wirklich das Bundle — sonst wäre er wirkungslos.
+pub fn staged_version(app: &tauri::AppHandle) -> Option<String> {
+    let base = app.path().app_local_data_dir().ok()?.join(OTA_DIR);
+    let v = active_version(&base);
+    if v.is_empty() {
+        None
+    } else {
+        Some(v)
     }
 }
 
@@ -93,10 +126,25 @@ async fn try_update(app: &tauri::AppHandle) -> Result<(), String> {
     if !is_safe_version(&commit) {
         return Err(format!("unsafe version id: {commit:?}"));
     }
+    // Ein Bundle, dessen Signatur schon durchgefallen ist, nicht bei jedem
+    // Anstoß erneut laden — erst ein neuer Deploy (anderer Commit) bekommt
+    // wieder einen Versuch.
+    if let Ok(failed) = VERIFY_FAILED.lock() {
+        if failed.as_deref() == Some(commit.as_str()) {
+            return Ok(());
+        }
+    }
 
     let bundle = fetch_bundle(&url).await?;
-    verify_bundle(&bundle, &sig_b64, CONTENT_PUBKEY_B64)
-        .map_err(|e| format!("signature check FAILED — bundle rejected: {e}"))?;
+    if let Err(e) = verify_bundle(&bundle, &sig_b64, CONTENT_PUBKEY_B64) {
+        if let Ok(mut failed) = VERIFY_FAILED.lock() {
+            *failed = Some(commit.clone());
+        }
+        return Err(format!("signature check FAILED — bundle rejected: {e}"));
+    }
+    if let Ok(mut failed) = VERIFY_FAILED.lock() {
+        *failed = None;
+    }
 
     activate(&base, &commit, &bundle)?;
     prune(&base, &commit, &current);
