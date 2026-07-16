@@ -86,7 +86,8 @@ import {
   isUnsignedMessage,
   encryptSpaceChatMessage,
   encryptSpaceChatMessageWithKey,
-  stripLocalFields,
+  acceptIncomingWire,
+  fitsStoredBudget,
   decryptSpaceChatMessage,
   encryptSpaceChatMessageMls,
   decryptSpaceChatMessageMls,
@@ -3225,15 +3226,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // Sender-Key des Absenders eingetroffen ist — der SeenSet-Eintrag aus dem
     // Erst-Empfang darf den Anlauf dann nicht abwuergen.
     const processIncomingMsg = async (incoming: SpaceChatMessage, opts?: { retry?: boolean }) => {
-      if (!opts?.retry && seenSet.has(incoming.id)) return;
-      // 823: rein lokale Felder raus, bevor die Nachricht irgendwo landet —
-      // hier ist der einzige Trichter, durch den alle vier Empfangswege gehen
-      // (direkt, Gossip, Backfill, Warte-Puffer-Retry). Eine `mediaId` von
-      // draußen ist die lokale Id des Absenders (zeigt hier auf nichts) oder
-      // untergeschoben; sie ist von Signatur und Ciphertext ungedeckt, jeder
-      // Peer kann sie also anhängen. Begründung im Detail bei
-      // `stripLocalFields` (space-chats.ts).
-      const msg = stripLocalFields(incoming);
+      // Eingangstür zuerst — vor dem SeenSet, denn der greift schon auf `.id`
+      // zu: der Backfill reicht durch, was im `messages`-Array steht, und das
+      // muss nicht einmal ein Objekt sein. Hier ist der einzige Trichter, durch
+      // den alle vier Empfangswege gehen (direkt, Gossip, Backfill, Warte-
+      // Puffer-Retry) und hinter dem Warte-Puffer und Verlauf liegen.
+      // Begründung im Detail bei `acceptIncomingWire` (space-chats.ts).
+      const msg = acceptIncomingWire(incoming);
+      if (!msg) {
+        console.warn("[space-chat] dropping message — oversized or malformed", { channelId: channel.id });
+        return;
+      }
+      if (!opts?.retry && seenSet.has(msg.id)) return;
       // 1175c: Falls die Nachricht E2E-verschluesselt ist, zuerst mit dem
       // empfangenen Sender-Key des Absenders entschluesseln. Sub a (ECDSA)
       // verifiziert hinterher gegen den Klartext-`contentHash`.
@@ -3279,6 +3283,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           return;
         }
         workMsg = decoded;
+      }
+      // Zweite Größen-Prüfung, jetzt am Klartext: die an der Eingangstür konnte
+      // nur die Hülle messen — was im Ciphertext steckt, sieht sie nicht. Ein
+      // 5-MB-`text` braucht zwar den Sender-Key des Autors (also ein echtes
+      // Mitglied mit Schreibrecht, keinen beliebigen Weiterleiter), landet aber
+      // genauso im Verlauf: `externalizeMedia` lagert nur `fileData` aus.
+      if (!fitsStoredBudget(workMsg)) {
+        console.warn("[space-chat] dropping oversized message content", {
+          msgId: workMsg.id, channelId: workMsg.channelId, authorId: workMsg.authorId,
+        });
+        seenSet.add(workMsg.id);
+        return;
       }
       // 1175a: Signatur prüfen — ungültige Nachrichten werden verworfen, nur
       // Bestands- und WebAuthn-Nachrichten ohne `sig` kommen als `unsigned`
@@ -3417,11 +3433,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
         // ── Direkte Nachricht ──
         if (data.type === "space-chat-msg" && data.msg) {
-          // 823: schon hier strippen, nicht erst in processIncomingMsg — sonst
-          // flutet der Gossip-Zweig unten die ROHE Nachricht weiter und wir
-          // verstärken einen Korrelator, den wir gerade selbst als
-          // nicht vertrauenswürdig verworfen haben.
-          const msg = stripLocalFields(data.msg as SpaceChatMessage);
+          // Schon hier durch die Eingangstür, nicht erst in processIncomingMsg —
+          // sonst flutet der Gossip-Zweig unten die ROHE Nachricht weiter und
+          // verstärkt Müll, den wir gerade selbst verworfen haben. Der Forward
+          // wartet nicht auf processIncomingMsg (kein await), er würde also auch
+          // fluten, was dort gleich durchfällt.
+          const msg = acceptIncomingWire(data.msg);
+          if (!msg) return;
           processIncomingMsg(msg);
           // Gossip: an andere Peers weiterleiten
           if (ws.readyState === WebSocket.OPEN && identity) {
@@ -3432,7 +3450,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
         // ── Gossip-Nachricht ──
         if (data.type === "space-chat-gossip" && data.msg) {
-          const msg = stripLocalFields(data.msg as SpaceChatMessage);
+          const msg = acceptIncomingWire(data.msg);
+          if (!msg) return;
           if (seenSet.has(msg.id)) return; // Bereits gesehen
           processIncomingMsg(msg);
           // Weiterleiten wenn hopCount < MAX

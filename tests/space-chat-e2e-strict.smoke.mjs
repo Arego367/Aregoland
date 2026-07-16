@@ -19,9 +19,17 @@
 //      dedupliziert per id und räumt sauber auf.
 //   8) Eigen-Key-Fallback: eigene Backfill-Nachricht über den eigenen Key.
 //   9) Fremder Autor ohne passenden Key bleibt `missing_key`, nicht `failed`.
-//  10) stripLocalFields verwirft eine mediaId von draußen (ungedeckt von
-//      Signatur und Ciphertext, also frei fälschbar) und lässt die Bytes in
-//      Ruhe — der Empfänger vergibt über externalizeMedia seine eigene Id.
+//  10) acceptIncomingWire nimmt beim EMPFANG nur die Wire-Felder an — jedes
+//      Fremdfeld fällt weg, geprüft per Allowlist über `Object.keys` wie auf
+//      der Sende-Seite. Ohne sie überlebt jedes beliebige Feld bis in den
+//      localStorage.
+//  11) acceptIncomingWire verwirft Übergrößen, die durch die Allowlist glatt
+//      durchlaufen (5-MB-`authorName`/`text`/`sig`), lässt aber jede legitime
+//      Datei-Nachricht durch — deren Bytes reisen im versiegelten Block und
+//      landen nie im Verlauf.
+//  12) fitsStoredBudget fängt dieselbe Bombe nach dem Entschlüsseln ab
+//      (5-MB-`text` im Ciphertext — braucht den Autor-Key, landet aber genauso
+//      im Verlauf).
 //
 // Läuft als:  npx tsx tests/space-chat-e2e-strict.smoke.mjs
 
@@ -45,6 +53,8 @@ globalThis.window = {
 
 const { saveOwnSenderKey, saveReceivedSenderKey } = await import('../src/app/lib/sender-keys.ts');
 const {
+  saveSpaceChatMessage,
+  loadSpaceChatMessages,
   encryptSpaceChatMessage,
   encryptSpaceChatMessageWithKey,
   decryptSpaceChatMessage,
@@ -52,7 +62,8 @@ const {
   addPendingDecrypt,
   loadPendingDecrypt,
   removePendingDecrypt,
-  stripLocalFields,
+  acceptIncomingWire,
+  fitsStoredBudget,
 } = await import('../src/app/lib/space-chats.ts');
 const { generateSenderKeyBase64 } = await import('../src/app/auth/crypto.ts');
 
@@ -174,22 +185,94 @@ const foreignWire = await encryptSpaceChatMessageWithKey({ ...msg, id: 'm-foreig
 const foreign = await decryptSpaceChatMessage(foreignWire);
 ok(foreign.result === 'missing_key', 'fremde Nachricht ohne passenden Key bleibt missing_key trotz Eigen-Key-Versuch');
 
-// 10) Empfangs-Seite: eine mediaId von draußen wird verworfen
-// Der Sender-Fix allein genügt nicht: das Feld ist weder von der Signatur
-// (`canonicalContent`) noch vom Ciphertext (`extractPayload`) gedeckt — ein
-// Peer kann es also an eine fremde, gültig signierte Nachricht hängen und
-// weiterfluten. Käme es neben `fileData` durch, stiege `externalizeMedia` aus
-// (`if (!msg.fileData || msg.mediaId) return msg;`): die Bytes blieben als
-// Base64 im localStorage liegen (Quota-Bombe, geschluckt vom stillen catch in
-// saveSpaceChatMessage) und die Anzeige zeigte das untergeschobene Medium.
-const injected = stripLocalFields({ ...wire, mediaId: 'cm-untergeschoben' });
-ok(injected.mediaId === undefined, 'untergeschobene mediaId wird beim Empfang verworfen');
-ok(injected.id === wire.id && injected.channelId === CHANNEL && !!injected.enc, 'stripLocalFields lässt Transport-Felder und Ciphertext unberührt');
-// Die Bytes bleiben liegen — nur so bekommt externalizeMedia seinen Normalfall
-// zurück und vergibt beim Auslagern eine frische, HIER gültige Id. Nähme der
-// Strip die Bytes mit, zeigte die Blase ins Leere.
-const withBytes = stripLocalFields({ ...msg, mediaId: 'cm-fremd' });
-ok(withBytes.mediaId === undefined && withBytes.fileData === msg.fileData, 'stripLocalFields nimmt nur die Id, nie die Bytes');
+// 10) Empfangs-Seite: die Allowlist auf der Wire-Hülle
+// Der Sender-Fix allein genügt nicht. Die Wire-Hülle ist NICHT signatur-gedeckt:
+// `canonicalContent` deckt nur die bekannten Inhalts-Felder, ein unbekanntes
+// Feld ändert den contentHash also nicht — und die Schreibrecht-Prüfung greift
+// auf den ORIGINAL-`authorId`, nicht auf den Weiterleiter. Ein Nur-Lese-Gast
+// kann damit an eine FREMDE, gültig signierte Nachricht ein beliebiges Feld
+// hängen und sie per Gossip weiterfluten; ohne Allowlist überlebt es bis in
+// `saveSpaceChatMessage` und damit in den localStorage.
+const hostile = {
+  ...wire,
+  junk: 'x'.repeat(1024),                  // frei erfundenes Feld
+  mediaId: 'cm-untergeschoben',            // lokaler Medien-Verweis von draußen
+  fileData: 'data:image/png;base64,BBBB',  // Klartext-Bytes am Ciphertext vorbei
+};
+const accepted = acceptIncomingWire(hostile);
+ok(accepted !== null, 'eine normale Nachricht mit Fremdfeldern wird angenommen — nur die Felder fallen weg');
+ok(accepted.junk === undefined, 'frei erfundenes Fremdfeld wird beim Empfang verworfen');
+ok(accepted.mediaId === undefined, 'untergeschobene mediaId wird beim Empfang verworfen (externalizeMedia stiege sonst aus und die Bytes blieben im localStorage)');
+ok(accepted.fileData === undefined, 'Klartext-Bytes am Ciphertext vorbei werden beim Empfang verworfen');
+ok(accepted.id === wire.id && accepted.channelId === CHANNEL && accepted.authorId === AUTHOR && !!accepted.enc, 'Transport-Felder und Ciphertext bleiben unberührt');
+
+// Allowlist über Object.keys — dieselbe unabhängige Liste wie auf der
+// Sende-Seite. Die Einzel-Checks daneben nennen jedes Feld beim Namen und sind
+// blind für das NÄCHSTE, an das niemand denkt.
+const unexpectedIn = Object.keys(accepted).filter((k) => !WIRE_ALLOWED.has(k));
+ok(unexpectedIn.length === 0, `Empfangs-Form trägt NUR erlaubte Felder (unerwartet: ${unexpectedIn.join(', ') || '—'})`);
+
+// Der Normalfall darf dabei nicht brechen: durch die Allowlist gegangen, immer
+// noch entschlüsselbar — samt der Bytes, die im Ciphertext stecken.
+const afterAllowlist = await decryptSpaceChatMessage(accepted);
+ok(afterAllowlist.result === 'decrypted' && afterAllowlist.msg.text === msg.text && afterAllowlist.msg.fileData === msg.fileData, 'durch die Allowlist gegangene Nachricht entschlüsselt normal weiter (Bytes kommen aus dem Ciphertext, nicht aus dem untergeschobenen fileData)');
+
+// 11) Größen-Grenze. Die Allowlist fängt nur UNBEKANNTE Felder — ein 5-MB-
+// `authorName` ist ein bekanntes Feld und läuft glatt durch. Er ist zudem nicht
+// signatur-gedeckt (`canonicalContent` kennt ihn nicht), ein Peer kann ihn an
+// einer fremden Nachricht also frei setzen. Dieselbe Quota-Bombe, nur mit
+// erlaubtem Feldnamen.
+const FIVE_MB = 'x'.repeat(5 * 1024 * 1024);
+ok(acceptIncomingWire({ ...wire, authorName: FIVE_MB }) === null, '5-MB-authorName wird verworfen (bekanntes Feld, nicht signatur-gedeckt)');
+ok(acceptIncomingWire({ ...wire, text: FIVE_MB }) === null, '5-MB-text wird verworfen');
+ok(acceptIncomingWire({ ...wire, sig: FIVE_MB }) === null, '5-MB-sig wird verworfen');
+ok(acceptIncomingWire({ ...wire, id: FIVE_MB }) === null, '5-MB-id wird verworfen');
+// Auch NEBEN dem Ciphertext: in `enc` ist von draußen jedes Feld frei setzbar.
+// Ungezählt bleibt nur der versiegelte Block selbst, nicht das Objekt drumherum.
+ok(acceptIncomingWire({ ...wire, enc: { ...wire.enc, iv: FIVE_MB } }) === null, '5-MB-iv neben dem Ciphertext wird verworfen');
+
+// Der entscheidende Gegen-Check: eine legitime Datei-Nachricht MUSS durchpassen,
+// und zwar unabhängig von der Dateigröße. Ihre Bytes reisen im versiegelten
+// Block und landen nie im Verlauf — `saveSpaceChatMessage` lagert sie über
+// externalizeMedia in den Medien-Speicher aus. Darum zählt die Grenze sie nicht.
+ok(acceptIncomingWire({ ...wire, enc: { ...wire.enc, ct: 'A'.repeat(8 * 1024 * 1024) } }) !== null, 'legitime Datei-Nachricht mit 8-MB-Ciphertext geht durch (Bytes zählen nicht gegen das Verlaufs-Budget)');
+// Über der Decke ist trotzdem Schluss: der Sendepfad erzeugt max ~89 MB (50-MB-
+// Warnschwelle × ~16/9 durch Data-URL + Base64 des Ciphertexts), und der Relay
+// reicht nichts über seine 100-MiB-Frame-Decke durch — auf ihn verlassen wir uns
+// aber nicht, er ist ein blinder Bote.
+ok(acceptIncomingWire({ ...wire, enc: { ...wire.enc, ct: 'A'.repeat(91 * 1024 * 1024) } }) === null, 'Ciphertext über der 90-MB-Decke wird verworfen');
+
+// 12) Nach dem Entschlüsseln. Die Grenze an der Eingangstür misst nur die Hülle
+// — was IM Ciphertext steckt, sieht sie nicht. Ein 5-MB-`text` braucht zwar den
+// Sender-Key des Autors (ein echtes Mitglied mit Schreibrecht, keinen beliebigen
+// Weiterleiter), landet aber genauso im Verlauf: externalizeMedia lagert nur
+// `fileData` aus, nie den Text.
+const fatWire = await encryptSpaceChatMessageWithKey({ ...msg, id: 'm-fat', text: FIVE_MB }, key);
+ok(acceptIncomingWire(fatWire) !== null, 'die Hülle einer Nachricht mit 5-MB-Text im Ciphertext ist unauffällig — die Eingangstür kann sie nicht sehen');
+const fatDecoded = await decryptSpaceChatMessage(fatWire);
+ok(fatDecoded.result === 'decrypted', '… sie entschlüsselt normal');
+ok(fitsStoredBudget(fatDecoded.msg) === false, '… und fällt nach dem Entschlüsseln durch die Verlaufs-Grenze');
+// Gegen-Check: die Bytes einer echten Datei zählen auch hier nicht mit.
+ok(fitsStoredBudget({ ...decoded, fileData: 'data:image/png;base64,' + 'A'.repeat(8 * 1024 * 1024) }) === true, 'eine entschlüsselte Nachricht mit 8-MB-Bytes passt — fileData wandert in den Medien-Speicher und zählt nicht gegen den Verlauf');
+
+// 13) Der Beweis am Ziel. Die Checks oben prüfen die RÜCKGABE der Eingangstür;
+// dieser prüft, was am Ende wirklich im localStorage steht — den ganzen Weg:
+// Tür → entschlüsseln → saveSpaceChatMessage. Genau dort endete der Angriff
+// vorher: das Fremdfeld überlebte bis in den Verlauf des Opfers.
+const STORE_CHANNEL = 'chan-store';
+const storeKey = generateSenderKeyBase64();
+saveOwnSenderKey({ channelId: STORE_CHANNEL, keyBase64: storeKey, generatedAt: '2026-07-03T11:00:00.000Z' });
+saveReceivedSenderKey({ senderDeviceId: AUTHOR, channelId: STORE_CHANNEL, keyBase64: storeKey, receivedAt: '2026-07-03T11:30:00.000Z' });
+const storeWire = await encryptSpaceChatMessageWithKey({ ...msg, id: 'm-store', channelId: STORE_CHANNEL }, storeKey);
+// So flutet der Angreifer: fremde, gültig signierte Nachricht + eigenes Feld.
+const atDoor = acceptIncomingWire({ ...storeWire, junk: 'FREMDFELD-MARKER', mediaId: 'cm-untergeschoben' });
+const { msg: hydrated } = await decryptSpaceChatMessage(atDoor);
+await saveSpaceChatMessage(STORE_CHANNEL, hydrated);
+const storedJson = JSON.stringify(loadSpaceChatMessages(STORE_CHANNEL));
+ok(!storedJson.includes('FREMDFELD-MARKER'), 'das Fremdfeld kommt NICHT im Speicher an — geprüft am echten localStorage, nicht an der Rückgabe der Tür');
+ok(!storedJson.includes('cm-untergeschoben'), 'die untergeschobene mediaId kommt NICHT im Speicher an');
+const storedMsgs = loadSpaceChatMessages(STORE_CHANNEL);
+ok(storedMsgs.length === 1 && storedMsgs[0].text === msg.text && storedMsgs[0].authorName === msg.authorName, '… und die Nachricht selbst steht ganz normal im Verlauf');
 
 if (failed > 0) { console.error(`\n${failed} Check(s) FEHLGESCHLAGEN`); process.exit(1); }
 console.log('\nAlle Checks bestanden.');

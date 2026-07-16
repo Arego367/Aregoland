@@ -185,8 +185,8 @@ ok("… und der Vermerk ist weg", !JSON.parse(localStorage.getItem(ORPHAN_KEY))[
 // sie mit, eine `:`-Prüfung (wie sie anderswo läuft) nicht.
 localStorage.setItem("aregoland_msg_group-abc", JSON.stringify([imgMsg("g1", "cm-gruppe")]));
 localStorage.setItem("aregoland_space_chats", JSON.stringify({ ch1: [imgMsg("s1", "cm-haus")] }));
-// Der Warte-Puffer: neu ankommende Nachrichten tragen keine `mediaId` mehr
-// (`stripLocalFields` räumt sie auf beiden Seiten weg). BESTANDS-Einträge tragen
+// Der Warte-Puffer: neu ankommende Nachrichten tragen keine `mediaId` mehr (sie
+// steht nicht in `WIRE_FIELDS`, fällt also auf beiden Seiten weg). BESTANDS-Einträge tragen
 // sie weiter — und solange die im Puffer liegen, hält eine wartende Nachricht
 // einen echten Verweis. Ist ihr Kanal-Eintrag aus dem 500er-Deckel gefallen, den
 // einzigen. Darum bleibt der Puffer eine Quelle, die mitgelesen werden muss.

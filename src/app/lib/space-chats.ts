@@ -39,9 +39,11 @@ export interface SpaceChatMessage {
    * `EncryptedPayload` — die Bytes sind auf dem anderen Gerät andere Bytes mit
    * einer anderen Id.
    *
-   * Durchgesetzt von `stripLocalFields`, und zwar auf BEIDEN Seiten: das Feld
-   * ist weder von der Signatur noch vom Ciphertext gedeckt, ein Wert von
-   * draußen ist also nie vertrauenswürdig.
+   * Steht nicht in `WIRE_FIELDS` und fällt damit auf BEIDEN Seiten von selbst
+   * weg — ausgehend baut `toWireForm` die Wire-Form nur aus der Liste, eingehend
+   * nimmt `acceptIncomingWire` nur die Liste an. Das Feld ist weder von der
+   * Signatur noch vom Ciphertext gedeckt, ein Wert von draußen ist also nie
+   * vertrauenswürdig.
    */
   mediaId?: string;
   /**
@@ -342,59 +344,187 @@ function extractPayload(msg: SpaceChatMessage): EncryptedPayload {
 }
 
 /**
- * Wirft die rein LOKALEN Felder weg — die, die beschreiben, wie die Nachricht
- * auf DIESEM Gerät liegt. Sie haben auf der Leitung in keiner Richtung etwas
- * verloren, und beide Seiten räumen selbst durch, statt sich auf die andere zu
- * verlassen:
+ * Die Wire-Huelle: die EINZIGEN Felder, die eine Haus-Chat-Nachricht ueber den
+ * Relay tragen darf. Eine Liste fuer beide Richtungen — ausgehend baut
+ * `toWireForm` die Wire-Form daraus, eingehend nimmt `acceptIncomingWire` nur
+ * sie an. Zwei getrennte Listen waeren zwei Wahrheiten, die auseinanderlaufen.
  *
- *  * **Ausgehend** gäbe `mediaId` dem Relay einen stabilen Korrelator: gleiche
- *    Id heißt gleiches Bild, quer über Nachrichten und Kanäle. (Dass überhaupt
- *    ein Medium dranhängt, verrät ihm die Länge von `enc.ct` ohnehin — der
- *    Korrelator ist der Gewinn, nicht die Verdeckung des Anhangs.) Betroffen
- *    ist nur der Backfill: er versiegelt die GESPEICHERTE Form neu, und die
- *    trägt die Id — der Live-Sendepfad baut die Wire-Form vor dem Auslagern,
- *    dort gibt es sie noch gar nicht.
- *  * **Eingehend** ist eine Id von draußen bestenfalls wertlos — es ist die
- *    LOKALE Id des Absenders, und hier vergibt `externalizeMedia` beim
- *    Auslagern seine eigene. Schlimmstenfalls ist sie untergeschoben: das Feld
- *    ist von Signatur (`canonicalContent`) und Ciphertext (`extractPayload`)
- *    ungedeckt, jeder Peer kann es also an eine fremde, gültig signierte
- *    Nachricht hängen und weiterfluten. Käme sie neben `fileData` an, stiege
- *    `externalizeMedia` aus (`if (!msg.fileData || msg.mediaId) return msg;`):
- *    die Bytes blieben als Base64 im localStorage liegen — die Quota-Bombe,
- *    gegen die die Medien-Trennung gebaut wurde, geschluckt vom stillen `catch`
- *    in `saveSpaceChatMessage` — und `resolveMediaUrl` zeigte statt des Bildes
- *    das Medium, auf das die untergeschobene Id zeigt.
+ * Klartext bleibt im Wire nur, was der Transport wirklich braucht:
+ *   * `channelId` — WS-Raum-Routing
+ *   * `authorId`  — Sender-Key-Lookup beim Entschluesseln (+ Signatur-Bindung)
+ *   * `id`        — Gossip-/SeenSet-Dedup
+ *   * `timestamp` — Backfill-Abgleich; der Relay sieht die Sende-Zeit ohnehin live
+ *   * `sig`/`senderPublicKeyJwk` — Authentizitaet (Public-Key ist kein Geheimnis)
+ *   * `enc`/`mls` — der Ciphertext selbst
+ *   * `text`/`authorName` — reisen mit, aber GELEERT (`stripPlaintextContent`):
+ *     unser eigener Sendepfad setzt sie, also muss die Liste sie zulassen.
+ *     `authorName` zusaetzlich, weil Bestands-Ciphertexte den Klarnamen noch im
+ *     Wire tragen (Fallback in `applyDecryptedContent`).
+ *
+ * Alles andere — Nachrichten-Typ, Datei-Felder, Mentions, related-task — reist
+ * im Ciphertext. Rein lokale Felder (`mediaId`) reisen gar nicht.
+ *
+ * BEWUSSTE FOLGE fuer Bestands-KLARTEXT-Nachrichten: ein Alt-Client von vor dem
+ * fail-closed-Umbau schickte Inhalte unverschluesselt im Wire. Deren `type`/
+ * `fileData`/`fileName`/`fileMime`/`mentions`/related-task stehen nicht auf der
+ * Liste und fallen weg. Reiner Text kommt weiter an (`canonicalContent` setzt
+ * `type ?? "text"` und die Datei-Felder auf `""` — der contentHash trifft
+ * denselben Wert); eine Klartext-DATEI-Nachricht faellt dagegen durch die
+ * Signatur-Pruefung und wird verworfen. Das ist der Preis dafuer, dass EINE
+ * Liste beide Richtungen deckt: eingehend zuzulassen, was ausgehend zwingend
+ * raus muss (es ist versiegelt), waeren wieder zwei Wahrheiten. Der heutige
+ * Sendepfad erzeugt solche Nachrichten nicht mehr.
+ *
+ * WARUM EINGEHEND EINE ALLOWLIST und keine Vorwaerts-Vertraeglichkeit: die
+ * Wire-Huelle ist nicht signatur-gedeckt — genau deshalb funktioniert der
+ * Angriff, gegen den die Liste steht (unten). Ein Feld, das jeder Weiterleiter
+ * frei erfinden oder aendern kann, taugt ohnehin nicht als Transportweg fuer
+ * neue Inhalts-Features: die Gegenseite duerfte ihm nicht glauben. Neue
+ * Inhalts-Felder gehoeren in den Ciphertext (`EncryptedPayload`) — dort deckt
+ * die Signatur sie, und dort lesen `extractPayload`/`applyDecryptedContent`
+ * Feld fuer Feld. Ein neues WIRE-Feld heisst: diese Liste um eine Zeile
+ * ergaenzen. Das ist der richtige Preis dafuer, dass ein Feld transport-
+ * kritisch ist.
  */
-export function stripLocalFields<T extends SpaceChatMessage>(msg: T): T {
-  const stripped = { ...msg };
-  delete stripped.mediaId;
-  return stripped;
+const WIRE_FIELDS = [
+  "id",
+  "channelId",
+  "authorId",
+  "timestamp",
+  "text",
+  "authorName",
+  "sig",
+  "senderPublicKeyJwk",
+  "enc",
+  "mls",
+] as const satisfies readonly (keyof SpaceChatMessage)[];
+
+/** Nimmt aus einer Nachricht genau die Wire-Felder — nichts sonst. */
+function toWireForm(msg: SpaceChatMessage): SpaceChatMessage {
+  const wire: Partial<SpaceChatMessage> = {};
+  for (const field of WIRE_FIELDS) {
+    if (msg[field] !== undefined) (wire as Record<string, unknown>)[field] = msg[field];
+  }
+  return wire as SpaceChatMessage;
 }
 
-// Klartext bleibt im Wire nur, was der Transport wirklich braucht:
-//   * `channelId` — WS-Raum-Routing
-//   * `authorId`  — Sender-Key-Lookup beim Entschluesseln (+ Signatur-Bindung)
-//   * `id`        — Gossip-/SeenSet-Dedup
-//   * `timestamp` — Backfill-Abgleich; der Relay sieht die Sende-Zeit ohnehin live
-//   * `sig`/`senderPublicKeyJwk` — Authentizitaet (Public-Key ist kein Geheimnis)
-// Alles andere — auch Klarname (`authorName`) und Nachrichten-Typ (`type`) —
-// reist im Ciphertext. Die rein lokalen Felder reisen gar nicht: die wirft
-// `stripLocalFields` weg.
+/**
+ * Was von einer Nachricht im VERLAUF landet (localStorage): alles ausser den
+ * Medien-Bytes. Die reisen versiegelt (`enc.ct`/`mls.msg`), werden beim
+ * Entschluesseln zu `fileData` — und `saveSpaceChatMessage` schiebt sie ueber
+ * `externalizeMedia` in den Medien-Speicher (IndexedDB), bevor der Rest in den
+ * localStorage geht. Sie zaehlen darum nicht gegen das Verlaufs-Budget.
+ *
+ * Genau diese Trennung macht die Grenze unten ueberhaupt erst moeglich: eine
+ * einzige Grenze auf die GANZE Nachricht muesste ~89 MB zulassen (eine 50-MB-
+ * Datei, die die Warnung passiert, blaeht sich ueber Data-URL + Base64 des
+ * Ciphertexts um Faktor ~16/9 auf) — und 89 MB `authorName` sprengten den
+ * ~5-MB-Verlaufsspeicher trotzdem um das 18-fache. Was hier gemessen wird,
+ * haengt dagegen nicht an der Dateigroesse: jede legitime Datei-Nachricht geht
+ * durch, egal wie gross, weil ihre Bytes gar nicht mitgezaehlt werden.
+ */
+function storedChars(msg: SpaceChatMessage): number {
+  const { enc, mls, fileData: _fileData, ...rest } = msg;
+  let chars = JSON.stringify(rest).length;
+  // `enc`/`mls` zaehlen MIT — bis auf den versiegelten Block selbst. Sonst waere
+  // ein 5-MB-`iv` neben einem harmlosen `ct` ein Loch: von draussen ist jedes
+  // Feld dieser Objekte frei setzbar, und was hier nicht gezaehlt wird, landet
+  // ungebremst im Verlauf. Ist der Block ausnahmsweise KEIN String, wird er nie
+  // zu `fileData` — dann zaehlt auch er mit.
+  if (enc) chars += JSON.stringify(withoutSealedBlock(enc, "ct")).length;
+  if (mls) chars += JSON.stringify(withoutSealedBlock(mls, "msg")).length;
+  return chars;
+}
+
+/** Ersetzt den versiegelten Block durch "" — Kopie bleibt flach, nichts Grosses wird dupliziert. */
+function withoutSealedBlock<T extends object>(part: T, key: keyof T): object {
+  return typeof part[key] === "string" ? { ...part, [key]: "" } : part;
+}
+
+/**
+ * Der versiegelte Block — die einzige Stelle, an der eine Nachricht gross sein
+ * darf. Gemessen wird ueber `.length`, ohne Kopie: `JSON.stringify` auf einen
+ * 89-MB-Ciphertext legte ihn nur zum Zaehlen ein zweites Mal in den Speicher.
+ */
+function sealedChars(msg: SpaceChatMessage): number {
+  const ct = msg.enc?.ct;
+  const mlsMsg = msg.mls?.msg;
+  return (
+    (typeof ct === "string" ? ct.length : 0) +
+    (typeof mlsMsg === "string" ? mlsMsg.length : 0)
+  );
+}
+
+/**
+ * Budget fuer alles ausser den Medien-Bytes. Eine echte Nachricht bleibt weit
+ * darunter: Ids, Zeitstempel, Signatur (~88 Zeichen) und Public-Key machen
+ * zusammen ~1 KB, Text und Dateiname sind Handy-Tastatur-Groessen. 64 KB ist
+ * grosszuegiger Puffer nach oben.
+ *
+ * Eine Grenze PRO NACHRICHT, keine Summe: der Verlauf haelt 500 pro Kanal,
+ * 500 x 64 KB laegen ueber dem ~5-MB-Speicher. Die Summe zu decken ist eine
+ * andere Frage (Verhalten am vollen Speicher) — hier geht es darum, dass eine
+ * EINZELNE Nachricht von draussen den Speicher nicht in einem Zug sprengt.
+ */
+const MAX_STORED_CHARS = 64 * 1024;
+
+/**
+ * Decke fuer den versiegelten Teil. Der Sendepfad erzeugt bis ~89 MB (50-MB-
+ * Datei, Warnschwelle in `handleFileSelect`); der Relay reicht ohnehin nichts
+ * ueber seine 100-MiB-Frame-Decke durch. 90 MB laesst also jede Datei durch,
+ * die der Sendepfad ueberhaupt zustellen kann, und wir verlassen uns dabei
+ * nicht auf den Relay — der ist ein blinder Bote, kein Waechter.
+ */
+const MAX_SEALED_CHARS = 90 * 1024 * 1024;
+
+/** Passt die Nachricht ins Verlaufs-Budget? Nach dem Entschluesseln zu pruefen. */
+export function fitsStoredBudget(msg: SpaceChatMessage): boolean {
+  return storedChars(msg) <= MAX_STORED_CHARS;
+}
+
+/**
+ * Nimmt eine Nachricht von DRAUSSEN an — oder verwirft sie (`null`). Die
+ * Eingangstuer des Empfangs-Pfads; jeder der vier Wege (direkt, Gossip,
+ * Backfill, Warte-Puffer-Retry) geht hier durch, und zwar VOR Entschluesseln,
+ * Signatur-Pruefung, Puffern und Speichern.
+ *
+ * Zwei Dinge, die verschiedene Loecher decken — eins allein waere ein halber Fix:
+ *
+ *  1. **Allowlist** (`toWireForm`): jedes unbekannte Feld faellt weg. Ohne sie
+ *     ueberlebt es bis in `saveSpaceChatMessage` und damit in den localStorage.
+ *     Ein Peer haengt an eine FREMDE, gueltig signierte Nachricht ein Feld
+ *     `junk: "<5 MB>"` und flutet sie per Gossip weiter: die Signatur bleibt
+ *     gueltig (`canonicalContent` deckt nur die bekannten Inhalts-Felder, ein
+ *     unbekanntes Feld aendert den `contentHash` nicht), und die Schreibrecht-
+ *     Pruefung greift auf `authorId` — also den ORIGINAL-Autor, nicht den
+ *     Weiterleiter. Ein Nur-Lese-Gast kann damit fluten.
+ *  2. **Groessen-Grenze**: die Allowlist faengt nur UNBEKANNTE Felder. Ein 5-MB-
+ *     `authorName` ist ein bekanntes Feld und liefe glatt durch — und er ist
+ *     nicht signatur-gedeckt (`canonicalContent` kennt ihn nicht), ein Peer kann
+ *     ihn also frei setzen. Dasselbe fuer `sig` und, bei unsignierten Bestands-
+ *     Nachrichten, `text`. Gleiche Quota-Bombe, nur mit erlaubtem Feldnamen.
+ *
+ * Eine ueberschrittene Nachricht wird VERWORFEN, nicht gekuerzt: kuerzen hiesse,
+ * eine Nachricht anzuzeigen, die so nie jemand geschrieben hat.
+ */
+export function acceptIncomingWire(raw: unknown): SpaceChatMessage | null {
+  if (!raw || typeof raw !== "object") return null;
+  const wire = toWireForm(raw as SpaceChatMessage);
+  // Ohne Id ist es keine Nachricht: der SeenSet-Dedup und der Warte-Puffer
+  // haengen daran. Faellt sonst erst spaeter und umwegig durch (leere Rollen →
+  // kein Schreibrecht) — die Tuer soll ehrlich sein und nur Brauchbares liefern.
+  if (typeof wire.id !== "string") return null;
+  if (sealedChars(wire) > MAX_SEALED_CHARS) return null;
+  if (!fitsStoredBudget(wire)) return null;
+  return wire;
+}
+
+/**
+ * Die ausgehende Wire-Form: nur die Wire-Felder, und `text`/`authorName`
+ * geleert — beide reisen im Ciphertext.
+ */
 function stripPlaintextContent(msg: SpaceChatMessage): SpaceChatMessage {
-  const stripped: SpaceChatMessage = {
-    ...stripLocalFields(msg),
-    text: "",
-    authorName: "",
-  };
-  delete stripped.type;
-  delete stripped.fileData;
-  delete stripped.fileName;
-  delete stripped.fileMime;
-  delete stripped.mentions;
-  delete stripped.relatedTaskId;
-  delete stripped.relatedTaskTitle;
-  return stripped;
+  return { ...toWireForm(msg), text: "", authorName: "" };
 }
 
 function applyDecryptedContent(msg: SpaceChatMessage, payload: EncryptedPayload): SpaceChatMessage {

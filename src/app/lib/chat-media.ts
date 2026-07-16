@@ -412,9 +412,10 @@ interface ReferenceScan {
  * - `aregoland_space_chats` — alle Haus-Kanäle unter einem Schlüssel.
  * - `aregoland_space_chat_pending_decrypt` — der Warte-Puffer des Haus-Chats,
  *   für Nachrichten, deren Schlüssel noch fehlt. Neu ankommende tragen keine
- *   `mediaId` mehr: `stripLocalFields` (`space-chats.ts`) wirft sie auf beiden
- *   Seiten weg — der Absender legt sie nicht mehr in den Klartext-Rahmen, und
- *   was doch eine mitschickt, wird beim Empfang bereinigt. BESTANDS-Einträge
+ *   `mediaId` mehr: sie steht nicht in `WIRE_FIELDS` (`space-chats.ts`) und
+ *   fällt damit auf beiden Seiten weg — der Absender legt sie nicht mehr in den
+ *   Klartext-Rahmen, und was doch eine mitschickt, verwirft `acceptIncomingWire`
+ *   beim Empfang, bevor gepuffert wird. BESTANDS-Einträge
  *   tragen sie weiter; die zeigt zwar meist ins Leere (es ist die lokale Id des
  *   Absenders), kann aber die eigene sein — die Id lief über den Klartext-
  *   Rahmen, konnte also auf dem Umweg über einen Peer zurückkommen.
