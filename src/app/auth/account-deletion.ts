@@ -10,6 +10,7 @@ import { loadIdentity, getSigningKey } from '@/app/auth/identity';
 import { signData } from '@/app/auth/crypto';
 import { wipeCloudMasterKey } from '@/app/lib/cloud-crypto';
 import { clearStorageMirror } from '@/app/lib/native/storage-mirror';
+import { clearIdbMirror } from '@/app/lib/native/idb-mirror';
 
 export type DeleteAccountResult =
   | { ok: true; deletedCount: number }
@@ -59,10 +60,11 @@ export async function deleteAccountOnServer(): Promise<DeleteAccountResult> {
 // Service-Worker-Caches. Identisch mit dem heutigen onResetAccount-Handler
 // in App.tsx, jetzt zentralisiert für Wiederverwendung im Auto-Reset.
 export async function wipeLocalAccount(): Promise<void> {
-  // Speicher-Umbau: ZUERST den nativen Spiegel räumen (awaited, verstummt ihn
+  // Speicher-Umbau: ZUERST die nativen Spiegel räumen (awaited, verstummt sie
   // auch) — sonst spielte die Boot-Rückholung das bewusst gelöschte Konto beim
   // nächsten Start aus dem Spiegel zurück. Browser/PWA: No-Op.
   try { await clearStorageMirror(); } catch {}
+  try { await clearIdbMirror(); } catch {}
   try { localStorage.clear(); } catch {}
   try { sessionStorage.clear(); } catch {}
   // Cloud-Master-Key explizit + awaited vernichten — der generische

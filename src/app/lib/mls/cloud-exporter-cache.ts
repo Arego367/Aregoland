@@ -17,6 +17,8 @@
 // `group-manager.ts`-Hook kein Modul außerhalb von `/lib/mls/` importieren
 // muss (Vermeidung von Zyklen).
 
+import { notifyIdbMirror } from '@/app/lib/native/idb-mirror';
+
 const DB_NAME = 'aregoland-mls-exporter-cache';
 const DB_VERSION = 1;
 const STORE = 'epochSecrets';
@@ -92,7 +94,12 @@ export async function cacheEpochSecret(args: {
     existing.onsuccess = () => {
       if (!existing.result) store.put(full);
     };
-    tx.oncomplete = () => resolve();
+    tx.oncomplete = () => {
+      // Speicher-Umbau: Exporter-Secrets spiegeln (Browser: No-Op) — Alt-Epochen
+      // lassen sich nie wieder herleiten.
+      notifyIdbMirror(DB_NAME);
+      resolve();
+    };
     tx.onerror = () => reject(tx.error);
   });
 }
@@ -114,7 +121,10 @@ export async function deleteEpochSecret(spaceId: string, epoch: number): Promise
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE, 'readwrite');
     tx.objectStore(STORE).delete(recordKey(spaceId, epoch));
-    tx.oncomplete = () => resolve();
+    tx.oncomplete = () => {
+      notifyIdbMirror(DB_NAME); // Spiegel nachziehen (Browser: No-Op)
+      resolve();
+    };
     tx.onerror = () => reject(tx.error);
   });
 }

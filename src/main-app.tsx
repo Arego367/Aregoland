@@ -17,6 +17,7 @@
   import { initTurnPrefetch } from "./app/lib/p2p-manager";
   import { initStoragePersist } from "./app/lib/storage-persist";
   import { initStorageMirror } from "./app/lib/native/storage-mirror";
+  import { initIdbMirror } from "./app/lib/native/idb-mirror";
 
   // 1261d: Vor dem ersten fetch — wickelt window.fetch ein, sodass jedes
   // Same-Origin-Request den lokalen Bundle-Commit mitschickt. Der Signaling-
@@ -39,6 +40,8 @@
     // (nur Hülle; Browser No-Op). Früh, damit auch die Boot-Schreiber gespiegelt
     // werden — die Rückholung dazu lief schon in main.tsx VOR diesem Modul.
     initStorageMirror();
+    // Dito für die Signal/MLS-Krypto-Bestände (IndexedDB, Card 0.13).
+    initIdbMirror();
 
     // 558k: Anruf-Diagnose-Mithörer früh anhängen (vor dem ersten Render), damit
     // auch die nativen Kaltstart-Anruf-Ereignisse in den Mitschnitt kommen.

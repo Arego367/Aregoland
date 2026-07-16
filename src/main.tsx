@@ -9,7 +9,7 @@
 // Tauri-Hülle) — der Umweg kostet dort nichts Messbares. Der statische
 // Boot-Splash aus index.html steht währenddessen ohnehin schon.
 
-import { restoreLocalStorageIfWiped } from "./app/lib/native/storage-mirror-boot";
+import { restoreIdbIfWiped, restoreLocalStorageIfWiped } from "./app/lib/native/storage-mirror-boot";
 
 void (async () => {
   try {
@@ -17,6 +17,14 @@ void (async () => {
   } catch {
     // Rückholung darf den Start nie verhindern — Fehler-Markierung setzt sie
     // selbst (window.__aregolandRestoreFailed, pausiert den Spiegel).
+  }
+  try {
+    // Signal/MLS-Krypto-Bestände (IndexedDB) — ebenfalls VOR dem App-Code:
+    // sonst erzeugte der Key-Manager aus einer geräumten DB still eine neue
+    // Identität (neue registrationId → alle MLS-Records unauffindbar).
+    await restoreIdbIfWiped();
+  } catch {
+    // dito — Fehler-Markierung (__aregolandIdbRestoreFailed) pausiert den Abzug.
   }
   await import("./main-app");
 })();

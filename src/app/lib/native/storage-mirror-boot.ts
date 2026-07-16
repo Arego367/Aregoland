@@ -19,8 +19,10 @@
  * für diese Sitzung, damit die frisch erzeugte Ersatz-Identität den alten
  * Spiegel-Stand nicht überschreibt; der nächste Start versucht es erneut.
  *
- * Bewusst abhängigkeits-arm (kein i18n, keine Bridge-Module): alles, was hier
+ * Bewusst abhängigkeits-arm (kein i18n, kein App-Code): alles, was hier
  * importiert würde, liefe VOR der Rückholung und läse den leeren Speicher.
+ * Einzige Imports: idb-mirror (Schema-Liste + Wert-Dekoder, seiteneffektfrei)
+ * und darüber app-storage/tauri-bridge (reine Brücken, lesen nichts beim Laden).
  */
 
 const IDENTITY_KEY = "aregoland_identity";
@@ -53,6 +55,32 @@ function base64ToBytes(b64: string): Uint8Array {
   return out;
 }
 
+type InvokeFn = <T>(cmd: string, args: Record<string, unknown>) => Promise<T>;
+
+/** Eine Spiegel-Datei komplett lesen (gestückelt); `null` wenn sie fehlt. */
+async function readStoreFile(invoke: InvokeFn, file: string): Promise<Uint8Array | null> {
+  const size = await invoke<number | null>("app_storage_stat", { storageKey: file });
+  if (size === null || size === undefined) return null;
+  const buf = new Uint8Array(size);
+  let off = 0;
+  while (off < size) {
+    const b64 = await invoke<string | null>("app_storage_read", {
+      storageKey: file,
+      offset: off,
+      maxLen: Math.min(CHUNK_BYTES, size - off),
+    });
+    if (b64 === null || b64 === undefined) break; // mitten im Lesen weg → unten hart
+    const chunk = base64ToBytes(b64);
+    if (chunk.length === 0) break;
+    buf.set(chunk, off);
+    off += chunk.length;
+  }
+  // Kurz-Lesen ist ein harter Fehler (ganz-oder-gar-nicht) — nur ein von
+  // Anfang an fehlender Schlüssel (stat null) ist das stille `null` oben.
+  if (off !== size) throw new Error(`mirror_read_short: ${file}`);
+  return buf;
+}
+
 export async function restoreLocalStorageIfWiped(): Promise<void> {
   if (typeof window === "undefined") return;
   const w = window as unknown as Record<string, unknown>;
@@ -78,23 +106,8 @@ export async function restoreLocalStorageIfWiped(): Promise<void> {
       const name = file.startsWith(`${MIRROR_PREFIX}/`) ? file.slice(MIRROR_PREFIX.length + 1) : null;
       const key = name ? base64UrlToKey(name) : null;
       if (!key) continue; // kein Spiegel-Eintrag (unbekannte Datei) — ignorieren
-      const size = await invoke<number | null>("app_storage_stat", { storageKey: file });
-      if (size === null || size === undefined) continue; // zwischendurch weg
-      const buf = new Uint8Array(size);
-      let off = 0;
-      while (off < size) {
-        const b64 = await invoke<string | null>("app_storage_read", {
-          storageKey: file,
-          offset: off,
-          maxLen: Math.min(CHUNK_BYTES, size - off),
-        });
-        if (b64 === null || b64 === undefined) break;
-        const chunk = base64ToBytes(b64);
-        if (chunk.length === 0) break;
-        buf.set(chunk, off);
-        off += chunk.length;
-      }
-      if (off !== size) throw new Error(`mirror_read_short: ${file}`);
+      const buf = await readStoreFile(invoke, file);
+      if (buf === null) continue; // zwischendurch weg
       entries.push([key, decoder.decode(buf)]);
       if (key === IDENTITY_KEY) hasIdentity = true;
     }
@@ -118,5 +131,109 @@ export async function restoreLocalStorageIfWiped(): Promise<void> {
     // Rückholung gescheitert (IPC/Lese-Fehler): Spiegel diese Sitzung nicht
     // anfassen, damit der alte Stand für den nächsten Versuch erhalten bleibt.
     window.__aregolandRestoreFailed = true;
+  }
+}
+
+// ── IndexedDB-Rückholung (Signal/MLS-Krypto-Bestände, Card 0.13) ─────────────
+//
+// Gegenstück zum Abzug in idb-mirror.ts — läuft wie die kv-Rückholung oben im
+// Boot-Lader VOR dem App-Code: initializeKeyManager erzeugt sonst aus einer
+// geräumten Signal-DB still eine NEUE Identität (neue registrationId), und die
+// macht alle MLS-Records unauffindbar. Je DB: nur wenn sie fehlt oder ihr
+// Kern-Store leer ist UND der Spiegel eine Datei hat, wird sie komplett aus dem
+// Abzug wieder aufgebaut (Schema aus IDB_MIRROR_DBS — dieselbe Liste wie der
+// Abzug, kein Drift). Fehler setzen `window.__aregolandIdbRestoreFailed`; der
+// Abzug (idb-mirror.ts) bleibt dann die Sitzung stumm, damit frisch erzeugte
+// Ersatz-Schlüssel den alten, noch rettbaren Spiegel-Stand nicht überschreiben.
+
+import {
+  IDB_MIRROR_DBS,
+  decodeIdbValue,
+  idbMirrorFile,
+  openExistingDb,
+  type MirroredDbSpec,
+} from "./idb-mirror";
+
+async function dbNeedsRestore(spec: MirroredDbSpec): Promise<boolean> {
+  const db = await openExistingDb(spec.db);
+  if (!db) return true; // gibt es nicht (geräumt oder Erstlauf)
+  try {
+    if (!db.objectStoreNames.contains(spec.primaryStore)) return true;
+    const count = await new Promise<number>((resolve, reject) => {
+      const tx = db.transaction(spec.primaryStore, "readonly");
+      const req = tx.objectStore(spec.primaryStore).count();
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    return count === 0;
+  } finally {
+    db.close();
+  }
+}
+
+function openWithSchema(spec: MirroredDbSpec): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(spec.db, spec.version);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      for (const s of spec.stores) {
+        if (db.objectStoreNames.contains(s.name)) continue;
+        const store = db.createObjectStore(s.name, s.keyPath ? { keyPath: s.keyPath } : undefined);
+        for (const idx of s.indexes ?? []) store.createIndex(idx.name, idx.keyPath, { unique: false });
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function writeDbFromDump(
+  spec: MirroredDbSpec,
+  stores: Record<string, Array<{ k?: unknown; v: unknown }>>,
+): Promise<void> {
+  const db = await openWithSchema(spec);
+  try {
+    const names = spec.stores.map((s) => s.name).filter((n) => db.objectStoreNames.contains(n));
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(names, "readwrite");
+      for (const s of spec.stores) {
+        const rows = stores[s.name];
+        if (!rows || !names.includes(s.name)) continue;
+        const os = tx.objectStore(s.name);
+        for (const row of rows) {
+          const value = decodeIdbValue(row.v);
+          if (s.keyPath) os.put(value);
+          else os.put(value, row.k as IDBValidKey);
+        }
+      }
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error ?? new Error("idb_restore_aborted"));
+    });
+  } finally {
+    db.close();
+  }
+}
+
+export async function restoreIdbIfWiped(): Promise<void> {
+  if (typeof window === "undefined" || typeof indexedDB === "undefined") return;
+  const w = window as unknown as Record<string, unknown>;
+  if (!(w.__TAURI_INTERNALS__ ?? w.__TAURI__)) return; // Browser/PWA
+  try {
+    const { invoke } = (await import("@tauri-apps/api/core")) as { invoke: InvokeFn };
+    for (const spec of IDB_MIRROR_DBS) {
+      if (!(await dbNeedsRestore(spec))) continue;
+      const bytes = await readStoreFile(invoke, idbMirrorFile(spec.db));
+      if (bytes === null) continue; // kein Spiegel (Erstlauf oder bewusst geräumt)
+      const dump = JSON.parse(new TextDecoder().decode(bytes)) as {
+        v?: number;
+        db?: string;
+        stores?: Record<string, Array<{ k?: unknown; v: unknown }>>;
+      };
+      if (dump?.db !== spec.db || !dump.stores) continue; // fremde/kaputte Datei
+      await writeDbFromDump(spec, dump.stores);
+    }
+  } catch {
+    window.__aregolandIdbRestoreFailed = true;
   }
 }

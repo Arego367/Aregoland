@@ -15,6 +15,7 @@ import type {
   SessionRecordType,
 } from '@privacyresearch/libsignal-protocol-typescript';
 import { Direction } from '@privacyresearch/libsignal-protocol-typescript';
+import { notifyIdbMirror } from '@/app/lib/native/idb-mirror';
 
 const DB_NAME = 'aregoland-signal';
 const DB_VERSION = 1;
@@ -61,7 +62,12 @@ function idbPut(storeName: string, key: IDBValidKey, value: unknown): Promise<vo
       new Promise((resolve, reject) => {
         const tx = db.transaction(storeName, 'readwrite');
         tx.objectStore(storeName).put(value, key);
-        tx.oncomplete = () => resolve();
+        tx.oncomplete = () => {
+          // Speicher-Umbau: Krypto-Bestand in die native Ablage spiegeln
+          // (Browser: No-Op) — Signal-Verlust risse auch MLS mit (regId).
+          notifyIdbMirror(DB_NAME);
+          resolve();
+        };
         tx.onerror = () => reject(tx.error);
       })
   );
@@ -73,7 +79,10 @@ function idbDelete(storeName: string, key: IDBValidKey): Promise<void> {
       new Promise((resolve, reject) => {
         const tx = db.transaction(storeName, 'readwrite');
         tx.objectStore(storeName).delete(key);
-        tx.oncomplete = () => resolve();
+        tx.oncomplete = () => {
+          notifyIdbMirror(DB_NAME); // Spiegel nachziehen (Browser: No-Op)
+          resolve();
+        };
         tx.onerror = () => reject(tx.error);
       })
   );

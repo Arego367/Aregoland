@@ -13,6 +13,8 @@
 // `states`, Wert = TLS-Encoded GroupState (Uint8Array → Base64) plus eine
 // kleine Metadaten-Hülle für Epoch-/Mitgliederzahl-Anzeigen.
 
+import { notifyIdbMirror } from '@/app/lib/native/idb-mirror';
+
 const DB_NAME = 'aregoland-mls-groups';
 const DB_VERSION = 1;
 const STORE_NAME = 'states';
@@ -65,7 +67,12 @@ export async function saveMlsGroupRecord(record: Omit<MlsGroupRecord, 'key' | 'u
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, 'readwrite');
     tx.objectStore(STORE_NAME).put(full);
-    tx.oncomplete = () => resolve();
+    tx.oncomplete = () => {
+      // Speicher-Umbau: MLS-Zustand in die native Ablage spiegeln (Browser: No-Op)
+      // — ohne lokalen State gibt es keine Selbstheilung.
+      notifyIdbMirror(DB_NAME);
+      resolve();
+    };
     tx.onerror = () => reject(tx.error);
   });
 }
@@ -85,7 +92,10 @@ export async function deleteMlsGroupRecord(spaceId: string, registrationId: numb
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, 'readwrite');
     tx.objectStore(STORE_NAME).delete(recordKey(spaceId, registrationId));
-    tx.oncomplete = () => resolve();
+    tx.oncomplete = () => {
+      notifyIdbMirror(DB_NAME); // Spiegel nachziehen (Browser: No-Op)
+      resolve();
+    };
     tx.onerror = () => reject(tx.error);
   });
 }

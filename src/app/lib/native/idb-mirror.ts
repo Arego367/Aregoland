@@ -1,0 +1,293 @@
+/**
+ * IndexedDB-Spiegel in die app-private Datei-Ablage (Speicher-Umbau, dritter
+ * Teil — Geschwister von storage-mirror.ts; Rückholung in storage-mirror-boot.ts).
+ *
+ * Gespiegelt werden GENAU die drei Krypto-Bestände, die bei einer Räumung des
+ * Browser-Speichers unersetzlich wären und nirgends sonst gesichert sind:
+ *
+ *   * `aregoland-signal` — Signal-Identität/PreKeys/Sessions. Verlust: alle
+ *     Double-Ratchet-Sessions weg, Peers sehen einen Key-Wechsel, und die neue
+ *     registrationId macht ALLE MLS-Records unauffindbar (deren Schlüssel ist
+ *     `${spaceId}::${registrationId}`) — Signal-Verlust reißt MLS mit um.
+ *   * `aregoland-mls-groups` — MLS-Gruppen-Zustand (Haus-Chat/-Wolke). Ohne
+ *     lokalen State gibt es KEINE Selbstheilung (resyncFromGroupInfo liefert
+ *     dann null, der Commit-Empfänger steigt aus).
+ *   * `aregoland-mls-exporter-cache` — Exporter-Secrets je Epoche; Alt-Epochen
+ *     lassen sich NIE wieder herleiten (nur die aktuelle heilt aus dem State).
+ *
+ * BEWUSST NICHT gespiegelt: `aregoland-cloud-master-key` (non-extractable
+ * CryptoKey — Rohbytes sind per WebCrypto-Design nicht auslesbar; ein Datei-
+ * Spiegel ist unmöglich und der Schlüssel ist absichtlich so gebaut); die
+ * selbstheilenden Bestände (signal-meta, peer-bundles, folder-keys,
+ * delegations — Rotation/Handshake/P2P-Catch-up bauen sie neu); die Medien-
+ * Töpfe (chat-/diary-media laufen über die Cloud-Sicherung, nest-bytes über
+ * die Halter-Replikation — GB-groß, kein Doppel-Speicher in App-Data); sowie
+ * Caches/Kosmetik (cloud-file-cache, appearance, tile-images, SW-Spiegel).
+ *
+ * Alle Werte der drei DBs sind byte-fähig (ArrayBuffer/String/Number/JSON —
+ * kein CryptoKey); ArrayBuffer/TypedArray werden fürs JSON getaggt
+ * (`{__ab:…}`/`{__u8:…}`, base64). Je DB EINE Datei `idb/<db>.json` in der
+ * Ablage (klein, KB–MB); Schreiben atomar über app-storage (.part → rename).
+ *
+ * Auslöser: die drei Module rufen nach jedem Schreiben {@link notifyIdbMirror}
+ * (No-Op im Browser); dazu ein verzögerter Voll-Abzug beim Start (Erst-Lauf
+ * füllt den Spiegel). Nach gescheiterter Boot-Rückholung
+ * (`window.__aregolandIdbRestoreFailed`) bleibt der Spiegel die Sitzung stumm —
+ * frisch erzeugte Ersatz-Schlüssel dürfen den alten, noch rettbaren
+ * Spiegel-Stand nicht überschreiben. {@link clearIdbMirror} räumt beim
+ * bewussten Konto-Wipe (wipeLocalAccount wartet darauf).
+ */
+
+import { appStorageDelete, appStorageList, appStoragePut, isAppStorageAvailable } from './app-storage';
+
+/** Schema-Beschreibung einer gespiegelten DB — MUSS zum openDb() des
+ *  Quell-Moduls passen (DB_NAME/DB_VERSION/Stores dort sind die Wahrheit). */
+export interface MirroredDbSpec {
+  db: string;
+  version: number;
+  stores: Array<{
+    name: string;
+    /** in-line Key (keyPath) oder out-of-line (undefined). */
+    keyPath?: string;
+    indexes?: Array<{ name: string; keyPath: string }>;
+  }>;
+  /** Store, dessen Leerstand „DB ist weg/geräumt" bedeutet (Rückholung). */
+  primaryStore: string;
+}
+
+/** Die drei gespiegelten DBs — Rückhol-Seite (storage-mirror-boot.ts) nutzt
+ *  DIESELBE Liste (Import), damit Schema nie auseinanderläuft. */
+export const IDB_MIRROR_DBS: MirroredDbSpec[] = [
+  {
+    db: 'aregoland-signal',
+    version: 1,
+    stores: [
+      { name: 'identity' },
+      { name: 'prekeys' },
+      { name: 'signedprekeys' },
+      { name: 'sessions' },
+      { name: 'identitykeys' },
+    ],
+    primaryStore: 'identity',
+  },
+  {
+    db: 'aregoland-mls-groups',
+    version: 1,
+    stores: [{ name: 'states', keyPath: 'key', indexes: [{ name: 'spaceId', keyPath: 'spaceId' }] }],
+    primaryStore: 'states',
+  },
+  {
+    db: 'aregoland-mls-exporter-cache',
+    version: 1,
+    stores: [{ name: 'epochSecrets', keyPath: 'key', indexes: [{ name: 'spaceId', keyPath: 'spaceId' }] }],
+    primaryStore: 'epochSecrets',
+  },
+];
+
+export const IDB_MIRROR_PREFIX = 'idb';
+const DUMP_DEBOUNCE_MS = 2_000;
+const BOOT_FULL_DUMP_DELAY_MS = 10_000;
+
+export function idbMirrorFile(dbName: string): string {
+  return `${IDB_MIRROR_PREFIX}/${dbName}.json`;
+}
+
+// ── Wert-Kodierung (ArrayBuffer/TypedArray → JSON-fähig, verlustfrei) ─────────
+
+function bytesToB64(bytes: Uint8Array): string {
+  let binary = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
+export function encodeIdbValue(v: unknown): unknown {
+  if (v instanceof ArrayBuffer) return { __ab: bytesToB64(new Uint8Array(v)) };
+  if (v instanceof Uint8Array) return { __u8: bytesToB64(v) };
+  if (Array.isArray(v)) return v.map(encodeIdbValue);
+  if (v !== null && typeof v === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, val] of Object.entries(v as Record<string, unknown>)) out[k] = encodeIdbValue(val);
+    return out;
+  }
+  return v; // string/number/boolean/null — roh
+}
+
+function b64ToBytes(b64: string): Uint8Array {
+  const binary = atob(b64);
+  const out = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i);
+  return out;
+}
+
+/** Gegenstück zu {@link encodeIdbValue} — für die Boot-Rückholung. */
+export function decodeIdbValue(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(decodeIdbValue);
+  if (v !== null && typeof v === 'object') {
+    const o = v as Record<string, unknown>;
+    const keys = Object.keys(o);
+    if (keys.length === 1 && typeof o.__ab === 'string') return b64ToBytes(o.__ab).buffer;
+    if (keys.length === 1 && typeof o.__u8 === 'string') return b64ToBytes(o.__u8);
+    const out: Record<string, unknown> = {};
+    for (const [k, val] of Object.entries(o)) out[k] = decodeIdbValue(val);
+    return out;
+  }
+  return v;
+}
+
+// ── Abzug (Dump) ──────────────────────────────────────────────────────────────
+
+let installed = false;
+let silenced = false;
+const dirtyDbs = new Set<string>();
+let dumpTimer: ReturnType<typeof setTimeout> | null = null;
+let dumpRunning: Promise<void> | null = null;
+
+/**
+ * Eine BESTEHENDE DB öffnen, ohne sie anzulegen: Öffnen ohne Version — feuert
+ * `onupgradeneeded` (DB existiert nicht, oldVersion 0), brechen wir ab und
+ * liefern null. So erzeugt weder Dump noch Leer-Prüfung je eine Geister-DB.
+ * Exportiert für die Leer-Prüfung der Boot-Rückholung (storage-mirror-boot.ts).
+ */
+export function openExistingDb(name: string): Promise<IDBDatabase | null> {
+  return new Promise((resolve) => {
+    let missing = false;
+    let req: IDBOpenDBRequest;
+    try {
+      req = indexedDB.open(name);
+    } catch {
+      resolve(null);
+      return;
+    }
+    req.onupgradeneeded = () => {
+      missing = true;
+      try {
+        req.transaction?.abort();
+      } catch {
+        /* Abbruch selbst darf nie werfen */
+      }
+    };
+    req.onsuccess = () => resolve(missing ? null : req.result);
+    req.onerror = () => resolve(null); // AbortError nach dem Abbruch oben — wie „fehlt"
+  });
+}
+
+function storeRows(db: IDBDatabase, store: string): Promise<Array<{ k?: unknown; v: unknown }>> {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(store, 'readonly');
+    const os = tx.objectStore(store);
+    const inline = os.keyPath !== null;
+    const keysReq = inline ? null : os.getAllKeys();
+    const valsReq = os.getAll();
+    tx.oncomplete = () => {
+      const vals = (valsReq.result ?? []) as unknown[];
+      const keys = (keysReq?.result ?? []) as unknown[];
+      resolve(vals.map((v, i) => (inline ? { v: encodeIdbValue(v) } : { k: keys[i], v: encodeIdbValue(v) })));
+    };
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+async function dumpDb(spec: MirroredDbSpec): Promise<void> {
+  const db = await openExistingDb(spec.db);
+  if (!db) return; // gibt es (noch) nicht — nichts zu sichern, Datei NICHT anfassen
+  try {
+    const stores: Record<string, Array<{ k?: unknown; v: unknown }>> = {};
+    for (const s of spec.stores) {
+      if (!db.objectStoreNames.contains(s.name)) continue;
+      stores[s.name] = await storeRows(db, s.name);
+    }
+    const payload = JSON.stringify({ v: 1, db: spec.db, stores });
+    await appStoragePut(idbMirrorFile(spec.db), new TextEncoder().encode(payload));
+  } finally {
+    db.close();
+  }
+}
+
+async function flushDumps(): Promise<void> {
+  while (dumpRunning) await dumpRunning.catch(() => undefined);
+  if (silenced || dirtyDbs.size === 0) return;
+  const work = [...dirtyDbs];
+  dirtyDbs.clear();
+  const run = (async () => {
+    for (const name of work) {
+      if (silenced) return;
+      const spec = IDB_MIRROR_DBS.find((s) => s.db === name);
+      if (!spec) continue;
+      try {
+        await dumpDb(spec);
+      } catch {
+        dirtyDbs.add(name); // nächster Anlass versucht es erneut
+      }
+    }
+  })();
+  dumpRunning = run;
+  try {
+    await run;
+  } finally {
+    dumpRunning = null;
+  }
+}
+
+/**
+ * Von den drei Quell-Modulen nach JEDEM Schreiben/Löschen gerufen (Browser =
+ * No-Op). Sammeln + Debounce — ein Schub Signal-Session-Updates wird EIN Abzug.
+ */
+export function notifyIdbMirror(dbName: string): void {
+  if (!installed || silenced) return;
+  dirtyDbs.add(dbName);
+  if (dumpTimer) clearTimeout(dumpTimer);
+  dumpTimer = setTimeout(() => {
+    dumpTimer = null;
+    void flushDumps();
+  }, DUMP_DEBOUNCE_MS);
+}
+
+/** Einmal früh im Boot (main-app.tsx), nur in der Hülle. */
+export function initIdbMirror(): void {
+  if (installed || !isAppStorageAvailable()) return;
+  if (typeof indexedDB === 'undefined' || typeof window === 'undefined') return;
+  installed = true;
+  if (window.__aregolandIdbRestoreFailed) {
+    silenced = true; // Rückholung scheiterte → Spiegel-Stand ist wertvoller
+    return;
+  }
+  // Voll-Abzug nach dem Boot-Trubel: Erst-Lauf füllt den Spiegel, spätere
+  // heilen verpasste notify-Aufrufe.
+  setTimeout(() => {
+    for (const spec of IDB_MIRROR_DBS) dirtyDbs.add(spec.db);
+    void flushDumps();
+  }, BOOT_FULL_DUMP_DELAY_MS);
+}
+
+/**
+ * Spiegel räumen + für die Sitzung verstummen — wipeLocalAccount() wartet
+ * darauf, damit gelöschte Konten-Schlüssel nicht beim nächsten Start aus dem
+ * Spiegel auferstehen. Browser/PWA: No-Op.
+ */
+export async function clearIdbMirror(): Promise<void> {
+  if (!isAppStorageAvailable()) return;
+  silenced = true;
+  dirtyDbs.clear();
+  if (dumpTimer) {
+    clearTimeout(dumpTimer);
+    dumpTimer = null;
+  }
+  if (dumpRunning) await dumpRunning.catch(() => undefined);
+  const files = await appStorageList(IDB_MIRROR_PREFIX);
+  for (const file of files) {
+    try {
+      await appStorageDelete(file);
+    } catch {
+      /* Einzel-Leiche — der nächste Voll-Abzug einer neuen Sitzung überschreibt */
+    }
+  }
+}
+
+declare global {
+  interface Window {
+    __aregolandIdbRestoreFailed?: boolean;
+  }
+}
