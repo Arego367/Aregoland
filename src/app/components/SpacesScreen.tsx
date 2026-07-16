@@ -85,7 +85,7 @@ import {
   verifySpaceChatMessage,
   isUnsignedMessage,
   encryptSpaceChatMessage,
-  encryptSpaceChatMessageWithKey,
+  buildBackfillWire,
   acceptIncomingWire,
   fitsStoredBudget,
   decryptSpaceChatMessage,
@@ -3378,26 +3378,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
     // 664: Backfill fail-closed verschluesseln — gespeicherte Nachrichten
     // liegen lokal als Klartext, duerfen den Relay aber nur als Ciphertext
-    // passieren. Re-Encrypt mit dem (aktuellen) Sender-Key des ORIGINAL-Autors,
-    // damit der Empfaenger sie wie eine Live-Nachricht entschluesselt
-    // (Key-Lookup laeuft ueber `authorId`). Ohne Key des Autors wird die
-    // Nachricht uebersprungen — nie Klartext. MLS-Raeume kapseln als frische
-    // Application-Message (Gruppen-Key, `authorId`-unabhaengig).
-    const buildBackfillWire = async (m: SpaceChatMessage): Promise<SpaceChatMessage | null> => {
-      try {
-        if (selectedSpace && getActiveEncryptionMode(selectedSpace) === 'mls') {
-          const registrationId = await getMlsRegistrationId();
-          return await encryptSpaceChatMessageMls({ msg: m, spaceId: selectedSpace.id, registrationId });
-        }
-        const keyBase64 = identity && m.authorId === identity.deviceId
-          ? loadOwnSenderKey(channel.id)?.keyBase64
-          : loadReceivedSenderKey(m.authorId, channel.id)?.keyBase64;
-        if (!keyBase64) return null;
-        return await encryptSpaceChatMessageWithKey(m, keyBase64);
-      } catch {
-        return null;
-      }
-    };
+    // passieren. Die Arbeit selbst steht in `space-chats.ts` (dort greift der
+    // Smoke-Test sie), hier wird nur zusammengetragen, was am Bildschirm haengt:
+    // eigene Geraete-Id und ob der Raum auf MLS gelockt ist.
+    const backfillWireFor = (m: SpaceChatMessage) => buildBackfillWire({
+      msg: m,
+      channelId: channel.id,
+      ownDeviceId: identity?.deviceId,
+      mlsSpaceId: selectedSpace && getActiveEncryptionMode(selectedSpace) === 'mls'
+        ? selectedSpace.id
+        : undefined,
+    });
 
     ws.onopen = () => {
       ws.send(JSON.stringify({ type: "join", roomId }));
@@ -3472,14 +3463,29 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               // 664: Der lokale Verlauf liegt als Klartext — vor dem Versand
               // ueber den Relay jede Nachricht neu versiegeln (fail-closed:
               // ohne Key des Autors wird sie ausgelassen, nie Klartext).
+              //
+              // EIN FRAME PRO NACHRICHT, nicht alle in einem. Frueher gingen
+              // alle 50 (`BACKFILL_MAX`) zusammen raus — das war nur deshalb
+              // harmlos, weil der Backfill die Medien-Bytes verlor und ein
+              // Frame ~50 KB blieb. Jetzt reisen sie wieder mit: gemessen
+              // ~5,3 MiB fuer ein 3-MB-Foto, also sprengen schon ~19 Fotos die
+              // 100-MiB-Frame-Decke des Relays (ws-`maxPayload`, Default). Der
+              // Relay wirft dann den GANZEN Frame weg und schliesst die
+              // Verbindung — auch die Textnachrichten darin kaemen nicht an,
+              // und der Absender verlaere seine Chat-Verbindung. Einzeln bleibt
+              // jeder Frame unter der Decke, aus demselben Grund wie im
+              // Live-Sendepfad: eine EINZELNE Nachricht ist durch die
+              // 50-MB-Warnschwelle beim Anhaengen gedeckelt (~89 MB versiegelt).
+              // Nebenbei haelt der Sender nie mehr als eine versiegelte
+              // Nachricht im Speicher statt aller 50. Der Empfaenger merkt
+              // nichts: er verarbeitet `messages` je Frame, das Feld bleibt eine
+              // Liste (auch fuer Alt-Clients).
               void (async () => {
-                const wireMsgs: SpaceChatMessage[] = [];
                 for (const m of missing) {
-                  const w = await buildBackfillWire(m);
-                  if (w) wireMsgs.push(w);
-                }
-                if (wireMsgs.length > 0 && ws.readyState === WebSocket.OPEN) {
-                  ws.send(JSON.stringify({ type: "space-chat-backfill", channelId: channel.id, messages: wireMsgs, targetId: data.requesterId }));
+                  const w = await backfillWireFor(m);
+                  if (!w) continue;
+                  if (ws.readyState !== WebSocket.OPEN) return;
+                  ws.send(JSON.stringify({ type: "space-chat-backfill", channelId: channel.id, messages: [w], targetId: data.requesterId }));
                 }
               })();
             }

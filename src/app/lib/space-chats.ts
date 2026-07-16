@@ -21,7 +21,7 @@ import {
   loadOwnSenderKey,
   loadReceivedSenderKey,
 } from "./sender-keys";
-import { externalizeMedia } from "./chat-media";
+import { externalizeMedia, inlineMediaForWire } from "./chat-media";
 
 export interface SpaceChatMessage {
   id: string;
@@ -592,6 +592,63 @@ export async function encryptSpaceChatMessage(
   const own = loadOwnSenderKey(msg.channelId);
   if (!own) throw new SenderKeyMissingError(msg.channelId);
   return encryptSpaceChatMessageWithKey(msg, own.keyBase64);
+}
+
+/**
+ * Die Wire-Form einer NACHGELIEFERTEN Nachricht (Backfill). `null` heisst:
+ * auslassen — nie Klartext, nie etwas, das der Empfaenger sicher verwirft.
+ *
+ * Der Unterschied zum Live-Sendepfad ist die Quelle. Der baut die Wire-Form aus
+ * der Nachricht, wie sie geschrieben wurde; der Backfill baut sie aus der
+ * GESPEICHERTEN Form — und die traegt ihre Medien-Bytes nicht mehr, weil
+ * `saveSpaceChatMessage` sie ueber `externalizeMedia` in den Medien-Speicher
+ * ausgelagert hat. Geblieben ist `mediaId`.
+ *
+ * Darum holt `inlineMediaForWire` sie zuerst zurueck. Ohne diesen Schritt geht
+ * die Nachricht kaputt raus, und zwar leise: ihre Signatur deckt `fileData`
+ * (`canonicalContent` hasht die Bytes mit), der Empfaenger rechnet den
+ * contentHash ohne sie ueber `""` und verwirft sie als `invalid`. Ein
+ * nachgeliefertes Bild kaeme also nicht etwa ohne Bild an — es kaeme gar nicht
+ * an, und ein stiller Verwurf sieht aus wie „war halt nichts da". Nur Medien
+ * sind betroffen; reiner Text trifft auf beiden Seiten denselben Wert.
+ *
+ * Fail-closed wie der Sendepfad: ohne Key des ORIGINAL-Autors wird ausgelassen
+ * (der Empfaenger schlaegt den Key ueber `authorId` nach, darum dessen Key und
+ * nicht der eigene). MLS-Raeume kapseln als frische Application-Message, deren
+ * Gruppen-Key haengt nicht am Autor.
+ *
+ * Hier — nicht im Bildschirm — damit der Smoke-Test den echten Pfad prueft und
+ * nicht einen Nachbau davon. Genau diese Luecke ist der Grund fuer den Fehler:
+ * die Verschluesselung war heil, gefuettert wurde sie falsch.
+ */
+export async function buildBackfillWire(args: {
+  msg: SpaceChatMessage;
+  /** Der Kanal, aus dessen Verlauf die Nachricht stammt — Quelle des Key-Lookups. */
+  channelId: string;
+  /** Eigene Geraete-Id: eigene Nachrichten sind mit dem EIGENEN Sender-Key versiegelt. */
+  ownDeviceId?: string;
+  /** Gesetzt, wenn der Raum auf MLS gelockt ist. */
+  mlsSpaceId?: string;
+}): Promise<SpaceChatMessage | null> {
+  const { msg, channelId, ownDeviceId, mlsSpaceId } = args;
+  try {
+    // Sind die Bytes weg (Aufraeum-Lauf), wird ausgelassen: mit falschem Hash zu
+    // senden hiesse, dem Empfaenger sicheren Muell zu schicken.
+    const full = await inlineMediaForWire(msg);
+    if (!full) return null;
+    if (mlsSpaceId) {
+      const { getMlsRegistrationId } = await import("./mls");
+      const registrationId = await getMlsRegistrationId();
+      return await encryptSpaceChatMessageMls({ msg: full, spaceId: mlsSpaceId, registrationId });
+    }
+    const keyBase64 = ownDeviceId && full.authorId === ownDeviceId
+      ? loadOwnSenderKey(channelId)?.keyBase64
+      : loadReceivedSenderKey(full.authorId, channelId)?.keyBase64;
+    if (!keyBase64) return null;
+    return await encryptSpaceChatMessageWithKey(full, keyBase64);
+  } catch {
+    return null;
+  }
 }
 
 // ── 664: Warte-Puffer fuer noch nicht entschluesselbare Nachrichten ─────────

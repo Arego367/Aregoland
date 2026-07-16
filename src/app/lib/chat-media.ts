@@ -281,6 +281,47 @@ export async function internalizeMedia<T extends MediaCarrier>(
 }
 
 /**
+ * Das Gegenstück zu `externalizeMedia` für den Weg zurück nach DRAUSSEN: holt
+ * die ausgelagerten Bytes in die Nachricht zurück, sodass wieder genau die Form
+ * dasteht, die vor dem Speichern signiert und versiegelt wurde.
+ *
+ * Wer eine GESPEICHERTE Nachricht neu versiegelt, muss hier durch — sonst geht
+ * sie kaputt raus, und zwar leise. Die gespeicherte Form trägt nur noch
+ * `mediaId`; ihre Signatur deckt aber `fileData`, weil der `contentHash` die
+ * Bytes mit hasht. Ohne sie versiegelt der Sende-Pfad `fileData: undefined`,
+ * der Empfänger rechnet den Hash über `""` und verwirft die Nachricht als
+ * `invalid`. Sie käme also nicht etwa ohne Bild an — sie käme gar nicht an.
+ *
+ * `null` heißt: die Bytes liegen nicht (mehr) hier — Aufräum-Lauf, verdrängte
+ * IndexedDB, oder eine Rückholung, bei der die Chat-Medien abgewählt waren.
+ * Dann darf die Nachricht NICHT raus, und zwar aus zwei verschiedenen Gründen:
+ * eine SIGNIERTE wäre ohnehin Müll (der Empfänger rechnet den Hash ohne die
+ * Bytes und verwirft sie), eine UNSIGNIERTE käme sogar an — aber als leere
+ * Blase, denn eine Bild-Nachricht hat keinen Text. Ein Bild ohne Bild ist nicht
+ * die Nachricht, die jemand geschrieben hat. Auslassen ist beide Male die
+ * ehrlichere Antwort — dieselbe Linie wie „verworfen, nicht gekürzt" an der
+ * Größen-Grenze in `space-chats.ts`.
+ *
+ * Hash-treu ist das, solange `fileData` eine DataURL war: dann legt
+ * `externalizeMedia` sie unverändert ab und hier kommt dieselbe Zeichenkette
+ * zurück. Unser Sende-Pfad erzeugt sie immer so (`readAsDataURL`). Käme von
+ * einem fremden Client nacktes Base64, hätte `externalizeMedia` es beim
+ * Ablegen zur DataURL normalisiert — dann weicht der Hash ab und die Nachricht
+ * fällt beim Empfänger durch. Das ist fail-closed und trifft nur genau diese
+ * eine Nachricht.
+ */
+export async function inlineMediaForWire<T extends MediaCarrier>(msg: T): Promise<T | null> {
+  // Kein Verweis: entweder reiner Text oder eine Bestands-Nachricht, die ihre
+  // Bytes noch inline trägt — beides ist schon die signierte Form.
+  if (!msg.mediaId) return msg;
+  const dataUrl = await getChatMediaUrl(msg.mediaId);
+  if (!dataUrl) return null;
+  const out = { ...msg, fileData: dataUrl };
+  delete out.mediaId;
+  return out;
+}
+
+/**
  * Die Bytes einer Nachricht zum Anzeigen bzw. Weiterschicken — egal ob sie
  * schon getrennt ist (`mediaId`) oder noch aus der Zeit davor stammt
  * (`fileData` inline). Gibt immer eine vollständige DataURL zurück oder `null`,

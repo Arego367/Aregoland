@@ -30,6 +30,11 @@
 //  12) fitsStoredBudget fängt dieselbe Bombe nach dem Entschlüsseln ab
 //      (5-MB-`text` im Ciphertext — braucht den Autor-Key, landet aber genauso
 //      im Verlauf).
+//  14) Backfill einer MEDIEN-Nachricht aus der GESPEICHERTEN Form: die Bytes
+//      müssen vor dem Neu-Versiegeln zurück in die Nachricht, sonst bricht die
+//      Signatur und der Empfänger verwirft sie. Mit echter ECDSA-Signatur und
+//      echtem Speicher-Weg — die Checks 6/8 oben versiegeln eine Nachricht, die
+//      ihre Bytes noch inline trägt, und treffen den Fehler darum nicht.
 //
 // Läuft als:  npx tsx tests/space-chat-e2e-strict.smoke.mjs
 
@@ -51,6 +56,43 @@ globalThis.window = {
   dispatchEvent: () => true,
 };
 
+// Eigenbau-IndexedDB, nur was `chat-media.ts` hier nutzt (put/get/delete). Ohne
+// ihn läuft `externalizeMedia` in seinen eigenen Rückfall („Ablegen gescheitert
+// → Bytes bleiben inline") und der Speicher-Weg unten wäre eine Attrappe: die
+// gespeicherte Form trüge ihre Bytes noch, und genau daran hängt der Fehler,
+// den Check 14 sucht.
+const mediaRows = new Map();
+const idbStore = {
+  put: (v) => { mediaRows.set(v.id, v); return {}; },
+  get: (k) => { const r = {}; queueMicrotask(() => { r.result = mediaRows.get(k); r.onsuccess?.(); }); return r; },
+  getKey: (k) => { const r = {}; queueMicrotask(() => { r.result = mediaRows.has(k) ? k : undefined; r.onsuccess?.(); }); return r; },
+  delete: (k) => { mediaRows.delete(k); return {}; },
+  indexNames: { contains: () => true },
+  createIndex: () => {},
+  index: () => ({ openKeyCursor: () => ({}) }),
+};
+globalThis.indexedDB = {
+  open: () => {
+    const req = {};
+    queueMicrotask(() => {
+      req.result = {
+        objectStoreNames: { contains: () => false },
+        createObjectStore: () => idbStore,
+        transaction: () => {
+          const tx = { objectStore: () => idbStore };
+          queueMicrotask(() => tx.oncomplete?.());
+          return tx;
+        },
+        onversionchange: null,
+      };
+      req.onupgradeneeded?.();
+      req.onsuccess?.();
+    });
+    return req;
+  },
+};
+globalThis.IDBKeyRange = { bound: (lower, upper) => ({ lower, upper }) };
+
 const { saveOwnSenderKey, saveReceivedSenderKey } = await import('../src/app/lib/sender-keys.ts');
 const {
   saveSpaceChatMessage,
@@ -64,8 +106,12 @@ const {
   removePendingDecrypt,
   acceptIncomingWire,
   fitsStoredBudget,
+  signSpaceChatMessage,
+  verifySpaceChatMessage,
+  buildBackfillWire,
 } = await import('../src/app/lib/space-chats.ts');
-const { generateSenderKeyBase64 } = await import('../src/app/auth/crypto.ts');
+const { generateSenderKeyBase64, deriveDeviceIdFromJwk } = await import('../src/app/auth/crypto.ts');
+const { inlineMediaForWire, deleteChatMedia } = await import('../src/app/lib/chat-media.ts');
 
 let failed = 0;
 function ok(cond, msg) {
@@ -273,6 +319,103 @@ ok(!storedJson.includes('FREMDFELD-MARKER'), 'das Fremdfeld kommt NICHT im Speic
 ok(!storedJson.includes('cm-untergeschoben'), 'die untergeschobene mediaId kommt NICHT im Speicher an');
 const storedMsgs = loadSpaceChatMessages(STORE_CHANNEL);
 ok(storedMsgs.length === 1 && storedMsgs[0].text === msg.text && storedMsgs[0].authorName === msg.authorName, '… und die Nachricht selbst steht ganz normal im Verlauf');
+
+// 14) Backfill einer MEDIEN-Nachricht aus der GESPEICHERTEN Form.
+//
+// Der Backfill baut nicht aus der Nachricht, wie sie gesendet wurde, sondern aus
+// der, wie sie im Verlauf liegt — und die trägt ihre Bytes nicht mehr:
+// `externalizeMedia` hat sie beim Speichern ausgelagert, geblieben ist `mediaId`.
+// Ihre Signatur deckt `fileData` aber weiterhin, `canonicalContent` hasht die
+// Bytes mit.
+//
+// Wer sie also ohne die Bytes neu versiegelt, schickt etwas raus, das der
+// Empfänger sauber entschlüsselt, dessen contentHash er aber über `""` rechnet:
+// Signatur `invalid` → verworfen. Kein Fehler, keine Meldung, das Bild kommt
+// einfach nie an. Reiner Text ist nicht betroffen (`fileData ?? ""` trifft auf
+// beiden Seiten denselben Wert) — nur Medien, und ein stiller Verwurf sieht aus
+// wie „war halt nichts da".
+//
+// Die Checks 6/8 oben treffen das nicht: sie versiegeln `msg`, und der trägt
+// seine Bytes noch inline. Darum läuft hier alles echt — echtes ECDSA-Paar,
+// echter Speicher-Weg (saveSpaceChatMessage → externalizeMedia), echter
+// Backfill-Pfad.
+const MEDIA_CHANNEL = 'chan-media';
+const mediaKey = generateSenderKeyBase64();
+const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+const privateKeyJwk = await crypto.subtle.exportKey('jwk', pair.privateKey);
+const publicKeyJwk = await crypto.subtle.exportKey('jwk', pair.publicKey);
+const MEDIA_AUTHOR = await deriveDeviceIdFromJwk(publicKeyJwk);
+saveOwnSenderKey({ channelId: MEDIA_CHANNEL, keyBase64: mediaKey, generatedAt: '2026-07-03T11:00:00.000Z' });
+saveReceivedSenderKey({ senderDeviceId: MEDIA_AUTHOR, channelId: MEDIA_CHANNEL, keyBase64: mediaKey, receivedAt: '2026-07-03T11:30:00.000Z' });
+
+// So verlässt sie den Sendepfad: Bytes inline als DataURL (`readAsDataURL`).
+const photoBytes = 'data:image/png;base64,' + 'A'.repeat(512);
+const photo = {
+  id: 'm-photo', channelId: MEDIA_CHANNEL, authorId: MEDIA_AUTHOR, authorName: 'Alice Beispiel',
+  text: '', timestamp: '2026-07-03T12:00:00.000Z',
+  type: 'image', fileData: photoBytes, fileName: 'foto.png', fileMime: 'image/png',
+};
+const signedPhoto = await signSpaceChatMessage(photo, { keyType: 'jwk', privateKeyJwk }, publicKeyJwk);
+ok(await verifySpaceChatMessage(signedPhoto) === 'valid', 'die frisch signierte Medien-Nachricht ist gültig');
+
+// Der echte Speicher-Weg — danach liegt sie im Verlauf, ohne ihre Bytes.
+await saveSpaceChatMessage(MEDIA_CHANNEL, signedPhoto);
+const storedPhoto = loadSpaceChatMessages(MEDIA_CHANNEL)[0];
+ok(storedPhoto.fileData === undefined && !!storedPhoto.mediaId, 'die gespeicherte Form trägt nur noch mediaId — die Bytes liegen im Medien-Speicher');
+ok(!!storedPhoto.sig, '… ihre Signatur liegt weiter dabei, und die deckt fileData mit');
+
+// Negativ-Kontrolle: genau das, was der Backfill ohne das Zurückholen täte. Sie
+// hält den Fehler-MECHANISMUS fest — dass ohne die Bytes wirklich die Signatur
+// bricht und nicht bloß das Bild fehlt. (Was das Zurückholen im Backfill
+// absichert, ist der `buildBackfillWire`-Check weiter unten: fällt der Aufruf
+// dort heraus, fällt er.)
+const naiveWire = await encryptSpaceChatMessageWithKey(storedPhoto, mediaKey);
+const naive = await decryptSpaceChatMessage(naiveWire);
+ok(naive.result === 'decrypted', 'die gespeicherte Form OHNE Bytes zu versiegeln entschlüsselt zwar sauber …');
+ok(naive.msg.fileData === undefined, '… kommt aber ohne Bytes an …');
+ok(await verifySpaceChatMessage(naive.msg) === 'invalid', '… und fällt durch die Signatur — genau so verschwanden nachgelieferte Bilder');
+
+// Das Zurückholen für sich: genau die Bytes, die signiert wurden.
+const restored = await inlineMediaForWire(storedPhoto);
+ok(restored !== null && restored.fileData === photoBytes, 'inlineMediaForWire holt genau die Bytes zurück, die signiert wurden');
+ok(restored.mediaId === undefined, '… und nimmt den lokalen Verweis wieder heraus (die signierte Form kannte ihn nicht)');
+
+// Und jetzt der ECHTE Backfill-Pfad — dieselbe Funktion, die der Bildschirm
+// ruft. Sie hier zu prüfen (statt ihre Teile einzeln) ist der Punkt: die
+// Verschlüsselung war nie kaputt, sie wurde falsch gefüttert. Ein Test, der nur
+// inlineMediaForWire prüft, liefe weiter grün, wenn der Backfill den Aufruf
+// wieder verlöre.
+const goodWire = await buildBackfillWire({ msg: storedPhoto, channelId: MEDIA_CHANNEL, ownDeviceId: 'device-jemand-anderes' });
+ok(!JSON.stringify(goodWire).includes(storedPhoto.mediaId), 'der lokale Medien-Verweis steht auch im Backfill-Wire nirgends');
+ok(Object.keys(goodWire).filter((k) => !WIRE_ALLOWED.has(k)).length === 0, '… und die Backfill-Wire-Form trägt NUR erlaubte Felder');
+
+// Und zwar in der Reihenfolge, in der der Empfänger wirklich arbeitet
+// (`processIncomingMsg`): erst die Eingangstür, dann entschlüsseln, dann die
+// Signatur. Die Tür ist der Punkt, an dem eine zu große oder falsch geformte
+// Nachricht rausfliegt — die nachgelieferte muss durch sie hindurch.
+const atDoorBackfill = acceptIncomingWire(goodWire);
+ok(atDoorBackfill !== null, 'die nachgelieferte Medien-Nachricht kommt durch die Eingangstür');
+const good = await decryptSpaceChatMessage(atDoorBackfill);
+ok(good.result === 'decrypted', '… entschlüsselt');
+ok(good.msg.fileData === photoBytes, '… die Bytes kommen beim Empfänger an');
+ok(await verifySpaceChatMessage(good.msg) === 'valid', '… und ihre Signatur hält: sie wird NICHT mehr verworfen');
+
+// Fail-closed: ohne Key des Original-Autors wird ausgelassen, nie Klartext.
+const noKeyBackfill = await buildBackfillWire({ msg: { ...storedPhoto, authorId: 'device-unbekannt' }, channelId: MEDIA_CHANNEL, ownDeviceId: 'device-jemand-anderes' });
+ok(noKeyBackfill === null, 'ohne Sender-Key des Original-Autors liefert der Backfill null (fail-closed, kein Klartext)');
+
+// Sind die Bytes weg (Aufräum-Lauf), darf gar nichts raus: mit falschem Hash zu
+// senden hieße, dem Empfänger sicheren Müll zu schicken.
+await deleteChatMedia([storedPhoto.mediaId]);
+ok(await inlineMediaForWire(storedPhoto) === null, 'sind die Bytes weg, liefert inlineMediaForWire null …');
+ok(await buildBackfillWire({ msg: storedPhoto, channelId: MEDIA_CHANNEL, ownDeviceId: 'device-jemand-anderes' }) === null, '… und der Backfill lässt die Nachricht aus, statt sie mit gebrochenem Hash zu schicken');
+
+// Reiner Text geht unverändert durch — er hatte nie Bytes. Gleiche Referenz
+// zurück heißt zugleich: kein Griff in den Medien-Speicher.
+const textOnly = { id: 'm-text', channelId: MEDIA_CHANNEL, authorId: MEDIA_AUTHOR, text: 'nur Text', timestamp: '2026-07-03T12:01:00.000Z' };
+ok(await inlineMediaForWire(textOnly) === textOnly, 'eine Text-Nachricht reicht inlineMediaForWire unverändert durch');
+const textWire = await buildBackfillWire({ msg: textOnly, channelId: MEDIA_CHANNEL, ownDeviceId: 'device-jemand-anderes' });
+ok((await decryptSpaceChatMessage(textWire)).msg.text === 'nur Text', '… und wird vom Backfill ganz normal nachgeliefert');
 
 if (failed > 0) { console.error(`\n${failed} Check(s) FEHLGESCHLAGEN`); process.exit(1); }
 console.log('\nAlle Checks bestanden.');
