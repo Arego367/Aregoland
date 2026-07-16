@@ -38,6 +38,10 @@ export interface SpaceChatMessage {
    * Relay und gehört darum weder in `canonicalContent` noch in
    * `EncryptedPayload` — die Bytes sind auf dem anderen Gerät andere Bytes mit
    * einer anderen Id.
+   *
+   * Durchgesetzt von `stripLocalFields`, und zwar auf BEIDEN Seiten: das Feld
+   * ist weder von der Signatur noch vom Ciphertext gedeckt, ein Wert von
+   * draußen ist also nie vertrauenswürdig.
    */
   mediaId?: string;
   /**
@@ -337,6 +341,37 @@ function extractPayload(msg: SpaceChatMessage): EncryptedPayload {
   };
 }
 
+/**
+ * Wirft die rein LOKALEN Felder weg — die, die beschreiben, wie die Nachricht
+ * auf DIESEM Gerät liegt. Sie haben auf der Leitung in keiner Richtung etwas
+ * verloren, und beide Seiten räumen selbst durch, statt sich auf die andere zu
+ * verlassen:
+ *
+ *  * **Ausgehend** gäbe `mediaId` dem Relay einen stabilen Korrelator: gleiche
+ *    Id heißt gleiches Bild, quer über Nachrichten und Kanäle. (Dass überhaupt
+ *    ein Medium dranhängt, verrät ihm die Länge von `enc.ct` ohnehin — der
+ *    Korrelator ist der Gewinn, nicht die Verdeckung des Anhangs.) Betroffen
+ *    ist nur der Backfill: er versiegelt die GESPEICHERTE Form neu, und die
+ *    trägt die Id — der Live-Sendepfad baut die Wire-Form vor dem Auslagern,
+ *    dort gibt es sie noch gar nicht.
+ *  * **Eingehend** ist eine Id von draußen bestenfalls wertlos — es ist die
+ *    LOKALE Id des Absenders, und hier vergibt `externalizeMedia` beim
+ *    Auslagern seine eigene. Schlimmstenfalls ist sie untergeschoben: das Feld
+ *    ist von Signatur (`canonicalContent`) und Ciphertext (`extractPayload`)
+ *    ungedeckt, jeder Peer kann es also an eine fremde, gültig signierte
+ *    Nachricht hängen und weiterfluten. Käme sie neben `fileData` an, stiege
+ *    `externalizeMedia` aus (`if (!msg.fileData || msg.mediaId) return msg;`):
+ *    die Bytes blieben als Base64 im localStorage liegen — die Quota-Bombe,
+ *    gegen die die Medien-Trennung gebaut wurde, geschluckt vom stillen `catch`
+ *    in `saveSpaceChatMessage` — und `resolveMediaUrl` zeigte statt des Bildes
+ *    das Medium, auf das die untergeschobene Id zeigt.
+ */
+export function stripLocalFields<T extends SpaceChatMessage>(msg: T): T {
+  const stripped = { ...msg };
+  delete stripped.mediaId;
+  return stripped;
+}
+
 // Klartext bleibt im Wire nur, was der Transport wirklich braucht:
 //   * `channelId` — WS-Raum-Routing
 //   * `authorId`  — Sender-Key-Lookup beim Entschluesseln (+ Signatur-Bindung)
@@ -344,10 +379,11 @@ function extractPayload(msg: SpaceChatMessage): EncryptedPayload {
 //   * `timestamp` — Backfill-Abgleich; der Relay sieht die Sende-Zeit ohnehin live
 //   * `sig`/`senderPublicKeyJwk` — Authentizitaet (Public-Key ist kein Geheimnis)
 // Alles andere — auch Klarname (`authorName`) und Nachrichten-Typ (`type`) —
-// reist im Ciphertext.
+// reist im Ciphertext. Die rein lokalen Felder reisen gar nicht: die wirft
+// `stripLocalFields` weg.
 function stripPlaintextContent(msg: SpaceChatMessage): SpaceChatMessage {
   const stripped: SpaceChatMessage = {
-    ...msg,
+    ...stripLocalFields(msg),
     text: "",
     authorName: "",
   };

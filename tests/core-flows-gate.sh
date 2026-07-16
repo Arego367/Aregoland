@@ -126,6 +126,11 @@ SMOKE_TESTS=(
   tests/mls.fullimpl.smoke.mjs
   tests/safety-number.smoke.mjs
   tests/mls.clientconfig-reload.smoke.mjs
+  # Haus-Chat: fail-closed + was den Klartext-Rahmen verlaesst. Die
+  # Allowlist-Pruefung darin faengt jedes NEUE Feld, das jemand versehentlich
+  # am Ciphertext vorbei ins Wire haengt — genau so ist `mediaId` reingeraten.
+  # Deshalb muss sie auch laufen und nicht nur dastehen.
+  tests/space-chat-e2e-strict.smoke.mjs
   # GERAETE-ABGLEICH — eigene Cloud, Haus-Wolke, Sync-Logik (LWW/Tombstone)
   tests/cloud-backup-engine.smoke.mjs
   tests/cloud-backup-transfer.smoke.mjs

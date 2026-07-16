@@ -411,13 +411,13 @@ interface ReferenceScan {
  *   beide: eine Gruppen-Room heißt `group-…` und hat kein `:`.
  * - `aregoland_space_chats` — alle Haus-Kanäle unter einem Schlüssel.
  * - `aregoland_space_chat_pending_decrypt` — der Warte-Puffer des Haus-Chats,
- *   für Nachrichten, deren Schlüssel noch fehlt. Meist trägt der gar keine
- *   `mediaId` (die Wire-Form entsteht VOR dem Auslagern) oder die des Absenders,
- *   die hier auf nichts zeigt. Ein Fall bleibt aber: der Backfill liefert auch
- *   die EIGENEN Nachrichten zurück, und `stripPlaintextContent`
- *   (`space-chats.ts`) räumt `fileData` weg, lässt `mediaId` aber stehen — eine
- *   eigene, wartende Nachricht hält damit einen echten Verweis, und den
- *   einzigen, sobald ihr Kanal-Eintrag aus dem 500er-Deckel gefallen ist.
+ *   für Nachrichten, deren Schlüssel noch fehlt. Neu ankommende tragen keine
+ *   `mediaId` mehr: `stripLocalFields` (`space-chats.ts`) wirft sie auf beiden
+ *   Seiten weg — der Absender legt sie nicht mehr in den Klartext-Rahmen, und
+ *   was doch eine mitschickt, wird beim Empfang bereinigt. BESTANDS-Einträge
+ *   tragen sie weiter; die zeigt zwar meist ins Leere (es ist die lokale Id des
+ *   Absenders), kann aber die eigene sein — die Id lief über den Klartext-
+ *   Rahmen, konnte also auf dem Umweg über einen Peer zurückkommen.
  *   Mitzulesen kostet nichts und macht nur vorsichtiger.
  *
  * Nur die beiden ECHTEN Verläufe zählen als „Quelle steht da" (`has…Source`) —

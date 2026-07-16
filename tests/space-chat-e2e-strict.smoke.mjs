@@ -4,8 +4,11 @@
 //   1) encryptSpaceChatMessage wirft SenderKeyMissingError ohne eigenen
 //      Sender-Key (fail-closed — kein Klartext-Rückfall mehr).
 //   2) Mit eigenem Key: Wire-Form trägt NUR Transport-Metadaten — text,
-//      authorName, type, fileData/fileName/fileMime, mentions und die
-//      related-task-Felder sind versiegelt.
+//      authorName, type, fileData/fileName/fileMime, mentions, die
+//      related-task-Felder und der lokale Medien-Verweis mediaId sind weg.
+//      Geprüft wird zusätzlich per ALLOWLIST über `Object.keys` — die
+//      Einzel-Checks daneben sind blind für jedes NEUE Feld, und genau so ist
+//      `mediaId` durchgerutscht.
 //   3) Empfänger mit dem Sender-Key des Autors entschlüsselt die Wire-Form
 //      und bekommt alle Felder (inkl. authorName/type) zurück.
 //   4) Ohne Key des Autors: `missing_key` (Aufrufer puffert statt verwirft).
@@ -14,6 +17,11 @@
 //      des Original-Autors) ist mit dem Empfangs-Pfad kompatibel.
 //   7) Warte-Puffer (addPendingDecrypt/loadPendingDecrypt/removePendingDecrypt)
 //      dedupliziert per id und räumt sauber auf.
+//   8) Eigen-Key-Fallback: eigene Backfill-Nachricht über den eigenen Key.
+//   9) Fremder Autor ohne passenden Key bleibt `missing_key`, nicht `failed`.
+//  10) stripLocalFields verwirft eine mediaId von draußen (ungedeckt von
+//      Signatur und Ciphertext, also frei fälschbar) und lässt die Bytes in
+//      Ruhe — der Empfänger vergibt über externalizeMedia seine eigene Id.
 //
 // Läuft als:  npx tsx tests/space-chat-e2e-strict.smoke.mjs
 
@@ -44,6 +52,7 @@ const {
   addPendingDecrypt,
   loadPendingDecrypt,
   removePendingDecrypt,
+  stripLocalFields,
 } = await import('../src/app/lib/space-chats.ts');
 const { generateSenderKeyBase64 } = await import('../src/app/auth/crypto.ts');
 
@@ -69,6 +78,11 @@ const msg = {
   mentions: ['device-bob'],
   relatedTaskId: 'task-9',
   relatedTaskTitle: 'Einkauf',
+  // Der lokale Medien-Verweis. Steht hier bewusst mit drin: der Backfill
+  // versiegelt die GESPEICHERTE Form neu (loadSpaceChatMessages → nach dem
+  // Auslagern), und genau die trägt ihn — der Live-Sendepfad baut die
+  // Wire-Form davor, dort gibt es ihn noch nicht.
+  mediaId: 'cm-nur-lokal',
 };
 
 // 1) fail-closed ohne eigenen Key
@@ -86,8 +100,23 @@ ok(wire.authorName === '', 'authorName (Klarname) ist im Wire geleert');
 ok(wire.type === undefined, 'type ist im Wire entfernt');
 ok(wire.fileData === undefined && wire.fileName === undefined && wire.fileMime === undefined, 'Datei-Felder sind im Wire entfernt');
 ok(wire.mentions === undefined && wire.relatedTaskId === undefined && wire.relatedTaskTitle === undefined, 'mentions/related-task sind im Wire entfernt');
+ok(wire.mediaId === undefined, 'mediaId (lokaler Medien-Verweis) ist im Wire entfernt');
 ok(wire.id === msg.id && wire.channelId === CHANNEL && wire.authorId === AUTHOR && wire.timestamp === msg.timestamp, 'Transport-Metadaten (id/channelId/authorId/timestamp) bleiben');
 ok(!JSON.stringify(wire).includes('geheimer Text') && !JSON.stringify(wire).includes('Alice Beispiel'), 'weder Text noch Klarname stehen im Wire-JSON');
+ok(!JSON.stringify(wire).includes('cm-nur-lokal'), 'der lokale Medien-Verweis steht nirgends im Wire-JSON');
+
+// Allowlist statt Deny-List. Die Einzel-Checks oben nennen jedes Feld beim
+// Namen und sind damit blind für das NÄCHSTE, das dazukommt — so ist `mediaId`
+// überhaupt erst in den Klartext-Rahmen geraten. Hier fällt jedes unbekannte
+// Feld auf, ohne dass jemand daran denken muss.
+const WIRE_ALLOWED = new Set([
+  'id', 'channelId', 'authorId', 'timestamp', // Transport
+  'text', 'authorName',                        // bleiben, aber geleert
+  'sig', 'senderPublicKeyJwk',                 // Authentizität (kein Geheimnis)
+  'enc', 'mls',                                // Ciphertext
+]);
+const unexpected = Object.keys(wire).filter((k) => !WIRE_ALLOWED.has(k));
+ok(unexpected.length === 0, `Wire-Form trägt NUR erlaubte Felder (unerwartet: ${unexpected.join(', ') || '—'})`);
 
 // 4) ohne Key des Autors: missing_key — eigener Kanal ohne jeden lokalen Key
 // (im Test teilen sich Sender und Empfänger denselben localStorage; auf
@@ -106,6 +135,7 @@ ok(decoded.authorName === msg.authorName, 'authorName wiederhergestellt');
 ok(decoded.type === 'image' && decoded.fileName === 'foto.png', 'type + Datei-Felder wiederhergestellt');
 ok(JSON.stringify(decoded.mentions) === JSON.stringify(msg.mentions) && decoded.relatedTaskId === 'task-9', 'mentions/related-task wiederhergestellt');
 ok(decoded.enc === undefined, 'enc-Feld nach Entschlüsselung entfernt');
+ok(decoded.mediaId === undefined, 'die entschlüsselte Form trägt keine mediaId — genau die geht in saveSpaceChatMessage, und externalizeMedia vergibt dort eine frische, HIER gültige Id');
 
 // 5) Tampering → failed
 const tampered = { ...wire, enc: { ...wire.enc, ct: wire.enc.ct.slice(0, -4) + (wire.enc.ct.endsWith('AAAA') ? 'BBBB' : 'AAAA') } };
@@ -143,6 +173,23 @@ ok(ownBack.result === 'decrypted' && ownBack.msg.text === msg.text, 'eigene Back
 const foreignWire = await encryptSpaceChatMessageWithKey({ ...msg, id: 'm-foreign', channelId: OWN_CHANNEL, authorId: 'device-stranger' }, generateSenderKeyBase64());
 const foreign = await decryptSpaceChatMessage(foreignWire);
 ok(foreign.result === 'missing_key', 'fremde Nachricht ohne passenden Key bleibt missing_key trotz Eigen-Key-Versuch');
+
+// 10) Empfangs-Seite: eine mediaId von draußen wird verworfen
+// Der Sender-Fix allein genügt nicht: das Feld ist weder von der Signatur
+// (`canonicalContent`) noch vom Ciphertext (`extractPayload`) gedeckt — ein
+// Peer kann es also an eine fremde, gültig signierte Nachricht hängen und
+// weiterfluten. Käme es neben `fileData` durch, stiege `externalizeMedia` aus
+// (`if (!msg.fileData || msg.mediaId) return msg;`): die Bytes blieben als
+// Base64 im localStorage liegen (Quota-Bombe, geschluckt vom stillen catch in
+// saveSpaceChatMessage) und die Anzeige zeigte das untergeschobene Medium.
+const injected = stripLocalFields({ ...wire, mediaId: 'cm-untergeschoben' });
+ok(injected.mediaId === undefined, 'untergeschobene mediaId wird beim Empfang verworfen');
+ok(injected.id === wire.id && injected.channelId === CHANNEL && !!injected.enc, 'stripLocalFields lässt Transport-Felder und Ciphertext unberührt');
+// Die Bytes bleiben liegen — nur so bekommt externalizeMedia seinen Normalfall
+// zurück und vergibt beim Auslagern eine frische, HIER gültige Id. Nähme der
+// Strip die Bytes mit, zeigte die Blase ins Leere.
+const withBytes = stripLocalFields({ ...msg, mediaId: 'cm-fremd' });
+ok(withBytes.mediaId === undefined && withBytes.fileData === msg.fileData, 'stripLocalFields nimmt nur die Id, nie die Bytes');
 
 if (failed > 0) { console.error(`\n${failed} Check(s) FEHLGESCHLAGEN`); process.exit(1); }
 console.log('\nAlle Checks bestanden.');
