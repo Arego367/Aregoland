@@ -136,6 +136,13 @@ class CallForegroundService : Service() {
         private var isRunning = false
 
         /**
+         * Von außen abfragbar (Weckruf-Auftauen im Plugin): läuft gerade ein
+         * Anruf-Vordergrunddienst? Dann darf das Wieder-Einfrieren der WebView
+         * (pauseTimers wirkt prozessweit!) NICHT feuern.
+         */
+        fun isActive(): Boolean = isRunning
+
+        /**
          * Läuft der Dienst mit tatsächlich DEKLARIERTEM Kamera-Typ? (669: Ohne den
          * Kamera-Typ entzieht Android der App beim Minimieren die Kamera — der
          * Video-Anruf bricht ab. Mikrofon-Typ allein hält nur den Ton.)

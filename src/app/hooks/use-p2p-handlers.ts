@@ -97,6 +97,7 @@ import { applyIncomingFamilyGroup, loadFamilyGroupPending, removeFamilyGroupPend
 import { isChatMuted } from "@/app/lib/chat-mute";
 import { loadUnknownPolicy } from "@/app/lib/menschen-unknown";
 import { logDiag, shortId } from "@/app/lib/diagnostics";
+import { getSignalingMux } from "@/app/lib/signaling-mux";
 import type { P2PManager, P2PStatus, CallSignal } from "@/app/lib/p2p-manager";
 import type { CalendarEvent } from "@/app/types";
 import {
@@ -2271,6 +2272,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         data.payload.room
       ) {
         manager.ensureFreshConnection(data.payload.room, true);
+      } else if (data.type === 'push-wakeup') {
+        // Hintergrund-Empfang (PWA mit lebendem Fenster): der SW reicht den
+        // stillen Weckruf herein — Leitung wecken + Warteschlange nachreichen,
+        // statt ihn wie bisher nur im Diagnose-Log verpuffen zu lassen.
+        wakeForIncomingDelivery('sw');
       }
     };
     const swContainer = typeof navigator !== 'undefined' ? navigator.serviceWorker : undefined;
@@ -2301,8 +2307,26 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         if (showCallerName()) nativeSetIncomingCallerName(resolveCallerNameForRoom(room));
       }
     };
+    // Hintergrund-Empfang: Ein Nachrichten-Weckruf ({_t:'wakeup'}) hatte hier
+    // bisher KEINEN Zweig — die Zustellung hing allein an visibilitychange →
+    // visible, obwohl der Weckruf genau in dem Moment kommt, in dem der Absender
+    // online ist. Jetzt: Signaling-Leitung wecken (Zombie-Socket-Probe) + eigene
+    // Warteschlange nachreichen — der Absender erreicht uns dann sofort, die
+    // native Hülle taut die WebView dafür kurz auf (AregolandNativePlugin).
+    // Gedrosselt: FCM kann in Schüben kommen, eine Probe je 15 s genügt (der
+    // Server drosselt Weckrufe ohnehin auf 60 s je Ziel).
+    let lastDeliveryWakeMs = 0;
+    const wakeForIncomingDelivery = (source: string, kind?: string) => {
+      const now = Date.now();
+      if (now - lastDeliveryWakeMs < 15_000) return;
+      lastDeliveryWakeMs = now;
+      logDiag('push', 'wake-delivery', `source=${source} kind=${kind ?? '-'}`);
+      try { getSignalingMux().wake(); } catch { /* Mux noch nicht gebaut — Boot erledigt es */ }
+      flushAllPending();
+    };
+
     const onNativePushWakeup = (ev: Event) => {
-      const detail = (ev as CustomEvent<{ _t?: string; room?: string }>).detail;
+      const detail = (ev as CustomEvent<{ _t?: string; room?: string; kind?: string }>).detail;
       if (detail?._t === 'call' && detail.room) manager.ensureFreshConnection(detail.room, true); // 666: urgent
       // 440an: Auf dem nativen Gerät kommt das Ablehnen des Angerufenen als
       // FCM-Broadcast (kein Service Worker). An die offene App weiterreichen, damit
@@ -2335,6 +2359,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         if (detail.room && showCallerName()) {
           nativeNotifyMissedCallCaller(resolveCallerNameForRoom(detail.room));
         }
+      }
+      // Hintergrund-Empfang: stiller Weckruf (Nachricht/Datei/Abgleich) — Leitung
+      // hochziehen, solange der Absender noch online ist.
+      else if (detail?._t === 'wakeup') {
+        wakeForIncomingDelivery('native', detail.kind);
       }
     };
     window.addEventListener('aregolandnative:call-incoming', onNativeCallIncoming);

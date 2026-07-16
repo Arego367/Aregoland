@@ -13,6 +13,7 @@ import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
 import android.provider.Settings
 import android.os.Bundle
 import android.os.Handler
@@ -189,6 +190,13 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
                 }
                 AregolandFcmService.ACTION_WAKEUP -> {
                     val raw = intent.getStringExtra(AregolandFcmService.EXTRA_PAYLOAD) ?: "{}"
+                    // Hintergrund-Empfang: bei einem stillen Nachrichten-Weckruf
+                    // (_t:'wakeup') die eingefrorene WebView ZUERST kurz auftauen —
+                    // sonst erreicht das Plugin-Event unten nur eine stehende JS-Welt
+                    // und die Zustellung wartete doch wieder aufs App-Öffnen.
+                    // Anruf-Typen (_t:'call' …) haben ihre eigene Weck-Mechanik.
+                    val t = runCatching { org.json.JSONObject(raw).optString("_t") }.getOrDefault("")
+                    if (t == "wakeup") thawWebViewForWakeup()
                     // Inhaltsloses Routing-Payload (z.B. {_t,room}) 1:1 ins JS reichen.
                     trigger("pushWakeup", runCatching { JSObject(raw) }.getOrElse { JSObject() })
                 }
@@ -229,6 +237,12 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
     // stoßen wir die WebView beim Annehmen aus der Benachrichtigung direkt an
     // (wakeWebViewForCall) — gesperrt UND geschlossen-aber-offen.
     private var callWebView: WebView? = null
+
+    // Hintergrund-Empfang: bis wann läuft das aktuelle Auftau-Fenster
+    // ([thawWebViewForWakeup])? Ein späterer Weckruf verlängert es — nur der
+    // letzte Wieder-Einfrier-Lauf friert dann wirklich ein.
+    @Volatile
+    private var thawUntilElapsed = 0L
 
     // Native -> JS Anruf-Ereignisse (callIncoming/callAccepted/callRejected).
     //
@@ -1409,6 +1423,45 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
         }, 250L)
     }
 
+    /**
+     * Hintergrund-Empfang: die eingefrorene WebView für ein kurzes Fenster
+     * auftauen, damit ein stiller Nachrichten-Weckruf ({_t:'wakeup'}) wirklich
+     * zugestellt wird — der Absender ist GENAU JETZT online, das ist der
+     * perfekte Empfangs-Moment. Gegenstück zu [wakeWebViewForCall], nur ohne
+     * Anruf-Events: onResume/resumeTimers lassen das JS wieder laufen, das
+     * pushWakeup-Plugin-Event (fcmReceiver) erreicht dann die Hörer in
+     * use-p2p-handlers, die Signaling/P2P neu verbinden und nachreichen.
+     *
+     * Dosierung: ein partieller Wakelock hält die CPU bei dunklem Bildschirm
+     * wach — MIT Timeout erworben, nie manuell freigegeben (kein Leck). Nach
+     * dem Fenster frieren wir selbst wieder ein (onPause/pauseTimers), aber
+     * NUR wenn (a) die App nicht sichtbar wurde, (b) kein Anruf-Vordergrund-
+     * dienst läuft (pauseTimers wirkt prozessweit — ein laufender Anruf darf
+     * nicht angehalten werden) und (c) kein späterer Weckruf das Fenster
+     * verlängert hat ([thawUntilElapsed]). Mehr Budget nimmt sich die Hülle
+     * nicht — der Server drosselt Weckrufe ohnehin (60 s je Ziel).
+     */
+    private fun thawWebViewForWakeup() {
+        val wv = callWebView ?: return
+        if (isAppVisible.get()) return // sichtbar = JS läuft schon
+        thawUntilElapsed = SystemClock.elapsedRealtime() + WAKEUP_THAW_MS
+        try {
+            val pm = activity.getSystemService(Context.POWER_SERVICE) as PowerManager
+            pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "aregoland:wakeup-thaw")
+                .acquire(WAKEUP_THAW_MS)
+        } catch (_: Throwable) {}
+        try { wv.onResume() } catch (_: Throwable) {}
+        try { wv.resumeTimers() } catch (_: Throwable) {}
+        CallDiagStore.log(activity.applicationContext, "push:thaw", "windowMs=$WAKEUP_THAW_MS")
+        mainHandler.postDelayed(Runnable {
+            if (SystemClock.elapsedRealtime() < thawUntilElapsed) return@Runnable // verlängert
+            if (isAppVisible.get() || CallForegroundService.isActive()) return@Runnable
+            try { wv.onPause() } catch (_: Throwable) {}
+            try { wv.pauseTimers() } catch (_: Throwable) {}
+            CallDiagStore.log(activity.applicationContext, "push:thaw-end", "wieder eingefroren")
+        }, WAKEUP_THAW_MS)
+    }
+
     /** Knopflose "Verbindung wird aufgebaut"-Abdeckung, bis die WebView ihren Anruf-Screen meldet. */
     private fun showConnectingCover() {
         val container = rootContainer() ?: return
@@ -1574,5 +1627,13 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
          * Prozessweit (companion), weil der Dienst ohne lebende WebView laufen kann.
          */
         val isAppVisible = AtomicBoolean(false)
+
+        /**
+         * Hintergrund-Empfang: Länge des Auftau-Fensters nach einem stillen
+         * Weckruf ([thawWebViewForWakeup]) — genug für Signaling-Reconnect +
+         * P2P-Zustellung, kurz genug fürs Akku-Budget (Server drosselt Weckrufe
+         * auf 60 s je Ziel, das Fenster überlappt also nie mehrfach).
+         */
+        const val WAKEUP_THAW_MS = 45_000L
     }
 }

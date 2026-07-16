@@ -73,6 +73,13 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!--
+      Hintergrund-Empfang: partieller Wakelock fuers Auftau-Fenster nach einem
+      stillen Weckruf (thawWebViewForWakeup) — CPU bleibt bei dunklem Bildschirm
+      die ~45 s wach, in denen Signaling-Reconnect + P2P-Zustellung laufen.
+      Install-Time-Permission, kein Laufzeit-Dialog.
+    -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <!--
       Laufender-Anruf-Vordergrunddienst (Aufgabe 558): ohne ihn gibt Android ab
