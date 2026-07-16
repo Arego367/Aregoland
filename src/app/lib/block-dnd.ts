@@ -33,10 +33,18 @@ export interface ActiveBlockDND {
   whitelist: string[];
 }
 
-function loadTimeBlocksRaw(): TimeBlock[] {
+/**
+ * Roh gespeicherte Zeitblöcke — für Konsumenten außerhalb des CalendarScreen
+ * (z.B. Aufgaben-Editor/DayView für die Zeitblock-Zuordnung `Task.timeBlockId`).
+ * Ohne die Legacy-Migration des CalendarScreen; für Name/Farbe/Typ-Anzeige und
+ * ID-Lookup reicht der Roh-Stand. Sortiert nach `priority` (Editor-Reihenfolge).
+ */
+export function loadTimeBlocksRaw(): TimeBlock[] {
   try {
     const raw = JSON.parse(localStorage.getItem(TIME_BLOCKS_KEY) ?? "[]");
-    return Array.isArray(raw) ? raw : [];
+    return Array.isArray(raw)
+      ? (raw as TimeBlock[]).slice().sort((a, b) => (a.priority ?? 0) - (b.priority ?? 0))
+      : [];
   } catch {
     return [];
   }

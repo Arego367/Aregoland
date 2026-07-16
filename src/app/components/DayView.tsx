@@ -51,6 +51,8 @@ import type {
   TaskStatus,
   RoomTask,
   RoomTaskStatus,
+  TimeBlock,
+  BlockTypeDef,
 } from "@/app/types";
 import { expandRecurrence } from "@/app/lib/rrule";
 import {
@@ -77,6 +79,12 @@ import {
   DAY_COLLAPSE_DEFAULT_EVENT,
   loadDayCollapseDefault,
 } from "@/app/lib/day-preferences";
+import { loadTimeBlocksRaw } from "@/app/lib/block-dnd";
+import {
+  getBlockTypeDef,
+  blockTypeIconComponent,
+  loadBlockTypeCatalog,
+} from "@/app/lib/block-types";
 import { loadIdentity } from "@/app/auth/identity";
 import { loadContacts } from "@/app/auth/contacts";
 import Button from "./Button";
@@ -264,6 +272,10 @@ export default function DayView({
   const [tasks, setTasks] = useState<Task[]>(loadTasks);
   const [taskLists, setTaskLists] = useState<TaskList[]>(loadTaskLists);
   const [contactsVersion, setContactsVersion] = useState(0);
+  // Zeitblock-Zuordnung (5.58): Blöcke + Typ-Katalog read-only für die
+  // Block-Pille an Aufgaben und den Picker im Editor.
+  const [timeBlocks, setTimeBlocks] = useState<TimeBlock[]>(loadTimeBlocksRaw);
+  const [blockTypeCatalog, setBlockTypeCatalog] = useState<BlockTypeDef[]>(loadBlockTypeCatalog);
 
   // Identitäts-Daten (für Mitglieder-Synchronisation, 1108d).
   const identity = useMemo(() => loadIdentity(), []);
@@ -308,11 +320,20 @@ export default function DayView({
       setChildrenTaskBundles(loadChildrenAssignedRoomTasks(myDeviceId));
     };
     const refreshContacts = () => setContactsVersion((v) => v + 1);
+    // Zeitblöcke + Typ-Katalog (5.58): lokale Edits im Zeitblock-Editor und
+    // Sync-Empfang anderer Geräte feuern dieselben Events (calendar-sync.ts).
+    const refreshBlocks = () => {
+      setTimeBlocks(loadTimeBlocksRaw());
+      setBlockTypeCatalog(loadBlockTypeCatalog());
+    };
     window.addEventListener("storage", refresh);
     window.addEventListener("storage", refreshFromSpaces);
+    window.addEventListener("storage", refreshBlocks);
     window.addEventListener("aregoland-tasks-changed", refresh);
     window.addEventListener("aregoland-task-lists-changed", refresh);
     window.addEventListener("aregoland-calendar-changed", refresh);
+    window.addEventListener("aregoland-calendar-time-blocks-changed", refreshBlocks);
+    window.addEventListener("aregoland-calendar-block-types-changed", refreshBlocks);
     window.addEventListener("aregoland-contacts-changed", refreshContacts);
     window.addEventListener("aregoland:room-tasks-changed", refreshFromSpaces);
     window.addEventListener("aregoland:spaces-changed", refreshFromSpaces);
@@ -320,15 +341,24 @@ export default function DayView({
     return () => {
       window.removeEventListener("storage", refresh);
       window.removeEventListener("storage", refreshFromSpaces);
+      window.removeEventListener("storage", refreshBlocks);
       window.removeEventListener("aregoland-tasks-changed", refresh);
       window.removeEventListener("aregoland-task-lists-changed", refresh);
       window.removeEventListener("aregoland-calendar-changed", refresh);
+      window.removeEventListener("aregoland-calendar-time-blocks-changed", refreshBlocks);
+      window.removeEventListener("aregoland-calendar-block-types-changed", refreshBlocks);
       window.removeEventListener("aregoland-contacts-changed", refreshContacts);
       window.removeEventListener("aregoland:room-tasks-changed", refreshFromSpaces);
       window.removeEventListener("aregoland:spaces-changed", refreshFromSpaces);
       window.removeEventListener("aregoland-linked-children-updated", refreshFromSpaces);
     };
   }, [myDeviceId]);
+
+  /** Block-Lookup für die Aufgaben-Pille (5.58) — O(1) je Item-Reihe. */
+  const timeBlockById = useMemo(
+    () => new Map(timeBlocks.map((b) => [b.id, b] as const)),
+    [timeBlocks],
+  );
 
   /** Hilfs-Helfer: Mitglieder-Liste aus IDs + eigenem Eintrag bauen (1108d). */
   const buildInvitedMembers = useCallback(
@@ -495,6 +525,7 @@ export default function DayView({
       invitedBy: invitedMembers ? (existing?.invitedBy ?? myDeviceId) : undefined,
       dependsOn: patch.dependsOn === null ? undefined : patch.dependsOn,
       allowMultiTap: patch.recurrence ? patch.allowMultiTap : undefined,
+      timeBlockId: patch.timeBlockId,
     });
     setEditingTask(null);
     refreshTasksAndLists();
@@ -814,6 +845,8 @@ export default function DayView({
           items={dayTaskItems}
           allTasks={tasks}
           subsByParentId={subsByParentId}
+          timeBlockById={timeBlockById}
+          blockTypeCatalog={blockTypeCatalog}
           myDeviceId={myDeviceId}
           myName={myName}
           day={day}
@@ -856,6 +889,8 @@ export default function DayView({
             ]}
             allTasks={tasks}
             subsByParentId={subsByParentId}
+            timeBlockById={timeBlockById}
+            blockTypeCatalog={blockTypeCatalog}
             myDeviceId={myDeviceId}
             myName={myName}
             day={day}
@@ -881,6 +916,7 @@ export default function DayView({
           <TaskEditorModal
             initial={editingTask}
             lists={taskLists}
+            timeBlocks={timeBlocks}
             myDeviceId={myDeviceId}
             contacts={contactPicker}
             allTasks={tasks}
@@ -1597,6 +1633,8 @@ function ContainerBubble({
   items,
   allTasks,
   subsByParentId,
+  timeBlockById,
+  blockTypeCatalog,
   myDeviceId,
   myName,
   day,
@@ -1634,6 +1672,10 @@ function ContainerBubble({
   emptyLabel?: string;
   allTasks: Task[];
   subsByParentId: Map<string, Task[]>;
+  /** Zeitblock-Lookup für die Block-Pille an zugeordneten Aufgaben (5.58). */
+  timeBlockById: Map<string, TimeBlock>;
+  /** Gespeicherte Block-Typ-Einträge (Overrides + eigene) für die Icon-Auflösung. */
+  blockTypeCatalog: BlockTypeDef[];
   myDeviceId: string;
   myName: string;
   contacts?: ContactPickerEntry[];
@@ -1813,6 +1855,8 @@ function ContainerBubble({
                       parseTaskOccurrenceId(item.id)?.masterId ?? item.id,
                     ) ?? []
                   }
+                  timeBlockById={timeBlockById}
+                  blockTypeCatalog={blockTypeCatalog}
                   myDeviceId={myDeviceId}
                   day={day}
                   todayIso={todayIso}
@@ -2017,6 +2061,8 @@ function ItemRow({
   item,
   allTasks,
   subs,
+  timeBlockById,
+  blockTypeCatalog,
   myDeviceId,
   day,
   todayIso,
@@ -2030,6 +2076,9 @@ function ItemRow({
   item: Task;
   allTasks: Task[];
   subs: Task[];
+  /** Zeitblock-Lookup für die Block-Pille (5.58). */
+  timeBlockById: Map<string, TimeBlock>;
+  blockTypeCatalog: BlockTypeDef[];
   myDeviceId: string;
   day: string;
   todayIso: string;
@@ -2073,6 +2122,11 @@ function ItemRow({
   const showCounterPill = allowMultiTap && completedCount > 0;
   const becameVisibleDate = getTaskBecameVisibleDate(master, allTasks);
   const isNew = !!master.dependsOn && becameVisibleDate === todayIso && day === todayIso;
+  // Zeitblock-Zuordnung (5.58): Verweis ins Leere (gelöschter Block, geteilte
+  // Aufgabe mit fremder Block-ID) → keine Pille.
+  const assignedBlock = master.timeBlockId
+    ? timeBlockById.get(master.timeBlockId)
+    : undefined;
 
   return (
     <div className={`relative ${nested ? "ps-6" : ""}`}>
@@ -2132,6 +2186,9 @@ function ItemRow({
             {hasReminder && (
               <AlarmClock size={11} className="text-warning shrink-0" aria-label={t("day.taskHasReminder")} />
             )}
+            {assignedBlock && (
+              <TimeBlockPill block={assignedBlock} catalog={blockTypeCatalog} />
+            )}
             {isInvited && (
               <InlineMemberStatus
                 members={master.invitedMembers ?? []}
@@ -2175,6 +2232,8 @@ function ItemRow({
               item={sub}
               allTasks={allTasks}
               subs={[]}
+              timeBlockById={timeBlockById}
+              blockTypeCatalog={blockTypeCatalog}
               myDeviceId={myDeviceId}
               day={day}
               todayIso={todayIso}
@@ -2189,6 +2248,37 @@ function ItemRow({
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * Zeitblock-Pille (5.58) — zeigt an der Aufgaben-Zeile, in welchem Zeitblock
+ * die Aufgabe liegt: Typ-Icon (in Blockfarbe, dekorativ) + Blockname. Text
+ * bleibt bewusst Theme-neutral (`text-fg-muted`), damit der Kontrast in beiden
+ * Themes hält — nur das Icon trägt die Blockfarbe.
+ */
+function TimeBlockPill({
+  block,
+  catalog,
+}: {
+  block: TimeBlock;
+  catalog: BlockTypeDef[];
+}) {
+  const { t } = useTranslation();
+  // Legacy-Blöcke ohne `blockType` wie der CalendarScreen behandeln
+  // (`effectiveBlockType`): Unterbrechbar → Arbeit, sonst festes Meeting.
+  const typeId =
+    block.blockType ?? (block.isInterruptible ? "work" : "fixed_meeting");
+  const Icon = blockTypeIconComponent(getBlockTypeDef(typeId, catalog).icon);
+  const hex = block.color ? hexFromColor(block.color) : undefined;
+  return (
+    <span
+      className="inline-flex items-center gap-1 h-4 px-1.5 rounded-full text-[10px] font-medium bg-surface-2 border border-line text-fg-muted shrink-0 min-w-0"
+      title={t("day.taskInTimeBlock", { name: block.name })}
+    >
+      <Icon size={9} aria-hidden="true" style={hex ? { color: hex } : undefined} />
+      <span className="truncate max-w-[7em]">{block.name}</span>
+    </span>
   );
 }
 

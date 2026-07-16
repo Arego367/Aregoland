@@ -35,6 +35,7 @@ import type {
   TaskReminder,
   TaskInvitedMember,
   TaskDependency,
+  TimeBlock,
 } from "@/app/types";
 import { reminderMinuteOfDay } from "@/app/types";
 import { buildRRule, parseRRule } from "@/app/lib/rrule";
@@ -54,6 +55,8 @@ export interface TaskEditorPatch {
   dependsOn?: TaskDependency | null;
   /** Multi-Tap-Schalter (1155b). Nur sinnvoll bei `recurrence`. */
   allowMultiTap?: boolean;
+  /** Zeitblock-Zuordnung (5.58) — TimeBlock-ID oder `undefined` = kein Block. */
+  timeBlockId?: string;
 }
 
 export interface ContactPickerEntry {
@@ -68,6 +71,9 @@ interface Props {
   /** Vorbelegte Mitglieder beim NEU-Anlegen (z.B. Kreis-Mitglieder) — abwählbar. */
   defaultInvitedMemberIds?: string[];
   lists: TaskList[];
+  /** Zeitblöcke für die Zuordnungs-Auswahl (5.58). Alle Blöcke wählbar — auch
+   *  nicht-unterbrechbare wie Arbeit oder Schlaf. Ohne Prop kein Picker. */
+  timeBlocks?: TimeBlock[];
   /** Eigene deviceId — wird beim Speichern in `invitedMembers` aufgenommen,
    *  damit der Sender selbst eigene Stati pflegen kann (1108d). */
   myDeviceId?: string;
@@ -201,6 +207,7 @@ export default function TaskEditorModal({
   defaultListId,
   defaultInvitedMemberIds,
   lists,
+  timeBlocks,
   myDeviceId,
   contacts,
   allTasks,
@@ -216,6 +223,10 @@ export default function TaskEditorModal({
   const [title, setTitle] = useState(initial?.title ?? "");
   const [dueDate, setDueDate] = useState(initial?.dueDate ?? defaultDueDate ?? "");
   const [listId, setListId] = useState(initial?.listId ?? defaultListId ?? "");
+  // Zeitblock-Zuordnung (5.58). Zeigt der gespeicherte Wert auf einen
+  // gelöschten Block, bleibt er als Platzhalter-Option erhalten, bis der Nutzer
+  // manuell neu wählt (gleiches Muster wie der Block-Typ-Selector, 5.10.7).
+  const [timeBlockId, setTimeBlockId] = useState(initial?.timeBlockId ?? "");
   const [description, setDescription] = useState(initial?.description ?? "");
   const [color, setColor] = useState<string>(initial?.color ?? "");
   const [reminderEnabled, setReminderEnabled] = useState<boolean>(!!initial?.reminder);
@@ -324,6 +335,7 @@ export default function TaskEditorModal({
       invitedMemberIds: memberIds.length > 0 ? memberIds : undefined,
       dependsOn: triggerToDependency(trigger),
       allowMultiTap: recurrence ? allowMultiTap : undefined,
+      timeBlockId: timeBlockId || undefined,
     });
   };
 
@@ -374,6 +386,42 @@ export default function TaskEditorModal({
             className="w-full px-4 py-3 rounded-xl bg-surface border border-line text-fg text-sm focus:outline-none focus:ring-2 focus:ring-accent [color-scheme:dark] disabled:opacity-50 disabled:cursor-not-allowed"
           />
         </label>
+
+        {/* Zeitblock-Zuordnung (5.58) — die Aufgabe weiß, in welchem Block sie
+            liegt; der Tag kommt aus dem Fälligkeitsdatum. Alle Blöcke wählbar,
+            auch nicht-unterbrechbare (Arbeit, Schlaf). Sichtbar auch ohne
+            Blöcke, solange eine (verwaiste) Zuordnung besteht — sonst wäre sie
+            nicht mehr lösbar. Bei readOnly (empfangene geteilte Aufgabe) nur,
+            wenn die ID lokal auflösbar ist: die Block-ID des Senders ist hier
+            bedeutungslos und würde fälschlich als „Gelöschter Zeitblock"
+            stehen (Zeitblöcke sind privat, die UI blendet Fremd-IDs aus). */}
+        {(readOnly
+          ? !!timeBlockId && !!timeBlocks?.some((b) => b.id === timeBlockId)
+          : !!(timeBlocks && timeBlocks.length > 0) || !!timeBlockId) && (
+          <label className="block mt-4">
+            <span className="text-xs text-fg-muted font-bold mb-1 block">
+              {t("day.editorTimeBlock")}
+            </span>
+            <select
+              value={timeBlockId}
+              onChange={(e) => setTimeBlockId(e.target.value)}
+              disabled={readOnly}
+              className="w-full px-4 py-3 rounded-xl bg-surface border border-line text-fg text-sm focus:outline-none focus:ring-2 focus:ring-accent disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <option value="">{t("day.editorTimeBlockNone")}</option>
+              {timeBlockId && !timeBlocks?.some((b) => b.id === timeBlockId) && (
+                <option value={timeBlockId} disabled>
+                  {t("day.editorTimeBlockMissing")}
+                </option>
+              )}
+              {(timeBlocks ?? []).map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name} · {b.startTime}–{b.endTime}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
 
         <label className="block mt-4">
           <span className="text-xs text-fg-muted font-bold mb-1 block">

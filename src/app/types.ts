@@ -548,6 +548,18 @@ export interface Task {
    * tappen → wieder offen). Für nicht-wiederkehrende Aufgaben wird das Feld ignoriert.
    */
   allowMultiTap?: boolean;
+  /**
+   * Zeitblock-Zuordnung: Verweis auf {@link TimeBlock.id}. Die Aufgabe gehört in
+   * diesen Block — der TAG kommt aus `dueDate` (bzw. dem Vorkommen-Datum bei
+   * `recurrence`); eine Aufgabe ohne Datum gehört in den Block am jeweils
+   * nächsten passenden Tag (Roll-Over). Jeder Block ist zuordenbar, auch
+   * nicht-unterbrechbare (Arbeit, Schlaf). Zeitblöcke sind privat und syncen nur
+   * zwischen den eigenen Geräten — bei geteilten Aufgaben zeigt die ID beim
+   * Empfänger ins Leere (opak, verrät nichts) und die UI blendet sie aus.
+   * Gelöschter Block ⇒ Verweis läuft ins Leere, UI blendet aus, Editor zeigt
+   * einen Platzhalter bis zur nächsten manuellen Auswahl.
+   */
+  timeBlockId?: string;
 }
 
 /**

@@ -817,6 +817,10 @@ function saveTimeBlocks(blocks: TimeBlock[]) {
   // Re-index priorities before saving
   const indexed = blocks.map((b, i) => ({ ...b, priority: i }));
   localStorage.setItem(TIME_BLOCKS_KEY, JSON.stringify(indexed));
+  // Gleicher Event-Name wie der Sync-Empfangspfad (calendar-sync.ts), damit die
+  // offene Alltag-Ansicht Block-Pillen/Picker live nachzieht (5.58). Der
+  // CalendarScreen selbst hört nicht darauf — keine Schleife.
+  window.dispatchEvent(new Event("aregoland-calendar-time-blocks-changed"));
 }
 
 const TIME_BLOCK_COLOR = "bg-accent-soft border-accent/30";
@@ -1888,6 +1892,7 @@ export default function CalendarScreen({
       invitedBy: invitedMembers ? myDeviceId : undefined,
       dependsOn: patch.dependsOn === null ? undefined : patch.dependsOn,
       allowMultiTap: patch.recurrence ? patch.allowMultiTap : undefined,
+      timeBlockId: patch.timeBlockId,
     });
     if (invitedMembers && allMemberIds.length > 0) {
       const recipients = allMemberIds.filter((id) => id !== myDeviceId);
@@ -3245,6 +3250,7 @@ export default function CalendarScreen({
             defaultDueDate={defaultDue}
             defaultInvitedMemberIds={taskDefaultMembers}
             lists={lists}
+            timeBlocks={timeBlocks}
             myDeviceId={myDeviceId}
             contacts={contacts}
             allTasks={allTasks}
