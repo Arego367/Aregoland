@@ -31,6 +31,8 @@ use std::sync::Mutex;
 use base64::Engine;
 use tauri::Manager;
 
+mod ota_assets;
+
 struct RootFolderState(Mutex<Option<PathBuf>>);
 
 const ROOT_FILE: &str = "root.txt";
@@ -471,6 +473,16 @@ pub fn run() {
             .plugin(tauri_plugin_window_state::Builder::default().build());
     }
 
+    // OTA-Bundle-Serving (799z): das eingebettete Bundle als Fallback aus dem
+    // Context ziehen und durch OtaAssets ersetzen, das zuerst den zur Laufzeit
+    // heruntergeladenen OTA-Ordner liest. Zwei-Schritt-Tausch: erst ein
+    // Platzhalter rein (gibt das eingebettete Bundle zurück), dann OtaAssets mit
+    // dem eingebetteten Bundle als Fallback. Fenster-URL bleibt tauri://localhost
+    // → Origin stabil, kein Speicherverlust über OTA-Wechsel.
+    let mut context = tauri::generate_context!();
+    let embedded_assets = context.set_assets(Box::new(ota_assets::EmptyAssets));
+    context.set_assets(Box::new(ota_assets::OtaAssets::new(embedded_assets)));
+
     builder
         .setup(|app| {
             let initial = read_persisted_root(&app.handle());
@@ -491,7 +503,7 @@ pub fn run() {
             app_storage_rename,
             app_storage_list,
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("error while running aregoland-desktop");
 }
 
