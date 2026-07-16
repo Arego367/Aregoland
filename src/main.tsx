@@ -1,91 +1,22 @@
+// Dünner Boot-Lader (Speicher-Umbau): VOR dem eigentlichen App-Code läuft die
+// Rückholung des localStorage aus dem nativen Spiegel — der App-Code (main-app)
+// liest localStorage schon beim Modul-Import, und App.tsx erzeugt ohne
+// `aregoland_identity` still ein NEUES Konto. Darum ist der ganze frühere
+// main.tsx-Inhalt nach ./main-app.tsx gezogen und lädt hier erst NACH der
+// Rückholung (dynamischer Import = eigener Chunk, der Import wartet).
+//
+// Im Browser/PWA kehrt restoreLocalStorageIfWiped() sofort zurück (keine
+// Tauri-Hülle) — der Umweg kostet dort nichts Messbares. Der statische
+// Boot-Splash aus index.html steht währenddessen ohnehin schon.
 
-  import { createRoot } from "react-dom/client";
-  import App from "./app/App";
-  import "./styles/index.css";
-  // 501c: Dokument fest an den sichtbaren Bereich nageln (nur App, nicht die
-  // öffentlichen Seiten). Verhindert das Ziehen/Overscrollen hinter Kamera und
-  // System-Navigationsleiste auf Android.
-  import "./styles/app-lock.css";
-  import "./i18n/i18n";
-  import { installBundleIntegrityHeader } from "./app/lib/bundle-integrity";
-  import { startSilentAutoUpdate } from "./app/lib/version-sync";
-  import { hideBootSplash } from "./app/lib/boot-splash";
-  import { initNativeBridge } from "./app/lib/native/bridge";
-  import { initCallDiagnostics } from "./app/lib/call-diagnostics";
-  import { initDiagnosticsProbes } from "./app/lib/diagnostics";
-  import { initNotificationTargetInbox } from "./app/lib/notification-target";
-  import { initTurnPrefetch } from "./app/lib/p2p-manager";
-  import { initStoragePersist } from "./app/lib/storage-persist";
+import { restoreLocalStorageIfWiped } from "./app/lib/native/storage-mirror-boot";
 
-  // 1261d: Vor dem ersten fetch — wickelt window.fetch ein, sodass jedes
-  // Same-Origin-Request den lokalen Bundle-Commit mitschickt. Der Signaling-
-  // Server vergleicht gegen seine known-commits-Liste und loggt Unbekannte.
-  installBundleIntegrityHeader();
-
-  // Support #54: Sicherheitsnetz — sollte der native Bridge-Init unerwartet
-  // hängen (Render käme dann nie), den Boot-Splash trotzdem lösen, statt den
-  // Nutzer ewig auf dem Ladezustand sitzen zu lassen. Im Normalfall ist der
-  // Splash längst weg, bevor dieser Timer feuert (No-Op).
-  setTimeout(() => hideBootSplash(), 8000);
-
-  // Aufgabe 497n: im Tauri-Android-Webview die native ShellInfo über das Tauri-
-  // Plugin holen und cachen, BEVOR gerendert wird — so liefert das synchrone
-  // getShellInfo() bei den frühen Aufrufern (Identität, Version-Sync, Sicherheit)
-  // sofort das Shell. No-Op im Browser/PWA und in PC-Tauri (auflösung in einem
-  // Microtask), darum kein nennenswerter Start-Verzug.
-  void initNativeBridge().finally(() => {
-    // 558k: Anruf-Diagnose-Mithörer früh anhängen (vor dem ersten Render), damit
-    // auch die nativen Kaltstart-Anruf-Ereignisse in den Mitschnitt kommen.
-    initCallDiagnostics();
-    // 564b: Push-Sonde an die nativen Weck-/Token-Events hängen (selbst-enthalten);
-    // Verbindungs-/Abgleich-Sonde protokollieren direkt aus ihren Modulen.
-    initDiagnosticsProbes();
-
-    // Ziel einer angetippten Benachrichtigung annehmen — VOR dem ersten Render,
-    // wie die Anruf-/Push-Sonden darüber. Beim Kaltstart („App war ganz zu")
-    // trifft das Ziel ein, während die App noch hochkommt; steht der Mithörer
-    // erst nach Reacts erstem Effekt-Lauf, ist es bis dahin ersatzlos weg.
-    // Die Inbox puffert es, bis die Empfangsseite in App.tsx sich meldet.
-    initNotificationTargetInbox();
-
-    // 769: TURN-Zugangsdaten im Hintergrund holen und frisch halten (App-Start,
-    // Netz-Wechsel, Halbzeit der Gültigkeit). Sonst holt sie erst der Anruf-Aufbau
-    // selbst — und wartet dann im Kaltstart-Fall auf das Netz, statt zu klingeln.
-    // Kostet keinen Start-Verzug: nur ein abgesetzter fetch, auf den niemand wartet,
-    // und p2p-manager hängt über App.tsx ohnehin schon im Start-Bündel.
-    initTurnPrefetch();
-
-    createRoot(document.getElementById("root")!).render(<App />);
-
-    // Support #54: den statischen Boot-Splash (index.html) erst NACH dem ersten
-    // echten Paint der App ausblenden — kein weißer Screen zwischen Reload/
-    // Kaltstart und fertigem Render. Doppeltes requestAnimationFrame stellt
-    // sicher, dass der erste App-Frame schon steht.
-    requestAnimationFrame(() => requestAnimationFrame(() => hideBootSplash()));
-
-    // Aufgabe 38: stilles Auto-Update — neue Web-Version im Hintergrund laden und
-    // beim nächsten Vordergrund-Wechsel still aktivieren (kein Banner, kein Klick).
-    startSilentAutoUpdate();
-  });
-
-  // Nur auf App-Domains: Service-Worker + Dauerhaft-Speicher.
-  // Hauptseiten (aregoland.eu/.de/.com) cachen sich keine App-Shell ein.
-  {
-    const host = self.location.hostname;
-    const isAppDomain =
-      host.startsWith("app.") ||
-      host.startsWith("dev.") ||
-      host === "localhost" ||
-      /^\d+\.\d+\.\d+\.\d+$/.test(host);
-    if (isAppDomain && "serviceWorker" in navigator) {
-      window.addEventListener("load", () => {
-        navigator.serviceWorker.register("/sw.js", { scope: "/" });
-      });
-    }
-    // 799: Den Browser bitten, unseren Origin-Speicher NICHT bei Platznot zu
-    // räumen (localStorage + IndexedDB sind der einzige Stand — der Server
-    // speichert nichts). Fire-and-forget, blockiert den Boot nie.
-    if (isAppDomain) {
-      initStoragePersist();
-    }
+void (async () => {
+  try {
+    await restoreLocalStorageIfWiped();
+  } catch {
+    // Rückholung darf den Start nie verhindern — Fehler-Markierung setzt sie
+    // selbst (window.__aregolandRestoreFailed, pausiert den Spiegel).
   }
+  await import("./main-app");
+})();

@@ -1,0 +1,219 @@
+/**
+ * Write-behind-Spiegel des localStorage in die app-private Datei-Ablage
+ * (Speicher-Umbau; Gegenstück zur Boot-Rückholung in storage-mirror-boot.ts).
+ *
+ * Warum: Der gesamte App-Stand (Identität, Kontakte, Verläufe, Kalender) lebt
+ * im localStorage der WebView — Browser-Kontingent, vom System bei Platznot
+ * räumbar, und unser Server speichert nichts (eiserne Regel): geräumt wäre
+ * verloren. Der Spiegel legt jede Änderung asynchron zusätzlich in die native
+ * Ablage (Card 0.11) — app-privat, kein Kontingent, kein Räumen.
+ *
+ * Bauart:
+ *   * EIN zentraler Haken statt 206 Dateien anfassen: `Storage.prototype`
+ *     (setItem/removeItem/clear) wird gepatcht; nur Aufrufe auf
+ *     `window.localStorage` zählen (sessionStorage bleibt unberührt). Der
+ *     Web-Pfad bleibt zu 100 % localStorage — der Spiegel ist reine Sicherung,
+ *     kein Lese-Pfad.
+ *   * Geänderte Schlüssel sammeln sich in einem Dirty-Set; ein Debounce-Flush
+ *     (1,5 s) schreibt sie NACHEINANDER in die Ablage (Datei `kv/<base64url
+ *     des Schlüssels>` — pfadsicher, verlustfrei umkehrbar). Gelöschte
+ *     Schlüssel löschen ihre Spiegel-Datei.
+ *   * Voll-Abgleich beim Start (verzögert, 8 s nach Init): ALLE aktuellen
+ *     Schlüssel einmal als dirty markieren (erster Lauf füllt so den ganzen
+ *     Spiegel) und Spiegel-Dateien ohne lebenden Schlüssel wegräumen.
+ *   * Nach gescheiterter Boot-Rückholung (`window.__aregolandRestoreFailed`)
+ *     bleibt der Spiegel diese Sitzung STUMM — sonst überschriebe die frisch
+ *     erzeugte Ersatz-Identität den alten, noch rettbaren Spiegel-Stand.
+ *   * {@link clearStorageMirror} räumt den Spiegel komplett und verstummt ihn —
+ *     wipeLocalAccount() wartet darauf VOR seinem Reload, damit ein bewusst
+ *     gelöschtes Konto nicht beim nächsten Start aus dem Spiegel aufersteht.
+ *
+ * Konsistenz: je Schlüssel atomar (app-storage.ts: .part → rename), über
+ * mehrere Schlüssel hinweg so konsistent wie localStorage selbst (keine
+ * Transaktionen — hatte der Bestand nie).
+ */
+
+import {
+  appStorageDelete,
+  appStorageList,
+  appStoragePut,
+  isAppStorageAvailable,
+} from './app-storage';
+
+const MIRROR_PREFIX = 'kv';
+const FLUSH_DEBOUNCE_MS = 1_500;
+const FULL_SWEEP_DELAY_MS = 8_000;
+
+let installed = false;
+let silenced = false;
+const dirty = new Set<string>();
+let flushTimer: ReturnType<typeof setTimeout> | null = null;
+let flushRunning: Promise<void> | null = null;
+
+function keyToFile(key: string): string {
+  const bytes = new TextEncoder().encode(key);
+  let binary = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  const b64url = btoa(binary).replace(/\+/g, '-').replace(/\//g, '_');
+  return `${MIRROR_PREFIX}/${b64url}`;
+}
+
+function fileToKey(file: string): string | null {
+  if (!file.startsWith(`${MIRROR_PREFIX}/`)) return null;
+  try {
+    const b64 = file
+      .slice(MIRROR_PREFIX.length + 1)
+      .replace(/-/g, '+')
+      .replace(/_/g, '/');
+    const binary = atob(b64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return new TextDecoder().decode(bytes);
+  } catch {
+    return null;
+  }
+}
+
+function markDirty(key: string): void {
+  if (silenced) return;
+  dirty.add(key);
+  if (flushTimer) clearTimeout(flushTimer);
+  flushTimer = setTimeout(() => {
+    flushTimer = null;
+    void flush();
+  }, FLUSH_DEBOUNCE_MS);
+}
+
+async function flush(): Promise<void> {
+  // Läufe serialisieren — ein zweiter Flush wartet auf den ersten.
+  while (flushRunning) await flushRunning.catch(() => undefined);
+  if (silenced || dirty.size === 0) return;
+  const work = [...dirty];
+  dirty.clear();
+  const run = (async () => {
+    const encoder = new TextEncoder();
+    for (const key of work) {
+      if (silenced) return;
+      try {
+        const value = localStorage.getItem(key);
+        if (value === null) {
+          await appStorageDelete(keyToFile(key));
+        } else {
+          await appStoragePut(keyToFile(key), encoder.encode(value));
+        }
+      } catch {
+        // Einzel-Fehler (IPC-Ruckler): Schlüssel zurücklegen, nächster Anlass
+        // versucht es erneut. Kein Lärm — der localStorage-Stand ist ja da.
+        dirty.add(key);
+      }
+    }
+  })();
+  flushRunning = run;
+  try {
+    await run;
+  } finally {
+    flushRunning = null;
+  }
+}
+
+/** Voll-Abgleich: alles Lebende dirty markieren, Spiegel-Leichen wegräumen. */
+async function fullSweep(): Promise<void> {
+  if (silenced) return;
+  try {
+    const live = new Set<string>();
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key !== null) {
+        live.add(key);
+        dirty.add(key);
+      }
+    }
+    const mirrored = await appStorageList(MIRROR_PREFIX);
+    for (const file of mirrored) {
+      const key = fileToKey(file);
+      if (key !== null && !live.has(key)) {
+        try {
+          await appStorageDelete(file);
+        } catch {
+          /* nächster Sweep räumt nach */
+        }
+      }
+    }
+    await flush();
+  } catch {
+    // Sweep ist Heilung, kein Muss — der nächste Start versucht es wieder.
+  }
+}
+
+/**
+ * Spiegel scharf schalten — einmal früh im Boot (main-app.tsx), nur in der
+ * Hülle. Im Browser/PWA No-Op (dort gibt es keine native Ablage).
+ */
+export function initStorageMirror(): void {
+  if (installed || !isAppStorageAvailable()) return;
+  if (typeof window === 'undefined' || typeof Storage === 'undefined') return;
+  installed = true;
+  if (window.__aregolandRestoreFailed) {
+    // Boot-Rückholung gescheitert → Spiegel-Stand ist wertvoller als alles,
+    // was diese Sitzung schreibt. Stumm bleiben, nächster Start versucht es neu.
+    silenced = true;
+    return;
+  }
+
+  const proto = Storage.prototype;
+  const origSet = proto.setItem;
+  const origRemove = proto.removeItem;
+  const origClear = proto.clear;
+  proto.setItem = function (key: string, value: string) {
+    origSet.call(this, key, value);
+    if (this === window.localStorage) markDirty(key);
+  };
+  proto.removeItem = function (key: string) {
+    origRemove.call(this, key);
+    if (this === window.localStorage) markDirty(key);
+  };
+  proto.clear = function () {
+    const keys: string[] = [];
+    if (this === window.localStorage) {
+      for (let i = 0; i < this.length; i++) {
+        const k = this.key(i);
+        if (k !== null) keys.push(k);
+      }
+    }
+    origClear.call(this);
+    for (const k of keys) markDirty(k);
+  };
+
+  // Erst-Befüllung + Drift-Heilung, bewusst NACH dem Boot-Trubel.
+  setTimeout(() => void fullSweep(), FULL_SWEEP_DELAY_MS);
+}
+
+/**
+ * Spiegel vollständig räumen und für diese Sitzung verstummen — von
+ * wipeLocalAccount() AWAITED vor dem Reload gerufen. Ohne das stünde das
+ * bewusst gelöschte Konto beim nächsten Start wieder da (Boot-Rückholung).
+ * Im Browser/PWA No-Op.
+ */
+export async function clearStorageMirror(): Promise<void> {
+  if (!isAppStorageAvailable()) return;
+  silenced = true;
+  dirty.clear();
+  if (flushTimer) {
+    clearTimeout(flushTimer);
+    flushTimer = null;
+  }
+  // Einen noch laufenden Flush zu Ende warten, damit er nicht hinter dem
+  // Räumen wieder Dateien anlegt.
+  if (flushRunning) await flushRunning.catch(() => undefined);
+  const files = await appStorageList(MIRROR_PREFIX);
+  for (const file of files) {
+    try {
+      await appStorageDelete(file);
+    } catch {
+      /* Einzel-Leiche — der nächste Voll-Abgleich einer neuen Sitzung räumt */
+    }
+  }
+}
