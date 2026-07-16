@@ -239,6 +239,13 @@ PLAYWRIGHT_TESTS=(
   # Der Test prueft beide Haelften: „nicht mehr im Kopf" UND „am neuen Platz
   # wirklich da". Ohne die zweite Haelfte waere schlichtes Loeschen auch gruen.
   #
+  # Dazu: die NoticeBox haengt zusaetzlich daran, dass es ueberhaupt ANDERE
+  # Mitglieder gibt. Im frisch angelegten Haus (nur der Gruender) kippt
+  # `isChannelEncryptedReady` nie auf ready (`others.length === 0` → Plaintext) —
+  # der Hinweis stuende dort dauerhaft und spraeche von Mitgliedern, die es nicht
+  # gibt. Beim Beitritt von einem Nicht-Hauptgeraet stimmt er dagegen und bleibt.
+  # Das Schloss im Kopf haengt weiter allein an `e2eReady` (unveraendert).
+  #
   # Gegenprobe vor dem Eintragen (jeder Punkt einzeln zurueckgebaut, Rest heil,
   # jedes Mal rot, zurueckgebaut wieder gruen): `truncate` zurueck auf den `<h3>`
   # → „Kanalname hat keinen eigenen truncate-Knoten im <h3>"; Schluessel-Hinweis
@@ -248,7 +255,10 @@ PLAYWRIGHT_TESTS=(
   # am Schreibfeld"; neutraler Umbruch-Text in den Kopf (bricht keine Text-
   # Pruefung, nur die Hoehe) → „Kopf waechst auf schmalem Schirm (320 px)",
   # 145 statt 69 px — ohne diese letzte Gegenprobe waere offen, ob die
-  # Hoehen-Grenze ueberhaupt je anschlaegt.
+  # Hoehen-Grenze ueberhaupt je anschlaegt; `hasOtherMembers` aus der
+  # Box-Bedingung entfernt → „Schluessel-Hinweis steht im 1-Mitglied-Haus, wo er
+  # nicht stimmt"; Box unbedingt versteckt → „Schluessel-Hinweis ist nirgends zu
+  # sehen" (nagelt die Bedingung von der anderen Seite fest).
   tests/space-channel-header-slim.spec.ts
   tests/signal-call-convergence.spec.ts
   # ANRUF — Beschaffung der TURN-Zugangsdaten im Aufbau (Zeitlimit, Fehler-

@@ -35,6 +35,11 @@
  *    Prüfungen, nur die Höhe): „Kopf wächst auf schmalem Schirm (320 px)"
  *    → 145 statt 69 px. Ohne diese Gegenprobe wäre offen, ob `MAX_HEAD_PX`
  *    überhaupt je anschlägt.
+ *  - `hasOtherMembers` aus der Box-Bedingung entfernt: „Schlüssel-Hinweis steht
+ *    im 1-Mitglied-Haus, wo er nicht stimmt".
+ *  - Box unbedingt versteckt: „Schlüssel-Hinweis ist nirgends zu sehen" (die
+ *    2-Mitglieder-Fälle). Beide Richtungen zusammen nageln die Bedingung fest —
+ *    zu viel UND zu wenig fällt auf.
  */
 
 import { test, expect, type Page } from '@playwright/test';
@@ -48,7 +53,7 @@ const GLOBAL_HINT_TEXT = 'Nur Admins/Moderatoren können schreiben';
 /** Zurück-Knopf (44 px Touch-Ziel) + py-3 + Rand — eine Zeile, nicht mehr. */
 const MAX_HEAD_PX = 80;
 
-function buildSpace(ownerId: string, myRole: 'founder' | 'guest') {
+function buildSpace(ownerId: string, myRole: 'founder' | 'guest', withOtherMember = true) {
   const now = new Date().toISOString();
   return {
     id: SPACE_ID,
@@ -68,8 +73,11 @@ function buildSpace(ownerId: string, myRole: 'founder' | 'guest') {
       // Zweites Mitglied, damit „Schlüssel-Austausch läuft noch" wirklich aus
       // den fehlenden Sender-Keys kommt. Mit nur einem Mitglied greift schon
       // `others.length === 0` in `isChannelEncryptedReady` — der Test wäre dann
-      // aus einem anderen Grund grün als dem, den er zu messen vorgibt.
-      { deviceId: 'other-member-798', displayName: 'Mara', role: 'guest', roles: ['guest'], joinedAt: now },
+      // aus einem anderen Grund grün als dem, den er zu messen vorgibt. Ohne das
+      // zweite Mitglied ist es das frisch angelegte Haus (nur der Gründer).
+      ...(withOtherMember
+        ? [{ deviceId: 'other-member-798', displayName: 'Mara', role: 'guest', roles: ['guest'], joinedAt: now }]
+        : []),
     ],
     posts: [],
     channels: [{
@@ -99,8 +107,10 @@ async function setFskVerified(page: Page) {
  * Haus seeden, öffnen, Reiter „Chats", Kanal aufmachen. Zwei Mitglieder, keine
  * geseedeten Sender-Keys → `isChannelEncryptedReady` steht auf `false`: genau
  * der Zustand beim ersten Öffnen, in dem der Kopf am höchsten war.
+ * `withOtherMember: false` seedet stattdessen das frisch angelegte Haus, in dem
+ * nur der Gründer drin ist.
  */
-async function openChannel(page: Page, myRole: 'founder' | 'guest') {
+async function openChannel(page: Page, myRole: 'founder' | 'guest', withOtherMember = true) {
   await page.route('**/whoami/**', route => route.abort());
   await page.goto('/');
   await page.waitForLoadState('domcontentloaded');
@@ -110,7 +120,7 @@ async function openChannel(page: Page, myRole: 'founder' | 'guest') {
   await page.waitForTimeout(500);
 
   const ownerId = await page.evaluate(() => JSON.parse(localStorage.getItem('aregoland_identity') || '{}').deviceId);
-  const space = buildSpace(ownerId, myRole);
+  const space = buildSpace(ownerId, myRole, withOtherMember);
   await page.evaluate(({ space }) => {
     localStorage.setItem('aregoland_spaces', JSON.stringify([space]));
     localStorage.setItem('aregoland_spaces_order', JSON.stringify([space.id]));
@@ -201,4 +211,26 @@ test('Globaler Kanal ohne Schreibrecht: der Grund steht an der Stelle des Schrei
   // ein Schreibfeld, liefe die Prüfung oben am eigentlichen Fall vorbei.
   await expect(page.getByPlaceholder('Nachricht schreiben...'), 'Gast hat unerwartet ein Schreibfeld')
     .toHaveCount(0);
+});
+
+test('Frisch angelegtes Haus (nur ich): kein Schlüssel-Hinweis über der Liste', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openChannel(page, 'founder', false);
+
+  // Der Hinweis spricht von Mitgliedern, die erst mitlesen können, wenn der
+  // Austausch fertig ist. Hier gibt es die nicht, und `isChannelEncryptedReady`
+  // kippt nie auf ready (`others.length === 0` → Plaintext) — er stünde also
+  // dauerhaft und dauerhaft falsch da. Darum hängt die Box zusätzlich an
+  // „gibt es überhaupt andere?".
+  await expect(page.getByText(KEYS_PENDING_TEXT, { exact: false }),
+    'Schlüssel-Hinweis steht im 1-Mitglied-Haus, wo er nicht stimmt').toHaveCount(0);
+
+  // Kontrolle: der Kanal ist wirklich offen und wirklich NICHT verschlüsselt-
+  // fertig — sonst wäre die Box schon wegen `e2eReady` weg und der Test grün,
+  // ohne die neue Bedingung je zu berühren. Das offene Schloss im Kopf ist der
+  // sichtbare Beleg dafür; es hängt weiter allein an `e2eReady`.
+  await expect(page.getByTestId('space-channel-header')
+    .getByLabel('Schlüssel-Austausch läuft', { exact: false }),
+    'Kopf zeigt kein offenes Schloss — Kanal ist nicht im gemessenen Zustand').toBeVisible();
 });

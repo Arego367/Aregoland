@@ -6636,6 +6636,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   identity.deviceId,
                   selectedSpace.members.map(m => m.deviceId),
                 );
+                // Ist ausser mir ueberhaupt jemand hier? Nur dann sagt der
+                // Schluessel-Hinweis unten etwas Wahres: ohne Empfaenger gibt es
+                // keinen Austausch, auf den zu warten waere. Dieselbe „andere als
+                // ich"-Rechnung wie in `isChannelEncryptedReady`.
+                const hasOtherMembers = !!identity
+                  && selectedSpace.members.some(m => m.deviceId !== identity.deviceId);
                 void senderKeysVersion; // re-evaluiert bei Sender-Key-Aenderungen
                 return (
                   <div className="flex flex-col -m-4 h-[calc(100vh-12rem)]">
@@ -6777,10 +6783,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     {/* Schlüssel-Austausch läuft noch — Hinweis über der
                         Nachrichtenliste statt im Kopf, wo er den schmalen
                         Mittelteil auf dem Handy auf bis zu neun Zeilen trieb.
-                        Geht mit `e2eReady` von selbst weg; wo die Heuristik nie
-                        auf ready kippt (1-Mitglied-Kanal), steht er dauerhaft —
-                        siehe `isChannelEncryptedReady`. */}
-                    {!e2eReady && (
+                        Geht mit `e2eReady` von selbst weg.
+
+                        `hasOtherMembers` ist nicht dasselbe wie `!e2eReady`: der
+                        Text spricht von Mitgliedern, die erst mitlesen können,
+                        wenn der Austausch fertig ist. Im 1-Mitglied-Haus gibt es
+                        die nicht und `isChannelEncryptedReady` kippt nie auf
+                        ready (dort ist der Kanal bewusst Plaintext) — der Hinweis
+                        stünde also dauerhaft und dauerhaft falsch. Beim Beitritt
+                        von einem Nicht-Hauptgerät stimmt er dagegen und darf
+                        bleiben: dort gibt es andere, die wirklich nicht mitlesen.
+                        Das Schloss im Kopf hängt weiter allein an `e2eReady`. */}
+                    {!e2eReady && hasOtherMembers && (
                       <div className="px-4 pt-3 shrink-0">
                         <NoticeBox tone="warning" icon={<Unlock size={14} />}>
                           {t('spaces.channelKeysPendingWarning')}
