@@ -38,14 +38,17 @@
 
 import type {
   Task,
+  TaskDependency,
   TaskList,
   TaskApprovalReport,
   TaskInvitedMember,
   TaskListInvitedMember,
   TaskStatus,
+  CalendarEvent,
 } from "@/app/types";
 import { clampTaskPriority, TASK_PRIORITY_MAX } from "@/app/types";
 import { expandRecurrence } from "@/app/lib/rrule";
+import { loadCalendarEvents } from "@/app/lib/calendar-events-store";
 import {
   broadcastTaskUpsert,
   broadcastTaskRemove,
@@ -137,12 +140,56 @@ function migrateCompletedDates(task: Task): Task {
   return task;
 }
 
+/**
+ * Lazy-Migration des `dependsOn`-Felds (1155a → 805): der alte Einzel-Trigger
+ * (ein `TaskDependency`-Objekt) wird zur Ein-Element-Liste. Bestehende
+ * Array-Form bleibt unverändert; leere Arrays werden auf `undefined` bereinigt.
+ * Alt-Client-Korruption (siehe `taskDependencies`) wird zurückgewonnen.
+ */
+function migrateDependsOn(task: Task): Task {
+  const dep = task.dependsOn as unknown;
+  if (dep == null) return task;
+  if (Array.isArray(dep)) {
+    return dep.length > 0 ? task : { ...task, dependsOn: undefined };
+  }
+  const deps = taskDependencies(task);
+  return { ...task, dependsOn: deps.length > 0 ? deps : undefined };
+}
+
+/**
+ * Normalisiert `Task.dependsOn` defensiv zur Liste — für Tasks, die NICHT über
+ * `loadTasks()` gelaufen sind (P2P-`task_invite`, Geräte-Sync-Replikate von
+ * Alt-Versionen): Bestand-Einzelobjekt ⇒ `[obj]`, fehlend ⇒ `[]`.
+ *
+ * Rückgewinnung einer Cross-Version-Korruption: stempelt ein ALTES Gerät
+ * (Einzel-Trigger-Code) ein Array-`dependsOn`, macht sein Objekt-Spread daraus
+ * `{0: dep0, 1: dep1, lastResolvedAt}` — LWW trägt das zurück. Numerische Keys
+ * werden hier als Liste zurückgewonnen; das Top-Level-`lastResolvedAt` (der
+ * Stempel, den das Alt-Gerät setzen wollte) wandert auf alle Einträge.
+ */
+export function taskDependencies(task: Task): TaskDependency[] {
+  const dep = task.dependsOn as unknown;
+  if (dep == null) return [];
+  if (Array.isArray(dep)) return dep as TaskDependency[];
+  const obj = dep as Record<string, unknown>;
+  const numKeys = Object.keys(obj).filter((k) => /^\d+$/.test(k));
+  if (numKeys.length > 0) {
+    const stamp = typeof obj.lastResolvedAt === 'string' ? obj.lastResolvedAt : undefined;
+    return numKeys
+      .sort((a, b) => Number(a) - Number(b))
+      .map((k) => obj[k] as TaskDependency)
+      .filter((d) => d && typeof d === 'object')
+      .map((d) => (stamp ? { ...d, lastResolvedAt: stamp } : d));
+  }
+  return [dep as TaskDependency];
+}
+
 export function loadTasks(): Task[] {
   try {
     const raw = localStorage.getItem(TASKS_KEY);
     const tasks: unknown = raw ? JSON.parse(raw) : [];
     if (!Array.isArray(tasks)) return [];
-    return (tasks as Task[]).map(migrateCompletedDates);
+    return (tasks as Task[]).map((t) => migrateDependsOn(migrateCompletedDates(t)));
   } catch {
     return [];
   }
@@ -647,7 +694,9 @@ export function markTaskDone(id: string, date?: string): Task | undefined {
   if (!master) return undefined;
 
   const today = todayIso();
-  const dependents = all.filter((t) => t.dependsOn?.sourceTaskId === masterId);
+  const dependents = all.filter((t) =>
+    taskDependencies(t).some((dep) => dep.sourceTaskId === masterId),
+  );
   const dependentVisibilityBefore = new Map(
     dependents.map((d) => [d.id, isTaskVisible(d, all, today)] as const),
   );
@@ -665,11 +714,11 @@ export function markTaskDone(id: string, date?: string): Task | undefined {
       if (!valid.includes(targetDate)) return undefined;
     }
     result = markTaskOccurrenceDone(masterId, targetDate);
-    if (master.dependsOn) stampDependencyResolve(masterId);
+    if (taskDependencies(master).length > 0) stampDependencyResolve(masterId);
   } else {
     // Einmalige Aufgabe — klassischer Toggle + Cascades.
     result = updateTask(masterId, { status: 'done', snoozedUntil: undefined, completedAt: nowIso() });
-    if (master.dependsOn) stampDependencyResolve(masterId);
+    if (taskDependencies(master).length > 0) stampDependencyResolve(masterId);
     cascadeDown(masterId, 'done');
     resolveCascadeUp(masterId);
   }
@@ -826,67 +875,153 @@ function daysBetween(a: string, b: string): number {
   return Math.floor((bMs - aMs) / 86_400_000);
 }
 
+/** Dauer-Preset eines Termins in Minuten (Muster wie `durationMinutes` im CalendarScreen). */
+function eventDurationMinutes(ev: CalendarEvent): number {
+  switch (ev.duration) {
+    case '15min': return 15;
+    case '30min': return 30;
+    case '1h': return 60;
+    case '2h': return 120;
+    case 'custom': return Math.max(1, ev.customDurationMinutes ?? 60);
+    default: return 0; // 'allday' läuft über den Tages-Pfad
+  }
+}
+
+/** Folgetag eines YYYY-MM-DD-Datums. */
+function nextDayIso(date: string): string {
+  const ms = Date.parse(`${date}T00:00:00Z`);
+  if (Number.isNaN(ms)) return date;
+  return new Date(ms + 86_400_000).toISOString().slice(0, 10);
+}
+
+/** Heutiges Datum in LOKALER Zeit (YYYY-MM-DD) — Termine leben in lokaler
+ *  Wanduhrzeit, deshalb muss der „ist der Termin-Tag wirklich jetzt?"-Vergleich
+ *  lokal rechnen (todayIso() ist UTC und kippt je nach Zeitzone Stunden
+ *  früher/später um). */
+function localTodayIso(): string {
+  const d = new Date();
+  const m = d.getMonth() + 1;
+  const day = d.getDate();
+  return `${d.getFullYear()}-${m < 10 ? '0' : ''}${m}-${day < 10 ? '0' : ''}${day}`;
+}
+
 /**
- * Prüft, ob eine Aufgabe heute sichtbar ist. Aufgaben ohne `dependsOn` sind
- * immer sichtbar. Mit `dependsOn`:
- *  - `intervalDays`: heute ≥ Anker + intervalDays. Anker = `lastResolvedAt` oder
- *    (falls fehlt) das früheste Erledigungs-Datum der Quelle. Ohne Quell-
- *    Erledigung ist die Aufgabe nicht sichtbar.
- *  - `threshold` (Default 1): Quelle muss seit `lastResolvedAt` ≥ threshold mal
- *    erledigt worden sein.
- *
- * Fehlt die Quelle (gelöscht?), wird die Aufgabe großzügig sichtbar — sonst
- * verschwände sie unwiederbringlich.
+ * Ist ein Termin (bzw. sein festgehaltenes Serien-Vorkommen) am Betrachtungstag
+ * `today` vorbei? Vor dem Termin-Datum: nein; danach: ja. Am Termin-Tag selbst
+ * zählt die Endzeit (Start + Dauer) — aber nur, wenn dieser Tag der echte
+ * (lokale) heutige Tag ist, denn nur dann ist „jetzt" eine Uhrzeit dieses
+ * Tages; Ganztags-Termine sind erst am Folgetag vorbei.
  */
-export function isTaskVisible(task: Task, allTasks: Task[], today: string): boolean {
-  if (!task.dependsOn) return true;
-  const { sourceTaskId, threshold, intervalDays, lastResolvedAt } = task.dependsOn;
-  const source = allTasks.find((t) => t.id === sourceTaskId);
+function isEventPast(ev: CalendarEvent, occurrenceDate: string | undefined, today: string): boolean {
+  const date = occurrenceDate ?? ev.date;
+  if (date < today) return true;
+  if (date > today) return false;
+  if (date !== localTodayIso()) return false;
+  if (ev.duration === 'allday') return false;
+  // Ohne Zeitzonen-Suffix parst Date.parse als LOKALE Wanduhrzeit — genau die
+  // Semantik der Termin-Startzeit.
+  const startMs = Date.parse(`${date}T${ev.startTime || '00:00'}:00`);
+  if (Number.isNaN(startMs)) return false;
+  return Date.now() >= startMs + eventDurationMinutes(ev) * 60_000;
+}
+
+/**
+ * Exportierte Sicht auf `isEventPast` fürs lokale Heute — der Blocker-Picker
+ * im Editor filtert damit Termine raus, die als Blocker sofort erfüllt wären
+ * (heute schon beendet), und rückt bei Serien aufs nächste offene Vorkommen.
+ */
+export function isCalendarEventPast(ev: CalendarEvent, occurrenceDate?: string): boolean {
+  return isEventPast(ev, occurrenceDate, localTodayIso());
+}
+
+const EMPTY_EVENTS: CalendarEvent[] = [];
+
+/**
+ * Termine nur laden, wenn wirklich ein Termin-Blocker dranhängt — Hot-Paths
+ * (DayView-Memos) reichen ihre Events als Parameter durch.
+ */
+function resolveEvents(deps: TaskDependency[], events: CalendarEvent[] | undefined): CalendarEvent[] {
+  if (events) return events;
+  return deps.some((d) => d.sourceEventId) ? loadCalendarEvents() : EMPTY_EVENTS;
+}
+
+/**
+ * Prüft einen einzelnen Blocker-Eintrag (805). Fehlende Quelle (gelöscht?)
+ * ⇒ großzügig erfüllt — sonst verschwände die Aufgabe unwiederbringlich.
+ * Exportiert für die Blocker-Hinweise im DayView (nur UNERFÜLLTE nennen).
+ */
+export function isTaskDependencyMet(
+  dep: TaskDependency,
+  allTasks: Task[],
+  today: string,
+  events: CalendarEvent[],
+): boolean {
+  if (dep.sourceEventId) {
+    const ev = events.find((e) => e.id === dep.sourceEventId);
+    if (!ev) return true;
+    return isEventPast(ev, dep.sourceEventDate, today);
+  }
+  const source = allTasks.find((t) => t.id === dep.sourceTaskId);
   if (!source) return true;
 
-  if (intervalDays != null && intervalDays > 0) {
-    const anchor = lastResolvedAt
-      ? lastResolvedAt.slice(0, 10)
+  if (dep.intervalDays != null && dep.intervalDays > 0) {
+    const anchor = dep.lastResolvedAt
+      ? dep.lastResolvedAt.slice(0, 10)
       : firstCompletionDate(source);
     if (!anchor) return false;
-    return daysBetween(anchor, today) >= intervalDays;
+    return daysBetween(anchor, today) >= dep.intervalDays;
   }
 
-  const wanted = threshold != null && threshold > 0 ? threshold : 1;
-  const count = getTotalCompletionCount(source, lastResolvedAt);
+  const wanted = dep.threshold != null && dep.threshold > 0 ? dep.threshold : 1;
+  const count = getTotalCompletionCount(source, dep.lastResolvedAt);
   return count >= wanted;
 }
 
 /**
- * Berechnet das Datum, an dem die Aufgabe durch ihre Trigger-Schwelle sichtbar
- * wurde (1155c — „Neu für dich"-Banner). Liefert `undefined`, wenn keine
- * `dependsOn`-Konfiguration vorliegt oder die Schwelle noch nicht überschritten
- * ist.
+ * Prüft, ob eine Aufgabe heute sichtbar ist. Aufgaben ohne `dependsOn` sind
+ * immer sichtbar; sonst müssen ALLE Blocker-Einträge erfüllt sein (805):
+ *  - Task-Quelle mit `intervalDays`: heute ≥ Anker + intervalDays. Anker =
+ *    `lastResolvedAt` oder (falls fehlt) das früheste Erledigungs-Datum der
+ *    Quelle. Ohne Quell-Erledigung ist die Aufgabe nicht sichtbar.
+ *  - Task-Quelle mit `threshold` (Default 1): Quelle muss seit `lastResolvedAt`
+ *    ≥ threshold mal erledigt worden sein.
+ *  - Termin-Quelle (`sourceEventId`): der Termin muss vorbei sein.
  *
- *  - **Zeit-Modus (`intervalDays`)**: Anker (`lastResolvedAt` oder frühestes Source-
- *    Completion-Datum) + `intervalDays`.
- *  - **Count-Modus (`threshold`)**: das Datum, an dem die kumulative Quell-
- *    Erledigungs-Zählung seit `lastResolvedAt` die Schwelle erreicht.
+ * Fehlt eine Quelle (gelöscht?), gilt dieser Eintrag großzügig als erfüllt —
+ * sonst verschwände die Aufgabe unwiederbringlich. `events` optional — ohne
+ * Parameter werden Termine bei Bedarf selbst geladen.
  */
-export function getTaskBecameVisibleDate(task: Task, allTasks: Task[]): string | undefined {
-  if (!task.dependsOn) return undefined;
-  const { sourceTaskId, threshold, intervalDays, lastResolvedAt } = task.dependsOn;
-  const source = allTasks.find((t) => t.id === sourceTaskId);
-  if (!source) return undefined;
+export function isTaskVisible(
+  task: Task,
+  allTasks: Task[],
+  today: string,
+  events?: CalendarEvent[],
+): boolean {
+  const deps = taskDependencies(task);
+  if (deps.length === 0) return true;
+  const evs = resolveEvents(deps, events);
+  return deps.every((dep) => isTaskDependencyMet(dep, allTasks, today, evs));
+}
 
-  if (intervalDays != null && intervalDays > 0) {
-    const anchor = lastResolvedAt
-      ? lastResolvedAt.slice(0, 10)
+/**
+ * Sichtbar-ab-Datum eines einzelnen Task-Quellen-Blockers (bisherige
+ * Einzel-Trigger-Logik aus 1155c). `undefined`, wenn die Schwelle (noch)
+ * nicht bestimmbar ist.
+ */
+function taskDependencyBecameVisibleDate(dep: TaskDependency, source: Task): string | undefined {
+  if (dep.intervalDays != null && dep.intervalDays > 0) {
+    const anchor = dep.lastResolvedAt
+      ? dep.lastResolvedAt.slice(0, 10)
       : firstCompletionDate(source);
     if (!anchor) return undefined;
     const aMs = Date.parse(`${anchor}T00:00:00Z`);
     if (Number.isNaN(aMs)) return undefined;
-    const target = new Date(aMs + intervalDays * 86_400_000);
+    const target = new Date(aMs + dep.intervalDays * 86_400_000);
     return target.toISOString().slice(0, 10);
   }
 
-  const wanted = threshold != null && threshold > 0 ? threshold : 1;
-  const anchorIso = lastResolvedAt ? lastResolvedAt.slice(0, 10) : null;
+  const wanted = dep.threshold != null && dep.threshold > 0 ? dep.threshold : 1;
+  const anchorIso = dep.lastResolvedAt ? dep.lastResolvedAt.slice(0, 10) : null;
   const entries = Object.entries(source.completedDates ?? {}).sort();
   let cumulative = 0;
   for (const [date, count] of entries) {
@@ -905,8 +1040,53 @@ export function getTaskBecameVisibleDate(task: Task, allTasks: Task[]): string |
 }
 
 /**
- * Setzt `dependsOn.lastResolvedAt = jetzt` auf der Dependent-Aufgabe — wird in
- * `markTaskDone` aufgerufen und resettet damit die Trigger-Zählung. Schweigt,
+ * Berechnet das Datum, an dem die Aufgabe durch ihre Trigger-Schwellen sichtbar
+ * wurde bzw. wird (1155c — „Neu für dich"-Banner + Zeit-Hinweise). Bei mehreren
+ * Blockern (805) zählt der SPÄTESTE Einzel-Wert — erst wenn der letzte erfüllt
+ * ist, ist die Aufgabe frei. Liefert `undefined`, wenn kein `dependsOn`
+ * vorliegt oder eine Count-Schwelle noch nicht überschritten ist (dann gibt es
+ * kein bestimmbares Datum). Gelöschte Quellen zählen nicht mit (großzügig
+ * erfüllt, siehe `isTaskVisible`).
+ *
+ *  - **Zeit-Modus (`intervalDays`)**: Anker (`lastResolvedAt` oder frühestes Source-
+ *    Completion-Datum) + `intervalDays` — kann in der Zukunft liegen.
+ *  - **Count-Modus (`threshold`)**: das Datum, an dem die kumulative Quell-
+ *    Erledigungs-Zählung seit `lastResolvedAt` die Schwelle erreicht.
+ *  - **Termin-Quelle**: das (Vorkommen-)Datum des Termins; Ganztags-Termine der
+ *    Folgetag — kann ebenfalls in der Zukunft liegen.
+ */
+export function getTaskBecameVisibleDate(
+  task: Task,
+  allTasks: Task[],
+  events?: CalendarEvent[],
+): string | undefined {
+  const deps = taskDependencies(task);
+  if (deps.length === 0) return undefined;
+  const evs = resolveEvents(deps, events);
+
+  let latest: string | undefined;
+  for (const dep of deps) {
+    if (dep.sourceEventId) {
+      const ev = evs.find((e) => e.id === dep.sourceEventId);
+      if (!ev) continue; // gelöschter Termin — großzügig erfüllt, ohne Datum
+      const date = dep.sourceEventDate ?? ev.date;
+      const visibleFrom = ev.duration === 'allday' ? nextDayIso(date) : date;
+      if (!latest || visibleFrom > latest) latest = visibleFrom;
+      continue;
+    }
+    const source = allTasks.find((t) => t.id === dep.sourceTaskId);
+    if (!source) continue; // gelöschte Quelle — großzügig erfüllt, ohne Datum
+    const date = taskDependencyBecameVisibleDate(dep, source);
+    if (date === undefined) return undefined;
+    if (!latest || date > latest) latest = date;
+  }
+  return latest;
+}
+
+/**
+ * Setzt `lastResolvedAt = jetzt` auf allen Blocker-Einträgen der Dependent-
+ * Aufgabe — wird in `markTaskDone` aufgerufen und resettet damit die
+ * Trigger-Zählung (bei Termin-Quellen wirkungslos, aber harmlos). Schweigt,
  * wenn die Aufgabe keinen Trigger hat.
  */
 function stampDependencyResolve(taskId: string): void {
@@ -914,11 +1094,12 @@ function stampDependencyResolve(taskId: string): void {
   const idx = all.findIndex((t) => t.id === taskId);
   if (idx < 0) return;
   const task = all[idx];
-  if (!task.dependsOn) return;
+  const deps = taskDependencies(task);
+  if (deps.length === 0) return;
   const stamp = nowIso();
   const next: Task = {
     ...task,
-    dependsOn: { ...task.dependsOn, lastResolvedAt: stamp },
+    dependsOn: deps.map((dep) => ({ ...dep, lastResolvedAt: stamp })),
     updatedAt: stamp,
   };
   all[idx] = next;

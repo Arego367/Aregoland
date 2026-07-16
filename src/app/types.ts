@@ -559,13 +559,20 @@ export interface Task {
    */
   parentTaskId?: string;
   /**
-   * Trigger-Abhängigkeit (1155a). Wenn gesetzt, ist die Aufgabe erst sichtbar, sobald
-   * die Quelle die Schwelle erreicht hat. `isTaskVisible(task, allTasks, today)`
-   * wertet das aus. Beim Erledigen einer dependsOn-Aufgabe wird `lastResolvedAt`
-   * auf jetzt gestempelt — das setzt die Schwellen-Zählung zurück (count) bzw.
-   * den Zeit-Anker (intervalDays).
+   * Trigger-Abhängigkeiten (1155a, mehrere seit 805). Wenn gesetzt, ist die
+   * Aufgabe erst sichtbar, sobald ALLE Einträge erfüllt sind (UND-Logik) —
+   * `isTaskVisible(task, allTasks, today)` wertet das aus. Jeder Eintrag wartet
+   * auf eine Aufgabe / einen Listen-Eintrag (Schwelle) oder einen Termin
+   * (vorbei). Beim Erledigen einer dependsOn-Aufgabe wird `lastResolvedAt` auf
+   * allen Einträgen auf jetzt gestempelt — das setzt die Schwellen-Zählung
+   * zurück (count) bzw. den Zeit-Anker (intervalDays).
+   *
+   * Bestand aus 1155a ist ein einzelnes `TaskDependency`-Objekt — `loadTasks()`
+   * migriert lazy zu `[obj]`; Verbraucher normalisieren defensiv über
+   * `taskDependencies(task)` (tasks.ts), weil Tasks auch am Store vorbei
+   * hereinkommen (P2P-Invite, Geräte-Sync).
    */
-  dependsOn?: TaskDependency;
+  dependsOn?: TaskDependency[];
   /**
    * Multi-Tap-Schalter (1155b). Nur sinnvoll bei `recurrence`. `true` (Default für
    * wiederkehrende Aufgaben) = jeder Check-Tap inkrementiert `completedDates[date]`
@@ -629,9 +636,11 @@ export function clampTaskPriority(p: number | undefined): number {
 }
 
 /**
- * Trigger-Abhängigkeit eines Tasks/Listen-Items (1155a). Ein Task mit `dependsOn`
- * taucht erst auf, wenn die Quelle (`sourceTaskId`) die Schwelle erfüllt:
+ * Ein Trigger-/Blocker-Eintrag eines Tasks/Listen-Items (1155a, Termin-Quelle
+ * seit 805). Genau EINE Quelle ist gesetzt:
  *
+ *  **Aufgaben-/Listen-Eintrag-Quelle (`sourceTaskId`)** — erfüllt, sobald die
+ *  Quelle die Schwelle erreicht:
  *  - **`threshold`** (Count-Modus, Default 1): Quelle muss seit `lastResolvedAt`
  *    (oder seit Beginn) mindestens `threshold` Erledigungen haben. Beispiel:
  *    „Mülltüten kaufen" nach 20x „Müll rausbringen".
@@ -641,9 +650,21 @@ export function clampTaskPriority(p: number | undefined): number {
  *
  *  Wenn beide gesetzt sind, gewinnt `intervalDays` (Zeit-Pfad). `lastResolvedAt`
  *  wird beim Erledigen der Dependent-Aufgabe in `markTaskDone` gestempelt.
+ *
+ *  **Termin-Quelle (`sourceEventId`)** — erfüllt, sobald der Termin VORBEI ist
+ *  („nach der Beratung taucht die Reparatur auf"). Einmalige Termine lesen ihr
+ *  Datum live vom Event (Verschiebung wandert mit); bei Serien-Terminen hält
+ *  `sourceEventDate` das beim Verknüpfen gewählte Vorkommen fest. Schwellen-
+ *  Felder (`threshold`/`intervalDays`) sind hier bedeutungslos. Gelöschter
+ *  Termin ⇒ großzügig erfüllt (wie fehlende Task-Quelle).
  */
 export interface TaskDependency {
-  sourceTaskId: string;
+  /** Quelle Aufgabe/Listen-Eintrag. Genau eine Quelle pro Eintrag. */
+  sourceTaskId?: string;
+  /** Quelle Termin ({@link CalendarEvent.id}) — erfüllt, wenn der Termin vorbei ist. */
+  sourceEventId?: string;
+  /** Bei Serien-Terminen: das konkrete Vorkommen (YYYY-MM-DD), auf das gewartet wird. */
+  sourceEventDate?: string;
   /** Anzahl Erledigungen der Quelle, ab der die Aufgabe sichtbar wird. Default 1. */
   threshold?: number;
   /** Mindest-Tage seit dem letzten Resolve, ab denen die Aufgabe wieder sichtbar wird. */

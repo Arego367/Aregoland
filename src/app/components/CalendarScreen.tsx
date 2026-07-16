@@ -1919,6 +1919,63 @@ export default function CalendarScreen({
     }
   };
 
+  // Schnell-Anlage aus dem Blocker-Picker (805): legt den Draft-Eintrag als
+  // Listen-Item (mit Mitglieder-Vererbung geteilter Listen, gleicher Invite-
+  // Pfad wie handleCreateTask) bzw. als freistehende Aufgabe an — der Editor
+  // verknüpft ihn dann als Blocker der gerade angelegten Aufgabe.
+  const handleCreateBlockerTask = (draft: { title: string; listId?: string }) => {
+    const identity = loadIdentity();
+    const myDeviceId = identity?.deviceId ?? "";
+    const myName = identity?.displayName ?? "";
+    // Gleicher Guard wie handleCreateTask: ohne Identity entsteht auch die
+    // Hauptaufgabe nie — sonst blieben verwaiste Draft-Einträge zurück.
+    if (!myDeviceId) return undefined;
+    const lists = loadTaskLists();
+    const list = draft.listId ? lists.find((l) => l.id === draft.listId) : undefined;
+    const inheritedIds = list?.invitedMembers
+      ?.filter((m) => m.deviceId !== myDeviceId)
+      .map((m) => m.deviceId) ?? [];
+    const stamp = new Date().toISOString();
+    const contacts = loadContacts();
+    const invitedMembers: TaskInvitedMember[] | undefined =
+      myDeviceId && inheritedIds.length > 0
+        ? [
+            { deviceId: myDeviceId, name: myName, status: "open" as TaskStatus, updatedAt: stamp },
+            ...inheritedIds.map((id) => {
+              const c = contacts.find((ct) => ct.deviceId === id);
+              return {
+                deviceId: id,
+                name: pickerName(id, c?.displayName),
+                status: "open" as TaskStatus,
+                updatedAt: stamp,
+              };
+            }),
+          ]
+        : undefined;
+    const created = addTask({
+      title: draft.title,
+      listId: draft.listId,
+      invitedMembers,
+      invitedBy: invitedMembers ? myDeviceId : undefined,
+    });
+    if (invitedMembers && inheritedIds.length > 0) {
+      const msg: TaskInviteMessage = {
+        _t: "task_invite",
+        taskId: created.id,
+        senderDeviceId: myDeviceId,
+        senderName: myName,
+        task: created,
+        members: created.invitedMembers ?? [],
+      };
+      window.dispatchEvent(
+        new CustomEvent("aregoland-send-task-invite", {
+          detail: { msg, recipientDeviceIds: inheritedIds },
+        }),
+      );
+    }
+    return created;
+  };
+
   // Erstellt eine neue Liste + optionale Mitglieder-Einladung (gleicher
   // Invite-Pfad wie DayViews Listen-Update-Handler, 1108d).
   const handleCreateList = (patch: TaskListEditorPatch) => {
@@ -3259,6 +3316,8 @@ export default function CalendarScreen({
             myDeviceId={myDeviceId}
             contacts={contacts}
             allTasks={allTasks}
+            calendarEvents={events}
+            onCreateBlockerTask={handleCreateBlockerTask}
             onSave={(patch) => { handleCreateTask(patch); setShowNewTask(false); setTaskDefaultMembers(undefined); }}
             onClose={() => { setShowNewTask(false); setTaskDefaultMembers(undefined); }}
           />

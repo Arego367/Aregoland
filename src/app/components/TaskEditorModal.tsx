@@ -27,6 +27,11 @@ import {
   Lock,
   CornerDownRight,
   ChevronRight,
+  ChevronDown,
+  CalendarDays,
+  ListChecks,
+  SquareCheck,
+  Sparkles,
 } from "lucide-react";
 import { BottomSheet, DialogTitle } from "@/app/components/ui/AppDialog";
 import type {
@@ -36,6 +41,7 @@ import type {
   TaskInvitedMember,
   TaskDependency,
   TimeBlock,
+  CalendarEvent,
 } from "@/app/types";
 import {
   reminderMinuteOfDay,
@@ -44,8 +50,12 @@ import {
   TASK_PRIORITY_MAX,
   TASK_PRIORITY_DEFAULT,
 } from "@/app/types";
-import { effectiveTaskPriority } from "@/app/lib/tasks";
-import { buildRRule, parseRRule } from "@/app/lib/rrule";
+import {
+  effectiveTaskPriority,
+  taskDependencies,
+  isCalendarEventPast,
+} from "@/app/lib/tasks";
+import { buildRRule, parseRRule, expandRecurrence } from "@/app/lib/rrule";
 import Button from "./Button";
 
 export interface TaskEditorPatch {
@@ -58,8 +68,9 @@ export interface TaskEditorPatch {
   recurrence?: string;
   /** DeviceIds, mit denen die Aufgabe geteilt wird (1108d). */
   invitedMemberIds?: string[];
-  /** Trigger-Abhängigkeit (1155b). `null` = entfernen, `undefined` = unverändert. */
-  dependsOn?: TaskDependency | null;
+  /** Blocker-Liste „Wartet auf …" (1155b → 805). `null` = alle entfernen,
+   *  `undefined` = unverändert. */
+  dependsOn?: TaskDependency[] | null;
   /** Multi-Tap-Schalter (1155b). Nur sinnvoll bei `recurrence`. */
   allowMultiTap?: boolean;
   /** Zeitblock-Zuordnung (5.58) — TimeBlock-ID oder `undefined` = kein Block. */
@@ -93,8 +104,16 @@ interface Props {
   myDeviceId?: string;
   /** Verfügbare Kontakte für den Mitglieder-Picker (1108d). */
   contacts?: ContactPickerEntry[];
-  /** Alle Tasks (für Trigger-Picker + Sub-Aufgaben-Liste, 1155b). */
+  /** Alle Tasks (für Blocker-Picker + Sub-Aufgaben-Liste, 1155b). */
   allTasks?: Task[];
+  /** Termine als Blocker-Quellen (805) — „Wartet auf Termin X". Ohne Prop
+   *  bietet der Picker keine Termine an. */
+  calendarEvents?: CalendarEvent[];
+  /** Schnell-Anlage (805): legt beim SPEICHERN einen neuen Eintrag an (Titel +
+   *  optionale Ziel-Liste) und liefert ihn zurück — der Editor verknüpft ihn
+   *  als Blocker. Der Parent kapselt dabei seine Mitglieder-Vererbung für
+   *  geteilte Listen. Ohne Callback keine Schnell-Anlage-Zeile. */
+  onCreateBlockerTask?: (draft: { title: string; listId?: string }) => Task | undefined;
   /** Fügt eine Sub-Aufgabe zum aktuellen Task hinzu (Parent-Component-Pfad).
    *  Nur sinnvoll, wenn `initial` gesetzt ist und kein Sub-/Listen-Item. */
   onAddSubtask?: (title: string) => void;
@@ -157,62 +176,80 @@ function stateToRecurrence(freq: RecurFreq, interval: number): string | undefine
   return buildRRule({ freq, interval: Math.max(1, Math.floor(interval)) });
 }
 
-// ── Trigger-Picker (1155b) ──────────────────────────────────────────────────
+// ── Blocker-Picker (1155b → 805: mehrere Einträge + Termin-Quellen) ─────────
 
-type TriggerMode = 'NONE' | 'COUNT' | 'TIME';
-
-interface TriggerState {
-  mode: TriggerMode;
-  sourceTaskId: string;
-  threshold: number;
-  intervalDays: number;
-  lastResolvedAt?: string;
-}
+/**
+ * Editor-Sicht auf einen Blocker („Wartet auf …"):
+ *  - `task`: bestehende Aufgabe / Listen-Eintrag mit Count-/Zeit-Schwelle
+ *  - `event`: Termin — erfüllt, sobald er vorbei ist
+ *  - `draft`: noch nicht angelegter Eintrag (Schnell-Anlage „Hammer bei
+ *    Bauhaus") — wird erst beim Speichern über `onCreateBlockerTask` real.
+ */
+type BlockerEntry =
+  | {
+      kind: 'task';
+      sourceTaskId: string;
+      mode: 'COUNT' | 'TIME';
+      threshold: number;
+      intervalDays: number;
+      lastResolvedAt?: string;
+    }
+  | { kind: 'event'; sourceEventId: string; sourceEventDate?: string }
+  | { kind: 'draft'; draftId: string; title: string; listId?: string };
 
 const DEFAULT_TRIGGER_COUNT = 1;
 const DEFAULT_TRIGGER_DAYS = 30;
 
-function dependencyToTrigger(dep: TaskDependency | undefined): TriggerState {
-  if (!dep) {
-    return {
-      mode: 'NONE',
-      sourceTaskId: '',
-      threshold: DEFAULT_TRIGGER_COUNT,
-      intervalDays: DEFAULT_TRIGGER_DAYS,
-    };
+function dependenciesToBlockers(deps: TaskDependency[] | undefined): BlockerEntry[] {
+  const out: BlockerEntry[] = [];
+  // Dedupe pro Quelle — doppelte Einträge auf dieselbe Quelle (Sync-/Bestand-
+  // Kanten) sind bei UND-Logik bedeutungslos und würden React-Keys kollidieren.
+  const seen = new Set<string>();
+  for (const dep of deps ?? []) {
+    if (dep.sourceEventId) {
+      if (seen.has(`e:${dep.sourceEventId}`)) continue;
+      seen.add(`e:${dep.sourceEventId}`);
+      out.push({
+        kind: 'event',
+        sourceEventId: dep.sourceEventId,
+        sourceEventDate: dep.sourceEventDate,
+      });
+    } else if (dep.sourceTaskId) {
+      if (seen.has(`t:${dep.sourceTaskId}`)) continue;
+      seen.add(`t:${dep.sourceTaskId}`);
+      const timeMode = dep.intervalDays != null && dep.intervalDays > 0;
+      out.push({
+        kind: 'task',
+        sourceTaskId: dep.sourceTaskId,
+        mode: timeMode ? 'TIME' : 'COUNT',
+        threshold: dep.threshold ?? DEFAULT_TRIGGER_COUNT,
+        intervalDays: timeMode ? dep.intervalDays! : DEFAULT_TRIGGER_DAYS,
+        lastResolvedAt: dep.lastResolvedAt,
+      });
+    }
   }
-  if (dep.intervalDays != null && dep.intervalDays > 0) {
-    return {
-      mode: 'TIME',
-      sourceTaskId: dep.sourceTaskId,
-      threshold: DEFAULT_TRIGGER_COUNT,
-      intervalDays: dep.intervalDays,
-      lastResolvedAt: dep.lastResolvedAt,
-    };
-  }
-  return {
-    mode: 'COUNT',
-    sourceTaskId: dep.sourceTaskId,
-    threshold: dep.threshold ?? DEFAULT_TRIGGER_COUNT,
-    intervalDays: DEFAULT_TRIGGER_DAYS,
-    lastResolvedAt: dep.lastResolvedAt,
-  };
+  return out;
 }
 
-function triggerToDependency(t: TriggerState): TaskDependency | null {
-  if (t.mode === 'NONE' || !t.sourceTaskId) return null;
-  if (t.mode === 'TIME') {
+function blockerToDependency(b: BlockerEntry): TaskDependency | null {
+  if (b.kind === 'event') {
+    return { sourceEventId: b.sourceEventId, sourceEventDate: b.sourceEventDate };
+  }
+  if (b.kind === 'task') {
+    if (b.mode === 'TIME') {
+      return {
+        sourceTaskId: b.sourceTaskId,
+        intervalDays: Math.max(1, Math.floor(b.intervalDays)),
+        lastResolvedAt: b.lastResolvedAt,
+      };
+    }
     return {
-      sourceTaskId: t.sourceTaskId,
-      intervalDays: Math.max(1, Math.floor(t.intervalDays)),
-      lastResolvedAt: t.lastResolvedAt,
+      sourceTaskId: b.sourceTaskId,
+      threshold: Math.max(1, Math.floor(b.threshold)),
+      lastResolvedAt: b.lastResolvedAt,
     };
   }
-  return {
-    sourceTaskId: t.sourceTaskId,
-    threshold: Math.max(1, Math.floor(t.threshold)),
-    lastResolvedAt: t.lastResolvedAt,
-  };
+  return null; // Drafts löst handleSave über onCreateBlockerTask auf.
 }
 
 export default function TaskEditorModal({
@@ -225,6 +262,8 @@ export default function TaskEditorModal({
   myDeviceId,
   contacts,
   allTasks,
+  calendarEvents,
+  onCreateBlockerTask,
   onAddSubtask,
   onOpenSubtask,
   readOnly,
@@ -264,10 +303,16 @@ export default function TaskEditorModal({
   // Aktuell wirksame (eskalierte) Priorität der Bestandsaufgabe — nur als
   // Transparenz-Hinweis, wenn sie über der Basis liegt.
   const escalatedPriority = initial ? effectiveTaskPriority(initial) : clampTaskPriority(undefined);
-  // Trigger-Picker-State (1155b).
-  const [trigger, setTrigger] = useState<TriggerState>(() =>
-    dependencyToTrigger(initial?.dependsOn),
+  // Blocker-Picker-State (1155b → 805): Liste statt Einzel-Trigger. Bestand
+  // (Einzelobjekt aus Alt-Replikaten) normalisiert `taskDependencies`.
+  const [blockers, setBlockers] = useState<BlockerEntry[]>(() =>
+    dependenciesToBlockers(initial ? taskDependencies(initial) : undefined),
   );
+  // Welche Task-Blocker-Reihe zeigt gerade ihre Schwellen-Einstellung? (Index)
+  const [expandedBlocker, setExpandedBlocker] = useState<number | null>(null);
+  // Schnell-Anlage-Entwurf (805): Titel + Ziel ('' = freistehende Aufgabe).
+  const [blockerDraftTitle, setBlockerDraftTitle] = useState("");
+  const [blockerDraftListId, setBlockerDraftListId] = useState("");
   // Inline-„+ Sub-Aufgabe"-Entwurf (1155b). Leerer String = Eingabe nicht aktiv.
   const [subDraft, setSubDraft] = useState<string>("");
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -300,9 +345,10 @@ export default function TaskEditorModal({
   const canRemind = !!dueDate;
   const effectiveReminderEnabled = canRemind && reminderEnabled;
 
-  // Trigger-Picker-Quellen (1155b): alle Tasks außer der aktuelle Task und dessen
-  // eigene Subs (Anti-Loop). Eingeladene Tasks werden ausgeblendet — deren
-  // `completedDates` reflektieren nur den lokalen Member-Status.
+  // Blocker-Quellen Aufgaben/Listen-Einträge (1155b): alle Tasks außer der
+  // aktuelle Task und dessen eigene Subs (Anti-Loop). Eingeladene Tasks werden
+  // ausgeblendet — deren `completedDates` reflektieren nur den lokalen
+  // Member-Status.
   const triggerSources = useMemo<{ task: Task; list: TaskList | undefined }[]>(() => {
     if (!allTasks) return [];
     const selfId = initial?.id;
@@ -315,11 +361,50 @@ export default function TaskEditorModal({
       .sort((a, b) => (a.task.title || "").localeCompare(b.task.title || ""));
   }, [allTasks, initial?.id, lists, myDeviceId]);
 
-  const triggerSourceTitle = useMemo(() => {
-    if (!trigger.sourceTaskId) return "";
-    const entry = triggerSources.find((e) => e.task.id === trigger.sourceTaskId);
-    return entry?.task.title ?? "";
-  }, [triggerSources, trigger.sourceTaskId]);
+  // Blocker-Quellen Termine (805): kommende Termine ab heute (LOKALES Datum —
+  // Termine leben in lokaler Wanduhrzeit), bei Serien das nächste noch nicht
+  // beendete Vorkommen (das wird in `sourceEventDate` festgehalten). Bereits
+  // beendete Termine wären als Blocker sofort erfüllt und bleiben draußen —
+  // auch heutige, deren Endzeit schon vorbei ist (`isCalendarEventPast`).
+  const eventChoices = useMemo<{ event: CalendarEvent; date: string }[]>(() => {
+    if (!calendarEvents) return [];
+    const now = new Date();
+    const m = now.getMonth() + 1;
+    const dd = now.getDate();
+    const today = `${now.getFullYear()}-${m < 10 ? "0" : ""}${m}-${dd < 10 ? "0" : ""}${dd}`;
+    const horizonMs = Date.parse(`${today}T00:00:00Z`) + 400 * 86_400_000;
+    const horizon = new Date(horizonMs).toISOString().slice(0, 10);
+    const out: { event: CalendarEvent; date: string }[] = [];
+    for (const ev of calendarEvents) {
+      if (ev.rrule) {
+        const next = expandRecurrence(ev.date, ev.rrule, today, horizon, ev.exdates)
+          .filter((d) => d >= today)
+          .find((d) => !isCalendarEventPast(ev, d));
+        if (next) out.push({ event: ev, date: next });
+      } else if (ev.date >= today && !isCalendarEventPast(ev)) {
+        out.push({ event: ev, date: ev.date });
+      }
+    }
+    return out.sort((a, b) => a.date.localeCompare(b.date) || (a.event.title || "").localeCompare(b.event.title || ""));
+  }, [calendarEvents]);
+
+  // Anzeige-Label eines Blockers — Task-Quellen auch außerhalb der wählbaren
+  // `triggerSources` auflösen (Bestand kann z.B. auf eingeladene Tasks zeigen).
+  const blockerLabel = (b: BlockerEntry): string => {
+    if (b.kind === 'draft') return b.title;
+    if (b.kind === 'event') {
+      const ev = calendarEvents?.find((e) => e.id === b.sourceEventId);
+      if (!ev) return t("day.editorBlockerEventGone");
+      const date = b.sourceEventDate ?? ev.date;
+      return `${ev.title} — ${new Date(`${date}T00:00:00`).toLocaleDateString()}`;
+    }
+    const source = allTasks?.find((s) => s.id === b.sourceTaskId);
+    if (!source) return t("day.editorBlockerEventGone");
+    const list = source.listId ? lists.find((l) => l.id === source.listId) : undefined;
+    return list
+      ? t("day.editorTriggerSourceListPrefix", { list: list.title, title: source.title })
+      : source.title;
+  };
 
   // Sub-Aufgaben (1155b): nur für Top-Level-Aufgaben außerhalb von Listen, und nur
   // im Bearbeiten-Modus (eine ID braucht's). Subs eines Subs sind per CRUD-Regel
@@ -348,6 +433,18 @@ export default function TaskEditorModal({
     const trimmed = title.trim();
     if (!trimmed) return;
     const recurrence = stateToRecurrence(effectiveRecurFreq, recurInterval);
+    // Blocker auflösen (805): Drafts werden erst JETZT über den Parent angelegt
+    // — bricht der Nutzer den Editor vorher ab, ist nichts entstanden.
+    const resolvedDeps: TaskDependency[] = [];
+    for (const b of blockers) {
+      if (b.kind === 'draft') {
+        const created = onCreateBlockerTask?.({ title: b.title, listId: b.listId });
+        if (created) resolvedDeps.push({ sourceTaskId: created.id, threshold: 1 });
+        continue;
+      }
+      const dep = blockerToDependency(b);
+      if (dep) resolvedDeps.push(dep);
+    }
     onSave({
       title: trimmed,
       dueDate: dueDate || undefined,
@@ -359,7 +456,7 @@ export default function TaskEditorModal({
         : undefined,
       recurrence,
       invitedMemberIds: memberIds.length > 0 ? memberIds : undefined,
-      dependsOn: triggerToDependency(trigger),
+      dependsOn: resolvedDeps.length > 0 ? resolvedDeps : null,
       allowMultiTap: recurrence ? allowMultiTap : undefined,
       timeBlockId: timeBlockId || undefined,
       priority: clampTaskPriority(priority),
@@ -378,6 +475,78 @@ export default function TaskEditorModal({
     onAddSubtask(trimmed);
     setSubDraft("");
   };
+
+  // ── Blocker-Handler (805) ──────────────────────────────────────────────────
+
+  const addBlockerFromSelect = (value: string) => {
+    if (value.startsWith('task:')) {
+      const sourceTaskId = value.slice(5);
+      setBlockers((prev) =>
+        // Guard gegen Doppel-Adds (z.B. Pfeiltasten-Navigation im nativen
+        // Select feuert pro Schritt ein change-Event).
+        prev.some((b) => b.kind === 'task' && b.sourceTaskId === sourceTaskId)
+          ? prev
+          : [
+              ...prev,
+              {
+                kind: 'task',
+                sourceTaskId,
+                mode: 'COUNT',
+                threshold: DEFAULT_TRIGGER_COUNT,
+                intervalDays: DEFAULT_TRIGGER_DAYS,
+              },
+            ],
+      );
+    } else if (value.startsWith('event:')) {
+      const sourceEventId = value.slice(6);
+      const choice = eventChoices.find((c) => c.event.id === sourceEventId);
+      if (!choice) return;
+      setBlockers((prev) =>
+        prev.some((b) => b.kind === 'event' && b.sourceEventId === sourceEventId)
+          ? prev
+          : [
+              ...prev,
+              {
+                kind: 'event',
+                sourceEventId,
+                // Nur Serien halten ihr Vorkommen fest — einmalige Termine lesen ihr
+                // Datum live vom Event, damit eine Verschiebung mitwandert.
+                sourceEventDate: choice.event.rrule ? choice.date : undefined,
+              },
+            ],
+      );
+    }
+  };
+
+  const removeBlocker = (idx: number) => {
+    setBlockers((prev) => prev.filter((_, i) => i !== idx));
+    setExpandedBlocker(null);
+  };
+
+  const addBlockerDraft = () => {
+    const trimmed = blockerDraftTitle.trim();
+    if (!trimmed) return;
+    setBlockers((prev) => [
+      ...prev,
+      {
+        kind: 'draft',
+        draftId: crypto.randomUUID(),
+        title: trimmed,
+        listId: blockerDraftListId || undefined,
+      },
+    ]);
+    setBlockerDraftTitle("");
+  };
+
+  // Schon verknüpfte Quellen aus dem Add-Select ausblenden (kein Doppel-Blocker).
+  const usedTaskIds = new Set(
+    blockers.flatMap((b) => (b.kind === 'task' ? [b.sourceTaskId] : [])),
+  );
+  const usedEventIds = new Set(
+    blockers.flatMap((b) => (b.kind === 'event' ? [b.sourceEventId] : [])),
+  );
+  const selectableTaskSources = triggerSources.filter((e) => !usedTaskIds.has(e.task.id));
+  const selectableEventChoices = eventChoices.filter((c) => !usedEventIds.has(c.event.id));
 
   const handleKey = (e: React.KeyboardEvent) => {
     if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !readOnly) handleSave();
@@ -671,122 +840,246 @@ export default function TaskEditorModal({
           </div>
         )}
 
-        {/* Trigger-Picker (1155b) — Hängt ab von … */}
+        {/* Blocker-Picker (1155b → 805) — Wartet auf … */}
         <div className="mt-4">
           <span className="text-xs text-fg-muted font-bold mb-1 block">
             {t("day.editorTrigger")}
           </span>
-          <select
-            value={trigger.sourceTaskId ? trigger.sourceTaskId : ""}
-            onChange={(e) => {
-              const sourceTaskId = e.target.value;
-              if (!sourceTaskId) {
-                setTrigger((prev) => ({ ...prev, mode: 'NONE', sourceTaskId: "" }));
-              } else {
-                setTrigger((prev) => ({
-                  ...prev,
-                  sourceTaskId,
-                  mode: prev.mode === 'NONE' ? 'COUNT' : prev.mode,
-                }));
-              }
-            }}
-            disabled={readOnly || triggerSources.length === 0}
-            className="w-full px-4 py-3 rounded-xl bg-surface border border-line text-fg text-sm focus:outline-none focus:ring-2 focus:ring-accent disabled:opacity-50"
-          >
-            <option value="">{t("day.editorTriggerSourceNone")}</option>
-            {triggerSources.map(({ task, list }) => (
-              <option key={task.id} value={task.id}>
-                {list
-                  ? t("day.editorTriggerSourceListPrefix", { list: list.title, title: task.title })
-                  : task.title}
-              </option>
-            ))}
-          </select>
-          {trigger.mode !== 'NONE' && trigger.sourceTaskId && (
-            <div className="mt-2 space-y-2">
-              <div className="flex items-center gap-2 text-xs">
-                <label className="flex items-center gap-1.5 cursor-pointer">
-                  <input
-                    type="radio"
-                    name="trigger-mode"
-                    checked={trigger.mode === 'COUNT'}
-                    onChange={() => setTrigger((prev) => ({ ...prev, mode: 'COUNT' }))}
-                    disabled={readOnly}
-                    className="accent-accent"
-                  />
-                  <span className="text-fg-muted">{t("day.editorTriggerModeCount")}</span>
-                </label>
-                <label className="flex items-center gap-1.5 cursor-pointer">
-                  <input
-                    type="radio"
-                    name="trigger-mode"
-                    checked={trigger.mode === 'TIME'}
-                    onChange={() => setTrigger((prev) => ({ ...prev, mode: 'TIME' }))}
-                    disabled={readOnly}
-                    className="accent-accent"
-                  />
-                  <span className="text-fg-muted">{t("day.editorTriggerModeTime")}</span>
-                </label>
-              </div>
-              <div className="flex items-center gap-2">
-                {trigger.mode === 'COUNT' ? (
-                  <>
-                    <input aria-label={t("day.editorTriggerCountLabel")}
-                      type="number"
-                      min={1}
-                      value={trigger.threshold}
-                      onChange={(e) =>
-                        setTrigger((prev) => ({
-                          ...prev,
-                          threshold: parseInt(e.target.value, 10) || 1,
-                        }))
-                      }
-                      disabled={readOnly}
-                      className="w-20 px-3 py-2 rounded-lg bg-surface border border-line text-fg text-sm text-center focus:outline-none focus:ring-2 focus:ring-accent disabled:opacity-50"
-                    />
-                    <span className="text-xs text-fg-muted">
-                      {t("day.editorTriggerCountLabel")}
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <input aria-label={t("day.editorTriggerDaysLabel")}
-                      type="number"
-                      min={1}
-                      value={trigger.intervalDays}
-                      onChange={(e) =>
-                        setTrigger((prev) => ({
-                          ...prev,
-                          intervalDays: parseInt(e.target.value, 10) || 1,
-                        }))
-                      }
-                      disabled={readOnly}
-                      className="w-20 px-3 py-2 rounded-lg bg-surface border border-line text-fg text-sm text-center focus:outline-none focus:ring-2 focus:ring-accent disabled:opacity-50"
-                    />
-                    <span className="text-xs text-fg-muted">
-                      {t("day.editorTriggerDaysLabel")}
-                    </span>
-                  </>
-                )}
-              </div>
-              {triggerSourceTitle && (
-                <p className="text-xs text-accent italic">
-                  {trigger.mode === 'COUNT'
-                    ? t("day.editorTriggerPreviewCount", {
-                        count: Math.max(1, Math.floor(trigger.threshold)),
-                        source: triggerSourceTitle,
-                      })
-                    : t("day.editorTriggerPreviewDays", {
-                        days: Math.max(1, Math.floor(trigger.intervalDays)),
-                        source: triggerSourceTitle,
-                      })}
-                </p>
-              )}
+
+          {blockers.length > 0 && (
+            <div className="space-y-1.5 mb-2">
+              {blockers.map((b, idx) => {
+                const rowKey =
+                  b.kind === 'draft'
+                    ? b.draftId
+                    : b.kind === 'task'
+                      ? `task-${b.sourceTaskId}`
+                      : `event-${b.sourceEventId}`;
+                const isExpanded = b.kind === 'task' && expandedBlocker === idx;
+                return (
+                  <div key={rowKey} className="rounded-xl bg-surface border border-line">
+                    <div className="flex items-center gap-2 px-3 py-2">
+                      {b.kind === 'event' ? (
+                        <CalendarDays size={16} className="shrink-0 text-fg-muted" aria-hidden="true" />
+                      ) : b.kind === 'draft' ? (
+                        <Sparkles size={16} className="shrink-0 text-accent" aria-hidden="true" />
+                      ) : allTasks?.find((s) => s.id === b.sourceTaskId)?.listId ? (
+                        <ListChecks size={16} className="shrink-0 text-fg-muted" aria-hidden="true" />
+                      ) : (
+                        <SquareCheck size={16} className="shrink-0 text-fg-muted" aria-hidden="true" />
+                      )}
+                      <span className="flex-1 min-w-0 truncate text-sm text-fg">
+                        {blockerLabel(b)}
+                      </span>
+                      {b.kind === 'draft' && (
+                        <span className="shrink-0 px-1.5 py-0.5 rounded-full bg-accent-soft text-accent text-[10px] font-bold uppercase">
+                          {t("day.editorBlockerNewBadge")}
+                        </span>
+                      )}
+                      {b.kind === 'task' && (
+                        <button
+                          type="button"
+                          onClick={() => setExpandedBlocker(isExpanded ? null : idx)}
+                          aria-label={t("day.editorBlockerSettings")}
+                          aria-expanded={isExpanded}
+                          className="shrink-0 p-2 -my-1 rounded-lg text-fg-muted hover:text-fg hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-accent"
+                        >
+                          <ChevronDown
+                            size={16}
+                            className={`transition-transform ${isExpanded ? "rotate-180" : ""}`}
+                            aria-hidden="true"
+                          />
+                        </button>
+                      )}
+                      {!readOnly && (
+                        <button
+                          type="button"
+                          onClick={() => removeBlocker(idx)}
+                          aria-label={t("day.editorBlockerRemove")}
+                          className="shrink-0 p-2 -my-1 rounded-lg text-fg-muted hover:text-fg hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-accent"
+                        >
+                          <X size={16} aria-hidden="true" />
+                        </button>
+                      )}
+                    </div>
+                    {isExpanded && b.kind === 'task' && (
+                      <div className="px-3 pb-3 space-y-2 border-t border-line pt-2">
+                        <div className="flex items-center gap-2 text-xs">
+                          <label className="flex items-center gap-1.5 cursor-pointer">
+                            <input
+                              type="radio"
+                              name={`trigger-mode-${idx}`}
+                              checked={b.mode === 'COUNT'}
+                              onChange={() =>
+                                setBlockers((prev) =>
+                                  prev.map((p, i) =>
+                                    i === idx && p.kind === 'task' ? { ...p, mode: 'COUNT' } : p,
+                                  ),
+                                )
+                              }
+                              disabled={readOnly}
+                              className="accent-accent"
+                            />
+                            <span className="text-fg-muted">{t("day.editorTriggerModeCount")}</span>
+                          </label>
+                          <label className="flex items-center gap-1.5 cursor-pointer">
+                            <input
+                              type="radio"
+                              name={`trigger-mode-${idx}`}
+                              checked={b.mode === 'TIME'}
+                              onChange={() =>
+                                setBlockers((prev) =>
+                                  prev.map((p, i) =>
+                                    i === idx && p.kind === 'task' ? { ...p, mode: 'TIME' } : p,
+                                  ),
+                                )
+                              }
+                              disabled={readOnly}
+                              className="accent-accent"
+                            />
+                            <span className="text-fg-muted">{t("day.editorTriggerModeTime")}</span>
+                          </label>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          {b.mode === 'COUNT' ? (
+                            <>
+                              <input aria-label={t("day.editorTriggerCountLabel")}
+                                type="number"
+                                min={1}
+                                value={b.threshold}
+                                onChange={(e) =>
+                                  setBlockers((prev) =>
+                                    prev.map((p, i) =>
+                                      i === idx && p.kind === 'task'
+                                        ? { ...p, threshold: parseInt(e.target.value, 10) || 1 }
+                                        : p,
+                                    ),
+                                  )
+                                }
+                                disabled={readOnly}
+                                className="w-20 px-3 py-2 rounded-lg bg-surface border border-line text-fg text-sm text-center focus:outline-none focus:ring-2 focus:ring-accent disabled:opacity-50"
+                              />
+                              <span className="text-xs text-fg-muted">
+                                {t("day.editorTriggerCountLabel")}
+                              </span>
+                            </>
+                          ) : (
+                            <>
+                              <input aria-label={t("day.editorTriggerDaysLabel")}
+                                type="number"
+                                min={1}
+                                value={b.intervalDays}
+                                onChange={(e) =>
+                                  setBlockers((prev) =>
+                                    prev.map((p, i) =>
+                                      i === idx && p.kind === 'task'
+                                        ? { ...p, intervalDays: parseInt(e.target.value, 10) || 1 }
+                                        : p,
+                                    ),
+                                  )
+                                }
+                                disabled={readOnly}
+                                className="w-20 px-3 py-2 rounded-lg bg-surface border border-line text-fg text-sm text-center focus:outline-none focus:ring-2 focus:ring-accent disabled:opacity-50"
+                              />
+                              <span className="text-xs text-fg-muted">
+                                {t("day.editorTriggerDaysLabel")}
+                              </span>
+                            </>
+                          )}
+                        </div>
+                        <p className="text-xs text-accent italic">
+                          {b.mode === 'COUNT'
+                            ? t("day.editorTriggerPreviewCount", {
+                                count: Math.max(1, Math.floor(b.threshold)),
+                                source: blockerLabel(b),
+                              })
+                            : t("day.editorTriggerPreviewDays", {
+                                days: Math.max(1, Math.floor(b.intervalDays)),
+                                source: blockerLabel(b),
+                              })}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           )}
-          {triggerSources.length === 0 ? null : (
-            <p className="text-xs text-fg-muted mt-1">{t("day.editorTriggerHint")}</p>
+
+          {/* Bestehende Aufgabe / Listen-Eintrag / Termin verknüpfen */}
+          {(selectableTaskSources.length > 0 || selectableEventChoices.length > 0) && (
+            <select
+              value=""
+              onChange={(e) => addBlockerFromSelect(e.target.value)}
+              disabled={readOnly}
+              aria-label={t("day.editorBlockerAdd")}
+              className="w-full px-4 py-3 rounded-xl bg-surface border border-line text-fg text-sm focus:outline-none focus:ring-2 focus:ring-accent disabled:opacity-50"
+            >
+              <option value="">{t("day.editorBlockerAdd")}</option>
+              {selectableTaskSources.length > 0 && (
+                <optgroup label={t("day.editorBlockerGroupTasks")}>
+                  {selectableTaskSources.map(({ task, list }) => (
+                    <option key={task.id} value={`task:${task.id}`}>
+                      {list
+                        ? t("day.editorTriggerSourceListPrefix", { list: list.title, title: task.title })
+                        : task.title}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              {selectableEventChoices.length > 0 && (
+                <optgroup label={t("day.editorBlockerGroupEvents")}>
+                  {selectableEventChoices.map(({ event, date }) => (
+                    <option key={event.id} value={`event:${event.id}`}>
+                      {event.title} — {new Date(`${date}T00:00:00`).toLocaleDateString()}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+            </select>
           )}
+
+          {/* Schnell-Anlage (805): neuen Eintrag anlegen, der sofort blockiert */}
+          {onCreateBlockerTask && !readOnly && (
+            <div className="mt-2 flex items-center gap-2">
+              <input aria-label={t("day.editorBlockerDraftPlaceholder")}
+                type="text"
+                value={blockerDraftTitle}
+                onChange={(e) => setBlockerDraftTitle(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    addBlockerDraft();
+                  }
+                }}
+                placeholder={t("day.editorBlockerDraftPlaceholder")}
+                className="flex-1 min-w-0 px-3 py-2 rounded-lg bg-surface border border-line text-fg placeholder:text-fg-muted text-sm focus:outline-none focus:ring-2 focus:ring-accent"
+              />
+              <select
+                value={blockerDraftListId}
+                onChange={(e) => setBlockerDraftListId(e.target.value)}
+                aria-label={t("day.editorBlockerDraftTarget")}
+                className="max-w-[40%] px-3 py-2 rounded-lg bg-surface border border-line text-fg text-sm focus:outline-none focus:ring-2 focus:ring-accent"
+              >
+                <option value="">{t("day.freestandingTasksTitle")}</option>
+                {lists.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.title}
+                  </option>
+                ))}
+              </select>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={addBlockerDraft}
+                disabled={!blockerDraftTitle.trim()}
+                className="text-fg-muted hover:bg-accent hover:text-accent-fg font-bold"
+              >
+                {t("day.editorBlockerDraftAdd")}
+              </Button>
+            </div>
+          )}
+          <p className="text-xs text-fg-muted mt-1">{t("day.editorTriggerHint")}</p>
         </div>
 
         {/* Mitglieder-Picker (Sub d, 1108d) — Aufgabe einladen */}

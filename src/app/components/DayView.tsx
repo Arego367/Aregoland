@@ -72,6 +72,8 @@ import {
   parseTaskOccurrenceId,
   isTaskVisible,
   getTaskBecameVisibleDate,
+  taskDependencies,
+  isTaskDependencyMet,
   isInvitedTask,
   setLocalMemberStatus,
   setListMembers,
@@ -906,6 +908,18 @@ export default function DayView({
     });
     refreshTasksAndLists();
     if (invitedMembers) dispatchTaskInvites(created, inheritedIds);
+    return created;
+  };
+
+  // Schnell-Anlage aus dem Blocker-Picker (805): „Hammer bei Bauhaus" landet
+  // als Eintrag in der Ziel-Liste (mit Mitglieder-Vererbung geteilter Listen,
+  // gleicher Pfad wie „+ Eintrag") bzw. als freistehende Aufgabe — und der
+  // Editor verknüpft ihn als Blocker der gerade bearbeiteten Aufgabe.
+  const handleCreateBlockerTask = (draft: { title: string; listId?: string }) => {
+    if (draft.listId) return handleAddListItem(draft.listId, draft.title);
+    const created = addTask({ title: draft.title });
+    refreshTasksAndLists();
+    return created;
   };
 
   /**
@@ -1032,6 +1046,7 @@ export default function DayView({
           // weniger da, werden alle gezeigt.
           maxOpenItems={3}
           allTasks={tasks}
+          calendarEvents={events}
           subsByParentId={subsByParentId}
           timeBlockById={timeBlockById}
           blockTypeCatalog={blockTypeCatalog}
@@ -1077,6 +1092,7 @@ export default function DayView({
               ),
             ]}
             allTasks={tasks}
+            calendarEvents={events}
             subsByParentId={subsByParentId}
             timeBlockById={timeBlockById}
             blockTypeCatalog={blockTypeCatalog}
@@ -1110,6 +1126,8 @@ export default function DayView({
             myDeviceId={myDeviceId}
             contacts={contactPicker}
             allTasks={tasks}
+            calendarEvents={events}
+            onCreateBlockerTask={handleCreateBlockerTask}
             onAddSubtask={(title) => {
               const occ = parseTaskOccurrenceId(editingTask.id);
               const parentId = occ ? occ.masterId : editingTask.id;
@@ -1842,6 +1860,7 @@ function ContainerBubble({
   icon,
   items,
   allTasks,
+  calendarEvents,
   subsByParentId,
   timeBlockById,
   blockTypeCatalog,
@@ -1889,6 +1908,9 @@ function ContainerBubble({
    *  wird alles gezeigt (Listen). */
   maxOpenItems?: number;
   allTasks: Task[];
+  /** Termine für die Blocker-Auswertung (805) — Termin-Quellen in `dependsOn`
+   *  („wartet auf Termin X") und den Termin-Picker im Item-Editor. */
+  calendarEvents: CalendarEvent[];
   subsByParentId: Map<string, Task[]>;
   /** Zeitblock-Lookup für die Block-Pille an zugeordneten Aufgaben (5.58). */
   timeBlockById: Map<string, TimeBlock>;
@@ -2010,11 +2032,11 @@ function ContainerBubble({
     for (const item of items) {
       const masterId = parseTaskOccurrenceId(item.id)?.masterId ?? item.id;
       const master = allTasks.find((t) => t.id === masterId) ?? item;
-      if (isTaskVisible(master, allTasks, day)) vis.push(item);
+      if (isTaskVisible(master, allTasks, day, calendarEvents)) vis.push(item);
       else blocked.push(item);
     }
     return { visibleItems: vis, blockedItems: blocked };
-  }, [items, allTasks, day]);
+  }, [items, allTasks, day, calendarEvents]);
 
   // Counter sieht nur den freigeschalteten Topf — blockierte sind nicht „im
   // Spiel". Eigener Status (oder Member-Status bei eingeladenen Aufgaben).
@@ -2071,6 +2093,7 @@ function ContainerBubble({
       key={item.id}
       item={item}
       allTasks={allTasks}
+      calendarEvents={calendarEvents}
       // Sub-Aufgaben sind nach Master-ID indiziert; ein Recurrence-
       // Vorkommen hat die ID `master@datum`. Erst zum Master auflösen,
       // sonst verfehlt der Lookup und die Subs rendern nicht (174c).
@@ -2178,6 +2201,7 @@ function ContainerBubble({
                         key={item.id}
                         item={item}
                         allTasks={allTasks}
+                        calendarEvents={calendarEvents}
                         day={day}
                         onOpenItem={onOpenItem}
                       />
@@ -2326,9 +2350,12 @@ function ItemRow({
   onOpenItem,
   onOpenApproval,
   nested = false,
+  calendarEvents,
 }: {
   item: Task;
   allTasks: Task[];
+  /** Termine für die Blocker-Auswertung „Neu für dich" (805). */
+  calendarEvents: CalendarEvent[];
   subs: Task[];
   /** Zeitblock-Lookup für die Block-Pille (5.58). */
   timeBlockById: Map<string, TimeBlock>;
@@ -2376,8 +2403,9 @@ function ItemRow({
   // Pille schon ab Zähler 1: das Häkchen togglet (Variante B), Hochzählen läuft
   // über die Pille — also muss sie erscheinen, sobald das Vorkommen erledigt ist.
   const showCounterPill = allowMultiTap && completedCount > 0;
-  const becameVisibleDate = getTaskBecameVisibleDate(master, allTasks);
-  const isNew = !!master.dependsOn && becameVisibleDate === todayIso && day === todayIso;
+  const becameVisibleDate = getTaskBecameVisibleDate(master, allTasks, calendarEvents);
+  const isNew =
+    taskDependencies(master).length > 0 && becameVisibleDate === todayIso && day === todayIso;
   // Zeitblock-Zuordnung (5.58): Verweis ins Leere (gelöschter Block, geteilte
   // Aufgabe mit fremder Block-ID) → keine Pille.
   const assignedBlock = master.timeBlockId
@@ -2524,6 +2552,7 @@ function ItemRow({
               key={sub.id}
               item={sub}
               allTasks={allTasks}
+              calendarEvents={calendarEvents}
               subs={[]}
               timeBlockById={timeBlockById}
               blockTypeCatalog={blockTypeCatalog}
@@ -2637,24 +2666,26 @@ function MultiTapCounter({
 
 /**
  * Eine ausgegraute Item-Reihe für Trigger-blockierte Items. Zeigt den Titel +
- * den Hinweis „Erscheint nach 12 weiteren Erledigungen" bzw. „Erscheint in X
- * Tagen". Klick öffnet den Editor.
+ * den Hinweis „Wartet auf: …" mit den noch offenen Blockern. Klick öffnet den
+ * Editor.
  */
 function BlockedItemRow({
   item,
   allTasks,
+  calendarEvents,
   day,
   onOpenItem,
 }: {
   item: Task;
   allTasks: Task[];
+  calendarEvents: CalendarEvent[];
   day: string;
   onOpenItem: (task: Task) => void;
 }) {
   const { t } = useTranslation();
   const masterId = parseTaskOccurrenceId(item.id)?.masterId ?? item.id;
   const master = allTasks.find((t) => t.id === masterId) ?? item;
-  const hint = blockedHint(master, allTasks, day, t);
+  const hint = blockedHint(master, allTasks, calendarEvents, day, t);
   return (
     <button
       type="button"
@@ -2671,41 +2702,73 @@ function BlockedItemRow({
 }
 
 /**
- * Formuliert den Hinweis-Text für blockierte Items abhängig vom Trigger-Modus
- * (Count- oder Zeit-Schwelle).
+ * Formuliert den Hinweis-Text für blockierte Items: „Wartet auf: …" mit den
+ * noch UNERFÜLLTEN Blockern beim Namen (805) — Aufgaben/Listen-Einträge ggf.
+ * mit Rest-Zählung, Zeit-Schwellen mit Rest-Tagen, Termine mit Datum.
  */
 function blockedHint(
   task: Task,
   allTasks: Task[],
+  calendarEvents: CalendarEvent[],
   today: string,
   t: (key: string, opts?: Record<string, unknown>) => string,
 ): string {
-  const dep = task.dependsOn;
-  if (!dep) return t("day.blockedHintGeneric");
-  const source = allTasks.find((s) => s.id === dep.sourceTaskId);
-  if (!source) return t("day.blockedHintGeneric");
-  if (dep.intervalDays != null && dep.intervalDays > 0) {
-    const becameVisible = getTaskBecameVisibleDate(task, allTasks);
-    if (!becameVisible) return t("day.blockedHintGeneric");
-    const dueMs = Date.parse(`${becameVisible}T00:00:00Z`);
-    const todayMs = Date.parse(`${today}T00:00:00Z`);
-    if (Number.isNaN(dueMs) || Number.isNaN(todayMs)) return t("day.blockedHintGeneric");
-    const daysLeft = Math.max(1, Math.ceil((dueMs - todayMs) / 86_400_000));
-    return t("day.blockedHintDays", { count: daysLeft });
-  }
-  const wanted = dep.threshold != null && dep.threshold > 0 ? dep.threshold : 1;
-  const anchor = dep.lastResolvedAt;
-  let have = 0;
-  if (source.completedDates) {
-    for (const [date, count] of Object.entries(source.completedDates)) {
-      if (anchor && date <= anchor.slice(0, 10)) continue;
-      have += count;
+  const deps = taskDependencies(task);
+  const parts: string[] = [];
+  for (const dep of deps) {
+    if (isTaskDependencyMet(dep, allTasks, today, calendarEvents)) continue;
+    if (dep.sourceEventId) {
+      const ev = calendarEvents.find((e) => e.id === dep.sourceEventId);
+      if (!ev) continue;
+      const date = dep.sourceEventDate ?? ev.date;
+      parts.push(
+        t("day.blockedPartEvent", {
+          title: ev.title,
+          date: new Date(`${date}T00:00:00`).toLocaleDateString(),
+        }),
+      );
+      continue;
     }
-  } else if (source.status === 'done') {
-    have = 1;
+    const source = allTasks.find((s) => s.id === dep.sourceTaskId);
+    if (!source) continue;
+    if (dep.intervalDays != null && dep.intervalDays > 0) {
+      // Rest-Tage über das Einzel-Eintrag-Datum (Pseudo-Task mit nur diesem
+      // Blocker — getTaskBecameVisibleDate rechnet den Zeit-Anker aus).
+      const becameVisible = getTaskBecameVisibleDate(
+        { ...task, dependsOn: [dep] },
+        allTasks,
+        calendarEvents,
+      );
+      const dueMs = becameVisible ? Date.parse(`${becameVisible}T00:00:00Z`) : NaN;
+      const todayMs = Date.parse(`${today}T00:00:00Z`);
+      if (Number.isNaN(dueMs) || Number.isNaN(todayMs)) {
+        parts.push(source.title);
+      } else {
+        const daysLeft = Math.max(1, Math.ceil((dueMs - todayMs) / 86_400_000));
+        parts.push(t("day.blockedPartDays", { title: source.title, count: daysLeft }));
+      }
+      continue;
+    }
+    const wanted = dep.threshold != null && dep.threshold > 0 ? dep.threshold : 1;
+    const anchor = dep.lastResolvedAt;
+    let have = 0;
+    if (source.completedDates) {
+      for (const [date, count] of Object.entries(source.completedDates)) {
+        if (anchor && date <= anchor.slice(0, 10)) continue;
+        have += count;
+      }
+    } else if (source.status === 'done') {
+      have = 1;
+    }
+    const missing = Math.max(1, wanted - have);
+    parts.push(
+      missing > 1
+        ? t("day.blockedPartTaskCount", { title: source.title, count: missing })
+        : source.title,
+    );
   }
-  const missing = Math.max(1, wanted - have);
-  return t("day.blockedHintCount", { count: missing });
+  if (parts.length === 0) return t("day.blockedHintGeneric");
+  return t("day.blockedWaitingOn", { items: parts.join(", ") });
 }
 
 /**

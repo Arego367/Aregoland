@@ -216,7 +216,12 @@ function eventsForDay(
  *  unter ihrem Parent, nie als eigene Zeile. Bewusste Abweichung: Listen-
  *  Aufgaben bleiben tages-gebunden (Widget = Tages-Agenda), während die App-
  *  Listen-Bubbles ihre Items datumsunabhängig als persistente Sammlung zeigen. */
-function tasksForDay(iso: string, todayIso: string, allTasks: Task[]): Task[] {
+function tasksForDay(
+  iso: string,
+  todayIso: string,
+  allTasks: Task[],
+  events: CalendarEvent[],
+): Task[] {
   const isToday = iso === todayIso;
   const out: Task[] = [];
   for (const t of allTasks) {
@@ -247,11 +252,11 @@ function tasksForDay(iso: string, todayIso: string, allTasks: Task[]): Task[] {
   // Trigger-gesperrte Aufgaben (dependsOn-Schwelle nicht erreicht) verbirgt die
   // App — das Widget genauso, sonst zeigt es Unsichtbares. Stichtag ist wie in
   // der App-Tagesansicht der jeweilige Tag (Zeit-Trigger können bis zu einem
-  // Folgetag aufgehen).
+  // Folgetag aufgehen). Termine gehen mit rein — Termin-Blocker (805).
   return out.filter((t) => {
     const masterId = parseTaskOccurrenceId(t.id)?.masterId ?? t.id;
     const master = allTasks.find((m) => m.id === masterId) ?? t;
-    return isTaskVisible(master, allTasks, iso);
+    return isTaskVisible(master, allTasks, iso, events);
   });
 }
 
@@ -319,7 +324,7 @@ export function buildSnapshot(): string {
 
     // Aufgaben/Listen einmal für den Tag holen, dann trennen. Listen-Aufgaben
     // (mit `listId`) und freistehende Aufgaben sind getrennt schaltbar.
-    const dayTasks = tasksForDay(iso, todayIso, allTasks);
+    const dayTasks = tasksForDay(iso, todayIso, allTasks, events);
     if (filter.tasks) {
       const free = dayTasks.filter((t) => !t.listId);
       if (free.length > 0) {
