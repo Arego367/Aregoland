@@ -46,6 +46,8 @@ const {
   resetGuardianRelayOnlineState,
 } = await import("../src/app/lib/guardian-relay-outbox.ts");
 const { openGuardianRelay } = await import("../src/app/lib/guardian-relay-crypto.ts");
+const { forwardStrangerRequestToGuardians, notifyGuardiansOfChildDecision } =
+  await import("../src/app/lib/parent-inbox.ts");
 
 // ── Test-Helfer ──────────────────────────────────────────────────────────────
 let failed = 0;
@@ -92,12 +94,14 @@ const child = await makeDevice();
 const guardianPhone = await makeDevice();
 const guardianPc = await makeDevice();
 
+// Eine EIGENE Meldung des Kindes (nicht die Fremd-Anfrage) — nur diese laufen durch
+// die Outbox (Weg B). child_request_decision meldet dem Verwalter, wie das FSK-12-Kind
+// eine Anfrage entschieden hat; Dedupe-Schlüssel ist die entschiedene Person.
 const PAYLOAD = {
-  t: "stranger_request",
+  t: "child_request_decision",
   from_device_id: "abc123def456abc123def456",
   from_display_name: "Fremde Person",
-  kind: "message",
-  preview: "Hallo, willst du mein Freund sein?",
+  decision: "accepted",
 };
 
 function knowGuardianPhone() {
@@ -145,7 +149,7 @@ ok(loadGuardianRelays().length === 0, "Nach dem Senden ist der Eintrag weg (Outb
 
 beDevice(guardianPhone);
 const opened = await openGuardianRelay(sent[0].sealed);
-ok(opened?.preview === PAYLOAD.preview, "Der Verwalter sieht den Inhalt der nachgereichten Meldung");
+ok(opened?.from_display_name === PAYLOAD.from_display_name, "Der Verwalter sieht den Inhalt der nachgereichten Meldung");
 ok(opened?.child_id === child.deviceId, "Die Kind-ID steckt im nachgereichten Umschlag");
 
 // ── 4) War-online-jetzt-offline: der alte Beleg darf nicht nachwirken ────────
@@ -159,7 +163,7 @@ attachWs();
 noteGuardianPresence([guardianPhone.deviceId]); // Verwalter war online …
 await flushGuardianRelayOutbox();                // … aber die Schlange ist leer
 noteGuardianPresence([]);                        // Verwalter geht offline
-enqueueGuardianRelay(PAYLOAD);                   // JETZT kommt die Fremd-Anfrage
+enqueueGuardianRelay(PAYLOAD);                   // JETZT kommt die eigene Meldung
 await flushGuardianRelayOutbox();
 ok(sent.length === 0, "Der alte Online-Beleg wirkt nicht nach — nichts geht ins Leere");
 ok(loadGuardianRelays().length === 1, "Die Meldung wartet, bis der Verwalter WIEDER online ist");
@@ -238,13 +242,43 @@ clearQueue();
 resetGuardianRelayOnlineState();
 attachWs();
 for (let i = 0; i < 500; i++) {
-  enqueueGuardianRelay({ ...PAYLOAD, preview: `Nachricht ${i}` });
+  enqueueGuardianRelay({ ...PAYLOAD, from_display_name: `Name ${i}` });
 }
 const queued = loadGuardianRelays();
-ok(queued.length === 1, "500 Nachrichten desselben Fremden → genau EIN wartender Eintrag");
-ok(queued[0].payload.preview === "Nachricht 499", "Der neueste Stand ersetzt den älteren");
+ok(queued.length === 1, "500 Meldungen zur selben Person → genau EIN wartender Eintrag");
+ok(queued[0].payload.from_display_name === "Name 499", "Der neueste Stand ersetzt den älteren");
 enqueueGuardianRelay({ ...PAYLOAD, from_device_id: "999888777666555444333222" });
-ok(loadGuardianRelays().length === 2, "Ein ANDERER Fremder ist ein eigener Eintrag");
+ok(loadGuardianRelays().length === 2, "Eine ANDERE Person ist ein eigener Eintrag");
+
+// ── 10) Weg B (812h): Die Fremd-Anfrage wartet NICHT lokal, die eigene schon ──
+// Über die echten Sender in parent-inbox.ts geprüft, nicht über enqueue direkt —
+// nur so greift die Verzweigung in sendGuardianRelay.
+beDevice(child, [guardianPhone.deviceId]);
+knowGuardianPhone();
+knowRoster([guardianPhone]);
+clearQueue();
+resetGuardianRelayOnlineState();
+attachWs(false); // WS ZU: nichts kann sofort raus
+// Fremd-Anfrage — darf NICHT in der Outbox landen (302: kein Fremd-Klartext, der wartet):
+forwardStrangerRequestToGuardians({
+  fromDeviceId: "beef00beef00beef00beef00",
+  fromDisplayName: "Ein Fremder",
+  kind: "message",
+  preview: "Text des Fremden",
+});
+await new Promise((r) => setTimeout(r, 50)); // das fire-and-forget-Sealing durchlassen
+const afterStranger = loadGuardianRelays();
+ok(!afterStranger.some((i) => JSON.stringify(i.payload).includes("Ein Fremder")),
+   "Fremd-Anfrage wartet NICHT lokal (Weg B: kein Fremd-Klartext in der Outbox)");
+// Eigene Meldung des Kindes — MUSS warten (einmaliges Ereignis, kein Retry):
+notifyGuardiansOfChildDecision({
+  decision: "blocked",
+  fromDeviceId: "beef00beef00beef00beef00",
+  fromDisplayName: "Ein Fremder",
+});
+const afterDecision = loadGuardianRelays();
+ok(afterDecision.some((i) => i.payload.t === "child_request_decision"),
+   "Eigene Meldung des Kindes wartet lokal, bis sie zustellbar ist");
 
 console.log(failed === 0 ? "\nAlle Prüfungen bestanden." : `\n${failed} Prüfung(en) fehlgeschlagen.`);
 process.exit(failed === 0 ? 0 : 1);

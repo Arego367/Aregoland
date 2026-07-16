@@ -195,6 +195,12 @@ export function buildGroupRecipients(
  * whichever device. Fail-closed stays intact: without the signed guardian
  * approval (`child_contact_approved`) no contact gets through, and the stranger
  * never reaches the child.
+ *
+ * 812h (Weg B): This still holds — the stranger request is delivered best-effort
+ * and is NOT queued locally when it can't go out. The child device deliberately
+ * keeps no stranger plaintext waiting for delivery (302). Only the child's OWN
+ * notifications (decision, calendar, cloud) wait in the local outbox
+ * (`guardian-relay-outbox.ts`); the stranger's name and text never do.
  */
 export function routeStrangerForChildLock(args: {
   senderId: string;

@@ -33,6 +33,8 @@
  */
 
 import { markVerwalterApproved, isChildAccount, loadFskLevel } from "@/app/lib/child-lock";
+import { loadIdentity } from "@/app/auth/identity";
+import { sealForGuardians } from "@/app/lib/guardian-relay-crypto";
 import { enqueueGuardianRelay, flushGuardianRelayOutbox } from "@/app/lib/guardian-relay-outbox";
 
 const INBOX_KEY = "aregoland_parent_inbox";
@@ -60,15 +62,53 @@ function cap(value: unknown, max: number): string {
  * auszugeben — gegen den Server trägt es nicht (Begründung bei
  * `handleGuardianRelay` in `use-child-actions.ts`).
  *
- * Fail-closed: Es geht NIE Klartext raus. Und die Meldung verfällt auch nicht mehr
- * (812d) — fehlt der Verwalter-Schlüssel, ist der Verwalter offline oder die WS zu,
- * WARTET sie lokal in `guardian-relay-outbox.ts` und geht raus, sobald Schlüssel und
- * Verbindung da sind. Das ist die eiserne Regel wörtlich: Der Sender hält die Sache
- * lokal, sendet bei Gelegenheit, löscht sie dann aus seiner Outbox.
+ * Fail-closed: Es geht NIE Klartext raus. Zwei Zustell-Arten (Weg B, 812h):
+ *
+ *  - **Eigene Meldungen des Kindes** (Entscheidung, Kalender-Abo/-Wunsch,
+ *    Cloud-Dienst) verfallen nicht, wenn sie gerade nicht raus können — sie WARTEN
+ *    lokal in `guardian-relay-outbox.ts` und gehen raus, sobald Schlüssel und
+ *    Verbindung da sind (eiserne Regel wörtlich: lokal halten, bei Gelegenheit
+ *    senden, dann löschen). Diese Ereignisse passieren genau einmal; ginge die
+ *    Meldung verloren, erführe der Verwalter es nie.
+ *
+ *  - **Die Fremd-Anfrage** (`stranger_request`) wartet bewusst NICHT lokal. 302:
+ *    Der Fremde soll das gelockte Kind gerade nicht erreichen — dann darf sein Name
+ *    und Text auch nicht auf dem Kind-Gerät liegen und auf Zustellung warten. Sie
+ *    geht direkt, wenn möglich; sonst verfällt sie. Kein Verlust: ein hartnäckiger
+ *    Fremder löst sie beim nächsten Versuch neu aus (natürlicher Wiederversuch, den
+ *    die eigenen Meldungen nicht haben).
  */
 function sendGuardianRelay(payload: Record<string, unknown>): void {
+  if (payload.t === "stranger_request") {
+    sendGuardianRelayImmediate(payload);
+    return;
+  }
   enqueueGuardianRelay(payload);
   void flushGuardianRelayOutbox();
+}
+
+/**
+ * Direkt-Zustellung ohne lokales Warten (Weg B, 812h): für jedes bekannte
+ * Verwalter-Gerät verschließen und einmal senden. Klappt es nicht (kein Schlüssel,
+ * WS zu), verfällt die Meldung — kein Nachreichen, kein Fremd-Klartext, der lokal
+ * wartet. Fällt-und-vergisst: das Verschließen ist asynchron, die Auslöse-Stelle
+ * wartet bewusst nicht darauf.
+ */
+function sendGuardianRelayImmediate(payload: Record<string, unknown>): void {
+  void (async () => {
+    try {
+      const identity = loadIdentity();
+      if (!identity?.deviceId) return;
+      const sealed = await sealForGuardians({ ...payload, child_id: identity.deviceId });
+      if (!sealed.length) return;
+      // WS erst NACH dem Verschließen holen — der Krypto-Schritt ist asynchron.
+      const ws: WebSocket | null = (window as unknown as { __aregolandWs?: WebSocket | null }).__aregolandWs ?? null;
+      if (!ws || ws.readyState !== WebSocket.OPEN) return;
+      ws.send(JSON.stringify({ type: "guardian_relay", sealed }));
+    } catch {
+      /* Verschließen/Versand fehlgeschlagen — Meldung verfällt; fail-closed bleibt gewahrt */
+    }
+  })();
 }
 
 export interface PendingChildRequest {
@@ -177,15 +217,12 @@ export function rejectPendingChildRequest(id: string): PendingChildRequest | nul
  * verschlossen (siehe {@link sendGuardianRelay}) — der Server reicht nur einen
  * Umschlag durch.
  *
- * 812d: Konnte die Meldung nicht sofort raus (kein Verwalter-Schlüssel, Verwalter
- * offline, WS zu), verfällt sie NICHT mehr, sondern wartet lokal in
- * `guardian-relay-outbox.ts`, bis sie zustellbar ist (eiserne Regel wörtlich). Das
- * heißt: der Fremd-Klartext (Name, Vorschau) liegt jetzt in dieser Warteschlange,
- * bis die Zustellung klappt — anders als der frühere „sofort weiterreichen und
- * verwerfen"-Weg. Ob dieser lokale Fremd-Klartext akzeptabel ist und ob die
- * Warteschlange eine Mengen-Grenze braucht (Fremd-Flut), ist eine offene Frage an
- * den CEO (812d) — der Dedupe-Schlüssel begrenzt pro Fremdem, nicht die Zahl der
- * Fremden.
+ * 812h (Weg B): Die Fremd-Anfrage wartet bewusst NICHT lokal, wenn sie gerade nicht
+ * raus kann — sie verfällt (`sendGuardianRelayImmediate`). 302 gilt damit
+ * unverändert weiter: das Kind-Gerät sammelt keinen Fremd-Klartext, der auf
+ * Zustellung wartet. Kein Verlust — ein hartnäckiger Fremder löst die Weiterleitung
+ * beim nächsten Versuch neu aus. (Nur die EIGENEN Meldungen des Kindes warten lokal,
+ * siehe `guardian-relay-outbox.ts`.)
  */
 export function forwardStrangerRequestToGuardians(req: {
   fromDeviceId: string;

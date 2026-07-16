@@ -8,6 +8,13 @@
  * Zweitgerät des Verwalters, das das Kind noch nie getroffen hat). Vorher verfiel
  * die Meldung in dem Fall still.
  *
+ * **Nur EIGENE Meldungen des Kindes (Weg B, 812h):** Entscheidung, Kalender-Abo und
+ * -Wunsch, Cloud-Dienst. Das sind einmalige Ereignisse ohne natürlichen
+ * Wiederversuch — ginge die Meldung verloren, erführe der Verwalter es nie. Die
+ * Fremd-Anfrage (`stranger_request`) läuft NICHT durch diese Warteschlange: 302 hält
+ * Fremd-Klartext vom Kind-Gerät fern, und ein hartnäckiger Fremder löst sie ohnehin
+ * neu aus (sie geht direkt-oder-verfällt, siehe `parent-inbox.ts`).
+ *
  * EISERNE REGEL, wörtlich: Die Meldung wartet LOKAL auf dem Kind-Gerät, egal ob 48
  * Stunden oder 48 Jahre, und geht raus, sobald Schlüssel und Verbindung da sind.
  * Kein Server-Puffer, kein Verfallen.
@@ -45,10 +52,11 @@
  *
  * **Keine Obergrenze — die Menge ist strukturell begrenzt.** Wie bei 483h gibt es
  * weder Anzahl- noch Alters-Deckel; die Wachstums-Bremse ist der Dedupe-Schlüssel
- * ({@link relayKey}): pro Fremdem eine Anfrage, pro Raum ein Kalender-Eintrag, pro
- * Anbieter ein Cloud-Hinweis. Ein Fremder, der 500 Nachrichten schickt, erzeugt
- * genau EINEN Eintrag (der neue Stand ersetzt den alten). Ein Deckel wäre hier ein
- * Rückschritt: eine gekappte Fremd-Anfrage erreicht den Verwalter nie.
+ * ({@link relayKey}): pro entschiedener Person ein Hinweis, pro Raum ein
+ * Kalender-Eintrag, pro Anbieter ein Cloud-Hinweis. Ein neuer Stand derselben Sache
+ * ersetzt den alten. Da nur eigene Kind-Meldungen hier landen (nicht die
+ * Fremd-Anfrage, Weg B), kann ein Fremder die Menge nicht von außen aufblähen. Ein
+ * Deckel wäre ein Rückschritt: eine gekappte eigene Meldung erreicht den Verwalter nie.
  */
 
 import { loadIdentity, getVerwalter } from "@/app/auth/identity";
@@ -101,7 +109,7 @@ function saveItems(items: GuardianRelayItem[]): void {
 export function relayKey(payload: Record<string, unknown>): string {
   const t = String(payload.t ?? "");
   switch (t) {
-    case "stranger_request":
+    // stranger_request läuft NICHT durch die Outbox (Weg B, 812h) — bewusst nicht behandelt.
     case "child_request_decision":
       return `${t}:${String(payload.from_device_id ?? "")}`;
     case "calendar_subscription_request":
