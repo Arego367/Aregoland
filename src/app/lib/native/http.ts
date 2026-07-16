@@ -54,6 +54,67 @@ export async function nativeHttpRequest(req: NativeHttpRequest): Promise<NativeH
   throw new Error('native_http_unavailable');
 }
 
+/**
+ * `window.fetch`-Ersatz über den nativen HTTP-Weg (Weg A, eingebettetes Bundle).
+ *
+ * Im eingebetteten Modus zeigt der Rewrite (server-base.ts) die Backend-Aufrufe
+ * auf die absolute Backend-URL — von `tauri.localhost` aus aber cross-origin, die
+ * WebView blockt sie per CORS. Statt CORS am Server nachzurüsten laufen sie hier
+ * über den nativen Client (reqwest), der KEINER CORS-/Mixed-Content-Policy
+ * unterliegt (derselbe Weg, den der S3-Transfer schon nutzt) — Backend-Eingriff
+ * unnötig, eiserne Regel unberührt (reiner Transport, Inhalt bleibt E2E).
+ *
+ * Body-Typen der Backend-Aufrufe: JSON-Strings, roher Datei-Body (Support-Upload
+ * `body: File`), ArrayBuffer/TypedArray, URLSearchParams. `FormData`/`ReadableStream`
+ * kommen auf den umgebogenen Pfaden nicht vor → klarer Fehler statt stiller
+ * Fehlzustellung (die Support-/Backend-Calls tragen rohe Bodies, kein multipart).
+ * Cookies spielen keine Rolle (Auth ist signatur-, nicht cookie-basiert).
+ */
+export async function fetchViaNative(
+  url: string,
+  input: RequestInfo | URL,
+  init: RequestInit | undefined,
+  headers: Headers,
+): Promise<Response> {
+  const inputReq = typeof input === 'object' && input instanceof Request ? input : null;
+  const method = (init?.method ?? inputReq?.method ?? 'GET').toUpperCase();
+  const headerMap: Record<string, string> = {};
+  headers.forEach((v, k) => { headerMap[k] = v; });
+
+  let body: Uint8Array | undefined;
+  if (method !== 'GET' && method !== 'HEAD') {
+    if (init?.body != null) {
+      body = await serializeBody(init.body);
+    } else if (inputReq && inputReq.body) {
+      // Body steckt am Request-Objekt (statt am init) — auslesen (Kopie, damit
+      // der Original-Request unversehrt bleibt).
+      body = new Uint8Array(await inputReq.clone().arrayBuffer());
+    }
+  }
+  const res = await nativeHttpRequest({ method, url, headers: headerMap, body });
+
+  // 204/205/304 dürfen keinen Body am Response tragen (Konstruktor wirft sonst).
+  const noBody = res.status === 204 || res.status === 205 || res.status === 304;
+  return new Response(noBody ? null : (res.body as BodyInit), {
+    status: res.status,
+    headers: res.headers,
+  });
+}
+
+async function serializeBody(body: BodyInit | null | undefined): Promise<Uint8Array | undefined> {
+  if (body == null) return undefined;
+  if (typeof body === 'string') return new TextEncoder().encode(body);
+  if (body instanceof Uint8Array) return body;
+  if (body instanceof ArrayBuffer) return new Uint8Array(body);
+  if (ArrayBuffer.isView(body)) return new Uint8Array(body.buffer, body.byteOffset, body.byteLength);
+  if (typeof Blob !== 'undefined' && body instanceof Blob) return new Uint8Array(await body.arrayBuffer());
+  if (typeof URLSearchParams !== 'undefined' && body instanceof URLSearchParams) {
+    return new TextEncoder().encode(body.toString());
+  }
+  // FormData / ReadableStream: auf den umgebogenen Backend-Pfaden nicht genutzt.
+  throw new Error('native_fetch_unsupported_body');
+}
+
 // ── Tauri (Desktop/Windows): Rust-HTTP über das native_http_request-Command ───
 
 interface TauriHttpResult {

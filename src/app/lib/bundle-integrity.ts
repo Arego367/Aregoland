@@ -15,6 +15,7 @@
  */
 
 import { rewriteForBackend } from "@/app/lib/server-base";
+import { fetchViaNative, isNativeHttpAvailable } from "@/app/lib/native/http";
 
 declare const __BUILD_COMMIT__: string;
 
@@ -68,8 +69,15 @@ export function installBundleIntegrityHeader(): void {
       const nextInit: RequestInit = { ...(init ?? {}), headers };
 
       if (rewritten) {
-        // Request-Objekt mit neuer Ziel-URL neu aufbauen (Methode/Body/Modus
-        // übernehmen); String/URL-Eingaben gehen als Ziel-String weiter.
+        // Cross-origin aufs Backend (tauri.localhost → app.aregoland.eu) → über
+        // den nativen HTTP-Weg (reqwest, CORS-frei) statt WebView-fetch.
+        // fetchViaNative löst Methode/Body aus init UND einem etwaigen
+        // Request-Objekt selbst auf.
+        if (isNativeHttpAvailable()) {
+          return fetchViaNative(target, input, nextInit, headers);
+        }
+        // Ohne nativen Weg (dürfte im eingebetteten Modus nicht vorkommen):
+        // ehrlicher Fallback auf WebView-fetch mit der Backend-URL.
         const nextInput: RequestInfo =
           input instanceof Request ? new Request(target, input) : target;
         return origFetch(nextInput, nextInit);
