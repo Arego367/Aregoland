@@ -31,6 +31,36 @@ echo "→ Dependencies prüfen ..."
 pnpm install --frozen-lockfile 2>/dev/null || pnpm install
 echo "  ✓ Dependencies aktuell"
 
+# 799ae: Shell-Bundle (unkomprimiertes ustar) mit dem Release-minisign-Schlüssel
+# signieren — für den eingebetteten OTA-Downloader (799aa, ota_downloader.rs).
+# Gibt bei Erfolg den .sig-Inhalt (base64 der minisign-Signatur = das
+# shellBundleSignature-Feld) auf stdout aus; sonst nichts + Exit != 0. Läuft
+# ganz in einer Subshell, damit das gesourcte Signier-Env + ~/.cargo/env die
+# restliche Deploy-Umgebung nicht anfassen. NIE den Deploy scheitern lassen —
+# der Aufrufer behandelt Exit != 0 als „nicht signiert, Hülle bleibt eingebettet".
+sign_shell_bundle() {
+  local env_file="$1" tar_path="$2"
+  (
+    set -a; . "$env_file"; set +a
+    command -v cargo >/dev/null 2>&1 || { [[ -f "$HOME/.cargo/env" ]] && . "$HOME/.cargo/env"; }
+    command -v cargo >/dev/null 2>&1 || exit 1
+    sig_path="${tar_path}.sig"
+    rm -f "$sig_path"
+    # env-Quirk: TAURI_SIGNING_PRIVATE_KEY hält einen PATH (nicht den Schlüssel-
+    # String) — dann via -f signieren und die String-Var leeren, sonst clap-
+    # Konflikt (signer befüllt -k aus dem env auto).
+    if [[ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" && -f "${TAURI_SIGNING_PRIVATE_KEY}" ]]; then
+      kp="$TAURI_SIGNING_PRIVATE_KEY"; unset TAURI_SIGNING_PRIVATE_KEY
+      cargo tauri signer sign -f "$kp" -p "${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:-}" "$tar_path" >/dev/null 2>&1 || exit 1
+    else
+      cargo tauri signer sign -p "${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:-}" "$tar_path" >/dev/null 2>&1 || exit 1
+    fi
+    [[ -f "$sig_path" ]] || exit 1
+    tr -d '\n' < "$sig_path"   # .sig-Inhalt ist bereits base64 → direkt ins Feld
+    rm -f "$sig_path"
+  )
+}
+
 # Baut einmal nach dist/, verschiebt dann nach dist-$suffix/. Vite hat keinen
 # Multi-Output-Switch — eine Build-Maschine, zwei Targets-per-Tarball.
 build_target() {
@@ -100,13 +130,41 @@ build_target() {
     chmod 644 "$bundles_dir/$bundle_name"
     bundle_size="$(stat -c%s "$bundles_dir/$bundle_name")"
 
+    # 799ae: zusätzlich ein SIGNIERTES, UNKOMPRIMIERTES ustar-Shell-Bundle für
+    # den eingebetteten OTA-Downloader (799aa). ADDITIV — das .tar.gz oben bleibt
+    # unberührt (Web-Bundle-Drift). Der Downloader lädt /bundles/shell-<commit>.tar
+    # (Accept-Encoding: identity) und prüft die minisign-Signatur gegen den im
+    # Build verdrahteten Pubkey. `--format=ustar`, weil der Eigenbau-tar-Leser der
+    # Hülle NUR ustar kann (kein gzip/pax/gnu-long).
+    local shell_fields="" shell_sig=""
+    local shell_name="shell-${build_commit}.tar"
+    local shell_tar_path="$bundles_dir/$shell_name"
+    tar --format=ustar --sort=name --mtime='UTC 2020-01-01' \
+        --owner=0 --group=0 --numeric-owner \
+        --exclude='./bundles' --exclude='./version.json' \
+        -C "$out_dir" -cf "$shell_tar_path" .
+    chmod 644 "$shell_tar_path"
+    # GUARD: fehlt der Schlüssel oder scheitert die Signierung → Shell-Bundle NICHT
+    # bewerben (Hülle bleibt beim eingebetteten Bundle). Deploy NIE scheitern lassen.
+    if [[ -f "$SCRIPT_DIR/secrets/tauri-signing.env" ]] \
+       && shell_sig="$(sign_shell_bundle "$SCRIPT_DIR/secrets/tauri-signing.env" "$shell_tar_path")" \
+       && [[ -n "$shell_sig" ]]; then
+      shell_fields=",
+  \"shellBundleUrl\": \"/bundles/${shell_name}\",
+  \"shellBundleSignature\": \"${shell_sig}\""
+      echo "    ✓ Shell-Bundle signiert: $shell_name ($(stat -c%s "$shell_tar_path") Bytes)"
+    else
+      rm -f "$shell_tar_path"
+      echo "    ⚠ Shell-Bundle NICHT signiert (kein Schlüssel/Fehler) — Hülle bleibt eingebettet"
+    fi
+
     cat > "$out_dir/version.json" <<JSON
 {
   "hash": "${bundle_hash}",
   "buildTimestamp": "${build_timestamp}",
   "bundleUrl": "/bundles/${bundle_name}",
   "bundleSize": ${bundle_size},
-  "buildCommit": "${build_commit}"
+  "buildCommit": "${build_commit}"${shell_fields}
 }
 JSON
     echo "    ✓ Bundle: $bundle_name ($bundle_size Bytes)"

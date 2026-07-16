@@ -6002,6 +6002,11 @@ const server = createServer(async (req, res) => {
       buildCommit: manifest?.buildCommit ?? null,
       bundleUrl: manifest?.bundleUrl ?? null,
       bundleSize: manifest?.bundleSize ?? null,
+      // 799ae: signiertes Shell-Bundle für den eingebetteten OTA-Downloader
+      // (799aa). Nur gesetzt, wenn der Build signieren konnte (Schlüssel da);
+      // sonst null → die Hülle bleibt beim eingebetteten Bundle.
+      shellBundleUrl: manifest?.shellBundleUrl ?? null,
+      shellBundleSignature: manifest?.shellBundleSignature ?? null,
       nativeLatest: native?.nativeLatest ?? null,
       nativeHardRequiredAfter: native?.nativeHardRequiredAfter ?? null,
       knownCommits,
