@@ -459,6 +459,7 @@ Im Alltag-Tab gibt es unter den Terminen zwei eigene Bereiche: **Aufgaben** und 
 
 * **Titel** — die einzige Pflicht. Z.B. „Spülmaschine ausräumen".
 * **Fälligkeitsdatum** — optional. Lässt du es leer, rollt die Aufgabe automatisch mit auf den nächsten Tag, bis sie erledigt ist (kein Verfall, keine Liste „verpasst"). Setzt du ein Datum, taucht die Aufgabe ab dann in der Tagesliste auf. Wenn du das Drei-Punkte-Menü vom Alltag-Tab aus an einem anderen Tag als heute öffnest, ist das Fälligkeitsdatum bereits dieser Tag — du musst nichts mehr eintragen.
+* **Priorität (1–10)** — direkt unter dem Fälligkeitsdatum. Höher = wichtiger; ohne Änderung steht sie auf 5 (normal). Details im Abschnitt „Wichtiges zuerst" unten.
 * **Liste** — optional. Wenn du eine bestehende Liste auswählst, landet die Aufgabe als Eintrag in dieser Liste statt in der Top-Aufgabenliste.
 * **Farbe** — optional. 7 Voreinstellungen oder ein eigener Farbwert.
 * **Erinnerung** — optional. Keine / Am Fälligkeitstag (9 Uhr) / 30 Min / 1 Std / 3 Std / 1 Tag / 1 Woche vorher / eigene Minuten-Zahl. Braucht ein Fälligkeitsdatum.
@@ -482,6 +483,16 @@ Die hier eingestellte **Erinnerung** ist ein gezielter Wecker für genau diese A
 * **Lange drücken** (oder Rechtsklick): Snooze-Menü mit „Auf morgen", „Aufs Wochenende", „Nächste Woche".
 
 Diese zwei laufen weiter ohne Editor-Umweg — der Editor ist für „mehr als nur abhaken".
+
+## Wichtiges zuerst — Priorität bei Aufgaben
+
+Jede Aufgabe hat eine **Priorität von 1 bis 10** — du wählst sie im Editor, direkt unter dem Fälligkeitsdatum. Höher heißt wichtiger; wenn du nichts einstellst, steht sie auf **5 (normal)**. Die Priorität hilft dir nur beim Ordnen — sie zwingt zu nichts.
+
+**Was die Priorität bewirkt:** Der Aufgaben-Bereich im Alltag-Tab zeigt **höchstens 3 offene Aufgaben**, die wichtigsten zuerst. Hast du mehr, steht darunter eine Zeile **„+N weitere"** — nichts geht verloren, der Zähler oben („X offen · Y insgesamt") zählt weiter alles. Hast du nur 1 oder 2 Aufgaben, siehst du genau die. Heute Erledigte bleiben sichtbar und hängen unter den Offenen. In deinen **Listen** ändert sich nichts — dort bleibt deine eigene Reihenfolge.
+
+**„Mit Prio?" — wird von allein wichtiger.** Bei Aufgaben mit **Wiederholung** gibt es im Editor einen Schalter „Mit Prio?". Schaltest du ihn ein, steigt die Priorität automatisch um 1, wenn ein Fälligkeitstermin verstreicht, ohne dass du erledigt hast — pro verpasstem Termin eins höher, höchstens bis 10. Beispiel: „Rasen mähen, alle 2 Wochen" mit Priorität 5 — zwei Termine verpasst, und sie steht mit 7 weiter oben in der Liste. Sobald du **erledigst**, springt sie auf deine eingestellte Priorität zurück. Deine Einstellung im Editor bleibt dabei unangetastet — der Editor zeigt dir dann zusätzlich „Aktuell wirksam: X". Aufgaben ohne Wiederholung oder ohne Fälligkeitsdatum steigen nie von allein — „Dachboden aufräumen" darf liegen bleiben.
+
+**Bei geteilten Aufgaben** ist die Priorität für alle Beteiligten gleich — sie gehört zur Aufgabe wie der Titel und kann nur vom Sender geändert werden.
 
 ## Aufgaben-Erinnerung (kleine Erinnerungs-Stupser)
 
