@@ -15,6 +15,7 @@
   import { initDiagnosticsProbes } from "./app/lib/diagnostics";
   import { initNotificationTargetInbox } from "./app/lib/notification-target";
   import { initTurnPrefetch } from "./app/lib/p2p-manager";
+  import { initStoragePersist } from "./app/lib/storage-persist";
 
   // 1261d: Vor dem ersten fetch — wickelt window.fetch ein, sodass jedes
   // Same-Origin-Request den lokalen Bundle-Commit mitschickt. Der Signaling-
@@ -67,18 +68,24 @@
     startSilentAutoUpdate();
   });
 
-  // Service-Worker nur auf App-Domains registrieren.
+  // Nur auf App-Domains: Service-Worker + Dauerhaft-Speicher.
   // Hauptseiten (aregoland.eu/.de/.com) cachen sich keine App-Shell ein.
-  if ("serviceWorker" in navigator) {
+  {
     const host = self.location.hostname;
     const isAppDomain =
       host.startsWith("app.") ||
       host.startsWith("dev.") ||
       host === "localhost" ||
       /^\d+\.\d+\.\d+\.\d+$/.test(host);
-    if (isAppDomain) {
+    if (isAppDomain && "serviceWorker" in navigator) {
       window.addEventListener("load", () => {
         navigator.serviceWorker.register("/sw.js", { scope: "/" });
       });
+    }
+    // 799: Den Browser bitten, unseren Origin-Speicher NICHT bei Platznot zu
+    // räumen (localStorage + IndexedDB sind der einzige Stand — der Server
+    // speichert nichts). Fire-and-forget, blockiert den Boot nie.
+    if (isAppDomain) {
+      initStoragePersist();
     }
   }

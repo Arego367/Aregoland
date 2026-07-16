@@ -57,6 +57,7 @@
  */
 
 import { getShellInfo, isNativeShell } from "@/app/lib/native/bridge";
+import { getStoragePersistState } from "@/app/lib/storage-persist";
 import { nativeFreshnessLine } from "@/app/lib/version-sync";
 import { decodeNotificationTarget } from "@/app/lib/notification-target";
 import {
@@ -519,7 +520,12 @@ export function getTechInfo(): {
   deviceModel: string | null;
   appVersion: string;
   platform: string;
+  storagePersisted: boolean | null;
+  storageUsageMb: number | null;
+  storageQuotaMb: number | null;
 } {
+  const storage = getStoragePersistState();
+  const toMb = (n: number | null) => (n === null ? null : Math.round(n / (1024 * 1024)));
   return {
     os: detectOs(),
     deviceType: detectDeviceType(),
@@ -528,6 +534,11 @@ export function getTechInfo(): {
     deviceModel: getShellInfo()?.deviceModel ?? null,
     appVersion: `${__APP_VERSION__} (${__GIT_HASH__})`,
     platform: platformLabel(),
+    // 799: Dauerhaft-Zusage + Belegung des Origin-Speichers — erste Frage bei
+    // „meine Daten sind weg". Kennungsfrei (nur ja/nein + gerundete MB).
+    storagePersisted: storage.persisted,
+    storageUsageMb: toMb(storage.usageBytes),
+    storageQuotaMb: toMb(storage.quotaBytes),
   };
 }
 
@@ -546,7 +557,22 @@ export function buildTechInfoBlock(): string {
     ...(ti.deviceModel ? [`Handy-Modell: ${ti.deviceModel}`] : []),
     `App-Version: ${ti.appVersion}`,
     `Plattform: ${ti.platform}`,
+    // 799: Speicher-Zusage + Belegung — erste Frage bei „meine Daten sind weg".
+    `Speicher: ${storagePersistLine()}`,
   ].join("\n");
+}
+
+/** Speicher-Zeile für die Technischen Infos: Dauerhaft-Zusage + Belegung. */
+function storagePersistLine(): string {
+  const ti = getTechInfo();
+  const grant =
+    ti.storagePersisted === true
+      ? "dauerhaft zugesichert"
+      : ti.storagePersisted === false
+        ? "KEINE Dauerhaft-Zusage"
+        : "Zusage unbekannt";
+  if (ti.storageUsageMb === null || ti.storageQuotaMb === null) return grant;
+  return `${grant} · ${ti.storageUsageMb} MB von ${ti.storageQuotaMb} MB belegt`;
 }
 
 /**

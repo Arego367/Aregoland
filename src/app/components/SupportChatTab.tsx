@@ -768,6 +768,21 @@ export default function SupportChatTab({
                           ti.deviceModel,
                         ]);
                       }
+                      // 799: Speicher-Zusage + Belegung — sichtbar, was mitgeht.
+                      {
+                        const grant =
+                          ti.storagePersisted === true
+                            ? t("spaces.officialSupportTechInfoStoragePersisted")
+                            : ti.storagePersisted === false
+                              ? t("spaces.officialSupportTechInfoStorageNotPersisted")
+                              : t("spaces.officialSupportTechInfoStorageUnknown");
+                        rows.push([
+                          t("spaces.officialSupportTechInfoStorage"),
+                          ti.storageUsageMb !== null && ti.storageQuotaMb !== null
+                            ? `${grant} · ${t("spaces.officialSupportTechInfoStorageUsage", { used: ti.storageUsageMb, quota: ti.storageQuotaMb })}`
+                            : grant,
+                        ]);
+                      }
                       return rows.map(([label, value]) => (
                         <li key={label} className="flex justify-between gap-3">
                           <span className="text-fg-muted">{label}</span>
