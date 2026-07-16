@@ -196,6 +196,7 @@ import {
   clearRemovedMember,
 } from "@/app/lib/spaces-domain";
 import { AdaptiveSheet, DialogTitle, DialogClose, ConfirmDialog } from "./ui/AppDialog";
+import { signalingWsUrl } from "@/app/lib/server-base";
 
 // 1171b: Long-Press-Handler für Chat-Nachrichten. `onContextMenu` deckt sowohl
 // den Desktop-Rechtsklick als auch das Long-Press-Gesto auf iOS/Android
@@ -3232,8 +3233,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     seenSet.hydrate(existingMsgs.map(m => m.id));
 
     const roomId = `space-chat:${channel.spaceId}:${channel.id}`;
-    const proto = location.protocol === "https:" ? "wss:" : "ws:";
-    const ws = new WebSocket(`${proto}//${location.host}/ws-signal`);
+    const ws = new WebSocket(signalingWsUrl());
 
     // 664: `retry` = zweiter Anlauf aus dem Warte-Puffer, nachdem der
     // Sender-Key des Absenders eingetroffen ist — der SeenSet-Eintrag aus dem
@@ -3671,8 +3671,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (metaWsRef.current) { metaWsRef.current.close(); metaWsRef.current = null; }
 
     const roomId = `space-meta:${spaceId}`;
-    const proto = location.protocol === "https:" ? "wss:" : "ws:";
-    const ws = new WebSocket(`${proto}//${location.host}/ws-signal`);
+    const ws = new WebSocket(signalingWsUrl());
 
     ws.onopen = () => {
       ws.send(JSON.stringify({ type: "join", roomId }));

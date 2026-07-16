@@ -23,10 +23,8 @@ import type { UserIdentity } from '@/app/auth/identity';
 import { getSigningKey } from '@/app/auth/identity';
 import { signData } from '@/app/auth/crypto';
 import { loadFsk } from '@/app/auth/fsk';
+import { signalingWsUrl } from '@/app/lib/server-base';
 
-const SIGNALING_URL =
-  (import.meta as unknown as { env?: { VITE_SIGNALING_URL?: string } }).env?.VITE_SIGNALING_URL ??
-  `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${window.location.host}/ws-signal`;
 
 const STORAGE_KEY = 'aregoland_network_helper';
 const HELPER_CHANGED_EVENT = 'aregoland-helper-changed';
@@ -252,7 +250,7 @@ function connect(): void {
   if (stopped || !currentIdentity) return;
   if (listActiveHelperSpaces().length === 0) return;
   let ws: WebSocket;
-  try { ws = new WebSocket(SIGNALING_URL); }
+  try { ws = new WebSocket(signalingWsUrl()); }
   catch { scheduleReconnect(); return; }
   conn = ws;
   ws.onopen = () => {

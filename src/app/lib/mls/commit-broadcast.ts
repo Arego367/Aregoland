@@ -13,10 +13,8 @@
 // unterscheidet sie über `kind`.
 
 import { bytesToBase64 } from './group-store';
+import { signalingWsUrl } from '@/app/lib/server-base';
 
-const SIGNALING_BASE_URL =
-  (import.meta as unknown as { env?: { VITE_SIGNALING_URL?: string } }).env?.VITE_SIGNALING_URL ??
-  `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws-signal`;
 
 // 596b: Neben Commit/Application zwei Epoch-Reconciliation-Marker. Fällt ein
 // Gerät aus dem Epoch-Takt (WS-Down über den 3-s-Reconnect hinaus, Join-Fenster
@@ -79,7 +77,7 @@ export interface MlsBroadcastSubscribeOptions {
 }
 
 export function subscribeMlsBroadcast(opts: MlsBroadcastSubscribeOptions): MlsBroadcastSubscription {
-  const ws = new WebSocket(SIGNALING_BASE_URL);
+  const ws = new WebSocket(signalingWsUrl());
   ws.onopen = () => {
     try {
       ws.send(JSON.stringify({ type: 'join', roomId: roomId(opts.spaceId) }));
@@ -116,7 +114,7 @@ export async function publishMlsBroadcast(args: {
   message: MlsBroadcastMessage;
 }): Promise<void> {
   return new Promise((resolve, reject) => {
-    const ws = new WebSocket(SIGNALING_BASE_URL);
+    const ws = new WebSocket(signalingWsUrl());
     const send = () => {
       try {
         ws.send(JSON.stringify({ type: 'join', roomId: roomId(args.spaceId) }));

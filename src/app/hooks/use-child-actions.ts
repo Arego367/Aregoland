@@ -33,6 +33,7 @@ import {
   childProfileDeliveryKey,
   clearGuardianDeliveriesForChild,
 } from "@/app/lib/guardian-delivery-outbox";
+import { signalingWsUrl } from "@/app/lib/server-base";
 
 /**
  * 297 / 374c / 467: Holt den Public-Key eines Verwalters für die Signaturprüfung.
@@ -400,7 +401,6 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       if (targetId) {
         const myPayload = createSharePayload(currentId, 24 * 60 * 60 * 1000);
         const encoded = encodePayload(myPayload);
-        const proto = location.protocol === 'https:' ? 'wss' : 'ws';
         // 448ax: contact_reverse zuverlaessig zustellen. Frueher genau EIN Versuch
         // ueber eine sofort wieder geschlossene WebSocket — verfehlte die Gegenseite,
         // wenn deren Inbox-WS im Verknuepfungs-Moment kurz weg war (Reconnect-Fenster
@@ -410,7 +410,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
         // Relay leitet bei jedem (Wieder-)Join der Gegenseite weiter, und ein spaeterer
         // Versuch trifft das Kind erst nach gesetztem Verwalter. Idempotent — der
         // Empfaenger dedupliziert ueber die Nonce des Payloads (markNonceUsed).
-        const reverseWs = new WebSocket(`${proto}://${location.host}/ws-signal`);
+        const reverseWs = new WebSocket(signalingWsUrl());
         const attemptDelays = [0, 1500, 4000, 9000, 16000, 22000];
         const timers: ReturnType<typeof setTimeout>[] = [];
         const sendReverse = () => {

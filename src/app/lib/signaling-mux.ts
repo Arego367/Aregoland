@@ -25,13 +25,8 @@
  */
 
 import { logDiag } from '@/app/lib/diagnostics';
+import { signalingWsUrl } from '@/app/lib/server-base';
 
-const SIGNALING_URL =
-  // `?.` auf env: In Nicht-Vite-Umgebungen (tsx-Smoke-Tests, die device-sync-mesh
-  // laden könnten) ist `import.meta.env` undefined — ohne optional chaining bräche
-  // schon die Modul-Ladung. Im Browser greift der Fallback nie (Vite füllt env).
-  (import.meta as any).env?.VITE_SIGNALING_URL ??
-  `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${window.location.host}/ws-signal`;
 
 // Gleiche Backoff-/Heartbeat-Werte wie der bisherige p2p-manager-Socket (455/654).
 // Bewusst lokal dupliziert statt aus p2p-manager importiert: p2p-manager wird den
@@ -221,7 +216,7 @@ export class SignalingMux {
     this.reconnectTimer = undefined;
     let ws: WebSocket;
     try {
-      ws = new WebSocket(SIGNALING_URL);
+      ws = new WebSocket(signalingWsUrl());
     } catch {
       this.scheduleReconnect();
       return;

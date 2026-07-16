@@ -26,6 +26,7 @@ import {
   refreshAllSubscriptions,
   isChildCalendarSubscribeBlocked,
 } from "@/app/lib/calendar-subscriptions";
+import { signalingWsUrl } from "@/app/lib/server-base";
 
 // Auto-Reconnect mit Exponential-Backoff, gleiche Staffel wie der Inbox-Socket.
 const RECONNECT_DELAYS_MS = [1000, 2000, 5000, 15000, 60000] as const;
@@ -37,8 +38,7 @@ let started = false;
 let visibilityHandler: (() => void) | null = null;
 
 function wsUrl(): string {
-  const proto = window.location.protocol === "https:" ? "wss" : "ws";
-  return `${proto}://${window.location.host}/ws-signal`;
+  return signalingWsUrl();
 }
 
 /** Tritt allen bekannten Abo-Räumen bei. Kind unter FSK 12: kein Beitritt. */

@@ -59,6 +59,7 @@ import { onContactTargetOnline, flushContactOutbox, learnPairedSignalBundle } fr
 import { contactOutboxTargets, CONTACT_OUTBOX_CHANGED } from "@/app/lib/contact-outbox";
 import { learnIdentityKeyFromPresence, getLearnedIdentityKey, isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
 import { decryptStringFromSender } from "@/app/lib/cross-owner-crypto";
+import { signalingWsUrl } from "@/app/lib/server-base";
 
 interface SpaceDeepLink {
   spaceId: string;
@@ -2352,8 +2353,7 @@ export function useInboxListener(args: InboxListenerArgs) {
         try { stale.close(); } catch { /* ignore */ }
       }
 
-      const proto = window.location.protocol === 'https:' ? 'wss' : 'ws';
-      const ws = new WebSocket(`${proto}://${window.location.host}/ws-signal`);
+      const ws = new WebSocket(signalingWsUrl());
       currentWs = ws;
       (window as any).__aregolandWs = ws;
 

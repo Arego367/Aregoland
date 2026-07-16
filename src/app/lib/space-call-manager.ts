@@ -27,6 +27,7 @@ import { MediaStreamManager } from '@/app/lib/media-stream-manager';
 import { logDiag } from '@/app/lib/diagnostics';
 import { buildIceServers } from '@/app/lib/p2p-manager';
 import { LiveKitManager } from '@/app/lib/livekit-manager';
+import { signalingWsUrl } from '@/app/lib/server-base';
 
 // ── 448bs: SDP/ICE versiegeln (Server sieht keine Verbindungsdaten) ───────────
 // Aras (448bp/br): der Server soll beim Anruf reiner Vermittler sein — auch beim
@@ -150,9 +151,6 @@ export interface SpaceCallCallbacks {
 
 // ── Konstanten ──────────────────────────────────────────────────────────────
 
-const SIGNALING_URL =
-  import.meta.env.VITE_SIGNALING_URL ??
-  `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${window.location.host}/ws-signal`;
 
 /**
  * Backoff für den Signaling-Reconnect, wenn die WS-Verbindung während eines
@@ -462,7 +460,7 @@ export class SpaceCallManager {
     resolveJoin?: (value: void) => void,
     rejectJoin?: (err: Error) => void,
   ) {
-    const ws = new WebSocket(SIGNALING_URL);
+    const ws = new WebSocket(signalingWsUrl());
     this.ws = ws;
 
     ws.onopen = async () => {

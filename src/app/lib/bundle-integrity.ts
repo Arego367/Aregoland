@@ -14,6 +14,8 @@
  * bekommen ihn nicht und wuerden ihn ggf. als CORS-Problem reflektieren.
  */
 
+import { rewriteForBackend } from "@/app/lib/server-base";
+
 declare const __BUILD_COMMIT__: string;
 
 let installed = false;
@@ -22,13 +24,27 @@ let serverCommitKnown: string | null = null;
 
 const HEADER_NAME = "X-Aregoland-Bundle-Commit";
 
+/**
+ * Globaler `window.fetch`-Wrapper — zwei Aufgaben an EINER Stelle:
+ *
+ *   1. **Bundle-Commit-Header** (1261d) auf Backend-Requests, damit der Server
+ *      unbekannte Bundles loggen kann.
+ *   2. **Backend-Rewrite im eingebetteten Modus** (799, Weg A): läuft die App
+ *      als lokales Bundle (Origin `tauri.localhost`), zeigt jeder same-origin-
+ *      Pfad (`fetch('/version')`, `/support`, `/identity/…` …) ins leere lokale
+ *      Bundle. Hier werden ALLE same-origin-Backend-Aufrufe an EINER Stelle auf
+ *      die absolute Backend-Adresse umgebogen (`rewriteForBackend`) — die ~145
+ *      HTTP-Aufrufstellen bleiben unangetastet. Im Web/Dev ist der Rewrite ein
+ *      No-Op (Ladeort IST das Backend), also null Verhaltensänderung.
+ *
+ * WebSockets erfasst dieser Wrapper NICHT — die laufen über `signalingWsUrl()`
+ * (server-base.ts) direkt auf die Backend-WS-Basis.
+ */
 export function installBundleIntegrityHeader(): void {
   if (installed) return;
   installed = true;
 
   const commit = typeof __BUILD_COMMIT__ === "string" ? __BUILD_COMMIT__ : "unknown";
-  if (commit === "unknown" || commit.length === 0) return;
-
   const origFetch = window.fetch.bind(window);
 
   window.fetch = ((input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
@@ -38,13 +54,26 @@ export function installBundleIntegrityHeader(): void {
         : input instanceof URL
           ? input.toString()
           : (input as Request).url;
+      // Nur Backend-Requests anfassen (same-origin bzw. der eingebettete Rewrite);
+      // fremde Hosts (LiveKit, S3, Open-Meteo) unberührt durchreichen.
       if (!isSameOrigin(url)) return origFetch(input as RequestInfo, init);
 
+      const target = rewriteForBackend(url);
+      const rewritten = target !== url;
+
       const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
-      if (!headers.has(HEADER_NAME)) {
+      if (commit !== "unknown" && commit.length > 0 && !headers.has(HEADER_NAME)) {
         headers.set(HEADER_NAME, commit);
       }
       const nextInit: RequestInit = { ...(init ?? {}), headers };
+
+      if (rewritten) {
+        // Request-Objekt mit neuer Ziel-URL neu aufbauen (Methode/Body/Modus
+        // übernehmen); String/URL-Eingaben gehen als Ziel-String weiter.
+        const nextInput: RequestInfo =
+          input instanceof Request ? new Request(target, input) : target;
+        return origFetch(nextInput, nextInit);
+      }
       return origFetch(input as RequestInfo, nextInit);
     } catch {
       return origFetch(input as RequestInfo, init);

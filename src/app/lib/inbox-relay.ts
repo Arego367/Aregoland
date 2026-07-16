@@ -14,6 +14,8 @@
  * zu importieren (Zyklus-frei).
  */
 
+import { signalingWsUrl } from "@/app/lib/server-base";
+
 /**
  * Schickt EINE Nachricht an `inbox:<targetId>` (best-effort, ein paar Wiederholungen).
  *
@@ -30,8 +32,7 @@ export function relayToInbox(
   if (!targetId) return;
   if (typeof WebSocket === "undefined" || typeof location === "undefined") return;
   try {
-    const proto = location.protocol === "https:" ? "wss" : "ws";
-    const ws = new WebSocket(`${proto}://${location.host}/ws-signal`);
+    const ws = new WebSocket(signalingWsUrl());
     const text = JSON.stringify(message);
     const delays = [0, 1500, 4000, 9000];
     const timers: ReturnType<typeof setTimeout>[] = [];
