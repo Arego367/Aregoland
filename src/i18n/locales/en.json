@@ -2432,6 +2432,16 @@
       "cookbook": "Cookbook",
       "shopping": "Shopping list"
     },
+    "overview": {
+      "eventsTitle": "All events",
+      "tasksTitle": "All tasks",
+      "listsTitle": "All lists",
+      "now": "Now",
+      "noDueDate": "No date",
+      "eventsEmpty": "No events yet — add your first one.",
+      "tasksEmpty": "No tasks yet — add your first one.",
+      "listsEmpty": "No lists yet — add your first one."
+    },
     "proposal": {
       "suggest": "Suggest",
       "title": "Suggest an event",

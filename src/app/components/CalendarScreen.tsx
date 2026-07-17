@@ -73,6 +73,7 @@ import SlotPickerModal from "./SlotPickerModal";
 import SlotRequestManagerSheet from "./SlotRequestManagerSheet";
 import CookbookManager from "./CookbookManager";
 import ShoppingListManager from "./ShoppingListManager";
+import { EventsOverviewSheet, TasksOverviewSheet, ListsOverviewSheet } from "./CalendarOverviews";
 import CalendarPrioritiesModal from "./CalendarPrioritiesModal";
 import type { SlotCandidate, TaskInviteMessage, TaskListInviteMessage } from "@/app/lib/p2p-manager";
 import type { TaskInvitedMember, TaskListInvitedMember, TaskStatus } from "@/app/types";
@@ -1293,6 +1294,12 @@ export default function CalendarScreen({
   const [showCookbook, setShowCookbook] = useState(false);
   // Einkaufslisten-Manager (5.62) — geöffnet aus dem Plus-Dropdown.
   const [showShopping, setShowShopping] = useState(false);
+  // Gesamt-Listen (842) — Vollbild-Überblick aus dem Drei-Punkte-Menü über
+  // ALLE Termine / Aufgaben / Listen (5.65).
+  const [overview, setOverview] = useState<"events" | "tasks" | "lists" | null>(null);
+  // Deep-Link aus einer Gesamt-Liste in die DayView-Bearbeiten-Maske (842).
+  const [pendingOpenTaskId, setPendingOpenTaskId] = useState<string | null>(null);
+  const [pendingOpenListId, setPendingOpenListId] = useState<string | null>(null);
   const [showCalendarPriorities, setShowCalendarPriorities] = useState(false);
   const isChild = useMemo(() => isChildAccount(), []);
   const [proposalOutbox, setProposalOutbox] = useState<ProposalOutboxEntry[]>(loadProposalOutbox);
@@ -2618,28 +2625,26 @@ export default function CalendarScreen({
                 onClick: () => setShowSlotRequestManager(true),
               }]
             : []),
-          isChild
-            ? {
+          // 842: Kein „Neu hinzufügen"-Untermenü mehr — Termine/Aufgaben/Listen
+          // öffnen je eine Gesamt-Liste (5.65), die übrigen Einträge bleiben als
+          // flache Aktionen. Kind-Konten behalten den einzelnen Vorschlag-Knopf.
+          ...(isChild
+            ? [{
                 id: "suggest",
                 label: t('calendar.proposal.suggest'),
                 icon: Plus,
                 onClick: () => openNewEventForm(),
-              }
-            : {
-                id: "add",
-                label: t('common.addNew'),
-                icon: Plus,
-                submenu: [
-                  { id: "events", label: t('calendar.menu.events'), icon: CalendarPlus, onClick: () => openNewEventForm() },
-                  { id: "tasks", label: t('calendar.menu.tasks'), icon: CheckSquare, onClick: () => openNewTaskForm() },
-                  { id: "lists", label: t('calendar.menu.lists'), icon: ListChecks, onClick: () => openNewListForm() },
-                  { id: "timeblocks", label: t('calendar.menu.timeblocks'), icon: Timer, separatorBefore: true, onClick: () => setShowBlockEditor(true) },
-                  { id: "birthdays", label: t('calendar.menu.birthdays'), icon: Cake, onClick: () => setBirthdayManager({ defaultOpenId: null }) },
-                  { id: "slotRequest", label: t('calendar.menu.slotRequest'), icon: UserPlus, separatorBefore: true, onClick: () => setShowSlotRequestManager(true) },
-                  { id: "cookbook", label: t('calendar.menu.cookbook'), icon: CookingPot, onClick: () => setShowCookbook(true) },
-                  { id: "shopping", label: t('calendar.menu.shopping'), icon: ShoppingCart, onClick: () => setShowShopping(true) },
-                ],
-              },
+              }]
+            : [
+                { id: "events", label: t('calendar.menu.events'), icon: CalendarPlus, onClick: () => setOverview("events") },
+                { id: "tasks", label: t('calendar.menu.tasks'), icon: CheckSquare, onClick: () => setOverview("tasks") },
+                { id: "lists", label: t('calendar.menu.lists'), icon: ListChecks, onClick: () => setOverview("lists") },
+                { id: "timeblocks", label: t('calendar.menu.timeblocks'), icon: Timer, separatorBefore: true, onClick: () => setShowBlockEditor(true) },
+                { id: "birthdays", label: t('calendar.menu.birthdays'), icon: Cake, onClick: () => setBirthdayManager({ defaultOpenId: null }) },
+                { id: "slotRequest", label: t('calendar.menu.slotRequest'), icon: UserPlus, separatorBefore: true, onClick: () => setShowSlotRequestManager(true) },
+                { id: "cookbook", label: t('calendar.menu.cookbook'), icon: CookingPot, onClick: () => setShowCookbook(true) },
+                { id: "shopping", label: t('calendar.menu.shopping'), icon: ShoppingCart, onClick: () => setShowShopping(true) },
+              ]),
           {
             id: "search",
             label: t('common.search'),
@@ -3244,6 +3249,10 @@ export default function CalendarScreen({
           onCreateTask={() => openNewTaskForm()}
           onCreateEvent={() => openNewEventForm()}
           onCreateList={() => openNewListForm()}
+          openTaskId={pendingOpenTaskId}
+          onOpenTaskConsumed={() => setPendingOpenTaskId(null)}
+          openListId={pendingOpenListId}
+          onOpenListConsumed={() => setPendingOpenListId(null)}
         />
       ) : view === "days" ? (
         // 648: px-2 gibt links wie rechts denselben schmalen Rand; das Tage-Raster füllt
@@ -3541,6 +3550,33 @@ export default function CalendarScreen({
       {/* 5.62 — Einkaufslisten-Manager */}
       {showShopping && (
         <ShoppingListManager onClose={() => setShowShopping(false)} />
+      )}
+
+      {/* 5.65 — Gesamt-Listen (842): Vollbild-Überblick über ALLE Termine /
+          Aufgaben / Listen. Antippen schließt den Überblick und führt zum
+          Eintrag (Termin-Detail bzw. Bearbeiten-Maske über den DayView-Deep-
+          Link); der Anlege-Knopf öffnet die jeweilige Erstellungs-Maske. */}
+      {overview === "events" && (
+        <EventsOverviewSheet
+          events={events}
+          onOpenEvent={(ev) => { setOverview(null); openDetail(ev); }}
+          onCreateEvent={() => { setOverview(null); openNewEventForm(); }}
+          onClose={() => setOverview(null)}
+        />
+      )}
+      {overview === "tasks" && (
+        <TasksOverviewSheet
+          onOpenTask={(task) => { setOverview(null); setView("alltag"); setPendingOpenTaskId(task.id); }}
+          onCreateTask={() => { setOverview(null); openNewTaskForm(); }}
+          onClose={() => setOverview(null)}
+        />
+      )}
+      {overview === "lists" && (
+        <ListsOverviewSheet
+          onOpenList={(list) => { setOverview(null); setView("alltag"); setPendingOpenListId(list.id); }}
+          onCreateList={() => { setOverview(null); openNewListForm(); }}
+          onClose={() => setOverview(null)}
+        />
       )}
 
       {/* 1190 — Kind: Termin-Vorschlag-Form */}

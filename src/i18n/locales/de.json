@@ -2432,6 +2432,16 @@
       "cookbook": "Kochbuch",
       "shopping": "Einkaufsliste"
     },
+    "overview": {
+      "eventsTitle": "Alle Termine",
+      "tasksTitle": "Alle Aufgaben",
+      "listsTitle": "Alle Listen",
+      "now": "Jetzt",
+      "noDueDate": "Kein Datum",
+      "eventsEmpty": "Noch keine Termine — leg deinen ersten an.",
+      "tasksEmpty": "Noch keine Aufgaben — leg deine erste an.",
+      "listsEmpty": "Noch keine Listen — leg deine erste an."
+    },
     "proposal": {
       "suggest": "Vorschlagen",
       "title": "Termin vorschlagen",

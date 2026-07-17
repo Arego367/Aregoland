@@ -300,6 +300,16 @@ interface DayViewProps {
    * (Anlege-Muster 0.4). So kann ein Nutzer beliebig viele Listen halten.
    */
   onCreateList?: () => void;
+  /**
+   * 842: Deep-Link aus einer Gesamt-Liste (5.65). Tippt der Nutzer dort eine
+   * Aufgabe/Liste an, reicht CalendarScreen deren ID durch — DayView öffnet die
+   * passende Bearbeiten-Maske (`editingTask`/`editingList`) und meldet den
+   * Verbrauch über den `…Consumed`-Callback zurück (einmalig, kein Re-Trigger).
+   */
+  openTaskId?: string | null;
+  onOpenTaskConsumed?: () => void;
+  openListId?: string | null;
+  onOpenListConsumed?: () => void;
 }
 
 export default function DayView({
@@ -312,6 +322,10 @@ export default function DayView({
   onCreateTask,
   onCreateEvent,
   onCreateList,
+  openTaskId = null,
+  onOpenTaskConsumed,
+  openListId = null,
+  onOpenListConsumed,
 }: DayViewProps) {
   const { t } = useTranslation();
 
@@ -353,6 +367,23 @@ export default function DayView({
   // der CalendarScreen als direkte Erstellungs-Maske (Forgejo #53).
   const [editingTask, setEditingTask] = useState<Task | null>(null);
   const [editingList, setEditingList] = useState<TaskList | null>(null);
+
+  // 842: Deep-Link aus einer Gesamt-Liste — die angetippte Aufgabe/Liste zum
+  // Bearbeiten öffnen. Einmalig verbrauchen (Callback räumt die ID im Parent auf,
+  // sonst risse ein Storage-Refresh den Editor immer wieder auf).
+  useEffect(() => {
+    if (!openTaskId) return;
+    const task = tasks.find((tk) => tk.id === openTaskId);
+    if (task) setEditingTask(task);
+    onOpenTaskConsumed?.();
+  }, [openTaskId, tasks, onOpenTaskConsumed]);
+  useEffect(() => {
+    if (!openListId) return;
+    const list = taskLists.find((l) => l.id === openListId);
+    if (list) setEditingList(list);
+    onOpenListConsumed?.();
+  }, [openListId, taskLists, onOpenListConsumed]);
+
   // Freigabe-Aufgaben (5.60): Melde-Dialog (Mitglied) + Prüf-Dialog (Urheber).
   const [reportingTask, setReportingTask] = useState<Task | null>(null);
   const [decidingApproval, setDecidingApproval] = useState<{
