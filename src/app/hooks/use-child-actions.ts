@@ -35,7 +35,7 @@ import {
   clearGuardianDeliveriesForChild,
 } from "@/app/lib/guardian-delivery-outbox";
 import { signalingWsUrl } from "@/app/lib/server-base";
-import { admitGuardianGrant, contactGrantSubject } from "@/app/lib/guardian-grant-ledger";
+import { admitGuardianGrant, contactGrantSubject, calendarGrantSubject } from "@/app/lib/guardian-grant-ledger";
 
 /**
  * 297 / 374c / 467: Holt den Public-Key eines Verwalters für die Signaturprüfung.
@@ -1038,6 +1038,19 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     const valid = await verifyAnyIdentitySignature(guardianKey, signature, dataToVerify);
     if (!valid) {
       console.warn('[154q] child_calendar_sub_approved mit ungültiger Signatur verworfen');
+      return;
+    }
+
+    // 835c: Replay-Schutz gegen wieder-eingespielte alte Kalender-Freigaben — derselbe
+    // Stand-Merker wie bei den Kontakt-Freigaben (guardian-grant-ledger.ts), NACH der
+    // Signaturprüfung (sonst könnte ein unsignierter Fake den Merker vergiften). Verwirft
+    // eine strikt ältere Freigabe, die der Server nach einer Neu-Freigabe zurückspielt
+    // (z.B. mit veraltetem, signiertem Raum-Namen → sonst „alten Namen einfrieren").
+    // Gleicher Zeitstempel bleibt zugelassen (idempotente Hold-und-Pull-Wiederholung →
+    // Quittung). Kalender hat (Stand 835c) keinen Verwalter-Widerruf; kommt je einer
+    // dazu, greift dieser Schutz sofort mit — derselbe Mechanismus wie beim Kontakt.
+    if (!admitGuardianGrant(calendarGrantSubject(spaceId), timestamp)) {
+      console.warn('[835] child_calendar_sub_approved älter als der zuletzt verarbeitete Verwalter-Stand — Replay verworfen');
       return;
     }
     // 368c: Raum-Name kommt als PWCv1-Ciphertext (`space_name_encrypted`, E2E vom

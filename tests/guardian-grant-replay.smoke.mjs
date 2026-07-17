@@ -35,6 +35,7 @@ const expect = (label, actual, expected) => {
 const {
   admitGuardianGrant,
   contactGrantSubject,
+  calendarGrantSubject,
   GUARDIAN_GRANT_LEDGER_KEY,
 } = await import("../src/app/lib/guardian-grant-ledger.ts");
 
@@ -87,7 +88,16 @@ expect("Ledger-Schlüssel existiert weiter nach Kontakt-Entfernen", store.has(GU
 const CONTACT_B = contactGrantSubject("other-contact-id");
 expect("Zweiter Kontakt startet mit eigenem, frischem Stand", admitGuardianGrant(CONTACT_B, T_APPROVE), true);
 
-// (Der Merker ist subjekt-generisch; der Kalender-Pfad wird in 835c gegated + getestet.)
+// 12) Kalender-Freigaben (835c) nutzen denselben Merker über calendarGrantSubject —
+//     eigener Namensraum, gleiche Regel. Kalender hat (Stand 835c) keinen Verwalter-
+//     Widerruf; der Schutz greift bei einer strikt ÄLTEREN Freigabe: der Server spielt
+//     nach einer Neu-Freigabe die alte (mit veraltetem, signiertem Raum-Namen) zurück.
+const CAL = calendarGrantSubject("space-aregoland-id");
+expect("Erste Kalender-Freigabe wird angenommen", admitGuardianGrant(CAL, T_APPROVE), true);
+expect("Kalender-Neu-Freigabe (neuer Raum-Name, späterer ts) wird angenommen", admitGuardianGrant(CAL, T_REAPPROVE), true);
+expect("Zurückgespielte alte Kalender-Freigabe (veralteter Name) wird VERWORFEN", admitGuardianGrant(CAL, T_APPROVE), false);
+// Kalender- und Kontakt-Subjekt derselben roh-ID sind getrennte Namensräume.
+expect("Kalender-Subjekt ist vom Kontakt-Subjekt derselben ID getrennt", contactGrantSubject("space-aregoland-id") !== CAL, true);
 
 if (failed) process.exitCode = 1;
 console.log(process.exitCode ? "\n— Smoke-Test fehlgeschlagen —" : "\n— Alle Smoke-Tests OK —");

@@ -11,9 +11,12 @@
  * Der Riegel (Aras/CEO-Entscheidung 835b): Das Kind merkt sich pro Subjekt den
  * Zeitstempel des ZULETZT verarbeiteten Verwalter-Stands und verwirft jede strikt
  * ÄLTERE Freigabe/jeden strikt älteren Widerruf. Der Merker ist bewusst subjekt-
- * generisch (`admitGuardianGrant(subject, …)`): 835b verdrahtet die KONTAKT-Freigaben
- * (`contactGrantSubject`), dasselbe Loch bei den Kalender-Freigaben schließt 835c über
- * denselben Mechanismus. Das ist genau
+ * generisch (`admitGuardianGrant(subject, …)`): 835b verdrahtet die Kontakt-Freigaben
+ * (`contactGrantSubject`), 835c die Kalender-Abo-Freigaben (`calendarGrantSubject`) —
+ * beide über denselben Mechanismus. Kalender hat (Stand 835c) KEINEN Verwalter-
+ * Widerruf; das Gate blockiert dort strikt ältere Freigabe-Replays (verhindert das
+ * Einfrieren eines veralteten Raum-Namens) und ist bereit, falls je ein Kalender-
+ * Widerruf dazukommt. Das ist genau
  * das Muster „neuester Änderungs-Zeitstempel gewinnt" aus dem Geräte-Abgleich und
  * trägt auch nach Jahren: eine späte, echte Freigabe ist immer noch neuer als alles
  * Vorherige, also kommt sie an — nur ein ZURÜCKgespieltes Altes wird abgewiesen.
@@ -53,7 +56,11 @@ type GrantLedger = Record<string, number>;
 export function contactGrantSubject(contactId: string): string {
   return `contact:${contactId}`;
 }
-// Kalender-Subjekt (`calendar:<spaceId>`) kommt mit der Kalender-Verdrahtung in 835c.
+
+/** Merker-Subjekt einer vom Verwalter freigegebenen Raum-Kalender-Abo-Freigabe (835c). */
+export function calendarGrantSubject(spaceId: string): string {
+  return `calendar:${spaceId}`;
+}
 
 function load(): GrantLedger {
   try {
