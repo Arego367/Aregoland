@@ -449,7 +449,7 @@ interface ReferenceScan {
  * aus wie „referenziert nichts" und nähme seine Bilder mit.
  *
  * - `aregoland_msg_*` — 1:1- UND Gruppen-Verläufe. Der Präfix-Vergleich fasst
- *   beide: eine Gruppen-Room heißt `group-…` und hat kein `:`.
+ *   beide: ein Gruppen-Raum (`group-…`/`fg-…`, siehe `room-id.ts`) hat kein `:`.
  * - `aregoland_space_chats` — alle Haus-Kanäle unter einem Schlüssel.
  * - `aregoland_space_chat_pending_decrypt` — der Warte-Puffer des Haus-Chats,
  *   für Nachrichten, deren Schlüssel noch fehlt. Neu ankommende tragen keine

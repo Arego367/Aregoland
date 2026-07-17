@@ -191,6 +191,13 @@ SMOKE_TESTS=(
   # Gegenprobe vor dem Eintragen: revoke-Zweig aus der Kette entfernt (= der
   # alte Mount-Pass-Zustand) → 6 Pruefungen rot.
   tests/task-pending-flush.smoke.mjs
+  # CHAT — Familien-Gruppe haengt am normalen Gruppen-Pfad: die zentrale
+  # Raum-Kennungs-Weiche (room-id.ts) muss `fg-…` als Gruppen-Raum erkennen,
+  # sonst hat der Familien-Chat weder Verlauf noch Verbindung noch Versand —
+  # und zwar LEISE (die Karte steht da, der Chat geht auf, nur bleibt nichts).
+  # Prueft Materialisierung + isGroupId + saveHistory/loadHistory fuer fg-.
+  # Gegenprobe vor dem Eintragen: Weiche auf nur-`group-` gedreht → 2 rot.
+  tests/family-group-materialize.smoke.mjs
   # ANMELDEN — Menschen-Aufbau, Org-Baum, Kind-Kontakt-Freigabe, Verwalter-Krypto
   tests/menschen-build.smoke.mjs
   tests/org-tree.smoke.mjs
@@ -343,6 +350,16 @@ PLAYWRIGHT_TESTS=(
   tests/signal-protocol.spec.ts
   tests/signal-qa.spec.ts
   tests/avatar-chunk-transport.spec.ts
+  # CHAT — der Gruppen-Verlauf ueberlebt den Neustart (am ECHT gemounteten
+  # ChatScreen, Mount-Helfer group-chat-persist.mount.ts): normale Gruppe UND
+  # Familien-Gruppe (fg-…), Chat-Wechsel ohne Verlaufs-Ueberschreiben, „Nur
+  # lokal loeschen" raeumt wirklich, „Fuer beide loeschen" nur im 1:1, mit
+  # 1:1-Gegenprobe. Genau die „leise kaputt"-Klasse: der Verlust fiel erst
+  # beim Hand-Test auf, kein Test rief die Persist-Kette je auf. Gegenproben
+  # (dokumentiert in Card 4.76): beide ChatScreen-Gates auf den Doppelpunkt
+  # zurueckgedreht → 4 rot bei gruener 1:1-Gegenprobe; Raum-Weiche (room-id.ts)
+  # auf nur-`group-` gedreht → Familien-Fall rot. Ohne WebRTC → deterministisch.
+  tests/group-chat-persist.spec.ts
   tests/app-runtime.spec.ts
   # EAA — Dokument-Basics: Pinch-Zoom erlaubt, <html lang/dir>, beide
   #       reduced-motion-Wege, sichtbarer Fokus auf jedem Tab-Ziel. Kein

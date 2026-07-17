@@ -15,6 +15,7 @@
  * Mitglieder- und Metadaten-Schicht.
  */
 import { removeGroupEventPendingForGroup } from "@/app/lib/group-event-pending";
+import { GROUP_ROOM_PREFIX, isGroupRoomId, isFamilyGroupRoomId } from "@/app/lib/room-id";
 
 export type GroupMemberRole = "owner" | "admin" | "member";
 
@@ -190,10 +191,23 @@ export function loadGroupMeta(groupId: string): GroupMeta | null {
 }
 
 export function saveGroupMeta(meta: GroupMeta): void {
+  // Familien-Gruppen (`fg-…`, room-id.ts) sind IMMER System-Gruppen: ihre
+  // Verwaltung liegt bei `family-group.ts` (Ersteller-Autorität), nicht bei
+  // der Gruppen-UI. Hier zentral erzwungen, weil das Wire-Format der
+  // Gruppen-Pakete nur `{name, avatar}` trägt — der Empfangs-Bootstrap
+  // (use-p2p-handlers legt unbekannte Gruppen aus dem Paket an) würde eine
+  // Familien-Gruppe sonst als normale Gruppe anlegen: sie erschiene in der
+  // Menschen-Liste statt im Kreis, und „Gruppe verlassen" stünde offen —
+  // dessen `left`-Event beschnitte die materialisierten Mitglieder-Spiegel
+  // der anderen, bis deren nächster Kreis-Besuch sie zurückschreibt.
+  const normalized: GroupMeta =
+    !meta.system && isFamilyGroupRoomId(meta.id)
+      ? { ...meta, system: { kind: "family" } }
+      : meta;
   const all = readAllMeta();
-  all[meta.id] = meta;
+  all[normalized.id] = normalized;
   writeAllMeta(all);
-  dispatchChanged(meta.id);
+  dispatchChanged(normalized.id);
 }
 
 export function deleteGroupMeta(groupId: string): void {
@@ -205,17 +219,23 @@ export function deleteGroupMeta(groupId: string): void {
 }
 
 // ── Group-ID-Format ─────────────────────────────────────────────────────────
-
-const GROUP_ID_PREFIX = "group-";
+// Das Präfix kommt aus der zentralen Raum-Kennungs-Weiche (`room-id.ts`),
+// damit Erzeuger und Erkenner nie auseinanderlaufen.
 
 export function generateGroupId(): string {
   const random = crypto.getRandomValues(new Uint8Array(12));
   const hex = Array.from(random, (b) => b.toString(16).padStart(2, "0")).join("");
-  return `${GROUP_ID_PREFIX}${hex}`;
+  return `${GROUP_ROOM_PREFIX}${hex}`;
 }
 
+/**
+ * Ist die Id ein Gruppen-Raum? Delegiert an die zentrale Weiche (`room-id.ts`)
+ * und schließt damit auch Familien-Gruppen (`fg-…`) ein — die sind als
+ * reguläre Gruppen materialisiert (Meta + Mitglieder + Chat,
+ * `family-group-materialize.ts`) und laufen über denselben Mitglieder-Fanout.
+ */
 export function isGroupId(id: string): boolean {
-  return id.startsWith(GROUP_ID_PREFIX);
+  return isGroupRoomId(id);
 }
 
 // ── Erstellen / Verlassen / Löschen ─────────────────────────────────────────

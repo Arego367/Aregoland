@@ -1,6 +1,7 @@
 /** Persistente Chat-Liste + Nachrichtenverlauf — localStorage, kein Server */
 
 import { idbGetFiles, idbPutFiles, idbAllRoomIdsWithFiles } from './pending-file-store';
+import { isGroupRoomId } from '@/app/lib/room-id';
 import { deleteChatMedia } from '@/app/lib/chat-media';
 import { showAppToast } from '@/app/lib/app-toast';
 import i18n from '@/i18n/i18n';
@@ -112,11 +113,12 @@ const MAX_MESSAGES = 500;
 
 /**
  * Ein speicherbarer Room ist entweder eine 1:1-Pair-Room (`id1:id2`) oder
- * eine Gruppen-Room (`group-…`). Mock-/Ein-Wort-IDs werden weiterhin nicht
- * persistiert — das hält Demo-Daten aus dem lokalen History-Topf.
+ * ein Gruppen-Raum — was das ist, entscheidet die zentrale Weiche
+ * (`room-id.ts`: `group-…` wie `fg-…`). Mock-/Ein-Wort-IDs werden weiterhin
+ * nicht persistiert — das hält Demo-Daten aus dem lokalen History-Topf.
  */
 function isStorableRoom(roomId: string): boolean {
-  return roomId.includes(':') || roomId.startsWith('group-');
+  return roomId.includes(':') || isGroupRoomId(roomId);
 }
 
 /** Gespeicherte Nachricht — identisch mit dem Message-Interface in ChatScreen */

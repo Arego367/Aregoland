@@ -417,16 +417,16 @@ function linkifyText(text: string): (string | JSX.Element)[] {
 }
 
 /**
- * Pair-Room (`id1:id2`) — genau EIN Gegenüber am anderen Ende. Eine Gruppe
- * (`group-…`) ist das nicht: viele Mitglieder, kein einzelner Peer. Gate für
+ * Pair-Room (`id1:id2`) — genau EIN Gegenüber am anderen Ende. Ein Gruppen-Raum
+ * (`room-id.ts`) ist das nicht: viele Mitglieder, kein einzelner Peer. Gate für
  * alles, was sich an dieses eine Gegenüber richtet: der Geräte-Spiegel (er
  * braucht die Kontakt-Liste als Gegenstück, die es für Gruppen nicht gibt) und
  * „Für beide löschen" (bei einer Gruppe undefiniert — `savePendingChatClear`
  * sagt dasselbe).
  *
  * NICHT das Gate fürs lokale Ablegen — dafür ist `isPersistableRoom`
- * zuständig, das `group-…` einschließt. Die beiden auseinanderzuhalten ist der
- * Kern: der Verlauf einer Gruppe liegt lokal wie jeder andere.
+ * zuständig, das Gruppen-Räume einschließt. Die beiden auseinanderzuhalten ist
+ * der Kern: der Verlauf einer Gruppe liegt lokal wie jeder andere.
  */
 const isPairRoom = (roomId: string) => roomId.includes(':');
 

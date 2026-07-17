@@ -7,6 +7,13 @@
 //   • idempotent (keine Doppel-Mitglieder/-Chats).
 //   • verwaiste Projektion (Familie aufgelöst / ich raus) wird entfernt.
 //   • isFamilyGroup.
+//   • fg-… hängt am normalen Gruppen-Pfad: isGroupId erkennt die Id (Verbinden/
+//     Fanout in App.tsx), saveHistory/loadHistory legen den Verlauf ab — beides
+//     über die zentrale Raum-Kennungs-Weiche (room-id.ts). Vorher kannten beide
+//     Prüfungen nur `group-`: kein Verlauf, keine Verbindung, kein Senden.
+//   • saveGroupMeta erzwingt für fg-… die Familien-Markierung (system.kind) aus
+//     dem Präfix — das Wire-Format trägt sie nicht, und ein Empfangs-Bootstrap
+//     ohne sie legte die Familie als normale, voll verwaltbare Gruppe an.
 //
 // Läuft als:  npm run test:family-group-materialize
 
@@ -29,8 +36,8 @@ if (!globalThis.crypto) globalThis.crypto = (await import("node:crypto")).webcry
 
 const { createFamilyGroup, removeFamilyGroupsFromCreator } = await import("../src/app/lib/family-group.ts");
 const { materializeFamilyGroups, isFamilyGroup } = await import("../src/app/lib/family-group-materialize.ts");
-const { loadPersistedChats } = await import("../src/app/lib/chats.ts");
-const { loadGroupMembers, loadGroupMeta } = await import("../src/app/lib/menschen-group-members.ts");
+const { loadPersistedChats, saveHistory, loadHistory } = await import("../src/app/lib/chats.ts");
+const { loadGroupMembers, loadGroupMeta, saveGroupMeta, isGroupId } = await import("../src/app/lib/menschen-group-members.ts");
 
 let pass = 0, fail = 0;
 const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.error("FAIL:", msg); } };
@@ -56,6 +63,23 @@ ok(members.find((m) => m.deviceId === "A")?.role === "owner", "Ersteller A = own
 ok(members.find((m) => m.deviceId === "A")?.displayName === "Anna", "eigener Name = defaultName");
 ok(members.find((m) => m.deviceId === "C")?.displayName === "Kai", "Kind-Name via resolveName");
 ok(members.find((m) => m.deviceId === "C")?.role === "member", "Kind C = member");
+
+// Gruppen-Pfad: die Familien-Id muss als Gruppen-Raum erkannt werden (daran
+// hängen Verbinden beim Öffnen und der Sende-Fanout) und ihr Verlauf muss
+// die Ablage-Weiche passieren (daran hängt saveHistory/loadHistory).
+ok(isGroupId(g.id) === true, "isGroupId erkennt fg-… als Gruppen-Raum");
+saveHistory(g.id, [{ id: "fg-m1", text: "Hallo Familie", sender: "me", timestamp: "12:00", status: "sent", type: "text" }]);
+ok(loadHistory(g.id).some((m) => m.id === "fg-m1"), "Familien-Verlauf wird abgelegt und wieder geladen");
+
+// Empfangs-Bootstrap-Schutz: das Gruppen-Wire-Format trägt nur {name, avatar} —
+// legt der Empfang eine unbekannte fg-Gruppe an (saveGroupMeta OHNE system),
+// muss die Familien-Markierung aus dem Präfix erzwungen werden. Sonst stünde
+// die Familie als normale Gruppe in der Menschen-Liste (menschen.ts filtert
+// über system) und „Gruppe verlassen" wäre entsperrt (GroupProfileScreen).
+saveGroupMeta({ id: "fg-bootstrap112233445566aa", name: "Familie X", createdAt: "2026-01-01T00:00:00.000Z" });
+ok(loadGroupMeta("fg-bootstrap112233445566aa")?.system?.kind === "family", "saveGroupMeta erzwingt family-Markierung für fg-…");
+saveGroupMeta({ id: "group-bootstrap1122334455", name: "Normale Gruppe", createdAt: "2026-01-01T00:00:00.000Z" });
+ok(loadGroupMeta("group-bootstrap1122334455")?.system === undefined, "saveGroupMeta lässt normale Gruppen unmarkiert");
 
 // Befund 1 (757bc), Kern: aus KIND-Sicht heißt dieselbe Familie NICHT nach dem
 // Kind, sondern nach dem Ersteller — sonst wären zwei Familien-Karten (getrennte

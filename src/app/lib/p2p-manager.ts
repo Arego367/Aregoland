@@ -1648,7 +1648,7 @@ export class P2PManager {
    * (explizit via connectWithPeer gesetzt), sonst abgeleitet aus der
    * 1:1-Pair-Room-ID `sort([meId, peerId]).join(':')`. So greift X3DH/Signal
    * auch wenn der Aufrufer nur `connect(roomId)` genutzt hat. Gibt `null` für
-   * Nicht-Pair-Rooms (Gruppen-`group-…`, Token-Räume) → ECDH.
+   * Nicht-Pair-Rooms (Gruppen-Räume `room-id.ts`, Token-Räume) → ECDH.
    */
   private peerForRoom(roomId: string): string | null {
     const mapped = this.roomPeerMap.get(roomId);

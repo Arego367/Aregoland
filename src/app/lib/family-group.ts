@@ -22,6 +22,7 @@
 import { registerSyncPot, syncUpsert, syncRemove } from "@/app/lib/sync-engine";
 import { isResurrection } from "@/app/lib/device-sync-tombstones";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
+import { FAMILY_GROUP_ROOM_PREFIX } from "@/app/lib/room-id";
 
 export type FamilyGroupRole = "guardian" | "child";
 
@@ -58,7 +59,9 @@ function notify(): void {
 function newGroupId(): string {
   const bytes = new Uint8Array(12);
   crypto.getRandomValues(bytes);
-  return `fg-${Array.from(bytes).map((b) => b.toString(16).padStart(2, "0")).join("")}`;
+  // Präfix aus der zentralen Raum-Kennungs-Weiche (`room-id.ts`) — so erkennen
+  // Chat-Ablage und Gruppen-Fanout die Familien-Gruppe als Gruppen-Raum.
+  return `${FAMILY_GROUP_ROOM_PREFIX}${Array.from(bytes).map((b) => b.toString(16).padStart(2, "0")).join("")}`;
 }
 
 export function loadFamilyGroups(): Record<string, FamilyGroup> {

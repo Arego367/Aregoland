@@ -81,7 +81,7 @@ function readJson<T>(key: string, fallback: T): T {
 }
 
 function loadDirectHistory(roomId: string): StoredMsgLite[] {
-  // Schlüssel-Konvention wie in chats.ts: 1:1-Räume ("…:…") UND Gruppen ("group-…").
+  // Schlüssel-Konvention wie in chats.ts: 1:1-Räume ("…:…") UND Gruppen-Räume (`room-id.ts`).
   if (!roomId || !isPersistableRoom(roomId)) return [];
   try {
     return JSON.parse(localStorage.getItem(HISTORY_PREFIX + roomId) ?? "[]");

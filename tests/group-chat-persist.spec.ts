@@ -18,6 +18,10 @@ import type * as Mount from './group-chat-persist.mount';
  */
 
 const GROUP_ROOM = 'group-aabbccddeeff001122334455';
+// Familien-Gruppe (family-group.ts): eigenes Präfix, gleicher Gruppen-Pfad.
+// Vor der zentralen Raum-Kennungs-Weiche (room-id.ts) kannte `isStorableRoom`
+// nur `group-` — der Familien-Verlauf wurde nie abgelegt.
+const FAMILY_ROOM = 'fg-aabbccddeeff001122334455';
 const PAIR_ROOM = 'AC-TEST-1:AC-TEST-2';
 
 async function load(page: import('@playwright/test').Page) {
@@ -62,6 +66,27 @@ test.describe('Gruppen-Chat-Verlauf', () => {
     }, GROUP_ROOM);
 
     expect(stored.map((s) => s.id)).toContain('g-1');
+  });
+
+  test('Familien-Gruppe (fg-…) persistiert wie eine normale Gruppe', async ({ page }) => {
+    const stored = await M(page)(async (room) => {
+      const m = (window as never as { M: typeof Mount }).M;
+      m.resetStored(room);
+      const mounted = await m.mountChat(room, true);
+      if (!mounted) throw new Error('ChatScreen hat keinen Message-Handler registriert');
+      await m.deliverMessage({
+        id: 'fg-1', text: 'Familien-Text', sender: 'them', timestamp: '12:00',
+        status: 'delivered', type: 'text',
+      });
+      await m.typeAndSend('Familien-Antwort');
+      const out = m.readStored(room);
+      m.unmountChat();
+      m.resetStored(room);
+      return out;
+    }, FAMILY_ROOM);
+
+    expect(stored.map((s) => s.id)).toContain('fg-1');
+    expect(stored.some((s) => s.text === 'Familien-Antwort')).toBe(true);
   });
 
   test('selbst gesendete Gruppen-Nachricht liegt im Speicher', async ({ page }) => {
