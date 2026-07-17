@@ -1,0 +1,126 @@
+/**
+ * Essensplan — localStorage-Storage für Essen an einem Tag („Mittwoch Spaghetti", 5.61).
+ *
+ * Storage-Modell:
+ * - `aregoland_meal_plan` — flache Liste aller Essens-Einträge (`MealPlanEntry[]`).
+ *   Jeder Eintrag liegt über `date` (YYYY-MM-DD) auf genau einem Tag. `title` ist
+ *   immer gesetzt (Anzeige-Name); `recipeId` verweist optional ins Kochbuch
+ *   (`recipes.ts`) — Basis für die spätere Einkaufslisten-Projektion.
+ *
+ * Kein Kochbuch-Vorlauf: ein Essen kann reiner Freitext sein (kein `recipeId`).
+ *
+ * Multi-Device-Sync: jede Mutation stempelt `updatedAt` und broadcastet via
+ * `syncUpsert`/`syncRemove` am gemeinsamen Verteiler (sync-engine.ts). Empfänger:
+ * Last-Write-Wins; die Registrierung (`initMealPlanSync`) läuft über
+ * `registerJsonArrayPot`. Rein P2P, kein Server.
+ */
+
+import type { MealPlanEntry, Recipe } from "@/app/types";
+import {
+  registerJsonArrayPot,
+  syncUpsert,
+  syncRemove,
+} from "@/app/lib/sync-engine";
+
+export const MEAL_PLAN_KEY = "aregoland_meal_plan";
+
+/** Topf-Name am Verteiler (zugleich Lösch-Notiz-Topf). */
+export const POT_MEAL_PLAN = "meal_plan";
+
+/** UI-Reaktivitäts-Event — feuert bei jedem lokalen `saveMealPlan()`-Call. */
+export const MEAL_PLAN_CHANGED_EVENT = "aregoland-meal-plan-changed";
+
+function nowIso(): string {
+  return new Date().toISOString();
+}
+
+function notifyMealPlanChanged(): void {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event(MEAL_PLAN_CHANGED_EVENT));
+  }
+}
+
+export function loadMealPlan(): MealPlanEntry[] {
+  try {
+    const raw = localStorage.getItem(MEAL_PLAN_KEY);
+    const entries: unknown = raw ? JSON.parse(raw) : [];
+    return Array.isArray(entries) ? (entries as MealPlanEntry[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveMealPlan(entries: MealPlanEntry[]): void {
+  localStorage.setItem(MEAL_PLAN_KEY, JSON.stringify(entries));
+  notifyMealPlanChanged();
+}
+
+/** Alle Essen eines Tages (ISO YYYY-MM-DD) in Anlege-Reihenfolge. */
+export function getMealsForDay(day: string): MealPlanEntry[] {
+  return loadMealPlan().filter((m) => m.date === day);
+}
+
+/**
+ * Anzeige-Name eines Essens: der LEBENDE Rezept-Name, solange `recipeId`
+ * auflösbar ist (folgt Umbenennungen im Kochbuch), sonst der `title`-
+ * Schnappschuss — überlebt ein gelöschtes Rezept.
+ */
+export function mealDisplayName(meal: MealPlanEntry, recipes: Recipe[]): string {
+  if (meal.recipeId) {
+    const r = recipes.find((x) => x.id === meal.recipeId);
+    if (r) return r.name;
+  }
+  return meal.title;
+}
+
+export function addMeal(
+  input: Omit<MealPlanEntry, "id" | "createdAt" | "updatedAt">,
+): MealPlanEntry {
+  const all = loadMealPlan();
+  const meal: MealPlanEntry = {
+    ...input,
+    id: crypto.randomUUID(),
+    createdAt: nowIso(),
+    updatedAt: nowIso(),
+  };
+  all.push(meal);
+  saveMealPlan(all);
+  syncUpsert(POT_MEAL_PLAN, meal);
+  return meal;
+}
+
+export function updateMeal(
+  id: string,
+  patch: Partial<Omit<MealPlanEntry, "id" | "createdAt">>,
+): MealPlanEntry | undefined {
+  const all = loadMealPlan();
+  const idx = all.findIndex((m) => m.id === id);
+  if (idx < 0) return undefined;
+  const next: MealPlanEntry = { ...all[idx], ...patch, updatedAt: nowIso() };
+  all[idx] = next;
+  saveMealPlan(all);
+  syncUpsert(POT_MEAL_PLAN, next);
+  return next;
+}
+
+export function removeMeal(id: string): void {
+  const before = loadMealPlan();
+  const all = before.filter((m) => m.id !== id);
+  if (all.length === before.length) return;
+  saveMealPlan(all);
+  syncRemove(POT_MEAL_PLAN, id);
+}
+
+// ── Registrierung am Verteiler ───────────────────────────────────────────────
+
+let mealPlanSyncWired = false;
+
+export function initMealPlanSync(): void {
+  if (mealPlanSyncWired) return;
+  mealPlanSyncWired = true;
+  registerJsonArrayPot<MealPlanEntry>({
+    pot: POT_MEAL_PLAN,
+    storageKey: MEAL_PLAN_KEY,
+    changeEvents: [MEAL_PLAN_CHANGED_EVENT],
+  });
+}

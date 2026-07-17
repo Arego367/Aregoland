@@ -2385,7 +2385,8 @@
       "lists": "Lists",
       "timeblocks": "Time blocks",
       "birthdays": "Birthdays",
-      "slotRequest": "Request a time"
+      "slotRequest": "Request a time",
+      "cookbook": "Cookbook"
     },
     "proposal": {
       "suggest": "Suggest",
@@ -4749,6 +4750,23 @@
       "bodyOld2": "Want to take a swing at \"{{title}}\"? It’s been a while."
     }
   },
+  "cookbook": {
+    "title": "Cookbook",
+    "add": "Add recipe",
+    "addSubmit": "Create recipe",
+    "hint": "Recipes are optional — you can also add a meal straight to a day.",
+    "empty": "No recipes yet.",
+    "nameLabel": "Recipe name",
+    "namePlaceholder": "e.g. Spaghetti Bolognese",
+    "ingredientsLabel": "Ingredients",
+    "ingredientNamePlaceholder": "Ingredient",
+    "ingredientStorePlaceholder": "Store (optional)",
+    "ingredientAmountPlaceholder": "Amount",
+    "ingredientAdd": "Ingredient",
+    "ingredientRemove": "Remove ingredient",
+    "ingredientCount_one": "{{count}} ingredient",
+    "ingredientCount": "{{count}} ingredients"
+  },
   "betaWelcome": {
     "title": "Welcome to Aregoland!",
     "paragraph1": "Development preview. P2P platform with age-rated child protection and EUDI identity verification.",
@@ -5107,6 +5125,14 @@
     "eventsEmpty": "No events on this day.",
     "eventsCount_one": "{{count}} event",
     "eventsCount": "{{count}} events",
+    "mealsTitle": "Meals",
+    "mealsCount_one": "{{count}} meal",
+    "mealsCount": "{{count}} meals",
+    "mealsEmpty": "No meals planned.",
+    "mealPlaceholder": "What's cooking? (e.g. Spaghetti)",
+    "mealAdd": "Add meal",
+    "mealSlotLabel": "Meal slot",
+    "mealSlotNone": "No meal slot",
     "listsCount_one": "{{count}} list",
     "listsCount": "{{count}} lists",
     "fromSpacesTitle": "From Spaces",

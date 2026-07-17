@@ -41,6 +41,8 @@ import {
   ClipboardList,
   Repeat,
   Clock3,
+  Utensils,
+  Trash2,
 } from "lucide-react";
 import type {
   CalendarEvent,
@@ -54,6 +56,8 @@ import type {
   RoomTaskStatus,
   TimeBlock,
   BlockTypeDef,
+  MealPlanEntry,
+  Recipe,
 } from "@/app/types";
 import { expandRecurrence } from "@/app/lib/rrule";
 import {
@@ -91,6 +95,8 @@ import {
   blockTypeIconComponent,
   loadBlockTypeCatalog,
 } from "@/app/lib/block-types";
+import { loadMealPlan, addMeal, removeMeal, mealDisplayName } from "@/app/lib/meal-plan";
+import { loadRecipes, findRecipeByName } from "@/app/lib/recipes";
 import { loadIdentity } from "@/app/auth/identity";
 import { loadContacts } from "@/app/auth/contacts";
 import Button from "./Button";
@@ -295,6 +301,9 @@ export default function DayView({
   // Block-Pille an Aufgaben und den Picker im Editor.
   const [timeBlocks, setTimeBlocks] = useState<TimeBlock[]>(loadTimeBlocksRaw);
   const [blockTypeCatalog, setBlockTypeCatalog] = useState<BlockTypeDef[]>(loadBlockTypeCatalog);
+  // Essensplan + Kochbuch (5.61): Essen des Tages + Rezepte für Anzeige/Vorschläge.
+  const [meals, setMeals] = useState<MealPlanEntry[]>(loadMealPlan);
+  const [recipes, setRecipes] = useState<Recipe[]>(loadRecipes);
 
   // Identitäts-Daten (für Mitglieder-Synchronisation, 1108d).
   const identity = useMemo(() => loadIdentity(), []);
@@ -351,14 +360,22 @@ export default function DayView({
       setTimeBlocks(loadTimeBlocksRaw());
       setBlockTypeCatalog(loadBlockTypeCatalog());
     };
+    // Essensplan + Kochbuch (5.61): lokale Edits und Sync-Empfang anderer Geräte.
+    const refreshMeals = () => {
+      setMeals(loadMealPlan());
+      setRecipes(loadRecipes());
+    };
     window.addEventListener("storage", refresh);
     window.addEventListener("storage", refreshFromSpaces);
     window.addEventListener("storage", refreshBlocks);
+    window.addEventListener("storage", refreshMeals);
     window.addEventListener("aregoland-tasks-changed", refresh);
     window.addEventListener("aregoland-task-lists-changed", refresh);
     window.addEventListener("aregoland-calendar-changed", refresh);
     window.addEventListener("aregoland-calendar-time-blocks-changed", refreshBlocks);
     window.addEventListener("aregoland-calendar-block-types-changed", refreshBlocks);
+    window.addEventListener("aregoland-meal-plan-changed", refreshMeals);
+    window.addEventListener("aregoland-recipes-changed", refreshMeals);
     window.addEventListener("aregoland-contacts-changed", refreshContacts);
     window.addEventListener("aregoland:room-tasks-changed", refreshFromSpaces);
     window.addEventListener("aregoland:spaces-changed", refreshFromSpaces);
@@ -367,11 +384,14 @@ export default function DayView({
       window.removeEventListener("storage", refresh);
       window.removeEventListener("storage", refreshFromSpaces);
       window.removeEventListener("storage", refreshBlocks);
+      window.removeEventListener("storage", refreshMeals);
       window.removeEventListener("aregoland-tasks-changed", refresh);
       window.removeEventListener("aregoland-task-lists-changed", refresh);
       window.removeEventListener("aregoland-calendar-changed", refresh);
       window.removeEventListener("aregoland-calendar-time-blocks-changed", refreshBlocks);
       window.removeEventListener("aregoland-calendar-block-types-changed", refreshBlocks);
+      window.removeEventListener("aregoland-meal-plan-changed", refreshMeals);
+      window.removeEventListener("aregoland-recipes-changed", refreshMeals);
       window.removeEventListener("aregoland-contacts-changed", refreshContacts);
       window.removeEventListener("aregoland:room-tasks-changed", refreshFromSpaces);
       window.removeEventListener("aregoland:spaces-changed", refreshFromSpaces);
@@ -577,6 +597,13 @@ export default function DayView({
 
   const dayEvents = useMemo(() => getEventsForDay(events, day), [events, day]);
   const dayBirthdays = useMemo(() => getBirthdaysForDay(birthdays, day), [birthdays, day]);
+
+  // Essensplan (5.61): Essen dieses Tages + Mahlzeit-Blöcke für den Slot-Picker.
+  const dayMeals = useMemo(() => meals.filter((m) => m.date === day), [meals, day]);
+  const mealBlocks = useMemo(
+    () => timeBlocks.filter((b) => b.blockType === "meal"),
+    [timeBlocks],
+  );
 
   const todayIsoStr = toIsoDate(new Date());
   const isToday = day === todayIsoStr;
@@ -1018,6 +1045,16 @@ export default function DayView({
           onCreateEvent={onCreateEvent}
         />
 
+        {/* 5.61 — Essensplan: Essen dieses Tages („Mittwoch Spaghetti"). Anlegen
+            läuft inline in der Sektion; Rezepte kommen aus dem Kochbuch. */}
+        <MealsSection
+          day={day}
+          meals={dayMeals}
+          recipes={recipes}
+          mealBlocks={mealBlocks}
+          timeBlockById={timeBlockById}
+        />
+
         <FromSpacesSection
           items={fromSpacesTasks}
           myDeviceId={myDeviceId}
@@ -1367,6 +1404,255 @@ function AddEntryButton({
     >
       <Plus size={18} aria-hidden="true" /> {label}
     </button>
+  );
+}
+
+const MEAL_INPUT_CLASS =
+  "min-h-[44px] px-3 py-2 rounded-lg bg-surface border border-line text-fg placeholder:text-fg-muted text-sm focus:outline-none focus:ring-2 focus:ring-accent";
+
+/**
+ * Essensplan-Sektion (5.61) — Akkordeon-Bubble wie EventsSection: zeigt das Essen
+ * dieses Tages („Mittwoch Spaghetti") und legt inline neues an. Der Name kann
+ * frei getippt werden (kein Kochbuch-Vorlauf nötig); tippt/wählt man einen
+ * bestehenden Rezept-Namen, wird das Rezept verknüpft. Ein optionaler
+ * Mahlzeit-Slot (Zeitblock vom Typ „Essen", 5.58) legt das Essen in eine
+ * Mahlzeit.
+ */
+function MealsSection({
+  day,
+  meals,
+  recipes,
+  mealBlocks,
+  timeBlockById,
+}: {
+  day: string;
+  meals: MealPlanEntry[];
+  recipes: Recipe[];
+  mealBlocks: TimeBlock[];
+  timeBlockById: Map<string, TimeBlock>;
+}) {
+  const { t } = useTranslation();
+  const count = meals.length;
+
+  const [expanded, setExpanded] = useState<boolean>(
+    () => loadDayCollapseDefault() !== "collapsed",
+  );
+  const defaultRef = useRef<"open" | "collapsed">(loadDayCollapseDefault());
+  const userToggledRef = useRef(false);
+  useEffect(() => {
+    const sync = () => {
+      const next = loadDayCollapseDefault();
+      if (next === defaultRef.current) return;
+      defaultRef.current = next;
+      if (!userToggledRef.current) setExpanded(next !== "collapsed");
+    };
+    window.addEventListener(DAY_COLLAPSE_DEFAULT_EVENT, sync);
+    return () => window.removeEventListener(DAY_COLLAPSE_DEFAULT_EVENT, sync);
+  }, []);
+  const handleAccordionToggle = () => {
+    userToggledRef.current = true;
+    setExpanded((v) => !v);
+  };
+
+  // Anlege-Form-State (inline). `slotId` nur relevant, wenn Mahlzeit-Blöcke da sind.
+  const [name, setName] = useState("");
+  const [slotId, setSlotId] = useState("");
+
+  const handleAdd = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    // Freitext ODER Rezept-Verknüpfung: exakter (Groß/Klein-egal) Namenstreffer
+    // im Kochbuch verknüpft das Rezept und übernimmt dessen Schreibweise.
+    const matched = findRecipeByName(recipes, trimmed);
+    addMeal({
+      date: day,
+      title: matched ? matched.name : trimmed,
+      recipeId: matched?.id,
+      timeBlockId: slotId || undefined,
+    });
+    setName("");
+    setSlotId("");
+  };
+
+  return (
+    <div className="bg-surface border border-line rounded-2xl overflow-hidden">
+      <div className="flex items-stretch">
+        <button
+          type="button"
+          onClick={handleAccordionToggle}
+          aria-expanded={expanded}
+          aria-label={expanded ? t("day.bubbleCollapse") : t("day.bubbleExpand")}
+          className="flex-1 min-w-0 flex items-center gap-2 px-4 py-3 text-start hover:bg-surface-2 transition-colors"
+        >
+          <span className="shrink-0">
+            <Utensils size={18} className="text-icon-amber" aria-hidden="true" />
+          </span>
+          <span className="flex-1 min-w-0">
+            <span className="block text-sm font-semibold text-fg truncate">
+              {t("day.mealsTitle")}
+            </span>
+            <span className="block text-xs text-fg-muted">
+              {t("day.mealsCount", { count })}
+            </span>
+          </span>
+          <ChevronDown
+            size={18}
+            className={`text-fg-muted transition-transform shrink-0 ${expanded ? "rotate-180" : ""}`}
+            aria-hidden="true"
+          />
+        </button>
+      </div>
+
+      <AnimatePresence initial={false}>
+        {expanded && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.18 }}
+            className="overflow-hidden border-t border-line"
+          >
+            <div className="px-2 py-2 space-y-1">
+              {meals.map((m) => (
+                <MealRow
+                  key={m.id}
+                  meal={m}
+                  recipes={recipes}
+                  block={m.timeBlockId ? timeBlockById.get(m.timeBlockId) : undefined}
+                  onDelete={() => removeMeal(m.id)}
+                />
+              ))}
+              {count === 0 && (
+                <div className="text-sm text-fg-muted italic px-2 py-2">
+                  {t("day.mealsEmpty")}
+                </div>
+              )}
+
+              <form onSubmit={handleAdd} className="px-1 pt-1 space-y-2">
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    list="meal-recipe-suggestions"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder={t("day.mealPlaceholder")}
+                    aria-label={t("day.mealPlaceholder")}
+                    className={`flex-1 min-w-0 ${MEAL_INPUT_CLASS}`}
+                  />
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    size="icon"
+                    disabled={!name.trim()}
+                    aria-label={t("day.mealAdd")}
+                    className="shrink-0"
+                  >
+                    <Plus size={18} aria-hidden="true" />
+                  </Button>
+                </div>
+                {mealBlocks.length > 0 && (
+                  <select
+                    value={slotId}
+                    onChange={(e) => setSlotId(e.target.value)}
+                    aria-label={t("day.mealSlotLabel")}
+                    className={`w-full ${MEAL_INPUT_CLASS}`}
+                  >
+                    <option value="">{t("day.mealSlotNone")}</option>
+                    {mealBlocks.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                {recipes.length > 0 && (
+                  <datalist id="meal-recipe-suggestions">
+                    {recipes.map((r) => (
+                      <option key={r.id} value={r.name} />
+                    ))}
+                  </datalist>
+                )}
+              </form>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+/**
+ * Eine Essens-Zeile im Essensplan (5.61). Zeigt den Namen (lebendiger Rezept-Name,
+ * wenn `recipeId` auflösbar, sonst den `title`-Schnappschuss), optional die
+ * Mahlzeit-Slot-Pille, und löscht zweistufig (erster Tap markiert, zweiter löscht).
+ */
+function MealRow({
+  meal,
+  recipes,
+  block,
+  onDelete,
+}: {
+  meal: MealPlanEntry;
+  recipes: Recipe[];
+  block?: TimeBlock;
+  onDelete: () => void;
+}) {
+  const { t } = useTranslation();
+  const [confirming, setConfirming] = useState(false);
+  const timeoutRef = useRef<number | null>(null);
+  useEffect(
+    () => () => {
+      if (timeoutRef.current) window.clearTimeout(timeoutRef.current);
+    },
+    [],
+  );
+
+  const displayName = mealDisplayName(meal, recipes);
+
+  const handleDelete = () => {
+    if (confirming) {
+      if (timeoutRef.current) window.clearTimeout(timeoutRef.current);
+      timeoutRef.current = null;
+      setConfirming(false);
+      onDelete();
+    } else {
+      setConfirming(true);
+      if (timeoutRef.current) window.clearTimeout(timeoutRef.current);
+      timeoutRef.current = window.setTimeout(() => {
+        setConfirming(false);
+        timeoutRef.current = null;
+      }, 3000);
+    }
+  };
+
+  return (
+    <div className="flex items-center gap-3 px-4 py-3 bg-surface border border-line rounded-2xl">
+      <div className="p-2 bg-icon-amber-soft rounded-xl text-icon-amber shrink-0">
+        <Utensils size={16} aria-hidden="true" />
+      </div>
+      <div className="flex-1 min-w-0">
+        <div className="text-sm font-semibold text-fg truncate">{displayName}</div>
+        {block && (
+          <div className="text-xs text-fg-muted truncate flex items-center gap-1">
+            <Clock3 size={11} aria-hidden="true" />
+            {block.name}
+          </div>
+        )}
+      </div>
+      <button
+        type="button"
+        onClick={handleDelete}
+        aria-label={confirming ? t("calendar.confirmDelete") : t("common.delete")}
+        className={`shrink-0 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+          confirming
+            ? "bg-danger text-danger-fg animate-pulse"
+            : "text-fg-muted hover:text-danger"
+        }`}
+      >
+        <Trash2 size={16} aria-hidden="true" />
+      </button>
+    </div>
   );
 }
 

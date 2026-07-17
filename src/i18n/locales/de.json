@@ -2420,7 +2420,8 @@
       "lists": "Listen",
       "timeblocks": "Zeitblöcke",
       "birthdays": "Geburtstage",
-      "slotRequest": "Termin anfragen"
+      "slotRequest": "Termin anfragen",
+      "cookbook": "Kochbuch"
     },
     "proposal": {
       "suggest": "Vorschlagen",
@@ -5363,6 +5364,23 @@
       "bodyOld2": "Magst du „{{title}}“ mal angehen? Schon eine Weile her."
     }
   },
+  "cookbook": {
+    "title": "Kochbuch",
+    "add": "Rezept hinzufügen",
+    "addSubmit": "Rezept anlegen",
+    "hint": "Rezepte sind optional — du kannst am Tag auch direkt ein Essen eintragen.",
+    "empty": "Noch keine Rezepte.",
+    "nameLabel": "Rezeptname",
+    "namePlaceholder": "z. B. Spaghetti Bolognese",
+    "ingredientsLabel": "Zutaten",
+    "ingredientNamePlaceholder": "Zutat",
+    "ingredientStorePlaceholder": "Laden (optional)",
+    "ingredientAmountPlaceholder": "Menge",
+    "ingredientAdd": "Zutat",
+    "ingredientRemove": "Zutat entfernen",
+    "ingredientCount_one": "{{count}} Zutat",
+    "ingredientCount": "{{count}} Zutaten"
+  },
   "day": {
     "title": "Alltag",
     "openClassic": "Klassischer Kalender",
@@ -5373,6 +5391,14 @@
     "eventsEmpty": "Keine Termine an diesem Tag.",
     "eventsCount_one": "{{count}} Termin",
     "eventsCount": "{{count}} Termine",
+    "mealsTitle": "Essen",
+    "mealsCount_one": "{{count}} Essen",
+    "mealsCount": "{{count}} Essen",
+    "mealsEmpty": "Kein Essen geplant.",
+    "mealPlaceholder": "Was gibt's? (z. B. Spaghetti)",
+    "mealAdd": "Essen hinzufügen",
+    "mealSlotLabel": "Mahlzeit",
+    "mealSlotNone": "Keine Mahlzeit",
     "listsCount_one": "{{count}} Liste",
     "listsCount": "{{count}} Listen",
     "fromSpacesTitle": "Aus Häusern",

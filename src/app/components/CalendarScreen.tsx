@@ -70,6 +70,7 @@ import {
 import SlotRequestForm from "./SlotRequestForm";
 import SlotPickerModal from "./SlotPickerModal";
 import SlotRequestManagerSheet from "./SlotRequestManagerSheet";
+import CookbookManager from "./CookbookManager";
 import CalendarPrioritiesModal from "./CalendarPrioritiesModal";
 import type { SlotCandidate, TaskInviteMessage, TaskListInviteMessage } from "@/app/lib/p2p-manager";
 import type { TaskInvitedMember, TaskListInvitedMember, TaskStatus } from "@/app/types";
@@ -84,7 +85,7 @@ import {
   type ReceivedSlotRequest,
   type OutboxSlotRequest,
 } from "@/app/lib/slot-requests";
-import { Inbox, ListOrdered, CheckSquare, ListChecks, Plus, Palmtree } from "lucide-react";
+import { Inbox, ListOrdered, CheckSquare, ListChecks, Plus, Palmtree, CookingPot } from "lucide-react";
 import { EntityManagerSheet, EntityManagerRow } from "./EntityManagerSheet";
 import TaskEditorModal, { type TaskEditorPatch, type ContactPickerEntry } from "./TaskEditorModal";
 import TaskListEditorModal, { type TaskListEditorPatch } from "./TaskListEditorModal";
@@ -1286,6 +1287,8 @@ export default function CalendarScreen({
     source: "inbox" | "outbox";
   } | null>(null);
   const [showSlotRequestManager, setShowSlotRequestManager] = useState(false);
+  // Kochbuch-Manager (5.61) — geöffnet aus dem Plus-Dropdown.
+  const [showCookbook, setShowCookbook] = useState(false);
   const [showCalendarPriorities, setShowCalendarPriorities] = useState(false);
   const isChild = useMemo(() => isChildAccount(), []);
   const [proposalOutbox, setProposalOutbox] = useState<ProposalOutboxEntry[]>(loadProposalOutbox);
@@ -2614,6 +2617,7 @@ export default function CalendarScreen({
                   { id: "timeblocks", label: t('calendar.menu.timeblocks'), icon: Timer, separatorBefore: true, onClick: () => setShowBlockEditor(true) },
                   { id: "birthdays", label: t('calendar.menu.birthdays'), icon: Cake, onClick: () => setBirthdayManager({ defaultOpenId: null }) },
                   { id: "slotRequest", label: t('calendar.menu.slotRequest'), icon: UserPlus, separatorBefore: true, onClick: () => setShowSlotRequestManager(true) },
+                  { id: "cookbook", label: t('calendar.menu.cookbook'), icon: CookingPot, onClick: () => setShowCookbook(true) },
                 ],
               },
           {
@@ -3507,6 +3511,11 @@ export default function CalendarScreen({
           }}
           onClose={() => setShowSlotRequestManager(false)}
         />
+      )}
+
+      {/* 5.61 — Kochbuch-Manager (Rezepte verwalten) */}
+      {showCookbook && (
+        <CookbookManager onClose={() => setShowCookbook(false)} />
       )}
 
       {/* 1190 — Kind: Termin-Vorschlag-Form */}

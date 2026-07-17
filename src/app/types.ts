@@ -706,6 +706,70 @@ export interface TaskList {
   invitedBy?: string;
 }
 
+// ── Kochbuch & Essensplan (5.61) ────────────────────────────────────────────
+
+/**
+ * Eine Zutat innerhalb eines Rezepts. Vollständig im Rezept beschrieben — nichts
+ * wird zusammengerechnet: `amount`/`store` sind reiner Freitext, es gibt keine
+ * Mengen-Arithmetik. `store` (Laden) und `amount` (Menge) sind optional.
+ */
+export interface RecipeIngredient {
+  /** Stabile ID der Zeile — trägt die Editier-Reihenfolge, kein Fach-Sinn. */
+  id: string;
+  /** Zutat, z.B. „Spaghetti". */
+  name: string;
+  /** Laden (optional), z.B. „Rewe". Leer = „egal"-Fach in der späteren Einkaufsliste. */
+  store?: string;
+  /** Menge als Freitext (optional), z.B. „500 g". Keine Rechnerei. */
+  amount?: string;
+}
+
+/**
+ * Ein Rezept im eigenen Kochbuch: Name + Zutaten. Kein Kochbuch-Vorlauf nötig —
+ * ein Rezept ist optional; der Essensplan (siehe {@link MealPlanEntry}) kommt
+ * auch mit reinem Freitext aus. Privat, synct nur zwischen den eigenen Geräten
+ * (LWW via `updatedAt`, kein Server).
+ */
+export interface Recipe {
+  id: string;
+  /** Rezept-Name, z.B. „Spaghetti Bolognese". */
+  name: string;
+  ingredients: RecipeIngredient[];
+  /** ISO-Datetime der Erstellung. */
+  createdAt: string;
+  /** Last-Write-Wins-Anker für Multi-Device-Sync. ISO-Datetime des letzten Schreibens. */
+  updatedAt?: string;
+}
+
+/**
+ * Ein Eintrag im Essensplan: ein Essen an einem Tag („Mittwoch Spaghetti").
+ * `title` ist immer gesetzt (der Anzeige-Name); `recipeId` verweist optional ins
+ * Kochbuch (Basis für die spätere Einkaufslisten-Projektion). Ist `recipeId`
+ * gesetzt und auflösbar, zeigt die UI den LEBENDEN Rezept-Namen, sonst den
+ * `title`-Schnappschuss (überlebt ein gelöschtes Rezept). Ohne Rezept =
+ * reiner Freitext (kein Kochbuch-Vorlauf). Privat, synct nur zwischen den
+ * eigenen Geräten (LWW via `updatedAt`, kein Server).
+ */
+export interface MealPlanEntry {
+  id: string;
+  /** ISO date YYYY-MM-DD — der Tag, auf dem das Essen liegt. */
+  date: string;
+  /** Anzeige-Name (Freitext oder Rezept-Schnappschuss beim Anlegen). */
+  title: string;
+  /** Optionaler Verweis auf {@link Recipe.id} im Kochbuch. */
+  recipeId?: string;
+  /**
+   * Optionaler Mahlzeit-Slot: Verweis auf {@link TimeBlock.id} (5.58-Anbindung —
+   * „Essen in einen Mahlzeit-Slot legen"). Läuft ein gelöschter/fremder Block
+   * ins Leere, blendet die UI den Slot-Verweis aus (wie bei Aufgaben).
+   */
+  timeBlockId?: string;
+  /** ISO-Datetime der Erstellung. */
+  createdAt: string;
+  /** Last-Write-Wins-Anker für Multi-Device-Sync. ISO-Datetime des letzten Schreibens. */
+  updatedAt?: string;
+}
+
 // ── Room Tasks (Räume-Aufgaben-Layer, 1158a Foundation) ─────────────────────
 
 export type RoomTaskStatus = 'open' | 'in_progress' | 'done' | 'rejected';
