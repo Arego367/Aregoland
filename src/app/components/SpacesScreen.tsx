@@ -58,7 +58,7 @@ import { listSpaceNodes, claimSpaceNode, revokeSpaceNode, isNodeOnline, type Spa
 import { toDateStr, parseDate } from "@/app/lib/calendar-grid";
 import { PAY_TOP_UP_PRICE, formatDateDE as formatPayDateDE, daysUntilIso } from "@/app/lib/pay-status";
 import { loadSubscriptions, subscribeToSpaceCalendar, unsubscribeFromSpaceCalendar, broadcastSpaceCalendar, subscribeSubscriptionsChanged, isChildCalendarSubscribeRequiresApproval, requestChildCalendarSubscription } from "@/app/lib/calendar-subscriptions";
-import { SeenSet, SpaceVersionStore, MAX_HOP_COUNT, buildDigest, computeBackfill, randomBackfillDelay, type SpaceVersionMeta } from "@/app/lib/gossip";
+import { SeenSet, SpaceVersionStore, MAX_HOP_COUNT, buildDigest, computeBackfill, randomBackfillDelay, BackfillThrottle, type SpaceVersionMeta } from "@/app/lib/gossip";
 import QrCodeTile from "./QrCodeTile";
 import { stampAregoCode, parseAregoCode } from "@/app/lib/arego-code";
 import ProfileAvatar from "./ProfileAvatar";
@@ -3271,6 +3271,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const existingMsgs = loadSpaceChatMessages(channel.id);
     seenSet.hydrate(existingMsgs.map(m => m.id));
 
+    // 831: Bremse gegen wiederholte Digest-Anfragen. Lebt an DIESER WS-Verbindung
+    // (frisch je connectToChannel) — ein Reconnect setzt sie bewusst zurueck.
+    const backfillThrottle = new BackfillThrottle();
+
     const roomId = `space-chat:${channel.spaceId}:${channel.id}`;
     const ws = new WebSocket(signalingWsUrl());
 
@@ -3534,42 +3538,54 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         }
 
         // ── Digest von anderem Peer → Backfill senden ──
+        // 831: Bremse gegen Wiederhol-Last. Der randomBackfillDelay unten streut
+        // nur gegen Server-Sync-Stuerme, nicht gegen den Burst EINES Peers; und
+        // `requesterId` ist ungeprueft (der Relay reicht Digest-Frames roh an
+        // alle Raum-Peers durch). `backfillThrottle` deckelt beides: Sperrzeit je
+        // requesterId + globaler In-Flight-Deckel (Details in gossip.ts).
         if (data.type === "space-chat-digest" && data.requesterId && identity && data.requesterId !== identity.deviceId) {
+          const requesterId = String(data.requesterId);
+          if (!backfillThrottle.tryAcquire(requesterId, Date.now())) return;
           const delay = randomBackfillDelay();
           setTimeout(() => {
-            if (ws.readyState !== WebSocket.OPEN) return;
-            const myMsgs = loadSpaceChatMessages(channel.id);
-            const missing = computeBackfill(myMsgs, data.lastMessageTimestamp);
-            if (missing.length > 0) {
-              // 664: Der lokale Verlauf liegt als Klartext — vor dem Versand
-              // ueber den Relay jede Nachricht neu versiegeln (fail-closed:
-              // ohne Key des Autors wird sie ausgelassen, nie Klartext).
-              //
-              // EIN FRAME PRO NACHRICHT, nicht alle in einem. Frueher gingen
-              // alle 50 (`BACKFILL_MAX`) zusammen raus — das war nur deshalb
-              // harmlos, weil der Backfill die Medien-Bytes verlor und ein
-              // Frame ~50 KB blieb. Jetzt reisen sie wieder mit: gemessen
-              // ~5,3 MiB fuer ein 3-MB-Foto, also sprengen schon ~19 Fotos die
-              // 100-MiB-Frame-Decke des Relays (ws-`maxPayload`, Default). Der
-              // Relay wirft dann den GANZEN Frame weg und schliesst die
-              // Verbindung — auch die Textnachrichten darin kaemen nicht an,
-              // und der Absender verlaere seine Chat-Verbindung. Einzeln bleibt
-              // jeder Frame unter der Decke, aus demselben Grund wie im
-              // Live-Sendepfad: eine EINZELNE Nachricht ist durch die
-              // 50-MB-Warnschwelle beim Anhaengen gedeckelt (~89 MB versiegelt).
-              // Nebenbei haelt der Sender nie mehr als eine versiegelte
-              // Nachricht im Speicher statt aller 50. Der Empfaenger merkt
-              // nichts: er verarbeitet `messages` je Frame, das Feld bleibt eine
-              // Liste (auch fuer Alt-Clients).
-              void (async () => {
+            void (async () => {
+              try {
+                if (ws.readyState !== WebSocket.OPEN) return;
+                const myMsgs = loadSpaceChatMessages(channel.id);
+                const missing = computeBackfill(myMsgs, data.lastMessageTimestamp);
+                if (missing.length === 0) return;
+                // 664: Der lokale Verlauf liegt als Klartext — vor dem Versand
+                // ueber den Relay jede Nachricht neu versiegeln (fail-closed:
+                // ohne Key des Autors wird sie ausgelassen, nie Klartext).
+                //
+                // EIN FRAME PRO NACHRICHT, nicht alle in einem. Frueher gingen
+                // alle 50 (`BACKFILL_MAX`) zusammen raus — das war nur deshalb
+                // harmlos, weil der Backfill die Medien-Bytes verlor und ein
+                // Frame ~50 KB blieb. Jetzt reisen sie wieder mit: gemessen
+                // ~5,3 MiB fuer ein 3-MB-Foto, also sprengen schon ~19 Fotos die
+                // 100-MiB-Frame-Decke des Relays (ws-`maxPayload`, Default). Der
+                // Relay wirft dann den GANZEN Frame weg und schliesst die
+                // Verbindung — auch die Textnachrichten darin kaemen nicht an,
+                // und der Absender verlaere seine Chat-Verbindung. Einzeln bleibt
+                // jeder Frame unter der Decke, aus demselben Grund wie im
+                // Live-Sendepfad: eine EINZELNE Nachricht ist durch die
+                // 50-MB-Warnschwelle beim Anhaengen gedeckelt (~89 MB versiegelt).
+                // Nebenbei haelt der Sender nie mehr als eine versiegelte
+                // Nachricht im Speicher statt aller 50. Der Empfaenger merkt
+                // nichts: er verarbeitet `messages` je Frame, das Feld bleibt eine
+                // Liste (auch fuer Alt-Clients).
                 for (const m of missing) {
                   const w = await backfillWireFor(m);
                   if (!w) continue;
                   if (ws.readyState !== WebSocket.OPEN) return;
-                  ws.send(JSON.stringify({ type: "space-chat-backfill", channelId: channel.id, messages: [w], targetId: data.requesterId }));
+                  ws.send(JSON.stringify({ type: "space-chat-backfill", channelId: channel.id, messages: [w], targetId: requesterId }));
                 }
-              })();
-            }
+              } finally {
+                // Slot IMMER freigeben — auch bei fruehem return (WS zu, nichts
+                // fehlend) oder Fehler im Bau. Sonst leckt der In-Flight-Deckel.
+                backfillThrottle.release();
+              }
+            })();
           }, delay);
           return;
         }

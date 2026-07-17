@@ -131,6 +131,19 @@ SMOKE_TESTS=(
   # am Ciphertext vorbei ins Wire haengt — genau so ist `mediaId` reingeraten.
   # Deshalb muss sie auch laufen und nicht nur dastehen.
   tests/space-chat-e2e-strict.smoke.mjs
+  # HAUS-CHAT — Digest-Bremse (BackfillThrottle, gossip.ts, 831): ein
+  # `space-chat-digest` stoesst einen vollen Backfill-Bau an (bis 50 IndexedDB-
+  # Lesevorgaenge + AES-GCM je Medien-Nachricht, seit die Bytes wieder mitreisen).
+  # Ohne Bremse konnte ein Peer das im Burst wiederholen und den Tab festrechnen;
+  # `requesterId` ist dabei ein ungeprueftes Payload-Feld (der Relay reicht roh
+  # durch), also je Frame faelschbar. Der Test spielt die ECHTE Klasse mit
+  # virtueller Uhr durch: Sperrzeit je Peer, globaler In-Flight-Deckel, und der
+  # Map-Deckel gegen gefaelschte IDs. Gegenprobe vor dem Eintragen (jede Grenze
+  # einzeln entschaerft, jedes Mal rot): Cooldown-Check aus → „Wiederholung kurz
+  # danach verworfen" + „juengster Peer noch gesperrt" rot; In-Flight-Deckel aus
+  # → die drei „deckel"-Checks rot; Map-Verdraengung aus → „Map bleibt gedeckelt"
+  # + „aeltester Peer verdraengt" rot. Ohne Browser → Millisekunden, deterministisch.
+  tests/backfill-throttle.smoke.mjs
   # GERAETE-ABGLEICH — eigene Cloud, Haus-Wolke, Sync-Logik (LWW/Tombstone)
   tests/cloud-backup-engine.smoke.mjs
   tests/cloud-backup-transfer.smoke.mjs

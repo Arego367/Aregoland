@@ -250,3 +250,64 @@ export function computeBackfill<T extends { id: string; timestamp: string }>(
 export function randomBackfillDelay(): number {
   return BACKFILL_DELAY_MIN + Math.random() * (BACKFILL_DELAY_MAX - BACKFILL_DELAY_MIN);
 }
+
+// ── Backfill-Bremse ──
+//
+// Ein `space-chat-digest` eines Peers stoesst einen vollen Backfill-Bau an: bis
+// zu BACKFILL_MAX lokale Nachrichten neu versiegeln — je Medien-Nachricht ein
+// IndexedDB-Lesevorgang plus AES-GCM ueber die vollen Bytes. `randomBackfillDelay`
+// streut nur gegen Sync-Stuerme ueber den Server, es bremst NICHT wiederholte
+// Anfragen desselben Peers. Zwei Grenzen fangen die Wiederhol-Last:
+//
+//  (1) Sperrzeit je Anfragendem — derselbe requesterId loest hoechstens einen
+//      Bau je BACKFILL_COOLDOWN_MS aus (deckt den Burst eines einzelnen Peers).
+//  (2) Globaler In-Flight-Deckel — `requesterId` ist ein reines Payload-Feld:
+//      der Relay reicht Digest-Frames roh an alle Raum-Peers durch und prueft
+//      den Absender nicht, ein Angreifer kann es also je Frame faelschen und (1)
+//      pro-Key umgehen. Der Deckel begrenzt die Zahl gleichzeitig laufender
+//      Bau-Vorgaenge hart, unabhaengig vom Key.
+//
+// Die Sperrzeit-Map ist auf BACKFILL_PEER_LIMIT gedeckelt (Verdraengung in
+// Einfuege-Reihenfolge), damit gefaelschte IDs sie nicht unbegrenzt fuellen.
+export const BACKFILL_COOLDOWN_MS = 5000;
+export const BACKFILL_MAX_IN_FLIGHT = 8;
+export const BACKFILL_PEER_LIMIT = 512;
+
+export class BackfillThrottle {
+  private lastServed = new Map<string, number>();
+  private inFlight = 0;
+
+  /**
+   * Reserviert einen Bau-Slot fuer `requesterId`, falls die Sperrzeit abgelaufen
+   * und der globale Deckel frei ist. Bei `true` ist ein In-Flight-Slot belegt und
+   * die Sperrzeit gesetzt — der Aufrufer MUSS nach dem Bau (Erfolg wie Abbruch)
+   * `release()` rufen. Bei `false` wird der Digest verworfen (kein Bau).
+   */
+  tryAcquire(requesterId: string, now: number): boolean {
+    const servedAt = this.lastServed.get(requesterId);
+    if (servedAt !== undefined && now - servedAt < BACKFILL_COOLDOWN_MS) return false;
+    if (this.inFlight >= BACKFILL_MAX_IN_FLIGHT) return false;
+    if (!this.lastServed.has(requesterId) && this.lastServed.size >= BACKFILL_PEER_LIMIT) {
+      const oldest = this.lastServed.keys().next().value; // Map haelt Einfuege-Reihenfolge
+      if (oldest !== undefined) this.lastServed.delete(oldest);
+    }
+    this.lastServed.set(requesterId, now);
+    this.inFlight++;
+    return true;
+  }
+
+  /** Gibt den mit `tryAcquire()` belegten Slot wieder frei. */
+  release(): void {
+    if (this.inFlight > 0) this.inFlight--;
+  }
+
+  /** Aktuell laufende Bau-Vorgaenge (Diagnose/Test). */
+  get pending(): number {
+    return this.inFlight;
+  }
+
+  /** Zahl der aktuell mit einer Sperrzeit gemerkten Peers (Diagnose/Test). */
+  get trackedPeers(): number {
+    return this.lastServed.size;
+  }
+}
