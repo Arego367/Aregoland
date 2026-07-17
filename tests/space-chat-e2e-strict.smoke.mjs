@@ -35,6 +35,14 @@
 //      Signatur und der Empfänger verwirft sie. Mit echter ECDSA-Signatur und
 //      echtem Speicher-Weg — die Checks 6/8 oben versiegeln eine Nachricht, die
 //      ihre Bytes noch inline trägt, und treffen den Fehler darum nicht.
+//  15) 829: admitToPendingDecrypt — die Zugangs-Prüfung VOR dem Parken. Nur ein
+//      schreibberechtigtes Mitglied darf in den Puffer; ein Nicht-Mitglied,
+//      Nur-Lese-Gast oder gefälschter Absender (Public-Key hasht nicht zur
+//      authorId) fällt raus, bevor irgendetwas gepuffert wird.
+//  16) 829: Byte-Budget über ALLE Kanäle. Läuft es über, fliegen die ältesten
+//      Puffer-Einträge (kanalübergreifend) — der echte Verlauf bleibt unberührt.
+//  17) 829: Verfall — ein Eintrag, dessen Key nach Tagen nicht kam, fliegt im
+//      Aufräum-Lauf (purgeExpiredPendingDecrypt) raus.
 //
 // Läuft als:  npx tsx tests/space-chat-e2e-strict.smoke.mjs
 
@@ -109,6 +117,8 @@ const {
   signSpaceChatMessage,
   verifySpaceChatMessage,
   buildBackfillWire,
+  admitToPendingDecrypt,
+  purgeExpiredPendingDecrypt,
 } = await import('../src/app/lib/space-chats.ts');
 const { generateSenderKeyBase64, deriveDeviceIdFromJwk } = await import('../src/app/auth/crypto.ts');
 const { inlineMediaForWire, deleteChatMedia } = await import('../src/app/lib/chat-media.ts');
@@ -416,6 +426,106 @@ const textOnly = { id: 'm-text', channelId: MEDIA_CHANNEL, authorId: MEDIA_AUTHO
 ok(await inlineMediaForWire(textOnly) === textOnly, 'eine Text-Nachricht reicht inlineMediaForWire unverändert durch');
 const textWire = await buildBackfillWire({ msg: textOnly, channelId: MEDIA_CHANNEL, ownDeviceId: 'device-jemand-anderes' });
 ok((await decryptSpaceChatMessage(textWire)).msg.text === 'nur Text', '… und wird vom Backfill ganz normal nachgeliefert');
+
+// ── 15) 829: Zugangs-Prüfung vor dem Parken ─────────────────────────────────
+// Der Warte-Puffer parkt eine missing_key-Nachricht, BEVOR Signatur und
+// Schreibrecht geprüft sind — ein erfundener Absender reicht heute, den ~5-MB-
+// Speicher zu fluten. admitToPendingDecrypt zieht die Prüfung vor: nur Wire-
+// Klartext (authorId, Public-Key) + lokale Rollen, kein Ciphertext. signedPhoto
+// stammt aus Check 14 (echtes ECDSA-Paar, authorId = Hash des Public-Keys).
+const WRITE_CHAN = { writeRoles: ['member', 'admin'] };
+ok(await admitToPendingDecrypt(signedPhoto, ['admin'], WRITE_CHAN) === 'admit',
+  'ein schreibberechtigtes Mitglied darf in den Puffer');
+ok(await admitToPendingDecrypt(signedPhoto, [], WRITE_CHAN) === 'not-writer',
+  'ein Nicht-Mitglied (keine Rolle) kommt NICHT in den Puffer — der billige Flut-Weg ist zu');
+ok(await admitToPendingDecrypt(signedPhoto, ['guest'], WRITE_CHAN) === 'not-writer',
+  'ein Nur-Lese-Gast (Rolle nicht in writeRoles) kommt NICHT in den Puffer');
+ok(await admitToPendingDecrypt(signedPhoto, ['admin'], { writeRoles: [] }) === 'not-writer',
+  'ohne writeRoles darf niemand in den Puffer');
+// Unsigned (Bestand/WebAuthn): kein Key zu prüfen, Schreibrecht allein genügt.
+ok(await admitToPendingDecrypt({ ...photo, sig: undefined, senderPublicKeyJwk: undefined }, ['admin'], WRITE_CHAN) === 'admit',
+  'eine unsignierte Nachricht eines Schreibberechtigten darf in den Puffer (Backward-Compat)');
+// Key-Bindung: signiert, aber authorId passt nicht zum mitgeschickten Public-Key.
+ok(await admitToPendingDecrypt({ ...signedPhoto, authorId: 'device-jemand-anderes' }, ['admin'], WRITE_CHAN) === 'key-mismatch',
+  'ein gefälschter Absender (Public-Key hasht nicht zur authorId) fliegt raus — self-authenticating');
+
+// ── 16) 829: Byte-Budget über ALLE Kanäle ───────────────────────────────────
+// Die alte Grenze war 200 STÜCK pro Kanal — sie multiplizierte sich mit der
+// Kanal-Zahl (~30 geparkte Nachrichten füllten den Speicher). Jetzt deckelt ein
+// Byte-Budget über alle Kanäle zusammen; läuft es über, fliegen die ÄLTESTEN,
+// und der echte Verlauf hat immer Vorrang.
+const PENDING_KEY = 'aregoland_space_chat_pending_decrypt';
+const now = Date.now();
+localStorage.setItem(PENDING_KEY, JSON.stringify({}));
+// Ein echter Verlauf, der beim Kürzen des Puffers NIE fallen darf.
+localStorage.setItem('aregoland_space_chats', JSON.stringify({ hist: [{ id: 'h1', text: 'muss bleiben' }] }));
+const big = 'y'.repeat(200 * 1024); // 4 × 200 KB = 800 KB sprengen das 512-KB-Budget
+const mk = (id, ch, at) => ({ id, channelId: ch, authorId: 'dev', authorName: 'X', text: big, timestamp: '2026-07-17T12:00:00.000Z', _pendingAt: at });
+// Direkt bestückt mit klar gestaffeltem _pendingAt — so ist „ältester zuerst"
+// deterministisch (im Loop wäre Date.now() ms-gleich).
+localStorage.setItem(PENDING_KEY, JSON.stringify({
+  chA: [mk('old1', 'chA', now - 5000), mk('old2', 'chA', now - 4000)],
+  chB: [mk('mid1', 'chB', now - 3000), mk('young1', 'chB', now - 2000)],
+}));
+// Eine neue (kleine) Nachricht triggert die Budget-Durchsetzung.
+addPendingDecrypt('chB', { id: 'newest', channelId: 'chB', authorId: 'dev', authorName: 'X', text: 'klein', timestamp: '2026-07-17T12:01:00.000Z' });
+const afterBudget = JSON.parse(localStorage.getItem(PENDING_KEY));
+const remainingIds = Object.values(afterBudget).flat().map(m => m.id);
+ok(!remainingIds.includes('old1') && !remainingIds.includes('old2'),
+  'Budget voll → die ältesten Puffer-Einträge (kanalübergreifend) fliegen zuerst');
+ok(remainingIds.includes('young1') && remainingIds.includes('newest'),
+  '… die jüngsten (inkl. der gerade eingefügten) bleiben');
+ok(JSON.stringify(afterBudget).length <= 512 * 1024,
+  '… die Puffer-Summe liegt unter dem Budget (= PENDING_DECRYPT_MAX_BYTES)');
+ok(JSON.parse(localStorage.getItem('aregoland_space_chats')).hist[0].id === 'h1',
+  '… der echte Verlauf bleibt beim Kürzen unangetastet (Vorrang vor dem Puffer)');
+
+// Eine EINZELNE Nachricht über dem Budget (großer Ciphertext, kommt durch die
+// Eingangstür weil storedChars den versiegelten Block nicht zählt) darf die
+// bereits wartenden NICHT verdrängen — sonst räumte ein einziger großer
+// Ciphertext den ganzen Puffer leer. Sie wird gar nicht erst gehalten.
+localStorage.setItem(PENDING_KEY, JSON.stringify({}));
+addPendingDecrypt('chC', { id: 'keep1', channelId: 'chC', authorId: 'dev', authorName: 'X', text: 'x'.repeat(50 * 1024), timestamp: '2026-07-17T12:00:00.000Z' });
+addPendingDecrypt('chC', { id: 'keep2', channelId: 'chC', authorId: 'dev', authorName: 'X', text: 'x'.repeat(50 * 1024), timestamp: '2026-07-17T12:00:01.000Z' });
+const heldHuge = addPendingDecrypt('chC', { id: 'huge', channelId: 'chC', authorId: 'dev', authorName: 'X', text: 'x'.repeat(700 * 1024), timestamp: '2026-07-17T12:00:02.000Z' });
+const afterHuge = loadPendingDecrypt('chC').map(m => m.id);
+ok(heldHuge === false, 'eine einzelne Nachricht über dem Budget wird gar nicht erst gehalten (Rückgabe false)');
+ok(!afterHuge.includes('huge'), '… sie steht nicht im Puffer');
+ok(afterHuge.includes('keep1') && afterHuge.includes('keep2'), '… und die bereits wartenden Einträge bleiben unangetastet (kein Leerräumen durch einen großen Ciphertext)');
+localStorage.setItem(PENDING_KEY, JSON.stringify({}));
+
+// ── 17) 829: Verfall im Aufräum-Lauf ────────────────────────────────────────
+// Kommt der Key nach Tagen nicht, kommt er nicht mehr — der Eintrag ist Müll.
+const nowV = Date.now();
+localStorage.setItem(PENDING_KEY, JSON.stringify({
+  chX: [
+    { id: 'stale', channelId: 'chX', authorId: 'dev', text: '', timestamp: '2026-07-10T00:00:00.000Z', _pendingAt: nowV - 4 * 24 * 60 * 60 * 1000 },
+    { id: 'fresh', channelId: 'chX', authorId: 'dev', text: '', timestamp: '2026-07-17T00:00:00.000Z', _pendingAt: nowV - 60 * 1000 },
+  ],
+}));
+purgeExpiredPendingDecrypt();
+const afterPurge = loadPendingDecrypt('chX').map(m => m.id);
+ok(!afterPurge.includes('stale'), 'ein abgelaufener Eintrag (>3 Tage ohne Key) fliegt im Aufräum-Lauf');
+ok(afterPurge.includes('fresh'), '… ein frischer Eintrag bleibt');
+
+// ── 18) 829: Bestands-Eintrag ohne _pendingAt wird adoptiert, reist nie ──────
+// Vor 829 trug der Puffer kein _pendingAt. Ein solcher Alt-Eintrag darf beim
+// Aufräum-Lauf NICHT sofort als abgelaufen fallen, sondern bekommt eine frische
+// Frist (ab jetzt läuft sie), damit er künftig überhaupt verfallen kann.
+localStorage.setItem(PENDING_KEY, JSON.stringify({
+  chY: [{ id: 'legacy', channelId: 'chY', authorId: 'dev', text: '', timestamp: '2026-07-17T00:00:00.000Z' }],
+}));
+purgeExpiredPendingDecrypt();
+const legacyAfter = JSON.parse(localStorage.getItem(PENDING_KEY)).chY;
+ok(legacyAfter?.length === 1 && legacyAfter[0].id === 'legacy', 'ein Bestands-Eintrag ohne _pendingAt bleibt im Aufräum-Lauf (nicht sofort verworfen)');
+ok(typeof legacyAfter[0]._pendingAt === 'number', '… und wird dabei adoptiert (bekommt eine Frist ab jetzt)');
+// _pendingAt ist rein lokal — es steht nicht in WIRE_FIELDS und wird von der
+// Eingangstür gestrippt, reist also nie über den Relay (Manipulations-Schutz:
+// der Verfall hängt nicht an einem von außen setzbaren Feld).
+const strippedWire = acceptIncomingWire(legacyAfter[0]);
+ok(strippedWire !== null && strippedWire._pendingAt === undefined, '_pendingAt wird von acceptIncomingWire gestrippt — reist nie über den Relay');
+ok(!JSON.stringify(strippedWire).includes('_pendingAt'), '… und steht nirgends in der Wire-Form');
+localStorage.setItem(PENDING_KEY, JSON.stringify({}));
 
 if (failed > 0) { console.error(`\n${failed} Check(s) FEHLGESCHLAGEN`); process.exit(1); }
 console.log('\nAlle Checks bestanden.');

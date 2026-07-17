@@ -18,6 +18,7 @@
 import { registerBackupBinarySource } from '@/app/lib/cloud-backup-engine';
 import { diaryBinarySource } from '@/app/lib/diary-media';
 import { chatMediaBinarySource, migrateInlineChatMedia, sweepOrphanedChatMedia } from '@/app/lib/chat-media';
+import { purgeExpiredPendingDecrypt } from '@/app/lib/space-chats';
 
 let started = false;
 
@@ -45,4 +46,8 @@ export function initCloudBackupSources(): void {
   void migrateInlineChatMedia()
     .then(() => sweepOrphanedChatMedia())
     .catch(() => { /* nicht aufräumen ist immer die sichere Seite */ });
+  // 829: Im selben Aufräum-Moment auch die abgelaufenen Einträge des Haus-Chat-
+  // Warte-Puffers wegräumen (Key kam nach Tagen nicht → Müll). Getrennt vom
+  // Medien-Lauf, weil rein synchron und ohne Bezug zum Medien-Speicher.
+  try { purgeExpiredPendingDecrypt(); } catch { /* Puffer nicht säubern ist die sichere Seite */ }
 }

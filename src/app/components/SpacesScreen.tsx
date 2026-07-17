@@ -94,6 +94,7 @@ import {
   loadPendingDecrypt,
   addPendingDecrypt,
   removePendingDecrypt,
+  admitToPendingDecrypt,
 } from "@/app/lib/space-chats";
 import { hasMedia } from "@/app/lib/chat-media";
 import { useMediaUrl } from "@/app/hooks/use-chat-media";
@@ -3289,6 +3290,41 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         return;
       }
       if (!opts?.retry && seenSet.has(msg.id)) return;
+      // 829: Zugangs-Pruefung VOR dem Entschluesseln UND vor dem Warte-Puffer.
+      // Sie braucht nur authorId + lokale Mitglieder-Liste + writeRoles des
+      // Kanals — nichts aus dem Ciphertext. Wer kein schreibberechtigtes
+      // Mitglied ist, parkt gar nicht erst: der Warte-Puffer (missing_key, unten)
+      // liegt HINTER diesem Gate, ein erfundener Absender oder Nur-Lese-Gast
+      // faellt raus, bevor irgendetwas in den Speicher geht. Die Key-Bindung
+      // (Public-Key hasht zur authorId) ist ebenfalls vorziehbar und wird
+      // mitgenommen; die VOLLE Signatur nicht (ihr contentHash deckt den noch
+      // verschluesselten Klartext) — dafuer sorgt das Byte-Budget des Puffers.
+      // authorId ist ueber das Entschluesseln invariant (kein Feld von
+      // `EncryptedPayload`), die Pruefung auf `msg` gilt also auch fuer `workMsg`.
+      {
+        const admitMember = selectedSpace?.members.find(m => m.deviceId === msg.authorId);
+        const admitRoles = admitMember ? memberRoleList(admitMember) : [];
+        const admission = await admitToPendingDecrypt(msg, admitRoles, channel);
+        if (admission !== "admit") {
+          console.warn("[space-chat] rejecting message before buffering — no channel write access or key mismatch", {
+            msgId: msg.id, channelId: msg.channelId, authorId: msg.authorId, admission,
+          });
+          // `key-mismatch` ist kryptografisch DAUERHAFT ungueltig (der Public-Key
+          // hasht nicht zur authorId) — als gesehen markieren, das spart die
+          // wiederholte Pruefung bei Gossip-Re-Floods. `not-writer` kann dagegen
+          // VORUEBERGEHEND sein: die Mitglieder-Liste dieser ws-Closure ist evtl.
+          // stale (sie stammt vom Kanal-Oeffnen; `connectToChannel` reconnectet
+          // nicht bei Mitglieder-Aenderung), ein gerade beigetretenes Schreib-
+          // Mitglied fehlt dann noch. Diese id NICHT als gesehen markieren, damit
+          // ein Re-Flood/Backfill nach dem naechsten Member-Sync (frische Closure
+          // beim Kanal-Reopen) sie erneut anliefern und dann akzeptieren kann.
+          // Geparkt wird sie so oder so nicht — das Deckblatt-Ziel (kein Fluten
+          // durch Nicht-Berechtigte) bleibt erfuellt; ein erfundener Absender
+          // kostet nur einen billigen Re-Check (kein Krypto, kein Speicher).
+          if (admission === "key-mismatch") seenSet.add(msg.id);
+          return;
+        }
+      }
       // 1175c: Falls die Nachricht E2E-verschluesselt ist, zuerst mit dem
       // empfangenen Sender-Key des Absenders entschluesseln. Sub a (ECDSA)
       // verifiziert hinterher gegen den Klartext-`contentHash`.
@@ -3367,27 +3403,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         seenSet.add(workMsg.id); // verhindert wiederholtes Verifizieren bei Gossip-Re-Floods
         return;
       }
-      // 182c: Schreibrecht beim Empfang erzwingen. Die Signatur belegt nur WER
-      // geschrieben hat — nicht ob diese Rolle im `writeRoles` des Kanals steht.
-      // Ein Nur-Lese-Mitglied/Gast mit verändertem Client könnte sonst eine
-      // gültig signierte Nachricht schicken, die alle Peers annehmen. Wir prüfen
-      // die Absender-Rolle (lokal vorliegende Mitglieder-Liste) gegen writeRoles
-      // und verwerfen die Nachricht, wenn sie kein Schreibrecht hat.
-      // 187j: ganze Rollen-Liste des Absenders (multi-role) — sonst würde eine
-      // legitime Nachricht verworfen, deren Schreibrecht aus einer nicht-primären
-      // Rolle stammt.
-      const authorMember = selectedSpace?.members.find(m => m.deviceId === workMsg.authorId);
-      const authorRoles = authorMember ? memberRoleList(authorMember) : [];
-      if (!canWriteChannel(authorRoles, channel)) {
-        console.warn("[space-chat] dropping message — sender role has no write permission", {
-          msgId: workMsg.id,
-          channelId: workMsg.channelId,
-          authorId: workMsg.authorId,
-          authorRoles,
-        });
-        seenSet.add(workMsg.id); // verhindert wiederholtes Prüfen bei Gossip-Re-Floods
-        return;
-      }
+      // 182c/187j: Schreibrecht beim Empfang erzwingen — die Signatur belegt nur
+      // WER geschrieben hat, nicht ob diese Rolle im `writeRoles` des Kanals
+      // steht. 829: diese Prüfung ist jetzt VORGEZOGEN (oben, vor dem Puffer) —
+      // `admitToPendingDecrypt` prüft dasselbe Schreibrecht (authorId ist über
+      // das Entschlüsseln invariant), damit ein Nicht-Schreibberechtigter nicht
+      // einmal parken kann. Hier ist darum nichts mehr zu tun.
       seenSet.add(workMsg.id);
       // 664: falls dieselbe Nachricht (frueher missing_key) noch im Warte-
       // Puffer liegt, jetzt aber ueber den Normalpfad ankam (z.B. Backfill

@@ -729,21 +729,64 @@ export async function buildBackfillWire(args: {
   }
 }
 
-// ── 664: Warte-Puffer fuer noch nicht entschluesselbare Nachrichten ─────────
+// ── 664 + 829: Warte-Puffer fuer noch nicht entschluesselbare Nachrichten ────
 //
 // Eine verschluesselte Nachricht, deren Sender-Key noch fehlt (`missing_key`),
 // wurde frueher endgueltig verworfen. Jetzt wartet die Wire-Form lokal, bis der
 // Key-Share des Absenders eintrifft (subscribeSenderKeysChanged) — dann wird
-// sie normal verarbeitet. Pro Channel gedeckelt, aelteste fliegen zuerst raus.
+// sie normal verarbeitet.
+//
+// 829: Zwei Grenzen halten den Puffer klein, damit er den echten Verlauf nie
+// gefaehrdet (der hat IMMER Vorrang):
+//   * WER hinein darf, entscheidet `admitToPendingDecrypt` VOR dem Parken
+//     (SpacesScreen): nur ein schreibberechtigtes Mitglied des Kanals, dessen
+//     mitgeschickter Public-Key zur authorId hasht. Ein erfundener Absender oder
+//     Nur-Lese-Gast kommt gar nicht erst herein — der billige Weg, den Puffer zu
+//     fluten, ist damit zu.
+//   * WIE VIEL er haelt, deckelt ein BYTE-Budget ueber ALLE Kanaele zusammen
+//     (nicht mehr 200 Stueck PRO Kanal — das multiplizierte sich mit der
+//     Kanal-Zahl und war das Loch). Ist es voll, fliegen die AELTESTEN zuerst;
+//     nie wird der Verlauf angetastet, um den Puffer zu halten. Ein Eintrag,
+//     dessen Key nach Tagen nicht kam, verfaellt (ohne Key nie darstellbar).
 
 const PENDING_DECRYPT_KEY = "aregoland_space_chat_pending_decrypt";
-const PENDING_DECRYPT_MAX_PER_CHANNEL = 200;
 
-function readPendingDecrypt(): Record<string, SpaceChatMessage[]> {
+/**
+ * 829: Byte-Budget des Warte-Puffers ueber ALLE Kanaele zusammen. Grosszuegig
+ * fuer Text-Bursts (der enc-Ciphertext einer Textnachricht ist ~1–2 KB, also
+ * Hunderte pufferbar), aber nur ~10 % des ~5-MB-localStorage — der Verlauf
+ * behaelt >=90 %. Grosse Medien-Ciphertexte (MB-Bereich) verdraengen sich
+ * gegenseitig schnell oder passen gar nicht: der Puffer ueberbrueckt die
+ * Sekunden bis Minuten bis zum Key, er ist kein Medien-Archiv (dafuer ist der
+ * Backfill da). Anders als beim Verlauf zaehlt hier der Ciphertext MIT — genau
+ * seine rohen Bytes waren das Leck (auf dem Puffer-Weg lagert nichts aus).
+ */
+const PENDING_DECRYPT_MAX_BYTES = 512 * 1024;
+
+/**
+ * 829: Verfallsfrist. Der Sender-Key kommt normal in Sekunden bis Minuten; drei
+ * Tage decken selbst ein lange offline gebliebenes Absender-Geraet ab. Danach
+ * kommt der Key erfahrungsgemaess nicht mehr — der Eintrag ist Muell und fliegt
+ * beim naechsten Schreiben ODER im Aufraeum-Lauf (`purgeExpiredPendingDecrypt`)
+ * raus. Gemessen am LOKAL gesetzten `_pendingAt`, NICHT an `msg.timestamp`:
+ * letzterer ist bei unsignierten Nachrichten frei setzbar (ein Zukunfts-Datum
+ * waere nie faellig und wuerde beim „aeltesten raus" auch nie verdraengt).
+ */
+const PENDING_DECRYPT_MAX_AGE_MS = 3 * 24 * 60 * 60 * 1000;
+
+/**
+ * Intern: die gepufferte Nachricht traegt zusaetzlich, WANN sie lokal gepuffert
+ * wurde. Reist nie — steht nicht in `WIRE_FIELDS`, `acceptIncomingWire` strippt
+ * es beim Retry ab. Optional, weil Bestands-Eintraege (vor 829) es noch nicht
+ * tragen; die adoptiert `prunePendingExpired` beim naechsten Schreiben.
+ */
+type BufferedMessage = SpaceChatMessage & { _pendingAt?: number };
+
+function readPendingDecrypt(): Record<string, BufferedMessage[]> {
   try {
     return JSON.parse(localStorage.getItem(PENDING_DECRYPT_KEY) ?? "{}") as Record<
       string,
-      SpaceChatMessage[]
+      BufferedMessage[]
     >;
   } catch (err) {
     console.warn("[space-chat] reading pending-decrypt buffer failed — treating as empty", err);
@@ -752,7 +795,7 @@ function readPendingDecrypt(): Record<string, SpaceChatMessage[]> {
 }
 
 /** `false` heißt: nicht geschrieben (voller Speicher / Quota) — nicht mehr still. */
-function writePendingDecrypt(all: Record<string, SpaceChatMessage[]>): boolean {
+function writePendingDecrypt(all: Record<string, BufferedMessage[]>): boolean {
   try {
     localStorage.setItem(PENDING_DECRYPT_KEY, JSON.stringify(all));
     return true;
@@ -767,24 +810,148 @@ export function loadPendingDecrypt(channelId: string): SpaceChatMessage[] {
 }
 
 /**
- * `false` heißt: der Puffer hält die Nachricht NICHT (voller Speicher).
- * Gemeldet wird das hier, mit demselben Toast wie beim Verlaufs-Speichern —
- * gleiche Ursache (Quota), und in der lib deckt die Meldung jeden Aufrufer.
- * Der Empfangspfad lässt die Nachricht bei `false` aus dem SeenSet, damit ein
- * Gossip-Re-Flood oder Backfill sie erneut anliefern darf; nach App-Neustart
- * holt der Backfill sie ohnehin (das SeenSet hydriert nur aus dem
- * gespeicherten Verlauf).
+ * 829: Zugangs-Pruefung VOR dem Parken — die eigentliche Sperre gegen das
+ * Voll-Laufen. Sie braucht nur Wire-Klartext (authorId, Public-Key) plus die
+ * lokale Mitglieder-Sicht; NICHTS aus dem Ciphertext, ist also vor dem
+ * Entschluesseln zu haben.
+ *
+ *  1. **Schreibrecht** — der Absender muss ein Mitglied sein, dessen Rolle im
+ *     `writeRoles` des Kanals steht (Spiegel von `canWriteChannel`,
+ *     spaces-domain; hier ohne dessen UI-lastiges Modul, wie `room-membership`
+ *     `memberRoleList` spiegelt). Ein Nur-Lese-Gast oder erfundener Absender
+ *     faellt hier.
+ *  2. **Key-Bindung** — ist die Nachricht signiert, muss der mitgeschickte
+ *     Public-Key via SHA-256 die authorId ergeben (Stufe 1 von
+ *     `verifySpaceChatMessage`, self-authenticating). Unsignierte Bestands-/
+ *     WebAuthn-Nachrichten tragen keinen Key und passieren diese Stufe.
+ *
+ * Die VOLLE Signatur (ECDSA ueber den contentHash) ist NICHT vorziehbar — ihr
+ * Hash deckt den noch verschluesselten Klartext. Das ist in Ordnung: dagegen
+ * steht das Byte-Budget, nicht dieses Gate.
+ */
+export type PendingDecryptAdmission = "admit" | "not-writer" | "key-mismatch";
+
+export async function admitToPendingDecrypt(
+  msg: Pick<SpaceChatMessage, "authorId" | "sig" | "senderPublicKeyJwk">,
+  authorRoles: readonly string[],
+  channel: { writeRoles?: readonly string[] },
+): Promise<PendingDecryptAdmission> {
+  const writeRoles = channel.writeRoles ?? [];
+  const mayWrite =
+    authorRoles.length > 0 &&
+    writeRoles.length > 0 &&
+    authorRoles.some(r => writeRoles.includes(r));
+  if (!mayWrite) return "not-writer";
+  if (msg.sig && msg.senderPublicKeyJwk) {
+    try {
+      const derived = await deriveDeviceIdFromJwk(msg.senderPublicKeyJwk);
+      if (derived !== msg.authorId) return "key-mismatch";
+    } catch {
+      return "key-mismatch";
+    }
+  }
+  return "admit";
+}
+
+/** Serialisierte Groesse eines Eintrags — Proxy fuers Byte-Budget. */
+function pendingEntryBytes(m: BufferedMessage): number {
+  return JSON.stringify(m).length;
+}
+
+/**
+ * 829: Abgelaufene Eintraege entfernen und Bestands-Eintraege ohne `_pendingAt`
+ * adoptieren (ab jetzt laeuft ihre Frist — sonst verfielen Alt-Eintraege nie).
+ * Mutiert `all` an Ort und Stelle.
+ */
+function prunePendingExpired(all: Record<string, BufferedMessage[]>, now: number): void {
+  for (const cid of Object.keys(all)) {
+    const kept = all[cid].filter(m => {
+      if (m._pendingAt == null) { m._pendingAt = now; return true; }
+      return m._pendingAt > now - PENDING_DECRYPT_MAX_AGE_MS;
+    });
+    if (kept.length === 0) delete all[cid];
+    else all[cid] = kept;
+  }
+}
+
+/**
+ * 829: Byte-Budget ueber ALLE Kanaele durchsetzen — aelteste (`_pendingAt`)
+ * zuerst raus, bis die Summe unter dem Budget liegt. Die gerade eingefuegte
+ * Nachricht traegt das groesste `_pendingAt` und faellt damit zuletzt; sie ist
+ * garantiert selbst <= Budget (`addPendingDecrypt` weist eine allein zu grosse
+ * VOR dem Einfuegen ab), bleibt also erhalten. Mutiert `all`.
+ */
+function enforcePendingByteBudget(all: Record<string, BufferedMessage[]>): void {
+  const refs: { cid: string; idx: number; at: number; bytes: number }[] = [];
+  let total = 0;
+  for (const cid of Object.keys(all)) {
+    all[cid].forEach((m, idx) => {
+      const bytes = pendingEntryBytes(m);
+      total += bytes;
+      refs.push({ cid, idx, at: m._pendingAt ?? 0, bytes });
+    });
+  }
+  if (total <= PENDING_DECRYPT_MAX_BYTES) return;
+  refs.sort((a, b) => a.at - b.at); // aelteste zuerst
+  const drop = new Set<string>();
+  for (const r of refs) {
+    if (total <= PENDING_DECRYPT_MAX_BYTES) break;
+    drop.add(`${r.cid}#${r.idx}`);
+    total -= r.bytes;
+  }
+  for (const cid of Object.keys(all)) {
+    const kept = all[cid].filter((_, idx) => !drop.has(`${cid}#${idx}`));
+    if (kept.length === 0) delete all[cid];
+    else all[cid] = kept;
+  }
+}
+
+/**
+ * `false` heißt: der Puffer hält die Nachricht NICHT — voller Speicher (Quota),
+ * oder sie sprengt das Byte-Budget allein. Einen vollen SPEICHER meldet der
+ * Toast (gleiche Ursache wie beim Verlaufs-Speichern); ein Budget-Rauswurf ist
+ * kein Fehler und meldet nichts (die Nachricht ist ohne Key ohnehin nicht
+ * darstellbar). Der Empfangspfad lässt die Nachricht bei `false` aus dem
+ * SeenSet, damit ein Gossip-Re-Flood oder Backfill sie erneut anliefern darf;
+ * nach App-Neustart holt der Backfill sie ohnehin (das SeenSet hydriert nur aus
+ * dem gespeicherten Verlauf).
  */
 export function addPendingDecrypt(channelId: string, msg: SpaceChatMessage): boolean {
+  const now = Date.now();
   const all = readPendingDecrypt();
+  prunePendingExpired(all, now);
+  const candidate: BufferedMessage = { ...msg, _pendingAt: now };
+  // Sprengt die NEUE Nachricht das Budget allein (grosser Ciphertext), gar nicht
+  // erst einfuegen: sie ist ohne Key ohnehin nicht darstellbar, und sie darf die
+  // bereits wartenden Eintraege NICHT verdraengen (sonst raeumte ein einziger
+  // grosser Ciphertext den ganzen Puffer leer). Kein Quota-Fehler → kein Toast.
+  if (pendingEntryBytes(candidate) > PENDING_DECRYPT_MAX_BYTES) return false;
   const list = (all[channelId] ?? []).filter(m => m.id !== msg.id);
-  list.push(msg);
-  all[channelId] = list.slice(-PENDING_DECRYPT_MAX_PER_CHANNEL);
-  const ok = writePendingDecrypt(all);
-  if (!ok) {
+  list.push(candidate);
+  all[channelId] = list;
+  enforcePendingByteBudget(all);
+  // candidate ist <= Budget und die juengste — enforce laesst sie stehen; der
+  // Guard faengt nur den seltenen Migrations-Gleichstand ab (Bestand ohne
+  // `_pendingAt`, im selben ms adoptiert).
+  const held = (all[channelId] ?? []).some(m => m.id === msg.id);
+  if (!writePendingDecrypt(all)) {
     showAppToast({ text: i18n.t("chat.storageFullUnsaved"), type: "danger", durationMs: 10_000 });
+    return false;
   }
-  return ok;
+  return held;
+}
+
+/**
+ * 829: Aufraeum-Lauf — abgelaufene Puffer-Eintraege entfernen, auch wenn
+ * laengere Zeit keine neue Nachricht mehr kam (dann liefe `addPendingDecrypt`
+ * nie). Laeuft im selben Zug wie das Medien-Aufraeumen (`cloud-backup-sources`).
+ * Schreibt nur, wenn sich wirklich etwas geaendert hat.
+ */
+export function purgeExpiredPendingDecrypt(): void {
+  const all = readPendingDecrypt();
+  const before = JSON.stringify(all);
+  prunePendingExpired(all, Date.now());
+  if (JSON.stringify(all) !== before) writePendingDecrypt(all);
 }
 
 /**
