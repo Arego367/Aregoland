@@ -4421,6 +4421,18 @@ function wakeupTargetDevices(targetDeviceId) {
 // Endpoint-Handlers (Microtask) kann so noch eine 413-Antwort auf den noch
 // offenen Socket schreiben, erst danach fällt die Verbindung — ein 50-MB-Body
 // wird also weder zu Ende gelesen noch komplett gepuffert (max. Limit + 1 Chunk).
+//
+// WICHTIG: Der Handler MUSS diese 413-Antwort mit `Connection: close` senden.
+// Der Abbruch kappt den Socket, WÄHREND die Gegenseite den Rest des Bodies noch
+// hochlädt — einen Socket mit ungelesenen Eingangsdaten schließt der Kernel per
+// TCP-RST, nicht per sauberem FIN. Ohne `Connection: close` hält der HTTP-Client
+// (undici/fetch) den Socket für keep-alive-wiederverwendbar und legt ihn in
+// seinen Pool zurück; das RST schlägt dann sporadisch als ECONNRESET auf der
+// NÄCHSTEN, völlig gesunden Anfrage desselben Aufrufers durch (undici meldet
+// „fetch failed"). Genau das riss das Kanal-Rechte-Gate rot (Deploy-Fehler #55):
+// die legitime 50-KB-Publish-Anfrage direkt nach einem 413 fiel ~1 von 6000 mit
+// ECONNRESET aus. `Connection: close` zwingt den Client, den Socket nach der
+// Antwort auszumustern — das folgende RST/FIN ist dann erwartet und harmlos.
 function readBody(req, maxBytes = 8192) {
   return new Promise((resolve, reject) => {
     const chunks = [];
@@ -8131,9 +8143,12 @@ const server = createServer(async (req, res) => {
       // außerdem eindeutig vom 400 der Feld-/JSON-Prüfung unterscheidbar —
       // Tests und Clients können „zu groß" von „kaputter Body" trennen.
       // Die Antwort geht VOR dem readBody-destroy raus (setImmediate dort).
+      // `Connection: close` ist Pflicht: der destroy kappt den Socket mitten im
+      // Upload → TCP-RST, das ohne dieses Signal als ECONNRESET auf der nächsten
+      // keep-alive-wiederverwendeten Anfrage durchschlägt (Details bei readBody).
       if (err && err.code === 'body_too_large') {
         console.warn(`[space-sync] Sync abgewiesen: Body ${err.receivedBytes} B > Limit ${err.maxBytes} B — Sender bekommt 413`);
-        res.writeHead(413, { 'Content-Type': 'application/json' });
+        res.writeHead(413, { 'Content-Type': 'application/json', 'Connection': 'close' });
         res.end(JSON.stringify({ error: 'body_too_large', max_bytes: err.maxBytes }));
       } else {
         res.writeHead(400); res.end();
@@ -9991,9 +10006,12 @@ const server = createServer(async (req, res) => {
       // der Kanal-Trennung — scheitert er, muss das im Log stehen und der
       // Sender eine eindeutig unterscheidbare Antwort bekommen (Befund 816).
       // Die Antwort geht VOR dem readBody-destroy raus (setImmediate dort).
+      // `Connection: close` ist Pflicht: der destroy kappt den Socket mitten im
+      // Upload → TCP-RST, das ohne dieses Signal als ECONNRESET auf der nächsten
+      // keep-alive-wiederverwendeten Anfrage durchschlägt (Details bei readBody).
       if (err && err.code === 'body_too_large') {
         console.warn(`[Channel-ACL-182k] Rechte-Push abgewiesen: Body ${err.receivedBytes} B > Limit ${err.maxBytes} B — Sender bekommt 413`);
-        res.writeHead(413, { 'Content-Type': 'application/json' });
+        res.writeHead(413, { 'Content-Type': 'application/json', 'Connection': 'close' });
         res.end(JSON.stringify({ error: 'body_too_large', max_bytes: err.maxBytes }));
       } else {
         console.error('[Channel-ACL-182k] publish error:', err.message);
