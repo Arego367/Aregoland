@@ -2421,7 +2421,8 @@
       "timeblocks": "Zeitblöcke",
       "birthdays": "Geburtstage",
       "slotRequest": "Termin anfragen",
-      "cookbook": "Kochbuch"
+      "cookbook": "Kochbuch",
+      "shopping": "Einkaufsliste"
     },
     "proposal": {
       "suggest": "Vorschlagen",
@@ -5380,6 +5381,35 @@
     "ingredientRemove": "Zutat entfernen",
     "ingredientCount_one": "{{count}} Zutat",
     "ingredientCount": "{{count}} Zutaten"
+  },
+  "shopping": {
+    "title": "Einkaufsliste",
+    "hint": "Aus dem Essensplan befüllt und von Hand pflegbar.",
+    "empty": "Deine Einkaufsliste ist leer. Plane Essen im Essensplan oder wirf hier etwas rein.",
+    "addItem": "Eintrag hinzufügen",
+    "addSubmit": "Hinzufügen",
+    "namePlaceholder": "Was fehlt? (z. B. Klopapier)",
+    "storePlaceholder": "Laden (optional)",
+    "amountPlaceholder": "Menge",
+    "storeAny": "Egal wo",
+    "markBought": "Als gekauft markieren",
+    "undoBought": "Doch nicht gekauft",
+    "boughtBy": "Gekauft: {{names}}",
+    "doubleBuy": "Doppelkauf?",
+    "alwaysStocked": "Hab ich immer da",
+    "recipeHint": "für {{list}} einkaufen",
+    "recipeTimes": "{{count}}x {{recipe}}",
+    "pantryTitle": "Immer im Vorrat",
+    "pantryHint": "Diese Sachen kommen nie auf die Liste.",
+    "pantryRemove": "{{name}} nicht mehr im Vorrat",
+    "clearBought": "Erledigtes aufräumen",
+    "deleteItem": "Eintrag löschen",
+    "shareTitle": "Mit dem Haushalt teilen",
+    "shareHint": "Alle sehen dieselbe Liste und wer schon eingekauft hat.",
+    "shareAdd": "Person hinzufügen",
+    "shareRemove": "{{name}} nicht mehr dabei",
+    "shareNobody": "Noch mit niemandem geteilt.",
+    "shareNoContacts": "Du hast noch keine Kontakte zum Teilen."
   },
   "day": {
     "title": "Alltag",

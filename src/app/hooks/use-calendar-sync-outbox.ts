@@ -59,6 +59,7 @@ import type {
   GroupAreaConfigMessage,
   PinboardMessage,
   BringListMessage,
+  ShoppingListMessage,
   PollMessage,
   CostItemMessage,
   BudgetItemMessage,
@@ -66,6 +67,8 @@ import type {
 import { addGroupAreasPending, type GroupAreaConfig } from "@/app/lib/group-areas";
 import { addPinboardPending, type PinboardEntry } from "@/app/lib/pinboard";
 import { addBringPending, type BringList } from "@/app/lib/bring-list";
+import { addShoppingPending } from "@/app/lib/shopping-list";
+import type { ShoppingListPayload } from "@/app/types";
 import { addPollPending, type Poll } from "@/app/lib/poll";
 import { addCostPending, type Expense, type Settlement, type CostItemKind } from "@/app/lib/cost-split";
 import { addBudgetPending, type BudgetConfig, type BudgetEntry, type BudgetItemKind } from "@/app/lib/group-budget";
@@ -790,6 +793,25 @@ export function useCalendarSyncOutbox(opts: {
       }
     };
 
+    // Einkaufsliste (5.62): kontakt-basiert an alle Haushalts-Mitglieder-Geräte —
+    // der ganze Listen-Stand reist im Paket; offline → Pending-Outbox (nur der
+    // neueste Stand je Room) + inhaltsfreier Weck-Ruf.
+    const onSendShoppingList = async (e: Event) => {
+      const detail = (e as CustomEvent<{ payload: ShoppingListPayload; recipientDeviceIds: string[] }>).detail;
+      if (!detail?.payload || !Array.isArray(detail.recipientDeviceIds)) return;
+      const msg: ShoppingListMessage = { _t: 'shopping_list_post', senderDeviceId: myDeviceId, payload: detail.payload };
+      for (const target of detail.recipientDeviceIds) {
+        if (!target || target === myDeviceId) continue;
+        const roomId = deriveRoomId(myDeviceId, target);
+        manager.connect(roomId);
+        const sent = await manager.sendShoppingList(roomId, msg);
+        if (!sent) {
+          addShoppingPending(roomId, detail.payload);
+          wakePeer(target, 'task');
+        }
+      }
+    };
+
     // Abstimmung (11.21): P2P an alle Gruppen-Mitglieder-Geräte.
     const onSendPoll = async (e: Event) => {
       const detail = (e as CustomEvent<{ poll: Poll; recipientDeviceIds: string[] }>).detail;
@@ -868,6 +890,7 @@ export function useCalendarSyncOutbox(opts: {
 
     window.addEventListener('aregoland-send-pinboard', onSendPinboard);
     window.addEventListener('aregoland-send-bring-list', onSendBringList);
+    window.addEventListener('aregoland-send-shopping-list', onSendShoppingList);
     window.addEventListener('aregoland-send-poll', onSendPoll);
     window.addEventListener('aregoland-send-cost-item', onSendCostItem);
     window.addEventListener('aregoland-send-attachment', onSendAttachment);
@@ -982,6 +1005,7 @@ export function useCalendarSyncOutbox(opts: {
       window.removeEventListener('aregoland-send-group-areas', onSendGroupAreas);
       window.removeEventListener('aregoland-send-pinboard', onSendPinboard);
       window.removeEventListener('aregoland-send-bring-list', onSendBringList);
+      window.removeEventListener('aregoland-send-shopping-list', onSendShoppingList);
       window.removeEventListener('aregoland-send-poll', onSendPoll);
       window.removeEventListener('aregoland-send-cost-item', onSendCostItem);
       window.removeEventListener('aregoland-send-budget-item', onSendBudgetItem);

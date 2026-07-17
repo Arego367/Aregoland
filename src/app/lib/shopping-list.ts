@@ -1,0 +1,981 @@
+/**
+ * Einkaufsliste (5.62) — EINE Liste, gemeinsamer Zustand, gespeist aus dem
+ * Essensplan (5.61) UND von Hand pflegbar.
+ *
+ * Zwei Quellen in einer Liste (`ShoppingItem.origin`):
+ * - `manual` — von Hand getippt (Klopapier). Bleibt IMMER stehen.
+ * - `recipe` — aus dem Essensplan projiziert. Wird bei jeder Neuberechnung
+ *   (`reconcileFromMealPlan`) neu bestimmt. Weil jeder Eintrag weiß, woher er
+ *   kam, löscht die Neuberechnung das von Hand Getippte nie.
+ *
+ * Modell-Entscheidungen (aus 794/807):
+ * - „Laden" ist eine Eigenschaft des Eintrags; die Ansicht gruppiert selbst
+ *   danach (`groupByStore`), leeres Laden-Feld = „egal"-Fach.
+ * - Menge ist optionaler Freitext, keine Mengen-Rechnerei.
+ * - Steht ein Rezept mehrfach in der Woche, trägt die Zeile den Hinweis
+ *   „für 3x Spaghetti einkaufen" (`recipeRefs` mit Zähler). Dieselbe Zutat aus
+ *   zwei Rezepten bleibt EINE Zeile (Dedupe über `key` = normalisierter Name).
+ * - Vorrats-Haken „hab ich immer da" (`pantry`): diese Zutat-Namen kommen nie
+ *   auf die Liste (sonst landen Salz/Öl/Mehl jede Woche drauf).
+ * - Doppelkauf: `boughtBy` hält einen „gekauft"-Vermerk PRO Person; haken zwei
+ *   dasselbe ab, überleben beide Namen (Vereinigungs-Merge), und die Ansicht
+ *   zeigt „Doppelkauf?".
+ *
+ * Speicher/Sync: DREI Töpfe am gemeinsamen Daten-Verteiler (sync-engine.ts) für
+ * die EIGENEN Geräte — die Einträge (`aregoland_shopping_items`, feld-bewusster
+ * Merge), die Vorrats-Namen (`aregoland_shopping_pantry`, LWW) und der Haushalts-
+ * Roster (`aregoland_shopping_members`, LWW). Der feld-bewusste Merge
+ * (`mergeShoppingItem`/`mergeBought`) ist so gebaut, dass er zwei unabhängige
+ * „gekauft"-Haken NICHT verschluckt.
+ *
+ * Teilen mit dem HAUSHALT (kontakt-basiert, 11.19-Weg): zusätzlich zum Eigen-
+ * Geräte-Abgleich reist bei jeder lokalen Änderung die ganze Liste als
+ * `shopping_list_post`-Paket P2P an die Roster-Mitglieder-Geräte
+ * (`announceShoppingList` → Fanout-Hook → `manager.sendShoppingList`, Pending-
+ * Outbox + inhaltsfreier Weckruf bei offline, Nachliefern beim Wiederverbinden).
+ * Der Empfang (`applyReceivedShoppingList`) merged pro Eintrag per LWW/Union und
+ * spiegelt das Ergebnis über `syncUpsert` auf die eigenen Zweitgeräte (wie
+ * `family-round`). Der Roster verbreitet sich selbst (reist im Paket mit,
+ * Vereinigungs-Merge). Rein P2P, kein Server, kein Index, kein Puffer.
+ */
+
+import type {
+  ShoppingItem,
+  ShoppingItemOrigin,
+  ShoppingBought,
+  ShoppingMember,
+  ShoppingListPayload,
+  MealPlanEntry,
+  Recipe,
+} from "@/app/types";
+import { loadMealPlan } from "@/app/lib/meal-plan";
+import { loadRecipes } from "@/app/lib/recipes";
+import { loadIdentity } from "@/app/auth/identity";
+import {
+  registerSyncPot,
+  registerJsonArrayPot,
+  syncUpsert,
+  syncRemove,
+} from "@/app/lib/sync-engine";
+
+export const SHOPPING_ITEMS_KEY = "aregoland_shopping_items";
+export const SHOPPING_PANTRY_KEY = "aregoland_shopping_pantry";
+export const SHOPPING_MEMBERS_KEY = "aregoland_shopping_members";
+
+/** Topf-Namen am Verteiler (zugleich Lösch-Notiz-Töpfe). */
+export const POT_SHOPPING_ITEM = "shopping_item";
+export const POT_SHOPPING_PANTRY = "shopping_pantry";
+export const POT_SHOPPING_MEMBER = "shopping_member";
+
+/** UI-Reaktivitäts-Event — feuert bei jeder lokalen Änderung (Einträge/Vorrat/Roster). */
+export const SHOPPING_CHANGED_EVENT = "aregoland-shopping-changed";
+
+/** Fanout-Event: eine lokale Änderung an die Haushalts-Mitglieder-Geräte fächern. */
+export const SHOPPING_SEND_EVENT = "aregoland-send-shopping-list";
+
+/** Deckel für aufbewahrte Grabsteine (`removed`), damit die Liste nicht unbegrenzt wächst. */
+const REMOVED_CAP = 300;
+
+/** Ein Vorrats-Eintrag („hab ich immer da"): `id` = normalisierter Name (Dedupe-Schlüssel). */
+export interface PantryEntry {
+  id: string;
+  /** Anzeige-Name (Schreibweise), z.B. „Salz". */
+  name: string;
+  /** Last-Write-Wins-Anker. */
+  updatedAt?: string;
+}
+
+function nowIso(): string {
+  return new Date().toISOString();
+}
+
+/** Eigene Geräte-ID (leer, solange keine Identität geladen ist). */
+function myDeviceId(): string {
+  return loadIdentity()?.deviceId ?? "";
+}
+
+/** Lokales Kalenderdatum als ISO `YYYY-MM-DD` — Projektions-Grenze „heute und später". */
+export function todayIso(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/** Normalisierter Dedupe-Schlüssel einer Zutat: getrimmt, Groß/Klein egal. */
+export function normalizeName(name: string): string {
+  return name.trim().toLowerCase();
+}
+
+/** Deterministische ID einer Rezept-Zeile aus ihrem Schlüssel — stabil über Neuberechnung + Geräte. */
+function recipeItemId(key: string): string {
+  return `r:${key}`;
+}
+
+function rid(): string {
+  return typeof crypto !== "undefined" && crypto.randomUUID
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+function notify(): void {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event(SHOPPING_CHANGED_EVENT));
+  }
+}
+
+// ── Speicher (Einträge) ───────────────────────────────────────────────────────
+
+export function loadShoppingItems(): ShoppingItem[] {
+  try {
+    const raw = localStorage.getItem(SHOPPING_ITEMS_KEY);
+    const arr: unknown = raw ? JSON.parse(raw) : [];
+    return Array.isArray(arr) ? (arr as ShoppingItem[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Grabsteine (`removed`) deckeln: die neuesten `REMOVED_CAP` bleiben (Schutz gegen
+ * Wiederbeleben durch einen Nachzügler), ältere fliegen raus, damit die Liste nicht
+ * unbegrenzt wächst. Lebende Einträge bleiben immer.
+ */
+function pruneRemoved(items: ShoppingItem[]): ShoppingItem[] {
+  const removed = items.filter((i) => i.removed);
+  if (removed.length <= REMOVED_CAP) return items;
+  const drop = new Set(
+    removed
+      .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1))
+      .slice(REMOVED_CAP)
+      .map((i) => i.id),
+  );
+  return items.filter((i) => !drop.has(i.id));
+}
+
+function saveShoppingItems(items: ShoppingItem[]): void {
+  try {
+    localStorage.setItem(SHOPPING_ITEMS_KEY, JSON.stringify(pruneRemoved(items)));
+  } catch {
+    /* Quota */
+  }
+  notify();
+}
+
+// ── Speicher (Vorrat) ─────────────────────────────────────────────────────────
+
+export function loadPantry(): PantryEntry[] {
+  try {
+    const raw = localStorage.getItem(SHOPPING_PANTRY_KEY);
+    const arr: unknown = raw ? JSON.parse(raw) : [];
+    return Array.isArray(arr) ? (arr as PantryEntry[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function savePantry(entries: PantryEntry[]): void {
+  try {
+    localStorage.setItem(SHOPPING_PANTRY_KEY, JSON.stringify(entries));
+  } catch {
+    /* Quota */
+  }
+  notify();
+}
+
+// ── Merge (geteilt von Verteiler-Empfang UND späterem Haushalts-Teilen) ───────
+
+/**
+ * Vereinigt zwei „gekauft"-Vermerk-Listen: pro `deviceId` gewinnt der neueste
+ * (`at`) — so überleben zwei unabhängige Haken verschiedener Personen (beide
+ * bleiben, weil verschiedene `deviceId`) und ein Zurücknehmen setzt sich per LWW
+ * durch, ohne ein älteres `bought:true` desselben Geräts wiederzubeleben.
+ */
+export function mergeBought(a: ShoppingBought[], b: ShoppingBought[]): ShoppingBought[] {
+  const byDevice = new Map<string, ShoppingBought>();
+  for (const x of a ?? []) if (x && x.deviceId) byDevice.set(x.deviceId, x);
+  for (const x of b ?? []) {
+    if (!x || !x.deviceId) continue;
+    const cur = byDevice.get(x.deviceId);
+    if (!cur || (x.at ?? "") > (cur.at ?? "")) byDevice.set(x.deviceId, x);
+  }
+  return Array.from(byDevice.values());
+}
+
+/**
+ * Merge eines eingehenden Eintrags gegen den lokalen Stand: die skalaren Felder
+ * (Name/Laden/Menge/recipeRefs/removed) folgen Last-Write-Wins über `updatedAt`,
+ * `boughtBy` wird IMMER vereinigt (`mergeBought`) — sonst würde ein LWW-Sieger
+ * den Kauf-Vermerk der Gegenseite verschlucken und der Doppelkauf-Hinweis nie
+ * feuern.
+ */
+export function mergeShoppingItem(local: ShoppingItem, incoming: ShoppingItem): ShoppingItem {
+  const base = (incoming.updatedAt ?? "") > (local.updatedAt ?? "") ? incoming : local;
+  return { ...base, boughtBy: mergeBought(local.boughtBy ?? [], incoming.boughtBy ?? []) };
+}
+
+// ── CRUD (manuelle Einträge + Kauf-Haken) ─────────────────────────────────────
+
+/** Manuellen Eintrag anlegen (Klopapier). Leerer Name → kein Eintrag. */
+export function addManualItem(input: {
+  name: string;
+  store?: string;
+  amount?: string;
+}): ShoppingItem | undefined {
+  const name = input.name.trim();
+  if (!name) return undefined;
+  const items = loadShoppingItems();
+  const item: ShoppingItem = {
+    id: `m:${rid()}`,
+    key: normalizeName(name),
+    name,
+    store: input.store?.trim() || undefined,
+    amount: input.amount?.trim() || undefined,
+    origin: "manual",
+    boughtBy: [],
+    updatedAt: nowIso(),
+  };
+  items.push(item);
+  saveShoppingItems(items);
+  syncUpsert(POT_SHOPPING_ITEM, item);
+  announceShoppingList();
+  return item;
+}
+
+/** Skalare Felder eines Eintrags ändern (Name/Laden/Menge). `boughtBy`/`origin` bleiben. */
+export function updateItem(
+  id: string,
+  patch: { name?: string; store?: string; amount?: string },
+): ShoppingItem | undefined {
+  const items = loadShoppingItems();
+  const idx = items.findIndex((x) => x.id === id);
+  if (idx < 0) return undefined;
+  const cur = items[idx];
+  const name = patch.name !== undefined ? patch.name.trim() : cur.name;
+  if (patch.name !== undefined && !name) return cur; // leeren Namen nicht zulassen
+  const next: ShoppingItem = {
+    ...cur,
+    name,
+    key: patch.name !== undefined ? normalizeName(name) : cur.key,
+    store: patch.store !== undefined ? patch.store.trim() || undefined : cur.store,
+    amount: patch.amount !== undefined ? patch.amount.trim() || undefined : cur.amount,
+    updatedAt: nowIso(),
+  };
+  items[idx] = next;
+  saveShoppingItems(items);
+  syncUpsert(POT_SHOPPING_ITEM, next);
+  announceShoppingList();
+  return next;
+}
+
+/**
+ * Eintrag löschen — als `removed`-Grabstein (LWW), NICHT hart entfernt: nur so
+ * reist die Löschung im ganzen-Listen-Paket an den Haushalt (Fehlen ≠ Löschen bei
+ * Vereinigungs-Merge) und ein Nachzügler belebt den Eintrag nicht wieder. Der
+ * Grabstein spiegelt sich per `syncUpsert` auch auf die eigenen Zweitgeräte; die
+ * Ansicht (`groupByStore`) filtert `removed` heraus.
+ */
+export function removeItem(id: string): void {
+  const items = loadShoppingItems();
+  const idx = items.findIndex((x) => x.id === id);
+  if (idx < 0 || items[idx].removed) return;
+  const next: ShoppingItem = { ...items[idx], removed: true, updatedAt: nowIso() };
+  items[idx] = next;
+  saveShoppingItems(items);
+  syncUpsert(POT_SHOPPING_ITEM, next);
+  announceShoppingList();
+}
+
+/**
+ * „Gekauft"-Haken einer Person setzen/zurücknehmen. Der Vermerk wird PRO Person
+ * gehalten (`mergeBought`), damit zwei Haken den Doppelkauf zeigen können.
+ */
+export function setBought(
+  id: string,
+  who: { deviceId: string; name: string },
+  bought: boolean,
+): ShoppingItem | undefined {
+  const items = loadShoppingItems();
+  const idx = items.findIndex((x) => x.id === id);
+  if (idx < 0) return undefined;
+  const cur = items[idx];
+  // `at` ist der Pro-Gerät-LWW-Anker; er muss STRIKT über dem eigenen letzten
+  // Vermerk liegen, sonst verschluckt ein schnelles Zurücknehmen im selben
+  // Millisekunden-Fenster die Änderung (lokal wie beim Fern-Merge über `at`).
+  const prev = (cur.boughtBy ?? []).find((b) => b.deviceId === who.deviceId);
+  let at = nowIso();
+  if (prev && prev.at >= at) {
+    at = new Date(Date.parse(prev.at) + 1).toISOString();
+  }
+  const mark: ShoppingBought = {
+    deviceId: who.deviceId,
+    name: who.name,
+    at,
+    bought,
+  };
+  const next: ShoppingItem = {
+    ...cur,
+    boughtBy: mergeBought(cur.boughtBy ?? [], [mark]),
+    updatedAt: nowIso(),
+  };
+  items[idx] = next;
+  saveShoppingItems(items);
+  syncUpsert(POT_SHOPPING_ITEM, next);
+  announceShoppingList();
+  return next;
+}
+
+// ── Vorrat („hab ich immer da") ───────────────────────────────────────────────
+
+/** Ist dieser (normalisierte) Zutat-Schlüssel als Vorrat markiert? */
+export function isInPantry(key: string): boolean {
+  return loadPantry().some((p) => p.id === key);
+}
+
+/** Einen Namen in den Vorrat aufnehmen (kommt nie mehr auf die Liste). */
+export function addToPantry(name: string): void {
+  const key = normalizeName(name);
+  if (!key) return;
+  const p = loadPantry();
+  if (p.some((x) => x.id === key)) return;
+  const entry: PantryEntry = { id: key, name: name.trim(), updatedAt: nowIso() };
+  p.push(entry);
+  savePantry(p);
+  syncUpsert(POT_SHOPPING_PANTRY, entry);
+}
+
+/** Einen Namen wieder aus dem Vorrat nehmen. */
+export function removeFromPantry(key: string): void {
+  const p = loadPantry();
+  const next = p.filter((x) => x.id !== key);
+  if (next.length === p.length) return;
+  savePantry(next);
+  syncRemove(POT_SHOPPING_PANTRY, key);
+}
+
+/**
+ * Vorrats-Haken an einem Listen-Eintrag: „hab ich immer da" → Name in den Vorrat
+ * (damit die Rezept-Projektion ihn künftig überspringt) UND den aktuellen
+ * Eintrag entfernen.
+ */
+export function markAlwaysStocked(item: ShoppingItem): void {
+  addToPantry(item.name);
+  removeItem(item.id);
+}
+
+// ── Anzeige-Helfer ────────────────────────────────────────────────────────────
+
+/** „Gekauft"-Vermerke, die aktuell auf gekauft stehen (Grabsteine gefiltert). */
+export function buyers(item: ShoppingItem): ShoppingBought[] {
+  return (item.boughtBy ?? []).filter((b) => b.bought);
+}
+
+/** Ist der Eintrag (von irgendwem) als gekauft markiert? */
+export function isBought(item: ShoppingItem): boolean {
+  return buyers(item).length > 0;
+}
+
+/** Doppelkauf: mindestens zwei VERSCHIEDENE Personen haben abgehakt. */
+export function isDoubleBuy(item: ShoppingItem): boolean {
+  const devices = new Set(buyers(item).map((b) => b.deviceId));
+  return devices.size >= 2;
+}
+
+/** Eine nach Laden gruppierte Sicht. Leerer Laden („egal"-Fach) steht zuletzt. */
+export interface ShoppingStoreGroup {
+  /** Laden-Name; `""` = „egal"-Fach. */
+  store: string;
+  items: ShoppingItem[];
+}
+
+export function groupByStore(items: ShoppingItem[]): ShoppingStoreGroup[] {
+  const map = new Map<string, ShoppingItem[]>();
+  for (const it of items) {
+    if (it.removed) continue;
+    const store = (it.store ?? "").trim();
+    const bucket = map.get(store);
+    if (bucket) bucket.push(it);
+    else map.set(store, [it]);
+  }
+  const stores = Array.from(map.keys()).sort((a, b) => {
+    if (a === "") return 1; // „egal"-Fach ans Ende
+    if (b === "") return -1;
+    return a.localeCompare(b);
+  });
+  return stores.map((s) => ({ store: s, items: map.get(s)! }));
+}
+
+// ── Projektion aus dem Essensplan ─────────────────────────────────────────────
+
+interface NeededIngredient {
+  key: string;
+  name: string;
+  store?: string;
+  amount?: string;
+  recipeRefs: { recipeName: string; count: number }[];
+}
+
+/**
+ * Ermittelt die zu kaufenden Zutaten aus dem Essensplan: alle Essen ab `today`
+ * (heute und später) mit auflösbarem Rezept, deren Zutaten gruppiert nach
+ * normalisiertem Namen (dieselbe Zutat aus zwei Rezepten = EIN Eintrag). Der
+ * Zähler je Rezept ist, wie oft das Rezept im Fenster geplant ist („für 3x
+ * Spaghetti"). Vorrats-Namen werden übersprungen. Reiner Helfer (testbar).
+ */
+export function computeNeededIngredients(
+  meals: MealPlanEntry[],
+  recipes: Recipe[],
+  pantry: Set<string>,
+  today: string,
+): NeededIngredient[] {
+  const recipeById = new Map(recipes.map((r) => [r.id, r] as const));
+
+  // Wie oft ist jedes Rezept ab heute geplant? + stabile Reihenfolge der Rezepte.
+  const plannedCount = new Map<string, number>();
+  const orderedRecipeIds: string[] = [];
+  for (const m of meals) {
+    if (m.date < today || !m.recipeId || !recipeById.has(m.recipeId)) continue;
+    if (!plannedCount.has(m.recipeId)) orderedRecipeIds.push(m.recipeId);
+    plannedCount.set(m.recipeId, (plannedCount.get(m.recipeId) ?? 0) + 1);
+  }
+
+  const byKey = new Map<string, NeededIngredient>();
+  for (const rid of orderedRecipeIds) {
+    const recipe = recipeById.get(rid)!;
+    const count = plannedCount.get(rid) ?? 0;
+    for (const ing of recipe.ingredients ?? []) {
+      const nm = (ing.name ?? "").trim();
+      if (!nm) continue;
+      const key = normalizeName(nm);
+      if (pantry.has(key)) continue; // Vorrat: hab ich immer da
+      const thisStore = ing.store?.trim() || undefined;
+      const thisAmount = ing.amount?.trim() || undefined;
+      let ni = byKey.get(key);
+      if (!ni) {
+        ni = { key, name: nm, store: thisStore, amount: thisAmount, recipeRefs: [] };
+        byKey.set(key, ni);
+      } else {
+        if (!ni.store && thisStore) ni.store = thisStore;
+        // Mehrdeutige Menge (zwei Rezepte, andere Angabe) → weglassen; der Zähler
+        // trägt die „wie viel"-Info.
+        if (ni.amount !== thisAmount) ni.amount = undefined;
+      }
+      const ref = ni.recipeRefs.find((r) => r.recipeName === recipe.name);
+      if (ref) ref.count = count;
+      else ni.recipeRefs.push({ recipeName: recipe.name, count });
+    }
+  }
+  return Array.from(byKey.values());
+}
+
+/**
+ * Rechnet die Rezept-Zeilen der Liste aus dem aktuellen Essensplan neu (löst die
+ * Projektions-Kette Kochbuch → Essensplan → Einkaufsliste ein): fehlende Zeilen
+ * anlegen, bestehende Rezept-Zeilen aktualisieren (Kauf-Zustand `boughtBy`
+ * bleibt), nicht mehr benötigte Rezept-Zeilen als `removed`-Grabstein entfernen.
+ * Manuelle Einträge und bereits gekaufte Rezept-Zeilen bleiben unangetastet.
+ * Idempotent: schreibt/sendet nur echte Änderungen (kein Sync-Lärm bei
+ * unverändertem Plan).
+ *
+ * Haushalts-Eigentum (`projectedBy`): der eigene Essensplan ist NUR Autorität über
+ * die selbst projizierten Zeilen. Die Rezept-Zeile eines ANDEREN Haushalts-
+ * Mitglieds (empfangen, `projectedBy` ≠ ich) bleibt sichtbar und wird hier weder
+ * aktualisiert noch entfernt — sonst löschte mein Neurechnen die Zutaten, die der
+ * Essensplan eines Mitbewohners braucht. Sie verschwindet erst, wenn deren
+ * Neurechnen sie zurücknimmt (Grabstein reist im Paket).
+ */
+export function reconcileFromMealPlan(): void {
+  const items = loadShoppingItems();
+  const meals = loadMealPlan();
+  const recipes = loadRecipes();
+  const pantry = new Set(loadPantry().map((p) => p.id));
+  const today = todayIso();
+  const needed = computeNeededIngredients(meals, recipes, pantry, today);
+  const neededByKey = new Map(needed.map((n) => [n.key, n] as const));
+
+  const me = myDeviceId();
+  // Darf ICH diese Rezept-Zeile pflegen/entfernen? Ja, wenn ich sie projiziert
+  // habe oder sie (noch) keinen Eigentümer trägt (eigene/Alt-Zeile).
+  const ownedByMe = (it: ShoppingItem): boolean => !it.projectedBy || it.projectedBy === me;
+
+  let changed = false;
+  const now = nowIso();
+
+  // Rezept-Zeilen anlegen/aktualisieren.
+  for (const ni of needed) {
+    const id = recipeItemId(ni.key);
+    const idx = items.findIndex((x) => x.id === id);
+    const refsJson = JSON.stringify(ni.recipeRefs);
+    if (idx < 0) {
+      const item: ShoppingItem = {
+        id,
+        key: ni.key,
+        name: ni.name,
+        store: ni.store,
+        amount: ni.amount,
+        origin: "recipe",
+        projectedBy: me || undefined,
+        recipeRefs: ni.recipeRefs,
+        boughtBy: [],
+        updatedAt: now,
+      };
+      items.push(item);
+      changed = true;
+      syncUpsert(POT_SHOPPING_ITEM, item);
+    } else {
+      const cur = items[idx];
+      // Fremd-Zeile eines anderen Mitglieds → normalerweise nicht anfassen, nur zeigen.
+      // AUSNAHME: ist sie als Grabstein weg (der bisherige Eigentümer braucht sie nicht
+      // mehr), ICH brauche die Zutat laut meinem Plan aber → adoptieren (wiederbeleben +
+      // Eigentum übernehmen), sonst verschwindet eine von MIR benötigte Zutat spurlos.
+      // Eine LEBENDE Fremd-Zeile bleibt beim Eigentümer (kein Eigentums-Pingpong).
+      if (!ownedByMe(cur) && !cur.removed) continue;
+      const dirty =
+        cur.name !== ni.name ||
+        cur.store !== ni.store ||
+        cur.amount !== ni.amount ||
+        cur.origin !== "recipe" ||
+        cur.projectedBy !== (me || undefined) ||
+        cur.removed === true ||
+        JSON.stringify(cur.recipeRefs ?? []) !== refsJson;
+      if (dirty) {
+        const next: ShoppingItem = {
+          ...cur,
+          name: ni.name,
+          key: ni.key,
+          store: ni.store,
+          amount: ni.amount,
+          origin: "recipe",
+          projectedBy: me || undefined,
+          recipeRefs: ni.recipeRefs,
+          removed: undefined,
+          updatedAt: now,
+        };
+        items[idx] = next;
+        changed = true;
+        syncUpsert(POT_SHOPPING_ITEM, next);
+      }
+    }
+  }
+
+  // Nicht mehr benötigte, SELBST projizierte Rezept-Zeilen als Grabstein wegräumen
+  // — außer sie sind schon gekauft (die bleiben als Historie, bis der Nutzer sie
+  // wegräumt).
+  //
+  // Schutz gegen den Voll-Abräumer auf einem noch-nicht-abgeglichenen Gerät: ist
+  // der Essensplan komplett leer, kann das „Plan noch nicht angekommen" heißen
+  // statt „alle Essen gelöscht". Dann NICHT entfernen (sonst wischt ein frisches
+  // Gerät die Rezept-Zeilen überall weg). Sind Essen da, spiegelt das Fehlen einer
+  // Zutat eine echte Änderung — dann räumen wir die eigenen Zeilen auf.
+  if (meals.length > 0) {
+    for (const it of items) {
+      if (it.origin !== "recipe" || it.removed) continue;
+      if (neededByKey.has(it.key)) continue;
+      if (isBought(it)) continue;
+      if (!ownedByMe(it)) continue;
+      it.removed = true;
+      it.updatedAt = now;
+      changed = true;
+      syncUpsert(POT_SHOPPING_ITEM, it);
+    }
+  }
+
+  if (changed) {
+    saveShoppingItems(items);
+    announceShoppingList();
+  }
+}
+
+// ── Haushalts-Teilen (kontakt-basiert, selbst-verbreitender Roster) ───────────
+
+function ownName(): string {
+  return loadIdentity()?.displayName?.trim() || "";
+}
+
+export function loadShoppingMembers(): ShoppingMember[] {
+  try {
+    const raw = localStorage.getItem(SHOPPING_MEMBERS_KEY);
+    const arr: unknown = raw ? JSON.parse(raw) : [];
+    return Array.isArray(arr) ? (arr as ShoppingMember[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveShoppingMembers(members: ShoppingMember[]): void {
+  try {
+    localStorage.setItem(SHOPPING_MEMBERS_KEY, JSON.stringify(members));
+  } catch {
+    /* Quota */
+  }
+  notify();
+}
+
+/** Aktive (nicht ausgetretene) Haushalts-Mitglieder. */
+export function activeMembers(): ShoppingMember[] {
+  return loadShoppingMembers().filter((m) => !m.removed);
+}
+
+/** Ist der Haushalt geteilt (mindestens ein anderes aktives Mitglied)? */
+export function isHouseholdShared(): boolean {
+  const me = myDeviceId();
+  return activeMembers().some((m) => m.deviceId && m.deviceId !== me);
+}
+
+/** Empfänger-Geräte fürs Fächern: aktive Mitglieder ohne mich. */
+export function shoppingRecipientDevices(): string[] {
+  const me = myDeviceId();
+  return activeMembers()
+    .map((m) => m.deviceId)
+    .filter((id) => id && id !== me);
+}
+
+/**
+ * Vereinigungs-Merge zweier Roster: pro `deviceId` gewinnt der neuere
+ * (`updatedAt`); `removed` bleibt als Grabstein (ein Austritt belebt sich nicht
+ * wieder). Basis der Roster-Selbst-Verbreitung.
+ */
+export function mergeShoppingMembers(a: ShoppingMember[], b: ShoppingMember[]): ShoppingMember[] {
+  const byId = new Map<string, ShoppingMember>();
+  for (const m of a ?? []) if (m && m.deviceId) byId.set(m.deviceId, m);
+  for (const m of b ?? []) {
+    if (!m || !m.deviceId) continue;
+    const cur = byId.get(m.deviceId);
+    if (!cur || (m.updatedAt ?? "") > (cur.updatedAt ?? "")) byId.set(m.deviceId, m);
+  }
+  return Array.from(byId.values());
+}
+
+/**
+ * Mich selbst als aktives Mitglied sicherstellen — der Roster trägt auch mich,
+ * damit die anderen wissen, dass ich dazugehöre, und der „ich bin im eingehenden
+ * Roster"-Bootstrap ({@link isShoppingSenderMember}) greift.
+ */
+function ensureSelfMember(members: ShoppingMember[]): ShoppingMember[] {
+  const me = myDeviceId();
+  if (!me) return members;
+  const mine = members.find((m) => m.deviceId === me);
+  if (mine && !mine.removed) return members;
+  return mergeShoppingMembers(members, [{ deviceId: me, name: ownName(), updatedAt: nowIso() }]);
+}
+
+/** Einen Kontakt in den Haushalt aufnehmen (und mich selbst sicherstellen). */
+export function addShoppingMember(deviceId: string, name: string): void {
+  const id = deviceId.trim();
+  if (!id || id === myDeviceId()) return;
+  const cur = loadShoppingMembers().find((m) => m.deviceId === id);
+  // `updatedAt` STRIKT über den bisherigen Eintrag heben — so schlägt ein erneutes
+  // Aufnehmen einen (evtl. gleich-millisekunden-alten) Austritt-Grabstein sicher per
+  // LWW, statt an einem `>`-Gleichstand hängenzubleiben.
+  let at = nowIso();
+  if (cur?.updatedAt && cur.updatedAt >= at) at = new Date(Date.parse(cur.updatedAt) + 1).toISOString();
+  const entry: ShoppingMember = { deviceId: id, name: name.trim() || cur?.name || "", updatedAt: at };
+  const members = ensureSelfMember(mergeShoppingMembers(loadShoppingMembers(), [entry]));
+  saveShoppingMembers(members);
+  for (const m of members) syncUpsert(POT_SHOPPING_MEMBER, m);
+  announceShoppingList();
+}
+
+/**
+ * Ein Mitglied entfernen bzw. selbst den Haushalt verlassen (Grabstein, LWW).
+ * Das Paket geht bewusst an den Empfänger-Stand VOR dem Entfernen mit — so erfährt
+ * auch das gerade entfernte Mitglied noch, dass es raus ist.
+ */
+export function removeShoppingMember(deviceId: string): void {
+  const id = deviceId.trim();
+  if (!id) return;
+  const members = loadShoppingMembers();
+  const idx = members.findIndex((m) => m.deviceId === id);
+  if (idx < 0 || members[idx].removed) return;
+  const recipientsBefore = shoppingRecipientDevices();
+  members[idx] = { ...members[idx], removed: true, updatedAt: nowIso() };
+  saveShoppingMembers(members);
+  syncUpsert(POT_SHOPPING_MEMBER, members[idx]);
+  announceShoppingListTo(recipientsBefore);
+}
+
+/** Ganze Nutzlast fürs Paket: alle Einträge (inkl. Grabsteine) + der ganze Roster. */
+export function buildShoppingPayload(): ShoppingListPayload {
+  return { items: loadShoppingItems(), members: loadShoppingMembers() };
+}
+
+/** Fächert die aktuelle Liste an die aktiven Haushalts-Mitglieder-Geräte. */
+export function announceShoppingList(): void {
+  announceShoppingListTo(shoppingRecipientDevices());
+}
+
+function announceShoppingListTo(recipientDeviceIds: string[]): void {
+  if (typeof window === "undefined") return;
+  const me = myDeviceId();
+  const recipients = recipientDeviceIds.filter((id) => id && id !== me);
+  if (recipients.length === 0) return;
+  try {
+    window.dispatchEvent(
+      new CustomEvent(SHOPPING_SEND_EVENT, {
+        detail: { payload: buildShoppingPayload(), recipientDeviceIds: recipients },
+      }),
+    );
+  } catch {
+    /* noop */
+  }
+}
+
+function sanitizeBought(raw: unknown): ShoppingBought[] {
+  if (!Array.isArray(raw)) return [];
+  const out: ShoppingBought[] = [];
+  for (const b of raw) {
+    if (b && typeof b.deviceId === "string" && b.deviceId && typeof b.at === "string") {
+      out.push({
+        deviceId: b.deviceId,
+        name: typeof b.name === "string" ? b.name : "",
+        at: b.at,
+        bought: b.bought === true,
+      });
+    }
+  }
+  return out;
+}
+
+/** Nur strukturell gültige Einträge übernehmen (Fremd-Paket-Schutz). */
+function sanitizeItem(raw: any): ShoppingItem | null {
+  if (!raw || typeof raw.id !== "string" || !raw.id || typeof raw.name !== "string") return null;
+  const origin: ShoppingItemOrigin = raw.origin === "recipe" ? "recipe" : "manual";
+  return {
+    id: raw.id,
+    key: typeof raw.key === "string" && raw.key ? raw.key : normalizeName(raw.name),
+    name: raw.name,
+    store: typeof raw.store === "string" && raw.store ? raw.store : undefined,
+    amount: typeof raw.amount === "string" && raw.amount ? raw.amount : undefined,
+    origin,
+    projectedBy: typeof raw.projectedBy === "string" && raw.projectedBy ? raw.projectedBy : undefined,
+    recipeRefs: Array.isArray(raw.recipeRefs)
+      ? raw.recipeRefs
+          .filter((r: any) => r && typeof r.recipeName === "string" && typeof r.count === "number")
+          .map((r: any) => ({ recipeName: r.recipeName, count: r.count }))
+      : undefined,
+    boughtBy: sanitizeBought(raw.boughtBy),
+    updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : nowIso(),
+    removed: raw.removed === true ? true : undefined,
+  };
+}
+
+function sanitizeMembers(raw: unknown): ShoppingMember[] {
+  if (!Array.isArray(raw)) return [];
+  const out: ShoppingMember[] = [];
+  for (const m of raw) {
+    if (m && typeof m.deviceId === "string" && m.deviceId && typeof m.updatedAt === "string") {
+      out.push({
+        deviceId: m.deviceId,
+        name: typeof m.name === "string" ? m.name : "",
+        updatedAt: m.updatedAt,
+        removed: m.removed === true ? true : undefined,
+      });
+    }
+  }
+  return out;
+}
+
+/**
+ * Absender-Mitglieds-Bindung fürs Empfangen: der Sender ist entweder schon in
+ * MEINEM Roster ODER (Bootstrap beim Dazukommen) der eingehende Roster listet
+ * sowohl den Sender als auch MICH als aktives Mitglied — d.h. ein bestätigter
+ * Kontakt hat mich in seinen Haushalt aufgenommen. So schiebt kein Fremder eine
+ * Liste unter, und ein neues Mitglied kommt trotzdem sauber rein.
+ */
+export function isShoppingSenderMember(senderDeviceId: string, incomingMembers: ShoppingMember[]): boolean {
+  if (!senderDeviceId) return false;
+  if (activeMembers().some((m) => m.deviceId === senderDeviceId)) return true;
+  const me = myDeviceId();
+  const active = (incomingMembers ?? []).filter((m) => !m.removed).map((m) => m.deviceId);
+  return !!me && active.includes(senderDeviceId) && active.includes(me);
+}
+
+/**
+ * Ein empfangenes Haushalts-Paket übernehmen: Roster union-mergen; Einträge pro
+ * Herkunft mergen — MANUELL voll-LWW + `boughtBy`-Union (`mergeShoppingItem`),
+ * REZEPT übernehmen wenn neu, sonst NUR `boughtBy` vereinigen (Grabstein des
+ * Eigentümers per LWW), weil die Rezept-Projektion Sache des Eigentümer-Geräts
+ * bleibt ({@link reconcileFromMealPlan}). Jede Übernahme spiegelt sich per
+ * `syncUpsert` auf die eigenen Zweitgeräte. KEIN Re-Announce (der Fanout passiert
+ * nur bei LOKALEN Mutationen — sonst Endlos-Schleife). Liefert true bei Änderung.
+ */
+export function applyReceivedShoppingList(payload: unknown, _fromDeviceId?: string): boolean {
+  const p = payload as Partial<ShoppingListPayload> | null;
+  if (!p || typeof p !== "object") return false;
+  let changed = false;
+
+  if (Array.isArray(p.members)) {
+    const local = loadShoppingMembers();
+    const localById = new Map(local.map((m) => [m.deviceId, m] as const));
+    // Dauerhaftes Entfernen: ein LOKAL entferntes Mitglied wird durch ein eingehendes
+    // Paket NICHT wiederbelebt — nur ein lokales erneutes Aufnehmen (`addShoppingMember`)
+    // reaktiviert es. Sonst könnte sich ein aktiver Peer nach dem Entfernen einfach
+    // zurück-announcen und bliebe unentfernbar.
+    const merged = mergeShoppingMembers(local, sanitizeMembers(p.members)).map((m) => {
+      const prev = localById.get(m.deviceId);
+      return prev?.removed && !m.removed ? prev : m;
+    });
+    let membersDirty = false;
+    for (const m of merged) {
+      const prev = localById.get(m.deviceId);
+      if (!prev || JSON.stringify(prev) !== JSON.stringify(m)) {
+        membersDirty = true;
+        syncUpsert(POT_SHOPPING_MEMBER, m);
+      }
+    }
+    if (membersDirty) {
+      saveShoppingMembers(merged);
+      changed = true;
+    }
+  }
+
+  if (Array.isArray(p.items)) {
+    const items = loadShoppingItems();
+    let itemsDirty = false;
+    for (const raw of p.items) {
+      const incoming = sanitizeItem(raw);
+      if (!incoming) continue;
+      const idx = items.findIndex((x) => x.id === incoming.id);
+      if (incoming.origin === "recipe") {
+        if (idx < 0) {
+          if (incoming.removed) continue; // Grabstein ohne lokale Zeile → nichts zu tun
+          items.push(incoming);
+          itemsDirty = true;
+          syncUpsert(POT_SHOPPING_ITEM, incoming);
+        } else {
+          // Feld-Merge wie beim manuellen Eintrag: die skalaren Felder (Name/Laden/
+          // Menge/recipeRefs/removed) folgen dem neueren `updatedAt`, `boughtBy` wird
+          // immer vereinigt. So übernimmt der Empfänger eine Änderung des Eigentümers
+          // (anderer Laden/Menge, neuer „für Nx"-Zähler, Wieder-Aufnahme einer gelöschten
+          // Zutat) statt dauerhaft den alten Stand zu zeigen; sein eigener Kauf-Haken
+          // (neuerer `updatedAt`) bleibt maßgeblich, wo er neuer ist.
+          const merged = mergeShoppingItem(items[idx], incoming);
+          if (JSON.stringify(merged) !== JSON.stringify(items[idx])) {
+            items[idx] = merged;
+            itemsDirty = true;
+            syncUpsert(POT_SHOPPING_ITEM, merged);
+          }
+        }
+      } else {
+        if (idx < 0) {
+          items.push(incoming);
+          itemsDirty = true;
+          syncUpsert(POT_SHOPPING_ITEM, incoming);
+        } else {
+          const merged = mergeShoppingItem(items[idx], incoming);
+          if (JSON.stringify(merged) !== JSON.stringify(items[idx])) {
+            items[idx] = merged;
+            itemsDirty = true;
+            syncUpsert(POT_SHOPPING_ITEM, merged);
+          }
+        }
+      }
+    }
+    if (itemsDirty) {
+      saveShoppingItems(items);
+      changed = true;
+    }
+  }
+
+  return changed;
+}
+
+// ── Pending-Outbox (Mitglied offline) ─────────────────────────────────────────
+
+const SHOPPING_PENDING_PREFIX = "aregoland_shopping_pending_";
+
+export function loadShoppingPending(roomId: string): ShoppingListPayload[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(SHOPPING_PENDING_PREFIX + roomId) ?? "[]");
+    return Array.isArray(raw) ? raw : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Einreihen — je Room nur die NEUESTE Fassung (die ganze Liste reist im Paket). */
+export function addShoppingPending(roomId: string, payload: ShoppingListPayload): void {
+  try {
+    localStorage.setItem(SHOPPING_PENDING_PREFIX + roomId, JSON.stringify([payload]));
+  } catch {
+    /* Quota */
+  }
+}
+
+export function removeShoppingPending(roomId: string): void {
+  try {
+    localStorage.removeItem(SHOPPING_PENDING_PREFIX + roomId);
+  } catch {
+    /* noop */
+  }
+}
+
+export function listShoppingPendingRooms(): string[] {
+  const rooms: string[] = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key && key.startsWith(SHOPPING_PENDING_PREFIX)) rooms.push(key.slice(SHOPPING_PENDING_PREFIX.length));
+    }
+  } catch {
+    /* noop */
+  }
+  return rooms;
+}
+
+// ── Registrierung am Verteiler ───────────────────────────────────────────────
+
+let shoppingSyncWired = false;
+
+export function initShoppingListSync(): void {
+  if (shoppingSyncWired) return;
+  shoppingSyncWired = true;
+
+  // Einträge: eigener Topf mit feld-bewusstem Merge (skalare LWW + boughtBy-Union).
+  registerSyncPot<ShoppingItem>({
+    pot: POT_SHOPPING_ITEM,
+    idOf: (i) => String(i.id ?? ""),
+    updatedAtOf: (i) => String(i.updatedAt ?? ""),
+    applyUpsert(incoming) {
+      const id = String(incoming.id ?? "");
+      if (!id) return false;
+      const all = loadShoppingItems();
+      const idx = all.findIndex((x) => x.id === id);
+      if (idx < 0) {
+        all.push(incoming);
+        saveShoppingItems(all);
+        return true;
+      }
+      const merged = mergeShoppingItem(all[idx], incoming);
+      if (JSON.stringify(merged) === JSON.stringify(all[idx])) return false;
+      all[idx] = merged;
+      saveShoppingItems(all);
+      return true;
+    },
+    applyRemove(id) {
+      const all = loadShoppingItems();
+      const next = all.filter((x) => x.id !== id);
+      if (next.length === all.length) return false;
+      saveShoppingItems(next);
+      return true;
+    },
+    readState: loadShoppingItems,
+  });
+
+  // Vorrat: einfacher Namens-Topf (LWW pro Eintrag reicht — seltene Änderungen).
+  registerJsonArrayPot<PantryEntry>({
+    pot: POT_SHOPPING_PANTRY,
+    storageKey: SHOPPING_PANTRY_KEY,
+    changeEvents: [SHOPPING_CHANGED_EVENT],
+  });
+
+  // Haushalts-Roster: pro Mitglied (`deviceId`) LWW über `updatedAt`, `removed`
+  // reist als Grabstein mit (ein Austritt ist ein Upsert mit `removed:true`, kein
+  // syncRemove — sonst beliebe ein Voll-Stand das Mitglied wieder). So kennen die
+  // eigenen Zweitgeräte denselben Haushalt.
+  registerJsonArrayPot<ShoppingMember>({
+    pot: POT_SHOPPING_MEMBER,
+    storageKey: SHOPPING_MEMBERS_KEY,
+    idOf: (m) => String(m.deviceId ?? ""),
+    updatedAtOf: (m) => String(m.updatedAt ?? ""),
+    changeEvents: [SHOPPING_CHANGED_EVENT],
+  });
+}

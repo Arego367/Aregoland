@@ -545,3 +545,24 @@ Eine Aufgabe oder eine ganze Liste muss nicht bei dir bleiben. Du kannst beides 
 **Negativ-Liste:** keine Tombstones beim Mitglied-Entfernen (entfernte Mitglieder fallen mit dem nächsten Aufgaben-Edit raus); kein „Verschieben in andere Liste = neue Mitgliedschaft erben" (Mitglieder werden nur beim Anlegen + beim Setzen der Listen-Mitglieder propagiert); kein Mehr-Stufen-Recht (jeder Eingeladene kann seinen eigenen Stand ändern, niemand zwischen ihnen ist „Moderator" außer dem Sender für Inhalts-Edits).
 
 ---
+
+## Einkaufsliste
+
+Eine gemeinsame Einkaufsliste für den Haushalt — halb füllt sie sich von selbst aus deinem Essensplan, halb wirfst du von Hand rein, was fehlt. **Öffnen:** im Alltag oben das **Drei-Punkte-Menü** → **„Einkaufsliste"**.
+
+**Woher die Einträge kommen.** Zwei Quellen, eine Liste:
+
+* **Aus dem Essensplan.** Hast du im Kochbuch Rezepte hinterlegt und Essen auf die Woche gelegt, stehen deren Zutaten automatisch auf der Liste. Planst du dasselbe Gericht mehrmals, steht unter der Zeile ein Hinweis wie **„für 3x Spaghetti einkaufen"**. Dieselbe Zutat aus zwei Rezepten (z.B. Tomaten) bleibt **eine** Zeile.
+* **Von Hand.** Was kein Rezept ist — Klopapier, Zahnpasta — tippst du direkt über **„+ Eintrag hinzufügen"** rein: Name, optional ein Laden, optional eine Menge (freier Text, z.B. „2 Packungen"). Von Hand Getipptes bleibt **immer** stehen, auch wenn du den Essensplan umstellst.
+
+**Nach Laden sortiert.** Jeder Eintrag kann einen Laden tragen; die Liste gruppiert dann von selbst danach (Aldi, Rewe …). Was keinen Laden hat, landet im **„Egal wo"-Fach** ganz unten. Kein Zwang — lass das Laden-Feld leer, wenn's dir egal ist.
+
+**„Hab ich immer da".** Neben jedem Eintrag sitzt ein kleiner Vorrats-Haken (Kisten-Symbol). Tippst du ihn, wandert die Sache in deinen Vorrat und kommt **nie wieder** von selbst auf die Liste — praktisch für Salz, Öl, Mehl, die sonst jede Woche neu draufstünden. Unten in der Liste siehst du deinen Vorrat und kannst einen Namen wieder freigeben.
+
+**Mit dem Haushalt teilen.** Oben in der Liste unter **„Mit dem Haushalt teilen"** nimmst du Kontakte dazu. Alle Beteiligten sehen **dieselbe** Liste — trägt einer etwas ein, taucht es bei den anderen auf.
+
+**Abhaken beim Einkaufen — mit Name.** Legst du im Laden „Milch" in den Wagen, tippst du den Haken links an der Zeile. Die anderen sehen dann **„Gekauft: Anna"** — so weiß jeder, dass sich schon jemand kümmert. Haken **zwei** dasselbe ab (weil beide gleichzeitig unterwegs waren), stehen beide Namen dran plus ein kleiner Hinweis **„Doppelkauf?"** — damit fällt so ein Missgeschick wenigstens auf. Der Haken ist dein eigener: er zeigt an, dass **du** es gekauft hast.
+
+**Aufräumen.** Ist der Einkauf durch, wischt **„Erledigtes aufräumen"** unten alle abgehakten Einträge weg. Die Rezept-Zutaten kommen beim nächsten Essensplan von selbst wieder.
+
+**Alles ohne Server.** Die Liste liegt nur auf den Geräten der Beteiligten und reist verschlüsselt direkt von Gerät zu Gerät. Ist jemand gerade offline, kommt sein Stand an, sobald ihr beide wieder verbunden seid — nichts geht über einen fremden Server, nichts wird zwischengelagert.

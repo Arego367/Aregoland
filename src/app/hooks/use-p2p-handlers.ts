@@ -88,6 +88,7 @@ import { applyIncomingPocketMoneyConfig, applyPocketMoneyEntryFromPeer, applyPoc
 import { applyIncomingGroupAreaConfig, loadGroupAreasPending, removeGroupAreasPending } from "@/app/lib/group-areas";
 import { applyReceivedPinboardEntry, loadPinboardPending, removePinboardPending } from "@/app/lib/pinboard";
 import { applyReceivedBringList, isBringSenderMember, loadBringPending, removeBringPending } from "@/app/lib/bring-list";
+import { applyReceivedShoppingList, isShoppingSenderMember, loadShoppingPending, removeShoppingPending } from "@/app/lib/shopping-list";
 import { applyReceivedPoll, isPollSenderMember, loadPollPending, removePollPending } from "@/app/lib/poll";
 import { applyReceivedCostItem, isCostSenderMember, loadCostPending, removeCostPending } from "@/app/lib/cost-split";
 import { applyReceivedBudgetItem, isBudgetSenderMember, loadBudgetPending, removeBudgetPending } from "@/app/lib/group-budget";
@@ -656,6 +657,19 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       }
     }
 
+    // Einkaufsliste (5.62) — pro Haushalts-Peer-Room den wartenden Voll-Stand nachreichen
+    async function flushPendingShoppingList(roomId: string) {
+      const items = loadShoppingPending(roomId);
+      if (items.length === 0) return;
+      const me = loadIdentity();
+      if (!me) return;
+      for (const payload of items) {
+        const ok = await manager.sendShoppingList(roomId, { _t: 'shopping_list_post', senderDeviceId: me.deviceId, payload });
+        if (!ok) return; // Leitung noch nicht bereit → beim nächsten Connect erneut
+      }
+      removeShoppingPending(roomId);
+    }
+
     // Abstimmungen (11.21) — pro Peer-Room nachreichen
     async function flushPendingPoll(roomId: string) {
       const items = loadPollPending(roomId);
@@ -960,6 +974,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         .then(() => flushPendingGroupAreas(roomId))
         .then(() => flushPendingPinboard(roomId))
         .then(() => flushPendingBring(roomId))
+        .then(() => flushPendingShoppingList(roomId))
         .then(() => flushPendingPoll(roomId))
         .then(() => flushPendingCost(roomId))
         .then(() => flushPendingBudget(roomId))
@@ -1408,6 +1423,21 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (!peerId || !isSenderAccountBound(msg.senderDeviceId, peerId)) return;
       if (!isBringSenderMember(msg.list.groupId, msg.senderDeviceId)) return;
       applyReceivedBringList(msg.list);
+    });
+
+    // Einkaufsliste (5.62): kontakt-basiert (nicht gruppen-, sondern haushalts-
+    // gebunden). Der SENDER muss konto-gebunden zum Peer der Leitung sein UND ein
+    // Haushalts-Mitglied — entweder schon in meinem Roster oder (Bootstrap beim
+    // Dazukommen) der mitgereiste Roster führt Sender UND mich als aktiv. So schiebt
+    // kein Fremder eine Liste unter; ein neues Mitglied kommt trotzdem sauber rein.
+    manager.onShoppingList((roomId, msg) => {
+      if (!msg?.payload) return;
+      const me = loadIdentity();
+      if (!me) return;
+      const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
+      if (!peerId || !isSenderAccountBound(msg.senderDeviceId, peerId)) return;
+      if (!isShoppingSenderMember(msg.senderDeviceId, msg.payload.members ?? [])) return;
+      applyReceivedShoppingList(msg.payload, msg.senderDeviceId);
     });
 
     // Abstimmung (11.21): der SENDER muss ein Mitglied der Gruppe sein —

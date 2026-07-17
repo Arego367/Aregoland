@@ -31,6 +31,7 @@ import type {
   RoomTaskComment,
   BookingRelayMessage,
   AbsenceRelayMessage,
+  ShoppingListPayload,
 } from '@/app/types';
 import { isBlocked } from '@/app/auth/contacts';
 import { logDiag, shortId as diagShortId } from '@/app/lib/diagnostics';
@@ -1021,6 +1022,18 @@ export interface BringListMessage {
   };
 }
 
+/**
+ * Die gemeinsame Einkaufsliste (5.62) — kontakt-basiert an die Haushalts-Mitglieder
+ * (11.19-Weg). EIN Paket trägt den ganzen Stand (`payload` = alle Einträge inkl.
+ * Grabsteine + der ganze Roster); der Empfänger merged pro Eintrag/Feld per LWW +
+ * `boughtBy`-Vereinigung. Rein P2P, kein Server.
+ */
+export interface ShoppingListMessage {
+  _t: 'shopping_list_post';
+  senderDeviceId: string;
+  payload: ShoppingListPayload;
+}
+
 /** Eine Abstimmung (11.21) — Meta per LWW, Stimmen pro Wähler per LWW (Union). */
 export interface PollMessage {
   _t: 'poll_post';
@@ -1339,6 +1352,7 @@ export class P2PManager {
   private groupAreaConfigCb: ((roomId: string, msg: GroupAreaConfigMessage) => void) | null = null;
   private pinboardCb: ((roomId: string, msg: PinboardMessage) => void) | null = null;
   private bringListCb: ((roomId: string, msg: BringListMessage) => void) | null = null;
+  private shoppingListCb: ((roomId: string, msg: ShoppingListMessage) => void) | null = null;
   private pollCb: ((roomId: string, msg: PollMessage) => void) | null = null;
   private costItemCb: ((roomId: string, msg: CostItemMessage) => void) | null = null;
   private budgetItemCb: ((roomId: string, msg: BudgetItemMessage) => void) | null = null;
@@ -1577,6 +1591,7 @@ export class P2PManager {
   onGroupAreaConfig(cb: (roomId: string, msg: GroupAreaConfigMessage) => void) { this.groupAreaConfigCb = cb; }
   onPinboardPost(cb: (roomId: string, msg: PinboardMessage) => void) { this.pinboardCb = cb; }
   onBringList(cb: (roomId: string, msg: BringListMessage) => void) { this.bringListCb = cb; }
+  onShoppingList(cb: (roomId: string, msg: ShoppingListMessage) => void) { this.shoppingListCb = cb; }
   onPoll(cb: (roomId: string, msg: PollMessage) => void) { this.pollCb = cb; }
   onCostItem(cb: (roomId: string, msg: CostItemMessage) => void) { this.costItemCb = cb; }
   onBudgetItem(cb: (roomId: string, msg: BudgetItemMessage) => void) { this.budgetItemCb = cb; }
@@ -2208,6 +2223,17 @@ export class P2PManager {
     if (!this.isEncryptionReady(c)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'bring_list_post');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
+  /** Sendet die gemeinsame Einkaufsliste (5.62) an ein Haushalts-Mitglieder-Gerät. */
+  async sendShoppingList(roomId: string, msg: ShoppingListMessage): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'shopping_list_post');
       c.channel.send(encrypted);
       return true;
     } catch { return false; }
@@ -3680,6 +3706,11 @@ export class P2PManager {
           try {
             const bl = JSON.parse(text) as BringListMessage;
             if (bl._t === 'bring_list_post') this.bringListCb?.(c.roomId, bl);
+          } catch { /* ignorieren */ }
+        } else if (msg.t === 'shopping_list_post') {
+          try {
+            const sl = JSON.parse(text) as ShoppingListMessage;
+            if (sl._t === 'shopping_list_post') this.shoppingListCb?.(c.roomId, sl);
           } catch { /* ignorieren */ }
         } else if (msg.t === 'poll_post') {
           try {

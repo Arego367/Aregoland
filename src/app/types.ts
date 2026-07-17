@@ -770,6 +770,122 @@ export interface MealPlanEntry {
   updatedAt?: string;
 }
 
+// ── Einkaufsliste (5.62) ────────────────────────────────────────────────────
+
+/** Woher ein Einkaufs-Eintrag stammt. */
+export type ShoppingItemOrigin =
+  /** Von Hand getippt (Klopapier) — bleibt IMMER stehen, wird nie neu gerechnet. */
+  | "manual"
+  /** Aus dem Essensplan projiziert — wird bei jeder Neuberechnung neu bestimmt. */
+  | "recipe";
+
+/**
+ * Ein „gekauft"-Vermerk EINER Person an einem Einkaufs-Eintrag (Doppelkauf-Basis).
+ *
+ * Der Zustand ist bewusst PRO Gerät/Person gehalten, nicht ein einzelnes Flag am
+ * Eintrag: haken zwei Personen dasselbe unabhängig ab (beide offline, dann Sync),
+ * würde ein einzelnes Last-Write-Wins-Flag den einen Namen verschlucken und der
+ * Doppelkauf-Hinweis nie feuern. Als Liste pro `deviceId` überleben beide Haken;
+ * der Merge ist eine Vereinigung über `deviceId` mit Pro-Eintrag-LWW über `at`.
+ * `bought:false` bleibt als Grabstein erhalten (ein Zurücknehmen soll ein älteres
+ * `bought:true` desselben Geräts nicht wiederbeleben).
+ */
+export interface ShoppingBought {
+  /** Gerät/Person, das/die abgehakt hat. */
+  deviceId: string;
+  /** Anzeigename-Schnappschuss (Anzeige löst lokal auf, wo möglich). */
+  name: string;
+  /** ISO-Datetime des letzten Umschaltens — zugleich der LWW-Anker pro Gerät. */
+  at: string;
+  /** Aktueller Zustand: true = gekauft, false = zurückgenommen (Grabstein). */
+  bought: boolean;
+}
+
+/**
+ * Ein Eintrag der Einkaufsliste (5.62). EINE Liste, „Laden" ist eine Eigenschaft
+ * des Eintrags (leer = „egal"-Fach) — die Ansicht gruppiert selbst danach. Menge
+ * ist optionaler Freitext, keine Mengen-Rechnerei.
+ *
+ * `origin` trennt die zwei Quellen: `manual` bleibt immer stehen, `recipe` wird
+ * aus dem Essensplan neu gerechnet (`reconcileFromMealPlan`). Damit löscht die
+ * Neuberechnung das von Hand Getippte nie. `key` (normalisierter Name) macht
+ * „eine Zutat = eine Zeile" — dieselbe Zutat aus zwei Rezepten bleibt EIN Eintrag,
+ * und der Kauf-Zustand (`boughtBy`) übersteht jede Neuberechnung, weil die
+ * Rezept-Zeile eine stabile, aus `key` abgeleitete ID trägt (`r:<key>`).
+ */
+export interface ShoppingItem {
+  /** Stabile ID. Rezept-Zeilen: `r:<key>` (deterministisch); manuelle: zufällig. */
+  id: string;
+  /** Normalisierter Name (`name.trim().toLowerCase()`) — Dedupe-Schlüssel. */
+  key: string;
+  /** Anzeige-Name (Schreibweise der Zutat/des Eintrags). */
+  name: string;
+  /** Laden (optional). Leer = „egal"-Fach in der gruppierten Ansicht. */
+  store?: string;
+  /** Menge als Freitext (optional), z.B. „500 g" — keine Rechnerei. */
+  amount?: string;
+  origin: ShoppingItemOrigin;
+  /**
+   * Nur bei `origin:'recipe'`: aus welchen Rezepten der Eintrag stammt und wie oft
+   * das Rezept in der Woche geplant ist — Basis für den Hinweis „für 3x Spaghetti
+   * einkaufen". Mehrere Rezepte (dieselbe Zutat aus zwei) stehen nebeneinander.
+   */
+  recipeRefs?: { recipeName: string; count: number }[];
+  /**
+   * Nur bei `origin:'recipe'`: das Gerät, dessen Essensplan diese Zeile projiziert
+   * — der EIGENTÜMER fürs Neurechnen/Entfernen im geteilten Haushalt. Nur der
+   * Eigentümer (oder ein Gerät ohne Eigentümer-Vermerk = eigene/Alt-Zeile) darf die
+   * Zeile bei der Neuberechnung aktualisieren oder entfernen; die Zeile eines
+   * anderen Haushalts-Mitglieds bleibt sichtbar, bis dessen Neuberechnung sie
+   * zurücknimmt. So löscht das eigene Neurechnen die Rezept-Zeile eines anderen
+   * Planers nie. Manuelle Einträge tragen keinen Eigentümer.
+   */
+  projectedBy?: string;
+  /** „Gekauft"-Vermerke pro Person (Doppelkauf-Basis, Vereinigungs-Merge). */
+  boughtBy: ShoppingBought[];
+  /** Last-Write-Wins-Anker für die skalaren Felder (Name/Laden/Menge/recipeRefs). */
+  updatedAt: string;
+  /** Grabstein (LWW) — gelöschter Eintrag, damit ein später Voll-Stand ihn nicht wiederbelebt. */
+  removed?: boolean;
+}
+
+/**
+ * Ein Mitglied der gemeinsamen Einkaufsliste (5.62 — Haushalts-Teilen). Die Liste
+ * wird KONTAKT-basiert geteilt (nicht über eine Kreis-Gruppe): jedes Mitglied ist
+ * ein Kontakt-Gerät. Der Roster reist im `shopping_list_post`-Paket mit und
+ * verbreitet sich selbst (fügt A den Kontakt C hinzu, erfährt auch B von C) —
+ * Vereinigungs-Merge pro `deviceId` mit LWW über `updatedAt`, `removed` als
+ * Grabstein (ein Austritt belebt sich nicht wieder). Rein P2P, kein Server.
+ */
+export interface ShoppingMember {
+  /** Gerät/Person im Haushalt (Kontakt-Geräte-ID). */
+  deviceId: string;
+  /** Anzeigename-Schnappschuss (Anzeige löst lokal über Kontakte auf, wo möglich). */
+  name: string;
+  /** Last-Write-Wins-Anker für den Roster-Eintrag. */
+  updatedAt: string;
+  /** Grabstein (LWW) — Mitglied hat den Haushalt verlassen / wurde entfernt. */
+  removed?: boolean;
+}
+
+/**
+ * Die ganze Einkaufslisten-Nutzlast, die im `shopping_list_post`-Paket kontakt-
+ * basiert an die Haushalts-Mitglieder reist (5.62). EIN Paket trägt den ganzen
+ * Stand; der Empfänger merged pro Eintrag/Feld per LWW (Einträge über
+ * `mergeShoppingItem`, Roster über `updatedAt`). `items` enthält auch die
+ * `removed`-Grabsteine, damit eine Löschung ankommt (Fehlen ≠ Löschen bei
+ * Vereinigungs-Merge). Rein P2P, kein Server, kein Index.
+ *
+ * Der Vorrat („hab ich immer da") reist NICHT mit — er ist ein Pro-Gerät-
+ * Projektions-Filter: jeder rechnet seine Rezept-Zeilen mit dem EIGENEN Vorrat,
+ * und die geteilten Einträge spiegeln bereits den Vorrat des Projizierenden
+ * (etwas als „immer da" markieren entfernt es aus der geteilten Liste).
+ */
+export interface ShoppingListPayload {
+  items: ShoppingItem[];
+  members: ShoppingMember[];
+}
+
 // ── Room Tasks (Räume-Aufgaben-Layer, 1158a Foundation) ─────────────────────
 
 export type RoomTaskStatus = 'open' | 'in_progress' | 'done' | 'rejected';

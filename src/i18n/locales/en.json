@@ -2386,7 +2386,8 @@
       "timeblocks": "Time blocks",
       "birthdays": "Birthdays",
       "slotRequest": "Request a time",
-      "cookbook": "Cookbook"
+      "cookbook": "Cookbook",
+      "shopping": "Shopping list"
     },
     "proposal": {
       "suggest": "Suggest",
@@ -4766,6 +4767,35 @@
     "ingredientRemove": "Remove ingredient",
     "ingredientCount_one": "{{count}} ingredient",
     "ingredientCount": "{{count}} ingredients"
+  },
+  "shopping": {
+    "title": "Shopping list",
+    "hint": "Filled from the meal plan and editable by hand.",
+    "empty": "Your shopping list is empty. Plan meals in the meal plan or just drop something in here.",
+    "addItem": "Add item",
+    "addSubmit": "Add",
+    "namePlaceholder": "What's missing? (e.g. toilet paper)",
+    "storePlaceholder": "Store (optional)",
+    "amountPlaceholder": "Amount",
+    "storeAny": "Anywhere",
+    "markBought": "Mark as bought",
+    "undoBought": "Not bought after all",
+    "boughtBy": "Bought: {{names}}",
+    "doubleBuy": "Double buy?",
+    "alwaysStocked": "Always have this",
+    "recipeHint": "buy for {{list}}",
+    "recipeTimes": "{{count}}x {{recipe}}",
+    "pantryTitle": "Always stocked",
+    "pantryHint": "These never show up on the list.",
+    "pantryRemove": "Remove {{name}} from always-stocked",
+    "clearBought": "Clear done items",
+    "deleteItem": "Delete item",
+    "shareTitle": "Share with household",
+    "shareHint": "Everyone sees the same list and who has already shopped.",
+    "shareAdd": "Add person",
+    "shareRemove": "Remove {{name}}",
+    "shareNobody": "Not shared with anyone yet.",
+    "shareNoContacts": "You have no contacts to share with yet."
   },
   "betaWelcome": {
     "title": "Welcome to Aregoland!",

@@ -24,6 +24,7 @@
     "test:group-areas": "tsx tests/group-areas.smoke.mjs",
     "test:pinboard": "tsx tests/pinboard.smoke.mjs",
     "test:bring-list": "tsx tests/bring-list.smoke.mjs",
+    "test:shopping-list": "tsx tests/shopping-list.smoke.mjs",
     "test:poll": "tsx tests/poll.smoke.mjs",
     "test:cost-split": "tsx tests/cost-split.smoke.mjs",
     "test:pocket-money": "tsx tests/pocket-money.smoke.mjs",

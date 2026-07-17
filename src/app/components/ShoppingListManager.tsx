@@ -1,0 +1,441 @@
+/**
+ * Einkaufslisten-Manager (5.62) — Verwaltungs-Bottom-Sheet für die eine
+ * Einkaufsliste, geöffnet aus dem Alltag-Plus-Dropdown (wie der Kochbuch-Manager).
+ *
+ * EINE Liste, nach Laden gruppiert („egal"-Fach zuletzt). Jeder Eintrag: Kauf-Haken
+ * mit Namen (Doppelkauf-Hinweis, wenn zwei dasselbe abhaken), optionaler Mengen-
+ * und Rezept-Hinweis („für 3x Spaghetti"), Vorrats-Haken „hab ich immer da". Neue
+ * Einträge kommen aus dem Essensplan (`reconcileFromMealPlan`, beim Öffnen + bei
+ * Plan-/Rezept-Änderung) ODER von Hand („+ Eintrag").
+ *
+ * CRUD direkt gegen `shopping-list.ts`; der Manager hört auf
+ * `aregoland-shopping-changed`/`-meal-plan-changed`/`-recipes-changed` + `storage`
+ * und zieht Fern-Sync live nach.
+ */
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { ShoppingCart, Check, PackageCheck, Trash2, X, Plus, Store, Users, UserPlus } from "lucide-react";
+import { EntityManagerSheet } from "./EntityManagerSheet";
+import Button from "./Button";
+import type { ShoppingItem, ShoppingMember } from "@/app/types";
+import {
+  loadShoppingItems,
+  loadPantry,
+  addManualItem,
+  removeItem,
+  setBought,
+  markAlwaysStocked,
+  removeFromPantry,
+  reconcileFromMealPlan,
+  groupByStore,
+  buyers,
+  isBought,
+  isDoubleBuy,
+  activeMembers,
+  addShoppingMember,
+  removeShoppingMember,
+  type PantryEntry,
+  SHOPPING_CHANGED_EVENT,
+} from "@/app/lib/shopping-list";
+import { MEAL_PLAN_CHANGED_EVENT } from "@/app/lib/meal-plan";
+import { RECIPES_CHANGED_EVENT } from "@/app/lib/recipes";
+import { loadIdentity } from "@/app/auth/identity";
+import { loadContacts } from "@/app/auth/contacts";
+import { resolveMemberName, ownDisplayName } from "@/app/lib/app-helpers";
+
+const INPUT_CLASS =
+  "w-full min-h-[44px] px-3 py-2 rounded-lg bg-surface border border-line text-fg placeholder:text-fg-muted text-sm focus:outline-none focus:ring-2 focus:ring-accent";
+
+/** Inline-Formular für einen manuellen Eintrag: Name (Pflicht) + Laden + Menge. */
+function AddItemForm({ onDone }: { onDone: () => void }) {
+  const { t } = useTranslation();
+  const [name, setName] = useState("");
+  const [store, setStore] = useState("");
+  const [amount, setAmount] = useState("");
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) return;
+    addManualItem({ name, store, amount });
+    setName("");
+    setStore("");
+    setAmount("");
+    onDone();
+  };
+
+  return (
+    <form onSubmit={submit} className="space-y-2">
+      <input
+        type="text"
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        placeholder={t("shopping.namePlaceholder")}
+        aria-label={t("shopping.namePlaceholder")}
+        className={INPUT_CLASS}
+        autoFocus
+      />
+      <div className="flex gap-2">
+        <input
+          type="text"
+          value={store}
+          onChange={(e) => setStore(e.target.value)}
+          placeholder={t("shopping.storePlaceholder")}
+          aria-label={t("shopping.storePlaceholder")}
+          className={`flex-1 min-w-0 ${INPUT_CLASS}`}
+        />
+        <input
+          type="text"
+          value={amount}
+          onChange={(e) => setAmount(e.target.value)}
+          placeholder={t("shopping.amountPlaceholder")}
+          aria-label={t("shopping.amountPlaceholder")}
+          className={`w-28 shrink-0 ${INPUT_CLASS}`}
+        />
+      </div>
+      <div className="flex gap-2 pt-1">
+        <Button type="button" variant="secondary" onClick={onDone} className="flex-1">
+          {t("common.cancel")}
+        </Button>
+        <Button type="submit" variant="primary" disabled={!name.trim()} className="flex-1">
+          {t("shopping.addSubmit")}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/** Eine Einkaufszeile: Kauf-Haken (mein Zustand) + Name/Menge/Rezept-Hinweis +
+ *  Käufer-Namen/Doppelkauf + „hab ich immer da" + Löschen (nur manuelle). */
+function ShoppingRow({
+  item,
+  myDeviceId,
+  myName,
+}: {
+  item: ShoppingItem;
+  myDeviceId: string;
+  myName: string;
+}) {
+  const { t } = useTranslation();
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const delTimer = useRef<number | null>(null);
+  useEffect(
+    () => () => {
+      if (delTimer.current) window.clearTimeout(delTimer.current);
+    },
+    [],
+  );
+
+  const boughtList = buyers(item);
+  const done = isBought(item);
+  const iBought = boughtList.some((b) => b.deviceId === myDeviceId);
+  const doubleBuy = isDoubleBuy(item);
+
+  // „für 3x Spaghetti · 2x Chili" — nur Rezepte, die mehrfach geplant sind.
+  const recipeHint = useMemo(() => {
+    const multi = (item.recipeRefs ?? []).filter((r) => r.count >= 2);
+    if (multi.length === 0) return "";
+    const parts = multi.map((r) => t("shopping.recipeTimes", { count: r.count, recipe: r.recipeName }));
+    return t("shopping.recipeHint", { list: parts.join(" · ") });
+  }, [item.recipeRefs, t]);
+
+  const buyerNames = boughtList
+    .map((b) => resolveMemberName(b.deviceId, myDeviceId))
+    .join(", ");
+
+  const toggleBought = () => setBought(item.id, { deviceId: myDeviceId, name: myName }, !iBought);
+
+  const handleDelete = () => {
+    if (confirmingDelete) {
+      if (delTimer.current) window.clearTimeout(delTimer.current);
+      delTimer.current = null;
+      setConfirmingDelete(false);
+      removeItem(item.id);
+    } else {
+      setConfirmingDelete(true);
+      if (delTimer.current) window.clearTimeout(delTimer.current);
+      delTimer.current = window.setTimeout(() => {
+        setConfirmingDelete(false);
+        delTimer.current = null;
+      }, 3000);
+    }
+  };
+
+  const metaParts: string[] = [];
+  if (item.amount) metaParts.push(item.amount);
+
+  return (
+    <div
+      className={`flex items-start gap-2 rounded-xl border border-line bg-surface p-2 ${
+        done ? "opacity-60" : ""
+      }`}
+    >
+      {/* Kauf-Haken — mein eigener „gekauft"-Zustand. */}
+      <button
+        type="button"
+        onClick={toggleBought}
+        aria-pressed={iBought}
+        aria-label={iBought ? t("shopping.undoBought") : t("shopping.markBought")}
+        className={`shrink-0 mt-0.5 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+          iBought
+            ? "bg-accent border-accent text-accent-fg"
+            : "border-line text-transparent hover:border-accent"
+        }`}
+      >
+        <Check size={20} aria-hidden="true" />
+      </button>
+
+      <div className="flex-1 min-w-0 py-1">
+        <div className={`text-sm font-semibold text-fg ${done ? "line-through" : ""}`}>
+          {item.name}
+        </div>
+        {metaParts.length > 0 && (
+          <div className="text-xs text-fg-muted">{metaParts.join(" · ")}</div>
+        )}
+        {recipeHint && <div className="text-xs text-fg-muted">{recipeHint}</div>}
+        {done && (
+          <div className="text-xs mt-0.5">
+            <span className="text-icon-green">{t("shopping.boughtBy", { names: buyerNames })}</span>
+            {doubleBuy && (
+              <span className="text-warning font-semibold"> · {t("shopping.doubleBuy")}</span>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Vorrats-Haken „hab ich immer da". */}
+      <button
+        type="button"
+        onClick={() => markAlwaysStocked(item)}
+        aria-label={t("shopping.alwaysStocked")}
+        title={t("shopping.alwaysStocked")}
+        className="shrink-0 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-fg-muted hover:text-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+      >
+        <PackageCheck size={18} aria-hidden="true" />
+      </button>
+
+      {/* Löschen — nur manuelle Einträge (Rezept-Zeilen räumt die Neuberechnung / der Vorrats-Haken). */}
+      {item.origin === "manual" && (
+        <button
+          type="button"
+          onClick={handleDelete}
+          aria-label={confirmingDelete ? t("calendar.confirmDelete") : t("shopping.deleteItem")}
+          className={`shrink-0 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+            confirmingDelete ? "bg-danger text-danger-fg animate-pulse" : "text-fg-muted hover:text-danger"
+          }`}
+        >
+          <Trash2 size={18} aria-hidden="true" />
+        </button>
+      )}
+    </div>
+  );
+}
+
+/**
+ * „Mit dem Haushalt teilen" — kontakt-basiert (11.19-Weg): Kontakte als Mitglieder
+ * der EINEN gemeinsamen Liste. Alle sehen denselben Stand; wer abhakt, steht mit
+ * Namen dran (Doppelkauf-Hinweis). Zeigt die anderen Mitglieder als entfernbare
+ * Chips + einen Kontakt-Auswähler zum Dazunehmen. Rein P2P (kein Server).
+ */
+function ShareSection({ myDeviceId }: { myDeviceId: string }) {
+  const { t } = useTranslation();
+  const [members, setMembers] = useState<ShoppingMember[]>(activeMembers);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const contacts = useMemo(() => loadContacts(), []);
+
+  useEffect(() => {
+    const refresh = () => setMembers(activeMembers());
+    window.addEventListener(SHOPPING_CHANGED_EVENT, refresh);
+    window.addEventListener("storage", refresh);
+    return () => {
+      window.removeEventListener(SHOPPING_CHANGED_EVENT, refresh);
+      window.removeEventListener("storage", refresh);
+    };
+  }, []);
+
+  const others = useMemo(() => members.filter((m) => m.deviceId !== myDeviceId), [members, myDeviceId]);
+  const addable = useMemo(() => {
+    const memberIds = new Set(members.map((m) => m.deviceId));
+    return contacts.filter((c) => c.deviceId && !memberIds.has(c.deviceId));
+  }, [members, contacts]);
+
+  return (
+    <div className="mb-4">
+      <div className="flex items-center gap-1.5 px-1 mb-1">
+        <Users size={13} className="text-fg-muted shrink-0" aria-hidden="true" />
+        <h3 className="text-xs font-bold uppercase tracking-wider text-fg-muted">{t("shopping.shareTitle")}</h3>
+      </div>
+      <p className="text-xs text-fg-muted px-1 mb-2">{t("shopping.shareHint")}</p>
+      <div className="flex flex-wrap gap-2 px-1">
+        {others.map((m) => {
+          const name = resolveMemberName(m.deviceId, myDeviceId);
+          return (
+            <span
+              key={m.deviceId}
+              className="inline-flex items-center gap-1 min-h-[44px] rounded-full bg-surface-2 border border-line pl-3 pr-1 text-sm text-fg"
+            >
+              {name}
+              <button
+                type="button"
+                onClick={() => removeShoppingMember(m.deviceId)}
+                aria-label={t("shopping.shareRemove", { name })}
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full text-fg-muted hover:text-danger transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              >
+                <X size={16} aria-hidden="true" />
+              </button>
+            </span>
+          );
+        })}
+        <button
+          type="button"
+          onClick={() => setPickerOpen((v) => !v)}
+          aria-expanded={pickerOpen}
+          className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-full border border-dashed border-line text-sm text-fg-muted hover:text-accent hover:border-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          <UserPlus size={16} aria-hidden="true" />
+          {t("shopping.shareAdd")}
+        </button>
+      </div>
+      {others.length === 0 && !pickerOpen && (
+        <p className="text-xs text-fg-muted px-1 mt-2">{t("shopping.shareNobody")}</p>
+      )}
+      {pickerOpen && (
+        <div className="mt-2 space-y-1 px-1">
+          {addable.length === 0 ? (
+            <p className="text-xs text-fg-muted">{t("shopping.shareNoContacts")}</p>
+          ) : (
+            addable.map((c) => (
+              <button
+                key={c.deviceId}
+                type="button"
+                onClick={() => addShoppingMember(c.deviceId, c.displayName)}
+                className="w-full flex items-center gap-2 min-h-[44px] px-3 rounded-lg bg-surface border border-line text-sm text-fg text-left hover:border-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              >
+                <Plus size={16} className="text-accent shrink-0" aria-hidden="true" />
+                <span className="truncate">{c.displayName || t("menschen.unknownLabel")}</span>
+              </button>
+            ))
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function ShoppingListManager({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation();
+  const [items, setItems] = useState<ShoppingItem[]>(loadShoppingItems);
+  const [pantry, setPantry] = useState<PantryEntry[]>(loadPantry);
+
+  const identity = useMemo(() => loadIdentity(), []);
+  const myDeviceId = identity?.deviceId ?? "";
+  const myName = useMemo(() => ownDisplayName(), []);
+
+  // Beim Öffnen aus dem Essensplan neu rechnen; danach nur noch Anzeige nachziehen.
+  useEffect(() => {
+    reconcileFromMealPlan();
+    const refresh = () => {
+      setItems(loadShoppingItems());
+      setPantry(loadPantry());
+    };
+    // Plan-/Rezept-Änderung (lokal oder per Sync) → Rezept-Zeilen neu rechnen.
+    const reconcileAndRefresh = () => {
+      reconcileFromMealPlan();
+      refresh();
+    };
+    refresh();
+    window.addEventListener(SHOPPING_CHANGED_EVENT, refresh);
+    window.addEventListener("storage", refresh);
+    window.addEventListener(MEAL_PLAN_CHANGED_EVENT, reconcileAndRefresh);
+    window.addEventListener(RECIPES_CHANGED_EVENT, reconcileAndRefresh);
+    return () => {
+      window.removeEventListener(SHOPPING_CHANGED_EVENT, refresh);
+      window.removeEventListener("storage", refresh);
+      window.removeEventListener(MEAL_PLAN_CHANGED_EVENT, reconcileAndRefresh);
+      window.removeEventListener(RECIPES_CHANGED_EVENT, reconcileAndRefresh);
+    };
+  }, []);
+
+  const groups = useMemo(() => groupByStore(items), [items]);
+  const hasBought = useMemo(() => items.some((it) => isBought(it)), [items]);
+  const isEmpty = items.length === 0;
+
+  const clearBought = () => {
+    for (const it of loadShoppingItems()) {
+      if (isBought(it)) removeItem(it.id);
+    }
+  };
+
+  return (
+    <EntityManagerSheet
+      title={t("shopping.title")}
+      addLabel={t("shopping.addItem")}
+      hint={t("shopping.hint")}
+      renderAddForm={(close) => <AddItemForm onDone={close} />}
+      footer={
+        hasBought ? (
+          <Button type="button" variant="secondary" onClick={clearBought} className="w-full">
+            {t("shopping.clearBought")}
+          </Button>
+        ) : undefined
+      }
+      onClose={onClose}
+    >
+      <ShareSection myDeviceId={myDeviceId} />
+
+      {isEmpty ? (
+        <div className="flex flex-col items-center gap-2 py-8 text-center">
+          <ShoppingCart size={28} className="text-fg-muted" aria-hidden="true" />
+          <p className="text-sm text-fg-muted">{t("shopping.empty")}</p>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {groups.map((g) => (
+            <div key={g.store || "__any__"} className="space-y-2">
+              <div className="flex items-center gap-1.5 px-1">
+                <Store size={13} className="text-fg-muted shrink-0" aria-hidden="true" />
+                <h3 className="text-xs font-bold uppercase tracking-wider text-fg-muted truncate">
+                  {g.store || t("shopping.storeAny")}
+                </h3>
+              </div>
+              {g.items.map((it) => (
+                <ShoppingRow key={it.id} item={it} myDeviceId={myDeviceId} myName={myName} />
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Vorrat verwalten — „hab ich immer da"-Namen wieder freigeben. */}
+      {pantry.length > 0 && (
+        <div className="mt-4 pt-4 border-t border-line">
+          <div className="flex items-center gap-1.5 px-1 mb-2">
+            <PackageCheck size={13} className="text-fg-muted shrink-0" aria-hidden="true" />
+            <h3 className="text-xs font-bold uppercase tracking-wider text-fg-muted">
+              {t("shopping.pantryTitle")}
+            </h3>
+          </div>
+          <p className="text-xs text-fg-muted px-1 mb-2">{t("shopping.pantryHint")}</p>
+          <div className="flex flex-wrap gap-2 px-1">
+            {pantry.map((p) => (
+              <span
+                key={p.id}
+                className="inline-flex items-center gap-1 min-h-[44px] rounded-full bg-surface-2 border border-line pl-3 pr-1 text-sm text-fg"
+              >
+                {p.name}
+                <button
+                  type="button"
+                  onClick={() => removeFromPantry(p.id)}
+                  aria-label={t("shopping.pantryRemove", { name: p.name })}
+                  className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full text-fg-muted hover:text-danger transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                >
+                  <X size={16} aria-hidden="true" />
+                </button>
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+    </EntityManagerSheet>
+  );
+}
