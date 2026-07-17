@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import type { UserIdentity } from "@/app/auth/identity";
 import { getSigningKey, saveAlId, getVerwalter, setKindStatus } from "@/app/auth/identity";
-import { isGuardianAnchored, addGuardianAnchor } from "@/app/lib/guardian-anchors";
+import { isGuardianAnchored, addGuardianAnchor, initGuardianAnchorSync } from "@/app/lib/guardian-anchors";
 import { signData } from "@/app/auth/crypto";
 import { setSessionToken } from "@/app/auth/session-token";
 import { recordContact } from "@/app/auth/security-lock";
@@ -137,6 +137,13 @@ export function useInboxListener(args: InboxListenerArgs) {
 
   useEffect(() => {
     if (!identity) return;
+
+    // 834c: Den Verwalter-Anker-Topf am gemeinsamen Geräte-Abgleich registrieren,
+    // sobald eine Identität steht. Dieser Listener ist der Boot-Zeit-Konsument des
+    // Ankers (das auth_ok-Gate weiter unten); damit ein Zweitgerät, das den QR nie
+    // gescannt hat, den bezeugten Anker vom Erstgerät P2P lernt, muss der Satz als
+    // Sync-Topf laufen. Idempotent (registerJsonArrayPot überschreibt denselben Topf).
+    initGuardianAnchorSync();
 
     const RECONNECT_DELAYS_MS = [1000, 2000, 5000, 15000, 60000] as const;
     let unmounted = false;
