@@ -28,7 +28,7 @@
 // keine Server-Byte-Proxy-Dauerlösung). Der Aufrufer (space-cloud-api) nutzt den
 // Server-Proxy bis A6b nur noch als gracefulen Notnagel, nicht als Dauerbetrieb.
 
-import { sendSpaceSync } from '@/app/lib/spaces-api';
+import { sendSpaceSync, type SpaceSyncResult } from '@/app/lib/spaces-api';
 import { loadIdentity } from '@/app/auth/identity';
 import {
   listBridgeDeviceIds,
@@ -48,7 +48,16 @@ import { readSpaceRecords, type SpaceIndexFileRecord } from '@/app/lib/space-clo
 
 // ── Parameter ────────────────────────────────────────────────────────────────
 
-/** Roh-Größe pro Chunk; base64 bläht ~4/3 auf. Größer = weniger Ratchet-Schritte. */
+/**
+ * Roh-Größe pro Chunk; base64 bläht ~4/3 auf. Größer = weniger Ratchet-Schritte.
+ * GEKOPPELT an das Body-Limit von POST /space-sync (SPACE_SYNC_MAX_BODY_BYTES,
+ * signaling-server/server.js, 1 MiB): ein Chunk-Frame wird base64-kodiert
+ * (×4/3) und dann in den libsignal-Envelope gepackt (nochmal ×4/3 + Overhead)
+ * — 256 KiB roh ≈ 470 KB Body. Wer den Chunk vergrößert, muss gegen dieses
+ * Limit rechnen, sonst weist der Server jeden Strom-Frame mit 413 ab (sendSeq
+ * wirft dann sofort — kein stilles Scheitern mehr, aber der Relay wäre wieder
+ * genauso tot wie vor der 8-KiB→1-MiB-Weitung).
+ */
 const CHUNK_SIZE = 256 * 1024;
 /** Wartezeit auf die erste Brücken-Zusage (Angebot/Anfrage). */
 const OFFER_TIMEOUT_MS = 8000;
@@ -182,27 +191,38 @@ function decodeBase64(data: string): Uint8Array {
 // Strom-Frames (`sendSeq`, awaitend) teilen sich dieselbe Kette, sodass nie zwei
 // Verschlüsselungen ans selbe Ziel überlappen. Der Server reicht die Frames in
 // Empfangsreihenfolge ans Ziel weiter.
-const sendChains = new Map<string, Promise<void>>();
-function enqueueSend(target: string, msg: SpaceCloudRelayMessage): Promise<void> {
+const sendChains = new Map<string, Promise<unknown>>();
+function enqueueSend(target: string, msg: SpaceCloudRelayMessage): Promise<SpaceSyncResult> {
   const prev = sendChains.get(target) ?? Promise.resolve();
-  const next = prev.then(() => sendSpaceSync(target, msg)).then(
-    () => {},
-    () => {},
-  );
+  const result = prev.then(() => sendSpaceSync(target, msg));
+  // Die Kette selbst bleibt fehler-tolerant (sendSpaceSync wirft nie, aber die
+  // Kette darf auch künftig nicht an einem Glied hängenbleiben).
+  const next = result.then(() => {}, () => {});
   sendChains.set(target, next);
   // Kette aufräumen, sobald sie leer läuft (kein unbegrenztes Map-Wachstum).
   void next.then(() => {
     if (sendChains.get(target) === next) sendChains.delete(target);
   });
-  return next;
+  return result;
 }
 /** Steuer-Nachricht (Einzel-Frame): fire-and-forget, aber pro-Ziel serialisiert. */
 function send(target: string, msg: SpaceCloudRelayMessage): void {
   void enqueueSend(target, msg);
 }
-/** Strom-Frame: pro-Ziel serialisiert senden und auf den Abschluss warten. */
+/**
+ * Strom-Frame: pro-Ziel serialisiert senden und auf den Abschluss warten.
+ * Eine aktive Server-ABLEHNUNG des Frames (z.B. 413 body_too_large) wirft
+ * sofort — der laufende Transfer bricht dann mit klarem Fehler ab, statt still
+ * weiterzustreamen und erst nach dem 30-s-Inaktivitäts-Timeout aufzugeben.
+ * Genau so lief es vorher IMMER: jeder 256-KiB-Chunk riss die alte 8-KiB-
+ * Grenze von /space-sync, das {ok:false} wurde geschluckt, und jeder
+ * Brücken-Transfer endete im Timeout + Server-Proxy-Fallback (Befund 814/815).
+ * Netz-Fehler werfen ebenfalls (der Frame kam nicht an, Weitersenden wäre
+ * sinnlos); nur der Erfolg lässt den Strom weiterlaufen.
+ */
 async function sendSeq(target: string, msg: SpaceCloudRelayMessage): Promise<void> {
-  await enqueueSend(target, msg);
+  const r = await enqueueSend(target, msg);
+  if (!r.ok) throw new Error(`relay_frame_${r.reason ?? 'failed'}${r.status ? `_${r.status}` : ''}`);
 }
 
 function myDeviceId(): string {

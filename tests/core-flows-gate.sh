@@ -145,6 +145,14 @@ SMOKE_TESTS=(
   tests/space-cloud-index-sync.smoke.mjs
   tests/space-access-notify.smoke.mjs
   tests/space-sync-roster.smoke.mjs
+  # GERAETE-ABGLEICH — die /space-sync-LEITUNG selbst (Server-Subprozess):
+  # E2E-Envelope-Relay, fail-closed-Auth, und die Body-Groessengrenze (815).
+  # Die Groesse MUSS im Gate stehen: die alte pauschale 8-KiB-Grenze hat jeden
+  # echten Haus-Voll-Sync sechs Wochen lang STUMM weggeworfen (Befund 814) —
+  # kein Test mass je die Groesse, der Fehler fiel nur durch Zufall auf. Der
+  # Test prueft Alltagsgroessen durch (200/470 KB), 413 statt stummem 400
+  # drueber, Server-Log der Ablehnung und den Abbruch statt Endlos-Puffern.
+  signaling-server/space-sync-e2e.smoke.mjs
   tests/room-task-rewards.smoke.mjs
   tests/transfer-throttle.smoke.mjs
   tests/task-sender-binding.smoke.mjs
@@ -159,6 +167,20 @@ SMOKE_TESTS=(
   # ANRUF — Anrufverlauf-/In-Chat-Anruf-Logik
   tests/call-log.smoke.mjs
 )
+
+# ── Signaling-Server-Abhaengigkeiten VOR Phase 1 sicherstellen ──────────────
+# (Block stand vor Phase 2; seit space-sync-e2e in Phase 1 den Server als
+# Subprozess startet, muss er frueher laufen.) Die echten Server-Tests brauchen
+# signaling-server/node_modules (ws, better-sqlite3) — liegt NICHT in Forgejo
+# (git-ignoriert). Wird der Host-Ordner mal geleert (z.B. ein versehentliches
+# `git clean -fdx`, Anlass 568t/572), schluege der Server-Start mit
+# ERR_MODULE_NOT_FOUND ('ws') fehl und das Gate bliebe dauerhaft rot, bis es
+# jemand von Hand bemerkt. Darum selbst-heilend nachinstallieren, falls die
+# Abhaengigkeiten fehlen. Vorhanden = Sekundenbruchteil (nur ein Datei-Check).
+if [ ! -d signaling-server/node_modules/ws ]; then
+  echo "→ signaling-server/node_modules fehlt — installiere (npm ci) ..."
+  ( cd signaling-server && npm ci )
+fi
 
 echo
 echo "── Phase 1: Smoke-Tests (Node) ─────────────────────────────────────"
@@ -400,20 +422,6 @@ PLAYWRIGHT_TESTS=(
   # Kontakt-Stempel, nie auf eine feste Frist.
   tests/security-gate-574e.spec.ts
 )
-
-# ── Signaling-Server-Abhaengigkeiten sicherstellen ──────────────────────────
-# Die echten Zwei-Kontext-/Gruppen-Anruf-Tests (call-2ctx-e2e, group-call-seal)
-# starten den Signaling-Server als Host-Subprozess (node signaling-server/server.js)
-# — der braucht signaling-server/node_modules (ws, better-sqlite3). Diese liegen
-# NICHT in Forgejo (git-ignoriert). Wird der Host-Ordner mal geleert (z.B. ein
-# versehentliches `git clean -fdx`, Anlass 568t/572), schlaegt der Server-Start
-# mit ERR_MODULE_NOT_FOUND ('ws') fehl und das Gate bliebe dauerhaft rot, bis es
-# jemand von Hand bemerkt. Darum hier selbst-heilend nachinstallieren, falls die
-# Abhaengigkeiten fehlen. Vorhanden = Sekundenbruchteil (nur ein Datei-Check).
-if [ ! -d signaling-server/node_modules/ws ]; then
-  echo "→ signaling-server/node_modules fehlt — installiere (npm ci) ..."
-  ( cd signaling-server && npm ci )
-fi
 
 echo
 echo "── Phase 2: Browser-E2E (Playwright) ───────────────────────────────"

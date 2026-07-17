@@ -1,5 +1,5 @@
 // Smoke-Test für Aufgabe 366c (Server-vs-P2P-Audit 366) — E2E-Verschlüsselung
-// des Haus-Voll-Syncs (`/space-sync`).
+// des Haus-Voll-Syncs (`/space-sync`) — plus die Body-Größengrenze der Leitung.
 //
 // Bringt den Signaling-Server in einem Sub-Prozess hoch und prüft:
 //
@@ -11,10 +11,24 @@
 //  3. Legacy-Klartext-Pfad (Alt-Clients vor 366c): POST mit `payload` wird
 //     weiter als `type:'space_sync'` mit Mitgliederliste relayt (Abwärtskompat).
 //  4. Bad request: weder `payload` noch `enc` → 400.
+//  5. GRÖSSE (Befund 814, Fix 815): Bodies in Alltagsgröße gehen DURCH —
+//     ~200 KB (echter Haus-Voll-Sync mit Icon nach E2E-Envelope) und ~470 KB
+//     (ein 256-KiB-Chunk des Haus-Wolke-Relays) werden zugestellt. Vorher warf
+//     die pauschale 8-KiB-Grenze von readBody jeden echten Hausstand stumm weg,
+//     sechs Wochen lang.
+//  6. Über dem Limit (1 MiB) → 413 mit `error:'body_too_large'` + Server-Log.
+//     BEWUSST 413 und nicht 400: Test 4 sichert 400 bereits für „kein
+//     payload/enc" — eine 400-Prüfung hier könnte nicht unterscheiden, ob die
+//     Größengrenze griff oder bloß der Feld-Check (genau die Falle, mit der
+//     der alte stumme 400 unsichtbar blieb).
+//  7. Abbruch statt Puffern: ein 48-MB-Strom wird abgebrochen, sobald die
+//     Grenze reißt — der Server liest NICHT zu Ende (vorher puffert readBody
+//     beliebig große Bodies komplett in den Speicher, trotz Ablehnung bei 8 KiB).
 //
 // Lauf: `node signaling-server/space-sync-e2e.smoke.mjs`.
 
 import { spawn } from 'child_process';
+import { request as httpRequest } from 'http';
 import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
@@ -195,6 +209,92 @@ async function run() {
     body: JSON.stringify({ target_user_id: TARGET, space_id: SPACE_ID }),
   });
   assertEq(res.status, 400, 'space-sync without payload/enc → 400');
+
+  // — 5. Alltagsgroße Bodies gehen DURCH und werden zugestellt (Befund 814) —
+  // Größen aus der 814-Messung: ~200 KB = echter Voll-Sync mit Haus-Icon nach
+  // E2E-Envelope; ~470 KB = ein 256-KiB-Chunk des Haus-Wolke-Relays
+  // (space-cloud-relay.ts CHUNK_SIZE, base64 + Envelope). Beide Klassen müssen
+  // durch die Leitung — Zustellung wird MIT geprüft (der Blob kommt vollständig
+  // und unverändert an), nicht nur der Statuscode.
+  for (const [label, bodyChars] of [['voll-sync ~200 KB', 200_000], ['wolke-relay-chunk ~470 KB', 470_000]]) {
+    const bigEnc = {
+      v: 1,
+      sender_device_id: SENDER,
+      signal_message: { type: 1, body: 'A'.repeat(bodyChars) },
+    };
+    received = collectMessages(targetWs, 1200);
+    res = await fetch(`${BASE}/space-sync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-session-token': sessionToken },
+      body: JSON.stringify({ target_user_id: TARGET, space_id: SPACE_ID, enc: bigEnc }),
+    });
+    assertEq(res.status, 200, `${label}: status 200 (kam durch die Größengrenze)`);
+    msgs = await received;
+    const bigMsg = msgs.find((m) => m.type === 'space_sync_enc' && m.enc?.signal_message?.body?.length === bodyChars);
+    assertTrue(!!bigMsg, `${label}: vollständig ans Ziel zugestellt`);
+  }
+
+  // — 6. Über dem Limit → 413 body_too_large + Server-Log —
+  // BEWUSST 413 statt 400 prüfen: 400 sichert Test 4 schon für „kein
+  // payload/enc" — mit 400 wäre nicht unterscheidbar, ob die Größengrenze
+  // griff oder der Feld-Check. 1,2 MiB liegt über dem 1-MiB-Limit
+  // (SPACE_SYNC_MAX_BODY_BYTES, server.js).
+  const overEnc = {
+    v: 1,
+    sender_device_id: SENDER,
+    signal_message: { type: 1, body: 'A'.repeat(1_300_000) },
+  };
+  received = collectMessages(targetWs, 800);
+  res = await fetch(`${BASE}/space-sync`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-session-token': sessionToken },
+    body: JSON.stringify({ target_user_id: TARGET, space_id: SPACE_ID, enc: overEnc }),
+  });
+  assertEq(res.status, 413, 'body über 1 MiB → 413 (nicht der mehrdeutige 400)');
+  const overBody = await res.json();
+  assertEq(overBody.error, 'body_too_large', '413 trägt error=body_too_large');
+  assertTrue(overBody.max_bytes > 0, '413 nennt das Limit (max_bytes)');
+  msgs = await received;
+  assertTrue(!msgs.find((m) => m.type === 'space_sync_enc' && m.enc?.signal_message?.body?.length === 1_300_000), 'abgewiesener Body wird NICHT zugestellt');
+  // Schritt-B-Kern: die Ablehnung ist im Server-Log sichtbar (vorher: nichts).
+  assertTrue(
+    childOutput.some(([, text]) => text.includes('[space-sync] Sync abgewiesen')),
+    'Server loggt die Ablehnung mit Grund und Größe',
+  );
+
+  // — 7. Abbruch statt Puffern: 48-MB-Strom wird abgebrochen, nicht gelesen —
+  // Vorher las readBody einen beliebig großen Body komplett zu Ende in den
+  // Speicher, obwohl er bei 8 KiB längst abgelehnt war (kein req.destroy()).
+  // Jetzt: Verbindung fällt, sobald die Grenze reißt. Gemessen wird, wie viel
+  // der Client absetzen konnte, bevor der Server dichtmacht — deutlich unter
+  // den 48 MB (Toleranz 16 MB für Kernel-/Node-Puffer auf localhost).
+  const TOTAL = 48 * 1024 * 1024;
+  const CHUNK = Buffer.alloc(256 * 1024, 0x41);
+  const written = await new Promise((resolveWritten) => {
+    let sent = 0;
+    let settled = false;
+    const done = () => { if (!settled) { settled = true; resolveWritten(sent); } };
+    const creq = httpRequest({
+      host: '127.0.0.1',
+      port: Number(TEST_PORT),
+      path: '/space-sync',
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-session-token': sessionToken, 'Content-Length': TOTAL },
+    });
+    creq.on('error', done);           // EPIPE/ECONNRESET = Server hat gekappt
+    creq.on('response', (r) => { r.resume(); r.on('end', done); r.on('error', done); });
+    const pump = () => {
+      while (sent < TOTAL) {
+        if (settled) return;
+        sent += CHUNK.length;
+        if (!creq.write(CHUNK)) { creq.once('drain', pump); return; }
+      }
+      creq.end();
+    };
+    pump();
+    setTimeout(done, 8000); // Netz-Sicherheitsanker — Assertion unten urteilt
+  });
+  assertTrue(written < 16 * 1024 * 1024, `48-MB-Strom früh abgebrochen (nur ${Math.round(written / 1024 / 1024)} MB abgesetzt, nicht zu Ende gelesen)`);
 
   senderWs.close();
   targetWs.close();

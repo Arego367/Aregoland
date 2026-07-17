@@ -4408,14 +4408,63 @@ function wakeupTargetDevices(targetDeviceId) {
   }
 }
 
-function readBody(req) {
+// Text-JSON-Bodies. Standard-Limit 8 KiB; Endpoints mit legitim großen Bodies
+// (Voll-Sync, siehe SPACE_SYNC_MAX_BODY_BYTES) geben ihr eigenes maxBytes mit.
+// Gezählt wird in BYTES (wie nginx' client_max_body_size davor), nicht in
+// String-Zeichen — und gesammelt als Buffer mit EINER End-Dekodierung, damit
+// ein Multi-Byte-UTF-8-Zeichen an einer Chunk-Grenze nicht zerrissen wird.
+//
+// Bei Überschreitung wird SOFORT abgebrochen statt weiterzupuffern: Stream
+// pausieren, reject, und die Verbindung im nächsten Macrotask kappen. Das
+// destroy läuft bewusst per setImmediate NACH dem reject: der catch des
+// Endpoint-Handlers (Microtask) kann so noch eine 413-Antwort auf den noch
+// offenen Socket schreiben, erst danach fällt die Verbindung — ein 50-MB-Body
+// wird also weder zu Ende gelesen noch komplett gepuffert (max. Limit + 1 Chunk).
+function readBody(req, maxBytes = 8192) {
   return new Promise((resolve, reject) => {
-    let body = '';
-    req.on('data', c => { body += c; if (body.length > 8192) reject(new Error('too large')); });
-    req.on('end', () => resolve(body));
-    req.on('error', reject);
+    const chunks = [];
+    let total = 0;
+    let tooLarge = false;
+    req.on('data', (c) => {
+      if (tooLarge) return;
+      total += c.length;
+      if (total > maxBytes) {
+        tooLarge = true;
+        req.pause();
+        const err = new Error('too large');
+        err.code = 'body_too_large';
+        err.receivedBytes = total;
+        err.maxBytes = maxBytes;
+        reject(err);
+        setImmediate(() => req.destroy());
+        return;
+      }
+      chunks.push(c);
+    });
+    req.on('end', () => { if (!tooLarge) resolve(Buffer.concat(chunks).toString('utf8')); });
+    req.on('error', (e) => { if (!tooLarge) reject(e); });
   });
 }
+
+// Body-Limit der Voll-Sync-Leitung POST /space-sync — der EINZIGE readBody-
+// Endpoint mit legitim großen Bodies; alle anderen bleiben bei 8 KiB.
+// Gemessene Alltagswerte (Aufgabe 814): Haus-Voll-Sync mit Icon/Emojis
+// ~124 KB Klartext → ~200 KB nach E2E-Envelope; ein 256-KiB-Chunk des
+// Haus-Wolke-Relays (space-cloud-relay.ts, base64 + Envelope) → ~470 KB.
+// 1 MiB trägt beides mit gut 2× Puffer, ohne ein Scheunentor zu öffnen.
+//
+// Dies ist die MASSGEBLICHE Grenze. nginx davor steht BEWUSST etwas höher
+// (client_max_body_size 2m auf location /space-sync, deploy/nginx/snippets/
+// aregoland-api-locations.conf) — als grober äußerer Wall, NICHT deckungsgleich:
+// läge nginx auf demselben 1 MiB, wiese es einen knapp zu großen Body VOR Node
+// ab, und Nodes detaillierter Ablehnungs-Log (Grund + Größe, Schritt B von 815)
+// + die JSON-413-Antwort feuerten in Produktion nie. Mit dem höheren Wall
+// ERREICHT ein 1–2m-Body Node, wird hier geloggt + als `body_too_large`
+// beantwortet, und der readBody-Abbruch kappt ihn bei 1 MiB + 1 Chunk (nichts
+// geht an den Fan-Out — Node weist vor der Zustellung ab). >2m fängt nginx ab,
+// bevor überhaupt gepuffert wird. Wer diese Grenze ändert, hält den nginx-Wall
+// darüber.
+const SPACE_SYNC_MAX_BODY_BYTES = 1_048_576;
 
 // 1224d: Binäre Upload-Bodies (Datei-Brei) brauchen einen größeren Buffer als
 // readBody (8 KB Text-JSON). Cap auf 1 GiB — die Wolke ist kein Backup-Pfad.
@@ -7874,7 +7923,29 @@ const server = createServer(async (req, res) => {
   // ── POST /space-sync — Space-Daten an einen User senden (WS oder Inbox) ────
   if (req.method === 'POST' && req.url === '/space-sync') {
     try {
-      const body = await readBody(req);
+      // Aufgabe 240e (Audit 6.65 Befund B4): Der Aufrufer weist sich über den
+      // `x-session-token`-Header aus (ausgestellt beim signierten WS-Auth,
+      // authOwner). VORHER hing die Bann-/Soft-Block-Durchsetzung am frei
+      // fälschbaren `x-aregoland-id`-Header und wurde bei FEHLENDEM Header
+      // komplett übersprungen (`if (callerId)`): ein gesperrter Sender umging die
+      // Sperre für den Persistenz-/Offline-Pfad, indem er den Header wegließ
+      // (die Live-WS-Zustellung blieb über die Session-ID sauber gesperrt). Jetzt
+      // fail-closed (an erster Stelle, vor jeder weiteren Verarbeitung) — ohne
+      // gültigen, bewiesenen Token kein Sync — und die Durchsetzung läuft
+      // bedingungslos über die unfälschbare Token-Identität.
+      //
+      // Der Token-Check steht VOR dem Body-Lesen: dieser Endpoint erlaubt als
+      // einziger 1-MiB-Bodies — die soll nur puffern lassen, wer sich schon
+      // ausgewiesen hat (Header liegen ohnehin vor dem Body vor).
+      const callerSession = resolveSessionToken(req.headers['x-session-token']);
+      if (!callerSession || !callerSession.authOwner) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'session_token_required' }));
+        return;
+      }
+      const callerId = callerSession.deviceId;
+
+      const body = await readBody(req, SPACE_SYNC_MAX_BODY_BYTES);
       const { target_user_id, payload, enc, space_id: bodySpaceId } = JSON.parse(body);
       // 366c: Zwei Pfade. Neu: `enc` = opaker E2E-Envelope (libsignal-Ciphertext)
       // + Klartext-`space_id` (Routing/Enforcement) — der Server sieht den
@@ -7886,24 +7957,6 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'target_user_id und payload/enc erforderlich' }));
         return;
       }
-
-      // Aufgabe 240e (Audit 6.65 Befund B4): Der Aufrufer weist sich über den
-      // `x-session-token`-Header aus (ausgestellt beim signierten WS-Auth,
-      // authOwner). VORHER hing die Bann-/Soft-Block-Durchsetzung am frei
-      // fälschbaren `x-aregoland-id`-Header und wurde bei FEHLENDEM Header
-      // komplett übersprungen (`if (callerId)`): ein gesperrter Sender umging die
-      // Sperre für den Persistenz-/Offline-Pfad, indem er den Header wegließ
-      // (die Live-WS-Zustellung blieb über die Session-ID sauber gesperrt). Jetzt
-      // fail-closed (an erster Stelle, vor jeder weiteren Verarbeitung) — ohne
-      // gültigen, bewiesenen Token kein Sync — und die Durchsetzung läuft
-      // bedingungslos über die unfälschbare Token-Identität.
-      const callerSession = resolveSessionToken(req.headers['x-session-token']);
-      if (!callerSession || !callerSession.authOwner) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'session_token_required' }));
-        return;
-      }
-      const callerId = callerSession.deviceId;
 
       // Aufgabe 1168 Sub c: gesperrte Räume dürfen keine Sync-Pushes mehr
       // senden — der Empfänger soll den letzten Stand sehen, nicht laufende
@@ -8043,8 +8096,21 @@ const server = createServer(async (req, res) => {
 
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, delivered }));
-    } catch {
-      res.writeHead(400); res.end();
+    } catch (err) {
+      // Zu großer Body → 413 MIT Log statt stummem 400. Genau dieses Schweigen
+      // hat den kaputten Haus-Sync sechs Wochen versteckt (Befund 814): jeder
+      // Voll-Sync über der Grenze verschwand als anonymes 400 ohne Log, und der
+      // Sender eines großen Hausstands war lautlos abgeschnitten. Der 413 ist
+      // außerdem eindeutig vom 400 der Feld-/JSON-Prüfung unterscheidbar —
+      // Tests und Clients können „zu groß" von „kaputter Body" trennen.
+      // Die Antwort geht VOR dem readBody-destroy raus (setImmediate dort).
+      if (err && err.code === 'body_too_large') {
+        console.warn(`[space-sync] Sync abgewiesen: Body ${err.receivedBytes} B > Limit ${err.maxBytes} B — Sender bekommt 413`);
+        res.writeHead(413, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'body_too_large', max_bytes: err.maxBytes }));
+      } else {
+        res.writeHead(400); res.end();
+      }
     }
     return;
   }

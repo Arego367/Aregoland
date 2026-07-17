@@ -768,6 +768,15 @@ export interface SpaceSyncPayload {
 // nur `ok` lesen.
 export interface SpaceSyncResult {
   ok: boolean;
+  // Warum es NICHT ok war — damit Aufrufer eine Server-ABLEHNUNG (rejected:
+  // der Server hat aktiv Nein gesagt, z.B. 413 body_too_large) von einem
+  // Netz-/Offline-Fehler (network: erneut versuchen lohnt) und einer fehlenden
+  // libsignal-Session (no_session: Meta-WS-Probe holt nach) unterscheiden
+  // können. Ein abgewiesener Sync war vorher von „gerade offline" nicht zu
+  // unterscheiden — deshalb fiel der stumm verworfene Voll-Sync nie auf.
+  reason?: 'rejected' | 'network' | 'no_session';
+  /** HTTP-Status bei reason 'rejected' (413 = zu groß, 401 = Session abgelaufen …). */
+  status?: number;
   softBlock?: {
     scope: string;
     scope_target: string;
@@ -800,12 +809,13 @@ export async function sendSpaceSync<T extends { space_id: string }>(targetUserId
       // überspringen statt im Klartext zu senden (Grundsatz 366). Nachgeholt
       // wird über die Meta-WS-Version-Probe beim nächsten Haus-Öffnen: der
       // Empfänger fordert erneut an, der Responder versucht sendSpaceSync neu.
-      return { ok: false };
+      return { ok: false, reason: 'no_session' };
     }
+    const body = JSON.stringify({ target_user_id: targetUserId, space_id: payload.space_id, enc });
     const res = await fetch(`${BASE}/space-sync`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ target_user_id: targetUserId, space_id: payload.space_id, enc }),
+      body,
     });
     if (res.ok) return { ok: true };
     if (res.status === 403) {
@@ -814,6 +824,8 @@ export async function sendSpaceSync<T extends { space_id: string }>(targetUserId
         if (data?.error === 'soft_blocked') {
           return {
             ok: false,
+            reason: 'rejected',
+            status: res.status,
             softBlock: {
               scope: String(data.scope ?? ''),
               scope_target: String(data.scope_target ?? ''),
@@ -824,9 +836,22 @@ export async function sendSpaceSync<T extends { space_id: string }>(targetUserId
         }
       } catch { /* JSON-Parse fehlgeschlagen → generischer ok=false */ }
     }
-    return { ok: false };
+    // Aktive Server-Ablehnung (413 zu groß / 401 Session / 403 Bann …) laut
+    // machen — die zentrale Stelle für ALLE Aufrufer, statt 11-fach kopierter
+    // Auswertung. Genau dieses Schweigen (jede Aufrufstelle `.catch(() => {})`,
+    // der Rückgabewert ungelesen) hat den stumm abgewiesenen Voll-Sync sechs
+    // Wochen versteckt (Befund 814). Im Produktions-Build strippt esbuild
+    // console.* — dort trägt die Netz-Sonde (Diagnose, diagnostics.ts), die
+    // jeden fetch samt Status und gesendeten Bytes ohnehin mitschreibt.
+    // Die space_id wird gekürzt (opake ID, shortId-Konvention aus diagnostics.ts
+    // — hier inline, um keinen Import-Zyklus zu ziehen).
+    const shortSpace = payload.space_id.length > 12 ? `${payload.space_id.slice(0, 12)}…` : payload.space_id;
+    console.warn(`[space-sync] Server hat den Sync abgewiesen: HTTP ${res.status} (Body ${body.length} B, Ziel-Raum ${shortSpace})`);
+    return { ok: false, reason: 'rejected', status: res.status };
   } catch {
-    return { ok: false };
+    // Netz-/Offline-Fehler: Normalfall unterwegs, bewusst KEIN console-Lärm —
+    // der Sync wird über die Meta-WS-Version-Probe nachgeholt.
+    return { ok: false, reason: 'network' };
   }
 }
 
