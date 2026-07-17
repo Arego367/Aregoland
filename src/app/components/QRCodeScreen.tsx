@@ -24,6 +24,7 @@ import { loadFsk, saveFsk, type FskStatus } from "@/app/auth/fsk";
 import { isChildLocked, isAccountUnverified } from "@/app/lib/child-lock";
 import { isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
 import { childLinkErrorMessage } from "@/app/lib/child-link-error";
+import { useLinksAllowed } from "@/app/hooks/use-links-allowed";
 import { Html5Qrcode } from "html5-qrcode";
 
 interface QRCodeScreenProps {
@@ -176,6 +177,9 @@ async function classifyScanAsync(raw: string): Promise<ScanResult> {
 
 export default function QRCodeScreen({ onBack, initialMode = "display", onOpenProfile, onOpenSettings, onOpenHelp, onJoinSpace }: QRCodeScreenProps) {
   const { t } = useTranslation();
+  // 838b: Ist „Links erlauben" aus, wird eine gescannte Web-Adresse nur als Text
+  // gezeigt — der „Link öffnen"-Knopf entfällt (kein Weg nach draußen).
+  const linksAllowed = useLinksAllowed();
   const identity = useMemo(() => loadIdentity(), []);
   // Aufgabe 359: öffentliche AL-ID unter dem Code zeigen statt des Krypto-
   // Fingerabdrucks. Aufgabe 425: KEIN Fallback mehr auf die Geräte-ID — liegt die
@@ -1063,18 +1067,23 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                           <div className="text-xs text-fg-muted truncate">{scanResult.url}</div>
                         </div>
                       </div>
+                      {!linksAllowed && (
+                        <p className="text-xs text-fg-muted">{t('qrScreen.linkBlocked')}</p>
+                      )}
                       <div className="flex gap-3">
-                        <Button
-                          onClick={() => window.open(scanResult.url, "_blank")}
-                          className="flex-1"
-                        >
-                          <ExternalLink size={16} />
-                          {t('qrScreen.openLink')}
-                        </Button>
+                        {linksAllowed && (
+                          <Button
+                            onClick={() => window.open(scanResult.url, "_blank")}
+                            className="flex-1"
+                          >
+                            <ExternalLink size={16} />
+                            {t('qrScreen.openLink')}
+                          </Button>
+                        )}
                         <Button
                           variant="secondary"
                           onClick={resetScan}
-                          className="border border-line"
+                          className={linksAllowed ? "border border-line" : "flex-1 border border-line"}
                           aria-label={t('common.cancel')}
                         >
                           <X size={18} aria-hidden="true" />

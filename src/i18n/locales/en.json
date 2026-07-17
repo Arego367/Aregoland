@@ -2809,6 +2809,7 @@
     "childLinkDetected": "Child link detected",
     "childLinkDesc": "This QR code links a child account to {{name}}. Use the Welcome Screen to set up a child account.",
     "openLink": "Open",
+    "linkBlocked": "Links are turned off — the address is only shown as text.",
     "scannedContent": "Scanned content",
     "myCodeQrAlt": "My QR code to share — others scan it to add me as a contact.",
     "shareText": "Add {{name}} on Aregoland",

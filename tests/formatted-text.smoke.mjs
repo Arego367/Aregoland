@@ -30,6 +30,17 @@ const probe = [
   "---",
 ].join("\n\n");
 
+// 838b: FormattedText fragt den „Links erlauben"-Schalter (useLinksAllowed →
+// areLinksAllowed → localStorage). Für die Link-Prüfungen unten den Schalter AN
+// stellen (Selbst-Wert); der AUS-Fall wird eigens geprüft (Abschnitt 3b).
+const _ls = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (_ls.has(k) ? _ls.get(k) : null),
+  setItem: (k, v) => _ls.set(k, String(v)),
+  removeItem: (k) => _ls.delete(k),
+};
+localStorage.setItem("aregoland_allow_links", "1"); // Links AN
+
 const html = renderToStaticMarkup(React.createElement(FormattedText, { text: probe, variant: "reader" }));
 
 let pass = 0, fail = 0;
@@ -52,6 +63,15 @@ ok(/underline/.test(link), "Link ist unterstrichen, nicht nur farbig");
 ok(/rel="noreferrer"/.test(link), "Link öffnet mit rel=noreferrer");
 ok(/target="_blank"/.test(link), "Link öffnet in neuem Tab");
 ok(/href="https:\/\/aregoland\.eu"/.test(link), "Link trägt sein geprüftes Ziel");
+
+// 3b. 838b: Ist „Links erlauben" AUS, wird der Link als reiner Text gezeigt —
+// nicht klickbar, kein <a>, keine Link-Farbe/Unterstreichung.
+localStorage.removeItem("aregoland_allow_links");
+const htmlOff = renderToStaticMarkup(React.createElement(FormattedText, { text: probe, variant: "reader" }));
+ok(!/<a[\s>]/.test(htmlOff), "Links aus → kein anklickbarer <a>-Link");
+ok(!/underline/.test(htmlOff), "Links aus → keine Link-Unterstreichung/-Optik");
+ok(/>Link</.test(htmlOff), "Links aus → der Link-Text bleibt sichtbar (reiner Text)");
+localStorage.setItem("aregoland_allow_links", "1"); // wiederherstellen
 
 // 4. Scrollbare Bereiche per Tastatur erreichbar + benannt
 const pre = html.match(/<pre [^>]*>/)?.[0] ?? "";

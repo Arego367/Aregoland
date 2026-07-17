@@ -3113,6 +3113,7 @@
     "spaceInviteConfirmNoName": "Möchtest du diesem Haus beitreten?",
     "spaceInviteJoin": "Beitreten",
     "openLink": "Öffnen",
+    "linkBlocked": "Links sind ausgeschaltet — die Adresse wird nur als Text gezeigt.",
     "scannedContent": "Gescannter Inhalt"
   },
   "discover": {

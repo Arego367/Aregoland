@@ -1,6 +1,13 @@
-import { useMemo } from "react";
+import { createContext, useContext, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { parseText, type Block, type CellAlign, type Inline } from "@/app/lib/text-format";
+import { useLinksAllowed } from "@/app/hooks/use-links-allowed";
+
+// 838b: Zentrale Entscheidung, ob Markdown-Links `[text](url)` klickbar sind. Der
+// Wert kommt EINMAL oben in FormattedText aus useLinksAllowed() und wird per Context
+// an alle (rekursiven) InlineViews verteilt — kein Prop-Durchreichen durch jede
+// Ebene, eine Abo-Stelle statt einer pro Knoten.
+const LinksAllowedContext = createContext(true);
 
 // 0 App Modul.md 0.1.28: Die EINE Anzeige für formatierten Text — Gegenstück zur
 // Formatier-Leiste (0.1.25). Kein Screen bringt seine eigene Stil-Zuordnung mit.
@@ -73,6 +80,7 @@ const ALIGN_CLASS: Record<Exclude<CellAlign, null>, string> = {
 const alignOf = (align: CellAlign, fallback = ""): string => (align ? ALIGN_CLASS[align] : fallback);
 
 function InlineView({ nodes, styles }: { nodes: Inline[]; styles: Styles }) {
+  const linksAllowed = useContext(LinksAllowedContext);
   return (
     <>
       {nodes.map((n, i) => {
@@ -101,11 +109,17 @@ function InlineView({ nodes, styles }: { nodes: Inline[]; styles: Styles }) {
             );
           // Das Ziel ist bereits geprüft (`safeHref`) — nur echte Web-Adressen
           // kommen hier an, alles andere ist im Zerleger schon Text geworden.
+          // 838b: Ist „Links erlauben" aus, wird der Link als reiner Text gezeigt —
+          // nicht klickbar, ohne Link-Farbe/Unterstreichung (neutraler <span>).
           case "link":
-            return (
+            return linksAllowed ? (
               <a key={i} className="text-accent underline" href={n.href} target="_blank" rel="noreferrer">
                 <InlineView nodes={n.children} styles={styles} />
               </a>
+            ) : (
+              <span key={i}>
+                <InlineView nodes={n.children} styles={styles} />
+              </span>
             );
         }
       })}
@@ -232,12 +246,15 @@ interface FormattedTextProps {
 export default function FormattedText({ text, variant = "reader", className }: FormattedTextProps) {
   const blocks = useMemo(() => parseText(text), [text]);
   const styles = STYLES[variant];
+  const linksAllowed = useLinksAllowed();
 
   return (
-    <div className={className}>
-      {blocks.map((block, i) => (
-        <BlockView key={i} block={block} styles={styles} />
-      ))}
-    </div>
+    <LinksAllowedContext.Provider value={linksAllowed}>
+      <div className={className}>
+        {blocks.map((block, i) => (
+          <BlockView key={i} block={block} styles={styles} />
+        ))}
+      </div>
+    </LinksAllowedContext.Provider>
   );
 }

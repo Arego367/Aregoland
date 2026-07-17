@@ -130,7 +130,7 @@ import { initCallRingSync, notifyCallHandledElsewhere, CALL_HANDLED_ELSEWHERE_EV
 import { initCloudAccessSync } from "@/app/lib/cloud-access-sync";
 import { initCloudFolderSecretSync } from "@/app/lib/cloud-folder-secret-sync";
 import { initSettingsSync } from "@/app/lib/settings-sync";
-import { initAllowLinksSync } from "@/app/lib/allow-links";
+import { initAllowLinksSync } from "@/app/lib/allow-links-sync";
 import { initNestPlacementSync } from "@/app/lib/nest/nest-placement-sync";
 import { startNestByteTransport } from "@/app/lib/nest/nest-byte-transport";
 import { initCloudBackupManifest } from "@/app/lib/cloud-backup-manifest";

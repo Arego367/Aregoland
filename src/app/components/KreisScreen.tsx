@@ -40,6 +40,7 @@ import NewGroupModal from "./NewGroupModal";
 import Button from "./Button";
 import { AdaptiveSheet, DialogTitle } from "./ui/AppDialog";
 import { showAppToast } from "@/app/lib/app-toast";
+import { useLinksAllowed } from "@/app/hooks/use-links-allowed";
 import { buildPersonIndex } from "@/app/lib/person-identity";
 import { loadPersistedChats, type PersistedChat } from "@/app/lib/chats";
 import { loadGroupMeta, loadGroupMembers } from "@/app/lib/menschen-group-members";
@@ -1751,6 +1752,8 @@ function GroupPinboardSection({ entries, myDeviceId, canAdd, onAdd, onRemove, on
   groupName: string;
 }) {
   const { t } = useTranslation();
+  // 838b: Pinboard-Links respektieren den „Links erlauben"-Schalter.
+  const linksAllowed = useLinksAllowed();
   return (
     <div className="border-t border-line px-3 py-2.5 space-y-1.5">
       <div className="flex items-center justify-between gap-2">
@@ -1773,7 +1776,7 @@ function GroupPinboardSection({ entries, myDeviceId, canAdd, onAdd, onRemove, on
           {entries.map((e) => (
             <li key={e.id} className="rounded-xl bg-surface-2 border border-line px-3 py-2">
               {e.text && <p className="text-sm text-fg whitespace-pre-wrap break-words">{e.text}</p>}
-              {e.link && (
+              {e.link && (linksAllowed ? (
                 <a
                   href={e.link}
                   target="_blank"
@@ -1782,7 +1785,12 @@ function GroupPinboardSection({ entries, myDeviceId, canAdd, onAdd, onRemove, on
                 >
                   <LinkIcon size={12} aria-hidden="true" /> {e.link}
                 </a>
-              )}
+              ) : (
+                // 838b: Links aus → Adresse als reiner Text, nicht klickbar/formatiert.
+                <span className="mt-0.5 inline-flex items-center gap-1 text-xs text-fg-muted break-all">
+                  <LinkIcon size={12} aria-hidden="true" /> {e.link}
+                </span>
+              ))}
               {e.photoId && <PinboardPhoto photoId={e.photoId} />}
               <div className="mt-1 flex items-center justify-between gap-2">
                 <span className="text-[11px] text-fg-muted truncate">{resolveMemberName(e.authorDeviceId, myDeviceId)}</span>

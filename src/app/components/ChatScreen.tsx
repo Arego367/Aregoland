@@ -20,6 +20,7 @@ import { areChildCallsBlocked } from "@/app/lib/child-lock";
 import { externalizeMedia, hasMedia } from "@/app/lib/chat-media";
 import { PHOTO_MAX_EDGE } from "@/app/lib/moments";
 import { useMediaUrl } from "@/app/hooks/use-chat-media";
+import { useLinksAllowed } from "@/app/hooks/use-links-allowed";
 import { logDiag } from "@/app/lib/diagnostics";
 import { mirrorChatMessage } from "@/app/lib/chat-mirror-sync";
 import { resolveCanonicalRoomId, getPeerIdFromRoomId } from "@/app/lib/app-helpers";
@@ -407,13 +408,17 @@ function truncateUrl(url: string, max = 50): string {
   }
 }
 
-function linkifyText(text: string): (string | JSX.Element)[] {
+function linkifyText(text: string, linksAllowed: boolean): (string | JSX.Element)[] {
   const parts = text.split(URL_REGEX);
-  return parts.map((part, i) =>
-    /^https?:\/\//.test(part) ? (
-      <a key={i} href={part} target="_blank" rel="noopener noreferrer" className="underline break-all hover:opacity-80">{truncateUrl(part)}</a>
-    ) : part
-  );
+  return parts.map((part, i) => {
+    if (!/^https?:\/\//.test(part)) return part;
+    // 838b: Ist „Links erlauben" aus, bleibt die Adresse reiner Text — nicht
+    // klickbar, ohne Link-Farbe/Unterstreichung (neutraler <span>).
+    if (!linksAllowed) {
+      return <span key={i} className="break-all">{truncateUrl(part)}</span>;
+    }
+    return <a key={i} href={part} target="_blank" rel="noopener noreferrer" className="underline break-all hover:opacity-80">{truncateUrl(part)}</a>;
+  });
 }
 
 /**
@@ -456,6 +461,8 @@ export default function ChatScreen({
   onOpenHelp,
 }: ChatScreenProps) {
   const { t, i18n } = useTranslation();
+  // 838b: Zentraler Link-Schalter — steuert, ob nackte URLs im Chat klickbar sind.
+  const linksAllowed = useLinksAllowed();
   // Nachrichtenverlauf: aus localStorage laden (enthält auch Hintergrund-Nachrichten)
   const [messages, setMessages] = useState<Message[]>(() =>
     loadHistory(roomId)
@@ -2252,9 +2259,9 @@ export default function ChatScreen({
                         ? msg.text.split(new RegExp(`(${searchQuery.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi')).map((part, i) =>
                             part.toLowerCase() === searchQuery.toLowerCase()
                               ? <mark key={i} className="bg-warning text-warning-fg rounded px-0.5">{part}</mark>
-                              : linkifyText(part)
+                              : linkifyText(part, linksAllowed)
                           )
-                        : linkifyText(msg.text)}
+                        : linkifyText(msg.text, linksAllowed)}
                     </p>
                   )}
                   {/* Sprachnachricht: Uhrzeit steht inline in der Player-Zeile —

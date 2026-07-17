@@ -24,10 +24,10 @@ import {
 } from "@/app/auth/security-lock";
 import {
   areLinksAllowed,
-  setSelfLinksAllowed,
   isLinksLockedByGuardian,
   ALLOW_LINKS_EVENT,
 } from "@/app/lib/allow-links";
+import { setSelfLinksAllowed } from "@/app/lib/allow-links-sync";
 
 /**
  * Sicherheit-Einstellungen (Aufgabe 574e).
