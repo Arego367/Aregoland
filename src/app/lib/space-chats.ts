@@ -22,6 +22,8 @@ import {
   loadReceivedSenderKey,
 } from "./sender-keys";
 import { externalizeMedia, inlineMediaForWire } from "./chat-media";
+import { showAppToast } from "@/app/lib/app-toast";
+import i18n from "@/i18n/i18n";
 
 export interface SpaceChatMessage {
   id: string;
@@ -126,7 +128,11 @@ function readAll(): Record<string, SpaceChatMessage[]> {
       string,
       SpaceChatMessage[]
     >;
-  } catch {
+  } catch (err) {
+    // Unlesbarer Bestand (korruptes JSON) — der Chat bleibt mit leerem Verlauf
+    // benutzbar, aber nicht mehr still: ohne das Log sähe ein verschwundener
+    // Verlauf aus wie „war halt nie was da".
+    console.warn("[space-chat] reading stored history failed — treating as empty", err);
     return {};
   }
 }
@@ -135,29 +141,101 @@ export function loadSpaceChatMessages(channelId: string): SpaceChatMessage[] {
   return readAll()[channelId] ?? [];
 }
 
+/** Gekürzte Kanäle dieser Sitzung — die Warnung dazu genügt einmal pro Kanal. */
+const trimWarnedChannels = new Set<string>();
+
 /**
- * Legt eine Nachricht im Verlauf ab. Die EINZIGE Stelle, an der eine Haus-Chat-
- * Nachricht in den localStorage geht — darum wird hier ausgelagert: die Bytes
- * wandern in den Medien-Speicher, im Verlauf bleibt nur die `mediaId`. Ein
- * einziges Bild hätte den ~5-MB-Speicher sonst allein füllen können, und der
- * `catch` unten hätte den Quota-Fehler still geschluckt — der Verlauf wäre
- * einfach nicht mehr gewachsen, ohne dass es jemand merkt.
+ * Schreibt den größten Rest des Kanal-Verlaufs, der noch ins Kontingent passt,
+ * und meldet, wie viele Nachrichten das sind (0 = nicht einmal die jüngste
+ * passt). Die jüngsten bleiben immer — sie sind der Grund für den Schreibvorgang.
+ *
+ * Gleiche halbierende Suche wie `writeLargestFittingHistory` (chats.ts), mit
+ * einem Unterschied in der Form: die Haus-Chats liegen unter EINEM Schlüssel
+ * für alle Kanäle. Gekürzt wird nur der Kanal, in den gerade geschrieben wird —
+ * die anderen bleiben unangetastet, so wie im 1:1-Chat nur der schreibende
+ * Raum gekürzt wird. Frisst ein ANDERER Kanal den Platz, endet die Suche bei 0
+ * und der Aufrufer meldet den Verlust, statt fremde Verläufe zu opfern.
+ */
+function writeLargestFittingChannel(
+  all: Record<string, SpaceChatMessage[]>,
+  channelId: string,
+  capped: SpaceChatMessage[],
+): number {
+  let lo = 1;
+  let hi = capped.length - 1;
+  let kept = 0;
+  while (lo <= hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    try {
+      all[channelId] = capped.slice(-mid);
+      localStorage.setItem(SPACE_CHATS_KEY, JSON.stringify(all));
+      kept = mid;
+      lo = mid + 1;
+    } catch {
+      hi = mid - 1;
+    }
+  }
+  return kept;
+}
+
+/**
+ * Legt eine Nachricht im Verlauf ab — quota-sicher. Die EINZIGE Stelle, an der
+ * eine Haus-Chat-Nachricht in den localStorage geht — darum wird hier
+ * ausgelagert: die Bytes wandern in den Medien-Speicher, im Verlauf bleibt nur
+ * die `mediaId`. Ein einziges Bild hätte den ~5-MB-Speicher sonst allein
+ * füllen können.
+ *
+ * Läuft der Speicher trotzdem über, gilt dieselbe Linie wie bei `saveHistory`
+ * (chats.ts): kürzen und warnen statt still schlucken. Früher verschwand der
+ * Quota-Fehler in einem leeren `catch` — die Funktion kehrte zurück, als wäre
+ * gespeichert worden, und der Verlauf wuchs unbemerkt nie mehr: neue
+ * Nachrichten standen im Fenster, waren nach dem Neuladen aber weg. Jetzt
+ * fallen notfalls die ältesten Nachrichten des Kanals (Warn-Toast, einmal pro
+ * Kanal), und geht selbst das nicht, sagt ein Toast klar, dass diese Nachricht
+ * nach dem Schließen der App weg ist. Bewusst kein `throw`: die Nachricht
+ * selbst ist da (angezeigt bzw. gesendet), nur ihre Ablage scheiterte — ein
+ * Abbruch machte den Chat unbenutzbar, es geht ums Bescheidwissen.
+ *
+ * `false` heißt: NICHT gespeichert (auch gekürzt passte nichts).
  *
  * Das WIRE-Format bleibt unberührt: `msg` kommt hier mit `fileData` an (so ist
  * es signiert und verschlüsselt), erst die lokale Fassung trägt `mediaId`.
  */
-export async function saveSpaceChatMessage(channelId: string, msg: SpaceChatMessage): Promise<void> {
+export async function saveSpaceChatMessage(channelId: string, msg: SpaceChatMessage): Promise<boolean> {
   const stored = await externalizeMedia(msg, "space");
+  const all = readAll();
+  const msgs = all[channelId] ?? [];
+  msgs.push(stored);
+  const capped = msgs.slice(-500);
+  all[channelId] = capped;
   try {
-    const all = readAll();
-    const msgs = all[channelId] ?? [];
-    msgs.push(stored);
-    all[channelId] = msgs.slice(-500);
     localStorage.setItem(SPACE_CHATS_KEY, JSON.stringify(all));
     dispatchSpaceChatsChanged(channelId);
+    return true;
   } catch {
-    /* ignore */
+    /* Kontingent voll — stufenweise kürzen, siehe unten. */
   }
+
+  // Lieber die ältesten Nachrichten des Kanals verlieren als den ganzen
+  // Verlauf einfrieren: ohne das Kürzen käme ab jetzt KEINE Nachricht mehr in
+  // den Speicher, auch keine kleine.
+  if (writeLargestFittingChannel(all, channelId, capped) > 0) {
+    if (!trimWarnedChannels.has(channelId)) {
+      trimWarnedChannels.add(channelId);
+      showAppToast({ text: i18n.t("chat.storageFullTrimmed"), type: "warning", durationMs: 10_000 });
+    }
+    dispatchSpaceChatsChanged(channelId);
+    return true;
+  }
+
+  // Nicht einmal die jüngste Nachricht allein passt — sie geht beim Schließen
+  // der App verloren. Melden statt verstecken; die Wiederholung dämpft der
+  // Flut-Schutz im Toast-Store, solange die Meldung noch steht.
+  console.warn("[space-chat] saving message failed — history not persisted", {
+    channelId, msgId: msg.id,
+  });
+  showAppToast({ text: i18n.t("chat.storageFullUnsaved"), type: "danger", durationMs: 10_000 });
+  return false;
 }
 
 export function dispatchSpaceChatsChanged(channelId: string): void {
@@ -667,25 +745,46 @@ function readPendingDecrypt(): Record<string, SpaceChatMessage[]> {
       string,
       SpaceChatMessage[]
     >;
-  } catch {
+  } catch (err) {
+    console.warn("[space-chat] reading pending-decrypt buffer failed — treating as empty", err);
     return {};
   }
 }
 
-function writePendingDecrypt(all: Record<string, SpaceChatMessage[]>): void {
-  try { localStorage.setItem(PENDING_DECRYPT_KEY, JSON.stringify(all)); } catch { /* quota */ }
+/** `false` heißt: nicht geschrieben (voller Speicher / Quota) — nicht mehr still. */
+function writePendingDecrypt(all: Record<string, SpaceChatMessage[]>): boolean {
+  try {
+    localStorage.setItem(PENDING_DECRYPT_KEY, JSON.stringify(all));
+    return true;
+  } catch (err) {
+    console.warn("[space-chat] writing pending-decrypt buffer failed", err);
+    return false;
+  }
 }
 
 export function loadPendingDecrypt(channelId: string): SpaceChatMessage[] {
   return readPendingDecrypt()[channelId] ?? [];
 }
 
-export function addPendingDecrypt(channelId: string, msg: SpaceChatMessage): void {
+/**
+ * `false` heißt: der Puffer hält die Nachricht NICHT (voller Speicher).
+ * Gemeldet wird das hier, mit demselben Toast wie beim Verlaufs-Speichern —
+ * gleiche Ursache (Quota), und in der lib deckt die Meldung jeden Aufrufer.
+ * Der Empfangspfad lässt die Nachricht bei `false` aus dem SeenSet, damit ein
+ * Gossip-Re-Flood oder Backfill sie erneut anliefern darf; nach App-Neustart
+ * holt der Backfill sie ohnehin (das SeenSet hydriert nur aus dem
+ * gespeicherten Verlauf).
+ */
+export function addPendingDecrypt(channelId: string, msg: SpaceChatMessage): boolean {
   const all = readPendingDecrypt();
   const list = (all[channelId] ?? []).filter(m => m.id !== msg.id);
   list.push(msg);
   all[channelId] = list.slice(-PENDING_DECRYPT_MAX_PER_CHANNEL);
-  writePendingDecrypt(all);
+  const ok = writePendingDecrypt(all);
+  if (!ok) {
+    showAppToast({ text: i18n.t("chat.storageFullUnsaved"), type: "danger", durationMs: 10_000 });
+  }
+  return ok;
 }
 
 /**
@@ -702,6 +801,8 @@ export function removePendingDecrypt(channelId: string, ids: string[]): number {
   const remaining = (all[channelId] ?? []).filter(m => !idSet.has(m.id));
   if (remaining.length === 0) delete all[channelId];
   else all[channelId] = remaining;
+  // Rueckgabe hier bewusst nicht ausgewertet: beim Entfernen SCHRUMPFT der
+  // Blob, ein Quota-Fehler ist ein Wachs-Problem — geloggt wird er trotzdem.
   writePendingDecrypt(all);
   return before - remaining.length;
 }

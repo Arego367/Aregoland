@@ -3322,8 +3322,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           console.warn("[space-chat] buffering encrypted message — no sender key yet", {
             msgId: msg.id, channelId: msg.channelId, authorId: msg.authorId,
           });
-          addPendingDecrypt(channel.id, msg);
-          seenSet.add(msg.id); // verhindert Gossip-Re-Flood; der Puffer haelt die Nachricht
+          // 827: nur als gesehen markieren, wenn der Puffer die Nachricht
+          // wirklich haelt. Haelt er sie NICHT (voller Speicher — den Toast
+          // zeigt addPendingDecrypt selbst), bleibt die id draussen: ein
+          // spaeterer Gossip-Re-Flood oder Backfill darf sie erneut anliefern,
+          // dann klappt das Puffern vielleicht wieder. Keine Flut-Gefahr — die
+          // Weiterleitung begrenzt der Hop-Count, nicht dieser Eintrag.
+          if (addPendingDecrypt(channel.id, msg)) {
+            seenSet.add(msg.id); // verhindert Gossip-Re-Flood; der Puffer haelt die Nachricht
+          }
           return;
         }
         if (result === "failed") {
@@ -3388,6 +3395,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // sonst schiebt der naechste Retry-Lauf sie ein zweites Mal in den
       // Verlauf.
       removePendingDecrypt(channel.id, [workMsg.id]);
+      // 827: quota-sicher — am vollen Speicher kuerzt save selbst und warnt
+      // den Nutzer per Toast; hier ist nichts weiter zu tun.
       saveSpaceChatMessage(channel.id, workMsg);
       // saveSpaceChatMessage feuert space-chats-changed → die Subscription laedt
       // den Verlauf (inkl. dieser Nachricht) bereits in den State. Der Append
@@ -4047,7 +4056,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const seenSet = seenSetsRef.current[signed.channelId];
     if (seenSet) seenSet.add(signed.id);
     // Lokale Kopie immer Klartext speichern — UI rendert direkt, ohne
-    // Entschluesselung.
+    // Entschluesselung. 827: quota-sicher — am vollen Speicher kuerzt save
+    // selbst und warnt den Nutzer per Toast.
     saveSpaceChatMessage(signed.channelId, signed);
     // Dedup-Guard wie im Empfangspfad: das changed-Event aus save hat die
     // Nachricht bereits per Verlauf-Reload in den State gebracht.
