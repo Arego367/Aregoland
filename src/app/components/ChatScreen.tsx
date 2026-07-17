@@ -21,6 +21,7 @@ import { externalizeMedia, hasMedia } from "@/app/lib/chat-media";
 import { PHOTO_MAX_EDGE } from "@/app/lib/moments";
 import { useMediaUrl } from "@/app/hooks/use-chat-media";
 import { useLinksAllowed } from "@/app/hooks/use-links-allowed";
+import BlockedLink from "@/app/components/BlockedLink";
 import { logDiag } from "@/app/lib/diagnostics";
 import { mirrorChatMessage } from "@/app/lib/chat-mirror-sync";
 import { resolveCanonicalRoomId, getPeerIdFromRoomId } from "@/app/lib/app-helpers";
@@ -412,10 +413,10 @@ function linkifyText(text: string, linksAllowed: boolean): (string | JSX.Element
   const parts = text.split(URL_REGEX);
   return parts.map((part, i) => {
     if (!/^https?:\/\//.test(part)) return part;
-    // 838b: Ist „Links erlauben" aus, bleibt die Adresse reiner Text — nicht
-    // klickbar, ohne Link-Farbe/Unterstreichung (neutraler <span>).
+    // 838b/d: Ist „Links erlauben" aus, bleibt die Adresse reiner Text — nicht
+    // klickbar, ohne Link-Farbe/Unterstreichung; Antippen zeigt den Hinweis.
     if (!linksAllowed) {
-      return <span key={i} className="break-all">{truncateUrl(part)}</span>;
+      return <BlockedLink key={i} className="break-all">{truncateUrl(part)}</BlockedLink>;
     }
     return <a key={i} href={part} target="_blank" rel="noopener noreferrer" className="underline break-all hover:opacity-80">{truncateUrl(part)}</a>;
   });

@@ -92,3 +92,13 @@ export function writeSelfLinks(on: boolean): void {
 export function applySelfAllowLinks(value: unknown): void {
   writeSelfLinks(value === true);
 }
+
+/**
+ * i18n-Schlüssel des Hinweises beim Antippen eines ausgeschalteten Links (838d).
+ * FSK-0/6-Kind → „Dein Verwalter kann das einschalten" (kein Weg zu einer
+ * Einstellung, die es nicht umlegen darf); sonst → „…in Konto → Sicherheit".
+ * Zur Tap-Zeit gelesen, damit ein FSK-Wechsel sofort greift.
+ */
+export function linkBlockedHintKey(): "links.blockedGuardian" | "links.blockedSelf" {
+  return isLinksLockedByGuardian() ? "links.blockedGuardian" : "links.blockedSelf";
+}

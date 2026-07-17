@@ -25,6 +25,7 @@ import { isChildLocked, isAccountUnverified } from "@/app/lib/child-lock";
 import { isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
 import { childLinkErrorMessage } from "@/app/lib/child-link-error";
 import { useLinksAllowed } from "@/app/hooks/use-links-allowed";
+import { linkBlockedHintKey } from "@/app/lib/allow-links";
 import { Html5Qrcode } from "html5-qrcode";
 
 interface QRCodeScreenProps {
@@ -1068,7 +1069,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                         </div>
                       </div>
                       {!linksAllowed && (
-                        <p className="text-xs text-fg-muted">{t('qrScreen.linkBlocked')}</p>
+                        <p className="text-xs text-fg-muted">{t(linkBlockedHintKey())}</p>
                       )}
                       <div className="flex gap-3">
                         {linksAllowed && (

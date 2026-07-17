@@ -2809,7 +2809,6 @@
     "childLinkDetected": "Child link detected",
     "childLinkDesc": "This QR code links a child account to {{name}}. Use the Welcome Screen to set up a child account.",
     "openLink": "Open",
-    "linkBlocked": "Links are turned off — the address is only shown as text.",
     "scannedContent": "Scanned content",
     "myCodeQrAlt": "My QR code to share — others scan it to add me as a contact.",
     "shareText": "Add {{name}} on Aregoland",
@@ -2839,6 +2838,10 @@
     "spaceInviteConfirm": "Would you like to join the Space „{{name}}“?",
     "spaceInviteConfirmNoName": "Would you like to join this Space?",
     "spaceInviteJoin": "Join"
+  },
+  "links": {
+    "blockedSelf": "Links are turned off. To turn them on: Settings → Account → Security.",
+    "blockedGuardian": "Links are turned off. Your Guardian can turn them on for you."
   },
   "discover": {
     "title": "Connect",

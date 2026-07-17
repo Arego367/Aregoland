@@ -41,6 +41,7 @@ import Button from "./Button";
 import { AdaptiveSheet, DialogTitle } from "./ui/AppDialog";
 import { showAppToast } from "@/app/lib/app-toast";
 import { useLinksAllowed } from "@/app/hooks/use-links-allowed";
+import BlockedLink from "@/app/components/BlockedLink";
 import { buildPersonIndex } from "@/app/lib/person-identity";
 import { loadPersistedChats, type PersistedChat } from "@/app/lib/chats";
 import { loadGroupMeta, loadGroupMembers } from "@/app/lib/menschen-group-members";
@@ -1786,10 +1787,10 @@ function GroupPinboardSection({ entries, myDeviceId, canAdd, onAdd, onRemove, on
                   <LinkIcon size={12} aria-hidden="true" /> {e.link}
                 </a>
               ) : (
-                // 838b: Links aus → Adresse als reiner Text, nicht klickbar/formatiert.
-                <span className="mt-0.5 inline-flex items-center gap-1 text-xs text-fg-muted break-all">
+                // 838b/d: Links aus → Adresse als reiner Text; Antippen zeigt den Hinweis.
+                <BlockedLink className="mt-0.5 inline-flex items-center gap-1 text-xs text-fg-muted break-all">
                   <LinkIcon size={12} aria-hidden="true" /> {e.link}
-                </span>
+                </BlockedLink>
               ))}
               {e.photoId && <PinboardPhoto photoId={e.photoId} />}
               <div className="mt-1 flex items-center justify-between gap-2">

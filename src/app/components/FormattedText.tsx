@@ -2,6 +2,7 @@ import { createContext, useContext, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { parseText, type Block, type CellAlign, type Inline } from "@/app/lib/text-format";
 import { useLinksAllowed } from "@/app/hooks/use-links-allowed";
+import BlockedLink from "@/app/components/BlockedLink";
 
 // 838b: Zentrale Entscheidung, ob Markdown-Links `[text](url)` klickbar sind. Der
 // Wert kommt EINMAL oben in FormattedText aus useLinksAllowed() und wird per Context
@@ -117,9 +118,9 @@ function InlineView({ nodes, styles }: { nodes: Inline[]; styles: Styles }) {
                 <InlineView nodes={n.children} styles={styles} />
               </a>
             ) : (
-              <span key={i}>
+              <BlockedLink key={i}>
                 <InlineView nodes={n.children} styles={styles} />
-              </span>
+              </BlockedLink>
             );
         }
       })}
