@@ -37,7 +37,7 @@ import {
 import { loadIdentity, getSigningKey } from "@/app/auth/identity";
 import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
 import { recordGuardianAudit } from "@/app/lib/guardian-audit-local";
-import { sendGuardianDelivery, contactDeliveryKey } from "@/app/lib/guardian-delivery-outbox";
+import { sendGuardianDelivery, removeGuardianDelivery, contactDeliveryKey } from "@/app/lib/guardian-delivery-outbox";
 import { relayToInbox } from "@/app/lib/inbox-relay";
 
 const GRANTS_KEY = "aregoland_call_grants";
@@ -303,6 +303,14 @@ export async function notifyContactRevoked(
     const k = g.childId + "|" + g.contactId;
     if (seen.has(k)) continue;
     seen.add(k);
+    // 835: Eine noch nicht quittierte FREIGABE-Zustellung für genau diesen
+    // child+contact ist mit dem Widerruf gegenstandslos — sie muss aus der
+    // Verwalter-Outbox raus. Sonst stellt das Verwalter-Gerät sie endlos weiter zu:
+    // das Kind verwirft sie seit dem Replay-Schutz (guardian-grant-ledger.ts) als zu
+    // alten Stand und quittiert sie nie, der Eintrag bliebe für immer hängen (nur bei
+    // offline erteilter, nie zugestellter Freigabe möglich; eine schon quittierte ist
+    // ohnehin weg). Symmetrisch zu removePendingContactRevoke beim (Re-)Freigeben.
+    removeGuardianDelivery(g.childId, contactDeliveryKey(g.contactId));
     enqueuePendingContactRevoke(g.childId, g.contactId);
   }
   await flushPendingContactRevokes();

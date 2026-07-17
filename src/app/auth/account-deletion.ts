@@ -124,6 +124,13 @@ const LOCAL_DELETE_PRESERVED_KEYS = [
   'aregoland_account_secret_prev',
   'aregoland_account_secret_rotated_at',
   'aregoland_account_secret_rotation_pending',
+  // 835: Replay-Schutz-Merker der Verwalter-Freigaben/-Widerrufe (High-Water pro
+  // Kontakt, guardian-grant-ledger.ts). Muss „Lokal löschen" überleben —
+  // sonst stünde der Stand nach dem Cache-Leeren wieder leer und der Server könnte
+  // eine längst widerrufene, echt signierte Freigabe erneut einspielen (der Kontakt
+  // käme zurück). Wie Identitäts-Material behalten; der Voll-Reset (wipeLocalAccount)
+  // räumt ihn über localStorage.clear bewusst mit ab (neues Konto = frischer Stand).
+  'aregoland_guardian_grant_ledger',
   'aregoland_language',
   'aregoland_dark_mode',
 ] as const;

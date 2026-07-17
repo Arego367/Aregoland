@@ -1,0 +1,105 @@
+/**
+ * Replay-Schutz-Merker für Verwalter-Freigaben/-Widerrufe (Aufgabe 835, Kinderschutz).
+ *
+ * Das Problem: Der offene Inbox-Relay authentifiziert den Absender nicht und der
+ * Server sieht jedes signierte Verwalter-Paket durchlaufen. Er kann eine ECHT
+ * signierte, aber längst WIDERRUFENE Freigabe später einfach nochmal ans Kind
+ * einspielen. Die Signatur allein erkennt das nicht — sie ist ja echt — und das
+ * Kind nahm bisher jede gültig signierte Freigabe an. Ergebnis: ein vom Verwalter
+ * weggenommener Kontakt kommt zurück.
+ *
+ * Der Riegel (Aras/CEO-Entscheidung 835b): Das Kind merkt sich pro Subjekt den
+ * Zeitstempel des ZULETZT verarbeiteten Verwalter-Stands und verwirft jede strikt
+ * ÄLTERE Freigabe/jeden strikt älteren Widerruf. Der Merker ist bewusst subjekt-
+ * generisch (`admitGuardianGrant(subject, …)`): 835b verdrahtet die KONTAKT-Freigaben
+ * (`contactGrantSubject`), dasselbe Loch bei den Kalender-Freigaben schließt 835c über
+ * denselben Mechanismus. Das ist genau
+ * das Muster „neuester Änderungs-Zeitstempel gewinnt" aus dem Geräte-Abgleich und
+ * trägt auch nach Jahren: eine späte, echte Freigabe ist immer noch neuer als alles
+ * Vorherige, also kommt sie an — nur ein ZURÜCKgespieltes Altes wird abgewiesen.
+ *
+ * Wichtige Feinheiten (835b):
+ *  - Freigabe UND Widerruf schreiben denselben Merker auf DERSELBEN Skala fort
+ *    (Verwalter-Wanduhr, ISO-Zeit). Der Widerruf trägt einen frischen, damit
+ *    späteren Zeitstempel als die Freigabe, die er aufhebt — er HEBT den Merker also
+ *    an. Sonst wäre der Widerruf selbst der ältere Stand und die alte Freigabe
+ *    gewänne weiter.
+ *  - Der Merker liegt in einem EIGENEN Speicher, getrennt von den Kontakten. Er
+ *    überlebt darum das Entfernen des Kontakts beim Widerruf — sonst wäre der Schutz
+ *    direkt nach dem Widerruf weg, genau wenn er gebraucht wird.
+ *  - GLEICHER Zeitstempel wird zugelassen (nicht als Replay verworfen): die Freigabe
+ *    trägt einen festen Zeitstempel, ihre Hold-und-Pull-Wiederholungen tragen also
+ *    denselben. Sie müssen durchlaufen dürfen, damit das Kind erneut quittiert
+ *    (guardian_delivery_ack) und das Verwalter-Gerät aufhört nachzustellen. Das
+ *    erneute Anwenden ist ohnehin idempotent (Kontakt schon bekannt).
+ *
+ * Nur der Voll-Reset (wipeLocalAccount → localStorage.clear) räumt den Merker mit ab
+ * (neues Konto = frischer Stand). „Lokal löschen" (Identität behalten) BEHÄLT ihn
+ * bewusst — siehe LOCAL_DELETE_PRESERVED_KEYS in auth/account-deletion.ts (dort ist
+ * der Schlüssel-Name als Literal wiederholt; bei Umbenennung beide Stellen ziehen).
+ *
+ * Kein Server-Speicher, kein Geräte-Sync: reiner lokaler High-Water-Merker auf dem
+ * Kind-Gerät. Nach der Verwalter-Signaturprüfung anwenden — ein unsignierter Fake
+ * darf den Merker nicht mit einem Riesen-Zeitstempel vergiften und echte Freigaben
+ * aussperren.
+ */
+
+export const GUARDIAN_GRANT_LEDGER_KEY = "aregoland_guardian_grant_ledger";
+
+/** Subjekt → Unix-ms des zuletzt verarbeiteten Verwalter-Stands. */
+type GrantLedger = Record<string, number>;
+
+/** Merker-Subjekt eines vom Verwalter freigegebenen/widerrufenen Kontakts. */
+export function contactGrantSubject(contactId: string): string {
+  return `contact:${contactId}`;
+}
+// Kalender-Subjekt (`calendar:<spaceId>`) kommt mit der Kalender-Verdrahtung in 835c.
+
+function load(): GrantLedger {
+  try {
+    const raw = localStorage.getItem(GUARDIAN_GRANT_LEDGER_KEY);
+    if (!raw) return {};
+    const obj = JSON.parse(raw);
+    if (!obj || typeof obj !== "object" || Array.isArray(obj)) return {};
+    const out: GrantLedger = {};
+    for (const [k, v] of Object.entries(obj)) {
+      if (typeof v === "number" && Number.isFinite(v)) out[k] = v;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function save(ledger: GrantLedger): void {
+  try {
+    localStorage.setItem(GUARDIAN_GRANT_LEDGER_KEY, JSON.stringify(ledger));
+  } catch {
+    /* Quota/gesperrt — Best-Effort; die Signatur-/Server-Schranken bleiben. */
+  }
+}
+
+/**
+ * Prüft und schreibt den Merker in EINEM Schritt (bewusst gekoppelt, damit ein
+ * Aufrufer das Fortschreiben nicht vergessen kann):
+ *  - Gibt `false` zurück, wenn `tsIso` strikt ÄLTER als der zuletzt verarbeitete
+ *    Stand für `subject` ist → veralteter Replay, der Aufrufer verwirft die Nachricht.
+ *  - Ein unparsbarer Zeitstempel gilt als nicht frisch (fail-closed) → `false`.
+ *  - Sonst wird der Merker fortgeschrieben (Maximum, nie ein Rückschritt) und `true`
+ *    zurückgegeben. GLEICHER Zeitstempel gilt als frisch (`true`), schreibt aber
+ *    nichts Neues — nötig für die idempotente Wiederholung der Freigabe (Quittung).
+ *
+ * NUR nach erfolgreicher Verwalter-Signaturprüfung aufrufen (siehe Modul-Kopf).
+ */
+export function admitGuardianGrant(subject: string, tsIso: string): boolean {
+  const incoming = Date.parse(tsIso);
+  if (!Number.isFinite(incoming)) return false; // unparsbar → Frische nicht beweisbar
+  const ledger = load();
+  const stored = ledger[subject];
+  if (stored !== undefined && incoming < stored) return false; // strikt älter → Replay
+  if (stored === undefined || incoming > stored) {
+    ledger[subject] = incoming;
+    save(ledger);
+  }
+  return true;
+}

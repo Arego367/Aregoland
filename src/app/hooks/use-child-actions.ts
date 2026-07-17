@@ -35,6 +35,7 @@ import {
   clearGuardianDeliveriesForChild,
 } from "@/app/lib/guardian-delivery-outbox";
 import { signalingWsUrl } from "@/app/lib/server-base";
+import { admitGuardianGrant, contactGrantSubject } from "@/app/lib/guardian-grant-ledger";
 
 /**
  * 297 / 374c / 467: Holt den Public-Key eines Verwalters für die Signaturprüfung.
@@ -220,6 +221,19 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       return false;
     }
 
+    // 835: Replay-Schutz gegen wieder-eingespielte alte Freigaben. Der Server kann
+    // eine ECHT signierte, aber längst widerrufene Freigabe erneut durch den offenen
+    // Inbox-Relay ans Kind schicken — die Signatur allein erkennt das nicht. Wir
+    // merken pro Kontakt den zuletzt verarbeiteten Verwalter-Stand (Zeitstempel) und
+    // verwerfen jede strikt ältere Freigabe. Der Merker überlebt das spätere Entfernen
+    // des Kontakts (eigener Speicher). NACH der Signaturprüfung, damit kein
+    // unsignierter Fake den Merker vergiften kann. Gleicher Zeitstempel bleibt
+    // zugelassen (idempotente Wiederholung → Quittung). Siehe guardian-grant-ledger.ts.
+    if (!admitGuardianGrant(contactGrantSubject(contactId), timestamp)) {
+      console.warn('[835] child_contact_approved älter als der zuletzt verarbeitete Verwalter-Stand — Replay verworfen');
+      return false;
+    }
+
     // 368c: Der Anzeigename kommt als PWCv1-Ciphertext (`display_name_encrypted`,
     // E2E vom Verwalter). Lokal mit dem eigenen Private-Key entschlüsseln. Schlägt
     // das fehl oder fehlt das Feld, bleibt die Kontakt-ID stehen. KEIN
@@ -348,6 +362,18 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       const valid = await verifyAnyIdentitySignature(guardianKey, signature, dataToVerify);
       if (!valid) {
         console.warn('[454z] child_contact_revoked mit ungültiger Signatur verworfen');
+        return;
+      }
+      // 835: Denselben Stand-Merker wie die Freigabe fortschreiben. Der Widerruf trägt
+      // einen frischen Verwalter-Zeitstempel (relayRevokeFor erzeugt ihn bei jeder
+      // Zustellung neu) und ist damit IMMER neuer als die Freigabe, die er aufhebt —
+      // er hebt den Merker an, sodass eine danach wieder-eingespielte alte Freigabe
+      // strikt älter ist und verworfen wird. Ein strikt älterer Widerruf (Replay eines
+      // alten Entzugs, den eine neuere Freigabe längst überholt hat) wird hier ebenso
+      // verworfen, sonst könnte der Server einen re-freigegebenen Kontakt per altem
+      // Widerruf wieder entfernen. Nach der Signaturprüfung. Siehe guardian-grant-ledger.ts.
+      if (!admitGuardianGrant(contactGrantSubject(contactId), timestamp)) {
+        console.warn('[835] child_contact_revoked älter als der zuletzt verarbeitete Verwalter-Stand — Replay verworfen');
         return;
       }
       // Echt: Kontakt + Genehmigung + Chat lokal entfernen. removeContact räumt
