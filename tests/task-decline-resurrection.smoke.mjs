@@ -52,7 +52,7 @@ const sent = [];
 globalThis.dispatchEvent = (ev) => { sent.push(ev); return true; };
 const lastSent = (type) => [...sent].reverse().find((e) => e.type === type)?.detail;
 
-const { removeTask, loadTasks, applyRemoteInviteRevoke, TASKS_KEY } = await import("../src/app/lib/tasks.ts");
+const { removeTask, loadTasks, applyRemoteInviteRevoke, deleteRevokedTask, TASKS_KEY } = await import("../src/app/lib/tasks.ts");
 const { handleTaskInvite } = await import("../src/app/lib/task-invitations.ts");
 const { markTombstone, tombstonedAt } = await import("../src/app/lib/device-sync-tombstones.ts");
 const { POT_TASK } = await import("../src/app/lib/tasks-sync.ts");
@@ -139,15 +139,20 @@ ok(tombstonedAt(POT_TASK, "T") === Date.parse(T1), "Lösch-Notiz steht auf dem A
   ok(tombstonedAt(POT_TASK, "T") === 0, "die Lösch-Notiz ist danach geräumt");
 }
 
-// ── 5) Gleicher Anker nach empfangenem Rückzug (applyRemoteInviteRevoke) ─────
+// ── 5) Nach empfangenem Rückzug (817g: soft-mark → „Löschen") ────────────────
+// Der Rückzug LÖSCHT nicht mehr hart, sondern markiert die Aufgabe als
+// entscheidungs-offen (Behalten/Löschen-Banner). Erst „Löschen" (deleteRevokedTask)
+// setzt die Lösch-Notiz — danach hält der Wiederbelebungs-Schutz wie beim Austritt.
 seedAsBob([sharedTask()]);
-ok(applyRemoteInviteRevoke("T", "A1", Date.parse(T1)) === true, "Rückzug des Senders wird angenommen");
-ok(!find("T"), "Aufgabe ist nach dem Rückzug entfernt");
+ok(applyRemoteInviteRevoke("T", "A1", "deleted", Date.parse(T1)) === true, "Rueckzug des Erstellers wird angenommen");
+ok(find("T")?.revoked?.origin === "deleted", "Aufgabe ist nach dem Rueckzug entscheidungs-offen, nicht still geloescht");
+deleteRevokedTask("T");
+ok(!find("T"), "nach 'Loeschen' ist die Aufgabe entfernt");
 {
-  // Ein jüngerer Alt-Invite derselben ID (z.B. Outbox-Artefakt) trägt B's
-  // Eintrag von VOR dem Rückzug — bleibt draußen.
+  // Ein juengerer Alt-Invite derselben ID (z.B. Outbox-Artefakt) bleibt draussen —
+  // die Loesch-Notiz von 'Loeschen' schuetzt.
   inviteFromAlice(sharedTask({ updatedAt: T2 }));
-  ok(!find("T"), "jüngerer Alt-Invite nach Rückzug bleibt draußen");
+  ok(!find("T"), "juengerer Alt-Invite nach Rueckzug+Loeschen bleibt draussen");
 }
 
 console.log(failed === 0 ? "\nAlle Prüfungen bestanden." : `\n${failed} Prüfung(en) fehlgeschlagen.`);

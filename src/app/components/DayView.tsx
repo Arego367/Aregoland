@@ -76,6 +76,8 @@ import {
   removeTaskList,
   keepRevokedList,
   deleteRevokedList,
+  keepRevokedTask,
+  deleteRevokedTask,
   expandTaskOccurrences,
   parseTaskOccurrenceId,
   isTaskVisible,
@@ -124,6 +126,7 @@ import type {
   TaskStatusUpdateMessage,
   TaskListInviteMessage,
   TaskListItemStatusMessage,
+  TaskInviteRevokeMessage,
   TaskApprovalReportMessage,
   TaskApprovalDecisionMessage,
 } from "@/app/lib/p2p-manager";
@@ -799,8 +802,28 @@ export default function DayView({
     // immer an alle aktuellen Mitglieder, damit Bestand und Frische denselben
     // Stand sehen — Empfänger mergen via LWW über `updatedAt`.
     if (updated && invitedMembers && allMemberIds.length > 0) {
-      void previousIds; // (Diff-Logik aktuell nicht gebraucht — siehe Kommentar.)
       dispatchTaskInvites(updated, allMemberIds);
+    }
+
+    // 817g: Aus einer geteilten Aufgabe entfernte Mitglieder (vorher drin, jetzt
+    // nicht mehr) bekommen ein `task_invite_revoke` mit origin 'removed' — bei
+    // ihnen erscheint der Behalten/Löschen-Banner. Vorher erfuhr der
+    // Rausgeworfene den Rauswurf nie (Diff-Logik war ungenutzt). Nur der Ersteller
+    // wirft raus (Guard oben), `senderDeviceId` = das stabile Ersteller-Gerät.
+    if (myDeviceId && existing?.invitedBy === myDeviceId) {
+      const removedIds = previousIds.filter((id) => !allMemberIds.includes(id));
+      if (removedIds.length > 0) {
+        const revokeMsg: TaskInviteRevokeMessage = {
+          _t: 'task_invite_revoke',
+          taskId: targetId,
+          senderDeviceId: existing.invitedBy,
+          origin: 'removed',
+          deletedAt: new Date().toISOString(),
+        };
+        window.dispatchEvent(new CustomEvent('aregoland-send-task-invite-revoke', {
+          detail: { msg: revokeMsg, recipientDeviceIds: removedIds },
+        }));
+      }
     }
   };
 
@@ -868,6 +891,17 @@ export default function DayView({
 
   const handleDeleteRevokedList = (id: string) => {
     deleteRevokedList(id);
+    refreshTasksAndLists();
+  };
+
+  // Banner-Entscheidung auf einer zurückgezogenen Aufgabe (817g) — analog Listen.
+  const handleKeepRevokedTask = (id: string) => {
+    keepRevokedTask(id);
+    refreshTasksAndLists();
+  };
+
+  const handleDeleteRevokedTask = (id: string) => {
+    deleteRevokedTask(id);
     refreshTasksAndLists();
   };
 
@@ -1199,6 +1233,8 @@ export default function DayView({
           onSnoozeItem={handleSnoozeItem}
           onOpenItem={handleOpenItemEditor}
           onOpenApproval={(task, member) => setDecidingApproval({ task, member })}
+          onKeepRevokedTask={handleKeepRevokedTask}
+          onDeleteRevokedTask={handleDeleteRevokedTask}
           onCreateEntry={onCreateTask}
           createEntryLabel={t('day.taskNew')}
         />
@@ -1249,6 +1285,8 @@ export default function DayView({
             onOpenEditContainer={() => setEditingList(list)}
             onKeepRevoked={() => handleKeepRevokedList(list.id)}
             onDeleteRevoked={() => handleDeleteRevokedList(list.id)}
+            onKeepRevokedTask={handleKeepRevokedTask}
+            onDeleteRevokedTask={handleDeleteRevokedTask}
             miniChatDeepLink={miniChatDeepLink}
             onMiniChatDeepLinkConsumed={onMiniChatDeepLinkConsumed}
             onOpenContainerChat={onOpenContainerChat}
@@ -2281,6 +2319,8 @@ function ContainerBubble({
   onOpenEditContainer,
   onKeepRevoked,
   onDeleteRevoked,
+  onKeepRevokedTask,
+  onDeleteRevokedTask,
   onCreateEntry,
   createEntryLabel,
   subtitleOverride,
@@ -2340,6 +2380,10 @@ function ContainerBubble({
   onKeepRevoked?: () => void;
   /** „Löschen" auf einer zurückgezogenen Liste (817b) — Liste lokal weg. */
   onDeleteRevoked?: () => void;
+  /** „Behalten"/„Löschen" auf einer zurückgezogenen einzelnen Aufgabe (817g) —
+   *  pro Item-ID; durchgereicht an die ItemRow-Banner. */
+  onKeepRevokedTask?: (id: string) => void;
+  onDeleteRevokedTask?: (id: string) => void;
   /** Öffnet die Erstellungs-Maske für einen neuen Eintrag dieses Topfs
    *  (z.B. „+ Neue Aufgabe" beim freistehenden Aufgaben-Topf). Der Knopf sitzt
    *  IN der zuklappbaren Sektion, verschwindet also mit ihr (Support #67). */
@@ -2523,6 +2567,8 @@ function ContainerBubble({
       onSnooze={onSnoozeItem}
       onOpenItem={onOpenItem}
       onOpenApproval={onOpenApproval}
+      onKeepRevoked={onKeepRevokedTask}
+      onDeleteRevoked={onDeleteRevokedTask}
     />
   );
 
@@ -2793,6 +2839,8 @@ function ItemRow({
   onSnooze,
   onOpenItem,
   onOpenApproval,
+  onKeepRevoked,
+  onDeleteRevoked,
   nested = false,
   calendarEvents,
 }: {
@@ -2814,6 +2862,9 @@ function ItemRow({
   onOpenItem: (task: Task) => void;
   /** Öffnet den Prüf-Dialog des Urhebers für eine gemeldete Erledigung (5.60). */
   onOpenApproval?: (task: Task, member: TaskInvitedMember) => void;
+  /** „Behalten"/„Löschen" auf einer zurückgezogenen geteilten Aufgabe (817g). */
+  onKeepRevoked?: (id: string) => void;
+  onDeleteRevoked?: (id: string) => void;
   nested?: boolean;
 }) {
   const { t } = useTranslation();
@@ -2968,6 +3019,44 @@ function ItemRow({
           )}
         </button>
       </div>
+      {/* Rückzugs-Banner (817g): der Ersteller hat die geteilte Aufgabe gelöscht
+          oder mich entfernt → Behalten (eigene, entkoppelte Aufgabe) / Löschen.
+          Außerhalb des Titel-Buttons (kein Button im Button), eingerückt wie der
+          Prüf-Streifen. */}
+      {master.revoked && (
+        <div className="ms-8 mb-1">
+          <NoticeBox tone="warning" icon={<AlertTriangle size={16} aria-hidden="true" />}>
+            <p className="font-semibold">
+              {master.revoked.origin === "removed"
+                ? t("day.taskRevokedRemovedTitle")
+                : t("day.taskRevokedDeletedTitle")}
+            </p>
+            <p className="mt-0.5">
+              {master.revoked.origin === "removed"
+                ? t("day.taskRevokedRemovedBody")
+                : t("day.taskRevokedDeletedBody")}
+            </p>
+            <div className="flex flex-wrap gap-2 mt-2.5">
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => onKeepRevoked?.(master.id)}
+                aria-label={t("day.taskRevokedKeepAria", { task: master.title })}
+              >
+                {t("day.taskRevokedKeep")}
+              </Button>
+              <Button
+                size="sm"
+                variant="danger"
+                onClick={() => onDeleteRevoked?.(master.id)}
+                aria-label={t("day.taskRevokedDeleteAria", { task: master.title })}
+              >
+                {t("day.taskRevokedDelete")}
+              </Button>
+            </div>
+          </NoticeBox>
+        </div>
+      )}
       {/* Prüf-Streifen (5.60) — nur beim Urheber: pro gemeldetem Mitglied ein
           eigener Knopf, öffnet den Bestätigen/Ablehnen-Dialog. Außerhalb des
           Titel-Buttons (kein Button im Button). */}
@@ -3009,6 +3098,8 @@ function ItemRow({
               onSnooze={onSnooze}
               onOpenItem={onOpenItem}
               onOpenApproval={onOpenApproval}
+              onKeepRevoked={onKeepRevoked}
+              onDeleteRevoked={onDeleteRevoked}
               nested
             />
           ))}

@@ -552,6 +552,13 @@ export interface Task {
    */
   invitedBy?: string;
   /**
+   * Gesetzt, wenn der Ersteller die geteilte Aufgabe gelöscht oder mich aus ihr
+   * entfernt hat (817g). Wie bei {@link TaskList.revoked}: statt still zu löschen
+   * zeigt die UI den Behalten/Löschen-Banner. „Behalten" entkoppelt die Aufgabe
+   * (invitedMembers/invitedBy weg), „Löschen" räumt sie lokal + Tombstone.
+   */
+  revoked?: RevokeState;
+  /**
    * Sub-Aufgaben-Verbindung (1155a). Verweist auf einen Parent-Task im selben Topf.
    * Max 1 Ebene: ein Task mit `parentTaskId` darf selbst kein Parent für weitere
    * Tasks sein. Die Validation lebt im CRUD (`addTask`/`updateTask`). TaskList-Items
@@ -682,22 +689,22 @@ export interface TaskDependency {
 export const TASK_REMINDER_ANCHOR_HOUR = 9;
 
 /**
- * Herkunft eines Listen-Rückzugs beim Empfänger (817b): `deleted` = der Ersteller
- * hat die ganze Liste gelöscht, `removed` = der Ersteller hat genau dieses
- * Mitglied aus der Liste entfernt. Steuert den Banner-Text.
+ * Herkunft eines Rückzugs beim Empfänger (817b): `deleted` = der Ersteller hat
+ * das geteilte Objekt (Liste / Aufgabe / Termin) gelöscht, `removed` = der
+ * Ersteller hat genau dieses Mitglied daraus entfernt. Steuert den Banner-Text.
  */
-export type TaskListRevokeOrigin = 'deleted' | 'removed';
+export type RevokeOrigin = 'deleted' | 'removed';
 
 /**
- * Entscheidungs-offener Zustand einer geteilten Liste (817b). Statt eine vom
- * Ersteller gelöschte / verlassene Liste beim Mitglied still verschwinden zu
- * lassen, wird sie so markiert: die UI zeigt einen Hinweis-Banner mit
- * „Behalten" (eigene, entkoppelte Kopie) / „Löschen". Reines lokales
- * Entscheidungs-Feld — reist nur über den Geräte-Sync auf die eigenen Geräte,
- * nie zurück an Ersteller oder andere Mitglieder.
+ * Entscheidungs-offener Zustand eines geteilten Objekts (817b) — gemeinsam für
+ * Listen, Aufgaben und Termine. Statt ein vom Ersteller gelöschtes / verlassenes
+ * Objekt beim Mitglied still verschwinden zu lassen, wird es so markiert: die UI
+ * zeigt einen Hinweis-Banner mit „Behalten" (eigene, entkoppelte Kopie) /
+ * „Löschen". Reines lokales Entscheidungs-Feld — reist nur über den Geräte-Sync
+ * auf die eigenen Geräte, nie zurück an Ersteller oder andere Mitglieder.
  */
-export interface TaskListRevoke {
-  origin: TaskListRevokeOrigin;
+export interface RevokeState {
+  origin: RevokeOrigin;
   /** ms-Zeitpunkt des Rückzugs (Anker gegen doppelte Verarbeitung). */
   at: number;
 }
@@ -731,7 +738,7 @@ export interface TaskList {
    * beim „Behalten" (Liste wird eigene, entkoppelte Kopie) entfernt und beim
    * „Löschen" mitsamt der Liste weggeräumt.
    */
-  revoked?: TaskListRevoke;
+  revoked?: RevokeState;
 }
 
 // ── Kochbuch & Essensplan (5.61) ────────────────────────────────────────────

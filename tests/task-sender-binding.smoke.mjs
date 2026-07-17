@@ -164,7 +164,8 @@ res = handleTaskInviteRevoke(
   "I2",
 );
 ok(res === true, "Inviter zieht über sein Zweitgerät I2 zurück → geht durch");
-ok(!loadTasks().some((t) => t.id === "T1"), "Aufgabe ist entfernt");
+// 817g: der Rückzug löscht nicht mehr hart, sondern markiert entscheidungs-offen.
+ok(loadTasks().find((t) => t.id === "T1")?.revoked?.origin === "deleted", "Aufgabe ist als vom Ersteller gelöscht markiert (Behalten/Löschen-Banner)");
 
 // ── 5. task_list_item_status ─────────────────────────────────────────────────
 console.log("\n── task_list_item_status ──");

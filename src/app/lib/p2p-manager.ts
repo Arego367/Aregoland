@@ -25,7 +25,7 @@ import type { LocalSignalBundle } from '@/app/lib/signal/key-manager';
 import type {
   Task,
   TaskList,
-  TaskListRevokeOrigin,
+  RevokeOrigin,
   TaskInvitedMember,
   TaskStatus,
   RoomTask,
@@ -745,22 +745,25 @@ export interface TaskListInviteRevokeMessage {
   /** Der Listen-Eigentümer (`list.invitedBy`) — konto-gebunden geprüft. */
   senderDeviceId: string;
   /** Gelöscht (ganze Liste) vs. entfernt (nur dieses Mitglied). */
-  origin: TaskListRevokeOrigin;
+  origin: RevokeOrigin;
   /** ISO-Zeitpunkt des Rückzugs. */
   deletedAt: string;
 }
 
 /**
- * Der Sender einer geteilten Aufgabe hat sie gelöscht — die Aufgabe wird bei
- * allen Eingeladenen zurückgezogen. Der Empfänger entfernt sie lokal und legt
- * eine Lösch-Notiz an, damit nachzügelnde Invites (Outbox-Retry) sie nicht
- * wiederbeleben. Pendant zu `calendar_invite_cancel`.
+ * Der Ersteller einer geteilten Aufgabe hat sie gelöscht (`origin: 'deleted'`)
+ * oder ein Mitglied aus ihr entfernt (`origin: 'removed'`) — 817g. Der Empfänger
+ * löscht NICHT mehr still, sondern markiert die Aufgabe als entscheidungs-offen
+ * (`Task.revoked`) und zeigt den Behalten/Löschen-Banner (wie bei Listen, 817b).
+ * `origin` fehlt bei Alt-Sendern → als `deleted` behandelt.
  */
 export interface TaskInviteRevokeMessage {
   _t: 'task_invite_revoke';
   taskId: string;
   /** Muss der Einlade-Sender (`task.invitedBy`) sein — sonst wird ignoriert. */
   senderDeviceId: string;
+  /** Gelöscht (ganze Aufgabe) vs. entfernt (nur dieses Mitglied). Default `deleted`. */
+  origin?: RevokeOrigin;
   /** ISO-Zeitpunkt der Löschung — Anker für die Lösch-Notiz beim Empfänger. */
   deletedAt: string;
 }

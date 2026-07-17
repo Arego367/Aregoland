@@ -171,7 +171,9 @@ seed([], "C1", "Carol");
 handleTaskInvite(bobsInvite, "C1", "Carol", "B1");
 ok(find("Y")?.invitedBy === "B1", "Carol lernt Bob als Urheber direkt von Bob");
 ok(carolRevoke() === true, "Carol nimmt Bobs Rückzug an (Eintrag kam direkt von Bob)");
-ok(!find("Y"), "Bobs Eintrag ist bei Carol entfernt — kein verwaister Rest");
+// 817g: der Rückzug markiert entscheidungs-offen statt hart zu löschen — Carol
+// bekommt den Behalten/Löschen-Banner, kein verwaister Rest.
+ok(find("Y")?.revoked?.origin === "deleted", "Bobs Rückzug markiert Carols Kopie als entscheidungs-offen");
 
 seed([], "C1", "Carol");
 handleTaskInvite(bobsInvite, "C1", "Carol", "B1");

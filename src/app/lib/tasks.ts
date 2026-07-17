@@ -40,7 +40,7 @@ import type {
   Task,
   TaskDependency,
   TaskList,
-  TaskListRevokeOrigin,
+  RevokeOrigin,
   TaskApprovalReport,
   TaskInvitedMember,
   TaskListInvitedMember,
@@ -355,6 +355,7 @@ function dispatchInviteRemovalMessages(task: Task): void {
       _t: "task_invite_revoke",
       taskId: task.id,
       senderDeviceId: task.invitedBy ?? me.deviceId,
+      origin: "deleted",
       deletedAt: nowIso(),
     };
     window.dispatchEvent(new CustomEvent("aregoland-send-task-invite-revoke", {
@@ -377,7 +378,7 @@ function dispatchInviteRemovalMessages(task: Task): void {
  */
 function dispatchListRevokeMessages(
   list: StoredTaskList,
-  origin: TaskListRevokeOrigin,
+  origin: RevokeOrigin,
   recipientIds: string[],
 ): void {
   if (typeof window === "undefined") return;
@@ -1754,26 +1755,69 @@ export function establishedTaskOwner(
 }
 
 /**
- * Empfangener Rückzug einer geteilten Aufgabe (`task_invite_revoke`): der
- * Einlade-Sender hat sie gelöscht → lokal ebenfalls entfernen. Nur der Sender
- * selbst (`task.invitedBy`) darf zurückziehen — fremde Revokes werden ignoriert.
- * Ohne lokalen Treffer passiert bewusst NICHTS (auch keine Lösch-Notiz): die
- * `invitedBy`-Prüfung ist dann unmöglich, und ein beliebiges Mitglied könnte
- * sonst mit einem vorauseilenden Revoke eine noch unterwegs befindliche
- * Einladung dauerhaft blockieren. Der Sender räumt seinen eigenen unzugestellten
- * Invite ohnehin aus der Outbox, bevor der Rückzug rausgeht (FIFO pro Room).
- * Die eigenen verknüpften Geräte ziehen über den Geräte-Sync (`task_remove`) mit.
+ * Empfangener Rückzug einer geteilten Aufgabe (`task_invite_revoke`, 817g): der
+ * Ersteller hat sie gelöscht (`origin: 'deleted'`) oder mich entfernt
+ * (`origin: 'removed'`). Statt still zu löschen (früheres Verhalten) wird die
+ * Aufgabe als entscheidungs-offen markiert (`Task.revoked`) — die UI zeigt den
+ * Behalten/Löschen-Banner, identisch zu Listen (817b). Nur der Ersteller selbst
+ * (`task.invitedBy === senderDeviceId`; bei geteilten Aufgaben ist `invitedBy`
+ * das stabile Ersteller-Gerät und reist auf alle Ersteller-Geräte mit) darf
+ * zurückziehen — fremde Revokes werden ignoriert. Ohne lokalen Treffer passiert
+ * bewusst NICHTS: die `invitedBy`-Prüfung ist dann unmöglich, und ein beliebiges
+ * Mitglied könnte sonst mit einem vorauseilenden Revoke eine noch unterwegs
+ * befindliche Einladung vorab blockieren. Idempotent (zweiter Rückzug = No-Op).
+ * Der Banner-Zustand reist über den Geräte-Sync auf die eigenen Geräte.
  */
 export function applyRemoteInviteRevoke(
   taskId: string,
   senderDeviceId: string,
+  origin: RevokeOrigin,
   deletedAtMs: number,
 ): boolean {
-  const target = loadTasks().find((t) => t.id === taskId);
-  if (!target || target.invitedBy !== senderDeviceId) return false;
-  markTombstone(POT_TASK, taskId, deletedAtMs);
-  removeTaskInternal(taskId, false);
+  const all = loadTasks();
+  const idx = all.findIndex((t) => t.id === taskId);
+  if (idx < 0) return false;
+  const target = all[idx];
+  if (target.invitedBy !== senderDeviceId) return false; // fremder Rückzug
+  if (target.revoked && target.revoked.origin === origin) return true; // idempotent
+  const next: Task = { ...target, revoked: { origin, at: deletedAtMs }, updatedAt: nowIso() };
+  all[idx] = next;
+  saveTasks(all);
+  broadcastTaskUpsert(next, 'update');
   return true;
+}
+
+/**
+ * „Behalten" auf einer zurückgezogenen Aufgabe (817g): die Aufgabe wird zur
+ * eigenen, ENTKOPPELTEN Kopie — `invitedMembers`/`invitedBy`/`requiresApproval`
+ * (alles Teilungs-Zustand) fallen weg, der `revoked`-Banner verschwindet. Kein
+ * Tombstone. Synct auf die eigenen Geräte.
+ */
+export function keepRevokedTask(taskId: string): void {
+  const all = loadTasks();
+  const idx = all.findIndex((t) => t.id === taskId);
+  if (idx < 0 || !all[idx].revoked) return;
+  const next: Task = { ...all[idx], updatedAt: nowIso() };
+  delete next.revoked;
+  delete next.invitedMembers;
+  delete next.invitedBy;
+  delete next.requiresApproval; // Freigabe-Pflicht hängt am Teilen — privat sinnlos
+  all[idx] = next;
+  saveTasks(all);
+  broadcastTaskUpsert(next, 'update');
+}
+
+/**
+ * „Löschen" auf einer zurückgezogenen Aufgabe (817g): lokal weg, mit Tombstone
+ * (`POT_TASK`) gegen einen nachzügelnden Invite. Kein Mitglieder-Signal (der
+ * Ersteller weiß bereits Bescheid); die eigenen Geräte ziehen still mit
+ * (`removeTaskInternal` → `broadcastTaskRemove`).
+ */
+export function deleteRevokedTask(taskId: string): void {
+  const target = loadTasks().find((t) => t.id === taskId);
+  if (!target?.revoked) return;
+  markTombstone(POT_TASK, taskId, Date.now());
+  removeTaskInternal(taskId, false);
 }
 
 /**
@@ -1846,7 +1890,7 @@ export function getTaskListOwner(listId: string): string | undefined {
  */
 export function applyRemoteListInviteRevoke(
   listId: string,
-  origin: TaskListRevokeOrigin,
+  origin: RevokeOrigin,
   deletedAtMs: number,
 ): boolean {
   const stored = loadStoredTaskLists();

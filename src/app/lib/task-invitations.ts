@@ -424,6 +424,7 @@ export function handleTaskInviteRevoke(
   return applyRemoteInviteRevoke(
     msg.taskId,
     msg.senderDeviceId,
+    msg.origin ?? 'deleted',
     Date.parse(msg.deletedAt) || Date.now(),
   );
 }

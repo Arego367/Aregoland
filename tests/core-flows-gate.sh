@@ -214,6 +214,18 @@ SMOKE_TESTS=(
   # Geraete. Gegenprobe vor dem Eintragen: Eigentuemer-Bindung in
   # handleTaskListInviteRevoke aus → die zwei Carol-Pruefungen rot.
   tests/task-list-revoke-keep-delete.smoke.mjs
+  # ALLTAG — geteilte EINZEL-Aufgabe loeschen / Mitglied entfernen (817g): dasselbe
+  # sanfte Behalten/Loeschen-Modell wie bei Listen, nur fuer die einzelne Aufgabe.
+  # Frueher loeschte der Rueckzug (`task_invite_revoke`) HART fuer alle; jetzt
+  # markiert er entscheidungs-offen (`Task.revoked`) und der Betroffene waehlt
+  # Behalten (eigene, entkoppelte Aufgabe) / Loeschen (lokal weg + Tombstone).
+  # Prueft: Rueckzug MARKIERT statt zu loeschen (deleted + removed + Alt-Sender
+  # ohne origin); nur der Ersteller darf zurueckziehen (Mitglied nicht,
+  # konto-gebunden); Behalten entkoppelt + ueberlebt einen nachzuegelnden Invite;
+  # Loeschen raeumt lokal + Tombstone; Sendeseite (removeTask) erreicht die
+  # Mitglieder. Gegenprobe vor dem Eintragen: applyRemoteInviteRevoke wieder auf
+  # Hart-Loeschen gedreht → die "Aufgabe bleibt erhalten"/"markiert"-Pruefungen rot.
+  tests/task-revoke-keep-delete.smoke.mjs
   tests/task-approval.smoke.mjs
   # ALLTAG — Austritt aus einer geteilten Aufgabe bleibt ausgetreten
   # (Folgefund der 3-Geraete-Abnahme zu "Rueckzuege erreichen den Empfaenger

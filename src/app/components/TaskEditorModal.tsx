@@ -32,6 +32,7 @@ import {
   ListChecks,
   SquareCheck,
   Sparkles,
+  Users,
 } from "lucide-react";
 import { BottomSheet, DialogTitle } from "@/app/components/ui/AppDialog";
 import type {
@@ -57,6 +58,7 @@ import {
 } from "@/app/lib/tasks";
 import { buildRRule, parseRRule, expandRecurrence } from "@/app/lib/rrule";
 import Button from "./Button";
+import NoticeBox from "./NoticeBox";
 
 export interface TaskEditorPatch {
   title: string;
@@ -334,6 +336,10 @@ export default function TaskEditorModal({
     return map;
   }, [initial]);
   const availableContacts = contacts ?? [];
+  // Geteilte Aufgabe (817g): beim Löschen ehrlich sagen, dass die Mitglieder nur
+  // gefragt werden — die Aufgabe verschwindet nicht bei ihnen.
+  const sharedMemberCount = (initial?.invitedMembers ?? [])
+    .filter((m) => m.deviceId !== myDeviceId).length;
 
   const canRecur = !!dueDate;
   const effectiveRecurFreq: RecurFreq = canRecur ? recurFreq : 'NONE';
@@ -1269,6 +1275,11 @@ export default function TaskEditorModal({
           </p>
         )}
 
+        {initial && onDelete && !readOnly && confirmDelete && sharedMemberCount > 0 && (
+          <NoticeBox tone="warning" className="mt-4" icon={<Users size={16} aria-hidden="true" />}>
+            {t("day.editorTaskDeleteSharedHint")}
+          </NoticeBox>
+        )}
         <div className="flex items-center gap-2 mt-6">
           {initial && onDelete && (
             confirmDelete ? (
