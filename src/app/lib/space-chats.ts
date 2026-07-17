@@ -1,7 +1,19 @@
-// Räume-Chat Speicher- und Typ-Definitionen (extrahiert aus SpacesScreen.tsx
-// für 1160b). Wird sowohl vom Räume-Bildschirm als auch vom Mini-Chat in
-// Container-Bubbles benutzt — letzterer routet seinen Verlauf in den passenden
-// Raum-Chat, wenn der Container ≥ 2 Mitglieder hat.
+// Räume-Chat Speicher- und Typ-Definitionen (extrahiert aus SpacesScreen.tsx).
+// Genutzt vom Räume-Bildschirm. Der Mini-Chat unter Container-Bubbles nutzt
+// diese Datei NICHT: er schreibt seinen Verlauf in den 1:1-Chat (`chats.ts`),
+// und bei ≥ 2 Mitgliedern ist er nur-lesend — die Raum-Konsolidierung, die ihn
+// in den Raum-Chat geführt hätte, wurde zurückgerollt (siehe MiniChat.tsx).
+// `relatedTaskId`/`relatedTaskTitle` auf `SpaceChatMessage` sind ihr Rest:
+// Render-Stütze für die Pille, kein aktiver Sende-Pfad.
+//
+// KANAL-INVARIANTE: eine im Verlauf eines Kanals gespeicherte Nachricht trägt
+// IMMER dessen `channelId`. Sende- wie Empfangspfad setzen sie auf den Kanal, in
+// den gesendet bzw. aus dessen WS-Raum empfangen wird — der Raum ist je Kanal
+// getrennt (`space-chat:<spaceId>:<channelId>`), ein Fremd-Kanal-Eintrag kommt
+// im Normalbetrieb nicht herein. Der Backfill (`buildBackfillWire`) verlässt
+// sich darauf: er schlägt den Sender-Key über den Verlaufs-Kanal nach, während
+// Wire und Empfänger `msg.channelId` nutzen — nur weil beide gleich sind, passt
+// der Key.
 //
 // 1175a: Authentizitätsschicht. Sender hängt ECDSA-P-256-Signatur + Public-Key
 // an die Nachricht; Empfänger verifiziert, dass (a) der Public-Key zur
@@ -695,6 +707,16 @@ export async function encryptSpaceChatMessage(
  * nicht der eigene). MLS-Raeume kapseln als frische Application-Message, deren
  * Gruppen-Key haengt nicht am Autor.
  *
+ * Kanal-Bindung: `channelId` (Verlaufs-Kanal, Quelle des Key-Lookups) MUSS
+ * `msg.channelId` gleichen — der Empfaenger schlaegt den Sender-Key ueber
+ * `msg.channelId` nach (`decryptSpaceChatMessage`), nicht ueber den Kanal, aus
+ * dem wir gerade backfillen. Fuer jede regulaer gespeicherte Nachricht ist das
+ * erfuellt (Kanal-Invariante, Kopf der Datei). Eine Nachricht, deren `channelId`
+ * abweicht, wird ausgelassen: mit dem Key des einen Kanals fuer eine Nachricht
+ * des anderen zu versiegeln hiesse, dem Empfaenger etwas zu schicken, das er
+ * still verwirft (falscher Key → `missing_key`/`failed`) — fail-closed, kein
+ * Leck, aber verlorene Zustellung. Im Normalbetrieb faellt hier nichts heraus.
+ *
  * Hier — nicht im Bildschirm — damit der Smoke-Test den echten Pfad prueft und
  * nicht einen Nachbau davon. Genau diese Luecke ist der Grund fuer den Fehler:
  * die Verschluesselung war heil, gefuettert wurde sie falsch.
@@ -710,6 +732,13 @@ export async function buildBackfillWire(args: {
 }): Promise<SpaceChatMessage | null> {
   const { msg, channelId, ownDeviceId, mlsSpaceId } = args;
   try {
+    // Kanal-Bindung (siehe Doc oben): der Key-Lookup nutzt `channelId`, Wire und
+    // Empfaenger dagegen `msg.channelId`. Passen sie nicht zusammen, wuerde mit
+    // dem falschen Key versiegelt und der Empfaenger verwuerfe die Nachricht
+    // still — fail-closed auslassen. Greift im Normalbetrieb nie (die
+    // Kanal-Invariante haelt sie gleich); faengt nur einen abweichenden
+    // Fremd-Kanal-Eintrag ab, bevor er verschluesselt hinausgeht.
+    if (msg.channelId !== channelId) return null;
     // Sind die Bytes weg (Aufraeum-Lauf), wird ausgelassen: mit falschem Hash zu
     // senden hiesse, dem Empfaenger sicheren Muell zu schicken.
     const full = await inlineMediaForWire(msg);

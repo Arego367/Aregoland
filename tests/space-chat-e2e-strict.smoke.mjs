@@ -35,6 +35,10 @@
 //      Signatur und der Empfänger verwirft sie. Mit echter ECDSA-Signatur und
 //      echtem Speicher-Weg — die Checks 6/8 oben versiegeln eine Nachricht, die
 //      ihre Bytes noch inline trägt, und treffen den Fehler darum nicht.
+//  14b) 830: Kanal-Bindung. Der Backfill schlägt den Key über den Verlaufs-Kanal
+//      (Parameter channelId) nach, Wire + Empfänger über msg.channelId. Weicht
+//      die channelId einer Nachricht vom Verlaufs-Kanal ab, wird sie fail-closed
+//      ausgelassen (nie mit falschem Key versiegelt); der passende Fall geht durch.
 //  15) 829: admitToPendingDecrypt — die Zugangs-Prüfung VOR dem Parken. Nur ein
 //      schreibberechtigtes Mitglied darf in den Puffer; ein Nicht-Mitglied,
 //      Nur-Lese-Gast oder gefälschter Absender (Public-Key hasht nicht zur
@@ -426,6 +430,19 @@ const textOnly = { id: 'm-text', channelId: MEDIA_CHANNEL, authorId: MEDIA_AUTHO
 ok(await inlineMediaForWire(textOnly) === textOnly, 'eine Text-Nachricht reicht inlineMediaForWire unverändert durch');
 const textWire = await buildBackfillWire({ msg: textOnly, channelId: MEDIA_CHANNEL, ownDeviceId: 'device-jemand-anderes' });
 ok((await decryptSpaceChatMessage(textWire)).msg.text === 'nur Text', '… und wird vom Backfill ganz normal nachgeliefert');
+
+// ── 14b) 830: Kanal-Bindung im Backfill ─────────────────────────────────────
+// Der Key-Lookup nutzt den VERLAUFS-Kanal (Parameter channelId), Wire und
+// Empfänger dagegen msg.channelId (decryptSpaceChatMessage schlägt den Key über
+// msg.channelId nach). Beide MÜSSEN gleich sein — jede regulär gespeicherte
+// Nachricht trägt die channelId ihres Verlaufs (Sende- wie Empfangspfad setzen
+// sie so; der WS-Raum ist je Kanal getrennt). Weicht eine ab (untergeschobener/
+// replayter Fremd-Kanal-Eintrag), würde mit dem falschen Key versiegelt und der
+// Empfänger verwürfe sie still — darum lässt der Backfill sie fail-closed aus.
+const boundWire = await buildBackfillWire({ msg: textOnly, channelId: MEDIA_CHANNEL, ownDeviceId: 'device-jemand-anderes' });
+ok(boundWire !== null, 'Backfill mit passender channelId liefert die Wire-Form (Kontroll-Fall)');
+const mismatchWire = await buildBackfillWire({ msg: { ...textOnly, channelId: 'chan-fremd' }, channelId: MEDIA_CHANNEL, ownDeviceId: 'device-jemand-anderes' });
+ok(mismatchWire === null, 'Backfill einer Nachricht, deren channelId nicht zum Verlaufs-Kanal passt, wird ausgelassen (fail-closed, nie mit falschem Key versiegelt)');
 
 // ── 15) 829: Zugangs-Prüfung vor dem Parken ─────────────────────────────────
 // Der Warte-Puffer parkt eine missing_key-Nachricht, BEVOR Signatur und
