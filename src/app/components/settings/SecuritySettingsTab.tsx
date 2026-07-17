@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { ShieldAlert, WifiOff, Smartphone, AlertCircle, Clock, Lock } from "lucide-react";
+import { useState, useEffect } from "react";
+import { ShieldAlert, WifiOff, Smartphone, AlertCircle, Clock, Lock, Link as LinkIcon } from "lucide-react";
 import AppHeader from "../AppHeader";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
@@ -22,6 +22,12 @@ import {
   setSecurityLockSettings,
   type SecurityLockSettings,
 } from "@/app/auth/security-lock";
+import {
+  areLinksAllowed,
+  setSelfLinksAllowed,
+  isLinksLockedByGuardian,
+  ALLOW_LINKS_EVENT,
+} from "@/app/lib/allow-links";
 
 /**
  * Sicherheit-Einstellungen (Aufgabe 574e).
@@ -69,6 +75,23 @@ export default function SecuritySettingsTab({
     setSecurityLockSettings(next);
   };
 
+  // „Links erlauben" (838). Standard AUS für alle. Ein FSK-0/6-Kind (mit Verwalter)
+  // kann den Schalter nicht selbst umlegen — dann steuert ihn der Verwalter, und der
+  // Schalter ist hier gesperrt + Hinweis. Der effektive Zustand kommt aus
+  // `areLinksAllowed()`; das Live-Event deckt Selbst-Umschalten, Geräteabgleich und
+  // Verwalter-Zustellung gleichermaßen ab.
+  const [allowLinks, setAllowLinks] = useState(() => areLinksAllowed());
+  const linksLockedByGuardian = isLinksLockedByGuardian();
+  useEffect(() => {
+    const sync = () => setAllowLinks(areLinksAllowed());
+    window.addEventListener(ALLOW_LINKS_EVENT, sync);
+    window.addEventListener("aregoland-fsk-updated", sync);
+    return () => {
+      window.removeEventListener(ALLOW_LINKS_EVENT, sync);
+      window.removeEventListener("aregoland-fsk-updated", sync);
+    };
+  }, []);
+
   // Manueller Selbst-Lock (585ah): sperrt diese Identität sofort auf diesem
   // Gerät. Reaktivierung nur über lokale EUDI-Hash-Eingabe (AccountLockedModal).
   // Nach dem Setzen des Flags lädt die App neu — der Boot liest `isSelfLocked()`
@@ -97,6 +120,35 @@ export default function SecuritySettingsTab({
 
       <div className="flex-1 overflow-y-auto p-4">
         <div className="space-y-4 max-w-lg mx-auto">
+
+          {/* „Links erlauben" (838) — Standard AUS. Ein FSK-0/6-Kind kann den
+              Schalter nicht selbst umlegen: dann steuert ihn der Verwalter, und
+              der Schalter ist hier gesperrt + Hinweis. */}
+          <CollapsibleSection
+            variant="card"
+            title={t('settings.allowLinksTitle')}
+            leading={<SectionTile icon={LinkIcon} tone="teal" />}
+            isOpen={openSection === "allowLinks"}
+            onToggle={() => toggleSection("allowLinks")}
+          >
+            <div className="p-3 space-y-3">
+              <p className="text-xs text-fg-muted">
+                {t('settings.allowLinksDesc')}
+              </p>
+              <SettingRow
+                title={t('settings.allowLinksRow')}
+                description={t('settings.allowLinksRowDesc')}
+                checked={allowLinks}
+                onChange={(next) => { setSelfLinksAllowed(next); setAllowLinks(next); }}
+                disabled={linksLockedByGuardian}
+              />
+              {linksLockedByGuardian && (
+                <NoticeBox tone="warning" icon={<Lock size={16} aria-hidden="true" />}>
+                  {t('settings.allowLinksGuardianHint')}
+                </NoticeBox>
+              )}
+            </div>
+          </CollapsibleSection>
 
           <NoticeBox tone="info" icon={<ShieldAlert size={16} aria-hidden="true" />}>
             {t('settings.securityLockIntro')}

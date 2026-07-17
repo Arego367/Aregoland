@@ -34,6 +34,13 @@ export const CHILD_ROOM_LIKES_KEY = "aregoland_child_room_likes";
 /** Verwalter-Welt-Hebel fürs FSK-0/6-Kind (694): "on" | "limited" | "off". */
 export const CHILD_WORLD_MODE_KEY = "aregoland_child_world_mode";
 /**
+ * Verwalter-Freigabe „Links erlauben" fürs FSK-0/6-Kind (838). "true" = der
+ * Verwalter erlaubt dem Kind das Öffnen von Links; sonst werden Links als reiner
+ * Text gezeigt. Geschrieben ausschließlich von `applyGuardianSetting('allow_links')`;
+ * gelesen von `areLinksAllowed()` in {@link ../lib/allow-links.ts}. Default AUS.
+ */
+export const CHILD_ALLOW_LINKS_KEY = "aregoland_child_allow_links";
+/**
  * Sammel-Schlüssel der vom Verwalter zugestellten Kind-Einstellungen.
  * ACHTUNG: geteiltes Objekt — `calendar-proposals.ts` legt hier `visibleSpaceIds`
  * ab, hier kommt `calls_enabled` dazu. Beide Seiten MÜSSEN lesen-ändern-schreiben

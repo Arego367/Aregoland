@@ -81,6 +81,8 @@ interface ChildGuardianSettings {
   room_likes?: boolean;
   // 694: Verwalter-Welt-Hebel fürs FSK-0/6-Kind ("on" | "limited" | "off").
   world?: 'on' | 'limited' | 'off';
+  // 838: Verwalter-Freigabe „Links erlauben" fürs FSK-0/6-Kind (Default aus).
+  allow_links?: boolean;
   // 569a: Diagnose-Freigabe (call_diagnostics/diagnostics) entfernt — das Kind
   // schaltet die Diagnose auf seinem eigenen Gerät selbst, kein Verwalter-Zwang.
 }
@@ -801,7 +803,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
     // Aufgabe 80: Wert wählen → ans Kind schicken (handleVerwalterSettingUpdate),
     // parent-seitig merken (Anzeige + Vorauswahl) und Bestätigung zeigen.
     const pushGuardianSetting = (
-      kategorie: 'language' | 'start_screen' | 'notifications' | 'quiet_hours' | 'room_likes' | 'world',
+      kategorie: 'language' | 'start_screen' | 'notifications' | 'quiet_hours' | 'room_likes' | 'world' | 'allow_links',
       payload: string,
       patch: ChildGuardianSettings,
       confirmMsg: string,
@@ -929,6 +931,15 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
     const toggleChildRoomLikes = () => {
       const next = !childRoomLikes;
       pushGuardianSetting('room_likes', next ? 'true' : 'false', { room_likes: next }, next ? 'Gefällt-mir im Haus freigeschaltet' : 'Gefällt-mir im Haus deaktiviert');
+    };
+    // 838: Verwalter erlaubt/sperrt das Öffnen von Links fürs FSK-0/6-Kind. Default
+    // aus — bis der Verwalter freigibt, sieht das Kind Links als reinen Text. Wirkt
+    // nur bei gelockten Kindern (FSK 0/6); ab FSK 12 steuert das Kind es selbst, der
+    // Schalter wird darum nur für FSK < 12 gezeigt.
+    const childAllowLinks = childGuardianSettings.allow_links === true;
+    const toggleChildAllowLinks = () => {
+      const next = !childAllowLinks;
+      pushGuardianSetting('allow_links', next ? 'true' : 'false', { allow_links: next }, next ? 'Links für dein Kind erlaubt' : 'Links für dein Kind gesperrt');
     };
     // 694 (Aras-Grundsatz): Verwalter-Welt-Hebel — nur bei FSK-0/6-Kindern. Der
     // Verwalter darf die Welt (öffentlicher Feed) zusätzlich begrenzen ("limited",
@@ -1499,6 +1510,18 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                     onChange={toggleChildRoomLikes}
                     disabled={childSettingSaving}
                   />
+                  {/* 838: Links erlauben — für FSK-0/6-Kinder steuert der Verwalter,
+                      ob Links klickbar sind (Default aus = Links als reiner Text). Ab
+                      FSK 12 entscheidet das Kind selbst, darum nur für FSK < 12. */}
+                  {childFsk < 12 && (
+                    <SettingRow
+                      title="Links erlauben"
+                      description={childAllowLinks ? 'Dein Kind kann Links antippen und öffnen' : 'Aus — Links werden deinem Kind nur als Text gezeigt'}
+                      checked={childAllowLinks}
+                      onChange={toggleChildAllowLinks}
+                      disabled={childSettingSaving}
+                    />
+                  )}
                   {/* 569a: Diagnose-Schalter fürs Kind entfernt — das Kind schaltet
                       die Diagnose selbst (Hilfe → Diagnose), sie enthält keine Info
                       über das Kind, nur technische Geräte-/Verbindungs-Schritte. */}

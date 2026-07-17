@@ -12,7 +12,7 @@ import { saveVisibleSpaceIds, loadVisibleSpaceIds } from "@/app/lib/calendar-pro
 import { LANGUAGE_CODES } from "@/app/lib/languages";
 import { decryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
 import { applyGuardianFsk, loadFsk, isStaleGuardianFsk, isGuardianFskLocked } from "@/app/auth/fsk";
-import { loadChildCallsEnabled, saveChildCallsEnabled } from "@/app/lib/child-lock";
+import { loadChildCallsEnabled, saveChildCallsEnabled, CHILD_ALLOW_LINKS_KEY } from "@/app/lib/child-lock";
 import {
   saveGuardianQuietHours,
   loadGuardianQuietHours,
@@ -72,6 +72,7 @@ export const GUARDIAN_SETTING_CATEGORIES = [
   "room_likes",
   "world",
   "calls",
+  "allow_links",
   // 569a: 'call_diagnostics'/'diagnostics' entfernt — das Kind schaltet die
   // Diagnose auf seinem eigenen Gerät selbst, der Verwalter steuert sie nicht.
 ];
@@ -231,6 +232,20 @@ export function applyGuardianSetting(kategorie: string, payload: string): Guardi
         window.dispatchEvent(new Event("aregoland-room-likes-changed"));
         return { applied: true, changed };
       }
+      case "allow_links": {
+        // 838: Der Verwalter erlaubt/sperrt das Öffnen von Links fürs FSK-0/6-Kind
+        // ("true"/"false"). Default AUS: bis der Verwalter freigibt, sieht das Kind
+        // Links als reinen Text. Gelesen von areLinksAllowed() (allow-links.ts); das
+        // Event hält Sicherheit-Seite + Link-Renderer live. Reine Anzeige-Regel,
+        // kein Server — das Kind kann den Schalter nicht selbst umlegen.
+        const raw = (payload ?? "").trim();
+        if (raw !== "true" && raw !== "false") return NOT_APPLIED;
+        const enabled = raw === "true";
+        const changed = (localStorage.getItem(CHILD_ALLOW_LINKS_KEY) === "true") !== enabled;
+        localStorage.setItem(CHILD_ALLOW_LINKS_KEY, enabled ? "true" : "false");
+        window.dispatchEvent(new Event("aregoland-allow-links-changed"));
+        return { applied: true, changed };
+      }
       case "world": {
         // 694 (Aras-Grundsatz): Der Verwalter darf bei FSK-0/6-Kindern die WELT
         // (öffentlicher Feed) zusätzlich begrenzen oder ganz abschalten — ein
@@ -364,6 +379,8 @@ export function childSettingToastText(kategorie: string): string {
       return "Dein Verwalter hat die Welt für dich angepasst.";
     case "calls":
       return "Dein Verwalter hat das Anrufen für dich angepasst.";
+    case "allow_links":
+      return "Dein Verwalter hat das Öffnen von Links für dich angepasst.";
     default:
       return "Dein Verwalter hat eine Einstellung geändert.";
   }
