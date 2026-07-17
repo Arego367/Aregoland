@@ -42,7 +42,7 @@ import {
 import { flushGuardianRelayOutbox } from "@/app/lib/guardian-relay-outbox";
 import {
   addInvitation,
-  removeInvitation,
+  handleCalendarInviteCancel,
   removeCalendarPending,
   loadCalendarPending,
 } from "@/app/lib/calendar-invitations";
@@ -1158,9 +1158,14 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       });
     });
 
-    // 142b: Einladungs-Absage empfangen → Einladung lokal entfernen (keine Geister-Einladung).
-    manager.onCalendarInviteCancel((_roomId, msg) => {
-      removeInvitation(msg.eventId);
+    // 817h: Einladungs-Absage empfangen → NICHT mehr still löschen, sondern
+    // entscheidungs-offen markieren (Behalten/Löschen-Banner). Konto-gebunden
+    // gegen den gespeicherten Organizer geprüft (schließt zugleich die alte
+    // fehlende Absender-Prüfung des Kalender-Cancels).
+    manager.onCalendarInviteCancel((roomId, msg) => {
+      const me = loadIdentity();
+      if (!me) return;
+      handleCalendarInviteCancel(msg, getPeerIdFromRoomId(roomId, me.deviceId));
     });
 
     manager.onCalendarRsvp((_roomId, rsvp) => {

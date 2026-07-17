@@ -595,6 +595,14 @@ export interface CalendarRsvpMessage {
 export interface CalendarInviteCancelMessage {
   _t: 'calendar_invite_cancel';
   eventId: string;
+  /** Der Organizer-Absender (817h) — konto-gebunden gegen den lokal gespeicherten
+   *  `organizerDeviceId` geprüft. Optional für Alt-Sender (dann greift die Prüfung
+   *  über den gespeicherten Organizer + Transport-Peer allein). */
+  senderDeviceId?: string;
+  /** Gelöscht (ganzer Termin) vs. entfernt (nur dieses Mitglied). Fehlt → `deleted`. */
+  origin?: RevokeOrigin;
+  /** ISO-Zeitpunkt des Rückzugs. */
+  deletedAt?: string;
 }
 
 // ── Calendar Proposal Messages (Kinder-Modus, Aufgabe 1083) ──────────────────

@@ -3,12 +3,17 @@
  * Integrates with CalendarScreen to show invited events and manage RSVP.
  */
 
-import type { CalendarEvent, InviteStatus } from "@/app/types";
+import type { CalendarEvent, InviteStatus, RevokeState, RevokeOrigin } from "@/app/types";
 import {
   broadcastInvitationAdd,
   broadcastInvitationStatus,
   broadcastInvitationRemove,
+  broadcastEventUpsert,
+  POT_INVITATION,
 } from "@/app/lib/calendar-sync";
+import { loadCalendarEvents, saveCalendarEvents } from "@/app/lib/calendar-events-store";
+import { tombstonedAt } from "@/app/lib/device-sync-tombstones";
+import { isSenderAccountBound } from "@/app/lib/task-invitations";
 
 const INVITATIONS_KEY = "aregoland_calendar_invitations";
 
@@ -39,6 +44,12 @@ export interface ReceivedInvitation {
   myStatus: InviteStatus;
   receivedAt: string;
   updatedAt?: string;     // ISO datetime — Last-Write-Wins-Anker für Multi-Device-Sync (1079).
+  /**
+   * 817h: gesetzt, wenn der Organizer den geteilten Termin gelöscht (`deleted`)
+   * oder mich entfernt (`removed`) hat. Statt still zu löschen zeigt der Detail-
+   * View den Behalten/Löschen-Banner. Rein lokal; reist nur über den Geräte-Sync.
+   */
+  revoked?: RevokeState;
 }
 
 export function loadInvitations(): ReceivedInvitation[] {
@@ -62,11 +73,22 @@ export function addInvitation(inv: Omit<ReceivedInvitation, "myStatus" | "receiv
     receivedAt: now,
     updatedAt: now,
   };
+  // 817h: nach „Löschen"/„Behalten" (Tombstone via removeInvitation) darf ein
+  // nachzügelnder Invite die Einladung nicht wiederbeleben. Der Invite trägt
+  // keinen Inhalts-Zeitstempel, daher blockiert jeder Tombstone-Treffer einen
+  // NEUEN Eintrag (bis der Tombstone GC-läuft — ein viel späterer Neu-Invite
+  // kommt wieder durch). Eine bestehende Einladung (existing >= 0) ist ein
+  // legitimes Update und läuft normal.
+  if (existing < 0 && tombstonedAt(POT_INVITATION, inv.eventId) > 0) {
+    return record;
+  }
   if (existing >= 0) {
     // Outbox-Dedup (1079): doppelter Invite (z.B. parallel von einem anderen
     // verknüpften Gerät via P2P plus device-sync) wird auf eventId-Ebene
     // zusammengeführt; aktueller `myStatus` bleibt erhalten.
     record.myStatus = invitations[existing].myStatus;
+    // Banner-Zustand (entscheidungs-offen) nicht durch ein Inhalts-Update verlieren.
+    record.revoked = invitations[existing].revoked;
     invitations[existing] = record;
   } else {
     invitations.push(record);
@@ -95,6 +117,91 @@ export function removeInvitation(eventId: string) {
   broadcastInvitationRemove(eventId);
 }
 
+/**
+ * Empfangener Termin-Rückzug (817h): der Organizer hat den geteilten Termin
+ * gelöscht (`origin: 'deleted'`) oder mich entfernt (`origin: 'removed'`). Statt
+ * die Einladung still zu löschen (früheres Verhalten von `onCalendarInviteCancel`),
+ * wird sie entscheidungs-offen markiert — der Detail-View zeigt den Behalten/
+ * Löschen-Banner. Konto-fest geprüft: der verifizierte Transport-Peer muss zum
+ * gespeicherten `organizerDeviceId` gehören (`isSenderAccountBound`) — das schließt
+ * zugleich die bis dahin fehlende Absender-Prüfung des Kalender-Cancels. Ohne
+ * lokale Einladung passiert nichts.
+ */
+export function handleCalendarInviteCancel(
+  msg: { eventId: string; senderDeviceId?: string; origin?: RevokeOrigin; deletedAt?: string },
+  transportPeerId: string | null,
+): boolean {
+  const inv = loadInvitations().find((i) => i.eventId === msg.eventId);
+  if (!inv) return false;
+  if (!isSenderAccountBound(inv.organizerDeviceId, transportPeerId)) return false;
+  const at = (msg.deletedAt && Date.parse(msg.deletedAt)) || Date.now();
+  return applyRemoteCalendarCancel(msg.eventId, msg.origin ?? "deleted", at);
+}
+
+/**
+ * Setzt den entscheidungs-offenen Zustand (`revoked`) auf eine Einladung, statt
+ * sie zu löschen (817h). Idempotent; synct den Banner-Zustand über
+ * `broadcastInvitationAdd` (LWW) auf die eigenen Geräte.
+ */
+export function applyRemoteCalendarCancel(eventId: string, origin: RevokeOrigin, atMs: number): boolean {
+  const invitations = loadInvitations();
+  const idx = invitations.findIndex((i) => i.eventId === eventId);
+  if (idx < 0) return false;
+  if (invitations[idx].revoked && invitations[idx].revoked.origin === origin) return true;
+  const next: ReceivedInvitation = {
+    ...invitations[idx],
+    revoked: { origin, at: atMs },
+    updatedAt: new Date().toISOString(),
+  };
+  invitations[idx] = next;
+  saveInvitations(invitations);
+  broadcastInvitationAdd(next);
+  return true;
+}
+
+/**
+ * „Behalten" auf einem zurückgezogenen Termin (817h): der Termin wird als
+ * EIGENER, entkoppelter Termin übernommen (frische ID, kein Organizer) und die
+ * Einladung entfernt. Bei einer geblockten Einladung (Privacy-Shield, keine
+ * Details) gibt es nichts zu übernehmen — dann wirkt „Behalten" wie „Löschen".
+ * Der Tombstone aus `removeInvitation` verhindert, dass ein nachzügelnder Invite
+ * die (obsolete) Einladung neben dem eigenen Termin wieder anlegt.
+ */
+export function keepRevokedInvitation(eventId: string): void {
+  const inv = loadInvitations().find((i) => i.eventId === eventId);
+  if (!inv?.revoked) return;
+  if (!inv.blocked) {
+    const own: CalendarEvent = {
+      id: crypto.randomUUID(),
+      title: inv.title,
+      date: inv.date,
+      startTime: inv.startTime,
+      duration: inv.duration,
+      reminder: "none",
+      color: "purple",
+      address: inv.address,
+      note: inv.note,
+      updatedAt: new Date().toISOString(),
+    };
+    const events = loadCalendarEvents();
+    events.push(own);
+    saveCalendarEvents(events);
+    broadcastEventUpsert(own, "add");
+  }
+  removeInvitation(eventId);
+}
+
+/**
+ * „Löschen" auf einem zurückgezogenen Termin (817h): Einladung lokal weg, mit
+ * Tombstone (`removeInvitation` → `broadcastInvitationRemove` → `syncRemove`)
+ * gegen einen nachzügelnden Invite. Eigene Geräte ziehen still mit.
+ */
+export function deleteRevokedInvitation(eventId: string): void {
+  const inv = loadInvitations().find((i) => i.eventId === eventId);
+  if (!inv?.revoked) return;
+  removeInvitation(eventId);
+}
+
 /** Convert received invitations to CalendarEvents for display */
 export function invitationsToEvents(invitations: ReceivedInvitation[]): CalendarEvent[] {
   return invitations
@@ -114,6 +221,7 @@ export function invitationsToEvents(invitations: ReceivedInvitation[]): Calendar
           color: "gray",
           organizerDeviceId: inv.organizerDeviceId,
           shielded: true,
+          revoked: inv.revoked,
         };
       }
       return {
@@ -127,6 +235,7 @@ export function invitationsToEvents(invitations: ReceivedInvitation[]): Calendar
         address: inv.address,
         note: `${inv.organizerName}${inv.note ? ` — ${inv.note}` : ""}`,
         organizerDeviceId: inv.organizerDeviceId,
+        revoked: inv.revoked,
       };
     });
 }
@@ -186,6 +295,9 @@ export interface PendingInviteCancel {
   cancel: {
     _t: "calendar_invite_cancel";
     eventId: string;
+    senderDeviceId?: string;
+    origin?: RevokeOrigin;
+    deletedAt?: string;
   };
 }
 

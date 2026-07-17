@@ -173,6 +173,13 @@ export interface CalendarEvent {
   // 'proposal': noch unbestätigte Slot-Anfrage aus 1080a (slot_request mit Status pending).
   priority?: 'fixed' | 'flexible' | 'proposal';
   updatedAt?: string;   // ISO datetime — Last-Write-Wins-Anker für Multi-Device-Sync (1079). Bestand ohne Feld → epoch.
+  /**
+   * 817h: nur an Einladungs-Anzeige-Events (`invite-…`, aus `invitationsToEvents`)
+   * gesetzt, wenn der Ersteller den geteilten Termin gelöscht oder mich entfernt
+   * hat. Der Detail-View zeigt dann den Behalten/Löschen-Banner statt der RSVP-Knöpfe.
+   * Echte eigene Termine tragen das Feld nie. Der Zustand lebt an der `ReceivedInvitation`.
+   */
+  revoked?: RevokeState;
 }
 
 export interface CalendarLabel {

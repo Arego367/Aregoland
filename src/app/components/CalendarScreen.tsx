@@ -4,6 +4,7 @@ import { ArrowLeft, ChevronLeft, ChevronRight, X, Trash2, Edit2, Copy, Clock, Ca
 import ProfileAvatar from "./ProfileAvatar";
 import AppHeader from "./AppHeader";
 import Button from "./Button";
+import NoticeBox from "./NoticeBox";
 import CrisisHelpCard from "./CrisisHelpCard";
 import { isCrisisQuery } from "@/app/lib/crisis-help";
 import SettingsCard from "./SettingsCard";
@@ -30,7 +31,7 @@ import {
 } from "@/app/lib/calendar-grid";
 import { scheduleReminder as scheduleSWReminder, cancelReminder, checkReminders, scheduleBirthdayReminder, cancelBirthdayReminder, scheduleBlockReminder, cancelBlockReminder, rescheduleAllTaskNudges } from "@/app/lib/reminder-scheduler";
 import { loadTasks, loadTaskLists, addTask, addTaskList, setListMembers } from "@/app/lib/tasks";
-import { loadInvitations, invitationsToEvents, updateRsvp, type ReceivedInvitation } from "@/app/lib/calendar-invitations";
+import { loadInvitations, invitationsToEvents, updateRsvp, keepRevokedInvitation, deleteRevokedInvitation, type ReceivedInvitation } from "@/app/lib/calendar-invitations";
 import { loadContacts, type StoredContact } from "@/app/auth/contacts";
 import { loadContactNotes } from "@/app/lib/contact-notes";
 import { resolveSenderDisplayName } from "@/app/lib/app-helpers";
@@ -2150,11 +2151,18 @@ export default function CalendarScreen({
         }));
       }
     }
-    // 142b: Beim Bearbeiten entfernte Eingeladene erhalten eine Absage, damit
-    // keine Geister-Einladung beim Empfänger zurückbleibt.
+    // 142b/817h: Beim Bearbeiten entfernte Eingeladene erhalten eine Absage. Statt
+    // still zu löschen bekommt der Rausgeworfene beim Empfang den Behalten/Löschen-
+    // Banner (origin 'removed').
     if (myDeviceId && removedInviteeIds.length > 0) {
       window.dispatchEvent(new CustomEvent('aregoland-send-calendar-invite-cancel', {
-        detail: { eventId: eventWithOrganizer.id, inviteeDeviceIds: removedInviteeIds },
+        detail: {
+          eventId: eventWithOrganizer.id,
+          inviteeDeviceIds: removedInviteeIds,
+          origin: 'removed',
+          senderDeviceId: eventWithOrganizer.organizerDeviceId ?? myDeviceId,
+          deletedAt: new Date().toISOString(),
+        },
       }));
     }
 
@@ -2339,9 +2347,11 @@ export default function CalendarScreen({
     }
     const myDeviceId = loadIdentity()?.deviceId;
     let removedInviteeIds: string[] = [];
+    let organizerId: string | undefined;
     setEvents((prev) => {
       const target = prev.find((e) => e.id === id);
       if (target) {
+        organizerId = target.organizerDeviceId;
         removedInviteeIds = (target.invitees ?? [])
           .map((i) => i.deviceId)
           .filter((iid) => iid !== myDeviceId);
@@ -2350,11 +2360,17 @@ export default function CalendarScreen({
     });
     cancelReminder(id);
     broadcastEventRemove(id);
-    // 142b: Eingeladene über die Löschung informieren — Empfänger entfernt die
-    // Einladung (removeInvitation), sonst bleibt eine Geister-Einladung stehen.
+    // 142b/817h: Eingeladene über die Löschung informieren. Statt still zu löschen
+    // bekommt der Empfänger den Behalten/Löschen-Banner (origin 'deleted').
     if (myDeviceId && removedInviteeIds.length > 0) {
       window.dispatchEvent(new CustomEvent('aregoland-send-calendar-invite-cancel', {
-        detail: { eventId: id, inviteeDeviceIds: removedInviteeIds },
+        detail: {
+          eventId: id,
+          inviteeDeviceIds: removedInviteeIds,
+          origin: 'deleted',
+          senderDeviceId: organizerId ?? myDeviceId,
+          deletedAt: new Date().toISOString(),
+        },
       }));
     }
     setDetailEvent(null);
@@ -3697,6 +3713,19 @@ export default function CalendarScreen({
                   detail: { eventId, organizerDeviceId, status },
                 }));
               }
+              setDetailEvent(null);
+              setDetailInstanceDate(null);
+            }}
+            onKeepRevoked={(eventId) => {
+              keepRevokedInvitation(eventId);
+              setInvitations(loadInvitations());
+              setEvents(loadEvents());
+              setDetailEvent(null);
+              setDetailInstanceDate(null);
+            }}
+            onDeleteRevoked={(eventId) => {
+              deleteRevokedInvitation(eventId);
+              setInvitations(loadInvitations());
               setDetailEvent(null);
               setDetailInstanceDate(null);
             }}
@@ -5437,7 +5466,7 @@ function EventFormModal({
 // ── Event Detail Modal ───────────────────────────────────────────────────────
 
 function EventDetailModal({
-  event, instanceDate, onClose, onEdit, onDuplicate, onDelete, onRsvp,
+  event, instanceDate, onClose, onEdit, onDuplicate, onDelete, onRsvp, onKeepRevoked, onDeleteRevoked,
 }: {
   event: CalendarEvent;
   instanceDate?: string | null;
@@ -5446,6 +5475,9 @@ function EventDetailModal({
   onDuplicate?: () => void;
   onDelete: (scope?: RecurrenceScope) => void;
   onRsvp?: (eventId: string, status: InviteStatus) => void;
+  /** 817h: „Behalten"/„Löschen" auf einer zurückgezogenen Einladung (Termin-Rückzug). */
+  onKeepRevoked?: (eventId: string) => void;
+  onDeleteRevoked?: (eventId: string) => void;
 }) {
   const { t } = useTranslation();
   const MONTHS = t('calendar.months', { returnObjects: true }) as string[];
@@ -5547,8 +5579,47 @@ function EventDetailModal({
           </div>
         )}
 
+        {/* 817h: Rückzugs-Banner — der Organizer hat den geteilten Termin gelöscht
+            oder mich entfernt → Behalten (eigener Termin) / Löschen. Statt RSVP. */}
+        {event.id.startsWith("invite-") && event.revoked && (
+          <div className="mt-4">
+            <NoticeBox tone="warning" icon={<AlertTriangle size={16} aria-hidden="true" />}>
+              <p className="font-semibold">
+                {event.revoked.origin === "removed"
+                  ? t('calendar.eventRevokedRemovedTitle')
+                  : t('calendar.eventRevokedDeletedTitle')}
+              </p>
+              <p className="mt-0.5">
+                {event.revoked.origin === "removed"
+                  ? t('calendar.eventRevokedRemovedBody')
+                  : t('calendar.eventRevokedDeletedBody')}
+              </p>
+              <div className="flex flex-wrap gap-2 mt-2.5">
+                {!event.shielded && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => onKeepRevoked?.(event.id.replace("invite-", ""))}
+                    aria-label={t('calendar.eventRevokedKeepAria', { title: event.title })}
+                  >
+                    {t('calendar.eventRevokedKeep')}
+                  </Button>
+                )}
+                <Button
+                  size="sm"
+                  variant="danger"
+                  onClick={() => onDeleteRevoked?.(event.id.replace("invite-", ""))}
+                  aria-label={t('calendar.eventRevokedDeleteAria', { title: event.title })}
+                >
+                  {t('calendar.eventRevokedDelete')}
+                </Button>
+              </div>
+            </NoticeBox>
+          </div>
+        )}
+
         {/* RSVP buttons for received invitations */}
-        {event.id.startsWith("invite-") && onRsvp && (
+        {event.id.startsWith("invite-") && onRsvp && !event.revoked && (
           <div className="mt-4">
             <p className="text-xs text-fg-muted font-bold mb-2">{t('calendar.yourResponse')}</p>
             <div className="flex gap-2">

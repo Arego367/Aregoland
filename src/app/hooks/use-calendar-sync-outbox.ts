@@ -166,12 +166,20 @@ export function useCalendarSyncOutbox(opts: {
     // Termin samt Erinnerung unbegrenzt lange stehen, bis sich beide zufällig
     // treffen (flushAllPending).
     const onSendInviteCancel = async (e: Event) => {
-      const detail = (e as CustomEvent<{ eventId: string; inviteeDeviceIds: string[] }>).detail;
+      const detail = (e as CustomEvent<{ eventId: string; inviteeDeviceIds: string[]; origin?: 'deleted' | 'removed'; senderDeviceId?: string; deletedAt?: string }>).detail;
       if (!detail?.eventId || !detail?.inviteeDeviceIds) return;
       for (const inviteeId of detail.inviteeDeviceIds) {
         if (inviteeId === myDeviceId) continue;
         const roomId = deriveRoomId(myDeviceId, inviteeId);
-        const cancel = { _t: 'calendar_invite_cancel' as const, eventId: detail.eventId };
+        // 817h: origin (deleted/removed) + Organizer-Absender mitgeben, damit der
+        // Empfänger den Behalten/Löschen-Banner konto-gebunden zeigen kann.
+        const cancel = {
+          _t: 'calendar_invite_cancel' as const,
+          eventId: detail.eventId,
+          senderDeviceId: detail.senderDeviceId,
+          origin: detail.origin,
+          deletedAt: detail.deletedAt,
+        };
         const sent = await manager.sendCalendarInviteCancel(roomId, cancel);
         if (!sent) {
           const item: PendingCalendarItem = { kind: 'invite_cancel', eventId: detail.eventId, cancel };

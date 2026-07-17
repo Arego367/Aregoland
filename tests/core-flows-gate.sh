@@ -226,6 +226,20 @@ SMOKE_TESTS=(
   # Mitglieder. Gegenprobe vor dem Eintragen: applyRemoteInviteRevoke wieder auf
   # Hart-Loeschen gedreht → die "Aufgabe bleibt erhalten"/"markiert"-Pruefungen rot.
   tests/task-revoke-keep-delete.smoke.mjs
+  # ALLTAG — geteilten TERMIN absagen / Mitglied entfernen (817h): dasselbe
+  # sanfte Behalten/Loeschen-Modell wie bei Listen/Aufgaben, fuer geteilte Termine.
+  # Frueher loeschte `calendar_invite_cancel` die Einladung beim Empfaenger HART
+  # und OHNE Absender-Pruefung (jeder Kontakt mit der eventId haette absagen
+  # koennen). Jetzt: entscheidungs-offen (`ReceivedInvitation.revoked`), Banner
+  # Behalten (eigener, entkoppelter Termin) / Loeschen (weg + Tombstone), und
+  # konto-gebunden gegen den gespeicherten `organizerDeviceId` geprueft (schliesst
+  # die Absender-Luecke). Prueft: Absage MARKIERT statt zu loeschen (deleted +
+  # removed + Alt-Sender ohne origin); ein fremder Kanal wird abgewiesen; Behalten
+  # legt einen eigenen Termin an + ueberlebt einen nachzuegelnden Invite; Loeschen
+  # setzt einen Tombstone. Gegenprobe vor dem Eintragen: die
+  # isSenderAccountBound-Pruefung in handleCalendarInviteCancel aus → die zwei
+  # Fremd-Kanal-Pruefungen rot.
+  tests/calendar-revoke-keep-delete.smoke.mjs
   tests/task-approval.smoke.mjs
   # ALLTAG — Austritt aus einer geteilten Aufgabe bleibt ausgetreten
   # (Folgefund der 3-Geraete-Abnahme zu "Rueckzuege erreichen den Empfaenger

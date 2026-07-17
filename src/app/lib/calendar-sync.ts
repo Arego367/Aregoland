@@ -61,7 +61,7 @@ const POT_BLOCK = "cal_block";
 const POT_BIRTHDAY = "cal_birthday";
 const POT_LAYER = "cal_layer";
 const POT_LABEL = "cal_label";
-const POT_INVITATION = "cal_invitation";
+export const POT_INVITATION = "cal_invitation";
 const POT_BLOCK_TYPE = "cal_block_type"; // Upsert-only (Soft-Delete via `deleted`-Flag)
 
 // ── Storage Keys (gleiche Konstanten wie die Konsumenten verwenden) ──────────
