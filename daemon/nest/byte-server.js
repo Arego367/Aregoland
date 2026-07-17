@@ -25,6 +25,15 @@
 //
 //   GET  /nest/health  → 200 { ok: true }   (für die Erreichbarkeits-Prüfung)
 //
+//   Rückholweg (843) — gleiche Auth, Antwort verschlüsselt (`iv‖ct+tag`):
+//   GET  /nest/objects[?area=photos|videos|documents]
+//     Authorization: Bearer — Antwort: iv‖ct+tag über JSON
+//       { ok, objects: [{ hash, area, name, mime, sizeBytes, storedAt }] }
+//   GET  /nest/object/<sha256-hex>
+//     Authorization: Bearer — Antwort: iv‖ct+tag über die KLARTEXT-Bytes
+//       (der Client entschlüsselt mit demselben Konto-Material und prüft den
+//        Fingerabdruck) | 404, wenn der Fingerabdruck hier nicht gehalten wird
+//
 // Abgleich-Speicher (717 Welle D — das Nest als Daten-Drehscheibe):
 //   POST /nest/sync/push   Authorization: Bearer — Body: iv||ct||tag über
 //     JSON { changes: NestChangeEntry[] } → 200 { ok, applied, maxSeq }
@@ -195,6 +204,39 @@ export function startByteServer({ cfg, nestStorage, accountSecret, store, accoun
         return;
       }
 
+      // ── Rückholweg (843): Liste + einzelnes Objekt zurückholen ─────────────
+      // Nur Konto-Geräte (derselbe Bearer aus dem Konto-Geheimnis), kein neuer
+      // Vertrauens-Kreis. Beide Antworten verschlüsselt wie die Sync-Pull-Antwort
+      // (`iv‖ct+tag`) — Nutzer-Daten (auch Anzeige-Namen) verlassen das Nest nie
+      // im Klartext, auch nicht auf dem direkten Konto-eigenen Weg.
+      if (req.url && req.url.startsWith('/nest/objects') && req.method === 'GET') {
+        if (!authed) { sendJson(res, 401, { ok: false, error: 'unauthorized' }); return; }
+        let area = null;
+        try { area = new URL(req.url, 'http://x').searchParams.get('area'); } catch { area = null; }
+        // Ein GESETZTER, aber ungültiger Bereich → leere Liste (klarere Semantik als
+        // „alles"). null (kein area-Parameter) = alle Bereiche.
+        const objects = (area != null && !AREAS.has(area)) ? [] : nestStorage.list(area);
+        const encrypted = encryptResponseBody(key, Buffer.from(JSON.stringify({ ok: true, objects }), 'utf8'));
+        res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': encrypted.length });
+        res.end(encrypted);
+        return;
+      }
+      const objectMatch = req.method === 'GET' && /^\/nest\/object\/([0-9a-f]{64})$/.exec(req.url || '');
+      if (objectMatch) {
+        if (!authed) { sendJson(res, 401, { ok: false, error: 'unauthorized' }); return; }
+        let bytes;
+        try {
+          bytes = await nestStorage.getByHash(objectMatch[1]);
+        } catch {
+          sendJson(res, 404, { ok: false, error: 'not_found' });
+          return;
+        }
+        const encrypted = encryptResponseBody(key, bytes);
+        res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': encrypted.length });
+        res.end(encrypted);
+        return;
+      }
+
       if (req.method !== 'PUT' || req.url !== '/nest/object') {
         sendJson(res, 404, { ok: false, error: 'not_found' });
         return;
@@ -207,6 +249,13 @@ export function startByteServer({ cfg, nestStorage, accountSecret, store, accoun
         sendJson(res, 400, { ok: false, error: 'bad_request' });
         return;
       }
+
+      // Anzeige-Meta für die Rückhol-Liste (843) — optional, robust gelesen.
+      // Der Name kommt url-kodiert; ein defektes %-Escape darf nicht werfen.
+      let uploadName = null;
+      const rawName = req.headers['x-nest-name'];
+      if (rawName) { try { uploadName = decodeURIComponent(String(rawName)).slice(0, 200); } catch { uploadName = null; } }
+      const uploadMime = req.headers['x-nest-mime'] ? String(req.headers['x-nest-mime']).slice(0, 100) : null;
 
       let body;
       try {
@@ -231,7 +280,7 @@ export function startByteServer({ cfg, nestStorage, accountSecret, store, accoun
       }
 
       // Inhalts-adressiert ablegen (der Schlüssel IST der Fingerabdruck → dopplungsfrei).
-      const result = await nestStorage.accept(actualHash, area, plain);
+      const result = await nestStorage.accept(actualHash, area, plain, { name: uploadName, mime: uploadMime });
       if (!result.ok) {
         const status = result.reason === 'quota_exceeded' ? 507 : 500;
         sendJson(res, status, { ok: false, error: result.reason || 'store_failed' });
@@ -248,7 +297,7 @@ export function startByteServer({ cfg, nestStorage, accountSecret, store, accoun
     log(`[nest-byte] HTTP-Server-Fehler: ${err.message}`);
   });
   server.listen(cfg.bytePort, cfg.byteHost, () => {
-    log(`[nest-byte] Byte-Empfang bereit auf ${cfg.byteHost}:${cfg.bytePort} (PUT /nest/object, GET/PUT /nest/settings, POST/GET /nest/sync).`);
+    log(`[nest-byte] Byte-Empfang bereit auf ${cfg.byteHost}:${cfg.bytePort} (PUT/GET /nest/object(s), GET/PUT /nest/settings, POST/GET /nest/sync).`);
     log('[nest-byte] Diese Adresse trägt der Besitzer in der App als Nest-Speicher-Gerät ein — dort stellt er auch Name + Limit ein.');
   });
 

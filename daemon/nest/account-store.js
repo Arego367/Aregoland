@@ -36,17 +36,27 @@ export function openNestStore(dataDir) {
     );
 
     -- Index der hier gehaltenen Nest-Objekte. Der Byte-Inhalt liegt im
-    -- Storage-Backend (FS oder S3); hier nur Meta für Auslastung + Dedup.
+    -- Storage-Backend (FS oder S3); hier nur Meta für Auslastung + Dedup +
+    -- den Rückholweg (843: name/mime, damit die Liste zeigen kann, was auf dem
+    -- Nest liegt — der Anzeige-Name reist nur E2E-verschlüsselt, nie im Klartext).
     CREATE TABLE IF NOT EXISTS objects (
       key          TEXT PRIMARY KEY,   -- Storage-Schlüssel
       area         TEXT NOT NULL,      -- 'photos' | 'videos' | 'documents'
       size_bytes   INTEGER NOT NULL,
       content_hash TEXT,               -- SHA-256 (hex) — Dopplungs-Schlüssel (Schritt E)
+      name         TEXT,               -- Anzeige-Name (843, für die Rückhol-Liste)
+      mime         TEXT,               -- MIME (843, für die Rückhol-Liste)
       stored_at    TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_objects_area ON objects(area);
     CREATE INDEX IF NOT EXISTS idx_objects_hash ON objects(content_hash);
   `);
+
+  // Bestands-DBs (vor 843) haben die Spalten name/mime noch nicht — nachrüsten
+  // (guarded; auf einer frischen DB wirft ALTER „duplicate column" → ignoriert).
+  for (const col of ['name TEXT', 'mime TEXT']) {
+    try { db.exec(`ALTER TABLE objects ADD COLUMN ${col}`); } catch { /* Spalte schon da */ }
+  }
 
   return {
     db,
@@ -86,16 +96,24 @@ export function openNestStore(dataDir) {
       this.set('linked_at', linkedAt ?? new Date().toISOString());
     },
 
-    // ── Objekt-Index (Auslastung + Dedup) ────────────────────────────────────
-    upsertObject({ key, area, sizeBytes, contentHash }) {
+    // ── Objekt-Index (Auslastung + Dedup + Rückhol-Liste) ────────────────────
+    upsertObject({ key, area, sizeBytes, contentHash, name, mime }) {
+      // COALESCE beim Update: fehlt name/mime bei einem späteren Annehmen
+      // (z.B. Dedup ohne Header), bleibt der schon bekannte Wert erhalten —
+      // ein einmal gespeicherter Anzeige-Name wird nicht auf null zurückgesetzt.
       db.prepare(
-        `INSERT INTO objects (key, area, size_bytes, content_hash, stored_at)
-         VALUES (?, ?, ?, ?, ?)
+        `INSERT INTO objects (key, area, size_bytes, content_hash, name, mime, stored_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(key) DO UPDATE SET
            area = excluded.area,
            size_bytes = excluded.size_bytes,
-           content_hash = excluded.content_hash`
-      ).run(String(key), String(area), Number(sizeBytes) || 0, contentHash ?? null, new Date().toISOString());
+           content_hash = excluded.content_hash,
+           name = COALESCE(excluded.name, objects.name),
+           mime = COALESCE(excluded.mime, objects.mime)`
+      ).run(
+        String(key), String(area), Number(sizeBytes) || 0, contentHash ?? null,
+        name ?? null, mime ?? null, new Date().toISOString(),
+      );
     },
     deleteObject(key) {
       db.prepare(`DELETE FROM objects WHERE key = ?`).run(String(key));
@@ -129,6 +147,38 @@ export function openNestStore(dataDir) {
         `SELECT COALESCE(SUM(size_bytes), 0) AS s FROM objects WHERE content_hash IS NULL`
       ).get().s;
       return distinct + noHash;
+    },
+    /**
+     * Liste der gehaltenen Objekte für den Rückholweg (843) — optional auf einen
+     * Bereich gefiltert. `hash` ist der Inhalts-Fingerabdruck (der Rückhol-
+     * Schlüssel); name/mime dienen nur der Anzeige (reisen E2E-verschlüsselt).
+     * Neueste zuerst.
+     */
+    listObjects(area = null) {
+      const rows = area
+        ? db.prepare(
+            `SELECT key, area, size_bytes, content_hash, name, mime, stored_at
+             FROM objects WHERE area = ? ORDER BY stored_at DESC`
+          ).all(String(area))
+        : db.prepare(
+            `SELECT key, area, size_bytes, content_hash, name, mime, stored_at
+             FROM objects ORDER BY stored_at DESC`
+          ).all();
+      return rows
+        .map((r) => ({
+          // NUR über den content_hash rückholbar (der Blob liegt unter dem
+          // Fingerabdruck, `getByHash` löst darüber auf). Ein Altfall ohne
+          // content_hash ist NICHT holbar → leerer Hash → fällt unten raus
+          // (nicht auf `key` ausweichen, sonst stünde er in der Liste, würde beim
+          // Zurückholen aber 404en).
+          hash: /^[0-9a-f]{64}$/.test(r.content_hash || '') ? r.content_hash : '',
+          area: r.area,
+          sizeBytes: r.size_bytes,
+          name: r.name ?? '',
+          mime: r.mime ?? '',
+          storedAt: r.stored_at,
+        }))
+        .filter((o) => o.hash !== '');
     },
     /** Auslastung je Bereich (für den Sicher-Status). */
     usageByArea() {

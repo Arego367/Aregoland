@@ -66,15 +66,18 @@ export function createNestStorage({ backend, store, limitBytes = null, log = () 
      * - deduped: der Inhalt (Fingerabdruck) lag schon vor → nur indexiert, kein Write.
      * - reason 'quota_exceeded': neuer Inhalt passt nicht mehr unter das Limit.
      */
-    async accept(key, area, buffer) {
+    async accept(key, area, buffer, meta = {}) {
       return serialize(async () => {
         const size = buffer.length;
         const hash = createHash('sha256').update(buffer).digest('hex');
+        // Anzeige-Meta für die Rückhol-Liste (843) — optional, nie inhaltskritisch.
+        const name = typeof meta.name === 'string' ? meta.name : null;
+        const mime = typeof meta.mime === 'string' ? meta.mime : null;
 
         // Inhalt schon da (per Fingerabdruck) → nur Schlüssel→Fingerabdruck
         // indexieren, keine neuen Bytes, keine Limit-Belastung.
         if (store.hasHash(hash)) {
-          store.upsertObject({ key, area, sizeBytes: size, contentHash: hash });
+          store.upsertObject({ key, area, sizeBytes: size, contentHash: hash, name, mime });
           return { ok: true, key, hash, size, deduped: true };
         }
 
@@ -95,7 +98,7 @@ export function createNestStorage({ backend, store, limitBytes = null, log = () 
         }
 
         await backend.putBytes(hash, buffer);
-        store.upsertObject({ key, area, sizeBytes: size, contentHash: hash });
+        store.upsertObject({ key, area, sizeBytes: size, contentHash: hash, name, mime });
         return { ok: true, key, hash, size };
       });
     },
@@ -104,6 +107,22 @@ export function createNestStorage({ backend, store, limitBytes = null, log = () 
       const hash = store.getObjectHash(key);
       if (!hash) throw new Error('nest_storage_unknown_key');
       return backend.getBytes(hash);
+    },
+
+    /**
+     * Bytes direkt über den Inhalts-Fingerabdruck holen — der Rückholweg (843).
+     * Nur INDEXIERTE Inhalte werden ausgeliefert (kein blindes Blob-Serving);
+     * die Bytes liegen im Backend unter dem Fingerabdruck. Wirft, wenn der
+     * Fingerabdruck hier nicht gehalten wird (→ 404 im Byte-Server).
+     */
+    async getByHash(contentHash) {
+      if (!store.hasHash(contentHash)) throw new Error('nest_storage_unknown_hash');
+      return backend.getBytes(contentHash);
+    },
+
+    /** Liste der gehaltenen Objekte (optional je Bereich) — für den Rückholweg (843). */
+    list(area = null) {
+      return store.listObjects(area);
     },
 
     async exists(key) {

@@ -60,6 +60,9 @@ const BUFFER_LOW = 64_000;
 const OFFER_REPLY_TIMEOUT_MS = 20_000;
 /** Auf das Schluss-Ack (gespeichert + Hash geprüft) so lange warten. */
 const ACK_TIMEOUT_MS = 60_000;
+/** Rückhol-HTTP-Anfragen (Liste/Objekt) hart deckeln, damit ein Speicher-Gerät,
+ *  das die Verbindung annimmt aber nicht antwortet, die UI nicht hängen lässt (843). */
+const RETRIEVE_FETCH_TIMEOUT_MS = 15_000;
 const ENDPOINTS_KEY = "aregoland_nest_endpoints";
 const CONFIRMED_KEY = "aregoland_nest_byte_confirmed";
 
@@ -90,6 +93,21 @@ export interface NestSettings {
   diskFreeBytes: number | null;
 }
 
+/** Ein auf einem Nest-Speicher-Gerät liegendes Objekt (Rückhol-Liste, 843). */
+export interface NestRemoteObject {
+  hash: string;
+  area: ByteArea;
+  /** Anzeige-Name (kann leer sein bei Alt-Objekten ohne gespeicherten Namen). */
+  name: string;
+  mime: string;
+  sizeBytes: number;
+  storedAt: string;
+  /** Woher (Endpunkt-Adresse) — für den Rückhol-Fetch. */
+  source: string;
+  /** Liegt der Inhalt schon lokal in diesem Gerät? (dann kein Zurückholen nötig). */
+  local: boolean;
+}
+
 /** Ergebnis einer Verteilung (für Aufrufer/Tests — kein UI-Lärm). */
 export interface NestOfferResult {
   hash: string;
@@ -117,7 +135,11 @@ type ControlMsg =
   | { k: "have"; id: string; hash: string }
   | { k: "need"; id: string }
   | { k: "skip"; id: string }
-  | { k: "ack"; id: string; hash: string; ok: boolean };
+  | { k: "ack"; id: string; hash: string; ok: boolean }
+  // Rückhol-Richtung (843): dieses Gerät BITTET einen Halter um einen Inhalt
+  // (Fingerabdruck). Hält der Empfänger ihn, antwortet er mit einem normalen
+  // `offer` (→ need → Stücke → ack) — der bestehende Empfangs-Pfad greift.
+  | { k: "req"; id: string; hash: string };
 
 interface ChunkPayload {
   id: string;
@@ -143,6 +165,11 @@ interface IncomingTransfer {
   fromPeer: string;
   /** Zeit der letzten Aktivität (Offer/Chunk) — für die Verfalls-Eviction. */
   touched: number;
+  /** Speichern, wenn dieses Gerät den Bereich normal HÄLT (`plan.hold`). Ein
+   *  reiner Rückhol-Empfang (843, `wanted`, aber Bereich nicht gehalten) wird NUR
+   *  an den Aufrufer durchgereicht, NICHT lokal abgelegt — das Placement bleibt
+   *  unangetastet (getBytes liest, restoreObject legt selbst ab). */
+  persist: boolean;
 }
 
 /** Höchstzahl gleichzeitig offener Empfänge (Speicher-Schutz). */
@@ -160,6 +187,14 @@ class NestByteTransport {
   private pending = new Map<string, PendingSend>();
   /** Laufende Empfänge, je Offer-ID. */
   private incoming = new Map<string, IncomingTransfer>();
+  /** Rückhol-Wünsche (843): Fingerabdruck → Resolver + laufendes Versprechen.
+   *  Ein eingehendes `offer` für einen gewünschten Inhalt wird angenommen, auch
+   *  wenn dieses Gerät den Bereich sonst nicht hält (bewusstes Zurückholen). */
+  private wanted = new Map<string, {
+    resolve: (bytes: Uint8Array | null) => void;
+    timer: ReturnType<typeof setTimeout>;
+    promise: Promise<Uint8Array | null>;
+  }>();
 
   // ── Lebenszyklus ────────────────────────────────────────────────────────────
 
@@ -196,6 +231,9 @@ class NestByteTransport {
     }
     this.pending.clear();
     this.incoming.clear();
+    // Offene Rückhol-Wünsche (843) negativ auflösen, sonst hinge fetchViaMesh.
+    for (const w of this.wanted.values()) { clearTimeout(w.timer); w.resolve(null); }
+    this.wanted.clear();
   }
 
   /** Tote Paar-Raum-Sockets neu aufbauen (App-Vordergrund / Netz-Wiederkehr). */
@@ -431,13 +469,28 @@ class NestByteTransport {
       this.pending.get(msg.id)?.ackResolve.get(fromPeer)?.(msg.ok);
       return;
     }
+    // Rückhol-Bitte (843): ein anderes Gerät fragt nach einem Inhalt. Habe ich
+    // ihn, schicke ich ihn per normalem Offer-Weg zurück (offer → need → Stücke
+    // → ack). Habe ich ihn nicht, ignoriere ich still — ein anderer Halter
+    // antwortet. Kein neuer Vertrauens-Kreis: nur eigene Konto-Geräte reden hier.
+    if (msg.k === "req") {
+      const obj = await getNestByteObject(msg.hash);
+      if (obj) {
+        void this.sendToPeer(fromPeer, obj.hash, obj.area, {
+          name: obj.name, mime: obj.mime, bytes: obj.bytes,
+        });
+      }
+      return;
+    }
     // Eingehende Offer eines anderen Geräts.
     if (msg.k === "offer") {
-      // Halte ICH diesen Bereich? Nur dann annehmen.
+      // Halte ICH diesen Bereich? Nur dann annehmen — ES SEI DENN, ich habe den
+      // Inhalt ausdrücklich zurückgefordert (843: `wanted`), dann nehme ich ihn
+      // trotz `not-this`/`only-this`-Wahl an (bewusstes Zurückholen).
       const map = getNestPlacements();
       const known = getNestKnownDeviceIds();
       const plan = routingPlan(map, msg.area, this.ownDeviceId ?? "", known);
-      if (!plan.hold) { await this.sendControl(fromPeer, { k: "skip", id: msg.id }); return; }
+      if (!plan.hold && !this.wanted.has(msg.hash)) { await this.sendControl(fromPeer, { k: "skip", id: msg.id }); return; }
       // Inhalt schon da? → have (Dedup, Schritt E).
       if (await hasNestByteObject(msg.hash)) {
         await this.sendControl(fromPeer, { k: "have", id: msg.id, hash: msg.hash });
@@ -449,6 +502,9 @@ class NestByteTransport {
       this.incoming.set(msg.id, {
         offer: msg, area: msg.area, parts: new Array(msg.chunks), got: 0, fromPeer,
         touched: Date.now(),
+        // Nur persistieren, wenn ich den Bereich normal halte; ein reiner
+        // Rückhol-Empfang (nur `wanted`) wird durchgereicht, nicht abgelegt.
+        persist: plan.hold,
       });
       await this.sendControl(fromPeer, { k: "need", id: msg.id });
       return;
@@ -474,17 +530,24 @@ class NestByteTransport {
     const hash = await sha256Hex(full);
     let ok = hash === xfer.offer.hash;
     if (ok) {
-      try {
-        await putNestByteObject({
-          hash, area: xfer.area, name: xfer.offer.name, mime: xfer.offer.mime,
-          sizeBytes: full.length, bytes: full, storedAt: new Date().toISOString(),
-        });
-        logDiag("sync", "nest byte received", `area=${xfer.area} from=${diagShortId(fromPeer)}`); // 564b
-      } catch {
-        // Speichern fehlgeschlagen (z.B. IndexedDB-Quota) → NICHT bestätigen, damit
-        // der Sender den Inhalt behält (sicheres Löschen hängt am Ack).
-        ok = false;
+      // Nur ablegen, wenn dieses Gerät den Bereich normal HÄLT. Ein reiner
+      // Rückhol-Empfang (843: `persist=false`) geht an den Aufrufer, wird aber
+      // NICHT lokal gespeichert (Placement bleibt unangetastet).
+      if (xfer.persist) {
+        try {
+          await putNestByteObject({
+            hash, area: xfer.area, name: xfer.offer.name, mime: xfer.offer.mime,
+            sizeBytes: full.length, bytes: full, storedAt: new Date().toISOString(),
+          });
+          logDiag("sync", "nest byte received", `area=${xfer.area} from=${diagShortId(fromPeer)}`); // 564b
+        } catch {
+          // Speichern fehlgeschlagen (z.B. IndexedDB-Quota) → NICHT bestätigen, damit
+          // der Sender den Inhalt behält (sicheres Löschen hängt am Ack).
+          ok = false;
+        }
       }
+      // Rückhol-Wunsch (843) mit den geprüften Bytes erfüllen — ob abgelegt oder nicht.
+      if (ok) this.resolveWanted(hash, full);
     }
     await this.sendControl(fromPeer, { k: "ack", id: payload.id, hash: xfer.offer.hash, ok });
   }
@@ -622,9 +685,195 @@ class NestByteTransport {
     return this.getEndpoints().length;
   }
 
-  /** Bytes eines gehaltenen Objekts lesen (z.B. zum Anzeigen/Wiederherstellen). */
-  async getBytes(hash: string): Promise<NestByteObject | null> {
-    return getNestByteObject(hash);
+  // ── Rückholweg (843): Liste + Zurückholen von den Nest-Speicher-Geräten ──────
+
+  /**
+   * Bytes eines Objekts lesen — erst lokal (IndexedDB), bei Fehltreffer aus dem
+   * Nest (Speicher-Gerät per HTTP, sonst Halter-Gerät per Mesh). `hint` benennt
+   * ein aus dem Nest geholtes Objekt sauber (area/name/mime); ohne hint neutrale
+   * Werte. Gibt das Objekt inkl. Bytes zurück oder null. Legt NICHTS lokal ab —
+   * dauerhaftes Zurückholen macht `restoreObject`.
+   */
+  async getBytes(
+    hash: string,
+    hint?: { area?: ByteArea; name?: string; mime?: string },
+  ): Promise<NestByteObject | null> {
+    const local = await getNestByteObject(hash);
+    if (local) return local;
+    const bytes = await this.fetchBytesFromNest(hash);
+    if (!bytes) return null;
+    return {
+      hash,
+      area: hint?.area ?? "documents",
+      name: hint?.name || hash,
+      mime: hint?.mime || "application/octet-stream",
+      sizeBytes: bytes.length,
+      bytes,
+      storedAt: new Date().toISOString(),
+    };
+  }
+
+  /**
+   * Holt einen Inhalt aus dem Nest ZURÜCK und legt ihn lokal ab (IndexedDB) —
+   * so liegt er wieder auf diesem Gerät. Liegt er schon lokal → sofort true.
+   * Prüft den Fingerabdruck (in `fetchBytesFromNest`). true = liegt jetzt lokal.
+   */
+  async restoreObject(meta: { hash: string; area: ByteArea; name?: string; mime?: string }): Promise<boolean> {
+    if (await hasNestByteObject(meta.hash)) return true;
+    const bytes = await this.fetchBytesFromNest(meta.hash);
+    if (!bytes) return false;
+    try {
+      await putNestByteObject({
+        hash: meta.hash,
+        area: meta.area,
+        name: meta.name || meta.hash,
+        mime: meta.mime || "application/octet-stream",
+        sizeBytes: bytes.length,
+        bytes,
+        storedAt: new Date().toISOString(),
+      });
+      return true;
+    } catch {
+      return false; // z.B. IndexedDB-Quota
+    }
+  }
+
+  /**
+   * Liste dessen, was auf den eingetragenen Nest-Speicher-Geräten liegt
+   * (GET /nest/objects), optional je Bereich. Dedupliziert über den
+   * Fingerabdruck (erstes Vorkommen gewinnt) und markiert, was schon lokal liegt.
+   * Neueste zuerst. Ohne Speicher-Gerät / ohne Konto: leere Liste.
+   */
+  async listNestObjects(area?: ByteArea): Promise<NestRemoteObject[]> {
+    const mat = await this.ensureMaterial();
+    if (!mat) return [];
+    // Endpunkte PARALLEL fragen (jeder mit eigenem Timeout, Fehler → leer), damit
+    // ein langsames Speicher-Gerät die anderen nicht ausbremst.
+    const lists = await Promise.all(this.getEndpoints().map((ep) => this.fetchObjectList(ep, area, mat)));
+    const byHash = new Map<string, NestRemoteObject>();
+    for (const list of lists) {
+      for (const o of list) if (!byHash.has(o.hash)) byHash.set(o.hash, o);
+    }
+    const out = [...byHash.values()];
+    await Promise.all(out.map(async (o) => { o.local = await hasNestByteObject(o.hash); }));
+    out.sort((a, b) => (a.storedAt < b.storedAt ? 1 : a.storedAt > b.storedAt ? -1 : 0));
+    return out;
+  }
+
+  /** Holt einen Inhalt aus dem Nest (nicht lokal): erst HTTP-Speicher-Geräte,
+   *  sonst Mesh-Halter. Fingerabdruck geprüft. null, wenn nicht erreichbar. */
+  private async fetchBytesFromNest(hash: string): Promise<Uint8Array | null> {
+    if (!/^[0-9a-f]{64}$/.test(hash)) return null;
+    const mat = await this.ensureMaterial();
+    if (mat) {
+      for (const ep of this.getEndpoints()) {
+        const bytes = await this.fetchObjectFromEndpoint(ep, hash, mat);
+        if (bytes) return bytes;
+      }
+    }
+    return this.fetchViaMesh(hash);
+  }
+
+  /** GET /nest/object/<hash> an EINEM Speicher-Gerät: entschlüsseln + Hash prüfen. */
+  private async fetchObjectFromEndpoint(
+    ep: NestDeviceEndpoint, hash: string, mat: NestByteMaterial,
+  ): Promise<Uint8Array | null> {
+    try {
+      const res = await fetch(ep.url.replace(/\/+$/, "") + "/nest/object/" + hash, {
+        headers: { "Authorization": `Bearer ${mat.authToken}` },
+        signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
+      });
+      if (!res.ok) return null;
+      const enc = new Uint8Array(await res.arrayBuffer());
+      const bytes = await this.decryptResponse(mat.key, enc);
+      if (!bytes) return null;
+      if (await sha256Hex(bytes) !== hash) return null; // Fingerabdruck MUSS passen
+      return bytes;
+    } catch {
+      return null;
+    }
+  }
+
+  /** GET /nest/objects an EINEM Speicher-Gerät: entschlüsseln + robust parsen. */
+  private async fetchObjectList(
+    ep: NestDeviceEndpoint, area: ByteArea | undefined, mat: NestByteMaterial,
+  ): Promise<NestRemoteObject[]> {
+    try {
+      const q = area ? "?area=" + encodeURIComponent(area) : "";
+      const res = await fetch(ep.url.replace(/\/+$/, "") + "/nest/objects" + q, {
+        headers: { "Authorization": `Bearer ${mat.authToken}` },
+        signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
+      });
+      if (!res.ok) return [];
+      const enc = new Uint8Array(await res.arrayBuffer());
+      const plain = await this.decryptResponse(mat.key, enc);
+      if (!plain) return [];
+      let payload: { objects?: unknown };
+      try { payload = JSON.parse(new TextDecoder().decode(plain)); } catch { return []; }
+      const raw = Array.isArray(payload.objects) ? payload.objects : [];
+      const out: NestRemoteObject[] = [];
+      for (const o of raw as Record<string, unknown>[]) {
+        const hash = o && typeof o.hash === "string" ? o.hash : "";
+        if (!/^[0-9a-f]{64}$/.test(hash)) continue;
+        const a = o.area;
+        out.push({
+          hash,
+          area: a === "photos" || a === "videos" || a === "documents" ? a : "documents",
+          name: typeof o.name === "string" ? o.name : "",
+          mime: typeof o.mime === "string" ? o.mime : "",
+          sizeBytes: Number(o.sizeBytes) || 0,
+          storedAt: typeof o.storedAt === "string" ? o.storedAt : "",
+          source: ep.url,
+          local: false,
+        });
+      }
+      return out;
+    } catch {
+      return [];
+    }
+  }
+
+  /** Rückhol-Bitte per Mesh an erreichbare Halter-Geräte; wartet auf den Empfang
+   *  über den normalen Offer→Stück→Ack-Weg (handleChunk löst `wanted` auf). */
+  private async fetchViaMesh(hash: string): Promise<Uint8Array | null> {
+    if (this.stopped || !this.mesh || !this.material) return null;
+    const existing = this.wanted.get(hash);
+    if (existing) return existing.promise; // laufende Bitte teilen
+    let linked: string[];
+    try { linked = (await listOwnClusterDevices()).map((d) => d.deviceId); } catch { return null; }
+    const peers = linked.filter((id) => id !== this.ownDeviceId && this.mesh!.isReachable(id));
+    if (!peers.length) return null;
+    let resolve!: (bytes: Uint8Array | null) => void;
+    const promise = new Promise<Uint8Array | null>((r) => { resolve = r; });
+    const timer = setTimeout(() => {
+      const w = this.wanted.get(hash);
+      if (w) { this.wanted.delete(hash); w.resolve(null); }
+    }, OFFER_REPLY_TIMEOUT_MS + ACK_TIMEOUT_MS);
+    timer.unref?.();
+    this.wanted.set(hash, { resolve, timer, promise });
+    const id = crypto.randomUUID();
+    for (const p of peers) void this.sendControl(p, { k: "req", id, hash });
+    return promise;
+  }
+
+  /** Einen erfüllten Rückhol-Wunsch (843) auflösen. */
+  private resolveWanted(hash: string, bytes: Uint8Array | null): void {
+    const w = this.wanted.get(hash);
+    if (w) { this.wanted.delete(hash); clearTimeout(w.timer); w.resolve(bytes); }
+  }
+
+  /** Entschlüsselt eine Nest-Antwort im Layout iv(12)‖ct+tag → Bytes oder null. */
+  private async decryptResponse(key: CryptoKey, enc: Uint8Array): Promise<Uint8Array | null> {
+    if (enc.length < 12 + 16) return null;
+    try {
+      const plain = await crypto.subtle.decrypt(
+        { name: "AES-GCM", iv: enc.subarray(0, 12) as BufferSource },
+        key, enc.subarray(12) as BufferSource,
+      );
+      return new Uint8Array(plain);
+    } catch {
+      return null;
+    }
   }
 
   private recordConfirmed(area: ByteArea, count: number): void {

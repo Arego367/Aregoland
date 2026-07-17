@@ -25,6 +25,7 @@ import {
   Image as ImageIcon, Video, FileText, Users, CalendarDays,
   Layers, Smartphone, Send, CircleCheck, Clock, TriangleAlert,
   HardDrive, Plus, Loader2, Check, Trash2, Save,
+  HardDriveDownload, RefreshCw, Inbox,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { loadIdentity, setLinkedDeviceName, type LinkedDevice } from "@/app/auth/identity";
@@ -39,7 +40,7 @@ import {
   getNestPlacements, setOwnPlacement, NEST_PLACEMENTS_CHANGED_EVENT,
 } from "@/app/lib/nest/nest-placement-sync";
 import { placementFor, holderDeviceIds } from "@/app/lib/nest/nest-distribution";
-import { getNestByteTransport, type NestDeviceEndpoint, type NestSettings } from "@/app/lib/nest/nest-byte-transport";
+import { getNestByteTransport, type NestDeviceEndpoint, type NestSettings, type NestRemoteObject } from "@/app/lib/nest/nest-byte-transport";
 import type { NestPlacementMap } from "@/app/lib/nest/nest-types";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile, { type SectionTileTone } from "../SectionTile";
@@ -464,6 +465,157 @@ function NestStorageDevicesCard({ t }: { t: TFn }) {
   );
 }
 
+/**
+ * Vom Nest zurückholen (843, Loch 1). Zeigt aufgeklappt, WAS auf den
+ * eingetragenen Nest-Speicher-Geräten liegt (`listNestObjects`, verschlüsselte
+ * Liste über den gekoppelten Kanal), je Objekt eine `ActionRow` mit „Zurückholen"
+ * → `restoreObject` holt die Bytes zurück und legt sie wieder lokal ab. So ist ein
+ * einmal hochgeschobener Inhalt keine Sackgasse mehr — jedes Handy kann verloren
+ * gehen. Struktur A: `CollapsibleSection variant="card"` + `SectionTile`, innen
+ * kanonische `StatusCard`/`NoticeBox`/`ActionRow`. Nur nativ, nur mit Speicher-Gerät.
+ */
+const RETRIEVE_MAX_SHOWN = 60;
+
+function NestRetrievalCard({ t, isOpen, onToggle }: { t: TFn; isOpen: boolean; onToggle: () => void }) {
+  const transport = useMemo(() => getNestByteTransport(), []);
+  const [loading, setLoading] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const [error, setError] = useState(false);
+  const [objects, setObjects] = useState<NestRemoteObject[]>([]);
+  const [busyHash, setBusyHash] = useState<string | null>(null);
+  const [doneHashes, setDoneHashes] = useState<Set<string>>(() => new Set());
+  const [failedHash, setFailedHash] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(false);
+    setFailedHash(null);
+    try {
+      const list = await transport.listNestObjects();
+      setObjects(list);
+    } catch {
+      setError(true);
+      setObjects([]);
+    } finally {
+      setLoading(false);
+      setLoaded(true);
+    }
+  }, [transport]);
+
+  // Beim Aufklappen einmal laden (und bei erneutem Aufklappen aktualisieren).
+  useEffect(() => {
+    if (!isOpen) return;
+    void load();
+  }, [isOpen, load]);
+
+  const restore = async (o: NestRemoteObject) => {
+    setBusyHash(o.hash);
+    setFailedHash(null);
+    try {
+      const ok = await transport.restoreObject({ hash: o.hash, area: o.area, name: o.name, mime: o.mime });
+      if (ok) {
+        setDoneHashes((prev) => new Set(prev).add(o.hash));
+        setObjects((prev) => prev.map((x) => (x.hash === o.hash ? { ...x, local: true } : x)));
+      } else {
+        setFailedHash(o.hash);
+      }
+    } catch {
+      setFailedHash(o.hash);
+    } finally {
+      setBusyHash(null);
+    }
+  };
+
+  const shown = objects.slice(0, RETRIEVE_MAX_SHOWN);
+  const hiddenCount = objects.length - shown.length;
+
+  const rowTitle = (o: NestRemoteObject): string =>
+    o.name.trim() || `${t(AREA_META[o.area].nameKey)} · ${o.hash.slice(0, 8)}`;
+
+  return (
+    <CollapsibleSection
+      variant="card"
+      title={t("settings.nestRetrieveTitle")}
+      subtitle={t("settings.nestRetrieveSubtitle")}
+      leading={<SectionTile icon={HardDriveDownload} tone="teal" />}
+      isOpen={isOpen}
+      onToggle={onToggle}
+    >
+      <div className="p-3 space-y-3">
+        <NoticeBox tone="info">{t("settings.nestRetrieveHint")}</NoticeBox>
+
+        {loading ? (
+          <div className="flex items-center gap-2 text-sm text-fg-muted px-1 py-2">
+            <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+            {t("settings.nestRetrieveChecking")}
+          </div>
+        ) : error ? (
+          <div role="alert">
+            <StatusCard
+              tone="warning"
+              icon={<TriangleAlert size={20} aria-hidden="true" />}
+              title={t("settings.nestRetrieveError")}
+              action={
+                <Button size="sm" variant="secondary" onClick={() => void load()}>
+                  <RefreshCw size={16} aria-hidden="true" />
+                  {t("settings.nestRetrieveRefresh")}
+                </Button>
+              }
+            />
+          </div>
+        ) : loaded && objects.length === 0 ? (
+          <StatusCard
+            tone="neutral"
+            icon={<Inbox size={20} aria-hidden="true" />}
+            title={t("settings.nestRetrieveEmpty")}
+            description={t("settings.nestRetrieveEmptyHint")}
+          />
+        ) : (
+          <>
+            <div className="rounded-xl border border-line overflow-hidden divide-y divide-line">
+              {shown.map((o) => {
+                const here = o.local || doneHashes.has(o.hash);
+                const busy = busyHash === o.hash;
+                const AreaIcon = AREA_META[o.area].icon;
+                return (
+                  <ActionRow
+                    key={o.hash}
+                    icon={<AreaIcon size={16} aria-hidden="true" />}
+                    title={rowTitle(o)}
+                    subtitle={`${t(AREA_META[o.area].nameKey)} · ${formatBytes(o.sizeBytes)}`}
+                    actionLabel={
+                      here
+                        ? t("settings.nestRetrieveHere")
+                        : busy
+                          ? t("settings.nestRetrieveBusy")
+                          : t("settings.nestRetrieveAction")
+                    }
+                    actionAriaLabel={here || busy ? undefined : t("settings.nestRetrieveActionAria", { name: rowTitle(o) })}
+                    onAction={() => void restore(o)}
+                    disabled={here || busy}
+                  />
+                );
+              })}
+            </div>
+            {hiddenCount > 0 && (
+              <p className="text-xs text-fg-muted px-1">
+                {t("settings.nestRetrieveMore", { count: hiddenCount })}
+              </p>
+            )}
+            {failedHash && <div role="alert"><NoticeBox tone="warning">{t("settings.nestRetrieveFailed")}</NoticeBox></div>}
+            <div className="flex items-center">
+              <Button variant="secondary" size="sm" onClick={() => void load()} disabled={loading}>
+                <RefreshCw size={16} aria-hidden="true" />
+                {t("settings.nestRetrieveRefresh")}
+              </Button>
+            </div>
+          </>
+        )}
+      </div>
+    </CollapsibleSection>
+  );
+}
+
 /** Datei-Auswahl-Filter je Byte-Bereich für den bewussten Weg „In mein Nest legen". */
 const CAPTURE_ACCEPT: Record<NestCaptureArea, string> = {
   photos: "image/*",
@@ -563,6 +715,7 @@ export default function NestSection({ t, devices }: { t: TFn; devices: LinkedDev
   const ownDeviceId = useMemo(() => loadIdentity()?.deviceId ?? null, []);
   const [placements, setPlacements] = useState<NestPlacementMap>(() => getNestPlacements());
   const [openArea, setOpenArea] = useState<NestArea | null>(null);
+  const [retrieveOpen, setRetrieveOpen] = useState(false);
 
   const reload = useCallback(() => setPlacements(getNestPlacements()), []);
   useEffect(() => {
@@ -597,6 +750,9 @@ export default function NestSection({ t, devices }: { t: TFn; devices: LinkedDev
   // Halter-Geräte, die GERADE per Nest-Byte-Mesh erreichbar sind (echtes Wissen,
   // neu berechnet bei jedem Takt). Nur nativ relevant (Byte-Bereiche).
   const reachableByteHolders = native ? getNestByteTransport().reachableHolders(deviceIds) : [];
+  // Rückholweg (843) nur zeigen, wenn ein Nest-Speicher-Gerät eingetragen ist —
+  // die Rückhol-Liste kommt von dessen HTTP-Endpunkt. Re-evaluiert im 4-s-Takt.
+  const hasNestDevice = native && getNestByteTransport().getEndpoints().length > 0;
 
   const optionLabel = (p: NestPlacement) =>
     p === "all" ? t("settings.nestOptAll") : p === "only-this" ? t("settings.nestOptOnlyThis") : t("settings.nestOptNotThis");
@@ -618,6 +774,12 @@ export default function NestSection({ t, devices }: { t: TFn; devices: LinkedDev
             ist. Nur nativ — der Byte-Transport, der die Adresse nutzt, läuft
             nur in der App. */}
         {native && <NestStorageDevicesCard t={t} />}
+
+        {/* Vom Nest zurückholen (843): sichtbar machen, was auf dem Speicher-Gerät
+            liegt, mit „Zurückholen". Nur mit eingetragenem Nest-Speicher-Gerät. */}
+        {hasNestDevice && (
+          <NestRetrievalCard t={t} isOpen={retrieveOpen} onToggle={() => setRetrieveOpen((o) => !o)} />
+        )}
 
         {areas.map((area) => {
           const meta = AREA_META[area];
