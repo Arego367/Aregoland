@@ -1,0 +1,275 @@
+/**
+ * Familien-Belohnung (11.24) — der Verwalter prägt einen Punkt, wenn er eine dem
+ * Kind ZUGEWIESENE Freigabe-Aufgabe (5.60, `requiresApproval`) BESTÄTIGT.
+ *
+ * Aras' Modell (809h): „ich gebe die Aufgaben, das Kind erledigt, ich bestätige,
+ * dann sehen wir die Tabelle gemeinsam auf allen Geräten." Die Bestätigung klärt
+ * die Zuordnung sauber: kein Kind-Selbst-Punkt, ein Verwalter-Klick zählt nicht
+ * als Kind-Punkt. Selbst gebaute Kind-Aufgaben werden nie bestätigt → landen nie
+ * im Familien-Ledger → bleiben privat.
+ *
+ * Der Punkt ist ein append-only Ledger-Eintrag (`{id, childDeviceId, points, day,
+ * awardedBy}`) — genau das verlustfreie Muster des reparierten Haus-Ledgers
+ * (6.34f) und des Taschengeld-Kassenbuchs: Union-Merge per `id`, reihenfolge-
+ * unabhängig, idempotent, „Punkte reisen beim Abgleich mit" (kein 796-Fehler).
+ *
+ * Transport (kein Server): der Verwalter verteilt jeden Award verschlüsselt an
+ * das Kind + die Mit-Verwalter (`family_reward`-Paket, Taschengeld-Weg) und über
+ * den Geräte-Verteiler an die eigenen Geräte (`registerJsonArrayPot`). Alle im
+ * Kreis sehen dieselbe Tabelle.
+ */
+
+import type { Task } from "@/app/types";
+import { registerJsonArrayPot } from "@/app/lib/sync-engine";
+import { buildPersonIndex } from "@/app/lib/person-identity";
+import { getFamilyRound } from "@/app/lib/family-round";
+import { getVerwalter, isChildAccount, loadIdentity } from "@/app/auth/identity";
+import { isMyChild } from "@/app/lib/guardian-children";
+
+const KEY = "aregoland_family_rewards";
+/** UI-Aktualisierung nach lokaler ODER empfangener Änderung. */
+export const FAMILY_REWARD_EVENT = "aregoland-family-rewards-changed";
+/** Sende-Event fürs Fanout an Kind + Mit-Verwalter (Outbox-Hook). */
+export const FAMILY_REWARD_SEND_EVENT = "aregoland-send-family-reward";
+/** Ein bestätigter Auftrag = 1 Familien-Punkt (fest, wie die Alltag-Mini-Punkte). */
+export const FAMILY_REWARD_POINTS = 1;
+
+export interface FamilyRewardAward {
+  /** Deterministisch = die Aufgaben-Id (einmalige Aufgabe → eindeutig, dedupliziert). */
+  id: string;
+  /** Wessen Punkt (das Kind, das die Aufgabe erledigt hat). */
+  childDeviceId: string;
+  points: number;
+  /** Bestätigungstag `YYYY-MM-DD`. */
+  day: string;
+  /** Verwalter-Gerät, das bestätigt/geprägt hat (Herkunft + Autorität). */
+  awardedBy: string;
+  /** Anzeige-Titel der Aufgabe (für die Tabelle). */
+  taskTitle?: string;
+  updatedAt: string;
+}
+
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function readAll(): FamilyRewardAward[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(KEY) ?? "[]");
+    return Array.isArray(raw) ? (raw as FamilyRewardAward[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeAll(list: FamilyRewardAward[]): void {
+  try {
+    // Bewusst UNGEDECKELT (wie der Haus-Ledger 6.34f): Punkte dürfen nie
+    // schrumpfen. Familien-Punkte fallen nur bei bestätigten Aufgaben an (paar
+    // je Woche) — der Ledger bleibt winzig (~120 B je Award).
+    localStorage.setItem(KEY, JSON.stringify(list));
+  } catch {
+    /* Quota — praktisch nie relevant. */
+  }
+  try {
+    window.dispatchEvent(new Event(FAMILY_REWARD_EVENT));
+  } catch {
+    /* kein window (Test) */
+  }
+}
+
+/**
+ * Empfangs-Härtung (wie `sanitizeRewardAwards` im Haus, 6.34f): nur wohlgeformte
+ * Einträge dürfen in den Merge — defekte werden verworfen, nicht korrigiert.
+ */
+export function sanitizeFamilyAward(a: unknown): FamilyRewardAward | null {
+  if (!a || typeof a !== "object") return null;
+  const o = a as Partial<FamilyRewardAward>;
+  const id = typeof o.id === "string" ? o.id : "";
+  const childDeviceId = typeof o.childDeviceId === "string" ? o.childDeviceId : "";
+  const awardedBy = typeof o.awardedBy === "string" ? o.awardedBy : "";
+  const day = typeof o.day === "string" && DAY_RE.test(o.day) ? o.day : "";
+  // `points` wird NICHT vom Draht übernommen: ein Familien-Punkt ist immer
+  // FAMILY_REWARD_POINTS. Der Draht-Wert dient nur als Gültigkeits-Signal
+  // (>0), damit ein manipulierter Client keinen Riesen-Wert einschleusen kann
+  // (Härtung an der Vertrauensgrenze) — pro bestätigter Aufgabe genau 1 Punkt.
+  const pointsValid = typeof o.points === "number" && Number.isFinite(o.points) && o.points > 0;
+  if (!id || !childDeviceId || !awardedBy || !day || !pointsValid) return null;
+  return {
+    id,
+    childDeviceId,
+    points: FAMILY_REWARD_POINTS,
+    day,
+    awardedBy,
+    taskTitle: typeof o.taskTitle === "string" ? o.taskTitle.slice(0, 200) : undefined,
+    updatedAt: typeof o.updatedAt === "string" && o.updatedAt ? o.updatedAt : new Date().toISOString(),
+  };
+}
+
+/** Union-Insert per id (bei gleicher id gewinnt der neuere `updatedAt`). Idempotent. */
+export function upsertFamilyAward(raw: unknown): boolean {
+  const a = sanitizeFamilyAward(raw);
+  if (!a) return false;
+  const list = readAll();
+  const i = list.findIndex((x) => x.id === a.id);
+  if (i < 0) {
+    list.push(a);
+    writeAll(list);
+    return true;
+  }
+  if (Date.parse(list[i].updatedAt || "") >= Date.parse(a.updatedAt || "")) return false;
+  list[i] = a;
+  writeAll(list);
+  return true;
+}
+
+/** Empfang (Autoritäts-Prüfung liegt beim Aufrufer in use-p2p-handlers). */
+export function applyReceivedFamilyReward(raw: unknown): boolean {
+  return upsertFamilyAward(raw);
+}
+
+export function loadFamilyAwards(): FamilyRewardAward[] {
+  return readAll()
+    .map(sanitizeFamilyAward)
+    .filter((a): a is FamilyRewardAward => a !== null);
+}
+
+// ── Prägen (Verwalter, beim Bestätigen) ──────────────────────────────────────
+
+/**
+ * Prägt einen Familien-Punkt, wenn der Verwalter die Freigabe eines KINDES
+ * bestätigt. Gate: `childDeviceId` ist ein verknüpftes Kind von mir. Idempotent
+ * über die Aufgaben-`id` — ein Reopen→Neu-Bestätigen gibt keinen zweiten Punkt.
+ * Liefert den Award (neu ODER bestehend) fürs Rundsenden zurück, sonst `null`.
+ */
+export function mintFamilyRewardOnConfirm(childDeviceId: string, task: Task, todayDay: string): FamilyRewardAward | null {
+  const me = loadIdentity()?.deviceId ?? "";
+  if (!me || !childDeviceId) return null;
+  // Nur verknüpfte Kinder sammeln Familien-Punkte (kein Punkt für einen Erwachsenen-Peer).
+  if (!isMyChild(childDeviceId)) return null;
+  if (!task.id) return null;
+  // Id per Aufgabe UND Kind: derselbe Auftrag zweimal bestätigt = ein Punkt
+  // (idempotent); wird der Auftrag nach dem Wieder-Öffnen einem ANDEREN Kind
+  // zugewiesen und bestätigt, bekommt dieses Kind seinen eigenen Punkt.
+  const id = `${task.id}:${childDeviceId}`;
+  const existing = readAll().find((x) => x.id === id);
+  if (existing) return existing; // schon geprägt → nur erneut senden, nicht doppelt zählen
+  const award: FamilyRewardAward = {
+    id,
+    childDeviceId,
+    points: FAMILY_REWARD_POINTS,
+    day: todayDay,
+    awardedBy: me,
+    taskTitle: (task.title || "").slice(0, 200) || undefined,
+    updatedAt: new Date().toISOString(),
+  };
+  if (!upsertFamilyAward(award)) return null; // Schreibfehler → nichts rundsenden
+  return award;
+}
+
+// ── Ableitung (Tabelle) ──────────────────────────────────────────────────────
+
+export interface FamilyRewardBalance {
+  points: number;
+  count: number;
+  /** Aufeinanderfolgende Tage mit mindestens einem bestätigten Punkt (bis heute/gestern). */
+  streak: number;
+  lastDay?: string;
+  /** Awards des Kindes, neueste zuerst. */
+  awards: FamilyRewardAward[];
+}
+
+function prevDay(day: string): string {
+  const [y, m, d] = day.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, (m ?? 1) - 1, d ?? 1));
+  dt.setUTCDate(dt.getUTCDate() - 1);
+  return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}-${String(dt.getUTCDate()).padStart(2, "0")}`;
+}
+
+/**
+ * Tages-Serie: Länge der lückenlosen Kette, die bis heute oder gestern reicht
+ * (ein Tag Karenz), Zukunftstage ignoriert — wie `deriveStreak` im Haus (6.34f).
+ */
+export function deriveRewardStreak(days: Iterable<string>, today: string): number {
+  const set = new Set<string>();
+  for (const d of days) if (DAY_RE.test(d) && d <= today) set.add(d);
+  if (set.size === 0) return 0;
+  let cursor = set.has(today) ? today : prevDay(today);
+  // Ist gestern der jüngste aktive Tag nicht dabei, ist die Serie gebrochen.
+  if (!set.has(cursor)) return 0;
+  let streak = 0;
+  for (let i = 0; i < 3660 && set.has(cursor); i += 1) {
+    streak += 1;
+    cursor = prevDay(cursor);
+  }
+  return streak;
+}
+
+export function familyRewardBalance(childDeviceId: string, today: string): FamilyRewardBalance {
+  const awards = loadFamilyAwards()
+    .filter((a) => a.childDeviceId === childDeviceId)
+    .sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0)); // neueste zuerst
+  let points = 0;
+  const days: string[] = [];
+  for (const a of awards) {
+    points += a.points;
+    days.push(a.day);
+  }
+  return {
+    points,
+    count: awards.length,
+    streak: deriveRewardStreak(days, today),
+    lastDay: awards[0]?.day,
+    awards,
+  };
+}
+
+export function todayLocalDay(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+// ── Transport (kein Server) ──────────────────────────────────────────────────
+
+let wired = false;
+/** Eigene Geräte: der Ledger reist über den Daten-Verteiler (Union per id). */
+export function initFamilyRewardSync(): void {
+  if (wired) return;
+  wired = true;
+  registerJsonArrayPot<FamilyRewardAward>({
+    pot: "family_reward",
+    storageKey: KEY,
+    idOf: (a) => a.id,
+    updatedAtOf: (a) => a.updatedAt,
+    changeEvents: [FAMILY_REWARD_EVENT],
+    accept: (a) => sanitizeFamilyAward(a) !== null,
+  });
+}
+
+/** Sende-Ziele: die Geräte des Kindes + die der Mit-Verwalter, ohne mich. */
+export function familyRewardTargets(childDeviceId: string): string[] {
+  const me = loadIdentity()?.deviceId ?? "";
+  const idx = buildPersonIndex();
+  const set = new Set<string>();
+  const addDevices = (personId: string) => {
+    if (!personId) return;
+    set.add(personId);
+    for (const d of idx.devicesOf(personId)) set.add(d.deviceId);
+  };
+  addDevices(childDeviceId);
+  // Auf dem Verwalter-Gerät liefert die vom Kind gesendete Runde die Mit-Verwalter;
+  // ist man selbst das Kind, die eigenen Verwalter.
+  const guardianIds = getFamilyRound(childDeviceId)?.guardianIds ?? (isChildAccount() ? getVerwalter() : []);
+  for (const g of guardianIds) addDevices(g);
+  set.delete(me);
+  return Array.from(set);
+}
+
+/** Award an Kind + Mit-Verwalter rundsenden (Outbox-Hook fächert auf). */
+export function announceFamilyReward(award: FamilyRewardAward): void {
+  const targetDeviceIds = familyRewardTargets(award.childDeviceId);
+  if (targetDeviceIds.length === 0) return;
+  try {
+    window.dispatchEvent(new CustomEvent(FAMILY_REWARD_SEND_EVENT, { detail: { award, targetDeviceIds } }));
+  } catch {
+    /* kein window */
+  }
+}

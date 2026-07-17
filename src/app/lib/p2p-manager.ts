@@ -970,6 +970,22 @@ export interface PocketMoneyEntryMessage {
   };
 }
 
+/** Familien-Belohnung (11.24): ein vom Verwalter geprägter Punkt für eine
+ *  bestätigte, dem Kind zugewiesene Aufgabe. Append-only, Union-Merge per id. */
+export interface FamilyRewardMessage {
+  _t: 'family_reward';
+  senderDeviceId: string;
+  award: {
+    id: string;
+    childDeviceId: string;
+    points: number;
+    day: string;
+    awardedBy: string;
+    taskTitle?: string;
+    updatedAt: string;
+  };
+}
+
 /** Wunsch/Bargeld-Anfrage des Kindes bzw. deren Auflösung durch den Verwalter. */
 export interface PocketMoneyRequestMessage {
   _t: 'pocket_money_request';
@@ -1390,6 +1406,7 @@ export class P2PManager {
   private budgetItemCb: ((roomId: string, msg: BudgetItemMessage) => void) | null = null;
   private pocketMoneyEntryCb: ((roomId: string, msg: PocketMoneyEntryMessage) => void) | null = null;
   private pocketMoneyRequestCb: ((roomId: string, msg: PocketMoneyRequestMessage) => void) | null = null;
+  private familyRewardCb: ((roomId: string, msg: FamilyRewardMessage) => void) | null = null;
   private familyRoundCb: ((roomId: string, msg: FamilyRoundMessage) => void) | null = null;
   private familyGroupCb: ((roomId: string, msg: FamilyGroupMessage) => void) | null = null;
   private momentCommentCb: ((roomId: string, msg: MomentCommentMessage) => void) | null = null;
@@ -1631,6 +1648,7 @@ export class P2PManager {
   onAttachment(cb: (roomId: string, info: { senderDeviceId: string; attachmentId: string; mime: string; groupId: string; scope?: 'group' | 'task'; dataUrl: string }) => void) { this.attachmentCb = cb; }
   onPocketMoneyEntry(cb: (roomId: string, msg: PocketMoneyEntryMessage) => void) { this.pocketMoneyEntryCb = cb; }
   onPocketMoneyRequest(cb: (roomId: string, msg: PocketMoneyRequestMessage) => void) { this.pocketMoneyRequestCb = cb; }
+  onFamilyReward(cb: (roomId: string, msg: FamilyRewardMessage) => void) { this.familyRewardCb = cb; }
   onFamilyRound(cb: (roomId: string, msg: FamilyRoundMessage) => void) { this.familyRoundCb = cb; }
   onFamilyGroup(cb: (roomId: string, msg: FamilyGroupMessage) => void) { this.familyGroupCb = cb; }
   onMomentComment(cb: (roomId: string, msg: MomentCommentMessage) => void) { this.momentCommentCb = cb; }
@@ -2337,6 +2355,17 @@ export class P2PManager {
     if (!this.isEncryptionReady(c)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'pocket_money_entry');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
+  /** Sendet einen Familien-Belohnungs-Punkt (Verwalter → Kind + Mit-Verwalter, 11.24). */
+  async sendFamilyReward(roomId: string, msg: FamilyRewardMessage): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'family_reward');
       c.channel.send(encrypted);
       return true;
     } catch { return false; }
@@ -3780,6 +3809,11 @@ export class P2PManager {
           try {
             const pm = JSON.parse(text) as PocketMoneyRequestMessage;
             if (pm._t === 'pocket_money_request') this.pocketMoneyRequestCb?.(c.roomId, pm);
+          } catch { /* ignorieren */ }
+        } else if (msg.t === 'family_reward') {
+          try {
+            const fr = JSON.parse(text) as FamilyRewardMessage;
+            if (fr._t === 'family_reward') this.familyRewardCb?.(c.roomId, fr);
           } catch { /* ignorieren */ }
         } else if (msg.t === 'family_round') {
           try {

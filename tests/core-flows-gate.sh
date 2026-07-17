@@ -198,6 +198,12 @@ SMOKE_TESTS=(
   # eigener Mitglieds-Status bei geteilten), Wochenziel 6/7, Wochen-Serie mit
   # Karenz, „Nur Punkte" (Bonus 0), und das Säubern der Einstellung.
   tests/task-rewards.smoke.mjs
+  # KREIS — Familien-Belohnung (family-rewards.ts): der Verwalter prägt einen Punkt
+  # beim BESTÄTIGEN einer dem Kind zugewiesenen Freigabe-Aufgabe; append-only
+  # Ledger, Union-Merge per id (reist verlustfrei, wie Haus 6.34f). Prüft
+  # Empfangs-Härtung, Union/LWW/Idempotenz, Tages-Serie mit Karenz, Bilanz je Kind
+  # und das Präge-Gate (nur verknüpftes Kind, idempotent über die Aufgaben-id).
+  tests/family-rewards.smoke.mjs
   tests/transfer-throttle.smoke.mjs
   tests/task-sender-binding.smoke.mjs
   tests/task-item-ownership.smoke.mjs

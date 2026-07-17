@@ -86,6 +86,7 @@ import { isSenderAccountBound } from "@/app/lib/task-invitations";
 import { isMemberOfAnyGroup } from "@/app/lib/menschen-group-members";
 import { applyIncomingGroupCallKey } from "@/app/lib/group-call";
 import { applyIncomingPocketMoneyConfig, applyPocketMoneyEntryFromPeer, applyPocketMoneyRequestFromPeer, loadPocketMoneyPending, removePocketMoneyPending } from "@/app/lib/pocket-money";
+import { applyReceivedFamilyReward } from "@/app/lib/family-rewards";
 import { applyIncomingGroupAreaConfig, loadGroupAreasPending, removeGroupAreasPending } from "@/app/lib/group-areas";
 import { applyReceivedPinboardEntry, loadPinboardPending, removePinboardPending } from "@/app/lib/pinboard";
 import { applyReceivedBringList, isBringSenderMember, loadBringPending, removeBringPending } from "@/app/lib/bring-list";
@@ -1390,6 +1391,18 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const role = pocketMoneySenderRole(roomId, msg.senderDeviceId, msg.request.childId);
       if (!role) return;
       applyPocketMoneyRequestFromPeer(msg.request, role === 'child');
+    });
+    // Familien-Belohnung (11.24): NUR ein Verwalter des Kindes prägt Punkte —
+    // der Absender muss (a) ein Verwalter des `childDeviceId` sein (dieselbe
+    // Rollen-Prüfung wie beim Taschengeld) UND (b) sich selbst als `awardedBy`
+    // ausweisen (konto-gebunden), damit niemand einen fremden Präger vortäuscht.
+    // So kann ein Kind sich keine Punkte selbst prägen (Aras' Vertrauens-Sorge).
+    manager.onFamilyReward((roomId, msg) => {
+      if (!msg?.award) return;
+      const role = pocketMoneySenderRole(roomId, msg.senderDeviceId, msg.award.childDeviceId);
+      if (role !== 'guardian') return;
+      if (!isSenderAccountBound(msg.award.awardedBy, msg.senderDeviceId)) return;
+      applyReceivedFamilyReward(msg.award);
     });
 
     // Bereichs-Einschalt-Stand (11.17): geteilte Gruppen-Eigenschaft (LWW).

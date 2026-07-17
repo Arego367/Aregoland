@@ -24,6 +24,7 @@ import type {
   TaskInviteDeclineMessage,
   TaskApprovalReportMessage,
   TaskApprovalDecisionMessage,
+  FamilyRewardMessage,
 } from "@/app/lib/p2p-manager";
 import {
   applyReceivedInvite,
@@ -106,7 +107,15 @@ export interface PendingTaskApprovalDecision {
   msg: TaskApprovalDecisionMessage;
 }
 
+/** Familien-Belohnung (11.24) — ein geprägter Punkt reist über die geteilte
+ *  Task-Outbox mit (kein eigener Room-Pending-Topf; Schlüssel = Award-/Aufgaben-Id). */
+export interface PendingFamilyReward {
+  kind: "family_reward";
+  msg: FamilyRewardMessage;
+}
+
 export type PendingTaskItem =
+  | PendingFamilyReward
   | PendingTaskInvite
   | PendingTaskStatus
   | PendingTaskListInvite
@@ -132,6 +141,8 @@ function pendingItemKey(item: PendingTaskItem): string {
       return `${item.listId}:${item.taskId}`;
     case "task_approval_decision":
       return `${item.taskId}:${item.memberDeviceId}`;
+    case "family_reward":
+      return item.msg.award.id;
   }
 }
 
@@ -213,6 +224,9 @@ export async function flushTaskPendingQueue(manager: P2PManager, roomId: string)
     } else if (item.kind === "task_approval_decision") {
       ok = await manager.sendTaskApprovalDecision(roomId, item.msg);
       key = `${item.taskId}:${item.memberDeviceId}`;
+    } else if (item.kind === "family_reward") {
+      ok = await manager.sendFamilyReward(roomId, item.msg);
+      key = item.msg.award.id;
     } else {
       // Compile-Zeit-Wächter: ein neuer PendingTaskItem-Typ MUSS hier verdrahtet
       // werden, sonst scheitert der Build. Zur Laufzeit (fremder kind nur bei

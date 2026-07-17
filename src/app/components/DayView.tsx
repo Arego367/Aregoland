@@ -121,6 +121,7 @@ import {
   REWARD_EVENT,
   type RewardConfig,
 } from "@/app/lib/task-rewards";
+import { mintFamilyRewardOnConfirm, announceFamilyReward } from "@/app/lib/family-rewards";
 import type {
   TaskInviteMessage,
   TaskStatusUpdateMessage,
@@ -587,6 +588,13 @@ export default function DayView({
     const updated = decideLocalApproval(task.id, member.deviceId, decision);
     setDecidingApproval(null);
     if (!updated) { refreshTasksAndLists(); return; }
+    // Familien-Belohnung (11.24): bestätigt der Verwalter die Freigabe eines
+    // VERKNÜPFTEN Kindes, fällt EIN Punkt (idempotent über die Aufgaben-Id) und
+    // reist verschlüsselt an Kind + Mit-Verwalter (kein Punkt für ein Nicht-Kind).
+    if (decision === 'approved') {
+      const award = mintFamilyRewardOnConfirm(member.deviceId, task, todayIsoStr);
+      if (award) announceFamilyReward(award);
+    }
     const msg: TaskApprovalDecisionMessage = {
       _t: 'task_approval_decision',
       taskId: task.id,

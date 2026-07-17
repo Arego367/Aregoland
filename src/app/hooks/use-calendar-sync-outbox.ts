@@ -6,7 +6,7 @@ import { addMomentPending, type Moment } from '@/app/lib/moments';
 import { addPocketMoneyPending, type PocketMoneyConfig, type PocketMoneyEntry, type PocketMoneyRequest } from '@/app/lib/pocket-money';
 import { addFamilyRoundPending, type FamilyRound } from '@/app/lib/family-round';
 import { addFamilyGroupPending, type FamilyGroup } from '@/app/lib/family-group';
-import type { PocketMoneyConfigMessage, PocketMoneyEntryMessage, PocketMoneyRequestMessage, FamilyRoundMessage, FamilyGroupMessage } from '@/app/lib/p2p-manager';
+import type { PocketMoneyConfigMessage, PocketMoneyEntryMessage, PocketMoneyRequestMessage, FamilyRewardMessage, FamilyRoundMessage, FamilyGroupMessage } from '@/app/lib/p2p-manager';
 import type { MomentRevokeMessage, MomentReactMessage, MomentCommentMessage } from '@/app/lib/p2p-manager';
 import { deriveRoomId } from "@/app/auth/share";
 import type { P2PManager } from "@/app/lib/p2p-manager";
@@ -737,6 +737,24 @@ export function useCalendarSyncOutbox(opts: {
       }
     };
 
+    // Familien-Belohnung (11.24): Verwalter prägt einen Punkt → an Kind + Mit-
+    // Verwalter fanout; offline über die geteilte Task-Outbox nachreichen.
+    const onSendFamilyReward = async (e: Event) => {
+      const detail = (e as CustomEvent<{ award: FamilyRewardMessage['award']; targetDeviceIds: string[] }>).detail;
+      if (!detail?.award || !Array.isArray(detail.targetDeviceIds)) return;
+      const msg: FamilyRewardMessage = { _t: 'family_reward', senderDeviceId: myDeviceId, award: detail.award };
+      for (const target of detail.targetDeviceIds) {
+        if (!target || target === myDeviceId) continue;
+        const roomId = deriveRoomId(myDeviceId, target);
+        manager.connect(roomId);
+        const sent = await manager.sendFamilyReward(roomId, msg);
+        if (!sent) {
+          addTaskPending(roomId, { kind: 'family_reward', msg });
+          wakePeer(target, 'task');
+        }
+      }
+    };
+
     // Familien-Runde (11.15): Verwalter → Kind-Geräte, offline in die Outbox.
     const onSendFamilyRound = async (e: Event) => {
       const detail = (e as CustomEvent<{ round: FamilyRound; targetDeviceIds: string[] }>).detail;
@@ -897,6 +915,7 @@ export function useCalendarSyncOutbox(opts: {
     window.addEventListener('aregoland-send-budget-item', onSendBudgetItem);
     window.addEventListener('aregoland-send-pocket-money-config', onSendPocketMoneyConfig);
     window.addEventListener('aregoland-send-family-round', onSendFamilyRound);
+    window.addEventListener('aregoland-send-family-reward', onSendFamilyReward);
     window.addEventListener('aregoland-send-family-group', onSendFamilyGroup);
     window.addEventListener('aregoland-send-group-areas', onSendGroupAreas);
     // Anhang (11.20): chunked P2P an alle Gruppen-Mitglieder-Geräte.
@@ -1041,6 +1060,7 @@ export function useCalendarSyncOutbox(opts: {
       window.removeEventListener('aregoland-send-budget-item', onSendBudgetItem);
       window.removeEventListener('aregoland-send-attachment', onSendAttachment);
       window.removeEventListener('aregoland-send-family-round', onSendFamilyRound);
+      window.removeEventListener('aregoland-send-family-reward', onSendFamilyReward);
       window.removeEventListener('aregoland-send-family-group', onSendFamilyGroup);
       window.removeEventListener('aregoland-send-pocket-money-entry', onSendPocketMoneyEntry);
       window.removeEventListener('aregoland-send-pocket-money-request', onSendPocketMoneyRequest);
