@@ -8,7 +8,7 @@ import {
   Info, Check, X, UserPlus, Crown, Eye, ChevronDown, ChevronUp,
   Pin, ThumbsUp, MessageSquare, Megaphone, Newspaper, Send, Lock, Layers,
   Paperclip, Mic, Play, Pause, Download, FileText, Square,
-  Search, Tag, Sparkles, ArrowUpDown, EyeOff, Camera, RotateCcw, Copy, Phone, Video,
+  Search, Tag, Sparkles, ArrowUpDown, EyeOff, Camera, RotateCcw, Copy, Phone,
   ClipboardList, Filter, ListChecks, Rss, Euro,
   Flag, AlertTriangle, Smile, Unlock, Network, Ban, Inbox, Repeat, ShieldAlert,
 } from "lucide-react";
@@ -5919,6 +5919,90 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             daher kombinieren wir den Haus-Name als sichtbaren Titel und
             verlassen uns auf die sichtbare Tab-Leiste für den Tab-Kontext. */}
         {(() => {
+          // 819: Offener Kanal — der Kopf IST der Kanal-Kopf (Chat-Kopf-Schablone,
+          // 0.1.1 Ausnahme 4), kein selbstgebauter zweiter Kopf mehr. EIN Kopf:
+          // Zurück führt in die Kanal-Liste, Kanal-Name in der Mitte, Haus-Anruf-
+          // Knöpfe sichtbar wie im Menschen-Chat, alles Übrige im Drei-Punkte-Menü.
+          if (openChannel) {
+            // Reaktiv über `senderKeysVersion` (wie im Nachrichten-Bereich unten):
+            // Schloss/MLS im Titel spiegeln den Sender-Key-Stand.
+            void senderKeysVersion;
+            const channelHasOtherMembers = !!identity
+              && selectedSpace.members.some(m => m.deviceId !== identity.deviceId);
+            const channelE2eReady = !!identity && isChannelEncryptedReady(
+              openChannel.id,
+              identity.deviceId,
+              selectedSpace.members.map(m => m.deviceId),
+            );
+            const channelMls = getActiveEncryptionMode(selectedSpace) === 'mls';
+            const mlsLabel = t('spaces.channelMls', { defaultValue: 'Raum nutzt MLS-Verschlüsselung für sehr große Gruppen' });
+            return (
+              <AppHeader
+                onBack={handleCloseChannel}
+                // Wie der Menschen-Chat: Standard-Hintergrund (kein Haus-Verlauf).
+                // Der Verlauf würde das blaue E2E-Schloss (`text-accent`) auf dem
+                // blau-violetten Gradienten fast unsichtbar machen (WCAG-Kontrast).
+                leadingContent={
+                  // Kanal-Name IST der Titel → eigenes <h1> (leadingContent ersetzt
+                  // den Titel-Bereich). Platz-Kette gegen Überlauf: der `truncate`-
+                  // Knoten muss der Text selbst sein, nicht der Flex-Container.
+                  <div className="flex items-center gap-2 min-w-0 flex-1">
+                    <Hash size={18} className="text-fg-muted shrink-0" aria-hidden="true" />
+                    <h1 className="flex flex-1 min-w-0 items-center gap-1.5 text-lg font-bold text-fg">
+                      <span className="truncate min-w-0">{openChannel.name}</span>
+                      {channelHasOtherMembers && (channelE2eReady ? (
+                        <span title={t('spaces.channelEncrypted')} className="shrink-0">
+                          <Lock size={14} className="text-accent" aria-label={t('spaces.channelEncrypted')} />
+                        </span>
+                      ) : (
+                        <span title={t('spaces.channelKeysPending')} className="shrink-0">
+                          <Unlock size={14} className="text-warning" aria-label={t('spaces.channelKeysPending')} />
+                        </span>
+                      ))}
+                      {channelMls && (
+                        <span
+                          title={mlsLabel}
+                          aria-label={mlsLabel}
+                          className="shrink-0 px-1.5 py-0.5 rounded-md bg-icon-indigo-soft text-icon-indigo text-[9px] font-bold uppercase tracking-wider ring-1 ring-icon-indigo/50"
+                        >
+                          MLS
+                        </span>
+                      )}
+                    </h1>
+                  </div>
+                }
+                callActions={callsAllowed && spaceCallState === "idle"
+                  ? {
+                      onAudio: () => handleJoinSpaceCall("audio"),
+                      onVideo: () => handleJoinSpaceCall("video"),
+                    }
+                  : undefined}
+                actions={[
+                  // Laufenden Anruf verlassen — nur bei aktivem Call.
+                  ...(spaceCallState === "active"
+                    ? [{
+                        id: "leaveCall",
+                        label: t("spaceCall.leaveCallAria", { count: spaceCallParticipants.length + 1 }),
+                        icon: Phone,
+                        onClick: handleLeaveSpaceCall,
+                      }]
+                    : []),
+                  {
+                    // Rollen-Übersicht (Schild) klappt das Transparenz-Panel auf/zu.
+                    id: "roleInfo",
+                    label: t("spaces.channelRoleInfo"),
+                    icon: Shield,
+                    active: showChannelRoles,
+                    onClick: () => setShowChannelRoles(v => !v),
+                  },
+                ]}
+                onOpenProfile={onOpenProfile}
+                onOpenQRCode={onOpenQRCode}
+                onOpenSettings={onOpenSettings}
+                onOpenHelp={onOpenHelp}
+              />
+            );
+          }
           const canCreateRoom = myDetailRole === "founder" || myDetailRole === "admin";
           const onBackDetail = () => activeTab === "overview" ? setView("list") : setActiveTab("overview");
           return (
@@ -6817,8 +6901,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               if (openChannel) {
                 // 187j: Schreibrecht aus JEDER Rolle (multi-role) — spiegelt canWriteChannel.
                 const canWrite = canWriteChannel(myRoles, openChannel);
-                // 1175c: Sender-Keys-Status fuer das Schloss/Plaintext-Symbol
-                // im Channel-Header. Reaktiv ueber `senderKeysVersion`.
+                // 1175c/819: Sender-Keys-Status fuer den Schluessel-Hinweis
+                // (NoticeBox unten). Das Schloss selbst sitzt jetzt im Kanal-Kopf
+                // (AppHeader). Reaktiv ueber `senderKeysVersion`.
                 const e2eReady = !!identity && isChannelEncryptedReady(
                   openChannel.id,
                   identity.deviceId,
@@ -6833,93 +6918,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 void senderKeysVersion; // re-evaluiert bei Sender-Key-Aenderungen
                 return (
                   <div className="flex flex-col -m-4 h-[calc(100vh-12rem)]">
-                    {/* Channel header */}
-                    <div className="flex items-center gap-3 px-4 py-3 border-b border-line shrink-0" data-testid="space-channel-header">
-                      <Button variant="ghost" size="icon" onClick={handleCloseChannel} aria-label={t('common.back')}>
-                        <ArrowLeft className="rtl-mirror" size={18} aria-hidden="true" />
-                      </Button>
-                      <Hash size={16} className="text-fg-muted"  aria-hidden="true" />
-                      {/* Platz-Kette gegen den harten Abschnitt ohne „…": der
-                          `truncate`-Knoten muss der Text selbst sein, nicht der
-                          Flex-Container — dort greift `text-overflow` nicht,
-                          weil der Name nur ein anonymes Flex-Kind ist. */}
-                      <h3 className="flex flex-1 min-w-0 items-center gap-1.5 text-sm font-bold">
-                        <span className="truncate">{openChannel.name}</span>
-                        {/* Ohne andere Mitglieder gar kein Schloss. Es sagt aus,
-                            wie eine Nachricht auf dem Weg zu jemand anderem
-                            geschützt ist — gibt es den nicht, gibt es dazu
-                            nichts auszusagen, und kein Zustand ist der ehrliche
-                            Zustand. Hier stünde sonst dauerhaft „Verschlüsselt —
-                            Schlüssel-Austausch läuft noch", während der Code den
-                            Kanal bewusst im Klartext fährt (`others.length === 0`
-                            in `isChannelEncryptedReady`): eine Sicherheits-
-                            Beschriftung, die etwas anderes behauptet als der Code
-                            tut. Kein Ersatztext — die Schloss-Stelle muss nicht
-                            gefüllt werden. Tritt jemand bei, kommt das Schloss
-                            ganz normal. `isChannelEncryptedReady` bleibt
-                            unberührt; hier hängt nur die Anzeige. */}
-                        {hasOtherMembers && (e2eReady ? (
-                          <span title={t('spaces.channelEncrypted')} className="shrink-0">
-                            <Lock size={12} className="text-accent" aria-label={t('spaces.channelEncrypted')} />
-                          </span>
-                        ) : (
-                          <span title={t('spaces.channelKeysPending')} className="shrink-0">
-                            <Unlock size={12} className="text-warning" aria-label={t('spaces.channelKeysPending')} />
-                          </span>
-                        ))}
-                        {getActiveEncryptionMode(selectedSpace) === 'mls' && (
-                          <span
-                            title={t('spaces.channelMls', { defaultValue: 'Raum nutzt MLS-Verschlüsselung für sehr große Gruppen' })}
-                            aria-label={t('spaces.channelMls', { defaultValue: 'Raum nutzt MLS-Verschlüsselung für sehr große Gruppen' })}
-                            className="shrink-0 px-1.5 py-0.5 rounded-md bg-icon-indigo-soft text-icon-indigo text-[9px] font-bold uppercase tracking-wider ring-1 ring-icon-indigo/50"
-                          >
-                            MLS
-                          </span>
-                        )}
-                      </h3>
-                      {/* Space Call Buttons */}
-                      {callsAllowed && spaceCallState === "idle" && (
-                        <div className="flex items-center gap-1.5 shrink-0" data-testid="space-call-actions">
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => handleJoinSpaceCall("audio")}
-                            aria-label={t("spaceCall.startAudioCall")}
-                          >
-                            <Phone size={18} aria-hidden="true" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => handleJoinSpaceCall("video")}
-                            aria-label={t("spaceCall.startVideoCall")}
-                          >
-                            <Video size={18} aria-hidden="true" />
-                          </Button>
-                        </div>
-                      )}
-                      {spaceCallState === "active" && (
-                        <Button
-                          size="sm"
-                          onClick={handleLeaveSpaceCall}
-                          aria-label={t("spaceCall.leaveCallAria", { count: spaceCallParticipants.length + 1 })}
-                          className="rounded-full text-xs animate-pulse motion-reduce:animate-none"
-                        >
-                          <Phone size={14} aria-hidden="true" />
-                          <span>{t("spaceCall.activeParticipants", { count: spaceCallParticipants.length + 1 })}</span>
-                        </Button>
-                      )}
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => setShowChannelRoles(v => !v)}
-                        aria-label={t('spaces.channelRoleInfo')}
-                        aria-expanded={showChannelRoles}
-                        className={showChannelRoles ? "bg-accent-soft text-accent hover:bg-accent-soft hover:text-accent" : undefined}
-                      >
-                        <Shield size={18} aria-hidden="true" />
-                      </Button>
-                    </div>
 
                     {/* Channel Role Transparency Panel */}
                     <AnimatePresence>

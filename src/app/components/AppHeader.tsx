@@ -117,11 +117,12 @@ interface AppHeaderProps {
   actions?: AppHeaderAction[];
 
   /**
-   * NUR Chat — die einzige sichtbare Zusatz-Aktion im Kopf (0.1.1 Ausnahme 3):
-   * die Anruf-Knöpfe (Video/Audio) rechts vor dem Drei-Punkte-Menü, weil Anrufen
-   * im Chat die Hauptaktion ist. Bewusst eng getippt statt eines freien Slots wie
-   * dem früheren `rightExtra`: so kann keine Seite wieder beliebige eigene Icons
-   * in den Kopf hängen. Jede andere Seiten-Aktion gehört in `actions`.
+   * Chat UND Haus-Kanal — die einzige sichtbare Zusatz-Aktion im Kopf (0.1.1
+   * Ausnahmen 3 + 4): die Anruf-Knöpfe (Video/Audio) rechts vor dem Drei-Punkte-
+   * Menü, weil Anrufen im Chat/Kanal die Hauptaktion ist. Bewusst eng getippt
+   * statt eines freien Slots wie dem früheren `rightExtra`: so kann keine Seite
+   * wieder beliebige eigene Icons in den Kopf hängen. Jede andere Seiten-Aktion
+   * gehört in `actions`.
    */
   callActions?: {
     onAudio: () => void;
@@ -213,7 +214,7 @@ export default function AppHeader({
       {/* Right: Drei-Punkte-Überlauf-Menü + Avatar-Dropdown. Alle Seiten-Aktionen
           leben im Drei-Punkte-Menü (ruhiger Kopf, 0.1.1). */}
       <div className="relative flex items-center gap-1.5 shrink-0">
-        {/* Chat-Ausnahme (0.1.1): Anruf-Knöpfe vor dem Drei-Punkte-Menü. Reihenfolge
+        {/* Chat-/Haus-Kanal-Ausnahme (0.1.1): Anruf-Knöpfe vor dem Drei-Punkte-Menü. Reihenfolge
             Video → Audio wie gehabt; Farbe/Größe kommen aus dem Standard-Button
             (ghost, 44×44), nicht aus einer eigenen Klasse. */}
         {callActions && (

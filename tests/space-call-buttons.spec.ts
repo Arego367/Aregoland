@@ -1,39 +1,43 @@
 /**
- * Knöpfe im Kanal-Kopf des Hauses (SpacesScreen) — alle vier, nicht nur die
- * Anruf-Knöpfe: Zurück, Sprachanruf, Videoanruf, Rollen-Übersicht.
+ * Kanal-Kopf im Haus (SpacesScreen) — seit 819 der geteilte `AppHeader`, KEIN
+ * selbstgebauter zweiter Kopf mehr (0.1.1 Ausnahme 4, „wie ein normaler Chat").
  *
- * Klagt die EAA-Punkte an der Stelle ein, an der sie gerissen waren:
- *  - Touch-Ziel >= 44 px (WCAG 2.5.5) — die Anruf-Knöpfe sassen auf `p-2` +
- *    18-px-Symbol = 34 px, der Zurück-Knopf auf `p-1.5` = 30 px, der
- *    Schild-Knopf auf 34 px.
- *  - Zugänglicher Name je Knopf — Anruf- und Schild-Knopf trugen nur `title`,
- *    die Symbole sind `aria-hidden` → kein Name. Bei den Anruf-Knöpfen stand
- *    in beiden `title` derselbe Text („Anruf starten"), für einen Screenreader
- *    also nicht unterscheidbar. Darum auch die Prüfung, dass alle Namen im
- *    Kopf verschieden sind.
- *  - Sichtbarer Fokus-Ring beim Tabben (WCAG 2.4.7) — fehlte am Schild-Knopf.
- *  - `aria-expanded` am Schild-Knopf: er klappt die Rollen-Übersicht auf/zu,
- *    sagte den Zustand aber nicht an (WCAG 4.1.2).
+ * Vorgeschichte: Der offene Kanal trug einen eigenen zweiten Kopf unter dem
+ * App-Kopf — zwei Köpfe übereinander, und der Kanalname wurde von vier eigenen
+ * Knöpfen (Zurück, Sprachanruf, Videoanruf, Rollen-Übersicht) auf 24 px am
+ * schmalen Handy zusammengedrückt. Jetzt IST der App-Kopf der Kanal-Kopf: EIN
+ * Kopf, Zurück führt in die Kanal-Liste, in der Mitte der Kanal-Name, rechts die
+ * Anruf-Knöpfe sichtbar (wie im Menschen-Chat), die Rollen-Übersicht im
+ * Drei-Punkte-Menü.
  *
- * Der Kopf hängt im Reiter „Chats" eines geöffneten Hauses; die Anruf-Knöpfe
- * darin nur solange `callsAllowed` (kein gesperrtes Kind) und `spaceCallState
- * === "idle"`. Seed-Vorlage: `role-member-manage.spec.ts`, Mess- und
- * Kontroll-Muster: `call-overlay-ui.spec.ts`.
+ * Dieser Test klagt genau das ein:
+ *  - Der alte selbstgebaute Kopf (`data-testid="space-channel-header"`) ist WEG.
+ *  - Alle Knöpfe im Kopf erben die AppHeader-EAA: Touch-Ziel ≥ 44 px (WCAG
+ *    2.5.5), je ein zugänglicher Name, untereinander verschieden, per Tab
+ *    erreichbar (WCAG 2.1.1), sichtbarer Fokus-Ring (WCAG 2.4.7).
+ *  - Die Anruf-Knöpfe (Sprach + Video) stehen sichtbar im Kopf, solange
+ *    `callsAllowed && spaceCallState === "idle"`.
+ *  - Die Rollen-Übersicht ist über das Drei-Punkte-Menü erreichbar und klappt
+ *    das Transparenz-Panel auf/zu.
  *
  * Gegenprobe (jeder Punkt einzeln gebrochen, Rest heil, jedes Mal rot,
  * zurückgebaut jedes Mal wieder grün):
- *  - Am Zurück-Knopf `size="icon"` → `className="p-1.5 w-auto h-auto"`:
- *    „Touch-Ziele unter 44 px" → ["Zurück 30x30"]. Der Punkt, an dem der
- *    geweitete Selektor hängt: an der Anruf-Gruppe allein lief dieser Bruch
- *    still durch, weil der Zurück-Knopf gar nicht gemessen wurde.
- *  - Am Schild-Knopf `aria-label` entfernt: „Knöpfe ohne zugänglichen Namen"
- *    → ["44x44"] (die Größe stimmt, der Name fehlt).
- *  - Am Schild-Knopf `focus-visible:ring-0`: „Knöpfe ohne sichtbaren
- *    Fokus-Ring".
- *  - Am Schild-Knopf `tabIndex={-1}`: „nicht alle Knöpfe im Kopf per Tab
- *    erreicht".
- *  - Am Schild-Knopf `aria-expanded` entfernt: „Schild-Knopf sagt den
- *    Auf-/Zu-Zustand nicht an".
+ *  - Den alten Kanal-Kopf-Container wieder rendern → „Alter selbstgebauter
+ *    Kanal-Kopf ist noch da" (die 819-Zusicherung).
+ *  - `callActions` am Kanal-Kopf weglassen → „Anruf-Knöpfe fehlen im Kanal-Kopf".
+ *  - Die Rollen-Übersicht wieder als eigenen Kopf-Knopf statt als Menü-Eintrag →
+ *    „Rollen-Zugriff nicht im Drei-Punkte-Menü".
+ *  - Am Zurück-Knopf `size="icon"` → `p-1.5 w-auto h-auto` → „Touch-Ziele unter
+ *    44 px". Am Video-Knopf `aria-label` entfernt → „Knöpfe ohne zugänglichen
+ *    Namen". Sprach- und Video-Knopf denselben Namen geben → „Knöpfe klingen
+ *    gleich". `focus-visible:ring-0` an einem Kopf-Knopf → „Knöpfe ohne
+ *    sichtbaren Fokus-Ring". `tabIndex={-1}` → „nicht alle Knöpfe im Kopf per
+ *    Tab erreicht".
+ *
+ * Der Fokus-Ring wird auf PIXELN geprüft (Ruhebild gegen Bild im Fokus), nicht
+ * am berechneten Stil: `ring-0` malt einen box-shadow mit Breite 0, den ein
+ * Stil-Vergleich als „hat Ring" durchwinkt. Wer die Spec anfasst: das muss so
+ * bleiben, sonst prüft der Fokus-Teil nichts.
  */
 
 import { test, expect, type Page } from '@playwright/test';
@@ -43,11 +47,16 @@ const SPACE_NAME = 'Anruf-Knöpfe Test';
 const CHANNEL_NAME = 'Global';
 const MIN_TOUCH_PX = 44;
 const MAX_TAB_STOPS = 40;
-/** Alle Knöpfe im Kanal-Kopf, nicht nur die Anruf-Gruppe darin. */
-const HEADER_BUTTONS = '[data-testid="space-channel-header"] button';
-/** Zurück + Sprachanruf + Videoanruf + Rollen-Übersicht. */
-const HEADER_BUTTON_COUNT = 4;
+/** Alle Knöpfe im Kanal-Kopf = der geteilte AppHeader (`<header>`). */
+const HEADER_BUTTONS = 'header button';
+/** Zurück + Videoanruf + Sprachanruf + Drei-Punkte-Menü + Konto-Avatar. */
+const HEADER_BUTTON_COUNT = 5;
+/** Menü-Eintrag der Rollen-Übersicht (`spaces.channelRoleInfo`). */
 const SHIELD_LABEL = 'Rollen-Zugriff anzeigen';
+/** Drei-Punkte-Überlauf-Menü (`common.moreActions`). */
+const MORE_ACTIONS_LABEL = 'Weitere Aktionen';
+const AUDIO_LABEL = 'Sprachanruf starten';
+const VIDEO_LABEL = 'Videoanruf starten';
 const ROLE_PANEL_TEXT = 'Wer hat Zugriff auf diesen Kanal?';
 
 function buildSpace(ownerId: string) {
@@ -130,19 +139,23 @@ async function openChannelHeader(page: Page) {
   await page.getByText(CHANNEL_NAME, { exact: true }).first().click();
   await page.waitForTimeout(600);
 
-  // Kontrolle vor jeder Messung: ohne den Kopf misst der Test nichts und
-  // „alle Knöpfe in Ordnung" wäre trivial erfüllt. Die Anruf-Gruppe extra,
-  // weil sie an `callsAllowed` + `spaceCallState === "idle"` hängt: fiele sie
-  // weg, stünden nur noch zwei Knöpfe im Kopf und die Messung liefe still an
-  // den Anruf-Knöpfen vorbei.
-  await expect(
-    page.getByTestId('space-channel-header'),
-    'Kanal-Kopf kam nicht hoch',
-  ).toBeVisible({ timeout: 10_000 });
-  await expect(
-    page.getByTestId('space-call-actions'),
-    'Anruf-Knöpfe fehlen im Kanal-Kopf',
-  ).toBeVisible({ timeout: 10_000 });
+  // Kontrolle vor jeder Messung: der Kanal ist offen, wenn der App-Kopf den
+  // Kanal-Namen trägt (819 — er IST jetzt der Kanal-Kopf). Genau EIN <header>
+  // ist in dieser Ansicht montiert, damit `header button` eindeutig misst.
+  await expect(page.locator('header'), 'mehr als ein Kopf montiert — Messung nicht eindeutig')
+    .toHaveCount(1);
+  await expect(page.locator('header').getByText(CHANNEL_NAME, { exact: false }), 'Kanal-Kopf kam nicht hoch')
+    .toBeVisible({ timeout: 10_000 });
+  // Der alte selbstgebaute zweite Kopf ist WEG (die 819-Zusicherung).
+  await expect(page.getByTestId('space-channel-header'), 'Alter selbstgebauter Kanal-Kopf ist noch da')
+    .toHaveCount(0);
+  // Anruf-Knöpfe sichtbar (`callsAllowed && spaceCallState === "idle"`). Extra,
+  // weil sie an diese Bedingung hängen: fielen sie weg, liefe die Knopf-Messung
+  // still an den Anruf-Knöpfen vorbei.
+  await expect(page.getByRole('button', { name: VIDEO_LABEL }), 'Anruf-Knöpfe fehlen im Kanal-Kopf')
+    .toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole('button', { name: AUDIO_LABEL }), 'Anruf-Knöpfe fehlen im Kanal-Kopf')
+    .toBeVisible();
 }
 
 test('Knöpfe im Kanal-Kopf: aria-label und Touch-Ziel ab 44 px', async ({ page }) => {
@@ -181,45 +194,36 @@ test('Knöpfe im Kanal-Kopf: aria-label und Touch-Ziel ab 44 px', async ({ page 
   expect(buttons.unlabelled, 'Knöpfe ohne zugänglichen Namen').toEqual([]);
   expect(buttons.tooSmall, `Touch-Ziele unter ${MIN_TOUCH_PX} px`).toEqual([]);
 
-  // Die Knöpfe im Kopf müssen unterscheidbar heißen — Audio und Video trugen
-  // vorher denselben `title` („Anruf starten"), was ein Screenreader nicht
-  // trennen kann. Gilt für den ganzen Kopf: vier gleich klingende Symbol-
-  // Knöpfe nebeneinander sind ohne Blick auf den Schirm nicht bedienbar.
+  // Die Knöpfe im Kopf müssen unterscheidbar heißen — Sprach- und Video-Anruf
+  // trugen früher (im alten Kopf) denselben Text, was ein Screenreader nicht
+  // trennen kann. Gilt für den ganzen Kopf: gleich klingende Symbol-Knöpfe
+  // nebeneinander sind ohne Blick auf den Schirm nicht bedienbar.
   expect(new Set(buttons.labels).size, `Knöpfe klingen gleich: ${buttons.labels.join(' / ')}`)
     .toBe(buttons.labels.length);
 });
 
-test('Schild-Knopf im Kanal-Kopf: sagt den Auf-/Zu-Zustand an', async ({ page }) => {
+test('Rollen-Übersicht im Kanal-Kopf: über das Drei-Punkte-Menü, klappt das Panel', async ({ page }) => {
   test.setTimeout(60_000);
   await openChannelHeader(page);
 
-  // Über den zugänglichen Namen gegriffen, nicht über ein Test-Attribut: genau
-  // so findet ein Screenreader den Knopf. Fehlt der Name, ist der Knopf hier
-  // schon nicht auffindbar — dann ist der Test rot, bevor er `aria-expanded`
-  // überhaupt liest, und das ist richtig so.
-  const shield = page.getByTestId('space-channel-header')
-    .getByRole('button', { name: SHIELD_LABEL });
-  await expect(shield, 'Schild-Knopf nicht über seinen Namen auffindbar').toBeVisible();
-
   const panel = page.getByText(ROLE_PANEL_TEXT);
+  // Zu, bevor das Menü benutzt wurde.
+  await expect(panel, 'Rollen-Übersicht steht offen, bevor das Menü benutzt wurde').toBeHidden();
 
-  // Zu: Zustand angesagt UND Übersicht wirklich zu. Beides zusammen — ein
-  // `aria-expanded`, das nicht zum sichtbaren Zustand passt, ist schlimmer als
-  // keins, darum wird gegen die Übersicht selbst geprüft, nicht nur gegen das
-  // Attribut.
-  await expect(shield, 'Schild-Knopf sagt den Auf-/Zu-Zustand nicht an')
-    .toHaveAttribute('aria-expanded', 'false');
-  await expect(panel, 'Rollen-Übersicht steht offen, bevor geklickt wurde').toBeHidden();
-
-  await shield.click();
+  // Die Rollen-Übersicht sitzt jetzt im Drei-Punkte-Menü, nicht mehr als eigener
+  // Kopf-Knopf. Über den zugänglichen Namen gegriffen — genau so findet ein
+  // Screenreader den Eintrag.
+  await page.getByRole('button', { name: MORE_ACTIONS_LABEL }).click();
+  const item = page.getByRole('menuitem', { name: SHIELD_LABEL });
+  await expect(item, 'Rollen-Zugriff nicht im Drei-Punkte-Menü').toBeVisible();
+  await item.click();
   await expect(panel, 'Rollen-Übersicht kam nach dem Klick nicht hoch').toBeVisible();
-  await expect(shield, 'Schild-Knopf meldet „zu", obwohl die Übersicht offen ist')
-    .toHaveAttribute('aria-expanded', 'true');
 
-  await shield.click();
-  await expect(panel, 'Rollen-Übersicht ging nach dem zweiten Klick nicht zu').toBeHidden();
-  await expect(shield, 'Schild-Knopf meldet „offen", obwohl die Übersicht zu ist')
-    .toHaveAttribute('aria-expanded', 'false');
+  // Wieder über das Menü zu — beides zusammen nagelt fest, dass der Eintrag den
+  // Zustand wirklich umschaltet (nicht nur einmalig öffnet).
+  await page.getByRole('button', { name: MORE_ACTIONS_LABEL }).click();
+  await page.getByRole('menuitem', { name: SHIELD_LABEL }).click();
+  await expect(panel, 'Rollen-Übersicht ging nach dem zweiten Mal nicht zu').toBeHidden();
 });
 
 test('Knöpfe im Kanal-Kopf: sichtbarer Fokus-Ring', async ({ page }) => {
@@ -241,16 +245,6 @@ test('Knöpfe im Kanal-Kopf: sichtbarer Fokus-Ring', async ({ page }) => {
   // Tastatur-Bedienung führt — programmatischer Fokus malt keinen Ring, der
   // Test wäre falsch-rot. Nebenbei prüft das mit, dass die Knöpfe per Tab
   // überhaupt erreichbar sind.
-  //
-  // Gemessen wird auf den Pixeln, nicht am berechneten Stil: „sichtbar" ist
-  // genau das, was WCAG 2.4.7 verlangt, und der Vergleich hält unabhängig
-  // davon, womit der Ring gemalt wird (outline, box-shadow, oklch-Farben …).
-  // Ein Stil-Vergleich wäre hier zweimal blind — er zählt schon einen
-  // `ring-0`-Schatten ohne Breite als Unterschied, und der Browser-Standard-
-  // Ring sähe genauso aus wie ein selbst gesetzter.
-  // Ruhebild je Knopf, bevor der Fokus im Kopf ankommt. Danach wandert der
-  // Fokus per Tab von selbst weiter — kein `blur()`/`focus()` aus dem Skript,
-  // das den Tastatur-Modus wieder verwerfen könnte.
   await page.mouse.move(0, 0); // Hover-Tönung aus dem Bild halten
   const buttons = page.locator(HEADER_BUTTONS);
   const count = await buttons.count();

@@ -1,49 +1,41 @@
 /**
- * Kanal-Kopf im Haus (SpacesScreen) — bleibt auf Handy-Breite eine Zeile, und
- * der Kanalname endet mit „…".
+ * Kanal-Kopf im Haus (SpacesScreen) — seit 819 der geteilte `AppHeader` (EIN
+ * Kopf, kein selbstgebauter zweiter Kopf mehr, 0.1.1 Ausnahme 4). Bleibt auf
+ * Handy-Breite eine Zeile, und der Kanalname endet mit „…".
  *
- * Vorgeschichte: im Kopf standen zwei Hinweistexte („Nur Admins/Moderatoren
- * können schreiben", „Nachrichten sind verschlüsselt …"), die im schmalen
- * Mittelteil umbrachen. Gemessen wuchs der Kopf dadurch auf 261 px (390 px
- * Schirm) bzw. 453 px (320 px Schirm) — rund ein Drittel des Schirms, bevor die
- * erste Nachricht kam. Der Kanalname wiederum trug `truncate` direkt auf dem
- * `<h3 className="… truncate flex …">`; auf einem Flex-Container greift
- * `text-overflow: ellipsis` nicht (der Name ist dort nur ein anonymes
- * Flex-Kind), der Name brach also ohne Auslassungszeichen ab.
+ * Vorgeschichte: Der offene Kanal trug einen eigenen zweiten Kopf unter dem
+ * App-Kopf. Darin standen zwei Hinweistexte („Nur Admins/Moderatoren können
+ * schreiben", „Nachrichten sind verschlüsselt …"), die im schmalen Mittelteil
+ * umbrachen und den Kopf auf bis zu 453 px trieben; der Kanalname wiederum trug
+ * `truncate` auf dem Flex-Container, wo `text-overflow` nicht greift, und brach
+ * ohne Auslassungszeichen ab. Beides ist geheilt: der Kanal-Kopf ist jetzt der
+ * feste `AppHeader` (`<header>`, `h-16`), der Kanalname hängt an einem eigenen
+ * `<span className="truncate">` im `<h1>`, und beide Hinweise sitzen dort, wo sie
+ * wirken.
  *
- * Beide Hinweise sind an die Stelle gewandert, an der sie wirken. Dass sie dort
- * auch WIRKLICH stehen, wird mitgeprüft — „aus dem Kopf entfernt" allein wäre
- * sonst auch durch schlichtes Löschen erfüllt. Für die Schreibrecht-Regel des
- * globalen Kanals hängt dieser Nachweis am Gast-Fall unten: wer selbst schreiben
- * darf, sieht sie absichtlich nicht mehr (sein Schreibfeld ist offen, die
- * Rollen-Regel steht für ihn in der Rollen-Übersicht am Schild-Knopf).
+ * Der Test prüft beide Hälften: „nicht mehr im Kopf" UND „am neuen Platz
+ * wirklich da" — sonst wäre „aus dem Kopf entfernt" auch durch schlichtes
+ * Löschen erfüllt. Für die Schreibrecht-Regel des globalen Kanals hängt der
+ * Nachweis am Gast-Fall unten. Schlüssel-Hinweis (NoticeBox über der Liste) UND
+ * Schloss (im Kopf) hängen zusätzlich daran, dass es überhaupt ANDERE Mitglieder
+ * gibt — im 1-Mitglied-Haus fährt der Kanal Klartext (`others.length === 0` in
+ * `isChannelEncryptedReady`), da stünden beide dauerhaft falsch.
  *
  * Seed-Vorlage und Öffnen-Kette: `space-call-buttons.spec.ts` (derselbe Kopf).
  *
  * Gegenprobe (jeder Punkt einzeln zurückgebaut, Rest heil, jedes Mal rot,
  * zurückgebaut jedes Mal wieder grün):
- *  - `truncate` zurück auf den `<h3>`, Name wieder als direktes Kind (der alte
- *    Zustand): „Kanalname hat keinen eigenen truncate-Knoten im <h3>".
- *  - Schlüssel-Hinweis als `<span className="text-[10px] text-warning">`
- *    zurück in den Kopf: „Schlüssel-Hinweis steht wieder im Kopf".
- *  - NoticeBox über der Liste ersatzlos entfernt: „Schlüssel-Hinweis ist
- *    nirgends zu sehen" — der Punkt, an dem die Prüfung auf den neuen Platz
- *    hängt: ohne sie wäre „nicht mehr im Kopf" auch durch Löschen erfüllt.
+ *  - `truncate` vom Namens-`<span>` nehmen (Name als direktes Flex-Kind, der alte
+ *    Fehler): „Kanalname hat keinen eigenen truncate-Knoten im Kopf".
+ *  - Schlüssel-Hinweis als `<span>` zurück in den Kopf: „Schlüssel-Hinweis steht
+ *    wieder im Kopf".
+ *  - NoticeBox über der Liste ersatzlos entfernt: „Schlüssel-Hinweis ist nirgends
+ *    zu sehen" — der Punkt, an dem die Prüfung auf den neuen Platz hängt.
  *  - Am Schreibfeld `globalChatHint` → `readOnlyChat`: „Grund für die Sperre
  *    fehlt am Schreibfeld".
- *  - Neutraler Umbruch-Text in den Kopf gehängt (bricht keine der Text-
- *    Prüfungen, nur die Höhe): „Kopf wächst auf schmalem Schirm (320 px)"
- *    → 145 statt 69 px. Ohne diese Gegenprobe wäre offen, ob `MAX_HEAD_PX`
- *    überhaupt je anschlägt.
- *  - `hasOtherMembers` aus der Box-Bedingung entfernt: „Schlüssel-Hinweis steht
- *    im 1-Mitglied-Haus, wo er nicht stimmt".
- *  - Box unbedingt versteckt: „Schlüssel-Hinweis ist nirgends zu sehen" (die
- *    2-Mitglieder-Fälle). Beide Richtungen zusammen nageln die Bedingung fest —
- *    zu viel UND zu wenig fällt auf.
- *  - `hasOtherMembers` aus der Schloss-Bedingung entfernt: „Offenes Schloss
- *    steht im 1-Mitglied-Haus, wo es Klartext behauptet-zu-verschlüsseln".
- *  - Schloss unbedingt versteckt: „Schloss fehlt im Kopf, wo es hingehört
- *    (andere Mitglieder da)" — dieselbe Zange wie bei der Box.
+ *  - `hasOtherMembers` aus der Schloss-/Box-Bedingung entfernt bzw. beides
+ *    unbedingt versteckt: nagelt jede Richtung fest (zu viel UND zu wenig fällt
+ *    auf).
  */
 
 import { test, expect, type Page } from '@playwright/test';
@@ -58,7 +50,7 @@ const GLOBAL_HINT_TEXT = 'Nur Admins/Moderatoren können schreiben';
 const LOCK_PENDING_LABEL = 'Schlüssel-Austausch läuft';
 /** Beschriftung des grünen Schlosses (`spaces.channelEncrypted`). */
 const LOCK_READY_LABEL = 'Ende-zu-Ende-verschlüsselt';
-/** Zurück-Knopf (44 px Touch-Ziel) + py-3 + Rand — eine Zeile, nicht mehr. */
+/** AppHeader (`h-16` = 64 px) + etwas Luft — eine Zeile, nicht mehr. */
 const MAX_HEAD_PX = 80;
 
 function buildSpace(ownerId: string, myRole: 'founder' | 'guest', withOtherMember = true) {
@@ -157,9 +149,11 @@ async function openChannel(page: Page, myRole: 'founder' | 'guest', withOtherMem
   await page.getByText(CHANNEL_NAME, { exact: true }).first().click();
   await page.waitForTimeout(800);
 
-  // Kontrolle vor jeder Messung: ohne den Kopf misst der Test nichts, und
-  // „kein Hinweistext im Kopf" wäre trivial erfüllt.
-  await expect(page.getByTestId('space-channel-header'), 'Kanal-Kopf kam nicht hoch')
+  // Kontrolle vor jeder Messung: der Kanal ist offen, wenn der App-Kopf den
+  // Kanal-Namen trägt (819). Genau EIN <header> montiert.
+  await expect(page.locator('header'), 'mehr als ein Kopf montiert — Messung nicht eindeutig')
+    .toHaveCount(1);
+  await expect(page.locator('header').getByText(CHANNEL_NAME, { exact: false }), 'Kanal-Kopf kam nicht hoch')
     .toBeVisible({ timeout: 10_000 });
 }
 
@@ -169,9 +163,9 @@ for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 });
     await openChannel(page, 'founder');
 
-    const head = page.getByTestId('space-channel-header');
+    const head = page.locator('header');
 
-    // 1. Die beiden Hinweistexte sitzen nicht mehr im Kopf.
+    // 1. Die beiden Hinweistexte sitzen nicht im Kopf.
     await expect(head.getByText(KEYS_PENDING_TEXT, { exact: false }), 'Schlüssel-Hinweis steht wieder im Kopf')
       .toHaveCount(0);
     await expect(head.getByText(GLOBAL_HINT_TEXT, { exact: false }), 'Global-Hinweis steht wieder im Kopf')
@@ -190,8 +184,10 @@ for (const width of [390, 320]) {
       'Schloss fehlt im Kopf, wo es hingehört (andere Mitglieder da)').toBeVisible();
 
     const m = await page.evaluate(() => {
-      const el = document.querySelector<HTMLElement>('[data-testid="space-channel-header"]')!;
-      const name = el.querySelector<HTMLElement>('h3 span.truncate');
+      const el = document.querySelector<HTMLElement>('header')!;
+      // Der Name hängt an einem eigenen Text-Knoten im <h1> — sonst greift
+      // `ellipsis` nicht (das war der Fehler: `truncate` sass auf dem Flex-Container).
+      const name = el.querySelector<HTMLElement>('h1 span.truncate');
       if (!name) return null;
       return {
         headH: Math.round(el.getBoundingClientRect().height),
@@ -201,16 +197,15 @@ for (const width of [390, 320]) {
       };
     });
 
-    // 4. Der Name hängt an einem eigenen Text-Knoten — sonst greift `ellipsis`
-    //    nicht (das war der Fehler: `truncate` sass auf dem Flex-Container).
-    expect(m, 'Kanalname hat keinen eigenen truncate-Knoten im <h3>').not.toBeNull();
+    // 4. Der Name hängt an einem eigenen Text-Knoten mit `truncate`.
+    expect(m, 'Kanalname hat keinen eigenen truncate-Knoten im Kopf').not.toBeNull();
     // Kontrolle: passt der Name ganz rein, sagt `text-overflow` nichts aus —
     // dann misst der Test die „…"-Frage gar nicht.
     expect(m!.clipped, 'Name wird nicht gekürzt — Messung sagt nichts über „…"').toBe(true);
     expect(m!.textOverflow, 'Kanalname endet nicht mit „…"').toBe('ellipsis');
 
-    // 5. Der Kopf bleibt eine Zeile. Vorher: 261 px hier bei 390 px Schirm,
-    //    453 px bei 320 px — er wuchs, je schmaler der Schirm wurde.
+    // 5. Der Kopf bleibt eine Zeile (fester AppHeader, `h-16`). Vorher: bis
+    //    453 px, je schmaler der Schirm, desto höher.
     expect(m!.headH, `Kopf wächst auf schmalem Schirm (${width} px)`).toBeLessThanOrEqual(MAX_HEAD_PX);
   });
 }
@@ -223,7 +218,7 @@ test('Globaler Kanal ohne Schreibrecht: der Grund steht an der Stelle des Schrei
   // Nicht im Kopf, sondern dort, wo der Nutzer schreiben würde und es gesperrt
   // ist. Der Text ersetzt dort den allgemeinen „Nur Lesen"-Satz und nennt den
   // Grund — er kostet also keine zusätzliche Zeile.
-  await expect(page.getByTestId('space-channel-header').getByText(GLOBAL_HINT_TEXT, { exact: false }),
+  await expect(page.locator('header').getByText(GLOBAL_HINT_TEXT, { exact: false }),
     'Global-Hinweis steht wieder im Kopf').toHaveCount(0);
   await expect(page.getByText(GLOBAL_HINT_TEXT), 'Grund für die Sperre fehlt am Schreibfeld')
     .toBeVisible();
@@ -248,14 +243,14 @@ test('Frisch angelegtes Haus (nur ich): kein Schlüssel-Hinweis und kein Schloss
   // überhaupt andere?" — ohne Ersatztext an der Schloss-Stelle.
   await expect(page.getByText(KEYS_PENDING_TEXT, { exact: false }),
     'Schlüssel-Hinweis steht im 1-Mitglied-Haus, wo er nicht stimmt').toHaveCount(0);
-  await expect(page.getByTestId('space-channel-header').getByLabel(LOCK_PENDING_LABEL, { exact: false }),
+  await expect(page.locator('header').getByLabel(LOCK_PENDING_LABEL, { exact: false }),
     'Offenes Schloss steht im 1-Mitglied-Haus, wo es Klartext behauptet-zu-verschlüsseln').toHaveCount(0);
-  await expect(page.getByTestId('space-channel-header').getByLabel(LOCK_READY_LABEL, { exact: false }),
+  await expect(page.locator('header').getByLabel(LOCK_READY_LABEL, { exact: false }),
     'Grünes Schloss steht im 1-Mitglied-Haus').toHaveCount(0);
 
   // Kontrolle, dass wirklich der richtige Kanal offen ist — sonst wären die drei
   // Abwesenheits-Prüfungen oben trivial erfüllt (leere Seite ist auch „kein
   // Schloss").
-  await expect(page.getByTestId('space-channel-header').getByText(CHANNEL_NAME, { exact: false }),
+  await expect(page.locator('header').getByText(CHANNEL_NAME, { exact: false }),
     'Falscher oder kein Kanal offen — Abwesenheit sagt dann nichts').toBeVisible();
 });
