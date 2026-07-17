@@ -79,14 +79,18 @@ async function canonicalAclsHashHex(acls) {
   return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
-async function publishAcl(spaceId, founder, acls, version, { signer, claimId } = {}) {
+// `token` (optional): x-session-token des Aufrufers — schaltet server-seitig
+// das große Body-Limit frei (1 MiB statt 8 KiB, CHANNEL_ACL_MAX_BODY_BYTES).
+async function publishAcl(spaceId, founder, acls, version, { signer, claimId, token } = {}) {
   const ts = Date.now();
   const gruenderId = claimId ?? founder.deviceId;
   const aclsHash = await canonicalAclsHashHex(acls);
   const canonical = `space-channel-acl|${spaceId}|${gruenderId}|${version}|${aclsHash}|${ts}`;
   const signature = await signCanonical((signer ?? founder).privateKey, canonical);
+  const headers = { 'Content-Type': 'application/json' };
+  if (token) headers['x-session-token'] = token;
   return fetch(`${BASE}/space-channel-acl`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    method: 'POST', headers,
     body: JSON.stringify({
       space_id: spaceId, gruender_id: gruenderId, version, timestamp: ts,
       acls, signature, gruender_public_key_jwk: founder.publicKeyJwk,
@@ -134,7 +138,10 @@ async function run() {
     // Server prüft sie gegen den live im WS-Login bewiesenen Schlüssel — Gründer
     // online bringen. Mallory (Angreifer) bleibt OFFLINE, damit seine gefälschte
     // Signatur weiter scheitert (invalid_signature).
-    sockets.push(await online(TEST_PORT, { id: founder.deviceId, jwk: founder.publicKeyJwk, priv: founder.privateKey }, { fsk: 18 }));
+    // Session-Token abgreifen (auth_ok): schaltet das 1-MiB-Body-Limit des
+    // Publish-Endpoints frei — anonym gelten 8 KiB (Größen-Checks unten).
+    let founderToken = null;
+    sockets.push(await online(TEST_PORT, { id: founder.deviceId, jwk: founder.publicKeyJwk, priv: founder.privateKey }, { fsk: 18, onAuthOk: (m) => { founderToken = m.session_token ?? null; } }));
     const reader = 'AC-1111-11111111';   // darf den Kanal lesen
     const guest = 'AC-2222-22222222';    // darf NICHT lesen
     const spaceId = 'space-smoke-182k';
@@ -262,6 +269,86 @@ async function run() {
     await check('relay: entfernter Kanal jetzt offen → 200', async () => {
       const res = await senderKeyShare(guest, spaceId, restrictedCh);
       assertEq(res.status, 200, 'status');
+    });
+
+    // ── Body-Größe (816): Kanäle × Mitglieder muss durch das Rohr passen ──────
+    // Die alte pauschale 8-KiB-Grenze von readBody hat jeden Rechte-Push eines
+    // realistischen Hauses als mehrdeutigen 400 abgewiesen (im Server-Log nur
+    // ein größenloses „too large", vom Feld-/JSON-Fehler nicht unterscheidbar,
+    // client-seitig komplett geschluckt) — der Server bekam nie eine Allowlist,
+    // das Gate stand dauerhaft fail-open, und kein Test maß je die Größe.
+    // Diese Checks halten das Rohr offen (Alltagsgröße → 200 und die Liste
+    // WIRKT) und die Ablehnung laut (413 + Größen-Log statt mehrdeutigem 400).
+
+    // 200 Mitglieder × 6 beschränkte Kanäle + Call-Liste ≈ 50 KB — riss die
+    // alte 8-KiB-Grenze um das Sechsfache, liegt klar unter dem 1-MiB-Limit.
+    // Voll-Breite-IDs (32 Zeichen wie echte `AC-…`-Geräte-IDs), damit die
+    // Größenrechnung der Realität entspricht (~35 B pro Leser-Eintrag im JSON).
+    const bigReaders = [reader, ...Array.from({ length: 199 }, (_, i) => {
+      const hex = i.toString(16).padStart(4, '0').toUpperCase();
+      return `AC-${hex}-${hex}-${hex}-${hex}-${hex}-${hex}`;
+    })];
+    const bigAcls = [
+      ...Array.from({ length: 6 }, (_, i) => ({ channel_id: `ch-big-${i}`, reader_ids: bigReaders })),
+      { channel_id: '__call__', reader_ids: bigReaders },
+    ];
+
+    await check('publish: Alltagsgröße OHNE Session-Token → 413 (anonym bleibt das 8-KiB-Limit)', async () => {
+      // DoS-Riegel: die Gründer-Signatur steckt IM Body — vor dem Lesen ist der
+      // Aufrufer anonym, und anonym darf niemand den Server MiB-weise puffern
+      // lassen. Das große Limit öffnet nur der beim WS-Auth bewiesene Token.
+      const res = await publishAcl(spaceId, founder, bigAcls, 40);
+      assertEq(res.status, 413, 'status');
+      const data = await res.json().catch(() => ({}));
+      assertEq(data.error, 'body_too_large', 'error');
+      assertEq(data.max_bytes, 8192, 'anonym gilt das 8-KiB-Limit');
+    });
+
+    await check('publish: Alltagsgröße (200 Mitglieder × 6 Kanäle, ~50 KB) MIT Token → 200', async () => {
+      if (!founderToken) throw new Error('kein session_token aus auth_ok — Testaufbau kaputt');
+      const bodyBytes = Buffer.byteLength(JSON.stringify({ acls: bigAcls }));
+      if (bodyBytes <= 8192) throw new Error(`Testaufbau zu klein (${bodyBytes} B) — muss die alte 8-KiB-Grenze reißen`);
+      const res = await publishAcl(spaceId, founder, bigAcls, 40, { token: founderToken });
+      assertEq(res.status, 200, 'status');
+      assertEq((await res.json()).channels, 7, 'channels');
+    });
+
+    await check('relay: Groß-Allowlist wirkt — gelisteter Leser → 200', async () => {
+      const res = await senderKeyShare(reader, spaceId, 'ch-big-0');
+      assertEq(res.status, 200, 'status');
+    });
+
+    await check('relay: Groß-Allowlist wirkt — Gast → 403', async () => {
+      const res = await senderKeyShare(guest, spaceId, 'ch-big-0');
+      assertEq(res.status, 403, 'status');
+      assertEq((await res.json().catch(() => ({}))).error, 'channel_access_denied', 'error');
+    });
+
+    // BEWUSST 413 statt 400 prüfen: 400 liefert der Endpoint schon für kaputte
+    // Bodies — mit 400 wäre nicht unterscheidbar, ob die Größengrenze griff
+    // oder der Feld-/JSON-Check (genau der stumme Alt-Zustand). ~1,17 MB liegt
+    // über dem 1-MiB-Limit (CHANNEL_ACL_MAX_BODY_BYTES, server.js), das der
+    // Token hier freischaltet — auch ausgewiesene Aufrufer haben eine Kappe.
+    await check('publish: Body über 1 MiB MIT Token → 413 body_too_large + Server-Log', async () => {
+      const overReaders = Array.from({ length: 30000 }, (_, i) => `AC-${String(i).padStart(32, '0')}`);
+      const res = await publishAcl(spaceId, founder, [{ channel_id: 'ch-monster', reader_ids: overReaders }], 50, { token: founderToken });
+      assertEq(res.status, 413, 'body über 1 MiB → 413 (nicht der mehrdeutige 400)');
+      const data = await res.json();
+      assertEq(data.error, 'body_too_large', 'error');
+      assertEq(data.max_bytes, 1_048_576, '413 nennt das freigeschaltete Limit (max_bytes)');
+      // Kern von 816: die Ablehnung steht MIT Größen im Server-Log (vorher nur
+      // ein größenloses „too large"). Match auf das 1-MiB-Limit, damit nicht
+      // die Log-Zeile des Anonym-Checks oben (Limit 8192 B) den Check erfüllt.
+      await new Promise((r) => setTimeout(r, 100));
+      assertEq(
+        childOutput.some(([, text]) => text.includes('[Channel-ACL-182k] Rechte-Push abgewiesen') && text.includes('Limit 1048576 B')),
+        true, 'Server loggt die Ablehnung mit Grund und Größe',
+      );
+    });
+
+    await check('relay: abgewiesener Monster-Push hat NICHTS überschrieben (Groß-Allowlist gilt weiter)', async () => {
+      const res = await senderKeyShare(guest, spaceId, 'ch-big-0');
+      assertEq(res.status, 403, 'status');
     });
   } finally {
     for (const s of sockets) { try { s.close(); } catch {} }

@@ -159,6 +159,15 @@ SMOKE_TESTS=(
   # Test prueft Alltagsgroessen durch (200/470 KB), 413 statt stummem 400
   # drueber, Server-Log der Ablehnung und den Abbruch statt Endlos-Puffern.
   signaling-server/space-sync-e2e.smoke.mjs
+  # HAUS — Kanal-Rechte-Push /space-channel-acl (816, gleiche Rohr-Klasse wie
+  # 815): die Allowlist waechst mit Kanaele × Mitglieder und riss die alte
+  # pauschale 8-KiB-Grenze als mehrdeutiger 400 (im Log nur ein groessenloses
+  # "too large", client-seitig geschluckt) — der Server bekam nie eine
+  # Rechte-Liste, das Kanal-/Call-Gate stand dauerhaft fail-open und niemand
+  # merkte es. Der Test prueft Alltagsgroesse durch (~50 KB: anonym → 413,
+  # mit Session-Token → 200 und die Liste WIRKT), 413 + Groessen-Log ueber
+  # dem 1-MiB-Limit, dazu Publish-Auth, Hash-/Stale-Schutz und das Relay-Gate.
+  signaling-server/space-channel-acl.smoke.mjs
   tests/room-task-rewards.smoke.mjs
   tests/transfer-throttle.smoke.mjs
   tests/task-sender-binding.smoke.mjs

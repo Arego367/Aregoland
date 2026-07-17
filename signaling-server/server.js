@@ -4409,7 +4409,8 @@ function wakeupTargetDevices(targetDeviceId) {
 }
 
 // Text-JSON-Bodies. Standard-Limit 8 KiB; Endpoints mit legitim großen Bodies
-// (Voll-Sync, siehe SPACE_SYNC_MAX_BODY_BYTES) geben ihr eigenes maxBytes mit.
+// (Voll-Sync SPACE_SYNC_MAX_BODY_BYTES, Kanal-Rechte-Push
+// CHANNEL_ACL_MAX_BODY_BYTES) geben ihr eigenes maxBytes mit.
 // Gezählt wird in BYTES (wie nginx' client_max_body_size davor), nicht in
 // String-Zeichen — und gesammelt als Buffer mit EINER End-Dekodierung, damit
 // ein Multi-Byte-UTF-8-Zeichen an einer Chunk-Grenze nicht zerrissen wird.
@@ -4446,8 +4447,9 @@ function readBody(req, maxBytes = 8192) {
   });
 }
 
-// Body-Limit der Voll-Sync-Leitung POST /space-sync — der EINZIGE readBody-
-// Endpoint mit legitim großen Bodies; alle anderen bleiben bei 8 KiB.
+// Body-Limit der Voll-Sync-Leitung POST /space-sync. Neben dem Kanal-Rechte-
+// Push (CHANNEL_ACL_MAX_BODY_BYTES, unten) der einzige readBody-Endpoint mit
+// legitim großen Bodies; alle anderen bleiben bei 8 KiB.
 // Gemessene Alltagswerte (Aufgabe 814): Haus-Voll-Sync mit Icon/Emojis
 // ~124 KB Klartext → ~200 KB nach E2E-Envelope; ein 256-KiB-Chunk des
 // Haus-Wolke-Relays (space-cloud-relay.ts, base64 + Envelope) → ~470 KB.
@@ -4465,6 +4467,31 @@ function readBody(req, maxBytes = 8192) {
 // bevor überhaupt gepuffert wird. Wer diese Grenze ändert, hält den nginx-Wall
 // darüber.
 const SPACE_SYNC_MAX_BODY_BYTES = 1_048_576;
+
+// Body-Limit des Kanal-Rechte-Pushs POST /space-channel-acl. Der Gründer
+// publiziert dort die KOMPLETTE Lese-Allowlist des Hauses in einem Stück:
+// je beschränktem Kanal alle Leser-IDs, plus Call-Beitritts- und Call-
+// Moderatoren-Liste (alle Mitglieder). Ein Leser-Eintrag ist eine Geräte-ID
+// (`AC-…`, ~35 B im JSON) — Kanäle × Mitglieder wächst also schnell: ein Haus
+// mit 60 Mitgliedern und 8 beschränkten Kanälen liegt bei ~11 KB und riss das
+// pauschale 8-KiB-Limit; der Server selbst akzeptiert bis 5000 Leser PRO
+// Kanal (weit über 8 KiB). 1 MiB trägt ~30 000 Leser-Einträge (z.B. 5000
+// Mitglieder × 5 Listen) — dieselbe Größenklasse wie der Voll-Sync, und die
+// nginx-Location hält denselben 2m-Wall darüber (Wall > Node-Limit, Begründung
+// bei SPACE_SYNC_MAX_BODY_BYTES).
+//
+// Gilt NUR für Aufrufer mit gültigem `x-session-token` (per signiertem WS-Auth
+// ausgestellt, wie /space-sync): die Gründer-Signatur, die den Push autorisiert,
+// steckt IM Body — vor dem Lesen ist der Aufrufer also anonym, und ohne Token
+// bleibt darum das 8-KiB-Standardlimit. Ehrliche Einordnung: das ist eine
+// HÜRDE plus Zurechenbarkeit (der Token hängt an einer live bewiesenen
+// Identität), kein harter DoS-Wall — eine selbst-zertifizierende Wegwerf-
+// Identität bekommt per WS-Handshake auch einen Token (Gleichstand mit dem
+// /space-sync-Pfad, dieselbe Haltung). Der Token ist bewusst optional
+// (Alt-Clients senden keinen und behalten für kleine Listen exakt das alte
+// Verhalten); die Autorisierung des Pushs selbst bleibt allein die Gründer-
+// Signatur im Body.
+const CHANNEL_ACL_MAX_BODY_BYTES = 1_048_576;
 
 // 1224d: Binäre Upload-Bodies (Datei-Brei) brauchen einen größeren Buffer als
 // readBody (8 KB Text-JSON). Cap auf 1 GiB — die Wolke ist kein Backup-Pfad.
@@ -9890,7 +9917,13 @@ const server = createServer(async (req, res) => {
   // (Signatur, ±5 min) darf publizieren; nur neuere Versionen werden akzeptiert.
   if (req.method === 'POST' && req.url === '/space-channel-acl') {
     try {
-      const body = await readBody(req);
+      // Zwei-Stufen-Body-Limit: die Allowlist wächst mit Kanäle × Mitglieder,
+      // darum 1 MiB — aber nur für Aufrufer, die sich schon per signiertem
+      // WS-Auth ausgewiesen haben (Header liegt vor dem Body vor); anonym
+      // bleiben die 8 KiB. Begründung bei CHANNEL_ACL_MAX_BODY_BYTES.
+      const callerSession = resolveSessionToken(req.headers['x-session-token']);
+      const aclMaxBytes = (callerSession && callerSession.authOwner) ? CHANNEL_ACL_MAX_BODY_BYTES : 8192;
+      const body = await readBody(req, aclMaxBytes);
       const { space_id, gruender_id, version, timestamp, acls, signature, gruender_public_key_jwk } = JSON.parse(body || '{}');
       if (!space_id || !gruender_id || !Array.isArray(acls)) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -9953,8 +9986,19 @@ const server = createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, channels: stored, version }));
     } catch (err) {
-      console.error('[Channel-ACL-182k] publish error:', err.message);
-      res.writeHead(400); res.end();
+      // Zu großer Body → 413 MIT Größen-Log statt stummem 400 (Muster von
+      // /space-sync, 815): der Kanal-Rechte-Push ist die zweite Schutzschicht
+      // der Kanal-Trennung — scheitert er, muss das im Log stehen und der
+      // Sender eine eindeutig unterscheidbare Antwort bekommen (Befund 816).
+      // Die Antwort geht VOR dem readBody-destroy raus (setImmediate dort).
+      if (err && err.code === 'body_too_large') {
+        console.warn(`[Channel-ACL-182k] Rechte-Push abgewiesen: Body ${err.receivedBytes} B > Limit ${err.maxBytes} B — Sender bekommt 413`);
+        res.writeHead(413, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'body_too_large', max_bytes: err.maxBytes }));
+      } else {
+        console.error('[Channel-ACL-182k] publish error:', err.message);
+        res.writeHead(400); res.end();
+      }
     }
     return;
   }

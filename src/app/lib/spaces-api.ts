@@ -1000,7 +1000,9 @@ async function canonicalAclsHashHex(acls: ChannelAclEntry[]): Promise<string> {
 }
 
 /** Lese-Allowlist je beschränktem Kanal veröffentlichen (nur Gründer). `version`
- *  ist ein monoton steigender Zeitstempel — der Server verwirft ältere. */
+ *  ist ein monoton steigender Zeitstempel — der Server verwirft ältere.
+ *  `false` heißt: die Liste ist NICHT beim Server — der Aufrufer darf den
+ *  Stand nicht als publiziert verbuchen (Wiederholung nötig, SpacesScreen). */
 export async function publishSpaceChannelAcl(
   spaceId: string,
   gruenderId: string,
@@ -1013,21 +1015,44 @@ export async function publishSpaceChannelAcl(
     const aclsHash = await canonicalAclsHashHex(acls);
     const canonical = `space-channel-acl|${spaceId}|${gruenderId}|${version}|${aclsHash}|${timestamp}`;
     const signature = await signData(auth.signingKey, canonical);
+    const body = JSON.stringify({
+      space_id: spaceId,
+      gruender_id: gruenderId,
+      version,
+      timestamp,
+      acls,
+      signature,
+      gruender_public_key_jwk: auth.publicKeyJwk,
+    });
+    // x-session-token mitschicken (beim signierten WS-Auth ausgestellt, wie
+    // sendSpaceSync): der Server öffnet das große Body-Limit (1 MiB) nur für
+    // ausgewiesene Aufrufer — anonym bleiben 8 KiB, und die Allowlist eines
+    // realistischen Hauses (Kanäle × Mitglieder) passt da nicht durch. Fehlt
+    // der Token gerade (WS-Auth noch nicht durch), scheitert ein großer Push
+    // mit 413 und die 60-s-Wiederholung (SpacesScreen) holt ihn nach.
+    const headers: Record<string, string> = { ...JSON_HEADERS };
+    const token = getSessionToken();
+    if (token) headers['x-session-token'] = token;
     const res = await fetch(`${BASE}/space-channel-acl`, {
       method: 'POST',
-      headers: JSON_HEADERS,
-      body: JSON.stringify({
-        space_id: spaceId,
-        gruender_id: gruenderId,
-        version,
-        timestamp,
-        acls,
-        signature,
-        gruender_public_key_jwk: auth.publicKeyJwk,
-      }),
+      headers,
+      body,
     });
+    if (!res.ok) {
+      // Aktive Server-Ablehnung laut machen (Muster von sendSpaceSync, 815):
+      // der Rechte-Push ist die zweite Schutzschicht der Kanal-Trennung —
+      // genau sein client-seitig stilles Scheitern hat 816 aufgedeckt (Body
+      // > 8 KiB → mehrdeutiger 400, den niemand auswertete; keine Allowlist
+      // beim Server, Gate fail-open). Im Produktions-Build strippt esbuild
+      // console.*; dort trägt die Netz-Sonde (diagnostics.ts), die jeden
+      // fetch samt Status mitschreibt.
+      const shortSpace = spaceId.length > 12 ? `${spaceId.slice(0, 12)}…` : spaceId;
+      console.warn(`[channel-acl/182k] Server hat den Rechte-Push abgewiesen: HTTP ${res.status} (Body ${body.length} B, Raum ${shortSpace})`);
+    }
     return res.ok;
   } catch {
+    // Netz-/Offline-Fehler: Normalfall unterwegs, kein console-Lärm — der
+    // Aufrufer wiederholt (publishedAclRef bleibt ungesetzt).
     return false;
   }
 }

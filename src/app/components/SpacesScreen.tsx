@@ -97,7 +97,7 @@ import {
 } from "@/app/lib/space-chats";
 import { hasMedia } from "@/app/lib/chat-media";
 import { useMediaUrl } from "@/app/hooks/use-chat-media";
-import { getSigningKey } from "@/app/auth/identity";
+import { getSigningKey, requiresTouchToSign } from "@/app/auth/identity";
 import { redistributeFolderKeysToMember } from "@/app/lib/space-cloud-folder-key-sync";
 import { signData } from "@/app/auth/crypto";
 import SpaceCloudTab from "./SpaceCloudTab";
@@ -3604,7 +3604,28 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // wenn sich die berechnete Allowlist tatsächlich geändert hat (Rollen-Wechsel,
   // Kanal-Rechte-Edit, Mitglied rein/raus); die Version ist ein monoton
   // steigender Zeitstempel, ältere verwirft der Server.
+  //
+  // Ein GESCHEITERTER Push darf nicht als publiziert verbucht bleiben: vorher
+  // stand der Stand nach dem ERSTEN Versuch fest im Ref und wurde bis zur
+  // nächsten inhaltlichen Änderung nie wiederholt — ein abgewiesener Push
+  // (z.B. Body über der Server-Grenze) ließ das Server-Gate still fail-open
+  // stehen, ohne dass es je wieder ein Gerät versucht hätte (Befund 816).
+  // Jetzt: ein Fehlschlag wird in `failedAclRef` gemerkt und frühestens nach
+  // 60 s wiederholt. Der Ref-Eintrag bleibt dabei absichtlich STEHEN — er
+  // dedupelt die Effekt-Läufe des spaces-Churns (der Effekt feuert pro
+  // Nachricht/Interaktion); erst der Timer-Tick gibt gescheiterte Einträge
+  // wieder frei. Inhaltliche Änderungen publizieren weiter sofort (anderes
+  // sig). Touch-Konten (Passkey/Keystore) bekommen KEINE Auto-Wiederholung:
+  // jede Signatur kostet dort einen echten Finger-/Gesichts-Touch — Prinzip
+  // aus der Kontakt-Outbox (requiresTouchToSign); dort versucht es erst die
+  // nächste inhaltliche Änderung bzw. der nächste App-Start neu.
   const publishedAclRef = useRef<Map<string, string>>(new Map());
+  const failedAclRef = useRef<Map<string, string>>(new Map());
+  const [aclRetryTick, setAclRetryTick] = useState(0);
+  const aclRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (aclRetryTimerRef.current != null) clearTimeout(aclRetryTimerRef.current);
+  }, []);
   useEffect(() => {
     if (!identity?.isMainDevice) return;
     const auth = { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk };
@@ -3624,11 +3645,37 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       ];
       const sig = JSON.stringify(acls);
       if (publishedAclRef.current.get(space.id) === sig) continue;
+      // Sofort eintragen (In-Flight-Dedupe: der Effekt läuft bei jeder
+      // spaces-Änderung — ohne Eintrag ginge derselbe Stand mehrfach raus) …
       publishedAclRef.current.set(space.id, sig);
-      publishSpaceChannelAcl(space.id, identity.deviceId, acls, Date.now(), auth)
-        .catch(err => console.warn('[channel-acl/182k] publish fehlgeschlagen', space.id, err));
+      // publishSpaceChannelAcl wirft nie (false = abgelehnt ODER Netz-Fehler;
+      // das Warn-Log bei aktiver Server-Ablehnung macht die Funktion selbst).
+      publishSpaceChannelAcl(space.id, identity.deviceId, acls, Date.now(), auth).then(ok => {
+        if (ok) { failedAclRef.current.delete(space.id); return; }
+        // Fehlschlag: Eintrag im Ref BEHALTEN (dedupelt den spaces-Churn),
+        // nur als gescheitert vormerken — außer inzwischen ist ein neuerer
+        // Stand in Arbeit, dann entscheidet dessen eigener Ausgang.
+        if (publishedAclRef.current.get(space.id) !== sig) return;
+        // Touch-Konten: keine heimliche Auto-Wiederholung (jeder Versuch =
+        // ein Biometrie-Prompt); Eintrag bleibt stehen, der nächste Versuch
+        // kommt mit der nächsten inhaltlichen Änderung oder dem App-Start.
+        if (requiresTouchToSign(identity)) return;
+        failedAclRef.current.set(space.id, sig);
+        if (aclRetryTimerRef.current == null) {
+          aclRetryTimerRef.current = setTimeout(() => {
+            aclRetryTimerRef.current = null;
+            // Gescheiterte Einträge freigeben (nur wenn nicht längst ein
+            // neuerer Stand drinsteht) — der Tick-Lauf versucht sie neu.
+            for (const [id, failedSig] of failedAclRef.current) {
+              if (publishedAclRef.current.get(id) === failedSig) publishedAclRef.current.delete(id);
+            }
+            failedAclRef.current.clear();
+            setAclRetryTick(t => t + 1);
+          }, 60_000);
+        }
+      });
     }
-  }, [identity, spaces]);
+  }, [identity, spaces, aclRetryTick]);
 
   // 1216: Automatischer Switch auf MLS, sobald der Raum die konfigurierte
   // Schwelle erreicht (Foundation 1215 hat die Decision; Voll-Impl 1216

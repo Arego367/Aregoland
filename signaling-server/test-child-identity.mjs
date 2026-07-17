@@ -51,7 +51,10 @@ export const makeIdentityWide = () => makeChildIdentity({ idBytes: 12 });
 // `port` ist der Test-Port; `identity` hat die Form aus makeIdentity ({id,jwk,priv}).
 // `fsk` ist die gemeldete FSK-Stufe (Default 18 = Erwachsener; für Kind-Tests
 // `{ fsk: 0 }` übergeben, sonst hebt der MAX-Server die Kontostufe an).
-export async function online(port, identity, { watchIds = [], hideOnlineStatus = false, fsk = 18 } = {}) {
+// `onAuthOk` (optional): bekommt die geparste auth_ok-Nachricht — z.B. um den
+// `session_token` abzugreifen, den Endpoints mit Token-gebundenem Verhalten
+// (Body-Limit von /space-channel-acl, /space-sync-Auth) als Header verlangen.
+export async function online(port, identity, { watchIds = [], hideOnlineStatus = false, fsk = 18, onAuthOk = null } = {}) {
   const ws = new WebSocket(`ws://127.0.0.1:${port}/ws-signal`);
   await new Promise((res, rej) => { ws.once('open', res); ws.once('error', rej); });
   const ts = Date.now().toString();
@@ -67,7 +70,13 @@ export async function online(port, identity, { watchIds = [], hideOnlineStatus =
   await new Promise((res) => {
     const t = setTimeout(res, 1500);
     ws.on('message', (m) => {
-      try { if (JSON.parse(m.toString()).type === 'auth_ok') { clearTimeout(t); res(); } } catch {}
+      try {
+        const msg = JSON.parse(m.toString());
+        if (msg.type === 'auth_ok') {
+          if (typeof onAuthOk === 'function') { try { onAuthOk(msg); } catch {} }
+          clearTimeout(t); res();
+        }
+      } catch {}
     });
   });
   return ws;
