@@ -42,7 +42,9 @@
     "test:birthday": "TZ=Europe/Berlin tsx tests/birthday.smoke.mjs",
     "test:group-budget": "tsx tests/group-budget.smoke.mjs",
     "test:contact-link": "tsx tests/contact-link.smoke.mjs",
-    "test:ota-swap": "tsx tests/ota-swap-decision.smoke.mjs"
+    "test:ota-swap": "tsx tests/ota-swap-decision.smoke.mjs",
+    "test:gdpr-zip": "tsx tests/gdpr-zip.smoke.mjs",
+    "test:gdpr-export": "tsx tests/gdpr-export.smoke.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

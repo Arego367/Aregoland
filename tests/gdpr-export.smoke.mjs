@@ -1,0 +1,191 @@
+// Aufgabe 832b — DSGVO-Export MIT Chat-Medien (End-to-End).
+//
+// Prüft den echten Weg: `analyzeGdprMedia` läuft die Medien-Verweise in den
+// Chats ab und zählt Anzahl/Größe je Art; `buildGdprArchive` baut daraus das
+// ZIP (daten.json + Ordner medien/ + fehlende-medien.txt). Der Test seedet
+// Nachrichten (localStorage) und Medien-Bytes (IndexedDB-Ersatz), ruft die
+// echten Funktionen und liest das Archiv mit einem unabhängigen Parser zurück.
+//
+// Kernpunkte, die NICHT kaputtgehen dürfen:
+//   * Bytes kommen unverändert wieder heraus (CRC + Byte-Vergleich).
+//   * Ein Verweis ohne Bytes landet sichtbar in fehlende-medien.txt, nicht still weg.
+//   * Abgewählte Fotos fehlen im Archiv; Sprachnachrichten/Anhänge bleiben.
+//
+// Lauf:  npx tsx tests/gdpr-export.smoke.mjs
+
+let failed = 0;
+const ok = (label, cond) => {
+  console.log((cond ? "✓ " : "✗ ") + label);
+  if (!cond) failed++;
+};
+
+// ── Browser-Ersatz (wie tests/chat-media-orphans.smoke.mjs) ─────────────────
+function makeLocalStorage() {
+  return new Proxy({}, {
+    get(t, k) {
+      if (k === "getItem") return (key) => (key in t ? t[key] : null);
+      if (k === "setItem") return (key, v) => { t[key] = String(v); };
+      if (k === "removeItem") return (key) => { delete t[key]; };
+      if (k === "key") return (i) => Object.keys(t)[i] ?? null;
+      if (k === "length") return Object.keys(t).length;
+      return t[k];
+    },
+  });
+}
+const rows = new Map();
+function makeIndexedDB() {
+  const store = {
+    put: (v) => { rows.set(v.id, v); return {}; },
+    get: (k) => { const r = {}; queueMicrotask(() => { r.result = rows.get(k); r.onsuccess?.(); }); return r; },
+    getKey: (k) => { const r = {}; queueMicrotask(() => { r.result = rows.has(k) ? k : undefined; r.onsuccess?.(); }); return r; },
+    delete: (k) => { rows.delete(k); return {}; },
+    indexNames: { contains: () => true },
+    createIndex: () => {},
+    index: () => ({
+      openKeyCursor: (range) => {
+        const origin = range.lower[0];
+        const hits = [...rows.values()].filter((r) => r.origin === origin);
+        const req = {};
+        let i = 0;
+        const step = () => queueMicrotask(() => {
+          if (i >= hits.length) { req.result = null; req.onsuccess?.(); return; }
+          const r = hits[i++];
+          req.result = { key: [r.origin, r.kind, r.storedAt], primaryKey: r.id, continue: step };
+          req.onsuccess?.();
+        });
+        step();
+        return req;
+      },
+    }),
+  };
+  return {
+    open: () => {
+      const req = {};
+      queueMicrotask(() => {
+        req.result = {
+          objectStoreNames: { contains: () => false },
+          createObjectStore: () => store,
+          transaction: () => { const tx = { objectStore: () => store }; queueMicrotask(() => tx.oncomplete?.()); return tx; },
+          onversionchange: null,
+        };
+        req.onupgradeneeded?.();
+        req.onsuccess?.();
+      });
+      return req;
+    },
+  };
+}
+globalThis.localStorage = makeLocalStorage();
+globalThis.indexedDB = makeIndexedDB();
+globalThis.IDBKeyRange = { bound: (lower, upper) => ({ lower, upper }) };
+// Der Import-Graph von gdpr-export.ts zieht Browser-Module (Signal/Push) mit,
+// die beim Laden `window`/`navigator` anfassen — hier nur so weit stubben, dass
+// der Import durchläuft. Getestet werden analyze/build, nicht diese Module.
+const loc = { protocol: "https:", host: "localhost", hostname: "localhost", origin: "https://localhost", href: "https://localhost/" };
+globalThis.window = { location: loc, addEventListener: () => {}, removeEventListener: () => {}, navigator: globalThis.navigator };
+globalThis.location = loc;
+
+const { putChatMedia } = await import("../src/app/lib/chat-media.ts");
+const { analyzeGdprMedia, buildGdprArchive } = await import("../src/app/lib/gdpr-export.ts");
+
+// ── Testdaten ────────────────────────────────────────────────────────────────
+const bytesOf = (seed, n) => { const b = new Uint8Array(n); for (let i = 0; i < n; i++) b[i] = (i * seed + 13) & 0xff; return b; };
+const dataUrl = (mime, bytes) => `data:${mime};base64,${Buffer.from(bytes).toString("base64")}`;
+
+const P1 = bytesOf(3, 1000), P2 = bytesOf(5, 1500), V1 = bytesOf(7, 800), F1 = bytesOf(9, 400);
+
+await putChatMedia({ id: "cm-p1", kind: "photo", origin: "direct", dataUrl: dataUrl("image/jpeg", P1), storedAt: "2026-03-10T10:00:00.000Z" });
+await putChatMedia({ id: "cm-v1", kind: "voice", origin: "direct", dataUrl: dataUrl("audio/webm", V1), storedAt: "2026-03-10T10:01:00.000Z" });
+await putChatMedia({ id: "cm-p2", kind: "photo", origin: "space", dataUrl: dataUrl("image/jpeg", P2), storedAt: "2026-03-11T09:00:00.000Z" });
+await putChatMedia({ id: "cm-f1", kind: "file", origin: "space", dataUrl: dataUrl("application/pdf", F1), storedAt: "2026-03-11T09:05:00.000Z" });
+// cm-missing wird von einer Nachricht referenziert, aber NICHT abgelegt.
+
+localStorage.setItem("aregoland_msg_room-1", JSON.stringify([
+  { id: "m1", type: "image", mediaId: "cm-p1", timestamp: "2026-03-10T10:00:00.000Z" },
+  { id: "m2", type: "audio", mediaId: "cm-v1", timestamp: "2026-03-10T10:01:00.000Z" },
+  { id: "m3", type: "image", mediaId: "cm-missing", timestamp: "2026-03-10T10:02:00.000Z" },
+  { id: "m4", type: "text", text: "kein Medium" },
+]));
+localStorage.setItem("aregoland_space_chats", JSON.stringify({
+  "chan-1": [
+    { id: "s1", type: "image", mediaId: "cm-p2", timestamp: "2026-03-11T09:00:00.000Z" },
+    { id: "s2", type: "file", mediaId: "cm-f1", fileName: "brief.pdf", timestamp: "2026-03-11T09:05:00.000Z" },
+  ],
+}));
+
+// ── Analyse ──────────────────────────────────────────────────────────────────
+const a = await analyzeGdprMedia();
+ok("Fotos: 2 gezählt", a.photo.count === 2);
+ok("Fotos-Bytes = 2500", a.photo.bytes === P1.length + P2.length);
+ok("Sprachnachrichten: 1", a.voice.count === 1 && a.voice.bytes === V1.length);
+ok("Anhänge: 1", a.file.count === 1 && a.file.bytes === F1.length);
+ok("fehlend: 1 (cm-missing)", a.missing === 1);
+ok("Medien lesbar", a.mediaUnavailable === false);
+
+// ── Unabhängiger ZIP-Parser (store-only, 32-Bit reicht für den Test) ─────────
+const CRC_TABLE = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = (b) => { let c = 0xffffffff; for (let i = 0; i < b.length; i++) c = (c >>> 8) ^ CRC_TABLE[(c ^ b[i]) & 0xff]; return (c ^ 0xffffffff) >>> 0; };
+function parseZip(buf) {
+  const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  let eocd = -1;
+  for (let i = buf.length - 22; i >= 0; i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  const count = dv.getUint16(eocd + 10, true);
+  let p = dv.getUint32(eocd + 16, true);
+  const out = {};
+  for (let n = 0; n < count; n++) {
+    const crc = dv.getUint32(p + 16, true);
+    const size = dv.getUint32(p + 20, true);
+    const nameLen = dv.getUint16(p + 28, true);
+    const extraLen = dv.getUint16(p + 32, true);
+    const commentLen = dv.getUint16(p + 34, true);
+    const localOff = dv.getUint32(p + 42, true);
+    const name = new TextDecoder().decode(buf.subarray(p + 46, p + 46 + nameLen));
+    const lNameLen = dv.getUint16(localOff + 26, true);
+    const lExtraLen = dv.getUint16(localOff + 28, true);
+    const start = localOff + 30 + lNameLen + lExtraLen;
+    out[name] = { crc, data: buf.subarray(start, start + size) };
+    p += 46 + nameLen + extraLen + commentLen;
+  }
+  return out;
+}
+const eq = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)) === 0;
+
+// ── Vollständiges Archiv (Fotos + Sprache an) ────────────────────────────────
+const exportData = { exportDate: "2026-07-17T00:00:00.000Z", appVersion: "test", categories: [] };
+const full = parseZip(Buffer.from(await (await buildGdprArchive(exportData, a, { photos: true, voice: true })).arrayBuffer()));
+
+ok("daten.json enthalten", !!full["daten.json"]);
+ok("medien/cm-p1.jpg enthalten + Bytes/CRC ok", !!full["medien/cm-p1.jpg"] && eq(full["medien/cm-p1.jpg"].data, P1) && full["medien/cm-p1.jpg"].crc === crc32(P1));
+ok("medien/cm-p2.jpg (Haus) enthalten", !!full["medien/cm-p2.jpg"] && eq(full["medien/cm-p2.jpg"].data, P2));
+ok("medien/cm-v1.weba enthalten", !!full["medien/cm-v1.weba"] && eq(full["medien/cm-v1.weba"].data, V1));
+ok("medien/cm-f1.pdf (Anhang) enthalten", !!full["medien/cm-f1.pdf"] && eq(full["medien/cm-f1.pdf"].data, F1));
+const missTxt = full["fehlende-medien.txt"] ? new TextDecoder().decode(full["fehlende-medien.txt"].data) : "";
+ok("fehlende-medien.txt enthalten", !!full["fehlende-medien.txt"]);
+ok("fehlende-medien.txt nennt cm-missing", missTxt.includes("cm-missing"));
+ok("fehlende-medien.txt in Alltagsdeutsch", missTxt.includes("nicht mehr abrufbar"));
+
+// ── Auswahl: Fotos AUS, Sprache AN ───────────────────────────────────────────
+const noPhotos = parseZip(Buffer.from(await (await buildGdprArchive(exportData, a, { photos: false, voice: true })).arrayBuffer()));
+ok("Fotos abgewählt → cm-p1 NICHT im Archiv", !noPhotos["medien/cm-p1.jpg"]);
+ok("Fotos abgewählt → cm-p2 NICHT im Archiv", !noPhotos["medien/cm-p2.jpg"]);
+ok("Sprache bleibt → cm-v1 im Archiv", !!noPhotos["medien/cm-v1.weba"]);
+ok("Anhang bleibt immer → cm-f1 im Archiv", !!noPhotos["medien/cm-f1.pdf"]);
+ok("Fehl-Liste auch hier vorhanden", !!noPhotos["fehlende-medien.txt"]);
+
+// ── Robustheit: ein Medium mit kaputtem Base64 reißt den Export NICHT ab ──────
+// (Regressions-Test zum Prüf-Befund: atob wirft bei nicht-base64-DataURL.)
+await putChatMedia({ id: "cm-bad", kind: "file", origin: "direct", dataUrl: "data:text/html,<b>hi</b>", storedAt: "2026-03-12T08:00:00.000Z" });
+const room = JSON.parse(localStorage.getItem("aregoland_msg_room-1"));
+room.push({ id: "m5", type: "file", mediaId: "cm-bad", fileName: "seite.html", timestamp: "2026-03-12T08:00:00.000Z" });
+localStorage.setItem("aregoland_msg_room-1", JSON.stringify(room));
+
+const a2 = await analyzeGdprMedia();
+const robust = parseZip(Buffer.from(await (await buildGdprArchive(exportData, a2, { photos: true, voice: true })).arrayBuffer()));
+ok("kaputtes Base64: Export bricht NICHT ab (daten.json da)", !!robust["daten.json"]);
+ok("kaputtes Base64: gute Medien bleiben im Archiv", !!robust["medien/cm-p1.jpg"] && !!robust["medien/cm-v1.weba"]);
+ok("kaputtes Base64: cm-bad NICHT im Archiv", !robust["medien/cm-bad.html"]);
+const robustMiss = robust["fehlende-medien.txt"] ? new TextDecoder().decode(robust["fehlende-medien.txt"].data) : "";
+ok("kaputtes Base64: cm-bad sichtbar in fehlende-medien.txt", robustMiss.includes("cm-bad"));
+
+console.log(failed === 0 ? "\nAlle Tests bestanden." : `\n${failed} Test(s) fehlgeschlagen.`);
+process.exit(failed === 0 ? 0 : 1);

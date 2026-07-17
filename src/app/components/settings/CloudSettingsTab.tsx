@@ -20,7 +20,7 @@ import CloudDeviceBackupTab from "./CloudDeviceBackupTab";
 import DataDeletionSection from "./DataDeletionSection";
 import OffloadCleanupCard from "./OffloadCleanupCard";
 import { CloudOffloadEntryCard, CloudBackupScopeView, CloudRestoreView } from "./CloudOffloadViews";
-import { downloadGdprExportFull } from "@/app/lib/gdpr-export";
+import GdprExportDialog from "./GdprExportDialog";
 import { loadIdentity, getSigningKey, type UserIdentity } from "@/app/auth/identity";
 import {
   getCloudSettings, setCloudSettings, getCloudStats, listFolders,
@@ -60,6 +60,7 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
 
   // Struktur A (510p): Akkordeon — nur eine Karte gleichzeitig offen (wie Menschen).
   const [openSection, setOpenSection] = useState<OpenSection | null>(null);
+  const [gdprOpen, setGdprOpen] = useState(false);
   const toggleSection = (key: OpenSection) =>
     setOpenSection((cur) => (cur === key ? null : key));
 
@@ -246,7 +247,7 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
                   title={t('settings.gdprExportBtn')}
                   actionLabel={t('settings.gdprExportAction')}
                   actionAriaLabel={t('settings.gdprExportBtn')}
-                  onAction={() => { void downloadGdprExportFull(loadIdentity()); }}
+                  onAction={() => setGdprOpen(true)}
                 />
               </SettingsCard>
             </div>
@@ -261,6 +262,8 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
             onToggle={() => toggleSection("deleteData")}
             onResetAccount={onResetAccount}
           />
+
+          <GdprExportDialog open={gdprOpen} onClose={() => setGdprOpen(false)} identity={identity} />
         </div>
       </div>
     </div>

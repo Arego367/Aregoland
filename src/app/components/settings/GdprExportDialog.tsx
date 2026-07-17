@@ -1,0 +1,178 @@
+/**
+ * GdprExportDialog — Vorab-Auswahl vor dem DSGVO-Datenexport (Aufgabe 832).
+ *
+ * Statt einer Obergrenze zeigt die App VOR dem Export, was rausgeht: Anzahl und
+ * Größe, getrennt nach „Fotos & Videos" und „Sprachnachrichten", jeweils an/aus
+ * wählbar — dieselben Begriffe wie beim Sicherungs-Motor (`cloudScopePhotos`/
+ * `cloudScopeVoice`), damit der Nutzer nicht zwei Systeme lernen muss. Er
+ * entscheidet über die Größe, nicht wir. Anhänge (PDF/ZIP) sind wie beim
+ * Sicherungs-Motor immer dabei. Beim Bestätigen baut `downloadGdprArchive` das
+ * ZIP (daten.json + Ordner medien/) und stößt den Download an.
+ */
+import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Loader2, AlertTriangle } from "lucide-react";
+import { CenteredDialog, DialogTitle } from "../ui/AppDialog";
+import Button from "../Button";
+import SettingRow from "../SettingRow";
+import NoticeBox from "../NoticeBox";
+import type { UserIdentity } from "@/app/auth/identity";
+import { analyzeGdprMedia, downloadGdprArchive, type GdprMediaAnalysis } from "@/app/lib/gdpr-export";
+
+interface Props {
+  open: boolean;
+  onClose: () => void;
+  identity: UserIdentity | null;
+}
+
+type Phase = "analyzing" | "ready" | "building" | "error";
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}
+
+export default function GdprExportDialog({ open, onClose, identity }: Props) {
+  const { t } = useTranslation();
+  const [phase, setPhase] = useState<Phase>("analyzing");
+  const [analysis, setAnalysis] = useState<GdprMediaAnalysis | null>(null);
+  const [photos, setPhotos] = useState(true);
+  const [voice, setVoice] = useState(true);
+
+  // Bei jedem Öffnen neu berechnen (der Bestand kann sich geändert haben).
+  useEffect(() => {
+    if (!open) return;
+    let alive = true;
+    setPhase("analyzing");
+    setAnalysis(null);
+    setPhotos(true);
+    setVoice(true);
+    analyzeGdprMedia()
+      .then((a) => { if (alive) { setAnalysis(a); setPhase("ready"); } })
+      .catch(() => { if (alive) setPhase("error"); });
+    return () => { alive = false; };
+  }, [open]);
+
+  const building = phase === "building";
+
+  const onExport = async () => {
+    if (!analysis) return;
+    setPhase("building");
+    try {
+      await downloadGdprArchive(identity, { photos, voice }, analysis);
+      onClose();
+    } catch {
+      setPhase("error");
+    }
+  };
+
+  const noMedia =
+    analysis != null &&
+    !analysis.mediaUnavailable &&
+    analysis.photo.count === 0 &&
+    analysis.voice.count === 0 &&
+    analysis.file.count === 0;
+
+  return (
+    <CenteredDialog open={open} onClose={onClose} dismissable={!building} size="md">
+      <DialogTitle className="text-lg font-bold text-fg mb-1">
+        {t("settings.gdprExportDialogTitle")}
+      </DialogTitle>
+      <p className="text-sm text-fg-muted mb-4 leading-relaxed">
+        {t("settings.gdprExportDialogDesc")}
+      </p>
+
+      {phase === "analyzing" && (
+        <div className="flex items-center justify-center gap-2 py-6 text-sm text-fg-muted">
+          <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+          {t("settings.gdprExportAnalyzing")}
+        </div>
+      )}
+
+      {phase === "error" && (
+        <NoticeBox tone="danger" icon={<AlertTriangle size={14} aria-hidden="true" />}>
+          {t("settings.gdprExportError")}
+        </NoticeBox>
+      )}
+
+      {analysis != null && (phase === "ready" || phase === "building") && (
+        <div className="space-y-3">
+          {analysis.mediaUnavailable ? (
+            <NoticeBox tone="warning" icon={<AlertTriangle size={14} aria-hidden="true" />}>
+              {t("settings.gdprExportMediaUnavailable")}
+            </NoticeBox>
+          ) : (
+            <>
+              {analysis.photo.count > 0 && (
+                <SettingRow
+                  title={t("settings.cloudScopePhotos")}
+                  description={t("settings.gdprExportCountSize", {
+                    count: analysis.photo.count,
+                    size: formatBytes(analysis.photo.bytes),
+                  })}
+                  checked={photos}
+                  onChange={setPhotos}
+                  disabled={building}
+                />
+              )}
+              {analysis.voice.count > 0 && (
+                <SettingRow
+                  title={t("settings.cloudScopeVoice")}
+                  description={t("settings.gdprExportCountSize", {
+                    count: analysis.voice.count,
+                    size: formatBytes(analysis.voice.bytes),
+                  })}
+                  checked={voice}
+                  onChange={setVoice}
+                  disabled={building}
+                />
+              )}
+              {analysis.file.count > 0 && (
+                <div className="flex items-center justify-between gap-4">
+                  <div className="min-w-0">
+                    <div className="text-sm font-medium text-fg">{t("settings.gdprExportFiles")}</div>
+                    <div className="text-xs text-fg-muted mt-0.5 leading-snug">
+                      {t("settings.gdprExportCountSize", {
+                        count: analysis.file.count,
+                        size: formatBytes(analysis.file.bytes),
+                      })}
+                    </div>
+                  </div>
+                  <span className="shrink-0 text-xs text-fg-muted">
+                    {t("settings.gdprExportAlwaysIncluded")}
+                  </span>
+                </div>
+              )}
+              {noMedia && (
+                <p className="text-sm text-fg-muted">{t("settings.gdprExportNoMedia")}</p>
+              )}
+              {analysis.missing > 0 && (
+                <NoticeBox tone="info" icon={<AlertTriangle size={14} aria-hidden="true" />}>
+                  {t("settings.gdprExportMissing", { count: analysis.missing })}
+                </NoticeBox>
+              )}
+            </>
+          )}
+        </div>
+      )}
+
+      <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <Button variant="secondary" onClick={onClose} disabled={building}>
+          {t("common.cancel")}
+        </Button>
+        <Button variant="primary" onClick={onExport} disabled={phase !== "ready"}>
+          {building ? (
+            <>
+              <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+              {t("settings.gdprExportBuilding")}
+            </>
+          ) : (
+            t("settings.gdprExportAction")
+          )}
+        </Button>
+      </div>
+    </CenteredDialog>
+  );
+}

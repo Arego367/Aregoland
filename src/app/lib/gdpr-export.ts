@@ -10,6 +10,14 @@
  */
 import { getSigningKey, type UserIdentity } from "@/app/auth/identity";
 import { signData } from "@/app/auth/crypto";
+import {
+  getChatMedia,
+  chatMediaKindOf,
+  type ChatMedia,
+  type ChatMediaKind,
+  type ChatMediaOrigin,
+} from "@/app/lib/chat-media";
+import { ZipWriter } from "@/app/lib/zip-writer";
 
 interface ExportCategory {
   category: string;
@@ -231,28 +239,323 @@ export async function collectGdprExportFull(identity: UserIdentity | null): Prom
   return base;
 }
 
-function triggerDownload(exportData: GdprExportResult): void {
-  const json = JSON.stringify(exportData, null, 2);
-  const blob = new Blob([json], { type: "application/json" });
+// ── DSGVO-Archiv: Chat-Medien als echte Dateien beilegen (Aufgabe 832) ───────
+//
+// Der Export ist ein ZIP: `daten.json` (der localStorage-/Server-Teil oben) plus
+// ein Ordner `medien/<mediaId>.<endung>` mit den Bytes. Kein Base64 in der JSON —
+// das bläht sie um ein Drittel auf und niemand kann die Fotos darin ansehen; ein
+// Ordner mit echten JPGs erfüllt Art. 20 (gängiges, maschinenlesbares Format)
+// besser als eine Gigabyte-JSON, die kein Programm mehr aufkriegt.
+//
+// Die Bytes liegen in der Medien-Datenbank (`chat-media.ts`, IndexedDB), auf die
+// `daten.json` nur über die `mediaId` verweist. Diese Verweise laufen wir hier ab
+// und legen die zugehörigen Bytes bei — genau das, was dem Export bisher fehlte.
+
+/** Eine Nachricht, die auf ein Medium zeigt — mit dem Kontext für die Fehl-Liste. */
+interface ChatMediaRef {
+  mediaId: string;
+  origin: ChatMediaOrigin;
+  /** Raum- bzw. Kanal-Id (roher Bezeichner — nur als grober Hinweis). */
+  container: string;
+  timestamp?: string;
+  type?: string;
+  fileMime?: string;
+  fileName?: string;
+}
+
+/**
+ * Sammelt jede `mediaId`, auf die eine exportierte Nachricht zeigt — 1:1-/
+ * Gruppen-Verläufe (`aregoland_msg_*`) und Haus-Chats (`aregoland_space_chats`),
+ * dieselben Quellen, die auch in `daten.json` landen. Ein kaputter Verlauf wird
+ * übersprungen: der Export soll nicht an einer korrupten Zeile scheitern.
+ */
+function collectChatMediaRefs(): ChatMediaRef[] {
+  const refs: ChatMediaRef[] = [];
+  const seen = new Set<string>();
+  const push = (r: ChatMediaRef) => {
+    if (r.mediaId && !seen.has(r.mediaId)) { seen.add(r.mediaId); refs.push(r); }
+  };
+
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i);
+    if (!key || !key.startsWith("aregoland_msg_")) continue;
+    const container = key.slice("aregoland_msg_".length);
+    try {
+      const msgs = JSON.parse(localStorage.getItem(key) ?? "[]");
+      if (!Array.isArray(msgs)) continue;
+      for (const m of msgs) {
+        if (m?.mediaId) push({
+          mediaId: m.mediaId, origin: "direct", container,
+          timestamp: m.timestamp, type: m.type, fileMime: m.fileMime, fileName: m.fileName,
+        });
+      }
+    } catch { /* korrupter Verlauf — überspringen */ }
+  }
+
+  try {
+    const raw = localStorage.getItem("aregoland_space_chats");
+    if (raw) {
+      const all = JSON.parse(raw) as Record<string, unknown>;
+      for (const [container, msgs] of Object.entries(all)) {
+        if (!Array.isArray(msgs)) continue;
+        for (const m of msgs) {
+          if (m?.mediaId) push({
+            mediaId: m.mediaId, origin: "space", container,
+            timestamp: m.timestamp, type: m.type, fileMime: m.fileMime, fileName: m.fileName,
+          });
+        }
+      }
+    }
+  } catch { /* korrupt — überspringen */ }
+
+  return refs;
+}
+
+/** Länge der dekodierten Bytes eines Base64-DataURL — ohne wirklich zu dekodieren. */
+function base64DataUrlByteLength(dataUrl: string): number {
+  const comma = dataUrl.indexOf(",");
+  const b64 = comma >= 0 ? dataUrl.slice(comma + 1) : dataUrl;
+  const len = b64.length;
+  if (len === 0) return 0;
+  let pad = 0;
+  if (b64.endsWith("==")) pad = 2; else if (b64.endsWith("=")) pad = 1;
+  return Math.floor((len * 3) / 4) - pad;
+}
+
+/** Dekodiert einen Base64-DataURL in seine rohen Bytes. */
+function dataUrlToBytes(dataUrl: string): Uint8Array {
+  const comma = dataUrl.indexOf(",");
+  const b64 = comma >= 0 ? dataUrl.slice(comma + 1) : dataUrl;
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+const MIME_EXT: Record<string, string> = {
+  "image/jpeg": "jpg", "image/jpg": "jpg", "image/png": "png", "image/gif": "gif",
+  "image/webp": "webp", "image/heic": "heic", "image/heif": "heif", "image/bmp": "bmp",
+  "image/svg+xml": "svg", "image/avif": "avif",
+  "video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov",
+  "video/x-matroska": "mkv", "video/3gpp": "3gp", "video/mpeg": "mpeg",
+  "audio/webm": "weba", "audio/ogg": "ogg", "audio/mpeg": "mp3", "audio/mp4": "m4a",
+  "audio/aac": "aac", "audio/wav": "wav", "audio/x-wav": "wav", "audio/wave": "wav",
+  "audio/flac": "flac",
+  "application/pdf": "pdf", "application/zip": "zip", "text/plain": "txt",
+};
+
+/** MIME aus dem DataURL-Kopf (`data:<mime>;base64,…`). */
+function mimeOfDataUrl(dataUrl: string): string {
+  const m = /^data:([^;,]+)/.exec(dataUrl);
+  return m ? m[1].toLowerCase() : "";
+}
+
+/** Datei-Endung für ein Medium: erst über den MIME, dann über den Original-Namen, sonst „bin". */
+function extForMedia(dataUrl: string, fileName?: string): string {
+  const mime = mimeOfDataUrl(dataUrl);
+  if (MIME_EXT[mime]) return MIME_EXT[mime];
+  if (fileName) {
+    const dot = fileName.lastIndexOf(".");
+    if (dot > 0 && dot < fileName.length - 1) {
+      const ext = fileName.slice(dot + 1).toLowerCase().replace(/[^a-z0-9]/g, "");
+      if (ext) return ext.slice(0, 8);
+    }
+  }
+  const slash = mime.indexOf("/");
+  if (slash >= 0) {
+    const sub = mime.slice(slash + 1).replace(/[^a-z0-9]/g, "");
+    if (sub) return sub.slice(0, 8);
+  }
+  return "bin";
+}
+
+export interface GdprMediaKindStat { count: number; bytes: number; }
+
+interface PresentMedia { ref: ChatMediaRef; kind: ChatMediaKind; ext: string; sizeBytes: number; }
+
+export interface GdprMediaAnalysis {
+  photo: GdprMediaKindStat;
+  voice: GdprMediaKindStat;
+  file: GdprMediaKindStat;
+  /** Anzahl der Verweise, zu denen keine Bytes mehr da sind. */
+  missing: number;
+  /** true, wenn die Medien-Datenbank gar nicht lesbar war. */
+  mediaUnavailable: boolean;
+  /** Intern für den Bau — die tatsächlich vorhandenen Medien. */
+  present: PresentMedia[];
+  /** Intern für den Bau — die fehlenden Verweise (für `fehlende-medien.txt`). */
+  missingRefs: ChatMediaRef[];
+}
+
+const emptyStat = (): GdprMediaKindStat => ({ count: 0, bytes: 0 });
+
+/**
+ * Sieht nach, was tatsächlich exportiert würde: läuft die Medien-Verweise ab,
+ * schlägt jeden in der Medien-Datenbank nach und zählt Anzahl/Größe je Art
+ * (Fotos & Videos / Sprachnachrichten / Anhänge). Lädt dafür jedes Medium
+ * EINMAL, misst die Größe und verwirft die Bytes wieder — der Speicher bleibt
+ * bei EINEM Medium, auch bei tausenden. Für die Vorab-Auswahl vor dem Export.
+ */
+export async function analyzeGdprMedia(): Promise<GdprMediaAnalysis> {
+  const refs = collectChatMediaRefs();
+  const present: PresentMedia[] = [];
+  const missingRefs: ChatMediaRef[] = [];
+  const stat: Record<ChatMediaKind, GdprMediaKindStat> = {
+    photo: emptyStat(), voice: emptyStat(), file: emptyStat(),
+  };
+
+  for (const ref of refs) {
+    let media: ChatMedia | null;
+    try {
+      media = await getChatMedia(ref.mediaId);
+    } catch {
+      // Datenbank nicht lesbar — wir können den Bestand nicht beurteilen und
+      // sagen das ehrlich, statt alles fälschlich als „fehlend" zu führen.
+      return {
+        photo: emptyStat(), voice: emptyStat(), file: emptyStat(),
+        missing: 0, mediaUnavailable: true, present: [], missingRefs: [],
+      };
+    }
+    if (!media) { missingRefs.push(ref); continue; }
+    const sizeBytes = base64DataUrlByteLength(media.dataUrl);
+    const ext = extForMedia(media.dataUrl, ref.fileName);
+    present.push({ ref, kind: media.kind, ext, sizeBytes });
+    stat[media.kind].count++;
+    stat[media.kind].bytes += sizeBytes;
+  }
+
+  return {
+    photo: stat.photo, voice: stat.voice, file: stat.file,
+    missing: missingRefs.length, mediaUnavailable: false, present, missingRefs,
+  };
+}
+
+function formatMediaTimestamp(ts?: string): string {
+  if (!ts) return "unbekanntes Datum";
+  const d = new Date(ts);
+  if (Number.isNaN(d.getTime())) return ts;
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+function missingKindLabel(ref: ChatMediaRef): string {
+  const kind = chatMediaKindOf(ref.type, ref.fileMime);
+  if (kind === "photo") return "Foto oder Video";
+  if (kind === "voice") return "Sprachnachricht";
+  return ref.fileName ? `Datei „${ref.fileName}"` : "Datei";
+}
+
+/** Alltagsdeutsche Liste der Medien, deren Bytes nicht (mehr) da sind. */
+function renderMissingList(missing: ChatMediaRef[]): string {
+  const lines = missing.map((r) => {
+    const wo = r.origin === "space" ? "Haus-Chat" : "Direktnachricht";
+    return `- ${missingKindLabel(r)} vom ${formatMediaTimestamp(r.timestamp)} (${wo}) — Verweis ${r.mediaId}: Inhalt konnte nicht beigelegt werden (nicht mehr abrufbar).`;
+  });
+  return [
+    "Fehlende Medien",
+    "===============",
+    "",
+    "Zu den folgenden Nachrichten gehörte ein Foto, ein Video oder eine",
+    "Sprachnachricht, deren Inhalt auf diesem Gerät nicht mehr abrufbar war",
+    "(gelöscht, verdrängt oder beschädigt). Der Verweis steht weiterhin in deinen",
+    "Daten (daten.json) — die Datei selbst konnte nicht beigelegt werden. Damit",
+    "steht schwarz auf weiß, was fehlt; nichts wurde stillschweigend weggelassen.",
+    "",
+    `Anzahl: ${missing.length}`,
+    "",
+    ...lines,
+    "",
+  ].join("\n");
+}
+
+/** Hinweis fürs Archiv, wenn der Medien-Speicher beim Export gar nicht lesbar war. */
+function renderMediaUnavailableNote(): string {
+  return [
+    "Chat-Medien nicht lesbar",
+    "========================",
+    "",
+    "Deine Fotos, Videos und Sprachnachrichten liegen in einem eigenen Speicher",
+    "auf diesem Gerät. Dieser Speicher war beim Export nicht lesbar, darum konnten",
+    "die Medien nicht beigelegt werden. Die Verweise stehen weiterhin in deinen",
+    "Daten (daten.json). Versuche den Export später noch einmal.",
+    "",
+  ].join("\n");
+}
+
+export interface GdprMediaSelection {
+  /** Fotos & Videos beilegen. */
+  photos: boolean;
+  /** Sprachnachrichten beilegen. */
+  voice: boolean;
+}
+
+/**
+ * Baut das ZIP-Archiv: `daten.json`, den Ordner `medien/` mit den ausgewählten
+ * Medien und — falls nötig — `fehlende-medien.txt`. Anhänge (`file`) sind wie
+ * beim Sicherungs-Motor immer dabei; nur Fotos/Videos und Sprachnachrichten
+ * hängen an der Auswahl. Jedes Medium wird hier frisch geladen und sofort in den
+ * ZIP-Blob geschrieben — der Spitzen-Speicher bleibt bei EINEM Medium.
+ */
+export async function buildGdprArchive(
+  exportData: GdprExportResult,
+  analysis: GdprMediaAnalysis,
+  selection: GdprMediaSelection,
+): Promise<Blob> {
+  const zip = new ZipWriter(new Date());
+  zip.addText("daten.json", JSON.stringify(exportData, null, 2));
+
+  // Medien-Speicher war beim Analysieren nicht lesbar: daten.json + eine ehrliche
+  // Notiz, statt still ein medienloses Archiv.
+  if (analysis.mediaUnavailable) {
+    zip.addText("medien-nicht-lesbar.txt", renderMediaUnavailableNote());
+    return zip.finish();
+  }
+
+  const missing: ChatMediaRef[] = [...analysis.missingRefs];
+  for (const m of analysis.present) {
+    if (m.kind === "photo" && !selection.photos) continue; // abgewählt
+    if (m.kind === "voice" && !selection.voice) continue; // abgewählt
+    try {
+      const media = await getChatMedia(m.ref.mediaId);
+      if (!media) { missing.push(m.ref); continue; } // zwischen Analyse und Bau verschwunden
+      zip.addFile(`medien/${m.ref.mediaId}.${m.ext}`, dataUrlToBytes(media.dataUrl));
+    } catch {
+      // Ein DB-Fehler ODER kaputtes Base64 (atob wirft) bei EINEM Medium darf den
+      // ganzen Export nicht abreißen — es wandert sichtbar in die Fehl-Liste, der
+      // Rest des Archivs entsteht trotzdem. Dieselbe Linie wie collectChatMediaRefs.
+      missing.push(m.ref);
+    }
+  }
+
+  if (missing.length) zip.addText("fehlende-medien.txt", renderMissingList(missing));
+  return zip.finish();
+}
+
+function downloadBlob(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  const date = new Date().toISOString().slice(0, 10);
-  a.download = `aregoland-datenexport-${date}.json`;
+  a.download = filename;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
 }
 
-/** Trigger download of the GDPR export as a JSON file (localStorage only) */
-export function downloadGdprExport(): void {
-  triggerDownload(collectGdprExport());
-}
-
-/** Trigger download of the full GDPR export incl. server-side account data. */
-export async function downloadGdprExportFull(identity: UserIdentity | null): Promise<void> {
-  triggerDownload(await collectGdprExportFull(identity));
+/**
+ * Sammelt die vollständigen Daten (lokal + Server-Konto), baut das ZIP-Archiv
+ * mit der gewählten Medien-Auswahl und stößt den Download an. `analysis` kommt
+ * aus {@link analyzeGdprMedia} (für die Vorab-Ansicht).
+ */
+export async function downloadGdprArchive(
+  identity: UserIdentity | null,
+  selection: GdprMediaSelection,
+  analysis: GdprMediaAnalysis,
+): Promise<void> {
+  const exportData = await collectGdprExportFull(identity);
+  const blob = await buildGdprArchive(exportData, analysis, selection);
+  const date = new Date().toISOString().slice(0, 10);
+  downloadBlob(blob, `aregoland-datenexport-${date}.zip`);
 }
 
 // ── ARE-308 Phase 4: GDPR Re-Import ─────────────────────────────────────────
