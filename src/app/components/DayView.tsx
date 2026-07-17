@@ -97,6 +97,12 @@ import {
 } from "@/app/lib/block-types";
 import { loadMealPlan, addMeal, removeMeal, mealDisplayName } from "@/app/lib/meal-plan";
 import { loadRecipes, findRecipeByName } from "@/app/lib/recipes";
+import {
+  isWeekPlanImpulseDue,
+  markWeekHandled,
+  WEEK_PLAN_CHANGED_EVENT,
+} from "@/app/lib/week-plan";
+import WeekPlanDialog, { WeekPlanImpulse } from "./WeekPlanDialog";
 import { loadIdentity } from "@/app/auth/identity";
 import { loadContacts } from "@/app/auth/contacts";
 import Button from "./Button";
@@ -304,6 +310,10 @@ export default function DayView({
   // Essensplan + Kochbuch (5.61): Essen des Tages + Rezepte für Anzeige/Vorschläge.
   const [meals, setMeals] = useState<MealPlanEntry[]>(loadMealPlan);
   const [recipes, setRecipes] = useState<Recipe[]>(loadRecipes);
+  // Wochenplan-Hilfe (5.63): geführter Dialog + Impuls-Banner. `weekPlanTick`
+  // erzwingt die Neu-Bewertung des „behandelt"-Merkers nach markWeekHandled.
+  const [weekPlanOpen, setWeekPlanOpen] = useState(false);
+  const [weekPlanTick, setWeekPlanTick] = useState(0);
 
   // Identitäts-Daten (für Mitglieder-Synchronisation, 1108d).
   const identity = useMemo(() => loadIdentity(), []);
@@ -365,6 +375,8 @@ export default function DayView({
       setMeals(loadMealPlan());
       setRecipes(loadRecipes());
     };
+    // Wochenplan-Hilfe (5.63): der „behandelt"-Merker wechselte → Banner neu bewerten.
+    const refreshWeekPlan = () => setWeekPlanTick((n) => n + 1);
     window.addEventListener("storage", refresh);
     window.addEventListener("storage", refreshFromSpaces);
     window.addEventListener("storage", refreshBlocks);
@@ -376,6 +388,7 @@ export default function DayView({
     window.addEventListener("aregoland-calendar-block-types-changed", refreshBlocks);
     window.addEventListener("aregoland-meal-plan-changed", refreshMeals);
     window.addEventListener("aregoland-recipes-changed", refreshMeals);
+    window.addEventListener(WEEK_PLAN_CHANGED_EVENT, refreshWeekPlan);
     window.addEventListener("aregoland-contacts-changed", refreshContacts);
     window.addEventListener("aregoland:room-tasks-changed", refreshFromSpaces);
     window.addEventListener("aregoland:spaces-changed", refreshFromSpaces);
@@ -392,6 +405,7 @@ export default function DayView({
       window.removeEventListener("aregoland-calendar-block-types-changed", refreshBlocks);
       window.removeEventListener("aregoland-meal-plan-changed", refreshMeals);
       window.removeEventListener("aregoland-recipes-changed", refreshMeals);
+      window.removeEventListener(WEEK_PLAN_CHANGED_EVENT, refreshWeekPlan);
       window.removeEventListener("aregoland-contacts-changed", refreshContacts);
       window.removeEventListener("aregoland:room-tasks-changed", refreshFromSpaces);
       window.removeEventListener("aregoland:spaces-changed", refreshFromSpaces);
@@ -607,6 +621,19 @@ export default function DayView({
 
   const todayIsoStr = toIsoDate(new Date());
   const isToday = day === todayIsoStr;
+
+  // Wochenplan-Hilfe (5.63): Impuls in der Kachel — einmal pro Woche, solange die
+  // Woche nicht behandelt ist und nicht ganz vergangen ist. `weekPlanTick` fließt
+  // ein, damit markWeekHandled das Banner sofort ausblendet.
+  const showWeekImpulse = useMemo(
+    () => isWeekPlanImpulseDue(day, todayIsoStr),
+    [day, todayIsoStr, weekPlanTick],
+  );
+  const handleWeekPlanLater = () => markWeekHandled(day);
+  const handleWeekPlanStart = () => {
+    markWeekHandled(day);
+    setWeekPlanOpen(true);
+  };
 
   // Container-Bubble-Refactor (1155c): liefert pro Tag **alle** relevanten Top-Level-
   // Aufgaben ohne `listId` — offen UND an diesem Tag erledigt — damit der Bubble-
@@ -1034,6 +1061,12 @@ export default function DayView({
   return (
     <div className="flex-1 min-h-0 flex flex-col">
       <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4 pb-24">
+        {/* Wochenplan-Hilfe (5.63): Impuls in der Kachel — einmal pro Woche, oben
+            angesetzt. Öffnet den geführten Dialog oder legt sich bis nächste
+            Woche weg. */}
+        {showWeekImpulse && (
+          <WeekPlanImpulse onStart={handleWeekPlanStart} onLater={handleWeekPlanLater} />
+        )}
         {/* Anlege-Muster (0 App Modul 0.4): Neu anlegen läuft über einen
             „+ hinzufügen"-Knopf. Er sitzt IN der zuklappbaren Sektion, damit er
             beim Zuklappen mit deren Inhalt verschwindet (Support #67). Der Stift
@@ -1153,6 +1186,19 @@ export default function DayView({
           ))}
         </ListsSection>
       </div>
+
+      {/* Wochenplan-Hilfe (5.63): der geführte Dialog — über `open` gesteuert
+          (Radix-Portal), darum außerhalb der AnimatePresence-Gruppe. */}
+      <WeekPlanDialog
+        open={weekPlanOpen}
+        onClose={() => setWeekPlanOpen(false)}
+        day={day}
+        todayIso={todayIsoStr}
+        allMeals={meals}
+        recipes={recipes}
+        timeBlocks={timeBlocks}
+        blockTypeCatalog={blockTypeCatalog}
+      />
 
       <AnimatePresence>
         {editingTask && (
