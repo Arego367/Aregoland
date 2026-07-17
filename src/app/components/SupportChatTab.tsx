@@ -30,11 +30,13 @@ import {
  * der Official-Raum bleibt reines öffentliches Schaufenster (ohne Support). Funktion
  * unverändert: Senden, Team-Antworten, Technik-Schalter (565f), Screenshots.
  *
- * Server-Pfad: jede Meldung legt ein anonymes Issue im Open-Source-Repo
- * Aregoland/aregoland (Forgejo) an — bewusster, gedeckelter Server-Kanal. KEINE
- * AL-ID/Geräte-ID in der Verknüpfung: das Gerät merkt sich LOKAL Ticket-Nummer +
- * Geheimnis/Token (566b) und ruft damit über den schmalen Check /support/replies
- * NUR die Antworten genau dieses einen Tickets ab.
+ * Server-Pfad: jede Meldung legt ein Issue im PRIVATEN Repo Aregoland/aregoland-support
+ * (Forgejo, nur das Team sieht es) an — bewusster, gedeckelter Server-Kanal. Privat, aber
+ * NICHT anonym: die AL-ID steht als Marker <!-- al-id:... --> im Fußtext des Issues
+ * (server.js buildSupportFooter), damit das Team das Anliegen dem richtigen Konto zuordnen
+ * kann. Fürs Abrufen der Antworten merkt sich das Gerät zusätzlich LOKAL Ticket-Nummer +
+ * Geheimnis/Token (566b) und ruft damit über den schmalen Check /support/replies NUR die
+ * Antworten genau dieses einen Tickets ab.
  */
 
 const SUPPORT_HINT_DISMISSED_KEY = "aregoland_support_hint_dismissed";
