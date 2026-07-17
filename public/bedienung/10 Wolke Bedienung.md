@@ -82,6 +82,21 @@ Die Sicherung deiner Aregoland-Daten (Chats, Profile, Kontakte, Einstellungen) s
 
 Das **Foto-Backup** vom Handy (siehe oben) ist eine andere Sache — das schaltest du in den Wolke-Einstellungen separat ein und es sichert nur Fotos und Videos.
 
+## Alle Daten exportieren (DSGVO)
+
+Du kannst jederzeit eine vollständige Kopie deiner Daten herunterladen — dein Recht auf Auskunft und Datenübertragbarkeit. In der **Wolke** unter **„Datenexport (DSGVO)"**, Knopf **„Alle Daten exportieren"**.
+
+Bevor es losgeht, zeigt dir die App, **was rausgeht** — getrennt nach **Fotos & Videos** und **Sprachnachrichten**, jeweils mit Anzahl und Größe. Du hakst ab, was mitkommen soll (dieselbe Wahl wie bei der Sicherung). So entscheidest **du** über die Größe: nur die Texte, oder auch alle Bilder und Sprachnachrichten.
+
+Du bekommst eine **ZIP-Datei**. Darin:
+
+* **`daten.json`** — deine Profile, Kontakte, Termine, Chats und Einstellungen. Ein offenes Format, das jedes Programm lesen kann.
+* Ein Ordner **`medien`** — deine Fotos, Videos und Sprachnachrichten als echte Dateien, die du direkt ansehen und anhören kannst.
+
+Ist zu einer Nachricht ein Bild oder eine Sprachnachricht **nicht mehr da** (gelöscht, verdrängt), steht das schwarz auf weiß in einer Liste **`fehlende-medien.txt`** im Archiv — nichts wird still weggelassen.
+
+Der ganze Export läuft **auf deinem Gerät**. Nichts davon geht über einen Server.
+
 ## Wo liegen deine Daten? (Übersicht)
 
 Eine Übersicht **wo was liegt** findest du unter **Mein Konto → Einstellungen → Wolke** („Wo liegen deine Daten?") — nicht im Wolke-Hauptbereich. Heute zeigt nur **„Dieses Gerät"** echte Größen (mit Aufschlüsselung Chats / Profildaten / Kontakte). Die Zeilen **„Andere Geräte"**, **„Eigene Cloud"** und **„Externer Dienst"** stehen noch auf **„Demnächst"** — echte Anbieter-Größen kommen, sobald die Cloud-Anbindungen scharfgeschaltet sind.
