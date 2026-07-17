@@ -22,6 +22,7 @@ import OffloadCleanupCard from "./OffloadCleanupCard";
 import { CloudOffloadEntryCard, CloudBackupScopeView, CloudRestoreView } from "./CloudOffloadViews";
 import GdprExportDialog from "./GdprExportDialog";
 import { loadIdentity, getSigningKey, type UserIdentity } from "@/app/auth/identity";
+import { sumChatMediaBytes } from "@/app/lib/chat-media";
 import {
   getCloudSettings, setCloudSettings, getCloudStats, listFolders,
   type CloudSettings, type RetentionMode, type CloudStats,
@@ -470,7 +471,8 @@ function CloudStatsSection({
 }
 
 function StorageBreakdownSection({ t }: { t: (key: string, opts?: Record<string, unknown>) => string }) {
-  const items = useMemo(() => {
+  // localStorage-Anteile: synchron und sofort da.
+  const local = useMemo(() => {
     let chats = 0;
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
@@ -481,8 +483,32 @@ function StorageBreakdownSection({ t }: { t: (key: string, opts?: Record<string,
     const profile = estimateLocalStorageBytes("aregoland_profile");
     const contacts = estimateLocalStorageBytes("aregoland_contacts");
     const identity = estimateLocalStorageBytes("aregoland_identity");
-    return { chats, profile, contacts, total: chats + profile + contacts + identity };
+    return { chats, profile, contacts, identity };
   }, []);
+
+  // Die Bilder, Videos und Sprachnachrichten der 1:1-/Gruppen-Chats liegen seit
+  // der Trennung im Medien-Speicher (IndexedDB), nicht mehr im
+  // `aregoland_msg_*`-Verlauf. Ohne sie zählte ein 5-MB-Foto gar nicht mit und
+  // die „Chats"-Zeile war viel zu niedrig. Async nachladen (Cursor über den
+  // Medien-Speicher); bis es da ist, steht erst der localStorage-Anteil, dann
+  // tickt der Wert einmal auf den vollen hoch. Nur `direct` — die Haus-Medien
+  // gehören zur Kachel „Haus", die hier ohnehin nicht mitgezählt wird.
+  const [mediaBytes, setMediaBytes] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    sumChatMediaBytes("direct")
+      .then((n) => { if (alive) setMediaBytes(n); })
+      .catch(() => { /* Datenbank zu — dann eben ohne Medien-Anteil, nicht abstürzen */ });
+    return () => { alive = false; };
+  }, []);
+
+  const chats = local.chats + mediaBytes;
+  const items = {
+    chats,
+    profile: local.profile,
+    contacts: local.contacts,
+    total: chats + local.profile + local.contacts + local.identity,
+  };
 
   const targets: { key: string; label: string; icon: typeof HardDrive; tone: string; bytes: number | null }[] = [
     { key: 'thisDevice',     label: t('settings.storageTargetThisDevice'),     icon: Smartphone,       tone: 'text-icon-teal',  bytes: items.total },

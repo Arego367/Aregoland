@@ -199,6 +199,9 @@ export function loadHistory(roomId: string): StoredMessage[] {
 /** Gekürzte Räume dieser Sitzung — die Warnung dazu genügt einmal pro Raum. */
 const trimWarnedRooms = new Set<string>();
 
+/** Räume, für die schon vor inline-Medien gewarnt wurde — einmal je Sitzung genügt. */
+const inlineMediaWarnedRooms = new Set<string>();
+
 /**
  * Schreibt den größten Rest des Verlaufs, der noch ins Kontingent passt, und
  * meldet, wie viele Nachrichten das sind (0 = nicht einmal die jüngste passt).
@@ -257,6 +260,30 @@ function writeLargestFittingHistory(key: string, capped: StoredMessage[]): numbe
  */
 export function saveHistory(roomId: string, messages: StoredMessage[]): void {
   if (!isStorableRoom(roomId) || messages.length === 0) return;
+
+  // Laut werden, wenn Medien-Bytes inline durchrutschen. Anders als der
+  // Haus-Chat (`saveSpaceChatMessage`), der `externalizeMedia` INTERN erzwingt,
+  // ist dieser Pfad synchron und verlässt sich darauf, dass jeder Aufrufer die
+  // Bytes vorher auslagert — der 1:1-Chat braucht dafür Aufrufer-Wissen
+  // (Kontakt-Nachricht → `externalizeMedia`, eigenes gespiegeltes Gerät →
+  // `internalizeMedia`), das hier drin nicht zu haben ist. Vergisst ein
+  // künftiger Aufrufer das Auslagern, landete früher STILL ein mehrere MB großes
+  // Bild im ~5-MB-localStorage — genau die Quota-Bombe, gegen die die Trennung
+  // gebaut wurde. Ein `fileData` ohne `mediaId` ist dieser Fall (der seltene
+  // IndexedDB-Ausfall-Rückfall trägt ebenfalls keines, ist dann aber zu Recht
+  // laut). Nicht geworfen und nichts gekürzt: die Nachricht ginge sonst verloren
+  // — den Verlauf holt kein Server zurück (eiserne Regel); es geht ums
+  // Bescheidwissen, nicht ums Blockieren.
+  if (!inlineMediaWarnedRooms.has(roomId) && messages.some((m) => m.fileData && !m.mediaId)) {
+    inlineMediaWarnedRooms.add(roomId);
+    console.warn(
+      `[chat] saveHistory(${roomId}): Nachricht mit fileData aber ohne mediaId — ` +
+      `das Medium landet inline im localStorage. Vor saveHistory externalizeMedia() ` +
+      `aufrufen (chat-media.ts); rutscht es doch durch, ist entweder der Aufruf ` +
+      `vergessen oder der Medien-Speicher war nicht verfügbar.`,
+    );
+  }
+
   const key = HISTORY_PREFIX + roomId;
   const capped = messages.slice(-MAX_MESSAGES);
   try {

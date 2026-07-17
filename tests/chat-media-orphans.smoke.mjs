@@ -77,6 +77,22 @@ function makeIndexedDB() {
         step();
         return req;
       },
+      // Der WERT-Cursor über dieselbe Herkunfts-Range — `sumChatMediaBytes` muss
+      // die DataURLs anfassen (die Größe steht nur in den Bytes), liefert darum
+      // ganze Datensätze statt nur Schlüssel.
+      openCursor: (range) => {
+        const origin = range.lower[0];
+        const hits = [...rows.values()].filter((r) => r.origin === origin);
+        const req = {};
+        let i = 0;
+        const step = () => queueMicrotask(() => {
+          if (i >= hits.length) { req.result = null; req.onsuccess?.(); return; }
+          req.result = { value: hits[i++], continue: step };
+          req.onsuccess?.();
+        });
+        step();
+        return req;
+      },
     }),
   };
   return {
@@ -105,7 +121,7 @@ globalThis.localStorage = makeLocalStorage();
 globalThis.indexedDB = makeIndexedDB();
 globalThis.IDBKeyRange = { bound: (lower, upper) => ({ lower, upper }) };
 
-const { sweepOrphanedChatMedia, putChatMedia } = await import("../src/app/lib/chat-media.ts");
+const { sweepOrphanedChatMedia, putChatMedia, sumChatMediaBytes } = await import("../src/app/lib/chat-media.ts");
 
 const SWEEP_KEY = "aregoland_chat_media_swept";
 const ORPHAN_KEY = "aregoland_chat_media_orphans";
@@ -332,6 +348,22 @@ await sweepOrphanedChatMedia();
 ok("die zwei aus dem Deckel gefallenen Bilder sind weg",
   !rows.has("cm-bild0") && !rows.has("cm-bild1"));
 ok("die 500 im Verlauf sind alle noch da", rows.size === 500);
+
+// ── 7) sumChatMediaBytes — die Speicher-Anzeige WIEGT die ausgelagerten Bytes ─
+// Für die „Wo liegen deine Daten?"-Aufteilung: seit die Medien in IndexedDB
+// liegen, zählte ein 5-MB-Foto ohne diese Summe gar nicht mehr mit. Gewogen
+// (nicht bloß gezählt) wird die DataURL als UTF-8-Bytes — streng je Herkunft.
+rows.clear();
+const url = (n) => "data:image/jpeg;base64," + "A".repeat(n);
+await putChatMedia({ id: "sum-a", kind: "photo", origin: "direct", dataUrl: url(1000), storedAt: "2020-01-01T00:00:00.000Z" });
+await putChatMedia({ id: "sum-b", kind: "voice", origin: "direct", dataUrl: url(500),  storedAt: "2020-01-02T00:00:00.000Z" });
+await putChatMedia({ id: "sum-c", kind: "photo", origin: "space",  dataUrl: url(9000), storedAt: "2020-01-03T00:00:00.000Z" });
+const directBytes = new Blob([url(1000)]).size + new Blob([url(500)]).size;
+ok("sumChatMediaBytes('direct') wiegt genau die direct-Medien", (await sumChatMediaBytes("direct")) === directBytes);
+ok("… und lässt die space-Medien außen vor (Herkunfts-Trennung)", (await sumChatMediaBytes("direct")) !== (await sumChatMediaBytes("space")));
+ok("sumChatMediaBytes('space') wiegt genau das space-Medium", (await sumChatMediaBytes("space")) === new Blob([url(9000)]).size);
+rows.clear();
+ok("eine Herkunft ohne Medien ergibt 0", (await sumChatMediaBytes("direct")) === 0);
 
 console.log(failed ? `\n${failed} FEHLGESCHLAGEN` : "\nALLE TESTS GRÜN");
 process.exit(failed ? 1 : 0);

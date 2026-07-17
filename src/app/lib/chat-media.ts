@@ -185,6 +185,37 @@ export async function listChatMediaMeta(origin: ChatMediaOrigin): Promise<ChatMe
   });
 }
 
+/**
+ * Summe der abgelegten Medien-Bytes EINER Herkunft — für die Speicher-Anzeige
+ * (`CloudSettingsTab`), die sonst nur den localStorage zählt und die
+ * ausgelagerten Bilder/Videos übersieht: ein 5-MB-Foto zählte gar nicht mehr
+ * mit, seit die Bytes hier statt im Verlauf liegen.
+ *
+ * Anders als `listChatMediaMeta` MUSS das die DataURLs anfassen — die Größe
+ * steht nur in den Bytes selbst, nicht im Index. Damit nie ein ganzer
+ * Medien-Berg gleichzeitig im Speicher liegt (ein Verlauf kann hunderte MB
+ * Fotos halten), läuft ein Cursor über den Herkunfts-Bereich und summiert
+ * Medium für Medium; immer nur eines ist geladen. Gemessen wird die DataURL als
+ * UTF-8-Bytes (`new Blob([…]).size`) — dasselbe Maß wie beim localStorage-
+ * Vergleich in `CloudSettingsTab`.
+ */
+export async function sumChatMediaBytes(origin: ChatMediaOrigin): Promise<number> {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, "readonly");
+    const range = IDBKeyRange.bound([origin], [origin, []], false, false);
+    const req = tx.objectStore(STORE).index("originKindStoredAt").openCursor(range);
+    let total = 0;
+    req.onsuccess = () => {
+      const cur = req.result;
+      if (!cur) { resolve(total); return; }
+      total += new Blob([(cur.value as ChatMedia).dataUrl]).size;
+      cur.continue();
+    };
+    req.onerror = () => reject(req.error);
+  });
+}
+
 // ── Die Speicher-Grenze: hier wird getrennt ─────────────────────────────────
 
 /**

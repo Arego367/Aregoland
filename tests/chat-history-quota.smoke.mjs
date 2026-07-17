@@ -191,6 +191,37 @@ ok("passt gar nichts, wird deutlich gemeldet", toasts.some((t) => t.type === "da
 
 quotaLimit = Infinity;
 
+// ── 1b) Laut werden, wenn Medien-Bytes inline durchrutschen ──────────────────
+// Anders als der Haus-Chat (`saveSpaceChatMessage`, erzwingt das Auslagern
+// intern) verlässt sich `saveHistory` auf den Aufrufer: der 1:1-Chat braucht das
+// Aufrufer-Wissen (Kontakt → `externalizeMedia`, eigenes Gerät →
+// `internalizeMedia`). Vergisst ein künftiger Aufrufer es, landete früher STILL
+// ein Bild im localStorage — die Quota-Bombe. Jetzt warnt `saveHistory` laut,
+// speichert die Nachricht aber weiter (kein Verlust).
+{
+  const warned = [];
+  const origWarn = console.warn;
+  console.warn = (...a) => warned.push(a.join(" "));
+
+  const GUARD_ROOM = "w:x";
+  const inline = { ...msg("inline1"), type: "image", fileData: "data:image/jpeg;base64,PPP" }; // fileData, KEIN mediaId
+  saveHistory(GUARD_ROOM, [inline]);
+  ok("inline-Bytes ohne mediaId lösen eine laute Warnung aus", warned.some((w) => w.includes("mediaId")));
+  ok("… die Nachricht steht trotzdem im Verlauf (nicht verworfen)", loadHistory(GUARD_ROOM).some((m) => m.id === "inline1"));
+
+  // Zweiter Schreibvorgang im selben Raum: die Warnung wiederholt sich nicht.
+  warned.length = 0;
+  saveHistory(GUARD_ROOM, [inline, { ...msg("inline2"), type: "image", fileData: "data:image/jpeg;base64,QQQ" }]);
+  ok("die Warnung kommt nur einmal je Raum", warned.length === 0);
+
+  // Ein sauberer Verlauf (alles mit mediaId, wie nach dem Auslagern) warnt nie.
+  warned.length = 0;
+  saveHistory("y:z", [{ ...msg("clean1"), type: "image", mediaId: "cm-clean" }]);
+  ok("ein sauberer Verlauf (mediaId gesetzt) warnt nicht", warned.length === 0);
+
+  console.warn = origWarn;
+}
+
 // ── 2) Spiegel: die Id überlebt die Reise ───────────────────────────────────
 
 // So kommt eine gespiegelte Nachricht vom eigenen Gerät an: Id UND Bytes.

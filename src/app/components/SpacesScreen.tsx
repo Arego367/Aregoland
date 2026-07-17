@@ -96,7 +96,7 @@ import {
   removePendingDecrypt,
   admitToPendingDecrypt,
 } from "@/app/lib/space-chats";
-import { hasMedia } from "@/app/lib/chat-media";
+import { hasMedia, deleteChatMedia } from "@/app/lib/chat-media";
 import { useMediaUrl } from "@/app/hooks/use-chat-media";
 import { getSigningKey, requiresTouchToSign } from "@/app/auth/identity";
 import { redistributeFolderKeysToMember } from "@/app/lib/space-cloud-folder-key-sync";
@@ -3242,10 +3242,25 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // 814: Custom-Emojis (fehlte hier bislang) + Bild-Refs des Hauses
       replaceCustomEmojis(id, []);
       clearSpaceImageRefs(id);
-      // Chat-Messages
+      // Chat-Messages — und ihre ausgelagerten Medien. Die Bytes der Bilder und
+      // Sprachnachrichten liegen seit der Trennung im Medien-Speicher
+      // (IndexedDB), nicht mehr im Verlauf: die Kanäle hier zu löschen räumt sie
+      // nicht mit weg. Wie `clearChatLocal` (chats.ts) darum die `mediaId`s VOR
+      // dem Löschen einsammeln — danach ist der einzige Verweis auf sie weg und
+      // sie wanderten sonst bis zum Waisen-Aufräumen (30 Tage) weiter in die
+      // Sicherung.
       const allChats: Record<string, unknown> = JSON.parse(localStorage.getItem("aregoland_space_chats") ?? "{}");
-      for (const key of Object.keys(allChats)) { if (key.includes(id)) delete allChats[key]; }
+      const orphanedMediaIds: string[] = [];
+      for (const key of Object.keys(allChats)) {
+        if (!key.includes(id)) continue;
+        const msgs = allChats[key];
+        if (Array.isArray(msgs)) {
+          for (const m of msgs as { mediaId?: string }[]) if (m?.mediaId) orphanedMediaIds.push(m.mediaId);
+        }
+        delete allChats[key];
+      }
       localStorage.setItem("aregoland_space_chats", JSON.stringify(allChats));
+      void deleteChatMedia(orphanedMediaIds);
       // Tile-Order
       localStorage.removeItem(`aregoland_space_tiles_${id}`);
       // Version
