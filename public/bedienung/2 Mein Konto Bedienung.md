@@ -27,12 +27,12 @@ Avatar oben rechts → „Profil". Dort siehst du:
 * **Deine AL-ID** ganz oben — deine eindeutige, öffentliche Aregoland-Adresse, ändert sich nie. „ID kopieren" legt sie in die Zwischenablage.
 * **Profilfoto** — antippen, um eines aus der Galerie zu wählen oder mit der Kamera aufzunehmen. Maximal 500 Kilobyte. Ein X entfernt es wieder.
 * **Vorname und Nachname**, **Spitzname** *(optional)*, **Info / Status** (eine kurze Zeile, die andere sehen können).
-* **Kontakteinträge** — Telefon, Handy, E-Mail, Fax mit Label (Privat, Arbeit, Schule). Beliebig viele.
-* **Adressen** — Zuhause, Arbeit, Lieferadresse, eigenes Label. Beliebig viele.
+* **Kontakteinträge** — Telefon, Handy, E-Mail, Fax, Sonstiges — jeweils mit Label (Privat, Arbeit, Schule, Sonstiges). Beliebig viele.
+* **Adressen** — Zuhause, Arbeit, Lieferadresse, Rechnungsadresse, eigenes Label. Beliebig viele.
 * **Soziale Links** — 11 Plattformen (Instagram, TikTok, YouTube, Discord, Twitch, Mastodon, LinkedIn, X/Twitter, Snapchat, Pinterest, Telegram) plus Sonstiges.
 * **Geburtstag** — Datumsfeld, ein Tag in der Zukunft geht nicht. Der Mülleimer daneben löscht ihn wieder. Was davon andere sehen, stellst du selbst ein — siehe „Geburtstag: du bestimmst, was andere sehen".
 
-Alle Felder sind **optional** und bleiben **lokal** auf deinem Gerät. Unten auf **Speichern** tippen.
+Alle Felder sind **optional**. Sie liegen auf deinem Gerät und werden nur **zwischen deinen eigenen Geräten** verschlüsselt abgeglichen — nicht an einen fremden Server. **Zwei Ausnahmen bei Kind-Konten:** der Spitzname geht **immer** an den Verwalter, und **ab FSK 16** zusätzlich die sozialen Links und Kontaktdaten. Unten auf **Speichern** tippen.
 
 ### Geburtstag: du bestimmst, was andere sehen
 
@@ -57,11 +57,11 @@ Zwei Dinge, nach denen oft gefragt wird:
 
 Avatar → „QR-Code". Zwei Tabs:
 
-**Mein Code** — *erst ab 12 Jahren sichtbar.* Bist du unter FSK 12, steht hier statt des Codes der Hinweis „Eigener Code ab 12 Jahren — deinen eigenen QR-Code und Kurzcode zum Teilen kannst du erst ab 12 Jahren anzeigen. Codes von anderen kannst du aber weiterhin scannen." Ab 12 zeigt der Tab deinen QR-Code mit AL-ID darunter und einen Countdown „Gültig für: 9:59" — der Code läuft nach 10 Minuten ab. Knöpfe: **Teilen** (an andere Apps) und **Als Bild speichern**.
+**Mein Code** — *erst ab 12 Jahren sichtbar.* Bist du unter FSK 12, steht hier statt des Codes der Hinweis „Eigener Code ab 12 Jahren — deinen eigenen QR-Code und Kurzcode zum Teilen kannst du erst ab 12 Jahren anzeigen. Codes von anderen kannst du aber weiterhin scannen." Ab 12 zeigt der Tab deinen QR-Code mit AL-ID darunter und einen Countdown „Gültig für: 5:00" — der Code läuft nach 5 Minuten ab. Es ist derselbe Code wie der Kurzcode unten, nur als QR dargestellt. Knöpfe: **Teilen** (an andere Apps) und **Als Bild speichern**.
 
-**Scannen** — für alle Stufen offen. Die Kamera startet, du hältst einen fremden Code davor. Aregoland erkennt Aregoland-Kontakte (Name + AL-ID → „Kontakt hinzufügen"), Verknüpfungs-Codes (Kind/Verwalter), Web-Links und sonstigen Text.
+**Scannen** — für alle Stufen offen. Die Kamera startet, du hältst einen fremden Code davor. Der eine Scanner erkennt: Aregoland-Kontakte (Name + AL-ID → „Kontakt hinzufügen"), Geräte-Koppel-Codes (ein weiteres eigenes Gerät hinzufügen), Haus-Einladungs-Codes (einem Haus beitreten), Verknüpfungs-Codes (Kind/Verwalter), Web-Links und sonstigen Text.
 
-**Kurzcode statt QR:** Kann jemand keinen QR scannen (z.B. am Telefon), gibt es einen 6-stelligen Kurzcode zum Eintippen. Gilt 1 Stunde, nur einmal einlösbar.
+**Kurzcode statt QR:** Kann jemand keinen QR scannen (z.B. am Telefon), gibt es einen 6-stelligen Kurzcode zum Eintippen — dieselbe Sache wie der QR, nur als Text. Gilt **5 Minuten**, nur einmal einlösbar.
 
 ### Alter bestätigen (Alters-Verifizierung / FSK)
 
@@ -83,7 +83,7 @@ Die FSK-Stufen:
 | **FSK 16** | nach Selbst-Bestätigung | soziale Profil-Felder, Bildschirm teilen |
 | **FSK 18** | nach Selbst-Bestätigung | volle Funktion |
 
-**Für Kinder gilt dieselbe Linie wie für Erwachsene:** der Verwalter setzt **keine** FSK-Stufe für ein Kind — das Kind bestätigt selbst. Die FSK-Bestätigung gehört zur Person, nicht zur Verwalter-Rolle. Sobald EUDI-Wallets auch für Kinder verfügbar sind, läuft es über die echte EU-Wallet.
+**Bei den jüngsten Stufen gibt es eine Ausnahme:** FSK **0 und 6** setzt der **Verwalter** direkt fürs Kind (ohne EUDI, ohne dass das Kind extra bestätigt). **Ab FSK 12** bestätigt das Kind selbst über die EUDI-Verifizierung — dann greift kein Verwalter mehr ein, die Bestätigung gehört zur Person. Sobald EUDI-Wallets auch für Kinder verfügbar sind, läuft es über die echte EU-Wallet.
 
 ### Einstellungen — Überblick
 
@@ -107,13 +107,13 @@ Hinweis: **Familie & Kinder** ist nicht in den Einstellungen — Kind-Konten ver
 
 Hinweis: **Daten löschen** und **Backup & Wiederherstellung** liegen in der **Wolke**, nicht in den Einstellungen.
 
-Hinweis: Schalter wie „Öffentlich auffindbar", „Profil-Sichtbarkeit", „Blockierte Nutzer" und „eigener Anruf-Server" sind ins Modul **Menschen** gewandert (Einstellungen → Menschen), nicht mehr in der App- oder Datenschutz-Seite.
+Hinweis: Schalter wie „Öffentlich auffindbar", „Profil-Sichtbarkeit" und „Blockierte Nutzer" sind ins Modul **Menschen** gewandert (Einstellungen → Menschen), nicht mehr in der App- oder Datenschutz-Seite. (Einen „eigenen Anruf-Server"-Schalter gibt es nicht — die Anruf-Vermittlung ist zentrale Infrastruktur ohne Nutzer-Schalter.)
 
 ### Startseite
 
 Einstellungen → APP → „App Einstellungen", Abschnitt „Startseite". Drei ausklappbare Bereiche:
 
-* **Startseite** — welcher Bereich beim Start zuerst erscheint: Übersicht (Kachel-Übersicht) oder direkt ein Modul.
+* **Startseite** — welcher Bereich beim Start zuerst erscheint: Übersicht (Kachel-Übersicht) oder direkt eines dieser Module: **Menschen, Alltag, Haus, Welt, Entdecken** oder **Wolke**. (Geld, Kreis und Tagebuch lassen sich nicht als Startseite wählen.)
 * **Dashboard-Kacheln** — pro Kachel ein Schalter (zeigen/ausblenden) und ein Griff zum Sortieren. „Auf Standard zurücksetzen" stellt alle wieder her.
 * **Wetter-Anzeige** — welche Wetter-Werte du auf dem Wetter-Bildschirm siehst und in welcher Reihenfolge.
 
@@ -163,6 +163,11 @@ Bist du Verwalter **ohne** verknüpftes Kind, ist dort noch gar kein Kinder-Bere
 * **Startbildschirm**
 * **Sichtbare Kalender-Layer** — pro Haus, in dem du Mitglied bist, ob das Kind dessen Kalender-Layer sieht (Standard: alle deine Häuser sichtbar)
 * **Ruhezeiten** (Quiet Hours)
+* **Altersfreigabe (FSK 0/6)** — bei den jüngsten Stufen setzt der Verwalter die FSK-Stufe direkt fürs Kind
+* **Welt (öffentlicher Feed)** — An / Begrenzt / Aus fürs Kind
+* **„Gefällt mir" im Haus** — ob das Kind im Haus liken darf
+* **Kontakte freigeben** (unter FSK 12) — welche deiner Kontakte das Kind bekommt
+* **Links erlauben** — klickbare Links fürs Kind an/aus (Details im Abschnitt „Links erlauben")
 
 Wenn dein Kind seinen Spitznamen ändert (sofern erlaubt), bekommst du eine **Echtzeit-Benachrichtigung**.
 
@@ -174,14 +179,32 @@ Wenn dein Kind seinen Spitznamen ändert (sofern erlaubt), bekommst du eine **Ec
 * **Eltern können Chats und Anrufe des Kindes nicht mitlesen/mithören** — die Verschlüsselung gilt auch dort. Aufnahmen brauchen die Zustimmung aller Teilnehmer.
 * **Die Notfall-Anlaufstelle des Kindes kann der Verwalter nicht sperren, nicht einsehen, nicht einschränken** — auch nicht „in dringenden Fällen". Das ist der einzige Bereich, in dem das Kind echte Privatsphäre gegenüber den Eltern hat. Begründung: Missbrauch kommt überwiegend aus dem nahen Umfeld; wäre die Anlaufstelle elternseitig kontrollierbar, wäre sie für das Kind wertlos.
 
-**Wenn das Kind 18 wird:** die EUDI-Verifizierung macht aus dem verwalter-geschützten Konto ein eigenständiges Erwachsenen-Konto — alte AL-ID bleibt, FSK wird angehoben, die Verwalter-Verknüpfung wird gelockert.
+**Wenn das Kind 18 wird:** die EUDI-Verifizierung macht aus dem verwalter-geschützten Konto ein eigenständiges Erwachsenen-Konto — alte AL-ID bleibt, FSK wird angehoben, und die Verwalter-Verknüpfung wird **sofort und vollständig gekappt** (der Server löscht die Verwalter-Bindung auf allen Geräten — die Eltern verlieren jede Kontrolle auf einen Schlag).
+
+### Links erlauben (klickbare Links an/aus)
+
+In den Einstellungen unter **Konto → Sicherheit** gibt es den Schalter **„Links erlauben"**. Er ist **von Anfang an aus**.
+
+**Was der Schalter macht:**
+
+* **Aus** (Standard): Schickt dir jemand eine Internet-Adresse — im Chat, im Tagebuch, in einem Bedienungs-Text oder an der Pinnwand — wird sie nur als **Text** angezeigt. Du kannst sie nicht antippen und öffnen. Tippst du sie trotzdem an, kommt ein kurzer Hinweis, wie man Links einschaltet.
+* **An**: Adressen werden zu richtigen Links, die du antippen und öffnen kannst.
+
+**Warum aus?** So landet niemand — vor allem kein Kind — aus Versehen auf einer fremden Internet-Seite.
+
+**Wer darf umschalten?**
+
+* **Erwachsene und größere Kinder (ab FSK 12)** schalten selbst.
+* **Kleine Kinder (FSK 0 und 6)** können den Schalter nicht selbst umlegen. Das macht ihr **Verwalter** (z. B. ein Elternteil) in der Kinder-Verwaltung unter „Verwalter-Einstellungen → Links erlauben". Beim Kind steht dann nur der Hinweis, dass der Verwalter das einschalten kann.
+
+Der Schalter gilt für alle deine Geräte gemeinsam: stellst du ihn auf einem Gerät um, ziehen deine anderen Geräte automatisch nach — ohne Umweg über einen Server.
 
 ### App-Sperre einschalten (Biometrie oder PIN)
 
 Standardmäßig fragt Aregoland beim Öffnen niemanden — du landest direkt drin. Wer eine zusätzliche Hürde will, schaltet in Einstellungen → APP → **App Einstellungen** (Abschnitt App-Sperre) Biometrie und/oder PIN ein:
 
 * **Biometrie** — Touch ID, Face ID, Windows Hello oder Android-Biometrie (nur wenn das Gerät es anbietet).
-* **PIN** — mindestens 4 Ziffern, verschlüsselt auf dem Gerät gespeichert (nie im Klartext).
+* **PIN** — mindestens 4 Ziffern, nur als nicht rückrechenbarer Prüfwert (Hash) auf dem Gerät gespeichert — nie im Klartext und nicht wieder auslesbar.
 
 **PIN vergessen? Deine Daten bleiben.** Auf dem Sperr-Bildschirm gibt es den Knopf **„Ich komme nicht mehr rein"**: dort gibst du deinen eigenen EUDI-Nachweis ein, und wenn er zum Konto dieses Geräts gehört, fällt die Sperre — **alle Daten bleiben erhalten**. Lösche in dem Fall **nicht** die App-Daten; das wäre der Weg, auf dem du sie wirklich verlierst.
 
@@ -194,7 +217,7 @@ Wichtig außerdem: Die Sperre wirkt **nur auf diesem Gerät**. Sie ist eine Ger�
 Es gibt **keine Backup-Datei** und **kein Backup-Passwort**. Du musst nichts anlegen und dir nichts merken — deine Geräte sichern sich gegenseitig. Das findest du in der **Wolke** → **„Geräte & Sicherung"** (der Eintrag „Geräte" in den Einstellungen führt auf denselben Bildschirm). Vier Dinge stehen dort:
 
 * **Automatischer Abgleich** — läuft immer, ohne Schalter, ohne Einrichten. Deine Geräte gleichen sich von selbst ab. Solange **ein** Gerät da ist, ist alles da.
-* **Deine Geräte** — jedes mit einer Rolle: Hauptgerät, Dauer-Sicherung oder Abbild. Umbenennen, Hauptgerät wechseln, einzelne entfernen.
+* **Deine Geräte** — jedes mit einer Rolle: Hauptgerät, Dauer-Sicherung oder Abbild. Umbenennen und einzelne entfernen. (Das Hauptgerät wählt die App automatisch — das älteste Gerät; einen „Hauptgerät wechseln"-Knopf gibt es nicht mehr.)
 * **Zusätzliche Sicherung** — eine Frage, drei Antworten: **ein eigenes Gerät** (ein PC hält dauerhaft alles — souverän und kostenlos), **eine Cloud** (immer erreichbar, z.B. dein eigener Speicher bei Hetzner) oder **nichts, nur Abgleich**. Der Abgleich läuft so oder so.
 * **Umfang** — was gesichert wird. Eine Zeile pro Kachel (siehe unten).
 
@@ -229,13 +252,13 @@ Aregoland läuft auf mehreren Geräten gleichzeitig. Sie teilen denselben EUDI-H
 
 **Neues Gerät hinzufügen:** Auf dem **neuen** Gerät die App starten — beim Einrichten zeigt sie einen QR-Code mit einem Code darunter. Auf einem Gerät, das schon läuft: Einstellungen → „Geräte" → „Gerät per QR hinzufügen" → den QR **scannen** oder den **Code einfügen**. Danach teilen beide Geräte dasselbe Konto und gleichen sich ab. Bei einem **Kind unter FSK 12** ist dafür kein EUDI-Nachweis nötig — der Verwalter richtet das zweite Gerät direkt ein; ab FSK 12 fragt die App den EUDI-Nachweis. **Gerät verloren?** In der Geräte-Liste auf das verlorene Gerät → „Entfernen" (oder „Ablösen") — nur diese eine Geräte-ID wird ungültig, die anderen laufen weiter.
 
-**Geräte verwalten:** Einstellungen → KONTO → „Geräte" — alle Geräte mit Online-Status, umbenennen, Hauptgerät umstellen, einzelne entfernen.
+**Geräte verwalten:** Einstellungen → KONTO → „Geräte" — alle Geräte mit Online-Status, umbenennen, einzelne entfernen. (Das Hauptgerät ist automatisch das älteste Gerät, nicht von Hand umstellbar.)
 
 ### Mehrere Profile verwenden
 
 Privates und Arbeit getrennt halten? Aregoland kennt „Profile". Jedes Profil hat eigene AL-ID, eigene Kontakte, eigene Räume — nach außen wie eine eigenständige Identität; niemand sieht, dass mehrere Profile zur selben Person gehören.
 
-**Neues Profil:** Einstellungen → KONTO → „Profile" → „Neues Profil erstellen" → internen Namen vergeben (nur du siehst ihn). **Wechseln:** beim App-Start (bei mehr als einem Profil) oder jederzeit über die Profile-Liste; bei mehreren Profilen erscheint im Einstellungs-Header auch ein Profil-Chip, der in die Profile-Liste führt. Pro Profil getrennt ist **alles** außer Dark-Mode und Sprache.
+**Neues Profil:** Einstellungen → KONTO → „Profile" → „Neues Profil erstellen" → internen Namen vergeben (nur du siehst ihn). **Voraussetzung:** nur mit **verifizierter FSK 18** und auf einem **vertrauten (EUDI-bestätigten) Gerät** — sonst ist der Knopf gesperrt. **Wechseln:** beim App-Start (bei mehr als einem Profil) oder jederzeit über die Profile-Liste; bei mehreren Profilen erscheint im Einstellungs-Header auch ein Profil-Chip, der in die Profile-Liste führt. Pro Profil getrennt ist **alles** außer Dark-Mode und Sprache.
 
 ### Daten löschen (Konto zurücksetzen / lokal löschen / Profildaten)
 
@@ -255,11 +278,11 @@ In Einstellungen → MODULE → **Wolke** gibt es den Abschnitt **„Daten lösc
 
 Avatar oben rechts → „Hilfe". Das Hilfe-Menü hat sechs Knöpfe: **Support-Chat**, **Meine Anliegen**, **Diagnose**, **Bedienung**, **Sicherheit**, **Notfall**.
 
-**Support-Chat** — eine Nachricht ans Aregoland-Team. Sie wird als **Forgejo-Issue** in einem **privaten** Repo (`Aregoland/aregoland-support`) angelegt, das nur das Team sieht — nicht öffentlich (eigene Infrastruktur, kein GitHub/Microsoft). **Anonym:** deine AL-ID wird nie ins Issue geschrieben; im Footer steht nur deine Sprache. Du kannst bis zu 20 Screenshots anhängen (max. 20 MB pro Bild). **Das Team kann dir direkt antworten** — die Antwort erscheint im selben Chat (deine Nachrichten rechts, Team-Antworten links mit „Aregoland-Team"). Folge-Nachrichten gehören zum selben Anliegen; mit **„Neues Anliegen"** startest du einen frischen Faden. Die Zuordnung läuft anonym über eine Anliegen-Nummer und ein kleines Geheimnis auf deinem Gerät — keine Kennung. **Technische Infos beilegen** (Schalter, standardmäßig AUS): schaltest du ihn an, kommen zusätzlich Betriebssystem + Version, Geräte-Typ, App-Version und Plattform mit — darunter steht sichtbar, was genau. Ohne den Schalter geht nichts davon mit. **Hinweis:** Auch wenn nur das Team mitliest — schick keine Passwörter mit.
+**Support-Chat** — eine Nachricht ans Aregoland-Team. Sie wird als **Forgejo-Issue** in einem **privaten** Repo (`Aregoland/aregoland-support`) angelegt, das nur das Team sieht — nicht öffentlich (eigene Infrastruktur, kein GitHub/Microsoft). **Privat, aber nicht anonym:** Das Anliegen landet nur im team-internen Repo. Deine AL-ID wird dabei als kleiner, unsichtbarer Marker in den Fußtext geschrieben — allein dafür, dass das Team dein Anliegen dem richtigen Konto zuordnen kann. Öffentlich ist davon nichts, aber „anonym" im strengen Sinn ist es dadurch nicht. Du kannst bis zu 20 Anhänge (Fotos oder Videos) beilegen, jeder bis 1 GB. **Das Team kann dir direkt antworten** — die Antwort erscheint im selben Chat (deine Nachrichten rechts, Team-Antworten links mit „Aregoland-Team"). Folge-Nachrichten gehören zum selben Anliegen; mit **„Neues Anliegen"** startest du einen frischen Faden. Antworten ordnet dein Gerät zusätzlich über eine Anliegen-Nummer und ein kleines Geheimnis zu, das nur lokal liegt. **Technische Infos beilegen** (Schalter, standardmäßig AUS): schaltest du ihn an, kommen zusätzlich Betriebssystem + Version, Geräte-Typ, App-Version und Plattform mit — darunter steht sichtbar, was genau. Ohne den Schalter geht nichts davon mit. **Hinweis:** Auch wenn nur das Team mitliest — schick keine Passwörter mit.
 
 **Meine Anliegen** — eine Liste deiner Support-Anliegen mit Stand (**Wartet**, **Antwort vom Team** oder **Abgeschlossen**) und der letzten Antwort; Antippen öffnet den Faden. Die Liste liegt **nur auf deinem Gerät** — der Server weiß nicht, welche Anliegen dir gehören (anonym). Der Mülleimer entfernt ein Anliegen **nur lokal** aus deiner Liste. **Roter Punkt = neue Antwort:** Kommt eine Team-Antwort, erscheint ein roter Punkt am Profilbild oben rechts und zieht sich als durchgehende Spur weiter — über den Menü-Eintrag „Hilfe" bis zu „Meine Anliegen" und der betroffenen Zeile. Ein Tipp auf den markierten „Hilfe"-Eintrag springt direkt zu „Meine Anliegen", damit du die neue Antwort schnell findest. Sobald du das Anliegen öffnest, verschwindet der Punkt überall wieder.
 
-**Diagnose** — eine technische Mitschrift auf deinem Gerät, die hilft, wenn etwas klemmt (Anruf kommt nicht an, keine Benachrichtigung, zweites Gerät hängt hinterher). Vier Sonden zum Einschalten: **Anruf**, **Verbindung**, **Push-Zustellung** und **Geräte-Abgleich**.
+**Diagnose** — eine technische Mitschrift auf deinem Gerät, die hilft, wenn etwas klemmt (Anruf kommt nicht an, keine Benachrichtigung, zweites Gerät hängt hinterher). Zehn Bereiche zum Einschalten: **Anruf**, **Verbindung**, **Push-Zustellung**, **Geräte-Abgleich**, **Alltag**, **Chat-Versand**, **Wolke-Sicherung**, **Welt/Entdecken**, **Server-/Netz-Anfragen** und **Sensor-Zugriffe**.
 * **Standardmäßig AUS:** Es wird erst mitgeschrieben, nachdem du eine Sonde bewusst einschaltest (Schalter oben in der jeweiligen Karte). Davor liegt nichts vor.
 * **So teilst du:** Du klappst die Karte auf, liest den Text und tippst auf **Teilen** oder **Kopieren** — die App schickt nichts von allein. Jede Weitergabe ist deine eigene Geste. **Leeren** wirft die Mitschrift wieder weg.
 * **Kein Inhalt, kein Bild:** Mitgeschrieben werden nur technische Schritte (z.B. „Verbindung steht", „Weck-Ruf angekommen") — nie Gesprächsinhalte. Die App macht **niemals** selbst ein Bild vom Bildschirm.
@@ -273,7 +296,7 @@ Avatar oben rechts → „Hilfe". Das Hilfe-Menü hat sechs Knöpfe: **Support-C
 **Notfall** — eine Liste vertrauenswürdiger externer Anlaufstellen, sortiert nach Themen; ein Tipp auf die Nummer ruft direkt an. Zum Beispiel:
 * **Akuter Notfall:** Polizei 110, Rettungsdienst/Feuerwehr 112, Giftnotruf
 * **Seelische Krise & Suizid:** Telefonseelsorge 116 123 / 0800 1110111, U25 Online-Beratung, Deutsche Depressionshilfe
-* **Nummer gegen Kummer** (116 111), Hilfe-Telefon Sexueller Missbrauch, Hilfe-Telefon Gewalt gegen Frauen, Weisser Ring — pro EU-Land lokalisiert.
+* **Nummer gegen Kummer** (116 111), Hilfe-Telefon Sexueller Missbrauch, Hilfe-Telefon Gewalt gegen Frauen, Weisser Ring. (Aktuell sind die Nummern für **Deutschland** hinterlegt; weitere EU-Länder kommen.)
 
 **Bei Kind-Konten gilt:** der Verwalter kann den Notfall-Bereich **nicht** sperren, einsehen oder einschränken (siehe „Familie & Kinderschutz"). Hilfe-Aufrufe werden nicht protokolliert.
 
@@ -287,13 +310,13 @@ Avatar oben rechts → „Hilfe". Das Hilfe-Menü hat sechs Knöpfe: **Support-C
 * **Briefkasten-Prinzip:** missbraucht jemand Aregoland für eine Straftat, gibt Aregoland auf rechtlich gültige Anfrage nur den EUDI-Hash heraus; die reale Identität löst allein die staatliche EUDI-Authority auf (auf richterliche Anordnung). Aregoland ist „Briefkasten", nicht „Ermittler".
 * **Kind-Konten sind immer nicht auffindbar** — vom Server erzwungen, egal was der Schalter sagt.
 * **Lokal löschen ≠ Konto zurücksetzen:** Lokal löschen ist harmlos (Konto bleibt), Konto zurücksetzen ist endgültig.
-* **Support-Chat ist privat:** anonym (kein AL-ID-Bezug) und nur für das Aregoland-Team sichtbar, nicht öffentlich. Keine Passwörter reinschreiben; für besonders Sensibles `support@aregoland.de`.
+* **Support-Chat ist privat, aber nicht anonym:** nur für das Aregoland-Team sichtbar (nicht öffentlich); deine AL-ID liegt als unsichtbarer Marker im Anliegen, damit es dem richtigen Konto zugeordnet werden kann. Keine Passwörter reinschreiben; für besonders Sensibles `support@aregoland.de`.
 * **Notfall-Anlaufstelle nicht von Eltern kontrollierbar** — bewusst, weil Missbrauch überwiegend aus dem nahen Umfeld kommt.
 
 ## Häufige Fragen
 
 **Ich habe nichts „erstellt" — habe ich trotzdem ein Konto?**
-Ja. Das Konto entsteht beim ersten App-Start automatisch (siehe `Bedienung/3 Willkommen.md`). Du erkennst es an deiner AL-ID unter „Mein Konto → Profil".
+Ja. Das Konto entsteht beim ersten App-Start automatisch (siehe `Bedienung/3 Dashboard Bedienung.md`). Du erkennst es an deiner AL-ID unter „Mein Konto → Profil".
 
 **Wie bestätige ich mein Alter, wenn ich gar keine EU-Wallet habe?**
 Solange die echte EU-Wallet noch nicht angebunden ist, generiert die App den EUDI-Hash zum Testen selbst — du wählst nur die Stufe (6/12/16/18). Sobald die EU-Wallet verfügbar ist, läuft es darüber.

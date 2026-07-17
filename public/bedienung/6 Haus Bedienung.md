@@ -62,9 +62,21 @@ Du bist automatisch der **Gründer**.
 
 **Jedes Haus entsteht mit den strengsten Schutz-Schaltern:** FSK 18, nur Spitznamen erlaubt, FSK-Schutz und Anzeigename-Schutz immer an. Möchtest du einen Schalter lockern (Haus für jüngere Nutzer öffnen, Klarnamen erlauben, FSK-Schutz ausschalten), gehst du **nach dem Erstellen** in den Haus-Einstellungen den Antrags-Pfad **„Schutz-Schalter beantragen"** (siehe unten). Eine direkte Lockerung beim Anlegen ist bewusst nicht möglich — das ist das gemeinsame Schutzschild für Kinder.
 
+### Was ein Haus kostet (Abo)
+
+Ein eigenes Haus ist **kostenpflichtig: 1 € pro Monat pro Haus** — bezahlt vom Gründer. So läuft es:
+
+* Die ersten **7 Tage sind gratis** (Probe).
+* Danach lädst du in den Haus-Einstellungen **1 € auf = 30 weitere Tage**.
+* Zahlst du nicht, kommt zuerst eine **Karenz von 7 Tagen** (alles läuft normal weiter, mit Hinweis).
+* Dann wird das Haus **30 Tage gesperrt** — niemand kann mehr rein oder schreiben.
+* Bleibt es auch dann unbezahlt, wird es **endgültig gelöscht** (rund 37 Tage nach Ablauf).
+
+Das ist bereits eingebaut und wird **vom Server durchgesetzt**. Die Räume im Haus erben den Abo-Status vom Haus — es gibt kein eigenes Abo pro Raum. Mehr zum Bezahl-Bereich: `Bedienung/9 Geld Bedienung.md`.
+
 ### Schutz-Schalter beantragen
 
-In den Haus-Einstellungen → **„Schutz-Schalter beantragen"**. Das Formular fragt: **Welcher Schalter?** (FSK-Stufe senken / FSK-Modul ausschalten), **Gewünschter Wert** (FSK 6 / 12 / 16), **Name der Institution**, **Webseite**, **Offizielle E-Mail**, **Begründung** — dann **„Antrag absenden"**. Aregoland prüft jeden Antrag manuell (mit einem Pädagogen-Beirat). Wird ein gelockerter Schutz 30 Tage nicht bestätigt, fällt das Haus automatisch auf FSK 18 zurück.
+In den Haus-Einstellungen → **„Schutz-Schalter beantragen"**. Das Formular fragt: **Welcher Schalter?** (FSK-Stufe senken / FSK-Modul ausschalten), **Gewünschter Wert** (FSK 6 / 12 / 16), **Name der Institution**, **Webseite**, **Offizielle E-Mail**, **Begründung** — dann **„Antrag absenden"**. Aregoland prüft jeden Antrag von Hand (das Team sieht ihn sich an). Wird ein gelockerter Schutz 30 Tage nicht bestätigt, fällt das Haus automatisch auf FSK 18 zurück.
 
 ### Andere einladen — per QR-Code / Kurzcode
 
@@ -73,7 +85,7 @@ In den Haus-Einstellungen → **„QR-Code"** (derselbe Bildschirm öffnet sich 
 * **Einladen als** — Admin oder Gast (Gast hat zunächst keinen Zugriff, der Admin weist später eine Rolle zu)
 * **Gültigkeit** — 10 Minuten, 1 Stunde, 24 Stunden, 7 Tage, 30 Tage, Unbegrenzt oder eigene Dauer
 
-Aregoland erzeugt einen **QR-Code** und einen **Kurzcode** (6 Zeichen, z.B. „9X9HX3"; **einmalig** verwendbar und zusätzlich 1 Stunde gültig). Andere scannen den QR oder geben den Kurzcode über **„Neues Haus → Einladung annehmen"** ein.
+Aregoland erzeugt einen **QR-Code** und einen **Kurzcode** (6 Zeichen, z.B. „9X9HX3"). Beide gelten so lange wie die oben gewählte Gültigkeit und lassen sich **mehrfach** einlösen (bis sie ablaufen) — praktisch, um mit demselben Code mehrere Leute einzuladen. Andere scannen den QR oder geben den Kurzcode über **„Neues Haus → Einladung annehmen"** ein.
 
 ### Andere einladen — per Anfrage (Selbst-Beitritt für öffentliche Häuser)
 
@@ -221,13 +233,13 @@ Findet ein Mitglied keinen passenden Slot, kann es eine **Anfrage mit Wunschzeit
 
 ### Anrufe im Haus (Audio/Video)
 
-Ein Anruf gehört nicht zum Haus als Ganzem, sondern zu einem **Kanal** (Raum-Call) oder zu einer konkreten **Person** (Direkt-Anruf aus Menschen / Mitglieder-Liste). Öffne dazu den Kanal — oben rechts findest du das Audio- und das Video-Symbol. Bild und Ton laufen direkt zwischen den Geräten (Mesh, Ende-zu-Ende verschlüsselt). Der Aregoland-Server vermittelt nur den Verbindungs-Aufbau, sieht aber den Inhalt nie. Eine Obergrenze der Teilnehmerzahl ist nicht fest im Client — sie kommt vom Server (Standard: unbegrenzt).
+Ein Anruf gehört nicht zum Haus als Ganzem, sondern zu einem **Kanal** (Raum-Call) oder zu einer konkreten **Person** (Direkt-Anruf aus Menschen / Mitglieder-Liste). Öffne dazu den Kanal — oben rechts findest du das Audio- und das Video-Symbol. Bild und Ton laufen direkt zwischen den Geräten (Mesh, Ende-zu-Ende verschlüsselt). Der Aregoland-Server vermittelt nur den Verbindungs-Aufbau, sieht aber den Inhalt nie. Für die Teilnehmerzahl gibt es eine Obergrenze: im direkten Mesh **bis 8** Teilnehmer; hat das Haus einen eigenen Media-Knoten, sind es **bis 50**. (Also nicht „unbegrenzt".)
 
 Läuft im Hintergrund bereits ein Anruf (z.B. weil du in die Haus-Übersicht zurückgegangen bist), zeigt der Haus-Header rechts einen grünen pulsierenden Hinweis mit der Teilnehmerzahl — Tipp darauf, um den Anruf zu verlassen.
 
 Die **Moderation ist rollengebunden**: Wer die Berechtigung „Anrufe moderieren" hat, kann andere stummschalten oder rauswerfen — es ist nicht „der erste Joiner gewinnt". Bildschirm teilen ist möglich (Warnung beim Aktivieren), aktuell mit FSK-16-Gate (das Gate fällt später, dafür kommt eine deutlichere Warnung).
 
-Aufnahmen für Gruppen-Calls fehlen aktuell, kommen später (1:1-Calls können bereits aufnehmen — siehe `Bedienung/4 Menschen.md`).
+Aufnahmen für Gruppen-Calls fehlen aktuell, kommen später (1:1-Calls können bereits aufnehmen — siehe `Bedienung/4 Menschen Bedienung.md`).
 
 ### Netzwerk-Helfer aktivieren (Gründer/Admins)
 
@@ -270,13 +282,13 @@ Zu jeder Datei liegt im verlinkten Release eine **SHA-256-Prüfsumme** (`SHA256S
 
 ## Wichtig zu wissen
 
-* **Haus-Inhalte: ein anderer Pfad als 1:1-Chats:** Nachrichten in Haus- und Raum-Kanälen laufen über das Aregoland-Server-Relay, das sie nur an die gerade erreichbaren Mitglieder weiterreicht und nichts davon aufhebt, nicht strikt direkt zwischen den Geräten wie 1:1-Chats. Wer beim Senden offline war, holt die verpassten Nachrichten beim nächsten direkten Treffen über den P2P-Schnappschuss nach. Die Verschlüsselung läuft Ende-zu-Ende über Sender Keys (kleines Mitglieder-Set) bzw. MLS (große Häuser ab ~7 Mitglieder) — Aregoland-Server sehen nur die verschlüsselten Pakete.
+* **Haus-Inhalte: ein anderer Pfad als 1:1-Chats:** Nachrichten in Haus- und Raum-Kanälen laufen über das Aregoland-Server-Relay, das sie nur an die gerade erreichbaren Mitglieder weiterreicht und nichts davon aufhebt, nicht strikt direkt zwischen den Geräten wie 1:1-Chats. Wer beim Senden offline war, holt die verpassten Nachrichten beim nächsten direkten Treffen über den P2P-Schnappschuss nach. Die Verschlüsselung läuft Ende-zu-Ende über Sender Keys (kleines Mitglieder-Set) bzw. MLS (große Häuser, standardmäßig ab ~1000 Mitgliedern) — Aregoland-Server sehen nur die verschlüsselten Pakete.
 * **Server-Speicherung minimal:** Bei privaten Häusern speichert der Aregoland-Server nichts — auch keinen Puffer für Offline-Zustellung. Bei öffentlich gelisteten Häusern ist die Haus-Kennung und die Gründer-Geräte-ID gespeichert (für die Suche). Inhalte und Mitgliederlisten **immer nur lokal** auf den Geräten.
 * **Mitglieder-Wartezimmer:** Wer einer Einladung folgt, ist erstmal **Gast** — sieht nichts. Erst wenn der Admin/Gründer eine echte Rolle vergibt, öffnet sich der Zugang. Schutz gegen Fehl-Einladungen.
 * **Privacy by Design auch für den Gründer:** Der Gründer sieht nur Kanäle und Räume, in deren Lese-Rolle bzw. Maske er ausdrücklich eingetragen ist — kein Auto-Zugriff allein durch die Gründer-Rolle. Beim Erstellen eines Raums fragt die App, ob der Gründer sich selbst Zugriff geben will.
 * **Sichtbarkeit läuft über Rollen:** Wer welche Räume, Kanäle und Beiträge sieht, entscheidet allein die Rolle eines Mitglieds. Wer etwas laut seiner Rolle nicht sehen darf, bekommt es gar nicht erst aufs Gerät.
 * **Direkter Spiel-Verkauf, B2B-Häuser, Politik-Häuser:** Sind in Vision. Werden umgesetzt wenn EUDI-Wallet produktiv und die Plattform stabil läuft.
-* **Verschlüsselung im Anruf:** 1:1-Anrufe nutzen die Standard-WebRTC-Verschlüsselung. Gruppen-Calls bis 7 TN nutzen zusätzlich eine eigene Frame-Verschlüsselung, für 1:1-Calls fehlt diese Schicht aktuell. Mehr in `Bedienung/Sicherheit.md`.
+* **Verschlüsselung im Anruf:** 1:1-Anrufe nutzen die Standard-WebRTC-Verschlüsselung. **Gruppen-Calls** nutzen zusätzlich eine eigene Frame-Verschlüsselung — über den ganzen Call hinweg (im Mesh bis 8, mit eigenem Media-Knoten bis 50 Teilnehmer), nicht nur bis zu einer bestimmten Größe; für 1:1-Calls fehlt diese Schicht aktuell. Das Sicherheits-Gesamtbild steht in `Bedienung/0 Übersicht Bedienung.md`.
 * **Beim Verlassen verlierst du alle Inhalte:** Verlässt du ein Haus, sind seine Inhalte auf deinem Gerät weg. Bei Wiederbeitritt werden Inhalte aus dem aktiven Stand der anderen Mitglieder neu synchronisiert (best-effort).
 
 ## Häufige Fragen
@@ -289,6 +301,9 @@ Das Haus ist die Außen-Klammer (Mitglieder, Rollen, FSK, Abo). Räume sind die 
 
 Kann jedes Haus öffentlich werden?
 Ja, der Gründer kann „Öffentlich auffindbar" anschalten. Default ist privat. Privates Haus = nur per Einladung.
+
+Was kostet ein Haus?
+1 € pro Monat pro Haus (die ersten 7 Tage gratis), bezahlt vom Gründer. Ohne Zahlung: 7 Tage Karenz, dann 30 Tage Sperre, dann Löschung. Details oben unter „Was ein Haus kostet (Abo)".
 
 Was ist der Unterschied zwischen Gründer und Admin?
 Beide haben technisch dieselben Rechte. Gründer ist der Schöpfer des Hauses (unveränderlich, außer Übergabe). Es gibt nur **einen** Gründer, aber mehrere Admins.
@@ -309,7 +324,7 @@ Was bedeutet „Beitrittsanfrage"?
 Wenn ein Haus öffentlich auffindbar ist, kann ein Interessent eine Anfrage schicken. Sie landet beim Admin in der Mitglieder-Kachel → „Anfragen" — er nimmt an oder lehnt ab.
 
 Wie viele Mitglieder kann ein Haus haben?
-Aktuell keine harte Grenze im Code. Praktisch begrenzt durch das Server-Routing (das wird ab sehr großen Häusern langsamer). Für sehr große Häuser kommt später eine optimierte Verteilungsarchitektur (MLS-Standard).
+Aktuell keine harte Grenze im Code. Praktisch begrenzt durch das Server-Routing (das wird ab sehr großen Häusern langsamer). Für sehr große Häuser schaltet die Verschlüsselung automatisch auf den effizienteren MLS-Standard um (ab ~1000 Mitgliedern) — das ist bereits eingebaut; an einer optimierten Verteilung für sehr große Häuser wird weiter gearbeitet.
 
 Werden Custom-Emojis in einem Haus unterstützt?
 Ja. Jedes Haus hat einen eigenen Emoji-Picker mit haus-spezifischen Custom-Emojis. Admins laden sie hoch, Mitglieder nutzen sie im Chat.

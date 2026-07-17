@@ -13,25 +13,28 @@ Dein **Backup** der Aregoland-Daten (Chats, Profile, Kontakte) liegt **nicht** b
 * **Schlagwörter** an Dateien hängen und danach filtern
 * **Anzeige-Modus pro Ordner** — Liste, Galerie oder Video-Galerie
 * **Lösch-Datum** an Dateien setzen — als Erinnerung für Aufbewahrungsfristen
-* **Foto-Backup vom Handy** einschalten — neue Aufnahmen landen automatisch in der Wolke
+* **Automatisch ins Nest aufnehmen** — neue Fotos und Videos landen automatisch in deiner Wolke (standardmäßig an)
 * **Papierkorb** verwalten — gelöschte Dateien zurückholen oder endgültig wegräumen
 * **Versionen** einer Datei sehen — frühere Stände zurückholen
 * **Haus-Wolke** nutzen — gemeinsamer Datei-Bereich in Familie, Schule, Verein
 
 ## Erste Schritte
 
-Tipp im Dashboard auf die Wolke-Kachel (Wolken-Symbol, türkis). Beim ersten Mal fragt die App: „Wo soll deine Wolke leben?" Die Wege:
+Tipp im Dashboard auf die Wolke-Kachel (Wolken-Symbol, türkis). Beim ersten Mal fragt die App: „Wo soll deine Wolke leben?" Es gibt drei Wege:
 
 * **Eigener PC** — die App zeigt dir Knöpfe für **Windows** und **Linux**. Du lädst die Aregoland-Desktop-App herunter, installierst sie, wählst beim ersten Start einen Ordner auf deiner Festplatte. Dein PC wird damit zum Wolke-Speicher. (Einen Mac-Download gibt es derzeit nicht.)
-* **Eigene Cloud (NextCloud)** — du verbindest dein NextCloud. Aregoland verschlüsselt deine Dateien, bevor sie hochgeladen werden; NextCloud sieht nur unlesbaren Daten-Brei.
-* **Eigener Server** — für Technik-Affine: NAS, Raspberry Pi, Heim-Server oder ein Speicher-Dienst (S3, WebDAV).
-* **Microsoft (OneDrive)** und **Google Drive** — stehen im Setup mit dem Schild **„Demnächst verfügbar"** und sind noch nicht wählbar.
+* **Google Drive** — du verbindest dein Google-Konto. Aregoland verschlüsselt deine Dateien, bevor sie hochgeladen werden; Google sieht nur unlesbaren Daten-Brei.
+* **Eigener Server** — für Technik-Affine: NAS, Raspberry Pi, Heim-Server, ein Speicher-Dienst (S3, WebDAV) oder deine eigene **NextCloud**. NextCloud ist kein eigener Knopf im Setup, sondern läuft über diesen Weg.
+
+(Microsoft/OneDrive ist derzeit nicht dabei.)
 
 Du musst nicht direkt wählen — du kannst den Dialog mit dem X schließen und später jederzeit über das Mehr-Menü einen Speicher zuweisen.
 
+**Kind-Konten:** Bindet ein Kind (unter Altersfreigabe 16) eine eigene externe Cloud an (z.B. Google Drive), bekommt sein Verwalter eine kurze Info-Nachricht darüber — welchen Speicher-Dienst das Kind angebunden hat. Der Verwalter greift nicht ein, sieht es aber.
+
 ## Ordner und mehrere Speicher
 
-Im Hauptverzeichnis legst du Ordner an, zum Beispiel „Familienfotos", „Verträge", „Schule". Ordner können beliebig viele Unterordner haben.
+Im Hauptverzeichnis legst du Ordner an, zum Beispiel „Familienfotos", „Verträge", „Schule". Ordner kannst du bis zu **32 Ebenen tief** verschachteln — pro Ebene beliebig viele Ordner.
 
 Pro Hauptordner kannst du **mehrere Speicher gleichzeitig** in einer Reihenfolge auflisten. Beispiel:
 
@@ -55,32 +58,34 @@ Unterordner erben den Speicher vom Hauptordner — keine extra Frage bei jedem V
 
 ## Verschlüsselung
 
-Standardmäßig verschlüsselt Aregoland deine Dateien **bevor** sie hochgeladen werden. OneDrive, Google Drive oder NextCloud sehen nur unlesbaren Daten-Brei. Den Inhalt kannst nur du lesen — und wem du ihn freigibst.
+Standardmäßig verschlüsselt Aregoland deine Dateien **bevor** sie hochgeladen werden. Google Drive oder NextCloud sehen nur unlesbaren Daten-Brei. Den Inhalt kannst nur du lesen — und wem du ihn freigibst.
 
-**Lesezeichen-Modus**: Wenn eine Datei schon woanders liegt (z.B. ein Share-Link aus deinem OneDrive), kannst du sie nur in Aregoland sichtbar machen, ohne sie nochmal hochzuladen. Aregoland speichert nur den Link. Vorsicht: in diesem Modus sieht der Anbieter den Inhalt — die Aregoland-Verschlüsselung greift nicht.
+**Lesezeichen-Modus**: Wenn eine Datei schon woanders liegt (z.B. ein Share-Link aus einer anderen Cloud), kannst du sie nur in Aregoland sichtbar machen, ohne sie nochmal hochzuladen. Aregoland speichert nur den Link. Vorsicht: in diesem Modus sieht der Anbieter den Inhalt — die Aregoland-Verschlüsselung greift nicht.
 
 ## Pro Gerät entscheiden: speichern oder nur ansehen
 
 Wenn du Aregoland auf mehreren Geräten benutzt (Handy + PC + Tablet), kannst du für jedes Gerät einzeln entscheiden: soll die Wolke ihre Inhalte da wirklich speichern, oder nur die Liste mit Vorschau-Bildern zeigen?
 
-* **Wolke speichern** — alle Dateien liegen verschlüsselt auf dem Gerät. Du kannst sie sofort öffnen, auch offline. Praktisch für das Gerät, das du dauernd dabei hast.
+* **Dauer-Sicherung** — alle Dateien liegen verschlüsselt und dauerhaft auf dem Gerät. Du kannst sie sofort öffnen, auch offline. Praktisch für das Gerät, das du dauernd dabei hast. (Der Schalter hieß früher „Wolke speichern"; der neue Name macht klar: das Gerät *hält* die Dateien, es lädt sie nicht irgendwo hoch.)
 * **Nur Abbild** — das Gerät zeigt nur die Liste und Vorschau-Bilder, die Datei selbst liegt woanders. Praktisch für ein altes Tablet, ein Notgerät oder das Tablet der Oma, das nicht jede Foto-Sammlung herunterziehen soll.
 
-Den Schalter findest du in **Mein Konto → Geräte**, pro Geräte-Zeile. Standardmäßig speichert dein Hauptgerät, alle anderen Geräte zeigen nur Abbild.
+Den Schalter findest du auf dem Bildschirm **„Geräte & Sicherung"** (in der Wolke über **„Geräte"**, oder **Mein Konto → Geräte**), pro Geräte-Zeile. Standardmäßig macht dein Hauptgerät „Dauer-Sicherung", alle anderen Geräte zeigen nur Abbild.
 
-Klick auf eine Datei macht das Richtige automatisch: ist sie lokal da, öffnet sie sofort. Ist sie es nicht, holt Aregoland sie aus deinem Speicher (PC, OneDrive, Google Drive, NextCloud, oder wo auch immer). Ist sie nur auf einem anderen Gerät und das ist offline, kommt eine ehrliche Meldung: „Datei liegt nur auf X, gerade nicht erreichbar."
+Klick auf eine Datei macht das Richtige automatisch: ist sie lokal da, öffnet sie sofort. Ist sie es nicht, holt Aregoland sie aus deinem Speicher (PC, Google Drive, NextCloud, oder wo auch immer). Ist sie nur auf einem anderen Gerät und das ist offline, kommt eine ehrliche Meldung: „Datei liegt nur auf X, gerade nicht erreichbar."
 
-## Foto-Backup vom Handy
+## Dein Nest — automatisch sichern und verteilen
 
-In den Wolke-Einstellungen kannst du automatisches Backup einschalten: alle neuen Fotos und Videos vom Handy landen verschlüsselt in einem Ordner „Aufnahmen". Aregoland zeigt sie in der Galerie-Ansicht — Raster mit Vorschau, sortiert nach Datum, Personen-Gruppen, Karten-Ansicht.
+Wie deine Sachen gesichert und über deine Geräte verteilt werden, regelt das **„Nest"** auf dem Bildschirm **„Geräte & Sicherung"** (in der Wolke über **„Geräte"**, oder **Mein Konto → Geräte**). Du musst nichts anlegen — deine Geräte gleichen sich von selbst ab. Zwei Dinge stellst du hier ein:
 
-Standardmäßig ist das aus. Beim ersten Anschalten wird ein Anfangs-Stempel gesetzt — nur neue Aufnahmen werden automatisch hochgeladen. Wenn du alte Fotos auch sichern willst, machst du das manuell über Stapel-Auswahl.
+**1. Automatisch ins Nest aufnehmen** — pro Bereich legst du fest, ob neue Sachen von selbst ins Nest wandern: **Fotos** und **Videos** sind standardmäßig **an**, **Dokumente** aus. So landen neue Aufnahmen vom Handy automatisch verschlüsselt in deiner Wolke; Aregoland zeigt sie in der Galerie-Ansicht (Raster mit Vorschau, nach Datum sortiert). Gezählt wird ab dem Einschalten — ältere Aufnahmen nimmst du über die Stapel-Auswahl dazu.
 
-## Backup deiner Aregoland-Daten — liegt in Mein Konto
+**2. Auf welchen Geräten liegt was** — für jeden Bereich (Fotos, Videos, Dokumente und deine übrigen Aregoland-Daten) wählst du je Gerät eine von drei Möglichkeiten:
 
-Die Sicherung deiner Aregoland-Daten (Chats, Profile, Kontakte, Einstellungen) sitzt **nicht** bei deinen Dateien, sondern in der Wolke unter **„Geräte & Sicherung"**. Du musst dort nichts anlegen: deine Geräte gleichen sich von selbst ab, und du sagst nur, ob zusätzlich ein eigenes Gerät oder eine Cloud dauerhaft alles halten soll. Unter **Umfang** stellst du ein, was gesichert wird — eine Zeile pro Kachel, Fotos und Sprachnachrichten getrennt schaltbar. Details und der wichtige Hinweis, warum ein zweites Gerät dein Rettungsanker ist: `Bedienung/2 Mein Konto Bedienung.md`.
+* **Alle Geräte** — liegt auf jedem deiner Geräte (Standard)
+* **Nur dieses Gerät** — nur hier, sonst nirgends
+* **Nicht dieses Gerät** — überall außer hier (praktisch fürs alte Tablet, das die große Foto-Sammlung nicht ziehen soll)
 
-Das **Foto-Backup** vom Handy (siehe oben) ist eine andere Sache — das schaltest du in den Wolke-Einstellungen separat ein und es sichert nur Fotos und Videos.
+Zusätzlich zu deinen Geräten kannst du eine Cloud als dauerhafte Sicherung einbinden; Fotos/Videos und Sprachnachrichten lassen sich dabei getrennt schalten. Warum ein zweites Gerät dein wichtigster Rettungsanker ist, steht in `Bedienung/2 Mein Konto Bedienung.md`.
 
 ## Alle Daten exportieren (DSGVO)
 

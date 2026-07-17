@@ -6,7 +6,7 @@
 
 ## Was kann ich damit machen?
 
-* **Kontakt hinzufügen** — der Plus-Knopf oben im Header öffnet einen Dialog mit deinem eigenen QR-Code/Kurzcode und einem Scanner für den Code des anderen
+* **Kontakt hinzufügen** — der Plus-Knopf oben im Header öffnet eine eigene Seite, auf der du den Kurzcode der anderen Person eingibst oder ihren QR-Code scannst. Deinen **eigenen** Code zeigst du unter **Mein Konto → QR-Code**
 * **Schreiben** — auf einen Listen-Eintrag tippen, Chat öffnet sich
 * **Anrufen** — der Telefon-Knopf rechts startet einen Audio-Anruf, der Kamera-Knopf einen Video-Anruf
 * **Profil ansehen** — auf den Avatar links tippen, dann öffnet sich die Profil-Ansicht
@@ -19,14 +19,16 @@
 
 ### Kontakt hinzufügen
 
-Oben in der Menschen-Liste, rechts neben deinem Profil-Foto, sitzt ein blauer Plus-Knopf. Tippst du ihn an, öffnet sich der „Kontakt hinzufügen"-Dialog von unten. Er hat zwei Reiter:
+Oben in der Menschen-Liste, rechts neben deinem Profil-Foto, sitzt ein blauer Plus-Knopf. Tippst du ihn an, öffnet sich eine eigene **Seite** (kein Fenster von unten) mit zwei aufklappbaren Karten:
 
-* **Mein Code** — Aregoland zeigt dir deinen eigenen QR-Code und einen sechsstelligen Kurzcode. Den QR-Code kann jemand mit seiner Aregoland-Kamera scannen, den Kurzcode kann jemand bei sich eingeben. Beides ist einmalig benutzbar und läuft nach kurzer Zeit ab (QR-Code 10 Minuten, Kurzcode 1 Stunde), damit niemand alte Codes wiederverwendet
-* **Hinzufügen** — der umgekehrte Weg. Du gibst entweder den Kurzcode der anderen Person ein, oder du startest die Kamera und scannst ihren QR-Code
+* **+ Kontakt** — hier fügst du jemanden hinzu: du gibst den **Kurzcode** der anderen Person ein oder wechselst auf **QR-Code** und scannst ihren QR mit der Kamera.
+* **Öffentliche Kontakte** — die Verzeichnis-Suche: Menschen finden, die sich öffentlich auffindbar gemacht haben (erst ab Altersfreigabe 16).
+
+Deinen **eigenen** Code zum Weitergeben zeigst du nicht mehr hier, sondern unter **Mein Konto → QR-Code** — ein 6-Zeichen-Code (als QR und als Klartext, dieselbe Sache), einmalig einlösbar und 5 Minuten gültig.
 
 Sobald einer den Code des anderen einliest, läuft der Rest automatisch — ihr habt euch beide als Kontakt, ohne dass der andere noch was tun muss. Der Kontakt wird auf beiden Geräten gespeichert, ihr seht euch in der Menschen-Liste und könnt direkt schreiben oder anrufen — verschlüsselt, ohne Umweg über einen Server.
 
-Auf Kind-Konten ist der Plus-Knopf ausgegraut. Neue Kontakte legt dort der Verwalter (Mama, Papa) an — er bekommt eine Anfrage, wenn jemand das Kind erreichen will (siehe Abschnitt „Wenn du ein Kind-Konto bist").
+**Je nach Altersfreigabe (FSK) geht nicht alles:** Unter **16** kannst du Kontakte **nur per QR-Scan vor Ort** aufnehmen — Kurzcode-Eingabe und Verzeichnis-Suche sind dann gesperrt (das gilt für **jedes** Konto dieser Stufe, nicht nur für klassische Kind-Konten). Unter **12** kannst du zusätzlich deinen **eigenen** Code nicht anzeigen (Codes von anderen scannen geht weiterhin). Ab **16** sind Kurzcode, Suche und QR frei. Auf einem vom Verwalter geführten Kind-Konto (FSK 0/6) ist der Plus-Knopf ganz gesperrt — dort legt der Verwalter (Mama, Papa) die Kontakte an und bekommt eine Anfrage, wenn jemand das Kind erreichen will (siehe „Wenn du ein Kind-Konto bist").
 
 ### Die Liste lesen
 
@@ -88,9 +90,9 @@ Tap auf einen Modus übernimmt ihn sofort für den aktiven Reiter. Am aktiven Mo
 
 ### Suchen
 
-Tippe oben im Header auf die Lupe — eine Suchleiste klappt aus, der Cursor steht direkt drin. Aregoland sucht parallel in vier Quellen:
+Tippe oben im Header auf die Lupe — eine Suchleiste klappt aus, der Cursor steht direkt drin. Aregoland durchsucht parallel deine ganzen Menschen-Daten; die Treffer erscheinen in fünf Gruppen — **Personen**, **Gruppen**, **Räume**, **Nachrichten** und **Anrufe**:
 
-* **Namen** von Personen, Gruppen, Räumen (auch Spitznamen)
+* **Namen** von Personen, Gruppen und Räumen (auch Spitznamen)
 * **Nachrichten-Inhalte** in allen Chats und Räumen
 * **Anrufe** mit Datum und Dauer
 
@@ -141,11 +143,15 @@ Unterschied zum Blockieren: **Blockieren** stoppt die Person nur für dich. **Me
 
 ### Wenn du ein Kind-Konto bist
 
-Bei Kind-Konten (egal welche FSK-Stufe es selbst über die EUDI-Verifizierung gesetzt hat) ist der Schutz fest eingebaut und nicht abschaltbar:
+Wie streng der Schutz ist, hängt von der Altersfreigabe (FSK) ab:
+
+**Jüngste Stufe (FSK 0 oder 6) — der Verwalter führt alles.** Der Plus-Knopf ist gesperrt, der Schutz nicht abschaltbar:
 
 * Du siehst nur Kontakte, die dein Verwalter (Mama, Papa) für dich freigegeben hat
 * Du kannst niemanden selbst hinzufügen — auch keinen QR-Code scannen
 * Wenn ein Fremder dir schreiben will, sieht das nicht du, sondern dein Verwalter — er entscheidet, ob du den Kontakt bekommst. Auch Anrufe klingeln auf deinem Gerät nicht durch
+
+**Ab FSK 12 — du darfst selbst, aber nur vor Ort.** Ab dieser Stufe kannst du selbst Kontakte aufnehmen, aber **nur per QR-Scan in Person**: ihr müsst euch treffen und du scannst ihren QR. Kurzcode-Eingabe und Verzeichnis-Suche bleiben bis FSK 16 gesperrt; deinen eigenen Code zum Zeigen bekommst du ab 12.
 
 Das Setting „Nachrichten und Anrufe von Unbekannten" aus dem Datenschutz-Bereich ist auf Kind-Konten nicht sichtbar — du brauchst es nicht, weil der Schutz oben schon greift.
 

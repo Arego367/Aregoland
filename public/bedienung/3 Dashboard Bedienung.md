@@ -3,7 +3,7 @@
 
 ## Was ist das?
 
-Das Dashboard ist dein Startbildschirm — das Erste, was du nach dem Einrichten siehst und der Ausgangspunkt für alles andere. Oben sitzt die Wetter-Anzeige und dein Konto-Zugang, darunter die Kacheln, über die du in die Module springst (Menschen, Alltag, Haus, Welt, Entdecken, Wolke).
+Das Dashboard ist dein Startbildschirm — das Erste, was du nach dem Einrichten siehst und der Ausgangspunkt für alles andere. Oben sitzt die Wetter-Anzeige und dein Konto-Zugang, darunter die Kacheln, über die du in die Module springst (Menschen, Alltag, Kreis, Haus, Welt, Entdecken, Geld, Wolke, Tagebuch).
 
 Beim allerersten Start läufst du zuerst durch den kurzen Willkommen-Schritt (Konto entsteht automatisch, Alter bestätigen) — danach landest du hier.
 
@@ -17,13 +17,19 @@ Der Willkommen-Bereich ist das Erste, was du siehst, wenn du Aregoland zum erste
 
 Beim allerersten Start legt Aregoland dein Konto **automatisch** an: ein kryptografisches Schlüsselpaar auf deinem Gerät, daraus deine interne **Geräte-ID** und — sobald du online bist — deine öffentliche **AL-ID** (Format `AL-…`, die teilst du mit anderen). Es gibt keinen „Loslegen"-Knopf, keinen Namens-Schritt, keinen Einrichtungs-Assistenten. Dein privater Schlüssel verlässt dabei nie das Gerät.
 
+### Zuerst: Datenschutz bestätigen
+
+Noch bevor die Alters-Auswahl erscheint, kommt ein **Pflicht-Schritt** mit der Überschrift „Bevor es losgeht": Du liest die Datenschutzerklärung (per Link im vollen Wortlaut aufklappbar) und setzt einen Haken bei „Ich habe die Datenschutzerklärung gelesen und stimme der Verarbeitung meiner Daten … zu". Erst dann wird der **„Weiter"**-Knopf aktiv — ohne Haken geht es nicht weiter, die Alters-Karten erscheinen erst danach. Deine Zustimmung wird nur lokal auf dem Gerät gemerkt, also fragt Aregoland sie beim nächsten Start nicht noch einmal.
+
 ### Alters-Gate — „Wähle, wie es losgeht"
 
-Der erste Bildschirm ist ein **Pflicht-Schritt** mit der Überschrift „Willkommen bei Aregoland — Wähle, wie es losgeht". Du hast zwei Karten:
+Nach der Datenschutz-Bestätigung kommt der **Pflicht-Schritt** mit der Überschrift „Willkommen bei Aregoland — Wähle, wie es losgeht". Du hast drei Karten:
 
 **Mit EUDI bestätigen** — du wählst dein Alter. Es erscheint „Welches Alter bestätigst du?" mit vier Stufen: **FSK 6, 12, 16, 18**. Du tippst eine Stufe an und auf „Alter bestätigen". Solange die echte EU-Wallet noch nicht angebunden ist, bestätigst du dein Alter hier zum Testen selbst — du gibst **keine Prüfnummer und keinen Hash** ein, die Stufen-Auswahl genügt, der Rest passiert im Hintergrund. Danach verschwindet das Gate und du landest auf dem Startbildschirm.
 
 **Dieses Gerät gehört einem Kind** — für das Gerät eines Kindes. Der Blickwinkel ist gedreht: nicht die Eltern fügen das Kind hinzu, sondern das **Kind-Gerät fügt einen Verwalter hinzu**. Nach dem Antippen kommt der Hinweis „Bitte deinen Verwalter, auf seinem Gerät den Verknüpfungs-Code zu öffnen, und scanne ihn hier." plus ein Knopf **„Code scannen"**. Erst wenn du darauf tippst, öffnet sich die Kamera. Du scannst den **Verknüpfungs-Code** vom Gerät des Verwalters — damit wird das Kind-Konto mit ihm verbunden.
+
+**Dieses Gerät zu meinem Konto hinzufügen** — für den Fall, dass du Aregoland schon auf einem anderen Gerät hast. Dieses Gerät zeigt dann einen QR-Code, den du mit dem bereits laufenden Gerät scannst; danach holt es sich dein Konto von selbst (mehr unten unter „Konto wiederherstellen / weiteres Gerät").
 
 Es gibt **keinen** Weg, das Alters-Gate zu überspringen. Solange du nichts bestätigt hast, bleibt es stehen — ohne Bestätigung (oder Einrichtung als Kind-Gerät) kommst du nicht auf den Startbildschirm.
 
@@ -39,7 +45,7 @@ Ein **zweites Gerät ist dein einziger Rettungsweg** — der Schlüssel zu deine
 * **Start-Stufe ist FSK 0 (unbestätigt):** bis du dein Alter bestätigst, sind soziale Funktionen (Menschen, Haus, Welt) zu. Das Alters-Gate fragt es gleich beim Start ab.
 * **Alters-Bestätigung gehört zur Person, nicht zur Verwalter-Rolle:** ein Verwalter setzt **keine** FSK-Stufe für ein Kind. Das Kind bestätigt selbst — heute zum Testen über die Stufen-Auswahl, später über die echte EU-Wallet.
 * **Kein Name nötig:** beim Anlegen wird kein Name abgefragt. Einen Anzeigenamen setzt du optional später unter „Mein Konto → Profil".
-* **Geräte-ID gehört dem Gerät, AL-ID dem Profil:** deine öffentliche AL-ID ist auf allen Geräten desselben Profils gleich; die interne Geräte-ID ist pro Gerät. Mehr unter `Bedienung/2 Mein Konto.md`.
+* **Geräte-ID gehört dem Gerät, AL-ID dem Profil:** deine öffentliche AL-ID ist auf allen Geräten desselben Profils gleich; die interne Geräte-ID ist pro Gerät. Mehr unter `Bedienung/2 Mein Konto Bedienung.md`.
 
 ### Häufige Fragen (Start)
 
@@ -56,7 +62,7 @@ Nein. Du wählst nur deine Alters-Stufe (6/12/16/18). Solange die echte EU-Walle
 Auf dem Gerät des Kindes wählst du „Dieses Gerät gehört einem Kind", tippst auf „Code scannen" und scannst den Verknüpfungs-Code, den du als Verwalter auf deinem eigenen Gerät öffnest. Mehr: „Mein Konto → Familie & Kinderschutz".
 
 **Wo stelle ich die Sprache ein?**
-Unter „Mein Konto → Einstellungen → Sprache". Siehe `Bedienung/2 Mein Konto.md`.
+Unter „Mein Konto → Einstellungen → Sprache". Siehe `Bedienung/2 Mein Konto Bedienung.md`.
 
 **Wie hole ich mein altes Konto auf ein neues Gerät?**
 Das neue Gerät starten — es zeigt beim Einrichten einen QR-Code. Den scannst du mit einem Gerät, auf dem Aregoland schon läuft. Fertig, der Rest kommt von allein. **Hast du kein zweites Gerät mehr, kommst du an die alten Daten nicht zurück** — der Schlüssel lag nur auf dem verlorenen Gerät, und niemand sonst hat ihn, auch Aregoland nicht.
@@ -72,12 +78,12 @@ Nach dem Start landest du auf dem Dashboard.
 
 **Kopfzeile:** Links die **Wetter-Mini** (siehe unten), rechts der **Avatar (AL)** — er öffnet das Mein-Konto-Menü (Profil, QR-Code, Einstellungen, Hilfe).
 
-**Kacheln:** Ein 2-spaltiges Raster mit den Modul-Kacheln in fester Standard-Reihenfolge: **Menschen, Alltag, Haus, Welt, Entdecken, Geld, Wolke**. Tipp auf eine Kachel öffnet das Modul.
+**Kacheln:** Standardmäßig ein 2-spaltiges Raster (auf 3 Spalten umstellbar unter **Einstellungen → Erscheinungsbild → „Kacheln pro Reihe"**) mit den Modul-Kacheln in dieser Standard-Reihenfolge: **Menschen, Alltag, Kreis, Haus, Welt, Entdecken, Geld, Wolke, Tagebuch** (Tagebuch steht bewusst ganz am Ende). Tipp auf eine Kachel öffnet das Modul.
 
-* **Geld** ist noch deaktiviert (Badge „BALD"); ein Tipp zeigt nur den Hinweis „Geld kommt bald!".
+* **Geld** ist eine aktive Kachel und öffnet den Geld-Bereich — aktuell eine Vorschau (Platzhalter-IBAN und -QR, es wird noch nichts bezahlt). Einen „BALD"-Hinweis gibt es dort nicht.
 * Die **Menschen**-Kachel trägt bei ungelesenen Chats ein rotes Zähler-Badge.
 
-Reihenfolge und Sichtbarkeit der Kacheln stellst du unter **Einstellungen → Startseite → Dashboard-Kacheln** ein (Schalter pro Kachel + Ziehen zum Sortieren).
+Reihenfolge und Sichtbarkeit der Kacheln stellst du unter **Einstellungen → Startseite → Dashboard-Kacheln** ein (Schalter pro Kachel + Ziehen zum Sortieren). Über den Personalisieren-Knopf pro Kachel kannst du außerdem **Name, Farbe, Symbol und ein eigenes Bild** der Kachel ändern — und pro Kachel wieder auf Standard zurücksetzen.
 
 ---
 
@@ -147,7 +153,7 @@ Die Sektion zeigt dir drei Diagramme:
 
 1. **Durchschnittstemperatur pro Jahrzehnt** — eine Linie, die zeigt wie warm es bei dir im 10-Jahres-Schnitt war. Über dem Diagramm steht ein Satz wie „1980 lag der Schnitt bei 9.2 °C, 2010 schon bei 11.1 °C — das sind 1.9 °C mehr." So siehst du auf einen Blick, was sich vor deiner Tür verändert hat.
 2. **Jahres-Niederschlag** — wieviel Regen und Schnee pro Jahr gefallen ist, ebenfalls als Jahrzehnt-Mittel.
-3. **So warm könnte es hier in der Zukunft werden** — ein Ausblick bis 2050. Drei Knöpfe oben — „optimistisch / mittel / pessimistisch" — schalten zwischen Klima-Modellen mit unterschiedlicher Empfindlichkeit um. So siehst du die Spannweite: das Optimistischste, das die Forschung uns gerade rechnet, das Mittlere, und das Pessimistische.
+3. **So warm könnte es hier in der Zukunft werden** — ein Ausblick bis 2050. Drei Knöpfe oben — „optimistisch / mittel / pessimistisch" — schalten zwischen Klima-Modellen mit unterschiedlicher Empfindlichkeit um. So siehst du die Spannweite: das Optimistischste, das die Forschung uns gerade rechnet, das Mittlere, und das Pessimistische. **Wichtig:** Alle drei Linien rechnen mit **demselben** (hohen) Zukunfts-Szenario der Wissenschaft (SSP5-8.5) — der Unterschied kommt nur daher, wie stark die einzelnen Klima-Modelle auf dieselbe Menge Treibhausgase reagieren, **nicht** aus verschieden viel Treibhausgas. „Optimistisch/pessimistisch" meint also die Bandbreite der Modelle, keine unterschiedlichen Klimaschutz-Wege.
 
 Wichtig: Aregoland erfindet nichts. Die Zahlen kommen direkt vom Open-Meteo-Klima-Dienst und basieren auf den offiziellen Klima-Modellen des Weltklimarats (IPCC, das CMIP6-Programm). Wenn du dich tiefer einlesen möchtest, ist der „Wetter-Daten von Open-Meteo"-Link am Fuß der Seite ein guter Start.
 

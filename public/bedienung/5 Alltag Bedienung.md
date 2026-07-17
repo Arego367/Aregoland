@@ -32,7 +32,7 @@ Oben in der Tab-Bar stehen drei Tabs nebeneinander: **Monat**, **Tage** und **Al
 
 * **Monat**: 7 Spalten Mo–So, Termine als farbige Pillen pro Tag, heutiger Tag mit blauem Ring.
 * **Tage**: Frei konfigurierbares Zeitraster — 1 bis 5 Tage gleichzeitig sichtbar, mit Drag & Drop, Zeitblöcken im Hintergrund und einer Konflikt-Pille direkt über dem Raster. Tipp **zweimal** auf den Tage-Tab, um die Einstellungen zu öffnen — Anzahl Tage (1–5) und welche Wochentage gezeigt werden (z.B. Sa/So ausblenden).
-* **Alltag**: Tagessicht mit drei Sektionen — was heute ansteht. Termine + Geburtstage oben, **Persönliche Aufgaben** in der Mitte (mit Zähler „X offen · Y insgesamt"), deine Listen unten. Standard-Tab beim Öffnen des Moduls. Ob die Sektionen auf- oder zugeklappt starten, stellst du in Mein Konto → Einstellungen → Alltag → „Sachen standardmäßig zu/auf".
+* **Alltag**: Tagessicht mit drei Sektionen — was heute ansteht. Termine + Geburtstage oben, **Aufgaben** in der Mitte (mit Zähler „X offen · Y insgesamt"), deine Listen unten. Standard-Tab beim Öffnen des Moduls. Ob die Sektionen auf- oder zugeklappt starten, stellst du in Mein Konto → Einstellungen → Alltag → „Sachen standardmäßig zu/auf".
 
 ### Zwischen Monaten / Tagen blättern
 
@@ -61,7 +61,7 @@ Oder: oben das Drei-Punkte-Menü → „Termine" (auch der Stift an der Termine-
 Im Termin-Dialog (beim Anlegen wie beim Bearbeiten):
 * **Titel** *(Pflicht)*
 * **Datum + Startzeit + Endzeit** in einer Zeile. Tipp die Uhrzeit ohne Doppelpunkt ein („9" wird automatisch zu „09:00").
-* **Endzeit-Schnelloptionen** — Dropdown mit +15 Min, +30 Min, +1 Std, +2 Std oder „Ganztägig".
+* **Endzeit-Schnelloptionen** — Dropdown mit +15 Min, +30 Min, +45 Min, +1 Std, +2 Std oder „Ganztägig". Eigene Dauer-Voreinstellungen kannst du zusätzlich anlegen.
 * **Ausklappbare Pillen** für: **Erinnerung**, **Wiederholung**, **Farbe & Label**. Immer nur eine offen, weniger Verwirrung.
 * **Eingeladene** — wähle Kontakte aus deinem Adressbuch. Dieses Feld erscheint nur, wenn du mindestens einen Kontakt hast; auf einem frischen Konto ohne Kontakte ist es ausgeblendet.
 * **Adresse** — z.B. ein Treffpunkt.
@@ -89,7 +89,7 @@ Farb-Pille → wähle aus den Preset-Farben oder tippe das **Farbwähler-Symbol*
 
 ### Standard-Werte speichern
 
-Hast du eine Lieblings-Konfiguration (z.B. immer 30 Min, immer rote Farbe, immer 10 Min Erinnerung)? Im Termin-Dialog → Button **„Als Standard speichern"** — beim nächsten Anlegen sind diese Werte vorausgefüllt. Bestätigung „Gespeichert ✓" für 2 Sekunden.
+Hast du eine Lieblings-Konfiguration (z.B. immer 30 Min, immer rote Farbe, immer 10 Min Erinnerung)? Im Termin-Dialog → Button **„Als Standard speichern"** — beim nächsten Anlegen sind diese Werte vorausgefüllt. Bestätigung „Standardwerte gespeichert" (mit Häkchen-Symbol) für 2 Sekunden.
 
 ### Termin-Detail ansehen / bearbeiten / löschen
 
@@ -111,10 +111,10 @@ Beim Bearbeiten zeigt der Dialog danach das gewohnte Termin-Formular — bei „
 
 In der Tages-Ansicht kannst du Termine per Drag & Drop in eine andere Uhrzeit oder einen anderen sichtbaren Tag verschieben.
 
-* **Desktop:** Drücke auf eine Termin-Pille und halte sie kurz (etwa eine Viertelsekunde) — dann kannst du sie ziehen. Der Termin wird beim Ziehen leicht durchsichtig, die Zielspalte färbt sich blau und ein helles Band markiert den 15-Minuten-Slot, in dem der Termin landen würde.
+* **Desktop:** Drücke auf eine Termin-Pille und halte sie kurz (etwa eine Viertelsekunde) — dann kannst du sie ziehen. Der Termin wird beim Ziehen leicht durchsichtig, die Zielspalte färbt sich blau und ein helles Band markiert den 30-Minuten-Slot, in dem der Termin landen würde.
 * **Touch (Handy/Tablet):** Tippe auf die Pille und halte den Finger eine Viertelsekunde drauf, ohne sofort zu scrollen — dann startet das Ziehen. Bewegst du den Finger sofort, scrollt der Kalender wie gewohnt.
 
-Loslässt du über einer Tagsspalte, springt der Termin auf den nächsten 15-Minuten-Slot dort. Die Dauer und alle anderen Eigenschaften bleiben wie sie waren — nur Datum und Startzeit ziehen mit.
+Loslässt du über einer Tagsspalte, springt der Termin auf den nächsten 30-Minuten-Slot dort. Die Dauer und alle anderen Eigenschaften bleiben wie sie waren — nur Datum und Startzeit ziehen mit.
 
 **Wiederkehrende Termine:** Ziehst du eine einzelne Instanz einer Serie, fragt Aregoland danach, ob nur dieser Termin, alle zukünftigen oder die gesamte Serie verschoben werden sollen — gleiche drei Optionen wie beim Bearbeiten. Bei „Alle" verschiebt sich nur die Startzeit der Serie, nicht der Wochentag — den Tag-Wechsel bekommst du sauberer über „Nur diesen" oder „Alle zukünftigen".
 
@@ -122,7 +122,7 @@ Drag & Drop ist nur in der Tages-Ansicht verfügbar — die Monatsansicht bleibt
 
 ### Privater Termin (nur ich sehe ihn)
 
-Im Termin-Dialog gibt es vor dem Speichern-Button einen Schalter **„Privat (nur ich sehe diesen Termin)"** mit einem Augen-Icon. Aktivierst du ihn:
+Im Termin-Dialog gibt es vor dem Speichern-Button einen Schalter **„Privat (nur ich sehe diesen Termin)"** mit einem Augen-Icon. **Achtung: Bei jedem neuen Termin ist dieser Schalter standardmäßig AN** — ein neuer Termin ist also zunächst privat. Willst du Leute einladen oder ihn in einem Raum teilen, musst du „Privat" erst **ausschalten**, sonst geht die Einladung gar nicht raus (bei bestehenden Terminen bleibt der gespeicherte Stand). Ist „Privat" an:
 
 * Der Termin lebt **nur lokal** auf deinen Geräten — er wird nicht an Eingeladene oder in Räume verteilt, auch wenn du Kontakte als Eingeladene markiert hast.
 * Andere Menschen sehen den Termin **gar nicht** — weder Titel, Ort, Notiz noch einen „Geblockt"-Marker.
@@ -131,13 +131,13 @@ Im Termin-Dialog gibt es vor dem Speichern-Button einen Schalter **„Privat (nu
 
 Sinnvoll für Termine, die andere nichts angehen — Therapie, Bewerbungsgespräch, Geschenk-Vorbereitung, Geheim-Date.
 
-**Hinweis zur Vollvariante:** Eine spätere Voll-Version (mit „Geblockt 14:00–15:30"-Anzeige für Familie/Räume und gezielter Sichtbarkeit pro Person) ist als Folge-Schritt geplant — sie braucht eine raumweite Verschlüsselungs-Schicht, die heute noch nicht existiert. Die Lite-Variante ist absichtlich strenger: lieber gar nichts teilen als versehentlich zu viel.
+**Gezielte Sichtbarkeit pro Person:** Statt „nur ich" kannst du im selben Dialog auch einzelne Personen freischalten — sie sehen den Termin dann (bzw. je nach Wahl nur „Geblockt 14:00–15:30" ohne Details), alle anderen sehen nichts. Diese Voll-Variante ist **bereits verfügbar**; sie nutzt die bestehende verschlüsselte 1:1-Verbindung, es braucht dafür keine zusätzliche Verschlüsselungs-Schicht.
 
 ### Auf eine Einladung antworten
 
 Wenn dich jemand zu einem Termin eingeladen hat, erscheint der Termin im Kalender mit einem 📩-Symbol vor dem Titel und in lila Farbe. Tipp drauf → im Detail erscheinen drei Buttons: **Zusagen**, **Vielleicht**, **Ablehnen**. Deine Antwort geht direkt zurück an den Einlader (verschlüsselt, zwischen den Geräten); offline gespeichert und beim nächsten Online-Gehen automatisch zugestellt.
 
-Abgesagte Einladungen verschwinden aus deinem Kalender. Wenn du einen Termin erstellst und Eingeladene hinzufügst, siehst du im Detail neben jedem Eingeladenen einen farbigen Punkt: grün (zugesagt), gelb (vielleicht), rot (abgesagt), grau (ausstehend).
+Abgesagte Einladungen verschwinden aus deinem Kalender. Wenn du einen Termin erstellst und Eingeladene hinzufügst, siehst du im Detail neben jedem Eingeladenen einen farbigen Punkt: **Akzentfarbe** (zugesagt — standardmäßig blau, über dein Erscheinungsbild anpassbar), gelb (vielleicht), rot (abgesagt), grau (ausstehend).
 
 ### Termine aus Google/Outlook/Apple übernehmen
 
@@ -194,8 +194,9 @@ Im Kalender oben auf das **Drei-Punkte-Menü** → **„Geburtstage"**. Zuerst �
 
 Geburtstage erscheinen als **dezenter farbiger Banner** in der Tages-Ansicht (mit Alter, wenn Jahrgang bekannt) und als **farbige Pille** in der Monatsansicht. Sie blockieren keine Zeit — sie sind nur Hinweis. Ohne eigene Farbe bleibt der Ton Pink wie zuvor.
 
-**Detail-Ansicht (Farbe + Erinnerung):** Tipp im Kalender direkt auf die Geburtstags-Pille (Monatsansicht) oder auf den Geburtstags-Banner-Eintrag (Tages-Ansicht). Dort stellst du pro Geburtstag ein:
+**Detail-Ansicht:** Tipp im Kalender direkt auf die Geburtstags-Pille (Monatsansicht) oder auf den Geburtstags-Banner-Eintrag (Tages-Ansicht). Dort bearbeitest du pro Geburtstag:
 
+* **Name, Datum (Jahrgang optional) und Notiz** — auch nachträglich änderbar
 * **Erinnerung** — wann du erinnert werden willst (1 Woche vorher / 1 Tag vorher / eigene Anzahl Minuten)
 * **Farbe** — wie der Geburtstag im Kalender erscheint (6 Voreinstellungen oder freier Farbwert)
 
@@ -215,7 +216,7 @@ Pro Block stellst du ein:
 
 **Block-Typen** beschreiben, was in dieser Zeit eigentlich passiert. Wichtig für später, wenn andere dich über Aregoland um Termine fragen — Aregoland weiß dann, ob du verfügbar bist. Die App bringt viele **fertige Typen** mit, jeder mit eigenem Symbol und eigener Farbe: Arbeitszeit, Festes Meeting, Sport/Hobby, Puffer, Verfügbar, Schule, Lernen / Hausaufgaben, Familie, Essen, Schlaf, Weg/Pendeln, Freizeit, Termin, Fokuszeit, Betreuung, Besorgungen, Kreativ.
 
-**Eigene Typen anlegen.** Neben dem Typ-Feld tippst du auf das **Zahnrad („Typen verwalten")**. Dort legst du einen **eigenen Typ** an — mit **Name**, **Symbol** (aus dem App-Symbol-Satz) und **Farbe**. Bei bestehenden Typen kannst du das Symbol ebenfalls ändern. Deine eigenen Typen erscheinen danach dauerhaft in der Auswahlliste. Sie liegen **nur auf deinen Geräten** und gleichen sich zwischen deinen eigenen Geräten ab — nichts davon geht an einen Server.
+**Eigene Typen anlegen.** Neben dem Typ-Feld tippst du auf das **Zahnrad („Typen verwalten")**. Dort legst du einen **eigenen Typ** an — mit **Name**, **Symbol** (aus dem App-Symbol-Satz) und **Farbe**. Bei bestehenden Typen kannst du **Name, Symbol, Farbe und „Vorrang"** ändern. Deine eigenen Typen erscheinen danach dauerhaft in der Auswahlliste. Sie liegen **nur auf deinen Geräten** und gleichen sich zwischen deinen eigenen Geräten ab — nichts davon geht an einen Server.
 
 **„Vorrang".** Beim Anlegen/Bearbeiten eines Typs gibt es den Schalter **„Fester Termin (hat Vorrang)"**. Ist er an (z.B. bei „Festes Meeting"), bekommt ein Termin, der in so einen Block fällt, automatisch Vorrang und wird als „Fest" vorgeschlagen. Ein kleines **„Vorrang"-Schildchen** zeigt das am Typ.
 
@@ -324,7 +325,7 @@ Du brauchst einen Termin mit jemandem, willst aber nicht in seinem Kalender heru
 
 So geht's:
 
-1. **Anfragen.** Im Kalender oben das Drei-Punkte-Menü → **„Termin anfragen"**. Oder: in **Menschen** auf eine Person tippen → der orange Kalender-Knopf im Kontakt-Detail. Du wählst einen Empfänger, fügst einen oder mehrere Vorschlags-Slots hinzu (Datum + Von-Bis-Uhrzeit), schreibst optional einen kurzen Hinweis worum's geht, und tippst **Anfragen**.
+1. **Anfragen.** Zwei Wege: (a) Im Kalender oben das Drei-Punkte-Menü → **„Termin anfragen"** öffnet den **Anfragen-Manager** (Liste deiner gesendeten und erhaltenen Anfragen); dort tippst du auf **„+ neue Anfrage"**. (b) In **Menschen** auf eine Person tippen → der orange Kalender-Knopf im Kontakt-Detail öffnet die Anfrage-Maske **direkt**. Dann wählst du einen Empfänger, fügst einen oder mehrere Vorschlags-Slots hinzu (Datum + Von-Bis-Uhrzeit), schreibst optional einen kurzen Hinweis worum's geht, und tippst **Anfragen**.
 2. **Antworten.** Wenn dich jemand anfragt, taucht oben im Kalender ein orangenes **Inbox-Symbol** mit Pending-Zähler auf. Antippen → **Liste der Anfragen** → **Öffnen**. Im Slot-Picker siehst du **deine eigenen Zeitblöcke** als farbigen Hintergrund (Arbeit, Sport, Schlaf — eben dein Lebensrhythmus aus dem Zeitblock-Editor) und dazu pro Slot eine Ampel:
    * **Grün** — frei, der Slot fällt in „verfügbare" Zeit oder in keinen Block
    * **Gelb** — kontextabhängig (z.B. Arbeitszeit — du entscheidest, ob du das beruflich passt)
@@ -344,10 +345,10 @@ Manchmal kollidieren zwei Termine: das fest verabredete Meeting deckt sich mit d
 
 **Pro Pärchen** im Konflikt-Modal hast du vier Aktionen:
 
-* **Annehmen** — die Überschneidung wird akzeptiert: beide Termine bleiben mit einem Warn-Punkt sichtbar, das Pärchen verschwindet aus der Pillen-Zählung. Sinnvoll, wenn du die Kollision bewusst in Kauf nimmst.
+* **Annehmen** — die Überschneidung wird akzeptiert: das Pärchen verschwindet aus der Konflikt-Liste (und aus der Pillen-Zählung), beide Termine bleiben unverändert im Kalender. Sinnvoll, wenn du die Kollision bewusst in Kauf nimmst.
 * **Ablehnen** — bei eingeladenen Terminen sendet das eine Absage zurück an den Organisator. Bei eigenen Terminen mit Eingeladenen geht eine Absage-Nachricht an alle Eingeladenen raus. Räume- oder abonnierte Termine kannst du auf diesem Weg nicht ablehnen — der Moderator-Pfad existiert dort nicht.
 * **Alternative** — öffnet eine kleine Inline-Form mit Datum, Startzeit und Dauer (sowie optionaler Notiz). Senden schickt einen Gegenvorschlag an den Organisator des Konflikt-Termins.
-* **Ignorieren** — das Pärchen verschwindet komplett aus der Liste, ohne Warn-Punkt. Sinnvoll, wenn die Überschneidung in der Praxis keine ist (z.B. zwei Termine im selben Slot, die du parallel machen kannst).
+* **Ignorieren** — dasselbe Ergebnis wie „Annehmen": das Pärchen verschwindet aus der Liste, beide Termine bleiben im Kalender. (Technisch tun „Annehmen" und „Ignorieren" derzeit genau das Gleiche — es gibt keinen sichtbaren Unterschied wie einen Warn-Punkt.) Sinnvoll, wenn die Überschneidung in der Praxis keine ist (z.B. zwei Termine im selben Slot, die du parallel machen kannst).
 
 **Eingegangene Gegenvorschläge** stehen oben im selben Modal — pro Eintrag kannst du **Übernehmen** (verschiebt deinen Termin auf den vorgeschlagenen Slot) oder **Verwerfen** (Eintrag weg).
 
@@ -391,13 +392,13 @@ Wer sieht die Eingeladenen-Liste eines Termins?
 Du als Einlader siehst die Liste mit Status. Eingeladene sehen die anderen Eingeladenen aktuell **nicht** standardmäßig. Privatsphäre-Optionen rund um Einladungen werden ausgebaut.
 
 Kann ich einen Termin als „privat" oder „beschäftigt" markieren?
-„Privat" ja: im Termin-Dialog gibt es einen Schalter „Privat (nur ich sehe diesen Termin)" — der Termin bleibt komplett lokal, andere sehen ihn gar nicht (siehe „Privater Termin"). Eine eigene „Frei/Beschäftigt"-Sicht für andere (mit „Geblockt 14:00–15:30"-Anzeige) kommt später, wenn die Raum-Verschlüsselung dafür steht.
+„Privat" ja: im Termin-Dialog gibt es einen Schalter „Privat (nur ich sehe diesen Termin)" — der Termin bleibt komplett lokal, andere sehen ihn gar nicht (siehe „Privater Termin"). Neue Termine starten mit „Privat" **an**. Eine „Frei/Beschäftigt"-Sicht für einzelne Personen (mit „Geblockt 14:00–15:30"-Anzeige) ist ebenfalls schon möglich — du gibst gezielt frei, wer den Termin sehen darf, alle anderen sehen nur „Geblockt".
 
 Ich habe einen Termin gelöscht — ist er weg?
 Ja, lokal sofort. Im Backup (sofern älter) ist er aber drin. Wiederherstellen geht nur über das Einspielen eines älteren Backups.
 
 Was bedeuten die Punkte neben den Eingeladenen?
-Grün = zugesagt, Gelb = vielleicht, Rot = abgesagt, Grau = noch nicht geantwortet.
+Zugesagt = Akzentfarbe (standardmäßig blau, anpassbar), Vielleicht = gelb, Abgesagt = rot, Noch nicht geantwortet = grau.
 
 Mein Geburtstag wird nicht erinnert — warum?
 Prüfe: hast du in dem Geburtstags-Eintrag eine Erinnerungs-Vorgabe gesetzt (z.B. „1 Tag vorher")? Und ist der Browser zum erwarteten Zeitpunkt offen? Erinnerungen werden vom Service Worker zugestellt — bei komplett geschlossenem Browser greift sie erst beim nächsten Browser-Start.
@@ -460,7 +461,7 @@ Im Alltag-Tab gibt es unter den Terminen zwei eigene Bereiche: **Aufgaben** und 
 * **Titel** — die einzige Pflicht. Z.B. „Spülmaschine ausräumen".
 * **Fälligkeitsdatum** — optional. Lässt du es leer, rollt die Aufgabe automatisch mit auf den nächsten Tag, bis sie erledigt ist (kein Verfall, keine Liste „verpasst"). Setzt du ein Datum, taucht die Aufgabe ab dann in der Tagesliste auf. Wenn du das Drei-Punkte-Menü vom Alltag-Tab aus an einem anderen Tag als heute öffnest, ist das Fälligkeitsdatum bereits dieser Tag — du musst nichts mehr eintragen.
 * **Priorität (1–10)** — direkt unter dem Fälligkeitsdatum. Höher = wichtiger; ohne Änderung steht sie auf 5 (normal). Details im Abschnitt „Wichtiges zuerst" unten.
-* **Liste** — optional. Wenn du eine bestehende Liste auswählst, landet die Aufgabe als Eintrag in dieser Liste statt in der Top-Aufgabenliste.
+* **Liste** — optional. Wenn du eine bestehende Liste auswählst, landet die Aufgabe als Eintrag in dieser Liste statt in der Top-Aufgabenliste. Ist die Liste mit anderen geteilt, wird die Aufgabe dadurch automatisch mit allen Mitgliedern dieser Liste geteilt — auch wenn du eine bestehende Einzel-Aufgabe nachträglich in eine geteilte Liste verschiebst.
 * **Farbe** — optional. 7 Voreinstellungen oder ein eigener Farbwert.
 * **Erinnerung** — optional. Keine / Am Fälligkeitstag (9 Uhr) / 30 Min / 1 Std / 3 Std / 1 Tag / 1 Woche vorher / eigene Minuten-Zahl. Braucht ein Fälligkeitsdatum.
 * **Wiederholung** — optional. Keine / Täglich / Wöchentlich / Monatlich / Jährlich. Braucht ebenfalls ein Fälligkeitsdatum als Anker.
@@ -507,8 +508,8 @@ Was steht drin?
 Der Tonfall variiert je nachdem, wie lange die Aufgabe schon liegt — und wechselt täglich, damit es nicht eintönig wird. Beispiele:
 
 * **Frisch (< 3 Tage):** „Wie wär's mit »Spülmaschine ausräumen«? Dauert kurz."
-* **Mittel (3–14 Tage):** „Hast du heute Bock auf »Mail an Schule«?"
-* **Alt (> 2 Wochen):** „Hey, hast du heute Bock auf »Steuer machen«? Liegt seit Wochen."
+* **Mittel (3–13 Tage):** „Hast du heute Bock auf »Mail an Schule«?"
+* **Alt (ab 14 Tagen):** „Hey, hast du heute Bock auf »Steuer machen«? Liegt seit Wochen."
 
 Keine Ausrufezeichen, kein „du musst", kein Alarm-Ton — eher ein kurzer Anstupser. Wenn du die Aufgabe erledigst (Häkchen) oder schnoozst, verschwindet der Nudge automatisch und der Push wird neu geplant.
 
@@ -516,7 +517,7 @@ Auf welchen Geräten kommt der Push?
 Auf jedem Gerät, auf dem du Aregoland geöffnet hast und die Push-Berechtigung erteilt hast. Aufgaben werden lokal pro Gerät geplant — kein Server schickt dir den Push, keine Cloud sieht deine Aufgaben-Titel. Wenn du auf einem Gerät erledigst, ziehen die anderen beim nächsten Öffnen nach.
 
 Push abschalten?
-Im Browser: Benachrichtigungs-Berechtigung für Aregoland entziehen — dann kommt gar kein Push (auch nicht für Termine). Eine eigene „Aufgaben-Push aus, Termin-Push an"-Schaltung gibt's nicht.
+Im Browser: Benachrichtigungs-Berechtigung für Aregoland entziehen — dann kommt gar kein Push (auch nicht für Termine). Für den 11-Uhr-Stupser selbst gibt es keinen eigenen Schalter — er hängt allein an der Push-Berechtigung. In den Benachrichtigungs-Einstellungen gibt es zwar Schalter **„Aufgaben"** und **„Termine"**, die betreffen aber nur **geteilte** Aufgaben/Termine (Einladungen und Status-Änderungen von anderen), nicht diesen persönlichen Stupser.
 
 ## Aufgaben & Listen mit anderen teilen — Pro-Person-Status
 
@@ -530,7 +531,7 @@ Eine Aufgabe oder eine ganze Liste muss nicht bei dir bleiben. Du kannst beides 
 
 * Aufgaben-Inhalt + Pro-Person-Status sind nur für die Eingeladenen + dich sichtbar — niemand sonst.
 * Wer eingeladen ist, sieht die Aufgabe auf seinen Geräten als ganz normalen Eintrag in seiner Tagesliste.
-* Unter dem Aufgaben-Titel taucht eine kleine **Avatar-Reihe** auf: pro Person ein runder Initial-Bubble mit kleinem Status-Punkt — grünes Häkchen heißt erledigt, gelbes Pause-Symbol heißt geschnoozt, leer heißt offen. Daneben steht „X von Y erledigt", damit du den Gesamt-Stand auf einen Blick siehst. Tipp auf einen Avatar zeigt Name + Status + wann zuletzt aktualisiert.
+* Unter dem Aufgaben-Titel taucht eine kleine **Avatar-Reihe** auf: pro Person ein runder Initial-Bubble mit kleinem Status-Punkt — grünes Häkchen heißt erledigt, gelbes Pause-Symbol heißt geschnoozt, leer heißt offen. Daneben steht „X von Y erledigt", damit du den Gesamt-Stand auf einen Blick siehst. Hältst du die Maus über einen Avatar, erscheint ein Hinweis mit **Name + Status** (keinen Zeitstempel; ein antippbares Popup gibt es nicht).
 
 **Wer kann abhaken?** Jeder, der eingeladen ist — aber nur für sich selbst. Wenn du auf das Häkchen in deiner Zeile tippst, ändert sich nur **dein** Eintrag. Die anderen Eingeladenen sehen das ebenfalls (du wirst grün), aber ihr eigener Stand bleibt, bis sie selbst tippen. Snoozen funktioniert genauso: nur deine Sicht wird verschoben, andere sind unbeeindruckt.
 
@@ -542,7 +543,7 @@ Eine Aufgabe oder eine ganze Liste muss nicht bei dir bleiben. Du kannst beides 
 
 **Was passiert, wenn ich offline bin?** Eingehende Einladungen + Status-Updates werden gesammelt: sobald Aregoland wieder eine P2P-Verbindung zur sendenden Person hat, kommen die Pakete nach. Genauso umgekehrt: wenn du offline abhakst, geht der Status-Wechsel beim nächsten Reconnect raus. Multi-Device: dein eigener Status synct sich zwischen deinen Geräten weiter wie bisher (über Geräte-Sync); andere Eingeladene erfahren ihn über das P2P-Update.
 
-**Negativ-Liste:** keine Tombstones beim Mitglied-Entfernen (entfernte Mitglieder fallen mit dem nächsten Aufgaben-Edit raus); kein „Verschieben in andere Liste = neue Mitgliedschaft erben" (Mitglieder werden nur beim Anlegen + beim Setzen der Listen-Mitglieder propagiert); kein Mehr-Stufen-Recht (jeder Eingeladene kann seinen eigenen Stand ändern, niemand zwischen ihnen ist „Moderator" außer dem Sender für Inhalts-Edits).
+**Negativ-Liste:** keine Tombstones beim Mitglied-Entfernen (entfernte Mitglieder fallen mit dem nächsten Aufgaben-Edit raus); kein Mehr-Stufen-Recht (jeder Eingeladene kann seinen eigenen Stand ändern, niemand zwischen ihnen ist „Moderator" außer dem Sender für Inhalts-Edits).
 
 ---
 
