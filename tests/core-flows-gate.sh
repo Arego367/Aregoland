@@ -191,6 +191,13 @@ SMOKE_TESTS=(
   # message).
   signaling-server/web-push-vapid.smoke.mjs
   tests/room-task-rewards.smoke.mjs
+  # ALLTAG — Belohnung für erledigte Aufgaben (task-rewards.ts): Punkte werden aus
+  # den (bereits synchronisierten) erledigten Aufgaben ABGELEITET, nicht als Zähler
+  # gespeichert — so reisen sie beim Abgleich verlustfrei mit (kein Haus-Bug 796).
+  # Prüft Ableitung pro Tag (einmalig/wiederkehrend, Unter-Aufgaben nicht doppelt,
+  # eigener Mitglieds-Status bei geteilten), Wochenziel 6/7, Wochen-Serie mit
+  # Karenz, „Nur Punkte" (Bonus 0), und das Säubern der Einstellung.
+  tests/task-rewards.smoke.mjs
   tests/transfer-throttle.smoke.mjs
   tests/task-sender-binding.smoke.mjs
   tests/task-item-ownership.smoke.mjs

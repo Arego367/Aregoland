@@ -21,15 +21,24 @@
 import { useState, useEffect, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { AnimatePresence } from "motion/react";
-import { ListOrdered, Upload, Download, ChevronsUpDown, Layers, Trash2, LayoutGrid } from "lucide-react";
+import { ListOrdered, Upload, Download, ChevronsUpDown, Layers, Trash2, LayoutGrid, Award } from "lucide-react";
 import AppHeader from "../AppHeader";
 import Button from "../Button";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
 import RadioCardGroup from "../RadioCardGroup";
+import ChoicePills from "../ChoicePills";
 import SettingRow from "../SettingRow";
 import SettingsCard from "../SettingsCard";
 import NoticeBox from "../NoticeBox";
+import {
+  loadRewardConfig,
+  saveRewardConfig,
+  REWARD_EVENT,
+  REWARD_PRESETS,
+  type RewardConfig,
+  type RewardPreset,
+} from "@/app/lib/task-rewards";
 import {
   DAY_COLLAPSE_DEFAULT_KEY,
   DAY_COLLAPSE_DEFAULT_EVENT,
@@ -85,7 +94,7 @@ function mapLayerColor(spaceColor: string): string {
   return map[spaceColor] || "blue";
 }
 
-type SectionKey = "priorities" | "spaceLayers" | "ics" | "icsExport" | "dayDefault" | "widget" | null;
+type SectionKey = "priorities" | "spaceLayers" | "ics" | "icsExport" | "dayDefault" | "widget" | "rewards" | null;
 
 interface Props {
   onBack: () => void;
@@ -107,10 +116,40 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
   const [layerColorPickerId, setLayerColorPickerId] = useState<string | null>(null);
   const [dayCollapseDefault, setDayCollapseDefault] = useState<DayCollapseDefault>(() => loadDayCollapseDefault());
   const [widgetFilter, setWidgetFilter] = useState<DayWidgetFilter>(() => loadDayWidgetFilter());
+  // Belohnung (5.60): Einstellung je Konto, sync über die eigenen Geräte.
+  const [rewardConfig, setRewardConfig] = useState<RewardConfig>(loadRewardConfig);
 
   const handleRemoveSubscription = useCallback((spaceId: string) => {
     unsubscribeFromSpaceCalendar(spaceId).catch(() => {});
   }, []);
+
+  const applyReward = (next: RewardConfig) => {
+    saveRewardConfig(next);
+    setRewardConfig(next);
+  };
+  const setRewardEnabled = (on: boolean) => applyReward({ ...rewardConfig, enabled: on });
+  const setRewardPreset = (preset: RewardPreset) => {
+    if (preset === "custom") {
+      const base = rewardConfig.scheme;
+      // Beim Wechsel auf „Eigene" einen sinnvollen Bonus mitnehmen (nicht 0 —
+      // das ist „Nur Punkte"), das Wochenziel bleibt.
+      applyReward({
+        enabled: rewardConfig.enabled,
+        preset: "custom",
+        scheme: { weeklyBonus: base.weeklyBonus > 0 ? base.weeklyBonus : 10, weeklyGoalDays: base.weeklyGoalDays },
+      });
+    } else {
+      applyReward({ enabled: rewardConfig.enabled, preset, scheme: REWARD_PRESETS[preset] });
+    }
+  };
+  const setRewardCustom = (patch: Partial<RewardConfig["scheme"]>) =>
+    applyReward({ enabled: rewardConfig.enabled, preset: "custom", scheme: { ...rewardConfig.scheme, ...patch } });
+  // Pillen-Optionen um den aktuellen Wert ergänzen — ein per Geräte-Abgleich
+  // eingetroffener Wert außerhalb des Standard-Satzes (z. B. aus einem anderen
+  // App-Stand) bleibt so sichtbar und wählbar, statt dass keine Pille aktiv ist.
+  const rewardPill = (base: number[], current: number, label: (n: number) => string) =>
+    (base.includes(current) ? base : [...base, current].sort((a, b) => a - b))
+      .map((n) => ({ value: String(n), label: label(n) }));
 
   const setDayCollapse = (value: DayCollapseDefault) => {
     saveDayCollapseDefault(value);
@@ -128,13 +167,16 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
       setDayCollapseDefault(loadDayCollapseDefault());
       setWidgetFilter(loadDayWidgetFilter());
     };
+    const syncReward = () => setRewardConfig(loadRewardConfig());
     window.addEventListener(DAY_COLLAPSE_DEFAULT_EVENT, sync);
+    window.addEventListener(REWARD_EVENT, syncReward);
     const onStorage = (ev: StorageEvent) => {
       if (ev.key === DAY_COLLAPSE_DEFAULT_KEY) sync();
     };
     window.addEventListener("storage", onStorage);
     return () => {
       window.removeEventListener(DAY_COLLAPSE_DEFAULT_EVENT, sync);
+      window.removeEventListener(REWARD_EVENT, syncReward);
       window.removeEventListener("storage", onStorage);
     };
   }, []);
@@ -186,6 +228,70 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
 
       <div className="flex-1 overflow-y-auto p-4">
         <div className="space-y-4 max-w-lg mx-auto">
+
+          {/* Belohnung (5.60): Punkte für erledigte Aufgaben + Wochen-Serie.
+              Oben ein paar fertige Beispiele zum Antippen; „Eigene" klappt die
+              Feinheiten (Wochenziel + Bonus) auf. Für Kind wie für einen selbst. */}
+          <AccordionSection
+            icon={<SectionTile icon={Award} tone="amber" />}
+            title={t('calendarSettings.rewardTitle')}
+            isOpen={openSection === 'rewards'}
+            onToggle={() => toggleSection('rewards')}
+          >
+            <div className="p-3 space-y-3">
+              <p className="text-xs text-fg-muted leading-relaxed">{t('calendarSettings.rewardDesc')}</p>
+              <SettingsCard padding="none" className="divide-y divide-line">
+                <div className="p-3">
+                  <SettingRow
+                    title={t('calendarSettings.rewardEnable')}
+                    description={t('calendarSettings.rewardEnableHint')}
+                    checked={rewardConfig.enabled}
+                    onChange={setRewardEnabled}
+                  />
+                </div>
+              </SettingsCard>
+              {rewardConfig.enabled && (
+                <>
+                  <RadioCardGroup<RewardPreset>
+                    ariaLabel={t('calendarSettings.rewardPresetLabel')}
+                    value={rewardConfig.preset}
+                    onChange={setRewardPreset}
+                    options={[
+                      { value: 'gentle', label: t('calendarSettings.rewardPresetGentle'), description: t('calendarSettings.rewardPresetGentleHint') },
+                      { value: 'push', label: t('calendarSettings.rewardPresetPush'), description: t('calendarSettings.rewardPresetPushHint') },
+                      { value: 'pointsOnly', label: t('calendarSettings.rewardPresetPointsOnly'), description: t('calendarSettings.rewardPresetPointsOnlyHint') },
+                      { value: 'custom', label: t('calendarSettings.rewardPresetCustom'), description: t('calendarSettings.rewardPresetCustomHint') },
+                    ]}
+                  />
+                  {rewardConfig.preset === 'custom' && (
+                    <SettingsCard padding="sm" className="space-y-3">
+                      <div>
+                        <p className="text-xs font-medium text-fg mb-1.5">{t('calendarSettings.rewardGoalLabel')}</p>
+                        <ChoicePills<string>
+                          ariaLabel={t('calendarSettings.rewardGoalLabel')}
+                          value={String(rewardConfig.scheme.weeklyGoalDays)}
+                          onChange={(v) => setRewardCustom({ weeklyGoalDays: Number(v) })}
+                          options={rewardPill([4, 5, 6, 7], rewardConfig.scheme.weeklyGoalDays, (n) => t('calendarSettings.rewardGoalDays', { count: n }))}
+                        />
+                      </div>
+                      <div>
+                        <p className="text-xs font-medium text-fg mb-1.5">{t('calendarSettings.rewardBonusLabel')}</p>
+                        <ChoicePills<string>
+                          ariaLabel={t('calendarSettings.rewardBonusLabel')}
+                          value={String(rewardConfig.scheme.weeklyBonus)}
+                          onChange={(v) => setRewardCustom({ weeklyBonus: Number(v) })}
+                          options={rewardPill([5, 10, 20, 40], rewardConfig.scheme.weeklyBonus, (n) => String(n))}
+                        />
+                      </div>
+                    </SettingsCard>
+                  )}
+                  <NoticeBox tone="info">
+                    <span className="text-xs leading-relaxed">{t('calendarSettings.rewardNote')}</span>
+                  </NoticeBox>
+                </>
+              )}
+            </div>
+          </AccordionSection>
 
           {/* 1. Kalender-Prioritäten */}
           <AccordionSection

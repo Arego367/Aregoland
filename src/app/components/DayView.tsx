@@ -37,6 +37,7 @@ import {
   EyeOff,
   CornerDownRight,
   Sparkles,
+  Award,
   Building2,
   ClipboardList,
   Repeat,
@@ -106,6 +107,14 @@ import WeekPlanDialog, { WeekPlanImpulse } from "./WeekPlanDialog";
 import { loadIdentity } from "@/app/auth/identity";
 import { loadContacts } from "@/app/auth/contacts";
 import Button from "./Button";
+import StatusCard from "./StatusCard";
+import {
+  loadRewardConfig,
+  rewardActivityByDay,
+  computeReward,
+  REWARD_EVENT,
+  type RewardConfig,
+} from "@/app/lib/task-rewards";
 import type {
   TaskInviteMessage,
   TaskStatusUpdateMessage,
@@ -302,6 +311,9 @@ export default function DayView({
   const [birthdays, setBirthdays] = useState<CalendarBirthday[]>(readBirthdays);
   const [tasks, setTasks] = useState<Task[]>(loadTasks);
   const [taskLists, setTaskLists] = useState<TaskList[]>(loadTaskLists);
+  // Belohnung (5.60): die Einstellung (welches Beispiel) reagiert auf lokale
+  // Änderungen UND Sync-Empfang anderer Geräte (beide feuern REWARD_EVENT).
+  const [rewardConfig, setRewardConfig] = useState<RewardConfig>(loadRewardConfig);
   const [contactsVersion, setContactsVersion] = useState(0);
   // Zeitblock-Zuordnung (5.58): Blöcke + Typ-Katalog read-only für die
   // Block-Pille an Aufgaben und den Picker im Editor.
@@ -377,7 +389,9 @@ export default function DayView({
     };
     // Wochenplan-Hilfe (5.63): der „behandelt"-Merker wechselte → Banner neu bewerten.
     const refreshWeekPlan = () => setWeekPlanTick((n) => n + 1);
+    const refreshReward = () => setRewardConfig(loadRewardConfig());
     window.addEventListener("storage", refresh);
+    window.addEventListener(REWARD_EVENT, refreshReward);
     window.addEventListener("storage", refreshFromSpaces);
     window.addEventListener("storage", refreshBlocks);
     window.addEventListener("storage", refreshMeals);
@@ -395,6 +409,7 @@ export default function DayView({
     window.addEventListener("aregoland-linked-children-updated", refreshFromSpaces);
     return () => {
       window.removeEventListener("storage", refresh);
+      window.removeEventListener(REWARD_EVENT, refreshReward);
       window.removeEventListener("storage", refreshFromSpaces);
       window.removeEventListener("storage", refreshBlocks);
       window.removeEventListener("storage", refreshMeals);
@@ -621,6 +636,33 @@ export default function DayView({
 
   const todayIsoStr = toIsoDate(new Date());
   const isToday = day === todayIsoStr;
+
+  // Belohnung (5.60): Punkte + Wochen-Serie rein aus den erledigten Aufgaben
+  // abgeleitet (kein gespeicherter Zähler). Nur heute gezeigt — es ist ein
+  // laufender Gesamtstand, kein Tages-Wert. `todayIsoStr` ist der lokale Heute-Tag.
+  const rewardStats = useMemo(
+    () => computeReward(rewardActivityByDay(tasks, myDeviceId), rewardConfig.scheme, todayIsoStr),
+    [tasks, myDeviceId, rewardConfig, todayIsoStr],
+  );
+  const rewardDescription = (() => {
+    if (rewardStats.totalPoints === 0 && rewardStats.thisWeekActiveDays === 0) {
+      return t("reward.emptyHint");
+    }
+    const parts: string[] = [];
+    if (rewardConfig.scheme.weeklyBonus > 0) {
+      parts.push(t("reward.weekProgress", {
+        active: rewardStats.thisWeekActiveDays,
+        goal: rewardStats.thisWeekGoalDays,
+      }));
+      if (rewardStats.weekStreak > 0) {
+        parts.push(t("reward.streak", { count: rewardStats.weekStreak }));
+      }
+    }
+    if (parts.length === 0 && rewardStats.todayCount > 0) {
+      parts.push(t("reward.todayCount", { count: rewardStats.todayCount }));
+    }
+    return parts.join(" · ");
+  })();
 
   // Wochenplan-Hilfe (5.63): Impuls in der Kachel — einmal pro Woche, solange die
   // Woche nicht behandelt ist und nicht ganz vergangen ist. `weekPlanTick` fließt
@@ -1066,6 +1108,17 @@ export default function DayView({
             Woche weg. */}
         {showWeekImpulse && (
           <WeekPlanImpulse onStart={handleWeekPlanStart} onLater={handleWeekPlanLater} />
+        )}
+        {/* Belohnung (5.60): laufender Gesamtstand (Punkte + Wochen-Serie) —
+            nur heute, denn es ist kein Tages-Wert. Abgeleitet aus den erledigten
+            Aufgaben, keine Popup-Effekte (ruhige Status-Karte, amber = Belohnung). */}
+        {isToday && rewardConfig.enabled && (
+          <StatusCard
+            tone="warning"
+            icon={<Award size={20} />}
+            title={t("reward.points", { count: rewardStats.totalPoints })}
+            description={rewardDescription || undefined}
+          />
         )}
         {/* Anlege-Muster (0 App Modul 0.4): Neu anlegen läuft über einen
             „+ hinzufügen"-Knopf. Er sitzt IN der zuklappbaren Sektion, damit er

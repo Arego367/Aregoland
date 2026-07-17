@@ -28,6 +28,7 @@
     "test:poll": "tsx tests/poll.smoke.mjs",
     "test:cost-split": "tsx tests/cost-split.smoke.mjs",
     "test:pocket-money": "tsx tests/pocket-money.smoke.mjs",
+    "test:task-rewards": "TZ=Europe/Berlin tsx tests/task-rewards.smoke.mjs",
     "test:group-attachments": "tsx tests/group-attachments.smoke.mjs",
     "test:family-group": "tsx tests/family-group.smoke.mjs",
     "test:family-group-materialize": "tsx tests/family-group-materialize.smoke.mjs",
