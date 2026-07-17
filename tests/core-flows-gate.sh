@@ -201,6 +201,19 @@ SMOKE_TESTS=(
   tests/transfer-throttle.smoke.mjs
   tests/task-sender-binding.smoke.mjs
   tests/task-item-ownership.smoke.mjs
+  # ALLTAG — geteilte Liste loeschen / Mitglied entfernen (817b): loescht der
+  # Ersteller eine geteilte Liste oder wirft er ein Mitglied raus, verschwindet
+  # sie beim Betroffenen NICHT still — sie wird entscheidungs-offen (Behalten/
+  # Loeschen-Banner). Genau die frueher stumme Luecke: der Empfaenger sass auf
+  # einer verwaisten, unloeschbaren Geisterliste (kein Listen-Rueckzugs-Protokoll,
+  # nur der Geraete-Kanal wurde bedient). Prueft: Rueckzug MARKIERT statt zu
+  # loeschen; nur der etablierte Ersteller darf zurueckziehen (ein Mitglied nicht
+  # — konto-gebunden); Behalten entkoppelt Liste+Items zur eigenen Kopie; Loeschen
+  # raeumt lokal + Tombstone gegen nachzuegelnden Invite; Sendeseite
+  # (removeTaskList/setListMembers) erreicht die Mitglieder statt nur die eigenen
+  # Geraete. Gegenprobe vor dem Eintragen: Eigentuemer-Bindung in
+  # handleTaskListInviteRevoke aus → die zwei Carol-Pruefungen rot.
+  tests/task-list-revoke-keep-delete.smoke.mjs
   tests/task-approval.smoke.mjs
   # ALLTAG — Austritt aus einer geteilten Aufgabe bleibt ausgetreten
   # (Folgefund der 3-Geraete-Abnahme zu "Rueckzuege erreichen den Empfaenger

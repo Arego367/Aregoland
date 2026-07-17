@@ -15,9 +15,10 @@
 import { useState, useMemo, type FC } from "react";
 import { useTranslation } from "react-i18next";
 import { AnimatePresence, motion } from "motion/react";
-import { X, Trash2, UserPlus, Check, Lock } from "lucide-react";
+import { X, Trash2, UserPlus, Check, Lock, Users } from "lucide-react";
 import { BottomSheet, DialogTitle } from "@/app/components/ui/AppDialog";
 import Button from "./Button";
+import NoticeBox from "./NoticeBox";
 import type { TaskList, TaskListInvitedMember } from "@/app/types";
 
 export interface TaskListEditorPatch {
@@ -74,6 +75,10 @@ const TaskListEditorModal: FC<Props> = ({
     return map;
   }, [initial]);
   const availableContacts = contacts ?? [];
+  // Geteilte Liste (817b): beim Löschen soll der Ersteller ehrlich erfahren, dass
+  // die Mitglieder nur gefragt werden — die Liste verschwindet nicht bei ihnen.
+  const sharedMemberCount = (initial?.invitedMembers ?? [])
+    .filter((m) => m.deviceId !== myDeviceId).length;
 
   const toggleMember = (deviceId: string) => {
     setMemberIds((prev) => prev.includes(deviceId)
@@ -218,6 +223,11 @@ const TaskListEditorModal: FC<Props> = ({
           </div>
         )}
 
+        {initial && onDelete && !readOnly && confirmDelete && sharedMemberCount > 0 && (
+          <NoticeBox tone="warning" className="mt-4" icon={<Users size={16} aria-hidden="true" />}>
+            {t("day.editorListDeleteSharedHint")}
+          </NoticeBox>
+        )}
         <div className="flex items-center gap-2 mt-6">
           {initial && onDelete && !readOnly && (
             confirmDelete ? (

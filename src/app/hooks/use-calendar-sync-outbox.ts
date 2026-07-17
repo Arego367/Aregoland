@@ -49,6 +49,7 @@ import type {
   TaskStatusUpdateMessage,
   TaskListInviteMessage,
   TaskListItemStatusMessage,
+  TaskListInviteRevokeMessage,
   TaskInviteRevokeMessage,
   TaskInviteDeclineMessage,
   TaskApprovalReportMessage,
@@ -414,6 +415,26 @@ export function useCalendarSyncOutbox(opts: {
         const sent = await manager.sendTaskInviteRevoke(roomId, detail.msg);
         if (!sent) {
           addTaskPending(roomId, { kind: 'task_invite_revoke', taskId: detail.msg.taskId, msg: detail.msg });
+          wakePeer(peerId, 'revoke');
+        }
+      }
+    };
+
+    // Rückzug einer geteilten LISTE (Ersteller hat gelöscht / Mitglied entfernt,
+    // 817b) an die betroffenen Mitglieder. Ein noch unzugestellter Listen-Invite
+    // derselben Liste ist obsolet und fliegt aus der Queue, damit er den Rückzug
+    // nicht überholt. Weck-Ruf mit 'revoke' (STILL): der Empfänger holt nur den
+    // Rückzug nach (Behalten/Löschen-Banner), keine „Neuer Listen-Eintrag"-Meldung.
+    const onSendTaskListInviteRevoke = async (e: Event) => {
+      const detail = (e as CustomEvent<{ msg: TaskListInviteRevokeMessage; recipientDeviceIds: string[] }>).detail;
+      if (!detail?.msg || !detail?.recipientDeviceIds) return;
+      for (const peerId of detail.recipientDeviceIds) {
+        if (peerId === myDeviceId) continue;
+        const roomId = deriveRoomId(myDeviceId, peerId);
+        removeTaskPending(roomId, 'task_list_invite', detail.msg.listId);
+        const sent = await manager.sendTaskListInviteRevoke(roomId, detail.msg);
+        if (!sent) {
+          addTaskPending(roomId, { kind: 'task_list_invite_revoke', listId: detail.msg.listId, msg: detail.msg });
           wakePeer(peerId, 'revoke');
         }
       }
@@ -902,6 +923,7 @@ export function useCalendarSyncOutbox(opts: {
     window.addEventListener('aregoland-send-moment-comment', onSendMomentComment);
     window.addEventListener('aregoland-send-task-status-update', onSendTaskStatusUpdate);
     window.addEventListener('aregoland-send-task-invite-revoke', onSendTaskInviteRevoke);
+    window.addEventListener('aregoland-send-task-list-invite-revoke', onSendTaskListInviteRevoke);
     window.addEventListener('aregoland-send-task-invite-decline', onSendTaskInviteDecline);
     window.addEventListener('aregoland-send-task-approval-report', onSendTaskApprovalReport);
     window.addEventListener('aregoland-send-task-approval-decision', onSendTaskApprovalDecision);
@@ -1020,6 +1042,7 @@ export function useCalendarSyncOutbox(opts: {
       window.removeEventListener('aregoland-send-moment-comment', onSendMomentComment);
       window.removeEventListener('aregoland-send-task-status-update', onSendTaskStatusUpdate);
       window.removeEventListener('aregoland-send-task-invite-revoke', onSendTaskInviteRevoke);
+      window.removeEventListener('aregoland-send-task-list-invite-revoke', onSendTaskListInviteRevoke);
       window.removeEventListener('aregoland-send-task-invite-decline', onSendTaskInviteDecline);
       window.removeEventListener('aregoland-send-task-approval-report', onSendTaskApprovalReport);
       window.removeEventListener('aregoland-send-task-approval-decision', onSendTaskApprovalDecision);

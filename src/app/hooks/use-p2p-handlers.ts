@@ -55,6 +55,7 @@ import {
   handleTaskStatusUpdate,
   handleTaskListInvite,
   handleTaskListItemStatus,
+  handleTaskListInviteRevoke,
   handleTaskInviteRevoke,
   handleTaskInviteDecline,
   handleTaskApprovalReport,
@@ -1607,6 +1608,15 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           tag: `aregoland-task-snoozed-${msg.taskId}-${msg.deviceId}`,
         });
       }
+    });
+
+    manager.onTaskListInviteRevoke((roomId, msg) => {
+      const me = loadIdentity();
+      if (!me) return;
+      // Kein Push-Trigger (stiller Rückzug); die Liste wird nur entscheidungs-
+      // offen markiert (Behalten/Löschen-Banner). Die UI zieht über das
+      // `aregoland-task-lists-changed`-Event aus `saveStoredTaskLists` nach.
+      handleTaskListInviteRevoke(msg, getPeerIdFromRoomId(roomId, me.deviceId));
     });
 
     manager.onTaskInviteRevoke((roomId, msg) => {

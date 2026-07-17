@@ -40,6 +40,7 @@ import type {
   Task,
   TaskDependency,
   TaskList,
+  TaskListRevokeOrigin,
   TaskApprovalReport,
   TaskInvitedMember,
   TaskListInvitedMember,
@@ -67,6 +68,7 @@ import { loadOwnLinkedDeviceIds } from "@/app/lib/device-sync";
 import { loadIdentity } from "@/app/auth/identity";
 import type {
   TaskInviteRevokeMessage,
+  TaskListInviteRevokeMessage,
   TaskInviteDeclineMessage,
 } from "@/app/lib/p2p-manager";
 import {
@@ -361,6 +363,45 @@ function dispatchInviteRemovalMessages(task: Task): void {
   }
 }
 
+/**
+ * Rückzug einer geteilten Liste an die Mitglieder (817b). Anders als bei
+ * Einzel-Aufgaben löscht der Empfänger nichts still — der `task_list_invite_revoke`
+ * markiert die Liste dort als entscheidungs-offen (Behalten/Löschen-Banner).
+ *  - `origin: 'deleted'` → an ALLE Mitglieder außer den eigenen Geräten (der
+ *    Ersteller hat die ganze Liste gelöscht).
+ *  - `origin: 'removed'` → nur an die übergebenen `recipientIds` (rausgeworfene
+ *    Mitglieder).
+ * Nur der Ersteller zieht zurück; ein Empfänger (`list.invitedBy` zeigt auf ein
+ * fremdes Konto) löscht ausschließlich lokal. Versand offline-fest über die
+ * Task-Outbox (`use-calendar-sync-outbox`).
+ */
+function dispatchListRevokeMessages(
+  list: StoredTaskList,
+  origin: TaskListRevokeOrigin,
+  recipientIds: string[],
+): void {
+  if (typeof window === "undefined") return;
+  const me = loadIdentity();
+  if (!me) return;
+  const myIds = new Set<string>([me.deviceId, ...loadOwnLinkedDeviceIds()]);
+  // Nur der Ersteller darf zurückziehen. Eine selbst angelegte Liste trägt kein
+  // `invitedBy`; eine eingeladene trägt das fremde Ersteller-Konto → dann bin ich
+  // nur Empfänger und schicke nichts.
+  if (list.invitedBy && !myIds.has(list.invitedBy)) return;
+  const others = recipientIds.filter((d) => d && !myIds.has(d));
+  if (others.length === 0) return;
+  const msg: TaskListInviteRevokeMessage = {
+    _t: "task_list_invite_revoke",
+    listId: list.id,
+    senderDeviceId: list.invitedBy ?? me.deviceId,
+    origin,
+    deletedAt: nowIso(),
+  };
+  window.dispatchEvent(new CustomEvent("aregoland-send-task-list-invite-revoke", {
+    detail: { msg, recipientDeviceIds: others },
+  }));
+}
+
 // ── TaskLists CRUD ──
 
 function loadStoredTaskLists(): StoredTaskList[] {
@@ -441,18 +482,32 @@ export function updateTaskList(
  * gelöscht, sodass sie als freistehende Tasks weiterleben (kein Datenverlust).
  * Jede `listId`-Mutation broadcastet einzeln als `task_update`, damit andere
  * Geräte ihren Stand konsistent nachziehen.
+ *
+ * War die Liste GETEILT (817b): (a) die frei werdenden Items verlieren zusätzlich
+ * ihre Teilung (`invitedMembers`/`invitedBy`) — die Teilung hing an der Liste,
+ * ist die weg, werden die Items private freistehende Aufgaben; sonst broadcastete
+ * der Ersteller weiter Item-Edits an Mitglieder, die die Liste nicht mehr haben.
+ * (b) Die Mitglieder bekommen einen `task_list_invite_revoke` (origin `deleted`)
+ * und entscheiden bei sich Behalten/Löschen — niemandem wird still etwas
+ * weggenommen.
  */
 export function removeTaskList(id: string): void {
   const before = loadStoredTaskLists();
+  const target = before.find((l) => l.id === id);
   const stored = before.filter((l) => l.id !== id);
   const listExisted = stored.length !== before.length;
   if (listExisted) saveStoredTaskLists(stored);
+  const wasShared = (target?.invitedMembers?.length ?? 0) > 0;
   const tasks = loadTasks();
   const updatedTasks: Task[] = [];
   let mutated = false;
   for (const t of tasks) {
     if (t.listId === id) {
       delete t.listId;
+      if (wasShared) {
+        delete t.invitedMembers;
+        delete t.invitedBy;
+      }
       t.updatedAt = nowIso();
       updatedTasks.push(t);
       mutated = true;
@@ -461,6 +516,10 @@ export function removeTaskList(id: string): void {
   if (mutated) saveTasks(tasks);
   if (listExisted) broadcastTaskListRemove(id);
   for (const t of updatedTasks) broadcastTaskUpsert(t, 'update');
+  if (target && wasShared) {
+    const memberIds = (target.invitedMembers ?? []).map((m) => m.deviceId);
+    dispatchListRevokeMessages(target, "deleted", memberIds);
+  }
 }
 
 // ── Recurrence-Vorkommen (Sub c, 1108c) ──
@@ -1571,6 +1630,21 @@ export function applyReceivedInvite(
   const stamp = nowIso();
   const existing = idx >= 0 ? all[idx] : undefined;
 
+  // 817b: Ein lokal ENTKOPPELTES Item (das Mitglied hat auf einer zurückgezogenen
+  // Liste „Behalten" gewählt → `invitedMembers`/`invitedBy` entfernt, `updatedAt`
+  // frisch gestempelt) darf ein NACHZÜGELNDER (nicht neuerer) Invite nicht wieder
+  // teilen. Sonst füllt der Member-Merge unten die alte Mitgliederliste ins
+  // behaltene, private Item zurück, und ein späteres Abhaken schickte ein
+  // `task_status_update` an ein längst zurückgezogenes Ex-Mitglied. Ein NEUERER
+  // Invite (bewusste Neu-Einladung) kommt weiter durch. Greift nur bei bereits
+  // lokal ungeteiltem Item (kein Urheber, keine Mitglieder) — der Erst-Empfang
+  // (kein `existing`) und jede geteilte Aufgabe sind ausgenommen.
+  const decoupledLocalTs = existing?.updatedAt ? Date.parse(existing.updatedAt) || 0 : 0;
+  const incomingInviteTs = incoming.updatedAt ? Date.parse(incoming.updatedAt) || 0 : 0;
+  if (existing && !existing.invitedBy && !(existing.invitedMembers?.length) && incomingInviteTs <= decoupledLocalTs) {
+    return existing;
+  }
+
   // Freigabe-Aufgabe (5.60): der `requiresApproval`-Stand richtet sich nach dem
   // ETABLIERTEN lokalen Wert (falls vorhanden), sonst dem eingehenden — sonst
   // könnte ein Angreifer die Pflicht durch einen Invite ohne das Feld abstreifen.
@@ -1748,6 +1822,103 @@ export function applyRemoteInviteDecline(
 }
 
 /**
+ * Liest den etablierten Eigentümer einer lokalen geteilten Liste (817b) —
+ * `undefined` bei fehlendem lokalem Treffer ODER bei einer selbst angelegten
+ * (nicht eingeladenen) Liste. Der Aufrufer (`handleTaskListInviteRevoke`) prüft
+ * damit konto-gebunden, ob ein eintreffender Rückzug wirklich vom Ersteller kommt
+ * — der Empfänger speichert nur ein einzelnes Eigentümer-Gerät (`invitedBy`), der
+ * Rückzug kann aber von jedem verknüpften Gerät desselben Kontos kommen.
+ */
+export function getTaskListOwner(listId: string): string | undefined {
+  return loadStoredTaskLists().find((l) => l.id === listId)?.invitedBy;
+}
+
+/**
+ * Empfangener Listen-Rückzug (817b): der Ersteller hat die Liste gelöscht
+ * (`origin: 'deleted'`) oder mich entfernt (`origin: 'removed'`). Statt still zu
+ * löschen wird die Liste als entscheidungs-offen markiert — die UI zeigt den
+ * Behalten/Löschen-Banner. Die Absender-/Eigentümer-Prüfung macht der Aufrufer
+ * (`handleTaskListInviteRevoke`, konto-gebunden gegen `getTaskListOwner`); hier
+ * greift nur noch der Sanity-Check auf eine eingeladene Liste. Idempotent: ein
+ * zweiter Rückzug (Outbox-Retry) findet die Liste schon markiert und tut nichts.
+ * Der `revoked`-Zustand reist über den Geräte-Sync auf die eigenen Geräte, sodass
+ * der Banner überall erscheint und eine spätere Entscheidung überall wirkt.
+ */
+export function applyRemoteListInviteRevoke(
+  listId: string,
+  origin: TaskListRevokeOrigin,
+  deletedAtMs: number,
+): boolean {
+  const stored = loadStoredTaskLists();
+  const idx = stored.findIndex((l) => l.id === listId);
+  if (idx < 0) return false;
+  const list = stored[idx];
+  if (!list.invitedBy) return false; // eigene (nicht eingeladene) Liste — kein Rückzug
+  if (list.revoked && list.revoked.origin === origin) return true; // idempotent
+  const next: StoredTaskList = {
+    ...list,
+    revoked: { origin, at: deletedAtMs },
+    updatedAt: nowIso(),
+  };
+  stored[idx] = next;
+  saveStoredTaskLists(stored);
+  broadcastTaskListUpsert(next, "update");
+  return true;
+}
+
+/**
+ * „Behalten" auf einer zurückgezogenen Liste (817b): die Liste wird zur eigenen,
+ * ENTKOPPELTEN Kopie — Listen- und Item-Teilung (`invitedMembers`/`invitedBy`)
+ * fallen weg, der `revoked`-Banner verschwindet. Kein Tombstone (ich will die
+ * Liste ja behalten). Die Änderung synct auf die eigenen Geräte.
+ */
+export function keepRevokedList(listId: string): void {
+  const stored = loadStoredTaskLists();
+  const idx = stored.findIndex((l) => l.id === listId);
+  if (idx < 0 || !stored[idx].revoked) return;
+  const next: StoredTaskList = { ...stored[idx], updatedAt: nowIso() };
+  delete next.revoked;
+  delete next.invitedMembers;
+  delete next.invitedBy;
+  stored[idx] = next;
+  saveStoredTaskLists(stored);
+  broadcastTaskListUpsert(next, "update");
+  // Items entkoppeln — ab jetzt meine eigenen, nicht mehr geteilt.
+  const tasks = loadTasks();
+  const touched: Task[] = [];
+  for (const t of tasks) {
+    if (t.listId === listId && (t.invitedMembers || t.invitedBy)) {
+      delete t.invitedMembers;
+      delete t.invitedBy;
+      t.updatedAt = nowIso();
+      touched.push(t);
+    }
+  }
+  if (touched.length > 0) {
+    saveTasks(tasks);
+    for (const t of touched) broadcastTaskUpsert(t, "update");
+  }
+}
+
+/**
+ * „Löschen" auf einer zurückgezogenen Liste (817b): Liste UND ihre Items lokal
+ * weg. Jede Entfernung setzt über den Geräte-Sync (`syncRemove`) eine Lösch-Notiz
+ * (Tombstone), sodass ein nachzügelnder Invite die Liste/Items nicht wiederbelebt.
+ * Kein Mitglieder-Signal — der Ersteller weiß bereits Bescheid (er hat gelöscht /
+ * mich entfernt); die eigenen Geräte ziehen über den Geräte-Sync still mit.
+ */
+export function deleteRevokedList(listId: string): void {
+  const items = loadTasks().filter((t) => t.listId === listId);
+  for (const t of items) removeTaskInternal(t.id, false);
+  const stored = loadStoredTaskLists();
+  const next = stored.filter((l) => l.id !== listId);
+  if (next.length !== stored.length) {
+    saveStoredTaskLists(next);
+    broadcastTaskListRemove(listId);
+  }
+}
+
+/**
  * Setzt die Mitglieder einer Liste lokal und propagiert sie auf alle Items
  * der Liste. Bestehende Mitglieder-Stati an den Items bleiben erhalten —
  * neue Mitglieder werden mit `status: 'open'` hinzugefügt. Liefert die
@@ -1760,6 +1931,7 @@ export function setListMembers(
   const stored = loadStoredTaskLists();
   const idx = stored.findIndex((l) => l.id === listId);
   if (idx < 0) return undefined;
+  const prevMembers = stored[idx].invitedMembers ?? [];
   const stamp = nowIso();
   const nextMeta: StoredTaskList = {
     ...stored[idx],
@@ -1769,6 +1941,18 @@ export function setListMembers(
   stored[idx] = nextMeta;
   saveStoredTaskLists(stored);
   broadcastTaskListUpsert(nextMeta, 'update');
+
+  // Rausgeworfene Mitglieder (817b): wer vorher drin war und jetzt nicht mehr,
+  // bekommt einen `task_list_invite_revoke` (origin `removed`) — bei ihm
+  // erscheint der Behalten/Löschen-Banner. Eigene Geräte zählen nicht als
+  // rausgeworfen (Konto-Sync). Nur der Ersteller wirft raus (Guard im Dispatch).
+  const me = loadIdentity();
+  const myIds = new Set<string>([me?.deviceId ?? "", ...loadOwnLinkedDeviceIds()]);
+  const newIds = new Set(members.map((m) => m.deviceId));
+  const removed = prevMembers
+    .map((m) => m.deviceId)
+    .filter((d) => d && !newIds.has(d) && !myIds.has(d));
+  if (removed.length > 0) dispatchListRevokeMessages(nextMeta, "removed", removed);
 
   const tasks = loadTasks();
   let mutated = false;

@@ -19,6 +19,7 @@ import type {
   TaskStatusUpdateMessage,
   TaskListInviteMessage,
   TaskListItemStatusMessage,
+  TaskListInviteRevokeMessage,
   TaskInviteRevokeMessage,
   TaskInviteDeclineMessage,
   TaskApprovalReportMessage,
@@ -29,10 +30,12 @@ import {
   applyReceivedListInvite,
   applyRemoteMemberStatus,
   applyRemoteInviteRevoke,
+  applyRemoteListInviteRevoke,
   applyRemoteInviteDecline,
   applyRemoteApprovalReport,
   applyRemoteApprovalDecision,
   establishedTaskOwner,
+  getTaskListOwner,
   loadTasks,
 } from "@/app/lib/tasks";
 import { loadIdentity } from "@/app/auth/identity";
@@ -70,6 +73,12 @@ export interface PendingTaskListItemStatus {
   msg: TaskListItemStatusMessage;
 }
 
+export interface PendingTaskListInviteRevoke {
+  kind: "task_list_invite_revoke";
+  listId: string;
+  msg: TaskListInviteRevokeMessage;
+}
+
 export interface PendingTaskInviteRevoke {
   kind: "task_invite_revoke";
   taskId: string;
@@ -102,6 +111,7 @@ export type PendingTaskItem =
   | PendingTaskStatus
   | PendingTaskListInvite
   | PendingTaskListItemStatus
+  | PendingTaskListInviteRevoke
   | PendingTaskInviteRevoke
   | PendingTaskInviteDecline
   | PendingTaskApprovalReport
@@ -116,6 +126,7 @@ function pendingItemKey(item: PendingTaskItem): string {
     case "task_approval_report":
       return item.taskId;
     case "task_list_invite":
+    case "task_list_invite_revoke":
       return item.listId;
     case "task_list_item_status":
       return `${item.listId}:${item.taskId}`;
@@ -187,6 +198,9 @@ export async function flushTaskPendingQueue(manager: P2PManager, roomId: string)
     } else if (item.kind === "task_list_item_status") {
       ok = await manager.sendTaskListItemStatus(roomId, item.msg);
       key = `${item.listId}:${item.taskId}`;
+    } else if (item.kind === "task_list_invite_revoke") {
+      ok = await manager.sendTaskListInviteRevoke(roomId, item.msg);
+      key = item.listId;
     } else if (item.kind === "task_invite_revoke") {
       ok = await manager.sendTaskInviteRevoke(roomId, item.msg);
       key = item.taskId;
@@ -368,6 +382,32 @@ export function handleTaskListInvite(
   applyReceivedListInvite(msg.list, myDeviceId, myName, msg.senderDeviceId,
     (ownerRef) => isSenderAccountBound(ownerRef, transportPeerId));
   return true;
+}
+
+/**
+ * Empfangener Listen-Rückzug (817b): der Ersteller hat die Liste gelöscht
+ * (`origin: 'deleted'`) oder mich entfernt (`origin: 'removed'`). Konto-fest
+ * gegen den ETABLIERTEN Eigentümer geprüft: der Rückzug gilt nur, wenn der
+ * verifizierte Transport-Peer zum lokal gespeicherten Listen-Eigentümer
+ * (`invitedBy`) gehört — so darf jedes verknüpfte Gerät des Erstellers
+ * zurückziehen (der Empfänger merkt sich nur EIN Eigentümer-Gerät), aber kein
+ * fremdes Mitglied kann die Liste bei mir als „gelöscht" markieren. Ohne lokale
+ * eingeladene Liste passiert nichts. Statt zu löschen wird die Liste
+ * entscheidungs-offen (Behalten/Löschen-Banner, {@link applyRemoteListInviteRevoke}).
+ */
+export function handleTaskListInviteRevoke(
+  msg: TaskListInviteRevokeMessage,
+  transportPeerId: string | null,
+): boolean {
+  if (!isSenderAccountBound(msg.senderDeviceId, transportPeerId)) return false;
+  const owner = getTaskListOwner(msg.listId);
+  if (!owner) return false; // kein lokaler eingeladener Listen-Treffer
+  if (!isSenderAccountBound(owner, transportPeerId)) return false; // nicht der Ersteller
+  return applyRemoteListInviteRevoke(
+    msg.listId,
+    msg.origin,
+    Date.parse(msg.deletedAt) || Date.now(),
+  );
 }
 
 /**

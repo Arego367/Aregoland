@@ -25,6 +25,7 @@ import type { LocalSignalBundle } from '@/app/lib/signal/key-manager';
 import type {
   Task,
   TaskList,
+  TaskListRevokeOrigin,
   TaskInvitedMember,
   TaskStatus,
   RoomTask,
@@ -731,6 +732,25 @@ export interface TaskListItemStatusMessage {
 }
 
 /**
+ * Der Ersteller einer geteilten Liste hat sie gelöscht (`origin: 'deleted'`)
+ * oder ein Mitglied aus ihr entfernt (`origin: 'removed'`) — 817b. Anders als
+ * der harte `task_invite_revoke` löscht der Empfänger NICHTS still: er markiert
+ * die Liste als entscheidungs-offen (`TaskList.revoked`) und zeigt einen
+ * Behalten/Löschen-Banner. Bei `removed` geht das Paket nur an das entfernte
+ * Mitglied, bei `deleted` an alle Mitglieder.
+ */
+export interface TaskListInviteRevokeMessage {
+  _t: 'task_list_invite_revoke';
+  listId: string;
+  /** Der Listen-Eigentümer (`list.invitedBy`) — konto-gebunden geprüft. */
+  senderDeviceId: string;
+  /** Gelöscht (ganze Liste) vs. entfernt (nur dieses Mitglied). */
+  origin: TaskListRevokeOrigin;
+  /** ISO-Zeitpunkt des Rückzugs. */
+  deletedAt: string;
+}
+
+/**
  * Der Sender einer geteilten Aufgabe hat sie gelöscht — die Aufgabe wird bei
  * allen Eingeladenen zurückgezogen. Der Empfänger entfernt sie lokal und legt
  * eine Lösch-Notiz an, damit nachzügelnde Invites (Outbox-Retry) sie nicht
@@ -1338,6 +1358,7 @@ export class P2PManager {
   private taskStatusUpdateCb: ((roomId: string, msg: TaskStatusUpdateMessage) => void) | null = null;
   private taskListInviteCb: ((roomId: string, msg: TaskListInviteMessage) => void) | null = null;
   private taskListItemStatusCb: ((roomId: string, msg: TaskListItemStatusMessage) => void) | null = null;
+  private taskListInviteRevokeCb: ((roomId: string, msg: TaskListInviteRevokeMessage) => void) | null = null;
   private taskInviteRevokeCb: ((roomId: string, msg: TaskInviteRevokeMessage) => void) | null = null;
   private taskInviteDeclineCb: ((roomId: string, msg: TaskInviteDeclineMessage) => void) | null = null;
   private taskApprovalReportCb: ((roomId: string, msg: TaskApprovalReportMessage) => void) | null = null;
@@ -1577,6 +1598,7 @@ export class P2PManager {
   onTaskStatusUpdate(cb: (roomId: string, msg: TaskStatusUpdateMessage) => void) { this.taskStatusUpdateCb = cb; }
   onTaskListInvite(cb: (roomId: string, msg: TaskListInviteMessage) => void) { this.taskListInviteCb = cb; }
   onTaskListItemStatus(cb: (roomId: string, msg: TaskListItemStatusMessage) => void) { this.taskListItemStatusCb = cb; }
+  onTaskListInviteRevoke(cb: (roomId: string, msg: TaskListInviteRevokeMessage) => void) { this.taskListInviteRevokeCb = cb; }
   onTaskInviteRevoke(cb: (roomId: string, msg: TaskInviteRevokeMessage) => void) { this.taskInviteRevokeCb = cb; }
   onTaskInviteDecline(cb: (roomId: string, msg: TaskInviteDeclineMessage) => void) { this.taskInviteDeclineCb = cb; }
   onTaskApprovalReport(cb: (roomId: string, msg: TaskApprovalReportMessage) => void) { this.taskApprovalReportCb = cb; }
@@ -2402,6 +2424,17 @@ export class P2PManager {
     if (!this.isEncryptionReady(c)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'task_list_item_status');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
+  /** Sendet den Rückzug einer geteilten Liste (Ersteller hat gelöscht / Mitglied entfernt, 817b) */
+  async sendTaskListInviteRevoke(roomId: string, msg: TaskListInviteRevokeMessage): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'task_list_invite_revoke');
       c.channel.send(encrypted);
       return true;
     } catch { return false; }
@@ -3766,6 +3799,11 @@ export class P2PManager {
           try {
             const update = JSON.parse(text) as TaskListItemStatusMessage;
             if (update._t === 'task_list_item_status') this.taskListItemStatusCb?.(c.roomId, update);
+          } catch { /* ignorieren */ }
+        } else if (msg.t === 'task_list_invite_revoke') {
+          try {
+            const revoke = JSON.parse(text) as TaskListInviteRevokeMessage;
+            if (revoke._t === 'task_list_invite_revoke') this.taskListInviteRevokeCb?.(c.roomId, revoke);
           } catch { /* ignorieren */ }
         } else if (msg.t === 'task_invite_revoke') {
           try {

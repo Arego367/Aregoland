@@ -681,6 +681,27 @@ export interface TaskDependency {
  */
 export const TASK_REMINDER_ANCHOR_HOUR = 9;
 
+/**
+ * Herkunft eines Listen-Rückzugs beim Empfänger (817b): `deleted` = der Ersteller
+ * hat die ganze Liste gelöscht, `removed` = der Ersteller hat genau dieses
+ * Mitglied aus der Liste entfernt. Steuert den Banner-Text.
+ */
+export type TaskListRevokeOrigin = 'deleted' | 'removed';
+
+/**
+ * Entscheidungs-offener Zustand einer geteilten Liste (817b). Statt eine vom
+ * Ersteller gelöschte / verlassene Liste beim Mitglied still verschwinden zu
+ * lassen, wird sie so markiert: die UI zeigt einen Hinweis-Banner mit
+ * „Behalten" (eigene, entkoppelte Kopie) / „Löschen". Reines lokales
+ * Entscheidungs-Feld — reist nur über den Geräte-Sync auf die eigenen Geräte,
+ * nie zurück an Ersteller oder andere Mitglieder.
+ */
+export interface TaskListRevoke {
+  origin: TaskListRevokeOrigin;
+  /** ms-Zeitpunkt des Rückzugs (Anker gegen doppelte Verarbeitung). */
+  at: number;
+}
+
 export interface TaskList {
   id: string;
   title: string;
@@ -704,6 +725,13 @@ export interface TaskList {
   invitedMembers?: TaskListInvitedMember[];
   /** DeviceId des Listen-Eigentümers — gesetzt bei eingeladenen Listen. */
   invitedBy?: string;
+  /**
+   * Gesetzt, wenn der Ersteller die geteilte Liste gelöscht oder mich entfernt
+   * hat (817b). Solange gesetzt, zeigt die UI den Behalten/Löschen-Banner. Wird
+   * beim „Behalten" (Liste wird eigene, entkoppelte Kopie) entfernt und beim
+   * „Löschen" mitsamt der Liste weggeräumt.
+   */
+  revoked?: TaskListRevoke;
 }
 
 // ── Kochbuch & Essensplan (5.61) ────────────────────────────────────────────

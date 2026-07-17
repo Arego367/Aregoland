@@ -44,6 +44,7 @@ import {
   Clock3,
   Utensils,
   Trash2,
+  AlertTriangle,
 } from "lucide-react";
 import type {
   CalendarEvent,
@@ -73,6 +74,8 @@ import {
   loadTaskLists,
   updateTaskList,
   removeTaskList,
+  keepRevokedList,
+  deleteRevokedList,
   expandTaskOccurrences,
   parseTaskOccurrenceId,
   isTaskVisible,
@@ -107,6 +110,7 @@ import WeekPlanDialog, { WeekPlanImpulse } from "./WeekPlanDialog";
 import { loadIdentity } from "@/app/auth/identity";
 import { loadContacts } from "@/app/auth/contacts";
 import Button from "./Button";
+import NoticeBox from "./NoticeBox";
 import StatusCard from "./StatusCard";
 import {
   loadRewardConfig,
@@ -855,6 +859,18 @@ export default function DayView({
     refreshTasksAndLists();
   };
 
+  // Banner-Entscheidung auf einer zurückgezogenen Liste (817b): Behalten =
+  // eigene, entkoppelte Kopie; Löschen = lokal weg (Tombstone gegen Nachzügler).
+  const handleKeepRevokedList = (id: string) => {
+    keepRevokedList(id);
+    refreshTasksAndLists();
+  };
+
+  const handleDeleteRevokedList = (id: string) => {
+    deleteRevokedList(id);
+    refreshTasksAndLists();
+  };
+
   /** Editor öffnen — Vorkommen-IDs werden zum Master aufgelöst. */
   const handleOpenItemEditor = (task: Task) => {
     const occ = parseTaskOccurrenceId(task.id);
@@ -1231,6 +1247,8 @@ export default function DayView({
             onOpenApproval={(task, member) => setDecidingApproval({ task, member })}
             onAddItem={(title) => handleAddListItem(list.id, title)}
             onOpenEditContainer={() => setEditingList(list)}
+            onKeepRevoked={() => handleKeepRevokedList(list.id)}
+            onDeleteRevoked={() => handleDeleteRevokedList(list.id)}
             miniChatDeepLink={miniChatDeepLink}
             onMiniChatDeepLinkConsumed={onMiniChatDeepLinkConsumed}
             onOpenContainerChat={onOpenContainerChat}
@@ -2261,6 +2279,8 @@ function ContainerBubble({
   onOpenApproval,
   onAddItem,
   onOpenEditContainer,
+  onKeepRevoked,
+  onDeleteRevoked,
   onCreateEntry,
   createEntryLabel,
   subtitleOverride,
@@ -2315,6 +2335,11 @@ function ContainerBubble({
   onOpenApproval?: (task: Task, member: TaskInvitedMember) => void;
   onAddItem?: (title: string) => void;
   onOpenEditContainer?: () => void;
+  /** „Behalten" auf einer vom Ersteller zurückgezogenen Liste (817b) — Liste
+   *  wird zur eigenen, entkoppelten Kopie. */
+  onKeepRevoked?: () => void;
+  /** „Löschen" auf einer zurückgezogenen Liste (817b) — Liste lokal weg. */
+  onDeleteRevoked?: () => void;
   /** Öffnet die Erstellungs-Maske für einen neuen Eintrag dieses Topfs
    *  (z.B. „+ Neue Aufgabe" beim freistehenden Aufgaben-Topf). Der Knopf sitzt
    *  IN der zuklappbaren Sektion, verschwindet also mit ihr (Support #67). */
@@ -2648,6 +2673,40 @@ function ContainerBubble({
             </button>
           )}
         </div>
+        {list?.revoked && (
+          <div className="px-4 pt-1 pb-2">
+            <NoticeBox tone="warning" icon={<AlertTriangle size={16} aria-hidden="true" />}>
+              <p className="font-semibold">
+                {list.revoked.origin === "removed"
+                  ? t("day.listRevokedRemovedTitle")
+                  : t("day.listRevokedDeletedTitle")}
+              </p>
+              <p className="mt-0.5">
+                {list.revoked.origin === "removed"
+                  ? t("day.listRevokedRemovedBody")
+                  : t("day.listRevokedDeletedBody")}
+              </p>
+              <div className="flex flex-wrap gap-2 mt-2.5">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={onKeepRevoked}
+                  aria-label={t("day.listRevokedKeepAria", { list: title })}
+                >
+                  {t("day.listRevokedKeep")}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="danger"
+                  onClick={onDeleteRevoked}
+                  aria-label={t("day.listRevokedDeleteAria", { list: title })}
+                >
+                  {t("day.listRevokedDelete")}
+                </Button>
+              </div>
+            </NoticeBox>
+          </div>
+        )}
         {bodyContent}
       </div>
     );
