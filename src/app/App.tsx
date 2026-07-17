@@ -707,7 +707,7 @@ export default function App() {
       if (!hasWork) { delay = 30_000; }
       else {
         void flushPendingContactRevokes();
-        flushGuardianDeliveries();
+        void flushGuardianDeliveries();
         delay = Math.min(delay * 2, MAX_DELAY);
       }
       timer = setTimeout(tick, delay);

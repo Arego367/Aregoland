@@ -39,6 +39,10 @@ import {
 } from "@/app/auth/crypto";
 import { loadIdentity, getSigningKey, type UserIdentity } from "@/app/auth/identity";
 import { relayToInbox } from "@/app/lib/inbox-relay";
+import {
+  contactApprovalSignedData,
+  calendarApprovalSignedData,
+} from "@/app/lib/guardian-grant-signing";
 
 const KEY = "aregoland_pending_guardian_deliveries";
 /** Signatur-Domäne der Empfangs-Quittung (muss Sender- und Empfängerseite teilen). */
@@ -115,6 +119,22 @@ export function removeGuardianDelivery(childId: string, key: string): void {
 }
 
 /**
+ * Entfernt eine gehaltene Zustellung NUR, wenn sie unverändert die geprüfte ist
+ * (gleicher `createdAt`). Der Selbst-Check (`flushGuardianDeliveries`) läuft async
+ * (Signaturprüfung) — stellt der Verwalter dieselbe Sache WÄHRENDDESSEN neu ein
+ * (frischer, gültiger Stand, ersetzt den alten per Dedupe → neuer `createdAt`),
+ * darf der alte „veraltet"-Befund die frische Fassung nicht wegräumen. Der Filter
+ * läuft synchron (kein await) → atomar gegen paralleles Einreihen.
+ */
+function removeGuardianDeliveryIfUnchanged(childId: string, key: string, createdAt: number): void {
+  const list = loadGuardianDeliveries();
+  const next = list.filter(
+    (i) => !(i.childId === childId && i.key === key && i.createdAt === createdAt),
+  );
+  if (next.length !== list.length) save(next);
+}
+
+/**
  * Löscht ALLE gehaltenen Zustellungen für ein Kind — beim Lösen der Verknüpfung
  * (Kontakt-Abbruch): die ausstehende Outbox/Historie für dieses Kind fällt weg
  * (Aras 483h). No-op, wenn nichts offen ist.
@@ -146,15 +166,97 @@ export function sendGuardianDelivery(
 }
 
 /**
+ * 836 — Selbst-Check des Verwalters: Ist eine gehaltene Zustellung nach einer
+ * Format-Änderung veraltet? ENTSCHEIDER über das Löschen ist allein der
+ * Verwalter (nie eine — evtl. server-untergeschobene — Kind-Ablehnung, 836b/c):
+ * Er prüft die EIGENE Unterschrift des gehaltenen Pakets gegen das HEUTIGE
+ * Signatur-Format (`guardian-grant-signing.ts`). Verifiziert sie nicht mehr,
+ * würde jedes heutige Kind das Paket wegen Signatur ablehnen → es ist ein
+ * Zombie und fliegt raus (kein Weck-Ruf mehr). Verifiziert sie, bleibt es liegen
+ * — egal was reinkommt. So kann ein bösartiger Server keine echte, noch gültige
+ * Zustellung abräumen (er kann die Verwalter-Unterschrift nicht fälschen),
+ * räumt aber die alten 811-Pakete mit weg.
+ *
+ * Nur die SIGNIERTEN Freigaben (Kontakt/Kalender) tragen eine prüfbare
+ * Unterschrift. Einstellungen/Profil reisen als PWCv1-Ciphertext ohne eigene
+ * Signatur — für die gibt es nichts zu prüfen und sie kennen das
+ * Signatur-Format-Zombie-Problem auch nicht → nie selbst-pruning.
+ *
+ * Fail-safe: Lässt sich das Paket NICHT positiv als veraltet erkennen
+ * (unbekannter Typ, fehlender Schlüssel/fehlende Signatur, Prüf-Fehler), bleibt
+ * es liegen — die eiserne Regel schützt das Warten, im Zweifel nicht wegwerfen.
+ */
+async function isDeliveryStale(item: GuardianDeliveryItem): Promise<boolean> {
+  const msg = item.message;
+  const str = (k: string): string => (typeof msg[k] === "string" ? (msg[k] as string) : "");
+  const type = str("type");
+  // Die Kind-ID im signierten String ist die Zustell-Ziel-ID (`item.childId`, beim
+  // Einreihen gesetzt = die ID, über die der Verwalter signiert hat) — NICHT das
+  // Wire-Feld `msg.child_id`. Sonst hinge der Check daran, dass das Paketformat die
+  // Kind-ID mitschickt; fiele sie je weg, würde der String abweichen und gültige
+  // Pakete false-prunen.
+  let signedData: string | null = null;
+  if (type === "child_contact_approved") {
+    signedData = contactApprovalSignedData(
+      item.childId,
+      str("contact_device_id"),
+      str("timestamp"),
+      str("display_name_encrypted"),
+    );
+  } else if (type === "child_calendar_sub_approved") {
+    signedData = calendarApprovalSignedData(
+      item.childId,
+      str("space_id"),
+      str("timestamp"),
+      str("space_name_encrypted"),
+    );
+  }
+  if (signedData === null) return false; // unsignierter Typ → nie selbst-pruning
+  const signature = str("signature");
+  if (!signature) return false; // nichts zu prüfen → liegen lassen
+  // Gegen denselben Schlüssel prüfen, den das Kind nutzt: den im Paket
+  // mitgeschickten (self-zertifizierenden) Verwalter-Public-Key, ersatzweise die
+  // eigene Identität. So spiegelt der Check exakt die Kind-Signaturprüfung.
+  // Der Schlüssel wird hier — anders als beim Kind (`isKeySelfCertifying`) — NICHT
+  // erneut gegen die ID nachgerechnet: Die Outbox ist geräte-lokal (localStorage,
+  // kein Sync-Topf, nie server-beschreibbar), das Paket also selbst gebaut — der
+  // mitgeschickte Schlüssel ist der eigene. Gewönne die Outbox je einen Sync-Topf,
+  // müsste diese Annahme neu geprüft werden.
+  const embedded =
+    msg.parent_public_key_jwk && typeof msg.parent_public_key_jwk === "object"
+      ? (msg.parent_public_key_jwk as JsonWebKey)
+      : null;
+  const verifyKey = embedded ?? loadIdentity()?.publicKeyJwk ?? null;
+  if (!verifyKey) return false; // kein Schlüssel → liegen lassen
+  try {
+    const valid = await verifyAnyIdentitySignature(verifyKey, signature, signedData);
+    return !valid; // heute ungültig → veraltet → raus
+  } catch {
+    return false; // Prüf-Fehler → liegen lassen (fail-safe)
+  }
+}
+
+/**
  * Stellt offene, gehaltene Zustellungen (erneut) zu. Vom Backoff-Treiber (App.tsx)
  * in wachsenden Abständen aufgerufen und beim Kind-Pull
  * (`child_pull_guardian_settings`) — dann auf das anfragende Kind gefiltert.
+ *
+ * 836: VOR jedem (Weck-)Sende-Versuch prüft der Verwalter jedes Paket selbst
+ * (`isDeliveryStale`). Ein nach einer Format-Änderung veraltetes Paket wird
+ * gelöscht statt zugestellt — so hören die endlosen Weck-Rufe beim Kind beim
+ * nächsten Takt von allein auf, ohne dass das Kind etwas melden muss.
  */
-export function flushGuardianDeliveries(forChildId?: string): void {
+export async function flushGuardianDeliveries(forChildId?: string): Promise<void> {
   const pending = loadGuardianDeliveries().filter(
     (i) => !forChildId || i.childId === forChildId,
   );
-  for (const item of pending) relayDelivery(item);
+  for (const item of pending) {
+    if (await isDeliveryStale(item)) {
+      removeGuardianDeliveryIfUnchanged(item.childId, item.key, item.createdAt);
+      continue;
+    }
+    relayDelivery(item);
+  }
 }
 
 /**

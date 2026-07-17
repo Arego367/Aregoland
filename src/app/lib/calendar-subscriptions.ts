@@ -16,6 +16,7 @@ import { joinCalSubRoom } from "@/app/lib/calendar-subscription-socket";
 import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
 import { recordGuardianAudit } from "@/app/lib/guardian-audit-local";
 import { sendGuardianDelivery, calendarDeliveryKey } from "@/app/lib/guardian-delivery-outbox";
+import { calendarApprovalSignedData } from "@/app/lib/guardian-grant-signing";
 
 /**
  * Aufgabe 154k: Kalender-Abos folgen der FSK-Treppe (Aras-Regel). Ein Kind darf
@@ -395,7 +396,7 @@ export async function approveCalendarSubscriptionForChild(args: {
     // Kontakt-Freigabe (contact-grants.ts). Sonst könnte der Server einen echten
     // Namens-Blob aus einer anderen Freigabe an dieses Kind umhängen, ohne die
     // Signatur zu brechen. Der leere Ciphertext ('') wird mitsigniert.
-    const sig = await signData(getSigningKey(identity), childId + "approve_calendar_sub" + spaceId + ts + spaceNameEncrypted);
+    const sig = await signData(getSigningKey(identity), calendarApprovalSignedData(childId, spaceId, ts, spaceNameEncrypted));
     const res = await fetch(`/child-settings/approve-calendar-subscription`, {
       method: "POST",
       headers: JSON_HEADERS,

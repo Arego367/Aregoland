@@ -34,6 +34,7 @@ import {
   childProfileDeliveryKey,
   clearGuardianDeliveriesForChild,
 } from "@/app/lib/guardian-delivery-outbox";
+import { contactApprovalSignedData, calendarApprovalSignedData } from "@/app/lib/guardian-grant-signing";
 import { signalingWsUrl } from "@/app/lib/server-base";
 import { admitGuardianGrant, contactGrantSubject, calendarGrantSubject } from "@/app/lib/guardian-grant-ledger";
 
@@ -214,7 +215,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     // nicht zur Signatur, wird die ganze Freigabe verworfen (fail-closed) — wie
     // beim untergeschobenen Kontakt-Schlüssel weiter unten.
     const encName = typeof payload.display_name_encrypted === 'string' ? payload.display_name_encrypted : '';
-    const dataToVerify = identity.deviceId + 'approve_contact' + contactId + timestamp + encName;
+    const dataToVerify = contactApprovalSignedData(identity.deviceId, contactId, timestamp, encName);
     const valid = await verifyAnyIdentitySignature(guardianKey, signature, dataToVerify);
     if (!valid) {
       console.warn('[297] child_contact_approved mit ungültiger Signatur verworfen');
@@ -1034,7 +1035,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     // Prüfung feststehen (wie bei der Kontakt-Freigabe). Passt er nicht zur
     // Signatur, wird die ganze Freigabe verworfen (fail-closed).
     const encName = typeof msg.space_name_encrypted === 'string' ? msg.space_name_encrypted : '';
-    const dataToVerify = identity.deviceId + 'approve_calendar_sub' + spaceId + timestamp + encName;
+    const dataToVerify = calendarApprovalSignedData(identity.deviceId, spaceId, timestamp, encName);
     const valid = await verifyAnyIdentitySignature(guardianKey, signature, dataToVerify);
     if (!valid) {
       console.warn('[154q] child_calendar_sub_approved mit ungültiger Signatur verworfen');

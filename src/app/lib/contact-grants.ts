@@ -38,6 +38,7 @@ import { loadIdentity, getSigningKey } from "@/app/auth/identity";
 import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
 import { recordGuardianAudit } from "@/app/lib/guardian-audit-local";
 import { sendGuardianDelivery, removeGuardianDelivery, contactDeliveryKey } from "@/app/lib/guardian-delivery-outbox";
+import { contactApprovalSignedData } from "@/app/lib/guardian-grant-signing";
 import { relayToInbox } from "@/app/lib/inbox-relay";
 
 const GRANTS_KEY = "aregoland_call_grants";
@@ -392,7 +393,7 @@ export async function approveContactForChild(args: {
   // Signatur bliebe gültig. Der leere Ciphertext ('') wird mitsigniert — so kann
   // der Server auch dann keinen Blob nachschieben, wenn der Verwalter mangels
   // Kind-Schlüssel gar keinen Namen mitschickt.
-  const sig = await signData(signingKey, childId + 'approve_contact' + contactDeviceId + ts + displayNameEncrypted);
+  const sig = await signData(signingKey, contactApprovalSignedData(childId, contactDeviceId, ts, displayNameEncrypted));
   // 467: Den eigenen Verwalter-Public-Key mitschicken. Das Kind kennt den
   // Verwalter oft NICHT als Kontakt — dann scheiterte die Signaturprüfung still
   // und der Kontakt kam nie an. Der Schlüssel ist self-zertifizierend an die

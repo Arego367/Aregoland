@@ -1092,7 +1092,7 @@ export function useInboxListener(args: InboxListenerArgs) {
         // nach offenen Verwalter→Kind-Zustellungen → gehaltene Outbox für genau
         // dieses Kind erneut zustellen (Pull). Kein Server-Speicher.
         if (msg.type === 'child_pull_guardian_settings' && typeof msg.child_id === 'string') {
-          flushGuardianDeliveries(msg.child_id);
+          void flushGuardianDeliveries(msg.child_id);
           return;
         }
 

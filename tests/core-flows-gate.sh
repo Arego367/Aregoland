@@ -281,6 +281,7 @@ SMOKE_TESTS=(
   tests/guardian-settings-crypto.smoke.mjs
   tests/guardian-fsk-stale.smoke.mjs
   tests/guardian-anchors.smoke.mjs
+  tests/guardian-delivery-selfprune.smoke.mjs
 
   # ANRUF — Anrufverlauf-/In-Chat-Anruf-Logik
   tests/call-log.smoke.mjs
