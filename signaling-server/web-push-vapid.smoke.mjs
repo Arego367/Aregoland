@@ -9,6 +9,10 @@
 //      stellt an den (lokal gemockten) Push-Endpoint zu; Body trägt Content-
 //      Encoding: aes128gcm + Authorization: vapid. Mock entschlüsselt und sieht
 //      das Wecksignal {_t:'wakeup'} — kein Klartext-Inhalt.
+//   6. kind 'revoke' (stiller Rückzugs-Weckruf) steht in der Whitelist und wird
+//      durchgereicht — fiele er raus, weckte ein Rückzug als 'message' und das
+//      Ziel meldete „Neue Nachricht" für eine gelöschte Sache.
+//   7. Unbekannter kind fällt auf 'message' zurück (Whitelist wirkt).
 //
 // Lauf: node signaling-server/web-push-vapid.smoke.mjs
 
@@ -103,10 +107,11 @@ async function registerWebPush(ident, subscription) {
   const signature = await sign(ident, ident.id + token + timestamp);
   return post('/push/register', { device_id: ident.id, token, provider: 'webpush', signature, timestamp });
 }
-async function wakeup(caller, targetId) {
+async function wakeup(caller, targetId, kind) {
   const timestamp = new Date().toISOString();
   const signature = await sign(caller, caller.id + targetId + timestamp);
-  return post('/push/wakeup', { device_id: caller.id, target_device_id: targetId, signature, timestamp });
+  // `kind` geht NICHT in die Signatur ein (Routing-Tag wie callType).
+  return post('/push/wakeup', { device_id: caller.id, target_device_id: targetId, signature, timestamp, ...(kind ? { kind } : {}) });
 }
 
 let failed = false;
@@ -174,6 +179,23 @@ try {
   // Typ) — die native Hülle / der Service Worker zeigt damit bei gesperrtem Gerät
   // „neue Nachricht". Weiterhin KEIN Absender, KEIN Text in der Nutzlast.
   assertEq(decrypt(received.body), JSON.stringify({ _t: 'wakeup', kind: 'message' }), '5 decrypted payload is message wakeup signal');
+
+  // 6) Stiller Rückzugs-Weckruf: kind 'revoke' steht in der Whitelist und wird
+  //    unverändert durchgereicht. Fiele er raus, griffe der 'message'-Fallback
+  //    und der Empfänger meldete „Neue Nachricht" für eine gelöschte Sache.
+  received = null;
+  const rv = await wakeup(alice, bob.id, 'revoke');
+  assertEq(rv.status, 200, '6 revoke wakeup status');
+  assertEq(rv.json?.pushed, 1, '6 revoke wakeup pushed=1');
+  assert(received !== null, '6 mock endpoint received POST');
+  assertEq(decrypt(received.body), JSON.stringify({ _t: 'wakeup', kind: 'revoke' }), '6 kind revoke passes the whitelist unchanged');
+
+  // 7) Unbekannter kind → Fallback 'message' (die Whitelist wirkt wirklich).
+  received = null;
+  const uk = await wakeup(alice, bob.id, 'kind_aus_der_zukunft');
+  assertEq(uk.status, 200, '7 unknown kind status');
+  assert(received !== null, '7 mock endpoint received POST');
+  assertEq(decrypt(received.body), JSON.stringify({ _t: 'wakeup', kind: 'message' }), '7 unknown kind falls back to message');
 
   console.log('\nALL PASS');
 } catch (e) {

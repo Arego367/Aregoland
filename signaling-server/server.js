@@ -14833,7 +14833,9 @@ const server = createServer(async (req, res) => {
       // durchgereicht, NICHTS gespeichert. Whitelist, damit nur bekannte Typen
       // ans Empfangsgerät gehen; alles andere fällt auf 'message' zurück. Geht
       // NICHT in die Signatur ein (kein schützenswertes Datum).
-      const WAKEUP_KINDS = new Set(['message', 'file', 'contact', 'calendar', 'task', 'list', 'guardian']);
+      // 'revoke' = STILLER Rückzugs-Weckruf (Aufgabe zurückgezogen/Termin abgesagt)
+      // — das Empfangsgerät zeigt dafür bewusst keine Meldung, es holt nur nach.
+      const WAKEUP_KINDS = new Set(['message', 'file', 'contact', 'calendar', 'task', 'list', 'guardian', 'revoke']);
       const wakeKind = WAKEUP_KINDS.has(kind) ? kind : 'message';
       const tsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
       if (tsAge > 5 * 60 * 1000) {

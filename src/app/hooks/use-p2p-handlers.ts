@@ -59,8 +59,7 @@ import {
   handleTaskInviteDecline,
   handleTaskApprovalReport,
   handleTaskApprovalDecision,
-  loadTaskPending, removeTaskPending,
-  type PendingTaskItem,
+  flushTaskPendingQueue,
 } from "@/app/lib/task-invitations";
 import {
   handleRoomTaskUpsert,
@@ -567,39 +566,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       }
     }
 
+    // Task-Pakete: EINE Flush-Kette, geteilt mit dem Initial-Mount-Pass der
+    // Outbox (use-calendar-sync-outbox) — Typ-Verdrahtung + Reihenfolge-Regel
+    // leben in task-invitations.ts (flushTaskPendingQueue).
     async function flushPendingTasks(roomId: string) {
-      const items = loadTaskPending(roomId);
-      for (const item of items as PendingTaskItem[]) {
-        let ok = false;
-        let key = '';
-        if (item.kind === 'task_invite') {
-          ok = await manager.sendTaskInvite(roomId, item.msg);
-          key = item.taskId;
-        } else if (item.kind === 'task_status_update') {
-          ok = await manager.sendTaskStatusUpdate(roomId, item.msg);
-          key = item.taskId;
-        } else if (item.kind === 'task_list_invite') {
-          ok = await manager.sendTaskListInvite(roomId, item.msg);
-          key = item.listId;
-        } else if (item.kind === 'task_list_item_status') {
-          ok = await manager.sendTaskListItemStatus(roomId, item.msg);
-          key = `${item.listId}:${item.taskId}`;
-        } else if (item.kind === 'task_invite_revoke') {
-          ok = await manager.sendTaskInviteRevoke(roomId, item.msg);
-          key = item.taskId;
-        } else if (item.kind === 'task_invite_decline') {
-          ok = await manager.sendTaskInviteDecline(roomId, item.msg);
-          key = item.taskId;
-        } else if (item.kind === 'task_approval_report') {
-          ok = await manager.sendTaskApprovalReport(roomId, item.msg);
-          key = item.taskId;
-        } else if (item.kind === 'task_approval_decision') {
-          ok = await manager.sendTaskApprovalDecision(roomId, item.msg);
-          key = `${item.taskId}:${item.memberDeviceId}`;
-        }
-        if (ok) removeTaskPending(roomId, item.kind, key);
-        else break;
-      }
+      await flushTaskPendingQueue(manager, roomId);
     }
 
     // Momente-Outbox (Kreis) — pro Peer-Room nachreichen

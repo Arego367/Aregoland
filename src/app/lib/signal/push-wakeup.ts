@@ -309,8 +309,18 @@ export async function sendSyncWakeup(
  * 'message'/'file' = Chat; 'contact' = Kontakt-Anfrage; 'calendar'/'task'/'list' =
  * Alltag-Freigaben; 'guardian' = Verwalter-/Familien-Ereignis; 'reminder' setzt
  * der Server-Ticker selbst.
+ *
+ * 'revoke' = Rückzug/Absage einer Freigabe (Aufgabe zurückgezogen, Austritt,
+ * Termin abgesagt, Moment zurückgezogen) — bewusst STILL: die geweckte App holt
+ * die Rücknahme P2P nach und der Eintrag verschwindet; eine sichtbare „Neue
+ * Aufgabe"/„Neuer Termin"-Meldung wäre für eine Löschung falsch. Die native
+ * Hülle zeigt nichts (WakeupNotifier.resolve → null, Weck-Broadcast läuft); der
+ * Service Worker zeigt keinen Typ-Text (wakeupKindBody → null) — bei
+ * geschlossener App bleibt wegen userVisibleOnly nur die stille NEUTRALE
+ * Meldung, wie beim sync-Weckruf. Der Weck-Pfad (WebView wecken / P2P-Leitung +
+ * Queue anstoßen) läuft normal.
  */
-export type WakeupKind = 'message' | 'file' | 'contact' | 'calendar' | 'task' | 'list' | 'guardian';
+export type WakeupKind = 'message' | 'file' | 'contact' | 'calendar' | 'task' | 'list' | 'guardian' | 'revoke';
 
 /**
  * Weckt den Empfänger, wenn die Live-Zustellung über den P2P-Kanal nicht griff

@@ -94,7 +94,9 @@ object WakeupNotifier {
         "list" -> Resolved(Category.UPDATES, R.string.wakeup_text_list, 0x7465)
         "guardian" -> Resolved(Category.UPDATES, R.string.wakeup_text_guardian, 0x7466)
         "reminder" -> Resolved(Category.REMINDERS, R.string.wakeup_text_reminder, 0x7467)
-        // 'sync' (stiller Geräte-Abgleich) und Unbekanntes: KEINE sichtbare Meldung.
+        // 'sync' (stiller Geräte-Abgleich), 'revoke' (Rückzug/Absage einer Freigabe —
+        // die App holt die Rücknahme still nach) und Unbekanntes: KEINE sichtbare
+        // Meldung. Der Weck-Broadcast an die WebView läuft trotzdem (FCM-Dienst).
         else -> null
     }
 

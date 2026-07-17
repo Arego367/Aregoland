@@ -453,8 +453,10 @@ async function notifyOpenClients(message: unknown): Promise<boolean> {
 /**
  * 746 (B4): generischer, INHALTSFREIER Meldungstext je Weck-Typ (`kind`) — parallel
  * zur nativen Hülle (WakeupNotifier). Gibt null für Typen ohne eigene Meldung:
- * `sync` (stiller Geräte-Abgleich) und `reminder` (den rendert `fireDueReminders`
- * aus dem lokalen IndexedDB-Titel) sowie Unbekanntes → generischer Wakeup-Pfad.
+ * `sync` (stiller Geräte-Abgleich), `revoke` (Rückzug/Absage einer Freigabe — die
+ * App holt die Rücknahme still nach, eine Meldung wäre für eine Löschung falsch)
+ * und `reminder` (den rendert `fireDueReminders` aus dem lokalen IndexedDB-Titel)
+ * sowie Unbekanntes → generischer Wakeup-Pfad.
  */
 function wakeupKindBody(kind: string | undefined): string | null {
   switch (kind) {
@@ -465,6 +467,9 @@ function wakeupKindBody(kind: string | undefined): string | null {
     case "task": return "Neue Aufgabe";
     case "list": return "Neuer Listen-Eintrag";
     case "guardian": return "Neue Familien-Meldung";
+    // Bewusst still — NICHT zu einem sichtbaren Text „reparieren": der Weck-Ruf
+    // gilt einer Rücknahme, der Eintrag verschwindet beim Empfänger.
+    case "revoke": return null;
     default: return null;
   }
 }

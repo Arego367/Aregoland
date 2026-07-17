@@ -168,11 +168,29 @@ SMOKE_TESTS=(
   # mit Session-Token → 200 und die Liste WIRKT), 413 + Groessen-Log ueber
   # dem 1-MiB-Limit, dazu Publish-Auth, Hash-/Stale-Schutz und das Relay-Gate.
   signaling-server/space-channel-acl.smoke.mjs
+  # PUSH — Web-Push-Fundament /push/wakeup (Server-Subprozess): VAPID-Versand,
+  # RFC-8291-Verschluesselung, und die kind-Whitelist BEIDSEITIG — 'revoke'
+  # (stiller Rueckzugs-Weckruf) reicht durch, Unbekanntes faellt auf 'message'.
+  # Lief bisher NIRGENDS automatisch; die Whitelist ist genau die Sorte still
+  # kaputt: faellt 'revoke' je raus, meldet das Ziel „Neue Nachricht" fuer eine
+  # geloeschte Aufgabe, und niemand merkt es. Gegenprobe vor dem Eintragen:
+  # 'revoke' aus WAKEUP_KINDS entfernt → Schritt 6 rot (expected revoke, got
+  # message).
+  signaling-server/web-push-vapid.smoke.mjs
   tests/room-task-rewards.smoke.mjs
   tests/transfer-throttle.smoke.mjs
   tests/task-sender-binding.smoke.mjs
   tests/task-item-ownership.smoke.mjs
   tests/task-approval.smoke.mjs
+  # ALLTAG — gemeinsame Flush-Kette der Task-Outbox (flushTaskPendingQueue):
+  # Reconnect-Flush und Mount-Pass hielten je eine EIGENE Typ-Kette; als
+  # Revoke/Decline dazukamen, kannte der Mount-Pass sie nicht — ein Rueckzug am
+  # Queue-Anfang blockierte den ganzen Mount-Flush des Rooms (Deckblatt
+  # "Rueckzuege erreichen den Empfaenger nicht"). Prueft alle acht Paket-Typen,
+  # die FIFO-Regel (kein Ueberholen bei Sende-Fehler) und den Downgrade-Fall.
+  # Gegenprobe vor dem Eintragen: revoke-Zweig aus der Kette entfernt (= der
+  # alte Mount-Pass-Zustand) → 6 Pruefungen rot.
+  tests/task-pending-flush.smoke.mjs
   # ANMELDEN — Menschen-Aufbau, Org-Baum, Kind-Kontakt-Freigabe, Verwalter-Krypto
   tests/menschen-build.smoke.mjs
   tests/org-tree.smoke.mjs
@@ -436,6 +454,23 @@ PLAYWRIGHT_TESTS=(
   # es im gebauten Stand nicht geben kann. (2) Gewartet wird auf den
   # Kontakt-Stempel, nie auf eine feste Frist.
   tests/security-gate-574e.spec.ts
+  # ALLTAG — Sendeseite des Weck-Rufs bei Rueckzuegen (Deckblatt "Rueckzuege
+  # erreichen den Empfaenger nicht"): Aufgabe-zurueckziehen, Austritt,
+  # Termin-Absage und Moment-Rueckzug muessen bei fehlgeschlagenem Versand
+  # puffern UND still wecken (kind 'revoke') — vorher weckten die drei
+  # Alltag-Rueckzuege gar nicht (geloeschter Eintrag blieb beim
+  # offline-Mitglied unbegrenzt liegen) und der Moment-Rueckzug mit 'task'.
+  # 'revoke' statt 'task'/'calendar' ist Teil der Zusicherung: die weckten mit
+  # „Neue Aufgabe"/„Neuer Termin" fuer eine geloeschte Sache. Laeuft gegen die
+  # ECHTE App (Hook in App.tsx, echter P2P-Manager ohne Leitung, echte
+  # Signatur); die /push/wakeup-Attrappe ist ein im Dev fehlender Endpunkt und
+  # bedient nur POST (die einzige Frage-Art des echten Servers). Ohne WebRTC →
+  # ~8 s. Gegenprobe vor dem Eintragen (jeder Handler einzeln gebrochen, jedes
+  # Mal rot): wakePeer aus dem Rueckzugs-Handler entfernt (= der
+  # Original-Fehler) → rot; Austritt weckt mit 'task' → rot (Expected 'revoke',
+  # Received 'task'); wakePeer aus der Termin-Absage entfernt → rot. Der
+  # Moment-Fall haengt an derselben kind-Assertion.
+  tests/revoke-wakeup.spec.ts
 )
 
 echo

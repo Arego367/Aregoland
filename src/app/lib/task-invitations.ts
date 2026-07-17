@@ -14,6 +14,7 @@
  */
 
 import type {
+  P2PManager,
   TaskInviteMessage,
   TaskStatusUpdateMessage,
   TaskListInviteMessage,
@@ -153,6 +154,61 @@ export function listTaskPendingRooms(): string[] {
     if (key.startsWith(PENDING_PREFIX)) rooms.push(key.slice(PENDING_PREFIX.length));
   }
   return rooms;
+}
+
+/**
+ * Reicht die wartenden Task-Pakete EINES Rooms in Reihenfolge nach — die EINE
+ * Flush-Kette für den Reconnect-Flush (use-p2p-handlers) UND den Initial-
+ * Mount-Pass (use-calendar-sync-outbox). Vorher hielt jeder Aufrufer seine
+ * eigene Typ-Kette; als Revoke/Decline dazukamen, kannte der Mount-Pass sie
+ * nicht — ein solches Item am Queue-Anfang blockierte dort den ganzen Flush
+ * des Rooms. Der `never`-Wächter unten macht die nächste Divergenz zum
+ * Compile-Fehler statt zur klemmenden Queue.
+ *
+ * `break` bei der ersten Nicht-Zustellung ist Absicht (FIFO pro Room): ein
+ * später eingereihtes Paket darf ein früheres nicht überholen — sonst käme
+ * z.B. ein „hab ich gekauft" (`task_list_item_status`) vor der Listen-
+ * Einladung an und verpuffte beim Empfänger ohne bekannte Liste.
+ */
+export async function flushTaskPendingQueue(manager: P2PManager, roomId: string): Promise<void> {
+  const items = loadTaskPending(roomId);
+  for (const item of items) {
+    let ok = false;
+    let key = "";
+    if (item.kind === "task_invite") {
+      ok = await manager.sendTaskInvite(roomId, item.msg);
+      key = item.taskId;
+    } else if (item.kind === "task_status_update") {
+      ok = await manager.sendTaskStatusUpdate(roomId, item.msg);
+      key = item.taskId;
+    } else if (item.kind === "task_list_invite") {
+      ok = await manager.sendTaskListInvite(roomId, item.msg);
+      key = item.listId;
+    } else if (item.kind === "task_list_item_status") {
+      ok = await manager.sendTaskListItemStatus(roomId, item.msg);
+      key = `${item.listId}:${item.taskId}`;
+    } else if (item.kind === "task_invite_revoke") {
+      ok = await manager.sendTaskInviteRevoke(roomId, item.msg);
+      key = item.taskId;
+    } else if (item.kind === "task_invite_decline") {
+      ok = await manager.sendTaskInviteDecline(roomId, item.msg);
+      key = item.taskId;
+    } else if (item.kind === "task_approval_report") {
+      ok = await manager.sendTaskApprovalReport(roomId, item.msg);
+      key = item.taskId;
+    } else if (item.kind === "task_approval_decision") {
+      ok = await manager.sendTaskApprovalDecision(roomId, item.msg);
+      key = `${item.taskId}:${item.memberDeviceId}`;
+    } else {
+      // Compile-Zeit-Wächter: ein neuer PendingTaskItem-Typ MUSS hier verdrahtet
+      // werden, sonst scheitert der Build. Zur Laufzeit (fremder kind nur bei
+      // App-Downgrade denkbar) bleibt ok=false → break wahrt die Reihenfolge.
+      const _exhaustive: never = item;
+      void _exhaustive;
+    }
+    if (ok) removeTaskPending(roomId, item.kind, key);
+    else break;
+  }
 }
 
 // ── Absender-Bindung ─────────────────────────────────────────────────────────

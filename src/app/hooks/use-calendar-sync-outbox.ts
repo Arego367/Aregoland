@@ -20,10 +20,9 @@ import {
 } from "@/app/lib/calendar-invitations";
 import {
   addTaskPending,
-  loadTaskPending,
   removeTaskPending,
   listTaskPendingRooms,
-  type PendingTaskItem,
+  flushTaskPendingQueue,
 } from "@/app/lib/task-invitations";
 import {
   addRoomTaskPending,
@@ -95,7 +94,9 @@ export function useCalendarSyncOutbox(opts: {
     // INHALTSFREI (nur Typ-Tag). Die eigentliche Sache reist weiter P2P über die
     // Pending-Queue; der Weckruf sorgt nur dafür, dass die geschlossene App online
     // kommt und die generische Meldung („Neuer Termin"/„Neue Aufgabe"/„Neue Liste")
-    // baut. Best-effort, pro Empfänger gedrosselt (Fehler geschluckt).
+    // baut. Rückzüge/Absagen wecken mit 'revoke' STILL (keine Meldung — eine
+    // „Neue Aufgabe" für eine Löschung wäre falsch), die Zustell-Kette ist dieselbe.
+    // Best-effort, pro Empfänger gedrosselt (Fehler geschluckt).
     const wakePeer = (peerId: string, kind: WakeupKind) => {
       if (peerId === myDeviceId) return;
       void sendWakeup(myDeviceId, signingKey, peerId, kind);
@@ -156,6 +157,10 @@ export function useCalendarSyncOutbox(opts: {
 
     // 142b: Einladungs-Absage (Organizer → Eingeladene) — beim Löschen eines
     // Termins oder beim Entfernen von Eingeladenen. Empfänger ruft removeInvitation.
+    // Weck-Ruf mit 'revoke' (STILL), nicht 'calendar': sonst stünde beim
+    // Ausgeladenen „Neuer Termin" für eine Absage. Ohne Weck-Ruf bliebe der
+    // Termin samt Erinnerung unbegrenzt lange stehen, bis sich beide zufällig
+    // treffen (flushAllPending).
     const onSendInviteCancel = async (e: Event) => {
       const detail = (e as CustomEvent<{ eventId: string; inviteeDeviceIds: string[] }>).detail;
       if (!detail?.eventId || !detail?.inviteeDeviceIds) return;
@@ -167,6 +172,7 @@ export function useCalendarSyncOutbox(opts: {
         if (!sent) {
           const item: PendingCalendarItem = { kind: 'invite_cancel', eventId: detail.eventId, cancel };
           addCalendarPending(roomId, item);
+          wakePeer(inviteeId, 'revoke');
         }
       }
     };
@@ -331,6 +337,9 @@ export function useCalendarSyncOutbox(opts: {
         }
       }
     };
+    // Weck-Ruf mit 'revoke' (STILL), nicht 'task': der Moment verschwindet beim
+    // Empfänger — „Neue Aufgabe" für eine Rücknahme wäre eine falsche Meldung
+    // (gleiche Regel wie bei Aufgaben-Rückzug/Austritt/Termin-Absage).
     const onSendMomentRevoke = async (e: Event) => {
       const detail = (e as CustomEvent<{ msg: MomentRevokeMessage; recipientDeviceIds: string[] }>).detail;
       if (!detail?.msg || !detail?.recipientDeviceIds) return;
@@ -340,7 +349,7 @@ export function useCalendarSyncOutbox(opts: {
         const sent = await manager.sendMomentRevoke(roomId, detail.msg);
         if (!sent) {
           addMomentPending(roomId, { kind: 'revoke', momentId: detail.msg.momentId, msg: detail.msg });
-          wakePeer(peerId, 'task');
+          wakePeer(peerId, 'revoke');
         }
       }
     };
@@ -389,6 +398,9 @@ export function useCalendarSyncOutbox(opts: {
     // Rückzug einer geteilten Aufgabe (Sender hat gelöscht) an alle Mitglieder.
     // Ein noch unzugestellter Invite derselben Aufgabe ist damit obsolet und
     // fliegt aus der Queue, damit er den Rückzug nicht überholt.
+    // Weck-Ruf mit 'revoke' (STILL), nicht 'task': sonst meldete das Ziel
+    // „Neue Aufgabe" für eine gerade gelöschte. Ohne Weck-Ruf bliebe der
+    // Eintrag beim Mitglied unbegrenzt lange liegen.
     const onSendTaskInviteRevoke = async (e: Event) => {
       const detail = (e as CustomEvent<{ msg: TaskInviteRevokeMessage; recipientDeviceIds: string[] }>).detail;
       if (!detail?.msg || !detail?.recipientDeviceIds) return;
@@ -399,12 +411,16 @@ export function useCalendarSyncOutbox(opts: {
         const sent = await manager.sendTaskInviteRevoke(roomId, detail.msg);
         if (!sent) {
           addTaskPending(roomId, { kind: 'task_invite_revoke', taskId: detail.msg.taskId, msg: detail.msg });
+          wakePeer(peerId, 'revoke');
         }
       }
     };
 
     // Austritt aus einer geteilten Aufgabe (Empfänger hat gelöscht) an Sender +
     // übrige Mitglieder. Eigene unzugestellte Status-Updates sind obsolet.
+    // Weck-Ruf mit 'revoke' (STILL) — erfährt der Sender den Austritt nicht,
+    // drückt sein nächster Re-Invite (jüngeres updatedAt) dem Ausgetretenen
+    // die Aufgabe wieder rein.
     const onSendTaskInviteDecline = async (e: Event) => {
       const detail = (e as CustomEvent<{ msg: TaskInviteDeclineMessage; recipientDeviceIds: string[] }>).detail;
       if (!detail?.msg || !detail?.recipientDeviceIds) return;
@@ -415,6 +431,7 @@ export function useCalendarSyncOutbox(opts: {
         const sent = await manager.sendTaskInviteDecline(roomId, detail.msg);
         if (!sent) {
           addTaskPending(roomId, { kind: 'task_invite_decline', taskId: detail.msg.taskId, msg: detail.msg });
+          wakePeer(peerId, 'revoke');
         }
       }
     };
@@ -895,45 +912,13 @@ export function useCalendarSyncOutbox(opts: {
       })();
     }
 
-    // Beim Mount: alle gepufferten Task-Invite/Status-Pakete nachreichen (1108d)
+    // Beim Mount: alle gepufferten Task-Pakete nachreichen (1108d) — über die
+    // gemeinsame Flush-Kette in task-invitations.ts, dieselbe wie beim
+    // Reconnect-Flush (use-p2p-handlers). Eine eigene Typ-Kette hier war eine
+    // unvollständige Dublette: Revoke/Decline fehlten, und ein solches Item am
+    // Queue-Anfang blockierte den ganzen Mount-Flush der Room-Queue.
     for (const roomId of listTaskPendingRooms()) {
-      const items = loadTaskPending(roomId);
-      (async () => {
-        for (const item of items as PendingTaskItem[]) {
-          let ok = false;
-          let key = '';
-          if (item.kind === 'task_invite') {
-            ok = await manager.sendTaskInvite(roomId, item.msg);
-            key = item.taskId;
-          } else if (item.kind === 'task_status_update') {
-            ok = await manager.sendTaskStatusUpdate(roomId, item.msg);
-            key = item.taskId;
-          } else if (item.kind === 'task_list_invite') {
-            ok = await manager.sendTaskListInvite(roomId, item.msg);
-            key = item.listId;
-          } else if (item.kind === 'task_list_item_status') {
-            ok = await manager.sendTaskListItemStatus(roomId, item.msg);
-            key = `${item.listId}:${item.taskId}`;
-          } else if (item.kind === 'task_invite_revoke') {
-            // Revoke/Decline fehlten hier bisher — ein solches Item am Queue-
-            // Anfang blockierte den ganzen Mount-Flush der Room-Queue (`break`),
-            // bis der Reconnect-Flush (use-p2p-handlers) ihn heilte.
-            ok = await manager.sendTaskInviteRevoke(roomId, item.msg);
-            key = item.taskId;
-          } else if (item.kind === 'task_invite_decline') {
-            ok = await manager.sendTaskInviteDecline(roomId, item.msg);
-            key = item.taskId;
-          } else if (item.kind === 'task_approval_report') {
-            ok = await manager.sendTaskApprovalReport(roomId, item.msg);
-            key = item.taskId;
-          } else if (item.kind === 'task_approval_decision') {
-            ok = await manager.sendTaskApprovalDecision(roomId, item.msg);
-            key = `${item.taskId}:${item.memberDeviceId}`;
-          }
-          if (ok) removeTaskPending(roomId, item.kind, key);
-          else break;
-        }
-      })();
+      void flushTaskPendingQueue(manager, roomId);
     }
 
     // Beim Mount: alle gepufferten Räume-Aufgaben-Pakete nachreichen (1158a)

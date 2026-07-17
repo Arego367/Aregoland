@@ -42,8 +42,8 @@ function kotlinTargetFor(kind) {
   return null; // fällt in den else-Zweig
 }
 
-// Alle Weck-Typen aus 4.68 plus der stille Abgleich.
-const KINDS = ['message', 'file', 'contact', 'calendar', 'task', 'list', 'guardian', 'reminder', 'sync'];
+// Alle Weck-Typen aus 4.68 plus die stillen: Geräte-Abgleich und Rückzug.
+const KINDS = ['message', 'file', 'contact', 'calendar', 'task', 'list', 'guardian', 'reminder', 'sync', 'revoke'];
 
 console.log('\n— TypeScript und Kotlin müssen dasselbe Ziel liefern —');
 for (const kind of KINDS) {

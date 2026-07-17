@@ -52,7 +52,8 @@ const MULTI_REMINDER_RE = /^(.+):r\d+$/;
 
 /**
  * Grobes Ziel allein aus dem Weck-Typ — das, was ein Poster ohne lokalen Inhalt
- * weiß. `sync` und Unbekanntes haben kein Ziel (dafür steht auch keine Meldung).
+ * weiß. `sync`, `revoke` (stiller Rückzugs-Weckruf) und Unbekanntes haben kein
+ * Ziel (dafür steht auch keine Meldung).
  *
  * Die Typen stammen aus `WakeupKind` (push-wakeup.ts) plus `reminder`, das der
  * Server-Ticker selbst setzt.
