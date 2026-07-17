@@ -55,14 +55,16 @@ export function isAcceptedMimeType(mime: string): boolean {
 }
 
 // ── Base64-Helfer (Web-Crypto liefert ArrayBuffer/Uint8Array) ───────────────
+// Exportiert: space-image-transfer.ts (Haus-Icon/Emoji-Bündel) nutzt dasselbe
+// Verschlüsselt-in-den-Eimer-Muster mit — EINE Krypto-Implementierung statt Kopie.
 
-function bytesToBase64(bytes: Uint8Array): string {
+export function bytesToBase64(bytes: Uint8Array): string {
   let bin = '';
   for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
   return btoa(bin);
 }
 
-function base64ToBytes(b64: string): Uint8Array {
+export function base64ToBytes(b64: string): Uint8Array {
   const bin = atob(b64);
   const out = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
@@ -71,19 +73,19 @@ function base64ToBytes(b64: string): Uint8Array {
 
 // ── AES-GCM-256 Encrypt/Decrypt ─────────────────────────────────────────────
 
-async function generateKey(): Promise<CryptoKey> {
+export async function generateKey(): Promise<CryptoKey> {
   return crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, [
     'encrypt',
     'decrypt',
   ]);
 }
 
-async function exportKeyB64(key: CryptoKey): Promise<string> {
+export async function exportKeyB64(key: CryptoKey): Promise<string> {
   const raw = new Uint8Array(await crypto.subtle.exportKey('raw', key));
   return bytesToBase64(raw);
 }
 
-async function importKeyB64(b64: string): Promise<CryptoKey> {
+export async function importKeyB64(b64: string): Promise<CryptoKey> {
   const raw = base64ToBytes(b64);
   return crypto.subtle.importKey('raw', raw as BufferSource, { name: 'AES-GCM' }, false, [
     'encrypt',
@@ -91,7 +93,7 @@ async function importKeyB64(b64: string): Promise<CryptoKey> {
   ]);
 }
 
-async function encryptBlob(
+export async function encryptBlob(
   file: Blob,
   key: CryptoKey,
   iv: Uint8Array,
@@ -100,7 +102,7 @@ async function encryptBlob(
   return crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv as BufferSource }, key, plaintext) as Promise<ArrayBuffer>;
 }
 
-async function decryptBlob(
+export async function decryptBlob(
   ciphertext: ArrayBuffer,
   key: CryptoKey,
   iv: Uint8Array,
@@ -118,11 +120,15 @@ const API_BASE = (import.meta as unknown as { env?: { VITE_SIGNALING_HTTP_URL?: 
 // Server-Proxy-Pfad (`/room-task-attachments/proxy/...`). Relative Pfade gegen
 // API_BASE auflösen, sonst zielt fetch auf den Seiten-Origin statt den
 // Signaling-Server.
-function resolveAttachmentUrl(url: string): string {
+export function resolveAttachmentUrl(url: string): string {
   return url.startsWith('/') ? `${API_BASE}${url}` : url;
 }
 
-async function getPresignedUploadUrl(
+// Exportiert für space-image-transfer.ts (Plattform-Fallback über denselben
+// Endpoint; der Server-Block ist als „nicht erweitern" markiert, darum kein
+// eigener Endpoint — der gemintete Key landet im room-task-attachments/-
+// Namensraum, was der Empfänger opak über die Ref nutzt).
+export async function getPresignedUploadUrl(
   deviceId: string,
   spaceId: string,
   attachmentId: string,
@@ -140,7 +146,7 @@ async function getPresignedUploadUrl(
   return res.json();
 }
 
-async function getPresignedDownloadUrl(
+export async function getPresignedDownloadUrl(
   deviceId: string,
   s3Key: string,
 ): Promise<string> {
@@ -157,7 +163,7 @@ async function getPresignedDownloadUrl(
   return data.url as string;
 }
 
-async function deleteFromBucket(deviceId: string, s3Key: string): Promise<void> {
+export async function deleteFromBucket(deviceId: string, s3Key: string): Promise<void> {
   const res = await fetch(`${API_BASE}/room-task-attachments/delete`, {
     method: 'POST',
     headers: {

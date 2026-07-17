@@ -145,6 +145,12 @@ SMOKE_TESTS=(
   tests/space-cloud-index-sync.smoke.mjs
   tests/space-access-notify.smoke.mjs
   tests/space-sync-roster.smoke.mjs
+  # GERAETE-ABGLEICH — Payload-GROESSE des Voll-Syncs (814): Bilder reisen als
+  # Objekt-Speicher-Refs, nie mehr als Base64 inline. Die harte Schranke im
+  # Test reisst sofort, wenn je wieder ein Bild inline in buildSyncPayload
+  # rutscht — genau die Regression, die den Sync sechs Wochen stumm getoetet
+  # hat (Icon+20 Emojis: ~347 KB inline vs. ~5 KB mit Refs).
+  tests/space-image-sync.smoke.mjs
   # GERAETE-ABGLEICH — die /space-sync-LEITUNG selbst (Server-Subprozess):
   # E2E-Envelope-Relay, fail-closed-Auth, und die Body-Groessengrenze (815).
   # Die Groesse MUSS im Gate stehen: die alte pauschale 8-KiB-Grenze hat jeden

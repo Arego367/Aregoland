@@ -125,6 +125,7 @@ import {
   loadCustomEmojis,
   addCustomEmoji,
   deleteCustomEmoji,
+  replaceCustomEmojis,
   subscribeCustomEmojisChanged,
   resizeEmojiImage,
   EMOJI_SHORTCODE_PATTERN,
@@ -132,6 +133,15 @@ import {
   EMOJI_MAX_BYTES,
   EMOJI_ACCEPT,
 } from "@/app/lib/space-custom-emojis";
+import {
+  uploadSpaceIcon,
+  dropSpaceIconRef,
+  uploadEmojiBundle,
+  dropEmojiBundleRef,
+  ensureSpaceImagesLoaded,
+  migrateLocalImagesToRefs,
+} from "@/app/lib/space-image-transfer";
+import { clearSpaceImageRefs } from "@/app/lib/space-image-refs";
 import {
   // Konstanten
   AREGOLAND_OFFICIAL_ID,
@@ -439,7 +449,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [successionHint, setSuccessionHint] = useState<{ spaceId: string; spaceName: string } | null>(null);
   // Space appearance
   const [spaceIcon, setSpaceIcon] = useState<{ type: "emoji" | "image"; value: string } | null>(null);
-  const [spaceBanner, setSpaceBanner] = useState<{ type: "color" | "image"; value: string } | null>(null);
+  const [spaceBanner, setSpaceBanner] = useState<{ type: "color"; value: string } | null>(null);
   const [showIconPicker, setShowIconPicker] = useState(false);
   const [showBannerPicker, setShowBannerPicker] = useState(false);
   // 194b: Fehlermeldung beim Icon-Bild (Verarbeitung fehlgeschlagen oder
@@ -2140,6 +2150,23 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     return () => clearInterval(handle);
   }, [identity, onShowToast, t]);
 
+  // 814: Haus-Bilder auf den Ref-Stand bringen. (a) Nachladen: liegt im
+  // Ref-Store ein neuerer Stand als lokal geladen (frischer Sync, gescheiterter
+  // früherer Versuch), holt ensureSpaceImagesLoaded die Bytes aus dem
+  // Objekt-Speicher — still bei „keine Brücke online", der nächste Lauf
+  // versucht erneut. (b) Bestands-Migration (nur Gründer): lokales Bild-Icon/
+  // Emojis ohne Ref einmalig hochladen — migrateLocalImagesToRefs kapselt den
+  // in-flight-Guard gegen parallele Doppel-Uploads (dieser Effekt feuert bei
+  // jeder spaces-Änderung). Die Ref reist mit dem nächsten Sync zu den Mitgliedern.
+  useEffect(() => {
+    const myId = identity?.deviceId;
+    if (!myId) return;
+    for (const sp of spaces) {
+      void ensureSpaceImagesLoaded(sp.id, myId);
+      if (sp.founderId === myId) void migrateLocalImagesToRefs(sp.id, myId);
+    }
+  }, [spaces, identity]);
+
   // Aufgabe 1170b: Klick auf Vorlagen-Kachel → klappt die Aktions-Buttons aus
   // (statt direkt in die Create-Form). Custom-Vorlage springt direkt in die
   // Häkchen-Sicht, da dort sinnvollerweise immer angepasst wird.
@@ -2343,6 +2370,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // 194b: Speicher-Fehler (z.B. localStorage voll) nicht schlucken.
     if ((app.icon || app.banner) && !saveAppearance(spaceId, app)) {
       setAppearanceError(t('spaces.iconQuotaFull'));
+    }
+    // 814: Bild-Icon verschlüsselt in den Objekt-Speicher — im Sync reist nur
+    // die Ref; die Mitglieder laden die Bytes einmal nach. Lokal ist das Icon
+    // schon da (saveAppearance oben), der Upload läuft im Hintergrund.
+    if (app.icon?.type === "image") {
+      uploadSpaceIcon(spaceId, app.icon.value, identity.deviceId).catch(() => {
+        setAppearanceError(t('spaces.iconUploadFailed'));
+      });
     }
     setSelectedSpace(space);
     setView("detail");
@@ -3203,6 +3238,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       const allApp = JSON.parse(localStorage.getItem("aregoland_space_appearance") ?? "{}");
       delete allApp[id];
       localStorage.setItem("aregoland_space_appearance", JSON.stringify(allApp));
+      // 814: Custom-Emojis (fehlte hier bislang) + Bild-Refs des Hauses
+      replaceCustomEmojis(id, []);
+      clearSpaceImageRefs(id);
       // Chat-Messages
       const allChats: Record<string, unknown> = JSON.parse(localStorage.getItem("aregoland_space_chats") ?? "{}");
       for (const key of Object.keys(allChats)) { if (key.includes(id)) delete allChats[key]; }
@@ -8551,7 +8589,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             if (!saveAppearance(selectedSpace.id, { ...app, icon: { type: "image", value: dataUrl } })) {
                               setAppearanceError(t('spaces.iconQuotaFull')); return;
                             }
-                            saveSettings({ ...selectedSpace }); setShowIconPicker(false);
+                            // 814: Bytes verschlüsselt in den Objekt-Speicher, DANN den
+                            // Sync anstoßen — so trägt er die frische Ref. Lokal ist das
+                            // Icon schon sichtbar (saveAppearance oben). Scheitert der
+                            // Upload, bleibt der Sync-Stand unverändert (Meldung; der
+                            // Gründer-Nachzügler-Lauf beim nächsten Öffnen versucht neu).
+                            setShowIconPicker(false);
+                            try {
+                              await uploadSpaceIcon(selectedSpace.id, dataUrl, identity?.deviceId ?? '');
+                              saveSettings({ ...selectedSpace });
+                            } catch {
+                              setAppearanceError(t('spaces.iconUploadFailed'));
+                            }
                           }} />
                           <AnimatePresence>
                             {showIconPicker && (
@@ -8561,6 +8610,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     {EMOJI_QUICK.map(em => (
                                       <button key={em} onClick={() => {
                                         saveAppearance(selectedSpace.id, { ...app, icon: { type: "emoji", value: em } });
+                                        // 814: Wechsel auf Emoji-Icon — das Bild im Objekt-
+                                        // Speicher wird nicht mehr referenziert, Ref + Bytes
+                                        // best-effort wegräumen.
+                                        dropSpaceIconRef(selectedSpace.id, identity?.deviceId ?? '');
                                         saveSettings({ ...selectedSpace }); setShowIconPicker(false);
                                       }} className="w-10 h-10 rounded-lg bg-surface hover:bg-surface-2 flex items-center justify-center text-xl transition-colors">{em}</button>
                                     ))}
@@ -8802,8 +8855,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     setNewEmojiShortcode("");
                                     setNewEmojiPreview(null);
                                     setNewEmojiUploadError(null);
-                                    // Version bumpen → triggert Sync an Mitglieder
-                                    updateSpace(selectedSpace);
+                                    // 814: Emoji-Bilder reisen als EIN verschlüsseltes Bündel im
+                                    // Objekt-Speicher — nach jeder Änderung neu hochladen, DANN die
+                                    // Version bumpen, damit der Sync die frische Bündel-Ref trägt.
+                                    // Lokal ist das Emoji sofort da (addCustomEmoji oben).
+                                    uploadEmojiBundle(selectedSpace.id, loadCustomEmojis(selectedSpace.id), identity?.deviceId ?? '')
+                                      .then(() => updateSpace(selectedSpace))
+                                      .catch(() => setNewEmojiUploadError(t('spaces.customEmoji_uploadFailed')));
                                     onShowToast?.(t('spaces.customEmoji_addedToast', { code: sc }), 'info');
                                   }}
                                   disabled={!newEmojiShortcode.trim()}
@@ -8864,7 +8922,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             onClick={() => {
                               deleteCustomEmoji(selectedSpace.id, target.id);
                               setDeleteEmojiId(null);
-                              updateSpace(selectedSpace);
+                              // 814: Bündel im Objekt-Speicher nachziehen — letzte
+                              // Löschung räumt die Ref ganz weg, sonst neues Bündel
+                              // hochladen und erst dann den Sync bumpen.
+                              const remaining = loadCustomEmojis(selectedSpace.id);
+                              if (remaining.length === 0) {
+                                dropEmojiBundleRef(selectedSpace.id, identity?.deviceId ?? '');
+                                updateSpace(selectedSpace);
+                              } else {
+                                uploadEmojiBundle(selectedSpace.id, remaining, identity?.deviceId ?? '')
+                                  .then(() => updateSpace(selectedSpace))
+                                  .catch(() => onShowToast?.(t('spaces.customEmoji_uploadFailed'), 'warning'));
+                              }
                               onShowToast?.(t('spaces.customEmoji_deletedToast', { code: target.shortcode }), 'warning');
                             }}
                             className="flex-1 text-xs"

@@ -12,8 +12,8 @@ import { loadRoomTasks } from "@/app/lib/room-tasks";
 import { getEntriesBySpace } from "@/app/lib/timetable";
 import { getHolidaysBySpace, getConfigsBySpace } from "@/app/lib/school-schedule";
 import { getAbsencesBySpace } from "@/app/lib/member-absence";
-import { loadCustomEmojis } from "@/app/lib/space-custom-emojis";
 import { loadTemplatesForSpace } from "@/app/lib/room-task-templates";
+import { loadSpaceImageRefs } from "@/app/lib/space-image-refs";
 import { SpaceVersionStore } from "@/app/lib/gossip";
 import { type OrgVisibility, buildOrgTree, type OrgTreeNode } from "@/app/lib/org-tree";
 import { notifySpacesChanged } from "@/app/lib/spaces-events";
@@ -347,8 +347,14 @@ export interface Space {
 }
 
 export type SpaceAppearance = {
+  // `image` hält die dataURL nur noch LOKAL (Appearance-Store) — im Sync reist
+  // stattdessen eine Ref auf den verschlüsselten Objekt-Speicher mit
+  // (space-image-refs.ts / space-image-transfer.ts); Emoji-Icons bleiben inline.
   icon?: { type: "emoji" | "image"; value: string };
-  banner?: { type: "color" | "image"; value: string };
+  // Banner ist immer eine Farbe (Tailwind-Verlaufsklasse). Ein Bild-Banner war
+  // im Typ vorgesehen, aber von keiner Oberfläche erzeugbar und nirgends
+  // gerendert — toter Pfad, entfernt.
+  banner?: { type: "color"; value: string };
 };
 
 export interface SpaceInvitePayload {
@@ -745,20 +751,22 @@ export async function resizeIconImage(file: File): Promise<string | null> {
  * wird. Validiert die Struktur und verwirft Bild-Werte, die über
  * APPEARANCE_IMAGE_MAX_CHARS liegen. Gibt `undefined` zurück, wenn nichts
  * Brauchbares übrig bleibt.
+ *
+ * Inline-Bild-Icons kommen nur noch von Alt-Clients (neue senden eine Ref im
+ * `spaceImages`-Feld) — sie werden weiter angenommen (Abwärtskompatibilität).
+ * Bild-Banner waren nie erzeugbar/gerendert und werden verworfen.
  */
 export function sanitizeAppearance(raw: unknown): SpaceAppearance | undefined {
   if (!raw || typeof raw !== "object") return undefined;
-  const a = raw as SpaceAppearance;
+  const a = raw as { icon?: { type?: string; value?: unknown }; banner?: { type?: string; value?: unknown } };
   const out: SpaceAppearance = {};
   if (a.icon && typeof a.icon.value === "string") {
     const typeOk = a.icon.type === "emoji" || a.icon.type === "image";
     const sizeOk = a.icon.type !== "image" || a.icon.value.length <= APPEARANCE_IMAGE_MAX_CHARS;
-    if (typeOk && sizeOk) out.icon = { type: a.icon.type, value: a.icon.value };
+    if (typeOk && sizeOk) out.icon = { type: a.icon.type as "emoji" | "image", value: a.icon.value };
   }
-  if (a.banner && typeof a.banner.value === "string") {
-    const typeOk = a.banner.type === "color" || a.banner.type === "image";
-    const sizeOk = a.banner.type !== "image" || a.banner.value.length <= APPEARANCE_IMAGE_MAX_CHARS;
-    if (typeOk && sizeOk) out.banner = { type: a.banner.type, value: a.banner.value };
+  if (a.banner && typeof a.banner.value === "string" && a.banner.type === "color") {
+    out.banner = { type: "color", value: a.banner.value };
   }
   return (out.icon || out.banner) ? out : undefined;
 }
@@ -1027,15 +1035,20 @@ export function mergeSpaceRooms(local: Room[] | undefined, remote: Room[] | unde
 }
 
 export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncPayload {
+  // 814: Bild-Bytes reisen NICHT mehr inline im Sync. Ein Bild-Icon liegt
+  // AES-GCM-verschlüsselt im Objekt-Speicher, der Sync trägt nur die Ref
+  // (spaceImages, s.u.); die Custom-Emojis reisen als EIN verschlüsseltes
+  // Bündel-Objekt. Inline bleiben nur die winzigen Nicht-Bild-Anteile:
+  // Emoji-Icon + Banner-Farbe. Vorher trug ein Alltags-Haus (Icon + 5
+  // Emojis) ~110 KB Base64 in JEDEM Sync an JEDEN Empfänger.
   const appearance = loadAppearance(space.id);
-  const customEmojis = loadCustomEmojis(space.id).map(e => ({
-    id: e.id,
-    shortcode: e.shortcode,
-    imageData: e.imageData,
-    mime: e.mime,
-    createdAt: e.createdAt,
-    createdBy: e.createdBy,
-  }));
+  const inlineAppearance: SpaceAppearance = {};
+  if (appearance.icon?.type === "emoji") inlineAppearance.icon = appearance.icon;
+  if (appearance.banner) inlineAppearance.banner = appearance.banner;
+  const imageRefs = loadSpaceImageRefs(space.id);
+  const spaceImages = (imageRefs.icon || imageRefs.emojiBundle)
+    ? { icon: imageRefs.icon, emojiBundle: imageRefs.emojiBundle }
+    : undefined;
   return {
     space_id: space.id,
     name: space.name,
@@ -1088,7 +1101,11 @@ export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncP
     rooms: filterRoomsForRecipient(space.rooms, recipientId, space.members, space.founderId).map(sr => ({ id: sr.id, spaceId: sr.spaceId, name: sr.name, creatorId: sr.creatorId, moderatorId: sr.moderatorId, memberIds: sr.memberIds, parentRoomId: sr.parentRoomId, orgVisibility: sr.orgVisibility, visibleRoles: sr.visibleRoles, cloudFolderId: sr.cloudFolderId, channels: sr.channels.map(ch => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, public: ch.public, excludedMemberIds: ch.excludedMemberIds, createdAt: ch.createdAt })), createdAt: sr.createdAt })),
     tags: space.tags ?? [],
     visibility: space.visibility,
-    appearance: (appearance.icon || appearance.banner) ? appearance : undefined,
+    appearance: (inlineAppearance.icon || inlineAppearance.banner) ? inlineAppearance : undefined,
+    // 814: Refs auf die verschlüsselten Haus-Bilder im Objekt-Speicher
+    // (Icon + Emoji-Bündel) — der Empfänger lädt die Bytes einmal nach
+    // (ensureSpaceImagesLoaded) und hält sie in seinen lokalen Stores.
+    spaceImages,
     paidUntil: space.paidUntil ?? null,
     autoRenew: space.autoRenew ?? true,
     payStatus: space.payStatus,
@@ -1112,9 +1129,11 @@ export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncP
     // Vorschau, Notiz) auf den Geräten ALLER Mitglieder. Ohne `recipientId`
     // (z.B. unbekannter Kontext) gehen sicherheitshalber keine Meldungen raus.
     reports: filterReportsForRecipient(space.reports, recipientId, space.members),
-    customEmojis: customEmojis.length > 0 ? customEmojis : undefined,
+    // 814: `customEmojis` (inline-Base64) entfällt im Sende-Pfad — die Emojis
+    // reisen als verschlüsseltes Bündel-Objekt (spaceImages.emojiBundle, oben).
+    // Der Empfangs-Pfad nimmt das Inline-Feld von Alt-Clients weiter an.
     // Aufgabe 1177: Aufgaben-Vorlagen mitschicken. Voll-Ersetzung beim
-    // Empfänger über `versionMeta`-LWW (wie customEmojis).
+    // Empfänger über `versionMeta`-LWW (wie die Emojis).
     taskTemplates: loadTemplatesForSpace(space.id),
     // Aufgabe 214b: Stundenplan-Einträge (6.40) mitschicken, sonst sieht nur
     // die eintragende Lehrkraft den Plan. Voll-Ersetzung beim Empfänger über

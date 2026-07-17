@@ -45,7 +45,9 @@ import { getHolidaysBySpace, getConfigsBySpace, replaceHolidaysForSpace, replace
 import { notifyCancellation } from "@/app/lib/reminder-scheduler";
 import { registerFamilyVerbund } from "@/app/lib/person-identity";
 import { buildSyncPayload, mergeSpacePosts, mergeSpaceRoster, mergeRewardAwardsOnly, canSeeContent, clearRemovedMember, DEFAULT_INACTIVITY_SUCCESSION_DAYS, ALL_FEATURES_ON, normalizeFeatures, memberHasRole, memberRoleList, filterMembersForRecipient, filterPostsForRecipient, filterReportsForRecipient, filterChannelsForRecipient, filterRoomsForRecipient, mergeSpaceChannels, mergeSpaceRooms, sanitizeAppearance } from "@/app/lib/spaces-domain";
-import { loadCustomEmojis, replaceCustomEmojis, sanitizeCustomEmojis } from "@/app/lib/space-custom-emojis";
+import { replaceCustomEmojis, sanitizeCustomEmojis } from "@/app/lib/space-custom-emojis";
+import { applyIncomingImageRefs, loadSpaceImageRefs } from "@/app/lib/space-image-refs";
+import { ensureSpaceImagesLoaded } from "@/app/lib/space-image-transfer";
 import { computeAccessChangeNotices } from "@/app/lib/space-access-notify";
 import { getCurrentHeirAtIndex } from "@/app/lib/space-heirs";
 import { SpaceVersionStore } from "@/app/lib/gossip";
@@ -1301,7 +1303,20 @@ export function useInboxListener(args: InboxListenerArgs) {
             // Gossip: Jedes Mitglied kann antworten (nicht nur Founder)
             const space = spaces.find((s: any) => s.id === msg.space_id);
             if (space) {
-              const appearance = (() => { try { const all = JSON.parse(localStorage.getItem(APPEARANCE_KEY) ?? '{}'); return all[space.id] ?? undefined; } catch { return undefined; } })();
+              // 814: Bild-Bytes reisen nicht mehr inline — nur Emoji-Icon +
+              // Banner-Farbe bleiben im appearance-Feld, das Bild-Icon geht als
+              // Ref (spaceImages, unten) mit — wie buildSyncPayload.
+              const appearance = (() => {
+                try {
+                  const all = JSON.parse(localStorage.getItem(APPEARANCE_KEY) ?? '{}');
+                  const a = all[space.id] ?? {};
+                  const inline: typeof a = {};
+                  if (a.icon?.type === 'emoji') inline.icon = a.icon;
+                  if (a.banner) inline.banner = a.banner;
+                  return (inline.icon || inline.banner) ? inline : undefined;
+                } catch { return undefined; }
+              })();
+              const imageRefs = loadSpaceImageRefs(space.id);
               const payload: SpaceSyncPayload = {
                 space_id: space.id,
                 name: space.name,
@@ -1360,15 +1375,14 @@ export function useInboxListener(args: InboxListenerArgs) {
                 },
                 // 213g: Reagieren-Beschränkung in die Sync-Antwort.
                 restrictReactions: space.restrictReactions ?? false,
-                // 681: FSK + Custom-Emojis wie buildSyncPayload mitschicken. Der
-                // Empfangs-Handler ersetzt Emojis jetzt per LWW (fehlendes Feld =
-                // Sender hat keine) — ohne Mitsenden würde diese Antwort die
-                // Emojis des Anfragers leeren.
                 fsk: space.fsk ?? 18,
-                customEmojis: (() => {
-                  const list = loadCustomEmojis(space.id).map((e) => ({ id: e.id, shortcode: e.shortcode, imageData: e.imageData, mime: e.mime, createdAt: e.createdAt, createdBy: e.createdBy }));
-                  return list.length > 0 ? list : undefined;
-                })(),
+                // 814: Emojis reisen als Bündel-Ref (spaceImages), nicht mehr
+                // inline. Die Refs MÜSSEN mit — ein Sync ohne Bündel-Ref und
+                // ohne Inline-Feld liest der Empfänger als „Sender hat keine
+                // Emojis" und leert seine Liste.
+                spaceImages: (imageRefs.icon || imageRefs.emojiBundle)
+                  ? { icon: imageRefs.icon, emojiBundle: imageRefs.emojiBundle }
+                  : undefined,
                 // 237e: Wie buildSyncPayload — Meldungen sind vertraulich, NUR die
                 // mit der Ziel-Rolle des Anfragers senden. Dieser Inline-Responder
                 // verschickte sie bislang roh an jeden Anfrager (nur der Empfangs-
@@ -1657,13 +1671,23 @@ export function useInboxListener(args: InboxListenerArgs) {
               heirOrder: msg.heirOrder ?? existing[idx]?.heirOrder ?? [],
               inactivitySuccessionDays: msg.inactivitySuccessionDays ?? existing[idx]?.inactivitySuccessionDays ?? DEFAULT_INACTIVITY_SUCCESSION_DAYS,
             };
+            // 814: Refs auf die verschlüsselten Haus-Bilder übernehmen (Bild-Icon
+            // + Emoji-Bündel im Objekt-Speicher). Nachgeladen wird am Ende des
+            // Handlers (ensureSpaceImagesLoaded) — hier nur den Soll-Stand merken.
+            applyIncomingImageRefs(msg.space_id, msg.spaceImages);
             // 681 (Parität zum früheren Meta-WS-Merge, 1172a/239c): Custom-Emojis
-            // komplett ersetzen (LWW über versionMeta). Fehlt das Feld, hat der
-            // Sender keine Emojis konfiguriert — leer setzen. Vor dem Übernehmen
+            // komplett ersetzen (LWW über versionMeta). Vor dem Übernehmen
             // sanitizen (Shortcode/Mime/Bildgröße prüfen, Anzahl kappen), sonst
             // könnte ein manipuliertes Mitglied beliebig große/viele Bilder in
             // den Speicher der anderen drücken (Speicher-Flutung).
-            replaceCustomEmojis(msg.space_id, sanitizeCustomEmojis(msg.customEmojis, msg.space_id));
+            // 814: Drei Fälle — (a) Bündel-Ref im Sync: Bilder kommen aus dem
+            // Objekt-Speicher, den lokalen Stand NICHT anfassen (kein Leeren bis
+            // das Bündel da ist — ensure ersetzt ihn atomar); (b) Inline-Feld
+            // (Alt-Client): wie bisher komplett ersetzen; (c) weder noch: der
+            // Sender hat keine Emojis — leeren (Bestands-Verhalten).
+            if (!loadSpaceImageRefs(msg.space_id).emojiBundle) {
+              replaceCustomEmojis(msg.space_id, sanitizeCustomEmojis(msg.customEmojis, msg.space_id));
+            }
             // Aufgabe 1177: Aufgaben-Vorlagen komplett ersetzen (LWW über versionMeta).
             if (Array.isArray(msg.taskTemplates)) {
               replaceTaskTemplates(msg.space_id, msg.taskTemplates as any[]);
@@ -1819,14 +1843,22 @@ export function useInboxListener(args: InboxListenerArgs) {
             localStorage.setItem(SPACES_KEY, JSON.stringify(existing));
             notifySpacesChanged();
 
-            if (msg.appearance) {
+            if (msg.appearance || msg.spaceImages) {
               // 681/194b: fremde Appearance vor dem Übernehmen prüfen und
               // überdimensionierte Bilder verwerfen (sonst könnte ein Mitglied
               // ein beliebig großes Base64-Bild in den Speicher der anderen
               // drücken) — wie bisher schon auf dem Meta-WS-Pfad; hier fehlte
               // die Prüfung.
-              const cleanAppearance = sanitizeAppearance(msg.appearance);
-              if (cleanAppearance) {
+              const cleanAppearance = sanitizeAppearance(msg.appearance) ?? {};
+              // 814: Trägt der Sync eine Icon-Ref, reist das Bild NICHT inline —
+              // der Inline-Teil hält dann nur Banner-Farbe/Emoji-Icon. Das lokal
+              // (nach-)geladene Bild-Icon darf davon nicht verdrängt werden;
+              // ensureSpaceImagesLoaded bringt es auf den Ref-Stand.
+              if (!cleanAppearance.icon && loadSpaceImageRefs(msg.space_id).icon) {
+                const localIcon = (JSON.parse(localStorage.getItem(APPEARANCE_KEY) ?? '{}')[msg.space_id] ?? {}).icon;
+                if (localIcon?.type === 'image') cleanAppearance.icon = localIcon;
+              }
+              if (cleanAppearance.icon || cleanAppearance.banner) {
                 const allApp = JSON.parse(localStorage.getItem(APPEARANCE_KEY) ?? '{}');
                 allApp[msg.space_id] = cleanAppearance;
                 localStorage.setItem(APPEARANCE_KEY, JSON.stringify(allApp));
@@ -1834,6 +1866,12 @@ export function useInboxListener(args: InboxListenerArgs) {
             }
             if (msg.versionMeta) {
               SpaceVersionStore.set(msg.space_id, msg.versionMeta);
+            }
+            // 814: Fehlende/veränderte Bild-Stände aus dem Objekt-Speicher
+            // nachladen (einmal pro Stand; still bei „keine Brücke online" —
+            // der nächste Sync oder Haus-Listen-Mount versucht erneut).
+            if (identity?.deviceId) {
+              void ensureSpaceImagesLoaded(msg.space_id, identity.deviceId);
             }
           } catch { /* ignore */ }
           return;

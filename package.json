@@ -17,6 +17,7 @@
     "test:reminder-title-switch": "playwright test tests/reminder-title-switch.spec.ts",
     "test:menschen": "tsx tests/menschen-build.smoke.mjs",
     "test:room-task-rewards": "tsx tests/room-task-rewards.smoke.mjs",
+    "test:space-image-sync": "tsx tests/space-image-sync.smoke.mjs",
     "test:calls": "tsx tests/call-log.smoke.mjs",
     "test:person-identity": "tsx tests/person-identity-mutual.smoke.mjs && tsx tests/person-identity-account-key.smoke.mjs",
     "test:guardian-relay": "tsx tests/guardian-relay-crypto.smoke.mjs && tsx tests/guardian-relay-outbox.smoke.mjs",

@@ -698,7 +698,13 @@ export interface SpaceSyncPayload {
   // eine gelistete Rolle trägt, sieht den Raum (zusätzlich zu `memberIds`).
   // Fehlend = nur Personen-Maske (Bestandsräume, kein Verhaltenswechsel).
   rooms?: { id: string; spaceId: string; name: string; creatorId?: string; moderatorId?: string; memberIds: string[]; channels: unknown[]; createdAt: string; parentRoomId?: string; orgVisibility?: 'all' | 'house_members' | 'room_members' | 'none'; visibleRoles?: string[]; cloudFolderId?: string }[];
+  // 814: Inline nur noch die Nicht-Bild-Anteile (Emoji-Icon + Banner-Farbe).
+  // Bild-Icons kommen inline nur noch von Alt-Clients (Abwärtskompatibilität).
   appearance?: { icon?: { type: string; value: string }; banner?: { type: string; value: string } };
+  // 814: Refs auf die verschlüsselten Haus-Bilder im Objekt-Speicher —
+  // Bild-Icon + Custom-Emoji-Bündel reisen NICHT mehr als Base64 im Payload,
+  // der Empfänger lädt sie einmal pro Stand nach (space-image-transfer.ts).
+  spaceImages?: import('./space-image-refs').SpaceImagesWire;
   versionMeta?: import('./gossip').SpaceVersionMeta;
   // Aufgabe 1168 Sub c: Raum-Abo. Wire-Form spiegelt das Space-Datenmodell —
   // damit auch Mitglieder beim Sync den aktuellen Status sehen (Sperr-Overlay).
@@ -731,8 +737,10 @@ export interface SpaceSyncPayload {
   // localStorage — wird nicht mitgesendet.
   reports?: SpaceReport[];
   // Aufgabe 1172a: Custom-Emojis pro Raum (Vereinslogo, Klassenmaskottchen).
-  // Werden über die normale Space-Sync-Payload an Mitglieder verteilt — die
-  // Bild-Daten sind Base64-DataURLs nach client-seitigem Resize auf 128px.
+  // 814: Neue Clients senden dieses Inline-Feld NICHT mehr (die Bilder reisen
+  // als verschlüsseltes Bündel, `spaceImages.emojiBundle`) — es bleibt in der
+  // Wire-Form, weil Alt-Clients es noch schicken und der Empfangs-Pfad es
+  // weiter annimmt.
   customEmojis?: {
     id: string;
     shortcode: string;
