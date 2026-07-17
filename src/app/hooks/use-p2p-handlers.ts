@@ -1268,9 +1268,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     manager.onTaskInvite((roomId, msg) => {
       const me = loadIdentity();
       if (!me) return;
-      // Transport-Peer für die Freigabe-Härtung (5.60): entscheidet, ob der
-      // Invite vom Urheber-Konto kommt und damit `done`/Meldung/`invitedBy`/
-      // Pflicht tragen darf. Der Invite selbst bleibt (wie bisher) ungebunden.
+      // Transport-Peer für Absender-Bindung + Freigabe-Härtung (5.60): der
+      // Handler weist gefälschte `senderDeviceId`s ab und entscheidet, ob der
+      // Invite vom Urheber-Konto kommt (nur der darf `done`/Meldung/
+      // `invitedBy`/Pflicht tragen).
       handleTaskInvite(msg, me.deviceId, me.displayName, getPeerIdFromRoomId(roomId, me.deviceId));
     });
 
@@ -1652,10 +1653,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       });
     });
 
-    manager.onTaskListInvite((_roomId, msg) => {
+    manager.onTaskListInvite((roomId, msg) => {
       const me = loadIdentity();
       if (!me) return;
-      handleTaskListInvite(msg, me.deviceId, me.displayName);
+      handleTaskListInvite(msg, me.deviceId, me.displayName, getPeerIdFromRoomId(roomId, me.deviceId));
     });
 
     manager.onTaskListItemStatus((roomId, msg) => {

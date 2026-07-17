@@ -1,12 +1,18 @@
 // Absender-Bindung Aufgaben-Sync — die P2P-Pakete `task_status_update`,
-// `task_invite_decline`, `task_invite_revoke` und `task_list_item_status`
-// tragen eine BEHAUPTETE Geräte-ID im Body. Die Empfangs-Handler binden sie
-// KONTO-weit an den echten Absende-Kanal (Transport-Peer der E2E-Pair-Room):
+// `task_invite_decline`, `task_invite_revoke`, `task_list_item_status`,
+// `task_invite` und `task_list_invite` tragen eine BEHAUPTETE Geräte-ID im
+// Body. Die Empfangs-Handler binden sie KONTO-weit an den echten Absende-Kanal
+// (Transport-Peer der E2E-Pair-Room):
 //
 //   • fremdes Mitglied fälscht die ID eines anderen Mitglieds → abgewiesen
 //   • Zweitgerät desselben Kontos spricht für den Erstgeräte-Eintrag → geht durch
 //     (Zuordnung über die P2P geteilten Geräte-Listen, `buildPersonIndex`)
 //   • eigenes verknüpftes Zweitgerät spricht für den eigenen Eintrag → geht durch
+//
+// Zusätzlich: das Eigentum (`invitedBy`) einer ETABLIERTEN Aufgabe/Liste ist
+// stabil — auch ein EHRLICH über den eigenen Kanal gesendeter Invite dreht es
+// nicht auf den Absender (sonst bestünde dessen anschließender
+// `task_invite_revoke` die eigene `invitedBy`-Prüfung → fremdes Löschen).
 //
 // Läuft als:  npx tsx tests/task-sender-binding.smoke.mjs
 
@@ -38,8 +44,10 @@ const {
   handleTaskInviteDecline,
   handleTaskInviteRevoke,
   handleTaskListItemStatus,
+  handleTaskInvite,
+  handleTaskListInvite,
 } = await import("../src/app/lib/task-invitations.ts");
-const { loadTasks, TASKS_KEY } = await import("../src/app/lib/tasks.ts");
+const { loadTasks, TASKS_KEY, TASK_LISTS_KEY } = await import("../src/app/lib/tasks.ts");
 
 let failed = 0;
 function ok(cond, msg) {
@@ -172,6 +180,123 @@ res = handleTaskListItemStatus(
   "A1",
 );
 ok(res === true && memberStatus("A1") === "done", "A1 über eigenen Kanal → geht durch");
+
+// ── 6. task_invite ───────────────────────────────────────────────────────────
+console.log("\n── task_invite ──");
+const inviteMsg = (taskId, senderDeviceId, invitedBy, updatedAt) => ({
+  _t: "task_invite",
+  taskId,
+  senderDeviceId,
+  senderName: "X",
+  task: {
+    id: taskId,
+    title: "Geteilt",
+    status: "open",
+    createdAt: OLD,
+    updatedAt,
+    invitedBy,
+    invitedMembers: [
+      { deviceId: senderDeviceId, name: "X", status: "open", updatedAt },
+      { deviceId: "M1", name: "Ich", status: "open", updatedAt },
+    ],
+  },
+  members: [],
+});
+
+seedTask();
+res = handleTaskInvite(inviteMsg("T2", "I1", "I1", fresh()), "M1", "Ich", "E1");
+ok(res === false, "E1 fälscht Invite als I1 → Handler weist ab");
+ok(!loadTasks().some((t) => t.id === "T2"), "gefälschter Invite legt nichts an");
+
+res = handleTaskInvite(inviteMsg("T2", "I1", "I1", fresh()), "M1", "Ich", "I1");
+ok(res === true, "legitimer Invite von I1 über eigenen Kanal → geht durch");
+ok(loadTasks().find((t) => t.id === "T2")?.invitedBy === "I1", "T2 angelegt, Urheber I1");
+
+res = handleTaskInvite(inviteMsg("T3", "I1", "I1", fresh()), "M1", "Ich", "I2");
+ok(res === true && loadTasks().some((t) => t.id === "T3"), "Invite mit I1-Absender vom I-Zweitgerät I2 → geht durch");
+
+// Eigentums-Dreh (Kern-Angriff): E1 sendet EHRLICH über seinen eigenen Kanal
+// einen Invite mit `task.invitedBy = E1` auf die etablierte T1 → die Bindung
+// besteht (keine Fälschung), aber der etablierte Urheber bleibt; der
+// anschließende Revoke von E1 scheitert an der `invitedBy`-Prüfung.
+seedTask();
+res = handleTaskInvite(inviteMsg("T1", "E1", "E1", fresh()), "M1", "Ich", "E1");
+ok(res === true, "ehrlicher E1-Invite auf etablierte T1 wird angenommen (Inhalt via LWW)");
+ok(loadTasks().find((t) => t.id === "T1")?.invitedBy === "I1", "Urheber bleibt I1 — E1 dreht das Eigentum nicht auf sich");
+res = handleTaskInviteRevoke(
+  { _t: "task_invite_revoke", taskId: "T1", senderDeviceId: "E1", deletedAt: fresh() },
+  "E1",
+);
+ok(res === false && loadTasks().some((t) => t.id === "T1"), "Folge-Revoke von E1 scheitert — Aufgabe bleibt");
+
+// Meine eigene Aufgabe (lokal OHNE invitedBy): ein fremder Invite darf das
+// Eigentum nicht setzen — sonst löschte der Absender sie anschließend bei mir.
+localStorage.setItem(TASKS_KEY, JSON.stringify([{
+  id: "T9", title: "Meine eigene", status: "open", createdAt: OLD, updatedAt: OLD,
+}]));
+res = handleTaskInvite(inviteMsg("T9", "E1", "E1", fresh()), "M1", "Ich", "E1");
+ok(res === true && loadTasks().find((t) => t.id === "T9")?.invitedBy === undefined,
+  "fremder Invite auf meine eigene Aufgabe setzt kein invitedBy");
+res = handleTaskInviteRevoke(
+  { _t: "task_invite_revoke", taskId: "T9", senderDeviceId: "E1", deletedAt: fresh() },
+  "E1",
+);
+ok(res === false && loadTasks().some((t) => t.id === "T9"), "Folge-Revoke von E1 scheitert — meine Aufgabe bleibt");
+
+// ── 7. task_list_invite ──────────────────────────────────────────────────────
+console.log("\n── task_list_invite ──");
+const listMsg = (senderDeviceId, updatedAt) => ({
+  _t: "task_list_invite",
+  listId: "L1",
+  senderDeviceId,
+  senderName: "X",
+  list: {
+    id: "L1",
+    title: "Geteilte Liste",
+    createdAt: OLD,
+    updatedAt,
+    invitedMembers: [
+      { deviceId: "I1", name: "Inviter", role: "editor" },
+      { deviceId: "E1", name: "Emil", role: "editor" },
+      { deviceId: "M1", name: "Ich", role: "editor" },
+    ],
+    items: [],
+  },
+});
+const storedLists = () => JSON.parse(localStorage.getItem(TASK_LISTS_KEY) ?? "[]");
+
+res = handleTaskListInvite(listMsg("I1", fresh()), "M1", "Ich", "E1");
+ok(res === false, "E1 fälscht Listen-Invite als I1 → Handler weist ab");
+ok(!storedLists().some((l) => l.id === "L1"), "gefälschter Listen-Invite legt nichts an");
+
+res = handleTaskListInvite(listMsg("I1", fresh()), "M1", "Ich", "I2");
+ok(res === true, "Listen-Invite mit I1-Absender vom I-Zweitgerät I2 → geht durch");
+ok(storedLists().find((l) => l.id === "L1")?.invitedBy === "I1", "L1 angelegt, Listen-Eigentümer I1");
+
+// Eigentums-Dreh auf Listen-Ebene: E1 sendet EHRLICH einen Re-Invite mit
+// frischem Stand → Bindung besteht, das etablierte Listen-Eigentum bleibt.
+res = handleTaskListInvite(listMsg("E1", fresh()), "M1", "Ich", "E1");
+ok(res === true, "ehrlicher E1-Re-Invite auf etablierte L1 wird angenommen");
+ok(storedLists().find((l) => l.id === "L1")?.invitedBy === "I1", "Listen-Eigentümer bleibt I1 — E1 dreht das Eigentum nicht auf sich");
+
+// Eigentums-Dreh am MITREISENDEN Item: die etablierte T1 (Urheber I1) reist in
+// E1s Listen-Paket mit `invitedBy = E1` → der Item-Urheber bleibt stabil
+// (E1 ist nicht das etablierte Urheber-Konto, darf das Eigentum nicht nehmen).
+seedTask();
+const listWithItem = {
+  ...listMsg("E1", fresh()),
+  list: {
+    ...listMsg("E1", fresh()).list,
+    items: [{
+      id: "T1", title: "Geteilte Aufgabe", status: "open", listId: "L1",
+      createdAt: OLD, updatedAt: fresh(), invitedBy: "E1",
+      invitedMembers: [{ deviceId: "E1", name: "Emil", status: "open", updatedAt: OLD }],
+    }],
+  },
+};
+res = handleTaskListInvite(listWithItem, "M1", "Ich", "E1");
+ok(res === true, "ehrliches E1-Listen-Paket mit mitreisendem Item wird angenommen");
+ok(loadTasks().find((t) => t.id === "T1")?.invitedBy === "I1", "Item-Urheber bleibt I1 — E1 dreht das Item-Eigentum nicht per Listen-Paket");
 
 console.log(failed === 0 ? "\nAlle Prüfungen bestanden." : `\n${failed} Prüfung(en) fehlgeschlagen.`);
 process.exit(failed === 0 ? 0 : 1);

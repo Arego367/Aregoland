@@ -31,6 +31,7 @@ import {
   applyRemoteInviteDecline,
   applyRemoteApprovalReport,
   applyRemoteApprovalDecision,
+  establishedTaskOwner,
   loadTasks,
 } from "@/app/lib/tasks";
 import { loadIdentity } from "@/app/auth/identity";
@@ -186,24 +187,32 @@ export function isSenderAccountBound(
 
 // ── Apply-Helper (Empfänger-Seite) ───────────────────────────────────────────
 
+/**
+ * Eingehende Aufgaben-Einladung. Zwei getrennte Prüfungen:
+ *
+ * 1. **Absender-Bindung** wie bei allen anderen Aufgaben-Paketen: die
+ *    behauptete `senderDeviceId` muss konto-gebunden zum Kanal gehören.
+ *    Ungebunden ließe sich im Namen eines Dritten einladen bzw. `invitedBy`
+ *    (über den Fallback in `applyReceivedInvite`) auf einen Dritten drehen.
+ *    Liefert `false` bei Fälschung.
+ * 2. **Urheber-Feststellung** (`senderIsOwner`) für die Freigabe-Härtung
+ *    (5.60) und die `invitedBy`-Stabilität: der Absender muss NICHT der
+ *    Urheber sein (ein Listen-Eigentümer verteilt legitim fremde Items),
+ *    aber nur das Urheber-Konto darf einen Mitglieds-`done`, eine Meldung,
+ *    den `invitedBy`-Wechsel oder das Abschalten der Freigabe-Pflicht tragen.
+ *    Maßgeblich ist der ETABLIERTE lokale Urheber ({@link establishedTaskOwner}).
+ */
 export function handleTaskInvite(
   msg: TaskInviteMessage,
   myDeviceId: string,
   myName: string,
   transportPeerId: string | null,
-): void {
-  // Freigabe-Aufgaben (5.60): der Invite-Weg ist NICHT absender-gebunden (ein
-  // Listen-Eigentümer verteilt legitim fremde Items). Für die Freigabe-Härtung
-  // stellen wir dennoch fest, ob der Absender das URHEBER-Konto ist — nur dann
-  // darf ein Invite auf einer Freigabe-Aufgabe einen Mitglieds-`done`, eine
-  // Meldung, den `invitedBy`-Wechsel oder das Abschalten der Pflicht tragen.
-  // Maßgeblich ist der ETABLIERTE lokale Urheber (sonst könnte der Angreifer
-  // sich per `invitedBy = ich` selbst zum Urheber erklären); erst beim ersten
-  // Empfang gilt der behauptete Urheber (der Invite lädt legitim ein).
-  const local = loadTasks().find((t) => t.id === msg.taskId);
-  const ownerRef = local?.invitedBy ?? msg.task.invitedBy;
+): boolean {
+  if (!isSenderAccountBound(msg.senderDeviceId, transportPeerId)) return false;
+  const ownerRef = establishedTaskOwner(msg.taskId, msg.task.invitedBy, myDeviceId);
   const senderIsOwner = !!ownerRef && isSenderAccountBound(ownerRef, transportPeerId);
   applyReceivedInvite(msg.task, myDeviceId, myName, msg.senderDeviceId, senderIsOwner);
+  return true;
 }
 
 /**
@@ -285,12 +294,24 @@ export function handleTaskApprovalDecision(
   );
 }
 
+/**
+ * Eingehende Listen-Einladung. Absender-gebunden wie {@link handleTaskInvite}:
+ * die behauptete `senderDeviceId` wird beim Erst-Empfang das Listen-`invitedBy`
+ * (Eigentum) — ungebunden könnte ein Mitglied im Namen eines Dritten einladen.
+ * Liefert `false` bei Fälschung. Für die mitreisenden Items wird die
+ * Urheber-Feststellung als Kanal-Prüfung durchgereicht (pro Item gegen den
+ * etablierten Urheber, siehe `applyReceivedListInvite`).
+ */
 export function handleTaskListInvite(
   msg: TaskListInviteMessage,
   myDeviceId: string,
   myName: string,
-): void {
-  applyReceivedListInvite(msg.list, myDeviceId, myName, msg.senderDeviceId);
+  transportPeerId: string | null,
+): boolean {
+  if (!isSenderAccountBound(msg.senderDeviceId, transportPeerId)) return false;
+  applyReceivedListInvite(msg.list, myDeviceId, myName, msg.senderDeviceId,
+    (ownerRef) => isSenderAccountBound(ownerRef, transportPeerId));
+  return true;
 }
 
 /**

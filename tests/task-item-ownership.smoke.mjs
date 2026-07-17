@@ -97,7 +97,7 @@ const find = (id) => loadTasks().find((t) => t.id === id);
 
 // ── Der gemeldete Fehler: Eigentum wandert beim Listen-Edit ──────────────────
 seed([itemY("B1"), itemX]);
-handleTaskListInvite(aliceListEdit([itemY("B1"), itemX]), "B1", "Bob");
+handleTaskListInvite(aliceListEdit([itemY("B1"), itemX]), "B1", "Bob", "A1");
 ok(find("Y")?.invitedBy === "B1", "Alices Listen-Edit lässt Bobs Item bei Bob als Urheber");
 ok(mayEdit(find("Y"), "B1"), "Bob darf seinen eigenen Eintrag nach Alices Listen-Edit weiter bearbeiten");
 ok(find("X")?.invitedBy === "A1", "Alices eigener Eintrag behält Alice als Urheber");
@@ -106,9 +106,12 @@ ok(!mayEdit(find("X"), "B1"), "Bob bleibt auf Alices Eintrag read-only");
 // ── Bestandsdaten heilen über die Leitung ───────────────────────────────────
 // Bobs Item ist durch den alten Fehler bereits auf `A1` gekippt. Alices Kopie
 // trägt weiterhin den korrekten Urheber — ihr nächster Listen-Edit repariert es.
+// Das geht, WEIL Alice hier das etablierte (gekippte) Urheber-Konto ist: der
+// etablierte Urheber darf das Eigentum abgeben. Ein fremdes Konto könnte den
+// Urheber nicht wechseln (Eigentums-Dreh, siehe task-sender-binding).
 seed([itemY("A1")]);
 ok(!mayEdit(find("Y"), "B1"), "Vorbedingung: gekippter Bestand sperrt Bob aus");
-handleTaskListInvite(aliceListEdit([itemY("B1")]), "B1", "Bob");
+handleTaskListInvite(aliceListEdit([itemY("B1")]), "B1", "Bob", "A1");
 ok(find("Y")?.invitedBy === "B1", "Gekippter Bestandswert heilt beim nächsten Listen-Edit");
 ok(mayEdit(find("Y"), "B1"), "Bob bekommt sein Editier-Recht zurück");
 
@@ -116,7 +119,7 @@ ok(mayEdit(find("Y"), "B1"), "Bob bekommt sein Editier-Recht zurück");
 // `setListMembers` setzt `invitedBy` an Bestands-Items nicht nach — die reisen
 // ohne Urheber. Dort ist der sendende Listen-Eigentümer tatsächlich der Urheber.
 seed([]);
-handleTaskListInvite(aliceListEdit([{ ...itemX, invitedBy: undefined }]), "B1", "Bob");
+handleTaskListInvite(aliceListEdit([{ ...itemX, invitedBy: undefined }]), "B1", "Bob", "A1");
 ok(find("X")?.invitedBy === "A1", "Item ohne Urheber erbt den Absender als Urheber");
 ok(!mayEdit(find("X"), "B1"), "Bob bleibt auf dem geerbten Alt-Item read-only");
 
@@ -124,9 +127,10 @@ ok(!mayEdit(find("X"), "B1"), "Bob bleibt auf dem geerbten Alt-Item read-only");
 // Der Urheber steht außerhalb der Inhalts-Entscheidung: hier gewinnt der lokale
 // Stand den Inhalts-LWW (frischerer Stempel, z.B. weil Bob seinen Status gesetzt
 // hat), trägt aber einen gekippten Urheber. Der Urheber muss trotzdem aus dem
-// Paket kommen — sonst bliebe der Bestand ungeheilt.
+// Paket kommen (Absender = etabliertes Urheber-Konto darf abgeben) — sonst
+// bliebe der Bestand ungeheilt.
 seed([{ ...itemY("A1"), title: "Lokal frischer Titel", updatedAt: NEW }]);
-handleTaskListInvite(aliceListEdit([itemY("B1")], OLD), "B1", "Bob");
+handleTaskListInvite(aliceListEdit([itemY("B1")], OLD), "B1", "Bob", "A1");
 ok(find("Y")?.title === "Lokal frischer Titel", "Inhalts-LWW: der frischere lokale Titel gewinnt");
 ok(find("Y")?.invitedBy === "B1", "Urheber kommt trotzdem aus dem Paket, nicht vom Inhalts-Gewinner");
 
@@ -134,11 +138,11 @@ ok(find("Y")?.invitedBy === "B1", "Urheber kommt trotzdem aus dem Paket, nicht v
 // Nur der Urheber selbst darf ein Item-Invite senden — Absender und Urheber
 // sind hier identisch.
 seed([], "A1", "Alice");
-handleTaskInvite({ _t: "task_invite", task: itemY("B1"), senderDeviceId: "B1", senderName: "Bob" }, "A1", "Alice");
+handleTaskInvite({ _t: "task_invite", taskId: "Y", task: itemY("B1"), senderDeviceId: "B1", senderName: "Bob" }, "A1", "Alice", "B1");
 ok(find("Y")?.invitedBy === "B1", "Einzel-Invite trägt den Urheber unverändert ein");
 
 seed([], "A1", "Alice");
-handleTaskInvite({ _t: "task_invite", task: itemY(undefined), senderDeviceId: "B1", senderName: "Bob" }, "A1", "Alice");
+handleTaskInvite({ _t: "task_invite", taskId: "Y", task: itemY(undefined), senderDeviceId: "B1", senderName: "Bob" }, "A1", "Alice", "B1");
 ok(find("Y")?.invitedBy === "B1", "Einzel-Invite ohne Urheber im Paket fällt auf den Absender zurück");
 
 // ── Lösch-Kette: Bobs Rückzug erreicht auch dritte Mitglieder ──────────────
@@ -159,19 +163,19 @@ ok(revoke?.recipientDeviceIds?.includes("C1"), "Bobs Rückzug geht auch an Carol
 // (`handleAddListItem` lädt alle Listen-Mitglieder ein) und später erneut über
 // Alices Listen-Paket. Beide müssen Bob als Urheber liefern, sonst prallt sein
 // Rückzug ab.
-const bobsInvite = { _t: "task_invite", task: itemY("B1"), senderDeviceId: "B1", senderName: "Bob" };
+const bobsInvite = { _t: "task_invite", taskId: "Y", task: itemY("B1"), senderDeviceId: "B1", senderName: "Bob" };
 const carolRevoke = () =>
   handleTaskInviteRevoke({ _t: "task_invite_revoke", taskId: "Y", senderDeviceId: "B1", deletedAt: NEW }, "B1");
 
 seed([], "C1", "Carol");
-handleTaskInvite(bobsInvite, "C1", "Carol");
+handleTaskInvite(bobsInvite, "C1", "Carol", "B1");
 ok(find("Y")?.invitedBy === "B1", "Carol lernt Bob als Urheber direkt von Bob");
 ok(carolRevoke() === true, "Carol nimmt Bobs Rückzug an (Eintrag kam direkt von Bob)");
 ok(!find("Y"), "Bobs Eintrag ist bei Carol entfernt — kein verwaister Rest");
 
 seed([], "C1", "Carol");
-handleTaskInvite(bobsInvite, "C1", "Carol");
-handleTaskListInvite(aliceListEdit([itemY("B1")]), "C1", "Carol");
+handleTaskInvite(bobsInvite, "C1", "Carol", "B1");
+handleTaskListInvite(aliceListEdit([itemY("B1")]), "C1", "Carol", "A1");
 ok(find("Y")?.invitedBy === "B1", "Alices späteres Listen-Paket lässt Bob als Urheber stehen");
 ok(carolRevoke() === true, "Carol nimmt Bobs Rückzug auch nach Alices Listen-Edit an");
 

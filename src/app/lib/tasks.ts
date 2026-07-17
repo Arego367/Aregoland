@@ -1593,12 +1593,15 @@ export function applyReceivedInvite(
   const incomingTs = incoming.updatedAt ? Date.parse(incoming.updatedAt) : 0;
   const content = existing && existingTs >= incomingTs ? existing : incoming;
 
-  // Urheber (`invitedBy`) ist bei einer etablierten Freigabe-Aufgabe stabil:
-  // ein Nicht-Urheber-Invite darf ihn NICHT übernehmen (sonst erschliche sich
-  // ein Angreifer die Entscheidungs-Hoheit — `applyRemoteApprovalDecision`
-  // hängt allein an `invitedBy`). Beim ersten Empfang (kein `existing`) lädt
-  // der Invite legitim ein; dort gilt der behauptete Urheber.
-  const nextInvitedBy = (guardMembers && existing)
+  // Urheber (`invitedBy`) ist bei JEDER etablierten Aufgabe stabil: ein
+  // Nicht-Urheber-Invite darf ihn NICHT wechseln — sonst drehte ein Mitglied
+  // das Eigentum auf sich und löschte die Aufgabe anschließend bei allen per
+  // `task_invite_revoke` (dessen Prüfung allein an `invitedBy` hängt; ebenso
+  // die Entscheidungs-Hoheit in `applyRemoteApprovalDecision`). Auch ein
+  // lokal LEERES `invitedBy` bleibt leer — die Aufgabe ist dann selbst
+  // angelegt und gehört MIR. Beim ersten Empfang (kein `existing`) lädt der
+  // Invite legitim ein; dort gilt der behauptete Urheber.
+  const nextInvitedBy = (existing && !senderIsOwner)
     ? existing.invitedBy
     : (incoming.invitedBy ?? senderDeviceId);
   // `requiresApproval` bei etablierter Freigabe-Aufgabe nicht durch einen
@@ -1637,6 +1640,22 @@ export function applyReceivedInvite(
   saveTasks(all);
   reconcileTaskScheduling(merged, merged.id);
   return merged;
+}
+
+/**
+ * Der für die Urheber-Prüfung eines eingehenden Invites maßgebliche Urheber:
+ * bei einer ETABLIERTEN Aufgabe der lokale Stand — eine lokale Aufgabe OHNE
+ * `invitedBy` ist selbst angelegt und gehört MIR (`myDeviceId`). Nur beim
+ * echten Erst-Empfang gilt der im Paket behauptete Urheber (der Invite lädt
+ * legitim ein); sonst erklärte sich ein Absender per Payload zum Urheber.
+ */
+export function establishedTaskOwner(
+  taskId: string,
+  claimedOwner: string | undefined,
+  myDeviceId: string,
+): string | undefined {
+  const local = loadTasks().find((t) => t.id === taskId);
+  return local ? (local.invitedBy ?? myDeviceId) : claimedOwner;
 }
 
 /**
@@ -1778,12 +1797,24 @@ export function setListMembers(
  * überhaupt Listen-Invites senden darf (Guard in `DayView.handleUpdateList`) —
  * der Absender IST hier der Eigentümer. Items dagegen reisen durch fremde Hand
  * und tragen ihren Urheber deshalb selbst (siehe `applyReceivedInvite`).
+ * Gesetzt wird das Listen-`invitedBy` nur beim ERST-Empfang; bei einer
+ * etablierten Liste bleibt es stabil (auch leer = selbst angelegt) — der
+ * UI-Guard bindet manipulierte Clients nicht, ein Mitglied könnte sonst per
+ * Re-Invite das Listen-Eigentum beim Empfänger auf sich drehen.
  */
 export function applyReceivedListInvite(
   incoming: TaskList,
   myDeviceId: string,
   myName: string,
   senderDeviceId: string,
+  /**
+   * Gehört der (kanal-gebundene) Absender zum Konto des übergebenen Urhebers?
+   * Steuert pro Item die `senderIsOwner`-Feststellung für den LWW-Merge:
+   * nur das etablierte Urheber-Konto darf das Item-Eigentum ABGEBEN (so heilt
+   * ein früher auf den Listen-Eigentümer gekippter Bestand beim nächsten
+   * Listen-Edit), niemand darf es an sich reißen. Default `false` (sicher).
+   */
+  senderIsOwnerOf: (ownerRef: string) => boolean = () => false,
 ): TaskList | undefined {
   // Wiederbelebungs-Schutz analog `applyReceivedInvite`: eine hier gelöschte
   // Liste darf ein nachzügelnder Invite mit altem Stand nicht zurückbringen.
@@ -1803,17 +1834,21 @@ export function applyReceivedListInvite(
     createdAt: incoming.createdAt,
     updatedAt: incoming.updatedAt ?? nowIso(),
     invitedMembers: members,
-    invitedBy: senderDeviceId,
+    invitedBy: idx >= 0 ? stored[idx].invitedBy : senderDeviceId,
   };
   // Bestands-Items materialisieren — unabhängig vom Metadaten-LWW-Ausgang, da
   // jedes Item separat via LWW merged. Items tragen ihre `listId` bereits. Der
   // Listen-Eigentümer ist NICHT zwangsläufig der Urheber der Items: Mitglieder
   // dürfen eigene Items anlegen, und die reisen in diesem Paket mit. Den Urheber
   // liest `applyReceivedInvite` deshalb am Item selbst, der Absender ist dort nur
-  // Fallback.
+  // Fallback. `senderIsOwner` wird pro Item gegen den ETABLIERTEN Urheber
+  // festgestellt (analog `handleTaskInvite`) — so heilt ein gekippter Bestand
+  // (etablierter Urheber = Absender gibt ab), ohne dass ein fremdes Mitglied
+  // das Eigentum per Listen-Paket an sich drehen kann.
   for (const item of incoming.items ?? []) {
     if (item.listId !== incoming.id) continue;
-    applyReceivedInvite(item, myDeviceId, myName, senderDeviceId);
+    const ownerRef = establishedTaskOwner(item.id, item.invitedBy, myDeviceId);
+    applyReceivedInvite(item, myDeviceId, myName, senderDeviceId, !!ownerRef && senderIsOwnerOf(ownerRef));
   }
   if (idx < 0) {
     stored.push(meta);
