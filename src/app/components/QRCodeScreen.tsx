@@ -13,6 +13,7 @@ import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useTranslation } from 'react-i18next';
 import { motion, AnimatePresence } from "motion/react";
 import { loadIdentity, decodeChildLinkPayload, setKindStatus, getSigningKey, loadAlId, saveAlId } from "@/app/auth/identity";
+import { addGuardianAnchor } from "@/app/lib/guardian-anchors";
 import { signData } from "@/app/auth/crypto";
 import { createSharePayload, encodePayload, decodePayload, registerShortCode, redeemShortCode, isShortCode, type ContactSharePayload } from "@/app/auth/share";
 import { sendSymPairing, learnPairedSignalBundle } from "@/app/lib/contact-pairing";
@@ -529,6 +530,9 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
         return;
       }
       // Server hat die Verknüpfung bestätigt → jetzt lokal als Kind einrichten.
+      // 834: Den gescannten Verwalter zuerst OUT-OF-BAND verankern (Wahrheitsquelle
+      // dafür, wer Verwalter sein darf), dann den Kind-Status setzen.
+      addGuardianAnchor(scanResult.parentId);
       setKindStatus(scanResult.parentId);
       const fskUpdate: FskStatus = {
         level: 0,

@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import type { UserIdentity } from "@/app/auth/identity";
 import { getSigningKey, saveAlId, getVerwalter, setKindStatus } from "@/app/auth/identity";
+import { isGuardianAnchored, addGuardianAnchor } from "@/app/lib/guardian-anchors";
 import { signData } from "@/app/auth/crypto";
 import { setSessionToken } from "@/app/auth/session-token";
 import { recordContact } from "@/app/auth/security-lock";
@@ -345,22 +346,49 @@ export function useInboxListener(args: InboxListenerArgs) {
                 // Normalzustand — kein Relock auslösen.
                 const warKind = id.is_child === true;
                 if (id.is_child !== serverIstKind) {
-                  id.is_child = serverIstKind;
                   if (!serverIstKind) {
+                    // 834: Die aktuell etablierten Verwalter als bezeugt grandfathern,
+                    // BEVOR sie fallen. Ein transientes is_child=false (dokumentiert:
+                    // WS-Reconnect während eines Anrufs meldet kurz is_child=false,
+                    // guardian-settings.ts) würde den Verwalter sonst dauerhaft
+                    // verlieren — das Gate ließe das nächste auth_ok ihn nicht mehr
+                    // nachziehen (leerer Anker bei Bestands-Kindern/Zweitgeräten). Mit
+                    // dem Anker heilt das nächste auth_ok den Flap; ein ECHTES Lösen
+                    // stoppt die Server-Behauptung, also bleibt der Verwalter weg.
+                    const bestehendeVerwalter = Array.isArray(id.guardians) ? id.guardians : [];
+                    for (const g of bestehendeVerwalter) {
+                      if (typeof g === 'string' && g) addGuardianAnchor(g);
+                    }
+                    // Verwalter-Verlust: Server meldet das Konto nicht mehr als Kind.
+                    id.is_child = false;
                     delete id.accountType;
                     id.guardians = [];
+                    localStorage.setItem('aregoland_identity', JSON.stringify(id));
+                    // Rück-Sperre (441l): Der Server meldet das Konto nicht mehr als
+                    // Kind — der (letzte) Verwalter hat gelöst. Greift den Fall ab, in
+                    // dem der child_unlinked-Push verpasst wurde (Gerät war offline,
+                    // Zweitgerät). Zurück in den stummen Zustand, eigene EUDI-
+                    // Bestätigung bleibt (relockAfterGuardianLoss prüft das).
+                    // 605b: nur bei echter Kind→Nicht-Kind-Wende, nicht beim
+                    // Erst-Sync eines frisch verknüpften Geräts.
+                    if (warKind) relockAfterGuardianLoss();
                   } else {
-                    id.guardians = msg.guardians ?? [];
+                    // 834: Server meldet Kind — die Verwalter-Liste nur mit OUT-OF-BAND
+                    // bezeugten IDs (Anker-Satz) übernehmen, und das Konto NICHT im
+                    // Server-Alleingang zum Kind machen. Ohne bezeugten Verwalter bleibt
+                    // is_child unverändert (Bote, nicht Autorität); ein Zweitgerät zieht
+                    // den Anker per Geräte-Abgleich nach (834c).
+                    const anchored = (msg.guardians ?? []).filter(
+                      (g: unknown): g is string => typeof g === 'string' && isGuardianAnchored(g),
+                    );
+                    if (anchored.length) {
+                      id.is_child = true;
+                      id.guardians = anchored;
+                      localStorage.setItem('aregoland_identity', JSON.stringify(id));
+                    } else {
+                      console.warn('[834] auth_ok meldet Kind ohne bezeugten Verwalter — nicht übernommen');
+                    }
                   }
-                  localStorage.setItem('aregoland_identity', JSON.stringify(id));
-                  // Rück-Sperre (441l): Der Server meldet das Konto nicht mehr als
-                  // Kind — der (letzte) Verwalter hat gelöst. Greift den Fall ab, in
-                  // dem der child_unlinked-Push verpasst wurde (Gerät war offline,
-                  // Zweitgerät). Zurück in den stummen Zustand, eigene EUDI-
-                  // Bestätigung bleibt (relockAfterGuardianLoss prüft das).
-                  // 605b: nur bei echter Kind→Nicht-Kind-Wende, nicht beim
-                  // Erst-Sync eines frisch verknüpften Geräts.
-                  if (warKind && !serverIstKind) relockAfterGuardianLoss();
                 }
               }
             } catch {}
@@ -533,10 +561,15 @@ export function useInboxListener(args: InboxListenerArgs) {
           // auth_ok; wir spiegeln sie, damit das Kind seinen Verwalter auch ohne das
           // Live-Event kennt. Ein gelöster Link liefert serverseitig leere guardians
           // → kein fälschliches Re-Locken (setKindStatus läuft dann nicht).
+          // 834: Nur mit einer OUT-OF-BAND bezeugten Verwalter-ID (Anker-Satz)
+          // reparieren — der Server ist Bote, nicht Autoritäts-Quelle. Eine nie
+          // gescannte ID (z.B. vom bösartigen Server in den freien Zweit-Platz
+          // eingeschoben) wird verworfen und still geloggt.
           if (msg.is_child && Array.isArray(msg.guardians)) {
             for (const parentId of msg.guardians as string[]) {
               if (typeof parentId === 'string' && parentId && !getVerwalter().includes(parentId)) {
-                setKindStatus(parentId);
+                if (isGuardianAnchored(parentId)) setKindStatus(parentId);
+                else console.warn('[834] auth_ok-Verwalter ohne bezeugten Anker verworfen:', parentId);
               }
             }
           }

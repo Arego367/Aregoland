@@ -21,6 +21,7 @@ import { removeFamilyGroupsFromCreator } from "@/app/lib/family-group";
 import { buildPersonIndex } from "@/app/lib/person-identity";
 import { getAccountRoster } from "@/app/lib/account-devices";
 import { approveContactForChild } from "@/app/lib/contact-grants";
+import { isGuardianAnchored } from "@/app/lib/guardian-anchors";
 import { relockAfterGuardianLoss } from "@/app/auth/fsk";
 import { persistChildProfile, removeChildProfile } from "@/app/lib/child-profile-sync";
 import { deviceIdHex, getLearnedIdentityKey, isKeySelfCertifying, storeLearnedIdentityKey } from "@/app/lib/learned-identity-keys";
@@ -390,8 +391,12 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     sessionStorage.setItem(dedupKey, '1');
 
     if (msg.role === 'child' && msg.parent_id) {
-      // Kind: Verwalter lokal speichern
-      setKindStatus(msg.parent_id);
+      // 834: Verwalter lokal speichern — aber nur mit OUT-OF-BAND bezeugtem Anker.
+      // role:'child' geht laut Server nur an das Gerät, das die Verknüpfung selbst
+      // signiert hat (es hat also gerade gescannt/getippt und dabei verankert); eine
+      // nicht-bezeugte ID wird verworfen und still geloggt (Server = Bote).
+      if (isGuardianAnchored(msg.parent_id)) setKindStatus(msg.parent_id);
+      else console.warn('[834] child_linked-Verwalter ohne bezeugten Anker verworfen:', msg.parent_id);
     }
 
     // Automatisch als Kontakte verknüpfen — eigene Identität an Gegenseite senden
@@ -473,6 +478,11 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     }
     if (msg.parent_id) {
       removeVerwalter(msg.parent_id);
+      // 834: Den bezeugten Anker bewusst NICHT entfernen (Anker ist wachstums-only).
+      // child_unlinked ist unauthentifiziert; würde es den Anker löschen, könnte ein
+      // gefälschtes Lösen ein Kind dauerhaft ent-sperren (kein Selbst-Heilen mehr
+      // über das nächste auth_ok). Das echte Lösen wirkt darüber, dass der Server
+      // die ID nicht mehr in guardians meldet, nicht über das Anker-Löschen.
       // 11.15: die Familien-Gruppe(n) dieses gelösten Verwalters fallen weg — sein
       // Momente-Publikum gilt für mich nicht mehr. KONTO-WEIT auflösen (alle Geräte
       // des Ex-Verwalters), damit auch eine auf seinem Zweitgerät angelegte Gruppe

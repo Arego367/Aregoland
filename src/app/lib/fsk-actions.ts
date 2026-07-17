@@ -9,6 +9,7 @@ import { getSigningKey, setKindStatus, isChildAccount, getEudiHash, generateEudi
 import { signData } from "@/app/auth/crypto";
 import { saveFsk, loadFsk, type FskStatus } from "@/app/auth/fsk";
 import { ensureAccountSecret } from "@/app/auth/account-secret";
+import { addGuardianAnchor } from "@/app/lib/guardian-anchors";
 
 /**
  * Tür A — EUDI-Hochstufung. Signiert den Eigentümer-Nachweis
@@ -102,6 +103,11 @@ export async function linkToGuardian(
     try { errorCode = (await resp.json())?.error ?? ""; } catch { /* kein JSON-Body */ }
     return { ok: false, status: resp.status, errorCode };
   }
+  // 834: Den gescannten/getippten Verwalter OUT-OF-BAND verankern, BEVOR der
+  // Kind-Status gesetzt wird. Der Anker ist die Wahrheitsquelle dafür, wer
+  // Verwalter sein darf — nur eine hier bezeugte ID darf das server-autoritative
+  // auth_ok/child_linked später lokal nachziehen.
+  addGuardianAnchor(parentId);
   setKindStatus(parentId);
   saveFsk({ level: 0, verified: false, verifiedAt: null, method: null });
   // 755 (Support #84): dem frisch verknüpften Kind sofort den Konto-Anker geben,
