@@ -85,14 +85,16 @@ const loc = { protocol: "https:", host: "localhost", hostname: "localhost", orig
 globalThis.window = { location: loc, addEventListener: () => {}, removeEventListener: () => {}, navigator: globalThis.navigator };
 globalThis.location = loc;
 
-const { putChatMedia } = await import("../src/app/lib/chat-media.ts");
-const { analyzeGdprMedia, buildGdprArchive } = await import("../src/app/lib/gdpr-export.ts");
+const { putChatMedia, getChatMedia } = await import("../src/app/lib/chat-media.ts");
+const { analyzeGdprMedia, buildGdprArchive, importGdprData } = await import("../src/app/lib/gdpr-export.ts");
 
 // ── Testdaten ────────────────────────────────────────────────────────────────
 const bytesOf = (seed, n) => { const b = new Uint8Array(n); for (let i = 0; i < n; i++) b[i] = (i * seed + 13) & 0xff; return b; };
 const dataUrl = (mime, bytes) => `data:${mime};base64,${Buffer.from(bytes).toString("base64")}`;
 
-const P1 = bytesOf(3, 1000), P2 = bytesOf(5, 1500), V1 = bytesOf(7, 800), F1 = bytesOf(9, 400);
+// P2 bewusst > 32 KB (Base64-Chunk-Grenze in bytesToBase64), damit der
+// Mehr-Block-Pfad beim Rückspielen mit echten Daten läuft.
+const P1 = bytesOf(3, 1000), P2 = bytesOf(5, 50000), V1 = bytesOf(7, 800), F1 = bytesOf(9, 400);
 
 await putChatMedia({ id: "cm-p1", kind: "photo", origin: "direct", dataUrl: dataUrl("image/jpeg", P1), storedAt: "2026-03-10T10:00:00.000Z" });
 await putChatMedia({ id: "cm-v1", kind: "voice", origin: "direct", dataUrl: dataUrl("audio/webm", V1), storedAt: "2026-03-10T10:01:00.000Z" });
@@ -116,7 +118,7 @@ localStorage.setItem("aregoland_space_chats", JSON.stringify({
 // ── Analyse ──────────────────────────────────────────────────────────────────
 const a = await analyzeGdprMedia();
 ok("Fotos: 2 gezählt", a.photo.count === 2);
-ok("Fotos-Bytes = 2500", a.photo.bytes === P1.length + P2.length);
+ok("Fotos-Bytes = P1+P2 (>32KB)", a.photo.bytes === P1.length + P2.length);
 ok("Sprachnachrichten: 1", a.voice.count === 1 && a.voice.bytes === V1.length);
 ok("Anhänge: 1", a.file.count === 1 && a.file.bytes === F1.length);
 ok("fehlend: 1 (cm-missing)", a.missing === 1);
@@ -186,6 +188,49 @@ ok("kaputtes Base64: gute Medien bleiben im Archiv", !!robust["medien/cm-p1.jpg"
 ok("kaputtes Base64: cm-bad NICHT im Archiv", !robust["medien/cm-bad.html"]);
 const robustMiss = robust["fehlende-medien.txt"] ? new TextDecoder().decode(robust["fehlende-medien.txt"].data) : "";
 ok("kaputtes Base64: cm-bad sichtbar in fehlende-medien.txt", robustMiss.includes("cm-bad"));
+
+// ── Rückspielen (832c): Export → neues Gerät → Import stellt Medien wieder her ─
+const eqB64 = (dataUrl, bytes) => {
+  const b64 = dataUrl.slice(dataUrl.indexOf(",") + 1);
+  return Buffer.compare(Buffer.from(b64, "base64"), Buffer.from(bytes)) === 0;
+};
+// daten.json muss die echten Nachrichten tragen, damit der Import Art/Herkunft je mediaId kennt.
+const exportDataFull = {
+  exportDate: "2026-07-17T00:00:00.000Z", appVersion: "test",
+  categories: [
+    { category: "spaces", data: { aregoland_space_chats: JSON.parse(localStorage.getItem("aregoland_space_chats")) } },
+    { category: "chats", data: { "aregoland_msg_room-1": JSON.parse(localStorage.getItem("aregoland_msg_room-1")) } },
+  ],
+};
+const a3 = await analyzeGdprMedia();
+const rtBytes = new Uint8Array(await (await buildGdprArchive(exportDataFull, a3, { photos: true, voice: true })).arrayBuffer());
+
+// Neues Gerät simulieren: Medien-DB leer, Nachrichten weg.
+rows.clear();
+localStorage.removeItem("aregoland_msg_room-1");
+localStorage.removeItem("aregoland_space_chats");
+
+const res = await importGdprData(rtBytes);
+ok("Import: als Archiv erkannt", res.fromArchive === true);
+ok("Import: 4 Medien zurückgeschrieben", res.restoredMedia === 4);
+const backP1 = await getChatMedia("cm-p1");
+ok("Import: cm-p1 wieder in der Medien-DB", !!backP1);
+ok("Import: cm-p1 Bytes unverändert (Round-Trip)", !!backP1 && eqB64(backP1.dataUrl, P1));
+ok("Import: cm-v1 (Sprache) wieder da", !!(await getChatMedia("cm-v1")));
+ok("Import: cm-f1 (Anhang, Haus) wieder da", !!(await getChatMedia("cm-f1")));
+ok("Import: Nachrichten zurückgeschrieben", !!localStorage.getItem("aregoland_msg_room-1") && !!localStorage.getItem("aregoland_space_chats"));
+ok("Import: fehlende Bilder gezählt (cm-missing)", res.missingPhotos === 1);
+ok("Import: fehlende Anhänge gezählt (cm-bad)", res.missingFiles === 1);
+ok("Import: keine fehlende Sprache", res.missingVoice === 0);
+
+// ── Alt-Format: reine JSON-Datei (ohne Medien) läuft weiter ──────────────────
+rows.clear();
+localStorage.removeItem("aregoland_msg_room-1");
+const jsonRes = await importGdprData(new TextEncoder().encode(JSON.stringify(exportDataFull)));
+ok("Alt-JSON: NICHT als Archiv erkannt", jsonRes.fromArchive === false);
+ok("Alt-JSON: 0 Medien (Format hat keine)", jsonRes.restoredMedia === 0);
+ok("Alt-JSON: Nachrichten trotzdem zurück", !!localStorage.getItem("aregoland_msg_room-1"));
+ok("Alt-JSON: alle referenzierten Medien als fehlend gezählt", (jsonRes.missingPhotos + jsonRes.missingVoice + jsonRes.missingFiles) === 6);
 
 console.log(failed === 0 ? "\nAlle Tests bestanden." : `\n${failed} Test(s) fehlgeschlagen.`);
 process.exit(failed === 0 ? 0 : 1);

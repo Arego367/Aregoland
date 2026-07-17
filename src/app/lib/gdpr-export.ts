@@ -12,12 +12,15 @@ import { getSigningKey, type UserIdentity } from "@/app/auth/identity";
 import { signData } from "@/app/auth/crypto";
 import {
   getChatMedia,
+  putChatMedia,
+  hasChatMedia,
   chatMediaKindOf,
   type ChatMedia,
   type ChatMediaKind,
   type ChatMediaOrigin,
 } from "@/app/lib/chat-media";
 import { ZipWriter } from "@/app/lib/zip-writer";
+import { looksLikeZip, listZipEntries, readStoredEntry, type ZipEntry } from "@/app/lib/zip-reader";
 
 interface ExportCategory {
   category: string;
@@ -649,6 +652,209 @@ export function readGdprFile(jsonString: string): GdprExportResult | null {
   } catch {
     return null;
   }
+}
+
+// ── 832c: Rückspielen mit Medien ─────────────────────────────────────────────
+//
+// Gegenstück zum ZIP-Export: das Archiv wird gelesen, die Bytes aus `medien/`
+// wandern ZUERST zurück in die Medien-Datenbank, DANN werden die Nachrichten
+// geschrieben — sonst zeigen die Nachrichten kurz auf Medien, die es noch nicht
+// gibt (genau die leeren Blasen aus dem Befund). Ein altes reines JSON wird am
+// Datei-Typ erkannt und wie bisher behandelt (dann eben ohne Medien).
+
+/** Reverse zu MIME_EXT — die kanonische MIME-Art je Endung, für den DataURL-Kopf. */
+const EXT_MIME: Record<string, string> = {
+  jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", gif: "image/gif",
+  webp: "image/webp", heic: "image/heic", heif: "image/heif", bmp: "image/bmp",
+  svg: "image/svg+xml", avif: "image/avif",
+  mp4: "video/mp4", webm: "video/webm", mov: "video/quicktime",
+  mkv: "video/x-matroska", "3gp": "video/3gpp", mpeg: "video/mpeg",
+  weba: "audio/webm", ogg: "audio/ogg", mp3: "audio/mpeg", m4a: "audio/mp4",
+  aac: "audio/aac", wav: "audio/wav", flac: "audio/flac",
+  pdf: "application/pdf", zip: "application/zip", txt: "text/plain",
+};
+
+/** Art eines Mediums allein aus der Endung — Rückfall, wenn keine Nachricht darauf zeigt. */
+function kindFromExt(ext: string): ChatMediaKind {
+  const mime = EXT_MIME[ext.toLowerCase()] ?? "";
+  if (mime.startsWith("image/") || mime.startsWith("video/")) return "photo";
+  if (mime.startsWith("audio/")) return "voice";
+  return "file";
+}
+
+/** Bytes → Base64 (blockweise, damit auch große Medien den Stack nicht sprengen). */
+function bytesToBase64(bytes: Uint8Array): string {
+  let bin = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(bin);
+}
+
+interface ImportedRef { kind: ChatMediaKind; origin: ChatMediaOrigin; fileMime?: string; }
+
+/**
+ * Baut aus den EXPORTIERTEN Nachrichten (daten.json) die Zuordnung
+ * mediaId → Art/Herkunft/MIME. Die Herkunft steckt nicht im Archiv-Pfad, sondern
+ * darin, WELCHE Nachricht das Medium trägt: ein 1:1-/Gruppen-Verlauf ist
+ * „direct", ein Haus-Chat „space". Der MIME macht die zurückgeschriebene DataURL
+ * wieder anzeigbar.
+ */
+function collectRefsFromExport(data: GdprExportResult): Map<string, ImportedRef> {
+  const map = new Map<string, ImportedRef>();
+  const take = (msgs: unknown, origin: ChatMediaOrigin) => {
+    if (!Array.isArray(msgs)) return;
+    for (const m of msgs as Array<Record<string, unknown>>) {
+      const id = m?.mediaId;
+      if (typeof id === "string" && !map.has(id)) {
+        const type = typeof m.type === "string" ? m.type : undefined;
+        const fileMime = typeof m.fileMime === "string" ? m.fileMime : undefined;
+        map.set(id, { kind: chatMediaKindOf(type, fileMime), origin, fileMime });
+      }
+    }
+  };
+  for (const cat of data.categories) {
+    if (typeof cat.data !== "object" || cat.data === null) continue;
+    const d = cat.data as Record<string, unknown>;
+    if (cat.category === "spaces") {
+      const sc = d["aregoland_space_chats"];
+      if (sc && typeof sc === "object") {
+        for (const msgs of Object.values(sc as Record<string, unknown>)) take(msgs, "space");
+      }
+    }
+    if (cat.category === "chats") {
+      for (const [key, val] of Object.entries(d)) {
+        if (key.startsWith("aregoland_msg_")) take(val, "direct");
+      }
+    }
+  }
+  return map;
+}
+
+export interface GdprArchiveImportResult extends GdprImportResult {
+  /** true = ZIP-Archiv (neu, mit Medien), false = reine JSON-Datei (alt). */
+  fromArchive: boolean;
+  /** Wie viele Medien-Bytes zurückgeschrieben wurden. */
+  restoredMedia: number;
+  /** Verweise ohne Inhalt nach dem Rückspielen, je Art. */
+  missingPhotos: number;
+  missingVoice: number;
+  missingFiles: number;
+}
+
+/**
+ * Schreibt die Bytes aus dem `medien/`-Ordner zurück in die Medien-Datenbank.
+ * Art/Herkunft/MIME kommen aus der Nachricht, die das Medium trägt (`refs`);
+ * fehlt der Verweis (verwaistes Medium im Archiv), wird die Art aus der Endung
+ * geraten und „direct" angenommen. Gibt die Zahl der zurückgeschriebenen Medien.
+ */
+async function restoreArchiveMedia(
+  bytes: Uint8Array,
+  entries: ZipEntry[],
+  refs: Map<string, ImportedRef>,
+): Promise<number> {
+  let restored = 0;
+  for (const entry of entries) {
+    if (!entry.name.startsWith("medien/")) continue;
+    const rest = entry.name.slice("medien/".length);
+    if (!rest || rest.endsWith("/")) continue; // Ordner-Eintrag, kein Medium
+    const dot = rest.lastIndexOf(".");
+    const mediaId = dot > 0 ? rest.slice(0, dot) : rest;
+    const ext = dot > 0 ? rest.slice(dot + 1) : "";
+    if (!mediaId) continue;
+    let data: Uint8Array;
+    try {
+      data = readStoredEntry(bytes, entry);
+    } catch {
+      continue; // fremd komprimiert o.Ä. — nicht lesbar, zählt später als „fehlt"
+    }
+    const ref = refs.get(mediaId);
+    const kind = ref?.kind ?? kindFromExt(ext);
+    const origin = ref?.origin ?? "direct";
+    const mime = ref?.fileMime ?? EXT_MIME[ext.toLowerCase()] ?? "application/octet-stream";
+    const dataUrl = `data:${mime};base64,${bytesToBase64(data)}`;
+    try {
+      await putChatMedia({ id: mediaId, kind, origin, dataUrl, storedAt: new Date().toISOString() });
+      restored++;
+    } catch {
+      // Ein Medium, das sich nicht ablegen lässt, darf den Import nicht abreißen.
+    }
+  }
+  return restored;
+}
+
+/**
+ * Zählt nach dem Rückspielen, zu wie vielen Verweisen KEINE Bytes im Speicher
+ * liegen — je Art. `hasChatMedia` fragt gezielt, ohne die Bytes zu laden.
+ */
+async function countMissingMedia(
+  refs: Map<string, ImportedRef>,
+): Promise<{ photos: number; voice: number; files: number }> {
+  let photos = 0, voice = 0, files = 0;
+  for (const [id, ref] of refs) {
+    let present = false;
+    try { present = await hasChatMedia(id); } catch { present = false; }
+    if (present) continue;
+    if (ref.kind === "photo") photos++;
+    else if (ref.kind === "voice") voice++;
+    else files++;
+  }
+  return { photos, voice, files };
+}
+
+/**
+ * Spielt ein ZIP-Archiv zurück: erst die Medien-Bytes aus `medien/` in die
+ * Medien-Datenbank, DANN die Nachrichten. `daten.json` muss enthalten sein.
+ */
+async function importGdprArchive(bytes: Uint8Array): Promise<GdprArchiveImportResult> {
+  const entries = listZipEntries(bytes);
+  const datenEntry = entries.find((e) => e.name === "daten.json");
+  if (!datenEntry) throw new Error("gdpr_import_no_daten");
+  const data = readGdprFile(new TextDecoder().decode(readStoredEntry(bytes, datenEntry)));
+  if (!data) throw new Error("gdpr_import_invalid");
+
+  const refs = collectRefsFromExport(data);
+  // Reihenfolge ist die ganze Sicherheit: erst die Bytes …
+  const restoredMedia = await restoreArchiveMedia(bytes, entries, refs);
+  // … dann die Nachrichten, die auf sie zeigen.
+  const base = importGdprExport(data);
+  const missing = await countMissingMedia(refs);
+
+  return {
+    ...base,
+    fromArchive: true,
+    restoredMedia,
+    missingPhotos: missing.photos,
+    missingVoice: missing.voice,
+    missingFiles: missing.files,
+  };
+}
+
+/**
+ * Spielt einen DSGVO-Export zurück. Erkennt am Datei-Typ, ob ein ZIP-Archiv
+ * (neu, mit Medien) oder eine reine JSON-Datei (alt, ohne Medien) reinkommt.
+ * Auch beim alten Format wird gezählt, zu wie vielen Verweisen keine Bytes da
+ * sind — der Nutzer erfährt hinterher, was ohne Inhalt ankam.
+ */
+export async function importGdprData(input: ArrayBuffer | Uint8Array): Promise<GdprArchiveImportResult> {
+  const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
+  if (looksLikeZip(bytes)) return importGdprArchive(bytes);
+
+  // Altes Format: reine JSON-Datei ohne Medien.
+  const data = readGdprFile(new TextDecoder().decode(bytes));
+  if (!data) throw new Error("gdpr_import_invalid");
+  const refs = collectRefsFromExport(data);
+  const base = importGdprExport(data);
+  const missing = await countMissingMedia(refs);
+  return {
+    ...base,
+    fromArchive: false,
+    restoredMedia: 0,
+    missingPhotos: missing.photos,
+    missingVoice: missing.voice,
+    missingFiles: missing.files,
+  };
 }
 
 declare const __APP_VERSION__: string;

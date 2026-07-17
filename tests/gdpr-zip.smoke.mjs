@@ -107,6 +107,17 @@ ok("Foto CRC stimmt", ph.crc === crc32(photo));
 const ft = byName["fehlende-medien.txt"];
 ok("Umlaut-Text heil", new TextDecoder().decode(ft.data) === umlautText);
 
+// ── Leser (zip-reader) gegen den eigenen Schreiber ───────────────────────────
+const { looksLikeZip, listZipEntries, readStoredEntry } = await import("../src/app/lib/zip-reader.ts");
+ok("looksLikeZip erkennt das Archiv", looksLikeZip(buf));
+ok("looksLikeZip lehnt JSON ab", !looksLikeZip(new TextEncoder().encode("{\"a\":1}")));
+const entries = listZipEntries(buf);
+ok("Leser findet drei Einträge", entries.length === 3);
+const eByName = Object.fromEntries(entries.map((e) => [e.name, e]));
+ok("Leser: daten.json Bytes = Schreiber", Buffer.compare(Buffer.from(readStoredEntry(buf, eByName["daten.json"])), Buffer.from(jsonBytes)) === 0);
+ok("Leser: Foto Bytes = Schreiber (binär)", Buffer.compare(Buffer.from(readStoredEntry(buf, eByName["medien/cm-abc123.jpg"])), Buffer.from(photo)) === 0);
+ok("Leser: Umlaut-Text heil", new TextDecoder().decode(readStoredEntry(buf, eByName["fehlende-medien.txt"])) === umlautText);
+
 // Leeres Archiv (nur EOCD) darf nicht werfen.
 const empty = new ZipWriter(new Date(Date.UTC(2026, 0, 1))).finish();
 const emptyFiles = parseZip(Buffer.from(await empty.arrayBuffer()));
