@@ -79,6 +79,12 @@ test('Termine: gestern oben, morgen unten, Anlegeknopf in der Mitte', async ({ p
   const nowY = await midY(page, 'Jetzt', true);
   expect((await past.boundingBox())!.y, 'Termin gestern muss OBEN stehen').toBeLessThan(nowY);
   expect((await future.boundingBox())!.y, 'Termin morgen muss UNTEN stehen').toBeGreaterThan(nowY);
+
+  // Regression: eine zweijährliche Serie (nächstes Vorkommen ~2 Jahre voraus,
+  // also >400 Tage) muss als KOMMEND unter „jetzt" landen — nicht als vergangen.
+  const biennial = page.getByRole('button', { name: /Termin in zwei Jahren/ });
+  await expect(biennial).toBeVisible();
+  expect((await biennial.boundingBox())!.y, 'Weit entfernte Serie muss UNTEN (kommend) stehen').toBeGreaterThan(nowY);
 });
 
 test('Listen: alle Listen sichtbar, Anlegeknopf da', async ({ page }) => {

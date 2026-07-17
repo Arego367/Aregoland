@@ -59,11 +59,14 @@ export async function mountTasks(): Promise<void> {
   await new Promise((r) => setTimeout(r, 250));
 }
 
-/** Termine: einer gestern → oben, einer morgen → unten. */
+/** Termine: einer gestern → oben, einer morgen → unten. Dazu eine zweijährliche
+ *  Serie ab gestern: ihr nächstes Vorkommen liegt ~2 Jahre (>400 Tage) voraus —
+ *  mit dem alten 400-Tage-Deckel fiel sie fälschlich in die Vergangenheit. */
 export async function mountEvents(): Promise<void> {
   const events: CalendarEvent[] = [
     { id: 'e-past', title: 'Termin gestern', date: iso(shiftDays(-1)), startTime: '09:00', duration: '1h', color: 'blue' },
     { id: 'e-future', title: 'Termin morgen', date: iso(shiftDays(1)), startTime: '14:00', duration: '1h', color: 'green' },
+    { id: 'e-biennial', title: 'Termin in zwei Jahren', date: iso(shiftDays(-1)), startTime: '10:00', duration: '1h', color: 'purple', rrule: 'FREQ=YEARLY;INTERVAL=2' },
   ];
   createRoot(host()).render(
     React.createElement(EventsOverviewSheet, {

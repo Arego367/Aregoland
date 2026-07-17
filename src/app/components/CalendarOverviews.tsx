@@ -41,9 +41,12 @@ function shiftDays(iso: string, n: number): string {
   return toIsoDate(d);
 }
 
-/** Wie weit ein Serien-Vorkommen in die Zukunft gesucht wird, um den nächsten
- *  Termin zu finden (deckt Jahres-Serien ab; `expandRecurrence` ist gedeckelt). */
-const NEXT_OCCURRENCE_HORIZON_DAYS = 400;
+/** Wachsendes Suchfenster für das nächste Serien-Vorkommen — analog
+ *  `nextOccurrenceAfter` (rrule.ts): 400 Tage decken jährliche Serien ab, der
+ *  4000-Tage-Pass auch exotische Intervalle (z.B. `INTERVAL=2`/`5 YEARLY`). Ohne
+ *  den zweiten Pass fiele ein noch aktives, aber weit entferntes Vorkommen
+ *  fälschlich in die Vergangenheit. */
+const NEXT_OCCURRENCE_HORIZON_DAYS = [400, 4000];
 
 /** Hex-Farbe für eine Color-ID (Tailwind-Name) oder `#hex`; sonst `undefined`
  *  (dann fällt die UI auf eine Theme-Rolle zurück statt einer harten Farbe). */
@@ -143,14 +146,10 @@ const ROW_CLASS =
  *  nächsten Vorkommen ≥ heute, sonst am letzten vergangenen). */
 function eventAnchorDate(ev: CalendarEvent, today: string): string {
   if (!ev.rrule) return ev.date;
-  const upcoming = expandRecurrence(
-    ev.date,
-    ev.rrule,
-    today,
-    shiftDays(today, NEXT_OCCURRENCE_HORIZON_DAYS),
-    ev.exdates,
-  );
-  if (upcoming.length > 0) return upcoming[0];
+  for (const span of NEXT_OCCURRENCE_HORIZON_DAYS) {
+    const upcoming = expandRecurrence(ev.date, ev.rrule, today, shiftDays(today, span), ev.exdates);
+    if (upcoming.length > 0) return upcoming[0];
+  }
   const past = expandRecurrence(ev.date, ev.rrule, ev.date, today, ev.exdates);
   return past.length > 0 ? past[past.length - 1] : ev.date;
 }
@@ -240,13 +239,11 @@ export function EventsOverviewSheet({
  *  ohne Datum bzw. überfällig „jetzt" (heute), Serie am nächsten Vorkommen. */
 function openTaskAnchorDate(task: Task, today: string): string {
   if (task.recurrence && task.dueDate) {
-    const upcoming = expandRecurrence(
-      task.dueDate,
-      task.recurrence,
-      today,
-      shiftDays(today, NEXT_OCCURRENCE_HORIZON_DAYS),
-    );
-    return upcoming.length > 0 ? upcoming[0] : today;
+    for (const span of NEXT_OCCURRENCE_HORIZON_DAYS) {
+      const upcoming = expandRecurrence(task.dueDate, task.recurrence, today, shiftDays(today, span));
+      if (upcoming.length > 0) return upcoming[0];
+    }
+    return today;
   }
   if (!task.dueDate) return today;
   return task.dueDate < today ? today : task.dueDate;
