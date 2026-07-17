@@ -1736,6 +1736,18 @@
     "lastName": "Last name",
     "nickname": "Nickname",
     "dataStorage": "Data storage",
+    "storageLimit": {
+      "title": "Storage limit",
+      "intro": "Set how much space Aregoland may use on this device at most. When it gets tight, the app warns you and stops keeping a second local copy of new large media (photos, videos).",
+      "unlimited": "Unlimited",
+      "usageOfLimit": "{{used}} of {{limit}} used",
+      "usageUnlimited": "{{used}} used",
+      "usageUnknown": "Measuring usage …",
+      "quotaNote": "Your device grants Aregoland up to {{quota}}.",
+      "warnBox": "Your storage limit is almost reached. New large media is no longer stored twice on this device — it stays safe in your cloud and loads on demand.",
+      "warnToast": "Storage limit almost reached — new large media is no longer kept as a second local copy.",
+      "note": "Nothing is deleted. Only extra local copies of files that are already in your cloud are affected."
+    },
     "totalStorage": "Total",
     "storageChats": "Chats & messages",
     "storageProfile": "Profile data",

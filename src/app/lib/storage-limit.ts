@@ -1,0 +1,221 @@
+/**
+ * Speicher-Limit (Aufgabe 851, Stufe 1) — geräte-lokale Obergrenze, wie viel
+ * Platz die App auf DIESEM Gerät höchstens belegen darf, plus die Warn- und
+ * Nicht-doppeln-Politik, die daraus folgt.
+ *
+ * Warum geräte-lokal: Wie viel Platz frei ist, hängt am Gerät (Handy vs. PC).
+ * Darum ein Pro-Gerät-Schlüssel (`aregoland.storage.limit.v1.<deviceId>`,
+ * gleiche Bauart wie die Dashboard-Spalten) — er wandert NICHT über den
+ * Geräte-Abgleich mit; jedes Gerät trägt sein eigenes Limit. Default: KEIN
+ * Limit (`null`) — ohne Wahl ändert sich nichts am bisherigen Verhalten.
+ *
+ * Wirkung (Stufe 1, bewusst klein): Nähert sich der belegte Origin-Speicher
+ * dem Limit, schreibt die App neue GROSSE Medien nicht mehr ein ZWEITES Mal
+ * lokal — konkret den redundanten Wolke-Datei-Cache (`cloud-file-cache.ts`).
+ * Das ist gefahrlos: dieser Cache hält nur Kopien von Dateien, die ohnehin
+ * schon in der eigenen Cloud liegen — die eine echte Kopie geht nie verloren
+ * (eiserne Regel). KEIN automatisches Auslagern bereits vorhandener Daten ins
+ * Nest — das ist Stufe 2 (851d), hier bewusst nicht vorgebaut.
+ *
+ * Belegte/zugeteilte Bytes kommen aus `storage-persist.ts`
+ * (`navigator.storage.estimate()`) — dieselbe Quelle wie die Speicher-Anzeige
+ * in den Technischen Infos.
+ */
+import { loadIdentity } from "@/app/auth/identity";
+import { getStoragePersistState, refreshStorageEstimate } from "@/app/lib/storage-persist";
+import { showAppToast } from "@/app/lib/app-toast";
+import i18n from "@/i18n/i18n";
+
+const KEY_PREFIX = "aregoland.storage.limit.v1.";
+const UNLIMITED = "unlimited";
+export const STORAGE_LIMIT_CHANGED_EVENT = "aregoland-storage-limit-changed";
+
+/** Ab diesem Anteil des Limits gilt der Speicher als „fast voll". */
+export const STORAGE_NEAR_RATIO = 0.9;
+
+/** Nur „große" Medien erfasst das Nicht-doppeln (kleine kosten nichts). */
+export const LARGE_MEDIA_BYTES = 1024 * 1024; // 1 MB
+
+const MB = 1024 * 1024;
+const GB = 1024 * MB;
+
+/** Wählbare Obergrenzen (Bytes); „Unbegrenzt" hängt die UI selbst an. */
+export const STORAGE_LIMIT_PRESETS: number[] = [512 * MB, 1 * GB, 2 * GB, 5 * GB, 10 * GB];
+
+/** `null` = kein Limit (Unbegrenzt, Default). */
+export type StorageLimit = number | null;
+
+function limitKey(): string | null {
+  const deviceId = loadIdentity()?.deviceId;
+  return deviceId ? KEY_PREFIX + deviceId : null;
+}
+
+/** Gemerktes Limit dieses Geräts (`null` = unbegrenzt/Default/unbekannt). */
+export function loadStorageLimit(): StorageLimit {
+  const key = limitKey();
+  if (!key) return null;
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw === null || raw === UNLIMITED) return null;
+    const n = Number(raw);
+    return Number.isFinite(n) && n > 0 ? n : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Limit setzen (`null` = unbegrenzt) und Änderungs-Event feuern. */
+export function saveStorageLimit(bytes: StorageLimit): void {
+  const key = limitKey();
+  if (!key) return;
+  try {
+    localStorage.setItem(key, bytes === null ? UNLIMITED : String(Math.floor(bytes)));
+  } catch {
+    /* Speicher gesperrt — best effort. */
+  }
+  try {
+    window.dispatchEvent(new CustomEvent(STORAGE_LIMIT_CHANGED_EVENT));
+  } catch {
+    /* kein window (Test/SSR) — egal. */
+  }
+}
+
+/** Auf Limit-Änderungen (auch aus einem anderen Tab/Screen) hören. */
+export function subscribeStorageLimit(fn: () => void): () => void {
+  window.addEventListener(STORAGE_LIMIT_CHANGED_EVENT, fn);
+  return () => window.removeEventListener(STORAGE_LIMIT_CHANGED_EVENT, fn);
+}
+
+export interface StoragePressure {
+  /** Belegte Origin-Bytes (`null` = unbekannt). */
+  usageBytes: number | null;
+  /** Vom Browser zugeteilte Quota (`null` = unbekannt). */
+  quotaBytes: number | null;
+  /** Gesetztes Limit (`null` = unbegrenzt). */
+  limitBytes: number | null;
+  /** Anteil belegt/Limit (`null` wenn unbegrenzt oder unbekannt). */
+  ratio: number | null;
+  /** Belegung ≥ Warn-Schwelle des Limits. */
+  near: boolean;
+  /** Belegung ≥ Limit. */
+  over: boolean;
+}
+
+/** Reine Rechnung — testbar ohne Browser. */
+export function pressureFrom(
+  usageBytes: number | null,
+  limitBytes: number | null,
+  quotaBytes: number | null,
+): StoragePressure {
+  if (limitBytes === null || limitBytes <= 0 || usageBytes === null) {
+    return { usageBytes, quotaBytes, limitBytes, ratio: null, near: false, over: false };
+  }
+  const ratio = usageBytes / limitBytes;
+  return { usageBytes, quotaBytes, limitBytes, ratio, near: ratio >= STORAGE_NEAR_RATIO, over: ratio >= 1 };
+}
+
+/**
+ * Reine Entscheidung: soll eine NEUE redundante Lokal-Kopie dieser Größe
+ * unterbleiben? Nur bei gesetztem Limit, nur für große Medien, und nur wenn die
+ * Kopie das Gerät ans/übers Limit brächte. Ohne Limit oder ohne bekannten
+ * Belegungs-Wert: immer `false` (bisheriges Verhalten, es ändert sich nichts).
+ */
+export function shouldSkipCopyFor(
+  incomingBytes: number,
+  usageBytes: number | null,
+  limitBytes: number | null,
+): boolean {
+  if (limitBytes === null || limitBytes <= 0) return false;
+  if (usageBytes === null) return false;
+  if (incomingBytes < LARGE_MEDIA_BYTES) return false;
+  return (usageBytes + incomingBytes) / limitBytes >= STORAGE_NEAR_RATIO;
+}
+
+/** Aktueller Druck aus dem gemerkten Schätz-Stand + Limit. */
+export function computeStoragePressure(): StoragePressure {
+  const { usageBytes, quotaBytes } = getStoragePersistState();
+  return pressureFrom(usageBytes, loadStorageLimit(), quotaBytes);
+}
+
+let lastEstimateAt = 0;
+const ESTIMATE_THROTTLE_MS = 20_000;
+
+/**
+ * Zieht die Belegungs-Schätzung höchstens alle 20 s neu (fire-and-forget) —
+ * damit die Limit-Entscheidung nach ein paar Schreib-Vorgängen aktuell bleibt,
+ * ohne jeden Medien-Schreib einen `estimate()`-Roundtrip zu kosten.
+ */
+export function maybeRefreshStorageEstimate(): void {
+  const now = Date.now();
+  if (now - lastEstimateAt < ESTIMATE_THROTTLE_MS) return;
+  lastEstimateAt = now;
+  void refreshStorageEstimate();
+}
+
+/**
+ * Entscheidungs-Haken für den Medien-Schreibpfad (`putCachedFile`): soll die
+ * redundante Zweitkopie dieser Größe wegen des Speicher-Limits unterbleiben?
+ * Stößt nebenbei eine (gedrosselte) Auffrischung der Schätzung an.
+ */
+export function shouldSkipRedundantLocalCopy(incomingBytes: number): boolean {
+  maybeRefreshStorageEstimate();
+  const { usageBytes } = getStoragePersistState();
+  return shouldSkipCopyFor(incomingBytes, usageBytes, loadStorageLimit());
+}
+
+/** Wird von `putCachedFile` geworfen, wenn wegen des Limits nicht gedoppelt wird. */
+export class StorageLimitSkip extends Error {
+  constructor() {
+    super("storage_limit_skip");
+    this.name = "StorageLimitSkip";
+  }
+}
+
+let lastWarnAt = 0;
+const WARN_COOLDOWN_MS = 10 * 60 * 1000;
+
+/**
+ * Kurze Warnung, dass der Speicher am Limit ist und neue große Medien nicht
+ * mehr doppelt lokal abgelegt werden. Höchstens alle 10 Minuten, damit ein
+ * Schwung Downloads nicht den Bildschirm flutet.
+ */
+export function warnStorageLimitReached(): void {
+  const now = Date.now();
+  if (now - lastWarnAt < WARN_COOLDOWN_MS) return;
+  lastWarnAt = now;
+  try {
+    showAppToast({ type: "warning", text: i18n.t("settings.storageLimit.warnToast"), durationMs: 8000 });
+  } catch {
+    /* Toast/i18n nicht bereit — Warnung ist best effort. */
+  }
+}
+
+/**
+ * Wählbare Werte für die UI: die Vorgaben, die unter die (bekannte) Quota
+ * passen, plus immer den aktuell gewählten Wert (falls er sonst rausfiele).
+ */
+export function visiblePresets(quotaBytes: number | null, current: StorageLimit): number[] {
+  let presets = STORAGE_LIMIT_PRESETS;
+  if (quotaBytes !== null && quotaBytes > 0) {
+    presets = presets.filter((p) => p <= quotaBytes);
+    if (presets.length === 0) presets = [STORAGE_LIMIT_PRESETS[0]];
+  }
+  if (current !== null && !presets.includes(current)) {
+    presets = [...presets, current].sort((a, b) => a - b);
+  }
+  return presets;
+}
+
+/** Menschlich lesbare Byte-Größe (1024er-Basis, B/KB/MB/GB/TB). */
+export function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let n = bytes;
+  let i = 0;
+  while (n >= 1024 && i < units.length - 1) {
+    n /= 1024;
+    i++;
+  }
+  const rounded = n >= 100 || i === 0 ? Math.round(n) : Math.round(n * 10) / 10;
+  return `${rounded} ${units[i]}`;
+}

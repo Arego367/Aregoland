@@ -14,6 +14,11 @@
  * Eintrag selbst und meldet einen 'dropped'-Replica-Status an den Server.
  */
 import { loadIdentity } from '@/app/auth/identity';
+import {
+  shouldSkipRedundantLocalCopy,
+  warnStorageLimitReached,
+  StorageLimitSkip,
+} from '@/app/lib/storage-limit';
 
 const DB_NAME = 'aregoland-cloud-file-cache';
 const DB_VERSION = 1;
@@ -63,6 +68,14 @@ function getOwner(): string | null {
 export async function putCachedFile(fileId: string, blob: Blob, mimeType: string): Promise<void> {
   const owner = getOwner();
   if (!owner) return;
+  // Speicher-Limit (851, Stufe 1): Ist der Platz am gesetzten Limit, wird diese
+  // große Datei nicht mehr ein zweites Mal lokal gedoppelt — die eine echte
+  // Kopie liegt in der Cloud, geht also nicht verloren. Wie beim Quota-Fehler
+  // behandelt der Caller den Wurf als „nicht gecacht" (meldet 'dropped').
+  if (shouldSkipRedundantLocalCopy(blob.size)) {
+    warnStorageLimitReached();
+    throw new StorageLimitSkip();
+  }
   const db = await openDb();
   try {
     const tx = db.transaction(STORE, 'readwrite');

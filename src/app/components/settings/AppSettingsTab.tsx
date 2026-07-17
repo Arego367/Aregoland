@@ -11,6 +11,7 @@ import NoticeBox from "../NoticeBox";
 import RadioCardGroup from "../RadioCardGroup";
 import { AppLockSettingsSections } from "./AppLockTab";
 import { StartScreenSettingsSections } from "./StartScreenSettingsTab";
+import { StorageLimitSettingsSections } from "./StorageLimitTab";
 import {
   isDesktopShell,
   getShellVersion,
@@ -248,6 +249,10 @@ export default function AppSettingsTab({ onBack, onOpenProfile, onOpenQRCode, on
               freiwillig. War eine eigene Top-Level-Seite, jetzt hier einsortiert
               (App-weite Sache); teilt sich den Akkordeon-Zustand der Seite. */}
           <AppLockSettingsSections openSection={openSection} onToggle={toggleSection} />
+
+          {/* Speicher-Limit (851) — geräte-lokale Obergrenze für den belegten
+              Platz + Warnung/Nicht-doppeln; teilt sich den Akkordeon-Zustand. */}
+          <StorageLimitSettingsSections openSection={openSection} onToggle={toggleSection} />
 
           {/* Aufgabe 493: Selbst-Updater nur in der Desktop-Hülle (Tauri). */}
           {isDesktopShell() && (

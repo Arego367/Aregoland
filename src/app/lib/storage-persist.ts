@@ -51,19 +51,32 @@ export function initStoragePersist(): void {
   }
 
   if (typeof storage.estimate === "function") {
-    void storage
-      .estimate()
-      .then((est) => {
-        state = {
-          ...state,
-          usageBytes: typeof est.usage === "number" ? est.usage : null,
-          quotaBytes: typeof est.quota === "number" ? est.quota : null,
-        };
-      })
-      .catch(() => {
-        /* Schätzung nicht verfügbar — Zustand bleibt „unbekannt". */
-      });
+    void refreshStorageEstimate();
   }
+}
+
+/**
+ * Zieht die Belegungs-Schätzung (`estimate()`) erneut und aktualisiert den
+ * gemerkten Stand. Für Verbraucher, die einen frischen Wert brauchen: die
+ * Speicher-Limit-Karte in den Einstellungen (Aufgabe 851) und die Entscheidung
+ * „neue große Medien noch lokal doppeln?" vor einem Cache-Schreiben. Awaitbar
+ * oder fire-and-forget; Fehler bleiben still und lassen den letzten Stand
+ * unangetastet. Fehlt die API (Browser ohne StorageManager): No-Op.
+ */
+export async function refreshStorageEstimate(): Promise<StoragePersistState> {
+  const storage = typeof navigator !== "undefined" ? navigator.storage : undefined;
+  if (!storage || typeof storage.estimate !== "function") return state;
+  try {
+    const est = await storage.estimate();
+    state = {
+      ...state,
+      usageBytes: typeof est.usage === "number" ? est.usage : state.usageBytes,
+      quotaBytes: typeof est.quota === "number" ? est.quota : state.quotaBytes,
+    };
+  } catch {
+    /* Schätzung nicht verfügbar — letzter Stand bleibt. */
+  }
+  return state;
 }
 
 /** Letzter bekannter Zustand — synchron lesbar für die Technische-Infos. */

@@ -1736,6 +1736,18 @@
     "lastName": "Nachname",
     "nickname": "Spitzname",
     "dataStorage": "Datenspeicher",
+    "storageLimit": {
+      "title": "Speicher-Limit",
+      "intro": "Lege fest, wie viel Platz Aregoland auf diesem Gerät höchstens belegen darf. Wird es eng, warnt die App und legt neue große Medien (Fotos, Videos) nicht mehr doppelt auf diesem Gerät ab.",
+      "unlimited": "Unbegrenzt",
+      "usageOfLimit": "{{used}} von {{limit}} belegt",
+      "usageUnlimited": "{{used}} belegt",
+      "usageUnknown": "Belegung wird ermittelt …",
+      "quotaNote": "Dein Gerät gibt Aregoland höchstens {{quota}}.",
+      "warnBox": "Dein Speicher-Limit ist fast erreicht. Neue große Medien werden nicht mehr doppelt auf diesem Gerät gespeichert — sie bleiben in deiner Cloud gesichert und werden bei Bedarf geladen.",
+      "warnToast": "Speicher-Limit fast erreicht — neue große Medien werden nicht mehr doppelt lokal abgelegt.",
+      "note": "Es wird nichts gelöscht. Betroffen sind nur zusätzliche lokale Kopien von Dateien, die ohnehin in deiner Cloud liegen."
+    },
     "totalStorage": "Gesamt",
     "storageChats": "Chats & Nachrichten",
     "storageProfile": "Profildaten",
