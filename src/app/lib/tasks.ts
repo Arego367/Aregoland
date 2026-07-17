@@ -59,6 +59,7 @@ import {
 } from "@/app/lib/tasks-sync";
 import {
   isResurrection,
+  tombstonedAt,
   clearTombstone,
   markTombstone,
 } from "@/app/lib/device-sync-tombstones";
@@ -1542,6 +1543,26 @@ export function applyReceivedInvite(
   // Geräte-Sync (`internalSaveTask`).
   if (isResurrection(POT_TASK, incoming.id, incoming.updatedAt ? Date.parse(incoming.updatedAt) || 0 : 0)) {
     return undefined;
+  }
+  // Rückzugs-blinder Re-Invite: auch ein JÜNGERER Content-Stand bringt eine
+  // hier gelöschte Aufgabe nur zurück, wenn der Sender die Löschung GESEHEN
+  // hat. Anker ist MEIN Mitglieder-Eintrag im Paket: Nach einem Austritt
+  // (`task_invite_decline`) trägt der Sender mich aus; erst eine bewusste
+  // Neu-Einladung legt meinen Eintrag FRISCH an (DayView `buildInvitedMembers`
+  // stempelt neue Mitglieder mit jetzt). Ein Edit, der meinen Austritt noch
+  // nicht kannte, schickt dagegen meinen ALTEN Eintrag mit — nicht jünger als
+  // die Lösch-Notiz → verwerfen. Ohne diesen Anker drückte „B tritt aus, A
+  // editiert kurz danach" dem Ausgetretenen die Aufgabe wieder rein (der
+  // Content-LWW allein kann die Fälle nicht unterscheiden). Konto-weit
+  // gedacht: mein Eintrag läuft ggf. unter der Erstgeräte-ID (siehe
+  // `dispatchInviteRemovalMessages`). Gilt genauso nach einem empfangenen
+  // Rückzug (`applyRemoteInviteRevoke` setzt dieselbe Notiz).
+  const deletedAtMs = tombstonedAt(POT_TASK, incoming.id);
+  if (deletedAtMs > 0) {
+    const myIds = new Set<string>([myDeviceId, ...loadOwnLinkedDeviceIds()]);
+    const myEntry = (incoming.invitedMembers ?? []).find((m) => myIds.has(m.deviceId));
+    const myEntryTs = myEntry?.updatedAt ? Date.parse(myEntry.updatedAt) || 0 : 0;
+    if (myEntryTs <= deletedAtMs) return undefined;
   }
   clearTombstone(POT_TASK, incoming.id);
 

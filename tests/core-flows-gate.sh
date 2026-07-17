@@ -182,6 +182,17 @@ SMOKE_TESTS=(
   tests/task-sender-binding.smoke.mjs
   tests/task-item-ownership.smoke.mjs
   tests/task-approval.smoke.mjs
+  # ALLTAG — Austritt aus einer geteilten Aufgabe bleibt ausgetreten
+  # (Folgefund der 3-Geraete-Abnahme zu "Rueckzuege erreichen den Empfaenger
+  # nicht"): der Wiederbelebungs-Schutz wehrte nur AELTERE Staende ab — ein
+  # Edit des Senders KURZ NACH dem Austritt trug einen juengeren Stempel,
+  # ueberholte die Loesch-Notiz regulaer und drueckte dem Ausgetretenen die
+  # Aufgabe wieder rein. Jetzt zaehlt zusaetzlich MEIN Mitglieder-Eintrag im
+  # Paket als Anker: alt (Sender kannte den Austritt nicht) → verworfen;
+  # frisch (bewusste Neu-Einladung nach verarbeitetem Austritt) → angenommen.
+  # Gegenprobe: das Repro lief VOR dem Anker-Check mit exakt den 3 erwarteten
+  # Prüfungen rot (Resurrection nach Austritt UND nach Rueckzug), danach gruen.
+  tests/task-decline-resurrection.smoke.mjs
   # ALLTAG — gemeinsame Flush-Kette der Task-Outbox (flushTaskPendingQueue):
   # Reconnect-Flush und Mount-Pass hielten je eine EIGENE Typ-Kette; als
   # Revoke/Decline dazukamen, kannte der Mount-Pass sie nicht — ein Rueckzug am
