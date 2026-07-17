@@ -54,7 +54,7 @@ Tippe in der Monatsansicht auf die Jahreszahl → Jahres-Picker öffnet sich (1 
 
 In der Tages-Ansicht: tippe auf einen freien Slot. Der Termin-Dialog öffnet sich mit Startzeit auf volle Stunde gerundet.
 
-Oder: oben das Drei-Punkte-Menü → „Termine" (auch der Stift an der Termine-Bubble) öffnet **direkt die Termin-Maske** — kein Zwischenschritt, keine Liste. Die kommenden Termine siehst du ohnehin im Kalender.
+Oder: oben das Drei-Punkte-Menü → „Termine" öffnet die **Gesamt-Liste aller Termine** (siehe „Alles nachschauen" unten); in ihrer Mitte, bei „jetzt", sitzt der Knopf **„+ Neuer Termin"**. Ein „+ Neuer Termin"-Knopf steckt außerdem in der aufgeklappten Termine-Bubble in der Tagesansicht.
 
 **Bestehende Termine bearbeiten oder löschen:** Tippe den Termin direkt im Kalender an (in der Termine-Bubble oder in der Tages-/Monatsansicht) → die Termin-Details öffnen sich → **„Bearbeiten"** oder **Papierkorb** (zweistufig — erst rot, dann tatsächlich weg). Bei wiederkehrenden Terminen wirkt Bearbeiten oder Löschen auf die ganze Serie.
 
@@ -452,14 +452,33 @@ Im Termin-Dialog gibt es eine Pille „Priorität" mit zwei Knöpfen: **Fest** (
 Was passiert, wenn jemand einen Gegenvorschlag schickt?
 Du siehst ihn oben im Konflikt-Modal, mit dem neuen Datum, der Uhrzeit und einer optionalen Notiz. Mit **Übernehmen** wird dein Termin direkt auf den vorgeschlagenen Slot verschoben — alle deine Geräte ziehen automatisch nach. **Verwerfen** lässt den Vorschlag in der Inbox verschwinden, dein Termin bleibt unverändert.
 
+## Alles nachschauen — Termine, Aufgaben, Listen von A bis Z
+
+Früher führten die Menü-Einträge nur zum Anlegen. Jetzt öffnet das **Drei-Punkte-Menü** oben je einen kompletten Überblick:
+
+* **„Termine"** → alle deine Termine
+* **„Aufgaben"** → alle deine Aufgaben
+* **„Listen"** → alle deine Listen
+
+Jeder Überblick ist ein **durchgehender Zeitstrahl**: **Vergangenes und Erledigtes oben, Kommendes unten**. Genau in der **Mitte**, bei „jetzt", sitzt der Knopf zum Neu-Anlegen (**„+ Neuer Termin"** / **„+ Neue Aufgabe"** / **„+ Neue Liste"**). Beim Öffnen springt die Ansicht automatisch auf „jetzt", sodass du sofort den Übergang von Vergangenem zu Kommendem siehst — nach oben scrollst du in die Vergangenheit, nach unten in die Zukunft.
+
+So findest du endlich alles an einem Ort — auch die Aufgabe für übermorgen oder den Termin von letzter Woche, ohne dich erst durch die Tage klicken zu müssen.
+
+**Wie sortiert wird:**
+* **Termine** nach ihrem Datum. Wiederkehrende Termine erscheinen als **ein** Eintrag — an ihrem nächsten Vorkommen ab heute.
+* **Aufgaben**: oben die erledigten (nach Erledigungs-Datum), unten die offenen (nach Fälligkeitsdatum). Aufgaben ohne Fälligkeitsdatum oder überfällige sitzen direkt an „jetzt" — sie rollen ja täglich mit.
+* **Listen** stehen der Reihe nach, wie du sie angelegt hast (Listen hängen an keinem Datum).
+
+**Antippen führt zum Eintrag:** Tippst du im Überblick auf einen Termin, öffnet sich seine Detail-Ansicht; bei einer Aufgabe oder Liste springst du in die Tagesansicht und der Bearbeiten-Editor geht direkt auf. Der Überblick schließt sich dabei.
+
 ## Aufgaben & Listen anlegen, ändern, löschen
 
-Im Alltag-Tab gibt es unter den Terminen zwei eigene Bereiche: **Aufgaben** und **Listen**. Beide pflegst du über denselben Sheet-Editor wie Termine — von unten ins Bild geschoben, mit „Speichern", „Abbrechen" und (im Bearbeiten-Modus) „Löschen". **Neu anlegen** geht ausschließlich über das **Drei-Punkte-Menü** oben im Kalender-Header.
+Im Alltag-Tab gibt es unter den Terminen zwei eigene Bereiche: **Aufgaben** und **Listen**. Beide pflegst du über denselben Sheet-Editor wie Termine — von unten ins Bild geschoben, mit „Speichern", „Abbrechen" und (im Bearbeiten-Modus) „Löschen". **Neu anlegen** geht an zwei Stellen: in der Mitte der jeweiligen Gesamt-Liste (Drei-Punkte-Menü → „Aufgaben" bzw. „Listen", siehe „Alles nachschauen" oben) über den Knopf bei „jetzt", oder direkt in der Tagesansicht über den „+ Neue Aufgabe"- bzw. „+ Neue Liste"-Knopf am Fuß der jeweiligen aufgeklappten Sektion.
 
-**Eine Aufgabe anlegen.** Tipp oben auf das **Drei-Punkte-Menü** → **„Aufgaben"**. Der Editor öffnet sich direkt:
+**Eine Aufgabe anlegen.** Über den Knopf **„+ Neue Aufgabe"** — in der Mitte der Gesamt-Liste Aufgaben (Drei-Punkte-Menü → „Aufgaben") oder am Fuß der Aufgaben-Sektion in der Tagesansicht. Der Editor öffnet sich:
 
 * **Titel** — die einzige Pflicht. Z.B. „Spülmaschine ausräumen".
-* **Fälligkeitsdatum** — optional. Lässt du es leer, rollt die Aufgabe automatisch mit auf den nächsten Tag, bis sie erledigt ist (kein Verfall, keine Liste „verpasst"). Setzt du ein Datum, taucht die Aufgabe ab dann in der Tagesliste auf. Wenn du das Drei-Punkte-Menü vom Alltag-Tab aus an einem anderen Tag als heute öffnest, ist das Fälligkeitsdatum bereits dieser Tag — du musst nichts mehr eintragen.
+* **Fälligkeitsdatum** — optional. Lässt du es leer, rollt die Aufgabe automatisch mit auf den nächsten Tag, bis sie erledigt ist (kein Verfall, keine Liste „verpasst"). Setzt du ein Datum, taucht die Aufgabe ab dann in der Tagesliste auf.
 * **Priorität (1–10)** — direkt unter dem Fälligkeitsdatum. Höher = wichtiger; ohne Änderung steht sie auf 5 (normal). Details im Abschnitt „Wichtiges zuerst" unten.
 * **Liste** — optional. Wenn du eine bestehende Liste auswählst, landet die Aufgabe als Eintrag in dieser Liste statt in der Top-Aufgabenliste. Ist die Liste mit anderen geteilt, wird die Aufgabe dadurch automatisch mit allen Mitgliedern dieser Liste geteilt — auch wenn du eine bestehende Einzel-Aufgabe nachträglich in eine geteilte Liste verschiebst.
 * **Farbe** — optional. 7 Voreinstellungen oder ein eigener Farbwert.
@@ -472,7 +491,7 @@ Die hier eingestellte **Erinnerung** ist ein gezielter Wecker für genau diese A
 
 **Eine Aufgabe ändern oder löschen.** Tipp einfach auf eine bestehende Aufgabe — der gleiche Editor öffnet sich mit den aktuellen Werten. Ändere, was du willst, und speichere. **Löschen** ist links unten im Editor und zweistufig: erster Klick zeigt „Wirklich löschen?", zweiter Klick führt aus. Direkte Aktions-Icons in der Zeile gibt es nicht mehr — der Editor ist der eine Weg, was zu ändern oder zu entfernen.
 
-**Eine Liste anlegen.** Drei-Punkte-Menü → **„Listen"**. Der Editor öffnet sich direkt — nur ein Titel, Speichern. Beispiele: „Wocheneinkauf", „Reise-Checkliste", „Geschenkideen". Listen sind global, hängen nicht an einem Tag.
+**Eine Liste anlegen.** Über den Knopf **„+ Neue Liste"** — in der Mitte der Gesamt-Liste Listen (Drei-Punkte-Menü → „Listen") oder am Fuß der Listen-Sektion in der Tagesansicht. Der Editor öffnet sich — nur ein Titel, Speichern. Beispiele: „Wocheneinkauf", „Reise-Checkliste", „Geschenkideen". Listen sind global, hängen nicht an einem Tag.
 
 **Eine Liste umbenennen oder löschen.** Tipp auf den **Listen-Header** (also die Zeile mit dem Titel oben in jeder Liste). Wieder derselbe Editor: Titel ändern, Speichern. **Löschen** ist auch hier zweistufig. **Wichtig:** beim Löschen einer Liste werden die enthaltenen Aufgaben **nicht** gelöscht — sie werden zu freistehenden Aufgaben und tauchen wieder direkt in der Top-Aufgabenliste auf.
 
@@ -523,7 +542,7 @@ Im Browser: Benachrichtigungs-Berechtigung für Aregoland entziehen — dann kom
 
 Eine Aufgabe oder eine ganze Liste muss nicht bei dir bleiben. Du kannst beides mit einer oder mehreren Personen aus deinen Kontakten teilen — und jede Person hat ihren **eigenen Erledigt-Stand**. Du siehst auf einen Blick, wer schon abgehakt hat und wer noch offen ist.
 
-**Eine Aufgabe einladen.** Öffne den Editor (Drei-Punkte-Menü → „Neue Aufgabe" oder Tap auf eine bestehende Aufgabe). Unter den Wiederholungs-Einstellungen findest du das Feld **„Eingeladene Mitglieder"** mit einem Knopf **„Einladen"**. Tipp drauf — eine kleine Liste deiner Kontakte klappt auf. Wähle aus, wen du einladen willst, und speichere die Aufgabe. Beim Speichern geht ein verschlüsseltes Paket pro Eingeladener Person über den P2P-Datenkanal raus — wer offline ist, bekommt die Einladung beim nächsten Reconnect.
+**Eine Aufgabe einladen.** Öffne den Editor (Knopf „+ Neue Aufgabe" oder Tap auf eine bestehende Aufgabe). Unter den Wiederholungs-Einstellungen findest du das Feld **„Eingeladene Mitglieder"** mit einem Knopf **„Einladen"**. Tipp drauf — eine kleine Liste deiner Kontakte klappt auf. Wähle aus, wen du einladen willst, und speichere die Aufgabe. Beim Speichern geht ein verschlüsseltes Paket pro Eingeladener Person über den P2P-Datenkanal raus — wer offline ist, bekommt die Einladung beim nächsten Reconnect.
 
 **Eine Liste einladen.** Geht genauso über den Listen-Editor — Knopf „Einladen", Kontakte aussuchen, Speichern. **Wichtig:** alle Items, die schon in der Liste sind, werden automatisch mit den neuen Mitgliedern geteilt. Genauso werden zukünftige Einträge in dieser Liste sofort an alle Mitglieder verteilt — du musst nicht jeden einzelnen Banana-Eintrag separat einladen. Listen-Mitglieder dürfen Items pflegen wie du selbst.
 
