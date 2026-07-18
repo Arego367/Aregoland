@@ -544,6 +544,19 @@ export function useCalendarSyncOutbox(opts: {
     // Sender feuert pro Raum-Mitglied (außer sich selbst) eine 1:1-Pair-Room-
     // Nachricht. Bei offline-Peer landet das Paket in der raum-Aufgaben-Outbox
     // und wird beim Reconnect via `flushPendingRoomTasks` nachgereicht.
+    //
+    // 858: Zusätzlich den offline-Peer wecken (wie die Alltag-Freigaben, 746 B2),
+    // damit eine neue/geänderte/gelöschte Raum-Aufgabe SOFORT ankommt statt bis
+    // zum nächsten zufälligen P2P-Treffen zu warten. Der Weck-Ruf ist INHALTSFREI
+    // (nur Typ-Tag) — die Sache selbst reist weiter ausschließlich P2P über die
+    // Pending-Queue. upsert/comment wecken mit 'task', der Rückzug
+    // (`room_task_remove`) STILL mit 'revoke' (eine „Neue Aufgabe"-Meldung für
+    // eine Löschung wäre falsch — gleiche Regel wie Termin-Absage/Aufgaben-
+    // Rückzug/Moment-Rücknahme). Ob der Empfänger daraus eine SICHTBARE Meldung
+    // baut, entscheidet dort die Haus-/Raum-Stumm-Einstellung — der Weck-Ruf
+    // selbst läuft immer (Synchronisieren ≠ Ping). Server-Rate-Limit von
+    // 5 Weckrufen/min pro Sender bleibt: bei großen Räumen werden nur die ersten
+    // Mitglieder sofort geweckt, der Rest zieht beim nächsten P2P-Treffen nach.
 
     const onSendRoomTaskUpsert = async (e: Event) => {
       const detail = (e as CustomEvent<{
@@ -566,6 +579,7 @@ export function useCalendarSyncOutbox(opts: {
             taskId: detail.msg.task.id,
             msg: detail.msg,
           });
+          wakePeer(peerId, 'task');
         }
       }
     };
@@ -588,6 +602,9 @@ export function useCalendarSyncOutbox(opts: {
             taskId: detail.msg.taskId,
             msg: detail.msg,
           });
+          // Rückzug weckt STILL ('revoke'): der Empfänger holt nur die Löschung
+          // nach, „Neue Aufgabe" wäre hier die falsche Meldung.
+          wakePeer(peerId, 'revoke');
         }
       }
     };
@@ -611,6 +628,7 @@ export function useCalendarSyncOutbox(opts: {
             commentId: detail.msg.comment.id,
             msg: detail.msg,
           });
+          wakePeer(peerId, 'task');
         }
       }
     };
