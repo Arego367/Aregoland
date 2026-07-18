@@ -3539,6 +3539,18 @@ const symRemovalRateLimit = new Map(); // senderId → [timestamp, ...]
 const contactRequestRateLimit = new Map(); // senderId → [timestamp, ...]
 // Rate-Limiting für Kontakt-Empfehlungen: max 10/min pro Sender-ID (Aufgabe 343b)
 const contactShareRateLimit = new Map(); // senderId → [timestamp, ...]
+// 857: Rate-Limiting für den Haus-Voll-Sync POST /space-sync. Anders als die
+// „eine Aktion = eine Anfrage"-Endpoints oben ist /space-sync ein FAN-OUT: eine
+// einzige Gründer-Aktion (Rollenwechsel, Wolke-Index, Beitritt) verschickt PRO
+// Empfänger eine eigene, pro Empfänger verschlüsselte Anfrage — `broadcastToSpace`
+// feuert `sendSpaceSync(recipient, …)` für JEDES Mitglied fire-and-forget in
+// einem Rutsch (kein await dazwischen). Der Schlüssel ist die bewiesene
+// Session-Identität (authOwner-Token, self-zertifizierender P-256-Schlüssel) —
+// nicht pro Anfrage rotierbar wie ein freier Header, darum kein Pro-IP-Zusatz
+// (der bräche NAT-Schulen). Die Grenze muss darum viel höher liegen als die
+// 10-30/min der Einzel-Endpoints: sie trägt volle Fan-Out-Runden realer Häuser
+// und bremst nur echte Fluten. Siehe SPACE_SYNC_RATE_LIMIT_PER_MIN.
+const spaceSyncRateLimit = new Map(); // callerDeviceId → [timestamp, ...]
 
 // Presence — nur RAM, kein Disk, kein Verlauf
 const onlineUsers      = new Map(); // deviceId → Set<WebSocket>
@@ -3976,6 +3988,11 @@ setInterval(() => {
     const fresh = stamps.filter(t => t > minuteAgo);
     if (fresh.length === 0) subscribeIpLimit.delete(k);
     else                    subscribeIpLimit.set(k, fresh);
+  }
+  for (const [k, stamps] of spaceSyncRateLimit) {
+    const fresh = stamps.filter(t => t > minuteAgo);
+    if (fresh.length === 0) spaceSyncRateLimit.delete(k);
+    else                    spaceSyncRateLimit.set(k, fresh);
   }
 }, 60_000).unref();
 
@@ -4479,6 +4496,43 @@ function readBody(req, maxBytes = 8192) {
 // bevor überhaupt gepuffert wird. Wer diese Grenze ändert, hält den nginx-Wall
 // darüber.
 const SPACE_SYNC_MAX_BODY_BYTES = 1_048_576;
+
+// 857: Rate-Limit-Grenze für POST /space-sync — max Anfragen pro 60 s je
+// bewiesener Aufrufer-Identität (spaceSyncRateLimit). Bewusst weit höher als die
+// 10-30/min der Einzel-Endpoints, weil /space-sync ein Fan-Out ist: eine
+// Gründer-Aktion = eine Anfrage PRO Empfänger (`broadcastToSpace` über alle
+// Mitglieder in einem Rutsch). Gemessen an der Client-Mechanik ist die typische
+// Burst-Größe = Haus-Größe × wenige gleichzeitige Aktionen (Rollen-Sync +
+// Wolke-Index + Antworten auf eingehende `space_sync_request` beim Online-Gehen).
+// 600/min deckt komfortabel: ein 25er-Haus mit 24 Voll-Runden/min, ein 100er mit
+// 6 Runden/min, ein 300er mit 2 Runden/min. Ein noch größeres Haus, das die
+// Grenze in einem Burst überschreitet, bekommt anmutig 429 (`sendSpaceSync`
+// liefert `{ok:false, reason:'rejected'}`) — der Sync geht NICHT verloren, er
+// wird über die Meta-WS-Versions-Probe beim nächsten Haus-Öffnen nachgeholt
+// (Card 6.23). Für einen Fluter ist 600/min (10/s) die Decke statt unbegrenzt;
+// die eigentliche RAM-Grenze ist die Fan-Out-Backpressure unten, nicht diese
+// Zahl. Der Check läuft VOR dem Body-Lesen: eine geratelimitete Anfrage darf den
+// 1-MiB-Body gar nicht erst puffern (dieselbe Haltung wie der Token-Check).
+// Env-übersteuerbar (Test setzt eine kleine Zahl, um die Grenze deterministisch
+// zu treffen — Muster wie MAX_SPACE_CALL_PARTICIPANTS_SFU).
+const SPACE_SYNC_RATE_LIMIT_PER_MIN = Number(process.env.SPACE_SYNC_RATE_LIMIT_PER_MIN) || 600;
+
+// 857: Fan-Out-Backpressure für POST /space-sync. Vor jedem `ws.send(msg)` an
+// einen Ziel-Socket ODER einen Haus-weiten Knoten wird `bufferedAmount` geprüft:
+// staut sich in der Sende-Warteschlange dieses Sockets schon mehr als diese
+// Grenze (langsamer/hängender Empfänger), wird der Frame für ihn VERWORFEN statt
+// weiter in den Server-RAM gepuffert — der Voll-Sync ist best-effort und heilt
+// über die Versions-Probe selbst (der Empfänger fordert beim nächsten Treffer neu
+// an). So bindet ein einzelner lahmer Empfänger nie mehr als ~diese Grenze an
+// Server-Speicher, egal wie schnell der Sender feuert. 8 MiB = Platz für einige
+// echte Sync-Frames (real ~200-470 KB, max 1 MiB) bei einem kurz beschäftigten,
+// gesunden Socket, aber harte Decke gegen Weglaufen — dieselbe Größenklasse wie
+// DESKTOP_RELAY_HWM (der andere Fan-Out-/Relay-Puffer des Servers). Der Frame
+// wird verworfen, NICHT der Socket gekappt: der Rest des Empfängers (Chat,
+// Presence) bleibt lebendig, und die WS-eigene Ping-/Timeout-Logik räumt einen
+// wirklich toten Socket ohnehin ab. Env-übersteuerbar für den Test (kleiner Wert,
+// damit ein pausierter Ziel-Socket die Grenze deterministisch reißt).
+const SPACE_SYNC_SOCKET_BUFFER_LIMIT = Number(process.env.SPACE_SYNC_SOCKET_BUFFER_LIMIT) || 8 * 1024 * 1024; // 8 MiB
 
 // Body-Limit des Kanal-Rechte-Pushs POST /space-channel-acl. Der Gründer
 // publiziert dort die KOMPLETTE Lese-Allowlist des Hauses in einem Stück:
@@ -7984,6 +8038,28 @@ const server = createServer(async (req, res) => {
       }
       const callerId = callerSession.deviceId;
 
+      // 857: Rate-Limit VOR dem Body-Lesen. /space-sync ist ein Fan-Out mit
+      // 1-MiB-Bodies (siehe SPACE_SYNC_RATE_LIMIT_PER_MIN) — eine geratelimitete
+      // Anfrage soll nicht erst einen MiB in einen JS-Puffer puffern, bevor sie
+      // abgewiesen wird (dieselbe Haltung wie der Token-Check darüber). Schlüssel
+      // ist die bewiesene Aufrufer-Identität, nicht ein rotierbarer Header.
+      // Keep-Alive bleibt sauber: der HTTP-Server verwirft einen nicht gelesenen
+      // Request-Body selbst und gibt die Verbindung frei (kein readBody-Accumulate,
+      // kein Connection:close nötig — verifiziert). Kein Pro-IP-Zusatz, weil die
+      // Identität aus dem signierten authOwner-Token stammt (nicht pro Anfrage
+      // wechselbar) und ein Pro-IP-Deckel NAT-Schulen bräche.
+      {
+        const now = Date.now();
+        const recent = (spaceSyncRateLimit.get(callerId) || []).filter(t => t > now - 60_000);
+        if (recent.length >= SPACE_SYNC_RATE_LIMIT_PER_MIN) {
+          res.writeHead(429, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'rate_limit' }));
+          return;
+        }
+        recent.push(now);
+        spaceSyncRateLimit.set(callerId, recent);
+      }
+
       const body = await readBody(req, SPACE_SYNC_MAX_BODY_BYTES);
       const { target_user_id, payload, enc, space_id: bodySpaceId } = JSON.parse(body);
       // 366c: Zwei Pfade. Neu: `enc` = opaker E2E-Envelope (libsignal-Ciphertext)
@@ -8114,7 +8190,15 @@ const server = createServer(async (req, res) => {
       let delivered = false;
       if (userSockets) {
         for (const ws of userSockets) {
-          if (ws.readyState === 1) { ws.send(msg); delivered = true; }
+          // 857: Fan-Out-Backpressure. Staut sich in der Sende-Warteschlange
+          // dieses Sockets schon mehr als das Limit (langsamer/hängender
+          // Empfänger), wird der Frame VERWORFEN statt weiter in den Server-RAM
+          // gepuffert — der Voll-Sync heilt über die Versions-Probe selbst.
+          // `delivered` bleibt für diesen Socket falsch: sind ALLE Geräte
+          // verstopft, greift unten der Weck-Ruf (behandelt wie offline).
+          if (ws.readyState === 1 && ws.bufferedAmount <= SPACE_SYNC_SOCKET_BUFFER_LIMIT) {
+            ws.send(msg); delivered = true;
+          }
         }
       }
       // 379a: offline → kein Inbox-Puffer mehr, nur Weck-Ruf. Den Voll-Sync holt
@@ -8129,6 +8213,10 @@ const server = createServer(async (req, res) => {
       if (spaceId) {
         const hausNodes = getHausWeitNodeSocketsForSpace(spaceId);
         for (const nodeWs of hausNodes) {
+          // 857: dieselbe Backpressure wie beim Ziel-Fan-Out — ein Knoten, dessen
+          // Sende-Warteschlange volläuft, bekommt den Frame nicht (verworfen statt
+          // gepuffert); ein Knoten holt einen verpassten Snapshot ohnehin nach.
+          if (nodeWs.bufferedAmount > SPACE_SYNC_SOCKET_BUFFER_LIMIT) continue;
           try { nodeWs.send(msg); } catch {}
         }
       }

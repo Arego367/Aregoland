@@ -172,6 +172,14 @@ SMOKE_TESTS=(
   # Test prueft Alltagsgroessen durch (200/470 KB), 413 statt stummem 400
   # drueber, Server-Log der Ablehnung und den Abbruch statt Endlos-Puffern.
   signaling-server/space-sync-e2e.smoke.mjs
+  # HAUS — Rate-Limit + Fan-Out-Backpressure derselben /space-sync-Leitung (857):
+  # der Endpoint ist ein Fan-Out (eine Aktion = eine Anfrage PRO Empfaenger) und
+  # hatte weder Rate-Limit noch bufferedAmount-Pruefung — 1-MiB-Body × N Sockets
+  # bei unbegrenzter Rate (Verstaerkungs-/DoS-Flaeche gegen die Skalierungs-Regel).
+  # Der Test sperrt beides: die 4. Anfrage/Fenster → 429 (Check VOR readBody, je
+  # Session-Identitaet getrennt), und ein ueberlaufender Ziel-Socket bekommt den
+  # Frame verworfen (delivered:false) statt weiter in den Server-RAM gepuffert.
+  signaling-server/space-sync-limits.smoke.mjs
   # HAUS — Kanal-Rechte-Push /space-channel-acl (816, gleiche Rohr-Klasse wie
   # 815): die Allowlist waechst mit Kanaele × Mitglieder und riss die alte
   # pauschale 8-KiB-Grenze als mehrdeutiger 400 (im Log nur ein groessenloses
