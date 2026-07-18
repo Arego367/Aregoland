@@ -96,7 +96,7 @@ Avatar → „Einstellungen". Oben im Header: eine **Lupe** („Einstellungen du
 * **Sicherheit** — Schalter gegen Geräteverlust und Diebstahl
 
 **APP**
-* **App Einstellungen** — bündelt die **Sprache**, die **App-Sperre** (Biometrie oder PIN beim App-Start), die **Startseite** (was beim App-Start zuerst kommt) und die App-Aktualisierung
+* **App Einstellungen** — bündelt die **Sprache**, die **App-Sperre** (Biometrie oder PIN beim App-Start), die **Startseite** (was beim App-Start zuerst kommt), die App-Aktualisierung und das **Speicher-Limit** (wie viel Platz die App auf dem Gerät belegen darf)
 * **Erscheinungsbild** — eine eigene Seite fürs ganze Aussehen der App (siehe unten), neben „App Einstellungen"
 * **Benachrichtigungen** — Push, Nachrichten, Anrufe, Töne, Aufgaben-Trigger, Ruhezeiten, und was in Benachrichtigungen erscheint
 
@@ -116,6 +116,14 @@ Einstellungen → APP → „App Einstellungen", Abschnitt „Startseite". Drei 
 * **Startseite** — welcher Bereich beim Start zuerst erscheint: Übersicht (Kachel-Übersicht) oder direkt eines dieser Module: **Menschen, Alltag, Haus, Welt, Entdecken** oder **Wolke**. (Geld, Kreis und Tagebuch lassen sich nicht als Startseite wählen.)
 * **Dashboard-Kacheln** — pro Kachel ein Schalter (zeigen/ausblenden) und ein Griff zum Sortieren. „Auf Standard zurücksetzen" stellt alle wieder her.
 * **Wetter-Anzeige** — welche Wetter-Werte du auf dem Wetter-Bildschirm siehst und in welcher Reihenfolge.
+
+### Speicher-Limit
+
+Einstellungen → APP → „App Einstellungen", Abschnitt „Speicher-Limit". Hier stellst du ein, wie viel Platz die App auf **diesem** Gerät höchstens belegen darf. Die Karte zeigt dir gleich darüber, wie viel gerade belegt ist.
+
+Zur Auswahl stehen feste Stufen: **512 MB, 1 GB, 2 GB, 5 GB, 10 GB** oder **Unbegrenzt** (Standard). Steht es auf Unbegrenzt, ändert sich erstmal nichts — die App nimmt sich so viel Platz, wie sie braucht.
+
+Setzt du ein Limit und der Verbrauch nähert sich ihm, **warnt** die App und legt neue große Sachen (Fotos, Videos) nicht mehr ein zweites Mal auf dem Gerät ab: Die Datei bleibt in deiner eigenen Sicherung (Cloud/eigenes Gerät) und wird bei Bedarf geladen. **Gelöscht wird nichts** — die App wirft nie das einzige Exemplar von etwas weg.
 
 ### Erscheinungsbild
 
