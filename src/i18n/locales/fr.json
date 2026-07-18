@@ -1736,6 +1736,18 @@
     "lastName": "Last name",
     "nickname": "Nickname",
     "dataStorage": "Stockage des données",
+    "storageLimit": {
+      "title": "Limite de stockage",
+      "intro": "Définis l'espace maximal qu'Aregoland peut occuper sur cet appareil. Quand ça devient juste, l'application avertit et n'enregistre plus les nouveaux gros médias (photos, vidéos) en double sur cet appareil.",
+      "unlimited": "Illimité",
+      "usageOfLimit": "{{used}} sur {{limit}} occupé",
+      "usageUnlimited": "{{used}} occupé",
+      "usageUnknown": "Calcul de l'occupation …",
+      "quotaNote": "Ton appareil accorde à Aregoland au maximum {{quota}}.",
+      "warnBox": "Ta limite de stockage est presque atteinte. Les nouveaux gros médias ne sont plus enregistrés en double sur cet appareil — ils restent sauvegardés dans ton nuage et sont chargés au besoin.",
+      "warnToast": "Limite de stockage presque atteinte — les nouveaux gros médias ne sont plus enregistrés en double en local.",
+      "note": "Rien n'est supprimé. Cela ne concerne que les copies locales supplémentaires de fichiers qui sont déjà dans ton nuage."
+    },
     "totalStorage": "Total",
     "storageChats": "Conversations et messages",
     "storageProfile": "Données du profil",
