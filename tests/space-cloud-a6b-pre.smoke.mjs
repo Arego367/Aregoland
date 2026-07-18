@@ -5,7 +5,8 @@
 // NEUE reine Entscheidungs-Logik 1:1 nach und prüft die Invarianten:
 //
 //   1) Seeding: nur ein BRÜCKEN-Gerät (hält Geheimnis-Slots) seedet; ein normales
-//      Mitglied bekommt null → Server-Weg. Nur direkt-fähige Slots, nach Position.
+//      Mitglied bekommt null → mintet die IDs lokal + relayt über die Brücke (856,
+//      KEIN Server-Weg mehr). Nur direkt-fähige Slots, nach Position.
 //   2) storage_key folgt dem Server-Muster (space-cloud/<spaceId>/<fileId>[/v-…]).
 //   3) Seeded-Kandidat (leere upload_url) überspringt den Server-PUT (kein fetch('')).
 //   4) commit-Diskriminator: direkt-fähig → index-only, onedrive → Server.
@@ -73,7 +74,8 @@ function seedSpaceFolderUpload(spaceId, folderId, secretSlots, hasAdapter, mintI
 const allAdapters = () => true;
 const noAdapters = () => false;
 
-// Mitglied: keine Geheimnis-Slots → null (Server-Weg).
+// Mitglied: keine Geheimnis-Slots → null (der Aufrufer mintet dann lokal + relayt
+// über die Brücke; kein Server-Weg mehr, 856).
 expect('Mitglied (keine Slots) seedet nicht',
   seedSpaceFolderUpload('s1', 'f1', [], allAdapters, () => 'scfile-x'), null);
 

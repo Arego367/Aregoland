@@ -44,7 +44,7 @@ import {
 import { uploadFile, downloadFile } from '@/app/lib/cloud-transfer-engine';
 import { getUploadRateLimitBytesPerSec, getDownloadRateLimitBytesPerSec } from '@/app/lib/cloud-api';
 import { evaluateRoomCloudAccess, RoomCloudAccessDeniedError } from '@/app/lib/space-room-cloud';
-import { readSpaceRecords, type SpaceIndexFileRecord } from '@/app/lib/space-cloud-index-sync';
+import { readSpaceRecords, type SpaceIndexFileRecord, type SpaceIndexFileVersionRecord } from '@/app/lib/space-cloud-index-sync';
 
 // ── Parameter ────────────────────────────────────────────────────────────────
 
@@ -87,11 +87,14 @@ interface RelayBase {
   space_id: string;
   requestId: string;
 }
-// Mitglied → Brücken
+// Mitglied → Brücken. 856: KEINE Kandidaten mehr — das Mitglied kennt die
+// Provider-Kette des Ordners nicht (kein Geheimnis, keine non-secret Config
+// lokal). Es gibt nur den client-gemünzten Ziel-`storageKey` mit; die Brücke löst
+// ihre EIGENE Kette für `folderId` auf und lädt dorthin hoch.
 interface UploadOfferMsg extends RelayBase {
   op: 'upload-offer';
   folderId: string;
-  candidates: CandidateRef[];
+  storageKey: string;
   contentType: string;
   totalBytes: number;
 }
@@ -284,14 +287,17 @@ const memberTransfers = new Map<string, MemberTransfer>();
 
 /**
  * Mitglied-Seite: eine — bereits verschlüsselte — Datei über eine online Brücke
- * zum externen Speicher hochladen. Wirft `NoBridgeOnlineError`, wenn keine Brücke
- * zusagt, bzw. `RoomCloudAccessDeniedError`, wenn die Brücke das Hochladen-Recht
- * im Raum verweigert (kein stiller Fallback, der das Gate umginge).
+ * zum externen Speicher hochladen. Das Mitglied gibt nur den client-gemünzten
+ * Ziel-`storageKey` mit; die Brücke löst die Provider-Kette des `folderId` aus
+ * ihren EIGENEN Geheimnis-Slots auf (856 — das Mitglied hat keine Kette lokal).
+ * Wirft `NoBridgeOnlineError`, wenn keine Brücke zusagt, bzw.
+ * `RoomCloudAccessDeniedError`, wenn die Brücke das Hochladen-Recht im Raum
+ * verweigert (kein stiller Fallback, der das Gate umginge).
  */
 export async function relayUploadViaBridge(args: {
   spaceId: string;
   folderId: string;
-  candidates: CandidateRef[];
+  storageKey: string;
   blob: Blob;
   contentType: string;
 }): Promise<{ provider: string; storage_key: string }> {
@@ -338,7 +344,7 @@ export async function relayUploadViaBridge(args: {
     };
     memberTransfers.set(requestId, transfer as unknown as MemberTransfer);
 
-    // Angebot an alle Brücken (nur Routing-Felder, KEINE Server-Upload-URL/Geheimnis).
+    // Angebot an alle Brücken (nur Routing-Felder + Ziel-Key, KEINE Kette/Geheimnis).
     for (const b of bridges) {
       send(b, {
         kind: 'space-cloud-relay',
@@ -346,7 +352,7 @@ export async function relayUploadViaBridge(args: {
         requestId,
         op: 'upload-offer',
         folderId: args.folderId,
-        candidates: args.candidates.map((c) => ({ position: c.position, provider: c.provider, storage_key: c.storage_key })),
+        storageKey: args.storageKey,
         contentType: args.contentType,
         totalBytes: bytes.length,
       });
@@ -548,9 +554,18 @@ function bumpBridge(requestId: string): void {
   st.timer = setTimeout(() => clearBridge(requestId), INACTIVITY_TIMEOUT_MS);
 }
 
-/** Kann dieses Gerät irgendeinen der Kandidaten direkt bedienen (= ist Brücke)? */
-function canServeAny(spaceId: string, folderId: string, candidates: CandidateRef[]): boolean {
-  return candidates.some((c) => bridgeAdapter(spaceId, folderId, c.position, c.provider) != null);
+/**
+ * 856: Die Brücke baut die Upload-Kandidaten eines Ordners aus IHREN EIGENEN
+ * Geheimnis-Slots (das Mitglied kennt die Kette nicht mehr). Nur direkt-fähige
+ * Slots, deren Adapter sich auflöst, nach Position; alle zeigen auf denselben
+ * Ziel-`storageKey`. Leer = dieses Gerät ist für diesen Ordner keine Brücke.
+ */
+function bridgeCandidatesForFolder(spaceId: string, folderId: string, storageKey: string): CandidateRef[] {
+  const prefix = `${spaceId}:${folderId}:`;
+  return readSpaceFolderProviderSecrets()
+    .filter((r) => r.id.startsWith(prefix) && bridgeAdapter(spaceId, folderId, r.position, r.provider) != null)
+    .map((r) => ({ position: r.position, provider: r.provider, storage_key: storageKey }))
+    .sort((a, b) => a.position - b.position);
 }
 
 /**
@@ -567,6 +582,36 @@ function resolveFolderForStorageKey(spaceId: string, provider: string, storageKe
     if (r.storageKey === storageKey && r.storageProvider === provider) return r.folderId;
   }
   return null;
+}
+
+/**
+ * 856: Wie oben, aber PROVIDER-AGNOSTISCH und ALLE Treffer — beim Upload gibt das
+ * Mitglied keinen Provider mehr mit (die Brücke wählt ihn aus ihrer Kette), also
+ * genügt der Schlüssel-Vergleich allein (ein `storage_key` ist global eindeutig je
+ * Datei/Version: `space-cloud/<spaceId>/<fileId>[/v-<versionId>]`). Überschreib-
+ * Schutz: kollidiert der (Mitglied-gemünzte) Ziel-Key mit einer bestehenden Datei
+ * ODER einer archivierten VERSION (eigener `fileVersion`-Topf — der wäre sonst blind,
+ * eine alte Version bliebe überschreibbar; nach der ersten neuen Version wandert auch
+ * der Alt-Basis-Key dorthin), werden ALLE ECHTEN Ordner dieser Records mit-gegatet.
+ * ALLE, nicht nur der erste Treffer: der Haus-Index kennt keine Schlüssel-Eindeutig-
+ * keit — ein per `commitSpaceFile` untergeschobener zweiter `file`-Record (eigener
+ * Ordner) dürfte das Gate sonst mit seinem schreibbaren Ordner unterlaufen. So kann
+ * ein Mitglied weder eine aktuelle Datei noch eine alte Version eines Ordners
+ * überschreiben, in dem es kein Hochladen-Recht hat.
+ */
+function resolveFoldersForStorageKeyAny(spaceId: string, storageKey: string): string[] {
+  const files = readSpaceRecords<SpaceIndexFileRecord>('file', spaceId);
+  const folders = new Set<string>();
+  for (const r of files) {
+    if (r.storageKey === storageKey) folders.add(r.folderId);
+  }
+  for (const v of readSpaceRecords<SpaceIndexFileVersionRecord>('fileVersion', spaceId)) {
+    if (v.storageKey !== storageKey) continue;
+    // Eine Version erbt den Ordner ihrer Elterndatei.
+    const parent = files.find((f) => f.id === v.fileId);
+    if (parent) folders.add(parent.folderId);
+  }
+  return [...folders];
 }
 
 /** Hat dieses Gerät für IRGENDEINE Position dieses Providers einen Direkt-Adapter (= ist Brücke)? */
@@ -745,19 +790,21 @@ export async function applyIncomingSpaceCloudRelay(
 
   // ── Brücke-Seite: Anfragen von Mitgliedern ──
   if (msg.op === 'upload-offer') {
-    // Nur eine echte Brücke (Geheimnis lokal) mit direkt-fähigem Kandidaten zusagen.
-    if (!canServeAny(msg.space_id, msg.folderId, msg.candidates)) {
+    // 856: Die Brücke löst die Kandidaten aus IHREN eigenen Geheimnis-Slots des
+    // Ordners auf (das Mitglied gibt keine Kette mehr mit, nur den Ziel-Key). Kein
+    // direkt-fähiger Slot (keine Brücke für diesen Ordner) → unsupported.
+    const candidates = bridgeCandidatesForFolder(msg.space_id, msg.folderId, msg.storageKey);
+    if (!candidates.length) {
       send(senderDeviceId, { kind: 'space-cloud-relay', space_id: msg.space_id, requestId: msg.requestId, op: 'reject', reason: 'unsupported' });
       return;
     }
-    // Recht „hochladen" im behaupteten Ordner — UND, falls ein Kandidaten-Schlüssel
-    // bereits zu einer EXISTIERENDEN Datei gehört (Überschreib-Versuch), auch im
-    // ECHTEN Ordner dieser Datei. So kann ein Mitglied keine Datei eines Ordners
-    // überschreiben, in dem es kein Hochladen-Recht hat.
+    // Recht „hochladen" im behaupteten Ordner — UND, falls der Ziel-Schlüssel bereits
+    // zu einer EXISTIERENDEN Datei ODER archivierten Version gehört (Überschreib-
+    // Versuch), auch in deren ECHTEN Ordnern. So kann ein Mitglied keine Datei/Version
+    // eines Ordners überschreiben, in dem es kein Hochladen-Recht hat.
     const uploadGateFolders = new Set<string>([msg.folderId]);
-    for (const c of msg.candidates) {
-      const real = resolveFolderForStorageKey(msg.space_id, c.provider, c.storage_key);
-      if (real) uploadGateFolders.add(real);
+    for (const realFolder of resolveFoldersForStorageKeyAny(msg.space_id, msg.storageKey)) {
+      uploadGateFolders.add(realFolder);
     }
     for (const gateFolder of uploadGateFolders) {
       if (!evaluateRoomCloudAccess(msg.space_id, gateFolder, 'upload', senderDeviceId).allowed) {
@@ -769,7 +816,7 @@ export async function applyIncomingSpaceCloudRelay(
       spaceId: msg.space_id,
       folderId: msg.folderId,
       requester: senderDeviceId,
-      candidates: msg.candidates,
+      candidates,
       contentType: msg.contentType,
       totalBytes: msg.totalBytes,
       chunks: new Map(),

@@ -54,7 +54,7 @@ import {
   listSpaceFolders, listSpaceFiles, createSpaceFolder, renameSpaceFolder,
   moveSpaceFolder, deleteSpaceFolder, getSpaceUploadUrl, commitSpaceFile,
   uploadBlobToSpaceChain,
-  getSpaceDownloadDescriptor, deleteSpaceFile, fetchSpaceCloudBlob, fetchSpaceCloudBlobDirect,
+  deleteSpaceFile, fetchSpaceCloudBlobDirect,
   getSpaceFolderProviderChain, setSpaceFolderProviderChain,
   setSpaceFileDeletableAfter,
   listSpaceCloudFileDeleteRequests, decideSpaceCloudFileDeleteRequest,
@@ -978,29 +978,21 @@ export default function SpaceCloudTab({
       spaceId, file.folder_id, file.storage_provider, file.storage_key,
       'application/octet-stream', { size: file.size_bytes },
     );
-    // 524ca: Mitglied-Pfad — kein eigenes Geheimnis. Bytes über eine ONLINE Brücke
-    // relayen. Recht „sehen" verweigert → harter Fehler. Keine Brücke online →
-    // bis A6b graceful auf den Server-Weg; Relay-Fehler ebenso. Nur für direkt-
-    // fähige Anbieter (sonst bringt das Relay nichts → direkt Server-Weg).
+    // 524ca/856: Mitglied-Pfad — kein eigenes Geheimnis. Bytes über eine ONLINE
+    // Brücke relayen. Fehler propagieren als EHRLICHE Meldung (relayErrorMessage):
+    // „sehen" verweigert → RoomCloudAccessDeniedError; keine Brücke →
+    // NoBridgeOnlineError. Nur für direkt-fähige Anbieter (sonst bringt das Relay
+    // nichts). Den Server-Download-Weg gibt es seit A6b nicht mehr.
     if (!raw && isDirectTransferSupported(file.storage_provider)) {
-      try {
-        raw = await relayDownloadViaBridge({
-          spaceId, folderId: file.folder_id, provider: file.storage_provider,
-          storageKey: file.storage_key, mimeType: 'application/octet-stream', size: file.size_bytes,
-        });
-      } catch (relayErr) {
-        if (relayErr instanceof RoomCloudAccessDeniedError) throw relayErr;
-        if (!(relayErr instanceof NoBridgeOnlineError)) {
-          console.warn('[SpaceCloud-524ca] Relay-Download fehlgeschlagen, Server-Fallback:', relayErr);
-        }
-      }
+      raw = await relayDownloadViaBridge({
+        spaceId, folderId: file.folder_id, provider: file.storage_provider,
+        storageKey: file.storage_key, mimeType: 'application/octet-stream', size: file.size_bytes,
+      });
     }
     if (!raw) {
-      const descr = await getSpaceDownloadDescriptor(signingKey, actorDeviceId, spaceId, file.id);
-      raw = await fetchSpaceCloudBlob(descr.url, 'application/octet-stream', {
-        desktopBridgeToken: descr.desktopBridgeToken,
-        crossDevice: signingKey ? { signingKey, requester: actorDeviceId } : undefined,
-      });
+      // Kein Direkt-Adapter, keine Brücke, kein Server (A6b): ehrliche Meldung
+      // statt eines ins Leere laufenden 404.
+      throw new NoBridgeOnlineError();
     }
     // 418g: Ordner-Schlüssel-Pfad (SFv1) — eingeschränkter Ordner oder
     // verschlüsselter kleiner Raum. Der passende gecachte Ordner-Schlüssel wird
@@ -1017,7 +1009,7 @@ export default function SpaceCloudTab({
     }
     // Klartext-Pfad (nur Alt-Dateien — neue Uploads sind immer verschlüsselt, 418g).
     return new Blob([await raw.arrayBuffer()], { type: file.mime_type || 'application/octet-stream' });
-  }, [actorDeviceId, spaceId, signingKey]);
+  }, [spaceId, signingKey]);
 
   const handleDownload = useCallback(async (file: SpaceCloudFile) => {
     setBusy(`download-${file.id}`);

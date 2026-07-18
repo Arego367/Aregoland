@@ -150,17 +150,41 @@ expect('download-gate: kA (Ordner A) → gegen A, accept',
 expect('download-gate: unbekannter Schlüssel → unsupported',
   downloadGate('A', 's3', 'kX', 'see'), { reject: 'unsupported' });
 
-// Upload: Überschreib-Versuch — Kandidat-Schlüssel kB (Ordner B), behauptet A.
-function uploadGate(claimedFolder, candidates) {
+// Upload (856): das Mitglied gibt NUR den client-gemünzten Ziel-`storageKey` mit
+// (keine Kandidaten-Kette, keinen Provider mehr) — die Brücke gatet den behaupteten
+// Ordner UND ALLE ECHTEN Ordner, die den Key referenzieren. Provider-agnostisch,
+// über BEIDE Töpfe (file + fileVersion) und ALLE Treffer, nicht nur den ersten.
+// (Spiegel von resolveFoldersForStorageKeyAny + der Gate-Ordner-Logik im Modul.)
+const FILES = [
+  { id: 'fSpoof', folderId: 'A', storageKey: 'kB' }, // untergeschoben, steht VOR dem echten
+  { id: 'fA', folderId: 'A', storageKey: 'kA' },
+  { id: 'fB', folderId: 'B', storageKey: 'kB' },     // echte Datei in Ordner B
+];
+const VERSIONS = [
+  { fileId: 'fB', storageKey: 'kBv' },               // archivierte alte Version der B-Datei
+];
+function resolveFoldersForStorageKeyAny(key) {
+  const folders = new Set();
+  for (const r of FILES) if (r.storageKey === key) folders.add(r.folderId);
+  for (const v of VERSIONS) {
+    if (v.storageKey !== key) continue;
+    const parent = FILES.find((f) => f.id === v.fileId);
+    if (parent) folders.add(parent.folderId);
+  }
+  return [...folders];
+}
+function uploadGate(claimedFolder, storageKey) {
   const gateFolders = new Set([claimedFolder]);
-  for (const c of candidates) { const real = resolveFolderForStorageKey(c.provider, c.storage_key); if (real) gateFolders.add(real); }
+  for (const f of resolveFoldersForStorageKeyAny(storageKey)) gateFolders.add(f);
   for (const f of gateFolders) if (!allowed(f, 'upload')) return { reject: 'denied' };
   return { accept: true };
 }
 expect('upload-gate: neuer Schlüssel in A → accept',
-  uploadGate('A', [{ provider: 's3', storage_key: 'kNEU' }]), { accept: true });
-expect('upload-gate: Überschreiben von kB (Ordner B, kein Recht) → denied',
-  uploadGate('A', [{ provider: 's3', storage_key: 'kB' }]), { reject: 'denied' });
+  uploadGate('A', 'kNEU'), { accept: true });
+expect('upload-gate: Überschreiben von kB (echte Datei Ordner B) trotz untergeschobenem A-Record → denied (ALLE Treffer)',
+  uploadGate('A', 'kB'), { reject: 'denied' });
+expect('upload-gate: Überschreiben einer ALTEN Version (kBv → Elternordner B) → denied',
+  uploadGate('A', 'kBv'), { reject: 'denied' });
 
 // 4) base64-Roundtrip (Spiegel encodeBase64/decodeBase64) ─────────────────────
 function encodeBase64(bytes) {

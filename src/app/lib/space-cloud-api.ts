@@ -39,18 +39,15 @@ import { evaluateRoomCloudAccess, RoomCloudAccessDeniedError } from '@/app/lib/s
 // 524ca: Mitglied→Brücke-Relay — ein normales Mitglied (kein Geheimnis) schiebt
 // seine Bytes P2P über eine online Brücke zum externen Speicher, statt über den
 // Server-Proxy. NoBridgeOnline = keine Brücke erreichbar (bis A6b Server-Fallback).
-import { relayUploadViaBridge, NoBridgeOnlineError } from '@/app/lib/space-cloud-relay';
+import { relayUploadViaBridge } from '@/app/lib/space-cloud-relay';
 import { getUploadRateLimitBytesPerSec, getDownloadRateLimitBytesPerSec } from '@/app/lib/cloud-api';
 import {
-  TAURI_BRIDGE_URL_PREFIX,
   isTauri,
   parseBridgeUrl,
-  readBlob as tauriReadBlob,
   writeBlob as tauriWriteBlob,
 } from '@/app/lib/tauri-bridge';
 import {
   DesktopOfflineError,
-  downloadViaDesktopBridge,
   uploadViaDesktopBridge,
   type CrossDeviceBridgeContext,
 } from '@/app/lib/desktop-cross-device';
@@ -530,28 +527,28 @@ export async function getSpaceUploadUrl(
   spaceId: string,
   folderId: string,
 ): Promise<SpaceUploadUrlResponse> {
-  // 524ck A6b-pre: auf einer Brücke den Upload client-seitig seeden (kein Server).
-  // file_id/storage_key/Kette aus den lokalen Geheimnis-Slots; der Direkt-Transfer
-  // (uploadBlobToSpaceChain mit directCtx) überträgt Gerät→Speicher. Ein Mitglied
-  // (kein Geheimnis) bekommt `null` → Server-Weg bzw. Relay über die Brücke (bis A6b).
+  void signingKey;
+  void actor;
+  // Auf einer BRÜCKE den Upload client-seitig seeden (kein Server): file_id/
+  // storage_key/Kette aus den lokalen Geheimnis-Slots; der Direkt-Transfer
+  // (uploadBlobToSpaceChain mit directCtx) überträgt Gerät→Speicher.
   const seeded = seedSpaceFolderUploadLocally(spaceId, folderId);
   if (seeded) return seeded;
-  const timestamp = Date.now();
-  const canonical = `space-cloud-file-upload-url|${spaceId}|${folderId}|${actor}|${timestamp}`;
-  const signature = await signData(signingKey, canonical);
-  const res = await fetch(`${BASE}/space-cloud-file/upload-url`, {
-    method: 'POST',
-    headers: { ...JSON_HEADERS, 'x-aregoland-id': actor },
-    body: JSON.stringify({
-      space_id: spaceId,
-      folder_id: folderId,
-      requested_by: actor,
-      mime_type: 'application/octet-stream',
-      signature, timestamp,
-    }),
-  });
-  const data = await jsonOrThrow(res, 'getSpaceUploadUrl') as SpaceUploadUrlResponse;
-  return data;
+  // 856: MITGLIED (kein Geheimnis) — die geheimnis-freien IDs lokal minten
+  // (file_id/storage_key nach Server-Muster). KEINE Kandidaten-Kette: die kennt
+  // das Mitglied nicht; die ONLINE Brücke löst sie beim Relay selbst auf
+  // (uploadBlobToSpaceChain → relayUploadViaBridge, „Seeding läuft auf der
+  // Brücke"). KEIN Server-Aufruf: POST /space-cloud-file/upload-url ist mit A6b
+  // entfernt — ohne erreichbare Brücke gibt es die ehrliche NoBridgeOnline-Meldung.
+  const fileId = mintLocalSpaceFileId();
+  const storageKey = spaceCloudStorageKey(spaceId, fileId);
+  return {
+    file_id: fileId,
+    storage_key: storageKey,
+    storage_provider: '',
+    upload_url: '',
+    candidates: [{ position: 0, provider: '', storage_key: storageKey, upload_url: '' }],
+  };
 }
 
 export async function commitSpaceFile(
@@ -1052,39 +1049,27 @@ export async function uploadBlobToSpaceChain(
   directCtx?: { spaceId: string; folderId: string; requesterDeviceId?: string },
 ): Promise<{ provider: string; storage_key: string }> {
   if (!candidates.length) throw new Error('space upload chain leer');
-  // 524ca: Mitglied-Pfad. Ist dieses Gerät KEINE Brücke (kein Geheimnis für
-  // irgendeinen Kandidaten), aber ein Haus-Ordner-Kontext liegt vor, dann die
-  // Bytes über eine ONLINE Brücke relayen (Mitglied↔Brücke↔Speicher) statt über
-  // den Server-Byte-Proxy. Die Brücke prüft dort das Raum-Recht des Mitglieds.
-  // - denied  → hart werfen (kein Server-Fallback, der das Gate umginge).
-  // - keine Brücke online / Relay-Fehler → bis A6b graceful auf den heutigen
-  //   Server-/Bridge-Weg unten (CEO-Hartgrenze 524ah: Byte-Pfad bricht nicht).
+  // 524ca/856: Mitglied-Pfad. Ist dieses Gerät KEINE Brücke (kein Geheimnis für
+  // irgendeinen Kandidaten), aber ein Haus-Ordner-Kontext liegt vor, dann die Bytes
+  // über eine ONLINE Brücke relayen (Mitglied↔Brücke↔Speicher). Das Mitglied gibt
+  // nur den client-gemünzten Ziel-`storage_key` mit; die Brücke löst die Provider-
+  // Kette des Ordners SELBST auf. Fehler propagieren als EHRLICHE Meldung — den
+  // Server-Byte-Proxy gibt es seit A6b nicht mehr (kein stiller Fallback ins Leere):
+  //   - denied         → RoomCloudAccessDeniedError (Rechte-Gate greift hart).
+  //   - keine Brücke    → NoBridgeOnlineError (UI: spaceCloud.noBridgeOnline).
   if (directCtx) {
     const amBridge = candidates.some(
       (c) => buildSpaceDirectAdapter(directCtx.spaceId, directCtx.folderId, c.position, c.provider) != null,
     );
-    // Nur relayen, wenn ein Kandidat überhaupt direkt-fähig ist (S3/WebDAV-nativ/
-    // Google). Für aregoland-desktop/onedrive bringt das Relay nichts → direkt den
-    // bestehenden Server-/Bridge-Weg nehmen (kein 8-s-Angebots-Timeout).
-    const anyDirectCapable = candidates.some((c) => isDirectTransferSupported(c.provider));
-    if (!amBridge && anyDirectCapable) {
-      try {
-        return await relayUploadViaBridge({
-          spaceId: directCtx.spaceId,
-          folderId: directCtx.folderId,
-          candidates,
-          blob,
-          contentType,
-        });
-      } catch (err) {
-        if (err instanceof RoomCloudAccessDeniedError) throw err;
-        if (err instanceof NoBridgeOnlineError) {
-          console.warn('[SpaceCloud-524ca] keine Brücke online — Server-Fallback (bis A6b)');
-        } else {
-          console.warn('[SpaceCloud-524ca] Relay fehlgeschlagen, Server-Fallback:', err);
-        }
-        // Fall-through auf die Kandidaten-Schleife (Server-/Bridge-Proxy).
-      }
+    if (!amBridge) {
+      const storageKey = candidates.find((c) => c.storage_key)?.storage_key ?? '';
+      return await relayUploadViaBridge({
+        spaceId: directCtx.spaceId,
+        folderId: directCtx.folderId,
+        storageKey,
+        blob,
+        contentType,
+      });
     }
   }
   let lastErr: unknown = null;
@@ -1183,36 +1168,12 @@ export async function uploadBlobToSpaceChain(
 }
 
 /**
- * 1227a/1227c: Roundtrip-Helfer für Haus-Wolke-Downloads. Erkennt
- * `tauri-bridge:<key>`-Marker und liest entweder lokal (Tauri-Webview)
- * oder über das Cross-Device-Relay (Browser mit `crossDevice`-Kontext).
- */
-export async function fetchSpaceCloudBlob(
-  url: string,
-  mimeType: string,
-  bridgeOptions?: { desktopBridgeToken?: string; crossDevice?: CrossDeviceBridgeContext },
-): Promise<Blob> {
-  if (url.startsWith(TAURI_BRIDGE_URL_PREFIX)) {
-    if (isTauri()) {
-      const key = url.slice(TAURI_BRIDGE_URL_PREFIX.length);
-      return await tauriReadBlob(key, mimeType);
-    }
-    if (bridgeOptions?.desktopBridgeToken && bridgeOptions.crossDevice) {
-      return await downloadViaDesktopBridge(bridgeOptions.desktopBridgeToken, mimeType, bridgeOptions.crossDevice);
-    }
-    throw new Error('cloud.desktopRequiresTauri');
-  }
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`download_get_${res.status}`);
-  return await res.blob();
-}
-
-/**
  * 524bv: Direkt-Download Brücke←Speicher (kein Server-Byte-Proxy), wenn dieses
  * Gerät eine Brücke ist (Geheimnis lokal) und der Anbieter direkt-fähig ist.
- * Liefert den verschlüsselten Blob oder `null` — dann nimmt der Aufrufer den
- * Server-Weg (getSpaceDownloadDescriptor + fetchSpaceCloudBlob). Spiegel von
- * `cloud-api.ts.fetchFolderBlobDirect`.
+ * Liefert den verschlüsselten Blob oder `null` — dann nimmt der Aufrufer das
+ * Mitglied→Brücke-Relay (`relayDownloadViaBridge`); ohne erreichbare Brücke die
+ * ehrliche NoBridgeOnline-Meldung (856: der Server-Download-Weg ist mit A6b weg).
+ * Spiegel von `cloud-api.ts.fetchFolderBlobDirect`.
  */
 export async function fetchSpaceCloudBlobDirect(
   spaceId: string,
@@ -1241,36 +1202,15 @@ export async function fetchSpaceCloudBlobDirect(
     copy.set(bytes);
     return new Blob([copy.buffer as ArrayBuffer], { type: mimeType });
   } catch (err) {
-    console.warn(`[SpaceCloud-524bv] Direkt-Download ${provider} fehlgeschlagen, Server-Fallback:`, err);
+    console.warn(`[SpaceCloud-524bv] Direkt-Download ${provider} fehlgeschlagen, Relay-Fallback:`, err);
     return null;
   }
 }
 
-export interface SpaceDownloadDescriptor {
-  url: string;
-  /** 1227c: Bridge-Token bei `tauri-bridge:`-Downloads aus einer Haus-Wolke. */
-  desktopBridgeToken?: string;
-}
-
-export async function getSpaceDownloadDescriptor(
-  signingKey: SigningKey, actor: string, spaceId: string, fileId: string,
-): Promise<SpaceDownloadDescriptor> {
-  const timestamp = Date.now();
-  const canonical = `space-cloud-file-download-url|${spaceId}|${fileId}|${actor}|${timestamp}`;
-  const params = await signedGetParams(signingKey, canonical, {
-    space_id: spaceId, file_id: fileId, timestamp: String(timestamp),
-  });
-  const res = await fetch(`${BASE}/space-cloud-file/download-url?${params.toString()}`, {
-    headers: { 'x-aregoland-id': actor },
-  });
-  const data = await jsonOrThrow(res, 'getSpaceDownloadUrl') as { download_url: string; desktop_bridge_token?: string };
-  return { url: data.download_url, desktopBridgeToken: data.desktop_bridge_token };
-}
-
-export async function getSpaceDownloadUrl(signingKey: SigningKey, actor: string, spaceId: string, fileId: string): Promise<string> {
-  const descr = await getSpaceDownloadDescriptor(signingKey, actor, spaceId, fileId);
-  return descr.url;
-}
+// 856: Der Server-Download-Weg (`SpaceDownloadDescriptor`/`getSpaceDownloadDescriptor`/
+// `getSpaceDownloadUrl` → GET /space-cloud-file/download-url) ist ersatzlos entfernt —
+// der Endpoint fiel mit A6b. Download läuft direkt (Brücke) bzw. über das Mitglied→
+// Brücke-Relay (`relayDownloadViaBridge`); ohne Brücke die ehrliche NoBridgeOnline-Meldung.
 
 export async function deleteSpaceFile(
   signingKey: SigningKey,
@@ -1480,28 +1420,28 @@ export async function getSpaceFileVersionUploadUrl(
   fileId: string,
   mimeType: string,
 ): Promise<SpaceVersionUploadUrlResponse> {
-  // 524ck A6b-pre: direkt-seedbare Datei → version_id + Versions-storage_key lokal
-  // minten (kein Server-Aufruf), nur auf einer Brücke. Sonst Server-Weg (onedrive
-  // bzw. Mitglied bis A6b).
+  void signingKey;
+  void actor;
+  void mimeType;
+  // Direkt-seedbare Datei → version_id + Versions-storage_key lokal minten (kein
+  // Server-Aufruf), nur auf einer Brücke.
   const seeded = seedSpaceFileVersionUploadLocally(spaceId, fileId);
   if (seeded) return seeded;
-  const timestamp = Date.now();
-  const canonical = `space-cloud-file-version-upload-url|${spaceId}|${fileId}|${actor}|${timestamp}`;
-  const signature = await signData(signingKey, canonical);
-  const res = await fetch(
-    `${BASE}/space-cloud-file/${encodeURIComponent(fileId)}/versions/upload-url`,
-    {
-      method: 'POST',
-      headers: { ...JSON_HEADERS, 'x-aregoland-id': actor },
-      body: JSON.stringify({
-        space_id: spaceId,
-        requested_by: actor,
-        mime_type: mimeType,
-        signature, timestamp,
-      }),
-    },
-  );
-  return await jsonOrThrow(res, 'getSpaceFileVersionUploadUrl') as SpaceVersionUploadUrlResponse;
+  // 856: MITGLIED (kein Geheimnis) — version_id + Versions-storage_key lokal minten
+  // (geheimnis-frei). KEINE Kandidaten-Kette: die ONLINE Brücke löst sie beim Relay
+  // auf. KEIN Server (POST /space-cloud-file/:id/versions/upload-url ist mit A6b
+  // entfernt) — ohne erreichbare Brücke gibt es die ehrliche NoBridgeOnline-Meldung.
+  const versionId = mintLocalSpaceVersionId();
+  const storageKey = spaceCloudVersionStorageKey(spaceId, fileId, versionId);
+  return {
+    space_id: spaceId,
+    file_id: fileId,
+    version_id: versionId,
+    storage_key: storageKey,
+    storage_provider: '',
+    upload_url: '',
+    candidates: [{ position: 0, provider: '', storage_key: storageKey, upload_url: '' }],
+  };
 }
 
 export async function commitSpaceFileVersion(
