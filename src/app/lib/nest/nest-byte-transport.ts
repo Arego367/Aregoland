@@ -44,6 +44,9 @@ import {
   areaForMime, type NestArea, type NestPlacementMap,
 } from "@/app/lib/nest/nest-types";
 import { routingPlan } from "@/app/lib/nest/nest-distribution";
+// 851 Stufe 2 — Spiegelbild behalten statt löschen (not-this), 0.16 + 10.14.
+import { makePreview, shouldMakePreview } from "@/app/lib/media-preview";
+import { putNestPreview, dropNestPreview } from "@/app/lib/nest/nest-preview-store";
 import { getNestPlacements, getNestKnownDeviceIds } from "@/app/lib/nest/nest-placement-sync";
 import {
   putNestByteObject, getNestByteObject, hasNestByteObject, deleteNestByteObject,
@@ -291,6 +294,17 @@ class NestByteTransport {
     let droppedLocal = false;
     if (plan.drop) {
       if (confirmedHolders > 0) {
+        // 851 Stufe 2: statt ganz zu löschen ein Spiegelbild behalten — ein Halter
+        // hat den Volloriginal bestätigt (nie das einzige Exemplar weg), „Original
+        // laden" holt es über den Rückholweg (restoreObject) zurück.
+        if (shouldMakePreview(input.mime, input.bytes.length)) {
+          try {
+            const preview = await makePreview(new Blob([new Uint8Array(input.bytes)], { type: input.mime }), input.mime);
+            if (preview) await putNestPreview(hash, preview);
+          } catch {
+            /* Spiegelbild ist best effort */
+          }
+        }
         await deleteNestByteObject(hash);
         droppedLocal = true;
       } else {
@@ -732,6 +746,8 @@ class NestByteTransport {
         bytes,
         storedAt: new Date().toISOString(),
       });
+      // 851 Stufe 2: Volloriginal ist wieder lokal → das Spiegelbild ist redundant.
+      try { await dropNestPreview(meta.hash); } catch { /* egal */ }
       return true;
     } catch {
       return false; // z.B. IndexedDB-Quota

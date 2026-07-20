@@ -41,6 +41,7 @@ import {
 } from "@/app/lib/nest/nest-placement-sync";
 import { placementFor, holderDeviceIds } from "@/app/lib/nest/nest-distribution";
 import { getNestByteTransport, type NestDeviceEndpoint, type NestSettings, type NestRemoteObject } from "@/app/lib/nest/nest-byte-transport";
+import { getNestPreview } from "@/app/lib/nest/nest-preview-store";
 import type { NestPlacementMap } from "@/app/lib/nest/nest-types";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile, { type SectionTileTone } from "../SectionTile";
@@ -485,6 +486,9 @@ function NestRetrievalCard({ t, isOpen, onToggle }: { t: TFn; isOpen: boolean; o
   const [busyHash, setBusyHash] = useState<string | null>(null);
   const [doneHashes, setDoneHashes] = useState<Set<string>>(() => new Set());
   const [failedHash, setFailedHash] = useState<string | null>(null);
+  // 851 Stufe 2: lokale Spiegelbilder je Hash (falls dieses Gerät den Volloriginal
+  // weggeschoben, aber die Vorschau behalten hat).
+  const [previews, setPreviews] = useState<Record<string, string>>({});
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -493,6 +497,11 @@ function NestRetrievalCard({ t, isOpen, onToggle }: { t: TFn; isOpen: boolean; o
     try {
       const list = await transport.listNestObjects();
       setObjects(list);
+      const shownNow = list.slice(0, RETRIEVE_MAX_SHOWN);
+      const entries = await Promise.all(
+        shownNow.map(async (o) => [o.hash, await getNestPreview(o.hash).catch(() => null)] as const),
+      );
+      setPreviews(Object.fromEntries(entries.filter((e) => e[1])) as Record<string, string>);
     } catch {
       setError(true);
       setObjects([]);
@@ -516,6 +525,8 @@ function NestRetrievalCard({ t, isOpen, onToggle }: { t: TFn; isOpen: boolean; o
       if (ok) {
         setDoneHashes((prev) => new Set(prev).add(o.hash));
         setObjects((prev) => prev.map((x) => (x.hash === o.hash ? { ...x, local: true } : x)));
+        // Volloriginal wieder lokal → das Spiegelbild in der Zeile verschwindet.
+        setPreviews((prev) => { const next = { ...prev }; delete next[o.hash]; return next; });
       } else {
         setFailedHash(o.hash);
       }
@@ -580,7 +591,13 @@ function NestRetrievalCard({ t, isOpen, onToggle }: { t: TFn; isOpen: boolean; o
                 return (
                   <ActionRow
                     key={o.hash}
-                    icon={<AreaIcon size={16} aria-hidden="true" />}
+                    icon={
+                      previews[o.hash] ? (
+                        <img src={previews[o.hash]} alt="" className="w-9 h-9 rounded-full object-cover" />
+                      ) : (
+                        <AreaIcon size={16} aria-hidden="true" />
+                      )
+                    }
                     title={rowTitle(o)}
                     subtitle={`${t(AREA_META[o.area].nameKey)} · ${formatBytes(o.sizeBytes)}`}
                     actionLabel={
