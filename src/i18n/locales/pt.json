@@ -3614,7 +3614,9 @@
       "openImage": "Ver a imagem {{name}}",
       "openVideo": "Reproduzir o vídeo {{name}}",
       "previewAria": "Pré-visualização de {{name}}",
-      "loadingPreview": "A carregar a pré-visualização …"
+      "loadingPreview": "A carregar a pré-visualização …",
+      "loadOriginal": "Carregar original",
+      "loadOriginalAria": "Carregar o original de {{name}}"
     },
     "providers": {
       "title": "Gerir fornecedores",

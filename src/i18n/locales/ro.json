@@ -3614,7 +3614,9 @@
       "openImage": "Vezi imaginea {{name}}",
       "openVideo": "Redă videoclipul {{name}}",
       "previewAria": "Previzualizare pentru {{name}}",
-      "loadingPreview": "Se încarcă previzualizarea …"
+      "loadingPreview": "Se încarcă previzualizarea …",
+      "loadOriginal": "Încarcă originalul",
+      "loadOriginalAria": "Încarcă originalul lui {{name}}"
     },
     "providers": {
       "title": "Administrează furnizorii",
