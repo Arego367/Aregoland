@@ -30,6 +30,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FileText, Image as ImageIcon, Loader2, Play, Tag as TagIcon, X } from 'lucide-react';
 import { CenteredDialog, DialogTitle } from '@/app/components/ui/AppDialog';
+import MediaPreviewTile from '@/app/components/MediaPreviewTile';
 
 export interface GalleryFileItem {
   id: string;
@@ -48,6 +49,13 @@ export interface CloudFolderGalleryViewProps {
   mode: GalleryMode;
   /** Lädt den entschlüsselten Blob — Eltern verantwortet Cache, Krypto, Provider-Chain. */
   loadBlob: (item: GalleryFileItem) => Promise<Blob>;
+  /**
+   * 851 Stufe 2: Liefert das kleine Spiegelbild (DataURL) einer Datei ODER `null`
+   * (keins vorhanden). Ist es gesetzt und liefert eine Vorschau, zeigt die Kachel
+   * das Spiegelbild und lädt das Vollbild NICHT — erst „Original laden" (Antippen)
+   * holt es über `loadBlob`. Fehlt der Prop, lädt die Galerie wie bisher voll.
+   */
+  loadPreview?: (item: GalleryFileItem) => Promise<string | null>;
   /** Rechts-oben in jeder Tile — typisch das Mehr-Menü des Eltern-Screens. */
   renderTileMenu?: (item: GalleryFileItem) => React.ReactNode;
   /** Optional: vom Eltern bereitgestellte Aktion, ersetzt das interne Lightbox-Verhalten. */
@@ -149,18 +157,22 @@ class ConcurrencyGate {
 const decryptGate = new ConcurrencyGate(3);
 
 interface TileState {
+  /** Volloriginal (Object-URL), sobald geladen. */
   url: string | null;
+  /** Kleines Spiegelbild (DataURL), solange nur die Vorschau da ist. */
+  previewUrl: string | null;
   duration: number | null;
   loading: boolean;
   error: string | null;
 }
 
-const EMPTY_TILE: TileState = { url: null, duration: null, loading: false, error: null };
+const EMPTY_TILE: TileState = { url: null, previewUrl: null, duration: null, loading: false, error: null };
 
 export function CloudFolderGalleryView({
   files,
   mode,
   loadBlob,
+  loadPreview,
   renderTileMenu,
   onTileActivate,
 }: CloudFolderGalleryViewProps) {
@@ -195,9 +207,10 @@ export function CloudFolderGalleryView({
     });
   }, [files]);
 
-  const triggerLoad = useCallback(async (item: GalleryFileItem) => {
+  // Vollbild (Original) laden — für Lightbox und „Original laden".
+  const loadFull = useCallback(async (item: GalleryFileItem) => {
     if (urlsRef.current.has(item.id)) return;
-    setTileStates((prev) => ({ ...prev, [item.id]: { ...EMPTY_TILE, loading: true } }));
+    setTileStates((prev) => ({ ...prev, [item.id]: { ...(prev[item.id] ?? EMPTY_TILE), loading: true, error: null } }));
     try {
       const blob = await decryptGate.run(() => loadBlob(item));
       const url = URL.createObjectURL(blob);
@@ -206,12 +219,36 @@ export function CloudFolderGalleryView({
       if (item.mime.startsWith('video/')) {
         duration = await readVideoDuration(url).catch(() => null);
       }
-      setTileStates((prev) => ({ ...prev, [item.id]: { url, duration, loading: false, error: null } }));
+      setTileStates((prev) => ({ ...prev, [item.id]: { ...(prev[item.id] ?? EMPTY_TILE), url, duration, loading: false, error: null } }));
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'thumbnail_failed';
-      setTileStates((prev) => ({ ...prev, [item.id]: { url: null, duration: null, loading: false, error: msg } }));
+      setTileStates((prev) => ({ ...prev, [item.id]: { ...(prev[item.id] ?? EMPTY_TILE), loading: false, error: msg } }));
     }
   }, [loadBlob]);
+
+  // Beim Sichtbarwerden: erst das billige Spiegelbild (851 Stufe 2). Gibt es eins,
+  // bleibt das Vollbild ungeladen (nur Vorschau) — „Original laden" (Antippen) holt
+  // es dann über loadFull. Ohne Spiegelbild fällt die Kachel auf den Vollbild-Weg
+  // zurück (wie bisher; der Download erzeugt nebenbei ein Spiegelbild fürs nächste
+  // Mal, siehe CloudScreen loadFileBlob).
+  const triggerLoad = useCallback(async (item: GalleryFileItem) => {
+    if (urlsRef.current.has(item.id)) return;
+    if (loadPreview) {
+      try {
+        const preview = await loadPreview(item);
+        if (preview) {
+          setTileStates((prev) => {
+            if (prev[item.id]?.url) return prev; // Vollbild kam inzwischen
+            return { ...prev, [item.id]: { ...(prev[item.id] ?? EMPTY_TILE), previewUrl: preview, loading: false, error: null } };
+          });
+          return;
+        }
+      } catch {
+        /* Vorschau best effort → Vollbild-Fallback unten */
+      }
+    }
+    await loadFull(item);
+  }, [loadPreview, loadFull]);
 
   const handleTileActivate = useCallback((item: GalleryFileItem) => {
     if (onTileActivate) {
@@ -219,9 +256,9 @@ export function CloudFolderGalleryView({
       return;
     }
     setLightbox(item);
-    // Wenn die Tile noch keinen Blob hat: Modal-Aufruf erzwingt Laden.
-    if (!urlsRef.current.has(item.id)) void triggerLoad(item);
-  }, [onTileActivate, triggerLoad]);
+    // „Original laden": die Lightbox erzwingt das Vollbild (nicht nur die Vorschau).
+    if (!urlsRef.current.has(item.id)) void loadFull(item);
+  }, [onTileActivate, loadFull]);
 
   return (
     <div className="space-y-4">
@@ -277,7 +314,7 @@ function GalleryTile({ file, state, isVideoMode, onIntersect, onActivate, render
   // Lazy-Trigger: sobald die Tile in den Viewport rutscht, einmal laden.
   useEffect(() => {
     const el = tileRef.current;
-    if (!el || state.url || state.loading) return;
+    if (!el || state.url || state.previewUrl || state.loading) return;
     if (typeof IntersectionObserver === 'undefined') {
       onIntersect();
       return;
@@ -293,13 +330,16 @@ function GalleryTile({ file, state, isVideoMode, onIntersect, onActivate, render
     }, { rootMargin: '120px' });
     obs.observe(el);
     return () => obs.disconnect();
-  }, [onIntersect, state.url, state.loading]);
+  }, [onIntersect, state.url, state.previewUrl, state.loading]);
 
   const isImage = file.mime.startsWith('image/');
   const isVideo = file.mime.startsWith('video/');
-  const labelType = isVideo
-    ? t('cloud.gallery.openVideo', { name: file.name })
-    : t('cloud.gallery.openImage', { name: file.name });
+  const showsPreviewOnly = !state.url && !!state.previewUrl;
+  const labelType = showsPreviewOnly
+    ? t('cloud.gallery.loadOriginalAria', { name: file.name })
+    : isVideo
+      ? t('cloud.gallery.openVideo', { name: file.name })
+      : t('cloud.gallery.openImage', { name: file.name });
 
   return (
     <li ref={tileRef} className="relative group">
@@ -309,34 +349,25 @@ function GalleryTile({ file, state, isVideoMode, onIntersect, onActivate, render
         aria-label={labelType}
         className="w-full aspect-square bg-surface rounded-lg overflow-hidden flex items-center justify-center text-fg-muted hover:ring-2 hover:ring-icon-teal focus-visible:ring-2 focus-visible:ring-accent focus:outline-none transition-shadow"
       >
-        {state.url && isImage && (
-          <img
-            src={state.url}
+        {/* 851 Stufe 2: Spiegelbild bzw. Vollbild über den EINEN Baustein. */}
+        {state.url || state.previewUrl ? (
+          <MediaPreviewTile
+            previewUrl={state.previewUrl}
+            fullUrl={state.url}
+            loading={state.loading}
             alt={file.name}
-            loading="lazy"
-            className="w-full h-full object-cover"
+            isVideo={isVideo}
+            loadLabel={t('cloud.gallery.loadOriginal')}
+            className="w-full h-full"
           />
-        )}
-        {state.url && isVideo && (
-          <video
-            src={state.url}
-            preload="metadata"
-            muted
-            playsInline
-            className="w-full h-full object-cover pointer-events-none"
-          />
-        )}
-        {!state.url && state.loading && (
+        ) : state.loading ? (
           <Loader2 size={28} className="animate-spin text-fg-muted" aria-hidden="true" />
-        )}
-        {!state.url && !state.loading && (
-          isVideo ? (
-            <Play size={28} aria-hidden="true" />
-          ) : isImage ? (
-            <ImageIcon size={28} aria-hidden="true" />
-          ) : (
-            <FileText size={28} aria-hidden="true" />
-          )
+        ) : isVideo ? (
+          <Play size={28} aria-hidden="true" />
+        ) : isImage ? (
+          <ImageIcon size={28} aria-hidden="true" />
+        ) : (
+          <FileText size={28} aria-hidden="true" />
         )}
         {/* Video-Längen-Overlay (auch im Galerie-Modus, falls Video-Datei im
             Bilder-Ordner liegt). */}

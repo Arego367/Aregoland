@@ -3614,7 +3614,9 @@
       "openImage": "View image {{name}}",
       "openVideo": "Play video {{name}}",
       "previewAria": "Preview of {{name}}",
-      "loadingPreview": "Loading preview …"
+      "loadingPreview": "Loading preview …",
+      "loadOriginal": "Load original",
+      "loadOriginalAria": "Load original of {{name}}"
     },
     "providers": {
       "title": "Manage providers",

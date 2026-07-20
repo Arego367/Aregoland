@@ -1,5 +1,5 @@
 import { Loader2, Download, Play } from "lucide-react";
-import { MEDIA_SURFACE, MEDIA_SURFACE_HOVER } from "./MediaOverlay";
+import { MEDIA_SURFACE } from "./MediaOverlay";
 
 /**
  * MediaPreviewTile (0 App Modul.md 0.1.30) — der EINE Baustein für den
@@ -9,27 +9,28 @@ import { MEDIA_SURFACE, MEDIA_SURFACE_HOVER } from "./MediaOverlay";
  * das Volloriginal geladen, zeigt die Kachel es klar und ohne Aufschrift.
  *
  * Bewusst KEIN leerer Platzhalter mit Symbol (Aras): die Vorschau ist das Bild
- * selbst, nur klein. Aufschrift liegt auf `MEDIA_SURFACE` (0.1.27) — trägt über
- * jedem Bildinhalt, theme-unabhängig, weiß.
+ * selbst, nur klein. Die Aufschrift liegt auf `MEDIA_SURFACE` (0.1.27) — trägt
+ * über jedem Bildinhalt, theme-unabhängig, weiß.
  *
- * Reiner Anzeige-Baustein: Vorschau/Original bekommt er als URLs herein, das
- * Laden (Rückholweg) macht der Aufrufer über `onLoadOriginal`. So passt er auf
- * Wolke, Nest, Chat und Tagebuch gleich.
+ * REIN darstellend (kein eigener Knopf): der Aufrufer umschließt die Kachel mit
+ * seinem eigenen anklickbaren Element (Galerie-Tile, Chat-Blase) und löst dort
+ * „Original laden" aus — so gibt es keine verschachtelten Knöpfe (EAA). Die
+ * „Original laden"-Aufschrift ist ein sichtbarer Hinweis (`aria-hidden`); die
+ * Aktion trägt das umschließende Element im `aria-label`. Passt so auf Wolke,
+ * Nest, Chat und Tagebuch gleich.
  */
 interface MediaPreviewTileProps {
   /** Kleines Spiegelbild (DataURL/Object-URL); gedimmt, solange das Original fehlt. */
   previewUrl: string | null;
   /** Volloriginal (Object-URL), falls es vorliegt — hat Vorrang vor der Vorschau. */
   fullUrl?: string | null;
-  /** Das Original wird gerade von einem Behalten-Gerät geholt. */
+  /** Das Original wird gerade geladen. */
   loading?: boolean;
-  /** „Original laden" wurde angetippt. Fehlt der Handler, wird kein Knopf gezeigt. */
-  onLoadOriginal?: () => void;
   /** Screenreader-Name des Bildes (Pflicht, EAA). */
   alt: string;
   /** Video statt Bild → Play-Abzeichen auf der Vorschau. */
   isVideo?: boolean;
-  /** Sichtbarer + Screenreader-Text des Lade-Knopfs, z.B. „Original laden". */
+  /** Sichtbarer Hinweis-Text im Vorschau-Zustand, z.B. „Original laden". */
   loadLabel: string;
   /** Container-Overrides (z.B. `aspect-square`, Rundung). */
   className?: string;
@@ -39,7 +40,6 @@ export default function MediaPreviewTile({
   previewUrl,
   fullUrl,
   loading = false,
-  onLoadOriginal,
   alt,
   isVideo = false,
   loadLabel,
@@ -52,52 +52,43 @@ export default function MediaPreviewTile({
     <div className={`relative overflow-hidden bg-surface-2 ${className ?? ""}`}>
       {hasFull ? (
         isVideo ? (
-          <video src={fullUrl!} className="w-full h-full object-cover" controls playsInline />
+          // Stummes, nicht-interaktives Standbild — die Wiedergabe macht der
+          // Aufrufer in seinem Betrachter (Lightbox), nie ein Knopf-in-Knopf.
+          <video
+            src={fullUrl!}
+            muted
+            playsInline
+            preload="metadata"
+            className="w-full h-full object-cover pointer-events-none"
+          />
         ) : (
           <img src={fullUrl!} alt={alt} className="w-full h-full object-cover" />
         )
       ) : previewUrl ? (
         // Echtes Spiegelbild, leicht gedimmt — signalisiert „nur Vorschau".
-        <img
-          src={previewUrl}
-          alt={alt}
-          className="w-full h-full object-cover brightness-90"
-        />
+        <img src={previewUrl} alt={alt} className="w-full h-full object-cover brightness-90" />
       ) : (
         // Selten: weder Vorschau noch Original da → ruhiges Skelett (kein Symbol).
         <div className="w-full h-full motion-safe:animate-pulse" aria-hidden="true" />
       )}
 
-      {/* Dimm-Schleier + „Original laden" nur im Vorschau-Zustand. */}
+      {/* „Original laden"-Aufschrift nur im Vorschau-Zustand (sichtbarer Hinweis). */}
       {showsPreviewOnly && (
-        <div className="absolute inset-0 flex items-center justify-center bg-black/20">
+        <span
+          className={`absolute bottom-2 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 backdrop-blur-sm ${MEDIA_SURFACE}`}
+          aria-hidden="true"
+        >
           {loading ? (
-            <span
-              className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 backdrop-blur-sm ${MEDIA_SURFACE}`}
-              role="status"
-            >
-              <Loader2 size={16} className="motion-safe:animate-spin" aria-hidden="true" />
-              <span className="text-xs font-medium">{loadLabel}</span>
-            </span>
-          ) : onLoadOriginal ? (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onLoadOriginal();
-              }}
-              aria-label={loadLabel}
-              className={`inline-flex items-center gap-2 rounded-lg px-3 min-h-[44px] backdrop-blur-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${MEDIA_SURFACE} ${MEDIA_SURFACE_HOVER}`}
-            >
-              <Download size={16} aria-hidden="true" />
-              <span className="text-xs font-medium">{loadLabel}</span>
-            </button>
-          ) : null}
-        </div>
+            <Loader2 size={14} className="motion-safe:animate-spin" />
+          ) : (
+            <Download size={14} />
+          )}
+          <span className="text-[11px] font-medium">{loadLabel}</span>
+        </span>
       )}
 
-      {/* Video-Abzeichen (nur wenn noch nicht das volle Video läuft). */}
-      {isVideo && !hasFull && (
+      {/* Video-Abzeichen — auf Vorschau und Standbild, macht „Video" sichtbar. */}
+      {isVideo && (
         <span
           className={`absolute top-2 start-2 inline-flex items-center justify-center w-8 h-8 rounded-full backdrop-blur-sm ${MEDIA_SURFACE}`}
           aria-hidden="true"

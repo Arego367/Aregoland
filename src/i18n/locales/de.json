@@ -3614,7 +3614,9 @@
       "openImage": "Bild {{name}} ansehen",
       "openVideo": "Video {{name}} abspielen",
       "previewAria": "Vorschau von {{name}}",
-      "loadingPreview": "Lade Vorschau …"
+      "loadingPreview": "Lade Vorschau …",
+      "loadOriginal": "Original laden",
+      "loadOriginalAria": "Original von {{name}} laden"
     },
     "providers": {
       "title": "Anbieter verwalten",

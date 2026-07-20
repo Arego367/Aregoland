@@ -63,6 +63,9 @@ import { decryptFromSender, plaintextSizeFromPwcv1 } from '@/app/lib/cross-owner
 import {
   getCachedFile, putCachedFile, dropCachedFile,
 } from '@/app/lib/cloud-file-cache';
+// 851 Stufe 2 — Spiegelbild-Vorschau (Cards 0.16 + 0.1.30 + 10.20).
+import { makePreview, shouldMakePreview } from '@/app/lib/media-preview';
+import { getPreview, hasPreview, putPreview, dropPreview } from '@/app/lib/cloud-preview-store';
 import {
   broadcastCloudFileAdded, broadcastCloudFileRemoved,
   CLOUD_FILE_ADDED_EVENT, CLOUD_FILE_REMOVED_EVENT,
@@ -312,6 +315,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     try {
       await purgeFile(signingKey, owner, file.id);
       try { await dropCachedFile(file.id); } catch {}
+      try { await dropPreview(file.id); } catch {}
       broadcastCloudFileRemoved(file.id);
       await reloadTrash();
     } catch (err) {
@@ -332,6 +336,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       // Lokale Caches für alle gerade gepurgten Dateien räumen.
       for (const file of trashFiles) {
         try { await dropCachedFile(file.id); } catch {}
+        try { await dropPreview(file.id); } catch {}
         broadcastCloudFileRemoved(file.id);
       }
       await reloadTrash();
@@ -714,7 +719,21 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         }
       } catch {}
     }
-    return new Blob([plaintext], { type: file.mime_type || 'application/octet-stream' });
+    const blob = new Blob([plaintext], { type: file.mime_type || 'application/octet-stream' });
+    // 851 Stufe 2: aus dem geladenen Vollbild EINMALIG ein Spiegelbild ziehen und
+    // behalten — so hält auch ein „nur Vorschau"-Gerät die kleine Vorschau, und der
+    // Speicher-Limit-Schritt kann später darauf zurückgreifen. Fire-and-forget,
+    // blockiert die Anzeige nie; nur wenn noch keins da ist und es sich lohnt.
+    if (shouldMakePreview(file.mime_type || '', file.size_bytes ?? blob.size)) {
+      void hasPreview(file.id)
+        .then(async (exists) => {
+          if (exists) return;
+          const preview = await makePreview(blob, file.mime_type || '');
+          if (preview) await putPreview(file.id, preview);
+        })
+        .catch(() => { /* Spiegelbild ist best effort */ });
+    }
+    return blob;
   }, [owner, identity, signingKey, t]);
 
   const handleDownload = useCallback(async (file: CloudFile) => {
@@ -885,8 +904,9 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     setVersionsError(null);
     try {
       const updated = await restoreFileVersion(signingKey, owner, versionsTarget.id, versionId);
-      // Cache der File-ID wegwerfen — die Bytes haben sich geändert.
+      // Cache + Spiegelbild der File-ID wegwerfen — die Bytes haben sich geändert.
       try { await dropCachedFile(versionsTarget.id); } catch {}
+      try { await dropPreview(versionsTarget.id); } catch {}
       setVersionsTarget(updated);
       await refreshVersions();
       await reload();
@@ -1575,6 +1595,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 if (!file) return Promise.reject(new Error('file_missing'));
                 return loadFileBlob(file);
               }}
+              loadPreview={(item) => getPreview(item.id)}
               renderTileMenu={(item) => {
                 const file = files.find((f) => f.id === item.id);
                 return file ? renderFileMenu(file) : null;
