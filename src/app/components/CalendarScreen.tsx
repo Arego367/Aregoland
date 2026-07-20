@@ -1877,21 +1877,27 @@ export default function CalendarScreen({
       .map((m) => m.deviceId) ?? [];
     const allMemberIds = Array.from(new Set([...memberIds, ...inheritedIds]));
     const stamp = new Date().toISOString();
+    // Selbst-Teilnahme (5.65): Default an; `includeSelf === false` → der Ersteller
+    // stellt die Aufgabe nur (bleibt Urheber `invitedBy`), ist aber kein Erlediger.
+    const includeSelf = patch.includeSelf !== false;
+    const otherMembers = allMemberIds
+      .filter((id) => id !== myDeviceId)
+      .map((id) => {
+        const c = contacts.find((ct) => ct.deviceId === id);
+        return {
+          deviceId: id,
+          name: pickerName(id, c?.displayName),
+          status: "open" as TaskStatus,
+          updatedAt: stamp,
+        };
+      });
     const invitedMembers: TaskInvitedMember[] | undefined =
       allMemberIds.length > 0
         ? [
-            { deviceId: myDeviceId, name: myName, status: "open" as TaskStatus, updatedAt: stamp },
-            ...allMemberIds
-              .filter((id) => id !== myDeviceId)
-              .map((id) => {
-                const c = contacts.find((ct) => ct.deviceId === id);
-                return {
-                  deviceId: id,
-                  name: pickerName(id, c?.displayName),
-                  status: "open" as TaskStatus,
-                  updatedAt: stamp,
-                };
-              }),
+            ...(includeSelf
+              ? [{ deviceId: myDeviceId, name: myName, status: "open" as TaskStatus, updatedAt: stamp }]
+              : []),
+            ...otherMembers,
           ]
         : undefined;
     const created = addTask({

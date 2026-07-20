@@ -475,19 +475,22 @@ export default function DayView({
 
   /** Hilfs-Helfer: Mitglieder-Liste aus IDs + eigenem Eintrag bauen (1108d). */
   const buildInvitedMembers = useCallback(
-    (memberIds: string[], existing?: TaskInvitedMember[]): TaskInvitedMember[] => {
+    (memberIds: string[], existing?: TaskInvitedMember[], includeSelf: boolean = true): TaskInvitedMember[] => {
       const stamp = new Date().toISOString();
       const existingMap = new Map<string, TaskInvitedMember>();
       for (const m of existing ?? []) existingMap.set(m.deviceId, m);
       const out: TaskInvitedMember[] = [];
-      // Sender immer mit aufnehmen — er soll seinen eigenen Stand pflegen.
-      const me = existingMap.get(myDeviceId) ?? {
-        deviceId: myDeviceId,
-        name: myName,
-        status: 'open' as TaskStatus,
-        updatedAt: stamp,
-      };
-      out.push(me);
+      // Sender nur aufnehmen, wenn er selbst mitmacht (5.65). Aus = er stellt die
+      // Aufgabe nur (bleibt Urheber), ist aber kein Erlediger.
+      if (includeSelf) {
+        const me = existingMap.get(myDeviceId) ?? {
+          deviceId: myDeviceId,
+          name: myName,
+          status: 'open' as TaskStatus,
+          updatedAt: stamp,
+        };
+        out.push(me);
+      }
       for (const id of memberIds) {
         if (id === myDeviceId) continue;
         const prev = existingMap.get(id);
@@ -812,7 +815,7 @@ export default function DayView({
       .map((m) => m.deviceId) ?? [];
     const allMemberIds = Array.from(new Set([...memberIds, ...inheritedIds]));
     const invitedMembers = allMemberIds.length > 0
-      ? buildInvitedMembers(allMemberIds, existing?.invitedMembers)
+      ? buildInvitedMembers(allMemberIds, existing?.invitedMembers, patch.includeSelf !== false)
       : undefined;
 
     const updated = updateTask(targetId, {
@@ -988,6 +991,10 @@ export default function DayView({
     const masterId = occ ? occ.masterId : taskId;
     const master = tasks.find((t) => t.id === masterId);
     if (!master) return;
+    // Selbst-Deselektion (5.65): der Urheber, der NICHT mitmacht, hat keinen
+    // eigenen Erledigungs-Status — ein Tap darf ihn nicht als Mitglied wieder
+    // einfügen (setLocalMemberStatus legt sonst eine Zeile an). Nichts tun.
+    if (ownerNotParticipating(master, myDeviceId)) return;
     const ownMember = master.invitedMembers?.find((m) => m.deviceId === myDeviceId);
     const currentStatus: TaskStatus =
       isInvitedTask(master) ? (ownMember?.status ?? 'open') : (master.status ?? 'open');
@@ -2851,9 +2858,23 @@ function ContainerBubble({
 }
 
 function effectiveStatus(item: Task, myDeviceId: string): TaskStatus {
-  const ownMember = item.invitedMembers?.find((m) => m.deviceId === myDeviceId);
-  const invited = (item.invitedMembers?.length ?? 0) > 0;
-  return (invited ? (ownMember?.status ?? 'open') : item.status) as TaskStatus;
+  const members = item.invitedMembers ?? [];
+  const invited = members.length > 0;
+  if (!invited) return item.status;
+  const ownMember = members.find((m) => m.deviceId === myDeviceId);
+  if (ownMember) return ownMember.status;
+  // Urheber ohne eigene Teilnahme (5.65): kein eigener Status → aus den
+  // Teilnehmern ableiten (erledigt, sobald ALLE Teilnehmer erledigt sind).
+  return members.every((m) => m.status === 'done') ? 'done' : 'open';
+}
+
+/** Urheber (`invitedBy`) einer geteilten Aufgabe, der selbst KEIN Teilnehmer ist
+ *  (5.65) — er stellt die Aufgabe nur, hat keinen eigenen Erledigungs-Status. */
+function ownerNotParticipating(item: Task, myDeviceId: string): boolean {
+  const members = item.invitedMembers ?? [];
+  return members.length > 0
+    && item.invitedBy === myDeviceId
+    && !members.some((m) => m.deviceId === myDeviceId);
 }
 
 /**
@@ -2926,7 +2947,13 @@ function ItemRow({
 
   const ownMember = master.invitedMembers?.find((m) => m.deviceId === myDeviceId);
   const isInvited = (master.invitedMembers?.length ?? 0) > 0;
-  const ownStatus = ownMember?.status ?? master.status;
+  // Urheber, der selbst nicht mitmacht (5.65): kein eigener Erledigungs-Status —
+  // statt einer Checkbox nur eine „zugewiesen"-Markierung; das Prüfen läuft über
+  // den Freigabe-Knopf (5.60). „Erledigt", wenn ALLE Teilnehmer erledigt sind.
+  const ownerAssignedOnly = ownerNotParticipating(master, myDeviceId);
+  const ownStatus = ownerAssignedOnly
+    ? ((master.invitedMembers ?? []).every((m) => m.status === "done") ? "done" : "open")
+    : (ownMember?.status ?? master.status);
   const isDone = (isInvited ? ownStatus : item.status) === "done";
   const isSnoozed = (isInvited ? ownStatus : item.status) === "snoozed";
   const isRecurrenceInstance = !!occ;
@@ -2979,25 +3006,37 @@ function ItemRow({
             aria-hidden="true"
           />
         )}
-        <button
-          type="button"
-          onClick={(e) => { e.stopPropagation(); onToggle(item.id); }}
-          className={`mt-0.5 w-4 h-4 rounded border-2 shrink-0 flex items-center justify-center transition-colors ${
-            isDone
-              ? "bg-accent border-accent text-accent-fg"
-              : ownPendingApproval
-                ? "border-warning text-warning"
-                : "border-line hover:border-accent"
-          }`}
-          aria-label={
-            ownPendingApproval
-              ? t("day.approvalWithdraw")
-              : isDone ? t("day.taskUncheck") : t("day.taskCheck")
-          }
-        >
-          {isDone && <Check size={10} aria-hidden="true" />}
-          {!isDone && ownPendingApproval && <Clock3 size={10} aria-hidden="true" />}
-        </button>
+        {ownerAssignedOnly ? (
+          // Nicht interaktiv: der Urheber hakt nicht ab, er stellt + bestätigt nur.
+          <span
+            className={`mt-0.5 w-4 h-4 rounded border-2 shrink-0 flex items-center justify-center ${
+              isDone ? "bg-accent border-accent text-accent-fg" : "border-line text-fg-muted"
+            }`}
+            aria-label={t("day.taskAssignedByMe")}
+          >
+            {isDone ? <Check size={10} aria-hidden="true" /> : <CornerDownRight size={9} aria-hidden="true" />}
+          </span>
+        ) : (
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); onToggle(item.id); }}
+            className={`mt-0.5 w-4 h-4 rounded border-2 shrink-0 flex items-center justify-center transition-colors ${
+              isDone
+                ? "bg-accent border-accent text-accent-fg"
+                : ownPendingApproval
+                  ? "border-warning text-warning"
+                  : "border-line hover:border-accent"
+            }`}
+            aria-label={
+              ownPendingApproval
+                ? t("day.approvalWithdraw")
+                : isDone ? t("day.taskUncheck") : t("day.taskCheck")
+            }
+          >
+            {isDone && <Check size={10} aria-hidden="true" />}
+            {!isDone && ownPendingApproval && <Clock3 size={10} aria-hidden="true" />}
+          </button>
+        )}
         {showCounterPill && (
           <MultiTapCounter
             count={completedCount}

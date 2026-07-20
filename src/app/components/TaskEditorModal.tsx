@@ -84,6 +84,10 @@ export interface TaskEditorPatch {
   /** Freigabe-Schalter „Erledigung muss ich bestätigen" (5.60). Nur sinnvoll
    *  bei geteilten Aufgaben ohne `recurrence` — sonst verworfen. */
   requiresApproval?: boolean;
+  /** Macht der Ersteller selbst mit (5.65)? `false` = er stellt die Aufgabe nur
+   *  (bleibt Urheber `invitedBy`), ist aber kein Erlediger. Nur bei geteilten
+   *  Aufgaben; Default `true` (unverändertes Verhalten). */
+  includeSelf?: boolean;
 }
 
 export interface ContactPickerEntry {
@@ -330,6 +334,13 @@ export default function TaskEditorModal({
   const [requiresApproval, setRequiresApproval] = useState<boolean>(
     initial?.requiresApproval ?? false,
   );
+  // „Ich mache selbst mit" (5.65): beim Bearbeiten aus dem Bestand ableiten (bin
+  // ich Teilnehmer?), beim Neu-Anlegen Default an — abwählbar wie jedes Mitglied.
+  const [includeSelf, setIncludeSelf] = useState<boolean>(() =>
+    initial?.invitedMembers && myDeviceId
+      ? initial.invitedMembers.some((m) => m.deviceId === myDeviceId)
+      : true,
+  );
   const memberStatus = useMemo(() => {
     const map = new Map<string, TaskInvitedMember>();
     for (const m of initial?.invitedMembers ?? []) map.set(m.deviceId, m);
@@ -472,6 +483,8 @@ export default function TaskEditorModal({
       // der melden könnte; pro Vorkommen gibt es keinen Schwebe-Zustand.
       requiresApproval:
         !recurrence && memberIds.length > 0 && requiresApproval ? true : undefined,
+      // Selbst-Teilnahme nur bei geteilten Aufgaben relevant (5.65).
+      includeSelf: memberIds.length > 0 ? includeSelf : undefined,
     });
   };
 
@@ -1166,6 +1179,25 @@ export default function TaskEditorModal({
               )}
             </AnimatePresence>
 
+            {/* „Ich mache selbst mit" (5.65) — nur bei geteilten Aufgaben.
+                Aus = der Ersteller stellt die Aufgabe nur (bleibt Urheber),
+                ist aber kein Erlediger. Beim Empfänger sinnlos → nur beim Urheber. */}
+            {memberIds.length > 0 && !readOnly && (
+              <div className="mt-3">
+                <label className="flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-surface border border-line cursor-pointer">
+                  <span className="text-sm text-fg-muted">
+                    {t("day.editorIncludeSelf")}
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={includeSelf}
+                    onChange={(e) => setIncludeSelf(e.target.checked)}
+                    className="w-5 h-5 accent-accent"
+                  />
+                </label>
+                <p className="text-xs text-fg-muted mt-1">{t("day.editorIncludeSelfHint")}</p>
+              </div>
+            )}
             {/* Freigabe-Schalter (5.60) — nur bei geteilten Aufgaben ohne
                 Wiederholung. Beim Empfänger sichtbar aber gesperrt, damit er
                 erkennt, dass seine Erledigung bestätigt werden muss. */}
