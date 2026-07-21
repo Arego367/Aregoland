@@ -18,6 +18,7 @@
     "error": "Bekræftelse afbrudt. Prøv igen."
   },
   "common": {
+    "loadOriginal": "Indlæs original",
     "tapToOpen": "Tryk for at åbne",
     "save": "Gem",
     "cancel": "Annuller",

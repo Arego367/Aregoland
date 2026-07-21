@@ -18,6 +18,7 @@
     "error": "Bekräftelsen avbröts. Försök igen."
   },
   "common": {
+    "loadOriginal": "Ladda original",
     "tapToOpen": "Tryck för att öppna",
     "save": "Spara",
     "cancel": "Avbryt",

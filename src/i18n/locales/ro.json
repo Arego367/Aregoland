@@ -18,6 +18,7 @@
     "error": "Confirmare anulată. Încearcă din nou."
   },
   "common": {
+    "loadOriginal": "Încarcă originalul",
     "tapToOpen": "Atinge pentru a deschide",
     "save": "Salvează",
     "cancel": "Anulează",

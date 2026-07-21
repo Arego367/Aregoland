@@ -18,6 +18,7 @@
     "error": "Potvrzení bylo přerušeno. Zkus to prosím znovu."
   },
   "common": {
+    "loadOriginal": "Načíst originál",
     "tapToOpen": "Klepnutím otevřeš",
     "save": "Uložit",
     "cancel": "Zrušit",

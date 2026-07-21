@@ -18,6 +18,7 @@
     "error": "Confirmación cancelada. Inténtalo de nuevo."
   },
   "common": {
+    "loadOriginal": "Cargar original",
     "tapToOpen": "Tocar para abrir",
     "save": "Guardar",
     "cancel": "Cancelar",
