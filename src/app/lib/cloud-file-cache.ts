@@ -21,7 +21,8 @@ import {
 } from '@/app/lib/storage-limit';
 
 const DB_NAME = 'aregoland-cloud-file-cache';
-const DB_VERSION = 1;
+/** 2 (851al): Verbund-Index [owner, storedAt, sizeBytes] für die kältester-zuerst-Räumung. */
+const DB_VERSION = 2;
 const STORE = 'files';
 
 interface CacheEntry {
@@ -38,9 +39,20 @@ function openDb(): Promise<IDBDatabase> {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = () => {
       const db = req.result;
-      if (!db.objectStoreNames.contains(STORE)) {
-        const store = db.createObjectStore(STORE, { keyPath: 'fileId' });
-        store.createIndex('owner', 'ownerDeviceId', { unique: false });
+      const store = db.objectStoreNames.contains(STORE)
+        ? req.transaction!.objectStore(STORE)
+        : (() => {
+            const created = db.createObjectStore(STORE, { keyPath: 'fileId' });
+            created.createIndex('owner', 'ownerDeviceId', { unique: false });
+            return created;
+          })();
+      // v2 (851al): Verbund-Index [owner, storedAt, sizeBytes] — ein Schlüssel-Cursor
+      // liefert Alter + Größe je Eintrag OHNE den Blob zu laden. So räumt die
+      // Limit-Kopplung den wegwerfbaren Cache kältester-zuerst mit Byte-Buchhaltung
+      // (die eine echte Kopie liegt in der eigenen Cloud, verlustfrei). Über den
+      // vorhandenen Bestand wird der Index beim Upgrade automatisch gefüllt.
+      if (!store.indexNames.contains('ownerStoredAtSize')) {
+        store.createIndex('ownerStoredAtSize', ['ownerDeviceId', 'storedAt', 'sizeBytes'], { unique: false });
       }
     };
     req.onsuccess = () => resolve(req.result);
@@ -202,6 +214,40 @@ export async function listCachedFileIds(): Promise<string[]> {
         } else {
           resolve(ids);
         }
+      };
+      req.onerror = () => reject(req.error ?? new Error('cache_list_failed'));
+    });
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * Alle gecachten Dateien des Owners als {fileId, storedAt, sizeBytes} — KÄLTESTE
+ * ZUERST (aufsteigender `storedAt`), OHNE eine einzige Blob-Byte zu laden
+ * (Schlüssel-Cursor über den Verbund-Index `ownerStoredAtSize`). Für die
+ * kältester-zuerst-Räumung der Limit-Kopplung (851al): so weiß der Räum-Lauf, was
+ * am ältesten ist und wie viel jede Räumung freimacht, ohne die Blobs in den
+ * Speicher zu ziehen.
+ */
+export async function listCachedFileEntries(): Promise<{ fileId: string; storedAt: string; sizeBytes: number }[]> {
+  const owner = getOwner();
+  if (!owner) return [];
+  const db = await openDb();
+  try {
+    return await new Promise<{ fileId: string; storedAt: string; sizeBytes: number }[]>((resolve, reject) => {
+      const tx = db.transaction(STORE, 'readonly');
+      const index = tx.objectStore(STORE).index('ownerStoredAtSize');
+      // Von [owner] bis [owner, …] — die offenen Enden decken jeden Zeitstempel und
+      // jede Größe unter diesem Owner ab (gleiche Bauart wie `originKindStoredAt`).
+      const req = index.openKeyCursor(IDBKeyRange.bound([owner], [owner, []], false, false));
+      const out: { fileId: string; storedAt: string; sizeBytes: number }[] = [];
+      req.onsuccess = () => {
+        const cursor = req.result;
+        if (!cursor) { resolve(out); return; }
+        const key = cursor.key as [string, string, number];
+        out.push({ fileId: String(cursor.primaryKey), storedAt: String(key[1]), sizeBytes: Number(key[2]) });
+        cursor.continue();
       };
       req.onerror = () => reject(req.error ?? new Error('cache_list_failed'));
     });

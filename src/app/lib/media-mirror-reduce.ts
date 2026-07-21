@@ -31,6 +31,8 @@ import {
 import { listDiaryMediaMeta, listDiaryPhotoIds, reduceDiaryMediaToPreview } from "@/app/lib/diary-media";
 import { computeStoragePressure, loadStorageLimit } from "@/app/lib/storage-limit";
 import { refreshStorageEstimate } from "@/app/lib/storage-persist";
+import { listCachedFileEntries, dropCachedFile } from "@/app/lib/cloud-file-cache";
+import { reportFileReplica } from "@/app/lib/cloud-api";
 
 /** Reduziert die Chat-Medien EINER Herkunft. Gibt zurück, wie viele reduziert wurden. */
 async function reduceMirrorChat(origin: ChatMediaOrigin): Promise<number> {
@@ -165,6 +167,33 @@ async function collectPressureCandidates(): Promise<PressureCandidate[]> {
  * eine echte Kopie liegt ohnehin in der Cloud. Nest-Bytes laufen über die
  * Verteilungs-Logik (Halter-Bestätigung, 851n), nicht hierüber.
  */
+/**
+ * Räumt zuerst das WEGWERFBARE: den lokalen Wolke-Datei-Cache, kältester zuerst,
+ * bis `toFree` Bytes frei sind (oder der Cache leer ist). Verlustfrei — die eine
+ * echte Datei liegt in der eigenen Cloud (der Cache ist nur eine Kopie nach
+ * geglücktem Down-/Upload). Meldet jede Räumung als `dropped`-Replica (lokale
+ * Buchführung, kein Server; 524a). Gibt die freigemachten Bytes zurück.
+ *
+ * DIE REIHENFOLGE IST DER KERN (851al): erst hier, DANN behaltene Originale. Sonst
+ * opferte die App behaltene Fotos, während der wegwerfbare Cache das eigentliche
+ * Platzproblem ist (die Browser-LRU greift erst am Geräte-Quota, nicht am selbst
+ * gesetzten Limit; Stufe 1 stoppt nur NEUE Cache-Kopien).
+ */
+async function evictColdestCache(toFree: number): Promise<number> {
+  if (toFree <= 0) return 0;
+  const owner = loadIdentity()?.deviceId;
+  let freed = 0;
+  for (const entry of await listCachedFileEntries()) {
+    if (freed >= toFree) break;
+    await dropCachedFile(entry.fileId);
+    freed += entry.sizeBytes;
+    if (owner) {
+      try { await reportFileReplica(owner, entry.fileId, "dropped"); } catch { /* nur Buchführung */ }
+    }
+  }
+  return freed;
+}
+
 export async function reduceColdestUnderPressure(): Promise<void> {
   try {
     if (loadStorageLimit() === null) return; // ohne gesetztes Limit gar nicht erst schätzen
@@ -174,6 +203,10 @@ export async function reduceColdestUnderPressure(): Promise<void> {
     // So viel muss runter, um unter die Ziel-Schwelle zu kommen.
     let toFree = p.usageBytes - p.limitBytes * PRESSURE_TARGET_RATIO;
     if (toFree <= 0) return;
+    // Phase 1 (851al): erst das Wegwerfbare — den Wolke-Cache — kältester zuerst.
+    toFree -= await evictColdestCache(toFree);
+    if (toFree <= 0) return;
+    // Phase 2: erst DANN behaltene Medien (Chat/Tagebuch) kältester-zuerst reduzieren.
     const candidates = await collectPressureCandidates();
     candidates.sort((a, b) => toMs(a.storedAt) - toMs(b.storedAt)); // kälteste zuerst
     for (const c of candidates) {
