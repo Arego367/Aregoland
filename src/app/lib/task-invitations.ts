@@ -38,10 +38,20 @@ import {
   establishedTaskOwner,
   getTaskListOwner,
   loadTasks,
+  loadTaskLists,
 } from "@/app/lib/tasks";
 import { loadIdentity } from "@/app/auth/identity";
 import { loadOwnLinkedDeviceIds } from "@/app/lib/device-sync";
 import { buildPersonIndex } from "@/app/lib/person-identity";
+import {
+  registerContactRebuilder,
+  forgetContactSend,
+  markPacketSent,
+  wasRecentlySent,
+  packetKey,
+  MAX_UNACKED_SEND_ATTEMPTS,
+  type RebuildResult,
+} from "@/app/lib/contact-delivery";
 
 // ── Pending-Outbox pro Room ─────────────────────────────────────────────────
 
@@ -114,7 +124,18 @@ export interface PendingFamilyReward {
   msg: FamilyRewardMessage;
 }
 
-export type PendingTaskItem =
+/**
+ * 802 (4.77): Quittungs-Buchhaltung, die JEDER Warteschlangen-Eintrag zusätzlich
+ * tragen kann. `ackId` ist die Sende-Ack-ID (`_ob`), die der Empfänger im `pkt_ack`
+ * zurückechot — nur Einträge MIT `ackId` sind Outbox-first (bleiben bis zur Quittung
+ * bzw. bis zum Deckel); Einträge ohne `ackId` gelten wie bisher „gesendet = raus".
+ */
+interface PendingTaskMeta {
+  ackId?: string;
+  attempts?: number;
+}
+
+export type PendingTaskItem = (
   | PendingFamilyReward
   | PendingTaskInvite
   | PendingTaskStatus
@@ -124,7 +145,8 @@ export type PendingTaskItem =
   | PendingTaskInviteRevoke
   | PendingTaskInviteDecline
   | PendingTaskApprovalReport
-  | PendingTaskApprovalDecision;
+  | PendingTaskApprovalDecision
+) & PendingTaskMeta;
 
 function pendingItemKey(item: PendingTaskItem): string {
   switch (item.kind) {
@@ -176,6 +198,164 @@ export function listTaskPendingRooms(): string[] {
     if (key.startsWith(PENDING_PREFIX)) rooms.push(key.slice(PENDING_PREFIX.length));
   }
   return rooms;
+}
+
+// ── 802 (4.77): Empfangs-Bestätigung für die Task-Outbox ──────────────────────
+
+/**
+ * Entfernt die per `pkt_ack` quittierten Einträge (Abgleich über die `ackId`/`_ob`)
+ * und räumt im selben Zug ihre Sende-Historie ({@link forgetContactSend}) — die
+ * Gegenseite hat das Paket verarbeitet, es wird nie wieder nachgeliefert.
+ */
+export function removeTaskPendingByAckIds(roomId: string, ackIds: string[]): void {
+  const set = new Set(ackIds);
+  const queue = loadTaskPending(roomId);
+  const removed = queue.filter((q) => q.ackId != null && set.has(q.ackId));
+  if (removed.length === 0) return;
+  for (const item of removed) forgetContactSend(roomId, item.kind, pendingItemKey(item));
+  const remaining = queue.filter((q) => !(q.ackId != null && set.has(q.ackId)));
+  if (remaining.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);
+  else localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(remaining));
+}
+
+/**
+ * Zählt einen ERFOLGREICHEN Sende-Durchlauf ohne Quittung für einen Outbox-first-
+ * Eintrag und gibt den neuen Stand zurück (0, wenn nicht gefunden). Der Flush wirft
+ * den Eintrag bei MAX_UNACKED_SEND_ATTEMPTS raus.
+ */
+export function bumpTaskPendingAttempts(
+  roomId: string,
+  kind: PendingTaskItem["kind"],
+  key: string,
+): number {
+  const queue = loadTaskPending(roomId);
+  let next = 0;
+  const updated = queue.map((q) => {
+    if (q.kind === kind && pendingItemKey(q) === key) {
+      next = (q.attempts ?? 0) + 1;
+      return { ...q, attempts: next };
+    }
+    return q;
+  });
+  if (next > 0) localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(updated));
+  return next;
+}
+
+/**
+ * Gehört der (Transport-)Peer laut AKTUELLEM Stand noch zum Beteiligten-Kreis?
+ * Konto-weit (wie {@link isSenderAccountBound}) — sonst belebte eine Nachlieferung
+ * eine bereits abgelehnte/ausgetretene Aufgabe beim Ausgeschiedenen wieder.
+ */
+function peerStillInvolved(
+  members: Array<{ deviceId: string }> | undefined,
+  peerDeviceId: string,
+): boolean {
+  if (!members || members.length === 0) return false;
+  if (members.some((m) => m.deviceId === peerDeviceId)) return true;
+  const persons = buildPersonIndex();
+  const peerPid = persons.personIdOf(peerDeviceId);
+  return members.some((m) => persons.personIdOf(m.deviceId) === peerPid);
+}
+
+/**
+ * 802 (4.77): Registriert die Contact-Delivery-Rebuilder für die vier Zustands-
+ * Pakete (invite/status/list_invite/item_status). Auf eine `delivery_state_request`
+ * rekonstruiert der Rebuilder das Paket aus dem AKTUELLEN Store-Stand (nicht aus
+ * einem alten Queue-Schnappschuss) und sendet es nach — nur an Peers, die noch
+ * beteiligt sind. `'gone'` (Entität gelöscht / Peer raus) zählt als abgedeckt,
+ * `'failed'` bricht die Delta-Runde ab (Leitung zu). Die harten Rückzüge
+ * (`task_invite_revoke`/`task_invite_decline`) haben BEWUSST keinen Rebuilder —
+ * nach dem Löschen fehlt der Absender-Kontext; sie bleiben über die quittungs-
+ * gehaltene Warteschlange abgedeckt.
+ */
+export function registerTaskContactRebuilders(manager: P2PManager): void {
+  registerContactRebuilder("task_invite", async (roomId, domKey, peerDeviceId): Promise<RebuildResult> => {
+    const me = loadIdentity();
+    if (!me) return "failed";
+    const task = loadTasks().find((t) => t.id === domKey);
+    if (!task) return "gone";
+    if (!peerStillInvolved(task.invitedMembers, peerDeviceId)) return "gone";
+    const key = packetKey(roomId, "task_invite", domKey);
+    if (wasRecentlySent(key)) return "sent";
+    const ok = await manager.sendTaskInvite(roomId, {
+      _t: "task_invite",
+      taskId: task.id,
+      senderDeviceId: me.deviceId,
+      senderName: me.displayName,
+      task,
+      members: task.invitedMembers ?? [],
+    });
+    if (ok) markPacketSent(key);
+    return ok ? "sent" : "failed";
+  });
+
+  registerContactRebuilder("task_status_update", async (roomId, domKey, peerDeviceId): Promise<RebuildResult> => {
+    const me = loadIdentity();
+    if (!me) return "failed";
+    const task = loadTasks().find((t) => t.id === domKey);
+    if (!task) return "gone";
+    const mine = task.invitedMembers?.find((m) => m.deviceId === me.deviceId);
+    if (!mine) return "gone";
+    if (!peerStillInvolved(task.invitedMembers, peerDeviceId)) return "gone";
+    const key = packetKey(roomId, "task_status_update", domKey);
+    if (wasRecentlySent(key)) return "sent";
+    const ok = await manager.sendTaskStatusUpdate(roomId, {
+      _t: "task_status_update",
+      taskId: task.id,
+      deviceId: me.deviceId,
+      name: me.displayName,
+      status: mine.status,
+      updatedAt: mine.updatedAt,
+    });
+    if (ok) markPacketSent(key);
+    return ok ? "sent" : "failed";
+  });
+
+  registerContactRebuilder("task_list_invite", async (roomId, domKey, peerDeviceId): Promise<RebuildResult> => {
+    const me = loadIdentity();
+    if (!me) return "failed";
+    const list = loadTaskLists().find((l) => l.id === domKey);
+    if (!list) return "gone";
+    if (!peerStillInvolved(list.invitedMembers, peerDeviceId)) return "gone";
+    const key = packetKey(roomId, "task_list_invite", domKey);
+    if (wasRecentlySent(key)) return "sent";
+    const ok = await manager.sendTaskListInvite(roomId, {
+      _t: "task_list_invite",
+      listId: list.id,
+      senderDeviceId: me.deviceId,
+      senderName: me.displayName,
+      list,
+    });
+    if (ok) markPacketSent(key);
+    return ok ? "sent" : "failed";
+  });
+
+  registerContactRebuilder("task_list_item_status", async (roomId, domKey, peerDeviceId): Promise<RebuildResult> => {
+    const me = loadIdentity();
+    if (!me) return "failed";
+    const sep = domKey.indexOf(":");
+    if (sep < 0) return "gone";
+    const listId = domKey.slice(0, sep);
+    const taskId = domKey.slice(sep + 1);
+    const task = loadTasks().find((t) => t.id === taskId && t.listId === listId);
+    if (!task) return "gone";
+    const mine = task.invitedMembers?.find((m) => m.deviceId === me.deviceId);
+    if (!mine) return "gone";
+    if (!peerStillInvolved(task.invitedMembers, peerDeviceId)) return "gone";
+    const key = packetKey(roomId, "task_list_item_status", domKey);
+    if (wasRecentlySent(key)) return "sent";
+    const ok = await manager.sendTaskListItemStatus(roomId, {
+      _t: "task_list_item_status",
+      listId,
+      taskId,
+      deviceId: me.deviceId,
+      name: me.displayName,
+      status: mine.status,
+      updatedAt: mine.updatedAt,
+    });
+    if (ok) markPacketSent(key);
+    return ok ? "sent" : "failed";
+  });
 }
 
 /**
@@ -234,8 +414,23 @@ export async function flushTaskPendingQueue(manager: P2PManager, roomId: string)
       const _exhaustive: never = item;
       void _exhaustive;
     }
-    if (ok) removeTaskPending(roomId, item.kind, key);
-    else break;
+    if (ok) {
+      if (item.ackId) {
+        // 802 (4.77): Outbox-first — NICHT der Sende-Erfolg räumt den Eintrag,
+        // sondern die Empfangs-Quittung (pkt_ack → removeTaskPendingByAckIds). Hier
+        // nur den erfolglosen-Quittungs-Zähler hochsetzen und beim Deckel rauswerfen
+        // (eine still blockierende Gegenseite füllt die Queue sonst ewig).
+        const n = bumpTaskPendingAttempts(roomId, item.kind, key);
+        if (n >= MAX_UNACKED_SEND_ATTEMPTS) {
+          removeTaskPending(roomId, item.kind, key);
+          forgetContactSend(roomId, item.kind, key);
+        }
+      } else {
+        // Legacy-Pakete ohne Quittungs-Deckung (family_reward, Rückzüge, Freigabe):
+        // wie bisher „gesendet = raus".
+        removeTaskPending(roomId, item.kind, key);
+      }
+    } else break;
   }
 }
 

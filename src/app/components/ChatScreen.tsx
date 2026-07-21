@@ -819,7 +819,7 @@ export default function ChatScreen({
     onLastMessageRef.current?.('Bild');
 
     const sent = await sendP2PFile(base64, `foto_${msgId}.jpg`, 'image/jpeg', msgId);
-    setMessages((prev) => prev.map((m) => m.id === msgId ? { ...m, status: sent ? 'delivered' : 'pending' } : m));
+    setMessages((prev) => prev.map((m) => m.id === msgId ? { ...m, status: sent ? m.status : 'pending' } : m));
   }, [closeCamera, sendP2PFile]);
 
   // Kamera-Stream an Video-Element binden
@@ -1751,11 +1751,10 @@ export default function ChatScreen({
       onLastMessageRef.current?.(inputText);
 
       const result = await sendP2PMessage(inputText, newMessage.id);
-      if (result === 'delivered') {
-        setMessages((prev) => prev.map((m) =>
-          m.id === newMessage.id ? { ...m, status: 'delivered' } : m
-        ));
-      } else if (result === 'pending') {
+      // 802 (4.77): kein optimistisches 'delivered' mehr — send()==true beweist keine
+      // Zustellung. Nur bei Warten auf 'pending' setzen; auf 'delivered' schaltet erst
+      // die Empfangs-Quittung (onDeliveryAck → registerStatusHandler unten).
+      if (result === 'pending') {
         setMessages((prev) => prev.map((m) =>
           m.id === newMessage.id ? { ...m, status: 'pending' } : m
         ));
@@ -1826,7 +1825,7 @@ export default function ChatScreen({
 
       // Chunked über P2P senden (nicht als Text-Nachricht, sondern via sendFile)
       const sent = await sendP2PFile(base64, file.name, file.type, msgId);
-      setMessages((prev) => prev.map((m) => m.id === msgId ? { ...m, status: sent ? 'delivered' : 'pending' } : m));
+      setMessages((prev) => prev.map((m) => m.id === msgId ? { ...m, status: sent ? m.status : 'pending' } : m));
     };
     reader.readAsDataURL(file);
   };
@@ -1876,7 +1875,7 @@ export default function ChatScreen({
           onLastMessageRef.current?.('Sprachnachricht');
 
           const sent = await sendP2PFile(base64, 'voice.webm', mimeType, msgId);
-          setMessages((prev) => prev.map((m) => m.id === msgId ? { ...m, status: sent ? 'delivered' : 'pending' } : m));
+          setMessages((prev) => prev.map((m) => m.id === msgId ? { ...m, status: sent ? m.status : 'pending' } : m));
         };
         reader.readAsDataURL(blob);
       };

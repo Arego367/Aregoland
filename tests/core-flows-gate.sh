@@ -292,6 +292,9 @@ SMOKE_TESTS=(
   # Gegenprobe vor dem Eintragen: revoke-Zweig aus der Kette entfernt (= der
   # alte Mount-Pass-Zustand) → 6 Pruefungen rot.
   tests/task-pending-flush.smoke.mjs
+  # 802 (4.77): Empfangs-Bestaetigung zwischen Personen — Historie/Cursor/Delta/Drosseln
+  # der 1:1-Kontakt-Leitung (Outbox-first, „was kam seit X?", server-blind).
+  tests/contact-delivery.smoke.mjs
   # CHAT — Familien-Gruppe haengt am normalen Gruppen-Pfad: die zentrale
   # Raum-Kennungs-Weiche (room-id.ts) muss `fg-…` als Gruppen-Raum erkennen,
   # sonst hat der Familien-Chat weder Verlauf noch Verbindung noch Versand —

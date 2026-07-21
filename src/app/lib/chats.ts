@@ -3,6 +3,7 @@
 import { idbGetFiles, idbPutFiles, idbAllRoomIdsWithFiles } from './pending-file-store';
 import { isGroupRoomId } from '@/app/lib/room-id';
 import { deleteChatMedia } from '@/app/lib/chat-media';
+import { clearContactHistory } from '@/app/lib/contact-delivery';
 import { showAppToast } from '@/app/lib/app-toast';
 import i18n from '@/i18n/i18n';
 
@@ -392,6 +393,13 @@ export interface PendingMessage {
    * damit sie beim Empfänger im Gruppen-Verlauf landet.
    */
   groupId?: string;
+  /**
+   * 802 (4.77): Zahl der ERFOLGREICHEN Sende-Durchläufe ohne Empfangs-Quittung.
+   * Nach MAX_UNACKED_SEND_ATTEMPTS gilt der Eintrag als bedient und fliegt aus der
+   * Queue (eine still blockierende Gegenseite füllt die Warteschlange sonst ewig).
+   * Offline-Fehlversuche zählen NICHT — nur der `ok`-Zweig des Flushs bumpt.
+   */
+  attempts?: number;
 }
 
 /** Lädt die Pending-Queue für einen Room */
@@ -403,11 +411,48 @@ export function loadPendingMessages(roomId: string): PendingMessage[] {
   }
 }
 
-/** Fügt eine Nachricht zur Pending-Queue hinzu */
+/**
+ * Fügt eine Nachricht zur Pending-Queue hinzu. 802 (4.77): idempotent pro msgId —
+ * die Outbox-first-Ablage (vor dem Senden) und ein etwaiger Timeout-Re-Aufruf legen
+ * KEIN Doppel an. Der bestehende Eintrag bleibt (inkl. seines `attempts`-Zählers).
+ */
 export function savePendingMessage(roomId: string, msgId: string, text: string, groupId?: string): void {
   const all = loadPendingMessages(roomId);
+  if (all.some((p) => p.msgId === msgId)) return;
   all.push(groupId ? { msgId, text, groupId } : { msgId, text });
   localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(all));
+}
+
+/**
+ * 802 (4.77): zählt einen ERFOLGREICHEN Sende-Durchlauf ohne Quittung für eine
+ * wartende 1:1-Nachricht und gibt den neuen Stand zurück (0, wenn nicht gefunden).
+ * Der Aufrufer wirft den Eintrag bei MAX_UNACKED_SEND_ATTEMPTS raus.
+ */
+export function bumpPendingMessageAttempts(roomId: string, msgId: string): number {
+  const all = loadPendingMessages(roomId);
+  let next = 0;
+  const updated = all.map((p) => {
+    if (p.msgId !== msgId) return p;
+    next = (p.attempts ?? 0) + 1;
+    return { ...p, attempts: next };
+  });
+  if (next > 0) localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(updated));
+  return next;
+}
+
+/**
+ * 802 (4.77): zieht einen bearbeiteten Text in einen noch wartenden Queue-Eintrag
+ * nach (ein Edit vor der Zustellung soll die NEUE Fassung nachliefern, nicht die alte).
+ */
+export function updatePendingMessageText(roomId: string, msgId: string, newText: string): void {
+  const all = loadPendingMessages(roomId);
+  let changed = false;
+  const updated = all.map((p) => {
+    if (p.msgId !== msgId) return p;
+    changed = true;
+    return { ...p, text: newText };
+  });
+  if (changed) localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(updated));
 }
 
 /** Entfernt zugestellte Nachrichten aus der Pending-Queue */
@@ -490,6 +535,8 @@ export interface PendingFile {
   fileMime: string;
   /** 664: gesetzt bei einer Gruppen-Datei — Flush über `sendGroupFile`. */
   groupId?: string;
+  /** 802 (4.77): erfolgreiche Sende-Durchläufe ohne Datei-Quittung (siehe {@link PendingMessage.attempts}). */
+  attempts?: number;
 }
 
 // Per-Room-Serialisierung der Datei-Queue-Mutationen (454cb): savePendingFile und
@@ -530,6 +577,9 @@ export function savePendingFile(roomId: string, file: PendingFile): Promise<bool
   return withFileQueueLock(roomId, async () => {
     try {
       const all = await idbGetFiles(roomId);
+      // 802 (4.77): idempotent pro msgId — die Outbox-first-Ablage (vor dem Senden)
+      // legt kein Doppel an, falls die Datei schon wartet.
+      if (all.some((p) => p.msgId === file.msgId)) return true;
       all.push(file);
       await idbPutFiles(roomId, all);
       return true;
@@ -539,11 +589,34 @@ export function savePendingFile(roomId: string, file: PendingFile): Promise<bool
   });
 }
 
+/**
+ * 802 (4.77): zählt einen erfolgreichen Sende-Durchlauf ohne Datei-Quittung und gibt
+ * den neuen Stand zurück (0, wenn nicht gefunden). Gegenstück zu
+ * {@link bumpPendingMessageAttempts} für die IndexedDB-Datei-Queue.
+ */
+export function bumpPendingFileAttempts(roomId: string, msgId: string): Promise<number> {
+  return withFileQueueLock(roomId, async () => {
+    const all = await idbGetFiles(roomId);
+    let next = 0;
+    const updated = all.map((p) => {
+      if (p.msgId !== msgId) return p;
+      next = (p.attempts ?? 0) + 1;
+      return { ...p, attempts: next };
+    });
+    if (next > 0) await idbPutFiles(roomId, updated);
+    return next;
+  });
+}
+
 /** Entfernt zugestellte Dateien aus der Wiederhol-Queue */
 export function removePendingFiles(roomId: string, deliveredIds: string[]): Promise<void> {
   return withFileQueueLock(roomId, async () => {
     const idSet = new Set(deliveredIds);
-    const remaining = (await idbGetFiles(roomId)).filter((p) => !idSet.has(p.msgId));
+    const all = await idbGetFiles(roomId);
+    const remaining = all.filter((p) => !idSet.has(p.msgId));
+    // 802 (4.77): kein IDB-Write, wenn nichts entfernt wurde — die Text-Quittung
+    // (onDeliveryAck) ruft dies für JEDEN msg_ack, meist ohne passende Datei.
+    if (remaining.length === all.length) return;
     await idbPutFiles(roomId, remaining);
   });
 }
@@ -592,6 +665,7 @@ export function clearChatLocal(roomId: string): void {
   clearHistory(roomId);
   clearPendingMessages(roomId);
   void clearPendingFiles(roomId);  // 454br/454by — async (IndexedDB), Cleanup
+  clearContactHistory(roomId);     // 802 (4.77): Sende-Historie mit-räumen
   void deleteChatMedia(mediaIds);
 }
 

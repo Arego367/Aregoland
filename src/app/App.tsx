@@ -85,12 +85,14 @@ import {
   savePersistedChat, loadPersistedChats, updateChatLastMessage,
   removePersistedChat, clearChatUnread, getTotalUnread,
   loadHistory, saveHistory, type StoredMessage,
-  updateMessagesStatus,
   savePendingMessage, savePendingFile,
+  removePendingMessages, removePendingFiles, updatePendingMessageText,
   savePendingChatClear, clearChatLocal,
   loadContactStatuses, setContactStatus, deleteContactStatus,
   type ContactStatus,
 } from "@/app/lib/chats";
+import { resolveCallTargets } from "@/app/lib/call-targets";
+import { forgetContactSend } from "@/app/lib/contact-delivery";
 import { markMissedCallsSeen, removeCallLogEntriesFor, clearCallsSeenFor, buildCallChatMessage, appendCallToHistory, saveCallLogEntry } from "@/app/lib/calls";
 import { getPersonDevices } from "@/app/lib/person-identity";
 import { startDeviceSync } from "@/app/lib/device-sync";
@@ -1909,6 +1911,15 @@ export default function App() {
   const sendP2PEdit = useCallback(async (msgId: string, newText: string): Promise<boolean> => {
     const roomId = activeChatDataRef.current?.roomId;
     if (!roomId || !roomId.includes(':')) return false;
+    // 802 (4.77): den Text noch wartender Outbox-Einträge über ALLE Ziel-Rooms des
+    // Kontakts nachziehen — sonst liefert der Flush die ALTE Fassung nach.
+    const me = loadIdentity();
+    const peerId = me ? getPeerIdFromRoomId(roomId, me.deviceId) : null;
+    if (me && peerId) {
+      for (const t of resolveCallTargets(me.deviceId, peerId)) {
+        updatePendingMessageText(t.roomId, msgId, newText);
+      }
+    }
     return manager.sendEdit(roomId, msgId, newText);
   }, [manager]);
 
@@ -1916,6 +1927,19 @@ export default function App() {
   const sendP2PDelete = useCallback(async (msgId: string): Promise<boolean> => {
     const roomId = activeChatDataRef.current?.roomId;
     if (!roomId || !roomId.includes(':')) return false;
+    // 802 (4.77): Queue + Sende-Historie der Nachricht über ALLE Ziel-Rooms räumen —
+    // sonst erstünde die gelöschte Nachricht beim nächsten Flush aus der Outbox wieder
+    // auf (der Empfänger-Dedupe greift nach seinem eigenen Delete nicht mehr).
+    const me = loadIdentity();
+    const peerId = me ? getPeerIdFromRoomId(roomId, me.deviceId) : null;
+    if (me && peerId) {
+      for (const t of resolveCallTargets(me.deviceId, peerId)) {
+        removePendingMessages(t.roomId, [msgId]);
+        void removePendingFiles(t.roomId, [msgId]);
+        forgetContactSend(t.roomId, 'msg', msgId);
+        forgetContactSend(t.roomId, 'file', msgId);
+      }
+    }
     return manager.sendDelete(roomId, msgId);
   }, [manager]);
 
@@ -2068,8 +2092,10 @@ export default function App() {
     // 506 Multi-Device Phase 4b: auch die Ablehn-Nachricht an ALLE Geräte des Anrufers
     // fächern (Fast-Path bei einem Gerät = heutiger Einzel-send). Nicht erreichte Geräte
     // warten pro Ziel-Room in der Pending-Queue und werden geweckt (350c).
-    const { delivered, pendingDeviceIds } = await fanOutText(manager, me.deviceId, chatId, trimmed, msgId);
-    if (delivered) updateMessagesStatus(roomId, [msgId], 'delivered');
+    const { pendingDeviceIds } = await fanOutText(manager, me.deviceId, chatId, trimmed, msgId);
+    // 802 (4.77): KEIN optimistisches 'delivered' mehr — send()==true beweist keine
+    // Zustellung (Kanal kann eingefroren sein). Die Nachricht liegt seit Outbox-first
+    // in der Queue; der Status wechselt erst mit der Empfangs-Quittung (onDeliveryAck).
     if (pendingDeviceIds.length > 0) {
       const signingKey = getSigningKey(me);
       for (const deviceId of pendingDeviceIds) void sendMessageWakeup(me.deviceId, signingKey, deviceId);

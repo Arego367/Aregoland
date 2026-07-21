@@ -70,6 +70,20 @@ export interface P2PIdentityInfo {
    *  Je MLS-Add wird eines konsumiert, damit ein Gerät mehreren Gruppen
    *  nacheinander beitreten kann. */
   mlsKeyPackages?: string[];
+  /** 802 (4.77): Die Gegenseite versteht die Empfangs-Bestätigungs-Steuerpakete
+   *  (`delivery_state_request`/`delivery_state`, Datei-Quittung). */
+  deliveryCapable?: boolean;
+}
+
+/**
+ * 802 (4.77): Ein quittungs-fähiges Aufgaben-/Listen-Paket. `_ob` ist eine
+ * Sende-Ack-ID, die vor dem Senden an den Warteschlangen-Eintrag gebunden wird; der
+ * Empfänger echot sie im generischen `pkt_ack` zurück, der Absender räumt daraufhin
+ * den Eintrag (`removeTaskPendingByAckIds`). Alte Clients ignorieren das Feld — dann
+ * greift der Sende-Deckel (`MAX_UNACKED_SEND_ATTEMPTS`) statt der Quittung.
+ */
+export interface AckablePacket {
+  _ob?: string;
 }
 
 export interface P2PIncomingMessage {
@@ -459,6 +473,10 @@ const RENEGOTIATE_DELAYS_MS = [1_000, 3_000, 8_000, 20_000, 30_000] as const;
 // im Millisekunden-Bereich) IMMER vorher quittiert; kurz genug, dass ein totes
 // Gerät zügig erkannt wird.
 const DELIVERY_ACK_TIMEOUT_MS = 6_000;
+// 802 (4.77): Datei-Quittungen brauchen mehr Luft als Text — das Reassembly großer
+// Dateien beim Empfänger dauert, ein 6-s-Timeout mitten in erfolgreicher Übertragung
+// würde grundlos wecken.
+const FILE_DELIVERY_ACK_TIMEOUT_MS = 30_000;
 
 // 666: Kurze Pong-Frist NUR für die Anruf-Weck-Pfade (ensureFreshConnection
 // mit urgent=true — eingehender Anruf-Push / Annehmen am gesperrten Gerät).
@@ -526,6 +544,13 @@ interface Conn {
    *  c.signalSession direkt (id-Handshake/decryptForConn) — der Cache bremst
    *  nur den Store-Lookup, nie die Konvergenz. */
   sessionLoadMissAt?: number;
+  /** 802 (4.77): Die Gegenseite hat im id-Handshake die Empfangs-Bestätigungs-
+   *  Fähigkeit gemeldet (`deliveryCapable`) — erst NACH der 454ax-Selbst-
+   *  zertifizierung gesetzt. Nur dann gehen die neuen Steuerpakete
+   *  (`delivery_state_request`/`delivery_state`, Datei-Quittungs-Timer) raus;
+   *  ein alter Client bekäme sie sonst als Chat-Text zu sehen bzw. quittierte
+   *  Dateien nie. `pkt_ack`/`_ob` brauchen kein Gate (alte Clients ignorieren `_ob`). */
+  peerDeliveryCapable?: boolean;
 }
 
 // ── Manager ──────────────────────────────────────────────────────────────────
@@ -687,7 +712,7 @@ export interface EventAlternativeProposalMessage {
  * Reminder, Recurrence) — der Empfänger speichert es in seinem lokalen
  * `aregoland_tasks`-Topf und legt einen eigenen `invitedMembers`-Eintrag an.
  */
-export interface TaskInviteMessage {
+export interface TaskInviteMessage extends AckablePacket {
   _t: 'task_invite';
   taskId: string;
   senderDeviceId: string;
@@ -702,7 +727,7 @@ export interface TaskInviteMessage {
  * geschickt; der Empfänger merged via LWW (`updatedAt`) in den eigenen
  * `invitedMembers`-Eintrag.
  */
-export interface TaskStatusUpdateMessage {
+export interface TaskStatusUpdateMessage extends AckablePacket {
   _t: 'task_status_update';
   taskId: string;
   deviceId: string;
@@ -717,7 +742,7 @@ export interface TaskStatusUpdateMessage {
  * `applyReceivedListInvite`). Nach dem Teilen neu angelegte Items kommen
  * zusätzlich als separates `task_invite`; beides merged via LWW pro Item.
  */
-export interface TaskListInviteMessage {
+export interface TaskListInviteMessage extends AckablePacket {
   _t: 'task_list_invite';
   listId: string;
   senderDeviceId: string;
@@ -729,7 +754,7 @@ export interface TaskListInviteMessage {
  * Status-Wechsel eines Mitglieds an einem Listen-Item. Der Empfänger merged
  * via LWW in den passenden `Task.invitedMembers`-Eintrag des Items.
  */
-export interface TaskListItemStatusMessage {
+export interface TaskListItemStatusMessage extends AckablePacket {
   _t: 'task_list_item_status';
   listId: string;
   taskId: string;
@@ -765,7 +790,7 @@ export interface TaskListInviteRevokeMessage {
  * (`Task.revoked`) und zeigt den Behalten/Löschen-Banner (wie bei Listen, 817b).
  * `origin` fehlt bei Alt-Sendern → als `deleted` behandelt.
  */
-export interface TaskInviteRevokeMessage {
+export interface TaskInviteRevokeMessage extends AckablePacket {
   _t: 'task_invite_revoke';
   taskId: string;
   /** Muss der Einlade-Sender (`task.invitedBy`) sein — sonst wird ignoriert. */
@@ -781,7 +806,7 @@ export interface TaskInviteRevokeMessage {
  * sich aus. Sender + übrige Mitglieder entfernen den Mitglieder-Eintrag, damit
  * spätere Edits die Aufgabe nicht erneut an das ausgetragene Gerät schicken.
  */
-export interface TaskInviteDeclineMessage {
+export interface TaskInviteDeclineMessage extends AckablePacket {
   _t: 'task_invite_decline';
   taskId: string;
   /** Das austretende Mitglied. */
@@ -1383,8 +1408,15 @@ export class P2PManager {
   // Empfänger wecken + Nachricht nachsenden. pendingDeliveryAcks hält die
   // laufenden Timer pro Nachrichten-ID, damit eine eintreffende Quittung sie löscht.
   private deliveryAckCb: ((roomId: string, msgIds: string[]) => void) | null = null;
-  private deliveryAckTimeoutCb: ((roomId: string, msgId: string, text: string, peerDeviceId: string) => void) | null = null;
+  // 802 (4.77): Timeout-Callback trägt KEIN text mehr — die Nachricht liegt seit
+  // Outbox-first schon vor dem Senden in der Queue, hier wird nur noch geweckt.
+  private deliveryAckTimeoutCb: ((roomId: string, msgId: string, peerDeviceId: string) => void) | null = null;
   private pendingDeliveryAcks = new Map<string, ReturnType<typeof setTimeout>>();
+  // 802 (4.77): generische Paket-Quittung (Aufgaben/Listen, `_ob`→`pkt_ack`) und die
+  // „was kam seit X?"-Delta-Steuerpakete.
+  private packetAckCb: ((roomId: string, ackIds: string[]) => void) | null = null;
+  private deliveryStateRequestCb: ((roomId: string, since: number | null) => void) | null = null;
+  private deliveryStateCb: ((roomId: string, maxSeq: number) => void) | null = null;
   private calendarInviteCb: ((roomId: string, invite: CalendarInviteMessage) => void) | null = null;
   private calendarInviteCancelCb: ((roomId: string, msg: CalendarInviteCancelMessage) => void) | null = null;
   private calendarRsvpCb: ((roomId: string, rsvp: CalendarRsvpMessage) => void) | null = null;
@@ -1625,7 +1657,13 @@ export class P2PManager {
   onContactRemoved(cb: ContactRemovedCb) { this.contactRemovedCb = cb; }
   // 448ag: Zustell-Quittung bestätigt / blieb aus.
   onDeliveryAck(cb: (roomId: string, msgIds: string[]) => void) { this.deliveryAckCb = cb; }
-  onDeliveryAckTimeout(cb: (roomId: string, msgId: string, text: string, peerDeviceId: string) => void) { this.deliveryAckTimeoutCb = cb; }
+  onDeliveryAckTimeout(cb: (roomId: string, msgId: string, peerDeviceId: string) => void) { this.deliveryAckTimeoutCb = cb; }
+  // 802 (4.77): Empfangs-Bestätigung zwischen Personen.
+  onPacketAck(cb: (roomId: string, ackIds: string[]) => void) { this.packetAckCb = cb; }
+  onDeliveryStateRequest(cb: (roomId: string, since: number | null) => void) { this.deliveryStateRequestCb = cb; }
+  onDeliveryState(cb: (roomId: string, maxSeq: number) => void) { this.deliveryStateCb = cb; }
+  /** 802 (4.77): Versteht die Gegenseite die Empfangs-Bestätigungs-Steuerpakete? */
+  peerSupportsDelivery(roomId: string): boolean { return this.conns.get(roomId)?.peerDeliveryCapable === true; }
   onCalendarInvite(cb: (roomId: string, invite: CalendarInviteMessage) => void) { this.calendarInviteCb = cb; }
   onCalendarInviteCancel(cb: (roomId: string, msg: CalendarInviteCancelMessage) => void) { this.calendarInviteCancelCb = cb; }
   onCalendarRsvp(cb: (roomId: string, rsvp: CalendarRsvpMessage) => void) { this.calendarRsvpCb = cb; }
@@ -1873,7 +1911,7 @@ export class P2PManager {
       // „offen" erscheinen, während die WebView eingefroren/tot ist. Ohne Quittung
       // weckt der Timeout den Empfänger per Push und merkt die Nachricht zum
       // Nachsenden vor (genau Aras' „Nachrichten kommen gar nicht an", 448ag).
-      if (msgId && roomId.includes(':')) this.armDeliveryAck(roomId, msgId, text);
+      if (msgId && roomId.includes(':')) this.armDeliveryAck(roomId, msgId);
       return true;
     } catch {
       return false;
@@ -1885,15 +1923,15 @@ export class P2PManager {
    * Quittiert der Empfänger nicht binnen DELIVERY_ACK_TIMEOUT_MS, gilt der Kanal
    * als tot — deliveryAckTimeoutCb weckt den Empfänger und merkt die Nachricht vor.
    */
-  private armDeliveryAck(roomId: string, msgId: string, text: string): void {
+  private armDeliveryAck(roomId: string, msgId: string, timeoutMs: number = DELIVERY_ACK_TIMEOUT_MS): void {
     const peer = this.peerForRoom(roomId);
     if (!peer) return;
     const existing = this.pendingDeliveryAcks.get(msgId);
     if (existing) clearTimeout(existing);
     const timer = setTimeout(() => {
       this.pendingDeliveryAcks.delete(msgId);
-      this.deliveryAckTimeoutCb?.(roomId, msgId, text, peer);
-    }, DELIVERY_ACK_TIMEOUT_MS);
+      this.deliveryAckTimeoutCb?.(roomId, msgId, peer);
+    }, timeoutMs);
     this.pendingDeliveryAcks.set(msgId, timer);
   }
 
@@ -1914,6 +1952,50 @@ export class P2PManager {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msgIds), 'msg_ack');
       c.channel.send(encrypted);
     } catch { /* Quittung ist best-effort */ }
+  }
+
+  /**
+   * 802 (4.77): Generische Paket-Quittung. Der Empfänger echot die `_ob`-Ack-IDs
+   * eines verarbeiteten Aufgaben-/Listen-Pakets zurück; der Absender räumt daraufhin
+   * den Warteschlangen-Eintrag. Best-effort (wie `msg_ack`).
+   */
+  private async sendPacketAck(roomId: string, ackIds: string[]): Promise<void> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c) || ackIds.length === 0) return;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify(ackIds), 'pkt_ack');
+      c.channel.send(encrypted);
+    } catch { /* Quittung ist best-effort */ }
+  }
+
+  /**
+   * 802 (4.77): Fragt beim (Wieder-)Verbinden „was kam seit X?" — der Peer-Cursor
+   * `since` (null = frisches Gerät → nur Cursor-Bootstrap, kein Voll-Stand). Nur an
+   * quittungs-fähige Gegenseiten (sonst erschiene das Paket dort als Chat-Text).
+   */
+  async sendDeliveryStateRequest(roomId: string, since: number | null): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify({ since }), 'delivery_state_request');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
+  /**
+   * 802 (4.77): Antwort auf `delivery_state_request` — meldet den Sequenz-Stand, bis
+   * zu dem der Frager seinen Cursor vorrücken darf (nur so weit, wie WIRKLICH
+   * nachgeliefert wurde).
+   */
+  async sendDeliveryState(roomId: string, maxSeq: number): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify({ maxSeq }), 'delivery_state');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
   }
 
   /**
@@ -1979,6 +2061,14 @@ export class P2PManager {
             check();
           });
         }
+      }
+      // 802 (4.77): Auf die Datei-Quittung des Empfängers warten — aber NUR bei
+      // quittungs-fähiger Gegenseite (ein alter Client quittiert Dateien nie; sonst
+      // wecke ich grundlos und übertrüge die Datei bei jedem Wiederverbinden neu).
+      // Der Empfänger quittiert die chunkId (= msgId) über denselben `msg_ack`-Kanal
+      // nach dem Zusammenbau. Längere Frist als Text (Reassembly braucht Zeit).
+      if (roomId.includes(':') && this.peerSupportsDelivery(roomId)) {
+        this.armDeliveryAck(roomId, msgId, FILE_DELIVERY_ACK_TIMEOUT_MS);
       }
       return true;
     } catch (err) {
@@ -3397,6 +3487,7 @@ export class P2PManager {
       // Gegenseite prüft es self-zertifizierend gegen die Geräte-ID.
       const payload = JSON.parse(c.identityPayload);
       payload.signalCapable = !!this.signalStore;
+      payload.deliveryCapable = true; // 802 (4.77): Empfangs-Bestätigung verstanden
       if (this.localSignalBundle) payload.signalBundle = this.localSignalBundle;
       // 379e/381: eigenen MLS-KeyPackage-Pool mitschicken, falls schon
       // erzeugt+gecacht (kein WASM-Load hier — nur der gecachte Pool). Je Add
@@ -3470,6 +3561,14 @@ export class P2PManager {
             storeLearnedIdentityKey(info.deviceId, info.publicKeyJwk, info.displayName);
           } catch { /* ignorieren */ }
         }
+      }
+      // 802 (4.77): Empfangs-Bestätigungs-Fähigkeit der Gegenseite merken — erst
+      // NACH der 454ax-Selbstzertifizierung und nur für die erwartete Pair-Room-
+      // Gegenseite. Steuert, ob die neuen Delivery-Steuerpakete + die Datei-Quittung
+      // rausgehen (peerSupportsDelivery).
+      if (idSelfCertified && info.deviceId) {
+        const capPeerId = this.peerForRoom(c.roomId) || info.deviceId;
+        if (capPeerId === info.deviceId) c.peerDeliveryCapable = info.deliveryCapable === true;
       }
       // 379e: Live-Pre-Key-Bundle der Gegenseite prüfen + lernen. Nur, wenn
       // die behauptete Geräte-ID auch die erwartete Pair-Room-Gegenseite ist;
@@ -3610,6 +3709,27 @@ export class P2PManager {
               }
               this.deliveryAckCb?.(c.roomId, ids);
             }
+          } catch { /* ignorieren */ }
+        } else if (msg.t === 'pkt_ack') {
+          // 802 (4.77): generische Paket-Quittung (Aufgaben/Listen) — der Absender
+          // räumt die quittierten Warteschlangen-Einträge (removeTaskPendingByAckIds).
+          try {
+            const ids = JSON.parse(text) as string[];
+            if (Array.isArray(ids) && ids.length) this.packetAckCb?.(c.roomId, ids);
+          } catch { /* ignorieren */ }
+        } else if (msg.t === 'delivery_state_request') {
+          // 802 (4.77): „was kam seit X?" — der Handler baut das Delta, rekonstruiert
+          // die fehlenden Pakete aus den Domänen-Stores und liefert sie nach.
+          try {
+            const { since } = JSON.parse(text) as { since: number | null };
+            this.deliveryStateRequestCb?.(c.roomId, typeof since === 'number' ? since : null);
+          } catch { /* ignorieren */ }
+        } else if (msg.t === 'delivery_state') {
+          // 802 (4.77): gemeldeter Stand der Gegenseite — der Handler rückt den
+          // eigenen Peer-Cursor vor (nur monoton aufwärts).
+          try {
+            const { maxSeq } = JSON.parse(text) as { maxSeq: number };
+            if (typeof maxSeq === 'number') this.deliveryStateCb?.(c.roomId, maxSeq);
           } catch { /* ignorieren */ }
         } else if (msg.t === 'msg_edit') {
           try {
@@ -3843,22 +3963,34 @@ export class P2PManager {
         } else if (msg.t === 'task_invite') {
           try {
             const invite = JSON.parse(text) as TaskInviteMessage;
-            if (invite._t === 'task_invite') this.taskInviteCb?.(c.roomId, invite);
+            if (invite._t === 'task_invite') {
+              this.taskInviteCb?.(c.roomId, invite);
+              if (invite._ob) void this.sendPacketAck(c.roomId, [invite._ob]); // 802 (4.77)
+            }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'task_status_update') {
           try {
             const update = JSON.parse(text) as TaskStatusUpdateMessage;
-            if (update._t === 'task_status_update') this.taskStatusUpdateCb?.(c.roomId, update);
+            if (update._t === 'task_status_update') {
+              this.taskStatusUpdateCb?.(c.roomId, update);
+              if (update._ob) void this.sendPacketAck(c.roomId, [update._ob]); // 802 (4.77)
+            }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'task_list_invite') {
           try {
             const invite = JSON.parse(text) as TaskListInviteMessage;
-            if (invite._t === 'task_list_invite') this.taskListInviteCb?.(c.roomId, invite);
+            if (invite._t === 'task_list_invite') {
+              this.taskListInviteCb?.(c.roomId, invite);
+              if (invite._ob) void this.sendPacketAck(c.roomId, [invite._ob]); // 802 (4.77)
+            }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'task_list_item_status') {
           try {
             const update = JSON.parse(text) as TaskListItemStatusMessage;
-            if (update._t === 'task_list_item_status') this.taskListItemStatusCb?.(c.roomId, update);
+            if (update._t === 'task_list_item_status') {
+              this.taskListItemStatusCb?.(c.roomId, update);
+              if (update._ob) void this.sendPacketAck(c.roomId, [update._ob]); // 802 (4.77)
+            }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'task_list_invite_revoke') {
           try {
@@ -3868,12 +4000,18 @@ export class P2PManager {
         } else if (msg.t === 'task_invite_revoke') {
           try {
             const revoke = JSON.parse(text) as TaskInviteRevokeMessage;
-            if (revoke._t === 'task_invite_revoke') this.taskInviteRevokeCb?.(c.roomId, revoke);
+            if (revoke._t === 'task_invite_revoke') {
+              this.taskInviteRevokeCb?.(c.roomId, revoke);
+              if (revoke._ob) void this.sendPacketAck(c.roomId, [revoke._ob]); // 802 (4.77)
+            }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'task_invite_decline') {
           try {
             const decline = JSON.parse(text) as TaskInviteDeclineMessage;
-            if (decline._t === 'task_invite_decline') this.taskInviteDeclineCb?.(c.roomId, decline);
+            if (decline._t === 'task_invite_decline') {
+              this.taskInviteDeclineCb?.(c.roomId, decline);
+              if (decline._ob) void this.sendPacketAck(c.roomId, [decline._ob]); // 802 (4.77)
+            }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'task_approval_report') {
           try {
@@ -3997,6 +4135,10 @@ export class P2PManager {
                     fileMime: buf.fileMime,
                     senderMsgId: parsed.chunkId,
                   });
+                  // 802 (4.77): 1:1-Datei quittieren — über denselben `msg_ack`-Kanal
+                  // wie Text (ID = chunkId = msgId). Der Absender räumt daraufhin die
+                  // Datei aus seiner Outbox (onDeliveryAck → removePendingFiles).
+                  if (c.roomId.includes(':')) void this.sendDeliveryAck(buf.roomId, [parsed.chunkId]);
                   this.fileBuffers!.delete(parsed.chunkId);
                 }
               }

@@ -30,6 +30,7 @@
 
 import { resolveCallTargets } from "@/app/lib/call-targets";
 import { savePendingMessage, savePendingFile } from "@/app/lib/chats";
+import { recordContactSend, markPacketSent, packetKey } from "@/app/lib/contact-delivery";
 import { logDiag, shortId } from "@/app/lib/diagnostics";
 import type { P2PManager } from "@/app/lib/p2p-manager";
 
@@ -68,14 +69,21 @@ export async function fanOutText(
     // Queue). ensureFreshConnection ist idempotent: gesunde Leitung = nur ein
     // Liveness-Ping, tote Schicht = Wiederaufbau (Re-Offer/reoffer-Stups).
     manager.ensureFreshConnection(t.roomId);
+    // 802 (4.77): Outbox-first — VOR dem Senden persistent vormerken (idempotent pro
+    // msgId) und in die Sende-Historie eintragen. Erst die Empfangs-Quittung des
+    // Empfängers (`msg_ack` → onDeliveryAck) räumt den Eintrag; zuckt die Verbindung
+    // direkt nach `send()` oder stirbt die App im Quittungs-Fenster, liegt die
+    // Nachricht bereits sicher in der Queue (kein „send()==true = weg" mehr).
+    savePendingMessage(t.roomId, msgId, text);
+    recordContactSend(t.roomId, "msg", msgId);
     const ok = await manager.send(t.roomId, text, msgId);
     if (ok) {
       delivered = true;
+      markPacketSent(packetKey(t.roomId, "msg", msgId));
       // 571 chat-Sonde: belegt „direkt P2P, nichts am Server" — nur die Tatsache,
       // niemals der Text (Inhaltsfreiheit, eiserne Regel).
       logDiag("chat", "text sent (P2P direct)", `room=${shortId(t.roomId)}`);
     } else {
-      savePendingMessage(t.roomId, msgId, text);
       pendingDeviceIds.push(t.deviceId);
       logDiag("chat", "text queued (peer offline, local)", `room=${shortId(t.roomId)}`);
     }
@@ -103,13 +111,27 @@ export async function fanOutFile(
   for (const t of targets) {
     // Wie bei fanOutText: auch die Leitung des bekannten Geräts anstoßen.
     manager.ensureFreshConnection(t.roomId);
+    // 802 (4.77): Outbox-first NUR bei quittungs-fähiger Gegenseite — ein alter Client
+    // quittiert Dateien nie (kein `msg_ack` auf die chunkId), die Datei würde sonst bei
+    // jedem Wiederverbinden komplett neu übertragen. Für Alt-Peers bleibt es beim
+    // bisherigen Verhalten (erst bei Sende-Fehler vormerken).
+    const capable = manager.peerSupportsDelivery(t.roomId);
+    if (capable) {
+      await savePendingFile(t.roomId, { msgId, fileData, fileName, fileMime });
+      recordContactSend(t.roomId, "file", msgId);
+      // 802 (4.77): Resend-Drossel VOR dem (langen) Transfer setzen — verhindert, dass
+      // eine parallele Delta-Nachlieferung dieselbe Datei ein zweites Mal KOMPLETT
+      // überträgt. Die Outbox hält die Datei ohnehin bis zur Quittung, ein false-'sent'
+      // im Delta ist hier folgenlos (anders als bei task_discussion ohne Outbox).
+      markPacketSent(packetKey(t.roomId, "file", msgId));
+    }
     const ok = await manager.sendFile(t.roomId, fileData, fileName, fileMime, msgId);
     if (ok) {
       delivered = true;
       // 571 chat-Sonde: nur Größe, nie Datei-Inhalt/-Name (Inhaltsfreiheit).
       logDiag("chat", "file sent (P2P direct)", `room=${shortId(t.roomId)} bytes=${fileData.length}`);
     } else {
-      await savePendingFile(t.roomId, { msgId, fileData, fileName, fileMime });
+      if (!capable) await savePendingFile(t.roomId, { msgId, fileData, fileName, fileMime });
       pendingDeviceIds.push(t.deviceId);
       logDiag("chat", "file queued (peer offline, local)", `room=${shortId(t.roomId)} bytes=${fileData.length}`);
     }

@@ -10,6 +10,15 @@ import type { PocketMoneyConfigMessage, PocketMoneyEntryMessage, PocketMoneyRequ
 import type { MomentRevokeMessage, MomentReactMessage, MomentCommentMessage } from '@/app/lib/p2p-manager';
 import { deriveRoomId } from "@/app/auth/share";
 import type { P2PManager } from "@/app/lib/p2p-manager";
+
+/**
+ * 802 (4.77): erzeugt eine Sende-Ack-ID (`_ob`) für ein Outbox-first-Aufgaben-/
+ * Listen-Paket. Der Empfänger echot sie im `pkt_ack`, der Absender räumt daraufhin
+ * den Warteschlangen-Eintrag.
+ */
+function makeAckId(): string {
+  return `ob-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
 import type { CalendarEvent } from "@/app/types";
 import {
   addCalendarPending,
@@ -24,6 +33,7 @@ import {
   listTaskPendingRooms,
   flushTaskPendingQueue,
 } from "@/app/lib/task-invitations";
+import { recordContactSend, markPacketSent, packetKey } from "@/app/lib/contact-delivery";
 import {
   addRoomTaskPending,
   loadRoomTaskPending,
@@ -322,11 +332,15 @@ export function useCalendarSyncOutbox(opts: {
       for (const peerId of detail.recipientDeviceIds) {
         if (peerId === myDeviceId) continue;
         const roomId = deriveRoomId(myDeviceId, peerId);
-        const sent = await manager.sendTaskInvite(roomId, detail.msg);
-        if (!sent) {
-          addTaskPending(roomId, { kind: 'task_invite', taskId: detail.msg.taskId, msg: detail.msg });
-          wakePeer(peerId, 'task');
-        }
+        // 802 (4.77): Outbox-first — VOR dem Senden mit Ack-ID (`_ob`) einreihen; die
+        // Empfangs-Quittung (pkt_ack) räumt den Eintrag, nicht der Sende-Erfolg.
+        const ackId = makeAckId();
+        const msg = { ...detail.msg, _ob: ackId };
+        addTaskPending(roomId, { kind: 'task_invite', taskId: detail.msg.taskId, msg, ackId });
+        recordContactSend(roomId, 'task_invite', detail.msg.taskId);
+        markPacketSent(packetKey(roomId, 'task_invite', detail.msg.taskId));
+        const sent = await manager.sendTaskInvite(roomId, msg);
+        if (!sent) wakePeer(peerId, 'task');
       }
     };
 
@@ -399,11 +413,14 @@ export function useCalendarSyncOutbox(opts: {
       for (const peerId of detail.recipientDeviceIds) {
         if (peerId === myDeviceId) continue;
         const roomId = deriveRoomId(myDeviceId, peerId);
-        const sent = await manager.sendTaskStatusUpdate(roomId, detail.msg);
-        if (!sent) {
-          addTaskPending(roomId, { kind: 'task_status_update', taskId: detail.msg.taskId, msg: detail.msg });
-          wakePeer(peerId, 'task');
-        }
+        // 802 (4.77): Outbox-first mit Ack-ID.
+        const ackId = makeAckId();
+        const msg = { ...detail.msg, _ob: ackId };
+        addTaskPending(roomId, { kind: 'task_status_update', taskId: detail.msg.taskId, msg, ackId });
+        recordContactSend(roomId, 'task_status_update', detail.msg.taskId);
+        markPacketSent(packetKey(roomId, 'task_status_update', detail.msg.taskId));
+        const sent = await manager.sendTaskStatusUpdate(roomId, msg);
+        if (!sent) wakePeer(peerId, 'task');
       }
     };
 
@@ -420,11 +437,14 @@ export function useCalendarSyncOutbox(opts: {
         if (peerId === myDeviceId) continue;
         const roomId = deriveRoomId(myDeviceId, peerId);
         removeTaskPending(roomId, 'task_invite', detail.msg.taskId);
-        const sent = await manager.sendTaskInviteRevoke(roomId, detail.msg);
-        if (!sent) {
-          addTaskPending(roomId, { kind: 'task_invite_revoke', taskId: detail.msg.taskId, msg: detail.msg });
-          wakePeer(peerId, 'revoke');
-        }
+        // 802 (4.77): Outbox-first mit Ack-ID (kein Delta-Rebuilder — der Rückzug ist
+        // queue-gedeckt; ein etwaiger alter Invite-Historie-Eintrag rebuildet sich als
+        // 'gone', weil das Mitglied/die Aufgabe lokal schon weg ist).
+        const ackId = makeAckId();
+        const msg = { ...detail.msg, _ob: ackId };
+        addTaskPending(roomId, { kind: 'task_invite_revoke', taskId: detail.msg.taskId, msg, ackId });
+        const sent = await manager.sendTaskInviteRevoke(roomId, msg);
+        if (!sent) wakePeer(peerId, 'revoke');
       }
     };
 
@@ -460,11 +480,12 @@ export function useCalendarSyncOutbox(opts: {
         if (peerId === myDeviceId) continue;
         const roomId = deriveRoomId(myDeviceId, peerId);
         removeTaskPending(roomId, 'task_status_update', detail.msg.taskId);
-        const sent = await manager.sendTaskInviteDecline(roomId, detail.msg);
-        if (!sent) {
-          addTaskPending(roomId, { kind: 'task_invite_decline', taskId: detail.msg.taskId, msg: detail.msg });
-          wakePeer(peerId, 'revoke');
-        }
+        // 802 (4.77): Outbox-first mit Ack-ID (queue-gedeckt, kein Delta-Rebuilder).
+        const ackId = makeAckId();
+        const msg = { ...detail.msg, _ob: ackId };
+        addTaskPending(roomId, { kind: 'task_invite_decline', taskId: detail.msg.taskId, msg, ackId });
+        const sent = await manager.sendTaskInviteDecline(roomId, msg);
+        if (!sent) wakePeer(peerId, 'revoke');
       }
     };
 
@@ -512,11 +533,14 @@ export function useCalendarSyncOutbox(opts: {
       for (const peerId of detail.recipientDeviceIds) {
         if (peerId === myDeviceId) continue;
         const roomId = deriveRoomId(myDeviceId, peerId);
-        const sent = await manager.sendTaskListInvite(roomId, detail.msg);
-        if (!sent) {
-          addTaskPending(roomId, { kind: 'task_list_invite', listId: detail.msg.listId, msg: detail.msg });
-          wakePeer(peerId, 'list');
-        }
+        // 802 (4.77): Outbox-first mit Ack-ID.
+        const ackId = makeAckId();
+        const msg = { ...detail.msg, _ob: ackId };
+        addTaskPending(roomId, { kind: 'task_list_invite', listId: detail.msg.listId, msg, ackId });
+        recordContactSend(roomId, 'task_list_invite', detail.msg.listId);
+        markPacketSent(packetKey(roomId, 'task_list_invite', detail.msg.listId));
+        const sent = await manager.sendTaskListInvite(roomId, msg);
+        if (!sent) wakePeer(peerId, 'list');
       }
     };
 
@@ -527,16 +551,21 @@ export function useCalendarSyncOutbox(opts: {
       for (const peerId of detail.recipientDeviceIds) {
         if (peerId === myDeviceId) continue;
         const roomId = deriveRoomId(myDeviceId, peerId);
-        const sent = await manager.sendTaskListItemStatus(roomId, detail.msg);
-        if (!sent) {
-          addTaskPending(roomId, {
-            kind: 'task_list_item_status',
-            listId: detail.msg.listId,
-            taskId: detail.msg.taskId,
-            msg: detail.msg,
-          });
-          wakePeer(peerId, 'list');
-        }
+        // 802 (4.77): Outbox-first mit Ack-ID.
+        const ackId = makeAckId();
+        const msg = { ...detail.msg, _ob: ackId };
+        const itemKey = `${detail.msg.listId}:${detail.msg.taskId}`;
+        addTaskPending(roomId, {
+          kind: 'task_list_item_status',
+          listId: detail.msg.listId,
+          taskId: detail.msg.taskId,
+          msg,
+          ackId,
+        });
+        recordContactSend(roomId, 'task_list_item_status', itemKey);
+        markPacketSent(packetKey(roomId, 'task_list_item_status', itemKey));
+        const sent = await manager.sendTaskListItemStatus(roomId, msg);
+        if (!sent) wakePeer(peerId, 'list');
       }
     };
 
@@ -636,8 +665,9 @@ export function useCalendarSyncOutbox(opts: {
     /**
      * 1155d: Container-Diskussions-Kommentar senden. Wird vom Mini-Chat in
      * der DayView-ContainerBubble gefeuert. Routing: peerDeviceId → 1:1-Room.
-     * Beim Versand-Fehler bleibt der Kommentar nur lokal sichtbar (kein Replay-
-     * Mechanismus für v1 — Best-Effort gemäß Aregoland-Filter).
+     * 802 (4.77): Der Kommentar wird in die Sende-Historie eingetragen (`msg`,
+     * wie normaler 1:1-Text) — damit ist er über das „was kam seit X?"-Delta
+     * nachlieferbar (ersetzt den früheren Best-Effort ohne Replay).
      */
     const onSendTaskDiscussion = async (e: Event) => {
       const detail = (e as CustomEvent<{
@@ -651,13 +681,21 @@ export function useCalendarSyncOutbox(opts: {
       if (detail.peerDeviceId === myDeviceId) return;
       const roomId = deriveRoomId(myDeviceId, detail.peerDeviceId);
       manager.connect(roomId);
-      await manager.sendTaskDiscussion(
+      // 802 (4.77): in die Sende-Historie eintragen → über das Delta nachlieferbar.
+      // task_discussion hat KEINE Outbox (fire-and-forget) — die Historie ist die
+      // EINZIGE Wiederhol-Quelle. Darum die Resend-Drossel NUR nach ERFOLGREICHEM
+      // Live-Senden setzen: markierten wir vor dem Senden und der Send scheiterte,
+      // hielte der Delta-Rebuilder das Paket fälschlich für „schon gesendet" und
+      // schöbe den Cursor darüber → der Kommentar wäre lautlos verloren.
+      recordContactSend(roomId, 'msg', detail.msgId);
+      const sent = await manager.sendTaskDiscussion(
         roomId,
         detail.text,
         detail.msgId,
         detail.relatedTaskId,
         detail.relatedTaskTitle,
       );
+      if (sent) markPacketSent(packetKey(roomId, 'msg', detail.msgId));
     };
 
     // ── Buchungs-Sync Fan-Out (379c) ───────────────────────────────────────

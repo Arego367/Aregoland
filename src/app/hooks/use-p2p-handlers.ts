@@ -6,12 +6,27 @@ import {
   incrementChatUnread, clearChatUnread, getTotalUnread,
   type ContactStatus,
   type StoredMessage,
-  loadPendingMessages, removePendingMessages, savePendingMessage, updateMessagesStatus,
+  loadPendingMessages, removePendingMessages, updateMessagesStatus,
   loadPendingFiles, removePendingFiles,
+  bumpPendingMessageAttempts, bumpPendingFileAttempts,
   getRoomsWithPending,
   hasPendingChatClear, clearPendingChatClear, clearChatLocal,
   getContactStatus,
 } from "@/app/lib/chats";
+import {
+  forgetContactSend,
+  loadContactPeerSeq,
+  saveContactPeerSeq,
+  buildContactDelta,
+  getContactRebuilder,
+  registerContactRebuilder,
+  shouldRequestDeliveryState,
+  shouldAnswerDeliveryState,
+  markPacketSent,
+  wasRecentlySent,
+  packetKey,
+  MAX_UNACKED_SEND_ATTEMPTS,
+} from "@/app/lib/contact-delivery";
 import { externalizeMedia } from "@/app/lib/chat-media";
 import { areChildCallsBlocked } from "@/app/lib/child-lock";
 import {
@@ -61,6 +76,8 @@ import {
   handleTaskApprovalReport,
   handleTaskApprovalDecision,
   flushTaskPendingQueue,
+  removeTaskPendingByAckIds,
+  registerTaskContactRebuilders,
 } from "@/app/lib/task-invitations";
 import {
   handleRoomTaskUpsert,
@@ -477,6 +494,12 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // Alle Pending-Typen nachreichen (Roster ZUERST, dann roster-abhängige Typen
         // gekettet, Rest unabhängig) — eine Quelle, siehe flushAllPendingTypes.
         flushAllPendingTypes(roomId);
+        // 802 (4.77): „was kam seit X?" — die Pull-Seite zum Flush (Push). Nur an
+        // quittungs-fähige 1:1-Gegenseiten, 60s/Room gedrosselt. Der Peer-Cursor sagt,
+        // ab welchem Sequenz-Stand die Gegenseite nachliefern soll (null = frisch).
+        if (roomId.includes(':') && manager.peerSupportsDelivery(roomId) && shouldRequestDeliveryState(roomId)) {
+          void manager.sendDeliveryStateRequest(roomId, loadContactPeerSeq(roomId));
+        }
         // 538: Reaktiver Anstoß für einen vorgemerkten Anruf. Ein vorgemerkter
         // Anruf wartet nicht nur auf 'connected', sondern auch auf die geprüfte
         // Signal-Linie (getCallChannelSecurity === 'signal'). Die ECDH→Signal-
@@ -828,8 +851,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           // liegt unter der groupId, nicht unter dem Pair-Room.
           const flushMe = loadIdentity();
           const flushPeerId = getPeerIdFromRoomId(roomId, flushMe?.deviceId);
-          const delivered: string[] = [];
+          const delivered1to1: string[] = [];     // 802: bleiben in der Queue (Quittung räumt) — nur fürs Log
           const deliveredGroup: Array<{ msgId: string; groupId: string }> = [];
+          const cappedRemove: string[] = [];       // 802: 1:1-Einträge am Attempts-Deckel → raus
           const expired: string[] = [];
           for (const item of pending) {
             if (item.groupId) {
@@ -852,32 +876,45 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
                 members,
               });
               if (results[0]?.delivered) {
-                delivered.push(item.msgId);
                 deliveredGroup.push({ msgId: item.msgId, groupId: item.groupId });
               } else break;
               continue;
             }
+            // 802 (4.77): 1:1 Outbox-first — die Empfangs-Quittung (msg_ack →
+            // onDeliveryAck) räumt den Eintrag, NICHT der Sende-Erfolg (send()==true
+            // beweist keine Zustellung). Resend-Drossel: ein Paket mit noch
+            // ausstehender Quittung nicht doppelt senden.
+            const pkey = packetKey(roomId, 'msg', item.msgId);
+            if (wasRecentlySent(pkey)) continue;
             const ok = await manager.send(roomId, item.text, item.msgId);
-            if (ok) delivered.push(item.msgId);
-            else break;
+            if (!ok) break;
+            markPacketSent(pkey);
+            delivered1to1.push(item.msgId);
+            // Deckel gegen Endlos-Resends: nach MAX erfolglosen (unquittierten)
+            // Sende-Durchläufen den Eintrag aufgeben (still blockierende Gegenseite).
+            const n = bumpPendingMessageAttempts(roomId, item.msgId);
+            if (n >= MAX_UNACKED_SEND_ATTEMPTS) {
+              cappedRemove.push(item.msgId);
+              forgetContactSend(roomId, 'msg', item.msgId);
+            }
           }
           if (expired.length > 0) removePendingMessages(roomId, expired);
+          if (cappedRemove.length > 0) removePendingMessages(roomId, cappedRemove);
 
-          if (delivered.length > 0) {
+          if (delivered1to1.length > 0 || deliveredGroup.length > 0) {
             // 571 chat-Sonde: die lokale Outbox läuft beim (Wieder-)Verbinden leer —
             // belegt „wartete lokal, nicht am Server, geht jetzt direkt raus".
-            logDiag("chat", "pending flushed (text)", `room=${shortId(roomId)} n=${delivered.length}`);
-            const deliveredGroupIdSet = new Set(deliveredGroup.map((g) => g.msgId));
-            const delivered1to1 = delivered.filter((id) => !deliveredGroupIdSet.has(id));
-            if (delivered1to1.length > 0) updateMessagesStatus(roomId, delivered1to1, 'delivered');
-            for (const g of deliveredGroup) updateMessagesStatus(g.groupId, [g.msgId], 'delivered');
-            removePendingMessages(roomId, delivered);
-
+            logDiag("chat", "pending flushed (text)", `room=${shortId(roomId)} n=${delivered1to1.length + deliveredGroup.length}`);
+            // Gruppen-Fanout behält „gesendet = raus" (kein 1:1-Quittungs-Pfad). Die
+            // 1:1-Einträge bleiben bis zur Quittung in der Queue (Outbox-first); ihr
+            // Status wird NICHT mehr optimistisch auf 'delivered' gesetzt — das macht
+            // erst onDeliveryAck.
+            if (deliveredGroup.length > 0) {
+              removePendingMessages(roomId, deliveredGroup.map((g) => g.msgId));
+              for (const g of deliveredGroup) updateMessagesStatus(g.groupId, [g.msgId], 'delivered');
+            }
             if (activeChatStatusRef.current) {
               const activeRoom = activeChatDataRef.current?.roomId;
-              if (activeRoom === roomId) {
-                for (const msgId of delivered1to1) activeChatStatusRef.current(msgId, 'delivered');
-              }
               for (const g of deliveredGroup) {
                 if (activeRoom === g.groupId) activeChatStatusRef.current(g.msgId, 'delivered');
               }
@@ -895,8 +932,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           // sendGroupFile mit Einzel-Ziel (analog zum Gruppen-Text oben).
           const fileMe = loadIdentity();
           const filePeerId = getPeerIdFromRoomId(roomId, fileMe?.deviceId);
-          const fileDelivered: string[] = [];
           const fileDeliveredGroup: Array<{ msgId: string; groupId: string }> = [];
+          const fileRemoveNow: string[] = [];    // 802: 1:1 an Alt-Peer (quittiert Dateien nie) → gesendet = raus
+          const fileCappedRemove: string[] = []; // 802: 1:1 quittungs-fähig am Attempts-Deckel
           const fileExpired: string[] = [];
           for (const f of pendingFiles) {
             if (f.groupId) {
@@ -920,27 +958,48 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
                 members,
               });
               if (results[0]?.delivered) {
-                fileDelivered.push(f.msgId);
                 fileDeliveredGroup.push({ msgId: f.msgId, groupId: f.groupId });
               } else break;
               continue;
             }
+            // 802 (4.77): 1:1-Datei. Bei quittungs-fähiger Gegenseite Outbox-first — die
+            // Datei-Quittung (msg_ack auf die chunkId → onDeliveryAck) räumt den Eintrag;
+            // hier nur Resend-Drossel + Attempts-Deckel. Ein Alt-Client quittiert Dateien
+            // nie → altes Verhalten (gesendet = raus), sonst würde die Datei bei jedem
+            // Wiederverbinden komplett neu übertragen.
+            const fkey = packetKey(roomId, 'file', f.msgId);
+            if (wasRecentlySent(fkey)) continue;
+            // 802 (4.77): Drossel VOR dem (langen) Transfer setzen — sonst könnte eine
+            // parallele Delta-Nachlieferung dieselbe Datei ein zweites Mal komplett
+            // übertragen (der flushingRooms-Guard deckt nur Flush-vs-Flush). Die Outbox
+            // trägt die Datei bis zur Quittung, ein false-'sent' im Delta ist folgenlos.
+            markPacketSent(fkey);
             const ok = await manager.sendFile(roomId, f.fileData, f.fileName, f.fileMime, f.msgId);
-            if (ok) fileDelivered.push(f.msgId);
-            else break;
+            if (!ok) break;
+            if (manager.peerSupportsDelivery(roomId)) {
+              const n = await bumpPendingFileAttempts(roomId, f.msgId);
+              if (n >= MAX_UNACKED_SEND_ATTEMPTS) {
+                fileCappedRemove.push(f.msgId);
+                forgetContactSend(roomId, 'file', f.msgId);
+              }
+            } else {
+              fileRemoveNow.push(f.msgId);
+              forgetContactSend(roomId, 'file', f.msgId); // evtl. Historie-Eintrag (Sendezeit noch quittungs-fähig) mit-räumen
+            }
           }
           if (fileExpired.length > 0) await removePendingFiles(roomId, fileExpired);
-          if (fileDelivered.length > 0) {
-            logDiag("chat", "pending flushed (files)", `room=${shortId(roomId)} n=${fileDelivered.length}`);
-            const fileGroupIdSet = new Set(fileDeliveredGroup.map((g) => g.msgId));
-            const fileDelivered1to1 = fileDelivered.filter((id) => !fileGroupIdSet.has(id));
-            if (fileDelivered1to1.length > 0) updateMessagesStatus(roomId, fileDelivered1to1, 'delivered');
+          if (fileCappedRemove.length > 0) await removePendingFiles(roomId, fileCappedRemove);
+          // Nicht-quittungs-fähige 1:1-Dateien + Gruppen-Dateien: gesendet = raus.
+          const fileRemoveOnSuccess = [...fileRemoveNow, ...fileDeliveredGroup.map((g) => g.msgId)];
+          if (fileRemoveOnSuccess.length > 0) await removePendingFiles(roomId, fileRemoveOnSuccess);
+          if (fileRemoveNow.length > 0 || fileDeliveredGroup.length > 0) {
+            logDiag("chat", "pending flushed (files)", `room=${shortId(roomId)} n=${fileRemoveNow.length + fileDeliveredGroup.length}`);
+            if (fileRemoveNow.length > 0) updateMessagesStatus(roomId, fileRemoveNow, 'delivered');
             for (const g of fileDeliveredGroup) updateMessagesStatus(g.groupId, [g.msgId], 'delivered');
-            await removePendingFiles(roomId, fileDelivered);
             if (activeChatStatusRef.current) {
               const activeRoom = activeChatDataRef.current?.roomId;
               if (activeRoom === roomId) {
-                for (const msgId of fileDelivered1to1) activeChatStatusRef.current(msgId, 'delivered');
+                for (const msgId of fileRemoveNow) activeChatStatusRef.current(msgId, 'delivered');
               }
               for (const g of fileDeliveredGroup) {
                 if (activeRoom === g.groupId) activeChatStatusRef.current(g.msgId, 'delivered');
@@ -2235,6 +2294,15 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // Eintrag wird wieder entfernt (die Live-Zustellung hat ja gegriffen).
     manager.onDeliveryAck((roomId, msgIds) => {
       removePendingMessages(roomId, msgIds);
+      // 802 (4.77): Die Quittung deckt Text UND Datei ab — der Empfänger quittiert
+      // eine 1:1-Datei nach dem Zusammenbau über denselben `msg_ack`-Kanal (ID =
+      // chunkId = msgId). Beides aus der Outbox + der Sende-Historie räumen (bestätigt
+      // = angekommen = nie wieder nachliefern).
+      void removePendingFiles(roomId, msgIds);
+      for (const id of msgIds) {
+        forgetContactSend(roomId, 'msg', id);
+        forgetContactSend(roomId, 'file', id);
+      }
       updateMessagesStatus(roomId, msgIds, 'delivered');
       if (activeChatDataRef.current?.roomId === roomId && activeChatStatusRef.current) {
         for (const msgId of msgIds) activeChatStatusRef.current(msgId, 'delivered');
@@ -2247,8 +2315,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // etwas. Jetzt: Nachricht zum Nachsenden vormerken (Reconnect-Flush reicht sie
     // nach), Status zurück auf 'pending', und den Empfänger per Push wecken — so
     // erscheint die native „neue Nachricht"-Benachrichtigung auf dem gesperrten Gerät.
-    manager.onDeliveryAckTimeout((roomId, msgId, text, peerDeviceId) => {
-      savePendingMessage(roomId, msgId, text);
+    manager.onDeliveryAckTimeout((roomId, msgId, peerDeviceId) => {
+      // 802 (4.77): Die Nachricht/Datei liegt seit Outbox-first schon vor dem Senden in
+      // der Queue — kein Vormerken mehr nötig. Hier nur den Status zurück auf 'pending'
+      // und den (scheinbar offenen, aber toten/eingefrorenen) Empfänger wecken.
       updateMessagesStatus(roomId, [msgId], 'pending');
       if (activeChatDataRef.current?.roomId === roomId && activeChatStatusRef.current) {
         activeChatStatusRef.current(msgId, 'pending');
@@ -2256,6 +2326,84 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const me = loadIdentity();
       if (me) void sendMessageWakeup(me.deviceId, getSigningKey(me), peerDeviceId);
     });
+
+    // 802 (4.77): generische Paket-Quittung (Aufgaben/Listen) — der Empfänger hat das
+    // `_ob`-Paket verarbeitet. removeTaskPendingByAckIds räumt Queue-Eintrag UND
+    // Sende-Historie (bestätigt = angekommen = nie wieder nachliefern).
+    manager.onPacketAck((roomId, ackIds) => {
+      removeTaskPendingByAckIds(roomId, ackIds);
+    });
+
+    // 802 (4.77): „was kam seit X?" — die Gegenseite fragt das Delta ab ihrem Cursor
+    // ab. Delta bauen, jedes fehlende Paket aus dem AKTUELLEN Store-Stand
+    // rekonstruieren + nachsenden (Empfänger dedupliziert idempotent), am Ende den
+    // WIRKLICH gelieferten Stand melden — ein gescheitertes Nachsenden (Leitung zu)
+    // drückt den gemeldeten Stand zurück, der Cursor des Fragers rückt nie über
+    // ungelieferte Pakete.
+    manager.onDeliveryStateRequest((roomId, since) => {
+      if (!shouldAnswerDeliveryState(roomId)) return;
+      const me = loadIdentity();
+      const peerDeviceId = getPeerIdFromRoomId(roomId, me?.deviceId);
+      if (!peerDeviceId) return;
+      void (async () => {
+        const { entries, maxSeq } = buildContactDelta(roomId, since);
+        let lastOk = since ?? 0;
+        for (const entry of entries) {
+          const rebuilder = getContactRebuilder(entry.kind);
+          if (!rebuilder) { lastOk = entry.seq; continue; } // ohne Rebuilder = queue-gedeckt
+          const result = await rebuilder(roomId, entry.domKey, peerDeviceId, entry).catch(() => 'failed' as const);
+          if (result === 'failed') break;       // Leitung zu → Runde hier abbrechen
+          lastOk = entry.seq;                    // 'sent' ODER 'gone' (gelöscht) = abgedeckt
+        }
+        const lastEntrySeq = entries.length ? entries[entries.length - 1].seq : 0;
+        // Alle Einträge durch (kein Abbruch) → voller maxSeq; sonst nur bis lastOk.
+        const reported = entries.length === 0 ? maxSeq : (lastOk >= lastEntrySeq ? maxSeq : lastOk);
+        void manager.sendDeliveryState(roomId, reported);
+      })();
+    });
+
+    // 802 (4.77): gemeldeter Stand der Gegenseite → eigenen Peer-Cursor vorrücken
+    // (nur monoton aufwärts). Die nächste Anfrage holt dann nur noch Neueres.
+    manager.onDeliveryState((roomId, maxSeq) => {
+      saveContactPeerSeq(roomId, maxSeq);
+    });
+
+    // 802 (4.77): Rebuilder für die Delta-Nachlieferung. Text/Diskussion aus dem
+    // lokalen Verlauf (sender='me'), Datei-Bytes aus der Outbox, Aufgaben/Listen aus
+    // dem aktuellen Store-Stand (registerTaskContactRebuilders).
+    registerContactRebuilder('msg', async (roomId, domKey) => {
+      const meId = loadIdentity()?.deviceId;
+      // Der Chat-Verlauf liegt KANONISCH (pro Kontakt), die Leitung/Historie aber pro
+      // Transport-Room — sonst liefe die Nachlieferung an ein Zweitgerät ins Leere.
+      const canonical = resolveCanonicalRoomId(roomId, meId);
+      const m = loadHistory(canonical).find((x) => x.id === domKey && x.sender === 'me');
+      if (!m) return 'gone';
+      const pkey = packetKey(roomId, 'msg', domKey);
+      if (wasRecentlySent(pkey)) return 'sent';
+      // Container-Diskussions-Kommentare tragen relatedTaskId → als task_discussion
+      // nachsenden, damit der Empfänger sie wieder dem Container zuordnet.
+      const ok = m.relatedTaskId
+        ? await manager.sendTaskDiscussion(roomId, m.text, m.id, m.relatedTaskId, m.relatedTaskTitle ?? '')
+        : await manager.send(roomId, m.text, m.id);
+      if (ok) markPacketSent(pkey);
+      return ok ? 'sent' : 'failed';
+    });
+    registerContactRebuilder('file', async (roomId, domKey) => {
+      // Unbestätigte 1:1-Dateien liegen (Outbox-first, quittungs-fähige Gegenseite)
+      // mit ihren Bytes in der Datei-Queue dieses Transport-Rooms. Quittiert +
+      // entfernt = nicht mehr in der Historie → hier 'gone' (abgedeckt).
+      const pending = await loadPendingFiles(roomId);
+      const f = pending.find((p) => p.msgId === domKey);
+      if (!f) return 'gone';
+      const pkey = packetKey(roomId, 'file', domKey);
+      if (wasRecentlySent(pkey)) return 'sent';
+      // 802 (4.77): VOR dem Transfer markieren (verhindert Flush-vs-Delta-Doppel-
+      // Übertragung derselben großen Datei); die Outbox trägt sie bis zur Quittung.
+      markPacketSent(pkey);
+      const ok = await manager.sendFile(roomId, f.fileData, f.fileName, f.fileMime, f.msgId);
+      return ok ? 'sent' : 'failed';
+    });
+    registerTaskContactRebuilders(manager);
 
     // Edit-Signal vom Peer empfangen → Nachricht in History + ChatScreen aktualisieren
     manager.onMessageEdit((roomId, msgId, newText) => {
