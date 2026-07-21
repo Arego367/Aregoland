@@ -385,10 +385,12 @@ export default function DayView({
   }, [openListId, taskLists, onOpenListConsumed]);
 
   // Freigabe-Aufgaben (5.60): Melde-Dialog (Mitglied) + Prüf-Dialog (Urheber).
-  const [reportingTask, setReportingTask] = useState<Task | null>(null);
+  // occDate gesetzt = Vorkommen einer WIEDERKEHRENDEN Freigabe-Aufgabe (11.24).
+  const [reportingTask, setReportingTask] = useState<{ task: Task; occDate?: string } | null>(null);
   const [decidingApproval, setDecidingApproval] = useState<{
     task: Task;
     member: TaskInvitedMember;
+    occDate?: string;
   } | null>(null);
 
   // 1158c — Cross-Raum-Aggregator. Alle mir zugewiesenen, offenen RoomTasks
@@ -567,7 +569,7 @@ export default function DayView({
   /** Meldet die eigene Erledigung einer Freigabe-Aufgabe (5.60) — mit optionalem
    *  Foto-Beweis: Blob in die Anhang-Ablage, Chunk-Fanout an die Empfänger, am
    *  Task reist nur der Verweis. */
-  const handleSubmitApprovalReport = (task: Task, photo: ApprovalPhoto | null) => {
+  const handleSubmitApprovalReport = (task: Task, photo: ApprovalPhoto | null, occDate?: string) => {
     if (!myDeviceId) return;
     const report = {
       reportedAt: new Date().toISOString(),
@@ -575,7 +577,7 @@ export default function DayView({
         ? { attachmentId: newAttachmentId(), attachmentMime: photo.mime }
         : {}),
     };
-    const updated = reportLocalApproval(task.id, myDeviceId, myName, report);
+    const updated = reportLocalApproval(task.id, myDeviceId, myName, report, occDate);
     setReportingTask(null);
     if (!updated) return;
     const recipients = approvalRecipients(updated);
@@ -602,6 +604,7 @@ export default function DayView({
       attachmentId: report.attachmentId,
       attachmentMime: report.attachmentMime,
       updatedAt: report.reportedAt,
+      date: occDate,
     };
     window.dispatchEvent(new CustomEvent('aregoland-send-task-approval-report', {
       detail: { msg, recipientDeviceIds: recipients },
@@ -617,16 +620,17 @@ export default function DayView({
     member: TaskInvitedMember,
     decision: 'approved' | 'rejected',
     rejectText?: string,
+    occDate?: string,
   ) => {
     if (!myDeviceId) return;
-    const updated = decideLocalApproval(task.id, member.deviceId, decision);
+    const updated = decideLocalApproval(task.id, member.deviceId, decision, occDate);
     setDecidingApproval(null);
     if (!updated) { refreshTasksAndLists(); return; }
     // Familien-Belohnung (11.24): bestätigt der Verwalter die Freigabe eines
-    // VERKNÜPFTEN Kindes, fällt EIN Punkt (idempotent über die Aufgaben-Id) und
-    // reist verschlüsselt an Kind + Mit-Verwalter (kein Punkt für ein Nicht-Kind).
+    // VERKNÜPFTEN Kindes, fällt EIN Punkt — pro VORKOMMEN bei wiederkehrenden
+    // Aufgaben (occDate im Schlüssel + als Serien-Tag). Kein Punkt für ein Nicht-Kind.
     if (decision === 'approved') {
-      const award = mintFamilyRewardOnConfirm(member.deviceId, task, todayIsoStr);
+      const award = mintFamilyRewardOnConfirm(member.deviceId, task, occDate ?? todayIsoStr, occDate);
       if (award) announceFamilyReward(award);
     }
     const msg: TaskApprovalDecisionMessage = {
@@ -637,6 +641,7 @@ export default function DayView({
       decision,
       updatedAt: updated.invitedMembers?.find((m) => m.deviceId === member.deviceId)?.updatedAt
         ?? new Date().toISOString(),
+      date: occDate,
     };
     window.dispatchEvent(new CustomEvent('aregoland-send-task-approval-decision', {
       detail: { msg, recipientDeviceIds: approvalRecipients(updated) },
@@ -835,7 +840,7 @@ export default function DayView({
       priorityEscalation: patch.recurrence ? patch.priorityEscalation : undefined,
       // Freigabe-Schalter (5.60): nur geteilt + ohne Wiederholung.
       requiresApproval:
-        invitedMembers && !patch.recurrence ? patch.requiresApproval : undefined,
+        invitedMembers ? patch.requiresApproval : undefined,
     });
     setEditingTask(null);
     refreshTasksAndLists();
@@ -1015,9 +1020,17 @@ export default function DayView({
       // räumt sie auf beiden Seiten). Der Urheber selbst hakt normal ab.
       const ownEntry = master.invitedMembers?.find((m) => m.deviceId === myDeviceId);
       const isApprovalMember =
-        master.requiresApproval && !master.recurrence &&
+        master.requiresApproval &&
         !!master.invitedBy && master.invitedBy !== myDeviceId;
-      if (isApprovalMember && ownEntry?.pendingApproval) {
+      // Wiederkehrende Freigabe-Aufgabe (11.24): pro Vorkommen melden. Schon
+      // gemeldet ODER bestätigt → kein erneutes Melden (der Urheber lehnt sonst ab).
+      if (isApprovalMember && master.recurrence && occ) {
+        const d = occ.date;
+        if (ownEntry?.pendingApprovals?.[d] || ownEntry?.approvedDates?.[d]) return;
+        setReportingTask({ task: master, occDate: d });
+        return;
+      }
+      if (isApprovalMember && !master.recurrence && ownEntry?.pendingApproval) {
         const updated = setLocalMemberStatus(taskId, myDeviceId, myName, 'open');
         if (updated) {
           dispatchTaskStatusUpdate(updated, 'open');
@@ -1026,8 +1039,8 @@ export default function DayView({
         refreshTasksAndLists();
         return;
       }
-      if (isApprovalMember && nextStatus === 'done') {
-        setReportingTask(master);
+      if (isApprovalMember && !master.recurrence && nextStatus === 'done') {
+        setReportingTask({ task: master });
         return;
       }
       const updated = setLocalMemberStatus(taskId, myDeviceId, myName, nextStatus);
@@ -1278,7 +1291,7 @@ export default function DayView({
           onDecrementCounter={handleDecrementCounter}
           onSnoozeItem={handleSnoozeItem}
           onOpenItem={handleOpenItemEditor}
-          onOpenApproval={(task, member) => setDecidingApproval({ task, member })}
+          onOpenApproval={(task, member, occDate) => setDecidingApproval({ task, member, occDate })}
           onKeepRevokedTask={handleKeepRevokedTask}
           onDeleteRevokedTask={handleDeleteRevokedTask}
           onCreateEntry={onCreateTask}
@@ -1326,7 +1339,7 @@ export default function DayView({
             onDecrementCounter={handleDecrementCounter}
             onSnoozeItem={handleSnoozeItem}
             onOpenItem={handleOpenItemEditor}
-            onOpenApproval={(task, member) => setDecidingApproval({ task, member })}
+            onOpenApproval={(task, member, occDate) => setDecidingApproval({ task, member, occDate })}
             onAddItem={(title) => handleAddListItem(list.id, title)}
             onOpenEditContainer={() => setEditingList(list)}
             onKeepRevoked={() => handleKeepRevokedList(list.id)}
@@ -1393,8 +1406,8 @@ export default function DayView({
         {/* Freigabe-Aufgaben (5.60): Erledigung melden (Mitglied) … */}
         {reportingTask && (
           <TaskApprovalReportDialog
-            task={reportingTask}
-            onSubmit={(photo) => handleSubmitApprovalReport(reportingTask, photo)}
+            task={reportingTask.task}
+            onSubmit={(photo) => handleSubmitApprovalReport(reportingTask.task, photo, reportingTask.occDate)}
             onClose={() => setReportingTask(null)}
           />
         )}
@@ -1404,9 +1417,9 @@ export default function DayView({
             task={decidingApproval.task}
             member={decidingApproval.member}
             onApprove={() =>
-              handleApprovalDecision(decidingApproval.task, decidingApproval.member, 'approved')}
+              handleApprovalDecision(decidingApproval.task, decidingApproval.member, 'approved', undefined, decidingApproval.occDate)}
             onReject={(text) =>
-              handleApprovalDecision(decidingApproval.task, decidingApproval.member, 'rejected', text)}
+              handleApprovalDecision(decidingApproval.task, decidingApproval.member, 'rejected', text, decidingApproval.occDate)}
             onClose={() => setDecidingApproval(null)}
           />
         )}
@@ -2418,7 +2431,7 @@ function ContainerBubble({
   onSnoozeItem: (id: string, untilDay: string) => void;
   onOpenItem: (task: Task) => void;
   /** Prüf-Dialog des Urhebers für gemeldete Erledigungen (5.60). */
-  onOpenApproval?: (task: Task, member: TaskInvitedMember) => void;
+  onOpenApproval?: (task: Task, member: TaskInvitedMember, occDate?: string) => void;
   onAddItem?: (title: string) => void;
   onOpenEditContainer?: () => void;
   /** „Behalten" auf einer vom Ersteller zurückgezogenen Liste (817b) — Liste
@@ -2921,7 +2934,7 @@ function ItemRow({
   onSnooze: (id: string, until: string) => void;
   onOpenItem: (task: Task) => void;
   /** Öffnet den Prüf-Dialog des Urhebers für eine gemeldete Erledigung (5.60). */
-  onOpenApproval?: (task: Task, member: TaskInvitedMember) => void;
+  onOpenApproval?: (task: Task, member: TaskInvitedMember, occDate?: string) => void;
   /** „Behalten"/„Löschen" auf einer zurückgezogenen geteilten Aufgabe (817g). */
   onKeepRevoked?: (id: string) => void;
   onDeleteRevoked?: (id: string) => void;
@@ -2951,11 +2964,20 @@ function ItemRow({
   // statt einer Checkbox nur eine „zugewiesen"-Markierung; das Prüfen läuft über
   // den Freigabe-Knopf (5.60). „Erledigt", wenn ALLE Teilnehmer erledigt sind.
   const ownerAssignedOnly = ownerNotParticipating(master, myDeviceId);
+  // Wiederkehrende Freigabe-Aufgabe (11.24): der Bestätigt-Stand eines Vorkommens
+  // lebt in `approvedDates[day]` (nicht in `completedDates`). Eigene Sicht = eigener
+  // Eintrag; Urheber-Sicht (nicht teilnehmend) = alle Teilnehmer haben bestätigt.
+  const isRecApproval = !!master.requiresApproval && isInvited && !!master.recurrence && !!occ;
+  const nonOwnerMembers = (master.invitedMembers ?? []).filter((m) => m.deviceId !== master.invitedBy);
   const ownStatus = ownerAssignedOnly
     ? ((master.invitedMembers ?? []).every((m) => m.status === "done") ? "done" : "open")
     : (ownMember?.status ?? master.status);
-  const isDone = (isInvited ? ownStatus : item.status) === "done";
-  const isSnoozed = (isInvited ? ownStatus : item.status) === "snoozed";
+  const isDone = isRecApproval
+    ? (ownerAssignedOnly
+        ? (nonOwnerMembers.length > 0 && nonOwnerMembers.every((m) => !!m.approvedDates?.[day]))
+        : !!ownMember?.approvedDates?.[day])
+    : (isInvited ? ownStatus : item.status) === "done";
+  const isSnoozed = !isRecApproval && (isInvited ? ownStatus : item.status) === "snoozed";
   const isRecurrenceInstance = !!occ;
   const hasReminder = !!master.reminder;
   // Multi-Tap seit 1161d Opt-in (Default aus) — nur bei ausdrücklich gesetztem Flag.
@@ -2975,11 +2997,15 @@ function ItemRow({
 
   // Freigabe-Aufgabe (5.60): eigener Schwebe-Zustand (gemeldet, wartet auf den
   // Urheber) + als Urheber die gemeldeten Mitglieder zum Prüfen.
-  const isApprovalTask = !!master.requiresApproval && !master.recurrence && isInvited;
-  const ownPendingApproval = isApprovalTask ? ownMember?.pendingApproval : undefined;
+  const isApprovalTask = !!master.requiresApproval && isInvited;
+  // Schwebe: wiederkehrend pro Vorkommen (pendingApprovals[day]), sonst Einzel-Slot.
+  const ownPendingApproval = !isApprovalTask
+    ? undefined
+    : (master.recurrence ? ownMember?.pendingApprovals?.[day] : ownMember?.pendingApproval);
   const reportedMembers = isApprovalTask && master.invitedBy === myDeviceId
     ? (master.invitedMembers ?? []).filter(
-        (m) => m.deviceId !== myDeviceId && m.pendingApproval,
+        (m) => m.deviceId !== myDeviceId &&
+          (master.recurrence ? !!m.pendingApprovals?.[day] : !!m.pendingApproval),
       )
     : [];
 
@@ -3142,7 +3168,7 @@ function ItemRow({
         <button
           key={m.deviceId}
           type="button"
-          onClick={() => onOpenApproval(master, m)}
+          onClick={() => onOpenApproval(master, m, master.recurrence ? day : undefined)}
           className="ms-8 mb-1 flex items-center gap-1.5 px-3 py-2 min-h-[44px] rounded-xl text-xs font-semibold bg-warning-soft border border-warning/30 text-warning hover:brightness-110 focus-visible:ring-2 ring-blue-500"
         >
           <Clock3 size={12} aria-hidden="true" />

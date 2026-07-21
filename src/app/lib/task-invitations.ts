@@ -355,6 +355,7 @@ export function handleTaskApprovalReport(
       attachmentId: msg.attachmentId,
       attachmentMime: msg.attachmentMime,
     },
+    msg.date,
   );
 }
 
@@ -375,6 +376,7 @@ export function handleTaskApprovalDecision(
     msg.memberDeviceId,
     msg.decision,
     msg.updatedAt,
+    msg.date,
   );
 }
 

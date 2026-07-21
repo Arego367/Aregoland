@@ -112,6 +112,13 @@ console.log("mintFamilyRewardOnConfirm");
   check("idempotent: kein zweiter Punkt (Reopen→Neu-Bestätigen)", again !== null && loadFamilyAwards().length === 1);
   const notChild = mintFamilyRewardOnConfirm("AC-STRANGER", { id: "task-x", title: "X" }, "2026-06-16");
   check("Nicht-Kind → null, kein Award", notChild === null && loadFamilyAwards().length === 1);
+  // Wiederkehrend (11.24): JEDES Vorkommen gibt einen eigenen Punkt (occDate im Schlüssel).
+  const occMon = mintFamilyRewardOnConfirm("AC-KID", { id: "chore-1", title: "Bett" }, "2026-06-16", "2026-06-16");
+  const occTue = mintFamilyRewardOnConfirm("AC-KID", { id: "chore-1", title: "Bett" }, "2026-06-17", "2026-06-17");
+  check("wiederkehrend: je Vorkommen ein eigener Punkt", !!occMon && !!occTue && occMon.id !== occTue.id);
+  check("wiederkehrend: Serien-Tag = Vorkommens-Tag", occMon.day === "2026-06-16" && occTue.day === "2026-06-17");
+  const occMonAgain = mintFamilyRewardOnConfirm("AC-KID", { id: "chore-1", title: "Bett" }, "2026-06-16", "2026-06-16");
+  check("wiederkehrend: dasselbe Vorkommen bleibt idempotent", occMonAgain.id === occMon.id && loadFamilyAwards().filter((a) => a.id === occMon.id).length === 1);
 }
 
 console.log(failures === 0 ? "\nAlle Familien-Belohnungs-Checks bestanden." : `\n${failures} Check(s) fehlgeschlagen.`);

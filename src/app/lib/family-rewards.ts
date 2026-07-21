@@ -140,23 +140,31 @@ export function loadFamilyAwards(): FamilyRewardAward[] {
  * über die Aufgaben-`id` — ein Reopen→Neu-Bestätigen gibt keinen zweiten Punkt.
  * Liefert den Award (neu ODER bestehend) fürs Rundsenden zurück, sonst `null`.
  */
-export function mintFamilyRewardOnConfirm(childDeviceId: string, task: Task, todayDay: string): FamilyRewardAward | null {
+export function mintFamilyRewardOnConfirm(
+  childDeviceId: string,
+  task: Task,
+  todayDay: string,
+  occDate?: string,
+): FamilyRewardAward | null {
   const me = loadIdentity()?.deviceId ?? "";
   if (!me || !childDeviceId) return null;
   // Nur verknüpfte Kinder sammeln Familien-Punkte (kein Punkt für einen Erwachsenen-Peer).
   if (!isMyChild(childDeviceId)) return null;
   if (!task.id) return null;
-  // Id per Aufgabe UND Kind: derselbe Auftrag zweimal bestätigt = ein Punkt
-  // (idempotent); wird der Auftrag nach dem Wieder-Öffnen einem ANDEREN Kind
-  // zugewiesen und bestätigt, bekommt dieses Kind seinen eigenen Punkt.
-  const id = `${task.id}:${childDeviceId}`;
+  // Id per Aufgabe (+ Vorkommen) UND Kind: derselbe (Vorkommens-)Auftrag zweimal
+  // bestätigt = ein Punkt (idempotent). Bei einer wiederkehrenden Aufgabe (11.24)
+  // gibt JEDES bestätigte Vorkommen einen EIGENEN Punkt (`occDate` im Schlüssel).
+  // Nach Neu-Zuweisung an ein ANDERES Kind bekommt dieses seinen eigenen Punkt.
+  const id = occDate ? `${task.id}:${occDate}:${childDeviceId}` : `${task.id}:${childDeviceId}`;
   const existing = readAll().find((x) => x.id === id);
   if (existing) return existing; // schon geprägt → nur erneut senden, nicht doppelt zählen
   const award: FamilyRewardAward = {
     id,
     childDeviceId,
     points: FAMILY_REWARD_POINTS,
-    day: todayDay,
+    // Der Tag der SERIE ist der Vorkommens-Tag (die Chore „für Montag"), nicht der
+    // Bestätigungstag — so zählt die Wochen-Serie die Chore-Tage korrekt.
+    day: occDate ?? todayDay,
     awardedBy: me,
     taskTitle: (task.title || "").slice(0, 200) || undefined,
     updatedAt: new Date().toISOString(),

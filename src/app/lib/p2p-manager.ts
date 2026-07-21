@@ -809,6 +809,9 @@ export interface TaskApprovalReportMessage {
   attachmentMime?: string;
   /** LWW-Anker für den Mitglieder-Eintrag. */
   updatedAt: string;
+  /** Vorkommens-Tag `YYYY-MM-DD` bei WIEDERKEHRENDEN Freigabe-Aufgaben (11.24) —
+   *  fehlt bei einmaligen (Einzel-Slot). */
+  date?: string;
 }
 
 /**
@@ -827,6 +830,8 @@ export interface TaskApprovalDecisionMessage {
   memberDeviceId: string;
   decision: 'approved' | 'rejected';
   updatedAt: string;
+  /** Vorkommens-Tag `YYYY-MM-DD` bei WIEDERKEHRENDEN Freigabe-Aufgaben (11.24). */
+  date?: string;
 }
 
 /** Kreis-Moment (privater Feed) — Wire-Form; Foto reist getrennt in Chunks. */

@@ -482,7 +482,7 @@ export default function TaskEditorModal({
       // verworfen (Muster allowMultiTap): ohne Mitglieder gibt es niemanden,
       // der melden könnte; pro Vorkommen gibt es keinen Schwebe-Zustand.
       requiresApproval:
-        !recurrence && memberIds.length > 0 && requiresApproval ? true : undefined,
+        memberIds.length > 0 && requiresApproval ? true : undefined,
       // Selbst-Teilnahme nur bei geteilten Aufgaben relevant (5.65).
       includeSelf: memberIds.length > 0 ? includeSelf : undefined,
     });
@@ -1201,7 +1201,7 @@ export default function TaskEditorModal({
             {/* Freigabe-Schalter (5.60) — nur bei geteilten Aufgaben ohne
                 Wiederholung. Beim Empfänger sichtbar aber gesperrt, damit er
                 erkennt, dass seine Erledigung bestätigt werden muss. */}
-            {(memberIds.length > 0 || initial?.requiresApproval) && !isRecurring && (
+            {(memberIds.length > 0 || initial?.requiresApproval) && (
               <div className="mt-3">
                 <label className="flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-surface border border-line cursor-pointer">
                   <span className="text-sm text-fg-muted">

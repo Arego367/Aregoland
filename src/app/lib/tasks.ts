@@ -1360,14 +1360,39 @@ export function reportLocalApproval(
   deviceId: string,
   name: string,
   report: TaskApprovalReport,
+  occDate?: string,
 ): Task | undefined {
   const all = loadTasks();
   const idx = all.findIndex((t) => t.id === taskId);
   if (idx < 0) return undefined;
   const master = all[idx];
-  if (!master.requiresApproval || master.recurrence) return undefined;
+  if (!master.requiresApproval) return undefined;
   const members = (master.invitedMembers ?? []).slice();
   const memberIdx = members.findIndex((m) => m.deviceId === deviceId);
+  if (master.recurrence) {
+    // Wiederkehrende Freigabe-Aufgabe (11.24): Schwebe PRO VORKOMMEN — mehrere
+    // Vorkommen können gleichzeitig schweben. Kein Master-Status-Wipe (der
+    // Master bleibt offen, jedes Vorkommen führt seinen eigenen Stand).
+    if (!occDate || !/^\d{4}-\d{2}-\d{2}$/.test(occDate)) return undefined;
+    const prev: TaskInvitedMember = memberIdx >= 0
+      ? members[memberIdx]
+      : { deviceId, name, status: 'open', updatedAt: report.reportedAt };
+    const entry: TaskInvitedMember = {
+      ...prev,
+      deviceId,
+      name,
+      pendingApprovals: { ...(prev.pendingApprovals ?? {}), [occDate]: report },
+      updatedAt: report.reportedAt,
+    };
+    if (memberIdx >= 0) members[memberIdx] = entry;
+    else members.push(entry);
+    const nextMaster: Task = { ...master, invitedMembers: members, updatedAt: report.reportedAt };
+    all[idx] = nextMaster;
+    saveTasks(all);
+    broadcastTaskUpsert(nextMaster, 'update');
+    reconcileTaskScheduling(nextMaster, nextMaster.id);
+    return nextMaster;
+  }
   const memberEntry: TaskInvitedMember = {
     deviceId,
     name,
@@ -1417,14 +1442,39 @@ export function applyRemoteApprovalReport(
   taskId: string,
   member: { deviceId: string; name: string; updatedAt: string },
   report: TaskApprovalReport,
+  occDate?: string,
 ): boolean {
   const all = loadTasks();
   const idx = all.findIndex((t) => t.id === taskId);
   if (idx < 0) return false;
   const master = all[idx];
-  if (!master.requiresApproval || master.recurrence) return false;
+  if (!master.requiresApproval) return false;
   const members = (master.invitedMembers ?? []).slice();
   const memberIdx = members.findIndex((m) => m.deviceId === member.deviceId);
+  if (master.recurrence) {
+    // Wiederkehrend (11.24): PER-SCHLÜSSEL-Merge in pendingApprovals[occDate] —
+    // neuere Meldung (reportedAt) gewinnt, andere Vorkommen bleiben unangetastet.
+    if (!occDate || !/^\d{4}-\d{2}-\d{2}$/.test(occDate)) return false;
+    const prev: TaskInvitedMember | undefined = memberIdx >= 0 ? members[memberIdx] : undefined;
+    const existingReport = prev?.pendingApprovals?.[occDate];
+    if (existingReport && Date.parse(existingReport.reportedAt) >= Date.parse(report.reportedAt)) return false;
+    const base: TaskInvitedMember = prev ?? { deviceId: member.deviceId, name: member.name, status: 'open', updatedAt: member.updatedAt };
+    const entry: TaskInvitedMember = {
+      ...base,
+      name: member.name,
+      pendingApprovals: { ...(base.pendingApprovals ?? {}), [occDate]: report },
+    };
+    if (memberIdx >= 0) members[memberIdx] = entry;
+    else members.push(entry);
+    const iAmOwnerRec = !!master.invitedBy && ownDeviceIds().has(master.invitedBy);
+    const nextRec: Task = iAmOwnerRec
+      ? { ...master, invitedMembers: members, updatedAt: nowIso() }
+      : { ...master, invitedMembers: members };
+    all[idx] = nextRec;
+    saveTasks(all);
+    if (iAmOwnerRec) broadcastTaskUpsert(nextRec, 'update');
+    return true;
+  }
   const incoming: TaskInvitedMember = {
     deviceId: member.deviceId,
     name: member.name,
@@ -1465,6 +1515,7 @@ export function decideLocalApproval(
   taskId: string,
   memberDeviceId: string,
   decision: 'approved' | 'rejected',
+  occDate?: string,
 ): Task | undefined {
   const all = loadTasks();
   const idx = all.findIndex((t) => t.id === taskId);
@@ -1477,8 +1528,33 @@ export function decideLocalApproval(
   if (!master.invitedBy || !ownDeviceIds().has(master.invitedBy)) return undefined;
   const members = (master.invitedMembers ?? []).slice();
   const memberIdx = members.findIndex((m) => m.deviceId === memberDeviceId);
-  if (memberIdx < 0 || !members[memberIdx].pendingApproval) return undefined;
+  if (memberIdx < 0) return undefined;
   const stamp = nowIso();
+  if (master.recurrence) {
+    // Wiederkehrend (11.24): PRO VORKOMMEN. `approved` stempelt approvedDates[occ]
+    // (Urheber-autorisierter Bestätigt-Stand), `rejected` räumt nur die Schwebe
+    // dieses Vorkommens (Kind kann neu melden). completedDates/Master-Status
+    // bleiben unberührt — der Bestätigt-Stand lebt allein in approvedDates.
+    const prev = members[memberIdx];
+    if (!occDate || !prev.pendingApprovals?.[occDate]) return undefined;
+    const pending = { ...(prev.pendingApprovals ?? {}) };
+    delete pending[occDate];
+    const approved = decision === 'approved'
+      ? { ...(prev.approvedDates ?? {}), [occDate]: stamp }
+      : { ...(prev.approvedDates ?? {}) };
+    members[memberIdx] = {
+      ...prev,
+      pendingApprovals: Object.keys(pending).length ? pending : undefined,
+      approvedDates: Object.keys(approved).length ? approved : undefined,
+      updatedAt: stamp,
+    };
+    const nextRec: Task = { ...master, invitedMembers: members, updatedAt: stamp };
+    all[idx] = nextRec;
+    saveTasks(all);
+    broadcastTaskUpsert(nextRec, 'update');
+    return nextRec;
+  }
+  if (!members[memberIdx].pendingApproval) return undefined;
   members[memberIdx] = {
     deviceId: memberDeviceId,
     name: members[memberIdx].name,
@@ -1513,16 +1589,42 @@ export function applyRemoteApprovalDecision(
   memberDeviceId: string,
   decision: 'approved' | 'rejected',
   updatedAt: string,
+  occDate?: string,
 ): boolean {
   const all = loadTasks();
   const idx = all.findIndex((t) => t.id === taskId);
   if (idx < 0) return false;
   const master = all[idx];
   if (!master.requiresApproval) return false;
+  // HÄRTUNG (unverändert): nur das Urheber-Konto finalisiert. Gilt auch pro Vorkommen.
   if (!master.invitedBy || master.invitedBy !== senderDeviceId) return false;
   const members = (master.invitedMembers ?? []).slice();
   const memberIdx = members.findIndex((m) => m.deviceId === memberDeviceId);
   if (memberIdx < 0) return false;
+  if (master.recurrence) {
+    // Wiederkehrend (11.24): PER-SCHLÜSSEL. `approved` stempelt approvedDates[occ]
+    // (nur der Urheber, oben geprüft), `rejected` räumt nur die Schwebe. Kein
+    // Master-Status-Spiegel, kein completedDates — der Bestätigt-Stand lebt in
+    // approvedDates. Idempotent/monoton pro Vorkommen.
+    if (!occDate || !/^\d{4}-\d{2}-\d{2}$/.test(occDate)) return false;
+    const prev = members[memberIdx];
+    const pending = { ...(prev.pendingApprovals ?? {}) };
+    delete pending[occDate];
+    const approved = decision === 'approved'
+      ? { ...(prev.approvedDates ?? {}), [occDate]: updatedAt }
+      : { ...(prev.approvedDates ?? {}) };
+    members[memberIdx] = {
+      ...prev,
+      pendingApprovals: Object.keys(pending).length ? pending : undefined,
+      approvedDates: Object.keys(approved).length ? approved : undefined,
+      updatedAt: Date.parse(updatedAt) > Date.parse(prev.updatedAt) ? updatedAt : prev.updatedAt,
+    };
+    const nextRec: Task = { ...master, invitedMembers: members };
+    all[idx] = nextRec;
+    saveTasks(all);
+    if (ownDeviceIds().has(memberDeviceId)) broadcastTaskUpsert(nextRec, 'update');
+    return true;
+  }
   const existing = members[memberIdx];
   if (Date.parse(existing.updatedAt) >= Date.parse(updatedAt)) return false;
   const nextStatus: TaskStatus = decision === 'approved' ? 'done' : 'open';
@@ -1579,6 +1681,36 @@ export function applyRemoteApprovalDecision(
  * Der Empfänger bekommt einen eigenen Mitglieder-Eintrag mit `status: 'open'`,
  * falls noch nicht vorhanden.
  */
+/** Sub-Merge der Pro-Vorkommen-Meldungen (11.24): Union pro Tag, neuere Meldung
+ *  (reportedAt) gewinnt — laufende Vorkommen bleiben erhalten (kein Wholesale-Verlust). */
+function mergePendingApprovals(
+  a?: Record<string, TaskApprovalReport>,
+  b?: Record<string, TaskApprovalReport>,
+): Record<string, TaskApprovalReport> | undefined {
+  if (!a && !b) return undefined;
+  const out: Record<string, TaskApprovalReport> = { ...(a ?? {}) };
+  for (const [k, v] of Object.entries(b ?? {})) {
+    const prev = out[k];
+    if (!prev || Date.parse(v.reportedAt) > Date.parse(prev.reportedAt)) out[k] = v;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+/** Sub-Merge der Urheber-Bestätigungen (11.24): Union pro Tag, späteres
+ *  confirmedAt gewinnt. Wächst NUR über den Urheber (Aufrufer prüft `senderIsOwner`). */
+function mergeApprovedDates(
+  a?: Record<string, string>,
+  b?: Record<string, string>,
+): Record<string, string> | undefined {
+  if (!a && !b) return undefined;
+  const out: Record<string, string> = { ...(a ?? {}) };
+  for (const [k, v] of Object.entries(b ?? {})) {
+    const prev = out[k];
+    if (!prev || Date.parse(v) > Date.parse(prev)) out[k] = v;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
 export function applyReceivedInvite(
   incoming: Task,
   myDeviceId: string,
@@ -1667,10 +1799,28 @@ export function applyReceivedInvite(
     // nicht durchbringen — done kommt ausschließlich über die Urheber-Decision
     // (`applyRemoteApprovalDecision`), eine Meldung über den gebundenen
     // `task_approval_report`-Weg. Der lokale Stand bleibt unangetastet.
-    if (guardMembers && (m.status === 'done' || m.pendingApproval)) continue;
-    if (!local || Date.parse(m.updatedAt) > Date.parse(local.updatedAt)) {
-      memberMap.set(m.deviceId, m);
+    // Wholesale-Basis (Status/Name/Einzel-Slot pendingApproval) wie bisher:
+    let base: TaskInvitedMember;
+    if (guardMembers && (m.status === 'done' || m.pendingApproval)) {
+      // Nicht-Urheber darf done/Einzel-Slot nicht durchbringen → lokalen Stand behalten.
+      base = local ?? { deviceId: m.deviceId, name: m.name, status: 'open', updatedAt: m.updatedAt };
+    } else if (!local || Date.parse(m.updatedAt) > Date.parse(local.updatedAt)) {
+      base = m;
+    } else {
+      base = local;
     }
+    // Pro-Vorkommen-Maps (11.24) SUB-mergen — unabhängig vom Wholesale-Stempel,
+    // sonst überschriebe ein Invite laufende Vorkommen. `approvedDates`
+    // (Bestätigt-Autorität) wächst NUR über den Urheber; `pendingApprovals`
+    // ebenso nur über einen Urheber-Invite (der Melde-Weg läuft über
+    // `task_approval_report`, nicht über den Invite).
+    const mergedPending = guardMembers
+      ? local?.pendingApprovals
+      : mergePendingApprovals(local?.pendingApprovals, m.pendingApprovals);
+    const mergedApproved = senderIsOwner
+      ? mergeApprovedDates(local?.approvedDates, m.approvedDates)
+      : local?.approvedDates;
+    memberMap.set(m.deviceId, { ...base, pendingApprovals: mergedPending, approvedDates: mergedApproved });
   }
   if (!memberMap.has(myDeviceId)) {
     memberMap.set(myDeviceId, {

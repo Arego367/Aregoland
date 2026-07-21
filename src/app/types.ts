@@ -463,6 +463,22 @@ export interface TaskInvitedMember {
    * weiterhin wholesale über `updatedAt`; Status-Wechsel räumen die Schwebe.
    */
   pendingApproval?: TaskApprovalReport;
+  /**
+   * Wiederkehrende Freigabe-Aufgaben (5.60 → 11.24): der Schwebe-Zustand und die
+   * Bestätigung liegen PRO VORKOMMEN, nicht im Einzel-Slot `pendingApproval`
+   * (mehrere Vorkommen können gleichzeitig in verschiedenen Zuständen sein).
+   * `pendingApprovals[YYYY-MM-DD]` = gemeldete, noch unbestätigte Erledigung eines
+   * Vorkommens (vom Mitglied verfasst). Diese Maps mergen PRO SCHLÜSSEL (nicht
+   * wholesale über `updatedAt`).
+   */
+  pendingApprovals?: Record<string, TaskApprovalReport>;
+  /**
+   * `approvedDates[YYYY-MM-DD]` = ISO-Zeitstempel der Urheber-Bestätigung eines
+   * Vorkommens (vom URHEBER verfasst). Dies — NICHT `completedDates` — ist der
+   * bestätigt-erledigt-Stand einer wiederkehrenden Freigabe-Aufgabe; nur der
+   * Urheber darf ihn setzen (Empfangs-Härtung in `applyReceivedInvite`).
+   */
+  approvedDates?: Record<string, string>;
 }
 
 /**

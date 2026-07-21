@@ -368,6 +368,64 @@ handleTaskInvite({
 }, "M1", "Ich", "I2");
 ok(member("T1", "E1")?.status === "done", "Urheber-Invite (über Zweitgerät I2) darf done tragen — legitimer Edit nach Bestätigung");
 
+// ── WIEDERKEHRENDE Freigabe-Aufgabe — pro Vorkommen (11.24) ──────────────────
+function seedRecurringOwner() {
+  localStorage.setItem(TASKS_KEY, JSON.stringify([{
+    id: "T3", title: "Bett machen", status: "open", createdAt: OLD, updatedAt: OLD,
+    requiresApproval: true, recurrence: "FREQ=DAILY", invitedBy: "M1",
+    invitedMembers: [
+      { deviceId: "M1", name: "Ich", status: "open", updatedAt: OLD },
+      { deviceId: "A1", name: "Anna", status: "open", updatedAt: OLD },
+    ],
+  }]));
+}
+seedRecurringOwner();
+applyRemoteApprovalReport("T3", { deviceId: "A1", name: "Anna", updatedAt: fresh() }, { reportedAt: fresh() }, "2026-06-15");
+ok(!!member("T3", "A1")?.pendingApprovals?.["2026-06-15"], "wiederkehrend: Meldung → pendingApprovals[Vorkommen]");
+ok(!member("T3", "A1")?.pendingApproval, "wiederkehrend: Einzel-Slot pendingApproval bleibt leer");
+applyRemoteApprovalReport("T3", { deviceId: "A1", name: "Anna", updatedAt: fresh() }, { reportedAt: fresh() }, "2026-06-16");
+ok(!!member("T3", "A1")?.pendingApprovals?.["2026-06-15"] && !!member("T3", "A1")?.pendingApprovals?.["2026-06-16"], "zwei Vorkommen schweben gleichzeitig (kein Wholesale-Verlust)");
+decideLocalApproval("T3", "A1", "approved", "2026-06-15");
+ok(!!member("T3", "A1")?.approvedDates?.["2026-06-15"], "Bestätigung stempelt approvedDates[Montag]");
+ok(!member("T3", "A1")?.pendingApprovals?.["2026-06-15"], "bestätigtes Vorkommen ist nicht mehr in Schwebe");
+ok(!!member("T3", "A1")?.pendingApprovals?.["2026-06-16"], "Dienstag bleibt unabhängig in Schwebe");
+ok(!task("T3").completedDates, "completedDates bleibt LEER (Bestätigt-Stand lebt in approvedDates)");
+decideLocalApproval("T3", "A1", "rejected", "2026-06-16");
+ok(!member("T3", "A1")?.pendingApprovals?.["2026-06-16"] && !member("T3", "A1")?.approvedDates?.["2026-06-16"], "Ablehnung räumt nur die Schwebe des Vorkommens");
+ok(!!member("T3", "A1")?.approvedDates?.["2026-06-15"], "Montag bleibt bestätigt");
+// Einmalige Aufgabe ist unberührt (kein occDate → Einzel-Slot)
+seedAsOwner();
+applyRemoteApprovalReport("T2", { deviceId: "A1", name: "Anna", updatedAt: fresh() }, { reportedAt: fresh() });
+ok(!!member("T2", "A1")?.pendingApproval && !member("T2", "A1")?.pendingApprovals, "einmalig: weiterhin Einzel-Slot, keine Vorkommens-Map");
+
+// ── Sub-Merge + Urheber-Guard der Vorkommens-Maps (Sicherheit) ───────────────
+// Lokal: I1 Urheber, A1 hat pending[Mo] + approved[Di]; ICH (M1) bin Mitglied.
+localStorage.setItem(TASKS_KEY, JSON.stringify([{
+  id: "T4", title: "Abwasch", status: "open", createdAt: OLD, updatedAt: OLD,
+  requiresApproval: true, recurrence: "FREQ=DAILY", invitedBy: "I1",
+  invitedMembers: [
+    { deviceId: "I1", name: "Inviter", status: "open", updatedAt: OLD },
+    { deviceId: "A1", name: "Anna", status: "open", updatedAt: OLD, pendingApprovals: { "2026-06-15": { reportedAt: OLD } }, approvedDates: { "2026-06-16": OLD } },
+    { deviceId: "M1", name: "Ich", status: "open", updatedAt: OLD },
+  ],
+}]));
+const incomingT4 = (senderApproved) => ({
+  id: "T4", title: "Abwasch", status: "open", createdAt: OLD, updatedAt: fresh(),
+  requiresApproval: true, recurrence: "FREQ=DAILY", invitedBy: "I1",
+  invitedMembers: [
+    { deviceId: "I1", name: "Inviter", status: "open", updatedAt: OLD },
+    { deviceId: "A1", name: "Anna", status: "open", updatedAt: fresh(), approvedDates: senderApproved },
+    { deviceId: "M1", name: "Ich", status: "open", updatedAt: OLD },
+  ],
+});
+// Urheber-Invite (I1) bringt approved[Mi] — Union, lokale Maps bleiben erhalten.
+applyReceivedInvite(incomingT4({ "2026-06-17": fresh() }), "M1", "Ich", "I1", true);
+ok(!!member("T4", "A1")?.approvedDates?.["2026-06-16"] && !!member("T4", "A1")?.approvedDates?.["2026-06-17"], "Urheber-Invite: approvedDates werden per Schlüssel UNIONIERT");
+ok(!!member("T4", "A1")?.pendingApprovals?.["2026-06-15"], "Invite überschreibt laufende pendingApprovals NICHT (Sub-Merge)");
+// Nicht-Urheber-Invite (E1) will approved[Do] einschleusen → ABGEWIESEN.
+applyReceivedInvite(incomingT4({ "2026-06-18": fresh() }), "M1", "Ich", "E1", false);
+ok(!member("T4", "A1")?.approvedDates?.["2026-06-18"], "Nicht-Urheber kann approvedDates NICHT wachsen lassen (Härtung)");
+
 // ── Ergebnis ─────────────────────────────────────────────────────────────────
 console.log(failed === 0 ? "\nAlle Freigabe-Tests grün." : `\n${failed} Test(s) rot.`);
 process.exit(failed === 0 ? 0 : 1);
