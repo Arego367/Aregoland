@@ -28,7 +28,9 @@ import {
   reduceChatMediaToPreview,
   type ChatMediaOrigin,
 } from "@/app/lib/chat-media";
-import { listDiaryMediaMeta, reduceDiaryMediaToPreview } from "@/app/lib/diary-media";
+import { listDiaryMediaMeta, listDiaryPhotoIds, reduceDiaryMediaToPreview } from "@/app/lib/diary-media";
+import { computeStoragePressure, loadStorageLimit } from "@/app/lib/storage-limit";
+import { refreshStorageEstimate } from "@/app/lib/storage-persist";
 
 /** Reduziert die Chat-Medien EINER Herkunft. Gibt zurück, wie viele reduziert wurden. */
 async function reduceMirrorChat(origin: ChatMediaOrigin): Promise<number> {
@@ -98,5 +100,87 @@ export async function reduceMirrorMedia(): Promise<void> {
     await reduceMirrorDiary();
   } catch {
     /* Reduzieren ist eine Aufräum-Kür — nie auf Kosten eines Originals. */
+  }
+}
+
+// ── Speicher-Limit koppeln (851s): bei Druck die kältesten reduzieren ────────
+
+/** Ziel-Anteil des Limits, unter den bei Druck zurück-reduziert wird (Puffer unter der Warn-Schwelle). */
+const PRESSURE_TARGET_RATIO = 0.8;
+
+interface PressureCandidate {
+  /** „Zuletzt gespeichert" — je älter, desto kälter, desto eher reduziert. */
+  storedAt: string;
+  /** Reduziert dieses eine Medium und gibt die freigemachten Bytes zurück. */
+  reduce: () => Promise<number>;
+}
+
+function toMs(iso: string): number {
+  const t = Date.parse(iso);
+  return Number.isFinite(t) ? t : 0;
+}
+
+/**
+ * Sammelt die reduzierbaren Chat-/Tagebuch-Medien, deren eigene Cloud-Fassung
+ * `listOwnBinaryItemIdsInCloud` bestätigt (nur die dürfen reduziert werden — nie
+ * das einzige Exemplar). Nur Metadaten (Id + Zeitstempel), noch keine Bytes.
+ */
+async function collectPressureCandidates(): Promise<PressureCandidate[]> {
+  const out: PressureCandidate[] = [];
+  for (const origin of ["direct", "space"] as const) {
+    const category = origin === "direct" ? "chatMedia" : "spaceChatMedia";
+    const ownInCloud = await listOwnBinaryItemIdsInCloud(category);
+    if (ownInCloud.size === 0) continue;
+    for (const meta of await listChatMediaMeta(origin)) {
+      if (meta.kind !== "photo") continue; // nur Foto/Video sind reduzierbar
+      if (!ownInCloud.has(meta.id)) continue;
+      out.push({ storedAt: meta.storedAt, reduce: () => reduceChatMediaToPreview(meta.id) });
+    }
+  }
+  const diaryOwn = await listOwnBinaryItemIdsInCloud("diary");
+  if (diaryOwn.size > 0) {
+    // Nur Fotos (die Tagebuch-Liste trägt kein `kind`) — sonst zöge der Druck-Lauf
+    // jede kalte Sprachnotiz voll in den Speicher, nur um 0 zurückzugeben.
+    const photoIds = await listDiaryPhotoIds();
+    for (const meta of await listDiaryMediaMeta()) {
+      if (!photoIds.has(meta.id)) continue;
+      if (!diaryOwn.has(meta.id)) continue;
+      out.push({ storedAt: meta.storedAt, reduce: () => reduceDiaryMediaToPreview(meta.id) });
+    }
+  }
+  return out;
+}
+
+/**
+ * Speicher-Limit koppeln (851s): Nähert sich die Belegung dem gesetzten Limit
+ * (`computeStoragePressure`), reduziert die App die KÄLTESTEN großen Chat-/
+ * Tagebuch-Medien aufs Spiegelbild, bis die Belegung unter die Ziel-Schwelle
+ * fällt — „behalten = bis Limit, darüber Vorschau". Anders als die Mirror-
+ * Reduktion läuft das auf JEDEM Gerät (auch Behalten-Geräten): wer voll läuft,
+ * gibt seine kältesten Originale ab. Nur was in der eigenen Cloud bestätigt ist
+ * (nie das einzige Exemplar).
+ *
+ * Wolke-Dateien fallen NICHT hierunter: ihr lokaler Speicher ist ein Cache, schon
+ * über Stufe 1 (keine neue Doppelung am Limit) + die Browser-LRU begrenzt, und die
+ * eine echte Kopie liegt ohnehin in der Cloud. Nest-Bytes laufen über die
+ * Verteilungs-Logik (Halter-Bestätigung, 851n), nicht hierüber.
+ */
+export async function reduceColdestUnderPressure(): Promise<void> {
+  try {
+    if (loadStorageLimit() === null) return; // ohne gesetztes Limit gar nicht erst schätzen
+    await refreshStorageEstimate(); // frischer Schätz-Stand, bevor entschieden wird
+    const p = computeStoragePressure();
+    if (!p.near || p.limitBytes === null || p.usageBytes === null) return;
+    // So viel muss runter, um unter die Ziel-Schwelle zu kommen.
+    let toFree = p.usageBytes - p.limitBytes * PRESSURE_TARGET_RATIO;
+    if (toFree <= 0) return;
+    const candidates = await collectPressureCandidates();
+    candidates.sort((a, b) => toMs(a.storedAt) - toMs(b.storedAt)); // kälteste zuerst
+    for (const c of candidates) {
+      if (toFree <= 0) break;
+      toFree -= await c.reduce(); // lädt die Bytes nur für die, die wirklich reduziert werden
+    }
+  } catch {
+    /* Reduzieren ist best effort — nie auf Kosten eines Originals. */
   }
 }

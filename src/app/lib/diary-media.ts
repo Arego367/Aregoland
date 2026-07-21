@@ -152,6 +152,28 @@ export async function listDiaryMediaMeta(): Promise<DiaryMediaMeta[]> {
   });
 }
 
+/**
+ * Die Ids der FOTOS (nicht Sprachnotizen) — Schlüssel-Cursor über den `kind`-Index,
+ * OHNE eine einzige DataURL zu laden. Für die Limit-Kopplung (851s): nur Fotos sind
+ * reduzierbar; ohne diesen Filter zöge der Druck-Lauf jede kalte Sprachnotiz voll in
+ * den Speicher, nur um sie danach zu verwerfen.
+ */
+export async function listDiaryPhotoIds(): Promise<Set<string>> {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, "readonly");
+    const req = tx.objectStore(STORE).index("kind").openKeyCursor(IDBKeyRange.only("photo"));
+    const out = new Set<string>();
+    req.onsuccess = () => {
+      const cur = req.result;
+      if (!cur) { resolve(out); return; }
+      out.add(String(cur.primaryKey));
+      cur.continue();
+    };
+    req.onerror = () => reject(req.error);
+  });
+}
+
 /** Löscht Medien restlos (beim Löschen eines Eintrags — nichts bleibt liegen). */
 export async function deleteDiaryMedia(ids: string[]): Promise<void> {
   if (ids.length === 0) return;
@@ -225,19 +247,21 @@ export async function getDiaryMediaView(id: string): Promise<{ full: string | nu
 /**
  * Reduziert ein großes Tagebuch-Foto lokal auf sein Spiegelbild (`dataUrl = ""`).
  * Der Aufrufer MUSS vorher sichergestellt haben, dass das Volloriginal in der
- * eigenen Cloud liegt (eiserne Regel, 851ag). `false`, wenn nichts zu tun ist
- * (schon reduziert, zu klein/kein Foto, oder Spiegelbild nicht erzeugbar → dann
- * bleibt das Vollbild liegen, nie ein toter Zustand ohne Anzeigbares).
+ * eigenen Cloud liegt (eiserne Regel, 851ag). Rückgabe: die freigemachten Bytes
+ * (Original minus Spiegelbild) für die Limit-Kopplung (851s). `0`, wenn nichts zu
+ * tun ist (schon reduziert, zu klein/kein Foto, oder Spiegelbild nicht erzeugbar →
+ * dann bleibt das Vollbild liegen, nie ein toter Zustand ohne Anzeigbares).
  */
-export async function reduceDiaryMediaToPreview(id: string): Promise<boolean> {
+export async function reduceDiaryMediaToPreview(id: string): Promise<number> {
   const media = await getDiaryMedia(id);
-  if (!media || !media.dataUrl) return false;
+  if (!media || !media.dataUrl) return 0;
   const info = dataUrlToBlob(media.dataUrl);
-  if (!info || !shouldMakePreview(info.mime, info.sizeBytes)) return false;
+  if (!info || !shouldMakePreview(info.mime, info.sizeBytes)) return 0;
   const preview = media.preview ?? (await makePreviewFromDataUrl(media.dataUrl));
-  if (!preview) return false;
+  if (!preview) return 0;
+  const freedBytes = new Blob([media.dataUrl]).size - new Blob([preview]).size;
   await putDiaryMedia({ ...media, dataUrl: "", preview });
-  return true;
+  return Math.max(0, freedBytes);
 }
 
 /**

@@ -97,7 +97,8 @@ await putChatMedia({ id: "full-1", kind: "photo", origin: "direct", dataUrl: big
 await putChatMedia({ id: "red-1", kind: "photo", origin: "direct", dataUrl: bigDataUrl, preview: seededPreview, storedAt: "2020-01-01T00:00:00.000Z" });
 {
   const did = await reduceChatMediaToPreview("red-1");
-  ok("Reduktion mit vorhandenem Spiegelbild greift", did === true);
+  ok("Reduktion mit vorhandenem Spiegelbild greift (freigemachte Bytes > 0)", did > 0);
+  ok("… freigemachte Bytes ~ Originalgröße (851s-Kopplung zählt sie)", did > 600_000);
   const media = await getChatMedia("red-1");
   ok("… das Vollbild ist lokal geleert (dataUrl \"\")", media?.dataUrl === "");
   ok("… das Spiegelbild bleibt erhalten", media?.preview === seededPreview);
@@ -114,7 +115,7 @@ await putChatMedia({ id: "red-1", kind: "photo", origin: "direct", dataUrl: bigD
 await putChatMedia({ id: "keep-1", kind: "photo", origin: "direct", dataUrl: bigDataUrl, storedAt: "2020-01-01T00:00:00.000Z" });
 {
   const did = await reduceChatMediaToPreview("keep-1");
-  ok("groß, aber kein Spiegelbild erzeugbar (kein Canvas) → NICHT reduziert", did === false);
+  ok("groß, aber kein Spiegelbild erzeugbar (kein Canvas) → NICHT reduziert (0 Bytes frei)", did === 0);
   const media = await getChatMedia("keep-1");
   ok("… das Vollbild bleibt unangetastet (nie das einzige Exemplar wegwerfen)", media?.dataUrl === bigDataUrl);
 }
@@ -123,7 +124,7 @@ await putChatMedia({ id: "keep-1", kind: "photo", origin: "direct", dataUrl: big
 await putChatMedia({ id: "small-1", kind: "photo", origin: "direct", dataUrl: smallDataUrl, storedAt: "2020-01-01T00:00:00.000Z" });
 {
   const did = await reduceChatMediaToPreview("small-1");
-  ok("zu kleines Medium wird gar nicht erst reduziert", did === false);
+  ok("zu kleines Medium wird gar nicht erst reduziert", did === 0);
   const media = await getChatMedia("small-1");
   ok("… es bleibt als Vollbild liegen", media?.dataUrl === smallDataUrl);
 }
@@ -133,7 +134,7 @@ const bigVideoUrl = "data:video/mp4;base64," + "A".repeat(700_000);
 await putChatMedia({ id: "vid-1", kind: "photo", origin: "direct", dataUrl: bigVideoUrl, preview: seededPreview, storedAt: "2020-01-01T00:00:00.000Z" });
 {
   const did = await reduceChatMediaToPreview("vid-1");
-  ok("großes Video mit Poster-Spiegelbild WIRD reduziert (851ai)", did === true);
+  ok("großes Video mit Poster-Spiegelbild WIRD reduziert (851ai, Bytes frei)", did > 0);
   const media = await getChatMedia("vid-1");
   ok("… das Vollvideo ist lokal geleert (dataUrl \"\")", media?.dataUrl === "");
   ok("… der Poster (preview) bleibt erhalten", media?.preview === seededPreview);

@@ -19,7 +19,7 @@ import { registerBackupBinarySource } from '@/app/lib/cloud-backup-engine';
 import { diaryBinarySource } from '@/app/lib/diary-media';
 import { chatMediaBinarySource, migrateInlineChatMedia, sweepOrphanedChatMedia } from '@/app/lib/chat-media';
 import { purgeExpiredPendingDecrypt } from '@/app/lib/space-chats';
-import { reduceMirrorMedia } from '@/app/lib/media-mirror-reduce';
+import { reduceMirrorMedia, reduceColdestUnderPressure } from '@/app/lib/media-mirror-reduce';
 
 let started = false;
 
@@ -59,6 +59,14 @@ export function initCloudBackupSources(): void {
   // blind. `reduceMirrorMedia` prüft den Modus selbst und reduziert nur, wo das
   // eigene Cloud-Exemplar sicher liegt.
   if (typeof window !== 'undefined') {
-    window.addEventListener('aregoland-cloud-backup-completed', () => { void reduceMirrorMedia(); });
+    window.addEventListener('aregoland-cloud-backup-completed', () => {
+      // Erst die Vorschau-Geräte (alles Sichere reduzieren), dann die Limit-Kopplung
+      // (851s): auf JEDEM Gerät die kältesten großen Medien, wenn der Platz knapp
+      // wird. Sequenziell, damit beide nicht gleichzeitig dasselbe Cloud-Listing ziehen.
+      void (async () => {
+        await reduceMirrorMedia();
+        await reduceColdestUnderPressure();
+      })();
+    });
   }
 }

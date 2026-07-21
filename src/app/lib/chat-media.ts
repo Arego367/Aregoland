@@ -712,24 +712,29 @@ export async function getChatMediaView(id: string): Promise<{ full: string | nul
  * liegt (eiserne Regel „nie das einzige Exemplar wegwerfen", 851ag;
  * `listOwnBinaryItemIdsInCloud`). Ohne diese Zusage NICHT aufrufen.
  *
- * `false`, wenn nichts zu tun ist (schon reduziert, zu klein/kein Foto, oder das
- * Spiegelbild ließ sich nicht erzeugen — dann bleibt das Vollbild lieber liegen,
- * als einen toten Zustand ohne Anzeigbares zu hinterlassen).
+ * Rückgabe: die lokal FREIGEMACHTEN Bytes (Original-DataURL minus Spiegelbild) —
+ * für die Speicher-Limit-Kopplung (851s), die kalt-zuerst reduziert, bis genug
+ * frei ist. `0`, wenn nichts zu tun ist (schon reduziert, zu klein/kein Foto/Video,
+ * oder das Spiegelbild ließ sich nicht erzeugen — dann bleibt das Vollbild lieber
+ * liegen, als einen toten Zustand ohne Anzeigbares zu hinterlassen).
  */
-export async function reduceChatMediaToPreview(id: string): Promise<boolean> {
+export async function reduceChatMediaToPreview(id: string): Promise<number> {
   const media = await getChatMedia(id);
-  if (!media || !media.dataUrl) return false; // weg oder schon reduziert
+  if (!media || !media.dataUrl) return 0; // weg oder schon reduziert
   const info = dataUrlToBlob(media.dataUrl);
-  if (!info || !shouldMakePreview(info.mime, info.sizeBytes)) return false;
+  if (!info || !shouldMakePreview(info.mime, info.sizeBytes)) return 0;
   // Bilder UND Videos (851ai): das Video-Spiegelbild ist ein Poster-Standbild
   // (`makeVideoPreview`). Beide werden auf einem Vorschau-Gerät angezeigt — das Bild
   // inline (`ImageBubble`), das Video als Poster-Kachel in der Datei-Zeile
   // (`VideoFileBubble`), beide mit „Original laden". `shouldMakePreview` hat schon
   // auf Foto/Video ≥ 512 KB gefiltert; ein Dokument käme hier gar nicht an.
   const preview = media.preview ?? (await makePreviewFromDataUrl(media.dataUrl));
-  if (!preview) return false; // nicht vorschaubar → Original NICHT wegwerfen
+  if (!preview) return 0; // nicht vorschaubar → Original NICHT wegwerfen
+  // Freigemachte Bytes = Original-DataURL minus Spiegelbild (beide als gespeicherte
+  // UTF-8-Bytes gemessen, dasselbe Maß wie `sumChatMediaBytes`).
+  const freedBytes = new Blob([media.dataUrl]).size - new Blob([preview]).size;
   await putChatMedia({ ...media, dataUrl: "", preview });
-  return true;
+  return Math.max(0, freedBytes);
 }
 
 /**
