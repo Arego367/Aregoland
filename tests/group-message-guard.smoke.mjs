@@ -19,11 +19,14 @@
 //
 // Gegenprobe (rot ohne den Fix):
 //  - In group-message-guard.ts die Funktion auf `return true` verkürzen →
-//    Test 2/3/5/6/7/9/11 werden rot.
+//    Test 2/3/5/6/7/9/11/12 werden rot.
 //  - Nur die Transport-Bindung entfernen (transportPeer-Vergleich streichen) →
 //    Test 3 wird rot.
 //  - `matches` fest auf exakte Gleichheit zwingen (Konto-Bindung ignorieren) →
-//    die fg-Mehrgerät-Tests 10 und 12 werden rot (Zweitgerät verworfen).
+//    der fg-Mehrgerät-Test 10 wird rot (Zweitgerät verworfen).
+//  - Den allowBootstrap-Riegel entfernen (`if (args.allowBootstrap === false)
+//    return false;` streichen) → Test 12 wird rot (fg-Bootstrap wieder
+//    fälschlich akzeptiert — die 860b-Härtung).
 //
 // Lauf:  npx tsx tests/group-message-guard.smoke.mjs
 
@@ -186,15 +189,49 @@ ok(
   }) === false,
 );
 
-// ── 12) fg-Bootstrap: unbekannte Familie, Zweitgerät + mitgelieferte Liste ──
+// ── 12) fg-Bootstrap VERBOTEN (860b): leere fg-Autorität → verworfen, auch mit
+// mitgelieferter Liste. fg-Mitgliedschaft kommt NUR aus getFamilyGroup (Pfad
+// onFamilyGroup), nie aus der Chat-Nachricht — sonst schriebe ein entferntes
+// Ex-Mitglied bei einem Empfänger ohne gefüllte fg-Autorität dauerhaft weiter.
+// Der Aufrufer (use-p2p-handlers) setzt für fg- `allowBootstrap:false`.
 ok(
-  "fg-Bootstrap: Zweitgerät gegen mitgelieferte Liste konto-gebunden akzeptiert",
+  "fg-Bootstrap verboten: leere Autorität wird verworfen (allowBootstrap:false)",
   isGroupMessageSenderAuthorized({
     transportPeer: peerId(`${ME}:${ALICE2}`, ME),
     senderDeviceId: ALICE2,
-    priorMembers: [], // Familie (noch) unbekannt
-    broughtMembers: [mem(ALICE, "admin"), mem(ME)], // kanonisch
+    priorMembers: [], // Familie (noch) unbekannt → keine Autorität
+    broughtMembers: [mem(ALICE, "admin"), mem(ME)], // Selbst-Auskunft wird IGNORIERT
     matches: accountBound,
+    allowBootstrap: false,
+  }) === false,
+);
+
+// ── 13) fg bekannt: allowBootstrap:false ändert NICHTS, solange die Autorität
+// (getFamilyGroup) gefüllt ist — der Riegel trifft nur den Leer-/Bootstrap-Fall,
+// nicht den Normalbetrieb einer bekannten Familie. Zweitgerät kommt durch.
+ok(
+  "fg bekannt: gefüllte Autorität trägt trotz allowBootstrap:false",
+  isGroupMessageSenderAuthorized({
+    transportPeer: peerId(`${ME}:${ALICE2}`, ME),
+    senderDeviceId: ALICE2,
+    priorMembers: [mem(ALICE, "admin"), mem(ME)], // Familie bekannt → Autorität da
+    broughtMembers: [mem(ALICE, "admin"), mem(ME)],
+    matches: accountBound,
+    allowBootstrap: false,
+  }) === true,
+);
+
+// ── 14) Normale Gruppe: Bootstrap bleibt erlaubt (allowBootstrap default/true) —
+// die 860b-Härtung gilt NUR für fg-, normale Gruppen lernen sich weiter per
+// Erst-Nachricht (loadGroupMembers ist server-blind, kein anderer Lern-Pfad).
+ok(
+  "normale Gruppe: Bootstrap bleibt erlaubt (allowBootstrap:true)",
+  isGroupMessageSenderAuthorized({
+    transportPeer: peerId(`${ME}:${ALICE}`, ME),
+    senderDeviceId: ALICE,
+    priorMembers: [], // Gruppe unbekannt
+    broughtMembers: [mem(ALICE, "owner"), mem(ME)],
+    allowBootstrap: true,
   }) === true,
 );
 

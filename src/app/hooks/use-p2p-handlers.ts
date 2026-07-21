@@ -1769,7 +1769,17 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       //     konto-gebundene Zuordnung (`isSenderAccountBound`) wie dort — ein
       //     Zweitgerät spricht legitim für den kanonischen Mitglieder-Eintrag.
       // Die Bootstrap-Ausnahme (unbekannte Gruppe bringt ihre Mitgliederliste
-      // selbst mit) steckt in `isGroupMessageSenderAuthorized`.
+      // selbst mit) steckt in `isGroupMessageSenderAuthorized` — sie gilt aber NUR
+      // für normale `group-`. Familien-`fg-` verbieten den Bootstrap (860b):
+      // ihre Mitgliedschaft wird einzig über die autoritative `getFamilyGroup`-
+      // Liste (Pfad `onFamilyGroup`, gated) gelernt, NIE aus einer Chat-Nachricht.
+      // Sonst schriebe ein entferntes Ex-Mitglied bei einem Empfänger, dessen
+      // fg-Autorität (noch) leer ist, dauerhaft weiter (die mitgelieferte Liste
+      // ist absender-kontrolliert; ein per Chat gebootstrappter fg-Eintrag wäre
+      // ohnehin eine hohle Hülle ohne Momente-Publikum/Verwalter-Auflösung). Leere
+      // fg-Autorität → fail-closed verwerfen; heilt sich, sobald `onFamilyGroup`
+      // die Familie bringt — dann trägt die Autorität und der reguläre Bootstrap
+      // unten legt die Karte an.
       const isFamilyGroup = isFamilyGroupRoomId(msg.groupId);
       const priorMembers = isFamilyGroup
         ? (getFamilyGroup(msg.groupId)?.members ?? [])
@@ -1780,6 +1790,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         priorMembers,
         broughtMembers: msg.members,
         matches: isFamilyGroup ? isSenderAccountBound : undefined,
+        allowBootstrap: !isFamilyGroup,
       })) return;
 
       if (msg.groupMeta && !loadGroupMeta(msg.groupId)) {

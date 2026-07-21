@@ -35,10 +35,14 @@ type MemberRef = { deviceId: string };
  *         `loadGroupMembers`, live über `onGroupEvent`; Familien-Gruppe:
  *         `getFamilyGroup().members`, live über `onFamilyGroup` — NICHT der nur
  *         beim Kreis-Screen materialisierte Spiegel).
- *       - Unbekannte Gruppe (leere Autorität) = Bootstrap: die erste Nachricht
- *         bringt Meta + Mitgliederliste selbst mit (`broughtMembers`); der
- *         Absender muss darin stehen, sonst könnte ein Fremder eine beliebige
- *         Gruppe frei erfinden.
+ *       - Unbekannte Gruppe (leere Autorität) = Bootstrap: NUR wenn der Aufrufer
+ *         den Bootstrap erlaubt (`allowBootstrap`, Default an). Dann bringt die
+ *         erste Nachricht Meta + Mitgliederliste selbst mit (`broughtMembers`);
+ *         der Absender muss darin stehen, sonst könnte ein Fremder eine beliebige
+ *         Gruppe frei erfinden. Familien-`fg-` verbieten den Bootstrap
+ *         (`allowBootstrap:false`, 860b): ihre Mitgliedschaft kommt einzig aus der
+ *         autoritativen `getFamilyGroup`-Liste, nie aus einer Chat-Nachricht →
+ *         leere fg-Autorität wird fail-closed verworfen (Details am Feld unten).
  *
  * `matches(memberDeviceId, senderDeviceId)` entscheidet, ob ein Absender-Gerät
  * für einen Mitglieder-Eintrag steht. Default: exakte Geräte-Gleichheit (normale
@@ -69,18 +73,35 @@ export function isGroupMessageSenderAuthorized(args: {
   broughtMembers?: ReadonlyArray<MemberRef>;
   /** Geräte↔Mitglied-Zuordnung; Default exakte Gleichheit. */
   matches?: (memberDeviceId: string, senderDeviceId: string) => boolean;
+  /**
+   * Darf eine Nachricht eine UNBEKANNTE Gruppe (leere Autorität) über die vom
+   * Sender mitgelieferte Mitgliederliste bootstrappen? Default `true` (normale
+   * `group-`: die erste Nachricht lehrt die Gruppe legitim). Für Familien-`fg-`
+   * gibt der Aufrufer `false` (860b): fg-Mitgliedschaft wird AUSSCHLIESSLICH über
+   * die autoritative `getFamilyGroup`-Liste (Pfad `onFamilyGroup`) gelernt, NIE
+   * aus einer Chat-Nachricht. Sonst schriebe ein entferntes Ex-Mitglied bei einem
+   * Empfänger, dessen fg-Autorität (noch) leer ist, DAUERHAFT weiter — die
+   * mitgelieferte Liste ist absender-kontrolliert. Leere fg-Autorität → fail-
+   * closed verwerfen; heilt sich, sobald die Familien-Gruppe über `onFamilyGroup`
+   * ankommt (dann trägt die Autorität, und der reguläre Chat-Bootstrap im Handler
+   * legt die Karte an). Ein per Chat gebootstrappter fg-Eintrag wäre ohnehin eine
+   * hohle Hülle (kein Momente-Publikum, keine Verwalter-Auflösung).
+   */
+  allowBootstrap?: boolean;
 }): boolean {
   const sender = args.senderDeviceId;
   // (1) Spoofing abwehren: verifizierter Transport-Peer == behaupteter Absender (exakt).
   if (!sender) return false;
   if (!args.transportPeer || args.transportPeer !== sender) return false;
 
-  // (2) Mitgliedschaft — bekannte Gruppe über die Autorität, unbekannte Gruppe
-  // über die mitgelieferte Liste (Bootstrap).
+  // (2) Mitgliedschaft — bekannte Gruppe über die Autorität; unbekannte Gruppe
+  // (leere Autorität = Bootstrap) über die mitgelieferte Liste, aber NUR wenn der
+  // Aufrufer den Bootstrap erlaubt (fg- verbietet ihn, s. `allowBootstrap`).
   const matches = args.matches ?? ((memberDeviceId, senderDeviceId) => memberDeviceId === senderDeviceId);
   if (args.priorMembers.length > 0) {
     return args.priorMembers.some((m) => matches(m.deviceId, sender));
   }
+  if (args.allowBootstrap === false) return false;
   const brought = Array.isArray(args.broughtMembers) ? args.broughtMembers : [];
   return brought.some((m) => matches(m.deviceId, sender));
 }
