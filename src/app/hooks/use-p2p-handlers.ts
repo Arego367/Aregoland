@@ -84,6 +84,7 @@ import { applyReceivedMoment, applyRemoteMomentRevoke, applyMomentReaction, appl
 import { getEffectiveDndForSender } from "@/app/lib/block-dnd";
 import { isSenderAccountBound } from "@/app/lib/task-invitations";
 import { isMemberOfAnyGroup } from "@/app/lib/menschen-group-members";
+import { isGroupMessageSenderAuthorized } from "@/app/lib/group-message-guard";
 import { applyIncomingGroupCallKey } from "@/app/lib/group-call";
 import { applyIncomingPocketMoneyConfig, applyPocketMoneyEntryFromPeer, applyPocketMoneyRequestFromPeer, loadPocketMoneyPending, removePocketMoneyPending } from "@/app/lib/pocket-money";
 import { applyReceivedFamilyReward } from "@/app/lib/family-rewards";
@@ -98,6 +99,7 @@ import { putAttachment, getAttachment, loadAttachmentPending, removeAttachmentPe
 import { isMyChild } from "@/app/lib/guardian-children";
 import { applyIncomingFamilyRound, getFamilyRound, loadFamilyRoundPending, removeFamilyRoundPending } from "@/app/lib/family-round";
 import { applyIncomingFamilyGroup, loadFamilyGroupPending, removeFamilyGroupPending, getFamilyGroup, deleteFamilyGroup } from "@/app/lib/family-group";
+import { isFamilyGroupRoomId } from "@/app/lib/room-id";
 import { isChatMuted } from "@/app/lib/chat-mute";
 import { loadUnknownPolicy } from "@/app/lib/menschen-unknown";
 import { logDiag, shortId } from "@/app/lib/diagnostics";
@@ -1743,9 +1745,42 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // legen wir die Stammdaten (Meta + Mitglieder) anhand der mitgelieferten
     // Felder lokal an, damit der Empfänger sofort einen Gruppen-Eintrag in
     // der Menschen-Liste hat.
-    manager.onGroupMessage(async (_connRoomId, msg) => {
+    manager.onGroupMessage(async (connRoomId, msg) => {
       const me = loadIdentity();
       if (!me) return;
+      // `group_file_start` validiert die groupId nicht (anders als `group_msg`,
+      // das sie im Dispatch erzwingt). Ein Paket ohne groupId ließe die
+      // Sorten-Weiche `isFamilyGroupRoomId(undefined)` unten werfen — früh raus.
+      if (!msg.groupId) return;
+
+      // 860: Absender-Mitgliedschaft durchsetzen, BEVOR irgendetwas gespeichert
+      // wird (Meta, Mitglieder-Bootstrap, Kontaktname, Verlauf). Ein aus der
+      // Gruppe/Familie entferntes Mitglied darf nicht länger in den Verlauf aller
+      // anderen schreiben, nur weil seine 1:1-Leitung noch steht. Gilt für
+      // `group_msg` wie `group_file` (beide laufen durch diesen Rückruf).
+      //
+      // Autoritative Mitgliederliste je Sorte — NICHT der (nur beim Kreis-Screen
+      // materialisierte) `loadGroupMembers`-Spiegel für Familien-Gruppen, sonst
+      // würde eine veraltete Projektion ein frisch aufgenommenes Familien-
+      // Mitglied fälschlich abweisen:
+      //   - normale `group-`: `loadGroupMembers` (live über `onGroupEvent`),
+      //     exakte Geräte-Zuordnung wie dort;
+      //   - Familien-`fg-`: `getFamilyGroup().members` (live über `onFamilyGroup`),
+      //     konto-gebundene Zuordnung (`isSenderAccountBound`) wie dort — ein
+      //     Zweitgerät spricht legitim für den kanonischen Mitglieder-Eintrag.
+      // Die Bootstrap-Ausnahme (unbekannte Gruppe bringt ihre Mitgliederliste
+      // selbst mit) steckt in `isGroupMessageSenderAuthorized`.
+      const isFamilyGroup = isFamilyGroupRoomId(msg.groupId);
+      const priorMembers = isFamilyGroup
+        ? (getFamilyGroup(msg.groupId)?.members ?? [])
+        : loadGroupMembers(msg.groupId);
+      if (!isGroupMessageSenderAuthorized({
+        transportPeer: getPeerIdFromRoomId(connRoomId, me.deviceId),
+        senderDeviceId: msg.senderDeviceId,
+        priorMembers,
+        broughtMembers: msg.members,
+        matches: isFamilyGroup ? isSenderAccountBound : undefined,
+      })) return;
 
       if (msg.groupMeta && !loadGroupMeta(msg.groupId)) {
         saveGroupMeta({

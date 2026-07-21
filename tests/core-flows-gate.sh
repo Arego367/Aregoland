@@ -282,6 +282,18 @@ SMOKE_TESTS=(
   # Prueft Materialisierung + isGroupId + saveHistory/loadHistory fuer fg-.
   # Gegenprobe vor dem Eintragen: Weiche auf nur-`group-` gedreht → 2 rot.
   tests/family-group-materialize.smoke.mjs
+  # CHAT — Absender-Mitgliedschaft im Gruppen-Empfang (860): der group_msg-/
+  # group_file-Empfang (onGroupMessage) legte eingehende Pakete UNGEPRUEFT im
+  # lokalen Gruppen-Verlauf ab — ein aus der Gruppe/Familie ENTFERNTES Mitglied
+  # konnte weiter in den Verlauf aller anderen schreiben, solange seine
+  # 1:1-Leitung stand (der group_event-Pfad prueft Rechte, group_msg pruefte
+  # nichts). isGroupMessageSenderAuthorized gated jetzt mit Transport-Bindung
+  # (senderDeviceId == verifizierter Pair-Peer, exakt) UND Mitgliedschaft gegen
+  # die autoritative Liste (bekannte Gruppe: loadGroupMembers bzw.
+  # getFamilyGroup().members) oder — bei unbekannter Gruppe — die mitgelieferte
+  # Liste (Bootstrap). Gegenprobe vor dem Eintragen: Funktion auf `return true`
+  # verkuerzt → 7 rot.
+  tests/group-message-guard.smoke.mjs
   # ANMELDEN — Menschen-Aufbau, Org-Baum, Kind-Kontakt-Freigabe, Verwalter-Krypto
   tests/menschen-build.smoke.mjs
   tests/org-tree.smoke.mjs
