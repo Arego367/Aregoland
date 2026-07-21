@@ -4730,6 +4730,7 @@
     "roleChangedTitle": "Ролята е променена",
     "roleChangedText": "{{name}} получи ролята «{{role}}».",
     "changeSaved": "Промяната е запазена",
+    "founderTransferFailed": "Прехвърлянето е неуспешно – потвърди отново.",
     "memberChats": "Принадлежност към чатове",
     "noMembersToManage": "Няма членове за управление.",
     "you": "ти",

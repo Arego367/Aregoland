@@ -4730,6 +4730,7 @@
     "roleChangedTitle": "Uloga promijenjena",
     "roleChangedText": "Ulogu «{{role}}» sada ima {{name}}.",
     "changeSaved": "Promjena spremljena",
+    "founderTransferFailed": "Prijenos nije uspio – potvrdi ponovno.",
     "memberChats": "Pripadnost razgovorima",
     "noMembersToManage": "Nema članova za upravljanje.",
     "you": "ti",

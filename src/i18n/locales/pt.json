@@ -4730,6 +4730,7 @@
     "roleChangedTitle": "Função alterada",
     "roleChangedText": "{{name}} recebeu a função «{{role}}».",
     "changeSaved": "Alteração guardada",
+    "founderTransferFailed": "Transferência falhada – confirma novamente.",
     "memberChats": "Pertença a chats",
     "noMembersToManage": "Não há membros para gerir.",
     "you": "tu",

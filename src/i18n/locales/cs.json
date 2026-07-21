@@ -4730,6 +4730,7 @@
     "roleChangedTitle": "Role změněna",
     "roleChangedText": "{{name}} nyní má roli «{{role}}».",
     "changeSaved": "Změna uložena",
+    "founderTransferFailed": "Předání se nezdařilo – potvrď to prosím znovu.",
     "memberChats": "Členství v chatech",
     "noMembersToManage": "Nejsou k dispozici žádní členové ke správě.",
     "you": "ty",

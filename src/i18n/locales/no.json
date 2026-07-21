@@ -4730,6 +4730,7 @@
     "roleChangedTitle": "Rolle endret",
     "roleChangedText": "{{name}} har fått rollen «{{role}}».",
     "changeSaved": "Endring lagret",
+    "founderTransferFailed": "Overføringen mislyktes – bekreft en gang til.",
     "memberChats": "Chat-tilhørighet",
     "noMembersToManage": "Ingen medlemmer å administrere.",
     "you": "du",

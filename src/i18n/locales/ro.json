@@ -4730,6 +4730,7 @@
     "roleChangedTitle": "Rol schimbat",
     "roleChangedText": "{{name}} a primit rolul «{{role}}».",
     "changeSaved": "Modificare salvată",
+    "founderTransferFailed": "Transfer eșuat – confirmă din nou.",
     "memberChats": "Apartenență la chat",
     "noMembersToManage": "Niciun membru de administrat.",
     "you": "tu",

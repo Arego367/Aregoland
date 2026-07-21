@@ -4730,6 +4730,7 @@
     "roleChangedTitle": "Rola zmieniona",
     "roleChangedText": "{{name}} otrzymał rolę «{{role}}».",
     "changeSaved": "Zmiana zapisana",
+    "founderTransferFailed": "Przekazanie nie powiodło się – potwierdź jeszcze raz.",
     "memberChats": "Przynależność do czatów",
     "noMembersToManage": "Brak członków do zarządzania.",
     "you": "Ty",

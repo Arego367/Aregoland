@@ -4730,6 +4730,7 @@
     "roleChangedTitle": "Rol gewijzigd",
     "roleChangedText": "{{name}} heeft de rol «{{role}}» gekregen.",
     "changeSaved": "Wijziging opgeslagen",
+    "founderTransferFailed": "Overdracht mislukt – bevestig het opnieuw.",
     "memberChats": "Chat-lidmaatschap",
     "noMembersToManage": "Geen leden om te beheren.",
     "you": "jij",
