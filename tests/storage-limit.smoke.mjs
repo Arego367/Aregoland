@@ -4,7 +4,6 @@
 //   • pressureFrom: unbegrenzt → nie near/over; near ab 90 %, over ab 100 %.
 //   • shouldSkipCopyFor: kein Limit / unbekannte Belegung / kleine Datei → nie
 //     überspringen; große Datei, die ans/übers Limit brächte → überspringen.
-//   • visiblePresets: Filter an der Quota, aktueller Wert bleibt drin, Fallback.
 //   • load/saveStorageLimit: Runde inkl. „Unbegrenzt", Änderungs-Event.
 //
 // Läuft als:  npx tsx tests/storage-limit.smoke.mjs
@@ -35,11 +34,9 @@ const {
   formatBytes,
   pressureFrom,
   shouldSkipCopyFor,
-  visiblePresets,
   loadStorageLimit,
   saveStorageLimit,
   subscribeStorageLimit,
-  STORAGE_LIMIT_PRESETS,
   LARGE_MEDIA_BYTES,
 } = await import("../src/app/lib/storage-limit.ts");
 
@@ -88,18 +85,6 @@ assert.equal(shouldSkipCopyFor(200 * MB, 1900 * MB, 2 * GB), true);
 // Bereits über dem Limit + große Datei → überspringen.
 assert.equal(shouldSkipCopyFor(5 * MB, 3 * GB, 2 * GB), true);
 console.log("✓ shouldSkipCopyFor");
-
-// ── visiblePresets ───────────────────────────────────────────────────────────
-// Quota unbekannt → alle Vorgaben.
-assert.deepEqual(visiblePresets(null, null), STORAGE_LIMIT_PRESETS);
-// Quota 3 GB → nur Vorgaben ≤ 3 GB.
-assert.deepEqual(visiblePresets(3 * GB, null), [512 * MB, 1 * GB, 2 * GB]);
-// Aktueller Wert über der Quota bleibt trotzdem wählbar (einsortiert).
-let vp = visiblePresets(3 * GB, 5 * GB);
-assert.deepEqual(vp, [512 * MB, 1 * GB, 2 * GB, 5 * GB]);
-// Winzige Quota → Fallback auf die kleinste Vorgabe.
-assert.deepEqual(visiblePresets(100 * MB, null), [512 * MB]);
-console.log("✓ visiblePresets");
 
 // ── load / saveStorageLimit + Event ──────────────────────────────────────────
 assert.equal(loadStorageLimit(), null, "Default = unbegrenzt");

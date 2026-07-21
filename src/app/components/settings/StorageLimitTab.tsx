@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { HardDrive, TriangleAlert } from "lucide-react";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
-import RadioCardGroup from "../RadioCardGroup";
+import NumberField from "../NumberField";
 import StatusCard from "../StatusCard";
 import NoticeBox from "../NoticeBox";
 import {
@@ -11,7 +11,6 @@ import {
   saveStorageLimit,
   subscribeStorageLimit,
   computeStoragePressure,
-  visiblePresets,
   formatBytes,
   type StorageLimit,
 } from "@/app/lib/storage-limit";
@@ -25,7 +24,7 @@ import { refreshStorageEstimate } from "@/app/lib/storage-persist";
  * die Belegung dem Limit, warnt die Karte — und die App legt neue große Medien
  * nicht mehr doppelt lokal ab (Politik in `storage-limit.ts`/`cloud-file-cache.ts`).
  */
-const UNLIMITED_VALUE = "unlimited";
+const BYTES_PER_GB = 1024 * 1024 * 1024;
 
 export function StorageLimitSettingsSections({
   openSection,
@@ -60,18 +59,17 @@ export function StorageLimitSettingsSections({
     };
   }, [isOpen]);
 
-  const handleChange = useCallback((value: string) => {
-    const next: StorageLimit = value === UNLIMITED_VALUE ? null : Number(value);
+  const handleLimitChange = useCallback((gb: number | null) => {
+    // Leeres Feld ODER 0/negativ = Unbegrenzt (Aras: „leer = unbegrenzt").
+    const next: StorageLimit = gb === null || gb <= 0 ? null : Math.round(gb * BYTES_PER_GB);
     saveStorageLimit(next);
     setLimit(next);
     setPressure(computeStoragePressure());
   }, []);
 
-  const options = [
-    ...visiblePresets(pressure.quotaBytes, limit).map((b) => ({ value: String(b), label: formatBytes(b) })),
-    { value: UNLIMITED_VALUE, label: t("settings.storageLimit.unlimited") },
-  ];
-  const currentValue = limit === null ? UNLIMITED_VALUE : String(limit);
+  // Feld-Wert in GB (leer/Unbegrenzt = null); auf 2 Stellen gerundet für die
+  // Lesbarkeit — ganze/halbe GB gehen sauber hin und zurück.
+  const limitGb = limit === null ? null : Math.round((limit / BYTES_PER_GB) * 100) / 100;
 
   const usageText =
     pressure.usageBytes === null
@@ -107,12 +105,16 @@ export function StorageLimitSettingsSections({
           }
         />
 
-        <RadioCardGroup
-          ariaLabel={t("settings.storageLimit.title")}
-          value={currentValue}
-          onChange={handleChange}
-          options={options}
+        <NumberField
+          value={limitGb}
+          onChange={handleLimitChange}
+          ariaLabel={t("settings.storageLimit.fieldAria")}
+          unit={t("settings.storageLimit.unit")}
+          placeholder={t("settings.storageLimit.unlimited")}
+          min={0}
+          step={0.5}
         />
+        <p className="text-[11px] text-fg-muted">{t("settings.storageLimit.fieldHint")}</p>
 
         {(pressure.near || pressure.over) && (
           <NoticeBox tone="warning" icon={<TriangleAlert size={14} aria-hidden="true" />}>

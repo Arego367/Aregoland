@@ -1738,8 +1738,11 @@
     "dataStorage": "Data storage",
     "storageLimit": {
       "title": "Storage limit",
-      "intro": "Set how much space Aregoland may use on this device at most. When it gets tight, the app warns you and stops keeping a second local copy of new large media (photos, videos).",
+      "intro": "Type how much space Aregoland may use on this device at most. When it gets tight, the app warns you and stops keeping a second local copy of new large media (photos, videos).",
       "unlimited": "Unlimited",
+      "unit": "GB",
+      "fieldAria": "Maximum space in gigabytes",
+      "fieldHint": "Leave empty = Unlimited (default).",
       "usageOfLimit": "{{used}} of {{limit}} used",
       "usageUnlimited": "{{used}} used",
       "usageUnknown": "Measuring usage …",

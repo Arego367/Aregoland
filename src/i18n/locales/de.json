@@ -1738,8 +1738,11 @@
     "dataStorage": "Datenspeicher",
     "storageLimit": {
       "title": "Speicher-Limit",
-      "intro": "Lege fest, wie viel Platz Aregoland auf diesem Gerät höchstens belegen darf. Wird es eng, warnt die App und legt neue große Medien (Fotos, Videos) nicht mehr doppelt auf diesem Gerät ab.",
+      "intro": "Tippe ein, wie viel Platz Aregoland auf diesem Gerät höchstens belegen darf. Wird es eng, warnt die App und legt neue große Medien (Fotos, Videos) nicht mehr doppelt auf diesem Gerät ab.",
       "unlimited": "Unbegrenzt",
+      "unit": "GB",
+      "fieldAria": "Höchstplatz in Gigabyte",
+      "fieldHint": "Leer lassen = Unbegrenzt (Standard).",
       "usageOfLimit": "{{used}} von {{limit}} belegt",
       "usageUnlimited": "{{used}} belegt",
       "usageUnknown": "Belegung wird ermittelt …",

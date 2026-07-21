@@ -36,12 +36,6 @@ export const STORAGE_NEAR_RATIO = 0.9;
 /** Nur „große" Medien erfasst das Nicht-doppeln (kleine kosten nichts). */
 export const LARGE_MEDIA_BYTES = 1024 * 1024; // 1 MB
 
-const MB = 1024 * 1024;
-const GB = 1024 * MB;
-
-/** Wählbare Obergrenzen (Bytes); „Unbegrenzt" hängt die UI selbst an. */
-export const STORAGE_LIMIT_PRESETS: number[] = [512 * MB, 1 * GB, 2 * GB, 5 * GB, 10 * GB];
-
 /** `null` = kein Limit (Unbegrenzt, Default). */
 export type StorageLimit = number | null;
 
@@ -188,22 +182,6 @@ export function warnStorageLimitReached(): void {
   } catch {
     /* Toast/i18n nicht bereit — Warnung ist best effort. */
   }
-}
-
-/**
- * Wählbare Werte für die UI: die Vorgaben, die unter die (bekannte) Quota
- * passen, plus immer den aktuell gewählten Wert (falls er sonst rausfiele).
- */
-export function visiblePresets(quotaBytes: number | null, current: StorageLimit): number[] {
-  let presets = STORAGE_LIMIT_PRESETS;
-  if (quotaBytes !== null && quotaBytes > 0) {
-    presets = presets.filter((p) => p <= quotaBytes);
-    if (presets.length === 0) presets = [STORAGE_LIMIT_PRESETS[0]];
-  }
-  if (current !== null && !presets.includes(current)) {
-    presets = [...presets, current].sort((a, b) => a - b);
-  }
-  return presets;
 }
 
 /** Menschlich lesbare Byte-Größe (1024er-Basis, B/KB/MB/GB/TB). */
