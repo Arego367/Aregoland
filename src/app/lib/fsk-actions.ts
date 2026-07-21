@@ -10,6 +10,7 @@ import { signData } from "@/app/auth/crypto";
 import { saveFsk, loadFsk, type FskStatus } from "@/app/auth/fsk";
 import { ensureAccountSecret } from "@/app/auth/account-secret";
 import { addGuardianAnchor } from "@/app/lib/guardian-anchors";
+import { ensureAccountKeyCert } from "@/app/lib/account-key-cert";
 
 /**
  * Tür A — EUDI-Hochstufung. Signiert den Eigentümer-Nachweis
@@ -116,6 +117,12 @@ export async function linkToGuardian(
   // sind synchron gesetzt, die Server-Registrierung läuft best-effort im
   // Hintergrund. Die Verknüpfung selbst gilt bereits (Server hat bestätigt).
   void ensureChildAccountAnchor();
+  // 834 (Weg a): Das Verknüpfen ist ein interaktiver Einrichtungs-Moment — hier den
+  // einmaligen Beglaubigungs-Tipp setzen, der den (touch-freien) Konto-Schlüssel des
+  // Kindes an sein Gerät bindet. Nötig für die signierte Kind→Verwalter-Bridge (834p);
+  // bei Software-Konten läuft es touch-frei. Fire-and-forget: die Verknüpfung selbst
+  // gilt schon (Server hat bestätigt), die Beglaubigung ist Zusatz.
+  void ensureAccountKeyCert({ allowTouch: true });
   return { ok: true, status: resp.status, errorCode: "" };
 }
 

@@ -1345,6 +1345,16 @@ export interface DeviceRosterMessage {
    */
   accountKeyJwk?: JsonWebKey;
   accountSignature?: string;
+  /**
+   * 834 (Weg a): Beglaubigung, dass der Geräte-Schlüssel des Absenders (self-
+   * zertifizierend zur `senderDeviceId`) genau diesen `accountKeyJwk` hält —
+   * Signatur des Geräte-Schlüssels über den Konto-Schlüssel ({@link account-key-cert}).
+   * Erst damit bindet die Verwalter-Linie die Liste an die verankerte Verwalter-ID
+   * (834o), statt zirkulär gegen den mitgelieferten Schlüssel zu prüfen. Optional:
+   * fehlt sie (Alt-Client / Touch-Konto vor dem Einrichtungs-Tipp), gilt der bisherige
+   * nicht-beglaubigte Weg.
+   */
+  accountKeyCert?: string;
 }
 
 export class P2PManager {

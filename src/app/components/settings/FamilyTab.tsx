@@ -3,6 +3,7 @@ import { showAppToast } from "@/app/lib/app-toast";
 import { Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, Bell, Globe, HeartHandshake, Camera, Pencil, Save, Plus, Settings, History, ShieldCheck, Download, AlertTriangle, Check, LayoutGrid, MapPin, Link as LinkIcon, Trash2, MessageSquare, Inbox, Layers, Search, Calendar, UserPlus, UserMinus, Moon, Smartphone, Cloud, Loader2 } from "lucide-react";
 import { motion } from "motion/react";
 import { loadIdentity, createChildLinkPayload, decodeChildLinkPayload, getSigningKey, buildWhoamiUrl, type LinkedChild } from "@/app/auth/identity";
+import { ensureAccountKeyCert } from "@/app/lib/account-key-cert";
 import { loadFsk } from "@/app/auth/fsk";
 import { signData } from "@/app/auth/crypto";
 import { childLinkErrorMessage } from "@/app/lib/child-link-error";
@@ -618,6 +619,12 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
 
   const handleGenerateQR = () => {
     if (!identity) return;
+    // 834 (Weg a): „Kind hinzufügen" ist ein interaktiver Einrichtungs-Moment — hier
+    // den einmaligen Beglaubigungs-Tipp setzen, der den (touch-freien) Konto-Schlüssel
+    // des Verwalters an sein Gerät bindet. Nötig, damit das Kind die geteilte Geräte-
+    // Liste an die verankerte Verwalter-ID binden kann (834o); touch-frei bei
+    // Software-Konten. Fire-and-forget — der QR erscheint sofort.
+    void ensureAccountKeyCert({ allowTouch: true });
     // 599i: einheitliche QR-Schablone — gestempelter Kind-Code (AG1k) in QrCodeTile.
     setChildLinkCode(createChildLinkPayload(identity));
     setShowAddChild(true);

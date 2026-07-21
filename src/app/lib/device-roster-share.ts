@@ -24,6 +24,7 @@ import { getAccountRoster, getShareUpdatedAt, type AccountDevice } from "@/app/l
 import { saveContactRoster } from "@/app/lib/contact-device-rosters";
 import { loadContacts, bindContactAccountKey } from "@/app/auth/contacts";
 import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
+import { ensureAccountKeyCert, getAccountKeyCertSig } from "@/app/lib/account-key-cert";
 import { isMyChild } from "@/app/lib/guardian-children";
 import type { DeviceRosterMessage } from "@/app/lib/p2p-manager";
 
@@ -109,6 +110,13 @@ export async function buildMyDeviceRosterMessage(): Promise<DeviceRosterMessage 
   let accountSignature: string | null = null;
   if (accountKeyJwk) accountSignature = await signWithAccountKey(canonical);
 
+  // 834 (Weg a): Beglaubigung des Konto-Schlüssels beilegen. Software-Konten erzeugen
+  // sie hier touch-frei; Fingerabdruck-Konten haben sie aus dem Einrichtungs-Moment
+  // (Verknüpfen/QR) — ohne Touch passiert hier nichts, dann geht die Liste ohne
+  // Beglaubigung und der Empfänger fällt auf den bisherigen Weg zurück.
+  await ensureAccountKeyCert({ allowTouch: false });
+  const accountKeyCert = getAccountKeyCertSig();
+
   return {
     _t: "device_roster",
     senderDeviceId: identity.deviceId,
@@ -116,6 +124,7 @@ export async function buildMyDeviceRosterMessage(): Promise<DeviceRosterMessage 
     updatedAt,
     signature,
     ...(accountKeyJwk && accountSignature ? { accountKeyJwk, accountSignature } : {}),
+    ...(accountKeyJwk && accountSignature && accountKeyCert ? { accountKeyCert } : {}),
   };
 }
 

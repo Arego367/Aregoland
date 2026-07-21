@@ -1,0 +1,156 @@
+/**
+ * Konto-Schlüssel-Beglaubigung (Aufgabe 834, Weg (a), von Aras freigegeben) — das
+ * gemeinsame Fundament für die Verwalter-Identitäts-Bindung (Geräte-Liste + Bridge).
+ *
+ * Problem: Der Konto-Schlüssel (`account-key.ts`, 635) signiert touch-frei (Software),
+ * gehört aber NICHT zur Geräte-ID — sein Fingerabdruck ergibt die ID nicht. Er wird
+ * bisher nur mitgeliefert und per Trust-on-first-use gelernt. Ein bösartiger Server
+ * kann darum einen eigenen Konto-Schlüssel unter fremder Geräte-ID unterschieben.
+ * Der Geräte-Schlüssel (Identität) hasht zwar self-zertifizierend zur Geräte-ID
+ * (`isKeySelfCertifying`), verlangt auf Android/Passkey aber pro Signatur einen
+ * Fingerabdruck-Touch — untauglich für den Alltag und für automatische Sendungen.
+ *
+ * Lösung (a): Das Gerät beglaubigt EINMAL — mit genau einem Touch an einem
+ * Einrichtungs-Moment — seinen touch-freien Konto-Schlüssel mit dem echten
+ * Geräte-Schlüssel. Ergebnis: ein kleines Zertifikat „Geräte-Schlüssel X beglaubigt
+ * Konto-Schlüssel Y" (`ensureAccountKeyCert`), lokal gehalten und mit ausgehenden
+ * Nachrichten mitgeschickt. Danach signiert der Konto-Schlüssel den Alltag touch-frei,
+ * und der Empfänger prüft die KETTE ({@link verifyAccountKeyChain}):
+ *   1. Absender-Geräte-ID hasht zum mitgeschickten Geräte-Schlüssel (self-zertifizierend,
+ *      verankert über den Verwalter-Anker 834b bzw. das eigene Geräte-Verzeichnis),
+ *   2. Geräte-Schlüssel beglaubigt den Konto-Schlüssel (dieses Zertifikat),
+ *   3. Konto-Schlüssel signiert die Nutzlast.
+ * Geht die Kette auf, ist die Nachricht echt vom beanspruchten Gerät — der Server
+ * kann sie nicht fälschen (er hält weder den Geräte- noch den Konto-Privatschlüssel).
+ *
+ * KEIN dritter Schlüssel: beglaubigt wird GENAU der bestehende Konto-Schlüssel
+ * ({@link account-key}). Gilt für Verwalter UND Kind (beide sind Fingerabdruck-Konten).
+ */
+
+import { loadIdentity, getSigningKey, requiresTouchToSign } from "@/app/auth/identity";
+import { signData, verifyAnyIdentitySignature } from "@/app/auth/crypto";
+import { getAccountPublicKeyJwk } from "@/app/lib/account-key";
+import { isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
+
+/** localStorage-Schlüssel des lokal gehaltenen Zertifikats. */
+const STORAGE_KEY = "aregoland_account_key_cert";
+/** Domänen-Trenner — die Zertifikats-Signatur darf mit keiner anderen Identitäts-
+ *  Signatur verwechselbar sein (Cross-Protocol-Schutz). */
+const CERT_DOMAIN = "aregoland-account-key-cert:v1:";
+
+/** Lokal gehaltenes Zertifikat, gebunden an genau EINEN Konto-Schlüssel. */
+interface StoredCert {
+  /** Kanonischer öffentlicher Konto-Schlüssel, den dieses Zertifikat beglaubigt. */
+  pub: string;
+  /** Signatur des Geräte-Schlüssels über `CERT_DOMAIN + pub`. */
+  sig: string;
+}
+
+/**
+ * Kanonische Serialisierung eines öffentlichen ECDSA-P-256-Schlüssels — nur die
+ * fachlichen Kurven-Felder, feste Reihenfolge. Sender (Zertifikat bauen) und
+ * Empfänger (Kette prüfen) müssen DENSELBEN String bilden. Spiegelt
+ * `canonicalPublicJwk` aus {@link account-key}.
+ */
+function canonicalAccountKeyPub(jwk: JsonWebKey | null | undefined): string {
+  if (!jwk) return "";
+  return JSON.stringify({ kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y });
+}
+
+/** Die zu signierende/prüfende Zertifikats-Nutzlast für einen Konto-Schlüssel. */
+function certPayload(accountKeyJwk: JsonWebKey): string {
+  return CERT_DOMAIN + canonicalAccountKeyPub(accountKeyJwk);
+}
+
+function loadStored(): StoredCert | null {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null");
+    if (parsed && typeof parsed.pub === "string" && typeof parsed.sig === "string") return parsed;
+  } catch { /* defekt → null */ }
+  return null;
+}
+
+function saveStored(cert: StoredCert): void {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(cert)); } catch { /* Quota */ }
+}
+
+/**
+ * Die Beglaubigung des AKTUELLEN Konto-Schlüssels (synchron), oder null, wenn keine
+ * gültige vorliegt. „Gültig" heißt: das gespeicherte Zertifikat beglaubigt genau den
+ * jetzt aktiven Konto-Schlüssel — nach einer Konto-Schlüssel-Konvergenz (ältester
+ * gewinnt, {@link account-key}) ist ein alt-gebundenes Zertifikat wertlos und zählt
+ * als fehlend, bis es am nächsten Einrichtungs-Moment neu erstellt wird.
+ */
+export function getAccountKeyCertSig(): string | null {
+  const stored = loadStored();
+  if (!stored) return null;
+  const current = getAccountPublicKeyJwk();
+  if (!current) return null;
+  return stored.pub === canonicalAccountKeyPub(current) ? stored.sig : null;
+}
+
+/**
+ * Stellt sicher, dass der aktuelle Konto-Schlüssel beglaubigt ist. Liegt schon eine
+ * gültige Beglaubigung vor, wird sie zurückgegeben (kein Touch). Sonst wird EINMAL
+ * mit dem echten Geräte-Schlüssel signiert:
+ *  - Software-Konto (`jwk`): touch-frei, jederzeit — auch aus dem Hintergrund.
+ *  - Fingerabdruck-Konto (Keystore/Passkey): nur wenn `allowTouch` gesetzt ist (ein
+ *    interaktiver Einrichtungs-Moment). Aus dem Hintergrund (`allowTouch` falsch)
+ *    passiert NICHTS — die Nachricht geht dann ohne Beglaubigung, der Empfänger fällt
+ *    auf den nicht-beglaubigten Weg zurück, bis der Touch nachgeholt ist.
+ * Liefert die Signatur oder null (kein Schlüssel / kein Touch erlaubt / Signieren
+ * fehlgeschlagen — z.B. Nutzer bricht den Fingerabdruck ab).
+ */
+export async function ensureAccountKeyCert(opts?: { allowTouch?: boolean }): Promise<string | null> {
+  const existing = getAccountKeyCertSig();
+  if (existing) return existing;
+  const identity = loadIdentity();
+  const accountKeyJwk = getAccountPublicKeyJwk();
+  if (!identity || !accountKeyJwk) return null;
+  // Fingerabdruck-Konto ohne Touch-Erlaubnis (Hintergrund) → nicht signieren.
+  if (requiresTouchToSign(identity) && !opts?.allowTouch) return null;
+  try {
+    const sig = await signData(getSigningKey(identity), certPayload(accountKeyJwk));
+    saveStored({ pub: canonicalAccountKeyPub(accountKeyJwk), sig });
+    return sig;
+  } catch {
+    return null; // Touch abgebrochen / Signieren fehlgeschlagen
+  }
+}
+
+/**
+ * DIE zentrale Empfänger-Prüfung, die 834o (Geräte-Liste) und 834p (Bridge) nutzen.
+ * Validiert die dreigliedrige Kette Geräte-ID → Geräte-Schlüssel → Konto-Schlüssel →
+ * Nutzlast. Der Aufrufer stellt sicher, dass `senderDeviceId` die VERTRAUTE
+ * (verankerte) ID ist (Verwalter-Anker bzw. eigenes Geräte-Verzeichnis) — diese
+ * Funktion prüft nur die Krypto, nicht WER vertraut werden darf.
+ *
+ *  - `identityPublicKeyJwk`: der mitgeschickte Geräte-/Identitäts-Schlüssel des Absenders.
+ *  - `accountKeyJwk` / `accountKeyCert`: sein Konto-Schlüssel + dessen Beglaubigung.
+ *  - `payload` / `accountSignature`: die vom Konto-Schlüssel signierten Nutzdaten.
+ *
+ * Liefert true nur, wenn ALLE drei Glieder aufgehen. Fehlt ein Feld oder ist eines
+ * ungültig → false (kein Vertrauen, kein Rückfall in dieser Funktion).
+ */
+export async function verifyAccountKeyChain(params: {
+  senderDeviceId: string;
+  identityPublicKeyJwk: JsonWebKey | null | undefined;
+  accountKeyJwk: JsonWebKey | null | undefined;
+  accountKeyCert: string | null | undefined;
+  payload: string;
+  accountSignature: string | null | undefined;
+}): Promise<boolean> {
+  const { senderDeviceId, identityPublicKeyJwk, accountKeyJwk, accountKeyCert, payload, accountSignature } = params;
+  if (!identityPublicKeyJwk || !accountKeyJwk || !accountKeyCert || !accountSignature) return false;
+  try {
+    // 1. Geräte-Schlüssel hasht self-zertifizierend zur (vertrauten) Geräte-ID.
+    if (!(await isKeySelfCertifying(senderDeviceId, identityPublicKeyJwk))) return false;
+    // 2. Der Geräte-Schlüssel beglaubigt den Konto-Schlüssel.
+    if (!(await verifyAnyIdentitySignature(identityPublicKeyJwk, accountKeyCert, certPayload(accountKeyJwk)))) return false;
+    // 3. Der Konto-Schlüssel signiert die Nutzlast.
+    if (!(await verifyAnyIdentitySignature(accountKeyJwk, accountSignature, payload))) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
