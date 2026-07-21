@@ -311,3 +311,119 @@ export class BackfillThrottle {
     return this.lastServed.size;
   }
 }
+
+// ── Backfill-Empfangs-Bremse ──
+//
+// Spiegelbild der Sende-Bremse (BackfillThrottle) auf dem EMPFANGS-Pfad. Ein
+// `space-chat-backfill`-Frame traegt ein voll angreifer-kontrolliertes
+// `messages`-Array; der Relay reicht ihn roh an alle Raum-Peers durch (kein
+// Rate-Limit, KEIN vertrauenswuerdiger Absender im Frame — nur `targetId` =
+// Empfaenger). `acceptIncomingWire` deckelt nur die Groesse EINER Nachricht,
+// nicht die Anzahl im Array: ein einzelner ~100-MiB-Frame (Relay-`maxPayload`)
+// fasst grob ~1600 x 64-KB-Nachrichten. Roh verarbeitet gaebe das ~1600
+// nebenlaeufige Decrypts + ~100 MB synchrone base64-Arbeit aus EINEM Frame, und
+// mit variierender `msg.id` (SeenSet blind) beliebig wiederholbar — der Tab des
+// Opfers rechnet sich fest.
+//
+// Drei Grenzen fangen das ab; die Verbindung ist die einzige ehrliche
+// Granularitaet (der Frame hat keinen pruefbaren Absender):
+//
+//  (1) Serialisierung — hoechstens EINE Backfill-Nachricht wird gleichzeitig
+//      verarbeitet, ueber ALLE Frames dieser Verbindung (eine Promise-Kette,
+//      kein fire-and-forget). Das ist der eigentliche DoS-Riegel: kein Fluten des
+//      Main-Threads mit N nebenlaeufigen Decrypts, egal wie viele Frames kommen.
+//  (2) Anzahl-Deckel (BACKFILL_RECV_MAX_QUEUE) — begrenzt die Zahl noch nicht
+//      verarbeiteter Nachrichten (auch winzige/leere Bomben, die kaum Bytes, aber
+//      viele Objekte kosten).
+//  (3) Byte-Deckel (BACKFILL_RECV_MAX_QUEUE_BYTES) — begrenzt den gepufferten
+//      Ciphertext (grosse `enc.ct`/`mls.msg`), damit wenige Riesen-Nachrichten
+//      keinen unbegrenzten Speicher-Puffer aufbauen.
+//
+// Fortschritts-Garantie: ist die Schlange LEER, wird IMMER angenommen (auch ein
+// grosser Batch) — sonst koennte eine einzelne, legitime, aber uebergrosse
+// Nachricht nie nachgeliefert werden und die Verbindung stuende nie wieder an.
+// Weil ein Frame durch die Relay-Decke (~100 MiB) und den Handler-Cap auf
+// BACKFILL_MAX begrenzt ist, haelt diese Ausnahme hoechstens EINEN Frame; danach
+// greifen (2)/(3) fuer alles Weitere. Ueber dem Deckel wird der GANZE Batch
+// verworfen — Backfill ist best-effort (wie die 831-Sende-Bremse): der naechste
+// Kanal-Reconnect fragt erneut an, und der Live-Gossip deckt neue Nachrichten.
+//
+// Die Laengen-Grenze pro Frame (auf BACKFILL_MAX kappen) sitzt im Handler
+// (SpacesScreen.tsx) direkt vor `enqueue` — kein legitimer Sender ueberschreitet
+// sie je (`computeBackfill` deckelt darauf, der Sendepfad verschickt sogar EINE
+// Nachricht pro Frame). Die Deckel sind bewusst grosszuegig: ein legitimer
+// Nachhol-Schub (mehrere Peers, je hoechstens BACKFILL_MAX, ueberwiegend kleine
+// Text-Nachrichten) liegt weit darunter und wird vollstaendig verarbeitet.
+export const BACKFILL_RECV_MAX_QUEUE = 1024;
+export const BACKFILL_RECV_MAX_QUEUE_BYTES = 16 * 1024 * 1024;
+
+export class BackfillReceiveLimiter {
+  private queued = 0;
+  private queuedBytes = 0;
+  private chain: Promise<void> = Promise.resolve();
+
+  /** Noch nicht verarbeitete (wartende + laufende) Nachrichten (Diagnose/Test). */
+  get pending(): number {
+    return this.queued;
+  }
+
+  /** Noch nicht verarbeitete Ciphertext-Bytes (Diagnose/Test). */
+  get pendingBytes(): number {
+    return this.queuedBytes;
+  }
+
+  /**
+   * Reiht einen Backfill-Batch zur SEQUENZIELLEN Verarbeitung ein (hinter allen
+   * bereits eingereihten). `process` wird je Element genau einmal, eines nach dem
+   * anderen aufgerufen. `sizeOf` liefert die Puffer-Groesse eines Elements (die
+   * Ciphertext-Bytes) fuer den Byte-Deckel. Liefert `false`, wenn Anzahl- ODER
+   * Byte-Deckel ueberschritten waere — dann wird der GANZE Batch verworfen (nicht
+   * teilweise eingereiht); bei LEERER Schlange wird immer angenommen (Fortschritts-
+   * Garantie). Leerer Batch = No-Op (`true`). Ein im `process` geworfener Fehler
+   * bricht die Kette nicht ab, und die Kette kann strukturell nicht vergiftet
+   * werden (Buchfuehrung im `finally`, terminierender `catch`).
+   */
+  enqueue<T>(
+    batch: readonly T[],
+    sizeOf: (item: T) => number,
+    process: (item: T) => Promise<void>,
+  ): boolean {
+    if (batch.length === 0) return true;
+    const sizes = batch.map(sizeOf);
+    let batchBytes = 0;
+    for (const s of sizes) batchBytes += s;
+    // Bei leerer Schlange immer annehmen; sonst am Anzahl- ODER Byte-Deckel
+    // abweisen. `queued === 0` heisst auch `queuedBytes === 0` (Buchfuehrung
+    // haengt zusammen) — die Fortschritts-Garantie greift also byte-seitig mit.
+    if (this.queued > 0 &&
+        (this.queued + batch.length > BACKFILL_RECV_MAX_QUEUE ||
+         this.queuedBytes + batchBytes > BACKFILL_RECV_MAX_QUEUE_BYTES)) {
+      return false;
+    }
+    this.queued += batch.length;
+    this.queuedBytes += batchBytes;
+    this.chain = this.chain
+      .then(async () => {
+        for (let i = 0; i < batch.length; i++) {
+          try {
+            await process(batch[i]);
+          } catch {
+            // Eine fehlgeschlagene Nachricht darf die Kette nicht abreissen — die
+            // naechsten Backfill-Nachrichten muessen trotzdem drankommen.
+          } finally {
+            // Buchfuehrung IMMER zuruecknehmen, auch bei einem Wurf — sonst
+            // leckt der Deckel nach oben und die Schlange bliebe fuer immer
+            // "voll" (dauerhaft verklemmter Empfang).
+            this.queued--;
+            this.queuedBytes -= sizes[i];
+          }
+        }
+      })
+      // Sicherheitsnetz: die Kette darf NIE rejecten, sonst ueberspraenge sie
+      // alle nachfolgend eingereihten Batches. Der `finally` oben faengt bereits
+      // alles; dies deckt selbst einen voellig unerwarteten Wurf ausserhalb der
+      // Schleife ab, damit `this.chain` strukturell immer resolved bleibt.
+      .catch(() => {});
+    return true;
+  }
+}

@@ -144,6 +144,19 @@ SMOKE_TESTS=(
   # → die drei „deckel"-Checks rot; Map-Verdraengung aus → „Map bleibt gedeckelt"
   # + „aeltester Peer verdraengt" rot. Ohne Browser → Millisekunden, deterministisch.
   tests/backfill-throttle.smoke.mjs
+  # HAUS-CHAT — Backfill-EMPFANGS-Bremse (BackfillReceiveLimiter, gossip.ts, 861):
+  # Spiegel zur 831-Sende-Bremse. Der `space-chat-backfill`-Handler lief roh
+  # fire-and-forget ueber `data.messages` (voll angreifer-kontrolliert, der Relay
+  # reicht roh durch, kein pruefbarer Absender). `acceptIncomingWire` deckelt nur
+  # die Groesse EINER Nachricht — ein ~100-MiB-Frame fasst ~1600 x 64 KB, also
+  # ~1600 nebenlaeufige Decrypts + ~100 MB synchrone base64-Arbeit aus EINEM Frame,
+  # mit variierender msg.id (SeenSet blind) beliebig wiederholbar. Der Test spielt
+  # die ECHTE Klasse mit steuerbaren Promises durch: Serialisierung (eine nach der
+  # anderen), Warteschlangen-Deckel, Nachruecken, Fehler bricht die Kette nicht.
+  # Gegenprobe vor dem Eintragen (jede Grenze einzeln entschaerft, jedes Mal rot):
+  # `await` weg -> die seriell-Checks rot; Deckel-Check aus -> die anzahl-/bytes-
+  # Checks rot. Ohne Browser -> Millisekunden, deterministisch.
+  tests/backfill-receive-limiter.smoke.mjs
   # GERAETE-ABGLEICH — eigene Cloud, Haus-Wolke, Sync-Logik (LWW/Tombstone)
   tests/cloud-backup-engine.smoke.mjs
   tests/cloud-backup-transfer.smoke.mjs

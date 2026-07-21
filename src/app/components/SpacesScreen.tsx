@@ -58,7 +58,7 @@ import { listSpaceNodes, claimSpaceNode, revokeSpaceNode, isNodeOnline, type Spa
 import { toDateStr, parseDate } from "@/app/lib/calendar-grid";
 import { PAY_TOP_UP_PRICE, formatDateDE as formatPayDateDE, daysUntilIso } from "@/app/lib/pay-status";
 import { loadSubscriptions, subscribeToSpaceCalendar, unsubscribeFromSpaceCalendar, broadcastSpaceCalendar, subscribeSubscriptionsChanged, isChildCalendarSubscribeRequiresApproval, requestChildCalendarSubscription } from "@/app/lib/calendar-subscriptions";
-import { SeenSet, SpaceVersionStore, MAX_HOP_COUNT, buildDigest, computeBackfill, randomBackfillDelay, BackfillThrottle, type SpaceVersionMeta } from "@/app/lib/gossip";
+import { SeenSet, SpaceVersionStore, MAX_HOP_COUNT, BACKFILL_MAX, buildDigest, computeBackfill, randomBackfillDelay, BackfillThrottle, BackfillReceiveLimiter, type SpaceVersionMeta } from "@/app/lib/gossip";
 import QrCodeTile from "./QrCodeTile";
 import { stampAregoCode, parseAregoCode } from "@/app/lib/arego-code";
 import ProfileAvatar from "./ProfileAvatar";
@@ -3362,6 +3362,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // 831: Bremse gegen wiederholte Digest-Anfragen. Lebt an DIESER WS-Verbindung
     // (frisch je connectToChannel) — ein Reconnect setzt sie bewusst zurueck.
     const backfillThrottle = new BackfillThrottle();
+    // 861: Bremse fuer den EMPFANG von Backfill-Frames — serialisiert die
+    // Verarbeitung ueber alle Frames dieser Verbindung und deckelt die
+    // Warteschlange (Details in gossip.ts). Ebenfalls per Verbindung.
+    const backfillReceiveLimiter = new BackfillReceiveLimiter();
 
     const roomId = `space-chat:${channel.spaceId}:${channel.id}`;
     const ws = new WebSocket(signalingWsUrl());
@@ -3679,9 +3683,30 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         }
 
         // ── Backfill empfangen ──
-        if (data.type === "space-chat-backfill" && data.messages && identity && data.targetId === identity.deviceId) {
-          for (const msg of data.messages as SpaceChatMessage[]) {
-            processIncomingMsg(msg);
+        // 861: `data.messages` ist voll angreifer-kontrolliert und der Relay
+        // reicht den Frame roh an alle Raum-Peers durch (kein Rate-Limit, kein
+        // pruefbarer Absender im Frame). Drei Grenzen statt der frueheren rohen
+        // fire-and-forget-Schleife:
+        //   - Laengen-Grenze: auf BACKFILL_MAX kappen. Kein legitimer Sender
+        //     schickt je mehr (computeBackfill deckelt darauf, der Sendepfad
+        //     verschickt sogar EINE Nachricht pro Frame) — ein groesseres Array
+        //     ist Missbrauch.
+        //   - Serialisiert + Warteschlangen-Deckel via BackfillReceiveLimiter:
+        //     statt N nebenlaeufiger Decrypts (Main-Thread-Flut aus EINEM Frame)
+        //     genau EINE Nachricht nach der anderen ueber ALLE Frames dieser
+        //     Verbindung; ueber dem Deckel wird der Batch verworfen (kein
+        //     unbegrenzter Speicher-Puffer). Details in gossip.ts.
+        if (data.type === "space-chat-backfill" && Array.isArray(data.messages) && identity && data.targetId === identity.deviceId) {
+          const batch = (data.messages as SpaceChatMessage[]).slice(0, BACKFILL_MAX);
+          // sizeOf misst nur die versiegelten Bytes (der Puffer-Kostenteil), in
+          // O(1) ueber `.length` ohne Kopie — enc.ct bzw. mls.msg dominieren.
+          const enqueued = backfillReceiveLimiter.enqueue(
+            batch,
+            (m) => (m?.enc?.ct?.length ?? 0) + (m?.mls?.msg?.length ?? 0),
+            (m) => processIncomingMsg(m),
+          );
+          if (!enqueued) {
+            console.warn("[space-chat] dropping backfill batch — receive queue saturated", { channelId: channel.id });
           }
           return;
         }
