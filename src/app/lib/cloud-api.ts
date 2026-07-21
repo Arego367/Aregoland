@@ -124,6 +124,9 @@ export interface CloudFile {
   retention_value?: number | null;
   /** 1253: Freie Schlagwörter pro Datei (Card 10.18). */
   tags?: string[];
+  /** 851 Stufe 2: Anbieter + Schlüssel des Spiegelbild-Companion-Objekts (10.21). */
+  preview_storage_key?: string | null;
+  preview_provider?: string | null;
 }
 
 // ── 1243: Versionierung (Card 10.17) ────────────────────────────────────────
@@ -321,6 +324,8 @@ function indexToFile(r: CloudIndexFileRecord, owner: string, tags: string[]): Cl
     retention_mode: r.retentionMode ?? null,
     retention_value: r.retentionValue ?? null,
     tags,
+    preview_storage_key: r.previewStorageKey ?? null,
+    preview_provider: r.previewProvider ?? null,
   };
 }
 
@@ -384,6 +389,8 @@ function fileToIndex(f: CloudFile): CloudIndexFileRecord {
     deletedAt: f.deleted_at ?? null,
     retentionMode: f.retention_mode ?? null,
     retentionValue: f.retention_value ?? null,
+    previewStorageKey: f.preview_storage_key ?? null,
+    previewProvider: f.preview_provider ?? null,
   };
 }
 
@@ -722,6 +729,9 @@ export async function commitFile(
     deletable_after?: string | null;
     // 486a: vorab verschlüsselter Name (geräte-übergreifender Backup-Schlüssel).
     encrypted_name_override?: string;
+    // 851 Stufe 2: Companion-Spiegelbild (Anbieter + Schlüssel), client-seitig — NICHT an den Server.
+    preview_storage_key?: string | null;
+    preview_provider?: string | null;
   },
 ): Promise<CloudFile> {
   const storageProvider = args.storage_provider ?? '';
@@ -749,13 +759,16 @@ export async function commitFile(
       retention_mode: null,
       retention_value: null,
       tags: [],
+      preview_storage_key: args.preview_storage_key ?? null,
+      preview_provider: args.preview_provider ?? null,
     };
     saveAndBroadcastRecord('file', stampUpdatedAt(fileToIndex(file)), 'add');
     return file;
   }
   const timestamp = Date.now();
   const deletableAfter = args.deletable_after ?? '';
-  const { encrypted_name_override: _override, ...wireArgs } = args; // 486a: nicht an den Server schicken
+  // 486a/851: Name-Override + Companion-Spiegelbild sind client-seitig, nicht an den Server.
+  const { encrypted_name_override: _override, preview_storage_key: _pk, preview_provider: _pp, ...wireArgs } = args;
   const encName = _override ?? await encryptCloudName(owner, args.name); // 366e (Name nicht im Canonical)
   const canonical = `cloud-file-commit|${owner}|${args.file_id}|${args.folder_id}|${args.storage_key}|${storageProvider}|${deletableAfter}|${timestamp}`;
   const signature = await signData(signingKey, canonical);
@@ -771,6 +784,10 @@ export async function commitFile(
   });
   const data = await jsonOrThrow(res, 'commitFile') as { file: CloudFile };
   const file = await decryptCloudFileName(owner, data.file);
+  // 851 Stufe 2: Companion-Spiegelbild ist client-bekannt (der Server kennt es
+  // nicht) — vor dem Spiegeln in den Index-Record heben.
+  file.preview_storage_key = args.preview_storage_key ?? null;
+  file.preview_provider = args.preview_provider ?? null;
   // A3: frische Datei in den Index spiegeln + broadcasten (Klartext-Name aus
   // der entschlüsselten Antwort; Bytes bleiben beim Anbieter).
   saveAndBroadcastRecord('file', stampUpdatedAt(fileToIndex(file)), 'add');

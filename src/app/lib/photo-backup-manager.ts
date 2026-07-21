@@ -31,6 +31,7 @@ import {
   DesktopOfflineError,
   type CloudFolder,
 } from '@/app/lib/cloud-api';
+import { uploadPreviewCompanion } from '@/app/lib/cloud-preview';
 import { encryptForUpload } from '@/app/lib/cloud-crypto';
 import { logDiag } from '@/app/lib/diagnostics';
 import { putCachedFile } from '@/app/lib/cloud-file-cache';
@@ -182,15 +183,24 @@ async function uploadOneItem(item: PhotoBackupItem, identity: UserIdentity, fold
   // 571 cloud-Sonde: belegt „Inhalt geht an DEINEN Speicher" (Provider der Kette).
   logDiag("cloud", "uploaded to own cloud", `provider=${result.provider}`);
 
+  const mime = item.mimeType || (item.family === 'video' ? 'video/mp4' : 'image/jpeg');
+  // 851 Stufe 2 (Option B): winziges Spiegelbild-Companion mit hochladen.
+  const previewCompanion = await uploadPreviewCompanion(
+    signing, deviceId, folderId, upload.file_id,
+    new Blob([new Uint8Array(bytes)], { type: mime }), mime, bytes.length,
+  );
+
   // 5) Metadaten committen.
   await commitFile(signing, deviceId, {
     file_id: upload.file_id,
     folder_id: folderId,
     name: item.name,
-    mime_type: item.mimeType || (item.family === 'video' ? 'video/mp4' : 'image/jpeg'),
+    mime_type: mime,
     size_bytes: encrypted.size,
     storage_key: result.storage_key,
     storage_provider: result.provider,
+    preview_storage_key: previewCompanion?.storageKey ?? null,
+    preview_provider: previewCompanion?.provider ?? null,
   });
   // 571 cloud-Sonde: der Server bekommt NUR Metadaten (kein Datei-Inhalt).
   logDiag("cloud", "metadata committed (server, no content)");

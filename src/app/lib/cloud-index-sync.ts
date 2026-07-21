@@ -94,6 +94,14 @@ export interface CloudIndexFileRecord extends CloudIndexBase {
   /** Per-Datei-Retention-Override; null = Default aus den Settings. */
   retentionMode?: 'all' | 'count' | 'days' | null;
   retentionValue?: number | null;
+  /**
+   * 851 Stufe 2 „Behalten je Gerät": Anbieter + Schlüssel eines WINZIGEN
+   * Spiegelbild-Companion-Objekts in der eigenen Cloud (OneDrive-Thumbnail-
+   * Modell). Nur diese kurzen Strings reisen P2P (kein Index-Bloat); ein
+   * „nur Vorschau"-Gerät holt darüber das kleine Spiegelbild statt des Vollbilds.
+   */
+  previewStorageKey?: string | null;
+  previewProvider?: string | null;
 }
 
 /** Alte (archivierte) Version einer Datei (Server: user_cloud_file_versions). */

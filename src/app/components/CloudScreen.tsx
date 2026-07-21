@@ -66,6 +66,7 @@ import {
 // 851 Stufe 2 — Spiegelbild-Vorschau (Cards 0.16 + 0.1.30 + 10.20).
 import { makePreview, shouldMakePreview } from '@/app/lib/media-preview';
 import { getPreview, hasPreview, putPreview, dropPreview } from '@/app/lib/cloud-preview-store';
+import { uploadPreviewCompanion, fetchPreviewCompanion } from '@/app/lib/cloud-preview';
 import {
   broadcastCloudFileAdded, broadcastCloudFileRemoved,
   CLOUD_FILE_ADDED_EVENT, CLOUD_FILE_REMOVED_EVENT,
@@ -597,6 +598,13 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         // 524ay: Direkt-Transfer-Kontext (Ordner) — Gerät→Speicher ohne Server-Proxy.
         { folderId: currentParentId },
       );
+      // 851 Stufe 2 (Option B): winziges Spiegelbild-Companion in die eigene
+      // Cloud legen, damit „nur Vorschau"-Geräte es holen ohne das Vollbild.
+      const previewCompanion = await uploadPreviewCompanion(
+        signingKey, owner, currentParentId, upload.file_id,
+        new Blob([plaintext], { type: file.type || 'application/octet-stream' }),
+        file.type || 'application/octet-stream', file.size,
+      );
       await commitFile(signingKey, owner, {
         file_id: upload.file_id,
         folder_id: currentParentId,
@@ -605,6 +613,8 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         size_bytes: encrypted.size,
         storage_key: result.storage_key,
         storage_provider: result.provider,
+        preview_storage_key: previewCompanion?.storageKey ?? null,
+        preview_provider: previewCompanion?.provider ?? null,
       });
       // Aufgabe 1226a: Den verschlüsselten Blob lokal cachen — beim Lesen
       // wird er direkt aus IndexedDB geholt, ohne Cloud-Roundtrip. Server
@@ -1595,7 +1605,19 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 if (!file) return Promise.reject(new Error('file_missing'));
                 return loadFileBlob(file);
               }}
-              loadPreview={(item) => getPreview(item.id)}
+              loadPreview={async (item) => {
+                // Nur „nur Vorschau"-Geräte (mirror) zeigen das Spiegelbild statt
+                // des Vollbilds; „behalten"-Geräte (storage) haben das Vollbild
+                // ohnehin lokal und zeigen es scharf (851 Stufe 2).
+                const mode = await getOwnCloudDeviceMode();
+                if (mode !== 'mirror') return null;
+                // Erst der lokale Vorschau-Cache; sonst das winzige Companion-
+                // Spiegelbild aus der Cloud holen (851 Option B) — KEIN Vollbild.
+                const cached = await getPreview(item.id);
+                if (cached) return cached;
+                const file = files.find((f) => f.id === item.id);
+                return file && owner ? fetchPreviewCompanion(owner, file) : null;
+              }}
               renderTileMenu={(item) => {
                 const file = files.find((f) => f.id === item.id);
                 return file ? renderFileMenu(file) : null;
