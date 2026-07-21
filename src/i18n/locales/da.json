@@ -11,6 +11,12 @@
     "actionLockedHint": "Kun muligt efter enhedsbekræftelse",
     "bannerBodyOneTap": "Denne enhed er forbundet, men endnu ikke bekræftet via EUDI. Ét tryk er nok — dit bevis fulgte sikkert med ved parringen. Indtil da er vigtige handlinger (fjern enheder, slet konto) låst."
   },
+  "guardianCert": {
+    "bannerTitle": "Bekræft enhed for dit barn",
+    "bannerBody": "Bekræft denne enhed én gang, så dit barn sikkert genkender dine andre enheder (f.eks. din pc), og beskeder derfra kommer frem. Derefter kører alt uden yderligere bekræftelse.",
+    "confirmBtn": "Bekræft enhed",
+    "error": "Bekræftelse afbrudt. Prøv igen."
+  },
   "common": {
     "tapToOpen": "Tryk for at åbne",
     "save": "Gem",

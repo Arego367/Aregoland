@@ -11,6 +11,12 @@
     "actionLockedHint": "Pas mogelijk na apparaatbevestiging",
     "bannerBodyOneTap": "Dit apparaat is verbonden, maar nog niet via EUDI bevestigd. Eén tikje is genoeg — je bewijs is bij het koppelen veilig meegekomen. Tot dan zijn belangrijke acties (apparaten verwijderen, account verwijderen) vergrendeld."
   },
+  "guardianCert": {
+    "bannerTitle": "Apparaat voor je kind bevestigen",
+    "bannerBody": "Bevestig dit apparaat één keer, zodat je kind je andere apparaten (bijv. je pc) veilig herkent en berichten van daaruit aankomen. Daarna werkt alles zonder verder te bevestigen.",
+    "confirmBtn": "Apparaat bevestigen",
+    "error": "Bevestiging geannuleerd. Probeer het opnieuw."
+  },
   "common": {
     "tapToOpen": "Tikken om te openen",
     "save": "Opslaan",

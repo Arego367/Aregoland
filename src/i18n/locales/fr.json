@@ -11,6 +11,12 @@
     "actionLockedHint": "Possible seulement après la confirmation de l'appareil",
     "bannerBodyOneTap": "Cet appareil est connecté, mais pas encore confirmé via EUDI. Un seul appui suffit — ta preuve est arrivée en toute sécurité lors de l'association. D'ici là, les actions importantes (retirer des appareils, supprimer le compte) restent bloquées."
   },
+  "guardianCert": {
+    "bannerTitle": "Confirmer l'appareil pour ton enfant",
+    "bannerBody": "Confirme cet appareil une fois pour que ton enfant reconnaisse en toute sécurité tes autres appareils (p. ex. ton PC) et que les messages arrivent de là. Ensuite, tout fonctionne sans autre confirmation.",
+    "confirmBtn": "Confirmer l'appareil",
+    "error": "Confirmation annulée. Réessaie."
+  },
   "common": {
     "tapToOpen": "Toucher pour ouvrir",
     "save": "Enregistrer",

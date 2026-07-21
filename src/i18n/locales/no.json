@@ -11,6 +11,12 @@
     "actionLockedHint": "Først mulig etter enhetsbekreftelse",
     "bannerBodyOneTap": "Denne enheten er tilkoblet, men ikke bekreftet med EUDI ennå. Ett trykk er nok — beviset ditt ble sikkert overført ved koblingen. Frem til da er viktige handlinger (fjerne enheter, slette konto) sperret."
   },
+  "guardianCert": {
+    "bannerTitle": "Bekreft enhet for barnet ditt",
+    "bannerBody": "Bekreft denne enheten én gang, så barnet ditt trygt gjenkjenner de andre enhetene dine (f.eks. PC-en din) og meldinger derfra kommer frem. Deretter går alt uten flere bekreftelser.",
+    "confirmBtn": "Bekreft enhet",
+    "error": "Bekreftelsen ble avbrutt. Prøv igjen."
+  },
   "common": {
     "tapToOpen": "Trykk for å åpne",
     "save": "Lagre",

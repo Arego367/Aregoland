@@ -11,6 +11,12 @@
     "actionLockedHint": "Solo posible tras confirmar el dispositivo",
     "bannerBodyOneTap": "Este dispositivo está conectado, pero aún no confirmado mediante EUDI. Basta con un toque: tu comprobante llegó de forma segura al vincularlo. Hasta entonces, las acciones importantes (quitar dispositivos, borrar la cuenta) quedan bloqueadas."
   },
+  "guardianCert": {
+    "bannerTitle": "Confirma el dispositivo para tu niño",
+    "bannerBody": "Confirma este dispositivo una vez para que tu niño reconozca de forma segura tus otros dispositivos (p. ej. tu PC) y lleguen los mensajes desde allí. Después todo funciona sin más confirmaciones.",
+    "confirmBtn": "Confirmar dispositivo",
+    "error": "Confirmación cancelada. Inténtalo de nuevo."
+  },
   "common": {
     "tapToOpen": "Tocar para abrir",
     "save": "Guardar",

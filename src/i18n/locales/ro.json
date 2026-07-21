@@ -11,6 +11,12 @@
     "actionLockedHint": "Posibil abia după confirmarea dispozitivului",
     "bannerBodyOneTap": "Acest dispozitiv este conectat, dar nu este încă confirmat prin EUDI. E nevoie doar de o atingere — dovada ta a fost transmisă în siguranță la asociere. Până atunci, acțiunile importante (eliminarea dispozitivelor, ștergerea contului) sunt blocate."
   },
+  "guardianCert": {
+    "bannerTitle": "Confirmă dispozitivul pentru copilul tău",
+    "bannerBody": "Confirmă acest dispozitiv o dată, ca să-ți recunoască copilul în siguranță celelalte dispozitive (de ex. PC-ul tău) și să ajungă mesajele de acolo. După aceea totul merge fără alte confirmări.",
+    "confirmBtn": "Confirmă dispozitivul",
+    "error": "Confirmare anulată. Încearcă din nou."
+  },
   "common": {
     "tapToOpen": "Atinge pentru a deschide",
     "save": "Salvează",

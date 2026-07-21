@@ -11,6 +11,12 @@
     "actionLockedHint": "Possibile solo dopo la conferma del dispositivo",
     "bannerBodyOneTap": "Questo dispositivo è connesso, ma non ancora confermato tramite EUDI. Basta un tocco — la tua prova è arrivata in sicurezza durante l'accoppiamento. Fino ad allora, le azioni importanti (rimuovere dispositivi, eliminare l'account) sono bloccate."
   },
+  "guardianCert": {
+    "bannerTitle": "Conferma il dispositivo per tuo figlio",
+    "bannerBody": "Conferma questo dispositivo una volta, così tuo figlio riconosce in modo sicuro i tuoi altri dispositivi (es. il tuo PC) e i messaggi arrivano da lì. Dopodiché tutto funziona senza ulteriori conferme.",
+    "confirmBtn": "Conferma dispositivo",
+    "error": "Conferma annullata. Riprova."
+  },
   "common": {
     "tapToOpen": "Tocca per aprire",
     "save": "Salva",
