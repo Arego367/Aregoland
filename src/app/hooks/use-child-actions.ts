@@ -807,17 +807,26 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     // Verwalter schreibt seinem Kind vom PC statt vom Handy). Dann ist es absurd, den
     // Verwalter um Erlaubnis zu fragen, sein eigenes Kind zu erreichen — wir geben das
     // Gerät automatisch frei (signierter Freigabe-Pfad), statt es in die Inbox zu legen.
-    // Sicher: das Verwalter-Gerät prüft NUR seine EIGENE, lokal bekannte Konto-Geräte-
-    // Liste (account-devices) — niemand Fremdes kann sich hier einschleichen.
-    if (identity && getAccountRoster().some((d) => d.deviceId === fromId)) {
+    //
+    // 834R (Weg X): Name UND Schlüssel des einzutragenden Kontakts kommen NICHT aus den
+    // server-gelieferten Feldern (`from_display_name`/`from_public_key_jwk`) — der Bridge-
+    // Umschlag ist nur verschlossen, nicht vom Absender signiert, ein bösartiger Server
+    // könnte sie frei setzen (834e: sonst „echtes Verwalter-Gerät unter frei gewähltem
+    // Namen"). Stattdessen LOKAL aus der eigenen, authentifizierten Konto-Geräte-Liste
+    // (self-zertifiziert, account-devices): der echte Schlüssel des Geräts + der eigene
+    // Verwalter-Name. Die Auto-Freigabe feuert NUR, wenn `from_device_id` dort matcht;
+    // sonst fällt es unten auf den manuellen Weg zurück (fail-safe). So kann der Server
+    // bestenfalls bewirken, dass das Kind ein ECHTES eigenes Verwalter-Gerät unter seinem
+    // RICHTIGEN Namen+Schlüssel bekommt — kein Schaden, keine Namens-Täuschung.
+    const ownDevice = identity ? getAccountRoster().find((d) => d.deviceId === fromId) : undefined;
+    if (identity && ownDevice) {
       void approveContactForChild({
         signingKey: getSigningKey(identity),
         guardianId: identity.deviceId,
         childId,
         contactDeviceId: fromId,
-        contactDisplayName: typeof msg.from_display_name === 'string' && msg.from_display_name ? msg.from_display_name : fromId,
-        contactPublicKeyJwk: (msg.from_public_key_jwk && typeof msg.from_public_key_jwk === 'object')
-          ? msg.from_public_key_jwk as JsonWebKey : undefined,
+        contactDisplayName: identity.displayName || fromId,
+        contactPublicKeyJwk: ownDevice.publicKeyJwk,
         childPublicKeyJwk: getChildPublicKey(childId),
       }).catch(() => {});
       return;
