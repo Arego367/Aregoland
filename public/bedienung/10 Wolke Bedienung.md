@@ -73,6 +73,8 @@ Den Schalter findest du auf dem Bildschirm **„Geräte & Sicherung"** (in der W
 
 Klick auf eine Datei macht das Richtige automatisch: ist sie lokal da, öffnet sie sofort. Ist sie es nicht, holt Aregoland sie aus deinem Speicher (PC, Google Drive, NextCloud, oder wo auch immer). Ist sie nur auf einem anderen Gerät und das ist offline, kommt eine ehrliche Meldung: „Datei liegt nur auf X, gerade nicht erreichbar."
 
+In der Galerie zeigen sich große Fotos und Videos als kleines **Spiegelbild** (verkleinerte Vorschau). Das volle Bild kommt erst, wenn du es antippst oder auf **„Original laden"** gehst. So bleibt auf einem „Nur Abbild"-Gerät nur die kleine Vorschau liegen, nicht jede Datei in voller Größe.
+
 ## Dein Nest — automatisch sichern und verteilen
 
 Wie deine Sachen gesichert und über deine Geräte verteilt werden, regelt das **„Nest"** auf dem Bildschirm **„Geräte & Sicherung"** (in der Wolke über **„Geräte"**, oder **Mein Konto → Geräte**). Du musst nichts anlegen — deine Geräte gleichen sich von selbst ab. Zwei Dinge stellst du hier ein:
