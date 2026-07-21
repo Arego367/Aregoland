@@ -3,7 +3,7 @@ import {
   loadPersistedChats, savePersistedChat,
   updateChatLastMessage,
   loadHistory, saveHistory,
-  incrementChatUnread, getTotalUnread,
+  incrementChatUnread, clearChatUnread, getTotalUnread,
   type ContactStatus,
   type StoredMessage,
   loadPendingMessages, removePendingMessages, savePendingMessage, updateMessagesStatus,
@@ -1873,6 +1873,12 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         });
       }
 
+      // Vorschau + Sortierung nachziehen (für offenen wie geschlossenen Chat).
+      // Läuft NACH incrementChatUnread im geschlossenen Zweig — früher nullte
+      // updateChatLastMessage dabei den gerade hochgezählten Ungelesen-Zähler
+      // wieder, darum blieb ein geschlossener Gruppen-Chat ohne Ungelesen-Punkt.
+      // updateChatLastMessage fasst den Zähler nun nicht mehr an (s. chats.ts),
+      // die Reihenfolge ist damit unkritisch.
       updateChatLastMessage(groupRoomId, `${senderLabel}: ${msg.text}`);
       setChatListVersion((v) => v + 1);
     });
@@ -2236,7 +2242,13 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const chat = loadPersistedChats().find((c) => c.roomId === roomId);
       if (chat) {
         updateChatLastMessage(chat.id, '');
+        // Der Peer hat den Verlauf geleert — ein jetzt leerer Chat darf keinen
+        // Ungelesen-Punkt behalten. updateChatLastMessage nullt den Zähler nicht
+        // mehr (Reihenfolge-Falle im Empfang), also hier ausdrücklich mit dem
+        // richtigen Werkzeug clearen und den Gesamt-Zähler nachziehen.
+        clearChatUnread(chat.id);
         setChatListVersion((v) => v + 1);
+        setTotalUnread(getTotalUnread());
       }
       if (activeChatDataRef.current?.roomId === roomId && activeChatClearRef.current) {
         activeChatClearRef.current();

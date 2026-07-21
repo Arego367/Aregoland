@@ -41,6 +41,16 @@ export function savePersistedChat(chat: PersistedChat): void {
   localStorage.setItem(CHATS_KEY, JSON.stringify(all));
 }
 
+/**
+ * Aktualisiert Vorschau-Text + Zeit + Sortierung eines Chats (jüngster nach oben).
+ * Fasst den Ungelesen-Zähler NICHT an — der gehört allein
+ * {@link incrementChatUnread}/{@link clearChatUnread}. Früher nullte diese
+ * Funktion `unreadCount` als versteckte Nebenwirkung; im Empfang lief sie direkt
+ * NACH `incrementChatUnread` und machte dessen Hochzählen sofort wieder zunichte
+ * (der Gruppen-Empfang zeigte darum nie einen Ungelesen-Punkt). Vorschau und
+ * Zähler sind jetzt getrennte Belange — so kann kein Empfangspfad die Reihenfolge
+ * falsch treffen. Analog zu {@link applyMirroredChatPreview}.
+ */
 export function updateChatLastMessage(id: string, text: string): void {
   const all = loadPersistedChats();
   const idx = all.findIndex((c) => c.id === id);
@@ -51,7 +61,6 @@ export function updateChatLastMessage(id: string, text: string): void {
     lastMessage: text,
     time: now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     sortKey: now.getTime(),
-    unreadCount: 0,
   };
   all.splice(idx, 1);
   all.unshift(updated);
