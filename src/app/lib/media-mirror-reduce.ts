@@ -33,6 +33,8 @@ import { computeStoragePressure, loadStorageLimit } from "@/app/lib/storage-limi
 import { refreshStorageEstimate } from "@/app/lib/storage-persist";
 import { listCachedFileEntries, dropCachedFile } from "@/app/lib/cloud-file-cache";
 import { reportFileReplica } from "@/app/lib/cloud-api";
+import { getNestByteTransport, reduceNestObjectToPreview } from "@/app/lib/nest/nest-byte-transport";
+import { shouldMakePreview } from "@/app/lib/media-preview";
 
 /** Reduziert die Chat-Medien EINER Herkunft. Gibt zurück, wie viele reduziert wurden. */
 async function reduceMirrorChat(origin: ChatMediaOrigin): Promise<number> {
@@ -123,9 +125,11 @@ function toMs(iso: string): number {
 }
 
 /**
- * Sammelt die reduzierbaren Chat-/Tagebuch-Medien, deren eigene Cloud-Fassung
- * `listOwnBinaryItemIdsInCloud` bestätigt (nur die dürfen reduziert werden — nie
- * das einzige Exemplar). Nur Metadaten (Id + Zeitstempel), noch keine Bytes.
+ * Sammelt die reduzierbaren behaltenen Medien, deren Original an einem
+ * erreichbaren Behalten-Ort bestätigt liegt (nur die dürfen reduziert werden — nie
+ * das einzige Exemplar): Chat-/Tagebuch-Medien mit eigener Cloud-Fassung
+ * (`listOwnBinaryItemIdsInCloud`) und Nest-Objekte auf einem immer-an Speicher-Gerät
+ * (`listNestObjects`, 851am). Nur Metadaten (Zeitstempel), noch keine Bytes.
  */
 async function collectPressureCandidates(): Promise<PressureCandidate[]> {
   const out: PressureCandidate[] = [];
@@ -149,6 +153,28 @@ async function collectPressureCandidates(): Promise<PressureCandidate[]> {
       if (!diaryOwn.has(meta.id)) continue;
       out.push({ storedAt: meta.storedAt, reduce: () => reduceDiaryMediaToPreview(meta.id) });
     }
+  }
+  // Nest (851am): nur Objekte, die ein immer-an Speicher-Gerät bestätigt hält
+  // (`listNestObjects` listet dessen INDEX-Bestand per HTTP; `local` = liegt auch
+  // hier). Genau die dürfen weg — das Speicher-Gerät ist der erreichbare Behalten-
+  // Ort. Ohne Speicher-Gerät: leere Liste → nichts.
+  //
+  // ACHTUNG, tragende Annahme (anders als der Cloud-Weg!): Die Nest-Liste ist NICHT
+  // nach „dieses Gerät hat es selbst hochgeladen" gefiltert — der Cloud-Weg zählt in
+  // `listOwnBinaryItemIdsInCloud` nur die EIGENE Geräte-Fassung. Sicher ist das hier
+  // NUR, weil der Nest-Speicher-Daemon einen einmal indizierten Inhalt NIE
+  // verdrängt/löscht (kein Evict, keine remove-Route) und die Bestätigung sein INDEX
+  // ist, kein fingerabdruck-geprüfter Abruf. Wer im Daemon je eine Verdrängung
+  // einbaut, MUSS hier eine echte Existenz-Prüfung nachrüsten — sonst reißt die
+  // eiserne Regel für schon reduzierte Objekte.
+  try {
+    for (const o of await getNestByteTransport().listNestObjects()) {
+      if (!o.local) continue; // nicht lokal → nichts zu reduzieren
+      if (!shouldMakePreview(o.mime, o.sizeBytes)) continue; // nur Foto/Video ≥ 512 KB
+      out.push({ storedAt: o.storedAt, reduce: () => reduceNestObjectToPreview(o.hash) });
+    }
+  } catch {
+    /* Nest nicht bereit / kein Speicher-Gerät erreichbar → überspringen */
   }
   return out;
 }
@@ -206,7 +232,7 @@ export async function reduceColdestUnderPressure(): Promise<void> {
     // Phase 1 (851al): erst das Wegwerfbare — den Wolke-Cache — kältester zuerst.
     toFree -= await evictColdestCache(toFree);
     if (toFree <= 0) return;
-    // Phase 2: erst DANN behaltene Medien (Chat/Tagebuch) kältester-zuerst reduzieren.
+    // Phase 2: erst DANN behaltene Medien (Chat/Tagebuch/Nest) kältester-zuerst reduzieren.
     const candidates = await collectPressureCandidates();
     candidates.sort((a, b) => toMs(a.storedAt) - toMs(b.storedAt)); // kälteste zuerst
     for (const c of candidates) {

@@ -46,7 +46,7 @@ import {
 import { routingPlan } from "@/app/lib/nest/nest-distribution";
 // 851 Stufe 2 — Spiegelbild behalten statt löschen (not-this), 0.16 + 10.14.
 import { makePreview, shouldMakePreview } from "@/app/lib/media-preview";
-import { putNestPreview, dropNestPreview } from "@/app/lib/nest/nest-preview-store";
+import { putNestPreview, getNestPreview, dropNestPreview } from "@/app/lib/nest/nest-preview-store";
 import { getNestPlacements, getNestKnownDeviceIds } from "@/app/lib/nest/nest-placement-sync";
 import {
   putNestByteObject, getNestByteObject, hasNestByteObject, deleteNestByteObject,
@@ -940,4 +940,43 @@ export async function startNestByteTransport(): Promise<void> {
 
 export function stopNestByteTransport(): void {
   singleton?.stop();
+}
+
+/**
+ * Reduziert ein lokal gehaltenes Nest-Objekt aufs Spiegelbild (Speicher-Limit-
+ * Kopplung 851am): Poster/Vorschau erzeugen, dann die Bytes löschen. Der AUFRUFER
+ * MUSS vorher bestätigt haben, dass das Volloriginal an einem erreichbaren
+ * Behalten-Ort liegt — konkret auf einem immer-an Speicher-Gerät (via
+ * `listNestObjects()` → Eintrag mit `local: true`, d.h. das Speicher-Gerät hält es
+ * UND es liegt lokal). Sonst NIE aufrufen (eiserne Regel: nie das einzige Exemplar).
+ * „Original laden" holt es später über `restoreObject` zurück.
+ *
+ * Gibt die freigemachten Bytes zurück; `0`, wenn nichts zu tun ist (nicht (mehr)
+ * lokal, zu klein/kein Foto/Video, oder Spiegelbild nicht erzeugbar → dann bleibt
+ * das Volloriginal liegen, nie ein toter Zustand ohne Anzeigbares).
+ */
+export async function reduceNestObjectToPreview(hash: string): Promise<number> {
+  const local = await getNestByteObject(hash);
+  if (!local) return 0; // nicht (mehr) lokal
+  if (!shouldMakePreview(local.mime, local.sizeBytes)) return 0;
+  let preview: string | null = null;
+  try {
+    preview = await makePreview(new Blob([new Uint8Array(local.bytes)], { type: local.mime }), local.mime);
+  } catch {
+    return 0; // Erzeugung scheiterte (kein Canvas o.Ä.) → NICHT löschen
+  }
+  if (!preview) return 0; // nicht vorschaubar → Original NICHT wegwerfen
+  try {
+    await putNestPreview(hash, preview);
+  } catch {
+    return 0; // Spiegelbild nicht ablegbar → Original behalten
+  }
+  // Gegen-Prüfung, BEVOR das Original fällt: `putNestPreview` ist ein STILLER
+  // No-Op, wenn gerade keine Identität geladen ist (owner === null) — dann läge
+  // KEIN Spiegelbild vor, und ein blindes Löschen hinterließe einen toten Zustand
+  // ohne Anzeigbares (was diese Funktion ausdrücklich nie tun soll). Nur löschen,
+  // wenn das Spiegelbild nachweislich abgelegt ist.
+  if (!(await getNestPreview(hash))) return 0;
+  await deleteNestByteObject(hash);
+  return Math.max(0, local.sizeBytes - new Blob([preview]).size);
 }
