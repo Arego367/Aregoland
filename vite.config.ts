@@ -239,7 +239,7 @@ export default defineConfig(({ command }) => ({
         ],
       },
       injectManifest: {
-        maximumFileSizeToCacheInBytes: 6 * 1024 * 1024, // 6 MiB — Bundle waechst durch 27 Sprachen
+        maximumFileSizeToCacheInBytes: 8 * 1024 * 1024, // 8 MiB — Bundle waechst weiter durch die 27 Sprachen (App-Chunk >6 MiB), Puffer fuers Praecachen des App-Shells
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
       },
       devOptions: {

@@ -51,6 +51,8 @@ import { applyIncomingImageRefs, loadSpaceImageRefs } from "@/app/lib/space-imag
 import { ensureSpaceImagesLoaded } from "@/app/lib/space-image-transfer";
 import { computeAccessChangeNotices } from "@/app/lib/space-access-notify";
 import { getCurrentHeirAtIndex } from "@/app/lib/space-heirs";
+// Aufgabe 863: Rollen-/Gründer-Signatur — Empfangs-Autorisierung.
+import { resolveIncomingFounderId, computeBestGrants, applyRosterRoles, monotonicFounderLastSeen } from "@/app/lib/space-role-signature";
 import { SpaceVersionStore } from "@/app/lib/gossip";
 import { notifySpacesChanged } from "@/app/lib/spaces-events";
 import { maybeDirectoryHeartbeat } from "@/app/lib/directory";
@@ -86,6 +88,15 @@ type ScreenName =
  * Hex-Geräte-ID statt der AL-ID/Name beim Kind erscheint. Gleiche Logik wie der
  * family_contacts-Sync (auth_ok) in 417k.
  */
+// Aufgabe 863: Der `space_sync`-Apply braucht jetzt eine asynchrone Signatur-
+// Autorisierung (Rollen-Grants + Gründer-Wechsel prüfen). Damit zwei Voll-Syncs
+// den localStorage-Stand nicht ineinander schreiben (Read-Modify-Write-Rennen,
+// das die frühere rein-synchrone Verarbeitung nicht hatte), werden die Apply-
+// Läufe hier serialisiert — einer nach dem anderen, wie zuvor. Jeder Lauf liest
+// `aregoland_spaces` NACH seinen await-Punkten frisch, damit ein zwischenzeitlicher
+// Fremd-Schreiber (z.B. `space_heir_accepted`) nicht überschrieben wird.
+let spaceSyncApplyChain: Promise<void> = Promise.resolve();
+
 function shareDisplayName(p: { deviceId: string; displayName?: string; al_id?: string }): string {
   const name = p.displayName?.trim();
   if (name && name !== p.deviceId) return name;
@@ -1554,7 +1565,33 @@ export function useInboxListener(args: InboxListenerArgs) {
         }
 
         if (msg.type === 'space_sync' && typeof msg.space_id === 'string') {
-          try {
+          spaceSyncApplyChain = spaceSyncApplyChain.then(async () => {
+           try {
+            // 863: Autorisierungs-Prelude (async) auf einem frischen Schnappschuss —
+            // löst den berechtigten `founderId` auf (lokal behalten, außer gültige
+            // Übergabe ODER re-derivierte Nachfolge) und prüft die Rollen-Grants.
+            // Die eigentliche Read-Modify-Write unten läuft DANACH synchron (kein
+            // await), gegen den erneut frisch gelesenen `existing`-Stand — so
+            // überschreibt der lange Krypto-Weg keinen zwischenzeitlichen Fremd-
+            // Schreiber (z.B. `space_heir_accepted`).
+            const snapAll863: any[] = (() => { try { return JSON.parse(localStorage.getItem('aregoland_spaces') ?? '[]'); } catch { return []; } })();
+            const snap863 = snapAll863.find((s: any) => s.id === msg.space_id);
+            const founderRes863 = await resolveIncomingFounderId({
+              spaceId: msg.space_id,
+              localFounderId: snap863?.founderId,
+              incomingFounderId: msg.founderId,
+              incomingTransfer: (msg as any).founderTransfer,
+              localMembers: snap863?.members ?? [],
+              heirOrder: snap863?.heirOrder,
+              founderLastSeen: snap863?.founderLastSeen,
+              inactivityDays: snap863?.inactivitySuccessionDays,
+              founderDeletion: snap863?.founderDeletion ? { oldFounderId: snap863.founderDeletion.oldFounderId, currentHeirIndex: snap863.founderDeletion.currentHeirIndex } : null,
+              now: Date.now(),
+            });
+            const resolvedFounderId863 = founderRes863.founderId;
+            const oldFounderId863 = founderRes863.changed ? founderRes863.oldFounderId : undefined;
+            const bestGrants863 = await computeBestGrants(msg.space_id, resolvedFounderId863, snap863?.members, msg.members as any[]);
+
             const deletedSpaces: string[] = JSON.parse(localStorage.getItem('aregoland_deleted_spaces') ?? '[]');
             if (deletedSpaces.includes(msg.space_id)) return;
             const SPACES_KEY = 'aregoland_spaces';
@@ -1587,6 +1624,15 @@ export function useInboxListener(args: InboxListenerArgs) {
                   localSpace.founderId,
                   identity?.deviceId,
                 );
+                // 863: Auch dieser Bypass darf Rollen nicht ungeprüft übernehmen.
+                // Der Gründer bleibt hier unverändert (kein founderId-Wechsel über
+                // den Reject-Pfad), also gegen den LOKALEN Gründer autorisieren. Die
+                // im Prelude geprüften Grants nur nutzen, wenn sie zu genau diesem
+                // Gründer gehören (sonst leer → grandfather, nie fälschlich elevieren).
+                const bypassFounderId863 = localSpace.founderId;
+                const bypassGrants863 = resolvedFounderId863 === bypassFounderId863 ? bestGrants863 : new Map();
+                const bypassLocalById863 = new Map<string, any>((localSpace.members ?? []).map((m: any) => [m.deviceId, m]));
+                const authedMembers863 = applyRosterRoles(roster.members, { founderId: bypassFounderId863, bestGrants: bypassGrants863, localById: bypassLocalById863 });
                 // Substanz-Signatur: entscheidet, ob der Bypass speichert. Erfasst
                 // alle rettens-werten Änderungen — Mitglieder-Menge, Rollen, Name,
                 // `joinedAt` (Re-Join-Anker), Reward-IDs, Tombstone-Menge UND deren
@@ -1600,9 +1646,9 @@ export function useInboxListener(args: InboxListenerArgs) {
                   members.map((m: any) => [m.deviceId, m.role, memberRoleList(m).join('|'), m.displayName ?? '', m.joinedAt ?? '', (m.rewardAwards ?? []).map((a: any) => a.id).sort().join('|')]).sort(),
                   removed.map((t: any) => [t.deviceId, t.removedAt]).sort(),
                 ]);
-                const changed = rosterSig(roster.members, roster.removedMembers) !== rosterSig(localSpace.members ?? [], localSpace.removedMembers ?? []);
+                const changed = rosterSig(authedMembers863, roster.removedMembers) !== rosterSig(localSpace.members ?? [], localSpace.removedMembers ?? []);
                 if (changed) {
-                  existing[idx] = { ...localSpace, members: roster.members, removedMembers: roster.removedMembers };
+                  existing[idx] = { ...localSpace, members: authedMembers863, removedMembers: roster.removedMembers };
                   localStorage.setItem(SPACES_KEY, JSON.stringify(existing));
                   notifySpacesChanged();
                 }
@@ -1630,15 +1676,36 @@ export function useInboxListener(args: InboxListenerArgs) {
             const roster = mergeSpaceRoster(
               { members: existing[idx]?.members, removedMembers: existing[idx]?.removedMembers },
               { members: msg.members, removedMembers: msg.removedMembers },
-              // Tombstone-Gründer-Guard: LOKALEN founderId bevorzugen (nicht den
-              // angreifer-kontrollierten `msg.founderId`) — sonst könnte ein
-              // gespoofter `msg.founderId` den Schutz des echten Gründers
-              // aushebeln. Nur beim Erst-Sync (kein lokaler Stand) auf den
-              // eingehenden zurückfallen. Zusätzlich das eigene Gerät schützen.
-              existing[idx]?.founderId ?? msg.founderId,
+              // 863: den AUFGELÖSTEN (berechtigten) Gründer als Guard nutzen —
+              // nie den roh eingehenden `msg.founderId`. Beim Erst-Sync (kein
+              // lokaler Stand) ist der aufgelöste = der eingehende (TOFU).
+              // Zusätzlich das eigene Gerät schützen.
+              resolvedFounderId863 || (existing[idx]?.founderId ?? msg.founderId),
               identity?.deviceId,
             );
-            const mergedMembers = roster.members;
+            // 863: Rollen autoritativ setzen — NICHT per LWW. Der `founderId`-
+            // Wechsel wurde oben (`resolveIncomingFounderId`) berechtigt geprüft;
+            // hier trägt das `founderId`-Mitglied die `founder`-Rolle, der
+            // abgelöste Gründer wird zu `admin`, und jede andere Rolle kommt aus
+            // dem geprüften Grant (sonst grandfather der lokal bekannten Rollen,
+            // Unbekannte → guest). So kann kein Gerät sich ungeprüft elevieren.
+            const localById863 = new Map<string, any>((existing[idx]?.members ?? []).map((m: any) => [m.deviceId, m]));
+            // 863: Nebenläufigkeits-Guard. `resolvedFounderId863` wurde im Prelude
+            // gegen den Schnappschuss VOR den await-Punkten berechnet. Hat in der
+            // Zwischenzeit ein Fremd-Schreiber (z.B. `space_heir_accepted`) den
+            // lokalen `founderId` geändert, würde ein Sync OHNE berechtigten Wechsel
+            // (via unchanged/rejected) diesen Fremd-Wechsel zurücksetzen. Darum nur
+            // bei einem BERECHTIGTEN Wechsel (transfer/succession) den aufgelösten
+            // Gründer durchsetzen; sonst den frisch gelesenen lokalen behalten.
+            const founderIdToStore863 = founderRes863.changed
+              ? resolvedFounderId863
+              : (existing[idx]?.founderId ?? resolvedFounderId863);
+            const mergedMembers = applyRosterRoles(roster.members, {
+              founderId: founderIdToStore863,
+              oldFounderId: oldFounderId863,
+              bestGrants: bestGrants863,
+              localById: localById863,
+            });
             const mergedSpace = {
               ...(idx >= 0 ? existing[idx] : {}),
               id: msg.space_id,
@@ -1646,7 +1713,8 @@ export function useInboxListener(args: InboxListenerArgs) {
               description: msg.description ?? '',
               template: msg.template ?? 'community',
               color: msg.color ?? existing[idx]?.color ?? 'from-purple-600 to-fuchsia-500',
-              founderId: msg.founderId ?? '',
+              // 863: den aufgelösten/geguardeten Gründer speichern, nicht den roh eingehenden.
+              founderId: founderIdToStore863,
               members: mergedMembers,
               removedMembers: roster.removedMembers,
               // Aufgabe 213b: Eingehende Posts mit den lokalen vereinigen statt
@@ -1707,9 +1775,18 @@ export function useInboxListener(args: InboxListenerArgs) {
                 const myMemberForReports = identity?.deviceId ? mergedMembers.find(m => m.deviceId === identity.deviceId) : undefined;
                 return myMemberForReports ? union.filter((r: any) => r.targetRoleId !== undefined && memberHasRole(myMemberForReports, r.targetRoleId)) : union;
               })(),
-              founderLastSeen: msg.founderLastSeen ?? existing[idx]?.founderLastSeen,
+              // 863: `founderLastSeen` MONOTON (späterer Stempel gewinnt) — ein
+              // Angreifer kann ihn so nicht zurückdrehen und keine Früh-Nachfolge
+              // auslösen; echte Gründer-Heartbeats halten ihn frisch.
+              founderLastSeen: monotonicFounderLastSeen(existing[idx]?.founderLastSeen, msg.founderLastSeen),
               heirOrder: msg.heirOrder ?? existing[idx]?.heirOrder ?? [],
               inactivitySuccessionDays: msg.inactivitySuccessionDays ?? existing[idx]?.inactivitySuccessionDays ?? DEFAULT_INACTIVITY_SUCCESSION_DAYS,
+              // 863: Signierte Übergabe nur behalten/propagieren, wenn sie den
+              // aktuellen Wechsel begründet hat; eine Nachfolge (oder ein anderer
+              // Wechsel) räumt eine veraltete Übergabe ab.
+              founderTransfer: founderRes863.via === 'transfer'
+                ? (msg as any).founderTransfer
+                : (founderRes863.changed ? undefined : existing[idx]?.founderTransfer),
             };
             // 814: Refs auf die verschlüsselten Haus-Bilder übernehmen (Bild-Icon
             // + Emoji-Bündel im Objekt-Speicher). Nachgeladen wird am Ende des
@@ -1913,7 +1990,8 @@ export function useInboxListener(args: InboxListenerArgs) {
             if (identity?.deviceId) {
               void ensureSpaceImagesLoaded(msg.space_id, identity.deviceId);
             }
-          } catch { /* ignore */ }
+           } catch { /* ignore */ }
+          });
           return;
         }
 

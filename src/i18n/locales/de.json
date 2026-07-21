@@ -4730,6 +4730,7 @@
     "roleChangedTitle": "Rolle geändert",
     "roleChangedText": "{{name}} hat die Rolle „{{role}}\" erhalten.",
     "changeSaved": "Änderung gespeichert",
+    "founderTransferFailed": "Übergabe fehlgeschlagen – bitte noch einmal bestätigen.",
     "memberChats": "Chat-Zugehörigkeit",
     "noMembersToManage": "Keine Mitglieder zum Verwalten vorhanden.",
     "you": "du",

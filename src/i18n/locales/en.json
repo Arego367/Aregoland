@@ -4730,6 +4730,7 @@
     "roleChangedTitle": "Role changed",
     "roleChangedText": "{{name}} has been given the role „{{role}}“.",
     "changeSaved": "Change saved",
+    "founderTransferFailed": "Handover failed – please confirm again.",
     "memberChats": "Chat membership",
     "noMembersToManage": "There are no members to manage.",
     "you": "you",

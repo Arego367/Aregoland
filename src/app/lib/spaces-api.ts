@@ -668,7 +668,10 @@ export interface SpaceSyncPayload {
   // `updatedAt` = Pro-Mitglied-Änderungsstempel (LWW-Anker des Roster-Merges,
   // siehe `mergeSpaceRoster` in spaces-domain.ts). Optional für Abwärtskompat —
   // fehlend zählt beim Empfänger als ältester Stand (Ersetzungs-Verhalten).
-  members: { deviceId: string; displayName: string; role: string; roles?: string[]; joinedAt?: string; updatedAt?: string; is_child?: boolean; rewardAwards?: import('../types').RoomTaskAward[] }[];
+  // 863: `roleGrant` = Gründer-signierter Rollen-Nachweis dieses Mitglieds
+  // (space-role-signature.ts). Optional/abwärtskompatibel — fehlt er, grandfathert
+  // der Empfänger die lokal bekannten Rollen und verwirft eine ungeprüfte Elevation.
+  members: { deviceId: string; displayName: string; role: string; roles?: string[]; joinedAt?: string; updatedAt?: string; is_child?: boolean; rewardAwards?: import('../types').RoomTaskAward[]; roleGrant?: import('./space-role-signature').RoleGrant }[];
   // Entfernungs-Tombstones des Rosters. Semantik der FELD-Anwesenheit: trägt
   // der Payload das Feld (auch leer), spricht der Sender Tombstones — der
   // Empfänger merged den Roster per Union + LWW + Tombstones statt zu ersetzen
@@ -732,6 +735,10 @@ export interface SpaceSyncPayload {
   founderLastSeen?: string;
   heirOrder?: string[];
   inactivitySuccessionDays?: number;
+  // Aufgabe 863: Vom abgebenden Gründer signierte manuelle Übergabe. Der Empfänger
+  // akzeptiert einen `founderId`-Wechsel nur mit gültiger Übergabe ODER
+  // re-derivierter Nachfolge (`resolveIncomingFounderId`).
+  founderTransfer?: import('./space-role-signature').FounderTransfer;
   // Aufgabe 1171b: Melde-Inbox des Raums. Sync wie andere Space-Felder
   // (LWW über versionMeta). Lokaler „seen"-Status pro Empfänger bleibt im
   // localStorage — wird nicht mitgesendet.

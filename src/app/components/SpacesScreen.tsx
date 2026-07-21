@@ -207,6 +207,9 @@ import {
   addRemovedMember,
   clearRemovedMember,
 } from "@/app/lib/spaces-domain";
+// Aufgabe 863: Rollen-/Gründer-Signatur — der Gründer signiert Rollen-Grants +
+// die manuelle Übergabe, damit Empfänger sie als berechtigt anerkennen.
+import { createRoleGrant, createFounderTransfer } from "@/app/lib/space-role-signature";
 import { AdaptiveSheet, DialogTitle, DialogClose, ConfirmDialog } from "./ui/AppDialog";
 import { signalingWsUrl } from "@/app/lib/server-base";
 
@@ -2144,7 +2147,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         if (space.id === AREGOLAND_OFFICIAL_ID) return space;
         if (space.founderId === myId) {
           const lastTs = space.founderLastSeen ? new Date(space.founderLastSeen).getTime() : 0;
-          if (now - lastTs >= HEARTBEAT_REFRESH_MS) {
+          // 863: In der Startup-Schonfrist den Heartbeat NICHT auffrischen. Kam ein
+          // Gründer nach langer Inaktivität zurück (ein Erbe hat inzwischen legitim
+          // übernommen), würde er sich sonst sofort wieder „aktiv" stempeln und den
+          // eingehenden Nachfolge-Sync per Re-Derivation (`resolveIncomingFounderId`,
+          // gegen den lokalen `founderLastSeen`) ablehnen → gespaltenes Haus. Solange
+          // sein alter Stempel steht, erkennt die Re-Derivation ihn noch als „zu
+          // lange weg" und der Zurückgekehrte übernimmt den neuen Gründer. Spiegelt
+          // die Erben-Schonfrist unten (203b). Nur eine Verzögerung der ersten
+          // Auffrischung um <=2 min — der Heartbeat läuft ohnehin im 6h-Takt.
+          if (now - mountedAt >= SUCCESSION_STARTUP_GRACE_MS && now - lastTs >= HEARTBEAT_REFRESH_MS) {
             mutated = true;
             return { ...space, founderLastSeen: new Date(now).toISOString() };
           }
@@ -2224,6 +2236,41 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     return () => clearInterval(handle);
   }, [identity, onShowToast, t]);
 
+  // 863: Bestands-Migration (nur Gründer). Für jedes ELEVIERTE Mitglied (nicht
+  // guest, nicht der Gründer) OHNE gültigen Rollen-Grant einen touch-frei
+  // signieren und lokal anheften — sonst würde ein neues/re-syncendes Gerät die
+  // vor 863 vergebenen Rollen mangels Nachweis grandfathern bzw. auf guest kappen.
+  // Touch-frei (`allowTouch:false`): passiert NUR, wenn schon ein Konto-Zertifikat
+  // existiert (kein Überraschungs-Fingerabdruck beim bloßen Öffnen) — sonst holt
+  // der erste interaktive Rollen-Wechsel den Beglaubigungs-Touch nach. Idempotent
+  // (Mitglieder mit Grant fallen raus → der spaces-Effekt läuft nicht endlos). Die
+  // Grants reisen mit dem nächsten Sync/Sync-Request zu den Mitgliedern.
+  const backfillRoleGrants = async (spaceId: string) => {
+    if (!identity) return;
+    const sp = loadSpaces().find(s => s.id === spaceId);
+    if (!sp || sp.founderId !== identity.deviceId) return;
+    const missing = (sp.members ?? []).filter(m =>
+      m.deviceId !== sp.founderId && !m.roleGrant &&
+      memberRoleList(m).some(r => r !== "guest" && r !== "founder"),
+    );
+    if (missing.length === 0) return;
+    const grants = new Map<string, NonNullable<Awaited<ReturnType<typeof createRoleGrant>>>>();
+    for (const m of missing) {
+      const grant = await createRoleGrant({ spaceId: sp.id, targetDeviceId: m.deviceId, roles: memberRoleList(m), allowTouch: false });
+      if (grant) grants.set(m.deviceId, grant);
+    }
+    if (grants.size === 0) return; // kein Zertifikat → beim ersten interaktiven Wechsel
+    // Frisch re-lesen (der Stand kann sich seit dem Signieren geändert haben) und
+    // nur die fehlenden Grants anheften — ohne Versions-Bump/Sync-Churn.
+    const after = loadSpaces();
+    const idx = after.findIndex(s => s.id === spaceId);
+    if (idx < 0 || after[idx].founderId !== identity.deviceId) return;
+    after[idx] = { ...after[idx], members: after[idx].members.map(m =>
+      (grants.has(m.deviceId) && !m.roleGrant) ? { ...m, roleGrant: grants.get(m.deviceId) } : m) };
+    saveSpaces(after);
+    setSpaces(after);
+  };
+
   // 814: Haus-Bilder auf den Ref-Stand bringen. (a) Nachladen: liegt im
   // Ref-Store ein neuerer Stand als lokal geladen (frischer Sync, gescheiterter
   // früherer Versuch), holt ensureSpaceImagesLoaded die Bytes aus dem
@@ -2237,7 +2284,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (!myId) return;
     for (const sp of spaces) {
       void ensureSpaceImagesLoaded(sp.id, myId);
-      if (sp.founderId === myId) void migrateLocalImagesToRefs(sp.id, myId);
+      if (sp.founderId === myId) {
+        void migrateLocalImagesToRefs(sp.id, myId);
+        void backfillRoleGrants(sp.id);
+      }
     }
   }, [spaces, identity]);
 
@@ -2488,7 +2538,23 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     }
   };
 
-  const handleChangeRole = (deviceId: string, newRole: SpaceRole) => {
+  // 863: Der Gründer signiert den Rollen-Nachweis für ein Mitglied und heftet ihn
+  // an dessen Roster-Eintrag. NUR der Gründer erzeugt einen gültigen Grant (die
+  // Empfänger prüfen gegen `founderId`); ändert ein Admin eine Rolle, entsteht kein
+  // gültiger Grant und die Änderung propagiert nicht (Empfänger grandfathern die
+  // alte Rolle). `allowTouch`, weil es eine bewusste Gründer-Aktion ist (einmaliger
+  // Beglaubigungs-Touch auf Fingerabdruck-Konten). Liefert die (evtl. mit Grant
+  // angereicherte) Mitglieder-Liste — schlägt das Signieren fehl, unverändert.
+  const attachRoleGrant = async (space: Space, members: SpaceMember[], deviceId: string): Promise<SpaceMember[]> => {
+    if (!identity || identity.deviceId !== space.founderId) return members;
+    const target = members.find(m => m.deviceId === deviceId);
+    if (!target) return members;
+    const grant = await createRoleGrant({ spaceId: space.id, targetDeviceId: deviceId, roles: memberRoleList(target), allowTouch: true });
+    if (!grant) return members;
+    return members.map(m => m.deviceId === deviceId ? { ...m, roleGrant: grant } : m);
+  };
+
+  const handleChangeRole = async (deviceId: string, newRole: SpaceRole) => {
     if (!selectedSpace || !identity) return;
     const member = selectedSpace.members.find(m => m.deviceId === deviceId);
     if (!member) return;
@@ -2521,9 +2587,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       createdAt: new Date().toISOString(),
     };
 
+    // 863: Gründer-signierten Rollen-Nachweis anheften (falls ich der Gründer bin).
+    const membersWithGrant = await attachRoleGrant(selectedSpace, updatedMembers, deviceId);
     const updated = {
       ...selectedSpace,
-      members: updatedMembers,
+      members: membersWithGrant,
       posts: [...(selectedSpace.posts ?? []), rolePost],
     };
     updateSpace(updated);
@@ -2554,13 +2622,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // Persistenz + Sync, nutzt aber addMemberRole statt role-Ersatz. Eine Rolle
   // hinzufügen ist immer eine Aufwertung (mehr Zugriff) → keine Sender-Key-
   // Rotation nötig (vgl. handleChangeRole: nur Rechte-Entzug rotiert).
-  const handleAddMemberToRole = (deviceId: string, roleId: SpaceRole | string) => {
+  const handleAddMemberToRole = async (deviceId: string, roleId: SpaceRole | string) => {
     if (!selectedSpace || !identity) return;
     const member = selectedSpace.members.find(m => m.deviceId === deviceId);
     if (!member || memberHasRole(member, roleId)) return;
     // `updatedAt` = LWW-Anker des Roster-Merges (wie handleChangeRole).
     const updatedMembers = selectedSpace.members.map(m => m.deviceId === deviceId ? { ...addMemberRole(m, roleId), updatedAt: new Date().toISOString() } : m);
-    const updated = { ...selectedSpace, members: updatedMembers };
+    // 863: Gründer-signierten Rollen-Nachweis anheften (falls ich der Gründer bin).
+    const membersWithGrant = await attachRoleGrant(selectedSpace, updatedMembers, deviceId);
+    const updated = { ...selectedSpace, members: membersWithGrant };
     updateSpace(updated);
     onShowToast?.(t('spaces.changeSaved'), "info");
     // Direkten Sync an das betroffene Mitglied schicken (sofortiger Stand);
@@ -2575,13 +2645,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // (removeMemberRole, fällt nie unter guest). Ein Rollen-Entzug kann Lese-
   // Berechtigungen entziehen → wie handleChangeRole die Sender-Keys der
   // betroffenen Kanäle rotieren.
-  const handleRemoveMemberFromRole = (deviceId: string, roleId: SpaceRole | string) => {
+  const handleRemoveMemberFromRole = async (deviceId: string, roleId: SpaceRole | string) => {
     if (!selectedSpace || !identity) return;
     const member = selectedSpace.members.find(m => m.deviceId === deviceId);
     if (!member || !memberHasRole(member, roleId)) return;
     // `updatedAt` = LWW-Anker des Roster-Merges (wie handleChangeRole).
     const updatedMembers = selectedSpace.members.map(m => m.deviceId === deviceId ? { ...removeMemberRole(m, roleId), updatedAt: new Date().toISOString() } : m);
-    const updated = { ...selectedSpace, members: updatedMembers };
+    // 863: Gründer-signierten Rollen-Nachweis anheften (falls ich der Gründer bin).
+    const membersWithGrant = await attachRoleGrant(selectedSpace, updatedMembers, deviceId);
+    const updated = { ...selectedSpace, members: membersWithGrant };
     updateSpace(updated);
     onShowToast?.(t('spaces.changeSaved'), "info");
     if (identity.isMainDevice) {
@@ -4561,11 +4633,21 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     return null;
   })();
 
-  const handleTransferFounder = (toDeviceId: string) => {
+  const handleTransferFounder = async (toDeviceId: string) => {
     if (!selectedSpace || !identity) return;
+    // 863: Eine manuelle Übergabe muss vom ABGEBENDEN Gründer signiert sein —
+    // sonst verwerfen die Empfänger den founderId-Wechsel (er ist ja keine
+    // Nachfolge). Nur der aktuelle Gründer kann sie ausstellen; scheitert die
+    // Signatur (kein Konto-Zertifikat / Touch abgebrochen), wird NICHT übergeben,
+    // sonst stünde der Wechsel nur lokal und die anderen Geräte lehnten ihn ab
+    // (gespaltenes Haus).
+    if (identity.deviceId !== selectedSpace.founderId) return;
+    const transfer = await createFounderTransfer({ spaceId: selectedSpace.id, newFounderId: toDeviceId, allowTouch: true });
+    if (!transfer) { onShowToast?.(t('spaces.founderTransferFailed'), "warning"); setTransferToMember(null); return; }
     const updated = {
       ...selectedSpace,
       founderId: toDeviceId,
+      founderTransfer: transfer,
       // 203b/BEFUND C: Heartbeat-Stempel auf jetzt frischen — wie Erstell- und
       // Auto-Übernahme-Pfad. Sonst erbt der neue Gründer einen evtl. alten
       // founderLastSeen und heilt sich erst beim nächsten 6h-Heartbeat.

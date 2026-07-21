@@ -19,6 +19,9 @@ import { type OrgVisibility, buildOrgTree, type OrgTreeNode } from "@/app/lib/or
 import { notifySpacesChanged } from "@/app/lib/spaces-events";
 import { ensureSpacePayState, type SpacePayStatus } from "@/app/auth/space-subscription";
 import type { SpaceFeatures, SpaceReport, SpaceSyncPayload } from "@/app/lib/spaces-api";
+// Aufgabe 863: Rollen-/Gründer-Signatur. Nur TYPEN (kein Laufzeit-Import → kein
+// Zyklus, space-role-signature importiert Werte aus diesem Modul).
+import type { RoleGrant, FounderTransfer } from "@/app/lib/space-role-signature";
 
 export const AREGOLAND_OFFICIAL_ID = "__aregoland_official__";
 
@@ -93,6 +96,17 @@ export interface SpaceMember {
    * werden vom Backfill-useEffect bei App-Start nachgezogen.
    */
   is_child?: boolean;
+  /**
+   * Aufgabe 863: Vom Gründer signierter Rollen-Nachweis für DIESES Mitglied
+   * (`admin`/`guest`/Custom — nie `founder`). Reist im Sync mit; der Empfänger
+   * autorisiert die Rollen daraus (`applyRosterRoles`/`computeBestGrants` in
+   * space-role-signature.ts). Fehlt er (Bestand vor 863 / reine Gast-Rolle),
+   * werden die lokal bekannten Rollen grandfathered und eine ungeprüfte
+   * Elevation verworfen. `granted_at` ist der Rollen-LWW-Anker (entkoppelt von
+   * `updatedAt`). Die `founder`-Rolle steht NIE im Grant — sie ist am `founderId`
+   * verankert.
+   */
+  roleGrant?: RoleGrant;
 }
 
 /**
@@ -292,6 +306,11 @@ export interface Space {
   founderLastSeen?: string;
   heirOrder?: string[];
   inactivitySuccessionDays?: number;
+  // Aufgabe 863: Vom ABGEBENDEN Gründer signierte manuelle Übergabe. Reist im
+  // Sync mit; der Empfänger akzeptiert den `founderId`-Wechsel nur mit gültiger
+  // Übergabe ODER re-derivierter Nachfolge (`resolveIncomingFounderId` in
+  // space-role-signature.ts). Fehlt sie, bleibt der lokale Gründer stehen.
+  founderTransfer?: FounderTransfer;
   // Aufgabe 1209: Erben-Übergabe-Stand nach Hard-Delete des Gründer-Kontos.
   // Server-getrieben: setzt sich beim Empfang von `space_founder_deleted` /
   // `space_heir_advanced`, geht weg beim `space_heir_accepted` /
@@ -1066,7 +1085,10 @@ export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncP
     // dem Gerät liegen, das die Aufgabe abgehakt hat, und der Verwalter sieht 0.
     // `updatedAt` (LWW-Anker) mitschicken, sonst zählt jeder Eintrag beim
     // Empfänger als ältester Stand und verliert jeden Roster-Vergleich.
-    members: filterMembersForRecipient(space.members, recipientId).map(m => ({ deviceId: m.deviceId, displayName: m.displayName, role: m.role, roles: memberRoleList(m), joinedAt: m.joinedAt, ...(m.updatedAt ? { updatedAt: m.updatedAt } : {}), ...(m.rewardAwards?.length ? { rewardAwards: m.rewardAwards } : {}) })),
+    // 863: `roleGrant` (Gründer-signierter Rollen-Nachweis) mit-syncen, sonst
+    // könnte der Empfänger die Rollen nicht autorisieren und würde sie
+    // grandfathern/auf guest kappen. Nur an Mitglieder (wie der Roster).
+    members: filterMembersForRecipient(space.members, recipientId).map(m => ({ deviceId: m.deviceId, displayName: m.displayName, role: m.role, roles: memberRoleList(m), joinedAt: m.joinedAt, ...(m.updatedAt ? { updatedAt: m.updatedAt } : {}), ...(m.rewardAwards?.length ? { rewardAwards: m.rewardAwards } : {}), ...(m.roleGrant ? { roleGrant: m.roleGrant } : {}) })),
     // Entfernungs-Tombstones — IMMER als Array (auch leer): die Feld-Anwesenheit
     // sagt dem Empfänger „dieser Sender spricht Tombstones", erst dann darf er
     // vom Ersetzen auf den Union-Merge umschalten (`mergeSpaceRoster`). Wie der
@@ -1149,6 +1171,9 @@ export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncP
     founderLastSeen: space.founderLastSeen,
     heirOrder: space.heirOrder ?? [],
     inactivitySuccessionDays: space.inactivitySuccessionDays ?? DEFAULT_INACTIVITY_SUCCESSION_DAYS,
+    // 863: Signierte manuelle Übergabe mitschicken (falls vorhanden), damit der
+    // Empfänger einen `founderId`-Wechsel als berechtigt anerkennen kann.
+    founderTransfer: space.founderTransfer,
     // 200b: Versions-Meta in den Vollsync aufnehmen. Ohne diese überspringt der
     // Empfänger die LWW-Prüfung und ein alter Stand überschreibt bedingungslos
     // frischere Daten ('wer zuletzt ankommt' statt versionsbasiert).
