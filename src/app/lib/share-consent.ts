@@ -1,0 +1,304 @@
+/**
+ * Zustimmung beim Teilen (Aufgabe 864) — ein einheitliches Empfangs-Gate.
+ *
+ * Teilt jemand etwas MIT MIR (eine Liste, eine Aufgabe, „Wer bringt was", eine
+ * Umfrage, Pinnwand, Kosten, Budget …), erscheint es ERST, nachdem ich
+ * „Annehmen" getippt habe. Vorher wird es nur lokal geparkt und taucht nirgends
+ * auf. So kann kein Kontakt mich ungefragt in Listen/Aufgaben/Termine spammen.
+ *
+ * Eine Ausnahme: mein eigener Verwalter (ich = sein Kind) — von ihm geht alles
+ * SOFORT rein, ohne Abfrage, auf jeder FSK-Stufe. Alle anderen Richtungen
+ * (Kontakt→Kontakt, Kind→Verwalter, Geschwister untereinander) fragen.
+ *
+ * Kein Eigenbau je Feature: jedes teilbare Feature meldet nur EIN `apply`
+ * (wie es das Geteilte nach der Annahme übernimmt) und EIN `isKnown` (kenne ich
+ * dieses Objekt schon → dann ist es ein Update auf etwas bereits Angenommenes
+ * und fließt ohne erneute Abfrage). Der Empfangs-Handler ruft `gateIncomingShare`
+ * und übergibt das eigentliche Übernehmen erst dem „Annehmen".
+ *
+ * Rein lokal pro Gerät (wie `contact-requests.ts`) — kein Sync, kein P2P. Wird
+ * das Objekt über den Geräte-Sync von einem anderen eigenen Gerät nachgezogen,
+ * räumt `reconcilePendingShares()` die offene Abfrage wieder ab.
+ */
+import { getVerwalter, isChildAccount, loadIdentity } from "@/app/auth/identity";
+import { isGuardianAnchored } from "@/app/lib/guardian-anchors";
+import { isSenderAccountBound } from "@/app/lib/task-invitations";
+import { isChildLocked } from "@/app/lib/child-lock";
+import { resolveSenderDisplayName } from "@/app/lib/app-helpers";
+
+/** Feature-Kennung des Geteilten. */
+export type ShareKind =
+  | "shopping_list"
+  | "bring_list"
+  | "poll"
+  | "pinboard"
+  | "cost"
+  | "budget"
+  | "task"
+  | "task_list";
+
+/** Eine geparkte, noch nicht angenommene Freigabe. */
+export interface PendingShare {
+  /** `${kind}:${objectId}` — stabil; ein Re-Announce ersetzt denselben Eintrag. */
+  id: string;
+  kind: ShareKind;
+  /** Natürlicher Schlüssel des Objekts bzw. der Tafel (für Dedup + Ablehn-Notiz). */
+  objectId: string;
+  /** Aregoland-ID des Teilenden. */
+  fromDeviceId: string;
+  /** Anzeigename des Teilenden (beim Parken aufgelöst). */
+  fromName: string;
+  /** Konkreter Name des Geteilten (z.B. Listen-Titel); leer bei Tafel-Features. */
+  title: string;
+  /** Empfangs-Zeitpunkt (Unix-ms). */
+  receivedAt: number;
+  /** Genug, um `apply`/`isKnown` beim Annehmen zu wiederholen. */
+  payload: unknown;
+}
+
+const PENDING_KEY = "aregoland_pending_shares";
+const DECLINED_KEY = "aregoland_declined_shares";
+/** Deckel der Ablehn-Notizen (FIFO); alte Notizen laufen aus, ein viel späterer Re-Share kommt wieder durch. */
+const DECLINED_CAP = 500;
+
+export const PENDING_SHARES_EVENT = "aregoland-pending-shares-changed";
+/** Ein neu geparktes Share (für die Sofort-Einblendung als Toast mit Zulassen/Ablehnen). */
+export const PENDING_SHARE_ADDED_EVENT = "aregoland-pending-share-added";
+
+// ── Feature-Register (apply + isKnown) ───────────────────────────────────────
+
+interface ShareHandler {
+  /** Übernimmt das Geteilte lokal (dieselbe Wirkung wie ohne Gate) — beim Annehmen. */
+  apply: (payload: unknown) => void;
+  /** Kenne ich dieses Objekt schon lokal? Dann ist es ein Update, kein neues Teilen. */
+  isKnown: (payload: unknown) => boolean;
+  /**
+   * Für Features, die pro Paket EIN Teil-Element schicken (Kosten/Pinnwand/Budget:
+   * je Ausgabe/Eintrag ein eigenes Paket), die aber unter EINER Gruppen-Abfrage
+   * zusammenlaufen: mischt einen neuen Payload in den schon geparkten, statt ihn zu
+   * ersetzen — sonst ginge jedes Element bis auf das letzte verloren. Ohne
+   * `accumulate` gewinnt beim Re-Parken der letzte Payload (korrekt für Features,
+   * deren Paket den VOLLEN Objekt-Stand trägt: Liste/Umfrage/Einkaufsliste/Aufgabe).
+   */
+  accumulate?: (existing: unknown, incoming: unknown) => unknown;
+}
+
+const handlers = new Map<ShareKind, ShareHandler>();
+
+/** Ein Feature registriert, wie es Geteiltes übernimmt und wann es bereits bekannt ist. */
+export function registerShareHandler(kind: ShareKind, handler: ShareHandler): void {
+  handlers.set(kind, handler);
+}
+
+// ── Speicher ─────────────────────────────────────────────────────────────────
+
+function emitChanged(): void {
+  if (typeof window === "undefined") return;
+  try { window.dispatchEvent(new CustomEvent(PENDING_SHARES_EVENT)); } catch { /* noop */ }
+}
+
+export function loadPendingShares(): PendingShare[] {
+  try {
+    const raw = localStorage.getItem(PENDING_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function savePendingShares(list: PendingShare[]): void {
+  try { localStorage.setItem(PENDING_KEY, JSON.stringify(list)); } catch { /* Quota */ }
+  emitChanged();
+}
+
+export function getPendingShare(id: string): PendingShare | undefined {
+  return loadPendingShares().find((s) => s.id === id);
+}
+
+/**
+ * Offene Freigaben, deren Absender zum selben Konto wie `personDeviceId` gehört,
+ * älteste zuerst. Die Menschen-Liste führt ein Multi-Gerät-Konto unter EINER
+ * Vertreter-ID; teilt der Kontakt von einem anderen seiner Geräte, stimmt die
+ * rohe `fromDeviceId` nicht mit der angetippten Zeilen-ID überein — darum
+ * konto-gebunden matchen.
+ */
+export function pendingSharesFromPerson(personDeviceId: string): PendingShare[] {
+  return loadPendingShares()
+    .filter((s) => s.fromDeviceId === personDeviceId || isSenderAccountBound(s.fromDeviceId, personDeviceId))
+    .sort((a, b) => a.receivedAt - b.receivedAt);
+}
+
+export function removePendingShare(id: string): void {
+  const before = loadPendingShares();
+  const after = before.filter((s) => s.id !== id);
+  if (after.length === before.length) return;
+  savePendingShares(after);
+}
+
+function loadDeclined(): string[] {
+  try {
+    const raw = localStorage.getItem(DECLINED_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function hasDeclined(id: string): boolean {
+  return loadDeclined().includes(id);
+}
+
+function addDeclined(id: string): void {
+  const list = loadDeclined().filter((x) => x !== id);
+  list.push(id);
+  // FIFO-Deckel — die ältesten Notizen fallen zuerst weg.
+  const capped = list.slice(-DECLINED_CAP);
+  try { localStorage.setItem(DECLINED_KEY, JSON.stringify(capped)); } catch { /* Quota */ }
+}
+
+// ── Verwalter-Ausnahme ───────────────────────────────────────────────────────
+
+/**
+ * Ist der Absender mein eigener Verwalter (und bin ich sein Kind)? Nur dann
+ * geht Geteiltes ohne Abfrage sofort rein — auf jeder FSK-Stufe.
+ *
+ * Anker-fest (Aufgabe 834): `getVerwalter()` enthält nur out-of-band bezeugte
+ * Verwalter-IDs. Zusätzlich wird der Anker geprüft. Der Verwalter darf auch von
+ * einem verknüpften Zweitgerät senden — dann ist der Transport-Peer konto-
+ * gebunden an die verankerte Verwalter-ID.
+ */
+export function isSenderMyGuardian(senderDeviceId: string, peerId: string | null): boolean {
+  if (!isChildAccount()) return false;
+  const guardians = getVerwalter();
+  if (guardians.length === 0) return false;
+  // KANAL-GEBUNDEN: ein anerkannter (verankerter) Verwalter muss zum
+  // AUTHENTIFIZIERTEN Transport-Peer gehören. Der im Paket behauptete
+  // `senderDeviceId` allein genügt NICHT — sonst könnte ein Fremder, der die
+  // Verwalter-Geräte-ID kennt (im Roster sichtbar), sich als Verwalter ausgeben
+  // und den Bypass auslösen. `isSenderAccountBound(gid, peerId)` deckt zugleich
+  // den Verwalter ab, der von einem verknüpften Zweitgerät sendet.
+  return guardians.some((gid) => isGuardianAnchored(gid) && isSenderAccountBound(gid, peerId));
+}
+
+// ── Das Gate ─────────────────────────────────────────────────────────────────
+
+export type GateResult = "apply" | "held" | "dropped";
+
+/**
+ * Entscheidet beim Empfang, ob das Geteilte sofort übernommen (`apply`),
+ * geparkt (`held`) oder still verworfen (`dropped`) wird.
+ *
+ * - `apply` — schon bekannt (Update auf Angenommenes) ODER vom eigenen Verwalter.
+ * - `dropped` — schon einmal abgelehnt (Ablehn-Notiz) ODER gesperrtes Kind
+ *   (FSK unter 12) von einem Nicht-Verwalter: ein gesperrtes Kind kann keine
+ *   Abfrage beantworten und bekommt Geteiltes nur vom Verwalter (wie bei
+ *   Kontakt-Empfehlungen heute).
+ * - `held` — sonst: geparkt, erscheint erst nach „Annehmen".
+ *
+ * Voraussetzung: der Aufrufer hat Absender-Bindung + Feature-Mitgliedschaft
+ * bereits geprüft (wie bisher vor `applyReceived*`), damit kein gefälschtes
+ * Paket geparkt wird.
+ */
+export function gateIncomingShare(input: {
+  kind: ShareKind;
+  objectId: string;
+  fromDeviceId: string;
+  peerId: string | null;
+  /** Konkreter Name (z.B. Listen-Titel); leer bei Tafel-Features. */
+  title: string;
+  payload: unknown;
+}): GateResult {
+  const handler = handlers.get(input.kind);
+  const id = `${input.kind}:${input.objectId}`;
+
+  if (handler && handler.isKnown(input.payload)) return "apply";
+  // Vom eigenen Konto (verknüpftes Zweitgerät) nie fragen. Maßgeblich ist der
+  // AUTHENTIFIZIERTE Transport-Peer, NICHT der behauptete `fromDeviceId` — sonst
+  // löste ein Angreifer, der schlicht die eigene Geräte-ID einträgt, den Bypass aus.
+  const myId = loadIdentity()?.deviceId;
+  if (myId && input.peerId && isSenderAccountBound(myId, input.peerId)) return "apply";
+  // Verwalter → eigenes Kind: „sofort rein" gilt absolut — VOR der Ablehn-Notiz, damit
+  // eine frühere Ablehnung (z.B. der Gruppen-Tafel) einen Verwalter-Beitrag nicht blockt.
+  if (isSenderMyGuardian(input.fromDeviceId, input.peerId)) return "apply";
+  if (hasDeclined(id)) return "dropped";
+  if (isChildLocked()) return "dropped";
+
+  const list = loadPendingShares();
+  const idx = list.findIndex((s) => s.id === id);
+  if (idx >= 0) {
+    // Re-Announce/Folge-Element derselben Sache: Inhalt frisch, aber die
+    // Identität (wer, wann, welcher Titel) bleibt beim ERSTEN Teilen. Inkrementelle
+    // Features (Kosten/Pinnwand/Budget) mischen den neuen Payload dazu, statt ihn zu
+    // ersetzen — sonst ginge jedes Element bis auf das letzte verloren.
+    const prev = list[idx];
+    const mergedPayload = handler?.accumulate
+      ? handler.accumulate(prev.payload, input.payload)
+      : input.payload;
+    list[idx] = { ...prev, payload: mergedPayload };
+    savePendingShares(list);
+    return "held";
+  }
+
+  const record: PendingShare = {
+    id,
+    kind: input.kind,
+    objectId: input.objectId,
+    fromDeviceId: input.fromDeviceId,
+    fromName: resolveSenderDisplayName(input.fromDeviceId),
+    title: input.title,
+    receivedAt: Date.now(),
+    payload: input.payload,
+  };
+  list.push(record);
+  savePendingShares(list);
+  if (typeof window !== "undefined") {
+    try { window.dispatchEvent(new CustomEvent(PENDING_SHARE_ADDED_EVENT, { detail: record })); } catch { /* noop */ }
+  }
+  return "held";
+}
+
+/** „Annehmen" — übernimmt das Geteilte und räumt die Abfrage weg. */
+export function acceptPendingShare(id: string): void {
+  const share = getPendingShare(id);
+  if (!share) return;
+  const handler = handlers.get(share.kind);
+  handler?.apply(share.payload);
+  removePendingShare(id);
+}
+
+/** „Ablehnen" — verwirft still + merkt die Ablehnung (Re-Announce prompt nicht erneut). */
+export function declinePendingShare(id: string): void {
+  addDeclined(id);
+  removePendingShare(id);
+}
+
+/**
+ * Räumt geparkte Abfragen ab, deren Objekt inzwischen bekannt ist — z.B. weil es
+ * über den Geräte-Sync von einem anderen eigenen Gerät nachgezogen wurde (dort
+ * hatte ich schon angenommen) ODER weil ich die zugehörige Liste angenommen habe
+ * (ein separat geparktes Listen-Item gilt dann als bekannt). Vor dem Entfernen wird
+ * `apply` NOCH EINMAL gerufen: für ein schon vorhandenes Objekt ist das ein
+ * idempotenter LWW-No-op, für ein noch nicht materialisiertes Teil (Listen-Item)
+ * legt es den fehlenden Stand an — so geht beim Abräumen nichts verloren.
+ * „Bekannt" heißt immer schon zugestimmt (angenommen bzw. vom eigenen Gerät gesynct),
+ * das Anwenden ohne erneute Abfrage ist also gedeckt. Idempotent; auf App-Fokus rufen.
+ */
+export function reconcilePendingShares(): void {
+  const list = loadPendingShares();
+  const keep: PendingShare[] = [];
+  let changed = false;
+  for (const s of list) {
+    const handler = handlers.get(s.kind);
+    if (handler && handler.isKnown(s.payload)) {
+      handler.apply(s.payload);
+      changed = true;
+    } else {
+      keep.push(s);
+    }
+  }
+  if (changed) savePendingShares(keep);
+}

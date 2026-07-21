@@ -5372,7 +5372,12 @@
     "contactShareHint": "Ein Kontakt von dir empfiehlt dir diese Person. Tippe auf den Eintrag, um sie anzusehen.",
     "contactSharePreview": "Von {{name}} empfohlen",
     "contactShareView": "Ansehen",
-    "contactShareOpen": "Empfehlung für {{name}} ansehen"
+    "contactShareOpen": "Empfehlung für {{name}} ansehen",
+    "pendingShareLabel": "Geteilt",
+    "pendingShareHint": "Diese Person möchte etwas mit dir teilen. Tippe auf den Eintrag, um anzunehmen oder abzulehnen.",
+    "pendingSharePreview": "möchte etwas mit dir teilen",
+    "pendingShareView": "Ansehen",
+    "pendingShareOpen": "Freigabe von {{name}} ansehen"
   },
   "contactRequest": {
     "title": "Kontakt-Anfrage",
@@ -5401,6 +5406,21 @@
     "dismiss": "Verwerfen",
     "requestedToast": "Anfrage an {{name}} gesendet",
     "requestedOfflineToast": "Anfrage an {{name}} wird zugestellt, sobald die Person online ist"
+  },
+  "shareConsent": {
+    "title": "Mit dir geteilt",
+    "body": "{{from}} möchte {{kind}} mit dir teilen.",
+    "bodyNamed": "{{from}} möchte {{kind}} mit dir teilen: „{{title}}“.",
+    "hint": "Es erscheint bei dir erst, wenn du annimmst.",
+    "acceptedToast": "Angenommen – du findest es jetzt in der App.",
+    "kind_shopping_list": "eine Einkaufsliste",
+    "kind_bring_list": "eine „Wer bringt was“-Liste",
+    "kind_poll": "eine Umfrage",
+    "kind_pinboard": "eine Pinnwand",
+    "kind_cost": "eine Kosten-Aufteilung",
+    "kind_budget": "ein Budget",
+    "kind_task": "eine Aufgabe",
+    "kind_task_list": "eine Aufgaben-Liste"
   },
   "contactLink": {
     "title": "Kontakt hinzufügen",

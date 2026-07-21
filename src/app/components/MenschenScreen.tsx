@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Phone, Video, PhoneMissed, MessageSquare, Users, BellOff, X,
-  Search, UserPlus, Ban, Lock,
+  Search, UserPlus, Ban, Lock, Share2,
 } from "lucide-react";
 import AppHeader from "./AppHeader";
 import Button from "./Button";
@@ -54,6 +54,8 @@ interface MenschenScreenProps {
   onOpenContactRequest?: (entry: MenschenEntry) => void;
   /** 343b: Tap auf einen Empfehlungs-Eintrag öffnet den Empfehlungs-Dialog. */
   onOpenContactShare?: (entry: MenschenEntry) => void;
+  /** 864: Tap auf einen Freigabe-Eintrag öffnet den Annehmen/Ablehnen-Dialog. */
+  onOpenPendingShare?: (entry: MenschenEntry) => void;
   /** 1188: Nach „Neue Gruppe anlegen" — App.tsx routet in den Gruppen-Chat. */
   /** Inkrementiert bei externem Update (neue Nachricht, neuer Anruf) → Live-Refresh */
   entriesVersion?: number;
@@ -164,6 +166,7 @@ export default function MenschenScreen({
   onOpenContactDetail,
   onOpenContactRequest,
   onOpenContactShare,
+  onOpenPendingShare,
   entriesVersion,
   identity,
   onContactAdded,
@@ -182,6 +185,11 @@ export default function MenschenScreen({
       onOpenContactShare(entry);
       return;
     }
+    // 864: Freigabe-Einträge öffnen den Annehmen/Ablehnen-Dialog.
+    if (entry.pendingShare && onOpenPendingShare) {
+      onOpenPendingShare(entry);
+      return;
+    }
     if (entry.kind === "group" && onOpenGroupProfile) {
       onOpenGroupProfile(entry.id);
       return;
@@ -195,7 +203,7 @@ export default function MenschenScreen({
       return;
     }
     onSelectEntry?.(entry);
-  }, [onOpenGroupProfile, onOpenContactDetail, onOpenRoomProfile, onOpenContactRequest, onOpenContactShare, onSelectEntry]);
+  }, [onOpenGroupProfile, onOpenContactDetail, onOpenRoomProfile, onOpenContactRequest, onOpenContactShare, onOpenPendingShare, onSelectEntry]);
   const { t } = useTranslation();
   const [entries, setEntries] = useState<MenschenEntry[]>([]);
   // 1021i: Mitglieder von Räumen mit hideCallButtons → Anruf-Knöpfe in der Liste verbergen.
@@ -241,6 +249,8 @@ export default function MenschenScreen({
     window.addEventListener("aregoland-contacts-changed", refresh);
     window.addEventListener("aregoland-contact-requests-changed", refresh);
     window.addEventListener("aregoland-contact-shares-changed", refresh);
+    // 864: offene Freigaben („X möchte etwas mit dir teilen") als Einträge einblenden.
+    window.addEventListener("aregoland-pending-shares-changed", refresh);
     // 417u: Kind-Namen werden über linked_children überlagert — bei Namens-Änderung
     // (FamilyTab → reapplyChildProfilesToCache) die Liste neu aufbauen.
     window.addEventListener("aregoland-linked-children-updated", refresh);
@@ -252,6 +262,7 @@ export default function MenschenScreen({
       window.removeEventListener("aregoland-contacts-changed", refresh);
       window.removeEventListener("aregoland-contact-requests-changed", refresh);
       window.removeEventListener("aregoland-contact-shares-changed", refresh);
+      window.removeEventListener("aregoland-pending-shares-changed", refresh);
       window.removeEventListener("aregoland-linked-children-updated", refresh);
       window.removeEventListener("aregoland-call-logged", refresh);
       window.removeEventListener("storage", refresh);
@@ -425,9 +436,12 @@ export default function MenschenScreen({
                   // 343b: Empfehlung — eigener Marker, hat Vorrang vor „Unbekannt",
                   // aber eine echte Anfrage (isRequest) geht vor.
                   const isShare = !isRequest && entry.contactShare === true;
+                  // 864: eingehende Freigabe („X möchte etwas mit dir teilen") — grüner
+                  // Marker, nach Anfrage/Empfehlung, vor „Unbekannt".
+                  const isPendingShare = !isRequest && !isShare && entry.pendingShare === true;
                   // 1146b: Fremd-Markierung — Person-Einträge, deren Aregoland-ID
                   // nicht in den Kontakten steht. Gruppen/Räume sind nie „unbekannt".
-                  const isUnknown = !isRequest && !isShare && entry.kind === "person" && !contactIds.has(entry.id);
+                  const isUnknown = !isRequest && !isShare && !isPendingShare && entry.kind === "person" && !contactIds.has(entry.id);
                   // 1201: Ungelesen/Verpasst-Markierung (Card 4.2). Rote 4px-
                   // Akzent-Linie + dezent roter Hintergrund + Counter-Badge.
                   // Rot gewinnt gegenüber Orange (Fremd-Markierung) wenn beides
@@ -444,11 +458,13 @@ export default function MenschenScreen({
                     ? "bg-icon-violet-soft"
                     : isShare
                       ? "bg-icon-cyan-soft"
-                      : hasUnseen
-                        ? "bg-danger-soft"
-                        : isUnknown
-                          ? "bg-warning-soft"
-                          : "";
+                      : isPendingShare
+                        ? "bg-icon-green-soft"
+                        : hasUnseen
+                          ? "bg-danger-soft"
+                          : isUnknown
+                            ? "bg-warning-soft"
+                            : "";
                   return (
                     <li
                       key={entry.id}
@@ -462,6 +478,8 @@ export default function MenschenScreen({
                         <span aria-hidden="true" className="absolute start-0 top-0 bottom-0 w-1 bg-icon-violet-solid" />
                       ) : isShare ? (
                         <span aria-hidden="true" className="absolute start-0 top-0 bottom-0 w-1 bg-icon-cyan-solid" />
+                      ) : isPendingShare ? (
+                        <span aria-hidden="true" className="absolute start-0 top-0 bottom-0 w-1 bg-icon-green-solid" />
                       ) : hasUnseen ? (
                         <span aria-hidden="true" className="absolute start-0 top-0 bottom-0 w-1 bg-danger" />
                       ) : isUnknown ? (
@@ -529,8 +547,8 @@ export default function MenschenScreen({
                            343a: Bei Kontakt-Anfragen öffnet er stattdessen den Antwort-Dialog. */}
                       <button
                         type="button"
-                        onClick={() => (isRequest || isShare ? onAvatarTap(entry) : onSelectEntry?.(entry))}
-                        aria-label={isRequest ? t("menschen.contactRequestOpen", { name: entry.name }) : isShare ? t("menschen.contactShareOpen", { name: entry.name }) : t("menschen.openChat", { name: entry.name })}
+                        onClick={() => (isRequest || isShare || isPendingShare ? onAvatarTap(entry) : onSelectEntry?.(entry))}
+                        aria-label={isRequest ? t("menschen.contactRequestOpen", { name: entry.name }) : isShare ? t("menschen.contactShareOpen", { name: entry.name }) : isPendingShare ? t("menschen.pendingShareOpen", { name: entry.name }) : t("menschen.openChat", { name: entry.name })}
                         className="flex-1 min-w-0 text-start rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                       >
                         <div className="flex items-center gap-2">
@@ -549,6 +567,14 @@ export default function MenschenScreen({
                               title={t("menschen.contactShareHint")}
                             >
                               {t("menschen.contactShareLabel")}
+                            </span>
+                          )}
+                          {isPendingShare && (
+                            <span
+                              className="text-[10px] font-semibold uppercase tracking-wider bg-icon-green-soft text-icon-green border border-icon-green/30 px-1.5 py-0.5 rounded-md shrink-0"
+                              title={t("menschen.pendingShareHint")}
+                            >
+                              {t("menschen.pendingShareLabel")}
                             </span>
                           )}
                           {isUnknown && (
@@ -586,6 +612,16 @@ export default function MenschenScreen({
                         >
                           <UserPlus size={16} aria-hidden="true" />
                           <span className="max-[420px]:hidden">{t("menschen.contactShareView")}</span>
+                        </button>
+                      ) : isPendingShare ? (
+                        <button
+                          onClick={(e) => { e.stopPropagation(); onAvatarTap(entry); }}
+                          className="flex items-center gap-1.5 px-3 py-2 min-h-[44px] text-icon-green hover:text-fg bg-icon-green-soft hover:bg-icon-green-soft rounded-lg transition-colors shrink-0 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                          title={t("menschen.pendingShareView")}
+                          aria-label={t("menschen.pendingShareOpen", { name: entry.name })}
+                        >
+                          <Share2 size={16} aria-hidden="true" />
+                          <span className="max-[420px]:hidden">{t("menschen.pendingShareView")}</span>
                         </button>
                       ) : isUnknown ? (
                         <button

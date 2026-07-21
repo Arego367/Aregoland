@@ -57,6 +57,7 @@ import {
 import { flushGuardianRelayOutbox } from "@/app/lib/guardian-relay-outbox";
 import {
   addInvitation,
+  updateRsvp,
   handleCalendarInviteCancel,
   removeCalendarPending,
   loadCalendarPending,
@@ -106,12 +107,13 @@ import { applyIncomingGroupCallKey } from "@/app/lib/group-call";
 import { applyIncomingPocketMoneyConfig, applyPocketMoneyEntryFromPeer, applyPocketMoneyRequestFromPeer, loadPocketMoneyPending, removePocketMoneyPending } from "@/app/lib/pocket-money";
 import { applyReceivedFamilyReward } from "@/app/lib/family-rewards";
 import { applyIncomingGroupAreaConfig, loadGroupAreasPending, removeGroupAreasPending } from "@/app/lib/group-areas";
-import { applyReceivedPinboardEntry, loadPinboardPending, removePinboardPending } from "@/app/lib/pinboard";
-import { applyReceivedBringList, isBringSenderMember, loadBringPending, removeBringPending } from "@/app/lib/bring-list";
-import { applyReceivedShoppingList, isShoppingSenderMember, loadShoppingPending, removeShoppingPending } from "@/app/lib/shopping-list";
-import { applyReceivedPoll, isPollSenderMember, loadPollPending, removePollPending } from "@/app/lib/poll";
-import { applyReceivedCostItem, isCostSenderMember, loadCostPending, removeCostPending } from "@/app/lib/cost-split";
-import { applyReceivedBudgetItem, isBudgetSenderMember, loadBudgetPending, removeBudgetPending } from "@/app/lib/group-budget";
+import { applyReceivedPinboardEntry, loadPinboardEntries, loadPinboardPending, removePinboardPending } from "@/app/lib/pinboard";
+import { applyReceivedBringList, isBringSenderMember, loadBringLists, loadBringPending, removeBringPending } from "@/app/lib/bring-list";
+import { applyReceivedShoppingList, isShoppingSenderMember, loadShoppingMembers, loadShoppingPending, removeShoppingPending } from "@/app/lib/shopping-list";
+import { applyReceivedPoll, isPollSenderMember, loadPolls, loadPollPending, removePollPending } from "@/app/lib/poll";
+import { applyReceivedCostItem, isCostSenderMember, loadExpenses, loadSettlements, loadCostPending, removeCostPending } from "@/app/lib/cost-split";
+import { applyReceivedBudgetItem, isBudgetSenderMember, budgetCount, listBudgetConfigs, loadBudgetPending, removeBudgetPending } from "@/app/lib/group-budget";
+import { gateIncomingShare, registerShareHandler, isSenderMyGuardian } from "@/app/lib/share-consent";
 import { putAttachment, getAttachment, loadAttachmentPending, removeAttachmentPending } from "@/app/lib/group-attachments";
 import { isMyChild } from "@/app/lib/guardian-children";
 import { applyIncomingFamilyRound, getFamilyRound, loadFamilyRoundPending, removeFamilyRoundPending } from "@/app/lib/family-round";
@@ -136,6 +138,112 @@ import { effectiveChatPreviewLevel, showCallerName } from "@/app/lib/notif-conte
 import { buildCallChatMessage, appendCallToHistory, saveCallLogEntry } from "@/app/lib/calls";
 import { mirrorChatMessage } from "@/app/lib/chat-mirror-sync";
 import i18n from "@/i18n/i18n";
+
+// Zustimmung beim Teilen (Aufgabe 864): jedes teilbare Feature meldet EINMAL, wie
+// es Geteiltes nach der Annahme übernimmt (`apply`) und wann es bereits bekannt ist
+// (`isKnown` → Update auf schon Angenommenes, keine erneute Abfrage). Der eigentliche
+// Gate-Aufruf sitzt weiter unten im jeweiligen Empfangs-Handler (vor `applyReceived*`).
+//
+// Inkrementelle Features (Kosten/Pinnwand/Budget) schicken pro Paket EIN Element; unter
+// der EINEN Gruppen-Abfrage sammeln wir sie als `{items:[…]}` und mischen neue dazu
+// (Dedup nach Element-Schlüssel, neuer gewinnt). Ohne dieses Sammeln überschriebe jedes
+// Element beim Parken das vorige und ginge bis auf das letzte verloren.
+function accumulateByKey(keyOf: (x: unknown) => string) {
+  return (existing: unknown, incoming: unknown) => {
+    const map = new Map<string, unknown>();
+    for (const x of (existing as { items: unknown[] }).items) map.set(keyOf(x), x);
+    for (const x of (incoming as { items: unknown[] }).items) map.set(keyOf(x), x);
+    return { items: [...map.values()] };
+  };
+}
+registerShareHandler("shopping_list", {
+  isKnown: () => {
+    const me = loadIdentity();
+    return !!me && loadShoppingMembers().some((m) => m.deviceId === me.deviceId && !m.removed);
+  },
+  apply: (p) => {
+    const d = p as { payload: unknown; senderDeviceId: string };
+    applyReceivedShoppingList(d.payload, d.senderDeviceId);
+  },
+});
+registerShareHandler("bring_list", {
+  isKnown: (p) => {
+    const l = (p as { list: { id: string; groupId: string } }).list;
+    return loadBringLists(l.groupId).some((x) => x.id === l.id);
+  },
+  apply: (p) => applyReceivedBringList((p as { list: Parameters<typeof applyReceivedBringList>[0] }).list),
+});
+registerShareHandler("poll", {
+  isKnown: (p) => {
+    const poll = (p as { poll: { id: string; groupId: string } }).poll;
+    return loadPolls(poll.groupId).some((x) => x.id === poll.id);
+  },
+  apply: (p) => applyReceivedPoll((p as { poll: Parameters<typeof applyReceivedPoll>[0] }).poll),
+});
+registerShareHandler("pinboard", {
+  isKnown: (p) => {
+    const gid = (p as { items: { entry: { groupId: string } }[] }).items[0]?.entry.groupId;
+    return !!gid && loadPinboardEntries(gid).length > 0;
+  },
+  accumulate: accumulateByKey((x) => (x as { entry: { id: string } }).entry.id),
+  apply: (p) => {
+    for (const it of (p as { items: { entry: Parameters<typeof applyReceivedPinboardEntry>[0]; peerId: string }[] }).items) {
+      applyReceivedPinboardEntry(it.entry, it.peerId);
+    }
+  },
+});
+registerShareHandler("cost", {
+  isKnown: (p) => {
+    const gid = (p as { items: { item: { groupId: string } }[] }).items[0]?.item.groupId;
+    return !!gid && (loadExpenses(gid).length > 0 || loadSettlements(gid).length > 0);
+  },
+  accumulate: accumulateByKey((x) => { const d = x as { kind: string; item: { id: string } }; return `${d.kind}:${d.item.id}`; }),
+  apply: (p) => {
+    for (const it of (p as { items: { kind: Parameters<typeof applyReceivedCostItem>[0]; item: unknown }[] }).items) {
+      applyReceivedCostItem(it.kind, it.item);
+    }
+  },
+});
+registerShareHandler("budget", {
+  isKnown: (p) => {
+    const gid = (p as { items: { item: { groupId: string } }[] }).items[0]?.item.groupId;
+    return !!gid && (budgetCount(gid) > 0 || listBudgetConfigs(gid).length > 0);
+  },
+  accumulate: accumulateByKey((x) => {
+    const d = x as { kind: string; item: { id?: string; memberDeviceId?: string } };
+    return d.kind === "config" ? `config:${d.item.memberDeviceId}` : `entry:${d.item.id}`;
+  }),
+  apply: (p) => {
+    for (const it of (p as { items: { kind: Parameters<typeof applyReceivedBudgetItem>[0]; item: unknown; senderDeviceId: string }[] }).items) {
+      applyReceivedBudgetItem(it.kind, it.item, it.senderDeviceId);
+    }
+  },
+});
+registerShareHandler("task", {
+  isKnown: (p) => {
+    const m = (p as { msg: { taskId: string; task: { listId?: string } } }).msg;
+    return loadTasks().some((t) => t.id === m.taskId)
+      || (!!m.task.listId && loadTaskLists().some((l) => l.id === m.task.listId));
+  },
+  apply: (p) => {
+    const me = loadIdentity();
+    if (!me) return;
+    const d = p as { msg: Parameters<typeof handleTaskInvite>[0]; peerId: string | null };
+    handleTaskInvite(d.msg, me.deviceId, me.displayName, d.peerId);
+  },
+});
+registerShareHandler("task_list", {
+  isKnown: (p) => {
+    const m = (p as { msg: { listId: string } }).msg;
+    return loadTaskLists().some((l) => l.id === m.listId);
+  },
+  apply: (p) => {
+    const me = loadIdentity();
+    if (!me) return;
+    const d = p as { msg: Parameters<typeof handleTaskListInvite>[0]; peerId: string | null };
+    handleTaskListInvite(d.msg, me.deviceId, me.displayName, d.peerId);
+  },
+});
 
 /**
  * Anrufer-Anzeigename aus der Anruf-Room-ID auflösen (Aufgabe 440y) — REIN
@@ -1205,8 +1313,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // Kalender-Einladung vom Peer empfangen → in Invitations-Store ablegen.
     // Privacy-Shield Voll (1179): `blocked === true` markiert die Variante ohne
     // Title/Ort/Note — wir kennen nur das Zeitfenster.
-    manager.onCalendarInvite((_roomId, invite) => {
-      addInvitation({
+    manager.onCalendarInvite((roomId, invite) => {
+      const rec = addInvitation({
         eventId: invite.eventId,
         title: invite.blocked ? '' : invite.title,
         date: invite.date,
@@ -1218,6 +1326,17 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         address: invite.blocked ? undefined : invite.address,
         blocked: invite.blocked,
       });
+      // Zustimmung beim Teilen (864): ein Termin vom eigenen Verwalter geht beim Kind
+      // sofort in den Kalender (auto-Zusage). Für alle anderen bleibt die Einladung mit
+      // Zu-/Absagen — das ist hier bereits die Zustimmung. `isSenderMyGuardian` ist
+      // KANAL-GEBUNDEN (peerId), sonst könnte ein Fremder mit `organizerDeviceId =
+      // Verwalter-ID` die Auto-Zusage auslösen. Nur bei noch offener Einladung
+      // (`pending`) zusagen — eine schon manuell getroffene Ab-/Zusage nicht überschreiben.
+      const me = loadIdentity();
+      const peerId = me ? getPeerIdFromRoomId(roomId, me.deviceId) : null;
+      if (rec.myStatus === 'pending' && isSenderMyGuardian(invite.organizerDeviceId, peerId)) {
+        updateRsvp(invite.eventId, 'accepted');
+      }
     });
 
     // 817h: Einladungs-Absage empfangen → NICHT mehr still löschen, sondern
@@ -1326,7 +1445,14 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // Handler weist gefälschte `senderDeviceId`s ab und entscheidet, ob der
       // Invite vom Urheber-Konto kommt (nur der darf `done`/Meldung/
       // `invitedBy`/Pflicht tragen).
-      handleTaskInvite(msg, me.deviceId, me.displayName, getPeerIdFromRoomId(roomId, me.deviceId));
+      const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
+      // Zustimmung beim Teilen (864): eine neue geteilte Aufgabe eines Nicht-Verwalters
+      // erst nach Annehmen. Bindung hier gespiegelt, damit kein gefälschtes Paket eine
+      // Abfrage erzeugt. Ein Item einer schon angenommenen Liste ist „bekannt" (isKnown)
+      // und fließt ohne Abfrage.
+      if (!isSenderAccountBound(msg.senderDeviceId, peerId)) return;
+      if (gateIncomingShare({ kind: 'task', objectId: msg.taskId, fromDeviceId: msg.senderDeviceId, peerId, title: msg.task.title ?? '', payload: { msg, peerId } }) !== 'apply') return;
+      handleTaskInvite(msg, me.deviceId, me.displayName, peerId);
     });
 
     // Kreis-Momente: Übernahme mit Absender-Bindung (der behauptete Autor muss
@@ -1489,7 +1615,14 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const me = loadIdentity();
       if (!me) return;
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
-      if (!peerId) return;
+      // Absender-Bindung wie bei den Geschwister-Handlern (bring/poll/cost/budget):
+      // ohne sie könnte ein Fremder mit gefälschtem `senderDeviceId` (= eigene ID oder
+      // Verwalter-ID) das Zustimmungs-Gate umgehen. `applyReceivedPinboardEntry` bindet
+      // zusätzlich `entry.authorDeviceId` + Mitgliedschaft.
+      if (!peerId || !isSenderAccountBound(msg.senderDeviceId, peerId)) return;
+      // Zustimmung beim Teilen (864): eine neue Pinnwand eines Nicht-Verwalters
+      // erst nach Annehmen; danach fließen weitere Einträge (isKnown) ohne Abfrage.
+      if (gateIncomingShare({ kind: 'pinboard', objectId: msg.entry.groupId, fromDeviceId: msg.senderDeviceId, peerId, title: '', payload: { items: [{ entry: msg.entry, peerId }] } }) !== 'apply') return;
       applyReceivedPinboardEntry(msg.entry, peerId);
     });
 
@@ -1502,6 +1635,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
       if (!peerId || !isSenderAccountBound(msg.senderDeviceId, peerId)) return;
       if (!isBringSenderMember(msg.list.groupId, msg.senderDeviceId)) return;
+      // Zustimmung beim Teilen (864): eine neue „Wer bringt was"-Liste erst nach Annehmen.
+      if (gateIncomingShare({ kind: 'bring_list', objectId: msg.list.id, fromDeviceId: msg.senderDeviceId, peerId, title: msg.list.title, payload: { list: msg.list } }) !== 'apply') return;
       applyReceivedBringList(msg.list);
     });
 
@@ -1517,6 +1652,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
       if (!peerId || !isSenderAccountBound(msg.senderDeviceId, peerId)) return;
       if (!isShoppingSenderMember(msg.senderDeviceId, msg.payload.members ?? [])) return;
+      // Zustimmung beim Teilen (864): eine Einkaufsliste eines neuen Haushalts erst
+      // nach Annehmen; bin ich schon Mitglied (isKnown), fließen Änderungen ohne Abfrage.
+      if (gateIncomingShare({ kind: 'shopping_list', objectId: 'shopping', fromDeviceId: msg.senderDeviceId, peerId, title: '', payload: { payload: msg.payload, senderDeviceId: msg.senderDeviceId } }) !== 'apply') return;
       applyReceivedShoppingList(msg.payload, msg.senderDeviceId);
     });
 
@@ -1529,6 +1667,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
       if (!peerId || !isSenderAccountBound(msg.senderDeviceId, peerId)) return;
       if (!isPollSenderMember(msg.poll.groupId, msg.senderDeviceId)) return;
+      // Zustimmung beim Teilen (864): eine neue Umfrage erst nach Annehmen; danach
+      // fließen Stimmen/Änderungen zur angenommenen Umfrage (isKnown) ohne Abfrage.
+      if (gateIncomingShare({ kind: 'poll', objectId: msg.poll.id, fromDeviceId: msg.senderDeviceId, peerId, title: msg.poll.question, payload: { poll: msg.poll } }) !== 'apply') return;
       applyReceivedPoll(msg.poll);
     });
 
@@ -1541,6 +1682,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
       if (!peerId || !isSenderAccountBound(msg.senderDeviceId, peerId)) return;
       if (!isCostSenderMember(msg.item.groupId, msg.senderDeviceId)) return;
+      // Zustimmung beim Teilen (864): eine neue Kosten-Aufteilung erst nach Annehmen;
+      // danach fließen weitere Posten der angenommenen Gruppe (isKnown) ohne Abfrage.
+      if (gateIncomingShare({ kind: 'cost', objectId: msg.item.groupId, fromDeviceId: msg.senderDeviceId, peerId, title: '', payload: { items: [{ kind: msg.kind, item: msg.item }] } }) !== 'apply') return;
       applyReceivedCostItem(msg.kind, msg.item);
     });
 
@@ -1554,6 +1698,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
       if (!peerId || !isSenderAccountBound(msg.senderDeviceId, peerId)) return;
       if (!isBudgetSenderMember(msg.item.groupId, msg.senderDeviceId)) return;
+      // Zustimmung beim Teilen (864): ein neues geteiltes Budget erst nach Annehmen;
+      // danach fließen weitere Budget-Posten der Gruppe (isKnown) ohne Abfrage.
+      if (gateIncomingShare({ kind: 'budget', objectId: msg.item.groupId, fromDeviceId: msg.senderDeviceId, peerId, title: '', payload: { items: [{ kind: msg.kind, item: msg.item, senderDeviceId: msg.senderDeviceId }] } }) !== 'apply') return;
       applyReceivedBudgetItem(msg.kind, msg.item, msg.senderDeviceId);
     });
 
@@ -1746,7 +1893,12 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     manager.onTaskListInvite((roomId, msg) => {
       const me = loadIdentity();
       if (!me) return;
-      handleTaskListInvite(msg, me.deviceId, me.displayName, getPeerIdFromRoomId(roomId, me.deviceId));
+      const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
+      // Zustimmung beim Teilen (864): eine neue geteilte Liste eines Nicht-Verwalters
+      // erst nach Annehmen (die mitreisenden Items kommen mit der Liste als ein Paket).
+      if (!isSenderAccountBound(msg.senderDeviceId, peerId)) return;
+      if (gateIncomingShare({ kind: 'task_list', objectId: msg.listId, fromDeviceId: msg.senderDeviceId, peerId, title: msg.list.title ?? '', payload: { msg, peerId } }) !== 'apply') return;
+      handleTaskListInvite(msg, me.deviceId, me.displayName, peerId);
     });
 
     manager.onTaskListItemStatus((roomId, msg) => {

@@ -69,6 +69,11 @@ import { notifyGuardiansOfChildDecision, type ChildRequestDecision } from "@/app
 import {
   getContactShare, removeContactShare, type IncomingContactShare,
 } from "@/app/lib/contact-shares";
+import { PendingShareDialog } from "@/app/components/PendingShareDialog";
+import {
+  pendingSharesFromPerson, acceptPendingShare, declinePendingShare, reconcilePendingShares,
+  PENDING_SHARE_ADDED_EVENT, type PendingShare,
+} from "@/app/lib/share-consent";
 import { sendSymPairing, sendContactRequest, learnPairedSignalBundle } from "@/app/lib/contact-pairing";
 import { loadSupportTickets, refreshSupportTicket } from "@/app/lib/supportTickets";
 import i18n from "@/i18n/i18n";
@@ -211,6 +216,7 @@ export default function App() {
   const [contactRequestDetail, setContactRequestDetail] = useState<IncomingContactRequest | null>(null);
   /** 343b: Offene Kontakt-Empfehlung im Dialog (Anfragen/Verwerfen). */
   const [contactShareDetail, setContactShareDetail] = useState<IncomingContactShare | null>(null);
+  const [pendingShareDetail, setPendingShareDetail] = useState<PendingShare | null>(null);
   /** 328: Über `?qr=` geöffneter Kontakt-Teilen-Link → Hinzufügen-Dialog. */
   const [linkContactPayload, setLinkContactPayload] = useState<ContactSharePayload | null>(null);
   // 405f: über `?theme=` geöffnetes, selbst-enthaltendes Theme (Vorschau-Dialog).
@@ -1347,6 +1353,78 @@ export default function App() {
     setContactShareDetail(null);
     setContactsVersion((v) => v + 1);
     setChatListVersion((v) => v + 1);
+  }, []);
+
+  // 864: Tap auf einen Freigabe-Eintrag öffnet den Annehmen/Ablehnen-Dialog auf
+  // die älteste offene Freigabe dieses Absenders.
+  const handleOpenPendingShare = useCallback((entry: MenschenEntry) => {
+    const mine = pendingSharesFromPerson(entry.id);
+    if (mine.length) setPendingShareDetail(mine[0]);
+  }, []);
+
+  // 864: nach Annehmen/Ablehnen die nächste offene Freigabe desselben Absenders
+  // nachschieben (sonst Dialog schließen) — mehrere Freigaben ohne Umweg abarbeiten.
+  const advancePendingShare = useCallback((fromDeviceId: string) => {
+    setPendingShareDetail(pendingSharesFromPerson(fromDeviceId)[0] ?? null);
+  }, []);
+
+  // 864: „Annehmen" → das Geteilte wird lokal übernommen (Feature-Apply) und
+  // erscheint jetzt in seinem Modul.
+  const handleAcceptPendingShare = useCallback((share: PendingShare) => {
+    acceptPendingShare(share.id);
+    setContactsVersion((v) => v + 1);
+    setChatListVersion((v) => v + 1);
+    showAppToast({ text: i18n.t('shareConsent.acceptedToast'), type: 'success' });
+    advancePendingShare(share.fromDeviceId);
+  }, [advancePendingShare]);
+
+  // 864: „Ablehnen" → still verwerfen (kommt nicht wieder).
+  const handleDeclinePendingShare = useCallback((share: PendingShare) => {
+    declinePendingShare(share.id);
+    setContactsVersion((v) => v + 1);
+    setChatListVersion((v) => v + 1);
+    advancePendingShare(share.fromDeviceId);
+  }, [advancePendingShare]);
+
+  // 864: Sofort-Einblendung beim Eintreffen einer neuen Freigabe — Toast mit
+  // Annehmen/Ablehnen (überlebt Verdrängung, weil Aktions-Toast) plus Tap öffnet
+  // den Dialog. Annehmen/Ablehnen greifen per share.id auf den aktuellen Stand zu.
+  useEffect(() => {
+    const onAdded = (e: Event) => {
+      const share = (e as CustomEvent<PendingShare>).detail;
+      if (!share) return;
+      const kindLabel = i18n.t(`shareConsent.kind_${share.kind}`);
+      const text = share.title
+        ? i18n.t('shareConsent.bodyNamed', { from: share.fromName, kind: kindLabel, title: share.title })
+        : i18n.t('shareConsent.body', { from: share.fromName, kind: kindLabel });
+      // Kein `onClick` am Toast: mit gesetztem onClick würde der Toast-Container zu
+      // role=button + Tastatur-Handler, der das Enter/Space auf den inneren
+      // Annehmen/Ablehnen-Knöpfen abfängt (EAA-Bruch). Die Knöpfe reichen; den vollen
+      // Dialog erreicht man über den Menschen-Eintrag (tastatur-tauglich).
+      showAppToast({
+        text,
+        type: 'info',
+        actions: [
+          { label: i18n.t('common.accept'), onAction: () => handleAcceptPendingShare(share) },
+          { label: i18n.t('common.reject'), onAction: () => handleDeclinePendingShare(share) },
+        ],
+      });
+    };
+    window.addEventListener(PENDING_SHARE_ADDED_EVENT, onAdded as EventListener);
+    return () => window.removeEventListener(PENDING_SHARE_ADDED_EVENT, onAdded as EventListener);
+  }, [handleAcceptPendingShare, handleDeclinePendingShare]);
+
+  // 864: Kommt das Objekt über den Geräte-Sync von einem anderen eigenen Gerät
+  // (dort schon angenommen), räumt reconcile die dann gegenstandslose Abfrage weg.
+  useEffect(() => {
+    const run = () => reconcilePendingShares();
+    run();
+    window.addEventListener('focus', run);
+    document.addEventListener('visibilitychange', run);
+    return () => {
+      window.removeEventListener('focus', run);
+      document.removeEventListener('visibilitychange', run);
+    };
   }, []);
 
   // 1188: Ein Gruppen-Event an die gegebenen Empfänger schicken. Nicht
@@ -2645,6 +2723,7 @@ export default function App() {
           onOpenContactDetail={handleOpenContactDetailFromEntry}
           onOpenContactRequest={handleOpenContactRequest}
           onOpenContactShare={handleOpenContactShare}
+          onOpenPendingShare={handleOpenPendingShare}
           onOpenChatAtMessage={handleSearchOpenChatAtMessage}
           onOpenRoomMessage={handleSearchOpenRoomMessage}
           onOpenCallContact={handleSearchOpenCallContact}
@@ -2973,6 +3052,14 @@ export default function App() {
         onClose={() => setContactShareDetail(null)}
         onRequest={handleRequestContactShare}
         onDismiss={handleDismissContactShare}
+      />
+
+      {/* 864: Dialog auf eine eingehende Freigabe („X möchte … mit dir teilen"). */}
+      <PendingShareDialog
+        share={pendingShareDetail}
+        onClose={() => setPendingShareDetail(null)}
+        onAccept={handleAcceptPendingShare}
+        onDecline={handleDeclinePendingShare}
       />
 
       {/* 328: Dialog auf einen geöffneten Kontakt-Teilen-Link (`?qr=…`). */}

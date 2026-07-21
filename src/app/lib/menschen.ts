@@ -16,6 +16,7 @@ import { loadLinkedChildren } from "@/app/lib/guardian-children";
 import { loadContactRequests } from "@/app/lib/contact-requests";
 import { resolveContactRequestName, resolveSenderDisplayName } from "@/app/lib/app-helpers";
 import { loadContactShares } from "@/app/lib/contact-shares";
+import { loadPendingShares } from "@/app/lib/share-consent";
 import { buildPersonIndex, type PersonIndex } from "@/app/lib/person-identity";
 import i18n from "@/i18n/i18n";
 
@@ -52,6 +53,8 @@ export interface MenschenEntry {
   contactRequest?: boolean;
   /** 343b: Eintrag ist eine eingehende Kontakt-Empfehlung („Teilen", noch offen). */
   contactShare?: boolean;
+  /** 864: Absender hat ≥1 offene Freigabe an dich (Liste/Aufgabe/… — noch nicht angenommen). */
+  pendingShare?: boolean;
 }
 
 function chatToEntry(chat: PersistedChat): MenschenEntry {
@@ -245,6 +248,38 @@ export function buildMenschenEntries(): MenschenEntry[] {
     entry.contactShare = true;
   }
 
+  // 864: Eingehende Freigaben („X möchte etwas mit dir teilen") als chat-artige
+  // Einträge einblenden, gruppiert nach Absender. Wie bei Empfehlungen: ein
+  // vorhandener Eintrag wird nur markiert, sonst neu angelegt. Anfrage/Empfehlung
+  // haben Vorrang (im Render: isRequest → isShare → isPendingShare).
+  const pendingBySender = new Map<string, { name: string; latest: number }>();
+  for (const s of loadPendingShares()) {
+    const cur = pendingBySender.get(s.fromDeviceId);
+    if (!cur) pendingBySender.set(s.fromDeviceId, { name: s.fromName, latest: s.receivedAt });
+    else if (s.receivedAt > cur.latest) cur.latest = s.receivedAt;
+  }
+  for (const [fromDeviceId, info] of pendingBySender) {
+    let entry = byId.get(fromDeviceId);
+    if (!entry) {
+      entry = {
+        id: fromDeviceId,
+        kind: "person",
+        avatar: "",
+        name: info.name,
+        unreadCount: 0,
+        missedCallCount: 0,
+        lastCallAt: 0,
+        lastActivity: {
+          type: "message",
+          timestamp: info.latest,
+          preview: i18n.t("menschen.pendingSharePreview"),
+        },
+      };
+      byId.set(fromDeviceId, entry);
+    }
+    entry.pendingShare = true;
+  }
+
   // Kategorien für Person-Einträge ergänzen (nur Kontakte haben Kategorien).
   for (const entry of byId.values()) {
     if (entry.kind === "person") {
@@ -350,7 +385,7 @@ function mergePersonBucket(list: MenschenEntry[], index: PersonIndex): MenschenE
 
   const acc: MenschenEntry = { ...rep, unreadCount: 0, missedCallCount: 0, lastCallAt: 0, lastActivity: undefined };
   const cats = new Set<string>(rep.categories ?? []);
-  let req = false, share = false;
+  let req = false, share = false, pending = false;
   for (const e of list) {
     acc.unreadCount += e.unreadCount;
     acc.missedCallCount += e.missedCallCount;
@@ -359,6 +394,7 @@ function mergePersonBucket(list: MenschenEntry[], index: PersonIndex): MenschenE
     for (const c of e.categories ?? []) cats.add(c);
     req = req || e.contactRequest === true;
     share = share || e.contactShare === true;
+    pending = pending || e.pendingShare === true;
     // Name/Bild-Lücken des Vertreters aus den übrigen Geräten füllen.
     if ((!acc.name || acc.name === acc.id) && e.name && e.name !== e.id) acc.name = e.name;
     if (!acc.avatar && e.avatar) acc.avatar = e.avatar;
@@ -366,6 +402,7 @@ function mergePersonBucket(list: MenschenEntry[], index: PersonIndex): MenschenE
   acc.categories = cats.size ? Array.from(cats) : [];
   if (req) acc.contactRequest = true; else delete acc.contactRequest;
   if (share) acc.contactShare = true; else delete acc.contactShare;
+  if (pending) acc.pendingShare = true; else delete acc.pendingShare;
   return acc;
 }
 
