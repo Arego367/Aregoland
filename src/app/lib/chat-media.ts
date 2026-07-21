@@ -24,7 +24,7 @@
 
 import type { BinarySource, BinaryMediaKind } from "@/app/lib/cloud-backup-engine";
 import type { CloudBackupCategoryId } from "@/app/lib/cloud-backup-scope";
-import { makePreviewFromDataUrl, dataUrlToBlob, shouldMakePreview, previewKindForMime } from "@/app/lib/media-preview";
+import { makePreviewFromDataUrl, dataUrlToBlob, shouldMakePreview } from "@/app/lib/media-preview";
 
 const DB_NAME = "aregoland-chat-media";
 const STORE = "media";
@@ -721,12 +721,11 @@ export async function reduceChatMediaToPreview(id: string): Promise<boolean> {
   if (!media || !media.dataUrl) return false; // weg oder schon reduziert
   const info = dataUrlToBlob(media.dataUrl);
   if (!info || !shouldMakePreview(info.mime, info.sizeBytes)) return false;
-  // NUR Bilder reduzieren. Ein Chat-VIDEO reist als `type:'file'` und wird als
-  // Datei-Zeile (`FileBubble`, Download) angezeigt, NICHT inline über
-  // `useChatMediaView` — dort gäbe es keinen „Original laden"-Zustand, ein
-  // reduziertes Video bliebe als toter „lädt…"-Platzhalter hängen. Das Spiegelbild-
-  // Modell greift im Chat also nur fürs Inline-Bild; Videos bleiben lokal voll.
-  if (previewKindForMime(info.mime) !== "image") return false;
+  // Bilder UND Videos (851ai): das Video-Spiegelbild ist ein Poster-Standbild
+  // (`makeVideoPreview`). Beide werden auf einem Vorschau-Gerät angezeigt — das Bild
+  // inline (`ImageBubble`), das Video als Poster-Kachel in der Datei-Zeile
+  // (`VideoFileBubble`), beide mit „Original laden". `shouldMakePreview` hat schon
+  // auf Foto/Video ≥ 512 KB gefiltert; ein Dokument käme hier gar nicht an.
   const preview = media.preview ?? (await makePreviewFromDataUrl(media.dataUrl));
   if (!preview) return false; // nicht vorschaubar → Original NICHT wegwerfen
   await putChatMedia({ ...media, dataUrl: "", preview });

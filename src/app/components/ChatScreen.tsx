@@ -234,6 +234,15 @@ function ImageBubble({
 }
 
 function FileBubble({ msg }: { msg: Message }) {
+  // Videos reisen als `type:'file'` und können auf einem „nur Vorschau"-Gerät aufs
+  // Spiegelbild reduziert sein (Behalten je Gerät, 851ai) → eigener Weg mit
+  // Poster-Standbild + „Original laden". Sonstige Dateien (PDF/ZIP …) werden nie
+  // reduziert und behalten die Download-Zeile.
+  const isVideo = msg.fileMime?.startsWith('video/') ?? false;
+  return isVideo ? <VideoFileBubble msg={msg} /> : <PlainFileBubble msg={msg} />;
+}
+
+function PlainFileBubble({ msg }: { msg: Message }) {
   const { t } = useTranslation();
   const url = useMediaUrl(msg);
   if (!url) return <MediaPlaceholder label={t('chat.mediaLoading')} />;
@@ -247,6 +256,47 @@ function FileBubble({ msg }: { msg: Message }) {
       <span className="text-sm truncate">{msg.fileName ?? t('chat.file.fallbackName')}</span>
     </a>
   );
+}
+
+function VideoFileBubble({ msg }: { msg: Message }) {
+  const { t } = useTranslation();
+  const { full, preview, loading, loadOriginal } = useChatMediaView(msg, 'direct');
+  if (full) {
+    // Volloriginal da → Download-Zeile wie bei jeder Datei (bisheriges Verhalten).
+    return (
+      <a
+        href={full}
+        download={msg.fileName ?? 'video'}
+        className="flex items-center gap-2 p-2 rounded-lg mb-1 bg-current/15"
+      >
+        <Download size={18} aria-hidden="true" />
+        <span className="text-sm truncate">{msg.fileName ?? t('chat.file.fallbackName')}</span>
+      </a>
+    );
+  }
+  if (preview) {
+    // Nur Vorschau-Gerät: Poster-Standbild + „Original laden" (holt das Video aus der eigenen Cloud).
+    return (
+      <button
+        type="button"
+        onClick={loadOriginal}
+        aria-label={t('common.loadOriginal')}
+        aria-busy={loading}
+        className="block mb-1 rounded-lg overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+      >
+        <MediaPreviewTile
+          previewUrl={preview}
+          loading={loading}
+          alt={msg.fileName ?? t('chat.image.alt')}
+          isVideo
+          loadLabel={t('common.loadOriginal')}
+          className="rounded-lg"
+          mediaClassName="max-h-64 max-w-full object-contain"
+        />
+      </button>
+    );
+  }
+  return <MediaPlaceholder label={t('chat.mediaLoading')} />;
 }
 
 function GalleryThumb({ msg }: { msg: Message }) {
@@ -287,6 +337,15 @@ function GalleryThumb({ msg }: { msg: Message }) {
 }
 
 function GalleryFile({ msg, children }: { msg: Message; children: React.ReactNode }) {
+  // Wie FileBubble: ein reduziertes Video darf hier nicht verschwinden (früher
+  // `url===null → return null`), sondern bekommt „Original laden" (851ai).
+  const isVideo = msg.fileMime?.startsWith('video/') ?? false;
+  return isVideo
+    ? <GalleryVideoFile msg={msg}>{children}</GalleryVideoFile>
+    : <PlainGalleryFile msg={msg}>{children}</PlainGalleryFile>;
+}
+
+function PlainGalleryFile({ msg, children }: { msg: Message; children: React.ReactNode }) {
   const url = useMediaUrl(msg);
   const { t } = useTranslation();
   if (!url) return null;
@@ -299,6 +358,38 @@ function GalleryFile({ msg, children }: { msg: Message; children: React.ReactNod
       {children}
     </a>
   );
+}
+
+function GalleryVideoFile({ msg, children }: { msg: Message; children: React.ReactNode }) {
+  const { t } = useTranslation();
+  const { full, preview, loading, loadOriginal } = useChatMediaView(msg, 'direct');
+  if (full) {
+    return (
+      <a
+        href={full}
+        download={msg.fileName ?? t('chat.file.fallbackName')}
+        className="flex items-center gap-3 bg-surface border border-line rounded-xl p-3 hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+      >
+        {children}
+      </a>
+    );
+  }
+  if (preview) {
+    // Reduziertes Video im Galerie-Dokumente-Bereich: schlanke Kennung (Zeile) +
+    // „Original laden" statt eines toten Download-Links.
+    return (
+      <button
+        type="button"
+        onClick={loadOriginal}
+        aria-label={t('common.loadOriginal')}
+        aria-busy={loading}
+        className="flex w-full text-start items-center gap-3 bg-surface border border-line rounded-xl p-3 hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+      >
+        {children}
+      </button>
+    );
+  }
+  return null;
 }
 
 function AudioMessage({ msg, timestamp }: { msg: Message; timestamp?: string }) {

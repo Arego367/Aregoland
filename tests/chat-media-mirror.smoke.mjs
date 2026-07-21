@@ -128,14 +128,16 @@ await putChatMedia({ id: "small-1", kind: "photo", origin: "direct", dataUrl: sm
   ok("… es bleibt als Vollbild liegen", media?.dataUrl === smallDataUrl);
 }
 
-// ── 4b) Video: NICHT reduzieren (Chat zeigt Videos als Datei, kein Inline-Zustand)
+// ── 4b) Video MIT Poster-Spiegelbild: reduzieren (851ai — Video als Poster in der Datei-Zeile)
 const bigVideoUrl = "data:video/mp4;base64," + "A".repeat(700_000);
 await putChatMedia({ id: "vid-1", kind: "photo", origin: "direct", dataUrl: bigVideoUrl, preview: seededPreview, storedAt: "2020-01-01T00:00:00.000Z" });
 {
   const did = await reduceChatMediaToPreview("vid-1");
-  ok("großes Video wird NICHT reduziert (würde als toter Datei-Platzhalter hängen)", did === false);
+  ok("großes Video mit Poster-Spiegelbild WIRD reduziert (851ai)", did === true);
   const media = await getChatMedia("vid-1");
-  ok("… das Video bleibt lokal voll", media?.dataUrl === bigVideoUrl);
+  ok("… das Vollvideo ist lokal geleert (dataUrl \"\")", media?.dataUrl === "");
+  ok("… der Poster (preview) bleibt erhalten", media?.preview === seededPreview);
+  ok("… read eines reduzierten Videos ist null (nicht leeres Blob)", (await src.read("vid-1")) === null);
 }
 
 // ── 5) Fehlt das Medium ganz: read/view robust ───────────────────────────────

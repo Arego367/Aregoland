@@ -372,6 +372,14 @@ function SpaceAudioBubble({
 }
 
 function SpaceFileBubble({ msg }: { msg: SpaceChatMessage }) {
+  // Haus-Chat-Videos (type:'file', Video-MIME) können auf einem Vorschau-Gerät
+  // reduziert sein (851ai) → Poster + „Original laden"; sonstige Dateien behalten
+  // die Download-Zeile.
+  const isVideo = msg.fileMime?.startsWith("video/") ?? false;
+  return isVideo ? <SpaceVideoFileBubble msg={msg} /> : <PlainSpaceFileBubble msg={msg} />;
+}
+
+function PlainSpaceFileBubble({ msg }: { msg: SpaceChatMessage }) {
   const { t } = useTranslation();
   const url = useMediaUrl(msg);
   if (!url) return <div className="px-3 py-2 text-xs opacity-70">{t("chat.mediaLoading")}</div>;
@@ -382,6 +390,41 @@ function SpaceFileBubble({ msg }: { msg: SpaceChatMessage }) {
       <Download size={14} className="shrink-0 opacity-50" aria-hidden="true" />
     </a>
   );
+}
+
+function SpaceVideoFileBubble({ msg }: { msg: SpaceChatMessage }) {
+  const { t } = useTranslation();
+  const { full, preview, loading, loadOriginal } = useChatMediaView(msg, "space");
+  if (full) {
+    return (
+      <a href={full} download={msg.fileName} className="px-3 py-2 flex items-center gap-2 hover:opacity-80 transition-opacity">
+        <FileText size={18} className="shrink-0 opacity-70" aria-hidden="true" />
+        <span className="text-sm truncate flex-1">{msg.fileName ?? t("chat.file.fallbackName")}</span>
+        <Download size={14} className="shrink-0 opacity-50" aria-hidden="true" />
+      </a>
+    );
+  }
+  if (preview) {
+    return (
+      <button
+        type="button"
+        onClick={loadOriginal}
+        aria-label={t("common.loadOriginal")}
+        aria-busy={loading}
+        className="block w-full overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+      >
+        <MediaPreviewTile
+          previewUrl={preview}
+          loading={loading}
+          alt={msg.fileName ?? t("chat.image.alt")}
+          isVideo
+          loadLabel={t("common.loadOriginal")}
+          mediaClassName="max-w-full object-contain"
+        />
+      </button>
+    );
+  }
+  return <div className="px-3 py-2 text-xs opacity-70">{t("chat.mediaLoading")}</div>;
 }
 
 function generateInviteCode(): string {
