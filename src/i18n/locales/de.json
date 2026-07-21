@@ -11,6 +11,12 @@
     "actionLockedHint": "Erst nach Geräte-Bestätigung möglich",
     "bannerBodyOneTap": "Dieses Gerät ist verbunden, aber noch nicht per EUDI bestätigt. Ein Tipp genügt — dein Nachweis ist bei der Kopplung sicher mitgekommen. Bis dahin sind wichtige Aktionen (Geräte entfernen, Konto löschen) gesperrt."
   },
+  "guardianCert": {
+    "bannerTitle": "Gerät für dein Kind bestätigen",
+    "bannerBody": "Bestätige dieses Gerät einmal, damit dein Kind deine anderen Geräte (z.B. deinen PC) sicher erkennt und Nachrichten von dort ankommen. Danach läuft alles ohne weiteres Bestätigen.",
+    "confirmBtn": "Gerät bestätigen",
+    "error": "Bestätigung abgebrochen. Bitte erneut versuchen."
+  },
   "common": {
     "tapToOpen": "Antippen zum Öffnen",
     "save": "Speichern",

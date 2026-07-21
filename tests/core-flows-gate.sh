@@ -290,6 +290,7 @@ SMOKE_TESTS=(
   tests/guardian-fsk-stale.smoke.mjs
   tests/guardian-anchors.smoke.mjs
   tests/account-key-cert.smoke.mjs
+  tests/guardian-roster-binding.smoke.mjs
   tests/guardian-delivery-selfprune.smoke.mjs
 
   # ANRUF — Anrufverlauf-/In-Chat-Anruf-Logik

@@ -24,7 +24,7 @@ import { getAccountRoster, getShareUpdatedAt, type AccountDevice } from "@/app/l
 import { saveContactRoster } from "@/app/lib/contact-device-rosters";
 import { loadContacts, bindContactAccountKey } from "@/app/auth/contacts";
 import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
-import { ensureAccountKeyCert, getAccountKeyCertSig } from "@/app/lib/account-key-cert";
+import { ensureAccountKeyCert, getAccountKeyCertSig, verifyAccountKeyChain } from "@/app/lib/account-key-cert";
 import { isMyChild } from "@/app/lib/guardian-children";
 import type { DeviceRosterMessage } from "@/app/lib/p2p-manager";
 
@@ -129,17 +129,21 @@ export async function buildMyDeviceRosterMessage(): Promise<DeviceRosterMessage 
 }
 
 /**
- * Prüft eine eingehende `device_roster`-Nachricht. Sie gilt nur, wenn MINDESTENS EINE
- * Signatur aufgeht — die Geräte-Signatur (Identitäts-Schlüssel des sendenden Geräts,
- * selbst-zertifiziert in der Liste) ODER die Konto-Signatur (635, Schicht 2). Der frühere
- * unsignierte Fallback ("Kanal-Vertrauen") ist entfallen (691, Hebel 1): eine Liste
- * ohne jede Signatur wird nicht mehr angenommen. Hinweis: geprüft wird gegen den
- * MITGELIEFERTEN Schlüssel (Selbst-Signatur) — das belegt nur, dass der Absender den
- * beanspruchten Schlüssel hält, nicht die Echtheit der Gruppierung. Den eigentlichen
- * Schutz gegen einseitig kopierte Fremd-Geräte trägt Hebel 2 im Personen-Index
- * ({@link person-identity}); Hebel 1 schließt nur den unsignierten Weg. Touch-Konten,
- * die ohne Geräte-Signatur senden, tragen über die Konto-Signatur (Software-Schlüssel,
- * kein Touch — {@link buildMyDeviceRosterMessage}).
+ * Prüft eine eingehende `device_roster`-Nachricht für NORMALE Kontakt-Linien. Sie gilt,
+ * wenn MINDESTENS EINE Signatur aufgeht — die Geräte-Signatur (Identitäts-Schlüssel des
+ * sendenden Geräts, selbst-zertifiziert in der Liste) ODER die Konto-Signatur (635,
+ * Schicht 2). Der frühere unsignierte Fallback ("Kanal-Vertrauen") ist entfallen (691,
+ * Hebel 1): eine Liste ohne jede Signatur wird nicht mehr angenommen. Hinweis: geprüft
+ * wird gegen den MITGELIEFERTEN Schlüssel (Selbst-Signatur) — das belegt nur, dass der
+ * Absender den beanspruchten Schlüssel hält, nicht die Echtheit der Gruppierung. Den
+ * eigentlichen Schutz gegen einseitig kopierte Fremd-Geräte trägt Hebel 2 im Personen-
+ * Index ({@link person-identity}). Touch-Konten, die ohne Geräte-Signatur senden, tragen
+ * über die Konto-Signatur (Software-Schlüssel, kein Touch — {@link buildMyDeviceRosterMessage}).
+ *
+ * 834o: Für die VERWALTER-LINIE (Kind ← Verwalter) gilt dieser Weg NICHT mehr — dort
+ * bindet {@link handleIncomingDeviceRoster} die Liste über die Beglaubigungs-Kette an die
+ * verankerte Verwalter-Identität ({@link account-key-cert}), nicht zirkulär gegen den
+ * mitgelieferten Schlüssel. Diese Funktion trägt nur noch die normalen Kontakt-Linien.
  */
 async function verifyIncoming(msg: DeviceRosterMessage): Promise<boolean> {
   const canonical = canonicalRoster(msg.devices, msg.updatedAt);
@@ -216,6 +220,40 @@ export async function handleIncomingDeviceRoster(
   msg: DeviceRosterMessage,
 ): Promise<boolean> {
   if (!contactDeviceId) return false;
+
+  // 834o: Verwalter-Linie (Kind ← Verwalter) — die Geräte-Liste an die VERANKERTE
+  // Verwalter-Identität binden (nicht mehr zirkulär gegen den mitgelieferten Schlüssel,
+  // {@link verifyIncoming}). Nur akzeptieren, wenn die Beglaubigungs-Kette aufgeht (834n):
+  // der Absender-/Geräte-Schlüssel hasht self-zertifizierend zur verankerten Verwalter-ID
+  // (834b) → beglaubigt den Konto-Schlüssel → der signiert die Liste. Ein Angreifer auf
+  // der Leitung hält keinen dieser Schlüssel und kommt nicht durch; der echte Verwalter
+  // (mit Beglaubigung aus dem Einrichtungs-Moment) schon. KEIN Rückfall auf TOFU — sonst
+  // ließe der Angreifer einfach die Beglaubigung weg. Ein schon gespeicherter Roster
+  // bleibt bei Ablehnung erhalten (kein saveContactRoster) — bestehende Links brechen
+  // nicht, nur ein Update ohne gültige Kette wird verworfen. Scope ist NUR diese Linie;
+  // normale Kontakt-Linien (TOFU) und die Verwalter→Kind-Richtung bleiben unberührt.
+  if (getVerwalter().includes(contactDeviceId)) {
+    if (msg.senderDeviceId !== contactDeviceId) {
+      console.warn('[834o] Verwalter-Roster von abweichendem Absender verworfen');
+      return false;
+    }
+    const senderEntry = msg.devices.find((d) => d.deviceId === msg.senderDeviceId);
+    const chainOk = await verifyAccountKeyChain({
+      senderDeviceId: contactDeviceId,
+      identityPublicKeyJwk: senderEntry?.publicKeyJwk,
+      accountKeyJwk: msg.accountKeyJwk,
+      accountKeyCert: msg.accountKeyCert,
+      payload: canonicalRoster(msg.devices, msg.updatedAt),
+      accountSignature: msg.accountSignature,
+    });
+    if (!chainOk) {
+      console.warn('[834o] Verwalter-Roster ohne gültige Beglaubigungs-Kette verworfen');
+      return false;
+    }
+    return saveContactRoster(contactDeviceId, msg.devices, msg.updatedAt);
+  }
+
+  // Normale Kontakt-Linie (unverändert): TOFU-Konto-Schlüssel + verifyIncoming.
   await learnAccountKeyFromRoster(contactDeviceId, msg);
   if (!(await verifyIncoming(msg))) return false;
   return saveContactRoster(contactDeviceId, msg.devices, msg.updatedAt);

@@ -31,6 +31,7 @@ import { loadIdentity, getSigningKey, requiresTouchToSign } from "@/app/auth/ide
 import { signData, verifyAnyIdentitySignature } from "@/app/auth/crypto";
 import { getAccountPublicKeyJwk } from "@/app/lib/account-key";
 import { isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
+import { ACCOUNT_DEVICES_UPDATED_EVENT } from "@/app/lib/account-devices";
 
 /** localStorage-Schlüssel des lokal gehaltenen Zertifikats. */
 const STORAGE_KEY = "aregoland_account_key_cert";
@@ -112,6 +113,14 @@ export async function ensureAccountKeyCert(opts?: { allowTouch?: boolean }): Pro
   try {
     const sig = await signData(getSigningKey(identity), certPayload(accountKeyJwk));
     saveStored({ pub: canonicalAccountKeyPub(accountKeyJwk), sig });
+    // Erst JETZT (Beglaubigung frisch da) die geteilten Geräte-Listen neu teilen —
+    // dieselbe Auslösung wie beim Konto-Schlüssel-Wechsel ({@link account-key}
+    // `mergeAccountKey`). Wichtig für Fingerabdruck-Konten: ihre Liste ging bis zu
+    // diesem Touch OHNE Beglaubigung raus und wurde auf der Verwalter-Linie verworfen
+    // (834o) — der Re-Share bringt sie jetzt MIT Beglaubigung durch, ohne auf den
+    // nächsten Reconnect zu warten (deckt auch einen abgebrochenen Erst-Touch, der
+    // später nachgeholt wird).
+    try { window.dispatchEvent(new Event(ACCOUNT_DEVICES_UPDATED_EVENT)); } catch { /* SSR/Test */ }
     return sig;
   } catch {
     return null; // Touch abgebrochen / Signieren fehlgeschlagen

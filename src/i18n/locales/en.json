@@ -11,6 +11,12 @@
     "actionLockedHint": "Available only after device confirmation",
     "bannerBodyOneTap": "This device is linked but not yet confirmed via EUDI. One tap is enough — your proof arrived safely during pairing. Until then, important actions (removing devices, deleting the account) stay locked."
   },
+  "guardianCert": {
+    "bannerTitle": "Confirm this device for your child",
+    "bannerBody": "Confirm this device once so your child securely recognizes your other devices (e.g. your PC) and messages from them arrive. After that everything works without further confirmation.",
+    "confirmBtn": "Confirm device",
+    "error": "Confirmation cancelled. Please try again."
+  },
   "common": {
     "tapToOpen": "Tap to open",
     "save": "Save",

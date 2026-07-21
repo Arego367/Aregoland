@@ -51,6 +51,7 @@ import SettingRow from "../SettingRow";
 import ActionRow from "../ActionRow";
 import ChoicePills from "../ChoicePills";
 import DeviceConfirmBanner from "./DeviceConfirmBanner";
+import GuardianCertBanner from "./GuardianCertBanner";
 import { useDeviceTrust } from "@/app/auth/device-trust";
 import { CenteredDialog, DialogTitle, DialogDescription } from "../ui/AppDialog";
 import { LANGUAGES, languageName } from "@/app/lib/languages";
@@ -1918,6 +1919,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
         <div className="space-y-4 max-w-lg mx-auto">
 
           {!isChildAccount && <DeviceConfirmBanner />}
+          {!isChildAccount && <GuardianCertBanner />}
 
           {!isChildAccount && (
             <NoticeBox tone="accent" icon={<Shield size={22} aria-hidden="true" />}>
