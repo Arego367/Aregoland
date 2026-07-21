@@ -121,7 +121,7 @@ Einstellungen → APP → „App Einstellungen", Abschnitt „Startseite". Drei 
 
 Einstellungen → APP → „App Einstellungen", Abschnitt „Speicher-Limit". Hier stellst du ein, wie viel Platz die App auf **diesem** Gerät höchstens belegen darf. Die Karte zeigt dir gleich darüber, wie viel gerade belegt ist.
 
-Zur Auswahl stehen feste Stufen: **512 MB, 1 GB, 2 GB, 5 GB, 10 GB** oder **Unbegrenzt** (Standard). Steht es auf Unbegrenzt, ändert sich erstmal nichts — die App nimmt sich so viel Platz, wie sie braucht.
+Du tippst die Obergrenze selbst ein — eine Zahl in **GB**. Lässt du das Feld **leer**, gilt **Unbegrenzt** (Standard) — die App nimmt sich dann so viel Platz, wie sie braucht.
 
 Setzt du ein Limit und der Verbrauch nähert sich ihm, **warnt** die App und legt neue große Sachen (Fotos, Videos) nicht mehr ein zweites Mal auf dem Gerät ab: Die Datei bleibt in deiner eigenen Sicherung (Cloud/eigenes Gerät) und wird bei Bedarf geladen. **Gelöscht wird nichts** — die App wirft nie das einzige Exemplar von etwas weg.
 
