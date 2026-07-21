@@ -46,6 +46,7 @@
     "test:backfill-throttle": "tsx tests/backfill-throttle.smoke.mjs",
     "test:group-chat-persist": "playwright test tests/group-chat-persist.spec.ts",
     "test:chat-media-orphans": "tsx tests/chat-media-orphans.smoke.mjs",
+    "test:chat-media-mirror": "tsx tests/chat-media-mirror.smoke.mjs",
     "test:birthday": "TZ=Europe/Berlin tsx tests/birthday.smoke.mjs",
     "test:group-budget": "tsx tests/group-budget.smoke.mjs",
     "test:contact-link": "tsx tests/contact-link.smoke.mjs",

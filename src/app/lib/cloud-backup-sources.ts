@@ -19,6 +19,7 @@ import { registerBackupBinarySource } from '@/app/lib/cloud-backup-engine';
 import { diaryBinarySource } from '@/app/lib/diary-media';
 import { chatMediaBinarySource, migrateInlineChatMedia, sweepOrphanedChatMedia } from '@/app/lib/chat-media';
 import { purgeExpiredPendingDecrypt } from '@/app/lib/space-chats';
+import { reduceMirrorMedia } from '@/app/lib/media-mirror-reduce';
 
 let started = false;
 
@@ -50,4 +51,14 @@ export function initCloudBackupSources(): void {
   // Warte-Puffers wegräumen (Key kam nach Tagen nicht → Müll). Getrennt vom
   // Medien-Lauf, weil rein synchron und ohne Bezug zum Medien-Speicher.
   try { purgeExpiredPendingDecrypt(); } catch { /* Puffer nicht säubern ist die sichere Seite */ }
+
+  // Behalten je Gerät (851, Stufe 2): Nach jedem Sicherungs-Lauf ein „nur
+  // Vorschau"-Gerät die frisch gesicherten großen Chat-/Tagebuch-Fotos aufs
+  // Spiegelbild reduzieren lassen. Hier verdrahtet (nicht im Motor/Scheduler),
+  // weil dieses Modul ohnehin Chat + Tagebuch kennt — Motor und Scheduler bleiben
+  // blind. `reduceMirrorMedia` prüft den Modus selbst und reduziert nur, wo das
+  // eigene Cloud-Exemplar sicher liegt.
+  if (typeof window !== 'undefined') {
+    window.addEventListener('aregoland-cloud-backup-completed', () => { void reduceMirrorMedia(); });
+  }
 }

@@ -18,6 +18,7 @@
     "error": "Confirmation cancelled. Please try again."
   },
   "common": {
+    "loadOriginal": "Load original",
     "tapToOpen": "Tap to open",
     "save": "Save",
     "cancel": "Cancel",

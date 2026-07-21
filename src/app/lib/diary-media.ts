@@ -16,6 +16,7 @@
  */
 
 import type { BinarySource } from "@/app/lib/cloud-backup-engine";
+import { makePreviewFromDataUrl, dataUrlToBlob, shouldMakePreview } from "@/app/lib/media-preview";
 
 const DB_NAME = "aregoland-diary-media";
 const STORE = "media";
@@ -28,8 +29,18 @@ export type DiaryMediaKind = "photo" | "voice";
 export interface DiaryMedia {
   id: string;
   kind: DiaryMediaKind;
-  /** DataURL — Foto: JPEG (verkleinert), Sprachnotiz: webm/opus bzw. mp4. */
+  /**
+   * DataURL — Foto: JPEG (verkleinert), Sprachnotiz: webm/opus bzw. mp4.
+   * LEER (`""`) auf einem „nur Vorschau"-Gerät (Aufgabe 851, Stufe 2): das
+   * Volloriginal wurde aufs `preview`-Spiegelbild reduziert und liegt in der
+   * eigenen Cloud; „Original laden" holt es zurück.
+   */
   dataUrl: string;
+  /**
+   * Kleines Spiegelbild (verkleinerte JPEG-DataURL) — nur bei großen Fotos und nur
+   * auf einem reduzierten Gerät gesetzt. ZUSÄTZLICH zum Original, ersetzt es nie.
+   */
+  preview?: string;
   storedAt: string;
 }
 
@@ -184,7 +195,10 @@ export function diaryBinarySource(): BinarySource {
     list: async () => (await listDiaryMediaMeta()).map((m) => ({ id: m.id, updatedAt: m.storedAt })),
     read: async (id) => {
       const media = await getDiaryMedia(id);
-      return media ? new Blob([media.dataUrl]) : null;
+      // `dataUrl === ""` = aufs Spiegelbild reduziert (Stufe 2): kein Original mehr
+      // hier. `null` statt eines leeren Blobs — sonst überschriebe die leere Hülle
+      // beim Zurückholen womöglich das echte Original (gleiches Muster wie Chat).
+      return media && media.dataUrl ? new Blob([media.dataUrl]) : null;
     },
     has: (id) => hasDiaryMedia(id),
     write: async (item, blob) => {
@@ -193,4 +207,51 @@ export function diaryBinarySource(): BinarySource {
       await putDiaryMedia({ id: item.id, kind, dataUrl, storedAt: item.updatedAt });
     },
   };
+}
+
+// ── Behalten je Gerät: Spiegelbild statt Vollbild ───────────────────────────
+
+/**
+ * Wie ein Tagebuch-Medium DIESEM Gerät vorliegt: `full` = Volloriginal da,
+ * `preview` = nur das Spiegelbild (reduziert), beide `null` = gar nichts hier.
+ * Für die Anzeige-Nahtstelle im `DiaryScreen`.
+ */
+export async function getDiaryMediaView(id: string): Promise<{ full: string | null; preview: string | null } | null> {
+  const media = await getDiaryMedia(id);
+  if (!media) return null;
+  return { full: media.dataUrl || null, preview: media.preview ?? null };
+}
+
+/**
+ * Reduziert ein großes Tagebuch-Foto lokal auf sein Spiegelbild (`dataUrl = ""`).
+ * Der Aufrufer MUSS vorher sichergestellt haben, dass das Volloriginal in der
+ * eigenen Cloud liegt (eiserne Regel, 851ag). `false`, wenn nichts zu tun ist
+ * (schon reduziert, zu klein/kein Foto, oder Spiegelbild nicht erzeugbar → dann
+ * bleibt das Vollbild liegen, nie ein toter Zustand ohne Anzeigbares).
+ */
+export async function reduceDiaryMediaToPreview(id: string): Promise<boolean> {
+  const media = await getDiaryMedia(id);
+  if (!media || !media.dataUrl) return false;
+  const info = dataUrlToBlob(media.dataUrl);
+  if (!info || !shouldMakePreview(info.mime, info.sizeBytes)) return false;
+  const preview = media.preview ?? (await makePreviewFromDataUrl(media.dataUrl));
+  if (!preview) return false;
+  await putDiaryMedia({ ...media, dataUrl: "", preview });
+  return true;
+}
+
+/**
+ * Holt das Volloriginal eines reduzierten Tagebuch-Mediums aus der eigenen Cloud
+ * („Original laden", 851ag). Gibt die DataURL nur zum Anzeigen zurück (kein
+ * erneutes Ablegen). `null` bei Cloud nicht erreichbar / nichts dort — dann bleibt
+ * es beim Spiegelbild. Kein Aregoland-Server im Pfad.
+ */
+export async function fetchDiaryMediaOriginal(id: string): Promise<string | null> {
+  // Dynamischer Import wie beim Chat: der Sicherungs-Motor zieht eine schwere,
+  // browser-gebundene Kette — erst zur Laufzeit laden, nicht beim Modul-Laden.
+  const { fetchBinaryItemFromCloud } = await import("@/app/lib/cloud-backup-engine");
+  const blob = await fetchBinaryItemFromCloud("diary", id);
+  if (!blob) return null;
+  const dataUrl = await blob.text();
+  return dataUrl.startsWith("data:") ? dataUrl : null;
 }

@@ -142,3 +142,54 @@ export async function makePreview(blob: Blob, mime: string, maxEdge = PREVIEW_MA
   if (kind === "video") return makeVideoPreview(blob, maxEdge);
   return null;
 }
+
+/**
+ * Zerlegt eine DataURL in MIME, rohe Bytes (als Blob) und Größe — `null`, wenn
+ * es keine DataURL ist. Chat und Tagebuch legen ihre Medien als DataURL ab
+ * (`data:<mime>;base64,…`); von dort führt kein Weg zu `makePreview`/
+ * `shouldMakePreview` ohne diese Rückwandlung, denn beide brauchen MIME + Bytes.
+ *
+ * Die Größe ist die der ENTPACKTEN Bytes (nicht der Base64-Text): nur so passt
+ * sie zu `PREVIEW_MIN_ORIGINAL_BYTES` (echte Medien-Größe, nicht der ~⅓-Aufschlag
+ * der Base64-Kodierung).
+ */
+export function dataUrlToBlob(dataUrl: string): { blob: Blob; mime: string; sizeBytes: number } | null {
+  const match = /^data:([^;,]*)(;base64)?,([\s\S]*)$/.exec(dataUrl);
+  if (!match) return null;
+  const mime = match[1] || "application/octet-stream";
+  const isBase64 = !!match[2];
+  try {
+    // Explizit ArrayBuffer-gestützt (nicht SharedArrayBuffer) — der Blob-
+    // Konstruktor verlangt das im strengen TS-Modus. Der Base64-Weg (der
+    // Normalfall echter Medien) legt direkt sauber an, ohne Kopie.
+    let bytes: Uint8Array<ArrayBuffer>;
+    if (isBase64) {
+      const raw = atob(match[3]);
+      bytes = new Uint8Array(raw.length);
+      for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+    } else {
+      bytes = new Uint8Array(new TextEncoder().encode(decodeURIComponent(match[3])));
+    }
+    return { blob: new Blob([bytes], { type: mime }), mime, sizeBytes: bytes.byteLength };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Spiegelbild direkt aus einer DataURL — die Form, in der Chat und Tagebuch ihre
+ * Medien halten. `null`, wenn es keine DataURL ist, der Typ keine Vorschau kennt
+ * (Dokument/Sprachnotiz) oder das Original zu klein ist, als dass sich ein
+ * Spiegelbild lohnte ({@link shouldMakePreview}). Fängt Erzeugungs-Fehler ab und
+ * gibt dann `null` zurück: kein Spiegelbild ist besser als ein kaputtes.
+ */
+export async function makePreviewFromDataUrl(dataUrl: string): Promise<string | null> {
+  const parsed = dataUrlToBlob(dataUrl);
+  if (!parsed) return null;
+  if (!shouldMakePreview(parsed.mime, parsed.sizeBytes)) return null;
+  try {
+    return await makePreview(parsed.blob, parsed.mime);
+  } catch {
+    return null;
+  }
+}

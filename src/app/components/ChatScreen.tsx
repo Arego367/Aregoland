@@ -19,7 +19,8 @@ import { loadHistory, saveHistory, clearChatLocal, isPersistableRoom, type Store
 import { areChildCallsBlocked } from "@/app/lib/child-lock";
 import { externalizeMedia, hasMedia } from "@/app/lib/chat-media";
 import { PHOTO_MAX_EDGE } from "@/app/lib/moments";
-import { useMediaUrl } from "@/app/hooks/use-chat-media";
+import { useMediaUrl, useChatMediaView } from "@/app/hooks/use-chat-media";
+import MediaPreviewTile from "@/app/components/MediaPreviewTile";
 import { useLinksAllowed } from "@/app/hooks/use-links-allowed";
 import BlockedLink from "@/app/components/BlockedLink";
 import { logDiag } from "@/app/lib/diagnostics";
@@ -194,16 +195,42 @@ function ImageBubble({
   onPreview: (src: string) => void;
 }) {
   const { t } = useTranslation();
-  const url = useMediaUrl(msg);
-  if (!url) return <MediaPlaceholder label={t('chat.mediaLoading')} />;
-  return (
-    <img
-      src={url}
-      alt={msg.fileName ?? t('chat.image.alt')}
-      className="rounded-lg max-w-full max-h-64 object-contain mb-1 cursor-pointer"
-      onClick={() => onPreview(url)}
-    />
-  );
+  // Behalten je Gerät (851o): auf einem „nur Vorschau"-Gerät liegt hier nur das
+  // Spiegelbild — dann die Kachel mit „Original laden" zeigen; sonst das Vollbild.
+  const { full, preview, loading, loadOriginal } = useChatMediaView(msg, 'direct');
+  if (full) {
+    return (
+      <img
+        src={full}
+        alt={msg.fileName ?? t('chat.image.alt')}
+        className="rounded-lg max-w-full max-h-64 object-contain mb-1 cursor-pointer"
+        onClick={() => onPreview(full)}
+      />
+    );
+  }
+  if (preview) {
+    const isVideo = msg.fileMime?.startsWith('video/') ?? false;
+    return (
+      <button
+        type="button"
+        onClick={loadOriginal}
+        aria-label={t('common.loadOriginal')}
+        aria-busy={loading}
+        className="block mb-1 rounded-lg overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+      >
+        <MediaPreviewTile
+          previewUrl={preview}
+          loading={loading}
+          alt={msg.fileName ?? t('chat.image.alt')}
+          isVideo={isVideo}
+          loadLabel={t('common.loadOriginal')}
+          className="rounded-lg"
+          mediaClassName="max-h-64 max-w-full object-contain"
+        />
+      </button>
+    );
+  }
+  return <MediaPlaceholder label={t('chat.mediaLoading')} />;
 }
 
 function FileBubble({ msg }: { msg: Message }) {
@@ -224,16 +251,39 @@ function FileBubble({ msg }: { msg: Message }) {
 
 function GalleryThumb({ msg }: { msg: Message }) {
   const { t } = useTranslation();
-  const url = useMediaUrl(msg);
-  if (!url) return <div className="w-full aspect-square rounded-lg bg-surface-2 animate-none" aria-hidden="true" />;
-  return (
-    <img
-      src={url}
-      alt={msg.fileName ?? t('chat.image.alt')}
-      className="w-full aspect-square object-cover rounded-lg cursor-pointer hover:opacity-80 transition-opacity"
-      onClick={() => window.open(url, '_blank')}
-    />
-  );
+  const { full, preview, loading, loadOriginal } = useChatMediaView(msg, 'direct');
+  if (full) {
+    return (
+      <img
+        src={full}
+        alt={msg.fileName ?? t('chat.image.alt')}
+        className="w-full aspect-square object-cover rounded-lg cursor-pointer hover:opacity-80 transition-opacity"
+        onClick={() => window.open(full, '_blank')}
+      />
+    );
+  }
+  if (preview) {
+    const isVideo = msg.fileMime?.startsWith('video/') ?? false;
+    return (
+      <button
+        type="button"
+        onClick={loadOriginal}
+        aria-label={t('common.loadOriginal')}
+        aria-busy={loading}
+        className="block w-full rounded-lg overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+      >
+        <MediaPreviewTile
+          previewUrl={preview}
+          loading={loading}
+          alt={msg.fileName ?? t('chat.image.alt')}
+          isVideo={isVideo}
+          loadLabel={t('common.loadOriginal')}
+          className="aspect-square rounded-lg"
+        />
+      </button>
+    );
+  }
+  return <div className="w-full aspect-square rounded-lg bg-surface-2 animate-none" aria-hidden="true" />;
 }
 
 function GalleryFile({ msg, children }: { msg: Message; children: React.ReactNode }) {

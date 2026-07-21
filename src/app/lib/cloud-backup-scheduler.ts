@@ -25,6 +25,14 @@ async function runOnce(): Promise<void> {
   running = true;
   try {
     await runCloudBackup();
+    // Sicherungs-Lauf fertig → Interessenten benachrichtigen. „Behalten je Gerät"
+    // (851) hängt sich hier ein: erst JETZT steht das eigene Cloud-Exemplar frisch
+    // gesicherter Medien, erst jetzt darf ein „nur Vorschau"-Gerät sie lokal aufs
+    // Spiegelbild reduzieren (eiserne Regel — nie das einzige Exemplar wegwerfen).
+    // Der Scheduler bleibt dabei blind für das WARUM; er meldet nur „fertig".
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event("aregoland-cloud-backup-completed"));
+    }
   } catch {
     // Offline / kein Zugang / CORS: stillschweigend übergehen — der nächste
     // periodische Lauf versucht es erneut. Kein Server-Fallback (eiserne Regel).

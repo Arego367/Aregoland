@@ -97,7 +97,8 @@ import {
   admitToPendingDecrypt,
 } from "@/app/lib/space-chats";
 import { hasMedia, deleteChatMedia } from "@/app/lib/chat-media";
-import { useMediaUrl } from "@/app/hooks/use-chat-media";
+import { useMediaUrl, useChatMediaView } from "@/app/hooks/use-chat-media";
+import MediaPreviewTile from "@/app/components/MediaPreviewTile";
 import { getSigningKey, requiresTouchToSign } from "@/app/auth/identity";
 import { redistributeFolderKeysToMember } from "@/app/lib/space-cloud-folder-key-sync";
 import { signData } from "@/app/auth/crypto";
@@ -296,19 +297,48 @@ const INVITE_CODE_CHARSET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 function SpaceImageBubble({ msg, children }: { msg: SpaceChatMessage; children?: React.ReactNode }) {
   const { t } = useTranslation();
-  const url = useMediaUrl(msg);
-  if (!url) return <div className="px-3 py-2 text-xs opacity-70">{t("chat.mediaLoading")}</div>;
-  return (
-    <div>
-      <img
-        src={url}
-        alt={msg.fileName ?? t("chat.image.alt")}
-        className="max-w-full rounded-t-2xl cursor-pointer"
-        onClick={() => window.open(url, "_blank")}
-      />
-      {children}
-    </div>
-  );
+  // Behalten je Gerät (851o, Haus-Chat = Herkunft 'space'): nur Vorschau-Gerät →
+  // Spiegelbild + „Original laden"; sonst das Vollbild.
+  const { full, preview, loading, loadOriginal } = useChatMediaView(msg, "space");
+  if (full) {
+    return (
+      <div>
+        <img
+          src={full}
+          alt={msg.fileName ?? t("chat.image.alt")}
+          className="max-w-full rounded-t-2xl cursor-pointer"
+          onClick={() => window.open(full, "_blank")}
+        />
+        {children}
+      </div>
+    );
+  }
+  if (preview) {
+    const isVideo = msg.fileMime?.startsWith("video/") ?? false;
+    return (
+      <div>
+        <button
+          type="button"
+          onClick={loadOriginal}
+          aria-label={t("common.loadOriginal")}
+          aria-busy={loading}
+          className="block w-full overflow-hidden rounded-t-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          <MediaPreviewTile
+            previewUrl={preview}
+            loading={loading}
+            alt={msg.fileName ?? t("chat.image.alt")}
+            isVideo={isVideo}
+            loadLabel={t("common.loadOriginal")}
+            className="rounded-t-2xl"
+            mediaClassName="max-w-full object-contain"
+          />
+        </button>
+        {children}
+      </div>
+    );
+  }
+  return <div className="px-3 py-2 text-xs opacity-70">{t("chat.mediaLoading")}</div>;
 }
 
 function SpaceAudioBubble({

@@ -23,6 +23,8 @@
  */
 
 import type { BinarySource, BinaryMediaKind } from "@/app/lib/cloud-backup-engine";
+import type { CloudBackupCategoryId } from "@/app/lib/cloud-backup-scope";
+import { makePreviewFromDataUrl, dataUrlToBlob, shouldMakePreview, previewKindForMime } from "@/app/lib/media-preview";
 
 const DB_NAME = "aregoland-chat-media";
 const STORE = "media";
@@ -53,9 +55,26 @@ export interface ChatMedia {
   id: string;
   kind: ChatMediaKind;
   origin: ChatMediaOrigin;
-  /** Vollständige DataURL (`data:<mime>;base64,…`) — der MIME steckt im Kopf. */
+  /**
+   * Vollständige DataURL (`data:<mime>;base64,…`) — der MIME steckt im Kopf.
+   * LEER (`""`) auf einem „nur Vorschau"-Gerät (Aufgabe 851, Stufe 2): das
+   * Volloriginal wurde aufs `preview`-Spiegelbild reduziert und liegt an einem
+   * erreichbaren Behalten-Ort (eigene Cloud). „Original laden" holt es zurück.
+   */
   dataUrl: string;
+  /**
+   * Kleines Spiegelbild (verkleinerte JPEG-DataURL, {@link makePreviewFromDataUrl}) —
+   * nur bei großen Foto/Video-Medien und nur auf einem reduzierten Gerät gesetzt.
+   * ZUSÄTZLICH zum Original, ersetzt es nie: das signatur-relevante `dataUrl`
+   * bleibt unangetastet (der `contentHash` der Nachricht hasht die Original-Bytes).
+   */
+  preview?: string;
   storedAt: string;
+}
+
+/** Zu welcher Sicherungs-Kategorie gehört eine Herkunft (für den Cloud-Rückholweg). */
+function categoryForOrigin(origin: ChatMediaOrigin): CloudBackupCategoryId {
+  return origin === "direct" ? "chatMedia" : "spaceChatMedia";
 }
 
 let dbPromise: Promise<IDBDatabase> | null = null;
@@ -136,7 +155,11 @@ export async function getChatMedia(id: string): Promise<ChatMedia | null> {
 
 /** Nur die DataURL — der häufigste Fall beim Anzeigen. */
 export async function getChatMediaUrl(id: string): Promise<string | null> {
-  return (await getChatMedia(id))?.dataUrl ?? null;
+  // `|| null`, nicht `?? null`: ein aufs Spiegelbild reduziertes Medium trägt
+  // `dataUrl === ""` (Behalten je Gerät) — das ist KEINE nutzbare URL. So bekommt
+  // jeder Verbraucher (auch ein künftiger mit `?? fallback`) sauber `null` statt
+  // eines leeren Strings, den er für ein Bild halten könnte.
+  return (await getChatMedia(id))?.dataUrl || null;
 }
 
 /** Liegt dieses Medium hier? Fragt gezielt, ohne die Bytes zu laden. */
@@ -644,7 +667,13 @@ export function chatMediaBinarySource(origin: ChatMediaOrigin): BinarySource {
       })),
     read: async (id) => {
       const media = await getChatMedia(id);
-      return media ? new Blob([media.dataUrl]) : null;
+      // `dataUrl === ""` heißt „aufs Spiegelbild reduziert" (Stufe 2): dann liegt
+      // hier KEIN Original mehr. `null` zurückgeben, NICHT ein leeres Blob — sonst
+      // lüde der Motor die leere Hülle unter dem Geräte-Pfad hoch und überschriebe
+      // beim Zurückholen (neuester Zeitstempel) womöglich das echte Original.
+      // Der Motor überspringt ein `null`-`read` sauber (das Element bleibt im
+      // `list()`, damit ein Voll-Abgleich es nicht als „lokal fehlt" neu zieht).
+      return media && media.dataUrl ? new Blob([media.dataUrl]) : null;
     },
     has: (id) => hasChatMedia(id),
     write: async (item, blob) => {
@@ -659,4 +688,68 @@ export function chatMediaBinarySource(origin: ChatMediaOrigin): BinarySource {
       await putChatMedia({ id: item.id, kind, origin, dataUrl, storedAt: item.updatedAt });
     },
   };
+}
+
+// ── Behalten je Gerät: Spiegelbild statt Vollbild ───────────────────────────
+
+/**
+ * Wie ein Medium DIESEM Gerät gerade vorliegt: `full` = Volloriginal da (Behalten-
+ * Gerät oder frisch empfangen), `preview` = nur das kleine Spiegelbild (reduziert).
+ * Beide `null` → gar nichts hier (Gerät hat das Medium nie empfangen; „Original
+ * laden" holt es aus der Cloud). Für die Anzeige-Nahtstelle (`useChatMediaView`).
+ */
+export async function getChatMediaView(id: string): Promise<{ full: string | null; preview: string | null } | null> {
+  const media = await getChatMedia(id);
+  if (!media) return null;
+  return { full: media.dataUrl || null, preview: media.preview ?? null };
+}
+
+/**
+ * Reduziert ein großes Chat-Foto/-Video lokal auf sein Spiegelbild: erzeugt (falls
+ * nötig) das kleine Vorschaubild und leert das Volloriginal (`dataUrl = ""`). Das
+ * signatur-relevante Original wird damit lokal aufgegeben — der Aufrufer MUSS
+ * daher vorher sichergestellt haben, dass es an einem erreichbaren Behalten-Ort
+ * liegt (eiserne Regel „nie das einzige Exemplar wegwerfen", 851ag;
+ * `listOwnBinaryItemIdsInCloud`). Ohne diese Zusage NICHT aufrufen.
+ *
+ * `false`, wenn nichts zu tun ist (schon reduziert, zu klein/kein Foto, oder das
+ * Spiegelbild ließ sich nicht erzeugen — dann bleibt das Vollbild lieber liegen,
+ * als einen toten Zustand ohne Anzeigbares zu hinterlassen).
+ */
+export async function reduceChatMediaToPreview(id: string): Promise<boolean> {
+  const media = await getChatMedia(id);
+  if (!media || !media.dataUrl) return false; // weg oder schon reduziert
+  const info = dataUrlToBlob(media.dataUrl);
+  if (!info || !shouldMakePreview(info.mime, info.sizeBytes)) return false;
+  // NUR Bilder reduzieren. Ein Chat-VIDEO reist als `type:'file'` und wird als
+  // Datei-Zeile (`FileBubble`, Download) angezeigt, NICHT inline über
+  // `useChatMediaView` — dort gäbe es keinen „Original laden"-Zustand, ein
+  // reduziertes Video bliebe als toter „lädt…"-Platzhalter hängen. Das Spiegelbild-
+  // Modell greift im Chat also nur fürs Inline-Bild; Videos bleiben lokal voll.
+  if (previewKindForMime(info.mime) !== "image") return false;
+  const preview = media.preview ?? (await makePreviewFromDataUrl(media.dataUrl));
+  if (!preview) return false; // nicht vorschaubar → Original NICHT wegwerfen
+  await putChatMedia({ ...media, dataUrl: "", preview });
+  return true;
+}
+
+/**
+ * Holt das Volloriginal eines reduzierten Chat-Mediums aus der eigenen Cloud —
+ * der „Original laden"-Weg (851ag, Cloud-Variante). Gibt die DataURL zurück, die
+ * der Aufrufer NUR zum Anzeigen hält (kein erneutes Ablegen: das Gerät bleibt ein
+ * Vorschau-Gerät, nichts oszilliert zwischen voll und reduziert). `null`, wenn die
+ * Cloud gerade nicht erreichbar ist oder nichts dort liegt — dann bleibt es beim
+ * Spiegelbild (ausdrücklich in Ordnung, Nutzersache: „Cloud gerade weg = kein
+ * Zugriff", 851f). Kein Aregoland-Server im Pfad.
+ */
+export async function fetchChatMediaOriginal(id: string, origin: ChatMediaOrigin): Promise<string | null> {
+  // Dynamischer Import: der Sicherungs-Motor zieht eine schwere, browser-gebundene
+  // Abhängigkeits-Kette (Push/Signal) — die soll erst laden, wenn dieser Weg
+  // wirklich läuft (im Browser, auf Antippen), nicht schon beim Modul-Laden. So
+  // bleibt `chat-media.ts` in den Node-Smoke-Tests importierbar.
+  const { fetchBinaryItemFromCloud } = await import("@/app/lib/cloud-backup-engine");
+  const blob = await fetchBinaryItemFromCloud(categoryForOrigin(origin), id);
+  if (!blob) return null;
+  const dataUrl = await blob.text();
+  return dataUrl.startsWith("data:") ? dataUrl : null;
 }

@@ -51,7 +51,14 @@ import {
   type DiaryMood,
   type DiaryPlace,
 } from "@/app/lib/diary";
-import { deleteDiaryMedia, getDiaryMedia, putDiaryMedia } from "@/app/lib/diary-media";
+import {
+  deleteDiaryMedia,
+  getDiaryMedia,
+  putDiaryMedia,
+  getDiaryMediaView,
+  fetchDiaryMediaOriginal,
+} from "@/app/lib/diary-media";
+import MediaPreviewTile from "@/app/components/MediaPreviewTile";
 
 /**
  * Tagebuch — schnell schreiben ohne Pflicht-Vorlage, Stimmung pro Eintrag +
@@ -217,8 +224,11 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
 
     const loaded: Record<string, string> = {};
     for (const id of media) {
-      const found = await getDiaryMedia(id);
-      if (found) loaded[id] = found.dataUrl;
+      // Beim Bearbeiten reicht die kleine Vorschau als Miniatur, falls dieses
+      // Gerät das Foto aufs Spiegelbild reduziert hat (Behalten je Gerät, 851):
+      // die Medien-Id bleibt beim Speichern erhalten, das Original in der Cloud.
+      const view = await getDiaryMediaView(id);
+      if (view) loaded[id] = view.full ?? view.preview ?? "";
     }
     setMediaCache((cache) => ({ ...cache, ...loaded }));
   };
@@ -483,11 +493,15 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 <div className="flex flex-wrap gap-2">
                   {photos.map((id) => (
                     <span key={id} className="relative">
-                      <img
-                        src={mediaCache[id]}
-                        alt={t("diary.photoAlt")}
-                        className="w-20 h-20 object-cover rounded-xl border border-line"
-                      />
+                      {mediaCache[id] ? (
+                        <img
+                          src={mediaCache[id]}
+                          alt={t("diary.photoAlt")}
+                          className="w-20 h-20 object-cover rounded-xl border border-line"
+                        />
+                      ) : (
+                        <span className="block w-20 h-20 rounded-xl border border-line bg-surface-2" aria-hidden="true" />
+                      )}
                       <IconButton
                         icon={X}
                         label={t("diary.removePhoto")}
@@ -919,23 +933,90 @@ function VoiceNote({ dataUrl, onRemove }: { dataUrl?: string; onRemove?: () => v
   );
 }
 
+/**
+ * Ein gelesenes Tagebuch-Foto — Vollbild, oder auf einem „nur Vorschau"-Gerät nur
+ * das Spiegelbild mit „Original laden" (Behalten je Gerät, 851p). Lädt sich selbst
+ * aus der lokalen IndexedDB und lauscht auf `DIARY_EVENT` (trifft ein Foto erst
+ * später vom anderen Gerät ein, taucht es sofort auf).
+ */
+function DiaryPhoto({ id }: { id: string }) {
+  const { t } = useTranslation();
+  const [full, setFull] = useState<string | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const mounted = useRef(true);
+
+  useEffect(() => {
+    mounted.current = true;
+    const load = async () => {
+      const view = await getDiaryMediaView(id);
+      if (!mounted.current) return;
+      setFull(view?.full ?? null);
+      setPreview(view?.preview ?? null);
+    };
+    void load();
+    const onChange = () => { void load(); };
+    window.addEventListener(DIARY_EVENT, onChange);
+    return () => { mounted.current = false; window.removeEventListener(DIARY_EVENT, onChange); };
+  }, [id]);
+
+  const loadOriginal = () => {
+    if (loading) return;
+    setLoading(true);
+    fetchDiaryMediaOriginal(id)
+      .then((u) => { if (mounted.current && u) setFull(u); })
+      .catch(() => { /* bleibt beim Spiegelbild */ })
+      .finally(() => { if (mounted.current) setLoading(false); });
+  };
+
+  if (full) {
+    return (
+      <img
+        src={full}
+        alt={t("diary.photoAlt")}
+        className="w-28 h-28 object-cover rounded-xl border border-line"
+      />
+    );
+  }
+  if (preview) {
+    return (
+      <button
+        type="button"
+        onClick={loadOriginal}
+        aria-label={t("common.loadOriginal")}
+        aria-busy={loading}
+        className="overflow-hidden rounded-xl border border-line focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+      >
+        <MediaPreviewTile
+          previewUrl={preview}
+          loading={loading}
+          alt={t("diary.photoAlt")}
+          loadLabel={t("common.loadOriginal")}
+          className="w-28 h-28 rounded-xl"
+        />
+      </button>
+    );
+  }
+  return null;
+}
+
 /** Lädt die Medien eines gelesenen Eintrags aus der lokalen IndexedDB. */
 function ReadMedia({ entry }: { entry: DiaryEntry }) {
-  const { t } = useTranslation();
-  const [media, setMedia] = useState<Record<string, string>>({});
+  const [voiceMedia, setVoiceMedia] = useState<Record<string, string>>({});
 
   useEffect(() => {
     let alive = true;
     const load = async () => {
+      // Nur die Sprachnotizen hier — Fotos lädt jede `DiaryPhoto` selbst (samt
+      // Spiegelbild/„Original laden"). Sprachnotizen werden nie reduziert.
       const out: Record<string, string> = {};
-      for (const id of [...(entry.photos ?? []), ...(entry.voices ?? [])]) {
+      for (const id of entry.voices ?? []) {
         const found = await getDiaryMedia(id);
-        if (found) out[id] = found.dataUrl;
+        if (found?.dataUrl) out[id] = found.dataUrl;
       }
-      if (alive) setMedia(out);
+      if (alive) setVoiceMedia(out);
     };
     void load();
-    // Trifft ein Foto erst später vom anderen Gerät ein, taucht es sofort auf.
     const onChange = () => { void load(); };
     window.addEventListener(DIARY_EVENT, onChange);
     return () => { alive = false; window.removeEventListener(DIARY_EVENT, onChange); };
@@ -945,19 +1026,10 @@ function ReadMedia({ entry }: { entry: DiaryEntry }) {
     <>
       {(entry.photos ?? []).length > 0 && (
         <div className="flex flex-wrap gap-2">
-          {(entry.photos ?? []).map((id) =>
-            media[id] ? (
-              <img
-                key={id}
-                src={media[id]}
-                alt={t("diary.photoAlt")}
-                className="w-28 h-28 object-cover rounded-xl border border-line"
-              />
-            ) : null,
-          )}
+          {(entry.photos ?? []).map((id) => <DiaryPhoto key={id} id={id} />)}
         </div>
       )}
-      {(entry.voices ?? []).map((id) => (media[id] ? <VoiceNote key={id} dataUrl={media[id]} /> : null))}
+      {(entry.voices ?? []).map((id) => (voiceMedia[id] ? <VoiceNote key={id} dataUrl={voiceMedia[id]} /> : null))}
     </>
   );
 }

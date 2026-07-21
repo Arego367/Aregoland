@@ -18,6 +18,12 @@ import { MEDIA_SURFACE } from "./MediaOverlay";
  * „Original laden"-Aufschrift ist ein sichtbarer Hinweis (`aria-hidden`); die
  * Aktion trägt das umschließende Element im `aria-label`. Passt so auf Wolke,
  * Nest, Chat und Tagebuch gleich.
+ *
+ * ZWEI Anpass-Formen über `mediaClassName`: die Galerie-Kachel füllt ein festes
+ * Quadrat (Default `w-full h-full object-cover`), die Chat-/Tagebuch-Blase sitzt
+ * inline und behält das Seitenverhältnis (`max-h-64 max-w-full object-contain`).
+ * Beide sind DERSELBE Baustein — nur die Medien-Klasse unterscheidet, damit ein
+ * hochkant-Foto in der Blase nicht wie in der Galerie beschnitten wird.
  */
 interface MediaPreviewTileProps {
   /** Kleines Spiegelbild (DataURL/Object-URL); gedimmt, solange das Original fehlt. */
@@ -34,6 +40,13 @@ interface MediaPreviewTileProps {
   loadLabel: string;
   /** Container-Overrides (z.B. `aspect-square`, Rundung). */
   className?: string;
+  /**
+   * Klasse des Medien-Elements (Bild/Video) selbst. Default füllt ein festes
+   * Quadrat (`w-full h-full object-cover`, Galerie). Für inline sitzende Blasen
+   * `max-h-64 max-w-full object-contain` o.Ä. übergeben — dann sizt der Container
+   * auf das Bild statt umgekehrt.
+   */
+  mediaClassName?: string;
 }
 
 export default function MediaPreviewTile({
@@ -44,6 +57,7 @@ export default function MediaPreviewTile({
   isVideo = false,
   loadLabel,
   className,
+  mediaClassName = "w-full h-full object-cover",
 }: MediaPreviewTileProps) {
   const hasFull = !!fullUrl;
   const showsPreviewOnly = !hasFull && !!previewUrl;
@@ -59,17 +73,17 @@ export default function MediaPreviewTile({
             muted
             playsInline
             preload="metadata"
-            className="w-full h-full object-cover pointer-events-none"
+            className={`${mediaClassName} pointer-events-none`}
           />
         ) : (
-          <img src={fullUrl!} alt={alt} className="w-full h-full object-cover" />
+          <img src={fullUrl!} alt={alt} className={mediaClassName} />
         )
       ) : previewUrl ? (
         // Echtes Spiegelbild, leicht gedimmt — signalisiert „nur Vorschau".
-        <img src={previewUrl} alt={alt} className="w-full h-full object-cover brightness-90" />
+        <img src={previewUrl} alt={alt} className={`${mediaClassName} brightness-90`} />
       ) : (
         // Selten: weder Vorschau noch Original da → ruhiges Skelett (kein Symbol).
-        <div className="w-full h-full motion-safe:animate-pulse" aria-hidden="true" />
+        <div className="w-full h-full min-h-24 motion-safe:animate-pulse" aria-hidden="true" />
       )}
 
       {/* „Original laden"-Aufschrift nur im Vorschau-Zustand (sichtbarer Hinweis). */}

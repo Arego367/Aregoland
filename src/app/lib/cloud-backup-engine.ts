@@ -1214,6 +1214,71 @@ async function restoreBinaryItems(
 }
 
 /**
+ * Holt EIN einzelnes großes Element (Foto/Sprachnotiz/…) aus der eigenen Cloud
+ * zurück — ohne einen vollen Wiederherstellungs-Lauf. Der „Original laden"-Weg
+ * der Spiegelbild-Geräte (Aufgabe 851, Stufe 2 „Behalten je Gerät"): ein Gerät
+ * hält nur die kleine Vorschau und zieht das Volloriginal erst, wenn der Nutzer
+ * es sehen will. Nimmt die zuletzt GEÄNDERTE Fassung über alle eigenen Geräte
+ * (der Pfad trägt die Geräte-Kennung), lädt und entschlüsselt sie.
+ *
+ * `null`, wenn die Cloud nicht bereit ist, nichts dazu dort liegt oder der Abruf
+ * scheitert — der Aufrufer bleibt dann bei der Vorschau (nie ein toter Zustand).
+ * Kein Aregoland-Server im Pfad: das ist die EIGENE Cloud des Nutzers.
+ */
+export async function fetchBinaryItemFromCloud(
+  category: CloudBackupCategoryId,
+  itemId: string,
+  deps: CloudBackupDeps = defaultCloudBackupDeps(),
+): Promise<Blob | null> {
+  if (!deps.ready()) return null;
+  const folderName = CATEGORY_FOLDER[category];
+  const listing = await deps.list(binaryObjectPrefix(folderName, category));
+  let best: { storageKey: string; ms: number } | null = null;
+  for (const obj of listing) {
+    const parsed = parseBinaryObjectKey(obj.storageKey);
+    if (!parsed || parsed.itemId !== itemId) continue;
+    const ms = Date.parse(parsed.updatedAt);
+    if (!Number.isFinite(ms)) continue;
+    if (!best || ms > best.ms) best = { storageKey: obj.storageKey, ms };
+  }
+  if (!best) return null;
+  const sealed = await deps.download(best.storageKey);
+  const plain = await deps.decrypt(sealed);
+  return new Blob([plain]);
+}
+
+/**
+ * Welche Elemente einer Kategorie liegen mit einer Fassung DIESES Geräts in der
+ * eigenen Cloud? Die Sicherheits-Vorbedingung fürs Reduzieren aufs Spiegelbild
+ * (eiserne Regel „nie das einzige Exemplar wegwerfen", 851ag): ein Gerät darf ein
+ * Medium erst dann auf die kleine Vorschau verkleinern, wenn das Volloriginal
+ * nachweislich an einem erreichbaren Behalten-Ort liegt. Die EIGENE Cloud-Fassung
+ * ist der sicherste solche Ort — anders als die eines fremden eigenen Geräts kann
+ * sie kein anderes Gerät unter dem reduzierenden Gerät wegräumen (jedes Gerät
+ * räumt in `backupBinaryItems` nur seine EIGENEN Objekte).
+ *
+ * EIN Cloud-Listing für die ganze Kategorie (nicht je Element) — der Aufrufer
+ * gleicht seinen lokalen Bestand gegen diese Menge ab. Leere Menge bei Cloud
+ * nicht bereit / kein Kontext: im Zweifel NICHT reduzieren.
+ */
+export async function listOwnBinaryItemIdsInCloud(
+  category: CloudBackupCategoryId,
+  deps: CloudBackupDeps = defaultCloudBackupDeps(),
+): Promise<Set<string>> {
+  const out = new Set<string>();
+  if (!deps.ready()) return out;
+  const ctx = deps.context();
+  if (!ctx) return out;
+  const folderName = CATEGORY_FOLDER[category];
+  const listing = await deps.list(binaryObjectPrefix(folderName, category));
+  for (const obj of listing) {
+    const parsed = parseBinaryObjectKey(obj.storageKey);
+    if (parsed && parsed.deviceId === ctx.deviceId) out.add(parsed.itemId);
+  }
+  return out;
+}
+
+/**
  * Listet (ohne herunterzuladen), was in der eigenen Cloud zum Wiederherstellen
  * bereitliegt — für die Vorschau im 486c-Fluss („das findet sich in deiner Cloud").
  * 486u: Vorschau für den Voll-Abgleich → Cloud direkt als Vollquelle listen.
