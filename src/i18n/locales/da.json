@@ -5372,7 +5372,12 @@
     "contactShareHint": "En af dine kontakter anbefaler dig denne person. Tryk på opslaget for at se personen.",
     "contactSharePreview": "Anbefalet af {{name}}",
     "contactShareView": "Se",
-    "contactShareOpen": "Se anbefalingen fra {{name}}"
+    "contactShareOpen": "Se anbefalingen fra {{name}}",
+    "pendingShareLabel": "Delt",
+    "pendingShareHint": "Denne person vil gerne dele noget med dig. Tryk på opslaget for at acceptere eller afvise.",
+    "pendingSharePreview": "Vil gerne dele noget med dig",
+    "pendingShareView": "Se",
+    "pendingShareOpen": "Se delingen fra {{name}}"
   },
   "contactRequest": {
     "title": "Kontaktanmodning",
@@ -5401,6 +5406,21 @@
     "dismiss": "Forkast",
     "requestedToast": "Anmodning sendt til {{name}}",
     "requestedOfflineToast": "Anmodning til {{name}} leveres, så snart personen er online"
+  },
+  "shareConsent": {
+    "title": "Delt med dig",
+    "body": "{{from}} vil gerne dele {{kind}} med dig.",
+    "bodyNamed": "{{from}} vil gerne dele {{kind}} med dig: «{{title}}».",
+    "hint": "Det vises først hos dig, når du accepterer.",
+    "acceptedToast": "Accepteret — du finder det i appen nu.",
+    "kind_shopping_list": "en indkøbsliste",
+    "kind_bring_list": "en «Hvem tager hvad med»-liste",
+    "kind_poll": "en afstemning",
+    "kind_pinboard": "en opslagstavle",
+    "kind_cost": "en udgiftsfordeling",
+    "kind_budget": "et budget",
+    "kind_task": "en opgave",
+    "kind_task_list": "en opgaveliste"
   },
   "contactLink": {
     "title": "Tilføj kontakt",

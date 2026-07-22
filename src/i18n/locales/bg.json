@@ -5372,7 +5372,12 @@
     "contactShareHint": "Един от твоите контакти ти препоръчва този човек. Докосни записа, за да го разгледаш.",
     "contactSharePreview": "Препоръчано от {{name}}",
     "contactShareView": "Преглед",
-    "contactShareOpen": "Преглед на препоръка за {{name}}"
+    "contactShareOpen": "Преглед на препоръка за {{name}}",
+    "pendingShareLabel": "Споделено",
+    "pendingShareHint": "Този човек иска да сподели нещо с теб. Докосни записа, за да приемеш или отхвърлиш.",
+    "pendingSharePreview": "Иска да сподели нещо с теб",
+    "pendingShareView": "Преглед",
+    "pendingShareOpen": "Преглед на споделяне от {{name}}"
   },
   "contactRequest": {
     "title": "Заявка за контакт",
@@ -5401,6 +5406,21 @@
     "dismiss": "Пренебрегване",
     "requestedToast": "Заявка до {{name}} е изпратена",
     "requestedOfflineToast": "Заявката до {{name}} ще бъде доставена, щом човекът излезе на линия"
+  },
+  "shareConsent": {
+    "title": "Споделено с теб",
+    "body": "{{from}} иска да сподели {{kind}} с теб.",
+    "bodyNamed": "{{from}} иска да сподели {{kind}} с теб: «{{title}}».",
+    "hint": "Появява се при теб едва след като приемеш.",
+    "acceptedToast": "Прието — ще го намериш сега в приложението.",
+    "kind_shopping_list": "списък за пазаруване",
+    "kind_bring_list": "списък «Кой какво носи»",
+    "kind_poll": "анкета",
+    "kind_pinboard": "дъска за обяви",
+    "kind_cost": "разпределение на разходи",
+    "kind_budget": "бюджет",
+    "kind_task": "задача",
+    "kind_task_list": "списък със задачи"
   },
   "contactLink": {
     "title": "Добавяне на контакт",

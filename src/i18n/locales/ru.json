@@ -5372,7 +5372,12 @@
     "contactShareHint": "Один из ваших контактов рекомендует вам этого человека. Нажмите на запись, чтобы посмотреть.",
     "contactSharePreview": "Рекомендовано {{name}}",
     "contactShareView": "Посмотреть",
-    "contactShareOpen": "Посмотреть рекомендацию для {{name}}"
+    "contactShareOpen": "Посмотреть рекомендацию для {{name}}",
+    "pendingShareLabel": "Общий доступ",
+    "pendingShareHint": "Этот человек хочет поделиться с вами чем-то. Нажмите на запись, чтобы принять или отклонить.",
+    "pendingSharePreview": "Хочет поделиться с вами чем-то",
+    "pendingShareView": "Посмотреть",
+    "pendingShareOpen": "Посмотреть общий доступ от {{name}}"
   },
   "contactRequest": {
     "title": "Запрос на контакт",
@@ -5401,6 +5406,21 @@
     "dismiss": "Скрыть",
     "requestedToast": "Запрос отправлен {{name}}",
     "requestedOfflineToast": "Запрос для {{name}} будет доставлен, как только этот человек будет онлайн"
+  },
+  "shareConsent": {
+    "title": "Поделились с вами",
+    "body": "{{from}} хочет поделиться с вами {{kind}}.",
+    "bodyNamed": "{{from}} хочет поделиться с вами {{kind}}: «{{title}}».",
+    "hint": "Это появится у вас только после того, как вы примете.",
+    "acceptedToast": "Принято — теперь вы найдёте это в приложении.",
+    "kind_shopping_list": "списком покупок",
+    "kind_bring_list": "списком «Кто что приносит»",
+    "kind_poll": "голосованием",
+    "kind_pinboard": "доской",
+    "kind_cost": "распределением расходов",
+    "kind_budget": "бюджетом",
+    "kind_task": "задачей",
+    "kind_task_list": "списком задач"
   },
   "contactLink": {
     "title": "Добавить контакт",

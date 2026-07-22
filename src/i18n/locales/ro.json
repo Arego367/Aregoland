@@ -5372,7 +5372,12 @@
     "contactShareHint": "Un contact de-al tău îți recomandă această persoană. Atinge intrarea ca s-o vezi.",
     "contactSharePreview": "Recomandat de {{name}}",
     "contactShareView": "Vezi",
-    "contactShareOpen": "Vezi recomandarea pentru {{name}}"
+    "contactShareOpen": "Vezi recomandarea pentru {{name}}",
+    "pendingShareLabel": "Partajat",
+    "pendingShareHint": "Această persoană vrea să partajeze ceva cu tine. Atinge intrarea ca să accepți sau să refuzi.",
+    "pendingSharePreview": "Vrea să partajeze ceva cu tine",
+    "pendingShareView": "Vezi",
+    "pendingShareOpen": "Vezi partajarea de la {{name}}"
   },
   "contactRequest": {
     "title": "Cerere de contact",
@@ -5401,6 +5406,21 @@
     "dismiss": "Renunță",
     "requestedToast": "Cerere trimisă către {{name}}",
     "requestedOfflineToast": "Cererea către {{name}} va fi trimisă de îndată ce persoana este online"
+  },
+  "shareConsent": {
+    "title": "Partajat cu tine",
+    "body": "{{from}} vrea să partajeze {{kind}} cu tine.",
+    "bodyNamed": "{{from}} vrea să partajeze {{kind}} cu tine: «{{title}}».",
+    "hint": "Îți apare abia după ce accepți.",
+    "acceptedToast": "Acceptat — acum apare în aplicație.",
+    "kind_shopping_list": "o listă de cumpărături",
+    "kind_bring_list": "o listă «Cine aduce ce»",
+    "kind_poll": "un sondaj",
+    "kind_pinboard": "un panou",
+    "kind_cost": "o împărțire a costurilor",
+    "kind_budget": "un buget",
+    "kind_task": "o sarcină",
+    "kind_task_list": "o listă de sarcini"
   },
   "contactLink": {
     "title": "Adaugă contact",

@@ -5372,7 +5372,12 @@
     "contactShareHint": "Jedan od tvojih kontakata preporučuje ti ovu osobu. Dodirni unos da je pogledaš.",
     "contactSharePreview": "Preporučeno od {{name}}",
     "contactShareView": "Pogledaj",
-    "contactShareOpen": "Pogledaj preporuku za {{name}}"
+    "contactShareOpen": "Pogledaj preporuku za {{name}}",
+    "pendingShareLabel": "Podijeljeno",
+    "pendingShareHint": "Ova osoba želi podijeliti nešto s tobom. Dodirni unos da prihvatiš ili odbiješ.",
+    "pendingSharePreview": "Želi podijeliti nešto s tobom",
+    "pendingShareView": "Pogledaj",
+    "pendingShareOpen": "Pogledaj dijeljenje od {{name}}"
   },
   "contactRequest": {
     "title": "Zahtjev za kontakt",
@@ -5401,6 +5406,21 @@
     "dismiss": "Odbaci",
     "requestedToast": "Zahtjev poslan korisniku {{name}}",
     "requestedOfflineToast": "Zahtjev će se dostaviti korisniku {{name}} čim osoba bude online"
+  },
+  "shareConsent": {
+    "title": "Podijeljeno s tobom",
+    "body": "{{from}} želi podijeliti {{kind}} s tobom.",
+    "bodyNamed": "{{from}} želi podijeliti {{kind}} s tobom: «{{title}}».",
+    "hint": "Kod tebe će se pojaviti tek kad prihvatiš.",
+    "acceptedToast": "Prihvaćeno — sada to nalaziš u aplikaciji.",
+    "kind_shopping_list": "popis za kupnju",
+    "kind_bring_list": "popis «Tko donosi što»",
+    "kind_poll": "anketu",
+    "kind_pinboard": "oglasnu ploču",
+    "kind_cost": "podjelu troškova",
+    "kind_budget": "proračun",
+    "kind_task": "zadatak",
+    "kind_task_list": "popis zadataka"
   },
   "contactLink": {
     "title": "Dodaj kontakt",

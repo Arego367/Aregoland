@@ -5372,7 +5372,12 @@
     "contactShareHint": "Een contact van je beveelt deze persoon bij je aan. Tik op het item om deze persoon te bekijken.",
     "contactSharePreview": "Aanbevolen door {{name}}",
     "contactShareView": "Bekijken",
-    "contactShareOpen": "Aanbeveling voor {{name}} bekijken"
+    "contactShareOpen": "Aanbeveling voor {{name}} bekijken",
+    "pendingShareLabel": "Gedeeld",
+    "pendingShareHint": "Deze persoon wil iets met je delen. Tik op het item om te accepteren of af te wijzen.",
+    "pendingSharePreview": "Wil iets met je delen",
+    "pendingShareView": "Bekijken",
+    "pendingShareOpen": "Gedeeld item van {{name}} bekijken"
   },
   "contactRequest": {
     "title": "Contactverzoek",
@@ -5401,6 +5406,21 @@
     "dismiss": "Negeren",
     "requestedToast": "Verzoek naar {{name}} verzonden",
     "requestedOfflineToast": "Verzoek aan {{name}} wordt bezorgd zodra de persoon online is"
+  },
+  "shareConsent": {
+    "title": "Met je gedeeld",
+    "body": "{{from}} wil {{kind}} met je delen.",
+    "bodyNamed": "{{from}} wil {{kind}} met je delen: «{{title}}».",
+    "hint": "Het verschijnt pas voor je zodra je accepteert.",
+    "acceptedToast": "Geaccepteerd — je vindt het nu in de app.",
+    "kind_shopping_list": "een boodschappenlijst",
+    "kind_bring_list": "een «Wie brengt wat»-lijst",
+    "kind_poll": "een stemming",
+    "kind_pinboard": "een prikbord",
+    "kind_cost": "een kostenverdeling",
+    "kind_budget": "een budget",
+    "kind_task": "een taak",
+    "kind_task_list": "een takenlijst"
   },
   "contactLink": {
     "title": "Contact toevoegen",

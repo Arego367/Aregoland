@@ -5372,7 +5372,12 @@
     "contactShareHint": "Un tuo contatto ti consiglia questa persona. Tocca la voce per vederla.",
     "contactSharePreview": "Consigliato da {{name}}",
     "contactShareView": "Vedi",
-    "contactShareOpen": "Vedi il consiglio per {{name}}"
+    "contactShareOpen": "Vedi il consiglio per {{name}}",
+    "pendingShareLabel": "Condiviso",
+    "pendingShareHint": "Questa persona vuole condividere qualcosa con te. Tocca la voce per accettare o rifiutare.",
+    "pendingSharePreview": "Vuole condividere qualcosa con te",
+    "pendingShareView": "Vedi",
+    "pendingShareOpen": "Vedi la condivisione di {{name}}"
   },
   "contactRequest": {
     "title": "Richiesta di contatto",
@@ -5401,6 +5406,21 @@
     "dismiss": "Ignora",
     "requestedToast": "Richiesta inviata a {{name}}",
     "requestedOfflineToast": "La richiesta a {{name}} verrà consegnata appena la persona sarà online"
+  },
+  "shareConsent": {
+    "title": "Condiviso con te",
+    "body": "{{from}} vuole condividere {{kind}} con te.",
+    "bodyNamed": "{{from}} vuole condividere {{kind}} con te: «{{title}}».",
+    "hint": "Compare per te solo dopo che lo accetti.",
+    "acceptedToast": "Accettato – ora lo trovi nell'app.",
+    "kind_shopping_list": "una lista della spesa",
+    "kind_bring_list": "un elenco «Chi porta cosa»",
+    "kind_poll": "un sondaggio",
+    "kind_pinboard": "una bacheca",
+    "kind_cost": "una ripartizione delle spese",
+    "kind_budget": "un budget",
+    "kind_task": "un'attività",
+    "kind_task_list": "un elenco di attività"
   },
   "contactLink": {
     "title": "Aggiungi contatto",

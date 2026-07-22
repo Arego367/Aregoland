@@ -5372,7 +5372,12 @@
     "contactShareHint": "Twój kontakt poleca Ci tę osobę. Dotknij wpisu, aby ją zobaczyć.",
     "contactSharePreview": "Polecone przez {{name}}",
     "contactShareView": "Zobacz",
-    "contactShareOpen": "Zobacz polecenie dla {{name}}"
+    "contactShareOpen": "Zobacz polecenie dla {{name}}",
+    "pendingShareLabel": "Udostępnienie",
+    "pendingShareHint": "Ta osoba chce udostępnić Ci coś. Dotknij wpisu, aby przyjąć lub odrzucić.",
+    "pendingSharePreview": "Chce udostępnić Ci coś",
+    "pendingShareView": "Zobacz",
+    "pendingShareOpen": "Zobacz udostępnienie od {{name}}"
   },
   "contactRequest": {
     "title": "Prośba o kontakt",
@@ -5401,6 +5406,21 @@
     "dismiss": "Odrzuć",
     "requestedToast": "Wysłano prośbę do {{name}}",
     "requestedOfflineToast": "Prośba do {{name}} zostanie dostarczona, gdy tylko ta osoba będzie online"
+  },
+  "shareConsent": {
+    "title": "Udostępniono Ci",
+    "body": "{{from}} chce udostępnić Ci {{kind}}.",
+    "bodyNamed": "{{from}} chce udostępnić Ci {{kind}}: «{{title}}».",
+    "hint": "Pojawi się u Ciebie dopiero, gdy przyjmiesz.",
+    "acceptedToast": "Przyjęto — znajdziesz to teraz w aplikacji.",
+    "kind_shopping_list": "listę zakupów",
+    "kind_bring_list": "listę «Kto co przynosi»",
+    "kind_poll": "głosowanie",
+    "kind_pinboard": "tablicę",
+    "kind_cost": "podział kosztów",
+    "kind_budget": "budżet",
+    "kind_task": "zadanie",
+    "kind_task_list": "listę zadań"
   },
   "contactLink": {
     "title": "Dodaj kontakt",

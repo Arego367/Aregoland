@@ -5372,7 +5372,12 @@
     "contactShareHint": "Jeden z tvojich kontaktov ti odporúča túto osobu. Klepnutím na záznam si ju pozrieš.",
     "contactSharePreview": "Odporučené od {{name}}",
     "contactShareView": "Zobraziť",
-    "contactShareOpen": "Zobraziť odporúčanie pre {{name}}"
+    "contactShareOpen": "Zobraziť odporúčanie pre {{name}}",
+    "pendingShareLabel": "Zdieľané",
+    "pendingShareHint": "Táto osoba chce s tebou niečo zdieľať. Klepnutím na záznam to prijmeš alebo odmietneš.",
+    "pendingSharePreview": "Chce s tebou niečo zdieľať",
+    "pendingShareView": "Zobraziť",
+    "pendingShareOpen": "Zobraziť zdieľanie od {{name}}"
   },
   "contactRequest": {
     "title": "Žiadosť o kontakt",
@@ -5401,6 +5406,21 @@
     "dismiss": "Zahodiť",
     "requestedToast": "Žiadosť pre {{name}} odoslaná",
     "requestedOfflineToast": "Žiadosť pre {{name}} sa doručí, hneď ako bude osoba online"
+  },
+  "shareConsent": {
+    "title": "Zdieľané s tebou",
+    "body": "{{from}} chce s tebou zdieľať {{kind}}.",
+    "bodyNamed": "{{from}} chce s tebou zdieľať {{kind}}: «{{title}}».",
+    "hint": "Objaví sa to u teba, až keď to prijmeš.",
+    "acceptedToast": "Prijaté – teraz to nájdeš v aplikácii.",
+    "kind_shopping_list": "nákupný zoznam",
+    "kind_bring_list": "zoznam «Kto čo prinesie»",
+    "kind_poll": "hlasovanie",
+    "kind_pinboard": "nástenku",
+    "kind_cost": "rozdelenie nákladov",
+    "kind_budget": "rozpočet",
+    "kind_task": "úlohu",
+    "kind_task_list": "zoznam úloh"
   },
   "contactLink": {
     "title": "Pridať kontakt",

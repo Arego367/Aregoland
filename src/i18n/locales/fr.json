@@ -5372,7 +5372,12 @@
     "contactShareHint": "Un de tes contacts te recommande cette personne. Appuie sur l'entrée pour la voir.",
     "contactSharePreview": "Recommandé par {{name}}",
     "contactShareView": "Voir",
-    "contactShareOpen": "Voir la recommandation de {{name}}"
+    "contactShareOpen": "Voir la recommandation de {{name}}",
+    "pendingShareLabel": "Partagé",
+    "pendingShareHint": "Cette personne veut partager quelque chose avec toi. Appuie sur l'entrée pour accepter ou refuser.",
+    "pendingSharePreview": "Veut partager quelque chose avec toi",
+    "pendingShareView": "Voir",
+    "pendingShareOpen": "Voir le partage de {{name}}"
   },
   "contactRequest": {
     "title": "Demande de contact",
@@ -5401,6 +5406,21 @@
     "dismiss": "Ignorer",
     "requestedToast": "Demande envoyée à {{name}}",
     "requestedOfflineToast": "La demande à {{name}} sera livrée dès que la personne sera en ligne"
+  },
+  "shareConsent": {
+    "title": "Partagé avec toi",
+    "body": "{{from}} veut partager {{kind}} avec toi.",
+    "bodyNamed": "{{from}} veut partager {{kind}} avec toi : « {{title}} ».",
+    "hint": "Ça n'apparaît chez toi qu'une fois que tu acceptes.",
+    "acceptedToast": "Accepté – tu le retrouves maintenant dans l'application.",
+    "kind_shopping_list": "une liste de courses",
+    "kind_bring_list": "une liste « Qui apporte quoi »",
+    "kind_poll": "un vote",
+    "kind_pinboard": "un tableau d'affichage",
+    "kind_cost": "une répartition des frais",
+    "kind_budget": "un budget",
+    "kind_task": "une tâche",
+    "kind_task_list": "une liste de tâches"
   },
   "contactLink": {
     "title": "Ajouter un contact",

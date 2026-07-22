@@ -5372,7 +5372,12 @@
     "contactShareHint": "En av dina kontakter rekommenderar den här personen. Tryck på posten för att se den.",
     "contactSharePreview": "Rekommenderad av {{name}}",
     "contactShareView": "Visa",
-    "contactShareOpen": "Visa rekommendation för {{name}}"
+    "contactShareOpen": "Visa rekommendation för {{name}}",
+    "pendingShareLabel": "Delat",
+    "pendingShareHint": "Den här personen vill dela något med dig. Tryck på posten för att acceptera eller avvisa.",
+    "pendingSharePreview": "vill dela något med dig",
+    "pendingShareView": "Visa",
+    "pendingShareOpen": "Visa delning från {{name}}"
   },
   "contactRequest": {
     "title": "Kontaktförfrågan",
@@ -5401,6 +5406,21 @@
     "dismiss": "Avfärda",
     "requestedToast": "Förfrågan till {{name}} skickad",
     "requestedOfflineToast": "Förfrågan till {{name}} levereras så snart personen är online"
+  },
+  "shareConsent": {
+    "title": "Delat med dig",
+    "body": "{{from}} vill dela {{kind}} med dig.",
+    "bodyNamed": "{{from}} vill dela {{kind}} med dig: «{{title}}».",
+    "hint": "Det dyker upp hos dig först när du accepterar.",
+    "acceptedToast": "Accepterat — du hittar det nu i appen.",
+    "kind_shopping_list": "en inköpslista",
+    "kind_bring_list": "en «Vem tar med vad»-lista",
+    "kind_poll": "en omröstning",
+    "kind_pinboard": "en anslagstavla",
+    "kind_cost": "en kostnadsfördelning",
+    "kind_budget": "en budget",
+    "kind_task": "en uppgift",
+    "kind_task_list": "en uppgiftslista"
   },
   "contactLink": {
     "title": "Lägg till kontakt",

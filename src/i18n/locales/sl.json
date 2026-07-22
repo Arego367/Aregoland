@@ -5372,7 +5372,12 @@
     "contactShareHint": "Eden od tvojih stikov ti priporoča to osebo. Tapni na vnos, da si jo ogledaš.",
     "contactSharePreview": "Priporoča {{name}}",
     "contactShareView": "Oglej si",
-    "contactShareOpen": "Oglej si priporočilo za {{name}}"
+    "contactShareOpen": "Oglej si priporočilo za {{name}}",
+    "pendingShareLabel": "Deljeno",
+    "pendingShareHint": "Ta oseba želi deliti nekaj s tabo. Tapni na vnos, da sprejmeš ali zavrneš.",
+    "pendingSharePreview": "Želi deliti nekaj s tabo",
+    "pendingShareView": "Oglej si",
+    "pendingShareOpen": "Oglej si deljeno od {{name}}"
   },
   "contactRequest": {
     "title": "Prošnja za stik",
@@ -5401,6 +5406,21 @@
     "dismiss": "Zavrzi",
     "requestedToast": "Prošnja osebi {{name}} poslana",
     "requestedOfflineToast": "Prošnja osebi {{name}} bo dostavljena, takoj ko bo oseba online"
+  },
+  "shareConsent": {
+    "title": "Deljeno s tabo",
+    "body": "{{from}} želi deliti {{kind}} s tabo.",
+    "bodyNamed": "{{from}} želi deliti {{kind}} s tabo: «{{title}}».",
+    "hint": "Pri tebi se prikaže šele, ko sprejmeš.",
+    "acceptedToast": "Sprejeto – zdaj je na voljo v aplikaciji.",
+    "kind_shopping_list": "nakupovalni seznam",
+    "kind_bring_list": "seznam «Kdo prinese kaj»",
+    "kind_poll": "glasovanje",
+    "kind_pinboard": "oglasno desko",
+    "kind_cost": "delitev stroškov",
+    "kind_budget": "proračun",
+    "kind_task": "nalogo",
+    "kind_task_list": "seznam nalog"
   },
   "contactLink": {
     "title": "Dodaj stik",
