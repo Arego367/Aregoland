@@ -34,6 +34,14 @@ export interface NotifSettings {
   calendar: boolean;
   task: boolean;
   list: boolean;
+  /** 873f: weitere Per-Typ-Schalter — Datei, Kreis-Moment, Verwalter-/Familien-
+   *  Ereignis, Haus/Raum, Erinnerung. Default je an; hängen am Master `push`.
+   *  `family` deckt zugleich den Legacy-Weck-Typ 'guardian' ab. */
+  files: boolean;
+  moments: boolean;
+  family: boolean;
+  spaces: boolean;
+  reminders: boolean;
   /**
    * Nennt die Erinnerungs-Meldung den Termin („Termin: Zahnarzt") oder bleibt
    * sie generisch („Erinnerung")?
@@ -62,6 +70,11 @@ export const NOTIF_SETTINGS_DEFAULTS: NotifSettings = {
   calendar: true,
   task: true,
   list: true,
+  files: true,
+  moments: true,
+  family: true,
+  spaces: true,
+  reminders: true,
   reminderTitle: false,
 };
 

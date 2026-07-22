@@ -94,6 +94,11 @@ object WakeupNotifier {
         "list" -> Resolved(Category.UPDATES, R.string.wakeup_text_list, 0x7465)
         "guardian" -> Resolved(Category.UPDATES, R.string.wakeup_text_guardian, 0x7466)
         "reminder" -> Resolved(Category.REMINDERS, R.string.wakeup_text_reminder, 0x7467)
+        // 873f: Kreis-Moment, Haus/Raum, Verwalter-/Familien-Ereignis. 'family'
+        // ist kanonisch; 'guardian' bleibt als Legacy-Synonym (oben, 0x7466).
+        "moment" -> Resolved(Category.UPDATES, R.string.wakeup_text_moment, 0x7468)
+        "space" -> Resolved(Category.UPDATES, R.string.wakeup_text_space, 0x7469)
+        "family" -> Resolved(Category.UPDATES, R.string.wakeup_text_family, 0x746A)
         // 'sync' (stiller Geräte-Abgleich), 'revoke' (Rückzug/Absage einer Freigabe —
         // die App holt die Rücknahme still nach) und Unbekanntes: KEINE sichtbare
         // Meldung. Der Weck-Broadcast an die WebView läuft trotzdem (FCM-Dienst).
@@ -128,7 +133,9 @@ object WakeupNotifier {
         "message", "file" -> """{"screen":"messages"}"""
         "contact" -> """{"screen":"contacts"}"""
         "calendar", "task", "list", "reminder" -> """{"screen":"calendar"}"""
-        "guardian" -> """{"screen":"family"}"""
+        // 'family' (kanonisch) + 'guardian' (Legacy) → Familie. 'moment'/'space'
+        // haben noch kein grobes Ziel → App öffnen (else). Feineres Ziel: Folge.
+        "guardian", "family" -> """{"screen":"family"}"""
         else -> null
     }
 
@@ -170,12 +177,12 @@ object WakeupNotifier {
      * Kennung ergibt dieselbe ID — ein Wiederholungs-Push ersetzt die Meldung,
      * statt sie zu verdoppeln.
      *
-     * Die festen Typ-IDs (0x7460–0x7467) werden freigehalten: Träfe ein Hash
+     * Die festen Typ-IDs (0x7460–0x746A) werden freigehalten: Träfe ein Hash
      * zufällig einen, überschriebe eine Erinnerung die „Neue Nachricht".
      */
     private fun reminderNotificationId(reminderId: String): Int {
         val h = reminderId.hashCode()
-        return if (h in 0x7460..0x7467) h + 0x10000 else h
+        return if (h in 0x7460..0x746A) h + 0x10000 else h
     }
 
     /**

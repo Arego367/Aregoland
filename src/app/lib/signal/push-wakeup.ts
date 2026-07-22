@@ -306,9 +306,11 @@ export async function sendSyncWakeup(
  * Weck-Typ (`kind`) für {@link sendWakeup} — ein INHALTSFREIES Routing-Tag, damit
  * das Empfangsgerät die passende generische Meldung baut (native Hülle:
  * WakeupNotifier; Web: Service Worker). KEIN Inhalt, kein Name — nur der Typ.
- * 'message'/'file' = Chat; 'contact' = Kontakt-Anfrage; 'calendar'/'task'/'list' =
- * Alltag-Freigaben; 'guardian' = Verwalter-/Familien-Ereignis; 'reminder' setzt
- * der Server-Ticker selbst.
+ * 'message'/'file' = Chat/Datei; 'contact' = Kontakt-Anfrage; 'calendar'/'task'/
+ * 'list' = Alltag-Freigaben; 'moment' = Kreis-Moment; 'space' = Haus/Raum;
+ * 'family' = Verwalter-/Familien-Ereignis (kanonisch — löst das alte, nie
+ * gesendete 'guardian' ab, das nur noch als Legacy-Synonym mitläuft); 'reminder'
+ * setzt der Server-Ticker selbst.
  *
  * 'revoke' = Rückzug/Absage einer Freigabe (Aufgabe zurückgezogen, Austritt,
  * Termin abgesagt, Moment zurückgezogen) — bewusst STILL: die geweckte App holt
@@ -320,7 +322,12 @@ export async function sendSyncWakeup(
  * Meldung, wie beim sync-Weckruf. Der Weck-Pfad (WebView wecken / P2P-Leitung +
  * Queue anstoßen) läuft normal.
  */
-export type WakeupKind = 'message' | 'file' | 'contact' | 'calendar' | 'task' | 'list' | 'guardian' | 'revoke';
+export type WakeupKind =
+  | 'message' | 'file' | 'contact' | 'calendar' | 'task' | 'list'
+  | 'moment' | 'space' | 'family'
+  // 'guardian' bleibt als Legacy-Synonym in der Union (nie gesendet; die
+  // Empfangsseite behandelt es wie 'family') — neuer Code nutzt 'family'.
+  | 'guardian' | 'revoke';
 
 /**
  * Weckt den Empfänger, wenn die Live-Zustellung über den P2P-Kanal nicht griff

@@ -171,6 +171,12 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
     { key: "calendar", label: t("settings.notifTypeCalendar"), desc: t("settings.notifTypeCalendarDesc") },
     { key: "task", label: t("settings.notifTypeTask"), desc: t("settings.notifTypeTaskDesc") },
     { key: "list", label: t("settings.notifTypeList"), desc: t("settings.notifTypeListDesc") },
+    // 873f: neue Kategorien — Datei, Kreis-Moment, Familie, Haus/Raum, Erinnerung.
+    { key: "files", label: t("settings.notifTypeFiles"), desc: t("settings.notifTypeFilesDesc") },
+    { key: "moments", label: t("settings.notifTypeMoments"), desc: t("settings.notifTypeMomentsDesc") },
+    { key: "family", label: t("settings.notifTypeFamily"), desc: t("settings.notifTypeFamilyDesc") },
+    { key: "spaces", label: t("settings.notifTypeSpaces"), desc: t("settings.notifTypeSpacesDesc") },
+    { key: "reminders", label: t("settings.notifTypeReminders"), desc: t("settings.notifTypeRemindersDesc") },
   ];
 
   const triggerItems: { key: PushTriggerKey; label: string; desc: string }[] = [

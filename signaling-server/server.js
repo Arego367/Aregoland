@@ -14941,7 +14941,7 @@ const server = createServer(async (req, res) => {
       // NICHT in die Signatur ein (kein schützenswertes Datum).
       // 'revoke' = STILLER Rückzugs-Weckruf (Aufgabe zurückgezogen/Termin abgesagt)
       // — das Empfangsgerät zeigt dafür bewusst keine Meldung, es holt nur nach.
-      const WAKEUP_KINDS = new Set(['message', 'file', 'contact', 'calendar', 'task', 'list', 'guardian', 'revoke']);
+      const WAKEUP_KINDS = new Set(['message', 'file', 'contact', 'calendar', 'task', 'list', 'moment', 'space', 'family', 'guardian', 'revoke']);
       const wakeKind = WAKEUP_KINDS.has(kind) ? kind : 'message';
       const tsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
       if (tsAge > 5 * 60 * 1000) {

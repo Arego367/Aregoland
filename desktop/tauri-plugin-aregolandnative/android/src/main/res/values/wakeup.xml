@@ -38,4 +38,9 @@
     <string name="wakeup_text_list">Neuer Listen-Eintrag</string>
     <string name="wakeup_text_guardian">Neue Familien-Meldung</string>
     <string name="wakeup_text_reminder">Erinnerung</string>
+    <!-- 873f: Kreis-Moment, Haus/Raum, Verwalter-/Familien-Ereignis (kanonisch,
+         löst 'guardian' ab). -->
+    <string name="wakeup_text_moment">Neuer Moment</string>
+    <string name="wakeup_text_space">Neues aus dem Haus</string>
+    <string name="wakeup_text_family">Neue Familien-Meldung</string>
 </resources>

@@ -73,8 +73,12 @@ export function targetForWakeupKind(kind: string | undefined): NotificationTarge
     case "list":
     case "reminder":
       return { screen: "calendar" };
+    // 'family' (kanonisch) und 'guardian' (Legacy) führen beide in die Familie.
+    case "family":
     case "guardian":
       return { screen: "family" };
+    // 'moment' (Kreis) und 'space' (Haus) haben noch kein eigenes grobes Ziel im
+    // Target-Typ — der Tap öffnet die App (default). Feineres Routing: Folge (g/i).
     default:
       return null;
   }

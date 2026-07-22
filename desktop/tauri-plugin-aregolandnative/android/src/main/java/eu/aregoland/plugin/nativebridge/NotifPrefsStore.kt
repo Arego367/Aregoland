@@ -29,10 +29,18 @@ object NotifPrefsStore {
     private const val KEY_CALENDAR = "calendar"
     private const val KEY_TASK = "task"
     private const val KEY_LIST = "list"
+    // 873f: weitere Per-Typ-Schalter — Datei, Kreis-Moment, Familie, Haus/Raum,
+    // Erinnerung.
+    private const val KEY_FILES = "files"
+    private const val KEY_MOMENTS = "moments"
+    private const val KEY_FAMILY = "family"
+    private const val KEY_SPACES = "spaces"
+    private const val KEY_REMINDERS = "reminders"
     private const val TAG = "AregoNotifPrefs"
 
-    /** JSON-Objekt { push, messages, calls, sounds, contact, calendar, task, list }
-     *  aus der WebView speichern (fehlende Felder → Default an). */
+    /** JSON-Objekt { push, messages, calls, sounds, contact, calendar, task, list,
+     *  files, moments, family, spaces, reminders } aus der WebView speichern
+     *  (fehlende Felder → Default an). */
     fun save(ctx: Context, prefsJson: String?) {
         if (prefsJson.isNullOrBlank()) return
         try {
@@ -46,6 +54,11 @@ object NotifPrefsStore {
                 .putBoolean(KEY_CALENDAR, o.optBoolean(KEY_CALENDAR, true))
                 .putBoolean(KEY_TASK, o.optBoolean(KEY_TASK, true))
                 .putBoolean(KEY_LIST, o.optBoolean(KEY_LIST, true))
+                .putBoolean(KEY_FILES, o.optBoolean(KEY_FILES, true))
+                .putBoolean(KEY_MOMENTS, o.optBoolean(KEY_MOMENTS, true))
+                .putBoolean(KEY_FAMILY, o.optBoolean(KEY_FAMILY, true))
+                .putBoolean(KEY_SPACES, o.optBoolean(KEY_SPACES, true))
+                .putBoolean(KEY_REMINDERS, o.optBoolean(KEY_REMINDERS, true))
                 .apply()
         } catch (t: Throwable) {
             Log.w(TAG, "save failed", t)
@@ -68,16 +81,22 @@ object NotifPrefsStore {
     fun soundsEnabled(ctx: Context): Boolean = flag(ctx, KEY_SOUNDS)
 
     /**
-     * 746 (B5): Per-Typ-Schalter für einen Weck-Typ (kind). Nachricht/Datei hängen
-     * am Nachrichten-Schalter; contact/calendar/task/list an ihrem eigenen; alles
-     * andere (guardian/reminder) nur am Master. Default an.
+     * 746 (B5) / 873f: Per-Typ-Schalter für einen Weck-Typ (kind). Nachricht am
+     * Nachrichten-Schalter; Datei/contact/calendar/task/list/moment/space/family/
+     * reminder an ihrem eigenen; 'guardian' folgt (Legacy) dem Familien-Schalter;
+     * alles übrige (sync/revoke) nur am Master. Default an.
      */
     fun typeEnabled(ctx: Context, kind: String?): Boolean = when (kind) {
-        "message", "file" -> messagesEnabled(ctx)
+        "message" -> messagesEnabled(ctx)
+        "file" -> flag(ctx, KEY_FILES)
         "contact" -> flag(ctx, KEY_CONTACT)
         "calendar" -> flag(ctx, KEY_CALENDAR)
         "task" -> flag(ctx, KEY_TASK)
         "list" -> flag(ctx, KEY_LIST)
+        "moment" -> flag(ctx, KEY_MOMENTS)
+        "space" -> flag(ctx, KEY_SPACES)
+        "family", "guardian" -> flag(ctx, KEY_FAMILY)
+        "reminder" -> flag(ctx, KEY_REMINDERS)
         else -> true
     }
 }

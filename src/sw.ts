@@ -226,6 +226,9 @@ interface NotifPrefsLite {
   push: boolean; messages: boolean; calls: boolean; sounds: boolean;
   // 746 (B5): Per-Typ-Schalter für die Hintergrund-Anzeige.
   contact: boolean; calendar: boolean; task: boolean; list: boolean;
+  // 873f: weitere Per-Typ-Schalter — Datei, Kreis-Moment, Familie, Haus/Raum,
+  // Erinnerung.
+  files: boolean; moments: boolean; family: boolean; spaces: boolean; reminders: boolean;
   /** Nennt die Erinnerung den Termin? Default AUS — siehe notif-settings.ts. */
   reminderTitle: boolean;
 }
@@ -237,21 +240,28 @@ const NP_KEY = "current";
 const NP_DEFAULTS: NotifPrefsLite = {
   push: true, messages: true, calls: true, sounds: true,
   contact: true, calendar: true, task: true, list: true,
+  files: true, moments: true, family: true, spaces: true, reminders: true,
   reminderTitle: false,
 };
 
 /**
- * 746 (B5): Ist der Per-Typ-Schalter für diesen Weck-Typ an? Nachricht/Datei am
- * Nachrichten-Schalter; contact/calendar/task/list an ihrem eigenen; alles andere
- * (guardian) nur am Master.
+ * 746 (B5) / 873f: Ist der Per-Typ-Schalter für diesen Weck-Typ an? Nachricht am
+ * Nachrichten-Schalter; Datei/contact/calendar/task/list/moment/space/family/
+ * reminder an ihrem eigenen; 'guardian' folgt (Legacy) dem Familien-Schalter;
+ * alles übrige (sync/revoke/unbekannt) nur am Master.
  */
 function notifTypeOn(p: NotifPrefsLite, kind: string | undefined): boolean {
   switch (kind) {
-    case "message": case "file": return p.messages;
+    case "message": return p.messages;
+    case "file": return p.files;
     case "contact": return p.contact;
     case "calendar": return p.calendar;
     case "task": return p.task;
     case "list": return p.list;
+    case "moment": return p.moments;
+    case "space": return p.spaces;
+    case "family": case "guardian": return p.family;
+    case "reminder": return p.reminders;
     default: return true;
   }
 }
@@ -297,13 +307,18 @@ async function loadNotifPrefs(): Promise<NotifPrefsLite> {
 async function fireDueReminders(): Promise<number> {
   const due = await getDueReminders();
   if (due.length === 0) return 0;
+  const prefs = await loadNotifPrefs();
+  // 873f: Erinnerungs-Schalter (+ Master) aus → fällige Erinnerungen still
+  // verwerfen: NICHT anzeigen, aber trotzdem aus dem Plan räumen, sonst stauen
+  // sie sich und feuern beim Wieder-Einschalten verspätet nach.
+  const remindersOn = prefs.push !== false && prefs.reminders !== false;
   // Nennt die Meldung den Termin? Default AUS — dann steht kein Termin-Name auf
   // dem Sperrbildschirm, wo jeder Danebenstehende ihn mitliest. Der Schalter
   // gilt hier genauso wie in der nativen Hülle: gleiche Erwartung auf beiden
   // Plattformen (vorher nannte der Browser den Termin ungefragt).
-  const named = (await loadNotifPrefs()).reminderTitle;
+  const named = prefs.reminderTitle;
   for (const reminder of due) {
-    await self.registration.showNotification(named ? reminder.title : "Erinnerung", {
+    if (remindersOn) await self.registration.showNotification(named ? reminder.title : "Erinnerung", {
       ...(named ? { body: reminder.body } : {}),
       icon: "/favicon.ico",
       badge: "/pwa-192x192.png",
@@ -317,7 +332,10 @@ async function fireDueReminders(): Promise<number> {
     });
     await deleteReminder(reminder.eventId);
   }
-  return due.length;
+  // Nur ANGEZEIGTE zählen: bei ausgeschaltetem Schalter 0 zurückgeben, damit der
+  // Aufrufer den neutralen userVisibleOnly-Ersatz zeigt (wie bei jedem anderen
+  // abgeschalteten Typ) statt zu glauben, es sei schon etwas sichtbar geworden.
+  return remindersOn ? due.length : 0;
 }
 
 // Schedule a timer to fire the next upcoming reminder
@@ -407,6 +425,11 @@ self.addEventListener("message", (event) => {
         calendar: parsed.calendar !== false,
         task: parsed.task !== false,
         list: parsed.list !== false,
+        files: parsed.files !== false,
+        moments: parsed.moments !== false,
+        family: parsed.family !== false,
+        spaces: parsed.spaces !== false,
+        reminders: parsed.reminders !== false,
         // Default AUS — anders als die Schalter darüber (`!== false`) muss hier
         // ein fehlender Wert `false` ergeben: Eine ältere Seite, die das Feld
         // noch nicht spiegelt, darf keinen Termin-Namen auf den Sperrbildschirm
@@ -466,7 +489,10 @@ function wakeupKindBody(kind: string | undefined): string | null {
     case "calendar": return "Neuer Termin";
     case "task": return "Neue Aufgabe";
     case "list": return "Neuer Listen-Eintrag";
-    case "guardian": return "Neue Familien-Meldung";
+    case "moment": return "Neuer Moment";
+    case "space": return "Neues aus dem Haus";
+    // 'family' ist kanonisch; 'guardian' läuft als Legacy-Synonym mit.
+    case "family": case "guardian": return "Neue Familien-Meldung";
     // Bewusst still — NICHT zu einem sichtbaren Text „reparieren": der Weck-Ruf
     // gilt einer Rücknahme, der Eintrag verschwindet beim Empfänger.
     case "revoke": return null;

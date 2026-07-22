@@ -42,6 +42,11 @@ export const SAFE_CHILD_NOTIF: NotifSettings = {
   calendar: false,
   task: false,
   list: false,
+  files: false,
+  moments: false,
+  family: false,
+  spaces: false,
+  reminders: false,
 };
 
 /** Benachrichtigungs-Inhalt maximal sparsam: kein Anrufer-Name, keine Vorschau. */
