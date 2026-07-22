@@ -57,6 +57,7 @@ import {
 import { flushGuardianRelayOutbox } from "@/app/lib/guardian-relay-outbox";
 import {
   addInvitation,
+  loadInvitations,
   updateRsvp,
   handleCalendarInviteCancel,
   removeCalendarPending,
@@ -100,6 +101,7 @@ import { firePushTrigger } from "@/app/lib/push-triggers";
 import { loadTasks, loadTaskLists } from "@/app/lib/tasks";
 import { applyReceivedMoment, applyRemoteMomentRevoke, applyMomentReaction, applyMomentComment, loadMomentPending, removeMomentPending } from "@/app/lib/moments";
 import { getEffectiveDndForSender } from "@/app/lib/block-dnd";
+import { decideNotif } from "@/app/lib/notif-gate";
 import { isSenderAccountBound } from "@/app/lib/task-invitations";
 import { isMemberOfAnyGroup } from "@/app/lib/menschen-group-members";
 import { isGroupMessageSenderAuthorized } from "@/app/lib/group-message-guard";
@@ -119,7 +121,6 @@ import { isMyChild } from "@/app/lib/guardian-children";
 import { applyIncomingFamilyRound, getFamilyRound, loadFamilyRoundPending, removeFamilyRoundPending } from "@/app/lib/family-round";
 import { applyIncomingFamilyGroup, loadFamilyGroupPending, removeFamilyGroupPending, getFamilyGroup, deleteFamilyGroup } from "@/app/lib/family-group";
 import { isFamilyGroupRoomId } from "@/app/lib/room-id";
-import { isChatMuted } from "@/app/lib/chat-mute";
 import { loadUnknownPolicy } from "@/app/lib/menschen-unknown";
 import { logDiag, shortId } from "@/app/lib/diagnostics";
 import { getSignalingMux } from "@/app/lib/signaling-mux";
@@ -128,7 +129,6 @@ import type { CalendarEvent } from "@/app/types";
 import {
   getPeerIdFromRoomId,
   resolveCanonicalRoomId,
-  readNotifSettings,
   routeStrangerForChildLock,
   resolveSenderDisplayName,
 } from "@/app/lib/app-helpers";
@@ -504,9 +504,14 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             : msg.type === 'task_discussion_marker' && msg.relatedTaskTitle
             ? `📋 ${msg.relatedTaskTitle}: ${msg.text.length > 40 ? msg.text.slice(0, 40) + '...' : msg.text}`
             : msg.text.length > 60 ? msg.text.slice(0, 60) + '...' : msg.text;
-          // 446f: Ein stummgeschalteter Chat meldet sich GAR NICHT — auch nicht
-          // mit dem In-App-Toast (der Ungelesen-Zähler oben läuft still weiter).
-          const muted = isChatMuted(chat?.id ?? null);
+          // 873g: EINE Entscheidung für Toast, native Meldung UND System-
+          // Benachrichtigung — decideNotif bündelt Master + Kategorie-Schalter +
+          // Ruhe-Modus (Stumm pro Chat, Ruhezeit, Kalender-Block). Vorher folgte
+          // der Toast NUR der Chat-Stummschaltung und ignorierte Master/Nachrichten
+          // („Schalter da, wirkt nicht" — 873 G1). Eine Datei hängt am eigenen
+          // 'files'-Schalter (873 G2), sonst am 'messages'-Schalter.
+          const isFileMsg = msg.type === 'file';
+          const decision = decideNotif(isFileMsg ? 'files' : 'messages', { chatId: chat?.id ?? null });
           // 446e/448aq: Was in Toast UND System-Benachrichtigung steht, richtet
           // sich nach der Chat-Vorschau-Stufe. Default seit 459 („full"): Name +
           // Vorschau. „sender" zeigt nur den Namen, „none" generisch „Neue
@@ -517,8 +522,12 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           // 459h: WIRKSAME Stufe (FSK-18-Gate) — ein nicht-FSK-18-Konto bleibt hart
           // auf 'none', selbst wenn lokal eine höhere Stufe gespeichert wäre.
           const previewLevel = effectiveChatPreviewLevel();
-          const previewTitle = previewLevel !== 'none' ? name : i18n.t('settings.notifContentGenericTitle');
-          const previewBody = previewLevel === 'full' ? preview : i18n.t('settings.notifContentGenericBody');
+          // 873g: generischer Fallback ist für Dateien „Neue Datei" statt „Neue
+          // Nachricht" (bei Vorschau-Stufe 'none' das Einzige, was erscheint).
+          const genericTitle = isFileMsg ? i18n.t('settings.notifContentGenericFileTitle') : i18n.t('settings.notifContentGenericTitle');
+          const genericBody = isFileMsg ? i18n.t('settings.notifContentGenericFileBody') : i18n.t('settings.notifContentGenericBody');
+          const previewTitle = previewLevel !== 'none' ? name : genericTitle;
+          const previewBody = previewLevel === 'full' ? preview : genericBody;
           // 448bd: Tippen auf den Toast öffnet direkt den passenden Chat.
           const openThisChat = chat
             ? () => {
@@ -539,23 +548,21 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             ? `${name}: ${preview}`
             : previewLevel === 'sender'
             ? name
-            : i18n.t('settings.notifContentGenericTitle');
-          if (!muted) setToast({ text: toastText, type: 'info', onClick: openThisChat });
-          // 446f: getEffectiveDndForSender bündelt Stummschaltung, Ruhezeiten
-          // (eigen + Verwalter) und Kalender-Block-DND — 'silent' unterdrückt
-          // Ton, Vibration und System-Benachrichtigung.
-          const blockDnd = getEffectiveDndForSender(chat?.id ?? null);
-          const ns = readNotifSettings();
-          const wantNotify = ns.push && ns.messages && blockDnd !== 'silent';
-          // 746 (B3): Native Android-Hülle — die generische Weck-Meldung „Neue
-          // Nachricht" durch Absender (+ Vorschau bei Stufe „full") ersetzen, REIN
-          // LOKAL aufgelöst (nie über Push). Nur wenn die Stufe überhaupt einen
-          // Namen zeigt (bei „none" bleibt die generische Meldung). No-Op, wenn
-          // keine native Meldung steht (App war sichtbar) oder im Browser.
-          if (wantNotify && previewLevel !== 'none') {
+            : genericTitle;
+          if (decision.show) setToast({ text: toastText, type: 'info', onClick: openThisChat });
+          // 746 (B3) / 873g: Native Android-Hülle — die generische Weck-Meldung
+          // durch Absender (+ Vorschau bei Stufe „full") ersetzen, REIN LOKAL
+          // aufgelöst (nie über Push). Nur wenn die Stufe einen Namen zeigt (bei
+          // „none" bleibt die generische Meldung). Der Weck-/Enrich-Typ ist 'file'
+          // bzw. 'message', damit die native Hülle die passende Kategorie trifft.
+          if (decision.show && previewLevel !== 'none') {
             // Das Sprung-Ziel gleich mitgeben: Hier steht fest, WER geschrieben
             // hat — also führt der Tap direkt in diesen Chat statt nur auf die
             // Menschen-Liste. Rein lokal aufgelöst wie Name und Vorschau.
+            // Enrich-Typ = der Typ, mit dem der Sender GEWECKT hat. Dateien wecken
+            // HEUTE noch als 'message' (App.tsx); erst wenn h den Datei-Sender auf
+            // kind:'file' umstellt, muss dieser Enrich-Typ ebenfalls auf 'file' —
+            // sonst fände enrich('file') die gepostete 'message'-Meldung nicht.
             nativeEnrichWakeup(
               'message',
               previewTitle,
@@ -564,16 +571,16 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             );
           }
           if ('Notification' in window && Notification.permission === 'granted') {
-            if (wantNotify) {
+            if (decision.show) {
               new Notification(previewTitle, {
                 body: previewBody,
                 icon: '/favicon.ico',
                 tag: `aregoland-msg-${chatId}`,
-                silent: !ns.sounds || blockDnd === 'vibration',
+                silent: !decision.sound,
               });
             }
           }
-          if (blockDnd === 'vibration' && typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+          if (decision.vibrate && typeof navigator !== 'undefined' && 'vibrate' in navigator) {
             navigator.vibrate([200]);
           }
         }
@@ -1225,12 +1232,15 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         pendingCallOfferRef.current = signal;
         pendingCallIceRef.current = [];
         if (chat) {
-          // Ruhe-Regeln (145d): Ein eingehender Anruf wird IMMER als Banner gezeigt —
-          // nur das Signal richtet sich nach dem Modus. null/'normal' → Klingelton +
-          // Vibration; 'vibration' → lautlos, nur Pulse + Vibration; 'silent' → rein
-          // visuell (kein Ton, keine Vibration). Wer absolute Ruhe will, nutzt den
-          // Flugmodus des Geräts. Ton + Vibration steuert der IncomingCallBanner selbst.
-          const blockDnd = getEffectiveDndForSender(chat.id);
+          // 873g/G8: Der „Anrufe"-Schalter (+ Master-Push) entscheidet jetzt, ob das
+          // Banner bei offener App überhaupt klingelt — vorher zeigte es sich IMMER,
+          // egal wie der Schalter stand (Audit G8). Damit wirkt „Anrufe aus" auch im
+          // Vordergrund, gleich wie am gesperrten Gerät (sw.ts prüft push && calls).
+          // Der Ruhe-Modus (decision.dnd) steuert nur Ton/Vibration: 'normal' →
+          // Klingelton + Vibration; 'vibration' → lautlos, nur Vibration; 'silent' →
+          // rein visuell. Der Klingelton hängt bewusst NICHT am Töne-Schalter (4.43),
+          // darum decision.dnd statt decision.sound.
+          const decision = decideNotif('calls', { chatId: chat.id });
           // 424h: Der Chat-Eintrag trägt als Name oft nur die rohe Aregoland-ID
           // (z.B. ein Kind, dessen Profilname nie zum Verwalter geflossen ist) —
           // dann stand im Banner die Geräte-ID statt eines Namens. Erst den besten
@@ -1251,11 +1261,15 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           if (chatName === chat.id || (senderId && chatName === senderId)) {
             chatName = i18n.t('call.unknownCaller');
           }
+          // 873g/G8: Kein Banner, wenn „Anrufe"/Master aus. Der Offer bleibt gepuffert
+          // (pendingCallOfferRef), wird aber ohne Banner nicht angenommen — genau die
+          // gewollte Wirkung des Schalters. Der Anrufer läuft normal in sein Timeout.
+          if (!decision.enabled) return;
           setIncomingCall({
             roomId, chatId: chat.id, chatName,
             chatAvatar: chat.avatarUrl, callType: signal.callType,
-            soundEnabled: blockDnd === null || blockDnd === 'normal',
-            vibrationEnabled: blockDnd !== 'silent',
+            soundEnabled: decision.dnd === 'normal',
+            vibrationEnabled: decision.dnd !== 'silent',
           });
           // 509a: Das In-App-Banner ist jetzt der Anzeige-Kanal. Ist die App im
           // Vordergrund (entsperrt), eine ggf. doch gepostete native/SW-System-
@@ -1314,6 +1328,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // Privacy-Shield Voll (1179): `blocked === true` markiert die Variante ohne
     // Title/Ort/Note — wir kennen nur das Zeitfenster.
     manager.onCalendarInvite((roomId, invite) => {
+      // 873g/G10: neue Termin-Einladung meldet sich bei offener App (vorher still).
+      // „Vorher absent" merken und NACH addInvitation prüfen, ob sie WIRKLICH hinzukam:
+      // eine wieder-zugestellte GELÖSCHTE Einladung wird per Tombstone verworfen (nicht
+      // gespeichert) — ein reiner Pre-Check würde sie fälschlich als „neu" melden.
+      const calWasAbsent = !loadInvitations().some((i) => i.eventId === invite.eventId);
       const rec = addInvitation({
         eventId: invite.eventId,
         title: invite.blocked ? '' : invite.title,
@@ -1326,6 +1345,12 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         address: invite.blocked ? undefined : invite.address,
         blocked: invite.blocked,
       });
+      // 873g/G10: nur melden, wenn absent→present (echt hinzugekommen) UND nicht blockiert.
+      if (calWasAbsent && !invite.blocked
+          && loadInvitations().some((i) => i.eventId === invite.eventId)
+          && decideNotif('calendar', { senderDeviceId: invite.organizerDeviceId }).show) {
+        setToast({ text: i18n.t('settings.notifToastNewCalendar'), type: 'info' });
+      }
       // Zustimmung beim Teilen (864): ein Termin vom eigenen Verwalter geht beim Kind
       // sofort in den Kalender (auto-Zusage). Für alle anderen bleibt die Einladung mit
       // Zu-/Absagen — das ist hier bereits die Zustimmung. `isSenderMyGuardian` ist
@@ -1446,6 +1471,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // Invite vom Urheber-Konto kommt (nur der darf `done`/Meldung/
       // `invitedBy`/Pflicht tragen).
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
+      // 873g/G10: „Vorher absent" merken; die Meldung kommt NACH handleTaskInvite und
+      // nur wenn die Aufgabe danach WIRKLICH im Bestand ist. Deckt beide Fälle ab:
+      // Zustimmungs-Rückstellung/Block (Handler kehrt vorher um) UND ein wieder-
+      // zugestelltes gelöschtes/abgelehntes Paket (Anwender verwirft es per Tombstone).
+      const taskWasAbsent = !loadTasks().some((t) => t.id === msg.taskId);
       // Zustimmung beim Teilen (864): eine neue geteilte Aufgabe eines Nicht-Verwalters
       // erst nach Annehmen. Bindung hier gespiegelt, damit kein gefälschtes Paket eine
       // Abfrage erzeugt. Ein Item einer schon angenommenen Liste ist „bekannt" (isKnown)
@@ -1453,6 +1483,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (!isSenderAccountBound(msg.senderDeviceId, peerId)) return;
       if (gateIncomingShare({ kind: 'task', objectId: msg.taskId, fromDeviceId: msg.senderDeviceId, peerId, title: msg.task.title ?? '', payload: { msg, peerId } }) !== 'apply') return;
       handleTaskInvite(msg, me.deviceId, me.displayName, peerId);
+      if (taskWasAbsent && loadTasks().some((t) => t.id === msg.taskId)
+          && decideNotif('task', { senderDeviceId: peerId }).show) {
+        setToast({ text: i18n.t('settings.notifToastNewTask'), type: 'info' });
+      }
     });
 
     // Kreis-Momente: Übernahme mit Absender-Bindung (der behauptete Autor muss
@@ -1461,7 +1495,12 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const me = loadIdentity();
       if (!me) return;
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
-      applyReceivedMoment(moment, peerId);
+      // 873g/G10: applyReceivedMoment liefert true nur bei WIRKLICH neuem/neuerem
+      // Moment (ein Re-Delivery desselben gibt false) — genau dann melden.
+      const applied = applyReceivedMoment(moment, peerId);
+      if (applied && decideNotif('moments', { senderDeviceId: peerId }).show) {
+        setToast({ text: i18n.t('settings.notifToastNewMoment'), type: 'info' });
+      }
     });
     manager.onMomentRevoke((roomId, msg) => {
       const me = loadIdentity();
@@ -1894,11 +1933,19 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const me = loadIdentity();
       if (!me) return;
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
+      // 873g/G10: „Vorher absent" merken; Meldung nach handleTaskListInvite und nur wenn
+      // die Liste danach WIRKLICH im Bestand ist (Zustimmungs-Block ODER Tombstone-Drop
+      // eines wieder-zugestellten gelöschten Pakets → keine Falsch-Meldung).
+      const listWasAbsent = !loadTaskLists().some((l) => l.id === msg.listId);
       // Zustimmung beim Teilen (864): eine neue geteilte Liste eines Nicht-Verwalters
       // erst nach Annehmen (die mitreisenden Items kommen mit der Liste als ein Paket).
       if (!isSenderAccountBound(msg.senderDeviceId, peerId)) return;
       if (gateIncomingShare({ kind: 'task_list', objectId: msg.listId, fromDeviceId: msg.senderDeviceId, peerId, title: msg.list.title ?? '', payload: { msg, peerId } }) !== 'apply') return;
       handleTaskListInvite(msg, me.deviceId, me.displayName, peerId);
+      if (listWasAbsent && loadTaskLists().some((l) => l.id === msg.listId)
+          && decideNotif('list', { senderDeviceId: peerId }).show) {
+        setToast({ text: i18n.t('settings.notifToastNewList'), type: 'info' });
+      }
     });
 
     manager.onTaskListItemStatus((roomId, msg) => {
@@ -2109,13 +2156,17 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // none = generisch, sender = Gruppe + Absender (kein Inhalt),
         // full = Gruppe + Absender + Vorschau. Vorher immer voll.
         const groupPreviewLevel = effectiveChatPreviewLevel();
+        // 873g: Gruppen-Toast folgt jetzt decideNotif (Master + Kategorie + Stumm),
+        // vorher ungegated (873 G1). Datei → 'files'-Schalter, sonst 'messages'.
+        const groupIsFile = msg.type === 'file';
+        const groupDecision = decideNotif(groupIsFile ? 'files' : 'messages', { chatId: groupRoomId });
         const groupToastText = groupPreviewLevel === 'full'
           ? `${groupName} · ${senderLabel}: ${preview}`
           : groupPreviewLevel === 'sender'
           ? `${groupName} · ${senderLabel}`
-          : i18n.t('settings.notifContentGenericTitle');
+          : (groupIsFile ? i18n.t('settings.notifContentGenericFileTitle') : i18n.t('settings.notifContentGenericTitle'));
         // 448bd: Tippen auf den Gruppen-Toast öffnet die Gruppe.
-        setToast({
+        if (groupDecision.show) setToast({
           text: groupToastText,
           type: 'info',
           onClick: () => {
@@ -2234,7 +2285,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             unreadCount: 0,
           });
           // 448bd: Tippen auf den Einladungs-Toast öffnet die Gruppe.
-          setToast({
+          // 873g: gegen Master + 'messages'-Schalter gaten (vorher ungegated, G1).
+          // Feuert ohnehin nur beim ERSTEN Bekanntwerden der Gruppe (kein Re-Spam).
+          if (decideNotif('messages', { chatId: evt.groupId }).show) setToast({
             text: `${evt.senderName || evt.senderDeviceId} hat dich zur Gruppe „${groupName}" hinzugefügt`,
             type: 'info',
             onClick: () => {
@@ -2676,13 +2729,18 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
 
       if (isNew) {
         console.log('[App] Neuer Kontakt via P2P entdeckt:', info.displayName, info.deviceId);
-        setToast({ text: `${info.displayName} hat dich als Kontakt hinzugefügt`, type: 'info' });
-        if ('Notification' in window && Notification.permission === 'granted') {
-          if (readNotifSettings().push) {
+        // 873g: Toast UND System-Benachrichtigung folgen jetzt decideNotif
+        // (Master + 'contact'-Schalter + Ruhe-Modus). Vorher war der Toast ganz
+        // ungegated und die Notification nur am Master (873 G1).
+        const contactDecision = decideNotif('contact', { senderDeviceId: info.deviceId });
+        if (contactDecision.show) {
+          setToast({ text: `${info.displayName} hat dich als Kontakt hinzugefügt`, type: 'info' });
+          if ('Notification' in window && Notification.permission === 'granted') {
             new Notification('Neuer Kontakt', {
               body: `${info.displayName} hat dich als Kontakt hinzugefügt`,
               icon: '/favicon.ico',
               tag: `aregoland-contact-${info.deviceId}`,
+              silent: !contactDecision.sound,
             });
           }
         }
