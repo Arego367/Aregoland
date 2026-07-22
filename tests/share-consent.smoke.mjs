@@ -63,6 +63,14 @@ registerShareHandler("cost", {
   apply: (p) => { for (const it of p.items) costApplied.push(it.item.id); },
 });
 
+// calendar: Ablehnen hat eine feature-eigene Aktion (RSVP-Absage) — `onDecline`.
+const calDeclined = [];
+registerShareHandler("calendar", {
+  isKnown: () => false,
+  apply: () => {},
+  onDecline: (p) => calDeclined.push(p.invite.eventId),
+});
+
 let addedEvents = 0;
 globalThis.addEventListener(PENDING_SHARE_ADDED_EVENT, () => { addedEvents += 1; });
 
@@ -157,6 +165,14 @@ ok(addedEvents === 1, "J: nur ein Neu-Toast für die Gruppe");
 acceptPendingShare("cost:G9");
 ok(costApplied.includes("E1") && costApplied.includes("E2"), "J: Annehmen wendet BEIDE Posten an (kein Verlust)");
 ok(loadPendingShares().length === 0, "J: Abfrage abgeräumt");
+
+// ── K) Kalender: Ablehnen ruft die feature-eigene Absage (onDecline) ──────────
+reset();
+setIdentity({ deviceId: "me", displayName: "Me" });
+ok(gateIncomingShare({ kind: "calendar", objectId: "EV1", fromDeviceId: "cx", peerId: "cx", title: "Kino", payload: { invite: { eventId: "EV1" } } }) === "held", "K: Termin-Einladung → held (nicht sofort im Kalender)");
+declinePendingShare("calendar:EV1");
+ok(calDeclined.includes("EV1"), "K: Ablehnen ruft onDecline (Absage an den Organisator)");
+ok(loadPendingShares().length === 0, "K: Abfrage nach Ablehnen weg");
 
 console.log(`\n${pass} ok, ${fail} fail`);
 process.exit(fail ? 1 : 0);

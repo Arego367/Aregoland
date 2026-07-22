@@ -141,6 +141,22 @@ Die Meldung geht direkt an den **Aregoland-Support**, der sich darum kümmert �
 
 Unterschied zum Blockieren: **Blockieren** stoppt die Person nur für dich. **Melden** sagt zusätzlich dem Aregoland-Team Bescheid, damit es eingreifen kann — gut bei ernsten Sachen. Du kannst beides zusammen tun.
 
+### Wenn jemand etwas mit dir teilt
+
+Teilt dir jemand etwas — eine Liste, eine Aufgabe, eine Einkaufsliste, „Wer bringt was", eine Abstimmung, einen Pinnwand-Eintrag, eine Kosten-Aufstellung, ein Budget oder einen Termin — dann taucht es bei dir **erst auf, nachdem du „Annehmen" getippt hast**. Vorher ist nichts da. So kann dich niemand ungefragt mit Listen, Aufgaben oder Terminen zumüllen.
+
+Du merkst es an drei Dingen, genau wie bei einer Kontakt-Anfrage:
+
+* ein kurzer **Dialog** „X möchte … mit dir teilen — annehmen?"
+* ein kurzer **Hinweis** unten (Toast)
+* ein grüner **„Geteilt"-Eintrag** bei der Person in deiner Menschen-Liste
+
+**Annehmen** → die Sache erscheint (die Liste, die Aufgabe, der Termin im Kalender …), und ab dann fließen alle Änderungen und Reaktionen ganz normal dazu — du wirst nur **einmal** gefragt, nicht bei jeder Kleinigkeit. **Ablehnen** → es taucht nie auf.
+
+Bei einem **Termin** ist dein Annehmen zugleich deine **Zusage** — kein doppeltes Nachfragen. Später kannst du im Kalender ganz normal auf „Absagen" wechseln.
+
+**Ausnahme — dein eigener Verwalter:** Was dein Verwalter (Mama, Papa) mit dir als seinem Kind teilt, kommt **sofort** rein, ohne Abfrage — auf jeder Altersstufe. Alles andere (Kontakt → Kontakt, Kind → Verwalter, Freund → Freund) wird gefragt.
+
 ### Wenn du ein Kind-Konto bist
 
 Wie streng der Schutz ist, hängt von der Altersfreigabe (FSK) ab:
@@ -150,6 +166,7 @@ Wie streng der Schutz ist, hängt von der Altersfreigabe (FSK) ab:
 * Du siehst nur Kontakte, die dein Verwalter (Mama, Papa) für dich freigegeben hat
 * Du kannst niemanden selbst hinzufügen — auch keinen QR-Code scannen
 * Wenn ein Fremder dir schreiben will, sieht das nicht du, sondern dein Verwalter — er entscheidet, ob du den Kontakt bekommst. Auch Anrufe klingeln auf deinem Gerät nicht durch
+* Auch **geteilte Sachen** (Listen, Aufgaben, Termine, „Wer bringt was") bekommst du nur von deinem Verwalter — von anderen kommt nichts, weil du die Annehmen-Frage noch nicht selbst beantworten kannst
 
 **Ab FSK 12 — du darfst selbst, aber nur vor Ort.** Ab dieser Stufe kannst du selbst Kontakte aufnehmen, aber **nur per QR-Scan in Person**: ihr müsst euch treffen und du scannst ihren QR. Kurzcode-Eingabe und Verzeichnis-Suche bleiben bis FSK 16 gesperrt; deinen eigenen Code zum Zeigen bekommst du ab 12.
 

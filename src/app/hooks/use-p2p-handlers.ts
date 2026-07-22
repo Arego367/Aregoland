@@ -244,6 +244,27 @@ registerShareHandler("task_list", {
     handleTaskListInvite(d.msg, me.deviceId, me.displayName, d.peerId);
   },
 });
+registerShareHandler("calendar", {
+  isKnown: (p) => {
+    const eventId = (p as { invite: { eventId: string } }).invite.eventId;
+    return loadInvitations().some((i) => i.eventId === eventId);
+  },
+  // Annehmen = Zusage: Termin in den Kalender + RSVP „zugesagt" an den Organisator.
+  // Der `pending`-Guard schützt reconcile/Geräte-Sync: ein anderswo schon abgesagter/
+  // zugesagter Termin wird NICHT zurück auf „zugesagt" gedreht.
+  apply: (p) => {
+    const invite = (p as { invite: Parameters<typeof addInvitation>[0] }).invite;
+    const rec = addInvitation(invite);
+    if (rec.myStatus === "pending") updateRsvp(invite.eventId, "accepted");
+  },
+  // Ablehnen = Absage: als `declined` ablegen (im Kalender ausgeblendet, invitationsToEvents
+  // filtert declined) + RSVP an den Organisator. So bleibt die bestehende Zu-/Absage erhalten.
+  onDecline: (p) => {
+    const invite = (p as { invite: Parameters<typeof addInvitation>[0] }).invite;
+    addInvitation(invite);
+    updateRsvp(invite.eventId, "declined");
+  },
+});
 
 /**
  * Anrufer-Anzeigename aus der Anruf-Room-ID auflösen (Aufgabe 440y) — REIN
@@ -1328,12 +1349,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // Privacy-Shield Voll (1179): `blocked === true` markiert die Variante ohne
     // Title/Ort/Note — wir kennen nur das Zeitfenster.
     manager.onCalendarInvite((roomId, invite) => {
-      // 873g/G10: neue Termin-Einladung meldet sich bei offener App (vorher still).
-      // „Vorher absent" merken und NACH addInvitation prüfen, ob sie WIRKLICH hinzukam:
-      // eine wieder-zugestellte GELÖSCHTE Einladung wird per Tombstone verworfen (nicht
-      // gespeichert) — ein reiner Pre-Check würde sie fälschlich als „neu" melden.
-      const calWasAbsent = !loadInvitations().some((i) => i.eventId === invite.eventId);
-      const rec = addInvitation({
+      const me = loadIdentity();
+      const peerId = me ? getPeerIdFromRoomId(roomId, me.deviceId) : null;
+      const inviteRecord = {
         eventId: invite.eventId,
         title: invite.blocked ? '' : invite.title,
         date: invite.date,
@@ -1344,21 +1362,28 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         note: invite.blocked ? undefined : invite.note,
         address: invite.blocked ? undefined : invite.address,
         blocked: invite.blocked,
-      });
+      };
+      // Zustimmung beim Teilen (864, CEO-Entscheidung 864d): eine Termin-Einladung eines
+      // Nicht-Verwalters erscheint NICHT im Kalender, bevor sie angenommen ist — gleicher
+      // Annehmen-Ablauf wie beim Rest (Annehmen = Zusage, Ablehnen = Absage, beides als RSVP
+      // an den Organisator; siehe calendar-Handler oben). Bei `held`/`dropped` informiert der
+      // Zustimmungs-Toast (PENDING_SHARE_ADDED), nicht der Kalender-Toast unten. Gilt für
+      // EINZEL-Einladungen (`calendar_invite`); selbst zugeschaltete Raum-/Haus-Kalender-Layer
+      // laufen NICHT hier durch. `isSenderMyGuardian`/Eigen-Konto sind kanal-gebunden (peerId).
+      if (gateIncomingShare({ kind: 'calendar', objectId: invite.eventId, fromDeviceId: invite.organizerDeviceId, peerId, title: invite.blocked ? '' : invite.title, payload: { invite: inviteRecord } }) !== 'apply') return;
+      // apply (Verwalter-Bypass / schon bekannte Einladung / eigenes Konto).
+      // 873g/G10: „vorher absent" merken und NACH addInvitation prüfen, ob sie WIRKLICH hinzukam
+      // (eine wieder-zugestellte GELÖSCHTE Einladung wird per Tombstone verworfen).
+      const calWasAbsent = !loadInvitations().some((i) => i.eventId === invite.eventId);
+      const rec = addInvitation(inviteRecord);
       // 873g/G10: nur melden, wenn absent→present (echt hinzugekommen) UND nicht blockiert.
       if (calWasAbsent && !invite.blocked
           && loadInvitations().some((i) => i.eventId === invite.eventId)
           && decideNotif('calendar', { senderDeviceId: invite.organizerDeviceId }).show) {
         setToast({ text: i18n.t('settings.notifToastNewCalendar'), type: 'info' });
       }
-      // Zustimmung beim Teilen (864): ein Termin vom eigenen Verwalter geht beim Kind
-      // sofort in den Kalender (auto-Zusage). Für alle anderen bleibt die Einladung mit
-      // Zu-/Absagen — das ist hier bereits die Zustimmung. `isSenderMyGuardian` ist
-      // KANAL-GEBUNDEN (peerId), sonst könnte ein Fremder mit `organizerDeviceId =
-      // Verwalter-ID` die Auto-Zusage auslösen. Nur bei noch offener Einladung
-      // (`pending`) zusagen — eine schon manuell getroffene Ab-/Zusage nicht überschreiben.
-      const me = loadIdentity();
-      const peerId = me ? getPeerIdFromRoomId(roomId, me.deviceId) : null;
+      // Ein Termin vom eigenen Verwalter geht als zugesagt rein — nur wenn noch offen,
+      // damit reconcile/Geräte-Sync eine schon getroffene Ab-/Zusage nicht überschreibt.
       if (rec.myStatus === 'pending' && isSenderMyGuardian(invite.organizerDeviceId, peerId)) {
         updateRsvp(invite.eventId, 'accepted');
       }

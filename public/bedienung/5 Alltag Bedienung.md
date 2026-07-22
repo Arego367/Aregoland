@@ -549,7 +549,7 @@ Eine Aufgabe oder eine ganze Liste muss nicht bei dir bleiben. Du kannst beides 
 **Wer sieht was?**
 
 * Aufgaben-Inhalt + Pro-Person-Status sind nur für die Eingeladenen + dich sichtbar — niemand sonst.
-* Wer eingeladen ist, sieht die Aufgabe auf seinen Geräten als ganz normalen Eintrag in seiner Tagesliste.
+* Wer eingeladen ist, bekommt zuerst die Annehmen-Frage (siehe **Menschen → Wenn jemand etwas mit dir teilt**); nach dem Annehmen steht die Aufgabe auf seinen Geräten als ganz normaler Eintrag in seiner Tagesliste.
 * Unter dem Aufgaben-Titel taucht eine kleine **Avatar-Reihe** auf: pro Person ein runder Initial-Bubble mit kleinem Status-Punkt — grünes Häkchen heißt erledigt, gelbes Pause-Symbol heißt geschnoozt, leer heißt offen. Daneben steht „X von Y erledigt", damit du den Gesamt-Stand auf einen Blick siehst. Hältst du die Maus über einen Avatar, erscheint ein Hinweis mit **Name + Status** (keinen Zeitstempel; ein antippbares Popup gibt es nicht).
 
 **Wer kann abhaken?** Jeder, der eingeladen ist — aber nur für sich selbst. Wenn du auf das Häkchen in deiner Zeile tippst, ändert sich nur **dein** Eintrag. Die anderen Eingeladenen sehen das ebenfalls (du wirst grün), aber ihr eigener Stand bleibt, bis sie selbst tippen. Snoozen funktioniert genauso: nur deine Sicht wird verschoben, andere sind unbeeindruckt.
@@ -579,7 +579,7 @@ Eine gemeinsame Einkaufsliste für den Haushalt — halb füllt sie sich von sel
 
 **„Hab ich immer da".** Neben jedem Eintrag sitzt ein kleiner Vorrats-Haken (Kisten-Symbol). Tippst du ihn, wandert die Sache in deinen Vorrat und kommt **nie wieder** von selbst auf die Liste — praktisch für Salz, Öl, Mehl, die sonst jede Woche neu draufstünden. Unten in der Liste siehst du deinen Vorrat und kannst einen Namen wieder freigeben.
 
-**Mit dem Haushalt teilen.** Oben in der Liste unter **„Mit dem Haushalt teilen"** nimmst du Kontakte dazu. Alle Beteiligten sehen **dieselbe** Liste — trägt einer etwas ein, taucht es bei den anderen auf.
+**Mit dem Haushalt teilen.** Oben in der Liste unter **„Mit dem Haushalt teilen"** nimmst du Kontakte dazu. Wen du dazunimmst, bekommt zuerst die Annehmen-Frage (siehe **Menschen → Wenn jemand etwas mit dir teilt**); nach dem Annehmen sehen alle Beteiligten **dieselbe** Liste — trägt einer etwas ein, taucht es bei den anderen auf.
 
 **Abhaken beim Einkaufen — mit Name.** Legst du im Laden „Milch" in den Wagen, tippst du den Haken links an der Zeile. Die anderen sehen dann **„Gekauft: Anna"** — so weiß jeder, dass sich schon jemand kümmert. Haken **zwei** dasselbe ab (weil beide gleichzeitig unterwegs waren), stehen beide Namen dran plus ein kleiner Hinweis **„Doppelkauf?"** — damit fällt so ein Missgeschick wenigstens auf. Der Haken ist dein eigener: er zeigt an, dass **du** es gekauft hast.
 

@@ -35,7 +35,8 @@ export type ShareKind =
   | "cost"
   | "budget"
   | "task"
-  | "task_list";
+  | "task_list"
+  | "calendar";
 
 /** Eine geparkte, noch nicht angenommene Freigabe. */
 export interface PendingShare {
@@ -81,6 +82,13 @@ interface ShareHandler {
    * deren Paket den VOLLEN Objekt-Stand trägt: Liste/Umfrage/Einkaufsliste/Aufgabe).
    */
   accumulate?: (existing: unknown, incoming: unknown) => unknown;
+  /**
+   * Optionale feature-eigene Aktion beim ABLEHNEN (zusätzlich zur generischen
+   * Ablehn-Notiz). Gebraucht vom Kalender: eine abgelehnte Termin-Einladung muss
+   * dem Organisator die Absage (RSVP `declined`) zurückmelden — die bestehende
+   * Zu-/Absage bleibt erhalten, das Gate wird nur das Tor davor.
+   */
+  onDecline?: (payload: unknown) => void;
 }
 
 const handlers = new Map<ShareKind, ShareHandler>();
@@ -270,8 +278,11 @@ export function acceptPendingShare(id: string): void {
   removePendingShare(id);
 }
 
-/** „Ablehnen" — verwirft still + merkt die Ablehnung (Re-Announce prompt nicht erneut). */
+/** „Ablehnen" — verwirft + merkt die Ablehnung (Re-Announce prompt nicht erneut).
+ *  Feature-eigenes `onDecline` (z.B. Kalender: RSVP-Absage an den Organisator) läuft zuerst. */
 export function declinePendingShare(id: string): void {
+  const share = getPendingShare(id);
+  if (share) handlers.get(share.kind)?.onDecline?.(share.payload);
   addDeclined(id);
   removePendingShare(id);
 }

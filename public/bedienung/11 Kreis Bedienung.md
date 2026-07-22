@@ -135,6 +135,7 @@ Bargeld läuft über beide Seiten, wie eine Quittung: Das Kind fragt an → der 
 ## Wichtig zu wissen
 
 * **Nichts liegt auf einem Server.** Momente, Pinnwand, Abstimmungen, Kosten, Wer-bringt-was, Budget, Taschengeld und die Familie reisen **direkt von Gerät zu Gerät**, nur an die Mitglieder der jeweiligen Gruppe. Der Server hebt nichts auf und führt auch keine Liste darüber.
+* **Geteiltes musst du erst annehmen.** Teilt dir jemand etwas — eine Liste, „Wer bringt was", eine Abstimmung, eine Pinnwand, Kosten oder ein Budget —, taucht es bei dir erst auf, nachdem du **„Annehmen"** getippt hast (mehr in **Menschen → Wenn jemand etwas mit dir teilt**). **Ausnahme:** was dein eigener Verwalter mit dir (Kind) teilt, kommt sofort.
 * **Ist jemand gerade aus, wartet die Nachricht bei dir** und geht raus, sobald er wieder da ist. Du musst nichts noch einmal antippen.
 * **Kosten teilen, Budget und Taschengeld bewegen kein Geld.** Es sind Notizbücher. Echtes Bezahlen kommt später in der Geld-Kachel.
 * **Momente sind nie öffentlich.** Sie gehen nur an die Gruppe — es gibt keinen Weg, sie in die Welt zu stellen.

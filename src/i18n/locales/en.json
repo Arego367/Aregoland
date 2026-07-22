@@ -5436,7 +5436,8 @@
     "kind_cost": "a cost split",
     "kind_budget": "a budget",
     "kind_task": "a task",
-    "kind_task_list": "a task list"
+    "kind_task_list": "a task list",
+    "kind_calendar": "an appointment"
   },
   "contactLink": {
     "title": "Add contact",

@@ -5436,7 +5436,8 @@
     "kind_cost": "eine Kosten-Aufteilung",
     "kind_budget": "ein Budget",
     "kind_task": "eine Aufgabe",
-    "kind_task_list": "eine Aufgaben-Liste"
+    "kind_task_list": "eine Aufgaben-Liste",
+    "kind_calendar": "einen Termin"
   },
   "contactLink": {
     "title": "Kontakt hinzufügen",
