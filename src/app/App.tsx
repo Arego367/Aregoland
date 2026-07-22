@@ -162,7 +162,7 @@ import { migratePendingRequestsOnce } from "@/app/lib/menschen-unknown";
 import { flushPendingContactRevokes, hasPendingContactRevokes } from "@/app/lib/contact-grants";
 import { flushGuardianDeliveries, hasGuardianDeliveries } from "@/app/lib/guardian-delivery-outbox";
 import { P2PManager, type P2PStatus, type CallSignal } from "@/app/lib/p2p-manager";
-import { sendMessageWakeup, sendCallRejectPush, sendCallAcceptPush, sendCallPush, sendCallCancelPush } from "@/app/lib/signal/push-wakeup";
+import { sendMessageWakeup, sendWakeup, sendCallRejectPush, sendCallAcceptPush, sendCallPush, sendCallCancelPush } from "@/app/lib/signal/push-wakeup";
 import { defaultRejectTemplate } from "@/app/lib/reject-templates";
 
 import { buildGroupRecipients, resolveContactRequestName, getPeerIdFromRoomId, resolveSenderDisplayName } from "@/app/lib/app-helpers";
@@ -1965,7 +1965,8 @@ export default function App() {
           if (r.delivered) continue;
           const target = recipients.find((x) => x.deviceId === r.deviceId);
           if (target) void savePendingFile(target.roomId, { msgId, fileData, fileName, fileMime, groupId: data.roomId });
-          void sendMessageWakeup(me.deviceId, signingKey, r.deviceId);
+          // 873h/G2: Datei weckt mit kind 'file' → „Neue Datei" statt „Neue Nachricht".
+          void sendWakeup(me.deviceId, signingKey, r.deviceId, 'file');
         }
       }
       return results.some((r) => r.delivered);
@@ -1980,7 +1981,8 @@ export default function App() {
     const { delivered, pendingDeviceIds } = await fanOutFile(manager, me.deviceId, data.id, fileData, fileName, fileMime, msgId);
     if (pendingDeviceIds.length > 0) {
       const signingKey = getSigningKey(me);
-      for (const deviceId of pendingDeviceIds) void sendMessageWakeup(me.deviceId, signingKey, deviceId);
+      // 873h/G2: 1:1-Datei weckt mit kind 'file' → „Neue Datei".
+      for (const deviceId of pendingDeviceIds) void sendWakeup(me.deviceId, signingKey, deviceId, 'file');
     }
     return delivered;
   }, [manager, identity]);

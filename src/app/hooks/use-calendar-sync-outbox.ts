@@ -359,12 +359,12 @@ export function useCalendarSyncOutbox(opts: {
         const sent = await manager.sendMoment(roomId, detail.moment);
         if (!sent) {
           addMomentPending(roomId, { kind: 'post', momentId: detail.moment.id, moment: detail.moment });
-          wakePeer(peerId, 'task');
+          wakePeer(peerId, 'moment');
         }
       }
     };
-    // Weck-Ruf mit 'revoke' (STILL), nicht 'task': der Moment verschwindet beim
-    // Empfänger — „Neue Aufgabe" für eine Rücknahme wäre eine falsche Meldung
+    // Weck-Ruf mit 'revoke' (STILL), nicht 'moment': der Moment verschwindet beim
+    // Empfänger — „Neuer Moment" für eine Rücknahme wäre eine falsche Meldung
     // (gleiche Regel wie bei Aufgaben-Rückzug/Austritt/Termin-Absage).
     const onSendMomentRevoke = async (e: Event) => {
       const detail = (e as CustomEvent<{ msg: MomentRevokeMessage; recipientDeviceIds: string[] }>).detail;
@@ -388,7 +388,7 @@ export function useCalendarSyncOutbox(opts: {
         const sent = await manager.sendMomentReact(roomId, detail.msg);
         if (!sent) {
           addMomentPending(roomId, { kind: 'react', momentId: detail.msg.momentId, msg: detail.msg });
-          wakePeer(peerId, 'task');
+          wakePeer(peerId, 'moment');
         }
       }
     };
@@ -401,7 +401,7 @@ export function useCalendarSyncOutbox(opts: {
         const sent = await manager.sendMomentComment(roomId, detail.msg);
         if (!sent) {
           addMomentPending(roomId, { kind: 'comment', momentId: detail.msg.momentId, msg: detail.msg });
-          wakePeer(peerId, 'task');
+          wakePeer(peerId, 'moment');
         }
       }
     };
@@ -710,7 +710,13 @@ export function useCalendarSyncOutbox(opts: {
       const roomId = deriveRoomId(myDeviceId, detail.targetUserId);
       manager.connect(roomId);
       const sent = await manager.sendBookingRelay(roomId, detail.message);
-      if (!sent) addBookingPending(roomId, detail.message);
+      if (!sent) {
+        addBookingPending(roomId, detail.message);
+        // 873h/G5: Elternsprechtag-Buchung (6.12) weckt den offline-Empfänger jetzt
+        // (kind 'space' → „Neues aus dem Haus") — vorher blieb sie bis zum nächsten
+        // zufälligen P2P-Treffen liegen. Inhaltsfrei; der Inhalt reist P2P nach.
+        wakePeer(detail.targetUserId, 'space');
+      }
     };
 
     // ── Abwesenheits-Sync Fan-Out (379d) ───────────────────────────────────
@@ -725,7 +731,12 @@ export function useCalendarSyncOutbox(opts: {
       const roomId = deriveRoomId(myDeviceId, detail.targetUserId);
       manager.connect(roomId);
       const sent = await manager.sendAbsenceRelay(roomId, detail.message);
-      if (!sent) addAbsencePending(roomId, detail.message);
+      if (!sent) {
+        addAbsencePending(roomId, detail.message);
+        // 873h/G5: Krank/Urlaub-Abwesenheit (6.11) weckt den offline-Empfänger jetzt
+        // (kind 'space' → „Neues aus dem Haus"). Inhaltsfrei; der Inhalt reist P2P nach.
+        wakePeer(detail.targetUserId, 'space');
+      }
     };
 
     // ── Taschengeld-Einstellung (11.14) ─────────────────────────────────────
@@ -747,7 +758,7 @@ export function useCalendarSyncOutbox(opts: {
         const sent = await manager.sendPocketMoneyConfig(roomId, msg);
         if (!sent) {
           addPocketMoneyPending(roomId, { kind: 'config', config: detail.config });
-          wakePeer(target, 'task');
+          wakePeer(target, 'family');
         }
       }
     };
@@ -773,7 +784,7 @@ export function useCalendarSyncOutbox(opts: {
         const sent = await manager.sendPocketMoneyEntry(roomId, msg);
         if (!sent) {
           addPocketMoneyPending(roomId, { kind: 'entry', entry: detail.entry });
-          wakePeer(target, 'task');
+          wakePeer(target, 'family');
         }
       }
     };
@@ -788,7 +799,7 @@ export function useCalendarSyncOutbox(opts: {
         const sent = await manager.sendPocketMoneyRequest(roomId, msg);
         if (!sent) {
           addPocketMoneyPending(roomId, { kind: 'request', request: detail.request });
-          wakePeer(target, 'task');
+          wakePeer(target, 'family');
         }
       }
     };
@@ -806,7 +817,7 @@ export function useCalendarSyncOutbox(opts: {
         const sent = await manager.sendFamilyReward(roomId, msg);
         if (!sent) {
           addTaskPending(roomId, { kind: 'family_reward', msg });
-          wakePeer(target, 'task');
+          wakePeer(target, 'family');
         }
       }
     };
@@ -823,7 +834,7 @@ export function useCalendarSyncOutbox(opts: {
         const sent = await manager.sendFamilyRound(roomId, msg);
         if (!sent) {
           addFamilyRoundPending(roomId, detail.round);
-          wakePeer(target, 'task');
+          wakePeer(target, 'family');
         }
       }
     };
@@ -840,7 +851,7 @@ export function useCalendarSyncOutbox(opts: {
         const sent = await manager.sendFamilyGroup(roomId, msg);
         if (!sent) {
           addFamilyGroupPending(roomId, detail.group);
-          wakePeer(target, 'task');
+          wakePeer(target, 'family');
         }
       }
     };
@@ -857,7 +868,7 @@ export function useCalendarSyncOutbox(opts: {
         const sent = await manager.sendGroupAreaConfig(roomId, msg);
         if (!sent) {
           addGroupAreasPending(roomId, detail.config);
-          wakePeer(target, 'task');
+          wakePeer(target, 'family');
         }
       }
     };
@@ -874,7 +885,7 @@ export function useCalendarSyncOutbox(opts: {
         const sent = await manager.sendPinboard(roomId, msg);
         if (!sent) {
           addPinboardPending(roomId, detail.entry);
-          wakePeer(target, 'task');
+          wakePeer(target, 'family');
         }
       }
     };
@@ -891,7 +902,7 @@ export function useCalendarSyncOutbox(opts: {
         const sent = await manager.sendBringList(roomId, msg);
         if (!sent) {
           addBringPending(roomId, detail.list);
-          wakePeer(target, 'task');
+          wakePeer(target, 'family');
         }
       }
     };
@@ -910,7 +921,7 @@ export function useCalendarSyncOutbox(opts: {
         const sent = await manager.sendShoppingList(roomId, msg);
         if (!sent) {
           addShoppingPending(roomId, detail.payload);
-          wakePeer(target, 'task');
+          wakePeer(target, 'family');
         }
       }
     };
@@ -927,7 +938,7 @@ export function useCalendarSyncOutbox(opts: {
         const sent = await manager.sendPoll(roomId, msg);
         if (!sent) {
           addPollPending(roomId, detail.poll);
-          wakePeer(target, 'task');
+          wakePeer(target, 'family');
         }
       }
     };
@@ -944,7 +955,7 @@ export function useCalendarSyncOutbox(opts: {
         const sent = await manager.sendCostItem(roomId, msg);
         if (!sent) {
           addCostPending(roomId, detail.kind, detail.item);
-          wakePeer(target, 'task');
+          wakePeer(target, 'family');
         }
       }
     };
@@ -963,7 +974,7 @@ export function useCalendarSyncOutbox(opts: {
         const sent = await manager.sendBudgetItem(roomId, msg);
         if (!sent) {
           addBudgetPending(roomId, { kind: detail.kind, item: detail.item });
-          wakePeer(target, 'task');
+          wakePeer(target, 'family');
         }
       }
     };
@@ -987,7 +998,12 @@ export function useCalendarSyncOutbox(opts: {
         });
         if (!sent) {
           addAttachmentPending(roomId, detail.attachmentId);
-          wakePeer(target, 'task');
+          // 873h: Ein Anhang begleitet einen Gruppen-Chat bzw. eine Aufgabe — mit
+          // DEREN Weck-Typ wecken (task-Anhang → 'task', Gruppen-Anhang → 'message'),
+          // damit die Meldung zum referenzierenden Inhalt passt statt einen eigenen
+          // Datei-Ping zu doppeln. (Kein 'family': Gruppen-Anhänge sind Menschen-
+          // Gruppen-Chats, keine Familien-Meldungen.)
+          wakePeer(target, detail.scope === 'task' ? 'task' : 'message');
         }
       }
     };

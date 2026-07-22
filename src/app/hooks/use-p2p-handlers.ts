@@ -559,12 +559,12 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             // Das Sprung-Ziel gleich mitgeben: Hier steht fest, WER geschrieben
             // hat — also führt der Tap direkt in diesen Chat statt nur auf die
             // Menschen-Liste. Rein lokal aufgelöst wie Name und Vorschau.
-            // Enrich-Typ = der Typ, mit dem der Sender GEWECKT hat. Dateien wecken
-            // HEUTE noch als 'message' (App.tsx); erst wenn h den Datei-Sender auf
-            // kind:'file' umstellt, muss dieser Enrich-Typ ebenfalls auf 'file' —
-            // sonst fände enrich('file') die gepostete 'message'-Meldung nicht.
+            // Enrich-Typ = der Typ, mit dem der Sender GEWECKT hat. Seit 873h weckt
+            // der Datei-Sender (App.tsx sendP2PFile) mit kind:'file' → die native
+            // „Neue Datei"-Meldung wird lokal mit Absender/Vorschau angereichert;
+            // Text mit 'message'.
             nativeEnrichWakeup(
-              'message',
+              isFileMsg ? 'file' : 'message',
               previewTitle,
               previewLevel === 'full' ? previewBody : undefined,
               chatId ? encodeNotificationTarget(targetForChat(chatId)) : undefined,
