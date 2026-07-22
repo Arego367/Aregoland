@@ -1508,9 +1508,17 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (!isSenderAccountBound(msg.senderDeviceId, peerId)) return;
       if (gateIncomingShare({ kind: 'task', objectId: msg.taskId, fromDeviceId: msg.senderDeviceId, peerId, title: msg.task.title ?? '', payload: { msg, peerId } }) !== 'apply') return;
       handleTaskInvite(msg, me.deviceId, me.displayName, peerId);
+      // 873n/G4+G9: Ein Listen-Eintrag reist als task_invite mit gesetzter listId.
+      // Er meldet sich als „Neuer Listen-Eintrag" über den 'list'-Schalter, nicht
+      // als „Neue Aufgabe" über 'task' (der tote list_item_member_added-Trigger
+      // fällt damit weg — der 'list'-Schalter deckt es).
+      const isListItem = !!msg.task.listId;
       if (taskWasAbsent && loadTasks().some((t) => t.id === msg.taskId)
-          && decideNotif('task', { senderDeviceId: peerId }).show) {
-        setToast({ text: i18n.t('settings.notifToastNewTask'), type: 'info' });
+          && decideNotif(isListItem ? 'list' : 'task', { senderDeviceId: peerId }).show) {
+        setToast({
+          text: i18n.t(isListItem ? 'settings.notifToastNewListItem' : 'settings.notifToastNewTask'),
+          type: 'info',
+        });
       }
     });
 

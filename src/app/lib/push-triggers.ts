@@ -18,8 +18,6 @@ export type PushTriggerKey =
   | "task_member_done"
   | "task_member_snoozed"
   | "list_item_member_done"
-  | "list_item_member_added"
-  | "task_comment"
   | "task_threshold_reached"
   | "task_parent_auto_done"
   | "task_member_reported"
@@ -29,8 +27,6 @@ export const PUSH_TRIGGER_KEYS: PushTriggerKey[] = [
   "task_member_done",
   "task_member_snoozed",
   "list_item_member_done",
-  "list_item_member_added",
-  "task_comment",
   "task_threshold_reached",
   "task_parent_auto_done",
   "task_member_reported",
@@ -54,8 +50,6 @@ export interface PushTriggerSettings {
   task_member_done: boolean;
   task_member_snoozed: boolean;
   list_item_member_done: boolean;
-  list_item_member_added: boolean;
-  task_comment: boolean;
   task_threshold_reached: boolean;
   task_parent_auto_done: boolean;
   task_member_reported: boolean;
@@ -69,8 +63,6 @@ export const PUSH_TRIGGER_DEFAULTS: PushTriggerSettings = {
   task_member_done: true,
   task_member_snoozed: true,
   list_item_member_done: true,
-  list_item_member_added: true,
-  task_comment: true,
   task_threshold_reached: true,
   task_parent_auto_done: true,
   task_member_reported: true,

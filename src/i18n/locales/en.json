@@ -1722,6 +1722,7 @@
     "notifToastNewCalendar": "New event",
     "notifToastNewTask": "New task",
     "notifToastNewList": "New shared list",
+    "notifToastNewListItem": "New list entry",
     "notifToastNewMoment": "New moment",
     "quietHoursTitle": "Quiet hours",
     "quietHoursDesc": "Time windows when you won't be notified — for example at school or while you sleep. A muted chat and quiet hours hold back sound and banners; the unread counter keeps counting quietly.",

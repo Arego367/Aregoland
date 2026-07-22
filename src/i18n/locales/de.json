@@ -1722,6 +1722,7 @@
     "notifToastNewCalendar": "Neuer Termin",
     "notifToastNewTask": "Neue Aufgabe",
     "notifToastNewList": "Neue geteilte Liste",
+    "notifToastNewListItem": "Neuer Listen-Eintrag",
     "notifToastNewMoment": "Neuer Moment",
     "quietHoursTitle": "Ruhezeiten",
     "quietHoursDesc": "Zeitfenster, in denen du nicht benachrichtigt wirst — zum Beispiel in der Schule oder im Schlaf. Ein stummgeschalteter Chat und Ruhezeiten unterdrücken Ton und Banner; der Ungelesen-Zähler läuft still weiter.",

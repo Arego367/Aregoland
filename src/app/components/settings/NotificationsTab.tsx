@@ -183,8 +183,6 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
     { key: "task_member_done", label: t("settings.notifTaskMemberDone"), desc: t("settings.notifTaskMemberDoneDesc") },
     { key: "task_member_snoozed", label: t("settings.notifTaskMemberSnoozed"), desc: t("settings.notifTaskMemberSnoozedDesc") },
     { key: "list_item_member_done", label: t("settings.notifListItemMemberDone"), desc: t("settings.notifListItemMemberDoneDesc") },
-    { key: "list_item_member_added", label: t("settings.notifListItemMemberAdded"), desc: t("settings.notifListItemMemberAddedDesc") },
-    { key: "task_comment", label: t("settings.notifTaskComment"), desc: t("settings.notifTaskCommentDesc") },
     { key: "task_threshold_reached", label: t("settings.notifTaskThresholdReached"), desc: t("settings.notifTaskThresholdReachedDesc") },
     { key: "task_parent_auto_done", label: t("settings.notifTaskParentAutoDone"), desc: t("settings.notifTaskParentAutoDoneDesc") },
     { key: "task_member_reported", label: t("settings.notifTaskMemberReported"), desc: t("settings.notifTaskMemberReportedDesc") },
