@@ -624,6 +624,36 @@ export default function ChatScreen({
     messagesRoomRef.current = roomId;
     setMessages(loadHistory(roomId));
   }
+
+  /**
+   * 896 — Eine SELBST erzeugte Nachricht in den Zustand UND sofort synchron in den
+   * gespeicherten Verlauf schreiben.
+   *
+   * Der Persist-Effekt weiter unten war bis jetzt der EINZIGE Punkt, an dem eigene
+   * Nachrichten in den Speicher gehen — und er ist ein `useEffect`, läuft also erst
+   * nach dem Rendern. Genau daran ging im EMPFANG schon einmal eine Nachricht
+   * verloren (455, Aras: „sehe den Chat sofort, Nachricht ist nicht drin, auch nach
+   * App-Neustart weg"); Android friert Hintergrund-WebViews ein, dort laufen
+   * passive Effekte unter Umständen gar nicht mehr. Der Empfangspfad schreibt
+   * seither synchron — das Senden nicht.
+   *
+   * Wer auf „Senden" tippt und das Gerät sofort sperrt, oder wessen Sprachnachricht/
+   * Datei erst fertig wird, während die App schon im Hintergrund ist, verliert die
+   * Nachricht aus dem EIGENEN Verlauf. Über die Outbox (message-fanout schreibt vor
+   * dem Senden) geht sie trotzdem raus und kommt beim Empfänger an: ein Chat, in dem
+   * die eigene Nachricht fehlt, die der andere beantwortet.
+   *
+   * Idempotent — der Effekt schreibt später denselben Stand, die Id-Prüfung hält
+   * Doppel raus. Gleiches Muster wie der Empfangspfad in use-p2p-handlers.
+   */
+  const appendOwnMessage = useCallback((msg: Message) => {
+    setMessages((prev) => [...prev, msg]);
+    if (!isPersistableRoom(roomId)) return;
+    const hist = loadHistory(roomId);
+    if (hist.some((m) => m.id === msg.id)) return;
+    saveHistory(roomId, [...hist, msg]);
+  }, [roomId]);
+
   const [inputText, setInputText] = useState("");
   const [replyTo, setReplyTo] = useState<Message | null>(null);
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
@@ -815,12 +845,12 @@ export default function ChatScreen({
     // aus dem Zustand heraus schreibt `saveHistory` sie sonst inline in den
     // localStorage — genau das, was die Trennung verhindern soll.
     const storedMsg = await externalizeMedia(newMsg, 'direct');
-    setMessages((prev) => [...prev, storedMsg]);
+    appendOwnMessage(storedMsg); // 896: sofort persistent, nicht erst im Effekt
     onLastMessageRef.current?.('Bild');
 
     const sent = await sendP2PFile(base64, `foto_${msgId}.jpg`, 'image/jpeg', msgId);
     setMessages((prev) => prev.map((m) => m.id === msgId ? { ...m, status: sent ? m.status : 'pending' } : m));
-  }, [closeCamera, sendP2PFile]);
+  }, [closeCamera, sendP2PFile, appendOwnMessage]);
 
   // Kamera-Stream an Video-Element binden
   useEffect(() => {
@@ -1151,7 +1181,7 @@ export default function ChatScreen({
       : null;
     const ts = meta.startedAt || Date.now();
     const callMsg = buildCallChatMessage({ callType, direction, durationSeconds, timestamp: ts });
-    setMessages((prev) => [...prev, callMsg]);
+    appendOwnMessage(callMsg); // 896: sofort persistent, nicht erst im Effekt
     saveCallLogEntry({
       id: callMsg.id,
       contactId: chatId,
@@ -1162,7 +1192,7 @@ export default function ChatScreen({
       durationSeconds,
     });
     window.dispatchEvent(new CustomEvent('aregoland-call-logged'));
-  }, [isGroup, callType, chatId, chatName, chatAvatar]);
+  }, [isGroup, callType, chatId, chatName, chatAvatar, appendOwnMessage]);
 
   // Aufnahme aufräumen wenn Anruf endet
   const prevCallStateRef = useRef(callState);
@@ -1747,7 +1777,7 @@ export default function ChatScreen({
         type: "text",
         replyTo: replyTo ? { id: replyTo.id, text: replyTo.text, sender: replyTo.sender === "me" ? "Du" : chatName } : undefined,
       };
-      setMessages((prev) => [...prev, newMessage]);
+      appendOwnMessage(newMessage); // 896: sofort persistent, nicht erst im Effekt
       onLastMessageRef.current?.(inputText);
 
       const result = await sendP2PMessage(inputText, newMessage.id);
@@ -1820,7 +1850,7 @@ export default function ChatScreen({
         fileMime: file.type,
       };
       const storedMsg = await externalizeMedia(newMsg, 'direct');
-      setMessages((prev) => [...prev, storedMsg]);
+      appendOwnMessage(storedMsg); // 896: sofort persistent, nicht erst im Effekt
       onLastMessageRef.current?.(isImage ? 'Bild' : file.name);
 
       // Chunked über P2P senden (nicht als Text-Nachricht, sondern via sendFile)
@@ -1871,7 +1901,7 @@ export default function ChatScreen({
             fileData: dataUrl, fileName: 'voice.webm', fileMime: mimeType,
           };
           const storedMsg = await externalizeMedia(newMsg, 'direct');
-          setMessages((prev) => [...prev, storedMsg]);
+          appendOwnMessage(storedMsg); // 896: sofort persistent, nicht erst im Effekt
           onLastMessageRef.current?.('Sprachnachricht');
 
           const sent = await sendP2PFile(base64, 'voice.webm', mimeType, msgId);
@@ -1887,7 +1917,7 @@ export default function ChatScreen({
     } catch (err) {
       console.error('[Voice] Mikrofon nicht verfügbar:', err);
     }
-  }, [sendP2PFile]);
+  }, [sendP2PFile, appendOwnMessage]);
 
   const stopRecording = useCallback(() => {
     if (recordingTimerRef.current) clearInterval(recordingTimerRef.current);

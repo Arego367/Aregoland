@@ -12,7 +12,9 @@ import {
   recoverByEudiHash,
   addThisDeviceToEudi,
   defaultDeviceName,
+  setOwnDisplayName,
 } from "@/app/auth/identity";
+import { isDeviceId } from "@/app/auth/crypto";
 import { ensureAccountSecret, setAccountSecret } from "@/app/auth/account-secret";
 import { upgradeFskViaEudi, linkToGuardian } from "@/app/lib/fsk-actions";
 import { childLinkErrorMessage } from "@/app/lib/child-link-error";
@@ -30,15 +32,24 @@ import PrivacyPolicy from "./PrivacyPolicy";
 import { hasPrivacyConsent, recordPrivacyConsent } from "@/app/lib/privacy-consent";
 
 /**
- * Zwei-Türen-Onboarding (Aufgabe 441h).
+ * Türen-Onboarding (Aufgabe 441h).
  *
- * Erster Eindruck der App: freundlich verpackt, keine Schranke-Optik. Zwei Wege
+ * Erster Eindruck der App: freundlich verpackt, keine Schranke-Optik. Drei Wege
  * führen aus dem unbestätigten Zustand (verified=false):
- *  - Tür A „Verifiziere dich mit EUDI" → EUDI-Hochstufung (ab Alter 6; auch ein
- *    Kind darf das allein). Setzt `verified=true` und die echte FSK-Stufe.
+ *  - Tür A „Eigenes Konto einrichten" → Name + Alter (ab 6; auch ein Kind darf
+ *    das allein). Setzt `verified=true` und die FSK-Stufe. In der Testphase ist
+ *    das Alter Selbstauskunft; der echte Wallet-Bind kommt zum Live-Gang.
  *  - Tür B „Dieses Gerät gehört einem Kind" → Verwalter-Anbinden (QR vom Eltern-
  *    Gerät scannen). Koppelt das Gerät an einen Verwalter; die Stufe setzt danach
  *    der Verwalter.
+ *  - Tür C „Dieses Gerät zu meinem Konto hinzufügen" → Geräte-Kopplung; Name und
+ *    Stufe kommen mit dem Konto mit, darum fragt diese Tür nichts davon ab.
+ *
+ * 896 — Warum der NAME in Tür A steht: die Identität entsteht beim ersten Start
+ * still (App.tsx: `createIdentity("")`) und fällt für den Anzeigenamen auf die
+ * Geräte-ID zurück. Danach fragte nirgends jemand nach einem Namen. Wer nicht von
+ * selbst in „Mein Konto" ging, hieß bei jedem Kontakt wie eine Hex-Kennung —
+ * Support-Ticket #89 („Eingeladene Mitglieder werden nach Geräte ID angezeigt").
  *
  * Wird in App.tsx VOR der App gerendert, solange ein Konto weder verifiziert noch
  * an einen Verwalter gekoppelt ist. `onComplete()` schließt das Onboarding, sobald
@@ -84,18 +95,37 @@ export default function OnboardingScreen({ onComplete }: Props) {
     return () => window.removeEventListener("keydown", onKey);
   }, [showPolicy]);
 
-  // ── Tür A: EUDI ────────────────────────────────────────────────────────────
+  // ── Tür A: eigenes Konto ───────────────────────────────────────────────────
+  // 896: Der Name gehört hierher. Die Identität entsteht beim ersten Start still
+  // (App.tsx: `createIdentity("")`) und fällt für den Anzeigenamen auf die
+  // Geräte-ID zurück; gefragt wurde danach nirgends. Wer nicht von selbst in
+  // „Mein Konto" ging, hieß bei jedem Kontakt wie eine Hex-Kennung — genau der
+  // Nutzer-Befund aus Support-Ticket #89 („Eingeladene Mitglieder werden nach
+  // Geräte ID angezeigt"). Ein Erst-Tester von außen merkt das nicht einmal: bei
+  // IHM steht ja sein eigener Name nirgends im Weg.
+  //
+  // Ein schon gesetzter echter Name (Konto aus einer früheren Sitzung) wird
+  // vorbelegt; die Geräte-ID nie — sie ist ein Platzhalter, kein Name.
+  const [ownName, setOwnName] = useState(() => {
+    const stored = loadIdentity()?.displayName ?? "";
+    return isDeviceId(stored) ? "" : stored;
+  });
   const [eudiLevel, setEudiLevel] = useState<(typeof EUDI_LEVELS)[number]>(6);
   const [verifying, setVerifying] = useState(false);
   const [eudiNote, setEudiNote] = useState<string | null>(null);
 
   const verifyEudi = useCallback(async () => {
     if (verifying) return;
+    if (!ownName.trim()) return;
     const identity = loadIdentity();
     if (!identity) return;
     setVerifying(true);
     setEudiNote(null);
     try {
+      // 896: Namen VOR allem anderen festschreiben. Ohne ihn trägt die still
+      // erzeugte Identität die Geräte-ID als Anzeigenamen, und jeder Kontakt
+      // sieht eine Hex-Kennung statt eines Menschen (Support-Ticket #89).
+      setOwnDisplayName(ownName);
       // Bis zum echten Wallet-Bind würfelt die App den Hash selbst (Mock).
       let hash = getEudiHash();
       if (!hash) {
@@ -121,7 +151,7 @@ export default function OnboardingScreen({ onComplete }: Props) {
     } finally {
       setVerifying(false);
     }
-  }, [verifying, eudiLevel, onComplete, t]);
+  }, [verifying, eudiLevel, ownName, onComplete, t]);
 
   // ── Tür B: Verwalter-Anbinden ───────────────────────────────────────────────
   const scannerRef = useRef<Html5Qrcode | null>(null);
@@ -426,10 +456,33 @@ export default function OnboardingScreen({ onComplete }: Props) {
                 </span>
                 <div>
                   <h2 className="font-semibold text-fg">{t("onboarding.doorEudiTitle")}</h2>
-                  <p className="text-sm text-fg-muted">{t("onboarding.eudiPickAge")}</p>
+                  <p className="text-sm text-fg-muted">{t("onboarding.selfSetupSubtitle")}</p>
                 </div>
               </div>
 
+              {/* 896: Name zuerst — ohne ihn heißt man bei allen anderen wie eine
+                  Geräte-Kennung (Support-Ticket #89). */}
+              <div className="space-y-2">
+                <label htmlFor="onboarding-name" className="block text-sm font-medium text-fg">
+                  {t("onboarding.nameLabel")}
+                </label>
+                <input
+                  id="onboarding-name"
+                  type="text"
+                  value={ownName}
+                  onChange={(e) => setOwnName(e.target.value)}
+                  autoComplete="nickname"
+                  maxLength={60}
+                  placeholder={t("onboarding.namePlaceholder")}
+                  aria-describedby="onboarding-name-hint"
+                  className="w-full min-h-[44px] px-4 py-3 rounded-xl bg-surface border border-line text-fg placeholder:text-fg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                />
+                <p id="onboarding-name-hint" className="text-xs text-fg-muted">
+                  {t("onboarding.nameHint")}
+                </p>
+              </div>
+
+              <p className="text-sm font-medium text-fg">{t("onboarding.eudiPickAge")}</p>
               <div
                 role="radiogroup"
                 aria-label={t("onboarding.eudiPickAge")}
@@ -464,10 +517,15 @@ export default function OnboardingScreen({ onComplete }: Props) {
                 </NoticeBox>
               )}
 
-              <Button block onClick={verifyEudi} disabled={verifying}>
+              <Button block onClick={verifyEudi} disabled={verifying || !ownName.trim()}>
                 <ShieldCheck size={18} aria-hidden="true" />
                 {verifying ? t("common.loading") : t("onboarding.eudiConfirm")}
               </Button>
+              {!ownName.trim() && (
+                <p role="status" className="text-xs text-fg-muted text-center">
+                  {t("onboarding.nameRequired")}
+                </p>
+              )}
             </div>
           )}
 

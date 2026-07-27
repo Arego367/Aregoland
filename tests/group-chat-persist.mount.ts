@@ -115,6 +115,35 @@ export async function typeAndSend(text: string): Promise<void> {
   await new Promise((r) => setTimeout(r, 400));
 }
 
+/**
+ * 896 — Senden und den Speicher SOFORT lesen, ohne der Seite dazwischen eine
+ * Runde zu lassen.
+ *
+ * Der Punkt ist das Fehlen jedes `await` zwischen Enter und Lesen. React
+ * verarbeitet ein Tastatur-Ereignis mit Vorrang und rendert noch im Ereignis
+ * fertig — passive Effekte (`useEffect`, und damit der Persist-Effekt des
+ * ChatScreen) laufen aber erst in einer SPÄTEREN Runde. Was hier im Speicher
+ * steht, hat also der Sende-Pfad selbst geschrieben, nicht der Effekt.
+ *
+ * Genau darauf kommt es an: auf einem eingefrorenen Android-Hintergrund-WebView
+ * kann diese spätere Runde ausbleiben (der Empfangspfad schreibt seit 455 aus
+ * demselben Grund synchron). Ein Test mit `await` dazwischen wäre auch dann
+ * grün, wenn allein der Effekt schriebe — er würde nichts prüfen.
+ */
+export async function sendAndReadStoreSameTick(text: string, roomId: string): Promise<StoredMessage[]> {
+  const host = document.getElementById('chat-host')!;
+  const textarea = host.querySelector('textarea') as HTMLTextAreaElement;
+  const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!;
+  setter.call(textarea, text);
+  textarea.dispatchEvent(new Event('input', { bubbles: true }));
+  // Das Eintippen darf sich Zeit lassen — es ist nicht der geprüfte Teil, und
+  // ohne diese Runde stünde der Text womöglich noch nicht im State.
+  await new Promise((r) => setTimeout(r, 100));
+  // AB HIER kein Innehalten mehr: Enter und Lesen im selben Durchgang.
+  textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  return readStored(roomId);
+}
+
 // Das Kopf-Menü und der Lösch-Dialog werden vom Spec über echte
 // Playwright-Klicks bedient, nicht von hier aus: Radix hört auf Pointer-Events,
 // ein `.click()` aus dem Seiten-Kontext öffnet das Menü gar nicht erst.

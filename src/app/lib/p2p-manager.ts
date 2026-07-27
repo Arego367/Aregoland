@@ -46,6 +46,13 @@ import type { SharedBirthday } from '@/app/lib/birthday';
 import type { AccountDevice } from '@/app/lib/account-devices';
 import type { MlsWelcomeInner } from '@/app/lib/mls/welcome';
 import { INTERNAL_CONTROL_TYPES, looksLikeInternalControlText } from '@/app/lib/internal-control-types';
+import {
+  RENEGOTIATE_CLEANUP_MS,
+  renegotiateAfterCleanup,
+  renegotiateDelayMs,
+  renegotiateNextStep,
+  renegotiateReset,
+} from '@/app/lib/renegotiate-ladder';
 
 export type P2PStatus =
   | 'connecting'
@@ -456,14 +463,20 @@ export async function buildIceServers(): Promise<RTCIceServer[]> {
 // bleiben, sendet der Server nie wieder ein `peer_joined` — ohne eigenen
 // Anstoß bliebe der Room dauerhaft in 'waiting' und jede Nachricht hinge in
 // der Pending-Queue, beidseitig, obwohl beide online sind (Forgejo #49). Die
-// Treppe stößt gestaffelt einen frischen Handshake an; nach der letzten Stufe
-// stoppt sie (weitere Anstöße kommen von ensureFreshConnection beim nächsten
-// Sende-Versuch oder vom peer_joined, wenn die Gegenseite neu joint).
+// Treppe stößt gestaffelt einen frischen Handshake an.
 // 740: Die Treppe läuft NUR, solange die Gegenseite im Room ist (peersInRoom,
 // aus joined/peer_joined/peer_left) — ein Stups/Offer in einen leeren Room
 // verpufft (der Server puffert nichts) und öffnet dabei sinnlos TURN-
 // Allokationen; peer_joined übernimmt den Aufbau, wenn die Gegenseite kommt.
-const RENEGOTIATE_DELAYS_MS = [1_000, 3_000, 8_000, 20_000, 30_000] as const;
+// 896: Nach der letzten schnellen Stufe hörte die Treppe GANZ auf. Auf echten
+// Geräten ist genau das der Dauerzustand: die Anruf-Diagnose eines Testgeräts
+// zeigt reihenweise `renegotiate try=1..5`, danach `data channel close` — und
+// dann stundenlang nichts mehr, obwohl Leitung offen und Gegenseite im Room
+// blieb. In dieser Zeit klingelt kein Anruf und keine Nachricht kommt an; nur
+// ein zufälliger Leitungs-Neuaufbau oder eine Nutzer-Aktion holte die
+// Verbindung zurück. Darum gibt die Treppe nicht mehr auf, sondern geht in eine
+// langsame Dauerschleife. Der Takt selbst (Stufen, Dauerschleife, Aufräum-Frist)
+// liegt in `renegotiate-ladder.ts` — reine Rechenlogik, dort mit Smoke-Test.
 
 // 448ag: Zustell-Quittung. Nach dem Senden einer 1:1-Nachricht über den
 // (scheinbar offenen) DataChannel wartet der Absender so lange auf die
@@ -505,6 +518,10 @@ interface Conn {
    *  siehe RENEGOTIATE_DELAYS_MS und scheduleRenegotiate(). */
   renegotiateTimer?: ReturnType<typeof setTimeout>;
   renegotiateAttempts: number;
+  /** 896: Die schnelle Treppe ist durch — ab hier läuft die langsame
+   *  Dauerschleife (RENEGOTIATE_IDLE_RETRY_MS). Ein echter neuer Anstoß
+   *  (Erfolg, peer_joined, ensureFreshConnection) setzt sie zurück. */
+  renegotiateSlow?: boolean;
   /** 740: Wie viele FREMDE Sockets im Signaling-Room sind. Kein lokales
    *  Mitzählen, sondern absoluter Abgleich: `joined`, `peer_joined` und
    *  `peer_left` tragen die Live-Room-Größe (`peers`) vom Server — jeder
@@ -1532,6 +1549,14 @@ export class P2PManager {
     // Sende-Versuch (Fan-out) stößt den Wiederaufbau hier mit an; bei gesunder
     // Verbindung oder laufendem Aufbau ist das ein No-Op.
     if (c.channel?.readyState !== 'open' && c.status !== 'connecting' && !this.renegotiateBuildFresh(c)) {
+      // 896: Ein Anstoß von außen (Senden, Anruf-Weckruf, Kontakt-Anlage) fängt
+      // die Treppe wieder ganz unten an. Vorher blieb `renegotiateAttempts` nach
+      // einer erschöpften Treppe auf dem Höchstwert stehen — der Nutzer drückte
+      // „Senden"/„Anrufen" und der ERSTE Versuch kam erst 30 s später (in der
+      // Dauerschleife sogar erst nach einer Minute). Genau die gefühlte
+      // „mal geht's, mal nicht"-Verzögerung. cancel+schedule stellt einen schon
+      // laufenden Timer neu; ein FRISCHER Aufbau wird oben ausgeschlossen.
+      this.cancelRenegotiate(c, true);
       this.scheduleRenegotiate(c);
     }
   }
@@ -1557,7 +1582,13 @@ export class P2PManager {
    *  Kanal offen) und bei peer_left (Gegenseite weg → peer_joined übernimmt). */
   private cancelRenegotiate(c: Conn, resetAttempts: boolean) {
     if (c.renegotiateTimer) { clearTimeout(c.renegotiateTimer); c.renegotiateTimer = undefined; }
-    if (resetAttempts) c.renegotiateAttempts = 0;
+    // 896: Zurücksetzen heißt auch raus aus der langsamen Dauerschleife — der
+    // nächste Bruch bekommt wieder die schnelle Treppe von 1 s an.
+    if (resetAttempts) {
+      const fresh = renegotiateReset();
+      c.renegotiateAttempts = fresh.attempts;
+      c.renegotiateSlow = fresh.slow;
+    }
   }
 
   /**
@@ -1602,7 +1633,8 @@ export class P2PManager {
     let me: string | undefined;
     try { me = loadIdentity()?.deviceId; } catch { me = undefined; }
     if (!me || (parts[0] !== me && parts[1] !== me)) return;
-    const delay = RENEGOTIATE_DELAYS_MS[Math.min(c.renegotiateAttempts, RENEGOTIATE_DELAYS_MS.length - 1)];
+    // 896: In der Dauerschleife gilt der lange Takt, sonst die schnelle Treppe.
+    const delay = renegotiateDelayMs({ attempts: c.renegotiateAttempts, slow: !!c.renegotiateSlow });
     c.renegotiateTimer = setTimeout(() => {
       c.renegotiateTimer = undefined;
       if (c.destroyed) return;
@@ -1624,7 +1656,11 @@ export class P2PManager {
         logDiag('connection', 'renegotiate (reoffer-request)', `room=${diagShortId(c.roomId)} try=${c.renegotiateAttempts}`);
         this.mux.sendToRoom(c.roomId, { type: 'reoffer' });
       }
-      if (c.renegotiateAttempts < RENEGOTIATE_DELAYS_MS.length) this.scheduleRenegotiate(c);
+      // 896: Die schnelle Treppe steigt weiter; ihre letzte Stufe (und jeder
+      // Versuch der Dauerschleife) geht in die Aufräum-Frist, aus der heraus die
+      // Dauerschleife den nächsten Versuch stellt. Aufgegeben wird nie.
+      const next = renegotiateNextStep({ attempts: c.renegotiateAttempts, slow: !!c.renegotiateSlow });
+      if (next === 'ladder') this.scheduleRenegotiate(c);
       else this.armRenegotiateCleanup(c);
     }, delay);
   }
@@ -1637,6 +1673,8 @@ export class P2PManager {
    * und kein späterer Sende-Anstoß käme mehr durch den Frische-Guard. Der
    * Watchdog setzt den Room zurück auf 'waiting'; peer_joined (Gegenseite
    * kommt wieder) oder der nächste Sende-Versuch greifen dann normal.
+   * 896: Danach ist NICHT Schluss — von hier aus stellt die langsame
+   * Dauerschleife den nächsten Versuch (siehe RENEGOTIATE_IDLE_RETRY_MS).
    */
   private armRenegotiateCleanup(c: Conn) {
     if (c.destroyed || c.renegotiateTimer) return;
@@ -1645,7 +1683,14 @@ export class P2PManager {
       if (c.destroyed || c.channel?.readyState === 'open') return;
       this.teardownPeer(c);
       this.setStatus(c, 'waiting');
-    }, 25_000);
+      // 896: ab hier langsamer Dauertakt statt Stille. scheduleRenegotiate hört
+      // von selbst auf, wenn der Room leer ist (peersInRoom === 0) oder die
+      // Leitung liegt — dann übernimmt peer_joined/der Reconnect wieder.
+      const after = renegotiateAfterCleanup({ attempts: c.renegotiateAttempts, slow: !!c.renegotiateSlow });
+      c.renegotiateAttempts = after.attempts;
+      c.renegotiateSlow = after.slow;
+      this.scheduleRenegotiate(c);
+    }, RENEGOTIATE_CLEANUP_MS);
   }
 
   // ── Callbacks registrieren ─────────────────────────────────────────────────
@@ -3176,6 +3221,9 @@ export class P2PManager {
         // peers-Feld) — nie fälschlich auf „leer" fallen (Forgejo-#49-Heilung).
         c.peersInRoom = typeof peers === 'number' ? Math.max(0, peers - 1) : (c.peersInRoom ?? 0) + 1;
         this.cancelRenegotiate(c, false); // 680: frischer Peer → normaler Aufbau
+        // 896: Die Gegenseite ist frisch im Room — falls wir in der langsamen
+        // Dauerschleife hingen, wieder auf die schnelle Treppe.
+        c.renegotiateSlow = false;
         void this.startWebRTC(c, true);
       },
       onPeerLeft: (peers) => {

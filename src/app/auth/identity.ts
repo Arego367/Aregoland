@@ -917,6 +917,32 @@ export function setOwnDeviceName(name: string): void {
   try { localStorage.setItem(OWN_DEVICE_NAME_KEY, clean); } catch { /* Quota */ }
 }
 
+/**
+ * 896 — Wie DIESER Mensch bei anderen heißt.
+ *
+ * `createIdentity('')` (der stille Erst-Start ohne UI-Schritt) fällt für den
+ * Anzeigenamen auf die Geräte-ID zurück. Wer danach nirgends einen Namen setzt,
+ * erscheint bei jedem Kontakt als Hex-Kennung — der Nutzer-Befund aus
+ * Support-Ticket #89 („Eingeladene Mitglieder werden nach Geräte ID angezeigt").
+ * Das Onboarding fragt den Namen darum jetzt gleich beim ersten Start ab.
+ *
+ * Nur der Anzeigename in der Identität wird geschrieben: das Profil leitet
+ * Vor-/Nachname daraus ab, solange es selbst noch leer ist (ProfileScreen →
+ * `defaultProfile`). Ein leerer Name ändert nichts (No-Op), damit ein echter
+ * Name nie versehentlich zurück auf die Geräte-ID fällt.
+ */
+export function setOwnDisplayName(name: string): void {
+  const clean = (name ?? '').trim();
+  if (!clean) return;
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return;
+    const stored = JSON.parse(raw) as Record<string, unknown>;
+    stored.displayName = clean;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(stored));
+  } catch { /* defekter Speicher / Quota — der Name bleibt änderbar in Mein Konto */ }
+}
+
 /** Persistiert FSK + Kind-Status aus dem Recover-Result lokal. */
 function applyRecoverState(hash: string, existing: RecoverFoundResult, identity: UserIdentity): void {
   localStorage.setItem(EUDI_HASH_KEY, hash);

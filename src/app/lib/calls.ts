@@ -93,8 +93,9 @@ export function buildCallChatMessage(p: {
  * NUR aus Kontexten nutzen, in denen der ChatScreen für diesen Room NICHT
  * gemountet ist (z.B. verpasster Anruf bei geschlossenem Chat) — sonst
  * überschreibt der ChatScreen-State den direkt geschriebenen Eintrag. Der
- * gemountete ChatScreen fügt den Eintrag stattdessen über seinen Message-State
- * ein (und persistiert ihn über den normalen saveHistory-Effekt).
+ * gemountete ChatScreen legt den Eintrag stattdessen über `appendOwnMessage`
+ * ab — das schreibt Zustand UND Speicher, und zwar sofort statt erst im
+ * Persist-Effekt (896).
  */
 export function appendCallToHistory(roomId: string, msg: StoredMessage): void {
   if (!isPersistableRoom(roomId)) return;

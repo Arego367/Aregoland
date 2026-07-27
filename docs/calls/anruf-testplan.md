@@ -47,6 +47,22 @@ Anruf-Schnelllauf (`workflow_dispatch`) erhalten, laeuft aber nicht mehr auf Pus
 die In-Chat-Anrufverlauf-Helfer (`buildCallChatMessage`/`appendCallToHistory`/geteilte ID).
 Laeuft im CI vor dem Browser-Lauf.
 
+**(c) Wiederbelebung der Verbindung (896)** — die Schicht UNTER Anruf und Chat.
+Bricht die WebRTC-Verbindung, waehrend die Signaling-Leitung offen bleibt (Netz-Blip,
+Pfadwechsel, Mobilfunk), holt nur die Wiederbelebungs-Treppe sie zurueck. Steht sie
+nicht, klingelt kein Anruf und kommt keine Nachricht an — und zwar STILL, beide Seiten
+zeigen sich weiter als online. Zwei Netze:
+- `tests/renegotiate-ladder.smoke.mjs` — der TAKT (`src/app/lib/renegotiate-ladder.ts`)
+  ueber 24 h simulierter Zeit: die Treppe hoert nie auf, und sie haemmert nicht.
+- `tests/p2p-renegotiate.spec.ts` — dass der P2PManager diesen Takt an ECHTEN
+  Verbindungen abfaehrt (zwei Browser-Kontexte, echter Signaling-Server, echtes WebRTC):
+  Kanal-Abbruch heilt sich selbst und die gestaute Nachricht kommt an, beide Rollen
+  wachen auf, in einen leeren Room feuert die Treppe nicht.
+
+Anlass: die Anruf-Diagnose aus Support-Ticket #89 (Deckblatt 874, echtes Handy). Sie
+zeigt reihenweise `renegotiate try=1..5` und danach STUNDEN ohne einen einzigen
+Versuch — die Treppe gab nach fuenf Stufen auf. Genau das „mal geht's, mal nicht".
+
 **Lokal ausfuehren:**
 ```
 # Nur die Anruf-Schicht schnell:
@@ -130,6 +146,16 @@ Selten, nur wenn Tester + Automat schon gruen sind:
   wieder gesperrt (Sperrbildschirm erscheint, restliche App NICHT bedienbar).
   `Ablehnen` raeumt ebenfalls sauber weg, ohne Entsperren.
 - **Doppel-Klingeln:** es klingelt nur EINS, nicht App-Ton + System-Ton gleichzeitig (440l).
+- **Fremdes Netz / Mobilfunk statt WLAN (896):** denselben Anruf einmal ueber Mobilfunk
+  fuehren, auf BEIDEN Seiten. Dort greift der TURN-Notweg (in der Diagnose als
+  „ICE relay (TURN-Notweg)" sichtbar) — genau der Pfad, der im WLAN-Labor nie laeuft.
+- **Verbindung kommt von selbst zurueck (896):** Anruf/Chat laufen, dann das Netz kurz
+  kappen (Flugmodus an/aus) und die App NICHT anfassen. Ohne eigenes Zutun muss binnen
+  ein bis zwei Minuten wieder ein Anruf durchkommen. Beleg in der Diagnose (Mein Konto
+  → Diagnose → Verbindung): nach den `renegotiate try=…`-Zeilen darf KEINE stille
+  Luecke ueber zwei Minuten stehen, solange die Leitung offen ist.
+- **Erst-Kontakt aus fremdem Netz (896, Schritt C):** ein Geraet, das noch nie mit dem
+  anderen verbunden war, aus einem fremden WLAN/Mobilfunk hinzufuegen und anrufen.
 
 **Nachrichten — nur am echten Handy pruefbar (446):**
 - **Gesperrt geweckt:** Handy gesperrt/App beendet, A schreibt → das Handy wacht
@@ -144,6 +170,9 @@ Selten, nur wenn Tester + Automat schon gruen sind:
 ## Code-Anker
 - **Test (Smoke):** `tests/call-e2e.spec.ts`
 - **Test (Zwei-Kontext, echter Server):** `tests/call-2ctx-e2e.spec.ts`
+- **Test (Wiederbelebung):** `tests/renegotiate-ladder.smoke.mjs`, `tests/p2p-renegotiate.spec.ts`
+- **Wiederbelebungs-Takt:** `src/app/lib/renegotiate-ladder.ts` (Timer: `p2p-manager.ts`
+  → `scheduleRenegotiate`/`armRenegotiateCleanup`)
 - **CI:** `.forgejo/workflows/call-tests.yml`
 - **State-Machine:** `src/app/lib/call-manager.ts`
 - **Nachrichten-Notif (Android):** `desktop/tauri-plugin-aregolandnative/android/.../AregolandFcmService.kt`

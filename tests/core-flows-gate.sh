@@ -327,6 +327,16 @@ SMOKE_TESTS=(
 
   # ANRUF — Anrufverlauf-/In-Chat-Anruf-Logik
   tests/call-log.smoke.mjs
+  # ANRUF + CHAT — Takt der Wiederbelebungs-Treppe (renegotiate-ladder.ts, 896).
+  # Traegt die Schicht, auf der BEIDES haengt: bricht die WebRTC-Verbindung, waehrend
+  # die Signaling-Leitung offen bleibt, holt nur diese Treppe sie zurueck. Sie hoerte
+  # nach fuenf Stufen GANZ auf — die Anruf-Diagnose aus Support-Ticket #89 (Deckblatt
+  # 874, echtes Handy) zeigt danach Loecher von 6 bis 90 Minuten ohne einen einzigen
+  # Versuch; in dieser Zeit klingelt kein Anruf und kommt keine Nachricht an. Der Test
+  # faehrt den Takt ueber 24 h simulierter Zeit ab und nagelt beide Seiten fest: es
+  # hoert nie auf, und es haemmert nicht (Akku/TURN). Gegenproben stehen im Kopf der
+  # Datei — vier Stueck, jede einzeln nachgestellt und rot gesehen.
+  tests/renegotiate-ladder.smoke.mjs
 )
 
 # ── Signaling-Server-Abhaengigkeiten VOR Phase 1 sicherstellen ──────────────
@@ -465,6 +475,19 @@ PLAYWRIGHT_TESTS=(
   tests/call-2ctx-e2e.spec.ts
   tests/group-call-seal.spec.ts
   tests/space-call-reconnect.spec.ts
+  # ANRUF + CHAT — die Wiederbelebungs-Treppe an ECHTEN Verbindungen (zwei Browser-
+  # Kontexte, echter Signaling-Server-Subprozess, echtes WebRTC). Der Smoke-Test in
+  # Phase 1 prueft den TAKT, dieser hier prueft, dass der P2PManager ihn wirklich
+  # abfaehrt: Kanal-Abbruch heilt sich selbst und die gestaute Nachricht kommt an,
+  # beide Rollen (Re-Offer-Seite und die per `reoffer` bittende Seite) wachen auf,
+  # in einen LEEREN Room feuert die Treppe nicht, und ein abgewiesener Dritt-Joiner
+  # vergiftet die Anwesenheit nicht.
+  #
+  # Die Datei stand seit 680 da, lief aber in KEINEM Gate — genau die Lage, aus der
+  # in diesem Repo schon mehrfach ein still verrotteter Test wurde. Sie deckt die
+  # Bruchklasse ab, wegen der 1:1-Chat und Anruf nach einem Netz-Blip beidseitig tot
+  # blieben (Forgejo #49), und laeuft in ~24 s.
+  tests/p2p-renegotiate.spec.ts
   # CHAT — Signal-Protokoll, Signal-QA (X3DH/Double-Ratchet/Forward-Secrecy/
   #        TOFU/Identitaets-Stabilitaet), Avatar-Transport,
   #        Kontakt-Teilen-Payload (Unicode-Roundtrip)
@@ -539,6 +562,17 @@ PLAYWRIGHT_TESTS=(
   #    Dev-Server weiter und wird dort zum 404.
   # ───────────────────────────────────────────────────────────────────────────
   tests/console-errors.spec.ts
+  # ANMELDEN — der Erst-Start, wie ihn ein FREMDER sieht (896): Datenschutz-Tor,
+  # Tuer-Wahl, Konto anlegen. Zwei Stolpersteine sassen genau hier, und beide sieht
+  # man nur von aussen: die Identitaet entsteht still ohne Namen (jeder Kontakt sah
+  # eine Hex-Kennung statt eines Menschen — Nutzer-Befund in Support-Ticket #89),
+  # und die Tuer dahin hiess „Mit EUDI bestaetigen", also nach einer Voraussetzung,
+  # die in der Testphase niemand hat. Der Test laeuft ueber die ECHTE App mit
+  # frischem Profil, nie ueber von Hand gesetzte Schluessel — sonst pruefte er einen
+  # Zustand, den nur er selbst herstellt, und haette die Luecke nie bemerkt.
+  # Gegenproben stehen im Kopf der Datei (drei, jede einzeln rot gesehen).
+  # Ohne WebRTC → ~9 s.
+  tests/onboarding-first-run.spec.ts
   # KINDERSCHUTZ — der Verwalter-Schalter „Anrufe" auf der GERAETE-Seite: kommt die
   # Zustellung am Gate an, sperrt sie den ausgehenden 1:1-Anruf, und laesst sie
   # Erwachsene in Ruhe. Ohne WebRTC → ~10 s, deterministisch. Aufgenommen auf

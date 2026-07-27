@@ -104,6 +104,44 @@ test.describe('Gruppen-Chat-Verlauf', () => {
     expect(stored.some((s) => s.text === 'Selbst-Gesendet-Gruppe')).toBe(true);
   });
 
+  /**
+   * 896 — Die eigene Nachricht liegt SOFORT im Speicher, nicht erst wenn der
+   * Persist-Effekt drankommt.
+   *
+   * Der Effekt war bis dahin der einzige Schreiber für selbst gesendete
+   * Nachrichten. Effekte laufen nach dem Rendern — auf einem eingefrorenen
+   * Android-Hintergrund-WebView unter Umständen gar nicht mehr. Der EMPFANG
+   * schreibt darum seit 455 synchron (Aras: „sehe den Chat sofort, Nachricht ist
+   * nicht drin, auch nach App-Neustart weg"); das Senden zog nie nach. Folge:
+   * wer auf Senden tippt und sofort sperrt, verliert die Nachricht aus dem
+   * eigenen Verlauf — beim Empfänger kommt sie über die Outbox trotzdem an.
+   *
+   * Der Test liest den Speicher OHNE Innehalten direkt nach dem Enter (siehe
+   * `sendAndReadStoreSameTick`). Genau dieses fehlende `await` ist die Prüfung:
+   * mit einer Wartezeit dazwischen wäre er auch dann grün, wenn allein der
+   * Effekt schriebe.
+   *
+   * Gegenprobe vor dem Eintragen: in `ChatScreen.handleSendMessage`
+   * `appendOwnMessage(newMessage)` zurück auf `setMessages((prev) => [...prev,
+   * newMessage])` gedreht (= der Zustand vor 896) → rot („Verlauf leer");
+   * zurückgebaut wieder grün. Der Test daneben ('selbst gesendete
+   * Gruppen-Nachricht liegt im Speicher') bleibt bei dieser Gegenprobe GRÜN — er
+   * wartet und sieht darum nur den Effekt. Deshalb steht dieser hier extra.
+   */
+  test('eigene Nachricht steht sofort im Speicher (ohne den Persist-Effekt)', async ({ page }) => {
+    const sofort = await M(page)(async (room) => {
+      const m = (window as never as { M: typeof Mount }).M;
+      m.resetStored(room);
+      await m.mountChat(room, false);
+      const out = await m.sendAndReadStoreSameTick('Sofort-Persistent', room);
+      m.unmountChat();
+      m.resetStored(room);
+      return out;
+    }, PAIR_ROOM);
+
+    expect(sofort.some((s) => s.text === 'Sofort-Persistent')).toBe(true);
+  });
+
   test('Gegenprobe 1:1 — unverändert persistent', async ({ page }) => {
     const stored = await M(page)(async (room) => {
       const m = (window as never as { M: typeof Mount }).M;
