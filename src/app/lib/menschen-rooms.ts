@@ -1,6 +1,7 @@
 /** Floating-Logik für Räume in der Menschen-Liste (siehe Aufgabe 1021h) und Pro-Raum-Anruf-Verbergen (1021i). */
 
 import type { MenschenEntry } from "@/app/lib/menschen";
+import { countUnseenChannels } from "@/app/lib/space-chat-unread";
 
 const ROOM_FLOATING_KEY = "aregoland_room_floating";
 const SPACES_KEY = "aregoland_spaces";
@@ -66,6 +67,8 @@ export function spaceEventAllowed(spaceId: string, cls: SpaceEventClass): boolea
 interface MinimalChannel {
   id: string;
   unreadCount?: number;
+  /** 873u: mit-gesyncter Kanal-Stand — Grundlage der Ungelesen-Marke. */
+  lastMessageTime?: string;
 }
 
 interface MinimalMember {
@@ -180,6 +183,16 @@ function sumUnread(space: MinimalSpace): number {
   for (const ch of space.channels ?? []) n += ch.unreadCount ?? 0;
   for (const sr of space.rooms ?? space.subrooms ?? []) {
     for (const ch of sr.channels ?? []) n += ch.unreadCount ?? 0;
+  }
+  // 873u: Kein echter Zähler vorhanden (die Nachrichten liegen noch nicht auf dem
+  // Gerät), aber der mit-gesyncte Kanal-Stand sagt, dass etwas kam → als 1 zählen,
+  // damit das Haus in der Menschen-Liste überhaupt als „hat Neues" auftaucht.
+  if (n === 0) {
+    const all = [
+      ...(space.channels ?? []),
+      ...(space.rooms ?? space.subrooms ?? []).flatMap((sr) => sr.channels ?? []),
+    ];
+    if (countUnseenChannels(all) > 0) return 1;
   }
   return n;
 }

@@ -103,6 +103,7 @@ import { getSigningKey, requiresTouchToSign } from "@/app/auth/identity";
 import { sendWakeup } from "@/app/lib/signal/push-wakeup";
 import { decideNotif } from "@/app/lib/notif-gate";
 import { spaceEventAllowed } from "@/app/lib/menschen-rooms";
+import { markChannelRead, seedChannelRead, channelHasUnseen, countUnseenChannels } from "@/app/lib/space-chat-unread";
 import { redistributeFolderKeysToMember } from "@/app/lib/space-cloud-folder-key-sync";
 import { signData } from "@/app/auth/crypto";
 import SpaceCloudTab from "./SpaceCloudTab";
@@ -479,6 +480,19 @@ function wakeSpaceTargets(
 }
 
 /**
+ * 873u: Alle Kanäle eines Hauses flach — die eigenen plus die der Unter-Räume.
+ * Für die Ungelesen-Marken (jeder Kanal hat seine eigene).
+ */
+function collectSpaceChannels(space: {
+  channels?: readonly SpaceChannel[];
+  rooms?: readonly { channels?: readonly SpaceChannel[] }[];
+}): SpaceChannel[] {
+  const out: SpaceChannel[] = [...(space.channels ?? [])];
+  for (const r of space.rooms ?? []) out.push(...(r.channels ?? []));
+  return out;
+}
+
+/**
  * 873i: Wen darf ein Beitrag (News/Ankündigung/Termin) wecken? Nur Mitglieder, die
  * ihn auch SEHEN dürfen — ein rollen-beschränkter Beitrag soll niemanden wecken,
  * der danach nichts findet. Der Autor selbst fällt in wakeSpaceTargets weg.
@@ -535,6 +549,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   useEffect(() => subscribeSpacesChanged(() => {
     const userSpaces = loadSpaces().filter(s => s.id !== AREGOLAND_OFFICIAL_ID);
     const ordered = applyOrder([AREGOLAND_OFFICIAL_SPACE, ...userSpaces]);
+    // 873u: Kanäle, die wir zum ersten Mal sehen, mit ihrem aktuellen Stand als
+    // gelesen einbuchen — sonst leuchtete nach einem Beitritt der ganze Bestand
+    // als „neu" auf. Erst was DANACH kommt, gilt als ungelesen.
+    for (const s of ordered) seedChannelRead(collectSpaceChannels(s));
     setSpaces(ordered);
     setSelectedSpace(prev => prev ? (ordered.find(s => s.id === prev.id) ?? prev) : prev);
   }), []);
@@ -4274,9 +4292,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
   const handleOpenChannel = (channel: SpaceChannel) => {
     setOpenChannel(channel);
-    setChatMessages(loadSpaceChatMessages(channel.id));
+    const opened = loadSpaceChatMessages(channel.id);
+    setChatMessages(opened);
     setChatInput("");
     connectToChannel(channel);
+    // 873u: Kanal als gelesen markieren — bis zur neuesten bekannten Nachricht
+    // (nicht „jetzt"): so bleibt eine Nachricht, die während des Lesens per
+    // Nachzug hereinkommt, korrekt als neu erkennbar.
+    markChannelRead(channel.id, opened[opened.length - 1]?.timestamp ?? channel.lastMessageTime);
     // Reset unread
     if (selectedSpace) {
       const updated = {
@@ -4290,6 +4313,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   };
 
   const handleCloseChannel = () => {
+    // 873u: Beim Verlassen bis zur letzten gesehenen Nachricht als gelesen markieren
+    // — was danach kommt, ist wieder neu.
+    if (openChannel) {
+      markChannelRead(openChannel.id, chatMessages[chatMessages.length - 1]?.timestamp);
+    }
     if (wsRef.current) { wsRef.current.close(); wsRef.current = null; }
     retryPendingDecryptRef.current = null; // 664: Anlauf nur bei offenem Channel
     setOpenChannel(null);
@@ -4943,11 +4971,27 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             })()}
             {!isOfficial && (() => {
               const unread = (space.channels ?? []).reduce((s, ch) => s + (ch.unreadCount ?? 0), 0);
-              return unread > 0 ? (
+              // 873u: Steht keine echte Zahl zur Verfügung (Kanal nie offen gehabt →
+              // die Nachrichten liegen noch nicht auf dem Gerät), zeigt der mit-
+              // gesyncte Kanal-Stand wenigstens, DASS es Neues gibt: ein Punkt statt
+              // einer erfundenen Zahl.
+              const unseen = countUnseenChannels(collectSpaceChannels(space));
+              if (unread > 0) {
+                return (
+                  <div className="flex items-center mt-1">
+                    <span className="ms-auto w-5 h-5 rounded-full bg-accent text-accent-fg text-[10px] font-bold flex items-center justify-center">
+                      {unread > 9 ? "9+" : unread}
+                    </span>
+                  </div>
+                );
+              }
+              return unseen > 0 ? (
                 <div className="flex items-center mt-1">
-                  <span className="ms-auto w-5 h-5 rounded-full bg-accent text-accent-fg text-[10px] font-bold flex items-center justify-center">
-                    {unread > 9 ? "9+" : unread}
-                  </span>
+                  <span
+                    className="ms-auto w-2.5 h-2.5 rounded-full bg-accent"
+                    role="img"
+                    aria-label={t('spaces.unseenDotLabel')}
+                  />
                 </div>
               ) : null;
             })()}
@@ -7999,11 +8043,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           {new Date(ch.lastMessageTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                         </span>
                       )}
-                      {ch.unreadCount > 0 && (
+                      {ch.unreadCount > 0 ? (
                         <span className="w-5 h-5 rounded-full bg-accent text-accent-fg text-[10px] font-bold flex items-center justify-center shrink-0">
                           {ch.unreadCount > 9 ? "9+" : ch.unreadCount}
                         </span>
-                      )}
+                      ) : channelHasUnseen(ch) ? (
+                        /* 873u: Neues da, Anzahl (noch) unbekannt → Punkt statt Zahl. */
+                        <span
+                          className="w-2.5 h-2.5 rounded-full bg-accent shrink-0"
+                          role="img"
+                          aria-label={t('spaces.unseenDotLabel')}
+                        />
+                      ) : null}
                     </button>
                   ))}
 
