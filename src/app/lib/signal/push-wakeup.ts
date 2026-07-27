@@ -351,13 +351,16 @@ export async function sendWakeup(
 ): Promise<void> {
   const now = Date.now();
   const last = lastMessageWakeupByTarget.get(targetDeviceId) ?? 0;
-  if (now - last < MESSAGE_WAKEUP_THROTTLE_MS) return;
+  if (now - last < MESSAGE_WAKEUP_THROTTLE_MS) {
+    noteWakeupSend(kind, 'gedrosselt');
+    return;
+  }
   lastMessageWakeupByTarget.set(targetDeviceId, now);
   try {
     const timestamp = new Date().toISOString();
     const dataToSign = deviceId + targetDeviceId + timestamp;
     const signature = await signData(signingKey, dataToSign);
-    await fetch(`${SIGNALING_BASE_URL}/push/wakeup`, {
+    const resp = await fetch(`${SIGNALING_BASE_URL}/push/wakeup`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -368,8 +371,31 @@ export async function sendWakeup(
         timestamp,
       }),
     });
+    noteWakeupSend(kind, String(resp.status));
   } catch {
     /* Wecken ist best-effort — Netzfehler nicht eskalieren. */
+    noteWakeupSend(kind, 'Netzfehler');
+  }
+}
+
+/**
+ * Sende-Seite der Push-Sonde sichtbar machen.
+ *
+ * Vorher protokollierte NICHTS, dass ein Weck-Ruf rausgeht — bei „beim Empfänger
+ * kommt nichts an" ließ sich darum nicht unterscheiden, ob gar keiner gesendet
+ * wurde oder ob er unterwegs verloren geht. Jetzt steht der Versuch samt Ergebnis
+ * in der Sonde.
+ *
+ * INHALTSFREI: nur Typ + HTTP-Ergebnis (bzw. „gedrosselt"/„Netzfehler") — KEIN
+ * Ziel-Gerät, kein Absender, kein Inhalt. Über ein window-Event statt Direkt-Import,
+ * weil `diagnostics` → `native/bridge` → hierher importiert (Modul-Zyklus).
+ */
+function noteWakeupSend(kind: WakeupKind, result: string): void {
+  try {
+    if (typeof window === 'undefined') return;
+    window.dispatchEvent(new CustomEvent('aregoland-wakeup-sent', { detail: { kind, result } }));
+  } catch {
+    /* Diagnose ist Beiwerk — nie den Weck-Pfad gefährden. */
   }
 }
 

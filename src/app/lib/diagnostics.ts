@@ -706,8 +706,18 @@ export function initDiagnosticsProbes(): void {
     const d = (e as CustomEvent<{ target?: unknown }>).detail;
     logDiag("push", "notification-clicked", `ziel=${decodeNotificationTarget(d?.target)?.screen ?? "?"}`);
   });
-  window.addEventListener("aregolandnative:user-unlocked", () => {
-    logDiag("push", "user-unlocked (Gerät entsperrt)");
+  // Sende-Seite: geht ein Weck-Ruf überhaupt raus, und was antwortet der Server?
+  // Ohne diese Zeile ließ sich „beim Empfänger kommt nichts an" nicht von „es wurde
+  // nie einer gesendet" unterscheiden. Inhaltsfrei — nur Typ + Ergebnis.
+  window.addEventListener("aregoland-wakeup-sent", (e) => {
+    const d = (e as CustomEvent<{ kind?: string; result?: string }>).detail;
+    logDiag("push", "wakeup gesendet", `typ=${d?.kind ?? "?"} ergebnis=${d?.result ?? "?"}`);
+  });
+  // Registrierung der nativen Ereignis-Brücke — schlägt sie fehl, kommt vom
+  // Gerät NIE ein `push-wakeup` an, und vorher sah man das nirgends.
+  window.addEventListener("aregoland-native-bridge", (e) => {
+    const d = (e as CustomEvent<{ event?: string; ok?: boolean }>).detail;
+    logDiag("push", d?.ok ? "Brücke verbunden" : "BRÜCKE FEHLGESCHLAGEN", `ereignis=${d?.event ?? "?"}`);
   });
   // Token-Registrierung beim Signaling-Server (von bridge.ts gefeuert, 564b).
   window.addEventListener("aregoland-push-register", (e) => {

@@ -164,28 +164,45 @@ async function bridgeTauriNativeEvents(): Promise<void> {
     const relay = (winEvent: string) => (payload: unknown) => {
       window.dispatchEvent(new CustomEvent(winEvent, { detail: payload ?? {} }));
     };
-    await addPluginListener(TAURI_NATIVE_PLUGIN, 'fcmTokenChanged', relay('aregolandnative:fcm-token-changed'));
-    await addPluginListener(TAURI_NATIVE_PLUGIN, 'pushWakeup', relay('aregolandnative:push-wakeup'));
+    // Jeden Hörer EINZELN anmelden und Fehler einzeln auffangen (873aa): vorher
+    // hingen alle an einem gemeinsamen try — schlug der erste fehl, wurden die
+    // folgenden (u.a. `pushWakeup`!) nie angemeldet, und zwar lautlos. Genau das
+    // wäre von außen als „Weckruf kommt nie an" erschienen, ohne jede Spur.
+    // Zusätzlich wird jede Anmeldung in die Push-Sonde geschrieben (nur Name +
+    // ok/Fehler, kein Inhalt) — window-Event statt Import (Zyklus bridge↔diagnostics).
+    const bridgeOne = async (pluginEvent: string, winEvent: string) => {
+      try {
+        await addPluginListener(TAURI_NATIVE_PLUGIN, pluginEvent, relay(winEvent));
+        try { window.dispatchEvent(new CustomEvent('aregoland-native-bridge', { detail: { event: pluginEvent, ok: true } })); } catch { /* egal */ }
+      } catch {
+        try { window.dispatchEvent(new CustomEvent('aregoland-native-bridge', { detail: { event: pluginEvent, ok: false } })); } catch { /* egal */ }
+      }
+    };
+    await bridgeOne('fcmTokenChanged', 'aregolandnative:fcm-token-changed');
+    await bridgeOne('pushWakeup', 'aregolandnative:push-wakeup');
     // Tap auf eine Weck-Meldung: `detail.target` trägt das Sprung-Ziel (JSON,
     // rein lokal gebildet). Nimmt die Inbox in notification-target.ts an.
-    await addPluginListener(TAURI_NATIVE_PLUGIN, 'notificationClicked', relay('aregolandnative:notification-clicked'));
+    await bridgeOne('notificationClicked', 'aregolandnative:notification-clicked');
     // Foto-Sicherung (Aufgabe 497ap): neue Aufnahmen + Permission-Ergebnis auf
     // dieselben window-Events spiegeln, die photo-backup-bridge schon hört.
-    await addPluginListener(TAURI_NATIVE_PLUGIN, 'photoBackupBatch', relay('aregolandnative:photo-backup-batch'));
-    await addPluginListener(TAURI_NATIVE_PLUGIN, 'photoBackupPermissionResult', relay('aregolandnative:photo-backup-permission-result'));
+    await bridgeOne('photoBackupBatch', 'aregolandnative:photo-backup-batch');
+    await bridgeOne('photoBackupPermissionResult', 'aregolandnative:photo-backup-permission-result');
     // Anruf (Aufgabe 497s): native Anruf-Ereignisse auf dieselben window-Events
     // spiegeln, die use-p2p-handlers (call-incoming) und App.tsx (call-accepted/
     // -rejected) bereits hören. Gepufferte Kaltstart-Events holt das Frontend per
     // flushNativeColdStartCalls() nach, sobald seine Hörer stehen.
-    await addPluginListener(TAURI_NATIVE_PLUGIN, 'callIncoming', relay('aregolandnative:call-incoming'));
-    await addPluginListener(TAURI_NATIVE_PLUGIN, 'callAccepted', relay('aregolandnative:call-accepted'));
-    await addPluginListener(TAURI_NATIVE_PLUGIN, 'callRejected', relay('aregolandnative:call-rejected'));
+    await bridgeOne('callIncoming', 'aregolandnative:call-incoming');
+    await bridgeOne('callAccepted', 'aregolandnative:call-accepted');
+    await bridgeOne('callRejected', 'aregolandnative:call-rejected');
     // 558m: persistenter nativer Anruf-Mitschnitt (Sperrbildschirm/geschlossen,
     // überlebt eine tote WebView). Die Hülle reicht ihn bei jedem drainPendingCallEvents
     // durch; call-diagnostics sortiert die Zeilen nach Zeitstempel in die Diagnose ein.
-    await addPluginListener(TAURI_NATIVE_PLUGIN, 'callNativeDiag', relay('aregolandnative:call-native-diag'));
+    await bridgeOne('callNativeDiag', 'aregolandnative:call-native-diag');
   } catch {
-    // Plugin ohne Event-Unterstützung → keine Brücke, kein Fehler.
+    // `@tauri-apps/api/core` gar nicht ladbar → keine Brücke, kein Fehler.
+    // (Einzelne fehlschlagende Hörer fängt jetzt bridgeOne ab, nicht mehr dieses
+    // äußere try — sonst riss der erste Fehler alle folgenden mit.)
+    try { window.dispatchEvent(new CustomEvent('aregoland-native-bridge', { detail: { event: 'alle', ok: false } })); } catch { /* egal */ }
   }
 }
 
