@@ -92,6 +92,23 @@ class CallForegroundService : Service() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 var type = ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
                 var camApplied = false
+                // 892 (Diagnose): Fehlt RECORD_AUDIO, weist Android ab Version 14
+                // den Start mit Mikrofon-Typ zurueck — der Dienst stirbt unten im
+                // Catch und der Anruf bleibt tonlos. Bisher stand dazu nur ein
+                // Log.w im Systemprotokoll, das am Geraet niemand sieht. Der
+                // Zustand gehoert in dieselbe Anruf-Diagnose wie alles andere,
+                // sonst ist „es klingelt, aber niemand hoert etwas" nicht
+                // nachvollziehbar. Der Kamera-Typ darueber wird laengst so
+                // geprueft — das hier zieht das Mikrofon gleich.
+                if (ContextCompat.checkSelfPermission(this, android.Manifest.permission.RECORD_AUDIO) !=
+                    android.content.pm.PackageManager.PERMISSION_GRANTED
+                ) {
+                    CallDiagStore.log(
+                        applicationContext,
+                        "fg-service:no-mic-permission",
+                        "RECORD_AUDIO fehlt — Vordergrunddienst startet nicht, Anruf bleibt ohne Ton",
+                    )
+                }
                 // Kamera-Typ nur deklarieren, wenn die CAMERA-Laufzeit-Permission
                 // schon erteilt ist — ab Android 14 wirft startForeground sonst eine
                 // SecurityException und der Dienst stürbe KOMPLETT (auch Mikrofon weg).
@@ -116,7 +133,18 @@ class CallForegroundService : Service() {
             // Fehlt die Laufzeit-Permission (RECORD_AUDIO/CAMERA) oder verbietet die
             // Android-14-Hintergrund-Start-Regel den Start, lieber sauber aufgeben als
             // crashen — getUserMedia meldet den Fehler dann sichtbar in der WebView.
+            // 892: zusaetzlich in die Anruf-Diagnose, nicht nur ins Systemprotokoll.
+            // Ab Ziel-API-Level 35/36 zieht Android die Hintergrund-Start-Regeln
+            // weiter an; scheitert der Dienst kuenftig haeufiger, muss man das am
+            // Geraet ablesen koennen statt es zu erraten.
             Log.w(TAG, "startForeground failed", t)
+            try {
+                CallDiagStore.log(
+                    applicationContext,
+                    "fg-service:start-failed",
+                    "${t.javaClass.simpleName}: ${t.message}",
+                )
+            } catch (_: Throwable) {}
             try { stopSelf() } catch (_: Throwable) {}
             return false
         }

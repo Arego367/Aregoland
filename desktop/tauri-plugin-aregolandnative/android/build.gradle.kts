@@ -9,11 +9,19 @@ plugins {
 
 android {
     namespace = "eu.aregoland.plugin.nativebridge"
-    compileSdk = 34
+    // Android 16 (API 36) — das von Google Play ab 31.08.2026 geforderte
+    // Ziel-Level. compileSdk ist hier das Entscheidende: es bestimmt, gegen
+    // welche Plattform-API dieses Modul überhaupt kompilieren darf (z.B.
+    // Service.onTimeout, neue ServiceInfo-Typen). Das LAUFZEIT-Verhalten legt
+    // dagegen allein der targetSdk des App-Moduls fest (gen/android) — in einem
+    // com.android.library-Modul ist targetSdk seit AGP 7 nur noch Lint-Hinweis.
+    // Beide werden trotzdem gleich geführt, damit Lint dieselben Regeln prüft,
+    // die zur Laufzeit gelten, und die beiden Werte nie auseinanderlaufen.
+    compileSdk = 36
 
     defaultConfig {
         minSdk = 24
-        targetSdk = 34
+        targetSdk = 36
         consumerProguardFiles("proguard-rules.pro")
     }
 

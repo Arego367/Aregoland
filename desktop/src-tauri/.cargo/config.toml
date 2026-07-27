@@ -1,0 +1,39 @@
+# 16-KB-Speicherseiten für die nativen Android-Bibliotheken.
+#
+# WARUM: Android 15 führt Geräte mit 16-KB-Speicherseiten ein (bisher 4 KB).
+# Eine native Bibliothek, deren ELF-Segmente auf 4 KB ausgerichtet sind, lädt
+# auf so einem Gerät NICHT — die App startet dort gar nicht erst. Google Play
+# verlangt darum von jeder App, die Android 15 (API 35) oder höher zielt und
+# nativen Code mitbringt, 16-KB-Ausrichtung. Wir zielen auf API 36, und die
+# Tauri-Hülle bringt mit `libaregoland_desktop_lib.so` (Rust-Kern, ein .so je
+# ABI) genau solchen nativen Code mit.
+#
+# WAS FEHLTE: Das Android-NDK ab r27 richtet standardmäßig auf 16 KB aus — aber
+# nur für seine eigenen Build-Systeme. Rust ruft den NDK-Clang als reinen
+# Linker-Treiber auf und erbt diese Voreinstellung NICHT. Gemessen an der
+# ausgelieferten v0.0.33 stand jedes LOAD-Segment aller vier ABIs auf
+# `align 0x1000` (4 KB). Der Linker-Schalter unten hebt das auf `0x4000`.
+#
+# Cargo findet diese Datei von `desktop/src-tauri` aufwärts — und auch aus dem
+# generierten `gen/android`, weil das ein Unterverzeichnis davon ist. Sie greift
+# damit für jeden Weg, auf dem der Rust-Kern gebaut wird (Release-Skript wie
+# Gradle-Aufruf).
+#
+# Gesetzt für alle vier ABIs, nicht nur die beiden 64-Bit: Pflicht ist es nur
+# dort (16-KB-Geräte sind 64-Bit), aber ein einheitlicher Wert lässt den
+# Nachweis im Release-Skript ohne ABI-Sonderfälle prüfen — und auf 32 Bit kostet
+# es nur ein paar Kilobyte Polsterung. `android-release.sh` misst die fertigen
+# .so-Dateien und bricht ab, wenn eine wieder auf 4 KB steht; dieser Schalter
+# hier darf also nie stillschweigend verlorengehen.
+
+[target.aarch64-linux-android]
+rustflags = ["-C", "link-arg=-Wl,-z,max-page-size=16384"]
+
+[target.x86_64-linux-android]
+rustflags = ["-C", "link-arg=-Wl,-z,max-page-size=16384"]
+
+[target.armv7-linux-androideabi]
+rustflags = ["-C", "link-arg=-Wl,-z,max-page-size=16384"]
+
+[target.i686-linux-android]
+rustflags = ["-C", "link-arg=-Wl,-z,max-page-size=16384"]

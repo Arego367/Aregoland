@@ -32,6 +32,8 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
@@ -1252,6 +1254,54 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
     private fun rootContainer(): ViewGroup? =
         activity.findViewById(android.R.id.content)
 
+    /**
+     * Rand-zu-Rand (Aufgabe 892): Ab Ziel-API-Level 35 zeichnet Android jede
+     * Activity zwingend unter Status- und Navigationsleiste — ein Abschalten
+     * gibt es nicht mehr. Die WebView-Oberflaeche faengt das ueber
+     * `env(safe-area-inset-*)` ab (viewport-fit=cover in index.html); die
+     * beiden NATIVEN Deckblaetter hier hingen dagegen an einer festen
+     * Polsterung und waeren unter Systemleiste bzw. Gestenbalken gerutscht —
+     * ausgerechnet beim Anruf ueber dem Sperrbildschirm, wo der unterste Knopf
+     * („Mit Nachricht ablehnen") dann nicht mehr sicher treffbar waere.
+     *
+     * Setzt darum Grundpolsterung PLUS Systemleisten/Kamera-Aussparung, und das
+     * auf zwei Wegen: einmal sofort (das Deckblatt wird nachtraeglich
+     * eingehaengt — ein Listener allein feuerte womoeglich erst nach dem ersten
+     * Zeichnen, das Deckblatt saesse einen Moment falsch) und dauerhaft per
+     * Listener fuer spaetere Aenderungen (Drehung, ein-/ausgeblendete Leisten).
+     * Die Insets werden NICHT verbraucht — Geschwister-Views (die WebView)
+     * bekommen sie unveraendert weiter.
+     */
+    private fun applyBarInsets(view: View, basePadding: Int) {
+        fun pad(insets: WindowInsetsCompat?) {
+            val bars = insets?.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
+            )
+            view.setPadding(
+                basePadding + (bars?.left ?: 0),
+                basePadding + (bars?.top ?: 0),
+                basePadding + (bars?.right ?: 0),
+                basePadding + (bars?.bottom ?: 0),
+            )
+        }
+        // Beim Bauen haengt die View noch nicht am Fenster, getRootWindowInsets
+        // liefert dann null — darum die decorView als Quelle dahinter.
+        try {
+            pad(
+                ViewCompat.getRootWindowInsets(view)
+                    ?: ViewCompat.getRootWindowInsets(activity.window.decorView),
+            )
+        } catch (t: Throwable) {
+            Log.w(TAG, "Insets initial nicht lesbar", t)
+            view.setPadding(basePadding, basePadding, basePadding, basePadding)
+        }
+        ViewCompat.setOnApplyWindowInsetsListener(view) { _, insets ->
+            pad(insets)
+            insets
+        }
+        try { ViewCompat.requestApplyInsets(view) } catch (_: Throwable) {}
+    }
+
     /** App in den Hintergrund schicken (Sperrbildschirm erscheint wieder). */
     private fun moveToBackground() {
         try { activity.moveTaskToBack(true) } catch (_: Throwable) {}
@@ -1298,8 +1348,8 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
             isClickable = true
             isFocusable = true
             setBackgroundColor(ContextCompat.getColor(activity, R.color.aregoland_blue))
-            setPadding(dp(24), dp(24), dp(24), dp(24))
         }
+        applyBarInsets(layout, dp(24))
         val title = TextView(activity).apply {
             text = pendingCallerName ?: activity.getString(R.string.call_incoming_title)
             setTextColor(Color.WHITE)
@@ -1494,8 +1544,8 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
             isClickable = true
             isFocusable = true
             setBackgroundColor(ContextCompat.getColor(activity, R.color.aregoland_blue))
-            setPadding(dp(24), dp(24), dp(24), dp(24))
         }
+        applyBarInsets(layout, dp(24))
         val title = TextView(activity).apply {
             text = pendingCallerName ?: activity.getString(R.string.call_incoming_title)
             setTextColor(Color.WHITE)

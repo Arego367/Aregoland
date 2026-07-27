@@ -53,10 +53,18 @@ TAG="${1:-}"
 # tauri.android.conf.json. Ohne Aufräumen blieb die Datei auf dem Server mit der
 # Build-Version stehen (Audit 594b sah dort 0.4.11, obwohl Git 0.0.3 hatte). Der
 # EXIT-Trap stellt den committeten Stand wieder her — egal ob Erfolg oder Abbruch.
+#
+# 892: räumt zusätzlich das Entpack-Verzeichnis der 16-KB-Prüfung (Schritt 6b)
+# ab. Das enthält die .so aus dem Artefakt — bei einem roten Build blieben sonst
+# je Lauf mehrere hundert MB in /tmp liegen, und auf dem Build-Server ist der
+# Platz ohnehin knapp.
+SO_CHECK_DIR=""
 cleanup_worktree() {
   git -C "${REPO_ROOT}" restore \
     desktop/src-tauri/tauri.conf.json \
     desktop/src-tauri/tauri.android.conf.json 2>/dev/null || true
+  [[ -n "${SO_CHECK_DIR}" ]] && rm -rf "${SO_CHECK_DIR}"
+  return 0
 }
 trap cleanup_worktree EXIT
 
@@ -179,10 +187,42 @@ EOF
 # Die Anker stammen aus dem deterministischen Tauri-Android-Template; bricht der
 # Patch (Anker nicht gefunden), scheitert der Build laut statt unsigniert zu
 # liefern.
-python3 - "${GRADLE_DIR}/app/build.gradle.kts" <<'PYEOF'
+python3 - "${GRADLE_DIR}/app/build.gradle.kts" "${AREGOLAND_TARGET_SDK:-36}" <<'PYEOF'
+import re
 import sys
 path = sys.argv[1]
+required_sdk = int(sys.argv[2])
 src = open(path, encoding="utf-8").read()
+
+# Ziel-API-Level erzwingen (Aufgabe 892). Google Play verlangt ab 31.08.2026,
+# dass jede hochgeladene App Android 16 (API 36) oder höher zielt; ab dem
+# Stichtag lehnt die Console alles darunter ab.
+#
+# Bislang stand compileSdk/targetSdk NUR im generierten Tauri-Template — wir
+# haben den Wert nirgends selbst gesetzt. Damit hing das Ziel-Level allein an
+# der installierten cargo-tauri-Version: ein CLI-Wechsel (oder ein geändertes
+# Template) hätte es still nach unten gezogen, ohne dass am Build etwas rot
+# geworden wäre. Genau so kamen die alten, zu niedrig zielenden Bundles
+# zustande, die Google jetzt anmahnt.
+#
+# Darum hier: den Wert selbst setzen (nur nach OBEN — zielt das Template schon
+# weiter, bleibt es stehen) und danach hart nachmessen. Fehlt eine der Zeilen,
+# scheitert der Build laut, statt ein zu niedrig zielendes Artefakt zu bauen.
+def raise_sdk(text, key):
+    pat = re.compile(r"^(\s*)" + key + r"\s*=\s*(\d+)\s*$", re.MULTILINE)
+    m = pat.search(text)
+    if not m:
+        sys.exit(f"PATCH-FEHLER: '{key} = <zahl>' im generierten app/build.gradle.kts nicht gefunden")
+    current = int(m.group(2))
+    if current >= required_sdk:
+        print(f"{key}={current} (>= {required_sdk}, bleibt)")
+        return text
+    text = text[:m.start()] + f"{m.group(1)}{key} = {required_sdk}" + text[m.end():]
+    print(f"{key}={current} -> {required_sdk} angehoben")
+    return text
+
+src = raise_sdk(src, "compileSdk")
+src = raise_sdk(src, "targetSdk")
 
 # `Properties()` (java.util.Properties) muss importiert sein — das generierte
 # Tauri-Android-Template importiert es nicht zwangsläufig. Kotlin-DSL verlangt
@@ -238,7 +278,18 @@ src = src.replace(
 )
 
 open(path, "w", encoding="utf-8").write(src)
-print("signingConfig injiziert")
+
+# Nachmessen statt vertrauen: der geschriebene Stand MUSS auf beiden Zeilen das
+# geforderte Level tragen. Schlägt das fehl, hat der Patch oben danebengegriffen
+# — dann lieber hier abbrechen als ein Artefakt bauen, das die Play-Console am
+# 31.08.2026 zurückweist.
+final = open(path, encoding="utf-8").read()
+for key in ("compileSdk", "targetSdk"):
+    m = re.search(r"^\s*" + key + r"\s*=\s*(\d+)\s*$", final, re.MULTILINE)
+    if not m or int(m.group(1)) < required_sdk:
+        sys.exit(f"PATCH-FEHLER: {key} steht nach dem Patch auf "
+                 f"{m.group(1) if m else 'FEHLT'}, gefordert ist >= {required_sdk}")
+print(f"signingConfig injiziert, Ziel-API-Level >= {required_sdk} gesetzt")
 PYEOF
 
 # Debug-Info für den nativen Rust-Code einschalten — NUR für diesen
@@ -291,6 +342,68 @@ fi
 if [[ "${build_aab}" == true ]]; then
   collect "${OUT_BASE}/bundle/universalRelease/*.aab" "AAB"
 fi
+
+# Schritt 6b — Nachweis am FERTIGEN Artefakt: Ziel-API-Level und 16-KB-Seiten
+# (Aufgabe 892). Beides prüft Google Play beim Upload; beides hängt an Stellen,
+# die still zurückfallen können (Tauri-Template bzw. Rust-Linker-Schalter).
+# Darum hier gemessen, wo es zählt — im Artefakt, das gleich hochgeht.
+
+# 1) Ziel-API-Level aus dem gemergten Manifest. Das ist der Wert, den die
+#    Console liest — nicht der aus build.gradle.kts (den könnte der
+#    Manifest-Merge theoretisch noch übersteuern).
+REQUIRED_SDK="${AREGOLAND_TARGET_SDK:-36}"
+MERGED_MANIFEST="$(ls -1 "${GRADLE_DIR}"/app/build/intermediates/merged_manifest*/universalRelease/*/AndroidManifest.xml \
+                          "${GRADLE_DIR}"/app/build/intermediates/merged_manifests/universalRelease/*/AndroidManifest.xml \
+                   2>/dev/null | head -n1 || true)"
+if [[ -n "${MERGED_MANIFEST}" ]]; then
+  MANIFEST_TARGET="$(grep -o 'android:targetSdkVersion="[0-9]*"' "${MERGED_MANIFEST}" \
+                     | head -n1 | grep -o '[0-9]*' || true)"
+  [[ -n "${MANIFEST_TARGET}" ]] \
+    || fail "Ziel-API-Level: kein targetSdkVersion im gemergten Manifest (${MERGED_MANIFEST})"
+  (( MANIFEST_TARGET >= REQUIRED_SDK )) \
+    || fail "Ziel-API-Level zu niedrig: Manifest sagt ${MANIFEST_TARGET}, gefordert >= ${REQUIRED_SDK} (Google Play, Frist 31.08.2026)"
+  log "Ziel-API-Level geprüft: targetSdkVersion=${MANIFEST_TARGET} (>= ${REQUIRED_SDK})"
+else
+  # Kein harter Abbruch: der Pfad der AGP-Zwischenstufe ist nicht vertraglich
+  # zugesichert. Der verbindliche Nachweis lief bereits im Gradle-Patch oben.
+  log "Ziel-API-Level: gemergtes Manifest nicht gefunden — Gradle-Patch bleibt der Nachweis"
+fi
+
+# 2) 16-KB-Speicherseiten aller nativen Bibliotheken. Eine .so mit 4-KB-
+#    Ausrichtung startet auf 16-KB-Geräten (Android 15+) gar nicht, und Play
+#    weist sie ab. Gesetzt wird das in desktop/src-tauri/.cargo/config.toml —
+#    geht der Schalter verloren, fällt es HIER auf, nicht erst in der Console.
+READELF="$(command -v readelf || true)"
+[[ -n "${READELF}" ]] || READELF="$(ls -1 "${NDK_HOME}"/toolchains/llvm/prebuilt/*/bin/llvm-readelf 2>/dev/null | head -n1 || true)"
+[[ -n "${READELF}" ]] || fail "readelf/llvm-readelf fehlt — 16-KB-Ausrichtung nicht prüfbar"
+SO_CHECK_DIR="$(mktemp -d)"   # vom EXIT-Trap aufgeräumt, auch bei Abbruch
+for art in "${ARTIFACTS[@]}"; do
+  SO_DIR="$(mktemp -d -p "${SO_CHECK_DIR}")"
+  # MIT Pfad entpacken (kein -j): das AAB legt die Bibliotheken unter
+  # base/lib/<abi>/ ab, das APK unter lib/<abi>/. Flach ausgepackt würden die
+  # gleichnamigen .so der vier ABIs einander überschreiben — geprüft wäre dann
+  # nur noch eine statt aller.
+  unzip -o -q "${art}" '*.so' -d "${SO_DIR}" 2>/dev/null || true
+  mapfile -t SO_FILES < <(find "${SO_DIR}" -name '*.so' -type f | sort)
+  if (( ${#SO_FILES[@]} == 0 )); then
+    rm -rf "${SO_DIR}"
+    fail "Keine native Bibliothek in $(basename "${art}") gefunden — die Tauri-Hülle MUSS den Rust-Kern mitbringen; das Artefakt ist kaputt"
+  fi
+  for so in "${SO_FILES[@]}"; do
+    # Jedes LOAD-Segment muss auf >= 16384 ausgerichtet sein. Das letzte Feld
+    # einer LOAD-Zeile aus `readelf -lW` ist die Ausrichtung (hex).
+    mapfile -t ALIGNS < <("${READELF}" -lW "${so}" 2>/dev/null | awk '/^ *LOAD/ {print $NF}')
+    (( ${#ALIGNS[@]} > 0 )) || fail "16-KB-Prüfung: keine LOAD-Segmente in ${so#${SO_DIR}/} lesbar"
+    for a in "${ALIGNS[@]}"; do
+      [[ "${a}" =~ ^0x[0-9a-fA-F]+$ ]] \
+        || fail "16-KB-Prüfung: unlesbare Ausrichtung '${a}' in ${so#${SO_DIR}/}"
+      (( $((a)) >= 16384 )) \
+        || fail "16-KB-Ausrichtung fehlt: ${so#${SO_DIR}/} hat ein LOAD-Segment mit align=${a} (< 0x4000). Der Linker-Schalter aus desktop/src-tauri/.cargo/config.toml ist nicht angekommen — auf 16-KB-Geräten (Android 15+) startet die App damit nicht, und Google Play weist das Artefakt ab."
+    done
+  done
+  log "16-KB-Ausrichtung geprüft: ${#SO_FILES[@]} Bibliothek(en) in $(basename "${art}") ok"
+  rm -rf "${SO_DIR}"
+done
 
 # Artefakte mit sprechenden, versionierten Namen kopieren.
 STAGE="$(mktemp -d)"
