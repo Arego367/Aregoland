@@ -59,7 +59,9 @@
  * Deckel wäre ein Rückschritt: eine gekappte eigene Meldung erreicht den Verwalter nie.
  */
 
-import { loadIdentity, getVerwalter } from "@/app/auth/identity";
+import { loadIdentity, getVerwalter, getSigningKey } from "@/app/auth/identity";
+import { sendWakeup } from "@/app/lib/signal/push-wakeup";
+import { guardianNotifyTier } from "@/app/lib/guardian-notify-tier";
 import { getContactDevices } from "@/app/lib/contact-device-rosters";
 import { guardianRecipients, sealForRecipients } from "@/app/lib/guardian-relay-crypto";
 
@@ -226,6 +228,33 @@ async function runFlush(): Promise<void> {
       // sealed.length < recipients.length: ein Schlüssel war unbrauchbar. Dann geht
       // NICHTS raus und nichts wird markiert — sonst gälte ein Gerät als bedient,
       // das nie einen Umschlag bekam (und die Umschlag-Zahl wäre wieder ein Zähler).
+    }
+
+    // 873s (FSK-Treppe, Aras-Entscheidung): Verwalter, die NICHT erreichbar sind,
+    // inhaltsfrei wecken — aber nur bei einem Kind bis FSK 6. Dort darf das Kind
+    // solche Dinge nicht allein entscheiden, es hängt an der Verwalter-Freigabe;
+    // der Verwalter muss also sofort davon erfahren, auch wenn er offline ist.
+    // Ab FSK 12 ist die Meldung reine Information (kein Weck-Ruf), ab FSK 16 wird
+    // ohnehin nichts gesendet.
+    //
+    // Der Eintrag bleibt in der Warteschlange liegen und geht raus, sobald der
+    // Verwalter online kommt — der Weck-Ruf beschleunigt genau das. Er trägt KEINEN
+    // Inhalt (nur `kind`), der Server puffert nichts (eiserne Regel).
+    //
+    // Bewusst NACH dem Sende-Versuch: wer gerade erreichbar war, ist schon bedient
+    // und wird nicht geweckt.
+    if (guardianNotifyTier() === "wake") {
+      try {
+        const stillMissing = missing.filter((r) => !onlineNow.has(r.deviceId));
+        if (stillMissing.length) {
+          const key = getSigningKey(identity);
+          for (const r of stillMissing) {
+            void sendWakeup(identity.deviceId, key, r.deviceId, "family");
+          }
+        }
+      } catch {
+        /* Wecken ist best-effort — nie den Flush der Warteschlange gefährden. */
+      }
     }
 
     if (complete) removeIfComplete(item.key, recipients.map((r) => r.deviceId));

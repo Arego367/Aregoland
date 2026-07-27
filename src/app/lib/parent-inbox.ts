@@ -36,6 +36,7 @@ import { markVerwalterApproved, isChildAccount, loadFskLevel } from "@/app/lib/c
 import { loadIdentity } from "@/app/auth/identity";
 import { sealForGuardians } from "@/app/lib/guardian-relay-crypto";
 import { enqueueGuardianRelay, flushGuardianRelayOutbox } from "@/app/lib/guardian-relay-outbox";
+import { guardianNotifyTier } from "@/app/lib/guardian-notify-tier";
 
 const INBOX_KEY = "aregoland_parent_inbox";
 
@@ -79,6 +80,13 @@ function cap(value: unknown, max: number): string {
  *    die eigenen Meldungen nicht haben).
  */
 function sendGuardianRelay(payload: Record<string, unknown>): void {
+  // 873s (FSK-Treppe): Ab FSK 16 geht an die Verwalter GAR NICHTS mehr raus — es
+  // entsteht dann auch kein Signal. Die einzelnen Auslöse-Stellen prüfen die Stufe
+  // schon (154k/590a); dies ist der zentrale Rückhalt, damit eine neue Stelle die
+  // Regel nicht versehentlich umgeht. Die Fremd-Anfrage ist ausgenommen: sie
+  // entsteht nur für Kinder unter FSK 12 (dort entscheidet der Verwalter) und ist
+  // eine Freigabe-Anfrage, keine Info-Meldung.
+  if (payload.t !== "stranger_request" && guardianNotifyTier() === "none") return;
   if (payload.t === "stranger_request") {
     sendGuardianRelayImmediate(payload);
     return;
