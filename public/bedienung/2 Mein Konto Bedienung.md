@@ -140,6 +140,34 @@ Einstellungen → APP → „Erscheinungsbild" (ein eigener Eintrag direkt unter
 
 Du kannst nichts kaputtmachen: die App sorgt selbst dafür, dass alles gut lesbar bleibt (heller Hintergrund → dunklere Schrift, und umgekehrt).
 
+### Für welche Sachen du benachrichtigt wirst
+
+Einstellungen → APP → „Benachrichtigungen", Karte **„Weitere Benachrichtigungen"**. Ganz oben steht der Haupt-Schalter **Push-Benachrichtigungen** — ist der aus, ist Ruhe, egal was darunter steht. Darunter schaltest du jeden Bereich einzeln:
+
+* **Nachrichten** — Chat-Nachrichten
+* **Dateien** — wenn dir jemand eine Datei im Chat schickt
+* **Anrufe**
+* **Kontakt-Anfragen**
+* **Termine**, **Aufgaben**, **Listen** — geteilte Sachen aus dem Alltag
+* **Momente** — Neues in deinen Kreisen
+* **Familie** — Verwalter- und Familien-Ereignisse
+* **Haus & Räume** — Neuigkeiten aus deinen Häusern
+* **Erinnerungen** — die Wecker für Termine und Aufgaben
+
+Jeder Schalter wirkt **sofort und überall**: bei offener App auf die Meldung, die kurz oben erscheint, und bei geschlossener App auf die Meldung auf dem Sperrbildschirm. Standard ist überall **an** — bei Kinder-Konten sind sie zu Beginn alle **aus**, der Verwalter schaltet frei, was er möchte.
+
+Zusätzlich gibt es **Ruhezeiten** (Zeitfenster, in denen nichts klingelt) und **Stummschalten je Chat**. Ein Anruf ist dabei die Ausnahme: Er zeigt sich auch in einer Ruhezeit, dann aber lautlos — lieber lautlos gesehen als verpasst.
+
+### Benachrichtigungen aus einem Haus
+
+Bei jedem Haus stellst du getrennt ein, wie viel es meldet (Haus öffnen → Einstellungen des Hauses):
+
+* **Alle** — auch normale Chat-Nachrichten melden sich, solange du im Haus bist.
+* **Nur Erwähnungen** (Standard) — nur Wichtiges: wenn du **erwähnt** wirst, bei **Neuigkeiten** und bei Sachen für **Moderatoren** (Beitrittsanfragen, neue Mitglieder, Meldungen).
+* **Stumm** — aus diesem Haus meldet sich nichts.
+
+Bei **geschlossener** App weckt dich aus einem Haus nur das Wichtige — nicht jede Chat-Nachricht. Das ist Absicht: In einem großen Haus mit vielen Leuten würde sonst jedes Wort dein Handy aufwecken. Damit du trotzdem nichts verpasst, siehst du beim nächsten Öffnen einen **Punkt** am Haus und am Kanal, wenn dort etwas Neues liegt.
+
 ### Was in Benachrichtigungen erscheint
 
 Einstellungen → APP → „Benachrichtigungen", Karte **„Was in Benachrichtigungen erscheint"**. Hier entscheidest du, wie viel eine Meldung verrät, wenn sie auf deinem Bildschirm auftaucht. (Nicht zu verwechseln mit der Karte „Was in der Benachrichtigung steht" — die regelt die Chat-Vorschau.)
