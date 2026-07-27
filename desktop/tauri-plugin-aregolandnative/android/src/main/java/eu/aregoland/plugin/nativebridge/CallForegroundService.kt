@@ -100,7 +100,13 @@ class CallForegroundService : Service() {
                 // sonst ist „es klingelt, aber niemand hoert etwas" nicht
                 // nachvollziehbar. Der Kamera-Typ darueber wird laengst so
                 // geprueft — das hier zieht das Mikrofon gleich.
-                if (ContextCompat.checkSelfPermission(this, android.Manifest.permission.RECORD_AUDIO) !=
+                //
+                // NUR ab Android 14 (UPSIDE_DOWN_CAKE) melden: davor startet der
+                // Dienst auch ohne RECORD_AUDIO ganz normal. Ein Eintrag dort
+                // wuerde etwas Falsches behaupten — und eine Diagnose, die luegt,
+                // ist schlimmer als gar keine, weil die Fehlersuche ihr glaubt.
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+                    ContextCompat.checkSelfPermission(this, android.Manifest.permission.RECORD_AUDIO) !=
                     android.content.pm.PackageManager.PERMISSION_GRANTED
                 ) {
                     CallDiagStore.log(

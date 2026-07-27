@@ -376,6 +376,12 @@ fi
 READELF="$(command -v readelf || true)"
 [[ -n "${READELF}" ]] || READELF="$(ls -1 "${NDK_HOME}"/toolchains/llvm/prebuilt/*/bin/llvm-readelf 2>/dev/null | head -n1 || true)"
 [[ -n "${READELF}" ]] || fail "readelf/llvm-readelf fehlt — 16-KB-Ausrichtung nicht prüfbar"
+# unzip getrennt prüfen, sonst lügt die Diagnose: das `|| true` am Aufruf unten
+# schluckt auch „command not found", das Entpack-Verzeichnis bliebe leer, und
+# der Guard meldete „Artefakt ist kaputt" — obwohl nur das Werkzeug fehlt. unzip
+# kommt sonst nirgends im Release-Pfad vor, ist hier also neu vorausgesetzt.
+command -v unzip >/dev/null \
+  || fail "unzip fehlt — die 16-KB-Prüfung kann die Bibliotheken nicht aus dem Artefakt holen (Werkzeug nachinstallieren; das Artefakt selbst ist davon unberührt)"
 SO_CHECK_DIR="$(mktemp -d)"   # vom EXIT-Trap aufgeräumt, auch bei Abbruch
 for art in "${ARTIFACTS[@]}"; do
   SO_DIR="$(mktemp -d -p "${SO_CHECK_DIR}")"
