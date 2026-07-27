@@ -15,7 +15,7 @@ import { applyApprovedCalendarSubscription } from "@/app/lib/calendar-subscripti
 import { addChildDecisionNotice, type ChildDecisionNotice } from "@/app/lib/child-decision-log";
 import { addChildCalendarNotice } from "@/app/lib/child-calendar-log";
 import { addChildCloudNotice } from "@/app/lib/child-cloud-log";
-import { readNotifSettings } from "@/app/lib/app-helpers";
+import { decideNotif } from "@/app/lib/notif-gate";
 import { isMyChild, getChildDisplayName, getChildPublicKey, removeLinkedChildFromCache } from "@/app/lib/guardian-children";
 import { removeFamilyGroupsFromCreator } from "@/app/lib/family-group";
 import { buildPersonIndex } from "@/app/lib/person-identity";
@@ -872,7 +872,9 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     const verb = decision === 'accepted' ? 'angenommen' : decision === 'blocked' ? 'blockiert' : 'abgelehnt';
     const text = `${childName} hat die Anfrage von ${fromName} ${verb}.`;
     showFlashToast(text, decision === 'accepted' ? 'green' : 'orange', { durationMs: 5000 });
-    if ('Notification' in window && Notification.permission === 'granted' && readNotifSettings().push) {
+    // 873i: Familien-Meldung folgt jetzt Master + Kategorie „Familie" + Ruhezeit
+    // (vorher nur der Master-Schalter).
+    if ('Notification' in window && Notification.permission === 'granted' && decideNotif('family').show) {
       try {
         new Notification('Entscheidung deines Kindes', {
           body: text,
@@ -906,7 +908,9 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     const verb = action === 'subscribed' ? 'abonniert' : 'nicht mehr abonniert';
     const text = `${childName} hat den Kalender von „${roomLabel}" ${verb}.`;
     showFlashToast(text, 'blue', { durationMs: 5000 });
-    if ('Notification' in window && Notification.permission === 'granted' && readNotifSettings().push) {
+    // 873i: Familien-Meldung folgt jetzt Master + Kategorie „Familie" + Ruhezeit
+    // (vorher nur der Master-Schalter).
+    if ('Notification' in window && Notification.permission === 'granted' && decideNotif('family').show) {
       try {
         new Notification('Kalender-Abo deines Kindes', {
           body: text,
@@ -938,7 +942,9 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     const childName = getChildDisplayName(childId);
     const text = `${childName} hat einen Cloud-Speicher-Dienst hinzugefügt.`;
     showFlashToast(text, 'blue', { durationMs: 5000 });
-    if ('Notification' in window && Notification.permission === 'granted' && readNotifSettings().push) {
+    // 873i: Familien-Meldung folgt jetzt Master + Kategorie „Familie" + Ruhezeit
+    // (vorher nur der Master-Schalter).
+    if ('Notification' in window && Notification.permission === 'granted' && decideNotif('family').show) {
       try {
         new Notification('Cloud-Dienst deines Kindes', {
           body: text,

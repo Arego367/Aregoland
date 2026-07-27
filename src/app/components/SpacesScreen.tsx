@@ -100,6 +100,9 @@ import { hasMedia, deleteChatMedia } from "@/app/lib/chat-media";
 import { useMediaUrl, useChatMediaView } from "@/app/hooks/use-chat-media";
 import MediaPreviewTile from "@/app/components/MediaPreviewTile";
 import { getSigningKey, requiresTouchToSign } from "@/app/auth/identity";
+import { sendWakeup } from "@/app/lib/signal/push-wakeup";
+import { decideNotif } from "@/app/lib/notif-gate";
+import { spaceEventAllowed } from "@/app/lib/menschen-rooms";
 import { redistributeFolderKeysToMember } from "@/app/lib/space-cloud-folder-key-sync";
 import { signData } from "@/app/auth/crypto";
 import SpaceCloudTab from "./SpaceCloudTab";
@@ -433,6 +436,60 @@ function SpaceVideoFileBubble({ msg }: { msg: SpaceChatMessage }) {
 function generateInviteCode(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(6));
   return Array.from(bytes, (b) => INVITE_CODE_CHARSET[b % INVITE_CODE_CHARSET.length]).join('');
+}
+
+/**
+ * 873i: Gezielter, INHALTSFREIER Weck-Ruf für ein Haus-Ereignis (`kind:'space'`).
+ *
+ * Bewusst NICHT für den normalen Haus-Chat (Aras 873o): ein Fan-Out pro Nachricht
+ * an alle Mitglieder wäre bei großen Häusern ein Anfrage-Sturm. Geweckt wird nur
+ * Gezieltes — @Erwähnte, News/Ankündigung, und Moderatoren bei Beitritt/neuem
+ * Mitglied/Meldung.
+ *
+ * Der Weck-Ruf trägt KEINEN Inhalt (eiserne Regel) — nur den Typ; der Empfänger
+ * holt die Sache selbst über seinen eigenen Kanal nach.
+ *
+ * Deckel: Das Server-Limit ist 5 Weck-Rufe/Minute pro ABSENDER — geteilt mit allen
+ * anderen Weck-Rufen desselben Geräts (1:1-Nachricht, Kontakt, Termin …). Darum
+ * liegt der Deckel bei 3 und nicht bei 5: sonst verbraucht ein einziger Haus-Beitrag
+ * das ganze Minuten-Budget, und die nächste 1:1-Nachricht desselben Nutzers würde
+ * still verworfen (429). Der Rest der Empfänger erfährt es beim nächsten Öffnen des
+ * Hauses — bekannte Grenze, bewusst nicht „gelöst".
+ */
+const SPACE_WAKEUP_CAP = 3;
+
+function wakeSpaceTargets(
+  identity: { deviceId: string } | null,
+  targetDeviceIds: readonly (string | undefined | null)[],
+): void {
+  if (!identity?.deviceId) return;
+  let key: ReturnType<typeof getSigningKey>;
+  try {
+    key = getSigningKey(identity as Parameters<typeof getSigningKey>[0]);
+  } catch {
+    return; // ohne Signier-Schlüssel kein Weck-Ruf (best-effort)
+  }
+  const seen = new Set<string>();
+  for (const target of targetDeviceIds) {
+    if (!target || target === identity.deviceId || seen.has(target)) continue;
+    seen.add(target);
+    if (seen.size > SPACE_WAKEUP_CAP) break;
+    void sendWakeup(identity.deviceId, key, target, 'space');
+  }
+}
+
+/**
+ * 873i: Wen darf ein Beitrag (News/Ankündigung/Termin) wecken? Nur Mitglieder, die
+ * ihn auch SEHEN dürfen — ein rollen-beschränkter Beitrag soll niemanden wecken,
+ * der danach nichts findet. Der Autor selbst fällt in wakeSpaceTargets weg.
+ */
+function postWakeTargets(
+  space: { members?: readonly { deviceId: string; role?: string; roles?: readonly string[] }[] },
+  post: { public?: boolean; readRoles?: readonly string[] },
+): string[] {
+  return (space.members ?? [])
+    .filter(m => canSeeContent(m.roles ?? m.role, post))
+    .map(m => m.deviceId);
 }
 
 export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenMoney, onShowToast, deepLink, onDeepLinkConsumed, onOpenTaskDiscussion, initialInvite, onInviteConsumed }: SpacesScreenProps) {
@@ -1930,6 +1987,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       savePendingRequest({ space_id: spaceId, space_name: spaceName, gruender_id: founderId, sent_at: new Date().toISOString() });
       setPendingRequests(loadPendingRequests());
       setJoinRequestSent(prev => new Set([...prev, spaceId]));
+      // 873i: Den Gründer auch bei geschlossener App wecken — eine Beitrittsanfrage
+      // blieb sonst liegen, bis er zufällig online kam. (Nur der Gründer ist hier
+      // bekannt; weitere Moderatoren erfahren es über den Haus-Abgleich.)
+      wakeSpaceTargets(identity, [founderId]);
       onShowToast?.(t('spaces.joinRequestSent'), "info");
     } else {
       onShowToast?.(t('spaces.joinRequestFailed'), "warning");
@@ -2191,12 +2252,23 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         // Ich übernehme.
         const oldFounderId = space.founderId;
         mutated = true;
-        onShowToast?.(t('spaces.successionAutoTakeover', { name: space.name }), 'info');
+        // 873i: folgt Master + Kategorie „Haus & Räume" + pro-Haus-Modus.
+        const succD = spaceEventAllowed(space.id, 'important')
+          ? decideNotif('spaces', { chatId: space.id })
+          : null;
+        // Der In-App-Hinweis hängt an `enabled` (Master + Kategorie), NICHT an der
+        // Ruhezeit: „ich bin jetzt Gründer dieses Hauses" ist eine Rollen-Änderung,
+        // die man nicht verpassen darf — eine Ruhezeit soll sie nicht verschlucken.
+        // Wer Haus-Benachrichtigungen ganz abschaltet, bekommt aber auch das nicht.
+        if (succD?.enabled) {
+          onShowToast?.(t('spaces.successionAutoTakeover', { name: space.name }), 'info');
+        }
         try {
-          if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+          if (succD?.show && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
             new Notification(space.name || 'Aregoland', {
               body: i18n.t('spaces.successionAutoTakeover', { name: space.name }) as string,
               tag: `space-succession-${space.id}`,
+              silent: !succD.sound,
             });
           }
         } catch { /* ignore */ }
@@ -2796,6 +2868,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     for (const r of recipients) {
       sendSpaceSync(r.deviceId, buildSyncPayload(updated, r.deviceId)).catch(() => {});
     }
+    // 873i: Eine Meldung soll die zuständigen Moderatoren auch bei geschlossener
+    // App erreichen — vorher erfuhren sie es nur, wenn sie gerade online waren.
+    wakeSpaceTargets(identity, recipients.map(r => r.deviceId));
     setReportSheet(null);
     onShowToast?.(t("spaces.reportSentToast"), "info");
   };
@@ -3159,14 +3234,24 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     };
     const updated = { ...selectedSpace, posts: [post, ...(selectedSpace.posts ?? [])] };
     updateSpace(updated);
-    // Push notification for events
-    if (postBadge === "event" && "Notification" in window && Notification.permission === "granted") {
-      new Notification(selectedSpace.name, {
-        body: `${t('spaces.newEvent')}: ${postTitle.trim()}`,
-        icon: "/favicon.ico",
-        tag: `aregoland-event-${post.id}`,
-      });
+    // Push notification for events — 873i: folgt jetzt Master + Kategorie
+    // „Haus & Räume" + pro-Haus-Modus (vorher nur die Browser-Erlaubnis).
+    if (postBadge === "event" && spaceEventAllowed(selectedSpace.id, 'important')) {
+      const postD = decideNotif('spaces', { chatId: selectedSpace.id });
+      if (postD.show && "Notification" in window && Notification.permission === "granted") {
+        new Notification(selectedSpace.name, {
+          body: `${t('spaces.newEvent')}: ${postTitle.trim()}`,
+          icon: "/favicon.ico",
+          tag: `aregoland-event-${post.id}`,
+          silent: !postD.sound,
+        });
+      }
     }
+    // 873i: News/Ankündigung/Termin gezielt an die Mitglieder wecken — das ist
+    // das Wichtige aus einem Haus (selten, darum kein Sturm). Nur an die, die den
+    // Beitrag sehen dürfen. Der Deckel hält das Server-Limit ein; der Rest erfährt
+    // es beim nächsten Öffnen des Hauses.
+    wakeSpaceTargets(identity, postWakeTargets(updated, post));
     // Aufgabe 1082: Calendar-Snapshot an alle Subscriber dieses öffentlichen Raums pushen.
     if (postBadge === "event" && updated.visibility === "public") {
       maybeBroadcastSpaceCalendar(updated);
@@ -3329,13 +3414,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     };
     const updated = { ...selectedSpace, posts: [post, ...(selectedSpace.posts ?? [])] };
     updateSpace(updated);
-    if ("Notification" in window && Notification.permission === "granted") {
-      new Notification(selectedSpace.name, {
-        body: `${t('spaces.newEvent')}: ${post.title}`,
-        icon: "/favicon.ico",
-        tag: `aregoland-event-${post.id}`,
-      });
+    // 873i: gleiche Behandlung wie der Termin aus dem News-Tab — Master +
+    // Kategorie „Haus & Räume" + pro-Haus-Modus, und die Mitglieder gezielt wecken.
+    if (spaceEventAllowed(selectedSpace.id, 'important')) {
+      const evD = decideNotif('spaces', { chatId: selectedSpace.id });
+      if (evD.show && "Notification" in window && Notification.permission === "granted") {
+        new Notification(selectedSpace.name, {
+          body: `${t('spaces.newEvent')}: ${post.title}`,
+          icon: "/favicon.ico",
+          tag: `aregoland-event-${post.id}`,
+          silent: !evD.sound,
+        });
+      }
     }
+    wakeSpaceTargets(identity, postWakeTargets(updated, post));
     if (updated.visibility === "public") {
       maybeBroadcastSpaceCalendar(updated);
     }
@@ -4286,6 +4378,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setChatMessages(prev => prev.some(m => m.id === signed.id) ? prev : [...prev, signed]);
     if (wsRef.current?.readyState === WebSocket.OPEN) {
       wsRef.current.send(JSON.stringify({ type: "space-chat-msg", msg: wire }));
+    }
+    // 873i: @Erwähnte gezielt wecken — sie sind persönlich angesprochen und sollen
+    // es auch bei geschlossener App erfahren. Der normale Chat weckt bewusst NICHT
+    // (kein Fan-Out-Sturm bei großen Häusern, Aras 873o); wer alles hören will,
+    // stellt sein Haus auf „Alle" (dann weckt die Erwähnung sowieso).
+    if (selectedSpace && Array.isArray(signed.mentions) && signed.mentions.length > 0) {
+      wakeSpaceTargets(identity, signed.mentions);
     }
     if (selectedSpace && openChannel) {
       const preview = signed.type === "image" ? "[Bild]" : signed.type === "audio" ? "[Sprachnachricht]" : signed.type === "file" ? `[${signed.fileName}]` : signed.text;
@@ -8373,6 +8472,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     setJoinRequests(prev => prev.filter(r => r.id !== req.id));
                                     // Vollständigen Space-Sync an neues Mitglied senden
                                     sendSpaceSync(req.user_id, buildSyncPayload(updatedSpace, req.user_id)).catch(() => {});
+                                    // 873i: Das neue Mitglied wecken („du bist drin")
+                                    // und die übrigen Moderatoren („neues Mitglied") —
+                                    // vorher erfuhr das beides niemand bei geschlossener App.
+                                    // memberGrantsPerm deckt Gründer + Admin von sich
+                                    // aus ab und zusätzlich eigene Rollen mit dem
+                                    // Mitglieder-Recht — `isHighRole` allein wäre nur
+                                    // „admin" und würde den Gründer übergehen.
+                                    wakeSpaceTargets(identity, [
+                                      req.user_id,
+                                      ...updatedSpace.members
+                                        .filter(m => m.deviceId !== req.user_id
+                                          && memberGrantsPerm(m, updatedSpace.customRoles, 'inviteMembers'))
+                                        .map(m => m.deviceId),
+                                    ]);
                                     // 418n: geltende raum-weite Ordner-Schlüssel an den Neuen
                                     // nachreichen (Klein-Raum-Pendant zum MLS-Welcome) — sonst
                                     // bleiben bereits abgelegte verschlüsselte Dateien/Namen für

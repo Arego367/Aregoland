@@ -7,26 +7,61 @@ const SPACES_KEY = "aregoland_spaces";
 const SPACE_CHATS_KEY = "aregoland_space_chats";
 
 /**
- * 4.6: Steuert die Hervorhebung der Raum-Aktivität in der Menschen-Liste.
- * "all" = Aktivität zählt als ungelesen; "muted" = nur Aktivität anzeigen,
- * keine Ungelesen-Zahl. (Der früher angebotene "mentions"-Modus war nie
- * verdrahtet und wurde entfernt — alte Datensätze werden beim Lesen auf "all"
- * normalisiert.)
+ * 4.6 / 873i: Pro-Haus-Benachrichtigungs-Modus.
+ * "all" = alles meldet/weckt (auch normaler Chat) und zählt als ungelesen;
+ * "mentions" = nur Wichtiges meldet/weckt (@Erwähnung, News/Ankündigung,
+ * Moderator-Ereignisse); normaler Chat bleibt still (nur Ungelesen-Punkt);
+ * "muted" = nichts meldet/weckt und keine Ungelesen-Zahl.
+ * Default ist "mentions" (Aras 873o) — kein Chat-Weck-Sturm bei großen Häusern.
  */
-export type RoomNotificationsMode = "all" | "muted";
+export type RoomNotificationsMode = "all" | "mentions" | "muted";
 
 export interface RoomFloatingSettings {
   showInMenschen: boolean;
   notifications: RoomNotificationsMode;
   /** 1021i: Anruf+Video-Knöpfe in Mitglieder-Listen verbergen (nur Detail-Bildschirm). */
   hideCallButtons: boolean;
+  /**
+   * 873i: Stammt `notifications` aus einer bewussten Wahl unter der HEUTIGEN
+   * Bedeutung (steuert Benachrichtigungen)? Früher regelte das Feld nur die
+   * Hervorhebung in der Menschen-Liste — und der alte Speicher-Pfad schrieb bei
+   * JEDER Änderung (auch nur „in Hauptliste zeigen") ein `notifications: "all"`
+   * mit. Ohne diesen Merker wäre ein solches Alt-„all" nicht von einer echten
+   * Wahl zu unterscheiden und würde plötzlich jeden Haus-Chat melden.
+   */
+  modeChosen?: boolean;
 }
 
 export const DEFAULT_ROOM_FLOATING: RoomFloatingSettings = {
   showInMenschen: false,
-  notifications: "all",
+  // 873i (Aras 873o): Standard „Nur Erwähnungen" — ein normaler Haus-Chat weckt
+  // NICHT jedes Mitglied (kein Weck-Sturm bei großen Häusern), Wichtiges schon.
+  notifications: "mentions",
   hideCallButtons: false,
 };
+
+/**
+ * 873i: Welche Art Haus-Ereignis ist das? Entscheidet zusammen mit dem
+ * pro-Haus-Modus, ob gemeldet/geweckt wird.
+ *  - "chat"      = normale Chat-Nachricht im Haus (die Masse).
+ *  - "important" = @Erwähnung, News/Ankündigung, Moderator-Ereignisse
+ *                  (Beitritt, neues Mitglied, Meldung) — das Wichtige.
+ */
+export type SpaceEventClass = "chat" | "important";
+
+/**
+ * 873i: Darf dieses Haus-Ereignis melden/wecken? Reine Modus-Regel (der
+ * globale `spaces`-Schalter und Ruhezeiten kommen zusätzlich über decideNotif):
+ *  - "muted"    → nichts.
+ *  - "mentions" → nur Wichtiges (Standard).
+ *  - "all"      → auch normaler Chat.
+ */
+export function spaceEventAllowed(spaceId: string, cls: SpaceEventClass): boolean {
+  const mode = getRoomFloatingSettings(spaceId).notifications;
+  if (mode === "muted") return false;
+  if (mode === "mentions") return cls === "important";
+  return true;
+}
 
 interface MinimalChannel {
   id: string;
@@ -79,15 +114,34 @@ function loadAllFloating(): Record<string, RoomFloatingSettings> {
   return readJson<Record<string, RoomFloatingSettings>>(ROOM_FLOATING_KEY, {});
 }
 
+/**
+ * 873i: Gespeicherten Modus auf die drei gültigen Werte bringen. Ein unbekannter
+ * oder fehlender Wert fällt auf den Standard („mentions"), NICHT auf „all" —
+ * sonst bekäme ein Bestands-Haus ohne gesetzten Wert plötzlich jeden Chat als
+ * Weckruf.
+ */
+function normalizeMode(value: unknown): RoomNotificationsMode {
+  if (value === "muted" || value === "all" || value === "mentions") return value;
+  return DEFAULT_ROOM_FLOATING.notifications;
+}
+
 export function getRoomFloatingSettings(spaceId: string): RoomFloatingSettings {
   const all = loadAllFloating();
   const stored = all[spaceId];
   if (!stored) return { ...DEFAULT_ROOM_FLOATING };
+  const mode = normalizeMode(stored.notifications);
+  // 873i-Migration: Ein „all" OHNE Merker stammt aus der alten Bedeutung (nur
+  // Listen-Hervorhebung) und wurde damals bei jeder anderen Änderung automatisch
+  // mitgeschrieben — es ist also keine Wahl „melde mir jeden Chat". Vorsichtig auf
+  // den heutigen Standard lesen; „muted" bleibt in beiden Bedeutungen dasselbe
+  // (der Nutzer wollte Ruhe) und wird nie hochgestuft.
+  const effective: RoomNotificationsMode =
+    mode === "all" && !stored.modeChosen ? DEFAULT_ROOM_FLOATING.notifications : mode;
   return {
     showInMenschen: !!stored.showInMenschen,
-    // Alte "mentions"-Werte (entfernter Modus) auf "all" normalisieren.
-    notifications: stored.notifications === "muted" ? "muted" : "all",
+    notifications: effective,
     hideCallButtons: !!stored.hideCallButtons,
+    modeChosen: !!stored.modeChosen,
   };
 }
 
@@ -97,10 +151,15 @@ export function setRoomFloatingSettings(
 ): RoomFloatingSettings {
   const all = loadAllFloating();
   const current = all[spaceId] ?? { ...DEFAULT_ROOM_FLOATING };
+  // Der wirksame Ist-Stand (inkl. 873i-Migration), damit ein Schreiben an einem
+  // ANDEREN Feld nicht versehentlich ein Alt-„all" als bewusste Wahl festschreibt.
+  const effectiveCurrent = all[spaceId] ? getRoomFloatingSettings(spaceId) : current;
   const next: RoomFloatingSettings = {
-    showInMenschen: patch.showInMenschen ?? current.showInMenschen ?? DEFAULT_ROOM_FLOATING.showInMenschen,
-    notifications: (patch.notifications ?? current.notifications) === "muted" ? "muted" : "all",
-    hideCallButtons: patch.hideCallButtons ?? current.hideCallButtons ?? DEFAULT_ROOM_FLOATING.hideCallButtons,
+    showInMenschen: patch.showInMenschen ?? effectiveCurrent.showInMenschen ?? DEFAULT_ROOM_FLOATING.showInMenschen,
+    notifications: normalizeMode(patch.notifications ?? effectiveCurrent.notifications),
+    hideCallButtons: patch.hideCallButtons ?? effectiveCurrent.hideCallButtons ?? DEFAULT_ROOM_FLOATING.hideCallButtons,
+    // Nur ein ausdrückliches Setzen des Modus zählt als Wahl (873i).
+    modeChosen: patch.notifications !== undefined ? true : !!effectiveCurrent.modeChosen,
   };
   all[spaceId] = next;
   writeJson(ROOM_FLOATING_KEY, all);

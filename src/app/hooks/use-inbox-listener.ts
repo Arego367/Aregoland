@@ -55,6 +55,8 @@ import { getCurrentHeirAtIndex } from "@/app/lib/space-heirs";
 import { resolveIncomingFounderId, computeBestGrants, applyRosterRoles, monotonicFounderLastSeen } from "@/app/lib/space-role-signature";
 import { SpaceVersionStore } from "@/app/lib/gossip";
 import { notifySpacesChanged } from "@/app/lib/spaces-events";
+import { decideNotif } from "@/app/lib/notif-gate";
+import { spaceEventAllowed, type SpaceEventClass } from "@/app/lib/menschen-rooms";
 import { maybeDirectoryHeartbeat } from "@/app/lib/directory";
 import type { P2PManager } from "@/app/lib/p2p-manager";
 import type { AppToastInfo } from "@/app/components/AppToast";
@@ -65,6 +67,22 @@ import { contactOutboxTargets, CONTACT_OUTBOX_CHANGED } from "@/app/lib/contact-
 import { learnIdentityKeyFromPresence, getLearnedIdentityKey, isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
 import { decryptStringFromSender } from "@/app/lib/cross-owner-crypto";
 import { signalingWsUrl } from "@/app/lib/server-base";
+
+/**
+ * 873i: Darf dieses HAUS-Ereignis eine sichtbare Meldung zeigen (und mit Ton)?
+ *
+ * Bündelt zwei Ebenen, die diese Stellen vorher BEIDE übersprangen — sie prüften
+ * nur die Browser-Erlaubnis und umgingen damit sogar den Master-Schalter:
+ *  1. global: Master-Push + Kategorie „Haus & Räume" + Ruhezeit (decideNotif),
+ *  2. pro Haus: der Modus Alle / Nur Erwähnungen / Stumm (spaceEventAllowed).
+ *
+ * Der pro-Haus-Modus wird über den `muted`-Weg von decideNotif eingespeist —
+ * damit gibt es genau EINE Stelle, die „zeigen ja/nein" entscheidet.
+ */
+function spaceDecision(spaceId: string | undefined | null, cls: SpaceEventClass = "important") {
+  const modeBlocks = !!spaceId && !spaceEventAllowed(spaceId, cls);
+  return decideNotif("spaces", { chatId: spaceId ?? null, muted: modeBlocks });
+}
 
 interface SpaceDeepLink {
   spaceId: string;
@@ -876,10 +894,12 @@ export function useInboxListener(args: InboxListenerArgs) {
               notifySpacesChanged();
               const spaceName = existing[idx]?.name || 'Aregoland';
               try {
-                if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+                const d = spaceDecision(msg.space_id);
+                if (d.show && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
                   new Notification(spaceName, {
                     body: `Der Gründer wurde gelöscht. 60-Tage-Übergabe-Frist gestartet.`,
                     tag: `space-founder-deleted-${msg.space_id}`,
+                    silent: !d.sound,
                   });
                 }
               } catch {}
@@ -951,12 +971,14 @@ export function useInboxListener(args: InboxListenerArgs) {
               const spaceName = existing[idx]?.name || 'Aregoland';
               const isMe = identity?.deviceId === newFounderId;
               try {
-                if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+                const d = spaceDecision(msg.space_id);
+                if (d.show && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
                   new Notification(spaceName, {
                     body: isMe
                       ? `Du hast die Gründerschaft von ${spaceName} übernommen.`
                       : `Die Gründerschaft von ${spaceName} wurde übergeben.`,
                     tag: `space-heir-accepted-${msg.space_id}`,
+                    silent: !d.sound,
                   });
                 }
               } catch {}
@@ -978,10 +1000,12 @@ export function useInboxListener(args: InboxListenerArgs) {
               localStorage.setItem(DELETED_KEY, JSON.stringify(deletedList));
               notifySpacesChanged();
               try {
-                if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+                const d = spaceDecision(msg.space_id);
+                if (d.show && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
                   new Notification(spaceName, {
                     body: `Niemand hat die Gründerschaft übernommen. ${spaceName} wurde gelöscht.`,
                     tag: `space-grace-expired-${msg.space_id}`,
+                    silent: !d.sound,
                   });
                 }
               } catch {}
@@ -1187,6 +1211,9 @@ export function useInboxListener(args: InboxListenerArgs) {
           // Privates Konto ohne Verzeichnis-Eintrag → nur die ID anzeigen.
           if (!reqUserName) reqUserName = (await lookupDirectoryName(reqUserId)) || reqUserId;
           const reqNameSuffix = reqNameKind === 'fullName' ? ' (voller Name, selbst angegeben)' : '';
+          // 873i: Beitrittsanfrage ist ein Moderator-Ereignis („important") — sie
+          // kommt im Modus „Nur Erwähnungen" durch, bei „Stumm"/Kategorie-aus nicht.
+          if (!spaceDecision(reqSpaceId).show) return;
           setToast({
             text: `Neue Beitrittsanfrage von ${reqUserName}${reqNameSuffix}`,
             type: 'info',
@@ -1855,24 +1882,35 @@ export function useInboxListener(args: InboxListenerArgs) {
                 if (!noticeRaw[noticeKey]) {
                   const newFounderMember = (msg.members ?? []).find((m: any) => m.deviceId === newFounderId);
                   const newFounderName = newFounderMember?.displayName ?? newFounderId;
+                  // 873i: Gründer-Wechsel ist „important" (betrifft mich direkt).
+                  const succD = spaceDecision(msg.space_id);
+                  // 873i: Der Einmal-Merker wird nur verbraucht, wenn die Meldung
+                  // WIRKLICH erschienen ist. Sonst hätte eine Ruhezeit (oder ein
+                  // stummes Haus) den Gründer-Wechsel für immer verschluckt — er hat
+                  // sonst keine andere Anzeige.
+                  const canShow = succD.show && typeof Notification !== 'undefined' && Notification.permission === 'granted';
+                  const consumeNotice = () => {
+                    noticeRaw[noticeKey] = new Date().toISOString();
+                    localStorage.setItem(SUCCESSION_NOTICE_KEY, JSON.stringify(noticeRaw));
+                  };
                   if (identity.deviceId === newFounderId) {
-                    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+                    if (canShow) {
                       new Notification(mergedSpace.name || 'Aregoland', {
                         body: `Du bist neuer Gründer von ${mergedSpace.name}.`,
                         tag: `space-succession-${msg.space_id}`,
+                        silent: !succD.sound,
                       });
+                      consumeNotice();
                     }
-                    noticeRaw[noticeKey] = new Date().toISOString();
-                    localStorage.setItem(SUCCESSION_NOTICE_KEY, JSON.stringify(noticeRaw));
                   } else if (identity.deviceId === oldFounderId) {
-                    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+                    if (canShow) {
                       new Notification(mergedSpace.name || 'Aregoland', {
                         body: `Während deiner Abwesenheit wurde ${newFounderName} Gründer dieses Raums.`,
                         tag: `space-succession-${msg.space_id}`,
+                        silent: !succD.sound,
                       });
+                      consumeNotice();
                     }
-                    noticeRaw[noticeKey] = new Date().toISOString();
-                    localStorage.setItem(SUCCESSION_NOTICE_KEY, JSON.stringify(noticeRaw));
                   }
                 }
               }
@@ -1886,12 +1924,15 @@ export function useInboxListener(args: InboxListenerArgs) {
               const myMember = (mergedSpace.members ?? []).find((m: any) => m.deviceId === identity?.deviceId);
               const myRole = myMember?.role;
               const myInboxNew = newReports.filter(r => r.targetRoleId === myRole);
-              if (myInboxNew.length > 0 && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+              // 873i: Meldung an Moderatoren ist „important" — kommt auch im Modus
+              // „Nur Erwähnungen" durch, aber nicht bei „Stumm"/aus.
+              const reportD = spaceDecision(mergedSpace.id);
+              if (myInboxNew.length > 0 && reportD.show && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
                 const title = mergedSpace.name || 'Aregoland';
                 const body = myInboxNew.length === 1
                   ? `Neue Meldung in ${title}`
                   : `${myInboxNew.length} neue Meldungen in ${title}`;
-                new Notification(title, { body, tag: `space-report-${mergedSpace.id}` });
+                new Notification(title, { body, tag: `space-report-${mergedSpace.id}`, silent: !reportD.sound });
               }
             } catch { /* ignore */ }
 
@@ -1914,10 +1955,13 @@ export function useInboxListener(args: InboxListenerArgs) {
                   && p.authorId !== identity.deviceId
                   && (!p.eventDate || p.eventDate >= todayIso)
                   && canSeeContent(myRole, p));
-                if (newEventPosts.length > 0 && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+                // 873i: News/Termin-Post ist „important" — kommt im Modus „Nur
+                // Erwähnungen" durch, nicht bei „Stumm"/aus.
+                const postD = spaceDecision(mergedSpace.id);
+                if (newEventPosts.length > 0 && postD.show && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
                   const title = mergedSpace.name || 'Aregoland';
                   for (const p of newEventPosts) {
-                    new Notification(title, { body: `Neuer Termin: ${p.title}`, tag: `aregoland-event-${p.id}` });
+                    new Notification(title, { body: `Neuer Termin: ${p.title}`, tag: `aregoland-event-${p.id}`, silent: !postD.sound });
                   }
                 }
               }
@@ -1934,7 +1978,9 @@ export function useInboxListener(args: InboxListenerArgs) {
             try {
               if (identity?.deviceId) {
                 const notices = computeAccessChangeNotices(existing[idx], mergedSpace, identity.deviceId);
-                if (notices.length > 0) {
+                // 873i: Zugangs-/Rollen-Änderung betrifft mich direkt → „important".
+                const accessD = spaceDecision(mergedSpace.id);
+                if (notices.length > 0 && accessD.show) {
                   const spaceName = mergedSpace.name || 'Aregoland';
                   const head = notices.length === 1 ? notices[0] : `${notices[0]} (+${notices.length - 1} weitere)`;
                   setToast({
@@ -1946,7 +1992,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                     },
                   });
                   if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-                    new Notification(spaceName, { body: notices.join('\n'), tag: `space-access-${mergedSpace.id}` });
+                    new Notification(spaceName, { body: notices.join('\n'), tag: `space-access-${mergedSpace.id}`, silent: !accessD.sound });
                   }
                 }
               }

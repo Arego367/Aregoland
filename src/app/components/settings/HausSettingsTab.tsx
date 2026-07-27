@@ -13,7 +13,7 @@
 
 import { useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import { Home, Bell, BellOff } from "lucide-react";
+import { Home, Bell, BellOff, AtSign } from "lucide-react";
 import { loadIdentity } from "@/app/auth/identity";
 import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
 import {
@@ -236,6 +236,9 @@ function HouseEditor({
           onChange={(next) => patchFloating({ notifications: next })}
           options={[
             { value: "all", label: t('spaces.menschenNotifAll'), description: t('spaces.menschenNotifAllDesc'), icon: <Bell size={18} aria-hidden="true" /> },
+            // 873i: Standard — nur Wichtiges (Erwähnung, News, Moderator-Ereignisse)
+            // meldet/weckt; der normale Chat bleibt still (nur Ungelesen-Punkt).
+            { value: "mentions", label: t('spaces.menschenNotifMentions'), description: t('spaces.menschenNotifMentionsDesc'), icon: <AtSign size={18} aria-hidden="true" /> },
             { value: "muted", label: t('spaces.menschenNotifMuted'), description: t('spaces.menschenNotifMutedDesc'), icon: <BellOff size={18} aria-hidden="true" /> },
           ]}
         />
