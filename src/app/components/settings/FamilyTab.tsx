@@ -273,7 +273,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
   const [selfDeterminationSaving, setSelfDeterminationSaving] = useState(false);
   // Struktur A (510i): Akkordeon im Kind-Einstellungen-Tab — nur eine Karte
   // gleichzeitig offen, wie auf der Menschen-Einstellungsseite (Referenz).
-  type ChildSection = "fsk" | "guardianSettings" | "releaseContacts" | "calendarLayers" | "devices" | "replaceDevice" | "unlink";
+  type ChildSection = "fsk" | "guardianSettings" | "releaseContacts" | "calendarLayers" | "devices" | "unlink";
   const [openChildSection, setOpenChildSection] = useState<ChildSection | null>(null);
   const toggleChildSection = (key: ChildSection) => setOpenChildSection((cur) => (cur === key ? null : key));
 
@@ -1629,30 +1629,23 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                       );
                     })}
                   </SettingsCard>
+
+                  {/* 876w (Aras): Alles rund um die Geräte des Kindes an EINEM Ort —
+                      Liste, „Entfernen" je Gerät (oben) und hier das Verbinden eines
+                      neuen. Vorher lag das Verbinden in einer zweiten, eigenen Karte;
+                      Aras' Befund war „umständlich". Nur unter FSK 12: ab 12 macht
+                      das Kind das über seine EIGENE EUDI-Identifikation (der Server
+                      weist den Verwalter-Abruf dann ab, child_self_verified). */}
+                  {childFsk < 12 && (
+                    <ReplaceChildDeviceCard
+                      t={t}
+                      childId={groupId}
+                      childName={childDisplayName}
+                      onReplaced={() => setFamilyRefreshBump(v => v + 1)}
+                    />
+                  )}
                 </div>
               </CollapsibleSection>
-
-              {/* 876: Gerät ersetzen — das Handy des Kindes ist weg/zurückgesetzt,
-                  das Konto (AL-ID, Altersfreigabe, Verknüpfung) bleibt. Nur unter
-                  FSK 12: ab 12 stellt das Kind sein Konto über die EIGENE
-                  EUDI-Identifikation wieder her (der Server weist den
-                  Verwalter-Abruf dann ab, child_self_verified). */}
-              {childFsk < 12 && (
-                <CollapsibleSection
-                  variant="card"
-                  title={t('settings.childDeviceReplaceTitle')}
-                  leading={<SectionTile icon={Smartphone} tone="violet" />}
-                  isOpen={openChildSection === 'replaceDevice'}
-                  onToggle={() => toggleChildSection('replaceDevice')}
-                >
-                  <ReplaceChildDeviceCard
-                    t={t}
-                    childId={groupId}
-                    childName={childDisplayName}
-                    onReplaced={() => setFamilyRefreshBump(v => v + 1)}
-                  />
-                </CollapsibleSection>
-              )}
 
               {/* 417k/510i: Verknüpfung lösen — aufklappbare Karte (Struktur A),
                   Gefahr-Aktion als kanonische ActionRow. */}

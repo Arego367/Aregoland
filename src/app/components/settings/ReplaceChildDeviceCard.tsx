@@ -106,7 +106,9 @@ export default function ReplaceChildDeviceCard({
   }, [childId, onReplaced]);
 
   return (
-    <div className="p-3 space-y-3">
+    // 876w: Sitzt jetzt INNERHALB der Geräte-Karte (die bringt ihr eigenes p-3
+    // mit) — deshalb hier nur noch der Abstand, kein zweiter Rand.
+    <div className="space-y-3">
       <p className="text-xs text-fg-muted">{t('settings.childDeviceReplaceIntro', { name: childName })}</p>
 
       <NoticeBox tone="warning">
