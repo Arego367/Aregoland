@@ -249,7 +249,7 @@ async function runFlush(): Promise<void> {
         if (stillMissing.length) {
           const key = getSigningKey(identity);
           for (const r of stillMissing) {
-            void sendWakeup(identity.deviceId, key, r.deviceId, "family");
+            void sendWakeup(identity.deviceId, key, r.deviceId, identity.publicKeyJwk, "family");
           }
         }
       } catch {

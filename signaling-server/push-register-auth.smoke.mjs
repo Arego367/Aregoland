@@ -87,6 +87,18 @@ async function signPushRegister(identity, token, { withKey = true } = {}) {
   if (withKey) body.public_key_jwk = identity.jwk;
   return body;
 }
+// Aufgabe 876v: Spiegelbild von sendWakeup (push-wakeup.ts): Signatur über
+// device_id + target_device_id + timestamp; `kind` geht NICHT in die Signatur ein.
+// withKey hängt den self-zertifizierenden Public-Key an.
+async function signWakeup(sender, targetId, kind, { withKey = true } = {}) {
+  const timestamp = new Date().toISOString();
+  const body = {
+    device_id: sender.id, target_device_id: targetId, kind,
+    signature: await sign(sender, sender.id + targetId + timestamp), timestamp,
+  };
+  if (withKey) body.public_key_jwk = sender.jwk;
+  return body;
+}
 // Spiegelbild von sendCallPush (push-wakeup.ts): Signatur über
 // device_id + target_device_id + room + timestamp.
 async function signCallPush(caller, targetId, room, { withKey = true } = {}) {
@@ -148,6 +160,32 @@ try {
 
   const neuLebt = await post('/push/call', await signCallPush(caller, reborn.id, 'room-876-neu', { withKey: true }));
   assertNe(neuLebt.json?.reason, 'no_tokens', '4 der Kanal gehört jetzt der neuen Identität');
+
+  // ── 5) Aufgabe 876v: /push/wakeup OHNE offene WS, MIT Public-Key ───────────
+  // /push/wakeup war als EINZIGER Push-Endpunkt auf dem alten strengen Pfad
+  // (verifyEcdsaSignature — Schlüssel nur aus onlineIdentityKeys) stehen geblieben.
+  // Ein Weck-Ruf geht aber genau dann raus, wenn die Live-Zustellung NICHT griff,
+  // also oft ohne stehenden eigenen WS: Aras' Diagnose zeigte Dauer-403 bei
+  // `typ=family`, dazwischen 200, wenn der WS zufällig stand.
+  const waker = await makeIdentityWide();
+  const ok5 = await post('/push/wakeup', await signWakeup(waker, callee.id, 'family', { withKey: true }));
+  assertEq(ok5.status, 200, '5 wakeup mit Public-Key ohne WS akzeptiert (vorher 403)');
+  assertEq(ok5.json?.ok, true, '5 wakeup ok');
+
+  // Gegenprobe: ohne Public-Key UND ohne Live-WS bleibt es abgewiesen — der
+  // Server glaubt keiner behaupteten ID blind.
+  const waker2 = await makeIdentityWide();
+  const bad5 = await post('/push/wakeup', await signWakeup(waker2, callee.id, 'family', { withKey: false }));
+  assertEq(bad5.status, 403, '5 wakeup ohne Key + ohne WS abgewiesen (Status)');
+  assertEq(bad5.json?.error, 'invalid_signature', '5 Fehlercode invalid_signature');
+
+  // Fremder Schlüssel zu fremder ID: der mitgelieferte Key MUSS zur device_id
+  // hashen, sonst könnte jeder im Namen einer fremden ID wecken.
+  const impostor = await makeIdentityWide();
+  const spoof = await signWakeup(impostor, callee.id, 'family', { withKey: true });
+  spoof.device_id = waker.id; // fremde ID behaupten, eigener Key/Signatur
+  const bad6 = await post('/push/wakeup', spoof);
+  assertEq(bad6.status, 403, '5 fremder Schlüssel zu fremder ID abgewiesen');
 
   console.log('\nALL PASS');
 } catch (e) {

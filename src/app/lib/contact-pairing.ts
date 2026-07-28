@@ -438,7 +438,7 @@ export async function sendContactRequest(
   // zeigt und die App online kommt (die Anfrage selbst reist P2P über die
   // Server-Live-only-Zustellung bzw. beim Reconnect nach).
   if (r.ok && r.delivered === false) {
-    void sendWakeup(identity.deviceId, getSigningKey(identity), targetDeviceId, 'contact');
+    void sendWakeup(identity.deviceId, getSigningKey(identity), targetDeviceId, identity.publicKeyJwk, 'contact');
   }
   if (r.ok) return { ok: true };
   if (r.status === 403 && r.error === "requests_disabled") {

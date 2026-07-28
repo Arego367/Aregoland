@@ -347,6 +347,7 @@ export async function sendWakeup(
   deviceId: string,
   signingKey: SigningKey,
   targetDeviceId: string,
+  publicKeyJwk: JsonWebKey,
   kind: WakeupKind = 'message',
 ): Promise<void> {
   const now = Date.now();
@@ -369,11 +370,27 @@ export async function sendWakeup(
         kind,
         signature,
         timestamp,
+        // 876v: Selbst-zertifizierender Public-Key (424l-Muster, wie bei
+        // /push/register, /push/call, /push/cancel, /push/sync-wakeup). Ohne ihn
+        // prüft der Server nur gegen den live im WS bewiesenen Schlüssel — und
+        // ein Weck-Ruf geht ja gerade dann raus, wenn die Live-Zustellung NICHT
+        // griff, also oft ohne stehenden eigenen WS. Genau das erzeugte Aras'
+        // Dauer-403 (`wakeup typ=family ergebnis=403`).
+        public_key_jwk: publicKeyJwk,
       }),
     });
+    if (!resp.ok) {
+      // 876v: Ein fehlgeschlagener Weck-Ruf darf den Drossel-Platz nicht
+      // verbrauchen — sonst schluckt die 20-s-Sperre den nächsten Versuch als
+      // `gedrosselt` und der Empfänger wird gar nicht geweckt (genau das steht
+      // in Aras' Log direkt hinter jedem 403). Bei 429 (Server-Rate-Limit)
+      // bleibt die Sperre bewusst stehen — dort ist Zurückhalten richtig.
+      if (resp.status !== 429) lastMessageWakeupByTarget.delete(targetDeviceId);
+    }
     noteWakeupSend(kind, String(resp.status));
   } catch {
     /* Wecken ist best-effort — Netzfehler nicht eskalieren. */
+    lastMessageWakeupByTarget.delete(targetDeviceId);
     noteWakeupSend(kind, 'Netzfehler');
   }
 }
@@ -407,6 +424,7 @@ export async function sendMessageWakeup(
   deviceId: string,
   signingKey: SigningKey,
   targetDeviceId: string,
+  publicKeyJwk: JsonWebKey,
 ): Promise<void> {
-  return sendWakeup(deviceId, signingKey, targetDeviceId, 'message');
+  return sendWakeup(deviceId, signingKey, targetDeviceId, publicKeyJwk, 'message');
 }

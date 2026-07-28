@@ -2246,6 +2246,7 @@
     "childDeviceReplaceErrDevice": "Bestätige dieses Gerät zuerst mit dem digitalen Altersnachweis.",
     "childDeviceReplaceErrNetwork": "Keine Verbindung zum Server. Bitte später erneut versuchen.",
     "childDeviceReplaceErrGeneric": "Das Konto konnte nicht vorbereitet werden. Bitte später erneut versuchen.",
+    "childDeviceReplaceErrGenericCode": "Das Konto konnte nicht vorbereitet werden. Bitte später erneut versuchen. (Grund vom Server: {{code}} — diese Kennung hilft uns beim Suchen, sag sie uns einfach durch.)",
     "deviceRelinkTitle": "Dieses Gerät neu koppeln",
     "deviceRelinkIntro": "Wenn der Abgleich mit deinen anderen Geräten dauerhaft nicht mehr klappt (dieses Gerät bleibt leer oder veraltet), hol dir hier das Konto-Geheimnis von einem funktionierenden Gerät neu. Deine Daten auf diesem Gerät bleiben erhalten — nichts wird zurückgesetzt. Hat dieses Gerät versehentlich ein eigenes Konto (eigene AL-ID), kannst du es hier auch in dein bestehendes Konto überführen: Code zeigen, mit dem anderen Gerät scannen, dann hier bestätigen.",
     "deviceRelinkStart": "Empfang starten",

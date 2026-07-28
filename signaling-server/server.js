@@ -15133,7 +15133,7 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/push/wakeup') {
     try {
       const body = await readBody(req);
-      const { device_id, target_device_id, signature, timestamp, kind } = JSON.parse(body);
+      const { device_id, target_device_id, signature, timestamp, kind, public_key_jwk } = JSON.parse(body);
       if (!device_id || !target_device_id || !signature || !timestamp) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'missing_fields' }));
@@ -15164,7 +15164,23 @@ const server = createServer(async (req, res) => {
         return;
       }
       const dataToVerify = device_id + target_device_id + timestamp;
-      const valid = await verifyEcdsaSignature(device_id, signature, dataToVerify);
+      // 876v: verifyIdentityOwnership statt verifyEcdsaSignature — letzteres holt
+      // den Schlüssel NUR aus onlineIdentityKeys, das Gerät muss also per WS online
+      // sein. Genau das ist beim Wecken oft nicht der Fall: Ein Weck-Ruf geht ja
+      // gerade dann raus, wenn die Live-Zustellung NICHT griff — typisch direkt
+      // nach dem Vordergrund-Return oder aus einem Hintergrund-Takt heraus, bevor
+      // der eigene WS wieder steht. Folge im Feld (Aras' Diagnose, Deckblatt 923):
+      // `wakeup typ=family ergebnis=403` im Dauer-Muster, dazwischen gingen andere
+      // Weckrufe mit 200 durch — genau der Unterschied „WS stand gerade / stand
+      // nicht". Der Client-Drossel (20 s je Ziel) verschluckt den Nachfolge-Versuch
+      // dann als `gedrosselt`, also fiel der Weck-Ruf ganz aus.
+      //
+      // Das ist derselbe Fix, den /push/register, /push/call, /push/cancel und
+      // /push/sync-wakeup mit 424l bekamen; /push/wakeup war als EINZIGER
+      // Push-Endpunkt auf dem alten strengen Pfad stehen geblieben. Kein neues
+      // Vertrauen: der mitgelieferte Schlüssel ist selbst-zertifizierend (sein
+      // Fingerabdruck MUSS die device_id ergeben), das Rate-Limit bleibt.
+      const valid = await verifyIdentityOwnership(device_id, signature, dataToVerify, public_key_jwk);
       if (!valid) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));

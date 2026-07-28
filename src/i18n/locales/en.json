@@ -2246,6 +2246,7 @@
     "childDeviceReplaceErrDevice": "Confirm this device with your digital age proof first.",
     "childDeviceReplaceErrNetwork": "No connection to the server. Please try again later.",
     "childDeviceReplaceErrGeneric": "The account could not be prepared. Please try again later.",
+    "childDeviceReplaceErrGenericCode": "The account could not be prepared. Please try again later. (Reason from the server: {{code}} — this code helps us track it down, just pass it on to us.)",
     "deviceRelinkTitle": "Re-pair this device",
     "deviceRelinkIntro": "If syncing with your other devices permanently stops working (this device stays empty or outdated), fetch the account secret again from a working device here. Your data on this device is kept — nothing gets reset. If this device accidentally has its own account (own AL-ID), you can also transfer it into your existing account here: show the code, scan it with the other device, then confirm here.",
     "deviceRelinkStart": "Start receiving",

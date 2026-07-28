@@ -2574,7 +2574,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         activeChatStatusRef.current(msgId, 'pending');
       }
       const me = loadIdentity();
-      if (me) void sendMessageWakeup(me.deviceId, getSigningKey(me), peerDeviceId);
+      if (me) void sendMessageWakeup(me.deviceId, getSigningKey(me), peerDeviceId, me.publicKeyJwk);
     });
 
     // 802 (4.77): generische Paket-Quittung (Aufgaben/Listen) — der Empfänger hat das
@@ -2938,7 +2938,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const sent = await manager.sendMlsWelcome(roomId, detail.inner);
       if (!sent) {
         addWelcomePending(roomId, detail.inner);
-        void sendMessageWakeup(me.deviceId, getSigningKey(me), detail.targetDeviceId);
+        void sendMessageWakeup(me.deviceId, getSigningKey(me), detail.targetDeviceId, me.publicKeyJwk);
       }
     };
     window.addEventListener('aregoland-send-mls-welcome', onSendMlsWelcome);

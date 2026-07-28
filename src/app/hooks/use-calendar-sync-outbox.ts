@@ -113,7 +113,7 @@ export function useCalendarSyncOutbox(opts: {
     // Best-effort, pro Empfänger gedrosselt (Fehler geschluckt).
     const wakePeer = (peerId: string, kind: WakeupKind) => {
       if (peerId === myDeviceId) return;
-      void sendWakeup(myDeviceId, signingKey, peerId, kind);
+      void sendWakeup(myDeviceId, signingKey, peerId, identity.publicKeyJwk, kind);
     };
 
     const onSendInvite = async (e: Event) => {

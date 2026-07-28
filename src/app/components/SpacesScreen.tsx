@@ -462,7 +462,10 @@ function generateInviteCode(): string {
 const SPACE_WAKEUP_CAP = 3;
 
 function wakeSpaceTargets(
-  identity: { deviceId: string } | null,
+  // 876v: publicKeyJwk gehört dazu — der Weck-Ruf liefert ihn als
+  // selbst-zertifizierenden Nachweis mit, damit er auch ohne stehenden eigenen
+  // WS durchgeht (siehe sendWakeup).
+  identity: { deviceId: string; publicKeyJwk: JsonWebKey } | null,
   targetDeviceIds: readonly (string | undefined | null)[],
 ): void {
   if (!identity?.deviceId) return;
@@ -477,7 +480,7 @@ function wakeSpaceTargets(
     if (!target || target === identity.deviceId || seen.has(target)) continue;
     seen.add(target);
     if (seen.size > SPACE_WAKEUP_CAP) break;
-    void sendWakeup(identity.deviceId, key, target, 'space');
+    void sendWakeup(identity.deviceId, key, target, identity.publicKeyJwk, 'space');
   }
 }
 

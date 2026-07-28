@@ -37,14 +37,24 @@ import { markChildForSettingsResend } from "@/app/lib/child-settings-resend";
 
 type TFn = (key: string, opts?: Record<string, unknown>) => string;
 
-/** Server-Fehlercode → verständlicher Satz. Unbekanntes fällt auf den Sammel-Text. */
+/**
+ * Server-Fehlercode → verständlicher Satz. Unbekanntes fällt auf den Sammel-Text.
+ *
+ * 876v: Beim unbekannten Fall steht der rohe Code mit dabei. Aras' Rückmeldung
+ * „die Verbindung war nicht möglich" ließ sich sonst nicht einordnen — die
+ * Diagnose-Sonde erfasst den Anker-Abruf nicht, also gibt es außer dem
+ * Bildschirmtext keinen Anhaltspunkt. Der Klartext-Satz bleibt vorn, die
+ * technische Kennung steht dahinter (App-Regel: Technik nur MIT Erklärung).
+ */
 function anchorErrorText(t: TFn, code: string, childName: string): string {
   switch (code) {
     case 'child_self_verified': return t('settings.childDeviceReplaceErrFsk', { name: childName });
     case 'not_guardian': return t('settings.childDeviceReplaceErrNotGuardian');
     case 'device_not_verified': return t('settings.childDeviceReplaceErrDevice');
     case 'network': return t('settings.childDeviceReplaceErrNetwork');
-    default: return t('settings.childDeviceReplaceErrGeneric');
+    default: return code
+      ? t('settings.childDeviceReplaceErrGenericCode', { code })
+      : t('settings.childDeviceReplaceErrGeneric');
   }
 }
 

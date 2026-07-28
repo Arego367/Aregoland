@@ -1474,7 +1474,7 @@ export default function App() {
         continue;
       }
       addGroupEventPending(target.roomId, target.deviceId, evt);
-      void sendMessageWakeup(me.deviceId, signingKey, r.deviceId);
+      void sendMessageWakeup(me.deviceId, signingKey, r.deviceId, me.publicKeyJwk);
     }
   }, [manager]);
 
@@ -1779,7 +1779,7 @@ export default function App() {
       // 84b-Puffer angewandt, sobald der P2P-Ring das Banner gesetzt hat
       // (gleicher Pair-Room). Zusätzlich der inhaltslose Weck-Ruf fürs Web.
       void sendCallPush(me.deviceId, signingKey, target, rid, me.publicKeyJwk, args.mediaType);
-      void sendMessageWakeup(me.deviceId, signingKey, target);
+      void sendMessageWakeup(me.deviceId, signingKey, target, me.publicKeyJwk);
       let attempts = 0;
       const tryRing = () => {
         if (groupCallSpaceIdRef.current !== callSpaceId) return; // aufgelegt
@@ -1936,7 +1936,7 @@ export default function App() {
           if (r.delivered) continue;
           const target = recipients.find((x) => x.deviceId === r.deviceId);
           if (target) savePendingMessage(target.roomId, msgId, text, data.roomId);
-          void sendMessageWakeup(me.deviceId, signingKey, r.deviceId);
+          void sendMessageWakeup(me.deviceId, signingKey, r.deviceId, me.publicKeyJwk);
         }
       }
       return results.some((r) => r.delivered) ? 'delivered' : 'pending';
@@ -1950,7 +1950,7 @@ export default function App() {
     const { delivered, pendingDeviceIds } = await fanOutText(manager, me.deviceId, data.id, text, msgId);
     if (pendingDeviceIds.length > 0) {
       const signingKey = getSigningKey(me);
-      for (const deviceId of pendingDeviceIds) void sendMessageWakeup(me.deviceId, signingKey, deviceId);
+      for (const deviceId of pendingDeviceIds) void sendMessageWakeup(me.deviceId, signingKey, deviceId, me.publicKeyJwk);
     }
     return delivered ? 'delivered' : 'pending';
   }, [manager, identity]);
@@ -1989,7 +1989,7 @@ export default function App() {
           const target = recipients.find((x) => x.deviceId === r.deviceId);
           if (target) void savePendingFile(target.roomId, { msgId, fileData, fileName, fileMime, groupId: data.roomId });
           // 873h/G2: Datei weckt mit kind 'file' → „Neue Datei" statt „Neue Nachricht".
-          void sendWakeup(me.deviceId, signingKey, r.deviceId, 'file');
+          void sendWakeup(me.deviceId, signingKey, r.deviceId, me.publicKeyJwk, 'file');
         }
       }
       return results.some((r) => r.delivered);
@@ -2005,7 +2005,7 @@ export default function App() {
     if (pendingDeviceIds.length > 0) {
       const signingKey = getSigningKey(me);
       // 873h/G2: 1:1-Datei weckt mit kind 'file' → „Neue Datei".
-      for (const deviceId of pendingDeviceIds) void sendWakeup(me.deviceId, signingKey, deviceId, 'file');
+      for (const deviceId of pendingDeviceIds) void sendWakeup(me.deviceId, signingKey, deviceId, me.publicKeyJwk, 'file');
     }
     return delivered;
   }, [manager, identity]);
@@ -2201,7 +2201,7 @@ export default function App() {
     // in der Queue; der Status wechselt erst mit der Empfangs-Quittung (onDeliveryAck).
     if (pendingDeviceIds.length > 0) {
       const signingKey = getSigningKey(me);
-      for (const deviceId of pendingDeviceIds) void sendMessageWakeup(me.deviceId, signingKey, deviceId);
+      for (const deviceId of pendingDeviceIds) void sendMessageWakeup(me.deviceId, signingKey, deviceId, me.publicKeyJwk);
     }
   }, [incomingCall, rejectIncomingCall, manager, identity]);
 
