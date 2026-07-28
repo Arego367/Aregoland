@@ -30,6 +30,7 @@
     "test:bring-list": "tsx tests/bring-list.smoke.mjs",
     "test:shopping-list": "tsx tests/shopping-list.smoke.mjs",
     "test:share-consent": "tsx tests/share-consent.smoke.mjs",
+    "test:child-device-replace": "tsx tests/child-device-replace-anchor.smoke.mjs",
     "test:poll": "tsx tests/poll.smoke.mjs",
     "test:cost-split": "tsx tests/cost-split.smoke.mjs",
     "test:pocket-money": "tsx tests/pocket-money.smoke.mjs",

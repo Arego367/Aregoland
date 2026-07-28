@@ -12676,6 +12676,15 @@ const server = createServer(async (req, res) => {
         fsk_level: Number(anchorFsk) || 0,
         al_id: assignAlIdIfAbsent(child_id, 'person') ?? null,
         minted,
+        // Die eingetragenen Verwalter-IDs. Das Ersatzgerät des Kindes übernimmt eine
+        // server-gemeldete Verwalter-ID nur, wenn es sie OUT-OF-BAND bezeugt hat
+        // (Anker-Satz, 834) — mangels Geschwister-Gerät kann es den Anker-Satz nicht
+        // per Geräte-Abgleich lernen. Der Verwalter reicht ihn darum im E2E-Umschlag
+        // mit; er sieht diese IDs ohnehin (er IST eine davon). `guardian_1` ist die
+        // ID des Geräts, das damals verknüpft hat — nicht zwingend das Gerät, das
+        // hier gerade fragt (Verwalter-Beziehung hängt am Menschen, 2.5.17).
+        guardian_1: av1 ?? null,
+        guardian_2: av2 ?? null,
       }));
     } catch {
       res.writeHead(400); res.end();

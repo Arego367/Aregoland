@@ -49,6 +49,7 @@ import SectionTile from "../SectionTile";
 import FamilyGroupsManager from "./FamilyGroupsManager";
 import SettingRow from "../SettingRow";
 import ActionRow from "../ActionRow";
+import ReplaceChildDeviceCard from "./ReplaceChildDeviceCard";
 import ChoicePills from "../ChoicePills";
 import DeviceConfirmBanner from "./DeviceConfirmBanner";
 import GuardianCertBanner from "./GuardianCertBanner";
@@ -271,7 +272,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
   const [selfDeterminationSaving, setSelfDeterminationSaving] = useState(false);
   // Struktur A (510i): Akkordeon im Kind-Einstellungen-Tab — nur eine Karte
   // gleichzeitig offen, wie auf der Menschen-Einstellungsseite (Referenz).
-  type ChildSection = "fsk" | "guardianSettings" | "releaseContacts" | "calendarLayers" | "devices" | "unlink";
+  type ChildSection = "fsk" | "guardianSettings" | "releaseContacts" | "calendarLayers" | "devices" | "replaceDevice" | "unlink";
   const [openChildSection, setOpenChildSection] = useState<ChildSection | null>(null);
   const toggleChildSection = (key: ChildSection) => setOpenChildSection((cur) => (cur === key ? null : key));
 
@@ -1680,6 +1681,28 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                   </SettingsCard>
                 </div>
               </CollapsibleSection>
+
+              {/* 876: Gerät ersetzen — das Handy des Kindes ist weg/zurückgesetzt,
+                  das Konto (AL-ID, Altersfreigabe, Verknüpfung) bleibt. Nur unter
+                  FSK 12: ab 12 stellt das Kind sein Konto über die EIGENE
+                  EUDI-Identifikation wieder her (der Server weist den
+                  Verwalter-Abruf dann ab, child_self_verified). */}
+              {childFsk < 12 && (
+                <CollapsibleSection
+                  variant="card"
+                  title={t('settings.childDeviceReplaceTitle')}
+                  leading={<SectionTile icon={Smartphone} tone="violet" />}
+                  isOpen={openChildSection === 'replaceDevice'}
+                  onToggle={() => toggleChildSection('replaceDevice')}
+                >
+                  <ReplaceChildDeviceCard
+                    t={t}
+                    childId={groupId}
+                    childName={childDisplayName}
+                    onReplaced={() => setFamilyRefreshBump(v => v + 1)}
+                  />
+                </CollapsibleSection>
+              )}
 
               {/* 417k/510i: Verknüpfung lösen — aufklappbare Karte (Struktur A),
                   Gefahr-Aktion als kanonische ActionRow. */}

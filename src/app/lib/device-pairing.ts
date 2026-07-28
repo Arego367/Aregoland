@@ -275,6 +275,49 @@ export async function sendAccountAnchorToNewDevice(target: DeviceAddQr): Promise
 }
 
 /**
+ * Verwalter-Gerät: stellt dem Ersatz-Handy eines KINDES den Anker von dessen
+ * Konto zu (876). Gegenstück zu {@link sendAccountAnchorToNewDevice}, aber für ein
+ * FREMDES Konto — der Verwalter koppelt nicht sein eigenes Gerät, sondern setzt
+ * das neue Handy seines Kindes zurück auf dessen bestehendes Konto.
+ *
+ * Zwei bewusste Unterschiede zum Selbst-Koppeln:
+ *  * **Kein `account_secret`.** Der Verwalter besitzt das Konto-Geheimnis des
+ *    Kindes nicht (und darf es nicht besitzen — sonst könnte er Kind-Inhalte
+ *    entschlüsseln, Grundsatz 2.5.1). Das Feld ist additiv; der Empfänger kommt
+ *    ohne aus und erzeugt sich beim Boot ein eigenes. Folge, ehrlich benannt: die
+ *    alten Inhalte des Kindes kommen NICHT zurück, nur seine Identität.
+ *  * **`guardian_ids` reisen mit.** Ein Kind-Gerät übernimmt eine server-gemeldete
+ *    Verwalter-ID nur, wenn es sie OUT-OF-BAND bezeugt hat (Anker-Satz, 834).
+ *    Ein frisches Ersatzgerät hat keinen Anker-Satz und — mangels Geschwister-
+ *    Gerät — auch keinen Weg, ihn per Geräte-Abgleich zu lernen. Der Verwalter
+ *    steht physisch am Kind-Handy und scannt dessen QR: genau dieser Akt IST das
+ *    Bezeugen, wie umgekehrt beim `linkToGuardian`-Scan. Untergeschoben werden
+ *    kann damit nichts — der Empfänger übernimmt nur die SCHNITTMENGE aus
+ *    bezeugten und vom Server gemeldeten Verwaltern (`use-inbox-listener`).
+ */
+export async function sendChildAccountAnchorToNewDevice(
+  target: DeviceAddQr,
+  childAnchor: string,
+  guardianIds: string[],
+): Promise<void> {
+  const self = loadIdentity();
+  if (!self) throw new Error("device_pairing_no_identity");
+  const anchorValue = childAnchor.trim();
+  if (!anchorValue) throw new Error("device_pairing_no_eudi_hash");
+  const anchor = JSON.stringify({
+    v: ANCHOR_VERSION,
+    eudi_hash: anchorValue,
+    guardian_ids: guardianIds.filter((g) => typeof g === "string" && g.length > 0),
+  });
+  const sealed = await encryptStringForRecipient(target.deviceId, target.publicKeyJwk, anchor);
+  relayToInbox(target.deviceId, {
+    type: DEVICE_ADD_ANCHOR_TYPE,
+    sealed,
+    from: self.deviceId,
+  });
+}
+
+/**
  * Neues Gerät: bestätigt dem scannenden Gerät, dass der Account-Anker ankam UND
  * die Kopplung lokal vollzogen ist (582i). Reiner Live-Relay an dessen Inbox —
  * der Server puffert nichts, sieht nur die Geräte-IDs (kein Inhalt). `scannerId`
@@ -348,7 +391,7 @@ export function waitForAccountAnchorAck(
  * Software-Schlüssel hat (Hardware-Schlüssel können nicht per ECDH entschlüsseln)
  * oder der Anker nicht entschlüsselbar/gültig ist.
  */
-export async function decodeReceivedAccountAnchor(sealed: string): Promise<{ eudiHash: string; accountSecret: string | null }> {
+export async function decodeReceivedAccountAnchor(sealed: string): Promise<{ eudiHash: string; accountSecret: string | null; guardianIds: string[] }> {
   const self = loadIdentity();
   if (!self) throw new Error("device_pairing_no_identity");
   if (!self.privateKeyJwk) throw new Error("device_pairing_no_software_key");
@@ -365,5 +408,11 @@ export async function decodeReceivedAccountAnchor(sealed: string): Promise<{ eud
   }
   const accountSecret =
     typeof rec.account_secret === "string" && rec.account_secret.trim() ? rec.account_secret : null;
-  return { eudiHash: rec.eudi_hash, accountSecret };
+  // 876: Verwalter-Wiederherstellung eines Kind-Geräts — die bezeugten Verwalter-IDs
+  // reisen mit (siehe sendChildAccountAnchorToNewDevice). Fehlt das Feld (Selbst-
+  // Kopplung / Alt-Sender), ist die Liste leer und nichts ändert sich.
+  const guardianIds = Array.isArray(rec.guardian_ids)
+    ? rec.guardian_ids.filter((g): g is string => typeof g === "string" && g.length > 0)
+    : [];
+  return { eudiHash: rec.eudi_hash, accountSecret, guardianIds };
 }

@@ -101,6 +101,10 @@ try {
   assertEq(ok1.json?.minted, false, 'nichts neu angelegt (Anker war da)');
   assertEq(ok1.json?.fsk_level, 0, 'FSK-Stufe des Kindes mitgeliefert');
   assertTrue(typeof ok1.json?.al_id === 'string' && ok1.json.al_id.startsWith('AL-'), 'AL-ID des Kindes mitgeliefert');
+  // 876d/e: Die Verwalter-IDs reisen mit ans Ersatzgerät — ohne sie bezeugt es
+  // seinen Verwalter nicht (Anker-Satz 834) und bliebe lokal ein Nicht-Kind.
+  assertEq(ok1.json?.guardian_1, A.id, 'Verwalter-ID fürs Bezeugen mitgeliefert');
+  assertEq(ok1.json?.guardian_2, null, 'zweiter Verwalter-Platz leer');
 
   // ── 2) Fremder Anfragender ───────────────────────────────────────────────
   console.log('--- 2) Fremder (kein Verwalter) ---');

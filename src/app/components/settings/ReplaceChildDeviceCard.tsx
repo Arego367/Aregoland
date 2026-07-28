@@ -1,0 +1,136 @@
+/**
+ * „Gerät ersetzen" (876) — Verwalter-Weg, wenn das Handy eines Kindes verloren
+ * oder zurückgesetzt ist.
+ *
+ * Bis hierher kostete ein zurückgesetztes Kind-Handy das GANZE Konto: der
+ * Konto-Anker lag nur auf diesem Gerät, und ein Kind unter FSK 12 hat keine
+ * eigene EUDI-Identifikation, mit der es sein Konto zurückholen könnte. Server-
+ * seitig standen AL-ID, Altersfreigabe und die Verwalter-Verknüpfung unverändert
+ * — nur kam niemand mehr heran. Hier holt der Verwalter den Anker (2.5.19) und
+ * übergibt ihn dem Ersatz-Handy, das sich damit auf das BESTEHENDE Konto setzt.
+ *
+ * Zwei Schritte, wie ein Verwalter es erwartet: „das alte Gerät ist weg" →
+ * „neues Gerät verbinden". Der zweite Schritt ist der bestehende Geräte-Baustein
+ * ({@link AddDeviceByQrCard}) mit abweichendem Zustell-Weg — kein zweiter
+ * Scanner, kein Eigenbau.
+ *
+ * Sichtbar nur unter FSK 12: ab 12 bestimmt das Kind sein Alter selbst und stellt
+ * sein Konto über die EIGENE EUDI-Identifikation wieder her (der Server weist den
+ * Verwalter-Abruf ab, `child_self_verified`).
+ *
+ * Was NICHT zurückkommt: die Inhalte. Der Verwalter besitzt das Konto-Geheimnis
+ * des Kindes nicht (und darf es nicht besitzen), der Server speichert nichts —
+ * ohne ein zweites lebendes Kind-Gerät ist der alte Verlauf weg. Das steht hier
+ * ehrlich als Hinweis, statt hinterher zu enttäuschen.
+ */
+
+import { useCallback, useState } from "react";
+import { Smartphone } from "lucide-react";
+import ActionRow from "../ActionRow";
+import NoticeBox from "../NoticeBox";
+import SettingsCard from "../SettingsCard";
+import AddDeviceByQrCard from "./AddDeviceByQrCard";
+import { fetchChildAccountAnchor } from "@/app/lib/child-account-anchor";
+import { sendChildAccountAnchorToNewDevice } from "@/app/lib/device-pairing";
+import type { DeviceAddQr } from "@/app/lib/device-pairing";
+
+type TFn = (key: string, opts?: Record<string, unknown>) => string;
+
+/** Server-Fehlercode → verständlicher Satz. Unbekanntes fällt auf den Sammel-Text. */
+function anchorErrorText(t: TFn, code: string, childName: string): string {
+  switch (code) {
+    case 'child_self_verified': return t('settings.childDeviceReplaceErrFsk', { name: childName });
+    case 'not_guardian': return t('settings.childDeviceReplaceErrNotGuardian');
+    case 'device_not_verified': return t('settings.childDeviceReplaceErrDevice');
+    case 'network': return t('settings.childDeviceReplaceErrNetwork');
+    default: return t('settings.childDeviceReplaceErrGeneric');
+  }
+}
+
+export default function ReplaceChildDeviceCard({
+  t, childId, childName, onReplaced,
+}: {
+  t: TFn;
+  /** Geräte-ID des Kindes, dessen Konto gerettet wird (das alte, verlorene Gerät). */
+  childId: string;
+  /** Anzeigename des Kindes — nur für die Texte. */
+  childName: string;
+  /** Nach erfolgreicher Kopplung: Familien-Ansicht auffrischen. */
+  onReplaced?: () => void;
+}) {
+  const [phase, setPhase] = useState<'idle' | 'loading' | 'ready' | 'done'>('idle');
+  const [error, setError] = useState<string | null>(null);
+  const [anchor, setAnchor] = useState<{ anchor: string; guardianIds: string[] } | null>(null);
+
+  const prepare = useCallback(async () => {
+    setError(null);
+    setPhase('loading');
+    // `createIfMissing`: Kinder aus der Zeit vor dem Konto-Anker (755) haben
+    // server-seitig gar keinen — ohne Nachziehen bliebe genau ihr Konto tot.
+    // Das gehört hinter DIESEN bestätigten Griff und nicht an einen Anzeige-
+    // Abruf: bei einem noch lebenden Kind-Gerät entstünde sonst ein zweiter Anker.
+    const res = await fetchChildAccountAnchor(childId, { createIfMissing: true });
+    if (!res.ok) {
+      setError(anchorErrorText(t, res.errorCode, childName));
+      setPhase('idle');
+      return;
+    }
+    setAnchor({ anchor: res.anchor.anchor, guardianIds: res.anchor.guardianIds });
+    setPhase('ready');
+  }, [childId, childName, t]);
+
+  const deliver = useCallback(async (target: DeviceAddQr) => {
+    if (!anchor) throw new Error('child_replace_no_anchor');
+    await sendChildAccountAnchorToNewDevice(target, anchor.anchor, anchor.guardianIds);
+  }, [anchor]);
+
+  const handleLinked = useCallback(() => {
+    setPhase('done');
+    onReplaced?.();
+  }, [onReplaced]);
+
+  return (
+    <div className="p-3 space-y-3">
+      <p className="text-xs text-fg-muted">{t('settings.childDeviceReplaceIntro', { name: childName })}</p>
+
+      <NoticeBox tone="warning">
+        <p>{t('settings.childDeviceReplaceHonest')}</p>
+      </NoticeBox>
+
+      {error && (
+        <NoticeBox tone="danger">
+          <p role="alert">{error}</p>
+        </NoticeBox>
+      )}
+
+      {phase === 'done' ? (
+        <NoticeBox tone="accent">
+          <p role="status">{t('settings.childDeviceReplaceSent', { name: childName })}</p>
+          <p className="mt-1">{t('settings.childDeviceReplaceOldHint')}</p>
+        </NoticeBox>
+      ) : phase === 'ready' && anchor ? (
+        <AddDeviceByQrCard
+          t={t}
+          deliver={deliver}
+          title={t('settings.childDeviceReplaceConnectTitle')}
+          hint={t('settings.childDeviceReplaceConnectHint', { name: childName })}
+          sentText={t('settings.childDeviceReplaceSent', { name: childName })}
+          sendErrorText={t('settings.childDeviceReplaceSendError')}
+          onLinked={handleLinked}
+        />
+      ) : (
+        <SettingsCard padding="none">
+          <ActionRow
+            icon={<Smartphone size={16} aria-hidden="true" />}
+            title={t('settings.childDeviceReplaceStartTitle')}
+            subtitle={t('settings.childDeviceReplaceStartSubtitle', { name: childName })}
+            actionLabel={phase === 'loading' ? t('settings.childDeviceReplaceLoading') : t('settings.childDeviceReplaceStartAction')}
+            actionAriaLabel={t('settings.childDeviceReplaceStartAria', { name: childName })}
+            onAction={() => void prepare()}
+            disabled={phase === 'loading'}
+          />
+        </SettingsCard>
+      )}
+    </div>
+  );
+}

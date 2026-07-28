@@ -23,7 +23,27 @@ import { isChildAccount, loadFskLevel } from "@/app/lib/child-lock";
 
 type TFn = (key: string, opts?: Record<string, unknown>) => string;
 
-export default function AddDeviceByQrCard({ t, onLinked }: { t: TFn; onLinked?: () => void }) {
+export interface AddDeviceByQrCardProps {
+  t: TFn;
+  onLinked?: () => void;
+  /**
+   * 876: Abweichender Zustell-Weg. Ohne den Prop stellt die Karte den EIGENEN
+   * Konto-Anker zu (Normalfall „mein zweites Gerät"). Der Verwalter-Weg
+   * („Kind-Gerät ersetzen") übergibt hier stattdessen den Anker des KIND-Kontos.
+   * Der Rest — Scannen, Code einfügen, Warten auf die Empfangs-Bestätigung,
+   * Fehler-/Erfolgs-Zustände — bleibt derselbe Baustein.
+   */
+  deliver?: (target: DeviceAddQr) => Promise<void>;
+  /** Überschreibt Titel/Erklärung/Erfolgstext für den Verwalter-Weg. */
+  title?: string;
+  hint?: string;
+  sentText?: string;
+  sendErrorText?: string;
+}
+
+export default function AddDeviceByQrCard({
+  t, onLinked, deliver, title, hint, sentText, sendErrorText,
+}: AddDeviceByQrCardProps) {
   // 593a: Weitere Geräte hinzufügen ist eine kritische Aktion — ein unbestätigtes
   // Gerät darf seinen Konto-Anker nicht an ein neues Gerät weitergeben.
   const trusted = useDeviceTrust();
@@ -56,10 +76,13 @@ export default function AddDeviceByQrCard({ t, onLinked }: { t: TFn; onLinked?: 
       // Support #88: fürs Kind-Konto den Anker ggf. erst erzeugen (755), bevor
       // er ans neue Gerät geht. Die Server-Nachmeldung des Ankers (falls die
       // damalige Registrierung fehlschlug) macht sendAccountAnchorToNewDevice
-      // selbst — zentral für alle Sende-Pfade.
-      await ensureChildAccountAnchor();
+      // selbst — zentral für alle Sende-Pfade. Beim Verwalter-Weg (876) entfällt
+      // beides: dort geht der Anker eines FREMDEN (Kind-)Kontos raus, den der
+      // Aufrufer schon beim Server geholt hat.
+      if (!deliver) await ensureChildAccountAnchor();
       const ackPromise = waitForAccountAnchorAck(target.deviceId);
-      await sendAccountAnchorToNewDevice(target);
+      if (deliver) await deliver(target);
+      else await sendAccountAnchorToNewDevice(target);
       const confirmed = await ackPromise;
       setState(confirmed ? 'sent' : 'unconfirmed');
       if (confirmed) onLinked?.();
@@ -67,10 +90,10 @@ export default function AddDeviceByQrCard({ t, onLinked }: { t: TFn; onLinked?: 
     } catch (err) {
       console.error('Geräte-Anker senden fehlgeschlagen:', err);
       setState('error');
-      setError(t('settings.deviceAddSendError'));
+      setError(sendErrorText ?? t('settings.deviceAddSendError'));
       return false;
     }
-  }, [t, onLinked]);
+  }, [t, onLinked, deliver, sendErrorText]);
 
   const submitPastedCode = useCallback(async () => {
     setError(null);
@@ -140,8 +163,8 @@ export default function AddDeviceByQrCard({ t, onLinked }: { t: TFn; onLinked?: 
           <QrCode size={20} aria-hidden="true" />
         </div>
         <div className="flex-1 min-w-0">
-          <p className="text-sm font-medium text-fg">{t('settings.deviceAddTitle')}</p>
-          <p className="text-xs text-fg-muted leading-relaxed mt-0.5">{t('settings.deviceAddHint')}</p>
+          <p className="text-sm font-medium text-fg">{title ?? t('settings.deviceAddTitle')}</p>
+          <p className="text-xs text-fg-muted leading-relaxed mt-0.5">{hint ?? t('settings.deviceAddHint')}</p>
         </div>
       </div>
 
@@ -149,7 +172,7 @@ export default function AddDeviceByQrCard({ t, onLinked }: { t: TFn; onLinked?: 
 
       {state === 'sent' ? (
         <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>
-          <p role="status">{t('settings.deviceAddSent')}</p>
+          <p role="status">{sentText ?? t('settings.deviceAddSent')}</p>
         </NoticeBox>
       ) : state === 'unconfirmed' ? (
         // 582i: Anker abgeschickt, aber das neue Gerät hat sich nicht gemeldet —

@@ -25,6 +25,7 @@ import {
   DEVICE_ADD_ANCHOR_EVENT,
 } from "@/app/lib/device-pairing";
 import { markDeviceNeedsInitialSnapshot } from "@/app/lib/device-sync";
+import { addGuardianAnchor } from "@/app/lib/guardian-anchors";
 import { confirmThisDeviceWithLocalProof } from "@/app/auth/device-trust";
 import Button from "./Button";
 import NoticeBox from "./NoticeBox";
@@ -270,9 +271,18 @@ export default function OnboardingScreen({ onComplete }: Props) {
           // eine neue Identität (neue Geräte-ID), und die Bestätigung muss trotzdem
           // die alte ID tragen, sonst erkennt das scannende Gerät sie nicht.
           const ackDeviceId = loadIdentity()?.deviceId;
-          const { eudiHash, accountSecret } = await decodeReceivedAccountAnchor(sealed);
+          const { eudiHash, accountSecret, guardianIds } = await decodeReceivedAccountAnchor(sealed);
           const recovered = await recoverByEudiHash(eudiHash);
           if (!recovered.found) throw new Error("device_pairing_account_not_found");
+          // 876: Ersatzgerät eines Kindes — der Verwalter hat seine ID im E2E-Umschlag
+          // mitgeschickt. Sie hier als OUT-OF-BAND bezeugt eintragen (834), BEVOR das
+          // erste `auth_ok` kommt: das Gerät übernimmt eine server-gemeldete
+          // Verwalter-ID nur aus dem bezeugten Anker-Satz, und mangels Geschwister-
+          // Gerät kann es ihn nicht per Geräte-Abgleich lernen. Ohne das bliebe das
+          // wiederhergestellte Handy server-seitig ein Kind, lokal aber ohne Verwalter
+          // — der Kinderschutz griffe nicht. Bezeugt heißt nicht „gilt": wirksam wird
+          // eine ID erst, wenn der Server sie AUCH als Verwalter meldet (Schnittmenge).
+          for (const gid of guardianIds) addGuardianAnchor(gid);
           await addThisDeviceToEudi(eudiHash, recovered.existing, defaultDeviceName());
           // 662: Das Konto-Geheimnis (Seed für Sync-/Cloud-Schlüssel) kommt NUR
           // über diesen E2E-Kopplungs-Umschlag — VOR dem Reload persistieren,

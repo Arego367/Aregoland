@@ -37,6 +37,13 @@ export interface ChildAccountAnchor {
   alId: string | null;
   /** true = der Anker wurde bei diesem Abruf erstmals angelegt (Alt-Bestand). */
   minted: boolean;
+  /**
+   * Die server-seitig eingetragenen Verwalter-IDs des Kindes (`guardian_1/2`).
+   * Reisen mit ans Ersatzgerät: es übernimmt eine server-gemeldete Verwalter-ID
+   * nur, wenn es sie out-of-band bezeugt hat (Anker-Satz, 834) — und kann den
+   * Anker-Satz mangels Geschwister-Gerät nicht per Geräte-Abgleich lernen.
+   */
+  guardianIds: string[];
 }
 
 export type ChildAccountAnchorResult =
@@ -106,6 +113,9 @@ export async function fetchChildAccountAnchor(
       fskLevel: Number(data.fsk_level) || 0,
       alId: data.al_id ?? null,
       minted: !!data.minted,
+      guardianIds: [data.guardian_1, data.guardian_2].filter(
+        (g: unknown): g is string => typeof g === 'string' && g.length > 0,
+      ),
     },
   };
 }
