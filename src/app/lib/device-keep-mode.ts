@@ -22,9 +22,14 @@
  * nicht mehr Bereich für Bereich ein.
  *
  * Die Bereichs-Feinheit (Fotos anders als Dokumente) fällt damit weg — bewusst
- * (851aq): für Kinder und Eltern war sie Ballast, der Standard „alles behalten"
- * trägt. „Nur dieses Gerät" (Privatsphäre) bleibt, aber als zurücktretende
- * Zusatz-Option, nicht als zweiter gleichrangiger Schalter.
+ * (851aq): für Kinder und Eltern war sie Ballast. „Nur dieses Gerät" (Privatsphäre)
+ * bleibt, aber als zurücktretende Zusatz-Option, nicht als zweiter gleichrangiger
+ * Schalter.
+ *
+ * DER STANDARD BLEIBT UNVERÄNDERT (851at): Hauptgerät (und Nest) behält, alle
+ * anderen Geräte nur Vorschau. Der Umbau benennt das nur einheitlich — er schaltet
+ * niemandem etwas um. Ein Zweitgerät zieht also NICHT plötzlich die ganze Wolke
+ * lokal; „das alte Tablet soll sich nicht vollladen" (Aras) bleibt der Standard.
  */
 
 import { NEST_AREAS, isByteArea, type NestArea, type NestPlacement, type NestPlacementMap } from "@/app/lib/nest/nest-types";
@@ -55,46 +60,19 @@ function placementsOf(map: NestPlacementMap, deviceId: string): NestPlacement[] 
   return NEST_AREAS.map((a) => rec[a]).filter((p): p is NestPlacement => !!p);
 }
 
-/**
- * Hält dieses Gerät laut seiner Nest-Wahl noch GROSSE Sachen? `only-this` zählt
- * ausdrücklich als HALTEN (der Inhalt liegt hier, er wandert nur nicht weiter).
- *
- * Nur die BYTE-Bereiche (Fotos/Videos/Dokumente) zählen: „behalten / nur Vorschau"
- * ist die Frage nach den großen Inhalten. Menschen und Alltag stehen auch bei
- * „nur Vorschau" auf `all` (siehe {@link placementForArea}) — zählte man sie mit,
- * läse sich ein auf „nur Vorschau" gestelltes Gerät sofort wieder als „behalten",
- * und der nächste Abgleich machte die Wahl des Nutzers stillschweigend rückgängig.
- */
-function nestStillHolds(map: NestPlacementMap, deviceId: string): boolean {
-  const rec = map[deviceId]?.placements ?? {};
-  const byteAreas = NEST_AREAS.filter(isByteArea);
-  // Ein Bereich ohne Eintrag steht auf dem Standard „alle behalten" → hält.
-  return byteAreas.some((a) => {
-    const p = rec[a];
-    return p === undefined || p === "all" || p === "only-this";
-  });
-}
 
 /**
- * Leitet die EINE Wahl aus dem heutigen Stand beider Achsen ab — die Überführung
- * bestehender Nutzer-Einstellungen (851aq: „niemandem darf still etwas umgeschaltet
- * werden oder verloren gehen; im Zweifel behalten").
+ * Leitet die EINE Wahl eines Geräts ab — aus der ausdrücklichen Nutzer-Wahl, sonst
+ * aus dem unveränderten bisherigen Standard.
  *
- * „nur Vorschau" NUR, wenn BEIDE Achsen schon heute nichts halten. Sobald eine der
- * beiden hält, gewinnt „behalten" — die sichere Seite: sie wirft nie ein lokales
- * Original weg. Der umgekehrte Kurzschluss („eine Achse sagt Vorschau → Vorschau")
- * würde bei einem Gerät mit Nest-Inhalten genau das tun.
- *
- * Preis dieser Richtung, bewusst in Kauf genommen: ein typisches Zweitgerät
- * (Wolke-Modus „Abbild", Nest auf Standard „alle behalten") landet auf „behalten"
- * und hält ab dann auch Wolke-Dateien lokal vor — begrenzt durch das Speicher-Limit
- * und die Räum-Reihenfolge (erst Wolke-Cache, dann Behaltenes).
+ * Bewusst OHNE Nest-Karte als Eingabe (851at): Die Wahl darf nichts lesen, was
+ * `reconcileOwnPlacements` aus ihr heraus schreibt — sonst überstimmt der selbst
+ * erzeugte Zustand den Nutzer. Dass die Karte gar nicht erst als Parameter
+ * hereinkommt, macht diesen Fehler baulich unmöglich.
  */
 export function deriveKeepMode(
   explicitMode: CloudDeviceMode | undefined,
   resolvedMode: CloudDeviceMode,
-  map: NestPlacementMap,
-  deviceId: string,
 ): DeviceKeepMode {
   // 1) EINE ausdrückliche Wahl des Nutzers entscheidet ALLEIN — die Nest-Karte
   //    redet dann nicht mehr mit. Das ist der Kern: `reconcileOwnPlacements`
@@ -105,10 +83,25 @@ export function deriveKeepMode(
   if (explicitMode === "storage") return "keep";
   if (explicitMode === "mirror") return "preview";
 
-  // 2) Kein ausdrücklicher Wert (Alt-Gerät, nie umgestellt) → ÜBERFÜHRUNG aus dem
-  //    heutigen Stand beider Achsen. Nur hier zählt die Nest-Karte mit.
-  if (resolvedMode === "storage") return "keep";
-  return nestStillHolds(map, deviceId) ? "keep" : "preview";
+  // 2) Kein ausdrücklicher Wert (Alt-Gerät, nie umgestellt) → es gilt UNVERÄNDERT
+  //    der bisherige Standard: **Hauptgerät (und Nest) behält, alle anderen Geräte
+  //    nur Vorschau** (`resolveCloudDeviceMode`). Der Umbau ändert also für
+  //    niemanden das Verhalten — er benennt es nur einheitlich.
+  //
+  //    Die Nest-Karte zählt hier bewusst NICHT mit (851at). Sie täte es nur, um
+  //    „im Zweifel behalten" zu erreichen — das kehrte aber den Standard um: jedes
+  //    Zweitgerät (Nest steht per Voreinstellung auf „alle behalten") landete auf
+  //    „behalten" und zöge ab dem Update die ganze Wolke lokal, genau das Gegenteil
+  //    von „das alte Tablet soll sich nicht vollladen".
+  //
+  //    Datenverlust droht dadurch nicht, weil die eiserne Regel PRO MEDIUM greift,
+  //    nicht über die Geräte-Wahl: Ein Wolke-Cache-Eintrag ist nur eine Kopie (das
+  //    Original liegt in der eigenen Cloud). Ein Nest-Objekt wird erst reduziert,
+  //    wenn ein Halter bzw. ein Speicher-Gerät es bestätigt hat; ein Chat-/
+  //    Tagebuch-Medium erst, wenn die eigene Cloud-Fassung steht. Wo es kein
+  //    zweites Exemplar gibt, bleibt das Volloriginal liegen — auch auf einem
+  //    „nur Vorschau"-Gerät.
+  return resolvedMode === "storage" ? "keep" : "preview";
 }
 
 /**
@@ -155,7 +148,7 @@ export function placementForArea(area: NestArea, mode: DeviceKeepMode, privacyOn
  * die Nest-Wahl kann nur dieses Gerät selbst schreiben).
  */
 export async function reconcileOwnPlacements(devices: LinkedDevice[]): Promise<void> {
-  const { loadIdentity, resolveCloudDeviceMode, setCloudDeviceMode } = await import("@/app/auth/identity");
+  const { loadIdentity, resolveCloudDeviceMode } = await import("@/app/auth/identity");
   const { getNestPlacements, setOwnPlacement } = await import("@/app/lib/nest/nest-placement-sync");
   const identity = loadIdentity();
   if (!identity) return;
@@ -163,21 +156,7 @@ export async function reconcileOwnPlacements(devices: LinkedDevice[]): Promise<v
   if (!own) return; // eigenes Gerät (noch) nicht im Roster → nichts umstellen
   const map = getNestPlacements();
   const resolved = resolveCloudDeviceMode(own);
-  const mode = deriveKeepMode(own.cloudDeviceMode, resolved, map, identity.deviceId);
-
-  // ÜBERFÜHRUNG EINMAL FESTSCHREIBEN: Hat dieses Gerät noch keine ausdrückliche
-  // Wahl und weicht die überführte Wahl vom heutigen Wolke-Standard ab, wird sie
-  // in den Roster geschrieben. Sonst zeigte die Oberfläche „Behalten", während der
-  // Rest der App weiter den alten `mirror`-Standard sähe — und `media-mirror-reduce`
-  // reduzierte auf genau diesem Gerät Chat-/Tagebuch-Originale aufs Spiegelbild.
-  // Danach ist der Zustand überall derselbe und stabil.
-  if (own.cloudDeviceMode === undefined && cloudModeForKeepMode(mode) !== resolved) {
-    try {
-      await setCloudDeviceMode(identity.deviceId, cloudModeForKeepMode(mode));
-    } catch {
-      /* offline — der nächste Start schreibt es fest */
-    }
-  }
+  const mode = deriveKeepMode(own.cloudDeviceMode, resolved);
 
   // Bereits als PRIVAT markierte Bereiche bleiben unangetastet: weder ausbreiten
   // (sonst fielen Kontakte/Kalender still vom Abgleich ab) noch wegnehmen (sonst
@@ -263,7 +242,7 @@ function loadOwnDeviceId(): string | null {
  */
 export async function setOwnPrivacyOnly(on: boolean): Promise<void> {
   const { loadIdentity, listLinkedDevices, resolveCloudDeviceMode } = await import("@/app/auth/identity");
-  const { getNestPlacements, setOwnPlacement } = await import("@/app/lib/nest/nest-placement-sync");
+  const { setOwnPlacement } = await import("@/app/lib/nest/nest-placement-sync");
   const identity = loadIdentity();
   if (!identity) return;
   // Frischer Roster (nicht die womöglich veraltete Liste des Bildschirms) — sonst
@@ -271,8 +250,7 @@ export async function setOwnPrivacyOnly(on: boolean): Promise<void> {
   const devices = await listLinkedDevices();
   const own = devices.find((d) => d.deviceId === identity.deviceId);
   if (!own) return;
-  const map = getNestPlacements();
-  const mode = deriveKeepMode(own.cloudDeviceMode, resolveCloudDeviceMode(own), map, identity.deviceId);
+  const mode = deriveKeepMode(own.cloudDeviceMode, resolveCloudDeviceMode(own));
   for (const area of NEST_AREAS) {
     setOwnPlacement(area, placementForArea(area, mode, on));
   }

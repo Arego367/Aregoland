@@ -67,7 +67,6 @@ import {
   type DeviceKeepMode,
 } from "@/app/lib/device-keep-mode";
 import { getNestPlacements, NEST_PLACEMENTS_CHANGED_EVENT } from "@/app/lib/nest/nest-placement-sync";
-import type { NestPlacementMap } from "@/app/lib/nest/nest-types";
 import AppHeader from "../AppHeader";
 import Button from "../Button";
 import SettingsCard from "../SettingsCard";
@@ -125,9 +124,6 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
   // Sie lebt in der Nest-Wahl (`only-this`), darum aus der Karte abgeleitet und
   // auf deren Änderungs-Ereignis nachgeführt.
   const [privacyOnly, setPrivacyOnly] = useState(false);
-  // Die Nest-Wahl-Karte treibt (zusammen mit dem Wolke-Modus) die abgeleitete Wahl
-  // je Gerät — als Zustand gehalten, damit die Liste nach einer Änderung neu rechnet.
-  const [nestPlacements, setNestPlacements] = useState<NestPlacementMap>({});
   // 510q: Struktur A — Lösch-Bestätigung jetzt zustands-gesteuert (wie der
   // Hauptgerät-/Modus-Wechsel) statt als Trigger-Wrapper, damit die Zeile eine
   // kanonische ActionRow sein kann.
@@ -180,9 +176,7 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
   // 851aq: Nest-Wahl + daraus die Privatsphäre-Option lesen und nachführen.
   useEffect(() => {
     const read = () => {
-      const map = getNestPlacements();
-      setNestPlacements(map);
-      setPrivacyOnly(ownDeviceId ? derivePrivacyOnly(map, ownDeviceId) : false);
+      setPrivacyOnly(ownDeviceId ? derivePrivacyOnly(getNestPlacements(), ownDeviceId) : false);
     };
     read();
     window.addEventListener(NEST_PLACEMENTS_CHANGED_EVENT, read);
@@ -273,7 +267,7 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
     // Ein überführtes Gerät (kein ausdrücklicher Wert, Standard `mirror`, Nest hält)
     // zeigt „Behalten"; verglichen mit dem rohen `mirror` wäre ein Klick auf
     // „Nur Vorschau" ein Gleichstand und würde still verschluckt.
-    const current = deriveKeepMode(device.cloudDeviceMode, resolveCloudDeviceMode(device), nestPlacements, device.deviceId);
+    const current = deriveKeepMode(device.cloudDeviceMode, resolveCloudDeviceMode(device));
     if (cloudModeForKeepMode(current) === nextMode) return;
     setCloudModeTarget({ id: device.deviceId, nextMode });
   };
@@ -326,12 +320,7 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
     if (isElectedMain(device)) return t('settings.deviceRoleMain');
     // 851aq: DIESELBE abgeleitete Wahl wie die Auswahl-Karten darunter — sonst
     // stünde oben „Abbild", während die Wahl „Behalten" markiert zeigt.
-    const keep = deriveKeepMode(
-      device.cloudDeviceMode,
-      resolveCloudDeviceMode(device),
-      nestPlacements,
-      device.deviceId,
-    ) === 'keep';
+    const keep = deriveKeepMode(device.cloudDeviceMode, resolveCloudDeviceMode(device)) === 'keep';
     return keep ? t('settings.deviceKeepOptKeep') : t('settings.deviceKeepOptPreview');
   };
 
@@ -427,7 +416,7 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
                 const isStorage = mode === 'storage';
                 // 851aq: die EINE Wahl — aus beiden alten Achsen abgeleitet, damit
                 // bestehende Einstellungen sauber überführt werden (im Zweifel behalten).
-                const keepMode: DeviceKeepMode = deriveKeepMode(device.cloudDeviceMode, mode, nestPlacements, device.deviceId);
+                const keepMode: DeviceKeepMode = deriveKeepMode(device.cloudDeviceMode, mode);
                 const label = deviceLabel(device.deviceId, device.deviceName);
                 const isMain = isElectedMain(device);
                 const tone: "teal" | "blue" | "indigo" = isMain ? "teal" : device.online ? "blue" : "indigo";
@@ -500,10 +489,8 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
                       <RadioCardGroup<DeviceKeepMode>
                         ariaLabel={t('settings.deviceKeepChoiceAria', { device: label })}
                         value={keepMode}
-                        onChange={(next) => {
-                          if (busy || device.isSeparated) return;
-                          requestCloudModeChange(device, next === 'keep' ? 'storage' : 'mirror');
-                        }}
+                        disabled={busy || device.isSeparated}
+                        onChange={(next) => requestCloudModeChange(device, next === 'keep' ? 'storage' : 'mirror')}
                         options={[
                           {
                             value: 'keep',
@@ -524,7 +511,7 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
                           Einstellungen"), nicht als zweiter gleichrangiger Schalter.
                           Nur am eigenen Gerät (nur dieses kann es für sich setzen)
                           und nur sinnvoll, solange es überhaupt behält. */}
-                      {isOwn && keepMode === 'keep' && (
+                      {isOwn && (keepMode === 'keep' || privacyOnly) && (
                         <SettingRow
                           title={t('settings.devicePrivacyOnlyTitle')}
                           description={t('settings.devicePrivacyOnlyDesc')}

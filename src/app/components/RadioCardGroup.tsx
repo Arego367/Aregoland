@@ -22,6 +22,14 @@ interface RadioCardGroupProps<V extends string> {
   /** Screenreader-Name der Gruppe (Pflicht — echte radiogroup). */
   ariaLabel: string;
   className?: string;
+  /**
+   * Ganze Gruppe vorübergehend nicht bedienbar (z.B. während ein Wechsel läuft).
+   * SICHTBAR deaktiviert statt stumm ignoriert: ein Klick, bei dem nichts passiert
+   * und nichts erklärt, liest sich als kaputter Knopf. Setzt `aria-disabled` an der
+   * Gruppe + `disabled` an jeder Karte, damit Screenreader und Tastatur es genauso
+   * mitbekommen wie das Auge.
+   */
+  disabled?: boolean;
 }
 
 /**
@@ -35,12 +43,14 @@ export default function RadioCardGroup<V extends string>({
   onChange,
   ariaLabel,
   className,
+  disabled = false,
 }: RadioCardGroupProps<V>) {
   return (
     <div
       role="radiogroup"
       aria-label={ariaLabel}
-      className={`rounded-2xl border border-line bg-surface overflow-hidden ${className ?? ""}`}
+      aria-disabled={disabled || undefined}
+      className={`rounded-2xl border border-line bg-surface overflow-hidden ${disabled ? "opacity-60" : ""} ${className ?? ""}`}
     >
       {options.map((opt, i) => {
         const active = opt.value === value;
@@ -50,10 +60,13 @@ export default function RadioCardGroup<V extends string>({
             type="button"
             role="radio"
             aria-checked={active}
+            disabled={disabled}
             onClick={() => onChange(opt.value)}
             className={`w-full flex items-start gap-3 p-4 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset ${
               i > 0 ? "border-t border-line" : ""
-            } ${active ? "bg-accent/10" : "hover:bg-surface-2"}`}
+            } ${disabled ? "cursor-not-allowed" : active ? "bg-accent/10" : "hover:bg-surface-2"} ${
+              disabled && active ? "bg-accent/10" : ""
+            }`}
           >
             {opt.icon && (
               <span

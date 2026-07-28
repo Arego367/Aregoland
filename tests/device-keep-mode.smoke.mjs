@@ -1,10 +1,17 @@
-// Aufgabe 851aq — EIN Schalter je Gerät („behalten" / „nur Vorschau").
+// Aufgabe 851aq/851at — EIN Schalter je Gerät („behalten" / „nur Vorschau").
 //
-// Prüft die ÜBERFÜHRUNG bestehender Einstellungen. Das ist der heikle Teil: aus
-// zwei alten Achsen (Wolke-Modus storage/mirror + Nest-Wahl je Bereich) wird EINE
-// Wahl. Dabei darf niemandem still etwas umgeschaltet werden und vor allem darf
-// niemand fälschlich auf „nur Vorschau" landen — das würde lokale Originale
-// aufgeben, obwohl der Nutzer sie behalten wollte.
+// Zwei Dinge stehen hier auf dem Spiel:
+//
+//  1) DER STANDARD DARF SICH NICHT UMDREHEN. Bisher galt: Hauptgerät (und Nest)
+//     behält, alle anderen Geräte nur Vorschau. Der Umbau benennt das nur neu — er
+//     schaltet niemandem etwas um. Eine Überführung, die Zweitgeräte auf „behalten"
+//     hebt, ließe das alte Tablet ab dem Update die ganze Wolke ziehen (851at).
+//
+//  2) DIE WAHL DARF SICH NICHT SELBST ÜBERSTIMMEN. `reconcileOwnPlacements` SCHREIBT
+//     die Nest-Karte aus der Wahl. Läse die Wahl sie wieder als Quelle, wäre „nur
+//     Vorschau" unerreichbar (die Wahl spränge sofort zurück). Genau dieser Fehler
+//     war drin; darum unten der Rundlauf über MEHRERE Runden, nicht nur einmaliges
+//     Zurücklesen — ein Test, der die Karte vorab setzt, sieht ihn nicht.
 //
 // Rein rechnende Funktionen (kein Browser nötig) — dafür ist der obere Teil von
 // `device-keep-mode.ts` bewusst frei von schweren Importen, wie `nest-distribution.ts`.
@@ -32,50 +39,23 @@ const mapOf = (deviceId, placements) => ({
 
 const DEV = "dev-1";
 
-// ── 1) Beide Achsen halten → behalten ───────────────────────────────────────
+// ── 1) Der STANDARD bleibt, wie er war (851at) ──────────────────────────────
+// `resolveCloudDeviceMode` liefert für ein nie umgestelltes Gerät bereits den alten
+// Standard: `storage` fürs Hauptgerät und fürs Nest, `mirror` für alle anderen.
 ok(
-  "Wolke hält + Nest hält → behalten",
-  deriveKeepMode("storage", "storage", mapOf(DEV, { photos: "all" }), DEV) === "keep",
+  "nie umgestelltes HAUPTGERÄT → behalten",
+  deriveKeepMode(undefined, "storage") === "keep",
+);
+ok(
+  "nie umgestelltes ZWEITGERÄT → nur Vorschau (zieht NICHT plötzlich alles lokal)",
+  deriveKeepMode(undefined, "mirror") === "preview",
 );
 
-// ── 2) Beide Achsen halten NICHT → nur Vorschau ─────────────────────────────
-{
-  const allNotThis = Object.fromEntries(NEST_AREAS.map((a) => [a, "not-this"]));
-  ok(
-    "Wolke Abbild + ALLE Bereiche nicht-halten → nur Vorschau",
-    deriveKeepMode(undefined, "mirror", mapOf(DEV, allNotThis), DEV) === "preview",
-  );
-}
+// ── 2) Die AUSDRÜCKLICHE Wahl entscheidet allein ────────────────────────────
+ok("ausdrücklich behalten → behalten", deriveKeepMode("storage", "mirror") === "keep");
+ok("ausdrücklich nur Vorschau → nur Vorschau", deriveKeepMode("mirror", "storage") === "preview");
 
-// ── 3) DER KERN: gemischt → behalten (nie fälschlich Vorschau) ──────────────
-ok(
-  "Wolke Abbild, aber Nest hält (Standard, nichts gewählt) → behalten",
-  deriveKeepMode(undefined, "mirror", {}, DEV) === "keep",
-);
-ok(
-  "Wolke Abbild, ein Bereich hält noch → behalten (im Zweifel behalten)",
-  deriveKeepMode(undefined, "mirror", mapOf(DEV, { photos: "not-this", documents: "all" }), DEV) === "keep",
-);
-ok(
-  "Wolke Dauer-Sicherung, Nest überall nicht-halten → behalten (Wolke hält)",
-  deriveKeepMode("storage", "storage", mapOf(DEV, { photos: "not-this", videos: "not-this" }), DEV) === "keep",
-);
-ok(
-  "„nur dieses Gerät\" zählt als HALTEN → behalten",
-  deriveKeepMode(undefined, "mirror", mapOf(DEV, { photos: "only-this" }), DEV) === "keep",
-);
-
-// ── 3b) Die AUSDRÜCKLICHE Wahl entscheidet allein (die Nest-Karte redet nicht mit)
-ok(
-  "ausdrücklich „nur Vorschau\" schlägt eine haltende Nest-Karte",
-  deriveKeepMode("mirror", "mirror", mapOf(DEV, { photos: "all", videos: "all" }), DEV) === "preview",
-);
-ok(
-  "ausdrücklich „behalten\" schlägt eine nicht-haltende Nest-Karte",
-  deriveKeepMode("storage", "storage", mapOf(DEV, { photos: "not-this", videos: "not-this", documents: "not-this" }), DEV) === "keep",
-);
-
-// ── 4) Privatsphäre bleibt erhalten (sichere Richtung: nichts verlässt das Gerät)
+// ── 3) Privatsphäre: sichere Richtung (nichts verlässt das Gerät) ───────────
 ok(
   "ein einziger privater Bereich → Privatsphäre bleibt AN",
   derivePrivacyOnly(mapOf(DEV, { photos: "only-this", videos: "all" }), DEV) === true,
@@ -84,74 +64,52 @@ ok(
   "kein privater Bereich → Privatsphäre aus",
   derivePrivacyOnly(mapOf(DEV, { photos: "all", videos: "not-this" }), DEV) === false,
 );
+ok("leere Karte → Privatsphäre aus", derivePrivacyOnly({}, DEV) === false);
 ok(
-  "leere Karte → Privatsphäre aus",
-  derivePrivacyOnly({}, DEV) === false,
+  "die Wahl eines anderen Geräts beeinflusst die eigene Privatsphäre nicht",
+  derivePrivacyOnly(
+    { ...mapOf(DEV, { photos: "all" }), ...mapOf("dev-2", { photos: "only-this" }) },
+    DEV,
+  ) === false,
 );
 
-// ── 5) Abbildung Wahl → Bereichs-Wahl ───────────────────────────────────────
+// ── 4) Abbildung Wahl → Bereichs-Wahl ───────────────────────────────────────
 {
-  const keepAll = NEST_AREAS.every((a) => placementForArea(a, "keep", false) === "all");
-  ok("behalten → überall „alle Geräte\"", keepAll);
-
-  const privAll = NEST_AREAS.every((a) => placementForArea(a, "keep", true) === "only-this");
-  ok("Privatsphäre → überall „nur dieses Gerät\"", privAll);
-
-  // Auch bei „nur Vorschau" gewinnt die Privatsphäre (nichts verlässt das Gerät).
-  const privPreview = NEST_AREAS.every((a) => placementForArea(a, "preview", true) === "only-this");
-  ok("Privatsphäre schlägt auch „nur Vorschau\"", privPreview);
-
-  const bytesDropped = NEST_AREAS.filter(isByteArea).every((a) => placementForArea(a, "preview", false) === "not-this");
-  ok("nur Vorschau → Fotos/Videos/Dokumente auf „nicht dieses Gerät\"", bytesDropped);
-
-  const metaKept = NEST_AREAS.filter((a) => !isByteArea(a)).every((a) => placementForArea(a, "preview", false) === "all");
-  ok("nur Vorschau → Menschen/Alltag bleiben „alle Geräte\" (winzig, keine Vorschau)", metaKept);
+  ok(
+    "behalten → überall „alle Geräte\"",
+    NEST_AREAS.every((a) => placementForArea(a, "keep", false) === "all"),
+  );
+  ok(
+    "Privatsphäre → überall „nur dieses Gerät\"",
+    NEST_AREAS.every((a) => placementForArea(a, "keep", true) === "only-this"),
+  );
+  ok(
+    "Privatsphäre schlägt auch „nur Vorschau\" (nichts verlässt das Gerät)",
+    NEST_AREAS.every((a) => placementForArea(a, "preview", true) === "only-this"),
+  );
+  ok(
+    "nur Vorschau → Fotos/Videos/Dokumente auf „nicht dieses Gerät\"",
+    NEST_AREAS.filter(isByteArea).every((a) => placementForArea(a, "preview", false) === "not-this"),
+  );
+  ok(
+    "nur Vorschau → Menschen/Alltag bleiben „alle Geräte\" (winzig, keine Vorschau)",
+    NEST_AREAS.filter((a) => !isByteArea(a)).every((a) => placementForArea(a, "preview", false) === "all"),
+  );
 }
 
-// ── 6) Wolke-Modus-Abbildung ────────────────────────────────────────────────
+// ── 5) Wolke-Modus-Abbildung ────────────────────────────────────────────────
 ok("behalten → Wolke-Modus Dauer-Sicherung", cloudModeForKeepMode("keep") === "storage");
 ok("nur Vorschau → Wolke-Modus Abbild", cloudModeForKeepMode("preview") === "mirror");
 
-// ── 7) Rundlauf: was gesetzt wurde, wird auch wieder so gelesen ─────────────
-{
-  // „behalten" schreibt überall `all` → daraus liest sich wieder „behalten".
-  const written = Object.fromEntries(NEST_AREAS.map((a) => [a, placementForArea(a, "keep", false)]));
-  ok(
-    "Rundlauf behalten: geschrieben → wieder als behalten gelesen",
-    deriveKeepMode("storage", "storage", mapOf(DEV, written), DEV) === "keep" &&
-      derivePrivacyOnly(mapOf(DEV, written), DEV) === false,
-  );
-
-  // „nur Vorschau" schreibt Byte-Bereiche auf `not-this`, Metadaten bleiben `all`.
-  // Weil Menschen/Alltag weiter halten, MUSS der Wolke-Modus mitentscheiden —
-  // sonst läse sich „nur Vorschau" fälschlich wieder als „behalten".
-  const writtenPrev = Object.fromEntries(NEST_AREAS.map((a) => [a, placementForArea(a, "preview", false)]));
-  ok(
-    "Rundlauf nur Vorschau: mit Wolke-Abbild wieder als nur Vorschau gelesen",
-    deriveKeepMode(undefined, "mirror", mapOf(DEV, writtenPrev), DEV) === "preview",
-  );
-
-  const writtenPriv = Object.fromEntries(NEST_AREAS.map((a) => [a, placementForArea(a, "keep", true)]));
-  ok(
-    "Rundlauf Privatsphäre: geschrieben → wieder als privat + behalten gelesen",
-    derivePrivacyOnly(mapOf(DEV, writtenPriv), DEV) === true &&
-      deriveKeepMode(undefined, "mirror", mapOf(DEV, writtenPriv), DEV) === "keep",
-  );
-}
-
-// ── 7b) DER FALL, DEN DER ERSTE ANLAUF VERPASSTE: reconcile ITERIEREN ───────
-// `reconcileOwnPlacements` SCHREIBT die Nest-Karte aus der abgeleiteten Wahl —
-// und die Wahl liest sie wieder. Läse sie die Karte als gleichrangige Zweitquelle,
-// überstimmte der selbst geschriebene Zustand den Nutzer und „nur Vorschau" wäre
-// unerreichbar (die Wahl spränge sofort auf „behalten" zurück). Darum hier der
-// echte Rundlauf über mehrere Runden statt einer vorab gesetzten Karte.
+// ── 6) DER FIXPUNKT: reconcile ITERIEREN ────────────────────────────────────
+// Bildet nach, was `reconcileOwnPlacements` tut: aus der Wahl die Bereiche
+// schreiben — Runde für Runde. Ein stabiler Zustand ist Pflicht; kippt der Modus
+// zwischen zwei Runden, hat sich die Wahl selbst überstimmt.
 const iterate = (explicit, resolved, startPlacements, rounds = 3) => {
   let placements = { ...startPlacements };
   let mode;
   for (let i = 0; i < rounds; i++) {
-    const map = mapOf(DEV, placements);
-    mode = deriveKeepMode(explicit, resolved, map, DEV);
-    const priv = derivePrivacyOnly(map, DEV);
+    mode = deriveKeepMode(explicit, resolved);
     const next = { ...placements };
     for (const a of NEST_AREAS) {
       if (placements[a] === "only-this") continue; // privat bleibt privat
@@ -163,7 +121,6 @@ const iterate = (explicit, resolved, startPlacements, rounds = 3) => {
 };
 
 {
-  // Standard-Zweitgerät stellt auf „nur Vorschau" (ausdrücklich mirror).
   const r = iterate("mirror", "mirror", {});
   ok("KERN: „nur Vorschau\" bleibt über mehrere Abgleich-Runden bestehen", r.mode === "preview");
   ok(
@@ -172,36 +129,24 @@ const iterate = (explicit, resolved, startPlacements, rounds = 3) => {
   );
 }
 {
-  // Ausdrücklich „behalten" bleibt ebenso stabil.
   const r = iterate("storage", "storage", {});
   ok("„behalten\" bleibt über mehrere Runden bestehen", r.mode === "keep");
+  ok("… und die Bereiche stehen dauerhaft auf „alle Geräte\"",
+    NEST_AREAS.every((a) => r.placements[a] === "all"));
 }
 {
-  // Alt-Gerät OHNE ausdrückliche Wahl: Überführung greift und bleibt dann stabil.
+  // Alt-Gerät ohne ausdrückliche Wahl (Zweitgerät): bleibt beim alten Standard.
   const r = iterate(undefined, "mirror", {});
-  ok("Alt-Gerät ohne ausdrückliche Wahl → überführt zu behalten, stabil", r.mode === "keep");
+  ok("Alt-Zweitgerät bleibt stabil auf „nur Vorschau\"", r.mode === "preview");
 }
 {
-  // Privat markierter Bereich: bleibt privat, kippt den Modus nicht.
+  // Privat markierter Bereich: bleibt privat und kippt die Wahl nicht.
   const r = iterate("mirror", "mirror", { photos: "only-this" });
   ok("privat markierter Bereich bleibt über die Runden erhalten", r.placements.photos === "only-this");
   ok("… und die ausdrückliche Wahl „nur Vorschau\" kippt dadurch nicht", r.mode === "preview");
   ok(
     "… die übrigen Byte-Bereiche folgen der Wahl",
     r.placements.videos === "not-this" && r.placements.documents === "not-this",
-  );
-}
-
-// ── 8) Fremdes Gerät in der Karte stört nicht ───────────────────────────────
-{
-  const twoDevices = {
-    ...mapOf(DEV, Object.fromEntries(NEST_AREAS.map((a) => [a, "not-this"]))),
-    ...mapOf("dev-2", { photos: "all" }),
-  };
-  ok(
-    "die Wahl eines anderen Geräts beeinflusst die eigene nicht",
-    deriveKeepMode(undefined, "mirror", twoDevices, DEV) === "preview" &&
-      deriveKeepMode(undefined, "mirror", twoDevices, "dev-2") === "keep",
   );
 }
 
