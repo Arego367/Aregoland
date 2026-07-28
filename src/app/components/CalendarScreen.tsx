@@ -12,9 +12,7 @@ import { CenteredDialog, BottomSheet, FullScreenDialog, DialogTitle } from "@/ap
 import Toggle from "@/app/components/Toggle";
 import { motion, AnimatePresence } from "motion/react";
 import type { CalendarEvent, RecurrenceFreq, CalendarLayer, EventInvitee, InviteStatus, TimeBlock, TimeBlockType, BlockTypeDef, TimeBlockBuffer, TimeBlockReminder, TimeBlockException, CalendarLabel, CalendarEventDefaults, DoNotDisturbSettings, DndNotificationMode, Tab, Contact, CalendarBirthday, BirthdayReminder, BirthdayReminderPreset, EventReminder, EventReminderPreset } from "@/app/types";
-import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, useDraggable, useDroppable, type DragEndEvent, type DragStartEvent, type DragMoveEvent } from "@dnd-kit/core";
-import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
-import { CSS } from "@dnd-kit/utilities";
+import { DragArea, SortableList, moveItem, useDraggable, useDropTarget, useSortableItem, type DragMoveInfo } from "@/app/components/ui/DragDrop";
 import { expandRecurrence, buildRRule, parseRRule, rruleLabel, truncateRRuleBefore, type RecurrenceScope } from "@/app/lib/rrule";
 import {
   toDateStr,
@@ -575,7 +573,7 @@ function DraggableEventPill({ event, dateStr, compact, onSelectEvent, topPx, hei
   // 159c: fremde/synthetische Termine bleiben klick-only (kein scheinbarer Drag).
   const enableDrag = isDraggableOwnEvent(event.id);
   const dragId = `event:${event.id}:${dateStr}`;
-  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
+  const { setNodeRef, handleProps, isDragging } = useDraggable({
     id: dragId,
     data: { eventId: event.id, instanceDate: dateStr },
     disabled: !enableDrag,
@@ -595,8 +593,7 @@ function DraggableEventPill({ event, dateStr, compact, onSelectEvent, topPx, hei
   return (
     <button
       ref={enableDrag ? setNodeRef : undefined}
-      {...(enableDrag ? attributes : {})}
-      {...(enableDrag ? listeners : {})}
+      {...(enableDrag ? handleProps : {})}
       onClick={() => onSelectEvent(event)}
       className={`absolute flex flex-col justify-start ${compact ? "px-1" : "px-1.5"} py-0.5 text-start text-fg ${colorBgClass(event.color)} rounded-md overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-fg/70 ${enableDrag ? "touch-none" : ""}`}
       style={{
@@ -2509,9 +2506,7 @@ export default function CalendarScreen({
   // ── 1085: Drag & Drop für Termine im Zeitraster ────────────────────────────
   // Long-Press-Activation (Touch + Desktop einheitlich) — Klick auf die Pille bleibt
   // erhalten, Drag startet erst nach 250 ms gehaltenem Druck.
-  const dndSensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { delay: 250, tolerance: 5 } }),
-  );
+  const eventDragActivation = { delay: 250, tolerance: 5 };
   const [dragOverDate, setDragOverDate] = useState<string | null>(null);
   const [dragHoverSlot, setDragHoverSlot] = useState<{ startMin: number; endMin: number } | null>(null);
   const [pendingDragMove, setPendingDragMove] = useState<{
@@ -2535,35 +2530,31 @@ export default function CalendarScreen({
     return snapPointerToWindow(pointerY, rect, overData?.windowStartMin ?? 0, overData?.windowEndMin ?? 24 * 60);
   };
 
-  const handleEventDragStart = useCallback((_e: DragStartEvent) => {
+  const handleEventDragStart = useCallback((_e: DragMoveInfo) => {
     setDragOverDate(null);
     setDragHoverSlot(null);
   }, []);
 
-  const handleEventDragMove = useCallback((e: DragMoveEvent) => {
-    const overData = e.over?.data?.current as { dateStr?: string; windowStartMin?: number; windowEndMin?: number } | undefined;
+  const handleEventDragMove = useCallback((e: DragMoveInfo) => {
+    const overData = e.over?.data as { dateStr?: string; windowStartMin?: number; windowEndMin?: number } | undefined;
     const dateStr = overData?.dateStr;
     if (!dateStr || !e.over) {
       setDragOverDate(null);
       setDragHoverSlot(null);
       return;
     }
-    const activatorRect = (e.activatorEvent as PointerEvent).clientY ?? 0;
-    const finalY = activatorRect + e.delta.y;
-    const slot = computeSnappedSlot(finalY, { top: e.over.rect.top, height: e.over.rect.height }, overData);
+    const slot = computeSnappedSlot(e.pointer.y, { top: e.over.rect.top, height: e.over.rect.height }, overData);
     setDragOverDate(dateStr);
     setDragHoverSlot(slot);
   }, []);
 
-  const handleEventDragEnd = useCallback((e: DragEndEvent) => {
-    const dragData = e.active.data?.current as { eventId?: string; instanceDate?: string } | undefined;
-    const overData = e.over?.data?.current as { dateStr?: string; windowStartMin?: number; windowEndMin?: number } | undefined;
+  const handleEventDragEnd = useCallback((e: DragMoveInfo) => {
+    const dragData = e.active.data as { eventId?: string; instanceDate?: string } | undefined;
+    const overData = e.over?.data as { dateStr?: string; windowStartMin?: number; windowEndMin?: number } | undefined;
     setDragOverDate(null);
     setDragHoverSlot(null);
     if (!dragData?.eventId || !dragData.instanceDate || !overData?.dateStr || !e.over) return;
-    const activatorY = (e.activatorEvent as PointerEvent).clientY ?? 0;
-    const finalY = activatorY + e.delta.y;
-    const slot = computeSnappedSlot(finalY, { top: e.over.rect.top, height: e.over.rect.height }, overData);
+    const slot = computeSnappedSlot(e.pointer.y, { top: e.over.rect.top, height: e.over.rect.height }, overData);
     const newDate = overData.dateStr;
     const newStartTime = formatMinuteOfDay(slot.startMin);
     const master = events.find((ev) => ev.id === dragData.eventId);
@@ -3266,9 +3257,9 @@ export default function CalendarScreen({
         // linken Kante (kein reservierter Gutter-Platz), darum sitzen die Spalten links
         // so eng am Rand wie rechts.
         <div className="flex-1 min-h-0 px-2 pb-4 flex flex-col">
-          {/* 1085 — DnD-Context für Termin-Verschiebung im Zeitraster */}
-          <DndContext
-            sensors={dndSensors}
+          {/* 1085 — Zieh-Fläche für Termin-Verschiebung im Zeitraster */}
+          <DragArea
+            activation={eventDragActivation}
             onDragStart={handleEventDragStart}
             onDragMove={handleEventDragMove}
             onDragEnd={handleEventDragEnd}
@@ -3300,7 +3291,7 @@ export default function CalendarScreen({
               dragOverDate={dragOverDate}
               dragHoverSlot={dragHoverSlot}
             />
-          </DndContext>
+          </DragArea>
         </div>
       ) : (
         <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-4">
@@ -3949,7 +3940,7 @@ function MonthView({
 
 // ── Days View (replaces old Week View) ──────────────────────────────────────
 
-/** 1085 — Tagsspalte mit useDroppable, damit der ganze Bereich Drop-Target ist und die Pointer-Y-Berechnung über `over.rect` läuft. */
+/** 1085 — Tagsspalte als Ablege-Fläche, damit der ganze Bereich Drop-Ziel ist und die Zeiger-Y-Berechnung über `over.rect` läuft. */
 function DroppableDayColumn({
   dateStr, isToday, children, dragOverActive, windowStartMin, windowEndMin,
 }: {
@@ -3962,7 +3953,7 @@ function DroppableDayColumn({
   windowStartMin: number;
   windowEndMin: number;
 }) {
-  const { setNodeRef } = useDroppable({ id: `day-col:${dateStr}`, data: { dateStr, windowStartMin, windowEndMin } });
+  const { setNodeRef } = useDropTarget({ id: `day-col:${dateStr}`, data: { dateStr, windowStartMin, windowEndMin } });
   return (
     <div
       ref={setNodeRef}
@@ -5934,8 +5925,8 @@ function SortableBlockItem({
   onManageTypes: () => void;
 }) {
   const { t } = useTranslation();
-  const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id: block.id });
-  const style = { transform: CSS.Transform.toString(transform), transition };
+  const { setNodeRef, handleProps, transform, transition } = useSortableItem(block.id);
+  const style = { transform, transition };
   const [expanded, setExpanded] = useState(false);
 
   // Local edit state — initialized from block, synced on save
@@ -6004,8 +5995,18 @@ function SortableBlockItem({
           }
         }}
       >
-        <button {...attributes} {...listeners} className="p-1 text-fg-muted hover:text-fg-muted cursor-grab touch-none" onClick={(e) => e.stopPropagation()}>
-          <GripVertical size={14} />
+        <button
+          type="button"
+          {...handleProps}
+          // Der Griff sitzt im aufklappbaren Kopf: Tasten-Ereignisse dürfen
+          // nicht weiter nach oben laufen, sonst würde die Leertaste den Block
+          // zusätzlich auf-/zuklappen.
+          onKeyDown={(e) => { e.stopPropagation(); handleProps.onKeyDown(e); }}
+          aria-label={t('dragSort.handle', { name: block.name })}
+          className="p-1 text-fg-muted hover:text-fg cursor-grab active:cursor-grabbing touch-none focus-visible:ring-2 focus-visible:ring-accent rounded min-h-[44px] min-w-[44px] flex items-center justify-center"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <GripVertical size={14} aria-hidden="true" />
         </button>
         <div className="text-sm font-bold text-fg-muted w-5 text-center">{index + 1}.</div>
         <div className="flex-1 min-w-0">
@@ -6610,10 +6611,9 @@ export function TimeBlockEditor({
   const [addColor, setAddColor] = useState("blue");
   const [addBlockType, setAddBlockType] = useState<string>('work');
 
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
-  );
+  // Maus/Stift greifen nach 5 px Weg; die Tastatur-Bedienung steckt fest in
+  // `SortableList` (Griff fokussieren, Leertaste greift, Pfeile verschieben).
+  const blockDragActivation = { distance: 5 };
 
   const toggleDay = (d: number) => {
     setAddDays((prev) => prev.includes(d) ? prev.filter((x) => x !== d) : [...prev, d]);
@@ -6664,15 +6664,10 @@ export function TimeBlockEditor({
     onSave(next);
   };
 
-  const handleDragEnd = (event: DragEndEvent) => {
-    const { active, over } = event;
-    if (over && active.id !== over.id) {
-      const oldIndex = editing.findIndex((i) => i.id === active.id);
-      const newIndex = editing.findIndex((i) => i.id === over.id);
-      const next = arrayMove(editing, oldIndex, newIndex);
-      setEditing(next);
-      onSave(next);
-    }
+  const handleReorder = (from: number, to: number) => {
+    const next = moveItem(editing, from, to);
+    setEditing(next);
+    onSave(next);
   };
 
   const inputClass = "w-full bg-surface border border-line rounded-lg px-2 py-1.5 text-sm text-fg [color-scheme:dark]";
@@ -7027,14 +7022,12 @@ export function TimeBlockEditor({
       {editing.length === 0 && (
         <p className="text-sm text-fg-muted text-center py-4">{t('calendar.noTimeBlocks')}</p>
       )}
-      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-        <SortableContext items={editing.map((b) => b.id)} strategy={verticalListSortingStrategy}>
-          {editing.map((b, i) => (
-            <SortableBlockItem key={b.id} block={b} index={i} weekdays={WEEKDAYS_SHORT} weekdayIndices={WEEKDAY_INDICES} onRemove={removeBlock} onUpdate={updateBlock} inputClass={inputClass}
-              blockTypeDefs={blockTypeDefs} onManageTypes={() => setShowTypeManager(true)} />
-          ))}
-        </SortableContext>
-      </DndContext>
+      <SortableList items={editing.map((b) => b.id)} onReorder={handleReorder} activation={blockDragActivation}>
+        {editing.map((b, i) => (
+          <SortableBlockItem key={b.id} block={b} index={i} weekdays={WEEKDAYS_SHORT} weekdayIndices={WEEKDAY_INDICES} onRemove={removeBlock} onUpdate={updateBlock} inputClass={inputClass}
+            blockTypeDefs={blockTypeDefs} onManageTypes={() => setShowTypeManager(true)} />
+        ))}
+      </SortableList>
       {showTypeManager && (
         <BlockTypeManager
           defs={blockTypeDefs}

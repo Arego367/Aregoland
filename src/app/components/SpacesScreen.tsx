@@ -39,8 +39,7 @@ import { isProtectedChildInRoom, getVerwalterForKindInRoom, registerKindInRoom, 
 import { EntityManagerRow } from "./EntityManagerSheet";
 import Toggle, { ToggleTrack } from "./Toggle";
 import { Html5Qrcode } from "html5-qrcode";
-import { DndContext, closestCenter, PointerSensor, TouchSensor, KeyboardSensor, useSensor, useSensors, DragOverlay, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
-import { SortableContext, verticalListSortingStrategy, sortableKeyboardCoordinates, arrayMove } from "@dnd-kit/sortable";
+import { DragArea, DragPreview, SortableList, moveItem, type DragMoveInfo } from "@/app/components/ui/DragDrop";
 import SettingsSection from "./spaces/SettingsSection";
 import { OrgDraggable, OrgDroppable } from "./spaces/OrgDragDrop";
 import SortableTile from "./spaces/SortableTile";
@@ -580,15 +579,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [selectedFeatures, setSelectedFeatures] = useState<SpaceFeatures>(() => ({ ...ALL_FEATURES_OFF }));
   const [selectedSpace, setSelectedSpace] = useState<Space | null>(null);
 
-  // dnd-kit Sensoren für Kachel-Reorder (mit Aktivierungsdistanz damit Klick funktioniert)
-  // 526b: KeyboardSensor ergänzt — die beiden Kachel-Sortier-Listen (Behörden-
-  // Übersicht + Haus-Kachel-Grid) sind Sortier-Listen (SortableContext) und damit
-  // per Tastatur bedienbar (Leertaste greifen, Pfeile verschieben). WCAG 2.1.1.
-  const tileSensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 5 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
-  );
+  // Kachel-Reorder: Maus/Stift greifen erst nach 8 px Weg (damit ein Klick auf
+  // die Kachel ein Klick bleibt), der Finger nach 200 ms Langdruck (bis dahin
+  // scrollt ein Wisch normal). Die Tastatur-Bedienung (Leertaste greifen,
+  // Pfeile verschieben, WCAG 2.1.1) steckt fest in `SortableList`.
+  const tileActivation = { distance: 8 };
+  const tileTouchActivation = { delay: 200, tolerance: 5 };
 
   // Search & filter & sort
   const [searchQuery, setSearchQuery] = useState("");
@@ -641,10 +637,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [organigramEditMode, setOrganigramEditMode] = useState(false);
   const [organigramActiveDragType, setOrganigramActiveDragType] = useState<"role" | "member" | null>(null);
   const [organigramActiveDragLabel, setOrganigramActiveDragLabel] = useState<string>("");
-  const organigramSensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 8 } }),
-  );
+  const organigramActivation = { distance: 6 };
+  const organigramTouchActivation = { delay: 200, tolerance: 8 };
   // 526b: Tastatur-Alternative zum freien Verschieben (Spatial-Drag) im Organigramm-
   // Edit-Mode. Das Ziehen aus der Palette ist mit der Maus/Touch gar nicht per
   // Tastatur nachstellbar (WCAG 2.1.1) — deshalb pro Raum ein „Mitglied zuweisen"-
@@ -2902,8 +2896,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     }
   }, [selectedSpace, t, onShowToast, identity]);
 
-  const handleOrgDragStart = useCallback((event: DragStartEvent) => {
-    const id = String(event.active.id);
+  const handleOrgDragStart = useCallback((event: DragMoveInfo) => {
+    const id = event.active.id;
     if (id.startsWith('palette-role:')) {
       const roleName = id.slice('palette-role:'.length);
       setOrganigramActiveDragType('role');
@@ -2916,13 +2910,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     }
   }, [selectedSpace]);
 
-  const handleOrgDragEnd = useCallback((event: DragEndEvent) => {
+  const handleOrgDragEnd = useCallback((event: DragMoveInfo) => {
     setOrganigramActiveDragType(null);
     setOrganigramActiveDragLabel("");
     const { active, over } = event;
     if (!over) return;
-    const activeId = String(active.id);
-    const overId = String(over.id);
+    const activeId = active.id;
+    const overId = over.id;
     if (activeId.startsWith('palette-member:') && overId.startsWith('room:')) {
       const memberId = activeId.slice('palette-member:'.length);
       const roomId = overId.slice('room:'.length);
@@ -5980,53 +5974,47 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     {t("spaces.officialOverviewIntro")}
                   </p>
                 </div>
-                <DndContext
-                  sensors={tileSensors}
-                  collisionDetection={closestCenter}
-                  onDragEnd={(event: DragEndEvent) => {
-                    const { active, over } = event;
-                    if (over && active.id !== over.id) {
-                      const oldIndex = tiles.indexOf(active.id as OfficialTileId);
-                      const newIndex = tiles.indexOf(over.id as OfficialTileId);
-                      const newOrder = arrayMove(tiles, oldIndex, newIndex);
-                      localStorage.setItem("aregoland_official_tiles", JSON.stringify(newOrder));
-                      // Force re-render
-                      setActiveTab("overview" as typeof activeTab);
-                    }
+                <SortableList
+                  items={tiles}
+                  activation={tileActivation}
+                  touchActivation={tileTouchActivation}
+                  onReorder={(from, to) => {
+                    const newOrder = moveItem(tiles, from, to);
+                    localStorage.setItem("aregoland_official_tiles", JSON.stringify(newOrder));
+                    // Force re-render
+                    setActiveTab("overview" as typeof activeTab);
                   }}
                 >
-                  <SortableContext items={tiles} strategy={verticalListSortingStrategy}>
-                    <div className="space-y-2">
-                      {tiles.map(tileId => {
-                        const cfg = officialTileConfig[tileId];
-                        const Icon = cfg.icon;
-                        return (
-                          <SortableTile key={tileId} id={tileId}>
-                            <button
-                              onClick={() => setActiveTab(tileId as typeof activeTab)}
-                              className="w-full relative bg-surface hover:bg-surface border border-line rounded-2xl p-4 text-start transition-all group flex items-center gap-4"
-                            >
-                              <div className={`w-12 h-12 rounded-xl ${cfg.tile} text-fg flex items-center justify-center shrink-0`}>
-                                <Icon size={22} aria-hidden="true" />
-                              </div>
-                              <div className="flex-1 min-w-0">
-                                <div className="text-sm font-bold text-fg group-hover:text-accent transition-colors">{cfg.label}</div>
-                                <div className="text-[11px] text-fg-muted mt-0.5 leading-snug">{cfg.desc}</div>
-                                {cfg.activity && (
-                                  <div className="text-[10px] text-fg-muted mt-1 flex items-center gap-1">
-                                    <Clock size={10} className="shrink-0"  aria-hidden="true" />
-                                    <span className="truncate">{cfg.activity}</span>
-                                  </div>
-                                )}
-                              </div>
-                              <ChevronRight size={16} className="text-fg-muted shrink-0 rtl-mirror"  aria-hidden="true" />
-                            </button>
-                          </SortableTile>
-                        );
-                      })}
-                    </div>
-                  </SortableContext>
-                </DndContext>
+                  <div className="space-y-2">
+                    {tiles.map(tileId => {
+                      const cfg = officialTileConfig[tileId];
+                      const Icon = cfg.icon;
+                      return (
+                        <SortableTile key={tileId} id={tileId} label={cfg.label}>
+                          <button
+                            onClick={() => setActiveTab(tileId as typeof activeTab)}
+                            className="w-full relative bg-surface hover:bg-surface border border-line rounded-2xl p-4 text-start transition-all group flex items-center gap-4"
+                          >
+                            <div className={`w-12 h-12 rounded-xl ${cfg.tile} text-fg flex items-center justify-center shrink-0`}>
+                              <Icon size={22} aria-hidden="true" />
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <div className="text-sm font-bold text-fg group-hover:text-accent transition-colors">{cfg.label}</div>
+                              <div className="text-[11px] text-fg-muted mt-0.5 leading-snug">{cfg.desc}</div>
+                              {cfg.activity && (
+                                <div className="text-[10px] text-fg-muted mt-1 flex items-center gap-1">
+                                  <Clock size={10} className="shrink-0"  aria-hidden="true" />
+                                  <span className="truncate">{cfg.activity}</span>
+                                </div>
+                              )}
+                            </div>
+                            <ChevronRight size={16} className="text-fg-muted shrink-0 rtl-mirror"  aria-hidden="true" />
+                          </button>
+                        </SortableTile>
+                      );
+                    })}
+                  </div>
+                </SortableList>
               </div>
             );
           })()}
@@ -7020,65 +7008,59 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     </div>
                   )}
 
-                  {/* Kachel-Grid — Drag & Drop (dnd-kit) */}
-                  <DndContext
-                    sensors={tileSensors}
-                    collisionDetection={closestCenter}
-                    onDragEnd={(event: DragEndEvent) => {
-                      const { active, over } = event;
-                      if (over && active.id !== over.id) {
-                        const oldIndex = tiles.indexOf(active.id as TileId);
-                        const newIndex = tiles.indexOf(over.id as TileId);
-                        const newFilteredOrder = arrayMove(tiles, oldIndex, newIndex);
-                        // 195b: nur die sichtbaren Kacheln wurden umsortiert. Die
-                        // neue Reihenfolge zurück in die volle (ungefilterte) Liste
-                        // mischen — weggefilterte Kacheln behalten ihre Slots, sonst
-                        // gingen sie beim Speichern verloren.
-                        const visible = new Set(tiles);
-                        let vi = 0;
-                        const newOrder = allTiles.map(tk => visible.has(tk) ? newFilteredOrder[vi++] : tk);
-                        saveTileOrder(selectedSpace.id, newOrder);
-                        setTileGridVersion(v => v + 1);
-                      }
+                  {/* Kachel-Grid — Ziehen & Ablegen (Eigenbau, ui/DragDrop) */}
+                  <SortableList
+                    items={tiles}
+                    activation={tileActivation}
+                    touchActivation={tileTouchActivation}
+                    onReorder={(from, to) => {
+                      const newFilteredOrder = moveItem(tiles, from, to);
+                      // 195b: nur die sichtbaren Kacheln wurden umsortiert. Die
+                      // neue Reihenfolge zurück in die volle (ungefilterte) Liste
+                      // mischen — weggefilterte Kacheln behalten ihre Slots, sonst
+                      // gingen sie beim Speichern verloren.
+                      const visible = new Set(tiles);
+                      let vi = 0;
+                      const newOrder = allTiles.map(tk => visible.has(tk) ? newFilteredOrder[vi++] : tk);
+                      saveTileOrder(selectedSpace.id, newOrder);
+                      setTileGridVersion(v => v + 1);
                     }}
                   >
-                    <SortableContext items={tiles} strategy={verticalListSortingStrategy}>
-                      <div className="space-y-2">
-                        {tiles.map(tileId => {
-                          const cfg = TILE_CONFIG[tileId];
-                          const Icon = cfg.icon;
-                          return (
-                            <SortableTile key={tileId} id={tileId}>
-                              <button
-                                onClick={() => cfg.onClick ? cfg.onClick() : setActiveTab(tileId as Exclude<TileId, "reportAbsence" | "createBookingSlots">)}
-                                className="w-full relative bg-surface hover:bg-surface border border-line rounded-2xl p-4 text-start transition-all group flex items-center gap-4"
-                              >
-                                <div className={`w-12 h-12 rounded-xl ${cfg.tile} text-fg flex items-center justify-center shrink-0`}>
-                                  <Icon size={22} aria-hidden="true" />
-                                </div>
-                                <div className="flex-1 min-w-0">
-                                  <div className="text-sm font-bold text-fg group-hover:text-accent transition-colors">{cfg.label}</div>
-                                  <div className="text-[11px] text-fg-muted mt-0.5 leading-snug">{cfg.desc}</div>
-                                  {cfg.activity && (
-                                    <div className="text-[10px] text-fg-muted mt-1 flex items-center gap-1">
-                                      <Clock size={10} className="shrink-0"  aria-hidden="true" />
-                                      <span className="truncate">{cfg.activity}</span>
-                                    </div>
-                                  )}
-                                </div>
-                                {tileId === "chats" && chatUnread > 0 && (
-                                  <div className="w-6 h-6 rounded-full bg-accent text-accent-fg text-[10px] font-bold flex items-center justify-center shrink-0">
-                                    {chatUnread > 9 ? "9+" : chatUnread}
+                    <div className="space-y-2">
+                      {tiles.map(tileId => {
+                        const cfg = TILE_CONFIG[tileId];
+                        const Icon = cfg.icon;
+                        return (
+                          <SortableTile key={tileId} id={tileId} label={cfg.label}>
+                            <button
+                              onClick={() => cfg.onClick ? cfg.onClick() : setActiveTab(tileId as Exclude<TileId, "reportAbsence" | "createBookingSlots">)}
+                              className="w-full relative bg-surface hover:bg-surface border border-line rounded-2xl p-4 text-start transition-all group flex items-center gap-4"
+                            >
+                              <div className={`w-12 h-12 rounded-xl ${cfg.tile} text-fg flex items-center justify-center shrink-0`}>
+                                <Icon size={22} aria-hidden="true" />
+                              </div>
+                              <div className="flex-1 min-w-0">
+                                <div className="text-sm font-bold text-fg group-hover:text-accent transition-colors">{cfg.label}</div>
+                                <div className="text-[11px] text-fg-muted mt-0.5 leading-snug">{cfg.desc}</div>
+                                {cfg.activity && (
+                                  <div className="text-[10px] text-fg-muted mt-1 flex items-center gap-1">
+                                    <Clock size={10} className="shrink-0"  aria-hidden="true" />
+                                    <span className="truncate">{cfg.activity}</span>
                                   </div>
                                 )}
-                                <ChevronRight size={16} className="text-fg-muted shrink-0 rtl-mirror"  aria-hidden="true" />
-                              </button>
-                            </SortableTile>
-                          );
-                        })}
-                      </div>
-                    </SortableContext>
-                  </DndContext>
+                              </div>
+                              {tileId === "chats" && chatUnread > 0 && (
+                                <div className="w-6 h-6 rounded-full bg-accent text-accent-fg text-[10px] font-bold flex items-center justify-center shrink-0">
+                                  {chatUnread > 9 ? "9+" : chatUnread}
+                                </div>
+                              )}
+                              <ChevronRight size={16} className="text-fg-muted shrink-0 rtl-mirror"  aria-hidden="true" />
+                            </button>
+                          </SortableTile>
+                        );
+                      })}
+                    </div>
+                  </SortableList>
                 </>
               );
             })()}
@@ -8977,7 +8959,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               );
 
               // 1196d: Edit-Mode-Toggle (Stift) + Rollen-/Mitglieder-Palette für Gründer/Admin.
-              // Reguläre Mitglieder sehen den Toggle nicht und das DndContext greift einfach nichts.
+              // Reguläre Mitglieder sehen den Toggle nicht und die Zieh-Fläche greift einfach nichts.
               const editToggle = canEditOrg ? (
                 <div className="flex items-center justify-end mb-2">
                   <button
@@ -9049,23 +9031,24 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               return (
                 <div>
                   {editToggle}
-                  <DndContext
-                    sensors={organigramSensors}
-                    collisionDetection={closestCenter}
+                  <DragArea
+                    activation={organigramActivation}
+                    touchActivation={organigramTouchActivation}
+                    collision="center"
                     onDragStart={handleOrgDragStart}
                     onDragEnd={handleOrgDragEnd}
                     onDragCancel={() => { setOrganigramActiveDragType(null); setOrganigramActiveDragLabel(""); }}
                   >
                     {palettes}
                     {treeBody}
-                    <DragOverlay>
+                    <DragPreview>
                       {organigramActiveDragType && (
                         <span className="inline-block text-[11px] font-bold px-2 py-1 rounded-md bg-icon-indigo-solid text-white shadow-lg">
                           {organigramActiveDragLabel}
                         </span>
                       )}
-                    </DragOverlay>
-                  </DndContext>
+                    </DragPreview>
+                  </DragArea>
                 </div>
               );
             })()}

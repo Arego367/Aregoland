@@ -10,9 +10,7 @@ import { useState, useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { CenteredDialog, DialogTitle } from "@/app/components/ui/AppDialog";
 import { X, GripVertical } from "lucide-react";
-import { DndContext, closestCenter, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
-import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
-import { CSS } from "@dnd-kit/utilities";
+import { SortableList, useSortableItem, moveItem } from "@/app/components/ui/DragDrop";
 import { loadCalendarPriorities, saveCalendarPriorities } from "@/app/lib/slot-requests";
 import type { CalendarLayer } from "@/app/types";
 import type { CalendarSubscription } from "@/app/lib/calendar-subscriptions";
@@ -61,7 +59,6 @@ function buildRows(
 export function CalendarPrioritiesList({ layers, subscriptions }: { layers: CalendarLayer[]; subscriptions: CalendarSubscription[] }) {
   const [order, setOrder] = useState<string[]>(() => loadCalendarPriorities());
   const rows = useMemo(() => buildRows(layers, subscriptions, order), [layers, subscriptions, order]);
-  const sensors = useSensors(useSensor(PointerSensor));
 
   useEffect(() => {
     if (order.length === 0) {
@@ -72,27 +69,20 @@ export function CalendarPrioritiesList({ layers, subscriptions }: { layers: Cale
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const handleDragEnd = (e: DragEndEvent) => {
-    const { active, over } = e;
-    if (!over || active.id === over.id) return;
-    const oldIdx = rows.findIndex((r) => r.key === active.id);
-    const newIdx = rows.findIndex((r) => r.key === over.id);
-    if (oldIdx < 0 || newIdx < 0) return;
-    const moved = arrayMove(rows, oldIdx, newIdx).map((r) => r.key);
+  const handleReorder = (from: number, to: number) => {
+    const moved = moveItem(rows, from, to).map((r) => r.key);
     setOrder(moved);
     saveCalendarPriorities(moved);
   };
 
   return (
-    <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-      <SortableContext items={rows.map((r) => r.key)} strategy={verticalListSortingStrategy}>
-        <div className="space-y-2">
-          {rows.map((row, i) => (
-            <PriorityItem key={row.key} row={row} index={i} />
-          ))}
-        </div>
-      </SortableContext>
-    </DndContext>
+    <SortableList items={rows.map((r) => r.key)} onReorder={handleReorder} activation={{ distance: 5 }}>
+      <div className="space-y-2">
+        {rows.map((row, i) => (
+          <PriorityItem key={row.key} row={row} index={i} />
+        ))}
+      </div>
+    </SortableList>
   );
 }
 
@@ -118,9 +108,9 @@ export default function CalendarPrioritiesModal({ layers, subscriptions, onClose
 }
 
 function PriorityItem({ row, index }: { row: PriorityRow; index: number }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: row.key });
+  const { setNodeRef, handleProps, transform, transition, isDragging } = useSortableItem(row.key);
   const style = {
-    transform: CSS.Transform.toString(transform),
+    transform,
     transition,
     opacity: isDragging ? 0.5 : 1,
   };
@@ -130,7 +120,12 @@ function PriorityItem({ row, index }: { row: PriorityRow; index: number }) {
       style={style}
       className="flex items-center gap-3 bg-surface rounded-xl p-3 border border-line"
     >
-      <button {...attributes} {...listeners} aria-label="Zum Sortieren ziehen" className="text-fg-muted hover:text-fg-muted cursor-grab active:cursor-grabbing touch-none">
+      <button
+        type="button"
+        {...handleProps}
+        aria-label="Zum Sortieren ziehen"
+        className="text-fg-muted hover:text-fg cursor-grab active:cursor-grabbing touch-none focus-visible:ring-2 focus-visible:ring-accent rounded min-h-[44px] min-w-[44px] flex items-center justify-center"
+      >
         <GripVertical size={18} aria-hidden="true" />
       </button>
       <span className="text-xs font-mono bg-background text-fg-muted rounded px-1.5 py-0.5 w-6 text-center">{index + 1}</span>

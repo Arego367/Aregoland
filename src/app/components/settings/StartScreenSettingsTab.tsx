@@ -18,24 +18,7 @@ import {
   Users,
 } from "lucide-react";
 import CircleOfPeople from "../icons/CircleOfPeople";
-import {
-  DndContext,
-  KeyboardSensor,
-  PointerSensor,
-  TouchSensor,
-  closestCenter,
-  useSensor,
-  useSensors,
-  type DragEndEvent,
-} from "@dnd-kit/core";
-import {
-  SortableContext,
-  arrayMove,
-  sortableKeyboardCoordinates,
-  useSortable,
-  verticalListSortingStrategy,
-} from "@dnd-kit/sortable";
-import { CSS } from "@dnd-kit/utilities";
+import { SortableList, useSortableItem, moveItem } from "@/app/components/ui/DragDrop";
 import Toggle from "../Toggle";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
@@ -193,30 +176,19 @@ export function StartScreenSettingsSections({ openSection, onToggle }: StartScre
   // 438: 0 = aus, 1…MAX = Anzahl Vorschau-Stunden im Dashboard-Kopf.
   const headerHoursOptions = Array.from({ length: WEATHER_HEADER_HOURS_MAX + 1 }, (_, i) => i);
 
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 5 } }),
-    // EAA (WCAG 2.1.1): Drag&Drop auch per Tastatur — Griff fokussieren, Leertaste
-    // greift, Pfeiltasten verschieben, Leertaste legt ab.
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
-  );
+  // Maus/Stift greifen nach 6 px Weg, der Finger nach 200 ms Langdruck (bis
+  // dahin scrollt ein Wisch ganz normal). Die Tastatur-Bedienung (EAA,
+  // WCAG 2.1.1) steckt fest in `SortableList`: Griff fokussieren, Leertaste
+  // greift, Pfeiltasten verschieben, Leertaste legt ab.
+  const dragActivation = { distance: 6 };
+  const dragTouchActivation = { delay: 200, tolerance: 5 };
 
-  const handleTileDragEnd = (event: DragEndEvent) => {
-    const { active, over } = event;
-    if (!over || active.id === over.id) return;
-    const oldIdx = tilePrefs.findIndex((p) => p.id === active.id);
-    const newIdx = tilePrefs.findIndex((p) => p.id === over.id);
-    if (oldIdx < 0 || newIdx < 0) return;
-    updateTilePrefs(arrayMove(tilePrefs, oldIdx, newIdx));
+  const handleTileReorder = (from: number, to: number) => {
+    updateTilePrefs(moveItem(tilePrefs, from, to));
   };
 
-  const handleWeatherDragEnd = (event: DragEndEvent) => {
-    const { active, over } = event;
-    if (!over || active.id === over.id) return;
-    const oldIdx = weatherView.findIndex((v) => v.id === active.id);
-    const newIdx = weatherView.findIndex((v) => v.id === over.id);
-    if (oldIdx < 0 || newIdx < 0) return;
-    updateWeatherView(arrayMove(weatherView, oldIdx, newIdx));
+  const handleWeatherReorder = (from: number, to: number) => {
+    updateWeatherView(moveItem(weatherView, from, to));
   };
 
   const handleTileReset = () => {
@@ -330,20 +302,23 @@ export function StartScreenSettingsSections({ openSection, onToggle }: StartScre
                   </button>
                 )}
               </div>
-              <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleTileDragEnd}>
-                <SortableContext items={tilePrefs.map((p) => p.id)} strategy={verticalListSortingStrategy}>
-                  <ul className="space-y-2">
-                    {tilePrefs.map((pref) => (
-                      <TileRow
-                        key={pref.id}
-                        pref={pref}
-                        onToggle={() => toggleTile(pref.id)}
-                        onPersonalize={() => setPersonalizeId(pref.id)}
-                      />
-                    ))}
-                  </ul>
-                </SortableContext>
-              </DndContext>
+              <SortableList
+                items={tilePrefs.map((p) => p.id)}
+                onReorder={handleTileReorder}
+                activation={dragActivation}
+                touchActivation={dragTouchActivation}
+              >
+                <ul className="space-y-2">
+                  {tilePrefs.map((pref) => (
+                    <TileRow
+                      key={pref.id}
+                      pref={pref}
+                      onToggle={() => toggleTile(pref.id)}
+                      onPersonalize={() => setPersonalizeId(pref.id)}
+                    />
+                  ))}
+                </ul>
+              </SortableList>
             </div>
           </CollapsibleSection>
 
@@ -403,15 +378,18 @@ export function StartScreenSettingsSections({ openSection, onToggle }: StartScre
                   </button>
                 )}
               </div>
-              <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleWeatherDragEnd}>
-                <SortableContext items={weatherView.map((v) => v.id)} strategy={verticalListSortingStrategy}>
-                  <ul className="space-y-2">
-                    {weatherView.map((item) => (
-                      <WeatherValueRow key={item.id} item={item} onToggle={() => toggleWeatherValue(item.id)} />
-                    ))}
-                  </ul>
-                </SortableContext>
-              </DndContext>
+              <SortableList
+                items={weatherView.map((v) => v.id)}
+                onReorder={handleWeatherReorder}
+                activation={dragActivation}
+                touchActivation={dragTouchActivation}
+              >
+                <ul className="space-y-2">
+                  {weatherView.map((item) => (
+                    <WeatherValueRow key={item.id} item={item} onToggle={() => toggleWeatherValue(item.id)} />
+                  ))}
+                </ul>
+              </SortableList>
             </div>
           </CollapsibleSection>
 
@@ -440,9 +418,9 @@ interface TileRowProps {
 
 function TileRow({ pref, onToggle, onPersonalize }: TileRowProps) {
   const { t } = useTranslation();
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: pref.id });
+  const { setNodeRef, handleProps, transform, transition, isDragging } = useSortableItem(pref.id);
   const style = {
-    transform: CSS.Transform.toString(transform),
+    transform,
     transition,
     zIndex: isDragging ? 50 : undefined,
     opacity: isDragging ? 0.95 : 1,
@@ -470,8 +448,7 @@ function TileRow({ pref, onToggle, onPersonalize }: TileRowProps) {
     >
       <button
         type="button"
-        {...attributes}
-        {...listeners}
+        {...handleProps}
         aria-label={t("startScreen.dragHandle", { name: label })}
         className="p-2 -ms-2 text-fg-muted hover:text-fg cursor-grab active:cursor-grabbing touch-none focus-visible:ring-2 focus-visible:ring-accent rounded min-h-[44px] min-w-[44px] flex items-center justify-center"
       >
@@ -670,11 +647,9 @@ interface WeatherValueRowProps {
 
 function WeatherValueRow({ item, onToggle }: WeatherValueRowProps) {
   const { t } = useTranslation();
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
-    id: item.id,
-  });
+  const { setNodeRef, handleProps, transform, transition, isDragging } = useSortableItem(item.id);
   const style = {
-    transform: CSS.Transform.toString(transform),
+    transform,
     transition,
     zIndex: isDragging ? 50 : undefined,
     opacity: isDragging ? 0.95 : 1,
@@ -690,8 +665,7 @@ function WeatherValueRow({ item, onToggle }: WeatherValueRowProps) {
     >
       <button
         type="button"
-        {...attributes}
-        {...listeners}
+        {...handleProps}
         aria-label={t("startScreen.dragHandle", { name: label })}
         className="p-2 -ms-2 text-fg-muted hover:text-fg cursor-grab active:cursor-grabbing touch-none focus-visible:ring-2 focus-visible:ring-accent rounded min-h-[44px] min-w-[44px] flex items-center justify-center"
       >

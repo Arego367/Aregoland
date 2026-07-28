@@ -66,7 +66,7 @@ Timer-Icon klicken → TimeBlockEditor Modal → Bloecke hinzufuegen/bearbeiten/
 - Wochentag-Selector, Zeitbereich, Unterbrechbar-Toggle, Puffer vor/nach
 
 ## Abhaengigkeiten
-- @dnd-kit (drag & drop)
+- Eigenbau-Sortierliste `src/app/components/ui/DragDrop.tsx` (Ziehen & Ablegen)
 - lucide-react Icons (BellOff, Bell, Users, etc.)
 
 ## Einschraenkungen

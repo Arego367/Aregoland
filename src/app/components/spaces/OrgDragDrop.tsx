@@ -1,10 +1,12 @@
-// Aufgabe 1196d: Wrapper um `@dnd-kit/core`-Hooks für das Organigramm.
+// Wrapper um die eigenen Zieh-Haken (`ui/DragDrop`) für das Organigramm.
 // Werden im Organigramm-Tab im Edit-Mode benutzt: Rollen-Chips +
-// Mitglieder-Karten sind draggable, Raum-Knoten + Mitglieder-Chips innerhalb
-// der Räume sind droppable. Drop-Logik läuft in `handleOrgDragEnd` im
-// SpacesScreen.
+// Mitglieder-Karten sind ziehbar, Raum-Knoten + Mitglieder-Chips innerhalb
+// der Räume sind Ablege-Flächen. Drop-Logik läuft in `handleOrgDragEnd` im
+// SpacesScreen. Die Tastatur-Alternative sind die Knöpfe „Mitglied zuweisen"
+// und „Rolle ändern" — freies Ziehen lässt sich nicht sinnvoll auf Tasten
+// abbilden.
 
-import { useDraggable, useDroppable } from "@dnd-kit/core";
+import { useDraggable, useDropTarget } from "@/app/components/ui/DragDrop";
 
 export function OrgDraggable({
   id,
@@ -15,12 +17,11 @@ export function OrgDraggable({
   children: React.ReactNode;
   className?: string;
 }) {
-  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id });
+  const { setNodeRef, handleProps, isDragging } = useDraggable({ id });
   return (
     <div
       ref={setNodeRef}
-      {...listeners}
-      {...attributes}
+      {...handleProps}
       className={`${className ?? ''} ${isDragging ? 'opacity-40' : ''} cursor-grab active:cursor-grabbing touch-none`}
     >
       {children}
@@ -41,7 +42,7 @@ export function OrgDroppable({
   activeClassName?: string;
   disabled?: boolean;
 }) {
-  const { setNodeRef, isOver } = useDroppable({ id, disabled });
+  const { setNodeRef, isOver } = useDropTarget({ id, disabled });
   return (
     <div
       ref={setNodeRef}

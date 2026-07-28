@@ -62,6 +62,15 @@
     "durationUnitDays": "Tage",
     "durationUnitAria": "{{label}} — Einheit"
   },
+  "dragSort": {
+    "handle": "{{name}} verschieben",
+    "roleDescription": "verschiebbar",
+    "hint": "Mit Leertaste oder Enter aufnehmen, mit den Pfeiltasten verschieben, mit Leertaste oder Enter ablegen, mit Escape abbrechen.",
+    "picked": "Aufgenommen. Platz {{index}} von {{count}}. Mit den Pfeiltasten verschieben, mit Leertaste ablegen.",
+    "moved": "Platz {{index}} von {{count}}.",
+    "dropped": "Abgelegt auf Platz {{index}} von {{count}}.",
+    "cancelled": "Verschieben abgebrochen."
+  },
   "tabs": {
     "all": "Alle",
     "family": "Familie",

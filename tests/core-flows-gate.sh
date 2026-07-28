@@ -526,6 +526,14 @@ PLAYWRIGHT_TESTS=(
   #       Handy-Version draussen ist, die niemand mehr bedienen kann. Ohne
   #       Browser-Anmeldung und ohne WebRTC → ~10 s, deterministisch.
   tests/eaa-basics.spec.ts
+  # ZIEHEN & ABLEGEN — der Eigenbau-Baustein (ui/DragDrop.tsx) traegt die
+  #       Reihenfolge der Startseiten-Kacheln, der Haus-Kacheln, der
+  #       Wetter-Werte, der Zeitblöcke und der Kalender-Rangfolge. Bricht er,
+  #       laesst sich nichts mehr umsortieren — und die Tastatur-Bedienung
+  #       (WCAG 2.1.1) faellt lautlos weg, weil sie niemand von Hand testet.
+  #       Genau die „leise kaputt"-Klasse. Ohne Browser-Anmeldung und ohne
+  #       WebRTC → ~16 s, deterministisch.
+  tests/drag-drop.spec.ts
   # START — kommen Startseite und Dashboard ohne unbehandelten Fehler hoch. Genau
   # die „leise kaputt"-Klasse, gegen die dieses Gate gebaut ist: ein Absturz beim
   # Hochfahren faellt sonst erst auf, wenn eine Handy-Version draussen ist. Ohne
