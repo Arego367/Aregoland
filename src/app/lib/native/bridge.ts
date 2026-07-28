@@ -154,6 +154,27 @@ export async function initNativeBridge(): Promise<void> {
 // Einmalig beim Start; nur auf Tauri-Android. Fehlt die Event-Unterstützung
 // (älteres Gerüst-Plugin ohne FCM), bleibt es still ein No-Op.
 
+/**
+ * Einen Schritt des nativen Brücken-Aufbaus in die Push-Sonde schreiben.
+ *
+ * INHALTSFREI: nur der Name des Schritts und ob er geklappt hat — keine Kennung,
+ * kein Inhalt. Über ein window-Event statt Direkt-Import, weil `diagnostics`
+ * hierher importiert (Modul-Zyklus).
+ *
+ * Damit diese Zeilen ankommen, MUSS `initDiagnosticsProbes()` VOR
+ * `initNativeBridge()` laufen (siehe main-app.tsx) — sonst feuern sie, bevor ihr
+ * Mithörer steht, und die Sonde bleibt genau dort leer, wo sie beweisen soll, ob
+ * die Brücke zustande kam.
+ */
+function noteBridgeStep(step: string, ok: boolean): void {
+  try {
+    if (typeof window === 'undefined') return;
+    window.dispatchEvent(new CustomEvent('aregoland-native-bridge', { detail: { event: step, ok } }));
+  } catch {
+    /* Diagnose ist Beiwerk — nie den Brücken-Aufbau gefährden. */
+  }
+}
+
 let tauriEventsBridged = false;
 
 async function bridgeTauriNativeEvents(): Promise<void> {
@@ -173,9 +194,9 @@ async function bridgeTauriNativeEvents(): Promise<void> {
     const bridgeOne = async (pluginEvent: string, winEvent: string) => {
       try {
         await addPluginListener(TAURI_NATIVE_PLUGIN, pluginEvent, relay(winEvent));
-        try { window.dispatchEvent(new CustomEvent('aregoland-native-bridge', { detail: { event: pluginEvent, ok: true } })); } catch { /* egal */ }
+        noteBridgeStep(pluginEvent, true);
       } catch {
-        try { window.dispatchEvent(new CustomEvent('aregoland-native-bridge', { detail: { event: pluginEvent, ok: false } })); } catch { /* egal */ }
+        noteBridgeStep(pluginEvent, false);
       }
     };
     await bridgeOne('fcmTokenChanged', 'aregolandnative:fcm-token-changed');
@@ -206,7 +227,7 @@ async function bridgeTauriNativeEvents(): Promise<void> {
     // `@tauri-apps/api/core` gar nicht ladbar → keine Brücke, kein Fehler.
     // (Einzelne fehlschlagende Hörer fängt jetzt bridgeOne ab, nicht mehr dieses
     // äußere try — sonst riss der erste Fehler alle folgenden mit.)
-    try { window.dispatchEvent(new CustomEvent('aregoland-native-bridge', { detail: { event: 'alle', ok: false } })); } catch { /* egal */ }
+    noteBridgeStep('alle', false);
   }
 }
 
@@ -578,7 +599,14 @@ export function suppressSystemIncomingCallUi(roomId?: string): void {
 export function flushNativeColdStartCalls(): void {
   if (!hasTauriAndroidShell()) return;
   setTimeout(() => {
-    void invokeNativePlugin<void>('drain_pending_call_events').catch(() => {});
+    // Dieser Aufruf ist der Auslöser für den GANZEN nativen Mitschnitt: Erst er
+    // lässt die Hülle `callNativeDiag` feuern, aus dem die angekommenen Pushes
+    // in die Sonde wandern. Schlug er fehl, verschluckte das leere `catch` es
+    // spurlos — und die Sonde blieb leer, ohne dass jemand den Grund sah. Das
+    // Ergebnis steht jetzt in der Sonde (nur Name + ok/Fehler, kein Inhalt).
+    void invokeNativePlugin<void>('drain_pending_call_events')
+      .then(() => noteBridgeStep('drain_pending_call_events', true))
+      .catch(() => noteBridgeStep('drain_pending_call_events', false));
   }, 0);
 }
 

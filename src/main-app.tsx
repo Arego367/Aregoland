@@ -37,6 +37,17 @@
   // getShellInfo() bei den frühen Aufrufern (Identität, Version-Sync, Sicherheit)
   // sofort das Shell. No-Op im Browser/PWA und in PC-Tauri (auflösung in einem
   // Microtask), darum kein nennenswerter Start-Verzug.
+  // Die Sonden hängen VOR der Brücke, nicht in ihrem `finally`. Grund: Die
+  // Brücke meldet beim Anmelden jedes nativen Melders eine Zeile („Brücke
+  // verbunden" / „BRÜCKE FEHLGESCHLAGEN"). Lief sie im `finally`, waren diese
+  // Zeilen längst gefeuert, bevor ihr Mithörer stand — die Sonde blieb genau
+  // dort leer, wo sie beweisen soll, ob der native Melder überhaupt zustande
+  // kam. Sonden anhängen braucht kein Shell, ist reines `addEventListener`.
+  initCallDiagnostics();
+  initDiagnosticsProbes();
+
+  // Aufgabe 497n (Fortsetzung): jetzt erst die Brücke — ihre Melde-Zeilen
+  // landen ab hier in der Sonde.
   void initNativeBridge().finally(() => {
     // Speicher-Umbau: localStorage-Spiegel in die native Ablage scharf schalten
     // (nur Hülle; Browser No-Op). Früh, damit auch die Boot-Schreiber gespiegelt
@@ -44,13 +55,6 @@
     initStorageMirror();
     // Dito für die Signal/MLS-Krypto-Bestände (IndexedDB, Card 0.13).
     initIdbMirror();
-
-    // 558k: Anruf-Diagnose-Mithörer früh anhängen (vor dem ersten Render), damit
-    // auch die nativen Kaltstart-Anruf-Ereignisse in den Mitschnitt kommen.
-    initCallDiagnostics();
-    // 564b: Push-Sonde an die nativen Weck-/Token-Events hängen (selbst-enthalten);
-    // Verbindungs-/Abgleich-Sonde protokollieren direkt aus ihren Modulen.
-    initDiagnosticsProbes();
 
     // Ziel einer angetippten Benachrichtigung annehmen — VOR dem ersten Render,
     // wie die Anruf-/Push-Sonden darüber. Beim Kaltstart („App war ganz zu")

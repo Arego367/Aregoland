@@ -6032,12 +6032,15 @@ async function sendFcmWakeup(token, kind = null, notify = null, test = false) {
   if (!resp.ok && resp.status === 401) {
     fcmAccessToken = null; // Token abgelaufen oder revoked — beim nächsten Versuch neu holen
   }
+  // `ok` sagt, ob Google die Nachricht ANGENOMMEN hat. Ohne diese Angabe zählten
+  // Aufrufer jeden Versuch als Erfolg — auch einen abgelehnten. Genau das ließ
+  // den Test-Weckruf „gesendet" melden, während gar nichts rausging.
   // 876: FCM antwortet mit 404 (`UNREGISTERED`), wenn das Geräte-Token nicht mehr
   // existiert — App deinstalliert, Gerät zurückgesetzt, Token rotiert. Meldung an
   // den Aufrufer, damit er die tote Zeile abräumen kann (Gegenstück zum `gone` des
   // Web-Push-Wegs). Nur 404: ein 400 kann auch am Nachrichten-Aufbau liegen und
   // würde sonst gültige Token löschen.
-  return { gone: resp.status === 404 };
+  return { gone: resp.status === 404, ok: resp.ok };
 }
 
 /**
@@ -15271,8 +15274,17 @@ const server = createServer(async (req, res) => {
             if (provider === 'fcm') {
               const level = reveal === 'sender' || reveal === 'full' ? reveal : 'none';
               if (revealRank[level] > revealRank[maxReveal]) maxReveal = level;
-              await sendFcmWakeup(token, wakeKind, null, isTest);
-              pushed++;
+              const r = await sendFcmWakeup(token, wakeKind, null, isTest);
+              // NUR zählen, was Google angenommen hat. Vorher zählte jeder
+              // Versuch als Erfolg — der Test-Weckruf meldete „gesendet", auch
+              // wenn gar nichts rausging, und der Nutzer suchte den Fehler auf
+              // seinem Handy statt hier.
+              if (r?.ok) pushed++;
+              // Totes Token (404 UNREGISTERED — App weg / Gerät zurückgesetzt)
+              // sofort abräumen, wie es der Web-Push-Zweig und /push/sync-wakeup
+              // längst tun. Dieser Zweig warf das Ergebnis weg: die Leiche blieb
+              // liegen und wurde bei jedem Weckruf erneut angeschrieben.
+              else if (r?.gone) db.run(`DELETE FROM push_tokens WHERE device_id = ? AND token = ?`, [target_device_id, token]);
             } else if (provider === 'webpush' && vapidKeys) {
               const r = await sendWebPush(
                 JSON.parse(token),
@@ -15295,7 +15307,17 @@ const server = createServer(async (req, res) => {
         // den Countdown zeigen kann („jetzt Handy sperren"), und erst nach der
         // Wartezeit tatsächlich pushen. Der Zeitgeber lebt nur im
         // Arbeitsspeicher — nichts wird gespeichert (eiserne Regel).
-        setTimeout(() => { deliver().catch(() => {}); }, delayMs).unref();
+        // Das Ergebnis des verzögerten Versands lief bisher ins Leere: die
+        // Antwort ist längst raus, und `catch(() => {})` verschluckte auch einen
+        // Totalausfall. Bei „Test gedrückt, nichts kam an" war damit nicht
+        // unterscheidbar, ob der Push rausging oder still starb. Darum eine
+        // ZÄHLER-Zeile — wie bei /push/call: nur Stückzahlen, ausdrücklich KEINE
+        // Geräte-ID, kein Ziel, kein Inhalt (eiserne Regel).
+        setTimeout(() => {
+          deliver()
+            .then(() => console.log(`[push/wakeup] Test-Weckruf verzögert zugestellt: tokens=${rows[0].values.length} pushed=${pushed}`))
+            .catch(() => console.log('[push/wakeup] Test-Weckruf verzögert FEHLGESCHLAGEN'));
+        }, delayMs).unref();
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ ok: true, scheduled: true, delayMs, tokens: rows[0].values.length }));
         return;
