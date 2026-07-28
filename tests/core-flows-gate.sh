@@ -337,6 +337,17 @@ SMOKE_TESTS=(
   tests/account-key-cert.smoke.mjs
   tests/guardian-roster-binding.smoke.mjs
   tests/guardian-delivery-selfprune.smoke.mjs
+  # KINDERSCHUTZ — Replay-Schutz für Verwalter-Freigaben/-Widerrufe (835,
+  # guardian-grant-ledger.ts). Der offene Inbox-Relay authentifiziert den Absender
+  # nicht: der Server kann eine ECHT signierte, aber längst WIDERRUFENE Freigabe
+  # später erneut ans Kind einspielen — die Signaturprüfung merkt davon nichts, sie
+  # ist ja echt. Ein weggenommener Kontakt käme zurück. Der Riegel ist ein rein
+  # lokaler High-Water-Merker pro Subjekt („neuester Stand gewinnt"), der Kontakt-
+  # (835b) und Kalender-Freigaben (835c) gemeinsam trägt und das Entfernen des
+  # Kontakts überlebt. Der Test treibt das ECHTE Modul über einen localStorage-Shim.
+  # Gegenproben vor dem Eintragen: Älter-Riegel aus admitGuardianGrant entfernt →
+  # 5 rot; fail-closed bei unparsbarem Zeitstempel auf `return true` gedreht → 1 rot.
+  tests/guardian-grant-replay.smoke.mjs
 
   # ANRUF — Anrufverlauf-/In-Chat-Anruf-Logik
   tests/call-log.smoke.mjs
