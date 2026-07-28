@@ -51,7 +51,12 @@ function isTransient(event: DeviceSyncEvent): boolean {
     // 486t: Cloud-Backup-Manifest ist reine Live-Koordination („was ist neu?") —
     // beim nächsten Abgleich-Lauf eh frisch angefragt, gehört nicht in die Outbox.
     event.type === "backup_manifest_request" ||
-    event.type === "backup_manifest"
+    event.type === "backup_manifest" ||
+    // 869: Angebot + Angebots-Anfrage der Neuverbinden-Abfrage. Reine
+    // Live-Auskunft über MENGEN — beim nächsten Treffen frisch gestellt, und
+    // ein aufgehobenes Angebot wäre beim Zustellen längst überholt.
+    event.type === "restore_offer_request" ||
+    event.type === "restore_offer"
   );
 }
 

@@ -63,7 +63,9 @@
     "test:gdpr-export": "tsx tests/gdpr-export.smoke.mjs",
     "test:drag-drop": "playwright test tests/drag-drop.spec.ts",
     "test:link-safety": "tsx tests/link-safety-lists.smoke.mjs",
-    "test:link-safety-ui": "playwright test tests/link-safety-settings.spec.ts tests/link-safety-check.spec.ts tests/link-safety-refresh.spec.ts"
+    "test:link-safety-ui": "playwright test tests/link-safety-settings.spec.ts tests/link-safety-check.spec.ts tests/link-safety-refresh.spec.ts",
+    "test:restore-choice": "tsx tests/restore-choice.smoke.mjs && tsx tests/restore-choice-engine.smoke.mjs",
+    "test:restore-choice-ui": "playwright test tests/restore-choice-dialog.spec.ts"
   },
   "dependencies": {
     "@emoji-mart/data": "^1.2.1",

@@ -58,6 +58,7 @@ import { toDateStr, parseDate } from "@/app/lib/calendar-grid";
 import { PAY_TOP_UP_PRICE, formatDateDE as formatPayDateDE, daysUntilIso } from "@/app/lib/pay-status";
 import { loadSubscriptions, subscribeToSpaceCalendar, unsubscribeFromSpaceCalendar, broadcastSpaceCalendar, subscribeSubscriptionsChanged, isChildCalendarSubscribeRequiresApproval, requestChildCalendarSubscription } from "@/app/lib/calendar-subscriptions";
 import { SeenSet, SpaceVersionStore, MAX_HOP_COUNT, BACKFILL_MAX, buildDigest, computeBackfill, randomBackfillDelay, BackfillThrottle, BackfillReceiveLimiter, type SpaceVersionMeta } from "@/app/lib/gossip";
+import { restoreHistoryFloor } from "@/app/lib/restore-choice";
 import QrCodeTile from "./QrCodeTile";
 import { stampAregoCode, parseAregoCode } from "@/app/lib/arego-code";
 import ProfileAvatar from "./ProfileAvatar";
@@ -3864,6 +3865,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // Offline Catch-up: Digest senden
       if (identity) {
         const digest = buildDigest(channel.id, existingMsgs, identity.deviceId);
+        // 869: Beim Neuverbinden hat der Nutzer gewählt, wie weit zurück Verlauf
+        // zurückkommen soll. Der Kanal-Verlauf kommt NICHT über den Geräte-
+        // Abgleich, sondern per Digest von den Mitgliedern — die Grenze muss
+        // hier also selbst gezogen werden: der Digest behauptet frühestens den
+        // gewählten Zeitpunkt als „habe ich schon", und die Gegenseite schickt
+        // nur Jüngeres. Der spätere der beiden Zeitpunkte gewinnt, damit die
+        // Grenze niemals Verlauf verdeckt, den dieses Gerät ohnehin schon hat.
+        const floor = restoreHistoryFloor();
+        if (floor && (!digest.lastMessageTimestamp || floor > digest.lastMessageTimestamp)) {
+          digest.lastMessageTimestamp = floor;
+        }
         setTimeout(() => {
           if (ws.readyState === WebSocket.OPEN) {
             ws.send(JSON.stringify({ type: "space-chat-digest", ...digest }));

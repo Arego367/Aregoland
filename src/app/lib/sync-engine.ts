@@ -52,6 +52,15 @@ import {
 import { clampFutureMs } from "@/app/lib/device-sync-clock";
 import { getOwnDeviceName } from "@/app/auth/identity";
 import { logDiag } from "@/app/lib/diagnostics";
+import {
+  activeRestoreFilter,
+  completeRestore,
+  filterDropsByAge,
+  filterDropsPot,
+  isRestoreQuestionOpen,
+  noteRestoreOffer,
+  type RestoreFilter,
+} from "@/app/lib/restore-choice";
 
 // ── Registrierung ─────────────────────────────────────────────────────────────
 
@@ -495,15 +504,25 @@ function pruneTombstonedLocals(pot: string): string[] {
 
 // ── Voll-Stand / Delta bauen ──────────────────────────────────────────────────
 
-/** Voll-Stand über alle (oder gefilterte) Töpfe — auch Basis der Cloud-Sicherung. */
-export function buildFullState(potFilter?: (pot: string) => boolean): SyncStateEvent {
+/**
+ * Voll-Stand über alle (oder gefilterte) Töpfe — auch Basis der Cloud-Sicherung.
+ * `restore` (869) ist die Wahl des Frischlings beim Neuverbinden: abgewählte
+ * Gruppen bleiben ganz draußen, zu alte Einträge fallen weg.
+ */
+export function buildFullState(
+  potFilter?: (pot: string) => boolean,
+  restore?: RestoreFilter | null,
+): SyncStateEvent {
   const state: Record<string, unknown[]> = {};
   const potNames: string[] = [];
   for (const [pot, spec] of pots) {
     if (potFilter && !potFilter(pot)) continue;
     if (isPotSuppressed(pot)) continue; // Nest `only-this`: Bestand bleibt lokal
+    if (filterDropsPot(restore, pot)) continue;
     potNames.push(pot);
-    const items = spec.readState();
+    const items = restore?.minUpdatedAtMs != null
+      ? spec.readState().filter((item) => !filterDropsByAge(restore, pot, tsMs(spec.updatedAtOf(item))))
+      : spec.readState();
     if (items.length) state[pot] = items;
   }
   return {
@@ -514,6 +533,35 @@ export function buildFullState(potFilter?: (pot: string) => boolean): SyncStateE
     tombstones: exportTombstones(potNames),
     ts: nowIso(),
   };
+}
+
+/**
+ * 869: Das Angebot dieses Geräts — je Topf Anzahl, ungefähre Bytes und die
+ * Zeitspanne. NUR Mengen, keine Inhalte und keine IDs: der Frischling zeigt
+ * damit „welche Geräte, welche Daten, wie viel", bevor irgendetwas fließt.
+ * Nest-gedrückte Töpfe (`only-this`) bleiben draußen — was nicht gesendet
+ * würde, darf auch nicht angeboten werden.
+ */
+export function buildRestoreOffer(): Record<string, { n: number; bytes: number; oldest?: string; newest?: string }> {
+  const offer: Record<string, { n: number; bytes: number; oldest?: string; newest?: string }> = {};
+  for (const [pot, spec] of pots) {
+    if (isPotSuppressed(pot)) continue;
+    let items: unknown[];
+    try { items = spec.readState(); } catch { continue; }
+    if (!items.length) continue;
+    let bytes = 0;
+    let oldest = "";
+    let newest = "";
+    for (const item of items) {
+      try { bytes += JSON.stringify(item)?.length ?? 0; } catch { /* nicht messbar */ }
+      const at = spec.updatedAtOf(item);
+      if (!at) continue;
+      if (!oldest || at < oldest) oldest = at;
+      if (!newest || at > newest) newest = at;
+    }
+    offer[pot] = { n: items.length, bytes, ...(oldest ? { oldest } : {}), ...(newest ? { newest } : {}) };
+  }
+  return offer;
 }
 
 /**
@@ -609,9 +657,9 @@ export function exportChangesSince(since: number | null): {
 }
 
 /** Delta seit `since` — fällt auf den Voll-Stand zurück, wenn der Horizont fehlt. */
-function buildStateSince(since: number | null): SyncStateEvent {
+function buildStateSince(since: number | null, restore?: RestoreFilter | null): SyncStateEvent {
   const h = loadHistory();
-  if (since === null || since < h.start) return buildFullState();
+  if (since === null || since < h.start) return buildFullState(undefined, restore);
   const state: Record<string, unknown[]> = {};
   const removes: Record<string, { id: string; at: number }[]> = {};
   const touchedPots = new Set<string>();
@@ -645,6 +693,12 @@ function buildStateSince(since: number | null): SyncStateEvent {
 }
 
 async function applyState(event: SyncStateEvent, fromDeviceId: string): Promise<void> {
+  // 869: Die Wahl des Nutzers gilt auch dann, wenn das Geschwister-Gerät sie gar
+  // nicht kennt (älterer Stand → schickt den vollen Bestand). Darum wird HIER
+  // noch einmal mit demselben Filter aussortiert. Die Cloud-Rückholung und die
+  // Nest-Brücke sind ausdrückliche Nutzer-Aktionen und bleiben ungefiltert.
+  const fromDevice = fromDeviceId !== "cloud" && fromDeviceId !== "nest";
+  const restore = fromDevice ? activeRestoreFilter() : null;
   mergeTombstones(event.tombstones);
   const senderName = typeof event.origin === "string" ? event.origin : "";
   const perPotApplied = new Map<string, unknown[]>();
@@ -663,8 +717,12 @@ async function applyState(event: SyncStateEvent, fromDeviceId: string): Promise<
   };
   for (const [pot, items] of Object.entries(event.pots ?? {})) {
     if (!Array.isArray(items)) continue;
+    if (filterDropsPot(restore, pot)) continue; // abgewählte Gruppe (869)
+    const spec = pots.get(pot);
     for (const item of items) {
       await maybeYield();
+      if (restore?.minUpdatedAtMs != null && spec &&
+          filterDropsByAge(restore, pot, tsMs(spec.updatedAtOf(item)))) continue;
       if (await applyIncomingUpsert(pot, item, fromDeviceId, senderName, false)) {
         (perPotApplied.get(pot) ?? perPotApplied.set(pot, []).get(pot)!).push(item);
       }
@@ -699,18 +757,27 @@ async function applyState(event: SyncStateEvent, fromDeviceId: string): Promise<
   // Merker fortschreiben: von diesem Peer haben wir jetzt alles bis maxSeq.
   // 'cloud' (Cloud-Restore) und 'nest' (Nest-Brücke, eigener Merker in
   // nest-sync-bridge.ts — anderer Sequenz-Zahlenraum) bleiben außen vor.
-  if (typeof event.maxSeq === "number" && fromDeviceId && fromDeviceId !== "cloud" && fromDeviceId !== "nest") {
+  if (typeof event.maxSeq === "number" && fromDeviceId && fromDevice) {
     const map = loadPeerSeq();
     if (!(map[fromDeviceId] >= event.maxSeq)) {
       map[fromDeviceId] = event.maxSeq;
       savePeerSeq(map);
     }
   }
+  // 869: Der Rückhol-Durchgang ist gelaufen — ab jetzt normaler Abgleich ohne
+  // Filter. Bewusst bei JEDER Zustands-Antwort eines Geräts (auch Delta): beim
+  // Neu-Koppeln eines Geräts, das den Peer schon kannte, kommt nie ein
+  // Voll-Stand, und der Filter dürfte trotzdem nicht ewig hängenbleiben.
+  if (fromDevice && restore) completeRestore();
 }
 
 // ── Init: an den Transport hängen ─────────────────────────────────────────────
 
 let engineWired = false;
+
+/** 869: Wann wurde welchem Gerät zuletzt ein Angebot gebaut (Last-Bremse). */
+const offerServedAt = new Map<string, number>();
+const OFFER_SERVE_THROTTLE_MS = 10_000;
 
 export function initSyncEngine(): void {
   if (engineWired) return;
@@ -719,11 +786,18 @@ export function initSyncEngine(): void {
 
   // „Was kam seit X?" — der Transport fragt beim Peer-Treffen; die Engine liefert
   // den Merker-Stand für genau diesen Peer (null = noch nie abgeglichen → Voll-Stand).
-  setStateRequestBuilder((peerId) => ({
-    type: "sync_state_request",
-    since: loadPeerSeq()[peerId] ?? null,
-    ts: nowIso(),
-  }));
+  setStateRequestBuilder((peerId, forceFull) => {
+    // 869: Solange die Neuverbinden-Abfrage offen ist, wird NICHTS angefordert —
+    // der Nutzer soll erst wählen, was zurückkommen darf.
+    if (isRestoreQuestionOpen()) return null;
+    const restore = activeRestoreFilter();
+    return {
+      type: "sync_state_request",
+      since: forceFull ? null : (loadPeerSeq()[peerId] ?? null),
+      ...(restore ? { restore } : {}),
+      ts: nowIso(),
+    };
+  });
 
   sync.onEvent((event: DeviceSyncEvent, fromDeviceId: string) => {
     switch (event.type) {
@@ -746,17 +820,55 @@ export function initSyncEngine(): void {
         break;
       }
       case "sync_state": {
+        // 869: Frage noch offen (frisch verbundenes Gerät) → nichts übernehmen.
+        // Der Transport fragt dann zwar gar nicht erst, aber ein Geschwister auf
+        // altem Stand kann von sich aus antworten; die Wahl des Nutzers steht
+        // über allem, was hereinkommt.
+        if (isRestoreQuestionOpen() && fromDeviceId !== "cloud" && fromDeviceId !== "nest") {
+          logDiag("sync", "state ← device verworfen", "Neuverbinden-Abfrage offen");
+          break;
+        }
         logDiag("sync", "state ← device", `${event.full ? "voll" : "delta"} pots=${Object.keys(event.pots ?? {}).length}`);
         void applyState(event, fromDeviceId);
         break;
       }
       case "sync_state_request": {
         const since = typeof event.since === "number" ? event.since : null;
-        const reply = buildStateSince(since);
+        const reply = buildStateSince(since, event.restore ?? null);
         reply.origin = getOwnDeviceName();
         logDiag("sync", "state → device", `${reply.full ? "voll" : "delta"} seit=${since ?? "nie"}`);
         // Gezielte Antwort NUR an den Frager — ein Delta ist relativ zu SEINEM Stand.
         sync.sendEventTo(fromDeviceId, reply);
+        break;
+      }
+      // ── 869: Neuverbinden-Abfrage — Mengen-Auskunft, keine Inhalte ─────────
+      case "restore_offer_request": {
+        // Die Auskunft kostet einen Durchlauf über ALLE Töpfe (der Chat-Spiegel
+        // liest dabei jeden Verlauf). Ein Geschwister auf altem/kaputtem Stand
+        // darf das nicht im Sekundentakt auslösen — der Frager drosselt zwar
+        // selbst, aber verlassen kann sich der Antwortende darauf nicht.
+        const now = Date.now();
+        if (now - (offerServedAt.get(fromDeviceId) ?? 0) < OFFER_SERVE_THROTTLE_MS) break;
+        offerServedAt.set(fromDeviceId, now);
+        const offer = buildRestoreOffer();
+        logDiag("sync", "angebot → device", `${Object.keys(offer).length} Töpfe`);
+        sync.sendEventTo(fromDeviceId, {
+          type: "restore_offer",
+          device: getOwnDeviceName(),
+          pots: offer,
+          ts: nowIso(),
+        });
+        break;
+      }
+      case "restore_offer": {
+        if (!isRestoreQuestionOpen()) break; // ungefragtes Angebot → ignorieren
+        logDiag("sync", "angebot ← device", `${Object.keys(event.pots ?? {}).length} Töpfe`);
+        noteRestoreOffer({
+          deviceId: fromDeviceId,
+          deviceName: typeof event.device === "string" ? event.device : "",
+          pots: event.pots ?? {},
+          at: Date.now(),
+        });
         break;
       }
     }

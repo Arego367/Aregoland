@@ -1,0 +1,152 @@
+import { test, expect, type Page } from '@playwright/test';
+
+/**
+ * Die Neuverbinden-Abfrage (Aufgabe 869, `2 Mein Konto Modul.md` 2.7.13) an der
+ * echt gerenderten Oberfläche.
+ *
+ * Warum es diesen Test gibt: Die Abfrage ist eine ZUSAGE an den Nutzer, die man
+ * dem Code nicht ansieht — „nur das Gewählte wird geholt". Was am Bildschirm
+ * angekreuzt wird, muss auch so im Speicher landen; verrutscht die Zuordnung
+ * (Zeile → Gruppe), holt das Gerät hinterher etwas anderes, als dastand, und
+ * niemand merkt es. Genauso wenig sieht man dem Code an, ob die Mengen-Angabe
+ * („wer, was, wie viel") wirklich aus den Angeboten kommt.
+ *
+ * Geprüft wird:
+ *   - die Frage steht da, BEVOR etwas geladen wird (Phase bleibt offen)
+ *   - Mengen und Geräte-Namen kommen aus den Angeboten
+ *   - Abwählen + Zeitraum landen unverändert im Speicher
+ *   - „Nichts zurückholen" wählt wirklich alles ab
+ *   - ohne Angebot bleibt die Wahl möglich (offline entscheiden)
+ *   - kein Weg vorbei: Esc schließt die Frage nicht
+ *   - jedes Bedien-Element trägt einen Screenreader-Namen   → WCAG 4.1.2
+ *   - Tap-Ziele mindestens 44×44 px                          → EAA
+ *
+ * Läuft über die baseURL gegen den Dev-Server DIESES Arbeitsordners.
+ */
+
+type MountOptions = Parameters<
+  typeof import('./restore-choice-dialog.mount')['mountRestoreChoice']
+>[0];
+
+async function mount(page: Page, opts: MountOptions): Promise<void> {
+  await page.goto('/');
+  await page.evaluate(async (o) => {
+    const m = await import('/tests/restore-choice-dialog.mount.ts');
+    await m.mountRestoreChoice(o);
+  }, opts);
+  // Erst weiter, wenn der Dialog wirklich steht — sonst laufen Tastendrücke
+  // ins Leere und das Ergebnis hängt an der Tagesform des Rechners.
+  await page.waitForSelector('[role="dialog"]');
+}
+
+async function choice(page: Page): Promise<{ phase: string; groups: string[]; days: number | null; floor: string | null }> {
+  return page.evaluate(async () => {
+    const m = await import('/tests/restore-choice-dialog.mount.ts');
+    return m.readChoice();
+  });
+}
+
+test.describe('Neuverbinden — was soll zurückkommen?', () => {
+  test('zeigt Geräte, Datenarten und Mengen aus den Angeboten', async ({ page }) => {
+    await mount(page, { language: 'de', withOffers: true });
+
+    await expect(page.getByText('Neues Gerät — was soll zurückkommen?')).toBeVisible();
+    await expect(page.getByText('2 andere Geräte haben Daten für dich.')).toBeVisible();
+
+    // Mengen-Zeile: Anzahl (Maximum über beide Spiegel, nicht die Summe),
+    // Größe und die Namen der Geräte, die etwas anbieten.
+    await expect(page.getByText(/1\.200 Einträge · 391 KB · von Altes Handy, Laptop/)).toBeVisible();
+    await expect(page.getByText(/40 Einträge · 8 KB · von Altes Handy/)).toBeVisible();
+
+    // Solange nichts gewählt ist, bleibt die Frage offen — es fließt nichts.
+    expect((await choice(page)).phase).toBe('pending');
+
+    // Grundlagen stehen nicht zur Wahl (sie kommen immer), aber es wird gesagt.
+    await expect(page.getByText(/kommen immer mit/)).toBeVisible();
+    await expect(page.getByRole('switch', { name: 'Menschen' })).toHaveCount(0);
+  });
+
+  test('Abwählen und Zeitraum landen unverändert im Speicher', async ({ page }) => {
+    await mount(page, { language: 'de', withOffers: true });
+
+    await page.getByRole('radio', { name: '30 Tage' }).click();
+    await page.getByRole('switch', { name: 'Kalender' }).click();
+    await page.getByRole('button', { name: 'Zurückholen', exact: true }).click();
+
+    const result = await choice(page);
+    expect(result.phase).toBe('chosen');
+    expect(result.groups).toContain('chats');
+    expect(result.groups).not.toContain('calendar');
+    expect(result.days).toBe(30);
+    // Verlaufs-Grenze für Haus-Kanäle: 30 Tage zurück, nicht leer.
+    expect(result.floor).not.toBeNull();
+
+    // Die Frage ist weg — sie kommt genau einmal.
+    await expect(page.getByText('Neues Gerät — was soll zurückkommen?')).toHaveCount(0);
+  });
+
+  test('„Nichts zurückholen" wählt wirklich alles ab', async ({ page }) => {
+    await mount(page, { language: 'de', withOffers: true });
+
+    await page.getByRole('button', { name: 'Nichts zurückholen' }).click();
+
+    const result = await choice(page);
+    expect(result.phase).toBe('chosen');
+    expect(result.groups).toEqual([]);
+  });
+
+  test('ohne erreichbares Gerät bleibt die Wahl möglich', async ({ page }) => {
+    await mount(page, { language: 'de', withOffers: false });
+
+    await expect(page.getByText(/Gerade meldet sich kein anderes Gerät/)).toBeVisible();
+    // Alle Datenarten stehen trotzdem zur Wahl — sonst könnte man offline nichts entscheiden.
+    await expect(page.getByRole('switch', { name: 'Chats' })).toBeVisible();
+    await expect(page.getByRole('switch', { name: 'Tagebuch' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Zurückholen', exact: true }).click();
+    expect((await choice(page)).phase).toBe('chosen');
+  });
+
+  test('kein Weg vorbei: Esc lässt die Frage stehen', async ({ page }) => {
+    await mount(page, { language: 'de', withOffers: true });
+
+    await page.keyboard.press('Escape');
+    await expect(page.getByText('Neues Gerät — was soll zurückkommen?')).toBeVisible();
+    expect((await choice(page)).phase).toBe('pending');
+  });
+
+  test('EAA: Screenreader-Namen und Tap-Ziele', async ({ page }) => {
+    await mount(page, { language: 'de', withOffers: true });
+
+    // Die Einblend-Animation staucht den Dialog kurz (zoom-in-95) — erst
+    // messen, wenn sie durch ist, sonst misst man 42 statt 44 px.
+    await page.waitForFunction(() => {
+      const d = document.querySelector('[role="dialog"]');
+      return !!d && d.getAnimations({ subtree: true }).every((a) => a.playState !== 'running');
+    });
+
+    const problems = await page.evaluate(() => {
+      const dialog = document.querySelector('[role="dialog"]');
+      if (!dialog) return ['Dialog nicht gefunden'];
+      const out: string[] = [];
+      for (const el of Array.from(dialog.querySelectorAll('button, [role="switch"], [role="radio"], a'))) {
+        const name = (
+          el.getAttribute('aria-label') ||
+          el.getAttribute('title') ||
+          el.textContent ||
+          ''
+        ).trim();
+        if (!name) out.push(`ohne Namen: ${el.outerHTML.slice(0, 80)}`);
+        const r = el.getBoundingClientRect();
+        if (r.width > 0 && (r.width < 44 || r.height < 44)) {
+          out.push(`zu klein (${Math.round(r.width)}×${Math.round(r.height)}): ${name || el.tagName}`);
+        }
+      }
+      // Dekoratives (Icon-Kacheln) darf keinen Screenreader-Lärm machen.
+      const tiles = dialog.querySelectorAll('div[aria-hidden="true"]');
+      if (tiles.length === 0) out.push('Icon-Kacheln nicht als dekorativ ausgezeichnet');
+      return out;
+    });
+    expect(problems).toEqual([]);
+  });
+});

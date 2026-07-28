@@ -6085,5 +6085,35 @@
     "settingsPinTooShort_other": "PIN braucht mindestens {{count}} Ziffern (nur Zahlen).",
     "settingsPinMismatch": "Die beiden PINs stimmen nicht überein.",
     "settingsPinSaveFailed": "PIN konnte nicht gespeichert werden."
+  },
+  "restore": {
+    "title": "Neues Gerät — was soll zurückkommen?",
+    "intro": "Dieses Gerät ist frisch verbunden. Bevor etwas geladen wird: Wähle, was zurück soll. Alles andere bleibt auf deinen anderen Geräten.",
+    "foundDevices_one": "{{count}} anderes Gerät hat Daten für dich.",
+    "foundDevices_other": "{{count}} andere Geräte haben Daten für dich.",
+    "noDevices": "Gerade meldet sich kein anderes Gerät von dir. Du kannst trotzdem wählen — geholt wird, sobald sich zwei deiner Geräte treffen.",
+    "periodTitle": "Wie weit zurück?",
+    "periodHint": "Nur Sachen aus diesem Zeitraum werden geholt. Neues kommt danach immer an.",
+    "periodDays_one": "{{count}} Tag",
+    "periodDays_other": "{{count}} Tage",
+    "periodAll": "Alles",
+    "kindsTitle": "Was soll zurückkommen?",
+    "groupAmount_one": "{{items}} Eintrag · {{size}} · von {{devices}}",
+    "groupAmount_other": "{{items}} Einträge · {{size}} · von {{devices}}",
+    "groupEmpty": "Nichts vorhanden.",
+    "basicsHint": "Profil, Geräte, Verwalter und Einstellungen kommen immer mit — ohne sie wüsste dieses Gerät nicht, wer du bist.",
+    "confirm": "Zurückholen",
+    "nothing": "Nichts zurückholen",
+    "group": {
+      "people": "Menschen",
+      "chats": "Chats",
+      "calendar": "Kalender",
+      "tasks": "Aufgaben und Listen",
+      "diary": "Tagebuch",
+      "money": "Geld",
+      "cloud": "Wolke-Verzeichnis",
+      "world": "Welt",
+      "other": "Sonstiges"
+    }
   }
 }

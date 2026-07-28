@@ -6,6 +6,7 @@ import "@/app/lib/legacy-storage-migration";
 
 import { AppErrorBoundary } from "@/app/components/AppErrorBoundary";
 import AppToastHost from "@/app/components/AppToast";
+import RestoreChoiceDialog from "@/app/components/RestoreChoiceDialog";
 import { showAppToast } from "@/app/lib/app-toast";
 import IncomingCallBanner, { type IncomingCallInfo } from "@/app/components/IncomingCallBanner";
 import ProfileScreen from "@/app/components/ProfileScreen";
@@ -3185,6 +3186,13 @@ export default function App() {
 
       {/* In-App Toast-Benachrichtigung — Host des zentralen Toast-Bausteins */}
       <AppToastHost />
+
+      {/* 869: Neuverbinden-Abfrage — „was willst du zurückholen?". Zeigt sich
+          nur auf einem frisch mit dem Profil verbundenen Gerät und hält den
+          Bestand zurück, bis der Nutzer gewählt hat. Während des Onboardings
+          bewusst NICHT: dort läuft die Kopplung selbst noch (die Frage kommt
+          nach dem Neustart, den die Kopplung ohnehin auslöst). */}
+      {!showOnboarding && !appLocked && <RestoreChoiceDialog />}
 
       {/* Globaler Incoming-Call-Banner — zeigt an wenn Chat nicht offen ist */}
       <IncomingCallBanner

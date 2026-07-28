@@ -59,6 +59,12 @@ const HKDF_SALT_KEY = "aregoland-device-sync-key";
 
 const SEEN_LIMIT = 500;
 const RECENT_SNAPSHOT_WINDOW_MS = 60_000;
+// 869: Mindestabstand zwischen zwei Angebots-Anfragen an denselben Peer. Die
+// Antwort kostet den Geschwister-Gerät einen Durchlauf über alle Töpfe — der
+// Heiltakt (30 s) darf das nicht im Sekundentakt auslösen, während die Abfrage
+// offen auf dem Bildschirm steht. Kürzer als die Snapshot-Drossel, damit ein
+// gerade erst erreichbares Gerät zügig in der Liste auftaucht.
+const RESTORE_OFFER_WINDOW_MS = 20_000;
 // 607g (Befund 2+3): zeitgesteuerter Selbst-Heil-Takt — hält das Mesh wach, lernt
 // neu verknüpfte Geräte und holt den Erst-Schnappschuss nach, AUCH ohne ein
 // Lifecycle-Ereignis (Vordergrund/Online/Weckruf). Bewusst gemächlich (Akku/Netz).
@@ -115,6 +121,7 @@ const CLUSTER_PROBE_THROTTLE_MS = 60_000;
 
 import type { TombstoneBundle } from "@/app/lib/device-sync-tombstones";
 import { clampFutureTimestamps } from "@/app/lib/device-sync-clock";
+import { beginRestoreChoice, isRestoreQuestionOpen, type RestoreFilter } from "@/app/lib/restore-choice";
 
 /**
  * „Was kam seit X?"-Antwort der Sync-Engine (sync-engine.ts): Voll-Stand oder
@@ -135,14 +142,32 @@ export interface SyncStateEvent {
   ts: string;
 }
 
+/**
+ * 869: Was ein Gerät im Erst-Abgleich anzubieten hat — je Topf nur die MENGE
+ * (Anzahl, ungefähre Bytes, Zeitspanne), keine Inhalte. Grundlage der
+ * Neuverbinden-Abfrage: „welche Geräte, welche Daten, wie viel".
+ */
+export interface RestoreOfferEvent {
+  type: 'restore_offer';
+  /** Menschen-lesbarer Geräte-Name des Anbieters. */
+  device: string;
+  pots: Record<string, { n: number; bytes: number; oldest?: string; newest?: string }>;
+  ts: string;
+}
+
 export type DeviceSyncEvent =
   // ── Daten-Verteiler (sync-engine.ts): DIE drei generischen Ereignisse ──────
   // Eine einzelne Änderung eines Topfs. `origin` = GERÄTE-NAME des Schreibers
   // (Änderungs-Historie), `vol` = nur live senden (nicht in die Outbox).
   | { type: 'sync_change'; pot: string; op: 'upsert' | 'remove'; id: string; item?: unknown; updatedAt: string; origin?: string; vol?: boolean; ts: string }
   // „Was kam seit Sequenz X?" — null = noch nie abgeglichen → Voll-Stand.
-  | { type: 'sync_state_request'; since: number | null; ts: string }
+  // `restore` (869): die Wahl des Nutzers beim Neuverbinden — der Antwortende
+  // lässt abgewählte Gruppen und zu alte Einträge gleich weg.
+  | { type: 'sync_state_request'; since: number | null; restore?: RestoreFilter; ts: string }
   | SyncStateEvent
+  // 869: „was hast du anzubieten?" (Mengen, keine Inhalte) + die Antwort darauf.
+  | { type: 'restore_offer_request'; ts: string }
+  | RestoreOfferEvent
   // ── Reine Live-Signale (keine Daten-Spiegelung — bleiben eigene Ereignisse) ─
   // Wolke: Speicher-Modus-Geräte ziehen eine frisch hochgeladene Datei nach und
   // cachen sie lokal; Mirror-Geräte ignorieren das Signal.
@@ -395,18 +420,26 @@ export function isSnapshotEvent(event: DeviceSyncEvent): boolean {
  * Sync-Engine injiziert (sie kennt den Pro-Peer-Merker); ohne Engine fällt der
  * Transport auf „seit nie" (Voll-Stand) zurück. Injektion statt Import, um den
  * Zyklus device-sync ↔ sync-engine zu vermeiden (Muster nestEmitGate).
+ *
+ * 869: Gibt der Bauer `null` zurück, wird GAR NICHT gefragt — so hält die
+ * Neuverbinden-Abfrage den Bestand zurück, bis der Nutzer gewählt hat.
+ * `forceFull` erzwingt „seit nie" (Erst-Abgleich eines frisch gekoppelten
+ * Geräts), lässt aber Filter und Sperre der Engine unangetastet.
  */
-type StateRequestBuilder = (peerId: string) => DeviceSyncEvent;
+type StateRequestBuilder = (peerId: string, forceFull: boolean) => DeviceSyncEvent | null;
 let stateRequestBuilder: StateRequestBuilder | null = null;
 
 export function setStateRequestBuilder(builder: StateRequestBuilder): void {
   stateRequestBuilder = builder;
 }
 
-function buildStateRequest(peerId: string): DeviceSyncEvent {
+function buildStateRequest(peerId: string, forceFull = false): DeviceSyncEvent | null {
   if (stateRequestBuilder) {
-    try { return stateRequestBuilder(peerId); } catch { /* Fallback unten */ }
+    try { return stateRequestBuilder(peerId, forceFull); } catch { /* Fallback unten */ }
   }
+  // Ohne Engine gilt die Sperre trotzdem — sonst zöge ein frisch gekoppeltes
+  // Gerät den Bestand an der Abfrage vorbei.
+  if (isRestoreQuestionOpen()) return null;
   return { type: "sync_state_request", since: null, ts: new Date().toISOString() };
 }
 
@@ -427,6 +460,8 @@ class DeviceSyncManager {
   private stopped = true;
   /** 577l: Snapshot-Anfrage pro Peer drosseln (war früher global beim WS-Join). */
   private snapshotReqAt: Map<string, number> = new Map();
+  /** 869: Angebots-Anfrage (Neuverbinden-Abfrage) pro Peer drosseln. */
+  private restoreOfferReqAt: Map<string, number> = new Map();
   private identity: UserIdentity | null = null;
   private knownDevices: Set<string> = new Set();
   private lifecycleWired = false;
@@ -566,12 +601,46 @@ class DeviceSyncManager {
     nudgeRotationDelivery(peerId, (pid, raw) => this.mesh?.sendTo(pid, raw));
     this.drainOutboxTo(peerId);
     this.requestSnapshotFrom(peerId);
+    // 869: Steht die Neuverbinden-Abfrage noch offen, wird KEIN Bestand geholt
+    // (requestSnapshotFrom liefert dann nichts) — stattdessen fragen wir dieses
+    // Geschwister nach seinem Angebot (nur Mengen), damit die Abfrage zeigen
+    // kann, wer was und wie viel hat.
+    if (isRestoreQuestionOpen()) this.requestRestoreOfferFrom(peerId);
     // 607g (Befund 2): Ein frisches Treffen ist eine neue Chance auf den Erst-
     // Schnappschuss — Versuchs-Budget zurücksetzen und sofort (drossel-frei) fragen.
     if (this.needsInitialSnapshot) {
       this.initialSnapshotAsks = 0;
       this.requestInitialSnapshot();
     }
+  }
+
+  /**
+   * 869: Angebot eines Geschwister-Geräts anfordern (pro Peer gedrosselt wie die
+   * Zustands-Anfrage). Reine Mengen-Auskunft, keine Inhalte — die Antwort baut
+   * die Sync-Engine.
+   */
+  private requestRestoreOfferFrom(peerId: string): void {
+    const now = Date.now();
+    const last = this.restoreOfferReqAt.get(peerId) ?? 0;
+    if (now - last < RESTORE_OFFER_WINDOW_MS) return;
+    this.restoreOfferReqAt.set(peerId, now);
+    this.sendEventTo(peerId, { type: "restore_offer_request", ts: new Date().toISOString() });
+  }
+
+  /**
+   * 869: Nach der Wahl des Nutzers sofort weitermachen, statt auf den 30-s-
+   * Heiltakt zu warten — Drosseln zurücksetzen und bei jedem erreichbaren
+   * Geschwister neu anfragen (jetzt MIT Filter).
+   */
+  resumeAfterRestoreChoice(): void {
+    this.snapshotReqAt.clear();
+    this.restoreOfferReqAt.clear();
+    this.initialSnapshotAsks = 0;
+    if (this.stopped || !this.mesh) return;
+    // Der Erst-Abgleich fragt ohnehin ALLE erreichbaren Geräte auf einmal (und
+    // bewusst „seit nie") — sonst bekäme jeder Peer zwei Anfragen.
+    if (this.needsInitialSnapshot) this.requestInitialSnapshot();
+    else for (const peerId of this.mesh.reachablePeerIds()) this.requestSnapshotFrom(peerId);
   }
 
   /** 577l: Alle offenen Outbox-Einträge gezielt an einen frisch verbundenen Peer. */
@@ -597,8 +666,13 @@ class DeviceSyncManager {
     const now = Date.now();
     const last = this.snapshotReqAt.get(peerId) ?? 0;
     if (now - last < RECENT_SNAPSHOT_WINDOW_MS) return;
+    // 869: Die Drossel erst setzen, wenn wirklich gefragt wird. Sonst brennt die
+    // zurückgehaltene Anfrage (offene Neuverbinden-Abfrage) das Zeitfenster ab
+    // und der Bestand käme nach der Wahl bis zu einer Minute später.
+    const req = buildStateRequest(peerId);
+    if (!req) return;
     this.snapshotReqAt.set(peerId, now);
-    void this.encodeEnvelope(buildStateRequest(peerId), null).then((raw) => { if (raw) this.mesh?.sendTo(peerId, raw); });
+    void this.encodeEnvelope(req, null).then((raw) => { if (raw) this.mesh?.sendTo(peerId, raw); });
   }
 
   /**
@@ -629,9 +703,17 @@ class DeviceSyncManager {
     if (this.initialSnapshotAsks >= INITIAL_SNAPSHOT_MAX_ASKS) return; // Peer „erreichbar", antwortet aber nie
     const reachable = this.mesh.reachablePeerIds();
     if (!reachable.length) return; // niemand da → Budget unangetastet, nächster Takt erneut
+    // 869: Erst-Abgleich bewusst „seit nie" → Voll-Stand. Der Bau läuft aber
+    // über die Engine, damit die Neuverbinden-Abfrage greift: solange die Frage
+    // offen ist, kommt `null` zurück (nichts holen), danach trägt die Anfrage
+    // den Filter des Nutzers.
+    const req = buildStateRequest(reachable[0], true);
+    if (!req) {
+      // Frage noch offen → stattdessen die Angebote einsammeln.
+      for (const peerId of reachable) this.requestRestoreOfferFrom(peerId);
+      return;
+    }
     this.initialSnapshotAsks++;
-    // Erst-Abgleich: bewusst „seit nie" → der Peer antwortet mit dem Voll-Stand.
-    const req: DeviceSyncEvent = { type: 'sync_state_request', since: null, ts: new Date().toISOString() };
     void this.encodeEnvelope(req, null).then((raw) => {
       if (!raw) return;
       for (const peerId of reachable) this.mesh?.sendTo(peerId, raw);
@@ -1116,6 +1198,10 @@ export async function startDeviceSync(): Promise<void> {
  */
 export function markDeviceNeedsInitialSnapshot(): void {
   try { localStorage.setItem(NEEDS_INITIAL_SNAPSHOT_KEY, "1"); } catch { /* Quota */ }
+  // 869: Genau dieser Moment ist „das Gerät verbindet sich neu mit dem Profil".
+  // Ab hier hält der Abgleich den Bestand zurück, bis der Nutzer in der
+  // Neuverbinden-Abfrage gewählt hat, was er zurückholen will.
+  beginRestoreChoice();
 }
 
 export function stopDeviceSync(): void {
