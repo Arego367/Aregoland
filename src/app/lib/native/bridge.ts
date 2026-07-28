@@ -180,6 +180,10 @@ async function bridgeTauriNativeEvents(): Promise<void> {
     };
     await bridgeOne('fcmTokenChanged', 'aregolandnative:fcm-token-changed');
     await bridgeOne('pushWakeup', 'aregolandnative:push-wakeup');
+    // 448bv: „Handy entsperrt" — die JS-Hörer (Leitung wecken + Pending flushen,
+    // Inbox neu verbinden) warteten seit dem Tauri-Umzug auf einen Sender, den es
+    // nicht gab. Die Hülle feuert es jetzt aus einem ACTION_USER_PRESENT-Empfänger.
+    await bridgeOne('userUnlocked', 'aregolandnative:user-unlocked');
     // Tap auf eine Weck-Meldung: `detail.target` trägt das Sprung-Ziel (JSON,
     // rein lokal gebildet). Nimmt die Inbox in notification-target.ts an.
     await bridgeOne('notificationClicked', 'aregolandnative:notification-clicked');

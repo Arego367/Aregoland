@@ -217,6 +217,27 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
         }
     }
 
+    // ── „Handy entsperrt" (448bv, für die Tauri-Hülle nachgezogen) ───────────
+    //
+    // Beim Entsperren des Geräts soll die App genauso reagieren wie bei Rückkehr in
+    // den Vordergrund: Signaling-Leitung wecken + wartende Pakete nachschicken
+    // (`use-p2p-handlers`), Inbox-Verbindung neu aufbauen (`use-inbox-listener`).
+    // Beide JS-Hörer warten seit der alten Kotlin-Hülle auf `userUnlocked`; beim
+    // Umzug auf Tauri kam der Sender nicht mit, die Pfade waren also tot: Wer sein
+    // Handy entsperrte, ohne die App zu öffnen, löste nichts aus.
+    //
+    // ACTION_USER_PRESENT ist ein SYSTEM-Broadcast und lässt sich nicht im Manifest
+    // deklarieren (Android 8+), also dynamisch registrieren — über
+    // `ContextCompat.registerReceiver` mit RECEIVER_NOT_EXPORTED, weil Android 14+
+    // (targetSdk 34+) sonst beim Registrieren eine SecurityException wirft.
+    private val userPresentReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != Intent.ACTION_USER_PRESENT) return
+            trigger("userUnlocked", JSObject())
+        }
+    }
+    private var userPresentRegistered = false
+
     // ── Anruf-Status (Aufgabe 497s) ──────────────────────────────────────────
     //
     // Sperrbildschirm-Deckblatt + Verbindungs-Abdeckung der Tauri-Activity. Die
@@ -399,6 +420,26 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
                 addAction(AregolandFcmService.ACTION_CALL_CANCELLED)
             }
         )
+
+        // „Handy entsperrt" (448bv): SYSTEM-Broadcast, darum dynamisch + über
+        // ContextCompat mit RECEIVER_NOT_EXPORTED (Android 14+ verlangt das Flag).
+        // `load()` kann bei einem WebView-Neuaufbau mehrfach laufen — doppeltes
+        // Registrieren würde den Empfänger zweimal feuern lassen, darum das Flag.
+        if (!userPresentRegistered) {
+            try {
+                ContextCompat.registerReceiver(
+                    activity.applicationContext,
+                    userPresentReceiver,
+                    IntentFilter(Intent.ACTION_USER_PRESENT),
+                    ContextCompat.RECEIVER_NOT_EXPORTED,
+                )
+                userPresentRegistered = true
+            } catch (t: Throwable) {
+                // Nie den Start gefährden — ohne diesen Empfänger fehlt nur der
+                // Entsperr-Anstoß, alles andere läuft weiter.
+                Log.w(TAG, "registerReceiver(USER_PRESENT) failed", t)
+            }
+        }
 
         // Sichtbarkeit der Activity prozessweit pflegen (Aufgabe 497s): der
         // FCM-Dienst liest isAppVisible, um bei offener App KEINE native Anruf-
