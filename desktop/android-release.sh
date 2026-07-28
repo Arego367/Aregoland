@@ -64,6 +64,11 @@ cleanup_worktree() {
     desktop/src-tauri/tauri.conf.json \
     desktop/src-tauri/tauri.android.conf.json 2>/dev/null || true
   [[ -n "${SO_CHECK_DIR}" ]] && rm -rf "${SO_CHECK_DIR}"
+  # Gradle-Daemon nicht auf dem knappen Server liegen lassen (Aufgabe 927) —
+  # sonst hält er seinen Heap bis zum Idle-Timeout (3 h) und wird zum
+  # OOM-Opfer. Definiert wird die Funktion weiter unten; beim ganz frühen
+  # Abbruch (fehlende Argumente) gibt es sie noch nicht.
+  declare -F stop_gradle_daemons >/dev/null && stop_gradle_daemons
   return 0
 }
 trap cleanup_worktree EXIT
@@ -89,6 +94,32 @@ fi
 
 log()  { printf "[android-tauri] %s\n" "$*"; }
 fail() { printf "[android-tauri] FEHLER: %s\n" "$*" >&2; exit 1; }
+
+# Gradle-Daemons beenden (Aufgabe 927). Zwei Gründe:
+#
+# 1. SPEICHER. Der Build-Server hat nur ~3,7 GB RAM und hostet nebenbei die
+#    App. Ein Gradle-Daemon hält seinen Heap (Template-Default -Xmx2048m) auch
+#    lange nach dem Build und wird dann zum OOM-Opfer (Kernel-Log 06.07. und
+#    27.07.: "Out of memory: Killed process … (java)", jeweils ein liegen
+#    gebliebener Daemon). Mitten im Android-Build ist genau dieser Druck
+#    gefährlich: Gradle muss für jeden Rust-Ziel-Build einen cargo-Prozess
+#    starten — scheitert schon das Starten, bricht der ganze Release ab
+#    ("A problem occurred starting process 'command 'cargo''", Tag
+#    android-tauri-v0.0.37, ohne dass am Code etwas falsch war).
+# 2. UMGEBUNG. Gradle nimmt einen bereits laufenden Daemon, wenn dessen
+#    JVM-Argumente passen — auch einen, den ein Kotlin-Kompilier-Check von
+#    Hand gestartet hat. Ein frischer Daemon startet dagegen garantiert aus
+#    dieser Build-Sitzung, also mit unserem PATH, ANDROID_HOME, NDK_HOME.
+#
+# `--stop` ist höflich: einen gerade arbeitenden fremden Daemon bricht es
+# nicht ab, es beendet ihn, sobald er fertig ist. Fehlt der Wrapper (vor
+# `android init`) oder klemmt der Aufruf, ist das kein Grund abzubrechen.
+stop_gradle_daemons() {
+  local wrapper="${TAURI_DIR}/gen/android/gradlew"
+  [[ -x "${wrapper}" ]] || return 0
+  ( cd "${TAURI_DIR}/gen/android" && ./gradlew --stop ) >/dev/null 2>&1 || true
+  return 0
+}
 
 # Schema-Guard (Aufgabe 594h): Seit dem Schema-Wechsel (538/550) gilt
 # ausschließlich android-tauri-v0.0.<n>. Ein Tag, der wie eine Versions-Marke
@@ -292,6 +323,63 @@ for key in ("compileSdk", "targetSdk"):
 print(f"signingConfig injiziert, Ziel-API-Level >= {required_sdk} gesetzt")
 PYEOF
 
+# Schritt 4b — gradle.properties des generierten Projekts zähmen (Aufgabe 927).
+#
+# Das Tauri-Template schreibt den Android-Studio-Default `-Xmx2048m` hinein und
+# der Kotlin-Compiler startet daneben nochmal eine eigene JVM mit eigenem Heap.
+# Auf dem Build-Server (~3,7 GB RAM, gleichzeitig App-Host) ist das zu viel:
+# beim Tag android-tauri-v0.0.37 konnte Gradle mitten im Build keinen
+# cargo-Prozess mehr starten ("A problem occurred starting process 'command
+# 'cargo''") und der ganze Release brach ab — ohne Fehler am Code, der
+# vorangegangene Rust-Build war sauber durch.
+#
+# Deshalb hier kleinere, feste Obergrenzen: der Gradle-Daemon braucht für
+# dieses eine Modul keine 2 GB, und der Kotlin-Daemon (nur die Plugin-Klassen)
+# erst recht nicht. Was wir den JVMs wegnehmen, bleibt für die Prozesse übrig,
+# die der Build wirklich braucht (cargo/rustc, aapt2, d8).
+#
+# `org.gradle.logging.stacktrace=all` ist reine Diagnose: Gradle verschweigt
+# die eigentliche Ursache eines gescheiterten Prozess-Starts ("Run with
+# --stacktrace…") — genau der Grund, warum am roten Lauf nicht ablesbar war, ob
+# das Binary fehlte oder der Speicher. Mit der Zeile steht die Ursache
+# (`error=…`) beim nächsten Mal direkt im Log.
+python3 - "${GRADLE_DIR}/gradle.properties" <<'PYEOF'
+import re
+import sys
+path = sys.argv[1]
+src = open(path, encoding="utf-8").read()
+
+wanted = {
+    "org.gradle.jvmargs": "-Xmx1024m -XX:MaxMetaspaceSize=384m -Dfile.encoding=UTF-8",
+    "kotlin.daemon.jvmargs": "-Xmx512m",
+    "org.gradle.logging.stacktrace": "all",
+}
+for key, value in wanted.items():
+    line = f"{key}={value}"
+    pat = re.compile(r"^\s*" + re.escape(key) + r"\s*=.*$", re.MULTILINE)
+    if pat.search(src):
+        src = pat.sub(line, src, count=1)
+    else:
+        src = src.rstrip("\n") + "\n" + line + "\n"
+
+open(path, "w", encoding="utf-8").write(src)
+
+# Nachmessen statt vertrauen: steht eine der Zeilen nicht drin, hätte der Build
+# wieder mit den Template-Grenzen gebaut.
+final = open(path, encoding="utf-8").read()
+for key, value in wanted.items():
+    if not re.search(r"^\s*" + re.escape(key) + r"\s*=\s*" + re.escape(value) + r"\s*$",
+                     final, re.MULTILINE):
+        sys.exit(f"PATCH-FEHLER: '{key}' steht nach dem Patch nicht auf '{value}'")
+print("gradle.properties: Heap-Grenzen (Gradle 1024m / Kotlin 512m) + Stacktrace-Diagnose gesetzt")
+PYEOF
+
+# Alte Gradle-Daemons wegräumen, BEVOR der Build startet: gibt Speicher frei und
+# sorgt dafür, dass der Daemon dieses Builds mit den frisch gesetzten Grenzen
+# und der Umgebung dieser Sitzung startet (siehe stop_gradle_daemons).
+log "alte Gradle-Daemons stoppen (Speicher + saubere Umgebung)…"
+stop_gradle_daemons
+
 # Debug-Info für den nativen Rust-Code einschalten — NUR für diesen
 # Android-Build (Aufgabe 563). Ohne DWARF-Debug-Info hat die .so keine
 # .debug_*-Sektionen und debugSymbolLevel="FULL" oben extrahiert nichts (siehe
@@ -312,14 +400,49 @@ log "Web-Bundle (vite build → dist/) für die eingebettete Hülle…"
 ( cd "${REPO_ROOT}" && pnpm install --frozen-lockfile && pnpm exec vite build --outDir dist --emptyOutDir )
 
 # Schritt 5 — bauen.
+#
+# Genau EINE Wiederholung, und nur bei einem gescheiterten Prozess-START
+# (Aufgabe 927). Das ist kein blindes Nochmal-Probieren: "A problem occurred
+# starting process" heißt, dass Gradle das Hilfsprogramm (cargo, aapt2, d8) gar
+# nicht erst starten konnte — der Rechner war in dem Moment am Anschlag. Am Code
+# oder an den Artefakten ändert eine Wiederholung nichts, sie gibt dem Build nur
+# einen zweiten Anlauf mit frisch geleertem Speicher. Jeder andere Fehler
+# (Kompilierfehler, fehlende Signatur, falsches SDK) bricht sofort ab, damit
+# nichts Kaputtes durchrutscht.
+android_build() {
+  local fmt="$1"
+  local out attempt rc
+  out="$(mktemp)"
+  for attempt in 1 2; do
+    log "cargo tauri android build --${fmt} (Release, signiert)…"
+    set +e
+    cargo tauri android build "--${fmt}" 2>&1 | tee "${out}"
+    rc="${PIPESTATUS[0]}"
+    set -e
+    if [[ "${rc}" -eq 0 ]]; then
+      rm -f "${out}"
+      return 0
+    fi
+    if grep -q "A problem occurred starting process" "${out}"; then
+      if [[ "${attempt}" -eq 1 ]]; then
+        log "Gradle konnte einen Hilfsprozess nicht starten (Rechner am Anschlag) — Daemons stoppen, EIN zweiter Anlauf…"
+        stop_gradle_daemons
+        continue
+      fi
+      rm -f "${out}"
+      fail "cargo tauri android build --${fmt}: Prozess-Start auch im zweiten Anlauf gescheitert — freien Speicher auf dem Build-Server prüfen"
+    fi
+    rm -f "${out}"
+    fail "cargo tauri android build --${fmt} fehlgeschlagen (Exit ${rc}) — Log oben prüfen"
+  done
+}
+
 ARTIFACTS=()
 if [[ "${build_apk}" == true ]]; then
-  log "cargo tauri android build --apk (Release, signiert)…"
-  cargo tauri android build --apk
+  android_build apk
 fi
 if [[ "${build_aab}" == true ]]; then
-  log "cargo tauri android build --aab (Release, signiert)…"
-  cargo tauri android build --aab
+  android_build aab
 fi
 
 # Schritt 6 — Artefakte einsammeln. Universal-Bündel bevorzugt (ein File, läuft
