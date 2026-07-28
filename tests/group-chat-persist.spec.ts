@@ -40,9 +40,13 @@ async function load(page: import('@playwright/test').Page) {
 const M = (page: import('@playwright/test').Page) =>
   page.evaluate.bind(page) as <R, A>(fn: (arg: A) => R | Promise<R>, arg: A) => Promise<R>;
 
-/** Kopf-Menü → „Chatverlauf löschen" — mit echten Klicks (Radix hört auf Pointer). */
+/** Profil-Menü → „Chatverlauf löschen" — mit echten Klicks (Radix hört auf Pointer). */
 async function openClearDialog(page: import('@playwright/test').Page) {
-  await page.getByRole('button', { name: 'Weitere Aktionen' }).click();
+  // 878: Es gibt nur noch EIN Kopf-Menü — am Profil-Avatar (`common.menu`).
+  // Die Chat-Aktionen liegen darin unter dem Trennstrich. Auf den Mount-Host
+  // eingegrenzt: die echte App unter `#root` läuft daneben weiter und trägt
+  // denselben Avatar-Knopf — ohne Eingrenzung wären es zwei Treffer.
+  await page.locator('#chat-host').getByRole('button', { name: 'Menü' }).click();
   await page.getByRole('menuitem', { name: 'Chatverlauf löschen' }).click();
 }
 

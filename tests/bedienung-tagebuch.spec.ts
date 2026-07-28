@@ -48,8 +48,8 @@ async function openBedienung(page: Page): Promise<void> {
   await page.reload();
   await page.waitForSelector('[data-testid="dashboard-tile-diary"]', { timeout: 15_000 });
 
-  // Konto-Menü → Hilfe → Bedienung
-  await page.click('[aria-label="Mein Konto"]');
+  // Kopf-Menü (Profil-Avatar) → Hilfe → Bedienung
+  await page.click('[aria-label="Menü"]');
   await page.getByText('Hilfe', { exact: true }).click();
   await page.getByText('Bedienung', { exact: true }).click();
   await page.waitForSelector('[aria-label="In der Bedienungsanleitung suchen …"]', {

@@ -8,7 +8,7 @@
  * schmalen Handy zusammengedrückt. Jetzt IST der App-Kopf der Kanal-Kopf: EIN
  * Kopf, Zurück führt in die Kanal-Liste, in der Mitte der Kanal-Name, rechts die
  * Anruf-Knöpfe sichtbar (wie im Menschen-Chat), die Rollen-Übersicht im
- * Drei-Punkte-Menü.
+ * Profil-Menü.
  *
  * Dieser Test klagt genau das ein:
  *  - Der alte selbstgebaute Kopf (`data-testid="space-channel-header"`) ist WEG.
@@ -17,7 +17,7 @@
  *    erreichbar (WCAG 2.1.1), sichtbarer Fokus-Ring (WCAG 2.4.7).
  *  - Die Anruf-Knöpfe (Sprach + Video) stehen sichtbar im Kopf, solange
  *    `callsAllowed && spaceCallState === "idle"`.
- *  - Die Rollen-Übersicht ist über das Drei-Punkte-Menü erreichbar und klappt
+ *  - Die Rollen-Übersicht ist über das Profil-Menü erreichbar und klappt
  *    das Transparenz-Panel auf/zu.
  *
  * Gegenprobe (jeder Punkt einzeln gebrochen, Rest heil, jedes Mal rot,
@@ -26,7 +26,7 @@
  *    Kanal-Kopf ist noch da" (die 819-Zusicherung).
  *  - `callActions` am Kanal-Kopf weglassen → „Anruf-Knöpfe fehlen im Kanal-Kopf".
  *  - Die Rollen-Übersicht wieder als eigenen Kopf-Knopf statt als Menü-Eintrag →
- *    „Rollen-Zugriff nicht im Drei-Punkte-Menü".
+ *    „Rollen-Zugriff nicht im Profil-Menü".
  *  - Am Zurück-Knopf `size="icon"` → `p-1.5 w-auto h-auto` → „Touch-Ziele unter
  *    44 px". Am Video-Knopf `aria-label` entfernt → „Knöpfe ohne zugänglichen
  *    Namen". Sprach- und Video-Knopf denselben Namen geben → „Knöpfe klingen
@@ -49,12 +49,12 @@ const MIN_TOUCH_PX = 44;
 const MAX_TAB_STOPS = 40;
 /** Alle Knöpfe im Kanal-Kopf = der geteilte AppHeader (`<header>`). */
 const HEADER_BUTTONS = 'header button';
-/** Zurück + Videoanruf + Sprachanruf + Drei-Punkte-Menü + Konto-Avatar. */
-const HEADER_BUTTON_COUNT = 5;
+/** Zurück + Videoanruf + Sprachanruf + Profil-Avatar (878: kein Drei-Punkte-Knopf mehr). */
+const HEADER_BUTTON_COUNT = 4;
 /** Menü-Eintrag der Rollen-Übersicht (`spaces.channelRoleInfo`). */
 const SHIELD_LABEL = 'Rollen-Zugriff anzeigen';
-/** Drei-Punkte-Überlauf-Menü (`common.moreActions`). */
-const MORE_ACTIONS_LABEL = 'Weitere Aktionen';
+/** Das EINE Kopf-Menü am Profil-Avatar (`common.menu`). */
+const MENU_LABEL = 'Menü';
 const AUDIO_LABEL = 'Sprachanruf starten';
 const VIDEO_LABEL = 'Videoanruf starten';
 const ROLE_PANEL_TEXT = 'Wer hat Zugriff auf diesen Kanal?';
@@ -202,7 +202,7 @@ test('Knöpfe im Kanal-Kopf: aria-label und Touch-Ziel ab 44 px', async ({ page 
     .toBe(buttons.labels.length);
 });
 
-test('Rollen-Übersicht im Kanal-Kopf: über das Drei-Punkte-Menü, klappt das Panel', async ({ page }) => {
+test('Rollen-Übersicht im Kanal-Kopf: über das Profil-Menü, klappt das Panel', async ({ page }) => {
   test.setTimeout(60_000);
   await openChannelHeader(page);
 
@@ -210,18 +210,18 @@ test('Rollen-Übersicht im Kanal-Kopf: über das Drei-Punkte-Menü, klappt das P
   // Zu, bevor das Menü benutzt wurde.
   await expect(panel, 'Rollen-Übersicht steht offen, bevor das Menü benutzt wurde').toBeHidden();
 
-  // Die Rollen-Übersicht sitzt jetzt im Drei-Punkte-Menü, nicht mehr als eigener
-  // Kopf-Knopf. Über den zugänglichen Namen gegriffen — genau so findet ein
-  // Screenreader den Eintrag.
-  await page.getByRole('button', { name: MORE_ACTIONS_LABEL }).click();
+  // Die Rollen-Übersicht sitzt seit 878 in der unteren Gruppe des EINEN
+  // Profil-Menüs (kein eigener Kopf-Knopf, kein zweites Kopf-Menü). Über den
+  // zugänglichen Namen gegriffen — genau so findet ein Screenreader den Eintrag.
+  await page.getByRole('button', { name: MENU_LABEL }).click();
   const item = page.getByRole('menuitem', { name: SHIELD_LABEL });
-  await expect(item, 'Rollen-Zugriff nicht im Drei-Punkte-Menü').toBeVisible();
+  await expect(item, 'Rollen-Zugriff nicht im Profil-Menü').toBeVisible();
   await item.click();
   await expect(panel, 'Rollen-Übersicht kam nach dem Klick nicht hoch').toBeVisible();
 
   // Wieder über das Menü zu — beides zusammen nagelt fest, dass der Eintrag den
   // Zustand wirklich umschaltet (nicht nur einmalig öffnet).
-  await page.getByRole('button', { name: MORE_ACTIONS_LABEL }).click();
+  await page.getByRole('button', { name: MENU_LABEL }).click();
   await page.getByRole('menuitem', { name: SHIELD_LABEL }).click();
   await expect(panel, 'Rollen-Übersicht ging nach dem zweiten Mal nicht zu').toBeHidden();
 });

@@ -57,10 +57,8 @@ import {
   clearHeaderImage,
   readHeaderImageFile,
   BACK_ICONS,
-  MENU_ICONS,
   type HeaderAppearance,
   type HeaderBackIcon,
-  type HeaderMenuIcon,
   type HeaderProfileSize,
 } from "@/app/lib/header-appearance";
 import {
@@ -551,10 +549,6 @@ export function ThemeSettingsSections({ openSection, onToggle }: ThemeSettingsSe
     const Icon = BACK_ICONS[value];
     return { value, label: t(`settings.headerBackIcon_${value}`), icon: <Icon size={18} /> };
   });
-  const menuIconOptions = (Object.keys(MENU_ICONS) as HeaderMenuIcon[]).map((value) => {
-    const Icon = MENU_ICONS[value];
-    return { value, label: t(`settings.headerMenuIcon_${value}`), icon: <Icon size={18} /> };
-  });
 
   const accentOptions: SwatchOption<AccentChoice>[] = [
     { value: "blue", label: t("settings.themeColorBlue"), color: accentSwatch("blue") },
@@ -850,7 +844,8 @@ export function ThemeSettingsSections({ openSection, onToggle }: ThemeSettingsSe
         </div>
       </CollapsibleSection>
 
-      {/* Kopf: Symbole & Profil-Größe (723a) */}
+      {/* Kopf: Zurück-Symbol & Profil-Größe (723a; Menü-Symbol entfällt mit dem
+          zusammengelegten Profil-Menü, 0.1.1) */}
       <CollapsibleSection
         variant="card"
         title={t("settings.headerAppearance")}
@@ -869,17 +864,6 @@ export function ThemeSettingsSections({ openSection, onToggle }: ThemeSettingsSe
               options={backIconOptions}
               value={header.backIcon}
               onChange={(backIcon) => updateHeader({ backIcon })}
-            />
-          </div>
-
-          {/* Drei-Punkte-Menü-Symbol */}
-          <div className="space-y-2">
-            <p className="text-xs font-medium text-fg">{t("settings.headerMenuIcon")}</p>
-            <RadioCardGroup<HeaderMenuIcon>
-              ariaLabel={t("settings.headerMenuIcon")}
-              options={menuIconOptions}
-              value={header.menuIcon}
-              onChange={(menuIcon) => updateHeader({ menuIcon })}
             />
           </div>
 

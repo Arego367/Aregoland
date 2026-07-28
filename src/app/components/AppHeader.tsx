@@ -6,14 +6,16 @@ import ProfileAvatar from "./ProfileAvatar";
 import { cn } from "./ui/utils";
 import { useSupportUnread } from "@/app/hooks/use-support-unread";
 import { useHeaderAppearance } from "@/app/hooks/use-header-appearance";
-import { BACK_ICONS, MENU_ICONS, PROFILE_SIZE_PX } from "@/app/lib/header-appearance";
+import { BACK_ICONS, PROFILE_SIZE_PX } from "@/app/lib/header-appearance";
 
 // EIN globaler Kopf für alle Screens. Identische Maße, identische Positionen —
 // Wiedererkennung beim Navigieren. Keine Forks pro Screen, Variation nur über
 // Props. Aufbau streng nach `0 App Modul.md` 0.1.1: links Zurück/Titel, rechts
-// außen das Drei-Punkte-Menü (alle Seiten-Aktionen) und ganz rechts das Profil.
-// Kein Plus-Knopf, kein Suchfeld, keine angehefteten Schnellzugriff-Knöpfe im
-// Kopf mehr — jede Seiten-Aktion läuft über `actions` ins Überlauf-Menü.
+// NUR das Profil — der Avatar ist der einzige Knopf rechts und öffnet DAS EINE
+// Menü (oben die Konto-Punkte, Trennstrich, darunter die Aktionen dieser Seite).
+// Kein separates Drei-Punkte-Menü mehr, kein Plus-Knopf, kein Suchfeld, keine
+// angehefteten Schnellzugriff-Knöpfe im Kopf — jede Seiten-Aktion läuft über
+// `actions` in die untere Gruppe des Profil-Menüs.
 
 /** Eine modul-spezifische Header-Aktion. Entweder flach (`onClick`) oder mit Untermenü (`submenu`). */
 export interface AppHeaderAction {
@@ -113,13 +115,13 @@ interface AppHeaderProps {
   /** Ersatz-Inhalt für den Title-Bereich (z.B. Wetter-Mini im Dashboard, Breadcrumb in Wolke). Hat Vorrang vor title/titleIcon. */
   leadingContent?: React.ReactNode;
 
-  /** Modul-spezifische Aktionen fürs Drei-Punkte-Überlauf-Menü (vor dem Avatar). */
+  /** Modul-spezifische Aktionen — untere Gruppe des Profil-Menüs (0.1.1). */
   actions?: AppHeaderAction[];
 
   /**
    * Chat UND Haus-Kanal — die einzige sichtbare Zusatz-Aktion im Kopf (0.1.1
-   * Ausnahmen 3 + 4): die Anruf-Knöpfe (Video/Audio) rechts vor dem Drei-Punkte-
-   * Menü, weil Anrufen im Chat/Kanal die Hauptaktion ist. Bewusst eng getippt
+   * Ausnahmen 3 + 4): die Anruf-Knöpfe (Video/Audio) rechts vor dem Profil-
+   * Avatar, weil Anrufen im Chat/Kanal die Hauptaktion ist. Bewusst eng getippt
    * statt eines freien Slots wie dem früheren `rightExtra`: so kann keine Seite
    * wieder beliebige eigene Icons in den Kopf hängen. Jede andere Seiten-Aktion
    * gehört in `actions`.
@@ -161,12 +163,11 @@ export default function AppHeader({
   // statt nur ins Hilfe-Hauptmenü — so folgt der Nutzer der Punkt-Spur bis zur Quelle.
   const supportUnread = useSupportUnread();
 
-  // 723a: Kopf-Personalisierung (0.1.1) — austauschbare Symbole, Profil-Größe
-  // und ein eigenes Kopf-Hintergrundbild, alles lokal pro Gerät. Der Kern-Aufbau
-  // (Zurück/Titel — Drei-Punkte — Profil) bleibt fix; nur das Aussehen wandert.
+  // 723a: Kopf-Personalisierung (0.1.1) — austauschbares Zurück-Symbol, Profil-
+  // Größe und ein eigenes Kopf-Hintergrundbild, alles lokal pro Gerät. Der
+  // Kern-Aufbau (Zurück/Titel — Profil-Menü) bleibt fix; nur das Aussehen wandert.
   const headerAppearance = useHeaderAppearance();
   const BackIcon = BACK_ICONS[headerAppearance.backIcon];
-  const MenuIcon = MENU_ICONS[headerAppearance.menuIcon];
   const avatarSize = PROFILE_SIZE_PX[headerAppearance.profileSize];
 
   const menuActions = actions ?? [];
@@ -211,10 +212,11 @@ export default function AppHeader({
         )}
       </div>
 
-      {/* Right: Drei-Punkte-Überlauf-Menü + Avatar-Dropdown. Alle Seiten-Aktionen
-          leben im Drei-Punkte-Menü (ruhiger Kopf, 0.1.1). */}
+      {/* Right: NUR das Profil (0.1.1). Der Avatar ist der einzige Knopf rechts
+          und öffnet DAS EINE Menü — oben die Konto-Punkte, Trennstrich, darunter
+          die Aktionen dieser Seite. Kein zweites Kopf-Menü (ruhiger Kopf). */}
       <div className="relative flex items-center gap-1.5 shrink-0">
-        {/* Chat-/Haus-Kanal-Ausnahme (0.1.1): Anruf-Knöpfe vor dem Drei-Punkte-Menü. Reihenfolge
+        {/* Chat-/Haus-Kanal-Ausnahme (0.1.1): Anruf-Knöpfe vor dem Profil. Reihenfolge
             Video → Audio wie gehabt; Farbe/Größe kommen aus dem Standard-Button
             (ghost, 44×44), nicht aus einer eigenen Klasse. */}
         {callActions && (
@@ -240,55 +242,28 @@ export default function AppHeader({
           </>
         )}
 
-        {menuActions.length > 0 && (
-          <DropdownMenu.Root>
-            <DropdownMenu.Trigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={t("common.moreActions")}
-                title={t("common.moreActions")}
-                className="shrink-0"
-              >
-                <MenuIcon size={20} aria-hidden="true" />
-              </Button>
-            </DropdownMenu.Trigger>
-            <DropdownMenu.Portal>
-              {/* 475: Höhe auf den verfügbaren Platz unter dem Auslöser deckeln
-                  und scrollen statt überlaufen. Seit 473 werden Untermenüs (z.B.
-                  Haus-Sortierung) flach ins Hauptmenü gemischt — auf kleinen
-                  Handy-Schirmen ragte die so verlängerte Liste sonst unten aus
-                  dem Fenster. Gilt für beide Kopf-Menüs hier. */}
-              <DropdownMenu.Content
-                className="min-w-[220px] max-h-[var(--radix-dropdown-menu-content-available-height)] overflow-y-auto bg-surface rounded-xl shadow-2xl p-2 border border-line z-50 me-1"
-                sideOffset={8}
-                align="end"
-              >
-                {menuActions.map((action) => (
-                  <ActionMenuItem key={action.id} action={action} />
-                ))}
-              </DropdownMenu.Content>
-            </DropdownMenu.Portal>
-          </DropdownMenu.Root>
-        )}
-
         <DropdownMenu.Root>
           <DropdownMenu.Trigger asChild>
             {/* 1356: 44×44 statt 40×40 — EAA-Touch-Ziel. Avatar ist auf jedem
                 Screen sichtbar, hier zaehlt jeder Klick.
                 EAA: Avatar ist selbst der Trigger (echter <button>) — so ist das
-                Konto-Menü tastaturbedienbar und hat über aria-label einen Namen. */}
-            <ProfileAvatar size={avatarSize} aria-label={t("common.myAccount")} />
+                Menü tastaturbedienbar und hat über aria-label einen Namen. */}
+            <ProfileAvatar size={avatarSize} aria-label={t("common.menu")} />
           </DropdownMenu.Trigger>
 
           <DropdownMenu.Portal>
+            {/* 475: Höhe auf den verfügbaren Platz unter dem Auslöser deckeln und
+                scrollen statt überlaufen. Untermenüs (z.B. Haus-Sortierung)
+                mischen sich seit 473 flach ins Menü, und seit dem Zusammenlegen
+                hängen Konto-Punkte UND Seiten-Aktionen in derselben Liste — auf
+                kleinen Handy-Schirmen ragte sie sonst unten aus dem Fenster. */}
             <DropdownMenu.Content
               className="min-w-[220px] max-h-[var(--radix-dropdown-menu-content-available-height)] overflow-y-auto bg-surface rounded-xl shadow-2xl p-2 border border-line z-50 me-4"
               sideOffset={8}
               align="end"
             >
               <DropdownMenu.Label className="px-2 py-2 text-xs font-semibold text-fg-muted uppercase tracking-wider">
-                {t("common.myAccount")}
+                {t("common.menu")}
               </DropdownMenu.Label>
 
               <DropdownMenu.Item
@@ -343,6 +318,24 @@ export default function AppHeader({
                     />
                   )}
                 </DropdownMenu.Item>
+              )}
+
+              {/* Untere Gruppe: die Aktionen DIESER Seite (0.1.1) — durch einen
+                  Trennstrich von den Konto-Punkten abgesetzt. Hat die Seite keine
+                  eigenen Aktionen, entfällt der ganze Teil samt Strich.
+                  Der Trennstrich der ersten Aktion fällt weg: der Gruppen-Strich
+                  steht ja schon davor, zwei Striche übereinander wären ein Fehler
+                  im Bild (`separatorBefore` gruppiert nur INNERHALB der Aktionen). */}
+              {menuActions.length > 0 && (
+                <>
+                  <DropdownMenu.Separator className="h-px bg-line my-1" />
+                  {menuActions.map((action, i) => (
+                    <ActionMenuItem
+                      key={action.id}
+                      action={i === 0 && action.separatorBefore ? { ...action, separatorBefore: false } : action}
+                    />
+                  ))}
+                </>
               )}
             </DropdownMenu.Content>
           </DropdownMenu.Portal>

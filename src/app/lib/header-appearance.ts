@@ -2,11 +2,14 @@
 // (AppHeader, 0.1.1) selbst. Prinzip: Werkzeuge geben, Nutzer entscheidet —
 // KEINE erzwungene Lesbarkeit (bewusste Vorgabe, Doku 0 App Modul.md 0.1.1).
 //
-// Der Kern-Aufbau des Kopfes bleibt fix (Zurück/Titel — Drei-Punkte — Profil);
+// Der Kern-Aufbau des Kopfes bleibt fix (Zurück/Titel — Profil-Menü);
 // personalisierbar ist nur das Aussehen:
-//   - Zurück-Pfeil- und Drei-Punkte-Symbol aus einem Symbol-Satz (Glyph-Form),
+//   - Zurück-Pfeil-Symbol aus einem Symbol-Satz (Glyph-Form),
 //   - Profil-Größe (der Avatar bleibt immer ≥ 44 px Touch-Ziel, EAA),
 //   - ein eigenes Hintergrund-Foto (PNG o.ä.) im Kopf.
+//
+// Ein Drei-Punkte-Symbol gibt es NICHT mehr zu wählen: der Kopf trägt kein
+// separates Überlauf-Menü mehr, das EINE Menü hängt am Profil-Avatar (0.1.1).
 //
 // BEWUSST getrennt vom teilbaren Erscheinungsbild (theme.ts) — wie das App-
 // Hintergrundbild (background.ts): alles bleibt LOKAL auf diesem Gerät und
@@ -16,10 +19,7 @@
 // IndexedDB (gemeinsame „aregoland-appearance"-DB wie das App-Hintergrundbild).
 
 import type { ElementType } from "react";
-import {
-  ArrowLeft, ChevronLeft, ArrowBigLeft, CornerUpLeft,
-  MoreVertical, MoreHorizontal, Menu, Grip,
-} from "lucide-react";
+import { ArrowLeft, ChevronLeft, ArrowBigLeft, CornerUpLeft } from "lucide-react";
 
 // ── Symbol-Satz: Zurück-Pfeil ──────────────────────────────────────────────
 export type HeaderBackIcon = "arrow" | "chevron" | "arrowBig" | "corner";
@@ -30,18 +30,9 @@ export const BACK_ICONS: Record<HeaderBackIcon, ElementType> = {
   corner: CornerUpLeft,
 };
 
-// ── Symbol-Satz: Drei-Punkte-Menü ──────────────────────────────────────────
-export type HeaderMenuIcon = "dotsV" | "dotsH" | "lines" | "grid";
-export const MENU_ICONS: Record<HeaderMenuIcon, ElementType> = {
-  dotsV: MoreVertical,
-  dotsH: MoreHorizontal,
-  lines: Menu,
-  grid: Grip,
-};
-
 // ── Profil-Größe ────────────────────────────────────────────────────────────
-// Nur wachsend ab 44 px — das Konto-Menü hängt am Avatar-Button, der als Touch-
-// Ziel ≥ 44 × 44 bleiben muss (EAA). „Kleiner" gibt es darum bewusst nicht.
+// Nur wachsend ab 44 px — das Menü hängt am Avatar-Button, der als Touch-Ziel
+// ≥ 44 × 44 bleiben muss (EAA). „Kleiner" gibt es darum bewusst nicht.
 export type HeaderProfileSize = "normal" | "large" | "xlarge";
 export const PROFILE_SIZE_PX: Record<HeaderProfileSize, number> = {
   normal: 44, large: 52, xlarge: 60,
@@ -49,13 +40,11 @@ export const PROFILE_SIZE_PX: Record<HeaderProfileSize, number> = {
 
 export interface HeaderAppearance {
   backIcon: HeaderBackIcon;
-  menuIcon: HeaderMenuIcon;
   profileSize: HeaderProfileSize;
 }
 
 export const DEFAULT_HEADER_APPEARANCE: HeaderAppearance = {
   backIcon: "arrow",
-  menuIcon: "dotsV",
   profileSize: "normal",
 };
 
@@ -64,10 +53,20 @@ const SETTINGS_KEY = "aregoland_header_appearance";
 // lesen nach jeder Änderung im selben Tab neu (storage feuert nur tab-übergreifend).
 export const HEADER_UPDATED_EVENT = "aregoland-header-updated";
 
+// Feld für Feld statt Spread: so wandert weder ein unbekanntes Alt-Feld (das
+// weggefallene `menuIcon` aus früheren Installationen) noch ein kaputter Wert
+// durch — ein unbekanntes Symbol-Kürzel würde sonst als `undefined` in den
+// AppHeader gereicht und die ganze Seite zerlegen.
 export function loadHeaderAppearance(): HeaderAppearance {
   try {
-    const raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}");
-    return { ...DEFAULT_HEADER_APPEARANCE, ...raw };
+    const raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}") as Partial<HeaderAppearance>;
+    return {
+      backIcon: raw.backIcon && raw.backIcon in BACK_ICONS ? raw.backIcon : DEFAULT_HEADER_APPEARANCE.backIcon,
+      profileSize:
+        raw.profileSize && raw.profileSize in PROFILE_SIZE_PX
+          ? raw.profileSize
+          : DEFAULT_HEADER_APPEARANCE.profileSize,
+    };
   } catch {
     return { ...DEFAULT_HEADER_APPEARANCE };
   }
