@@ -42,7 +42,6 @@ import {
   listLinkedDevices,
   unlinkDevice,
   setLinkedDeviceName,
-  setCloudDeviceMode,
   resolveCloudDeviceMode,
   getElectedMainDeviceId,
   loadIdentity,
@@ -59,6 +58,16 @@ import { beginAccountSecretRotation } from "@/app/auth/account-secret-rotation";
 import { wipeLocalAccount } from "@/app/auth/account-deletion";
 import { loadSyncDecryptFailure, DEVICE_SYNC_BROKEN_EVENT } from "@/app/lib/device-sync";
 import { clearOwnCache } from "@/app/lib/cloud-file-cache";
+import {
+  setDeviceKeepMode,
+  setOwnPrivacyOnly,
+  deriveKeepMode,
+  derivePrivacyOnly,
+  cloudModeForKeepMode,
+  type DeviceKeepMode,
+} from "@/app/lib/device-keep-mode";
+import { getNestPlacements, NEST_PLACEMENTS_CHANGED_EVENT } from "@/app/lib/nest/nest-placement-sync";
+import type { NestPlacementMap } from "@/app/lib/nest/nest-types";
 import AppHeader from "../AppHeader";
 import Button from "../Button";
 import SettingsCard from "../SettingsCard";
@@ -69,6 +78,7 @@ import { useDeviceTrust } from "@/app/auth/device-trust";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
 import SettingRow from "../SettingRow";
+import RadioCardGroup from "../RadioCardGroup";
 import ActionRow from "../ActionRow";
 import NestSection from "./NestSection";
 import TransferRateCard from "./TransferRateCard";
@@ -111,6 +121,13 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
   const [renameValue, setRenameValue] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [cloudModeTarget, setCloudModeTarget] = useState<{ id: string; nextMode: CloudDeviceMode } | null>(null);
+  // 851aq: Privatsphäre-Option des EIGENEN Geräts („bleibt nur auf diesem Gerät").
+  // Sie lebt in der Nest-Wahl (`only-this`), darum aus der Karte abgeleitet und
+  // auf deren Änderungs-Ereignis nachgeführt.
+  const [privacyOnly, setPrivacyOnly] = useState(false);
+  // Die Nest-Wahl-Karte treibt (zusammen mit dem Wolke-Modus) die abgeleitete Wahl
+  // je Gerät — als Zustand gehalten, damit die Liste nach einer Änderung neu rechnet.
+  const [nestPlacements, setNestPlacements] = useState<NestPlacementMap>({});
   // 510q: Struktur A — Lösch-Bestätigung jetzt zustands-gesteuert (wie der
   // Hauptgerät-/Modus-Wechsel) statt als Trigger-Wrapper, damit die Zeile eine
   // kanonische ActionRow sein kann.
@@ -159,6 +176,18 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
       window.removeEventListener('aregoland-cloud-device-mode-changed', handler);
     };
   }, [refresh]);
+
+  // 851aq: Nest-Wahl + daraus die Privatsphäre-Option lesen und nachführen.
+  useEffect(() => {
+    const read = () => {
+      const map = getNestPlacements();
+      setNestPlacements(map);
+      setPrivacyOnly(ownDeviceId ? derivePrivacyOnly(map, ownDeviceId) : false);
+    };
+    read();
+    window.addEventListener(NEST_PLACEMENTS_CHANGED_EVENT, read);
+    return () => window.removeEventListener(NEST_PLACEMENTS_CHANGED_EVENT, read);
+  }, [ownDeviceId]);
 
   const startRename = (device: LinkedDevice) => {
     setRenamingId(device.deviceId);
@@ -240,20 +269,40 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
   const isElectedMain = (device: LinkedDevice): boolean =>
     electedMainId === null ? device.deviceId === ownDeviceId : device.deviceId === electedMainId;
   const requestCloudModeChange = (device: LinkedDevice, nextMode: CloudDeviceMode) => {
-    const current = resolveCloudDeviceMode(device);
-    if (current === nextMode) return;
+    // 851aq: gegen die ABGELEITETE Wahl prüfen, nicht gegen den rohen Wolke-Wert.
+    // Ein überführtes Gerät (kein ausdrücklicher Wert, Standard `mirror`, Nest hält)
+    // zeigt „Behalten"; verglichen mit dem rohen `mirror` wäre ein Klick auf
+    // „Nur Vorschau" ein Gleichstand und würde still verschluckt.
+    const current = deriveKeepMode(device.cloudDeviceMode, resolveCloudDeviceMode(device), nestPlacements, device.deviceId);
+    if (cloudModeForKeepMode(current) === nextMode) return;
     setCloudModeTarget({ id: device.deviceId, nextMode });
   };
   const confirmCloudModeChange = async () => {
     if (!cloudModeTarget) return;
     setBusyId(cloudModeTarget.id);
     try {
-      await setCloudDeviceMode(cloudModeTarget.id, cloudModeTarget.nextMode);
+      // 851aq: EINE Wahl je Gerät — `setDeviceKeepMode` schreibt den Wolke-Modus UND
+      // gleicht (beim eigenen Gerät) die Nest-Wahl aller Bereiche daran an. Ein
+      // fremdes Gerät zieht selbst nach, sobald es die Änderung sieht.
+      await setDeviceKeepMode(cloudModeTarget.id, cloudModeTarget.nextMode === 'storage' ? 'keep' : 'preview');
       if (cloudModeTarget.id === ownDeviceId && cloudModeTarget.nextMode === 'mirror') {
         try { await clearOwnCache(); } catch {}
       }
       setCloudModeTarget(null);
       await refresh();
+    } catch {
+      setError(t('settings.deviceModeFailed'));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  /** Privatsphäre-Option des EIGENEN Geräts umschalten (nur lokal setzbar). */
+  const togglePrivacyOnly = async (on: boolean) => {
+    setBusyId(ownDeviceId);
+    try {
+      await setOwnPrivacyOnly(on);
+      setPrivacyOnly(on);
     } catch {
       setError(t('settings.deviceModeFailed'));
     } finally {
@@ -275,9 +324,15 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
   const deviceLabel = (id: string, name?: string | null) => name?.trim() || t('settings.deviceFallbackName', { suffix: idSuffix(id) });
   const deviceRole = (device: LinkedDevice): string => {
     if (isElectedMain(device)) return t('settings.deviceRoleMain');
-    return resolveCloudDeviceMode(device) === 'storage'
-      ? t('settings.deviceRoleStorage')
-      : t('settings.deviceRoleMirror');
+    // 851aq: DIESELBE abgeleitete Wahl wie die Auswahl-Karten darunter — sonst
+    // stünde oben „Abbild", während die Wahl „Behalten" markiert zeigt.
+    const keep = deriveKeepMode(
+      device.cloudDeviceMode,
+      resolveCloudDeviceMode(device),
+      nestPlacements,
+      device.deviceId,
+    ) === 'keep';
+    return keep ? t('settings.deviceKeepOptKeep') : t('settings.deviceKeepOptPreview');
   };
 
   const header = (
@@ -370,7 +425,9 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
                 const busy = busyId === device.deviceId;
                 const mode = resolveCloudDeviceMode(device);
                 const isStorage = mode === 'storage';
-                const nextMode: CloudDeviceMode = isStorage ? 'mirror' : 'storage';
+                // 851aq: die EINE Wahl — aus beiden alten Achsen abgeleitet, damit
+                // bestehende Einstellungen sauber überführt werden (im Zweifel behalten).
+                const keepMode: DeviceKeepMode = deriveKeepMode(device.cloudDeviceMode, mode, nestPlacements, device.deviceId);
                 const label = deviceLabel(device.deviceId, device.deviceName);
                 const isMain = isElectedMain(device);
                 const tone: "teal" | "blue" | "indigo" = isMain ? "teal" : device.online ? "blue" : "indigo";
@@ -436,14 +493,46 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
                         </SettingsCard>
                       )}
 
-                      {/* Dauer-Sicherung — Schalter öffnet die Bestätigung. */}
-                      <SettingRow
-                        title={t('settings.deviceRoleStorage')}
-                        description={isStorage ? t('settings.deviceStorageTitleOn') : t('settings.deviceStorageTitleOff')}
-                        checked={isStorage}
-                        onChange={() => requestCloudModeChange(device, nextMode)}
-                        disabled={busy || device.isSeparated}
+                      {/* 851aq: DIE EINE Wahl je Gerät — behalten / nur Vorschau.
+                          Sie treibt Wolke UND Nest zusammen (device-keep-mode.ts);
+                          vorher stellte der Nutzer dieselbe Frage an zwei Stellen.
+                          Die Auswahl öffnet die Bestätigung (Umstellen räumt Platz). */}
+                      <RadioCardGroup<DeviceKeepMode>
+                        ariaLabel={t('settings.deviceKeepChoiceAria', { device: label })}
+                        value={keepMode}
+                        onChange={(next) => {
+                          if (busy || device.isSeparated) return;
+                          requestCloudModeChange(device, next === 'keep' ? 'storage' : 'mirror');
+                        }}
+                        options={[
+                          {
+                            value: 'keep',
+                            label: t('settings.deviceKeepOptKeep'),
+                            description: t('settings.deviceKeepOptKeepDesc'),
+                            icon: <HardDrive size={18} aria-hidden="true" />,
+                          },
+                          {
+                            value: 'preview',
+                            label: t('settings.deviceKeepOptPreview'),
+                            description: t('settings.deviceKeepOptPreviewDesc'),
+                            icon: <CloudOff size={18} aria-hidden="true" />,
+                          },
+                        ]}
                       />
+
+                      {/* Privatsphäre — bewusst ZURÜCKTRETEND (Aras: „zu viel
+                          Einstellungen"), nicht als zweiter gleichrangiger Schalter.
+                          Nur am eigenen Gerät (nur dieses kann es für sich setzen)
+                          und nur sinnvoll, solange es überhaupt behält. */}
+                      {isOwn && keepMode === 'keep' && (
+                        <SettingRow
+                          title={t('settings.devicePrivacyOnlyTitle')}
+                          description={t('settings.devicePrivacyOnlyDesc')}
+                          checked={privacyOnly}
+                          onChange={(v) => { void togglePrivacyOnly(v); }}
+                          disabled={busy || device.isSeparated}
+                        />
+                      )}
 
                       {/* Aktionen — Entfernen / Verloren melden. Das Hauptgerät wählt
                           die App automatisch (ältestes Personen-Gerät), kein Schalter. */}

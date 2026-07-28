@@ -23,7 +23,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ChangeEvent } from "react";
 import {
   Image as ImageIcon, Video, FileText, Users, CalendarDays,
-  Layers, Smartphone, Send, CircleCheck, Clock, TriangleAlert,
+  CircleCheck, Clock, TriangleAlert,
   HardDrive, Plus, Loader2, Check, Trash2, Save,
   HardDriveDownload, RefreshCw, Inbox,
 } from "lucide-react";
@@ -37,7 +37,7 @@ import {
   isNestAutoCapture, setNestAutoCapture, type NestCaptureArea,
 } from "@/app/lib/nest/nest-capture-settings";
 import {
-  getNestPlacements, setOwnPlacement, NEST_PLACEMENTS_CHANGED_EVENT,
+  getNestPlacements, NEST_PLACEMENTS_CHANGED_EVENT,
 } from "@/app/lib/nest/nest-placement-sync";
 import { placementFor, holderDeviceIds } from "@/app/lib/nest/nest-distribution";
 import { getNestByteTransport, type NestDeviceEndpoint, type NestSettings, type NestRemoteObject } from "@/app/lib/nest/nest-byte-transport";
@@ -45,7 +45,6 @@ import { getNestPreview } from "@/app/lib/nest/nest-preview-store";
 import type { NestPlacementMap } from "@/app/lib/nest/nest-types";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile, { type SectionTileTone } from "../SectionTile";
-import RadioCardGroup from "../RadioCardGroup";
 import StatusCard, { type StatusTone } from "../StatusCard";
 import NoticeBox from "../NoticeBox";
 import Button from "../Button";
@@ -774,10 +773,6 @@ export default function NestSection({ t, devices }: { t: TFn; devices: LinkedDev
   const optionLabel = (p: NestPlacement) =>
     p === "all" ? t("settings.nestOptAll") : p === "only-this" ? t("settings.nestOptOnlyThis") : t("settings.nestOptNotThis");
 
-  const change = (area: NestArea, next: NestPlacement) => {
-    setOwnPlacement(area, next);
-    reload();
-  };
 
   return (
     <div className="space-y-2">
@@ -829,16 +824,12 @@ export default function NestSection({ t, devices }: { t: TFn; devices: LinkedDev
                   title={safety.title}
                   description={safety.line}
                 />
-                <RadioCardGroup<NestPlacement>
-                  ariaLabel={t("settings.nestChoiceAria", { area: name })}
-                  value={own}
-                  onChange={(next) => change(area, next)}
-                  options={[
-                    { value: "all", label: t("settings.nestOptAll"), description: t("settings.nestOptAllDesc"), icon: <Layers size={18} aria-hidden="true" /> },
-                    { value: "only-this", label: t("settings.nestOptOnlyThis"), description: t("settings.nestOptOnlyThisDesc"), icon: <Smartphone size={18} aria-hidden="true" /> },
-                    { value: "not-this", label: t("settings.nestOptNotThis"), description: t("settings.nestOptNotThisDesc"), icon: <Send size={18} aria-hidden="true" /> },
-                  ]}
-                />
+                {/* 851aq: HIER stand die Drei-Wege-Wahl je Bereich. Sie ist weg —
+                    es gibt genau EINE Wahl pro Gerät („behalten / nur Vorschau",
+                    Wolke → Geräte), die Wolke und Nest gemeinsam treibt. Die
+                    Bereichs-Feinheit (Fotos anders als Dokumente) war für die
+                    Zielgruppe Ballast; der Bereich zeigt jetzt nur noch seinen
+                    Sicher-Status und die Aufnahme-Schalter. */}
                 {/* Auto-Aufnahme-Schalter + bewusster Weg „In mein Nest legen"
                     (577s) — nur für die Byte-Bereiche (Fotos/Videos/Dokumente),
                     die es ohnehin nur nativ gibt. */}
