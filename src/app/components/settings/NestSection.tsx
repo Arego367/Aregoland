@@ -26,6 +26,7 @@ import {
   CircleCheck, Clock, TriangleAlert,
   HardDrive, Plus, Loader2, Check, Trash2, Save,
   HardDriveDownload, RefreshCw, Inbox,
+  LifeBuoy, Eye, EyeOff, Copy,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { loadIdentity, setLinkedDeviceName, type LinkedDevice } from "@/app/auth/identity";
@@ -40,8 +41,17 @@ import {
   getNestPlacements, NEST_PLACEMENTS_CHANGED_EVENT,
 } from "@/app/lib/nest/nest-placement-sync";
 import { placementFor, holderDeviceIds } from "@/app/lib/nest/nest-distribution";
-import { getNestByteTransport, type NestDeviceEndpoint, type NestSettings, type NestRemoteObject } from "@/app/lib/nest/nest-byte-transport";
+import {
+  getNestByteTransport, normalizeNestEndpointUrl,
+  type NestDeviceEndpoint, type NestSettings, type NestRemoteObject,
+} from "@/app/lib/nest/nest-byte-transport";
 import { getNestPreview } from "@/app/lib/nest/nest-preview-store";
+// 867 — Konto-Rettung: Nachweis + verschlossener Tresor auf dem eigenen Nest.
+import { ensureLocalEudiProof, formatEudiProofValue } from "@/app/auth/eudi-recovery";
+import {
+  checkRecoveryHealth, depositRecoveryVault, dropRecoveryVault, getDepositState,
+  renewRecoveryProof, type RecoveryDepositState, type RecoveryHealth,
+} from "@/app/lib/nest/nest-recovery";
 import type { NestPlacementMap } from "@/app/lib/nest/nest-types";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile, { type SectionTileTone } from "../SectionTile";
@@ -126,24 +136,6 @@ function computeSafety(
   return othersOnline
     ? { tone: "accent", icon: CircleCheck, title: t("settings.nestSafetyInSync"), line: devicesLine, short: t("settings.nestSafetyInSync") }
     : { tone: "neutral", icon: Clock, title: t("settings.nestSafetyWaiting"), line: devicesLine, short: t("settings.nestSafetyWaiting") };
-}
-
-/**
- * Prüft + normalisiert eine eingetippte Speicher-Geräte-Adresse. Erlaubt nur
- * `http`/`https`, trimmt und entfernt den Schräg­strich am Ende (der Transport
- * hängt `/nest/object` selbst an). Gibt die saubere URL zurück oder `null`,
- * wenn die Eingabe keine gültige Web-Adresse ist.
- */
-function normalizeEndpointUrl(raw: string): string | null {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  try {
-    const u = new URL(trimmed);
-    if (u.protocol !== "http:" && u.protocol !== "https:") return null;
-    return u.origin + u.pathname.replace(/\/+$/, "");
-  } catch {
-    return null;
-  }
 }
 
 /** Menschen-lesbare Byte-Größe (GB/TB, eine Nachkommastelle) — spiegelt die
@@ -435,7 +427,7 @@ function NestStorageDevicesCard({ t }: { t: TFn }) {
   }, [transport]);
 
   const addEndpoint = (raw: string): string | null => {
-    const url = normalizeEndpointUrl(raw);
+    const url = normalizeNestEndpointUrl(raw);
     if (!url) return t("settings.nestStorageInvalid");
     if (endpoints.some((e) => e.url === url)) return t("settings.nestStorageDuplicate");
     persist([...endpoints, { url }]);
@@ -462,6 +454,316 @@ function NestStorageDevicesCard({ t }: { t: TFn }) {
       ))}
       <NestStorageAddCard t={t} onAdd={addEndpoint} existing={endpoints.length} />
     </>
+  );
+}
+
+/**
+ * Konto-Rettung (867, Loch 2) — der Weg zurück, wenn das EINZIGE Gerät weg ist.
+ *
+ * Der Nest-Zugang hängt am Konto-Geheimnis, und das liegt nur auf den Geräten.
+ * Ohne diese Karte endet jeder Geräte-Verlust in einem leeren Neustart: die Daten
+ * liegen auf dem Nest, aber niemand kommt mehr an sie heran. Hier hinterlegt der
+ * Besitzer Konto-Anker + Konto-Geheimnis VERSCHLOSSEN auf seinem eigenen Nest —
+ * der Schlüssel dazu kommt aus seinem EUDI-Nachweis und bleibt bei ihm. Das Nest
+ * hält einen Umschlag, den es selbst nicht öffnen kann.
+ *
+ * Der Nachweis steht bewusst NICHT offen da (Schulter-Mitleser): erst auf Tipp
+ * sichtbar. Er ist das einzige Stück, das der Mensch selbst aufheben muss.
+ * Struktur A: `CollapsibleSection variant="card"` + `SectionTile`, innen
+ * `StatusCard`/`NoticeBox`/`Button`/`ActionRow`.
+ */
+function NestRecoveryCard({ t, isOpen, onToggle, endpointKey }: {
+  t: TFn; isOpen: boolean; onToggle: () => void;
+  /** Alle eingetragenen Nest-Adressen als ein String — ändert sie sich, wird der
+   *  Stand neu geprüft (sonst behauptete die Karte „trägt", obwohl auf einem neu
+   *  eingetragenen Nest nichts liegt). */
+  endpointKey: string;
+}) {
+  const [proof, setProof] = useState<string | null>(null);
+  const [revealed, setRevealed] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [health, setHealth] = useState<RecoveryHealth | null>(null);
+  const [deposit, setDeposit] = useState<RecoveryDepositState | null>(() => getDepositState());
+  const [error, setError] = useState<string | null>(null);
+  const [conflict, setConflict] = useState(false);
+
+  // Der Nachweis wird erst beim Aufklappen erzeugt — wer die Karte nie öffnet,
+  // bekommt auch keinen ungefragt angelegt.
+  useEffect(() => {
+    if (!isOpen) {
+      // Beim Zuklappen alles zurücksetzen. Der Nachweis darf beim nächsten
+      // Aufklappen nicht schon offen dastehen (Schulter-Mitleser), und eine alte
+      // Fehler-/Konflikt-Meldung wäre dann schlicht falsch.
+      setRevealed(false);
+      setError(null);
+      setConflict(false);
+      setHealth(null);
+      return;
+    }
+    const p = ensureLocalEudiProof();
+    setProof(formatEudiProofValue(p.value, p.source));
+    setDeposit(getDepositState());
+    let alive = true;
+    checkRecoveryHealth()
+      .then((h) => { if (alive) setHealth(h.health); })
+      // Bricht die Prüfung ab, bleibt der Zustand „unbekannt" — NIE „alles gut".
+      .catch(() => { if (alive) setHealth("unknown"); });
+    return () => { alive = false; };
+    // `endpointKey`: kommt eine Nest-Adresse dazu, während die Karte offen ist,
+    // muss der Stand neu geprüft werden — sonst behauptet sie weiter „trägt",
+    // obwohl auf dem neuen Nest nichts liegt.
+  }, [isOpen, endpointKey]);
+
+  /** Stand neu erfragen — nach jeder Aktion, die etwas verändert hat. */
+  const reloadHealth = useCallback(async () => {
+    setDeposit(getDepositState());
+    try {
+      setHealth((await checkRecoveryHealth()).health);
+    } catch {
+      setHealth("unknown");
+    }
+  }, []);
+
+  const store = async (replace = false) => {
+    setBusy(true);
+    setError(null);
+    setConflict(false);
+    try {
+      const res = await depositRecoveryVault({ replace });
+      // Auf dem Nest liegt schon eine Rettung mit einem ANDEREN Nachweis (z.B.
+      // von einem zweiten Gerät). Nicht überschreiben — fragen. Sonst wäre der
+      // anderswo aufgeschriebene Nachweis still wertlos.
+      if (res.conflicts.length) setConflict(true);
+      else if (!res.ok) setError(t("settings.nestRecoveryFailed"));
+      // Teil-Erfolg ist kein Erfolg: ein nicht erreichtes Nest hält weiter einen
+      // alten Stand. Das muss stehen, sonst hält der Mensch alles für erledigt.
+      else if (res.failed.length) setError(t("settings.nestRecoveryPartial", { count: res.failed.length }));
+      await reloadHealth();
+    } catch {
+      setError(t("settings.nestRecoveryFailed"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** Frischen Nachweis vergeben — der alte gilt danach nicht mehr. */
+  const renew = async () => {
+    setBusy(true);
+    setError(null);
+    setConflict(false);
+    try {
+      const res = await renewRecoveryProof();
+      if (!res.ok || !res.proof) {
+        setError(t("settings.nestRecoveryFailed"));
+      } else {
+        // Den zurückgegebenen Nachweis anzeigen, NICHT den aus dem Speicher —
+        // schlug das Schreiben still fehl (voller Speicher), stünde dort noch
+        // der alte, und der Mensch schriebe den falschen ab.
+        setProof(formatEudiProofValue(res.proof.value, res.proof.source));
+        setRevealed(true); // Der neue Nachweis MUSS aufgeschrieben werden.
+        // Auf einem nicht erreichten Nest liegt weiter die ALTE Rettung — der
+        // alte Nachweis öffnet sie dort also noch. Genau das darf nicht
+        // untergehen, sonst hält der Mensch den alten für tot.
+        if (res.failed.length) setError(t("settings.nestRecoveryRenewPartial", { count: res.failed.length }));
+        await reloadHealth();
+      }
+    } catch {
+      setError(t("settings.nestRecoveryFailed"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await dropRecoveryVault();
+      if (res.ok) {
+        setDeposit(null);
+        setHealth("none");
+      } else {
+        // Nicht als „gelöscht" darstellen: auf einem nicht erreichten Nest liegt
+        // der Tresor mit dem Konto-Geheimnis weiter.
+        setError(t("settings.nestRecoveryRemovePartial", { count: res.failed.length }));
+        await reloadHealth();
+      }
+    } catch {
+      setError(t("settings.nestRecoveryFailed"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (copiedTimer.current) clearTimeout(copiedTimer.current); }, []);
+
+  const copy = async () => {
+    if (!proof) return;
+    try {
+      await navigator.clipboard.writeText(proof);
+      setCopied(true);
+      if (copiedTimer.current) clearTimeout(copiedTimer.current);
+      copiedTimer.current = setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setError(t("settings.nestRecoveryCopyFailed"));
+    }
+  };
+
+  // Der angezeigte Zustand kommt aus der ECHTEN Nachfrage beim Nest, nicht aus
+  // dem eigenen Merker. Solange die Antwort aussteht (`null`), gilt bewusst
+  // „wird geprüft" — nie vorschnell grün: eine falsche Entwarnung fällt erst auf,
+  // wenn der Weg zurück gebraucht wird, und dann ist es zu spät.
+  const status: RecoveryHealth | "checking" =
+    health ?? (deposit == null ? "none" : "checking");
+  const STATUS_TEXT: Record<RecoveryHealth | "checking", { tone: StatusTone; ok: boolean; key: string }> = {
+    checking: { tone: "neutral", ok: false, key: "Checking" },
+    none:     { tone: "warning", ok: false, key: "None" },
+    stale:    { tone: "warning", ok: false, key: "Stale" },
+    missing:  { tone: "danger",  ok: false, key: "Missing" },
+    partial:  { tone: "warning", ok: false, key: "Partial" },
+    unknown:  { tone: "neutral", ok: false, key: "Unknown" },
+    ok:       { tone: "accent",  ok: true,  key: "Ok" },
+  };
+  const view = STATUS_TEXT[status];
+  const subtitle = t(`settings.nestRecoverySubtitle${view.key}`);
+
+  return (
+    <CollapsibleSection
+      variant="card"
+      title={t("settings.nestRecoveryTitle")}
+      subtitle={subtitle}
+      leading={<SectionTile icon={LifeBuoy} tone="amber" />}
+      isOpen={isOpen}
+      onToggle={onToggle}
+    >
+      <div className="p-3 space-y-3">
+        <NoticeBox tone="info">{t("settings.nestRecoveryHint")}</NoticeBox>
+
+        {/* Live-Bereich: Ein Screenreader bekommt den Wechsel „wird geprüft" →
+            „steht"/„fehlt" sonst gar nicht mit — die Karte ist die einzige
+            Rückmeldung nach dem Hinterlegen. */}
+        <div role="status" aria-live="polite" aria-busy={status === "checking" || busy}>
+          <StatusCard
+            tone={view.tone}
+            icon={status === "checking"
+              ? <Loader2 size={20} className="animate-spin" aria-hidden="true" />
+              : view.ok
+                ? <CircleCheck size={20} aria-hidden="true" />
+                : <TriangleAlert size={20} aria-hidden="true" />}
+            title={t(`settings.nestRecoveryState${view.key}`)}
+            description={t(`settings.nestRecoveryState${view.key}Hint`, { count: deposit?.urls.length ?? 0 })}
+          />
+        </div>
+
+        {/* Der Nachweis — das einzige Stück, das der Mensch selbst aufheben muss. */}
+        <div className="space-y-1.5">
+          {revealed && proof ? (
+            <label htmlFor="nest-recovery-proof" className="block text-xs font-medium text-fg-muted px-1">
+              {t("settings.nestRecoveryProofLabel")}
+            </label>
+          ) : (
+            <p className="text-xs font-medium text-fg-muted px-1">{t("settings.nestRecoveryProofLabel")}</p>
+          )}
+          {revealed && proof ? (
+            <>
+              {/* Nur-Lese-Feld statt Text: so liest der Screenreader die Beschriftung
+                  mit, und Markieren/Kopieren geht wie gewohnt. */}
+              <input
+                id="nest-recovery-proof"
+                type="text"
+                readOnly
+                value={proof}
+                onFocus={(e) => e.currentTarget.select()}
+                className="w-full min-h-[44px] bg-surface-2 border border-line rounded-xl px-3 py-2.5 text-sm text-fg font-mono tracking-wide focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              />
+              <div className="flex items-center gap-2 pt-1">
+                <Button variant="secondary" size="sm" onClick={copy} className="shrink-0">
+                  {copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
+                  {copied ? t("settings.nestRecoveryCopied") : t("settings.nestRecoveryCopy")}
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-expanded
+                  aria-controls="nest-recovery-proof"
+                  onClick={() => setRevealed(false)}
+                  className="shrink-0"
+                >
+                  <EyeOff size={16} aria-hidden="true" />
+                  {t("settings.nestRecoveryHide")}
+                </Button>
+              </div>
+            </>
+          ) : (
+            <Button
+              variant="secondary"
+              size="sm"
+              aria-expanded={false}
+              aria-controls="nest-recovery-proof"
+              onClick={() => setRevealed(true)}
+            >
+              <Eye size={16} aria-hidden="true" />
+              {t("settings.nestRecoveryReveal")}
+            </Button>
+          )}
+          <p className="text-xs text-fg-muted px-1 pt-1">{t("settings.nestRecoveryProofHint")}</p>
+        </div>
+
+        {error && <NoticeBox tone="warning"><p role="alert">{error}</p></NoticeBox>}
+
+        {conflict ? (
+          <div className="space-y-2">
+            <NoticeBox tone="warning">
+              <p role="alert">{t("settings.nestRecoveryConflict")}</p>
+            </NoticeBox>
+            <Button variant="danger" size="sm" block onClick={() => void store(true)} disabled={busy}>
+              {busy ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <LifeBuoy size={16} aria-hidden="true" />}
+              {t("settings.nestRecoveryConflictReplace")}
+            </Button>
+            <Button variant="ghost" size="sm" block onClick={() => setConflict(false)} disabled={busy}>
+              {t("common.cancel")}
+            </Button>
+          </div>
+        ) : (
+          <Button variant="primary" size="sm" block onClick={() => void store()} disabled={busy}>
+            {busy ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <LifeBuoy size={16} aria-hidden="true" />}
+            {status === "none" ? t("settings.nestRecoveryStore") : t("settings.nestRecoveryRefresh")}
+          </Button>
+        )}
+
+        {deposit && (
+          <>
+            <SettingsCardDivider />
+            {/* Nach dem Entfernen eines Geräts wechselt der Konto-Schlüssel (685),
+                die Rettung wird aber unter dem BISHERIGEN Nachweis aufgefrischt.
+                Wer den kennt, käme also weiter heran. Ein frischer Nachweis
+                schneidet das ab — kostet aber neues Aufschreiben, darum nie
+                automatisch. */}
+            <ActionRow
+              icon={<RefreshCw size={16} aria-hidden="true" />}
+              iconTone="accent"
+              title={t("settings.nestRecoveryRenewTitle")}
+              subtitle={t("settings.nestRecoveryRenewSubtitle")}
+              actionLabel={t("settings.nestRecoveryRenew")}
+              disabled={busy}
+              onAction={() => void renew()}
+            />
+            <ActionRow
+              icon={<Trash2 size={16} aria-hidden="true" />}
+              iconTone="danger"
+              title={t("settings.nestRecoveryRemoveTitle")}
+              subtitle={t("settings.nestRecoveryRemoveSubtitle")}
+              actionLabel={t("settings.nestRecoveryRemove")}
+              actionVariant="danger"
+              disabled={busy}
+              onAction={() => void remove()}
+            />
+          </>
+        )}
+      </div>
+    </CollapsibleSection>
   );
 }
 
@@ -732,6 +1034,7 @@ export default function NestSection({ t, devices }: { t: TFn; devices: LinkedDev
   const [placements, setPlacements] = useState<NestPlacementMap>(() => getNestPlacements());
   const [openArea, setOpenArea] = useState<NestArea | null>(null);
   const [retrieveOpen, setRetrieveOpen] = useState(false);
+  const [recoveryOpen, setRecoveryOpen] = useState(false);
 
   const reload = useCallback(() => setPlacements(getNestPlacements()), []);
   useEffect(() => {
@@ -769,6 +1072,9 @@ export default function NestSection({ t, devices }: { t: TFn; devices: LinkedDev
   // Rückholweg (843) nur zeigen, wenn ein Nest-Speicher-Gerät eingetragen ist —
   // die Rückhol-Liste kommt von dessen HTTP-Endpunkt. Re-evaluiert im 4-s-Takt.
   const hasNestDevice = native && getNestByteTransport().getEndpoints().length > 0;
+  // Alle Adressen als ein Schlüssel — kommt eine dazu oder fällt eine weg, prüft
+  // die Rettungs-Karte ihren Stand neu (re-evaluiert im 4-s-Takt wie oben).
+  const endpointKey = native ? getNestByteTransport().getEndpoints().map((e) => e.url).join("|") : "";
 
   const optionLabel = (p: NestPlacement) =>
     p === "all" ? t("settings.nestOptAll") : p === "only-this" ? t("settings.nestOptOnlyThis") : t("settings.nestOptNotThis");
@@ -786,6 +1092,18 @@ export default function NestSection({ t, devices }: { t: TFn; devices: LinkedDev
             ist. Nur nativ — der Byte-Transport, der die Adresse nutzt, läuft
             nur in der App. */}
         {native && <NestStorageDevicesCard t={t} />}
+
+        {/* Konto-Rettung (867): den Weg zurück hinterlegen, falls das EINZIGE
+            Gerät verloren geht. Braucht ein Nest — dort liegt der verschlossene
+            Tresor. */}
+        {hasNestDevice && (
+          <NestRecoveryCard
+            t={t}
+            isOpen={recoveryOpen}
+            onToggle={() => setRecoveryOpen((o) => !o)}
+            endpointKey={endpointKey}
+          />
+        )}
 
         {/* Vom Nest zurückholen (843): sichtbar machen, was auf dem Speicher-Gerät
             liegt, mit „Zurückholen". Nur mit eingetragenem Nest-Speicher-Gerät. */}

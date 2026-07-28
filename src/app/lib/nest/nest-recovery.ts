@@ -1,0 +1,421 @@
+/**
+ * Konto-Rettung über das Nest (867) — hinterlegen und zurückholen.
+ *
+ * ZWEI RICHTUNGEN, ZWEI VERSCHIEDENE SCHLÜSSEL — das ist der Kern:
+ *
+ *  1. HINTERLEGEN (`depositRecoveryVault`) läuft auf einem Gerät, das alles hat.
+ *     Es verschließt Konto-Anker + Konto-Geheimnis mit dem aus dem EUDI-Nachweis
+ *     abgeleiteten Schlüssel (`auth/eudi-recovery.ts`) und schiebt den Umschlag
+ *     über den normalen gekoppelten Kanal (Konto-Bearer) aufs Nest.
+ *
+ *  2. ZURÜCKHOLEN (`recoverAccountFromNest`) läuft auf einem NACKTEN Gerät — es
+ *     hat kein Konto-Geheimnis, also auch nicht den Konto-Bearer. Darum weist es
+ *     sich mit der Marke aus dem EUDI-Nachweis aus (`recoveryId`) und braucht
+ *     KEINEN der Transport-Wege. Reines `fetch` + `openSealedRecoveryVault`.
+ *
+ * WAS DAS NEST DAVON SIEHT: die Marke und einen verschlossenen Umschlag. Öffnen
+ * kann es ihn nicht — der Schlüssel dazu entsteht nur auf dem Gerät des
+ * Besitzers aus seinem Nachweis. Der Aregoland-Server sieht gar nichts: die
+ * Verbindung geht direkt ans Konto-eigene Speicher-Gerät, wie die Datei-Bytes.
+ *
+ * ADRESSE DES NESTS: Die kennt ein frisch aufgesetztes Gerät nicht mehr (sie lag
+ * in `aregoland_nest_endpoints` auf dem verlorenen Gerät). Sie kann NICHT vom
+ * Server kommen — er speichert nichts und soll auch nicht wissen, wo die Nester
+ * stehen. Der Mensch tippt sie beim Zurückholen ein; es ist dieselbe Adresse, die
+ * er beim Einrichten des Nests eingetippt hat.
+ */
+
+import { getEudiHash, getVerwalter, isChildAccount } from "@/app/auth/identity";
+import { getAccountSecret } from "@/app/auth/account-secret";
+import {
+  deriveEudiRecoveryMaterial, ensureLocalEudiProof, eudiProofFingerprint,
+  generateSelfEudiProofValue, getLocalEudiProof, openSealedRecoveryVault,
+  recoveryVaultFingerprint, sealRecoveryVault, setLocalEudiProof,
+  type EudiProof, type RecoveryVault,
+} from "@/app/auth/eudi-recovery";
+import { getNestByteTransport } from "@/app/lib/nest/nest-byte-transport";
+
+/** Merker: welcher Stand liegt auf welchen Nestern? (nur lokal, reine Anzeige) */
+const DEPOSIT_STATE_KEY = "aregoland_eudi_recovery_deposited";
+
+/** Wie lange wir beim Abholen auf ein Nest warten (es antwortet direkt, kein Server). */
+const RECOVER_FETCH_TIMEOUT_MS = 15_000;
+
+export interface RecoveryDepositState {
+  /** Fingerabdruck des zuletzt hinterlegten Tresor-Inhalts. */
+  fingerprint: string;
+  /**
+   * Fingerabdruck des NACHWEISES, unter dem er verschlossen wurde. Ohne den
+   * würde ein Nachweis-Wechsel unbemerkt bleiben: der Tresor sähe „aktuell" aus,
+   * ließe sich mit dem aufgeschriebenen Nachweis aber nicht mehr öffnen.
+   */
+  proofFingerprint: string;
+  /**
+   * Die Marke, unter der er auf den Nestern liegt. Damit lässt sich der echte
+   * Stand am Nest prüfen, OHNE den Nachweis erneut durch PBKDF2 zu schicken.
+   * Liegt neben dem Nachweis selbst — also kein zusätzliches Geheimnis.
+   */
+  recoveryId: string;
+  /** Adressen, auf denen er liegt. */
+  urls: string[];
+  /** ISO-Zeit der letzten Hinterlegung. */
+  at: string;
+}
+
+export interface RecoveryDepositResult {
+  /** Auf mindestens einem Nest abgelegt? */
+  ok: boolean;
+  /** Adressen, die den Tresor angenommen haben. */
+  stored: string[];
+  /** Adressen, die nicht erreichbar waren. */
+  failed: string[];
+  /**
+   * Adressen, auf denen schon eine Rettung mit einem ANDEREN Nachweis liegt.
+   * Nicht überschrieben — das muss der Mensch ausdrücklich sagen (`replace`),
+   * sonst wäre sein aufgeschriebener Nachweis still wertlos.
+   */
+  conflicts: string[];
+}
+
+/** Warum das Zurückholen nicht ging — jede Ursache hat eine eigene Klartext-Antwort. */
+export type RecoveryFetchStatus =
+  | "ok"
+  /** Adresse antwortet nicht (falsch getippt, Nest aus, kein Netz). */
+  | "unreachable"
+  /** Nest erreichbar, aber dort liegt keine Rettung. */
+  | "no_vault"
+  /** Marke passt nicht bzw. Umschlag lässt sich nicht öffnen → falscher Nachweis. */
+  | "denied";
+
+export interface RecoveryFetchResult {
+  status: RecoveryFetchStatus;
+  vault?: RecoveryVault;
+  /** Die abgeleitete Marke (nur bei `ok`) — der Aufrufer merkt sie sich, damit er
+   *  den Stand später prüfen kann, ohne erneut abzuleiten. */
+  recoveryId?: string;
+  /** ISO-Zeit der Hinterlegung (nur bei `ok`). */
+  storedAt?: string;
+}
+
+// ── Hinterlegen ──────────────────────────────────────────────────────────────
+
+/**
+ * Baut den Tresor aus dem aktuellen Stand DIESES Geräts. `null`, wenn dem Gerät
+ * etwas fehlt, ohne das die Rettung wertlos wäre (kein Konto-Anker / kein
+ * Konto-Geheimnis) — dann ist es selbst noch kein vollwertiges Konto-Gerät.
+ *
+ * Bewusst `getAccountSecret` statt `ensureAccountSecret`: Wir wollen hier NIE ein
+ * Geheimnis erzeugen. Ein Gerät ohne Geheimnis hätte sonst eines gewürfelt und
+ * einen Tresor hinterlegt, mit dem sich später nichts entschlüsseln lässt.
+ */
+export function buildRecoveryVault(): RecoveryVault | null {
+  const eudiHash = getEudiHash();
+  const accountSecret = getAccountSecret();
+  if (!eudiHash || !accountSecret) return null;
+  return {
+    v: 1,
+    eudi_hash: eudiHash,
+    account_secret: accountSecret,
+    // 876: Nur beim Kind-Konto mitgeben — bei einem Erwachsenen ist die Liste leer.
+    guardian_ids: isChildAccount() ? getVerwalter() : [],
+    created_at: new Date().toISOString(),
+  };
+}
+
+/**
+ * Verschließt den aktuellen Stand und legt ihn auf ALLEN eingetragenen Nestern ab.
+ * Mehrere Nester sind gewollt: je mehr Orte, desto sicherer der Weg zurück — der
+ * Umschlag ist überall derselbe und überall verschlossen.
+ */
+export async function depositRecoveryVault(opts: {
+  proof?: EudiProof;
+  /** Eine fremde Rettung auf dem Nest ausdrücklich ersetzen (nach Rückfrage). */
+  replace?: boolean;
+} = {}): Promise<RecoveryDepositResult> {
+  const vault = buildRecoveryVault();
+  const transport = getNestByteTransport();
+  const urls = transport.getEndpoints().map((e) => e.url);
+  if (!vault || !urls.length) return { ok: false, stored: [], failed: urls, conflicts: [] };
+
+  const proof = opts.proof ?? ensureLocalEudiProof();
+  const mat = await deriveEudiRecoveryMaterial(proof);
+  const sealed = await sealRecoveryVault(mat, vault);
+
+  const stored: string[] = [];
+  const failed: string[] = [];
+  const conflicts: string[] = [];
+  for (const url of urls) {
+    const res = await transport.pushRecoveryVault(url, {
+      recoveryId: mat.recoveryId, sealed, replace: opts.replace,
+    });
+    if (res === "ok") stored.push(url);
+    else if (res === "other_proof") conflicts.push(url);
+    else failed.push(url);
+  }
+  if (stored.length) {
+    saveDepositState({
+      fingerprint: await recoveryVaultFingerprint(vault),
+      proofFingerprint: await eudiProofFingerprint(proof),
+      recoveryId: mat.recoveryId,
+      urls: stored,
+      at: new Date().toISOString(),
+    });
+  }
+  return { ok: stored.length > 0, stored, failed, conflicts };
+}
+
+/**
+ * Wirft den hinterlegten Tresor von allen eingetragenen Nestern weg.
+ *
+ * Den Merker löschen wir NUR, wenn wirklich jedes Nest bestätigt hat. Sonst
+ * hieße „gelöscht" in der Oberfläche, dass auf einem gerade nicht erreichbaren
+ * Nest weiter ein Tresor mit dem Konto-Geheimnis liegt — und die App wüsste
+ * nichts mehr davon. Wer löscht, weil sein Nachweis in falsche Hände geraten ist,
+ * bliebe damit angreifbar und würde es nicht einmal merken.
+ */
+export async function dropRecoveryVault(): Promise<{ ok: boolean; failed: string[] }> {
+  const transport = getNestByteTransport();
+  const urls = transport.getEndpoints().map((e) => e.url);
+  const failed: string[] = [];
+  for (const url of urls) {
+    if (!await transport.dropRecoveryVault(url)) failed.push(url);
+  }
+  if (!failed.length) clearDepositState();
+  return { ok: failed.length === 0, failed };
+}
+
+// ── Merker: passt das Hinterlegte noch zum aktuellen Stand? ───────────────────
+
+export function getDepositState(): RecoveryDepositState | null {
+  try {
+    const raw = localStorage.getItem(DEPOSIT_STATE_KEY);
+    if (!raw) return null;
+    const obj = JSON.parse(raw) as Partial<RecoveryDepositState>;
+    if (typeof obj?.fingerprint !== "string" || !obj.fingerprint) return null;
+    return {
+      fingerprint: obj.fingerprint,
+      proofFingerprint: typeof obj.proofFingerprint === "string" ? obj.proofFingerprint : "",
+      recoveryId: typeof obj.recoveryId === "string" ? obj.recoveryId : "",
+      urls: Array.isArray(obj.urls) ? obj.urls.filter((u): u is string => typeof u === "string") : [],
+      at: typeof obj.at === "string" ? obj.at : "",
+    };
+  } catch {
+    return null;
+  }
+}
+
+function saveDepositState(state: RecoveryDepositState): void {
+  try { localStorage.setItem(DEPOSIT_STATE_KEY, JSON.stringify(state)); } catch { /* Quota */ }
+}
+
+/**
+ * Merkt nach einer geglückten WIEDERHERSTELLUNG, dass auf diesem Nest schon eine
+ * passende Rettung liegt — das Gerät hat sie ja gerade selbst von dort geöffnet.
+ *
+ * Ohne das stünde auf dem frisch geretteten Gerät „Kein Weg zurück hinterlegt",
+ * obwohl genau dieser Weg es gerade gerettet hat. Also eine falsche Warnung.
+ */
+export async function recordRecoveredDeposit(
+  vault: RecoveryVault, proof: EudiProof, url: string, recoveryId: string,
+): Promise<void> {
+  saveDepositState({
+    fingerprint: await recoveryVaultFingerprint(vault),
+    proofFingerprint: await eudiProofFingerprint(proof),
+    recoveryId,
+    urls: [url],
+    at: vault.created_at || new Date().toISOString(),
+  });
+}
+
+function clearDepositState(): void {
+  try { localStorage.removeItem(DEPOSIT_STATE_KEY); } catch { /* Quota */ }
+}
+
+/**
+ * Ist der hinterlegte Tresor noch aktuell? `false` heißt: auffrischen.
+ *
+ * Der wichtige Fall ist die Konto-Geheimnis-Rotation (685, nach einer
+ * Geräte-Entfernung): danach öffnet der alte Tresor zwar noch, liefert aber ein
+ * Geheimnis, mit dem sich nichts Neues mehr lesen lässt. Ebenso, wenn ein Nest
+ * dazugekommen ist, das den Tresor noch gar nicht hat.
+ */
+/** Wie es um den Weg zurück WIRKLICH steht (Merker + Nachfrage beim Nest). */
+export type RecoveryHealth =
+  /** Noch nie hinterlegt. */
+  | "none"
+  /** Der Stand passt nicht mehr (Konto-Geheimnis rotiert oder Nachweis gewechselt). */
+  | "stale"
+  /** Auf JEDEM erreichbaren Nest fehlt der Tresor oder liegt eine fremde Marke. */
+  | "missing"
+  /** Auf mindestens einem Nest liegt er richtig, auf einem anderen nicht. */
+  | "partial"
+  /** Kein Nest erreichbar — der letzte bekannte Stand ist alles, was wir wissen. */
+  | "unknown"
+  /** Geprüft und in Ordnung. */
+  | "ok";
+
+export interface RecoveryHealthResult {
+  health: RecoveryHealth;
+  /** Nester, auf denen der erwartete Tresor liegt. */
+  goodUrls: string[];
+  /** Erreichbare Nester ohne den erwarteten Tresor (fehlt oder fremde Marke). */
+  badUrls: string[];
+}
+
+/**
+ * Prüft den Weg zurück — und zwar am ECHTEN Stand, nicht nur am eigenen Merker.
+ *
+ * Warum die Nachfrage sein muss: Der Merker sagt nur, was dieses Gerät zuletzt
+ * getan hat. Wurde das Nest neu aufgesetzt, hat ein anderes Gerät die Rettung
+ * ersetzt oder gelöscht — die Karte leuchtete weiter grün, und der Mensch
+ * erführe es erst in dem Moment, in dem er die Rettung braucht. Genau dann ist es
+ * zu spät. Die Nachfrage kostet einen kleinen HTTP-Aufruf ans eigene Gerät und
+ * KEINE erneute Ableitung (die Marke liegt im Merker).
+ */
+export async function checkRecoveryHealth(): Promise<RecoveryHealthResult> {
+  const state = getDepositState();
+  if (!state) return { health: "none", goodUrls: [], badUrls: [] };
+  if (!await isDepositContentCurrent()) return { health: "stale", goodUrls: [], badUrls: [] };
+
+  const transport = getNestByteTransport();
+  const urls = transport.getEndpoints().map((e) => e.url);
+  if (!urls.length) return { health: "missing", goodUrls: [], badUrls: [] };
+
+  const goodUrls: string[] = [];
+  const badUrls: string[] = [];
+  let reachable = 0;
+  for (const url of urls) {
+    const res = await transport.fetchRecoveryState(url);
+    if (!res) continue; // nicht erreichbar — sagt nichts über den Tresor aus
+    reachable++;
+    // Ohne gemerkte Marke (Merker aus einer früheren Fassung) reicht „liegt was da".
+    const matches = state.recoveryId ? res.recoveryId === state.recoveryId : res.hasVault;
+    (matches ? goodUrls : badUrls).push(url);
+  }
+  if (!reachable) return { health: "unknown", goodUrls, badUrls };
+  if (!goodUrls.length) return { health: "missing", goodUrls, badUrls };
+  return { health: badUrls.length ? "partial" : "ok", goodUrls, badUrls };
+}
+
+/**
+ * Nur der INHALT (Tresor-Stand + Nachweis) — ohne die Frage, ob jede eingetragene
+ * Adresse ihn hat.
+ *
+ * Getrennt, weil der stille Auffrisch-Lauf beim Start ausschließlich hieran
+ * hängen darf: Liegt auf einem zweiten Nest eine fremde Rettung (409, wird nicht
+ * überschrieben), bliebe die Adress-Prüfung für immer „nicht abgedeckt" — und der
+ * Start würde bei JEDEM Start erneut ableiten (200k PBKDF2) und erneut ins 409
+ * laufen. Das Abdecken einer weiteren Adresse ist Sache der Karte, nicht des
+ * stillen Laufs.
+ */
+async function isDepositContentCurrent(): Promise<boolean> {
+  const state = getDepositState();
+  if (!state) return false;
+  const vault = buildRecoveryVault();
+  if (!vault) return false;
+  if (await recoveryVaultFingerprint(vault) !== state.fingerprint) return false;
+  // Auch der Nachweis muss noch derselbe sein — sonst öffnet der aufgeschriebene
+  // den Tresor nicht mehr. Fehlt der Fingerabdruck im Merker, gilt das als NICHT
+  // aktuell: die eine Prüfung, für die das Feld da ist, darf nicht ausgerechnet
+  // im Zweifelsfall wegfallen.
+  const proof = getLocalEudiProof();
+  if (!proof || !state.proofFingerprint) return false;
+  return await eudiProofFingerprint(proof) === state.proofFingerprint;
+}
+
+/**
+ * Vergibt einen FRISCHEN Nachweis und legt die Rettung damit neu ab — ersetzt
+ * dabei ausdrücklich, was auf den Nestern liegt.
+ *
+ * Wofür: nach dem Entfernen eines Geräts. Das Konto-Geheimnis rotiert dann (685),
+ * die Rettung wird aufgefrischt — aber unter dem BISHERIGEN Nachweis. Wer diesen
+ * Nachweis kennt (z.B. das entfernte Gerät), käme also weiter an das frische
+ * Geheimnis. Ein neuer Nachweis schneidet das ab. Der Mensch muss ihn allerdings
+ * neu aufschreiben; darum passiert das NIE von selbst.
+ *
+ * ACHTUNG bei `failed`: Ein gerade nicht erreichbares Nest hält weiter den alten
+ * Tresor unter der alten Marke — der alte Nachweis öffnet ihn dort also noch. Der
+ * Aufrufer MUSS das sichtbar machen (die Karte tut es), sonst hält der Mensch den
+ * alten Nachweis für tot, obwohl er es nicht ist. Der Merker führt das Nest nicht
+ * als abgedeckt, die Karte bleibt darum auf „bitte auffrischen" stehen.
+ */
+export async function renewRecoveryProof(): Promise<RecoveryDepositResult & { proof: EudiProof | null }> {
+  const fresh: EudiProof = { source: "self", value: generateSelfEudiProofValue() };
+  const res = await depositRecoveryVault({ proof: fresh, replace: true });
+  // Erst festschreiben, wenn er wirklich irgendwo liegt — sonst zeigte die App
+  // einen Nachweis an, zu dem es keinen Tresor gibt.
+  if (res.ok) setLocalEudiProof(fresh);
+  // Den frischen Nachweis MITGEBEN, nicht die Karte ihn aus dem Speicher
+  // zurücklesen lassen: schlägt das Schreiben still fehl (voller Speicher), läse
+  // sie den ALTEN zurück und forderte zum Aufschreiben auf — der Mensch notierte
+  // einen Nachweis, der den neuen Tresor nicht öffnet.
+  return { ...res, proof: res.ok ? fresh : null };
+}
+
+/**
+ * Frischt eine veraltete Hinterlegung still auf. Wird beim App-Start gerufen —
+ * ohne das bliebe nach jeder Geheimnis-Rotation ein Tresor liegen, der zwar
+ * aufgeht, aber nichts mehr aufsperrt. Keine Rückmeldung, kein Lärm: hat der
+ * Nutzer nie hinterlegt (kein Merker), passiert hier NICHTS — die Rettung ist
+ * eine bewusste Entscheidung, die niemand ungefragt für ihn trifft.
+ */
+export async function refreshRecoveryDepositIfStale(): Promise<void> {
+  if (!getDepositState()) return;
+  // NIE `ensureLocalEudiProof` im stillen Lauf: fehlt der Nachweis lokal (Speicher
+  // voll beim Schreiben, teilweise gelöschter Speicher), würfelte der App-Start
+  // ungefragt einen neuen, den der Mensch nie zu sehen bekommt — und die Karte
+  // zeigte ab da einen Nachweis an, der nichts öffnet.
+  const proof = getLocalEudiProof();
+  if (!proof) return;
+  if (await isDepositContentCurrent()) return;
+  await depositRecoveryVault({ proof });
+}
+
+// ── Zurückholen (auf dem nackten Gerät) ──────────────────────────────────────
+
+/**
+ * Holt den Tresor von EINEM Nest und öffnet ihn mit dem Nachweis.
+ *
+ * Läuft OHNE Konto-Geheimnis und ohne Transport — genau darum geht es. Die
+ * einzige Berechtigung ist die aus dem Nachweis abgeleitete Marke; passt sie
+ * nicht, gibt das Nest nichts heraus (401), und selbst der Umschlag allein
+ * brächte nichts.
+ */
+export async function recoverAccountFromNest(url: string, proof: EudiProof): Promise<RecoveryFetchResult> {
+  const base = url.trim().replace(/\/+$/, "");
+  if (!/^https?:\/\//i.test(base)) return { status: "unreachable" };
+
+  const mat = await deriveEudiRecoveryMaterial(proof);
+
+  let res: Response;
+  try {
+    res = await fetch(base + "/nest/recovery", {
+      headers: { "Authorization": `Bearer ${mat.recoveryId}` },
+      signal: AbortSignal.timeout(RECOVER_FETCH_TIMEOUT_MS),
+    });
+  } catch {
+    return { status: "unreachable" };
+  }
+  // 404 deckt zwei Fälle ab, die für den Nutzer derselbe sind: hier liegt keine
+  // Rettung — entweder nie hinterlegt oder ein Nest-Stand vor 867 (kennt die
+  // Adresse gar nicht).
+  if (res.status === 404) return { status: "no_vault" };
+  if (res.status === 401) return { status: "denied" };
+  if (!res.ok) return { status: "unreachable" };
+
+  let payload: { sealed?: unknown; storedAt?: unknown };
+  try { payload = await res.json(); } catch { return { status: "unreachable" }; }
+  const sealed = typeof payload?.sealed === "string" ? payload.sealed : "";
+  if (!sealed) return { status: "no_vault" };
+
+  const vault = await openSealedRecoveryVault(mat, sealed);
+  // Marke passte, Umschlag geht nicht auf → der Nachweis gehört zu einem anderen
+  // Konto oder der Tresor ist beschädigt. Für den Nutzer dasselbe: kommt nicht rein.
+  if (!vault) return { status: "denied" };
+  return {
+    status: "ok",
+    vault,
+    recoveryId: mat.recoveryId,
+    storedAt: typeof payload?.storedAt === "string" ? payload.storedAt : "",
+  };
+}

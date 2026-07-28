@@ -7,7 +7,9 @@
 //     daraus rechnet der Byte-Empfang Bearer-Token + AES-Schlüssel), eigene
 //     Aregoland-ID, Geräte-Name, Wolke-Modus ('storage'), gewähltes
 //     Speicher-Backend + Limit. Das Konto-Geheimnis sieht der Server nie; es
-//     bleibt lokal (Mode 0600 über das Daten-Verzeichnis).
+//     bleibt lokal (Mode 0600 über das Daten-Verzeichnis). Dazu der
+//     Konto-Rettungs-Tresor (867): Marke + verschlossener Umschlag, den dieses
+//     Gerät selbst NICHT öffnen kann — er gehört dem EUDI-Inhaber.
 //  2. objects  — der Index der hier gehaltenen Nest-Objekte (Schlüssel, Bereich,
 //     Größe, Inhalts-Fingerabdruck). Dient der Auslastungs-Rechnung fürs
 //     Speicher-Limit und ist die Grundlage fürs dopplungsfreie Annehmen
@@ -94,6 +96,34 @@ export function openNestStore(dataDir) {
       this.set('device_name', deviceName ?? '');
       this.set('cloud_device_mode', cloudDeviceMode ?? 'storage');
       this.set('linked_at', linkedAt ?? new Date().toISOString());
+    },
+
+    // ── Konto-Rettung (867): der E2E-verschlossene Tresor ────────────────────
+    // Zwei Werte, beide aus dem EUDI-NACHWEIS des Besitzers abgeleitet — den
+    // dieses Gerät nie sieht:
+    //   recovery_id   Zugriffs-Marke. Nur wer sie vorweisen kann, bekommt den
+    //                 Tresor ausgehändigt. Aus ihr lässt sich der Nachweis nicht
+    //                 zurückrechnen (PBKDF2+HKDF, siehe src/app/auth/eudi-recovery.ts).
+    //   recovery_blob Der verschlossene Tresor (AES-GCM mit dem zweiten,
+    //                 abgeleiteten Wert). DIESES GERÄT KANN IHN NICHT ÖFFNEN —
+    //                 es hält nur den Umschlag. Genau das ist die Bedingung:
+    //                 „Nur der EUDI-Inhaber entsperrt."
+    // Der eudi_hash daneben taugt dafür NICHT — er liegt hier ja im Klartext.
+    saveRecoveryVault({ recoveryId, sealed }) {
+      this.set('recovery_id', recoveryId);
+      this.set('recovery_blob', sealed);
+      this.set('recovery_at', new Date().toISOString());
+    },
+    loadRecoveryVault() {
+      const recoveryId = this.get('recovery_id');
+      const sealed = this.get('recovery_blob');
+      if (!recoveryId || !sealed) return null;
+      return { recoveryId, sealed, storedAt: this.get('recovery_at') || '' };
+    },
+    clearRecoveryVault() {
+      this.set('recovery_id', '');
+      this.set('recovery_blob', '');
+      this.set('recovery_at', '');
     },
 
     // ── Objekt-Index (Auslastung + Dedup + Rückhol-Liste) ────────────────────

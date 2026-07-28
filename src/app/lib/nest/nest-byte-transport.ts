@@ -71,6 +71,27 @@ const CONFIRMED_KEY = "aregoland_nest_byte_confirmed";
 
 type ByteArea = Extract<NestArea, "photos" | "videos" | "documents">;
 
+/**
+ * Prüft + vereinheitlicht eine eingetippte Speicher-Geräte-Adresse: nur
+ * `http`/`https`, ohne Schrägstrich am Ende (der Transport hängt den Pfad selbst
+ * an). `null`, wenn es keine gültige Web-Adresse ist.
+ *
+ * Liegt hier statt in der Oberfläche, weil zwei Stellen dieselbe Schreibweise
+ * brauchen: das Eintragen in den Einstellungen und die Konto-Rettung im
+ * Onboarding. Zwei Schreibweisen derselben Adresse ergäben sonst zwei Einträge.
+ */
+export function normalizeNestEndpointUrl(raw: string): string | null {
+  const trimmed = (raw ?? "").trim();
+  if (!trimmed) return null;
+  try {
+    const u = new URL(trimmed);
+    if (u.protocol !== "http:" && u.protocol !== "https:") return null;
+    return u.origin + u.pathname.replace(/\/+$/, "");
+  } catch {
+    return null;
+  }
+}
+
 /** Konfiguriertes immer-an Nest-Speicher-Gerät (Daemon-Adresse). */
 export interface NestDeviceEndpoint {
   /** Geräte-ID des Nest-Speicher-Geräts (Konto-Roster), falls bekannt. */
@@ -183,6 +204,8 @@ const INCOMING_STALE_MS = 5 * 60_000;
 class NestByteTransport {
   private mesh: DeviceSyncMesh | null = null;
   private material: NestByteMaterial | null = null;
+  /** Konto-Geheimnis, aus dem `material` stammt — erkennt eine Rotation (685). */
+  private materialSecret: string | null = null;
   private ownDeviceId: string | null = null;
   private stopped = true;
   private seedTimer: ReturnType<typeof setInterval> | null = null;
@@ -630,10 +653,17 @@ class NestByteTransport {
   // damit die Einstellungs-UI auch ohne laufenden Byte-Transport funktioniert.
 
   private async ensureMaterial(): Promise<NestByteMaterial | null> {
-    if (this.material) return this.material;
     const eudi = getEudiHash();
     if (!eudi) return null;
-    this.material = await deriveNestByteMaterial(eudi, ensureAccountSecret());
+    const secret = ensureAccountSecret();
+    // Rotiert das Konto-Geheimnis in DERSELBEN Sitzung (685, nach dem Entfernen
+    // eines Geräts), passte das einmal gemerkte Material nicht mehr: das Nest
+    // rechnet den Bearer aus dem neuen Geheimnis und antwortet 401 — bis zum
+    // nächsten App-Start, ohne dass jemand die Ursache sähe. Darum neu ableiten,
+    // sobald sich das Geheimnis geändert hat.
+    if (this.material && this.materialSecret === secret) return this.material;
+    this.material = await deriveNestByteMaterial(eudi, secret);
+    this.materialSecret = secret;
     return this.material;
   }
 
@@ -683,6 +713,85 @@ class NestByteTransport {
       return s;
     } catch {
       return null;
+    }
+  }
+
+  // ── Konto-Rettung hinterlegen (867) ─────────────────────────────────────────
+  // Der Tresor ist SCHON verschlossen, wenn er hier ankommt (mit dem aus dem
+  // EUDI-Nachweis abgeleiteten Schlüssel, `auth/eudi-recovery.ts`). Diese Methode
+  // schiebt ihn nur über den gekoppelten Kanal ans Nest — die Transport-
+  // Verschlüsselung außenrum ist dieselbe wie bei den Einstellungen. Das Nest
+  // bekommt also einen Umschlag, den weder es noch der Server öffnen kann.
+
+  /**
+   * Legt den verschlossenen Rettungs-Tresor auf EINEM Nest ab
+   * (`PUT /nest/recovery`). `"other_proof"` heißt: dort liegt schon eine Rettung
+   * mit einem ANDEREN Nachweis — das Nest überschreibt sie nicht von selbst, weil
+   * das den aufgeschriebenen Nachweis still wertlos machen würde.
+   */
+  async pushRecoveryVault(
+    url: string, payload: { recoveryId: string; sealed: string; replace?: boolean },
+  ): Promise<"ok" | "other_proof" | "failed"> {
+    const mat = await this.ensureMaterial();
+    if (!mat) return "failed";
+    try {
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const cipher = await crypto.subtle.encrypt(
+        { name: "AES-GCM", iv }, mat.key, new TextEncoder().encode(JSON.stringify(payload)) as BufferSource,
+      );
+      const body = new Uint8Array(12 + cipher.byteLength);
+      body.set(iv, 0);
+      body.set(new Uint8Array(cipher), 12);
+      const res = await fetch(url.replace(/\/+$/, "") + "/nest/recovery", {
+        method: "PUT",
+        headers: { "Authorization": `Bearer ${mat.authToken}`, "Content-Type": "application/octet-stream" },
+        body,
+        signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
+      });
+      if (res.ok) return "ok";
+      return res.status === 409 ? "other_proof" : "failed";
+    } catch {
+      return "failed";
+    }
+  }
+
+  /**
+   * Fragt EIN Nest, ob dort ein Rettungs-Tresor liegt und unter welcher Marke
+   * (`GET /nest/recovery/state`). `null` = nicht erreichbar / kennt die Adresse
+   * nicht (Nest-Stand vor 867).
+   */
+  async fetchRecoveryState(url: string): Promise<{ hasVault: boolean; recoveryId: string | null } | null> {
+    const mat = await this.ensureMaterial();
+    if (!mat) return null;
+    try {
+      const res = await fetch(url.replace(/\/+$/, "") + "/nest/recovery/state", {
+        headers: { "Authorization": `Bearer ${mat.authToken}` },
+        signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
+      });
+      if (!res.ok) return null;
+      const s = await res.json() as { hasVault?: unknown; recoveryId?: unknown };
+      return {
+        hasVault: s?.hasVault === true,
+        recoveryId: typeof s?.recoveryId === "string" ? s.recoveryId : null,
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  /** Wirft den Rettungs-Tresor auf EINEM Nest weg (`DELETE /nest/recovery`). */
+  async dropRecoveryVault(url: string): Promise<boolean> {
+    const mat = await this.ensureMaterial();
+    if (!mat) return false;
+    try {
+      const res = await fetch(url.replace(/\/+$/, "") + "/nest/recovery", {
+        method: "DELETE",
+        headers: { "Authorization": `Bearer ${mat.authToken}` },
+        signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
+      });
+      return res.ok;
+    } catch {
+      return false;
     }
   }
 

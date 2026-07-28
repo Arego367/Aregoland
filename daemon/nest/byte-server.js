@@ -40,6 +40,21 @@
 //   GET  /nest/sync/pull?since=<seq>  Authorization: Bearer — Antwort: iv||ct||tag
 //     über JSON { maxSeq, full, changes } (Nutzer-DATEN verlassen das Nest nie
 //     im Klartext, auch nicht auf dem direkten Konto-eigenen Weg)
+//
+// Konto-Rettung (867 — der Weg zurück OHNE Bestandsgerät):
+//   PUT    /nest/recovery  Authorization: Bearer (Konto) — Body iv||ct||tag über
+//     JSON { recoveryId, sealed, replace? } → 200 { ok, storedAt } | 409, wenn hier
+//     schon ein Tresor mit ANDERER Marke liegt und `replace` nicht gesetzt ist.
+//     Der Tresor ist mit einem aus dem EUDI-Nachweis abgeleiteten Schlüssel
+//     verschlossen; DIESES GERÄT KANN IHN NICHT ÖFFNEN, es hält nur den Umschlag.
+//   GET    /nest/recovery  Authorization: Bearer <recoveryId> — NICHT der
+//     Konto-Bearer: das wiederherstellende Gerät hat das Konto-Geheimnis ja
+//     gerade nicht. → 200 { ok, sealed, storedAt } | 401 falsche Marke |
+//     404 kein Tresor hinterlegt
+//   DELETE /nest/recovery  Authorization: Bearer (Konto) → 200 { ok }
+//   GET    /nest/recovery/state  Authorization: Bearer (Konto) →
+//     200 { ok, hasVault, recoveryId, storedAt } — damit die App ihre Anzeige am
+//     echten Stand prüfen kann statt am eigenen Merker.
 
 import { createServer } from 'http';
 import { createHash } from 'crypto';
@@ -51,6 +66,8 @@ const AREAS = new Set(['photos', 'videos', 'documents']);
 const SETTINGS_MAX_BYTES = 64 * 1024;
 /** Höchstgröße eines Abgleich-Push (verschlüsseltes JSON; Voll-Stand inklusive). */
 const SYNC_PUSH_MAX_BYTES = 32 * 1024 * 1024;
+/** Höchstgröße des Konto-Rettungs-Tresors (867 — Marke + kleiner Umschlag). */
+const RECOVERY_MAX_BYTES = 16 * 1024;
 
 function readBody(req, maxBytes) {
   return new Promise((resolve, reject) => {
@@ -167,6 +184,93 @@ export function startByteServer({ cfg, nestStorage, accountSecret, store, accoun
               : `[nest-byte] Speicher-Limit aus der App gesetzt: ${raw}.`);
           }
           sendJson(res, 200, await settingsState());
+          return;
+        }
+        sendJson(res, 405, { ok: false, error: 'method_not_allowed' });
+        return;
+      }
+
+      // ── Konto-Rettung (867): der E2E-verschlossene Tresor ──────────────────
+      // Das EINZIGE, was ein Gerät OHNE Konto-Geheimnis hier bekommen kann — und
+      // genau dafür ist es da: wer sein einziges Gerät verloren hat, HAT das
+      // Konto-Geheimnis ja nicht mehr. Deshalb ist die Auth beim Abholen eine
+      // andere: die Marke aus dem EUDI-Nachweis (`recovery_id`), nicht der
+      // Konto-Bearer. Hinterlegen und Wegwerfen bleiben beim Konto-Bearer.
+      //
+      // Dieses Gerät kann den Tresor NICHT öffnen (der Schlüssel dazu wird auf
+      // dem Gerät des Besitzers aus demselben Nachweis abgeleitet und kommt nie
+      // hierher). Wir reichen einen Umschlag durch, den wir nicht lesen können.
+      // Stand-Auskunft für ein Konto-Gerät: liegt hier ein Tresor, und unter
+      // WELCHER Marke? Ohne das wäre die Anzeige „der Weg zurück steht" ein
+      // reiner Merker vom letzten Hinterlegen — und würde weiter grün leuchten,
+      // nachdem das Nest neu aufgesetzt wurde oder ein anderes Gerät die Rettung
+      // ersetzt/gelöscht hat. Der Mensch erführe es erst, wenn er sie braucht.
+      // Die Marke an ein Konto-Gerät zu geben ist kein Leck: sie öffnet nichts
+      // (dafür braucht es den Nachweis), und ein Konto-Gerät kommt an den
+      // Umschlag ohnehin heran.
+      if (req.url === '/nest/recovery/state' && req.method === 'GET') {
+        if (!authed) { sendJson(res, 401, { ok: false, error: 'unauthorized' }); return; }
+        const vault = store && store.loadRecoveryVault ? store.loadRecoveryVault() : null;
+        sendJson(res, 200, {
+          ok: true,
+          hasVault: !!vault,
+          recoveryId: vault ? vault.recoveryId : null,
+          storedAt: vault ? vault.storedAt : null,
+        });
+        return;
+      }
+
+      if (req.url === '/nest/recovery') {
+        if (req.method === 'GET') {
+          const vault = store && store.loadRecoveryVault ? store.loadRecoveryVault() : null;
+          if (!vault) { sendJson(res, 404, { ok: false, error: 'no_vault' }); return; }
+          // Konstantzeit-Vergleich wie beim Konto-Bearer (kein Timing-Leck).
+          if (!tokenMatches(vault.recoveryId, given)) {
+            sendJson(res, 401, { ok: false, error: 'unauthorized' });
+            return;
+          }
+          sendJson(res, 200, { ok: true, sealed: vault.sealed, storedAt: vault.storedAt });
+          return;
+        }
+        if (!authed) { sendJson(res, 401, { ok: false, error: 'unauthorized' }); return; }
+        if (req.method === 'PUT') {
+          if (!store) { sendJson(res, 503, { ok: false, error: 'store_unavailable' }); return; }
+          let body;
+          try { body = await readBody(req, RECOVERY_MAX_BYTES); }
+          catch { sendJson(res, 413, { ok: false, error: 'too_large' }); return; }
+          const plain = decryptUploadBody(key, body);
+          if (!plain) { sendJson(res, 400, { ok: false, error: 'decrypt_failed' }); return; }
+          let payload;
+          try { payload = JSON.parse(plain.toString('utf8')); } catch { payload = null; }
+          const recoveryId = payload && typeof payload.recoveryId === 'string' ? payload.recoveryId.trim() : '';
+          const sealed = payload && typeof payload.sealed === 'string' ? payload.sealed.trim() : '';
+          // Form prüfen, nicht Inhalt: die Marke ist base64url, der Tresor base64.
+          // Was DRIN steht, geht uns nichts an — wir können es nicht lesen.
+          if (!/^[A-Za-z0-9_-]{22,86}$/.test(recoveryId) || !/^[A-Za-z0-9+/=]{40,}$/.test(sealed)) {
+            sendJson(res, 400, { ok: false, error: 'bad_request' });
+            return;
+          }
+          // Ein Tresor je Nest. Kommt einer mit einer ANDEREN Marke, gehört er zu
+          // einem anderen Nachweis — z.B. ein zweites Gerät des Besitzers, das
+          // seinen eigenen Nachweis erzeugt hat. Blind überschreiben wäre der
+          // schlimmste Fall überhaupt: der aufgeschriebene Nachweis würde still
+          // wertlos, und auffallen würde es erst nach einem echten Geräte-Verlust.
+          // Also nachfragen lassen — ersetzt wird nur auf ausdrückliche Ansage.
+          const held = store.loadRecoveryVault();
+          if (held && held.recoveryId !== recoveryId && payload.replace !== true) {
+            sendJson(res, 409, { ok: false, error: 'other_proof' });
+            return;
+          }
+          store.saveRecoveryVault({ recoveryId, sealed });
+          log('[nest-byte] Konto-Rettung hinterlegt (verschlossen — dieses Gerät kann sie nicht öffnen).');
+          sendJson(res, 200, { ok: true, storedAt: store.get('recovery_at') || '' });
+          return;
+        }
+        if (req.method === 'DELETE') {
+          if (!store) { sendJson(res, 503, { ok: false, error: 'store_unavailable' }); return; }
+          store.clearRecoveryVault();
+          log('[nest-byte] Konto-Rettung entfernt.');
+          sendJson(res, 200, { ok: true });
           return;
         }
         sendJson(res, 405, { ok: false, error: 'method_not_allowed' });

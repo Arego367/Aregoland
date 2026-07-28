@@ -1,0 +1,328 @@
+/**
+ * EUDI-Wiederherstellung — die gekapselte Ableitung aus dem EUDI-Nachweis (867).
+ *
+ * DAS LOCH, DAS DAS HIER SCHLIESST: Der Zugang zum Nest (Bearer-Token + AES-
+ * Schlüssel) kommt aus dem Konto-Geheimnis (`account-secret.ts`), und das liegt
+ * AUSSCHLIESSLICH auf den Geräten. Wer sein einziges Gerät verliert, kam bisher
+ * nirgends mehr heran: die App erzeugte beim leeren Start still eine neue
+ * Identität, das Konto-Geheimnis war weg, die Nest-Daten verschlossen. Aras' Ziel
+ * „jedes Handy kann jederzeit verloren gehen" braucht einen Anker AUSSERHALB des
+ * Handys — und das ist der EUDI.
+ *
+ * DAS MODELL:
+ *  - Der EUDI-Nachweis (`EudiProof`) ist das Geheimnis des MENSCHEN, nicht des
+ *    Geräts. Aus ihm — und nur aus ihm — leiten sich zwei Werte ab:
+ *      * `recoveryId` (Zugriffs-Marke): damit holt ein neues Gerät den Tresor beim
+ *        Nest ab. Sie ist der einzige Wert, den das Nest speichert; aus ihr lässt
+ *        sich der Nachweis nicht zurückrechnen.
+ *      * `key` (Tresor-Schlüssel): AES-GCM-256, öffnet den Tresor. Der Wert
+ *        verlässt das Gerät NIE — weder zum Server noch zum Nest.
+ *    Beide kommen aus derselben Wurzel, aber über GETRENNTE HKDF-Domänen. Das
+ *    Nest kennt die Marke und den verschlossenen Tresor — öffnen kann es ihn
+ *    nicht. Genau das ist die harte Bedingung: „Nur der EUDI-Inhaber entsperrt."
+ *  - Der eudi_hash taugt dafür NICHT: er ist der ÖFFENTLICHE Konto-Anker (geht im
+ *    Klartext an den Server, `/eudi/register`) und liegt beim Nest sogar in der
+ *    Kopplung mit (`account_secret`-Nachbar in `nest.db`). Ein daraus abgeleiteter
+ *    Schlüssel wäre für Server UND Nest nachrechenbar — der Tresor stünde offen.
+ *
+ * TESTPHASE vs. ECHTER AUSWEIS (bewusst gekapselt): Heute ist der Nachweis
+ * Selbstauskunft — die App würfelt ihn (`generateSelfEudiProofValue`), zeigt ihn
+ * an, der Mensch schreibt ihn auf. Ab ~2027 liefert ihn die EUDI-Wallet
+ * (`source: 'wallet'`). Es wechselt dann NUR die QUELLE des Werts: Ableitung,
+ * Tresor-Format und Nest-Protokoll bleiben unverändert. Darum hängt in diesem
+ * Modul alles an `EudiProof` und nirgends am Weg, wie der Wert entstand.
+ *
+ * ABLEITUNG (Eigenbau, nur Web-Crypto — kein Fremd-Baustein):
+ *   wurzel      = PBKDF2-SHA-256(nachweis, salt "aregoland/eudi-recovery/v1", 200k)
+ *   recoveryId  = base64url(HKDF-SHA-256(wurzel, salt …-id,  info "v1"))
+ *   key         = AES-GCM-256 aus HKDF-SHA-256(wurzel, salt …-key, info "v1")
+ * PBKDF2 als Wurzel (statt HKDF direkt), damit die Kette auch dann trägt, wenn ein
+ * Nachweis mal WENIGER Zufall hat als der heute gewürfelte — ein aus dem Nest
+ * gestohlener `recoveryId` bleibt so unbrauchbar. Dieselben Bausteine wie der
+ * Kurzcode-Seal (`short-code-crypto.ts`), nur eigene Domänen.
+ */
+
+// ── Der Nachweis ─────────────────────────────────────────────────────────────
+
+/** Woher der Nachweis kommt. Heute `self` (Selbstauskunft), ab ~2027 `wallet`. */
+export type EudiProofSource = "self" | "wallet";
+
+/** Der EUDI-Nachweis eines Menschen — Eingang jeder Ableitung in dieser Datei. */
+export interface EudiProof {
+  source: EudiProofSource;
+  /** Roh, so wie getippt bzw. von der Wallet geliefert. */
+  value: string;
+}
+
+/** Inhalt des Tresors — genau das, was die QR-Kopplung auch überträgt. */
+export interface RecoveryVault {
+  v: 1;
+  /** Öffentlicher Konto-Anker — damit findet das neue Gerät das Konto am Server. */
+  eudi_hash: string;
+  /** Konto-Geheimnis (662) — der E2E-Schlüssel-Seed für Nest, Abgleich, Sicherung. */
+  account_secret: string;
+  /**
+   * 876: Verwalter-IDs eines Kind-Kontos, out-of-band bezeugt. Ohne sie wäre ein
+   * wiederhergestelltes Kind-Handy server-seitig ein Kind, lokal aber ohne
+   * Verwalter — der Kinderschutz griffe nicht (und mangels Geschwister-Gerät
+   * könnte es die IDs auch nicht per Geräte-Abgleich lernen).
+   */
+  guardian_ids: string[];
+  /** ISO-Zeit der Hinterlegung (reine Anzeige). */
+  created_at: string;
+}
+
+/** Zwei getrennte Werte aus EINEM Nachweis — Marke fürs Nest, Schlüssel für uns. */
+export interface EudiRecoveryMaterial {
+  /** base64url. Geht als Bearer ans Nest; das Nest speichert nur diesen Wert. */
+  recoveryId: string;
+  /** AES-GCM-256. Öffnet den Tresor. Verlässt das Gerät NIE. */
+  key: CryptoKey;
+}
+
+// ── Selbstauskunft-Nachweis (Testphase) ──────────────────────────────────────
+
+/** Alphabet ohne 0/O/1/I — abschreiben und abtippen ohne Verwechslung (wie die
+ *  Kurzcodes in `short-code-crypto.ts` / `nest-pairing.ts`). */
+const PROOF_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+/** 24 Zeichen aus 32 Möglichkeiten = 120 Bit Zufall. */
+const PROOF_LENGTH = 24;
+/** Anzeige in Vierer-Gruppen: XXXX-XXXX-XXXX-XXXX-XXXX-XXXX. */
+const PROOF_GROUP = 4;
+
+/**
+ * Würfelt einen frischen Selbstauskunft-Nachweis (Testphase). Gleichverteilt über
+ * das Alphabet — kein Modulo-Bias (der würde die ersten Zeichen bevorzugen).
+ */
+export function generateSelfEudiProofValue(): string {
+  const max = 256 - (256 % PROOF_ALPHABET.length);
+  let out = "";
+  while (out.length < PROOF_LENGTH) {
+    const buf = crypto.getRandomValues(new Uint8Array(PROOF_LENGTH));
+    for (let i = 0; i < buf.length && out.length < PROOF_LENGTH; i++) {
+      if (buf[i] >= max) continue; // Rest-Bereich verwerfen statt verzerren
+      out += PROOF_ALPHABET[buf[i] % PROOF_ALPHABET.length];
+    }
+  }
+  return out;
+}
+
+/**
+ * Nachweis in Vierer-Gruppen fürs Abschreiben (nur Anzeige, nie zum Ableiten).
+ * Ein Wallet-Wert wird NICHT umgeformt — dort kann Groß/klein bedeutsam sein und
+ * ein eingefügter Bindestrich falsch wirken.
+ */
+export function formatEudiProofValue(value: string, source: EudiProofSource = "self"): string {
+  if (source !== "self") return value;
+  const clean = value.replace(/[\s-]/g, "").toUpperCase();
+  const groups: string[] = [];
+  for (let i = 0; i < clean.length; i += PROOF_GROUP) groups.push(clean.slice(i, i + PROOF_GROUP));
+  return groups.join("-");
+}
+
+/**
+ * Vereinheitlicht den Nachweis vor dem Ableiten.
+ *  - `self`   : Der Mensch tippt ihn ab — Groß/klein, Leerzeichen und Bindestriche
+ *               sind egal. So passt „abcd efgh" auf „ABCD-EFGH".
+ *  - `wallet` : Der Wert kommt maschinell von der Wallet und wird NICHT angefasst
+ *               (nur Rand-Leerzeichen weg) — Groß/klein kann dort bedeutsam sein.
+ */
+export function normalizeEudiProofValue(value: string, source: EudiProofSource): string {
+  const trimmed = (value ?? "").trim();
+  if (source === "wallet") return trimmed;
+  return trimmed.toUpperCase().replace(/[\s-]/g, "");
+}
+
+/** Sieht der getippte Wert wie ein Selbstauskunft-Nachweis aus? (Form-Test, kein Beweis) */
+export function isSelfEudiProofValue(raw: string): boolean {
+  const norm = normalizeEudiProofValue(raw, "self");
+  return norm.length === PROOF_LENGTH && [...norm].every((c) => PROOF_ALPHABET.includes(c));
+}
+
+// ── Lokale Ablage des eigenen Nachweises ─────────────────────────────────────
+//
+// Der Nachweis liegt NUR auf dem Gerät (wie der eudi_hash selbst) — er geht nie
+// zum Server und nie zum Nest. Auf dem Nest liegt allein die daraus abgeleitete
+// Marke, aus der er sich nicht zurückrechnen lässt.
+
+const PROOF_VALUE_KEY = "aregoland_eudi_recovery_proof";
+const PROOF_SOURCE_KEY = "aregoland_eudi_recovery_source";
+
+/** Der auf diesem Gerät hinterlegte Nachweis, oder null. */
+export function getLocalEudiProof(): EudiProof | null {
+  try {
+    const value = localStorage.getItem(PROOF_VALUE_KEY);
+    if (!value || !value.trim()) return null;
+    const src = localStorage.getItem(PROOF_SOURCE_KEY);
+    return { source: src === "wallet" ? "wallet" : "self", value };
+  } catch {
+    return null;
+  }
+}
+
+/** Nachweis lokal festhalten (Erst-Erzeugung oder Übernahme von der Wallet). */
+export function setLocalEudiProof(proof: EudiProof): void {
+  const value = (proof.value ?? "").trim();
+  if (!value) return;
+  try {
+    localStorage.setItem(PROOF_VALUE_KEY, value);
+    localStorage.setItem(PROOF_SOURCE_KEY, proof.source);
+  } catch { /* Quota — der Nachweis ist dann nur diese Sitzung lang sichtbar */ }
+}
+
+/**
+ * Liefert den Nachweis dieses Kontos; existiert noch keiner, wird in der
+ * Testphase einer gewürfelt (Selbstauskunft). Ab ~2027 kommt an dieser Stelle die
+ * Wallet — der Rest der Kette bleibt gleich.
+ */
+export function ensureLocalEudiProof(): EudiProof {
+  const existing = getLocalEudiProof();
+  if (existing) return existing;
+  const fresh: EudiProof = { source: "self", value: generateSelfEudiProofValue() };
+  setLocalEudiProof(fresh);
+  return fresh;
+}
+
+// ── Ableitung ────────────────────────────────────────────────────────────────
+
+const ROOT_SALT = "aregoland/eudi-recovery/v1";
+const ROOT_ITERATIONS = 200_000;
+const HKDF_SALT_ID = "aregoland-eudi-recovery-id";
+const HKDF_SALT_KEY = "aregoland-eudi-recovery-key";
+const HKDF_INFO = "v1";
+
+function base64UrlNoPad(bytes: Uint8Array): string {
+  let bin = "";
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let bin = "";
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin);
+}
+
+function base64ToBytes(b64: string): Uint8Array {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+/**
+ * Marke + Tresor-Schlüssel aus dem Nachweis. Zwei getrennte HKDF-Domänen über
+ * derselben PBKDF2-Wurzel: wer die Marke hat (das Nest), kommt damit nicht an den
+ * Schlüssel.
+ */
+export async function deriveEudiRecoveryMaterial(proof: EudiProof): Promise<EudiRecoveryMaterial> {
+  const enc = new TextEncoder();
+  const normalized = normalizeEudiProofValue(proof.value, proof.source);
+  if (!normalized) throw new Error("eudi_recovery_empty_proof");
+
+  const pbkdfKey = await crypto.subtle.importKey("raw", enc.encode(normalized), "PBKDF2", false, ["deriveBits"]);
+  const rootBits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", hash: "SHA-256", salt: enc.encode(ROOT_SALT), iterations: ROOT_ITERATIONS },
+    pbkdfKey, 256,
+  );
+  const root = await crypto.subtle.importKey("raw", rootBits, "HKDF", false, ["deriveBits"]);
+
+  const idBits = await crypto.subtle.deriveBits(
+    { name: "HKDF", hash: "SHA-256", salt: enc.encode(HKDF_SALT_ID), info: enc.encode(HKDF_INFO) },
+    root, 256,
+  );
+  const keyBits = await crypto.subtle.deriveBits(
+    { name: "HKDF", hash: "SHA-256", salt: enc.encode(HKDF_SALT_KEY), info: enc.encode(HKDF_INFO) },
+    root, 256,
+  );
+  return {
+    recoveryId: base64UrlNoPad(new Uint8Array(idBits)),
+    key: await crypto.subtle.importKey("raw", keyBits, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]),
+  };
+}
+
+// ── Tresor verschließen / öffnen ─────────────────────────────────────────────
+
+/**
+ * Verschließt den Tresor mit dem Nachweis-Schlüssel. Ergebnis ist base64 über
+ * `iv(12) ‖ ciphertext+tag` — dasselbe Layout wie überall im Nest-Transport, damit
+ * der Daemon den Blob rein durchreichen kann, ohne ihn zu verstehen.
+ */
+export async function sealRecoveryVault(mat: EudiRecoveryMaterial, vault: RecoveryVault): Promise<string> {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const cipher = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv }, mat.key, new TextEncoder().encode(JSON.stringify(vault)) as BufferSource,
+  );
+  const out = new Uint8Array(12 + cipher.byteLength);
+  out.set(iv, 0);
+  out.set(new Uint8Array(cipher), 12);
+  return bytesToBase64(out);
+}
+
+/**
+ * Öffnet einen Tresor. `null` heißt: der Nachweis passt nicht (oder der Blob ist
+ * kaputt) — beides ist für den Nutzer dasselbe, es gibt keinen zweiten Weg hinein.
+ */
+export async function openSealedRecoveryVault(
+  mat: EudiRecoveryMaterial, sealed: string,
+): Promise<RecoveryVault | null> {
+  let bytes: Uint8Array;
+  try { bytes = base64ToBytes(sealed); } catch { return null; }
+  if (bytes.length < 12 + 16) return null;
+  let plain: ArrayBuffer;
+  try {
+    plain = await crypto.subtle.decrypt(
+      { name: "AES-GCM", iv: bytes.subarray(0, 12) as BufferSource },
+      mat.key, bytes.subarray(12) as BufferSource,
+    );
+  } catch {
+    return null;
+  }
+  let obj: Record<string, unknown>;
+  try { obj = JSON.parse(new TextDecoder().decode(plain)); } catch { return null; }
+  if (!obj || obj.v !== 1) return null;
+  if (typeof obj.eudi_hash !== "string" || !obj.eudi_hash) return null;
+  if (typeof obj.account_secret !== "string" || !obj.account_secret) return null;
+  return {
+    v: 1,
+    eudi_hash: obj.eudi_hash,
+    account_secret: obj.account_secret,
+    guardian_ids: Array.isArray(obj.guardian_ids)
+      ? obj.guardian_ids.filter((g): g is string => typeof g === "string" && g.length > 0)
+      : [],
+    created_at: typeof obj.created_at === "string" ? obj.created_at : "",
+  };
+}
+
+/**
+ * Fingerabdruck des NACHWEISES — nur zum Wiedererkennen („ist das noch derselbe,
+ * unter dem der Tresor verschlossen wurde?"). Ein reiner SHA-256: er soll billig
+ * sein, denn er läuft bei jedem Start. Er taugt bewusst NICHT als Marke fürs Nest
+ * — die geht durch PBKDF2 (siehe `deriveEudiRecoveryMaterial`) und liegt darum
+ * nirgends neben diesem Wert.
+ */
+export async function eudiProofFingerprint(proof: EudiProof): Promise<string> {
+  const normalized = normalizeEudiProofValue(proof.value, proof.source);
+  const digest = await crypto.subtle.digest(
+    "SHA-256", new TextEncoder().encode(`${proof.source}|${normalized}`) as BufferSource,
+  );
+  const view = new Uint8Array(digest);
+  let hex = "";
+  for (let i = 0; i < view.length; i++) hex += view[i].toString(16).padStart(2, "0");
+  return hex;
+}
+
+/**
+ * Fingerabdruck des Tresor-INHALTS (ohne Zeitstempel) — daran erkennt die App, ob
+ * der beim Nest liegende Tresor noch zum aktuellen Stand passt. Wichtig nach einer
+ * Konto-Geheimnis-Rotation (685): danach öffnet der alte Tresor zwar noch, liefert
+ * aber ein Geheimnis, mit dem nichts Neues mehr lesbar ist.
+ */
+export async function recoveryVaultFingerprint(vault: RecoveryVault): Promise<string> {
+  const material = `${vault.eudi_hash}|${vault.account_secret}|${[...vault.guardian_ids].sort().join(",")}`;
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(material) as BufferSource);
+  const view = new Uint8Array(digest);
+  let hex = "";
+  for (let i = 0; i < view.length; i++) hex += view[i].toString(16).padStart(2, "0");
+  return hex;
+}
