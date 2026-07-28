@@ -14,7 +14,7 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import SecuritySettingsTab from '@/app/components/settings/SecuritySettingsTab';
 import i18n from '@/i18n/i18n';
-import { LINK_SAFETY_SOURCES } from '@/app/lib/link-safety-lists';
+import { LINK_SAFETY_SOURCES, downloadLinkSafetyLists } from '@/app/lib/link-safety-lists';
 
 export const HOST_ID = 'link-safety-settings-host';
 
@@ -24,6 +24,10 @@ export interface MountOptions {
   enabled?: boolean;
   /** Wie der Listen-Abruf ausgeht. */
   fetchOutcome?: 'ok' | 'fail';
+  /** Listen vorab laden (Zustand „liegt schon da"). */
+  withLists?: boolean;
+  /** Bestand künstlich altern lassen (866c), Alter in Tagen. */
+  ageDays?: number;
 }
 
 /** Attrappen-Listen — klein, aber im Format der echten Quellen. */
@@ -91,6 +95,19 @@ export async function mountLinkSafetySettings(opts: MountOptions): Promise<void>
   if (opts.enabled) localStorage.setItem('aregoland_link_safety', '1');
   fetched.length = 0;
   installFetch(opts.fetchOutcome ?? 'ok');
+
+  if (opts.withLists) await downloadLinkSafetyLists();
+  if (opts.withLists && opts.ageDays) {
+    const raw = localStorage.getItem('aregoland_link_safety_lists');
+    if (raw) {
+      const back = opts.ageDays * 24 * 60 * 60 * 1000;
+      const aged = (JSON.parse(raw) as { fetchedAt: number }[]).map(entry => ({
+        ...entry,
+        fetchedAt: entry.fetchedAt - back,
+      }));
+      localStorage.setItem('aregoland_link_safety_lists', JSON.stringify(aged));
+    }
+  }
 
   await i18n.changeLanguage(opts.language);
 

@@ -13,6 +13,7 @@ import ContentLink from '@/app/components/ContentLink';
 import AppToastHost from '@/app/components/AppToast';
 import i18n from '@/i18n/i18n';
 import { LINK_SAFETY_SOURCES, downloadLinkSafetyLists } from '@/app/lib/link-safety-lists';
+import { resetLinkSafetyRefreshAsk } from '@/app/hooks/use-link-safety';
 
 export const HOST_ID = 'link-safety-check-host';
 /** Eigener Toast-Host: der der echten App liegt im ausgeblendeten Wurzel-Knoten. */
@@ -38,6 +39,11 @@ export interface MountOptions {
   linksAllowed?: boolean;
   /** Listen wirklich laden (sonst bleibt das Gerät ohne Liste). */
   withLists?: boolean;
+  /**
+   * Bestand künstlich altern lassen (866c): Alter in Tagen. Die Übersicht wird
+   * nach dem Laden zurückdatiert — echte Zeit lässt sich im Test nicht abwarten.
+   */
+  ageDays?: number;
 }
 
 /** Adressen, die über `window.open` geöffnet wurden. */
@@ -78,6 +84,18 @@ export async function mountLinkSafetyCheck(opts: MountOptions): Promise<void> {
   if (opts.linksAllowed !== false) localStorage.setItem('aregoland_allow_links', '1');
   if (opts.safetyOn) localStorage.setItem('aregoland_link_safety', '1');
   if (opts.withLists) await downloadLinkSafetyLists();
+  if (opts.withLists && opts.ageDays) {
+    const raw = localStorage.getItem('aregoland_link_safety_lists');
+    if (raw) {
+      const back = opts.ageDays * 24 * 60 * 60 * 1000;
+      const aged = (JSON.parse(raw) as { fetchedAt: number }[]).map(entry => ({
+        ...entry,
+        fetchedAt: entry.fetchedAt - back,
+      }));
+      localStorage.setItem('aregoland_link_safety_lists', JSON.stringify(aged));
+    }
+  }
+  resetLinkSafetyRefreshAsk();
 
   await i18n.changeLanguage(opts.language);
 
@@ -92,6 +110,22 @@ export async function mountLinkSafetyCheck(opts: MountOptions): Promise<void> {
   document.body.appendChild(toastHost);
   createRoot(toastHost).render(React.createElement(AppToastHost));
 
+  renderLinks();
+  // Die Felder werden beim ersten Rendern nachgeladen (Effekt + Event) — kurz warten.
+  await new Promise(resolve => setTimeout(resolve, 300));
+}
+
+/**
+ * Nochmal rendern, OHNE Zustand oder Sitzungs-Merke zu leeren — bildet nach,
+ * dass der Nutzer einen weiteren Bildschirm mit Links öffnet.
+ */
+export async function remountWithoutReset(): Promise<void> {
+  renderLinks();
+  await new Promise(resolve => setTimeout(resolve, 300));
+}
+
+function renderLinks(): void {
+  document.getElementById(HOST_ID)?.remove();
   const host = document.createElement('div');
   host.id = HOST_ID;
   document.body.appendChild(host);
@@ -116,6 +150,4 @@ export async function mountLinkSafetyCheck(opts: MountOptions): Promise<void> {
       ),
     ),
   );
-  // Die Felder werden beim ersten Rendern nachgeladen (Effekt + Event) — kurz warten.
-  await new Promise(resolve => setTimeout(resolve, 300));
 }

@@ -20,6 +20,7 @@ import { test, expect, type Page } from '@playwright/test';
  *   - scheitert der Abruf, wird das gesagt statt Schutz vorzutäuschen
  *   - Schalter AN ohne Liste (Zweitgerät-Fall: der Schalter wandert mit, die
  *     Liste nicht) zeigt den Lade-Knopf statt stiller Wirkungslosigkeit
+ *   - alter Bestand (866c) wird benannt und lässt sich auffrischen
  *   - jedes Bedien-Element trägt einen Screenreader-Namen   → WCAG 4.1.2
  *   - Tap-Ziele mindestens 44×44 px                         → EAA
  *
@@ -50,6 +51,15 @@ async function mount(page: Page, opts: MountOptions): Promise<void> {
  * Adressen, die die Seite tatsächlich abgerufen hat (der Mount-Helfer schreibt
  * jeden `fetch` mit). Nur so lässt sich „es geht NICHTS raus" wirklich prüfen.
  */
+/** Ältester Lade-Zeitpunkt aus der Übersicht — steigt nur beim echten Auffrischen. */
+async function fetchedAt(page: Page): Promise<number> {
+  return page.evaluate(() => {
+    const raw = localStorage.getItem('aregoland_link_safety_lists');
+    const entries = raw ? (JSON.parse(raw) as { fetchedAt: number }[]) : [];
+    return entries.length > 0 ? Math.min(...entries.map(e => e.fetchedAt)) : 0;
+  });
+}
+
 async function requestedUrls(page: Page): Promise<string[]> {
   return page.evaluate(async () => {
     const m = await import('/tests/link-safety-settings.mount.ts');
@@ -142,6 +152,20 @@ test.describe('Link-Sicherheitsprüfung — Einstellung', () => {
 
     await expect(page.getByText(/konnten nicht geladen werden/)).toBeVisible({ timeout: 10_000 });
     await expect(page.getByText(/liegen auf diesem Gerät/)).toHaveCount(0);
+  });
+
+  test('alter Bestand: Hinweis plus Auffrisch-Zeile in der Einstellung', async ({ page }) => {
+    await mount(page, { language: 'de', enabled: true, withLists: true, ageDays: 12 });
+
+    await expect(page.getByText(/Die Listen sind 12 Tage alt/)).toBeVisible();
+
+    const before = await fetchedAt(page);
+    await page.getByRole('button', { name: 'Auffrischen' }).click();
+
+    // Auf den ECHTEN Abschluss warten, nicht auf das Verschwinden des Hinweises:
+    // der ist schon weg, solange geladen wird — die Übersicht ist dann noch alt.
+    await expect.poll(() => fetchedAt(page), { timeout: 10_000 }).toBeGreaterThan(before);
+    await expect(page.getByText(/Die Listen sind 12 Tage alt/)).toHaveCount(0);
   });
 
   test('EAA: Screenreader-Namen und Tap-Ziele', async ({ page }) => {

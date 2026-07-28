@@ -1388,6 +1388,11 @@
     "linkSafetyLoadRow": "Listen jetzt laden",
     "linkSafetyLoadRowDesc": "Einmalig etwa {{size}} — danach kein weiterer Datenverbrauch.",
     "linkSafetyLoadBtn": "Laden",
+    "linkSafetyStale_one": "Die Listen sind 1 Tag alt. Neue Betrugsseiten kommen täglich dazu — frisch schützt besser.",
+    "linkSafetyStale_other": "Die Listen sind {{count}} Tage alt. Neue Betrugsseiten kommen täglich dazu — frisch schützt besser.",
+    "linkSafetyRefreshRow": "Listen auffrischen",
+    "linkSafetyRefreshRowDesc": "Lädt die Listen neu — etwa {{size}}. Bis dahin wird mit der vorhandenen weitergeprüft.",
+    "linkSafetyRefreshBtn": "Auffrischen",
     "linkSafetyDeleteRow": "Listen löschen",
     "linkSafetyDeleteRowDesc": "Gibt {{size}} Speicher wieder frei. Ohne Listen wird nicht mehr geprüft.",
     "linkSafetyDeleteBtn": "Löschen",
@@ -3233,7 +3238,14 @@
     "riskyDesc": "Sie steht auf einer Liste bekannter Betrugs- oder Schadseiten. Öffne sie nur, wenn du ganz sicher bist, dass sie in Ordnung ist.",
     "riskyCancel": "Nicht öffnen",
     "riskyOpenAnyway": "Trotzdem öffnen",
-    "riskyScanned": "Vorsicht: Diese Adresse steht auf einer Liste bekannter Betrugs- oder Schadseiten."
+    "riskyScanned": "Vorsicht: Diese Adresse steht auf einer Liste bekannter Betrugs- oder Schadseiten.",
+    "staleHint_one": "Deine Gefahren-Liste ist 1 Tag alt. Auffrischen?",
+    "staleHint_other": "Deine Gefahren-Liste ist {{count}} Tage alt. Auffrischen?",
+    "staleRefresh": "Auffrischen",
+    "staleLater": "Später",
+    "staleRefreshing": "Die Listen werden aufgefrischt …",
+    "staleRefreshed": "Gefahren-Listen sind wieder frisch.",
+    "staleRefreshFailed": "Das Auffrischen hat nicht geklappt. Es wird mit der bisherigen Liste weitergeprüft."
   },
   "discover": {
     "title": "Entdecken",

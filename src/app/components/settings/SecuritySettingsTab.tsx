@@ -10,6 +10,7 @@ import {
   ShieldCheck,
   Download,
   Trash2,
+  RefreshCw,
 } from "lucide-react";
 import AppHeader from "../AppHeader";
 import CollapsibleSection from "../CollapsibleSection";
@@ -49,6 +50,8 @@ import {
   getLinkSafetyStatus,
   downloadLinkSafetyLists,
   deleteLinkSafetyLists,
+  isLinkSafetyStale,
+  linkSafetyAgeDays,
   type LinkSafetyStatus,
 } from "@/app/lib/link-safety-lists";
 import { formatBytes } from "@/app/lib/storage-limit";
@@ -127,10 +130,16 @@ export default function SecuritySettingsTab({
   const [listBusy, setListBusy] = useState(false);
   const [listProgress, setListProgress] = useState<string | null>(null);
   const [listError, setListError] = useState<string | null>(null);
+  // Alter des Bestands (866c) — aus derselben Übersicht wie der Rest, darum
+  // zusammen mit ihr aktualisiert.
+  const [listStale, setListStale] = useState(() => isLinkSafetyStale());
+  const [listAgeDays, setListAgeDays] = useState<number | null>(() => linkSafetyAgeDays());
   useEffect(() => {
     const sync = () => {
       setLinkSafety(isLinkSafetyEnabled());
       setListStatus(getLinkSafetyStatus());
+      setListStale(isLinkSafetyStale());
+      setListAgeDays(linkSafetyAgeDays());
     };
     window.addEventListener(LINK_SAFETY_EVENT, sync);
     window.addEventListener(LINK_SAFETY_LISTS_EVENT, sync);
@@ -156,6 +165,8 @@ export default function SecuritySettingsTab({
         );
       });
       setListStatus(result.status);
+      setListStale(isLinkSafetyStale());
+      setListAgeDays(linkSafetyAgeDays());
       if (result.failed.length > 0) {
         setListError(t('settings.linkSafetyLoadFailed', { names: result.failed.join(', ') }));
       }
@@ -178,6 +189,8 @@ export default function SecuritySettingsTab({
   const removeLists = async () => {
     await deleteLinkSafetyLists();
     setListStatus(getLinkSafetyStatus());
+    setListStale(isLinkSafetyStale());
+    setListAgeDays(linkSafetyAgeDays());
     setListError(null);
   };
 
@@ -309,6 +322,30 @@ export default function SecuritySettingsTab({
                     })}
                     actionLabel={t('settings.linkSafetyLoadBtn')}
                     actionAriaLabel={t('settings.linkSafetyLoadBtn')}
+                    onAction={() => void loadLists()}
+                  />
+                </SettingsCard>
+              )}
+
+              {/* 866c: Ist der Bestand älter als eine Woche, wird gefragt — nie
+                  erzwungen. Mit der alten Liste wird ganz normal weitergeprüft. */}
+              {listStatus.loaded && !listBusy && listStale && (
+                <NoticeBox tone="warning" icon={<AlertCircle size={16} aria-hidden="true" />}>
+                  {t('settings.linkSafetyStale', { count: listAgeDays ?? 0 })}
+                </NoticeBox>
+              )}
+
+              {listStatus.loaded && !listBusy && (
+                <SettingsCard padding="none">
+                  <ActionRow
+                    icon={<RefreshCw size={16} aria-hidden="true" />}
+                    iconTone={listStale ? "accent" : "default"}
+                    title={t('settings.linkSafetyRefreshRow')}
+                    subtitle={t('settings.linkSafetyRefreshRowDesc', {
+                      size: formatBytes(LINK_SAFETY_ESTIMATED_TRANSFER_BYTES),
+                    })}
+                    actionLabel={t('settings.linkSafetyRefreshBtn')}
+                    actionAriaLabel={t('settings.linkSafetyRefreshBtn')}
                     onAction={() => void loadLists()}
                   />
                 </SettingsCard>

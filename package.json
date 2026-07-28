@@ -61,7 +61,7 @@
     "test:gdpr-zip": "tsx tests/gdpr-zip.smoke.mjs",
     "test:gdpr-export": "tsx tests/gdpr-export.smoke.mjs",
     "test:link-safety": "tsx tests/link-safety-lists.smoke.mjs",
-    "test:link-safety-ui": "playwright test tests/link-safety-settings.spec.ts tests/link-safety-check.spec.ts"
+    "test:link-safety-ui": "playwright test tests/link-safety-settings.spec.ts tests/link-safety-check.spec.ts tests/link-safety-refresh.spec.ts"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

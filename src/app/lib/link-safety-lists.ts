@@ -85,6 +85,13 @@ export const LINK_SAFETY_ESTIMATED_STORED_BYTES = 4.5 * 1024 * 1024;
 /** Feuert nach jeder Änderung am Listen-Bestand (geladen, aufgefrischt, gelöscht). */
 export const LINK_SAFETY_LISTS_EVENT = "aregoland-link-safety-lists-changed";
 
+/**
+ * Ab wann gilt der Bestand als alt? Eine Woche (Aras' Vorgabe aus 838j als
+ * leicht änderbarer Standard). Danach FRAGT die App einmal, ob aufgefrischt
+ * werden soll — erzwungen wird nie etwas, und eine alte Liste prüft weiter.
+ */
+export const LINK_SAFETY_STALE_MS = 7 * 24 * 60 * 60 * 1000;
+
 // ── Reine Rechen-Seite (ohne Browser-Umgebung testbar) ───────────────────────
 
 /**
@@ -400,6 +407,24 @@ async function clearStoredLists(): Promise<void> {
   } finally {
     db.close();
   }
+}
+
+/**
+ * Alter des Bestands in ganzen Tagen (nach der ÄLTESTEN Liste, damit eine
+ * einzeln nachgeladene Liste den Bestand nicht jünger aussehen lässt als er ist).
+ * `null`, wenn nichts geladen ist.
+ */
+export function linkSafetyAgeDays(): number | null {
+  const { fetchedAt } = getLinkSafetyStatus();
+  if (!fetchedAt) return null;
+  return Math.max(0, Math.floor((Date.now() - fetchedAt) / (24 * 60 * 60 * 1000)));
+}
+
+/** Ist der Bestand älter als {@link LINK_SAFETY_STALE_MS}? */
+export function isLinkSafetyStale(): boolean {
+  const { fetchedAt } = getLinkSafetyStatus();
+  if (!fetchedAt) return false;
+  return Date.now() - fetchedAt > LINK_SAFETY_STALE_MS;
 }
 
 // ── Felder im Arbeitsspeicher ────────────────────────────────────────────────

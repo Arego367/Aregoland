@@ -1,11 +1,18 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
+import { useTranslation } from "react-i18next";
 import { isLinkSafetyEnabled, LINK_SAFETY_EVENT } from "@/app/lib/link-safety";
 import {
   LINK_SAFETY_LISTS_EVENT,
+  downloadLinkSafetyLists,
   ensureLinkSafetyIndexLoaded,
   isLinkListed,
   isLinkSafetyIndexReady,
+  isLinkSafetyStale,
+  linkSafetyAgeDays,
 } from "@/app/lib/link-safety-lists";
+import { showAppToast } from "@/app/lib/app-toast";
+
+type Translate = (key: string, opts?: Record<string, unknown>) => string;
 
 /**
  * Zentraler React-Hook für die Link-Sicherheitsprüfung (866b). Gegenstück zu
@@ -39,13 +46,17 @@ function subscribe(onChange: () => void): () => void {
  * seine Warnung also nachträglich).
  */
 export function useLinkSafetyCheck(): (url: string) => boolean {
+  const { t } = useTranslation();
   // EIN Zustand statt zweier Abos: auf einem Bildschirm hängen viele Links, und
   // jedes Abo kostet Zuhörer am Fenster.
   const state = useSyncExternalStore(subscribe, snapshot, offSnapshot);
 
   useEffect(() => {
     if (state === "no-list") void ensureLinkSafetyIndexLoaded();
-  }, [state]);
+    // „Beim nächsten Prüf-Vorgang" (866c): sobald wirklich geprüft wird, fragt
+    // ein alter Bestand einmal nach — nicht beim App-Start ins Leere.
+    if (state === "ready") maybeAskToRefresh(t);
+  }, [state, t]);
 
   return useCallback(
     (url: string) => (state === "ready" ? isLinkListed(url) : false),
@@ -62,3 +73,49 @@ function snapshot(): CheckState {
 
 /** Beim Rendern ohne Browser (Test/SSR) wird nie geprüft. */
 const offSnapshot = (): CheckState => "off";
+
+// ── Auffrisch-Frage bei altem Bestand (866c) ─────────────────────────────────
+
+/**
+ * Einmal je App-Sitzung. Wer „Später" wählt (oder den Hinweis wegwischt), soll
+ * nicht bei jedem Bildschirm erneut gefragt werden — der alte Bestand prüft ja
+ * weiter. Beim nächsten App-Start kommt die Frage wieder, solange er alt bleibt.
+ */
+let refreshAsked = false;
+
+/** Nur für Tests: die Sitzungs-Merke zurücksetzen. */
+export function resetLinkSafetyRefreshAsk(): void {
+  refreshAsked = false;
+}
+
+function maybeAskToRefresh(t: Translate): void {
+  if (refreshAsked || !isLinkSafetyStale()) return;
+  const days = linkSafetyAgeDays();
+  if (days === null) return;
+  refreshAsked = true;
+
+  showAppToast({
+    text: t("links.staleHint", { count: days }),
+    type: "warning",
+    durationMs: 12_000,
+    actions: [
+      { label: t("links.staleRefresh"), onAction: () => void refreshLists(t) },
+      // „Später" schließt nur — mit dem vorhandenen Bestand wird weiter geprüft.
+      { label: t("links.staleLater"), onAction: () => {} },
+    ],
+  });
+}
+
+/** Listen neu laden und das Ergebnis sagen. Auch bei Fehlschlag bleibt der alte Bestand. */
+async function refreshLists(t: Translate): Promise<void> {
+  showAppToast({ text: t("links.staleRefreshing"), type: "info" });
+  try {
+    const { failed } = await downloadLinkSafetyLists();
+    showAppToast({
+      text: failed.length > 0 ? t("links.staleRefreshFailed") : t("links.staleRefreshed"),
+      type: failed.length > 0 ? "danger" : "success",
+    });
+  } catch {
+    showAppToast({ text: t("links.staleRefreshFailed"), type: "danger" });
+  }
+}
