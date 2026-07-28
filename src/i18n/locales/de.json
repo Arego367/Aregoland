@@ -3227,7 +3227,13 @@
   },
   "links": {
     "blockedSelf": "Links sind ausgeschaltet. Zum Einschalten: Einstellungen → Konto → Sicherheit.",
-    "blockedGuardian": "Links sind ausgeschaltet. Dein Verwalter kann sie für dich einschalten."
+    "blockedGuardian": "Links sind ausgeschaltet. Dein Verwalter kann sie für dich einschalten.",
+    "riskyBadge": "als gefährlich gemeldet",
+    "riskyTitle": "Vorsicht — diese Adresse ist gemeldet",
+    "riskyDesc": "Sie steht auf einer Liste bekannter Betrugs- oder Schadseiten. Öffne sie nur, wenn du ganz sicher bist, dass sie in Ordnung ist.",
+    "riskyCancel": "Nicht öffnen",
+    "riskyOpenAnyway": "Trotzdem öffnen",
+    "riskyScanned": "Vorsicht: Diese Adresse steht auf einer Liste bekannter Betrugs- oder Schadseiten."
   },
   "discover": {
     "title": "Entdecken",

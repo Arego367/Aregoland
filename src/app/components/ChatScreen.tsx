@@ -21,8 +21,7 @@ import { externalizeMedia, hasMedia } from "@/app/lib/chat-media";
 import { PHOTO_MAX_EDGE } from "@/app/lib/moments";
 import { useMediaUrl, useChatMediaView } from "@/app/hooks/use-chat-media";
 import MediaPreviewTile from "@/app/components/MediaPreviewTile";
-import { useLinksAllowed } from "@/app/hooks/use-links-allowed";
-import BlockedLink from "@/app/components/BlockedLink";
+import ContentLink from "@/app/components/ContentLink";
 import { logDiag } from "@/app/lib/diagnostics";
 import { mirrorChatMessage } from "@/app/lib/chat-mirror-sync";
 import { resolveCanonicalRoomId, getPeerIdFromRoomId } from "@/app/lib/app-helpers";
@@ -550,16 +549,22 @@ function truncateUrl(url: string, max = 50): string {
   }
 }
 
-function linkifyText(text: string, linksAllowed: boolean): (string | JSX.Element)[] {
+function linkifyText(text: string): (string | JSX.Element)[] {
   const parts = text.split(URL_REGEX);
   return parts.map((part, i) => {
     if (!/^https?:\/\//.test(part)) return part;
-    // 838b/d: Ist „Links erlauben" aus, bleibt die Adresse reiner Text — nicht
-    // klickbar, ohne Link-Farbe/Unterstreichung; Antippen zeigt den Hinweis.
-    if (!linksAllowed) {
-      return <BlockedLink key={i} className="break-all">{truncateUrl(part)}</BlockedLink>;
-    }
-    return <a key={i} href={part} target="_blank" rel="noopener noreferrer" className="underline break-all hover:opacity-80">{truncateUrl(part)}</a>;
+    // ContentLink entscheidet beides an einer Stelle: klickbar (838b) und gegen
+    // die lokalen Gefahren-Listen geprüft (866b).
+    return (
+      <ContentLink
+        key={i}
+        href={part}
+        className="underline break-all hover:opacity-80"
+        blockedClassName="break-all"
+      >
+        {truncateUrl(part)}
+      </ContentLink>
+    );
   });
 }
 
@@ -604,7 +609,6 @@ export default function ChatScreen({
 }: ChatScreenProps) {
   const { t, i18n } = useTranslation();
   // 838b: Zentraler Link-Schalter — steuert, ob nackte URLs im Chat klickbar sind.
-  const linksAllowed = useLinksAllowed();
   // Nachrichtenverlauf: aus localStorage laden (enthält auch Hintergrund-Nachrichten)
   const [messages, setMessages] = useState<Message[]>(() =>
     loadHistory(roomId)
@@ -2430,9 +2434,9 @@ export default function ChatScreen({
                         ? msg.text.split(new RegExp(`(${searchQuery.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi')).map((part, i) =>
                             part.toLowerCase() === searchQuery.toLowerCase()
                               ? <mark key={i} className="bg-warning text-warning-fg rounded px-0.5">{part}</mark>
-                              : linkifyText(part, linksAllowed)
+                              : linkifyText(part)
                           )
-                        : linkifyText(msg.text, linksAllowed)}
+                        : linkifyText(msg.text)}
                     </p>
                   )}
                   {/* Sprachnachricht: Uhrzeit steht inline in der Player-Zeile —

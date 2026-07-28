@@ -1,4 +1,4 @@
-import { Share2, RotateCcw, Download, Clock, Camera, UserPlus, Baby, Calendar as CalendarIcon, ExternalLink, FileText, X, KeyRound, ShieldCheck, Home, Smartphone, Loader2, Check, QrCode, Hash, Copy, RefreshCw } from "lucide-react";
+import { Share2, RotateCcw, Download, Clock, Camera, UserPlus, Baby, Calendar as CalendarIcon, ExternalLink, TriangleAlert, FileText, X, KeyRound, ShieldCheck, Home, Smartphone, Loader2, Check, QrCode, Hash, Copy, RefreshCw } from "lucide-react";
 import AppHeader from "./AppHeader";
 import Button from "./Button";
 import Tabs from "./Tabs";
@@ -26,6 +26,9 @@ import { isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
 import { childLinkErrorMessage } from "@/app/lib/child-link-error";
 import { useLinksAllowed } from "@/app/hooks/use-links-allowed";
 import { linkBlockedHintKey } from "@/app/lib/allow-links";
+import { useLinkSafetyCheck } from "@/app/hooks/use-link-safety";
+import { LinkSafetyWarningDialog } from "@/app/components/ContentLink";
+import NoticeBox from "./NoticeBox";
 import { Html5Qrcode } from "html5-qrcode";
 
 interface QRCodeScreenProps {
@@ -181,6 +184,10 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
   // 838b: Ist „Links erlauben" aus, wird eine gescannte Web-Adresse nur als Text
   // gezeigt — der „Link öffnen"-Knopf entfällt (kein Weg nach draußen).
   const linksAllowed = useLinksAllowed();
+  // 866b: Auch die gescannte Adresse läuft durch die lokale Prüfung — sie ist
+  // kein `<a>` (Knopf mit window.open), darum hier direkt statt über ContentLink.
+  const isRisky = useLinkSafetyCheck();
+  const [qrWarnOpen, setQrWarnOpen] = useState(false);
   const identity = useMemo(() => loadIdentity(), []);
   // Aufgabe 359: öffentliche AL-ID unter dem Code zeigen statt des Krypto-
   // Fingerabdrucks. Aufgabe 425: KEIN Fallback mehr auf die Geräte-ID — liegt die
@@ -1071,10 +1078,26 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                       {!linksAllowed && (
                         <p className="text-xs text-fg-muted">{t(linkBlockedHintKey())}</p>
                       )}
+                      {linksAllowed && isRisky(scanResult.url) && (
+                        <NoticeBox tone="danger" icon={<TriangleAlert size={16} aria-hidden="true" />}>
+                          {t('links.riskyScanned')}
+                        </NoticeBox>
+                      )}
+                      {qrWarnOpen && (
+                        <LinkSafetyWarningDialog
+                          href={scanResult.url}
+                          open={qrWarnOpen}
+                          onOpenChange={setQrWarnOpen}
+                          onConfirm={() => window.open(scanResult.url, "_blank", "noopener,noreferrer")}
+                        />
+                      )}
                       <div className="flex gap-3">
                         {linksAllowed && (
                           <Button
-                            onClick={() => window.open(scanResult.url, "_blank")}
+                            onClick={() => {
+                              if (isRisky(scanResult.url)) setQrWarnOpen(true);
+                              else window.open(scanResult.url, "_blank", "noopener,noreferrer");
+                            }}
                             className="flex-1"
                           >
                             <ExternalLink size={16} />

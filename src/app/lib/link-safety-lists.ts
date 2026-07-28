@@ -575,10 +575,19 @@ export function ensureLinkSafetyIndexLoaded(): Promise<boolean> {
     if (summary.length > 0 && indexCache.size === 0) writeSummary([]);
     indexLoaded = true;
     loadingIndexes = null;
+    // Weckt die Prüf-Stelle: bis hierher konnte sie nicht prüfen, ab jetzt schon.
+    if (typeof window !== "undefined" && indexCache.size > 0) {
+      window.dispatchEvent(new Event(LINK_SAFETY_LISTS_EVENT));
+    }
     return indexCache.size > 0;
   })();
 
   return loadingIndexes;
+}
+
+/** Liegt mindestens ein Feld im Arbeitsspeicher? Nur dann kann geprüft werden. */
+export function isLinkSafetyIndexReady(): boolean {
+  return indexCache.size > 0;
 }
 
 /**

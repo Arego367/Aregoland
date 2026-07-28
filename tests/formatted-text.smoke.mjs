@@ -60,7 +60,10 @@ ok(/<strong[\s>]/.test(html) && /<em[\s>]/.test(html), "fett und kursiv sind ech
 // 3. Links: unterstrichen (Farbe nie das einzige Merkmal) + sicher geöffnet
 const link = html.match(/<a [^>]*>/)?.[0] ?? "";
 ok(/underline/.test(link), "Link ist unterstrichen, nicht nur farbig");
-ok(/rel="noreferrer"/.test(link), "Link öffnet mit rel=noreferrer");
+// `noopener` kam mit der zentralen Link-Fläche (ContentLink, 866b) dazu: der
+// neue Tab darf nicht per `window.opener` auf unsere Seite zurückgreifen.
+ok(/rel="[^"]*noreferrer/.test(link), "Link öffnet mit rel=noreferrer");
+ok(/rel="[^"]*noopener/.test(link), "Link öffnet ohne Rückgriff (noopener)");
 ok(/target="_blank"/.test(link), "Link öffnet in neuem Tab");
 ok(/href="https:\/\/aregoland\.eu"/.test(link), "Link trägt sein geprüftes Ziel");
 
