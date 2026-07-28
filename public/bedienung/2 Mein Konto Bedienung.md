@@ -217,6 +217,31 @@ Wenn dein Kind seinen Spitznamen ändert (sofern erlaubt), bekommst du eine **Ec
 
 **Wenn das Kind 18 wird:** die EUDI-Verifizierung macht aus dem verwalter-geschützten Konto ein eigenständiges Erwachsenen-Konto — alte AL-ID bleibt, FSK wird angehoben, und die Verwalter-Verknüpfung wird **sofort und vollständig gekappt** (der Server löscht die Verwalter-Bindung auf allen Geräten — die Eltern verlieren jede Kontrolle auf einen Schlag).
 
+### Handy vom Kind verloren oder zurückgesetzt
+
+Das Handy deines Kindes geht verloren, geht kaputt oder wird zurückgesetzt. Früher war damit das ganze Konto weg — die Aregoland-ID, die Altersfreigabe, eure Verknüpfung. Jetzt holst du es selbst zurück.
+
+Das geht, **solange dein Kind unter Altersfreigabe 12 steht**. Ab 12 holt sich dein Kind sein Konto selbst mit seinem Altersnachweis zurück — da kommst du dann nicht mehr ran. Das ist Absicht.
+
+**So geht's:**
+
+1. Richte die App auf dem neuen Handy deines Kindes ein und wähle dort **„Dieses Gerät zu meinem Konto hinzufügen"** — es zeigt dann einen QR-Code.
+2. Auf deinem Handy: **Kreis → dein Kind antippen → „Verwalten" → „Gerät ersetzen"**.
+3. Tippe auf **„Konto retten"**.
+4. Scanne den QR-Code vom Handy deines Kindes.
+
+Fertig. Dein Kind ist mit demselben Konto zurück: **gleiche Aregoland-ID, gleiche Altersfreigabe, weiter mit dir verknüpft**. Seine Kontakte erkennen es wieder — niemand muss es neu hinzufügen.
+
+**Was NICHT zurückkommt: die Inhalte.** Chats, Termine, Bilder und Notizen lagen nur auf dem alten Handy. Wir speichern davon nichts auf unserem Server — auch nicht verschlüsselt. Gibt es kein zweites Handy deines Kindes, das noch lebt, sind diese Sachen weg. Zurück kommt die **Identität**, nicht der Verlauf.
+
+**Beide Handys müssen dabei online sein.** Der Code läuft direkt von deinem Handy zum neuen, nicht über einen Zwischenspeicher. Meldet sich das neue Handy nicht zurück, siehst du einen Hinweis statt eines falschen Häkchens — dann noch einmal scannen.
+
+**Das alte Gerät erst danach entfernen.** Im selben Bereich unter „Geräte" steht das alte Handy noch. Entferne es dort — aber **erst, wenn das neue verbunden ist**: Das alte Gerät ist die Quelle für Altersfreigabe und eure Verknüpfung.
+
+**Deine Einstellungen kommen von allein nach** — Sprache, Startbildschirm, Benachrichtigungen, Ruhezeiten, sichtbare Kalender-Layer, Welt, „Gefällt mir", Links und der Name deines Kindes. Nicht sofort: erst wenn dein Handy und das neue Handy einmal gleichzeitig online waren. **Eine Ausnahme: die freigegebenen Kontakte** — die gibst du einmal neu frei.
+
+**Dein Kind sieht, dass du das gemacht hast** — die Rettung steht in seinem Änderungsverlauf. Nichts passiert unsichtbar.
+
 ### Links erlauben (klickbare Links an/aus)
 
 In den Einstellungen unter **Konto → Sicherheit** gibt es den Schalter **„Links erlauben"**. Er ist **von Anfang an aus**.
@@ -295,6 +320,8 @@ Aregoland läuft auf mehreren Geräten gleichzeitig. Sie teilen denselben EUDI-H
 Privates und Arbeit getrennt halten? Aregoland kennt „Profile". Jedes Profil hat eigene AL-ID, eigene Kontakte, eigene Räume — nach außen wie eine eigenständige Identität; niemand sieht, dass mehrere Profile zur selben Person gehören.
 
 **Neues Profil:** Einstellungen → KONTO → „Profile" → „Neues Profil erstellen" → internen Namen vergeben (nur du siehst ihn). **Voraussetzung:** nur mit **verifizierter FSK 18** und auf einem **vertrauten (EUDI-bestätigten) Gerät** — sonst ist der Knopf gesperrt. **Wechseln:** beim App-Start (bei mehr als einem Profil) oder jederzeit über die Profile-Liste; bei mehreren Profilen erscheint im Einstellungs-Header auch ein Profil-Chip, der in die Profile-Liste führt. Pro Profil getrennt ist **alles** außer Dark-Mode und Sprache.
+
+**Benachrichtigungen bekommt immer nur das Profil, in dem du gerade bist.** Für die anderen Profile klingelt nichts, solange du nicht hineinwechselst — dort wartende Nachrichten siehst du erst beim Wechseln. Grund: Der Weck-Ruf vom Server ist bewusst inhaltsleer (er verrät nicht, wer dir schreibt) — damit lässt sich auch nicht sagen, für welches Profil er gedacht war.
 
 ### Daten löschen (Konto zurücksetzen / lokal löschen / Profildaten)
 
