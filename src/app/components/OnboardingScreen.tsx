@@ -262,8 +262,16 @@ export default function OnboardingScreen({ onComplete }: Props) {
     deviceProcessed.current = false;
     setDeviceState("waiting");
     setDeviceError(null);
-    setDeviceQr(buildDeviceAddQrPayload(identity));
-  }, [mode]);
+    // 876y: async, weil ein Gerät mit Hardware-Identität dabei seinen
+    // Siegel-Schlüssel anlegt (einmalig) und ihn in den Code aufnimmt.
+    let cancelled = false;
+    void buildDeviceAddQrPayload(identity).then((code) => {
+      if (!cancelled) setDeviceQr(code);
+    }).catch(() => {
+      if (!cancelled) setDeviceError(t("onboarding.deviceAddError"));
+    });
+    return () => { cancelled = true; };
+  }, [mode, t]);
 
   // Auf den verschlüsselten Account-Anker lauschen (vom Inbox-Listener gefeuert).
   useEffect(() => {

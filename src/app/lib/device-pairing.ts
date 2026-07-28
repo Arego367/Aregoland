@@ -49,6 +49,7 @@ import { deriveDeviceIdFromJwk } from "@/app/auth/crypto";
 import { encryptStringForRecipient, decryptStringFromSender } from "@/app/lib/cross-owner-crypto";
 import { relayToInbox } from "@/app/lib/inbox-relay";
 import { stampAregoCode, parseAregoCode } from "@/app/lib/arego-code";
+import { ensureDeviceSealKey, getDeviceSealPrivateKey } from "@/app/lib/device-seal-key";
 
 /** Legacy-Präfix des kompakten Geräte-Koppel-Codes (580): `ADP1:<id>:<key>`.
  *  Seit 582c trägt der erzeugte Code stattdessen das einheitliche Typ-Kennzeichen
@@ -76,6 +77,15 @@ export const DEVICE_ADD_ACK_EVENT = "aregoland-device-add-anchor-ack";
 export interface DeviceAddQr {
   deviceId: string;
   publicKeyJwk: JsonWebKey;
+  /**
+   * 876y: Öffentlicher SIEGEL-Schlüssel des neuen Geräts (optionaler dritter
+   * Code-Teil). Nur Geräte mit HARDWARE-Identität (Android-Keystore/WebAuthn)
+   * senden ihn: ihr Identitäts-Schlüssel verlässt die Hardware nie, mit ihm ist
+   * clientseitig kein ECDH möglich — der Umschlag muss darum gegen diesen
+   * Software-Schlüssel verschlossen werden ({@link device-seal-key}). Fehlt er
+   * (Software-Identität, Alt-Code), gilt unverändert der Identitäts-Schlüssel.
+   */
+  sealPublicKeyJwk?: JsonWebKey;
 }
 
 /**
@@ -160,9 +170,21 @@ export function jwkFromRawPoint(raw: Uint8Array): JsonWebKey | null {
  * (582c — einheitliches Typ-Kennzeichen statt Insel-Präfix; 580 — schlank statt
  * JWK-JSON, siehe Datei-Kopf). Der Rumpf bleibt `<deviceId>:<rohPunkt-b64url>`.
  */
-export function buildDeviceAddQrPayload(identity: UserIdentity): string {
+export async function buildDeviceAddQrPayload(identity: UserIdentity): Promise<string> {
   const raw = rawPointFromJwk(identity.publicKeyJwk);
-  return stampAregoCode("device", `${identity.deviceId}:${bytesToBase64Url(raw)}`);
+  const body = `${identity.deviceId}:${bytesToBase64Url(raw)}`;
+  // 876y: Hat dieses Gerät KEINEN verwendbaren Software-Schlüssel (Android-
+  // Keystore / WebAuthn), kann es einen ECDH-Umschlag gegen seinen Identitäts-
+  // Schlüssel nicht öffnen — die Kopplung scheiterte dort IMMER still. Dann
+  // reist zusätzlich der öffentliche Siegel-Schlüssel mit, als dritter Teil.
+  // Geräte mit Software-Identität senden den unveränderten zweiteiligen Code:
+  // dort ändert sich nichts, alte Scanner lesen ihn weiter wie bisher.
+  if (!identity.privateKeyJwk) {
+    const seal = await ensureDeviceSealKey();
+    const sealRaw = rawPointFromJwk(seal.publicKeyJwk);
+    return stampAregoCode("device", `${body}:${bytesToBase64Url(sealRaw)}`);
+  }
+  return stampAregoCode("device", body);
 }
 
 /**
@@ -189,8 +211,10 @@ export async function parseDeviceAddQrPayload(scanned: string): Promise<DeviceAd
  *  Selbst-Zertifizierung. Geteilt von `AG1d:` (582c) und `ADP1:` (580). */
 async function parseCompactDeviceAddBody(body: string): Promise<DeviceAddQr | null> {
   const parts = body.split(":");
-  if (parts.length !== 2) return null;
-  const [deviceId, keyB64] = parts;
+  // 876y: zwei Teile = Software-Identität (unverändert), drei Teile = zusätzlich
+  // der öffentliche Siegel-Schlüssel eines Hardware-Geräts.
+  if (parts.length !== 2 && parts.length !== 3) return null;
+  const [deviceId, keyB64, sealB64] = parts;
   if (!deviceId || !keyB64) return null;
   let publicKeyJwk: JsonWebKey | null;
   try {
@@ -207,8 +231,20 @@ async function parseCompactDeviceAddBody(body: string): Promise<DeviceAddQr | nu
   } catch {
     return null;
   }
+  // Die Selbst-Zertifizierung prüft weiter GENAU den Identitäts-Schlüssel — der
+  // Siegel-Schlüssel ist reines Umschlag-Material und beweist keine Identität.
   if (!deviceIdSelfCertifies(derived, deviceId)) return null;
-  return { deviceId, publicKeyJwk };
+  let sealPublicKeyJwk: JsonWebKey | undefined;
+  if (sealB64) {
+    try {
+      sealPublicKeyJwk = jwkFromRawPoint(base64UrlToBytes(sealB64)) ?? undefined;
+    } catch {
+      // Kaputter Siegel-Teil → lieber ohne weiter (der Empfänger meldet sich dann
+      // schlicht nicht) als den ganzen, gültig selbst-zertifizierten Code verwerfen.
+      sealPublicKeyJwk = undefined;
+    }
+  }
+  return sealPublicKeyJwk ? { deviceId, publicKeyJwk, sealPublicKeyJwk } : { deviceId, publicKeyJwk };
 }
 
 /** Altes Format: JSON `{kind:"aregoland-device-add", deviceId, publicKeyJwk}`. */
@@ -266,7 +302,13 @@ export async function sendAccountAnchorToNewDevice(target: DeviceAddQr): Promise
   // fehlt es noch (Bestandsgerät direkt nach dem Update), wird es hier erzeugt.
   const accountSecret = ensureAccountSecret();
   const anchor = JSON.stringify({ v: ANCHOR_VERSION, eudi_hash: eudiHash, account_secret: accountSecret });
-  const sealed = await encryptStringForRecipient(target.deviceId, target.publicKeyJwk, anchor);
+  // 876y: Gegen den SIEGEL-Schlüssel verschließen, wenn das Ziel einen mitgeschickt
+  // hat (Hardware-Identität — mit deren Schlüssel kann es clientseitig kein ECDH).
+  // Sonst unverändert gegen den Identitäts-Schlüssel. Die HKDF-Domäne bleibt in
+  // beiden Fällen die Geräte-ID, beide Seiten rechnen also dasselbe.
+  const sealed = await encryptStringForRecipient(
+    target.deviceId, target.sealPublicKeyJwk ?? target.publicKeyJwk, anchor,
+  );
   relayToInbox(target.deviceId, {
     type: DEVICE_ADD_ANCHOR_TYPE,
     sealed,
@@ -309,7 +351,13 @@ export async function sendChildAccountAnchorToNewDevice(
     eudi_hash: anchorValue,
     guardian_ids: guardianIds.filter((g) => typeof g === "string" && g.length > 0),
   });
-  const sealed = await encryptStringForRecipient(target.deviceId, target.publicKeyJwk, anchor);
+  // 876y: Gegen den SIEGEL-Schlüssel verschließen, wenn das Ziel einen mitgeschickt
+  // hat (Hardware-Identität — mit deren Schlüssel kann es clientseitig kein ECDH).
+  // Sonst unverändert gegen den Identitäts-Schlüssel. Die HKDF-Domäne bleibt in
+  // beiden Fällen die Geräte-ID, beide Seiten rechnen also dasselbe.
+  const sealed = await encryptStringForRecipient(
+    target.deviceId, target.sealPublicKeyJwk ?? target.publicKeyJwk, anchor,
+  );
   relayToInbox(target.deviceId, {
     type: DEVICE_ADD_ANCHOR_TYPE,
     sealed,
@@ -394,8 +442,15 @@ export function waitForAccountAnchorAck(
 export async function decodeReceivedAccountAnchor(sealed: string): Promise<{ eudiHash: string; accountSecret: string | null; guardianIds: string[] }> {
   const self = loadIdentity();
   if (!self) throw new Error("device_pairing_no_identity");
-  if (!self.privateKeyJwk) throw new Error("device_pairing_no_software_key");
-  const plain = await decryptStringFromSender(self.privateKeyJwk, self.deviceId, sealed);
+  // 876y: Ein Gerät mit HARDWARE-Identität (Android-Keystore/WebAuthn) hat keinen
+  // Software-Schlüssel und kann mit dem Identitäts-Schlüssel kein ECDH rechnen —
+  // hier brach die Kopplung bisher IMMER ab (`device_pairing_no_software_key`),
+  // das neue Gerät quittierte nie und der Sender zeigte „beide müssen online
+  // sein". Solche Geräte haben ihren Siegel-Schlüssel im Koppel-Code mitgeschickt
+  // und öffnen den Umschlag damit. Die HKDF-Domäne bleibt die Geräte-ID.
+  const openingKey = self.privateKeyJwk ?? getDeviceSealPrivateKey();
+  if (!openingKey) throw new Error("device_pairing_no_software_key");
+  const plain = await decryptStringFromSender(openingKey, self.deviceId, sealed);
   let obj: unknown;
   try {
     obj = JSON.parse(plain);

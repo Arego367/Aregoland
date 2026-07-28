@@ -58,8 +58,10 @@ globalThis.WebSocket = FakeWebSocket;
 
 const { deriveDeviceId, exportKeyPairAsJWK, generateIdentityKeyPair } =
   await import("../src/app/auth/crypto.ts");
-const { sendChildAccountAnchorToNewDevice, sendAccountAnchorToNewDevice, decodeReceivedAccountAnchor } =
-  await import("../src/app/lib/device-pairing.ts");
+const {
+  sendChildAccountAnchorToNewDevice, sendAccountAnchorToNewDevice, decodeReceivedAccountAnchor,
+  buildDeviceAddQrPayload, parseDeviceAddQrPayload,
+} = await import("../src/app/lib/device-pairing.ts");
 
 let failed = 0;
 function ok(cond, msg) {
@@ -140,7 +142,60 @@ ok(ownDecoded.eudiHash === "f".repeat(64), "Selbst-Koppeln: eigener Anker kommt 
 ok(typeof ownDecoded.accountSecret === "string" && ownDecoded.accountSecret.length > 0, "Selbst-Koppeln: Konto-Geheimnis reist weiter mit");
 ok(ownDecoded.guardianIds.length === 0, "Selbst-Koppeln: keine Verwalter-IDs im Umschlag");
 
-// ── 5) Leerer Anker bricht ab ───────────────────────────────────────────────
+// ── 5) Hardware-Gerät (Android-Keystore): Siegel-Schlüssel ──────────────────
+// Der eigentliche Feld-Fehler (876y): Auf der Android-Hülle bekommt JEDE frische
+// Installation eine Keystore-Identität — der private Schlüssel verlässt die
+// Hardware nie, es gibt kein privateKeyJwk, und die WebView kann damit kein ECDH
+// rechnen. Der Umschlag war für so ein Gerät unöffenbar, es quittierte nie, und
+// der Verwalter sah nach 20 s „beide Geräte müssen online sein". Betroffen war
+// JEDE Kopplung auf ein Android-Gerät, nicht nur der Verwalter-Weg.
+const hwDevice = await makeIdentity("Android-Handy (Keystore)");
+delete hwDevice.privateKeyJwk;          // Keystore: privater Teil ist nicht auslesbar
+hwDevice.keyType = "android-keystore";
+hwDevice.keystoreAlias = "aregoland-identity";
+setActiveIdentity(hwDevice);
+localStorage.removeItem("aregoland_device_seal_key");
+
+// Das Hardware-Gerät baut seinen Koppel-Code — dabei entsteht der Siegel-Schlüssel.
+const hwCode = await buildDeviceAddQrPayload(hwDevice);
+const hwTarget = await parseDeviceAddQrPayload(hwCode);
+ok(!!hwTarget, "Koppel-Code des Hardware-Geräts ist gültig (Selbst-Zertifizierung greift)");
+ok(!!hwTarget?.sealPublicKeyJwk, "Hardware-Gerät schickt seinen Siegel-Schlüssel mit");
+ok(hwTarget?.deviceId === hwDevice.deviceId, "Geräte-ID bleibt der Fingerabdruck des IDENTITÄTS-Schlüssels");
+
+// Verwalter schickt den Kind-Anker an dieses Hardware-Gerät.
+setActiveIdentity(guardian);
+relayed.length = 0;
+await sendChildAccountAnchorToNewDevice(hwTarget, CHILD_ANCHOR, GUARDIAN_IDS);
+await new Promise((r) => setTimeout(r, 30));
+const hwEnvelope = lastSealed();
+ok(!!hwEnvelope, "Umschlag ans Hardware-Gerät ging raus");
+
+// Und das Hardware-Gerät kann ihn öffnen — vor 876y warf das hier
+// `device_pairing_no_software_key` und die Kopplung scheiterte still.
+setActiveIdentity(hwDevice);
+// try/catch, damit der ALTE Zustand als lesbarer Fehlschlag erscheint statt die
+// Datei abzubrechen — er warf hier `device_pairing_no_software_key`.
+let hwDecoded = null;
+let hwError = null;
+try { hwDecoded = await decodeReceivedAccountAnchor(hwEnvelope.sealed); } catch (e) { hwError = e?.message || String(e); }
+ok(!hwError, `Hardware-Gerät öffnet den Umschlag (Keystore-Konto koppelbar)${hwError ? ` — Fehler: ${hwError}` : ""}`);
+ok(hwDecoded?.eudiHash === CHILD_ANCHOR, "Hardware-Gerät liest den richtigen Konto-Anker");
+ok(
+  hwDecoded?.guardianIds.length === GUARDIAN_IDS.length,
+  "auch beim Hardware-Gerät reisen die Verwalter-IDs mit",
+);
+
+// Gegenprobe: Ein Software-Gerät sendet WEITER den unveränderten zweiteiligen
+// Code — dort darf sich nichts ändern, sonst brechen alte Scanner.
+setActiveIdentity(ownDevice);
+const swCode = await buildDeviceAddQrPayload(ownDevice);
+const swTarget = await parseDeviceAddQrPayload(swCode);
+ok(!swTarget?.sealPublicKeyJwk, "Software-Gerät sendet KEINEN Siegel-Schlüssel (Code unverändert)");
+ok(swCode.split(":").length === 3, "Software-Code bleibt zweiteilig (Präfix + ID + Schlüssel)");
+ok(hwCode.split(":").length === 4, "Hardware-Code trägt genau einen Teil mehr");
+
+// ── 6) Leerer Anker bricht ab ───────────────────────────────────────────────
 setActiveIdentity(guardian);
 let emptyRejected = false;
 try {

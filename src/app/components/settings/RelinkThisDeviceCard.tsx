@@ -117,7 +117,9 @@ export default function RelinkThisDeviceCard({ t, isOpen, onToggle }: Props) {
     processed.current = false;
     setError(null);
     setCopied(false);
-    setQr(buildDeviceAddQrPayload(id));
+    // 876y: async, weil ein Gerät mit Hardware-Identität dabei seinen
+    // Siegel-Schlüssel anlegt (einmalig) und ihn in den Code aufnimmt.
+    void buildDeviceAddQrPayload(id).then(setQr).catch(() => setQr(null));
     setState("waiting");
   }, []);
 
