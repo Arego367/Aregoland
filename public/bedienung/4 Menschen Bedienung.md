@@ -193,3 +193,7 @@ So sparen wir oben die Bar, und es gibt keine künstliche Obergrenze mehr für d
 ### Ich habe meinen alten Chat verloren?
 
 Nein — alle deine alten Nachrichten, Anrufe und Kontakte sind weiterhin da. Aregoland zeigt sie jetzt nur in einer Liste statt in drei. Nichts wurde gelöscht, nichts musst du selbst neu hinzufügen.
+
+### Warum sind Chat-Fotos auf einem Gerät nur klein?
+
+Weil dieses Gerät auf **„nur Vorschau"** steht. Du legst pro Gerät fest, ob es alles behält oder nur kleine Vorschauen hält — siehe „Pro Gerät entscheiden" in `Bedienung/10 Wolke Bedienung.md`. Auf einem Vorschau-Gerät zeigt der Chat große Fotos und Videos als kleines Spiegelbild; mit **„Original laden"** holst du das volle Bild aus deiner Wolke. Verkleinert wird nur, was dort sicher liegt — das letzte Exemplar bleibt immer ganz.

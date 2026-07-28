@@ -107,6 +107,7 @@ Tipp in der Liste auf einen Eintrag. Er öffnet sich fertig formatiert, mit Foto
 * **Gelöscht ist gelöscht.** Ein gelöschter Eintrag kommt beim nächsten Abgleich nicht wieder zurück.
 * **Fotos und Sprachnotizen sind mit dabei.** Sie gehen zusammen mit dem Text in deine Wolke — Handy weg heißt nicht mehr, dass sie weg sind. Weil Bilder und Ton Platz brauchen, steht das als Hinweis an der Zeile „Tagebuch" in den Sicherungs-Einstellungen. Willst du das nicht, schalte die Zeile dort ab: dann bleiben sie nur auf dem Gerät.
 * **Die Sicherung geht in DEINE Wolke**, nicht in unsere. Dein Gerät lädt selbst dorthin hoch, verschlüsselt. Wir sind daran nicht beteiligt.
+* **Auf „nur Vorschau"-Geräten werden Fotos klein.** Steht ein Gerät auf „nur Vorschau" (siehe „Pro Gerät entscheiden" in `Bedienung/10 Wolke Bedienung.md`), zeigt das Tagebuch dort nur ein kleines Spiegelbild deiner Fotos; mit **„Original laden"** holst du das volle Bild aus deiner Wolke. Verkleinert wird nur, was dort sicher liegt.
 
 ## Häufige Fragen
 

@@ -62,30 +62,30 @@ Standardmäßig verschlüsselt Aregoland deine Dateien **bevor** sie hochgeladen
 
 **Lesezeichen-Modus**: Wenn eine Datei schon woanders liegt (z.B. ein Share-Link aus einer anderen Cloud), kannst du sie nur in Aregoland sichtbar machen, ohne sie nochmal hochzuladen. Aregoland speichert nur den Link. Vorsicht: in diesem Modus sieht der Anbieter den Inhalt — die Aregoland-Verschlüsselung greift nicht.
 
-## Pro Gerät entscheiden: speichern oder nur ansehen
+## Pro Gerät entscheiden: behalten oder nur Vorschau
 
-Wenn du Aregoland auf mehreren Geräten benutzt (Handy + PC + Tablet), kannst du für jedes Gerät einzeln entscheiden: soll die Wolke ihre Inhalte da wirklich speichern, oder nur die Liste mit Vorschau-Bildern zeigen?
+Wenn du Aregoland auf mehreren Geräten benutzt (Handy + PC + Tablet), sagst du für jedes Gerät **eine** Sache: soll es deine Sachen wirklich behalten, oder nur kleine Vorschauen zeigen?
 
-* **Dauer-Sicherung** — alle Dateien liegen verschlüsselt und dauerhaft auf dem Gerät. Du kannst sie sofort öffnen, auch offline. Praktisch für das Gerät, das du dauernd dabei hast. (Der Schalter hieß früher „Wolke speichern"; der neue Name macht klar: das Gerät *hält* die Dateien, es lädt sie nicht irgendwo hoch.)
-* **Nur Abbild** — das Gerät zeigt nur die Liste und Vorschau-Bilder, die Datei selbst liegt woanders. Praktisch für ein altes Tablet, ein Notgerät oder das Tablet der Oma, das nicht jede Foto-Sammlung herunterziehen soll.
+* **Behalten** — die Dateien liegen verschlüsselt und dauerhaft auf dem Gerät. Du kannst sie sofort öffnen, auch offline. Praktisch für das Gerät, das du dauernd dabei hast, und für einen PC, der zuhause immer läuft.
+* **Nur Vorschau** — das Gerät hält nur kleine Vorschau-Bilder; die vollen Dateien liegen auf deinen Behalten-Geräten und in deiner Cloud. Praktisch für ein altes Tablet, ein Notgerät oder das Tablet der Oma, das nicht jede Foto-Sammlung herunterziehen soll.
 
-Den Schalter findest du auf dem Bildschirm **„Geräte & Sicherung"** (in der Wolke über **„Geräte"**, oder **Mein Konto → Geräte**), pro Geräte-Zeile. Standardmäßig macht dein Hauptgerät „Dauer-Sicherung", alle anderen Geräte zeigen nur Abbild.
+Die Wahl findest du auf dem Bildschirm **„Geräte & Sicherung"** (in der Wolke über **„Geräte"**, oder **Mein Konto → Geräte**), pro Geräte-Zeile. Standardmäßig behält dein Hauptgerät alles, alle anderen Geräte zeigen nur Vorschau.
 
-Klick auf eine Datei macht das Richtige automatisch: ist sie lokal da, öffnet sie sofort. Ist sie es nicht, holt Aregoland sie aus deinem Speicher (PC, Google Drive, NextCloud, oder wo auch immer). Ist sie nur auf einem anderen Gerät und das ist offline, kommt eine ehrliche Meldung: „Datei liegt nur auf X, gerade nicht erreichbar."
+Diese **eine** Wahl gilt für alles: Fotos und Videos aus dem Chat und dem Tagebuch, deine Wolke-Dateien und alles, was zwischen deinen Geräten abgeglichen wird. Du stellst nichts mehr für jede Art getrennt ein.
 
-In der Galerie zeigen sich große Fotos und Videos als kleines **Spiegelbild** (verkleinerte Vorschau). Das volle Bild kommt erst, wenn du es antippst oder auf **„Original laden"** gehst. So bleibt auf einem „Nur Abbild"-Gerät nur die kleine Vorschau liegen, nicht jede Datei in voller Größe.
+**So sieht „nur Vorschau" aus:** Große Fotos und Videos erscheinen als kleines **Spiegelbild** (verkleinerte Vorschau) mit **„Original laden"**. Tippst du drauf, holt Aregoland das volle Bild — aus deiner Cloud oder von einem Behalten-Gerät. Ist gerade keins davon erreichbar, sagt die App das ehrlich: „Datei liegt nur auf X, gerade nicht erreichbar." Es klappt dann, sobald das Gerät wieder da ist. Das ist bewusst so: dass deine Sicherung läuft, entscheidest du.
+
+**Weggeworfen wird nie etwas:** Ein Gerät verkleinert eine Datei nur dann auf ihr Spiegelbild, wenn das Original nachweislich woanders sicher liegt — in deiner Cloud oder auf einem anderen deiner Geräte. Das letzte Exemplar bleibt immer ganz.
+
+**Zusammen mit dem Speicher-Limit:** Hast du unter *Mein Konto → App Einstellungen → Speicher-Limit* eine Obergrenze eingetippt, gilt „behalten" bis zu dieser Grenze. Wird es eng, räumt Aregoland zuerst weg, was ohnehin nur eine Kopie war, und verkleinert erst danach die am längsten nicht angesehenen großen Sachen auf ihr Spiegelbild.
 
 ## Dein Nest — automatisch sichern und verteilen
 
-Wie deine Sachen gesichert und über deine Geräte verteilt werden, regelt das **„Nest"** auf dem Bildschirm **„Geräte & Sicherung"** (in der Wolke über **„Geräte"**, oder **Mein Konto → Geräte**). Du musst nichts anlegen — deine Geräte gleichen sich von selbst ab. Zwei Dinge stellst du hier ein:
+Wie deine Sachen gesichert und über deine Geräte verteilt werden, regelt das **„Nest"** auf dem Bildschirm **„Geräte & Sicherung"** (in der Wolke über **„Geräte"**, oder **Mein Konto → Geräte**). Du musst nichts anlegen — deine Geräte gleichen sich von selbst ab.
 
-**1. Automatisch ins Nest aufnehmen** — pro Bereich legst du fest, ob neue Sachen von selbst ins Nest wandern: **Fotos** und **Videos** sind standardmäßig **an**, **Dokumente** aus. So landen neue Aufnahmen vom Handy automatisch verschlüsselt in deiner Wolke; Aregoland zeigt sie in der Galerie-Ansicht (Raster mit Vorschau, nach Datum sortiert). Gezählt wird ab dem Einschalten — ältere Aufnahmen nimmst du über die Stapel-Auswahl dazu.
+**Automatisch ins Nest aufnehmen** — pro Bereich legst du fest, ob neue Sachen von selbst ins Nest wandern: **Fotos** und **Videos** sind standardmäßig **an**, **Dokumente** aus. So landen neue Aufnahmen vom Handy automatisch verschlüsselt in deiner Wolke; Aregoland zeigt sie in der Galerie-Ansicht (Raster mit Vorschau, nach Datum sortiert). Gezählt wird ab dem Einschalten — ältere Aufnahmen nimmst du über die Stapel-Auswahl dazu.
 
-**2. Auf welchen Geräten liegt was** — für jeden Bereich (Fotos, Videos, Dokumente und deine übrigen Aregoland-Daten) wählst du je Gerät eine von drei Möglichkeiten:
-
-* **Alle Geräte** — liegt auf jedem deiner Geräte (Standard)
-* **Nur dieses Gerät** — nur hier, sonst nirgends
-* **Nicht dieses Gerät** — überall außer hier (praktisch fürs alte Tablet, das die große Foto-Sammlung nicht ziehen soll)
+**Wo was liegt**, regelt die eine Geräte-Wahl von oben („behalten / nur Vorschau") — das stellst du nicht mehr für jede Art einzeln ein.
 
 Zusätzlich zu deinen Geräten kannst du eine Cloud als dauerhafte Sicherung einbinden; Fotos/Videos und Sprachnachrichten lassen sich dabei getrennt schalten. Warum ein zweites Gerät dein wichtigster Rettungsanker ist, steht in `Bedienung/2 Mein Konto Bedienung.md`.
 

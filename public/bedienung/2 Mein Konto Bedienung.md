@@ -125,6 +125,8 @@ Du tippst die Obergrenze selbst ein — eine Zahl in **GB**. Lässt du das Feld 
 
 Setzt du ein Limit und der Verbrauch nähert sich ihm, **warnt** die App und legt neue große Sachen (Fotos, Videos) nicht mehr ein zweites Mal auf dem Gerät ab: Die Datei bleibt in deiner eigenen Sicherung (Cloud/eigenes Gerät) und wird bei Bedarf geladen. **Gelöscht wird nichts** — die App wirft nie das einzige Exemplar von etwas weg.
 
+Wird es trotzdem eng, räumt Aregoland in dieser Reihenfolge: zuerst weg, was ohnehin nur eine Kopie war, danach werden die am längsten nicht angesehenen großen Fotos und Videos auf ihr **Spiegelbild** (kleine Vorschau) verkleinert — mit „Original laden" holst du sie jederzeit zurück. Mehr dazu unter „Pro Gerät entscheiden" in `Bedienung/10 Wolke Bedienung.md`.
+
 ### Erscheinungsbild
 
 Einstellungen → APP → „Erscheinungsbild" (ein eigener Eintrag direkt unter APP). Hier stellst du das Aussehen der ganzen App ein — viel mehr als nur Hell/Dunkel:
