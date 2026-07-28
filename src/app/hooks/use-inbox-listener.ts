@@ -52,7 +52,7 @@ import { ensureSpaceImagesLoaded } from "@/app/lib/space-image-transfer";
 import { computeAccessChangeNotices } from "@/app/lib/space-access-notify";
 import { getCurrentHeirAtIndex } from "@/app/lib/space-heirs";
 // Aufgabe 863: Rollen-/Gründer-Signatur — Empfangs-Autorisierung.
-import { resolveIncomingFounderId, computeBestGrants, applyRosterRoles, monotonicFounderLastSeen } from "@/app/lib/space-role-signature";
+import { resolveIncomingFounderId, computeBestGrants, applyRosterRoles, monotonicFounderLastSeen, mergeRoleDelegations } from "@/app/lib/space-role-signature";
 import { SpaceVersionStore } from "@/app/lib/gossip";
 import { notifySpacesChanged } from "@/app/lib/spaces-events";
 import { decideNotif } from "@/app/lib/notif-gate";
@@ -1619,7 +1619,16 @@ export function useInboxListener(args: InboxListenerArgs) {
             });
             const resolvedFounderId863 = founderRes863.founderId;
             const oldFounderId863 = founderRes863.changed ? founderRes863.oldFounderId : undefined;
-            const bestGrants863 = await computeBestGrants(msg.space_id, resolvedFounderId863, snap863?.members, msg.members as any[]);
+            // 863f: Rollen-Vollmachten verifiziert mergen (lokal + eingehend, neueste
+            // je Bevollmächtigtem). Sie entscheiden mit, ob ein von einem
+            // Bevollmächtigten signierter Rollen-Nachweis zählt — und sie tragen den
+            // WIDERRUF, der auch dann greifen muss, wenn der Sender ihn weglässt.
+            const delegations863 = await mergeRoleDelegations(
+              msg.space_id, resolvedFounderId863, snap863?.roleDelegations, (msg as any).roleDelegations,
+            );
+            const bestGrants863 = await computeBestGrants(
+              msg.space_id, resolvedFounderId863, snap863?.members, msg.members as any[], delegations863,
+            );
 
             const deletedSpaces: string[] = JSON.parse(localStorage.getItem('aregoland_deleted_spaces') ?? '[]');
             if (deletedSpaces.includes(msg.space_id)) return;
@@ -1675,9 +1684,25 @@ export function useInboxListener(args: InboxListenerArgs) {
                   members.map((m: any) => [m.deviceId, m.role, memberRoleList(m).join('|'), m.displayName ?? '', m.joinedAt ?? '', (m.rewardAwards ?? []).map((a: any) => a.id).sort().join('|')]).sort(),
                   removed.map((t: any) => [t.deviceId, t.removedAt]).sort(),
                 ]);
+                // 863f: Die Vollmachten laufen aus demselben Grund am Versions-Gate
+                // vorbei wie der Roster — ihr Merge ist verifiziert, kommutativ und
+                // idempotent (neueste je Bevollmächtigtem), ein „alter" Sync kann sie
+                // also nicht beschädigen, wohl aber einen WIDERRUF tragen, der uns
+                // fehlt. Ohne den Bypass erreichte ein Entzug ein Gerät erst beim
+                // nächsten Versions-Sprung.
+                const delSig863 = (ds: any[]) => JSON.stringify(
+                  (ds ?? []).map((d: any) => [d.delegate_device_id, d.issued_at, [...(d.capabilities ?? [])].sort().join('|')]).sort(),
+                );
+                const delChanged863 = bypassFounderId863 === resolvedFounderId863
+                  && delSig863(delegations863) !== delSig863(localSpace.roleDelegations ?? []);
                 const changed = rosterSig(authedMembers863, roster.removedMembers) !== rosterSig(localSpace.members ?? [], localSpace.removedMembers ?? []);
-                if (changed) {
-                  existing[idx] = { ...localSpace, members: authedMembers863, removedMembers: roster.removedMembers };
+                if (changed || delChanged863) {
+                  existing[idx] = {
+                    ...localSpace,
+                    members: authedMembers863,
+                    removedMembers: roster.removedMembers,
+                    ...(delChanged863 ? { roleDelegations: delegations863 } : {}),
+                  };
                   localStorage.setItem(SPACES_KEY, JSON.stringify(existing));
                   notifySpacesChanged();
                 }
@@ -1816,6 +1841,12 @@ export function useInboxListener(args: InboxListenerArgs) {
               founderTransfer: founderRes863.via === 'transfer'
                 ? (msg as any).founderTransfer
                 : (founderRes863.changed ? undefined : existing[idx]?.founderTransfer),
+              // 863f: Gemergte Vollmachten übernehmen — aber nur, wenn sie zu dem
+              // Gründer gehören, der am Ende auch gespeichert wird. Wechselt der
+              // Gründer (Übergabe/Nachfolge), sind die alten Vollmachten wertlos
+              // (sie tragen den alten `founder_id`) und werden fallen gelassen; der
+              // neue Gründer stellt seine eigenen aus.
+              roleDelegations: founderIdToStore863 === resolvedFounderId863 ? delegations863 : [],
             };
             // 814: Refs auf die verschlüsselten Haus-Bilder übernehmen (Bild-Icon
             // + Emoji-Bündel im Objekt-Speicher). Nachgeladen wird am Ende des

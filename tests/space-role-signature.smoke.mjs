@@ -43,6 +43,10 @@ const {
   createFounderTransfer, verifyFounderTransfer,
   isLegitimateSuccessionA, resolveIncomingFounderId,
   computeBestGrants, applyRosterRoles, monotonicFounderLastSeen,
+  // 863f: Rollen-Vollmacht (Weg b)
+  createRoleDelegation, verifyRoleDelegation, delegationAllowsAt,
+  mergeRoleDelegations, planDelegationChanges,
+  CAP_ASSIGN_ROLES, DELEGATION_TTL_DAYS, entitledRoleManagers,
 } = await import("../src/app/lib/space-role-signature.ts");
 
 let failed = 0;
@@ -245,6 +249,239 @@ ok(
   roleGrantCanonical({ space_id: "s", target_device_id: "d", roles: ["a", "b"], granted_at: 1, founder_id: "f" }),
   "roleGrantCanonical: Rollen-Reihenfolge ändert die Signatur nicht",
 );
+ok(
+  roleGrantCanonical({ space_id: "s", target_device_id: "d", roles: ["a"], granted_at: 1, founder_id: "f" }) !==
+  roleGrantCanonical({ space_id: "s", target_device_id: "d", roles: ["a"], granted_at: 1, founder_id: "f", issuer_id: "i" }),
+  "Gründer- und Vollmacht-Form haben getrennte Canonicals (kein Umdeuten)",
+);
+
+// ═══════════════════════════════════════════════════════════════════════════
+// 863f — ROLLEN-VOLLMACHT (Aras-Entscheidung Weg b)
+// Ein Mitglied mit dem Recht „Rollen verwalten" darf wieder Rollen vergeben —
+// abgesichert durch eine vom GRÜNDER signierte Vollmacht.
+// ═══════════════════════════════════════════════════════════════════════════
+
+const DELEGATE = await makeIdentity();   // der Bevollmächtigte (Admin)
+const TARGET = "7777aaaa8888bbbb9999cccc"; // Mitglied, dem eine Rolle gegeben wird
+const DEL_NOW = Date.UTC(2026, 6, 10);
+const TTL_MS = DELEGATION_TTL_DAYS * DAY;
+
+// ── 7) Vollmacht signieren + prüfen ──────────────────────────────────────────
+console.log("\n── Vollmacht (RoleDelegation) ──");
+await signAs(founder);
+const vollmacht = await createRoleDelegation({ spaceId: SPACE, delegateDeviceId: DELEGATE.deviceId, allowTouch: false, now: DEL_NOW });
+ok(!!vollmacht && vollmacht.founder_id === founder.deviceId, "Gründer stellt eine Vollmacht aus");
+ok(vollmacht.capabilities.includes(CAP_ASSIGN_ROLES), "Vollmacht trägt das Vergabe-Recht");
+ok(vollmacht.expires_at === DEL_NOW + TTL_MS, "Vollmacht hat eine Laufzeit (läuft von selbst ab)");
+ok(await verifyRoleDelegation(vollmacht, { spaceId: SPACE, founderId: founder.deviceId }), "gültige Vollmacht wird akzeptiert");
+ok(!(await verifyRoleDelegation(vollmacht, { spaceId: SPACE, founderId: attacker.deviceId })), "Vollmacht gegen falschen Gründer → abgelehnt");
+ok(!(await verifyRoleDelegation({ ...vollmacht, capabilities: [CAP_ASSIGN_ROLES, "x"] }, { spaceId: SPACE, founderId: founder.deviceId })), "manipulierte Capabilities (Signatur bricht) → abgelehnt");
+ok(!(await verifyRoleDelegation({ ...vollmacht, expires_at: vollmacht.expires_at + DAY }, { spaceId: SPACE, founderId: founder.deviceId })), "verlängerte Laufzeit (Signatur bricht) → abgelehnt");
+
+// KERNZIEL: Ein Bevollmächtigter kann KEINE Vollmacht ausstellen (kein Weitergeben).
+await signAs(DELEGATE);
+const weitergabe = await createRoleDelegation({ spaceId: SPACE, delegateDeviceId: attacker.deviceId, allowTouch: false, now: DEL_NOW });
+ok(!(await verifyRoleDelegation(weitergabe, { spaceId: SPACE, founderId: founder.deviceId })), "Bevollmächtigter kann KEINE Vollmacht weitergeben (founder_id ≠ Gründer)");
+
+// ── 8) Vergabe MIT Vollmacht greift, OHNE verpufft ───────────────────────────
+console.log("\n── Vergabe durch den Bevollmächtigten ──");
+const localForDel = [
+  { deviceId: founder.deviceId, role: "founder", roles: ["founder"] },
+  { deviceId: DELEGATE.deviceId, role: "admin", roles: ["admin"] },
+  { deviceId: TARGET, role: "guest", roles: ["guest"] },
+];
+const localByIdDel = new Map(localForDel.map((m) => [m.deviceId, m]));
+const GRANT_AT = DEL_NOW + DAY; // einen Tag nach Ausstellung der Vollmacht
+
+{
+  // MIT gültiger Vollmacht → greift.
+  await signAs(DELEGATE);
+  const g = await createRoleGrant({ spaceId: SPACE, targetDeviceId: TARGET, roles: ["schueler"], allowTouch: false, now: GRANT_AT, delegation: vollmacht });
+  ok(!!g && g.issuer_id === DELEGATE.deviceId && g.founder_id === founder.deviceId, "Bevollmächtigter signiert einen Grant (issuer_id gesetzt, Haus-Gründer als Anker)");
+  const best = await computeBestGrants(SPACE, founder.deviceId, localForDel, [{ deviceId: TARGET, roleGrant: g }], [vollmacht], GRANT_AT);
+  ok(best.get(TARGET)?.roles.includes("schueler"), "Vergabe MIT gültiger Vollmacht wird anerkannt");
+  const authed = applyRosterRoles(
+    [...localForDel.slice(0, 2), { deviceId: TARGET, role: "schueler", roles: ["schueler"], roleGrant: g }],
+    { founderId: founder.deviceId, bestGrants: best, localById: localByIdDel },
+  );
+  ok(authed.find((m) => m.deviceId === TARGET)?.role === "schueler", "die vergebene Rolle greift beim Empfänger");
+}
+
+{
+  // OHNE Vollmacht (Angreifer/nicht bevollmächtigtes Mitglied) → verpufft.
+  await signAs(attacker);
+  const gNo = await createRoleGrant({ spaceId: SPACE, targetDeviceId: TARGET, roles: ["admin"], allowTouch: false, now: GRANT_AT });
+  const best = await computeBestGrants(SPACE, founder.deviceId, localForDel, [{ deviceId: TARGET, roleGrant: gNo }], [vollmacht], GRANT_AT);
+  ok(best.size === 0, "Vergabe OHNE Vollmacht verpufft (kein gültiger Nachweis)");
+  const authed = applyRosterRoles(
+    [...localForDel.slice(0, 2), { deviceId: TARGET, role: "admin", roles: ["admin"] }],
+    { founderId: founder.deviceId, bestGrants: best, localById: localByIdDel },
+  );
+  ok(authed.find((m) => m.deviceId === TARGET)?.role === "guest", "ohne Vollmacht bleibt die alte Rolle (grandfather)");
+}
+
+{
+  // Selbst-gebastelte Vollmacht des Angreifers am eigenen Grant → verpufft.
+  await signAs(attacker);
+  const selbst = await createRoleDelegation({ spaceId: SPACE, delegateDeviceId: attacker.deviceId, allowTouch: false, now: DEL_NOW });
+  const gSelf = await createRoleGrant({ spaceId: SPACE, targetDeviceId: TARGET, roles: ["admin"], allowTouch: false, now: GRANT_AT, delegation: selbst });
+  const best = await computeBestGrants(SPACE, founder.deviceId, localForDel, [{ deviceId: TARGET, roleGrant: gSelf }], [vollmacht], GRANT_AT);
+  ok(best.size === 0, "selbst ausgestellte Vollmacht → Grant verpufft");
+}
+
+{
+  // Geklaute Vollmacht: Angreifer hängt die ECHTE Vollmacht des Bevollmächtigten
+  // an SEINEN Grant. Die Kette wird gegen issuer_id geprüft → bricht.
+  await signAs(attacker);
+  const gStolen = await createRoleGrant({ spaceId: SPACE, targetDeviceId: TARGET, roles: ["admin"], allowTouch: false, now: GRANT_AT });
+  const forged = { ...gStolen, issuer_id: DELEGATE.deviceId, delegation: vollmacht };
+  ok(!(await verifyRoleGrant(forged, { spaceId: SPACE, founderId: founder.deviceId, knownDelegations: [vollmacht], now: GRANT_AT })), "geklaute fremde Vollmacht → Grant abgelehnt (Signatur passt nicht zum Bevollmächtigten)");
+}
+
+// ── 9) `founder` bleibt unvergebbar — auch mit Vollmacht ─────────────────────
+console.log("\n── founder bleibt unvergebbar ──");
+{
+  await signAs(DELEGATE);
+  const gFounder = await createRoleGrant({ spaceId: SPACE, targetDeviceId: TARGET, roles: ["founder", "admin"], allowTouch: false, now: GRANT_AT, delegation: vollmacht });
+  ok(!gFounder.roles.includes("founder"), "`founder` wird schon beim Ausstellen aus dem Grant entfernt");
+  const best = await computeBestGrants(SPACE, founder.deviceId, localForDel, [{ deviceId: TARGET, roleGrant: gFounder }], [vollmacht], GRANT_AT);
+  const authed = applyRosterRoles(
+    [...localForDel.slice(0, 2), { deviceId: TARGET, role: "founder", roles: ["founder"], roleGrant: gFounder }],
+    { founderId: founder.deviceId, bestGrants: best, localById: localByIdDel },
+  );
+  ok(authed.find((m) => m.deviceId === TARGET)?.role !== "founder", "Bevollmächtigter kann niemanden zum Gründer machen");
+  ok(authed.find((m) => m.deviceId === founder.deviceId)?.role === "founder", "die Gründer-Rolle bleibt am echten Gründer");
+}
+
+// ── 10) Widerruf + Ablauf ────────────────────────────────────────────────────
+console.log("\n── Widerruf + Ablauf ──");
+{
+  // WIDERRUF = neuere Vollmacht mit leeren Capabilities.
+  await signAs(founder);
+  const REVOKE_AT = GRANT_AT + DAY;
+  const widerruf = await createRoleDelegation({ spaceId: SPACE, delegateDeviceId: DELEGATE.deviceId, capabilities: [], allowTouch: false, now: REVOKE_AT });
+  ok(await verifyRoleDelegation(widerruf, { spaceId: SPACE, founderId: founder.deviceId }), "Widerruf ist selbst eine gültig signierte Vollmacht");
+  const pool = [vollmacht, widerruf];
+  ok(!delegationAllowsAt(pool, DELEGATE.deviceId, REVOKE_AT + 60_000), "nach dem Widerruf darf er nicht mehr vergeben");
+  ok(delegationAllowsAt(pool, DELEGATE.deviceId, GRANT_AT), "VOR dem Widerruf durfte er vergeben (Punkt-in-der-Zeit)");
+
+  // Vergabe NACH dem Widerruf verpufft …
+  await signAs(DELEGATE);
+  const gAfter = await createRoleGrant({ spaceId: SPACE, targetDeviceId: TARGET, roles: ["admin"], allowTouch: false, now: REVOKE_AT + 60_000, delegation: vollmacht });
+  const bestAfter = await computeBestGrants(SPACE, founder.deviceId, localForDel, [{ deviceId: TARGET, roleGrant: gAfter }], pool, REVOKE_AT + 120_000);
+  ok(bestAfter.size === 0, "Vergabe mit WIDERRUFENER Vollmacht verpufft");
+
+  // … eine VOR dem Widerruf vergebene und bei uns BEREITS GESPEICHERTE Rolle
+  // bleibt stehen (863f-Vorgabe „vor dem Widerruf vergebene Rollen bleiben").
+  const gBefore = await createRoleGrant({ spaceId: SPACE, targetDeviceId: TARGET, roles: ["schueler"], allowTouch: false, now: GRANT_AT, delegation: vollmacht });
+  const bestStored = await computeBestGrants(SPACE, founder.deviceId, [...localForDel, { deviceId: TARGET, roleGrant: gBefore }], [], pool, REVOKE_AT + 120_000);
+  ok(bestStored.get(TARGET)?.roles.includes("schueler"), "vor dem Widerruf vergebene, bereits gespeicherte Rolle bleibt stehen (Bestandsschutz)");
+
+  // ANTI-RÜCKDATIERUNG: derselbe Nachweis, aber NEU eingehend nach dem Widerruf →
+  // abgelehnt. `granted_at` steht im selbst signierten Canonical; ohne diese
+  // Prüfung könnte ein Ex-Bevollmächtigter beliebig viele frische Nachweise in
+  // sein früheres Gültigkeitsfenster zurückdatieren und Widerruf wie Ablauf wären
+  // wirkungslos.
+  const bestIncoming = await computeBestGrants(SPACE, founder.deviceId, localForDel, [{ deviceId: TARGET, roleGrant: gBefore }], pool, REVOKE_AT + 120_000);
+  ok(bestIncoming.size === 0, "zurückdatierter Nachweis (neu eingehend nach Widerruf) wird abgelehnt");
+
+  // Auch die SELBST-Hochstufung des Ex-Bevollmächtigten per Rückdatierung scheitert.
+  const gSelfBack = await createRoleGrant({ spaceId: SPACE, targetDeviceId: DELEGATE.deviceId, roles: ["admin"], allowTouch: false, now: GRANT_AT, delegation: vollmacht });
+  const bestSelfBack = await computeBestGrants(SPACE, founder.deviceId, localForDel, [{ deviceId: DELEGATE.deviceId, roleGrant: gSelfBack }], pool, REVOKE_AT + 120_000);
+  ok(bestSelfBack.size === 0, "Ex-Bevollmächtigter kann sich nicht per Rückdatierung selbst hochstufen");
+
+  // Der Sender lässt den Widerruf weg → die separat bekannte Vollmacht-Liste greift trotzdem.
+  const bestHidden = await computeBestGrants(SPACE, founder.deviceId, localForDel, [{ deviceId: TARGET, roleGrant: gAfter }], pool, REVOKE_AT + 120_000);
+  ok(bestHidden.size === 0, "verschwiegener Widerruf greift über die lokal bekannte Vollmacht-Liste");
+}
+{
+  // ABLAUF: nach expires_at ist Schluss, auch ohne Widerruf.
+  ok(!delegationAllowsAt([vollmacht], DELEGATE.deviceId, DEL_NOW + TTL_MS + 1), "abgelaufene Vollmacht erlaubt nichts mehr");
+  await signAs(DELEGATE);
+  const gExpired = await createRoleGrant({ spaceId: SPACE, targetDeviceId: TARGET, roles: ["admin"], allowTouch: false, now: DEL_NOW + TTL_MS + 60_000, delegation: vollmacht });
+  const best = await computeBestGrants(SPACE, founder.deviceId, localForDel, [{ deviceId: TARGET, roleGrant: gExpired }], [vollmacht], DEL_NOW + TTL_MS + 120_000);
+  ok(best.size === 0, "Vergabe mit ABGELAUFENER Vollmacht verpufft");
+
+  // Rückdatierung IN das abgelaufene Fenster hinein → ebenfalls abgelehnt (sonst
+  // könnte ein Ex-Bevollmächtigter Jahre später noch beliebig Rollen vergeben).
+  const gBackdated = await createRoleGrant({ spaceId: SPACE, targetDeviceId: TARGET, roles: ["admin"], allowTouch: false, now: DEL_NOW + DAY, delegation: vollmacht });
+  const bestBack = await computeBestGrants(SPACE, founder.deviceId, localForDel, [{ deviceId: TARGET, roleGrant: gBackdated }], [vollmacht], DEL_NOW + TTL_MS + 120_000);
+  ok(bestBack.size === 0, "Rückdatierung in das abgelaufene Vollmacht-Fenster wird abgelehnt");
+}
+
+// ── 10b) Wer ist überhaupt „berechtigt"? (Eingabe der Gründer-Automatik) ─────
+console.log("\n── entitledRoleManagers (Härtung der Planer-Eingabe) ──");
+{
+  const F = founder.deviceId, A = DELEGATE.deviceId;
+  const mem = [
+    { deviceId: F, role: "founder", roles: ["founder"] },
+    { deviceId: A, role: "admin", roles: ["admin"] },
+    { deviceId: TARGET, role: "guest", roles: ["guest"] },
+    { deviceId: "lehrer-1", role: "lehrer", roles: ["lehrer"] },
+  ];
+  const e1 = entitledRoleManagers({ members: mem, customRoles: [], founderId: F });
+  ok(e1.length === 1 && e1[0] === A, "admin ist berechtigt, guest nicht, Gründer nicht mitgezählt");
+
+  // KERNZIEL (Befund B): eine eingeschleuste Custom-Rolle mit dem Namen einer
+  // EINGEBAUTEN Rolle darf niemanden berechtigen — sonst bekäme jeder Gast
+  // automatisch eine echte Gründer-Vollmacht.
+  const boese = [{ id: "x", name: "guest", permissions: { manageRoles: true } }];
+  const e2 = entitledRoleManagers({ members: mem, customRoles: boese, founderId: F });
+  ok(!e2.includes(TARGET), "eingeschleuste Rolle namens `guest` berechtigt NIEMANDEN (kein Auto-Vollmacht an Gäste)");
+  ok(e2.length === 1 && e2[0] === A, "…und ändert am echten Berechtigten nichts");
+
+  // Echte Custom-Rolle mit dem Recht zählt weiter (Feature bleibt erhalten).
+  const echt = [{ id: "y", name: "lehrer", permissions: { manageRoles: true } }];
+  const e3 = entitledRoleManagers({ members: mem, customRoles: echt, founderId: F });
+  ok(e3.includes("lehrer-1"), "echte Custom-Rolle mit `manageRoles` berechtigt weiterhin");
+  const e4 = entitledRoleManagers({ members: mem, customRoles: [{ id: "y", name: "lehrer", permissions: {} }], founderId: F });
+  ok(!e4.includes("lehrer-1"), "Custom-Rolle ohne das Recht berechtigt nicht");
+}
+
+// ── 11) Zukunfts-Grenze (kein LWW-Dauersieg per Vordatierung) ────────────────
+console.log("\n── Zukunfts-Grenze ──");
+{
+  await signAs(DELEGATE);
+  const far = DEL_NOW + 20 * DAY; // weit in der Zukunft, aber noch in der Vollmacht-Laufzeit
+  const gFuture = await createRoleGrant({ spaceId: SPACE, targetDeviceId: TARGET, roles: ["admin"], allowTouch: false, now: far, delegation: vollmacht });
+  const best = await computeBestGrants(SPACE, founder.deviceId, localForDel, [{ deviceId: TARGET, roleGrant: gFuture }], [vollmacht], GRANT_AT);
+  ok(best.size === 0, "vordatierter Grant wird verworfen (kann keinen späteren Gründer-Grant überstimmen)");
+}
+
+// ── 12) mergeRoleDelegations ─────────────────────────────────────────────────
+console.log("\n── mergeRoleDelegations ──");
+{
+  await signAs(founder);
+  const alt = await createRoleDelegation({ spaceId: SPACE, delegateDeviceId: DELEGATE.deviceId, allowTouch: false, now: DEL_NOW });
+  const neu = await createRoleDelegation({ spaceId: SPACE, delegateDeviceId: DELEGATE.deviceId, capabilities: [], allowTouch: false, now: DEL_NOW + 5 * DAY });
+  await signAs(attacker);
+  const fake = await createRoleDelegation({ spaceId: SPACE, delegateDeviceId: attacker.deviceId, allowTouch: false, now: DEL_NOW });
+
+  const merged = await mergeRoleDelegations(SPACE, founder.deviceId, [alt], [neu, fake]);
+  ok(merged.length === 1, "pro Bevollmächtigtem bleibt genau ein Eintrag (LWW), Fremd-Vollmacht fliegt raus");
+  ok(merged[0].issued_at === neu.issued_at && merged[0].capabilities.length === 0, "der NEUERE Eintrag (Widerruf) gewinnt");
+  const back = await mergeRoleDelegations(SPACE, founder.deviceId, [neu], [alt]);
+  ok(back[0].issued_at === neu.issued_at, "Merge ist reihenfolge-unabhängig (der Widerruf lässt sich nicht wegdrücken)");
+}
+
+// ── 13) planDelegationChanges (automatische Pflege durch den Gründer) ────────
+console.log("\n── planDelegationChanges ──");
+{
+  const p1 = planDelegationChanges({ delegations: [], entitledDeviceIds: [DELEGATE.deviceId], now: DEL_NOW });
+  ok(p1.issue.includes(DELEGATE.deviceId) && p1.revoke.length === 0, "Recht ohne Vollmacht → ausstellen");
+
+  const p2 = planDelegationChanges({ delegations: [vollmacht], entitledDeviceIds: [DELEGATE.deviceId], now: DEL_NOW + DAY });
+  ok(p2.issue.length === 0 && p2.revoke.length === 0, "gültige Vollmacht + Recht → nichts zu tun (idempotent)");
+
+  const p3 = planDelegationChanges({ delegations: [vollmacht], entitledDeviceIds: [], now: DEL_NOW + DAY });
+  ok(p3.revoke.includes(DELEGATE.deviceId) && p3.issue.length === 0, "Recht entzogen → Widerruf einplanen");
+
+  const p4 = planDelegationChanges({ delegations: [vollmacht], entitledDeviceIds: [DELEGATE.deviceId], now: vollmacht.expires_at - DAY });
+  ok(p4.issue.includes(DELEGATE.deviceId), "Vollmacht läuft bald ab → erneuern");
+
+  const p5 = planDelegationChanges({ delegations: [vollmacht], entitledDeviceIds: [], now: vollmacht.expires_at + DAY });
+  ok(p5.revoke.length === 0, "bereits abgelaufene Vollmacht braucht keinen Widerruf mehr");
+}
 
 // ── Ergebnis ─────────────────────────────────────────────────────────────────
 console.log("");

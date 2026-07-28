@@ -60,6 +60,342 @@ import {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/**
+ * Toleranz gegen Uhren-Versatz für Zeitstempel aus der ZUKUNFT. Ein signierter
+ * `granted_at` lässt sich nicht wie im Roster-Merge kappen (das bräche die
+ * Signatur), darum wird ein zu weit vorausdatierter Nachweis VERWORFEN. Ohne die
+ * Grenze könnte ein Bevollmächtigter seinen Grant weit in die Zukunft datieren
+ * und damit jeden späteren Gründer-Grant per `granted_at`-LWW dauerhaft
+ * überstimmen. Ehrliche Geräte liegen im Sekunden-Bereich; ein verstellt-schnelles
+ * Gerät heilt sich selbst (der nächste Sync bringt denselben Nachweis erneut,
+ * dann liegt er nicht mehr in der Zukunft).
+ */
+const FUTURE_TOLERANCE_MS = 5 * 60 * 1000;
+
+// ── RoleDelegation (Rollen-Vollmacht) ────────────────────────────────────────
+
+/**
+ * Capability der Rollen-Vollmacht. Eigenes Array (statt Bool), damit später
+ * feinere Rechte ohne Format-Bruch dazukommen — wie bei `DelegationGrant`
+ * (Haus-Wolke, 6.74). LEERES Array = WIDERRUF (die Vollmacht besteht als
+ * signierte Aussage weiter, erlaubt aber nichts mehr).
+ */
+export const CAP_ASSIGN_ROLES = "assign-roles";
+
+/**
+ * Standard-Laufzeit einer Vollmacht in Tagen. Wie beim Haus-Wolke-Nachweis
+ * (`DEFAULT_TTL_DAYS`): lang genug, dass nicht ständig erneuert wird, kurz genug,
+ * dass eine vergessene/verlorene Vollmacht von selbst stirbt (zweite Sicherung
+ * neben dem aktiven Widerruf).
+ */
+export const DELEGATION_TTL_DAYS = 30;
+
+/**
+ * Ab wann vor Ablauf erneuert wird. Großzügig, damit ein Gerät, das eine Weile
+ * nicht online war, die Erneuerung noch mitbekommt, bevor die Vollmacht reißt.
+ */
+export const DELEGATION_RENEW_BEFORE_MS = 7 * DAY_MS;
+
+/** Obergrenze der Vollmacht-Liste am Haus — Schutz vor Flutung durch manipulierte
+ *  Payloads (die Liste ist pro Bevollmächtigtem ohnehin auf den neuesten Eintrag
+ *  reduziert, das hier deckelt die Zahl verschiedener IDs). */
+export const MAX_ROLE_DELEGATIONS = 200;
+
+/**
+ * Vom GRÜNDER signierte Rollen-Vollmacht: „Gerät D darf in Haus S Rollen vergeben,
+ * gültig bis T". Aras-Entscheidung (863e, Weg b): ein Mitglied mit dem Recht
+ * „Rollen verwalten" soll weiter Rollen vergeben können — aber fälschungssicher.
+ *
+ * Die Vollmacht kommt IMMER nur vom Gründer (`founder_id` muss der lokal-vertraute
+ * Gründer sein) — ein Bevollmächtigter kann sie nicht weitergeben: eine von ihm
+ * signierte „Vollmacht" trüge seine eigene ID als `founder_id` und fällt beim
+ * Empfänger durch. Damit ist der Baum genau zwei Ebenen tief (Gründer →
+ * Bevollmächtigter → Mitglied), so wie in 863i festgehalten.
+ *
+ * Sie reist am Haus mit (`Space.roleDelegations`) UND selbst-tragend an jedem
+ * Grant, den sie deckt (`RoleGrant.delegation`) — damit ein Empfänger den Grant
+ * auch dann prüfen kann, wenn er die Vollmacht noch nicht separat gesehen hat.
+ */
+export interface RoleDelegation {
+  v: 1;
+  space_id: string;
+  delegate_device_id: string;
+  /** `[CAP_ASSIGN_ROLES]` = darf vergeben; `[]` = WIDERRUF. */
+  capabilities: string[];
+  /** Ausstell-Zeitpunkt (ms) — LWW-Anker der Vollmacht-Lage. */
+  issued_at: number;
+  expires_at: number;
+  founder_id: string;
+  founder_identity_public_key_jwk: JsonWebKey;
+  founder_account_key_jwk: JsonWebKey;
+  founder_account_key_cert: string;
+  account_signature: string;
+}
+
+/**
+ * Kanonischer Signier-String einer Vollmacht. `founder_id` bindet an genau diesen
+ * Gründer, `capsCsv` sortiert (Array-Reihenfolge darf die Signatur nicht ändern).
+ */
+export function roleDelegationCanonical(
+  d: Pick<RoleDelegation, "space_id" | "delegate_device_id" | "capabilities" | "issued_at" | "expires_at" | "founder_id">,
+): string {
+  const capsCsv = [...d.capabilities].sort().join(",");
+  return `space-role-delegation|${d.space_id}|${d.delegate_device_id}|${d.founder_id}|${capsCsv}|${d.issued_at}|${d.expires_at}`;
+}
+
+/**
+ * Gründer-Pfad: stellt eine Vollmacht für `delegateDeviceId` aus (oder WIDERRUFT
+ * sie mit `capabilities: []`). Signiert touch-frei über die Konto-Schlüssel-Kette,
+ * damit die automatische Ausstellung/Erneuerung im Hintergrund läuft (kein neuer
+ * Bedien-Schritt für den Gründer — 863f). Liefert null, wenn nicht signiert werden
+ * kann; der Aufrufer lässt es dann und versucht es beim nächsten Lauf erneut.
+ */
+export async function createRoleDelegation(args: {
+  spaceId: string;
+  delegateDeviceId: string;
+  /** Weglassen = volle Vollmacht; `[]` = Widerruf. */
+  capabilities?: readonly string[];
+  ttlDays?: number;
+  allowTouch?: boolean;
+  now?: number;
+}): Promise<RoleDelegation | null> {
+  const identity = loadIdentity();
+  const accountKeyJwk = getAccountPublicKeyJwk();
+  if (!identity || !accountKeyJwk || !identity.publicKeyJwk || !identity.deviceId) return null;
+  if (!args.delegateDeviceId || args.delegateDeviceId === identity.deviceId) return null;
+  const cert = await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? false });
+  if (!cert) return null;
+  const issued_at = typeof args.now === "number" ? args.now : Date.now();
+  const ttlDays = args.ttlDays && args.ttlDays > 0 ? args.ttlDays : DELEGATION_TTL_DAYS;
+  const capabilities = args.capabilities ? [...args.capabilities] : [CAP_ASSIGN_ROLES];
+  const base = {
+    space_id: args.spaceId,
+    delegate_device_id: args.delegateDeviceId,
+    capabilities,
+    issued_at,
+    expires_at: issued_at + ttlDays * DAY_MS,
+    founder_id: identity.deviceId,
+  };
+  const account_signature = await signWithAccountKey(roleDelegationCanonical(base));
+  if (!account_signature) return null;
+  return {
+    v: 1,
+    ...base,
+    founder_identity_public_key_jwk: identity.publicKeyJwk,
+    founder_account_key_jwk: accountKeyJwk,
+    founder_account_key_cert: cert,
+    account_signature,
+  };
+}
+
+/**
+ * Empfänger-Prüfung einer Vollmacht gegen den ERWARTETEN (lokal-vertrauten)
+ * Gründer. Prüft nur Form + Krypto-Kette — NICHT Ablauf/Widerruf: das entscheidet
+ * {@link delegationAllowsAt} zum jeweiligen Zeitpunkt (ein Widerruf ist selbst
+ * eine gültig signierte Vollmacht mit leeren Capabilities und muss aufbewahrt
+ * werden, sonst wirkt er nicht).
+ */
+export async function verifyRoleDelegation(
+  delegation: RoleDelegation | null | undefined,
+  expected: { spaceId: string; founderId: string; delegateDeviceId?: string },
+): Promise<boolean> {
+  const d = delegation;
+  if (!d || d.v !== 1) return false;
+  if (d.space_id !== expected.spaceId) return false;
+  if (d.founder_id !== expected.founderId) return false;
+  if (typeof d.delegate_device_id !== "string" || !d.delegate_device_id) return false;
+  if (expected.delegateDeviceId && d.delegate_device_id !== expected.delegateDeviceId) return false;
+  // Der Gründer bevollmächtigt sich nicht selbst (er darf ohnehin alles).
+  if (d.delegate_device_id === d.founder_id) return false;
+  if (!Array.isArray(d.capabilities)) return false;
+  if (typeof d.issued_at !== "number" || !Number.isFinite(d.issued_at)) return false;
+  if (typeof d.expires_at !== "number" || !Number.isFinite(d.expires_at)) return false;
+  return verifyAccountKeyChain({
+    senderDeviceId: d.founder_id,
+    identityPublicKeyJwk: d.founder_identity_public_key_jwk,
+    accountKeyJwk: d.founder_account_key_jwk,
+    accountKeyCert: d.founder_account_key_cert,
+    payload: roleDelegationCanonical(d),
+    accountSignature: d.account_signature,
+  });
+}
+
+/**
+ * Vollmacht-Lage eines Bevollmächtigten ZUM ZEITPUNKT `at` (Punkt-in-der-Zeit).
+ * `delegations` müssen bereits gegen den Gründer VERIFIZIERT sein.
+ *
+ * Genommen wird die NEUESTE Vollmacht, die zum Zeitpunkt `at` schon ausgestellt
+ * war (`issued_at <= at`); sie erlaubt das Vergeben, wenn sie die Capability trägt
+ * und zu `at` noch nicht abgelaufen war. Daraus folgt genau die Vorgabe aus 863f:
+ * ein WIDERRUF (neuere Vollmacht mit leeren Capabilities) macht spätere Vergaben
+ * ungültig, lässt aber die VOR dem Widerruf ausgestellten Grants stehen — für
+ * deren `granted_at` ist die alte, damals gültige Vollmacht die maßgebliche.
+ */
+export function delegationAllowsAt(
+  delegations: readonly RoleDelegation[],
+  delegateDeviceId: string,
+  at: number,
+): boolean {
+  let best: RoleDelegation | null = null;
+  for (const d of delegations) {
+    if (d.delegate_device_id !== delegateDeviceId) continue;
+    if (d.issued_at > at) continue; // zu diesem Zeitpunkt noch nicht ausgestellt
+    if (!best || d.issued_at > best.issued_at) best = d;
+  }
+  if (!best) return false;
+  if (!best.capabilities.includes(CAP_ASSIGN_ROLES)) return false; // widerrufen
+  if (at >= best.expires_at) return false;                         // abgelaufen
+  return true;
+}
+
+/**
+ * Vereinigt lokale + eingehende Vollmachten: verifiziert jede gegen den Gründer
+ * (ungültige fliegen raus — ein manipuliertes Gerät kann die Liste also nicht mit
+ * Fantasie-Vollmachten füllen) und behält pro Bevollmächtigtem die NEUESTE
+ * (`issued_at`-LWW; ein Widerruf gewinnt so über die ältere Vollmacht). Gedeckelt
+ * auf {@link MAX_ROLE_DELEGATIONS} (neueste zuerst).
+ */
+export async function mergeRoleDelegations(
+  spaceId: string,
+  founderId: string,
+  local: unknown,
+  incoming: unknown,
+): Promise<RoleDelegation[]> {
+  // SCHRITT 1 — ohne Krypto: pro Bevollmächtigtem den neuesten wohlgeformten
+  // Kandidaten wählen und die Menge DECKELN. Der Deckel muss VOR der
+  // Verifikation greifen: sonst erzwänge ein Payload mit 100.000 erfundenen
+  // `delegate_device_id`s ebenso viele volle Konto-Schlüssel-Ketten-Prüfungen auf
+  // dem Haupt-Thread (die ersten Kettenglieder sind mit öffentlich mitreisendem
+  // Gründer-Material billig zu bestehen) — die App fröre ein.
+  const candidates = new Map<string, RoleDelegation>();
+  const collect = (raw: unknown) => {
+    if (!Array.isArray(raw)) return;
+    for (const item of raw) {
+      const d = item as RoleDelegation;
+      if (!d || typeof d !== "object") continue;
+      if (typeof d.delegate_device_id !== "string" || !d.delegate_device_id) continue;
+      if (typeof d.issued_at !== "number" || !Number.isFinite(d.issued_at)) continue;
+      const prev = candidates.get(d.delegate_device_id);
+      if (!prev || d.issued_at > prev.issued_at) candidates.set(d.delegate_device_id, d);
+    }
+  };
+  collect(local);
+  collect(incoming);
+  // Beim Deckeln WIDERRUFE bevorzugt behalten (leere Capabilities): ginge ein
+  // Widerruf durch Verdrängung verloren, könnte die am Grant mitreisende
+  // Inline-Vollmacht wieder greifen — der Entzug verpuffte. Sonst: neueste zuerst.
+  const capped = [...candidates.values()]
+    .sort((a, b) => {
+      const aRev = Array.isArray(a.capabilities) && a.capabilities.length === 0 ? 0 : 1;
+      const bRev = Array.isArray(b.capabilities) && b.capabilities.length === 0 ? 0 : 1;
+      if (aRev !== bRev) return aRev - bRev;
+      return b.issued_at - a.issued_at;
+    })
+    .slice(0, MAX_ROLE_DELEGATIONS);
+
+  // SCHRITT 2 — jetzt erst die (gedeckelte) Menge kryptografisch prüfen.
+  const verified: RoleDelegation[] = [];
+  for (const d of capped) {
+    if (await verifyRoleDelegation(d, { spaceId, founderId })) verified.push(d);
+  }
+  return verified.sort((a, b) => b.issued_at - a.issued_at);
+}
+
+/**
+ * Eingebaute Rollen-Namen. Eine Custom-Rolle darf sie NICHT bespielen — sonst
+ * könnte eine Rolle namens `guest` (die Fail-Closed-Standardrolle, die JEDES
+ * unbekannte Mitglied trägt) jedem Beliebigen Rechte verleihen.
+ */
+const BUILTIN_ROLE_NAMES = new Set(["founder", "admin", "guest"]);
+
+/**
+ * Wer darf „Rollen verwalten" — die Eingabe des Gründer-Planers. Bewusst NICHT
+ * einfach `memberGrantsPerm`, weil dessen zweite Eingabe (`space.customRoles`,
+ * die Rechte-Matrix) UNSIGNIERT aus dem Sync kommt und der Planer daraus
+ * automatisch echte Vollmachten ausstellt. Zwei Härtungen:
+ *
+ *  1. Custom-Rollen, deren Name eine EINGEBAUTE Rolle überschreibt, zählen nicht.
+ *     Ohne das genügte eine eingeschleuste Rolle namens `guest` mit
+ *     `manageRoles: true`, damit das Gründer-Gerät jedem beliebigen Gast
+ *     automatisch eine Vollmacht signiert (Rechte-Ausweitung ohne jede
+ *     Gründer-Handlung).
+ *  2. Die Mitglieds-ROLLEN selbst sind seit 863 nachweis-geschützt
+ *     (`applyRosterRoles`) — wer eine Custom-Rolle trägt, hat sie also vom
+ *     Gründer bzw. einem Bevollmächtigten bekommen.
+ *
+ * REST-RISIKO (eigenes Folge-Thema, nicht hier lösbar): die Rechte-MATRIX
+ * (`customRoles[].permissions`) ist selbst unsigniert und wird beim Empfang roh
+ * ersetzt. Wer eine echte Custom-Rolle trägt, kann ihr per manipuliertem Sync
+ * nachträglich `manageRoles` anhängen. Das betrifft ALLE Rechte (nicht nur
+ * dieses) und gehört mit der Rechte-Matrix zusammen signiert.
+ */
+export function entitledRoleManagers(args: {
+  members: readonly RoleMember[] | undefined;
+  customRoles: readonly { name?: unknown; permissions?: Record<string, unknown> }[] | undefined;
+  founderId: string;
+}): string[] {
+  const safeRoles = (args.customRoles ?? []).filter(
+    (cr) => typeof cr?.name === "string" && !BUILTIN_ROLE_NAMES.has(cr.name as string),
+  );
+  const out: string[] = [];
+  for (const m of args.members ?? []) {
+    if (!m?.deviceId || m.deviceId === args.founderId) continue;
+    const roles = [m.role, ...(m.roles ?? [])].filter((r): r is string => !!r);
+    // `admin` ist nachweis-geschützt (863) — der klassische „zweite Hand"-Fall.
+    if (roles.includes("admin") || roles.includes("founder")) { out.push(m.deviceId); continue; }
+    const viaCustom = roles.some((r) =>
+      safeRoles.some((cr) => cr.name === r && cr.permissions?.manageRoles === true));
+    if (viaCustom) out.push(m.deviceId);
+  }
+  return [...new Set(out)].sort();
+}
+
+/**
+ * Gründer-Planer für die automatische Vollmacht-Pflege (863f: „unsichtbare
+ * Mechanik hinter dem bestehenden Recht" — kein neuer Knopf). Vergleicht die
+ * aktuelle Vollmacht-Lage mit den Mitgliedern, die das Recht „Rollen verwalten"
+ * tragen, und sagt, wem eine Vollmacht auszustellen (bzw. zu erneuern) und wem
+ * sie zu widerrufen ist:
+ *
+ *  - `issue`: hat das Recht, aber aktuell keine wirksame Vollmacht — ODER die
+ *    laufende endet binnen {@link DELEGATION_RENEW_BEFORE_MS} (Erneuerung, damit
+ *    das Recht nicht durch bloßen Ablauf stirbt).
+ *  - `revoke`: hat aktuell eine wirksame Vollmacht, aber das Recht NICHT (mehr) —
+ *    der Gründer stellt dann eine neuere Vollmacht mit leeren Capabilities aus.
+ *    Aktiver Widerruf zusätzlich zum Ablauf, damit ein Entzug sofort wirkt statt
+ *    erst nach bis zu {@link DELEGATION_TTL_DAYS} Tagen.
+ *
+ * Rein rechnend, ohne Krypto/Storage — dadurch direkt testbar.
+ */
+export function planDelegationChanges(args: {
+  delegations: readonly RoleDelegation[];
+  entitledDeviceIds: readonly string[];
+  now: number;
+}): { issue: string[]; revoke: string[] } {
+  const { delegations, now } = args;
+  const entitled = new Set(args.entitledDeviceIds.filter(Boolean));
+  const issue: string[] = [];
+  for (const id of entitled) {
+    if (!delegationAllowsAt(delegations, id, now)) { issue.push(id); continue; }
+    // Läuft sie bald ab? Dann jetzt erneuern (die neueste zählt).
+    let newest: RoleDelegation | null = null;
+    for (const d of delegations) {
+      if (d.delegate_device_id !== id) continue;
+      if (!newest || d.issued_at > newest.issued_at) newest = d;
+    }
+    if (newest && newest.expires_at - now <= DELEGATION_RENEW_BEFORE_MS) issue.push(id);
+  }
+  const revoke: string[] = [];
+  const seen = new Set<string>();
+  for (const d of delegations) {
+    const id = d.delegate_device_id;
+    if (seen.has(id) || entitled.has(id)) continue;
+    seen.add(id);
+    if (delegationAllowsAt(delegations, id, now)) revoke.push(id);
+  }
+  return { issue: issue.sort(), revoke: revoke.sort() };
+}
+
 // ── RoleGrant ────────────────────────────────────────────────────────────────
 
 /**
@@ -79,22 +415,53 @@ export interface RoleGrant {
   roles: string[];
   /** Ausstell-Zeitpunkt (ms) — LWW-Anker der Rollen, entkoppelt von `member.updatedAt`. */
   granted_at: number;
+  /**
+   * Der GRÜNDER des Hauses = der Autoritäts-Anker, gegen den der Empfänger prüft.
+   * Beim Gründer-Pfad ist er auch der Unterzeichner; beim Vollmacht-Pfad (863f)
+   * signiert `issuer_id`, und `founder_id` bindet den Grant weiterhin an das Haus.
+   */
   founder_id: string;
+  /**
+   * Schlüssel-Material des UNTERZEICHNERS. Beim Gründer-Pfad sind das die
+   * Gründer-Schlüssel (daher der Feld-Name), beim Vollmacht-Pfad die des
+   * Bevollmächtigten — welcher Fall gilt, sagt `issuer_id`.
+   */
   founder_identity_public_key_jwk: JsonWebKey;
   founder_account_key_jwk: JsonWebKey;
   founder_account_key_cert: string;
   account_signature: string;
+  /**
+   * 863f (Vollmacht-Pfad): Geräte-ID des Bevollmächtigten, der diesen Grant
+   * signiert hat. Fehlt = vom Gründer selbst signiert (Bestands-Form).
+   */
+  issuer_id?: string;
+  /**
+   * 863f: Die vom GRÜNDER signierte Vollmacht, die `issuer_id` das Vergeben
+   * erlaubt — reist selbst-tragend mit, damit ein Empfänger den Grant auch dann
+   * prüfen kann, wenn er die Vollmacht noch nicht separat gesehen hat.
+   */
+  delegation?: RoleDelegation;
 }
 
 /**
  * Kanonischer Signier-String eines Rollen-Grants (an EINER Stelle definiert). Der
  * `founder_id` steht mit drin, damit die Signatur an genau diesen Gründer bindet;
  * `rolesCsv` = Rollen sortiert, damit die Array-Reihenfolge nichts ändert.
+ *
+ * 863f: Der Vollmacht-Pfad hat ein EIGENES Präfix (`space-role-grant-d`) und trägt
+ * zusätzlich die `issuer_id`. Getrennte Präfixe schließen jede Verwechslung der
+ * beiden Formen aus (Cross-Protocol-Schutz): eine Gründer-Signatur lässt sich nicht
+ * als Vollmacht-Signatur umdeuten und umgekehrt. Die Bestands-Form (ohne
+ * `issuer_id`) bleibt bit-identisch — vor 863f ausgestellte Grants verifizieren
+ * unverändert.
  */
 export function roleGrantCanonical(
-  g: Pick<RoleGrant, "space_id" | "target_device_id" | "roles" | "granted_at" | "founder_id">,
+  g: Pick<RoleGrant, "space_id" | "target_device_id" | "roles" | "granted_at" | "founder_id" | "issuer_id">,
 ): string {
   const rolesCsv = [...g.roles].sort().join(",");
+  if (g.issuer_id) {
+    return `space-role-grant-d|${g.space_id}|${g.target_device_id}|${g.founder_id}|${g.issuer_id}|${rolesCsv}|${g.granted_at}`;
+  }
   return `space-role-grant|${g.space_id}|${g.target_device_id}|${g.founder_id}|${rolesCsv}|${g.granted_at}`;
 }
 
@@ -119,10 +486,21 @@ export async function createRoleGrant(args: {
   roles: readonly (string | undefined)[];
   allowTouch?: boolean;
   now?: number;
+  /**
+   * 863f (Vollmacht-Pfad): meine eigene, vom Gründer signierte Vollmacht. Ist sie
+   * gesetzt, signiere ich als BEVOLLMÄCHTIGTER (`issuer_id` = ich, `founder_id`
+   * = der Gründer aus der Vollmacht) und hänge sie selbst-tragend an. Fehlt sie,
+   * signiere ich als Gründer (Bestands-Pfad).
+   */
+  delegation?: RoleDelegation | null;
 }): Promise<RoleGrant | null> {
   const identity = loadIdentity();
   const accountKeyJwk = getAccountPublicKeyJwk();
   if (!identity || !accountKeyJwk || !identity.publicKeyJwk || !identity.deviceId) return null;
+  const del = args.delegation ?? null;
+  // Eine mitgegebene Vollmacht muss auf MICH lauten — sonst signiere ich einen
+  // Grant, den ohnehin jeder Empfänger verwirft.
+  if (del && del.delegate_device_id !== identity.deviceId) return null;
   const cert = await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? false });
   if (!cert) return null;
   const granted_at = typeof args.now === "number" ? args.now : Date.now();
@@ -132,7 +510,8 @@ export async function createRoleGrant(args: {
     target_device_id: args.targetDeviceId,
     roles,
     granted_at,
-    founder_id: identity.deviceId,
+    founder_id: del ? del.founder_id : identity.deviceId,
+    ...(del ? { issuer_id: identity.deviceId } : {}),
   };
   const account_signature = await signWithAccountKey(roleGrantCanonical(base));
   if (!account_signature) return null;
@@ -143,6 +522,7 @@ export async function createRoleGrant(args: {
     founder_account_key_jwk: accountKeyJwk,
     founder_account_key_cert: cert,
     account_signature,
+    ...(del ? { delegation: del } : {}),
   };
 }
 
@@ -150,12 +530,50 @@ export async function createRoleGrant(args: {
  * Empfänger-Prüfung eines Rollen-Grants gegen den ERWARTETEN (lokal-vertrauten)
  * Gründer und das erwartete Ziel-Gerät. Prüft Form + die volle Konto-Schlüssel-
  * Kette (Geräte-ID hasht zum Schlüssel, Schlüssel beglaubigt Konto-Schlüssel,
- * Konto-Schlüssel signiert den Canonical). Kein Ablauf — ein Widerruf/Herabstufung
- * ist ein neuerer Grant (jüngeres `granted_at` gewinnt, siehe {@link computeBestGrants}).
+ * Konto-Schlüssel signiert den Canonical). Der Grant selbst hat KEINEN Ablauf —
+ * eine Herabstufung/ein Widerruf ist ein neuerer Grant (jüngeres `granted_at`
+ * gewinnt, siehe {@link computeBestGrants}).
+ *
+ * 863f — zwei Unterzeichner-Pfade:
+ *  - OHNE `issuer_id`: der GRÜNDER hat signiert (Bestands-Form). Die Kette wird
+ *    gegen `founder_id` geprüft.
+ *  - MIT `issuer_id`: ein BEVOLLMÄCHTIGTER hat signiert. Dann muss (a) die
+ *    Kette gegen `issuer_id` aufgehen, (b) die mitgereiste Vollmacht vom
+ *    erwarteten Gründer stammen und auf genau diesen Unterzeichner lauten, und
+ *    (c) `delegationAllowsAt` zum `granted_at` grünes Licht geben (nicht
+ *    widerrufen, nicht abgelaufen). `knownDelegations` bringt dabei die separat
+ *    bekannten Vollmachten ein — nur so wirkt ein WIDERRUF, den der Sender in
+ *    seinem Payload weggelassen hat.
+ *
+ * `founder` kommt über keinen der Pfade in die Rollen (siehe `sanitizeGrantRoles`
+ * beim Anwenden) — die Gründer-Rolle hängt allein am `founderId`.
  */
 export async function verifyRoleGrant(
   grant: RoleGrant | null | undefined,
-  expected: { spaceId: string; founderId: string; targetDeviceId?: string },
+  expected: {
+    spaceId: string;
+    founderId: string;
+    targetDeviceId?: string;
+    /** Verifizierte, separat bekannte Vollmachten (für Widerruf-Durchsetzung). */
+    knownDelegations?: readonly RoleDelegation[];
+    /** „Jetzt" für die Zukunfts-Grenze; Default `Date.now()`. */
+    now?: number;
+    /**
+     * `true` = dieser Nachweis liegt bei uns bereits GESPEICHERT (Bestandsschutz).
+     * Dann genügt, dass die Vollmacht zum `granted_at` wirksam war — so bleiben
+     * „vor dem Widerruf vergebene Rollen stehen" (863f-Vorgabe).
+     *
+     * `false` (Default, NEU eingehender Nachweis) = die Vollmacht muss ZUSÄTZLICH
+     * JETZT noch wirksam sein. Ohne diese zweite Prüfung wäre Widerruf und Ablauf
+     * wirkungslos: `granted_at` steht im selbst signierten Canonical, ein
+     * Ex-Bevollmächtigter könnte also beliebig viele neue Nachweise in sein
+     * früheres Gültigkeitsfenster ZURÜCKDATIEREN. Ein ehrlicher Nachweis erreicht
+     * uns im laufenden Betrieb, solange die Vollmacht gilt; ein nach Widerruf/
+     * Ablauf eintreffender wird fail-closed verworfen (der Empfänger behält dann
+     * die lokal bekannte Rolle).
+     */
+    grandfathered?: boolean;
+  },
 ): Promise<boolean> {
   if (!grant || grant.v !== 1) return false;
   if (grant.space_id !== expected.spaceId) return false;
@@ -164,8 +582,40 @@ export async function verifyRoleGrant(
   if (typeof grant.target_device_id !== "string" || !grant.target_device_id) return false;
   if (!Array.isArray(grant.roles)) return false;
   if (typeof grant.granted_at !== "number" || !Number.isFinite(grant.granted_at)) return false;
+  // Zukunfts-Grenze (siehe FUTURE_TOLERANCE_MS): ein vorausdatierter Nachweis
+  // dürfte sonst jeden späteren echten Grant per LWW überstimmen.
+  const now = typeof expected.now === "number" ? expected.now : Date.now();
+  if (grant.granted_at > now + FUTURE_TOLERANCE_MS) return false;
+
+  // Wer hat unterschrieben — der Gründer selbst oder ein Bevollmächtigter?
+  const issuerId = typeof grant.issuer_id === "string" && grant.issuer_id ? grant.issuer_id : null;
+  if (issuerId) {
+    // Der Gründer signiert nie über den Vollmacht-Pfad (er braucht keine).
+    if (issuerId === grant.founder_id) return false;
+    // (b) Die selbst-tragende Vollmacht muss vom erwarteten Gründer kommen und
+    //     auf genau diesen Unterzeichner lauten.
+    const inline = grant.delegation;
+    if (!(await verifyRoleDelegation(inline, {
+      spaceId: expected.spaceId,
+      founderId: expected.founderId,
+      delegateDeviceId: issuerId,
+    }))) {
+      return false;
+    }
+    // (c) Vollmacht-Lage ZUM Ausstell-Zeitpunkt: die separat bekannten
+    //     Vollmachten kommen mit hinein, damit ein Widerruf greift, auch wenn der
+    //     Sender ihn aus seinem Payload weggelassen hat.
+    const pool: RoleDelegation[] = [inline as RoleDelegation, ...(expected.knownDelegations ?? [])];
+    if (!delegationAllowsAt(pool, issuerId, grant.granted_at)) return false;
+    // (d) Bei einem NEU eingehenden Nachweis zusätzlich: die Vollmacht muss auch
+    //     JETZT noch wirksam sein — sonst wären Widerruf und Ablauf per
+    //     Rückdatierung von `granted_at` aushebelbar (siehe `grandfathered`).
+    if (!expected.grandfathered && !delegationAllowsAt(pool, issuerId, now)) return false;
+  }
+
+  // (a) Krypto-Kette gegen den tatsächlichen Unterzeichner.
   return verifyAccountKeyChain({
-    senderDeviceId: grant.founder_id,
+    senderDeviceId: issuerId ?? grant.founder_id,
     identityPublicKeyJwk: grant.founder_identity_public_key_jwk,
     accountKeyJwk: grant.founder_account_key_jwk,
     accountKeyCert: grant.founder_account_key_cert,
@@ -371,22 +821,38 @@ export async function resolveIncomingFounderId(args: {
  * Ein Widerruf/Herabstufung ist ein neuerer Grant und gewinnt über `granted_at`;
  * ein alter, replay-ter Grant verliert. So sind die Rollen vom `member.updatedAt`-
  * LWW ENTKOPPELT (der die Rollen sonst falsch überstimmen könnte).
+ *
+ * 863f: `knownDelegations` sind die bereits verifizierten Vollmachten des Hauses
+ * (aus {@link mergeRoleDelegations}). Sie entscheiden mit, ob ein von einem
+ * BEVOLLMÄCHTIGTEN signierter Grant zählt — und sie sind der Grund, warum ein
+ * Widerruf auch dann greift, wenn der Sender ihn in seinem Payload verschweigt.
  */
 export async function computeBestGrants(
   spaceId: string,
   founderId: string,
   localMembers: { deviceId: string; roleGrant?: RoleGrant }[] | undefined,
   incomingMembers: { deviceId: string; roleGrant?: RoleGrant }[] | undefined,
+  knownDelegations?: readonly RoleDelegation[],
+  now?: number,
 ): Promise<Map<string, RoleGrant>> {
   const best = new Map<string, RoleGrant>();
-  const consider = async (deviceId: string, grant: RoleGrant | undefined) => {
+  const at = typeof now === "number" ? now : Date.now();
+  const consider = async (deviceId: string, grant: RoleGrant | undefined, grandfathered: boolean) => {
     if (!grant) return;
-    if (!(await verifyRoleGrant(grant, { spaceId, founderId, targetDeviceId: deviceId }))) return;
     const cur = best.get(deviceId);
-    if (!cur || grant.granted_at > cur.granted_at) best.set(deviceId, grant);
+    // Nur prüfen, was überhaupt gewinnen kann (spart Krypto bei Wiederholungen).
+    if (cur && !(typeof grant.granted_at === "number" && grant.granted_at > cur.granted_at)) return;
+    if (!(await verifyRoleGrant(grant, {
+      spaceId, founderId, targetDeviceId: deviceId, knownDelegations, now: at, grandfathered,
+    }))) return;
+    best.set(deviceId, grant);
   };
-  for (const m of localMembers ?? []) await consider(m.deviceId, m.roleGrant);
-  for (const m of incomingMembers ?? []) await consider(m.deviceId, m.roleGrant);
+  // LOKAL gespeicherte Nachweise genießen Bestandsschutz (wir haben sie
+  // seinerzeit unter einer damals gültigen Vollmacht übernommen) — EINGEHENDE
+  // müssen zusätzlich zur JETZIGEN Vollmacht-Lage passen, sonst wären Widerruf
+  // und Ablauf per Rückdatierung wirkungslos.
+  for (const m of localMembers ?? []) await consider(m.deviceId, m.roleGrant, true);
+  for (const m of incomingMembers ?? []) await consider(m.deviceId, m.roleGrant, false);
   return best;
 }
 

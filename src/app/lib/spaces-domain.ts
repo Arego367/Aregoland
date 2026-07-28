@@ -21,7 +21,7 @@ import { ensureSpacePayState, type SpacePayStatus } from "@/app/auth/space-subsc
 import type { SpaceFeatures, SpaceReport, SpaceSyncPayload } from "@/app/lib/spaces-api";
 // Aufgabe 863: Rollen-/Gründer-Signatur. Nur TYPEN (kein Laufzeit-Import → kein
 // Zyklus, space-role-signature importiert Werte aus diesem Modul).
-import type { RoleGrant, FounderTransfer } from "@/app/lib/space-role-signature";
+import type { RoleGrant, FounderTransfer, RoleDelegation } from "@/app/lib/space-role-signature";
 
 export const AREGOLAND_OFFICIAL_ID = "__aregoland_official__";
 
@@ -311,6 +311,13 @@ export interface Space {
   // Übergabe ODER re-derivierter Nachfolge (`resolveIncomingFounderId` in
   // space-role-signature.ts). Fehlt sie, bleibt der lokale Gründer stehen.
   founderTransfer?: FounderTransfer;
+  // 863f: Vom Gründer signierte Rollen-Vollmachten („darf Rollen vergeben").
+  // Reisen im Sync mit und werden beim Empfang verifiziert gemergt
+  // (`mergeRoleDelegations`, neueste je Bevollmächtigtem). Sie entscheiden, ob ein
+  // von einem Bevollmächtigten signierter Rollen-Nachweis zählt — und tragen den
+  // WIDERRUF (Vollmacht mit leeren Capabilities), damit er auch dann greift, wenn
+  // ein Sender ihn in seinem Payload verschweigt.
+  roleDelegations?: RoleDelegation[];
   // Aufgabe 1209: Erben-Übergabe-Stand nach Hard-Delete des Gründer-Kontos.
   // Server-getrieben: setzt sich beim Empfang von `space_founder_deleted` /
   // `space_heir_advanced`, geht weg beim `space_heir_accepted` /
@@ -1174,6 +1181,12 @@ export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncP
     // 863: Signierte manuelle Übergabe mitschicken (falls vorhanden), damit der
     // Empfänger einen `founderId`-Wechsel als berechtigt anerkennen kann.
     founderTransfer: space.founderTransfer,
+    // 863f: Rollen-Vollmachten nur an MITGLIEDER (wie Roster/Tombstones) — ein
+    // Fremder braucht die Haus-interne Rechte-Struktur nicht. Wichtig: IMMER die
+    // volle Liste inkl. der Widerrufe, sonst wirkte ein Entzug beim Empfänger nicht.
+    roleDelegations: (space.members ?? []).some(m => m.deviceId === recipientId)
+      ? (space.roleDelegations ?? [])
+      : [],
     // 200b: Versions-Meta in den Vollsync aufnehmen. Ohne diese überspringt der
     // Empfänger die LWW-Prüfung und ein alter Stand überschreibt bedingungslos
     // frischere Daten ('wer zuletzt ankommt' statt versionsbasiert).

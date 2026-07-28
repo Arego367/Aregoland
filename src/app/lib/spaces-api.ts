@@ -739,6 +739,9 @@ export interface SpaceSyncPayload {
   // akzeptiert einen `founderId`-Wechsel nur mit gültiger Übergabe ODER
   // re-derivierter Nachfolge (`resolveIncomingFounderId`).
   founderTransfer?: import('./space-role-signature').FounderTransfer;
+  // 863f: Vom Gründer signierte Rollen-Vollmachten (inkl. Widerrufe). Nur an
+  // Mitglieder; beim Empfang verifiziert gemergt (`mergeRoleDelegations`).
+  roleDelegations?: import('./space-role-signature').RoleDelegation[];
   // Aufgabe 1171b: Melde-Inbox des Raums. Sync wie andere Space-Felder
   // (LWW über versionMeta). Lokaler „seen"-Status pro Empfänger bleibt im
   // localStorage — wird nicht mitgesendet.

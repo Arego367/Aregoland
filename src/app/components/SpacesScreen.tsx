@@ -215,7 +215,14 @@ import {
 } from "@/app/lib/spaces-domain";
 // Aufgabe 863: Rollen-/Gründer-Signatur — der Gründer signiert Rollen-Grants +
 // die manuelle Übergabe, damit Empfänger sie als berechtigt anerkennen.
-import { createRoleGrant, createFounderTransfer } from "@/app/lib/space-role-signature";
+import {
+  createRoleGrant, createFounderTransfer,
+  // 863f: Rollen-Vollmacht (Weg b) — automatische Ausstellung/Erneuerung/Widerruf
+  // durch den Gründer, Vollmacht-Pfad beim Vergeben durch Bevollmächtigte.
+  createRoleDelegation, mergeRoleDelegations, delegationAllowsAt, planDelegationChanges,
+  entitledRoleManagers,
+  type RoleDelegation,
+} from "@/app/lib/space-role-signature";
 import { AdaptiveSheet, DialogTitle, DialogClose, ConfirmDialog } from "./ui/AppDialog";
 import { signalingWsUrl } from "@/app/lib/server-base";
 
@@ -733,6 +740,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [chatMessages, setChatMessages] = useState<SpaceChatMessage[]>([]);
   const [chatInput, setChatInput] = useState("");
   const chatEndRef = useRef<HTMLDivElement>(null);
+  // 863f: Wiederhol-Bremse für die Vollmacht-Pflege (Signatur des letzten Laufs
+  // je Haus) — siehe `maintainRoleDelegations`.
+  const delegationRunSigRef = useRef<Map<string, string>>(new Map());
   const wsRef = useRef<WebSocket | null>(null);
   const metaWsRef = useRef<WebSocket | null>(null);
   const seenSetsRef = useRef<Record<string, SeenSet>>({});
@@ -2366,6 +2376,88 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setSpaces(after);
   };
 
+  // 863f: Rollen-VOLLMACHTEN pflegen (nur Gründer) — die unsichtbare Mechanik
+  // hinter dem bestehenden Recht „Rollen verwalten" (Aras 863e, Weg b). Kein
+  // neuer Knopf: wer das Recht trägt, bekommt automatisch eine Vollmacht; wer es
+  // verliert, bekommt automatisch einen Widerruf; laufende werden vor Ablauf
+  // erneuert. Touch-frei (`allowTouch:false`) — passiert also nur, wenn schon ein
+  // Konto-Zertifikat da ist; sonst holt der erste interaktive Rollen-Wechsel den
+  // Beglaubigungs-Touch nach und der nächste Lauf zieht die Vollmachten nach.
+  // Idempotent: `planDelegationChanges` liefert nach getaner Arbeit leere Listen,
+  // der spaces-Effekt läuft also nicht endlos.
+  //
+  // Wiederhol-Bremse: der spaces-Effekt feuert bei JEDER Haus-Änderung (Sync,
+  // Chat, lokale Edits), das Prüfen der Vollmachten kostet aber Krypto (je
+  // Vollmacht die volle Konto-Schlüssel-Kette). Solange sich weder die Vollmacht-
+  // Liste noch der Kreis der Berechtigten geändert hat, ist das Ergebnis
+  // zwangsläufig dasselbe — dann wird der Lauf übersprungen. Die Bremse
+  // entscheidet NICHTS inhaltlich (sie überspringt nur identische Eingaben), ein
+  // manipulierter Sync kann über sie also nichts erschleichen; er ändert die
+  // Signatur und löst damit gerade einen frischen, voll geprüften Lauf aus. Die
+  // Zeit-Komponente (Ablauf/Erneuerung) deckt der Tages-Anteil ab.
+  const maintainRoleDelegations = async (spaceId: string) => {
+    if (!identity) return;
+    const sp = loadSpaces().find(s => s.id === spaceId);
+    if (!sp || sp.founderId !== identity.deviceId) return;
+    const entitledSig = entitledRoleManagers({ members: sp.members, customRoles: sp.customRoles, founderId: sp.founderId }).join(',');
+    const delSig = (sp.roleDelegations ?? [])
+      .map(d => `${d.delegate_device_id}:${d.issued_at}`).sort().join(',');
+    const runSig = `${Math.floor(Date.now() / 86_400_000)}|${entitledSig}|${delSig}`;
+    if (delegationRunSigRef.current.get(spaceId) === runSig) return;
+    // Nur GÜLTIGE (gegen mich als Gründer signierte) Vollmachten als Ist-Stand —
+    // sonst könnte ein manipulierter Sync die Planung mit Fantasie-Einträgen
+    // steuern (z.B. einen Widerruf vortäuschen, den ich nie ausgestellt habe).
+    const current = await mergeRoleDelegations(sp.id, sp.founderId, sp.roleDelegations, []);
+    // „Darf Rollen vergeben" — gehärtete Fassung (`entitledRoleManagers`): sie
+    // ignoriert Custom-Rollen, die einen EINGEBAUTEN Rollen-Namen überschreiben.
+    // Ohne das genügte eine per Sync eingeschleuste Rolle namens `guest` mit
+    // `manageRoles: true`, damit dieses Gründer-Gerät jedem beliebigen Gast
+    // automatisch eine echte Vollmacht signiert. Der Gründer selbst braucht keine.
+    const entitled = entitledRoleManagers({ members: sp.members, customRoles: sp.customRoles, founderId: sp.founderId });
+    const plan = planDelegationChanges({ delegations: current, entitledDeviceIds: entitled, now: Date.now() });
+    // Nichts zu tun → DIESEN Eingabe-Stand merken und künftig überspringen. Die
+    // Bremse wird bewusst NUR hier gesetzt (nicht schon oben): scheitert der Lauf
+    // am fehlenden Konto-Zertifikat, bleibt sie ungesetzt, damit der nächste Lauf
+    // es sofort erneut versucht (statt bis zum Tageswechsel zu warten).
+    if (plan.issue.length === 0 && plan.revoke.length === 0) {
+      delegationRunSigRef.current.set(spaceId, runSig);
+      return;
+    }
+    const fresh: RoleDelegation[] = [];
+    for (const id of plan.issue) {
+      const d = await createRoleDelegation({ spaceId: sp.id, delegateDeviceId: id, allowTouch: false });
+      if (d) fresh.push(d);
+    }
+    for (const id of plan.revoke) {
+      // Widerruf = neuere Vollmacht mit LEEREN Capabilities (gewinnt per
+      // `issued_at`-LWW). Vor dem Widerruf vergebene Rollen bleiben stehen.
+      const d = await createRoleDelegation({ spaceId: sp.id, delegateDeviceId: id, capabilities: [], allowTouch: false });
+      if (d) fresh.push(d);
+    }
+    if (fresh.length === 0) return; // kein Zertifikat → später erneut
+    // Frisch re-lesen und mergen (der Stand kann sich seit dem Signieren geändert
+    // haben). Kein Versions-Bump: die Vollmachten reisen mit dem nächsten Sync mit.
+    const after = loadSpaces();
+    const idx = after.findIndex(s => s.id === spaceId);
+    if (idx < 0 || after[idx].founderId !== identity.deviceId) return;
+    const merged = await mergeRoleDelegations(spaceId, after[idx].founderId, after[idx].roleDelegations, fresh);
+    // Nur schreiben, wenn sich inhaltlich etwas ändert. Ohne diesen Vergleich
+    // liefe der spaces-Effekt endlos: käme eine gerade selbst signierte Vollmacht
+    // nicht durch die eigene Verifikation (z.B. Gerät ohne selbst-zertifizierende
+    // ID oder veraltetes Konto-Zertifikat), bliebe der Plan dauerhaft offen,
+    // während `saveSpaces`/`setSpaces` jedes Mal eine neue Array-Referenz und
+    // damit den nächsten Lauf auslösten (Sign+Verify-Dauerschleife).
+    const sig = (ds: RoleDelegation[] | undefined) =>
+      (ds ?? []).map(d => `${d.delegate_device_id}:${d.issued_at}`).sort().join(',');
+    if (sig(merged) === sig(after[idx].roleDelegations)) {
+      delegationRunSigRef.current.set(spaceId, runSig);
+      return;
+    }
+    after[idx] = { ...after[idx], roleDelegations: merged };
+    saveSpaces(after);
+    setSpaces(after);
+  };
+
   // 814: Haus-Bilder auf den Ref-Stand bringen. (a) Nachladen: liegt im
   // Ref-Store ein neuerer Stand als lokal geladen (frischer Sync, gescheiterter
   // früherer Versuch), holt ensureSpaceImagesLoaded die Bytes aus dem
@@ -2382,6 +2474,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       if (sp.founderId === myId) {
         void migrateLocalImagesToRefs(sp.id, myId);
         void backfillRoleGrants(sp.id);
+        void maintainRoleDelegations(sp.id);
       }
     }
   }, [spaces, identity]);
@@ -2633,18 +2726,35 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     }
   };
 
-  // 863: Der Gründer signiert den Rollen-Nachweis für ein Mitglied und heftet ihn
-  // an dessen Roster-Eintrag. NUR der Gründer erzeugt einen gültigen Grant (die
-  // Empfänger prüfen gegen `founderId`); ändert ein Admin eine Rolle, entsteht kein
-  // gültiger Grant und die Änderung propagiert nicht (Empfänger grandfathern die
-  // alte Rolle). `allowTouch`, weil es eine bewusste Gründer-Aktion ist (einmaliger
-  // Beglaubigungs-Touch auf Fingerabdruck-Konten). Liefert die (evtl. mit Grant
-  // angereicherte) Mitglieder-Liste — schlägt das Signieren fehl, unverändert.
+  // 863: Rollen-Nachweis für ein Mitglied signieren und an dessen Roster-Eintrag
+  // heften. Zwei berechtigte Unterzeichner (863f, Aras-Entscheidung Weg b):
+  //   • der GRÜNDER selbst, oder
+  //   • ein BEVOLLMÄCHTIGTER — jemand, dem der Gründer eine Rollen-Vollmacht
+  //     ausgestellt hat (`space.roleDelegations`, automatisch hinter dem Recht
+  //     „Rollen verwalten"). Die Vollmacht reist selbst-tragend am Grant mit.
+  // Habe ich weder das eine noch das andere, entsteht kein gültiger Nachweis und
+  // die Änderung propagiert nicht (Empfänger grandfathern die alte Rolle) — genau
+  // das bisherige Verhalten. `allowTouch`, weil es eine bewusste Aktion ist
+  // (einmaliger Beglaubigungs-Touch auf Fingerabdruck-Konten). Liefert die (evtl.
+  // mit Grant angereicherte) Mitglieder-Liste — schlägt das Signieren fehl, unverändert.
   const attachRoleGrant = async (space: Space, members: SpaceMember[], deviceId: string): Promise<SpaceMember[]> => {
-    if (!identity || identity.deviceId !== space.founderId) return members;
+    if (!identity) return members;
     const target = members.find(m => m.deviceId === deviceId);
     if (!target) return members;
-    const grant = await createRoleGrant({ spaceId: space.id, targetDeviceId: deviceId, roles: memberRoleList(target), allowTouch: true });
+    const isFounder = identity.deviceId === space.founderId;
+    // Vollmacht-Pfad: meine eigene, gegen den Gründer geprüfte und JETZT wirksame
+    // Vollmacht heraussuchen (nicht widerrufen, nicht abgelaufen).
+    let delegation: RoleDelegation | null = null;
+    if (!isFounder) {
+      const valid = await mergeRoleDelegations(space.id, space.founderId, space.roleDelegations, []);
+      if (!delegationAllowsAt(valid, identity.deviceId, Date.now())) return members;
+      delegation = valid.find(d => d.delegate_device_id === identity.deviceId) ?? null;
+      if (!delegation) return members;
+    }
+    const grant = await createRoleGrant({
+      spaceId: space.id, targetDeviceId: deviceId, roles: memberRoleList(target),
+      allowTouch: true, ...(delegation ? { delegation } : {}),
+    });
     if (!grant) return members;
     return members.map(m => m.deviceId === deviceId ? { ...m, roleGrant: grant } : m);
   };
