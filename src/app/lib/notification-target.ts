@@ -20,7 +20,14 @@
  */
 
 /** Die Screens, die eine Benachrichtigung ansteuern kann. */
-export type NotificationTargetScreen = "messages" | "chat" | "contacts" | "calendar" | "family";
+export type NotificationTargetScreen =
+  | "messages"
+  | "chat"
+  | "contacts"
+  | "calendar"
+  | "family"
+  | "spaces"
+  | "kreis";
 
 /**
  * Wohin der Tap springt. `screen` ist Pflicht (das grobe Ziel), alles andere
@@ -39,7 +46,15 @@ export type NotificationTarget =
    */
   | { screen: "calendar"; date?: string; eventId?: string }
   /** Familien-/Verwalter-Meldungen. */
-  | { screen: "family" };
+  | { screen: "family" }
+  /**
+   * Haus/Raum. `spaceId` öffnet das Haus, `channelId` zusätzlich den Kanal, in
+   * dem das Ereignis entstand — beide optional, je nachdem was der Poster lokal
+   * auflösen konnte. Ohne `spaceId` bleibt es bei der Haus-Übersicht.
+   */
+  | { screen: "spaces"; spaceId?: string; channelId?: string }
+  /** Kreis — dort laufen die Momente auf. */
+  | { screen: "kreis" };
 
 /** Event, über das ein empfangenes Ziel in die App läuft. */
 export const NOTIFICATION_TARGET_EVENT = "aregoland-notification-target";
@@ -77,11 +92,29 @@ export function targetForWakeupKind(kind: string | undefined): NotificationTarge
     case "family":
     case "guardian":
       return { screen: "family" };
-    // 'moment' (Kreis) und 'space' (Haus) haben noch kein eigenes grobes Ziel im
-    // Target-Typ — der Tap öffnet die App (default). Feineres Routing: Folge (g/i).
+    // Moment → Kreis, Haus-Neuigkeit → Haus-Übersicht. Welches Haus bzw. welcher
+    // Kanal es war, weiß der inhaltsfreie Weckruf nicht — das verfeinert die
+    // Anreicherung, sobald der Inhalt lokal liegt (targetForSpace).
+    case "moment":
+      return { screen: "kreis" };
+    case "space":
+      return { screen: "spaces" };
     default:
       return null;
   }
+}
+
+/**
+ * Genaues Ziel für ein lokal aufgelöstes Haus — mit Kanal, wenn bekannt.
+ * Ohne Haus-Kennung bleibt es die Haus-Übersicht: lieber die richtige Ecke als
+ * die Startseite.
+ */
+export function targetForSpace(spaceId?: string, channelId?: string): NotificationTarget {
+  return {
+    screen: "spaces",
+    ...(spaceId ? { spaceId } : {}),
+    ...(spaceId && channelId ? { channelId } : {}),
+  };
 }
 
 /** Genaues Ziel für einen lokal aufgelösten Chat. */
@@ -168,6 +201,18 @@ export function decodeNotificationTarget(raw: unknown): NotificationTarget | nul
     }
     case "family":
       return { screen: "family" };
+    case "spaces": {
+      const spaceId = str(t.spaceId);
+      const channelId = str(t.channelId);
+      // Ein Kanal ohne sein Haus ist nicht ansteuerbar — dann nur die Übersicht.
+      return {
+        screen: "spaces",
+        ...(spaceId ? { spaceId } : {}),
+        ...(spaceId && channelId ? { channelId } : {}),
+      };
+    }
+    case "kreis":
+      return { screen: "kreis" };
     default:
       return null;
   }

@@ -9,6 +9,7 @@ import { reminderMinuteOfDay } from "@/app/types";
 import { getTaskNudgeCopy } from "./nudge-copy";
 import { expandRecurrence } from "./rrule";
 import { logDiag } from "@/app/lib/diagnostics";
+import { postAppNotification } from "@/app/lib/app-notification";
 
 function parseDate(s: string): Date {
   const [y, m, d] = s.split("-").map(Number);
@@ -234,8 +235,8 @@ export async function notifyCancellation(info: CancellationNotification): Promis
         fireAt: Date.now() + 500, // fire immediately (small delay for SW processing)
       },
     });
-  } else if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-    new Notification(title, { body, icon: '/favicon.ico' });
+  } else {
+    postAppNotification(title, { body, icon: '/favicon.ico' }, { screen: 'calendar' });
   }
 }
 
@@ -243,12 +244,10 @@ function fallbackSlotSchedule(slot: SlotReminderInfo, fireAt: number): void {
   const delay = fireAt - Date.now();
   if (delay <= 0 || delay > 24 * 60 * 60_000) return;
   setTimeout(() => {
-    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-      new Notification(`Buchung: ${slot.title}`, {
-        body: `Startet um ${new Date(slot.startTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} Uhr`,
-        icon: '/favicon.ico',
-      });
-    }
+    postAppNotification(`Buchung: ${slot.title}`, {
+      body: `Startet um ${new Date(slot.startTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} Uhr`,
+      icon: '/favicon.ico',
+    }, { screen: 'calendar' });
   }, delay);
 }
 
@@ -257,12 +256,10 @@ function fallbackScheduleSingle(title: string, body: string, fireAt: number): vo
   const delay = fireAt - Date.now();
   if (delay <= 0 || delay > 24 * 60 * 60_000) return;
   setTimeout(() => {
-    if (typeof Notification !== "undefined" && Notification.permission === "granted") {
-      new Notification(`Termin: ${title}`, {
-        body,
-        icon: "/favicon.ico",
-      });
-    }
+    postAppNotification(`Termin: ${title}`, {
+      body,
+      icon: "/favicon.ico",
+    }, { screen: "calendar" });
   }, delay);
 }
 
@@ -345,9 +342,7 @@ function fallbackBirthdaySchedule(name: string, body: string, fireAt: number): v
   const delay = fireAt - Date.now();
   if (delay <= 0 || delay > 24 * 60 * 60_000) return;
   setTimeout(() => {
-    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-      new Notification(`Geburtstag: ${name}`, { body, icon: '/favicon.ico' });
-    }
+    postAppNotification(`Geburtstag: ${name}`, { body, icon: '/favicon.ico' }, { screen: 'calendar' });
   }, delay);
 }
 
@@ -447,9 +442,7 @@ function fallbackBlockSchedule(name: string, startTime: string, fireAt: number):
   const delay = fireAt - Date.now();
   if (delay <= 0 || delay > 24 * 60 * 60_000) return;
   setTimeout(() => {
-    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-      new Notification(`Zeitblock: ${name}`, { body: `${startTime} Uhr`, icon: '/favicon.ico' });
-    }
+    postAppNotification(`Zeitblock: ${name}`, { body: `${startTime} Uhr`, icon: '/favicon.ico' }, { screen: 'calendar' });
   }, delay);
 }
 
@@ -549,9 +542,7 @@ function fallbackTaskSchedule(title: string, body: string, fireAt: number): void
   const delay = fireAt - Date.now();
   if (delay <= 0 || delay > 24 * 60 * 60_000) return;
   setTimeout(() => {
-    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-      new Notification(title, { body, icon: '/favicon.ico' });
-    }
+    postAppNotification(title, { body, icon: '/favicon.ico' }, { screen: 'calendar' });
   }, delay);
 }
 

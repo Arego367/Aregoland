@@ -17,6 +17,7 @@ import {
   targetFromReminderId,
   decodeNotificationTarget,
   encodeNotificationTarget,
+  targetForSpace,
 } from "../src/app/lib/notification-target.ts";
 
 let failed = 0;
@@ -49,6 +50,9 @@ eq(targetForWakeupKind("task"), { screen: "calendar" }, "task → Alltag");
 eq(targetForWakeupKind("list"), { screen: "calendar" }, "list → Alltag");
 eq(targetForWakeupKind("reminder"), { screen: "calendar" }, "reminder → Alltag");
 eq(targetForWakeupKind("guardian"), { screen: "family" }, "guardian → Familie");
+eq(targetForWakeupKind("family"), { screen: "family" }, "family → Familie");
+eq(targetForWakeupKind("moment"), { screen: "kreis" }, "moment → Kreis");
+eq(targetForWakeupKind("space"), { screen: "spaces" }, "space → Haus");
 // `sync` ist der stille Geräte-Abgleich — dafür steht gar keine Meldung, also
 // darf es auch kein Ziel geben.
 eq(targetForWakeupKind("sync"), null, "sync → kein Ziel");
@@ -133,6 +137,26 @@ eq(
   "gültiges Kalender-Ziel bleibt vollständig",
 );
 
+// ── 4b. Haus-Ziel ───────────────────────────────────────────────────────────
+// Ein Kanal ohne sein Haus ist nicht ansteuerbar — er darf nicht durchrutschen,
+// sonst landete der Tap im Nichts statt auf der Haus-Übersicht.
+console.log("\n— Haus-Ziel —");
+
+eq(targetForSpace(), { screen: "spaces" }, "ohne Haus → Haus-Übersicht");
+eq(targetForSpace("sp-1"), { screen: "spaces", spaceId: "sp-1" }, "mit Haus → dieses Haus");
+eq(
+  targetForSpace("sp-1", "ch-9"),
+  { screen: "spaces", spaceId: "sp-1", channelId: "ch-9" },
+  "mit Haus + Kanal → dieser Kanal",
+);
+eq(targetForSpace(undefined, "ch-9"), { screen: "spaces" }, "Kanal ohne Haus → nur Übersicht");
+eq(
+  decodeNotificationTarget({ screen: "spaces", channelId: "ch-9" }),
+  { screen: "spaces" },
+  "empfangener Kanal ohne Haus wird fallen gelassen",
+);
+eq(decodeNotificationTarget({ screen: "kreis" }), { screen: "kreis" }, "Kreis-Ziel bleibt");
+
 // ── 5. Hin und zurück ───────────────────────────────────────────────────────
 // Der Android-Weg trägt das Ziel als String durch ein Intent-Extra — was rein
 // geht, muss unverändert wieder rauskommen.
@@ -146,6 +170,10 @@ for (const target of [
   { screen: "calendar", date: "2026-07-14" },
   { screen: "calendar", date: "2026-07-14", eventId: "ev-42" },
   { screen: "family" },
+  { screen: "spaces" },
+  { screen: "spaces", spaceId: "sp-1" },
+  { screen: "spaces", spaceId: "sp-1", channelId: "ch-9" },
+  { screen: "kreis" },
 ]) {
   eq(decodeNotificationTarget(encodeNotificationTarget(target)), target, `${JSON.stringify(target)} übersteht den Transport`);
 }

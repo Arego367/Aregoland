@@ -621,6 +621,22 @@ export default function App() {
         case "family":
           setCurrentScreen("family");
           return;
+        case "spaces":
+          // Haus/Raum: Mit Kanal in den Kanal, sonst auf die Haus-Übersicht.
+          // Ohne Haus-Kennung (grobes Ziel aus dem Weck-Typ) bleibt es bei der
+          // Haus-Liste — nie die Startseite.
+          if (target.spaceId) {
+            setSpaceDeepLink(
+              target.channelId
+                ? { spaceId: target.spaceId, tab: "chats", channelId: target.channelId }
+                : { spaceId: target.spaceId, tab: "overview" },
+            );
+          }
+          setCurrentScreen("spaces");
+          return;
+        case "kreis":
+          setCurrentScreen("kreis");
+          return;
       }
     });
   }, [openMessageList]);

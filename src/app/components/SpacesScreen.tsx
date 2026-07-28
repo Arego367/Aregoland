@@ -102,6 +102,8 @@ import MediaPreviewTile from "@/app/components/MediaPreviewTile";
 import { getSigningKey, requiresTouchToSign } from "@/app/auth/identity";
 import { sendWakeup } from "@/app/lib/signal/push-wakeup";
 import { decideNotif } from "@/app/lib/notif-gate";
+import { postAppNotification } from "@/app/lib/app-notification";
+import { targetForSpace } from "@/app/lib/notification-target";
 import { spaceEventAllowed } from "@/app/lib/menschen-rooms";
 import { markChannelRead, seedChannelRead, channelHasUnseen, countUnseenChannels } from "@/app/lib/space-chat-unread";
 import { redistributeFolderKeysToMember } from "@/app/lib/space-cloud-folder-key-sync";
@@ -2282,12 +2284,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           onShowToast?.(t('spaces.successionAutoTakeover', { name: space.name }), 'info');
         }
         try {
-          if (succD?.show && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-            new Notification(space.name || 'Aregoland', {
+          if (succD?.show) {
+            postAppNotification(space.name || 'Aregoland', {
               body: i18n.t('spaces.successionAutoTakeover', { name: space.name }) as string,
               tag: `space-succession-${space.id}`,
               silent: !succD.sound,
-            });
+            }, targetForSpace(space.id));
           }
         } catch { /* ignore */ }
         return {
@@ -3256,13 +3258,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // „Haus & Räume" + pro-Haus-Modus (vorher nur die Browser-Erlaubnis).
     if (postBadge === "event" && spaceEventAllowed(selectedSpace.id, 'important')) {
       const postD = decideNotif('spaces', { chatId: selectedSpace.id });
-      if (postD.show && "Notification" in window && Notification.permission === "granted") {
-        new Notification(selectedSpace.name, {
+      if (postD.show) {
+        postAppNotification(selectedSpace.name, {
           body: `${t('spaces.newEvent')}: ${postTitle.trim()}`,
           icon: "/favicon.ico",
           tag: `aregoland-event-${post.id}`,
           silent: !postD.sound,
-        });
+        }, targetForSpace(selectedSpace.id));
       }
     }
     // 873i: News/Ankündigung/Termin gezielt an die Mitglieder wecken — das ist
@@ -3436,13 +3438,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // Kategorie „Haus & Räume" + pro-Haus-Modus, und die Mitglieder gezielt wecken.
     if (spaceEventAllowed(selectedSpace.id, 'important')) {
       const evD = decideNotif('spaces', { chatId: selectedSpace.id });
-      if (evD.show && "Notification" in window && Notification.permission === "granted") {
-        new Notification(selectedSpace.name, {
+      if (evD.show) {
+        postAppNotification(selectedSpace.name, {
           body: `${t('spaces.newEvent')}: ${post.title}`,
           icon: "/favicon.ico",
           tag: `aregoland-event-${post.id}`,
           silent: !evD.sound,
-        });
+        }, targetForSpace(selectedSpace.id));
       }
     }
     wakeSpaceTargets(identity, postWakeTargets(updated, post));

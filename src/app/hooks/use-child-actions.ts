@@ -16,6 +16,7 @@ import { addChildDecisionNotice, type ChildDecisionNotice } from "@/app/lib/chil
 import { addChildCalendarNotice } from "@/app/lib/child-calendar-log";
 import { addChildCloudNotice } from "@/app/lib/child-cloud-log";
 import { decideNotif } from "@/app/lib/notif-gate";
+import { postAppNotification } from "@/app/lib/app-notification";
 import { isMyChild, getChildDisplayName, getChildPublicKey, removeLinkedChildFromCache } from "@/app/lib/guardian-children";
 import { removeFamilyGroupsFromCreator } from "@/app/lib/family-group";
 import { buildPersonIndex } from "@/app/lib/person-identity";
@@ -874,14 +875,12 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     showFlashToast(text, decision === 'accepted' ? 'green' : 'orange', { durationMs: 5000 });
     // 873i: Familien-Meldung folgt jetzt Master + Kategorie „Familie" + Ruhezeit
     // (vorher nur der Master-Schalter).
-    if ('Notification' in window && Notification.permission === 'granted' && decideNotif('family').show) {
-      try {
-        new Notification('Entscheidung deines Kindes', {
-          body: text,
-          icon: '/favicon.ico',
-          tag: `aregoland-child-decision-${childId}-${fromId}`,
-        });
-      } catch { /* Notification nicht verfügbar — Toast genügt */ }
+    if (decideNotif('family').show) {
+      postAppNotification('Entscheidung deines Kindes', {
+        body: text,
+        icon: '/favicon.ico',
+        tag: `aregoland-child-decision-${childId}-${fromId}`,
+      }, { screen: 'family' });
     }
   };
 
@@ -910,14 +909,12 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     showFlashToast(text, 'blue', { durationMs: 5000 });
     // 873i: Familien-Meldung folgt jetzt Master + Kategorie „Familie" + Ruhezeit
     // (vorher nur der Master-Schalter).
-    if ('Notification' in window && Notification.permission === 'granted' && decideNotif('family').show) {
-      try {
-        new Notification('Kalender-Abo deines Kindes', {
-          body: text,
-          icon: '/favicon.ico',
-          tag: `aregoland-child-calendar-${childId}-${spaceId}`,
-        });
-      } catch { /* Notification nicht verfügbar — Toast genügt */ }
+    if (decideNotif('family').show) {
+      postAppNotification('Kalender-Abo deines Kindes', {
+        body: text,
+        icon: '/favicon.ico',
+        tag: `aregoland-child-calendar-${childId}-${spaceId}`,
+      }, { screen: 'family' });
     }
   };
 
@@ -944,14 +941,12 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     showFlashToast(text, 'blue', { durationMs: 5000 });
     // 873i: Familien-Meldung folgt jetzt Master + Kategorie „Familie" + Ruhezeit
     // (vorher nur der Master-Schalter).
-    if ('Notification' in window && Notification.permission === 'granted' && decideNotif('family').show) {
-      try {
-        new Notification('Cloud-Dienst deines Kindes', {
-          body: text,
-          icon: '/favicon.ico',
-          tag: `aregoland-child-cloud-${childId}-${provider}`,
-        });
-      } catch { /* Notification nicht verfügbar — Toast genügt */ }
+    if (decideNotif('family').show) {
+      postAppNotification('Cloud-Dienst deines Kindes', {
+        body: text,
+        icon: '/favicon.ico',
+        tag: `aregoland-child-cloud-${childId}-${provider}`,
+      }, { screen: 'family' });
     }
   };
 

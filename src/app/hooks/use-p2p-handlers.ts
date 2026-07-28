@@ -34,7 +34,8 @@ import {
   type GroupMember,
 } from "@/app/lib/menschen-group-members";
 import { loadIdentity, getSigningKey, getVerwalter, isChildAccount } from "@/app/auth/identity";
-import { targetForChat, encodeNotificationTarget } from "@/app/lib/notification-target";
+import { targetForChat, encodeNotificationTarget, deliverNotificationTarget } from "@/app/lib/notification-target";
+import { postAppNotification } from "@/app/lib/app-notification";
 import { saveContact, loadContacts, updateContactDisplayName } from "@/app/auth/contacts";
 import { isDeviceId } from "@/app/auth/crypto";
 import {
@@ -591,15 +592,13 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
               chatId ? encodeNotificationTarget(targetForChat(chatId)) : undefined,
             );
           }
-          if ('Notification' in window && Notification.permission === 'granted') {
-            if (decision.show) {
-              new Notification(previewTitle, {
-                body: previewBody,
-                icon: '/favicon.ico',
-                tag: `aregoland-msg-${chatId}`,
-                silent: !decision.sound,
-              });
-            }
+          if (decision.show) {
+            postAppNotification(previewTitle, {
+              body: previewBody,
+              icon: '/favicon.ico',
+              tag: `aregoland-msg-${chatId}`,
+              silent: !decision.sound,
+            }, targetForChat(chatId));
           }
           if (decision.vibrate && typeof navigator !== 'undefined' && 'vibrate' in navigator) {
             navigator.vibrate([200]);
@@ -1380,7 +1379,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (calWasAbsent && !invite.blocked
           && loadInvitations().some((i) => i.eventId === invite.eventId)
           && decideNotif('calendar', { senderDeviceId: invite.organizerDeviceId }).show) {
-        setToast({ text: i18n.t('settings.notifToastNewCalendar'), type: 'info' });
+        setToast({
+          text: i18n.t('settings.notifToastNewCalendar'),
+          type: 'info',
+          onClick: () => deliverNotificationTarget({ screen: 'calendar' }),
+        });
       }
       // Ein Termin vom eigenen Verwalter geht als zugesagt rein — nur wenn noch offen,
       // damit reconcile/Geräte-Sync eine schon getroffene Ab-/Zusage nicht überschreibt.
@@ -1518,6 +1521,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         setToast({
           text: i18n.t(isListItem ? 'settings.notifToastNewListItem' : 'settings.notifToastNewTask'),
           type: 'info',
+          onClick: () => deliverNotificationTarget({ screen: 'calendar' }),
         });
       }
     });
@@ -1532,7 +1536,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // Moment (ein Re-Delivery desselben gibt false) — genau dann melden.
       const applied = applyReceivedMoment(moment, peerId);
       if (applied && decideNotif('moments', { senderDeviceId: peerId }).show) {
-        setToast({ text: i18n.t('settings.notifToastNewMoment'), type: 'info' });
+        setToast({
+          text: i18n.t('settings.notifToastNewMoment'),
+          type: 'info',
+          onClick: () => deliverNotificationTarget({ screen: 'kreis' }),
+        });
       }
     });
     manager.onMomentRevoke((roomId, msg) => {
@@ -1977,7 +1985,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       handleTaskListInvite(msg, me.deviceId, me.displayName, peerId);
       if (listWasAbsent && loadTaskLists().some((l) => l.id === msg.listId)
           && decideNotif('list', { senderDeviceId: peerId }).show) {
-        setToast({ text: i18n.t('settings.notifToastNewList'), type: 'info' });
+        setToast({
+          text: i18n.t('settings.notifToastNewList'),
+          type: 'info',
+          onClick: () => deliverNotificationTarget({ screen: 'calendar' }),
+        });
       }
     });
 
@@ -2767,15 +2779,17 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // ungegated und die Notification nur am Master (873 G1).
         const contactDecision = decideNotif('contact', { senderDeviceId: info.deviceId });
         if (contactDecision.show) {
-          setToast({ text: `${info.displayName} hat dich als Kontakt hinzugefügt`, type: 'info' });
-          if ('Notification' in window && Notification.permission === 'granted') {
-            new Notification('Neuer Kontakt', {
-              body: `${info.displayName} hat dich als Kontakt hinzugefügt`,
-              icon: '/favicon.ico',
-              tag: `aregoland-contact-${info.deviceId}`,
-              silent: !contactDecision.sound,
-            });
-          }
+          setToast({
+            text: `${info.displayName} hat dich als Kontakt hinzugefügt`,
+            type: 'info',
+            onClick: () => deliverNotificationTarget(targetForChat(info.deviceId)),
+          });
+          postAppNotification('Neuer Kontakt', {
+            body: `${info.displayName} hat dich als Kontakt hinzugefügt`,
+            icon: '/favicon.ico',
+            tag: `aregoland-contact-${info.deviceId}`,
+            silent: !contactDecision.sound,
+          }, targetForChat(info.deviceId));
         }
       }
     });

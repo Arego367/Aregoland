@@ -13,6 +13,8 @@
 
 import { isChildAccount } from "@/app/lib/child-lock";
 import { defaultPushEnabled } from "@/app/lib/notif-settings";
+import { postAppNotification } from "@/app/lib/app-notification";
+import type { NotificationTarget } from "@/app/lib/notification-target";
 
 export type PushTriggerKey =
   | "task_member_done"
@@ -108,6 +110,12 @@ export interface PushTriggerOptions {
   title: string;
   body: string;
   tag?: string;
+  /**
+   * Wohin der Tap führt. Ohne Angabe fällt es auf den Alltag zurück — alle
+   * heutigen Trigger sind Aufgaben-/Listen-Ereignisse und leben dort. Nie
+   * `null`: auf der Startseite zu landen ist bei einer Meldung nie richtig.
+   */
+  target?: NotificationTarget;
 }
 
 /**
@@ -132,14 +140,14 @@ export function firePushTrigger(key: PushTriggerKey, opts: PushTriggerOptions): 
 
   if (isChildAccount() && !CHILD_ALLOWED_TRIGGERS.includes(key)) return;
 
-  try {
-    new Notification(opts.title, {
+  postAppNotification(
+    opts.title,
+    {
       body: opts.body,
       icon: "/favicon.ico",
       tag: opts.tag ?? `aregoland-${key}`,
       silent: !master.sounds,
-    });
-  } catch {
-    // Notification-Konstruktor kann auf manchen Plattformen werfen — egal.
-  }
+    },
+    opts.target ?? { screen: "calendar" },
+  );
 }

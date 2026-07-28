@@ -133,9 +133,12 @@ object WakeupNotifier {
         "message", "file" -> """{"screen":"messages"}"""
         "contact" -> """{"screen":"contacts"}"""
         "calendar", "task", "list", "reminder" -> """{"screen":"calendar"}"""
-        // 'family' (kanonisch) + 'guardian' (Legacy) → Familie. 'moment'/'space'
-        // haben noch kein grobes Ziel → App öffnen (else). Feineres Ziel: Folge.
+        // 'family' (kanonisch) + 'guardian' (Legacy) → Familie.
         "guardian", "family" -> """{"screen":"family"}"""
+        // Moment → Kreis, Haus-Neuigkeit → Haus-Übersicht. Welches Haus es war,
+        // weiß der inhaltsfreie Weckruf nicht — die App verfeinert das lokal.
+        "moment" -> """{"screen":"kreis"}"""
+        "space" -> """{"screen":"spaces"}"""
         else -> null
     }
 

@@ -43,10 +43,24 @@ function kotlinTargetFor(kind) {
 }
 
 // Alle Weck-Typen aus 4.68 plus die stillen: Geräte-Abgleich und Rückzug.
-const KINDS = ['message', 'file', 'contact', 'calendar', 'task', 'list', 'guardian', 'reminder', 'sync', 'revoke'];
+const KINDS = [
+  'message', 'file', 'contact', 'calendar', 'task', 'list',
+  'guardian', 'family', 'moment', 'space',
+  'reminder', 'sync', 'revoke',
+];
+
+// Erst die Kotlin-Seite auslesen, damit die Gleichheits-Prüfung über die
+// VEREINIGUNG beider Seiten läuft. Stünde hier nur die feste Liste, könnte ein
+// Typ, den allein Kotlin kennt, mit einem falschen Ziel unbemerkt durchlaufen.
+const kotlinKinds = [...body.matchAll(/^\s*(.+?)\s*->/gm)]
+  .flatMap((m) => m[1].split(','))
+  .map((k) => k.trim())
+  .filter((k) => /^"[a-z]+"$/.test(k))
+  .map((k) => k.replace(/"/g, ''));
+const ALL_KINDS = [...new Set([...KINDS, ...kotlinKinds])];
 
 console.log('\n— TypeScript und Kotlin müssen dasselbe Ziel liefern —');
-for (const kind of KINDS) {
+for (const kind of ALL_KINDS) {
   const ts = targetForWakeupKind(kind);
   const kotlinRaw = kotlinTargetFor(kind);
   if (ts === null) {
@@ -70,7 +84,7 @@ for (const kind of KINDS) {
 // welcher Chat/Termin gemeint ist — der Push trägt nur den Typ. Stünde hier eine,
 // käme sie zwangsläufig aus dem Push und das wäre ein Bruch der eisernen Regel.
 console.log('\n— Kein Kotlin-Ziel trägt eine Kennung —');
-for (const kind of KINDS) {
+for (const kind of ALL_KINDS) {
   const raw = kotlinTargetFor(kind);
   if (!raw) continue;
   const keys = Object.keys(JSON.parse(raw));
@@ -80,13 +94,7 @@ for (const kind of KINDS) {
 // Ein neuer Weck-Typ in der TS-Wahrheit muss auch nativ ankommen — sonst öffnet
 // der Tap auf dem Handy still nur die App.
 console.log('\n— Kein Typ nur auf einer Seite —');
-// Nur die Schlüssel LINKS vom `->` — rechts steht das Ziel-JSON, dessen
-// Wörter („screen", „messages") sind keine Weck-Typen.
-const kotlinKinds = [...body.matchAll(/^\s*(.+?)\s*->/gm)]
-  .flatMap((m) => m[1].split(','))
-  .map((k) => k.trim())
-  .filter((k) => /^"[a-z]+"$/.test(k))
-  .map((k) => k.replace(/"/g, ''));
+// (kotlinKinds steht schon oben — nur die Schlüssel LINKS vom `->`.)
 for (const kind of kotlinKinds) {
   ok(targetForWakeupKind(kind) !== null, `Kotlin kennt „${kind}" — TypeScript auch`);
 }
