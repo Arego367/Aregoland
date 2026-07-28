@@ -65,6 +65,14 @@ export interface CachedLinkedChild {
    * nächste auth_ok ihn nachträgt.
    */
   fsk_stufe?: number;
+  /**
+   * 503c: Gruppen-Kennung des Kind-MENSCHEN — die `child_id` seines ältesten
+   * Geräts. Mehrere Geräte desselben Kindes tragen dieselbe `groupId` und
+   * erscheinen als EINE Karte. Gebraucht außerhalb der Kind-Detailseite, um zu
+   * einem Kind alle seine Geräte zu finden (876p, Nachliefern nach Geräte-Ersatz).
+   * Fehlt der Wert (Alt-Cache), gilt das Gerät als eigene Gruppe.
+   */
+  groupId?: string | null;
 }
 
 interface RawLinkedChild {
@@ -75,6 +83,7 @@ interface RawLinkedChild {
   displayName?: string;
   al_id?: string | null;
   fsk_stufe?: number;
+  group_id?: string | null;
 }
 
 /** Server-gelieferter Name, falls vorhanden (sonst leer). */
@@ -240,6 +249,7 @@ export function saveLinkedChildrenFromServer(rawList: unknown): void {
       nickname: raw.nickname ?? profiles[childId]?.nickname ?? prev?.nickname,
       alId: raw.al_id ?? prev?.alId ?? null,
       fsk_stufe: typeof raw.fsk_stufe === 'number' ? raw.fsk_stufe : prev?.fsk_stufe,
+      groupId: raw.group_id ?? prev?.groupId ?? null,
     });
   }
   localStorage.setItem(STORAGE_KEY, JSON.stringify(cleaned));

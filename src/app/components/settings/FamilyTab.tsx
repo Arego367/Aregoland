@@ -57,6 +57,7 @@ import { useDeviceTrust } from "@/app/auth/device-trust";
 import { CenteredDialog, DialogTitle, DialogDescription } from "../ui/AppDialog";
 import { LANGUAGES, languageName } from "@/app/lib/languages";
 import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
+import { sendGuardianSettingToChildDevices } from "@/app/lib/guardian-settings-send";
 import { getChildPublicKey, getChildProfile } from "@/app/lib/guardian-children";
 import { persistChildProfile } from "@/app/lib/child-profile-sync";
 import { getGuardianAuditDetailMap, GUARDIAN_AUDIT_UPDATED_EVENT } from "@/app/lib/guardian-audit-local";
@@ -741,70 +742,19 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
     // Schlüssel über `getChildPublicKey`, Anker 283). Der Server sieht nur noch
     // den Ciphertext. Fehlt der Schlüssel des Kindes (nie gleichzeitig online),
     // wird NICHT im Klartext gesendet — der Versand bricht ab.
+    // 876p: Der eigentliche Sende-Weg liegt jetzt in `lib/guardian-settings-send.ts`
+    // (reine Extraktion, unverändertes Verhalten) — er wird auch vom Nachliefern
+    // nach einem Geräte-Ersatz gebraucht, das außerhalb dieser Kind-Detailseite
+    // läuft. Hier bleibt nur die Oberfläche: Speicher-Zustand + Fehler-Meldung.
+    // 503d: Zustellung geht an ALLE Geräte des Kindes (gleiche group_id).
     const handleVerwalterSettingUpdate = async (kategorie: string, aktion: string, payload?: string) => {
       if (!identity) return;
       setChildSettingSaving(true);
-      try {
-        // 503d: Einstellung an ALLE Geräte des Kindes (gleiche group_id) zustellen,
-        // je Gerät mit dessen eigenem Schlüssel E2E verschlüsselt. Vorher erreichte
-        // eine gesetzte Einstellung nur das Hauptgerät.
-        let anyKey = false;
-        for (const d of groupDevices) {
-          let payloadEncrypted = '';
-          if (payload) {
-            // 417e: Der Server liefert seit 374 keinen Kind-Schlüssel mehr in
-            // linked_children — er kommt aus dem live gelernten bzw. beim
-            // Verknüpfen als Kontakt abgelegten Schlüssel (getChildPublicKey,
-            // beide fingerabdruck-geprüft). Ohne Schlüssel dieses Geräts kein
-            // E2E — das Gerät überspringen (kein Klartext-Versand).
-            const childKey = getChildPublicKey(d.child_id);
-            if (!childKey) continue;
-            anyKey = true;
-            payloadEncrypted = await encryptGuardianSettingPayload(d.child_id, childKey, payload);
-          } else {
-            anyKey = true;
-          }
-          const ts = new Date().toISOString();
-          const sig = await signData(getSigningKey(identity), d.child_id + kategorie + ts);
-          const resp = await fetch('/child-settings/update', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              guardian_id: identity.deviceId,
-              child_id: d.child_id,
-              kategorie,
-              aktion,
-              payload_encrypted: payloadEncrypted,
-              signature: sig,
-              timestamp: ts,
-            }),
-          });
-          if (!resp.ok) {
-            const err = await resp.json().catch(() => ({}));
-            console.error('child-settings/update Fehler:', err);
-          } else {
-            // 483h: Kein Server-Offline-Puffer mehr. Die Zustellung wird lokal
-            // gehalten und über den Inbox-Relay (Hold-und-Pull, Weck-Ruf + Backoff)
-            // ans Kind geschickt, bis es quittiert — auch wenn es gerade offline ist.
-            sendGuardianDelivery(
-              d.child_id,
-              settingDeliveryKey(kategorie),
-              {
-                type: 'child_settings_update',
-                guardian_id: identity.deviceId,
-                child_id: d.child_id,
-                kategorie,
-                aktion,
-                payload_encrypted: payloadEncrypted,
-              },
-            );
-          }
-        }
-        if (payload && !anyKey) {
-          showAppToast({ text: 'Konnte Einstellung nicht sicher senden — Schlüssel des Kindes fehlt.', type: 'danger', durationMs: 4000 });
-        }
-      } catch (err) {
-        console.error('child-settings/update Netzwerkfehler:', err);
+      const res = await sendGuardianSettingToChildDevices(
+        identity, groupDevices.map(d => d.child_id), kategorie, aktion, payload,
+      );
+      if (res.missingKey) {
+        showAppToast({ text: 'Konnte Einstellung nicht sicher senden — Schlüssel des Kindes fehlt.', type: 'danger', durationMs: 4000 });
       }
       setChildSettingSaving(false);
     };

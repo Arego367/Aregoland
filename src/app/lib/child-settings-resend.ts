@@ -1,0 +1,165 @@
+/**
+ * Nachliefern nach einem Kind-Geräte-Ersatz (876p, Card 2.5.20).
+ *
+ * Hat der Verwalter das verlorene Handy seines Kindes durch ein neues ersetzt,
+ * steht dort die Identität wieder — aber die von IHM gesetzten Einstellungen
+ * (Sprache, Startseite, Benachrichtigungen, Ruhezeiten, sichtbare Kalender-Layer,
+ * „Gefällt mir", Welt, Links) und das Kind-Profil fehlen. Ein bloßes erneutes
+ * Flushen der Outbox hilft nicht: `guardian-delivery-outbox` hält nur NICHT
+ * quittierte Pakete, und das alte (jetzt tote) Gerät hatte alles quittiert — die
+ * Outbox ist leer, und der Kind-Pull beim Verbinden findet nichts.
+ *
+ * Darum wird der gehaltene Zustand NEU eingereiht. Der Haken dabei: Verschlüsseln
+ * geht erst, wenn der Verwalter den Identitäts-Schlüssel des NEUEN Geräts kennt
+ * (`getChildPublicKey`) — den lernt er erst, wenn beide gleichzeitig online waren
+ * (Anwesenheits-Signal / `contact_reverse` nach `child_linked`). Ein einmaliger
+ * Versuch direkt nach dem Koppeln ginge also ins Leere. Deshalb hier ein
+ * dauerhafter Merker (überlebt Neustart) + Wiederholung im bestehenden
+ * Backoff-Treiber (`App.tsx`), bis es geklappt hat.
+ *
+ * EISERNE REGEL: nichts davon berührt den Server als Speicher — der Merker liegt
+ * lokal beim Verwalter, die Zustellung läuft E2E-verschlüsselt über denselben
+ * Relay-/Hold-und-Pull-Weg wie jede andere Verwalter-Einstellung.
+ */
+
+import { loadIdentity } from "@/app/auth/identity";
+import { loadLinkedChildren, loadChildProfiles, getChildPublicKey } from "@/app/lib/guardian-children";
+import { sendGuardianSettingToChildDevices } from "@/app/lib/guardian-settings-send";
+import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
+import { sendGuardianDelivery, childProfileDeliveryKey } from "@/app/lib/guardian-delivery-outbox";
+
+/** Vorgemerkte Kind-Gruppen (Geräte-ID des ältesten Kind-Geräts). */
+const PENDING_KEY = "aregoland_child_resend_pending";
+/** Verwalter-seitig gehaltene Kind-Einstellungen: Map Kind-ID → Werte. */
+const CHILD_GUARDIAN_SETTINGS_KEY = "aregoland_child_guardian_settings";
+/** Verwalter-seitig gehaltene sichtbare Kalender-Layer: Map Kind-ID → Raum-IDs. */
+const CHILD_VISIBLE_SPACES_KEY = "aregoland_child_visible_spaces";
+
+function readList(): string[] {
+  try {
+    const raw = localStorage.getItem(PENDING_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string" && !!x) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeList(ids: string[]): void {
+  try {
+    if (ids.length) localStorage.setItem(PENDING_KEY, JSON.stringify(ids));
+    else localStorage.removeItem(PENDING_KEY);
+  } catch { /* Speicher voll/gesperrt — nächster Versuch */ }
+}
+
+/** Merkt vor: für dieses Kind muss der gehaltene Zustand neu zugestellt werden. */
+export function markChildForSettingsResend(childGroupId: string): void {
+  if (!childGroupId) return;
+  const ids = readList();
+  if (ids.includes(childGroupId)) return;
+  writeList([...ids, childGroupId]);
+}
+
+/** Liegt Nachliefer-Arbeit an? Treiber-Vorabprüfung (kein Aufwand ohne Arbeit). */
+export function hasChildSettingsResend(): boolean {
+  return readList().length > 0;
+}
+
+/**
+ * Baut aus dem verwalter-seitig gehaltenen Zustand die Liste der zuzustellenden
+ * Einstellungen. Die Payload-Form muss zu `applyGuardianSetting` (Kind-Seite)
+ * passen: Klartext-String bei Sprache/Startseite/Welt, `"true"`/`"false"` bei den
+ * Schaltern, JSON bei Benachrichtigungen/Ruhezeiten/Kalender-Layern.
+ */
+function buildSettingPayloads(childGroupId: string): Array<{ kategorie: string; payload: string }> {
+  const out: Array<{ kategorie: string; payload: string }> = [];
+  let held: Record<string, unknown> = {};
+  try {
+    const map = JSON.parse(localStorage.getItem(CHILD_GUARDIAN_SETTINGS_KEY) ?? "{}");
+    const entry = map && typeof map === "object" ? map[childGroupId] : null;
+    if (entry && typeof entry === "object") held = entry as Record<string, unknown>;
+  } catch { /* kaputter Speicher → nichts nachzuliefern */ }
+
+  if (typeof held.language === "string" && held.language) out.push({ kategorie: "language", payload: held.language });
+  if (typeof held.start_screen === "string" && held.start_screen) out.push({ kategorie: "start_screen", payload: held.start_screen });
+  if (held.notifications && typeof held.notifications === "object") out.push({ kategorie: "notifications", payload: JSON.stringify(held.notifications) });
+  if (held.quiet_hours && typeof held.quiet_hours === "object") out.push({ kategorie: "quiet_hours", payload: JSON.stringify(held.quiet_hours) });
+  if (typeof held.room_likes === "boolean") out.push({ kategorie: "room_likes", payload: String(held.room_likes) });
+  if (typeof held.world === "string" && held.world) out.push({ kategorie: "world", payload: held.world });
+  if (typeof held.allow_links === "boolean") out.push({ kategorie: "allow_links", payload: String(held.allow_links) });
+
+  // Sichtbare Kalender-Layer liegen in einem eigenen Topf (2.5.18).
+  try {
+    const map = JSON.parse(localStorage.getItem(CHILD_VISIBLE_SPACES_KEY) ?? "{}");
+    const ids = map && typeof map === "object" ? map[childGroupId] : null;
+    if (Array.isArray(ids)) out.push({ kategorie: "visible_spaces", payload: JSON.stringify(ids) });
+  } catch { /* kaputter Speicher → Layer-Whitelist bleibt aus */ }
+
+  return out;
+}
+
+/** Alle Geräte-IDs eines Kindes aus dem Verwalter-Cache (Gruppe = ältestes Gerät). */
+function deviceIdsOf(childGroupId: string): string[] {
+  return loadLinkedChildren()
+    .filter((c) => (c.groupId ?? c.childId) === childGroupId)
+    .map((c) => c.childId);
+}
+
+/**
+ * Stellt das gehaltene Kind-Profil (Name/Bild, 368i) erneut zu — eigener Weg, weil
+ * es nicht über `/child-settings/update` läuft, sondern als E2E-Paket in der
+ * Hold-und-Pull-Outbox liegt. Anders als der Speichern-Knopf auf der Kind-Seite
+ * geht es hier an ALLE Geräte des Kindes, nicht nur an das Repräsentanten-Gerät.
+ */
+async function resendChildProfile(guardianId: string, childGroupId: string, deviceIds: string[]): Promise<void> {
+  const profile = loadChildProfiles()[childGroupId];
+  if (!profile) return;
+  const profileJson = JSON.stringify(profile);
+  for (const deviceId of deviceIds) {
+    const key = getChildPublicKey(deviceId);
+    if (!key) continue;
+    try {
+      const cipher = await encryptGuardianSettingPayload(deviceId, key, profileJson);
+      sendGuardianDelivery(deviceId, childProfileDeliveryKey(deviceId), {
+        type: "child_profile_sync",
+        child_id: deviceId,
+        from: guardianId,
+        encrypted_profile: cipher,
+      });
+    } catch { /* Schlüssel unbrauchbar → Gerät fällt weg, nächster Versuch später */ }
+  }
+}
+
+/**
+ * Arbeitet die Vormerkungen ab. Ein Kind wird erst ausgetragen, wenn mindestens
+ * ein Gerät erreicht wurde — solange kein Schlüssel vorliegt, bleibt der Merker
+ * stehen und der Backoff-Treiber versucht es erneut. Ein Kind, das gar nicht mehr
+ * in der Verwalter-Liste steht (Verknüpfung gelöst), fällt heraus.
+ */
+export async function flushChildSettingsResend(): Promise<void> {
+  const pending = readList();
+  if (!pending.length) return;
+  const identity = loadIdentity();
+  if (!identity) return;
+  const remaining: string[] = [];
+  for (const childGroupId of pending) {
+    const deviceIds = deviceIdsOf(childGroupId);
+    if (!deviceIds.length) continue; // Kind nicht mehr verknüpft → Merker fällt weg
+    if (!deviceIds.some((id) => getChildPublicKey(id))) {
+      remaining.push(childGroupId); // Schlüssel noch nicht gelernt → später erneut
+      continue;
+    }
+    let anyDelivered = false;
+    for (const { kategorie, payload } of buildSettingPayloads(childGroupId)) {
+      const res = await sendGuardianSettingToChildDevices(identity, deviceIds, kategorie, "update", payload);
+      if (res.delivered > 0) anyDelivered = true;
+    }
+    await resendChildProfile(identity.deviceId, childGroupId, deviceIds);
+    // Nichts gehalten (Verwalter hat nie etwas gesetzt) → nichts nachzuliefern,
+    // der Merker ist erledigt. Sonst erst austragen, wenn wirklich etwas ankam.
+    if (anyDelivered || buildSettingPayloads(childGroupId).length === 0) continue;
+    remaining.push(childGroupId);
+  }
+  writeList(remaining);
+}

@@ -161,6 +161,7 @@ import { lookupIsChild } from "@/app/lib/spaces-api";
 import { migratePendingRequestsOnce } from "@/app/lib/menschen-unknown";
 import { flushPendingContactRevokes, hasPendingContactRevokes } from "@/app/lib/contact-grants";
 import { flushGuardianDeliveries, hasGuardianDeliveries } from "@/app/lib/guardian-delivery-outbox";
+import { flushChildSettingsResend, hasChildSettingsResend } from "@/app/lib/child-settings-resend";
 import { P2PManager, type P2PStatus, type CallSignal } from "@/app/lib/p2p-manager";
 import { sendMessageWakeup, sendWakeup, sendCallRejectPush, sendCallAcceptPush, sendCallPush, sendCallCancelPush } from "@/app/lib/signal/push-wakeup";
 import { defaultRejectTemplate } from "@/app/lib/reject-templates";
@@ -711,11 +712,16 @@ export default function App() {
     const MAX_DELAY = 17 * 60_000;
     const tick = () => {
       if (cancelled) return;
-      const hasWork = hasPendingContactRevokes() || hasGuardianDeliveries();
+      const hasWork = hasPendingContactRevokes() || hasGuardianDeliveries() || hasChildSettingsResend();
       if (!hasWork) { delay = 30_000; }
       else {
         void flushPendingContactRevokes();
         void flushGuardianDeliveries();
+        // 876p: Nach einem Kind-Geräte-Ersatz den gehaltenen Verwalter-Zustand neu
+        // einreihen. Braucht den Schlüssel des NEUEN Geräts — den lernt der
+        // Verwalter erst, wenn beide mal gleichzeitig online waren. Der Merker
+        // bleibt so lange stehen, dieser Takt versucht es erneut.
+        void flushChildSettingsResend();
         delay = Math.min(delay * 2, MAX_DELAY);
       }
       timer = setTimeout(tick, delay);

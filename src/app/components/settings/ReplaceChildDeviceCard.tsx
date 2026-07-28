@@ -33,6 +33,7 @@ import AddDeviceByQrCard from "./AddDeviceByQrCard";
 import { fetchChildAccountAnchor } from "@/app/lib/child-account-anchor";
 import { sendChildAccountAnchorToNewDevice } from "@/app/lib/device-pairing";
 import type { DeviceAddQr } from "@/app/lib/device-pairing";
+import { markChildForSettingsResend } from "@/app/lib/child-settings-resend";
 
 type TFn = (key: string, opts?: Record<string, unknown>) => string;
 
@@ -86,8 +87,13 @@ export default function ReplaceChildDeviceCard({
 
   const handleLinked = useCallback(() => {
     setPhase('done');
+    // Der gehaltene Verwalter-Zustand (Einstellungen, Kind-Profil) muss dem neuen
+    // Gerät nachgeliefert werden — die Outbox ist leer, weil das alte Gerät alles
+    // quittiert hatte. Nur vormerken: Verschlüsseln geht erst, wenn der Schlüssel
+    // des neuen Geräts gelernt ist; der Backoff-Treiber holt das nach.
+    markChildForSettingsResend(childId);
     onReplaced?.();
-  }, [onReplaced]);
+  }, [childId, onReplaced]);
 
   return (
     <div className="p-3 space-y-3">
