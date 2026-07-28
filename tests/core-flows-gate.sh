@@ -120,6 +120,14 @@ echo "Phase 0 gruen."
 # bricht der billige, 100% verlaessliche Teil, sparen wir uns den teuren
 # Browser-Lauf (fail-fast).
 SMOKE_TESTS=(
+  # ZUERST, weil eine Sekunde und die Ursache im Klartext: laesst sich das
+  # Push-/Signaling-Fundament ueberhaupt OHNE Fenster laden? Faellt das um, stirbt
+  # nicht dieser Test, sondern irgendein voellig unbeteiligter Smoke-Test tief in
+  # seiner Import-Kette mit `window is not defined` — die Phase bricht ab, bevor
+  # eine Testzeile lief, und die rote Meldung zeigt auf die falsche Datei. Genau so
+  # lag der Deploy fest, als `spaces-domain` neu auf `app-helpers`/`crypto` zeigte
+  # und damit die Push-Module in `space-access-notify.smoke.mjs` zog.
+  tests/module-load-no-window.smoke.mjs
   # CHAT — Ende-zu-Ende-Verschluesselung der Nachrichten (Signal/MLS-Fundament)
   #        + Sicherheitsnummer-Algorithmus (MITM-Schutz, treibt fail-closed)
   tests/mls.smoke.mjs

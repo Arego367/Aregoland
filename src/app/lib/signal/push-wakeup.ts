@@ -7,10 +7,9 @@
  */
 
 import { signData, type SigningKey } from '@/app/auth/crypto';
+import { signalingBaseUrl } from '@/app/lib/signal/base-url';
 
-const SIGNALING_BASE_URL =
-  (import.meta as any).env?.VITE_SIGNALING_URL_HTTP ??
-  `${window.location.protocol}//${window.location.host}`;
+const SIGNALING_BASE_URL = signalingBaseUrl();
 
 /**
  * 459f: Empfänger-Benachrichtigungs-Einstellungen, die der Server für den
