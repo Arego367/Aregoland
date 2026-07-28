@@ -107,7 +107,8 @@ import { targetForSpace } from "@/app/lib/notification-target";
 import { spaceEventAllowed } from "@/app/lib/menschen-rooms";
 import { markChannelRead, seedChannelRead, channelHasUnseen, countUnseenChannels } from "@/app/lib/space-chat-unread";
 import { redistributeFolderKeysToMember } from "@/app/lib/space-cloud-folder-key-sync";
-import { signData } from "@/app/auth/crypto";
+import { signData, isDeviceId } from "@/app/auth/crypto";
+import { resolveSenderDisplayName } from "@/app/lib/app-helpers";
 import SpaceCloudTab from "./SpaceCloudTab";
 import {
   isChannelEncryptedReady,
@@ -194,6 +195,7 @@ import {
   markReportSeen,
   buildSyncPayload,
   memberDisplayName,
+  memberNameInfo,
   applyOrder,
   saveOrder,
   canSeeContent,
@@ -8285,16 +8287,25 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               // 187j: removeMembers aus JEDER Rolle (multi-role).
               const canRemoveMembers = memberGrantsPerm(myMember, selectedSpace.customRoles, "removeMembers");
 
-              // Mitglieder mit joinedAt Fallback
-              const membersWithDate = selectedSpace.members.map(m => ({
-                ...m,
-                joinedAt: m.joinedAt ?? selectedSpace.createdAt,
-              }));
+              // Mitglieder mit joinedAt Fallback + aufgelöstem Anzeigenamen.
+              // Support #89: Der Name wird EINMAL pro Mitglied aufgelöst, nicht im
+              // Sortier-Vergleich — `memberNameInfo` schlägt bei namenlosen
+              // Mitgliedern in Kontakten/Profilen/Chats nach, und ein Vergleicher
+              // ruft es sonst O(n log n)-mal auf.
+              const membersWithDate = selectedSpace.members.map(m => {
+                const nameInfo = memberNameInfo(m);
+                return {
+                  ...m,
+                  joinedAt: m.joinedAt ?? selectedSpace.createdAt,
+                  resolvedName: nameInfo.name,
+                  nameKnown: nameInfo.known,
+                };
+              });
 
               // Sortierung — alphabetisch oder nach Beitritts-Reihenfolge (1159a)
               const sortedMembers = [...membersWithDate].sort((a, b) => {
                 const cmp = memberSort === "name"
-                  ? memberDisplayName(a).localeCompare(memberDisplayName(b))
+                  ? a.resolvedName.localeCompare(b.resolvedName)
                   : new Date(a.joinedAt).getTime() - new Date(b.joinedAt).getTime();
                 return memberSortAsc ? cmp : -cmp;
               });
@@ -8319,7 +8330,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
               const renderMember = (member: typeof membersWithDate[0]) => {
                 const isMe = member.deviceId === identity?.deviceId;
-                const name = memberDisplayName(member);
+                const name = member.resolvedName;
                 const isKidMarked = !isMe && isProtectedChildInRoom(selectedSpace.id, member.deviceId, member.is_child);
                 const guardianEntry = isKidMarked ? getVerwalterForKindInRoom(selectedSpace.id, member.deviceId) : null;
                 const guardianMember = guardianEntry
@@ -8337,6 +8348,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="text-sm font-medium truncate">{name}{isMe && <span className="text-[10px] text-fg-muted ms-1">({t('spaces.you')})</span>}</div>
+                      {/* Support #89: Ist NIRGENDS ein Name bekannt, steht oben nur
+                          der Platzhalter — dann wäre ein zweites namenloses Mitglied
+                          nicht mehr unterscheidbar. Darum hier die technische Kennung
+                          als solche BESCHRIFTET (nicht als Name). Ist ein Name oder
+                          eine AL-ID bekannt, steht die schon oben und die Zeile
+                          entfällt. */}
+                      {!member.nameKnown && (
+                        <div className="text-[11px] text-fg-muted font-mono truncate">
+                          {t('spaces.memberIdLabel')}: {member.deviceId}
+                        </div>
+                      )}
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
                       {isKidMarked && (
@@ -8575,26 +8597,39 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       <h3 className="text-xs font-bold text-warning uppercase tracking-wider px-1 flex items-center gap-1.5">
                         <UserPlus size={12}  aria-hidden="true" /> Beitrittsanfragen ({spaceJoinRequests.length})
                       </h3>
-                      {spaceJoinRequests.map(req => (
+                      {spaceJoinRequests.map(req => {
+                        // Support #89: Auch die Anfrage kann namenlos hereinkommen
+                        // (`user_name` leer oder selbst nur die Geräte-ID, weil
+                        // `identity.displayName` bei namenloser Konto-Erstellung darauf
+                        // zurückfällt). Statt der rohen ID im Namens-Feld dieselbe
+                        // Kaskade wie überall: eigener Name → Kontakte/Profil/Chat →
+                        // AL-ID → Platzhalter. Die ID steht ohnehin beschriftet darunter.
+                        const reqOwnName = req.user_name?.trim();
+                        const reqNameIsOwn = !!reqOwnName && !isDeviceId(reqOwnName);
+                        const reqName = reqNameIsOwn ? reqOwnName : resolveSenderDisplayName(req.user_id);
+                        return (
                         <div key={req.id} className="bg-warning-soft border border-warning/30 rounded-xl p-3">
                           <div className="flex items-center justify-between">
                             <div className="flex items-center gap-3">
                               <div className="w-9 h-9 rounded-full bg-icon-amber-solid text-white flex items-center justify-center text-xs font-bold">
-                                {(req.user_name[0] ?? "?").toUpperCase()}
+                                {(reqName[0] ?? "?").toUpperCase()}
                               </div>
                               <div>
                                 <div className="text-sm font-medium flex items-center gap-1.5">
-                                  {req.user_name || req.user_id}
+                                  {reqName}
                                   {/* Aufgabe 415: voller Name als solcher kennzeichnen. „selbst
                                       angegeben" ist heute der einzige Prüfgrad; ein späteres
-                                      EUDI-„geprüft" dockt über req.name_verification an. */}
-                                  {req.name_kind === 'fullName' && (
+                                      EUDI-„geprüft" dockt über req.name_verification an.
+                                      Support #89: nur wenn oben WIRKLICH der von der Anfrage
+                                      mitgebrachte Name steht — auf einen lokal aufgelösten Namen
+                                      oder den Platzhalter passt „selbst angegeben" nicht. */}
+                                  {req.name_kind === 'fullName' && reqNameIsOwn && (
                                     <span className="text-[9px] font-bold text-accent px-1.5 py-0.5 bg-accent-soft rounded uppercase tracking-wide">
                                       {req.name_verification === 'eudi' ? t('spaces.joinNameBadgeVerified') : t('spaces.joinNameBadgeSelf')}
                                     </span>
                                   )}
                                 </div>
-                                <div className="text-[10px] text-fg-muted font-mono">{req.user_id}</div>
+                                <div className="text-[11px] text-fg-muted font-mono">{t('spaces.memberIdLabel')}: {req.user_id}</div>
                               </div>
                             </div>
                             <div className="flex items-center gap-1.5">
@@ -8618,7 +8653,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     const joinStamp = new Date().toISOString();
                                     const newMember = {
                                       deviceId: req.user_id,
-                                      displayName: req.user_name || req.user_id,
+                                      // Support #89: NIE die Geräte-ID als Name in den
+                                      // Roster schreiben — sie reiste von hier per Sync
+                                      // an alle Mitglieder weiter und stand dort dauerhaft
+                                      // im Namens-Feld. Bringt die Anfrage keinen echten
+                                      // Namen mit, bleibt das Feld leer; die Anzeige löst
+                                      // ihn dann lokal auf (memberNameInfo) und ein später
+                                      // ankommendes Profil füllt ihn nach.
+                                      displayName: reqNameIsOwn ? reqOwnName : "",
                                       role: "guest" as SpaceRole,
                                       joinedAt: joinStamp,
                                       updatedAt: joinStamp,
@@ -8685,7 +8727,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             </div>
                           </div>
                         </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
 

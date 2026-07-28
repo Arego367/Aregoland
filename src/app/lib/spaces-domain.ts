@@ -6,6 +6,10 @@
 // `migrateSpaceFeaturesV1` läuft beim Modul-Load (einmalig pro Tab/Session).
 
 import { Home, School, Heart, Briefcase, Landmark, Globe, Wrench } from "lucide-react";
+import i18n from "@/i18n/i18n";
+import { isDeviceId } from "@/app/auth/crypto";
+import { loadIdentity } from "@/app/auth/identity";
+import { resolveKnownMemberName } from "@/app/lib/app-helpers";
 import type { FskLevel } from "@/app/auth/fsk";
 import type { RoomTaskAward } from "@/app/types";
 import { loadRoomTasks } from "@/app/lib/room-tasks";
@@ -1195,16 +1199,76 @@ export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncP
 }
 
 /**
- * Anzeigename eines Mitglieds im Space.
+ * Anzeigename eines Mitglieds im Space — plus die Auskunft, ob dahinter
+ * überhaupt ein echter Name steckt.
  *
  * 216i (Aras-Entscheidung Schritt H): die separate Identitäts-Regel pro Raum
  * ist abgeschafft — Sichtbarkeit läuft allein über Rollen (wer einen Raum/Kanal
  * sieht, entscheidet `visibleRoles`/`readRoles`, nicht eine Namens-Maske). Der
  * Anzeigename ist daher schlicht der echte Name; eine Maskierung gibt es nicht
  * mehr.
+ *
+ * Support #89 (Forgejo): Der Roster-Eintrag trägt sehr oft KEINEN brauchbaren
+ * Namen — ein frisch aufgenommenes Mitglied kommt mit `displayName === deviceId`
+ * herein, weil `identity.displayName` bei namenloser Konto-Erstellung auf die
+ * Geräte-ID zurückfällt und so durch die Beitritts-Anfrage reist (und weil der
+ * Aufnahme-Pfad `req.user_name || req.user_id` schreibt). Der alte Fallback
+ * `member.displayName || member.deviceId` schrieb diese rohe ID direkt ins
+ * Namens-Feld der Mitgliederliste. Stattdessen greift jetzt dieselbe Kaskade wie
+ * überall sonst in der App (439k/711, {@link resolveKnownMemberName}):
+ * verknüpftes Kind → Kontakt → geteiltes Profil → Chat → AL-ID. Bleibt auch die
+ * leer, gibt es `known: false` und den Platzhalter — die rohe Geräte-ID
+ * erscheint NIE als Name.
  */
-export function memberDisplayName(member: SpaceMember): string {
-  return member.displayName || member.deviceId;
+export function memberNameInfo(
+  member: Pick<SpaceMember, "deviceId" | "displayName">,
+): { name: string; known: boolean } {
+  const own = member.displayName?.trim();
+  // `isDeviceId` filtert den ID-als-Name-Fall; ein echter Name gewinnt immer,
+  // auch wenn die Person zusätzlich in den Kontakten steht (dort steht evtl. ein
+  // anderer Spitzname — im Haus zählt der Haus-Name). Dieser Zweig kostet nichts
+  // und trägt den Regelfall — nur namenlose Einträge gehen in die Kaskade.
+  if (own && !isDeviceId(own)) return { name: own, known: true };
+  const cacheKey = `${member.deviceId} ${own ?? ""}`;
+  const cached = takeCachedName(cacheKey);
+  if (cached) return cached;
+  const resolved = resolveKnownMemberName(member.deviceId, loadIdentity()?.deviceId ?? "");
+  const info = resolved
+    ? { name: resolved, known: true }
+    : { name: i18n.t("menschen.unknownLabel"), known: false };
+  return putCachedName(cacheKey, info);
+}
+
+/**
+ * Merker für die Namens-Kaskade, gültig nur bis zum nächsten Microtask.
+ *
+ * Die Kaskade liest vier localStorage-Töpfe (verknüpfte Kinder, Kontakte,
+ * geteilte Profile, Chats). Sie läuft nur für NAMENLOSE Einträge — aber dann in
+ * Render-Schleifen: die Nachrichtenliste eines Haus-Kanals löst den Absender pro
+ * Nachricht auf, bei 200 Nachrichten also 200-mal dieselbe Frage. Ein
+ * Render-Durchlauf ist synchron, also teilen sich alle Aufrufe darin einen
+ * Merker; danach ist er weg. Damit kann er nie veralten — ein geänderter Name
+ * (Kontakt umbenannt, Profil angekommen) greift ab dem nächsten Durchlauf, ohne
+ * dass hier irgendein Änderungs-Ereignis mitgeführt werden müsste.
+ */
+let nameCache: Map<string, { name: string; known: boolean }> | null = null;
+
+function takeCachedName(key: string): { name: string; known: boolean } | undefined {
+  return nameCache?.get(key);
+}
+
+function putCachedName(key: string, info: { name: string; known: boolean }) {
+  if (!nameCache) {
+    nameCache = new Map();
+    queueMicrotask(() => { nameCache = null; });
+  }
+  nameCache.set(key, info);
+  return info;
+}
+
+/** Anzeigename eines Mitglieds im Space — siehe {@link memberNameInfo}. */
+export function memberDisplayName(member: Pick<SpaceMember, "deviceId" | "displayName">): string {
+  return memberNameInfo(member).name;
 }
 
 /** YYYY-MM-DD — Tagesformat der Ledger-Einträge. */

@@ -42,8 +42,22 @@ export function readNotifSettings() {
  * Every name source is filtered through {@link isDeviceId} so a value that is
  * itself a bare device-ID (nameless account whose displayName defaults to the
  * deviceId) never surfaces as a user-facing name.
+ *
+ * Die Kaskade selbst steht in {@link resolveKnownSenderName}; hier hängt nur der
+ * Platzhalter dran.
  */
 export function resolveSenderDisplayName(deviceId: string): string {
+  return resolveKnownSenderName(deviceId) ?? i18n.t("menschen.unknownLabel");
+}
+
+/**
+ * Wie {@link resolveSenderDisplayName}, liefert aber `null` statt des
+ * Platzhalters, wenn nirgends ein Name und keine AL-ID bekannt ist. Verwender,
+ * die den Unterschied brauchen (z.B. die Haus-Mitgliederliste: bei unbekanntem
+ * Namen die technische Kennung als Unterscheidungsmerkmal dazuschreiben),
+ * fragen hier statt den übersetzten Platzhalter-Text zu vergleichen.
+ */
+export function resolveKnownSenderName(deviceId: string): string | null {
   // 424h/419: Der vom Verwalter im FamilyTab vergebene Name eines verknüpften
   // Kindes liegt NUR im linked_children-Cache — nicht im Kontakt-Eintrag und nicht
   // im geteilten Profil. Ohne diese Quelle zeigte ein eingehender Anruf von einem
@@ -70,8 +84,8 @@ export function resolveSenderDisplayName(deviceId: string): string {
   if (contact?.alId) return contact.alId;
   // 439k (Forgejo #23): Die rohe Geräte-ID darf nie als Anzeigename in der
   // Menschen-Liste / im Verwalter-Posteingang erscheinen. Existiert nirgends ein
-  // Name und keine AL-ID, zeigen wir den Platzhalter „Unbekannt".
-  return i18n.t("menschen.unknownLabel");
+  // Name und keine AL-ID, gibt es keinen anzeigbaren Namen.
+  return null;
 }
 
 /**
@@ -82,11 +96,16 @@ export function resolveSenderDisplayName(deviceId: string): string {
  * der Name auf die Geräte-ID zurück, nimm die AL-ID, sonst „Unbekannt".
  */
 export function ownDisplayName(): string {
+  return ownKnownDisplayName() ?? i18n.t("menschen.unknownLabel");
+}
+
+/** Wie {@link ownDisplayName}, aber `null` statt Platzhalter, wenn nichts bekannt ist. */
+export function ownKnownDisplayName(): string | null {
   const name = loadIdentity()?.displayName?.trim();
   if (name && !isDeviceId(name)) return name;
   const alId = loadAlId();
   if (alId) return alId;
-  return i18n.t("menschen.unknownLabel");
+  return null;
 }
 
 /**
@@ -95,8 +114,13 @@ export function ownDisplayName(): string {
  * anderen über {@link resolveSenderDisplayName}. NIE die rohe Geräte-ID.
  */
 export function resolveMemberName(deviceId: string, myDeviceId: string): string {
-  if (deviceId && deviceId === myDeviceId) return ownDisplayName();
-  return resolveSenderDisplayName(deviceId);
+  return resolveKnownMemberName(deviceId, myDeviceId) ?? i18n.t("menschen.unknownLabel");
+}
+
+/** Wie {@link resolveMemberName}, aber `null` statt Platzhalter, wenn nichts bekannt ist. */
+export function resolveKnownMemberName(deviceId: string, myDeviceId: string): string | null {
+  if (deviceId && deviceId === myDeviceId) return ownKnownDisplayName();
+  return resolveKnownSenderName(deviceId);
 }
 
 /**

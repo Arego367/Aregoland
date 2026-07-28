@@ -171,6 +171,18 @@ SMOKE_TESTS=(
   tests/space-cloud-index-sync.smoke.mjs
   tests/space-access-notify.smoke.mjs
   tests/space-sync-roster.smoke.mjs
+  # HAUS — Anzeigename im Mitglieder-Tab (Support #89): Der Roster-Eintrag traegt
+  # sehr oft keinen brauchbaren Namen (namenloses Konto schickt seine Geraete-ID
+  # als displayName mit; ein privates Konto ohne Verzeichnis-Eintrag schickt gar
+  # keinen Namen). Der alte Fallback schrieb dann die ROHE Geraete-ID ins
+  # Namens-Feld — genau die Klasse "leise haesslich", die niemand als Fehler
+  # meldet, bis ein Nutzer ein Ticket aufmacht. Der Test sperrt die Regel
+  # 439k/711 (Forgejo #23/#59) jetzt auch fuers Haus: nie die rohe ID als Name,
+  # sondern Haus-Name -> Kontakt/Profil/Chat -> AL-ID -> Platzhalter, plus das
+  # known-Flag, an dem die Oberflaeche die Kennung beschriftet dazuschreibt.
+  # Gegenprobe vor dem Eintragen: alten Fallback (displayName || deviceId)
+  # wiederhergestellt -> 11 Pruefungen rot. Ohne Browser (~1 s).
+  tests/space-member-name.smoke.mjs
   # 863: Rollen-/Gründer-Signatur — Rollen-/Gründer-Änderungen tragen die Gründer-
   # Unterschrift (bzw. re-derivierte Nachfolge); ein Empfänger verwirft jede
   # unberechtigte Rollen-/Gründer-Änderung, echte greifen weiter.
@@ -489,6 +501,15 @@ PLAYWRIGHT_TESTS=(
   # Schloss → „Offenes Schloss steht im 1-Mitglied-Haus, wo es Klartext
   # behauptet-zu-verschluesseln" bzw. „Schloss fehlt im Kopf, wo es hingehoert".
   tests/space-channel-header-slim.spec.ts
+  # HAUS — Mitglieder-Tab rendert nie die rohe Geraete-ID als Name (Support #89).
+  # Die Rechen-Regel haengt am schnellen space-member-name.smoke.mjs; dieser Lauf
+  # sichert, dass die ECHTE Liste sie auch rendert — beide Richtungen: namenloses
+  # Fremd-Mitglied → Platzhalter PLUS beschriftete Kennung darunter (sonst waere
+  # "ID weg" auch durch schlichtes Weglassen erfuellt und zwei Namenlose waeren
+  # nicht mehr unterscheidbar), Kontakt-aufloesbares Mitglied → Kontakt-Name und
+  # KEINE Kennungs-Zeile. Gegenprobe vor dem Eintragen: alten Fallback
+  # (displayName || deviceId) wiederhergestellt → beide Tests rot.
+  tests/space-member-name.spec.ts
   tests/signal-call-convergence.spec.ts
   # ANRUF — Beschaffung der TURN-Zugangsdaten im Aufbau (Zeitlimit, Fehler-
   # Gedaechtnis, Vorabruf). Ohne Zeitlimit wartete der Aufbau unbegrenzt aufs

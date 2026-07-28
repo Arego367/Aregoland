@@ -4606,6 +4606,7 @@
     "publicToggleHint": "Gäste sehen diesen Inhalt schon vor der Rollen-Zuweisung.",
     "guestBanner": "Du bist als Gast in diesem Haus — Inhalte werden freigeschaltet sobald dir eine Rolle zugewiesen wurde.",
     "pendingMembersSection": "Wartet auf Rollen-Zuweisung",
+    "memberIdLabel": "Kennung",
     "ttl_10m": "10 Minuten",
     "ttl_1h": "1 Stunde",
     "ttl_24h": "24 Stunden",
