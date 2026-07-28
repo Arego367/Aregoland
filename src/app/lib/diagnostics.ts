@@ -682,6 +682,43 @@ function installNetworkProbe(): void {
   }) as typeof fetch;
 }
 
+/** Wasserstand der schon übernommenen nativen Push-Zeilen (ms). */
+const NATIVE_PUSH_WATERMARK_KEY = "aregoland_diag_native_push_seen";
+
+/**
+ * Übernimmt die `fcm:push`-Zeilen aus dem persistenten nativen Mitschnitt in die
+ * Push-Sonde. Die Hülle reicht den GANZEN Mitschnitt bei jedem Aufwachen erneut
+ * durch — ein Wasserstand (jüngster schon übernommener Zeitstempel, in
+ * localStorage, damit er einen WebView-Neustart übersteht) verhindert Doppel.
+ *
+ * Inhaltsfrei: die native Zeile trägt nur Typ, gekürzten Raum und ob die App
+ * sichtbar war — keine Kennung, kein Inhalt.
+ */
+function mirrorNativePushEntries(raw: unknown): void {
+  if (!isProbeEnabled("push")) return;
+  let entries: { t?: unknown; ev?: unknown; d?: unknown }[];
+  try {
+    const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
+    if (!Array.isArray(parsed)) return;
+    entries = parsed as typeof entries;
+  } catch {
+    return;
+  }
+  let seenUpTo = 0;
+  try { seenUpTo = Number(localStorage.getItem(NATIVE_PUSH_WATERMARK_KEY) ?? 0) || 0; } catch { /* egal */ }
+  let newest = seenUpTo;
+  for (const e of entries) {
+    if (typeof e?.t !== "number" || typeof e?.ev !== "string") continue;
+    if (e.t <= seenUpTo) continue;
+    if (e.ev !== "fcm:push") continue; // nur die Push-Ankünfte, nicht der Anruf-Rest
+    logDiag("push", "［nativ］ Push angekommen", typeof e.d === "string" ? e.d : undefined);
+    if (e.t > newest) newest = e.t;
+  }
+  if (newest > seenUpTo) {
+    try { localStorage.setItem(NATIVE_PUSH_WATERMARK_KEY, String(newest)); } catch { /* egal */ }
+  }
+}
+
 export function initDiagnosticsProbes(): void {
   if (listenersAttached || typeof window === "undefined") return;
   listenersAttached = true;
@@ -718,6 +755,20 @@ export function initDiagnosticsProbes(): void {
   window.addEventListener("aregoland-native-bridge", (e) => {
     const d = (e as CustomEvent<{ event?: string; ok?: boolean }>).detail;
     logDiag("push", d?.ok ? "Brücke verbunden" : "BRÜCKE FEHLGESCHLAGEN", `ereignis=${d?.event ?? "?"}`);
+  });
+  // Angekommene Pushes aus dem PERSISTENTEN nativen Mitschnitt übernehmen.
+  //
+  // Warum das nötig ist: `aregolandnative:push-wakeup` wird IN die WebView
+  // geschickt. Bei geschlossener App ist die WebView aber tot — also genau dann,
+  // wenn ein Weck-Ruf überhaupt Sinn hat. Die Push-Sonde konnte einen solchen
+  // Weck-Ruf deshalb NIE belegen, und ihr Schweigen sah fälschlich aus wie
+  // „nichts angekommen". Die Hülle protokolliert jeden eingehenden FCM-Push
+  // dagegen dauerhaft (`fcm:push`, überlebt die tote WebView) und reicht den
+  // Mitschnitt beim nächsten Aufwachen durch — wir sortieren die Push-Zeilen
+  // hier in die Push-Sonde ein (bisher landeten sie nur in der Anruf-Sonde).
+  window.addEventListener("aregolandnative:call-native-diag", (e) => {
+    const detail = (e as CustomEvent<{ entries?: unknown }>).detail;
+    mirrorNativePushEntries(detail?.entries);
   });
   // Token-Registrierung beim Signaling-Server (von bridge.ts gefeuert, 564b).
   window.addEventListener("aregoland-push-register", (e) => {
