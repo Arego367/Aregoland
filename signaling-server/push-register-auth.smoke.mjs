@@ -132,6 +132,23 @@ try {
   assertEq(r3.status, 403, '3 ohne Key + ohne Live-WS abgewiesen (Status)');
   assertEq(r3.json?.error, 'invalid_signature', '3 Fehlercode invalid_signature');
 
+  // ── 4) Aufgabe 876: Ein Push-Kanal gehört der NEUESTEN Anmeldung ────────────
+  // Fall aus der Praxis: Ein Handy wird zurückgesetzt und richtet sich neu ein —
+  // neue Geräte-ID, aber DASSELBE FCM-Token (gleiche App-Installation). Ohne
+  // Übernahme blieb der Anspruch der alten, toten Identität stehen: der Server
+  // weckte weiter sie, das Handy zeigte „Es liegt etwas für dich an", während die
+  // App gar kein Konto hatte. Abmelden ging nicht — der dafür nötige Schlüssel
+  // ging beim Zurücksetzen verloren.
+  const reborn = await makeIdentityWide();
+  const r4 = await post('/push/register', await signPushRegister(reborn, token, { withKey: true }));
+  assertEq(r4.status, 200, '4 neue Identität meldet dasselbe Token an');
+
+  const altTot = await post('/push/call', await signCallPush(caller, callee.id, 'room-876-alt', { withKey: true }));
+  assertEq(altTot.json?.reason, 'no_tokens', '4 alte Identität hat keinen Push-Kanal mehr');
+
+  const neuLebt = await post('/push/call', await signCallPush(caller, reborn.id, 'room-876-neu', { withKey: true }));
+  assertNe(neuLebt.json?.reason, 'no_tokens', '4 der Kanal gehört jetzt der neuen Identität');
+
   console.log('\nALL PASS');
 } catch (e) {
   failed = true;

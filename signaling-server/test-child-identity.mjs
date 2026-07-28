@@ -191,6 +191,27 @@ export async function signDirectorySearchQuery(identity, query) {
   return `?${params.toString()}`;
 }
 
+// Aufgabe 876: Liefert den fertigen Body für POST /child-settings/account-anchor
+// mit gültiger Verwalter-Signatur. Spiegelbild von fetchChildAccountAnchor im
+// Client (src/app/lib/child-account-anchor.ts): Signatur über
+// `<child_id>child_account_anchor<ts>`, dazu der selbst-zertifizierende
+// Verwalter-Public-Key (gilt auch ohne offene WS-Verbindung).
+// `proposedAnchor` setzt den Anker-Vorschlag fürs Alt-Bestand-Nachziehen.
+export async function signChildAccountAnchor(guardianIdentity, childId, { withKey = true, proposedAnchor = null } = {}) {
+  const timestamp = new Date().toISOString();
+  const data = childId + 'child_account_anchor' + timestamp;
+  const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, guardianIdentity.priv, new TextEncoder().encode(data));
+  const body = {
+    guardian_id: guardianIdentity.id,
+    child_id: childId,
+    signature: Buffer.from(sig).toString('base64'),
+    timestamp,
+  };
+  if (withKey) body.guardian_public_key_jwk = guardianIdentity.jwk;
+  if (proposedAnchor) body.proposed_anchor = proposedAnchor;
+  return body;
+}
+
 // Aufgabe 284: Liefert den fertigen Body für POST /fsk/eudi-upgrade mit
 // gültiger Kontoinhaber-Signatur. Spiegelbild des Clients (FskTab.tsx).
 export async function signEudiUpgrade(identity, verifiedAge) {

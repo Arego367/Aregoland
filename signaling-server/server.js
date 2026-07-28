@@ -49,6 +49,7 @@
  *   mehr; Erstkontakt-Schlüssel werden direkt P2P beim Verbinden ausgetauscht.)
  *
  *  POST /child-settings/update          → Verwalter ändert Kind-Einstellung (ECDSA-signiert)
+ *  POST /child-settings/account-anchor  → Verwalter holt den Konto-Anker seines Kindes (< FSK 12, ECDSA-signiert)
  *  POST /child-settings/approve-contact → Verwalter genehmigt fremden Kontakt für Kind (ECDSA-signiert)
  *  GET  /child-settings/audit/:child_id  → Audit-Log abrufen (Verwalter + Kind ab FSK 12)
  *  POST /child-settings/self-determination → Kind ab FSK 16 deaktiviert Verwalter-Zugriff
@@ -4414,7 +4415,11 @@ function wakeupTargetDevices(targetDeviceId) {
     (async () => {
       try {
         if (provider === 'fcm') {
-          await sendFcmWakeup(token);
+          // 876: Totes FCM-Token (404 UNREGISTERED — App weg / Gerät zurückgesetzt)
+          // sofort abräumen, wie beim Web-Push. Sonst weckt der Server jahrelang
+          // eine Identität, die es auf keinem Gerät mehr gibt.
+          const r = await sendFcmWakeup(token);
+          if (r?.gone) db.run(`DELETE FROM push_tokens WHERE device_id = ? AND token = ?`, [targetDeviceId, token]);
         } else if (provider === 'webpush' && vapidKeys) {
           const r = await sendWebPush(JSON.parse(token), { _t: 'wakeup' }, vapidKeys);
           // Erloschenes Abo (404/410) sofort entfernen — hält die Tabelle sauber.
@@ -5979,9 +5984,9 @@ async function fetchFcmAccessToken() {
  *   weiterhin KEINEN Absender und KEINEN Text — nur „dies war eine Nachricht".
  */
 async function sendFcmWakeup(token, kind = null, notify = null) {
-  if (!fcmServiceAccount) return;
+  if (!fcmServiceAccount) return { gone: false };
   const accessToken = await fetchFcmAccessToken();
-  if (!accessToken) return;
+  if (!accessToken) return { gone: false };
   const url = `https://fcm.googleapis.com/v1/projects/${fcmServiceAccount.project_id}/messages:send`;
   // Leerer Trigger — kein Nachrichteninhalt; optional nur der Typ-Hinweis.
   const data = kind ? { _t: 'wakeup', kind } : { _t: 'wakeup' };
@@ -6014,6 +6019,12 @@ async function sendFcmWakeup(token, kind = null, notify = null) {
   if (!resp.ok && resp.status === 401) {
     fcmAccessToken = null; // Token abgelaufen oder revoked — beim nächsten Versuch neu holen
   }
+  // 876: FCM antwortet mit 404 (`UNREGISTERED`), wenn das Geräte-Token nicht mehr
+  // existiert — App deinstalliert, Gerät zurückgesetzt, Token rotiert. Meldung an
+  // den Aufrufer, damit er die tote Zeile abräumen kann (Gegenstück zum `gone` des
+  // Web-Push-Wegs). Nur 404: ein 400 kann auch am Nachrichten-Aufbau liegen und
+  // würde sonst gültige Token löschen.
+  return { gone: resp.status === 404 };
 }
 
 /**
@@ -12500,6 +12511,178 @@ const server = createServer(async (req, res) => {
     return;
   }
 
+  // ── POST /child-settings/account-anchor — Verwalter holt den Konto-Anker seines Kindes ──
+  //
+  // Ein Kind unter FSK 12 hat KEINE eigene EUDI-Identifikation — sein Konto-Anker
+  // (`user_auth.eudi_hash`, Mock-Hash aus `ensureChildAccountAnchor`) lag bisher
+  // ausschließlich auf dem Kind-Gerät. Setzt das Kind sein Handy zurück oder geht es
+  // verloren, ist das Konto (AL-ID, FSK-Stufe, Verwalter-Verknüpfung) für IMMER
+  // unerreichbar, obwohl die Server-Zeilen unverändert stehen. Genau das ist hier
+  // gelöst: Der Verwalter — der bei einem Kind ohne EUDI die Vertrauens-Instanz IST
+  // (er hat die Verknüpfung selbst hergestellt) — darf den Anker abrufen und damit
+  // ein Ersatzgerät auf das BESTEHENDE Kind-Konto setzen.
+  //
+  // Grenzen (bewusst hart):
+  //  * Nur ein echter Verwalter (`isGuardianMatch`, pro Mensch — 2.5.17), signiert
+  //    über `<child_id>child_account_anchor<ts>` wie die übrigen /child-settings/*.
+  //  * Nur bis FSK 11. Ab FSK 12 weist der Server ab (`child_self_verified`) — ab da
+  //    bestimmt das Kind sein Alter selbst (694) und die Wiederherstellung läuft über
+  //    seine EIGENE EUDI-Identifikation, nie über den Verwalter.
+  //  * NUR die Identitäts-Hülle. Das Konto-Geheimnis (`account-secret.ts`) kennt der
+  //    Server gar nicht und reist ausschließlich E2E bei der Geräte-Kopplung — der
+  //    Verwalter kann mit dem Anker also KEINE Kind-Inhalte lesen (2.5.1: die App ist
+  //    kein Kontroll-Werkzeug für Eltern). Ein damit angehängtes Gerät bleibt
+  //    `eudi_verified=0` (2.7.10) und ist von Löschen/Trennen/Abspalten ausgeschlossen.
+  //  * Kein Alters-Nachweis: der Mock-Anker eines Kindes ist nur Multi-Gerät-Treffpunkt
+  //    (`method:'parent'`, FSK bleibt), daraus entsteht kein Kinderschutz-Loch.
+  //
+  // Kein `checkGuardianRateLimit`: der Aufrufer ist bereits per Geräte-Schlüssel als
+  // Verwalter bewiesen (wer den hat, kann ohnehin Einstellungen setzen und die
+  // Verknüpfung lösen) — ein geteiltes Stunden-Budget würde hier nur den Notfall
+  // ausbremsen, für den der Endpunkt gebaut ist.
+  if (req.method === 'POST' && req.url === '/child-settings/account-anchor') {
+    try {
+      const body = await readBody(req);
+      const { guardian_id, child_id, signature, timestamp, guardian_public_key_jwk, proposed_anchor } = JSON.parse(body);
+      if (!guardian_id || !child_id || !signature || !timestamp) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'guardian_id, child_id, signature, timestamp erforderlich' }));
+        return;
+      }
+      const anchorTsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
+      if (!Number.isFinite(anchorTsAge) || anchorTsAge > 5 * 60 * 1000) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_expired' }));
+        return;
+      }
+      // Eigentümer-Nachweis wie bei /child-unlink (417r): live bewiesener WS-Schlüssel
+      // ODER mitgelieferter selbst-zertifizierender Public-Key. Ohne den zweiten Pfad
+      // scheitert der Abruf, sobald der Verwalter gerade keinen offenen WS hat.
+      const anchorValid = await verifyIdentityOwnership(
+        guardian_id, signature, child_id + 'child_account_anchor' + timestamp, guardian_public_key_jwk
+      );
+      if (!anchorValid) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      // 593a: Ein Ersatzgerät fürs Kind aufzusetzen ist eine kritische Verwalter-
+      // Aktion — das ausführende Verwalter-Gerät muss EUDI-bestätigt sein.
+      if (!isDeviceEudiVerified(guardian_id)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'device_not_verified', message: 'Gerät erst per EUDI bestätigen' }));
+        return;
+      }
+      const anchorRows = db.exec(
+        `SELECT guardian_1, guardian_2, fsk_stufe, eudi_hash FROM user_auth WHERE device_id = ?`,
+        [child_id]
+      );
+      if (!anchorRows.length || !anchorRows[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'child_not_found' }));
+        return;
+      }
+      const [av1, av2, anchorFsk, storedAnchor] = anchorRows[0].values[0];
+      if (!isGuardianMatch(guardian_id, av1, av2)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_guardian', message: 'Du bist kein Verwalter dieses Kindes' }));
+        return;
+      }
+      if (Number(anchorFsk) >= 12) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({
+          error: 'child_self_verified',
+          message: 'Ab FSK 12 stellt das Kind sein Konto über die eigene EUDI-Identifikation wieder her — kein Verwalter-Zugriff.',
+        }));
+        return;
+      }
+
+      // Anker-Quelle: `eudi_identity_link` ist die moderne Wahrheit (dieselbe, aus der
+      // /eudi/recover und die kontoweite AL-ID lesen), `user_auth.eudi_hash` der
+      // Legacy-Spiegel. Beide prüfen — sonst würde ein über Tür C eingerichtetes
+      // Kind-Konto fälschlich als „ankerlos" gelten und einen ZWEITEN Anker bekommen.
+      let anchor = findEudiHashForDeviceId(child_id)
+        ?? (typeof storedAnchor === 'string' && storedAnchor.trim() ? storedAnchor.trim() : null);
+      let minted = false;
+      if (!anchor) {
+        // Alt-Bestand: Kinder, die vor `ensureChildAccountAnchor` (755) verknüpft
+        // wurden — oder deren einmalige `/eudi/register`-Nachmeldung nie ankam —
+        // tragen server-seitig gar keinen Anker. Ohne einen ist das Konto genauso
+        // tot wie ohne diesen Endpunkt. Der Verwalter würfelt darum EINEN mit
+        // (`proposed_anchor`, dieselbe Bauart wie `generateEudiHashCandidate`:
+        // 32 Zufalls-Bytes als Hex); der Server setzt ihn STRIKT first-wins
+        // (`WHERE eudi_hash IS NULL`) und nur, wenn er nirgends sonst vergeben ist.
+        // Der Server erfindet nichts selbst — Anker-Material entsteht wie überall
+        // auf dem Client.
+        const proposed = typeof proposed_anchor === 'string' ? proposed_anchor.trim().toLowerCase() : '';
+        if (!/^[0-9a-f]{64}$/.test(proposed)) {
+          res.writeHead(404, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'no_anchor', message: 'Für dieses Kind ist kein Konto-Anker hinterlegt.' }));
+          return;
+        }
+        // Fremd-Vergabe ausschließen: Ein Anker, der schon zu einem anderen Konto
+        // gehört, würde das Kind in dessen Geräte-Verbund ziehen (getLinkedDeviceIds
+        // hängt am eudi_hash) — der Verwalter könnte sein EIGENES Konto unterschieben.
+        const takenAuth = db.exec(
+          `SELECT device_id FROM user_auth WHERE eudi_hash = ? AND device_id != ?`, [proposed, child_id]
+        );
+        const takenLink = db.exec(
+          `SELECT device_id FROM eudi_identity_link WHERE eudi_hash = ? LIMIT 1`, [proposed]
+        );
+        if ((takenAuth.length && takenAuth[0].values.length) || (takenLink.length && takenLink[0].values.length)) {
+          res.writeHead(409, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'anchor_conflict' }));
+          return;
+        }
+        const nowAnchor = new Date().toISOString();
+        db.run(`UPDATE user_auth SET eudi_hash = ? WHERE device_id = ? AND eudi_hash IS NULL`, [proposed, child_id]);
+        // Re-Read entscheidet: parallel gesetzter Anker (das Kind-Gerät selbst,
+        // zweiter Verwalter) gewinnt — nie überschreiben.
+        const after = db.exec(`SELECT eudi_hash FROM user_auth WHERE device_id = ?`, [child_id]);
+        anchor = after.length && after[0].values.length ? after[0].values[0][0] : null;
+        if (!anchor) {
+          res.writeHead(500, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'anchor_not_set' }));
+          return;
+        }
+        minted = anchor === proposed;
+        if (minted) {
+          // Das ALTE Kind-Gerät unter den Anker spiegeln (wie /eudi/register es beim
+          // Kind selbst täte). Zwei Gründe: /eudi/recover findet das Konto über
+          // eudi_identity_link, und die kontoweite AL-ID (resolveAccountAlId) leitet
+          // sich aus den verknüpften Geräten ab — ohne die Zeile zöge das Ersatzgerät
+          // eine FRISCHE AL-ID und das Kind wäre für seine Kontakte ein Fremder.
+          db.run(
+            `INSERT INTO eudi_identity_link
+               (eudi_hash, device_id, is_separated, device_name, created_at, last_seen_at, eudi_verified)
+             VALUES (?, ?, 0, NULL, ?, ?, 0)`,
+            [anchor, child_id, nowAnchor, nowAnchor]
+          );
+        }
+      }
+
+      // Audit (nur Metadaten): Der Abruf steht im Verwalter-Protokoll des Kindes
+      // (GET /child-settings/audit/:child_id) — nichts passiert hier unsichtbar.
+      db.run(
+        `INSERT INTO guardian_audit_log (guardian_id, child_id, aktion, kategorie, zeitstempel) VALUES (?, ?, ?, ?, ?)`,
+        [guardian_id, child_id, minted ? 'account_anchor_created' : 'account_anchor_read', 'konto', new Date().toISOString()]
+      );
+
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        ok: true,
+        child_id,
+        account_anchor: anchor,
+        fsk_level: Number(anchorFsk) || 0,
+        al_id: assignAlIdIfAbsent(child_id, 'person') ?? null,
+        minted,
+      }));
+    } catch {
+      res.writeHead(400); res.end();
+    }
+    return;
+  }
+
   // ── POST /child-settings/approve-contact — Verwalter genehmigt fremden Kontakt (1186e/4.9) ──
   // Verwalter-Inbox-Approve-Flow: Eltern sehen in FamilyTab eine fremde Anfrage an ihr
   // Kind, drücken „Annehmen" → signierter POST hierher → Server pusht den genehmigten
@@ -14885,6 +15068,18 @@ const server = createServer(async (req, res) => {
          VALUES (?, ?, ?, ?, ?, ?, ?)`,
         [device_id, token, provider, now, notifyMessages, notifySounds, reveal]
       );
+      // 876: Ein Push-Kanal gehört zu GENAU EINEM Konto — der neuesten Anmeldung.
+      // Ein FCM-Token bzw. ein Web-Push-Abo hängt an EINER App-Installation, und
+      // dort ist immer nur EIN Konto aktiv (Profile werden getauscht, nicht parallel
+      // betrieben — `switchProfile`). Ohne diese Zeile bleibt der Anspruch einer
+      // alten Geräte-ID auf denselben Kanal bis zum 90-Tage-Cleanup stehen: Wird ein
+      // Handy zurückgesetzt und richtet sich neu ein, weckt der Server weiter die
+      // TOTE Identität — das Handy zeigt „Es liegt etwas für dich an", während die
+      // App gar kein Konto hat (Aras' Befund am Kind-Handy: „sieht neu aus, bekommt
+      // aber Verwalter-Meldungen"). Die alte Zeile hätte niemand mehr abmelden
+      // können: der Schlüssel, den DELETE /push/register verlangt, ging mit dem
+      // Zurücksetzen verloren.
+      db.run(`DELETE FROM push_tokens WHERE token = ? AND device_id != ?`, [token, device_id]);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
     } catch {

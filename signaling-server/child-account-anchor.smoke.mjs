@@ -1,0 +1,178 @@
+// Smoke-Test Aufgabe 876 — Verwalter holt den Konto-Anker seines Kindes.
+//
+// Hintergrund: Setzt ein Kind unter FSK 12 sein einziges Handy zurück, war sein
+// Konto (AL-ID, FSK, Verwalter-Verknüpfung) bisher tot — der Konto-Anker lag nur
+// auf diesem Gerät. POST /child-settings/account-anchor gibt ihn dem Verwalter
+// heraus, damit er ein Ersatzgerät auf das BESTEHENDE Konto setzen kann.
+//
+// Geprüft:
+//   1) Echter Verwalter bekommt den Anker des Kindes (200, Anker == Konto-Hash).
+//   2) Fremder Anfragender → 403 not_guardian.
+//   3) Kaputte Signatur → 403 invalid_signature.
+//   4) Kind ab FSK 12 → 403 child_self_verified (läuft über eigene EUDI-Identifikation).
+//   5) Alt-Bestand ohne Anker: ohne Vorschlag → 404 no_anchor; mit Vorschlag →
+//      einmalig angelegt (minted), zweiter Abruf liefert denselben Anker (kein
+//      zweiter). /eudi/recover findet das Konto darüber, und ein damit
+//      angehängtes Ersatzgerät ERBT DIE AL-ID des Kindes (der Kern: die Kontakte
+//      des Kindes sollen es wiedererkennen).
+//   6) Fremd vergebener Anker-Vorschlag → 409 anchor_conflict (kein Unterschieben
+//      eines fremden Kontos).
+//
+// Lauf: node signaling-server/child-account-anchor.smoke.mjs
+
+import { spawn } from 'child_process';
+import { unlinkSync, existsSync } from 'fs';
+import { fileURLToPath } from 'url';
+import { dirname, resolve } from 'path';
+import {
+  makeChildIdentity, makeIdentity, signChildLink, signIdentityLink,
+  signChildAccountAnchor, signEudiUpgrade,
+} from './test-child-identity.mjs';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const TEST_DB = '/tmp/aregoland-child-account-anchor-smoke.db';
+const TEST_PORT = '33879';
+const BASE = `http://127.0.0.1:${TEST_PORT}`;
+// Anker haben die Bauart von generateEudiHashCandidate: 32 Zufalls-Bytes als Hex.
+const EUDI_PARENT = 'a'.repeat(64);
+const EUDI_CHILD = 'b'.repeat(64);
+const PROPOSED_C2 = 'c'.repeat(64);
+const PROPOSED_BAD = 'd'.repeat(64);
+const EUDI_FREMD = 'e'.repeat(64);
+
+for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
+  try { if (existsSync(p)) unlinkSync(p); } catch {}
+}
+
+const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
+  env: { ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '' },
+  stdio: ['ignore', 'pipe', 'pipe'],
+});
+const childOutput = [];
+child.stdout.on('data', (b) => childOutput.push(['out', b.toString()]));
+child.stderr.on('data', (b) => childOutput.push(['err', b.toString()]));
+
+async function waitForReady(timeoutMs = 8000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try { const r = await fetch(`${BASE}/api/health`); if (r.ok) return; } catch {}
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error('server not ready');
+}
+function assertEq(a, e, label) {
+  if (a !== e) throw new Error(`FAIL ${label}: expected ${JSON.stringify(e)}, got ${JSON.stringify(a)}`);
+  console.log(`  ok: ${label} = ${JSON.stringify(a)}`);
+}
+function assertTrue(c, label) { if (!c) throw new Error(`FAIL ${label}`); console.log(`  ok: ${label}`); }
+
+async function post(path, body) {
+  const r = await fetch(`${BASE}${path}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  return { status: r.status, json: await r.json().catch(() => null) };
+}
+
+let failed = false;
+try {
+  await waitForReady();
+  console.log('server ready');
+
+  const A = await makeIdentity();        // Verwalter
+  const B = await makeIdentity();        // Fremder (kein Verwalter)
+  const C1 = await makeChildIdentity();  // Kind mit Anker (Normalfall)
+  const C2 = await makeChildIdentity();  // Kind aus Alt-Bestand, ohne Anker
+  const C2b = await makeChildIdentity(); // Ersatzgerät für C2
+  const C3 = await makeChildIdentity();  // Kind für die Konflikt-Gegenprobe
+
+  assertEq((await post('/identity/link', await signIdentityLink(A, EUDI_PARENT, { device_name: 'Verwalter' }))).status, 200, 'link A status');
+  // B ist ein vollwertiges Fremd-Konto (eigene user_auth-Zeile) — sonst würde die
+  // Gegenprobe schon an der Audit-Fremdschlüssel-Prüfung scheitern statt an der
+  // Verwalter-Prüfung, die sie eigentlich testen soll.
+  assertEq((await post('/identity/link', await signIdentityLink(B, EUDI_FREMD, { device_name: 'Fremder' }))).status, 200, 'link B status');
+  assertEq((await post('/identity/link', await signIdentityLink(C1, EUDI_CHILD, { device_name: 'Kind Handy' }))).status, 200, 'link C1 status');
+  assertEq((await post('/child-link', await signChildLink(C1, A.id))).status, 200, 'child-link C1 status');
+
+  // ── 1) Echter Verwalter bekommt den Anker ────────────────────────────────
+  console.log('--- 1) Verwalter holt den Konto-Anker ---');
+  const ok1 = await post('/child-settings/account-anchor', await signChildAccountAnchor(A, C1.id));
+  assertEq(ok1.status, 200, 'Verwalter-Abruf status');
+  assertEq(ok1.json?.account_anchor, EUDI_CHILD, 'Anker ist der Konto-Hash des Kindes');
+  assertEq(ok1.json?.minted, false, 'nichts neu angelegt (Anker war da)');
+  assertEq(ok1.json?.fsk_level, 0, 'FSK-Stufe des Kindes mitgeliefert');
+  assertTrue(typeof ok1.json?.al_id === 'string' && ok1.json.al_id.startsWith('AL-'), 'AL-ID des Kindes mitgeliefert');
+
+  // ── 2) Fremder Anfragender ───────────────────────────────────────────────
+  console.log('--- 2) Fremder (kein Verwalter) ---');
+  const fremd = await post('/child-settings/account-anchor', await signChildAccountAnchor(B, C1.id));
+  assertEq(fremd.status, 403, 'Fremder abgewiesen (Status)');
+  assertEq(fremd.json?.error, 'not_guardian', 'Fremder abgewiesen (Code)');
+
+  // ── 3) Kaputte Signatur ──────────────────────────────────────────────────
+  console.log('--- 3) Kaputte Signatur ---');
+  const kaputt = await signChildAccountAnchor(A, C1.id);
+  kaputt.signature = Buffer.from('nicht die echte signatur').toString('base64');
+  const badSig = await post('/child-settings/account-anchor', kaputt);
+  assertEq(badSig.status, 403, 'kaputte Signatur abgewiesen (Status)');
+  assertEq(badSig.json?.error, 'invalid_signature', 'kaputte Signatur abgewiesen (Code)');
+
+  // ── 4) Ab FSK 12 kein Verwalter-Zugriff ──────────────────────────────────
+  console.log('--- 4) Kind ab FSK 12 ---');
+  assertEq((await post('/fsk/eudi-upgrade', await signEudiUpgrade(C1, 12))).status, 200, 'C1 auf FSK 12');
+  const fsk12 = await post('/child-settings/account-anchor', await signChildAccountAnchor(A, C1.id));
+  assertEq(fsk12.status, 403, 'FSK 12 abgewiesen (Status)');
+  assertEq(fsk12.json?.error, 'child_self_verified', 'FSK 12 abgewiesen (Code)');
+
+  // ── 5) Alt-Bestand ohne Anker ────────────────────────────────────────────
+  console.log('--- 5) Kind ohne Anker (Alt-Bestand) ---');
+  assertEq((await post('/child-link', await signChildLink(C2, A.id))).status, 200, 'child-link C2 status');
+  const ohne = await post('/child-settings/account-anchor', await signChildAccountAnchor(A, C2.id));
+  assertEq(ohne.status, 404, 'ohne Vorschlag kein Anker (Status)');
+  assertEq(ohne.json?.error, 'no_anchor', 'ohne Vorschlag kein Anker (Code)');
+
+  const gemuenzt = await post('/child-settings/account-anchor', await signChildAccountAnchor(A, C2.id, { proposedAnchor: PROPOSED_C2 }));
+  assertEq(gemuenzt.status, 200, 'Anker angelegt (Status)');
+  assertEq(gemuenzt.json?.account_anchor, PROPOSED_C2, 'Anker ist der Vorschlag des Verwalters');
+  assertEq(gemuenzt.json?.minted, true, 'Anker als neu angelegt gemeldet');
+  const alIdC2 = gemuenzt.json?.al_id;
+  assertTrue(typeof alIdC2 === 'string' && alIdC2.startsWith('AL-'), 'AL-ID des Kindes vorhanden');
+
+  // Zweiter Abruf: derselbe Anker, kein zweiter (first-wins).
+  const nochmal = await post('/child-settings/account-anchor', await signChildAccountAnchor(A, C2.id, { proposedAnchor: PROPOSED_BAD }));
+  assertEq(nochmal.status, 200, 'zweiter Abruf status');
+  assertEq(nochmal.json?.account_anchor, PROPOSED_C2, 'zweiter Abruf liefert denselben Anker (kein zweiter)');
+  assertEq(nochmal.json?.minted, false, 'zweiter Abruf legt nichts an');
+
+  // Der Anker taugt zur Wiederherstellung: /eudi/recover findet das Kind-Konto.
+  const rec = await post('/eudi/recover', { eudi_hash: PROPOSED_C2 });
+  assertEq(rec.json?.found, true, '/eudi/recover findet das Kind-Konto');
+  assertEq(rec.json?.device_id, C2.id, '/eudi/recover zeigt auf das alte Kind-Gerät');
+  assertEq(rec.json?.is_child, true, 'Konto bleibt ein Kind-Konto');
+  assertEq(rec.json?.guardian_1, A.id, 'Verwalter-Verknüpfung steht weiter');
+
+  // Kern der Rettung: das Ersatzgerät erbt die AL-ID des Kindes.
+  const link2b = await post('/identity/link', await signIdentityLink(C2b, PROPOSED_C2, { device_name: 'Neues Kind-Handy' }));
+  assertEq(link2b.status, 200, 'Ersatzgerät angehängt');
+  assertEq(link2b.json?.al_id, alIdC2, 'Ersatzgerät behält die AL-ID des Kindes');
+
+  // ── 6) Fremd vergebener Anker-Vorschlag ──────────────────────────────────
+  console.log('--- 6) Vorschlag gehört schon einem anderen Konto ---');
+  assertEq((await post('/child-link', await signChildLink(C3, A.id))).status, 200, 'child-link C3 status');
+  const konflikt = await post('/child-settings/account-anchor', await signChildAccountAnchor(A, C3.id, { proposedAnchor: EUDI_CHILD }));
+  assertEq(konflikt.status, 409, 'fremder Anker abgewiesen (Status)');
+  assertEq(konflikt.json?.error, 'anchor_conflict', 'fremder Anker abgewiesen (Code)');
+
+  console.log('\nALL PASS');
+} catch (err) {
+  failed = true;
+  console.error('\n' + (err?.stack || err));
+  console.error('--- server output ---');
+  for (const [k, v] of childOutput) process.stderr.write(`[${k}] ${v}`);
+} finally {
+  try { child.kill('SIGTERM'); } catch {}
+  await new Promise((r) => setTimeout(r, 200));
+  for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
+    try { if (existsSync(p)) unlinkSync(p); } catch {}
+  }
+  process.exit(failed ? 1 : 0);
+}
