@@ -12,6 +12,7 @@
     "test:seed": "tsx tests/accounts/seed.ts",
     "test:calendar": "TZ=Europe/Berlin tsx tests/calendar-dates.smoke.mjs",
     "test:notification-target": "tsx tests/notification-target.smoke.mjs",
+    "test:test-notification": "tsx tests/test-notification-kinds.smoke.mjs",
     "test:reminder-due": "node tests/reminder-due-logic.smoke.mjs",
     "test:notification-target-parity": "tsx tests/notification-target-native-parity.smoke.mjs",
     "test:reminder-title-switch": "playwright test tests/reminder-title-switch.spec.ts",

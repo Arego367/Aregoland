@@ -161,6 +161,11 @@ class AregolandFcmService : FirebaseMessagingService() {
         // Empfangsgerät entscheidet lokal (eiserne Regel 535l). Der Weckruf selbst
         // (WebView → P2P → lokale Anreicherung) geht unten IMMER durch.
         val kind = data["kind"]
+        // Test-Benachrichtigung: der Nutzer hat sich selbst eine geschickt
+        // (Einstellungen → Benachrichtigungen → Test). Der Server lässt das NUR
+        // ans eigene Gerät zu; die Markierung ist eine Zeichenkette, weil
+        // FCM-Datenfelder immer Zeichenketten sind.
+        val isTest = data["test"] == "1"
         if (kind != null && kind != "sync"
             && !AregolandNativePlugin.isAppVisible.get()
             && NotifPrefsStore.pushEnabled(applicationContext)
@@ -175,7 +180,12 @@ class AregolandFcmService : FirebaseMessagingService() {
                 // gespiegelten Erinnerungs-Plan (RemindersStore). Nur wenn sich
                 // nichts Fälliges zuordnen lässt, bleibt es bei der generischen
                 // „Erinnerung" — nie eine Meldung ohne Aussage weglassen.
-                if (kind == "reminder" && showDueReminders(sounds)) {
+                if (isTest) {
+                    // Test zuerst: sonst zeigte ein Test vom Typ „Erinnerung"
+                    // einen zufällig gerade fälligen echten Termin statt der
+                    // Test-Meldung.
+                    WakeupNotifier.showTest(applicationContext, kind, sounds)
+                } else if (kind == "reminder" && showDueReminders(sounds)) {
                     // erledigt — die benannten Meldungen stehen
                 } else {
                     WakeupNotifier.show(applicationContext, kind, sounds)

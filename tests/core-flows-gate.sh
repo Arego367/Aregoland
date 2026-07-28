@@ -215,6 +215,19 @@ SMOKE_TESTS=(
   # 'revoke' aus WAKEUP_KINDS entfernt → Schritt 6 rot (expected revoke, got
   # message).
   signaling-server/web-push-vapid.smoke.mjs
+  # PUSH — Test-Benachrichtigung („kommt bei mir ueberhaupt etwas an?"): Der
+  # Knopf zieht einen ZUFAELLIGEN Meldungs-Typ und schickt ihn als echten
+  # Weckruf ans eigene Geraet. Zoege er eine ABGESCHALTETE Kategorie, kaeme
+  # nichts an — und der Nutzer hielte den Test fuer kaputt, obwohl alles richtig
+  # funktioniert. Genau dafuer gibt es den Knopf, also darf er nicht selbst
+  # falsch anzeigen. Zusaetzlich haelt der Lauf die DREI Typ-Listen gegeneinander
+  # (Service Worker, native Huelle, Test-Tabelle): laeuft eine auseinander, ist
+  # ein Kanal still nicht mehr testbar. Rein rechnerisch, ohne Browser (~1 s).
+  # Gegenprobe vor dem Eintragen (jedes Mal rot): Kategorie-Filter aus
+  # `enabledTestKinds` entfernt → „nur die zwei eingeschalteten Typen kommen
+  # vor" rot; Master-Schalter-Pruefung entfernt → „Master-Schalter aus → kein
+  # Typ" rot.
+  tests/test-notification-kinds.smoke.mjs
   tests/room-task-rewards.smoke.mjs
   # ALLTAG — Belohnung für erledigte Aufgaben (task-rewards.ts): Punkte werden aus
   # den (bereits synchronisierten) erledigten Aufgaben ABGELEITET, nicht als Zähler
@@ -643,6 +656,18 @@ PLAYWRIGHT_TESTS=(
   # Received 'task'); wakePeer aus der Termin-Absage entfernt → rot. Der
   # Moment-Fall haengt an derselben kind-Assertion.
   tests/revoke-wakeup.spec.ts
+  # BENACHRICHTIGUNGEN — der Knopf „Test-Benachrichtigung senden" (Einstellungen
+  # → Benachrichtigungen). Er ist die erste Selbsthilfe bei „bei mir kommt nichts
+  # an", also darf er nicht selbst luegen: Der Test prueft an der ECHT
+  # gerenderten Seite, dass der Knopf wirklich einen Weckruf UEBER DEN SERVER
+  # ausloest (POST /push/wakeup, ans eigene Geraet, als Test markiert, mit
+  # Vorlauf zum Handy-Sperren) — eine lokal gemalte Einblendung waere schlimmer
+  # als kein Test, weil sie falsche Sicherheit gaebe. Dazu die Falle: gezogen
+  # wird nur eine EINGESCHALTETE Kategorie, sonst kaeme nichts an und der Nutzer
+  # hielte den Test fuer kaputt. Ohne WebRTC → ~11 s. Gegenprobe vor dem
+  # Eintragen (jedes Mal rot): `test: true` im Weckruf auf false → „Expected
+  # true, Received false"; Vorlauf auf 0 → „Expected >= 5000, Received 0".
+  tests/test-notification.spec.ts
 )
 
 echo

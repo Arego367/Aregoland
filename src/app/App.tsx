@@ -270,6 +270,11 @@ export default function App() {
   // Tap auf eine Erinnerungs-/Termin-Benachrichtigung: springt auf den Tag und
   // öffnet — wenn die Termin-Kennung lokal auflösbar war — direkt das Detail.
   const [calendarDeepLink, setCalendarDeepLink] = useState<{ date?: string; eventId?: string } | null>(null);
+  // Tap auf die TEST-Benachrichtigung: zurück in die Benachrichtigungs-
+  // Einstellungen, von wo aus der Test gestartet wurde. Zähler statt Wahr/Falsch,
+  // damit ein zweiter Tap denselben Sprung erneut auslöst, auch wenn die Seite
+  // schon offen war.
+  const [settingsDeepLink, setSettingsDeepLink] = useState<{ submenu: "notifications"; nonce: number } | null>(null);
   // Kreis → „Verwalten": Einstellungen direkt im Familie-Untermenü öffnen.
   // 11.16: Deep-Link-Vorbelegung fürs FamilyTab (jetzt vom Kreis gerendert).
   const [familyInitialChildId, setFamilyInitialChildId] = useState<string | null>(null);
@@ -642,6 +647,13 @@ export default function App() {
           return;
         case "kreis":
           setCurrentScreen("kreis");
+          return;
+        case "notifications":
+          // Ziel der Test-Benachrichtigung: zurück in die Benachrichtigungs-
+          // Einstellungen. Der Zähler stößt den Sprung auch dann an, wenn die
+          // Einstellungen schon offen sind.
+          setSettingsDeepLink({ submenu: "notifications", nonce: Date.now() });
+          setCurrentScreen("settings");
           return;
       }
     });
@@ -2698,6 +2710,8 @@ export default function App() {
       {currentScreen === "settings" && (
         <SettingsScreen
           onBack={goBackToReturnTo}
+          notificationDeepLink={settingsDeepLink}
+          onNotificationDeepLinkConsumed={() => setSettingsDeepLink(null)}
           onFskUpdated={() => setFskStatus(loadFsk())}
           onOpenProfile={() => navigateTo("profile")}
           onOpenQRCode={() => navigateTo("qrcode")}

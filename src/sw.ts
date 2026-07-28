@@ -500,8 +500,21 @@ function wakeupKindBody(kind: string | undefined): string | null {
   }
 }
 
+/**
+ * Meldungstext für die TEST-Benachrichtigung. Wie {@link wakeupKindBody}, aber
+ * ohne stille Typen: der Test soll immer etwas Sichtbares ergeben und den
+ * geprüften Kanal benennen. `reminder` hat hier einen eigenen Text — im echten
+ * Betrieb baut ihn `fireDueReminders` aus dem lokalen Termin, den es beim Test
+ * nicht gibt. Wortgleich zur nativen Hülle (WakeupNotifier) und zu den
+ * Typ-Namen der Einstellungs-Seite (test-notification.ts).
+ */
+function testKindBody(kind: string | undefined): string {
+  if (kind === "reminder") return "Erinnerung";
+  return wakeupKindBody(kind) ?? "Weckruf";
+}
+
 self.addEventListener("push", (event) => {
-  let data: { _t?: string; room?: string; kind?: string; callType?: string } = {};
+  let data: { _t?: string; room?: string; kind?: string; callType?: string; test?: boolean } = {};
   try {
     if (event.data) data = event.data.json();
   } catch {
@@ -618,6 +631,37 @@ self.addEventListener("push", (event) => {
           tag: "wakeup",
           silent: true,
           data: { type: "wakeup" },
+        });
+      }
+      return;
+    }
+
+    // Test-Benachrichtigung: der Nutzer hat in den Einstellungen „Test senden"
+    // gedrückt, und der Server hat den Weckruf ein paar Sekunden später an sein
+    // EIGENES Gerät geschickt (nur dorthin erlaubt). Sie läuft denselben Weg wie
+    // eine echte Meldung — heißt aber sichtbar „Test" und nennt den geprüften
+    // Typ, damit niemand eine Nachricht sucht, die es nie gab. Bewusst VOR dem
+    // normalen Weck-Pfad: keine fälligen Erinnerungen feuern, keinen P2P-Nachzug
+    // anstoßen — der Test soll nur sich selbst prüfen.
+    if (data.test) {
+      // Offene App: sie meldet die Ankunft selbst (test-notification.ts) — dann
+      // KEINE System-Meldung, genau wie bei einem echten Weckruf.
+      const visibleNow = await notifyOpenClients({ type: "push-wakeup", kind: data.kind, test: true });
+      if (!visibleNow) {
+        const prefs = await loadNotifPrefs();
+        const quiet = await isQuietNow();
+        await self.registration.showNotification("Test-Benachrichtigung", {
+          // Gezogen wird nur aus eingeschalteten Kategorien — der Typ steht
+          // trotzdem dabei, damit der Nutzer sieht, welcher Kanal geprüft wurde.
+          body: `Nur ein Test · ${testKindBody(data.kind)}`,
+          icon: "/favicon.ico",
+          badge: "/pwa-192x192.png",
+          // Eigener Tag: ein Test überschreibt nie eine echte Meldung.
+          tag: "test-notification",
+          silent: quiet || !prefs.sounds,
+          // Tippen führt dorthin zurück, wo der Test gestartet wurde — so prüft
+          // ein Test beides: kommt sie an UND führt das Antippen wohin.
+          data: { type: "test", target: targetForWakeupKind("test") },
         });
       }
       return;

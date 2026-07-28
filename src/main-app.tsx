@@ -14,6 +14,7 @@
   import { initCallDiagnostics } from "./app/lib/call-diagnostics";
   import { initDiagnosticsProbes } from "./app/lib/diagnostics";
   import { initNotificationTargetInbox } from "./app/lib/notification-target";
+  import { initTestNotificationInbox } from "./app/lib/test-notification";
   import { initTurnPrefetch } from "./app/lib/p2p-manager";
   import { initStoragePersist } from "./app/lib/storage-persist";
   import { initStorageMirror } from "./app/lib/native/storage-mirror";
@@ -57,6 +58,13 @@
     // erst nach Reacts erstem Effekt-Lauf, ist es bis dahin ersatzlos weg.
     // Die Inbox puffert es, bis die Empfangsseite in App.tsx sich meldet.
     initNotificationTargetInbox();
+
+    // Rückweg der Test-Benachrichtigung: Kommt sie an, während die App SICHTBAR
+    // ist, zeigt weder Hülle noch Service Worker eine System-Meldung (richtig so
+    // — die offene App meldet selbst). Ohne Mithörer sähe der Test dann aus wie
+    // „nichts passiert". Hier statt in der Einstellungs-Seite, damit die Ankunft
+    // auch bemerkt wird, wenn der Nutzer inzwischen weitergeblättert hat.
+    initTestNotificationInbox();
 
     // 769: TURN-Zugangsdaten im Hintergrund holen und frisch halten (App-Start,
     // Netz-Wechsel, Halbzeit der Gültigkeit). Sonst holt sie erst der Anruf-Aufbau

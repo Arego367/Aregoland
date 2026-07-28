@@ -37,6 +37,8 @@
  *  GET  /push/vapid-public-key  → Öffentlicher VAPID-Schlüssel für Web-Push (350a)
  *  POST /push/register          → Push-Token/Abo registrieren (ECDSA-signiert; fcm | webpush)
  *  POST /push/wakeup            → Leeren Wakeup-Push an Arego-ID senden
+ *                                 (+ Selbst-Test: `test` nur ans eigene Gerät,
+ *                                  `delay_ms` schiebt ihn ein paar Sekunden auf)
  *  POST /push/sync-wakeup       → STILLER Geräte-Abgleich-Weckruf an eigenes Gerät (483g)
  *  POST /push/call              → High-Priority-Anruf-Push an Arego-ID (Kinderschutz)
  *  POST /push/cancel            → Anruf zurücknehmen, klingelnde Notification wegräumen (424n)
@@ -3518,6 +3520,11 @@ const subscribeIpLimit = new Map();     // client-IP → [timestamp, ...]
 // Rate-Limiting für Push-Wakeup: max 5/min pro Arego-ID (ARE-345)
 const pushWakeupRateLimit = new Map(); // deviceId → [timestamp, ...]
 const pushSyncWakeupRateLimit = new Map(); // deviceId → [timestamp, ...] — stiller Geräte-Abgleich-Weckruf (483g)
+// Test-Weckruf (Selbst-Test der Benachrichtigungen): EIGENER Topf, max 3/min pro
+// Arego-ID. Bewusst getrennt vom normalen Wakeup-Budget: sonst verbraucht ein
+// paarmal Testen die 5 Weckrufe/Minute, und die nächste ECHTE Nachricht an einen
+// offline Kontakt bliebe ohne Weckruf liegen.
+const pushTestWakeupRateLimit = new Map(); // deviceId → [timestamp, ...]
 
 // Rate-Limiting für Anruf-Push: max 5/min pro Arego-ID (84a)
 const pushCallRateLimit = new Map(); // deviceId → [timestamp, ...]
@@ -5982,14 +5989,20 @@ async function fetchFcmAccessToken() {
  *   Gerät selbst eine inhaltsfreie „Du hast eine neue Nachricht"-Benachrichtigung
  *   zeigen kann (der WAKEUP-Broadcast erreicht die App dort nicht mehr). Trägt
  *   weiterhin KEINEN Absender und KEINEN Text — nur „dies war eine Nachricht".
+ * @param test Markiert den Selbst-Test der Benachrichtigungen (nur an das eigene
+ *   Gerät möglich, siehe /push/wakeup). Die Hülle zeigt daraufhin
+ *   „Test-Benachrichtigung" statt der echten Typ-Meldung — sonst suchte der
+ *   Nutzer nach einer Nachricht, die es nie gab. Ebenfalls inhaltsfrei.
  */
-async function sendFcmWakeup(token, kind = null, notify = null) {
+async function sendFcmWakeup(token, kind = null, notify = null, test = false) {
   if (!fcmServiceAccount) return { gone: false };
   const accessToken = await fetchFcmAccessToken();
   if (!accessToken) return { gone: false };
   const url = `https://fcm.googleapis.com/v1/projects/${fcmServiceAccount.project_id}/messages:send`;
   // Leerer Trigger — kein Nachrichteninhalt; optional nur der Typ-Hinweis.
+  // FCM-Datenfelder sind Zeichenketten — der Test-Marker daher '1', nicht true.
   const data = kind ? { _t: 'wakeup', kind } : { _t: 'wakeup' };
+  if (test) data.test = '1';
   // 459f: ZUVERLÄSSIGE Anzeige. Ein reiner data-Push muss von der App selbst zur
   // Anzeige gebracht werden — dazu muss Android die App aus dem Tiefschlaf wecken,
   // was Doze/Akku-Manager unregelmäßig blockieren (Aras' „mal kommt's, mal nicht").
@@ -15133,12 +15146,35 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/push/wakeup') {
     try {
       const body = await readBody(req);
-      const { device_id, target_device_id, signature, timestamp, kind, public_key_jwk } = JSON.parse(body);
+      const { device_id, target_device_id, signature, timestamp, kind, public_key_jwk, test, delay_ms } = JSON.parse(body);
       if (!device_id || !target_device_id || !signature || !timestamp) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'missing_fields' }));
         return;
       }
+      // ── Test-Benachrichtigung (Selbst-Test) ─────────────────────────────────
+      // Ein Gerät schickt sich SELBST einen Weckruf, um zu prüfen, ob eine
+      // Meldung ankommt (Einstellungen → Benachrichtigungen → Test). Genau
+      // derselbe Weg wie ein echter Weckruf — nur zwei Zusätze:
+      //   • `test` markiert ihn, damit das Empfangsgerät „Test-Benachrichtigung"
+      //     statt „Neue Nachricht" zeigt (sonst suchte der Nutzer nach einer
+      //     Nachricht, die es nie gab). Reines Routing-Tag wie `kind`, kein
+      //     Inhalt, geht deshalb NICHT in die Signatur ein.
+      //   • `delay_ms` schiebt den Versand ein paar Sekunden auf, damit der
+      //     Nutzer die App zumachen/das Handy sperren kann — nur so testet er
+      //     den Fall, um den es geht (Meldung am gesperrten Bildschirm). Die
+      //     Wartezeit MUSS hier liegen: eine vom Handy weggeschaltete App wird
+      //     eingefroren, ihr eigener Zeitgeber liefe nie ab.
+      // NUR an das eigene Gerät: niemand kann einem fremden Gerät eine
+      // „Test"-Meldung schicken oder ihm einen verzögerten Weckruf stellen.
+      // EISERNE REGEL: nichts gespeichert — die Wartezeit ist ein reiner
+      // Zeitgeber im Arbeitsspeicher (Server-Neustart in den Sekunden = Test
+      // fällt aus, kein Nachholen), keine Zeile in der Datenbank.
+      const isTest = test === true && device_id === target_device_id;
+      const MAX_TEST_DELAY_MS = 30_000;
+      const delayMs = isTest
+        ? Math.min(Math.max(Math.floor(Number(delay_ms)) || 0, 0), MAX_TEST_DELAY_MS)
+        : 0;
       // 746 (B2): Weck-Typ — inhaltsfreies Routing-Tag (wie callType), nur
       // durchgereicht, NICHTS gespeichert. Whitelist, damit nur bekannte Typen
       // ans Empfangsgerät gehen; alles andere fällt auf 'message' zurück. Geht
@@ -15146,19 +15182,28 @@ const server = createServer(async (req, res) => {
       // 'revoke' = STILLER Rückzugs-Weckruf (Aufgabe zurückgezogen/Termin abgesagt)
       // — das Empfangsgerät zeigt dafür bewusst keine Meldung, es holt nur nach.
       const WAKEUP_KINDS = new Set(['message', 'file', 'contact', 'calendar', 'task', 'list', 'moment', 'space', 'family', 'guardian', 'revoke']);
-      const wakeKind = WAKEUP_KINDS.has(kind) ? kind : 'message';
+      // 'reminder' setzt sonst NUR der Reminder-Ticker selbst (350b) — von außen
+      // bliebe es draußen, damit niemand fremden Geräten eine „Erinnerung"
+      // vortäuscht. Für den Selbst-Test ist es erlaubt: er geht ausschließlich
+      // ans eigene Gerät und prüft damit auch den Erinnerungs-Kanal, der sonst
+      // gar nicht testbar wäre (eigener Android-Kanal, eigene Lautstärke).
+      const wakeKind = WAKEUP_KINDS.has(kind) || (isTest && kind === 'reminder') ? kind : 'message';
       const tsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
       if (tsAge > 5 * 60 * 1000) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'timestamp_expired' }));
         return;
       }
-      // Rate Limiting: max 5 Wakeups/min
+      // Rate Limiting: max 5 Wakeups/min — Test-Weckrufe zählen in ihren EIGENEN
+      // Topf (max 3/min), damit ein paar Tests nicht das Weck-Budget für echte
+      // Nachrichten aufbrauchen.
       const now = Date.now();
       const minuteAgo = now - 60_000;
-      if (!pushWakeupRateLimit.has(device_id)) pushWakeupRateLimit.set(device_id, []);
-      const timestamps = pushWakeupRateLimit.get(device_id).filter(t => t > minuteAgo);
-      if (timestamps.length >= 5) {
+      const rateMap = isTest ? pushTestWakeupRateLimit : pushWakeupRateLimit;
+      const rateMax = isTest ? 3 : 5;
+      if (!rateMap.has(device_id)) rateMap.set(device_id, []);
+      const timestamps = rateMap.get(device_id).filter(t => t > minuteAgo);
+      if (timestamps.length >= rateMax) {
         res.writeHead(429, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'rate_limit' }));
         return;
@@ -15195,9 +15240,12 @@ const server = createServer(async (req, res) => {
       );
       if (!rows.length || !rows[0].values.length) {
         res.writeHead(200, { 'Content-Type': 'application/json' });
+        // `no_tokens` ist beim Test-Weckruf die wichtigste Antwort: dieses Gerät
+        // ist gar nicht für Weckrufe angemeldet — dann kann NIE etwas ankommen,
+        // und der Nutzer soll genau das lesen statt „Test kaputt".
         res.end(JSON.stringify({ ok: true, pushed: 0, reason: 'no_tokens' }));
         timestamps.push(now);
-        pushWakeupRateLimit.set(device_id, timestamps);
+        rateMap.set(device_id, timestamps);
         return;
       }
       // 746 (finalisiert 497r): reines, INHALTSFREIES Daten-Wecksignal
@@ -15217,25 +15265,42 @@ const server = createServer(async (req, res) => {
       const revealRank = { none: 0, sender: 1, full: 2 };
       let pushed = 0;
       let maxReveal = 'none';
-      for (const [token, provider, , , reveal] of rows[0].values) {
-        try {
-          if (provider === 'fcm') {
-            const level = reveal === 'sender' || reveal === 'full' ? reveal : 'none';
-            if (revealRank[level] > revealRank[maxReveal]) maxReveal = level;
-            await sendFcmWakeup(token, wakeKind);
-            pushed++;
-          } else if (provider === 'webpush' && vapidKeys) {
-            const r = await sendWebPush(JSON.parse(token), { _t: 'wakeup', kind: wakeKind }, vapidKeys);
-            if (r.ok) pushed++;
-            // Erloschenes Abo (404/410) sofort entfernen — hält die Tabelle sauber.
-            else if (r.gone) db.run(`DELETE FROM push_tokens WHERE device_id = ? AND token = ?`, [target_device_id, token]);
+      const deliver = async () => {
+        for (const [token, provider, , , reveal] of rows[0].values) {
+          try {
+            if (provider === 'fcm') {
+              const level = reveal === 'sender' || reveal === 'full' ? reveal : 'none';
+              if (revealRank[level] > revealRank[maxReveal]) maxReveal = level;
+              await sendFcmWakeup(token, wakeKind, null, isTest);
+              pushed++;
+            } else if (provider === 'webpush' && vapidKeys) {
+              const r = await sendWebPush(
+                JSON.parse(token),
+                isTest ? { _t: 'wakeup', kind: wakeKind, test: true } : { _t: 'wakeup', kind: wakeKind },
+                vapidKeys,
+              );
+              if (r.ok) pushed++;
+              // Erloschenes Abo (404/410) sofort entfernen — hält die Tabelle sauber.
+              else if (r.gone) db.run(`DELETE FROM push_tokens WHERE device_id = ? AND token = ?`, [target_device_id, token]);
+            }
+          } catch {
+            // Token/Abo möglicherweise ungültig — nicht löschen, Cleanup erledigt das
           }
-        } catch {
-          // Token/Abo möglicherweise ungültig — nicht löschen, Cleanup erledigt das
         }
-      }
+      };
       timestamps.push(now);
-      pushWakeupRateLimit.set(device_id, timestamps);
+      rateMap.set(device_id, timestamps);
+      if (delayMs > 0) {
+        // Verzögerter Test-Weckruf: sofort quittieren, damit die App dem Nutzer
+        // den Countdown zeigen kann („jetzt Handy sperren"), und erst nach der
+        // Wartezeit tatsächlich pushen. Der Zeitgeber lebt nur im
+        // Arbeitsspeicher — nichts wird gespeichert (eiserne Regel).
+        setTimeout(() => { deliver().catch(() => {}); }, delayMs).unref();
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, scheduled: true, delayMs, tokens: rows[0].values.length }));
+        return;
+      }
+      await deliver();
       res.writeHead(200, { 'Content-Type': 'application/json' });
       // `reveal` zurückgeben, damit der Absender beim NÄCHSTEN Wecksignal an dieses
       // Ziel weiß, ob er Absender/Inhalt überhaupt mitschicken soll (459f-Opt-in,

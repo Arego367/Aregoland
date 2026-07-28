@@ -407,12 +407,83 @@ export async function sendWakeup(
  * Ziel-Gerät, kein Absender, kein Inhalt. Über ein window-Event statt Direkt-Import,
  * weil `diagnostics` → `native/bridge` → hierher importiert (Modul-Zyklus).
  */
-function noteWakeupSend(kind: WakeupKind, result: string): void {
+function noteWakeupSend(kind: WakeupKind | 'test', result: string): void {
   try {
     if (typeof window === 'undefined') return;
     window.dispatchEvent(new CustomEvent('aregoland-wakeup-sent', { detail: { kind, result } }));
   } catch {
     /* Diagnose ist Beiwerk — nie den Weck-Pfad gefährden. */
+  }
+}
+
+/** Antwort des Servers auf einen Test-Weckruf (siehe {@link sendTestWakeup}). */
+export interface TestWakeupResult {
+  /** Server hat den Test angenommen und die Zustellung eingeplant. */
+  ok: boolean;
+  /**
+   * Warum es NICHT klappt, in Server-Worten:
+   *  • 'no_tokens'  — dieses Gerät ist beim Server gar nicht für Weckrufe
+   *    angemeldet (keine Push-Erlaubnis / kein Abo) → es kann NIE etwas ankommen.
+   *  • 'rate_limit' — zu viele Tests in kurzer Zeit (3/min).
+   *  • sonst der HTTP-Fehler bzw. 'network'.
+   */
+  reason?: string;
+}
+
+/**
+ * SELBST-TEST der Benachrichtigungen: schickt einen Weckruf an das EIGENE Gerät.
+ *
+ * Nimmt bewusst denselben Weg wie eine echte Meldung — Weckruf zum Server, von
+ * dort über den Plattform-Push zurück aufs Gerät, Anzeige durch die native Hülle
+ * bzw. den Service Worker. Nur zwei Unterschiede zum echten Weckruf:
+ *  • `test` markiert ihn, damit die Meldung „Test-Benachrichtigung" heißt und den
+ *    getesteten Typ nennt (sonst suchte der Nutzer nach einer Nachricht, die es
+ *    nie gab). Inhaltsfreies Routing-Tag wie `kind`.
+ *  • `delayMs` lässt den SERVER ein paar Sekunden warten, damit der Nutzer die
+ *    App zumachen / das Handy sperren kann. Die Wartezeit MUSS beim Server
+ *    liegen: eine weggeschaltete App friert das Handy ein, ein eigener Zeitgeber
+ *    liefe nie ab — genau der Fall (Meldung am gesperrten Bildschirm) wäre dann
+ *    nicht testbar.
+ *
+ * Der Server nimmt beides NUR an, wenn Absender und Ziel dasselbe Gerät sind.
+ * Anders als {@link sendWakeup} NICHT gedrosselt und Fehler NICHT verschluckt —
+ * der Nutzer soll sehen, woran es liegt.
+ */
+export async function sendTestWakeup(
+  deviceId: string,
+  signingKey: SigningKey,
+  publicKeyJwk: JsonWebKey,
+  kind: string,
+  delayMs: number,
+): Promise<TestWakeupResult> {
+  try {
+    const timestamp = new Date().toISOString();
+    // Signatur-Vertrag wie beim normalen Weckruf: kind/test/delay sind reine
+    // Routing-Tags und gehen NICHT ein.
+    const signature = await signData(signingKey, deviceId + deviceId + timestamp);
+    const resp = await fetch(`${SIGNALING_BASE_URL}/push/wakeup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        device_id: deviceId,
+        target_device_id: deviceId,
+        kind,
+        test: true,
+        delay_ms: delayMs,
+        signature,
+        timestamp,
+        public_key_jwk: publicKeyJwk,
+      }),
+    });
+    const json = (await resp.json().catch(() => ({}))) as { ok?: boolean; reason?: string; error?: string };
+    noteWakeupSend('test', String(resp.status));
+    if (!resp.ok) return { ok: false, reason: json.error || String(resp.status) };
+    // 200 mit `reason` heißt: angenommen, aber es geht nichts raus (no_tokens).
+    if (json.reason) return { ok: false, reason: json.reason };
+    return { ok: true };
+  } catch {
+    noteWakeupSend('test', 'Netzfehler');
+    return { ok: false, reason: 'network' };
   }
 }
 

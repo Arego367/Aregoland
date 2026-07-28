@@ -27,7 +27,8 @@ export type NotificationTargetScreen =
   | "calendar"
   | "family"
   | "spaces"
-  | "kreis";
+  | "kreis"
+  | "notifications";
 
 /**
  * Wohin der Tap springt. `screen` ist Pflicht (das grobe Ziel), alles andere
@@ -54,7 +55,13 @@ export type NotificationTarget =
    */
   | { screen: "spaces"; spaceId?: string; channelId?: string }
   /** Kreis — dort laufen die Momente auf. */
-  | { screen: "kreis" };
+  | { screen: "kreis" }
+  /**
+   * Benachrichtigungs-Einstellungen. Ziel der TEST-Benachrichtigung: Der Tap
+   * führt dorthin zurück, wo der Test gestartet wurde — so prüft ein Test
+   * beides, ob die Meldung ankommt UND ob das Antippen irgendwohin führt.
+   */
+  | { screen: "notifications" };
 
 /** Event, über das ein empfangenes Ziel in die App läuft. */
 export const NOTIFICATION_TARGET_EVENT = "aregoland-notification-target";
@@ -99,6 +106,12 @@ export function targetForWakeupKind(kind: string | undefined): NotificationTarge
       return { screen: "kreis" };
     case "space":
       return { screen: "spaces" };
+    // Selbst-Test der Benachrichtigungen: kein echter Weck-Typ (der Test läuft
+    // mit dem gezogenen Typ + der Markierung `test`), aber sein Ziel gehört in
+    // dieselbe Tabelle — sonst liefe das Doppel Web/Hülle hier auseinander. Er
+    // führt zurück auf die Seite, von der er gestartet wurde.
+    case "test":
+      return { screen: "notifications" };
     default:
       return null;
   }
@@ -213,6 +226,8 @@ export function decodeNotificationTarget(raw: unknown): NotificationTarget | nul
     }
     case "kreis":
       return { screen: "kreis" };
+    case "notifications":
+      return { screen: "notifications" };
     default:
       return null;
   }

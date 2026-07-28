@@ -43,4 +43,11 @@
     <string name="wakeup_text_moment">Neuer Moment</string>
     <string name="wakeup_text_space">Neues aus dem Haus</string>
     <string name="wakeup_text_family">Neue Familien-Meldung</string>
+
+    <!-- Test-Benachrichtigung: der Nutzer prüft in den Einstellungen selbst, ob
+         Meldungen bei ihm ankommen. Läuft denselben Weg wie eine echte, heißt
+         aber sichtbar „Test" und nennt den geprüften Typ (%1$s), damit niemand
+         nach einer Nachricht sucht, die es nie gab. -->
+    <string name="wakeup_test_title">Test-Benachrichtigung</string>
+    <string name="wakeup_test_body">Nur ein Test · %1$s</string>
 </resources>

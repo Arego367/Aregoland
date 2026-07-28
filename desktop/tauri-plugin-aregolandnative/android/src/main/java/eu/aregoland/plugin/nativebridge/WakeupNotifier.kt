@@ -85,6 +85,13 @@ object WakeupNotifier {
      */
     private val shownSound = java.util.Collections.synchronizedMap(HashMap<String, Boolean>())
 
+    /**
+     * Feste Notification-ID der TEST-Meldung. Eigener Platz neben den Typ-IDs
+     * (0x7460–0x746A), damit ein Test nie eine echte Meldung überschreibt — und
+     * damit ein zweiter Test den ersten ersetzt statt zu stapeln.
+     */
+    private const val TEST_NOTIFICATION_ID = 0x746F
+
     private fun resolve(kind: String?): Resolved? = when (kind) {
         "message" -> Resolved(Category.MESSAGES, R.string.wakeup_text_message, 0x7460)
         "file" -> Resolved(Category.MESSAGES, R.string.wakeup_text_file, 0x7461)
@@ -118,6 +125,32 @@ object WakeupNotifier {
     }
 
     /**
+     * TEST-Benachrichtigung posten — der Nutzer hat in den Einstellungen „Test
+     * senden" gedrückt, und der Server hat den Weckruf ein paar Sekunden später
+     * an SEIN EIGENES Gerät geschickt (nur dorthin erlaubt).
+     *
+     * Bewusst auf dem KANAL DES GEZOGENEN TYPS (Nachrichten/Aktualisierungen/
+     * Erinnerungen) und mit dessen Ton-Einstellung: nur so prüft der Test den
+     * echten Weg — ein in den Android-Einstellungen abgeschalteter Kanal fällt
+     * dann auch im Test auf. Titel und Text sagen aber klar „Test", damit
+     * niemand nach einer Nachricht sucht, die es nie gab.
+     *
+     * Der Tap führt zurück in die Benachrichtigungs-Einstellungen: so prüft ein
+     * Test beides — kommt die Meldung an UND führt das Antippen wohin.
+     */
+    fun showTest(ctx: Context, kind: String?, withSound: Boolean) {
+        val r = resolve(kind) ?: return
+        val slot = Resolved(r.category, r.textRes, TEST_NOTIFICATION_ID)
+        buildAndNotify(
+            ctx, slot, withSound,
+            title = ctx.getString(R.string.wakeup_test_title),
+            body = ctx.getString(R.string.wakeup_test_body, ctx.getString(r.textRes)),
+            firstAlert = true,
+            target = targetForKind("test"),
+        )
+    }
+
+    /**
      * GROBES Sprung-Ziel für einen Weck-Typ, als JSON fürs Intent-Extra.
      *
      * Spiegel von `targetForWakeupKind` in `src/app/lib/notification-target.ts` —
@@ -139,6 +172,11 @@ object WakeupNotifier {
         // weiß der inhaltsfreie Weckruf nicht — die App verfeinert das lokal.
         "moment" -> """{"screen":"kreis"}"""
         "space" -> """{"screen":"spaces"}"""
+        // Selbst-Test: kein echter Weck-Typ (der Test läuft mit dem gezogenen Typ
+        // + der Markierung `test`), sein Ziel gehört aber in dieselbe Tabelle —
+        // sonst liefe das Doppel Web/Hülle auseinander. Zurück auf die Seite, von
+        // der aus der Test gestartet wurde.
+        "test" -> """{"screen":"notifications"}"""
         else -> null
     }
 

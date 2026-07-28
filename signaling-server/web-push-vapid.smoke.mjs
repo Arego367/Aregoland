@@ -13,6 +13,12 @@
 //      durchgereicht — fiele er raus, weckte ein Rückzug als 'message' und das
 //      Ziel meldete „Neue Nachricht" für eine gelöschte Sache.
 //   7. Unbekannter kind fällt auf 'message' zurück (Whitelist wirkt).
+//   8. Test-Benachrichtigung an das EIGENE Gerät: der Server quittiert sofort
+//      (`scheduled`) und pusht erst nach der Wartezeit — mit Test-Markierung in
+//      der Nutzlast.
+//   9. Dieselbe Markierung an ein FREMDES Gerät wird ignoriert: normaler
+//      Weckruf, sofort, ohne Marke. Sonst könnte jeder fremden Geräten
+//      „Test"-Meldungen unterschieben oder verzögerte Weckrufe stellen.
 //
 // Lauf: node signaling-server/web-push-vapid.smoke.mjs
 
@@ -107,11 +113,20 @@ async function registerWebPush(ident, subscription) {
   const signature = await sign(ident, ident.id + token + timestamp);
   return post('/push/register', { device_id: ident.id, token, provider: 'webpush', signature, timestamp });
 }
-async function wakeup(caller, targetId, kind) {
+async function wakeup(caller, targetId, kind, extra = {}) {
   const timestamp = new Date().toISOString();
   const signature = await sign(caller, caller.id + targetId + timestamp);
-  // `kind` geht NICHT in die Signatur ein (Routing-Tag wie callType).
-  return post('/push/wakeup', { device_id: caller.id, target_device_id: targetId, signature, timestamp, ...(kind ? { kind } : {}) });
+  // `kind`/`test`/`delay_ms` gehen NICHT in die Signatur ein (Routing-Tags wie callType).
+  return post('/push/wakeup', { device_id: caller.id, target_device_id: targetId, signature, timestamp, ...(kind ? { kind } : {}), ...extra });
+}
+/** Wartet, bis der Mock etwas bekommen hat (oder die Frist abläuft). */
+async function waitForPush(timeoutMs = 3000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (received !== null) return true;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  return false;
 }
 
 let failed = false;
@@ -196,6 +211,41 @@ try {
   assertEq(uk.status, 200, '7 unknown kind status');
   assert(received !== null, '7 mock endpoint received POST');
   assertEq(decrypt(received.body), JSON.stringify({ _t: 'wakeup', kind: 'message' }), '7 unknown kind falls back to message');
+
+  // 8) Test-Benachrichtigung an SICH SELBST, mit Verzögerung: Der Server nimmt
+  //    sie sofort an (`scheduled`), pusht aber erst nach der Wartezeit — und
+  //    markiert die Nutzlast als Test, damit das Gerät „Test-Benachrichtigung"
+  //    statt „Neuer Termin" zeigt. Die Wartezeit MUSS beim Server liegen: ein
+  //    weggeschaltetes Handy friert die App ein, ihr eigener Zeitgeber liefe nie
+  //    ab — und genau der Fall (Meldung am gesperrten Bildschirm) ist der, den
+  //    der Test prüfen soll.
+  received = null;
+  const tw = await wakeup(bob, bob.id, 'calendar', { test: true, delay_ms: 400 });
+  assertEq(tw.status, 200, '8 test wakeup status');
+  assertEq(tw.json?.scheduled, true, '8 test wakeup eingeplant statt sofort');
+  assertEq(received, null, '8 vor Ablauf der Wartezeit ist noch nichts raus');
+  assert(await waitForPush(), '8 nach der Wartezeit kommt der Push');
+  assertEq(
+    decrypt(received.body),
+    JSON.stringify({ _t: 'wakeup', kind: 'calendar', test: true }),
+    '8 Nutzlast trägt den gezogenen Typ + Test-Markierung',
+  );
+
+  // 9) Test-Markierung von FREMD: alice schickt bob einen „Test" mit langer
+  //    Wartezeit. Beides darf NUR fürs eigene Gerät gelten — sonst könnte jeder
+  //    fremden Geräten Test-Meldungen unterschieben oder ihnen verzögerte
+  //    Weckrufe stellen. Erwartung: ganz normaler Weckruf, sofort, ohne Marke.
+  received = null;
+  const fw = await wakeup(alice, bob.id, 'calendar', { test: true, delay_ms: 20000 });
+  assertEq(fw.status, 200, '9 fremder Test-Versuch status');
+  assertEq(fw.json?.scheduled, undefined, '9 keine Verzögerung für fremde Geräte');
+  assertEq(fw.json?.pushed, 1, '9 sofort zugestellt');
+  assert(received !== null, '9 mock endpoint received POST');
+  assertEq(
+    decrypt(received.body),
+    JSON.stringify({ _t: 'wakeup', kind: 'calendar' }),
+    '9 fremder Weckruf trägt KEINE Test-Markierung',
+  );
 
   console.log('\nALL PASS');
 } catch (e) {

@@ -35,9 +35,17 @@ interface SettingsScreenProps {
   // 607d: Führt in die Wolke-Geräteverwaltung („Geräte & Sicherung"). Nur ein
   // zweiter Einstieg auf denselben Screen — keine zweite Geräte-Liste hier.
   onOpenDevices?: () => void;
+  /**
+   * Tap auf eine Benachrichtigung, die in ein Einstellungs-Untermenü führt —
+   * heute die Test-Benachrichtigung („Benachrichtigungen"). `nonce` macht jeden
+   * Tap eindeutig, damit ein zweiter Sprung auch dann greift, wenn die Seite
+   * schon offen war.
+   */
+  notificationDeepLink?: { submenu: "notifications"; nonce: number } | null;
+  onNotificationDeepLinkConsumed?: () => void;
 }
 
-export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, onExitFskDeepLink, onOpenProfile, onOpenQRCode, onOpenHelp, onOpenDevices }: SettingsScreenProps) {
+export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, onExitFskDeepLink, onOpenProfile, onOpenQRCode, onOpenHelp, onOpenDevices, notificationDeepLink = null, onNotificationDeepLinkConsumed }: SettingsScreenProps) {
   const [activeSubmenu, setActiveSubmenu] = useState<"main" | "app" | "appearance" | "notifications" | "fsk" | "profiles" | "module" | "security">("main");
   const [moduleSubmenuId, setModuleSubmenuId] = useState<ModuleSettingsId | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -52,6 +60,19 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
     window.addEventListener("aregoland-open-fsk", handler);
     return () => window.removeEventListener("aregoland-open-fsk", handler);
   }, []);
+
+  // Deep-Link aus einer Benachrichtigung (Test-Benachrichtigung → hierher
+  // zurück). Einmal je `nonce` ausführen und sofort abmelden, sonst spränge ein
+  // erneutes Rendern immer wieder ins selbe Untermenü.
+  const consumedDeepLinkRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!notificationDeepLink) return;
+    if (consumedDeepLinkRef.current === notificationDeepLink.nonce) return;
+    consumedDeepLinkRef.current = notificationDeepLink.nonce;
+    setActiveSubmenu(notificationDeepLink.submenu);
+    setModuleSubmenuId(null);
+    onNotificationDeepLinkConsumed?.();
+  }, [notificationDeepLink, onNotificationDeepLinkConsumed]);
 
   const goMain = () => { setActiveSubmenu("main"); setModuleSubmenuId(null); };
 
