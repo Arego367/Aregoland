@@ -1,10 +1,22 @@
-import { useState, useEffect } from "react";
-import { ShieldAlert, WifiOff, Smartphone, AlertCircle, Clock, Lock, Link as LinkIcon } from "lucide-react";
+import { useState, useEffect, useCallback } from "react";
+import {
+  ShieldAlert,
+  WifiOff,
+  Smartphone,
+  AlertCircle,
+  Clock,
+  Lock,
+  Link as LinkIcon,
+  ShieldCheck,
+  Download,
+  Trash2,
+} from "lucide-react";
 import AppHeader from "../AppHeader";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
 import SettingRow from "../SettingRow";
 import NoticeBox from "../NoticeBox";
+import StatusCard from "../StatusCard";
 import DurationInput from "../DurationInput";
 import SettingsCard from "../SettingsCard";
 import ActionRow from "../ActionRow";
@@ -28,6 +40,18 @@ import {
   ALLOW_LINKS_EVENT,
 } from "@/app/lib/allow-links";
 import { setSelfLinksAllowed } from "@/app/lib/allow-links-sync";
+import { isLinkSafetyEnabled, LINK_SAFETY_EVENT } from "@/app/lib/link-safety";
+import { setLinkSafetyEnabled } from "@/app/lib/link-safety-sync";
+import {
+  LINK_SAFETY_SOURCES,
+  LINK_SAFETY_ESTIMATED_TRANSFER_BYTES,
+  LINK_SAFETY_LISTS_EVENT,
+  getLinkSafetyStatus,
+  downloadLinkSafetyLists,
+  deleteLinkSafetyLists,
+  type LinkSafetyStatus,
+} from "@/app/lib/link-safety-lists";
+import { formatBytes } from "@/app/lib/storage-limit";
 
 /**
  * Sicherheit-Einstellungen (Aufgabe 574e).
@@ -92,6 +116,71 @@ export default function SecuritySettingsTab({
     };
   }, []);
 
+  // „Links auf Gefahren prüfen" (866). Standard AUS — wer nicht anschaltet, lädt
+  // NIE etwas. Beim Anschalten werden die zwei freigegebenen Listen einmal direkt
+  // beim Anbieter geladen (unser Server ist raus) und liegen danach lokal; ab da
+  // prüft das Gerät ohne jeden weiteren Transfer. Der Schalter wandert P2P zu den
+  // eigenen Geräten, die Listen NICHT — darum kann er hier AN sein, während auf
+  // diesem Gerät noch nichts liegt (dann steht der Lade-Knopf da).
+  const [linkSafety, setLinkSafety] = useState(() => isLinkSafetyEnabled());
+  const [listStatus, setListStatus] = useState<LinkSafetyStatus>(() => getLinkSafetyStatus());
+  const [listBusy, setListBusy] = useState(false);
+  const [listProgress, setListProgress] = useState<string | null>(null);
+  const [listError, setListError] = useState<string | null>(null);
+  useEffect(() => {
+    const sync = () => {
+      setLinkSafety(isLinkSafetyEnabled());
+      setListStatus(getLinkSafetyStatus());
+    };
+    window.addEventListener(LINK_SAFETY_EVENT, sync);
+    window.addEventListener(LINK_SAFETY_LISTS_EVENT, sync);
+    return () => {
+      window.removeEventListener(LINK_SAFETY_EVENT, sync);
+      window.removeEventListener(LINK_SAFETY_LISTS_EVENT, sync);
+    };
+  }, []);
+
+  const loadLists = useCallback(async () => {
+    setListBusy(true);
+    setListError(null);
+    setListProgress(null);
+    try {
+      const result = await downloadLinkSafetyLists(p => {
+        setListProgress(
+          t('settings.linkSafetyLoading', {
+            index: p.sourceIndex,
+            count: p.sourceCount,
+            name: p.sourceName,
+            loaded: formatBytes(p.bytes),
+          }),
+        );
+      });
+      setListStatus(result.status);
+      if (result.failed.length > 0) {
+        setListError(t('settings.linkSafetyLoadFailed', { names: result.failed.join(', ') }));
+      }
+    } catch {
+      setListError(t('settings.linkSafetyLoadFailed', { names: '—' }));
+    } finally {
+      setListProgress(null);
+      setListBusy(false);
+    }
+  }, [t]);
+
+  const toggleLinkSafety = (next: boolean) => {
+    setLinkSafetyEnabled(next);
+    setLinkSafety(next);
+    // Anschalten IST die bewusste Handlung, die den einmaligen Download erlaubt —
+    // liegt schon etwas da, wird nichts nachgeladen (kein Transfer).
+    if (next && !getLinkSafetyStatus().loaded) void loadLists();
+  };
+
+  const removeLists = async () => {
+    await deleteLinkSafetyLists();
+    setListStatus(getLinkSafetyStatus());
+    setListError(null);
+  };
+
   // Manueller Selbst-Lock (585ah): sperrt diese Identität sofort auf diesem
   // Gerät. Reaktivierung nur über lokale EUDI-Hash-Eingabe (AccountLockedModal).
   // Nach dem Setzen des Flags lädt die App neu — der Boot liest `isSelfLocked()`
@@ -147,6 +236,105 @@ export default function SecuritySettingsTab({
                   {t('settings.allowLinksGuardianHint')}
                 </NoticeBox>
               )}
+            </div>
+          </CollapsibleSection>
+
+          {/* „Links auf Gefahren prüfen" (866) — Standard AUS, opt-in. Steht direkt
+              unter „Links erlauben": erst darf ein Link klickbar sein, dann kann er
+              geprüft werden. */}
+          <CollapsibleSection
+            variant="card"
+            title={t('settings.linkSafetyTitle')}
+            leading={<SectionTile icon={ShieldCheck} tone="green" />}
+            isOpen={openSection === "linkSafety"}
+            onToggle={() => toggleSection("linkSafety")}
+          >
+            <div className="p-3 space-y-3">
+              <p className="text-xs text-fg-muted">
+                {t('settings.linkSafetyDesc')}
+              </p>
+              <SettingRow
+                title={t('settings.linkSafetyRow')}
+                description={t('settings.linkSafetyRowDesc', {
+                  size: formatBytes(LINK_SAFETY_ESTIMATED_TRANSFER_BYTES),
+                })}
+                checked={linkSafety}
+                onChange={toggleLinkSafety}
+                disabled={listBusy}
+              />
+
+              {listBusy && (
+                <NoticeBox tone="info" icon={<Download size={16} aria-hidden="true" />}>
+                  {listProgress ?? t('settings.linkSafetyLoadingStart')}
+                </NoticeBox>
+              )}
+
+              {!listBusy && listError && (
+                <NoticeBox tone="danger" icon={<AlertCircle size={16} aria-hidden="true" />}>
+                  {listError}
+                </NoticeBox>
+              )}
+
+              {listStatus.loaded ? (
+                <StatusCard
+                  tone="accent"
+                  icon={<ShieldCheck size={18} aria-hidden="true" />}
+                  title={t('settings.linkSafetyReadyTitle', {
+                    count: listStatus.entryCount.toLocaleString(),
+                  })}
+                  description={t('settings.linkSafetyReadyDesc', {
+                    stored: formatBytes(listStatus.storedBytes),
+                    transfer: formatBytes(listStatus.transferBytes),
+                    date: listStatus.fetchedAt
+                      ? new Date(listStatus.fetchedAt).toLocaleDateString()
+                      : '—',
+                  })}
+                />
+              ) : (
+                linkSafety && !listBusy && (
+                  <NoticeBox tone="warning" icon={<AlertCircle size={16} aria-hidden="true" />}>
+                    {t('settings.linkSafetyMissing')}
+                  </NoticeBox>
+                )
+              )}
+
+              {linkSafety && !listStatus.loaded && !listBusy && (
+                <SettingsCard padding="none">
+                  <ActionRow
+                    icon={<Download size={16} aria-hidden="true" />}
+                    iconTone="accent"
+                    title={t('settings.linkSafetyLoadRow')}
+                    subtitle={t('settings.linkSafetyLoadRowDesc', {
+                      size: formatBytes(LINK_SAFETY_ESTIMATED_TRANSFER_BYTES),
+                    })}
+                    actionLabel={t('settings.linkSafetyLoadBtn')}
+                    actionAriaLabel={t('settings.linkSafetyLoadBtn')}
+                    onAction={() => void loadLists()}
+                  />
+                </SettingsCard>
+              )}
+
+              {listStatus.loaded && !listBusy && (
+                <SettingsCard padding="none">
+                  <ActionRow
+                    icon={<Trash2 size={16} aria-hidden="true" />}
+                    iconTone="danger"
+                    title={t('settings.linkSafetyDeleteRow')}
+                    subtitle={t('settings.linkSafetyDeleteRowDesc', {
+                      size: formatBytes(listStatus.storedBytes),
+                    })}
+                    actionLabel={t('settings.linkSafetyDeleteBtn')}
+                    actionAriaLabel={t('settings.linkSafetyDeleteBtn')}
+                    actionVariant="danger"
+                    onAction={() => void removeLists()}
+                  />
+                </SettingsCard>
+              )}
+
+              <p className="text-xs text-fg-muted">
+                {t('settings.linkSafetySources')}:{' '}
+                {LINK_SAFETY_SOURCES.map(s => `${s.name} (${s.license})`).join(', ')}
+              </p>
             </div>
           </CollapsibleSection>
 

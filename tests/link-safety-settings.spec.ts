@@ -1,0 +1,174 @@
+import { test, expect, type Page } from '@playwright/test';
+
+/**
+ * Die Einstellung „Links auf Gefahren prüfen" (Aufgabe 866, 2 Mein Konto
+ * Modul.md → Sicherheit) an der echt gerenderten `SecuritySettingsTab`.
+ *
+ * Warum es diesen Test gibt: An diesem Schalter hängt eine ZUSAGE an den
+ * Nutzer, die man dem Code nicht ansieht — „standardmäßig wird nichts geladen".
+ * Bricht die (etwa weil ein Effekt den Abruf beim Rendern anstößt), zieht die
+ * App ungefragt Megabyte bei fremden Servern; niemand merkt es beim Lesen des
+ * Codes. Genauso wenig sieht man dem Code an, ob die Liste nach dem Laden
+ * WIRKLICH in der Ablage landet oder nur die Anzeige so tut.
+ *
+ * Geprüft wird:
+ *   - Standard AUS, und im Aus-Zustand geht KEIN einziger Abruf raus
+ *   - die Platz-Angabe steht da, BEVOR man anschaltet
+ *   - Anschalten lädt genau die zwei freigegebenen Quellen — und sonst nichts
+ *   - das Geladene liegt danach wirklich in der Geräte-Ablage (IndexedDB)
+ *   - „Löschen" räumt Anzeige UND Ablage
+ *   - scheitert der Abruf, wird das gesagt statt Schutz vorzutäuschen
+ *   - Schalter AN ohne Liste (Zweitgerät-Fall: der Schalter wandert mit, die
+ *     Liste nicht) zeigt den Lade-Knopf statt stiller Wirkungslosigkeit
+ *   - jedes Bedien-Element trägt einen Screenreader-Namen   → WCAG 4.1.2
+ *   - Tap-Ziele mindestens 44×44 px                         → EAA
+ *
+ * Der Netz-Abruf ist im Mount-Helfer durch eine Attrappe ersetzt (kleine Listen
+ * im echten Format) — geprüft wird das Gerüst, nicht fremde Erreichbarkeit.
+ *
+ * Läuft über die baseURL gegen den Dev-Server DIESES Arbeitsordners
+ * (playwright.config.ts + assert-own-dev-server.ts), nicht gegen ein Deployment.
+ */
+
+type MountOptions = Parameters<
+  typeof import('./link-safety-settings.mount')['mountLinkSafetySettings']
+>[0];
+
+const CARD_TITLE = 'Links auf Gefahren prüfen';
+
+async function mount(page: Page, opts: MountOptions): Promise<void> {
+  await page.goto('/');
+  await page.evaluate(async (o) => {
+    const m = await import('/tests/link-safety-settings.mount.ts');
+    await m.mountLinkSafetySettings(o);
+  }, opts);
+  // Karte aufklappen — sie startet zu (Struktur A: nur eine Karte offen).
+  await page.getByRole('button', { name: CARD_TITLE }).click();
+}
+
+/**
+ * Adressen, die die Seite tatsächlich abgerufen hat (der Mount-Helfer schreibt
+ * jeden `fetch` mit). Nur so lässt sich „es geht NICHTS raus" wirklich prüfen.
+ */
+async function requestedUrls(page: Page): Promise<string[]> {
+  return page.evaluate(async () => {
+    const m = await import('/tests/link-safety-settings.mount.ts');
+    return m.getFetchedUrls();
+  });
+}
+
+test.describe('Link-Sicherheitsprüfung — Einstellung', () => {
+  test('Standard AUS: Platz-Angabe sichtbar, kein Abruf', async ({ page }) => {
+    await mount(page, { language: 'de' });
+
+    const toggle = page.getByRole('switch', { name: /Adressen gegen Gefahren-Listen prüfen/ });
+    await expect(toggle).toHaveAttribute('aria-checked', 'false');
+
+    // Die Platz-Angabe muss VOR dem Anschalten dastehen (Zusage aus 866a).
+    await expect(page.getByText(/Beim Anschalten werden die Listen einmal geladen/)).toBeVisible();
+    await expect(page.getByText(/4 MB/)).toBeVisible();
+
+    // Und es darf NICHTS geladen worden sein.
+    const urls = await requestedUrls(page);
+    expect(urls.filter(u => /githubusercontent|malware-filter/.test(u))).toEqual([]);
+
+    // Kein „geladen"-Zustand, kein Löschen-Knopf.
+    await expect(page.getByText(/liegen auf diesem Gerät/)).toHaveCount(0);
+  });
+
+  test('Anschalten lädt genau die zwei Quellen und legt sie ab', async ({ page }) => {
+    await mount(page, { language: 'de' });
+
+    await page.getByRole('switch', { name: /Adressen gegen Gefahren-Listen prüfen/ }).click();
+
+    // Anzeige: der Bestand steht da (7 Hosts aus den Attrappen-Listen).
+    await expect(page.getByText(/liegen auf diesem Gerät/)).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText(/Geladen am/)).toBeVisible();
+
+    // Genau die zwei freigegebenen Quellen — kein Abruf über unseren Server.
+    const urls = (await requestedUrls(page)).filter(u => /githubusercontent|malware-filter/.test(u));
+    expect(urls).toHaveLength(2);
+    expect(urls.some(u => u.includes('Phishing.Database'))).toBe(true);
+    expect(urls.some(u => u.includes('urlhaus-filter'))).toBe(true);
+    expect(urls.some(u => /aregoland/i.test(u))).toBe(false);
+
+    // Ablage: liegt wirklich etwas auf dem Gerät?
+    const stored = await page.evaluate(async () => {
+      const m = await import('/tests/link-safety-settings.mount.ts');
+      return m.readStoredLists();
+    });
+    expect(stored.ids).toEqual(['phishing-database', 'urlhaus']);
+    expect(stored.totalSlots).toBeGreaterThan(0);
+  });
+
+  test('Löschen räumt Anzeige und Ablage', async ({ page }) => {
+    await mount(page, { language: 'de' });
+    await page.getByRole('switch', { name: /Adressen gegen Gefahren-Listen prüfen/ }).click();
+    await expect(page.getByText(/liegen auf diesem Gerät/)).toBeVisible({ timeout: 10_000 });
+
+    await page.getByRole('button', { name: 'Löschen' }).click();
+
+    await expect(page.getByText(/liegen auf diesem Gerät/)).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Laden' })).toBeVisible();
+
+    const stored = await page.evaluate(async () => {
+      const m = await import('/tests/link-safety-settings.mount.ts');
+      return m.readStoredLists();
+    });
+    expect(stored.ids).toEqual([]);
+  });
+
+  test('Schalter an ohne Liste (Zweitgerät): Lade-Knopf statt stiller Wirkungslosigkeit', async ({ page }) => {
+    await mount(page, { language: 'de', enabled: true });
+
+    // Der Schalter ist an (kam per Geräteabgleich), die Liste ist es nicht —
+    // und es wird NICHT von selbst geladen.
+    await expect(
+      page.getByRole('switch', { name: /Adressen gegen Gefahren-Listen prüfen/ }),
+    ).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByText(/Auf diesem Gerät liegt noch keine Liste/)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Laden' })).toBeVisible();
+    expect((await requestedUrls(page)).filter(u => /githubusercontent|malware-filter/.test(u))).toEqual([]);
+
+    // Erst der Knopf löst den Abruf aus.
+    await page.getByRole('button', { name: 'Laden' }).click();
+    await expect(page.getByText(/liegen auf diesem Gerät/)).toBeVisible({ timeout: 10_000 });
+  });
+
+  test('Abruf scheitert: es wird gesagt, nicht Schutz vorgetäuscht', async ({ page }) => {
+    await mount(page, { language: 'de', enabled: true, fetchOutcome: 'fail' });
+
+    await page.getByRole('button', { name: 'Laden' }).click();
+
+    await expect(page.getByText(/konnten nicht geladen werden/)).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText(/liegen auf diesem Gerät/)).toHaveCount(0);
+  });
+
+  test('EAA: Screenreader-Namen und Tap-Ziele', async ({ page }) => {
+    await mount(page, { language: 'de', enabled: true });
+
+    // Jedes Bedien-Element in der Karte hat einen Namen und ein Ziel ≥ 44 px.
+    const problems = await page.evaluate(() => {
+      const card = Array.from(document.querySelectorAll('button')).find(
+        b => b.textContent?.includes('Links auf Gefahren prüfen'),
+      )?.closest('div[class*="rounded"]');
+      if (!card) return ['Karte nicht gefunden'];
+      const out: string[] = [];
+      for (const el of Array.from(card.querySelectorAll('button, [role="switch"], a'))) {
+        const name = (
+          el.getAttribute('aria-label') ||
+          el.getAttribute('title') ||
+          el.textContent ||
+          ''
+        ).trim();
+        if (!name) out.push(`ohne Namen: ${el.outerHTML.slice(0, 80)}`);
+        const r = el.getBoundingClientRect();
+        if (r.width > 0 && (r.width < 44 || r.height < 44)) {
+          out.push(`zu klein (${Math.round(r.width)}×${Math.round(r.height)}): ${name || el.tagName}`);
+        }
+      }
+      return out;
+    });
+    expect(problems).toEqual([]);
+  });
+});

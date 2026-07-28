@@ -59,7 +59,8 @@
     "test:contact-delivery": "tsx tests/contact-delivery.smoke.mjs",
     "test:ota-swap": "tsx tests/ota-swap-decision.smoke.mjs",
     "test:gdpr-zip": "tsx tests/gdpr-zip.smoke.mjs",
-    "test:gdpr-export": "tsx tests/gdpr-export.smoke.mjs"
+    "test:gdpr-export": "tsx tests/gdpr-export.smoke.mjs",
+    "test:link-safety": "tsx tests/link-safety-lists.smoke.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
