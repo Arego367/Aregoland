@@ -79,6 +79,8 @@ Diese **eine** Wahl gilt für alles: Fotos und Videos aus dem Chat und dem Tageb
 
 **Zusammen mit dem Speicher-Limit:** Hast du unter *Mein Konto → App Einstellungen → Speicher-Limit* eine Obergrenze eingetippt, gilt „behalten" bis zu dieser Grenze. Wird es eng, räumt Aregoland zuerst weg, was ohnehin nur eine Kopie war, und verkleinert erst danach die am längsten nicht angesehenen großen Sachen auf ihr Spiegelbild.
 
+**Extra: „Bleibt nur auf diesem Gerät".** Soll etwas dein Gerät gar nicht verlassen, klappst du in **Wolke → „Geräte"** die Karte **deines eigenen Geräts** auf. Unter der Wahl Behalten/Nur Vorschau sitzt der Schalter **„Bleibt nur auf diesem Gerät"** — was hier entsteht, geht dann nicht an deine anderen Geräte. Zwei Dinge dazu: Du kannst ihn **nur am Gerät selbst** setzen (kein anderes Gerät bestimmt das für dieses), und er erscheint nur, wenn das Gerät auf **Behalten** steht — bei „Nur Vorschau" hält es ja ohnehin nichts. Ist er einmal an, bleibt er sichtbar, damit du ihn auch wieder ausschalten kannst.
+
 ## Dein Nest — automatisch sichern und verteilen
 
 Wie deine Sachen gesichert und über deine Geräte verteilt werden, regelt das **„Nest"** auf dem Bildschirm **„Geräte & Sicherung"** (in der Wolke über **„Geräte"**, oder **Mein Konto → Geräte**). Du musst nichts anlegen — deine Geräte gleichen sich von selbst ab.
