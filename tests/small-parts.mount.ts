@@ -14,6 +14,8 @@ import { Shield } from 'lucide-react';
 import Badge from '@/app/components/Badge';
 import Breadcrumb from '@/app/components/Breadcrumb';
 import ProgressBar from '@/app/components/ProgressBar';
+import ColorPicker from '@/app/components/ColorPicker';
+import { toPaletteTone } from '@/app/lib/palette-color';
 import i18n from '@/i18n/i18n';
 
 export const HOST_ID = 'small-parts-test-host';
@@ -31,6 +33,7 @@ const PATH = [
 
 function Harness() {
   const [tags, setTags] = useState<string[]>(['Urlaub', 'Rezept']);
+  const [color, setColor] = useState<string>(toPaletteTone('#22c55e'));
   return React.createElement(
     'div',
     { style: { padding: 40 } },
@@ -140,6 +143,22 @@ function Harness() {
         form: 'indeterminate',
         title: 'Wird hochgeladen',
         label: 'Läuft — Ende unbekannt',
+      }),
+    ),
+
+    // ---- Farb-Auswahl (0.1.42) --------------------------------------------
+    // Startwert kommt aus einer ALTEN gespeicherten Hex-Farbe (#22c55e) — so
+    // steht im Test gleich mit, dass Bestandsdaten weiter anzeigbar sind.
+    React.createElement(
+      'div',
+      { key: 'colors', style: { width: 420, marginTop: 24 } },
+      React.createElement(ColorPicker, {
+        value: color,
+        ariaLabel: 'Farbe des Kalenders',
+        onChange: (tone: string) => {
+          setColor(tone);
+          fired.push(`farbe:${tone}`);
+        },
       }),
     ),
   );

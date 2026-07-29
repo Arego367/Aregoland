@@ -1,4 +1,5 @@
 import type { LucideIcon } from "lucide-react";
+import { PALETTE_SOLID_CLASS, type PaletteTone } from "../lib/palette-color";
 
 // Aufgabe 434d: Kanonische 40×40-Icon-Kachel für den `leading`-Slot der
 // CollapsibleSection (variant="card") und gleichartige Settings-Köpfe. Davor
@@ -9,28 +10,11 @@ import type { LucideIcon } from "lucide-react";
 // Glyph bleibt fest zugeordnet (Abschnitt C), nur die FARBE kommt aus der
 // Palette/dem Theme.
 
-export type SectionTileTone =
-  | "amber"
-  | "green"
-  | "teal"
-  | "cyan"
-  | "blue"
-  | "indigo"
-  | "violet"
-  | "pink";
-
-// Volle Klassen-Literale, damit der Tailwind-Scanner sie generiert (keine
-// dynamische `bg-icon-${tone}-solid`-Interpolation).
-const SOLID: Record<SectionTileTone, string> = {
-  amber: "bg-icon-amber-solid",
-  green: "bg-icon-green-solid",
-  teal: "bg-icon-teal-solid",
-  cyan: "bg-icon-cyan-solid",
-  blue: "bg-icon-blue-solid",
-  indigo: "bg-icon-indigo-solid",
-  violet: "bg-icon-violet-solid",
-  pink: "bg-icon-pink-solid",
-};
+// Die acht Töne und ihre Klassen liegen als Daten in `lib/palette-color.ts` —
+// dieselbe Quelle, aus der die Farb-Auswahl (0.1.42) ihre Kreise baut und aus
+// der eine gespeicherte Hex-Farbe ihren Ton bekommt. Zwei Listen desselben
+// Inhalts laufen sonst irgendwann auseinander.
+export type SectionTileTone = PaletteTone;
 
 interface SectionTileProps {
   icon: LucideIcon;
@@ -49,7 +33,7 @@ export default function SectionTile({ icon: Icon, tone, className }: SectionTile
   return (
     <div
       /* rollen-umbau: nicht anfassen — die Palette-Kachel ist theme-fest, ihr Glyph bleibt weiss */
-      className={`w-10 h-10 rounded-xl ${SOLID[tone]} flex items-center justify-center text-white ${className ?? ""}`} /* rollen-umbau: nicht anfassen */
+      className={`w-10 h-10 rounded-xl ${PALETTE_SOLID_CLASS[tone]} flex items-center justify-center text-white ${className ?? ""}`} /* rollen-umbau: nicht anfassen */
       aria-hidden="true"
     >
       <Icon size={20} />

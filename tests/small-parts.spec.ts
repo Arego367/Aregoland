@@ -199,3 +199,82 @@ test.describe('Fortschrittsbalken (0.1.41)', () => {
     expect(fill, 'der unbestimmte Balken steht leer da').toBeGreaterThan(0);
   });
 });
+
+test.describe('Farb-Auswahl (0.1.42)', () => {
+  const group = (page: Page) => page.getByRole('radiogroup', { name: 'Farbe des Kalenders' });
+
+  test('acht Töne, jeder mit lesbarem Namen — kein natives type="color"', async ({ page }) => {
+    await mount(page);
+    const circles = group(page).getByRole('radio');
+    await expect(circles).toHaveCount(8);
+
+    // Genau das ist der Punkt von 0.1.42: der System-Farbwähler ignoriert das
+    // Erscheinungsbild und liefert freie Farben.
+    expect(await page.locator(`${HOST} input[type="color"]`).count()).toBe(0);
+
+    // `exact`, weil „Blau" sonst auch in „Himmelblau" trifft.
+    for (const name of ['Gelb', 'Grün', 'Türkis', 'Himmelblau', 'Blau', 'Indigo', 'Violett', 'Pink']) {
+      await expect(
+        group(page).getByRole('radio', { name, exact: true }),
+        `Ton „${name}" ist nur Farbe, kein Name`,
+      ).toHaveCount(1);
+    }
+  });
+
+  test('die alte Hex-Farbe zeigt weiter — auf dem nächstliegenden Ton', async ({ page }) => {
+    await mount(page);
+    // Startwert der Harness ist die gespeicherte Hex-Farbe #22c55e.
+    await expect(group(page).getByRole('radio', { name: 'Grün' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+  });
+
+  test('die Wahl trägt Häkchen und Ring, nicht nur Farbe', async ({ page }) => {
+    await mount(page);
+    await group(page).getByRole('radio', { name: 'Violett' }).click();
+
+    const chosen = group(page).getByRole('radio', { name: 'Violett' });
+    await expect(chosen).toHaveAttribute('aria-checked', 'true');
+    await expect(group(page).getByRole('radio', { name: 'Grün' })).toHaveAttribute(
+      'aria-checked',
+      'false',
+    );
+    expect(await fired(page)).toEqual(['farbe:violet']);
+
+    // Häkchen (Symbol) und Ring — wer Farben nicht unterscheidet, sieht die
+    // Wahl trotzdem (0.3).
+    await expect(chosen.locator('svg')).toHaveCount(1);
+    const ring = await chosen.evaluate((el) => getComputedStyle(el).boxShadow);
+    expect(ring, 'die Wahl trägt keinen Ring').not.toBe('none');
+  });
+
+  test('mit den Pfeiltasten durch die Töne — ohne acht Tab-Schläge', async ({ page }) => {
+    await mount(page);
+    await group(page).getByRole('radio', { name: 'Grün' }).focus();
+    await page.keyboard.press('ArrowRight');
+
+    // Türkis folgt auf Grün; die Auswahl wandert mit dem Fokus (ARIA-Muster).
+    await expect(group(page).getByRole('radio', { name: 'Türkis' })).toBeFocused();
+    await expect(group(page).getByRole('radio', { name: 'Türkis' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+
+    // Vom ersten Ton nach links geht es hinten weiter, statt in der Ecke zu
+    // hängen.
+    await page.keyboard.press('Home');
+    await expect(group(page).getByRole('radio', { name: 'Gelb' })).toBeFocused();
+    await page.keyboard.press('ArrowLeft');
+    await expect(group(page).getByRole('radio', { name: 'Pink' })).toBeFocused();
+  });
+
+  test('jeder Ton ist mindestens 44×44 px groß', async ({ page }) => {
+    await mount(page);
+    const box = await stableBoundingBox(
+      group(page).getByRole('radio', { name: 'Blau', exact: true }),
+    );
+    expect(box.width, 'Farbkreis unter 44 px breit').toBeGreaterThanOrEqual(44);
+    expect(box.height, 'Farbkreis unter 44 px hoch').toBeGreaterThanOrEqual(44);
+  });
+});

@@ -80,7 +80,9 @@ export default function Breadcrumb({
   const shown = mustShorten
     ? [...items.slice(0, 1), ...items.slice(items.length - KEEP_TAIL)]
     : items;
-  const firstShownIndex = (i: number) => (mustShorten && i > 0 ? items.length - KEEP_TAIL + (i - 1) : i);
+  /** Von der Stelle in der gezeigten Kette zurück auf die Stelle in der echten. */
+  const realIndexOf = (shownIndex: number) =>
+    mustShorten && shownIndex > 0 ? items.length - KEEP_TAIL + (shownIndex - 1) : shownIndex;
 
   const Current = currentAs;
 
@@ -121,7 +123,7 @@ export default function Breadcrumb({
     >
       <ol className="flex items-center gap-1">
         {shown.map((item, i) => {
-          const realIndex = firstShownIndex(i);
+          const realIndex = realIndexOf(i);
           const isCurrent = realIndex === items.length - 1;
           const showEllipsis = mustShorten && i === 1;
           return (
