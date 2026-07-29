@@ -346,6 +346,24 @@ SMOKE_TESTS=(
   # Prueft Materialisierung + isGroupId + saveHistory/loadHistory fuer fg-.
   # Gegenprobe vor dem Eintragen: Weiche auf nur-`group-` gedreht → 2 rot.
   tests/family-group-materialize.smoke.mjs
+  # CHAT — Familien-Gruppe kommt beim MIT-VERWALTER an (882). Der Nachweis
+  # "der Ersteller ist Mit-Verwalter eines meiner Kinder" haengt an der vom KIND
+  # gesendeten Verwalter-Liste (family_round). Die reist auf einer EIGENEN Leitung
+  # und kann NACH der Gruppe eintreffen — dann verwarf der Empfang sie endgueltig
+  # (der Ersteller sendet nur beim eigenen App-Start erneut, der Empfaenger fragt
+  # nie nach), und seit der Haertung 860b sah der zweite Elternteil damit auch den
+  # Familien-Chat nicht. Jetzt wartet so eine Gruppe im Wartetopf und wird
+  # angenommen, sobald die Runde da ist; die Autoritaet bleibt gleich streng.
+  # Prueft Transport-/Ersteller-Bindung, die vier Berechtigungs-Wege, Entfernen nur
+  # per NEUERER Fassung, den Renn-Fall Ende-zu-Ende, dass eine Entfernung WAEHREND
+  # des Wartens sitzt (der wartende Alt-Stand darf die Mitgliedschaft nicht
+  # wiederbeleben), die Grenzen des Wartetopfs (kein Fluten, Deckel, Verfall) und
+  # die Loesch-Notiz. Gegenproben vor dem Eintragen: hold->drop (= alter Zustand)
+  # → 8 rot; Wartetopf ohne Plausibilitaets-Grenze → 1 rot; Mit-Verwalter-Nachweis
+  # aus der Berechtigung → 6 rot; Transport-/Ersteller-Bindung raus → 3 rot;
+  # wartender Stand wird nicht mehr ueberholt → 5 rot; aelterer Stand legt sich
+  # ueber den neueren → 1 rot; Verfalls-Frist aus → 1 rot.
+  tests/family-group-hold.smoke.mjs
   # CHAT — Absender-Mitgliedschaft im Gruppen-Empfang (860): der group_msg-/
   # group_file-Empfang (onGroupMessage) legte eingehende Pakete UNGEPRUEFT im
   # lokalen Gruppen-Verlauf ab — ein aus der Gruppe/Familie ENTFERNTES Mitglied

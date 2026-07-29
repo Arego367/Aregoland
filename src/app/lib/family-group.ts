@@ -241,6 +241,10 @@ export function removeFamilyGroupsFromCreator(creatorDeviceIds: string[]): boole
   for (const g of listFamilyGroups()) {
     if (set.has(g.creatorId) && deleteFamilyGroup(g.id)) changed = true;
   }
+  // Auch wartende Gruppen dieses Erstellers fallen (882): sie würden zwar nie
+  // freigegeben (er ist kein Verwalter mehr, und die Lösch-Notiz sticht), sollen
+  // aber nach der Loslösung nicht bis zur Verfalls-Frist herumliegen.
+  dropHeldFamilyGroupsFromCreator(set);
   return changed;
 }
 
@@ -371,6 +375,118 @@ export function removeFamilyGroupPending(roomId: string, group: FamilyGroup): vo
     if (queue.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);
     else localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(queue));
   } catch { /* Quota */ }
+}
+
+// ── Wartetopf (Empfänger: Nachweis fehlt NOCH) ───────────────────────────────
+//
+// 882: Der Nachweis „der Ersteller ist Mit-Verwalter eines meiner Kinder" hängt
+// an der vom KIND gesendeten Verwalter-Liste (`family_round`). Die reist auf
+// einer eigenen Leitung und kann NACH der Familien-Gruppe eintreffen — dann
+// verwarf der Empfang die Gruppe endgültig (der Ersteller sendet nur beim
+// eigenen App-Start erneut, der Empfänger fragt nie nach). Statt zu verwerfen,
+// legt der Empfang eine solche Gruppe hier ab und bewertet sie erneut, sobald
+// eine Runde eintrifft ({@link releaseHeldFamilyGroups}). Die Autorität bleibt
+// unverändert streng — der Topf verlängert nur den Moment der Prüfung.
+//
+// Missbrauch begrenzt: hinein kommt nur, was Transport-Bindung + Ersteller-
+// Bindung + eigene Mitgliedschaft bereits bestanden hat und dessen Nachweis
+// überhaupt noch entstehen KANN (Entscheidung in `family-group-gate.ts`); dazu
+// Deckel {@link HOLD_MAX} (älteste fallen raus), je Gruppe nur der neueste Stand
+// und eine Verfalls-Frist von {@link HOLD_TTL_MS}.
+
+const HOLD_KEY = "aregoland_family_group_hold";
+const HOLD_MAX = 8;
+const HOLD_TTL_MS = 90 * 24 * 60 * 60 * 1000; // 90 Tage
+
+export interface HeldFamilyGroup {
+  group: FamilyGroup;
+  /** Der beim Empfang transport-verifizierte Absender (ein Ersteller-Gerät). */
+  senderDeviceId: string;
+  /** Empfangs-Zeitpunkt (ISO) — Anker der Verfalls-Frist. */
+  receivedAt: string;
+}
+
+function isValidHeldShape(h: Partial<HeldFamilyGroup>): boolean {
+  if (!h || typeof h.senderDeviceId !== "string" || !h.senderDeviceId) return false;
+  if (typeof h.receivedAt !== "string") return false;
+  return isValidGroupShape(h.group as Partial<FamilyGroup>);
+}
+
+export function loadHeldFamilyGroups(): HeldFamilyGroup[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(HOLD_KEY) ?? "[]");
+    return Array.isArray(raw) ? raw.filter(isValidHeldShape) : [];
+  } catch { return []; }
+}
+
+function writeHeldFamilyGroups(list: HeldFamilyGroup[]): void {
+  try {
+    if (list.length === 0) localStorage.removeItem(HOLD_KEY);
+    else localStorage.setItem(HOLD_KEY, JSON.stringify(list.slice(-HOLD_MAX)));
+  } catch { /* Quota */ }
+}
+
+/** In den Wartetopf legen — je Gruppe nur der NEUESTE Stand. */
+export function holdFamilyGroup(group: FamilyGroup, senderDeviceId: string): void {
+  if (!senderDeviceId || !isValidGroupShape(group)) return;
+  const queue = loadHeldFamilyGroups();
+  const waiting = queue.find((h) => h.group.id === group.id);
+  // Ein älterer Stand legt sich nie über einen neueren wartenden.
+  if (waiting && (Date.parse(waiting.group.updatedAt) || 0) > (Date.parse(group.updatedAt) || 0)) return;
+  const rest = queue.filter((h) => h.group.id !== group.id);
+  rest.push({ group, senderDeviceId, receivedAt: new Date().toISOString() });
+  writeHeldFamilyGroups(rest);
+}
+
+/**
+ * Einen wartenden Stand verwerfen, wenn `updatedAt` ihn überholt. Der Empfang
+ * ruft das bei JEDEM authentischen Stand des Erstellers — auch bei dem, der mich
+ * aus der Gruppe nimmt, und auch wenn er selbst (mangels Nachweis) nichts
+ * bewirkt. Sonst könnte ein wartender Alt-Stand später eine zurückgenommene
+ * Mitgliedschaft wiederbeleben: die Entfernung muss sitzen. Ein wartender
+ * NEUERER Stand bleibt liegen (er trägt die frischere Aussage).
+ */
+export function dropHeldFamilyGroupUpTo(groupId: string, updatedAt: string): void {
+  const queue = loadHeldFamilyGroups();
+  const ts = Date.parse(updatedAt) || 0;
+  const kept = queue.filter((h) => !(h.group.id === groupId && (Date.parse(h.group.updatedAt) || 0) <= ts));
+  if (kept.length !== queue.length) writeHeldFamilyGroups(kept);
+}
+
+/** Alle wartenden Gruppen dieser Ersteller-Geräte verwerfen (Verwalter-Loslösung). */
+function dropHeldFamilyGroupsFromCreator(creatorDeviceIds: Set<string>): void {
+  const queue = loadHeldFamilyGroups();
+  const kept = queue.filter((h) => !creatorDeviceIds.has(h.group.creatorId));
+  if (kept.length !== queue.length) writeHeldFamilyGroups(kept);
+}
+
+/**
+ * Den Wartetopf neu bewerten — aufgerufen, sobald neues Nachweis-Material
+ * ankommt (eine `family_round`) und einmal beim App-Start. `decide` ist die
+ * GLEICHE Prüfung wie beim Empfang (`decideIncomingFamilyGroup`), nur mit dem
+ * aktuellen lokalen Stand: `apply` übernehmen (LWW/Lösch-Notiz prüft
+ * {@link applyIncomingFamilyGroup} selbst) und aus dem Topf nehmen, `keep`
+ * weiter warten lassen, `drop` verwerfen. Verfallene Einträge fallen ohne
+ * Nachfrage heraus. Rückgabe: wie viele Gruppen wirklich übernommen wurden.
+ */
+export function releaseHeldFamilyGroups(
+  decide: (held: HeldFamilyGroup) => "apply" | "keep" | "drop",
+): number {
+  const queue = loadHeldFamilyGroups();
+  if (queue.length === 0) return 0;
+  const now = Date.now();
+  const kept: HeldFamilyGroup[] = [];
+  let applied = 0;
+  for (const held of queue) {
+    if (now - (Date.parse(held.receivedAt) || 0) > HOLD_TTL_MS) continue; // verfallen
+    const verdict = decide(held);
+    // Auch ein von LWW/Lösch-Notiz abgewiesenes `apply` verlässt den Topf: der
+    // wartende Stand ist dann überholt, nicht „noch nicht beweisbar".
+    if (verdict === "apply") { if (applyIncomingFamilyGroup(held.group)) applied++; continue; }
+    if (verdict === "keep") kept.push(held);
+  }
+  if (kept.length !== queue.length) writeHeldFamilyGroups(kept);
+  return applied;
 }
 
 // ── Registrierung am Daten-Verteiler (eigene Geräte) ─────────────────────────

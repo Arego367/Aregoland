@@ -119,8 +119,9 @@ import { applyReceivedBudgetItem, isBudgetSenderMember, budgetCount, listBudgetC
 import { gateIncomingShare, registerShareHandler, isSenderMyGuardian } from "@/app/lib/share-consent";
 import { putAttachment, getAttachment, loadAttachmentPending, removeAttachmentPending } from "@/app/lib/group-attachments";
 import { isMyChild } from "@/app/lib/guardian-children";
-import { applyIncomingFamilyRound, getFamilyRound, loadFamilyRoundPending, removeFamilyRoundPending } from "@/app/lib/family-round";
-import { applyIncomingFamilyGroup, loadFamilyGroupPending, removeFamilyGroupPending, getFamilyGroup, deleteFamilyGroup } from "@/app/lib/family-group";
+import { applyIncomingFamilyRound, getFamilyRound, loadFamilyRoundPending, removeFamilyRoundPending, FAMILY_ROUND_EVENT } from "@/app/lib/family-round";
+import { applyIncomingFamilyGroup, loadFamilyGroupPending, removeFamilyGroupPending, getFamilyGroup, deleteFamilyGroup, holdFamilyGroup, dropHeldFamilyGroupUpTo, releaseHeldFamilyGroups, type FamilyGroup } from "@/app/lib/family-group";
+import { decideIncomingFamilyGroup, isAuthenticCreatorStatement } from "@/app/lib/family-group-gate";
 import { isFamilyGroupRoomId } from "@/app/lib/room-id";
 import { loadUnknownPolicy } from "@/app/lib/menschen-unknown";
 import { logDiag, shortId } from "@/app/lib/diagnostics";
@@ -1866,56 +1867,80 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       applyIncomingFamilyRound(msg.round);
     });
 
-    // Familien-Gruppe (11.15) empfangen. Mehrfach abgesichert, damit ein fremder
-    // (oder ehemaliger) Absender mir keine Gruppe unterschieben kann, die mein
-    // Familien-Momente-Publikum vergiftet:
-    //  1) Absender ist konto-gebunden zum verifizierten Transport-Peer,
-    //  2) der Absender IST der Ersteller (oder ein konto-gebundenes Gerät von ihm),
-    //  3) der Ersteller ist AUCH BERECHTIGT für mich (siehe `creatorAllowed`),
-    //  4) ich (ein eigenes Gerät) bin selbst Mitglied — sonst NUR fallen lassen,
-    //     falls ich die Gruppe schon kannte (ich wurde entfernt).
+    // Familien-Gruppe (11.15) empfangen. Die ganze Entscheidung liegt in der
+    // reinen Funktion `decideIncomingFamilyGroup` (family-group-gate.ts, dort
+    // steht auch die Begründung jeder Prüfung) — hier wird sie nur mit dem
+    // lokalen Stand gefüttert und ihr Urteil ausgeführt. Dieselbe Funktion
+    // bewertet später den Wartetopf neu, damit Erst-Empfang und Nachzügler
+    // garantiert nach denselben Regeln laufen.
+    const familyGroupCheck = (group: FamilyGroup, senderDeviceId: string, transportPeer: string | null) => {
+      const bound = (claimedId: string, deviceId: string | null) => isSenderAccountBound(claimedId, deviceId);
+      const authentic = isAuthenticCreatorStatement({ group, senderDeviceId, transportPeer, bound });
+      const me = loadIdentity();
+      if (!me) return { verdict: "drop" as const, authentic };
+      const local = getFamilyGroup(group.id);
+      return {
+        verdict: decideIncomingFamilyGroup({
+          group,
+          localGroup: local ? { creatorId: local.creatorId, updatedAt: local.updatedAt } : null,
+          myDeviceId: me.deviceId,
+          senderDeviceId,
+          transportPeer,
+          iAmChild: isChildAccount(),
+          myGuardianIds: getVerwalter(),
+          isMyChild: (deviceId) => isMyChild(deviceId),
+          guardiansOfChild: (childId) => getFamilyRound(childId)?.guardianIds ?? [],
+          bound,
+        }),
+        authentic,
+      };
+    };
+
     manager.onFamilyGroup((roomId, msg) => {
       if (!msg?.group) return;
       const me = loadIdentity();
       if (!me) return;
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
-      if (!peerId || !isSenderAccountBound(msg.senderDeviceId, peerId)) return;
       const group = msg.group;
-      const creator = group.creatorId;
-      if (!(msg.senderDeviceId === creator || isSenderAccountBound(creator, msg.senderDeviceId))) return;
-      const local = getFamilyGroup(group.id);
-      // Ersteller-Berechtigung für MICH:
-      //  - mein EIGENES Konto (Zweitgerät-Spiegel), ODER
-      //  - ich bin ein Kind und der Ersteller ist einer meiner AKTUELLEN Verwalter
-      //    (Ex-Verwalter fällt raus — keine Neu-Injektion nach der Loslösung), ODER
-      //  - ich bin ein Verwalter und der Ersteller ist MIT-VERWALTER eines gemeinsamen
-      //    Kindes der Gruppe (bewiesen über die vom Kind gesendete Verwalter-Liste) —
-      //    so bekommt ein beigetretener Mit-Verwalter die Gruppe, ein Fremder nicht, ODER
-      //  - TOFU: ich KENNE diese Gruppe schon von DEMSELBEN Ersteller — dann darf er sie
-      //    weiter aktualisieren (auch kinderlose Zwischenstände / meine Entfernung); die
-      //    Erst-Annahme oben bleibt streng, ein Fremder kommt so nicht rein.
-      const creatorIsMyGuardian =
-        isChildAccount() && getVerwalter().some((g) => g === creator || isSenderAccountBound(g, creator));
-      const creatorIsCoGuardian = group.members.some(
-        (m) => m.role === "child" && isMyChild(m.deviceId) &&
-          (getFamilyRound(m.deviceId)?.guardianIds ?? []).some((g) => g === creator || isSenderAccountBound(g, creator)),
-      );
-      const knownFromCreator = !!local && local.creatorId === creator;
-      const creatorAllowed =
-        isSenderAccountBound(creator, me.deviceId) || creatorIsMyGuardian || creatorIsCoGuardian || knownFromCreator;
-      if (!creatorAllowed) return;
-      const iAmMember = group.members.some(
-        (m) => m.deviceId === me.deviceId || isSenderAccountBound(m.deviceId, me.deviceId),
-      );
-      if (iAmMember) {
+      const { verdict, authentic } = familyGroupCheck(group, msg.senderDeviceId, peerId);
+      if (verdict === "apply") {
         applyIncomingFamilyGroup(group);
-      } else if (local && (Date.parse(group.updatedAt) || 0) > (Date.parse(local.updatedAt) || 0)) {
+      } else if (verdict === "remove") {
         // Ich war Mitglied, bin es in dieser NEUEREN (autorisierten) Fassung nicht mehr →
         // entfernt: Gruppe lokal fallen lassen (fällt aus meinem Publikum) + Lösch-Notiz an
-        // meine eigenen Geräte. Nur bei NEUERER Fassung — ein stale-Paket entfernt mich nicht.
+        // meine eigenen Geräte.
         deleteFamilyGroup(group.id);
+      } else if (verdict === "hold") {
+        // 882: berechtigt-plausibel, aber der Nachweis (die Verwalter-Liste des
+        // Kindes) fehlt noch → warten statt endgültig verwerfen.
+        holdFamilyGroup(group, msg.senderDeviceId);
       }
+      // Jeder ECHTE Stand des Erstellers überholt einen älteren wartenden — auch
+      // der, der mich aus der Gruppe nimmt, und auch einer, der mangels Nachweis
+      // gerade nichts bewirkt. Sonst könnte der Wartetopf später eine
+      // zurückgenommene Mitgliedschaft wiederbeleben.
+      if (verdict !== "hold" && authentic) dropHeldFamilyGroupUpTo(group.id, group.updatedAt);
     });
+
+    // 882: Wartetopf neu bewerten. Auslöser ist neues Nachweis-Material — eine
+    // eingetroffene Familien-Runde (`family_round`, P2P vom Kind ODER vom eigenen
+    // Zweitgerät über den Sync-Topf; beide Wege feuern dieses Ereignis). Damit
+    // heilt der Rennfall von selbst: kam die Gruppe VOR der Runde, wird sie
+    // angenommen, sobald die Runde da ist — ohne dass der Ersteller sie erneut
+    // schicken müsste (das täte er erst beim nächsten eigenen App-Start).
+    const releaseHeldFamilyGroupsNow = () => {
+      // Ohne Identität ist keine Autoritäts-Prüfung möglich — dann NICHT bewerten
+      // (sonst fiele der ganze Topf als „nicht berechtigt" heraus).
+      if (!loadIdentity()) return;
+      releaseHeldFamilyGroups((held) => {
+        // Transport-Peer: der beim Empfang verifizierte Absender. Die Prüfung
+        // selbst lief damals live; jetzt zählt nur noch die Autorität.
+        const { verdict } = familyGroupCheck(held.group, held.senderDeviceId, held.senderDeviceId);
+        if (verdict === "apply") return "apply";
+        return verdict === "hold" ? "keep" : "drop";
+      });
+    };
+    window.addEventListener(FAMILY_ROUND_EVENT, releaseHeldFamilyGroupsNow);
 
     // Absender-Bindung: die im Paket behauptete Mitglieds-ID muss KONTO-weit
     // zum verifizierten Peer der Transport-Pair-Room gehören (Zweitgerät
@@ -3000,7 +3025,14 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // Tab-Wechsel (genau das Reload-hilft-nicht-Symptom aus 757be). Kurzer Verzug,
     // damit der P2P-Manager + der Sende-Effekt (App.tsx) erst ihre Erst-Verbindung
     // anstoßen; danach zieht der Flush noch unverbundene Pending-Rooms aktiv hoch.
-    const initialFlushTimer = setTimeout(() => { void flushAllPending(); }, 4000);
+    const initialFlushTimer = setTimeout(() => {
+      void flushAllPending();
+      // 882: Beim Start EINMAL den Familien-Gruppen-Wartetopf bewerten. Die Runde,
+      // die den Nachweis bringt, kann in einer FRÜHEREN Sitzung eingetroffen sein
+      // (oder während des Starts über den Geräte-Abgleich) — ohne diesen Durchgang
+      // läge die wartende Gruppe bis zur nächsten Runde herum.
+      releaseHeldFamilyGroupsNow();
+    }, 4000);
 
     // Der Tap auf eine Benachrichtigung (nativ wie Service Worker) läuft NICHT
     // mehr hier durch: er trägt jetzt ein Ziel und wird zentral in
@@ -3017,6 +3049,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       window.removeEventListener('online', onBackOnline);
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('aregolandnative:user-unlocked', onUserUnlocked);
+      window.removeEventListener(FAMILY_ROUND_EVENT, releaseHeldFamilyGroupsNow);
       clearTimeout(initialFlushTimer);
       manager.disconnectAll();
     };
