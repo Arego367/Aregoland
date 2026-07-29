@@ -165,6 +165,21 @@ SMOKE_TESTS=(
   # `await` weg -> die seriell-Checks rot; Deckel-Check aus -> die anzahl-/bytes-
   # Checks rot. Ohne Browser -> Millisekunden, deterministisch.
   tests/backfill-receive-limiter.smoke.mjs
+  # HAUS-CHAT — Gossip-WEITERLEITUNG (GossipForwardGate, gossip.ts, 883): der
+  # Re-Broadcast lief synchron VOR der asynchronen Zugangs-Pruefung, gegated nur
+  # durch Shape-Check, SeenSet und hopCount. Der Relay faechert jeden Frame an
+  # alle Raum-Peers, jeder Peer leitet weiter → O(Peers^Hops) aus EINEM Frame,
+  # und die SeenSet-Daempfung haengt an `msg.id`, die NICHT signatur-gedeckt ist
+  # (Replay einer echten Nachricht mit frischer id umgeht jeden SeenSet). Der
+  # Test faehrt die ECHTE Klasse mit virtueller Uhr: gepruefter Hop-Wert,
+  # Gedaechtnis auf der Signatur, Token-Eimer je Verbindung, Uhr-Ruecksprung,
+  # gedeckeltes Gedaechtnis — plus die Gegenprobe, dass ein lebhafter Kanal
+  # ungebremst durchlaeuft. Gegenprobe vor dem Eintragen (jede Grenze einzeln
+  # entschaerft, jedes Mal rot): Hop-Pruefung roh -> die hop-Checks rot;
+  # Schluessel = msg.id -> die replay-Checks rot; Eimer aus -> die eimer-Checks
+  # rot; Gedaechtnis-Deckel aus -> die gedaechtnis-Checks rot; originPeerId
+  # ungeprueft -> die origin-Checks rot. Ohne Browser -> Millisekunden.
+  tests/gossip-forward-gate.smoke.mjs
   # GERAETE-ABGLEICH — eigene Cloud, Haus-Wolke, Sync-Logik (LWW/Tombstone)
   tests/cloud-backup-engine.smoke.mjs
   tests/cloud-backup-transfer.smoke.mjs

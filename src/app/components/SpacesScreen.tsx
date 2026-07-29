@@ -57,7 +57,7 @@ import { listSpaceNodes, claimSpaceNode, revokeSpaceNode, isNodeOnline, type Spa
 import { toDateStr, parseDate } from "@/app/lib/calendar-grid";
 import { PAY_TOP_UP_PRICE, formatDateDE as formatPayDateDE, daysUntilIso } from "@/app/lib/pay-status";
 import { loadSubscriptions, subscribeToSpaceCalendar, unsubscribeFromSpaceCalendar, broadcastSpaceCalendar, subscribeSubscriptionsChanged, isChildCalendarSubscribeRequiresApproval, requestChildCalendarSubscription } from "@/app/lib/calendar-subscriptions";
-import { SeenSet, SpaceVersionStore, MAX_HOP_COUNT, BACKFILL_MAX, buildDigest, computeBackfill, randomBackfillDelay, BackfillThrottle, BackfillReceiveLimiter, type SpaceVersionMeta } from "@/app/lib/gossip";
+import { SeenSet, SpaceVersionStore, BACKFILL_MAX, buildDigest, computeBackfill, randomBackfillDelay, BackfillThrottle, BackfillReceiveLimiter, GossipForwardGate, sanitizeOriginPeerId, type SpaceVersionMeta } from "@/app/lib/gossip";
 import { restoreHistoryFloor } from "@/app/lib/restore-choice";
 import QrCodeTile from "./QrCodeTile";
 import { stampAregoCode, parseAregoCode } from "@/app/lib/arego-code";
@@ -3660,6 +3660,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // Verarbeitung ueber alle Frames dieser Verbindung und deckelt die
     // Warteschlange (Details in gossip.ts). Ebenfalls per Verbindung.
     const backfillReceiveLimiter = new BackfillReceiveLimiter();
+    // 883: Bremse fuer die Gossip-WEITERLEITUNG — deckelt, wie oft dieser Client
+    // ueberhaupt als Verstaerker dient (Details in gossip.ts). Auch sie lebt an
+    // DIESER Verbindung; ein Reconnect setzt sie bewusst zurueck.
+    const gossipForwardGate = new GossipForwardGate();
 
     const roomId = `space-chat:${channel.spaceId}:${channel.id}`;
     const ws = new WebSocket(signalingWsUrl());
@@ -3667,7 +3671,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // 664: `retry` = zweiter Anlauf aus dem Warte-Puffer, nachdem der
     // Sender-Key des Absenders eingetroffen ist — der SeenSet-Eintrag aus dem
     // Erst-Empfang darf den Anlauf dann nicht abwuergen.
-    const processIncomingMsg = async (incoming: SpaceChatMessage, opts?: { retry?: boolean }) => {
+    // 883: `onAdmitted` = die Gossip-Weiterleitung. Sie laeuft NUR aus diesem
+    // Trichter heraus und erst, wenn die Zugangs-Pruefung die Nachricht
+    // angenommen hat (Details am Aufruf unten). Backfill- und Retry-Pfad
+    // uebergeben nichts und leiten damit — wie bisher — gar nicht weiter.
+    const processIncomingMsg = async (
+      incoming: SpaceChatMessage,
+      opts?: { retry?: boolean; onAdmitted?: (admitted: SpaceChatMessage) => void },
+    ) => {
       // Eingangstür zuerst — vor dem SeenSet, denn der greift schon auf `.id`
       // zu: der Backfill reicht durch, was im `messages`-Array steht, und das
       // muss nicht einmal ein Objekt sein. Hier ist der einzige Trichter, durch
@@ -3715,6 +3726,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           return;
         }
       }
+      // 883: HIER — und keinen Schritt frueher — darf weitergeleitet werden. Der
+      // Forward stand vorher direkt im WS-Handler und lief SYNCHRON, waehrend
+      // `processIncomingMsg` noch fire-and-forget in der Warteschlange hing: die
+      // Weiterleitung geschah also, BEVOR die Zugangs-Pruefung den Absender
+      // ablehnen konnte. Ein Nur-Lese-Peer mit Relay-Zugang konnte damit jeden
+      // Schreiber-Client als Mesh-Verstaerker missbrauchen (der Relay faechert
+      // an alle Raum-Peers, jeder Peer wiederholt bis MAX_HOP_COUNT →
+      // O(Peers^Hops) aus EINEM Frame), obwohl gleich danach `not-writer`
+      // dagegen entschied. Jetzt traegt die Weiterleitung dieselbe Berechtigung
+      // wie das Verarbeiten. Was das Gate nicht abdeckt (ein Nur-Lese-Peer kann
+      // eine fremde, echt signierte Nachricht mit frischer `id` zurueckwerfen —
+      // die `id` ist nicht signatur-gedeckt), deckelt die Mengen-Bremse im
+      // `forwardGossip` selbst.
+      opts?.onAdmitted?.(msg);
       // 1175c: Falls die Nachricht E2E-verschluesselt ist, zuerst mit dem
       // empfangenen Sender-Key des Absenders entschluesseln. Sub a (ECDSA)
       // verifiziert hinterher gegen den Klartext-`contentHash`.
@@ -3847,6 +3872,26 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     };
     retryPendingDecryptRef.current = retryPendingDecrypt;
 
+    // 883: Die Gossip-Weiterleitung an EINER Stelle. Zwei Bedingungen, die
+    // frueher beide fehlten: sie laeuft nur aus `onAdmitted` (also nach
+    // bestandener Zugangs-Pruefung), und der `GossipForwardGate` deckelt die
+    // MENGE unabhaengig von jedem angreifer-gesetzten Feld (gepruefter
+    // Hop-Wert, Gedaechtnis auf der Signatur statt der frei setzbaren `id`,
+    // Token-Eimer je Verbindung — Begruendung in gossip.ts). Faellt eine
+    // Weiterleitung aus, geht nichts verloren: den Original-Frame hat der Relay
+    // ohnehin an jeden Raum-Peer geliefert, Gossip ist reine Redundanz.
+    const forwardGossip = (msg: SpaceChatMessage, incomingHop: unknown, originPeerId?: string) => {
+      if (ws.readyState !== WebSocket.OPEN || !identity) return;
+      const hopCount = gossipForwardGate.nextForwardHop(msg, incomingHop, Date.now());
+      if (hopCount === null) return;
+      ws.send(JSON.stringify({
+        type: "space-chat-gossip",
+        msg,
+        hopCount,
+        ...(originPeerId ? { originPeerId } : {}),
+      }));
+    };
+
     // 664: Backfill fail-closed verschluesseln — gespeicherte Nachrichten
     // liegen lokal als Klartext, duerfen den Relay aber nur als Ciphertext
     // passieren. Die Arbeit selbst steht in `space-chats.ts` (dort greift der
@@ -3906,18 +3951,19 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
         // ── Direkte Nachricht ──
         if (data.type === "space-chat-msg" && data.msg) {
-          // Schon hier durch die Eingangstür, nicht erst in processIncomingMsg —
-          // sonst flutet der Gossip-Zweig unten die ROHE Nachricht weiter und
-          // verstärkt Müll, den wir gerade selbst verworfen haben. Der Forward
-          // wartet nicht auf processIncomingMsg (kein await), er würde also auch
-          // fluten, was dort gleich durchfällt.
+          // Schon hier durch die Eingangstür, nicht erst in processIncomingMsg:
+          // ein missgebildeter oder übergroßer Frame kostet so keine
+          // eingeplante Arbeit. Weitergereicht wird ohnehin nur die geprüfte
+          // Form — `processIncomingMsg` schickt sein eigenes `msg` in den
+          // Forward, nie das rohe `data.msg`.
           const msg = acceptIncomingWire(data.msg);
           if (!msg) return;
-          processIncomingMsg(msg);
-          // Gossip: an andere Peers weiterleiten
-          if (ws.readyState === WebSocket.OPEN && identity) {
-            ws.send(JSON.stringify({ type: "space-chat-gossip", msg, hopCount: 1, originPeerId: identity.deviceId }));
-          }
+          // 883: Die Weiterleitung hängt jetzt an der Zugangs-Prüfung (Callback
+          // statt Aufruf direkt hier) — ein direkter Frame ist Hop 0, weiter
+          // geht er als Hop 1. `originPeerId` ist bei uns entstandene Info.
+          processIncomingMsg(msg, {
+            onAdmitted: (admitted) => forwardGossip(admitted, 0, identity?.deviceId),
+          });
           return;
         }
 
@@ -3926,11 +3972,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           const msg = acceptIncomingWire(data.msg);
           if (!msg) return;
           if (seenSet.has(msg.id)) return; // Bereits gesehen
-          processIncomingMsg(msg);
-          // Weiterleiten wenn hopCount < MAX
-          if ((data.hopCount ?? 0) < MAX_HOP_COUNT && ws.readyState === WebSocket.OPEN && identity) {
-            ws.send(JSON.stringify({ type: "space-chat-gossip", msg, hopCount: (data.hopCount ?? 0) + 1, originPeerId: data.originPeerId }));
-          }
+          // 883: den Hop-Wert und den durchgereichten `originPeerId` HIER aus
+          // dem Frame lösen — beide sind von draußen gesetzt: den Hop prüft der
+          // Gate (nur ganze Zahl >= 0 unter MAX_HOP_COUNT), den originPeerId
+          // kappt `sanitizeOriginPeerId` auf Geräte-ID-Länge, damit die
+          // Weiterleitung nicht beliebige fremde Daten an alle Raum-Peers
+          // spiegelt. Fehlt hopCount ganz (Alt-Client), gilt Hop 0 wie bisher.
+          const incomingHop = data.hopCount ?? 0;
+          const originPeerId = sanitizeOriginPeerId(data.originPeerId);
+          processIncomingMsg(msg, {
+            onAdmitted: (admitted) => forwardGossip(admitted, incomingHop, originPeerId),
+          });
           return;
         }
 

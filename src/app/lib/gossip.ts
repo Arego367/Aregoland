@@ -357,6 +357,149 @@ export class BackfillThrottle {
 export const BACKFILL_RECV_MAX_QUEUE = 1024;
 export const BACKFILL_RECV_MAX_QUEUE_BYTES = 16 * 1024 * 1024;
 
+// ── Gossip-Weiterleitungs-Bremse (Reflexion/Verstaerkung) ───────────────────
+//
+// Ein eingehender Chat-Frame wird per `space-chat-gossip` an alle Raum-Peers
+// weitergereicht. Der Relay faechert JEDEN Frame an ALLE Peers des Raums
+// (`server.js`: `for (const peer of room) peer.send(text)`) — aus EINER
+// Weiterleitung werden also N Zustellungen, und jeder Empfaenger leitet erneut
+// weiter, bis MAX_HOP_COUNT. Aus einem einzigen eingeschleusten Frame wird so
+// ein Sturm der Groessenordnung O(Peers^Hops), plus je ein Decrypt-Versuch auf
+// jedem Peer. Der Weiterleiter ist damit ein Verstaerker, den ein Fremder
+// fernsteuern kann.
+//
+// Die frueheren zwei Daempfer trugen beide nicht, weil der Absender sie steuert:
+//   * Der SeenSet haengt an `msg.id` — und die `id` ist NICHT signatur-gedeckt
+//     (`signaturePayload` deckt senderDeviceId/channelId/timestamp/contentHash).
+//     Ein Nur-Lese-Mitglied kann eine fremde, ECHT signierte Nachricht mit einer
+//     FRISCHEN id erneut einwerfen: die Signatur bleibt gueltig, der SeenSet
+//     jedes Opfers ist blind, alle leiten weiter.
+//   * `hopCount` begrenzt nur die Tiefe, nicht die Zahl der Frames — und ein
+//     negativer/nicht-ganzzahliger Wert von draussen hob den Deckel ganz auf
+//     (`-1000 < 3` ist wahr, das Feld wurde ungeprueft uebernommen).
+//
+// Diese Bremse haengt darum an Dingen, die ein Angreifer NICHT frisch machen kann:
+//
+//  (1) Hop-Deckel, aber mit geprueftem Wert — nur eine ganze Zahl >= 0 unter
+//      MAX_HOP_COUNT wird weitergeleitet, alles andere faellt (fail-closed).
+//  (2) Weiterleit-Gedaechtnis auf der SIGNATUR statt der id: dieselbe signierte
+//      Nachricht traegt immer dieselben `sig`-Bytes — ein Weiterleiter kann sie
+//      nur kopieren, nicht neu rechnen (dafuer braeuchte er den Private-Key des
+//      Autors). Ein Replay mit frischer id trifft damit trotzdem das Gedaechtnis.
+//      Unsignierte Bestands-/WebAuthn-Nachrichten fallen auf die id zurueck (wie
+//      bisher — fuer sie traegt (3)).
+//  (3) Token-Eimer je VERBINDUNG — die einzige ehrliche Granularitaet, solange
+//      der Frame keinen pruefbaren Absender hat. Er deckelt, WIE VIEL dieser
+//      Client ueberhaupt weiterleitet, unabhaengig von jedem Feld im Frame: auch
+//      wer hunderte verschiedene echte Nachrichten sammelt und im Wechsel
+//      zurueckwirft (damit (2) je Key durchrutscht), bekommt in der Dauer nicht
+//      mehr als GOSSIP_FORWARD_REFILL_PER_SEC Verstaerkung pro Sekunde.
+//
+// KEIN Zustell-Risiko: der Relay hat den Original-Frame ohnehin schon an JEDEN
+// Peer des Raums geliefert — die Weiterleitung ist reine Redundanz, keine
+// Zustellstrecke. Was hier ausfaellt, hat der Empfaenger bereits direkt bekommen;
+// wer beim Senden gar nicht verbunden war, holt ueber Digest/Backfill nach.
+// Die Grenzen sind darum bewusst so gesetzt, dass ein legitimer Betrieb sie im
+// Alltag nicht spuert, und selbst wenn: es faellt nur Redundanz aus.
+
+/** Burst-Vorrat: so viele Weiterleitungen ohne Wartezeit (deckt Foto-Serien/Stosszeiten). */
+export const GOSSIP_FORWARD_BURST = 60;
+/** Dauerrate: nachfliessende Weiterleitungen je Sekunde. */
+export const GOSSIP_FORWARD_REFILL_PER_SEC = 6;
+/** Wie viele bereits weitergeleitete Nachrichten sich eine Verbindung merkt. */
+export const GOSSIP_FORWARD_MEMORY = 512;
+
+/**
+ * Der Schluessel des Weiterleit-Gedaechtnisses. Bewusst NICHT `msg.id`: die ist
+ * frei setzbar und nicht signatur-gedeckt. `sig` ist die einzige Kennung, die
+ * eine Nachricht ueber jeden Replay hinweg behaelt.
+ */
+export function gossipForwardKey(msg: { id: string; sig?: string }): string {
+  return msg.sig ? `s:${msg.sig}` : `i:${msg.id}`;
+}
+
+/**
+ * Der weitergereichte `originPeerId` ist ein reines Wire-Feld — niemand liest
+ * ihn, aber die Weiterleitung schrieb ihn ungeprueft in den eigenen Frame und
+ * spiegelte damit beliebige fremde Daten an alle Raum-Peers (ein Megabyte
+ * `originPeerId` wurde N-fach vom Relay verteilt). Nur eine Zeichenkette in
+ * Geraete-ID-Laenge reist weiter, alles andere faellt weg.
+ */
+export function sanitizeOriginPeerId(value: unknown): string | undefined {
+  return typeof value === "string" && value.length > 0 && value.length <= 64 ? value : undefined;
+}
+
+/** Nur ein sauberer Hop unter dem Deckel darf weiter — sonst `null` (fail-closed). */
+function forwardableHop(hop: unknown): number | null {
+  return typeof hop === "number" && Number.isInteger(hop) && hop >= 0 && hop < MAX_HOP_COUNT
+    ? hop
+    : null;
+}
+
+export class GossipForwardGate {
+  private forwarded = new Set<string>();
+  private tokens = GOSSIP_FORWARD_BURST;
+  private lastRefillAt: number | null = null;
+
+  /**
+   * Liefert den hopCount, mit dem dieser Frame weitergereicht werden darf —
+   * oder `null`, wenn nicht weitergeleitet wird. `incomingHop` ist der hopCount
+   * des EMPFANGENEN Frames (ein direkter `space-chat-msg` ist Hop 0) und kommt
+   * ungeprueft von draussen; nur eine ganze Zahl >= 0 unter MAX_HOP_COUNT
+   * passiert. Eine Zahl im Ergebnis verbraucht ein Token und merkt die Nachricht
+   * vor — der Aufrufer MUSS dann auch wirklich senden.
+   *
+   * Aufzurufen erst NACH bestandener Zugangs-Pruefung (`admitToPendingDecrypt`):
+   * diese Bremse deckelt die Menge, sie ersetzt die Berechtigungs-Frage nicht.
+   */
+  nextForwardHop(msg: { id: string; sig?: string }, incomingHop: unknown, now: number): number | null {
+    const hop = forwardableHop(incomingHop);
+    if (hop === null) return null;
+    const key = gossipForwardKey(msg);
+    // Zuerst das Gedaechtnis: eine Wiederholung kostet kein Token — sonst
+    // koennte ein Replay-Sturm den Eimer leeren und die legitime Weiterleitung
+    // mit aushungern.
+    if (this.forwarded.has(key)) return null;
+    this.refill(now);
+    if (this.tokens < 1) return null;
+    this.tokens -= 1;
+    this.remember(key);
+    return hop + 1;
+  }
+
+  private refill(now: number): void {
+    if (this.lastRefillAt === null) { this.lastRefillAt = now; return; }
+    // Rueckwaerts springende Uhr (Zeitzonen-/NTP-Korrektur) darf nicht
+    // nachfuellen und den Eimer auch nicht einfrieren: Zeitpunkt mitziehen,
+    // Gutschrift nur fuer echt vergangene Zeit.
+    const elapsed = now - this.lastRefillAt;
+    this.lastRefillAt = now;
+    if (elapsed <= 0) return;
+    this.tokens = Math.min(
+      GOSSIP_FORWARD_BURST,
+      this.tokens + (elapsed * GOSSIP_FORWARD_REFILL_PER_SEC) / 1000,
+    );
+  }
+
+  private remember(key: string): void {
+    this.forwarded.add(key);
+    if (this.forwarded.size > GOSSIP_FORWARD_MEMORY) {
+      const oldest = this.forwarded.keys().next().value; // Set haelt Einfuege-Reihenfolge
+      if (oldest !== undefined) this.forwarded.delete(oldest);
+    }
+  }
+
+  /** Verbleibende Weiterleitungen im Eimer (Diagnose/Test). */
+  get tokensLeft(): number {
+    return this.tokens;
+  }
+
+  /** Zahl der gemerkten Weiterleitungen (Diagnose/Test). */
+  get remembered(): number {
+    return this.forwarded.size;
+  }
+}
+
 export class BackfillReceiveLimiter {
   private queued = 0;
   private queuedBytes = 0;
