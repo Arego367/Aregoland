@@ -177,6 +177,14 @@ SMOKE_TESTS=(
   #        Gegenprobe vor dem Eintragen: Rueckfall auf reines isTauri() -> rot,
   #        zurueckgedreht -> gruen.
   tests/desktop-update-gate.smoke.mjs
+  # ANRUF != BENACHRICHTIGUNG (905x, Aras): Die Anruf-Anzeige hing zusaetzlich
+  #        am Master-Schalter "Benachrichtigungen". Bei Kind-Konten ist der ab
+  #        Werk aus -> ein gesperrtes Kind-Handy klingelte NIE, auch nicht fuer
+  #        den Verwalter, und nichts wurde rot. Prueft die Trennung auf beiden
+  #        Wegen (native Huelle + Service Worker) und dass Nachrichten weiter
+  #        am Master haengen. Gegenprobe: pushEnabled zurueck ins Anruf-Gate
+  #        -> rot.
+  tests/call-not-notification.smoke.mjs
   # CHAT — Ende-zu-Ende-Verschluesselung der Nachrichten (Signal/MLS-Fundament)
   #        + Sicherheitsnummer-Algorithmus (MITM-Schutz, treibt fail-closed)
   tests/mls.smoke.mjs

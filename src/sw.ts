@@ -583,12 +583,15 @@ self.addEventListener("push", (event) => {
       // weil eine sichtbare App als sichtbare Reaktion zählt.
       const visible = await notifyOpenClients({ type: "push-call", room });
       if (!visible) {
-        // 448aj: Master-Schalter prüfen. Hat der Nutzer Anrufe (oder Push ganz)
-        // abgeschaltet, KEINE Anruf-Benachrichtigung zeigen. Web-Push verlangt
-        // dennoch eine sichtbare Reaktion (userVisibleOnly) — daher eine stille,
-        // generische Meldung statt des Anruf-Banners.
+        // 448aj: Anruf-Schalter prüfen. Hat der Nutzer Anrufe abgeschaltet,
+        // KEINE Anruf-Benachrichtigung zeigen. Web-Push verlangt dennoch eine
+        // sichtbare Reaktion (userVisibleOnly) — daher eine stille, generische
+        // Meldung statt des Anruf-Banners.
+        // 905x (Aras): NUR noch `calls`, NICHT mehr der Master `push` — ein
+        // Anruf ist keine Benachrichtigung. Wer Meldungen abschaltet, bleibt
+        // erreichbar. Gegenstück zur nativen Hülle (AregolandFcmService).
         const prefs = await loadNotifPrefs();
-        if (!prefs.push || !prefs.calls) {
+        if (!prefs.calls) {
           await self.registration.showNotification("Aregoland", {
             body: "Es liegt etwas für dich an.",
             icon: "/favicon.ico",

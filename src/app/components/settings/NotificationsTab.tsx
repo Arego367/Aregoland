@@ -52,6 +52,7 @@ import {
   TEST_NOTIFICATION_DELAY_MS,
 } from "@/app/lib/test-notification";
 import QuietHoursEditor from "./QuietHoursEditor";
+import { isNativeShell } from "@/app/lib/native/bridge";
 
 /**
  * Zustand des Selbst-Tests (Knopf „Test-Benachrichtigung senden").
@@ -182,7 +183,13 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
   const canRevealChat = chatPreviewOptInAllowed();
 
   const toggleNotif = (key: keyof NotifSettings) => {
-    if (key === "push" && !notif.push && "Notification" in window) {
+    // 905w: Der Browser-Riegel gilt NUR im Browser/PWA. In der nativen Hülle
+    // zeigt die Hülle die Meldungen selbst (POST_NOTIFICATIONS) — die
+    // WebView bekommt die Web-Notification-Erlaubnis dort nie, meldet also
+    // dauerhaft „denied". Ohne diese Ausnahme brach das Umschalten unten
+    // still ab (`return`): Der Nutzer tippte auf „an", nichts wurde
+    // gespeichert, nichts sagte ihm warum.
+    if (key === "push" && !notif.push && !isNativeShell() && "Notification" in window) {
       // Aufgabe 316d: Ohne Browser-Erlaubnis kann nichts feuern — den Schalter
       // dann NICHT auf „an“ setzen, sonst täuscht er Bereitschaft vor. Der rote
       // Hinweis weiter unten erklärt, dass die Erlaubnis im Browser fehlt.
@@ -276,7 +283,11 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
 
   // Aufgabe 316d: Push gilt nur als „an“, wenn auch die Browser-Erlaubnis vorliegt.
   // So zeigt der Schalter bei verweigerter Erlaubnis ehrlich „aus“ statt „an“.
-  const pushBlocked = ("Notification" in window) && Notification.permission === "denied";
+  // 905w: In der nativen Hülle ist die Web-Erlaubnis bedeutungslos (die Hülle
+  // zeigt selbst an) — sonst stünde der Schalter dort dauerhaft auf „aus",
+  // egal was gespeichert ist.
+  const pushBlocked = !isNativeShell() && ("Notification" in window)
+    && Notification.permission === "denied";
   const masterOn = notif.push && !pushBlocked;
   const effectiveChecked = (key: keyof NotifSettings) => (key === "push" ? masterOn : notif[key]);
 
@@ -311,7 +322,7 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
                   onChange={() => toggleNotif(key)}
                 />
               ))}
-              {("Notification" in window && Notification.permission === "denied") && (
+              {pushBlocked && (
                 <NoticeBox tone="danger">
                   {t("settings.notifBlocked")}
                 </NoticeBox>

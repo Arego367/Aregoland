@@ -97,9 +97,11 @@ class AregolandFcmService : FirebaseMessagingService() {
                 val wasRinging = IncomingCallNotifier.isRinging()
                 val wasVideo = IncomingCallNotifier.isVideoCall()
                 IncomingCallNotifier.cancel(applicationContext)
+                // 905x: NICHT mehr am Master-Schalter „Benachrichtigungen" —
+                // ein verpasster Anruf gehört zum Anruf, nicht zu den Meldungen
+                // (siehe den Block im `call`-Zweig unten).
                 if (wasRinging
                     && !AregolandNativePlugin.isAppVisible.get()
-                    && NotifPrefsStore.pushEnabled(applicationContext)
                     && NotifPrefsStore.callsEnabled(applicationContext)
                 ) {
                     MissedCallNotifier.show(applicationContext, wasVideo)
@@ -139,8 +141,16 @@ class AregolandFcmService : FirebaseMessagingService() {
                     CallDiagStore.log(applicationContext, "fcm:call-dropped", "Raum nicht in Kontakt-Liste")
                     return
                 }
+                // 905x (Aras): Ein Anruf ist KEINE Benachrichtigung und hängt
+                // deshalb NICHT mehr am Master-Schalter `push`. Wer Meldungen
+                // abschaltet, bleibt trotzdem telefonisch erreichbar. Vorher
+                // stand hier zusätzlich `pushEnabled(...)`, und weil bei
+                // Kind-Konten der Master ab Werk aus ist, klingelte ein
+                // gesperrtes Kind-Handy nie — auch nicht für den Verwalter.
+                // Der Anruf behält seine EIGENEN Schutzstufen: den Verwalter-
+                // Schalter `calls_enabled` (Server, vor dem Push) und die
+                // Kontakte-only-Liste (`incoming.allowed` oben).
                 if (!AregolandNativePlugin.isAppVisible.get()
-                    && NotifPrefsStore.pushEnabled(applicationContext)
                     && NotifPrefsStore.callsEnabled(applicationContext)
                 ) {
                     // 650a: DEN Plattform-Gate mitprotokollieren, an dem der
