@@ -1,0 +1,117 @@
+/**
+ * Test-Helfer zu `text-field.spec.ts`. Liegt bewusst unter tests/ (nicht src/),
+ * wird aber vom Vite-Dev-Server ausgeliefert und transformiert — so lösen sich
+ * die nackten Import-Namen (react, @/…) wie im echten App-Code auf. Vorbild:
+ * `select-menu.mount.ts`.
+ *
+ * Gemountet wird das kanonische Eingabefeld (`0 App Modul.md` 0.1.37) in allen
+ * Formen dieses Bau-Schritts: einzeilig, mehrzeilig, Passwort und Suche — dazu
+ * je eine Ausprägung mit Hilfszeile, mit Fehler und ohne sichtbare Beschriftung.
+ */
+import React, { useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import TextField from '@/app/components/TextField';
+import i18n from '@/i18n/i18n';
+
+export const HOST_ID = 'text-field-test-host';
+
+/** Was der Baustein wirklich nach außen gemeldet hat, in Reihenfolge. */
+const fired: string[] = [];
+
+function Harness() {
+  const [name, setName] = useState('');
+  const [mail, setMail] = useState('keine-adresse');
+  const [note, setNote] = useState('');
+  const [secret, setSecret] = useState('geheim123');
+  const [query, setQuery] = useState('Suchbegriff');
+
+  return React.createElement(
+    'div',
+    { style: { padding: 40, display: 'flex', flexDirection: 'column', gap: 16, maxWidth: 480 } },
+
+    // Einzeilig mit sichtbarer Beschriftung und Hilfszeile.
+    React.createElement(TextField, {
+      key: 'name',
+      label: 'Anzeigename',
+      hint: 'So sehen dich andere.',
+      value: name,
+      onChange: (v: string) => {
+        setName(v);
+        fired.push(`name:${v}`);
+      },
+    }),
+
+    // Einzeilig mit Fehler — Gefahr-Rolle, aria-invalid, aria-describedby.
+    React.createElement(TextField, {
+      key: 'mail',
+      label: 'E-Mail',
+      error: 'Das ist keine gültige Adresse.',
+      value: mail,
+      onChange: (v: string) => {
+        setMail(v);
+        fired.push(`mail:${v}`);
+      },
+    }),
+
+    // Mehrzeilig — wächst mit dem Text, deckelt bei maxRows.
+    React.createElement(TextField, {
+      key: 'note',
+      label: 'Notiz',
+      form: 'multiline' as const,
+      rows: 2,
+      maxRows: 4,
+      value: note,
+      onChange: (v: string) => {
+        setNote(v);
+        fired.push(`note:${v.length}`);
+      },
+    }),
+
+    // Passwort — Augen-Schalter gehört dem Baustein.
+    React.createElement(TextField, {
+      key: 'secret',
+      label: 'Passwort',
+      form: 'password' as const,
+      value: secret,
+      onChange: (v: string) => {
+        setSecret(v);
+        fired.push(`secret:${v}`);
+      },
+    }),
+
+    // Suche — ohne sichtbare Beschriftung, also mit Pflicht-ariaLabel.
+    React.createElement(TextField, {
+      key: 'query',
+      ariaLabel: 'Kontakte durchsuchen',
+      form: 'search' as const,
+      value: query,
+      onChange: (v: string) => {
+        setQuery(v);
+        fired.push(`query:${v}`);
+      },
+    }),
+  );
+}
+
+export async function mountTextFields(): Promise<void> {
+  fired.length = 0;
+  await i18n.changeLanguage('de');
+
+  // Die echte App aus dem Weg räumen — sonst liegt sie darunter und fängt
+  // Klicks ab. Ausblenden statt entfernen, damit sie nichts merkt.
+  for (const id of ['root', 'boot-splash']) {
+    const el = document.getElementById(id);
+    if (el) el.style.display = 'none';
+  }
+
+  document.getElementById(HOST_ID)?.remove();
+  const host = document.createElement('div');
+  host.id = HOST_ID;
+  document.body.appendChild(host);
+  createRoot(host).render(React.createElement(Harness));
+  await new Promise((resolve) => setTimeout(resolve, 120));
+}
+
+export function readFired(): string[] {
+  return [...fired];
+}
