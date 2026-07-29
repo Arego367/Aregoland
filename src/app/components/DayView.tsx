@@ -29,7 +29,6 @@ import {
   CalendarDays,
   CheckSquare,
   ListChecks,
-  X,
   AlarmClock,
   ChevronDown,
   Pencil,
@@ -113,6 +112,7 @@ import { loadIdentity } from "@/app/auth/identity";
 import { loadContacts } from "@/app/auth/contacts";
 import Button from "./Button";
 import SelectField from "./SelectField";
+import { AppContextMenu, type AppMenuAction } from "./AppMenu";
 import NoticeBox from "./NoticeBox";
 import StatusCard from "./StatusCard";
 import {
@@ -2287,46 +2287,28 @@ function hexFromColor(c: string): string {
   return map[c] ?? "#2563eb";
 }
 
-function SnoozeMenu({
-  baseDay,
-  onClose,
-  onPick,
-}: {
-  baseDay: string;
-  onClose: () => void;
-  onPick: (until: string) => void;
-}) {
-  const { t } = useTranslation();
-  const options: { key: string; label: string; offset: number }[] = [
+/**
+ * Schlummern-Einträge für das Halte-Menü einer Aufgaben-Zeile (0.1.33). Früher
+ * ein seiten-eigenes Aufklapp-Panel mit eigenem Grau, eigener Rundung, eigenem
+ * Schatten und einem selbst gebauten 600-ms-Drück-Zähler; das Halte-Menü des
+ * Bausteins bringt beides mit (langes Drücken auf dem Finger, Rechtsklick am
+ * Rechner) und misst 44 px pro Zeile.
+ */
+function snoozeActions(
+  baseDay: string,
+  t: (key: string) => string,
+  onPick: (until: string) => void,
+): AppMenuAction[] {
+  return [
     { key: "tomorrow", label: t("day.snoozeTomorrow"), offset: 1 },
     { key: "weekend", label: t("day.snoozeWeekend"), offset: daysUntilWeekend(baseDay) },
     { key: "nextWeek", label: t("day.snoozeNextWeek"), offset: 7 },
-  ];
-  return (
-    <div className="absolute end-2 top-full mt-1 z-30 bg-surface border border-line rounded-xl shadow-2xl p-1 min-w-[180px]">
-      <div className="flex items-center justify-between px-2 py-1.5 border-b border-line mb-1">
-        <span className="text-xs font-semibold text-fg-muted uppercase tracking-wider">
-          {t("day.snooze")}
-        </span>
-        <button
-          onClick={onClose}
-          className="text-fg-muted hover:text-fg"
-          aria-label={t("common.close")}
-        >
-          <X size={14} aria-hidden="true" />
-        </button>
-      </div>
-      {options.map((opt) => (
-        <button
-          key={opt.key}
-          onClick={() => onPick(shiftDay(baseDay, opt.offset))}
-          className="w-full flex items-center gap-2 px-3 py-2 text-sm text-fg-muted hover:bg-accent hover:text-accent-fg rounded-lg transition-colors"
-        >
-          <AlarmClock size={14} /> {opt.label}
-        </button>
-      ))}
-    </div>
-  );
+  ].map((opt) => ({
+    id: opt.key,
+    label: opt.label,
+    icon: AlarmClock,
+    onClick: () => onPick(shiftDay(baseDay, opt.offset)),
+  }));
 }
 
 function daysUntilWeekend(iso: string): number {
@@ -2938,18 +2920,6 @@ function ItemRow({
   nested?: boolean;
 }) {
   const { t } = useTranslation();
-  const [snoozeOpen, setSnoozeOpen] = useState(false);
-  const pressTimer = useRef<number | null>(null);
-
-  const startPress = () => {
-    pressTimer.current = window.setTimeout(() => setSnoozeOpen(true), 600);
-  };
-  const cancelPress = () => {
-    if (pressTimer.current) {
-      window.clearTimeout(pressTimer.current);
-      pressTimer.current = null;
-    }
-  };
 
   const occ = parseTaskOccurrenceId(item.id);
   const masterId = occ ? occ.masterId : item.id;
@@ -3008,16 +2978,11 @@ function ItemRow({
 
   return (
     <div className={`relative ${nested ? "ps-6" : ""}`}>
+      <AppContextMenu actions={snoozeActions(day, t, (until) => onSnooze(item.id, until))}>
       <div
         className={`flex items-start gap-2 px-2 py-1.5 rounded-xl ${
           isDone ? "opacity-70" : ""
         } ${nested ? "" : "hover:bg-surface-2"}`}
-        onMouseDown={startPress}
-        onMouseUp={cancelPress}
-        onMouseLeave={cancelPress}
-        onTouchStart={startPress}
-        onTouchEnd={cancelPress}
-        onContextMenu={(e) => { e.preventDefault(); setSnoozeOpen(true); }}
       >
         {nested && (
           <CornerDownRight size={12} className="mt-1.5 text-fg-muted shrink-0" aria-hidden="true" />
@@ -3120,6 +3085,7 @@ function ItemRow({
           )}
         </button>
       </div>
+      </AppContextMenu>
       {/* Rückzugs-Banner (817g): der Ersteller hat die geteilte Aufgabe gelöscht
           oder mich entfernt → Behalten (eigene, entkoppelte Aufgabe) / Löschen.
           Außerhalb des Titel-Buttons (kein Button im Button), eingerückt wie der
@@ -3172,13 +3138,6 @@ function ItemRow({
           {t("day.approvalReviewButton", { name: m.name })}
         </button>
       ))}
-      {snoozeOpen && (
-        <SnoozeMenu
-          baseDay={day}
-          onClose={() => setSnoozeOpen(false)}
-          onPick={(until) => { onSnooze(item.id, until); setSnoozeOpen(false); }}
-        />
-      )}
       {subs.length > 0 && (
         <div className="space-y-1">
           {subs.map((sub) => (
