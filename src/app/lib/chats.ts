@@ -390,6 +390,11 @@ const ROOM_PENDING_PREFIXES = [
   'aregoland_room_tasks_pending_',
   'aregoland_absence_pending_',
   'aregoland_booking_pending_',
+  // 901 (Chat-Rückholung): die eigene Frage nach dem Verlauf und das schon
+  // erteilte „Ja" warten wie jede andere P2P-Sache lokal, bis der Gegenüber
+  // erreichbar ist (kein Server-Puffer).
+  'aregoland_history_restore_ask_',
+  'aregoland_history_restore_grant_',
 ];
 
 export interface PendingMessage {

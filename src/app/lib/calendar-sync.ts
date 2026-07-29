@@ -56,7 +56,7 @@ import {
 } from "@/app/lib/device-sync-tombstones";
 
 // Topf-Namen am Verteiler (zugleich Lösch-Notiz-Töpfe) — ein Topf pro Datentopf.
-const POT_EVENT = "cal_event";
+export const POT_EVENT = "cal_event";
 const POT_BLOCK = "cal_block";
 const POT_BIRTHDAY = "cal_birthday";
 const POT_LAYER = "cal_layer";

@@ -436,6 +436,21 @@ SMOKE_TESTS=(
   # Liste (Bootstrap). Gegenprobe vor dem Eintragen: Funktion auf `return true`
   # verkuerzt → 7 rot.
   tests/group-message-guard.smoke.mjs
+  # CHAT — Rueckholung des Verlaufs beim Kontakt (901). Vier Dinge duerfen hier
+  # NIE verrutschen: (a) ohne ausdrueckliches "Ja" geht nichts raus und ein "Nein"
+  # schickt gar keine Antwort zurueck; (b) heraus gehen nur geschriebene
+  # Nachrichten DIESES einen Chats — keine Medien, keine Anruf-Zeilen, nichts aus
+  # anderen Chats; (c) beim Uebernehmen werden die SEITEN GEDREHT und der Block
+  # landet VOR dem inzwischen Entstandenen (eine Chat-Nachricht traegt nur die
+  # Uhrzeit, die Reihenfolge IST die Zeitangabe); (d) ein Abbruch mittendrin
+  # hinterlaesst nichts Halbes und der zweite Anlauf dupliziert nicht. Dazu die
+  # gemeinsamen Termine: nur was den Fragenden betrifft, nur ab heute, Shield
+  # haelt. Gegenproben vor dem Eintragen: Seitenwechsel raus -> 2 rot;
+  # Medien-/Anruf-Filter raus -> 2 rot; Zwischenlager raus (Paket sofort
+  # schreiben) -> 4 rot; Ruhezeit nach dem Nein raus -> 1 rot; Kontakt-Bindung
+  # der Frage raus -> 1 rot; Antwort-Fenster raus (ungefragt annehmen) -> 1 rot;
+  # Eingeladenen-Filter der Termine raus -> 3 rot; Datumsgrenze raus -> 2 rot.
+  tests/history-restore.smoke.mjs
   # ANMELDEN — Menschen-Aufbau, Org-Baum, Kind-Kontakt-Freigabe, Verwalter-Krypto
   tests/menschen-build.smoke.mjs
   tests/org-tree.smoke.mjs
@@ -657,6 +672,16 @@ PLAYWRIGHT_TESTS=(
   # zurueckgedreht → 4 rot bei gruener 1:1-Gegenprobe; Raum-Weiche (room-id.ts)
   # auf nur-`group-` gedreht → Familien-Fall rot. Ohne WebRTC → deterministisch.
   tests/group-chat-persist.spec.ts
+  # CHAT — die Rueckhol-Frage steht IM CHAT und braucht ein ausdrueckliches Ja
+  # (901, am ECHT gemounteten ChatScreen). Genau die „leise kaputt"-Klasse:
+  # Rutscht die Frage je aus dem Chat oder erteilt schon das Anzeigen die
+  # Zustimmung, gibt ein Geraet den ganzen gemeinsamen Verlauf heraus, ohne dass
+  # jemand zugestimmt hat — und man sieht es der Oberflaeche nicht an. Geprueft:
+  # Frage sichtbar mit Ja UND Nein, ohne Tippen ist NICHTS erteilt, „Nein"
+  # erteilt nichts, „Ja" erteilt genau diese eine Anfrage. Dazu EAA: beide
+  # Knoepfe >= 44x44 px mit vorlesbarem Namen, der die Handlung nennt („Nein"
+  # allein sagt nichts). Ohne WebRTC → deterministisch, ~7 s.
+  tests/history-restore-ui.spec.ts
   tests/app-runtime.spec.ts
   # EAA — Dokument-Basics: Pinch-Zoom erlaubt, <html lang/dir>, beide
   #       reduced-motion-Wege, sichtbarer Fokus auf jedem Tab-Ziel. Kein

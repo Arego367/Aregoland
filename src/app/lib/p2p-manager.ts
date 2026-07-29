@@ -1424,6 +1424,52 @@ export interface DeviceRosterMessage {
   accountKeyCert?: string;
 }
 
+/**
+ * Chat-Rückholung (901) — „mein Gerät hat den Verlauf verloren, gibst du mir
+ * unseren gemeinsamen?". Trägt bewusst KEINEN Inhalt: die Frage stellt der
+ * Empfänger seinem Menschen im laufenden Chat, und ohne dessen ausdrückliches
+ * „Ja" passiert nichts. Ein „Nein" geht NICHT zurück — der Fragende soll keinen
+ * Druck erzeugen können.
+ */
+export interface HistoryRestoreRequestMessage {
+  _t: 'history_restore_request';
+  requestId: string;
+  fromDeviceId: string;
+  fromName: string;
+  ts: string;
+}
+
+/**
+ * Chat-Rückholung (901) — ein Stück des gemeinsamen Verlaufs, NACH dem Ja.
+ * Aus Sicht des Sendenden gespeichert (`sender: 'me'` = er selbst); die
+ * Empfangsseite dreht die Seiten (`history-restore.ts`).
+ */
+export interface HistoryRestoreChunkMessage {
+  _t: 'history_restore_chunk';
+  requestId: string;
+  /** 0-basiert. */
+  idx: number;
+  /** Gesamtzahl der Pakete; 0 heißt „Ja erteilt, aber nichts zu geben". */
+  total: number;
+  messages: unknown[];
+}
+
+/**
+ * Gemeinsame Termine zurück (901c) — Antwort auf dieselbe Anfrage, aber ohne
+ * eigene Zustimmungs-Frage: zurück geht nur, woran der Fragende ohnehin schon
+ * beteiligt ist (siehe `calendar-resync.ts`).
+ */
+export interface CalendarResyncOfferMessage {
+  _t: 'calendar_resync_offer';
+  requestId: string;
+  idx: number;
+  total: number;
+  /** Termine, die der SENDER organisiert und zu denen der Fragende eingeladen ist. */
+  invites: unknown[];
+  /** Termine, die der FRAGENDE organisiert hat (aus der Einladungs-Kopie). */
+  own: unknown[];
+}
+
 export class P2PManager {
   private conns = new Map<string, Conn>();
   private fileBuffers: Map<string, { fileName: string; fileMime: string; totalChunks: number; chunks: (string | null)[]; received: number; roomId: string }> | null = null;
@@ -1527,6 +1573,9 @@ export class P2PManager {
   private groupEventCb: GroupEventCb | null = null;
   private profileShareCb: ProfileShareCb | null = null;
   private deviceRosterCb: DeviceRosterCb | null = null;
+  private historyRestoreRequestCb: ((roomId: string, msg: HistoryRestoreRequestMessage) => void) | null = null;
+  private historyRestoreChunkCb: ((roomId: string, msg: HistoryRestoreChunkMessage) => void) | null = null;
+  private calendarResyncOfferCb: ((roomId: string, msg: CalendarResyncOfferMessage) => void) | null = null;
   private mlsWelcomeCb: MlsWelcomeCb | null = null;
   private messageEditCb: ((roomId: string, msgId: string, newText: string) => void) | null = null;
   private messageDeleteCb: ((roomId: string, msgId: string) => void) | null = null;
@@ -1799,6 +1848,9 @@ export class P2PManager {
   onGroupEvent(cb: GroupEventCb) { this.groupEventCb = cb; }
   onProfileShare(cb: ProfileShareCb) { this.profileShareCb = cb; }
   onDeviceRoster(cb: DeviceRosterCb) { this.deviceRosterCb = cb; }
+  onHistoryRestoreRequest(cb: (roomId: string, msg: HistoryRestoreRequestMessage) => void) { this.historyRestoreRequestCb = cb; }
+  onHistoryRestoreChunk(cb: (roomId: string, msg: HistoryRestoreChunkMessage) => void) { this.historyRestoreChunkCb = cb; }
+  onCalendarResyncOffer(cb: (roomId: string, msg: CalendarResyncOfferMessage) => void) { this.calendarResyncOfferCb = cb; }
   onMlsWelcome(cb: MlsWelcomeCb) { this.mlsWelcomeCb = cb; }
   onMessageEdit(cb: (roomId: string, msgId: string, newText: string) => void) { this.messageEditCb = cb; }
   onMessageDelete(cb: (roomId: string, msgId: string) => void) { this.messageDeleteCb = cb; }
@@ -2359,6 +2411,48 @@ export class P2PManager {
     if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'event_alternative_proposal');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
+  /**
+   * 901: Fragt beim Kontakt nach dem gemeinsamen Chat-Verlauf („neues Gerät,
+   * Verlauf weg"). Inhaltsfrei — die Entscheidung fällt drüben der Mensch.
+   */
+  async sendHistoryRestoreRequest(roomId: string, msg: HistoryRestoreRequestMessage): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'history_restore_request');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
+  /**
+   * 901: Ein Stück des gemeinsamen Verlaufs — NUR nach dem „Ja" des Nutzers.
+   * Fail-closed wie eine normale Chat-Nachricht (`chatFailClosed`): über eine
+   * ungeprüfte Leitung geht ein ganzer Verlauf erst recht nicht raus.
+   */
+  async sendHistoryRestoreChunk(roomId: string, msg: HistoryRestoreChunkMessage): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    if (await this.chatFailClosed(roomId)) return false;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'history_restore_chunk');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
+  /** 901c: Die gemeinsamen Termine zurück an den Fragenden. */
+  async sendCalendarResyncOffer(roomId: string, msg: CalendarResyncOfferMessage): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    if (await this.chatFailClosed(roomId)) return false;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'calendar_resync_offer');
       c.channel.send(encrypted);
       return true;
     } catch { return false; }
@@ -4371,6 +4465,27 @@ export class P2PManager {
             const roster = JSON.parse(text) as DeviceRosterMessage;
             if (roster._t === 'device_roster' && roster.senderDeviceId && Array.isArray(roster.devices) && roster.updatedAt) {
               this.deviceRosterCb?.(c.roomId, roster);
+            }
+          } catch { /* ignorieren */ }
+        } else if (msg.t === 'history_restore_request') {
+          try {
+            const req = JSON.parse(text) as HistoryRestoreRequestMessage;
+            if (req._t === 'history_restore_request' && req.requestId) {
+              this.historyRestoreRequestCb?.(c.roomId, req);
+            }
+          } catch { /* ignorieren */ }
+        } else if (msg.t === 'history_restore_chunk') {
+          try {
+            const chunk = JSON.parse(text) as HistoryRestoreChunkMessage;
+            if (chunk._t === 'history_restore_chunk' && chunk.requestId) {
+              this.historyRestoreChunkCb?.(c.roomId, chunk);
+            }
+          } catch { /* ignorieren */ }
+        } else if (msg.t === 'calendar_resync_offer') {
+          try {
+            const offer = JSON.parse(text) as CalendarResyncOfferMessage;
+            if (offer._t === 'calendar_resync_offer' && offer.requestId) {
+              this.calendarResyncOfferCb?.(c.roomId, offer);
             }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'file') {

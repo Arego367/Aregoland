@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
-import { ArrowLeft, Mic, Send, Smile, Check, Image as ImageIcon, Camera, FileText, X, Trash2, Reply, Pencil, Download, Play, Pause, Square, Search, FolderOpen, Ban, Plus, PhoneIncoming, PhoneOutgoing, PhoneMissed, Bell, BellOff, Flag, Copy } from "lucide-react";
+import { ArrowLeft, Mic, Send, Smile, Check, Image as ImageIcon, Camera, FileText, X, Trash2, Reply, Pencil, Download, Play, Pause, Square, Search, FolderOpen, Ban, Plus, PhoneIncoming, PhoneOutgoing, PhoneMissed, Bell, BellOff, Flag, Copy, History } from "lucide-react";
 import { useTranslation } from 'react-i18next';
 import { ImageWithFallback } from "@/app/components/ImageWithFallback";
 import { motion, AnimatePresence } from "motion/react";
@@ -24,6 +24,19 @@ import MediaPreviewTile from "@/app/components/MediaPreviewTile";
 import ContentLink from "@/app/components/ContentLink";
 import { logDiag } from "@/app/lib/diagnostics";
 import { mirrorChatMessage } from "@/app/lib/chat-mirror-sync";
+import NoticeBox from "@/app/components/NoticeBox";
+import {
+  canAskForHistory,
+  noteRestoreAsk,
+  loadRestoreAsk,
+  getIncomingRestoreRequest,
+  acceptRestoreRequest,
+  declineRestoreRequest,
+  clearRestoreStateForRoom,
+  RESTORE_REQUEST_EVENT,
+  RESTORE_FLUSH_EVENT,
+  type IncomingRestoreRequest,
+} from "@/app/lib/history-restore";
 import { resolveCanonicalRoomId, getPeerIdFromRoomId } from "@/app/lib/app-helpers";
 import { notifyCallHandledElsewhere, CALL_HANDLED_ELSEWHERE_EVENT, type CallHandledElsewhereDetail } from "@/app/lib/call-ring-sync";
 import Button from "./Button";
@@ -675,6 +688,73 @@ export default function ChatScreen({
   const [editingMessageId, setEditingMessageId, clearEditingDraft] =
     useDraft(roomId ? `chat-editing:${roomId}` : null);
   const [isClearDialogOpen, setIsClearDialogOpen] = useState(false);
+
+  // ── 901: Chat-Rückholung ──────────────────────────────────────────────────
+  //
+  // Beides lebt IN DIESEM CHAT, nicht als freischwebende Meldung: die Frage
+  // eines Kontakts („mein Gerät ist neu, gibst du mir unseren Verlauf?") und der
+  // eigene Weg, sie zu stellen. Erst der Zusammenhang — mit WEM man da redet —
+  // macht die Frage beurteilbar (Aras, 876j).
+  const canonicalRoomId = useMemo(
+    () => (isPairRoom(roomId) ? resolveCanonicalRoomId(roomId, loadIdentity()?.deviceId) : roomId),
+    [roomId],
+  );
+  const [restoreRequest, setRestoreRequest] = useState<IncomingRestoreRequest | null>(null);
+  /** Habe ich hier schon selbst gefragt? (dann steht „warte auf Antwort") */
+  const [restoreAsked, setRestoreAsked] = useState(false);
+
+  useEffect(() => {
+    if (isGroup || !isPairRoom(roomId)) {
+      setRestoreRequest(null);
+      setRestoreAsked(false);
+      return;
+    }
+    const read = () => {
+      setRestoreRequest(getIncomingRestoreRequest(canonicalRoomId));
+      setRestoreAsked(!!loadRestoreAsk(canonicalRoomId) || !!loadRestoreAsk(roomId));
+    };
+    read();
+    window.addEventListener(RESTORE_REQUEST_EVENT, read);
+    return () => window.removeEventListener(RESTORE_REQUEST_EVENT, read);
+  }, [roomId, canonicalRoomId, isGroup]);
+
+  /**
+   * Gefragt wird nur in einem 1:1-Chat, der WIRKLICH leer ist. Wer seinen
+   * Verlauf hat, holt ihn nicht zurück — und die leere Lage ist zugleich die
+   * Schranke dagegen, dass sich jemand in eine laufende Unterhaltung
+   * hineinschreibt.
+   */
+  const restoreCanAsk = useMemo(
+    () => messages.length === 0 && !isGroup && canAskForHistory(canonicalRoomId),
+    [messages.length, isGroup, canonicalRoomId],
+  );
+
+  /** „Verlauf zurückholen" — die Frage lokal vormerken und rausschicken lassen. */
+  const handleAskForHistory = useCallback(() => {
+    if (!isPairRoom(roomId)) return;
+    noteRestoreAsk(roomId, canonicalRoomId);
+    setRestoreAsked(true);
+    window.dispatchEvent(new CustomEvent(RESTORE_FLUSH_EVENT, { detail: { roomId } }));
+    showToast?.(t('chat.restore.askedToast'), 'info');
+  }, [roomId, canonicalRoomId, showToast, t]);
+
+  /** „Ja" — der gemeinsame Verlauf geht an dieses eine Gerät, für diese eine Anfrage. */
+  const handleGrantRestore = useCallback(() => {
+    const granted = acceptRestoreRequest(canonicalRoomId);
+    setRestoreRequest(null);
+    if (!granted) return;
+    window.dispatchEvent(
+      new CustomEvent(RESTORE_FLUSH_EVENT, { detail: { roomId: granted.transportRoomId } }),
+    );
+    showToast?.(t('chat.restore.grantedToast'), 'info');
+  }, [canonicalRoomId, showToast, t]);
+
+  /** „Nein" — es geht NICHTS zurück, auch keine Absage (kein Druck auf den Fragenden). */
+  const handleDenyRestore = useCallback(() => {
+    declineRestoreRequest(canonicalRoomId);
+    setRestoreRequest(null);
+  }, [canonicalRoomId]);
+
   // Forgejo #24: Bestätigung für „Konto löschen" (Eintrag samt alter Geräte-IDs tilgen).
   const [isDeleteContactDialogOpen, setIsDeleteContactDialogOpen] = useState(false);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
@@ -1729,7 +1809,16 @@ export default function ChatScreen({
         // Vor dem Einfügen als „gespiegelt" merken — sonst würde der Mirror-Send-
         // Effekt einen eigenen ('me') Eintrag von einem anderen Gerät zurück-echoen.
         for (const m of fresh) mirroredIdsRef.current.add(m.id);
-        return [...prev, ...fresh];
+        // Die REIHENFOLGE aus dem Speicher übernehmen, nicht nur hinten anhängen.
+        // Eine Chat-Nachricht trägt bloß die Uhrzeit („14:32"), kein Datum — die
+        // Reihenfolge IST die Zeitangabe. Der Spiegel hängt zwar immer hinten an
+        // (da war „anhängen" gleichbedeutend), die Rückholung (901) setzt aber
+        // einen ganzen ALTEN Block VOR das Vorhandene; angehängt stünde der
+        // zurückgeholte Verlauf unter den neueren Nachrichten. Was nur im State
+        // steht (gerade gesendet, noch nicht geschrieben), bleibt hinten — das
+        // ist ohnehin das Jüngste.
+        const storedIds = new Set(stored.map((m) => m.id));
+        return [...stored, ...prev.filter((m) => !storedIds.has(m.id))];
       });
     };
     window.addEventListener("aregoland-chat-history-changed", onHistoryChanged);
@@ -2071,6 +2160,12 @@ export default function ChatScreen({
   const performLocalClear = () => {
     setMessages([]);
     if (isPersistableRoom(roomId)) clearChatLocal(roomId);
+    // 901: Mit dem Verlauf geht auch alles Rückhol-Zubehör dieses Chats — eine
+    // offene Frage hätte keinen Gegenstand mehr, und eine eigene Anfrage würde
+    // sonst genau das zurückholen, was gerade bewusst gelöscht wurde.
+    clearRestoreStateForRoom(canonicalRoomId);
+    setRestoreRequest(null);
+    setRestoreAsked(false);
     setIsClearDialogOpen(false);
     onChatCleared?.();
   };
@@ -2320,6 +2415,41 @@ export default function ChatScreen({
           per fail-closed ohnehin geprüft, bevor gesendet wird — es gibt keinen
           unsicheren Zustand zum Anzeigen (Aras 454cm). */}
 
+      {/* 901: Die Rückhol-Frage eines Kontakts. Sie sitzt fest unter dem Kopf
+          (nicht in der scrollenden Liste), damit sie nicht wegrutscht — aber im
+          Chat mit genau dieser Person, denn nur so ist sie beurteilbar. Nichts
+          tun IST die Ablehnung: es gibt keinen Zeitablauf, der in ein Ja kippt,
+          und keine Vorauswahl. */}
+      {restoreRequest && (
+        <div className="px-4 pt-3" role="status">
+          <NoticeBox tone="accent" icon={<History size={16} />}>
+            <p className="font-semibold mb-1">{t('chat.restore.requestTitle')}</p>
+            <p className="mb-2">{t('chat.restore.requestBody', { name: restoreRequest.fromName })}</p>
+            <div className="flex gap-2">
+              {/* Die Aufschrift ist kurz („Ja, erlauben"/„Nein"), das Vorlese-Label
+                  sagt die ganze Handlung — wer sich von Knopf zu Knopf hangelt,
+                  hört sonst nur „Nein" ohne zu wissen, worauf. */}
+              <Button
+                size="sm"
+                variant="primary"
+                onClick={handleGrantRestore}
+                aria-label={t('chat.restore.allowAria', { name: restoreRequest.fromName })}
+              >
+                {t('chat.restore.allow')}
+              </Button>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={handleDenyRestore}
+                aria-label={t('chat.restore.denyAria', { name: restoreRequest.fromName })}
+              >
+                {t('chat.restore.deny')}
+              </Button>
+            </div>
+          </NoticeBox>
+        </div>
+      )}
+
       {/* Messages Area */}
       <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-background">
         <div className="flex justify-center my-4">
@@ -2327,6 +2457,33 @@ export default function ChatScreen({
               nicht durchscheinen, sonst stimmt der Auto-Kontrast nicht mehr. */}
           <span className="bg-surface border border-line text-fg-muted text-xs px-3 py-1 rounded-full shadow-sm">{t('chat.today')}</span>
         </div>
+
+        {/* 901: Leerer Chat auf einem Gerät, das den Verlauf verloren hat — hier
+            fragt man beim Kontakt nach. Bewusst kein automatisches Anfragen bei
+            jedem Kontakt: der Nutzer entscheidet je Chat, und der Kontakt
+            bekommt nur dann eine Frage, wenn wirklich jemand danach fragt.
+            Ehrlich benannt, was zurückkommt (nur geschriebene Nachrichten) und
+            was nicht (Bilder, Sprachnachrichten, Dateien). */}
+        {!isGroup && !isBlocked(chatId) && restoreCanAsk && (
+          <NoticeBox tone="info" icon={<History size={16} />}>
+            <p className="font-semibold mb-1">{t('chat.restore.emptyTitle')}</p>
+            <p className="mb-2">
+              {restoreAsked
+                ? t('chat.restore.emptyWaiting', { name: chatName })
+                : t('chat.restore.emptyBody', { name: chatName })}
+            </p>
+            {!restoreAsked && (
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={handleAskForHistory}
+                aria-label={t('chat.restore.askAria', { name: chatName })}
+              >
+                {t('chat.restore.ask')}
+              </Button>
+            )}
+          </NoticeBox>
+        )}
 
         {messages.map((msg) => {
           // 440ae: Anruf-Verlaufs-Zeile (zentrierte Pille mit Telefon-Icon,

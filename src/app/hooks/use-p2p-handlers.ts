@@ -65,6 +65,24 @@ import {
   loadCalendarPending,
 } from "@/app/lib/calendar-invitations";
 import { applyReceivedRsvp } from "@/app/lib/calendar-events-store";
+import {
+  loadRestoreAsk,
+  markRestoreAskSent,
+  loadRestoreGrant,
+  clearRestoreGrant,
+  isRestoreAskOpen,
+  noteIncomingRestoreRequest,
+  buildRestorePackets,
+  stageRestorePacket,
+  pruneRestoreOutbox,
+  RESTORE_FLUSH_EVENT,
+} from "@/app/lib/history-restore";
+import {
+  buildCalendarResync,
+  chunkCalendarResync,
+  applyResyncInvites,
+  applyResyncOwnEvents,
+} from "@/app/lib/calendar-resync";
 import { addInboxEntry as addProposalInboxEntry } from "@/app/lib/calendar-proposals";
 import { addSlotRequest, updateSlotOutboxStatus, updateSlotRequestStatus } from "@/app/lib/slot-requests";
 import { addEventAlternativeProposal } from "@/app/lib/event-alternative-proposals";
@@ -961,6 +979,60 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       }
     }
 
+    /**
+     * 901: Die eigene Rückhol-Anfrage nachreichen. War der Kontakt beim Tippen
+     * offline, wartet sie lokal (eiserne Regel: kein Server-Puffer) und geht
+     * beim nächsten Treffen raus.
+     */
+    async function flushRestoreAsk(roomId: string) {
+      const ask = loadRestoreAsk(roomId);
+      if (!ask?.pending) return;
+      const me = loadIdentity();
+      if (!me) return;
+      const ok = await manager.sendHistoryRestoreRequest(roomId, {
+        _t: 'history_restore_request',
+        requestId: ask.requestId,
+        fromDeviceId: me.deviceId,
+        fromName: me.displayName,
+        ts: new Date().toISOString(),
+      });
+      if (ok) markRestoreAskSent(roomId);
+    }
+
+    /**
+     * 901: Ein erteiltes „Ja" ausliefern — der gemeinsame Verlauf geht in Paketen
+     * raus. Bricht es mittendrin ab (Netz weg), bleibt der Auftrag liegen und
+     * der nächste Flush schickt ihn KOMPLETT neu; der Empfänger sammelt erst und
+     * schreibt als Block, es entsteht also kein halber Verlauf und kein Doppel.
+     */
+    async function flushRestoreGrant(roomId: string) {
+      const grant = loadRestoreGrant(roomId);
+      if (!grant) return;
+      const packets = buildRestorePackets(grant.canonicalRoomId);
+      const total = packets.length;
+      if (total === 0) {
+        // Ja erteilt, aber nichts (mehr) zu geben — sauber melden statt schweigen,
+        // sonst wartet der Fragende ins Leere.
+        const ok = await manager.sendHistoryRestoreChunk(roomId, {
+          _t: 'history_restore_chunk', requestId: grant.requestId, idx: 0, total: 0, messages: [],
+        });
+        if (ok) clearRestoreGrant(roomId);
+        return;
+      }
+      for (let idx = 0; idx < total; idx++) {
+        const ok = await manager.sendHistoryRestoreChunk(roomId, {
+          _t: 'history_restore_chunk',
+          requestId: grant.requestId,
+          idx,
+          total,
+          messages: packets[idx],
+        });
+        if (!ok) return; // Abbruch → Auftrag bleibt, der nächste Flush fängt vorn an
+      }
+      clearRestoreGrant(roomId);
+      logDiag('chat', 'history restore → peer', `room=${shortId(roomId)} n=${total}`);
+    }
+
     async function flushPendingCalendar(roomId: string) {
       const items = loadCalendarPending(roomId);
       for (const item of items) {
@@ -1224,9 +1296,16 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       flushPendingWelcome(roomId);
       flushProfileShare(roomId);
       flushGroupEvents(roomId);
+      // 901: Rückholung — erst die eigene Frage, dann ein schon erteiltes Ja.
+      void flushRestoreAsk(roomId);
+      void flushRestoreGrant(roomId);
     }
 
     async function flushAllPending() {
+      // 901: Abgelaufene Rückhol-Aufträge zuerst wegräumen — `getRoomsWithPending`
+      // sieht nur, DASS ein Eintrag da ist, nicht wie alt er ist; ein toter
+      // Auftrag zöge sonst bei jedem Online-Werden eine Verbindung hoch.
+      pruneRestoreOutbox();
       // getRoomsWithPending deckt jetzt ALLE room-gekeyten Pending-Typen ab (chats.ts,
       // 757bh): Text/Datei + Momente/Familien-Gruppe/-Runde/Taschengeld/Gruppen-Inhalte.
       // Unverbundene Rooms frisch anstoßen (deren 'connected'-Flush reicht dann alle
@@ -1428,6 +1507,103 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // damit reconcile/Geräte-Sync eine schon getroffene Ab-/Zusage nicht überschreibt.
       if (rec.myStatus === 'pending' && isSenderMyGuardian(invite.organizerDeviceId, peerId)) {
         updateRsvp(invite.eventId, 'accepted');
+      }
+    });
+
+    // ── 901: Chat-Rückholung ────────────────────────────────────────────────
+    //
+    // Eine Anfrage „mein Gerät hat den Verlauf verloren" landet NUR als Frage im
+    // Chat mit genau dieser Person — es geht nichts raus, bevor der Mensch „Ja"
+    // getippt hat (ChatScreen). Bei „Nein" bleibt es still: der Fragende bekommt
+    // keine Antwort, damit niemand Druck aufbauen kann.
+    //
+    // Die GEMEINSAMEN TERMINE (901c) beantwortet dasselbe Paket sofort und ohne
+    // eigene Frage: zurück geht nur, woran der Fragende ohnehin schon beteiligt
+    // ist (Begründung in `calendar-resync.ts`).
+    manager.onHistoryRestoreRequest((roomId, req) => {
+      const me = loadIdentity();
+      if (!me) return;
+      const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
+      if (!peerId) return;
+      const canonical = resolveCanonicalRoomId(roomId, me.deviceId);
+
+      // (1) Chat-Verlauf: nur die Frage stellen.
+      if (noteIncomingRestoreRequest({
+        requestId: req.requestId,
+        canonicalRoomId: canonical,
+        transportRoomId: roomId,
+        fromDeviceId: peerId,
+        fromName: typeof req.fromName === 'string' ? req.fromName : '',
+      })) {
+        logDiag('chat', 'history restore ← peer', `room=${shortId(roomId)} gefragt`);
+      }
+
+      // (2) Gemeinsame Termine: direkt zurückschicken.
+      void (async () => {
+        const packets = chunkCalendarResync(
+          buildCalendarResync({ peerId, myDeviceId: me.deviceId, myName: me.displayName }),
+        );
+        if (packets.length === 0) return;
+        for (let idx = 0; idx < packets.length; idx++) {
+          const ok = await manager.sendCalendarResyncOffer(roomId, {
+            _t: 'calendar_resync_offer',
+            requestId: req.requestId,
+            idx,
+            total: packets.length,
+            invites: packets[idx].invites,
+            own: packets[idx].own,
+          });
+          if (!ok) break; // best-effort: der nächste Anlauf des Fragenden holt es
+        }
+        logDiag('day', 'calendar resync → peer', `room=${shortId(roomId)} n=${packets.length}`);
+      })();
+    });
+
+    // 901b: Ein Stück des zurückgeholten Verlaufs. Übernommen wird NUR, was auf
+    // eine EIGENE, noch offene Anfrage antwortet — ungefragt hereingereichter
+    // Verlauf würde sonst fremde Sätze als meine eigenen in meinen Chat schreiben
+    // (die Seiten werden beim Einsortieren gedreht).
+    manager.onHistoryRestoreChunk((roomId, chunk) => {
+      const me = loadIdentity();
+      if (!me) return;
+      const canonical = resolveCanonicalRoomId(roomId, me.deviceId);
+      if (!isRestoreAskOpen(canonical, chunk.requestId)) {
+        logDiag('chat', 'history restore ← peer verworfen', 'keine offene eigene Anfrage');
+        return;
+      }
+      const added = stageRestorePacket({
+        canonicalRoomId: canonical,
+        requestId: chunk.requestId,
+        idx: chunk.idx,
+        total: chunk.total,
+        messages: chunk.messages,
+      });
+      if (added > 0) {
+        logDiag('chat', 'history restore ← peer', `room=${shortId(roomId)} n=${added}`);
+        setToast({ text: i18n.t('chat.restore.doneToast', { count: added }), type: 'info' });
+        setChatListVersion((v) => v + 1);
+      }
+    });
+
+    // 901c: Die gemeinsamen Termine zurück. Gleiche Schranke wie beim Verlauf —
+    // nur auf eine eigene, offene Anfrage hin, und nur vom gefragten Kontakt.
+    manager.onCalendarResyncOffer((roomId, offer) => {
+      const me = loadIdentity();
+      if (!me) return;
+      const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
+      if (!peerId) return;
+      const canonical = resolveCanonicalRoomId(roomId, me.deviceId);
+      if (!isRestoreAskOpen(canonical, offer.requestId)) return;
+      const invites = applyResyncInvites({ invites: offer.invites, peerId });
+      const own = applyResyncOwnEvents({
+        events: offer.own,
+        peerId,
+        peerName: resolveSenderDisplayName(peerId),
+        myDeviceId: me.deviceId,
+      });
+      if (invites + own > 0) {
+        logDiag('day', 'calendar resync ← peer', `room=${shortId(roomId)} n=${invites + own}`);
+        setToast({ text: i18n.t('chat.restore.calendarToast', { count: invites + own }), type: 'info' });
       }
     });
 
@@ -3039,6 +3215,22 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     };
     window.addEventListener('aregoland-send-mls-welcome', onSendMlsWelcome);
 
+    // ── 901: Rückholung anstoßen ────────────────────────────────────────────
+    // Der ChatScreen schreibt nur den lokalen Auftrag (Frage bzw. erteiltes Ja)
+    // und feuert dies. Hier steht der P2P-Manager: Room aufbauen, sofort
+    // ausliefern; klappt es nicht, liegt der Auftrag in der Outbox und der
+    // Wieder-Online-Flush reicht ihn nach — ohne dass irgendetwas am Server
+    // zwischengelagert würde.
+    const onRestoreFlush = (e: Event) => {
+      const detail = (e as CustomEvent<{ roomId?: string }>).detail;
+      const roomId = detail?.roomId;
+      if (!roomId) return;
+      manager.connect(roomId);
+      void flushRestoreAsk(roomId);
+      void flushRestoreGrant(roomId);
+    };
+    window.addEventListener(RESTORE_FLUSH_EVENT, onRestoreFlush);
+
     // 448w: Wieder-Online → wartende Nachrichten nachreichen. 'online' feuert,
     // wenn das Gerät wieder Netz hat; 'visibilitychange' fängt das Android-Muster
     // ab, bei dem die App aus dem eingefrorenen Hintergrund zurückkommt (Sockets
@@ -3081,6 +3273,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       window.removeEventListener('aregolandnative:call-incoming', onNativeCallIncoming);
       window.removeEventListener('aregolandnative:push-wakeup', onNativePushWakeup);
       window.removeEventListener('aregoland-send-mls-welcome', onSendMlsWelcome);
+      window.removeEventListener(RESTORE_FLUSH_EVENT, onRestoreFlush);
       window.removeEventListener('online', onBackOnline);
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('aregolandnative:user-unlocked', onUserUnlocked);
