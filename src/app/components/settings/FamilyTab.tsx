@@ -58,6 +58,11 @@ import GuardianCertBanner from "./GuardianCertBanner";
 import { useDeviceTrust } from "@/app/auth/device-trust";
 import { CenteredDialog, DialogTitle, DialogDescription } from "../ui/AppDialog";
 import { LANGUAGES, languageName } from "@/app/lib/languages";
+import i18n from "@/i18n/i18n";
+import { buildDeviceCards } from "@/app/lib/device-directory";
+import { setPeerDeviceName } from "@/app/lib/peer-device-names";
+import { ACCOUNT_DEVICES_UPDATED_EVENT } from "@/app/lib/account-devices";
+import { deviceKindIcon, formatDeviceLastSeen } from "./device-list-parts";
 import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
 import { sendGuardianSettingToChildDevices } from "@/app/lib/guardian-settings-send";
 import { getChildPublicKey, getChildProfile } from "@/app/lib/guardian-children";
@@ -268,6 +273,13 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
   // Geräts lösen). removeDeviceTarget öffnet den Bestätigungs-Dialog.
   const [removeDeviceTarget, setRemoveDeviceTarget] = useState<{ deviceId: string; label: string } | null>(null);
   const [removingDevice, setRemovingDevice] = useState(false);
+  // 941 (Schritt C): ein Gerät des Kindes umbenennen. Der Name liegt lokal beim
+  // Verwalter und reist P2P zum Kind (peer-device-names.ts) — nie über den Server.
+  const [renamingDeviceId, setRenamingDeviceId] = useState<string | null>(null);
+  const [renameDeviceValue, setRenameDeviceValue] = useState("");
+  // 941 (Schritt B): Steckbriefe liegen lokal, nicht in den Server-Zeilen —
+  // nach einem Umbenennen neu einlesen.
+  const [deviceCardTick, setDeviceCardTick] = useState(0);
   // Aufgabe 80: aktive Auswahl-Dialoge + parent-seitig zuletzt gesetzte Werte je Kind
   const [settingDialog, setSettingDialog] = useState<GuardianSettingDialog>(null);
   const [childGuardianSettings, setChildGuardianSettings] = useState<ChildGuardianSettings>({});
@@ -655,6 +667,27 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
     const groupDevices = linkedChildren.filter(c => (c.group_id ?? c.child_id) === groupId);
     const childFsk = Math.max(activeChild.fsk_stufe ?? 0, ...groupDevices.map(d => d.fsk_stufe ?? 0));
     const isFsk16Plus = childFsk >= 16;
+
+    // 941 (Schritt B): Steckbrief je Kind-Gerät — Name, Art, App-Version aus der
+    // vom Kind geteilten Geräte-Liste, „zuletzt gesehen" aus dem eigenen
+    // Merkbuch. `deviceCardTick` zieht das nach einem Umbenennen neu ein.
+    void deviceCardTick;
+    const childDeviceCards = new Map(
+      buildDeviceCards(groupDevices.map(d => d.child_id)).map(c => [c.deviceId, c] as const),
+    );
+
+    // 941 (Schritt C): Der Verwalter vergibt den Namen lokal; das Ereignis stößt
+    // den ohnehin vorhandenen Geräte-Listen-Versand an, der ihn beim nächsten
+    // Verbinden zum Kind trägt (peerProfiles). Der Server erfährt ihn nicht.
+    const commitChildDeviceRename = (deviceId: string) => {
+      if (!setPeerDeviceName(deviceId, renameDeviceValue)) {
+        showAppToast({ text: 'Bitte einen Namen eingeben.', type: 'warning' });
+        return;
+      }
+      setRenamingDeviceId(null);
+      setDeviceCardTick(v => v + 1);
+      try { window.dispatchEvent(new Event(ACCOUNT_DEVICES_UPDATED_EVENT)); } catch { /* egal */ }
+    };
 
     // „Kontakte freigeben": Anzeige-Name eines eigenen Kontakts über dieselbe
     // robuste Auflösung wie Menschen-Liste und Chat-Kopf (Forgejo #59/#61) —
@@ -1607,8 +1640,8 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                   mit demselben Account-Anker). Hier listet der Verwalter sie und kann
                   ein einzelnes Gerät entfernen (löst nur dessen Verwalter-Slot). */}
               {/* 503c/510i: Geräte des Kindes — aufklappbare Karte (Struktur A),
-                  je Gerät eine ActionRow mit „Entfernen" (löst nur dessen
-                  Verwalter-Slot). */}
+                  je Gerät zwei ActionRows: der Steckbrief mit „Entfernen" (löst
+                  nur dessen Verwalter-Slot) und darunter „Umbenennen". */}
               <CollapsibleSection
                 variant="card"
                 title="Geräte"
@@ -1620,24 +1653,69 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                   <p className="text-xs text-fg-muted">{groupDevices.length > 1
                     ? `${childDisplayName} ist auf ${groupDevices.length} Geräten angemeldet. Du kannst ein einzelnes Gerät entfernen — die anderen bleiben mit dir verknüpft.`
                     : `${childDisplayName} ist auf einem Gerät angemeldet.`}</p>
+                  {/* 941 (Schritt B+C): Steckbrief statt AL-ID. Vorher stand hier
+                      in JEDER Zeile derselbe Text (die AL-ID gehört der PERSON,
+                      nicht dem Gerät) — Aras konnte nicht erkennen, welches Gerät
+                      welches ist, und damit auch nicht, welches er gefahrlos
+                      entfernt. Jetzt: Name groß, darunter Art (Symbol UND Wort),
+                      zuletzt gesehen und App-Version; der Name ist änderbar. */}
                   <SettingsCard padding="none" className="divide-y divide-line">
                     {groupDevices.map((d) => {
-                      const label = d.al_id ?? d.child_id;
+                      const card = childDeviceCards.get(d.child_id);
+                      const label = card?.label ?? 'Gerät';
                       // 717: Gruppen-Repräsentant = ältestes Gerät des Kindes (der
                       // Server liefert es als group_id) — das ist zugleich das
                       // automatisch gewählte Hauptgerät.
                       const isRepresentative = d.child_id === groupId;
+                      const seen = formatDeviceLastSeen(card?.lastSeenAt ?? null, t, i18n.language);
+                      const KindIcon = deviceKindIcon(card?.kind);
+                      const details = [
+                        card?.art,
+                        seen ? `zuletzt gesehen ${seen}` : null,
+                        card?.appVersion ? `App ${card.appVersion}` : null,
+                        isRepresentative ? 'Hauptgerät' : null,
+                      ].filter(Boolean).join(' · ');
+                      const isRenamingThis = renamingDeviceId === d.child_id;
                       return (
-                        <ActionRow
-                          key={d.child_id}
-                          icon={<Smartphone size={16} aria-hidden="true" />}
-                          title={label}
-                          subtitle={isRepresentative ? 'Hauptgerät' : undefined}
-                          actionLabel="Entfernen"
-                          actionAriaLabel={`Gerät ${label} von ${childDisplayName} entfernen`}
-                          actionVariant="danger"
-                          onAction={() => setRemoveDeviceTarget({ deviceId: d.child_id, label })}
-                        />
+                        <div key={d.child_id}>
+                          <ActionRow
+                            icon={<KindIcon size={16} aria-hidden="true" />}
+                            title={label}
+                            subtitle={details || 'Steckbrief noch nicht angekommen'}
+                            actionLabel="Entfernen"
+                            actionAriaLabel={`Gerät ${label} von ${childDisplayName} entfernen`}
+                            actionVariant="danger"
+                            onAction={() => setRemoveDeviceTarget({ deviceId: d.child_id, label })}
+                          />
+                          {isRenamingThis ? (
+                            <div className="flex items-center gap-2 p-3">
+                              <input
+                                type="text"
+                                value={renameDeviceValue}
+                                onChange={(e) => setRenameDeviceValue(e.target.value)}
+                                maxLength={60}
+                                autoFocus
+                                aria-label={`Neuer Name für ${label}`}
+                                className="flex-1 min-w-0 px-3 py-2 bg-surface-2 border border-line rounded-xl text-sm text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                              />
+                              <Button size="icon" onClick={() => commitChildDeviceRename(d.child_id)} aria-label="Namen speichern">
+                                <Check size={16} aria-hidden="true" />
+                              </Button>
+                              <Button variant="secondary" size="icon" onClick={() => setRenamingDeviceId(null)} aria-label="Umbenennen abbrechen">
+                                <X size={16} aria-hidden="true" />
+                              </Button>
+                            </div>
+                          ) : (
+                            <ActionRow
+                              icon={<Pencil size={16} aria-hidden="true" />}
+                              title="Umbenennen"
+                              subtitle={label}
+                              actionLabel="Ändern"
+                              actionAriaLabel={`Gerät ${label} umbenennen`}
+                              onAction={() => { setRenamingDeviceId(d.child_id); setRenameDeviceValue(label); }}
+                            />
+                          )}
+                        </div>
                       );
                     })}
                   </SettingsCard>

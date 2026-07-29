@@ -18,12 +18,14 @@ export function useDeviceRosterBroadcast(manager: P2PManager, myDeviceId: string
 
     const broadcast = () => {
       void (async () => {
-        const msg = await buildMyDeviceRosterMessage();
-        if (!msg) return;
         for (const roomId of manager.getRoomIds()) {
           if (!roomId.includes(':')) continue;
           const peerId = getPeerIdFromRoomId(roomId, myDeviceId);
           if (!peerId || !isRosterPeer(peerId)) continue;
+          // 941: pro Empfänger bauen — der `peerProfiles`-Abschnitt (von mir
+          // vergebene Geräte-Namen) gehört nur dem, dessen Geräte es betrifft.
+          const msg = await buildMyDeviceRosterMessage(peerId);
+          if (!msg) return;
           void manager.sendDeviceRoster(roomId, msg);
         }
       })();

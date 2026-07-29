@@ -20,8 +20,9 @@
 
 import { loadIdentity, getSigningKey, requiresTouchToSign, getVerwalter } from "@/app/auth/identity";
 import { signData, verifyAnyIdentitySignature } from "@/app/auth/crypto";
-import { getAccountRoster, getShareUpdatedAt, type AccountDevice } from "@/app/lib/account-devices";
-import { saveContactRoster } from "@/app/lib/contact-device-rosters";
+import { getAccountRoster, getShareUpdatedAt, applyPeerDeviceName, type AccountDevice } from "@/app/lib/account-devices";
+import { saveContactRoster, getContactDevices } from "@/app/lib/contact-device-rosters";
+import { getAllPeerDeviceNames, dropPeerDeviceNameIfOlder } from "@/app/lib/peer-device-names";
 import { loadContacts, bindContactAccountKey } from "@/app/auth/contacts";
 import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
 import { ensureAccountKeyCert, getAccountKeyCertSig, verifyAccountKeyChain } from "@/app/lib/account-key-cert";
@@ -80,6 +81,18 @@ function canonicalProfiles(devices: AccountDevice[]): string {
   return JSON.stringify({ profiles: rows });
 }
 
+/**
+ * 941 (Schritt C): Kanonische Form der Namen, die ICH für Geräte des Empfängers
+ * vergeben habe. Wieder ein eigener Abschnitt mit eigener Signatur, damit die
+ * beiden schon bestehenden kanonischen Formen unangetastet bleiben.
+ */
+function canonicalPeerProfiles(rows: PeerProfileRow[]): string {
+  const sorted = [...rows]
+    .map((r) => ({ deviceId: r.deviceId, name: r.name, profileAt: r.profileAt }))
+    .sort((a, b) => (a.deviceId < b.deviceId ? -1 : a.deviceId > b.deviceId ? 1 : 0));
+  return JSON.stringify({ peerProfiles: sorted });
+}
+
 interface SigCache { updatedAt: string; signature: string; }
 
 function readSigCache(): SigCache | null {
@@ -94,13 +107,34 @@ function writeSigCache(cache: SigCache): void {
   try { localStorage.setItem(SIG_CACHE_KEY, JSON.stringify(cache)); } catch { /* Quota */ }
 }
 
+/** Eine Zeile des `peerProfiles`-Abschnitts (941, Schritt C). */
+interface PeerProfileRow { deviceId: string; name: string; profileAt: string; }
+
+/**
+ * 941 (Schritt C): Welche selbst vergebenen Namen gehören zu DIESEM Empfänger?
+ * Nur Namen für seine eigenen Geräte — also für sein bekanntes Gerät selbst oder
+ * für eines aus seiner geteilten Liste. Damit erfährt kein Kontakt, welche Namen
+ * ich für die Geräte eines anderen vergeben habe.
+ */
+function peerProfilesFor(peerId: string): PeerProfileRow[] {
+  if (!peerId) return [];
+  const theirs = new Set<string>([peerId, ...getContactDevices(peerId).map((d) => d.deviceId)]);
+  return getAllPeerDeviceNames()
+    .filter((e) => theirs.has(e.deviceId))
+    .map((e) => ({ deviceId: e.deviceId, name: e.name, profileAt: e.profileAt }));
+}
+
 /**
  * Baut die eigene `device_roster`-Nachricht für den Versand an einen Kontakt.
  * Liefert null ohne Identität/Geräte. Die Signatur kommt aus dem Cache, solange
  * sich der Versions-Zeitstempel nicht geändert hat; sonst wird einmalig neu
  * signiert (Touch-Konten senden ohne Signatur).
+ *
+ * `peerId` (941, Schritt C) ist der EMPFÄNGER: nur für ihn werden die von mir
+ * vergebenen Geräte-Namen angehängt. Ohne `peerId` geht die Nachricht wie bisher
+ * ganz ohne diesen Abschnitt raus.
  */
-export async function buildMyDeviceRosterMessage(): Promise<DeviceRosterMessage | null> {
+export async function buildMyDeviceRosterMessage(peerId?: string): Promise<DeviceRosterMessage | null> {
   const identity = loadIdentity();
   if (!identity) return null;
   const devices = getAccountRoster();
@@ -155,6 +189,19 @@ export async function buildMyDeviceRosterMessage(): Promise<DeviceRosterMessage 
     }
   }
 
+  // 941 (Schritt C): von mir vergebene Namen für die Geräte GENAU DIESES
+  // Empfängers, eigens signiert. Ohne gültige Signatur nimmt er sie nicht an.
+  const peerProfiles = peerId ? peerProfilesFor(peerId) : [];
+  let peerProfileSignature: string | null = null;
+  if (peerProfiles.length) {
+    const peerCanonical = canonicalPeerProfiles(peerProfiles);
+    if (accountKeyJwk) {
+      peerProfileSignature = await signWithAccountKey(peerCanonical);
+    } else if (!requiresTouchToSign(identity)) {
+      try { peerProfileSignature = await signData(getSigningKey(identity), peerCanonical); } catch { peerProfileSignature = null; }
+    }
+  }
+
   return {
     _t: "device_roster",
     senderDeviceId: identity.deviceId,
@@ -164,6 +211,7 @@ export async function buildMyDeviceRosterMessage(): Promise<DeviceRosterMessage 
     ...(accountKeyJwk && accountSignature ? { accountKeyJwk, accountSignature } : {}),
     ...(accountKeyJwk && accountSignature && accountKeyCert ? { accountKeyCert } : {}),
     ...(profileSignature ? { profileSignature } : {}),
+    ...(peerProfileSignature ? { peerProfiles, peerProfileSignature } : {}),
   };
 }
 
@@ -257,6 +305,46 @@ interface RosterTrust {
 }
 
 /**
+ * 941 (Schritt C): Namen übernehmen, die der Absender für MEINE Geräte vergeben
+ * hat. Drei Riegel, alle nötig:
+ *
+ *  1. **Nur Verwalter.** `contactDeviceId` muss in {@link getVerwalter} stehen.
+ *     Ein normaler Kontakt darf meine Geräte nicht benennen — er sähe die neuen
+ *     Namen sonst nicht nur, er könnte sie mir auch unterschieben.
+ *  2. **Nur mit gültiger Signatur** über den Abschnitt, geprüft gegen dieselben
+ *     Schlüssel wie die Liste selbst (Konto-Schlüssel nur, wenn er belegt ist).
+ *  3. **Nur meine eigenen Geräte** und nur mit neuerem Stempel — beides prüft
+ *     {@link applyPeerDeviceName}; ein Eintrag für ein fremdes Gerät fällt dort
+ *     durch, weil er nicht in meiner Konto-Liste steht.
+ */
+async function applyIncomingPeerProfiles(
+  contactDeviceId: string,
+  msg: DeviceRosterMessage,
+  accountKeyTrusted: boolean,
+): Promise<void> {
+  const rows = Array.isArray(msg.peerProfiles) ? msg.peerProfiles : [];
+  if (!rows.length || !msg.peerProfileSignature) return;
+  if (!getVerwalter().includes(contactDeviceId)) return; // Riegel 1
+
+  const canonical = canonicalPeerProfiles(rows);
+  let ok = false;
+  if (accountKeyTrusted && msg.accountKeyJwk) {
+    try { ok = await verifyAnyIdentitySignature(msg.accountKeyJwk, msg.peerProfileSignature, canonical); } catch { ok = false; }
+  }
+  if (!ok) {
+    const senderEntry = msg.devices.find((d) => d.deviceId === msg.senderDeviceId);
+    if (!senderEntry?.publicKeyJwk) return;
+    try { ok = await verifyAnyIdentitySignature(senderEntry.publicKeyJwk, msg.peerProfileSignature, canonical); } catch { ok = false; }
+  }
+  if (!ok) return; // Riegel 2
+
+  for (const row of rows) {
+    if (!row || typeof row.deviceId !== "string") continue;
+    applyPeerDeviceName(row.deviceId, row.name, row.profileAt); // Riegel 3
+  }
+}
+
+/**
  * 635 (Schicht 2): Lernt den Konto-Schlüssel eines Kontakts per Trust-on-first-use
  * aus einer eingehenden, mit dem Konto-Schlüssel signierten Geräte-Liste.
  *
@@ -346,12 +434,32 @@ export async function handleIncomingDeviceRoster(
     }
     // Die Kette hat den Konto-Schlüssel an die verankerte Verwalter-Identität
     // gebunden — er darf darum auch die Steckbriefe tragen.
-    return saveContactRoster(contactDeviceId, msg.devices, msg.updatedAt, await verifyProfiles(msg, true));
+    const withProfiles = await verifyProfiles(msg, true);
+    await applyIncomingPeerProfiles(contactDeviceId, msg, true);
+    forgetOutdatedOwnNames(msg, withProfiles);
+    return saveContactRoster(contactDeviceId, msg.devices, msg.updatedAt, withProfiles);
   }
 
   // Normale Kontakt-Linie (unverändert): TOFU-Konto-Schlüssel + verifyIncoming.
   await learnAccountKeyFromRoster(contactDeviceId, msg);
   const trust = await verifyIncoming(msg);
   if (!trust.ok) return false;
-  return saveContactRoster(contactDeviceId, msg.devices, msg.updatedAt, await verifyProfiles(msg, trust.accountKeyTrusted));
+  const withProfiles = await verifyProfiles(msg, trust.accountKeyTrusted);
+  await applyIncomingPeerProfiles(contactDeviceId, msg, trust.accountKeyTrusted);
+  forgetOutdatedOwnNames(msg, withProfiles);
+  return saveContactRoster(contactDeviceId, msg.devices, msg.updatedAt, withProfiles);
+}
+
+/**
+ * 941 (Schritt C): Hat der Besitzer eines seiner Geräte NEUER benannt als ich,
+ * lasse ich meinen selbst vergebenen Namen fallen. Sonst überschriebe mein alter
+ * Name seinen neuen bei jedem Verbinden wieder — die beiden Seiten würden sich
+ * gegenseitig endlos umbenennen. Greift nur, wenn seine Steckbriefe überhaupt
+ * gültig signiert waren.
+ */
+function forgetOutdatedOwnNames(msg: DeviceRosterMessage, profilesTrusted: boolean): void {
+  if (!profilesTrusted) return;
+  for (const d of msg.devices) {
+    if (d?.deviceId) dropPeerDeviceNameIfOlder(d.deviceId, d.profileAt);
+  }
 }

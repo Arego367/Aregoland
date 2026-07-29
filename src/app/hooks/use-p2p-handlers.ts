@@ -755,7 +755,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (!me) return;
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
       if (!peerId || !isRosterPeer(peerId)) return;
-      const msg = await buildMyDeviceRosterMessage();
+      // 941: mit dem Empfänger bauen, damit die von mir vergebenen Geräte-Namen
+      // (peerProfiles) nur an dessen Konto gehen.
+      const msg = await buildMyDeviceRosterMessage(peerId);
       if (msg) await manager.sendDeviceRoster(roomId, msg);
     }
 

@@ -25,7 +25,7 @@
 
 import { useState, useEffect, useCallback, useMemo } from "react";
 import {
-  Smartphone, Trash2, Edit2, Check, X, Loader2, RefreshCw,
+  Trash2, Edit2, Check, X, Loader2, RefreshCw,
   Info, Star, HardDrive, MonitorSmartphone, CloudOff, RefreshCcw, ShieldOff,
   AlertTriangle,
 } from "lucide-react";
@@ -41,7 +41,6 @@ import {
 import {
   listLinkedDevices,
   unlinkDevice,
-  setLinkedDeviceName,
   resolveCloudDeviceMode,
   getElectedMainDeviceId,
   loadIdentity,
@@ -55,6 +54,9 @@ import {
   POST_RESET_NOTICE_DEVICE_REMOVED,
 } from "@/app/auth/device-revocation";
 import { beginAccountSecretRotation } from "@/app/auth/account-secret-rotation";
+import { renameAccountDevice } from "@/app/lib/account-devices";
+import { buildDeviceCards, type DeviceCard } from "@/app/lib/device-directory";
+import { deviceKindIcon, formatDeviceLastSeen } from "@/app/components/settings/device-list-parts";
 import { wipeLocalAccount } from "@/app/auth/account-deletion";
 import { loadSyncDecryptFailure, DEVICE_SYNC_BROKEN_EVENT } from "@/app/lib/device-sync";
 import { clearOwnCache } from "@/app/lib/cloud-file-cache";
@@ -119,6 +121,9 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
+  // 941: Steckbrief + „zuletzt gesehen" liegen lokal, nicht in `devices` vom
+  // Server — nach einem Umbenennen und bei jedem Abgleich neu einlesen.
+  const [cardTick, setCardTick] = useState(0);
   const [cloudModeTarget, setCloudModeTarget] = useState<{ id: string; nextMode: CloudDeviceMode } | null>(null);
   // 851aq: Privatsphäre-Option des EIGENEN Geräts („bleibt nur auf diesem Gerät").
   // Sie lebt in der Nest-Wahl (`only-this`), darum aus der Karte abgeleitet und
@@ -185,17 +190,23 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
 
   const startRename = (device: LinkedDevice) => {
     setRenamingId(device.deviceId);
-    setRenameValue(device.deviceName ?? "");
+    // Mit dem angezeigten Namen vorbelegen — inklusive Vorschlag/„Gerät N",
+    // damit das Feld nie leer aufgeht und Aras sieht, was er gerade ändert.
+    setRenameValue(cards.get(device.deviceId)?.label ?? "");
   };
-  const commitRename = async (device: LinkedDevice) => {
-    const name = renameValue.trim().slice(0, 80);
+  // 941 (Schritt C): Der Name lebt im Steckbrief und reist P2P über den
+  // Konto-Geräte-Topf zu den anderen Geräten — der Server erfährt ihn NICHT
+  // mehr (früher `setLinkedDeviceName` → `POST /identity/rename`).
+  const commitRename = (device: LinkedDevice) => {
+    const name = renameValue.trim();
     setBusyId(device.deviceId);
     try {
-      await setLinkedDeviceName(device.deviceId, name);
+      if (!renameAccountDevice(device.deviceId, name)) {
+        setError(t('settings.deviceRenameFailed'));
+        return;
+      }
       setRenamingId(null);
-      await refresh();
-    } catch {
-      setError(t('settings.deviceRenameFailed'));
+      setCardTick(v => v + 1);
     } finally {
       setBusyId(null);
     }
@@ -304,18 +315,18 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
     }
   };
 
-  const formatLastSeen = (iso: string): string => {
-    try {
-      const d = new Date(iso);
-      const diff = Date.now() - d.getTime();
-      if (diff < 60_000) return t('settings.deviceSeenJustNow');
-      if (diff < 3_600_000) return t('settings.deviceSeenMinutes', { count: Math.round(diff / 60_000) });
-      if (diff < 86_400_000) return t('settings.deviceSeenHours', { count: Math.round(diff / 3_600_000) });
-      return d.toLocaleDateString(i18n.language);
-    } catch { return iso; }
-  };
-  const idSuffix = (id: string): string => (id.length <= 8 ? id : id.slice(-8));
-  const deviceLabel = (id: string, name?: string | null) => name?.trim() || t('settings.deviceFallbackName', { suffix: idSuffix(id) });
+  // 941 (Schritt B): Steckbrief je Gerät — Name, Art, App-Version und „zuletzt
+  // gesehen" aus dem lokalen Merkbuch. Löst die alte Beschriftung ab, die ohne
+  // Namen die letzten acht Zeichen der GERÄTE-ID zeigte (die wird nirgends
+  // angezeigt); Geräte ohne Steckbrief heißen jetzt „Gerät 1", „Gerät 2".
+  const cards = useMemo(() => {
+    const byId = new Map<string, DeviceCard>();
+    for (const c of buildDeviceCards(devices.map(d => d.deviceId))) byId.set(c.deviceId, c);
+    return byId;
+    // cardTick zieht die lokalen Steckbriefe nach einem Umbenennen neu ein.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [devices, cardTick]);
+  const deviceLabel = (id: string) => cards.get(id)?.label ?? t('settings.deviceFallbackUnknown');
   const deviceRole = (device: LinkedDevice): string => {
     if (isElectedMain(device)) return t('settings.deviceRoleMain');
     // 851aq: DIESELBE abgeleitete Wahl wie die Auswahl-Karten darunter — sonst
@@ -393,7 +404,8 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
           {error && <NoticeBox tone="danger" className="text-sm">{error}</NoticeBox>}
 
           {/* GERÄTE-LISTE — 510q: Struktur A. Jedes Gerät ist eine eigene
-              aufklappbare Karte (SectionTile Smartphone, Ton nach Rolle/Status),
+              aufklappbare Karte (SectionTile mit dem Symbol der Geraete-Art,
+              Ton nach Rolle/Status),
               genau wie die Profile auf der Menschen-Seite. Zugeklappt nur
               Kachel + Name + Pfeil; aufgeklappt Status-Karte, Schalter und
               Aktions-Zeilen aus den kanonischen Bausteinen. */}
@@ -417,15 +429,25 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
                 // 851aq: die EINE Wahl — aus beiden alten Achsen abgeleitet, damit
                 // bestehende Einstellungen sauber überführt werden (im Zweifel behalten).
                 const keepMode: DeviceKeepMode = deriveKeepMode(device.cloudDeviceMode, mode);
-                const label = deviceLabel(device.deviceId, device.deviceName);
+                const card = cards.get(device.deviceId);
+                const label = card?.label ?? t('settings.deviceFallbackUnknown');
                 const isMain = isElectedMain(device);
                 const tone: "teal" | "blue" | "indigo" = isMain ? "teal" : device.online ? "blue" : "indigo";
                 // Schlüssel-Art kurz für die Status-Beschreibung.
                 const keyKind = device.keyMaterial === 'hardware-webauthn' || device.keyMaterial === 'hardware-android' || device.hasAttestation
                   ? t('settings.deviceKeyHardware')
                   : t('settings.deviceKeySoftware');
+                // 941 (Schritt B): „jetzt online" kommt live aus der Anwesenheit,
+                // sonst „zuletzt gesehen" aus dem EIGENEN Merkbuch — es gibt
+                // bewusst keinen Online-Verlauf auf dem Server. Kennt dieses
+                // Gerät jenes noch nicht, steht dort nichts.
+                const seen = formatDeviceLastSeen(card?.lastSeenAt ?? null, t, i18n.language);
                 const statusLine = [
-                  device.online ? t('settings.deviceOnline') : t('settings.deviceLastSeen', { when: formatLastSeen(device.lastSeenAt) }),
+                  device.online
+                    ? t('settings.deviceOnline')
+                    : seen ? t('settings.deviceLastSeen', { when: seen }) : null,
+                  card?.art,
+                  card?.appVersion ? t('settings.deviceAppVersion', { version: card.appVersion }) : null,
                   keyKind,
                   isOwn ? t('settings.deviceThisChip') : null,
                   isMain ? t('settings.deviceRoleMain') : null,
@@ -435,7 +457,7 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
                     key={device.deviceId}
                     variant="card"
                     title={label}
-                    leading={<SectionTile icon={Smartphone} tone={tone} />}
+                    leading={<SectionTile icon={deviceKindIcon(card?.kind)} tone={tone} />}
                     isOpen={openSection === device.deviceId}
                     onToggle={() => toggleSection(device.deviceId)}
                     className={`bg-surface rounded-2xl border overflow-hidden ${isOwn ? 'border-accent/40' : 'border-line'}`}
@@ -643,7 +665,7 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
             title={t('settings.deviceRemoveConfirmTitle')}
             description={isOwn
               ? t('settings.deviceRemoveConfirmOwn')
-              : t('settings.deviceRemoveConfirmOther', { device: td ? deviceLabel(td.deviceId, td.deviceName) : '' })}
+              : t('settings.deviceRemoveConfirmOther', { device: td ? deviceLabel(td.deviceId) : '' })}
             confirmLabel={t('settings.deviceRemove')}
             cancelLabel={t('common.cancel')}
             variant="destructive"
@@ -664,7 +686,7 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
         {(() => {
           const td = devices.find(d => d.deviceId === reportLostTarget);
           const busy = busyId === reportLostTarget;
-          const label = td ? deviceLabel(td.deviceId, td.deviceName) : (reportLostTarget ? deviceLabel(reportLostTarget) : '');
+          const label = td ? deviceLabel(td.deviceId) : (reportLostTarget ? deviceLabel(reportLostTarget) : '');
           return (
             <>
               <AlertDialogTitle className="text-lg font-bold text-fg text-center mb-2">{t('settings.deviceReportLostConfirmTitle')}</AlertDialogTitle>

@@ -526,9 +526,17 @@ SMOKE_TESTS=(
   # Hauptgeraet) nicht zurueckdrehen, und ein Altgeraet ohne Steckbrief darf die
   # Namen nicht wegraeumen, (3) ein verfaelschter Name wird nicht angezeigt, ohne
   # dass deswegen die ganze Geraete-Liste faellt (sonst braeche Anruf/Chat an
-  # Zweitgeraete). Gegenproben vor dem Eintragen: Steckbrief-Signaturpruefung auf
-  # `return true` gedreht -> 1 rot; profileAt-Bahn auf updatedAt zurueckgefuehrt
-  # -> 3 rot; Dopplungs-Aufloesung in resolveDeviceLabels entfernt -> 2 rot.
+  # Zweitgeraete). Dazu das Umbenennen (Schritt C): der Besitzer benennt seine
+  # eigenen Geraete um, der Verwalter die seines Kindes — der Name reist als
+  # eigener `peerProfiles`-Abschnitt auf derselben Geraete-Liste. Vier Riegel
+  # haengen daran: nur Verwalter duerfen fremde Geraete benennen, nur mit
+  # gueltiger Signatur, nur fuer Geraete des Empfaengers (sonst erfuehre ein
+  # fremder Kontakt die Namen), und immer gewinnt der neuere Stempel.
+  # Gegenproben vor dem Eintragen: Steckbrief-Signaturpruefung auf `return true`
+  # gedreht -> 1 rot; profileAt-Bahn auf updatedAt zurueckgefuehrt -> 3 rot;
+  # Dopplungs-Aufloesung in resolveDeviceLabels entfernt -> 2 rot; Verwalter-
+  # Riegel raus -> 1 rot; peerProfile-Signaturpruefung raus -> 1 rot;
+  # Empfaenger-Filter raus -> 1 rot; LWW beim Fremd-Namen raus -> 1 rot.
   tests/device-profile.smoke.mjs
   tests/guardian-delivery-selfprune.smoke.mjs
   # KINDERSCHUTZ — Replay-Schutz für Verwalter-Freigaben/-Widerrufe (835,

@@ -17,10 +17,12 @@
 import { getAccountRoster } from "@/app/lib/account-devices";
 import { getAllContactRosters } from "@/app/lib/contact-device-rosters";
 import { getDeviceLastSeen } from "@/app/lib/device-last-seen";
+import { getPeerDeviceName } from "@/app/lib/peer-device-names";
 import {
   deviceArtLabel,
   hasDeviceProfile,
   resolveDeviceLabels,
+  type DeviceKind,
   type DeviceProfile,
 } from "@/app/lib/device-profile";
 
@@ -31,6 +33,8 @@ export interface DeviceCard {
   label: string;
   /** Art als Wort („Android-Handy (App)") oder null, solange kein Steckbrief da ist. */
   art: string | null;
+  /** Art als Wert — die Listen wählen daraus ihr Symbol. */
+  kind: DeviceKind | null;
   /** Version, die auf jenem Gerät läuft, oder null. */
   appVersion: string | null;
   /** Wann DIESES Gerät jenes zuletzt live gesehen hat (ISO) oder null. */
@@ -47,18 +51,29 @@ export interface DeviceCard {
 export function getDeviceProfile(deviceId: string): DeviceProfile | null {
   if (!deviceId) return null;
 
+  let best: DeviceProfile | null = null;
   const own = getAccountRoster().find((d) => d.deviceId === deviceId);
-  if (own && hasDeviceProfile(own)) return pickProfile(own);
+  if (own && hasDeviceProfile(own)) best = pickProfile(own);
 
-  let newest: DeviceProfile | null = null;
-  for (const roster of getAllContactRosters()) {
-    for (const d of roster.devices) {
-      if (d.deviceId !== deviceId || !hasDeviceProfile(d)) continue;
-      // Mehrere Kontakte können dasselbe Gerät kennen — der frischere Stand gewinnt.
-      if (!newest || stampOf(d.profileAt) > stampOf(newest.profileAt)) newest = pickProfile(d);
+  if (!best) {
+    for (const roster of getAllContactRosters()) {
+      for (const d of roster.devices) {
+        if (d.deviceId !== deviceId || !hasDeviceProfile(d)) continue;
+        // Mehrere Kontakte können dasselbe Gerät kennen — der frischere Stand gewinnt.
+        if (!best || stampOf(d.profileAt) > stampOf(best.profileAt)) best = pickProfile(d);
+      }
     }
   }
-  return newest;
+
+  // 941 (Schritt C): Habe ich dem Gerät selbst einen Namen gegeben (Verwalter →
+  // Kind-Gerät) und ist der neuer als der mitgeteilte, gilt meiner. Der Rest des
+  // Steckbriefs (Art, Version) bleibt in jedem Fall der des Geräts — den kann
+  // nur es selbst kennen.
+  const mine = getPeerDeviceName(deviceId);
+  if (mine && stampOf(mine.profileAt) > stampOf(best?.profileAt)) {
+    return { ...(best ?? {}), name: mine.name, profileAt: mine.profileAt };
+  }
+  return best;
 }
 
 /**
@@ -75,6 +90,7 @@ export function buildDeviceCards(deviceIds: string[]): DeviceCard[] {
     deviceId,
     label: labels.get(deviceId) ?? "Gerät",
     art: deviceArtLabel(profile),
+    kind: profile?.kind ?? null,
     appVersion: profile?.appVersion ?? null,
     lastSeenAt: getDeviceLastSeen(deviceId),
     hasProfile: hasDeviceProfile(profile),

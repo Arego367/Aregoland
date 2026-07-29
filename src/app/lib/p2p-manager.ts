@@ -1410,6 +1410,20 @@ export interface DeviceRosterMessage {
    */
   profileSignature?: string;
   /**
+   * 941 (Schritt C): Namen, die der ABSENDER für Geräte des EMPFÄNGERS vergeben
+   * hat — der Weg, auf dem ein Verwalter das Gerät seines Kindes umbenennt.
+   * Bewusst als Abschnitt auf dieser ohnehin bei jedem Verbinden verschickten
+   * Nachricht statt als eigener Nachrichten-Typ: kein zweiter Versand-Weg, kein
+   * zweites Nachreichen, keine zweite Empfangs-Schleuse.
+   *
+   * Der Empfänger übernimmt sie NUR von seinen Verwaltern und NUR für seine
+   * eigenen Geräte, und nur wenn `peerProfileSignature` aufgeht. Für alle
+   * anderen Absender wird der Abschnitt verworfen — ein normaler Kontakt kann
+   * fremde Geräte nicht benennen.
+   */
+  peerProfiles?: Array<{ deviceId: string; name: string; profileAt: string }>;
+  peerProfileSignature?: string;
+  /**
    * 834 (Weg a): Beglaubigung, dass der Geräte-Schlüssel des Absenders (self-
    * zertifizierend zur `senderDeviceId`) genau diesen `accountKeyJwk` hält —
    * Signatur des Geräte-Schlüssels über den Konto-Schlüssel ({@link account-key-cert}).

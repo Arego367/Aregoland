@@ -34,6 +34,7 @@ import {
   type DeviceProfile,
 } from "@/app/lib/device-profile";
 import { deleteDeviceLastSeen } from "@/app/lib/device-last-seen";
+import { deletePeerDeviceNames } from "@/app/lib/peer-device-names";
 
 /**
  * Ein Gerät eines Kontos (Aufgabe 506, Multi-Device). Selbst-zertifizierend:
@@ -162,6 +163,76 @@ export async function refreshOwnDeviceProfile(): Promise<void> {
   // App-weit EIN Name: die Änderungs-Historie des Abgleichs schreibt denselben.
   setOwnDeviceName(name);
   announceSelfDevice(); // zieht ensureSelf() mit → Liste + Teilen-Version nach
+}
+
+/**
+ * 941 (Schritt C): Ein Gerät des EIGENEN Kontos umbenennen — auch ein anderes
+ * als dieses hier („Mein Konto" zeigt alle). Hebt nur die Steckbrief-Bahn an
+ * (`profileAt`), nie den Kern: sonst würde der Blick DIESES Geräts auf
+ * Schlüssel und Hauptgerät-Marke den womöglich frischeren Stand des anderen
+ * Geräts überschreiben.
+ *
+ * Der neue Name geht über den normalen Konto-Geräte-Topf zum betroffenen Gerät;
+ * dort zieht {@link mergeDevice} ihn in dessen eigenen Steckbrief nach, sodass
+ * es ihn selbst weiterteilt. Gibt `false` zurück, wenn der Name unbrauchbar ist
+ * oder das Gerät nicht in der Liste steht.
+ */
+export function renameAccountDevice(deviceId: string, name: string): boolean {
+  if (!deviceId) return false;
+  const at = nowIso();
+  const clean = sanitizeDeviceProfile({ name, profileAt: at }).name;
+  if (!clean) return false;
+
+  const map = loadRoster();
+  const existing = map[deviceId];
+  if (!existing) return false;
+  if (existing.name === clean) return false;
+
+  map[deviceId] = { ...existing, name: clean, profileAt: at };
+  saveRoster(map);
+
+  // Ist es dieses Gerät, muss der eigene Steckbrief mit — sonst schriebe
+  // ensureSelf() beim nächsten Durchlauf den alten Namen zurück.
+  if (deviceId === loadIdentity()?.deviceId) {
+    saveOwnDeviceProfile({ ...getOwnDeviceProfile(), name: clean, profileAt: at });
+    setOwnDeviceName(clean);
+  }
+
+  notifyRosterChanged();
+  syncUpsert(POT_ACCOUNT_DEVICE, map[deviceId]);
+  return true;
+}
+
+/**
+ * 941 (Schritt C): Einen Namen übernehmen, den ein BERECHTIGTER Fremder für eines
+ * meiner Geräte vergeben hat — praktisch: mein Verwalter hat mein Gerät benannt.
+ *
+ * Wer das darf, entscheidet der Aufrufer ({@link device-roster-share} lässt nur
+ * die Verwalter-Linie durch); hier zählt nur noch die Konfliktauflösung: der
+ * neuere Stempel gewinnt, und der Kern (Schlüssel, Hauptgerät-Marke) bleibt in
+ * jedem Fall unberührt. Gibt `true` zurück, wenn der Name übernommen wurde.
+ */
+export function applyPeerDeviceName(deviceId: string, name: string, profileAt: string): boolean {
+  const clean = sanitizeDeviceProfile({ name, profileAt });
+  if (!clean.name || !clean.profileAt) return false;
+
+  const map = loadRoster();
+  const existing = map[deviceId];
+  if (!existing) return false; // nicht mein Gerät → geht mich nichts an
+  if (stampOf(clean.profileAt) <= stampOf(existing.profileAt)) return false;
+  if (existing.name === clean.name) return false;
+
+  map[deviceId] = { ...existing, name: clean.name, profileAt: clean.profileAt };
+  saveRoster(map);
+
+  if (deviceId === loadIdentity()?.deviceId) {
+    saveOwnDeviceProfile({ ...getOwnDeviceProfile(), name: clean.name, profileAt: clean.profileAt });
+    setOwnDeviceName(clean.name);
+  }
+
+  notifyRosterChanged();
+  syncUpsert(POT_ACCOUNT_DEVICE, map[deviceId]);
+  return true;
 }
 
 /** Baut den Selbst-Eintrag aus der lokalen Identität — inklusive Steckbrief (941). */
@@ -315,6 +386,7 @@ export function deleteAccountDevices(): void {
   localStorage.removeItem(SHARE_AT_KEY);
   localStorage.removeItem(OWN_PROFILE_KEY);
   deleteDeviceLastSeen();
+  deletePeerDeviceNames();
 }
 
 // ── Registrierung am Verteiler (idempotent) ───────────────────────────────────
