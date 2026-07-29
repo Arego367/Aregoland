@@ -6,6 +6,9 @@ import { ArrowLeft, ChevronLeft, ChevronRight, X, Trash2, Edit2, Copy, Clock, Ca
 import ProfileAvatar from "./ProfileAvatar";
 import AppHeader from "./AppHeader";
 import Button from "./Button";
+import CollapsibleSection from "./CollapsibleSection";
+import ChoicePills from "./ChoicePills";
+import MultiSelect from "./MultiSelect";
 import NoticeBox from "./NoticeBox";
 import CrisisHelpCard from "./CrisisHelpCard";
 import { isCrisisQuery } from "@/app/lib/crisis-help";
@@ -1318,6 +1321,23 @@ export default function CalendarScreen({
   const MONTHS = t('calendar.months', { returnObjects: true }) as string[];
   const WEEKDAYS_SHORT = t('calendar.weekdaysShort', { returnObjects: true }) as string[];
   const WEEKDAYS_FULL = t('calendar.weekdaysFull', { returnObjects: true }) as string[];
+
+  // Stand der Tage-Ansicht als kurzer Text fuer die zugeklappte Titelzeile
+  // („5 Tage · Mo, Di, Mi · 08:00–20:00"). Farbe allein traegt nie die
+  // Bedeutung (0.3) — zugeklappt muss lesbar sein, was eingestellt ist.
+  const daysConfigSummary = useMemo(() => {
+    const parts = [t('calendar.daysCountSummary', { count: daysConfig.count })];
+    if (daysConfig.count > 1) {
+      parts.push(daysConfig.selectedDays.map((i) => WEEKDAYS_SHORT[i]).join(', '));
+    }
+    if (daysConfig.startHour !== 0 || daysConfig.endHour !== 24) {
+      parts.push(
+        `${String(daysConfig.startHour).padStart(2, '0')}:00\u2013${String(daysConfig.endHour).padStart(2, '0')}:00`,
+      );
+    }
+    return parts.join(' \u00b7 ');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [daysConfig, t]);
 
   // Persist
   useEffect(() => { saveEvents(events); }, [events]);
@@ -2912,13 +2932,17 @@ export default function CalendarScreen({
           {t('calendar.month')}
         </button>
 
-        {/* Tage — Doppel-Tipp: erster Tipp wechselt Ansicht, zweiter öffnet Einstellungen.
+        {/* Tage — Doppel-Tipp: erster Tipp wechselt Ansicht, zweiter klappt die
+            Ansichts-Einstellungen darunter auf (der Aufklapper selbst ist im
+            Tage-Modus immer sichtbar, siehe unten — der Doppel-Tipp ist nur der
+            schnelle zweite Weg, nicht mehr der einzige).
             Mittleres Segment (keine Ecken-Rundung). `flex`, damit der Knopf die volle
             Segment-Höhe füllt und der Trenner durchgeht. */}
         <div className="relative flex">
           <button
             type="button"
             aria-pressed={view === "days"}
+            aria-expanded={view === "days" ? showDaysTabMenu : undefined}
             onClick={() => {
               if (view !== "days") {
                 setView("days");
@@ -2933,129 +2957,6 @@ export default function CalendarScreen({
             {view === "days" && <Settings size={12} aria-hidden="true" />}
           </button>
 
-          {/* Settings dropdown (day count + weekday picker) */}
-          {showDaysTabMenu && (
-            <>
-            {/* Invisible backdrop to close menu on outside click */}
-            <div className="fixed inset-0 z-40" onClick={() => setShowDaysTabMenu(false)} />
-            <div className="absolute top-full start-0 mt-1 bg-surface rounded-xl shadow-2xl border border-line p-2 z-50 min-w-[200px]">
-              {/* Day count selection */}
-              <div className="text-[10px] font-bold text-fg-muted uppercase px-2 pb-1">{t('calendar.daysCount')}</div>
-              <div className="flex flex-wrap gap-1 px-1 pb-2">
-                {[1, 2, 3, 4, 5].map((n) => (
-                  <button
-                    key={n}
-                    onClick={() => {
-                      const cfg = { ...daysConfig, count: n };
-                      setDaysConfig(cfg);
-                      saveDaysConfig(cfg);
-                    }}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${
-                      daysConfig.count === n
-                        ? "bg-accent text-accent-fg"
-                        : "bg-surface-2 text-fg-muted hover:bg-surface-2"
-                    }`}
-                  >
-                    {n}
-                  </button>
-                ))}
-              </div>
-
-              {/* Weekday selection — only for multi-day */}
-              {daysConfig.count > 1 && (
-                <>
-                  <div className="border-t border-line my-1" />
-                  <div className="text-[10px] font-bold text-fg-muted uppercase px-2 pb-1">{t('calendar.daysWhich')}</div>
-                  {WEEKDAYS_FULL.map((name, i) => (
-                    <button
-                      key={i}
-                      onClick={() => {
-                        const next = daysConfig.selectedDays.includes(i)
-                          ? daysConfig.selectedDays.filter((d) => d !== i)
-                          : [...daysConfig.selectedDays, i].sort((a, b) => a - b);
-                        if (next.length > 0) {
-                          const cfg = { ...daysConfig, selectedDays: next };
-                          setDaysConfig(cfg);
-                          saveDaysConfig(cfg);
-                        }
-                      }}
-                      className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-                        daysConfig.selectedDays.includes(i)
-                          ? "bg-accent-soft text-accent"
-                          : "text-fg-muted hover:text-fg hover:bg-surface-2"
-                      }`}
-                    >
-                      <div className={`w-4 h-4 rounded border-2 flex items-center justify-center shrink-0 ${
-                        daysConfig.selectedDays.includes(i) ? "bg-accent border-accent" : "border-line"
-                      }`}>
-                        {daysConfig.selectedDays.includes(i) && <span className="text-fg text-[10px] font-bold">✓</span>}
-                      </div>
-                      {name}
-                    </button>
-                  ))}
-                </>
-              )}
-
-              {/* Sichtbares Stunden-Fenster (Aufgabe 482) */}
-              <div className="border-t border-line my-1" />
-              <div className="text-[10px] font-bold text-fg-muted uppercase px-2 pb-1">{t('calendar.daysHours')}</div>
-              <div className="flex items-center gap-2 px-2 pb-1">
-                <SelectField<number>
-                  ariaLabel={t('calendar.from')}
-                  value={daysConfig.startHour}
-                  onChange={(startHour) => {
-                    const endHour = Math.max(startHour + 1, daysConfig.endHour);
-                    const cfg = { ...daysConfig, startHour, endHour };
-                    setDaysConfig(cfg);
-                    saveDaysConfig(cfg);
-                  }}
-                  size="sm"
-                  className="flex-1 min-w-0"
-                  options={Array.from({ length: 24 }, (_, h) => ({
-                    value: h,
-                    label: `${String(h).padStart(2, "0")}:00`,
-                  }))}
-                />
-                <span className="text-xs text-fg-muted" aria-hidden="true">–</span>
-                <SelectField<number>
-                  ariaLabel={t('calendar.to')}
-                  value={daysConfig.endHour}
-                  onChange={(endHour) => {
-                    const startHour = Math.min(endHour - 1, daysConfig.startHour);
-                    const cfg = { ...daysConfig, startHour, endHour };
-                    setDaysConfig(cfg);
-                    saveDaysConfig(cfg);
-                  }}
-                  size="sm"
-                  className="flex-1 min-w-0"
-                  options={Array.from({ length: 24 }, (_, i) => i + 1).map((h) => ({
-                    value: h,
-                    label: `${String(h).padStart(2, "0")}:00`,
-                  }))}
-                />
-              </div>
-              {(daysConfig.startHour !== 0 || daysConfig.endHour !== 24) && (
-                <button
-                  onClick={() => {
-                    const cfg = { ...daysConfig, startHour: 0, endHour: 24 };
-                    setDaysConfig(cfg);
-                    saveDaysConfig(cfg);
-                  }}
-                  className="w-full text-start px-2 py-1.5 text-[11px] text-accent hover:text-accent rounded-lg hover:bg-surface-2 transition-colors"
-                >
-                  {t('calendar.daysHoursReset')}
-                </button>
-              )}
-
-              <button
-                onClick={() => setShowDaysTabMenu(false)}
-                className="w-full mt-1 py-1.5 text-[11px] font-bold text-fg-muted hover:text-fg rounded-lg hover:bg-surface-2 transition-colors"
-              >
-                {t('common.close')}
-              </button>
-            </div>
-            </>
-          )}
         </div>
 
         {/* Alltag — letztes Segment (rechte Ecken gerundet) */}
@@ -3162,6 +3063,126 @@ export default function CalendarScreen({
         )}
         </div>
       </div>
+
+      {/* Ansichts-Einstellungen der Tage-Ansicht (0.1.36): sie bleiben AN ihrer
+          Ansicht — nicht in einem Menü (dort sind Einstellungen verboten,
+          0.1.33) und nicht auf einer Einstellungs-Seite (Struktur A ist für
+          das, was dauerhaft fürs ganze Modul gilt). Der Nutzer stellt hier beim
+          Hinschauen um und sieht das Ergebnis sofort.
+          Bauform fest: Karte (0.1.29) + Aufklapp-Bereich Variante `inline`,
+          Inhalt nur aus den kanonischen Bausteinen. Zugeklappt steht der Stand
+          in der Titelzeile — vorher war überhaupt nicht zu sehen, DASS es diese
+          Einstellungen gibt (sie hingen an einem unsichtbaren Doppel-Tipp). */}
+      {view === "days" && (
+        <div className="mx-1 mb-2 bg-surface border border-line rounded-2xl px-3 py-1">
+          <CollapsibleSection
+            variant="inline"
+            title={t('calendar.daysViewSettings')}
+            summary={daysConfigSummary}
+            isOpen={showDaysTabMenu}
+            onToggle={() => setShowDaysTabMenu(!showDaysTabMenu)}
+          >
+            {/* Wie viele Tage nebeneinander — genau eine Wahl aus wenigen. */}
+            <div>
+              <p id="days-count-label" className="text-xs font-semibold text-fg-muted mb-1.5">
+                {t('calendar.daysCount')}
+              </p>
+              <ChoicePills
+                ariaLabel={t('calendar.daysCount')}
+                value={String(daysConfig.count)}
+                onChange={(v) => {
+                  const cfg = { ...daysConfig, count: Number(v) };
+                  setDaysConfig(cfg);
+                  saveDaysConfig(cfg);
+                }}
+                options={[1, 2, 3, 4, 5].map((n) => ({ value: String(n), label: String(n) }))}
+              />
+            </div>
+
+            {/* Welche Wochentage — mehrere aus einer festen Menge. Mindestens
+                einer muss stehen bleiben, sonst zeigte die Ansicht nichts. */}
+            {daysConfig.count > 1 && (
+              <div>
+                <p className="text-xs font-semibold text-fg-muted mb-1.5">{t('calendar.daysWhich')}</p>
+                <MultiSelect<number>
+                  ariaLabel={t('calendar.daysWhich')}
+                  form="pills"
+                  requireOne
+                  value={daysConfig.selectedDays}
+                  onChange={(selectedDays) => {
+                    const cfg = { ...daysConfig, selectedDays: [...selectedDays].sort((a, b) => a - b) };
+                    setDaysConfig(cfg);
+                    saveDaysConfig(cfg);
+                  }}
+                  options={WEEKDAYS_FULL.map((name, i) => ({
+                    value: i,
+                    label: name,
+                    shortLabel: WEEKDAYS_SHORT[i],
+                  }))}
+                  summary={t('calendar.daysWhichSummary', {
+                    count: daysConfig.selectedDays.length,
+                    total: WEEKDAYS_FULL.length,
+                  })}
+                />
+              </div>
+            )}
+
+            {/* Sichtbares Stunden-Fenster (Aufgabe 482) */}
+            <div>
+              <p className="text-xs font-semibold text-fg-muted mb-1.5">{t('calendar.daysHours')}</p>
+              <div className="flex items-center gap-2">
+                <SelectField<number>
+                  ariaLabel={t('calendar.from')}
+                  value={daysConfig.startHour}
+                  onChange={(startHour) => {
+                    const endHour = Math.max(startHour + 1, daysConfig.endHour);
+                    const cfg = { ...daysConfig, startHour, endHour };
+                    setDaysConfig(cfg);
+                    saveDaysConfig(cfg);
+                  }}
+                  size="sm"
+                  className="flex-1 min-w-0"
+                  options={Array.from({ length: 24 }, (_, h) => ({
+                    value: h,
+                    label: `${String(h).padStart(2, "0")}:00`,
+                  }))}
+                />
+                <span className="text-xs text-fg-muted" aria-hidden="true">–</span>
+                <SelectField<number>
+                  ariaLabel={t('calendar.to')}
+                  value={daysConfig.endHour}
+                  onChange={(endHour) => {
+                    const startHour = Math.min(endHour - 1, daysConfig.startHour);
+                    const cfg = { ...daysConfig, startHour, endHour };
+                    setDaysConfig(cfg);
+                    saveDaysConfig(cfg);
+                  }}
+                  size="sm"
+                  className="flex-1 min-w-0"
+                  options={Array.from({ length: 24 }, (_, i) => i + 1).map((h) => ({
+                    value: h,
+                    label: `${String(h).padStart(2, "0")}:00`,
+                  }))}
+                />
+              </div>
+              {(daysConfig.startHour !== 0 || daysConfig.endHour !== 24) && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="mt-1.5 -ms-3 text-accent"
+                  onClick={() => {
+                    const cfg = { ...daysConfig, startHour: 0, endHour: 24 };
+                    setDaysConfig(cfg);
+                    saveDaysConfig(cfg);
+                  }}
+                >
+                  {t('calendar.daysHoursReset')}
+                </Button>
+              )}
+            </div>
+          </CollapsibleSection>
+        </div>
+      )}
 
       {/* Year Picker Grid */}
       {showYearPicker && view === "month" && (() => {

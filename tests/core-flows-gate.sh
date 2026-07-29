@@ -650,7 +650,8 @@ PLAYWRIGHT_TESTS=(
   #       Tests rot, zurueckgedreht → gruen. Ohne Browser-Anmeldung und ohne
   #       WebRTC → ~15 s, deterministisch.
   tests/app-toast-keyboard.spec.ts
-  # EAA — Auswahl-Feld (0 App Modul.md 0.1.32) und Menue (0.1.33). Beim frueheren
+  # EAA — Auswahl-Feld (0.1.32), Menue (0.1.33), Mehrfachauswahl (0.1.38) und
+  #       der Aufklapp-Bereich Variante `inline` (0.1.36). Beim frueheren
   #       nativen <select> erledigte der Browser Tastatur, Auswahl und
   #       Antipp-Groesse von selbst; seit beides Eigenbau ist (die System-Liste
   #       ignoriert das Erscheinungsbild), muss der Baustein das leisten — und am
@@ -660,11 +661,14 @@ PLAYWRIGHT_TESTS=(
   #       Klasse: mit der Maus getestet faellt nichts auf, wer nicht tippen kann
   #       kommt an die Auswahl nicht heran (WCAG 2.1.1). Geprueft: oeffnen per
   #       Maus UND Tastatur, Pfeile+Enter waehlen, Escape schliesst folgenlos,
-  #       gesperrte Moeglichkeiten sind nicht waehlbar, alles >= 44x44 px,
-  #       Gefahr-Eintraege in der Gefahr-Rolle. Gegenprobe vor dem Eintragen:
-  #       Touch-Ziel auf 20 px gesetzt + Sperre der gesperrten Moeglichkeit
-  #       entfernt → 4 der 10 Tests rot, zurueckgedreht → gruen. Ohne
-  #       Browser-Anmeldung und ohne WebRTC → ~16 s, deterministisch.
+  #       gesperrte Moeglichkeiten sind nicht waehlbar, mehrere Haken stehen
+  #       gleichzeitig und die letzte Wahl bleibt stehen, der Aufklapper meldet
+  #       Auf/Zu und nennt seinen Inhalt, alles >= 44x44 px, Gefahr-Eintraege in
+  #       der Gefahr-Rolle. Gegenprobe vor dem Eintragen: Touch-Ziel auf 20 px,
+  #       Sperre der gesperrten Moeglichkeit entfernt, Sperre der letzten Wahl
+  #       entfernt, Verbindung Kopf->Inhalt entfernt -> jeweils genau die
+  #       zugehoerigen Tests rot, zurueckgedreht -> gruen. Ohne
+  #       Browser-Anmeldung und ohne WebRTC -> ~23 s, deterministisch.
   tests/select-menu.spec.ts
   # ENTWUERFE IM ECHTEN BROWSER — die Haelfte von Support #91, die man am Code
   #       NICHT sieht: ob getippter Text einen Neuaufbau der Oberflaeche wirklich

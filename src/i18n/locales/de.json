@@ -3019,8 +3019,12 @@
     "free": "frei",
     "noEvents": "Keine Termine",
     "daysCount": "Wie viele Tage?",
+    "daysCountSummary": "{{count}} Tage",
+    "daysCountSummary_one": "1 Tag",
     "daysWhich": "Welche Tage?",
+    "daysWhichSummary": "{{count}} von {{total}} Tagen gewählt",
     "daysHours": "Sichtbare Stunden",
+    "daysViewSettings": "Ansicht einstellen",
     "daysHoursReset": "Ganzer Tag (0–24 Uhr)",
     "daysFrom": "ab",
     "weekdaysFull": [

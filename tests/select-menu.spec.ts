@@ -1,9 +1,11 @@
 import { test, expect, type Page } from '@playwright/test';
 
 /**
- * Auswahl-Feld (`0 App Modul.md` 0.1.32) und Menü (0.1.33) — die zwei
- * kanonischen Bausteine, die das rohe `<select>` und die seiten-eigenen Menüs
- * abgelöst haben.
+ * Die kanonischen Auswahl-/Menü-Bausteine aus `0 App Modul.md`: Auswahl-Feld
+ * (0.1.32), Menü (0.1.33), Mehrfachauswahl (0.1.38) und der Aufklapp-Bereich
+ * in der Variante `inline` (0.1.36). Sie haben das rohe `<select>`, die
+ * rohen Häkchen-Kästchen, die seiten-eigenen Menüs und die seiten-eigene
+ * Klapp-Mechanik abgelöst.
  *
  * Warum es diesen Test gibt: Beim nativen `<select>` erledigte der Browser
  * Tastatur, Auswahl und Antipp-Größe von selbst. Seit das Feld Eigenbau ist
@@ -19,6 +21,8 @@ import { test, expect, type Page } from '@playwright/test';
  *   - Feld, Menü-Knopf und jeder Eintrag sind ≥ 44×44 px        → EAA
  *   - das Feld meldet sich als Auswahl mit Auf/Zu-Zustand       → WCAG 4.1.2
  *   - gefährliche Einträge tragen die Gefahr-Rolle, nicht Grau
+ *   - Mehrfachauswahl: mehrere gleichzeitig aktiv, letzte Wahl bleibt stehen
+ *   - der Aufklapper meldet Auf/Zu und zeigt zugeklappt seinen Stand als Text
  *
  * Läuft über die baseURL gegen den Dev-Server DIESES Arbeitsordners.
  */
@@ -206,5 +210,93 @@ test.describe('Menü (0.1.33)', () => {
     expect(colors.normal, 'Normal-Eintrag nicht gefunden').not.toBeNull();
     expect(colors.danger, 'Gefahr-Eintrag nicht gefunden').not.toBeNull();
     expect(colors.danger, 'Löschen sieht aus wie ein normaler Eintrag').not.toBe(colors.normal);
+  });
+});
+
+test.describe('Mehrfachauswahl (0.1.38)', () => {
+  test('mehrere gleichzeitig aktiv — anders als beim Auswahl-Feld', async ({ page }) => {
+    await mount(page);
+    const mo = page.getByRole('button', { name: 'Montag', exact: true });
+    const di = page.getByRole('button', { name: 'Dienstag', exact: true });
+
+    await expect(mo, 'Vorauswahl fehlt').toHaveAttribute('aria-pressed', 'true');
+    await expect(di).toHaveAttribute('aria-pressed', 'false');
+
+    await di.click();
+    // Beide stehen jetzt — das ist der Unterschied zum Auswahl-Feld.
+    await expect(mo).toHaveAttribute('aria-pressed', 'true');
+    await expect(di).toHaveAttribute('aria-pressed', 'true');
+    expect(await fired(page)).toEqual(['days:mo+di']);
+  });
+
+  test('die letzte Wahl lässt sich nicht abwählen', async ({ page }) => {
+    await mount(page);
+    // „Montag" ist der einzige gesetzte Eintrag; ein Klick darauf darf die
+    // Gruppe nicht leer zurücklassen (`requireOne`).
+    await page.getByRole('button', { name: 'Montag', exact: true }).click({ force: true });
+
+    expect(await fired(page), 'letzte Wahl war abwählbar').toEqual([]);
+    await expect(page.getByRole('button', { name: 'Montag', exact: true }))
+      .toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('der Stand steht als Text da, nicht nur farbig', async ({ page }) => {
+    await mount(page);
+    // Farbe allein trägt nie die Bedeutung (0.3) — wer Farben nicht
+    // unterscheidet, muss den Stand lesen können.
+    await expect(page.locator(HOST)).toContainText('1 von 3 Tagen gewählt');
+    await page.getByRole('button', { name: 'Dienstag', exact: true }).click();
+    await expect(page.locator(HOST)).toContainText('2 von 3 Tagen gewählt');
+  });
+
+  test('jede Pille ist mindestens 44×44 px groß', async ({ page }) => {
+    await mount(page);
+    for (const name of ['Montag', 'Dienstag', 'Mittwoch']) {
+      const box = await boxOf(page, name, 'button');
+      expect(box.height, `Pille „${name}" unter 44 px hoch`).toBeGreaterThanOrEqual(44);
+      expect(box.width, `Pille „${name}" unter 44 px breit`).toBeGreaterThanOrEqual(44);
+    }
+  });
+});
+
+test.describe('Aufklapp-Bereich, Variante inline (0.1.36)', () => {
+  test('meldet Auf/Zu und verbindet Kopf mit Inhalt', async ({ page }) => {
+    await mount(page);
+    const head = page.getByRole('button', { name: /Ansicht einstellen/ });
+
+    await expect(head).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.locator(HOST).getByText('Inhalt des Aufklappers')).toBeHidden();
+
+    // Die Verbindung Kopf → Inhalt ist Sache des Bausteins (0.1.36): eine
+    // Sprachausgabe muss am Kopf erfahren, WAS sich da auf- und zuklappt.
+    const controls = await head.getAttribute('aria-controls');
+    expect(controls, 'Kopf nennt seinen Inhalt nicht').toBeTruthy();
+
+    await head.click();
+    await expect(head).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.locator(HOST).getByText('Inhalt des Aufklappers')).toBeVisible();
+
+    // Zeigt `aria-controls` auch wirklich auf den aufgeklappten Inhalt? Im
+    // Browser nachschlagen — die Id kommt aus React (`useId`) und trägt
+    // Doppelpunkte, die kein CSS-Selektor roh verträgt.
+    const points = await page.evaluate(
+      (id) => document.getElementById(id)?.textContent?.trim() ?? null,
+      controls!,
+    );
+    expect(points, '`aria-controls` zeigt nicht auf den Inhalt').toBe('Inhalt des Aufklappers');
+  });
+
+  test('zugeklappt steht der Stand in der Titelzeile', async ({ page }) => {
+    await mount(page);
+    // Ohne diesen Text müsste man erst aufklappen, um zu sehen, ob überhaupt
+    // etwas eingestellt ist.
+    await expect(page.getByRole('button', { name: /Ansicht einstellen/ })).toContainText('3 Tage');
+  });
+
+  test('der Aufklapp-Kopf ist mindestens 44 px hoch', async ({ page }) => {
+    await mount(page);
+    const box = await page.getByRole('button', { name: /Ansicht einstellen/ }).boundingBox();
+    expect(box, 'Aufklapp-Kopf nicht gefunden').not.toBeNull();
+    expect(box!.height, 'Aufklapp-Kopf unter 44 px hoch').toBeGreaterThanOrEqual(44);
   });
 });

@@ -4,20 +4,30 @@
  * die nackten Import-Namen (react, @/…) wie im echten App-Code auf. Vorbild:
  * `app-toast.mount.ts`.
  *
- * Gemountet werden die zwei kanonischen Bausteine aus `0 App Modul.md`:
- * das Auswahl-Feld (0.1.32) und das Menü (0.1.33).
+ * Gemountet werden die kanonischen Auswahl-/Menü-Bausteine aus
+ * `0 App Modul.md`: das Auswahl-Feld (0.1.32), das Menü (0.1.33), die
+ * Mehrfachauswahl (0.1.38) und der Aufklapp-Bereich in der Variante `inline`
+ * (0.1.36).
  */
 import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Trash2, Pencil } from 'lucide-react';
 import SelectField from '@/app/components/SelectField';
 import AppMenu, { AppMenuDotsButton } from '@/app/components/AppMenu';
+import MultiSelect from '@/app/components/MultiSelect';
+import CollapsibleSection from '@/app/components/CollapsibleSection';
 import i18n from '@/i18n/i18n';
 
 export const HOST_ID = 'select-menu-test-host';
 
 /** Was der Nutzer wirklich ausgelöst hat — in der Reihenfolge des Auslösens. */
 const fired: string[] = [];
+
+const DAYS = [
+  { value: 'mo', label: 'Montag', shortLabel: 'Mo' },
+  { value: 'di', label: 'Dienstag', shortLabel: 'Di' },
+  { value: 'mi', label: 'Mittwoch', shortLabel: 'Mi' },
+];
 
 const FRUITS = [
   { value: 'apfel', label: 'Apfel' },
@@ -28,6 +38,8 @@ const FRUITS = [
 
 function Harness() {
   const [fruit, setFruit] = useState<string>('apfel');
+  const [days, setDays] = useState<string[]>(['mo']);
+  const [open, setOpen] = useState(false);
   return React.createElement(
     'div',
     { style: { padding: 40 } },
@@ -54,6 +66,28 @@ function Harness() {
         },
       ],
     }),
+    React.createElement(MultiSelect, {
+      value: days,
+      onChange: (v: string[]) => {
+        setDays(v);
+        fired.push(`days:${v.join('+')}`);
+      },
+      ariaLabel: 'Wochentage',
+      requireOne: true,
+      summary: `${days.length} von ${DAYS.length} Tagen gewählt`,
+      options: DAYS,
+    }),
+    React.createElement(
+      CollapsibleSection,
+      {
+        variant: 'inline',
+        title: 'Ansicht einstellen',
+        summary: '3 Tage',
+        isOpen: open,
+        onToggle: () => setOpen(!open),
+      },
+      React.createElement('p', { key: 'body' }, 'Inhalt des Aufklappers'),
+    ),
   );
 }
 
