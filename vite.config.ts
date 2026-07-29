@@ -190,6 +190,23 @@ export default defineConfig(({ command }) => ({
     hmr: {
       overlay: false,
     },
+    watch: {
+      // Die schweren Bau-Ordner NICHT ueberwachen. Sie gehoeren keinem
+      // Frontend-Modul, aendern sich nur beim Bauen — und `target/` allein traegt
+      // im geteilten Checkout des Bau-Servers ~27 GB in zehntausenden Dateien.
+      // Ohne diese Ausnahme frisst der Watcher das inotify-Kontingent auf und der
+      // Dev-Server stirbt beim Start mit `ENOSPC: System limit for number of file
+      // watchers reached` — Playwright bekommt dann keinen Server auf 5173 und
+      // JEDER Browser-Test faellt mit ERR_CONNECTION_REFUSED um. Auf dem
+      // App-Server fiel das nie auf: dort steht das Kernel-Limit auf 524288 und
+      // ein systemd-Vite lief ohnehin schon.
+      ignored: [
+        '**/desktop/src-tauri/target/**',
+        '**/desktop/src-tauri/gen/**',
+        '**/dist-dev/**',
+        '**/dist-app/**',
+      ],
+    },
   },
   plugins: [
     // The React and Tailwind plugins are both required for Make, even if

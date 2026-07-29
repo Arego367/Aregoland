@@ -64,15 +64,17 @@ Doku: [`desktop/README.md`](../../desktop/README.md).
   `app/build.gradle.kts` injiziert. Keystore + Env liegen ausserhalb des Repos.
 - **Forgejo-Release:** Zugang aus `secrets/forgejo.env` (`FORGEJO_BASE`,
   `FORGEJO_REPO`, `FORGEJO_TOKEN`).
-- **Kein Play-Console-Auto-Upload:** das Skript laedt nur den Forgejo-Release hoch;
-  das AAB schiebt Aras selbst in die Play Console (interne Testphase). Das APK ist
-  fuer den Sideload-Test.
+- **Play-Console-Auto-Upload:** das Skript haengt AAB + APK an den Forgejo-Release
+  UND laedt das AAB danach selbst in den Play-Track `internal` (Dienstkonto
+  `secrets/play-service-account.json`; fehlt der Schluessel, wird der Upload sauber
+  uebersprungen). Das APK ist fuer den Sideload-Test.
 
 ### Workflow
 `.forgejo/workflows/android-tauri-release.yml` — Trigger Tag `android-tauri-v*`
 oder `workflow_dispatch` (mit `version_code`-Eingabe). Der Action-Runner ist nur
-SSH-Proxy; der Build laeuft auf dem Aregoland-Server (Rust-Android-Toolchain, NDK,
-JDK 17, cargo-tauri, Release-Keystore — Server-Setup Aufgabe 497l), Aufruf
+SSH-Proxy; der Build laeuft auf dem BAU-Server (`BUILD_HOST`/`BUILD_USER`, seit dem
+Bau-Umzug getrennt vom App-Server, der nur noch die App ausliefert) mit
+Rust-Android-Toolchain, NDK, JDK 17, cargo-tauri und Release-Keystore, Aufruf
 `desktop/android-release.sh "<tag>"` mit `AREGOLAND_ANDROID_FORMATS=aab,apk`.
 Scheitert der Build, legt der Workflow ein Forgejo-Issue an (wird zur
 Developer-Aufgabe) — kein stilles Scheitern.
@@ -82,5 +84,5 @@ Developer-Aufgabe) — kein stilles Scheitern.
 
 ## Einschraenkungen
 - Sideload-APK ist der Test-Pfad (Aras zieht es zum Sideload aufs Handy); das AAB
-  laedt Aras manuell in die Play Console — kein Auto-Upload.
+  geht automatisch in den Play-Track `internal`, Aras installiert + testet nur.
 - Docker-Deployment für Server (Node.js Signaling + Nginx) bleibt unverändert.

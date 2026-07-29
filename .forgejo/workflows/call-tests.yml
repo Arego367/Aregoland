@@ -29,16 +29,24 @@ name: Anruf-Regressionstest
 # (workflow_dispatch) — z.B. um nur die Anruf-Schicht gezielt zu pruefen, ohne den
 # ganzen Gate-Lauf. Szenario 1 (Szenarien.md) verweist weiter auf diese Datei.
 #
-# Wie die Android-/Deploy-Workflows laeuft die eigentliche Arbeit per SSH auf dem
-# Aregoland-Server — dort sind Node, der Playwright-Browser und der Vite-Dienst
-# (Port 5173) vorhanden. Der Runner selbst braucht nur SSH.
+# Wie die Android-/Desktop-Workflows laeuft die eigentliche Arbeit per SSH auf dem
+# BAU-Server (BUILD_HOST) — dort sind Node, der Playwright-Browser und die
+# Abhaengigkeiten vorhanden. Der Runner selbst braucht nur SSH.
+#
+# Die Tests brauchen die AUSGELIEFERTE App nicht: sie fahren ihren eigenen
+# Vite-Dienst hoch (playwright.config.ts → webServer) und der Zwei-Kontext-Anruf
+# startet seinen eigenen Signaling-Server als Unterprozess. Auf dem App-Server lag
+# zusaetzlich die systemd-Unit `aregoland-vite` auf 5173, die Playwright per
+# reuseExistingServer mitnahm — auf dem Bau-Server gibt es sie nicht, dort ist der
+# Kaltstart der Regelfall (von der webServer-Config abgedeckt).
 
 on:
   workflow_dispatch:
 
-# Gleiche Concurrency-Gruppe wie deploy.yml: so laufen Test und Deploy nie
-# gleichzeitig (kein git-reset-Wettlauf auf dem Arbeitsbaum). cancel-in-progress
-# false → sie reihen sich an, statt sich abzuwuergen.
+# Gleiche Concurrency-Gruppe wie deploy.yml (Gate): so laufen Anruf-Lauf und Gate
+# nie gleichzeitig. cancel-in-progress false → sie reihen sich an, statt sich
+# abzuwuergen. Gegen die Release-Bauten (eigene Gruppen) schuetzt die Gruppe NICHT
+# — dafuer nimmt der Lauf unten den gemeinsamen Build-Lock.
 concurrency:
   group: deploy-aregoland
   cancel-in-progress: false
@@ -56,7 +64,7 @@ jobs:
           # sofortiges "Host key verification failed" ohne Ausgabe (Fehler #34).
           keyscan_ok=""
           for i in 1 2 3 4 5; do
-            ssh-keyscan -p 1612 ${{ secrets.SERVER_HOST }} > /tmp/ssh_keyscan.out 2>/dev/null || true
+            ssh-keyscan -p 1612 ${{ secrets.BUILD_HOST }} > /tmp/ssh_keyscan.out 2>/dev/null || true
             if [ -s /tmp/ssh_keyscan.out ]; then cat /tmp/ssh_keyscan.out >> ~/.ssh/known_hosts; keyscan_ok=1; break; fi
             echo "[setup-ssh] ssh-keyscan Versuch $i ohne Ergebnis — neuer Versuch in 3s…"; sleep 3
           done
@@ -68,7 +76,14 @@ jobs:
           # (ssh exit != 0) und die Failure-Route wuerde nie greifen.
           set -o pipefail
           ssh -i ~/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes \
-            ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
+            ${{ secrets.BUILD_USER }}@${{ secrets.BUILD_HOST }} '
+              # Gemeinsamer Build-Lock: der Bau-Server teilt EINEN Checkout mit den
+              # Release-Bauten (android/desktop). Ohne den Lock traefe das
+              # `git reset --hard` hier auf einen laufenden Build im selben Baum.
+              exec 9>/root/.aregoland-build.lock
+              echo "[build-lock] warte auf gemeinsamen Build-Lock…"
+              flock -w 3600 9 || { echo "[build-lock] Lock nach 3600s nicht erhalten — anderer Build hängt (/root/.aregoland-build.lock)."; exit 1; }
+              echo "[build-lock] erhalten — serialisiert gegen deploy/desktop/android auf /root/Aregoland."
               set -euo pipefail
               cd /root/Aregoland
               git fetch origin main
@@ -77,9 +92,9 @@ jobs:
               # vor dem teuren Browser-Lauf — bricht direkt ab, wenn die
               # In-Chat-Anruf-Logik kaputt ist.
               npx tsx tests/call-log.smoke.mjs
-              # Vite-Dienst (5173) laeuft als systemd-Unit; der Test nutzt ihn
-              # (reuseExistingServer). Nur fuer den Fall, dass er nicht laeuft,
-              # startet Playwright ihn selbst aus der webServer-Config.
+              # Vite-Dienst (5173): auf dem Bau-Server gibt es keine systemd-Unit,
+              # Playwright startet ihn selbst aus der webServer-Config (Kaltstart
+              # ist hier der Regelfall). Die ausgelieferte App wird nicht gebraucht.
               #
               # ZWEI Netze (448bn):
               #  - call-e2e.spec.ts        : schneller Smoke (zwei CallManager, ein Kontext)

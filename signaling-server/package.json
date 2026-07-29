@@ -10,5 +10,10 @@
     "@aws-sdk/s3-request-presigner": "^3.1025.0",
     "better-sqlite3": "^11.3.0",
     "ws": "^8.18.0"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "better-sqlite3"
+    ]
   }
 }
