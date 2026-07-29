@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Aregoland — Signaling-Server neu bauen und starten.
-# Argument: `prod` (Default), `dev` oder `all`. Frontend (Vite/Nginx) wird NICHT angefasst.
+# Argumente: `prod` (Default), `dev` oder `all`; dazu optional `--if-changed`
+# (nur neu starten, wenn der laufende Dienst nicht dem Stand dieses Checkouts
+# entspricht). Frontend (Vite/Nginx) wird NICHT angefasst.
 #
 # Hintergrund: Seit 1131a laufen zwei Signaling-Container parallel — `aregoland-signaling`
 # (Port 3001, app.aregoland.eu) und `aregoland-signaling-dev` (Port 3002, dev.aregoland.eu).
@@ -8,11 +10,16 @@
 # (signaling-server/data/spaces.db) — WAL-Mode regelt Concurrency.
 set -euo pipefail
 
-TARGET="${1:-prod}"
-case "$TARGET" in
-  prod|dev|all) ;;
-  *) echo "Verwendung: $0 [prod|dev|all]" >&2; exit 1 ;;
-esac
+TARGET=""
+IF_CHANGED=0
+for arg in "$@"; do
+  case "$arg" in
+    prod|dev|all) TARGET="$arg" ;;
+    --if-changed) IF_CHANGED=1 ;;
+    *) echo "Verwendung: $0 [prod|dev|all] [--if-changed]" >&2; exit 1 ;;
+  esac
+done
+TARGET="${TARGET:-prod}"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 FLAG_FILE="/root/.signaling-restart-pending"
@@ -20,6 +27,82 @@ FLAG_FILE="/root/.signaling-restart-pending"
 if [[ $EUID -ne 0 ]]; then
   echo "Fehler: muss als root laufen" >&2
   exit 1
+fi
+
+# Jede Instanz hat ihr eigenes Image-Tag (`aregoland-signaling:app` und :dev),
+# damit ein Push auf `main` (= dev-Build) nicht versehentlich den Production-
+# Container neu startet. Dasselbe Dockerfile, nur das Tag unterscheidet sich.
+declare -A IMG_TAG=( [aregoland-signaling]=aregoland-signaling:app
+                    [aregoland-signaling-dev]=aregoland-signaling:dev )
+
+UNITS=()
+case "$TARGET" in
+  prod) UNITS=(aregoland-signaling) ;;
+  dev)  UNITS=(aregoland-signaling-dev) ;;
+  all)  UNITS=(aregoland-signaling aregoland-signaling-dev) ;;
+esac
+
+# ── Stand-Kennung: aus welchem Quell-Stand läuft der Dienst? ─────────────────
+# Jedes gebaute Image trägt die Kennung seines Quell-Stands als Label. Damit
+# lässt sich später fragen „läuft dort noch der Stand dieses Checkouts?" —
+# ohne diese Frage verschluckt ein einzelner roter Deploy-Lauf den Neustart
+# dauerhaft (deploy.yml entschied früher allein am Datei-Diff EINES Commits).
+STATE_LABEL="aregoland.signaling-state"
+# Alles, was den laufenden Dienst bestimmt: der Ordner, aus dem das Image
+# gebaut wird, und die beiden systemd-Units, die die Container starten.
+STATE_PATHS=(signaling-server aregoland-signaling.service aregoland-signaling-dev.service)
+
+# Git-Objekt-Kennungen aller verfolgten Dateien dieser Pfade zu einer kurzen
+# Kennung verdichten. Git-Kennungen, nicht Datei-Zeitstempel: derselbe Commit
+# ergibt auf jeder Maschine dieselbe Kennung. Nicht lesbar (kein Git-Checkout)
+# → leer, und leer heißt weiter unten „Neustart nicht überspringen".
+SOURCE_STATE=""
+if state_tree="$(git -C "$SCRIPT_DIR" ls-tree -r HEAD -- "${STATE_PATHS[@]}" 2>/dev/null)" \
+   && [[ -n "$state_tree" ]]; then
+  SOURCE_STATE="$(printf '%s\n' "$state_tree" | sha256sum | cut -c1-16)"
+fi
+
+# Kennung, mit der ein Container wirklich gestartet wurde: das Label des
+# Images, aus dem er entstanden ist. Über die Image-ID gelesen, nicht über das
+# Tag — ein neu gebautes `:app` darf nicht über einen Container hinwegtäuschen,
+# der noch aus dem alten Image läuft. Nichts lesbar → leere Ausgabe.
+container_state() {
+  local unit="$1" img_id state
+  img_id="$(docker inspect --format '{{.Image}}' "$unit" 2>/dev/null)" || return 0
+  [[ -n "$img_id" ]] || return 0
+  state="$(docker inspect --format "{{index .Config.Labels \"$STATE_LABEL\"}}" "$img_id" 2>/dev/null)" || return 0
+  if [[ "$state" == "<no value>" ]]; then state=""; fi
+  printf '%s' "$state"
+}
+
+if [[ $IF_CHANGED -eq 1 ]]; then
+  echo "→ Ausgelieferten Stand abgleichen (Soll: ${SOURCE_STATE:-unbekannt}) ..."
+  NEEDS_RESTART=0
+  if [[ -z "$SOURCE_STATE" ]]; then
+    echo "  ! Quell-Stand nicht aus Git lesbar — Neustart wird NICHT übersprungen"
+    NEEDS_RESTART=1
+  else
+    for unit in "${UNITS[@]}"; do
+      # Ein gestoppter Container hat keinen Stand, den man vergleichen könnte —
+      # und darf erst recht nicht gestoppt bleiben.
+      if ! systemctl is-active --quiet "$unit"; then
+        echo "  · $unit läuft nicht → Neustart"
+        NEEDS_RESTART=1
+        continue
+      fi
+      have="$(container_state "$unit")"
+      if [[ "$have" == "$SOURCE_STATE" ]]; then
+        echo "  ✓ $unit läuft auf dem Stand dieses Checkouts ($have)"
+      else
+        echo "  · $unit läuft auf ${have:-unbekanntem Stand} → Neustart"
+        NEEDS_RESTART=1
+      fi
+    done
+  fi
+  if [[ $NEEDS_RESTART -eq 0 ]]; then
+    echo "✓ Signaling ist auf Stand — kein Neustart nötig ($TARGET)"
+    exit 0
+  fi
 fi
 
 # ── systemd Service-Files aktualisieren (falls geändert) ─────────────────────
@@ -38,18 +121,6 @@ if [[ $SERVICES_CHANGED -eq 1 ]]; then
 fi
 
 # ── Docker-Image bauen ───────────────────────────────────────────────────────
-# Jede Instanz hat ihr eigenes Image-Tag (`aregoland-signaling:app` und :dev),
-# damit ein Push auf `main` (= dev-Build) nicht versehentlich den Production-
-# Container neu startet. Dasselbe Dockerfile, nur das Tag unterscheidet sich.
-declare -A IMG_TAG=( [aregoland-signaling]=aregoland-signaling:app
-                    [aregoland-signaling-dev]=aregoland-signaling:dev )
-
-UNITS=()
-case "$TARGET" in
-  prod) UNITS=(aregoland-signaling) ;;
-  dev)  UNITS=(aregoland-signaling-dev) ;;
-  all)  UNITS=(aregoland-signaling aregoland-signaling-dev) ;;
-esac
 
 # Tags, die wirklich (re)gebaut werden müssen.
 TAGS_TO_BUILD=()
@@ -62,6 +133,9 @@ mapfile -t TAGS_TO_BUILD < <(printf "%s\n" "${TAGS_TO_BUILD[@]}" | sort -u)
 
 BUILD_ARGS=()
 for tag in "${TAGS_TO_BUILD[@]}"; do BUILD_ARGS+=(-t "$tag"); done
+# Stand-Kennung ins Image brennen — daran erkennt der nächste Deploy, ob der
+# laufende Dienst schon dieser Quell-Stand ist.
+if [[ -n "$SOURCE_STATE" ]]; then BUILD_ARGS+=(--label "$STATE_LABEL=$SOURCE_STATE"); fi
 echo "→ Docker-Image bauen: ${TAGS_TO_BUILD[*]} ..."
 docker build --no-cache "${BUILD_ARGS[@]}" "$SCRIPT_DIR/signaling-server" --quiet
 echo "  ✓ Image(s) bereit"
@@ -91,6 +165,20 @@ if [ "$CONTAINER_HASH" != "$LOCAL_HASH" ]; then
   exit 1
 fi
 echo "  ✓ Code-Verifikation erfolgreich"
+
+# Stand-Kennung gegenprüfen: fehlt sie am laufenden Image, kann `--if-changed`
+# den ausgelieferten Stand nicht erkennen und startet ab dann bei JEDEM Deploy
+# neu. Das ist die sichere Richtung (nie zu wenig), soll aber im Log stehen und
+# nicht stumm passieren — darum nur ein Hinweis, kein Abbruch: der Dienst läuft
+# an dieser Stelle schon korrekt auf dem neuen Stand.
+if [[ -n "$SOURCE_STATE" ]]; then
+  STAMPED="$(container_state "$PRIMARY_CONTAINER")"
+  if [[ "$STAMPED" == "$SOURCE_STATE" ]]; then
+    echo "  ✓ Stand-Kennung: $STAMPED"
+  else
+    echo "  ! Stand-Kennung fehlt am laufenden Image (erwartet $SOURCE_STATE, gefunden ${STAMPED:-keine}) — der nächste Deploy startet vorsorglich neu" >&2
+  fi
+fi
 
 # ── Flag-Datei entfernen ─────────────────────────────────────────────────────
 if [[ -f "$FLAG_FILE" ]]; then

@@ -35,12 +35,13 @@ Entwickler (lokal) → Forgejo (aregoland/aregoland, Branch: main)
 
 ### Forgejo Actions (deploy.yml)
 
-Der Workflow erkennt automatisch ob Frontend- oder Signaling-Änderungen anstehen
-(Job `detect-changes`, Pfad-Filter `signaling-server/`):
+Der Workflow erkennt am Pfad-Filter `signaling-server/` (Job `detect-changes`), ob
+das Frontend gebaut werden muss:
 
-- **Frontend-Änderungen** → SSH auf Server, Code pullen, `./restart-frontend.sh`, danach Health-Check.
-- **Signaling-only Änderung** → nur Code pullen, dann Flag `/root/.signaling-restart-pending` setzen — der eigentliche Restart läuft via systemd timer `signaling-restart.timer` täglich um 03:00.
-- **Manueller Trigger (`workflow_dispatch`)** → Full Deploy via `./start.sh`.
+- **Frontend-Änderungen** (`frontend_changed`) → auf dem Bau-Server bauen, Bündel zum App-Server übertragen, dort ausliefern (`./restart-frontend.sh all --publish-only`), danach Health-Check.
+- **Signaling-only Änderung** → kein Frontend-Bau, nur Code pullen.
+- **Signaling-Neustart** → hängt NICHT am Datei-Diff, sondern am wirklich ausgelieferten Stand: der Schritt „Signaling-Stand abgleichen" läuft bei jedem Push und ruft `./restart-signaling.sh all --if-changed`, das nur bei Abweichung baut und neu startet (Doku: `0 App Modul.md` 0.20).
+- **Manueller Trigger (`workflow_dispatch`)** → Job `deploy-manual`: Voll-Redeploy auf dem App-Server (`restart-frontend.sh all` + `restart-signaling.sh all`, ohne Schalter also immer).
 
 Auf dem Server passiert in jedem Fall:
 ```bash
@@ -90,15 +91,24 @@ Cache-Header (kritisch):
 
 ## Signaling-Server Restart
 
-Der Signaling-Server wird NICHT direkt beim Deploy neu gestartet.
-Stattdessen setzt der Workflow die Flag-Datei `/root/.signaling-restart-pending`.
-Der systemd timer `signaling-restart.timer` prüft täglich um 03:00 ob die Flag existiert
-und führt dann `./restart-signaling.sh` aus.
+Der Deploy startet den Signaling-Server direkt — aber nur, wenn der laufende
+Container nicht schon dem Stand des Checkouts entspricht. Die Kennung des
+Quell-Stands steckt als Image-Label `aregoland.signaling-state` im gebauten
+Image; `--if-changed` liest sie aus dem Image des laufenden Containers zurück
+(Details + Grenzen: `0 App Modul.md` 0.20).
 
 ```bash
-systemctl status signaling-restart.timer   # Timer-Status prüfen
-systemctl list-timers signaling-restart    # Nächste Ausführung
+# Läuft der Container auf dem Stand des Checkouts?
+cd /root/Aregoland && ./restart-signaling.sh all --if-changed   # sagt es und tut nur bei Abweichung etwas
+docker inspect --format '{{.Image}}' aregoland-signaling        # Image-ID des laufenden Containers
+docker inspect --format '{{index .Config.Labels "aregoland.signaling-state"}}' <image-id>
+git ls-tree -r HEAD -- signaling-server aregoland-signaling.service aregoland-signaling-dev.service | sha256sum | cut -c1-16   # Soll-Kennung
 ```
+
+Der systemd-Timer `signaling-restart.timer` (03:00 Europe/Berlin) ist ein
+Überrest aus der Zeit vor dem direkten Neustart: er tut nur etwas, wenn die
+Flag-Datei `/root/.signaling-restart-pending` existiert, und die setzt niemand
+mehr — `restart-signaling.sh` räumt sie nur noch weg, falls sie herumliegt.
 
 ## Checkliste: "Änderungen kommen nicht online"
 

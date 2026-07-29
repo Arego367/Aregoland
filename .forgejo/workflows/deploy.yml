@@ -25,23 +25,24 @@ jobs:
     runs-on: ubuntu-latest
     if: github.event_name == 'push'
     outputs:
-      signaling_changed: ${{ steps.changes.outputs.signaling }}
       frontend_changed: ${{ steps.changes.outputs.frontend }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 2
+      # Nur der FRONTEND-Zweig haengt am Datei-Diff dieses einen Commits — er
+      # zieht sich selbst nach, weil jeder Frontend-Bau aus origin/main baut,
+      # nicht aus dem Diff. Fuer den Signaling-Zweig war genau dieser Diff die
+      # Falle (Aufgabe 950): scheiterte der Lauf eines Signaling-Commits, sahen
+      # alle spaeteren Laeufe kein signaling-server/ mehr und der Container lief
+      # unbestimmt lange auf dem alten Stand. Der Neustart entscheidet darum
+      # nicht mehr hier, sondern am wirklich ausgelieferten Stand (siehe unten).
       - name: Detect changed paths
         id: changes
         run: |
           CHANGED=$(git diff --name-only HEAD~1 HEAD)
           echo "Changed files:"
           echo "$CHANGED"
-          if echo "$CHANGED" | grep -q '^signaling-server/'; then
-            echo "signaling=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "signaling=false" >> "$GITHUB_OUTPUT"
-          fi
           if echo "$CHANGED" | grep -qv '^signaling-server/'; then
             echo "frontend=true" >> "$GITHUB_OUTPUT"
           else
@@ -280,13 +281,22 @@ jobs:
               git reset --hard origin/main
             '
 
-      - name: Restart BOTH signaling containers (signaling-prod:3001 + signaling-dev:3002)
-        if: needs.detect-changes.outputs.signaling_changed == 'true'
+      # Laeuft bei JEDEM Push — die Entscheidung faellt auf dem App-Server am
+      # wirklich ausgelieferten Stand, nicht am Datei-Diff dieses Commits.
+      # `--if-changed` vergleicht die Stand-Kennung des laufenden Containers
+      # (Label des Images, aus dem er entstanden ist) mit dem Checkout und
+      # startet nur bei Abweichung neu. Vorher hing der Schritt an
+      # `signaling_changed`: ein einzelner roter Lauf (z.B. Kern-Ablauf-Gate rot
+      # an FREMDEM Code) liess den Neustart ausfallen, und kein spaeterer Lauf
+      # holte ihn nach, weil dessen Diff kein signaling-server/ mehr enthielt.
+      # Belegter Fall: Commit 810ee4fc lag auf main, der Container lief
+      # stundenlang weiter auf dem Stand davor — ohne dass es auffiel.
+      - name: Signaling-Stand abgleichen (Neustart nur bei Abweichung)
         run: |
           ssh -i ~/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes \
             ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
               cd /root/Aregoland
-              ./restart-signaling.sh all
+              ./restart-signaling.sh all --if-changed
             '
 
       # 588a: Nest-Ein-Befehl-Installer öffentlich bereitstellen. Läuft IMMER
