@@ -52,6 +52,20 @@ function ToastItem({ toast }: { toast: ActiveAppToast }) {
     fn();
   };
 
+  // Antippbarer Toast MIT Aktions-Knöpfen: der Container wird dann NICHT selbst
+  // zum Knopf. Zwei Gründe: (1) Knopf im Knopf ist ungültiges ARIA (axe
+  // „nested-interactive"); (2) der Container-Handler fängt Enter/Space der
+  // inneren Knöpfe ab — deren `keydown` blubbert hoch, das `preventDefault`
+  // schluckt den Knopf-Klick, und statt „Annehmen" löst der Antipp-Weg aus.
+  // Tastatur und Screenreader kämen damit an die Aktionen nicht heran (EAA).
+  // Stattdessen bekommt das Öffnen einen eigenen Knopf in der Aktions-Reihe;
+  // der Container-Tap bleibt für Maus/Finger unverändert erhalten.
+  const containerIsButton = Boolean(toast.onClick) && actions.length === 0;
+  const buttons: AppToastAction[] =
+    toast.onClick && actions.length > 0
+      ? [...actions, { label: t("common.open"), onAction: toast.onClick }]
+      : actions;
+
   return (
     <motion.div
       initial={{ y: -80, opacity: 0 }}
@@ -62,7 +76,7 @@ function ToastItem({ toast }: { toast: ActiveAppToast }) {
       // Text beim Einblenden vor. Warnung/Fehler dringlicher (assertive).
       aria-live={tone.live}
       aria-atomic="true"
-      {...(toast.onClick
+      {...(containerIsButton
         ? {
             role: "button",
             tabIndex: 0,
@@ -75,20 +89,23 @@ function ToastItem({ toast }: { toast: ActiveAppToast }) {
           }
         : { role: "status" })}
       className={`pointer-events-auto w-max max-w-full px-5 py-2.5 rounded-xl shadow-2xl ${tone.className} ${
-        toast.onClick
-          ? "cursor-pointer active:scale-[0.98] transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current"
-          : ""
+        toast.onClick ? "cursor-pointer active:scale-[0.98] transition-transform" : ""
+      } ${
+        containerIsButton ? "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current" : ""
       }`}
     >
       <div className="flex items-center justify-center gap-2">
         {toast.icon ?? <ToneIcon size={16} aria-hidden="true" className="shrink-0" />}
         <p className="text-sm font-medium text-center">{toast.text}</p>
       </div>
-      {actions.length > 0 && (
-        <div className="flex items-center justify-center gap-2 mt-2">
-          {actions.map((action) => (
+      {/* Knopf-Reihe umbrechend: mit Antipp-Ziel kommt zu den Aktionen der
+          Öffnen-Knopf dazu — drei Knöpfe passen auf einem schmalen Gerät nicht
+          in eine Zeile. */}
+      {buttons.length > 0 && (
+        <div className="flex flex-wrap items-center justify-center gap-2 mt-2">
+          {buttons.map((action, i) => (
             <button
-              key={action.label}
+              key={`${i}:${action.label}`}
               onClick={(e) => {
                 e.stopPropagation();
                 runOnce(action.onAction);
@@ -102,7 +119,9 @@ function ToastItem({ toast }: { toast: ActiveAppToast }) {
           ))}
         </div>
       )}
-      {toast.onClick && (
+      {/* Hinweiszeile nur ohne Aktions-Knöpfe — sonst steht das Öffnen als
+          eigener Knopf da und die Zeile wäre doppelt gemoppelt. */}
+      {containerIsButton && (
         <p className="text-[10px] opacity-60 mt-1 text-center">{t("common.tapToOpen")}</p>
       )}
     </motion.div>

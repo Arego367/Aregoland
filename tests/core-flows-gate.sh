@@ -626,6 +626,19 @@ PLAYWRIGHT_TESTS=(
   #       Handy-Version draussen ist, die niemand mehr bedienen kann. Ohne
   #       Browser-Anmeldung und ohne WebRTC → ~10 s, deterministisch.
   tests/eaa-basics.spec.ts
+  # EAA — Toast mit Aktions-Knoepfen an der Tastatur. Der Toast-Baustein
+  #       (0 App Modul.md 0.1.20) traegt die Antwort-Knoepfe auf Anfragen, die
+  #       eine Antwort brauchen: „Annehmen"/„Ablehnen" einer Haus-Beitrittsanfrage,
+  #       „Zulassen"/„Ablehnen" der Kind-Aktionsanfrage. Trug derselbe Toast
+  #       zusaetzlich ein Antipp-Ziel, fing der Rahmen als Knopf das Enter/Space
+  #       der inneren Knoepfe ab — mit der Maus kam „Annehmen", mit der Tastatur
+  #       etwas anderes. Genau die „leise kaputt"-Klasse: mit Maus getestet faellt
+  #       es nie auf, wer nicht tippen kann, kommt an die Antwort nicht heran
+  #       (WCAG 2.1.1) und ein Knopf im Knopf ist ungueltiges ARIA. Gegenprobe vor
+  #       dem Eintragen: Rahmen wieder bedingungslos zum Knopf gemacht → 5 der 9
+  #       Tests rot, zurueckgedreht → gruen. Ohne Browser-Anmeldung und ohne
+  #       WebRTC → ~15 s, deterministisch.
+  tests/app-toast-keyboard.spec.ts
   # ZIEHEN & ABLEGEN — der Eigenbau-Baustein (ui/DragDrop.tsx) traegt die
   #       Reihenfolge der Startseiten-Kacheln, der Haus-Kacheln, der
   #       Wetter-Werte, der Zeitblöcke und der Kalender-Rangfolge. Bricht er,

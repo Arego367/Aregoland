@@ -1428,17 +1428,17 @@ export default function App() {
   }, [advancePendingShare]);
 
   // 864: Sofort-Einblendung beim Eintreffen einer neuen Freigabe — Toast mit
-  // Annehmen/Ablehnen (überlebt Verdrängung, weil Aktions-Toast) plus Tap öffnet
-  // den Dialog. Annehmen/Ablehnen greifen per share.id auf den aktuellen Stand zu.
+  // Annehmen/Ablehnen (überlebt Verdrängung, weil Aktions-Toast).
+  // Annehmen/Ablehnen greifen per share.id auf den aktuellen Stand zu.
   useEffect(() => {
     const onAdded = (e: Event) => {
       const share = (e as CustomEvent<PendingShare>).detail;
       if (!share) return;
       const text = pendingShareText(share, (k, v) => i18n.t(k, v ?? {}));
-      // Kein `onClick` am Toast: mit gesetztem onClick würde der Toast-Container zu
-      // role=button + Tastatur-Handler, der das Enter/Space auf den inneren
-      // Annehmen/Ablehnen-Knöpfen abfängt (EAA-Bruch). Die Knöpfe reichen; den vollen
-      // Dialog erreicht man über den Menschen-Eintrag (tastatur-tauglich).
+      // Bewusst ohne `onClick`: die zwei Knöpfe reichen, den vollen Dialog
+      // erreicht man über den Menschen-Eintrag. (Der frühere Grund — der
+      // Toast-Rahmen fing als Knopf das Enter/Space der inneren Knöpfe ab — ist
+      // im Baustein behoben, `0 App Modul.md` 0.1.20.)
       showAppToast({
         text,
         type: 'info',
