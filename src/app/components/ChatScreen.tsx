@@ -76,7 +76,7 @@ interface ChatScreenProps {
   p2pStatus: P2PStatus;
   p2pError: string | null;
   sendP2PMessage: (text: string, msgId: string) => Promise<'delivered' | 'pending' | false>;
-  sendP2PFile: (fileData: string, fileName: string, fileMime: string, msgId: string) => Promise<boolean>;
+  sendP2PFile: (fileData: Blob | string, fileName: string, fileMime: string, msgId: string, mediaId?: string) => Promise<boolean>;
   sendP2PEdit: (msgId: string, newText: string) => Promise<boolean>;
   sendP2PDelete: (msgId: string) => Promise<boolean>;
   /** „Für beide löschen": sendet ein chat_clear-Signal oder queued bei Offline */
@@ -1829,39 +1829,43 @@ export default function ChatScreen({
     if (!file) return;
     e.target.value = ''; // reset für erneute Auswahl
 
-    // 524ci: keine feste Größengrenze mehr — normale Anhänge zwischen Nutzern sind
-    // deren Sache. Die Datei reist gechunkt über den P2P-DataChannel (sendP2PFile),
-    // die Wiederhol-Queue liegt in IndexedDB (kein localStorage-Limit). Bis 536 den
-    // Direkt-Transfer fertig hat, fließen große Dateien noch durch den Server-Proxy
-    // — in der Testphase akzeptiert, der Direkt-Weg zieht nach.
+    // 879: KEINE Größen-Grenze — auch nicht mehr die unausgesprochene.
+    //
+    // Bis hierher gab es keine Zahl, aber sehr wohl eine Grenze: die Datei wurde
+    // mit `readAsDataURL` KOMPLETT als eine Base64-Zeichenkette gelesen, und die
+    // lag danach mehrfach da (Nachricht, Medien-Speicher, Wiederhol-Queue je
+    // Ziel-Gerät). Eine JS-Zeichenkette fasst rund 512 MB — darüber starb der
+    // Tab, ohne dass irgendwo eine Grenze stand.
+    //
+    // Jetzt wandert die Datei als Blob weiter: der Medien-Speicher legt sie roh
+    // ab, der Sende-Pfad liest sie stückweise (`Blob.slice`) und der Empfänger
+    // legt die Stücke sofort auf die Platte. Bricht die Leitung ab, wird beim
+    // nächsten Anlauf dort weitergemacht — torrent-artig. Einzige Schranke ist
+    // der Platz auf der Platte.
+    const isImage = file.type.startsWith('image/');
+    const msgId = Date.now().toString();
+    const ts = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-    const reader = new FileReader();
-    reader.onload = async () => {
-      const base64 = (reader.result as string).split(',')[1]; // nur Daten-Teil
-      const isImage = file.type.startsWith('image/');
-      const msgId = Date.now().toString();
-      const ts = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-
-      const newMsg: Message = {
-        id: msgId,
-        text: file.name,
-        sender: 'me',
-        timestamp: ts,
-        status: 'sent',
-        type: isImage ? 'image' : 'file',
-        fileData: reader.result as string, // data:mime;base64,...
-        fileName: file.name,
-        fileMime: file.type,
-      };
-      const storedMsg = await externalizeMedia(newMsg, 'direct');
-      appendOwnMessage(storedMsg); // 896: sofort persistent, nicht erst im Effekt
-      onLastMessageRef.current?.(isImage ? 'Bild' : file.name);
-
-      // Chunked über P2P senden (nicht als Text-Nachricht, sondern via sendFile)
-      const sent = await sendP2PFile(base64, file.name, file.type, msgId);
-      setMessages((prev) => prev.map((m) => m.id === msgId ? { ...m, status: sent ? m.status : 'pending' } : m));
+    const newMsg: Message = {
+      id: msgId,
+      text: file.name,
+      sender: 'me',
+      timestamp: ts,
+      status: 'sent',
+      type: isImage ? 'image' : 'file',
+      fileBlob: file,
+      fileName: file.name,
+      fileMime: file.type,
     };
-    reader.readAsDataURL(file);
+    const storedMsg = await externalizeMedia(newMsg, 'direct');
+    appendOwnMessage(storedMsg); // 896: sofort persistent, nicht erst im Effekt
+    onLastMessageRef.current?.(isImage ? 'Bild' : file.name);
+
+    // Gestückelt über P2P senden. `mediaId` reicht der Wiederhol-Queue als
+    // Verweis — die Bytes liegen schon im Medien-Speicher und werden nicht je
+    // Ziel-Gerät ein weiteres Mal abgelegt.
+    const sent = await sendP2PFile(file, file.name, file.type, msgId, storedMsg.mediaId);
+    setMessages((prev) => prev.map((m) => m.id === msgId ? { ...m, status: sent ? m.status : 'pending' } : m));
   };
 
   // ── Sprachnachricht aufnehmen ───────────────────────────────────────────────

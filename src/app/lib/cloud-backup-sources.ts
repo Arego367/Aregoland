@@ -18,6 +18,7 @@
 import { registerBackupBinarySource } from '@/app/lib/cloud-backup-engine';
 import { diaryBinarySource } from '@/app/lib/diary-media';
 import { chatMediaBinarySource, migrateInlineChatMedia, sweepOrphanedChatMedia } from '@/app/lib/chat-media';
+import { sweepStaleIncoming } from '@/app/lib/file-chunk-store';
 import { purgeExpiredPendingDecrypt } from '@/app/lib/space-chats';
 import { reduceMirrorMedia, reduceColdestUnderPressure } from '@/app/lib/media-mirror-reduce';
 
@@ -51,6 +52,11 @@ export function initCloudBackupSources(): void {
   // Warte-Puffers wegräumen (Key kam nach Tagen nicht → Müll). Getrennt vom
   // Medien-Lauf, weil rein synchron und ohne Bezug zum Medien-Speicher.
   try { purgeExpiredPendingDecrypt(); } catch { /* Puffer nicht säubern ist die sichere Seite */ }
+  // 879: Ebenso die Stücke abgebrochener Datei-Übertragungen, die niemand mehr
+  // fortsetzt. Ohne das bliebe der Anfang einer abgebrochenen Riesen-Datei für
+  // immer auf der Platte liegen. Die Frist ist großzügig (eine Woche), damit
+  // eine Wiederaufnahme nach ein paar Tagen offline noch greift.
+  void sweepStaleIncoming().catch(() => { /* nicht aufräumen ist die sichere Seite */ });
 
   // Behalten je Gerät (851, Stufe 2): Nach jedem Sicherungs-Lauf ein „nur
   // Vorschau"-Gerät die frisch gesicherten großen Chat-/Tagebuch-Fotos aufs

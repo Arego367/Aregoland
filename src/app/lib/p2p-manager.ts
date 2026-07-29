@@ -47,6 +47,18 @@ import type { AccountDevice } from '@/app/lib/account-devices';
 import type { MlsWelcomeInner } from '@/app/lib/mls/welcome';
 import { INTERNAL_CONTROL_TYPES, looksLikeInternalControlText } from '@/app/lib/internal-control-types';
 import {
+  RESUME_MIN_BYTES,
+  base64StringToBlob,
+  base64ToBytes,
+  beginIncoming,
+  appendIncomingChunk,
+  chunkCountForSize,
+  dropIncoming,
+  finishIncoming,
+  isIncomingComplete,
+  readChunkBase64,
+} from '@/app/lib/file-chunk-store';
+import {
   RENEGOTIATE_CLEANUP_MS,
   renegotiateAfterCleanup,
   renegotiateDelayMs,
@@ -99,6 +111,13 @@ export interface P2PIncomingMessage {
   /** Nur bei Datei-Nachrichten / Diskussions-Markern */
   type?: 'text' | 'image' | 'audio' | 'file' | 'task_discussion_marker';
   fileData?: string;
+  /**
+   * 879: Die Bytes einer GROSSEN Datei — roh als Blob statt als DataURL-
+   * Zeichenkette. So kommt jede Datei an, die gestückelt und wiederaufnehmbar
+   * übertragen wurde; eine Zeichenkette wäre bei rund 512 MB am Ende.
+   * Der Empfangs-Pfad legt sie über `externalizeMedia` im Medien-Speicher ab.
+   */
+  fileBlob?: Blob;
   fileName?: string;
   fileMime?: string;
   /** Die Nachrichten-ID des Senders — für Lesebestätigungen */
@@ -490,6 +509,12 @@ const DELIVERY_ACK_TIMEOUT_MS = 6_000;
 // Dateien beim Empfänger dauert, ein 6-s-Timeout mitten in erfolgreicher Übertragung
 // würde grundlos wecken.
 const FILE_DELIVERY_ACK_TIMEOUT_MS = 30_000;
+
+// 879: So lange wartet der Absender einer großen Datei auf den Wiederaufnahme-
+// Punkt des Empfängers (`file_resume`). Läuft die Frist ab — etwa weil die
+// Gegenseite eine Fassung ohne Wiederaufnahme hat —, fängt die Übertragung wie
+// bisher bei Stück 0 an. Kurz gehalten: es kostet einmal Hin und Zurück.
+const FILE_RESUME_TIMEOUT_MS = 5_000;
 
 // 666: Kurze Pong-Frist NUR für die Anruf-Weck-Pfade (ensureFreshConnection
 // mit urgent=true — eingehender Anruf-Push / Annehmen am gesperrten Gerät).
@@ -1410,6 +1435,23 @@ export class P2PManager {
     groupMeta?: { name: string; avatar?: string };
     members?: P2PIncomingGroupMessage['members'];
   }> | null = null;
+  /**
+   * 879: Große Dateien im Strom-Modus. Die Bytes liegen NICHT hier, sondern
+   * stückweise im `file-chunk-store` — hier stehen nur die Kopfdaten, damit die
+   * fertige Datei am Ende der richtigen Nachricht zugeordnet wird.
+   * Key = `${roomId}|${chunkId}`.
+   */
+  private streamingFiles = new Map<string, {
+    tid: string; roomId: string; fileName: string; fileMime: string; totalChunks: number;
+    groupId?: string; senderDeviceId?: string; senderName?: string;
+    groupMeta?: { name: string; avatar?: string };
+    members?: P2PIncomingGroupMessage['members'];
+  }>();
+  /**
+   * 879: Wer gerade auf den Wiederaufnahme-Punkt der Gegenseite wartet
+   * (`file_resume`). Key = `${roomId}|${chunkId}`.
+   */
+  private fileResumeWaiters = new Map<string, (fromIdx: number) => void>();
   private messageCb: MessageCb | null = null;
   private statusCb: StatusCb | null = null;
   private contactCb: ContactCb | null = null;
@@ -2074,45 +2116,109 @@ export class P2PManager {
     }
   }
 
-  /** Sendet eine Datei in Chunks über den DataChannel (max 14KB pro Chunk) */
-  async sendFile(roomId: string, fileData: string, fileName: string, fileMime: string, msgId: string): Promise<boolean> {
+  /**
+   * Schiebt die Stücke einer Datei über eine offene Leitung — der gemeinsame
+   * Motor für 1:1 (`sendFile`) und Gruppe (`sendGroupFile`).
+   *
+   * KEINE GRÖSSEN-GRENZE: Gelesen wird stückweise aus der Quelle (`Blob.slice`),
+   * nie die ganze Datei auf einmal. Damit ist die einzige Schranke der Platz auf
+   * der Platte, nicht mehr die Länge einer JS-Zeichenkette.
+   *
+   * Das Draht-Format ist unverändert (14 000 Base64-Zeichen je Stück, aneinander-
+   * gereiht ergeben sie das Base64 der ganzen Datei) — ein Client aus der Zeit
+   * davor versteht die Stücke weiterhin.
+   */
+  private async streamFileChunks(
+    c: Conn & { channel: RTCDataChannel },
+    source: Blob,
+    totalChunks: number,
+    fromIdx: number,
+    frame: (idx: number, data: string) => string,
+  ): Promise<void> {
+    for (let i = fromIdx; i < totalChunks; i++) {
+      const data = await readChunkBase64(source, i);
+      const chunkEncrypted = await this.encryptForConn(c, frame(i, data), 'file');
+      if (c.destroyed || c.channel.readyState !== 'open') throw new Error('channel_closed');
+      c.channel.send(chunkEncrypted);
+      // Kurz warten damit DataChannel-Buffer nicht überläuft
+      if (c.channel.bufferedAmount > 64_000) {
+        await new Promise<void>((resolve) => {
+          const check = () => {
+            if (!c.channel || c.channel.readyState !== 'open' || c.channel.bufferedAmount < 16_000) resolve();
+            else setTimeout(check, 10);
+          };
+          check();
+        });
+      }
+    }
+  }
+
+  /**
+   * Der Wiederaufnahme-Punkt der Gegenseite: ab welchem Stück sie die Datei
+   * haben will. Der Empfänger antwortet auf `file_start` mit `file_resume`.
+   *
+   * Nur bei großen Dateien überhaupt gefragt — bei kleinen kostet das Warten
+   * mehr, als eine erneute Übertragung sparen würde, und ein Client aus der Zeit
+   * davor antwortet gar nicht (dann fängt es wie bisher bei 0 an).
+   */
+  private async awaitResumePoint(roomId: string, chunkId: string, size: number): Promise<number> {
+    if (size < RESUME_MIN_BYTES) return 0;
+    const key = `${roomId}|${chunkId}`;
+    return new Promise<number>((resolve) => {
+      const timer = setTimeout(() => {
+        this.fileResumeWaiters.delete(key);
+        resolve(0);
+      }, FILE_RESUME_TIMEOUT_MS);
+      this.fileResumeWaiters.set(key, (idx) => {
+        clearTimeout(timer);
+        this.fileResumeWaiters.delete(key);
+        resolve(idx);
+      });
+    });
+  }
+
+  /**
+   * Sendet eine Datei gestückelt über den DataChannel — in jeder Größe.
+   *
+   * `source` ist der Blob der Datei; eine Base64-Zeichenkette wird noch
+   * angenommen (Bestands-Einträge der Wiederhol-Queue, kleine Anhänge) und
+   * einmalig zum Blob gemacht.
+   */
+  async sendFile(roomId: string, source: Blob | string, fileName: string, fileMime: string, msgId: string): Promise<boolean> {
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
     if (await this.chatFailClosed(roomId)) return false;
     try {
-      const CHUNK_SIZE = 14_000; // 14KB Base64 pro Chunk → ~19KB verschlüsselt
-      const totalChunks = Math.ceil(fileData.length / CHUNK_SIZE);
+      const blob = typeof source === 'string' ? base64StringToBlob(source, fileMime) : source;
+      const totalChunks = chunkCountForSize(blob.size);
       const chunkId = msgId;
 
       // File-Transfer: pro Chunk verschlüsseln (ECDH bleibt, Signal ratchetet pro Chunk)
-      // 1. Metadaten senden
-      const meta = JSON.stringify({ _t: 'file_start', chunkId, fileName, fileMime, totalChunks });
+      // 1. Metadaten senden. `size` ist neu und sagt der Gegenseite „ich kann
+      //    fortsetzen" — ein alter Client überliest das Feld und bekommt genau
+      //    den bisherigen Ablauf.
+      const meta = JSON.stringify({ _t: 'file_start', chunkId, fileName, fileMime, totalChunks, size: blob.size });
       const metaEncrypted = await this.encryptForConn(c, meta, 'file');
       c.channel.send(metaEncrypted);
 
-      // 2. Chunks senden
-      for (let i = 0; i < totalChunks; i++) {
-        const data = fileData.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
-        const chunk = JSON.stringify({ _t: 'file_chunk', chunkId, idx: i, data });
-        const chunkEncrypted = await this.encryptForConn(c, chunk, 'file');
-        c.channel.send(chunkEncrypted);
-        // Kurz warten damit DataChannel-Buffer nicht überläuft
-        if (c.channel.bufferedAmount > 64_000) {
-          await new Promise<void>((resolve) => {
-            const check = () => {
-              if (!c.channel || c.channel.bufferedAmount < 16_000) resolve();
-              else setTimeout(check, 10);
-            };
-            check();
-          });
-        }
-      }
+      // 2. Ab wo? Bei einer abgebrochenen Riesen-Datei setzt der Empfänger am
+      //    letzten abgelegten Teil auf, statt alles noch einmal zu holen.
+      const fromIdx = await this.awaitResumePoint(roomId, chunkId, blob.size);
+
+      // 3. Stücke senden
+      await this.streamFileChunks(c, blob, totalChunks, fromIdx, (idx, data) =>
+        JSON.stringify({ _t: 'file_chunk', chunkId, idx, data }),
+      );
       // 802 (4.77): Auf die Datei-Quittung des Empfängers warten — aber NUR bei
       // quittungs-fähiger Gegenseite (ein alter Client quittiert Dateien nie; sonst
       // wecke ich grundlos und übertrüge die Datei bei jedem Wiederverbinden neu).
       // Der Empfänger quittiert die chunkId (= msgId) über denselben `msg_ack`-Kanal
       // nach dem Zusammenbau. Längere Frist als Text (Reassembly braucht Zeit).
-      if (roomId.includes(':') && this.peerSupportsDelivery(roomId)) {
+      //
+      // 879: NICHT, wenn gar nichts mehr zu senden war (der Empfänger hatte schon
+      // alles und hat direkt quittiert) — die Quittung kann dann VOR dem Stellen
+      // des Weckers eintreffen, und der liefe danach ins Leere.
+      if (fromIdx < totalChunks && roomId.includes(':') && this.peerSupportsDelivery(roomId)) {
         this.armDeliveryAck(roomId, msgId, FILE_DELIVERY_ACK_TIMEOUT_MS);
       }
       return true;
@@ -2901,7 +3007,7 @@ export class P2PManager {
   async sendGroupFile(args: {
     groupId: string;
     msgId: string;
-    fileData: string;
+    fileData: Blob | string;
     fileName: string;
     fileMime: string;
     senderDeviceId: string;
@@ -2911,6 +3017,12 @@ export class P2PManager {
     members?: Array<{ deviceId: string; displayName: string; avatar?: string; role?: 'owner' | 'admin' | 'member' }>;
   }): Promise<Array<{ deviceId: string; delivered: boolean }>> {
     const results: Array<{ deviceId: string; delivered: boolean }> = [];
+    // Einmal zum Blob, dann für JEDES Mitglied stückweise gelesen — die Datei
+    // liegt nie am Stück im Speicher, auch nicht bei zwanzig Empfängern.
+    const blob = typeof args.fileData === 'string'
+      ? base64StringToBlob(args.fileData, args.fileMime)
+      : args.fileData;
+    const totalChunks = chunkCountForSize(blob.size);
     for (const target of args.perMemberRoomIds) {
       const c = this.conns.get(target.roomId);
       // 664: fail-closed wie beim 1:1-sendFile — keine ungepruefte Leitung.
@@ -2919,8 +3031,6 @@ export class P2PManager {
         continue;
       }
       try {
-        const CHUNK_SIZE = 14_000;
-        const totalChunks = Math.ceil(args.fileData.length / CHUNK_SIZE);
         const meta = JSON.stringify({
           _t: 'group_file_start',
           chunkId: args.msgId,
@@ -2928,6 +3038,7 @@ export class P2PManager {
           fileName: args.fileName,
           fileMime: args.fileMime,
           totalChunks,
+          size: blob.size,
           senderDeviceId: args.senderDeviceId,
           senderName: args.senderName,
           groupMeta: args.groupMeta,
@@ -2935,27 +3046,16 @@ export class P2PManager {
         });
         const metaEncrypted = await this.encryptForConn(c, meta, 'file');
         c.channel.send(metaEncrypted);
-        for (let i = 0; i < totalChunks; i++) {
-          const data = args.fileData.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
-          const chunk = JSON.stringify({
+        const fromIdx = await this.awaitResumePoint(target.roomId, args.msgId, blob.size);
+        await this.streamFileChunks(c, blob, totalChunks, fromIdx, (idx, data) =>
+          JSON.stringify({
             _t: 'group_file_chunk',
             chunkId: args.msgId,
             groupId: args.groupId,
-            idx: i,
+            idx,
             data,
-          });
-          const chunkEncrypted = await this.encryptForConn(c, chunk, 'file');
-          c.channel.send(chunkEncrypted);
-          if (c.channel.bufferedAmount > 64_000) {
-            await new Promise<void>((resolve) => {
-              const check = () => {
-                if (!c.channel || c.channel.bufferedAmount < 16_000) resolve();
-                else setTimeout(check, 10);
-              };
-              check();
-            });
-          }
-        }
+          }),
+        );
         results.push({ deviceId: target.deviceId, delivered: true });
       } catch {
         results.push({ deviceId: target.deviceId, delivered: false });
@@ -3672,6 +3772,120 @@ export class P2PManager {
     } catch { /* ignorieren */ }
   }
 
+  /**
+   * 879: Nimmt eine große Datei im Strom-Modus an.
+   *
+   * Der Absender hat `size` mitgeschickt — er kann also fortsetzen. Wir melden
+   * die Übertragung beim Stück-Speicher an, der uns sagt, was von einem früheren
+   * Anlauf schon auf der Platte liegt, und antworten mit genau diesem
+   * Wiederaufnahme-Punkt. Danach fließen die Stücke direkt auf die Platte; die
+   * Datei liegt nie am Stück im Arbeitsspeicher.
+   */
+  private async beginStreamingFile(c: Conn, parsed: any): Promise<void> {
+    const key = `${c.roomId}|${parsed.chunkId}`;
+    const totalChunks = Number.isInteger(parsed.totalChunks)
+      ? parsed.totalChunks
+      : chunkCountForSize(parsed.size);
+    // SYNCHRON vor jedem await eintragen: die ersten Stücke können dicht hinter
+    // dem Kopf ankommen und müssen den Strom-Modus schon sehen.
+    this.streamingFiles.set(key, {
+      tid: key,
+      roomId: c.roomId,
+      fileName: parsed.fileName,
+      fileMime: parsed.fileMime,
+      totalChunks,
+      groupId: parsed.groupId,
+      senderDeviceId: parsed.senderDeviceId,
+      senderName: parsed.senderName,
+      groupMeta: parsed.groupMeta,
+      members: parsed.members,
+    });
+    let fromIdx = 0;
+    try {
+      fromIdx = await beginIncoming({
+        tid: key,
+        fileName: parsed.fileName ?? '',
+        fileMime: parsed.fileMime ?? '',
+        size: parsed.size,
+        totalChunks,
+      });
+    } catch {
+      // Stück-Speicher nicht offen (anderer Tab hält die alte Fassung): lieber
+      // gar nicht annehmen als halb — der Absender behält die Datei in seiner
+      // Outbox und versucht es beim nächsten Verbinden erneut.
+      this.streamingFiles.delete(key);
+      return;
+    }
+    if (this.isEncryptionReady(c)) {
+      try {
+        const reply = JSON.stringify({ _t: 'file_resume', chunkId: parsed.chunkId, fromIdx });
+        c.channel.send(await this.encryptForConn(c, reply, 'file'));
+      } catch { /* ohne Antwort fängt der Absender bei 0 an — nur langsamer */ }
+    }
+    // Alles schon da (letzter Anlauf scheiterte erst beim Zusammensetzen):
+    // sofort abschließen, der Absender schickt nichts mehr.
+    if (fromIdx >= totalChunks) await this.completeStreamingFile(c, parsed.chunkId);
+  }
+
+  /** 879: Ein Stück einer großen Datei — direkt in den Stück-Speicher. */
+  private async takeStreamingChunk(c: Conn, parsed: any): Promise<void> {
+    const key = `${c.roomId}|${parsed.chunkId}`;
+    const entry = this.streamingFiles.get(key);
+    if (!entry || typeof parsed.data !== 'string' || !Number.isInteger(parsed.idx)) return;
+    let ok = false;
+    try {
+      ok = await appendIncomingChunk(key, parsed.idx, base64ToBytes(parsed.data));
+    } catch { ok = false; }
+    if (!ok) {
+      // Gerissen (zu große Lücke) oder Speicher-Fehler: abbrechen und die schon
+      // abgelegten Teile LIEGEN LASSEN — der nächste Anlauf setzt dort auf.
+      this.streamingFiles.delete(key);
+      return;
+    }
+    if (isIncomingComplete(key)) await this.completeStreamingFile(c, parsed.chunkId);
+  }
+
+  /** 879: Alle Stücke da — Datei zusammensetzen und als Nachricht melden. */
+  private async completeStreamingFile(c: Conn, chunkId: string): Promise<void> {
+    const key = `${c.roomId}|${chunkId}`;
+    const entry = this.streamingFiles.get(key);
+    if (!entry) return;
+    this.streamingFiles.delete(key);
+    const blob = await finishIncoming(key);
+    if (!blob) {
+      // Etwas fehlt oder die Größe stimmt nicht: nichts halb Fertiges melden.
+      await dropIncoming(key);
+      return;
+    }
+    const ts = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const isAudio = entry.fileMime?.startsWith('audio/') || /^voice\./i.test(entry.fileName ?? '');
+    const base = {
+      text: isAudio ? 'Sprachnachricht' : (entry.fileName || 'Datei'),
+      timestamp: ts,
+      type: (entry.fileMime?.startsWith('image/') ? 'image' : isAudio ? 'audio' : 'file') as 'image' | 'audio' | 'file',
+      // Die Bytes reisen als Blob weiter, NICHT als DataURL: eine Zeichenkette
+      // daraus zu bauen wäre genau die Grenze, die hier fällt.
+      fileBlob: blob,
+      fileName: entry.fileName,
+      fileMime: entry.fileMime,
+      senderMsgId: chunkId,
+    };
+    if (entry.groupId) {
+      this.groupMessageCb?.(entry.roomId, {
+        ...base,
+        groupId: entry.groupId,
+        senderDeviceId: entry.senderDeviceId ?? '',
+        senderName: entry.senderName ?? '',
+        groupMeta: entry.groupMeta,
+        members: entry.members,
+      });
+      return;
+    }
+    this.messageCb?.(entry.roomId, base);
+    // 802 (4.77): Datei quittieren — der Absender räumt sie aus seiner Outbox.
+    if (c.roomId.includes(':')) void this.sendDeliveryAck(entry.roomId, [chunkId]);
+  }
+
   private bindChannel(c: Conn, ch: RTCDataChannel) {
     c.channel = ch;
 
@@ -4118,6 +4332,30 @@ export class P2PManager {
           // Chunked File-Transfer
           try {
             const parsed = JSON.parse(text);
+            // 879: Der Wiederaufnahme-Punkt der Gegenseite auf unser `file_start`.
+            if (parsed._t === 'file_resume') {
+              const waiter = this.fileResumeWaiters.get(`${c.roomId}|${parsed.chunkId}`);
+              if (waiter && Number.isInteger(parsed.fromIdx) && parsed.fromIdx >= 0) waiter(parsed.fromIdx);
+              return;
+            }
+            // 879: Strom-Modus — der Absender hat `size` mitgeschickt, also kann
+            // er fortsetzen. Die Stücke wandern sofort auf die Platte statt sich
+            // im Arbeitsspeicher zu sammeln; damit gibt es keine Größen-Grenze
+            // mehr. Ohne `size` bleibt es beim bisherigen Weg (alter Absender).
+            if (
+              (parsed._t === 'file_start' || parsed._t === 'group_file_start') &&
+              typeof parsed.size === 'number' && parsed.size >= 0
+            ) {
+              await this.beginStreamingFile(c, parsed);
+              return;
+            }
+            if (
+              (parsed._t === 'file_chunk' || parsed._t === 'group_file_chunk') &&
+              this.streamingFiles.has(`${c.roomId}|${parsed.chunkId}`)
+            ) {
+              await this.takeStreamingChunk(c, parsed);
+              return;
+            }
             if (parsed._t === 'group_file_start') {
               if (!this.groupFileBuffers) this.groupFileBuffers = new Map();
               this.groupFileBuffers.set(`${c.roomId}|${parsed.chunkId}`, {

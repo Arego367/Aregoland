@@ -328,6 +328,17 @@ SMOKE_TESTS=(
   # 802 (4.77): Empfangs-Bestaetigung zwischen Personen — Historie/Cursor/Delta/Drosseln
   # der 1:1-Kontakt-Leitung (Outbox-first, „was kam seit X?", server-blind).
   tests/contact-delivery.smoke.mjs
+  # CHAT — Datei-Uebertragung ohne Groessen-Grenze (879). Die Stuecke werden
+  # jetzt einzeln aus der Datei gelesen und beim Empfaenger sofort auf die
+  # Platte gelegt, statt die ganze Datei als EINE Base64-Zeichenkette zu
+  # halten — sonst starb der Tab jenseits einiger hundert MB, ohne dass
+  # irgendwo eine Grenze stand. Prueft: Stuecke aneinandergereiht ergeben
+  # zeichengleich das Base64 der ganzen Datei (alte Gegenseiten verstehen sie
+  # weiter), Wiederaufnahme am letzten abgelegten Teil statt von vorn,
+  # verdrehte/doppelte Stuecke, und „verworfen statt halb fertig".
+  # Gegenprobe vor dem Eintragen: Roh-Stueckgroesse nicht mehr durch 3 teilbar
+  # → 3 rot; Wiederaufnahme fest auf 0 → 3 rot; Teil-Ablegen entfernt → 4 rot.
+  tests/chat-file-transfer.smoke.mjs
   # CHAT — Familien-Gruppe haengt am normalen Gruppen-Pfad: die zentrale
   # Raum-Kennungs-Weiche (room-id.ts) muss `fg-…` als Gruppen-Raum erkennen,
   # sonst hat der Familien-Chat weder Verlauf noch Verbindung noch Versand —

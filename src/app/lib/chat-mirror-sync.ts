@@ -39,10 +39,18 @@
  * abgelegt (`internalizeMedia`). Gespeichert wird auf beiden Seiten nur die Id;
  * die Bytes sind nur auf der Leitung dabei, genau wie beim P2P-Empfang vom
  * Kontakt.
+ *
+ * GROSSE DATEIEN reisen hier NICHT mit: sie liegen roh als Blob im Medien-
+ * Speicher (kein DataURL-Text), und eine 1-TB-Datei als eine Zeichenkette durch
+ * den Spiegel zu schieben wäre genau die Grenze, die im Chat gerade gefallen
+ * ist. `resolveMediaDataUrl` liefert dafür `null` — die Nachricht wird OHNE
+ * Bytes gespiegelt (Text, Zeit und Verlauf stimmen drüben, die Blase bleibt
+ * leer). Den geräteübergreifenden Weg für große Dateien holt der gestückelte
+ * Transport nach.
  */
 
 import { registerSyncPot, syncUpsert, type SyncPotSpec } from "@/app/lib/sync-engine";
-import { hasMedia, resolveMediaUrl, internalizeMedia } from "@/app/lib/chat-media";
+import { hasMedia, resolveMediaDataUrl, internalizeMedia } from "@/app/lib/chat-media";
 import {
   loadHistory,
   saveHistory,
@@ -165,7 +173,7 @@ export function mirrorChatMessage(canonicalRoomId: string, message: StoredMessag
   // verschlucken. `catch` gehört dazu: der Medien-Speicher WIRFT, wenn er nicht
   // aufgeht (anderer Tab hält die alte Fassung) — ohne das Fangen liefe das
   // Spiegeln nie und die Nachricht käme auf keinem eigenen Gerät an.
-  void resolveMediaUrl(message)
+  void resolveMediaDataUrl(message)
     .catch(() => null)
     .then((dataUrl) => {
       syncUpsert(POT_CHAT_MESSAGE, {

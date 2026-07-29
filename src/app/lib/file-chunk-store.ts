@@ -1,0 +1,427 @@
+/**
+ * Datei-Stück-Speicher — der Unterbau der torrent-artigen Datei-Übertragung
+ * zwischen Nutzern.
+ *
+ * WARUM: Die Datei-Übertragung im Direkt-Chat war schon gestückelt (14-KB-Stücke
+ * über den verschlüsselten DataChannel), hielt die Datei aber auf BEIDEN Seiten
+ * als EINE Base64-Zeichenkette im Arbeitsspeicher — beim Absender aus
+ * `readAsDataURL`, beim Empfänger als `chunks.join('')`. Das ist die eigentliche
+ * Größen-Grenze: eine JS-Zeichenkette fasst rund 512 MB, und davon lagen
+ * gleichzeitig mehrere Kopien da (Nachricht, Medien-Speicher, Wiederhol-Queue).
+ * Eine Datei von 1 TB war damit unmöglich, ohne dass irgendwo eine Zahl stand.
+ *
+ * WIE: Die Bytes wandern nie mehr als Ganzes durch den Arbeitsspeicher.
+ *  - ABSENDER liest die Quelle stückweise (`Blob.slice`) — immer nur ein Stück.
+ *  - EMPFÄNGER sammelt die ankommenden Stücke zu Teilen von ~4 MB und legt jeden
+ *    Teil sofort als Blob in IndexedDB. Am Ende wird aus den Teilen ein Blob
+ *    zusammengesetzt; das kostet keine Bytes im Speicher (der Browser hält Blobs
+ *    auf der Platte).
+ *  - Bricht die Leitung ab, bleiben die schon abgelegten Teile liegen. Beim
+ *    nächsten Versuch sagt der Empfänger, ab welchem Stück er weitermachen will
+ *    (`beginIncoming` → Wiederaufnahme-Punkt) — genau das „Torrent-Gefühl":
+ *    weitermachen statt von vorn.
+ *
+ * DAS DRAHT-FORMAT BLEIBT UNVERÄNDERT: Ein Stück ist weiterhin ein 14 000
+ * Zeichen langes Base64-Teilstück, und die Teilstücke aneinandergereiht ergeben
+ * exakt das Base64 der ganzen Datei. Das geht nur, weil die Roh-Stückgröße durch
+ * 3 teilbar ist (10 500 = 14 000 / 4 * 3): dann endet kein Stück mit einem
+ * `=`-Füllzeichen und die Reihung stimmt Zeichen für Zeichen mit dem alten Weg
+ * überein. Ein Client aus der Zeit davor versteht die Stücke also weiterhin.
+ *
+ * EISERNE REGEL: Alles hier ist rein lokal. Kein Byte, kein Stück-Verzeichnis und
+ * kein Fortschritt geht je an einen Server — der Wiederaufnahme-Punkt lebt beim
+ * EMPFÄNGER und wird dem Absender direkt über die E2E-Leitung gesagt.
+ */
+
+const DB_NAME = "aregoland-file-chunks";
+/** 1: `parts` (Roh-Bytes je Teil) + `meta` (ein Eintrag je Übertragung). */
+const DB_VERSION = 1;
+const PARTS = "parts";
+const META = "meta";
+
+/** Base64-Zeichen pro Draht-Stück — wie vor der Umstellung. */
+export const WIRE_CHUNK_B64 = 14_000;
+/**
+ * Roh-Bytes pro Draht-Stück. Durch 3 teilbar, damit das Base64 eines Stücks
+ * genau dem entsprechenden Abschnitt im Base64 der ganzen Datei entspricht
+ * (kein Füllzeichen in der Mitte) — nur so bleibt das Draht-Format identisch.
+ */
+export const WIRE_CHUNK_RAW = (WIRE_CHUNK_B64 / 4) * 3;
+
+/**
+ * Wie viele Draht-Stücke zu EINEM abgelegten Teil zusammengefasst werden.
+ * 400 × 10 500 B ≈ 4 MB: groß genug, dass eine 1-TB-Datei nicht in Millionen
+ * IndexedDB-Zeilen zerfällt, klein genug, dass bei einem Abbruch höchstens
+ * ~4 MB neu übertragen werden.
+ */
+export const PART_CHUNKS = 400;
+
+/** Ab wann sich das Nachfragen des Wiederaufnahme-Punkts überhaupt lohnt. */
+export const RESUME_MIN_BYTES = WIRE_CHUNK_RAW * PART_CHUNKS;
+
+/**
+ * So viele Stücke dürfen vorgezogen (also vor ihrem Vorgänger) eintreffen.
+ * Der DataChannel liefert geordnet, aber das Entschlüsseln jedes Stücks ist
+ * asynchron — die Handler können sich dabei überholen. Ein kleines Fenster
+ * fängt das ab; läuft es über, gilt die Übertragung als gerissen und der
+ * nächste Versuch setzt am letzten abgelegten Teil wieder auf.
+ */
+const REORDER_WINDOW = 512;
+
+/** Angefangene Übertragungen fallen nach dieser Zeit weg (Platz zurückgeben). */
+const STALE_MS = 7 * 24 * 60 * 60 * 1000;
+
+// ── Base64 ───────────────────────────────────────────────────────────────────
+// Bewusst lokal statt aus `room-task-attachments.ts` geliehen: das Modul zieht
+// die ganze Haus-Anhang-Kette nach: dieser Speicher sitzt im heißen Empfangspfad
+// und soll nichts davon laden.
+
+export function bytesToBase64(bytes: Uint8Array): string {
+  // Blockweise statt Byte für Byte: das läuft auch bei mehreren MB (kleine
+  // Medien gehen hier durch, wenn sie zur DataURL werden) noch flott, ohne mit
+  // einem zu großen Aufruf den Stapel zu sprengen.
+  let bin = "";
+  const BLOCK = 8192;
+  for (let i = 0; i < bytes.length; i += BLOCK) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + BLOCK));
+  }
+  return btoa(bin);
+}
+
+export function base64ToBytes(b64: string): Uint8Array {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+// ── Absender-Seite: stückweise lesen ────────────────────────────────────────
+
+/** Wie viele Draht-Stücke eine Datei dieser Größe hat (0 Bytes → 0 Stücke). */
+export function chunkCountForSize(size: number): number {
+  return Math.ceil(size / WIRE_CHUNK_RAW);
+}
+
+/**
+ * Das Base64 EINES Stücks — liest nur diesen Abschnitt der Quelle. Die Quelle
+ * darf beliebig groß sein; im Speicher liegt immer nur ein Stück.
+ */
+export async function readChunkBase64(source: Blob, idx: number): Promise<string> {
+  const start = idx * WIRE_CHUNK_RAW;
+  const buf = await source.slice(start, start + WIRE_CHUNK_RAW).arrayBuffer();
+  return bytesToBase64(new Uint8Array(buf));
+}
+
+/**
+ * Eine Base64-Zeichenkette zu einem Blob — für die Bestands-Wege, die die Bytes
+ * noch als Zeichenkette halten (alte Wiederhol-Queue, kleine Anhänge). Wird in
+ * Abschnitten dekodiert, damit kein zweiter Riesen-Puffer entsteht.
+ */
+export function base64StringToBlob(b64: string, mime?: string): Blob {
+  const parts: Uint8Array[] = [];
+  for (let i = 0; i < b64.length; i += WIRE_CHUNK_B64) {
+    parts.push(base64ToBytes(b64.slice(i, i + WIRE_CHUNK_B64)));
+  }
+  return new Blob(parts as BlobPart[], mime ? { type: mime } : undefined);
+}
+
+// ── Ablage ───────────────────────────────────────────────────────────────────
+
+/** Kopfdaten einer laufenden Empfangs-Übertragung. */
+export interface IncomingMeta {
+  /** Übertragungs-Id = die Nachrichten-Id des Absenders (`chunkId` am Draht). */
+  tid: string;
+  fileName: string;
+  fileMime: string;
+  /** Roh-Größe der Datei in Bytes. */
+  size: number;
+  totalChunks: number;
+}
+
+interface StoredMeta extends IncomingMeta {
+  /** Wie viele Teile schon abgelegt sind — daraus folgt der Wiederaufnahme-Punkt. */
+  partCount: number;
+  updatedAt: number;
+}
+
+let dbPromise: Promise<IDBDatabase> | null = null;
+
+function openDb(): Promise<IDBDatabase> {
+  if (dbPromise) return dbPromise;
+  dbPromise = new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    // Wie beim Medien-Speicher: ein Tab mit der alten Fassung darf die
+    // Versions-Anhebung nicht ewig blockieren.
+    req.onblocked = () => reject(new Error("file_chunk_db_blocked"));
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(PARTS)) db.createObjectStore(PARTS, { keyPath: ["tid", "part"] });
+      if (!db.objectStoreNames.contains(META)) db.createObjectStore(META, { keyPath: "tid" });
+    };
+    req.onsuccess = () => {
+      req.result.onversionchange = () => { req.result.close(); dbPromise = null; };
+      resolve(req.result);
+    };
+    req.onerror = () => reject(req.error);
+  });
+  dbPromise.catch(() => { dbPromise = null; });
+  return dbPromise;
+}
+
+function getMeta(db: IDBDatabase, tid: string): Promise<StoredMeta | null> {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(META, "readonly");
+    const req = tx.objectStore(META).get(tid);
+    req.onsuccess = () => resolve((req.result as StoredMeta) ?? null);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+function putMeta(db: IDBDatabase, meta: StoredMeta): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(META, "readwrite");
+    tx.objectStore(META).put(meta);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+/** Alle Teile einer Übertragung in Reihenfolge. */
+function getParts(db: IDBDatabase, tid: string, count: number): Promise<Blob[]> {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(PARTS, "readonly");
+    const os = tx.objectStore(PARTS);
+    const out: Blob[] = new Array(count);
+    let missing = false;
+    // Ein Cursor über genau diese Übertragung: `[]` sortiert hinter jede Zahl,
+    // deckt also alle Teil-Nummern ab (gleiches Muster wie im Medien-Speicher).
+    const req = os.openCursor(IDBKeyRange.bound([tid, 0], [tid, []]));
+    req.onsuccess = () => {
+      const cur = req.result;
+      if (!cur) {
+        for (let i = 0; i < count; i++) if (!out[i]) missing = true;
+        resolve(missing ? [] : out);
+        return;
+      }
+      const row = cur.value as { part: number; blob: Blob };
+      if (row.part < count) out[row.part] = row.blob;
+      cur.continue();
+    };
+    req.onerror = () => reject(req.error);
+  });
+}
+
+function putPart(db: IDBDatabase, tid: string, part: number, blob: Blob): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(PARTS, "readwrite");
+    tx.objectStore(PARTS).put({ tid, part, blob });
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+function deleteTransfer(db: IDBDatabase, tid: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction([PARTS, META], "readwrite");
+    tx.objectStore(META).delete(tid);
+    const req = tx.objectStore(PARTS).openKeyCursor(IDBKeyRange.bound([tid, 0], [tid, []]));
+    req.onsuccess = () => {
+      const cur = req.result;
+      if (!cur) return;
+      tx.objectStore(PARTS).delete(cur.primaryKey);
+      cur.continue();
+    };
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+// ── Empfänger-Seite ──────────────────────────────────────────────────────────
+
+/** Was zu einer laufenden Übertragung im Arbeitsspeicher steht. */
+interface Live {
+  meta: StoredMeta;
+  /** Vorgezogene Stücke, die noch auf ihren Vorgänger warten. */
+  waiting: Map<number, Uint8Array>;
+  /** Stücke des angefangenen, noch nicht abgelegten Teils. */
+  buffer: Uint8Array[];
+  /** Nächstes erwartetes Stück. */
+  nextIdx: number;
+  /** Gerissen (Lücke zu groß) — nur noch Wiederaufnahme hilft. */
+  broken: boolean;
+  /** Schreib-Kette, damit Teile in Reihenfolge abgelegt werden. */
+  tail: Promise<unknown>;
+}
+
+const live = new Map<string, Live>();
+
+/**
+ * Meldet eine eingehende Übertragung an und gibt zurück, ab welchem Stück der
+ * Absender senden soll. Passt eine liegengebliebene Übertragung zur Ankündigung
+ * (gleicher Name, gleiche Größe, gleiche Stückzahl), wird sie FORTGESETZT —
+ * sonst frisch begonnen und der alte Rest weggeräumt.
+ *
+ * Der Wiederaufnahme-Punkt ist immer eine Teil-Grenze: nur vollständig abgelegte
+ * Teile zählen. Ein halb gefüllter Teil aus dem letzten Anlauf lag nur im
+ * Arbeitsspeicher und ist mit ihm weg.
+ */
+export async function beginIncoming(meta: IncomingMeta): Promise<number> {
+  const db = await openDb();
+  const prev = await getMeta(db, meta.tid);
+  const fits =
+    prev &&
+    prev.size === meta.size &&
+    prev.totalChunks === meta.totalChunks &&
+    prev.fileName === meta.fileName &&
+    prev.fileMime === meta.fileMime;
+
+  if (!fits && prev) await deleteTransfer(db, meta.tid);
+
+  const partCount = fits ? prev.partCount : 0;
+  const stored: StoredMeta = { ...meta, partCount, updatedAt: Date.now() };
+  await putMeta(db, stored);
+
+  const nextIdx = Math.min(partCount * PART_CHUNKS, meta.totalChunks);
+  live.set(meta.tid, {
+    meta: stored,
+    waiting: new Map(),
+    buffer: [],
+    nextIdx,
+    broken: false,
+    tail: Promise.resolve(),
+  });
+  return nextIdx;
+}
+
+/** Schreibt EINEN Teil samt fortgeschriebener Kopfdaten. */
+async function writePart(meta: StoredMeta, part: number, blob: Blob): Promise<void> {
+  const db = await openDb();
+  await putPart(db, meta.tid, part, blob);
+  // Kopfdaten ERST nach dem Teil: bricht es dazwischen ab, gilt der Teil als
+  // nicht da und wird neu übertragen — nie andersherum (dann fehlten Bytes).
+  await putMeta(db, meta);
+}
+
+/**
+ * Legt den gefüllten Puffer als nächsten Teil ab. Die Schreibvorgänge hängen an
+ * einer Kette: liefe der zweite Teil vor dem ersten durch, stünde in den
+ * Kopfdaten am Ende die KLEINERE Teil-Zahl und die Wiederaufnahme setzte zu weit
+ * vorn auf — Bytes doppelt oder gar nicht.
+ */
+function flushPart(l: Live): Promise<void> {
+  const blob = new Blob(l.buffer as BlobPart[]);
+  l.buffer = [];
+  const part = l.meta.partCount;
+  l.meta = { ...l.meta, partCount: part + 1, updatedAt: Date.now() };
+  const snapshot = l.meta;
+  const write = () => writePart(snapshot, part, blob);
+  const run = l.tail.then(write, write);
+  l.tail = run.catch(() => {});
+  return run;
+}
+
+/**
+ * Nimmt ein angekommenes Stück an. Vorgezogene Stücke warten in einem kleinen
+ * Fenster auf ihren Vorgänger; schon vorhandene werden übergangen (der
+ * Wiederaufnahme-Punkt kann Doppel bringen).
+ *
+ * `false` heißt: die Übertragung ist gerissen (Lücke größer als das Fenster) —
+ * der Aufrufer verwirft sie; der nächste Anlauf setzt am letzten Teil auf.
+ */
+export async function appendIncomingChunk(tid: string, idx: number, bytes: Uint8Array): Promise<boolean> {
+  const l = live.get(tid);
+  if (!l || l.broken) return false;
+  if (idx < l.nextIdx) return true; // Doppel — schon verarbeitet
+  if (idx > l.nextIdx) {
+    if (l.waiting.size >= REORDER_WINDOW) { l.broken = true; return false; }
+    l.waiting.set(idx, bytes);
+    return true;
+  }
+
+  let cur: Uint8Array | undefined = bytes;
+  const writes: Promise<void>[] = [];
+  while (cur) {
+    l.buffer.push(cur);
+    l.nextIdx++;
+    if (l.buffer.length >= PART_CHUNKS) writes.push(flushPart(l));
+    cur = l.waiting.get(l.nextIdx);
+    if (cur) l.waiting.delete(l.nextIdx);
+  }
+  // Letzter Teil: der Rest-Puffer geht raus, sobald das letzte Stück da ist.
+  if (l.nextIdx >= l.meta.totalChunks && l.buffer.length > 0) writes.push(flushPart(l));
+  await Promise.all(writes);
+  return true;
+}
+
+/** Sind alle Stücke da? (Ohne die Bytes anzufassen.) */
+export function isIncomingComplete(tid: string): boolean {
+  const l = live.get(tid);
+  return !!l && !l.broken && l.nextIdx >= l.meta.totalChunks;
+}
+
+/**
+ * Setzt die abgelegten Teile zu EINEM Blob zusammen und räumt die Übertragung
+ * weg. `null`, wenn etwas fehlt oder die Größe nicht stimmt — dann ist nichts
+ * halb Fertiges unterwegs, der nächste Anlauf holt die Datei erneut.
+ *
+ * Das Zusammensetzen kopiert keine Bytes: ein Blob aus Blobs verweist auf die
+ * abgelegten Teile.
+ */
+export async function finishIncoming(tid: string): Promise<Blob | null> {
+  const l = live.get(tid);
+  if (!l) return null;
+  live.delete(tid);
+  if (l.broken) return null;
+  try {
+    await l.tail;
+    const db = await openDb();
+    const meta = await getMeta(db, tid);
+    if (!meta) return null;
+    const parts = await getParts(db, tid, meta.partCount);
+    if (parts.length !== meta.partCount) return null;
+    const blob = new Blob(parts as BlobPart[], { type: meta.fileMime || "application/octet-stream" });
+    if (blob.size !== meta.size) return null;
+    await deleteTransfer(db, tid);
+    return blob;
+  } catch {
+    return null;
+  }
+}
+
+/** Wirft eine Übertragung samt Teilen weg (Abbruch, Doppel-Zustellung). */
+export async function dropIncoming(tid: string): Promise<void> {
+  live.delete(tid);
+  try {
+    const db = await openDb();
+    await deleteTransfer(db, tid);
+  } catch { /* nichts abzuräumen */ }
+}
+
+/**
+ * Räumt angefangene Übertragungen weg, die niemand mehr fortsetzt. Ohne das
+ * bliebe der Anfang einer abgebrochenen Riesen-Datei für immer auf der Platte.
+ */
+export async function sweepStaleIncoming(now: number = Date.now()): Promise<void> {
+  let db: IDBDatabase;
+  try { db = await openDb(); } catch { return; }
+  const stale: string[] = await new Promise((resolve) => {
+    const out: string[] = [];
+    const tx = db.transaction(META, "readonly");
+    const req = tx.objectStore(META).openCursor();
+    req.onsuccess = () => {
+      const cur = req.result;
+      if (!cur) { resolve(out); return; }
+      const m = cur.value as StoredMeta;
+      if (now - (m.updatedAt ?? 0) > STALE_MS && !live.has(m.tid)) out.push(m.tid);
+      cur.continue();
+    };
+    req.onerror = () => resolve(out);
+  });
+  for (const tid of stale) await deleteTransfer(db, tid).catch(() => {});
+}
+
+/** Nur für Tests: den Arbeitsspeicher-Stand zurücksetzen. */
+export function __resetLiveTransfers(): void {
+  live.clear();
+  dbPromise = null;
+}

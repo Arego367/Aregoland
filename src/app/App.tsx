@@ -1973,8 +1973,15 @@ export default function App() {
     return delivered ? 'delivered' : 'pending';
   }, [manager, identity]);
 
-  /** Sendet Datei chunked über P2P DataChannel */
-  const sendP2PFile = useCallback(async (fileData: string, fileName: string, fileMime: string, msgId: string): Promise<boolean> => {
+  /**
+   * Sendet eine Datei gestückelt über den P2P-DataChannel — in JEDER Größe (879).
+   *
+   * `source` ist der Blob der Datei; `mediaId` sagt, wo sie im Medien-Speicher
+   * liegt, damit die Wiederhol-Queue nur diesen Verweis vormerkt statt die Bytes
+   * je Ziel-Gerät ein weiteres Mal abzulegen. Kleine Anhänge dürfen weiter eine
+   * Base64-Zeichenkette schicken (Kamera, Sprachnachricht).
+   */
+  const sendP2PFile = useCallback(async (fileData: Blob | string, fileName: string, fileMime: string, msgId: string, mediaId?: string): Promise<boolean> => {
     const data = activeChatDataRef.current;
     if (!data) return false;
     const me = identity ?? loadIdentity();
@@ -2005,7 +2012,13 @@ export default function App() {
         for (const r of results) {
           if (r.delivered) continue;
           const target = recipients.find((x) => x.deviceId === r.deviceId);
-          if (target) void savePendingFile(target.roomId, { msgId, fileData, fileName, fileMime, groupId: data.roomId });
+          if (target) {
+            // 879: große Datei über den Medien-Verweis vormerken (Bytes liegen
+            // dort schon), kleine wie bisher mit ihren Bytes.
+            void savePendingFile(target.roomId, mediaId
+              ? { msgId, mediaId, fileName, fileMime, groupId: data.roomId }
+              : { msgId, fileData: typeof fileData === 'string' ? fileData : undefined, fileName, fileMime, groupId: data.roomId });
+          }
           // 873h/G2: Datei weckt mit kind 'file' → „Neue Datei" statt „Neue Nachricht".
           void sendWakeup(me.deviceId, signingKey, r.deviceId, me.publicKeyJwk, 'file');
         }
@@ -2019,7 +2032,7 @@ export default function App() {
     // still verlieren — pro Ziel-Room in die Datei-Wiederhol-Queue (IndexedDB) legen
     // und das Gerät wecken; der Reconnect-/Signal-Konvergenz-Flush sendet sie nach,
     // sobald die geprüfte Leitung steht. 'delivered' = mind. ein Gerät hat sie live.
-    const { delivered, pendingDeviceIds } = await fanOutFile(manager, me.deviceId, data.id, fileData, fileName, fileMime, msgId);
+    const { delivered, pendingDeviceIds } = await fanOutFile(manager, me.deviceId, data.id, fileData, fileName, fileMime, msgId, mediaId);
     if (pendingDeviceIds.length > 0) {
       const signingKey = getSigningKey(me);
       // 873h/G2: 1:1-Datei weckt mit kind 'file' → „Neue Datei".

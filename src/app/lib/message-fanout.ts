@@ -29,7 +29,7 @@
  */
 
 import { resolveCallTargets } from "@/app/lib/call-targets";
-import { savePendingMessage, savePendingFile } from "@/app/lib/chats";
+import { savePendingMessage, savePendingFile, type PendingFile } from "@/app/lib/chats";
 import { recordContactSend, markPacketSent, packetKey } from "@/app/lib/contact-delivery";
 import { logDiag, shortId } from "@/app/lib/diagnostics";
 import type { P2PManager } from "@/app/lib/p2p-manager";
@@ -100,14 +100,31 @@ export async function fanOutFile(
   manager: P2PManager,
   myDeviceId: string,
   contactDeviceId: string,
-  fileData: string,
+  fileData: Blob | string,
   fileName: string,
   fileMime: string,
   msgId: string,
+  /**
+   * 879: Wo die Bytes im Medien-Speicher liegen. Gesetzt ⟹ die Wiederhol-Queue
+   * merkt sich nur diesen Verweis statt die Datei je Ziel-Gerät ein weiteres Mal
+   * abzulegen. Ohne ihn bleibt es beim bisherigen Weg (Bytes in der Queue) —
+   * das gilt für kleine Anhänge und für Aufrufer, die kein Medium angelegt haben.
+   */
+  mediaId?: string,
 ): Promise<FanoutResult> {
   const targets = resolveCallTargets(myDeviceId, contactDeviceId);
   let delivered = false;
   const pendingDeviceIds: string[] = [];
+  const bytes = typeof fileData === 'string' ? fileData.length : fileData.size;
+  // Was in der Wiederhol-Queue landet: der Verweis, wenn die Bytes im
+  // Medien-Speicher liegen — sonst die Bytes selbst (kleiner/alter Weg). Ein
+  // Blob OHNE Verweis ließe sich nicht vormerken; dann wird gar nicht erst
+  // vorgemerkt, statt einen Eintrag ohne Inhalt zu hinterlassen.
+  const queued: Omit<PendingFile, 'msgId'> | null = mediaId
+    ? { mediaId, fileName, fileMime }
+    : typeof fileData === 'string'
+      ? { fileData, fileName, fileMime }
+      : null;
   for (const t of targets) {
     // Wie bei fanOutText: auch die Leitung des bekannten Geräts anstoßen.
     manager.ensureFreshConnection(t.roomId);
@@ -116,8 +133,8 @@ export async function fanOutFile(
     // jedem Wiederverbinden komplett neu übertragen. Für Alt-Peers bleibt es beim
     // bisherigen Verhalten (erst bei Sende-Fehler vormerken).
     const capable = manager.peerSupportsDelivery(t.roomId);
-    if (capable) {
-      await savePendingFile(t.roomId, { msgId, fileData, fileName, fileMime });
+    if (capable && queued) {
+      await savePendingFile(t.roomId, { msgId, ...queued });
       recordContactSend(t.roomId, "file", msgId);
       // 802 (4.77): Resend-Drossel VOR dem (langen) Transfer setzen — verhindert, dass
       // eine parallele Delta-Nachlieferung dieselbe Datei ein zweites Mal KOMPLETT
@@ -129,11 +146,11 @@ export async function fanOutFile(
     if (ok) {
       delivered = true;
       // 571 chat-Sonde: nur Größe, nie Datei-Inhalt/-Name (Inhaltsfreiheit).
-      logDiag("chat", "file sent (P2P direct)", `room=${shortId(t.roomId)} bytes=${fileData.length}`);
+      logDiag("chat", "file sent (P2P direct)", `room=${shortId(t.roomId)} bytes=${bytes}`);
     } else {
-      if (!capable) await savePendingFile(t.roomId, { msgId, fileData, fileName, fileMime });
+      if (!capable && queued) await savePendingFile(t.roomId, { msgId, ...queued });
       pendingDeviceIds.push(t.deviceId);
-      logDiag("chat", "file queued (peer offline, local)", `room=${shortId(t.roomId)} bytes=${fileData.length}`);
+      logDiag("chat", "file queued (peer offline, local)", `room=${shortId(t.roomId)} bytes=${bytes}`);
     }
   }
   return { delivered, pendingDeviceIds };

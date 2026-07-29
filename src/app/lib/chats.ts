@@ -159,6 +159,14 @@ export interface StoredMessage {
    * Feld niemand mehr.
    */
   fileData?: string;
+  /**
+   * 879: Rohe Bytes einer GROSSEN Datei — nur auf dem Weg zwischen Empfang und
+   * Medien-Speicher. Wird NIE gespeichert: `externalizeMedia` legt den Blob ab
+   * und ersetzt ihn durch die `mediaId`. Eine große Datei als
+   * DataURL-Zeichenkette zu führen wäre genau die Grenze, die hier fällt (eine
+   * JS-Zeichenkette fasst rund 512 MB).
+   */
+  fileBlob?: Blob;
   /** Original-Dateiname */
   fileName?: string;
   /** MIME-Type */
@@ -529,8 +537,23 @@ export async function getRoomsWithPending(): Promise<string[]> {
 
 export interface PendingFile {
   msgId: string;
-  /** Base64-Daten ohne data:-Präfix — genau wie an `sendFile` übergeben. */
-  fileData: string;
+  /**
+   * Base64-Daten ohne data:-Präfix — der Weg für kleine Anhänge und für
+   * Bestands-Einträge aus der Zeit vor {@link PendingFile.mediaId}.
+   */
+  fileData?: string;
+  /**
+   * 879: Verweis in den Medien-Speicher statt der Bytes selbst — der Weg für
+   * große Dateien.
+   *
+   * WARUM: Die Bytes hier NOCH EINMAL abzulegen (und zwar je Ziel-Gerät ein
+   * weiteres Mal) hieß, eine 1-TB-Datei drei- bis viermal auf der Platte zu
+   * haben — und sie beim Nachsenden als eine Zeichenkette in den Arbeitsspeicher
+   * zu holen. Die eigene Nachricht trägt die Datei ohnehin schon im
+   * Medien-Speicher; hier steht nur noch, WELCHE es ist. Der Nachsende-Lauf
+   * liest sie von dort stückweise.
+   */
+  mediaId?: string;
   fileName: string;
   fileMime: string;
   /** 664: gesetzt bei einer Gruppen-Datei — Flush über `sendGroupFile`. */

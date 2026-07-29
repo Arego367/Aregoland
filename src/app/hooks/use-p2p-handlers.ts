@@ -27,7 +27,7 @@ import {
   packetKey,
   MAX_UNACKED_SEND_ATTEMPTS,
 } from "@/app/lib/contact-delivery";
-import { externalizeMedia } from "@/app/lib/chat-media";
+import { externalizeMedia, getChatMediaBlob } from "@/app/lib/chat-media";
 import { areChildCallsBlocked } from "@/app/lib/child-lock";
 import {
   loadGroupMembers, loadGroupMeta, saveGroupMeta, addGroupMember, removeGroupMember,
@@ -139,6 +139,23 @@ import { effectiveChatPreviewLevel, showCallerName } from "@/app/lib/notif-conte
 import { buildCallChatMessage, appendCallToHistory, saveCallLogEntry } from "@/app/lib/calls";
 import { mirrorChatMessage } from "@/app/lib/chat-mirror-sync";
 import i18n from "@/i18n/i18n";
+
+/**
+ * Die Bytes eines wartenden Datei-Eintrags fürs Nachsenden (879).
+ *
+ * Ein Eintrag hält entweder die Bytes selbst (kleiner/alter Weg) oder nur den
+ * Verweis in den Medien-Speicher — bei großen Dateien liegen sie dort ohnehin
+ * schon, und sie je Ziel-Gerät ein weiteres Mal abzulegen wäre bei 1 TB absurd.
+ * Der Verweis wird als Blob geliefert; der Sende-Pfad liest daraus stückweise
+ * und fasst die Datei nie am Stück an.
+ *
+ * `null` heißt: die Bytes sind endgültig weg (Verlauf gelöscht, Medium
+ * aufgeräumt) — der Eintrag ist nicht mehr zustellbar.
+ */
+async function pendingFileSource(f: { fileData?: string; mediaId?: string }): Promise<Blob | string | null> {
+  if (f.mediaId) return getChatMediaBlob(f.mediaId);
+  return f.fileData ?? null;
+}
 
 // Zustimmung beim Teilen (Aufgabe 864): jedes teilbare Feature meldet EINMAL, wie
 // es Geteiltes nach der Annahme übernimmt (`apply`) und wann es bereits bekannt ist
@@ -442,6 +459,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         status: 'delivered',
         type: msg.type ?? 'text',
         fileData: msg.fileData,
+        // 879: Eine große Datei kommt roh als Blob an (gestückelt empfangen).
+        // `externalizeMedia` legt sie so im Medien-Speicher ab — nie als
+        // DataURL-Zeichenkette, die bei rund 512 MB am Ende wäre.
+        fileBlob: msg.fileBlob,
         fileName: msg.fileName,
         fileMime: msg.fileMime,
         relatedTaskId: msg.relatedTaskId,
@@ -1080,10 +1101,12 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
                 continue;
               }
               const meta = loadGroupMeta(f.groupId);
+              const source = await pendingFileSource(f);
+              if (!source) { fileExpired.push(f.msgId); continue; }
               const results = await manager.sendGroupFile({
                 groupId: f.groupId,
                 msgId: f.msgId,
-                fileData: f.fileData,
+                fileData: source,
                 fileName: f.fileName,
                 fileMime: f.fileMime,
                 senderDeviceId: fileMe.deviceId,
@@ -1109,7 +1132,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             // übertragen (der flushingRooms-Guard deckt nur Flush-vs-Flush). Die Outbox
             // trägt die Datei bis zur Quittung, ein false-'sent' im Delta ist folgenlos.
             markPacketSent(fkey);
-            const ok = await manager.sendFile(roomId, f.fileData, f.fileName, f.fileMime, f.msgId);
+            const source = await pendingFileSource(f);
+            // Bytes weg (Verlauf gelöscht, Medium aufgeräumt): der Eintrag kann
+            // nie mehr zugestellt werden — raus statt ewig mitschleifen.
+            if (!source) { fileExpired.push(f.msgId); forgetContactSend(roomId, 'file', f.msgId); continue; }
+            const ok = await manager.sendFile(roomId, source, f.fileName, f.fileMime, f.msgId);
             if (!ok) break;
             if (manager.peerSupportsDelivery(roomId)) {
               const n = await bumpPendingFileAttempts(roomId, f.msgId);
@@ -2140,6 +2167,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         status: 'delivered',
         type: (msg.type as StoredMessage['type']) ?? 'text',
         fileData: msg.fileData,
+        // 879: Eine große Datei kommt roh als Blob an (gestückelt empfangen).
+        // `externalizeMedia` legt sie so im Medien-Speicher ab — nie als
+        // DataURL-Zeichenkette, die bei rund 512 MB am Ende wäre.
+        fileBlob: msg.fileBlob,
         fileName: msg.fileName,
         fileMime: msg.fileMime,
         senderLabel,
@@ -2650,7 +2681,12 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // 802 (4.77): VOR dem Transfer markieren (verhindert Flush-vs-Delta-Doppel-
       // Übertragung derselben großen Datei); die Outbox trägt sie bis zur Quittung.
       markPacketSent(pkey);
-      const ok = await manager.sendFile(roomId, f.fileData, f.fileName, f.fileMime, f.msgId);
+      // 879: Bytes selbst ODER Verweis in den Medien-Speicher (große Datei).
+      // Sind sie endgültig weg, ist der Eintrag nicht mehr zustellbar — das ist
+      // 'gone', kein Fehlschlag, sonst würde ewig weiter versucht.
+      const source = await pendingFileSource(f);
+      if (!source) return 'gone';
+      const ok = await manager.sendFile(roomId, source, f.fileName, f.fileMime, f.msgId);
       return ok ? 'sent' : 'failed';
     });
     registerTaskContactRebuilders(manager);

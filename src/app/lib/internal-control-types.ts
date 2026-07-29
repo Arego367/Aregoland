@@ -37,7 +37,7 @@ export const INTERNAL_CONTROL_TYPES: ReadonlySet<string> = new Set([
   'attachment_start', 'attachment_chunk',
   'room_task_upsert', 'room_task_remove', 'room_task_comment',
   'group_event', 'mls_welcome',
-  'group_file_start', 'group_file_chunk', 'file_start', 'file_chunk',
+  'group_file_start', 'group_file_chunk', 'file_start', 'file_chunk', 'file_resume',
   // 802 (4.77): Empfangs-Bestätigung zwischen Personen — generische Paket-Quittung
   // + „was kam seit X?"-Delta. Netz für neue Clients, damit ein durchgefallener
   // Steuerrahmen nie als Chat-Text erscheint (die drei haben eigene Empfangs-Zweige).

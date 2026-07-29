@@ -24,7 +24,27 @@
 
 import type { BinarySource, BinaryMediaKind } from "@/app/lib/cloud-backup-engine";
 import type { CloudBackupCategoryId } from "@/app/lib/cloud-backup-scope";
-import { makePreviewFromDataUrl, dataUrlToBlob, shouldMakePreview } from "@/app/lib/media-preview";
+import { makePreviewFromDataUrl, makePreview, dataUrlToBlob, shouldMakePreview } from "@/app/lib/media-preview";
+import { bytesToBase64 } from "@/app/lib/file-chunk-store";
+
+/**
+ * Ab welcher Größe ein Medium roh als Blob liegt statt als DataURL.
+ *
+ * Unterhalb bleibt alles beim bewährten Weg: DataURL, Spiegelbild-Reduzierung,
+ * Sicherung als Text, Geräte-Spiegel mit Bytes. Der Blob-Weg ist NUR für das
+ * gedacht, was als Zeichenkette gar nicht mehr geht — sonst würde ein Foto von
+ * 200 KB ohne Not durch einen zweiten Apparat laufen.
+ *
+ * 8 MiB: deutlich über allem, was Kamera und Sprachaufnahme erzeugen, und weit
+ * unter der Zeichenketten-Grenze — dazwischen ist der alte Weg unbedenklich.
+ */
+export const BLOB_MEDIA_MIN_BYTES = 8 * 1024 * 1024;
+
+/** Rohe Bytes zu einer DataURL — nur für Medien unter {@link BLOB_MEDIA_MIN_BYTES}. */
+async function blobToDataUrl(blob: Blob, mime?: string): Promise<string> {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  return `data:${mime || blob.type || "application/octet-stream"};base64,${bytesToBase64(bytes)}`;
+}
 
 const DB_NAME = "aregoland-chat-media";
 const STORE = "media";
@@ -60,8 +80,28 @@ export interface ChatMedia {
    * LEER (`""`) auf einem „nur Vorschau"-Gerät (Aufgabe 851, Stufe 2): das
    * Volloriginal wurde aufs `preview`-Spiegelbild reduziert und liegt an einem
    * erreichbaren Behalten-Ort (eigene Cloud). „Original laden" holt es zurück.
+   *
+   * Auch LEER bei einem großen Medium: dann liegen die Bytes roh in {@link blob}
+   * (siehe dort) und `mime` sagt, was es ist.
    */
   dataUrl: string;
+  /**
+   * ROHE Bytes statt DataURL — der Weg für große Dateien/Medien.
+   *
+   * Eine DataURL ist eine Zeichenkette: sie muss als Ganzes in den
+   * Arbeitsspeicher, fasst rund 512 MB und bläht die Bytes um ein Drittel auf.
+   * Damit war jede Datei jenseits einiger hundert MB unmöglich, ohne dass
+   * irgendwo eine Grenze stand. Ein Blob liegt beim Browser auf der Platte, wird
+   * nie am Stück in den Speicher gelesen und hat keine Größen-Grenze — er kommt
+   * gestückelt an (`file-chunk-store.ts`) und geht gestückelt wieder raus.
+   *
+   * Gesetzt ⟹ `dataUrl === ""`. Angezeigt wird über eine Objekt-Adresse
+   * (`URL.createObjectURL`), die genauso in ein `<img src>` oder einen
+   * Download-Verweis passt wie die frühere DataURL.
+   */
+  blob?: Blob;
+  /** MIME der {@link blob}-Bytes (bei der DataURL steckt er in deren Kopf). */
+  mime?: string;
   /**
    * Kleines Spiegelbild (verkleinerte JPEG-DataURL, {@link makePreviewFromDataUrl}) —
    * nur bei großen Foto/Video-Medien und nur auf einem reduzierten Gerät gesetzt.
@@ -142,6 +182,45 @@ export async function putChatMedia(media: ChatMedia): Promise<void> {
   });
 }
 
+/**
+ * Legt ein großes Medium als rohe Bytes ab (der Weg ohne Größen-Grenze).
+ * `mime` wird mitgeführt, weil rohe Bytes — anders als eine DataURL — nicht
+ * sagen, was sie sind.
+ */
+export async function putChatMediaBlob(args: {
+  id: string;
+  kind: ChatMediaKind;
+  origin: ChatMediaOrigin;
+  blob: Blob;
+  mime?: string;
+  storedAt?: string;
+}): Promise<void> {
+  await putChatMedia({
+    id: args.id,
+    kind: args.kind,
+    origin: args.origin,
+    dataUrl: "",
+    blob: args.blob,
+    mime: args.mime || args.blob.type || "application/octet-stream",
+    storedAt: args.storedAt ?? new Date().toISOString(),
+  });
+}
+
+/**
+ * Die rohen Bytes eines Mediums — egal in welcher Form es liegt. Für den
+ * Sende-Pfad: er stückelt daraus und darf die Datei nie am Stück anfassen.
+ * `null`, wenn nichts (mehr) hier liegt oder das Medium aufs Spiegelbild
+ * reduziert ist.
+ */
+export async function getChatMediaBlob(id: string): Promise<Blob | null> {
+  const media = await getChatMedia(id);
+  if (!media) return null;
+  if (media.blob) return media.blob;
+  if (!media.dataUrl) return null;
+  const info = dataUrlToBlob(media.dataUrl);
+  return info?.blob ?? null;
+}
+
 /** Holt ein Medium oder `null`. */
 export async function getChatMedia(id: string): Promise<ChatMedia | null> {
   const db = await openDb();
@@ -153,13 +232,44 @@ export async function getChatMedia(id: string): Promise<ChatMedia | null> {
   });
 }
 
-/** Nur die DataURL — der häufigste Fall beim Anzeigen. */
+/**
+ * Objekt-Adressen der blob-gestützten Medien, eine je Medien-Id.
+ *
+ * Ohne diesen Merker gäbe jeder Aufruf eine NEUE Adresse aus, und jede davon
+ * hält den Blob am Leben, bis sie freigegeben wird — bei einem Verlauf voller
+ * großer Videos wächst das ungebremst. Eine Adresse je Medium ist so teuer wie
+ * die frühere DataURL im Speicher und gilt, solange die Seite offen ist.
+ */
+const objectUrls = new Map<string, string>();
+
+function urlForBlob(id: string, blob: Blob): string {
+  const known = objectUrls.get(id);
+  if (known) return known;
+  const url = URL.createObjectURL(blob);
+  objectUrls.set(id, url);
+  return url;
+}
+
+function releaseObjectUrl(id: string): void {
+  const url = objectUrls.get(id);
+  if (!url) return;
+  objectUrls.delete(id);
+  try { URL.revokeObjectURL(url); } catch { /* schon weg */ }
+}
+
+/**
+ * Die anzeigbare Adresse eines Mediums — DataURL beim kleinen, Objekt-Adresse
+ * beim großen (blob-gestützten). Beide passen gleichermaßen in ein `<img src>`
+ * oder einen Download-Verweis.
+ */
 export async function getChatMediaUrl(id: string): Promise<string | null> {
+  const media = await getChatMedia(id);
+  if (media?.blob) return urlForBlob(id, media.blob);
   // `|| null`, nicht `?? null`: ein aufs Spiegelbild reduziertes Medium trägt
   // `dataUrl === ""` (Behalten je Gerät) — das ist KEINE nutzbare URL. So bekommt
   // jeder Verbraucher (auch ein künftiger mit `?? fallback`) sauber `null` statt
   // eines leeren Strings, den er für ein Bild halten könnte.
-  return (await getChatMedia(id))?.dataUrl || null;
+  return media?.dataUrl || null;
 }
 
 /** Liegt dieses Medium hier? Fragt gezielt, ohne die Bytes zu laden. */
@@ -232,7 +342,11 @@ export async function sumChatMediaBytes(origin: ChatMediaOrigin): Promise<number
     req.onsuccess = () => {
       const cur = req.result;
       if (!cur) { resolve(total); return; }
-      total += new Blob([(cur.value as ChatMedia).dataUrl]).size;
+      const m = cur.value as ChatMedia;
+      // Ein blob-gestütztes Medium trägt seine Größe direkt; nur die DataURL
+      // muss dafür als UTF-8 vermessen werden (dasselbe Maß wie beim
+      // localStorage-Vergleich in `CloudSettingsTab`).
+      total += m.blob ? m.blob.size : new Blob([m.dataUrl]).size;
       cur.continue();
     };
     req.onerror = () => reject(req.error);
@@ -250,6 +364,13 @@ export async function sumChatMediaBytes(origin: ChatMediaOrigin): Promise<number
 interface MediaCarrier {
   type?: string;
   fileData?: string;
+  /**
+   * Rohe Bytes statt `fileData` — so kommt eine große Datei an (gestückelt
+   * empfangen, nie am Stück im Speicher). Reist NICHT über die Leitung und wird
+   * NICHT gespeichert: `externalizeMedia` legt sie im Medien-Speicher ab und
+   * ersetzt sie durch die `mediaId`.
+   */
+  fileBlob?: Blob;
   fileMime?: string;
   mediaId?: string;
 }
@@ -272,6 +393,33 @@ export async function externalizeMedia<T extends MediaCarrier>(
   msg: T,
   origin: ChatMediaOrigin,
 ): Promise<T> {
+  // Die Bytes liegen als Blob bei (so kommt jede gestückelt übertragene Datei
+  // an). GROSSE werden roh abgelegt — eine DataURL daraus zu bauen hieße, die
+  // ganze Datei als eine Zeichenkette in den Speicher zu holen, und genau das
+  // ist die Grenze, die hier fällt. KLEINE gehen weiter den bewährten Weg, damit
+  // Spiegelbild-Reduzierung, Sicherung und Geräte-Spiegel unverändert greifen.
+  if (msg.fileBlob && !msg.mediaId) {
+    if (msg.fileBlob.size < BLOB_MEDIA_MIN_BYTES) {
+      const small = { ...msg, fileData: await blobToDataUrl(msg.fileBlob, msg.fileMime) };
+      delete small.fileBlob;
+      return externalizeMedia(small, origin);
+    }
+    const id = newChatMediaId();
+    try {
+      await putChatMediaBlob({
+        id,
+        kind: chatMediaKindOf(msg.type, msg.fileMime ?? msg.fileBlob.type),
+        origin,
+        blob: msg.fileBlob,
+        mime: msg.fileMime ?? msg.fileBlob.type,
+      });
+    } catch {
+      return msg; // Bytes bleiben am Blob hängen — der Aufrufer entscheidet
+    }
+    const out = { ...msg, mediaId: id };
+    delete out.fileBlob;
+    return out;
+  }
   if (!msg.fileData || msg.mediaId) return msg;
   const id = newChatMediaId();
   const dataUrl = msg.fileData.startsWith("data:")
@@ -314,6 +462,29 @@ export async function internalizeMedia<T extends MediaCarrier>(
   msg: T,
   origin: ChatMediaOrigin,
 ): Promise<T> {
+  if (msg.fileBlob) {
+    if (!msg.mediaId) return externalizeMedia(msg, origin);
+    // Kleines Medium: wie beim Erst-Ablegen zurück auf den DataURL-Weg.
+    if (msg.fileBlob.size < BLOB_MEDIA_MIN_BYTES) {
+      const small = { ...msg, fileData: await blobToDataUrl(msg.fileBlob, msg.fileMime) };
+      delete small.fileBlob;
+      return internalizeMedia(small, origin);
+    }
+    try {
+      await putChatMediaBlob({
+        id: msg.mediaId,
+        kind: chatMediaKindOf(msg.type, msg.fileMime ?? msg.fileBlob.type),
+        origin,
+        blob: msg.fileBlob,
+        mime: msg.fileMime ?? msg.fileBlob.type,
+      });
+    } catch {
+      return msg;
+    }
+    const out = { ...msg };
+    delete out.fileBlob;
+    return out;
+  }
   if (!msg.fileData) return msg;
   if (!msg.mediaId) return externalizeMedia(msg, origin);
   try {
@@ -368,7 +539,7 @@ export async function inlineMediaForWire<T extends MediaCarrier>(msg: T): Promis
   // Kein Verweis: entweder reiner Text oder eine Bestands-Nachricht, die ihre
   // Bytes noch inline trägt — beides ist schon die signierte Form.
   if (!msg.mediaId) return msg;
-  const dataUrl = await getChatMediaUrl(msg.mediaId);
+  const dataUrl = await resolveMediaDataUrl(msg);
   if (!dataUrl) return null;
   const out = { ...msg, fileData: dataUrl };
   delete out.mediaId;
@@ -376,13 +547,39 @@ export async function inlineMediaForWire<T extends MediaCarrier>(msg: T): Promis
 }
 
 /**
- * Die Bytes einer Nachricht zum Anzeigen bzw. Weiterschicken — egal ob sie
- * schon getrennt ist (`mediaId`) oder noch aus der Zeit davor stammt
- * (`fileData` inline). Gibt immer eine vollständige DataURL zurück oder `null`,
- * wenn das Medium (noch) nicht hier liegt.
+ * Die Bytes einer Nachricht ALS DATAURL — der Weg nach DRAUSSEN (Leitung,
+ * Signatur, Geräte-Spiegel).
+ *
+ * Der Unterschied zu {@link resolveMediaUrl} ist der ganze Punkt: dort darf eine
+ * Objekt-Adresse (`blob:…`) herauskommen, weil sie nur angezeigt wird. HIER
+ * niemals — eine Objekt-Adresse gilt allein in diesem Fenster; drüben wäre sie
+ * eine tote Zeichenkette, die aussieht wie ein Bild. Ein blob-gestütztes (großes)
+ * Medium liefert darum `null`: es reist NICHT als Zeichenkette, sondern
+ * gestückelt (`file-chunk-store.ts`).
+ */
+export async function resolveMediaDataUrl(msg: MediaCarrier): Promise<string | null> {
+  if (msg.mediaId) {
+    const media = await getChatMedia(msg.mediaId);
+    if (!media || media.blob) return null;
+    return media.dataUrl || null;
+  }
+  if (!msg.fileData) return null;
+  return msg.fileData.startsWith("data:")
+    ? msg.fileData
+    : `data:${msg.fileMime ?? "application/octet-stream"};base64,${msg.fileData}`;
+}
+
+/**
+ * Die Bytes einer Nachricht zum ANZEIGEN — egal ob sie schon getrennt ist
+ * (`mediaId`), roh als Blob vorliegt oder noch aus der Zeit davor stammt
+ * (`fileData` inline). Gibt eine DataURL oder eine Objekt-Adresse zurück; beide
+ * passen in `<img src>`/`href`. `null`, wenn das Medium (noch) nicht hier liegt.
+ *
+ * NICHT für den Weg nach draußen — dafür {@link resolveMediaDataUrl}.
  */
 export async function resolveMediaUrl(msg: MediaCarrier): Promise<string | null> {
   if (msg.mediaId) return getChatMediaUrl(msg.mediaId);
+  if (msg.fileBlob) return URL.createObjectURL(msg.fileBlob);
   if (!msg.fileData) return null;
   return msg.fileData.startsWith("data:")
     ? msg.fileData
@@ -391,7 +588,7 @@ export async function resolveMediaUrl(msg: MediaCarrier): Promise<string | null>
 
 /** Trägt die Nachricht überhaupt ein Medium? (ohne es zu laden) */
 export function hasMedia(msg: MediaCarrier): boolean {
-  return !!(msg.mediaId ?? msg.fileData);
+  return !!(msg.mediaId ?? msg.fileData ?? msg.fileBlob);
 }
 
 // ── Umzug der Bestands-Nachrichten ──────────────────────────────────────────
@@ -625,6 +822,9 @@ export async function sweepOrphanedChatMedia(): Promise<void> {
 /** Löscht Medien restlos (beim Löschen eines Verlaufs — nichts bleibt liegen). */
 export async function deleteChatMedia(ids: string[]): Promise<void> {
   if (ids.length === 0) return;
+  // Erst die Objekt-Adressen freigeben: sonst hielte jede noch offene Adresse
+  // ihren Blob am Leben, obwohl das Medium weg ist.
+  for (const id of ids) releaseObjectUrl(id);
   const db = await openDb();
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(STORE, "readwrite");
@@ -667,16 +867,34 @@ export function chatMediaBinarySource(origin: ChatMediaOrigin): BinarySource {
       })),
     read: async (id) => {
       const media = await getChatMedia(id);
+      if (!media) return null;
+      // Großes Medium: die rohen Bytes mit einem kurzen Kopf davor, damit beim
+      // Zurückholen klar ist, WAS da liegt (rohe Bytes sagen das nicht selbst,
+      // eine DataURL schon). Der Kopf ist eine Zeile; die Bytes bleiben ein Blob
+      // und werden dabei nie am Stück in den Speicher gelesen.
+      if (media.blob) return blobWithRawHeader(media.blob, media.mime);
       // `dataUrl === ""` heißt „aufs Spiegelbild reduziert" (Stufe 2): dann liegt
       // hier KEIN Original mehr. `null` zurückgeben, NICHT ein leeres Blob — sonst
       // lüde der Motor die leere Hülle unter dem Geräte-Pfad hoch und überschriebe
       // beim Zurückholen (neuester Zeitstempel) womöglich das echte Original.
       // Der Motor überspringt ein `null`-`read` sauber (das Element bleibt im
       // `list()`, damit ein Voll-Abgleich es nicht als „lokal fehlt" neu zieht).
-      return media && media.dataUrl ? new Blob([media.dataUrl]) : null;
+      return media.dataUrl ? new Blob([media.dataUrl]) : null;
     },
     has: (id) => hasChatMedia(id),
     write: async (item, blob) => {
+      const raw = await readRawHeader(blob);
+      if (raw) {
+        await putChatMediaBlob({
+          id: item.id,
+          kind: item.kind ?? kindForMime(raw.mime),
+          origin,
+          blob: raw.body,
+          mime: raw.mime,
+          storedAt: item.updatedAt,
+        });
+        return;
+      }
       const dataUrl = await blob.text();
       const kind: ChatMediaKind =
         item.kind ??
@@ -690,6 +908,46 @@ export function chatMediaBinarySource(origin: ChatMediaOrigin): BinarySource {
   };
 }
 
+/**
+ * Kennung des Roh-Byte-Umschlags in der Sicherung. Absichtlich eine feste
+ * ASCII-Zeile: eine DataURL beginnt IMMER mit `data:`, also kann ein Objekt aus
+ * der Zeit davor nie mit dieser Kennung verwechselt werden.
+ */
+const RAW_MAGIC = "AREGO-RAW1\n";
+
+/** Rohe Bytes + Kopfzeile (MIME) als EIN Blob — ohne die Bytes anzufassen. */
+function blobWithRawHeader(body: Blob, mime?: string): Blob {
+  const head = `${RAW_MAGIC}${JSON.stringify({ mime: mime || body.type || "application/octet-stream" })}\n`;
+  return new Blob([head, body]);
+}
+
+/**
+ * Liest den Roh-Umschlag zurück, wenn es einer ist. Es werden nur die ersten
+ * Bytes angefasst; der Rumpf bleibt ein Blob-Ausschnitt (keine Kopie).
+ */
+async function readRawHeader(blob: Blob): Promise<{ mime: string; body: Blob } | null> {
+  // Kopfzeile großzügig deckeln: Kennung + kurzes JSON, nie mehr.
+  const probe = await blob.slice(0, RAW_MAGIC.length + 512).text();
+  if (!probe.startsWith(RAW_MAGIC)) return null;
+  const end = probe.indexOf("\n", RAW_MAGIC.length);
+  if (end < 0) return null;
+  let mime = "application/octet-stream";
+  try {
+    const parsed = JSON.parse(probe.slice(RAW_MAGIC.length, end)) as { mime?: string };
+    if (parsed.mime) mime = parsed.mime;
+  } catch { /* Kopf unlesbar → Standard-MIME, die Bytes stimmen trotzdem */ }
+  // `end` zählt Zeichen der reinen ASCII-Kopfzeile — hier gleich Bytes.
+  const body = blob.slice(end + 1);
+  return { mime, body: new Blob([body], { type: mime }) };
+}
+
+/** Art eines Mediums allein aus dem MIME (rohe Bytes tragen keinen Typ-Hinweis). */
+function kindForMime(mime: string): ChatMediaKind {
+  if (mime.startsWith("audio/")) return "voice";
+  if (mime.startsWith("image/") || mime.startsWith("video/")) return "photo";
+  return "file";
+}
+
 // ── Behalten je Gerät: Spiegelbild statt Vollbild ───────────────────────────
 
 /**
@@ -701,6 +959,10 @@ export function chatMediaBinarySource(origin: ChatMediaOrigin): BinarySource {
 export async function getChatMediaView(id: string): Promise<{ full: string | null; preview: string | null } | null> {
   const media = await getChatMedia(id);
   if (!media) return null;
+  // Großes Medium: das Volloriginal ist der Blob, angezeigt über seine
+  // Objekt-Adresse. Ist es reduziert, ist der Blob weg und nur das Spiegelbild
+  // steht da — genau wie beim DataURL-Weg.
+  if (media.blob) return { full: urlForBlob(id, media.blob), preview: media.preview ?? null };
   return { full: media.dataUrl || null, preview: media.preview ?? null };
 }
 
@@ -720,6 +982,22 @@ export async function getChatMediaView(id: string): Promise<{ full: string | nul
  */
 export async function reduceChatMediaToPreview(id: string): Promise<number> {
   const media = await getChatMedia(id);
+  // Großes Medium: das Spiegelbild entsteht direkt aus den rohen Bytes
+  // (`makePreview` nimmt einen Blob). Sonst gälte „Behalten je Gerät"
+  // ausgerechnet für die größten Medien nicht — also für die, bei denen es am
+  // meisten bringt.
+  if (media?.blob) {
+    const info = { mime: media.mime || media.blob.type, sizeBytes: media.blob.size };
+    if (!shouldMakePreview(info.mime, info.sizeBytes)) return 0;
+    const preview = media.preview ?? (await makePreview(media.blob, info.mime));
+    if (!preview) return 0; // nicht vorschaubar → Original NICHT wegwerfen
+    const freedBytes = media.blob.size - new Blob([preview]).size;
+    const next: ChatMedia = { ...media, dataUrl: "", preview };
+    delete next.blob;
+    await putChatMedia(next);
+    releaseObjectUrl(id); // die alte Adresse hielte sonst den Blob am Leben
+    return Math.max(0, freedBytes);
+  }
   if (!media || !media.dataUrl) return 0; // weg oder schon reduziert
   const info = dataUrlToBlob(media.dataUrl);
   if (!info || !shouldMakePreview(info.mime, info.sizeBytes)) return 0;
@@ -754,6 +1032,10 @@ export async function fetchChatMediaOriginal(id: string, origin: ChatMediaOrigin
   const { fetchBinaryItemFromCloud } = await import("@/app/lib/cloud-backup-engine");
   const blob = await fetchBinaryItemFromCloud(categoryForOrigin(origin), id);
   if (!blob) return null;
+  // Großes Medium: rohe Bytes im Umschlag — als Objekt-Adresse anzeigen, NICHT
+  // erst zu einer Zeichenkette machen (genau das ginge bei der Größe nicht).
+  const raw = await readRawHeader(blob);
+  if (raw) return URL.createObjectURL(raw.body);
   const dataUrl = await blob.text();
   return dataUrl.startsWith("data:") ? dataUrl : null;
 }
