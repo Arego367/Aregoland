@@ -1,14 +1,22 @@
 /**
- * Reminder-Schedule-Sync (350b) — meldet die Feuer-Zeitpunkte der lokal im
- * Service Worker (IndexedDB `aregoland_reminders`) geplanten Erinnerungen an den
- * Signaling-Server, damit dieser zur fälligen Zeit ein inhaltsfreies Wecksignal
- * (Web-Push/FCM) schickt — echter Push auch bei komplett geschlossener App.
- * Der Service Worker rendert die eigentliche Notification dann aus seinem
- * lokalen Speicher (src/sw.ts, push-Handler) — Titel/Body verlassen das Gerät nie.
+ * Erinnerungs-Abgleich — bringt den lokalen Plan (`reminder-store.ts`) dorthin,
+ * wo er zur fälligen Zeit abgearbeitet wird.
  *
- * Datenschutz (350a): an den Server geht nur { id: hash(eventId), fireAt } — ein
- * undurchsichtiger SHA-256-Hash plus Zeitpunkt, kein Termin-Inhalt. An den
- * Push-Vermittler geht ohnehin nur das verschlüsselte Wecksignal.
+ * Zwei Ziele, streng getrennt:
+ *  1. **Auf das Gerät**, in unsere eigene App-Hülle: die native Android-Hülle
+ *     bekommt den Plan MIT Titel und stellt daraus ihre eigenen Wecker
+ *     (`ReminderAlarms.kt`). Das läuft ohne Netz — auch im Flugmodus, auch bei
+ *     ganz geschlossener App. Kein Server ist daran beteiligt.
+ *  2. **An den Server** — nur noch dort, wo das Gerät sich nicht selbst wecken
+ *     kann (Browser/PWA): { id: hash(eventId), fireAt }, ein undurchsichtiger
+ *     SHA-256-Hash plus Zeitpunkt, kein Termin-Inhalt. Der Server schickt dann
+ *     ein inhaltsfreies Wecksignal, der Service Worker rendert die Meldung aus
+ *     dem lokalen Speicher (src/sw.ts).
+ *
+ * Meldet die Hülle „ich plane selbst", geht an den Server ein LEERER Satz — er
+ * räumt damit seine Zeitpunkt-Liste für dieses Gerät und behält nichts mehr.
+ * Genauso, wenn das Gerät gar nicht per Push geweckt werden kann (PC-App): dann
+ * war die Liste dort ohnehin nur eine Spur ohne Wirkung.
  *
  * Voll-Satz-Sync: der Client schickt jeweils die komplette aktuelle Liste; der
  * Server ersetzt damit den gespeicherten Satz dieses Geräts (idempotent). Der
@@ -19,17 +27,15 @@
 import { signData, type SigningKey } from '@/app/auth/crypto';
 import { defaultPushEnabled, loadNotifSettings } from '@/app/lib/notif-settings';
 import { logDiag } from '@/app/lib/diagnostics';
-import { nativeSetReminders } from '@/app/lib/native/bridge';
+import { hasTauriAndroidShell, nativeSetReminders } from '@/app/lib/native/bridge';
 import { targetFromReminderId, encodeNotificationTarget } from '@/app/lib/notification-target';
+import { readAllReminders, prunePastReminders, type StoredReminder } from '@/app/lib/reminder-store';
 import { signalingBaseUrl } from '@/app/lib/signal/base-url';
+import { isWebPushSupported } from '@/app/lib/web-push';
 
 const SIGNALING_BASE_URL = signalingBaseUrl();
 
 const NOTIF_KEY = 'aregoland_notifications';
-
-// Muss zum Service Worker (src/sw.ts) passen — derselbe IndexedDB-Speicher.
-const DB_NAME = 'aregoland_reminders';
-const STORE_NAME = 'reminders';
 
 // Wie weit voraus Feuer-Zeitpunkte gemeldet werden — deckt den längsten
 // Reminder-Horizont (60-Tage-Serien) mit Puffer ab. Server kappt zusätzlich.
@@ -38,13 +44,9 @@ const SYNC_HORIZON_MS = 90 * 24 * 60 * 60_000;
 const PAST_GRACE_MS = 60_000;
 // Obergrenze gegen Überlauf — der Server kappt ebenfalls bei 500.
 const MAX_REMINDERS = 500;
-
-interface StoredReminder {
-  eventId: string;
-  title: string;
-  body: string;
-  fireAt: number;
-}
+// Abgelaufene Einträge im lokalen Plan wegräumen, sobald sie älter als ein Tag
+// sind (der Wecker/Läufer hat sie dann längst abgearbeitet).
+const PRUNE_AFTER_MS = 24 * 60 * 60_000;
 
 /** Master-Push-Schalter aus den Benachrichtigungs-Einstellungen (Default an). */
 function isMasterPushOn(): boolean {
@@ -53,41 +55,6 @@ function isMasterPushOn(): boolean {
   } catch {
     return defaultPushEnabled();
   }
-}
-
-/**
- * Liest alle gespeicherten Reminder direkt aus dem (mit dem SW geteilten)
- * IndexedDB — same-origin, kein Umweg über den SW. Best-effort: bei jedem
- * Fehler leere Liste, der Aufrufer-Pfad darf nie blockieren.
- */
-function readAllReminders(): Promise<StoredReminder[]> {
-  return new Promise((resolve) => {
-    let settled = false;
-    const done = (v: StoredReminder[]) => { if (!settled) { settled = true; resolve(v); } };
-    try {
-      const req = indexedDB.open(DB_NAME, 1);
-      req.onupgradeneeded = () => {
-        const db = req.result;
-        if (!db.objectStoreNames.contains(STORE_NAME)) {
-          db.createObjectStore(STORE_NAME, { keyPath: 'eventId' });
-        }
-      };
-      req.onerror = () => done([]);
-      req.onsuccess = () => {
-        const db = req.result;
-        try {
-          const tx = db.transaction(STORE_NAME, 'readonly');
-          const all = tx.objectStore(STORE_NAME).getAll();
-          all.onsuccess = () => done((all.result as StoredReminder[]) ?? []);
-          all.onerror = () => done([]);
-        } catch {
-          done([]);
-        }
-      };
-    } catch {
-      done([]);
-    }
-  });
 }
 
 /** SHA-256(eventId) → base64url, auf 22 Zeichen gekürzt — undurchsichtige ID. */
@@ -100,22 +67,11 @@ async function hashReminderId(eventId: string): Promise<string> {
 }
 
 /**
- * Spiegelt die Erinnerungen MIT Titel in die native Android-Hülle — der einzige
- * Weg, wie eine Erinnerung dort den Termin NENNEN kann.
+ * Ein Eintrag des Plans, wie ihn die native Hülle bekommt.
  *
- * Warum nötig: Im Browser/PWA rendert der Service Worker den Text beim
- * Wecksignal aus demselben IndexedDB; er läuft auch bei geschlossener App. Die
- * native Hülle hat keinen Service Worker — dort postet der FCM-Dienst, und der
- * hatte keine lokale Quelle für den Titel, also blieb es bei „Erinnerung". Die
- * WebView kann ihn auch nicht nachreichen: bei geschlossener App startet FCM nur
- * den Dienst, nicht die WebView.
- *
- * Datenschutz: Das geht NICHT ans Netz. Der Titel wandert vom lokalen IndexedDB
- * in den app-privaten Speicher derselben App auf demselben Gerät — dieselbe
- * Vertrauensstufe. An den Server geht weiterhin nur { hash(id), fireAt }
- * (`postReminders`), und der Push trägt weiter nur `kind:'reminder'`.
- *
- * No-Op im Browser (die Brücke prüft die Hülle selbst).
+ * Datenschutz: Das geht NICHT ans Netz. Der Eintrag wandert vom lokalen
+ * IndexedDB in den app-privaten Speicher derselben App auf demselben Gerät —
+ * dieselbe Vertrauensstufe. An den Server geht nie ein Titel.
  */
 export interface NativeReminderEntry {
   id: string;
@@ -129,41 +85,81 @@ export interface NativeReminderEntry {
  * Was von den Erinnerungen in die Hülle gespiegelt wird — als reine Funktion,
  * damit die Entscheidung prüfbar ist statt nur behauptet.
  *
- * `showTitles` aus → LEERE Liste. Wer den Schalter aus hat, bekommt keinen
- * Termin-Namen auf den Sperrbildschirm; die Hülle findet dann nichts und bleibt
- * bei der generischen „Erinnerung". Bewusst gar nicht erst spiegeln statt nativ
- * zu filtern: Was nicht auf dem Gerät liegt, kann auch nicht versehentlich
- * angezeigt werden.
+ * Gespiegelt wird IMMER der ganze Plan: Aus ihm stellt die Hülle ihre Wecker,
+ * und ein Wecker ohne Eintrag kann nicht klingeln. (Früher war die Liste bei
+ * ausgeschaltetem Titel-Schalter leer — das ging, solange der Server weckte und
+ * die Hülle nur den Namen nachschlug. Jetzt hinge daran die Erinnerung selbst.)
+ *
+ * `showTitles` aus → Eintrag OHNE Titel/Text. Wer den Schalter aus hat, bekommt
+ * keinen Termin-Namen auf den Sperrbildschirm; die Hülle meldet dann das
+ * generische „Erinnerung" — sie klingelt aber pünktlich.
  */
 export function buildNativeReminderPayload(
   upcoming: StoredReminder[],
   showTitles: boolean,
 ): NativeReminderEntry[] {
-  if (!showTitles) return [];
   // Die NÄCHSTEN zuerst: greift die Obergrenze, sind die bald fälligen drin —
-  // die, für die als nächstes ein Wecksignal kommt.
+  // die, für die als nächstes ein Wecker gestellt wird.
   return [...upcoming]
     .sort((a, b) => a.fireAt - b.fireAt)
     .slice(0, MAX_REMINDERS)
     .map((r) => ({
       id: r.eventId,
-      title: r.title,
-      body: r.body,
+      title: showTitles ? r.title : '',
+      body: showTitles ? r.body : '',
       // Sprung-Ziel gleich hier auflösen: Die Kennungs-Schemata
       // (`<evId>:<datum>:r<i>`, `birthday:…`, `task:…`) kennt diese Seite
       // ohnehin — so muss die Hülle sie nicht ein zweites Mal in Kotlin
-      // auseinandernehmen und trägt das Ziel nur durch.
+      // auseinandernehmen und trägt das Ziel nur durch. Hängt NICHT am
+      // Schalter: Der regelt, was LESBAR ist; wohin ein Tipper führt, sieht auf
+      // dem Sperrbildschirm niemand.
       target: encodeNotificationTarget(targetFromReminderId(r.eventId)),
       fireAt: r.fireAt,
     }));
 }
 
-function syncReminderTitlesToNative(upcoming: StoredReminder[]): void {
+/**
+ * Plan in die eigene App-Hülle spiegeln.
+ *
+ * @returns true, wenn die Hülle bestätigt, dass sie daraus SELBST weckt (eigene
+ *   Wecker, ohne Netz). Nur dann darf der Server-Eintrag entfallen. Eine ältere
+ *   Hülle antwortet ohne diese Zusage → false, und der Server-Weg bleibt ihr
+ *   Sicherheitsnetz (ein neues Web-Bundle läuft über eine alte Hülle, die noch
+ *   keine Wecker stellen kann).
+ */
+async function syncReminderTitlesToNative(upcoming: StoredReminder[]): Promise<boolean> {
   try {
-    nativeSetReminders(JSON.stringify(buildNativeReminderPayload(upcoming, loadNotifSettings().reminderTitle)));
+    const payload = buildNativeReminderPayload(upcoming, loadNotifSettings().reminderTitle);
+    return await nativeSetReminders(JSON.stringify(payload));
   } catch {
     /* keine native Hülle — im Browser macht das der Service Worker */
+    return false;
   }
+}
+
+/**
+ * Braucht dieses Gerät noch den Server, um zur Zeit geweckt zu werden?
+ *
+ * Rein, damit die Entscheidung prüfbar ist — an ihr hängt, ob beim Server eine
+ * Zeitpunkt-Liste liegt oder nicht.
+ *
+ * - `nativeLocal`: die eigene Hülle stellt die Wecker selbst → nein, nichts
+ *   beim Server hinterlegen. Der gewünschte Normalfall.
+ * - `androidShell` ohne Zusage: alte Hülle, die nur per Wecksignal aufwacht →
+ *   ja, sonst verlöre sie ihre Erinnerungen ganz.
+ * - `webPush`: Browser/PWA — der einzige Weg, eine geschlossene Seite zu
+ *   wecken → ja.
+ * - sonst (PC-App): kein Push-Empfang, also könnte der Server hier ohnehin
+ *   niemanden wecken → nein. Die Liste wäre eine Spur ohne Wirkung.
+ */
+export function needsServerSchedule(opts: {
+  nativeLocal: boolean;
+  androidShell: boolean;
+  webPush: boolean;
+}): boolean {
+  if (opts.nativeLocal) return false;
+  if (opts.androidShell) return true;
+  return opts.webPush;
 }
 
 async function postReminders(
@@ -183,32 +179,48 @@ async function postReminders(
 }
 
 /**
- * Synchronisiert die Feuer-Zeitpunkte der lokal geplanten Erinnerungen mit dem
- * Server. Bei ausgeschaltetem Master-Push wird ein leerer Satz gesendet, damit
- * der Server alte Einträge räumt. Best-effort — Fehler werden geschluckt.
+ * Bringt den lokalen Erinnerungs-Plan an seine Ziele: zuerst in die eigene
+ * App-Hülle (die daraus ihre Wecker stellt), danach — nur wenn dieses Gerät
+ * sich nicht selbst wecken kann — als reine Zeitpunkt-Liste an den Server.
+ *
+ * Bei ausgeschaltetem Master-Push wird überall geräumt. Best-effort — Fehler
+ * werden geschluckt.
  */
 export async function syncReminderSchedule(deviceId: string, signingKey: SigningKey): Promise<boolean> {
   try {
     if (typeof indexedDB === 'undefined') return false;
     if (!isMasterPushOn()) {
       // Push aus → beide Ziele räumen: der Server soll nicht mehr wecken, und
-      // die Hülle braucht keine Titel mehr vorzuhalten.
-      syncReminderTitlesToNative([]);
+      // die Hülle braucht keinen Plan mehr vorzuhalten.
+      await syncReminderTitlesToNative([]);
       logDiag("day", "reminder times → server", "count=0 push=off");
       return await postReminders(deviceId, signingKey, []);
     }
     const now = Date.now();
+    // Abgelaufenes wegräumen, bevor gelesen wird — in den eigenen Apps löscht
+    // kein Service Worker mehr hinter dem Feuern her.
+    await prunePastReminders(now - PRUNE_AFTER_MS);
     const all = await readAllReminders();
     const upcoming = all.filter(
       (r) => typeof r.fireAt === 'number' && r.fireAt >= now - PAST_GRACE_MS && r.fireAt <= now + SYNC_HORIZON_MS,
     );
 
-    // Zwei Ziele aus derselben Quelle, streng getrennt:
-    //  • auf DAS GERÄT (native Hülle) die Titel — damit die Erinnerung den
-    //    Termin nennen kann. Zuerst und ohne Netz, damit ein Server-Ausfall die
-    //    lokale Meldung nicht mit runterzieht.
-    //  • an den SERVER nur { hash(id), fireAt } — er erfährt nie, worum es geht.
-    syncReminderTitlesToNative(upcoming);
+    // 1. AUF DAS GERÄT (eigene Hülle): der ganze Plan, mit Titel wenn erlaubt.
+    //    Zuerst und ohne Netz — daraus stellt die Hülle ihre Wecker, und ein
+    //    Server-Ausfall darf die lokale Erinnerung nie mit runterziehen.
+    const nativeLocal = await syncReminderTitlesToNative(upcoming);
+
+    // 2. AN DEN SERVER: nur, wenn dieses Gerät sonst gar nicht geweckt würde.
+    //    Sonst geht ein LEERER Satz raus — der Server räumt seine Liste damit.
+    const wantServer = needsServerSchedule({
+      nativeLocal,
+      androidShell: hasTauriAndroidShell(),
+      webPush: isWebPushSupported(),
+    });
+    if (!wantServer) {
+      logDiag("day", "reminder times → server", `count=0 lokal=${nativeLocal ? 'huelle' : 'geraet'}`);
+      return await postReminders(deviceId, signingKey, []);
+    }
 
     const seen = new Set<string>();
     const out: { id: string; fireAt: number }[] = [];

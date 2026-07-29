@@ -103,6 +103,24 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
 
     <!--
+      Erinnerungen OHNE Server (Aufgabe 907): Das Gerät stellt seine Wecker
+      selbst (ReminderAlarms), damit eine Erinnerung auch im Flugmodus und bei
+      ganz geschlossener App kommt. Vorher hing sie an einem Wecksignal vom
+      Server — ohne Netz kam sie nie.
+        - SCHEDULE_EXACT_ALARM: GENAUER Wecker (Android 12+). Ab Android 14 nicht
+          mehr ab Installation erteilt; der Nutzer kann sie in den System-
+          Einstellungen geben. Fehlt sie, stellt ReminderAlarms den ungenauen
+          Wecker — der feuert trotzdem, im Ruhezustand nur mit etwas Versatz.
+          Bewusst NICHT USE_EXACT_ALARM: das ist Wecker-/Kalender-Apps
+          vorbehalten, und ein paar Minuten Versatz sind hinnehmbar.
+        - RECEIVE_BOOT_COMPLETED: Android wirft beim Ausschalten alle Wecker weg;
+          ohne diese Erlaubnis wäre nach jedem Neustart Ruhe.
+      Beides Install-Time bzw. per System-Einstellung — kein Laufzeit-Dialog.
+    -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <!--
       Kein Google-Auto-Backup (Speicher-Umbau, nativer App-Store): das von Tauri
       generierte App-Manifest setzt allowBackup nicht -> Android-Default TRUE,
       d.h. App-Daten (bald: der native Spiegel des Browser-Speichers samt
@@ -139,6 +157,38 @@
             android:name="eu.aregoland.plugin.nativebridge.CallForegroundService"
             android:exported="false"
             android:foregroundServiceType="microphone|camera" />
+
+        <!--
+          Erinnerungs-Wecker (Aufgabe 907). Zwei Empfänger, beide app-intern
+          (exported="false"): System-Broadcasts wie BOOT_COMPLETED kommen auch
+          bei nicht-exportierten Empfängern an, fremde Apps können sie aber nicht
+          auslösen.
+            - ReminderAlarmReceiver: der gestellte Wecker klingelt hier; der
+              Empfänger postet die fällige Erinnerung aus dem lokalen Plan und
+              stellt den Wecker für den nächsten Eintrag. Startet den App-Prozess
+              selbst — die App muss nicht offen sein, das Gerät nicht online.
+            - ReminderBootReceiver: stellt die Wecker nach Geräte-Neustart,
+              App-Update und Uhr-/Zeitzonen-Umstellung wieder her (Android wirft
+              gestellte Wecker beim Ausschalten weg).
+        -->
+        <receiver
+            android:name="eu.aregoland.plugin.nativebridge.ReminderAlarmReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="eu.aregoland.plugin.nativebridge.REMINDER_DUE" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name="eu.aregoland.plugin.nativebridge.ReminderBootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
 
         <!--
           Wetter-Widget (Aufgabe 497aq). Homescreen-AppWidget; liest den aktiven

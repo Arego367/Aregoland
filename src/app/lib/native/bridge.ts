@@ -440,19 +440,27 @@ export function nativeSetCallContacts(contactsJson: string): void {
 }
 
 /**
- * Spiegelt den Erinnerungs-Plan (Titel + Zeitpunkt, aus dem lokalen IndexedDB)
- * in die Hülle, damit der FCM-Dienst den fälligen Termin BEIM NAMEN nennen kann
- * statt nur „Erinnerung" zu sagen. Nötig, weil der Push inhaltsfrei ist und die
- * native Hülle keinen Service Worker hat, der den Text lokal rendern könnte —
- * bei geschlossener App kommt die WebView gar nicht erst hoch.
+ * Spiegelt den Erinnerungs-Plan (Kennung, Titel, Zeitpunkt) aus dem lokalen
+ * Speicher in die Hülle. Dort stellt sie daraus ihre EIGENEN Wecker — die
+ * Erinnerung kommt dann ohne Netz, auch im Flugmodus, auch bei ganz
+ * geschlossener App. Und sie kann den fälligen Termin beim Namen nennen, weil
+ * der Titel lokal vorliegt.
  *
- * Der Titel bleibt auf dem Gerät (app-privat, wie das IndexedDB selbst); an den
- * Server geht weiterhin nur { hash(id), fireAt } (reminder-sync.ts). No-Op im
- * Browser — dort macht das der Service Worker.
+ * Der Titel bleibt auf dem Gerät (app-privat, wie der Speicher selbst); an den
+ * Server geht nie einer. No-Op im Browser — dort macht das der Service Worker.
+ *
+ * @returns true, wenn die Hülle bestätigt, dass sie die Wecker selbst stellt.
+ *   Eine ältere Hülle (Web-Bundle neuer als die Hülle) antwortet ohne diese
+ *   Zusage → false; dann bleibt der Server-Weg ihr Sicherheitsnetz.
  */
-export function nativeSetReminders(remindersJson: string): void {
-  if (!hasTauriAndroidShell()) return;
-  void invokeNativePlugin<void>('set_reminders', { remindersJson }).catch(() => {});
+export async function nativeSetReminders(remindersJson: string): Promise<boolean> {
+  if (!hasTauriAndroidShell()) return false;
+  try {
+    const res = await invokeNativePlugin<{ local?: boolean } | null>('set_reminders', { remindersJson });
+    return res?.local === true;
+  } catch {
+    return false;
+  }
 }
 
 /**

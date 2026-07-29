@@ -11,8 +11,8 @@ use tauri::{
 };
 
 use crate::models::{
-    BoolResult, CallReadiness, FcmTokenResult, HardwareKeyResult, MediaBytesResult, ShellInfo,
-    SignatureResult,
+    BoolResult, CallReadiness, FcmTokenResult, HardwareKeyResult, MediaBytesResult,
+    SetRemindersResult, ShellInfo, SignatureResult,
 };
 
 #[cfg(target_os = "android")]
@@ -57,10 +57,9 @@ struct SetCallContactsPayload {
     contacts_json: String,
 }
 
-// Erinnerungs-Plan (Titel + Zeitpunkt) für die native Meldung. Bleibt auf dem
-// Gerät — der FCM-Dienst nennt daraus den fälligen Termin, weil der Push (eiserne
-// Regel) nur `kind:'reminder'` trägt und die WebView bei geschlossener App gar
-// nicht erst hochkommt. An den Server geht weiterhin nur { hash(id), fireAt }.
+// Erinnerungs-Plan (Kennung, Titel, Zeitpunkt). Bleibt auf dem Gerät — die
+// Hülle stellt daraus ihre eigenen Wecker (Aufgabe 907), sodass die Erinnerung
+// ohne Netz und ohne Server kommt, und nennt dabei den fälligen Termin.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct SetRemindersPayload {
@@ -192,12 +191,11 @@ impl<R: Runtime> AregolandNative<R> {
         Ok(())
     }
 
-    pub fn set_reminders(&self, reminders_json: String) -> crate::Result<()> {
-        self.0.run_mobile_plugin::<serde_json::Value>(
-            "setReminders",
-            SetRemindersPayload { reminders_json },
-        )?;
-        Ok(())
+    pub fn set_reminders(&self, reminders_json: String) -> crate::Result<SetRemindersResult> {
+        let r: SetRemindersResult = self
+            .0
+            .run_mobile_plugin("setReminders", SetRemindersPayload { reminders_json })?;
+        Ok(r)
     }
 
     pub fn call_readiness(&self) -> crate::Result<CallReadiness> {

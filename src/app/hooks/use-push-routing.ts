@@ -5,6 +5,7 @@ import { syncWeatherWidgetOnce } from "@/app/lib/weather";
 import { setupDayWidgetSync } from "@/app/lib/day-widget";
 import { ensureWebPushSubscription, disableWebPushSubscription } from "@/app/lib/web-push";
 import { syncReminderSchedule } from "@/app/lib/reminder-sync";
+import { startLocalReminderRunner } from "@/app/lib/reminder-runner";
 import { syncQuietHoursToBackground, QUIET_HOURS_CHANGED_EVENT } from "@/app/lib/quiet-hours";
 import { syncNotifSettingsToBackground, defaultPushEnabled } from "@/app/lib/notif-settings";
 
@@ -96,6 +97,13 @@ export function usePushRouting(opts: {
       document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [identity?.deviceId]);
+
+  // Lokaler Erinnerungs-Läufer: arbeitet den Plan dort ab, wo es weder einen
+  // Service Worker noch einen Betriebssystem-Wecker gibt (PC-App). Prüft das
+  // selbst und macht sonst nichts — kein Netz, kein Server.
+  useEffect(() => {
+    return startLocalReminderRunner();
+  }, []);
 
   useEffect(() => {
     syncWeatherWidgetOnce();

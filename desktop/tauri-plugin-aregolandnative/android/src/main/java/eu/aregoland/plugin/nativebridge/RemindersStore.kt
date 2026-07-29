@@ -5,29 +5,26 @@ import android.util.Log
 import org.json.JSONArray
 
 /**
- * Erinnerungs-Titel auf dem Gerät — damit eine Erinnerung den Termin NENNT,
- * statt nur „Erinnerung" zu sagen.
+ * Der Erinnerungs-Plan auf dem Gerät — Grundlage für die eigenen Wecker
+ * ([ReminderAlarms]) und dafür, dass eine Erinnerung den Termin NENNT statt nur
+ * „Erinnerung" zu sagen.
  *
- * Warum es diesen Speicher gibt: Der Reminder-Push ist (eiserne Regel) ein
- * INHALTSFREIES Wecksignal — `{_t:'wakeup', kind:'reminder'}`, kein Titel, kein
- * Termin. Im Browser/PWA rendert der Service Worker den Text daraufhin aus
- * seinem lokalen IndexedDB; er läuft auch bei geschlossener App. Die native
- * Hülle hat keinen Service Worker — dort ist der FCM-Dienst das Gegenstück, und
- * der hatte bisher keine lokale Quelle für den Titel. Also postete er die
- * generische „Erinnerung". Die WebView-Anreicherung ([WakeupNotifier.enrich])
- * hilft hier nicht: bei ganz geschlossener App startet FCM nur den Dienst, nicht
- * die WebView — sie kommt nie und könnte nichts nachreichen.
+ * Warum es diesen Speicher gibt: Im Browser/PWA hält der Service Worker den
+ * Plan und feuert daraus; er läuft auch bei geschlossener App. Die native Hülle
+ * hat keinen Service Worker — die Android-WebView kennt die Schnittstelle gar
+ * nicht. Also spiegelt die WebView ihren Plan hierher (per
+ * [AregolandNativePlugin.setReminders], Quelle ist dasselbe lokale IndexedDB
+ * `aregoland_reminders`), und die Hülle arbeitet ihn selbst ab.
  *
- * Darum spiegelt die WebView ihren Erinnerungs-Plan hierher (per
- * [AregolandNativePlugin.setReminders], Quelle ist dasselbe IndexedDB
- * `aregoland_reminders`, das auch der Service Worker liest). Der FCM-Dienst
- * schlägt beim Wecksignal nach, was gerade fällig ist, und postet den Termin
- * beim Namen — ohne WebView. Das ist exakt die Parität zum Service Worker.
+ * Zwei Abnehmer:
+ *  - [ReminderAlarms] stellt aus dem Plan Android-Wecker. Die feuern OHNE NETZ
+ *    — im Flugmodus, ohne Server, ohne Google-Push. Das ist der Normalweg.
+ *  - Der FCM-Dienst schlägt beim (alten) Wecksignal nach, was fällig ist —
+ *    Rückfall für Geräte, deren Wecker die Plattform gestrichen hat.
  *
- * EISERNE REGEL gewahrt: Die Titel liegen app-privat auf DEM GERÄT (wie in
- * IndexedDB) und verlassen es nie. An den Server geht weiterhin NUR
- * { hash(id), fireAt } (siehe reminder-sync.ts) — er kennt keinen Titel, und
- * der Push trägt keinen.
+ * EISERNE REGEL gewahrt: Der Plan liegt app-privat auf DEM GERÄT (wie in
+ * IndexedDB) und verlässt es nie. An den Server geht kein Titel und — sobald
+ * die Wecker stehen — auch kein Zeitpunkt mehr (siehe reminder-sync.ts).
  *
  * Doppel-Schutz über [KEY_FIRED_UNTIL]: Der Spiegel ist ein Voll-Ersatz und
  * kennt keine „schon gezeigt"-Markierung — eine gerade gefeuerte Erinnerung
@@ -85,19 +82,24 @@ object RemindersStore {
     }
 
     /**
-     * Was ist jetzt fällig? Aufsteigend nach Zeitpunkt; leere Liste → der
-     * Aufrufer bleibt bei der generischen Meldung.
+     * Was ist jetzt fällig? Aufsteigend nach Zeitpunkt; leere Liste → nichts zu
+     * zeigen.
      *
-     * Zwei Stufen, damit weder etwas zu früh noch etwas gar nicht erscheint:
-     *  1. Alles, dessen Zeitpunkt WIRKLICH erreicht ist (`fireAt <= now`) und
-     *     das noch nicht gefeuert wurde — der Normalfall.
-     *  2. Passt nichts exakt, hat der Push aber trotzdem gemeldet, dass etwas
-     *     fällig ist: den EINEN nächstliegenden Eintrag innerhalb der
-     *     [SLACK_AHEAD_MS]-Spanne nehmen (Uhr-Versatz Server/Gerät). Nur den
-     *     nächsten — nicht die ganze Spanne, sonst zöge es spätere
-     *     Erinnerungen vor.
+     * Ein Eintrag OHNE Titel zählt mit: Der Nutzer kann „Termin-Namen zeigen"
+     * ausgeschaltet haben — dann kommt der Plan absichtlich ohne Namen, die
+     * Erinnerung soll aber trotzdem klingeln (der Aufrufer meldet sie generisch).
+     *
+     * @param allowSlack Rückfall für den WECKSIGNAL-Weg: Passt nichts exakt,
+     *   hat der Push aber gemeldet, dass etwas fällig ist, wird der EINE
+     *   nächstliegende Eintrag innerhalb der [SLACK_AHEAD_MS]-Spanne genommen
+     *   (Uhr-Versatz Server/Gerät). Nur der nächste — nicht die ganze Spanne,
+     *   sonst zöge es spätere Erinnerungen vor. Beim EIGENEN Wecker ist das
+     *   falsch: Der läuft nach derselben Uhr, mit der hier verglichen wird, also
+     *   gibt es keinen Versatz — und ein vorgezogener Eintrag ginge danach als
+     *   erledigt durch und fehlte zu seiner echten Zeit.
      */
-    fun due(ctx: Context, now: Long): List<Due> {
+    @JvmOverloads
+    fun due(ctx: Context, now: Long, allowSlack: Boolean = true): List<Due> {
         val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val raw = prefs.getString(KEY_ENTRIES, null) ?: return emptyList()
         val firedUntil = prefs.getLong(KEY_FIRED_UNTIL, 0L)
@@ -111,8 +113,8 @@ object RemindersStore {
                 if (fireAt <= firedUntil) continue
                 if (fireAt > now + SLACK_AHEAD_MS) continue
                 val id = o.optString("id", "")
+                if (id.isEmpty()) continue
                 val title = o.optString("title", "")
-                if (id.isEmpty() || title.isEmpty()) continue
                 val body = o.optString("body", "").takeIf { it.isNotEmpty() }
                 val target = o.optString("target", "").takeIf { it.isNotEmpty() }
                 pending.add(Due(id, title, body, target, fireAt))
@@ -124,8 +126,43 @@ object RemindersStore {
         pending.sortBy { it.fireAt }
         val ready = pending.filter { it.fireAt <= now }
         if (ready.isNotEmpty()) return ready
+        if (!allowSlack) return emptyList()
         // Nichts exakt fällig → der nächste Kandidat in der Toleranz (oder nichts).
         return pending.take(1)
+    }
+
+    /**
+     * Der nächste noch offene Zeitpunkt im Plan (auch ein bereits vergangener,
+     * der noch nicht gefeuert wurde — z.B. weil das Gerät aus war). `null`, wenn
+     * nichts mehr aussteht.
+     *
+     * Daraus stellt [ReminderAlarms] genau EINEN Wecker: Wecker sind auf Android
+     * eine knappe, gedrosselte Ressource — hunderte gleichzeitig zu stellen wäre
+     * unzuverlässiger als eine Kette, bei der jeder Wecker den nächsten setzt.
+     */
+    fun nextPending(ctx: Context): Long? {
+        val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val raw = prefs.getString(KEY_ENTRIES, null) ?: return null
+        val firedUntil = prefs.getLong(KEY_FIRED_UNTIL, 0L)
+        var next: Long? = null
+        try {
+            val arr = JSONArray(raw)
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val fireAt = o.optLong("fireAt", 0L)
+                if (fireAt <= 0L) continue
+                if (fireAt <= firedUntil) continue
+                if (o.optString("id", "").isEmpty()) continue
+                val cur = next
+                if (cur == null || fireAt < cur) next = fireAt
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "nextPending failed", t)
+            return null
+        }
+        // Vergangenes bleibt absichtlich Kandidat: Eine verpasste Erinnerung
+        // (Gerät war aus) wird beim nächsten Stellen sofort nachgeholt.
+        return next
     }
 
     /**

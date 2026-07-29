@@ -1,7 +1,17 @@
 /**
- * Service Worker-based reminder scheduler.
- * Sends reminder data to the SW which persists it in IndexedDB
- * and fires notifications even when the app tab is closed.
+ * Erinnerungs-Planer.
+ *
+ * Schreibt den Plan (Kennung, Titel, Text, Zeitpunkt) in den lokalen
+ * Erinnerungs-Speicher auf dem Gerät (`reminder-store.ts`, IndexedDB). Wer ihn
+ * abarbeitet, hängt an der Umgebung — der Plan ist überall derselbe:
+ *  - **eigene Apps** (Android-Hülle, PC): die Plattform bzw. der lokale Läufer,
+ *    ganz ohne Netz (siehe `reminder-sync.ts` / `reminder-runner.ts`);
+ *  - **Browser/PWA**: der Service Worker, der dieselbe Datenbank liest.
+ *
+ * Der Service Worker wird zusätzlich benachrichtigt, damit sein eigener Timer
+ * sofort nachzieht — er ist aber nicht mehr der Besitzer des Plans. Vorher war
+ * er es: in unseren eigenen Apps gibt es keinen, und dort blieb der Plan darum
+ * leer (Erinnerungen feuerten nie).
  */
 
 import type { CalendarEvent, EventReminder, EventReminderPreset, CalendarBirthday, BirthdayReminderPreset, TimeBlock, Task } from "@/app/types";
@@ -9,7 +19,12 @@ import { reminderMinuteOfDay } from "@/app/types";
 import { getTaskNudgeCopy } from "./nudge-copy";
 import { expandRecurrence } from "./rrule";
 import { logDiag } from "@/app/lib/diagnostics";
-import { postAppNotification } from "@/app/lib/app-notification";
+import {
+  putReminder,
+  removeReminder,
+  removeRemindersByPrefix,
+  type StoredReminder,
+} from "@/app/lib/reminder-store";
 
 function parseDate(s: string): Date {
   const [y, m, d] = s.split("-").map(Number);
@@ -27,18 +42,53 @@ function presetOffsetMs(preset: EventReminderPreset, customMinutes?: number): nu
   }
 }
 
+/**
+ * Der aktive Service Worker — oder `null`, wenn keiner registriert ist.
+ *
+ * Bewusst `getRegistration()` statt `ready`: `ready` wartet auf eine
+ * Registrierung, die in unseren eigenen Apps NIE kommt (Android-WebView kennt
+ * die Schnittstelle gar nicht, das eingebettete Bundle registriert bewusst
+ * keinen). Das Versprechen löste sich dort nie auf — alles dahinter im
+ * Planen-Pfad blieb für immer stehen. `getRegistration()` antwortet sofort.
+ */
 async function getSW(): Promise<ServiceWorker | null> {
-  if (!("serviceWorker" in navigator)) return null;
-  const reg = await navigator.serviceWorker.ready;
-  return reg.active;
+  if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return null;
+  try {
+    const reg = await navigator.serviceWorker.getRegistration();
+    return reg?.active ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /**
- * 350b: Signalisiert dem Push-Routing (usePushRouting), dass sich die im Service
- * Worker geplanten Erinnerungen geändert haben → es synchronisiert die
- * Feuer-Zeitpunkte (debounced) mit dem Server, damit echter Push bei
- * geschlossener App feuert. Jede Schedule-/Cancel-Mutation ruft das auf; der
- * Listener bündelt Stoß-Aufrufe (z.B. rescheduleAll*) zu einem Sync.
+ * Eine Erinnerung in den lokalen Plan schreiben und den Service Worker (falls
+ * vorhanden) anstoßen, damit sein Timer sofort nachzieht.
+ */
+async function planReminder(sw: ServiceWorker | null, reminder: StoredReminder): Promise<void> {
+  await putReminder(reminder);
+  sw?.postMessage({ type: "SCHEDULE_REMINDER", reminder });
+}
+
+/** Eine Erinnerung aus dem lokalen Plan nehmen (+ Service Worker anstoßen). */
+async function unplanReminder(sw: ServiceWorker | null, eventId: string): Promise<void> {
+  await removeReminder(eventId);
+  sw?.postMessage({ type: "CANCEL_REMINDER", eventId });
+}
+
+/** Alle Erinnerungen mit dieser Kennungs-Vorsilbe aus dem Plan nehmen. */
+async function unplanReminderPrefix(sw: ServiceWorker | null, prefix: string): Promise<void> {
+  await removeRemindersByPrefix(prefix);
+  sw?.postMessage({ type: "CANCEL_REMINDER_PREFIX", prefix });
+}
+
+/**
+ * Signalisiert dem Push-Routing (usePushRouting), dass sich der lokale
+ * Erinnerungs-Plan geändert hat → es spiegelt ihn (debounced) dorthin, wo er
+ * abgearbeitet wird: in die eigene App-Hülle (Android-Wecker, ohne Netz) und —
+ * nur wo das nötig bleibt — als Feuer-Zeitpunkte an den Server. Jede
+ * Schedule-/Cancel-Mutation ruft das auf; der Listener bündelt Stoß-Aufrufe
+ * (z.B. rescheduleAll*) zu einem Abgleich.
  */
 function dispatchRemindersChanged(): void {
   if (typeof window === "undefined") return;
@@ -116,19 +166,11 @@ export async function scheduleReminder(ev: CalendarEvent): Promise<void> {
         ? `${ev.id}:${dateStr}:r${i}`
         : reminders.length === 1 ? ev.id : `${ev.id}:r${i}`;
 
-      if (!sw) {
-        fallbackScheduleSingle(ev.title, notifBody, fireAt);
-        continue;
-      }
-
-      sw.postMessage({
-        type: "SCHEDULE_REMINDER",
-        reminder: {
-          eventId: reminderId,
-          title: `Termin: ${ev.title}`,
-          body: notifBody,
-          fireAt,
-        },
+      await planReminder(sw, {
+        eventId: reminderId,
+        title: `Termin: ${ev.title}`,
+        body: notifBody,
+        fireAt,
       });
     }
   }
@@ -136,16 +178,16 @@ export async function scheduleReminder(ev: CalendarEvent): Promise<void> {
 
 /** Cancel all scheduled reminders for an event (including multi-reminder and per-occurrence variants) */
 export async function cancelReminder(eventId: string): Promise<void> {
-  dispatchRemindersChanged(); // 350b: Server-Schedule (echter Push) nachziehen
+  dispatchRemindersChanged();
   const sw = await getSW();
-  if (!sw) return;
-  // Legacy single reminder (bare id) + jede Unter-ID (`:r<i>` und `:<date>:r<i>`)
-  // unabhängig von deren Anzahl, über Prefix-Cancel.
-  sw.postMessage({ type: "CANCEL_REMINDER", eventId });
-  sw.postMessage({ type: "CANCEL_REMINDER_PREFIX", prefix: `${eventId}:` });
+  // Alt-Schema (nackte Kennung) + jede Unter-Kennung (`:r<i>` und
+  // `:<datum>:r<i>`) unabhängig von deren Anzahl, über die Vorsilbe.
+  await unplanReminder(sw, eventId);
+  await unplanReminderPrefix(sw, `${eventId}:`);
 }
 
-/** Tell the SW to check for due reminders now */
+/** Fällige Erinnerungen jetzt prüfen (Service Worker; in den eigenen Apps
+ *  erledigt das der lokale Läufer bzw. der Android-Wecker). */
 export async function checkReminders(): Promise<void> {
   const sw = await getSW();
   if (!sw) return;
@@ -181,21 +223,12 @@ export async function scheduleSlotReminder(
   const fireAt = new Date(slot.startTime).getTime() - slotReminderOffsetMs(offset);
   if (fireAt <= Date.now()) return;
 
-  dispatchRemindersChanged(); // 350b: Server-Schedule (echter Push) nachziehen
-  const sw = await getSW();
-  if (!sw) {
-    fallbackSlotSchedule(slot, fireAt);
-    return;
-  }
-
-  sw.postMessage({
-    type: 'SCHEDULE_REMINDER',
-    reminder: {
-      eventId: `slot:${slot.slotId}`,
-      title: `Buchung: ${slot.title}`,
-      body: `Startet um ${new Date(slot.startTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} Uhr`,
-      fireAt,
-    },
+  dispatchRemindersChanged();
+  await planReminder(await getSW(), {
+    eventId: `slot:${slot.slotId}`,
+    title: `Buchung: ${slot.title}`,
+    body: `Startet um ${new Date(slot.startTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} Uhr`,
+    fireAt,
   });
 }
 
@@ -224,43 +257,17 @@ export async function notifyCancellation(info: CancellationNotification): Promis
     ? `${info.subject} um ${info.startTime} Uhr fällt heute aus.`
     : `${info.subject} um ${info.startTime} Uhr — Vertretung durch ${info.substituteTeacherName ?? '?'}`;
 
-  const sw = await getSW();
-  if (sw) {
-    sw.postMessage({
-      type: 'SCHEDULE_REMINDER',
-      reminder: {
-        eventId: `cancel:${info.entryId}`,
-        title,
-        body,
-        fireAt: Date.now() + 500, // fire immediately (small delay for SW processing)
-      },
-    });
-  } else {
-    postAppNotification(title, { body, icon: '/favicon.ico' }, { screen: 'calendar' });
-  }
-}
-
-function fallbackSlotSchedule(slot: SlotReminderInfo, fireAt: number): void {
-  const delay = fireAt - Date.now();
-  if (delay <= 0 || delay > 24 * 60 * 60_000) return;
-  setTimeout(() => {
-    postAppNotification(`Buchung: ${slot.title}`, {
-      body: `Startet um ${new Date(slot.startTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} Uhr`,
-      icon: '/favicon.ico',
-    }, { screen: 'calendar' });
-  }, delay);
-}
-
-/** Fallback for a single reminder in environments without SW support */
-function fallbackScheduleSingle(title: string, body: string, fireAt: number): void {
-  const delay = fireAt - Date.now();
-  if (delay <= 0 || delay > 24 * 60 * 60_000) return;
-  setTimeout(() => {
-    postAppNotification(`Termin: ${title}`, {
-      body,
-      icon: "/favicon.ico",
-    }, { screen: "calendar" });
-  }, delay);
+  // Sofort fällig: in den Plan legen und gleich abarbeiten lassen — der halbe
+  // Sekunden-Vorlauf gibt dem Abarbeiter (Service Worker bzw. lokaler Läufer)
+  // Zeit, den Eintrag zu sehen.
+  dispatchRemindersChanged();
+  await planReminder(await getSW(), {
+    eventId: `cancel:${info.entryId}`,
+    title,
+    body,
+    fireAt: Date.now() + 500,
+  });
+  await checkReminders();
 }
 
 // ── Birthday Reminders ──────────────────────────────────────────────────────
@@ -312,38 +319,20 @@ export async function scheduleBirthdayReminder(bd: CalendarBirthday): Promise<vo
 
     const reminderId = `birthday:${bd.id}:${occYear}:r${i}`;
 
-    if (!sw) {
-      fallbackBirthdaySchedule(bd.name, body, fireAt);
-      continue;
-    }
-
-    sw.postMessage({
-      type: 'SCHEDULE_REMINDER',
-      reminder: {
-        eventId: reminderId,
-        title: `Geburtstag: ${bd.name}`,
-        body,
-        fireAt,
-      },
+    await planReminder(sw, {
+      eventId: reminderId,
+      title: `Geburtstag: ${bd.name}`,
+      body,
+      fireAt,
     });
   }
 }
 
 /** Cancel all scheduled reminders for a birthday (across all years and reminder indices). */
 export async function cancelBirthdayReminder(birthdayId: string): Promise<void> {
-  dispatchRemindersChanged(); // 350b: Server-Schedule (echter Push) nachziehen
-  const sw = await getSW();
-  if (!sw) return;
-  // Prefix-Cancel deckt jedes Jahr und jeden Index ab — unabhängig von der Anzahl.
-  sw.postMessage({ type: 'CANCEL_REMINDER_PREFIX', prefix: `birthday:${birthdayId}:` });
-}
-
-function fallbackBirthdaySchedule(name: string, body: string, fireAt: number): void {
-  const delay = fireAt - Date.now();
-  if (delay <= 0 || delay > 24 * 60 * 60_000) return;
-  setTimeout(() => {
-    postAppNotification(`Geburtstag: ${name}`, { body, icon: '/favicon.ico' }, { screen: 'calendar' });
-  }, delay);
+  dispatchRemindersChanged();
+  // Die Vorsilbe deckt jedes Jahr und jeden Index ab — unabhängig von der Anzahl.
+  await unplanReminderPrefix(await getSW(), `birthday:${birthdayId}:`);
 }
 
 // ── Time Block Reminders ────────────────────────────────────────────────────
@@ -411,19 +400,11 @@ export async function scheduleBlockReminder(block: TimeBlock): Promise<void> {
 
       const reminderId = `block:${block.id}:${ds}:r${i}`;
 
-      if (!sw) {
-        fallbackBlockSchedule(block.name, block.startTime, fireAt);
-        continue;
-      }
-
-      sw.postMessage({
-        type: 'SCHEDULE_REMINDER',
-        reminder: {
-          eventId: reminderId,
-          title: `Zeitblock: ${block.name}`,
-          body: `${block.startTime} Uhr`,
-          fireAt,
-        },
+      await planReminder(sw, {
+        eventId: reminderId,
+        title: `Zeitblock: ${block.name}`,
+        body: `${block.startTime} Uhr`,
+        fireAt,
       });
     }
   }
@@ -431,19 +412,9 @@ export async function scheduleBlockReminder(block: TimeBlock): Promise<void> {
 
 /** Cancel all scheduled reminders for a block across all days and reminder indices. */
 export async function cancelBlockReminder(blockId: string): Promise<void> {
-  dispatchRemindersChanged(); // 350b: Server-Schedule (echter Push) nachziehen
-  const sw = await getSW();
-  if (!sw) return;
-  // Prefix-Cancel deckt jeden Tag und jeden Index ab — unabhängig von der Anzahl.
-  sw.postMessage({ type: 'CANCEL_REMINDER_PREFIX', prefix: `block:${blockId}:` });
-}
-
-function fallbackBlockSchedule(name: string, startTime: string, fireAt: number): void {
-  const delay = fireAt - Date.now();
-  if (delay <= 0 || delay > 24 * 60 * 60_000) return;
-  setTimeout(() => {
-    postAppNotification(`Zeitblock: ${name}`, { body: `${startTime} Uhr`, icon: '/favicon.ico' }, { screen: 'calendar' });
-  }, delay);
+  dispatchRemindersChanged();
+  // Die Vorsilbe deckt jeden Tag und jeden Index ab — unabhängig von der Anzahl.
+  await unplanReminderPrefix(await getSW(), `block:${blockId}:`);
 }
 
 // ── Task Nudges ──────────────────────────────────────────────────────────────
@@ -495,37 +466,28 @@ export async function scheduleTaskNudge(task: Task): Promise<void> {
 
     const dKey = toDateStr(fireDate);
     const copy = getTaskNudgeCopy(task, dKey, now);
-    const reminderId = `task:${task.id}:${dKey}`;
 
-    if (!sw) {
-      fallbackTaskSchedule(copy.title, copy.body, fireMs);
-      continue;
-    }
-
-    sw.postMessage({
-      type: 'SCHEDULE_REMINDER',
-      reminder: {
-        eventId: reminderId,
-        title: copy.title,
-        body: copy.body,
-        fireAt: fireMs,
-      },
+    await planReminder(sw, {
+      eventId: `task:${task.id}:${dKey}`,
+      title: copy.title,
+      body: copy.body,
+      fireAt: fireMs,
     });
   }
 }
 
-/** Cancel alle anstehenden Nudges für eine Task-ID innerhalb des Horizonts. */
+/**
+ * Cancel alle anstehenden Nudges für eine Task-ID.
+ *
+ * Über die Vorsilbe `task:<id>:` — sie trifft jeden Tag, auch einen außerhalb
+ * des Horizonts stehen gebliebenen. Die frühere Tag-für-Tag-Schleife räumte nur
+ * ein Fenster von -1 bis HORIZON+1 und ließ alles davor/dahinter liegen. Die
+ * Aufgaben-Erinnerung (`task-rem:…`) hat ihre eigene Vorsilbe und bleibt
+ * unberührt.
+ */
 export async function cancelTaskNudge(taskId: string): Promise<void> {
-  dispatchRemindersChanged(); // 350b: Server-Schedule (echter Push) nachziehen
-  const sw = await getSW();
-  if (!sw) return;
-  const now = new Date();
-  // Range -1 .. HORIZON+1 deckt Kanten-Tage und gestrige Reste ab.
-  for (let offset = -1; offset <= NUDGE_HORIZON_DAYS + 1; offset++) {
-    const d = new Date(now);
-    d.setDate(now.getDate() + offset);
-    sw.postMessage({ type: 'CANCEL_REMINDER', eventId: `task:${taskId}:${toDateStr(d)}` });
-  }
+  dispatchRemindersChanged();
+  await unplanReminderPrefix(await getSW(), `task:${taskId}:`);
 }
 
 /**
@@ -536,14 +498,6 @@ export async function rescheduleAllTaskNudges(tasks: Task[]): Promise<void> {
   for (const task of tasks) {
     await scheduleTaskNudge(task);
   }
-}
-
-function fallbackTaskSchedule(title: string, body: string, fireAt: number): void {
-  const delay = fireAt - Date.now();
-  if (delay <= 0 || delay > 24 * 60 * 60_000) return;
-  setTimeout(() => {
-    postAppNotification(title, { body, icon: '/favicon.ico' }, { screen: 'calendar' });
-  }, delay);
 }
 
 // ── Task Reminders (Sub c, 1108c) ───────────────────────────────────────────
@@ -570,16 +524,12 @@ function taskReminderId(taskId: string, dueDate: string): string {
   return `task-rem:${taskId}:${dueDate}`;
 }
 
-function postTaskReminder(sw: ServiceWorker | null, task: Task, dueDate: string, fireAt: number): void {
-  const title = `Aufgabe: ${task.title}`;
-  const body = task.description ? task.description.slice(0, 120) : `${dueDate}`;
-  if (!sw) {
-    fallbackTaskSchedule(title, body, fireAt);
-    return;
-  }
-  sw.postMessage({
-    type: 'SCHEDULE_REMINDER',
-    reminder: { eventId: taskReminderId(task.id, dueDate), title, body, fireAt },
+function postTaskReminder(sw: ServiceWorker | null, task: Task, dueDate: string, fireAt: number): Promise<void> {
+  return planReminder(sw, {
+    eventId: taskReminderId(task.id, dueDate),
+    title: `Aufgabe: ${task.title}`,
+    body: task.description ? task.description.slice(0, 120) : `${dueDate}`,
+    fireAt,
   });
 }
 
@@ -633,7 +583,7 @@ export async function scheduleTaskReminder(task: Task): Promise<void> {
       if (snoozedUntil && new Date(snoozedUntil).getTime() > taskReminderFireAt(date, minuteOfDay)) continue;
       const fireAt = taskReminderFireAt(date, minuteOfDay);
       if (fireAt <= now) continue;
-      postTaskReminder(sw, task, date, fireAt);
+      await postTaskReminder(sw, task, date, fireAt);
     }
     return;
   }
@@ -649,21 +599,16 @@ export async function scheduleTaskReminder(task: Task): Promise<void> {
   }
   const fireAt = taskReminderFireAt(task.dueDate, minuteOfDay);
   if (fireAt <= now) return;
-  postTaskReminder(sw, task, task.dueDate, fireAt);
+  await postTaskReminder(sw, task, task.dueDate, fireAt);
 }
 
-/** Cancel alle Task-Reminder einer Task-ID innerhalb des Horizonts. */
+/**
+ * Cancel alle Aufgaben-Erinnerungen einer Task-ID — über die Vorsilbe
+ * `task-rem:<id>:`, also jeden Tag statt nur das -1..HORIZON+1-Fenster.
+ */
 export async function cancelTaskReminder(taskId: string): Promise<void> {
-  dispatchRemindersChanged(); // 350b: Server-Schedule (echter Push) nachziehen
-  const sw = await getSW();
-  if (!sw) return;
-  const now = new Date();
-  // -1 .. HORIZON+1 deckt Kanten-Tage ab.
-  for (let offset = -1; offset <= TASK_REMINDER_HORIZON_DAYS + 1; offset++) {
-    const d = new Date(now);
-    d.setDate(now.getDate() + offset);
-    sw.postMessage({ type: 'CANCEL_REMINDER', eventId: taskReminderId(taskId, toDateStr(d)) });
-  }
+  dispatchRemindersChanged();
+  await unplanReminderPrefix(await getSW(), `task-rem:${taskId}:`);
 }
 
 /** Re-schedule echte Reminder für alle Tasks. Aufrufer triggert pro Mutation. */

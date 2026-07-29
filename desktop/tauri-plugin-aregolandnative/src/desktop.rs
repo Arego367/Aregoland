@@ -16,7 +16,8 @@ use serde::de::DeserializeOwned;
 use tauri::{plugin::PluginApi, AppHandle, Runtime};
 
 use crate::models::{
-    CallReadiness, HardwareKeyResult, MediaBytesResult, ShellInfo, SignatureResult,
+    CallReadiness, HardwareKeyResult, MediaBytesResult, SetRemindersResult, ShellInfo,
+    SignatureResult,
 };
 use crate::Error;
 
@@ -60,11 +61,12 @@ impl<R: Runtime> AregolandNative<R> {
         Ok(())
     }
 
-    // Erinnerungs-Titel braucht nur die Android-Hülle (ihr FCM-Dienst nennt
-    // daraus den fälligen Termin). Auf Desktop rendert der Service Worker die
-    // Erinnerung selbst aus dem lokalen Speicher.
-    pub fn set_reminders(&self, _reminders_json: String) -> crate::Result<()> {
-        Ok(())
+    // Den Erinnerungs-Plan spiegelt nur die Android-Hülle (sie stellt daraus
+    // ihre eigenen Wecker). Auf dem PC gibt es dafür noch keinen
+    // Betriebssystem-Wecker — `local: false` sagt dem Frontend ehrlich: „ich
+    // wecke hier nicht selbst".
+    pub fn set_reminders(&self, _reminders_json: String) -> crate::Result<SetRemindersResult> {
+        Ok(SetRemindersResult { local: false })
     }
 
     // Desktop-Anrufe laufen ohnehin in der offenen App (kein Sperrbildschirm-

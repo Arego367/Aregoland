@@ -60,7 +60,7 @@ test('Beide Stellungen: der Schalter wird gespeichert und wieder gelesen', async
 // wertlos — kippte jemand die Bedingung im Spiegel, bliebe er grün, während der
 // Termin-Name bei AUSgeschaltetem Schalter auf dem Sperrbildschirm stünde.
 // Darum hier die Entscheidung selbst, an der echten Funktion.
-test('Schalter AUS spiegelt NICHTS in die Hülle — AN den vollen Satz', async ({ page }) => {
+test('Schalter AUS spiegelt keine Namen — aber die Zeitpunkte, sonst klingelt nichts', async ({ page }) => {
   await page.goto('/');
 
   const result = await page.evaluate(async () => {
@@ -75,8 +75,14 @@ test('Schalter AUS spiegelt NICHTS in die Hülle — AN den vollen Satz', async 
     };
   });
 
-  // AUS: kein einziger Titel verlässt den lokalen Speicher.
-  expect(result.aus).toEqual([]);
+  // AUS: kein Titel, kein Text — nichts Lesbares verlässt den lokalen Speicher.
+  // Die Einträge selbst müssen aber ankommen: Aus ihnen stellt die Hülle ihre
+  // Wecker (Erinnerung ohne Netz). Eine leere Liste hieße hier: keine
+  // Erinnerung mehr, sobald der Schalter aus ist.
+  expect(result.aus).toHaveLength(2);
+  expect(result.aus.map((e: any) => e.title)).toEqual(['', '']);
+  expect(result.aus.map((e: any) => e.body)).toEqual(['', '']);
+  expect(result.aus.map((e: any) => e.fireAt)).toEqual([1_000_000, 2_000_000]);
 
   // AN: beide Termine, die nächste zuerst, je mit aufgelöstem Sprung-Ziel.
   expect(result.an).toHaveLength(2);

@@ -7,7 +7,8 @@ use tauri::ipc::Channel;
 use tauri::{AppHandle, Runtime};
 
 use crate::models::{
-    CallReadiness, HardwareKeyResult, MediaBytesResult, ShellInfo, SignatureResult,
+    CallReadiness, HardwareKeyResult, MediaBytesResult, SetRemindersResult, ShellInfo,
+    SignatureResult,
 };
 use crate::AregolandNativeExt;
 use crate::Result;
@@ -55,13 +56,16 @@ pub(crate) fn set_call_contacts<R: Runtime>(app: AppHandle<R>, contacts_json: St
     app.aregolandnative().set_call_contacts(contacts_json)
 }
 
-/// Spiegelt den Erinnerungs-Plan (Titel + Zeitpunkt) in app-private
-/// SharedPreferences, damit der FCM-Dienst den fälligen Termin BEIM NAMEN nennen
-/// kann. Nötig, weil der Push inhaltsfrei ist (`kind:'reminder'`) und die native
-/// Hülle keinen Service Worker hat, der den Text aus dem lokalen Speicher
-/// rendern könnte. Bleibt auf dem Gerät.
+/// Spiegelt den Erinnerungs-Plan (Kennung, Titel, Zeitpunkt) in app-private
+/// SharedPreferences und stellt daraus die Wecker der Plattform (Aufgabe 907) —
+/// so kommt die Erinnerung ohne Netz, im Flugmodus und bei geschlossener App.
+/// Bleibt auf dem Gerät. Die Antwort (`local`) sagt dem Frontend, ob die Hülle
+/// selbst weckt; nur dann fällt die Zeitpunkt-Liste beim Server weg.
 #[tauri::command]
-pub(crate) fn set_reminders<R: Runtime>(app: AppHandle<R>, reminders_json: String) -> Result<()> {
+pub(crate) fn set_reminders<R: Runtime>(
+    app: AppHandle<R>,
+    reminders_json: String,
+) -> Result<SetRemindersResult> {
     app.aregolandnative().set_reminders(reminders_json)
 }
 

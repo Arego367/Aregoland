@@ -137,6 +137,26 @@ SMOKE_TESTS=(
   #        kein Browser -> unter 1 s. Gegenprobe vor dem Eintragen: try/catch beim
   #        Lesen entfernt -> Test wirft, zurueckgedreht -> gruen.
   tests/duration-presets.smoke.mjs
+  # ERINNERUNGEN OHNE SERVER (5.7): Die Erinnerung wird auf dem Geraet geplant
+  #        und ausgeloest — sie muss im Flugmodus kommen, und beim Server darf
+  #        dafuer nichts liegen. Beides haengt an zwei stillen Entscheidungen:
+  #        WAS in die eigene App-Huelle gespiegelt wird (daraus stellt sie ihre
+  #        Wecker — spiegelt sie nichts, klingelt nichts) und OB dieses Geraet
+  #        seine Zeitpunkte noch beim Server hinterlegt. Beide Fehler sind
+  #        unsichtbar: nichts stuerzt ab, es kommt nur nie eine Erinnerung, bzw.
+  #        beim Server bleibt eine Spur liegen. Rein rechnerisch, kein Browser
+  #        (~1 s). Gegenprobe vor dem Eintragen (jedes Mal rot): Spiegel bei
+  #        ausgeschaltetem Titel-Schalter wieder auf leere Liste -> "Plan wird
+  #        TROTZDEM gespiegelt" rot; nativeLocal in needsServerSchedule ignoriert
+  #        -> "Huelle weckt selbst -> NICHTS beim Server" rot.
+  tests/reminder-local.smoke.mjs
+  # ERINNERUNGEN, FAELLIG-LOGIK (5.7): dasselbe Thema von der Geraete-Seite —
+  #        Modell der Kotlin-Logik (RemindersStore/ReminderAlarms), die ohne
+  #        Android-SDK nirgends laeuft und deren Fehler sonst erst am fertigen
+  #        Handy auffielen. Deckt die Faelle ab, die zweimal echte Fehler waren:
+  #        zwei dicht aufeinanderfolgende Erinnerungen (nichts vorziehen),
+  #        Uhr-Versatz, erneut gespiegelte Vergangenheit, die Wecker-Kette.
+  tests/reminder-due-logic.smoke.mjs
   # HILFE-VERWEIS (0 App Modul.md 0.1.34): loest die dauersichtbaren Erklaer-Boxen
   #        ab — die Erklaerung steht nur noch in der Anleitung, die Seite zeigt
   #        bloss hin. Damit haengt jede Erklaerung an einem Ziel, das leise
@@ -935,6 +955,18 @@ PLAYWRIGHT_TESTS=(
   # Eintragen (jedes Mal rot): `test: true` im Weckruf auf false → „Expected
   # true, Received false"; Vorlauf auf 0 → „Expected >= 5000, Received 0".
   tests/test-notification.spec.ts
+  # ERINNERUNGEN — landet der Plan ueberhaupt auf dem Geraet, wenn KEIN Service
+  # Worker da ist? Genau dort war die Erinnerung in unseren eigenen Apps still
+  # tot: den Plan schrieb ausschliesslich der Service Worker, den es in der
+  # Android-Huelle gar nicht gibt und im eingebetteten Bundle bewusst nicht.
+  # Es stuerzte nichts ab, es kam nur nie eine Erinnerung — und kein Test sah
+  # das, weil alle anderen im Browser MIT Service Worker laufen. Der Test macht
+  # den Huellen-Zustand nach (Service Worker abgemeldet) und prueft im lokalen
+  # Speicher, den Wecker und Huelle lesen. Ohne WebRTC → ~7 s. Gegenprobe vor
+  # dem Eintragen: Schreiben in den Plan (putReminder) aus planReminder entfernt
+  # → „Expected length 1, Received 0"; das Abraeumen ueber die Vorsilbe faengt
+  # der zweite Fall.
+  tests/reminder-plan-local.spec.ts
 )
 
 echo

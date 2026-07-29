@@ -624,18 +624,23 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
     }
 
     /**
-     * Spiegelt den Erinnerungs-Plan der WebView (Titel + Zeitpunkt, aus dem
-     * lokalen IndexedDB) in app-private SharedPreferences. Der FCM-Dienst
-     * schlägt dort beim Wecksignal nach und NENNT den fälligen Termin, statt
-     * nur „Erinnerung" zu sagen — auch bei ganz geschlossener App, wo die
-     * WebView nichts nachreichen könnte. Bleibt auf dem Gerät; an den Server
-     * geht weiter nur { hash(id), fireAt } (siehe reminder-sync.ts).
+     * Spiegelt den Erinnerungs-Plan der WebView (Kennung, Titel, Zeitpunkt, aus
+     * dem lokalen IndexedDB) in app-private SharedPreferences UND stellt daraus
+     * die Wecker der Plattform ([ReminderAlarms]). Ab da braucht die Erinnerung
+     * weder Netz noch Server: Android weckt zur Zeit selbst, auch im Flugmodus
+     * und bei ganz geschlossener App.
+     *
+     * Antwortet `{ local: true }` — daran erkennt die WebView, dass sie beim
+     * Server KEINE Zeitpunkte mehr hinterlegen muss. Eine ältere Hülle
+     * antwortet ohne dieses Feld; dort bleibt der Server-Weg als Netz.
      */
     @Command
     fun setReminders(invoke: Invoke) {
         val args = invoke.parseArgs(RemindersArgs::class.java)
-        RemindersStore.save(activity.applicationContext, args.remindersJson)
-        invoke.resolve()
+        val ctx = activity.applicationContext
+        RemindersStore.save(ctx, args.remindersJson)
+        ReminderAlarms.reschedule(ctx)
+        invoke.resolve(JSObject().apply { put("local", true) })
     }
 
     /**

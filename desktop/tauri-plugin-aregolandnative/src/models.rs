@@ -65,6 +65,18 @@ pub struct CallReadiness {
     pub post_notifications: bool,
 }
 
+/// Antwort von `set_reminders` (Aufgabe 907). `local: true` heißt: Die Hülle
+/// stellt aus dem gespiegelten Plan ihre EIGENEN Wecker — die Erinnerung kommt
+/// ohne Netz und ohne Server. Nur dann darf das Frontend die Zeitpunkt-Liste
+/// beim Server fallen lassen. Der Desktop-Stub liefert `false` (dort weckt noch
+/// nichts vom Betriebssystem), eine ältere Android-Hülle antwortet ohne das
+/// Feld — beides bedeutet: Server-Weg beibehalten.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SetRemindersResult {
+    #[serde(default)]
+    pub local: bool,
+}
+
 /// Boolean-Ergebnis von `has_hardware_key`/`delete_hardware_key`. Das native
 /// Mobil-Plugin kann nur ein Objekt auflösen (kein nackter bool), darum gewrappt.
 /// Nur auf Mobil konstruiert (mobile.rs) — auf Desktop liefern die Stubs direkt

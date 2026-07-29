@@ -181,10 +181,14 @@ object WakeupNotifier {
     }
 
     /**
-     * Eine EINZELNE Erinnerung mit ihrem Termin-Namen posten — der Titel kommt
-     * REIN LOKAL aus [RemindersStore] (gespiegeltes IndexedDB der WebView), NIE
-     * aus dem Push. Gegenstück zu `fireDueReminders` im Service Worker, für die
-     * native Hülle.
+     * Eine EINZELNE Erinnerung posten — Titel und Text kommen REIN LOKAL aus
+     * [RemindersStore] (gespiegelter Plan der WebView), NIE aus dem Netz.
+     * Gegenstück zu `fireDueReminders` im Service Worker, für die native Hülle.
+     *
+     * Leerer Titel ist ein gültiger Fall und KEIN Fehler: Der Nutzer hat
+     * „Termin-Namen zeigen" aus, der Plan kommt dann absichtlich ohne Namen.
+     * Dann meldet die Erinnerung das generische „Erinnerung" — sie klingelt
+     * pünktlich, nennt nur nichts.
      *
      * Eigene Notification-ID je Erinnerung (abgeleitet aus der Kennung), damit
      * zwei gleichzeitig fällige Termine nebeneinander stehen statt einander zu
@@ -202,11 +206,15 @@ object WakeupNotifier {
     ) {
         val r = resolve("reminder") ?: return
         val slot = Resolved(r.category, r.textRes, reminderNotificationId(reminderId))
+        val named = title.isNotBlank()
         // Das GENAUE Ziel (welcher Termin) kommt fertig aus dem gespiegelten
         // Plan — die WebView hat es beim Spiegeln aus der Reminder-Kennung
         // aufgelöst. Fehlt es, trägt der Tap wenigstens in den Alltag.
         buildAndNotify(
-            ctx, slot, withSound, title = title, body = body, firstAlert = true,
+            ctx, slot, withSound,
+            title = if (named) title else ctx.getString(r.textRes),
+            body = if (named) body else null,
+            firstAlert = true,
             target = target ?: targetForKind("reminder"),
         )
     }
