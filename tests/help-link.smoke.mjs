@@ -130,6 +130,21 @@ for (const file of readdirSync(bedienungDir).filter((f) => f.endsWith(".md"))) {
   chapters.set(file, new Set(marks.keys()));
 }
 
+// … und zwar in dem, was WIRKLICH ausgeliefert wird. Die App liest nicht die
+// Dateien in public/bedienung, sondern den gebündelten Index — der wird beim
+// Bauen daraus erzeugt und ist mit-eingecheckt. Läuft er hinterher (Kapitel
+// umbenannt, Datei neu gespiegelt, Index nicht neu gezogen), findet der Verweis
+// die Überschrift im Browser nicht, obwohl sie in der Quelle steht.
+const bundled = new Map();
+for (const entry of (await import("../src/app/data/bedienung-index.generated.ts")).default) {
+  const marks = new Set();
+  for (const line of entry.body.split("\n")) {
+    const m = line.match(/^#{1,6}\s+(.+?)\s*$/);
+    if (m) marks.add(sectionAnchor(m[1]));
+  }
+  bundled.set(entry.file, marks);
+}
+
 const sources = [];
 (function walk(dir) {
   for (const name of readdirSync(dir)) {
@@ -151,12 +166,22 @@ for (const p of sources) {
     const target = file[1] ?? file[2];
     const rel = path.relative(root, p);
     ok(chapters.has(target), `${rel}: Anleitungs-Datei „${target}" gibt es in public/bedienung`);
-    if (section && chapters.has(target)) {
+    ok(bundled.has(target), `${rel}: Anleitungs-Datei „${target}" steckt auch im ausgelieferten Index`);
+    if (section) {
       const wanted = section[1] ?? section[2];
-      ok(
-        chapters.get(target).has(sectionAnchor(wanted)),
-        `${rel}: Kapitel „${wanted}" steht als Überschrift in „${target}"`,
-      );
+      const mark = sectionAnchor(wanted);
+      if (chapters.has(target)) {
+        ok(
+          chapters.get(target).has(mark),
+          `${rel}: Kapitel „${wanted}" steht als Überschrift in „${target}"`,
+        );
+      }
+      if (bundled.has(target)) {
+        ok(
+          bundled.get(target).has(mark),
+          `${rel}: Kapitel „${wanted}" steht auch im ausgelieferten Index (Index neu ziehen?)`,
+        );
+      }
     }
   }
 }
