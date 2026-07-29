@@ -569,12 +569,12 @@ export function ThemeSettingsSections({ openSection, onToggle }: ThemeSettingsSe
     { value: "warm", label: t("settings.themeColorWarm"), color: TINT_SWATCH.warm },
   ];
 
+  // Der Lesbarkeits-Hinweis („du kannst nichts unleserlich machen") stand hier
+  // als dauerhafte Box. Das ist Erklaerung, kein geltender Zustand — sie steht
+  // jetzt in der Anleitung; der Hilfe-Verweis (0.1.34) sitzt unten auf der Seite
+  // selbst (`AppearanceTab`), nicht in diesem Abschnitts-Buendel.
   return (
     <>
-      <NoticeBox tone="accent" icon={<Sparkles size={14} aria-hidden="true" />}>
-        {t("settings.themeReadableNote")}
-      </NoticeBox>
-
       {/* Meine Themes (405e) — speichern, umschalten, löschen */}
       <CollapsibleSection
         variant="card"

@@ -44,6 +44,7 @@ import Button from "../Button";
 import SettingsCard from "../SettingsCard";
 import Toggle from "../Toggle";
 import NoticeBox from "../NoticeBox";
+import HelpLink from "../HelpLink";
 import StatusCard from "../StatusCard";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
@@ -1915,12 +1916,10 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
           {!isChildAccount && <DeviceConfirmBanner />}
           {!isChildAccount && <GuardianCertBanner />}
 
-          {!isChildAccount && (
-            <NoticeBox tone="accent" icon={<Shield size={22} aria-hidden="true" />}>
-              <p>{t('settings.familyInfo')}</p>
-              <p className="text-fg-muted mt-1">{t('settings.familyFskAutoHint')}</p>
-            </NoticeBox>
-          )}
+          {/* Die Familien-Erklaerung („so laeuft das Verknuepfen, so kommt das
+              Kind zu seiner FSK-Stufe") stand hier als dauerhafte Box. Sie steht
+              jetzt in der Anleitung; der Hilfe-Verweis unten zeigt darauf
+              (0.1.12/0.1.34). */}
 
           {!isChildAccount && pendingRequests.length > 0 && (
             <div className="space-y-2">
@@ -2378,6 +2377,13 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
               </SettingsCard>
             </div>
           )}
+
+          <HelpLink
+            file="2 Mein Konto Bedienung.md"
+            section="Familie & Kinderschutz"
+            label={t('settings.familyHelpLink')}
+            onOpenHelp={onOpenHelp}
+          />
 
         </div>
       </div>

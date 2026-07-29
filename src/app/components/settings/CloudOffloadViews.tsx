@@ -42,6 +42,7 @@ import { isBackupTransferAvailable, isBackupTransferNetworkError } from "@/app/l
 import { isNativeHttpAvailable } from "@/app/lib/native/http";
 import { isCloudBackupKeyAvailable } from "@/app/lib/cloud-crypto";
 import AppHeader from "../AppHeader";
+import HelpLink from "../HelpLink";
 import Button from "../Button";
 import SettingsCard from "../SettingsCard";
 import NoticeBox from "../NoticeBox";
@@ -420,7 +421,17 @@ export function CloudBackupScopeView({ onBack, t, ...sub }: { onBack: () => void
             ))}
           </div>
 
-          <NoticeBox tone="info">{t('settings.cloudScopeFootnote')}</NoticeBox>
+          {/* Die Datenschutz-Erklaerung („alles wird vorher auf diesem Geraet
+              verschluesselt") stand hier als dauerhafte Box. Sie steht jetzt in
+              der Anleitung; der Hilfe-Verweis zeigt darauf (0.1.12/0.1.34). Der
+              Verlust-Hinweis und „dein Konto wird immer mitgesichert" bleiben
+              oben: beides gilt gerade fuer diese Einstellung. */}
+          <HelpLink
+            file="10 Wolke Bedienung.md"
+            section="Verschlüsselung"
+            label={t('settings.cloudScopeHelpLink')}
+            onOpenHelp={sub.onOpenHelp}
+          />
         </div>
       </div>
     </div>

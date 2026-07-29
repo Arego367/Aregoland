@@ -19,7 +19,8 @@ import { test, expect, type Page } from '@playwright/test';
 
 const DATEI = '2 Mein Konto Bedienung.md';
 
-async function openHelpMenu(page: Page): Promise<void> {
+/** App starten und ein bestätigtes Alter setzen — sonst deckt Willkommen alles zu. */
+async function seedVerifiedAge(page: Page): Promise<void> {
   await page.goto('/');
   // Erst warten, bis die App wirklich steht, DANN das Alter setzen: schreibt man
   // zu früh, legt der Start danach seinen eigenen (unbestätigten) Alters-Eintrag
@@ -43,7 +44,10 @@ async function openHelpMenu(page: Page): Promise<void> {
   // Deutliche Meldung, falls das Alter doch nicht sitzt — sonst scheitert unten
   // nur ein Klick am Nichts und zeigt auf die falsche Ursache.
   await expect(page.getByRole('heading', { name: 'Willkommen bei Aregoland' })).toHaveCount(0);
+}
 
+async function openHelpMenu(page: Page): Promise<void> {
+  await seedVerifiedAge(page);
   await page.click('[aria-label="Menü"]');
   await page.getByText('Hilfe', { exact: true }).click();
   // Auf dem Hilfe-Menü stehen bleiben: die Anleitung soll gleich FRISCH
@@ -96,4 +100,41 @@ test('Umbenanntes Kapitel führt nicht ins Leere — die Anleitung geht trotzdem
 
   // Kein Absturz, kein leerer Bildschirm: die Datei steht offen, eben oben.
   await expect(page.getByRole('heading', { name: 'Was ist das?' })).toBeInViewport();
+});
+
+/**
+ * Der ganze Weg an einer echten Seite: antippen → Bildschirm-Wechsel → Anleitung
+ * → Kapitel. Der obere Teil deckt den Sprung ab, sobald die Anleitung eingehängt
+ * wird; hier kommt das Stück davor dazu — dass der Verweis sein Ziel über den
+ * Bildschirm-Wechsel hinweg behält. Genau das kann kein Ereignis allein leisten:
+ * beim Antippen gibt es die Hilfe-Seite noch gar nicht.
+ */
+test('Tipp auf den Verweis im Erscheinungsbild landet im richtigen Kapitel', async ({ page }) => {
+  await seedVerifiedAge(page);
+
+  await page.click('[aria-label="Menü"]');
+  await page.getByText('Einstellungen', { exact: true }).first().click();
+  await page.getByText('Erscheinungsbild', { exact: true }).first().click();
+
+  const verweis = page.getByRole('button', { name: /Erscheinungsbild.*Bedienungsanleitung/ });
+  await expect(verweis).toBeVisible();
+  await verweis.click();
+
+  await expect(page.getByRole('heading', { name: 'Erscheinungsbild' })).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => document.activeElement?.id ?? ''))
+    .toBe('kapitel-erscheinungsbild');
+  // Wirklich gesprungen: der Anfang der Anleitung ist aus dem Sichtfeld.
+  await expect(page.getByRole('heading', { name: 'Was ist das?' })).not.toBeInViewport();
+});
+
+test('Die aufgelösten Erklär-Boxen stehen nicht mehr auf ihren Seiten', async ({ page }) => {
+  await seedVerifiedAge(page);
+
+  await page.click('[aria-label="Menü"]');
+  await page.getByText('Einstellungen', { exact: true }).first().click();
+  await page.getByText('Erscheinungsbild', { exact: true }).first().click();
+
+  // Der frühere Dauer-Hinweis „du kannst nichts unleserlich machen".
+  await expect(page.getByText('die App passt die Helligkeit', { exact: false })).toHaveCount(0);
 });

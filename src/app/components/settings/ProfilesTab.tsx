@@ -40,6 +40,7 @@ import AppHeader from "../AppHeader";
 import Button from "../Button";
 import SettingsCard from "../SettingsCard";
 import NoticeBox from "../NoticeBox";
+import HelpLink from "../HelpLink";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile, { type SectionTileTone } from "../SectionTile";
 import ActionRow from "../ActionRow";
@@ -373,12 +374,9 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
 
           <DeviceConfirmBanner />
 
-          <NoticeBox tone="accent" icon={<Users size={20} aria-hidden="true" />}>
-            <p className="text-sm font-medium text-fg">{t('settings.profilesIntroTitle')}</p>
-            <p className="mt-1 leading-relaxed">
-              {t('settings.profilesIntroBody')}
-            </p>
-          </NoticeBox>
+          {/* „Was sind mehrere Profile" stand hier als dauerhafte Box. Reine
+              Erklaerung — steht jetzt in der Anleitung, der Hilfe-Verweis unten
+              zeigt darauf (0.1.12/0.1.34). */}
 
           {error && (
             <NoticeBox tone="danger">
@@ -505,6 +503,13 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
               </NoticeBox>
             )}
           </div>
+
+          <HelpLink
+            file="2 Mein Konto Bedienung.md"
+            section="Mehrere Profile verwenden"
+            label={t('settings.profilesHelpLink')}
+            onOpenHelp={onOpenHelp}
+          />
 
         </div>
       </div>

@@ -9,6 +9,7 @@ import AppHeader from "../AppHeader";
 import Button from "../Button";
 import StatusCard from "../StatusCard";
 import NoticeBox from "../NoticeBox";
+import HelpLink from "../HelpLink";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
 import ChoicePills from "../ChoicePills";
@@ -107,11 +108,10 @@ export default function FskTab({ onBack, t, onFskUpdated, onOpenProfile, onOpenQ
             </div>
           </CollapsibleSection>
 
-          {/* Erklaerung — kanonische Hinweis-Box (Warnung). */}
-          <NoticeBox tone="warning" icon={<Shield size={20} aria-hidden="true" />}>
-            <p className="font-semibold">{t('settings.fskWhyTitle')}</p>
-            <p className="mt-1">{t('settings.fskWhyText')}</p>
-          </NoticeBox>
+          {/* Hier stand „Warum ist eine Verifizierung noetig?" als dauerhafte
+              Box. Das ist Erklaerung, kein geltender Zustand — sie steht jetzt
+              in der Anleitung, der Hilfe-Verweis unten zeigt darauf (0.1.12).
+              Der Testphasen-Hinweis oben bleibt: der gilt gerade. */}
 
           {/* EUDI-Verifizierung — aufklappbare Karte (Struktur A, Aufgabe 510c). */}
           <CollapsibleSection
@@ -234,6 +234,13 @@ export default function FskTab({ onBack, t, onFskUpdated, onOpenProfile, onOpenQ
               </p>
             </div>
           </CollapsibleSection>
+
+          <HelpLink
+            file="2 Mein Konto Bedienung.md"
+            section="Alter bestätigen (Alters-Verifizierung / FSK)"
+            label={t('settings.fskHelpLink')}
+            onOpenHelp={onOpenHelp}
+          />
 
         </div>
       </div>
