@@ -632,6 +632,23 @@ async function initDb() {
       updated_at      TEXT NOT NULL
     )
   `);
+  // Häuser sind kostenlos (SPACE_PAY_ENFORCEMENT = false): Bestands-Zeilen aus
+  // der Abo-Zeit einmalig entschärfen. Jedes Haus wird 'active' ohne Ablauf —
+  // auch eines, das schon in Karenz/Sperre/Lösch-Vormerk stand oder dessen
+  // paid_until längst vorbei ist. Ohne das trüge die Zeile ihren alten
+  // Sperr-Zustand weiter und würde beim Wiedereinschalten sofort zuschlagen.
+  // Idempotent: läuft bei jedem Start, findet danach nichts mehr zu ändern.
+  if (!SPACE_PAY_ENFORCEMENT) {
+    try {
+      db.run(
+        `UPDATE space_subscriptions SET pay_status = 'active', paid_until = NULL, updated_at = ?
+         WHERE pay_status <> 'active' OR paid_until IS NOT NULL`,
+        [new Date().toISOString()]
+      );
+    } catch (err) {
+      console.error('[Space-Pay] Entschärfen der Bestands-Abos fehlgeschlagen:', err.message);
+    }
+  }
   // Aufgabe 1209: Erbe-Übergabe nach Hard-Delete des Gründer-Kontos.
   // Wenn purgeSingleDeviceId(reason='unpaid') läuft, gehen die Räume des
   // Gründers NICHT direkt weg. Stattdessen landet pro Raum eine Zeile hier mit
@@ -2063,9 +2080,13 @@ function computeStatsSnapshot() {
   const spacesTotal = spacesActive + spacesDeleted;
 
   // Konto-Abo wurde mit 1270 entfernt — nur noch Raum-Abo (1€/öffentlichem Raum).
-  const subscriptionsActive = singleScalar(
-    `SELECT COUNT(*) FROM space_subscriptions WHERE pay_status IN ('active','trial')`
-  );
+  // Stillgelegt (SPACE_PAY_ENFORCEMENT = false): es gibt keine bezahlten Abos
+  // mehr, jede Zeile steht auf 'active'. Der Zähler würde sonst jedes Haus als
+  // zahlendes Abo ausweisen und die Transparenz-Stats meldeten Einnahmen, die
+  // niemand zahlt.
+  const subscriptionsActive = SPACE_PAY_ENFORCEMENT
+    ? singleScalar(`SELECT COUNT(*) FROM space_subscriptions WHERE pay_status IN ('active','trial')`)
+    : 0;
   const monthlyRevenueEstimate = subscriptionsActive;
 
   writeSnapshotValue('device_ids_total_created', idsTotalCreated, now);
@@ -2201,11 +2222,26 @@ const PAY_GRACE_DAYS = 7;
 const PAY_SUSPEND_DAYS = 30;
 const PAY_DELETE_DAY = PAY_GRACE_DAYS + PAY_SUSPEND_DAYS; // 37
 
+// Zentraler Schalter: durchsetzt der Server die Pay-Achse überhaupt?
+// `false` = Aregoland ist kostenlos. Kein Haus kostet Geld, nichts läuft ab,
+// nichts wird wegen Nichtzahlung gesperrt oder gelöscht. Die Mechanik ist
+// stillgelegt, nicht ausgebaut — steigen die Server-Kosten irgendwann, wird
+// hier auf `true` geschaltet. Client-Spiegel: `PAY_ENFORCEMENT_ENABLED` in
+// `src/app/lib/pay-status.ts` (beide gehören immer gemeinsam umgelegt).
+// Die Tabelle `space_subscriptions` bleibt in Betrieb: sie ist zugleich der
+// Gründer-Anker des Servers (getSpaceFounderId), auch für private Häuser.
+const SPACE_PAY_ENFORCEMENT = false;
+
 // Berechnet den Pay-Status aus paid_until + aktuellem Status. Bleibt monoton:
 // solange paid_until in der Zukunft, ist der Status active/trial; danach läuft die
 // Karenz, dann die Sperre, dann der Lösch-Vormerk. Trial verhält sich nach
 // Trial-Ablauf identisch zu paid-Ablauf (UX-fair: 7d Banner, 30d Sperre, Hard-Delete).
 function computePayStatusFromExpiry(currentStatus, expiryIso, now = Date.now()) {
+  // Stillgelegt: dauerhaft 'active'. Damit fallen Karenz, Sperre und
+  // Lösch-Vormerk an JEDER Auswertungsstelle weg — auch bei Bestands-Zeilen
+  // mit längst abgelaufenem paid_until (Kalender-Push, Beitritt, Sync-Request,
+  // Raum-Nachrichten, Tick).
+  if (!SPACE_PAY_ENFORCEMENT) return 'active';
   if (!expiryIso) return currentStatus || 'trial';
   const validUntil = new Date(expiryIso).getTime();
   if (Number.isNaN(validUntil)) return currentStatus || 'trial';
@@ -2257,8 +2293,14 @@ function upsertSpaceSubscription(spaceId, gruenderId, fields = {}) {
   const now = new Date().toISOString();
   const existing = loadSpaceSubscription(spaceId);
   if (!existing) {
-    const paidUntil = fields.paid_until ?? new Date(Date.now() + SPACE_TRIAL_DAYS * DAY_MS).toISOString();
-    const payStatus = fields.pay_status ?? 'trial';
+    // Stillgelegt (kostenlos): kein Ablaufdatum, direkt 'active'. Ohne
+    // paid_until kippt die Zeile auch dann nicht rückwirkend in Karenz, wenn
+    // die Durchsetzung später wieder eingeschaltet wird.
+    const defaultPaidUntil = SPACE_PAY_ENFORCEMENT
+      ? new Date(Date.now() + SPACE_TRIAL_DAYS * DAY_MS).toISOString()
+      : null;
+    const paidUntil = fields.paid_until ?? defaultPaidUntil;
+    const payStatus = fields.pay_status ?? (SPACE_PAY_ENFORCEMENT ? 'trial' : 'active');
     const autoRenew = fields.auto_renew === false ? 0 : 1;
     try {
       db.run(
@@ -2307,6 +2349,10 @@ function deleteSpaceCompletely(spaceId, reason) {
 
 async function runSpacePayStatusTickSubC() {
   if (!db) return { transitions: 0, deleted: 0 };
+  // Stillgelegt (kostenlos): der Tick fasst gar nichts an. Doppelter Boden
+  // neben `computePayStatusFromExpiry` — das hier ist der einzige Pfad, der
+  // Häuser wegen Nichtzahlung wirklich löscht (deleteSpaceCompletely).
+  if (!SPACE_PAY_ENFORCEMENT) return { transitions: 0, deleted: 0 };
   let rows;
   try {
     const res = db.exec(

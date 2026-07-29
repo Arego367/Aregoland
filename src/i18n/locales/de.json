@@ -631,14 +631,12 @@
   },
   "money": {
     "title": "Geld",
-    "mockNotice": "Vorschau zum Anschauen. Hier wird noch nichts bezahlt — es gibt noch kein Konto. IBAN und QR-Code sind nur Beispiele.",
     "introTitle": "Hilf mit, die Server zu zahlen",
-    "intro": "Aregoland nimmt nur die Betriebskosten ein — kein Gewinn, keine Werbung, kein Zahlungsdienstleister. Dein Beitrag kommt zu 100 % an: Du überweist direkt aufs Konto, ganz normal von deiner Bank.",
-    "placeholderBadge": "Platzhalter",
-    "qrAria": "Beispiel-Überweisungscode (GiroCode, Platzhalter)",
-    "qrCaption": "Beispiel-Überweisungscode (GiroCode). Viele Banking-Apps lesen ihn und füllen die Überweisung automatisch aus. Das echte Konto folgt — hier wird noch nichts abgebucht.",
+    "intro": "Aregoland kostet dich nichts — kein Abo, keine Werbung, kein Zahlungsdienstleister. Wer möchte, gibt freiwillig etwas für die Serverkosten dazu. Dein Beitrag kommt zu 100 % an: Du überweist ganz normal von deiner Bank aufs Konto.",
+    "qrAria": "Überweisungscode (GiroCode) für eine Spende",
+    "qrCaption": "Überweisungscode (GiroCode). Viele Banking-Apps lesen ihn und füllen die Überweisung schon aus — wie viel es sein soll, setzt du selbst.",
     "ibanLabel": "Konto-Nummer (IBAN)",
-    "ibanHint": "Nur ein Beispiel — das echte Konto folgt, sobald es da ist.",
+    "ibanHint": "Dorthin geht die Überweisung. Abgebucht wird nichts — du überweist selbst in deiner Bank-App.",
     "purposeLabel": "Verwendungszweck — deine AL-ID",
     "purposeHint": "Schreib das bei der Überweisung dazu, damit dein Beitrag dir zugeordnet werden kann.",
     "alIdPending": "Wird noch erstellt",
@@ -647,7 +645,8 @@
     "copyIbanAria": "Konto-Nummer kopieren",
     "copyPurposeAria": "Verwendungszweck kopieren",
     "copiedIban": "Konto-Nummer kopiert",
-    "copiedPurpose": "Verwendungszweck kopiert"
+    "copiedPurpose": "Verwendungszweck kopiert",
+    "voluntaryNotice": "Freiwillig. Aregoland ist kostenlos und bleibt es. Wenn du nichts überweist, ändert sich für dich gar nichts."
   },
   "weather": {
     "title": "Wetter",
@@ -4070,7 +4069,7 @@
     "officialAboutBackgroundP1": "Aregoland entstand aus einer einfachen Frage: Warum gibt es keine App, der man wirklich vertrauen kann?",
     "officialAboutBackgroundP2": "Als alleinerziehender Vater von zwei Töchtern im Grundschulalter wollte ich einen Ort schaffen, an dem Familien sicher miteinander kommunizieren können — ohne Datenhunger, ohne Algorithmen die süchtig machen, ohne Kompromisse beim Datenschutz. Aregoland ist kein Startup. Es ist ein Projekt aus Überzeugung, gebaut in den Abendstunden neben einem Vollzeitjob.",
     "officialAboutSupportTitle": "Projekt unterstützen",
-    "officialAboutSupportText": "Aregoland ist und bleibt für 1€ pro Monat nutzbar — kein Datenhunger, keine Werbung, keine Kompromisse. Wenn du die Entwicklung zusätzlich unterstützen möchtest, freue ich mich sehr über deinen freiwilligen Beitrag.",
+    "officialAboutSupportText": "Aregoland ist kostenlos — kein Datenhunger, keine Werbung, keine Kompromisse. Wer die Entwicklung unterstützen möchte, kann freiwillig etwas spenden. Muss aber niemand.",
     "officialAboutSupportButton": "Zum Geld-Bereich",
     "officialNewsEmpty": "Zurzeit keine Neuigkeiten.",
     "officialTabOverview": "Aregoland",

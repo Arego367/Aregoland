@@ -601,14 +601,12 @@
   },
   "money": {
     "title": "Money",
-    "mockNotice": "A preview to look at. Nothing is paid here yet — there's no account yet. The IBAN and QR code are just examples.",
     "introTitle": "Help pay for the servers",
-    "intro": "Aregoland only takes in what it costs to run — no profit, no ads, no payment provider. Your contribution arrives in full: you transfer it straight to the account, just like a normal bank transfer.",
-    "placeholderBadge": "Placeholder",
-    "qrAria": "Example transfer code (GiroCode, placeholder)",
-    "qrCaption": "Example transfer code (GiroCode). Many banking apps can read it and fill in the transfer for you. The real account is coming — nothing is charged here yet.",
+    "intro": "Aregoland costs you nothing — no subscription, no ads, no payment provider. If you'd like to, you can chip in for the server costs. Your contribution arrives in full: you transfer it straight to the account, just like a normal bank transfer.",
+    "qrAria": "Transfer code (GiroCode) for a donation",
+    "qrCaption": "Transfer code (GiroCode). Many banking apps can read it and fill in the transfer for you — you decide the amount yourself.",
     "ibanLabel": "Account number (IBAN)",
-    "ibanHint": "Just an example — the real account is coming as soon as it's ready.",
+    "ibanHint": "This is where the transfer goes. Nothing is charged — you make the transfer yourself in your banking app.",
     "purposeLabel": "Reference — your AL-ID",
     "purposeHint": "Add this to your transfer so your contribution can be matched to you.",
     "alIdPending": "Being created",
@@ -617,7 +615,8 @@
     "copyIbanAria": "Copy account number",
     "copyPurposeAria": "Copy reference",
     "copiedIban": "Account number copied",
-    "copiedPurpose": "Reference copied"
+    "copiedPurpose": "Reference copied",
+    "voluntaryNotice": "Voluntary. Aregoland is free and stays free. If you transfer nothing, nothing changes for you."
   },
   "weather": {
     "title": "Weather",
@@ -3925,7 +3924,7 @@
     "officialAboutBackgroundP1": "Aregoland grew out of a simple question: why isn't there an app you can truly trust?",
     "officialAboutBackgroundP2": "As a single father of two daughters in primary school, I wanted to create a place where families can communicate safely with one another — without data hunger, without addictive algorithms, without compromising on privacy. Aregoland is not a startup. It is a project born of conviction, built in the evening hours alongside a full-time job.",
     "officialAboutSupportTitle": "Support the project",
-    "officialAboutSupportText": "Aregoland is and will remain usable for €1 per month — no data hunger, no ads, no compromises. If you'd also like to support its development, I'd be very grateful for your voluntary contribution.",
+    "officialAboutSupportText": "Aregoland is free — no data hunger, no ads, no compromises. If you'd like to support its development, you're welcome to donate voluntarily. Nobody has to.",
     "officialAboutSupportButton": "Go to the Money section",
     "officialNewsEmpty": "No news at the moment.",
     "officialTabOverview": "Aregoland",

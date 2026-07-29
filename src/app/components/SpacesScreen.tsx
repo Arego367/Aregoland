@@ -56,7 +56,7 @@ import { setSoftBlock, listSoftBlocks, revokeSoftBlock, findActiveBlock as findA
 import { setSpaceBan, listSpaceBansForSpace, revokeSpaceBan, type SpaceBan } from "@/app/lib/space-bans";
 import { listSpaceNodes, claimSpaceNode, revokeSpaceNode, isNodeOnline, type SpaceNode } from "@/app/lib/space-nodes";
 import { toDateStr, parseDate } from "@/app/lib/calendar-grid";
-import { PAY_TOP_UP_PRICE, formatDateDE as formatPayDateDE, daysUntilIso } from "@/app/lib/pay-status";
+import { PAY_ENFORCEMENT_ENABLED, PAY_TOP_UP_PRICE, formatDateDE as formatPayDateDE, daysUntilIso } from "@/app/lib/pay-status";
 import { loadSubscriptions, subscribeToSpaceCalendar, unsubscribeFromSpaceCalendar, broadcastSpaceCalendar, subscribeSubscriptionsChanged, isChildCalendarSubscribeRequiresApproval, requestChildCalendarSubscription } from "@/app/lib/calendar-subscriptions";
 import { SeenSet, SpaceVersionStore, BACKFILL_MAX, buildDigest, computeBackfill, randomBackfillDelay, BackfillThrottle, BackfillReceiveLimiter, GossipForwardGate, sanitizeOriginPeerId, type SpaceVersionMeta } from "@/app/lib/gossip";
 import { restoreHistoryFloor } from "@/app/lib/restore-choice";
@@ -5991,13 +5991,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               </div>
             </div>
 
-            {/* Premium-Hinweis (1168 Sub c): Raum-Abo = 1 €/Monat, 7 Tage Trial */}
-            <div className="bg-warning-soft border border-warning/30 rounded-xl p-4 flex gap-3">
-              <Sparkles size={20} className="text-warning shrink-0 mt-0.5" aria-hidden="true" />
-              <div className="text-sm text-warning leading-relaxed">
-                {t('spaces.createSpacePremiumHint')}
+            {/* Premium-Hinweis: Raum-Abo = 1 €/Monat, 7 Tage Trial. Häuser sind
+                kostenlos → stillgelegt (siehe PAY_ENFORCEMENT_ENABLED). */}
+            {PAY_ENFORCEMENT_ENABLED && (
+              <div className="bg-warning-soft border border-warning/30 rounded-xl p-4 flex gap-3">
+                <Sparkles size={20} className="text-warning shrink-0 mt-0.5" aria-hidden="true" />
+                <div className="text-sm text-warning leading-relaxed">
+                  {t('spaces.createSpacePremiumHint')}
+                </div>
               </div>
-            </div>
+            )}
 
             {/* Create Button */}
             <Button onClick={handleCreateSpace} disabled={!name.trim()} block className="py-4 font-bold shadow-lg shadow-accent/20">
@@ -11023,8 +11026,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   </div>
                   )}
 
-                  {/* ━━ Gruppe 4.5: Raum-Abo (1168 Sub c) — nur Gründer ━━ */}
-                  {myRole === "founder" && (() => {
+                  {/* ━━ Gruppe 4.5: Raum-Abo — nur Gründer ━━
+                      Häuser sind kostenlos → der ganze Abschnitt (Status,
+                      Verlängern-Regler, Einzahlen, Gutschein) ist stillgelegt.
+                      Kommt zurück, sobald PAY_ENFORCEMENT_ENABLED wieder an ist. */}
+                  {PAY_ENFORCEMENT_ENABLED && myRole === "founder" && (() => {
                     const payState = ensureSpacePayState(selectedSpace);
                     const status = effectiveSpacePayStatus(payState);
                     const graceDays = spaceGraceDaysRemaining(payState);

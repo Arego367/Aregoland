@@ -1,18 +1,13 @@
 /**
- * Aregoland — Geld-Screen (Aufgabe 457a, Card 11.x Mock)
+ * Aregoland — Geld-Screen
  *
- * Reiner Mock zum Anschauen des Bezahl-Konzepts: freiwilliger Beitrag zur
- * Deckung der Serverkosten OHNE Zahlungsdienstleister. Standard-Überweisung
- * per GiroCode/EPC-QR + Copy-Paste von IBAN und eigener AL-ID als
- * Verwendungszweck, damit jeder Euro zu 100 % ankommt.
+ * Freiwillige Spende zur Deckung der Serverkosten OHNE Zahlungsdienstleister.
+ * Standard-Überweisung per GiroCode/EPC-QR + Copy-Paste von IBAN und eigener
+ * AL-ID als Verwendungszweck, damit jeder Euro zu 100 % ankommt.
  *
- * WICHTIG: Hier passiert KEINE echte Zahlung. Es gibt noch kein
- * Unternehmenskonto — IBAN und QR sind klar als Platzhalter markiert. Echte
- * Beträge/Monate/Zugangs-Logik kommen später, wenn ein Konto existiert.
- *
- * Platzierung vorläufig: eigener Screen, vom Dashboard aus erreichbar. Der
- * endgültige Ort wird nach Aras' Blick entschieden — der Screen ist
- * eigenständig und leicht zu verschieben.
+ * Aregoland ist kostenlos — es gibt kein Abo, keine Sperre und keine
+ * Lastschrift. Nichts wird von hier aus abgebucht: der Nutzer überweist selbst
+ * in seiner Banking-App, oder er lässt es. IBAN und QR-Code sind echt.
  *
  * EAA: Copy-Knöpfe mit aria-label + aria-live-Rückmeldung, Focus-Ringe,
  * 44 px Touch-Ziele, Kontrast WCAG-AA über die Farb-Rollen.
@@ -35,15 +30,18 @@ interface MoneyScreenProps {
   onOpenHelp?: () => void;
 }
 
-// Platzhalter-IBAN — bewusst eine reine Null-IBAN, die kein echtes Konto
-// trifft. Erst wenn ein Unternehmenskonto existiert, wird sie ersetzt.
-const PLACEHOLDER_IBAN = "DE00 0000 0000 0000 0000 00";
+// Spenden-Konto. Echte IBAN — eine Überweisung dorthin kommt an.
+const DONATION_IBAN = "DE78 2004 1177 0757 9634 00";
+
+// Empfänger-Name im Überweisungs-QR (EPC-Pflichtfeld). Für die Zustellung zählt
+// allein die IBAN; der Name steht in der Banking-App über der Überweisung.
+const DONATION_RECIPIENT = "Aregoland";
 
 /**
- * Baut einen EPC-QR-/GiroCode-Text (Version 002, SCT). Optik wie eine echte
- * Banking-App-Überweisung — kodiert aber nur die Platzhalter-IBAN, also nichts
- * Abbuchbares. Die AL-ID steht als Verwendungszweck drin, damit der Code schon
- * jetzt zeigt, wie die Zuordnung später aussieht.
+ * Baut einen EPC-QR-/GiroCode-Text (Version 002, SCT) — den Standard, den
+ * Banking-Apps als Überweisungs-Code lesen. Betrag bleibt leer: der Spender
+ * setzt selbst, was er geben möchte. Die AL-ID steht als Verwendungszweck
+ * drin, damit die Spende zuordenbar ist.
  */
 function buildEpcPayload(iban: string, purpose: string): string {
   return [
@@ -52,7 +50,7 @@ function buildEpcPayload(iban: string, purpose: string): string {
     "1",              // Zeichensatz UTF-8
     "SCT",            // SEPA Credit Transfer
     "",               // BIC (optional, leer)
-    "Aregoland",      // Empfänger-Name
+    DONATION_RECIPIENT, // Empfänger-Name
     iban.replace(/\s+/g, ""), // IBAN ohne Leerzeichen
     "",               // Betrag (freiwillig → leer)
     "",               // Zweck-Code
@@ -67,7 +65,7 @@ interface CopyFieldProps {
   value: string;
   /** Screenreader-Name des Copy-Knopfs (z.B. „IBAN kopieren"). */
   copyAriaLabel: string;
-  /** true → echter, kopierbarer Wert; false → Platzhalter-/Wartetext, kein Copy. */
+  /** true → kopierbarer Wert; false → Wartetext (AL-ID noch nicht da), kein Copy. */
   copyable: boolean;
   onCopy: () => void;
   copied: boolean;
@@ -109,7 +107,7 @@ export default function MoneyScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   const green = moduleColor("money");
 
   const alId = useMemo(() => loadAlId(), []);
-  const ibanForQr = PLACEHOLDER_IBAN;
+  const ibanForQr = DONATION_IBAN;
   const purposeForQr = alId ?? "";
   const epcPayload = useMemo(() => buildEpcPayload(ibanForQr, purposeForQr), [ibanForQr, purposeForQr]);
 
@@ -123,7 +121,8 @@ export default function MoneyScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     try {
       navigator.clipboard?.writeText(value);
     } catch {
-      // Clipboard verweigert (z.B. unsicherer Kontext) — Mock, kein Drama.
+      // Clipboard verweigert (z.B. unsicherer Kontext) — der Wert steht
+      // sichtbar daneben und lässt sich abtippen.
     }
     setCopiedField(field);
     setLiveMsg(liveText);
@@ -156,14 +155,15 @@ export default function MoneyScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       <div className="flex-1 overflow-y-auto p-4 pb-24">
         <div className="max-w-md mx-auto space-y-5">
 
-          {/* 593a: Geld-Funktionen sind kritische Aktionen — auf unbestätigtem
-              Gerät Hinweis + Weg zur Bestätigung (echte Zahlungs-Endpunkte folgen
-              später hinter demselben Vertrauens-Tor). */}
+          {/* 593a: Geld-Bereich — auf unbestätigtem Gerät Hinweis + Weg zur
+              Bestätigung. Hier wird zwar nur eine Konto-Nummer angezeigt, aber
+              wer sie zum Überweisen abliest, soll wissen, ob er auf einem
+              bestätigten Gerät sitzt. */}
           <DeviceConfirmBanner />
 
-          {/* Mock-Hinweis ganz oben — unmissverständlich. */}
-          <NoticeBox tone="warning">
-            {t("money.mockNotice")}
+          {/* Freiwilligkeit ganz oben — niemand muss hier etwas tun. */}
+          <NoticeBox tone="accent">
+            {t("money.voluntaryNotice")}
           </NoticeBox>
 
           {/* Leitsatz in einfachem Deutsch. */}
@@ -177,14 +177,9 @@ export default function MoneyScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             <p className="text-sm text-fg-muted leading-relaxed">{t("money.intro")}</p>
           </div>
 
-          {/* Platzhalter-QR in GiroCode-Optik (eigener Generator, Aufgabe 604a). */}
+          {/* Überweisungs-QR im GiroCode-Format (eigener Generator). */}
           <div className="flex flex-col items-center gap-3">
-            <div className="relative">
-              <QrCodeTile value={epcPayload} ariaLabel={t("money.qrAria")} maxWidthClass="max-w-[240px]" />
-              <span className="absolute top-2 end-2 px-2 py-0.5 bg-warning-soft text-warning border border-warning/30 text-[11px] font-bold uppercase tracking-wider rounded-full">
-                {t("money.placeholderBadge")}
-              </span>
-            </div>
+            <QrCodeTile value={epcPayload} ariaLabel={t("money.qrAria")} maxWidthClass="max-w-[240px]" />
             <p className="text-xs text-fg-muted text-center max-w-[260px] leading-relaxed">
               {t("money.qrCaption")}
             </p>
@@ -195,10 +190,10 @@ export default function MoneyScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             <CopyField
               label={t("money.ibanLabel")}
               hint={t("money.ibanHint")}
-              value={PLACEHOLDER_IBAN}
+              value={DONATION_IBAN}
               copyAriaLabel={t("money.copyIbanAria")}
               copyable
-              onCopy={() => copy("iban", PLACEHOLDER_IBAN, t("money.copiedIban"))}
+              onCopy={() => copy("iban", DONATION_IBAN, t("money.copiedIban"))}
               copied={copiedField === "iban"}
             />
             <CopyField

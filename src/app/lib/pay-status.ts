@@ -11,6 +11,22 @@
 
 export type PayStatus = "trial" | "active" | "grace" | "suspended" | "deleted_pending";
 
+/**
+ * Zentraler Schalter: durchsetzt die Pay-Achse überhaupt jemand?
+ *
+ * `false` = Aregoland ist kostenlos. Kein Haus kostet Geld, nichts läuft ab,
+ * nichts wird wegen Nichtzahlung gesperrt oder gelöscht. Die Mechanik bleibt
+ * vollständig erhalten und ist stillgelegt, nicht ausgebaut — steigen die
+ * Server-Kosten irgendwann, wird hier auf `true` geschaltet.
+ *
+ * Beim Wiedereinschalten mit-umlegen:
+ *   * Server-Spiegel `SPACE_PAY_ENFORCEMENT` in `signaling-server/server.js`
+ *   * die beiden UI-Blöcke in `SpacesScreen.tsx` (Abo-Abschnitt in den
+ *     Haus-Einstellungen, Premium-Hinweis beim Haus-Erstellen) hängen bereits
+ *     an dieser Konstante und kommen von selbst zurück.
+ */
+export const PAY_ENFORCEMENT_ENABLED = false;
+
 export const PAY_GRACE_DAYS = 7;
 export const PAY_SUSPEND_DAYS = 30;
 export const PAY_DELETE_DAY = PAY_GRACE_DAYS + PAY_SUSPEND_DAYS;
@@ -25,6 +41,10 @@ export function computePayStatusFromExpiry(
   expiryIso: string | null | undefined,
   now: number = Date.now(),
 ): PayStatus {
+  // Stillgelegt (kostenlos): jede Entity ist dauerhaft „active". Damit fallen
+  // Karenz, Sperre und Lösch-Vormerk an JEDER Auswertungsstelle weg — auch für
+  // Bestands-Häuser, deren gespeichertes paidUntil längst abgelaufen ist.
+  if (!PAY_ENFORCEMENT_ENABLED) return "active";
   if (!expiryIso) return currentStatus ?? "trial";
   const validUntil = new Date(expiryIso).getTime();
   if (Number.isNaN(validUntil)) return currentStatus ?? "trial";

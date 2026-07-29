@@ -149,7 +149,7 @@ async function run() {
       assertEq((await res.json().catch(() => ({}))).error, 'timestamp_skew', 'error');
     });
 
-    await check('init: gültiger Nachweis → 200, Trial mit korrektem Gründer', async () => {
+    await check('init: gültiger Nachweis → 200, kostenlos-aktiv mit korrektem Gründer', async () => {
       const ts = Date.now();
       const canonical = `space-sub-init|${spaceId}|${founder.deviceId}|${ts}`;
       const signature = await signCanonical(founder.privateKey, canonical);
@@ -160,7 +160,11 @@ async function run() {
       assertEq(res.status, 200, 'status');
       const data = await res.json();
       assertEq(data.gruender_id, founder.deviceId, 'gruender_id');
-      assertEq(data.pay_status, 'trial', 'pay_status');
+      // Häuser sind kostenlos (SPACE_PAY_ENFORCEMENT = false): keine Probezeit
+      // mehr, eine frische Zeile startet 'active' ohne Ablaufdatum. Die Zeile
+      // selbst bleibt — sie ist zugleich der Gründer-Anker des Servers.
+      assertEq(data.pay_status, 'active', 'pay_status');
+      assertEq(data.paid_until, null, 'paid_until (kein Ablauf)');
     });
 
     // ── GET /spaces/:id/subscription (Lesen bleibt offen) ─────────────────────
