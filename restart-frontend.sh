@@ -8,12 +8,39 @@
 #   * dist-app/ → app.aregoland.eu (Live-App, Native-WebView-Quelle)
 # dev UND app werden bei jedem Push auf main automatisch deployt (Aufgabe 1262 — vorher
 # lief app. nur per Tag prod-YYYY-MM-DD und Aras-Hand-Trigger).
+#
+# ── Zwei Maschinen, drei Betriebsarten ───────────────────────────────────────
+# Seit dem Bau-Umzug wird auf dem BAU-Server gebaut und auf dem APP-Server
+# ausgeliefert. Darum laesst sich das Skript aufteilen:
+#
+#   --build-only    nur bauen (vite build, OTA-/Shell-Bundle, version.json).
+#                   Ruehrt weder systemd noch nginx an und schreibt NICHT ins
+#                   Signaling-Daten-Volume — das liegt auf dem App-Server.
+#                   Ergebnis: dist-dev/ und/oder dist-app/ fertig zum Uebertragen.
+#   --publish-only  nur ausliefern: uebertragene Buendel aus dist-incoming-<ziel>/
+#                   atomar auf dist-<ziel>/ schwenken, version.json + Known-Commits
+#                   ins Signaling-Volume, systemd-Units, Vite stoppen, nginx reload.
+#                   Baut NICHTS — braucht also keine Bau-Werkzeuge.
+#   (ohne Schalter) beides nacheinander auf EINER Maschine, exakt wie bisher.
+#                   Das ist der Rueckweg: faellt am geteilten Weg etwas aus, macht
+#                   ein `restart-frontend.sh all` auf dem App-Server alles allein
+#                   — solange dort ein Checkout mit Bau-Werkzeugen steht.
 set -euo pipefail
 
-TARGET="${1:-dev}"
+MODE="full"
+ARGS=()
+for arg in "$@"; do
+  case "$arg" in
+    --build-only)   MODE="build" ;;
+    --publish-only) MODE="publish" ;;
+    *)              ARGS+=("$arg") ;;
+  esac
+done
+
+TARGET="${ARGS[0]:-dev}"
 case "$TARGET" in
   dev|prod|all) ;;
-  *) echo "Verwendung: $0 [dev|prod|all]" >&2; exit 1 ;;
+  *) echo "Verwendung: $0 [dev|prod|all] [--build-only|--publish-only]" >&2; exit 1 ;;
 esac
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -27,9 +54,14 @@ fi
 cd "$SCRIPT_DIR"
 
 # ── Dependencies installieren (falls geändert) ───────────────────────────────
-echo "→ Dependencies prüfen ..."
-pnpm install --frozen-lockfile 2>/dev/null || pnpm install
-echo "  ✓ Dependencies aktuell"
+# Nur wenn wirklich gebaut wird. Im reinen Ausliefer-Modus stehen auf der Maschine
+# womoeglich gar keine Bau-Werkzeuge mehr — dann waere ein pnpm-Aufruf ein
+# unnoetiger Fehlschlag.
+if [[ "$MODE" != "publish" ]]; then
+  echo "→ Dependencies prüfen ..."
+  pnpm install --frozen-lockfile 2>/dev/null || pnpm install
+  echo "  ✓ Dependencies aktuell"
+fi
 
 # 799ae: Shell-Bundle (unkomprimiertes ustar) mit dem Release-minisign-Schlüssel
 # signieren — für den eingebetteten OTA-Downloader (799aa, ota_downloader.rs).
@@ -181,6 +213,47 @@ JSON
 JSON
   fi
 
+  echo "  ✓ Build $suffix abgeschlossen"
+}
+
+# Ausliefern: uebertragenes Buendel einschwenken und das Signaling-Volume
+# nachziehen. Laeuft auf dem APP-Server — dort liegt das Volume, dort schaut
+# nginx hin. Baut nichts.
+publish_target() {
+  local suffix="$1"           # "dev" oder "app"
+  local out_dir="$SCRIPT_DIR/dist-$suffix"
+  local incoming_dir="$SCRIPT_DIR/dist-incoming-$suffix"
+  local signaling_id
+  case "$suffix" in
+    app) signaling_id="prod" ;;
+    dev) signaling_id="dev"  ;;
+    *)   signaling_id="$suffix" ;;
+  esac
+  local signaling_data="$SCRIPT_DIR/signaling-server/data"
+  local signaling_manifest="$signaling_data/version-$signaling_id.json"
+
+  # Liegt ein uebertragenes Buendel bereit, atomar einschwenken — gleiche
+  # Zwei-Rename-Mechanik wie im Build (1283): nginx sieht nie ein halbes
+  # Verzeichnis, die Luecke ist <50 ms statt der ganzen Uebertragungsdauer.
+  if [[ -d "$incoming_dir" ]]; then
+    echo "→ Einschwenken $incoming_dir → $out_dir ..."
+    local prev_dir="$out_dir.previous"
+    rm -rf "$prev_dir"
+    [[ -d "$out_dir" ]] && mv "$out_dir" "$prev_dir"
+    mv "$incoming_dir" "$out_dir"
+    rm -rf "$prev_dir"
+    echo "  ✓ eingeschwenkt"
+  elif [[ "$MODE" == "publish" ]]; then
+    # Kein Buendel und nichts zu bauen — das ist ein Fehler, kein „nichts zu tun".
+    # Sonst liefe der Deploy gruen durch und liesse still den alten Stand stehen.
+    echo "  ✗ Weder $incoming_dir noch ein frischer Build vorhanden — nichts auszuliefern" >&2
+    exit 1
+  fi
+
+  [[ -f "$out_dir/build-commit.txt" ]] || { echo "  ✗ $out_dir/build-commit.txt fehlt" >&2; exit 1; }
+  local build_commit
+  build_commit="$(cat "$out_dir/build-commit.txt")"
+
   # 1261a: stabile Kopie ins Signaling-Daten-Volume — Container liest sie pro
   # /version-Request. Direkt-Bind auf dist-* würde nach `mv` (neuer Inode) im
   # Container ins Leere zeigen, daher der Umweg.
@@ -209,14 +282,31 @@ JSON
     echo "  ⚠ $signaling_data fehlt — Signaling-Manifest übersprungen" >&2
   fi
 
-  echo "  ✓ Build $suffix abgeschlossen"
+  echo "  ✓ Ausliefern $suffix abgeschlossen"
+}
+
+# Je Ziel: bauen (ausser im reinen Ausliefer-Modus) und ausliefern (ausser im
+# reinen Bau-Modus). Bewusst mit if statt `[[ … ]] && …` — ein falscher Test als
+# letzter Befehl waere ein Rueckgabewert != 0 und wuerde unter `set -e` den
+# ganzen Lauf abbrechen.
+run_target() {
+  local suffix="$1" ota="$2"
+  if [[ "$MODE" != "publish" ]]; then build_target "$suffix" "$ota"; fi
+  if [[ "$MODE" != "build" ]];   then publish_target "$suffix"; fi
 }
 
 case "$TARGET" in
-  dev)  build_target dev no  ;;
-  prod) build_target app yes ;;
-  all)  build_target dev no; build_target app yes ;;
+  dev)  run_target dev no  ;;
+  prod) run_target app yes ;;
+  all)  run_target dev no; run_target app yes ;;
 esac
+
+# Im reinen Bau-Modus ist hier Schluss: systemd-Units, Vite-Dienst und nginx
+# gehoeren dem App-Server, nicht der Bau-Maschine.
+if [[ "$MODE" == "build" ]]; then
+  echo "✓ Frontend-Build abgeschlossen ($TARGET) — Buendel liegen bereit zum Uebertragen"
+  exit 0
+fi
 
 # ── systemd Service-Files aktualisieren (falls geändert) ─────────────────────
 SERVICES_CHANGED=0

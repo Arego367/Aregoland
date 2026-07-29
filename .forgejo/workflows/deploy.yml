@@ -150,19 +150,26 @@ jobs:
           chmod 600 ~/.ssh/deploy_key
           # Host-Key robust holen — leere known_hosts (Netz-Hänger) sonst
           # sofortiges "Host key verification failed" ohne Ausgabe (Fehler #34).
-          keyscan_ok=""
-          for i in 1 2 3 4 5; do
-            ssh-keyscan -p 1612 ${{ secrets.SERVER_HOST }} > /tmp/ssh_keyscan.out 2>/dev/null || true
-            if [ -s /tmp/ssh_keyscan.out ]; then cat /tmp/ssh_keyscan.out >> ~/.ssh/known_hosts; keyscan_ok=1; break; fi
-            echo "[setup-ssh] ssh-keyscan Versuch $i ohne Ergebnis — neuer Versuch in 3s…"; sleep 3
+          # BEIDE Hosts: gebaut wird auf dem Bau-Server, ausgeliefert auf dem
+          # App-Server — der Deploy-Job spricht in einem Lauf mit beiden.
+          for host in "${{ secrets.BUILD_HOST }}" "${{ secrets.SERVER_HOST }}"; do
+            keyscan_ok=""
+            for i in 1 2 3 4 5; do
+              ssh-keyscan -p 1612 "$host" > /tmp/ssh_keyscan.out 2>/dev/null || true
+              if [ -s /tmp/ssh_keyscan.out ]; then cat /tmp/ssh_keyscan.out >> ~/.ssh/known_hosts; keyscan_ok=1; break; fi
+              echo "[setup-ssh] ssh-keyscan Versuch $i ohne Ergebnis — neuer Versuch in 3s…"; sleep 3
+            done
+            [ -n "$keyscan_ok" ] || { echo "[setup-ssh] Host-Key nach 5 Versuchen nicht abrufbar — Abbruch statt stillem SSH-Fehler."; exit 1; }
           done
-          [ -n "$keyscan_ok" ] || { echo "[setup-ssh] Host-Key nach 5 Versuchen nicht abrufbar — Abbruch statt stillem SSH-Fehler."; exit 1; }
 
-      - name: Pull main + build BOTH frontends (dist-dev + dist-app)
+      # Bauen auf dem BAU-Server. Erzeugt dist-dev/ + dist-app/ samt OTA-/Shell-
+      # Bundle und version.json, ruehrt aber weder nginx noch das Signaling-Volume
+      # an — beides gehoert dem App-Server (--build-only).
+      - name: Beide Oberflächen auf dem Bau-Server bauen
         if: needs.detect-changes.outputs.frontend_changed == 'true'
         run: |
           ssh -i ~/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes \
-            ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
+            ${{ secrets.BUILD_USER }}@${{ secrets.BUILD_HOST }} '
               exec 9>/root/.aregoland-build.lock
               echo "[build-lock] warte auf gemeinsamen Build-Lock…"
               flock -w 3600 9 || { echo "[build-lock] Lock nach 3600s nicht erhalten — anderer Build hängt (/root/.aregoland-build.lock)."; exit 1; }
@@ -171,7 +178,59 @@ jobs:
               cd /root/Aregoland
               git fetch origin main
               git reset --hard origin/main
-              ./restart-frontend.sh all
+              ./restart-frontend.sh all --build-only
+              # Archiv NOCH UNTER DEM LOCK schnueren: danach ist es unveraenderlich
+              # und ein Release-Bau, der gleich darauf den Lock bekommt, kann den
+              # Inhalt nicht mehr unter dem Transfer wegziehen.
+              tar -czf /tmp/aregoland-dist.tgz dist-dev dist-app
+              echo "[build] Archiv: $(du -h /tmp/aregoland-dist.tgz | cut -f1)"
+            '
+
+      # Uebertragen: Bau-Server → (Runner) → App-Server. Der Runner haelt nichts
+      # zwischen, der tar-Strom laeuft durch. Ziel sind bewusst dist-incoming-*/
+      # und NICHT direkt dist-*/ — waehrend der Uebertragung wuerde nginx sonst
+      # ein halbes Verzeichnis ausliefern (404, Beschwerde 1283). Eingeschwenkt
+      # wird erst im naechsten Schritt, mit zwei Umbenennungen in <50 ms.
+      - name: Bündel zum App-Server übertragen
+        if: needs.detect-changes.outputs.frontend_changed == 'true'
+        run: |
+          set -o pipefail
+          SSH_OPTS="-i $HOME/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes"
+          echo "[transfer] hole das im Bau-Schritt geschnuerte Archiv…"
+          ssh $SSH_OPTS ${{ secrets.BUILD_USER }}@${{ secrets.BUILD_HOST }} \
+            'cat /tmp/aregoland-dist.tgz' \
+          | ssh $SSH_OPTS ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} \
+            'set -e
+             cd /root/Aregoland
+             rm -rf .incoming-tmp dist-incoming-dev dist-incoming-app
+             mkdir -p .incoming-tmp
+             tar -xzf - -C .incoming-tmp
+             # Erst wenn BEIDE vollstaendig entpackt sind, unter den Namen legen,
+             # den der Ausliefer-Schritt erwartet. Ein abgebrochener Transfer
+             # hinterlaesst so kein halbes dist-incoming-*.
+             mv .incoming-tmp/dist-dev dist-incoming-dev
+             mv .incoming-tmp/dist-app dist-incoming-app
+             rmdir .incoming-tmp
+             echo "[transfer] empfangen: $(du -sh dist-incoming-dev dist-incoming-app | tr "\n" " ")"'
+
+      # Ausliefern auf dem APP-Server: einschwenken, Signaling-Volume nachziehen,
+      # systemd-Units, Vite stoppen, nginx reload. Baut nichts (--publish-only).
+      - name: Auf dem App-Server ausliefern
+        if: needs.detect-changes.outputs.frontend_changed == 'true'
+        run: |
+          ssh -i ~/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes \
+            ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
+              exec 9>/root/.aregoland-build.lock
+              echo "[build-lock] warte auf gemeinsamen Build-Lock…"
+              flock -w 3600 9 || { echo "[build-lock] Lock nach 3600s nicht erhalten — anderer Build hängt (/root/.aregoland-build.lock)."; exit 1; }
+              set -e
+              cd /root/Aregoland
+              git fetch origin main
+              # Das Skript selbst und die systemd-Units kommen aus dem Checkout —
+              # der muss also auch hier auf dem Deploy-Stand sein. Die uebertragenen
+              # dist-incoming-*/ sind ungetrackt und ueberleben den Reset.
+              git reset --hard origin/main
+              ./restart-frontend.sh all --publish-only
             '
 
       - name: Pull main (signaling-only change)
