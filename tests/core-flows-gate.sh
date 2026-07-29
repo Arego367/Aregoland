@@ -128,6 +128,15 @@ SMOKE_TESTS=(
   # lag der Deploy fest, als `spaces-domain` neu auf `app-helpers`/`crypto` zeigte
   # und damit die Push-Module in `space-access-notify.smoke.mjs` zog.
   tests/module-load-no-window.smoke.mjs
+  # AUSWAHL-LISTEN, die der Nutzer selbst fuellt (0 App Modul.md 0.1.32,
+  #        "Waehlen und Verwalten trennen"): die Dauer-Vorschlaege am Termin sind
+  #        die erste Umsetzung der Regel. Die Liste haengt seither an ZWEI Stellen
+  #        — der Termin-Editor liest sie, die Kalender-Einstellungen pflegen sie.
+  #        Genau dort geht es leise kaputt: legt die eine Seite etwas an, das die
+  #        andere nicht sieht, faellt das beim Klicken nie auf. Reine Kern-Logik,
+  #        kein Browser -> unter 1 s. Gegenprobe vor dem Eintragen: try/catch beim
+  #        Lesen entfernt -> Test wirft, zurueckgedreht -> gruen.
+  tests/duration-presets.smoke.mjs
   # CHAT — Ende-zu-Ende-Verschluesselung der Nachrichten (Signal/MLS-Fundament)
   #        + Sicherheitsnummer-Algorithmus (MITM-Schutz, treibt fail-closed)
   tests/mls.smoke.mjs
@@ -670,6 +679,20 @@ PLAYWRIGHT_TESTS=(
   #       zugehoerigen Tests rot, zurueckgedreht -> gruen. Ohne
   #       Browser-Anmeldung und ohne WebRTC -> ~23 s, deterministisch.
   tests/select-menu.spec.ts
+  # TERMIN-DAUER — erste Umsetzung von "Waehlen und Verwalten trennen"
+  #       (0 App Modul.md 0.1.32) am echten Termin-Formular. Die Dauer-Liste tat
+  #       frueher beides gleichzeitig: an jeder Zeile ein Loeschen-Kreuz, unten
+  #       ein Anlege-Feld. Ein Loeschen-Kreuz mitten in einer Auswahl trifft man
+  #       beim Tippen versehentlich, und der Vorschlag ist still weg. Geprueft:
+  #       eigene + eingebaute Vorschlaege stehen zur Wahl, die Wahl zieht die
+  #       "Bis"-Zeit nach und wird so gespeichert, in der Liste steht NICHTS zum
+  #       Loeschen/Anlegen, "Eigene Dauer" stellt nur diesen Termin ein, und eine
+  #       spaeter gewaehlte Dauer schlaegt eine von Hand getippte Zeit.
+  #       Gegenprobe vor dem Eintragen: das Leeren der getippten Zeit entfernt
+  #       -> Test 6 rot; "Eigene Dauer" wieder dauerhaft speichern lassen ->
+  #       Test 4 rot; beides zurueckgedreht -> gruen. Ohne Browser-Anmeldung und
+  #       ohne WebRTC -> ~13 s, deterministisch.
+  tests/event-duration.spec.ts
   # ENTWUERFE IM ECHTEN BROWSER — die Haelfte von Support #91, die man am Code
   #       NICHT sieht: ob getippter Text einen Neuaufbau der Oberflaeche wirklich
   #       uebersteht. Faehrt den Ticket-Fall ab (tippen → App in den Hintergrund →

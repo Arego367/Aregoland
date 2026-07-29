@@ -21,7 +21,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { AnimatePresence } from "motion/react";
-import { ListOrdered, Upload, Download, ChevronsUpDown, Layers, Trash2, LayoutGrid, Award } from "lucide-react";
+import { ListOrdered, Upload, Download, ChevronsUpDown, Layers, Trash2, LayoutGrid, Award, Timer, Plus } from "lucide-react";
 import AppHeader from "../AppHeader";
 import Button from "../Button";
 import CollapsibleSection from "../CollapsibleSection";
@@ -31,6 +31,12 @@ import ChoicePills from "../ChoicePills";
 import SettingRow from "../SettingRow";
 import SettingsCard from "../SettingsCard";
 import NoticeBox from "../NoticeBox";
+import NumberField from "../NumberField";
+import {
+  BUILTIN_DURATION_MINUTES, addDurationPreset, formatDurationMinutes,
+  isValidDurationMinutes, loadDurationPresets, loadUserDurationPresets,
+  removeDurationPreset,
+} from "@/app/lib/duration-presets";
 import {
   loadRewardConfig,
   saveRewardConfig,
@@ -94,7 +100,7 @@ function mapLayerColor(spaceColor: string): string {
   return map[spaceColor] || "blue";
 }
 
-type SectionKey = "priorities" | "spaceLayers" | "ics" | "icsExport" | "dayDefault" | "widget" | "rewards" | null;
+type SectionKey = "priorities" | "spaceLayers" | "ics" | "icsExport" | "dayDefault" | "widget" | "rewards" | "durationPresets" | null;
 
 interface Props {
   onBack: () => void;
@@ -118,6 +124,30 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
   const [widgetFilter, setWidgetFilter] = useState<DayWidgetFilter>(() => loadDayWidgetFilter());
   // Belohnung (5.60): Einstellung je Konto, sync über die eigenen Geräte.
   const [rewardConfig, setRewardConfig] = useState<RewardConfig>(loadRewardConfig);
+
+  // Eigene Dauer-Vorschläge (0.1.32 „Selbst verwaltete Möglichkeiten"): das
+  // Auswahl-Feld im Termin WÄHLT nur, angelegt und gelöscht wird hier.
+  // Gebaut wie die Ablehn-Vorlagen (4 Menschen Modul 4.40).
+  const [durationPresets, setDurationPresets] = useState<number[]>(() => loadDurationPresets());
+  const [newDuration, setNewDuration] = useState<number | null>(null);
+  const fmtDuration = useCallback(
+    (mins: number) => formatDurationMinutes(mins, t('calendar.hourShort'), t('calendar.minShort')),
+    [t],
+  );
+  const handleAddDuration = () => {
+    if (!isValidDurationMinutes(newDuration)) return;
+    addDurationPreset(newDuration);
+    setDurationPresets(loadDurationPresets());
+    setNewDuration(null);
+  };
+  const handleRemoveDuration = (mins: number) => {
+    removeDurationPreset(mins);
+    setDurationPresets(loadDurationPresets());
+  };
+  // Schon vorhanden (eingebaut oder selbst angelegt)? Dann nichts anzulegen.
+  const newDurationTaken =
+    isValidDurationMinutes(newDuration) &&
+    (BUILTIN_DURATION_MINUTES.includes(newDuration) || loadUserDurationPresets().includes(newDuration));
 
   const handleRemoveSubscription = useCallback((spaceId: string) => {
     unsubscribeFromSpaceCalendar(spaceId).catch(() => {});
@@ -290,6 +320,66 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
                   </NoticeBox>
                 </>
               )}
+            </div>
+          </AccordionSection>
+
+          {/* Eigene Dauer-Vorschläge (0.1.32): früher hingen Anlegen und
+              Löschen mitten in der Auswahl-Liste am Termin — ein Löschen-Kreuz
+              in einer Auswahl trifft man beim Tippen versehentlich. Verwalten
+              gehört auf die Einstellungs-Seite, gewählt wird im Termin. */}
+          <AccordionSection
+            icon={<SectionTile icon={Timer} tone="teal" />}
+            title={t('settings.durationPresets')}
+            isOpen={openSection === 'durationPresets'}
+            onToggle={() => toggleSection('durationPresets')}
+          >
+            <div className="p-3 space-y-3">
+              <p className="text-xs text-fg-muted leading-relaxed">{t('settings.durationPresetsDesc')}</p>
+              <SettingsCard padding="none" className="divide-y divide-line">
+                {durationPresets.map((mins) => {
+                  const builtin = BUILTIN_DURATION_MINUTES.includes(mins);
+                  return (
+                    <div key={mins} className="flex items-center gap-3 p-3">
+                      <Timer size={16} aria-hidden="true" className="shrink-0 text-fg-muted" />
+                      <span className="flex-1 min-w-0 text-sm text-fg">{fmtDuration(mins)}</span>
+                      {builtin ? (
+                        <span className="shrink-0 text-[10px] font-medium text-fg-muted bg-surface-2 px-2 py-0.5 rounded-md">
+                          {t('settings.durationPresetBuiltinBadge')}
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveDuration(mins)}
+                          className="shrink-0 min-h-[44px] min-w-[44px] flex items-center justify-center text-fg-muted hover:text-danger rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                          aria-label={t('settings.durationPresetRemove')}
+                        >
+                          <Trash2 size={16} aria-hidden="true" />
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </SettingsCard>
+              <div className="flex items-center gap-2">
+                <NumberField
+                  className="flex-1 min-w-0"
+                  value={newDuration}
+                  onChange={setNewDuration}
+                  ariaLabel={t('settings.durationPresetAdd')}
+                  placeholder={t('settings.durationPresetPlaceholder')}
+                  unit={t('calendar.minShort')}
+                  min={1}
+                  max={1440}
+                />
+                <Button
+                  onClick={handleAddDuration}
+                  disabled={!isValidDurationMinutes(newDuration) || newDurationTaken}
+                  size="icon"
+                  aria-label={t('settings.durationPresetAdd')}
+                >
+                  <Plus size={20} aria-hidden="true" />
+                </Button>
+              </div>
             </div>
           </AccordionSection>
 

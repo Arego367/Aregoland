@@ -9,6 +9,10 @@ import Button from "./Button";
 import CollapsibleSection from "./CollapsibleSection";
 import ChoicePills from "./ChoicePills";
 import MultiSelect from "./MultiSelect";
+import DurationInput from "./DurationInput";
+import {
+  loadDurationPresets, formatDurationMinutes,
+} from "@/app/lib/duration-presets";
 import NoticeBox from "./NoticeBox";
 import CrisisHelpCard from "./CrisisHelpCard";
 import { isCrisisQuery } from "@/app/lib/crisis-help";
@@ -279,25 +283,6 @@ function durationMinutes(dur: CalendarEvent["duration"], customMinutes?: number)
     case "allday": return 0;
     case "custom": return customMinutes ?? 60;
   }
-}
-
-// ── Custom Duration Presets Persistence ─────────────────────────────────────
-// Fest eingebaute Dauer-Vorschläge (Minuten) für die Bis-Schnellauswahl —
-// inkl. 45 Min (Support #73). Nutzer können eigene Werte lokal ergänzen.
-const DURATION_PRESETS_KEY = "aregoland_calendar_duration_presets";
-const BUILTIN_DURATION_MINUTES = [15, 30, 45, 60, 120];
-
-function loadDurationPresets(): number[] {
-  try {
-    const raw = localStorage.getItem(DURATION_PRESETS_KEY);
-    const arr: unknown = raw ? JSON.parse(raw) : [];
-    if (!Array.isArray(arr)) return [];
-    return arr.filter((n): n is number => typeof n === "number" && Number.isFinite(n) && n >= 1 && n <= 1440);
-  } catch { return []; }
-}
-
-function saveDurationPresets(mins: number[]) {
-  localStorage.setItem(DURATION_PRESETS_KEY, JSON.stringify(mins));
 }
 
 /** Map a duration in minutes to the CalendarEvent duration union — canonical
@@ -4438,7 +4423,10 @@ function SectionPill({
 
 // ── Event Form Modal ─────────────────────────────────────────────────────────
 
-function EventFormModal({
+// Exportiert wie `TimeBlockEditor`, damit `tests/event-duration.spec.ts` das
+// Formular allein mounten kann — die Verdrahtung Dauer-Feld ↔ „Bis"-Zeit sieht
+// man nur am gerenderten Formular, nicht am Code.
+export function EventFormModal({
   initial, instanceDate, defaultDate, defaultStartTime, defaultInviteeIds, onSave, onClose, timeBlocks, onUpdateTimeBlocks, isDuplicate,
 }: {
   initial: CalendarEvent | null;
@@ -4482,11 +4470,12 @@ function EventFormModal({
       ? addMinutesToTime(initial.startTime, initial.customDurationMinutes)
       : ""
   );
-  const [showEndDropdown, setShowEndDropdown] = useState(false);
-  const endDropdownRef = useRef<HTMLDivElement>(null);
+  // „Eigene Dauer…" gewählt? Dann steht der DurationInput daneben offen.
+  const [customDurationOpen, setCustomDurationOpen] = useState(false);
   // Nutzer-eigene Dauer-Werte (Support #73) — lokal je Nutzer gespeichert.
-  const [durationPresets, setDurationPresets] = useState<number[]>(() => loadDurationPresets());
-  const [newDurationInput, setNewDurationInput] = useState<string>("");
+  // Nur LESEN — angelegt und gelöscht wird in den Kalender-Einstellungen
+  // (0.1.32 „Selbst verwaltete Möglichkeiten: Wählen und Verwalten trennen").
+  const durationPresets = useMemo(() => loadDurationPresets(), []);
   // Multiple reminders state
   const [eventReminders, setEventReminders] = useState<EventReminder[]>(() => {
     if (initial?.reminders && initial.reminders.length > 0) return initial.reminders;
@@ -4577,53 +4566,55 @@ function EventFormModal({
     setOpenSection((prev) => (prev === section ? null : section));
   };
 
-  // Close end-time dropdown on outside click
-  useEffect(() => {
-    if (!showEndDropdown) return;
-    const handler = (e: MouseEvent) => {
-      if (endDropdownRef.current && !endDropdownRef.current.contains(e.target as Node)) {
-        setShowEndDropdown(false);
-      }
-    };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, [showEndDropdown]);
-
-  // Dauer-Schnellauswahl: eingebaute + eigene Werte, sortiert & dedupliziert
-  const durationOptionMins = Array.from(
-    new Set([...BUILTIN_DURATION_MINUTES, ...durationPresets])
-  ).sort((a, b) => a - b);
   const selectedDurationMins = duration === "allday" ? null : durationMinutes(duration, customDurationMinutes);
-  const fmtDurationMins = (mins: number): string => {
-    const h = Math.floor(mins / 60);
-    const m = mins % 60;
-    const parts: string[] = [];
-    if (h > 0) parts.push(`${h} ${t('calendar.hourShort')}`);
-    if (m > 0 || h === 0) parts.push(`${m} ${t('calendar.minShort')}`);
-    return parts.join(" ");
-  };
+  const fmtDurationMins = (mins: number) =>
+    formatDurationMinutes(mins, t('calendar.hourShort'), t('calendar.minShort'));
   const selectDurationMins = (mins: number) => {
     const d = minutesToDuration(mins);
     setDuration(d.duration);
     if (d.duration === "custom") setCustomDurationMinutes(mins);
+    // Eine zuvor von Hand getippte „Bis"-Zeit muss weichen, sonst bliebe sie
+    // stehen und widerspräche der frisch gewählten Dauer.
     setCustomEndTimeInput("");
-    setShowEndDropdown(false);
   };
-  const addDurationPreset = () => {
-    const v = parseInt(newDurationInput, 10);
-    if (!Number.isFinite(v) || v < 1 || v > 1440) return;
-    if (!BUILTIN_DURATION_MINUTES.includes(v) && !durationPresets.includes(v)) {
-      const next = [...durationPresets, v].sort((a, b) => a - b);
-      setDurationPresets(next);
-      saveDurationPresets(next);
+
+  // Die Möglichkeiten des Dauer-Feldes. Steht die aktuelle Dauer nicht in der
+  // Liste (der Nutzer hat die Ende-Uhrzeit von Hand getippt), kommt sie als
+  // eigene Möglichkeit dazu — sonst zeigte das Feld einen leeren Platzhalter,
+  // obwohl eine Dauer gesetzt ist.
+  const durationFieldOptions = useMemo(() => {
+    const mins = Array.from(
+      new Set(selectedDurationMins === null ? durationPresets : [...durationPresets, selectedDurationMins]),
+    ).sort((a, b) => a - b);
+    return [
+      ...mins.map((m) => ({ value: String(m), label: fmtDurationMins(m) })),
+      { value: "allday", label: t('calendar.allDay') },
+      { value: "custom", label: t('calendar.durationCustom') },
+    ];
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [durationPresets, selectedDurationMins, t]);
+
+  const durationFieldValue = duration === "allday"
+    ? "allday"
+    : customDurationOpen
+      ? "custom"
+      : selectedDurationMins === null ? null : String(selectedDurationMins);
+
+  const pickDurationOption = (v: string) => {
+    if (v === "allday") {
+      setCustomDurationOpen(false);
+      setDuration("allday");
+      setCustomEndTimeInput("");
+      return;
     }
-    setNewDurationInput("");
-    selectDurationMins(v);
-  };
-  const removeDurationPreset = (mins: number) => {
-    const next = durationPresets.filter((n) => n !== mins);
-    setDurationPresets(next);
-    saveDurationPresets(next);
+    if (v === "custom") {
+      // Nur DIESEN Termin frei einstellen — dauerhafte Vorschläge pflegt der
+      // Nutzer in den Kalender-Einstellungen, nicht mitten in der Auswahl.
+      setCustomDurationOpen(true);
+      return;
+    }
+    setCustomDurationOpen(false);
+    selectDurationMins(Number(v));
   };
 
   // Defaults saved flash
@@ -4888,122 +4879,76 @@ function EventFormModal({
               className="w-full px-3 py-2.5 rounded-xl bg-surface border border-line text-fg text-sm focus:outline-none focus:ring-2 focus:ring-accent disabled:opacity-40 tabular-nums"
             />
           </div>
-          <div className="relative" ref={endDropdownRef}>
-            <label className="text-xs text-fg-muted font-bold mb-1 block">{t('calendar.endTime')}</label>
-            <div className="flex items-center">
-              <input aria-label={t('calendar.endTime')}
-                type="text"
-                inputMode="numeric"
-                placeholder="hh:mm"
-                value={duration === "allday"
-                  ? t('calendar.allDay')
-                  : customEndTimeInput || addMinutesToTime(startTime, durationMinutes(duration, customDurationMinutes))}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setCustomEndTimeInput(val);
-                }}
-                onBlur={(e) => {
-                  const formatted = formatTimeInput(e.target.value);
-                  if (formatted) {
-                    setCustomEndTimeInput(formatted);
-                    const mins = timeDiffMinutes(startTime, formatted);
-                    if (mins > 0) {
-                      setDuration("custom");
-                      setCustomDurationMinutes(mins);
-                    }
-                  } else {
-                    setCustomEndTimeInput("");
+          <div>
+            <label htmlFor="event-end-time" className="text-xs text-fg-muted font-bold mb-1 block">
+              {t('calendar.endTime')}
+            </label>
+            <input
+              id="event-end-time"
+              type="text"
+              inputMode="numeric"
+              placeholder="hh:mm"
+              value={duration === "allday"
+                ? t('calendar.allDay')
+                : customEndTimeInput || addMinutesToTime(startTime, durationMinutes(duration, customDurationMinutes))}
+              onChange={(e) => {
+                const val = e.target.value;
+                setCustomEndTimeInput(val);
+              }}
+              onBlur={(e) => {
+                const formatted = formatTimeInput(e.target.value);
+                if (formatted) {
+                  setCustomEndTimeInput(formatted);
+                  const mins = timeDiffMinutes(startTime, formatted);
+                  if (mins > 0) {
+                    setDuration("custom");
+                    setCustomDurationMinutes(mins);
+                    setCustomDurationOpen(false);
                   }
-                }}
-                onFocus={(e) => {
-                  if (!customEndTimeInput && duration !== "allday") {
-                    setCustomEndTimeInput(addMinutesToTime(startTime, durationMinutes(duration, customDurationMinutes)));
-                  }
-                  e.target.select();
-                }}
-                disabled={duration === "allday"}
-                className="w-full px-3 py-2.5 rounded-xl bg-surface border border-line text-fg text-sm focus:outline-none focus:ring-2 focus:ring-accent disabled:opacity-40 tabular-nums"
-              />
-              <button
-                type="button"
-                onClick={() => setShowEndDropdown((p) => !p)}
-                aria-label="Dauer wählen"
-                aria-expanded={showEndDropdown}
-                className="ms-1 p-2 rounded-lg text-fg-muted hover:text-fg hover:bg-surface-2 shrink-0"
-              >
-                <ChevronDown size={14} aria-hidden="true" />
-              </button>
-            </div>
-            {showEndDropdown && (
-              <div className="absolute z-50 top-full end-0 min-w-[13rem] mt-1 bg-surface border border-line rounded-xl shadow-xl overflow-hidden max-h-72 overflow-y-auto">
-                {durationOptionMins.map((mins) => {
-                  const isCustom = !BUILTIN_DURATION_MINUTES.includes(mins);
-                  const active = selectedDurationMins === mins;
-                  return (
-                    <div key={mins} className="flex items-center">
-                      <button
-                        type="button"
-                        onClick={() => selectDurationMins(mins)}
-                        className={`flex-1 min-w-0 px-3 py-2 text-sm text-start hover:bg-surface-2 flex items-center justify-between ${
-                          active ? "text-accent font-bold" : "text-fg-muted"
-                        }`}
-                      >
-                        <span className="truncate">+{fmtDurationMins(mins)}</span>
-                        <span className="text-fg-muted tabular-nums shrink-0 ps-2">{addMinutesToTime(startTime, mins)}</span>
-                      </button>
-                      {isCustom && (
-                        <button
-                          type="button"
-                          onClick={() => removeDurationPreset(mins)}
-                          aria-label={t('common.delete')}
-                          className="p-2 text-fg-muted hover:text-danger hover:bg-surface-2 shrink-0 focus-visible:ring-2 focus-visible:ring-accent"
-                        >
-                          <X size={14} aria-hidden="true" />
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
-                {/* Eigene Dauer hinzufügen (Support #73) */}
-                <div className="flex items-center gap-2 px-3 py-2 border-t border-line">
-                  <input
-                    aria-label={t('calendar.addOwnDuration')}
-                    type="number"
-                    inputMode="numeric"
-                    min={1}
-                    max={1440}
-                    placeholder={t('calendar.addOwnDuration')}
-                    value={newDurationInput}
-                    onChange={(e) => setNewDurationInput(e.target.value)}
-                    onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addDurationPreset(); } }}
-                    className="w-20 px-2 py-1.5 rounded-lg bg-background border border-line text-fg text-sm focus:outline-none focus:ring-2 focus:ring-accent [color-scheme:dark]"
-                  />
-                  <span className="text-xs text-fg-muted">{t('calendar.minShort')}</span>
-                  <button
-                    type="button"
-                    onClick={addDurationPreset}
-                    aria-label={t('calendar.addDuration')}
-                    className="ms-auto flex items-center justify-center min-w-[44px] min-h-[36px] px-2 rounded-lg bg-accent hover:bg-accent text-accent-fg focus-visible:ring-2 focus-visible:ring-accent"
-                  >
-                    <Plus size={16} aria-hidden="true" />
-                  </button>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDuration("allday");
-                    setCustomEndTimeInput("");
-                    setShowEndDropdown(false);
-                  }}
-                  className={`w-full px-3 py-2 text-sm text-start hover:bg-surface-2 border-t border-line ${
-                    duration === "allday" ? "text-accent font-bold" : "text-fg-muted"
-                  }`}
-                >
-                  {t('calendar.allDay')}
-                </button>
-              </div>
-            )}
+                } else {
+                  setCustomEndTimeInput("");
+                }
+              }}
+              onFocus={(e) => {
+                if (!customEndTimeInput && duration !== "allday") {
+                  setCustomEndTimeInput(addMinutesToTime(startTime, durationMinutes(duration, customDurationMinutes)));
+                }
+                e.target.select();
+              }}
+              disabled={duration === "allday"}
+              className="w-full px-3 py-2.5 rounded-xl bg-surface border border-line text-fg text-sm focus:outline-none focus:ring-2 focus:ring-accent disabled:opacity-40 tabular-nums"
+            />
           </div>
+        </div>
+
+        {/* Dauer — kanonisches Auswahl-Feld (0.1.32) statt der früheren
+            Eigenbau-Liste am kleinen Pfeil. Hier wird nur GEWÄHLT: kein
+            Löschen-Kreuz an der Zeile, kein Anlege-Feld unten in der Liste
+            (0.1.32 „Selbst verwaltete Möglichkeiten"). Eigene Vorschläge legt
+            der Nutzer in den Kalender-Einstellungen an, „Eigene Dauer…" stellt
+            nur diesen einen Termin frei ein. */}
+        <div className="mb-4">
+          <label htmlFor="event-duration" className="text-xs text-fg-muted font-bold mb-1 block">
+            {t('calendar.duration')}
+          </label>
+          <SelectField
+            id="event-duration"
+            value={durationFieldValue}
+            onChange={pickDurationOption}
+            options={durationFieldOptions}
+            placeholder={t('calendar.durationCustom')}
+          />
+          {customDurationOpen && duration !== "allday" && (
+            <DurationInput
+              className="mt-2"
+              ariaLabel={t('calendar.duration')}
+              units={["min", "h"]}
+              minMs={60_000}
+              maxMs={1440 * 60_000}
+              valueMs={(selectedDurationMins ?? 60) * 60_000}
+              onChange={(ms) => selectDurationMins(Math.round(ms / 60_000))}
+            />
+          )}
         </div>
 
         {/* ── Collapsible Pill Sections ─────────────────────────────────── */}

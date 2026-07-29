@@ -1,0 +1,73 @@
+/**
+ * Test-Helfer zu `event-duration.spec.ts`. Liegt bewusst unter tests/ (nicht
+ * src/), wird aber vom Vite-Dev-Server ausgeliefert und transformiert. Vorbild:
+ * `select-menu.mount.ts`.
+ *
+ * Gemountet wird das ECHTE Termin-Formular (`EventFormModal`) — es geht um die
+ * Verdrahtung zwischen dem Dauer-Auswahl-Feld (0.1.32) und dem „Bis"-Feld.
+ */
+import React from 'react';
+import { createRoot } from 'react-dom/client';
+import { EventFormModal } from '@/app/components/CalendarScreen';
+import i18n from '@/i18n/i18n';
+import {
+  addDurationPreset,
+  loadUserDurationPresets,
+  removeDurationPreset,
+} from '@/app/lib/duration-presets';
+
+export const HOST_ID = 'event-duration-test-host';
+
+/** Was der Nutzer wirklich gespeichert hat. */
+let saved: { duration: string; customDurationMinutes?: number; startTime: string } | null = null;
+
+export interface MountOptions {
+  /** Eigene Dauer-Vorschläge, die vor dem Mounten im Speicher liegen sollen. */
+  presets?: number[];
+}
+
+export async function mountEventForm(opts: MountOptions = {}): Promise<void> {
+  saved = null;
+  await i18n.changeLanguage('de');
+
+  // Speicher auf einen bekannten Stand bringen — sonst hängt das Ergebnis an
+  // dem, was ein früherer Testlauf liegen ließ.
+  for (const mins of loadUserDurationPresets()) removeDurationPreset(mins);
+  for (const mins of opts.presets ?? []) addDurationPreset(mins);
+
+  for (const id of ['root', 'boot-splash']) {
+    const el = document.getElementById(id);
+    if (el) el.style.display = 'none';
+  }
+
+  document.getElementById(HOST_ID)?.remove();
+  const host = document.createElement('div');
+  host.id = HOST_ID;
+  document.body.appendChild(host);
+
+  createRoot(host).render(
+    React.createElement(EventFormModal, {
+      initial: null,
+      defaultDate: '2026-07-29',
+      defaultStartTime: '09:00',
+      onSave: (ev: { duration: string; customDurationMinutes?: number; startTime: string }) => {
+        saved = {
+          duration: ev.duration,
+          customDurationMinutes: ev.customDurationMinutes,
+          startTime: ev.startTime,
+        };
+      },
+      onClose: () => {},
+    }),
+  );
+  await new Promise((resolve) => setTimeout(resolve, 200));
+}
+
+export function readSaved() {
+  return saved;
+}
+
+/** Die eigenen Vorschläge, wie sie im Speicher stehen. */
+export function readPresets(): number[] {
+  return loadUserDurationPresets();
+}
