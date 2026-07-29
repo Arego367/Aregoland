@@ -603,8 +603,6 @@
     "introTitle": "Pomagaj plačati strežnike",
     "intro": "Aregoland pobira le stroške delovanja — brez dobička, brez oglasov, brez ponudnika plačil. Tvoj prispevek prispe 100-odstotno: nakažeš neposredno na račun, povsem običajno prek svoje banke.",
     "ibanLabel": "Številka računa (IBAN)",
-    "purposeLabel": "Namen nakazila — tvoj AL-ID",
-    "alIdPending": "Se še ustvarja",
     "copy": "Kopiraj",
     "copied": "Kopirano",
     "copyIbanAria": "Kopiraj številko računa",

@@ -2,12 +2,20 @@
  * Aregoland — Geld-Screen
  *
  * Freiwillige Spende zur Deckung der Serverkosten OHNE Zahlungsdienstleister.
- * Standard-Überweisung per GiroCode/EPC-QR + Copy-Paste von IBAN und eigener
- * AL-ID als Verwendungszweck, damit jeder Euro zu 100 % ankommt.
+ * Standard-Überweisung per GiroCode/EPC-QR + Copy-Paste von Empfänger, IBAN
+ * und Verwendungszweck, damit jeder Euro zu 100 % ankommt.
  *
  * Aregoland ist kostenlos — es gibt kein Abo, keine Sperre und keine
  * Lastschrift. Nichts wird von hier aus abgebucht: der Nutzer überweist selbst
  * in seiner Banking-App, oder er lässt es. IBAN und QR-Code sind echt.
+ *
+ * KEINE Personen-Kennung im Verwendungszweck. Früher stand dort die AL-ID des
+ * Spenders — ein Rest aus der Abo-Zeit, als eine Einzahlung einem Konto
+ * zugeordnet werden musste. Das Abo ist weg, also hat die Kennung dort nichts
+ * mehr verloren: sie läge sonst dauerhaft bei zwei Banken neben Klarnamen und
+ * Kontonummer, und der Spender bekäme sie nie wieder aus dem Bankverkehr
+ * heraus. Zusätzlich soll eine Spende erkennbar nichts bewirken — sonst greift
+ * Googles Ausnahme von der Bezahl-System-Pflicht nicht mehr.
  *
  * EAA: Copy-Knöpfe mit aria-label + aria-live-Rückmeldung, Focus-Ringe,
  * 44 px Touch-Ziele, Kontrast WCAG-AA über die Farb-Rollen.
@@ -20,7 +28,6 @@ import QrCodeTile from "./QrCodeTile";
 import NoticeBox from "./NoticeBox";
 import DeviceConfirmBanner from "./settings/DeviceConfirmBanner";
 import { moduleColor } from "@/app/lib/module-colors";
-import { loadAlId } from "@/app/auth/identity";
 
 interface MoneyScreenProps {
   onBack: () => void;
@@ -42,8 +49,8 @@ const DONATION_RECIPIENT = "Aras Wilkat";
 /**
  * Baut einen EPC-QR-/GiroCode-Text (Version 002, SCT) — den Standard, den
  * Banking-Apps als Überweisungs-Code lesen. Betrag bleibt leer: der Spender
- * setzt selbst, was er geben möchte. Die AL-ID steht als Verwendungszweck
- * drin, damit die Spende zuordenbar ist.
+ * setzt selbst, was er geben möchte. Der Verwendungszweck ist ein fester,
+ * neutraler Text ohne Personenbezug (siehe Kopf dieser Datei).
  */
 function buildEpcPayload(iban: string, purpose: string): string {
   return [
@@ -57,7 +64,7 @@ function buildEpcPayload(iban: string, purpose: string): string {
     "",               // Betrag (freiwillig → leer)
     "",               // Zweck-Code
     "",               // Referenz
-    purpose,          // Verwendungszweck (AL-ID)
+    purpose,          // Verwendungszweck (neutral, kein Personenbezug)
   ].join("\n");
 }
 
@@ -67,14 +74,12 @@ interface CopyFieldProps {
   value: string;
   /** Screenreader-Name des Copy-Knopfs (z.B. „IBAN kopieren"). */
   copyAriaLabel: string;
-  /** true → kopierbarer Wert; false → Wartetext (AL-ID noch nicht da), kein Copy. */
-  copyable: boolean;
   onCopy: () => void;
   copied: boolean;
 }
 
 /** Ein beschriftetes, mono-gesetztes Feld mit Copy-Knopf rechts. */
-function CopyField({ label, hint, value, copyAriaLabel, copyable, onCopy, copied }: CopyFieldProps) {
+function CopyField({ label, hint, value, copyAriaLabel, onCopy, copied }: CopyFieldProps) {
   const { t } = useTranslation();
   return (
     <div className="space-y-1.5">
@@ -83,21 +88,19 @@ function CopyField({ label, hint, value, copyAriaLabel, copyable, onCopy, copied
         <div className="flex-1 min-w-0 bg-surface-2 border border-line rounded-xl px-3 py-2.5 flex items-center">
           <span className="font-mono text-sm tracking-wide text-fg break-all">{value}</span>
         </div>
-        {copyable && (
-          <button
-            type="button"
-            onClick={onCopy}
-            aria-label={copyAriaLabel}
-            className={`shrink-0 min-w-[44px] min-h-[44px] flex items-center justify-center gap-1.5 px-3 rounded-xl border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-              copied
-                ? "bg-icon-green-soft border-icon-green/30 text-icon-green"
-                : "bg-surface border-line text-fg hover:bg-surface-2"
-            }`}
-          >
-            {copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
-            <span className="text-sm font-medium">{copied ? t("money.copied") : t("money.copy")}</span>
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={onCopy}
+          aria-label={copyAriaLabel}
+          className={`shrink-0 min-w-[44px] min-h-[44px] flex items-center justify-center gap-1.5 px-3 rounded-xl border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+            copied
+              ? "bg-icon-green-soft border-icon-green/30 text-icon-green"
+              : "bg-surface border-line text-fg hover:bg-surface-2"
+          }`}
+        >
+          {copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
+          <span className="text-sm font-medium">{copied ? t("money.copied") : t("money.copy")}</span>
+        </button>
       </div>
       {hint && <p className="text-xs text-fg-muted leading-relaxed ms-0.5">{hint}</p>}
     </div>
@@ -108,18 +111,22 @@ export default function MoneyScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   const { t } = useTranslation();
   const green = moduleColor("money");
 
-  const alId = useMemo(() => loadAlId(), []);
-  const ibanForQr = DONATION_IBAN;
-  const purposeForQr = alId ?? "";
-  const epcPayload = useMemo(() => buildEpcPayload(ibanForQr, purposeForQr), [ibanForQr, purposeForQr]);
+  // Verwendungszweck: fester, neutraler Text — bewusst KEINE AL-ID (siehe Kopf).
+  // Kommt aus der Sprachdatei, damit in der Bank des Spenders etwas steht, das
+  // er selbst lesen kann.
+  const donationPurpose = t("money.purposeValue");
+  const epcPayload = useMemo(
+    () => buildEpcPayload(DONATION_IBAN, donationPurpose),
+    [donationPurpose],
+  );
 
   // Copy-Rückmeldung pro Feld. `liveMsg` füttert die aria-live-Region, damit
   // der Screenreader die Kopier-Bestätigung ansagt.
-  const [copiedField, setCopiedField] = useState<"iban" | "purpose" | null>(null);
+  const [copiedField, setCopiedField] = useState<"recipient" | "iban" | "purpose" | null>(null);
   const [liveMsg, setLiveMsg] = useState("");
   const resetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const copy = (field: "iban" | "purpose", value: string, liveText: string) => {
+  const copy = (field: "recipient" | "iban" | "purpose", value: string, liveText: string) => {
     try {
       navigator.clipboard?.writeText(value);
     } catch {
@@ -189,22 +196,30 @@ export default function MoneyScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
 
           {/* Kopierbare Felder. */}
           <div className="bg-surface border border-line rounded-2xl p-4 space-y-4">
+            {/* Empfänger zuerst: wer von Hand überweist, braucht ihn — und die
+                Bank vergleicht den Namen mit dem Kontoinhaber und warnt sonst. */}
+            <CopyField
+              label={t("money.recipientLabel")}
+              hint={t("money.recipientHint")}
+              value={DONATION_RECIPIENT}
+              copyAriaLabel={t("money.copyRecipientAria")}
+              onCopy={() => copy("recipient", DONATION_RECIPIENT, t("money.copiedRecipient"))}
+              copied={copiedField === "recipient"}
+            />
             <CopyField
               label={t("money.ibanLabel")}
               hint={t("money.ibanHint")}
               value={DONATION_IBAN}
               copyAriaLabel={t("money.copyIbanAria")}
-              copyable
               onCopy={() => copy("iban", DONATION_IBAN, t("money.copiedIban"))}
               copied={copiedField === "iban"}
             />
             <CopyField
               label={t("money.purposeLabel")}
               hint={t("money.purposeHint")}
-              value={alId ?? t("money.alIdPending")}
+              value={donationPurpose}
               copyAriaLabel={t("money.copyPurposeAria")}
-              copyable={!!alId}
-              onCopy={() => alId && copy("purpose", alId, t("money.copiedPurpose"))}
+              onCopy={() => copy("purpose", donationPurpose, t("money.copiedPurpose"))}
               copied={copiedField === "purpose"}
             />
           </div>

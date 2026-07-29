@@ -603,8 +603,6 @@
     "introTitle": "Pomoz zaplatit servery",
     "intro": "Aregoland vybírá jen provozní náklady — žádný zisk, žádná reklama, žádný platební poskytovatel. Tvůj příspěvek dorazí ze 100 % — posíláš platbu přímo na účet, běžně ze své banky.",
     "ibanLabel": "Číslo účtu (IBAN)",
-    "purposeLabel": "Účel platby — tvé AL-ID",
-    "alIdPending": "Ještě se vytváří",
     "copy": "Kopírovat",
     "copied": "Zkopírováno",
     "copyIbanAria": "Kopírovat číslo účtu",

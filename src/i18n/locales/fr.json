@@ -603,8 +603,6 @@
     "introTitle": "Aide à payer les serveurs",
     "intro": "Aregoland ne perçoit que les frais de fonctionnement — pas de bénéfice, pas de publicité, pas de prestataire de paiement. Ta contribution arrive à 100 % : tu vires directement sur le compte, tout à fait normalement depuis ta banque.",
     "ibanLabel": "Numéro de compte (IBAN)",
-    "purposeLabel": "Motif du virement — ton AL-ID",
-    "alIdPending": "En cours de création",
     "copy": "Copier",
     "copied": "Copié",
     "copyIbanAria": "Copier le numéro de compte",

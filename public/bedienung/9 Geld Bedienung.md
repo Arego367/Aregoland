@@ -12,7 +12,7 @@ Geld ist der Bereich, in dem du freiwillig mithilfst, die Server von Aregoland z
 
 * **Den Überweisungscode anschauen** — ein QR-Code, den viele Banking-Apps lesen und daraus die Überweisung automatisch ausfüllen. Wie viel du gibst, entscheidest du selbst.
 * **Die Konto-Nummer (IBAN) kopieren** — mit einem Knopf, fürs Überweisen in deiner Bank-App.
-* **Deine AL-ID als Verwendungszweck kopieren** — kannst du bei der Überweisung dazuschreiben. Es hängt nichts davon ab.
+* **Den Empfänger und den Verwendungszweck kopieren** — den Namen brauchst du für die Überweisung, der Verwendungszweck steht auf „Spende" und ist frei wählbar.
 
 ## Wie funktioniert's?
 
@@ -25,9 +25,10 @@ Tipp auf dem Startbildschirm auf die grüne Kachel **„Geld"** (Euro-Zeichen).
 1. Ein Hinweis: Das hier ist freiwillig, und Aregoland bleibt kostenlos, solange die Serverkosten gedeckt sind. (Auf einem Gerät, das du noch nicht bestätigt hast, steht darüber zuerst noch ein gelber Hinweis, dass kritische Aktionen bis zur Geräte-Bestätigung gesperrt sind.)
 2. Ein kurzer Satz, worum es geht: mithelfen, die Server zu zahlen — ohne Gewinn, ohne Werbung, ohne Zahlungsdienstleister.
 3. Der Überweisungscode (QR).
-4. Darunter zwei Felder zum Kopieren, jedes mit einem Kopier-Knopf:
+4. Darunter drei Felder zum Kopieren, jedes mit einem Kopier-Knopf:
+   * **Empfänger** — der Kontoinhaber. Der Name muss genau so in deiner Überweisung stehen, sonst warnt deine Bank, dass er nicht zum Konto passt.
    * **Konto-Nummer (IBAN)** — das Konto, auf das die Überweisung geht.
-   * **Verwendungszweck — deine AL-ID** — kannst du bei der Überweisung dazuschreiben; es hängt nichts davon ab. Hat dein Gerät noch keine AL-ID vom Server bekommen, steht hier „Wird noch erstellt", und der Kopier-Knopf erscheint erst, sobald die AL-ID da ist.
+   * **Verwendungszweck** — steht auf „Spende". Du kannst auch etwas anderes hinschreiben; es hängt nichts davon ab.
 
 ### Etwas kopieren
 
@@ -40,7 +41,7 @@ Tipp auf den **Kopieren**-Knopf neben dem Feld. Der Knopf wird kurz grün und ze
 * **Spenden helfen, dass es kostenlos bleibt.** Je besser die Serverkosten gedeckt sind, desto länger braucht es kein Abo.
 * **Häuser kosten nichts.** Ein eigenes Haus zu gründen ist gratis, und kein Haus wird gesperrt oder gelöscht, weil nicht gezahlt wurde.
 * **Direkt und ohne Zwischenhändler.** Du überweist ganz normal von deiner Bank. Kein Bezahldienst nimmt etwas davon weg.
-* **Deine AL-ID** ist deine Aregoland-Kennung. Du kannst sie als Verwendungszweck dazuschreiben, musst aber nicht — es hängt nichts davon ab, und freigeschaltet wird dadurch nichts.
+* **Deine Aregoland-Kennung steht nirgends in der Überweisung.** Früher war sie als Verwendungszweck vorgeschlagen — das ist raus. Sonst läge deine Kennung dauerhaft bei zwei Banken neben deinem Namen und deiner Kontonummer, und du bekämst sie da nie wieder weg. Niemand sieht also, wer gespendet hat, und das ist Absicht.
 
 ## Häufige Fragen
 

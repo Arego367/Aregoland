@@ -603,8 +603,6 @@
     "introTitle": "Ajuda a pagar os servidores",
     "intro": "O Aregoland recebe apenas os custos de funcionamento — sem lucro, sem publicidade, sem prestador de pagamentos. A tua contribuição chega a 100 %: transferes diretamente para a conta, normalmente a partir do teu banco.",
     "ibanLabel": "Número de conta (IBAN)",
-    "purposeLabel": "Descrição — a tua AL-ID",
-    "alIdPending": "A ser criada",
     "copy": "Copiar",
     "copied": "Copiado",
     "copyIbanAria": "Copiar o número de conta",

@@ -603,8 +603,6 @@
     "introTitle": "Segíts kifizetni a szervereket",
     "intro": "Az Aregoland csak az üzemeltetési költségeket szedi be — nincs nyereség, nincs reklám, nincs fizetési szolgáltató. A hozzájárulásod 100%-ban megérkezik: közvetlenül a bankszámlára utalsz, egészen egyszerűen a bankodból.",
     "ibanLabel": "Számlaszám (IBAN)",
-    "purposeLabel": "Közlemény — az AL-ID-d",
-    "alIdPending": "Még készül",
     "copy": "Másolás",
     "copied": "Másolva",
     "copyIbanAria": "Számlaszám másolása",

@@ -603,8 +603,6 @@
     "introTitle": "Aiuta a pagare i server",
     "intro": "Aregoland incassa solo i costi di gestione — nessun profitto, nessuna pubblicità, nessun fornitore di pagamenti. Il tuo contributo arriva al 100 %: bonifichi direttamente sul conto, in modo del tutto normale dalla tua banca.",
     "ibanLabel": "Numero di conto (IBAN)",
-    "purposeLabel": "Causale — la tua AL-ID",
-    "alIdPending": "In fase di creazione",
     "copy": "Copia",
     "copied": "Copiato",
     "copyIbanAria": "Copia il numero di conto",

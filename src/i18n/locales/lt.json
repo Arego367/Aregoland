@@ -603,8 +603,6 @@
     "introTitle": "Padėkite apmokėti serverius",
     "intro": "Aregoland renka tik veiklos išlaidas — jokio pelno, jokios reklamos, jokio mokėjimų paslaugų teikėjo. Jūsų įnašas pasiekia adresatą 100 % — pervedate tiesiai į sąskaitą, kaip įprasta iš savo banko.",
     "ibanLabel": "Sąskaitos numeris (IBAN)",
-    "purposeLabel": "Mokėjimo paskirtis — jūsų AL-ID",
-    "alIdPending": "Dar kuriama",
     "copy": "Kopijuoti",
     "copied": "Nukopijuota",
     "copyIbanAria": "Kopijuoti sąskaitos numerį",

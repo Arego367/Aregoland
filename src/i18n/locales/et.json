@@ -603,8 +603,6 @@
     "introTitle": "Aita serverite eest maksta",
     "intro": "Aregoland kogub ainult tegevuskulud — ilma kasumita, reklaamita ja maksevahendajata. Sinu panus jõuab täies mahus kohale: kannad raha otse kontole üle, täiesti tavapäraselt oma panga kaudu.",
     "ibanLabel": "Kontonumber (IBAN)",
-    "purposeLabel": "Selgitus — sinu AL-ID",
-    "alIdPending": "Veel loomisel",
     "copy": "Kopeeri",
     "copied": "Kopeeritud",
     "copyIbanAria": "Kopeeri kontonumber",

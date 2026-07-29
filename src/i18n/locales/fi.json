@@ -603,8 +603,6 @@
     "introTitle": "Auta maksamaan palvelimia",
     "intro": "Aregoland kerää vain käyttökulut — ei voittoa, ei mainoksia, ei maksupalveluntarjoajaa. Panoksesi menee perille 100-prosenttisesti: siirrät rahat suoraan tilille, aivan tavallisesti omasta pankistasi.",
     "ibanLabel": "Tilinumero (IBAN)",
-    "purposeLabel": "Viesti — AL-ID:si",
-    "alIdPending": "Ei vielä luotu",
     "copy": "Kopioi",
     "copied": "Kopioitu",
     "copyIbanAria": "Kopioi tilinumero",

@@ -603,8 +603,6 @@
     "introTitle": "Palīdzi apmaksāt serverus",
     "intro": "Aregoland iekasē tikai darbības izmaksas — bez peļņas, bez reklāmas, bez maksājumu pakalpojumu sniedzēja. Tavs ieguldījums nonāk pilnā apmērā (100 %): tu pārskaiti tieši uz kontu, tāpat kā parasti, no savas bankas.",
     "ibanLabel": "Konta numurs (IBAN)",
-    "purposeLabel": "Maksājuma mērķis — tavs AL-ID",
-    "alIdPending": "Vēl tiek izveidots",
     "copy": "Kopēt",
     "copied": "Nokopēts",
     "copyIbanAria": "Kopēt konta numuru",

@@ -603,8 +603,6 @@
     "introTitle": "Pomóż opłacić serwery",
     "intro": "Aregoland pobiera tylko koszty utrzymania — bez zysku, bez reklam, bez dostawcy płatności. Twój wkład trafia w 100% do celu: przelewasz bezpośrednio na konto, tak jak zwykle w swoim banku.",
     "ibanLabel": "Numer konta (IBAN)",
-    "purposeLabel": "Tytuł przelewu — Twój AL-ID",
-    "alIdPending": "Jeszcze się tworzy",
     "copy": "Kopiuj",
     "copied": "Skopiowano",
     "copyIbanAria": "Kopiuj numer konta",
