@@ -13,6 +13,7 @@ import { createRoot } from 'react-dom/client';
 import { Shield } from 'lucide-react';
 import Badge from '@/app/components/Badge';
 import Breadcrumb from '@/app/components/Breadcrumb';
+import ProgressBar from '@/app/components/ProgressBar';
 import i18n from '@/i18n/i18n';
 
 export const HOST_ID = 'small-parts-test-host';
@@ -94,6 +95,51 @@ function Harness() {
         items: PATH,
         ariaLabel: 'Ordner-Pfad eng',
         onNavigate: (index: number) => fired.push(`pfad-eng:${index}`),
+      }),
+    ),
+
+    // ---- Fortschrittsbalken (0.1.41) --------------------------------------
+    React.createElement(
+      'div',
+      { key: 'bars', style: { width: 420, marginTop: 24 } },
+      React.createElement(ProgressBar, {
+        key: 'simple',
+        title: 'Belegter Speicher',
+        label: '8,1 von 10 GB',
+        value: 8.1,
+        max: 10,
+        warnAt: 80,
+        dangerAt: 95,
+      }),
+      React.createElement(ProgressBar, {
+        key: 'quiet',
+        className: 'mt-3',
+        title: 'Erreichte Punkte',
+        label: '20 von 100 Punkten',
+        value: 20,
+        max: 100,
+        warnAt: 80,
+        dangerAt: 95,
+      }),
+      React.createElement(ProgressBar, {
+        key: 'segments',
+        className: 'mt-3',
+        form: 'segments',
+        title: 'Belegung nach Art',
+        label: '6 von 10 GB',
+        max: 10,
+        segments: [
+          { value: 3, tone: 'teal', label: 'Bilder' },
+          { value: 2, tone: 'violet', label: 'Videos' },
+          { value: 1, tone: 'amber', label: 'Rest' },
+        ],
+      }),
+      React.createElement(ProgressBar, {
+        key: 'unknown',
+        className: 'mt-3',
+        form: 'indeterminate',
+        title: 'Wird hochgeladen',
+        label: 'Läuft — Ende unbekannt',
       }),
     ),
   );

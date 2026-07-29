@@ -526,3 +526,24 @@ html.reduce-motion *::after {
   transition-duration: 0.01ms !important;
   scroll-behavior: auto !important;
 }
+
+/* Fortschrittsbalken, unbestimmte Form (0 App Modul.md 0.1.41). Ein Stück
+   Füllung wandert durch die Spur — „läuft, Ende unbekannt". Logische
+   Richtungs-Eigenschaft (`inset-inline-start`), damit es in
+   rechts-nach-links-Sprachen von selbst andersherum läuft.
+   Der Ruhezustand (`inset-inline-start: 20%`) ist bewusst KEIN leerer Balken:
+   sind Animationen aus (Klemmung oben), bleibt das Stück sichtbar in der Spur
+   stehen, statt bei 0 % zu verschwinden. */
+@keyframes progress-drift {
+  0% {
+    inset-inline-start: -40%;
+  }
+  100% {
+    inset-inline-start: 100%;
+  }
+}
+
+.progress-drift {
+  inset-inline-start: 20%;
+  animation: progress-drift 1.4s ease-in-out infinite;
+}

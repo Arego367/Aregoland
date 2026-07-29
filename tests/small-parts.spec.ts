@@ -136,3 +136,66 @@ test.describe('Pfadleiste (0.1.40)', () => {
     expect(box.height, 'Stufe unter 44 px hoch').toBeGreaterThanOrEqual(44);
   });
 });
+
+test.describe('Fortschrittsbalken (0.1.41)', () => {
+  const bar = (page: Page, name: string) => page.getByRole('progressbar', { name });
+
+  test('meldet seinen Stand als Zahl UND in Worten', async ({ page }) => {
+    await mount(page);
+    const storage = bar(page, 'Belegter Speicher');
+
+    await expect(storage).toHaveAttribute('aria-valuenow', '8.1');
+    await expect(storage).toHaveAttribute('aria-valuemin', '0');
+    await expect(storage).toHaveAttribute('aria-valuemax', '10');
+    // Ohne den Text sagt die Sprachausgabe „8,1" — von was, bleibt offen (0.3).
+    await expect(storage).toHaveAttribute('aria-valuetext', '8,1 von 10 GB');
+    await expect(page.locator(HOST), 'der Stand steht nicht sichtbar daneben').toContainText(
+      '8,1 von 10 GB',
+    );
+  });
+
+  test('ab der Schwelle wechselt die Füllung in die Warn-Rolle', async ({ page }) => {
+    await mount(page);
+    const read = async (name: string) =>
+      bar(page, name).evaluate((el) => {
+        const fill = el.firstElementChild as HTMLElement | null;
+        return fill ? getComputedStyle(fill).backgroundColor : null;
+      });
+
+    // 81 % liegt über `warnAt`, 20 % darunter — dieselbe Bauform, anderer Ton.
+    const warned = await read('Belegter Speicher');
+    const calm = await read('Erreichte Punkte');
+    expect(warned, 'Füllung nicht gefunden').not.toBeNull();
+    expect(warned, 'die Schwelle ändert den Ton nicht').not.toBe(calm);
+  });
+
+  test('der mehrteilige Balken legt die Anteile nebeneinander', async ({ page }) => {
+    await mount(page);
+    const parts = bar(page, 'Belegung nach Art');
+
+    await expect(parts).toHaveAttribute('aria-valuenow', '6');
+    const widths = await parts.evaluate((el) =>
+      Array.from(el.children).map((c) => Math.round((c as HTMLElement).getBoundingClientRect().width)),
+    );
+    expect(widths.length, 'die Anteile fehlen').toBe(3);
+    // 3 : 2 : 1 von 10 GB — der erste Anteil ist der breiteste, keiner füllt alles.
+    expect(widths[0]).toBeGreaterThan(widths[1]);
+    expect(widths[1]).toBeGreaterThan(widths[2]);
+  });
+
+  test('der unbestimmte Balken nennt keinen Wert und steht nicht bei 0 %', async ({ page }) => {
+    await mount(page);
+    const running = bar(page, 'Wird hochgeladen');
+
+    // Kein `aria-valuenow` IST die Ansage „Ende unbekannt" — eine 0 hier wäre
+    // eine Falschaussage.
+    await expect(running).not.toHaveAttribute('aria-valuenow', /.*/);
+    await expect(page.locator(HOST)).toContainText('Läuft — Ende unbekannt');
+
+    const fill = await running.evaluate((el) => {
+      const child = el.firstElementChild as HTMLElement | null;
+      return child ? child.getBoundingClientRect().width : 0;
+    });
+    expect(fill, 'der unbestimmte Balken steht leer da').toBeGreaterThan(0);
+  });
+});
