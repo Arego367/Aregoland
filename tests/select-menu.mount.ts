@@ -29,6 +29,12 @@ const DAYS = [
   { value: 'mi', label: 'Mittwoch', shortLabel: 'Mi' },
 ];
 
+const MEMBERS = [
+  { value: 'anna', label: 'Anna' },
+  { value: 'ben', label: 'Ben' },
+  { value: 'cem', label: 'Cem' },
+];
+
 const FRUITS = [
   { value: 'apfel', label: 'Apfel' },
   { value: 'birne', label: 'Birne' },
@@ -39,6 +45,7 @@ const FRUITS = [
 function Harness() {
   const [fruit, setFruit] = useState<string>('apfel');
   const [days, setDays] = useState<string[]>(['mo']);
+  const [members, setMembers] = useState<string[]>(['anna']);
   const [open, setOpen] = useState(false);
   return React.createElement(
     'div',
@@ -76,6 +83,20 @@ function Harness() {
       requireOne: true,
       summary: `${days.length} von ${DAYS.length} Tagen gewählt`,
       options: DAYS,
+    }),
+    // Zweite Form derselben Mehrfachauswahl: Liste mit Häkchen plus
+    // Sammel-Schalter „alle / keine" (0.1.38).
+    React.createElement(MultiSelect, {
+      value: members,
+      onChange: (v: string[]) => {
+        setMembers(v);
+        fired.push(`members:${v.join('+')}`);
+      },
+      ariaLabel: 'Mitglieder',
+      form: 'list',
+      selectAll: true,
+      summary: `${members.length} von ${MEMBERS.length} Mitgliedern gewählt`,
+      options: MEMBERS,
     }),
     React.createElement(
       CollapsibleSection,

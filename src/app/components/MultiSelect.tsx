@@ -1,4 +1,6 @@
 import { Check } from "lucide-react";
+import { useTranslation } from "react-i18next";
+import Toggle from "./Toggle";
 import { cn } from "./ui/utils";
 
 // Mehrfachauswahl (`0 App Modul.md` 0.1.38) — für MEHRERE aus einer festen
@@ -40,6 +42,13 @@ interface MultiSelectProps<V extends string | number> {
    * Der letzte gesetzte Eintrag lässt sich dann nicht abwählen.
    */
   requireOne?: boolean;
+  /**
+   * Sammel-Schalter „alle / keine" über der Gruppe — nur setzen, wo die Menge
+   * lang genug ist, dass er etwas spart (0.1.38). Nutzt den `indeterminate`-
+   * Zustand des `Toggle` (0.1.4): teilweise gewählt = Knopf mittig, der genaue
+   * Stand steht als Text darunter (`summary`), nicht im Knopf.
+   */
+  selectAll?: boolean;
   className?: string;
 }
 
@@ -58,12 +67,54 @@ export default function MultiSelect<V extends string | number>({
   form = "pills",
   summary,
   requireOne,
+  selectAll,
   className,
 }: MultiSelectProps<V>) {
+  const { t } = useTranslation();
   const pick = (v: V) => onChange(toggled(value, v, !!requireOne));
+
+  // Der Sammel-Schalter greift nur, was der Nutzer auch einzeln umschalten
+  // könnte: gesperrte Einträge bleiben, wie sie sind — weder reißt „alle" sie
+  // an noch räumt „keine" sie weg.
+  const selectable = options.filter((o) => !o.disabled).map((o) => o.value);
+  const keptLocked = value.filter((v) => !selectable.includes(v));
+  const allChosen = selectable.length > 0 && selectable.every((v) => value.includes(v));
+  const someChosen = !allChosen && value.length > 0;
+
+  const toggleAll = () => {
+    if (!allChosen) {
+      onChange([...keptLocked, ...selectable]);
+      return;
+    }
+    // „keine": bei `requireOne` bleibt einer stehen, sonst stünde die Gruppe
+    // leer da — genau das verbietet der Prop.
+    const cleared = keptLocked;
+    if (requireOne && cleared.length === 0 && selectable.length > 0) {
+      onChange([selectable[0]]);
+      return;
+    }
+    onChange(cleared);
+  };
 
   return (
     <div className={className}>
+      {selectAll && (
+        <div className="flex items-center gap-3 mb-2">
+          <div className="flex-1 min-w-0">
+            <p className="text-sm text-fg">{t("common.selectAll")}</p>
+            {/* Der genaue Stand gehört sichtbar neben den Schalter, nicht in
+                ihn hinein (0.1.4) — „teilweise" ist an der mittigen Knopf-
+                Position allein nicht ablesbar. */}
+            {summary && <p className="text-xs text-fg-muted">{summary}</p>}
+          </div>
+          <Toggle
+            checked={allChosen}
+            indeterminate={someChosen}
+            onChange={toggleAll}
+            aria-label={t("common.selectAll")}
+          />
+        </div>
+      )}
       <div
         role="group"
         aria-label={ariaLabel}
@@ -133,7 +184,9 @@ export default function MultiSelect<V extends string | number>({
           );
         })}
       </div>
-      {summary && <p className="mt-1.5 text-xs text-fg-muted">{summary}</p>}
+      {/* Ohne Sammel-Schalter steht der Stand unter der Gruppe; mit ihm steht er
+          schon oben als seine Erklärzeile — zweimal wäre er nur Lärm. */}
+      {summary && !selectAll && <p className="mt-1.5 text-xs text-fg-muted">{summary}</p>}
     </div>
   );
 }

@@ -261,6 +261,49 @@ test.describe('Mehrfachauswahl (0.1.38)', () => {
       expect(box.width, `Pille „${name}" unter 44 px breit`).toBeGreaterThanOrEqual(44);
     }
   });
+
+  test('die Liste hakt ganze Zeilen an, nicht nur das Kästchen', async ({ page }) => {
+    await mount(page);
+    const ben = page.getByRole('checkbox', { name: 'Ben' });
+    await expect(ben).toHaveAttribute('aria-checked', 'false');
+
+    // Ganz am Zeilen-Anfang klicken — dort sitzt kein Häkchen, nur Text.
+    const box = await stableBoundingBox(page.getByRole('checkbox', { name: 'Ben' }));
+    await page.mouse.click(box.x + 8, box.y + box.height / 2);
+
+    await expect(ben).toHaveAttribute('aria-checked', 'true');
+    expect(await fired(page)).toEqual(['members:anna+ben']);
+  });
+
+  test('der Sammel-Schalter setzt alle und räumt alle weg', async ({ page }) => {
+    await mount(page);
+    const master = page.getByRole('switch', { name: 'Alle auswählen' });
+
+    // Teilweise gewählt: der Schalter steht auf „aus", der genaue Stand liest
+    // sich als Text daneben (0.1.4 — die mittige Knopf-Position allein sagt
+    // nichts).
+    await expect(master).toHaveAttribute('aria-checked', 'false');
+    await expect(page.locator(HOST)).toContainText('1 von 3 Mitgliedern gewählt');
+
+    await master.click();
+    await expect(master).toHaveAttribute('aria-checked', 'true');
+    await expect(page.locator(HOST)).toContainText('3 von 3 Mitgliedern gewählt');
+    for (const name of ['Anna', 'Ben', 'Cem']) {
+      await expect(page.getByRole('checkbox', { name })).toHaveAttribute('aria-checked', 'true');
+    }
+
+    await master.click();
+    await expect(master).toHaveAttribute('aria-checked', 'false');
+    await expect(page.locator(HOST)).toContainText('0 von 3 Mitgliedern gewählt');
+    expect(await fired(page)).toEqual(['members:anna+ben+cem', 'members:']);
+  });
+
+  test('der Sammel-Schalter ist mindestens 44×44 px groß', async ({ page }) => {
+    await mount(page);
+    const box = await stableBoundingBox(page.getByRole('switch', { name: 'Alle auswählen' }));
+    expect(box.height, 'Sammel-Schalter unter 44 px hoch').toBeGreaterThanOrEqual(44);
+    expect(box.width, 'Sammel-Schalter unter 44 px breit').toBeGreaterThanOrEqual(44);
+  });
 });
 
 test.describe('Aufklapp-Bereich, Variante inline (0.1.36)', () => {
