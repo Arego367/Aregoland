@@ -1,33 +1,58 @@
-// Smoke-Test für Aufgabe 1227c — Aregoland-Desktop Cross-Device-Pfad.
+// Smoke-Test — Aregoland-Desktop Cross-Device-Relay (Aufgabe 1227c).
+//
+// STAND NACH A6b (Commit 234520be, Aufgabe 524cs)
+// ------------------------------------------------
+// Die Nutzer-/Haus-Wolke läuft client-direkt (`cloud-transfer-engine.ts`,
+// `cloud-index-sync.ts`) — der Server hält weder Index noch Bytes. Die alten
+// Wolke-Routen (`/user-cloud-folder`, `/user-cloud-folder/:id/providers`,
+// `/user-cloud-file/upload-url|commit|download-url`) sind ersatzlos entfernt;
+// dieser Test prüft sie nicht mehr.
+//
+// Erhalten geblieben ist der Desktop-Relay — der Weg, auf dem ein Browser-Gerät
+// Bytes zur Tauri-PC-Wolke desselben Menschen durchreicht, wenn es nicht selbst
+// im Tauri-Webview läuft:
+//   POST   /aregoland-desktop/bridge-request   (server.js ~9667)
+//   PUT    /aregoland-desktop/relay/upload     (~9758)
+//   GET    /aregoland-desktop/relay/download   (~9911)
+//   DELETE /aregoland-desktop/relay/delete     (~10024)
+//
+// WARUM DER TEST DAS BRIDGE-TOKEN SELBST AUSSTELLT
+// ------------------------------------------------
+// Das Bridge-Token (scope `aregoland-desktop-bridge`) wurde früher von den
+// upload-/download-url-Routen ausgegeben — die sind mit A6b weggefallen. Im
+// Server steht nur noch der Prüfer (`verifyDesktopBridgeToken`, ~4134), kein
+// Aussteller. Damit der verbliebene Relay überhaupt prüfbar bleibt, stellt der
+// Test das Token selbst aus: er startet den Server mit einem bekannten
+// `CREDENTIAL_KEY` und baut das Token exakt so, wie `mintProxyToken` es tut
+// (HMAC-SHA256 über base64url(JSON), Domäne `aregoland-cloud-proxy/v1`).
+// Das ist ein Stellvertreter für den weggefallenen Aussteller — geprüft wird
+// die Relay-Maschinerie dahinter, die im Server real läuft.
 //
 // Aufbau (eine Aregoland-ID, zwei „Geräte"):
+//   Tauri-Gerät:   WebSocket-Auth mit `client_type: 'aregoland-desktop'`, spielt
+//                  die PC-Wolke (Map<storage_key, Buffer>) und beantwortet die
+//                  `desktop_relay_*`-Frames — Spiegel von `tauri-bridge.ts`.
+//   Browser-Gerät: kein Tauri. Holt per Bridge-Request eine `relay_url` und
+//                  pipet die Bytes dort durch.
 //
-//   Tauri-Gerät: WebSocket-Auth mit `client_type: 'aregoland-desktop'`.
-//                Spielt die PC-Wolke. Lokales Mini-Storage = Map<string,Buffer>.
-//                Reagiert auf `desktop_relay_*`-Nachrichten:
-//                  upload_open → ack, sammelt Chunks → speichert Buffer
-//                  download_open → ack mit total_bytes, sendet Chunks
-//                  delete → entfernt Eintrag
+// Geprüft wird:
+//   1  PC offline    → mode:'offline', KEIN request_id (373: kein Server-Puffer)
+//   2  PC reconnect  → KEIN `desktop_back_online`-Replay (kein Server-Puffer)
+//   3  PC online     → mode:'live' + relay_url
+//   4  Upload        → Bytes kommen byte-identisch am PC an
+//   5  Download      → Bytes kommen byte-identisch zurück
+//   6  Delete        → Datei ist am PC weg
+//   7+ Das Tor ist zu: ohne/mit falschem Token kommt niemand an den Relay.
+//      Der Server ist hier blinder Bote — ein offenes Relay wäre ein echter
+//      Schaden, darum liegt der Schwerpunkt auf den Negativ-Pfaden.
 //
-//   Browser-Gerät: kein WebSocket (Browser-only). Holt upload-url für einen
-//                aregoland-desktop-Top-Ordner, sieht `desktop_bridge_token`,
-//                ruft `/aregoland-desktop/bridge-request`, lädt Bytes per
-//                Relay-URL hoch, später Download genauso.
-//
-// Drei Szenarien:
-//   1) Live-Pfad: Tauri online, Browser-Upload + -Download byte-identisch.
-//   2) Offline-Pfad: Tauri WS geschlossen, Browser-Upload → mode:'offline'.
-//      373: KEIN Server-Puffer mehr — die Antwort trägt kein `request_id`.
-//   3) Reconnect: Tauri verbindet wieder. 373: KEIN `desktop_back_online`-
-//      Replay mehr — die Anfrager-Inbox bleibt still, der Anfrager wiederholt
-//      selbst (hier: erneuter Bridge-Request → mode:'live').
-//
-// Lauf: `node signaling-server/desktop-cross-device.smoke.mjs`.
+// Lauf: `node signaling-server/desktop-cross-device.smoke.mjs`
 
 import { spawn } from 'child_process';
 import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
+import { createHash, createHmac } from 'crypto';
 import { WebSocket } from 'ws';
 import { online } from './test-child-identity.mjs';
 
@@ -36,6 +61,11 @@ const TEST_DB = '/tmp/aregoland-desktop-cross-device-smoke.db';
 const TEST_PORT = '33758';
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 const WS_URL = `ws://127.0.0.1:${TEST_PORT}`;
+// Bekanntes Server-Geheimnis, damit der Test das Bridge-Token ausstellen kann.
+// `CREDENTIAL_KEY` speist im Server ausschließlich `proxyTokenSecret()`.
+const CREDENTIAL_KEY = 'desktop-cross-device-smoke-credential-key';
+const STORAGE_KEY = 'pc-wolke/sonnenuntergang.jpg';
+const MIME = 'image/jpeg';
 
 for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
   try { if (existsSync(p)) unlinkSync(p); } catch {}
@@ -48,14 +78,17 @@ const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
     PORT: TEST_PORT,
     NODE_ENV: 'test',
     S3_BUCKET: '',
+    CREDENTIAL_KEY,
   },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 
 const childOutput = [];
+let serverExitCode = null;
 child.stdout.on('data', (b) => childOutput.push(['out', b.toString()]));
 child.stderr.on('data', (b) => childOutput.push(['err', b.toString()]));
 child.on('exit', (code) => {
+  serverExitCode = code;
   if (code !== null && code !== 0) {
     process.stderr.write(`\nserver subprocess exited unexpectedly (code=${code})\n`);
     for (const [k, v] of childOutput) process.stderr.write(`[${k}] ${v}`);
@@ -65,6 +98,12 @@ child.on('exit', (code) => {
 async function waitForReady(timeoutMs = 8000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
+    // Fällt der eigene Server weg (typisch: Port belegt, EADDRINUSE), sofort mit
+    // klarer Ursache abbrechen. Sonst antwortet ein FREMDER Server auf dem Port
+    // und der Test bricht viel später mit einer irreführenden Meldung ab.
+    if (serverExitCode !== null) {
+      throw new Error(`server subprocess died before ready (code=${serverExitCode}) — Port ${TEST_PORT} belegt?`);
+    }
     try {
       const res = await fetch(`${BASE}/api/health`);
       if (res.ok) return;
@@ -74,25 +113,68 @@ async function waitForReady(timeoutMs = 8000) {
   throw new Error('server did not become ready in time');
 }
 
+// WebSockets IMMER mit 'error'-Listener öffnen: `ws` ist ein EventEmitter, ein
+// 'error' ohne Listener fliegt als uncaught exception am try/catch vorbei —
+// dann läuft das `finally` nicht, der Server-Kindprozess bleibt als Waise
+// zurück und hält den Port. Auf 33758 liegen noch vier weitere Smokes.
+async function openSocket(url = WS_URL) {
+  const ws = new WebSocket(url);
+  await new Promise((resolve, reject) => {
+    ws.once('open', resolve);
+    ws.once('error', reject);
+  });
+  ws.on('error', () => {}); // spätere Fehler dürfen den Lauf nicht sprengen
+  return ws;
+}
+
+let checks = 0;
 function assertEq(actual, expected, label) {
   if (actual !== expected) {
     throw new Error(`assertion failed: ${label} — expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
   }
+  checks++;
 }
 function assertTrue(cond, label) {
   if (!cond) throw new Error(`assertion failed: ${label}`);
+  checks++;
 }
 function assertJsonContentType(res, label) {
   const ct = res.headers.get('content-type') || '';
   if (!ct.includes('application/json')) {
     throw new Error(`assertion failed: ${label} — expected application/json, got "${ct}"`);
   }
+  checks++;
+}
+
+// ── Token-Bau: Spiegelbild von mintProxyToken/proxyTokenSecret in server.js ──
+function b64url(buf) {
+  return buf.toString('base64').replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
+}
+function proxyTokenSecret() {
+  return createHash('sha256').update(`aregoland-cloud-proxy/v1|${CREDENTIAL_KEY}`).digest();
+}
+function mintProxyToken(payload) {
+  const body = b64url(Buffer.from(JSON.stringify(payload), 'utf8'));
+  const sig = createHmac('sha256', proxyTokenSecret()).update(body).digest();
+  return `${body}.${b64url(sig)}`;
+}
+// Stellvertreter für den mit A6b weggefallenen Aussteller (upload-/download-url).
+function mintBridgeToken({ op, owner, requester, storageKey = STORAGE_KEY, ttlMs = 10 * 60 * 1000 }) {
+  return mintProxyToken({
+    scope: 'aregoland-desktop-bridge',
+    op,
+    owner_id: owner,
+    requester_id: requester,
+    storage_key: storageKey,
+    mime_type: MIME,
+    exp: Date.now() + ttlMs,
+  });
 }
 
 // Spiegelt server.js deriveDeviceIdFromJwk — die ID ist der Fingerabdruck des
 // Public-Keys, damit der selbst-zertifizierende WS-Auth-Pfad (Aufgabe 283/288)
 // greift und der Schlüssel im user_directory landet (Voraussetzung für die
-// verifyEcdsaSignature-Prüfung der Bridge-/Cloud-Anfragen).
+// verifyEcdsaSignature-Prüfung der Bridge-Anfragen).
 async function deriveDeviceId(publicKeyJwk) {
   const key = await globalThis.crypto.subtle.importKey(
     'jwk', publicKeyJwk, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify'],
@@ -145,10 +227,19 @@ class MockTauriDevice {
     this.events = [];
   }
   async connect() {
-    this.ws = new WebSocket(WS_URL);
-    await new Promise((r) => this.ws.once('open', r));
+    this.ws = await openSocket();
     const ts = Date.now();
     const signature = await signCanonical(this.identity.privateKey, `${this.deviceId}auth${ts}`);
+    // Auf die Auth-Bestätigung WARTEN, nicht blind schlafen: erst danach steht
+    // die Sitzung in `desktopSessions` und `findDesktopSession` findet den PC.
+    const authed = new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('tauri auth_ok timeout')), 8000);
+      this.ws.on('message', (raw) => {
+        let msg; try { msg = JSON.parse(raw.toString()); } catch { return; }
+        if (msg.type === 'auth_ok') { clearTimeout(timer); resolve(); }
+        else if (msg.type === 'auth_error') { clearTimeout(timer); reject(new Error(`tauri auth_error: ${msg.error}`)); }
+      });
+    });
     this.ws.send(JSON.stringify({
       type: 'auth',
       deviceId: this.deviceId,
@@ -158,7 +249,7 @@ class MockTauriDevice {
       client_type: 'aregoland-desktop',
     }));
     this.ws.on('message', (raw) => this._onMessage(raw.toString()));
-    await new Promise((r) => setTimeout(r, 200));
+    await authed;
   }
   disconnect() {
     if (this.ws) {
@@ -215,11 +306,11 @@ class MockTauriDevice {
 }
 
 // 374: Der Server hält keinen Schlüssel-Vorrat mehr — er prüft jede signierte
-// HTTP-Anfrage (hier auch den Bridge-Request) gegen den LIVE im WS-Login
-// bewiesenen, nur im Arbeitsspeicher an die offene Verbindung gebundenen
-// Identitäts-Schlüssel (onlineIdentityKeys). Der erste Bridge-Request läuft, bevor
-// das Tauri-Gerät/der Inbox-WS verbunden ist — daher muss OWNER über eine eigene
-// offene WS-Verbindung online sein. `online()` erwartet die {id,jwk,priv}-Form.
+// HTTP-Anfrage (hier den Bridge-Request) gegen den LIVE im WS-Login bewiesenen,
+// nur im Arbeitsspeicher an die offene Verbindung gebundenen Identitäts-
+// Schlüssel (onlineIdentityKeys). Der erste Bridge-Request läuft, bevor das
+// Tauri-Gerät verbunden ist — daher muss der ANFRAGER über eine eigene offene
+// WS-Verbindung online sein. `online()` erwartet die {id,jwk,priv}-Form.
 const sockets = [];
 async function bringOnline(id) {
   sockets.push(await online(TEST_PORT, {
@@ -230,101 +321,72 @@ async function bringOnline(id) {
 async function run() {
   await waitForReady();
 
+  // ZWEI echte Identitäten — sonst prüft ein „Cross-Device"-Test nichts:
+  //   OWNER     = das Tauri-Gerät, die PC-Wolke (`owner_id` im Token).
+  //   REQUESTER = das Browser-Gerät, das die Bytes schiebt (`requester_id`).
+  // Der Server prüft die Signatur gegen den REQUESTER, nicht gegen den Owner.
+  // Fallen beide zusammen, wäre diese Unterscheidung unsichtbar.
   const ownerIdentity = await generateIdentity();
+  const requesterIdentity = await generateIdentity();
   const OWNER = ownerIdentity.deviceId;
-  await bringOnline(ownerIdentity);
+  const REQUESTER = requesterIdentity.deviceId;
+  await bringOnline(requesterIdentity);
 
-  // ── 1) Top-Ordner mit aregoland-desktop-Chain ───────────────────────────
-  let ts = Date.now();
-  let canonical = `cloud-folder-create|${OWNER}|PCFotos||${ts}`;
-  let sig = await signCanonical(ownerIdentity.privateKey, canonical);
-  let res = await fetch(`${BASE}/user-cloud-folder`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
-    body: JSON.stringify({ owner: OWNER, name: 'PCFotos', signature: sig, timestamp: ts }),
-  });
-  assertEq(res.status, 200, 'POST folder');
-  const top = (await res.json()).folder;
-  console.log('  ✓ Top-Ordner angelegt');
-
-  ts = Date.now();
-  canonical = `cloud-folder-providers|${top.id}|${OWNER}|aregoland-desktop|${ts}`;
-  sig = await signCanonical(ownerIdentity.privateKey, canonical);
-  res = await fetch(`${BASE}/user-cloud-folder/${top.id}/providers`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
-    body: JSON.stringify({
-      owner: OWNER,
-      providers: [{ provider: 'aregoland-desktop', config: {} }],
-      signature: sig, timestamp: ts,
-    }),
-  });
-  assertEq(res.status, 200, 'PUT chain aregoland-desktop');
-  console.log('  ✓ Chain auf aregoland-desktop gesetzt');
-
-  // ── 2) Browser fordert upload-url an, bekommt tauri-bridge: + desktop_bridge_token
-  ts = Date.now();
-  canonical = `cloud-file-upload-url|${OWNER}|${top.id}|${ts}`;
-  sig = await signCanonical(ownerIdentity.privateKey, canonical);
-  res = await fetch(`${BASE}/user-cloud-file/upload-url`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
-    body: JSON.stringify({
-      owner: OWNER, folder_id: top.id,
-      mime_type: 'image/jpeg',
-      signature: sig, timestamp: ts,
-    }),
-  });
-  assertEq(res.status, 200, 'upload-url status');
-  const uploadBody = await res.json();
-  const cand = uploadBody.candidates[0];
-  assertEq(cand.provider, 'aregoland-desktop', 'Provider aregoland-desktop');
-  assertTrue(cand.upload_url.startsWith('tauri-bridge:'), 'upload_url tauri-bridge-Marker');
-  assertTrue(typeof cand.desktop_bridge_token === 'string' && cand.desktop_bridge_token.length > 0,
-    '1227c: candidate enthält desktop_bridge_token');
-  const bridgeToken = cand.desktop_bridge_token;
-  console.log('  ✓ upload-url-Antwort enthält desktop_bridge_token');
-
-  // ── 3) Tauri-Gerät noch nicht verbunden → Bridge-Request → mode:'offline'
-  // 373: KEIN Server-Puffer mehr — sofort ehrliche Offline-Meldung, kein
-  // request_id, der Server pufft nichts.
-  {
-    const requester = OWNER;
-    const tsq = Date.now();
-    const sigq = await signCanonical(ownerIdentity.privateKey,
-      `desktop-bridge|${requester}|${bridgeToken}|${tsq}`);
-    res = await fetch(`${BASE}/aregoland-desktop/bridge-request`, {
+  // Signierter Bridge-Request wie in `desktop-cross-device.ts`:
+  // `desktop-bridge|<requester>|<token>|<timestamp>`.
+  async function bridgeRequest(token, opts = {}) {
+    const {
+      requester = REQUESTER,
+      signer = requesterIdentity,   // wessen privater Schlüssel unterschreibt
+      canonicalAs = requester,      // welche ID im signierten String steht
+      timestamp = Date.now(),
+      sign = true,
+      signature: rawSignature,
+    } = opts;
+    const body = { token, requester };
+    if (sign) {
+      body.signature = rawSignature ?? await signCanonical(
+        signer.privateKey, `desktop-bridge|${canonicalAs}|${token}|${timestamp}`,
+      );
+      body.timestamp = timestamp;
+    }
+    const res = await fetch(`${BASE}/aregoland-desktop/bridge-request`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        token: bridgeToken, requester, signature: sigq, timestamp: tsq,
-      }),
+      body: JSON.stringify(body),
     });
-    assertJsonContentType(res, 'bridge-request offline');
-    assertEq(res.status, 200, 'bridge-request status (offline)');
-    const body = await res.json();
-    assertEq(body.ok, false, 'bridge-request ok=false (offline)');
-    assertEq(body.mode, 'offline', 'bridge-request mode=offline');
-    assertEq(body.error, 'desktop_offline', 'bridge-request error=desktop_offline');
-    assertTrue(body.request_id === undefined, '373: kein request_id (kein Server-Puffer)');
-    console.log('  ✓ Tauri offline → mode:offline, kein Server-Puffer');
+    return { res, json: await res.json().catch(() => null) };
   }
 
-  // ── 4) Tauri-Gerät verbindet wieder. 373: KEIN desktop_back_online-Replay.
-  // Wir hängen einen Inbox-WS für OWNER an und prüfen, dass der Reconnect
-  // GENAU NICHTS in die Anfrager-Inbox spielt (kein Server-Puffer).
-  const inboxWs = new WebSocket(WS_URL);
-  await new Promise((r) => inboxWs.once('open', r));
+  // ── 1) PC-Wolke offline → mode:'offline', KEIN Server-Puffer ──────────────
+  // 373: Der Server puffert nichts. Er meldet ehrlich offline und weckt den PC
+  // inhaltsfrei; der Anfrager wiederholt selbst.
+  const uploadToken = mintBridgeToken({ op: 'upload', owner: OWNER, requester: REQUESTER });
+  {
+    const { res, json } = await bridgeRequest(uploadToken);
+    assertJsonContentType(res, 'bridge-request offline');
+    assertEq(res.status, 200, 'bridge-request status (offline)');
+    assertEq(json.ok, false, 'bridge-request ok=false (offline)');
+    assertEq(json.mode, 'offline', 'bridge-request mode=offline');
+    assertEq(json.error, 'desktop_offline', 'bridge-request error=desktop_offline');
+    assertTrue(json.request_id === undefined, '373: kein request_id (kein Server-Puffer)');
+    console.log('  ✓ PC offline → mode:offline, kein Server-Puffer');
+  }
+
+  // ── 2) PC verbindet → KEIN desktop_back_online-Replay in der Anfrager-Inbox
+  // Der frühere Replay ging an `inbox:<requester_id>` — also die Inbox des
+  // ANFRAGERS mithören, nicht die des PCs.
+  const inboxWs = await openSocket();
   {
     const aTs = Date.now();
-    const aSig = await signCanonical(ownerIdentity.privateKey, `${OWNER}auth${aTs}`);
+    const aSig = await signCanonical(requesterIdentity.privateKey, `${REQUESTER}auth${aTs}`);
     inboxWs.send(JSON.stringify({
-      type: 'auth', deviceId: OWNER, publicKeyJwk: ownerIdentity.publicKeyJwk,
+      type: 'auth', deviceId: REQUESTER, publicKeyJwk: requesterIdentity.publicKeyJwk,
       signature: aSig, timestamp: aTs,
     }));
   }
   await new Promise((r) => setTimeout(r, 200));
-  inboxWs.send(JSON.stringify({ type: 'join', roomId: `inbox:${OWNER}` }));
+  inboxWs.send(JSON.stringify({ type: 'join', roomId: `inbox:${REQUESTER}` }));
   await new Promise((r) => setTimeout(r, 150));
   const inboxMessages = [];
   inboxWs.on('message', (raw) => {
@@ -335,179 +397,210 @@ async function run() {
   await tauri.connect();
   await new Promise((r) => setTimeout(r, 250));
 
-  const backOnline = inboxMessages.find(m => m.type === 'desktop_back_online');
-  assertTrue(!backOnline, '373: KEIN desktop_back_online im Anfrager-Inbox (kein Puffer)');
-  console.log('  ✓ Tauri reconnect → kein Replay (Server-Puffer ist raus)');
+  assertTrue(!inboxMessages.find((m) => m.type === 'desktop_back_online'),
+    '373: KEIN desktop_back_online in der Anfrager-Inbox (kein Puffer)');
+  console.log('  ✓ PC reconnect → kein Replay (Server-Puffer ist raus)');
 
-  // ── 5) Bridge-Request erneut → mode:'live' + relay_url
+  // ── 3) PC online → mode:'live' + relay_url ────────────────────────────────
   let relayUrl;
   {
-    const tsq = Date.now();
-    const sigq = await signCanonical(ownerIdentity.privateKey,
-      `desktop-bridge|${OWNER}|${bridgeToken}|${tsq}`);
-    res = await fetch(`${BASE}/aregoland-desktop/bridge-request`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token: bridgeToken, requester: OWNER, signature: sigq, timestamp: tsq }),
-    });
+    const { res, json } = await bridgeRequest(uploadToken);
     assertEq(res.status, 200, 'bridge-request status (live)');
-    const body = await res.json();
-    assertEq(body.ok, true, 'bridge-request ok=true (live)');
-    assertEq(body.mode, 'live', 'bridge-request mode=live');
-    assertTrue(typeof body.relay_url === 'string' && body.relay_url.includes('/aregoland-desktop/relay/upload'),
+    assertEq(json.ok, true, 'bridge-request ok=true (live)');
+    assertEq(json.mode, 'live', 'bridge-request mode=live');
+    assertTrue(typeof json.relay_url === 'string' && json.relay_url.includes('/aregoland-desktop/relay/upload'),
       'relay_url hat upload-Pfad');
-    relayUrl = body.relay_url;
-    console.log('  ✓ Tauri online → mode:live + relay_url');
+    relayUrl = json.relay_url;
+    console.log('  ✓ PC online → mode:live + relay_url');
   }
 
-  // ── 6) Browser-Upload: PUT Bytes an relay_url → live durch WS pipen
-  // Test-Foto: 5 KB Pseudo-Bytes (deterministisch, byte-identisch zu prüfen).
-  const photo = Buffer.alloc(5 * 1024);
+  // ── 4) Upload: Bytes durch den Server zum PC — byte-identisch ─────────────
+  // Test-Foto: 200 KB Pseudo-Bytes (deterministisch, byte-identisch zu prüfen).
+  // BEWUSST über der Chunk-Größe (DESKTOP_CHUNK_SIZE = 64 KiB): nur mit mehreren
+  // Chunks werden Reihenfolge (`seq`), base64-Grenzen und der Rückstau-Pfad
+  // überhaupt durchlaufen. Bei 5 KB lief alles in einem einzigen Chunk.
+  const photo = Buffer.alloc(200 * 1024);
   for (let i = 0; i < photo.length; i++) photo[i] = (i * 17 + 3) & 0xff;
-  res = await fetch(`${BASE}${relayUrl}`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'image/jpeg' },
-    body: photo,
-  });
-  assertJsonContentType(res, 'relay/upload');
-  assertEq(res.status, 200, 'relay/upload status');
-  const uploadResult = await res.json();
-  assertEq(uploadResult.ok, true, 'relay/upload ok');
-  assertEq(uploadResult.bytes_written, photo.length, 'bytes_written == photo.length');
-
-  // Tauri-Storage prüfen: gleiche Bytes
-  const storedBuf = tauri.storage.get(cand.storage_key);
-  assertTrue(!!storedBuf, 'Tauri-Storage hat Datei');
-  assertEq(storedBuf.length, photo.length, 'Tauri-Storage Länge');
-  assertEq(storedBuf.compare(photo), 0, 'Tauri-Storage byte-identisch');
-  console.log('  ✓ Browser→Server-Relay→Tauri Upload byte-identisch');
-
-  // ── 7) Commit der Datei
-  ts = Date.now();
-  canonical = `cloud-file-commit|${OWNER}|${uploadBody.file_id}|${top.id}|${cand.storage_key}|aregoland-desktop||${ts}`;
-  sig = await signCanonical(ownerIdentity.privateKey, canonical);
-  res = await fetch(`${BASE}/user-cloud-file/commit`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': OWNER },
-    body: JSON.stringify({
-      owner: OWNER, file_id: uploadBody.file_id, folder_id: top.id,
-      name: 'sonnenuntergang.jpg', mime_type: 'image/jpeg',
-      size_bytes: photo.length, storage_provider: 'aregoland-desktop',
-      storage_key: cand.storage_key, signature: sig, timestamp: ts,
-    }),
-  });
-  assertEq(res.status, 200, 'commit status');
-  console.log('  ✓ Commit erfolgreich');
-
-  // ── 8) Browser-Download via Relay → byte-identisch
-  res = await fetch(`${BASE}/user-cloud-file/download-url?file_id=${encodeURIComponent(uploadBody.file_id)}`,
-    { headers: { 'x-aregoland-id': OWNER } });
-  assertEq(res.status, 200, 'download-url status');
-  const downBody = await res.json();
-  assertTrue(downBody.download_url.startsWith('tauri-bridge:'), 'download_url tauri-bridge-Marker');
-  assertTrue(typeof downBody.desktop_bridge_token === 'string', '1227c: download-url enthält desktop_bridge_token');
-  const downBridgeToken = downBody.desktop_bridge_token;
-
-  // Bridge-Request für download
   {
-    const tsq = Date.now();
-    const sigq = await signCanonical(ownerIdentity.privateKey,
-      `desktop-bridge|${OWNER}|${downBridgeToken}|${tsq}`);
-    res = await fetch(`${BASE}/aregoland-desktop/bridge-request`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token: downBridgeToken, requester: OWNER, signature: sigq, timestamp: tsq }),
+    const res = await fetch(`${BASE}${relayUrl}`, {
+      method: 'PUT', headers: { 'Content-Type': MIME }, body: photo,
     });
-    assertEq(res.status, 200, 'bridge-request download status');
-    const body = await res.json();
-    assertEq(body.mode, 'live', 'download bridge-request mode=live');
-    const downloadRelay = body.relay_url;
-    assertTrue(downloadRelay.includes('/aregoland-desktop/relay/download'), 'download relay path');
+    assertJsonContentType(res, 'relay/upload');
+    assertEq(res.status, 200, 'relay/upload status');
+    const json = await res.json();
+    assertEq(json.ok, true, 'relay/upload ok');
+    assertEq(json.bytes_written, photo.length, 'bytes_written == photo.length');
 
-    // Bytes über Relay ziehen
-    res = await fetch(`${BASE}${downloadRelay}`);
-    assertEq(res.status, 200, 'relay/download status');
-    const got = Buffer.from(await res.arrayBuffer());
+    const storedBuf = tauri.storage.get(STORAGE_KEY);
+    assertTrue(!!storedBuf, 'PC-Wolke hat die Datei');
+    assertEq(storedBuf.length, photo.length, 'PC-Wolke Länge');
+    assertEq(storedBuf.compare(photo), 0, 'PC-Wolke byte-identisch');
+    console.log('  ✓ Browser→Server-Relay→PC Upload byte-identisch');
+  }
+
+  // ── 5) Download: Bytes zurück durch den Server — byte-identisch ───────────
+  {
+    const token = mintBridgeToken({ op: 'download', owner: OWNER, requester: REQUESTER });
+    const { res, json } = await bridgeRequest(token);
+    assertEq(res.status, 200, 'bridge-request download status');
+    assertEq(json.mode, 'live', 'download bridge-request mode=live');
+    assertTrue(json.relay_url.includes('/aregoland-desktop/relay/download'), 'download relay path');
+
+    const dl = await fetch(`${BASE}${json.relay_url}`);
+    assertEq(dl.status, 200, 'relay/download status');
+    // Der Antwort-Kopf trägt den MIME-Typ aus dem Token durch die ganze Kette
+    // (Bridge-Token → Relay-Token → Antwort) und die Länge aus der PC-Meldung.
+    assertEq(dl.headers.get('content-type'), MIME, 'download Content-Type aus dem Token');
+    assertEq(dl.headers.get('content-length'), String(photo.length), 'download Content-Length');
+    const got = Buffer.from(await dl.arrayBuffer());
     assertEq(got.length, photo.length, 'download Länge');
     assertEq(got.compare(photo), 0, 'download byte-identisch');
-    console.log('  ✓ Browser-Download via Relay byte-identisch');
+    console.log('  ✓ PC→Server-Relay→Browser Download byte-identisch');
   }
 
-  // ── 9) Negativ: Bridge-Request ohne Signatur → 401
+  // ── 6) Delete: Datei am PC entfernen ──────────────────────────────────────
   {
-    res = await fetch(`${BASE}/aregoland-desktop/bridge-request`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token: bridgeToken, requester: OWNER }),
-    });
-    assertEq(res.status, 401, 'bridge-request ohne Sig → 401');
-    console.log('  ✓ Negativ: kein Signatur-Pfad → 401');
+    const token = mintBridgeToken({ op: 'delete', owner: OWNER, requester: REQUESTER });
+    const { res, json } = await bridgeRequest(token);
+    assertEq(res.status, 200, 'bridge-request delete status');
+    assertTrue(json.relay_url.includes('/aregoland-desktop/relay/delete'), 'delete relay path');
+
+    const del = await fetch(`${BASE}${json.relay_url}`, { method: 'DELETE' });
+    assertEq(del.status, 200, 'relay/delete status');
+    assertEq((await del.json()).ok, true, 'relay/delete ok');
+    assertTrue(!tauri.storage.has(STORAGE_KEY), 'Datei am PC entfernt');
+    console.log('  ✓ Delete räumt die Datei am PC weg');
   }
 
-  // ── 10) Negativ: Bridge-Request mit fremdem Requester → 403
+  // ── 7) Negativ: Bridge-Request ohne Signatur → 401 ────────────────────────
   {
-    const tsq = Date.now();
-    const sigq = await signCanonical(ownerIdentity.privateKey,
-      `desktop-bridge|fremd-id|${bridgeToken}|${tsq}`);
-    res = await fetch(`${BASE}/aregoland-desktop/bridge-request`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token: bridgeToken, requester: 'fremd-id', signature: sigq, timestamp: tsq }),
+    const { res } = await bridgeRequest(uploadToken, { sign: false });
+    assertEq(res.status, 401, 'bridge-request ohne Signatur → 401');
+    console.log('  ✓ Negativ: keine Signatur → 401');
+  }
+
+  // ── 7b) Negativ: DAS Kernstück — die Signatur wird wirklich geprüft ───────
+  // Ohne diese Prüfungen würde ein gestohlenes Bridge-Token ohne den privaten
+  // Schlüssel eine relay_url bekommen. Drei Varianten:
+  //   a) Signatur ist Müll               → 401
+  //   b) der FALSCHE Schlüssel unterschreibt (der PC statt des Anfragers) → 401
+  //   c) richtige Signatur, aber alter Zeitstempel (Replay)              → 401
+  {
+    const { res: garbage } = await bridgeRequest(uploadToken, {
+      signature: Buffer.alloc(64, 9).toString('base64'),
     });
-    assertEq(res.status, 403, 'bridge-request mit fremdem Requester → 403');
+    assertEq(garbage.status, 401, 'Müll-Signatur → 401');
+
+    const { res: wrongKey } = await bridgeRequest(uploadToken, { signer: ownerIdentity });
+    assertEq(wrongKey.status, 401, 'Signatur mit fremdem Schlüssel → 401');
+
+    const { res: stale } = await bridgeRequest(uploadToken, { timestamp: Date.now() - 5 * 60_000 });
+    assertEq(stale.status, 401, 'alter Zeitstempel (Replay) → 401');
+    console.log('  ✓ Negativ: Müll-/Fremdschlüssel-Signatur + Replay → 401');
+  }
+
+  // ── 8) Negativ: fremder Anfrager am Token eines anderen → 403 ─────────────
+  // Das Token ist auf REQUESTER ausgestellt; ein anderer darf es nicht einlösen.
+  {
+    const { res, json } = await bridgeRequest(uploadToken, { requester: 'fremd-id' });
+    assertEq(res.status, 403, 'fremder Requester → 403');
+    assertEq(json.error, 'requester_mismatch', 'fremder Requester → requester_mismatch');
     console.log('  ✓ Negativ: Requester-Mismatch → 403');
   }
 
-  // ── 11) Negativ: Bridge-Request mit kaputtem Token → 401
+  // ── 9) Negativ: kaputtes / abgelaufenes Bridge-Token → 401 ────────────────
   {
-    const tsq = Date.now();
-    const sigq = await signCanonical(ownerIdentity.privateKey,
-      `desktop-bridge|${OWNER}|broken-token|${tsq}`);
-    res = await fetch(`${BASE}/aregoland-desktop/bridge-request`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token: 'broken-token', requester: OWNER, signature: sigq, timestamp: tsq }),
-    });
-    assertEq(res.status, 401, 'bridge-request mit kaputtem Token → 401');
-    console.log('  ✓ Negativ: invalider Token → 401');
+    const { res } = await bridgeRequest('broken-token');
+    assertEq(res.status, 401, 'kaputtes Token → 401');
+
+    const expired = mintBridgeToken({ op: 'upload', owner: OWNER, requester: OWNER, ttlMs: -1000 });
+    const { res: res2, json: json2 } = await bridgeRequest(expired);
+    assertEq(res2.status, 401, 'abgelaufenes Token → 401');
+    assertEq(json2.error, 'invalid_bridge_token', 'abgelaufenes Token → invalid_bridge_token');
+    console.log('  ✓ Negativ: kaputtes + abgelaufenes Token → 401');
   }
 
-  // ── 12) Negativ: Relay-URL ohne Token → 401
+  // ── 10) Negativ: Token mit falschem Geheimnis (gefälscht) → 401 ───────────
+  // Belegt, dass die HMAC-Prüfung wirklich greift — sonst wäre der Relay offen.
   {
-    res = await fetch(`${BASE}/aregoland-desktop/relay/upload`, {
-      method: 'PUT', body: Buffer.from('x'),
-    });
-    assertEq(res.status, 401, 'relay/upload ohne Token → 401');
-    console.log('  ✓ Negativ: relay/upload ohne Token → 401');
+    const body = b64url(Buffer.from(JSON.stringify({
+      scope: 'aregoland-desktop-bridge', op: 'upload', owner_id: OWNER,
+      requester_id: OWNER, storage_key: STORAGE_KEY, mime_type: MIME,
+      exp: Date.now() + 60_000,
+    }), 'utf8'));
+    const forgedSig = createHmac('sha256', Buffer.alloc(32, 7)).update(body).digest();
+    const { res } = await bridgeRequest(`${body}.${b64url(forgedSig)}`);
+    assertEq(res.status, 401, 'gefälschtes Token (fremdes Geheimnis) → 401');
+    console.log('  ✓ Negativ: gefälschtes Token → 401');
   }
 
-  // ── 13) Disconnect Tauri, neue Bridge-Request → offline; Datei-Download
-  // jetzt scheitert mit desktop_offline (zweite Bridge-Request, Token immer
-  // noch frisch — Server nimmt einfach den neuen Status auf, ohne zu puffern).
+  // ── 11) Negativ: Relay-Endpunkte ohne Token → 401 ─────────────────────────
+  {
+    const up = await fetch(`${BASE}/aregoland-desktop/relay/upload`, { method: 'PUT', body: Buffer.from('x') });
+    assertEq(up.status, 401, 'relay/upload ohne Token → 401');
+    const down = await fetch(`${BASE}/aregoland-desktop/relay/download`);
+    assertEq(down.status, 401, 'relay/download ohne Token → 401');
+    const del = await fetch(`${BASE}/aregoland-desktop/relay/delete`, { method: 'DELETE' });
+    assertEq(del.status, 401, 'relay/delete ohne Token → 401');
+    console.log('  ✓ Negativ: Relay ohne Token → 401');
+  }
+
+  // ── 12) Negativ: Bridge-Token ist kein Relay-Token (Scope-Trennung) ───────
+  // Die zwei Scopes existieren genau dafür: wer ein Bridge-Token hat, darf noch
+  // lange nicht direkt am Relay Bytes schieben.
+  {
+    const res = await fetch(
+      `${BASE}/aregoland-desktop/relay/upload?token=${encodeURIComponent(uploadToken)}`,
+      { method: 'PUT', body: Buffer.from('x') },
+    );
+    assertEq(res.status, 401, 'Bridge-Token am Relay → 401 (Scope-Trennung)');
+    console.log('  ✓ Negativ: Bridge-Token taugt nicht als Relay-Token');
+  }
+
+  // ── 13) Negativ: Relay-Token für upload am download-Endpunkt → 400 ────────
+  {
+    const { json } = await bridgeRequest(uploadToken);
+    const token = new URL(json.relay_url, 'http://x').searchParams.get('token');
+    const res = await fetch(`${BASE}/aregoland-desktop/relay/download?token=${encodeURIComponent(token)}`);
+    assertEq(res.status, 400, 'upload-Relay-Token am download-Endpunkt → 400');
+    assertEq((await res.json()).error, 'op_mismatch', 'op_mismatch gemeldet');
+    console.log('  ✓ Negativ: Relay-Token gilt nur für seine eigene Aktion');
+  }
+
+  // ── 14) PC-Disconnect: Relay läuft ins Leere, Folge-Anfrage wieder offline
+  // Noch mit online-PC eine relay_url holen, dann den PC trennen — das gültige
+  // Relay-Token darf danach keine Bytes mehr durchreichen, sondern muss ehrlich
+  // 503 melden (kein Puffern, kein stilles Verschlucken).
+  const staleRelay = (await bridgeRequest(uploadToken)).json.relay_url;
   tauri.disconnect();
   await new Promise((r) => setTimeout(r, 200));
   {
-    const tsq = Date.now();
-    const sigq = await signCanonical(ownerIdentity.privateKey,
-      `desktop-bridge|${OWNER}|${downBridgeToken}|${tsq}`);
-    res = await fetch(`${BASE}/aregoland-desktop/bridge-request`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token: downBridgeToken, requester: OWNER, signature: sigq, timestamp: tsq }),
+    const res = await fetch(`${BASE}${staleRelay}`, {
+      method: 'PUT', headers: { 'Content-Type': MIME }, body: Buffer.from('x'),
     });
-    assertEq(res.status, 200, 'bridge-request nach disconnect status');
-    const body = await res.json();
-    assertEq(body.mode, 'offline', 'nach disconnect mode=offline');
-    console.log('  ✓ Tauri-Disconnect → Folge-Bridge-Request wieder offline');
+    assertEq(res.status, 503, 'relay/upload bei offline-PC → 503');
+    assertEq((await res.json()).error, 'desktop_offline', 'relay meldet desktop_offline');
+
+    const { res: br, json } = await bridgeRequest(uploadToken);
+    assertEq(br.status, 200, 'bridge-request nach disconnect status');
+    assertEq(json.mode, 'offline', 'nach disconnect mode=offline');
+    assertTrue(json.request_id === undefined, 'nach disconnect kein request_id');
+    console.log('  ✓ PC-Disconnect → Relay 503, Folge-Anfrage wieder offline');
   }
 
   try { inboxWs.close(); } catch {}
+
+  // Untergrenze statt fester Zahl: fällt ein ganzer Block still weg (früher
+  // `return`, Block auskommentiert), wäre der Lauf sonst grün mit weniger
+  // Prüfungen. Neue Checks dürfen dazukommen, ohne dass hier nachgezogen wird.
+  const MIN_CHECKS = 52;
+  assertTrue(checks >= MIN_CHECKS, `mindestens ${MIN_CHECKS} Checks gelaufen (waren ${checks})`);
 }
 
 let failed = false;
 try {
   await run();
-  console.log('\nAlle Checks erfolgreich.');
+  console.log(`\nAlle Checks erfolgreich (${checks} Checks).`);
 } catch (err) {
   failed = true;
   console.error('\nFAIL:', err.message);

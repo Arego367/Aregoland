@@ -19,7 +19,7 @@ import { spawn } from 'child_process';
 import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
-import { makeIdentity, signEudiRegister, signIdentityLink, signWhoamiQuery } from './test-child-identity.mjs';
+import { makeIdentity, signEudiRegister, signIdentityLink, signIdentitySeparate, signWhoamiQuery } from './test-child-identity.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-al-id-profile-smoke.db';
@@ -90,9 +90,9 @@ try {
   assert(a1Again === a1AlId, `2b Gerät 1 AL-ID unverändert (${a1Again})`);
 
   // ── Abspaltung: Gerät 2 abspalten → eigene, andere AL-ID ──────────────────
-  const sep = await post('/identity/separate', {
-    eudi_hash: HASH_A, device_id: a1.id, action: 'mark', target_device_id: a2.id,
-  });
+  // Aufgabe 593a: Abspalten verlangt einen Eigentümer-Nachweis des Callers —
+  // Signatur über `<device_id>identity_separate<hash><target><ts>`.
+  const sep = await post('/identity/separate', await signIdentitySeparate(a1, HASH_A, 'mark', a2.id));
   assert(sep.status === 200, '3 /identity/separate mark → 200');
   const a2SepAlId = await whoamiAlId(a2);
   assert(typeof a2SepAlId === 'string' && a2SepAlId.startsWith('AL-'), `3 abgespaltenes Gerät hat AL-ID (${a2SepAlId})`);
