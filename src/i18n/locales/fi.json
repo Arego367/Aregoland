@@ -5184,7 +5184,7 @@
       },
       {
         "q": "Kuinka kauan palvelintietoja säilytetään?",
-        "a": "Aregolandin periaate on \"mahdollisimman vähän, mahdollisimman lyhyeksi aikaa\". Kategoriat: Aregoland-profiili → poistoon asti. Profiilivälimuisti (hakemistohaku) → 3 päivää. Push-tokenit → 90 päivää viimeisimmästä heartbeatista. Tilan jäsenyys → 30 päivää tilan viimeisimmästä aktiivisuus-heartbeatista. Kutsut (QR-koodit) → 3 päivää. Huoltajan tarkastusloki → 90 päivää (GDPR 15 artikla). Pilvivarmuuskopio → kunnes korvaat sen tai poistat tilin. Poistettujen ID:iden \"hautakivi\" → 30 päivää. Offline-viestit → niitä ei tallenneta palvelinpuolella lainkaan (ei store-and-forwardia; ne odottavat paikallisesti lähettäjän laitteella). Nginx-pääsylokit → 28 päivää (toiminnan diagnostiikkaa, ei käyttäjäprofiileja). Ei analytiikkaa, ei seurantapikseliä."
+        "a": "Aregolandin periaate on \"mahdollisimman vähän, mahdollisimman lyhyeksi aikaa\". Kategoriat: Aregoland-profiili → poistoon asti. Profiilivälimuisti (hakemistohaku) → 3 päivää. Push-tokenit → 90 päivää viimeisimmästä heartbeatista. Tilan jäsenyys → 30 päivää tilan viimeisimmästä aktiivisuus-heartbeatista. Kutsut (QR-koodit) → 3 päivää. Huoltajan tarkastusloki → 90 päivää (GDPR 15 artikla). Pilvivarmuuskopio → kunnes korvaat sen tai poistat tilin. Poistettujen ID:iden \"hautakivi\" → 30 päivää. Offline-viestit → niitä ei tallenneta palvelinpuolella lainkaan (ei store-and-forwardia; ne odottavat paikallisesti lähettäjän laitteella). Nginx-pääsylokit → ei kirjoiteta lainkaan (verkkopalvelin ei kirjaa pyyntöjä). Ei analytiikkaa, ei seurantapikseliä."
       },
       {
         "q": "Mitä tapahtuu, jos laite katoaa ilman EUDI-lompakkoa?",

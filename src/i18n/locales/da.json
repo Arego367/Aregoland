@@ -5184,7 +5184,7 @@
       },
       {
         "q": "Hvor længe opbevares serverdata?",
-        "a": "Aregolands princip er «så lidt som muligt, så kort som muligt». Kategorier: Aregoland-profil → indtil sletning. Profil-cache (katalogsøgning) → 3 dage. Push-tokens → 90 dage efter sidste heartbeat. Rum-medlemskab → 30 dage efter rummets sidste aktivitets-heartbeat. Invitationer (QR-koder) → 3 dage. Værgens revisionslog → 90 dage (GDPR art. 15). Cloud-backup → indtil du erstatter den eller sletter kontoen. «Gravsten» for slettede ID'er → 30 dage. Offline-beskeder → gemmes slet ikke på serveren (ingen store-and-forward; de venter lokalt hos afsenderen). Nginx-adgangslogs → 28 dage (driftsdiagnostik, ingen brugerprofiler). Ingen analytics, ingen tracking-pixel."
+        "a": "Aregolands princip er «så lidt som muligt, så kort som muligt». Kategorier: Aregoland-profil → indtil sletning. Profil-cache (katalogsøgning) → 3 dage. Push-tokens → 90 dage efter sidste heartbeat. Rum-medlemskab → 30 dage efter rummets sidste aktivitets-heartbeat. Invitationer (QR-koder) → 3 dage. Værgens revisionslog → 90 dage (GDPR art. 15). Cloud-backup → indtil du erstatter den eller sletter kontoen. «Gravsten» for slettede ID'er → 30 dage. Offline-beskeder → gemmes slet ikke på serveren (ingen store-and-forward; de venter lokalt hos afsenderen). Nginx-adgangslogs → skrives slet ikke (webserveren logger ikke adgange). Ingen analytics, ingen tracking-pixel."
       },
       {
         "q": "Hvad sker der ved tab af enhed uden EUDI?",

@@ -5184,7 +5184,7 @@
       },
       {
         "q": "Jak dlouho se uchovávají data na serveru?",
-        "a": "Zásada Aregolandu je «co nejméně, co nejkratší dobu». Kategorie: profil Aregoland → do smazání. Mezipaměť profilu (vyhledávání v adresáři) → 3 dny. Push tokeny → 90 dnů po posledním heartbeatu. Členství v místnostech → 30 dnů po posledním heartbeatu aktivity místnosti. Pozvánky (QR kódy) → 3 dny. Protokol auditu opatrovníka → 90 dnů (GDPR čl. 15). Cloudová záloha → dokud ji nenahradíš nebo nesmažeš účet. «Náhrobek» smazaných ID → 30 dnů. Offline zprávy → na serveru se vůbec neukládají (žádné store-and-forward; čekají místně u odesílatele). Přístupové protokoly Nginx → 28 dnů (provozní diagnostika, žádné uživatelské profily). Žádná analytika, žádný sledovací pixel."
+        "a": "Zásada Aregolandu je «co nejméně, co nejkratší dobu». Kategorie: profil Aregoland → do smazání. Mezipaměť profilu (vyhledávání v adresáři) → 3 dny. Push tokeny → 90 dnů po posledním heartbeatu. Členství v místnostech → 30 dnů po posledním heartbeatu aktivity místnosti. Pozvánky (QR kódy) → 3 dny. Protokol auditu opatrovníka → 90 dnů (GDPR čl. 15). Cloudová záloha → dokud ji nenahradíš nebo nesmažeš účet. «Náhrobek» smazaných ID → 30 dnů. Offline zprávy → na serveru se vůbec neukládají (žádné store-and-forward; čekají místně u odesílatele). Přístupové protokoly Nginx → se vůbec nezapisují (webový server přístupy nezaznamenává). Žádná analytika, žádný sledovací pixel."
       },
       {
         "q": "Co se stane při ztrátě zařízení bez EUDI?",

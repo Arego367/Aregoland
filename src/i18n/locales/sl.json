@@ -5184,7 +5184,7 @@
       },
       {
         "q": "Kako dolgo se hranijo podatki na strežniku?",
-        "a": "Načelo Aregolanda je «čim manj, čim krajši čas». Kategorije: profil Aregoland → do izbrisa. Predpomnilnik profila (iskanje v imeniku) → 3 dni. Potisni žetoni → 90 dni po zadnjem heartbeatu. Članstvo v sobah → 30 dni po zadnjem heartbeatu dejavnosti sobe. Povabila (kode QR) → 3 dni. Dnevnik nadzora skrbnika → 90 dni (GDPR čl. 15). Varnostna kopija v oblaku → dokler je ne zamenjaš ali ne izbrišeš računa. «Nagrobnik» izbrisanih ID-jev → 30 dni. Sporočila brez povezave → na strežniku se sploh ne shranjujejo (brez store-and-forward; čakajo lokalno pri pošiljatelju). Dnevniki dostopa Nginx → 28 dni (obratovalna diagnostika, brez profilov uporabnikov). Brez analitike, brez sledilnega piksla."
+        "a": "Načelo Aregolanda je «čim manj, čim krajši čas». Kategorije: profil Aregoland → do izbrisa. Predpomnilnik profila (iskanje v imeniku) → 3 dni. Potisni žetoni → 90 dni po zadnjem heartbeatu. Članstvo v sobah → 30 dni po zadnjem heartbeatu dejavnosti sobe. Povabila (kode QR) → 3 dni. Dnevnik nadzora skrbnika → 90 dni (GDPR čl. 15). Varnostna kopija v oblaku → dokler je ne zamenjaš ali ne izbrišeš računa. «Nagrobnik» izbrisanih ID-jev → 30 dni. Sporočila brez povezave → na strežniku se sploh ne shranjujejo (brez store-and-forward; čakajo lokalno pri pošiljatelju). Dnevniki dostopa Nginx → se sploh ne zapisujejo (spletni strežnik dostopov ne beleži). Brez analitike, brez sledilnega piksla."
       },
       {
         "q": "Kaj se zgodi ob izgubi naprave brez EUDI?",

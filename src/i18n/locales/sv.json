@@ -5184,7 +5184,7 @@
       },
       {
         "q": "Hur länge sparas serverdata?",
-        "a": "Aregolands princip är «så lite som möjligt, så kort som möjligt». Kategorier: Aregoland-profil → till radering. Profil-cache (katalogsökning) → 3 dagar. Push-token → 90 dagar efter senaste heartbeat. Rum-medlemskap → 30 dagar efter rummets senaste aktivitets-heartbeat. Inbjudningar (QR-koder) → 3 dagar. Vårdnadshavarens granskningslogg → 90 dagar (GDPR art. 15). Molnsäkerhetskopia → tills du ersätter den eller raderar kontot. «Gravsten» för raderade ID:n → 30 dagar. Offline-meddelanden → lagras inte alls på servern (ingen store-and-forward; de väntar lokalt hos avsändaren). Nginx-åtkomstloggar → 28 dagar (driftsdiagnostik, inga användarprofiler). Ingen analys, ingen spårningspixel."
+        "a": "Aregolands princip är «så lite som möjligt, så kort som möjligt». Kategorier: Aregoland-profil → till radering. Profil-cache (katalogsökning) → 3 dagar. Push-token → 90 dagar efter senaste heartbeat. Rum-medlemskap → 30 dagar efter rummets senaste aktivitets-heartbeat. Inbjudningar (QR-koder) → 3 dagar. Vårdnadshavarens granskningslogg → 90 dagar (GDPR art. 15). Molnsäkerhetskopia → tills du ersätter den eller raderar kontot. «Gravsten» för raderade ID:n → 30 dagar. Offline-meddelanden → lagras inte alls på servern (ingen store-and-forward; de väntar lokalt hos avsändaren). Nginx-åtkomstloggar → skrivs inte alls (webbservern loggar inte åtkomster). Ingen analys, ingen spårningspixel."
       },
       {
         "q": "Vad händer vid enhetsförlust utan EUDI?",

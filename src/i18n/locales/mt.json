@@ -5184,7 +5184,7 @@
       },
       {
         "q": "Kemm iddum tinżamm id-data fuq is-server?",
-        "a": "Il-filtru ta’ Aregoland huwa “kemm jista’ jkun ftit, kemm jista’ jkun għal żmien qasir”. Kategoriji: profil Aregoland → sat-tħassir. Cache tal-profil (tfittxija fid-direttorju) → 3 ijiem. Tokens tal-push → 90 jum wara l-aħħar heartbeat. Sħubija fil-kmamar → 30 jum wara l-aħħar heartbeat ta’ attività tal-kamra. Stediniet (Kodiċi QR) → 3 ijiem. Log tal-awditjar tal-Kustodju → 90 jum (GDPR Art. 15). Backup fis-sħaba → sakemm tibdlu int jew tħassar il-kont. “Ġebla tal-qabar” ta’ IDs imħassra → 30 jum. Messaġġi offlajn → ma jinħażnu bl-ebda mod fuq is-server (l-ebda store-and-forward; jistennew lokalment għand min jibgħat). Logs tal-aċċess ta’ Nginx → 28 jum (dijanjostika operattiva, l-ebda profili tal-utenti). L-ebda analitika, l-ebda pixel tat-traċċar."
+        "a": "Il-filtru ta’ Aregoland huwa “kemm jista’ jkun ftit, kemm jista’ jkun għal żmien qasir”. Kategoriji: profil Aregoland → sat-tħassir. Cache tal-profil (tfittxija fid-direttorju) → 3 ijiem. Tokens tal-push → 90 jum wara l-aħħar heartbeat. Sħubija fil-kmamar → 30 jum wara l-aħħar heartbeat ta’ attività tal-kamra. Stediniet (Kodiċi QR) → 3 ijiem. Log tal-awditjar tal-Kustodju → 90 jum (GDPR Art. 15). Backup fis-sħaba → sakemm tibdlu int jew tħassar il-kont. “Ġebla tal-qabar” ta’ IDs imħassra → 30 jum. Messaġġi offlajn → ma jinħażnu bl-ebda mod fuq is-server (l-ebda store-and-forward; jistennew lokalment għand min jibgħat). Logs tal-aċċess ta’ Nginx → ma jinkitbu xejn (is-server tal-web ma jirreġistrax l-aċċessi). L-ebda analitika, l-ebda pixel tat-traċċar."
       },
       {
         "q": "X’jiġri jekk titlef l-apparat mingħajr EUDI?",
