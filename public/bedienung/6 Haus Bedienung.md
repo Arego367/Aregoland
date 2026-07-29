@@ -64,7 +64,9 @@ Du bist automatisch der **Gründer**.
 
 ### Was ein Haus kostet
 
-**Nichts.** Ein eigenes Haus zu gründen und zu betreiben ist kostenlos — keine Monatsgebühr, keine Probezeit, kein Aufladen. Dein Haus wird auch nie gesperrt oder gelöscht, weil etwas nicht bezahlt wurde. Es gibt nichts, was du dafür tun musst.
+**Nichts.** Ein eigenes Haus zu gründen und zu betreiben ist kostenlos — keine Monatsgebühr, keine Probezeit, kein Aufladen. Dein Haus wird nicht gesperrt oder gelöscht, weil etwas nicht bezahlt wurde. Es gibt nichts, was du dafür tun musst.
+
+Das gilt, solange die Serverkosten gedeckt sind. Sollte das eines Tages nicht mehr reichen, kommt ein Abo — dann sagen wir rechtzeitig Bescheid.
 
 Wer die Serverkosten freiwillig mittragen möchte, findet im Geld-Bereich eine Konto-Nummer zum Überweisen: `Bedienung/9 Geld Bedienung.md`. Das ist eine reine Spende — sie schaltet nichts frei und ändert nichts an deinem Haus.
 

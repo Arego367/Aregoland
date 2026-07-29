@@ -33,9 +33,11 @@ interface MoneyScreenProps {
 // Spenden-Konto. Echte IBAN — eine Überweisung dorthin kommt an.
 const DONATION_IBAN = "DE78 2004 1177 0757 9634 00";
 
-// Empfänger-Name im Überweisungs-QR (EPC-Pflichtfeld). Für die Zustellung zählt
-// allein die IBAN; der Name steht in der Banking-App über der Überweisung.
-const DONATION_RECIPIENT = "Aregoland";
+// Empfänger-Name im Überweisungs-QR (EPC-Pflichtfeld). Muss der KONTOINHABER
+// sein, nicht der Projektname: Banken vergleichen den Namen seit Oktober 2025
+// mit dem echten Kontoinhaber und warnen den Spender bei Abweichung
+// („Name stimmt nicht überein"). Für die Zustellung zählt allein die IBAN.
+const DONATION_RECIPIENT = "Aras Wilkat";
 
 /**
  * Baut einen EPC-QR-/GiroCode-Text (Version 002, SCT) — den Standard, den

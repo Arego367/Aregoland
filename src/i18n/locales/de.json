@@ -644,7 +644,7 @@
     "copyPurposeAria": "Verwendungszweck kopieren",
     "copiedIban": "Konto-Nummer kopiert",
     "copiedPurpose": "Verwendungszweck kopiert",
-    "voluntaryNotice": "Freiwillig. Aregoland ist kostenlos und bleibt es. Wenn du nichts überweist, ändert sich für dich gar nichts."
+    "voluntaryNotice": "Freiwillig — du musst nichts zahlen. Aregoland bleibt kostenlos, solange die Serverkosten gedeckt sind. Reicht es eines Tages nicht mehr, kommt ein Abo — bis dahin ändert sich für dich nichts."
   },
   "weather": {
     "title": "Wetter",
@@ -4014,7 +4014,7 @@
     "officialAboutBackgroundP1": "Aregoland entstand aus einer einfachen Frage: Warum gibt es keine App, der man wirklich vertrauen kann?",
     "officialAboutBackgroundP2": "Als alleinerziehender Vater von zwei Töchtern im Grundschulalter wollte ich einen Ort schaffen, an dem Familien sicher miteinander kommunizieren können — ohne Datenhunger, ohne Algorithmen die süchtig machen, ohne Kompromisse beim Datenschutz. Aregoland ist kein Startup. Es ist ein Projekt aus Überzeugung, gebaut in den Abendstunden neben einem Vollzeitjob.",
     "officialAboutSupportTitle": "Projekt unterstützen",
-    "officialAboutSupportText": "Aregoland ist kostenlos — kein Datenhunger, keine Werbung, keine Kompromisse. Wer die Entwicklung unterstützen möchte, kann freiwillig etwas spenden. Muss aber niemand.",
+    "officialAboutSupportText": "Aregoland ist kostenlos — kein Datenhunger, keine Werbung, keine Kompromisse. Kostenlos bleibt es, solange ich die Serverkosten decken kann; darum hilft jede freiwillige Spende. Muss aber niemand.",
     "officialAboutSupportButton": "Zum Geld-Bereich",
     "officialNewsEmpty": "Zurzeit keine Neuigkeiten.",
     "officialTabOverview": "Aregoland",
