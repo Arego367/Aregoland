@@ -20,6 +20,7 @@ import { areChildCallsBlocked } from "@/app/lib/child-lock";
 import { externalizeMedia, hasMedia } from "@/app/lib/chat-media";
 import { PHOTO_MAX_EDGE } from "@/app/lib/moments";
 import { useMediaUrl, useChatMediaView } from "@/app/hooks/use-chat-media";
+import { useDraft } from "@/app/hooks/use-draft";
 import MediaPreviewTile from "@/app/components/MediaPreviewTile";
 import ContentLink from "@/app/components/ContentLink";
 import { logDiag } from "@/app/lib/diagnostics";
@@ -658,9 +659,22 @@ export default function ChatScreen({
     saveHistory(roomId, [...hist, msg]);
   }, [roomId]);
 
-  const [inputText, setInputText] = useState("");
+  // Support #91: angefangene Nachricht überlebt Verlassen des Chats und einen
+  // Neuaufbau der Oberfläche. Schlüssel je Room, damit jeder Chat seinen
+  // eigenen angefangenen Text behält. Wird beim Bearbeiten einer bestehenden
+  // Nachricht mitbenutzt (`handleEdit` schreibt ihren Text ins Feld) — bricht
+  // die Sitzung dann ab, steht der Text noch im Feld, aber als gewöhnlicher
+  // Entwurf: der Bearbeiten-Bezug ist weg. Sichtbar und harmlos; der Text
+  // verloren zu geben wäre schlechter.
+  const [inputText, setInputText, clearInputDraft] = useDraft(roomId ? `chat:${roomId}` : null);
   const [replyTo, setReplyTo] = useState<Message | null>(null);
-  const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
+  // Support #91: Welche Nachricht gerade bearbeitet wird, überlebt den Neuaufbau
+  // zusammen mit dem Text. Ohne diesen Bezug stünde der Text nach einem
+  // Neuaufbau als NEUE Nachricht im Feld und ein Fingertipp auf Senden postete
+  // sie ein zweites Mal. `""` heißt „nicht am Bearbeiten" (alle Prüfstellen
+  // fragen nur, ob überhaupt etwas gesetzt ist).
+  const [editingMessageId, setEditingMessageId, clearEditingDraft] =
+    useDraft(roomId ? `chat-editing:${roomId}` : null);
   const [isClearDialogOpen, setIsClearDialogOpen] = useState(false);
   // Forgejo #24: Bestätigung für „Konto löschen" (Eintrag samt alter Geräte-IDs tilgen).
   const [isDeleteContactDialogOpen, setIsDeleteContactDialogOpen] = useState(false);
@@ -1764,13 +1778,21 @@ export default function ChatScreen({
   const handleSendMessage = async () => {
     if (!inputText.trim()) return;
 
+    // Der Text ist ab hier übernommen (er wird gleich lokal gespeichert, und um
+    // die Zustellung kümmert sich die Outbox) — also den Entwurf JETZT
+    // abschließen, vor dem ersten `await`. Sonst schriebe ein Verlassen des
+    // Chats mitten im Senden den bereits gesendeten Text wieder als Entwurf
+    // zurück. Die laufende Funktion arbeitet mit `inputText` weiter: der
+    // React-Wert wechselt erst beim nächsten Render.
+    clearInputDraft();
+    clearEditingDraft();
+
     if (editingMessageId) {
       setMessages((prev) => prev.map((msg) =>
         msg.id === editingMessageId ? { ...msg, text: inputText, isEdited: true } : msg
       ));
       // Edit-Signal an Peer senden
       sendP2PEdit(editingMessageId, inputText);
-      setEditingMessageId(null);
     } else {
       const newMessage: Message = {
         id: Date.now().toString(),
@@ -1794,7 +1816,6 @@ export default function ChatScreen({
         ));
       }
     }
-    setInputText("");
     setReplyTo(null);
   };
 
@@ -1953,7 +1974,7 @@ export default function ChatScreen({
     recordingChunksRef.current = [];
   }, []);
 
-  const handleReply = (msg: Message) => { setReplyTo(msg); setEditingMessageId(null); };
+  const handleReply = (msg: Message) => { setReplyTo(msg); clearEditingDraft(); };
   const handleEdit = (msg: Message) => { setEditingMessageId(msg.id); setInputText(msg.text); setReplyTo(null); };
   const handleDeleteMessage = (msgId: string) => { setMessages((prev) => prev.filter((m) => m.id !== msgId)); };
   const handleDeleteForBoth = (msgId: string) => {
@@ -2526,7 +2547,7 @@ export default function ChatScreen({
           {editingMessageId && (
             <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="bg-surface/50 backdrop-blur-md border-b border-line px-4 py-2 flex items-center justify-between">
               <div className="flex items-center gap-3"><Pencil size={18} className="text-accent" aria-hidden="true" /><p className="text-accent text-sm font-bold">{t('chat.edit.title')}</p></div>
-              <button onClick={() => { setEditingMessageId(null); setInputText(""); }} className="min-h-[44px] min-w-[44px] -my-[6px] flex items-center justify-center hover:bg-fg/10 rounded-full text-fg-muted hover:text-fg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label={t('chat.edit.cancel')}><X size={20} aria-hidden="true" /></button>
+              <button onClick={() => { clearEditingDraft(); clearInputDraft(); }} className="min-h-[44px] min-w-[44px] -my-[6px] flex items-center justify-center hover:bg-fg/10 rounded-full text-fg-muted hover:text-fg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label={t('chat.edit.cancel')}><X size={20} aria-hidden="true" /></button>
             </motion.div>
           )}
         </AnimatePresence>

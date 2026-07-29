@@ -98,6 +98,8 @@ import {
 } from "@/app/lib/space-chats";
 import { hasMedia, deleteChatMedia } from "@/app/lib/chat-media";
 import { useMediaUrl, useChatMediaView } from "@/app/hooks/use-chat-media";
+import { useDraft } from "@/app/hooks/use-draft";
+import { rememberSpacePlace } from "@/app/lib/ui-restore";
 import MediaPreviewTile from "@/app/components/MediaPreviewTile";
 import { getSigningKey, requiresTouchToSign } from "@/app/auth/identity";
 import { sendWakeup } from "@/app/lib/signal/push-wakeup";
@@ -735,7 +737,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [openChannel, setOpenChannel] = useState<SpaceChannel | null>(null);
   const [showChannelRoles, setShowChannelRoles] = useState(false);
   const [chatMessages, setChatMessages] = useState<SpaceChatMessage[]>([]);
-  const [chatInput, setChatInput] = useState("");
+  // Support #91: angefangene Kanal-Nachricht überlebt Kanalwechsel, Weggehen aus
+  // dem Haus und einen Neuaufbau der Oberfläche. Schlüssel je Kanal, damit jeder
+  // Kanal seinen eigenen angefangenen Text behält.
+  const [chatInput, setChatInput, clearChatInputDraft] = useDraft(
+    openChannel ? `space-chat:${openChannel.id}` : null,
+  );
   const chatEndRef = useRef<HTMLDivElement>(null);
   // 863f: Wiederhol-Bremse für die Vollmacht-Pflege (Signatur des letzten Laufs
   // je Haus) — siehe `maintainRoleDelegations`.
@@ -884,8 +891,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
   // News/Posts
   const [showCreatePost, setShowCreatePost] = useState(false);
-  const [postTitle, setPostTitle] = useState("");
-  const [postText, setPostText] = useState("");
+  // Support #91: angefangener Haus-Beitrag bleibt stehen — je Haus ein eigener
+  // Entwurf, damit er beim Wechsel nicht im falschen Haus auftaucht.
+  const [postTitle, setPostTitle, clearPostTitleDraft] = useDraft(
+    selectedSpace ? `space-post-title:${selectedSpace.id}` : null,
+  );
+  const [postText, setPostText, clearPostTextDraft] = useDraft(
+    selectedSpace ? `space-post-text:${selectedSpace.id}` : null,
+  );
   const [postBadge, setPostBadge] = useState<SpacePost["badge"]>("news");
   const [postPinned, setPostPinned] = useState(false);
   // 1171a: Vorraum-Flag — Posts mit `public === true` sehen auch Gäste.
@@ -3386,7 +3399,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (postBadge === "event" && updated.visibility === "public") {
       maybeBroadcastSpaceCalendar(updated);
     }
-    setPostTitle(""); setPostText(""); setPostBadge("news"); setPostPinned(false); setPostPublic(false);
+    clearPostTitleDraft(); clearPostTextDraft(); setPostBadge("news"); setPostPinned(false); setPostPublic(false);
     setPostEventDate(""); setPostEventTime(""); setPostEventLocation("");
     setShowCreatePost(false);
   };
@@ -4465,11 +4478,29 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingChannelOpenId, selectedSpace?.id]);
 
+  // Support #91: den Ort im Haus mitschreiben (welches Haus, welcher Reiter,
+  // welcher Kanal). App.tsx kennt nur „Bildschirm = Häuser"; dieser Teil liegt
+  // allein hier. Auf der Häuser-Liste (`view !== "detail"`) wird der Ort
+  // gelöscht — sonst führte die Rückkehr in ein Haus, das der Nutzer längst
+  // verlassen hat.
+  useEffect(() => {
+    if (view !== "detail" || !selectedSpace) {
+      rememberSpacePlace(null);
+      return;
+    }
+    rememberSpacePlace({
+      spaceId: selectedSpace.id,
+      tab: activeTab,
+      ...(openChannel ? { channelId: openChannel.id } : {}),
+    });
+  }, [view, selectedSpace?.id, activeTab, openChannel?.id]);
+
   const handleOpenChannel = (channel: SpaceChannel) => {
     setOpenChannel(channel);
     const opened = loadSpaceChatMessages(channel.id);
     setChatMessages(opened);
-    setChatInput("");
+    // Kein Leeren des Eingabefelds mehr (Support #91): `useDraft` sichert den
+    // angefangenen Text beim alten Kanal und holt den des neuen zurück.
     connectToChannel(channel);
     // 873u: Kanal als gelesen markieren — bis zur neuesten bekannten Nachricht
     // (nicht „jetzt"): so bleibt eine Nachricht, die während des Lesens per
@@ -4497,7 +4528,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     retryPendingDecryptRef.current = null; // 664: Anlauf nur bei offenem Channel
     setOpenChannel(null);
     setChatMessages([]);
-    setChatInput("");
+    // Angefangener Text bleibt beim Kanal liegen (Support #91) — `useDraft`
+    // schreibt ihn beim Schlüssel-Wechsel dorthin zurück.
     setShowChannelRoles(false);
     setSendError(null);
   };
@@ -4516,7 +4548,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       ...(mentions.length > 0 ? { mentions } : {}),
     };
     sendSpaceChatMsg(msg);
-    setChatInput("");
+    // Abgeschickt → Entwurf direkt abschließen (nicht über den State-Setzer):
+    // der Weg wirkt auch dann, wenn die Ansicht im selben Zug wechselt.
+    clearChatInputDraft();
     setShowMentions(false);
   };
 

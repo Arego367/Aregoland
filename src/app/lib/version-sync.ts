@@ -4,25 +4,28 @@
  * Pollt `/version` (Sub 1261a) und vergleicht den vom Server gemeldeten
  * `buildCommit` mit dem im Bundle eingebauten `__BUILD_COMMIT__`. Bei Drift:
  *
- *   * Phase 1 (soft, sofort)   → startSilentAutoUpdate() lädt die neue
- *                                Version im Hintergrund und schaltet beim
- *                                nächsten Vordergrund-Wechsel still um
- *                                (kein Banner, kein Klick).
+ *   * Phase 1 (soft, sofort)   → startSilentAutoUpdate() legt die neue
+ *                                Version im Hintergrund bereit. Sie wird erst
+ *                                beim nächsten ECHTEN Kaltstart aktiv — die
+ *                                laufende Sitzung wird nie unterbrochen.
  *   * Phase 2 (hard, > 24 h)   → UpdateRequiredScreen blockiert die App.
  *
  * Die Frist wird in localStorage als „seit-wann-veraltet"-Zeitstempel pro
  * Server-Commit gespeichert. Beim Wechsel des lokalen Bundles wird der
  * Eintrag automatisch verworfen (Schlüssel enthält den lokalen Commit).
  *
- * Trigger:
+ * Wann geprüft wird:
  *   * Cold-Start nach App-Mount
  *   * alle 5 min (setInterval)
  *   * bei `visibilitychange` (Tab wird sichtbar nach Hintergrund)
  *
+ * Geprüft heißt hier NUR: nachsehen und die neue Version bereitlegen. Geladen
+ * wird die Seite dabei nie — dazu Support #91 unten bei startSilentAutoUpdate().
+ *
  * Service-Worker-Update: `registration.update()` zieht den neuen sw.js, der
  * dank `skipWaiting()` + `clients.claim()` (in src/sw.ts) sofort aktiviert.
- * Danach reicht `location.reload()` — die neue index.html und Assets kommen
- * über den frisch installierten Cache.
+ * Beim nächsten Kaltstart kommen die neue index.html und Assets aus dem frisch
+ * installierten Cache.
  */
 
 import { useEffect, useState, useCallback } from "react";
@@ -30,12 +33,7 @@ import { getShellInfo } from "@/app/lib/native/bridge";
 import { applyKnownCommits } from "./bundle-integrity";
 import { reloadWithTransition } from "./boot-splash";
 import { isEmbeddedShell } from "./server-base";
-import { otaCheckNow, otaStagedVersion } from "./native/ota";
-import {
-  decideOtaSwap,
-  nextReloadBudget,
-  type ReloadBudgetState,
-} from "./ota-swap";
+import { otaCheckNow } from "./native/ota";
 
 declare const __BUILD_COMMIT__: string;
 
@@ -125,68 +123,26 @@ function writeDriftSince(localCommit: string, serverCommit: string, value: numbe
   }
 }
 
+// Alt-Bestand: Schlüssel des früheren Stillen-Reload-Budgets. Der stille Reload
+// selbst ist weg (Support #91) — die Einträge werden nur noch mit aufgeräumt,
+// damit sie nicht ewig im Speicher der bestehenden Installationen liegen.
+const RELOAD_ATTEMPT_PREFIX = "version-reload-attempt:";
+
 function clearAllDriftKeys(keepPair?: { localCommit: string; serverCommit: string }): void {
   try {
     const keepDrift = keepPair ? driftStorageKey(keepPair.localCommit, keepPair.serverCommit) : null;
-    const keepAttempt = keepPair ? reloadAttemptKey(keepPair.localCommit, keepPair.serverCommit) : null;
     const toRemove: string[] = [];
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
       if (!key) continue;
       if (!key.startsWith(STORAGE_KEY_PREFIX) && !key.startsWith(RELOAD_ATTEMPT_PREFIX)) continue;
-      if (key === keepDrift || key === keepAttempt) continue;
+      if (key === keepDrift) continue;
       toRemove.push(key);
     }
     for (const key of toRemove) localStorage.removeItem(key);
   } catch {
     // Best-effort; nichts kritisch wenn alte Einträge liegen bleiben.
   }
-}
-
-// ── Stilles-Reload-Budget (Frieren beim Öffnen) ──────────────────────────────
-// Der stille Reload lädt nur, was der Service Worker liefert. Scheitert das
-// Netz genau im Aufwach-Moment (Funk noch nicht oben, Zombie-Socket), liefert
-// der SW-Fallback die GECACHTE ALTE index.html — die frisch gebootete Seite
-// erkennt dieselbe Drift erneut und würde beim nächsten Sichtbar-Werden wieder
-// laden: „die App aktualisiert sich bei jedem Öffnen", jedes Mal hinter dem
-// Vollbild-Splash. Das Budget erlaubt pro Commit-Paar nur wenige stille
-// Versuche je Zeitfenster; danach bleibt die alte Version ruhig stehen. Der
-// Hard-Block (24 h) bietet weiter den manuellen Weg (applyVersionUpdate zählt
-// bewusst NICHT gegen das Budget), und ein echter neuer Deploy ändert das
-// Commit-Paar → frisches Budget.
-const RELOAD_ATTEMPT_PREFIX = "version-reload-attempt:";
-
-function reloadAttemptKey(localCommit: string, serverCommit: string): string {
-  return `${RELOAD_ATTEMPT_PREFIX}${localCommit}:${serverCommit}`;
-}
-
-/**
- * Einen stillen Reload-Versuch verbuchen; `false` = Budget aufgebraucht.
- * Die Rechnung selbst (Fenster, Höchstzahl) ist rein und unit-getestet
- * (`nextReloadBudget` in ota-swap.ts); hier nur die localStorage-Anbindung.
- */
-function tryConsumeReloadBudget(localCommit: string, serverCommit: string): boolean {
-  const key = reloadAttemptKey(localCommit, serverCommit);
-  let prev: ReloadBudgetState | null = null;
-  try {
-    const raw = localStorage.getItem(key);
-    if (raw) {
-      const parsed = JSON.parse(raw) as { count?: number; last?: number };
-      if (typeof parsed.count === "number" && typeof parsed.last === "number") {
-        prev = { count: parsed.count, last: parsed.last };
-      }
-    }
-  } catch {
-    // Kaputter Eintrag → wie leer behandeln.
-  }
-  const { allowed, next } = nextReloadBudget(prev, Date.now());
-  if (!allowed) return false;
-  try {
-    localStorage.setItem(key, JSON.stringify(next));
-  } catch {
-    // Speicher voll — lieber laden als klemmen; das Budget greift dann eben nicht.
-  }
-  return true;
 }
 
 /**
@@ -342,7 +298,8 @@ export async function applyVersionUpdate(): Promise<void> {
       // Eingebettet (Weg A): keinen Service-Worker — die neue Version besorgt
       // der Rust-Downloader (signiertes Bundle). Erst stagen lassen, sonst
       // serviert der Reload denselben Stand. Fehler egal: der Reload folgt
-      // trotzdem (manueller Weg, zählt bewusst nicht gegen das Budget).
+      // trotzdem — hier hat der Nutzer selbst auf „Jetzt aktualisieren"
+      // getippt, das ist der einzige Weg, der die Seite noch neu lädt.
       await otaCheckNow();
     } else if ("serviceWorker" in navigator) {
       const reg = await navigator.serviceWorker.getRegistration();
@@ -364,18 +321,27 @@ export async function applyVersionUpdate(): Promise<void> {
  * Stilles Auto-Update (Aufgabe 38).
  *
  * Ersetzt den früheren „Neue Version verfügbar“-Soft-Banner. Sobald der Server
- * (`/version`) einen neueren Web-Bundle-Commit meldet, lädt der Service-Worker
- * die neue Version im Hintergrund (`registration.update()` → `skipWaiting()` +
- * `clients.claim()` aus src/sw.ts aktivieren sie sofort). Der sichtbare Wechsel
- * (`reloadWithTransition()` — Boot-Splash statt weißem Screen, Support #54) wird
- * auf den nächsten Vordergrund-Wechsel verschoben —
- * nie mitten in der Nutzung, damit keine laufenden Eingaben verloren gehen. Ein
- * echter Cold-Start zieht den neuen Bundle ohnehin über den Netz-first-
- * Navigation-Handler in src/sw.ts.
+ * (`/version`) einen neueren Web-Bundle-Commit meldet, wird die neue Version im
+ * Hintergrund BEREITGELEGT: im Web über den Service-Worker
+ * (`registration.update()` → `skipWaiting()` + `clients.claim()` aus src/sw.ts),
+ * in der eingebetteten Hülle über den signatur-prüfenden Rust-Downloader
+ * (`otaCheckNow()`, 2.9.5).
+ *
+ * **Kein Reload aus der laufenden Sitzung heraus (Support #91).** Die
+ * bereitgelegte Version wird erst beim nächsten ECHTEN Kaltstart aktiv — im Web
+ * über den Netz-first-Navigation-Handler in src/sw.ts, in der Hülle über den
+ * Aktive-Version-Zeiger beim Start. Früher schaltete der Updater beim
+ * Vordergrund-Wechsel (`visibilitychange` → `visible`) still um, in der Annahme,
+ * das sei „nie mitten in der Nutzung". Die Annahme war falsch: aus dem
+ * Hintergrund zurückzukommen IST mitten in der Nutzung — der Nutzer will genau
+ * da weitermachen, wo er war. Ein Anruf während des Tippens hat so den halb
+ * geschriebenen Text und die Stelle gekostet. Ein Reload verliert grundsätzlich
+ * beides; darum passiert er nicht mehr von selbst.
  *
  * Der Hard-Block (`UpdateRequiredScreen`) bleibt als optionaler „Pflicht-Update-
  * sofort“-Kanal für Breaking-Changes erhalten und ist hier bewusst nicht
- * angefasst. Native-APK-Updates laufen weiterhin über den Play Store
+ * angefasst — dort lädt der Nutzer mit Ansage und auf eigenen Knopfdruck.
+ * Native-APK-Updates laufen weiterhin über den Play Store
  * (`NativeUpdateBanner`) — ein Reload kann die nicht aktualisieren.
  *
  * Läuft als globaler Singleton, einmal aus main.tsx gestartet.
@@ -448,15 +414,25 @@ function subscribeVersion(listener: VersionListener): () => void {
   return () => { versionListeners.delete(listener); };
 }
 
-async function warmServiceWorker(): Promise<void> {
-  if (!("serviceWorker" in navigator)) return;
+/**
+ * Neue Version im Hintergrund bereitlegen (Web/PWA). `false` = hat nicht
+ * geklappt, der nächste Poll soll es erneut versuchen.
+ */
+async function warmServiceWorker(): Promise<boolean> {
+  if (!("serviceWorker" in navigator)) return false;
   try {
     const reg = await navigator.serviceWorker.getRegistration();
-    if (!reg) return;
+    // Registrierung steht noch nicht: `startSilentAutoUpdate()` läuft aus dem
+    // Bridge-Init heraus, der Service-Worker wird erst im `load`-Listener
+    // angemeldet. Meldet /version in diesem Fenster eine Drift, gibt es hier
+    // noch nichts vorzuwärmen — kein Erfolg, also erneut versuchen.
+    if (!reg) return false;
     await reg.update();
     if (reg.waiting) reg.waiting.postMessage({ type: "SKIP_WAITING" });
+    return true;
   } catch {
     // offline o.ä. — der nächste Poll versucht es erneut.
+    return false;
   }
 }
 
@@ -465,90 +441,56 @@ export function startSilentAutoUpdate(): void {
   silentAutoUpdateStarted = true;
   if (typeof document === "undefined") return;
 
-  let pendingReload = false;
+  // Merker: die neue Version liegt bereit und wird beim nächsten Kaltstart
+  // aktiv. Er verhindert nur, dass wir bei jedem 5-Min-Poll erneut vorwärmen
+  // bzw. den Downloader anstoßen — er löst NICHTS aus.
+  let updateReady = false;
   const embedded = isEmbeddedShell();
   let otaCheckInFlight = false;
 
   // Eingebettet (Weg A): kein Service-Worker — die neue Version besorgt der
-  // Rust-Downloader der Hülle (signiertes Bundle, ota_downloader.rs).
-  // `pendingReload` wird erst gesetzt, wenn wirklich ein ANDERES Bundle
-  // bereitliegt: ein Reload vorher servierte denselben Stand und verbrennte
-  // nur das Budget (Frieren-Fix). Der Downloader selbst drosselt (kein
-  // Doppel-Lauf; ein signatur-gescheitertes Bundle wird nicht erneut geladen),
-  // sodass der 5-Min-Poll hier höchstens einen kleinen Manifest-Abruf kostet.
+  // Rust-Downloader der Hülle (signiertes Bundle, ota_downloader.rs). Der
+  // Downloader selbst drosselt (kein Doppel-Lauf; ein signatur-gescheitertes
+  // Bundle wird nicht erneut geladen), sodass der 5-Min-Poll hier höchstens
+  // einen kleinen Manifest-Abruf kostet. Aktiv wird das gestagte Bundle beim
+  // nächsten Start der Hülle — die laufende Sitzung bleibt auf ihrer Version.
   const ensureOtaStaged = async (localCommit: string): Promise<void> => {
     if (otaCheckInFlight) return;
     otaCheckInFlight = true;
     try {
       const staged = await otaCheckNow();
-      if (staged && staged !== localCommit) pendingReload = true;
+      if (staged && staged !== localCommit) updateReady = true;
     } finally {
       otaCheckInFlight = false;
     }
   };
 
   // Am gemeinsamen Versions-Store hängen — kein eigener Poll mehr. Bei Web-
-  // Bundle-Drift (info.state): im Web den Service-Worker vorwärmen und Reload
-  // merken; eingebettet den Downloader anstoßen (der Merker kommt erst mit dem
-  // gestagten Bundle). Der Native-State läuft über den Play Store und ist per
-  // Reload nicht lösbar.
+  // Bundle-Drift (info.state): im Web den Service-Worker vorwärmen; eingebettet
+  // den Downloader anstoßen. Der Native-State läuft über den Play Store und ist
+  // per Web-Update ohnehin nicht lösbar.
+  let warmInFlight = false;
   const onInfo = (info: VersionInfo) => {
-    if (pendingReload || info.state === "ok") return;
+    if (updateReady || info.state === "ok") return;
     if (embedded) {
       void ensureOtaStaged(info.localCommit);
       return;
     }
-    pendingReload = true;
-    void warmServiceWorker();
+    // Merker erst bei ERFOLG setzen — sonst bliebe ein gescheitertes
+    // Vorwärmen (Service-Worker noch nicht angemeldet, offline) für den Rest
+    // der Sitzung stehen und die neue Version käme nie in den Cache.
+    if (warmInFlight) return;
+    warmInFlight = true;
+    void warmServiceWorker()
+      .then((ok) => { if (ok) updateReady = true; })
+      .finally(() => { warmInFlight = false; });
   };
   subscribeVersion(onInfo);
   onInfo(storeInfo);
 
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState !== "visible") return;
-    // Vordergrund-Wechsel ist ein sicherer Moment (der Nutzer hat in dieser
-    // Sitzung noch nichts eingegeben). Erst den Store auffrischen (gebündelt mit
-    // dem Store-eigenen visibilitychange-Poll), dann bei bereitliegender oder
-    // frisch erkannter neuer Version still durchschalten.
-    void (async () => {
-      const info = await refreshVersionStore();
-      if (!pendingReload) return;
-      // Frisch gegengeprüft: Drift weg oder Server gerade nicht erreichbar
-      // (state "ok" ohne serverCommit) → jetzt nicht laden. Kommt die Drift
-      // wieder, re-armiert onInfo den Merker von selbst.
-      if (info.state === "ok" || !info.serverCommit) {
-        pendingReload = false;
-        return;
-      }
-      if (embedded) {
-        // Frisch gegengeprüft (Zeiger der Hülle): liegt doch kein anderes
-        // Bundle bereit, nicht laden — der Reload servierte denselben Stand.
-        // Downloader ggf. erneut anstoßen; der Merker re-armiert sich, sobald
-        // er liefert.
-        const staged = await otaStagedVersion();
-        const action = decideOtaSwap({
-          driftState: info.state,
-          serverCommit: info.serverCommit,
-          localCommit: info.localCommit,
-          stagedVersion: staged,
-        });
-        if (action !== "reload") {
-          pendingReload = false;
-          if (action === "check") void ensureOtaStaged(info.localCommit);
-          return;
-        }
-      }
-      // Frieren beim Öffnen: höchstens wenige stille Versuche je Commit-Paar —
-      // sonst lädt eine Seite, die immer wieder den alten Stand serviert
-      // bekommt, bei JEDEM Öffnen erneut (Reload-Schleife hinterm Splash).
-      if (!tryConsumeReloadBudget(info.localCommit, info.serverCommit)) {
-        pendingReload = false;
-        return;
-      }
-      pendingReload = false;
-      reloadWithTransition();
-    })();
-  });
+  // Bewusst KEIN visibilitychange-Reload mehr (Support #91). Der Store pollt
+  // beim Vordergrund-Wechsel ohnehin selbst (ensureVersionStorePolling) — das
+  // hält die bereitgelegte Version frisch, ohne die Sitzung anzufassen.
 }
 
 /**

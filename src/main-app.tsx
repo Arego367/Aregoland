@@ -85,8 +85,9 @@
     // sicher, dass der erste App-Frame schon steht.
     requestAnimationFrame(() => requestAnimationFrame(() => hideBootSplash()));
 
-    // Aufgabe 38: stilles Auto-Update — neue Web-Version im Hintergrund laden und
-    // beim nächsten Vordergrund-Wechsel still aktivieren (kein Banner, kein Klick).
+    // Aufgabe 38: stilles Auto-Update — neue Web-Version im Hintergrund
+    // bereitlegen (kein Banner, kein Klick). Aktiv wird sie erst beim nächsten
+    // echten Kaltstart; die laufende Sitzung wird nie unterbrochen (Support #91).
     startSilentAutoUpdate();
   });
 

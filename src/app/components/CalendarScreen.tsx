@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect, useCallback, useRef, useLayoutEffect } from "react";
+import { useDraft } from "@/app/hooks/use-draft";
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, ChevronLeft, ChevronRight, X, Trash2, Edit2, Copy, Clock, CalendarPlus, Search, Repeat, UserPlus, Check, XCircle, HelpCircle, Timer, GripVertical, Settings, ChevronDown, ChevronUp, Tag, Save, BellOff, Bell, Users, Cake, Import, PenLine, EyeOff, ListFilter, Briefcase, Lock, Dumbbell, CheckCircle2, AlertTriangle, ClipboardCheck } from "lucide-react";
 import ProfileAvatar from "./ProfileAvatar";
@@ -4440,7 +4441,15 @@ function EventFormModal({
   const isSeriesInstance = !!(initial?.rrule && instanceDate && instanceDate !== initial.date);
   const [recurrenceScope, setRecurrenceScope] = useState<RecurrenceScope | null>(isSeriesInstance ? null : 'all');
 
-  const [title, setTitle] = useState(initial?.title ?? "");
+  // Support #91: Bei einem NEUEN Termin überleben Titel und Notiz das Schließen
+  // des Formulars und einen Neuaufbau der Oberfläche. Beim Bearbeiten eines
+  // bestehenden Termins bewusst nicht — dort steht der Text schon im Termin,
+  // und ein wiederhergestellter Entwurf landete später als NEUER Termin.
+  const eventDraftKey = initial ? null : "calendar-event";
+  const [title, setTitle, clearTitleDraft] = useDraft(
+    eventDraftKey ? `${eventDraftKey}-title` : null,
+    initial?.title ?? "",
+  );
   // Bei Serien-Instanzen: Default-Datum = Klick-Datum (mental „diesen Termin"); bei 'all' setzt der Scope-Picker zurück.
   const [date, setDate] = useState(isSeriesInstance && instanceDate ? instanceDate : (initial?.date ?? defaultDate));
   const [startTime, setStartTime] = useState(initial?.startTime ?? defaultStartTime ?? "09:00");
@@ -4479,7 +4488,10 @@ function EventFormModal({
   const [color, setColor] = useState(initial?.color ?? defaults.color);
   const [labelText, setLabelText] = useState(initial?.label ?? defaults.label ?? "");
   const [address, setAddress] = useState(initial?.address ?? "");
-  const [note, setNote] = useState(initial?.note ?? "");
+  const [note, setNote, clearNoteDraft] = useDraft(
+    eventDraftKey ? `${eventDraftKey}-note` : null,
+    initial?.note ?? "",
+  );
   // Neue Termine: „Privat" standardmäßig AN (App-Default, Aufgabe 484).
   // Bearbeiten: gespeicherten Wert bewahren (Bestand ohne Flag = false).
   const [shielded, setShielded] = useState<boolean>(initial ? (initial.shielded ?? false) : true);
@@ -4745,6 +4757,11 @@ function EventFormModal({
     const finalPriority: 'fixed' | 'flexible' = (!priorityTouched && overlappingBlocks.some((b) => blockTypeLocksPriority(effectiveBlockType(b))))
       ? 'fixed'
       : priority;
+    // Entwurf VOR `onSave` abschließen: `onSave` schließt das Formular, und ein
+    // State-Setzer danach liefe auf einer bereits ausgehängten Komponente ins
+    // Leere — der abgeschickte Text stünde beim nächsten Öffnen wieder da.
+    clearTitleDraft();
+    clearNoteDraft();
     onSave({
       id: initial?.id ?? generateId(),
       title: title.trim(),

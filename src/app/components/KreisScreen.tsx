@@ -40,6 +40,7 @@ import NewGroupModal from "./NewGroupModal";
 import Button from "./Button";
 import { AdaptiveSheet, DialogTitle } from "./ui/AppDialog";
 import { showAppToast } from "@/app/lib/app-toast";
+import { useDraft } from "@/app/hooks/use-draft";
 import ContentLink from "@/app/components/ContentLink";
 import { buildPersonIndex } from "@/app/lib/person-identity";
 import { loadPersistedChats, type PersistedChat } from "@/app/lib/chats";
@@ -1113,6 +1114,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           Gruppe. */}
       {identity && composeGroup && (
         <MomentComposeSheet
+          circleId={composeGroup.id}
           circleLabel={composeGroup.name}
           members={groupMemberPersonsById[composeGroup.id] ?? []}
           onClose={() => setComposeGroup(null)}
@@ -1817,8 +1819,10 @@ function PinboardComposeSheet({ group, identity, memberDeviceIds, onClose }: {
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const [text, setText] = useState("");
-  const [link, setLink] = useState("");
+  // Support #91: angefangener Pinnwand-Eintrag überlebt das Schließen des
+  // Blattes und einen Neuaufbau der Oberfläche — je Kreis ein eigener Entwurf.
+  const [text, setText, clearTextDraft] = useDraft(`kreis-pinboard:${group.id}`);
+  const [link, setLink, clearLinkDraft] = useDraft(`kreis-pinboard-link:${group.id}`);
   const [photo, setPhoto] = useState<{ dataUrl: string; mime: string } | null>(null);
   const canSave = text.trim().length > 0 || link.trim().length > 0 || photo !== null;
   const save = async () => {
@@ -1833,6 +1837,11 @@ function PinboardComposeSheet({ group, identity, memberDeviceIds, onClose }: {
     const entry = addOwnPinboardEntry(group.id, { text, link, photoId, photoMime }, { deviceId: identity.deviceId, name: ownDisplayName() });
     announcePinboardEntry(entry, memberDeviceIds);
     if (photoId && photo) announceAttachment(photoId, { dataUrl: photo.dataUrl, mime: photo.mime, groupId: group.id }, memberDeviceIds);
+    // Abgeschickt → Entwurf abschließen, und zwar VOR `onClose`: das Blatt geht
+    // im selben Zug zu, ein State-Setzer danach liefe auf einer ausgehängten
+    // Komponente ins Leere und der Text käme beim nächsten Öffnen wieder hoch.
+    clearTextDraft();
+    clearLinkDraft();
     onClose();
   };
   return (
@@ -3418,18 +3427,24 @@ function MomentCommentInput({ onSend }: { onSend: (text: string) => void }) {
 
 /** Moment-teilen-Sheet: Text + optionales Foto (komprimiert) + sichtbare Empfänger. */
 function MomentComposeSheet({
+  circleId,
   circleLabel,
   members,
   onClose,
   onShare,
 }: {
+  /** Kreis, für den geschrieben wird — hält den Entwurf an der richtigen Runde. */
+  circleId: string;
   circleLabel: string;
   members: AvatarPerson[];
   onClose: () => void;
   onShare: (text: string, photo?: string, video?: string) => void;
 }) {
   const { t } = useTranslation();
-  const [text, setText] = useState("");
+  // Support #91: angefangener Moment-Text überlebt das Schließen des Blattes
+  // und einen Neuaufbau der Oberfläche — je Kreis ein eigener Entwurf, sonst
+  // stünde der für Runde A gedachte Text im Feld für Runde B.
+  const [text, setText, clearTextDraft] = useDraft(`kreis-moment:${circleId}`);
   const [photo, setPhoto] = useState<string | undefined>(undefined);
   const [video, setVideo] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
@@ -3521,7 +3536,7 @@ function MomentComposeSheet({
           </span>
           <span className="text-xs text-fg-muted truncate">{t("kreis.memberCount", { count: members.length })}</span>
         </div>
-        <Button block disabled={!canShare} onClick={() => onShare(text.trim(), photo, video)}>
+        <Button block disabled={!canShare} onClick={() => { const t = text.trim(); clearTextDraft(); onShare(t, photo, video); }}>
           {busy ? t("kreis.composeBusy") : t("kreis.composeShare")}
         </Button>
       </div>

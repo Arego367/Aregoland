@@ -85,6 +85,8 @@ import {
 import { type MenschenEntry } from "@/app/lib/menschen";
 import { runMenschenMigrationOnce } from "@/app/lib/menschen-migration";
 import { applyTheme, loadTheme } from "@/app/lib/theme";
+import { rememberScreen, readSpot, type UiSpot } from "@/app/lib/ui-restore";
+import { pruneDrafts } from "@/app/lib/drafts";
 import { initBackground } from "@/app/lib/background";
 import { runGroupToSpaceRollbackOnce } from "@/app/lib/group-to-space-rollback";
 import {
@@ -334,9 +336,103 @@ export default function App() {
   useEffect(() => { activeChatDataRef.current = activeChatData; }, [activeChatData]);
   const currentScreenRef = useRef(currentScreen);
   useEffect(() => { currentScreenRef.current = currentScreen; }, [currentScreen]);
+
+  // Support #91: den aktuellen Ort mitschreiben, damit ein Neuaufbau der
+  // Oberfläche ihn nicht kostet. Läuft bei jedem Ortswechsel — das sind
+  // Nutzer-Aktionen, also selten genug für einen localStorage-Schreibvorgang.
+  //
+  // Der ALLERERSTE Lauf wird übersprungen, solange eine gemerkte Stelle noch
+  // aussteht: `currentScreen` ist dann noch der Startwert „dashboard", und ein
+  // Schreibvorgang würde die gemerkte Stelle im Speicher überbügeln, bevor sie
+  // angewendet ist. Stirbt der Prozess in genau diesem Fenster — und Android
+  // räumt eine frisch aufgebaute WebView durchaus gleich wieder ab —, wäre die
+  // Stelle endgültig weg. Sobald sie angewendet ist, schreibt der Effekt
+  // wieder ganz normal.
+  const spotPendingRef = useRef(false);
+  useEffect(() => {
+    if (spotPendingRef.current) return;
+    rememberScreen({
+      screen: currentScreen,
+      chat: activeChatData,
+      groupId: groupProfileData?.groupId ?? null,
+      returnTo,
+    });
+  }, [currentScreen, activeChatData, groupProfileData, returnTo]);
+
+  // Support #91: liegengebliebene Entwürfe einmal beim Start wegräumen.
+  useEffect(() => { pruneDrafts(); }, []);
   // 448bd: Ref auf openChat, damit der „neue Nachricht"-Toast (use-p2p-handlers,
   // vor openChat instanziiert) beim Antippen direkt in den Chat führen kann.
   const openChatRef = useRef<((chatId: string, data: { id: string; name: string; avatarUrl: string; isGroup: boolean; roomId: string }) => void) | null>(null);
+
+  /**
+   * Support #91: Ein Deep-Link (Einladungs-Link, angetippte Benachrichtigung)
+   * hat den Bildschirm schon bestimmt.
+   *
+   * Die Start-Effekte laufen in Deklarations-Reihenfolge, und der Identitäts-
+   * Effekt weiter unten kommt NACH dem Link-Effekt — ohne diesen Merker
+   * überschriebe er dessen Ziel mit Startbildschirm bzw. gemerkter Stelle. Der
+   * Link ist immer die stärkere Absicht: der Nutzer hat gerade eben darauf
+   * getippt.
+   */
+  const screenClaimedRef = useRef(false);
+
+  /**
+   * Support #91: die gemerkte Stelle, EINMAL beim ersten Render gelesen.
+   *
+   * Das muss hier im Render-Körper passieren und nicht erst im Start-Effekt:
+   * `currentScreen` startet auf „dashboard", und der Merk-Effekt weiter unten
+   * feuert schon beim ersten Render — er hätte die gemerkte Stelle also längst
+   * mit „dashboard" überschrieben, bevor der Start-Effekt sie lesen könnte.
+   * Der Ref-Wächter macht das StrictMode-fest (doppelter Render liest nicht neu).
+   */
+  const pendingSpotRef = useRef<UiSpot | null | undefined>(undefined);
+  if (pendingSpotRef.current === undefined) {
+    pendingSpotRef.current = readSpot();
+    // Solange die Stelle aussteht, darf der Merk-Effekt sie nicht überschreiben.
+    spotPendingRef.current = pendingSpotRef.current !== null;
+  }
+
+  /**
+   * Support #91: die gemerkte Stelle wieder aufmachen (`ui-restore.ts`).
+   *
+   * Läuft aus dem Start-Effekt, also nach dem ersten Render — `openChatRef`
+   * steht dann bereits.
+   */
+  const restoreSpot = (spot: UiSpot) => {
+    if (spot.returnTo) setReturnTo(spot.returnTo as typeof returnTo);
+    if (spot.screen === "chatConversation" && spot.chat) {
+      // Den Chat gegenprüfen, bevor er aufgemacht wird: er kann seit dem
+      // Merken verschwunden sein (Kontakt gelöscht, Gruppe aufgelöst). Ohne die
+      // Prüfung baute `openChat` eine Verbindung zu einer Room auf, die es
+      // nicht mehr gibt. Gleiche Nachschlage-Zeile wie beim Benachrichtigungs-Ziel.
+      const known = loadPersistedChats().some((c) => c.id === spot.chat!.id);
+      if (known && openChatRef.current) {
+        openChatRef.current(spot.chat.id, spot.chat);
+        return;
+      }
+      // Chat unbekannt (oder der Weg dorthin steht noch nicht): wenigstens die
+      // Menschen-Liste, dort ist er einen Tipp entfernt — nie stumm auf der
+      // Startseite landen (gleiche Regel wie beim Benachrichtigungs-Ziel).
+      setCurrentScreen("menschen");
+      return;
+    }
+    if (spot.screen === "groupProfile" && spot.groupId) {
+      setGroupProfileData({ groupId: spot.groupId });
+      setCurrentScreen("groupProfile");
+      return;
+    }
+    if (spot.screen === "spaces" && spot.space) {
+      // Über den vorhandenen Deep-Link-Weg: SpacesScreen macht damit dasselbe
+      // Haus (und ggf. denselben Reiter/Kanal) auf wie bei einem Link.
+      setSpaceDeepLink({
+        spaceId: spot.space.spaceId,
+        tab: spot.space.tab,
+        channelId: spot.space.channelId,
+      });
+    }
+    setCurrentScreen(spot.screen as typeof currentScreen);
+  };
 
   // 440: Stabile Identitäten für die Handler-Registrierung des ChatScreen.
   // Diese Funktionen schreiben nur in einen Ref — als Inline-Pfeilfunktionen wären
@@ -602,6 +698,11 @@ export default function App() {
   // richtigen Liste statt auf dem zuletzt gesehenen Bildschirm.
   useEffect(() => {
     return onNotificationTarget((target) => {
+      // Support #91: Der Nutzer hat gerade auf eine Meldung getippt — das ist
+      // die stärkste Absicht, die es gibt. Beim Erststart (Identität wird noch
+      // angelegt) läuft der Start-Effekt erst NACH diesem Handler und würde
+      // sein Ziel sonst mit dem Startbildschirm überschreiben.
+      screenClaimedRef.current = true;
       switch (target.screen) {
         case "chat": {
           const chat = loadPersistedChats().find((c) => c.id === target.chatId);
@@ -686,8 +787,45 @@ export default function App() {
     if (invite) {
       setPendingSpaceInvite(invite);
       setCurrentScreen("spaces");
+      // Support #91: dem Start-Effekt sagen, dass der Bildschirm vergeben ist —
+      // sonst überschreibt er „Häuser" gleich wieder mit dem Startbildschirm
+      // und die Einladung bliebe ungenutzt liegen, weil SpacesScreen dann gar
+      // nicht gemountet ist.
+      screenClaimedRef.current = true;
     }
   }, []);
+
+  /**
+   * Support #91: die gemerkte Stelle anwenden.
+   *
+   * Steht bewusst NACH dem Deep-Link-Effekt darüber und läuft in einem eigenen
+   * Makrotask, aus zwei Gründen:
+   *
+   * * **Erst die Sperre, dann die Stelle.** Ist die App gesperrt, wird gewartet,
+   *   bis der Nutzer entsperrt hat. Sonst liefe hinter dem Sperrbildschirm
+   *   schon `openChat` — und das räumt Ungelesen-Zähler und Verpasst-Marker
+   *   eines Chats, den noch niemand gesehen hat.
+   * * **Eine angetippte Benachrichtigung gewinnt.** Ihr beim Kaltstart
+   *   gepuffertes Ziel wird ebenfalls per Makrotask nachgereicht, und zwar aus
+   *   einem früher registrierten Effekt — es kommt also vor diesem hier an und
+   *   setzt `screenClaimedRef`. Ohne die Verzögerung würde erst die alte Stelle
+   *   aufgemacht (samt Nebenwirkungen) und gleich darauf überschrieben.
+   */
+  useEffect(() => {
+    if (!spotPendingRef.current) return;
+    if (appLocked) return;
+    const timer = setTimeout(() => {
+      if (!spotPendingRef.current) return;
+      spotPendingRef.current = false;
+      const spot = pendingSpotRef.current;
+      // Ein Deep-Link war schneller: er hat den Bildschirm, die Stelle
+      // verfällt. Der Merk-Effekt schreibt ab jetzt wieder normal mit.
+      if (!spot || screenClaimedRef.current) return;
+      restoreSpot(spot);
+    }, 0);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [appLocked]);
 
   // 405f: Theme-Teilen-Link (`https://aregoland.de/?theme=…`). Selbst-enthaltend
   // (Code steckt im Link, kein Server). Nicht ans Onboarding gebunden — ein Theme
@@ -924,6 +1062,18 @@ export default function App() {
       ensureWorldSeeded();
 
       // Auth passiert jetzt per WebSocket-Handshake, nicht per HTTP
+
+      // Support #91: Hat ein Deep-Link (Einladungs-Link, angetippte
+      // Benachrichtigung) den Bildschirm schon bestimmt, bleibt er stehen — wer
+      // aus einem Link kommt, will genau dorthin und nicht auf den
+      // Startbildschirm.
+      if (screenClaimedRef.current) return;
+
+      // Support #91: Liegt eine gemerkte Stelle an, gilt sie statt des
+      // Startbildschirms — angewendet wird sie im eigenen Effekt weiter unten
+      // (erst nach der App-Sperre und nach einem etwaigen Benachrichtigungs-Ziel).
+      if (pendingSpotRef.current) return;
+
       const saved = localStorage.getItem("aregoland_start_screen");
       const screenMap: Record<string, string> = {
         community: "spaces",

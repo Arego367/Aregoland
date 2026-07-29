@@ -3,10 +3,12 @@
 #
 # Baut die Aregoland-Android-App aus DERSELBEN Tauri-Hülle wie der Desktop
 # (desktop/src-tauri) und hängt das signierte APK an einen Forgejo-Release.
-# Einzige Android-Hülle (die frühere Kotlin-Eigenbau-Hülle ist entfernt, 508p);
-# der WebView lädt — wie der Desktop — live https://app.aregoland.eu
-# (frontendDist als Remote-URL, KEIN eingepacktes Bundle, KEIN Eigenbau-OTA;
-# CEO 497g/497j: Web-Inhalt immer live, native Hülle übers Play-Store-Update).
+# Einzige Android-Hülle (die frühere Kotlin-Eigenbau-Hülle ist entfernt, 508p).
+# Der WebView lädt das EINGEBETTETE Bundle (Weg A): `frontendDist` zeigt auf den
+# lokalen Ordner `../../dist`, und `build.rs` bricht den Build ab, wenn dort eine
+# Remote-URL stünde. Neuer Web-Inhalt kommt über den signierten OTA-Weg
+# (ota_downloader.rs), nicht per Live-Nachladen; die native Hülle selbst
+# aktualisiert der Play Store.
 #
 # Pattern wie desktop/release.sh: wird vom Forgejo-Workflow
 # `android-tauri-release.yml` per SSH auf dem Aregoland-Server aufgerufen (dort

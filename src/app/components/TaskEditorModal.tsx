@@ -17,6 +17,7 @@
  */
 
 import { useState, useMemo } from "react";
+import { useDraft } from "@/app/hooks/use-draft";
 import { useTranslation } from "react-i18next";
 import { AnimatePresence, motion } from "motion/react";
 import {
@@ -279,14 +280,23 @@ export default function TaskEditorModal({
   onClose,
 }: Props) {
   const { t } = useTranslation();
-  const [title, setTitle] = useState(initial?.title ?? "");
+  // Support #91: Bei einer NEUEN Aufgabe überleben Titel und Beschreibung das
+  // Schließen des Editors und einen Neuaufbau der Oberfläche. Beim Bearbeiten
+  // einer bestehenden Aufgabe bewusst nicht: dort steht der Text schon in der
+  // Aufgabe, und ein wiederhergestellter Entwurf würde später als NEUE Aufgabe
+  // landen (Dopplung).
+  const draftKey = initial ? null : "task-new";
+  const [title, setTitle, clearTitleDraft] = useDraft(draftKey ? `${draftKey}-title` : null, initial?.title ?? "");
   const [dueDate, setDueDate] = useState(initial?.dueDate ?? defaultDueDate ?? "");
   const [listId, setListId] = useState(initial?.listId ?? defaultListId ?? "");
   // Zeitblock-Zuordnung (5.58). Zeigt der gespeicherte Wert auf einen
   // gelöschten Block, bleibt er als Platzhalter-Option erhalten, bis der Nutzer
   // manuell neu wählt (gleiches Muster wie der Block-Typ-Selector, 5.10.7).
   const [timeBlockId, setTimeBlockId] = useState(initial?.timeBlockId ?? "");
-  const [description, setDescription] = useState(initial?.description ?? "");
+  const [description, setDescription, clearDescriptionDraft] = useDraft(
+    draftKey ? `${draftKey}-description` : null,
+    initial?.description ?? "",
+  );
   const [color, setColor] = useState<string>(initial?.color ?? "");
   const [reminderEnabled, setReminderEnabled] = useState<boolean>(!!initial?.reminder);
   const [reminderMinutes, setReminderMinutes] = useState<number>(
@@ -462,6 +472,11 @@ export default function TaskEditorModal({
       const dep = blockerToDependency(b);
       if (dep) resolvedDeps.push(dep);
     }
+    // Entwurf VOR `onSave` abschließen: `onSave` schließt das Modal, und ein
+    // State-Setzer danach liefe auf einer bereits ausgehängten Komponente ins
+    // Leere — der abgeschickte Text stünde beim nächsten Öffnen wieder da.
+    clearTitleDraft();
+    clearDescriptionDraft();
     onSave({
       title: trimmed,
       dueDate: dueDate || undefined,

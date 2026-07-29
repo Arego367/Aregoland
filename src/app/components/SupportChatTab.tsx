@@ -6,6 +6,7 @@ import AppHeader from "./AppHeader";
 import Button from "./Button";
 import Toggle from "./Toggle";
 import { loadAlId, type UserIdentity } from "@/app/auth/identity";
+import { useDraft } from "@/app/hooks/use-draft";
 import {
   buildSupportDiagnostics,
   commitSupportDiagnosticsSent,
@@ -135,7 +136,10 @@ export default function SupportChatTab({
 }) {
   const { t } = useTranslation();
 
-  const [supportInput, setSupportInput] = useState("");
+  // Support #91: Das Support-Anliegen ist der längste Fließtext der App und
+  // wurde bisher bei jedem Reiter-Wechsel verworfen. Bleibt jetzt stehen, bis
+  // es abgeschickt ist.
+  const [supportInput, setSupportInput, clearSupportDraft] = useDraft("support-message");
   // 565f/619: Schalter „Technische Infos beilegen". Seine Wahl bleibt erhalten — einmal
   // an, bleibt an, bis der Nutzer ihn wieder ausschaltet (619; Default AUS).
   const [supportAttachTechInfo, setSupportAttachTechInfoState] = useState<boolean>(
@@ -308,7 +312,12 @@ export default function SupportChatTab({
     // leeren, Diagnose-Wasserzeichen setzen. `replyToken` überschreibt das lokale Token
     // nur, wenn der Server (neu/Alt-Ticket) eines vergeben hat.
     const onSent = (issueNumber: number, replyToken: string | null) => {
-      setSupportInput("");
+      // `clearSupportDraft` statt `setSupportInput("")`: `onSent` läuft nach dem
+      // Netz-Weg (samt Bild-Upload). Hat der Nutzer inzwischen den Reiter
+      // gewechselt, ist diese Komponente ausgehängt und ein State-Setzer liefe
+      // ins Leere — das abgeschickte Anliegen bliebe dauerhaft als Entwurf
+      // stehen. Der direkte Weg in den Speicher wirkt auch dann.
+      clearSupportDraft();
       setSupportPendingFiles([]);
       const shotNote = filesSnapshot.length
         ? `${trimmed ? "\n" : ""}📎 ${t("spaces.officialSupportScreenshotCount", { count: filesSnapshot.length })}`

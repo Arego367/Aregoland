@@ -27,6 +27,8 @@ import Button from "./Button";
 import FormatToolbar, { type FormatToolId } from "./FormatToolbar";
 import { ConfirmDialog, FullScreenDialog } from "./ui/AppDialog";
 import { showAppToast } from "@/app/lib/app-toast";
+import { useDraft, useDraftValue } from "@/app/hooks/use-draft";
+import { readDraft } from "@/app/lib/drafts";
 import { applyFormat } from "@/app/lib/diary-format";
 import { plainText } from "@/app/lib/text-format";
 import { compressPhotoToDataUrl } from "@/app/lib/moments";
@@ -101,6 +103,17 @@ function ymdToDate(ymd: string): Date {
   return new Date(y, (m ?? 1) - 1, d ?? 1);
 }
 
+// Support #91: Schlüssel des angefangenen Eintrags (Text, Titel, Antworten).
+const DIARY_DRAFT_TEXT = "diary-text";
+const DIARY_DRAFT_TITLE = "diary-title";
+const DIARY_DRAFT_ANSWERS = "diary-answers";
+// Welcher Eintrag gerade bearbeitet wird — muss mit dem Text überleben, sonst
+// entsteht aus einer Bearbeitung nach dem Neuaufbau ein zweiter Eintrag.
+const DIARY_DRAFT_EDITING = "diary-editing";
+const DIARY_DRAFT_KEYS = [DIARY_DRAFT_TEXT, DIARY_DRAFT_TITLE, DIARY_DRAFT_ANSWERS];
+/** Feste Leer-Belegung — ein neues Objekt pro Render würde Effekte durchtreten. */
+const EMPTY_ANSWERS: Record<string, string> = {};
+
 interface DiaryScreenProps {
   onBack: () => void;
   onOpenProfile: () => void;
@@ -115,17 +128,33 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   const [settings, setSettings] = useState(() => loadDiarySettings());
 
   // Composer
-  const [writing, setWriting] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [draft, setDraft] = useState("");
+  // Support #91: Steht noch ein angefangener Eintrag im Speicher, geht der
+  // Schreiber damit auf — sonst läge der gerettete Text unsichtbar hinter dem
+  // „Neu"-Knopf.
+  const [writing, setWriting] = useState(() => DIARY_DRAFT_KEYS.some((k) => readDraft(k) !== ""));
+  // Support #91: Der Bearbeiten-Bezug überlebt den Neuaufbau zusammen mit dem
+  // Text. Ohne ihn erschiene ein bearbeiteter Eintrag danach als NEUER und das
+  // Speichern legte ein Duplikat an. `""` heißt „neuer Eintrag" (alle
+  // Prüfstellen fragen nur, ob überhaupt etwas gesetzt ist).
+  const [editingId, setEditingId, clearEditingDraft] = useDraft(DIARY_DRAFT_EDITING);
+  // Support #91: angefangener Eintrag überlebt einen Neuaufbau der Oberfläche.
+  // Ein FESTER Schlüssel, also auch beim Bearbeiten eines bestehenden Eintrags —
+  // zusammen mit `editingId` oben bleibt dabei auch der Bearbeiten-Bezug
+  // erhalten, sodass daraus kein zweiter Eintrag wird.
+  const [draft, setDraft, clearDraftText] = useDraft(DIARY_DRAFT_TEXT);
   /** Titel-Zeile nur da, wenn geholt — das Schreibfeld fragt nie von selbst. */
   const [titleOpen, setTitleOpen] = useState(false);
-  const [title, setTitle] = useState("");
+  const [title, setTitle, clearTitleDraft] = useDraft(DIARY_DRAFT_TITLE);
   const [mood, setMood] = useState<DiaryMood | null>(null);
   const [photos, setPhotos] = useState<string[]>([]);
   const [voices, setVoices] = useState<string[]>([]);
   const [place, setPlace] = useState<DiaryPlace | null>(null);
-  const [answers, setAnswers] = useState<Record<string, string>>({});
+  // Support #91: Antworten auf die Tagesfragen sind ebenfalls getippter Text.
+  const [answers, setAnswers, clearAnswersDraft] = useDraftValue<Record<string, string>>(
+    DIARY_DRAFT_ANSWERS,
+    EMPTY_ANSWERS,
+    (a) => Object.values(a).every((v) => !v.trim()),
+  );
   /** Medien-Ids, die der Eintrag beim Öffnen hatte — für das Aufräumen. */
   const [initialMedia, setInitialMedia] = useState<string[]>([]);
   /** id → DataURL, damit Vorschau/Abspielen ohne erneuten IndexedDB-Zugriff geht. */
@@ -182,15 +211,17 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
 
   const resetComposer = useCallback(() => {
     setWriting(false);
-    setEditingId(null);
-    setDraft("");
-    setTitle("");
+    // Entwürfe direkt abschließen (nicht über die State-Setzer): resetComposer
+    // läuft auch aus Abläufen, die den Schreiber im selben Zug zumachen.
+    clearEditingDraft();
+    clearDraftText();
+    clearTitleDraft();
     setTitleOpen(false);
     setMood(null);
     setPhotos([]);
     setVoices([]);
     setPlace(null);
-    setAnswers({});
+    clearAnswersDraft();
     setInitialMedia([]);
     setFormatOpen(false);
     setImpulseHidden(false);
@@ -256,7 +287,7 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       return;
     }
     saveDiaryEntry({
-      id: editingId ?? undefined,
+      id: editingId || undefined,
       title: cleanTitle,
       text,
       mood,

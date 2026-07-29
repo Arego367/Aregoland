@@ -443,10 +443,10 @@ fn app_storage_list(app: tauri::AppHandle, prefix: String) -> Result<Vec<String>
 
 // ── Aufgabe 799ab: OTA-Kommandos für die Auto-Update-Mechanik ────────────────
 //
-// Das Frontend (version-sync.ts) entscheidet über den Swap-Neustart anhand
-// dessen, was der NÄCHSTE Start servieren würde — nie blind: ein Reload ohne
-// bereitliegendes anderes Bundle serviert denselben Stand und verbrennt nur
-// das Reload-Budget (Frieren-Fix 799c).
+// Das Frontend (version-sync.ts) stößt über `ota_check_now` den Downloader an,
+// sobald `/version` eine andere Bundle-Version meldet. Aktiv wird das gestagte
+// Bundle beim NÄCHSTEN Start — die laufende Sitzung bleibt auf ihre Version
+// gepinnt und wird nie mitten in der Nutzung getauscht (Support #91).
 
 /// Version, die der nächste Start serviert (Aktive-Version-Zeiger, sonst der
 /// Commit des eingebetteten Bundles).

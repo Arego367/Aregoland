@@ -441,6 +441,17 @@ SMOKE_TESTS=(
   # hoert nie auf, und es haemmert nicht (Akku/TURN). Gegenproben stehen im Kopf der
   # Datei — vier Stueck, jede einzeln nachgestellt und rot gesehen.
   tests/renegotiate-ladder.smoke.mjs
+  # ENTWUERFE + STELLE — Support #91: Android raeumt eine App im Hintergrund ab
+  #       und baut die Oberflaeche beim Zurueckkommen neu auf; ein Anruf mitten
+  #       im Tippen kostete so den halben Text UND die Stelle. Dieser Test haelt
+  #       die reine Speicher-Logik beider Module fest (drafts.ts, ui-restore.ts):
+  #       Abgeschicktes verschwindet wirklich, Liegengebliebenes verfaellt, eine
+  #       zu alte Stelle gibt den eingestellten Startbildschirm frei, und ein
+  #       Chat-Merker ohne Chat-Daten wird verworfen statt auf einem leeren
+  #       Bildschirm zu landen. Gegenproben vor dem Eintragen: Alters-Grenze
+  #       ausgehebelt und das Loeschen-bei-leer entfernt → je rot, zurueck →
+  #       gruen. Ohne Browser → unter einer Sekunde.
+  tests/drafts-and-spot.smoke.mjs
 )
 
 # ── Signaling-Server-Abhaengigkeiten VOR Phase 1 sicherstellen ──────────────
@@ -639,6 +650,17 @@ PLAYWRIGHT_TESTS=(
   #       Tests rot, zurueckgedreht → gruen. Ohne Browser-Anmeldung und ohne
   #       WebRTC → ~15 s, deterministisch.
   tests/app-toast-keyboard.spec.ts
+  # ENTWUERFE IM ECHTEN BROWSER — die Haelfte von Support #91, die man am Code
+  #       NICHT sieht: ob getippter Text einen Neuaufbau der Oberflaeche wirklich
+  #       uebersteht. Faehrt den Ticket-Fall ab (tippen → App in den Hintergrund →
+  #       Oberflaeche neu aufbauen → Text muss stehen) und den Fall, an dem der
+  #       Entwurf frueher liegen blieb: schliesst derselbe Klick das Blatt, fasst
+  #       React „Feld leeren" und „Blatt zu" zusammen und das Leeren kommt nie an
+  #       — der abgeschickte Text stand beim naechsten Oeffnen wieder da.
+  #       Gegenprobe vor dem Eintragen: Absenden wieder ueber den React-Zustand
+  #       statt ueber clear() → genau dieser Test rot, zurueckgedreht → gruen.
+  #       Ohne Browser-Anmeldung und ohne WebRTC → ~9 s, deterministisch.
+  tests/draft-input.spec.ts
   # ZIEHEN & ABLEGEN — der Eigenbau-Baustein (ui/DragDrop.tsx) traegt die
   #       Reihenfolge der Startseiten-Kacheln, der Haus-Kacheln, der
   #       Wetter-Werte, der Zeitblöcke und der Kalender-Rangfolge. Bricht er,
