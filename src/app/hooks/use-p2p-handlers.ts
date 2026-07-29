@@ -1049,7 +1049,12 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             // ausstehender Quittung nicht doppelt senden.
             const pkey = packetKey(roomId, 'msg', item.msgId);
             if (wasRecentlySent(pkey)) continue;
-            const ok = await manager.send(roomId, item.text, item.msgId);
+            // 886b: Ein Container-Diskussions-Kommentar (5.51) trägt `relatedTaskId` —
+            // er muss als task_discussion nachgehen, sonst verlöre er beim Nachreichen
+            // die Aufgaben-Pille und stünde beim Empfänger als loser Chat-Text.
+            const ok = item.relatedTaskId
+              ? await manager.sendTaskDiscussion(roomId, item.text, item.msgId, item.relatedTaskId, item.relatedTaskTitle ?? '')
+              : await manager.send(roomId, item.text, item.msgId);
             if (!ok) break;
             markPacketSent(pkey);
             delivered1to1.push(item.msgId);

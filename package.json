@@ -45,6 +45,7 @@
     "test:family-group-materialize": "tsx tests/family-group-materialize.smoke.mjs",
     "test:family-group-hold": "tsx tests/family-group-hold.smoke.mjs",
     "test:pending-rooms": "tsx tests/pending-rooms.smoke.mjs",
+    "test:content-send-fail-closed": "tsx tests/content-send-fail-closed.smoke.mjs",
     "test:text-format": "tsx tests/text-format.smoke.mjs",
     "test:formatted-text": "tsx tests/formatted-text.smoke.mjs",
     "test:chat-media-migration": "tsx tests/chat-media-migration.smoke.mjs",

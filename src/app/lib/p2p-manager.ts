@@ -2090,6 +2090,13 @@ export class P2PManager {
    * mit `relatedTaskId` + `relatedTaskTitle` in den bestehenden `_t: 'msg'`-Umschlag
    * — der Empfänger erkennt die Felder im normalen Text-Pfad und macht daraus
    * eine task_discussion_marker-Nachricht.
+   *
+   * Fail-closed wie `send()`/`sendFile()`: der Kommentar ist Nutzer-Text und darf
+   * die ungeprüfte (reine ECDH-) Leitung nicht sehen — er ist derselbe `msg`-
+   * Umschlag wie eine normale 1:1-Nachricht und wird auch so behandelt (454cn:
+   * die geprüfte Linie ist Pflicht für ALLE Konten). Der Aufrufer hält ihn dann
+   * in der Chat-Outbox zurück; der Flush beim Hochstufen auf Signal
+   * (flushAfterSignalConverged → 'connected') schickt ihn nach.
    */
   async sendTaskDiscussion(
     roomId: string,
@@ -2100,6 +2107,7 @@ export class P2PManager {
   ): Promise<boolean> {
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
+    if (await this.chatFailClosed(roomId)) return false;
     try {
       const payload = JSON.stringify({
         _t: 'msg',
@@ -2265,6 +2273,7 @@ export class P2PManager {
   async sendCalendarInvite(roomId: string, invite: CalendarInviteMessage): Promise<boolean> {
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
+    if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(invite), 'calendar_invite');
       c.channel.send(encrypted);
@@ -2287,6 +2296,7 @@ export class P2PManager {
   async sendCalendarRsvp(roomId: string, rsvp: CalendarRsvpMessage): Promise<boolean> {
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
+    if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(rsvp), 'calendar_rsvp');
       c.channel.send(encrypted);
@@ -2298,6 +2308,7 @@ export class P2PManager {
   async sendCalendarProposal(roomId: string, proposal: CalendarProposalMessage): Promise<boolean> {
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
+    if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(proposal), 'calendar_proposal');
       c.channel.send(encrypted);
@@ -2309,6 +2320,7 @@ export class P2PManager {
   async sendCalendarProposalResponse(roomId: string, response: CalendarProposalResponseMessage): Promise<boolean> {
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
+    if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(response), 'calendar_proposal_response');
       c.channel.send(encrypted);
@@ -2320,6 +2332,7 @@ export class P2PManager {
   async sendSlotRequest(roomId: string, request: SlotRequestMessage): Promise<boolean> {
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
+    if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(request), 'slot_request');
       c.channel.send(encrypted);
@@ -2331,6 +2344,7 @@ export class P2PManager {
   async sendSlotResponse(roomId: string, response: SlotResponseMessage): Promise<boolean> {
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
+    if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(response), 'slot_response');
       c.channel.send(encrypted);
@@ -2342,6 +2356,7 @@ export class P2PManager {
   async sendEventAlternativeProposal(roomId: string, msg: EventAlternativeProposalMessage): Promise<boolean> {
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
+    if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'event_alternative_proposal');
       c.channel.send(encrypted);
@@ -2368,6 +2383,7 @@ export class P2PManager {
   async sendBookingRelay(roomId: string, msg: BookingRelayMessage): Promise<boolean> {
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
+    if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify({ _t: 'booking_relay', ...msg }), 'booking_relay');
       c.channel.send(encrypted);
@@ -2383,6 +2399,7 @@ export class P2PManager {
   async sendAbsenceRelay(roomId: string, msg: AbsenceRelayMessage): Promise<boolean> {
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
+    if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify({ _t: 'absence_relay', ...msg }), 'absence_relay');
       c.channel.send(encrypted);
@@ -2462,6 +2479,7 @@ export class P2PManager {
   async sendMomentReact(roomId: string, msg: MomentReactMessage): Promise<boolean> {
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
+    if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'moment_react');
       c.channel.send(encrypted);
@@ -2495,6 +2513,7 @@ export class P2PManager {
   async sendPocketMoneyConfig(roomId: string, msg: PocketMoneyConfigMessage): Promise<boolean> {
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
+    if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'pocket_money_config');
       c.channel.send(encrypted);
@@ -2506,6 +2525,7 @@ export class P2PManager {
   async sendGroupAreaConfig(roomId: string, msg: GroupAreaConfigMessage): Promise<boolean> {
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
+    if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'group_areas');
       c.channel.send(encrypted);
@@ -2517,6 +2537,7 @@ export class P2PManager {
   async sendPinboard(roomId: string, msg: PinboardMessage): Promise<boolean> {
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
+    if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'pinboard_post');
       c.channel.send(encrypted);
@@ -2528,6 +2549,7 @@ export class P2PManager {
   async sendBringList(roomId: string, msg: BringListMessage): Promise<boolean> {
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
+    if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'bring_list_post');
       c.channel.send(encrypted);
@@ -2539,6 +2561,7 @@ export class P2PManager {
   async sendShoppingList(roomId: string, msg: ShoppingListMessage): Promise<boolean> {
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
+    if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'shopping_list_post');
       c.channel.send(encrypted);
@@ -2550,6 +2573,7 @@ export class P2PManager {
   async sendPoll(roomId: string, msg: PollMessage): Promise<boolean> {
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
+    if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'poll_post');
       c.channel.send(encrypted);
@@ -2561,6 +2585,7 @@ export class P2PManager {
   async sendCostItem(roomId: string, msg: CostItemMessage): Promise<boolean> {
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
+    if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'cost_item');
       c.channel.send(encrypted);
@@ -2572,6 +2597,7 @@ export class P2PManager {
   async sendBudgetItem(roomId: string, msg: BudgetItemMessage): Promise<boolean> {
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
+    if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'budget_item');
       c.channel.send(encrypted);
@@ -2583,6 +2609,7 @@ export class P2PManager {
   async sendAttachment(roomId: string, att: { attachmentId: string; dataUrl: string; mime: string; groupId: string; scope?: 'group' | 'task'; senderDeviceId: string }): Promise<boolean> {
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
+    if (await this.chatFailClosed(roomId)) return false;
     try {
       const CHUNK_SIZE = 14_000;
       const media = att.dataUrl ?? '';
@@ -2609,6 +2636,7 @@ export class P2PManager {
   async sendPocketMoneyEntry(roomId: string, msg: PocketMoneyEntryMessage): Promise<boolean> {
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
+    if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'pocket_money_entry');
       c.channel.send(encrypted);
@@ -2620,6 +2648,7 @@ export class P2PManager {
   async sendFamilyReward(roomId: string, msg: FamilyRewardMessage): Promise<boolean> {
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
+    if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'family_reward');
       c.channel.send(encrypted);
@@ -2631,6 +2660,7 @@ export class P2PManager {
   async sendPocketMoneyRequest(roomId: string, msg: PocketMoneyRequestMessage): Promise<boolean> {
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
+    if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'pocket_money_request');
       c.channel.send(encrypted);
@@ -2642,6 +2672,7 @@ export class P2PManager {
   async sendFamilyRound(roomId: string, msg: FamilyRoundMessage): Promise<boolean> {
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
+    if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'family_round');
       c.channel.send(encrypted);
@@ -2653,6 +2684,7 @@ export class P2PManager {
   async sendFamilyGroup(roomId: string, msg: FamilyGroupMessage): Promise<boolean> {
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
+    if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'family_group');
       c.channel.send(encrypted);
@@ -2675,6 +2707,7 @@ export class P2PManager {
   async sendMomentComment(roomId: string, msg: MomentCommentMessage): Promise<boolean> {
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
+    if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'moment_comment');
       c.channel.send(encrypted);
@@ -2685,6 +2718,7 @@ export class P2PManager {
   async sendTaskInvite(roomId: string, msg: TaskInviteMessage): Promise<boolean> {
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
+    if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'task_invite');
       c.channel.send(encrypted);
@@ -2696,6 +2730,7 @@ export class P2PManager {
   async sendTaskStatusUpdate(roomId: string, msg: TaskStatusUpdateMessage): Promise<boolean> {
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
+    if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'task_status_update');
       c.channel.send(encrypted);
@@ -2707,6 +2742,7 @@ export class P2PManager {
   async sendTaskListInvite(roomId: string, msg: TaskListInviteMessage): Promise<boolean> {
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
+    if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'task_list_invite');
       c.channel.send(encrypted);
@@ -2718,6 +2754,7 @@ export class P2PManager {
   async sendTaskListItemStatus(roomId: string, msg: TaskListItemStatusMessage): Promise<boolean> {
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
+    if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'task_list_item_status');
       c.channel.send(encrypted);
@@ -2751,6 +2788,7 @@ export class P2PManager {
   async sendTaskInviteDecline(roomId: string, msg: TaskInviteDeclineMessage): Promise<boolean> {
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
+    if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'task_invite_decline');
       c.channel.send(encrypted);
@@ -2762,6 +2800,7 @@ export class P2PManager {
   async sendTaskApprovalReport(roomId: string, msg: TaskApprovalReportMessage): Promise<boolean> {
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
+    if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'task_approval_report');
       c.channel.send(encrypted);
@@ -2773,6 +2812,7 @@ export class P2PManager {
   async sendTaskApprovalDecision(roomId: string, msg: TaskApprovalDecisionMessage): Promise<boolean> {
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
+    if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'task_approval_decision');
       c.channel.send(encrypted);
@@ -2784,6 +2824,7 @@ export class P2PManager {
   async sendRoomTaskUpsert(roomId: string, msg: RoomTaskUpsertMessage): Promise<boolean> {
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
+    if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'room_task_upsert');
       c.channel.send(encrypted);
@@ -2806,6 +2847,7 @@ export class P2PManager {
   async sendRoomTaskComment(roomId: string, msg: RoomTaskCommentMessage): Promise<boolean> {
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
+    if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'room_task_comment');
       c.channel.send(encrypted);
@@ -3099,6 +3141,7 @@ export class P2PManager {
   async sendProfileShare(roomId: string, msg: ProfileShareMessage): Promise<boolean> {
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
+    if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'profile_share');
       c.channel.send(encrypted);
@@ -3110,6 +3153,7 @@ export class P2PManager {
   async sendDeviceRoster(roomId: string, msg: DeviceRosterMessage): Promise<boolean> {
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
+    if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'device_roster');
       c.channel.send(encrypted);
@@ -3132,6 +3176,7 @@ export class P2PManager {
   ): Promise<boolean> {
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
+    if (await this.chatFailClosed(roomId)) return false;
     try {
       for (const avatarChunk of chunks) {
         const payload = JSON.stringify({

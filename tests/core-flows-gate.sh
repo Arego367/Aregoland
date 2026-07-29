@@ -134,6 +134,15 @@ SMOKE_TESTS=(
   tests/mls.fullimpl.smoke.mjs
   tests/safety-number.smoke.mjs
   tests/mls.clientconfig-reload.smoke.mjs
+  # CHAT — fail-closed-Riegel auf ALLEN Inhalts-Sends (886): Nutzer-Inhalt geht nie
+  # ueber die ungepruefte (reine ECDH-) Leitung raus. Der Waechter darin ordnet JEDE
+  # send*-Methode des P2PManagers ein (Inhalt = Riegel Pflicht, Steuer-Signal = kein
+  # Riegel) und wird rot, sobald eine NEUE send*-Methode ohne Einordnung dazukommt —
+  # genau so rutschte der Container-Diskussions-Kommentar (5.51) jahrelang ungeriegelt
+  # raus. Zweiter Teil: der zurueckgehaltene Kommentar wartet in der Chat-Outbox und
+  # geht nach dem Hochstufen auf Signal MIT Container-Bezug nach (fail-closed darf nie
+  # zum stillen Verlust werden).
+  tests/content-send-fail-closed.smoke.mjs
   # Haus-Chat: fail-closed + was den Klartext-Rahmen verlaesst. Die
   # Allowlist-Pruefung darin faengt jedes NEUE Feld, das jemand versehentlich
   # am Ciphertext vorbei ins Wire haengt — genau so ist `mediaId` reingeraten.

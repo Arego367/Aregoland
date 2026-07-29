@@ -139,7 +139,7 @@ export async function fanOutFile(
       // 802 (4.77): Resend-Drossel VOR dem (langen) Transfer setzen — verhindert, dass
       // eine parallele Delta-Nachlieferung dieselbe Datei ein zweites Mal KOMPLETT
       // überträgt. Die Outbox hält die Datei ohnehin bis zur Quittung, ein false-'sent'
-      // im Delta ist hier folgenlos (anders als bei task_discussion ohne Outbox).
+      // im Delta ist hier folgenlos.
       markPacketSent(packetKey(t.roomId, "file", msgId));
     }
     const ok = await manager.sendFile(t.roomId, fileData, fileName, fileMime, msgId);

@@ -34,6 +34,7 @@ import {
   flushTaskPendingQueue,
 } from "@/app/lib/task-invitations";
 import { recordContactSend, markPacketSent, packetKey } from "@/app/lib/contact-delivery";
+import { savePendingMessage } from "@/app/lib/chats";
 import {
   addRoomTaskPending,
   loadRoomTaskPending,
@@ -681,12 +682,24 @@ export function useCalendarSyncOutbox(opts: {
       if (detail.peerDeviceId === myDeviceId) return;
       const roomId = deriveRoomId(myDeviceId, detail.peerDeviceId);
       manager.connect(roomId);
-      // 802 (4.77): in die Sende-Historie eintragen → über das Delta nachlieferbar.
-      // task_discussion hat KEINE Outbox (fire-and-forget) — die Historie ist die
-      // EINZIGE Wiederhol-Quelle. Darum die Resend-Drossel NUR nach ERFOLGREICHEM
-      // Live-Senden setzen: markierten wir vor dem Senden und der Send scheiterte,
-      // hielte der Delta-Rebuilder das Paket fälschlich für „schon gesendet" und
-      // schöbe den Cursor darüber → der Kommentar wäre lautlos verloren.
+      // 886b: Outbox-first wie beim normalen 1:1-Text (fanOutText) — VOR dem Senden
+      // in die Chat-Outbox legen (idempotent pro msgId). Der Kommentar geht seit 886b
+      // fail-closed raus: auf der noch ungeprüften ECDH-Leitung liefert
+      // sendTaskDiscussion `false`, und ohne Outbox wäre er damit lautlos weg (die
+      // Delta-Nachlieferung hängt daran, dass die GEGENSEITE fragt — 60s gedrosselt,
+      // also kein verlässlicher Weg für den eigenen zurückgehaltenen Kommentar).
+      // Mit Outbox schickt ihn der Flush beim 'connected' nach — der feuert auch beim
+      // Hochstufen auf die geprüfte Signal-Linie (flushAfterSignalConverged).
+      // Der Container-Bezug reist mit, sonst käme er beim Nachreichen als nackter
+      // Chat-Text ohne Aufgaben-Pille an.
+      savePendingMessage(roomId, detail.msgId, detail.text, undefined, {
+        relatedTaskId: detail.relatedTaskId,
+        relatedTaskTitle: detail.relatedTaskTitle,
+      });
+      // 802 (4.77): in die Sende-Historie eintragen → auch über das Delta nachlieferbar.
+      // Die Resend-Drossel NUR nach ERFOLGREICHEM Live-Senden setzen: markierten wir vor
+      // dem Senden und der Send scheiterte, hielte der Delta-Rebuilder das Paket
+      // fälschlich für „schon gesendet" und schöbe den Cursor darüber.
       recordContactSend(roomId, 'msg', detail.msgId);
       const sent = await manager.sendTaskDiscussion(
         roomId,

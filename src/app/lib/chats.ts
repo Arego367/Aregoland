@@ -402,6 +402,14 @@ export interface PendingMessage {
    */
   groupId?: string;
   /**
+   * Gesetzt bei einem Container-Diskussions-Kommentar (5.51): der Flush schickt
+   * ihn dann als `task_discussion` (mit Container-Bezug) statt als nackten
+   * 1:1-Text — sonst käme er beim Empfänger ohne Aufgaben-Pille als normale
+   * Chat-Nachricht an. `relatedTaskTitle` ist nur die Beschriftung der Pille.
+   */
+  relatedTaskId?: string;
+  relatedTaskTitle?: string;
+  /**
    * 802 (4.77): Zahl der ERFOLGREICHEN Sende-Durchläufe ohne Empfangs-Quittung.
    * Nach MAX_UNACKED_SEND_ATTEMPTS gilt der Eintrag als bedient und fliegt aus der
    * Queue (eine still blockierende Gegenseite füllt die Warteschlange sonst ewig).
@@ -424,10 +432,23 @@ export function loadPendingMessages(roomId: string): PendingMessage[] {
  * die Outbox-first-Ablage (vor dem Senden) und ein etwaiger Timeout-Re-Aufruf legen
  * KEIN Doppel an. Der bestehende Eintrag bleibt (inkl. seines `attempts`-Zählers).
  */
-export function savePendingMessage(roomId: string, msgId: string, text: string, groupId?: string): void {
+export function savePendingMessage(
+  roomId: string,
+  msgId: string,
+  text: string,
+  groupId?: string,
+  /** Container-Bezug eines Diskussions-Kommentars (5.51) — siehe {@link PendingMessage.relatedTaskId}. */
+  discussion?: { relatedTaskId: string; relatedTaskTitle?: string },
+): void {
   const all = loadPendingMessages(roomId);
   if (all.some((p) => p.msgId === msgId)) return;
-  all.push(groupId ? { msgId, text, groupId } : { msgId, text });
+  const entry: PendingMessage = { msgId, text };
+  if (groupId) entry.groupId = groupId;
+  if (discussion?.relatedTaskId) {
+    entry.relatedTaskId = discussion.relatedTaskId;
+    entry.relatedTaskTitle = discussion.relatedTaskTitle;
+  }
+  all.push(entry);
   localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(all));
 }
 
