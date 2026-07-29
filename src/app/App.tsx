@@ -73,7 +73,7 @@ import {
 import { PendingShareDialog } from "@/app/components/PendingShareDialog";
 import {
   pendingSharesFromPerson, acceptPendingShare, declinePendingShare, reconcilePendingShares,
-  PENDING_SHARE_ADDED_EVENT, type PendingShare,
+  pendingShareText, PENDING_SHARE_ADDED_EVENT, type PendingShare,
 } from "@/app/lib/share-consent";
 import { sendSymPairing, sendContactRequest, learnPairedSignalBundle } from "@/app/lib/contact-pairing";
 import { loadSupportTickets, refreshSupportTicket } from "@/app/lib/supportTickets";
@@ -1434,10 +1434,7 @@ export default function App() {
     const onAdded = (e: Event) => {
       const share = (e as CustomEvent<PendingShare>).detail;
       if (!share) return;
-      const kindLabel = i18n.t(`shareConsent.kind_${share.kind}`);
-      const text = share.title
-        ? i18n.t('shareConsent.bodyNamed', { from: share.fromName, kind: kindLabel, title: share.title })
-        : i18n.t('shareConsent.body', { from: share.fromName, kind: kindLabel });
+      const text = pendingShareText(share, (k, v) => i18n.t(k, v ?? {}));
       // Kein `onClick` am Toast: mit gesetztem onClick würde der Toast-Container zu
       // role=button + Tastatur-Handler, der das Enter/Space auf den inneren
       // Annehmen/Ablehnen-Knöpfen abfängt (EAA-Bruch). Die Knöpfe reichen; den vollen

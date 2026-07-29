@@ -116,12 +116,12 @@ import { applyReceivedShoppingList, isShoppingSenderMember, loadShoppingMembers,
 import { applyReceivedPoll, isPollSenderMember, loadPolls, loadPollPending, removePollPending } from "@/app/lib/poll";
 import { applyReceivedCostItem, isCostSenderMember, loadExpenses, loadSettlements, loadCostPending, removeCostPending } from "@/app/lib/cost-split";
 import { applyReceivedBudgetItem, isBudgetSenderMember, budgetCount, listBudgetConfigs, loadBudgetPending, removeBudgetPending } from "@/app/lib/group-budget";
-import { gateIncomingShare, registerShareHandler, isSenderMyGuardian } from "@/app/lib/share-consent";
+import { gateIncomingShare, registerShareHandler, isSenderMyGuardian, shareIdOf, removePendingShare, reconcilePendingShares } from "@/app/lib/share-consent";
 import { putAttachment, getAttachment, loadAttachmentPending, removeAttachmentPending } from "@/app/lib/group-attachments";
 import { isMyChild } from "@/app/lib/guardian-children";
 import { applyIncomingFamilyRound, getFamilyRound, loadFamilyRoundPending, removeFamilyRoundPending, FAMILY_ROUND_EVENT } from "@/app/lib/family-round";
-import { applyIncomingFamilyGroup, loadFamilyGroupPending, removeFamilyGroupPending, getFamilyGroup, deleteFamilyGroup, holdFamilyGroup, dropHeldFamilyGroupUpTo, releaseHeldFamilyGroups, type FamilyGroup } from "@/app/lib/family-group";
-import { decideIncomingFamilyGroup, isAuthenticCreatorStatement } from "@/app/lib/family-group-gate";
+import { applyIncomingFamilyGroup, loadFamilyGroupPending, removeFamilyGroupPending, getFamilyGroup, deleteFamilyGroup, holdFamilyGroup, dropHeldFamilyGroupUpTo, releaseHeldFamilyGroups, familyGroupShareHandler, type FamilyGroup, type FamilyGroupSharePayload } from "@/app/lib/family-group";
+import { decideIncomingFamilyGroup, type FamilyGroupDecision } from "@/app/lib/family-group-gate";
 import { isFamilyGroupRoomId } from "@/app/lib/room-id";
 import { loadUnknownPolicy } from "@/app/lib/menschen-unknown";
 import { logDiag, shortId } from "@/app/lib/diagnostics";
@@ -263,6 +263,12 @@ registerShareHandler("task_list", {
     handleTaskListInvite(d.msg, me.deviceId, me.displayName, d.peerId);
   },
 });
+// 882c: Aufnahme in eine Familien-Gruppe, wenn der Mit-Verwalter-Nachweis fehlt.
+// `isKnown`/`apply` liegen bei der Familien-Gruppe selbst (family-group.ts), damit
+// Empfang und Test dieselbe Definition benutzen. Kein `onDecline`: ein Nein ist
+// rein lokal, der Ersteller erfährt nichts (er darf mich später erneut aufnehmen,
+// und der Nachweis-Weg bleibt davon unberührt).
+registerShareHandler("family_group", familyGroupShareHandler);
 registerShareHandler("calendar", {
   isKnown: (p) => {
     const eventId = (p as { invite: { eventId: string } }).invite.eventId;
@@ -1873,27 +1879,22 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // lokalen Stand gefüttert und ihr Urteil ausgeführt. Dieselbe Funktion
     // bewertet später den Wartetopf neu, damit Erst-Empfang und Nachzügler
     // garantiert nach denselben Regeln laufen.
-    const familyGroupCheck = (group: FamilyGroup, senderDeviceId: string, transportPeer: string | null) => {
-      const bound = (claimedId: string, deviceId: string | null) => isSenderAccountBound(claimedId, deviceId);
-      const authentic = isAuthenticCreatorStatement({ group, senderDeviceId, transportPeer, bound });
+    const familyGroupCheck = (group: FamilyGroup, senderDeviceId: string, transportPeer: string | null): FamilyGroupDecision => {
       const me = loadIdentity();
-      if (!me) return { verdict: "drop" as const, authentic };
+      if (!me) return { verdict: "drop", authentic: false, iAmMember: false, proofPossible: false };
       const local = getFamilyGroup(group.id);
-      return {
-        verdict: decideIncomingFamilyGroup({
-          group,
-          localGroup: local ? { creatorId: local.creatorId, updatedAt: local.updatedAt } : null,
-          myDeviceId: me.deviceId,
-          senderDeviceId,
-          transportPeer,
-          iAmChild: isChildAccount(),
-          myGuardianIds: getVerwalter(),
-          isMyChild: (deviceId) => isMyChild(deviceId),
-          guardiansOfChild: (childId) => getFamilyRound(childId)?.guardianIds ?? [],
-          bound,
-        }),
-        authentic,
-      };
+      return decideIncomingFamilyGroup({
+        group,
+        localGroup: local ? { creatorId: local.creatorId, updatedAt: local.updatedAt } : null,
+        myDeviceId: me.deviceId,
+        senderDeviceId,
+        transportPeer,
+        iAmChild: isChildAccount(),
+        myGuardianIds: getVerwalter(),
+        isMyChild: (deviceId) => isMyChild(deviceId),
+        guardiansOfChild: (childId) => getFamilyRound(childId)?.guardianIds ?? [],
+        bound: (claimedId, deviceId) => isSenderAccountBound(claimedId, deviceId),
+      });
     };
 
     manager.onFamilyGroup((roomId, msg) => {
@@ -1902,24 +1903,49 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (!me) return;
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
       const group = msg.group;
-      const { verdict, authentic } = familyGroupCheck(group, msg.senderDeviceId, peerId);
+      const shareId = shareIdOf("family_group", group.id);
+      const { verdict, authentic, iAmMember, proofPossible } = familyGroupCheck(group, msg.senderDeviceId, peerId);
       if (verdict === "apply") {
         applyIncomingFamilyGroup(group);
+        // Der Nachweis liegt vor → eine noch offene Frage ist gegenstandslos.
+        removePendingShare(shareId);
       } else if (verdict === "remove") {
         // Ich war Mitglied, bin es in dieser NEUEREN (autorisierten) Fassung nicht mehr →
         // entfernt: Gruppe lokal fallen lassen (fällt aus meinem Publikum) + Lösch-Notiz an
         // meine eigenen Geräte.
         deleteFamilyGroup(group.id);
-      } else if (verdict === "hold") {
-        // 882: berechtigt-plausibel, aber der Nachweis (die Verwalter-Liste des
-        // Kindes) fehlt noch → warten statt endgültig verwerfen.
-        holdFamilyGroup(group, msg.senderDeviceId);
+      } else if (verdict === "ask") {
+        // 882c: Der Nachweis fehlt → der MENSCH entscheidet, über dasselbe
+        // Zustimmungs-Gate wie jedes andere Teilen (864). Parallel wandert die
+        // Gruppe in den Wartetopf, WENN der Nachweis noch entstehen kann: kommt
+        // er, heilt es still — auch nach einem versehentlichen Nein (die
+        // Ablehn-Notiz gilt nur für die Frage, nie für den Nachweis-Weg).
+        if (proofPossible) holdFamilyGroup(group, msg.senderDeviceId);
+        const payload: FamilyGroupSharePayload = { group, senderDeviceId: msg.senderDeviceId };
+        if (gateIncomingShare({
+          kind: 'family_group',
+          objectId: group.id,
+          fromDeviceId: msg.senderDeviceId,
+          peerId,
+          title: group.name ?? '',
+          payload,
+        }) === 'apply') {
+          applyIncomingFamilyGroup(group);
+          dropHeldFamilyGroupUpTo(group.id, group.updatedAt);
+        }
       }
-      // Jeder ECHTE Stand des Erstellers überholt einen älteren wartenden — auch
-      // der, der mich aus der Gruppe nimmt, und auch einer, der mangels Nachweis
-      // gerade nichts bewirkt. Sonst könnte der Wartetopf später eine
-      // zurückgenommene Mitgliedschaft wiederbeleben.
-      if (verdict !== "hold" && authentic) dropHeldFamilyGroupUpTo(group.id, group.updatedAt);
+      if (verdict !== "ask" && authentic) {
+        // Jeder ECHTE Stand des Erstellers überholt einen älteren wartenden — auch
+        // der, der mich aus der Gruppe nimmt, und auch einer, der mangels Nachweis
+        // gerade nichts bewirkt. Sonst könnte der Wartetopf später eine
+        // zurückgenommene Mitgliedschaft wiederbeleben.
+        dropHeldFamilyGroupUpTo(group.id, group.updatedAt);
+        // Und er überholt eine noch offene Frage: bin ich in dieser echten Fassung
+        // kein Mitglied (mehr), ist die Aufnahme gegenstandslos — die Frage muss
+        // weg, sonst nimmt jemand später eine längst zurückgenommene an. Ohne
+        // Ablehn-Notiz: eine spätere echte Aufnahme darf wieder fragen.
+        if (!iAmMember) removePendingShare(shareId);
+      }
     });
 
     // 882: Wartetopf neu bewerten. Auslöser ist neues Nachweis-Material — eine
@@ -1932,13 +1958,17 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // Ohne Identität ist keine Autoritäts-Prüfung möglich — dann NICHT bewerten
       // (sonst fiele der ganze Topf als „nicht berechtigt" heraus).
       if (!loadIdentity()) return;
-      releaseHeldFamilyGroups((held) => {
+      const applied = releaseHeldFamilyGroups((held) => {
         // Transport-Peer: der beim Empfang verifizierte Absender. Die Prüfung
         // selbst lief damals live; jetzt zählt nur noch die Autorität.
-        const { verdict } = familyGroupCheck(held.group, held.senderDeviceId, held.senderDeviceId);
+        const { verdict, proofPossible } = familyGroupCheck(held.group, held.senderDeviceId, held.senderDeviceId);
         if (verdict === "apply") return "apply";
-        return verdict === "hold" ? "keep" : "drop";
+        // Weiter warten nur, solange der Nachweis überhaupt noch kommen kann.
+        return verdict === "ask" && proofPossible ? "keep" : "drop";
       });
+      // 882c: Der Nachweis kam doch noch → eine offene Aufnahme-Frage ist
+      // gegenstandslos und verschwindet von selbst (die Familie ist jetzt bekannt).
+      if (applied > 0) reconcilePendingShares();
     };
     window.addEventListener(FAMILY_ROUND_EVENT, releaseHeldFamilyGroupsNow);
 

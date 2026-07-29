@@ -489,6 +489,29 @@ export function releaseHeldFamilyGroups(
   return applied;
 }
 
+// ── Zustimmung beim Teilen (864): Familien-Aufnahme ──────────────────────────
+
+/** Nutzlast einer geparkten Familien-Aufnahme (was das „Annehmen" braucht). */
+export interface FamilyGroupSharePayload {
+  group: FamilyGroup;
+  senderDeviceId: string;
+}
+
+/**
+ * Wie das Zustimmungs-Gate (`share-consent.ts`) eine Familien-Aufnahme kennt und
+ * übernimmt — hier definiert, damit Empfangs-Handler und Test dasselbe Verhalten
+ * benutzen (kein zweiter Eigenbau).
+ *
+ * `isKnown`: die Gruppe liegt schon lokal — dann ist es ein Update auf etwas
+ * bereits Angenommenes (oder der Nachweis kam inzwischen doch, dann räumt
+ * `reconcilePendingShares` die offene Frage von selbst weg).
+ * `apply`: übernehmen wie ohne Gate (LWW/Lösch-Notiz prüft die Funktion selbst).
+ */
+export const familyGroupShareHandler = {
+  isKnown: (p: unknown) => !!getFamilyGroup((p as FamilyGroupSharePayload)?.group?.id ?? ""),
+  apply: (p: unknown) => { applyIncomingFamilyGroup((p as FamilyGroupSharePayload)?.group); },
+};
+
 // ── Registrierung am Daten-Verteiler (eigene Geräte) ─────────────────────────
 
 let wired = false;

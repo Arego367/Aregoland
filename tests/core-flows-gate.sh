@@ -373,11 +373,18 @@ SMOKE_TESTS=(
   # per NEUERER Fassung, den Renn-Fall Ende-zu-Ende, dass eine Entfernung WAEHREND
   # des Wartens sitzt (der wartende Alt-Stand darf die Mitgliedschaft nicht
   # wiederbeleben), die Grenzen des Wartetopfs (kein Fluten, Deckel, Verfall) und
-  # die Loesch-Notiz. Gegenproben vor dem Eintragen: hold->drop (= alter Zustand)
-  # → 8 rot; Wartetopf ohne Plausibilitaets-Grenze → 1 rot; Mit-Verwalter-Nachweis
-  # aus der Berechtigung → 6 rot; Transport-/Ersteller-Bindung raus → 3 rot;
-  # wartender Stand wird nicht mehr ueberholt → 5 rot; aelterer Stand legt sich
-  # ueber den neueren → 1 rot; Verfalls-Frist aus → 1 rot.
+  # die Loesch-Notiz. Dazu 882c: wo der Nachweis NIE entstehen kann (Kind dauerhaft
+  # offline; eingeladenes Mitglied ohne eigene Verknuepfung zum Kind), entscheidet
+  # der MENSCH ueber das bestehende Zustimmungs-Gate (share-consent.ts) — vor dem Ja
+  # ist die Familie nirgends, ein Nein sperrt den Nachweis-Weg NICHT aus, und eine
+  # Entfernung bzw. ein spaeter eintreffender Nachweis raeumt die offene Frage weg.
+  # Gegenproben vor dem Eintragen: Wartetopf raus (= alter Zustand) → 8 rot;
+  # Mit-Verwalter-Nachweis aus der Berechtigung → 6 rot; Transport-/Ersteller-Bindung
+  # raus → 3 rot; wartender Stand wird nicht mehr ueberholt → 5 rot; aelterer Stand
+  # legt sich ueber den neueren → 1 rot; Verfalls-Frist aus → 1 rot; Frage raus
+  # (ask->drop) → 14 rot; Mitgliedschaft als Vorbedingung der Frage raus → 3 rot;
+  # Wartetopf-Grenze raus → 2 rot; Share-isKnown auf false → 2 rot; Annehmen
+  # uebernimmt nichts → 1 rot.
   tests/family-group-hold.smoke.mjs
   # CHAT — Absender-Mitgliedschaft im Gruppen-Empfang (860): der group_msg-/
   # group_file-Empfang (onGroupMessage) legte eingehende Pakete UNGEPRUEFT im

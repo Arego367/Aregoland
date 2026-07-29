@@ -36,7 +36,15 @@ export type ShareKind =
   | "budget"
   | "task"
   | "task_list"
-  | "calendar";
+  | "calendar"
+  /**
+   * 882c: Aufnahme in eine FAMILIEN-Gruppe. Sonderfall unter den Sorten: hier
+   * teilt niemand ein Objekt, sondern nimmt mich in seine Familie auf. Gefragt
+   * wird NUR, wo der Mit-Verwalter-Nachweis fehlt (Kind dauerhaft offline; ein
+   * eingeladenes Mitglied ohne eigene Verknüpfung zum Kind) — wer den Nachweis
+   * hat, bekommt die Familie weiterhin ohne Frage (`family-group-gate.ts`).
+   */
+  | "family_group";
 
 /** Eine geparkte, noch nicht angenommene Freigabe. */
 export interface PendingShare {
@@ -55,6 +63,11 @@ export interface PendingShare {
   receivedAt: number;
   /** Genug, um `apply`/`isKnown` beim Annehmen zu wiederholen. */
   payload: unknown;
+}
+
+/** Die Kennung einer Freigabe — eine Stelle, damit Aufrufer sie sicher treffen. */
+export function shareIdOf(kind: ShareKind, objectId: string): string {
+  return `${kind}:${objectId}`;
 }
 
 const PENDING_KEY = "aregoland_pending_shares";
@@ -221,7 +234,7 @@ export function gateIncomingShare(input: {
   payload: unknown;
 }): GateResult {
   const handler = handlers.get(input.kind);
-  const id = `${input.kind}:${input.objectId}`;
+  const id = shareIdOf(input.kind, input.objectId);
 
   if (handler && handler.isKnown(input.payload)) return "apply";
   // Vom eigenen Konto (verknüpftes Zweitgerät) nie fragen. Maßgeblich ist der
@@ -267,6 +280,30 @@ export function gateIncomingShare(input: {
     try { window.dispatchEvent(new CustomEvent(PENDING_SHARE_ADDED_EVENT, { detail: record })); } catch { /* noop */ }
   }
   return "held";
+}
+
+/**
+ * Der eine Satz „wer will was von dir" — für die Sofort-Einblendung UND den
+ * Dialog, damit beide nie auseinanderlaufen. Die Übersetzer-Funktion reicht der
+ * Aufrufer herein (diese Datei bleibt i18n-frei).
+ *
+ * Die Familien-Aufnahme (882c) bekommt einen eigenen Satz: „X hat dich in seine
+ * Familie aufgenommen." — der Teilen-Satz („X möchte … mit dir teilen") passt
+ * dort nicht, es wird ja nichts geteilt.
+ */
+export function pendingShareText(
+  share: PendingShare,
+  t: (key: string, vars?: Record<string, unknown>) => string,
+): string {
+  if (share.kind === "family_group") {
+    return share.title
+      ? t("shareConsent.bodyFamilyNamed", { from: share.fromName, title: share.title })
+      : t("shareConsent.bodyFamily", { from: share.fromName });
+  }
+  const kind = t(`shareConsent.kind_${share.kind}`);
+  return share.title
+    ? t("shareConsent.bodyNamed", { from: share.fromName, kind, title: share.title })
+    : t("shareConsent.body", { from: share.fromName, kind });
 }
 
 /** „Annehmen" — übernimmt das Geteilte und räumt die Abfrage weg. */

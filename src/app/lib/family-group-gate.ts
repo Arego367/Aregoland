@@ -11,18 +11,28 @@
  *  1. **Autorität** (unverändert streng): nur ein für MICH berechtigter Ersteller
  *     darf mein Familien-Momente-Publikum setzen. Sonst schöbe ein Fremder mir
  *     eine „Familie" unter, in die meine Familien-Momente fließen.
- *  2. **Wartetopf statt stillem Verwerfen** (der 882-Fix): der Nachweis
- *     „der Ersteller ist Mit-Verwalter eines meiner Kinder" hängt an der vom KIND
- *     gesendeten Verwalter-Liste (`family_round.guardianIds`). Die reist auf einer
- *     EIGENEN Leitung (Kind → Verwalter) und kann NACH der Familien-Gruppe
- *     eintreffen. Traf sie zu spät ein, verwarf der Empfang die Gruppe endgültig:
- *     der Ersteller sendet sie nur beim eigenen App-Start / bei Kinder-Änderung
+ *  2. **Warten statt stillem Verwerfen** (882): der Nachweis „der Ersteller ist
+ *     Mit-Verwalter eines meiner Kinder" hängt an der vom KIND gesendeten
+ *     Verwalter-Liste (`family_round.guardianIds`). Die reist auf einer EIGENEN
+ *     Leitung (Kind → Verwalter) und kann NACH der Familien-Gruppe eintreffen.
+ *     Traf sie zu spät ein, verwarf der Empfang die Gruppe endgültig: der
+ *     Ersteller sendet sie nur beim eigenen App-Start / bei Kinder-Änderung
  *     erneut, der Empfänger fragt nie nach — ein legitimer Mit-Verwalter blieb
- *     ohne Familien-Gruppe (und seit 860b damit ohne Familien-Chat) hängen.
- *     Darum: `hold` — die Gruppe wartet lokal, bis der Nachweis nachkommt, und
- *     wird dann mit GENAU DIESER Funktion erneut bewertet. Kein Beweis, keine
- *     Annahme — der Wartetopf lockert die Autorität nicht, er verlängert nur den
- *     Moment der Prüfung.
+ *     ohne Familien-Gruppe (und seit 860b damit ohne Familien-Chat) hängen. Darum
+ *     wartet so eine Gruppe im Wartetopf (`family-group.ts`) und wird mit GENAU
+ *     DIESER Funktion erneut bewertet, sobald eine Runde eintrifft.
+ *  3. **Fragen, wo der Nachweis nie entstehen kann** (882c): ein dauerhaft
+ *     offlines/abgewandertes Kind liefert seine Verwalter-Liste nie mehr, und ein
+ *     eingeladenes Mitglied ohne eigene Verknüpfung zum Kind (Oma, neuer Partner)
+ *     hat gar keine Grundlage dafür. Für die entscheidet der MENSCH — `ask` führt
+ *     ins bestehende Zustimmungs-Gate (`share-consent.ts`, 864): „X hat dich in
+ *     seine Familie aufgenommen. Annehmen?" Ohne Ja passiert nichts.
+ *
+ * Die Autorität bleibt in allen Fällen streng: Prüfung 1, 2 und 4 (echter
+ * Ersteller-Stand über eine verifizierte Leitung, eigene Mitgliedschaft) sind
+ * harte Vorbedingungen. Nur Prüfung 3 — „darf dieser Ersteller MIR eine Familie
+ * hinstellen?", ein Spam-Schutz — wird durch die Zustimmung des Menschen ersetzt.
+ * Der Ersteller bleibt in jedem Fall die alleinige Autorität seiner Gruppe.
  */
 
 /** Nur Kennung + Rolle zählen — passt auf `FamilyGroupMember`. */
@@ -40,10 +50,32 @@ export type FamilyGroupRef = {
  * `apply`  — übernehmen (LWW/Lösch-Notiz prüft der Speicher selbst).
  * `remove` — ich bin in dieser NEUEREN, autorisierten Fassung kein Mitglied mehr
  *            → lokale Gruppe fallen lassen (ich wurde entfernt).
- * `hold`   — berechtigt-plausibel, aber der Nachweis fehlt (noch) → Wartetopf.
+ * `ask`    — echter Stand seines Erstellers, ich stehe als Mitglied drin, aber der
+ *            Nachweis (3) fehlt → den MENSCHEN fragen (Zustimmung beim Teilen).
  * `drop`   — nichts tun (nicht autorisiert oder nichts zu tun).
  */
-export type FamilyGroupVerdict = "apply" | "remove" | "hold" | "drop";
+export type FamilyGroupVerdict = "apply" | "remove" | "ask" | "drop";
+
+/**
+ * Das Urteil samt der drei Tatsachen, die der Aufrufer außerhalb der reinen
+ * Entscheidung braucht (Wartetopf, offene Abfrage, Entfernung).
+ */
+export interface FamilyGroupDecision {
+  verdict: FamilyGroupVerdict;
+  /** Prüfung 1+2: das Paket ist ein echter Stand seines Erstellers. */
+  authentic: boolean;
+  /** Prüfung 4: ich stehe in DIESER Fassung als Mitglied. */
+  iAmMember: boolean;
+  /**
+   * Kann der fehlende Nachweis (3) überhaupt noch entstehen? Wahr, wenn eines
+   * meiner verknüpften Kinder Mitglied ist (dann fehlt genau seine
+   * Verwalter-Liste) oder ich ein Kind-Konto bin (dann fehlt mein eigener
+   * Verwalter-Eintrag). Steuert allein den WARTETOPF — nicht die Abfrage:
+   * gefragt wird immer, weil ein Gerät nicht wissen kann, ob das Kind je wieder
+   * online kommt.
+   */
+  proofPossible: boolean;
+}
 
 /**
  * Prüfung (1)+(2) allein: Ist das Paket ein AUTHENTISCHER Stand seines
@@ -96,12 +128,13 @@ export function decideIncomingFamilyGroup(args: {
   guardiansOfChild: (childId: string) => ReadonlyArray<string>;
   /** Konto-Bindung: spricht `deviceId` für `claimedId` (`isSenderAccountBound`)? */
   bound: (claimedId: string, deviceId: string | null) => boolean;
-}): FamilyGroupVerdict {
+}): FamilyGroupDecision {
   const { group, senderDeviceId, transportPeer, bound } = args;
+  const nothing: FamilyGroupDecision = { verdict: "drop", authentic: false, iAmMember: false, proofPossible: false };
   // (1) Absender konto-gebunden zum verifizierten Transport-Peer (kein Spoofing)
   // UND (2) der Absender IST der Ersteller — nur dessen Autorität verteilt die
   // Gruppe. Beides steckt in `isAuthenticCreatorStatement`.
-  if (!isAuthenticCreatorStatement({ group, senderDeviceId, transportPeer, bound })) return "drop";
+  if (!isAuthenticCreatorStatement({ group, senderDeviceId, transportPeer, bound })) return nothing;
   const creator = group.creatorId;
   // Fremd-Paket: die Mitglieder-Liste ist absender-kontrolliert und darf auch
   // ganz fehlen — dann gibt es weder Mitgliedschaft noch Nachweis (→ „drop"),
@@ -128,25 +161,30 @@ export function decideIncomingFamilyGroup(args: {
   // (4) Ich (ein eigenes Gerät) muss selbst Mitglied sein.
   const iAmMember = members.some((m) => sameAccount(m.deviceId, args.myDeviceId));
 
+  const proofPossible = myChildMembers.length > 0 || args.iAmChild;
+  const facts = { authentic: true, iAmMember, proofPossible };
+
   if (creatorAllowed) {
-    if (iAmMember) return "apply";
+    if (iAmMember) return { verdict: "apply", ...facts };
     // Nur bei NEUERER Fassung entfernt sie mich — ein stale-Paket nicht.
     const localTs = args.localGroup ? Date.parse(args.localGroup.updatedAt) || 0 : 0;
     const incomingTs = Date.parse(group.updatedAt) || 0;
-    return args.localGroup && incomingTs > localTs ? "remove" : "drop";
+    return { verdict: args.localGroup && incomingTs > localTs ? "remove" : "drop", ...facts };
   }
 
-  // Nachweis fehlt. Warten lohnt nur, wenn er überhaupt noch kommen KANN und die
-  // Gruppe mich betrifft:
-  //  - ich stehe drin (sonst gäbe es nichts anzunehmen), UND
-  //  - eines meiner verknüpften Kinder ist Mitglied (dann fehlt genau seine
-  //    Verwalter-Liste — sie kommt, sobald das Kind das nächste Mal mit mir
-  //    verbunden ist) ODER ich bin ein Kind-Konto (dann fehlt noch mein eigener
-  //    Verwalter-Eintrag, z.B. direkt nach dem Koppeln / nach einer Neu-Einrichtung).
-  // So bleibt der Wartetopf familien-nah erreichbar: wer mich hineinschreiben will,
-  // muss die Geräte-Kennung eines meiner Kinder kennen (oder ich bin ein Kind).
-  // Alles andere bleibt sofort draußen — inklusive einer Gruppe, deren Nachweis
-  // NIE entstehen kann (kein verknüpftes Kind darin).
-  if (!iAmMember) return "drop";
-  return myChildMembers.length > 0 || args.iAmChild ? "hold" : "drop";
+  // Nachweis (3) fehlt — aber das Paket ist echt und ich stehe drin. Statt still
+  // zu verwerfen, entscheidet der MENSCH: „X hat dich in seine Familie
+  // aufgenommen. Annehmen?" (Zustimmung beim Teilen, 864). Das ist derselbe
+  // Grundsatz wie überall sonst — jemand stellt dir etwas hin, du entscheidest —
+  // und der einzige Weg, der ohne Server-Wissen auskommt.
+  //
+  // Gefragt wird IMMER, wenn der Nachweis fehlt, nicht nur wenn er unmöglich ist:
+  // ein Gerät kann nicht wissen, ob das Kind je wieder online kommt. Kommt der
+  // Nachweis doch noch, heilt der Wartetopf still und die offene Frage verschwindet
+  // von selbst (`proofPossible` steuert das Warten, nicht die Frage).
+  //
+  // Prüfung 1, 2 und 4 bleiben harte Vorbedingungen: ohne echten Ersteller-Stand
+  // und ohne eigene Mitgliedschaft gibt es gar keine Frage.
+  if (!iAmMember) return { verdict: "drop", ...facts };
+  return { verdict: "ask", ...facts };
 }

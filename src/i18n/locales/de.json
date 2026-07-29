@@ -5587,6 +5587,8 @@
     "title": "Mit dir geteilt",
     "body": "{{from}} möchte {{kind}} mit dir teilen.",
     "bodyNamed": "{{from}} möchte {{kind}} mit dir teilen: „{{title}}“.",
+    "bodyFamily": "{{from}} hat dich in die Familie aufgenommen.",
+    "bodyFamilyNamed": "{{from}} hat dich in die Familie „{{title}}“ aufgenommen.",
     "hint": "Es erscheint bei dir erst, wenn du annimmst.",
     "acceptedToast": "Angenommen – du findest es jetzt in der App.",
     "kind_shopping_list": "eine Einkaufsliste",

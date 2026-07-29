@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Share2, Loader2, Check, XCircle } from 'lucide-react';
 import { CenteredAlertDialog, AlertDialogTitle, AlertDialogDescription } from '@/app/components/ui/AppDialog';
 import Button from './Button';
-import type { PendingShare } from '@/app/lib/share-consent';
+import { pendingShareText, type PendingShare } from '@/app/lib/share-consent';
 
 interface PendingShareDialogProps {
   /** Offene Freigabe, oder null wenn der Dialog geschlossen ist. */
@@ -34,12 +34,9 @@ export function PendingShareDialog({ share, onClose, onAccept, onDecline }: Pend
     }
   };
 
-  const kindLabel = share ? t(`shareConsent.kind_${share.kind}`) : '';
-  const body = share
-    ? share.title
-      ? t('shareConsent.bodyNamed', { from: share.fromName, kind: kindLabel, title: share.title })
-      : t('shareConsent.body', { from: share.fromName, kind: kindLabel })
-    : '';
+  // Ein Satz für Einblendung und Dialog — die Formulierung liegt in
+  // `share-consent.ts` (dort auch der eigene Satz für die Familien-Aufnahme).
+  const body = share ? pendingShareText(share, t) : '';
 
   return (
     <CenteredAlertDialog

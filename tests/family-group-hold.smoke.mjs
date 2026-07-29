@@ -10,15 +10,29 @@
 // Empfangs-Härtung 860b sah so ein Mit-Verwalter damit auch den Familien-Chat
 // nicht mehr (leere fg-Autorität → fail-closed).
 //
+// Zwei Fälle bleiben, in denen der Nachweis NIE entsteht: ein dauerhaft
+// offlines/abgewandertes Kind, und ein eingeladenes Mitglied ohne eigene
+// Verknüpfung zum Kind (Oma, neuer Partner). Für die entscheidet der MENSCH über
+// das bestehende Zustimmungs-Gate (share-consent.ts, 864): „X hat dich in die
+// Familie aufgenommen. Annehmen?" (882c).
+//
 // Abgesichert:
 //   • decideIncomingFamilyGroup (reine Entscheidung): Transport-/Ersteller-
 //     Bindung, die vier Berechtigungs-Wege (eigenes Konto, mein Verwalter,
 //     bewiesener Mit-Verwalter, TOFU), Entfernt-Werden nur bei NEUERER Fassung.
 //   • DER 882-KERN: fehlt der Nachweis noch, wird die Gruppe nicht verworfen,
-//     sondern gehalten (`hold`) — und angenommen, sobald die Runde eintrifft.
+//     sondern gehalten — und angenommen, sobald die Runde eintrifft.
 //   • Kein Wartetopf für Unbeweisbares/Fremdes (kein Fluten), Deckel, Verfall,
 //     je Gruppe nur der neueste Stand.
 //   • Lösch-Notiz sticht auch über den Wartetopf (keine Wiederbelebung).
+//   • 882c: die Frage steht nur bei fehlendem Nachweis (Prüfung 1/2/4 bleiben
+//     harte Vorbedingungen), vor dem Ja ist die Familie nirgends, ein Nein
+//     sperrt den Nachweis-Weg NICHT aus, und eine Entfernung bzw. ein später
+//     eintreffender Nachweis räumt die offene Frage weg.
+//
+// `receive()`/`roundArrives()` unten stellen den Ablauf aus `use-p2p-handlers`
+// (onFamilyGroup + Wartetopf-Freigabe) 1:1 nach — wird der Handler geändert,
+// gehören diese beiden Helfer mitgeändert.
 //
 // Läuft als:  npx tsx tests/family-group-hold.smoke.mjs
 
@@ -50,7 +64,21 @@ const {
   applyIncomingFamilyGroup,
   deleteFamilyGroup,
   removeFamilyGroupsFromCreator,
+  familyGroupShareHandler,
 } = await import("../src/app/lib/family-group.ts");
+const {
+  registerShareHandler,
+  gateIncomingShare,
+  shareIdOf,
+  loadPendingShares,
+  getPendingShare,
+  acceptPendingShare,
+  declinePendingShare,
+  removePendingShare,
+  reconcilePendingShares,
+} = await import("../src/app/lib/share-consent.ts");
+// Genau die Registrierung aus `use-p2p-handlers` — dieselbe Definition, kein Nachbau.
+registerShareHandler("family_group", familyGroupShareHandler);
 const { markTombstone } = await import("../src/app/lib/device-sync-tombstones.ts");
 
 let failed = 0;
@@ -75,7 +103,7 @@ function bound(claimedId, deviceId) {
   return accountOf(claimedId) === accountOf(deviceId);
 }
 /** Genau der Aufruf, den `use-p2p-handlers` macht (Erst-Empfang wie Wartetopf). */
-function verdict(group, senderDeviceId, transportPeer = senderDeviceId) {
+function decide(group, senderDeviceId, transportPeer = senderDeviceId) {
   const local = getFamilyGroup(group.id);
   return decideIncomingFamilyGroup({
     group,
@@ -89,6 +117,9 @@ function verdict(group, senderDeviceId, transportPeer = senderDeviceId) {
     guardiansOfChild: (id) => env.rounds[id] ?? [],
     bound,
   });
+}
+function verdict(group, senderDeviceId, transportPeer = senderDeviceId) {
+  return decide(group, senderDeviceId, transportPeer).verdict;
 }
 function group(over = {}) {
   return {
@@ -105,20 +136,43 @@ function group(over = {}) {
 }
 /** Der komplette `onFamilyGroup`-Ablauf (use-p2p-handlers) — 1:1 nachgestellt. */
 function receive(g, senderDeviceId, transportPeer = senderDeviceId) {
-  const v = verdict(g, senderDeviceId, transportPeer);
-  const authentic = isAuthenticCreatorStatement({ group: g, senderDeviceId, transportPeer, bound });
-  if (v === "apply") applyIncomingFamilyGroup(g);
-  else if (v === "remove") deleteFamilyGroup(g.id);
-  else if (v === "hold") holdFamilyGroup(g, senderDeviceId);
-  if (v !== "hold" && authentic) dropHeldFamilyGroupUpTo(g.id, g.updatedAt);
-  return v;
+  const shareId = shareIdOf("family_group", g.id);
+  const d = decide(g, senderDeviceId, transportPeer);
+  if (d.verdict === "apply") {
+    applyIncomingFamilyGroup(g);
+    removePendingShare(shareId);
+  } else if (d.verdict === "remove") {
+    deleteFamilyGroup(g.id);
+  } else if (d.verdict === "ask") {
+    if (d.proofPossible) holdFamilyGroup(g, senderDeviceId);
+    const res = gateIncomingShare({
+      kind: "family_group",
+      objectId: g.id,
+      fromDeviceId: senderDeviceId,
+      peerId: transportPeer,
+      title: g.name ?? "",
+      payload: { group: g, senderDeviceId },
+    });
+    if (res === "apply") {
+      applyIncomingFamilyGroup(g);
+      dropHeldFamilyGroupUpTo(g.id, g.updatedAt);
+    }
+  }
+  if (d.verdict !== "ask" && d.authentic) {
+    dropHeldFamilyGroupUpTo(g.id, g.updatedAt);
+    if (!d.iAmMember) removePendingShare(shareId);
+  }
+  return d.verdict;
 }
 /** Eine Familien-Runde ist eingetroffen → Wartetopf neu bewerten (Ereignis-Pfad). */
 function roundArrives() {
-  return releaseHeldFamilyGroups((held) => {
-    const v = verdict(held.group, held.senderDeviceId, held.senderDeviceId);
-    return v === "apply" ? "apply" : v === "hold" ? "keep" : "drop";
+  const applied = releaseHeldFamilyGroups((held) => {
+    const d = decide(held.group, held.senderDeviceId, held.senderDeviceId);
+    if (d.verdict === "apply") return "apply";
+    return d.verdict === "ask" && d.proofPossible ? "keep" : "drop";
   });
+  if (applied > 0) reconcilePendingShares();
+  return applied;
 }
 function setEnv(over) {
   Object.assign(env, { me: "B", iAmChild: false, guardians: [], myChildren: new Set(), rounds: {}, accounts: {} }, over);
@@ -147,10 +201,10 @@ reset();
   // (b) Kind-Konto: der Ersteller ist einer meiner AKTUELLEN Verwalter.
   setEnv({ me: "C", iAmChild: true, guardians: ["A"] });
   ok(verdict(group(), "A") === "apply", "Berechtigung: Kind + Ersteller ist mein Verwalter → apply");
-  // Ex-Verwalter (nicht mehr in getVerwalter) kommt NICHT durch — er landet
-  // höchstens im Wartetopf und wird dort nie freigegeben.
+  // Ex-Verwalter (nicht mehr in getVerwalter) kommt NICHT von selbst durch — er
+  // landet in der Abfrage und wird ohne Ja nie übernommen.
   setEnv({ me: "C", iAmChild: true, guardians: ["X"] });
-  ok(verdict(group(), "A") === "hold", "Berechtigung: Kind + Ersteller kein aktueller Verwalter → kein apply");
+  ok(verdict(group(), "A") === "ask", "Berechtigung: Kind + Ersteller kein aktueller Verwalter → kein stilles apply");
 
   // (c) eigenes Konto (Zweitgerät-Spiegel).
   setEnv({ me: "A2", accounts: { A: "acc-A", "A2": "acc-A" } });
@@ -185,8 +239,9 @@ reset();
 {
   // B ist echter Mit-Verwalter von C, die Runde des Kindes ist aber NOCH NICHT da.
   setEnv({ myChildren: new Set(["C"]) });
-  ok(receive(group(), "A") === "hold", "882: Gruppe ohne (noch) beweisbaren Mit-Verwalter → hold statt drop");
+  ok(receive(group(), "A") === "ask", "882: Gruppe ohne (noch) beweisbaren Mit-Verwalter → ask statt drop");
   ok(loadHeldFamilyGroups().length === 1, "882: Gruppe liegt im Wartetopf");
+  ok(loadPendingShares().length === 1, "882c: parallel steht die Aufnahme-Frage offen");
 
   // Erste Neubewertung ohne neues Material: bleibt liegen, wird NICHT angenommen.
   ok(roundArrives() === 0 && getFamilyGroup("fg-1") === null, "882: ohne Nachweis wird nichts angenommen");
@@ -197,6 +252,7 @@ reset();
   ok(roundArrives() === 1, "882: nach Eintreffen der Runde wird die wartende Gruppe angenommen");
   ok(getFamilyGroup("fg-1")?.creatorId === "A", "882: Familien-Gruppe ist jetzt lokal da (Familien-Chat trägt)");
   ok(loadHeldFamilyGroups().length === 0, "882: Wartetopf danach leer");
+  ok(loadPendingShares().length === 0, "882c: die offene Frage verschwindet von selbst (Nachweis kam)");
 }
 
 // ── 4b) Entfernung WÄHREND des Wartens sitzt ─────────────────────────────────
@@ -210,8 +266,10 @@ reset();
   receive(group({ updatedAt: "2026-06-01T00:00:00.000Z" }), "A");
   ok(loadHeldFamilyGroups().length === 1, "Entfernung im Wartestand: Gruppe wartet");
   const withoutMe = [{ deviceId: "A", role: "guardian" }, { deviceId: "C", role: "child" }];
+  ok(loadPendingShares().length === 1, "Entfernung im Wartestand: die Frage steht");
   receive(group({ members: withoutMe, updatedAt: "2026-07-01T00:00:00.000Z" }), "A");
   ok(loadHeldFamilyGroups().length === 0, "Entfernung im Wartestand: der wartende Alt-Stand fällt weg");
+  ok(loadPendingShares().length === 0, "Entfernung im Wartestand: die offene Frage fällt mit weg");
   env.rounds.C = ["A", "B"];
   ok(roundArrives() === 0 && getFamilyGroup("fg-1") === null,
     "Entfernung im Wartestand: die spätere Runde belebt die Mitgliedschaft NICHT wieder");
@@ -220,16 +278,25 @@ reset();
 // ── 5) Wer NICHT in den Wartetopf kommt (kein Fluten) ────────────────────────
 reset();
 {
-  // Fremder ohne jeden Bezug: kein Kind von mir in der Gruppe, ich kein Kind-Konto.
+  // Eingeladenes Mitglied ohne eigene Verknüpfung zum Kind (Oma, neuer Partner):
+  // der Nachweis kann NIE entstehen → gefragt wird trotzdem, gewartet nicht.
   setEnv({ myChildren: new Set(["C"]) });
-  ok(verdict(group({ id: "fg-f", members: [{ deviceId: "Z", role: "guardian" }, { deviceId: "B", role: "guardian" }, { deviceId: "K", role: "child" }], creatorId: "Z" }), "Z") === "drop",
-    "Wartetopf: fremdes Kind (nie beweisbar) → drop, nicht halten");
-  // Ich stehe gar nicht drin → nichts anzunehmen, also auch nichts zu halten.
+  const omaGroup = group({ id: "fg-f", creatorId: "Z", members: [{ deviceId: "Z", role: "guardian" }, { deviceId: "B", role: "guardian" }, { deviceId: "K", role: "child" }] });
+  const omaDecision = decide(omaGroup, "Z");
+  ok(omaDecision.verdict === "ask", "882c: Mitglied ohne eigene Kind-Verknüpfung → Frage statt stillem Verwerfen");
+  ok(omaDecision.proofPossible === false, "882c: dort kann der Nachweis nie entstehen");
+  receive(omaGroup, "Z");
+  ok(loadHeldFamilyGroups().length === 0, "Wartetopf: nie beweisbar → kein Wartetopf-Eintrag (kein Fluten)");
+  ok(loadPendingShares().length === 1, "882c: die Frage steht trotzdem");
+  reset();
+  setEnv({ myChildren: new Set(["C"]) });
+  // Ich stehe gar nicht drin → nichts anzunehmen, also gibt es auch nichts zu fragen.
   ok(verdict(group({ members: [{ deviceId: "A", role: "guardian" }, { deviceId: "C", role: "child" }] }), "A") === "drop",
-    "Wartetopf: ich bin kein Mitglied → drop");
+    "Wartetopf: ich bin kein Mitglied → drop (keine Frage)");
   // Kind-Konto: der Ersteller KÖNNTE noch mein Verwalter werden (frisch gekoppelt).
   setEnv({ me: "C", iAmChild: true, guardians: [] });
-  ok(verdict(group(), "A") === "hold", "Wartetopf: Kind-Konto ohne (noch) gesetzten Verwalter → hold");
+  const kind = decide(group(), "A");
+  ok(kind.verdict === "ask" && kind.proofPossible, "Wartetopf: Kind-Konto ohne (noch) gesetzten Verwalter → warten + fragen");
 }
 
 // ── 6) Wartetopf-Mechanik: neuester Stand, Deckel, Verfall, gezieltes Werfen ──
@@ -294,6 +361,63 @@ reset();
   removeFamilyGroupsFromCreator(["A", "A2"]);
   const rest = loadHeldFamilyGroups();
   ok(rest.length === 1 && rest[0].group.creatorId === "B2", "Loslösung: wartende Gruppen des Ex-Verwalters fallen weg, andere bleiben");
+}
+
+// ── 9) 882c: Die Aufnahme-Frage von Anfang bis Ende ─────────────────────────
+reset();
+{
+  // Fall „Oma": Z nimmt mich in seine Familie auf, ich habe keinerlei Verknüpfung
+  // zu dem Kind — der Nachweis kann nie entstehen, also entscheide ICH.
+  setEnv({});
+  const g = group({ id: "fg-oma", creatorId: "Z", name: "Familie Mustermann", members: [
+    { deviceId: "Z", role: "guardian" }, { deviceId: "B", role: "guardian" }, { deviceId: "K", role: "child" },
+  ] });
+  receive(g, "Z");
+  ok(getFamilyGroup("fg-oma") === null, "Frage: VOR dem Ja ist die Familie nirgends");
+  const share = getPendingShare(shareIdOf("family_group", "fg-oma"));
+  ok(!!share && share.kind === "family_group", "Frage: liegt als normale Freigabe im Zustimmungs-Gate");
+  ok(share?.title === "Familie Mustermann", "Frage: trägt den Familien-Namen");
+  acceptPendingShare(share.id);
+  ok(getFamilyGroup("fg-oma")?.creatorId === "Z", "Frage: nach dem Ja ist die Familie da");
+  ok(loadPendingShares().length === 0, "Frage: danach keine offene Frage mehr");
+}
+
+// ── 9b) Nein heißt nein — und sperrt den Nachweis-Weg NICHT aus ──────────────
+reset();
+{
+  // Echter Mit-Verwalter, dessen Nachweis noch fehlt: er tippt versehentlich auf
+  // „Ablehnen". Die Familie bleibt draußen (das Nein gilt), aber sobald die
+  // Verwalter-Liste des Kindes eintrifft, kommt sie über den Nachweis-Weg rein —
+  // die klebrige Ablehn-Notiz darf einen echten Mit-Verwalter nicht aussperren.
+  setEnv({ myChildren: new Set(["C"]) });
+  receive(group(), "A");
+  const id = shareIdOf("family_group", "fg-1");
+  ok(!!getPendingShare(id), "Nein: die Frage steht");
+  declinePendingShare(id);
+  ok(getFamilyGroup("fg-1") === null, "Nein: die Familie bleibt draußen");
+  ok(loadHeldFamilyGroups().length === 1, "Nein: der Wartetopf bleibt trotzdem bestehen");
+  // Ein Re-Announce desselben Erstellers fragt nicht erneut (Ablehn-Notiz).
+  receive(group({ updatedAt: "2026-06-02T00:00:00.000Z" }), "A");
+  ok(loadPendingShares().length === 0, "Nein: ein Re-Announce fragt nicht erneut");
+  ok(getFamilyGroup("fg-1") === null, "Nein: und übernimmt auch nichts");
+  // Jetzt kommt der Nachweis.
+  env.rounds.C = ["A", "B"];
+  ok(roundArrives() === 1, "Nein: der Nachweis-Weg läuft trotz Ablehn-Notiz");
+  ok(getFamilyGroup("fg-1")?.creatorId === "A", "Nein: der echte Mit-Verwalter ist drin");
+}
+
+// ── 9c) Zweitgerät: dort angenommen → hier verschwindet die Frage ────────────
+reset();
+{
+  setEnv({});
+  const g = group({ id: "fg-sync", creatorId: "Z", members: [
+    { deviceId: "Z", role: "guardian" }, { deviceId: "B", role: "guardian" }, { deviceId: "K", role: "child" },
+  ] });
+  receive(g, "Z");
+  ok(loadPendingShares().length === 1, "Geräte-Abgleich: Frage steht");
+  applyIncomingFamilyGroup(g); // kam über den Sync-Topf vom eigenen Zweitgerät
+  reconcilePendingShares();
+  ok(loadPendingShares().length === 0, "Geräte-Abgleich: die gegenstandslose Frage wird abgeräumt");
 }
 
 console.log(failed === 0 ? "\nfamily-group-hold smoke: ALLE BESTANDEN" : `\nfamily-group-hold smoke: ${failed} FEHLER`);
