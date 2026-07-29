@@ -53,6 +53,9 @@ eq(targetForWakeupKind("guardian"), { screen: "family" }, "guardian → Familie"
 eq(targetForWakeupKind("family"), { screen: "family" }, "family → Familie");
 eq(targetForWakeupKind("moment"), { screen: "kreis" }, "moment → Kreis");
 eq(targetForWakeupKind("space"), { screen: "spaces" }, "space → Haus");
+// Selbst-Test: kein echter Weck-Typ, aber sein Ziel gehört in dieselbe Tabelle —
+// sonst tippt der Nutzer die Test-Meldung an und landet auf der Startseite.
+eq(targetForWakeupKind("test"), { screen: "notifications" }, "test → Benachrichtigungs-Einstellungen");
 // `sync` ist der stille Geräte-Abgleich — dafür steht gar keine Meldung, also
 // darf es auch kein Ziel geben.
 eq(targetForWakeupKind("sync"), null, "sync → kein Ziel");
@@ -174,6 +177,7 @@ for (const target of [
   { screen: "spaces", spaceId: "sp-1" },
   { screen: "spaces", spaceId: "sp-1", channelId: "ch-9" },
   { screen: "kreis" },
+  { screen: "notifications" },
 ]) {
   eq(decodeNotificationTarget(encodeNotificationTarget(target)), target, `${JSON.stringify(target)} übersteht den Transport`);
 }

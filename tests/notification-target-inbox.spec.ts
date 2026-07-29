@@ -12,6 +12,11 @@ test('Ziel-Kette: natives Klick-Event kommt bei der Empfangsseite an', async ({ 
 
   const received = await page.evaluate(async () => {
     const mod: any = await import('/src/app/lib/notification-target.ts');
+    // Der dynamische Import liefert eine EIGENE Modul-Instanz, getrennt von der
+    // der laufenden App (die importiert über den `@/`-Alias). Die Eingänge
+    // müssen darum HIER angehängt werden — sonst hört auf dieser Instanz niemand
+    // auf das window-Event, und der Test prüfte nur sich selbst.
+    const offInbox = mod.initNotificationTargetInbox();
     const seen: any[] = [];
     const off = mod.onNotificationTarget((t: any) => seen.push(t));
 
@@ -21,6 +26,7 @@ test('Ziel-Kette: natives Klick-Event kommt bei der Empfangsseite an', async ({ 
     }));
     await new Promise((r) => setTimeout(r, 50));
     off();
+    offInbox();
     return seen;
   });
 
@@ -32,6 +38,8 @@ test('Ziel-Kette: Service-Worker-Klick kommt an, Anruf-Meldung stört nicht', as
 
   const result = await page.evaluate(async () => {
     const mod: any = await import('/src/app/lib/notification-target.ts');
+    // Eigene Modul-Instanz → eigene Eingänge anhängen (siehe oben).
+    const offInbox = mod.initNotificationTargetInbox();
     const seen: any[] = [];
     const off = mod.onNotificationTarget((t: any) => seen.push(t));
 
@@ -46,6 +54,7 @@ test('Ziel-Kette: Service-Worker-Klick kommt an, Anruf-Meldung stört nicht', as
     post({ type: 'notification-click', payload: { type: 'call', room: 'r1' } });
     await new Promise((r) => setTimeout(r, 50));
     off();
+    offInbox();
     return seen;
   });
 
