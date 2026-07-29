@@ -70,7 +70,12 @@ const {
   clearRestoreStateForRoom,
 } = await import("../src/app/lib/history-restore.ts");
 
-const { buildCalendarResync } = await import("../src/app/lib/calendar-resync.ts");
+const {
+  buildCalendarResync,
+  noteCalendarResync,
+  loadCalendarResync,
+  deliverCalendarResync,
+} = await import("../src/app/lib/calendar-resync.ts");
 
 // ── Aufbau ───────────────────────────────────────────────────────────────────
 
@@ -264,5 +269,51 @@ localStorage.setItem("aregoland_calendar_events", JSON.stringify([
 const shielded = buildCalendarResync({ peerId: ANNA, myDeviceId: ME, myName: "Ich" });
 expect("Privacy-Shield hält beim Zurückholen", shielded.invites[0]?.blocked, true);
 expect("Privacy-Shield gibt keinen Titel preis", shielded.invites[0]?.title, "");
+
+// ── 9: die Termin-Antwort darf nicht still verloren gehen ───────────────────
+//
+// Die Anfrage kommt inhaltsfrei auch über eine noch UNGEPRÜFTE Leitung herein,
+// das Senden der Termine ist aber fail-closed geriegelt. Blockt der Riegel im
+// falschen Moment, muss der Auftrag LIEGENBLEIBEN — der Fragende holt es nicht
+// nach: er darf nur fragen, solange sein Verlauf leer ist, und der füllt sich
+// gerade durch die Rückholung.
+
+localStorage.setItem("aregoland_calendar_events", JSON.stringify([
+  { id: "e1", title: "Kino", date: iso(3), startTime: "20:00", duration: "2h", reminder: "none", color: "blue",
+    organizerDeviceId: ME, invitees: [{ deviceId: ANNA, displayName: "Anna", status: "accepted" }] },
+]));
+localStorage.setItem("aregoland_calendar_invitations", JSON.stringify([]));
+
+const deliver = (send) =>
+  deliverCalendarResync({ roomId: ROOM, peerId: ANNA, myDeviceId: ME, myName: "Ich", send });
+
+noteCalendarResync(ROOM, "r-cal-1");
+expect("Auftrag liegt bereit", loadCalendarResync(ROOM)?.requestId, "r-cal-1");
+
+// Riegel zu: nichts geht raus.
+let versuche = 0;
+expect("Riegel zu → Auftrag bleibt", await deliver(async () => { versuche++; return false; }), "kept");
+expect("… und wurde wirklich versucht", versuche, 1);
+expect("… der Auftrag liegt noch", loadCalendarResync(ROOM)?.requestId, "r-cal-1");
+
+// Leitung steht: jetzt geht alles raus und der Auftrag ist erledigt.
+const raus = [];
+expect("Leitung offen → ausgeliefert", await deliver(async (p) => { raus.push(p); return true; }), "done");
+expect("… mit dem gemeinsamen Termin", raus.flatMap((p) => p.invites).map((i) => i.eventId).join(","), "e1");
+expect("… Auftrag ist weg", loadCalendarResync(ROOM), null);
+expect("… und wird nicht erneut geschickt", await deliver(async () => true), "nothing");
+
+// Abgelaufener Auftrag räumt sich selbst weg (sonst zöge er ewig Verbindungen hoch).
+noteCalendarResync(ROOM, "r-cal-alt");
+const calKey = "aregoland_calendar_resync_grant_" + ROOM;
+const alt = JSON.parse(localStorage.getItem(calKey));
+localStorage.setItem(calKey, JSON.stringify({ ...alt, createdAt: Date.now() - 8 * 24 * 60 * 60 * 1000 }));
+expect("uralter Auftrag räumt sich weg", loadCalendarResync(ROOM), null);
+
+// Nichts Gemeinsames zu geben → Auftrag sofort erledigt, kein Dauer-Eintrag.
+localStorage.setItem("aregoland_calendar_events", JSON.stringify([]));
+noteCalendarResync(ROOM, "r-cal-leer");
+expect("nichts zu geben → erledigt", await deliver(async () => true), "nothing");
+expect("… ohne Rest-Auftrag", loadCalendarResync(ROOM), null);
 
 process.exit(failed ? 1 : 0);

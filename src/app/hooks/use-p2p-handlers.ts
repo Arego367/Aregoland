@@ -78,10 +78,11 @@ import {
   RESTORE_FLUSH_EVENT,
 } from "@/app/lib/history-restore";
 import {
-  buildCalendarResync,
-  chunkCalendarResync,
   applyResyncInvites,
   applyResyncOwnEvents,
+  noteCalendarResync,
+  deliverCalendarResync,
+  pruneCalendarResync,
 } from "@/app/lib/calendar-resync";
 import { addInboxEntry as addProposalInboxEntry } from "@/app/lib/calendar-proposals";
 import { addSlotRequest, updateSlotOutboxStatus, updateSlotRequestStatus } from "@/app/lib/slot-requests";
@@ -1036,6 +1037,29 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       logDiag('chat', 'history restore → peer', `room=${shortId(roomId)} n=${total}`);
     }
 
+    /**
+     * 901c: Die gemeinsamen Termine ausliefern. Anders als der Verlauf braucht
+     * das kein „Ja" — zurück geht nur, woran der Fragende ohnehin beteiligt ist
+     * (Begründung in `calendar-resync.ts`). Der Auftrag bleibt liegen, bis ALLE
+     * Pakete durch sind; der nächste Flush baut sie frisch und schickt sie neu.
+     * Der Empfänger legt nur an, was er noch nicht hat — ein zweiter Durchlauf
+     * dupliziert also nichts.
+     */
+    async function flushCalendarResync(roomId: string) {
+      const me = loadIdentity();
+      const peerId = me ? getPeerIdFromRoomId(roomId, me.deviceId) : null;
+      if (!me || !peerId) return;
+      const result = await deliverCalendarResync({
+        roomId,
+        peerId,
+        myDeviceId: me.deviceId,
+        myName: me.displayName,
+        send: (packet) =>
+          manager.sendCalendarResyncOffer(roomId, { _t: 'calendar_resync_offer', ...packet }),
+      });
+      if (result === 'done') logDiag('day', 'calendar resync → peer', `room=${shortId(roomId)}`);
+    }
+
     async function flushPendingCalendar(roomId: string) {
       const items = loadCalendarPending(roomId);
       for (const item of items) {
@@ -1299,9 +1323,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       flushPendingWelcome(roomId);
       flushProfileShare(roomId);
       flushGroupEvents(roomId);
-      // 901: Rückholung — erst die eigene Frage, dann ein schon erteiltes Ja.
+      // 901: Rückholung — erst die eigene Frage, dann ein schon erteiltes Ja,
+      // dann die gemeinsamen Termine (901c).
       void flushRestoreAsk(roomId);
       void flushRestoreGrant(roomId);
+      void flushCalendarResync(roomId);
     }
 
     async function flushAllPending() {
@@ -1309,6 +1335,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // sieht nur, DASS ein Eintrag da ist, nicht wie alt er ist; ein toter
       // Auftrag zöge sonst bei jedem Online-Werden eine Verbindung hoch.
       pruneRestoreOutbox();
+      pruneCalendarResync();
       // getRoomsWithPending deckt jetzt ALLE room-gekeyten Pending-Typen ab (chats.ts,
       // 757bh): Text/Datei + Momente/Familien-Gruppe/-Runde/Taschengeld/Gruppen-Inhalte.
       // Unverbundene Rooms frisch anstoßen (deren 'connected'-Flush reicht dann alle
@@ -1546,25 +1573,14 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         logDiag('chat', 'history restore ← peer', `room=${shortId(roomId)} gefragt`);
       }
 
-      // (2) Gemeinsame Termine: direkt zurückschicken.
-      void (async () => {
-        const packets = chunkCalendarResync(
-          buildCalendarResync({ peerId, myDeviceId: me.deviceId, myName: me.displayName }),
-        );
-        if (packets.length === 0) return;
-        for (let idx = 0; idx < packets.length; idx++) {
-          const ok = await manager.sendCalendarResyncOffer(roomId, {
-            _t: 'calendar_resync_offer',
-            requestId: req.requestId,
-            idx,
-            total: packets.length,
-            invites: packets[idx].invites,
-            own: packets[idx].own,
-          });
-          if (!ok) break; // best-effort: der nächste Anlauf des Fragenden holt es
-        }
-        logDiag('day', 'calendar resync → peer', `room=${shortId(roomId)} n=${packets.length}`);
-      })();
+      // (2) Gemeinsame Termine: als AUFTRAG ablegen und ausliefern — nicht als
+      // Sofort-Reflex feuern. Die Anfrage kommt inhaltsfrei auch über eine noch
+      // ungeprüfte Leitung herein, das Senden der Termine ist aber fail-closed
+      // geriegelt; blockt der Riegel gerade, wäre ein einmaliger Versuch still
+      // verloren. Der Fragende holt das nicht nach: er darf nur fragen, solange
+      // sein Verlauf leer ist — und der füllt sich gerade.
+      noteCalendarResync(roomId, req.requestId);
+      void flushCalendarResync(roomId);
     });
 
     // 901b: Ein Stück des zurückgeholten Verlaufs. Übernommen wird NUR, was auf
@@ -3268,6 +3284,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       manager.connect(roomId);
       void flushRestoreAsk(roomId);
       void flushRestoreGrant(roomId);
+      void flushCalendarResync(roomId);
     };
     window.addEventListener(RESTORE_FLUSH_EVENT, onRestoreFlush);
 

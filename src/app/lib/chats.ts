@@ -395,6 +395,7 @@ const ROOM_PENDING_PREFIXES = [
   // erreichbar ist (kein Server-Puffer).
   'aregoland_history_restore_ask_',
   'aregoland_history_restore_grant_',
+  'aregoland_calendar_resync_grant_',
 ];
 
 export interface PendingMessage {

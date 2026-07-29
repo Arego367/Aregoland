@@ -448,8 +448,18 @@ SMOKE_TESTS=(
   # haelt. Gegenproben vor dem Eintragen: Seitenwechsel raus -> 2 rot;
   # Medien-/Anruf-Filter raus -> 2 rot; Zwischenlager raus (Paket sofort
   # schreiben) -> 4 rot; Ruhezeit nach dem Nein raus -> 1 rot; Kontakt-Bindung
-  # der Frage raus -> 1 rot; Antwort-Fenster raus (ungefragt annehmen) -> 1 rot;
-  # Eingeladenen-Filter der Termine raus -> 3 rot; Datumsgrenze raus -> 2 rot.
+  # der Frage raus -> 1 rot; Anfrage-Nachweis raus (ungefragt annehmen) -> 1 rot;
+  # Eingeladenen-Filter der Termine raus -> 3 rot; Datumsgrenze raus -> 2 rot;
+  # beim Gebenden Geloeschtes doch mitgeschickt -> 3 rot.
+  # Dazu die AUSLIEFERUNG der gemeinsamen Termine (901g): die Anfrage kommt
+  # inhaltsfrei auch ueber eine noch ungepruefte Leitung herein, das Senden der
+  # Termine ist aber fail-closed geriegelt. Blockt der Riegel, MUSS der Auftrag
+  # liegenbleiben — der Fragende holt es nicht nach (er darf nur fragen, solange
+  # sein Verlauf leer ist, und der fuellt sich gerade). Genau die "leise
+  # kaputt"-Klasse: die Termine waeren fuer immer weg, ohne dass es jemand
+  # merkt. Gegenproben: Auftrag bei blockiertem Senden geloescht (der alte
+  # Fehler) -> 3 rot; Auftrag gar nicht erst abgelegt -> 6 rot; Frist raus -> 1
+  # rot; erledigten Auftrag nicht geloescht -> 2 rot.
   tests/history-restore.smoke.mjs
   # ANMELDEN — Menschen-Aufbau, Org-Baum, Kind-Kontakt-Freigabe, Verwalter-Krypto
   tests/menschen-build.smoke.mjs

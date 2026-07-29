@@ -41,7 +41,7 @@
  * Anfragenden — der Gebende könnte also Sätze erfinden, die der Anfragende nie
  * geschrieben hat. Darum wird ein Rückhol-Paket NUR übernommen, solange der
  * Anfragende SELBST gefragt hat und diese Anfrage noch offen ist
- * ({@link ASK_TTL_MS}). Ungefragt hereingereichter Verlauf fällt weg.
+ * ({@link RESTORE_TTL_MS}). Ungefragt hereingereichter Verlauf fällt weg.
  */
 
 import {
@@ -91,7 +91,7 @@ const CHUNK_MAX_BYTES = 12_000;
  * keine sinnvolle Frage mehr, und ein ewiger Eintrag hielte den Room für immer
  * in der Wieder-Online-Runde. Wer dann noch will, fragt neu.
  */
-const ASK_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+export const RESTORE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
  * Nach einem „Nein" bleibt derselbe Chat so lange ruhig. Ohne das könnte ein
@@ -220,13 +220,13 @@ export function canAskForHistory(canonicalRoomId: string): boolean {
 
 /**
  * Meine offene Anfrage in diesem Room — oder null. Räumt dabei selbst auf: nach
- * {@link ASK_TTL_MS} verschwindet sie. So bleibt kein toter Eintrag in der
+ * {@link RESTORE_TTL_MS} verschwindet sie. So bleibt kein toter Eintrag in der
  * Wieder-Online-Runde stehen, und die Lebensdauer steht an EINER Stelle.
  */
 export function loadRestoreAsk(transportRoomId: string): OutgoingRestoreAsk | null {
   const ask = readJson<OutgoingRestoreAsk | null>(ASK_PREFIX + transportRoomId, null);
   if (!ask || typeof ask.requestId !== "string") return null;
-  if (Date.now() - ask.askedAt > ASK_TTL_MS) {
+  if (Date.now() - ask.askedAt > RESTORE_TTL_MS) {
     clearRestoreAsk(transportRoomId);
     return null;
   }
@@ -440,7 +440,7 @@ export function acceptRestoreRequest(canonicalRoomId: string): {
 
 /**
  * Mein noch nicht ausgeliefertes Ja — oder null. Auch dieses hat eine Grenze
- * ({@link ASK_TTL_MS}, dieselbe wie die Anfrage): Ein Ja gilt für DIESE
+ * ({@link RESTORE_TTL_MS}, dieselbe wie die Anfrage): Ein Ja gilt für DIESE
  * eine Anfrage. Käme das fragende Gerät erst in zwei Jahren wieder, bekäme ein
  * längst ersetztes Gerät plötzlich den ganzen Verlauf — eine Zustimmung, die der
  * Mensch damals zu einer ganz anderen Lage gegeben hat. Wer dann noch will,
@@ -449,7 +449,7 @@ export function acceptRestoreRequest(canonicalRoomId: string): {
 export function loadRestoreGrant(transportRoomId: string): RestoreGrant | null {
   const grant = readJson<RestoreGrant | null>(GRANT_PREFIX + transportRoomId, null);
   if (!grant || typeof grant.requestId !== "string") return null;
-  if (Date.now() - grant.grantedAt > ASK_TTL_MS) {
+  if (Date.now() - grant.grantedAt > RESTORE_TTL_MS) {
     clearRestoreGrant(transportRoomId);
     return null;
   }

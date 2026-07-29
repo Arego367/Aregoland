@@ -44,6 +44,7 @@ import { loadInvitations, addInvitation } from "@/app/lib/calendar-invitations";
 import { broadcastEventUpsert, POT_EVENT, POT_INVITATION } from "@/app/lib/calendar-sync";
 import { tombstonedAt } from "@/app/lib/device-sync-tombstones";
 import { isSenderAccountBound } from "@/app/lib/task-invitations";
+import { RESTORE_TTL_MS } from "@/app/lib/history-restore";
 
 /** Höchstens so viele Termine je Richtung — Deckel gegen aufgeblähte Antworten. */
 export const RESYNC_MAX_EVENTS = 200;
@@ -317,4 +318,145 @@ export function applyResyncInvites(input: {
     added += 1;
   }
   return added;
+}
+
+// ── Outbox: die Antwort wartet, bis sie wirklich rausgeht ───────────────────
+//
+// Die Antwort war zuerst ein SOFORT-REFLEX auf die eingehende Anfrage — und
+// konnte damit still verloren gehen: Die Anfrage selbst ist inhaltsfrei und
+// läuft auch über eine noch ungeprüfte Leitung herein, das Senden der Termine
+// ist aber (zu Recht) fail-closed geriegelt. Steht die geprüfte Signal-Linie in
+// genau diesem Moment noch nicht, blockt der Riegel — und es gab nichts, was
+// den Versuch wiederholt hätte.
+//
+// „Der Fragende versucht es halt nochmal" trägt hier NICHT: Er darf nur fragen,
+// solange sein Verlauf leer ist (`canAskForHistory`), und genau der füllt sich
+// gerade durch die Rückholung. Es gibt also keinen zweiten Anlauf; die Termine
+// wären für immer weg gewesen.
+//
+// Darum derselbe Weg wie beim erteilten Verlauf-Ja: Auftrag lokal ablegen, im
+// Wieder-Online-Flush ausliefern, erst nach ERFOLG löschen. Kein Server-Puffer —
+// der Auftrag liegt auf dem Gerät des Gebenden.
+
+const RESYNC_PREFIX = "aregoland_calendar_resync_grant_";
+
+/** Ein noch nicht ausgelieferter Termin-Rücklauf, je Transport-Room. */
+export interface CalendarResyncOrder {
+  requestId: string;
+  createdAt: number;
+}
+
+/**
+ * Merkt vor, dass diesem Room die gemeinsamen Termine zustehen. Ein neuer
+ * Auftrag ersetzt den alten (es zählt immer die jüngste Anfrage).
+ */
+export function noteCalendarResync(transportRoomId: string, requestId: string): void {
+  if (!transportRoomId || !requestId) return;
+  try {
+    localStorage.setItem(
+      RESYNC_PREFIX + transportRoomId,
+      JSON.stringify({ requestId, createdAt: Date.now() } satisfies CalendarResyncOrder),
+    );
+  } catch {
+    /* Quota — Best-Effort */
+  }
+}
+
+/**
+ * Der offene Auftrag — oder null. Räumt sich selbst weg, wenn er zu alt ist:
+ * dieselbe Frist wie die Anfrage, auf die er antwortet ({@link RESTORE_TTL_MS}).
+ * Ein ewiger Eintrag hielte den Room sonst für immer in der Wieder-Online-Runde.
+ */
+export function loadCalendarResync(transportRoomId: string): CalendarResyncOrder | null {
+  let order: CalendarResyncOrder | null = null;
+  try {
+    const raw = localStorage.getItem(RESYNC_PREFIX + transportRoomId);
+    order = raw ? (JSON.parse(raw) as CalendarResyncOrder) : null;
+  } catch {
+    order = null;
+  }
+  if (!order || typeof order.requestId !== "string") return null;
+  if (Date.now() - order.createdAt > RESTORE_TTL_MS) {
+    clearCalendarResync(transportRoomId);
+    return null;
+  }
+  return order;
+}
+
+export function clearCalendarResync(transportRoomId: string): void {
+  try {
+    localStorage.removeItem(RESYNC_PREFIX + transportRoomId);
+  } catch {
+    /* noop */
+  }
+}
+
+/** Abgelaufene Aufträge wegräumen (Lesen genügt — {@link loadCalendarResync} räumt selbst). */
+export function pruneCalendarResync(): void {
+  for (const key of Object.keys(localStorage)) {
+    if (key.startsWith(RESYNC_PREFIX)) loadCalendarResync(key.slice(RESYNC_PREFIX.length));
+  }
+}
+
+/** Was beim Ausliefern herauskam. */
+export type ResyncDelivery =
+  /** Alles raus, Auftrag erledigt. */
+  | "done"
+  /** Es ging (noch) nicht raus — der Auftrag BLEIBT für den nächsten Anlauf. */
+  | "kept"
+  /** Kein Auftrag da bzw. nichts Gemeinsames zu geben — nichts zu tun. */
+  | "nothing";
+/**
+ * Den offenen Auftrag ausliefern. Das Senden reicht der Aufrufer herein (nur er
+ * kennt den P2P-Manager) — der Ablauf selbst steht hier, weil an ihm die
+ * Zusicherung hängt: **Geht ein Paket nicht raus, bleibt der Auftrag liegen.**
+ * Genau das fehlte anfangs und ließ die Termine still verschwinden, wenn der
+ * fail-closed-Riegel im falschen Moment zuschlug.
+ *
+ * Der nächste Anlauf baut die Pakete FRISCH und schickt alle noch einmal. Das
+ * ist Absicht: der Empfänger legt nur an, was er noch nicht hat, ein zweiter
+ * Durchlauf dupliziert also nichts — und ein inzwischen geänderter Termin reist
+ * im neuen Stand.
+ */
+export async function deliverCalendarResync(input: {
+  roomId: string;
+  peerId: string;
+  myDeviceId: string;
+  myName: string;
+  send: (packet: {
+    requestId: string;
+    idx: number;
+    total: number;
+    invites: unknown[];
+    own: unknown[];
+  }) => Promise<boolean>;
+}): Promise<ResyncDelivery> {
+  const order = loadCalendarResync(input.roomId);
+  if (!order) return "nothing";
+  const packets = chunkCalendarResync(
+    buildCalendarResync({
+      peerId: input.peerId,
+      myDeviceId: input.myDeviceId,
+      myName: input.myName,
+    }),
+  );
+  if (packets.length === 0) {
+    // Nichts Gemeinsames da — erledigt, ohne dass etwas rausgeht. Sonst läge der
+    // Auftrag die volle Frist herum und zöge bei jedem Online-Werden eine
+    // Verbindung hoch.
+    clearCalendarResync(input.roomId);
+    return "nothing";
+  }
+  for (let idx = 0; idx < packets.length; idx++) {
+    const ok = await input.send({
+      requestId: order.requestId,
+      idx,
+      total: packets.length,
+      invites: packets[idx].invites,
+      own: packets[idx].own,
+    });
+    if (!ok) return "kept";
+  }
+  clearCalendarResync(input.roomId);
+  return "done";
 }
