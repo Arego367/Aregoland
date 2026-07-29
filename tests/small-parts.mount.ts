@@ -1,0 +1,91 @@
+/**
+ * Test-Helfer zu `small-parts.spec.ts`. Liegt bewusst unter tests/ (nicht src/),
+ * wird aber vom Vite-Dev-Server ausgeliefert und transformiert — so lösen sich
+ * die nackten Import-Namen (react, @/…) wie im echten App-Code auf. Vorbild:
+ * `select-menu.mount.ts`.
+ *
+ * Gemountet werden die kleinen Bausteine aus `0 App Modul.md`: Schildchen
+ * (0.1.39), Pfadleiste (0.1.40), Fortschrittsbalken (0.1.41) und Farb-Auswahl
+ * (0.1.42). Sie hängen an keinem Screen — geprüft wird der Baustein selbst.
+ */
+import React, { useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import { Shield } from 'lucide-react';
+import Badge from '@/app/components/Badge';
+import i18n from '@/i18n/i18n';
+
+export const HOST_ID = 'small-parts-test-host';
+
+/** Was der Nutzer wirklich ausgelöst hat — in der Reihenfolge des Auslösens. */
+const fired: string[] = [];
+
+function Harness() {
+  const [tags, setTags] = useState<string[]>(['Urlaub', 'Rezept']);
+  return React.createElement(
+    'div',
+    { style: { padding: 40 } },
+
+    // ---- Schildchen (0.1.39) ----------------------------------------------
+    React.createElement(Badge, { key: 'fsk', tone: 'warning', icon: Shield }, 'FSK 12'),
+    React.createElement(Badge, { key: 'role', tone: 'violet' }, 'Verwalter'),
+    ...tags.map((tag) =>
+      React.createElement(
+        Badge,
+        {
+          key: `tag-${tag}`,
+          tone: 'teal',
+          onRemove: () => {
+            setTags((prev) => prev.filter((x) => x !== tag));
+            fired.push(`tag-weg:${tag}`);
+          },
+          removeLabel: `Schlagwort ${tag} entfernen`,
+        },
+        tag,
+      ),
+    ),
+    React.createElement(Badge, {
+      key: 'unread',
+      form: 'count',
+      tone: 'danger',
+      count: 3,
+      ariaLabel: '3 ungelesen',
+    }),
+    React.createElement(Badge, {
+      key: 'many',
+      form: 'count',
+      tone: 'accent',
+      count: 128,
+      ariaLabel: '128 offene Anfragen',
+    }),
+    React.createElement(Badge, {
+      key: 'none',
+      form: 'count',
+      tone: 'danger',
+      count: 0,
+      ariaLabel: 'nichts ungelesen',
+    }),
+  );
+}
+
+export async function mountSmallParts(): Promise<void> {
+  fired.length = 0;
+  await i18n.changeLanguage('de');
+
+  // Die echte App aus dem Weg räumen — sonst liegt sie darunter und fängt
+  // Klicks ab. Ausblenden statt entfernen, damit sie nichts merkt.
+  for (const id of ['root', 'boot-splash']) {
+    const el = document.getElementById(id);
+    if (el) el.style.display = 'none';
+  }
+
+  document.getElementById(HOST_ID)?.remove();
+  const host = document.createElement('div');
+  host.id = HOST_ID;
+  document.body.appendChild(host);
+  createRoot(host).render(React.createElement(Harness));
+  await new Promise((resolve) => setTimeout(resolve, 120));
+}
+
+export function readFired(): string[] {
+  return [...fired];
+}
