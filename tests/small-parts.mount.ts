@@ -12,12 +12,21 @@ import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Shield } from 'lucide-react';
 import Badge from '@/app/components/Badge';
+import Breadcrumb from '@/app/components/Breadcrumb';
 import i18n from '@/i18n/i18n';
 
 export const HOST_ID = 'small-parts-test-host';
 
 /** Was der Nutzer wirklich ausgelöst hat — in der Reihenfolge des Auslösens. */
 const fired: string[] = [];
+
+const PATH = [
+  { id: 'root', label: 'Wolke' },
+  { id: 'a', label: 'Bilder' },
+  { id: 'b', label: 'Urlaub 2026' },
+  { id: 'c', label: 'Norwegen' },
+  { id: 'd', label: 'Fjorde' },
+];
 
 function Harness() {
   const [tags, setTags] = useState<string[]>(['Urlaub', 'Rezept']);
@@ -64,6 +73,29 @@ function Harness() {
       count: 0,
       ariaLabel: 'nichts ungelesen',
     }),
+
+    // ---- Pfadleiste (0.1.40) ----------------------------------------------
+    // Zweimal derselbe Pfad in zwei Rahmen: einmal mit Platz, einmal ohne. Nur
+    // so lässt sich prüfen, dass die Leiste bei Enge KÜRZT statt umzubrechen
+    // oder über den Rand zu schieben.
+    React.createElement(
+      'div',
+      { key: 'wide-box', style: { width: 700, marginTop: 24 }, id: 'crumb-wide' },
+      React.createElement(Breadcrumb, {
+        items: PATH,
+        ariaLabel: 'Ordner-Pfad breit',
+        onNavigate: (index: number) => fired.push(`pfad-breit:${index}`),
+      }),
+    ),
+    React.createElement(
+      'div',
+      { key: 'narrow-box', style: { width: 260, marginTop: 24 }, id: 'crumb-narrow' },
+      React.createElement(Breadcrumb, {
+        items: PATH,
+        ariaLabel: 'Ordner-Pfad eng',
+        onNavigate: (index: number) => fired.push(`pfad-eng:${index}`),
+      }),
+    ),
   );
 }
 

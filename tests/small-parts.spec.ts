@@ -74,7 +74,65 @@ test.describe('Schildchen (0.1.39)', () => {
 
     await cross.click();
     expect(await fired(page)).toEqual(['tag-weg:Urlaub']);
-    await expect(page.locator(HOST)).not.toContainText('Urlaub');
+    await expect(page.locator(HOST).getByText('Urlaub', { exact: true })).toHaveCount(0);
     await expect(page.locator(HOST), 'das falsche Schildchen ist weg').toContainText('Rezept');
+  });
+});
+
+test.describe('Pfadleiste (0.1.40)', () => {
+  const wide = (page: Page) => page.locator('#crumb-wide');
+  const narrow = (page: Page) => page.locator('#crumb-narrow');
+
+  test('führt zurück, aber der aktuelle Ort ist kein Knopf', async ({ page }) => {
+    await mount(page);
+
+    // Der letzte Eintrag ist der Ort, auf dem man steht — ein Knopf, der einen
+    // dorthin bringt, wo man schon ist, ist eine Falle.
+    await expect(wide(page).getByRole('button', { name: 'Fjorde' })).toHaveCount(0);
+    await expect(wide(page).locator('[aria-current="page"]')).toHaveText('Fjorde');
+
+    await wide(page).getByRole('button', { name: 'Bilder' }).click();
+    expect(await fired(page), 'die Stufe meldet die falsche Stelle').toEqual(['pfad-breit:1']);
+  });
+
+  test('mit Platz steht die ganze Kette da', async ({ page }) => {
+    await mount(page);
+    for (const name of ['Wolke', 'Bilder', 'Urlaub 2026', 'Norwegen']) {
+      await expect(wide(page).getByRole('button', { name })).toBeVisible();
+    }
+  });
+
+  test('bei Enge kürzt sie von links — statt umzubrechen oder über den Rand zu schieben', async ({
+    page,
+  }) => {
+    await mount(page);
+    const nav = narrow(page).getByRole('navigation');
+
+    // Erste Stufe + „…" + die letzten beiden: die Mitte fällt weg.
+    await expect(narrow(page).getByRole('button', { name: 'Wolke' })).toBeVisible();
+    await expect(narrow(page).getByRole('button', { name: 'Norwegen' })).toBeVisible();
+    await expect(narrow(page).locator('[aria-current="page"]')).toHaveText('Fjorde');
+    await expect(
+      narrow(page).getByRole('button', { name: 'Bilder' }),
+      'die Mitte steht noch als Knopf da',
+    ).toHaveCount(0);
+    await expect(nav).toContainText('…');
+
+    // Die ausgelassenen Stufen bleiben für die Sprachausgabe lesbar.
+    await expect(nav).toContainText('Bilder, Urlaub 2026');
+
+    const size = await nav.evaluate((el) => ({
+      scroll: el.scrollWidth,
+      client: el.clientWidth,
+      height: el.getBoundingClientRect().height,
+    }));
+    expect(size.scroll, 'die Leiste schiebt über den Rand').toBeLessThanOrEqual(size.client + 1);
+    expect(size.height, 'die Leiste ist umgebrochen').toBeLessThan(70);
+  });
+
+  test('jede Stufe ist mindestens 44 px hoch', async ({ page }) => {
+    await mount(page);
+    const box = await stableBoundingBox(wide(page).getByRole('button', { name: 'Wolke' }));
+    expect(box.height, 'Stufe unter 44 px hoch').toBeGreaterThanOrEqual(44);
   });
 });
