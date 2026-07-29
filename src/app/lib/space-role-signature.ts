@@ -42,8 +42,12 @@
  * ABGRENZUNG (bewusst NICHT hier, Folge-Themen): Der `founderLastSeen`-Heartbeat
  * ist nicht selbst signiert (Rest-DoS „Haus einfrieren" durch einen Zukunfts-Stempel
  * — Verfügbarkeit, nicht Integrität); die REIHENFOLGE in `heirOrder` ist nicht
- * signiert (nur Admins sind überhaupt wählbar, da Admin-Rollen grant-geprüft sind);
- * `space-room-rights-sync` bleibt unsigniert.
+ * signiert (nur Admins sind überhaupt wählbar, da Admin-Rollen grant-geprüft sind).
+ *
+ * EINE EBENE TIEFER (898): Die raum-gebundenen Wolke-Rechte nutzen dieselbe
+ * Vollmacht ({@link RoleDelegation} mit {@link CAP_ASSIGN_ROOM_RIGHTS}) und
+ * dieselbe Konto-Schlüssel-Kette — ihr eigener Nachweis liegt in
+ * `space-room-rights-signature.ts`.
  */
 
 import { verifyAccountKeyChain, ensureAccountKeyCert } from "@/app/lib/account-key-cert";
@@ -81,6 +85,22 @@ const FUTURE_TOLERANCE_MS = 5 * 60 * 1000;
  * signierte Aussage weiter, erlaubt aber nichts mehr).
  */
 export const CAP_ASSIGN_ROLES = "assign-roles";
+
+/**
+ * Zweite Capability derselben Vollmacht (898): „darf die raum-gebundenen
+ * Wolke-Rechte vergeben" (sehen/hochladen/löschen pro Raum pro Mitglied,
+ * `space-room-rights-signature.ts`). Bewusst KEIN zweites Vollmacht-Format —
+ * genau dafür ist `capabilities` ein Array. Der Gründer stellt sie den
+ * CAP_MANAGE-Verwaltern aus, die ohnehin das Speicher-Geheimnis halten und die
+ * Rechte an der Brücke durchsetzen.
+ *
+ * WICHTIG: Pro Bevollmächtigtem gibt es immer nur EINE wirksame Vollmacht (die
+ * neueste gewinnt, {@link mergeRoleDelegations}) — beide Befugnisse müssen daher
+ * gemeinsam in derselben Vollmacht stehen. {@link planDelegationChanges} bildet
+ * die Vereinigung; wer nur eine der beiden verliert, bekommt eine neue Vollmacht
+ * mit dem verkleinerten Satz statt eines Voll-Widerrufs.
+ */
+export const CAP_ASSIGN_ROOM_RIGHTS = "assign-room-rights";
 
 /**
  * Standard-Laufzeit einer Vollmacht in Tagen. Wie beim Haus-Wolke-Nachweis
@@ -235,17 +255,32 @@ export function delegationAllowsAt(
   delegations: readonly RoleDelegation[],
   delegateDeviceId: string,
   at: number,
+  capability: string = CAP_ASSIGN_ROLES,
 ): boolean {
+  return delegationCapsAt(delegations, delegateDeviceId, at).includes(capability);
+}
+
+/**
+ * Die zum Zeitpunkt `at` WIRKSAMEN Befugnisse eines Bevollmächtigten — dieselbe
+ * Punkt-in-der-Zeit-Auswahl wie {@link delegationAllowsAt}, nur als Satz statt
+ * als Ja/Nein. Leerer Satz = keine Vollmacht, widerrufen oder abgelaufen.
+ * `delegations` müssen bereits gegen den Gründer VERIFIZIERT sein.
+ */
+export function delegationCapsAt(
+  delegations: readonly RoleDelegation[],
+  delegateDeviceId: string,
+  at: number,
+): string[] {
   let best: RoleDelegation | null = null;
   for (const d of delegations) {
     if (d.delegate_device_id !== delegateDeviceId) continue;
     if (d.issued_at > at) continue; // zu diesem Zeitpunkt noch nicht ausgestellt
     if (!best || d.issued_at > best.issued_at) best = d;
   }
-  if (!best) return false;
-  if (!best.capabilities.includes(CAP_ASSIGN_ROLES)) return false; // widerrufen
-  if (at >= best.expires_at) return false;                         // abgelaufen
-  return true;
+  if (!best) return [];
+  if (at >= best.expires_at) return [];              // abgelaufen
+  if (!Array.isArray(best.capabilities)) return [];
+  return [...best.capabilities];                     // leer = widerrufen
 }
 
 /**
@@ -357,26 +392,54 @@ export function entitledRoleManagers(args: {
  * tragen, und sagt, wem eine Vollmacht auszustellen (bzw. zu erneuern) und wem
  * sie zu widerrufen ist:
  *
- *  - `issue`: hat das Recht, aber aktuell keine wirksame Vollmacht — ODER die
- *    laufende endet binnen {@link DELEGATION_RENEW_BEFORE_MS} (Erneuerung, damit
- *    das Recht nicht durch bloßen Ablauf stirbt).
- *  - `revoke`: hat aktuell eine wirksame Vollmacht, aber das Recht NICHT (mehr) —
+ *  - `issue`: hat ein Recht, aber aktuell nicht (genau) die passende Vollmacht —
+ *    ODER die laufende endet binnen {@link DELEGATION_RENEW_BEFORE_MS}
+ *    (Erneuerung, damit das Recht nicht durch bloßen Ablauf stirbt). Welche
+ *    Befugnisse die neue Vollmacht tragen soll, steht in `capabilities[id]`.
+ *  - `revoke`: hat aktuell eine wirksame Vollmacht, aber KEIN Recht mehr —
  *    der Gründer stellt dann eine neuere Vollmacht mit leeren Capabilities aus.
  *    Aktiver Widerruf zusätzlich zum Ablauf, damit ein Entzug sofort wirkt statt
  *    erst nach bis zu {@link DELEGATION_TTL_DAYS} Tagen.
+ *
+ * 898: Zwei Rechte-Kreise gehen ein — „darf Rollen vergeben" (`entitledDeviceIds`)
+ * und „darf Raum-Wolke-Rechte vergeben" (`roomRightsDeviceIds`). Da pro
+ * Bevollmächtigtem nur die NEUESTE Vollmacht zählt, wird die VEREINIGUNG in eine
+ * einzige Vollmacht geschrieben; verliert jemand nur einen der beiden Kreise,
+ * ergibt sich eine Neuausstellung mit verkleinertem Satz (kein Voll-Widerruf).
  *
  * Rein rechnend, ohne Krypto/Storage — dadurch direkt testbar.
  */
 export function planDelegationChanges(args: {
   delegations: readonly RoleDelegation[];
+  /** Wer darf Rollen vergeben (863f). */
   entitledDeviceIds: readonly string[];
+  /** 898: Wer darf Raum-Wolke-Rechte vergeben (die CAP_MANAGE-Verwalter). */
+  roomRightsDeviceIds?: readonly string[];
   now: number;
-}): { issue: string[]; revoke: string[] } {
+}): { issue: string[]; revoke: string[]; capabilities: Record<string, string[]> } {
   const { delegations, now } = args;
-  const entitled = new Set(args.entitledDeviceIds.filter(Boolean));
+  // Soll-Satz je Gerät (Vereinigung beider Kreise), stabil sortiert.
+  const desired = new Map<string, Set<string>>();
+  const want = (ids: readonly string[] | undefined, cap: string) => {
+    for (const id of ids ?? []) {
+      if (!id) continue;
+      (desired.get(id) ?? desired.set(id, new Set()).get(id)!).add(cap);
+    }
+  };
+  want(args.entitledDeviceIds, CAP_ASSIGN_ROLES);
+  want(args.roomRightsDeviceIds, CAP_ASSIGN_ROOM_RIGHTS);
+
+  const same = (a: readonly string[], b: readonly string[]) =>
+    a.length === b.length && [...a].sort().join(",") === [...b].sort().join(",");
+
   const issue: string[] = [];
-  for (const id of entitled) {
-    if (!delegationAllowsAt(delegations, id, now)) { issue.push(id); continue; }
+  const capabilities: Record<string, string[]> = {};
+  for (const [id, caps] of desired) {
+    const wanted = [...caps].sort();
+    capabilities[id] = wanted;
+    const current = delegationCapsAt(delegations, id, now);
+    // Satz weicht ab (neu, erweitert oder verkleinert) → neu ausstellen.
+    if (!same(current, wanted)) { issue.push(id); continue; }
     // Läuft sie bald ab? Dann jetzt erneuern (die neueste zählt).
     let newest: RoleDelegation | null = null;
     for (const d of delegations) {
@@ -389,11 +452,11 @@ export function planDelegationChanges(args: {
   const seen = new Set<string>();
   for (const d of delegations) {
     const id = d.delegate_device_id;
-    if (seen.has(id) || entitled.has(id)) continue;
+    if (seen.has(id) || desired.has(id)) continue;
     seen.add(id);
-    if (delegationAllowsAt(delegations, id, now)) revoke.push(id);
+    if (delegationCapsAt(delegations, id, now).length > 0) revoke.push(id);
   }
-  return { issue: issue.sort(), revoke: revoke.sort() };
+  return { issue: issue.sort(), revoke: revoke.sort(), capabilities };
 }
 
 // ── RoleGrant ────────────────────────────────────────────────────────────────

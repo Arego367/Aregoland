@@ -228,6 +228,9 @@ import {
   entitledRoleManagers,
   type RoleDelegation,
 } from "@/app/lib/space-role-signature";
+// 898: Wer die Haus-Wolke verwalten darf (CAP_MANAGE-Notiz des Gründers), darf
+// auch die Raum-Wolke-Rechte vergeben — der Kreis speist den Vollmacht-Planer.
+import { loadDelegationPolicy } from "@/app/lib/space-cloud-delegation-policy";
 import { AdaptiveSheet, DialogTitle, DialogClose, ConfirmDialog } from "./ui/AppDialog";
 import { signalingWsUrl } from "@/app/lib/server-base";
 
@@ -2413,7 +2416,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const entitledSig = entitledRoleManagers({ members: sp.members, customRoles: sp.customRoles, founderId: sp.founderId }).join(',');
     const delSig = (sp.roleDelegations ?? [])
       .map(d => `${d.delegate_device_id}:${d.issued_at}`).sort().join(',');
-    const runSig = `${Math.floor(Date.now() / 86_400_000)}|${entitledSig}|${delSig}`;
+    // 898: Der Verwalter-Kreis (Raum-Rechte) gehört mit in die Bremse — sonst
+    // bliebe ein frisch ernannter/entfallener Verwalter bis zum Tageswechsel
+    // ohne bzw. mit zu weiter Vollmacht.
+    const manageSig = [...((loadDelegationPolicy(sp.id)?.issuedDeviceIds) ?? [])].sort().join(',');
+    const runSig = `${Math.floor(Date.now() / 86_400_000)}|${entitledSig}|${delSig}|${manageSig}`;
     if (delegationRunSigRef.current.get(spaceId) === runSig) return;
     // Nur GÜLTIGE (gegen mich als Gründer signierte) Vollmachten als Ist-Stand —
     // sonst könnte ein manipulierter Sync die Planung mit Fantasie-Einträgen
@@ -2425,7 +2432,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // `manageRoles: true`, damit dieses Gründer-Gerät jedem beliebigen Gast
     // automatisch eine echte Vollmacht signiert. Der Gründer selbst braucht keine.
     const entitled = entitledRoleManagers({ members: sp.members, customRoles: sp.customRoles, founderId: sp.founderId });
-    const plan = planDelegationChanges({ delegations: current, entitledDeviceIds: entitled, now: Date.now() });
+    // 898: Zweiter Kreis — „darf Raum-Wolke-Rechte vergeben". Das sind genau die
+    // CAP_MANAGE-Verwalter, denen ich als Gründer das Speicher-Geheimnis gegeben
+    // habe; Quelle ist meine eigene Verwalter-Notiz (der Server führt keine
+    // Rechte-Liste). Läuft die Notiz ab, ohne erneuert zu werden (= entziehen),
+    // fällt der Kreis leer und der Planer widerruft die Vollmacht.
+    const managePolicy = loadDelegationPolicy(sp.id);
+    const memberIds = new Set(sp.members.map(m => m.deviceId));
+    const roomRightsIds = (managePolicy && managePolicy.expiresAt > Date.now())
+      ? managePolicy.issuedDeviceIds.filter(id => id && id !== sp.founderId && memberIds.has(id))
+      : [];
+    const plan = planDelegationChanges({
+      delegations: current, entitledDeviceIds: entitled,
+      roomRightsDeviceIds: roomRightsIds, now: Date.now(),
+    });
     // Nichts zu tun → DIESEN Eingabe-Stand merken und künftig überspringen. Die
     // Bremse wird bewusst NUR hier gesetzt (nicht schon oben): scheitert der Lauf
     // am fehlenden Konto-Zertifikat, bleibt sie ungesetzt, damit der nächste Lauf
@@ -2436,7 +2456,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     }
     const fresh: RoleDelegation[] = [];
     for (const id of plan.issue) {
-      const d = await createRoleDelegation({ spaceId: sp.id, delegateDeviceId: id, allowTouch: false });
+      // 898: `capabilities[id]` ist die VEREINIGUNG beider Kreise — pro
+      // Bevollmächtigtem zählt nur die neueste Vollmacht, beide Befugnisse
+      // müssen also gemeinsam drinstehen.
+      const d = await createRoleDelegation({
+        spaceId: sp.id, delegateDeviceId: id,
+        capabilities: plan.capabilities[id], allowTouch: false,
+      });
       if (d) fresh.push(d);
     }
     for (const id of plan.revoke) {

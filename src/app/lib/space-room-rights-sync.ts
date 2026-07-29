@@ -19,24 +19,48 @@
  * Speicher-Geheimnis und prüfen die Rechte des Anfragenden, BEVOR sie eine Operation
  * für ihn ausführen — siehe `space-room-cloud.ts` (`evaluateRoomCloudAccess`).
  *
- * Topf (localStorage, alle Häuser gemischt, gefiltert über das `spaceId`-Feld):
- *  - `aregoland_space_room_rights` — RoomCloudRightRecord[]  (id = `${roomId}:${memberDeviceId}`)
+ * AUTORISIERUNG (898): Jede Rechte-ÄNDERUNG trägt die Unterschrift der berechtigten
+ * Quelle — Gründer oder ein vom Gründer Bevollmächtigter (`RoomRightsGrant`,
+ * `space-room-rights-signature.ts`). Der Empfänger verwirft alles Unsignierte;
+ * ein Mitglied kann sich seine Rechte damit nicht mehr selbst zuschreiben. Drei
+ * Feinheiten:
+ *  - BESTAND bleibt: lokal schon vorhandene Datensätze OHNE Nachweis werden nicht
+ *    angetastet (kein Haus verliert beim Update seine Raum-Rechte). Nur was NEU
+ *    hereinkommt, braucht den Nachweis. Auf dem Gründer-Gerät werden Bestände
+ *    zusätzlich still nachbeglaubigt ({@link backfillRoomRightsGrants}), damit sie
+ *    weiter zu neuen/frischen Geräten propagieren.
+ *  - ENTZUG ist selbst ein signierter Nachweis (`revoked: true`) und wird als
+ *    solcher aufbewahrt und im Schnappschuss mitgeschickt.
+ *  - FREMDE Lösch-Notizen aus einem Schnappschuss werden NICHT mehr übernommen:
+ *    sie sind unsigniert, jeder könnte damit beliebige Rechte abräumen. Gesendet
+ *    werden sie weiterhin (Bestands-Geräte verstehen nur diese Form).
  *
- * Konfliktauflösung: Last-Write-Wins via `updatedAt`; Lösch-Notizen (Tombstones,
- * Aufgabe 370) verhindern die Wiederbelebung eines entzogenen Rechts über einen
- * Schnappschuss. Record-Ids sind hausübergreifend eindeutig (`${roomId}:${deviceId}`,
- * Raum-Ids sind global eindeutig) — der Tombstone-Topf ist daher global.
+ * Töpfe (localStorage, alle Häuser gemischt, gefiltert über das `spaceId`-Feld):
+ *  - `aregoland_space_room_rights` — RoomCloudRightRecord[]  (id = `${roomId}:${memberDeviceId}`)
+ *  - `aregoland_space_room_rights_revoked` — RoomRightsGrant[] (signierte Entzüge)
+ *
+ * Konfliktauflösung: Last-Write-Wins via `updatedAt` (der Wert steht MIT im
+ * Signier-String, ist also nicht fälschbar); Lösch-Notizen (Tombstones, Aufgabe 370)
+ * verhindern die Wiederbelebung eines entzogenen Rechts über einen Schnappschuss.
+ * Record-Ids sind hausübergreifend eindeutig (`${roomId}:${deviceId}`, Raum-Ids sind
+ * global eindeutig) — der Tombstone-Topf ist daher global.
  */
 
 import { loadIdentity } from "@/app/auth/identity";
 import { loadSpaces } from "@/app/lib/spaces-domain";
 import { sendSpaceSync } from "@/app/lib/spaces-api";
 import {
+  createRoomRightsGrant,
+  resolveRoomRightsSigner,
+  verifyRoomRightsGrant,
+  type RoomRightsGrant,
+} from "@/app/lib/space-room-rights-signature";
+import { type RoleDelegation } from "@/app/lib/space-role-signature";
+import {
   markTombstone,
   clearTombstone,
   isResurrection,
   exportTombstones,
-  mergeTombstones,
   type TombstoneBundle,
 } from "@/app/lib/device-sync-tombstones";
 
@@ -64,13 +88,30 @@ export interface RoomCloudRightRecord extends RoomCloudRights {
   updatedAt: string;
   roomId: string;
   memberDeviceId: string;
+  /**
+   * 898: Der signierte Nachweis der berechtigten Quelle. Fehlt er, ist der
+   * Datensatz ein BESTAND aus der Zeit vor 898 — lokal gültig, aber nicht mehr
+   * über den Sync annehmbar.
+   */
+  grant?: RoomRightsGrant;
 }
 
 const STORE = {
   key: 'aregoland_space_room_rights',
+  revokedKey: 'aregoland_space_room_rights_revoked',
   pot: 'space_room_rights',     // Lösch-Notiz-Topf (Aufgabe 370)
   notify: 'aregoland-space-room-rights-changed',
 };
+
+/**
+ * Obergrenze des Entzugs-Archivs (neueste zuerst). Ein Entzug muss lange genug
+ * aufbewahrt werden, um im Schnappschuss gegen einen alten Stand zu gewinnen —
+ * aber nicht ewig: der lokale Lösch-Notiz-Topf verfällt ohnehin nach 180 Tagen
+ * (`device-sync-tombstones`), danach kann kein so alter Datensatz mehr auftauchen,
+ * ohne dass ein neuerer Nachweis ihn längst überholt hätte.
+ */
+const MAX_REVOCATIONS = 500;
+const REVOCATION_RETENTION_MS = 180 * 24 * 60 * 60 * 1000;
 
 /** Stabile Record-Id aus Raum + Mitglieds-Gerät. */
 export function roomRightId(roomId: string, memberDeviceId: string): string {
@@ -87,10 +128,12 @@ interface RoomRightsOpMessage {
   kind: 'space-room-rights';
   op: 'add' | 'update' | 'remove';
   space_id: string;
-  /** Bei add/update gesetzt; bei remove leer. */
+  /** Bei add/update gesetzt; bei remove leer. Trägt den Nachweis in `grant`. */
   record?: RoomCloudRightRecord;
-  /** Bei remove gesetzt. */
+  /** Bei remove gesetzt (Bestands-Form; für sich allein nicht mehr annehmbar). */
   record_id?: string;
+  /** 898: Bei remove der signierte Entzugs-Nachweis — ohne ihn passiert nichts. */
+  revocation?: RoomRightsGrant;
   ts: string;
 }
 
@@ -108,7 +151,15 @@ interface RoomRightsSnapshotMessage {
   op: 'snapshot';
   space_id: string;
   records: RoomCloudRightRecord[];
+  /**
+   * Unsignierte Lösch-Notizen — werden nur noch GESENDET (Bestands-Geräte kennen
+   * nur diese Form) und beim Empfang IGNORIERT. Sie sind von jedem Mitglied frei
+   * erfindbar; sie zu übernehmen hieße, dass ein Angreifer Rechte per Fantasie-
+   * Notiz abräumen kann — genau die Lücke, die 898 schließt.
+   */
   tombstones: TombstoneBundle;
+  /** 898: Die signierten Entzüge — DAS ist die annehmbare Lösch-Form. */
+  revocations?: RoomRightsGrant[];
   ts: string;
 }
 
@@ -142,6 +193,72 @@ function safeRead(): RoomCloudRightRecord[] {
 
 function safeWrite(list: RoomCloudRightRecord[]): void {
   localStorage.setItem(STORE.key, JSON.stringify(list));
+}
+
+/**
+ * Nur die bekannten Felder übernehmen — ein eingehender Datensatz darf keine
+ * Fremd-Felder in unsere Ablage schmuggeln (die Signatur deckt sie nicht).
+ */
+function sanitizeRecord(rec: RoomCloudRightRecord): RoomCloudRightRecord {
+  return {
+    spaceId: rec.spaceId,
+    id: rec.id,
+    updatedAt: rec.updatedAt,
+    roomId: rec.roomId,
+    memberDeviceId: rec.memberDeviceId,
+    canSee: !!rec.canSee,
+    canUpload: !!rec.canUpload,
+    canDelete: !!rec.canDelete,
+    ...(rec.grant ? { grant: rec.grant } : {}),
+  };
+}
+
+// ── Entzugs-Archiv (signierte Lösch-Nachweise) ────────────────────────────────
+
+function readRevocations(): RoomRightsGrant[] {
+  try {
+    const raw = localStorage.getItem(STORE.revokedKey);
+    return raw ? (JSON.parse(raw) as RoomRightsGrant[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeRevocations(list: RoomRightsGrant[]): void {
+  const cutoff = Date.now() - REVOCATION_RETENTION_MS;
+  const kept = list
+    .filter((g) => (Date.parse(g.updated_at) || 0) >= cutoff)
+    .sort((a, b) => (Date.parse(b.updated_at) || 0) - (Date.parse(a.updated_at) || 0))
+    .slice(0, MAX_REVOCATIONS);
+  localStorage.setItem(STORE.revokedKey, JSON.stringify(kept));
+}
+
+/** Einen geprüften Entzugs-Nachweis ablegen (pro Datensatz nur den neuesten). */
+function storeRevocation(grant: RoomRightsGrant): void {
+  const id = roomRightId(grant.room_id, grant.target_device_id);
+  const at = Date.parse(grant.updated_at) || 0;
+  const rest = readRevocations().filter((g) => {
+    if (roomRightId(g.room_id, g.target_device_id) !== id) return true;
+    return (Date.parse(g.updated_at) || 0) > at;
+  });
+  if (rest.some((g) => roomRightId(g.room_id, g.target_device_id) === id)) {
+    writeRevocations(rest);                 // ein neuerer Entzug liegt schon vor
+    return;
+  }
+  writeRevocations([...rest, grant]);
+}
+
+/** Entzüge eines Datensatzes wegräumen, die ein neuerer Nachweis überholt hat. */
+function dropStaleRevocations(id: string, upToMs: number): void {
+  const all = readRevocations();
+  const kept = all.filter((g) =>
+    roomRightId(g.room_id, g.target_device_id) !== id || (Date.parse(g.updated_at) || 0) > upToMs);
+  if (kept.length !== all.length) writeRevocations(kept);
+}
+
+/** Die Entzugs-Nachweise eines Hauses (für den Schnappschuss). */
+function revocationsForSpace(spaceId: string): RoomRightsGrant[] {
+  return readRevocations().filter((g) => g.space_id === spaceId);
 }
 
 function dispatch(): void {
@@ -190,6 +307,9 @@ function internalSaveRecord(record: RoomCloudRightRecord): boolean {
     all.push(record);
   }
   clearTombstone(STORE.pot, record.id);
+  // Ein nachweislich neuerer Nachweis überholt den archivierten Entzug — sonst
+  // schleppten wir ihn ewig durch jeden Schnappschuss mit.
+  dropStaleRevocations(record.id, ts(record.updatedAt));
   safeWrite(all);
   dispatch();
   return true;
@@ -226,28 +346,85 @@ function broadcastToSpace(spaceId: string, message: RoomRightsMessage): void {
   }
 }
 
+// ── Autoritäts-Kontext (Gründer + geprüfte Vollmachten des Hauses) ────────────
+
+interface SpaceAuthority {
+  founderId: string;
+  /** Die am Haus gespeicherten Vollmachten (beim Empfang bereits verifiziert). */
+  delegations: RoleDelegation[];
+  roleDelegationsRaw: unknown;
+}
+
+function spaceAuthority(spaceId: string): SpaceAuthority | null {
+  const space = loadSpaces().find((s) => s.id === spaceId);
+  if (!space?.founderId) return null;
+  const raw = (space as { roleDelegations?: RoleDelegation[] }).roleDelegations;
+  return {
+    founderId: space.founderId,
+    delegations: Array.isArray(raw) ? raw : [],
+    roleDelegationsRaw: raw,
+  };
+}
+
+/**
+ * Darf ICH in diesem Haus Raum-Rechte vergeben? Die Oberfläche fragt das, um die
+ * Häkchen auszuschalten, statt eine Änderung zu schreiben, die jeder Empfänger
+ * verwirft (898: nur Gründer + Bevollmächtigte).
+ */
+export async function mayAssignRoomRights(spaceId: string): Promise<boolean> {
+  const auth = spaceAuthority(spaceId);
+  const me = loadIdentity()?.deviceId ?? '';
+  if (!auth || !me) return false;
+  const signer = await resolveRoomRightsSigner({
+    spaceId, founderId: auth.founderId, roleDelegations: auth.roleDelegationsRaw, myDeviceId: me,
+  });
+  return signer.allowed;
+}
+
 // ── Schreib-Helfer (für die UI in 524by) ──────────────────────────────────────
 
 /**
  * Gründer/Verwalter-Action: einem Mitglied in einem Raum ein Rechte-Set vergeben
- * (oder ändern) — lokal speichern UND an die Haus-Mitglieder pushen. Stempelt
- * `updatedAt` frisch (jeder Speichervorgang gewinnt LWW gegen den Vorstand).
+ * (oder ändern) — signieren, lokal speichern UND an die Haus-Mitglieder pushen.
+ * Stempelt `updatedAt` frisch (jeder Speichervorgang gewinnt LWW gegen den
+ * Vorstand); der Stempel steht MIT im Signier-String.
+ *
+ * Liefert `null`, wenn ich nicht unterschreiben darf oder kann (kein Gründer und
+ * keine wirksame Vollmacht, oder kein Konto-Zertifikat). Dann wird BEWUSST auch
+ * lokal nichts geschrieben: ein Recht, das kein anderes Gerät annimmt, würde nur
+ * eine Rechte-Lage vortäuschen, die es nicht gibt.
  */
-export function setMemberRoomRights(
+export async function setMemberRoomRights(
   spaceId: string,
   roomId: string,
   memberDeviceId: string,
   rights: RoomCloudRights,
-): RoomCloudRightRecord {
+): Promise<RoomCloudRightRecord | null> {
+  const auth = spaceAuthority(spaceId);
+  const me = loadIdentity()?.deviceId ?? '';
+  if (!auth || !me) return null;
+  const signer = await resolveRoomRightsSigner({
+    spaceId, founderId: auth.founderId, roleDelegations: auth.roleDelegationsRaw, myDeviceId: me,
+  });
+  if (!signer.allowed) return null;
+  const updatedAt = nowIso();
+  const grant = await createRoomRightsGrant({
+    spaceId, roomId, targetDeviceId: memberDeviceId,
+    rights, updatedAt, founderId: auth.founderId,
+    delegation: signer.delegation,
+    allowTouch: true,   // bewusste Bedien-Aktion → einmaliger Beglaubigungs-Touch ok
+  });
+  if (!grant) return null;
   const record: RoomCloudRightRecord = {
     spaceId,
     id: roomRightId(roomId, memberDeviceId),
-    updatedAt: nowIso(),
+    updatedAt,
     roomId,
     memberDeviceId,
-    canSee: rights.canSee,
-    canUpload: rights.canUpload,
-    canDelete: rights.canDelete,
+    canSee: !!rights.canSee,
+    canUpload: !!rights.canUpload,
+    canDelete: !!rights.canDelete,
+    grant,
   };
   const isNew = !getMemberRoomRights(spaceId, roomId, memberDeviceId);
   internalSaveRecord(record);
@@ -263,36 +440,140 @@ export function setMemberRoomRights(
 
 /**
  * Gründer/Verwalter-Action: einem Mitglied den Zugriff auf einen Raum ganz
- * entziehen — lokal entfernen + Lösch-Notiz + an die Mitglieder pushen.
+ * entziehen. Der Entzug ist selbst ein signierter Nachweis (`revoked: true`) —
+ * nur so hält er gegen einen replayten alten Datensatz und einen alten
+ * Schnappschuss. Lokal: Lösch-Notiz + Datensatz weg + Nachweis ins Archiv (er
+ * reist mit jedem künftigen Schnappschuss mit).
+ *
+ * Liefert `false`, wenn ich nicht unterschreiben darf/kann — dann bleibt der
+ * Datensatz stehen (ein lokaler Entzug ohne Nachweis käme beim nächsten
+ * Schnappschuss ohnehin zurück).
  */
-export function removeMemberRoomRights(
+export async function removeMemberRoomRights(
   spaceId: string,
   roomId: string,
   memberDeviceId: string,
-): void {
+): Promise<boolean> {
+  const auth = spaceAuthority(spaceId);
+  const me = loadIdentity()?.deviceId ?? '';
+  if (!auth || !me) return false;
+  const signer = await resolveRoomRightsSigner({
+    spaceId, founderId: auth.founderId, roleDelegations: auth.roleDelegationsRaw, myDeviceId: me,
+  });
+  if (!signer.allowed) return false;
+  const updatedAt = nowIso();
+  const grant = await createRoomRightsGrant({
+    spaceId, roomId, targetDeviceId: memberDeviceId,
+    rights: { canSee: false, canUpload: false, canDelete: false },
+    revoked: true, updatedAt, founderId: auth.founderId,
+    delegation: signer.delegation,
+    allowTouch: true,
+  });
+  if (!grant) return false;
   const id = roomRightId(roomId, memberDeviceId);
-  markTombstone(STORE.pot, id);
-  internalRemoveRecord(id);
+  const at = Date.parse(updatedAt) || Date.now();
+  storeRevocation(grant);
+  internalRemoveRecord(id, at);   // setzt die Lösch-Notiz auf den signierten Zeitpunkt
   broadcastToSpace(spaceId, {
     kind: 'space-room-rights',
     op: 'remove',
     space_id: spaceId,
     record_id: id,
+    revocation: grant,
     ts: nowIso(),
   });
+  return true;
+}
+
+/**
+ * BESTANDS-NACHBEGLAUBIGUNG (nur Gründer-Gerät): Datensätze aus der Zeit vor 898
+ * tragen keinen Nachweis — sie bleiben lokal gültig, würden aber von keinem
+ * frisch aktualisierten Gerät mehr angenommen. Der Gründer signiert sie darum
+ * still nach, MIT ihrem ursprünglichen `updatedAt`: die LWW-Reihenfolge bleibt
+ * damit unverändert, es kommt nur der fehlende Nachweis dazu.
+ *
+ * Bewusst nur der Gründer-Pfad: ein Bevollmächtigter dürfte den alten Zeitpunkt
+ * gar nicht decken (seine Vollmacht war damals evtl. noch nicht ausgestellt).
+ * Touch-frei — ohne Konto-Zertifikat passiert nichts und der nächste Anlauf
+ * versucht es erneut. Liefert die Zahl der nachbeglaubigten Datensätze.
+ */
+export async function backfillRoomRightsGrants(spaceId: string): Promise<number> {
+  const auth = spaceAuthority(spaceId);
+  const me = loadIdentity()?.deviceId ?? '';
+  if (!auth || !me || me !== auth.founderId) return 0;
+  const pending = safeRead().filter((r) => r.spaceId === spaceId && !r.grant);
+  if (pending.length === 0) return 0;
+  let done = 0;
+  for (const rec of pending) {
+    const grant = await createRoomRightsGrant({
+      spaceId,
+      roomId: rec.roomId,
+      targetDeviceId: rec.memberDeviceId,
+      rights: { canSee: !!rec.canSee, canUpload: !!rec.canUpload, canDelete: !!rec.canDelete },
+      updatedAt: rec.updatedAt,
+      founderId: auth.founderId,
+      allowTouch: false,
+    });
+    if (!grant) break;   // kein Zertifikat → auch die übrigen scheitern
+    // Frisch re-lesen: zwischen zwei Signaturen kann ein Sync eingetroffen sein.
+    const all = safeRead();
+    const idx = all.findIndex((r) => r.id === rec.id && r.spaceId === spaceId);
+    if (idx < 0 || all[idx].grant || all[idx].updatedAt !== rec.updatedAt) continue;
+    all[idx] = { ...all[idx], grant };
+    safeWrite(all);
+    done++;
+  }
+  if (done > 0) dispatch();
+  return done;
 }
 
 // ── Schnappschuss (Catch-up beim Haus-Öffnen / Beitritt) ──────────────────────
 
-function buildSnapshot(spaceId: string): RoomRightsSnapshotMessage {
-  return {
-    kind: 'space-room-rights',
-    op: 'snapshot',
-    space_id: spaceId,
-    records: readRoomRights(spaceId),
-    tombstones: exportTombstones([STORE.pot]),
-    ts: nowIso(),
-  };
+/**
+ * Byte-Budget je Schnappschuss-Nachricht. Der Schnappschuss reist im
+ * libsignal-Envelope über `POST /space-sync`, dessen Body bei 1 MiB hart
+ * abgewiesen wird (`SPACE_SYNC_MAX_BODY_BYTES`) — und ein abgewiesener
+ * Schnappschuss ist ein STILLER Verlust. Seit 898 trägt jeder Datensatz seinen
+ * Nachweis (zwei Schlüssel + Zertifikat + Signatur, ~1,5 KB statt ~200 B), ein
+ * großes Haus reißt die Grenze also leicht. Darum wird der Schnappschuss in
+ * mehrere Nachrichten geteilt; 300 KB roh lassen genug Luft für Base64 +
+ * Envelope-Aufschlag. Jede Nachricht ist für sich gültig und mergebar — die
+ * Reihenfolge ist unerheblich (beide Seiten vergleichen den Zeit-Anker).
+ */
+const SNAPSHOT_BUDGET_BYTES = 300_000;
+
+function chunkBySize<T>(items: readonly T[], budget: number): T[][] {
+  const out: T[][] = [];
+  let cur: T[] = [];
+  let size = 0;
+  for (const item of items) {
+    const s = JSON.stringify(item)?.length ?? 0;
+    if (cur.length > 0 && size + s > budget) { out.push(cur); cur = []; size = 0; }
+    cur.push(item);
+    size += s;
+  }
+  if (cur.length > 0) out.push(cur);
+  return out;
+}
+
+/**
+ * Der Schnappschuss als Folge von Nachrichten: erst die signierten Entzüge, dann
+ * die Datensätze. Die unsignierten Lösch-Notizen hängen an der ERSTEN Nachricht —
+ * sie werden nur noch mitgeschickt, damit Bestands-Geräte Löschungen mitbekommen;
+ * beim Empfang nimmt sie niemand mehr an (siehe Typ-Doku).
+ */
+export function buildSnapshots(spaceId: string): RoomRightsSnapshotMessage[] {
+  const head = { kind: 'space-room-rights' as const, op: 'snapshot' as const, space_id: spaceId };
+  const out: RoomRightsSnapshotMessage[] = [];
+  for (const revocations of chunkBySize(revocationsForSpace(spaceId), SNAPSHOT_BUDGET_BYTES)) {
+    out.push({ ...head, records: [], tombstones: {}, revocations, ts: nowIso() });
+  }
+  for (const records of chunkBySize(readRoomRights(spaceId), SNAPSHOT_BUDGET_BYTES)) {
+    out.push({ ...head, records, tombstones: {}, revocations: [], ts: nowIso() });
+  }
+  if (out.length === 0) out.push({ ...head, records: [], tombstones: {}, revocations: [], ts: nowIso() });
+  out[0].tombstones = exportTombstones([STORE.pot]);
+  return out;
 }
 
 /** 370: lokale Einträge entfernen, die fremde Lösch-Notizen verdecken. */
@@ -324,30 +605,118 @@ export function requestRoomRights(spaceId: string): void {
 
 // ── Empfangs-Verarbeitung (aufgerufen aus use-inbox-listener) ─────────────────
 
+/**
+ * 898 — das Empfangs-Gate für EINEN Datensatz: er zählt nur, wenn sein Nachweis
+ * die berechtigte Quelle belegt UND lückenlos an genau diesen Datensatz bindet
+ * (Haus, Raum, Ziel-Gerät, Zeit-Anker UND die drei Häkchen). Sonst könnte ein
+ * echter Nachweis abgeschrieben und der Datensatz drumherum verändert werden.
+ */
+async function verifyIncomingRecord(
+  rec: RoomCloudRightRecord | undefined,
+  spaceId: string,
+  auth: SpaceAuthority,
+  now: number,
+): Promise<RoomCloudRightRecord | null> {
+  if (!rec || typeof rec !== 'object') return null;
+  if (rec.spaceId !== spaceId) return null;
+  if (typeof rec.roomId !== 'string' || !rec.roomId) return null;
+  if (typeof rec.memberDeviceId !== 'string' || !rec.memberDeviceId) return null;
+  if (rec.id !== roomRightId(rec.roomId, rec.memberDeviceId)) return null;
+  if (typeof rec.updatedAt !== 'string' || !ts(rec.updatedAt)) return null;
+  const grant = rec.grant;
+  if (!grant) return null;   // Bestand bleibt lokal, wandert aber nicht mehr ein
+  // Der Nachweis deckt die Häkchen — der Datensatz muss ihnen entsprechen.
+  if (!!grant.can_see !== !!rec.canSee) return null;
+  if (!!grant.can_upload !== !!rec.canUpload) return null;
+  if (!!grant.can_delete !== !!rec.canDelete) return null;
+  const ok = await verifyRoomRightsGrant(grant, {
+    spaceId,
+    founderId: auth.founderId,
+    roomId: rec.roomId,
+    targetDeviceId: rec.memberDeviceId,
+    updatedAt: rec.updatedAt,
+    revoked: false,
+    knownDelegations: auth.delegations,
+    now,
+  });
+  return ok ? sanitizeRecord(rec) : null;
+}
+
+/** 898 — Gate für einen Entzugs-Nachweis; angewandt heißt: Lösch-Notiz + Datensatz weg. */
+async function applyVerifiedRevocation(
+  grant: RoomRightsGrant | undefined,
+  spaceId: string,
+  auth: SpaceAuthority,
+  now: number,
+): Promise<boolean> {
+  if (!grant || typeof grant !== 'object') return false;
+  const ok = await verifyRoomRightsGrant(grant, {
+    spaceId, founderId: auth.founderId, revoked: true,
+    knownDelegations: auth.delegations, now,
+  });
+  if (!ok) return false;
+  const id = roomRightId(grant.room_id, grant.target_device_id);
+  const at = Date.parse(grant.updated_at) || now;
+  // Gegenrichtung zum Replay-Schutz: ein Entzug ist ein Nachweis MIT Zeitpunkt.
+  // Liegt bei uns ein NEUERER Nachweis (der Gründer hat das Recht nach dem Entzug
+  // wieder vergeben), darf ein — echt signierter, aber alter — Entzug ihn nicht
+  // abräumen. Sonst könnte ein Angreifer jede Wieder-Vergabe per Replay des alten
+  // Entzugs dauerhaft aushebeln.
+  const local = safeRead().find((r) => r.id === id);
+  if (local && ts(local.updatedAt) > at) return true;
+  storeRevocation(grant);
+  internalRemoveRecord(id, at);   // setzt die Lösch-Notiz auf den signierten Zeitpunkt
+  return true;
+}
+
 export async function applyIncomingRoomRights(message: RoomRightsMessage): Promise<void> {
   if (!message || !message.space_id) return;
+  const spaceId = message.space_id;
+  // Ohne lokal-vertrauten Gründer gibt es keinen Autoritäts-Anker — dann wird
+  // nichts übernommen (fail-closed). Die Schnappschuss-ANTWORT bleibt erlaubt:
+  // sie gibt nur her, was wir ohnehin schon haben.
+  const auth = spaceAuthority(spaceId);
+  const now = Date.now();
   switch (message.op) {
     case 'add':
     case 'update': {
-      if (message.record) internalSaveRecord(message.record);
+      if (!auth) return;
+      const rec = await verifyIncomingRecord(message.record, spaceId, auth, now);
+      if (rec) internalSaveRecord(rec);
       break;
     }
     case 'remove': {
-      if (message.record_id) {
-        internalRemoveRecord(message.record_id, Date.parse(message.ts) || Date.now());
-      }
+      if (!auth) return;
+      await applyVerifiedRevocation(message.revocation, spaceId, auth, now);
       break;
     }
     case 'request': {
       const target = message.requester_id;
       if (target && target !== (loadIdentity()?.deviceId ?? '')) {
-        sendSpaceSync(target, buildSnapshot(message.space_id)).catch(() => {});
+        // Vor dem Antworten Bestände nachbeglaubigen (nur auf dem Gründer-Gerät
+        // wirksam) — sonst propagierten vor-898-Rechte nie wieder.
+        await backfillRoomRightsGrants(spaceId).catch(() => 0);
+        for (const snap of buildSnapshots(spaceId)) {
+          await sendSpaceSync(target, snap).catch(() => {});
+        }
       }
       break;
     }
     case 'snapshot': {
-      mergeTombstones(message.tombstones);
-      for (const rec of message.records) internalSaveRecord(rec);
+      if (!auth) return;
+      // Erst die Entzüge (setzen die Lösch-Notizen), dann die Datensätze — so
+      // kann ein im selben Schnappschuss mitgeschickter alter Datensatz ein
+      // entzogenes Recht nicht wiederbeleben. Das Ergebnis hängt NICHT an dieser
+      // Reihenfolge (beide Seiten vergleichen den Zeit-Anker: die Lösch-Notiz
+      // gegen den Datensatz, der Entzug gegen einen neueren lokalen Nachweis) —
+      // sie ist die zweite Sicherung, nicht die einzige.
+      for (const g of message.revocations ?? []) {
+        await applyVerifiedRevocation(g, spaceId, auth, now);
+      }
+      for (const raw of message.records ?? []) {
+        const rec = await verifyIncomingRecord(raw, spaceId, auth, now);
+        if (rec) internalSaveRecord(rec);
+      }
       pruneTombstoned();
       break;
     }

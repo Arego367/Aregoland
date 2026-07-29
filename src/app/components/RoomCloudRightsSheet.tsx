@@ -19,6 +19,11 @@
  * (`space-room-rights-sync.ts`, Haus-Sync), nie am Server. Durchgesetzt werden
  * sie am Brücken-Gerät (`space-room-cloud.ts`). Diese UI schreibt nur den
  * lokalen Record + Broadcast.
+ *
+ * 898: Jede Änderung wird unterschrieben (Gründer oder ein vom Gründer
+ * Bevollmächtigter). Wer nicht unterschreiben darf, sieht die Rechte, kann sie
+ * aber nicht ändern — die Häkchen sind dann aus und ein Hinweis sagt, warum.
+ * Ohne diese Sperre schriebe man Änderungen, die jedes Empfänger-Gerät verwirft.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -42,6 +47,8 @@ import {
   getMemberRoomRights,
   setMemberRoomRights,
   removeMemberRoomRights,
+  mayAssignRoomRights,
+  backfillRoomRightsGrants,
   type RoomCloudRights,
 } from '@/app/lib/space-room-rights-sync';
 
@@ -88,6 +95,23 @@ export default function RoomCloudRightsSheet({
     return () => window.removeEventListener('aregoland-space-room-rights-changed', onChanged);
   }, [open]);
 
+  // 898: Darf ICH hier unterschreiben (Gründer oder Bevollmächtigter)? Solange
+  // das ungeklärt ist, bleiben die Häkchen gesperrt (fail-closed). Beim Öffnen
+  // außerdem Bestands-Rechte still nachbeglaubigen — greift nur auf dem
+  // Gründer-Gerät und nur bei Datensätzen ohne Unterschrift.
+  const [maySign, setMaySign] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
+  useEffect(() => {
+    if (!open || !spaceId) { setMaySign(false); return; }
+    let cancelled = false;
+    setSaveFailed(false);
+    void mayAssignRoomRights(spaceId)
+      .then((allowed) => { if (!cancelled) setMaySign(allowed); })
+      .catch(() => { if (!cancelled) setMaySign(false); });
+    void backfillRoomRightsGrants(spaceId).catch(() => 0);
+    return () => { cancelled = true; };
+  }, [open, spaceId]);
+
   const space = useMemo(
     () => loadSpaces().find((s) => s.id === spaceId) ?? null,
     [spaceId, tick],
@@ -123,23 +147,29 @@ export default function RoomCloudRightsSheet({
     [spaceId],
   );
 
+  // 898: Erst unterschreiben, dann speichern — kommt kein Nachweis zustande
+  // (kein Recht, kein Konto-Zertifikat), wird NICHTS geschrieben und der Hinweis
+  // sagt es. Die Anzeige aktualisiert sich erst nach dem Speichern, damit sie nie
+  // etwas zeigt, das gar nicht in der Ablage steht.
   const handleToggleRight = useCallback(
-    (roomId: string, deviceId: string, key: keyof RoomCloudRights, next: boolean) => {
+    async (roomId: string, deviceId: string, key: keyof RoomCloudRights, next: boolean) => {
       const current = getMemberRoomRights(spaceId, roomId, deviceId) ?? EMPTY_RIGHTS;
-      setMemberRoomRights(spaceId, roomId, deviceId, {
+      const saved = await setMemberRoomRights(spaceId, roomId, deviceId, {
         canSee: current.canSee,
         canUpload: current.canUpload,
         canDelete: current.canDelete,
         [key]: next,
       });
+      setSaveFailed(!saved);
       setTick((n) => n + 1);
     },
     [spaceId],
   );
 
   const handleRemoveAccess = useCallback(
-    (roomId: string, deviceId: string) => {
-      removeMemberRoomRights(spaceId, roomId, deviceId);
+    async (roomId: string, deviceId: string) => {
+      const done = await removeMemberRoomRights(spaceId, roomId, deviceId);
+      setSaveFailed(!done);
       setTick((n) => n + 1);
     },
     [spaceId],
@@ -168,6 +198,13 @@ export default function RoomCloudRightsSheet({
       </DialogDescription>
 
       <div className="flex-1 overflow-y-auto space-y-3">
+        {/* 898: Wer nicht unterschreiben darf, sieht die Lage, ändert sie aber nicht. */}
+        {!maySign && (
+          <NoticeBox tone="info">{t('spaceCloud.roomRights.readOnlyHint')}</NoticeBox>
+        )}
+        {saveFailed && (
+          <NoticeBox tone="warning">{t('spaceCloud.roomRights.saveFailed')}</NoticeBox>
+        )}
         {rooms.length === 0 ? (
           <NoticeBox tone="info">{t('spaceCloud.roomRights.noRooms')}</NoticeBox>
         ) : (
@@ -221,17 +258,20 @@ export default function RoomCloudRightsSheet({
                             <SettingRow
                               title={t('spaceCloud.roomRights.canSee')}
                               checked={r.canSee}
-                              onChange={(v) => handleToggleRight(room.id, m.deviceId, 'canSee', v)}
+                              disabled={!maySign}
+                              onChange={(v) => void handleToggleRight(room.id, m.deviceId, 'canSee', v)}
                             />
                             <SettingRow
                               title={t('spaceCloud.roomRights.canUpload')}
                               checked={r.canUpload}
-                              onChange={(v) => handleToggleRight(room.id, m.deviceId, 'canUpload', v)}
+                              disabled={!maySign}
+                              onChange={(v) => void handleToggleRight(room.id, m.deviceId, 'canUpload', v)}
                             />
                             <SettingRow
                               title={t('spaceCloud.roomRights.canDelete')}
                               checked={r.canDelete}
-                              onChange={(v) => handleToggleRight(room.id, m.deviceId, 'canDelete', v)}
+                              disabled={!maySign}
+                              onChange={(v) => void handleToggleRight(room.id, m.deviceId, 'canDelete', v)}
                             />
                             <ActionRow
                               icon={<UserX size={16} aria-hidden="true" />}
@@ -239,9 +279,11 @@ export default function RoomCloudRightsSheet({
                               title={t('spaceCloud.roomRights.removeAccess')}
                               actionLabel={t('spaceCloud.roomRights.remove')}
                               actionAriaLabel={t('spaceCloud.roomRights.removeAria', { name })}
-                              onAction={() => handleRemoveAccess(room.id, m.deviceId)}
-                              disabled={!hasGrant}
-                              disabledHint={t('spaceCloud.roomRights.removeDisabledHint')}
+                              onAction={() => void handleRemoveAccess(room.id, m.deviceId)}
+                              disabled={!hasGrant || !maySign}
+                              disabledHint={maySign
+                                ? t('spaceCloud.roomRights.removeDisabledHint')
+                                : t('spaceCloud.roomRights.readOnlyHint')}
                             />
                           </li>
                         );

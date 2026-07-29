@@ -4017,6 +4017,8 @@
       "remove": "Entfernen",
       "removeAria": "Zugriff von {{name}} auf diesen Raum entfernen",
       "removeDisabledHint": "Dieses Mitglied hat in diesem Raum noch keine Rechte.",
+      "readOnlyHint": "Du kannst die Rechte hier sehen, aber nicht ändern. Ändern dürfen nur der Gründer des Hauses und die Verwalter, denen er die Haus-Wolke anvertraut hat. Jede Änderung wird unterschrieben — ohne diese Unterschrift nehmen die Geräte der anderen sie nicht an.",
+      "saveFailed": "Die Änderung konnte nicht gespeichert werden, weil sie nicht unterschrieben werden konnte. Alles bleibt, wie es war. Versuch es später noch einmal.",
       "noMembers": "In diesem Raum sind noch keine Mitglieder, denen du Rechte geben könntest.",
       "noRooms": "Dieses Haus hat noch keine Räume."
     }

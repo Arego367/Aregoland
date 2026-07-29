@@ -228,6 +228,26 @@ SMOKE_TESTS=(
   # Unterschrift (bzw. re-derivierte Nachfolge); ein Empfänger verwirft jede
   # unberechtigte Rollen-/Gründer-Änderung, echte greifen weiter.
   tests/space-role-signature.smoke.mjs
+  # 898: Raum-Rechte-Signatur — dieselbe Regel eine Ebene tiefer, und hier haengen
+  # DATEIEN dran: die raum-gebundenen Wolke-Rechte (sehen/hochladen/loeschen)
+  # reisten unsigniert und wurden per Last-Write-Wins gemergt, das speicher-
+  # besitzende Braecken-Geraet las genau diesen Topf. Ein umgebautes Mitglieds-
+  # Geraet konnte sich damit Datei-Rechte selbst zuschreiben. Der Test faehrt den
+  # ECHTEN Modul-Code: selbst zugeschriebenes Recht faellt weg, echte Vergabe
+  # durch Gruender/Bevollmaechtigten greift, ein Entzug ueberlebt Replay, alten
+  # Schnappschuss und Fantasie-Loeschnotiz. Gegenprobe vor dem Eintragen (jede
+  # Grenze einzeln entschaerft, jedes Mal rot): Empfangs-Gate raus -> die
+  # Zuschreib-Checks rot; Haekchen-Vergleich raus -> der Abschreib-Check rot;
+  # Capability-Pruefung auf CAP_ASSIGN_ROLES gelockert -> der Rollen-Vollmacht-
+  # Check rot; Tombstone-Merge zurueck -> der Fantasie-Notiz-Check rot;
+  # Entzugs-Nachweis ungeprueft -> die Faelschungs-Checks rot; Zeit-Vergleich im
+  # Entzug raus -> die Wieder-Vergabe-Checks rot; Schnappschuss-Aufteilung aus ->
+  # der Groessen-Check rot. Der Groessen-Check MUSS hier stehen: seit 898 traegt
+  # jeder Datensatz seinen Nachweis (~1,5 KB statt ~200 B), ein ungeteilter
+  # Schnappschuss reisst das 1-MiB-Body-Limit von /space-sync und geht STILL
+  # verloren — dieselbe Klasse, die den Haus-Sync schon sechs Wochen tot gelegt
+  # hat (814/815). Ohne Browser (~6 s).
+  tests/space-room-rights-signature.smoke.mjs
   # GERAETE-ABGLEICH — Payload-GROESSE des Voll-Syncs (814): Bilder reisen als
   # Objekt-Speicher-Refs, nie mehr als Base64 inline. Die harte Schranke im
   # Test reisst sofort, wenn je wieder ein Bild inline in buildSyncPayload
