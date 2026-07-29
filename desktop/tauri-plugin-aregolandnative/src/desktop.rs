@@ -200,6 +200,16 @@ impl<R: Runtime> AregolandNative<R> {
         Ok(())
     }
 
+    /// Auf dem Desktop gibt es keine nativen Plugin-Ereignisse — die Anmeldung
+    /// laeuft ins Leere statt zu scheitern.
+    pub fn register_listener(&self, _event: String, _handler: tauri::ipc::Channel) -> crate::Result<()> {
+        Ok(())
+    }
+
+    pub fn remove_listener(&self, _event: String, _channel_id: u32) -> crate::Result<()> {
+        Ok(())
+    }
+
     pub fn set_call_audio_mode(&self, _active: bool, _speaker: bool) -> crate::Result<()> {
         Ok(())
     }

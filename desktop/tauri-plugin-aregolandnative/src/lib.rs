@@ -102,6 +102,10 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             commands::notify_missed_call_caller,
             commands::enrich_wakeup,
             commands::drain_pending_call_events,
+            // Ohne diese beiden schlaegt jede addPluginListener-Anmeldung fehl
+            // und die Brücke Hülle→WebView ist komplett tot (siehe commands.rs).
+            commands::register_listener,
+            commands::remove_listener,
             commands::set_call_audio_mode,
         ])
         .setup(|app, api| {

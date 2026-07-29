@@ -4,6 +4,7 @@
 // MÜSSEN mit den @Command-Methoden auf der Kotlin-Seite übereinstimmen.
 
 use serde::{de::DeserializeOwned, Serialize};
+use tauri::ipc::Channel;
 use tauri::{
     plugin::{PluginApi, PluginHandle},
     AppHandle, Runtime,
@@ -402,4 +403,39 @@ impl<R: Runtime> AregolandNative<R> {
         )?;
         Ok(())
     }
+
+    /// Melder anmelden. Die Nutzlast geht 1:1 an die `registerListener`-Methode
+    /// der Tauri-Basisklasse `Plugin` (Kotlin). Der Kanal serialisiert sich als
+    /// `__CHANNEL__:<id>` — genau das Format, das der Kotlin-`ChannelDeserializer`
+    /// erwartet; deshalb reicht das blosse Durchreichen.
+    pub fn register_listener(&self, event: String, handler: Channel) -> crate::Result<()> {
+        self.0.run_mobile_plugin::<serde_json::Value>(
+            "registerListener",
+            RegisterListenerPayload { event, handler },
+        )?;
+        Ok(())
+    }
+
+    /// Melder abmelden (Gegenstueck zu [`Self::register_listener`]).
+    pub fn remove_listener(&self, event: String, channel_id: u32) -> crate::Result<()> {
+        self.0.run_mobile_plugin::<serde_json::Value>(
+            "removeListener",
+            RemoveListenerPayload { event, channel_id },
+        )?;
+        Ok(())
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RegisterListenerPayload {
+    event: String,
+    handler: Channel,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RemoveListenerPayload {
+    event: String,
+    channel_id: u32,
 }

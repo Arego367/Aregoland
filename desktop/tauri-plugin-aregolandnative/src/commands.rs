@@ -3,6 +3,7 @@
 // Argumente automatisch auf die snake_case-Rust-Parameter: {windowsJson} ->
 // windows_json, {prefsJson} -> prefs_json (Aufgabe 497y).
 
+use tauri::ipc::Channel;
 use tauri::{AppHandle, Runtime};
 
 use crate::models::{
@@ -332,4 +333,35 @@ pub(crate) fn set_call_audio_mode<R: Runtime>(
     speaker: bool,
 ) -> Result<()> {
     app.aregolandnative().set_call_audio_mode(active, speaker)
+}
+
+/// Melder für ein natives Plugin-Ereignis anmelden (`addPluginListener` im JS).
+///
+/// WARUM DAS HIER STEHEN MUSS: Tauri weist einen Plugin-Befehl ab, den das
+/// Plugin nicht deklariert hat („the message is not handled when the plugin
+/// exists and the command does not"). `addPluginListener` ruft genau diesen
+/// Befehl — er fehlte, also schlug JEDE Melder-Anmeldung fehl und die ganze
+/// Brücke Hülle→WebView war tot: kein `pushWakeup`, kein `notificationClicked`
+/// (Tap auf eine Meldung tat nichts), kein `userUnlocked`, kein
+/// `callNativeDiag` (darum blieb die Empfangs-Seite der Diagnose leer).
+/// Die Gegenstelle ist die `registerListener`-Methode der Tauri-Basisklasse
+/// `Plugin` auf der Kotlin-Seite — sie existierte immer, war nur nie erreichbar.
+#[tauri::command]
+pub(crate) fn register_listener<R: Runtime>(
+    app: AppHandle<R>,
+    event: String,
+    handler: Channel,
+) -> Result<()> {
+    app.aregolandnative().register_listener(event, handler)
+}
+
+/// Gegenstück zu [`register_listener`] — meldet einen Melder wieder ab
+/// (`PluginListener.unregister()` im JS).
+#[tauri::command]
+pub(crate) fn remove_listener<R: Runtime>(
+    app: AppHandle<R>,
+    event: String,
+    channel_id: u32,
+) -> Result<()> {
+    app.aregolandnative().remove_listener(event, channel_id)
 }
