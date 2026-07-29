@@ -42,6 +42,18 @@ jobs:
   build-release:
     runs-on: ubuntu-latest
     steps:
+      # Nur die gemeinsame Melde-Stelle (.forgejo/scripts) holen — sie sorgt
+      # dafuer, dass mehrere rote Laeufe hintereinander EIN Ticket ergeben statt
+      # eines pro Lauf. Der Job baut per SSH auf dem Bau-Server und braucht den
+      # Quelltext hier nicht. Faellt der Checkout aus, faellt die Melde-Stelle
+      # unten auf den direkten POST zurueck — das Netz bleibt in jedem Fall da.
+      - name: Melde-Skript holen
+        uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          fetch-depth: 1
+          sparse-checkout: .forgejo/scripts
+
       - name: Setup SSH
         run: |
           mkdir -p ~/.ssh
@@ -108,10 +120,14 @@ jobs:
             echo "SUPPORT_BOT_TOKEN nicht gesetzt — Failure-Issue kann nicht erstellt werden."
             exit 0
           fi
+          # Titel STABIL halten: der Tag stand frueher hier drin, damit sah jeder
+          # neue Anlauf wie ein neuer Fehler aus und bekam ein eigenes Ticket.
+          # Er steht im Body; scheitert der Bau erneut (der Bau-Server ist eng
+          # bei Platz und Speicher), kommt es als Kommentar ans offene Ticket.
           python3 - > /tmp/issue.json <<'PYEOF'
           import json, os
           payload = {
-            "title": f"[Android-Tauri-Build-Failure] Aregoland-Android-Release fehlgeschlagen — {os.environ['REF']}",
+            "title": "[Android-Tauri-Build-Failure] Aregoland-Android-Release fehlgeschlagen",
             "body": (
               f"**Forgejo-Run:** {os.environ['RUN_URL']}\n"
               f"**Tag/Ref:** `{os.environ['REF']}`\n"
@@ -127,8 +143,13 @@ jobs:
           }
           print(json.dumps(payload))
           PYEOF
-          curl -sk -X POST "$REPO_API" \
-            -H "Authorization: token $FORGEJO_TOKEN" \
-            -H "Content-Type: application/json" \
-            -d @/tmp/issue.json \
+          # Gemeinsame Melde-Stelle: haengt bei einem schon OFFENEN Issue mit
+          # demselben Titel nur einen Kommentar dran, statt ein zweites Ticket
+          # aufzumachen. Fehlt das Skript (Checkout ausgefallen), posten wir
+          # direkt wie vorher — eine Doppel-Meldung ist besser als keine.
+          python3 .forgejo/scripts/report-failure.py /tmp/issue.json \
+            || curl -sk -X POST "$REPO_API" \
+                 -H "Authorization: token $FORGEJO_TOKEN" \
+                 -H "Content-Type: application/json" \
+                 -d @/tmp/issue.json \
             || true

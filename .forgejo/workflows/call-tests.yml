@@ -55,6 +55,18 @@ jobs:
   call-e2e:
     runs-on: ubuntu-latest
     steps:
+      # Nur die gemeinsame Melde-Stelle (.forgejo/scripts) holen — sie sorgt
+      # dafuer, dass mehrere rote Laeufe hintereinander EIN Ticket ergeben statt
+      # eines pro Lauf. Der Job arbeitet per SSH auf dem Server und braucht den
+      # Quelltext hier nicht. Faellt der Checkout aus, faellt die Melde-Stelle
+      # unten auf den direkten POST zurueck — das Netz bleibt in jedem Fall da.
+      - name: Melde-Skript holen
+        uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          fetch-depth: 1
+          sparse-checkout: .forgejo/scripts
+
       - name: Setup SSH
         run: |
           mkdir -p ~/.ssh
@@ -138,7 +150,9 @@ jobs:
           TEST_LOG=$(tail -c 6000 /tmp/call-e2e.log 2>/dev/null || echo "(kein Log)")
           export TEST_LOG
           # Titel beginnt mit [Deploy-Failure] → KZ-Poller routet an Developer
-          # (gleiche Route wie die anderen Bau-/Deploy-Fehler).
+          # (gleiche Route wie die anderen Bau-/Deploy-Fehler). Der Titel bleibt
+          # STABIL (keine Lauf-Nummer, kein Commit) — nur so erkennt die
+          # Melde-Stelle die Wiederholung desselben Fehlers.
           python3 - > /tmp/issue.json <<'PYEOF'
           import json, os
           payload = {
@@ -156,9 +170,13 @@ jobs:
           }
           print(json.dumps(payload))
           PYEOF
-          curl -sk -X POST "$REPO_API" \
-            -H "Authorization: token $FORGEJO_TOKEN" \
-            -H "Content-Type: application/json" \
-            -d @/tmp/issue.json \
+          # Gemeinsame Melde-Stelle: haengt bei einem schon OFFENEN Issue mit
+          # demselben Titel nur einen Kommentar dran, statt ein zweites Ticket
+          # aufzumachen. Fehlt das Skript (Checkout ausgefallen), posten wir
+          # direkt wie vorher — eine Doppel-Meldung ist besser als keine.
+          python3 .forgejo/scripts/report-failure.py /tmp/issue.json \
+            || curl -sk -X POST "$REPO_API" \
+                 -H "Authorization: token $FORGEJO_TOKEN" \
+                 -H "Content-Type: application/json" \
+                 -d @/tmp/issue.json \
             || true
-          echo "Forgejo-Issue angelegt — der KZ-Poller spiegelt sie als KZ-Aufgabe an:developer."

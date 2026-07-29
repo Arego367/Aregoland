@@ -63,6 +63,18 @@ jobs:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
+      # Nur die gemeinsame Melde-Stelle (.forgejo/scripts) holen — sie sorgt
+      # dafuer, dass mehrere rote Laeufe hintereinander EIN Ticket ergeben statt
+      # drei. Der Job selbst arbeitet per SSH auf dem Server und braucht den
+      # Quelltext hier nicht. Faellt der Checkout aus, faellt die Melde-Stelle
+      # unten auf den direkten POST zurueck — das Netz bleibt in jedem Fall da.
+      - name: Melde-Skript holen
+        uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          fetch-depth: 1
+          sparse-checkout: .forgejo/scripts
+
       - name: Setup SSH
         run: |
           mkdir -p ~/.ssh
@@ -118,6 +130,8 @@ jobs:
           TEST_LOG=$(tail -c 6000 /tmp/core-flows-gate.log 2>/dev/null || echo "(kein Log)")
           export TEST_LOG
           # Titel beginnt mit [Deploy-Failure] → KZ-Poller routet an Developer.
+          # Der Titel bleibt STABIL (keine Lauf-Nummer, kein Commit) — nur so
+          # erkennt die Melde-Stelle die Wiederholung desselben Fehlers.
           python3 - > /tmp/issue.json <<'PYEOF'
           import json, os
           payload = {
@@ -136,12 +150,16 @@ jobs:
           }
           print(json.dumps(payload))
           PYEOF
-          curl -sk -X POST "$REPO_API" \
-            -H "Authorization: token $FORGEJO_TOKEN" \
-            -H "Content-Type: application/json" \
-            -d @/tmp/issue.json \
+          # Gemeinsame Melde-Stelle: haengt bei einem schon OFFENEN Issue mit
+          # demselben Titel nur einen Kommentar dran, statt ein zweites Ticket
+          # aufzumachen. Fehlt das Skript (Checkout ausgefallen), posten wir
+          # direkt wie vorher — eine Doppel-Meldung ist besser als keine.
+          python3 .forgejo/scripts/report-failure.py /tmp/issue.json \
+            || curl -sk -X POST "$REPO_API" \
+                 -H "Authorization: token $FORGEJO_TOKEN" \
+                 -H "Content-Type: application/json" \
+                 -d @/tmp/issue.json \
             || true
-          echo "Forgejo-Issue angelegt — der KZ-Poller spiegelt sie als KZ-Aufgabe an:developer."
 
   deploy:
     # Deploy-Gate (525): erst wenn das Kern-Ablauf-Netz GRUEN ist, wird deployt.
@@ -149,6 +167,14 @@ jobs:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
+      # Gemeinsame Melde-Stelle holen (siehe core-flows-gate).
+      - name: Melde-Skript holen
+        uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          fetch-depth: 1
+          sparse-checkout: .forgejo/scripts
+
       - name: Setup SSH
         run: |
           mkdir -p ~/.ssh
@@ -321,12 +347,15 @@ jobs:
             echo "SUPPORT_BOT_TOKEN nicht gesetzt — Failure-Issue kann nicht erstellt werden."
             exit 0
           fi
+          # Titel STABIL halten: die Lauf-Nummer stand frueher hier drin, damit
+          # sah jeder Lauf wie ein neuer Fehler aus und bekam ein eigenes Ticket.
+          # Sie steht jetzt im Body (Forgejo-Run), der Titel bleibt vergleichbar.
           python3 - > /tmp/issue.json <<'PYEOF'
           import json, os
           payload = {
-            "title": f"[Deploy-Failure] Aregoland-Deploy fehlgeschlagen — Run #{os.environ['RUN_ID']}",
+            "title": "[Deploy-Failure] Aregoland-Deploy fehlgeschlagen",
             "body": (
-              f"**Forgejo-Run:** {os.environ['RUN_URL']}\n"
+              f"**Forgejo-Run:** {os.environ['RUN_URL']} (Run #{os.environ['RUN_ID']})\n"
               f"**Commit:** `{os.environ['COMMIT']}`\n"
               f"**Branch:** `{os.environ['REF']}`\n"
               f"**Trigger:** push (auto-deploy)\n\n"
@@ -337,16 +366,26 @@ jobs:
           }
           print(json.dumps(payload))
           PYEOF
-          curl -sk -X POST "$REPO_API" \
-            -H "Authorization: token $FORGEJO_TOKEN" \
-            -H "Content-Type: application/json" \
-            -d @/tmp/issue.json \
+          # Wiederholung desselben Fehlers → Kommentar statt zweitem Ticket.
+          python3 .forgejo/scripts/report-failure.py /tmp/issue.json \
+            || curl -sk -X POST "$REPO_API" \
+                 -H "Authorization: token $FORGEJO_TOKEN" \
+                 -H "Content-Type: application/json" \
+                 -d @/tmp/issue.json \
             || true
 
   deploy-manual:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
+      # Gemeinsame Melde-Stelle holen (siehe core-flows-gate).
+      - name: Melde-Skript holen
+        uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          fetch-depth: 1
+          sparse-checkout: .forgejo/scripts
+
       - name: Setup SSH
         run: |
           mkdir -p ~/.ssh
@@ -393,12 +432,15 @@ jobs:
             echo "SUPPORT_BOT_TOKEN nicht gesetzt — Failure-Issue kann nicht erstellt werden."
             exit 0
           fi
+          # Titel STABIL (Lauf-Nummer im Body). Bewusst ein ANDERER Titel als der
+          # Push-Deploy: ein manueller Voll-Redeploy laeuft andere Schritte, das
+          # soll nicht in ein Ticket mit dem Auto-Deploy zusammenfallen.
           python3 - > /tmp/issue.json <<'PYEOF'
           import json, os
           payload = {
-            "title": f"[Deploy-Failure] Aregoland-Deploy fehlgeschlagen — Run #{os.environ['RUN_ID']}",
+            "title": "[Deploy-Failure] Aregoland-Deploy fehlgeschlagen — manuell ausgelöst",
             "body": (
-              f"**Forgejo-Run:** {os.environ['RUN_URL']}\n"
+              f"**Forgejo-Run:** {os.environ['RUN_URL']} (Run #{os.environ['RUN_ID']})\n"
               f"**Commit:** `{os.environ['COMMIT']}`\n"
               f"**Branch:** `{os.environ['REF']}`\n"
               f"**Trigger:** workflow_dispatch (manuell)\n\n"
@@ -408,8 +450,10 @@ jobs:
           }
           print(json.dumps(payload))
           PYEOF
-          curl -sk -X POST "$REPO_API" \
-            -H "Authorization: token $FORGEJO_TOKEN" \
-            -H "Content-Type: application/json" \
-            -d @/tmp/issue.json \
+          # Wiederholung desselben Fehlers → Kommentar statt zweitem Ticket.
+          python3 .forgejo/scripts/report-failure.py /tmp/issue.json \
+            || curl -sk -X POST "$REPO_API" \
+                 -H "Authorization: token $FORGEJO_TOKEN" \
+                 -H "Content-Type: application/json" \
+                 -d @/tmp/issue.json \
             || true
