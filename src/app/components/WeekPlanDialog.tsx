@@ -14,6 +14,7 @@
  */
 
 import { useMemo, useState } from "react";
+import SelectField from "./SelectField";
 import { useTranslation } from "react-i18next";
 import {
   CalendarRange,
@@ -354,19 +355,15 @@ export default function WeekPlanDialog({
                 </Button>
               </div>
               {mealBlocks.length > 0 && (
-                <select
+                <SelectField
                   value={mealSlot}
-                  onChange={(e) => setMealSlot(e.target.value)}
-                  aria-label={t("day.mealSlotLabel")}
-                  className={`w-full ${FIELD}`}
-                >
-                  <option value="">{t("day.mealSlotNone")}</option>
-                  {mealBlocks.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.name}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setMealSlot}
+                  ariaLabel={t("day.mealSlotLabel")}
+                  options={[
+                    { value: "", label: t("day.mealSlotNone") },
+                    ...mealBlocks.map((b) => ({ value: b.id, label: b.name })),
+                  ]}
+                />
               )}
               {recipes.length > 0 && (
                 <datalist id="weekplan-recipe-suggestions">
@@ -410,33 +407,31 @@ export default function WeekPlanDialog({
                 </Button>
               </div>
               <div className="grid grid-cols-2 gap-2">
-                <select
+                <SelectField
                   value={taskDay}
-                  onChange={(e) => setTaskDay(e.target.value)}
-                  aria-label={t("day.weekPlanTaskDayLabel")}
-                  className={FIELD}
-                >
-                  <option value="">{t("day.weekPlanTaskDayNone")}</option>
-                  {weekDays.map((iso, i) => (
-                    <option key={iso} value={iso}>
-                      {weekdaysShort[i]} {dayNum(iso)}.
-                    </option>
-                  ))}
-                </select>
+                  onChange={setTaskDay}
+                  ariaLabel={t("day.weekPlanTaskDayLabel")}
+                  options={[
+                    { value: "", label: t("day.weekPlanTaskDayNone") },
+                    ...weekDays.map((iso, i) => ({
+                      value: iso,
+                      label: `${weekdaysShort[i]} ${dayNum(iso)}.`,
+                    })),
+                  ]}
+                />
                 {timeBlocks.length > 0 && (
-                  <select
+                  <SelectField
                     value={taskBlockId}
-                    onChange={(e) => setTaskBlockId(e.target.value)}
-                    aria-label={t("day.weekPlanTaskBlockLabel")}
-                    className={FIELD}
-                  >
-                    <option value="">{t("day.weekPlanTaskBlockNone")}</option>
-                    {timeBlocks.map((b) => (
-                      <option key={b.id} value={b.id}>
-                        {b.name} · {b.startTime}–{b.endTime}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setTaskBlockId}
+                    ariaLabel={t("day.weekPlanTaskBlockLabel")}
+                    options={[
+                      { value: "", label: t("day.weekPlanTaskBlockNone") },
+                      ...timeBlocks.map((b) => ({
+                        value: b.id,
+                        label: `${b.name} · ${b.startTime}–${b.endTime}`,
+                      })),
+                    ]}
+                  />
                 )}
               </div>
             </form>

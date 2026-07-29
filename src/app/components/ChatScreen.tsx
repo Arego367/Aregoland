@@ -3,8 +3,7 @@ import { ArrowLeft, Mic, Send, Smile, Check, Image as ImageIcon, Camera, FileTex
 import { useTranslation } from 'react-i18next';
 import { ImageWithFallback } from "@/app/components/ImageWithFallback";
 import { motion, AnimatePresence } from "motion/react";
-import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import * as ContextMenu from "@radix-ui/react-context-menu";
+import AppMenu, { AppContextMenu } from "./AppMenu";
 import {
   CenteredAlertDialog,
   CenteredDialog,
@@ -2422,8 +2421,54 @@ export default function ChatScreen({
           }
           return (
           <div key={msg.id} data-msg-id={msg.id} className={`flex ${msg.sender === "me" ? "justify-end" : "justify-start"} transition-all ${highlightedMsgId === msg.id ? "ring-2 ring-warning rounded-2xl" : ""}`}>
-            <ContextMenu.Root>
-              <ContextMenu.Trigger asChild>
+            <AppContextMenu
+              actions={[
+                { id: 'reply', label: t('chat.actions.reply'), icon: Reply, onClick: () => handleReply(msg) },
+                ...(msg.type !== 'image' && !isVoiceMessage(msg) && !!msg.text
+                  ? [{
+                      id: 'copy',
+                      label: t('chat.actions.copy'),
+                      icon: Copy,
+                      onClick: () => {
+                        navigator.clipboard?.writeText(msg.text)
+                          .then(() => showToast?.(t('chat.toast.copied'), 'info'))
+                          .catch(() => showToast?.(t('chat.toast.copyFailed'), 'warning'));
+                      },
+                    }]
+                  : []),
+                ...(msg.sender === 'me'
+                  ? [{ id: 'edit', label: t('chat.actions.edit'), icon: Pencil, onClick: () => handleEdit(msg) }]
+                  : []),
+                // 555b: fremde Nachricht melden — eigene Nachrichten meldet man nicht.
+                ...(msg.sender !== 'me'
+                  ? [{
+                      id: 'report',
+                      label: t('chat.report.reportMessage'),
+                      icon: Flag,
+                      warning: true,
+                      onClick: () => openReportMessage(msg),
+                    }]
+                  : []),
+                // Löschen flach statt seitlichem Untermenü — Flyouts werden auf
+                // schmalen Handy-Schirmen am Rand abgeschnitten (der Menü-Baustein
+                // 0.1.33 kennt darum gar keine seitlichen Untermenüs).
+                {
+                  id: 'delete-me',
+                  label: t('chat.actions.deleteForMe'),
+                  icon: Trash2,
+                  danger: true,
+                  separatorBefore: true,
+                  onClick: () => handleDeleteMessage(msg.id),
+                },
+                {
+                  id: 'delete-both',
+                  label: t('chat.actions.deleteForBoth'),
+                  icon: Trash2,
+                  danger: true,
+                  onClick: () => handleDeleteForBoth(msg.id),
+                },
+              ]}
+            >
                 {/* pointer-coarse: Long-Press öffnet das Aktionsmenü — die native
                     Android-Textauswahl (Griffe + System-Toolbar + Scroll-Sprung)
                     würde gleichzeitig losgehen und kollidieren. Kopieren geht auf
@@ -2482,36 +2527,7 @@ export default function ChatScreen({
                     </div>
                   )}
                 </div>
-              </ContextMenu.Trigger>
-              <ContextMenu.Portal>
-                <ContextMenu.Content collisionPadding={12} className="min-w-[180px] max-h-[var(--radix-context-menu-content-available-height)] overflow-y-auto bg-surface rounded-xl shadow-xl p-1.5 border border-line z-50 animate-in fade-in zoom-in-95 duration-200">
-                  <ContextMenu.Item onSelect={() => handleReply(msg)} className="flex items-center gap-2 px-2 py-2 text-sm text-fg rounded-lg hover:bg-accent hover:text-accent-fg data-[highlighted]:bg-accent data-[highlighted]:text-accent-fg outline-none cursor-pointer"><Reply size={16} aria-hidden="true" /><span>{t('chat.actions.reply')}</span></ContextMenu.Item>
-                  {msg.type !== 'image' && !isVoiceMessage(msg) && !!msg.text && (
-                    <ContextMenu.Item
-                      onSelect={() => {
-                        navigator.clipboard?.writeText(msg.text)
-                          .then(() => showToast?.(t('chat.toast.copied'), 'info'))
-                          .catch(() => showToast?.(t('chat.toast.copyFailed'), 'warning'));
-                      }}
-                      className="flex items-center gap-2 px-2 py-2 text-sm text-fg rounded-lg hover:bg-accent hover:text-accent-fg data-[highlighted]:bg-accent data-[highlighted]:text-accent-fg outline-none cursor-pointer"
-                    ><Copy size={16} aria-hidden="true" /><span>{t('chat.actions.copy')}</span></ContextMenu.Item>
-                  )}
-                  {msg.sender === "me" && (
-                    <ContextMenu.Item onSelect={() => handleEdit(msg)} className="flex items-center gap-2 px-2 py-2 text-sm text-fg rounded-lg hover:bg-accent hover:text-accent-fg data-[highlighted]:bg-accent data-[highlighted]:text-accent-fg outline-none cursor-pointer"><Pencil size={16} aria-hidden="true" /><span>{t('chat.actions.edit')}</span></ContextMenu.Item>
-                  )}
-                  {/* 555b: fremde Nachricht melden — eigene Nachrichten meldet man nicht. */}
-                  {msg.sender !== "me" && (
-                    <ContextMenu.Item onSelect={() => openReportMessage(msg)} className="flex items-center gap-2 px-2 py-2 text-sm text-warning rounded-lg hover:bg-warning hover:text-warning-fg data-[highlighted]:bg-warning data-[highlighted]:text-warning-fg outline-none cursor-pointer"><Flag size={16} aria-hidden="true" /><span>{t('chat.report.reportMessage')}</span></ContextMenu.Item>
-                  )}
-                  {/* Löschen flach statt seitlichem Untermenü — Flyouts werden auf
-                      schmalen Handy-Schirmen am Rand abgeschnitten (gleiche Regel
-                      wie bei den Kopf-Menüs im AppHeader). */}
-                  <ContextMenu.Separator className="h-px bg-line my-1" />
-                  <ContextMenu.Item onSelect={() => handleDeleteMessage(msg.id)} className="flex items-center gap-2 px-2 py-2 text-sm text-danger rounded-lg hover:bg-danger hover:text-danger-fg data-[highlighted]:bg-danger data-[highlighted]:text-danger-fg outline-none cursor-pointer"><Trash2 size={16} aria-hidden="true" /><span>{t('chat.actions.deleteForMe')}</span></ContextMenu.Item>
-                  <ContextMenu.Item onSelect={() => handleDeleteForBoth(msg.id)} className="flex items-center gap-2 px-2 py-2 text-sm text-danger rounded-lg hover:bg-danger hover:text-danger-fg data-[highlighted]:bg-danger data-[highlighted]:text-danger-fg outline-none cursor-pointer"><Trash2 size={16} aria-hidden="true" /><span>{t('chat.actions.deleteForBoth')}</span></ContextMenu.Item>
-                </ContextMenu.Content>
-              </ContextMenu.Portal>
-            </ContextMenu.Root>
+            </AppContextMenu>
           </div>
           );
         })}
@@ -2891,22 +2907,22 @@ export default function ChatScreen({
 }
 
 /**
- * Menü-Zeile im Anhang-Menü. Bewusst NICHT die Akzent-Auswahl der Kopf-Menüs
- * (0.1.1): deren Einträge tragen nackte Icons, die `text-accent-fg` erben. Hier
- * hat jede Zeile eine Kachel mit EIGENER Palette-Farbe auf 18-%-Tönung — eine
- * deckende Akzent-Fläche darunter schlägt durch die Tönung, und weil Palette
- * und Akzent per Bauart auf derselben Helligkeit liegen (theme.css --icon-l /
- * --accent-l), verschwindet der Glyph beim Überfahren. Darum die neutrale
- * Flächen-Auswahl.
+ * Anhang-Menü am Plus-Knopf. Nutzt den gemeinsamen Menü-Baustein (0.1.33) wie
+ * jedes andere Menü. Die früheren farbigen Icon-Kacheln pro Zeile sind weg: sie
+ * waren der Grund für eine seiten-eigene, neutrale Auswahl-Fläche (eine
+ * deckende Akzent-Fläche schlug durch die 18-%-Tönung und ließ den Glyph
+ * verschwinden). Ohne Kacheln trägt die Zeile ein nacktes Icon und die normale
+ * Akzent-Auswahl greift — ein Look statt zweier.
  */
-const ATTACH_ITEM =
-  "flex items-center gap-3 px-3 py-2.5 text-sm text-fg rounded-lg hover:bg-surface-2 data-[highlighted]:bg-surface-2 cursor-pointer outline-none";
-
 function PlusIconWrapper({ onPickFile, onCamera }: { onPickFile?: () => void; onCamera?: () => void }) {
   const { t } = useTranslation();
   return (
-    <DropdownMenu.Root>
-      <DropdownMenu.Trigger asChild>
+    <AppMenu
+      align="start"
+      side="top"
+      sideOffset={10}
+      contentClassName="mb-2 ms-2 data-[side=top]:animate-slideUpAndFade"
+      trigger={
         <Button
           variant="secondary"
           size="icon"
@@ -2915,17 +2931,12 @@ function PlusIconWrapper({ onPickFile, onCamera }: { onPickFile?: () => void; on
         >
           <Plus size={20} aria-hidden="true" />
         </Button>
-      </DropdownMenu.Trigger>
-      <DropdownMenu.Portal>
-        <DropdownMenu.Content className="min-w-[160px] bg-surface rounded-xl shadow-2xl p-2 border border-line mb-2 ms-2 data-[side=top]:animate-slideUpAndFade z-50" sideOffset={10} align="start" side="top">
-          {/* Die Kachel-Töne kommen aus der Icon-Palette (0.1.2), nicht aus
-              festen Tailwind-Farben — die Glyphe bleibt fest, nur die Farbe
-              zieht aus der Rolle. */}
-          <DropdownMenu.Item onSelect={() => onPickFile?.()} className={ATTACH_ITEM}><div className="p-1.5 bg-icon-violet-soft text-icon-violet rounded-lg"><ImageIcon size={18} aria-hidden="true" /></div>{t('chat.attach.photos')}</DropdownMenu.Item>
-          <DropdownMenu.Item onSelect={() => onCamera?.()} className={ATTACH_ITEM}><div className="p-1.5 bg-icon-blue-soft text-icon-blue rounded-lg"><Camera size={18} aria-hidden="true" /></div>{t('chat.attach.camera')}</DropdownMenu.Item>
-          <DropdownMenu.Item onSelect={() => onPickFile?.()} className={ATTACH_ITEM}><div className="p-1.5 bg-icon-indigo-soft text-icon-indigo rounded-lg"><FileText size={18} aria-hidden="true" /></div>{t('chat.attach.document')}</DropdownMenu.Item>
-        </DropdownMenu.Content>
-      </DropdownMenu.Portal>
-    </DropdownMenu.Root>
+      }
+      actions={[
+        { id: 'photos', label: t('chat.attach.photos'), icon: ImageIcon, onClick: () => onPickFile?.() },
+        { id: 'camera', label: t('chat.attach.camera'), icon: Camera, onClick: () => onCamera?.() },
+        { id: 'document', label: t('chat.attach.document'), icon: FileText, onClick: () => onPickFile?.() },
+      ]}
+    />
   );
 }

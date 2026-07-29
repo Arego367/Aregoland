@@ -9,6 +9,7 @@
  */
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import SelectField from '@/app/components/SelectField';
 
 // Übersetzung Provider-Identifier → Anzeigename. Deckt alle Speicher-Anbieter
 // ab (auch die nicht-Cred-Varianten), damit beide Sheets denselben Namen zeigen.
@@ -106,14 +107,16 @@ export function CapacityInput({ value, unit, onValue, onUnit }: {
           placeholder={t('cloud.providers.setup.capacityPlaceholder')}
           className={`${INPUT_CLASS} flex-1`}
         />
-        <select
-          value={unit} onChange={(e) => onUnit(e.target.value as CapacityUnit)}
-          aria-label={t('cloud.providers.setup.capacityUnit')}
-          className="px-3 py-2 bg-surface border border-line rounded text-fg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
-        >
-          <option value="GB">GB</option>
-          <option value="TB">TB</option>
-        </select>
+        <SelectField<CapacityUnit>
+          value={unit}
+          onChange={onUnit}
+          options={[
+            { value: 'GB', label: 'GB' },
+            { value: 'TB', label: 'TB' },
+          ]}
+          ariaLabel={t('cloud.providers.setup.capacityUnit')}
+          className="w-auto"
+        />
       </div>
     </Field>
   );

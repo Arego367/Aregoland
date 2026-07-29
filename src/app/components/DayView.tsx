@@ -112,6 +112,7 @@ import WeekPlanDialog, { WeekPlanImpulse } from "./WeekPlanDialog";
 import { loadIdentity } from "@/app/auth/identity";
 import { loadContacts } from "@/app/auth/contacts";
 import Button from "./Button";
+import SelectField from "./SelectField";
 import NoticeBox from "./NoticeBox";
 import StatusCard from "./StatusCard";
 import {
@@ -1766,19 +1767,15 @@ function MealsSection({
                   </Button>
                 </div>
                 {mealBlocks.length > 0 && (
-                  <select
+                  <SelectField
                     value={slotId}
-                    onChange={(e) => setSlotId(e.target.value)}
-                    aria-label={t("day.mealSlotLabel")}
-                    className={`w-full ${MEAL_INPUT_CLASS}`}
-                  >
-                    <option value="">{t("day.mealSlotNone")}</option>
-                    {mealBlocks.map((b) => (
-                      <option key={b.id} value={b.id}>
-                        {b.name}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setSlotId}
+                    ariaLabel={t("day.mealSlotLabel")}
+                    options={[
+                      { value: "", label: t("day.mealSlotNone") },
+                      ...mealBlocks.map((b) => ({ value: b.id, label: b.name })),
+                    ]}
+                  />
                 )}
                 {recipes.length > 0 && (
                   <datalist id="meal-recipe-suggestions">

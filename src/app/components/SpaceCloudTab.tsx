@@ -34,9 +34,9 @@ import {
   DialogDescription,
   DialogClose,
 } from '@/app/components/ui/AppDialog';
-import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
+import AppMenu, { AppMenuDotsButton, type AppMenuAction } from './AppMenu';
 import {
-  Cloud, Folder, FileText, Plus, MoreVertical, FolderPlus,
+  Cloud, Folder, FileText, Plus, FolderPlus,
   Upload, Pencil, Trash2, Download, FolderInput, ChevronRight, Loader2, X,
   Clock, Send, Filter, AlertTriangle, Check,
   LayoutGrid, List as ListIcon, Video as VideoIcon,
@@ -1399,68 +1399,43 @@ export default function SpaceCloudTab({
   // Modus. Vorher hingen alle Datei-Aktionen nur am Listen-Eintrag — beim
   // Umschalten auf Galerie/Video-Galerie verlor der Nutzer still alle Aktionen.
   // Rollen-Gating (canWrite/canDelete) bleibt identisch zur Liste.
-  const fileMenuItems = useCallback((file: SpaceCloudFile): ReactNode => {
+  const fileMenuActions = useCallback((file: SpaceCloudFile): AppMenuAction[] => {
     const pendingId = pendingByFileId.get(file.id)?.id;
     const allowedDelete = effectiveCanDelete || (canWrite && file.created_by_device_id === actorDeviceId);
-    return (
-      <>
-        <DropdownMenu.Item
-          onSelect={() => void handleDownload(file)}
-          className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-surface-2"
-        >
-          <Download size={16} aria-hidden="true" className="text-fg-muted" />
-          <span>{t('spaceCloud.download')}</span>
-        </DropdownMenu.Item>
-        {canWrite && (
-          <DropdownMenu.Item
-            onSelect={() => { setDeletableAfterTarget(file); setDeletableAfterValue(file.deletable_after ?? ''); }}
-            className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-surface-2"
-          >
-            <Clock size={16} aria-hidden="true" className="text-fg-muted" />
-            <span>{t('spaceCloud.setDeletableAfter')}</span>
-          </DropdownMenu.Item>
-        )}
-        {canWrite && (
-          <DropdownMenu.Item
-            onSelect={() => void openVersionsSheet(file)}
-            className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-surface-2"
-          >
-            <History size={16} aria-hidden="true" className="text-fg-muted" />
-            <span>{t('cloud.versions.menu')}</span>
-          </DropdownMenu.Item>
-        )}
-        {canWrite && (
-          <DropdownMenu.Item
-            onSelect={() => { setTagsTarget(file); setTagsError(null); }}
-            className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-surface-2"
-          >
-            <TagIcon size={16} aria-hidden="true" className="text-fg-muted" />
-            <span>{t('cloud.tags.menu')}</span>
-          </DropdownMenu.Item>
-        )}
-        {effectiveCanDelete && pendingId && (
-          <DropdownMenu.Item
-            onSelect={() => openDecideForFile(pendingId)}
-            className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-warning-soft text-warning"
-          >
-            <AlertTriangle size={16} aria-hidden="true" />
-            <span>{t('spaceCloud.deleteRequestDecideTitle')}</span>
-          </DropdownMenu.Item>
-        )}
-        {allowedDelete && (
-          <>
-            <DropdownMenu.Separator className="my-1 h-px bg-surface-2" />
-            <DropdownMenu.Item
-              onSelect={() => void handleDelete({ kind: 'file', id: file.id, name: file.name, createdBy: file.created_by_device_id })}
-              className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-danger-soft text-danger"
-            >
-              <Trash2 size={16} aria-hidden="true" />
-              <span>{t('spaceCloud.delete')}</span>
-            </DropdownMenu.Item>
-          </>
-        )}
-      </>
-    );
+    return [
+      { id: 'download', label: t('spaceCloud.download'), icon: Download, onClick: () => void handleDownload(file) },
+      ...(canWrite
+        ? [
+            {
+              id: 'deletable-after',
+              label: t('spaceCloud.setDeletableAfter'),
+              icon: Clock,
+              onClick: () => { setDeletableAfterTarget(file); setDeletableAfterValue(file.deletable_after ?? ''); },
+            },
+            { id: 'versions', label: t('cloud.versions.menu'), icon: History, onClick: () => void openVersionsSheet(file) },
+            { id: 'tags', label: t('cloud.tags.menu'), icon: TagIcon, onClick: () => { setTagsTarget(file); setTagsError(null); } },
+          ]
+        : []),
+      ...(effectiveCanDelete && pendingId
+        ? [{
+            id: 'decide-request',
+            label: t('spaceCloud.deleteRequestDecideTitle'),
+            icon: AlertTriangle,
+            warning: true,
+            onClick: () => openDecideForFile(pendingId),
+          }]
+        : []),
+      ...(allowedDelete
+        ? [{
+            id: 'delete',
+            label: t('spaceCloud.delete'),
+            icon: Trash2,
+            danger: true,
+            separatorBefore: true,
+            onClick: () => void handleDelete({ kind: 'file', id: file.id, name: file.name, createdBy: file.created_by_device_id }),
+          }]
+        : []),
+    ];
   }, [pendingByFileId, effectiveCanDelete, canWrite, actorDeviceId, handleDownload, openVersionsSheet, openDecideForFile, handleDelete, t]);
 
   // Vollständiges Mehr-Menü (Trigger + Inhalt) pro Datei — für die Galerie-Tiles.
@@ -1469,27 +1444,12 @@ export default function SpaceCloudTab({
     const allowedDelete = effectiveCanDelete || (canWrite && file.created_by_device_id === actorDeviceId);
     if (!canWrite && !allowedDelete) return null;
     return (
-      <DropdownMenu.Root>
-        <DropdownMenu.Trigger asChild>
-          <button
-            aria-label={t('spaceCloud.entryMenu', { name: file.name })}
-            className="p-2 text-fg-muted hover:text-fg hover:bg-fg/10 rounded-full focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
-          >
-            <MoreVertical size={16} aria-hidden="true" />
-          </button>
-        </DropdownMenu.Trigger>
-        <DropdownMenu.Portal>
-          <DropdownMenu.Content
-            align="end"
-            sideOffset={4}
-            className="z-50 min-w-[200px] bg-surface border border-line rounded-xl shadow-xl py-1 text-sm"
-          >
-            {fileMenuItems(file)}
-          </DropdownMenu.Content>
-        </DropdownMenu.Portal>
-      </DropdownMenu.Root>
+      <AppMenu
+        actions={fileMenuActions(file)}
+        trigger={<AppMenuDotsButton size={16} aria-label={t('spaceCloud.entryMenu', { name: file.name })} />}
+      />
     );
-  }, [fileMenuItems, canWrite, effectiveCanDelete, actorDeviceId, t]);
+  }, [fileMenuActions, canWrite, effectiveCanDelete, actorDeviceId, t]);
 
   if (!canRead) {
     return (
@@ -1578,50 +1538,44 @@ export default function SpaceCloudTab({
             </div>
           )}
           {canWrite && (
-            <DropdownMenu.Root>
-              <DropdownMenu.Trigger asChild>
-                <button
+            <AppMenu
+              sideOffset={8}
+              trigger={
+                <Button
+                  variant="primary"
+                  size="icon"
                   aria-label={t('spaceCloud.newEntry')}
-                  className="p-2 text-white bg-icon-teal-solid hover:bg-icon-teal-solid disabled:opacity-40 rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
+                  className="bg-icon-teal-solid text-white"
                 >
                   <Plus size={18} aria-hidden="true" />
-                </button>
-              </DropdownMenu.Trigger>
-              <DropdownMenu.Portal>
-                <DropdownMenu.Content
-                  align="end"
-                  sideOffset={8}
-                  className="z-50 min-w-[220px] bg-surface border border-line rounded-xl shadow-xl py-1 text-sm"
-                >
-                  <DropdownMenu.Item
-                    onSelect={() => { setCreateName(''); setCreateDialogOpen(true); }}
-                    className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-surface-2"
-                  >
-                    <FolderPlus size={18} aria-hidden="true" className="text-icon-teal" />
-                    <span>{t('spaceCloud.newFolder')}</span>
-                  </DropdownMenu.Item>
-                  <DropdownMenu.Item
-                    onSelect={handleUploadClick}
-                    disabled={!currentParentId}
-                    className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-surface-2 data-[disabled]:opacity-40 data-[disabled]:cursor-not-allowed"
-                  >
-                    <Upload size={18} aria-hidden="true" className="text-icon-teal" />
-                    <span>{t('spaceCloud.uploadFile')}</span>
-                  </DropdownMenu.Item>
-                  {/* 1226b: Cross-Owner-Upload (Adressat-Picker → Datei-Auswahl). */}
-                  {recipientOptions.length > 0 && (
-                    <DropdownMenu.Item
-                      onSelect={handleSendToMemberClick}
-                      disabled={!currentParentId}
-                      className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-surface-2 data-[disabled]:opacity-40 data-[disabled]:cursor-not-allowed"
-                    >
-                      <Send size={18} aria-hidden="true" className="text-icon-teal" />
-                      <span>{t('spaceCloud.sendToMember')}</span>
-                    </DropdownMenu.Item>
-                  )}
-                </DropdownMenu.Content>
-              </DropdownMenu.Portal>
-            </DropdownMenu.Root>
+                </Button>
+              }
+              actions={[
+                {
+                  id: 'new-folder',
+                  label: t('spaceCloud.newFolder'),
+                  icon: FolderPlus,
+                  onClick: () => { setCreateName(''); setCreateDialogOpen(true); },
+                },
+                {
+                  id: 'upload',
+                  label: t('spaceCloud.uploadFile'),
+                  icon: Upload,
+                  disabled: !currentParentId,
+                  onClick: handleUploadClick,
+                },
+                // 1226b: Cross-Owner-Upload (Adressat-Picker → Datei-Auswahl).
+                ...(recipientOptions.length > 0
+                  ? [{
+                      id: 'send-to-member',
+                      label: t('spaceCloud.sendToMember'),
+                      icon: Send,
+                      disabled: !currentParentId,
+                      onClick: handleSendToMemberClick,
+                    }]
+                  : []),
+              ]}
+            />
           )}
         </div>
       </div>
@@ -2015,85 +1969,66 @@ export default function SpaceCloudTab({
                   </div>
                 </button>
                 {(canWrite || allowedDelete) && (
-                  <DropdownMenu.Root>
-                    <DropdownMenu.Trigger asChild>
-                      <button
-                        aria-label={t('spaceCloud.entryMenu', { name: entry.name })}
-                        className="p-2 text-fg-muted hover:text-fg hover:bg-fg/10 rounded-full focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
-                      >
-                        <MoreVertical size={16} aria-hidden="true" />
-                      </button>
-                    </DropdownMenu.Trigger>
-                    <DropdownMenu.Portal>
-                      <DropdownMenu.Content
-                        align="end"
-                        sideOffset={4}
-                        className="z-50 min-w-[200px] bg-surface border border-line rounded-xl shadow-xl py-1 text-sm"
-                      >
-                        {entry.kind === 'folder' && canWrite && (
-                          <DropdownMenu.Item
-                            onSelect={() => { setRenameTarget({ kind: 'folder', id: entry.id, name: entry.name }); setRenameName(entry.name); }}
-                            className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-surface-2"
-                          >
-                            <Pencil size={16} aria-hidden="true" className="text-fg-muted" />
-                            <span>{t('spaceCloud.rename')}</span>
-                          </DropdownMenu.Item>
-                        )}
-                        {entry.kind === 'folder' && canWrite && (
-                          <DropdownMenu.Item
-                            onSelect={() => setMoveTarget({ kind: 'folder', id: entry.id, name: entry.name })}
-                            className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-surface-2"
-                          >
-                            <FolderInput size={16} aria-hidden="true" className="text-fg-muted" />
-                            <span>{t('spaceCloud.move')}</span>
-                          </DropdownMenu.Item>
-                        )}
-                        {/* 1224b: Provider-Chain nur an Top-Ordnern (parent_folder_id NULL),
-                            und nur mit Schreibrecht. Chain lebt am Top-Vorfahren. */}
-                        {entry.kind === 'folder' && canWrite && currentParentId === null && (
-                          <DropdownMenu.Item
-                            onSelect={() => void openChainSheet(entry.id, entry.name)}
-                            className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-surface-2"
-                          >
-                            <Cloud size={16} aria-hidden="true" className="text-fg-muted" />
-                            <span>{t('cloud.providers.menuLabel')}</span>
-                          </DropdownMenu.Item>
-                        )}
-                        {/* 418h: Ordner-Freigabe — wer darf diesen Ordner sehen.
-                            Verwaltungs-Rolle (Gründer/Admin) wie die anderen
-                            steuernden Aktionen. */}
-                        {entry.kind === 'folder' && canDelete && (
-                          <DropdownMenu.Item
-                            onSelect={() => openShareDialog(entry.id, entry.name)}
-                            className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-surface-2"
-                          >
-                            <KeyRound size={16} aria-hidden="true" className="text-fg-muted" />
-                            <span>{t('spaceCloud.share.menu')}</span>
-                          </DropdownMenu.Item>
-                        )}
-                        {/* 270b: Datei-Aktionen aus der geteilten `fileMenuItems`-
-                            Funktion — identische Einträge + Rollen-Gating wie die
-                            Galerie-Tiles, inkl. eigenem Separator + Löschen. */}
-                        {entry.kind === 'file' && (() => {
+                  <AppMenu
+                    trigger={<AppMenuDotsButton size={16} aria-label={t('spaceCloud.entryMenu', { name: entry.name })} />}
+                    actions={entry.kind === 'folder'
+                      ? [
+                          ...(canWrite
+                            ? [
+                                {
+                                  id: 'rename',
+                                  label: t('spaceCloud.rename'),
+                                  icon: Pencil,
+                                  onClick: () => { setRenameTarget({ kind: 'folder', id: entry.id, name: entry.name }); setRenameName(entry.name); },
+                                },
+                                {
+                                  id: 'move',
+                                  label: t('spaceCloud.move'),
+                                  icon: FolderInput,
+                                  onClick: () => setMoveTarget({ kind: 'folder', id: entry.id, name: entry.name }),
+                                },
+                              ]
+                            : []),
+                          // 1224b: Provider-Chain nur an Top-Ordnern (parent_folder_id NULL),
+                          // und nur mit Schreibrecht. Chain lebt am Top-Vorfahren.
+                          ...(canWrite && currentParentId === null
+                            ? [{
+                                id: 'providers',
+                                label: t('cloud.providers.menuLabel'),
+                                icon: Cloud,
+                                onClick: () => void openChainSheet(entry.id, entry.name),
+                              }]
+                            : []),
+                          // 418h: Ordner-Freigabe — wer darf diesen Ordner sehen.
+                          // Verwaltungs-Rolle (Gründer/Admin) wie die anderen
+                          // steuernden Aktionen.
+                          ...(canDelete
+                            ? [{
+                                id: 'share',
+                                label: t('spaceCloud.share.menu'),
+                                icon: KeyRound,
+                                onClick: () => openShareDialog(entry.id, entry.name),
+                              }]
+                            : []),
+                          ...(allowedDelete
+                            ? [{
+                                id: 'delete',
+                                label: t('spaceCloud.delete'),
+                                icon: Trash2,
+                                danger: true,
+                                separatorBefore: true,
+                                onClick: () => void handleDelete(entry),
+                              }]
+                            : []),
+                        ]
+                      // 270b: Datei-Aktionen aus der geteilten `fileMenuActions`-
+                      // Funktion — identische Einträge + Rollen-Gating wie die
+                      // Galerie-Tiles, inkl. eigenem Trennstrich + Löschen.
+                      : (() => {
                           const file = files.find((f) => f.id === entry.id);
-                          return file ? fileMenuItems(file) : null;
-                        })()}
-                        {/* Ordner-Löschen (Datei-Variante steckt in fileMenuItems). */}
-                        {entry.kind === 'folder' && allowedDelete && (
-                          <>
-                            <DropdownMenu.Separator className="my-1 h-px bg-surface-2" />
-                            <DropdownMenu.Item
-                              onSelect={() => void handleDelete(entry)}
-                              className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-danger-soft text-danger"
-                            >
-                              <Trash2 size={16} aria-hidden="true" />
-                              <span>{t('spaceCloud.delete')}</span>
-                            </DropdownMenu.Item>
-                          </>
-                        )}
-                      </DropdownMenu.Content>
-                    </DropdownMenu.Portal>
-                  </DropdownMenu.Root>
+                          return file ? fileMenuActions(file) : [];
+                        })() }
+                  />
                 )}
               </li>
             );

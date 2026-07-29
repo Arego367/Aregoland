@@ -483,27 +483,11 @@ html.has-bg-image {
   background-attachment: fixed;
 }
 
-/* RTL-fähiger Dropdown-Pfeil für native <select> mit appearance-none. Logisches
-   padding-inline-end; background-position kennt keine logische Variante, daher
-   Spiegelung über [dir="rtl"], damit der Pfeil im Arabischen links steht. */
-.select-chevron {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 8px center;
-  padding-inline-end: 24px;
-}
-[dir="rtl"] .select-chevron {
-  background-position: left 8px center;
-}
-.select-chevron-lg {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 12px center;
-  padding-inline-end: 32px;
-}
-[dir="rtl"] .select-chevron-lg {
-  background-position: left 12px center;
-}
+/* Der frühere `.select-chevron`-Hintergrundpfeil für native `<select>` ist weg:
+   seit 0.1.32 gibt es kein natives `<select>` mehr, das Auswahl-Feld
+   (`SelectField.tsx`) malt seinen Pfeil als echtes Icon — RTL-sicher ohne
+   background-position-Spiegelung und in der Farb-Rolle statt in einem fest
+   verdrahteten Grau. */
 
 /* RTL-Spiegelung für Richtungs-Icons (ChevronLeft/-Right, ArrowLeft/-Right …):
    Pfeil-/Chevron-Icons sind horizontal symmetrisch, ein scaleX(-1) im Arabischen

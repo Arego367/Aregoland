@@ -23,6 +23,7 @@ import {
   DialogClose,
 } from '@/app/components/ui/AppDialog';
 import { Check, Cloud, ExternalLink, FolderClosed, HardDrive, Loader2, Pencil, Plus, RefreshCw, Trash2, X } from 'lucide-react';
+import AppMenu, { AppMenuDotsButton } from '@/app/components/AppMenu';
 import type { SigningKey } from '@/app/auth/crypto';
 import {
   createNextcloudAccount, createCredProviderAccount, deleteProviderAccount,
@@ -425,22 +426,33 @@ export function CloudProviderSettingsSheet({
                       ) : null}
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    aria-label={t('cloud.providers.testAccount', { label: a.label || providerDisplayName(a.provider) })}
-                    onClick={() => handleTest(a.id)}
-                    className="p-2 text-fg-muted hover:text-fg hover:bg-fg/10 rounded focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
-                  >
-                    <RefreshCw size={16} aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={t('cloud.providers.deleteAccount', { label: a.label || providerDisplayName(a.provider) })}
-                    onClick={() => handleDelete(a.id)}
-                    className="p-2 text-danger hover:text-danger hover:bg-danger-soft rounded focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
-                  >
-                    <Trash2 size={16} aria-hidden="true" />
-                  </button>
+                  {/* Punkt-Menü am einzelnen Eintrag (0.1.33) statt zweier loser
+                      Icon-Knöpfe mit eigenen Klassen — gleicher Menü-Look wie
+                      überall sonst, und die Aktionen tragen sichtbaren Text. */}
+                  <AppMenu
+                    trigger={
+                      <AppMenuDotsButton
+                        size={16}
+                        aria-label={t('cloud.providers.accountMenu', { label: a.label || providerDisplayName(a.provider) })}
+                      />
+                    }
+                    actions={[
+                      {
+                        id: 'test',
+                        label: t('cloud.providers.testAccountAction'),
+                        icon: RefreshCw,
+                        onClick: () => handleTest(a.id),
+                      },
+                      {
+                        id: 'delete',
+                        label: t('cloud.providers.deleteAccountAction'),
+                        icon: Trash2,
+                        danger: true,
+                        separatorBefore: true,
+                        onClick: () => handleDelete(a.id),
+                      },
+                    ]}
+                  />
                 </div>
                 {/* 488a: Identitäts-Zusammenfassung (Cred-Provider) + in welchen
                     Ordnern dieser Anbieter genutzt wird. */}

@@ -18,6 +18,7 @@ import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AdaptiveSheet, DialogTitle, DialogClose } from '@/app/components/ui/AppDialog';
 import { Trash2, Undo2, Upload, X } from 'lucide-react';
+import SelectField from '@/app/components/SelectField';
 
 export type RetentionMode = 'all' | 'count' | 'days';
 
@@ -188,19 +189,22 @@ export default function FileVersionsSheet(props: FileVersionsSheetProps): JSX.El
               {t('cloud.versions.overrideHint')}
             </p>
             <div className={`mt-3 grid gap-3 ${overrideEnabled ? '' : 'opacity-50'}`}>
-              <label className="text-sm">
-                <span className="block mb-1 text-fg">{t('cloud.versions.modeLabel')}</span>
-                <select
+              <div className="text-sm">
+                <label htmlFor={`${titleId}-mode`} className="block mb-1 text-fg">
+                  {t('cloud.versions.modeLabel')}
+                </label>
+                <SelectField<RetentionMode>
+                  id={`${titleId}-mode`}
                   value={mode}
-                  onChange={(e) => setMode(e.target.value as RetentionMode)}
+                  onChange={setMode}
                   disabled={!overrideEnabled}
-                  className="w-full rounded-md border border-line bg-surface px-3 py-2 text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                >
-                  <option value="all">{t('cloud.versions.modeAll')}</option>
-                  <option value="count">{t('cloud.versions.modeCount')}</option>
-                  <option value="days">{t('cloud.versions.modeDays')}</option>
-                </select>
-              </label>
+                  options={[
+                    { value: 'all', label: t('cloud.versions.modeAll') },
+                    { value: 'count', label: t('cloud.versions.modeCount') },
+                    { value: 'days', label: t('cloud.versions.modeDays') },
+                  ]}
+                />
+              </div>
               {(mode === 'count' || mode === 'days') && (
                 <label className="text-sm">
                   <span className="block mb-1 text-fg">

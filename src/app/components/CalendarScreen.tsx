@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect, useCallback, useRef, useLayoutEffect } from "react";
+import SelectField from "./SelectField";
 import { useDraft } from "@/app/hooks/use-draft";
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, ChevronLeft, ChevronRight, X, Trash2, Edit2, Copy, Clock, CalendarPlus, Search, Repeat, UserPlus, Check, XCircle, HelpCircle, Timer, GripVertical, Settings, ChevronDown, ChevronUp, Tag, Save, BellOff, Bell, Users, Cake, Import, PenLine, EyeOff, ListFilter, Briefcase, Lock, Dumbbell, CheckCircle2, AlertTriangle, ClipboardCheck } from "lucide-react";
@@ -2999,39 +3000,39 @@ export default function CalendarScreen({
               <div className="border-t border-line my-1" />
               <div className="text-[10px] font-bold text-fg-muted uppercase px-2 pb-1">{t('calendar.daysHours')}</div>
               <div className="flex items-center gap-2 px-2 pb-1">
-                <select
-                  aria-label={t('calendar.from')}
+                <SelectField<number>
+                  ariaLabel={t('calendar.from')}
                   value={daysConfig.startHour}
-                  onChange={(e) => {
-                    const startHour = Number(e.target.value);
+                  onChange={(startHour) => {
                     const endHour = Math.max(startHour + 1, daysConfig.endHour);
                     const cfg = { ...daysConfig, startHour, endHour };
                     setDaysConfig(cfg);
                     saveDaysConfig(cfg);
                   }}
-                  className="flex-1 min-w-0 bg-surface-2 text-fg-muted text-xs rounded-lg px-2 min-h-[44px] select-chevron focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                >
-                  {Array.from({ length: 24 }, (_, h) => h).map((h) => (
-                    <option key={h} value={h}>{String(h).padStart(2, "0")}:00</option>
-                  ))}
-                </select>
+                  size="sm"
+                  className="flex-1 min-w-0"
+                  options={Array.from({ length: 24 }, (_, h) => ({
+                    value: h,
+                    label: `${String(h).padStart(2, "0")}:00`,
+                  }))}
+                />
                 <span className="text-xs text-fg-muted" aria-hidden="true">–</span>
-                <select
-                  aria-label={t('calendar.to')}
+                <SelectField<number>
+                  ariaLabel={t('calendar.to')}
                   value={daysConfig.endHour}
-                  onChange={(e) => {
-                    const endHour = Number(e.target.value);
+                  onChange={(endHour) => {
                     const startHour = Math.min(endHour - 1, daysConfig.startHour);
                     const cfg = { ...daysConfig, startHour, endHour };
                     setDaysConfig(cfg);
                     saveDaysConfig(cfg);
                   }}
-                  className="flex-1 min-w-0 bg-surface-2 text-fg-muted text-xs rounded-lg px-2 min-h-[44px] select-chevron focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                >
-                  {Array.from({ length: 24 }, (_, i) => i + 1).map((h) => (
-                    <option key={h} value={h}>{String(h).padStart(2, "0")}:00</option>
-                  ))}
-                </select>
+                  size="sm"
+                  className="flex-1 min-w-0"
+                  options={Array.from({ length: 24 }, (_, i) => i + 1).map((h) => ({
+                    value: h,
+                    label: `${String(h).padStart(2, "0")}:00`,
+                  }))}
+                />
               </div>
               {(daysConfig.startHour !== 0 || daysConfig.endHour !== 24) && (
                 <button
@@ -4997,20 +4998,23 @@ function EventFormModal({
           <div className="space-y-2 mb-2">
             {eventReminders.map((r, idx) => (
               <div key={idx} className="flex items-center gap-2">
-                <select
+                <SelectField<EventReminderPreset>
                   value={r.preset}
-                  onChange={(e) => {
+                  onChange={(preset) => {
                     const next = [...eventReminders];
-                    next[idx] = { ...r, preset: e.target.value as EventReminderPreset };
+                    next[idx] = { ...r, preset };
                     setEventReminders(next);
                   }}
-                  className="flex-1 px-3 py-2 rounded-lg bg-surface border border-line text-fg text-sm focus:outline-none focus:ring-2 focus:ring-accent appearance-none"
-                >
-                  {REMINDERS.filter(rem => rem.value !== 'none').map((rem) => (
-                    <option key={rem.value} value={rem.value}>{t(rem.labelKey)}</option>
-                  ))}
-                  <option value="custom">{t('calendar.remCustom')}</option>
-                </select>
+                  ariaLabel={t('calendar.reminder')}
+                  className="flex-1"
+                  options={[
+                    ...REMINDERS.filter(rem => rem.value !== 'none').map((rem) => ({
+                      value: rem.value as EventReminderPreset,
+                      label: t(rem.labelKey),
+                    })),
+                    { value: 'custom' as EventReminderPreset, label: t('calendar.remCustom') },
+                  ]}
+                />
                 {r.preset === 'custom' && (
                   <>
                     <input aria-label={t('calendar.reminderCustomValue')}
@@ -5027,22 +5031,23 @@ function EventFormModal({
                       }}
                       className="w-16 px-2 py-2 rounded-lg bg-surface border border-line text-fg text-sm focus:outline-none focus:ring-2 focus:ring-accent [color-scheme:dark]"
                     />
-                    <select
+                    <SelectField<ReminderUnit>
                       value={r.customMinutes ? fromCustomReminderMinutes(r.customMinutes).unit : 'minutes'}
-                      onChange={(e) => {
-                        const unit = e.target.value as ReminderUnit;
+                      onChange={(unit) => {
                         const val = r.customMinutes ? fromCustomReminderMinutes(r.customMinutes).value : 15;
                         const next = [...eventReminders];
                         next[idx] = { ...r, customMinutes: toCustomReminderMinutes(val, unit) };
                         setEventReminders(next);
                       }}
-                      className="px-2 py-2 rounded-lg bg-surface border border-line text-fg text-sm focus:outline-none focus:ring-2 focus:ring-accent appearance-none"
-                    >
-                      <option value="minutes">{t('calendar.unitMinutes')}</option>
-                      <option value="hours">{t('calendar.unitHours')}</option>
-                      <option value="days">{t('calendar.unitDays')}</option>
-                      <option value="weeks">{t('calendar.unitWeeks')}</option>
-                    </select>
+                      ariaLabel={t('calendar.reminderCustomValue')}
+                      className="w-auto"
+                      options={[
+                        { value: 'minutes', label: t('calendar.unitMinutes') },
+                        { value: 'hours', label: t('calendar.unitHours') },
+                        { value: 'days', label: t('calendar.unitDays') },
+                        { value: 'weeks', label: t('calendar.unitWeeks') },
+                      ]}
+                    />
                   </>
                 )}
                 <button
@@ -5103,16 +5108,18 @@ function EventFormModal({
                 onChange={(e) => setCustomRecInterval(Math.max(1, parseInt(e.target.value) || 1))}
                 className="w-20 px-3 py-2 rounded-lg bg-surface border border-line text-fg text-sm focus:outline-none focus:ring-2 focus:ring-accent [color-scheme:dark]"
               />
-              <select
+              <SelectField<RecurrenceUnit>
                 value={customRecUnit}
-                onChange={(e) => setCustomRecUnit(e.target.value as RecurrenceUnit)}
-                className="flex-1 px-3 py-2 rounded-lg bg-surface border border-line text-fg text-sm focus:outline-none focus:ring-2 focus:ring-accent appearance-none"
-              >
-                <option value="days">{t('calendar.unitDays')}</option>
-                <option value="weeks">{t('calendar.unitWeeks')}</option>
-                <option value="months">{t('calendar.unitMonths')}</option>
-                <option value="years">{t('calendar.unitYears')}</option>
-              </select>
+                onChange={setCustomRecUnit}
+                ariaLabel={t('calendar.recurrenceIntervalValue')}
+                className="flex-1"
+                options={[
+                  { value: 'days', label: t('calendar.unitDays') },
+                  { value: 'weeks', label: t('calendar.unitWeeks') },
+                  { value: 'months', label: t('calendar.unitMonths') },
+                  { value: 'years', label: t('calendar.unitYears') },
+                ]}
+              />
             </div>
           )}
           {showWeekdayPicker && (
@@ -6073,24 +6080,28 @@ function SortableBlockItem({
                 <Settings size={12} aria-hidden="true" /> {t('calendar.manageTypes')}
               </button>
             </div>
-            <div className="relative">
-              <span className="pointer-events-none absolute start-2 top-1/2 -translate-y-1/2 text-fg-muted">
-                <BlockTypeGlyph typeId={editBlockType} defs={blockTypeDefs} size={14} />
-              </span>
-              <select
-                aria-label={t('calendar.blockType')}
-                value={blockTypeDefs.some((d) => d.id === editBlockType) ? editBlockType : ""}
-                onChange={(e) => setEditBlockType(e.target.value)}
-                className={`${inputClass} ps-8 appearance-none`}
-              >
-                {!blockTypeDefs.some((d) => d.id === editBlockType) && (
-                  <option value="" disabled>{blockTypeLabel(getBlockTypeDef(editBlockType), t)}</option>
-                )}
-                {blockTypeDefs.map((d) => (
-                  <option key={d.id} value={d.id}>{blockTypeLabel(d, t)}</option>
-                ))}
-              </select>
-            </div>
+            <SelectField
+              ariaLabel={t('calendar.blockType')}
+              value={blockTypeDefs.some((d) => d.id === editBlockType) ? editBlockType : ""}
+              onChange={setEditBlockType}
+              options={[
+                // Unbekannter (z.B. geloeschter) Typ bleibt als gesperrter
+                // Eintrag sichtbar, damit die Zeile nicht leer wirkt.
+                ...(blockTypeDefs.some((d) => d.id === editBlockType)
+                  ? []
+                  : [{
+                      value: "",
+                      label: blockTypeLabel(getBlockTypeDef(editBlockType), t),
+                      disabled: true,
+                      icon: <BlockTypeGlyph typeId={editBlockType} defs={blockTypeDefs} size={14} />,
+                    }]),
+                ...blockTypeDefs.map((d) => ({
+                  value: d.id,
+                  label: blockTypeLabel(d, t),
+                  icon: <BlockTypeGlyph typeId={d.id} defs={blockTypeDefs} size={14} />,
+                })),
+              ]}
+            />
           </div>
 
           {/* Color picker */}
@@ -6324,21 +6335,23 @@ function SortableBlockItem({
               <div className="px-3 pb-3 pt-2 bg-surface space-y-2">
                 {editReminders.map((r, idx) => (
                   <div key={idx} className="flex items-center gap-2">
-                    <select
+                    <SelectField<TimeBlockReminder['preset']>
                       value={r.preset}
-                      onChange={(e) => {
+                      onChange={(preset) => {
                         const next = [...editReminders];
-                        next[idx] = { ...r, preset: e.target.value as TimeBlockReminder['preset'] };
+                        next[idx] = { ...r, preset };
                         setEditReminders(next);
                       }}
-                      className="flex-1 px-3 py-2 bg-surface rounded-lg text-sm text-fg border border-line outline-none"
-                    >
-                      <option value="5min">{t('calendar.tbRem5min')}</option>
-                      <option value="10min">{t('calendar.rem10min')}</option>
-                      <option value="30min">{t('calendar.rem30min')}</option>
-                      <option value="1h">{t('calendar.rem1h')}</option>
-                      <option value="custom">{t('calendar.remCustom')}</option>
-                    </select>
+                      ariaLabel={t('calendar.reminder')}
+                      className="flex-1"
+                      options={[
+                        { value: '5min', label: t('calendar.tbRem5min') },
+                        { value: '10min', label: t('calendar.rem10min') },
+                        { value: '30min', label: t('calendar.rem30min') },
+                        { value: '1h', label: t('calendar.rem1h') },
+                        { value: 'custom', label: t('calendar.remCustom') },
+                      ]}
+                    />
                     {r.preset === 'custom' && (
                       <input aria-label={t('calendar.reminderCustomValue')}
                         type="number"
@@ -6716,29 +6729,30 @@ export function TimeBlockEditor({
                 <Settings size={12} aria-hidden="true" /> {t('calendar.manageTypes')}
               </button>
             </div>
-            <div className="relative">
-              <span className="pointer-events-none absolute start-2 top-1/2 -translate-y-1/2 text-fg-muted">
-                <BlockTypeGlyph typeId={addBlockType} defs={blockTypeDefs} size={14} />
-              </span>
-              <select
-                aria-label={t('calendar.blockType')}
-                value={blockTypeDefs.some((d) => d.id === addBlockType) ? addBlockType : ""}
-                onChange={(e) => {
-                  const id = e.target.value;
-                  setAddBlockType(id);
-                  const def = blockTypeDefs.find((d) => d.id === id);
-                  if (def?.color) setAddColor(def.color);
-                }}
-                className={`${inputClass} ps-8 appearance-none`}
-              >
-                {!blockTypeDefs.some((d) => d.id === addBlockType) && (
-                  <option value="" disabled>{blockTypeLabel(getBlockTypeDef(addBlockType), t)}</option>
-                )}
-                {blockTypeDefs.map((d) => (
-                  <option key={d.id} value={d.id}>{blockTypeLabel(d, t)}</option>
-                ))}
-              </select>
-            </div>
+            <SelectField
+              ariaLabel={t('calendar.blockType')}
+              value={blockTypeDefs.some((d) => d.id === addBlockType) ? addBlockType : ""}
+              onChange={(id) => {
+                setAddBlockType(id);
+                const def = blockTypeDefs.find((d) => d.id === id);
+                if (def?.color) setAddColor(def.color);
+              }}
+              options={[
+                ...(blockTypeDefs.some((d) => d.id === addBlockType)
+                  ? []
+                  : [{
+                      value: "",
+                      label: blockTypeLabel(getBlockTypeDef(addBlockType), t),
+                      disabled: true,
+                      icon: <BlockTypeGlyph typeId={addBlockType} defs={blockTypeDefs} size={14} />,
+                    }]),
+                ...blockTypeDefs.map((d) => ({
+                  value: d.id,
+                  label: blockTypeLabel(d, t),
+                  icon: <BlockTypeGlyph typeId={d.id} defs={blockTypeDefs} size={14} />,
+                })),
+              ]}
+            />
           </div>
 
           {/* Color picker */}
@@ -6971,21 +6985,23 @@ export function TimeBlockEditor({
               <div className="px-3 pb-3 pt-2 bg-surface space-y-2">
                 {addReminders.map((r, idx) => (
                   <div key={idx} className="flex items-center gap-2">
-                    <select
+                    <SelectField<TimeBlockReminder['preset']>
                       value={r.preset}
-                      onChange={(e) => {
+                      onChange={(preset) => {
                         const next = [...addReminders];
-                        next[idx] = { ...r, preset: e.target.value as TimeBlockReminder['preset'] };
+                        next[idx] = { ...r, preset };
                         setAddReminders(next);
                       }}
-                      className="flex-1 px-3 py-2 bg-surface rounded-lg text-sm text-fg border border-line outline-none"
-                    >
-                      <option value="5min">{t('calendar.tbRem5min')}</option>
-                      <option value="10min">{t('calendar.rem10min')}</option>
-                      <option value="30min">{t('calendar.rem30min')}</option>
-                      <option value="1h">{t('calendar.rem1h')}</option>
-                      <option value="custom">{t('calendar.remCustom')}</option>
-                    </select>
+                      ariaLabel={t('calendar.reminder')}
+                      className="flex-1"
+                      options={[
+                        { value: '5min', label: t('calendar.tbRem5min') },
+                        { value: '10min', label: t('calendar.rem10min') },
+                        { value: '30min', label: t('calendar.rem30min') },
+                        { value: '1h', label: t('calendar.rem1h') },
+                        { value: 'custom', label: t('calendar.remCustom') },
+                      ]}
+                    />
                     {r.preset === 'custom' && (
                       <input aria-label={t('calendar.reminderCustomValue')}
                         type="number"
@@ -7244,15 +7260,16 @@ function BirthdayInlineForm({
         <div className="space-y-2">
           {reminders.map((r, idx) => (
             <div key={idx} className="flex items-center gap-2">
-              <select
+              <SelectField<BirthdayReminderPreset>
                 value={r.preset}
-                onChange={(e) => setReminders(prev => prev.map((old, i) => i === idx ? { ...old, preset: e.target.value as BirthdayReminderPreset } : old))}
-                className="flex-1 px-3 py-2 bg-surface rounded-lg text-sm text-fg border border-line outline-none"
-              >
-                {REMINDER_PRESETS.map(p => (
-                  <option key={p.value} value={p.value}>{p.label}</option>
-                ))}
-              </select>
+                onChange={(preset) => setReminders(prev => prev.map((old, i) => i === idx ? { ...old, preset } : old))}
+                ariaLabel={t('calendar.reminder')}
+                className="flex-1"
+                options={REMINDER_PRESETS.map(p => ({
+                  value: p.value as BirthdayReminderPreset,
+                  label: p.label,
+                }))}
+              />
               {r.preset === 'custom' && (
                 <input aria-label={t('calendar.reminderCustomValue')}
                   type="number"
@@ -7389,16 +7406,16 @@ function BirthdayImportPanel({
           placeholder={t('calendar.bdSearchContacts')}
           className={`${BIRTHDAY_REMINDER_INPUT_CLASS} flex-1`}
         />
-        <select
+        <SelectField
           value={filterCategory}
-          onChange={(e) => setFilterCategory(e.target.value)}
-          className="px-3 py-2 bg-surface rounded-lg text-sm text-fg border border-line outline-none"
-        >
-          <option value="all">{t('calendar.dndAllLists')}</option>
-          {tabs.map(tab => (
-            <option key={tab.id} value={tab.id}>{tab.label}</option>
-          ))}
-        </select>
+          onChange={setFilterCategory}
+          ariaLabel={t('calendar.dndAllLists')}
+          className="w-auto"
+          options={[
+            { value: 'all', label: t('calendar.dndAllLists') },
+            ...tabs.map(tab => ({ value: tab.id, label: tab.label })),
+          ]}
+        />
       </div>
 
       <div className="max-h-[40vh] overflow-y-auto space-y-1">

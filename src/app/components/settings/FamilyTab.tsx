@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
+import SelectField from "@/app/components/SelectField";
 import { showAppToast } from "@/app/lib/app-toast";
 import { Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, Bell, Globe, HeartHandshake, Camera, Pencil, Save, Plus, Settings, History, ShieldCheck, Download, AlertTriangle, Check, LayoutGrid, MapPin, Link as LinkIcon, Trash2, MessageSquare, Inbox, Layers, Search, Calendar, UserPlus, UserMinus, Moon, Smartphone, Cloud, Loader2 } from "lucide-react";
 import { motion } from "motion/react";
@@ -1318,9 +1319,19 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                 {isFsk16Plus && <p className="text-[10px] text-warning">Ab FSK 16 werden Kontaktdaten vom Kind selbst verwaltet</p>}
                 {childContactEntries.map((entry, idx) => (
                   <div key={idx} className="flex items-center gap-2">
-                    <select value={entry.type} onChange={e => { if (!isFsk16Plus) setChildContactEntries(prev => prev.map((c, i) => i === idx ? { ...c, type: e.target.value } : c)); }} disabled={isFsk16Plus} className="w-20 bg-surface-2 border border-line rounded-lg px-1 py-2 text-xs text-fg-muted">
-                      <option value="phone">Telefon</option><option value="mobile">Handy</option><option value="email">E-Mail</option>
-                    </select>
+                    <SelectField
+                      value={entry.type}
+                      onChange={type => { if (!isFsk16Plus) setChildContactEntries(prev => prev.map((c, i) => i === idx ? { ...c, type } : c)); }}
+                      disabled={isFsk16Plus}
+                      ariaLabel={t('settings.familyContactType')}
+                      size="sm"
+                      className="w-28"
+                      options={[
+                        { value: 'phone', label: 'Telefon' },
+                        { value: 'mobile', label: 'Handy' },
+                        { value: 'email', label: 'E-Mail' },
+                      ]}
+                    />
                     <input aria-label={t('settings.familyContactValue')} type="text" value={entry.value} onChange={e => { if (!isFsk16Plus) setChildContactEntries(prev => prev.map((c, i) => i === idx ? { ...c, value: e.target.value } : c)); }} readOnly={isFsk16Plus} placeholder="Wert" className="flex-1 bg-surface-2 border border-line rounded-lg px-2 py-2 text-xs text-fg placeholder-fg-muted focus:outline-none focus:border-accent" />
                     {!isFsk16Plus && <button onClick={() => setChildContactEntries(prev => prev.filter((_, i) => i !== idx))} aria-label="Kontakt-Eintrag entfernen" className="p-1 text-fg-muted hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"><Trash2 size={12} aria-hidden="true" /></button>}
                   </div>

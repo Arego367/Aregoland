@@ -1,4 +1,5 @@
 import { useState, useMemo, useRef, useCallback, useEffect } from "react";
+import SelectField from "./SelectField";
 import { showAppToast } from "@/app/lib/app-toast";
 import { motion, AnimatePresence, Reorder } from "motion/react";
 import {
@@ -5445,60 +5446,69 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             {/* Filter-Leiste */}
             <div className="flex gap-2 flex-wrap">
               {/* Sprache */}
-              <select
+              <SelectField
                 value={discoverLang}
-                onChange={e => setDiscoverLang(e.target.value)}
-                className="bg-surface border border-line rounded-xl px-3 py-2 text-xs text-fg focus:outline-none focus:border-accent transition-all appearance-none cursor-pointer select-chevron"
-              >
-                <option value="">Alle Sprachen</option>
-                <option value="de">Deutsch</option>
-                <option value="en">English</option>
-                <option value="lt">Lietuvių</option>
-                <option value="fr">Français</option>
-                <option value="es">Español</option>
-                <option value="it">Italiano</option>
-                <option value="pl">Polski</option>
-                <option value="nl">Nederlands</option>
-                <option value="pt">Português</option>
-                <option value="ru">Русский</option>
-                <option value="uk">Українська</option>
-              </select>
+                onChange={setDiscoverLang}
+                ariaLabel="Sprache"
+                size="sm"
+                className="w-auto"
+                options={[
+                  { value: "", label: "Alle Sprachen" },
+                  { value: "de", label: "Deutsch" },
+                  { value: "en", label: "English" },
+                  { value: "lt", label: "Lietuvių" },
+                  { value: "fr", label: "Français" },
+                  { value: "es", label: "Español" },
+                  { value: "it", label: "Italiano" },
+                  { value: "pl", label: "Polski" },
+                  { value: "nl", label: "Nederlands" },
+                  { value: "pt", label: "Português" },
+                  { value: "ru", label: "Русский" },
+                  { value: "uk", label: "Українська" },
+                ]}
+              />
 
               {/* Sortierung */}
-              <select
+              <SelectField<typeof discoverSort>
                 value={discoverSort}
-                onChange={e => setDiscoverSort(e.target.value as typeof discoverSort)}
-                className="bg-surface border border-line rounded-xl px-3 py-2 text-xs text-fg focus:outline-none focus:border-accent transition-all appearance-none cursor-pointer select-chevron"
-              >
-                <option value="name">A–Z</option>
-                <option value="mitglieder">Mitglieder</option>
-                <option value="neueste">Neueste</option>
-                <option value="aktivitaet">Aktivität</option>
-              </select>
+                onChange={setDiscoverSort}
+                ariaLabel="Sortierung"
+                size="sm"
+                className="w-auto"
+                options={[
+                  { value: "name", label: "A–Z" },
+                  { value: "mitglieder", label: "Mitglieder" },
+                  { value: "neueste", label: "Neueste" },
+                  { value: "aktivitaet", label: "Aktivität" },
+                ]}
+              />
 
               {/* Tag-Filter */}
-              <select
+              <SelectField
                 value={discoverTag ?? ""}
-                onChange={e => setDiscoverTag(e.target.value || null)}
-                className="bg-surface border border-line rounded-xl px-3 py-2 text-xs text-fg focus:outline-none focus:border-accent transition-all appearance-none cursor-pointer select-chevron"
-              >
-                <option value="">Alle Tags</option>
-                {discoverTags.map(tag => <option key={tag} value={tag}>{tag}</option>)}
-              </select>
+                onChange={v => setDiscoverTag(v || null)}
+                ariaLabel="Schlagwort"
+                size="sm"
+                className="w-auto"
+                options={[
+                  { value: "", label: "Alle Tags" },
+                  ...discoverTags.map(tag => ({ value: tag, label: tag })),
+                ]}
+              />
 
               {/* Aufgabe 193d: Alters-Filter (FSK). Auswahl reicht nur bis zur
                   eigenen Konto-Stufe — höhere Stufen werden nie angeboten und nie
                   angezeigt. Standard = volle eigene Stufe (alles Erlaubte). */}
-              <select
+              <SelectField<FskLevel>
                 value={discoverFsk}
-                onChange={e => setDiscoverFsk(Number(e.target.value) as FskLevel)}
-                aria-label="Alters-Filter (FSK)"
-                className="bg-surface border border-line rounded-xl px-3 py-2 text-xs text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus:border-accent transition-all appearance-none cursor-pointer select-chevron"
-              >
-                {([0, 6, 12, 16, 18] as FskLevel[]).filter(l => l <= accountFsk).map(l => (
-                  <option key={l} value={l}>bis FSK {l}</option>
-                ))}
-              </select>
+                onChange={setDiscoverFsk}
+                ariaLabel="Alters-Filter (FSK)"
+                size="sm"
+                className="w-auto"
+                options={([0, 6, 12, 16, 18] as FskLevel[])
+                  .filter(l => l <= accountFsk)
+                  .map(l => ({ value: l, label: `bis FSK ${l}` }))}
+              />
             </div>
 
             {/* Ergebnisse */}
@@ -10580,38 +10590,38 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               {/* Rolle + Gültigkeit */}
                               <div className="flex gap-3">
                                 <div className="flex-1 space-y-1.5">
-                                  <label className="text-[10px] font-medium text-fg-muted px-1">{t('spaces.inviteAs')}</label>
-                                  <select
+                                  <label htmlFor="space-invite-role" className="text-[10px] font-medium text-fg-muted px-1 block">{t('spaces.inviteAs')}</label>
+                                  <SelectField<SpaceRole>
+                                    id="space-invite-role"
                                     value={inviteRole}
-                                    onChange={e => { const r = e.target.value as SpaceRole; setInviteRole(r); regenerateInvite(r); }}
-                                    className="w-full bg-surface border border-line rounded-xl px-3 py-2 text-xs text-fg focus:outline-none focus:border-accent transition-all appearance-none cursor-pointer select-chevron"
-                                  >
-                                    {INVITABLE_ROLES.map(({ role }) => (
-                                      <option key={role} value={role}>{t(`spaces.role_${role}`)}</option>
-                                    ))}
-                                  </select>
+                                    onChange={r => { setInviteRole(r); regenerateInvite(r); }}
+                                    size="sm"
+                                    options={INVITABLE_ROLES.map(({ role }) => ({
+                                      value: role,
+                                      label: t(`spaces.role_${role}`),
+                                    }))}
+                                  />
                                 </div>
                                 <div className="flex-1 space-y-1.5">
-                                  <label className="text-[10px] font-medium text-fg-muted px-1">{t('spaces.inviteTtl')}</label>
-                                  <select
+                                  <label htmlFor="space-invite-ttl" className="text-[10px] font-medium text-fg-muted px-1 block">{t('spaces.inviteTtl')}</label>
+                                  <SelectField
+                                    id="space-invite-ttl"
                                     value={inviteTtlId}
-                                    onChange={e => {
-                                      const id = e.target.value;
+                                    onChange={id => {
                                       if (id === "unlimited" && isHighRole(inviteRole)) return;
                                       setInviteTtlId(id);
                                       if (id !== "custom") regenerateInvite(undefined, id);
                                     }}
-                                    className="w-full bg-surface border border-line rounded-xl px-3 py-2 text-xs text-fg focus:outline-none focus:border-accent transition-all appearance-none cursor-pointer select-chevron"
-                                  >
-                                    {INVITE_TTLS.map(ttl => {
+                                    size="sm"
+                                    options={INVITE_TTLS.map(ttl => {
                                       const disabled = ttl.id === "unlimited" && isHighRole(inviteRole);
-                                      return (
-                                        <option key={ttl.id} value={ttl.id} disabled={disabled}>
-                                          {t(`spaces.ttl_${ttl.id}`)}{disabled ? ` (${t('spaces.ttlMaxForRole')})` : ""}
-                                        </option>
-                                      );
+                                      return {
+                                        value: ttl.id,
+                                        disabled,
+                                        label: `${t(`spaces.ttl_${ttl.id}`)}${disabled ? ` (${t('spaces.ttlMaxForRole')})` : ""}`,
+                                      };
                                     })}
-                                  </select>
+                                  />
                                 </div>
                               </div>
 
@@ -10622,12 +10632,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     value={customTtlValue} onChange={e => setCustomTtlValue(e.target.value)}
                                     onBlur={() => regenerateInvite(undefined, "custom")}
                                     className="w-20 bg-surface border border-line rounded-xl px-2 py-2 text-xs text-fg text-center focus:outline-none focus:border-accent transition-all" />
-                                  <select value={customTtlUnit}
-                                    onChange={e => { setCustomTtlUnit(e.target.value as "hours" | "days"); setTimeout(() => regenerateInvite(undefined, "custom"), 0); }}
-                                    className="bg-surface border border-line rounded-xl px-2 py-2 text-xs text-fg focus:outline-none focus:border-accent transition-all appearance-none cursor-pointer select-chevron">
-                                    <option value="hours">{t('spaces.ttlHours')}</option>
-                                    <option value="days">{t('spaces.ttlDays')}</option>
-                                  </select>
+                                  <SelectField<"hours" | "days">
+                                    value={customTtlUnit}
+                                    onChange={u => { setCustomTtlUnit(u); setTimeout(() => regenerateInvite(undefined, "custom"), 0); }}
+                                    ariaLabel={t('spaces.inviteTtl')}
+                                    size="sm"
+                                    className="w-auto"
+                                    options={[
+                                      { value: "hours", label: t('spaces.ttlHours') },
+                                      { value: "days", label: t('spaces.ttlDays') },
+                                    ]}
+                                  />
                                 </div>
                               )}
 
@@ -11265,16 +11280,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   <SettingsSection id="transfer" icon={<Crown size={16} aria-hidden="true" />} title={t('spaces.transferFounder')} visible={myRole === "founder"} isOpen={settingsOpen["transfer"] ?? false} onToggle={() => toggleSection("transfer")}>
                     <div className="bg-surface rounded-xl border border-warning/30 p-4 space-y-3">
                         <p className="text-xs text-fg-muted leading-relaxed">{t('spaces.transferFounderDesc')}</p>
-                        <select
+                        <SelectField
                           value={transferToMember ?? ""}
-                          onChange={e => setTransferToMember(e.target.value || null)}
-                          className="w-full bg-background border border-line rounded-xl px-3 py-2.5 text-sm text-fg focus:outline-none focus:border-warning transition-all appearance-none cursor-pointer select-chevron-lg"
-                        >
-                          <option value="">{t('spaces.selectMember')}</option>
-                          {selectedSpace.members.filter(m => m.role === "admin").map(m => (
-                            <option key={m.deviceId} value={m.deviceId}>{m.displayName}</option>
-                          ))}
-                        </select>
+                          onChange={v => setTransferToMember(v || null)}
+                          ariaLabel={t('spaces.selectMember')}
+                          options={[
+                            { value: "", label: t('spaces.selectMember') },
+                            ...selectedSpace.members
+                              .filter(m => m.role === "admin")
+                              .map(m => ({ value: m.deviceId, label: m.displayName })),
+                          ]}
+                        />
                         {transferToMember && (
                           <button
                             onClick={() => { if (confirm(t('spaces.transferFounderConfirm'))) handleTransferFounder(transferToMember); }}

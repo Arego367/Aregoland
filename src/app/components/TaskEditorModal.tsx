@@ -16,7 +16,8 @@
  * zentrale Tokens.
  */
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useId } from "react";
+import SelectField from "./SelectField";
 import { useDraft } from "@/app/hooks/use-draft";
 import { useTranslation } from "react-i18next";
 import { AnimatePresence, motion } from "motion/react";
@@ -280,6 +281,8 @@ export default function TaskEditorModal({
   onClose,
 }: Props) {
   const { t } = useTranslation();
+  // Feld-Ids — die sichtbaren Beschriftungen haengen per `htmlFor` daran.
+  const fieldId = useId();
   // Support #91: Bei einer NEUEN Aufgabe überleben Titel und Beschreibung das
   // Schließen des Editors und einen Neuaufbau der Oberfläche. Beim Bearbeiten
   // einer bestehenden Aufgabe bewusst nicht: dort steht der Text schon in der
@@ -516,8 +519,11 @@ export default function TaskEditorModal({
     if (value.startsWith('task:')) {
       const sourceTaskId = value.slice(5);
       setBlockers((prev) =>
-        // Guard gegen Doppel-Adds (z.B. Pfeiltasten-Navigation im nativen
-        // Select feuert pro Schritt ein change-Event).
+        // Guard gegen Doppel-Adds: dieselbe Quelle zweimal aus der Liste
+        // gegriffen fügt sie nicht zweimal ein. (Beim früheren nativen Select
+        // war er zusätzlich nötig, weil dort schon die Pfeiltasten-Navigation
+        // pro Schritt ein change-Event feuerte; das Auswahl-Feld meldet erst
+        // beim Bestätigen.)
         prev.some((b) => b.kind === 'task' && b.sourceTaskId === sourceTaskId)
           ? prev
           : [
@@ -624,37 +630,36 @@ export default function TaskEditorModal({
         </label>
 
         {/* Priorität 1–10 (803) — höher = wichtiger, sortiert die Alltag-Anzeige. */}
-        <label className="block mt-4">
-          <span className="text-xs text-fg-muted font-bold mb-1 block">
+        <div className="mt-4">
+          <label htmlFor={`${fieldId}-priority`} className="text-xs text-fg-muted font-bold mb-1 block">
             {t("day.editorPriority")}
-          </span>
-          <select
+          </label>
+          <SelectField<number>
+            id={`${fieldId}-priority`}
             value={priority}
-            onChange={(e) => setPriority(clampTaskPriority(parseInt(e.target.value, 10)))}
+            onChange={(v) => setPriority(clampTaskPriority(v))}
             disabled={readOnly}
-            className="w-full px-4 py-3 rounded-xl bg-surface border border-line text-fg text-sm focus:outline-none focus:ring-2 focus:ring-accent disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {Array.from(
+            options={Array.from(
               { length: TASK_PRIORITY_MAX - TASK_PRIORITY_MIN + 1 },
               (_, i) => TASK_PRIORITY_MIN + i,
-            ).map((p) => (
-              <option key={p} value={p}>
-                {p === TASK_PRIORITY_MIN
+            ).map((p) => ({
+              value: p,
+              label:
+                p === TASK_PRIORITY_MIN
                   ? t("day.editorPriorityLowest", { value: p })
                   : p === TASK_PRIORITY_DEFAULT
                     ? t("day.editorPriorityNormal", { value: p })
                     : p === TASK_PRIORITY_MAX
                       ? t("day.editorPriorityHighest", { value: p })
-                      : `${p}`}
-              </option>
-            ))}
-          </select>
+                      : `${p}`,
+            }))}
+          />
           {escalatedPriority > clampTaskPriority(initial?.priority) && (
             <p className="text-xs text-warning mt-1">
               {t("day.editorPriorityEscalatedHint", { value: escalatedPriority })}
             </p>
           )}
-        </label>
+        </div>
 
         {/* Zeitblock-Zuordnung (5.58) — die Aufgabe weiß, in welchem Block sie
             liegt; der Tag kommt aus dem Fälligkeitsdatum. Alle Blöcke wählbar,
@@ -667,49 +672,44 @@ export default function TaskEditorModal({
         {(readOnly
           ? !!timeBlockId && !!timeBlocks?.some((b) => b.id === timeBlockId)
           : !!(timeBlocks && timeBlocks.length > 0) || !!timeBlockId) && (
-          <label className="block mt-4">
-            <span className="text-xs text-fg-muted font-bold mb-1 block">
+          <div className="mt-4">
+            <label htmlFor={`${fieldId}-timeblock`} className="text-xs text-fg-muted font-bold mb-1 block">
               {t("day.editorTimeBlock")}
-            </span>
-            <select
+            </label>
+            <SelectField
+              id={`${fieldId}-timeblock`}
               value={timeBlockId}
-              onChange={(e) => setTimeBlockId(e.target.value)}
+              onChange={setTimeBlockId}
               disabled={readOnly}
-              className="w-full px-4 py-3 rounded-xl bg-surface border border-line text-fg text-sm focus:outline-none focus:ring-2 focus:ring-accent disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              <option value="">{t("day.editorTimeBlockNone")}</option>
-              {timeBlockId && !timeBlocks?.some((b) => b.id === timeBlockId) && (
-                <option value={timeBlockId} disabled>
-                  {t("day.editorTimeBlockMissing")}
-                </option>
-              )}
-              {(timeBlocks ?? []).map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.name} · {b.startTime}–{b.endTime}
-                </option>
-              ))}
-            </select>
-          </label>
+              options={[
+                { value: "", label: t("day.editorTimeBlockNone") },
+                ...(timeBlockId && !timeBlocks?.some((b) => b.id === timeBlockId)
+                  ? [{ value: timeBlockId, label: t("day.editorTimeBlockMissing"), disabled: true }]
+                  : []),
+                ...(timeBlocks ?? []).map((b) => ({
+                  value: b.id,
+                  label: `${b.name} · ${b.startTime}–${b.endTime}`,
+                })),
+              ]}
+            />
+          </div>
         )}
 
-        <label className="block mt-4">
-          <span className="text-xs text-fg-muted font-bold mb-1 block">
+        <div className="mt-4">
+          <label htmlFor={`${fieldId}-list`} className="text-xs text-fg-muted font-bold mb-1 block">
             {t("day.editorList")}
-          </span>
-          <select
+          </label>
+          <SelectField
+            id={`${fieldId}-list`}
             value={listId}
-            onChange={(e) => setListId(e.target.value)}
+            onChange={setListId}
             disabled={readOnly}
-            className="w-full px-4 py-3 rounded-xl bg-surface border border-line text-fg text-sm focus:outline-none focus:ring-2 focus:ring-accent disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            <option value="">{t("day.editorListNone")}</option>
-            {lists.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.title}
-              </option>
-            ))}
-          </select>
-        </label>
+            options={[
+              { value: "", label: t("day.editorListNone") },
+              ...lists.map((l) => ({ value: l.id, label: l.title })),
+            ]}
+          />
+        </div>
 
         <label className="block mt-4">
           <span className="text-xs text-fg-muted font-bold mb-1 block">
@@ -804,18 +804,20 @@ export default function TaskEditorModal({
             {t("day.editorRecurrence")}
           </span>
           <div className="flex items-center gap-2">
-            <select
+            <SelectField<RecurFreq>
               value={effectiveRecurFreq}
-              onChange={(e) => setRecurFreq(e.target.value as RecurFreq)}
+              onChange={setRecurFreq}
               disabled={readOnly || !canRecur}
-              className="flex-1 px-4 py-3 rounded-xl bg-surface border border-line text-fg text-sm focus:outline-none focus:ring-2 focus:ring-accent disabled:opacity-50"
-            >
-              <option value="NONE">{t("day.editorRecurNone")}</option>
-              <option value="DAILY">{t("day.editorRecurDaily")}</option>
-              <option value="WEEKLY">{t("day.editorRecurWeekly")}</option>
-              <option value="MONTHLY">{t("day.editorRecurMonthly")}</option>
-              <option value="YEARLY">{t("day.editorRecurYearly")}</option>
-            </select>
+              ariaLabel={t("day.editorRecurrence")}
+              className="flex-1"
+              options={[
+                { value: "NONE", label: t("day.editorRecurNone") },
+                { value: "DAILY", label: t("day.editorRecurDaily") },
+                { value: "WEEKLY", label: t("day.editorRecurWeekly") },
+                { value: "MONTHLY", label: t("day.editorRecurMonthly") },
+                { value: "YEARLY", label: t("day.editorRecurYearly") },
+              ]}
+            />
             {effectiveRecurFreq !== 'NONE' && (
               <div className="flex items-center gap-1">
                 <span className="text-xs text-fg-muted">{t("day.editorRecurEvery")}</span>
@@ -1042,35 +1044,27 @@ export default function TaskEditorModal({
 
           {/* Bestehende Aufgabe / Listen-Eintrag / Termin verknüpfen */}
           {(selectableTaskSources.length > 0 || selectableEventChoices.length > 0) && (
-            <select
-              value=""
-              onChange={(e) => addBlockerFromSelect(e.target.value)}
+            <SelectField
+              value={null}
+              onChange={addBlockerFromSelect}
               disabled={readOnly}
-              aria-label={t("day.editorBlockerAdd")}
-              className="w-full px-4 py-3 rounded-xl bg-surface border border-line text-fg text-sm focus:outline-none focus:ring-2 focus:ring-accent disabled:opacity-50"
-            >
-              <option value="">{t("day.editorBlockerAdd")}</option>
-              {selectableTaskSources.length > 0 && (
-                <optgroup label={t("day.editorBlockerGroupTasks")}>
-                  {selectableTaskSources.map(({ task, list }) => (
-                    <option key={task.id} value={`task:${task.id}`}>
-                      {list
-                        ? t("day.editorTriggerSourceListPrefix", { list: list.title, title: task.title })
-                        : task.title}
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-              {selectableEventChoices.length > 0 && (
-                <optgroup label={t("day.editorBlockerGroupEvents")}>
-                  {selectableEventChoices.map(({ event, date }) => (
-                    <option key={event.id} value={`event:${event.id}`}>
-                      {event.title} — {new Date(`${date}T00:00:00`).toLocaleDateString()}
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-            </select>
+              ariaLabel={t("day.editorBlockerAdd")}
+              placeholder={t("day.editorBlockerAdd")}
+              options={[
+                ...selectableTaskSources.map(({ task, list }) => ({
+                  value: `task:${task.id}`,
+                  group: t("day.editorBlockerGroupTasks"),
+                  label: list
+                    ? t("day.editorTriggerSourceListPrefix", { list: list.title, title: task.title })
+                    : task.title,
+                })),
+                ...selectableEventChoices.map(({ event, date }) => ({
+                  value: `event:${event.id}`,
+                  group: t("day.editorBlockerGroupEvents"),
+                  label: `${event.title} — ${new Date(`${date}T00:00:00`).toLocaleDateString()}`,
+                })),
+              ]}
+            />
           )}
 
           {/* Schnell-Anlage (805): neuen Eintrag anlegen, der sofort blockiert */}
@@ -1089,19 +1083,16 @@ export default function TaskEditorModal({
                 placeholder={t("day.editorBlockerDraftPlaceholder")}
                 className="flex-1 min-w-0 px-3 py-2 rounded-lg bg-surface border border-line text-fg placeholder:text-fg-muted text-sm focus:outline-none focus:ring-2 focus:ring-accent"
               />
-              <select
+              <SelectField
                 value={blockerDraftListId}
-                onChange={(e) => setBlockerDraftListId(e.target.value)}
-                aria-label={t("day.editorBlockerDraftTarget")}
-                className="max-w-[40%] px-3 py-2 rounded-lg bg-surface border border-line text-fg text-sm focus:outline-none focus:ring-2 focus:ring-accent"
-              >
-                <option value="">{t("day.freestandingTasksTitle")}</option>
-                {lists.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {l.title}
-                  </option>
-                ))}
-              </select>
+                onChange={setBlockerDraftListId}
+                ariaLabel={t("day.editorBlockerDraftTarget")}
+                className="max-w-[40%]"
+                options={[
+                  { value: "", label: t("day.freestandingTasksTitle") },
+                  ...lists.map((l) => ({ value: l.id, label: l.title })),
+                ]}
+              />
               <Button
                 variant="secondary"
                 size="sm"

@@ -21,10 +21,10 @@ import {
   DialogDescription,
   DialogClose,
 } from '@/app/components/ui/AppDialog';
-import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
+import AppMenu, { AppMenuDotsButton, type AppMenuAction } from './AppMenu';
 import {
   ArrowLeft, Bookmark, Cloud, ExternalLink, Folder, FileText, Link2, Plus,
-  MoreVertical, FolderPlus, Settings, Upload, Pencil, Trash2, Download,
+  FolderPlus, Settings, Upload, Pencil, Trash2, Download,
   FolderInput, ChevronRight, Loader2, X, Clock, Send, Filter,
   LayoutGrid, List as ListIcon, Video as VideoIcon,
   Undo2, History,
@@ -1134,80 +1134,44 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   // Umschalten auf Galerie/Video-Galerie verlor der Nutzer still alle Datei-
   // Aktionen (nur noch Lightbox). Jetzt reicht der Screen dieses Menü auch als
   // `renderTileMenu` an die Galerie durch.
-  const fileMenuItems = useCallback((file: CloudFile): ReactNode => (
-    <>
-      <DropdownMenu.Item
-        onSelect={() => void handleDownload(file)}
-        className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-surface-2"
-      >
-        <Download size={16} aria-hidden="true" className="text-fg-muted" />
-        <span>{t('cloud.download')}</span>
-      </DropdownMenu.Item>
-      <DropdownMenu.Item
-        onSelect={() => { setDeletableAfterTarget(file); setDeletableAfterValue(file.deletable_after ?? ''); }}
-        className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-surface-2"
-      >
-        <Clock size={16} aria-hidden="true" className="text-fg-muted" />
-        <span>{t('cloud.setDeletableAfter')}</span>
-      </DropdownMenu.Item>
-      {!file.external_url && !file.source_space_id && (
-        <DropdownMenu.Item
-          onSelect={() => void openVersionsSheet(file)}
-          className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-surface-2"
-        >
-          <History size={16} aria-hidden="true" className="text-fg-muted" />
-          <span>{t('cloud.versions.menu')}</span>
-        </DropdownMenu.Item>
-      )}
-      <DropdownMenu.Item
-        onSelect={() => { setTagsTarget(file); setTagsError(null); }}
-        className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-surface-2"
-      >
-        <TagIcon size={16} aria-hidden="true" className="text-fg-muted" />
-        <span>{t('cloud.tags.menu')}</span>
-      </DropdownMenu.Item>
-      {file.source_space_id && (
-        <DropdownMenu.Item
-          onSelect={() => { setDeleteRequestTarget(file); setDeleteRequestReason(''); }}
-          className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-warning-soft text-warning"
-        >
-          <Send size={16} aria-hidden="true" />
-          <span>{t('cloud.deleteRequest')}</span>
-        </DropdownMenu.Item>
-      )}
-      <DropdownMenu.Separator className="my-1 h-px bg-surface-2" />
-      <DropdownMenu.Item
-        onSelect={() => void handleDelete({ kind: 'file', id: file.id, name: file.name })}
-        className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-danger-soft text-danger"
-      >
-        <Trash2 size={16} aria-hidden="true" />
-        <span>{t('cloud.delete')}</span>
-      </DropdownMenu.Item>
-    </>
-  ), [handleDownload, openVersionsSheet, handleDelete, t]);
+  const fileMenuActions = useCallback((file: CloudFile): AppMenuAction[] => [
+    { id: 'download', label: t('cloud.download'), icon: Download, onClick: () => void handleDownload(file) },
+    {
+      id: 'deletable-after',
+      label: t('cloud.setDeletableAfter'),
+      icon: Clock,
+      onClick: () => { setDeletableAfterTarget(file); setDeletableAfterValue(file.deletable_after ?? ''); },
+    },
+    ...(!file.external_url && !file.source_space_id
+      ? [{ id: 'versions', label: t('cloud.versions.menu'), icon: History, onClick: () => void openVersionsSheet(file) }]
+      : []),
+    { id: 'tags', label: t('cloud.tags.menu'), icon: TagIcon, onClick: () => { setTagsTarget(file); setTagsError(null); } },
+    ...(file.source_space_id
+      ? [{
+          id: 'delete-request',
+          label: t('cloud.deleteRequest'),
+          icon: Send,
+          warning: true,
+          onClick: () => { setDeleteRequestTarget(file); setDeleteRequestReason(''); },
+        }]
+      : []),
+    {
+      id: 'delete',
+      label: t('cloud.delete'),
+      icon: Trash2,
+      danger: true,
+      separatorBefore: true,
+      onClick: () => void handleDelete({ kind: 'file', id: file.id, name: file.name }),
+    },
+  ], [handleDownload, openVersionsSheet, handleDelete, t]);
 
   // Vollständiges Mehr-Menü (Trigger + Inhalt) pro Datei — für die Galerie-Tiles.
   const renderFileMenu = useCallback((file: CloudFile): ReactNode => (
-    <DropdownMenu.Root>
-      <DropdownMenu.Trigger asChild>
-        <button
-          aria-label={t('cloud.entryMenu', { name: file.name })}
-          className="p-2 text-fg-muted hover:text-fg hover:bg-fg/10 rounded-full focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
-        >
-          <MoreVertical size={18} aria-hidden="true" />
-        </button>
-      </DropdownMenu.Trigger>
-      <DropdownMenu.Portal>
-        <DropdownMenu.Content
-          align="end"
-          sideOffset={4}
-          className="z-50 min-w-[200px] bg-surface border border-line rounded-xl shadow-xl py-1 text-sm"
-        >
-          {fileMenuItems(file)}
-        </DropdownMenu.Content>
-      </DropdownMenu.Portal>
-    </DropdownMenu.Root>
-  ), [fileMenuItems, t]);
+    <AppMenu
+      actions={fileMenuActions(file)}
+      trigger={<AppMenuDotsButton aria-label={t('cloud.entryMenu', { name: file.name })} />}
+    />
+  ), [fileMenuActions, t]);
 
   // 598k: Nest-Verwaltung als Unteransicht der Wolke — rendert den vollen
   // „Geräte & Sicherung"-Screen (Geräte-Liste, Abgleich, Nest-Bereichs-
@@ -1756,97 +1720,66 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                     )}
                   </div>
                 </button>
-                <DropdownMenu.Root>
-                  <DropdownMenu.Trigger asChild>
-                    <button
-                      aria-label={t('cloud.entryMenu', { name: entry.name })}
-                      className="p-2 text-fg-muted hover:text-fg hover:bg-fg/10 rounded-full focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
-                    >
-                      <MoreVertical size={18} aria-hidden="true" />
-                    </button>
-                  </DropdownMenu.Trigger>
-                  <DropdownMenu.Portal>
-                    <DropdownMenu.Content
-                      align="end"
-                      sideOffset={4}
-                      className="z-50 min-w-[200px] bg-surface border border-line rounded-xl shadow-xl py-1 text-sm"
-                    >
-                      {entry.kind === 'folder' && (
-                        <DropdownMenu.Item
-                          onSelect={() => { setRenameTarget({ kind: 'folder', id: entry.id, name: entry.name }); setRenameName(entry.name); }}
-                          className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-surface-2"
-                        >
-                          <Pencil size={16} aria-hidden="true" className="text-fg-muted" />
-                          <span>{t('cloud.rename')}</span>
-                        </DropdownMenu.Item>
-                      )}
-                      {entry.kind === 'folder' && (
-                        <DropdownMenu.Item
-                          onSelect={() => setMoveTarget({ kind: 'folder', id: entry.id, name: entry.name })}
-                          className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-surface-2"
-                        >
-                          <FolderInput size={16} aria-hidden="true" className="text-fg-muted" />
-                          <span>{t('cloud.move')}</span>
-                        </DropdownMenu.Item>
-                      )}
-                      {/* 1224b: Provider-Chain nur an Top-Ordnern — die Chain lebt am
-                          Top-Vorfahren, Unterordner erben sie. */}
-                      {entry.kind === 'folder' && currentParentId === null && (
-                        <DropdownMenu.Item
-                          onSelect={() => void openChainSheet(entry.id, entry.name)}
-                          className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-surface-2"
-                        >
-                          <Cloud size={16} aria-hidden="true" className="text-fg-muted" />
-                          <span>{t('cloud.providers.menuLabel')}</span>
-                        </DropdownMenu.Item>
-                      )}
-                      {/* 577d: Auslagern-Filter nur an Top-Ordnern — Unterordner erben. */}
-                      {entry.kind === 'folder' && currentParentId === null && (
-                        <DropdownMenu.Item
-                          onSelect={() => void openOffloadSheet(entry.id, entry.name)}
-                          className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-surface-2"
-                        >
-                          <PackageOpen size={16} aria-hidden="true" className="text-fg-muted" />
-                          <span>{t('cloud.offload.menuLabel')}</span>
-                        </DropdownMenu.Item>
-                      )}
-                      {/* 1224c: Lesezeichen-Modus nur an Top-Ordnern — Unterordner erben. */}
-                      {entry.kind === 'folder' && currentParentId === null && (
-                        <DropdownMenu.Item
-                          onSelect={() => void handleToggleBookmarkMode(entry.id, !(entry.bookmarkMode))}
-                          className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-surface-2"
-                        >
-                          <Bookmark size={16} aria-hidden="true" className={entry.bookmarkMode ? 'text-icon-teal' : 'text-fg-muted'} />
-                          <span>
-                            {entry.bookmarkMode
-                              ? t('cloud.bookmarkModeDisable')
-                              : t('cloud.bookmarkModeEnable')}
-                          </span>
-                        </DropdownMenu.Item>
-                      )}
-                      {/* 270b: Datei-Aktionen aus der geteilten `fileMenuItems`-
-                          Funktion — identische Einträge wie die Galerie-Tiles,
-                          inkl. eigenem Separator + Löschen. */}
-                      {entry.kind === 'file' && (() => {
+                <AppMenu
+                  trigger={<AppMenuDotsButton aria-label={t('cloud.entryMenu', { name: entry.name })} />}
+                  actions={entry.kind === 'folder'
+                    ? [
+                        {
+                          id: 'rename',
+                          label: t('cloud.rename'),
+                          icon: Pencil,
+                          onClick: () => { setRenameTarget({ kind: 'folder', id: entry.id, name: entry.name }); setRenameName(entry.name); },
+                        },
+                        {
+                          id: 'move',
+                          label: t('cloud.move'),
+                          icon: FolderInput,
+                          onClick: () => setMoveTarget({ kind: 'folder', id: entry.id, name: entry.name }),
+                        },
+                        // 1224b/577d/1224c: Chain, Auslagern-Filter und Lesezeichen-Modus
+                        // nur an Top-Ordnern — sie leben am Top-Vorfahren, Unterordner erben.
+                        ...(currentParentId === null
+                          ? [
+                              {
+                                id: 'providers',
+                                label: t('cloud.providers.menuLabel'),
+                                icon: Cloud,
+                                onClick: () => void openChainSheet(entry.id, entry.name),
+                              },
+                              {
+                                id: 'offload',
+                                label: t('cloud.offload.menuLabel'),
+                                icon: PackageOpen,
+                                onClick: () => void openOffloadSheet(entry.id, entry.name),
+                              },
+                              {
+                                id: 'bookmark-mode',
+                                label: entry.bookmarkMode
+                                  ? t('cloud.bookmarkModeDisable')
+                                  : t('cloud.bookmarkModeEnable'),
+                                icon: Bookmark,
+                                active: !!entry.bookmarkMode,
+                                onClick: () => void handleToggleBookmarkMode(entry.id, !(entry.bookmarkMode)),
+                              },
+                            ]
+                          : []),
+                        {
+                          id: 'delete',
+                          label: t('cloud.delete'),
+                          icon: Trash2,
+                          danger: true,
+                          separatorBefore: true,
+                          onClick: () => void handleDelete(entry),
+                        },
+                      ]
+                    // 270b: Datei-Aktionen aus der geteilten `fileMenuActions`-
+                    // Funktion — identische Einträge wie die Galerie-Tiles,
+                    // inkl. eigenem Trennstrich + Löschen.
+                    : (() => {
                         const file = files.find((f) => f.id === entry.id);
-                        return file ? fileMenuItems(file) : null;
-                      })()}
-                      {/* Ordner-Löschen (Datei-Variante steckt in fileMenuItems). */}
-                      {entry.kind === 'folder' && (
-                        <>
-                          <DropdownMenu.Separator className="my-1 h-px bg-surface-2" />
-                          <DropdownMenu.Item
-                            onSelect={() => void handleDelete(entry)}
-                            className="flex items-center gap-3 px-4 py-3 cursor-pointer outline-none data-[highlighted]:bg-danger-soft text-danger"
-                          >
-                            <Trash2 size={16} aria-hidden="true" />
-                            <span>{t('cloud.delete')}</span>
-                          </DropdownMenu.Item>
-                        </>
-                      )}
-                    </DropdownMenu.Content>
-                  </DropdownMenu.Portal>
-                </DropdownMenu.Root>
+                        return file ? fileMenuActions(file) : [];
+                      })() }
+                />
               </li>
             ))}
           </ul>

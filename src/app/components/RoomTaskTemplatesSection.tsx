@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import SelectField from "./SelectField";
 import { useTranslation } from "react-i18next";
 import {
   ChevronDown,
@@ -401,6 +402,8 @@ function TemplateFormCard({
   isEditing,
 }: TemplateFormCardProps) {
   const { t } = useTranslation();
+  // Feld-Ids je Zeile — die sichtbare Beschriftung haengt per `htmlFor` daran.
+  const fieldIdBase = useId();
 
   const updateItem = (idx: number, patch: Partial<TemplateItemFormState>) => {
     const items = [...form.items];
@@ -495,23 +498,19 @@ function TemplateFormCard({
                     />
                   </div>
                   <div>
-                    <label className="text-[10px] text-fg-muted block mb-0.5">
+                    <label htmlFor={`${fieldIdBase}-role-${idx}`} className="text-[10px] text-fg-muted block mb-0.5">
                       {t("spaces.taskTemplates.itemDefaultRole")}
                     </label>
-                    <select
+                    <SelectField
+                      id={`${fieldIdBase}-role-${idx}`}
+                      size="sm"
                       value={item.defaultAssigneeRole}
-                      onChange={(e) =>
-                        updateItem(idx, { defaultAssigneeRole: e.target.value })
-                      }
-                      className="w-full px-1.5 py-1 rounded bg-surface border border-line text-xs text-fg focus:outline-none focus:border-accent"
-                    >
-                      <option value="">{t("spaces.taskTemplates.itemDefaultRoleNone")}</option>
-                      {roleOptions.map((r) => (
-                        <option key={r} value={r}>
-                          {r}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(defaultAssigneeRole) => updateItem(idx, { defaultAssigneeRole })}
+                      options={[
+                        { value: "", label: t("spaces.taskTemplates.itemDefaultRoleNone") },
+                        ...roleOptions.map((r) => ({ value: r, label: r })),
+                      ]}
+                    />
                   </div>
                   <div>
                     <label className="text-[10px] text-fg-muted block mb-0.5">

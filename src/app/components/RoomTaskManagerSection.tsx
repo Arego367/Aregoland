@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import SelectField from "./SelectField";
 import { useTranslation } from "react-i18next";
 import {
   Calendar as CalendarIcon,
@@ -1402,6 +1403,8 @@ interface RoomTaskFormFieldsProps {
 
 function RoomTaskFormFields({ form, members, onChange, rewardActive }: RoomTaskFormFieldsProps) {
   const { t } = useTranslation();
+  // Feld-Ids — die sichtbare Beschriftung haengt per `htmlFor` daran.
+  const fieldIdBase = useId();
   const update = <K extends keyof FormState>(key: K, value: FormState[K]) => {
     onChange({ ...form, [key]: value });
   };
@@ -1499,22 +1502,23 @@ function RoomTaskFormFields({ form, members, onChange, rewardActive }: RoomTaskF
 
       {/* 1172b — Wiederholung */}
       <div>
-        <label className="block text-[11px] text-fg-muted mb-1 font-medium">
+        <label htmlFor={`${fieldIdBase}-recur-freq`} className="block text-[11px] text-fg-muted mb-1 font-medium">
           {t("spaces.roomTasks.fieldRecurrence")}
         </label>
-        <select
+        <SelectField<RecurFreq>
+          id={`${fieldIdBase}-recur-freq`}
           value={form.recurFreq}
-          onChange={(e) => update("recurFreq", e.target.value as RecurFreq)}
+          onChange={(v) => update("recurFreq", v)}
           disabled={!form.dueDate}
-          className="w-full px-3 py-2 rounded-lg bg-background border border-line text-sm text-fg disabled:opacity-50"
-        >
-          <option value="NONE">{t("spaces.roomTasks.recurNone")}</option>
-          <option value="DAILY">{t("spaces.roomTasks.recurDaily")}</option>
-          <option value="WEEKLY">{t("spaces.roomTasks.recurWeekly")}</option>
-          <option value="MONTHLY">{t("spaces.roomTasks.recurMonthly")}</option>
-          <option value="YEARLY">{t("spaces.roomTasks.recurYearly")}</option>
-          <option value="CUSTOM">{t("spaces.roomTasks.recurCustom")}</option>
-        </select>
+          options={[
+            { value: "NONE", label: t("spaces.roomTasks.recurNone") },
+            { value: "DAILY", label: t("spaces.roomTasks.recurDaily") },
+            { value: "WEEKLY", label: t("spaces.roomTasks.recurWeekly") },
+            { value: "MONTHLY", label: t("spaces.roomTasks.recurMonthly") },
+            { value: "YEARLY", label: t("spaces.roomTasks.recurYearly") },
+            { value: "CUSTOM", label: t("spaces.roomTasks.recurCustom") },
+          ]}
+        />
         {form.recurFreq === 'CUSTOM' && form.dueDate && (
           <div className="flex items-center gap-2 mt-2">
             <span className="text-[11px] text-fg-muted">
@@ -1529,18 +1533,18 @@ function RoomTaskFormFields({ form, members, onChange, rewardActive }: RoomTaskF
               }
               className="w-16 px-2 py-1.5 rounded-lg bg-background border border-line text-sm text-fg text-center"
             />
-            <select
+            <SelectField<FormState["recurUnit"]>
               value={form.recurUnit}
-              onChange={(e) =>
-                update("recurUnit", e.target.value as FormState["recurUnit"])
-              }
-              className="flex-1 px-2 py-1.5 rounded-lg bg-background border border-line text-sm text-fg"
-            >
-              <option value="days">{t("spaces.roomTasks.recurUnitDays")}</option>
-              <option value="weeks">{t("spaces.roomTasks.recurUnitWeeks")}</option>
-              <option value="months">{t("spaces.roomTasks.recurUnitMonths")}</option>
-              <option value="years">{t("spaces.roomTasks.recurUnitYears")}</option>
-            </select>
+              onChange={(v) => update("recurUnit", v)}
+              ariaLabel={t("spaces.roomTasks.fieldRecurrence")}
+              className="flex-1"
+              options={[
+                { value: "days", label: t("spaces.roomTasks.recurUnitDays") },
+                { value: "weeks", label: t("spaces.roomTasks.recurUnitWeeks") },
+                { value: "months", label: t("spaces.roomTasks.recurUnitMonths") },
+                { value: "years", label: t("spaces.roomTasks.recurUnitYears") },
+              ]}
+            />
           </div>
         )}
         {!form.dueDate && (
