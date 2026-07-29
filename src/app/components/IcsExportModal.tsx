@@ -209,14 +209,9 @@ export default function IcsExportModal({ onClose }: Props) {
       <BottomSheet open onClose={onClose} className="max-w-lg mx-auto">
         <DialogTitle className="sr-only">{t("calendar.icsExportDoneTitle")}</DialogTitle>
         <div className="p-6 pt-2">
-          {/* Schließen nur im Kopf (0.1.8) — der Export ist durch, es gibt keine
-              Haupt-Aktion mehr, also auch keinen hervorgehobenen Fuß-Knopf. */}
-          <div className="flex justify-end">
-            <Button variant="ghost" size="icon" onClick={onClose} aria-label={t("common.close")}>
-              <X size={20} aria-hidden="true" />
-            </Button>
-          </div>
-          <div className="flex flex-col items-center gap-3 pb-6 text-center">
+          {/* Erfolgs-Meldung: Wegklicken ist hier die einzig mögliche Handlung, der
+              Knopf konkurriert also mit nichts — er bleibt (0.1.8, dritter Fall). */}
+          <div className="flex flex-col items-center gap-3 py-6 text-center">
             <div className="w-14 h-14 rounded-full bg-accent-soft flex items-center justify-center">
               <Check size={28} className="text-accent" aria-hidden="true" />
             </div>
@@ -224,6 +219,9 @@ export default function IcsExportModal({ onClose }: Props) {
             <p className="text-sm text-fg-muted max-w-xs">
               {done === "shared" ? t("calendar.icsExportDoneShared") : t("calendar.icsExportDoneDownloaded")}
             </p>
+            <Button onClick={onClose} className="mt-2 px-6 font-bold">
+              {t("common.close")}
+            </Button>
           </div>
         </div>
       </BottomSheet>
