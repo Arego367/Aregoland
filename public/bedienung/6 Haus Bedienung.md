@@ -4,7 +4,7 @@
 
 Ein **Haus** ist ein größerer Bereich in Aregoland — gedacht für Familie, Schulklassen, Vereine, Firmen, Gemeinden und Communities. Im Gegensatz zu einem 1:1-Chat (Post) hat ein Haus Struktur: Mitglieder mit Rollen, beliebig tief verschachtelte **Räume** drin, Kanäle, ein Neuigkeiten-Bereich, Termine, Moderation. Jedes Haus gehört einem **Gründer** und kann beliebig viele Mitglieder haben.
 
-Kurz gesagt: außen die Klammer **Haus** (Mitglieder, Rollen, FSK, Abo), drin beliebig viele und beliebig tief verschachtelte **Räume** (Inhalt, eigene Kanäle, eigene Privacy-Maske wer rein darf).
+Kurz gesagt: außen die Klammer **Haus** (Mitglieder, Rollen, FSK), drin beliebig viele und beliebig tief verschachtelte **Räume** (Inhalt, eigene Kanäle, eigene Privacy-Maske wer rein darf).
 
 ## Was kann ich damit machen?
 
@@ -62,17 +62,11 @@ Du bist automatisch der **Gründer**.
 
 **Jedes Haus entsteht mit den strengsten Schutz-Schaltern:** FSK 18, nur Spitznamen erlaubt, FSK-Schutz und Anzeigename-Schutz immer an. Möchtest du einen Schalter lockern (Haus für jüngere Nutzer öffnen, Klarnamen erlauben, FSK-Schutz ausschalten), gehst du **nach dem Erstellen** in den Haus-Einstellungen den Antrags-Pfad **„Schutz-Schalter beantragen"** (siehe unten). Eine direkte Lockerung beim Anlegen ist bewusst nicht möglich — das ist das gemeinsame Schutzschild für Kinder.
 
-### Was ein Haus kostet (Abo)
+### Was ein Haus kostet
 
-Ein eigenes Haus ist **kostenpflichtig: 1 € pro Monat pro Haus** — bezahlt vom Gründer. So läuft es:
+**Nichts.** Ein eigenes Haus zu gründen und zu betreiben ist kostenlos — keine Monatsgebühr, keine Probezeit, kein Aufladen. Dein Haus wird auch nie gesperrt oder gelöscht, weil etwas nicht bezahlt wurde. Es gibt nichts, was du dafür tun musst.
 
-* Die ersten **7 Tage sind gratis** (Probe).
-* Danach lädst du in den Haus-Einstellungen **1 € auf = 30 weitere Tage**.
-* Zahlst du nicht, kommt zuerst eine **Karenz von 7 Tagen** (alles läuft normal weiter, mit Hinweis).
-* Dann wird das Haus **30 Tage gesperrt** — niemand kann mehr rein oder schreiben.
-* Bleibt es auch dann unbezahlt, wird es **endgültig gelöscht** (rund 37 Tage nach Ablauf).
-
-Das ist bereits eingebaut und wird **vom Server durchgesetzt**. Die Räume im Haus erben den Abo-Status vom Haus — es gibt kein eigenes Abo pro Raum. Mehr zum Bezahl-Bereich: `Bedienung/9 Geld Bedienung.md`.
+Wer die Serverkosten freiwillig mittragen möchte, findet im Geld-Bereich eine Konto-Nummer zum Überweisen: `Bedienung/9 Geld Bedienung.md`. Das ist eine reine Spende — sie schaltet nichts frei und ändert nichts an deinem Haus.
 
 ### Schutz-Schalter beantragen
 
@@ -150,7 +144,7 @@ Jeder Raum hat eigene Kanäle, eine eigene **Privacy-Maske** (welche Haus-Mitgli
 
 Räume verschachteln sich: Im Raum kannst du wieder Räume anlegen — beliebig tief. Beispiel: Im Schul-Haus „Klasse 4a" gibt es Räume „Lehrer", „Eltern", „Schüler". Eine AG könnte sich so verschachteln: Haus „AG" → Raum „GmbH" → Raum „Stadt" → Raum „Team".
 
-**Vererbung Haus → Raum:** Mitglieder, Rollen, FSK und das Abo leben am Haus und gelten automatisch in jedem Raum drin. Was ein Raum selbst regelt: sein Name, sein Inhalt, seine eigenen Sub-Räume und seine Privacy-Maske. Bei verschachtelten Räumen multiplizieren sich die Masken: wer im Eltern-Raum nicht drin ist, sieht auch dessen Sub-Raum nicht.
+**Vererbung Haus → Raum:** Mitglieder, Rollen und FSK leben am Haus und gelten automatisch in jedem Raum drin. Was ein Raum selbst regelt: sein Name, sein Inhalt, seine eigenen Sub-Räume und seine Privacy-Maske. Bei verschachtelten Räumen multiplizieren sich die Masken: wer im Eltern-Raum nicht drin ist, sieht auch dessen Sub-Raum nicht.
 
 ### Kanäle
 
@@ -267,7 +261,7 @@ Einstellungen → **„Haus löschen"** (nur Gründer). Mehrstufige Bestätigung
 
 ### Aregoland in Zahlen anschauen (Transparenz)
 
-Im **Aregoland-Haus** (ganz oben in deiner Haus-Liste) gibt es die Kachel **„Transparenz"**. Tipp drauf — du siehst die aktuellen Zahlen: wie viele Geräte-IDs es gibt, wie viele EUDI-Hashes verknüpft sind, wie viele **Räume** aktiv sind, wie viele Konten ein Abo haben, die monatliche Einnahmen-Schätzung und die Server-Kosten. Unten steht „Stand vom XX.XX.XXXX · Aktualisierung 1× pro Stunde".
+Im **Aregoland-Haus** (ganz oben in deiner Haus-Liste) gibt es die Kachel **„Transparenz"**. Tipp drauf — du siehst die aktuellen Zahlen: wie viele Geräte-IDs es gibt, wie viele EUDI-Hashes verknüpft sind, wie viele **Räume** aktiv sind und was die Server kosten. Die Abo-Zahl und die Einnahmen-Schätzung stehen auf 0 — es gibt keine Abos mehr, Aregoland ist kostenlos. Unten steht „Stand vom XX.XX.XXXX · Aktualisierung 1× pro Stunde".
 
 Datenschutz-Hinweis: Solange eine Kategorie weniger als 10 Einträge hat, steht dort „weniger als 10" statt der exakten Zahl. Das schützt einzelne Personen davor, durch die Zahlen wiedererkannt zu werden — gerade während Aregoland in der Solo-Phase ist.
 
@@ -297,13 +291,13 @@ Was ist der Unterschied zwischen Haus und Gruppen-Chat?
 Haus = strukturierter Bereich mit Rollen, Räumen drin, Kanälen, Neuigkeiten, Terminen, Buchungen. Gruppen-Chat = einfacher Multi-User-Chat ohne Struktur (kommt später wieder als „einfacher Gruppenchat" für Familien-/Freundeskreise).
 
 Was ist der Unterschied zwischen Haus und Raum?
-Das Haus ist die Außen-Klammer (Mitglieder, Rollen, FSK, Abo). Räume sind die Bereiche drin — beliebig tief verschachtelbar — mit eigenen Kanälen und eigener Privacy-Maske. Mitglieder/Rollen werden vom Haus auf alle Räume vererbt.
+Das Haus ist die Außen-Klammer (Mitglieder, Rollen, FSK). Räume sind die Bereiche drin — beliebig tief verschachtelbar — mit eigenen Kanälen und eigener Privacy-Maske. Mitglieder/Rollen werden vom Haus auf alle Räume vererbt.
 
 Kann jedes Haus öffentlich werden?
 Ja, der Gründer kann „Öffentlich auffindbar" anschalten. Default ist privat. Privates Haus = nur per Einladung.
 
 Was kostet ein Haus?
-1 € pro Monat pro Haus (die ersten 7 Tage gratis), bezahlt vom Gründer. Ohne Zahlung: 7 Tage Karenz, dann 30 Tage Sperre, dann Löschung. Details oben unter „Was ein Haus kostet (Abo)".
+Nichts. Häuser sind kostenlos — keine Monatsgebühr, keine Probezeit, keine Sperre und keine Löschung wegen Nichtzahlung. Details oben unter „Was ein Haus kostet".
 
 Was ist der Unterschied zwischen Gründer und Admin?
 Beide haben technisch dieselben Rechte. Gründer ist der Schöpfer des Hauses (unveränderlich, außer Übergabe). Es gibt nur **einen** Gründer, aber mehrere Admins.

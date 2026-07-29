@@ -262,6 +262,37 @@ In den Einstellungen unter **Konto → Sicherheit** gibt es den Schalter **„Li
 
 Der Schalter gilt für alle deine Geräte gemeinsam: stellst du ihn auf einem Gerät um, ziehen deine anderen Geräte automatisch nach — ohne Umweg über einen Server.
 
+### Links auf Gefahren prüfen
+
+Direkt unter „Links erlauben" steht in **Konto → Sicherheit** ein zweiter Kasten: **„Links auf Gefahren prüfen"** mit dem Schalter **„Adressen gegen Gefahren-Listen prüfen"**. Er ist **von Anfang an aus**.
+
+**Was er macht:** Es gibt öffentliche Listen mit Internet-Adressen, die für Betrug oder Schadprogramme benutzt werden. Ist der Schalter an, vergleicht **dein Gerät** jede Adresse, die dir jemand schickt, mit diesen Listen — und warnt dich, bevor du sie öffnest.
+
+**Das Wichtigste: niemand erfährt, welche Adresse du antippst.** Die Listen werden **einmal** auf dein Gerät geladen, danach wird nur noch dort verglichen. Es geht **keine** Anfrage nach draußen, wenn du einen Link antippst — weder an uns noch an sonst jemanden. Die Alternative (jede Adresse zum Prüfen an einen fremden Dienst schicken) haben wir bewusst nicht gebaut: das wäre ein laufendes Verzeichnis aller Seiten, die dein Kind je angetippt hat.
+
+**Was das an Daten kostet:**
+
+* Schalter aus (Standard): **gar nichts**. Es wird nie etwas geladen.
+* Beim Anschalten: **einmal knapp 4 MB** — weniger als ein Foto. Was danach auf dem Gerät liegt, sagt dir die Einstellung genau (aktuell rund 393.000 Adressen, etwa 4 MB Speicher).
+* Danach: **nichts mehr**, egal wie viele Links du antippst.
+
+**Nur zusammen mit „Links erlauben".** Geprüft wird, was klickbar ist. Steht „Links erlauben" auf aus, sind Adressen ohnehin nur Text — dann gibt es nichts zu prüfen und es passiert nichts, auch wenn dieser Schalter an ist.
+
+**Wenn eine Adresse auf der Liste steht:** Der Link wird rot mit einem Warndreieck angezeigt. Tippst du ihn an, öffnet er sich **nicht** sofort — es kommt erst eine Nachfrage mit der Adresse und zwei Möglichkeiten: **„Nicht öffnen"** oder **„Trotzdem öffnen"**. Verboten wird dir nichts, du entscheidest. Bei einem gescannten QR-Code steht statt des Links ein roter Warnkasten, und der Knopf zum Öffnen führt durch dieselbe Nachfrage.
+
+**Auffrischen — die App fragt, sie zwingt nicht.** Jeden Tag kommen neue Betrugsseiten dazu. Ist deine Liste **älter als eine Woche**, kommt beim nächsten Prüfen einmal der Hinweis „Deine Gefahren-Liste ist X Tage alt. Auffrischen?" mit zwei Knöpfen:
+
+* **Auffrischen** — lädt die Listen neu (wieder knapp 4 MB).
+* **Später** — es wird ganz normal mit der vorhandenen Liste weitergeprüft. Der Hinweis kommt in dieser Sitzung nicht wieder.
+
+Auffrischen geht jederzeit auch von Hand: in der Einstellung über **„Listen auffrischen"**. Und **„Listen löschen"** gibt den Platz wieder frei — dann wird nicht mehr geprüft.
+
+**Auf mehreren Geräten:** Der Schalter wandert zu deinen anderen Geräten mit, die Listen selbst **nicht** — jedes Gerät lädt seine eigene. Darum kann der Schalter auf einem neuen Gerät an sein und trotzdem steht dort „Auf diesem Gerät liegt noch keine Liste". Dann einmal auf **„Listen jetzt laden"** tippen.
+
+**Woher die Listen kommen:** Zwei offene Projekte, die solche Adressen sammeln — Phishing.Database (Betrugsseiten) und URLhaus von abuse.ch (Schadprogramm-Seiten). Beide sind frei nutzbar; wir laden sie direkt, ohne Konto und ohne Anmeldung. Die Namen stehen unten in der Einstellung unter „Quellen".
+
+**Was die Prüfung nicht kann:** Sie kennt nur Adressen, die schon gemeldet wurden. Eine ganz frische Betrugsseite steht auf keiner Liste — keine Warnung heißt also nicht automatisch „sicher". Der Schalter „Links erlauben" bleibt der stärkere Schutz: was gar nicht klickbar ist, kann auch niemanden auf eine Betrugsseite locken.
+
 ### App-Sperre einschalten (Biometrie oder PIN)
 
 Standardmäßig fragt Aregoland beim Öffnen niemanden — du landest direkt drin. Wer eine zusätzliche Hürde will, schaltet in Einstellungen → APP → **App Einstellungen** (Abschnitt App-Sperre) Biometrie und/oder PIN ein:
