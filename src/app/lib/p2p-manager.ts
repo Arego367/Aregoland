@@ -1276,17 +1276,6 @@ export interface MomentRevokeMessage {
 
 // ── Absence & Booking Messages über P2P DataChannel ─────────────────────────
 
-export interface AbsenceUpdateMessage {
-  _t: 'absence_update';
-  spaceId: string;
-  memberId: string;
-  absenceType: 'sick' | 'vacation' | 'homeoffice' | 'other';
-  label?: string;
-  startDate: string;
-  endDate?: string;
-  visibility: 'full' | 'limited' | 'none';
-}
-
 // 379c: Buchungs-Sync (Modul 6.12) läuft seit dem Server-Teardown rein P2P über
 // den DataChannel — kein Server-Relay (`/booking-relay`) mehr. Der Inhalt ist
 // der bestehende moderator-autoritative `BookingRelayMessage`; der DataChannel
@@ -1297,8 +1286,6 @@ export type BookingRelayP2PMessage = BookingRelayMessage & { _t: 'booking_relay'
 // über den DataChannel — kein Server-Relay (`/absence-relay`) mehr. Der Inhalt
 // ist der bestehende gründer-autoritative `AbsenceRelayMessage`; der DataChannel
 // verschlüsselt ihn E2E (libsignal), eine zusätzliche Envelope-Schicht entfällt.
-// (Nicht zu verwechseln mit `AbsenceUpdateMessage`/`absence_update` — das ist die
-// 1:1-Kontakt-Statusmeldung, nicht der Haus-Abwesenheits-Sync.)
 export type AbsenceRelayP2PMessage = AbsenceRelayMessage & { _t: 'absence_relay' };
 
 // ── Room Task Messages (Räume-Aufgaben-Layer Foundation, 1158a) ─────────────
@@ -1530,7 +1517,6 @@ export class P2PManager {
   private slotRequestCb: ((roomId: string, request: SlotRequestMessage) => void) | null = null;
   private slotResponseCb: ((roomId: string, response: SlotResponseMessage) => void) | null = null;
   private eventAlternativeProposalCb: ((roomId: string, msg: EventAlternativeProposalMessage) => void) | null = null;
-  private absenceUpdateCb: ((roomId: string, update: AbsenceUpdateMessage) => void) | null = null;
   private bookingRelayCb: ((roomId: string, msg: BookingRelayP2PMessage) => void) | null = null;
   private absenceRelayCb: ((roomId: string, msg: AbsenceRelayP2PMessage) => void) | null = null;
   private taskInviteCb: ((roomId: string, msg: TaskInviteMessage) => void) | null = null;
@@ -1808,7 +1794,6 @@ export class P2PManager {
   onSlotRequest(cb: (roomId: string, request: SlotRequestMessage) => void) { this.slotRequestCb = cb; }
   onSlotResponse(cb: (roomId: string, response: SlotResponseMessage) => void) { this.slotResponseCb = cb; }
   onEventAlternativeProposal(cb: (roomId: string, msg: EventAlternativeProposalMessage) => void) { this.eventAlternativeProposalCb = cb; }
-  onAbsenceUpdate(cb: (roomId: string, update: AbsenceUpdateMessage) => void) { this.absenceUpdateCb = cb; }
   onBookingRelay(cb: (roomId: string, msg: BookingRelayP2PMessage) => void) { this.bookingRelayCb = cb; }
   onAbsenceRelay(cb: (roomId: string, msg: AbsenceRelayP2PMessage) => void) { this.absenceRelayCb = cb; }
   onTaskInvite(cb: (roomId: string, msg: TaskInviteMessage) => void) { this.taskInviteCb = cb; }
@@ -2453,17 +2438,6 @@ export class P2PManager {
     if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'calendar_resync_offer');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
-  }
-
-  /** Sendet ein Abwesenheits-Update verschlüsselt über den DataChannel */
-  async sendAbsenceUpdate(roomId: string, update: AbsenceUpdateMessage): Promise<boolean> {
-    const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
-    try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(update), 'absence_update');
       c.channel.send(encrypted);
       return true;
     } catch { return false; }
@@ -4183,11 +4157,6 @@ export class P2PManager {
           try {
             const altMsg = JSON.parse(text) as EventAlternativeProposalMessage;
             if (altMsg._t === 'event_alternative_proposal') this.eventAlternativeProposalCb?.(c.roomId, altMsg);
-          } catch { /* ignorieren */ }
-        } else if (msg.t === 'absence_update') {
-          try {
-            const update = JSON.parse(text) as AbsenceUpdateMessage;
-            if (update._t === 'absence_update') this.absenceUpdateCb?.(c.roomId, update);
           } catch { /* ignorieren */ }
         } else if (msg.t === 'booking_relay') {
           try {

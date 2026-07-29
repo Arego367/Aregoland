@@ -112,8 +112,6 @@ const CONTROL_SENDS = [
   'sendHistoryRestoreRequest',
   // Schlüssel-Material der Gruppen-Verschlüsselung, kein Nutzer-Inhalt.
   'sendMlsWelcome',
-  // Tot: nirgends aufgerufen (der Abwesenheits-Stand reist über sendAbsenceRelay).
-  'sendAbsenceUpdate',
 ];
 
 /**
