@@ -228,8 +228,11 @@ const TaskListEditorModal: FC<Props> = ({
             {t("day.editorListDeleteSharedHint")}
           </NoticeBox>
         )}
+        {/* Nur-Lesen (fremde Liste): kein Fuß-Knopf, der bloß schließt (0.1.8) —
+            geschlossen wird über das X im Kopf, Zurück, Esc oder Klick daneben. */}
+        {!readOnly && (
         <div className="flex items-center gap-2 mt-6">
-          {initial && onDelete && !readOnly && (
+          {initial && onDelete && (
             confirmDelete ? (
               <Button variant="danger" onClick={onDelete}>
                 <Trash2 size={16} aria-hidden="true" /> {t("day.editorDeleteConfirm")}
@@ -246,14 +249,13 @@ const TaskListEditorModal: FC<Props> = ({
           )}
           <div className="flex-1" />
           <Button variant="secondary" onClick={onClose} className="text-fg-muted">
-            {readOnly ? t("day.editorClose") : t("day.editorCancel")}
+            {t("day.editorCancel")}
           </Button>
-          {!readOnly && (
-            <Button onClick={handleSave} disabled={!title.trim()}>
-              {t("day.editorSave")}
-            </Button>
-          )}
+          <Button onClick={handleSave} disabled={!title.trim()}>
+            {t("day.editorSave")}
+          </Button>
         </div>
+        )}
       </div>
     </BottomSheet>
   );

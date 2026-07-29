@@ -476,20 +476,18 @@ export default function WeekPlanDialog({
           </div>
         )}
 
-        {/* Navigation */}
+        {/* Navigation. Im letzten Schritt steht kein „Fertig" mehr: alles ist schon
+            angelegt, der Knopf würde nur schließen — und ein hervorgehobener Knopf
+            ist ausschließlich die Haupt-Aktion (0.1.8). Verlassen über X/Zurück/Esc. */}
         <div className="flex gap-2 pt-1">
           {step > 0 && (
             <Button variant="secondary" onClick={() => setStep((s) => s - 1)} className="flex-1">
               {t("common.back")}
             </Button>
           )}
-          {step < STEP_COUNT - 1 ? (
+          {step < STEP_COUNT - 1 && (
             <Button variant="primary" onClick={() => setStep((s) => s + 1)} className="flex-1">
               {t("common.next")}
-            </Button>
-          ) : (
-            <Button variant="primary" onClick={onClose} className="flex-1">
-              {t("day.weekPlanDone")}
             </Button>
           )}
         </div>

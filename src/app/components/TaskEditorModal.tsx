@@ -1312,6 +1312,9 @@ export default function TaskEditorModal({
             {t("day.editorTaskDeleteSharedHint")}
           </NoticeBox>
         )}
+        {/* Nur-Lesen (fremde Aufgabe): kein Fuß-Knopf, der bloß schließt (0.1.8) —
+            dafür ist das X im Kopf da. Die Zeile bleibt nur, wenn sie etwas trägt. */}
+        {(!readOnly || (initial && onDelete)) && (
         <div className="flex items-center gap-2 mt-6">
           {initial && onDelete && (
             confirmDelete ? (
@@ -1330,15 +1333,18 @@ export default function TaskEditorModal({
             )
           )}
           <div className="flex-1" />
-          <Button variant="secondary" onClick={onClose} className="text-fg-muted">
-            {readOnly ? t("day.editorClose") : t("day.editorCancel")}
-          </Button>
           {!readOnly && (
-            <Button onClick={handleSave} disabled={!title.trim()}>
-              {t("day.editorSave")}
-            </Button>
+            <>
+              <Button variant="secondary" onClick={onClose} className="text-fg-muted">
+                {t("day.editorCancel")}
+              </Button>
+              <Button onClick={handleSave} disabled={!title.trim()}>
+                {t("day.editorSave")}
+              </Button>
+            </>
           )}
         </div>
+        )}
     </>
   );
 

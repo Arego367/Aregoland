@@ -798,9 +798,6 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
                   );
                 })}
               </div>
-              <Button onClick={() => setCatPickerKey(null)} block className="mt-4">
-                {t('common.done')}
-              </Button>
             </div>
           </BottomSheet>
 

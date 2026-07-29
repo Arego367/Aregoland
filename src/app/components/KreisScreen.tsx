@@ -3036,7 +3036,19 @@ function GroupAreaManagerSheet({ group, identity, memberDeviceIds, onClose }: {
   return (
     <AdaptiveSheet open onClose={onClose} size="md" ariaLabel={t("kreis.areaManageTitle") as string}>
       <div className="p-4 space-y-3">
-        <DialogTitle className="text-base font-bold text-fg">{t("kreis.areaManageTitle")}</DialogTitle>
+        {/* Schließen liegt im Kopf (0.1.8) — die Schalter greifen sofort, es gibt
+            keine Fuß-Aktion und darum auch keinen Fuß-Knopf. */}
+        <div className="flex items-start gap-2">
+          <DialogTitle className="flex-1 text-base font-bold text-fg">{t("kreis.areaManageTitle")}</DialogTitle>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={t("common.close")}
+            className="shrink-0 min-h-[44px] min-w-[44px] -me-2 -mt-2 flex items-center justify-center rounded-full text-fg-muted hover:bg-surface-2 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            <X size={20} aria-hidden="true" />
+          </button>
+        </div>
         <p className="text-xs text-fg-muted">{t("kreis.areaManageHint")}</p>
         <div className="space-y-2">
           {areas.map((a) => (
@@ -3054,7 +3066,6 @@ function GroupAreaManagerSheet({ group, identity, memberDeviceIds, onClose }: {
             </div>
           ))}
         </div>
-        <Button variant="secondary" block onClick={onClose}>{t("kreis.areaDone")}</Button>
       </div>
     </AdaptiveSheet>
   );

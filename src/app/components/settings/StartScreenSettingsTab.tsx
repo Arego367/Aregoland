@@ -16,6 +16,7 @@ import {
   SlidersHorizontal,
   Trash2,
   Users,
+  X,
 } from "lucide-react";
 import CircleOfPeople from "../icons/CircleOfPeople";
 import { SortableList, useSortableItem, moveItem } from "@/app/components/ui/DragDrop";
@@ -538,9 +539,18 @@ function TilePersonalizeDialog({ pref, onClose, onLabel, onTone, onIcon, onPickI
             </div>
           )}
         </div>
-        <DialogTitle className="text-lg font-bold text-fg">
+        <DialogTitle className="flex-1 text-lg font-bold text-fg">
           {t("startScreen.personalizeTitle", { name: name.trim() || defaultLabel })}
         </DialogTitle>
+        {/* Schließen sitzt im Kopf (0.1.8) — jede Änderung ist schon gespeichert. */}
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label={t("common.close")}
+          className="shrink-0 min-h-[44px] min-w-[44px] -me-2 flex items-center justify-center rounded-full text-fg-muted hover:bg-surface-2 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          <X size={20} aria-hidden="true" />
+        </button>
       </div>
 
       <div className="space-y-5 max-h-[60vh] overflow-y-auto">
@@ -627,13 +637,10 @@ function TilePersonalizeDialog({ pref, onClose, onLabel, onTone, onIcon, onPickI
         </div>
       </div>
 
-      <div className="flex items-center justify-between gap-3 mt-5 pt-4 border-t border-line">
+      <div className="flex items-center gap-3 mt-5 pt-4 border-t border-line">
         <Button variant="ghost" size="md" onClick={onReset} disabled={!isPersonalized}>
           <RotateCcw size={18} aria-hidden="true" />
           {t("startScreen.personalizeReset")}
-        </Button>
-        <Button variant="primary" size="md" onClick={onClose}>
-          {t("common.done")}
         </Button>
       </div>
     </CenteredDialog>

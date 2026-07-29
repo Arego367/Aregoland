@@ -6651,7 +6651,8 @@ export function TimeBlockEditor({
 
   // Jede bestätigte Änderung (Block-Speichern, Hinzufügen, Entfernen, Umsortieren)
   // wird sofort persistiert — es gibt keinen separaten „Speichern"-Knopf mehr, der
-  // nichts tut. Der Fuß-Knopf schließt nur noch (siehe footer).
+  // nichts tut. Auch keinen Fuß-Knopf: der hervorgehobene Knopf ist die Haupt-Aktion
+  // (0.1.8), und Schließen ist keine. Verlassen wird über X, Zurück, Esc, Klick daneben.
   const updateBlock = (updated: TimeBlock) => {
     const next = editing.map((b) => b.id === updated.id ? updated : b);
     setEditing(next);
@@ -7013,11 +7014,6 @@ export function TimeBlockEditor({
       onClose={onClose}
       hint={editing.length > 0 ? t('calendar.priorityHint') : undefined}
       renderAddForm={renderAddBlockForm}
-      footer={
-        <Button onClick={onClose} block className="font-bold">
-          {t('common.done')}
-        </Button>
-      }
     >
       {editing.length === 0 && (
         <p className="text-sm text-fg-muted text-center py-4">{t('calendar.noTimeBlocks')}</p>

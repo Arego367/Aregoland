@@ -646,6 +646,8 @@ function AccountPicker({ provider, currentAccountId, accounts, onPick, onClose, 
             {t('cloud.providers.account.manage')}
           </button>
         ) : null}
+        {/* Kein Dialog-Fuß, sondern der Zuklapper des eingebetteten Auswahl-Feldes
+            — das Feld hat kein eigenes X, also bleibt dieser Weg (0.1.8). */}
         <button
           type="button"
           onClick={onClose}

@@ -22,13 +22,12 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { FolderLock, Folder, UserX } from 'lucide-react';
+import { FolderLock, Folder, UserX, X } from 'lucide-react';
 import {
   CenteredDialog,
   DialogTitle,
   DialogDescription,
 } from '@/app/components/ui/AppDialog';
-import Button from '@/app/components/Button';
 import CollapsibleSection from '@/app/components/CollapsibleSection';
 import SectionTile from '@/app/components/SectionTile';
 import SettingRow from '@/app/components/SettingRow';
@@ -148,10 +147,22 @@ export default function RoomCloudRightsSheet({
 
   return (
     <CenteredDialog open={open} onClose={onClose} size="md" className="max-h-[85vh] flex flex-col">
-      <DialogTitle className="text-lg font-bold text-fg mb-1 flex items-center gap-2">
-        <FolderLock size={18} aria-hidden="true" className="text-icon-cyan" />
-        {t('spaceCloud.roomRights.title')}
-      </DialogTitle>
+      {/* Schließen sitzt im Kopf (0.1.8): jede Änderung greift sofort, es gibt
+          keine Fuß-Aktion — und damit auch keinen Fuß-Knopf. */}
+      <div className="flex items-start gap-2 mb-1">
+        <DialogTitle className="flex-1 text-lg font-bold text-fg flex items-center gap-2">
+          <FolderLock size={18} aria-hidden="true" className="text-icon-cyan" />
+          {t('spaceCloud.roomRights.title')}
+        </DialogTitle>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label={t('common.close')}
+          className="shrink-0 min-h-[44px] min-w-[44px] -me-2 -mt-2 flex items-center justify-center rounded-full text-fg-muted hover:bg-surface-2 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          <X size={20} aria-hidden="true" />
+        </button>
+      </div>
       <DialogDescription className="text-sm text-fg-muted mb-4">
         {t('spaceCloud.roomRights.desc')}
       </DialogDescription>
@@ -244,11 +255,6 @@ export default function RoomCloudRightsSheet({
         )}
       </div>
 
-      <div className="flex justify-end gap-2 pt-4 mt-2 border-t border-line">
-        <Button variant="secondary" onClick={onClose}>
-          {t('common.close')}
-        </Button>
-      </div>
     </CenteredDialog>
   );
 }

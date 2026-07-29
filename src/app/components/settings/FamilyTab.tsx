@@ -1805,7 +1805,19 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
 
         {/* Aufgabe 80: Benachrichtigungen schalten */}
         <CenteredDialog open={settingDialog === 'notifications'} onClose={() => setSettingDialog(null)} size="sm" ariaLabel="Benachrichtigungen fürs Kind">
-          <DialogTitle className="text-lg font-bold mb-1">Benachrichtigungen</DialogTitle>
+          {/* Schließen sitzt im Kopf (0.1.8) — die Schalter greifen sofort, ein
+              „Fertig" unten wäre nur ein zweiter Ausgang, der wie die Haupt-Aktion aussieht. */}
+          <div className="flex items-start gap-2 mb-1">
+            <DialogTitle className="flex-1 text-lg font-bold">Benachrichtigungen</DialogTitle>
+            <button
+              type="button"
+              onClick={() => setSettingDialog(null)}
+              aria-label={t('common.close')}
+              className="shrink-0 min-h-[44px] min-w-[44px] -me-2 -mt-2 flex items-center justify-center rounded-full text-fg-muted hover:bg-surface-2 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              <X size={20} aria-hidden="true" />
+            </button>
+          </div>
           <DialogDescription className="text-sm text-fg-muted mb-3">Schalte einzeln an oder aus, was dein Kind auf dem Gerät bekommt.</DialogDescription>
           <div className="divide-y divide-line">
             {([
@@ -1820,19 +1832,24 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
               </div>
             ))}
           </div>
-          <div className="mt-4 flex justify-end">
-            <Button variant="secondary" onClick={() => setSettingDialog(null)}>Fertig</Button>
-          </div>
         </CenteredDialog>
 
         {/* Aufgabe 446f: Ruhezeiten fürs Kind setzen (Kinderschutz) */}
         <CenteredDialog open={settingDialog === 'quiet_hours'} onClose={() => setSettingDialog(null)} size="md" ariaLabel="Ruhezeiten fürs Kind">
-          <DialogTitle className="text-lg font-bold mb-1">Ruhezeiten</DialogTitle>
+          {/* Schließen im Kopf (0.1.8) — gesetzte Ruhezeiten sind sofort gespeichert. */}
+          <div className="flex items-start gap-2 mb-1">
+            <DialogTitle className="flex-1 text-lg font-bold">Ruhezeiten</DialogTitle>
+            <button
+              type="button"
+              onClick={() => setSettingDialog(null)}
+              aria-label={t('common.close')}
+              className="shrink-0 min-h-[44px] min-w-[44px] -me-2 -mt-2 flex items-center justify-center rounded-full text-fg-muted hover:bg-surface-2 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              <X size={20} aria-hidden="true" />
+            </button>
+          </div>
           <DialogDescription className="text-sm text-fg-muted mb-3">Zeitfenster, in denen dein Kind nicht benachrichtigt wird (z.B. Schule, Schlaf). Dein Kind sieht die Ruhezeiten, kann sie aber nicht abschalten.</DialogDescription>
           <QuietHoursEditor value={currentQuietHours} onChange={setChildQuietHours} disabled={childSettingSaving} t={t} />
-          <div className="mt-4 flex justify-end">
-            <Button variant="secondary" onClick={() => setSettingDialog(null)}>Fertig</Button>
-          </div>
         </CenteredDialog>
 
         {/* 469: „Sichtbarkeit"-Dialog (Online-Status des Kindes verbergen) entfernt —
