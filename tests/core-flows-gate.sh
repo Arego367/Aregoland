@@ -546,6 +546,19 @@ SMOKE_TESTS=(
   #       ausgehebelt und das Loeschen-bei-leer entfernt → je rot, zurueck →
   #       gruen. Ohne Browser → unter einer Sekunde.
   tests/drafts-and-spot.smoke.mjs
+  # SUPPORT + DIAGNOSE — Takt des Antwort-Abrufs (supportTickets.ts, 924). Der
+  #       Hintergrund-Abruf fragte JEDE Minute ALLE gemerkten Anliegen gleichzeitig
+  #       ab; auf Aras' Handy (~90 Anliegen) waren das ~90 parallele Anfragen pro
+  #       Minute, die sich gegenseitig stauten. Teuer wurde es an einer Stelle, die
+  #       niemand erwartet: der Diagnose-Ring fasst 240 Eintraege und war damit nach
+  #       DREI Minuten voll — die Ferndiagnose eines echten Fehlers (923) lief ins
+  #       Leere, weil vom Vorfall nichts mehr drinstand. Der Test nagelt den Deckel
+  #       fest (hoechstens ein Abruf pro Takt, egal wie viele Anliegen), die Vorfahrt
+  #       fuer frisch bewegte Anliegen und das Verstummen eines Anliegens, das der
+  #       Server nicht mehr kennt (lief vorher endlos in denselben 404). Gegenproben
+  #       vor dem Eintragen: Deckel entfernt, 404-Bremse entfernt, Vorfahrt entfernt,
+  #       Wiederbelebungs-Schutz entfernt → je rot, zurueckgedreht → gruen.
+  tests/support-poll.smoke.mjs
 )
 
 # ── Signaling-Server-Abhaengigkeiten VOR Phase 1 sicherstellen ──────────────
@@ -977,6 +990,16 @@ PLAYWRIGHT_TESTS=(
   # → „Expected length 1, Received 0"; das Abraeumen ueber die Vorsilbe faengt
   # der zweite Fall.
   tests/reminder-plan-local.spec.ts
+  # SUPPORT + DIAGNOSE — benutzt die App den sparsamen Takt auch WIRKLICH (924)?
+  # Der Hintergrund-Abruf in App.tsx fragte beim Start und jede Minute ALLE
+  # gemerkten Anliegen gleichzeitig ab; mit ~90 Anliegen (Aras' Handy) ein Sturm
+  # pro Minute, der den 240er-Diagnose-Ring nach drei Minuten vollschrieb — die
+  # Ferndiagnose eines echten Fehlers (923) fand darin nichts mehr vom Vorfall.
+  # Der Smoke-Test nagelt den Planer fest, DIESER nagelt fest, dass App.tsx ihn
+  # benutzt: 90 gemerkte Anliegen → EIN Abruf beim Start. Ohne WebRTC → ~8 s.
+  # Gegenprobe vor dem Eintragen: zurueck auf Promise.all ueber alle Anliegen →
+  # rot mit „Abrufe beim Start: 90"; zurueckgedreht → gruen.
+  tests/support-poll-storm.spec.ts
 )
 
 echo

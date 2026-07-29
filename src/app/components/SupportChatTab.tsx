@@ -23,6 +23,7 @@ import {
   upsertSupportTicket,
   markSupportTicketRead,
   notifySupportUnreadChanged,
+  noteSupportTicketChecked,
 } from "@/app/lib/supportTickets";
 
 /**
@@ -492,11 +493,18 @@ export default function SupportChatTab({
   // 566b: Team-Antworten abrufen, solange ein Ticket aktiv ist. Schmaler Server-Check
   // /support/replies gibt NUR die Antworten genau dieses Tickets zurück und prüft das
   // Token. Gentle Poll alle 25 s, solange der Support-Chat offen ist.
+  //
+  // 924: Nur solange die App auch WIRKLICH zu sehen ist. Der Support-Chat ist ein
+  // eigener Screen und blieb sonst auch im Hintergrund am Abrufen — Verkehr für eine
+  // Ansicht, die niemand anschaut. Jeder Abruf wird zentral vermerkt
+  // (`noteSupportTicketChecked`), damit der Hintergrund-Abruf dieses Anliegen nicht
+  // gleich noch einmal abfragt.
   useEffect(() => {
     const ticket = supportTicket;
     if (!ticket || !ticket.token || ticket.state === "closed") return;
     let cancelled = false;
     const poll = async () => {
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
       try {
         const res = await fetch(
           `/support/replies?issue_number=${ticket.issueNumber}&token=${encodeURIComponent(ticket.token)}`,
@@ -504,6 +512,7 @@ export default function SupportChatTab({
         if (!res.ok || cancelled) return;
         const data = await res.json();
         if (cancelled || !data?.ok) return;
+        noteSupportTicketChecked(ticket.issueNumber);
         const replies: Array<{ id: number; body: string; created_at: string }> = Array.isArray(data.replies)
           ? data.replies
           : [];
@@ -528,6 +537,10 @@ export default function SupportChatTab({
             lastTeamId: maxId,
             messages: [...prev.messages, ...newTeam],
             updatedAt: newTeam.length ? newestTeamTs : prev.updatedAt,
+            // 924: Der Abruf-Vermerk muss mitwandern, sonst überschreibt dieser
+            // Schreibvorgang den gerade gesetzten Zeitstempel wieder mit dem alten.
+            checkedAt: Date.now(),
+            misses: 0,
           };
           // 570b: in die gemeinsame Anliegen-Liste zurückschreiben (Übersicht sieht
           // Status/letzte Antwort), nicht mehr in den Alt-Einzel-Schlüssel.

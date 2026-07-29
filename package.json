@@ -79,7 +79,9 @@
     "test:restore-choice-ui": "playwright test tests/restore-choice-dialog.spec.ts",
     "test:text-field": "playwright test tests/text-field.spec.ts",
     "test:small-parts": "playwright test tests/small-parts.spec.ts",
-    "test:palette-color": "tsx tests/palette-color.smoke.mjs"
+    "test:palette-color": "tsx tests/palette-color.smoke.mjs",
+    "test:support-poll": "tsx tests/support-poll.smoke.mjs",
+    "test:support-poll-storm": "playwright test tests/support-poll-storm.spec.ts"
   },
   "dependencies": {
     "@emoji-mart/data": "^1.2.1",

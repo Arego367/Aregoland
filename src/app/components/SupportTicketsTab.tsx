@@ -6,6 +6,7 @@ import SettingsCard from "./SettingsCard";
 import {
   type SupportTicket,
   loadSupportTickets,
+  dueSupportTickets,
   removeSupportTicket,
   refreshSupportTicket,
   hasUnreadReply,
@@ -49,18 +50,28 @@ export default function SupportTicketsTab({
   const { t } = useTranslation();
   const [tickets, setTickets] = useState<SupportTicket[]>(() => sortByUpdated(loadSupportTickets()));
 
-  // 570b: beim Öffnen jedes Anliegen einmal frisch prüfen — Status (offen/abgeschlossen)
-  // und neue Team-Antworten über den schmalen per-Anliegen-Check abrufen. Geteilte
-  // Mechanik mit dem Hintergrund-Poll (App): `refreshSupportTicket` schreibt das Ergebnis
-  // in die gemeinsame Liste zurück und lässt `lastTeamId` UNANGETASTET, damit der „neue
+  // 570b: beim Öffnen frisch prüfen — Status (offen/abgeschlossen) und neue Team-
+  // Antworten über den schmalen per-Anliegen-Check abrufen. Geteilte Mechanik mit dem
+  // Hintergrund-Poll (App): `refreshSupportTicket` schreibt das Ergebnis in die
+  // gemeinsame Liste zurück und lässt `lastTeamId` UNANGETASTET, damit der „neue
   // Antwort"-Punkt stehen bleibt, bis das Anliegen im Chat geöffnet wurde.
+  //
+  // 924: NUR die fälligen Anliegen (`dueSupportTickets`), höchstens fünf, und die
+  // NACHEINANDER. Vorher gingen beim Öffnen ALLE gemerkten Anliegen gleichzeitig
+  // raus — auf einem Gerät mit vielen Anliegen ein Anfragen-Sturm, der sich selbst
+  // staute. Was gerade erst geprüft wurde, steht schon frisch in der Liste; den Rest
+  // holt der Hintergrund-Abruf reihum nach.
   useEffect(() => {
     let cancelled = false;
-    const current = loadSupportTickets();
-    if (!current.length) return;
-    Promise.all(current.map((tk) => refreshSupportTicket(tk))).then((results) => {
-      if (!cancelled) setTickets(sortByUpdated(results.map((r) => r.ticket)));
-    });
+    const due = dueSupportTickets(Date.now(), 5);
+    if (!due.length) return;
+    void (async () => {
+      for (const tk of due) {
+        await refreshSupportTicket(tk);
+        if (cancelled) return;
+        setTickets(sortByUpdated(loadSupportTickets()));
+      }
+    })();
     return () => {
       cancelled = true;
     };

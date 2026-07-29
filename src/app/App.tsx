@@ -76,7 +76,7 @@ import {
   pendingShareText, PENDING_SHARE_ADDED_EVENT, type PendingShare,
 } from "@/app/lib/share-consent";
 import { sendSymPairing, sendContactRequest, learnPairedSignalBundle } from "@/app/lib/contact-pairing";
-import { loadSupportTickets, refreshSupportTicket } from "@/app/lib/supportTickets";
+import { dueSupportTickets, refreshSupportTicket } from "@/app/lib/supportTickets";
 import i18n from "@/i18n/i18n";
 
 import {
@@ -1194,15 +1194,33 @@ export default function App() {
   // Kommt eine neue Team-Antwort rein: Toast (flüchtiger Bonus) + der Profil-Punkt
   // geht über das app-weite Signal an (refreshSupportTicket meldet es). `lastTeamId`
   // bleibt unberührt — gelesen wird erst im Chat. Push-Benachrichtigung kommt später.
+  //
+  // 924 — SPARSAM: pro Takt geht höchstens EIN Abruf raus, und nur für ein Anliegen,
+  // das laut seinem Takt gerade dran ist (`dueSupportTickets`). Vorher wurden ALLE
+  // gemerkten Anliegen jede Minute gleichzeitig abgefragt — auf einem Gerät mit ~90
+  // Anliegen ein Anfragen-Sturm pro Minute, der sich selbst staute und den
+  // Diagnose-Ring in drei Minuten vollschrieb (damit war er für die Fehlersuche
+  // wertlos). Der Reihum-Abruf hält den Verkehr konstant bei höchstens 1/Minute,
+  // unabhängig davon, wie viele Anliegen ein Gerät kennt.
   useEffect(() => {
     let cancelled = false;
+    let running = false;
     const sweep = async () => {
       if (document.visibilityState !== "visible") return;
-      const tickets = loadSupportTickets();
-      if (!tickets.length) return;
-      const results = await Promise.all(tickets.map((tk) => refreshSupportTicket(tk)));
-      if (cancelled) return;
-      const fresh = results.reduce((n, r) => n + r.newTeam.length, 0);
+      // Doppel-Läufe verhindern: der Takt und der Sichtbar-Wechsel können sich
+      // überholen, solange eine Anfrage noch unterwegs ist.
+      if (running) return;
+      running = true;
+      let fresh = 0;
+      try {
+        for (const tk of dueSupportTickets(Date.now(), 1)) {
+          const { newTeam } = await refreshSupportTicket(tk);
+          if (cancelled) return;
+          fresh += newTeam.length;
+        }
+      } finally {
+        running = false;
+      }
       if (fresh > 0) {
         showAppToast({
           text: i18n.t("help.supportNewReplyToast"),

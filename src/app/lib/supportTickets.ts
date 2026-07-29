@@ -25,6 +25,18 @@ export type SupportTicket = {
   lastTeamId: number;
   /** ISO — letzte lokale Aktivität (Eigen-Nachricht oder Team-Antwort). Sortiert die Übersicht. */
   updatedAt: string;
+  /**
+   * epoch ms — wann dieses Anliegen zuletzt beim Server nachgefragt wurde (VERSUCH,
+   * unabhängig vom Ergebnis). Steuert den sparsamen Reihum-Abruf ({@link dueSupportTickets}).
+   * Fehlt das Feld (Bestands-Anliegen), ist das Anliegen sofort fällig.
+   */
+  checkedAt?: number;
+  /**
+   * Wie oft der Server dieses Anliegen HINTEREINANDER nicht kannte (404/403). Ab
+   * {@link SUPPORT_CHECK_MISS_LIMIT} gilt es als verschollen und wird nur noch
+   * einmal am Tag nachgefragt. Eine erfolgreiche Antwort setzt den Zähler zurück.
+   */
+  misses?: number;
 };
 
 export const SUPPORT_TICKETS_KEY = "aregoland_support_tickets";
@@ -57,6 +69,8 @@ const sanitizeTicket = (raw: unknown): SupportTicket | null => {
     messages,
     lastTeamId: typeof t.lastTeamId === "number" ? t.lastTeamId : 0,
     updatedAt,
+    ...(typeof t.checkedAt === "number" && t.checkedAt > 0 ? { checkedAt: t.checkedAt } : {}),
+    ...(typeof t.misses === "number" && t.misses > 0 ? { misses: t.misses } : {}),
   };
 };
 
@@ -106,6 +120,23 @@ export const upsertSupportTicket = (ticket: SupportTicket): SupportTicket[] => {
   else list.push(ticket);
   saveSupportTickets(list);
   return list;
+};
+
+/**
+ * Ein vorhandenes Anliegen an Ort und Stelle ändern. NICHT OFFENSICHTLICH: anders als
+ * {@link upsertSupportTicket} legt das KEIN Anliegen neu an. Der Abruf läuft nebenher —
+ * wer währenddessen ein Anliegen aus der Übersicht wirft, soll es nicht durch die
+ * eintrudelnde Server-Antwort zurückbekommen. Gibt das geänderte Anliegen zurück,
+ * oder null, wenn es inzwischen weg ist.
+ */
+const patchSupportTicket = (issueNumber: number, patch: Partial<SupportTicket>): SupportTicket | null => {
+  const list = loadSupportTickets();
+  const idx = list.findIndex((x) => x.issueNumber === issueNumber);
+  if (idx < 0) return null;
+  const next: SupportTicket = { ...list[idx], ...patch };
+  list[idx] = next;
+  saveSupportTickets(list);
+  return next;
 };
 
 /** Ein Anliegen lokal vergessen (entfernt nur die Geräte-Referenz, kein Server-Effekt). */
@@ -162,6 +193,73 @@ export const notifySupportUnreadChanged = (): void => {
   }
 };
 
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+
+/** Ab so vielen „kennt der Server nicht"-Antworten (404/403) am Stück gilt ein Anliegen als verschollen. */
+export const SUPPORT_CHECK_MISS_LIMIT = 3;
+
+/**
+ * 924 — Wie lange dieses Anliegen nach einem Abruf Ruhe hat.
+ *
+ * NICHT OFFENSICHTLICH, warum es das gibt: Ein Gerät kann viele Dutzend Anliegen
+ * gemerkt haben (jede Support-Meldung ist eins, sie bleiben ewig in der Übersicht).
+ * Vor 924 fragte der Hintergrund-Abruf ALLE davon jede Minute gleichzeitig ab —
+ * auf einem Testgerät ~90 Anfragen pro Takt, die sich gegenseitig stauten und den
+ * Diagnose-Ring (240 Einträge) in drei Minuten vollschrieben, sodass vom
+ * eigentlichen Vorfall nichts mehr drin stand.
+ *
+ * Die Staffel richtet sich danach, wie wahrscheinlich noch etwas kommt: frisch
+ * bewegte Anliegen oft, alte selten, abgeschlossene fast nie, verschollene
+ * praktisch gar nicht. Zusammen mit dem harten Deckel von einem Abruf pro Takt
+ * ({@link dueSupportTickets}) bleibt der Verkehr sparsam, egal wie viele Anliegen
+ * ein Gerät kennt.
+ */
+export const supportCheckIntervalMs = (ticket: SupportTicket, now: number = Date.now()): number => {
+  if ((ticket.misses ?? 0) >= SUPPORT_CHECK_MISS_LIMIT) return 24 * HOUR;
+  if (ticket.state === "closed") return 12 * HOUR;
+  const last = Date.parse(ticket.updatedAt);
+  // Unlesbarer Zeitstempel → wie ein sehr altes Anliegen behandeln (nicht wie ein frisches).
+  const idle = Number.isFinite(last) ? Math.max(0, now - last) : Number.POSITIVE_INFINITY;
+  if (idle < 15 * MINUTE) return MINUTE;
+  if (idle < 2 * HOUR) return 5 * MINUTE;
+  if (idle < 24 * HOUR) return 30 * MINUTE;
+  return 6 * HOUR;
+};
+
+/**
+ * 924 — Die Anliegen, die JETZT beim Server nachgefragt werden dürfen — höchstens
+ * `limit` Stück. Fällig ist, wessen letzter Abruf länger her ist als sein Takt
+ * ({@link supportCheckIntervalMs}); noch nie abgerufene sind sofort fällig.
+ *
+ * Reihenfolge: kurzer Takt zuerst (dort ist am ehesten eine Antwort unterwegs),
+ * bei gleichem Takt der am längsten nicht Gefragte. So kommen alle reihum dran,
+ * ohne dass ein Stapel alter Anliegen die frischen verdrängt.
+ *
+ * Ein Vermerk aus der Zukunft (Geräte-Uhr wurde zurückgestellt, Sicherung
+ * eingespielt) gilt als fällig — sonst verstummte der Abruf für immer.
+ */
+export const dueSupportTickets = (now: number = Date.now(), limit = 1): SupportTicket[] => {
+  if (limit <= 0) return [];
+  return loadSupportTickets()
+    .filter((tk) => !!tk.token)
+    .map((tk) => ({ tk, iv: supportCheckIntervalMs(tk, now), last: tk.checkedAt ?? 0 }))
+    .filter((r) => now < r.last || now - r.last >= r.iv)
+    .sort((a, b) => a.iv - b.iv || a.last - b.last)
+    .slice(0, limit)
+    .map((r) => r.tk);
+};
+
+/**
+ * 924 — Einen erfolgreichen Abruf vermerken, ohne den Inhalt anzufassen. Für den
+ * Support-Chat, der sein offenes Anliegen selbst pollt: ohne diesen Vermerk hielte
+ * der Hintergrund-Abruf dasselbe Anliegen für überfällig und fragte gleich noch
+ * einmal nach.
+ */
+export const noteSupportTicketChecked = (issueNumber: number): void => {
+  patchSupportTicket(issueNumber, { checkedAt: Date.now(), misses: 0 });
+};
+
 /**
  * 625j — Ein Anliegen gegen den schmalen Server-Check `/support/replies` abgleichen
  * und neue Team-Antworten in die gemeinsame Liste übernehmen. `lastTeamId` bleibt
@@ -169,18 +267,36 @@ export const notifySupportUnreadChanged = (): void => {
  * ungelesen-Punkt steht. Gibt das aktualisierte Anliegen + die neu hinzugekommenen
  * Team-Nachrichten zurück. Geteilte Mechanik für Anliegen-Übersicht und Hintergrund-
  * Poll (App), die beide nur entdecken, nicht lesen.
+ *
+ * 924: JEDER Versuch wird vermerkt (`checkedAt`), auch der erfolglose — sonst bliebe
+ * ein Anliegen dauerfällig und der Reihum-Abruf käme nie beim nächsten an. 404/403
+ * („kennt der Server nicht", z.B. gelöschtes Anliegen) zählt als Fehlgriff und legt
+ * das Anliegen nach {@link SUPPORT_CHECK_MISS_LIMIT} Versuchen still; genau so ein
+ * Anliegen lief vorher endlos in jedem Takt gegen einen 404.
  */
 export const refreshSupportTicket = async (
   ticket: SupportTicket,
 ): Promise<{ ticket: SupportTicket; newTeam: SupportMsg[] }> => {
   if (!ticket.token) return { ticket, newTeam: [] };
+  // Fehlgriff-Zähler nur bei einer echten „kenne ich nicht"-Antwort hochzählen —
+  // Netz-Aussetzer, Bremse (429) und Server-Fehler lassen ihn unberührt.
+  const noteAttempt = (missed: boolean): SupportTicket => {
+    const misses = missed ? (ticket.misses ?? 0) + 1 : 0;
+    return (
+      patchSupportTicket(ticket.issueNumber, { checkedAt: Date.now(), misses }) ?? {
+        ...ticket,
+        checkedAt: Date.now(),
+        misses,
+      }
+    );
+  };
   try {
     const res = await fetch(
       `/support/replies?issue_number=${ticket.issueNumber}&token=${encodeURIComponent(ticket.token)}`,
     );
-    if (!res.ok) return { ticket, newTeam: [] };
+    if (!res.ok) return { ticket: noteAttempt(res.status === 404 || res.status === 403), newTeam: [] };
     const data = await res.json();
-    if (!data?.ok) return { ticket, newTeam: [] };
+    if (!data?.ok) return { ticket: noteAttempt(false), newTeam: [] };
     const replies: Array<{ id: number; body: string; created_at: string }> = Array.isArray(data.replies)
       ? data.replies
       : [];
@@ -194,19 +310,22 @@ export const refreshSupportTicket = async (
         text: String(r.body || ""),
         ts: r.created_at || new Date().toISOString(),
       }));
-    if (newTeam.length === 0 && nextState === ticket.state) return { ticket, newTeam: [] };
+    if (newTeam.length === 0 && nextState === ticket.state) return { ticket: noteAttempt(false), newTeam: [] };
     const newestTs = newTeam.reduce((ts, m) => (m.ts > ts ? m.ts : ts), ticket.updatedAt);
     const merged: SupportTicket = {
       ...ticket,
       state: nextState,
       messages: [...ticket.messages, ...newTeam],
       updatedAt: newTeam.length ? newestTs : ticket.updatedAt,
+      checkedAt: Date.now(),
+      misses: 0,
     };
-    upsertSupportTicket(merged);
+    // Inzwischen lokal weggeworfen? Dann nichts wiederbeleben und nichts melden.
+    if (!patchSupportTicket(ticket.issueNumber, merged)) return { ticket, newTeam: [] };
     if (newTeam.length) notifySupportUnreadChanged();
     return { ticket: merged, newTeam };
   } catch {
-    return { ticket, newTeam: [] };
+    return { ticket: noteAttempt(false), newTeam: [] };
   }
 };
 
