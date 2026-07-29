@@ -23,7 +23,9 @@
 #   ./desktop/android-next-release.sh            # nächsten Release ausrollen
 #   ./desktop/android-next-release.sh --dry-run  # nur anzeigen, nichts ändern
 #
-# Läuft auf dem Aregoland-Server (Push-Rechte auf Forgejo-main, jq vorhanden).
+# Läuft auf dem BAU-SERVER (= Forgejo-Server; dort liegt der Checkout
+# /root/Aregoland mit Push-Rechten auf Forgejo-main, jq ist vorhanden). Der
+# App-Server betreibt nur noch die App und hat keinen Checkout mehr.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

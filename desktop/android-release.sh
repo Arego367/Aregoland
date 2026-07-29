@@ -11,9 +11,9 @@
 # aktualisiert der Play Store.
 #
 # Pattern wie desktop/release.sh: wird vom Forgejo-Workflow
-# `android-tauri-release.yml` per SSH auf dem Aregoland-Server aufgerufen (dort
-# liegen Rust-Toolchain, Android-SDK/NDK, cargo-tauri und der Release-Keystore;
-# Server-Setup siehe Aufgabe 497l).
+# `android-tauri-release.yml` per SSH auf dem BAU-SERVER aufgerufen (= der
+# Forgejo-Server; dort liegen Rust-Toolchain, Android-SDK/NDK, cargo-tauri und
+# der Release-Keystore). Der App-Server betreibt nur noch die App.
 #
 # Generiertes Projekt: `cargo tauri android init` erzeugt gen/android bei JEDEM
 # Build frisch (gen/ ist gitignored) — kein Hineinpfuschen ins generierte

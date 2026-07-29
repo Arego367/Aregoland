@@ -18,8 +18,12 @@ name: Auto-Release Aregoland Desktop (bei Desktop-Änderung)
 #      API-Token aus `secrets/forgejo.env` auf dem Server — keinen Git-Push.
 #
 # Manuelle Tag-Releases (`desktop-v*`) laufen weiter über desktop-release.yml.
-# Der Build läuft per SSH auf dem Aregoland-Server (Toolchain dort vorinstalliert,
+# Der Build läuft per SSH auf dem BAU-SERVER (Toolchain dort vorinstalliert,
 # Signier-Schlüssel + Forgejo-Token liegen server-seitig in secrets/).
+#
+# Bau-Server = der Forgejo-Server (BUILD_HOST/BUILD_USER). Der App-Server
+# (SERVER_HOST) betreibt nur noch die App — dort wird nicht mehr gebaut.
+# SERVER_SSH_KEY ist derselbe Schlüssel für beide Hosts.
 on:
   push:
     branches: [main]
@@ -41,7 +45,7 @@ jobs:
           # versuchen, nur bei echtem Ergebnis weiter, sonst KLAR abbrechen.
           keyscan_ok=""
           for i in 1 2 3 4 5; do
-            ssh-keyscan -p 1612 ${{ secrets.SERVER_HOST }} > /tmp/ssh_keyscan.out 2>/dev/null || true
+            ssh-keyscan -p 1612 ${{ secrets.BUILD_HOST }} > /tmp/ssh_keyscan.out 2>/dev/null || true
             if [ -s /tmp/ssh_keyscan.out ]; then cat /tmp/ssh_keyscan.out >> ~/.ssh/known_hosts; keyscan_ok=1; break; fi
             echo "[setup-ssh] ssh-keyscan Versuch $i ohne Ergebnis — neuer Versuch in 3s…"; sleep 3
           done
@@ -56,7 +60,7 @@ jobs:
       - name: Bei neuer Version automatisch bauen + Release anlegen (unter Build-Lock)
         run: |
           ssh -i ~/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes \
-            ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
+            ${{ secrets.BUILD_USER }}@${{ secrets.BUILD_HOST }} '
               exec 9>/root/.aregoland-build.lock
               echo "[build-lock] warte auf gemeinsamen Build-Lock…"
               flock -w 3600 9 || { echo "[build-lock] Lock nach 3600s nicht erhalten — anderer Build hängt (/root/.aregoland-build.lock)."; exit 1; }

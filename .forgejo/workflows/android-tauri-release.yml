@@ -12,8 +12,10 @@ name: Build Aregoland Android (Tauri)
 #   - push auf tags android-tauri-v*
 #
 # Pattern wie desktop-release.yml: Action-Runner ist nur SSH-Proxy, der Build
-# läuft auf dem Aregoland-Server (Rust-Android-Toolchain, NDK, cargo-tauri,
-# Release-Keystore — Server-Setup Aufgabe 497l). Der Play-Console-Upload läuft
+# läuft auf dem BAU-SERVER (Rust-Android-Toolchain, NDK, cargo-tauri,
+# Release-Keystore). Bau-Server = der Forgejo-Server (BUILD_HOST/BUILD_USER);
+# der App-Server (SERVER_HOST) betreibt nur noch die App und baut nicht mehr.
+# SERVER_SSH_KEY ist derselbe Schlüssel für beide Hosts. Der Play-Console-Upload läuft
 # automatisch am Ende von desktop/android-release.sh (Service-Account aus
 # secrets/play-service-account.json; Aufgabe 659).
 #
@@ -49,7 +51,7 @@ jobs:
           # sofortiges "Host key verification failed" ohne Ausgabe (Fehler #34).
           keyscan_ok=""
           for i in 1 2 3 4 5; do
-            ssh-keyscan -p 1612 ${{ secrets.SERVER_HOST }} > /tmp/ssh_keyscan.out 2>/dev/null || true
+            ssh-keyscan -p 1612 ${{ secrets.BUILD_HOST }} > /tmp/ssh_keyscan.out 2>/dev/null || true
             if [ -s /tmp/ssh_keyscan.out ]; then cat /tmp/ssh_keyscan.out >> ~/.ssh/known_hosts; keyscan_ok=1; break; fi
             echo "[setup-ssh] ssh-keyscan Versuch $i ohne Ergebnis — neuer Versuch in 3s…"; sleep 3
           done
@@ -71,7 +73,7 @@ jobs:
       - name: Build signed APK/AAB, Forgejo-Release + Play-Console-Upload (unter Build-Lock)
         run: |
           ssh -i ~/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes \
-            ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
+            ${{ secrets.BUILD_USER }}@${{ secrets.BUILD_HOST }} '
               exec 9>/root/.aregoland-build.lock
               echo "[build-lock] warte auf gemeinsamen Build-Lock…"
               flock -w 3600 9 || { echo "[build-lock] Lock nach 3600s nicht erhalten — anderer Build hängt (/root/.aregoland-build.lock)."; exit 1; }

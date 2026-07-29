@@ -9,10 +9,14 @@ name: Build Aregoland Desktop (Linux + Windows)
 #   - push auf tags desktop-v*
 #
 # Pattern wie android-tauri-release.yml: Action-Runner ist nur SSH-Proxy, der
-# eigentliche Build läuft auf dem Aregoland-Server (Rust-Toolchain, Tauri-
-# CLI, cargo-xwin sind dort vor-installiert — siehe desktop/release.sh).
+# eigentliche Build läuft auf dem BAU-SERVER (Rust-Toolchain, Tauri-CLI,
+# cargo-xwin sind dort vor-installiert — siehe desktop/release.sh).
 # Das Skript lädt die Artefakte direkt zum Forgejo-Release via API hoch
 # (analog desktop/android-release.sh).
+#
+# Bau-Server = der Forgejo-Server (BUILD_HOST/BUILD_USER). Der App-Server
+# (SERVER_HOST) betreibt nur noch die App — dort wird nicht mehr gebaut.
+# SERVER_SSH_KEY ist derselbe Schlüssel für beide Hosts.
 on:
   workflow_dispatch:
   push:
@@ -32,7 +36,7 @@ jobs:
           # sofortiges "Host key verification failed" ohne Ausgabe (Fehler #34).
           keyscan_ok=""
           for i in 1 2 3 4 5; do
-            ssh-keyscan -p 1612 ${{ secrets.SERVER_HOST }} > /tmp/ssh_keyscan.out 2>/dev/null || true
+            ssh-keyscan -p 1612 ${{ secrets.BUILD_HOST }} > /tmp/ssh_keyscan.out 2>/dev/null || true
             if [ -s /tmp/ssh_keyscan.out ]; then cat /tmp/ssh_keyscan.out >> ~/.ssh/known_hosts; keyscan_ok=1; break; fi
             echo "[setup-ssh] ssh-keyscan Versuch $i ohne Ergebnis — neuer Versuch in 3s…"; sleep 3
           done
@@ -45,7 +49,7 @@ jobs:
       - name: Build desktop bundles + upload to release (unter Build-Lock)
         run: |
           ssh -i ~/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes \
-            ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
+            ${{ secrets.BUILD_USER }}@${{ secrets.BUILD_HOST }} '
               exec 9>/root/.aregoland-build.lock
               echo "[build-lock] warte auf gemeinsamen Build-Lock…"
               flock -w 3600 9 || { echo "[build-lock] Lock nach 3600s nicht erhalten — anderer Build hängt (/root/.aregoland-build.lock)."; exit 1; }
