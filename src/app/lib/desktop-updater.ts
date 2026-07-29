@@ -2,8 +2,16 @@
  * Aregoland — Desktop-Selbst-Updater (Aufgabe 493).
  *
  * Schmale Brücke zum offiziellen Tauri-Updater-Plugin. Nur die installierte
- * Desktop-Hülle (Tauri-Webview) hat den Updater; im normalen Browser und in der
- * Android-Hülle ist alles hier ein No-Op (`isTauri()` ist dort falsch).
+ * Desktop-Hülle hat den Updater.
+ *
+ * ACHTUNG, Stolperstein: `isTauri()` allein reicht als Schranke NICHT — seit die
+ * Android-Hülle ebenfalls auf Tauri läuft, ist `isTauri()` DORT AUCH wahr. Das
+ * Updater-Plugin ist auf Android aber gar nicht eingebaut (`#[cfg(desktop)]` in
+ * `desktop/src-tauri/src/lib.rs`; die Mobil-Hülle wird über den Play Store
+ * aktualisiert). Ein Aufruf lief dort also ins Leere und endete als generischer
+ * Fehler — die Einstellungs-Karte zeigte „Prüfe deine Internetverbindung",
+ * obwohl das Gerät online war und die Suche schlicht nie funktionieren konnte.
+ * Darum schließt {@link isDesktopShell} die native Hülle ausdrücklich aus.
  *
  * WAS DER UPDATER MACHT (nur die Hülle, nicht der Web-Inhalt):
  *   - `getShellVersion()`  liefert die Version der installierten .exe.
@@ -28,6 +36,7 @@
  */
 
 import { isTauri } from './tauri-bridge';
+import { isNativeShell } from './native/bridge';
 
 const AUTO_CHECK_KEY = 'aregoland_desktop_auto_check';
 const AUTO_INSTALL_KEY = 'aregoland_desktop_auto_install';
@@ -41,9 +50,16 @@ export interface ShellUpdate {
   downloadAndInstall: (onEvent?: (e: unknown) => void) => Promise<void>;
 }
 
-/** True nur in der Aregoland-Desktop-Hülle (Tauri). */
+/**
+ * True NUR in der Aregoland-Desktop-Hülle (Windows/Mac/Linux).
+ *
+ * Die Android-Hülle läuft ebenfalls auf Tauri, hat aber keinen Updater — sie
+ * muss hier ausdrücklich raus (siehe Datei-Kopf). `isNativeShell()` ist genau
+ * dann wahr, wenn das Brücken-Plugin `platform: 'android'` gemeldet hat; auf
+ * PC-Tauri liefert derselbe Stub bewusst „kein Android-Shell".
+ */
 export function isDesktopShell(): boolean {
-  return isTauri();
+  return isTauri() && !isNativeShell();
 }
 
 // Das zuletzt gefundene Update — von der Start-Prüfung gesetzt, vom Banner

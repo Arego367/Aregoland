@@ -48,7 +48,17 @@ type CheckState =
   | { kind: "upToDate" }
   | { kind: "available"; update: ShellUpdate }
   | { kind: "installing" }
-  | { kind: "error" };
+  // `offline` trennt die beiden Ursachen, die vorher beide als „Prüfe deine
+  // Internetverbindung" herauskamen: wirklich kein Netz — oder die Abfrage
+  // selbst ging schief, obwohl das Gerät online ist. Der zweite Fall schickte
+  // den Nutzer auf die falsche Fährte (Aras suchte am Handy nach einem
+  // Verbindungsproblem, das es nicht gab).
+  | { kind: "error"; offline: boolean };
+
+/** Ist das Gerät nachweislich ohne Netz? Nur dann darf die Meldung darauf zeigen. */
+function isOffline(): boolean {
+  return typeof navigator !== "undefined" && navigator.onLine === false;
+}
 
 function DesktopUpdateSection({ isOpen, onToggle }: { isOpen: boolean; onToggle: () => void }) {
   const { t } = useTranslation();
@@ -71,7 +81,7 @@ function DesktopUpdateSection({ isOpen, onToggle }: { isOpen: boolean; onToggle:
       const update = await checkForShellUpdate();
       setState(update ? { kind: "available", update } : { kind: "upToDate" });
     } catch {
-      setState({ kind: "error" });
+      setState({ kind: "error", offline: isOffline() });
     }
   }, []);
 
@@ -80,7 +90,7 @@ function DesktopUpdateSection({ isOpen, onToggle }: { isOpen: boolean; onToggle:
     try {
       await installShellUpdate(update); // installiert + startet neu
     } catch {
-      setState({ kind: "error" });
+      setState({ kind: "error", offline: isOffline() });
     }
   }, []);
 
@@ -141,7 +151,11 @@ function DesktopUpdateSection({ isOpen, onToggle }: { isOpen: boolean; onToggle:
             <p className="text-sm text-fg-muted">{t("settings.desktopUpdate.upToDate")}</p>
           )}
           {state.kind === "error" && (
-            <p className="text-sm text-warning">{t("settings.desktopUpdate.checkError")}</p>
+            <p className="text-sm text-warning">
+              {t(state.offline
+                ? "settings.desktopUpdate.checkErrorOffline"
+                : "settings.desktopUpdate.checkError")}
+            </p>
           )}
         </div>
 

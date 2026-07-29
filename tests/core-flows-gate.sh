@@ -167,6 +167,16 @@ SMOKE_TESTS=(
   #        Gegenprobe vor dem Eintragen: erfundenes Kapitel im Verweis -> rot,
   #        Touch-Ziel entfernt -> rot, zurueckgedreht -> gruen.
   tests/help-link.smoke.mjs
+  # SELBST-UPDATER — die Schranke "nur Desktop-Huelle". `isDesktopShell()` war
+  #        schlicht `isTauri()`; seit die ANDROID-Huelle auch auf Tauri laeuft,
+  #        erschien die Karte "App-Aktualisierung" am Handy, wo das
+  #        Updater-Plugin gar nicht eingebaut ist (#[cfg(desktop)]). Der Knopf
+  #        konnte dort nur scheitern und meldete "Pruefe deine
+  #        Internetverbindung" — bei bestem Netz; Aras kam so nicht an ein
+  #        Update. Genau die leise Sorte: nichts wird rot, der Nutzer haengt.
+  #        Gegenprobe vor dem Eintragen: Rueckfall auf reines isTauri() -> rot,
+  #        zurueckgedreht -> gruen.
+  tests/desktop-update-gate.smoke.mjs
   # CHAT — Ende-zu-Ende-Verschluesselung der Nachrichten (Signal/MLS-Fundament)
   #        + Sicherheitsnummer-Algorithmus (MITM-Schutz, treibt fail-closed)
   tests/mls.smoke.mjs

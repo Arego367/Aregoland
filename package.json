@@ -24,6 +24,7 @@
     "test:space-member-name": "tsx tests/space-member-name.smoke.mjs",
     "test:calls": "tsx tests/call-log.smoke.mjs",
     "test:call-room-token": "tsx tests/call-room-token.smoke.mjs",
+    "test:desktop-update-gate": "tsx tests/desktop-update-gate.smoke.mjs",
     "test:storage-limit": "tsx tests/storage-limit.smoke.mjs",
     "test:device-keep-mode": "tsx tests/device-keep-mode.smoke.mjs",
     "test:media-preview": "tsx tests/media-preview.smoke.mjs",
