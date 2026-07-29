@@ -153,8 +153,9 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
                   <CheckCircle size={20} aria-hidden="true" />
                 </div>
                 <div>
+                  {/* Kein „Premium"-Etikett mehr — Aregoland ist kostenlos, es
+                      gibt keinen Bezahl-Tarif, den dieser Schalter bräuchte. */}
                   <div className="font-medium text-sm text-fg">{t('discover.verifiedOnly')}</div>
-                  <div className="text-xs text-warning">{t('discover.premiumFeature')}</div>
                 </div>
               </div>
               <Toggle
@@ -221,7 +222,7 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
                 {showVerifiedOnly && <CheckCircle size={10} className="text-warning-fg" />}
               </span>
               <span className="text-xs font-medium text-fg text-start">
-                {t('discover.verifiedOnly')} <span className="text-warning opacity-80">({t('discover.premium')})</span>
+                {t('discover.verifiedOnly')}
               </span>
             </button>
           </div>

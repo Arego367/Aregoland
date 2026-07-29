@@ -360,7 +360,7 @@ Privates und Arbeit getrennt halten? Aregoland kennt „Profile". Jedes Profil h
 
 In Einstellungen → MODULE → **Wolke** gibt es den Abschnitt **„Daten löschen"** mit drei Zeilen. Sie sehen ähnlich aus, machen aber sehr Unterschiedliches — bitte ruhig lesen, bevor du tippst.
 
-**Lokal löschen — App-Cache leeren, Konto bleibt.** Räumt nur die App-Daten auf **diesem** Gerät weg (Chats, Kontakte, Kalender, Profil-Texte). AL-ID, EUDI-Hash und Abo bleiben auf dem Server. Nach dem Bestätigen lädt die App neu und holt deine Daten nach und nach wieder rein. Sprache und Dark-Mode bleiben erhalten. Gut bei „App fühlt sich verklemmt an" oder „Gerät kurz aus der Hand geben".
+**Lokal löschen — App-Cache leeren, Konto bleibt.** Räumt nur die App-Daten auf **diesem** Gerät weg (Chats, Kontakte, Kalender, Profil-Texte). AL-ID und EUDI-Hash bleiben auf dem Server. Nach dem Bestätigen lädt die App neu und holt deine Daten nach und nach wieder rein. Sprache und Dark-Mode bleiben erhalten. Gut bei „App fühlt sich verklemmt an" oder „Gerät kurz aus der Hand geben".
 
 **Konto zurücksetzen — endgültig.** Dein Konto ist danach **weg** — auf allen Geräten und auf dem Server, nicht wiederherstellbar. Alle Geräte-IDs unter deinem EUDI-Hash werden gelöscht, das Push-Token entfernt, Räume in denen du Gründer warst aufgelöst. Zweistufige Bestätigung; **online und auf einem vertrauten (EUDI-bestätigten) Gerät** erforderlich — sonst ist der Knopf grau. Willst du Daten behalten, exportiere sie **vorher** (Einstellungen → MODULE → Wolke → „Alle Daten exportieren"). Deine Geräte-IDs sind danach 30 Tage gesperrt, dann „vergessen".
 
