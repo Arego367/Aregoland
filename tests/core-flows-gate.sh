@@ -583,6 +583,60 @@ for t in "${SMOKE_TESTS[@]}"; do
 done
 echo "Phase 1 gruen."
 
+# ── Phase 1b: ALLE Signaling-Server-Smokes — per GLOB, bewusst nicht kuratiert ─
+# Anlass 930 (Bestandsaufnahme 930b/930d): die ~70 Server-Smokes liefen in KEINEM
+# Workflow. Sie verrotteten unbemerkt — `space-cross-owner` (872),
+# `desktop-cross-device` (930a) und `al-id-profile` (930c) waren alle drei laengst
+# kaputt, ohne dass je etwas rot wurde. Gefunden nur, weil zufaellig jemand
+# hinsah. Eine Pruefung, die niemand laufen laesst, beweist nichts.
+#
+# WARUM HIER EIN GLOB, obwohl die Liste oben ausdruecklich KURATIERT ist:
+# Das ist kein Widerspruch, sondern zwei verschiedene Lagen. In `tests/` liegen
+# auch veraltete Tests (Test-Rot aus alten Refactors) — ein Glob machte das Gate
+# dort dauerhaft rot und damit wertlos. Der Ordner `signaling-server/` ist anders:
+# jeder Smoke dort startet einen echten Server und klopft ihn ab, und der ganze
+# Bestand ist verifiziert gruen (alle einzeln durchgelaufen, ~81 s zusammen).
+# Eine feste Liste wuerde hier genau den Fehler wiederholen, gegen den die Phase
+# gebaut ist: der NAECHSTE neu angelegte Smoke fiele wieder aus dem Netz. Der
+# Glob ist der Zweck, nicht die Bequemlichkeit.
+#
+# Nacheinander, nie parallel: jeder Smoke bootet seinen eigenen Server auf einem
+# FESTEN Port — parallel gibt es Port-Kollisionen (Befund 930b). Die Server-
+# Abhaengigkeiten (`npm ci`) stellt der Block oben schon sicher.
+#
+# Fehlschlaege werden GESAMMELT statt beim ersten abzubrechen: bricht etwas im
+# Server, faellt meist ein ganzes Buendel — dann will man alle Namen auf einmal
+# sehen, nicht einen pro Deploy-Versuch. Die Phase kostet ohnehin nur ~81 s.
+echo
+echo "── Phase 1b: Signaling-Server-Smokes (alle, per Glob) ──────────────"
+SIGNALING_RED=()
+SIGNALING_RUN=0
+for f in signaling-server/*.smoke.mjs; do
+  # Die paar Server-Smokes, die oben schon einzeln (mit Begruendung) in der
+  # kuratierten Liste stehen, laufen nicht zweimal.
+  already=0
+  for t in "${SMOKE_TESTS[@]}"; do
+    if [ "$t" = "$f" ]; then already=1; break; fi
+  done
+  if [ "$already" = "1" ]; then
+    echo "--- $f (lief schon in Phase 1)"
+    continue
+  fi
+  echo ">>> $f"
+  if node "$f"; then
+    SIGNALING_RUN=$((SIGNALING_RUN + 1))
+  else
+    SIGNALING_RED+=("$f")
+  fi
+done
+if [ ${#SIGNALING_RED[@]} -gt 0 ]; then
+  echo
+  echo "Phase 1b ROT — diese Server-Smokes sind fehlgeschlagen:"
+  for f in "${SIGNALING_RED[@]}"; do echo "   ✗ $f"; done
+  exit 1
+fi
+echo "Phase 1b gruen (${SIGNALING_RUN} Server-Smokes)."
+
 # ── Phase 2: Browser-E2E (Playwright) ────────────────────────────────────────
 # Deterministische Specs + die echten WebRTC-Anruf-Tests. Die WebRTC-Tests bauen
 # ECHTE Verbindungen ueber einen eigenen Signaling-Server-Subprozess auf — das ist
