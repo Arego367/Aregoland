@@ -158,10 +158,18 @@ class CallScreenVisibleArgs {
         // READ_MEDIA_IMAGES/VIDEO ab Android 13, READ_EXTERNAL_STORAGE darunter.
         // requestPermissionForAlias("media", …) fragt alle an; das System ignoriert
         // die jeweils SDK-fremde Permission stumm (maxSdkVersion im Manifest).
+        //
+        // READ_MEDIA_VISUAL_USER_SELECTED muss MIT angefragt werden: erst dann
+        // zeigt der Dialog ab Android 14 die Stufe „Ausgewählte Fotos zulassen",
+        // und nur dann bleibt die Auswahl über das Prozess-Ende hinaus bestehen.
+        // Auf Android ≤ 13 kennt die Plattform sie nicht und lehnt sie stumm ab —
+        // das Ergebnis liest ohnehin PhotoBackupObserver.hasPermissions() selbst,
+        // nicht der Alias-Status.
         Permission(
             strings = [
                 Manifest.permission.READ_MEDIA_IMAGES,
                 Manifest.permission.READ_MEDIA_VIDEO,
+                Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
                 Manifest.permission.READ_EXTERNAL_STORAGE,
             ],
             // Literal statt der companion-Konstante: eine Klassen-Annotation
@@ -360,11 +368,14 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
     // Foto-Sicherung (Aufgabe 497ap). Lazy: der ContentObserver wird erst beim
     // ersten Enable registriert. Der emit-Callback feuert das Tauri-Plugin-Event
     // `photoBackupBatch` auf dem UI-Thread (trigger erreicht so sicher die WebView).
-    private val photoBackup: PhotoBackupObserver by lazy {
+    // Der Lazy-Halter bleibt greifbar, damit der Resume-Haken unten den Beobachter
+    // nur anstößt, wenn es ihn überhaupt schon gibt (sonst legte jedes Resume ihn an).
+    private val photoBackupLazy = lazy {
         PhotoBackupObserver(activity.applicationContext) { batch ->
             activity.runOnUiThread { trigger("photoBackupBatch", batch) }
         }
     }
+    private val photoBackup: PhotoBackupObserver by photoBackupLazy
 
     /**
      * Plugin-Lifecycle: sobald die WebView lädt, zuerst die Root-Detection
@@ -755,34 +766,55 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
         invoke.resolve(JSObject().put("value", photoBackup.isRunning()))
     }
 
-    /** Sind die Lese-Permissions erteilt? { value: Boolean }. */
+    /**
+     * Reicht das erteilte Recht zum Lesen? { value: Boolean }. True auch beim
+     * Teil-Zugriff („Ausgewählte Fotos zulassen", Android 14+) und wenn nur EINE
+     * Familie erlaubt ist — dann sichert die App eben nur das Erlaubte, statt mit
+     * „keine Berechtigung" ganz auszufallen.
+     */
     @Command
     fun hasMediaPermissions(invoke: Invoke) {
         invoke.resolve(JSObject().put("value", photoBackup.hasPermissions()))
     }
 
     /**
-     * Stößt die Laufzeit-Permission-Anfrage an. Sind die Permissions schon da,
-     * direkt das Ergebnis-Event feuern; sonst über den Tauri-Permission-Mechanismus
-     * (requestPermissionForAlias) anfragen — das Resultat liefert [onMediaPermissionResult].
-     * Fire-and-forget für das Frontend: der invoke wird (vom Callback) aufgelöst,
-     * das eigentliche Ergebnis kommt als Event.
+     * Stößt die Laufzeit-Permission-Anfrage an. Nur bei VOLLEM Zugriff auf beide
+     * Familien wird der Dialog übersprungen — bei Teil-Zugriff muss er erneut
+     * aufgehen, damit der Nutzer seine Foto-Auswahl erweitern kann (Androids
+     * Muster: nochmal anfragen = Wiederauswahl-Dialog). Sonst über den Tauri-
+     * Permission-Mechanismus (requestPermissionForAlias) anfragen — das Resultat
+     * liefert [onMediaPermissionResult]. Fire-and-forget für das Frontend: der
+     * invoke wird (vom Callback) aufgelöst, das Ergebnis kommt als Event.
      */
     @Command
     fun requestMediaPermissions(invoke: Invoke) {
-        if (photoBackup.hasPermissions()) {
-            trigger("photoBackupPermissionResult", JSObject().put("granted", true))
+        if (photoBackup.hasFullPermissions()) {
+            trigger(
+                "photoBackupPermissionResult",
+                JSObject().put("granted", true).put("mode", photoBackup.accessModeName()),
+            )
             invoke.resolve()
             return
         }
         requestPermissionForAlias(MEDIA_PERMISSION_ALIAS, invoke, "onMediaPermissionResult")
     }
 
-    /** Callback nach der Permission-Anfrage: Ergebnis als Event feuern + invoke lösen. */
+    /**
+     * Callback nach der Permission-Anfrage: Ergebnis als Event feuern + invoke
+     * lösen. `mode` sagt zusätzlich, WIE viel erteilt wurde ("full"/"partial"/
+     * "none") — beim Teil-Zugriff sieht die App nur die freigegebenen Elemente.
+     * Danach den laufenden Beobachter nachziehen: bei Teil-Zugriff meldet der
+     * MediaStore eine frisch erweiterte Freigabe nicht zuverlässig als
+     * Inhalts-Änderung, ohne diesen Anstoß bliebe sie liegen.
+     */
     @PermissionCallback
     fun onMediaPermissionResult(invoke: Invoke) {
         val granted = photoBackup.hasPermissions()
-        trigger("photoBackupPermissionResult", JSObject().put("granted", granted))
+        trigger(
+            "photoBackupPermissionResult",
+            JSObject().put("granted", granted).put("mode", photoBackup.accessModeName()),
+        )
+        photoBackup.refreshAccess()
         invoke.resolve()
     }
 
@@ -1673,7 +1705,23 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
         val app = activity.application
         val self = activity
         val cb = object : Application.ActivityLifecycleCallbacks {
-            override fun onActivityResumed(a: Activity) { if (a === self) isAppVisible.set(true) }
+            override fun onActivityResumed(a: Activity) {
+                if (a !== self) return
+                isAppVisible.set(true)
+                // Foto-Sicherung bei Teil-Zugriff (900): ändert der Nutzer seine
+                // Foto-Freigabe in den Android-Einstellungen, kommt darüber KEINE
+                // MediaStore-Inhalts-Meldung — ohne diesen Blick bei der Rückkehr
+                // bliebe die frisch freigegebene Auswahl ungesichert liegen.
+                // Bewusst NUR beim Teil-Zugriff: bei vollem Zugriff meldet der
+                // ContentObserver jede neue Aufnahme ohnehin, ein Scan bei jeder
+                // Rückkehr wäre nur Arbeit im Haupt-Thread ohne Gewinn.
+                if (photoBackupLazy.isInitialized() &&
+                    photoBackup.isRunning() &&
+                    photoBackup.accessModeName() == "partial"
+                ) {
+                    photoBackup.refreshAccess()
+                }
+            }
             override fun onActivityPaused(a: Activity) { if (a === self) isAppVisible.set(false) }
             override fun onActivityCreated(a: Activity, s: Bundle?) {}
             override fun onActivityStarted(a: Activity) {}

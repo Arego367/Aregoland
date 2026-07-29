@@ -53,9 +53,19 @@
       Ergebnis kommt als `photoBackupPermissionResult`-Event. EISERNE REGEL:
       die gelesenen Bytes verschlüsselt das Frontend und lädt sie direkt in die
       eigene Wolke des Nutzers — nichts läuft über den Server.
+
+      READ_MEDIA_VISUAL_USER_SELECTED (Teil-Zugriff, ab Android 14 / API 34):
+      erst durch diese Deklaration bietet der Berechtigungs-Dialog überhaupt
+      „Ausgewählte Fotos zulassen" an — und nur mit ihr bleibt die Auswahl über
+      das Prozess-Ende hinaus bestehen. Wählt der Nutzer sie, sind
+      READ_MEDIA_IMAGES/VIDEO NICHT erteilt und der MediaStore zeigt nur die
+      freigegebenen Elemente; ohne diese Zeile fiel die Foto-Sicherung dann
+      komplett aus („keine Berechtigung"). Auf Android ≤ 13 kennt die Plattform
+      die Permission nicht und ignoriert sie stumm — kein maxSdkVersion nötig.
     -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
 

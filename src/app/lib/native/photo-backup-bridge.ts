@@ -53,8 +53,13 @@ export async function isPhotoBackupRunning(): Promise<boolean> {
   catch { return false; }
 }
 
-/** True wenn READ_MEDIA_IMAGES + READ_MEDIA_VIDEO (Android 13+) bzw.
- *  READ_EXTERNAL_STORAGE (≤ 12) erteilt sind. */
+/** True, sobald die Hülle IRGENDEINE Medien-Familie lesen darf (900): voller
+ *  Zugriff auf Bilder und/oder Videos (READ_MEDIA_IMAGES/VIDEO ab Android 13,
+ *  READ_EXTERNAL_STORAGE darunter) ODER der Teil-Zugriff „Ausgewählte Fotos
+ *  zulassen" (READ_MEDIA_VISUAL_USER_SELECTED, ab Android 14). Beim Teil-Zugriff
+ *  sieht die App nur die freigegebenen Elemente — neue Aufnahmen erst, wenn der
+ *  Nutzer sie zusätzlich freigibt. Welche Stufe es ist, sagt das Feld `mode` im
+ *  Permission-Ergebnis-Event. */
 export async function hasMediaPermissions(): Promise<boolean> {
   if (!hasTauriAndroidShell()) return false;
   try { return await invokeNativePlugin<boolean>('has_media_permissions'); }
