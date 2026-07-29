@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { parseText, type Block, type CellAlign, type Inline } from "@/app/lib/text-format";
+import { inlineText, parseText, sectionAnchor, type Block, type CellAlign, type Inline } from "@/app/lib/text-format";
 import ContentLink from "@/app/components/ContentLink";
 
 // 0 App Modul.md 0.1.28: Die EINE Anzeige für formatierten Text — Gegenstück zur
@@ -115,7 +115,7 @@ function InlineView({ nodes, styles }: { nodes: Inline[]; styles: Styles }) {
   );
 }
 
-function BlockView({ block, styles }: { block: Block; styles: Styles }) {
+function BlockView({ block, styles, anchors }: { block: Block; styles: Styles; anchors?: boolean }) {
   const { t } = useTranslation();
 
   switch (block.kind) {
@@ -128,8 +128,20 @@ function BlockView({ block, styles }: { block: Block; styles: Styles }) {
 
     case "heading": {
       const Tag = HEADING_TAG[block.level - 1];
+      // Sprungmarke nur, wo sie bestellt ist (Anleitung): sonst stünde dieselbe
+      // Kennung mehrfach im Dokument, sobald zwei Texte gleiche Überschriften
+      // tragen — doppelte Kennungen verwirren Screenreader.
+      const id = anchors ? sectionAnchor(inlineText(block.children)) || undefined : undefined;
       return (
-        <Tag className={styles.h[block.level - 1]}>
+        <Tag
+          id={id}
+          // Angesprungene Überschrift bekommt den Fokus (EAA: Tastatur und
+          // Screenreader landen im Kapitel, nicht am Seitenanfang). Nur dort
+          // fokussierbar, wo es auch eine Sprungmarke gibt — sonst nähme es
+          // unnötig Platz in der Tab-Ordnung ein.
+          tabIndex={id ? -1 : undefined}
+          className={`${styles.h[block.level - 1]}${id ? " scroll-mt-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded" : ""}`}
+        >
           <InlineView nodes={block.children} styles={styles} />
         </Tag>
       );
@@ -146,7 +158,7 @@ function BlockView({ block, styles }: { block: Block; styles: Styles }) {
             <li key={i} className={styles.li}>
               <InlineView nodes={item.children} styles={styles} />
               {item.sub.map((sub, j) => (
-                <BlockView key={j} block={sub} styles={styles} />
+                <BlockView key={j} block={sub} styles={styles} anchors={anchors} />
               ))}
             </li>
           ))}
@@ -158,7 +170,7 @@ function BlockView({ block, styles }: { block: Block; styles: Styles }) {
       return (
         <blockquote className={styles.quote}>
           {block.blocks.map((b, i) => (
-            <BlockView key={i} block={b} styles={styles} />
+            <BlockView key={i} block={b} styles={styles} anchors={anchors} />
           ))}
         </blockquote>
       );
@@ -228,17 +240,23 @@ interface FormattedTextProps {
   text: string;
   /** `reader` = langer Text auf eigenem Bildschirm, `compact` = Text in einer Karte. */
   variant?: FormattedTextVariant;
+  /**
+   * Überschriften bekommen Sprungmarken (`sectionAnchor`), damit der
+   * Hilfe-Verweis (0.1.34) in ein Kapitel springen kann. Nur für Texte
+   * einschalten, von denen genau einer auf der Seite steht — die Anleitung.
+   */
+  anchors?: boolean;
   className?: string;
 }
 
-export default function FormattedText({ text, variant = "reader", className }: FormattedTextProps) {
+export default function FormattedText({ text, variant = "reader", anchors, className }: FormattedTextProps) {
   const blocks = useMemo(() => parseText(text), [text]);
   const styles = STYLES[variant];
 
   return (
     <div className={className}>
       {blocks.map((block, i) => (
-        <BlockView key={i} block={block} styles={styles} />
+        <BlockView key={i} block={block} styles={styles} anchors={anchors} />
       ))}
     </div>
   );

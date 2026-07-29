@@ -137,6 +137,16 @@ SMOKE_TESTS=(
   #        kein Browser -> unter 1 s. Gegenprobe vor dem Eintragen: try/catch beim
   #        Lesen entfernt -> Test wirft, zurueckgedreht -> gruen.
   tests/duration-presets.smoke.mjs
+  # HILFE-VERWEIS (0 App Modul.md 0.1.34): loest die dauersichtbaren Erklaer-Boxen
+  #        ab — die Erklaerung steht nur noch in der Anleitung, die Seite zeigt
+  #        bloss hin. Damit haengt jede Erklaerung an einem Ziel, das leise
+  #        wegbrechen kann: wird eine Ueberschrift in Bedienung/ umbenannt oder
+  #        eine Datei nicht in public/bedienung gespiegelt, landet der Nutzer
+  #        stumm am Dateianfang statt im Kapitel — beim Klicken faellt das nie
+  #        auf. Der Test prueft jeden gebauten Verweis gegen die echte Anleitung.
+  #        Gegenprobe vor dem Eintragen: erfundenes Kapitel im Verweis -> rot,
+  #        Touch-Ziel entfernt -> rot, zurueckgedreht -> gruen.
+  tests/help-link.smoke.mjs
   # CHAT — Ende-zu-Ende-Verschluesselung der Nachrichten (Signal/MLS-Fundament)
   #        + Sicherheitsnummer-Algorithmus (MITM-Schutz, treibt fail-closed)
   tests/mls.smoke.mjs
@@ -734,6 +744,22 @@ PLAYWRIGHT_TESTS=(
   #       zugehoerigen Tests rot, zurueckgedreht -> gruen. Ohne
   #       Browser-Anmeldung und ohne WebRTC -> ~23 s, deterministisch.
   tests/select-menu.spec.ts
+  # HILFE-VERWEIS, SPRUNG INS KAPITEL (0 App Modul.md 0.1.34) — die Haelfte, die
+  #       man am Code NICHT sieht. Der Verweis loest die dauersichtbaren
+  #       Erklaer-Boxen ab; die Erklaerung steht nur noch in der Anleitung. Damit
+  #       haengt alles daran, dass der Sprung im ECHTEN Aufbau sitzt: die
+  #       Anleitung wird nachgeladen, die Hilfe-Seite reicht Datei und Kapitel
+  #       erst beim Einhaengen weiter, und gesprungen werden darf genau einmal —
+  #       nicht zu frueh (Text noch nicht da), nicht zu spaet (Auftrag schon
+  #       abgeraeumt). Genau dort war die erste Fassung falsch: ein Aufraeumer
+  #       brach den Sprung ab, den er ausloesen sollte. Beim Klicken sieht man
+  #       davon nichts — die Seite geht auf, nur eben oben. Geprueft: Kapitel
+  #       steht im Sichtfeld und der Anfang der Anleitung ist rausgescrollt, der
+  #       Fokus sitzt auf der Ueberschrift (EAA), Verweis ohne Kapitel oeffnet
+  #       oben, umbenanntes Kapitel fuehrt nicht ins Leere. Gegenprobe vor dem
+  #       Eintragen: Sprung ausgebaut -> rot; Marken-Format geaendert -> rot;
+  #       zurueckgedreht -> gruen. Ohne WebRTC -> ~12 s, deterministisch.
+  tests/help-link-jump.spec.ts
   # TERMIN-DAUER — erste Umsetzung von "Waehlen und Verwalten trennen"
   #       (0 App Modul.md 0.1.32) am echten Termin-Formular. Die Dauer-Liste tat
   #       frueher beides gleichzeitig: an jeder Zeile ein Loeschen-Kreuz, unten

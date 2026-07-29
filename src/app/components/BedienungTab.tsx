@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { BookOpen, ChevronRight, Search } from "lucide-react";
 import bedienungIndex from "../data/bedienung-index.generated";
+import { HELP_TARGET_EVENT, type HelpTarget } from "@/app/lib/help-target";
+import { sectionAnchor } from "@/app/lib/text-format";
 import AppHeader from "./AppHeader";
 import FormattedText from "./FormattedText";
 import SettingsCard from "./SettingsCard";
@@ -9,6 +11,8 @@ import SettingsCard from "./SettingsCard";
 interface BedienungTabProps {
   onBack: () => void;
   initialFile?: string | null;
+  /** Überschrift des Kapitels, zu dem gesprungen werden soll (0 App Modul.md 0.1.34). */
+  initialSection?: string | null;
   onInitialFileConsumed?: () => void;
   onOpenProfile: () => void;
   onOpenQRCode: () => void;
@@ -16,35 +20,64 @@ interface BedienungTabProps {
   onOpenHelp?: () => void;
 }
 
-export default function BedienungTab({ onBack, initialFile, onInitialFileConsumed, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp }: BedienungTabProps) {
+export default function BedienungTab({ onBack, initialFile, initialSection, onInitialFileConsumed, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp }: BedienungTabProps) {
   const { t } = useTranslation();
   const [activeFile, setActiveFile] = useState<string | null>(initialFile ?? null);
   const [query, setQuery] = useState("");
+  // Kapitel, das nach dem Aufbau angesprungen werden soll. Steht schon beim
+  // ersten Zeichnen fest, wenn der Verweis eines mitgebracht hat.
+  const [jumpTo, setJumpTo] = useState<string | null>(initialSection ?? null);
 
-  // Deep-Link: Sub f 1137f. Externer Aufruf (z.B. "Mehr Infos"-Link in der
-  // Gefahrenzone der Einstellungen) setzt eine Datei vor — wir scrollen direkt
-  // in den Reader. Window-Event als zusätzlicher Pfad, falls der Tab schon
-  // gemountet ist und nur die Datei wechseln soll.
+  // Deep-Link: Sub f 1137f. Externer Aufruf (Hilfe-Verweis 0.1.34, „Mehr Infos"
+  // in der Gefahrenzone) setzt eine Datei vor — wir springen direkt in den
+  // Reader. Window-Event als zusätzlicher Pfad, falls der Tab schon gemountet
+  // ist und nur die Datei wechseln soll.
   useEffect(() => {
     if (initialFile && bedienungIndex.some((e) => e.file === initialFile)) {
       setActiveFile(initialFile);
+      if (initialSection) setJumpTo(initialSection);
       onInitialFileConsumed?.();
     }
-  }, [initialFile, onInitialFileConsumed]);
+  }, [initialFile, initialSection, onInitialFileConsumed]);
 
   useEffect(() => {
     const handler = (event: Event) => {
-      const detail = (event as CustomEvent<{ file?: string }>).detail;
+      const detail = (event as CustomEvent<HelpTarget>).detail;
       const file = detail?.file;
       if (file && bedienungIndex.some((e) => e.file === file)) {
+        setJumpTo(detail?.section ?? null);
         setActiveFile(file);
       }
     };
-    window.addEventListener("aregoland-open-bedienung", handler as EventListener);
-    return () => window.removeEventListener("aregoland-open-bedienung", handler as EventListener);
+    window.addEventListener(HELP_TARGET_EVENT, handler as EventListener);
+    return () => window.removeEventListener(HELP_TARGET_EVENT, handler as EventListener);
   }, []);
 
   const active = activeFile ? bedienungIndex.find((e) => e.file === activeFile) ?? null : null;
+
+  // Sprung ins Kapitel. Läuft nach dem Aufbau der Anzeige, darum steht die
+  // Überschrift hier sicher im Dokument. Findet sich die Überschrift nicht
+  // (umbenannt), bleibt es beim Dateianfang — der Verweis führt nie ins Leere.
+  // EAA: der Fokus wandert mit, sonst säße er nach dem Sprung weiter am
+  // Seitenanfang und Tastatur/Screenreader läsen wieder von vorn.
+  //
+  // `setJumpTo(null)` sorgt fürs Einmal-Springen. Der Bild-Takt wird bewusst
+  // NICHT wieder abbestellt: dieser Effekt läuft direkt danach ein zweites Mal
+  // (der Auftrag ist ja abgeräumt), und ein Aufräumer würde genau den Sprung
+  // abbrechen, auf den wir warten. Ein Takt, der ins Leere läuft, tut nichts —
+  // dann findet er die Überschrift schlicht nicht mehr.
+  useEffect(() => {
+    if (!active || !jumpTo) return;
+    const id = sectionAnchor(jumpTo);
+    setJumpTo(null);
+    if (!id) return;
+    requestAnimationFrame(() => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.focus({ preventScroll: true });
+      el.scrollIntoView({ block: "start" });
+    });
+  }, [active, jumpTo]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -68,7 +101,9 @@ export default function BedienungTab({ onBack, initialFile, onInitialFileConsume
 
         <div className="flex-1 overflow-y-auto p-4 pb-20">
           <article className="max-w-2xl mx-auto">
-            <FormattedText text={active.body} variant="reader" />
+            {/* `anchors`: Überschriften bekommen Sprungmarken, damit der
+                Hilfe-Verweis (0.1.34) ein Kapitel ansteuern kann. */}
+            <FormattedText text={active.body} variant="reader" anchors />
           </article>
         </div>
       </div>

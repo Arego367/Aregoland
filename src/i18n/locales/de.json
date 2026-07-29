@@ -5415,6 +5415,10 @@
       "backToList": "Zurück zur Übersicht",
       "searchPlaceholder": "In der Bedienungsanleitung suchen …",
       "noResults": "Keine Treffer."
+    },
+    "link": {
+      "openAria": "{{topic}} — in der Bedienungsanleitung nachlesen",
+      "readMore": "Ganzes Kapitel in der Bedienungsanleitung"
     }
   },
   "menschen": {

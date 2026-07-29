@@ -4,6 +4,7 @@ import { ChevronRight, MessageCircle, BookOpen, Shield, Phone, Activity, Inbox }
 import AppHeader from "./AppHeader";
 import SettingsCard from "./SettingsCard";
 import { useSupportUnread } from "@/app/hooks/use-support-unread";
+import { HELP_TARGET_EVENT, peekHelpTarget, takeHelpTarget, type HelpTarget } from "@/app/lib/help-target";
 import type { UserIdentity } from "@/app/auth/identity";
 
 const BedienungTab = lazy(() => import("./BedienungTab"));
@@ -26,7 +27,11 @@ interface HelpScreenProps {
 }
 
 export default function HelpScreen({ onBack, identity, initialBedienungFile, onInitialBedienungConsumed, onOpenProfile, onOpenQRCode, onOpenSettings }: HelpScreenProps) {
-  const [active, setActive] = useState<HelpSubmenu>(initialBedienungFile ? "usage" : "main");
+  // 0 App Modul.md 0.1.34: Der Hilfe-Verweis auf einer Seite merkt sein Ziel und
+  // wechselt dann hierher. Wir holen es beim Aufbau ab — das Ereignis unten
+  // käme zu früh, denn beim Antippen gibt es diese Seite noch gar nicht.
+  const [helpTarget, setHelpTarget] = useState<HelpTarget | null>(() => peekHelpTarget());
+  const [active, setActive] = useState<HelpSubmenu>(helpTarget || initialBedienungFile ? "usage" : "main");
   // 570b: Aus der Anliegen-Übersicht angetipptes Anliegen, das der Support-Chat
   // beim Öffnen anzeigen soll. null = jüngstes Anliegen fortführen (Menü-Klick).
   const [supportInitialIssue, setSupportInitialIssue] = useState<number | null>(null);
@@ -34,6 +39,11 @@ export default function HelpScreen({ onBack, identity, initialBedienungFile, onI
   // 642g (#34): letzter Punkt der Spur vor der Anliegen-Zeile — der Eintrag
   // „Meine Anliegen" bekommt bei ungelesener Antwort denselben roten Punkt.
   const supportUnread = useSupportUnread();
+
+  // Das oben nur gelesene Ziel jetzt abräumen — es ist übernommen.
+  useEffect(() => {
+    takeHelpTarget();
+  }, []);
 
   // Sub f (1070): Deep-Link-Event vom Intrusion-Alert öffnet direkt Notfall-Anlaufstellen
   useEffect(() => {
@@ -44,10 +54,18 @@ export default function HelpScreen({ onBack, identity, initialBedienungFile, onI
 
   // Sub f 1137f: Deep-Link-Event vom "Mehr Infos"-Link in der Gefahrenzone öffnet
   // direkt die Bedienungs-Liste; BedienungTab konsumiert den Dateinamen separat.
+  // Greift nur, wenn diese Seite schon offen ist — sonst trägt das gemerkte Ziel
+  // (oben). Das gemerkte Ziel wird hier mit abgeräumt, damit es nicht liegen
+  // bleibt und beim nächsten Öffnen der Hilfe erneut losspringt.
   useEffect(() => {
-    const handler = () => setActive("usage");
-    window.addEventListener("aregoland-open-bedienung", handler);
-    return () => window.removeEventListener("aregoland-open-bedienung", handler);
+    const handler = (event: Event) => {
+      const detail = (event as CustomEvent<HelpTarget>).detail;
+      takeHelpTarget();
+      if (detail?.file) setHelpTarget(detail);
+      setActive("usage");
+    };
+    window.addEventListener(HELP_TARGET_EVENT, handler as EventListener);
+    return () => window.removeEventListener(HELP_TARGET_EVENT, handler as EventListener);
   }, []);
 
   // 625j: Tap auf den „Neue Support-Antwort"-Toast öffnet direkt „Meine Anliegen",
@@ -99,8 +117,12 @@ export default function HelpScreen({ onBack, identity, initialBedienungFile, onI
       <Suspense fallback={<TabLoading />}>
         <BedienungTab
           onBack={goMain}
-          initialFile={initialBedienungFile}
-          onInitialFileConsumed={onInitialBedienungConsumed}
+          initialFile={helpTarget?.file ?? initialBedienungFile}
+          initialSection={helpTarget?.section}
+          onInitialFileConsumed={() => {
+            setHelpTarget(null);
+            onInitialBedienungConsumed?.();
+          }}
           {...accountSlots}
         />
       </Suspense>

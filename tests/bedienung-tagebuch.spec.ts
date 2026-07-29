@@ -32,7 +32,13 @@ const TAGEBUCH = '12 Tagebuch Bedienung.md';
 
 async function openBedienung(page: Page): Promise<void> {
   await page.goto('/');
-  await page.waitForTimeout(800);
+  // Erst warten, bis die App wirklich steht, DANN das Alter setzen. Die alten
+  // festen 800 ms trugen nur bei warmem Vite: war die App noch nicht so weit,
+  // legte der Start danach seinen eigenen (unbestätigten) Alters-Eintrag über
+  // den gesetzten, die Willkommen-Schicht deckte die Oberfläche zu, und der
+  // Klick aufs Kopf-Menü lief in einen Zeitüberlauf — bei einzeln gestarteten
+  // Tests reproduzierbar rot, obwohl an der Bedienung nichts fehlte.
+  await page.waitForSelector('[data-testid="dashboard-tile-diary"]', { timeout: 30_000 });
   await page.evaluate(() => {
     localStorage.setItem(
       'aregoland_fsk',

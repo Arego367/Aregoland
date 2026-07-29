@@ -565,7 +565,8 @@ export function parseText(src: string): Block[] {
   return parseBlocks(capped.replace(/\r\n?/g, "\n").split("\n"), 0);
 }
 
-function inlineText(nodes: Inline[]): string {
+/** Reiner Text einer Zeilen-Folge — ohne Fett/Kursiv/Link-Auszeichnung. */
+export function inlineText(nodes: Inline[]): string {
   let s = "";
   for (const n of nodes) {
     if (n.kind === "text") s += n.value;
@@ -574,6 +575,33 @@ function inlineText(nodes: Inline[]): string {
     else s += inlineText(n.children);
   }
   return s;
+}
+
+/**
+ * Sprungmarke für eine Überschrift, abgeleitet aus ihrem reinen Text.
+ *
+ * Damit spricht der Hilfe-Verweis (0 App Modul.md 0.1.34) ein Kapitel über
+ * **seine Überschrift** an — die Bedienungsanleitung muss keine Marken pflegen,
+ * und wer sie schreibt, muss von der Mechanik nichts wissen. Gleicher Text ⇒
+ * gleiche Marke, auf beiden Seiten mit derselben Funktion gerechnet.
+ *
+ * Umlaute werden ausgeschrieben (ä→ae), damit die Marke sich nicht ändert, wenn
+ * dieselbe Überschrift mal zusammengesetzt (a+¨) statt als ein Zeichen im Text
+ * steht. Alles andere an Buchstaben/Ziffern bleibt erhalten (`\p{L}\p{N}`) —
+ * so trägt die Marke auch in Schriften ohne lateinische Buchstaben.
+ */
+export function sectionAnchor(heading: string): string {
+  const base = heading
+    .normalize("NFC")
+    .trim()
+    .toLowerCase()
+    .replace(/ä/g, "ae")
+    .replace(/ö/g, "oe")
+    .replace(/ü/g, "ue")
+    .replace(/ß/g, "ss")
+    .replace(/[^\p{L}\p{N}]+/gu, "-")
+    .replace(/^-+|-+$/g, "");
+  return base ? `kapitel-${base}` : "";
 }
 
 function blockText(blocks: Block[]): string {
