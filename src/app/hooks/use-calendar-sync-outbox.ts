@@ -837,7 +837,7 @@ export function useCalendarSyncOutbox(opts: {
 
     // Familien-Runde (11.15): Verwalter → Kind-Geräte, offline in die Outbox.
     const onSendFamilyRound = async (e: Event) => {
-      const detail = (e as CustomEvent<{ round: FamilyRound; targetDeviceIds: string[] }>).detail;
+      const detail = (e as CustomEvent<{ round: FamilyRound; targetDeviceIds: string[]; silent?: boolean }>).detail;
       if (!detail?.round || !Array.isArray(detail.targetDeviceIds)) return;
       const msg: FamilyRoundMessage = { _t: 'family_round', senderDeviceId: myDeviceId, round: detail.round };
       for (const target of detail.targetDeviceIds) {
@@ -847,14 +847,18 @@ export function useCalendarSyncOutbox(opts: {
         const sent = await manager.sendFamilyRound(roomId, msg);
         if (!sent) {
           addFamilyRoundPending(roomId, detail.round);
-          wakePeer(target, 'family');
+          // `silent` = reiner Abgleich beim App-Start, kein neues Ereignis.
+          // Ohne diese Schranke meldete jeder App-Start dem Handy „Neue
+          // Familien-Meldung", obwohl niemand etwas getan hatte. Der Stand
+          // liegt trotzdem in der Outbox und geht beim nächsten Treffen raus.
+          if (!detail.silent) wakePeer(target, 'family');
         }
       }
     };
 
     // Familien-Gruppe (11.15): Ersteller → Mitglieder-Geräte, offline in die Outbox.
     const onSendFamilyGroup = async (e: Event) => {
-      const detail = (e as CustomEvent<{ group: FamilyGroup; targetDeviceIds: string[] }>).detail;
+      const detail = (e as CustomEvent<{ group: FamilyGroup; targetDeviceIds: string[]; silent?: boolean }>).detail;
       if (!detail?.group || !Array.isArray(detail.targetDeviceIds)) return;
       const msg: FamilyGroupMessage = { _t: 'family_group', senderDeviceId: myDeviceId, group: detail.group };
       for (const target of detail.targetDeviceIds) {
@@ -864,7 +868,8 @@ export function useCalendarSyncOutbox(opts: {
         const sent = await manager.sendFamilyGroup(roomId, msg);
         if (!sent) {
           addFamilyGroupPending(roomId, detail.group);
-          wakePeer(target, 'family');
+          // Siehe onSendFamilyRound: Start-Abgleich weckt niemanden.
+          if (!detail.silent) wakePeer(target, 'family');
         }
       }
     };

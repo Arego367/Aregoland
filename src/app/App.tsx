@@ -2001,7 +2001,11 @@ export default function App() {
           targets.delete(identity.deviceId);
           if (targets.size > 0) {
             window.dispatchEvent(new CustomEvent("aregoland-send-family-round", {
-              detail: { round, targetDeviceIds: Array.from(targets) },
+              // `silent`: Das hier ist der Start-Abgleich, kein Ereignis — es
+              // verteilt nur den BESTEHENDEN Stand erneut (idempotent, LWW).
+              // Ohne die Markierung bekam das Handy bei JEDEM App-Start eine
+              // „Neue Familien-Meldung", obwohl nichts passiert war.
+              detail: { round, targetDeviceIds: Array.from(targets), silent: true },
             }));
           }
         }
@@ -2024,7 +2028,8 @@ export default function App() {
             targets.delete(identity.deviceId);
             if (targets.size === 0) continue;
             window.dispatchEvent(new CustomEvent("aregoland-send-family-group", {
-              detail: { group, targetDeviceIds: Array.from(targets) },
+              // Start-Abgleich, kein Ereignis — siehe oben.
+              detail: { group, targetDeviceIds: Array.from(targets), silent: true },
             }));
           }
         }
