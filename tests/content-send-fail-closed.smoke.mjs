@@ -65,6 +65,14 @@ const CONTENT_SENDS = [
   'sendCalendarInvite', 'sendCalendarRsvp', 'sendCalendarProposal',
   'sendCalendarProposalResponse', 'sendSlotRequest', 'sendSlotResponse',
   'sendEventAlternativeProposal',
+  // Zurückgeholter Verlauf (901) — der Auftrag bleibt liegen und wird beim
+  // nächsten Flush KOMPLETT neu geschickt (flushRestoreGrant).
+  'sendHistoryRestoreChunk',
+  // Zurückgeholte Termine (901) — Inhalt, darum geriegelt. Anders als der
+  // Verlauf hat die Antwort noch KEINEN Halte-/Nachliefer-Weg: sie ist ein
+  // Sofort-Reflex auf die eingehende Anfrage und bricht bei `false` nur ab.
+  // Bleibt Inhalt, gehört also hierher — der fehlende Auftrag ist offen.
+  'sendCalendarResyncOffer',
   // Haus-Relays (6.11/6.12) — Outbox: addBookingPending / addAbsencePending
   'sendBookingRelay', 'sendAbsenceRelay',
   // Geteilte Aufgaben/Listen (5.5x) — Outbox-first: addTaskPending
@@ -98,6 +106,10 @@ const CONTROL_SENDS = [
   'sendCalendarInviteCancel', 'sendTaskInviteRevoke', 'sendTaskListInviteRevoke',
   'sendRoomTaskRemove', 'sendMomentRevoke',
   'sendGroupCallRing', 'sendGroupCallCancel', 'sendGroupCallKey',
+  // 901: die Frage nach dem gemeinsamen Verlauf — trägt nur IDs/Name/Zeit, also
+  // nichts, was drüben nicht schon liegt. Der Verlauf selbst geht erst nach dem
+  // „Ja" des Menschen raus, und der ist geriegelt (sendHistoryRestoreChunk).
+  'sendHistoryRestoreRequest',
   // Schlüssel-Material der Gruppen-Verschlüsselung, kein Nutzer-Inhalt.
   'sendMlsWelcome',
   // Tot: nirgends aufgerufen (der Abwesenheits-Stand reist über sendAbsenceRelay).
