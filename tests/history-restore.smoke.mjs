@@ -137,6 +137,20 @@ expect("keine Anruf-Zeile dabei", flat.some((m) => m.type === "call"), false);
 expect("Reihenfolge bleibt chronologisch", flat.map((m) => m.id).join(","), "m1,m2,m4,m6");
 expect("nichts aus einem anderen Chat", flat.some((m) => m.id === "x1"), false);
 
+// Beim Gebenden GELÖSCHTES bleibt gelöscht: gesendet wird ausschließlich der
+// heutige Stand seines Verlaufs — eine Rückholung darf nichts wiederbeleben,
+// was jemand bewusst entfernt hat.
+localStorage.setItem(
+  "aregoland_msg_" + ROOM,
+  JSON.stringify(annaHistory().filter((m) => m.id !== "m4")),
+);
+expect(
+  "beim Gebenden Gelöschtes reist nicht mit",
+  buildRestorePackets(ROOM).flat().map((m) => m.id).join(","),
+  "m1,m2,m6",
+);
+localStorage.setItem("aregoland_msg_" + ROOM, JSON.stringify(annaHistory()));
+
 // ── 3: Nein ist still und hält den Chat danach ruhig ────────────────────────
 
 reset();
