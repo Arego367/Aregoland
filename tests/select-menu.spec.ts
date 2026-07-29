@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { stableBoundingBox } from './stable-box';
 
 /**
  * Die kanonischen Auswahl-/Menü-Bausteine aus `0 App Modul.md`: Auswahl-Feld
@@ -67,9 +68,12 @@ async function fired(page: Page): Promise<string[]> {
 
 /** Größe eines Elements, gemessen nach der Einblendung. */
 async function boxOf(page: Page, name: string, role: 'button' | 'menuitemradio' | 'menuitem') {
-  const box = await page.getByRole(role, { name, exact: true }).first().boundingBox();
-  expect(box, `${name} nicht gefunden`).not.toBeNull();
-  return box!;
+  const target = page.getByRole(role, { name, exact: true }).first();
+  await expect(target, `${name} nicht gefunden`).toBeVisible();
+  // Ueber stableBoundingBox statt direkt boundingBox(): sonst faellt die Messung
+  // mitten in die Aufklapp-Animation und liefert eine Zwischengroesse (21 statt
+  // 44 px) — ein Fehler, den es im fertigen Bild nie gibt.
+  return stableBoundingBox(target);
 }
 
 test.describe('Auswahl-Feld (0.1.32)', () => {

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { stableBoundingBox } from './stable-box';
 
 /**
  * Toast mit Aktions-Knöpfen an der Tastatur (`0 App Modul.md` 0.1.20).
@@ -153,10 +154,11 @@ test.describe('Toast mit Aktions-Knöpfen — Tastatur', () => {
     const buttons = page.locator(`${HOST} button`);
     await expect(buttons).toHaveCount(3);
     for (let i = 0; i < 3; i++) {
-      const box = await buttons.nth(i).boundingBox();
-      expect(box).not.toBeNull();
-      expect(box!.width).toBeGreaterThanOrEqual(44);
-      expect(box!.height).toBeGreaterThanOrEqual(44);
+      // Erst messen, wenn die Einblendung durch ist — sonst misst der Test die
+      // Zwischengroesse der Animation und damit die Geschwindigkeit der Maschine.
+      const box = await stableBoundingBox(buttons.nth(i));
+      expect(box.width).toBeGreaterThanOrEqual(44);
+      expect(box.height).toBeGreaterThanOrEqual(44);
     }
   });
 });
