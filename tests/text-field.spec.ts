@@ -21,6 +21,8 @@ import { stableBoundingBox } from './stable-box';
  *     Tastatur auslösbar, der Fokus bleibt stehen                            → WCAG 2.1.1
  *   - Suche: Kreuz erscheint nur bei Inhalt, leert und gibt den Fokus zurück
  *   - Mehrzeilig wächst mit dem Text und scrollt ab `maxRows`
+ *   - Datum/Uhrzeit: KEIN natives `type="date"`/`type="time"`, von Hand tippbar,
+ *     eigener Auswähler per Maus und Tastatur, Wert bleibt maschinenlesbar
  *
  * Läuft über die baseURL gegen den Dev-Server DIESES Arbeitsordners
  * (playwright.config.ts + assert-own-dev-server.ts), nicht gegen ein Deployment.
@@ -187,5 +189,99 @@ test.describe('Eingabefeld (0.1.37)', () => {
       return area.scrollHeight > area.clientHeight && getComputedStyle(area).overflowY === 'auto';
     });
     expect(scrolls, 'Feld deckelt, scrollt aber nicht — Text wäre unerreichbar').toBe(true);
+  });
+
+  test('Datum und Uhrzeit sind KEINE nativen Felder', async ({ page }) => {
+    // Wären es `type="date"`/`type="time"`, führe das Betriebssystem seinen
+    // eigenen Auswähler hoch — Systemfarben, Systemschrift, taub gegen das
+    // Erscheinungsbild. Genau das ist der Grund für den Eigenbau (0.1.37).
+    await expect(page.getByLabel('Geburtstag')).toHaveAttribute('type', 'text');
+    await expect(page.getByLabel('Startzeit')).toHaveAttribute('type', 'text');
+  });
+
+  test('Datum: zeigt in der Sprach-Reihenfolge, meldet maschinenlesbar', async ({ page }) => {
+    const field = page.getByLabel('Geburtstag');
+    // Deutsch: TT.MM.JJJJ — nach außen bleibt es YYYY-MM-DD.
+    await expect(field).toHaveValue('13.03.2026');
+
+    await field.fill('');
+    await field.pressSequentially('01022027');
+    await expect(field).toHaveValue('01.02.2027');
+    expect(await fired(page)).toContain('day:2027-02-01');
+  });
+
+  test('Datum: unmögliches Datum wird nicht gemeldet und beim Verlassen zurückgestellt', async ({ page }) => {
+    const field = page.getByLabel('Geburtstag');
+    await field.fill('');
+    await field.pressSequentially('31022026');
+    await expect(field).toHaveValue('31.02.2026');
+
+    // Den 31. Februar gibt es nicht — er darf nicht nach außen gehen.
+    expect(await fired(page)).not.toContain('day:2026-02-31');
+
+    await field.blur();
+    // Beim Verlassen steht wieder das, was wirklich gespeichert ist.
+    await expect(field).not.toHaveValue('31.02.2026');
+  });
+
+  test('Datum: eigener Auswähler setzt den Tag', async ({ page }) => {
+    await page.getByRole('button', { name: 'Datum wählen' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Datum wählen' });
+    await expect(sheet).toBeVisible();
+    // Monatsraster wie im Kalender-Modul: Kopfzeile mit Monat und Jahr.
+    await expect(sheet.getByText('März 2026')).toBeVisible();
+
+    const day = sheet.getByRole('button', { name: /20\. März 2026/ });
+    const box = await stableBoundingBox(day);
+    expect(box.height, 'Tag-Zelle unter 44 px hoch').toBeGreaterThanOrEqual(44);
+
+    await day.click();
+    await expect(sheet).toBeHidden();
+    await expect(page.getByLabel('Geburtstag')).toHaveValue('20.03.2026');
+    expect(await fired(page)).toContain('day:2026-03-20');
+  });
+
+  test('Datum: der Auswähler ist mit der Tastatur bedienbar', async ({ page }) => {
+    await page.getByRole('button', { name: 'Datum wählen' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Datum wählen' });
+    await sheet.getByRole('button', { name: /13\. März 2026/ }).focus();
+
+    // Pfeil runter = eine Woche weiter, Pfeil rechts = ein Tag weiter.
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowRight');
+    await expect(sheet.getByRole('button', { name: /21\. März 2026/ })).toBeFocused();
+
+    await page.keyboard.press('Enter');
+    await expect(page.getByLabel('Geburtstag')).toHaveValue('21.03.2026');
+  });
+
+  test('Uhrzeit: tippbar, geprüft und über den Auswähler wählbar', async ({ page }) => {
+    const field = page.getByLabel('Startzeit');
+    await expect(field).toHaveValue('07:05');
+
+    await field.fill('');
+    await field.pressSequentially('2130');
+    await expect(field).toHaveValue('21:30');
+    expect(await fired(page)).toContain('time:21:30');
+
+    // 25:99 gibt es nicht — nichts geht nach außen.
+    await field.fill('');
+    await field.pressSequentially('2599');
+    expect(await fired(page)).not.toContain('time:25:99');
+    await field.blur();
+
+    await page.getByRole('button', { name: 'Uhrzeit wählen' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Uhrzeit wählen' });
+    await expect(sheet).toBeVisible();
+
+    const hour = sheet.getByRole('listbox', { name: 'Stunden' }).getByRole('option', { name: '09' });
+    const box = await stableBoundingBox(hour);
+    expect(box.height, 'Stunden-Eintrag unter 44 px hoch').toBeGreaterThanOrEqual(44);
+    await hour.click();
+    await expect(hour).toHaveAttribute('aria-selected', 'true');
+
+    await sheet.getByRole('listbox', { name: 'Minuten' }).getByRole('option', { name: '45' }).click();
+    await expect(field).toHaveValue('09:45');
+    expect(await fired(page)).toContain('time:09:45');
   });
 });

@@ -4,15 +4,27 @@ import {
   useEffect,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type FocusEventHandler,
   type KeyboardEventHandler,
   type MutableRefObject,
 } from "react";
-import { AlertCircle, Eye, EyeOff, Search, X } from "lucide-react";
+import { AlertCircle, CalendarDays, Clock, Eye, EyeOff, Search, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { cn } from "./ui/utils";
+import { DatePickerSheet, TimePickerSheet } from "./DateTimePickers";
+import {
+  dateMask,
+  datePlaceholder,
+  formatIsoDate,
+  formatIsoTime,
+  maskDateInput,
+  maskTimeInput,
+  parseLocalDate,
+  parseTimeText,
+} from "@/app/lib/date-field-format";
 
 // Das kanonische Feld für GETIPPTE Eingaben (`0 App Modul.md` 0.1.37). Löst die
 // roh in die Seiten geschriebenen `<input>`/`<textarea>` ab — jedes davon mit
@@ -32,15 +44,19 @@ import { cn } from "./ui/utils";
 // Formatier-Leiste (0.1.25) auf der Form `multiline`, kein Zweit-Editor.
 
 /**
- * Die Formen des Feldes. `date`/`time` folgen mit dem eigenen Auswähler
- * (0.1.37) und bauen auf derselben Hülle auf.
+ * Die Formen des Feldes. `date`/`time` bringen den eigenen Auswähler mit
+ * (0.1.37) und sitzen in derselben Hülle wie die übrigen.
  */
-export type TextFieldForm = "text" | "multiline" | "password" | "search";
+export type TextFieldForm = "text" | "multiline" | "password" | "search" | "date" | "time";
 
 export type TextFieldElement = HTMLInputElement | HTMLTextAreaElement;
 
 interface TextFieldBaseProps {
-  /** Aktueller Text (controlled). */
+  /**
+   * Aktueller Wert (controlled). Bei `date` ein `YYYY-MM-DD`, bei `time` ein
+   * `HH:MM` (24 Stunden) — angezeigt und getippt wird in der Reihenfolge der
+   * eingestellten Sprache, nach außen bleibt es maschinenlesbar.
+   */
   value: string;
   onChange: (value: string) => void;
   /** Form des Feldes. Default `text` (einzeilig). */
@@ -63,6 +79,8 @@ interface TextFieldBaseProps {
   rows?: number;
   /** Ab so vielen Zeilen wächst `multiline` nicht weiter, sondern scrollt. Default 8. */
   maxRows?: number;
+  /** Schrittweite der Minuten-Spalte im Uhrzeit-Auswähler. Default 5. */
+  minuteStep?: number;
   disabled?: boolean;
   readOnly?: boolean;
   required?: boolean;
@@ -125,6 +143,7 @@ const TextField = forwardRef<TextFieldElement, TextFieldProps>(function TextFiel
     size = "md",
     rows = 3,
     maxRows = 8,
+    minuteStep = 5,
     disabled,
     readOnly,
     required,
@@ -141,7 +160,7 @@ const TextField = forwardRef<TextFieldElement, TextFieldProps>(function TextFiel
   },
   ref,
 ) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const autoId = useId();
   const inputId = id ?? `${autoId}-field`;
   const hintId = `${autoId}-hint`;
@@ -191,6 +210,8 @@ const TextField = forwardRef<TextFieldElement, TextFieldProps>(function TextFiel
 
   const isSearch = form === "search";
   const isPassword = form === "password";
+  const isDate = form === "date";
+  const isTime = form === "time";
   const showClear = isSearch && value !== "" && !disabled && !readOnly;
 
   const clearSearch = () => {
@@ -200,11 +221,67 @@ const TextField = forwardRef<TextFieldElement, TextFieldProps>(function TextFiel
     innerRef.current?.focus();
   };
 
+  // --- Datum und Uhrzeit -------------------------------------------------
+  // Angezeigt wird in der Reihenfolge der Sprache, nach außen geht ISO. Dazu
+  // ein eigener Text-Puffer: sonst risse jede halbe Eingabe („13.") den Wert
+  // weg oder schriebe das Feld mitten im Tippen um.
+  const mask = useMemo(() => dateMask(i18n.language), [i18n.language]);
+  const asText = useCallback(
+    (iso: string) => (isDate ? formatIsoDate(iso, mask) : isTime ? formatIsoTime(iso) : iso),
+    [isDate, isTime, mask],
+  );
+  const fromText = useCallback(
+    (text: string) => (isDate ? parseLocalDate(text, mask) : parseTimeText(text)),
+    [isDate, mask],
+  );
+  const [typed, setTyped] = useState(() => asText(value));
+  const [pickerOpen, setPickerOpen] = useState(false);
+
+  // Wert von außen übernehmen — aber nur, wenn er etwas anderes meint als das
+  // gerade Getippte (sonst stört es die Eingabe).
+  useEffect(() => {
+    if (!isDate && !isTime) return;
+    if ((fromText(typed) ?? "") !== value) setTyped(asText(value));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value, isDate, isTime, mask]);
+
+  const handleTypedDateTime = (raw: string) => {
+    const masked = isDate ? maskDateInput(raw, mask) : maskTimeInput(raw);
+    setTyped(masked);
+    const parsed = fromText(masked);
+    if (parsed) onChange(parsed);
+    else if (masked === "") onChange("");
+  };
+
+  // Beim Verlassen auf den echten Wert zurückstellen: was der Nutzer stehen
+  // lässt, muss auch das sein, was gespeichert ist — ein halbes „13.0" darf
+  // nicht wie ein gültiges Datum aussehen.
+  const handleDateTimeBlur: FocusEventHandler<TextFieldElement> = (e) => {
+    if (typed !== "" && !fromText(typed)) setTyped(asText(value));
+    onBlur?.(e);
+  };
+
+  const handlePicked = (picked: string) => {
+    onChange(picked);
+    setTyped(asText(picked));
+  };
+
+  const isDateTime = isDate || isTime;
+  const autoPlaceholder = isDate
+    ? datePlaceholder(mask, {
+        day: t("common.dateMaskDay"),
+        month: t("common.dateMaskMonth"),
+        year: t("common.dateMaskYear"),
+      })
+    : isTime
+      ? t("common.timeMask")
+      : undefined;
+
   const shared = {
     id: inputId,
     name,
-    value,
-    placeholder,
+    value: isDateTime ? typed : value,
+    placeholder: placeholder ?? autoPlaceholder,
     disabled,
     readOnly,
     required,
@@ -216,7 +293,7 @@ const TextField = forwardRef<TextFieldElement, TextFieldProps>(function TextFiel
     "aria-invalid": error ? true : undefined,
     "aria-describedby": describedBy,
     onFocus,
-    onBlur,
+    onBlur: isDateTime ? handleDateTimeBlur : onBlur,
     onKeyDown,
   } as const;
 
@@ -259,17 +336,19 @@ const TextField = forwardRef<TextFieldElement, TextFieldProps>(function TextFiel
           <input
             {...shared}
             ref={setRefs as (node: HTMLInputElement | null) => void}
+            // Kein `type="date"`/`type="time"`: die fahren den Auswähler des
+            // Betriebssystems hoch, der das Erscheinungsbild ignoriert (0.1.37).
             type={isPassword && !revealed ? "password" : isSearch ? "search" : "text"}
-            inputMode={inputMode ?? (isSearch ? "search" : undefined)}
+            inputMode={inputMode ?? (isSearch ? "search" : isDateTime ? "numeric" : undefined)}
             enterKeyHint={isSearch ? "search" : undefined}
-            onChange={(e) => onChange(e.target.value)}
+            onChange={(e) => (isDateTime ? handleTypedDateTime(e.target.value) : onChange(e.target.value))}
             className={cn(
               CONTROL_BASE,
               textSize,
               "min-h-[44px]",
               // Die Lupe bringt links schon Abstand mit, das Kreuz rechts auch.
               isSearch ? "ps-2" : "ps-3",
-              isPassword || showClear ? "pe-1" : "pe-3",
+              isPassword || showClear || isDateTime ? "pe-1" : "pe-3",
               // Der eingebaute Lösch-Knopf der Suche kommt vom Betriebssystem
               // (Systemfarbe, Systemgröße) — wir zeigen unseren eigenen.
               "[&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-decoration]:appearance-none",
@@ -310,7 +389,45 @@ const TextField = forwardRef<TextFieldElement, TextFieldProps>(function TextFiel
             <X size={18} aria-hidden="true" />
           </button>
         )}
+
+        {isDateTime && (
+          <button
+            type="button"
+            onClick={() => setPickerOpen(true)}
+            disabled={disabled || readOnly}
+            aria-label={isDate ? t("common.pickDate") : t("common.pickTime")}
+            aria-haspopup="dialog"
+            aria-expanded={pickerOpen}
+            className={INNER_BUTTON}
+          >
+            {isDate ? (
+              <CalendarDays size={18} aria-hidden="true" />
+            ) : (
+              <Clock size={18} aria-hidden="true" />
+            )}
+          </button>
+        )}
       </div>
+
+      {isDate && (
+        <DatePickerSheet
+          open={pickerOpen}
+          onClose={() => setPickerOpen(false)}
+          value={value}
+          onPick={handlePicked}
+          ariaLabel={t("common.pickDate")}
+        />
+      )}
+      {isTime && (
+        <TimePickerSheet
+          open={pickerOpen}
+          onClose={() => setPickerOpen(false)}
+          value={value}
+          onPick={handlePicked}
+          minuteStep={minuteStep}
+          ariaLabel={t("common.pickTime")}
+        />
+      )}
 
       {error ? (
         <p id={errorId} role="alert" className="flex items-start gap-1.5 mt-1.5 text-xs text-danger">

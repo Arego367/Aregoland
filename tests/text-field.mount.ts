@@ -5,8 +5,9 @@
  * `select-menu.mount.ts`.
  *
  * Gemountet wird das kanonische Eingabefeld (`0 App Modul.md` 0.1.37) in allen
- * Formen dieses Bau-Schritts: einzeilig, mehrzeilig, Passwort und Suche — dazu
- * je eine Ausprägung mit Hilfszeile, mit Fehler und ohne sichtbare Beschriftung.
+ * sechs Formen: einzeilig, mehrzeilig, Passwort, Suche, Datum und Uhrzeit —
+ * dazu je eine Ausprägung mit Hilfszeile, mit Fehler und ohne sichtbare
+ * Beschriftung.
  */
 import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -24,6 +25,8 @@ function Harness() {
   const [note, setNote] = useState('');
   const [secret, setSecret] = useState('geheim123');
   const [query, setQuery] = useState('Suchbegriff');
+  const [day, setDay] = useState('2026-03-13');
+  const [time, setTime] = useState('07:05');
 
   return React.createElement(
     'div',
@@ -88,6 +91,30 @@ function Harness() {
       onChange: (v: string) => {
         setQuery(v);
         fired.push(`query:${v}`);
+      },
+    }),
+
+    // Datum — eigener Auswähler, kein natives type="date".
+    React.createElement(TextField, {
+      key: 'day',
+      label: 'Geburtstag',
+      form: 'date' as const,
+      value: day,
+      onChange: (v: string) => {
+        setDay(v);
+        fired.push(`day:${v}`);
+      },
+    }),
+
+    // Uhrzeit — eigener Auswähler, kein natives type="time".
+    React.createElement(TextField, {
+      key: 'time',
+      label: 'Startzeit',
+      form: 'time' as const,
+      value: time,
+      onChange: (v: string) => {
+        setTime(v);
+        fired.push(`time:${v}`);
       },
     }),
   );
