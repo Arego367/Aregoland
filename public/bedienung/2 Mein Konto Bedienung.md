@@ -293,6 +293,25 @@ Auffrischen geht jederzeit auch von Hand: in der Einstellung über **„Listen a
 
 **Was die Prüfung nicht kann:** Sie kennt nur Adressen, die schon gemeldet wurden. Eine ganz frische Betrugsseite steht auf keiner Liste — keine Warnung heißt also nicht automatisch „sicher". Der Schalter „Links erlauben" bleibt der stärkere Schutz: was gar nicht klickbar ist, kann auch niemanden auf eine Betrugsseite locken.
 
+### Schalter gegen Geräteverlust
+
+Unter **Konto → Sicherheit** stehen unter den beiden Link-Schaltern noch **zwei Schalter und ein Notknopf** für den Fall, dass dein Gerät verloren geht oder gestohlen wird. Alle drei sind **freiwillig** und **von Anfang an aus** — du entscheidest, ob du sie brauchst.
+
+Sie arbeiten anders als die **App-Sperre** mit PIN oder Fingerabdruck (siehe nächstes Kapitel): Hier gibt es **nichts einzugeben**. Die App macht zu, solange eine Bedingung nicht stimmt, und geht von selbst wieder auf, sobald sie wieder stimmt. Alles passiert **nur auf deinem Gerät** — kein Server weiß davon und kein Server steuert es.
+
+**Kein Internet → App gesperrt.** Ist der Schalter an, geht die App zu, sobald dein Gerät nicht mehr ins Netz kommt. Geprüft wird nicht nur, ob das Gerät selbst „online" meldet, sondern ob unser Server auch wirklich antwortet. Kommt die Verbindung zurück, öffnet sich die App von allein — du musst nichts tun. *Wofür:* Ein Dieb schaltet ein gestohlenes Handy als Erstes in den Flugmodus, damit man es nicht mehr orten oder sperren kann. Mit diesem Schalter sperrt er sich damit selbst aus.
+
+**Letzter Kontakt zu lange her → App gesperrt.** Dein Gerät merkt sich, wann es zuletzt Kontakt zum Server oder zu einem deiner anderen Geräte hatte. Liegt das länger zurück als das Fenster, das du einstellst, geht die App zu. Das Fenster wählst du frei — von Minuten bis Tage, voreingestellt **ein Tag**. Auch hier gilt: Der nächste Kontakt öffnet die App sofort wieder. *Wofür:* gegen ein Gerät, das dauerhaft aus dem Verkehr gezogen wird.
+
+Zwei Dinge dazu, nach denen oft gefragt wird:
+
+* **Du sperrst dich beim Einschalten nicht aus Versehen aus.** Die Zeit läuft ab dem Moment, in dem du den Schalter anmachst — nicht rückwirkend.
+* **Ausbleibender Kontakt sperrt nur, er löscht nie.** Dass dein Gerät eine Weile still war, kostet dich keine Daten. Gelöscht wird nur, wenn du ein Gerät ausdrücklich aus deinem Konto entfernst oder als verloren meldest (in der **Wolke → Geräte & Sicherung**).
+
+**„Gerät jetzt sperren" — der Notknopf.** Ganz unten auf der Seite. Er sperrt **dieses Gerät sofort und von Hand**: wenn du es aus der Hand gibst, verleihst, oder gerade merkst, dass es weg ist. Nach einer Rückfrage startet die App neu und ist zu. Wieder aufmachen kannst du sie nur mit deinem eigenen EUDI-Nachweis, den du direkt am Gerät eingibst — er geht **nicht** an einen Server, und niemand sonst kann die Sperre aufheben. Vom Sperr-Bildschirm aus erreichst du außerdem die **Notfall-Anlaufstellen**.
+
+**Wie stark der Schutz ist, hängt vom Gerät ab.** Auf einem Android-Handy mit unserer App liegt der Schlüssel im Sicherheits-Chip des Geräts — das ist echter Schutz. Im Browser oder am Rechner liegt er als Software auf dem Gerät; das hält Gelegenheits-Diebe auf, mehr nicht. Was bei dir gilt, sagt dir die Seite selbst gleich oben.
+
 ### App-Sperre einschalten (Biometrie oder PIN)
 
 Standardmäßig fragt Aregoland beim Öffnen niemanden — du landest direkt drin. Wer eine zusätzliche Hürde will, schaltet in Einstellungen → APP → **App Einstellungen** (Abschnitt App-Sperre) Biometrie und/oder PIN ein:

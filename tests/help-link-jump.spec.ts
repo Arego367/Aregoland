@@ -138,3 +138,33 @@ test('Die aufgelösten Erklär-Boxen stehen nicht mehr auf ihren Seiten', async 
   // Der frühere Dauer-Hinweis „du kannst nichts unleserlich machen".
   await expect(page.getByText('die App passt die Helligkeit', { exact: false })).toHaveCount(0);
 });
+
+/**
+ * Dieselbe Runde für die Sicherheits-Seite. Sie kam zuletzt dran, weil ihr
+ * Kapitel erst geschrieben werden musste — und ihr Kapitel ist das einzige, das
+ * im selben Zug frisch nach `public/bedienung` gespiegelt wurde. Genau da wäre
+ * der Verweis still ins Leere gelaufen, wenn Spiegel oder gebündelter Index
+ * hinterhergehinkt hätten.
+ */
+test('Sicherheits-Seite: Erklär-Box weg, Verweis führt ins neue Kapitel', async ({ page }) => {
+  await seedVerifiedAge(page);
+
+  await page.click('[aria-label="Menü"]');
+  await page.getByText('Einstellungen', { exact: true }).first().click();
+  await page.getByText('Sicherheit', { exact: true }).first().click();
+
+  // Die frühere Dauer-Erklärung „Zusätzliche Schlösser für den Fall…".
+  await expect(page.getByText('Zusätzliche Schlösser', { exact: false })).toHaveCount(0);
+  // Der Geräte-Typ bleibt — das ist ein gerade geltender Zustand, keine Erklärung.
+  await expect(page.getByText(/Sicherheits-Chip|liegt dein Schlüssel als Software/)).toBeVisible();
+
+  const verweis = page.getByRole('button', { name: /Geräteverlust.*Bedienungsanleitung/ });
+  await expect(verweis).toBeVisible();
+  await verweis.click();
+
+  await expect(page.getByRole('heading', { name: 'Schalter gegen Geräteverlust' })).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => document.activeElement?.id ?? ''))
+    .toBe('kapitel-schalter-gegen-geraeteverlust');
+  await expect(page.getByRole('heading', { name: 'Was ist das?' })).not.toBeInViewport();
+});

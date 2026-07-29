@@ -1397,7 +1397,6 @@
     "childSafeResetDone": "Sichere Einstellungen wiederhergestellt.",
     "childSafeResetPartial": "Lokal zurückgesetzt — die Server-Einstellung folgt, sobald du online bist.",
     "securityLockTitle": "Sicherheit",
-    "securityLockIntro": "Zusätzliche Schlösser für den Fall, dass dein Gerät verloren geht oder gestohlen wird. Alle freiwillig — schalte ein, was du willst.",
     "securityLockHardwareBacked": "Auf diesem Handy ist dein Schlüssel im Sicherheits-Chip verwahrt — ohne Entsperren des Geräts ist er nicht nutzbar. Echter Schutz.",
     "securityLockSoftwareOnly": "Auf Computer und im Browser liegt dein Schlüssel als Software vor — diese Schalter schützen hier nur gegen Gelegenheits-Diebe, nicht gegen einen technisch versierten Angreifer. Echten Hardware-Schutz gibt es nur in der Handy-App.",
     "securityLockOfflineTitle": "Kein Internet → App gesperrt",
@@ -2548,7 +2547,8 @@
     "appearanceHelpLink": "Mehr zum Erscheinungsbild",
     "familyHelpLink": "Mehr zu Familie und Kinderschutz",
     "profilesHelpLink": "Mehr zu mehreren Profilen",
-    "cloudScopeHelpLink": "Mehr dazu, wie die Wolke deine Daten verschlüsselt"
+    "cloudScopeHelpLink": "Mehr dazu, wie die Wolke deine Daten verschlüsselt",
+    "securityLockHelpLink": "Mehr zu den Schaltern gegen Geräteverlust"
   },
   "startScreen": {
     "tabTitle": "Startseite",

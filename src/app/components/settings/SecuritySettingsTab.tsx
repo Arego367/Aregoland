@@ -1,6 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
 import {
-  ShieldAlert,
   WifiOff,
   Smartphone,
   AlertCircle,
@@ -17,6 +16,7 @@ import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
 import SettingRow from "../SettingRow";
 import NoticeBox from "../NoticeBox";
+import HelpLink from "../HelpLink";
 import StatusCard from "../StatusCard";
 import DurationInput from "../DurationInput";
 import SettingsCard from "../SettingsCard";
@@ -375,17 +375,14 @@ export default function SecuritySettingsTab({
             </div>
           </CollapsibleSection>
 
-          {/* Diese Erklaer-Box gehoert nach 0.1.12 in die Anleitung — sie steht
-              hier NOCH, weil es fuer die Sicherheits-Schalter (kein Internet /
-              letzter Kontakt / Selbst-Sperre) bisher kein Kapitel gibt, auf das
-              der Hilfe-Verweis zeigen koennte. Ohne Kapitel waere die Erklaerung
-              ersatzlos weg. Sobald das Kapitel steht: Box raus, HelpLink rein. */}
-          <NoticeBox tone="info" icon={<ShieldAlert size={16} aria-hidden="true" />}>
-            {t('settings.securityLockIntro')}
-          </NoticeBox>
+          {/* Die Erklaerung „wofuer sind diese Schloesser" stand hier als
+              dauerhafte Box. Sie steht jetzt in der Anleitung („Schalter gegen
+              Geraeteverlust"); der Hilfe-Verweis unten am Seiten-Ende zeigt
+              darauf (0.1.12/0.1.34). */}
 
           {/* Zustand DIESES Geraets — gilt gerade und muss gelesen werden,
-              bleibt darum stehen (0.1.12). */}
+              bleibt darum stehen (0.1.12). Das Kapitel greift ihn am Ende
+              nochmal auf. */}
           {hardwareBacked ? (
             <NoticeBox tone="accent" icon={<Smartphone size={16} aria-hidden="true" />}>
               {t('settings.securityLockHardwareBacked')}
@@ -480,6 +477,13 @@ export default function SecuritySettingsTab({
               </SettingsCard>
             </div>
           </CollapsibleSection>
+
+          <HelpLink
+            file="2 Mein Konto Bedienung.md"
+            section="Schalter gegen Geräteverlust"
+            label={t('settings.securityLockHelpLink')}
+            onOpenHelp={onOpenHelp}
+          />
 
         </div>
       </div>
