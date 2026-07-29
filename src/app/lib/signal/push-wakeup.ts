@@ -8,6 +8,7 @@
 
 import { signData, type SigningKey } from '@/app/auth/crypto';
 import { signalingBaseUrl } from '@/app/lib/signal/base-url';
+import { noteCallRoom } from '@/app/lib/signal/call-room-token';
 
 const SIGNALING_BASE_URL = signalingBaseUrl();
 
@@ -82,6 +83,11 @@ export async function sendCallPush(
   // device_id + target_device_id + room + timestamp.
   callType: 'audio' | 'video' = 'audio',
 ): Promise<void> {
+  // 905a: Diesen Anruf-Raum lokal merken. Die Gegen-Pushes (Rücknahme/Ablehnen/
+  // Annehmen) tragen die Raum-ID nur noch als Zufalls-Kennung — ohne diesen Merker
+  // ließe sie sich hier gegen nichts auflösen, wenn der Gegenüber in keinem Kontakt
+  // steht (etwa ein über den Verwalter-/Kind-Verbund aufgelöstes Gerät).
+  noteCallRoom(room);
   try {
     const timestamp = new Date().toISOString();
     const dataToSign = deviceId + targetDeviceId + room + timestamp;
@@ -122,6 +128,11 @@ export async function sendCallCancelPush(
   room: string,
   publicKeyJwk: JsonWebKey,
 ): Promise<void> {
+  // 905a: Diesen Anruf-Raum lokal merken. Die Gegen-Pushes (Rücknahme/Ablehnen/
+  // Annehmen) tragen die Raum-ID nur noch als Zufalls-Kennung — ohne diesen Merker
+  // ließe sie sich hier gegen nichts auflösen, wenn der Gegenüber in keinem Kontakt
+  // steht (etwa ein über den Verwalter-/Kind-Verbund aufgelöstes Gerät).
+  noteCallRoom(room);
   try {
     const timestamp = new Date().toISOString();
     const dataToSign = deviceId + targetDeviceId + room + timestamp;
@@ -163,6 +174,11 @@ export async function sendCallRejectPush(
   room: string,
   publicKeyJwk: JsonWebKey,
 ): Promise<void> {
+  // 905a: Diesen Anruf-Raum lokal merken. Die Gegen-Pushes (Rücknahme/Ablehnen/
+  // Annehmen) tragen die Raum-ID nur noch als Zufalls-Kennung — ohne diesen Merker
+  // ließe sie sich hier gegen nichts auflösen, wenn der Gegenüber in keinem Kontakt
+  // steht (etwa ein über den Verwalter-/Kind-Verbund aufgelöstes Gerät).
+  noteCallRoom(room);
   try {
     const timestamp = new Date().toISOString();
     const dataToSign = deviceId + targetDeviceId + room + timestamp;
@@ -207,6 +223,11 @@ export async function sendCallAcceptPush(
   room: string,
   publicKeyJwk: JsonWebKey,
 ): Promise<void> {
+  // 905a: Diesen Anruf-Raum lokal merken. Die Gegen-Pushes (Rücknahme/Ablehnen/
+  // Annehmen) tragen die Raum-ID nur noch als Zufalls-Kennung — ohne diesen Merker
+  // ließe sie sich hier gegen nichts auflösen, wenn der Gegenüber in keinem Kontakt
+  // steht (etwa ein über den Verwalter-/Kind-Verbund aufgelöstes Gerät).
+  noteCallRoom(room);
   try {
     const timestamp = new Date().toISOString();
     const dataToSign = deviceId + targetDeviceId + room + timestamp;

@@ -4048,6 +4048,26 @@ setInterval(() => {
     if (fresh.length === 0) spaceSyncRateLimit.delete(k);
     else                    spaceSyncRateLimit.set(k, fresh);
   }
+  // 905b: Die drei Weckruf-Karten fehlten hier — „Gerät X hat um Zeit T geweckt"
+  // blieb dadurch bis zum Neustart im Arbeitsspeicher stehen, obwohl das Fenster
+  // längst abgelaufen war. Nur RAM, nie auf Platte, aber unnötig: der Weckruf soll
+  // keine Spur hinterlassen, aus der sich lesen ließe, wer wann wen angestupst hat.
+  for (const [k, stamps] of pushCallRateLimit) {
+    const fresh = stamps.filter(t => t > minuteAgo);
+    if (fresh.length === 0) pushCallRateLimit.delete(k);
+    else                    pushCallRateLimit.set(k, fresh);
+  }
+  for (const [k, stamps] of pushSyncWakeupRateLimit) {
+    const fresh = stamps.filter(t => t > minuteAgo);
+    if (fresh.length === 0) pushSyncWakeupRateLimit.delete(k);
+    else                    pushSyncWakeupRateLimit.set(k, fresh);
+  }
+  // Anders als die übrigen hält diese Karte je Ziel nur EINEN Zeitpunkt (Drossel
+  // 1/60 s, siehe wakeupTargetDevices) — also den Eintrag selbst wegwerfen, sobald
+  // er nichts mehr sperrt.
+  for (const [k, at] of lastWakeupByTarget) {
+    if (at <= minuteAgo) lastWakeupByTarget.delete(k);
+  }
 }, 60_000).unref();
 
 // ── Aufgabe 1227c: Aregoland-Desktop WS-Proxy ─────────────────────────────────
@@ -6090,18 +6110,53 @@ async function sendFcmWakeup(token, kind = null, notify = null, test = false) {
 }
 
 /**
+ * Verschleiert die Anruf-Raum-Kennung für den Google-Push (905a).
+ *
+ * Die Raum-ID IST die Beziehung: `deriveRoomId(a, b)` sind beide Arego-IDs,
+ * sortiert und mit `:` verbunden. FCM-Datenfelder sind NICHT Ende-zu-Ende
+ * verschlüsselt — stand `room` dort im Klartext, las Google bei JEDEM Anruf-
+ * Weckruf mit, wer wen anruft, mit eigenem Zeitstempel. Genau diese Spur soll
+ * nicht mehr abfallen.
+ *
+ * Statt des Raums gehen zwei kurzlebige Zufallswerte raus:
+ *   • `rn` — frischer Zufalls-Wert (Nonce), pro Push neu gewürfelt.
+ *   • `rt` — SHA-256(rn ‖ 0x00 ‖ room), auf 16 Byte gekürzt.
+ * Für Google ist das bei jedem Push ein anderes, bedeutungsloses Paar — selbst
+ * Klingeln und Rücknahme desselben Anrufs sehen unverwandt aus. Das
+ * Empfangsgerät rechnet `rt` gegen die Räume nach, die es ohnehin kennt, und
+ * findet so seinen Raum wieder (CallRoomToken.kt / call-room-token.ts).
+ *
+ * EISERNE REGEL: Hier wird NICHTS gespeichert — `rn` entsteht beim Senden und ist
+ * danach vergessen. Der Server muss sich keine Zuordnung merken, weil das
+ * Empfangsgerät die Kennung allein aus seinem eigenen Wissen auflöst.
+ *
+ * Der Web-Push-Weg bleibt beim Klartext-`room`: dort ist die Nutzlast nach
+ * RFC 8291 für den Push-Dienst unlesbar verschlüsselt, es fällt also nichts ab.
+ */
+function blindCallRoom(room) {
+  const rn = nodeRandomBytes(12).toString('base64url');
+  const rt = nodeCreateHash('sha256')
+    .update(`${rn}\u0000${String(room)}`, 'utf8')
+    .digest()
+    .subarray(0, 16)
+    .toString('base64url');
+  return { rn, rt };
+}
+
+/**
  * Sendet einen High-Priority-FCM-Anruf-Push (84a, Variante A — datensparsam).
- * Inhaltsfrei: NUR { _t:'call', room } — KEIN Name, KEIN Foto. Die native Hülle
+ * Inhaltsfrei: NUR die verschleierte Raum-Kennung (905a: `rn`/`rt` statt `room`)
+ * — KEIN Name, KEIN Foto, und kein Hinweis auf die Beteiligten. Die native Hülle
  * zeigt daraus eine generische „Eingehender Anruf"-Benachrichtigung (84b);
  * Name/Foto erscheinen erst, sobald die App per P2P verbunden ist.
  *
- * action='cancel' (424n): schickt statt dessen { _t:'callcancel', room } — der
+ * action='cancel' (424n): schickt statt dessen { _t:'callcancel' } — der
  * Anrufer hat aufgelegt, BEVOR der Angerufene angenommen hat. Die native Hülle
  * (bzw. der Service Worker) räumt die noch klingelnde Benachrichtigung weg, so
  * dass das Gerät des Angerufenen nicht endlos weiterklingelt.
  *
  * action='reject' (440an): Gegenstück in die andere Richtung — der Angerufene hat
- * ABGELEHNT. Schickt { _t:'callreject', room } an die Geräte des ANRUFERS, damit
+ * ABGELEHNT. Schickt { _t:'callreject' } an die Geräte des ANRUFERS, damit
  * dessen Wähl-/Klingel-Bildschirm sofort verstummt und „Anruf abgelehnt" zeigt,
  * auch wenn die P2P-Verbindung zwischen beiden noch gar nicht stand (genau der
  * Fall, in dem das Ablehnen-Signal über den P2P-Kanal nicht ankam und der Anrufer
@@ -6112,15 +6167,18 @@ async function sendFcmCall(token, room, action = 'ring', callType = 'audio') {
   const accessToken = await fetchFcmAccessToken();
   if (!accessToken) return { ok: false, status: 0, reason: 'no_access_token' };
   const url = `https://fcm.googleapis.com/v1/projects/${fcmServiceAccount.project_id}/messages:send`;
+  // 905a: Die Raum-Kennung geht NICHT im Klartext über Google. Statt `room` reisen
+  // zwei kurzlebige Zufallswerte mit, die nur das Empfangsgerät auflösen kann.
+  const { rn, rt } = blindCallRoom(room);
   // 448ab: Beim Klingeln (action 'ring') die Anruf-Art mitschicken, damit die
   // native Hülle „Eingehender Videoanruf" statt nur „Eingehender Anruf" zeigt.
   const data = action === 'cancel'
-    ? { _t: 'callcancel', room: String(room) }
+    ? { _t: 'callcancel', rn, rt }
     : action === 'reject'
-      ? { _t: 'callreject', room: String(room) }
+      ? { _t: 'callreject', rn, rt }
       : action === 'accept'
-        ? { _t: 'callaccept', room: String(room) }
-        : { _t: 'call', room: String(room), callType: callType === 'video' ? 'video' : 'audio' };
+        ? { _t: 'callaccept', rn, rt }
+        : { _t: 'call', rn, rt, callType: callType === 'video' ? 'video' : 'audio' };
   let resp;
   try {
     resp = await fetch(url, {
@@ -15467,7 +15525,10 @@ const server = createServer(async (req, res) => {
 
   // ── POST /push/call — High-Priority-Anruf-Push an Arego-ID (84a) ────────────
   // Weckt das geschlossene/gesperrte Gerät des Angerufenen für einen eingehenden
-  // Anruf. Inhaltsfrei (Variante A): nur { _t:'call', room } — KEIN Name/Foto.
+  // Anruf. Inhaltsfrei (Variante A): nur { _t:'call' } + Routing — KEIN Name/Foto.
+  // 905a: Über Google geht die Raum-ID nur noch als kurzlebige Zufalls-Kennung
+  // (`rn`/`rt`, siehe blindCallRoom); der Web-Push-Weg trägt sie weiter im
+  // Klartext, dort ist die Nutzlast nach RFC 8291 ohnehin unlesbar.
   // KINDERSCHUTZ (550a): Wer wen anrufen DARF (Kontakt-/FSK-Treppe) entscheidet das
   // EMPFÄNGER-Gerät — der Server kennt keine Kontakte und gatet nicht nach Beziehung.
   // Ein Unbekannter, der die ID kennt, kann zwar wecken — das Kind-Gerät verwirft den
@@ -15705,7 +15766,7 @@ const server = createServer(async (req, res) => {
 
   // ── POST /push/cancel — Anruf zurücknehmen (424n) ───────────────────────────
   // Der Anrufer hat aufgelegt, BEVOR der Angerufene angenommen hat. Schickt einen
-  // High-Priority { _t:'callcancel', room } an alle Geräte des Angerufenen, damit
+  // High-Priority { _t:'callcancel' } an alle Geräte des Angerufenen, damit
   // die noch klingelnde Benachrichtigung weggeräumt wird (sonst klingelt das
   // geschlossene/gesperrte Gerät endlos weiter). Inhaltsfrei wie /push/call.
   // KEIN Kinderschutz-Gate: zurücknehmen ist harmlos und soll IMMER durchgehen —
@@ -15767,7 +15828,7 @@ const server = createServer(async (req, res) => {
 
   // ── POST /push/reject — Anruf abgelehnt, Anrufer verstummen lassen (440an) ──
   // Gegenstück zu /push/cancel: Der ANGERUFENE hat abgelehnt. Schickt einen
-  // High-Priority { _t:'callreject', room } an alle Geräte des ANRUFERS, damit
+  // High-Priority { _t:'callreject' } an alle Geräte des ANRUFERS, damit
   // dessen Wähl-/Klingel-Bildschirm sofort aufhört und „Anruf abgelehnt" zeigt —
   // zuverlässig auch dann, wenn die P2P-Verbindung zwischen beiden noch nicht
   // stand und das Ablehnen-Signal über den P2P-Kanal nicht durchkam (Aras 440al:
@@ -15833,7 +15894,7 @@ const server = createServer(async (req, res) => {
   // Der ANGERUFENE hat ANGENOMMEN, seine P2P-Leitung steht aber noch nicht
   // (Annehmen am gesperrten Gerät: die WebView taut erst auf, Reconnect + Signal-
   // Konvergenz brauchen Sekunden). Schickt einen High-Priority
-  // { _t:'callaccept', room } an alle Geräte des ANRUFERS, damit dessen Klingel-
+  // { _t:'callaccept' } an alle Geräte des ANRUFERS, damit dessen Klingel-
   // fenster (30 s) verlängert wird und die Offer-Wiederholung die Aufwach-Kette
   // des Angerufenen überlebt. Inhaltsfrei wie /push/call, KEIN Kinderschutz-Gate
   // (harmlos: nur „wird verbunden"-Metadatum). Signatur-Vertrag identisch zu

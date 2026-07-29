@@ -1,0 +1,12 @@
+[Unit]
+Description=Aregoland Datenmülltonne — täglicher Lauf
+
+[Timer]
+# Einmal am Tag, nachts, mit Streuung. Persistent: ein Lauf, der wegen Neustart
+# ausfiel, wird nachgeholt — sonst bliebe die Tonne unbemerkt voll.
+OnCalendar=daily
+RandomizedDelaySec=30m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

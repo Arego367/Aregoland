@@ -20,7 +20,10 @@ import org.json.JSONObject
  * generierte Projekt (CEO 497g/497j B).
  *
  * EISERNE REGEL — der Push trägt KEINEN Inhalt: Der Server schickt nur Routing-
- * Metadaten (z.B. `_t`, `room`), nie Nachrichten/Namen. Dieser Dienst gibt sie
+ * Metadaten (z.B. `_t`, `kind`), nie Nachrichten/Namen. Seit 905a steht auch die
+ * Anruf-Raum-ID nicht mehr drin, sondern nur die kurzlebige Zufalls-Kennung
+ * `rn`/`rt`, die allein dieses Gerät auflösen kann ([CallRoomToken]) — der
+ * Push-Vermittler soll nicht mitlesen, wer wen anruft. Dieser Dienst gibt sie
  * nur als Weck-Ereignis an die WebView weiter; die App baut daraufhin ihre
  * P2P-Verbindung neu auf und zieht die eigentliche (verschlüsselte) Nachricht
  * bzw. das Anruf-Offer ausschließlich über den P2P-Kanal nach.
@@ -51,12 +54,30 @@ class AregolandFcmService : FirebaseMessagingService() {
             data.forEach { (k, v) -> put(k, v) }
         }
 
+        // 905a: Anruf-Pushes tragen die Raum-ID nicht mehr im Klartext, sondern nur
+        // noch als kurzlebige Zufalls-Kennung `rn`/`rt` (der Push-Vermittler soll
+        // nicht mitlesen, wer wen anruft). Für JEDEN Anruf-Typ hier einmal auflösen —
+        // auch für callreject/callaccept, die weiter unten nur durchgereicht werden:
+        // ohne aufgelösten Raum verstummt sonst der Wähl-Bildschirm des Anrufers
+        // nicht mehr. Der aufgelöste Raum wandert in die Nutzlast für die WebView,
+        // `rn`/`rt` bleiben daneben stehen, damit die WebView aus ihrem größeren
+        // Wissen nachlösen kann, wo diese Liste hier nicht reichte.
+        val isCallPush = data["_t"] == "call" || data["_t"] == "callcancel" ||
+            data["_t"] == "callreject" || data["_t"] == "callaccept"
+        val incoming = if (isCallPush) {
+            CallContactsStore.resolveIncoming(applicationContext, data["rn"], data["rt"], data["room"])
+        } else {
+            CallContactsStore.Incoming("", true)
+        }
+        if (isCallPush && incoming.room.isNotEmpty()) payload.put("room", incoming.room)
+
         // 558m: native Diagnose — welcher Push kam an (Typ + gekürzter Raum)? Sichtbar
         // auch dann, wenn die WebView gerade tot/eingefroren ist (Sperrbildschirm).
+        // Der Raum steht hier NUR lokal auf dem Gerät (Diagnose-Ringpuffer), nie im Push.
         CallDiagStore.log(
             applicationContext,
             "fcm:push",
-            "type=${data["_t"] ?: "?"} room=${CallDiagStore.shortId(data["room"])} appVisible=${AregolandNativePlugin.isAppVisible.get()}",
+            "type=${data["_t"] ?: "?"} room=${CallDiagStore.shortId(incoming.room)} appVisible=${AregolandNativePlugin.isAppVisible.get()}",
         )
 
         when (data["_t"]) {
@@ -98,12 +119,13 @@ class AregolandFcmService : FirebaseMessagingService() {
             }
             "call" -> {
                 // Eingehender Anruf (Aufgabe 84b). Variante A: der Push traegt nur
-                // Routing-Metadaten (room + optional callType), KEINEN Namen/Foto.
+                // Routing-Metadaten (verschleierte Raum-Kennung + optional callType),
+                // KEINEN Namen/Foto.
                 // Nur bei NICHT sichtbarer App (Hintergrund/gesperrt) die native
                 // Anruf-Benachrichtigung (Klingelton/Vibration/Sperrbildschirm) zeigen
                 // — eine offene App zeigt ihr eigenes In-App-Klingel-Banner (kein
                 // Doppel). Und nur, wenn Push UND Anrufe nicht abgeschaltet sind.
-                val room = data["room"] ?: ""
+                val room = incoming.room
                 val callType = data["callType"] ?: "audio"
                 // 550q (Variante B): Kontakte-only-Gate auf dem Gerät. Ist der
                 // Anruf-Raum NICHT in der vom Web gespiegelten Kontakt-/Erlaubt-
@@ -111,7 +133,9 @@ class AregolandFcmService : FirebaseMessagingService() {
                 // kein Wecken. Der Anrufer merkt nichts (stiller Abwurf), das
                 // gesperrte Kind-Gerät klingelt für Fremde nie. Der Server kennt
                 // die Liste nicht (liegt nur lokal).
-                if (!CallContactsStore.isAllowed(applicationContext, room)) {
+                // 905a: Das Gate steckt jetzt in der Auflösung der Zufalls-Kennung —
+                // sie geht genau dann auf, wenn der Raum in der Liste steht.
+                if (!incoming.allowed) {
                     CallDiagStore.log(applicationContext, "fcm:call-dropped", "Raum nicht in Kontakt-Liste")
                     return
                 }

@@ -157,6 +157,9 @@ import { nativeSetIncomingCallerName, nativeNotifyMissedCallCaller, suppressSyst
 import { effectiveChatPreviewLevel, showCallerName } from "@/app/lib/notif-content";
 import { buildCallChatMessage, appendCallToHistory, saveCallLogEntry } from "@/app/lib/calls";
 import { mirrorChatMessage } from "@/app/lib/chat-mirror-sync";
+// 905a: Anruf-Weckrufe tragen die Raum-ID nur noch als Zufalls-Kennung.
+import { resolveCallRoomToken, recentCallRooms, noteCallRoom } from "@/app/lib/signal/call-room-token";
+import { allowedCallRooms } from "@/app/lib/native-call-gate";
 import i18n from "@/i18n/i18n";
 
 /**
@@ -1367,6 +1370,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           }
         }
 
+        // 905a: Diesen Anruf-Raum lokal merken. Kommt der Anrufer-Rückzug später als
+        // Weckruf (`callcancel`), trägt der die Raum-ID nur noch als Zufalls-Kennung —
+        // ohne den Merker ließe sie sich für einen Anrufer, der in keinem Kontakt
+        // steht, gegen nichts auflösen, und das Klingel-Banner bliebe stehen.
+        noteCallRoom(roomId);
         pendingCallOfferRef.current = signal;
         pendingCallIceRef.current = [];
         if (chat) {
@@ -3150,21 +3158,43 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       flushAllPending();
     };
 
-    const onNativePushWakeup = (ev: Event) => {
-      const detail = (ev as CustomEvent<{ _t?: string; room?: string; kind?: string }>).detail;
-      if (detail?._t === 'call' && detail.room) manager.ensureFreshConnection(detail.room, true); // 666: urgent
+    // 905a: Anruf-Pushes tragen die Raum-ID nicht mehr im Klartext, sondern nur als
+    // kurzlebige Zufalls-Kennung (`rn`/`rt`) — der Push-Vermittler soll nicht
+    // mitlesen, wer wen anruft. Die native Hülle löst sie schon vor dem Aufwachen
+    // gegen ihre gespiegelte Anruf-Liste auf und legt `room` dann in die Nutzlast.
+    // Reichte ihre Liste nicht (z.B. vor der ersten Spiegelung, oder ein über den
+    // Verwalter-/Kind-Verbund aufgelöstes Gerät, das in keinem Kontakt steht),
+    // versuchen wir es hier mit dem größeren Wissen der App noch einmal.
+    const resolvePushCallRoom = async (
+      detail?: { room?: string; rn?: string; rt?: string },
+    ): Promise<string> => {
+      if (detail?.room) return detail.room;
+      if (!detail?.rn || !detail?.rt) return '';
+      try {
+        const rooms = [...recentCallRooms(), ...allowedCallRooms()];
+        return (await resolveCallRoomToken(detail.rn, detail.rt, rooms)) ?? '';
+      } catch {
+        return '';
+      }
+    };
+
+    const onNativeCallPush = (kind: string, room: string) => {
+      // 905a: Einen aufgelösten Anruf-Raum merken — der Gegen-Push (Rücknahme/
+      // Ablehnen) findet ihn sonst später womöglich nicht mehr.
+      if (room) noteCallRoom(room);
+      if (kind === 'call' && room) manager.ensureFreshConnection(room, true); // 666: urgent
       // 440an: Auf dem nativen Gerät kommt das Ablehnen des Angerufenen als
       // FCM-Broadcast (kein Service Worker). An die offene App weiterreichen, damit
       // der wählende ChatScreen sofort verstummt und „Anruf abgelehnt" zeigt.
-      else if (detail?._t === 'callreject' && detail.room) {
-        window.dispatchEvent(new CustomEvent('aregoland-call-rejected-by-peer', { detail: { room: detail.room } }));
+      else if (kind === 'callreject' && room) {
+        window.dispatchEvent(new CustomEvent('aregoland-call-rejected-by-peer', { detail: { room } }));
       }
       // 666: Der Angerufene hat ANGENOMMEN, seine Leitung steht aber noch nicht
       // (Annehmen am gesperrten Gerät). Auf dem nativen Gerät kommt das als
       // FCM-Broadcast — an den wählenden ChatScreen weiterreichen, der darauf
       // sein Klingelfenster verlängert (Offer-Wiederholung läuft weiter).
-      else if (detail?._t === 'callaccept' && detail.room) {
-        window.dispatchEvent(new CustomEvent('aregoland-call-accept-pending', { detail: { room: detail.room } }));
+      else if (kind === 'callaccept' && room) {
+        window.dispatchEvent(new CustomEvent('aregoland-call-accept-pending', { detail: { room } }));
       }
       // 508a: Der Anrufer hat aufgelegt, BEVOR angenommen wurde. Die native Hülle
       // räumt ihre Klingel-Benachrichtigung über den callcancel-Push selbst weg —
@@ -3173,7 +3203,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // (das P2P-hangup-Signal erreicht ein wieder eingeschlafenes Gerät nicht).
       // Darum hier denselben Weg wie ein P2P-hangup gehen: das eingehende
       // Anruf-Banner samt Ton/Vibration sofort wegräumen (Geister-Klingeln, 508a).
-      else if (detail?._t === 'callcancel') {
+      // Das läuft bewusst AUCH ohne aufgelösten Raum — ein weiterklingelndes Banner
+      // wegzuräumen ist nie falsch.
+      else if (kind === 'callcancel') {
         pendingCallOfferRef.current = null;
         pendingCallIceRef.current = [];
         setIncomingCall(null);
@@ -3181,14 +3213,22 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // „Verpasster Anruf"-Benachrichtigung gepostet — der Name steht NIE im Push.
         // Hier, kurz geweckt, den REIN LOKAL aufgelösten Namen nachreichen. No-Op,
         // wenn keine gezeigt wird oder der Anrufer-Name-Schalter aus ist (446e).
-        if (detail.room && showCallerName()) {
-          nativeNotifyMissedCallCaller(resolveCallerNameForRoom(detail.room));
+        if (room && showCallerName()) {
+          nativeNotifyMissedCallCaller(resolveCallerNameForRoom(room));
         }
+      }
+    };
+
+    const onNativePushWakeup = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ _t?: string; room?: string; rn?: string; rt?: string; kind?: string }>).detail;
+      const t = detail?._t;
+      if (t === 'call' || t === 'callreject' || t === 'callaccept' || t === 'callcancel') {
+        void resolvePushCallRoom(detail).then((room) => onNativeCallPush(t, room));
       }
       // Hintergrund-Empfang: stiller Weckruf (Nachricht/Datei/Abgleich) — Leitung
       // hochziehen, solange der Absender noch online ist.
-      else if (detail?._t === 'wakeup') {
-        wakeForIncomingDelivery('native', detail.kind);
+      else if (t === 'wakeup') {
+        wakeForIncomingDelivery('native', detail?.kind);
       }
     };
     window.addEventListener('aregolandnative:call-incoming', onNativeCallIncoming);

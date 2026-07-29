@@ -25,13 +25,16 @@ import { loadIdentity } from "@/app/auth/identity";
 import { strangerCallsAllowed } from "@/app/lib/menschen-unknown";
 import { nativeSetCallContacts } from "@/app/lib/native/bridge";
 
-/** JSON-Payload für die native Hülle: erlaubte Anruf-Rooms + Fremd-Flag. */
-export function computeCallContactsPayload(): string {
+/**
+ * Die erlaubten Anruf-Pair-Rooms dieses Geräts.
+ *
+ * Doppelt genutzt: als Spiegel-Satz für die native Hülle (Gate am gesperrten
+ * Gerät) UND als Kandidaten-Satz, gegen den die verschleierte Raum-Kennung eines
+ * Anruf-Weckrufs aufgelöst wird (905a, siehe `call-room-token.ts`).
+ */
+export function allowedCallRooms(): string[] {
   const id = loadIdentity();
-  const allowStrangers = strangerCallsAllowed();
-  if (!id?.deviceId) {
-    return JSON.stringify({ allowStrangers, rooms: [] as string[] });
-  }
+  if (!id?.deviceId) return [];
   const me = id.deviceId;
   const rooms = new Set<string>();
   for (const c of loadContacts()) {
@@ -43,7 +46,12 @@ export function computeCallContactsPayload(): string {
     if (isBlocked(c.deviceId)) continue;
     for (const t of resolveCallTargets(me, c.deviceId)) rooms.add(t.roomId);
   }
-  return JSON.stringify({ allowStrangers, rooms: [...rooms] });
+  return [...rooms];
+}
+
+/** JSON-Payload für die native Hülle: erlaubte Anruf-Rooms + Fremd-Flag. */
+export function computeCallContactsPayload(): string {
+  return JSON.stringify({ allowStrangers: strangerCallsAllowed(), rooms: allowedCallRooms() });
 }
 
 /** Spiegelt den aktuellen Stand in die native Hülle. No-Op im Browser. */

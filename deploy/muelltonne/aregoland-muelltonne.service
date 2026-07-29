@@ -1,0 +1,13 @@
+[Unit]
+# Aregoland-Datenmülltonne (Aufgabe 905b): Spuren einsammeln und die Tonne
+# nach und nach leeren. Nichts wird hart gelöscht — siehe muelltonne.sh.
+Description=Aregoland Datenmülltonne — Spuren einsammeln und nach und nach leeren
+Documentation=file:/root/Aregoland/deploy/muelltonne/muelltonne.sh
+
+[Service]
+Type=oneshot
+# Aus dem Checkout, damit die Repo-Datei die einzige Wahrheit bleibt und eine
+# Änderung mit dem nächsten Deploy von selbst greift.
+ExecStart=/bin/bash /root/Aregoland/deploy/muelltonne/muelltonne.sh tageslauf
+Nice=10
+IOSchedulingClass=idle

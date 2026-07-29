@@ -92,6 +92,10 @@ jobs:
               # vor dem teuren Browser-Lauf — bricht direkt ab, wenn die
               # In-Chat-Anruf-Logik kaputt ist.
               npx tsx tests/call-log.smoke.mjs
+              # 905a: Die verschleierte Anruf-Raum-Kennung gibt es dreimal
+              # (Vermittler, App, native Hülle). Laufen sie auseinander, klingelt
+              # kein Handy mehr — und ohne diesen Wächter faellt das nicht auf.
+              npx tsx tests/call-room-token.smoke.mjs
               # Vite-Dienst (5173): auf dem Bau-Server gibt es keine systemd-Unit,
               # Playwright startet ihn selbst aus der webServer-Config (Kaltstart
               # ist hier der Regelfall). Die ausgelieferte App wird nicht gebraucht.

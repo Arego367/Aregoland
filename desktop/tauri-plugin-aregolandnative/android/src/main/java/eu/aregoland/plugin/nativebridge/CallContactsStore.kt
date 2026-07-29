@@ -15,6 +15,10 @@ import org.json.JSONObject
  * und der FCM-Dienst prüft sie, bevor er die Anruf-Benachrichtigung zeigt — ein
  * Nicht-Kontakt wird STILL abgewiesen (keine Benachrichtigung, kein Wecken).
  *
+ * 905a: Seit der Push die Raum-ID nur noch als Zufalls-Kennung trägt, ist diese
+ * Liste zugleich der Schlüssel-Bund, mit dem [resolveIncoming] sie aufschließt —
+ * Auflösen und Gate sind ein und derselbe Schritt.
+ *
  * EISERNE REGEL gewahrt: hier liegen nur OPAKE Raum-IDs (`deriveRoomId(a,b)`, die
  * ohnehin durchs Signaling laufen), KEINE Kontaktliste, keine Namen, keine IDs —
  * und nichts davon verlässt das Gerät. Der Server kennt die Liste nicht.
@@ -59,17 +63,48 @@ object CallContactsStore {
     }
 
     /**
-     * Darf für diesen Anruf-Raum am gesperrten Gerät geklingelt werden?
+     * Ergebnis von [resolveIncoming]: der aufgelöste Anruf-Raum (leer, wenn er sich
+     * nicht auflösen ließ) und ob für ihn geklingelt werden darf.
+     */
+    data class Incoming(val room: String, val allowed: Boolean)
+
+    /**
+     * Löst die verschleierte Raum-Kennung eines Anruf-Pushes auf und beantwortet in
+     * einem Zug das Kontakte-only-Gate (905a).
+     *
+     * Seit 905a trägt der Push keine Klartext-Raum-ID mehr, sondern nur noch das
+     * Zufalls-Paar `rn`/`rt` (siehe [CallRoomToken]). Auflösen und Gate fallen damit
+     * zusammen: die Kennung lässt sich GENAU dann gegen die gespiegelte Liste
+     * auflösen, wenn der Raum in ihr steht — also genau dann, wenn geklingelt werden
+     * darf. Das Ergebnis ist deshalb Zeichen für Zeichen dasselbe wie zuvor:
      * - Noch nicht konfiguriert (WebView hat nie gespiegelt) → ja (fail-open).
      * - Fremd-Erreichbarkeit selbst freigeschaltet → ja.
      * - Sonst: nur wenn der Raum in der erlaubten (Kontakt-)Liste steht.
-     * Leerer Raum → nein (kein Routing-Ziel, nichts zu klingeln).
+     *
+     * In den beiden fail-open-Fällen kann der Raum unbekannt bleiben (`room` leer) —
+     * die Liste, gegen die wir rechnen, ist dann ja leer bzw. unvollständig. Es wird
+     * trotzdem geklingelt; die kurz geweckte WebView löst den Raum aus ihrem
+     * größeren Wissen selbst nach (call-room-token.ts).
+     *
+     * @param plainRoom Klartext-Raum aus einem Push eines ÄLTEREN Vermittlers.
+     *   Übergangsweise akzeptiert, damit ein Gerät nicht taub wird, wenn App und
+     *   Server ungleich alt sind.
      */
-    fun isAllowed(ctx: Context, room: String): Boolean {
+    fun resolveIncoming(ctx: Context, nonce: String?, tag: String?, plainRoom: String?): Incoming {
         val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (!prefs.getBoolean(KEY_CONFIGURED, false)) return true
-        if (prefs.getBoolean(KEY_ALLOW_STRANGERS, false)) return true
-        if (room.isEmpty()) return false
-        return prefs.getStringSet(KEY_ROOMS, emptySet())?.contains(room) == true
+        val configured = prefs.getBoolean(KEY_CONFIGURED, false)
+        val allowStrangers = prefs.getBoolean(KEY_ALLOW_STRANGERS, false)
+        val rooms = prefs.getStringSet(KEY_ROOMS, emptySet()) ?: emptySet()
+
+        val room = if (!plainRoom.isNullOrEmpty()) plainRoom
+        else CallRoomToken.resolve(nonce, tag, rooms) ?: ""
+
+        val known = room.isNotEmpty() && rooms.contains(room)
+        val allowed = when {
+            !configured -> true
+            allowStrangers -> true
+            else -> known
+        }
+        return Incoming(room, allowed)
     }
 }
