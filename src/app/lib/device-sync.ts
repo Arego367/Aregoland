@@ -52,6 +52,7 @@ import {
   loadDeviceSyncOutbox,
 } from "@/app/lib/device-sync-outbox";
 import { DeviceSyncMesh } from "@/app/lib/device-sync-mesh";
+import { markDeviceSeen } from "@/app/lib/device-last-seen";
 
 const HKDF_INFO_VERSION = "v1";
 const HKDF_SALT_CHANNEL = "aregoland-device-sync-channel";
@@ -595,6 +596,9 @@ class DeviceSyncManager {
    */
   private onPeerReachable(peerId: string): void {
     recordContact(); // 574f Schalter 2: gültiger Server-Kontakt steht (Signaling lief)
+    // 941: eigenes Zweitgerät live gesehen — rein lokal vermerken für „zuletzt
+    // gesehen" in den Geräte-Listen (kein Online-Verlauf auf dem Server).
+    markDeviceSeen(peerId);
     // 685: Steht für dieses Gerät noch eine Konto-Geheimnis-Rotation aus, den
     // Handschlag VOR Outbox/Snapshot anstoßen — so wechselt der Peer auf den
     // neuen Schlüssel, bevor ihn unlesbare (neu verschlüsselte) Frames treffen.

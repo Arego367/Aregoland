@@ -518,6 +518,18 @@ SMOKE_TESTS=(
   tests/guardian-anchors.smoke.mjs
   tests/account-key-cert.smoke.mjs
   tests/guardian-roster-binding.smoke.mjs
+  # GERAETE-STECKBRIEF (941) — Name/Art/App-Version reisen ueber dieselbe
+  # Geraete-Liste; "zuletzt gesehen" fuehrt jeder Empfaenger nur lokal. Der Test
+  # haelt drei Dinge fest, die leise kaputtgehen koennen: (1) zwei Geraete-Zeilen
+  # duerfen NIE denselben Text tragen (genau Aras' Befund: zweimal dieselbe AL-ID),
+  # (2) die zwei Abgleich-Bahnen — wer nur umbenennt, darf den Kern (Schluessel,
+  # Hauptgeraet) nicht zurueckdrehen, und ein Altgeraet ohne Steckbrief darf die
+  # Namen nicht wegraeumen, (3) ein verfaelschter Name wird nicht angezeigt, ohne
+  # dass deswegen die ganze Geraete-Liste faellt (sonst braeche Anruf/Chat an
+  # Zweitgeraete). Gegenproben vor dem Eintragen: Steckbrief-Signaturpruefung auf
+  # `return true` gedreht -> 1 rot; profileAt-Bahn auf updatedAt zurueckgefuehrt
+  # -> 3 rot; Dopplungs-Aufloesung in resolveDeviceLabels entfernt -> 2 rot.
+  tests/device-profile.smoke.mjs
   tests/guardian-delivery-selfprune.smoke.mjs
   # KINDERSCHUTZ — Replay-Schutz für Verwalter-Freigaben/-Widerrufe (835,
   # guardian-grant-ledger.ts). Der offene Inbox-Relay authentifiziert den Absender

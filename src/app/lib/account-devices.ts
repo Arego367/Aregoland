@@ -24,8 +24,16 @@
  */
 
 import { registerSyncPot, syncUpsert } from "@/app/lib/sync-engine";
-import { loadIdentity, listOwnClusterDevices } from "@/app/auth/identity";
+import { loadIdentity, listOwnClusterDevices, setOwnDeviceName } from "@/app/auth/identity";
 import { deriveDeviceIdFromJwk } from "@/app/auth/crypto";
+import {
+  detectOwnDeviceFacts,
+  sameDeviceProfile,
+  sanitizeDeviceProfile,
+  suggestDeviceName,
+  type DeviceProfile,
+} from "@/app/lib/device-profile";
+import { deleteDeviceLastSeen } from "@/app/lib/device-last-seen";
 
 /**
  * Ein Gerät eines Kontos (Aufgabe 506, Multi-Device). Selbst-zertifizierend:
@@ -33,8 +41,15 @@ import { deriveDeviceIdFromJwk } from "@/app/auth/crypto";
  * `deriveDeviceIdFromJwk`), darum kann jeder Empfänger die Echtheit eines
  * Eintrags allein prüfen. `isMain` markiert das Hauptgerät. `updatedAt` (ISO,
  * echter Änderungs-Zeitpunkt) trägt die Last-Write-Wins-Auflösung.
+ *
+ * 941: Dazu der STECKBRIEF ({@link DeviceProfile} — Name, Art, App-Version) mit
+ * EIGENEM Stempel `profileAt`. Zwei getrennte Bahnen mit Absicht: der Kern
+ * (Schlüssel, Hauptgerät-Marke) folgt `updatedAt`, der Steckbrief `profileAt`.
+ * Sonst würde ein Verwalter, der nur den Namen des Kind-Geräts ändert, mit
+ * seinem womöglich veralteten Blick auf Schlüssel/Hauptgerät den Kern
+ * überschreiben.
  */
-export interface AccountDevice {
+export interface AccountDevice extends DeviceProfile {
   deviceId: string;
   publicKeyJwk: JsonWebKey;
   isMain: boolean;
@@ -46,6 +61,8 @@ const ROSTER_KEY = "aregoland_account_devices";
 const POT_ACCOUNT_DEVICE = "account_device";
 /** Versions-Zeitstempel der eigenen Liste fürs Teilen an Kontakte (Phase 2, LWW). */
 const SHARE_AT_KEY = "aregoland_account_devices_share_at";
+/** 941: Steckbrief DIESES Geräts (Name, Art, App-Version + eigener Stempel). */
+const OWN_PROFILE_KEY = "aregoland_own_device_profile";
 
 /** Event, das bei jeder Listen-Änderung feuert (Phase 2 hört darauf zum Neu-Teilen). */
 export const ACCOUNT_DEVICES_UPDATED_EVENT = "aregoland-account-devices-updated";
@@ -96,7 +113,58 @@ function notifyRosterChanged(): void {
   try { window.dispatchEvent(new Event(ACCOUNT_DEVICES_UPDATED_EVENT)); } catch { /* SSR/Tests */ }
 }
 
-/** Baut den Selbst-Eintrag aus der lokalen Identität. */
+// ── Steckbrief dieses Geräts (941) ────────────────────────────────────────────
+
+/** Der gespeicherte eigene Steckbrief (leer, solange noch keiner festgestellt wurde). */
+export function getOwnDeviceProfile(): DeviceProfile {
+  try {
+    return sanitizeDeviceProfile(JSON.parse(localStorage.getItem(OWN_PROFILE_KEY) ?? "{}"));
+  } catch {
+    return {};
+  }
+}
+
+function saveOwnDeviceProfile(profile: DeviceProfile): void {
+  try { localStorage.setItem(OWN_PROFILE_KEY, JSON.stringify(profile)); } catch { /* Quota */ }
+}
+
+/** Die Namen aller ANDEREN bekannten Konto-Geräte — Grundlage fürs Durchnummerieren. */
+function takenDeviceNames(exceptDeviceId: string): string[] {
+  return Object.values(loadRoster())
+    .filter((d) => d.deviceId !== exceptDeviceId && typeof d.name === "string")
+    .map((d) => d.name as string);
+}
+
+/**
+ * 941: Steckbrief DIESES Geräts feststellen und ablegen — Art, App-Version und,
+ * falls noch keiner vergeben ist, ein durchnummerierter Vorschlags-Name.
+ *
+ * Läuft bei jedem Start. `profileAt` wird NUR angehoben, wenn sich fachlich
+ * etwas geändert hat (z.B. neue App-Version) — sonst gäbe es bei jedem Start
+ * eine neue Version der Geräte-Liste und damit unnötiges Neu-Signieren und
+ * Neu-Teilen. Genau das zieht auch BESTANDS-Geräte nach: sie haben noch keinen
+ * Steckbrief, stellen ihn hier beim nächsten Start fest und teilen ihn über den
+ * normalen Weg — es braucht kein erneutes Koppeln.
+ */
+export async function refreshOwnDeviceProfile(): Promise<void> {
+  const id = loadIdentity();
+  if (!id?.deviceId) return;
+
+  const facts = await detectOwnDeviceFacts();
+  const stored = getOwnDeviceProfile();
+  const name = (stored.name ?? "").trim()
+    || suggestDeviceName(facts.kind ?? "unknown", takenDeviceNames(id.deviceId));
+  const next: DeviceProfile = { ...facts, name };
+
+  if (sameDeviceProfile(stored, next)) return;
+
+  saveOwnDeviceProfile({ ...next, profileAt: nowIso() });
+  // App-weit EIN Name: die Änderungs-Historie des Abgleichs schreibt denselben.
+  setOwnDeviceName(name);
+  announceSelfDevice(); // zieht ensureSelf() mit → Liste + Teilen-Version nach
+}
+
+/** Baut den Selbst-Eintrag aus der lokalen Identität — inklusive Steckbrief (941). */
 function buildSelfDevice(updatedAt: string): AccountDevice | null {
   const id = loadIdentity();
   if (!id || !id.deviceId || !id.publicKeyJwk) return null;
@@ -105,15 +173,21 @@ function buildSelfDevice(updatedAt: string): AccountDevice | null {
     publicKeyJwk: id.publicKeyJwk,
     isMain: id.isMainDevice === true,
     updatedAt,
+    ...getOwnDeviceProfile(),
   };
 }
 
-/** Nur das fachlich Relevante vergleichen — `updatedAt` ist nur der LWW-Stempel. */
+/**
+ * Nur das fachlich Relevante vergleichen — `updatedAt`/`profileAt` sind nur die
+ * LWW-Stempel. Der Steckbrief zählt mit: ändert er sich (neue App-Version,
+ * Umbenennen), muss der Eintrag neu geteilt werden.
+ */
 function sameDeviceContent(a: AccountDevice | undefined, b: AccountDevice): boolean {
   if (!a) return false;
   return a.deviceId === b.deviceId
     && a.isMain === b.isMain
-    && JSON.stringify(a.publicKeyJwk) === JSON.stringify(b.publicKeyJwk);
+    && JSON.stringify(a.publicKeyJwk) === JSON.stringify(b.publicKeyJwk)
+    && sameDeviceProfile(a, b);
 }
 
 /**
@@ -136,10 +210,22 @@ function ensureSelf(): AccountDevice | null {
   return base;
 }
 
+/** Zeitstempel als Zahl; fehlend/kaputt zählt als Epoche. */
+function stampOf(iso: string | undefined): number {
+  const n = Date.parse(iso ?? "");
+  return Number.isNaN(n) ? 0 : n;
+}
+
 /**
  * Übernimmt einen empfangenen Geräte-Eintrag per LWW. Selbst-zertifizierend:
  * akzeptiert nur, wenn `deviceId` der Fingerabdruck von `publicKeyJwk` ist. Gibt
  * `true` zurück, wenn die Liste sich geändert hat.
+ *
+ * 941: ZWEI Bahnen, jede mit eigenem Stempel. Kern (Schlüssel, Hauptgerät-Marke)
+ * folgt `updatedAt`, Steckbrief (Name, Art, Version) folgt `profileAt`. Ein
+ * Absender mit veraltetem Kern-Blick, der nur umbenennt, setzt so den Kern NICHT
+ * zurück — und umgekehrt löscht ein Absender ohne Steckbrief (Alt-Gerät) den
+ * vorhandenen Steckbrief nicht weg.
  */
 async function mergeDevice(device: AccountDevice): Promise<boolean> {
   if (!device || !device.deviceId || !device.publicKeyJwk || !device.updatedAt) return false;
@@ -149,16 +235,53 @@ async function mergeDevice(device: AccountDevice): Promise<boolean> {
 
   const map = loadRoster();
   const existing = map[device.deviceId];
-  if (existing && Date.parse(existing.updatedAt) >= Date.parse(device.updatedAt)) return false;
+
+  const coreNewer = !existing || stampOf(device.updatedAt) > stampOf(existing.updatedAt);
+  const incomingProfile = sanitizeDeviceProfile(device);
+  const profileNewer = !!incomingProfile.profileAt
+    && stampOf(incomingProfile.profileAt) > stampOf(existing?.profileAt);
+  if (!coreNewer && !profileNewer) return false;
+
+  const keptProfile: DeviceProfile = profileNewer
+    ? incomingProfile
+    : {
+        name: existing?.name,
+        kind: existing?.kind,
+        shell: existing?.shell,
+        appVersion: existing?.appVersion,
+        profileAt: existing?.profileAt,
+      };
+
   map[device.deviceId] = {
     deviceId: device.deviceId,
-    publicKeyJwk: device.publicKeyJwk,
-    isMain: device.isMain === true,
-    updatedAt: device.updatedAt,
+    publicKeyJwk: coreNewer ? device.publicKeyJwk : existing!.publicKeyJwk,
+    isMain: coreNewer ? device.isMain === true : existing!.isMain,
+    updatedAt: coreNewer ? device.updatedAt : existing!.updatedAt,
+    ...stripEmpty(keptProfile),
   };
   saveRoster(map);
+
+  // Wurde DIESES Gerät von einem Geschwister-Gerät umbenannt, den eigenen
+  // Steckbrief mitziehen — sonst schriebe ensureSelf() den alten Namen sofort
+  // wieder zurück (Ping-Pong zwischen den beiden Geräten).
+  if (profileNewer && device.deviceId === loadIdentity()?.deviceId) {
+    saveOwnDeviceProfile(incomingProfile);
+    if (incomingProfile.name) setOwnDeviceName(incomingProfile.name);
+  }
+
   notifyRosterChanged();
   return true;
+}
+
+/** Leere Steckbrief-Felder gar nicht erst schreiben (hält die Liste schlank). */
+function stripEmpty(profile: DeviceProfile): DeviceProfile {
+  const out: DeviceProfile = {};
+  if (profile.name) out.name = profile.name;
+  if (profile.kind) out.kind = profile.kind;
+  if (profile.shell) out.shell = profile.shell;
+  if (profile.appVersion) out.appVersion = profile.appVersion;
+  if (profile.profileAt) out.profileAt = profile.profileAt;
+  return out;
 }
 
 /** Verwirft Listen-Einträge, die unter dem EUDI-Hash nicht mehr verknüpft sind. */
@@ -190,6 +313,8 @@ export function announceSelfDevice(): void {
 export function deleteAccountDevices(): void {
   localStorage.removeItem(ROSTER_KEY);
   localStorage.removeItem(SHARE_AT_KEY);
+  localStorage.removeItem(OWN_PROFILE_KEY);
+  deleteDeviceLastSeen();
 }
 
 // ── Registrierung am Verteiler (idempotent) ───────────────────────────────────
@@ -217,4 +342,8 @@ export function initAccountDevices(): void {
   // Eigenen Eintrag sicherstellen + ankündigen, danach veraltete Geräte prüfen.
   announceSelfDevice();
   void pruneUnlinked();
+  // 941: Steckbrief feststellen/nachziehen. Async (die Desktop-Hülle nennt ihre
+  // Version nur asynchron) und bewusst NACH dem ersten Ankündigen — Bestands-
+  // Geräte holen ihren Steckbrief so beim nächsten Start von selbst nach.
+  void refreshOwnDeviceProfile();
 }

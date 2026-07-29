@@ -26,6 +26,7 @@ import { loadContacts, bindContactAccountKey } from "@/app/auth/contacts";
 import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
 import { ensureAccountKeyCert, getAccountKeyCertSig, verifyAccountKeyChain } from "@/app/lib/account-key-cert";
 import { isMyChild } from "@/app/lib/guardian-children";
+import { markDeviceSeen } from "@/app/lib/device-last-seen";
 import type { DeviceRosterMessage } from "@/app/lib/p2p-manager";
 
 const SIG_CACHE_KEY = "aregoland_account_devices_share_sig";
@@ -54,6 +55,29 @@ function canonicalRoster(devices: AccountDevice[], updatedAt: string): string {
     .map((d) => ({ deviceId: d.deviceId, publicKeyJwk: d.publicKeyJwk, isMain: d.isMain === true }))
     .sort((a, b) => (a.deviceId < b.deviceId ? -1 : a.deviceId > b.deviceId ? 1 : 0));
   return JSON.stringify({ devices: sorted, updatedAt });
+}
+
+/**
+ * 941: Deterministische Serialisierung NUR der Steckbrief-Felder (Name, Art,
+ * App-Version je Gerät). BEWUSST getrennt von {@link canonicalRoster} und mit
+ * eigener Signatur — die alte kanonische Form bleibt damit Byte für Byte, wie
+ * sie war. Ein Gerät mit älterem Stand prüft weiter nur `signature`, überliest
+ * die Steckbrief-Felder und nimmt die Liste unverändert an; es gibt keinen
+ * Stichtag, an dem alle Geräte gleichzeitig umsteigen müssten.
+ */
+function canonicalProfiles(devices: AccountDevice[]): string {
+  const rows = devices
+    .filter((d) => typeof d.profileAt === "string" && d.profileAt)
+    .map((d) => ({
+      deviceId: d.deviceId,
+      name: d.name ?? "",
+      kind: d.kind ?? "",
+      shell: d.shell ?? "",
+      appVersion: d.appVersion ?? "",
+      profileAt: d.profileAt,
+    }))
+    .sort((a, b) => (a.deviceId < b.deviceId ? -1 : a.deviceId > b.deviceId ? 1 : 0));
+  return JSON.stringify({ profiles: rows });
 }
 
 interface SigCache { updatedAt: string; signature: string; }
@@ -117,6 +141,20 @@ export async function buildMyDeviceRosterMessage(): Promise<DeviceRosterMessage 
   await ensureAccountKeyCert({ allowTouch: false });
   const accountKeyCert = getAccountKeyCertSig();
 
+  // 941: die Steckbrief-Felder eigens signieren — mit demselben Schlüssel, der
+  // schon die Liste trägt (Konto-Schlüssel bevorzugt: Software, kein Touch).
+  // Ohne diese Signatur nimmt der Empfänger die Steckbriefe nicht an; die Liste
+  // selbst bleibt davon unberührt.
+  const profileCanonical = canonicalProfiles(devices);
+  let profileSignature: string | null = null;
+  if (profileCanonical !== EMPTY_PROFILES) {
+    if (accountKeyJwk) {
+      profileSignature = await signWithAccountKey(profileCanonical);
+    } else if (!requiresTouchToSign(identity)) {
+      try { profileSignature = await signData(getSigningKey(identity), profileCanonical); } catch { profileSignature = null; }
+    }
+  }
+
   return {
     _t: "device_roster",
     senderDeviceId: identity.deviceId,
@@ -125,7 +163,46 @@ export async function buildMyDeviceRosterMessage(): Promise<DeviceRosterMessage 
     signature,
     ...(accountKeyJwk && accountSignature ? { accountKeyJwk, accountSignature } : {}),
     ...(accountKeyJwk && accountSignature && accountKeyCert ? { accountKeyCert } : {}),
+    ...(profileSignature ? { profileSignature } : {}),
   };
+}
+
+/** Kanonische Form einer Liste ganz OHNE Steckbriefe — dann ist nichts zu signieren. */
+const EMPTY_PROFILES = JSON.stringify({ profiles: [] });
+
+/**
+ * 941: Trägt die Steckbrief-Signatur? Geprüft wird gegen GENAU die Schlüssel, die
+ * auch die Liste selbst getragen haben — nicht gegen irgendeinen mitgelieferten.
+ *
+ * `accountKeyTrusted` sagt, ob der Konto-Schlüssel dieser Nachricht schon als
+ * echt belegt ist: auf der Verwalter-Linie über die Beglaubigungs-Kette (834n/o),
+ * auf normalen Linien dadurch, dass seine Signatur über die Liste aufging. Nur
+ * dann zählt er hier. Sonst bleibt der selbst-zertifizierte Geräte-Schlüssel des
+ * Absenders — derselbe, an dem auch `signature` hängt. Ohne diese Unterscheidung
+ * könnte ein Absender einen frei erfundenen Konto-Schlüssel beilegen, damit die
+ * Steckbriefe signieren und so Namen unterschieben, obwohl die Liste selbst über
+ * den Geräte-Schlüssel getragen wurde.
+ *
+ * Geht die Prüfung nicht auf, fallen NUR die Steckbriefe weg — die Geräte-Liste
+ * bleibt gültig, damit Anruf/Chat weiter alle Geräte des Kontakts erreichen.
+ */
+async function verifyProfiles(msg: DeviceRosterMessage, accountKeyTrusted: boolean): Promise<boolean> {
+  const canonical = canonicalProfiles(msg.devices);
+  if (canonical === EMPTY_PROFILES) return false;
+  if (!msg.profileSignature) return false;
+
+  if (accountKeyTrusted && msg.accountKeyJwk) {
+    try {
+      if (await verifyAnyIdentitySignature(msg.accountKeyJwk, msg.profileSignature, canonical)) return true;
+    } catch { /* unten der Geräte-Schlüssel */ }
+  }
+  const senderEntry = msg.devices.find((d) => d.deviceId === msg.senderDeviceId);
+  if (!senderEntry?.publicKeyJwk) return false;
+  try {
+    return await verifyAnyIdentitySignature(senderEntry.publicKeyJwk, msg.profileSignature, canonical);
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -145,29 +222,38 @@ export async function buildMyDeviceRosterMessage(): Promise<DeviceRosterMessage 
  * verankerte Verwalter-Identität ({@link account-key-cert}), nicht zirkulär gegen den
  * mitgelieferten Schlüssel. Diese Funktion trägt nur noch die normalen Kontakt-Linien.
  */
-async function verifyIncoming(msg: DeviceRosterMessage): Promise<boolean> {
+async function verifyIncoming(msg: DeviceRosterMessage): Promise<RosterTrust> {
   const canonical = canonicalRoster(msg.devices, msg.updatedAt);
 
   // Geräte-Signatur gegen den selbst-zertifizierten Public-Key des Absenders.
+  let deviceOk = false;
   if (msg.signature) {
     const senderEntry = msg.devices.find((d) => d.deviceId === msg.senderDeviceId);
     if (senderEntry?.publicKeyJwk) {
       try {
-        if (await verifyAnyIdentitySignature(senderEntry.publicKeyJwk, msg.signature, canonical)) {
-          return true;
-        }
+        deviceOk = await verifyAnyIdentitySignature(senderEntry.publicKeyJwk, msg.signature, canonical);
       } catch { /* fällt auf die Konto-Signatur zurück */ }
     }
   }
 
-  // Konto-Signatur (635, Schicht 2) als gleichwertiger Echtheits-Nachweis.
+  // Konto-Signatur (635, Schicht 2) als gleichwertiger Echtheits-Nachweis. Sie
+  // wird auch dann geprüft, wenn die Geräte-Signatur schon trägt — 941 braucht
+  // die Antwort „ist DIESER Konto-Schlüssel belegt?" für die Steckbrief-Prüfung
+  // ({@link verifyProfiles}). Am Annahme-Ergebnis ändert das nichts.
+  let accountOk = false;
   if (msg.accountKeyJwk && msg.accountSignature) {
     try {
-      return await verifyAnyIdentitySignature(msg.accountKeyJwk, msg.accountSignature, canonical);
-    } catch { /* ungültig → ablehnen */ }
+      accountOk = await verifyAnyIdentitySignature(msg.accountKeyJwk, msg.accountSignature, canonical);
+    } catch { /* ungültig → zählt nicht */ }
   }
 
-  return false;
+  return { ok: deviceOk || accountOk, accountKeyTrusted: accountOk };
+}
+
+/** Ergebnis der Listen-Prüfung: angenommen? und trägt der Konto-Schlüssel (941)? */
+interface RosterTrust {
+  ok: boolean;
+  accountKeyTrusted: boolean;
 }
 
 /**
@@ -221,6 +307,14 @@ export async function handleIncomingDeviceRoster(
 ): Promise<boolean> {
   if (!contactDeviceId) return false;
 
+  // 941: Das Gegenüber haben wir gerade nachweislich live gesehen — rein lokal
+  // vermerken (kein Server-Verlauf, siehe {@link device-last-seen}). Auch dann,
+  // wenn die Liste gleich abgelehnt wird: gesehen ist gesehen. Bewusst die
+  // `contactDeviceId` des authentifizierten Kanals, NICHT das frei gesetzte
+  // `senderDeviceId` aus der Nachricht — sonst könnte ein Absender die
+  // Beobachtung einem beliebigen fremden Gerät zuschreiben.
+  markDeviceSeen(contactDeviceId);
+
   // 834o: Verwalter-Linie (Kind ← Verwalter) — die Geräte-Liste an die VERANKERTE
   // Verwalter-Identität binden (nicht mehr zirkulär gegen den mitgelieferten Schlüssel,
   // {@link verifyIncoming}). Nur akzeptieren, wenn die Beglaubigungs-Kette aufgeht (834n):
@@ -250,11 +344,14 @@ export async function handleIncomingDeviceRoster(
       console.warn('[834o] Verwalter-Roster ohne gültige Beglaubigungs-Kette verworfen');
       return false;
     }
-    return saveContactRoster(contactDeviceId, msg.devices, msg.updatedAt);
+    // Die Kette hat den Konto-Schlüssel an die verankerte Verwalter-Identität
+    // gebunden — er darf darum auch die Steckbriefe tragen.
+    return saveContactRoster(contactDeviceId, msg.devices, msg.updatedAt, await verifyProfiles(msg, true));
   }
 
   // Normale Kontakt-Linie (unverändert): TOFU-Konto-Schlüssel + verifyIncoming.
   await learnAccountKeyFromRoster(contactDeviceId, msg);
-  if (!(await verifyIncoming(msg))) return false;
-  return saveContactRoster(contactDeviceId, msg.devices, msg.updatedAt);
+  const trust = await verifyIncoming(msg);
+  if (!trust.ok) return false;
+  return saveContactRoster(contactDeviceId, msg.devices, msg.updatedAt, await verifyProfiles(msg, trust.accountKeyTrusted));
 }

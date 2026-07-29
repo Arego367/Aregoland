@@ -18,6 +18,7 @@
  */
 
 import { deriveDeviceIdFromJwk } from "@/app/auth/crypto";
+import { sanitizeDeviceProfile } from "@/app/lib/device-profile";
 import type { AccountDevice } from "@/app/lib/account-devices";
 
 const STORE_KEY = "aregoland_contact_device_rosters";
@@ -80,8 +81,15 @@ export function getAllContactRosters(): Array<{ knownDeviceId: string; devices: 
   }));
 }
 
-/** Selbst-zertifizierte Geräte-Einträge herausfiltern (ID == Fingerabdruck). */
-async function keepSelfCertified(devices: AccountDevice[]): Promise<AccountDevice[]> {
+/**
+ * Selbst-zertifizierte Geräte-Einträge herausfiltern (ID == Fingerabdruck).
+ *
+ * 941: Der Steckbrief (Name, Art, App-Version) wird gesäubert mitgenommen —
+ * aber NUR, wenn `withProfiles` gesetzt ist. Der Aufrufer setzt das erst, wenn
+ * die Steckbrief-Signatur aufgegangen ist ({@link device-roster-share}); sonst
+ * fällt der Steckbrief weg und die Liste zeigt die neutrale Bezeichnung.
+ */
+async function keepSelfCertified(devices: AccountDevice[], withProfiles: boolean): Promise<AccountDevice[]> {
   const out: AccountDevice[] = [];
   for (const d of devices) {
     if (!d || !d.deviceId || !d.publicKeyJwk) continue;
@@ -92,6 +100,7 @@ async function keepSelfCertified(devices: AccountDevice[]): Promise<AccountDevic
           publicKeyJwk: d.publicKeyJwk,
           isMain: d.isMain === true,
           updatedAt: typeof d.updatedAt === "string" ? d.updatedAt : updatedAtFallback(),
+          ...(withProfiles ? sanitizeDeviceProfile(d) : {}),
         });
       }
     } catch { /* ungültiger Schlüssel → verwerfen */ }
@@ -107,22 +116,50 @@ function updatedAtFallback(): string {
  * Speichert die von einem Kontakt geteilte Geräte-Liste per LWW. Jeder Eintrag wird
  * selbst-zertifizierend geprüft; ungültige Einträge fallen raus. Gibt `true` zurück,
  * wenn geschrieben wurde (neuer als der vorhandene Stand und mind. ein gültiges Gerät).
+ *
+ * 941: Der Steckbrief hat eine eigene Bahn mit eigenem Stempel (`profileAt`).
+ * Bringt die neue Liste für ein Gerät keinen (oder nur einen älteren) Steckbrief
+ * mit, bleibt der schon bekannte stehen — ein Alt-Gerät oder eine einmal
+ * fehlgeschlagene Steckbrief-Signatur soll die Namen nicht wegräumen.
  */
 export async function saveContactRoster(
   contactDeviceId: string,
   devices: AccountDevice[],
   updatedAt: string,
+  withProfiles = false,
 ): Promise<boolean> {
   if (!contactDeviceId || !updatedAt || !Array.isArray(devices)) return false;
   const store = loadStore();
   const existing = store[contactDeviceId];
   if (existing && Date.parse(existing.updatedAt) >= Date.parse(updatedAt)) return false;
 
-  const verified = await keepSelfCertified(devices);
+  const verified = await keepSelfCertified(devices, withProfiles);
   if (!verified.length) return false;
-  store[contactDeviceId] = { devices: verified, updatedAt };
+  store[contactDeviceId] = {
+    devices: keepNewerProfiles(verified, existing?.devices ?? []),
+    updatedAt,
+  };
   saveStore(store);
   return true;
+}
+
+/** Bekannte Steckbriefe übernehmen, wo die neue Liste keinen neueren mitbringt. */
+function keepNewerProfiles(next: AccountDevice[], previous: AccountDevice[]): AccountDevice[] {
+  if (!previous.length) return next;
+  const before = new Map(previous.map((d) => [d.deviceId, d]));
+  return next.map((d) => {
+    const old = before.get(d.deviceId);
+    if (!old?.profileAt) return d;
+    const incoming = Date.parse(d.profileAt ?? "");
+    if (!Number.isNaN(incoming) && incoming >= Date.parse(old.profileAt)) return d;
+    return {
+      deviceId: d.deviceId,
+      publicKeyJwk: d.publicKeyJwk,
+      isMain: d.isMain,
+      updatedAt: d.updatedAt,
+      ...sanitizeDeviceProfile(old),
+    };
+  });
 }
 
 /** Entfernt die geteilte Liste EINES Kontakts — mit dem Kontakt zu entfernen. */

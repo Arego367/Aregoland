@@ -1400,6 +1400,16 @@ export interface DeviceRosterMessage {
   accountKeyJwk?: JsonWebKey;
   accountSignature?: string;
   /**
+   * 941: Signatur ÜBER DIE STECKBRIEF-FELDER (Name, Art, App-Version je Gerät),
+   * getrennt von `signature`/`accountSignature`. Bewusst als eigenes Feld, damit
+   * die kanonische Form der Liste unverändert bleibt: ein Gerät mit älterem
+   * Stand prüft weiter nur die alten Signaturen und überliest den Steckbrief,
+   * statt die ganze Liste zu verwerfen. Der Empfänger nimmt Steckbriefe nur an,
+   * wenn diese Signatur gegen denselben Schlüssel aufgeht, der auch die Liste
+   * trägt ({@link device-roster-share}).
+   */
+  profileSignature?: string;
+  /**
    * 834 (Weg a): Beglaubigung, dass der Geräte-Schlüssel des Absenders (self-
    * zertifizierend zur `senderDeviceId`) genau diesen `accountKeyJwk` hält —
    * Signatur des Geräte-Schlüssels über den Konto-Schlüssel ({@link account-key-cert}).
