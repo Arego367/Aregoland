@@ -25,8 +25,12 @@ import { makeIdentity, signDirectory, online } from './test-child-identity.mjs';
 const { subtle } = webcrypto;
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-webpush-reminder-smoke.db';
-const TEST_PORT = '33892';
-const MOCK_PORT = 33893;
+// Eigene, mit keinem anderen Smoke geteilte Ports. Vorher lagen hier 33892 (auch
+// al-id-account-anchor) und 33893 (auch eudi-identity-auth): teilt sich ein Smoke
+// den Port mit einem anderen und bleibt dort ein Server haengen, stirbt der hiesige
+// beim Binden (EADDRINUSE) — im Gate-Log stand dann nur "server not ready".
+const TEST_PORT = '33940';
+const MOCK_PORT = 33941;
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 const TICK_MS = 400;
 
@@ -72,12 +76,31 @@ const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
   env: { ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '', REMINDER_TICK_MS: String(TICK_MS) },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
-child.stderr.on('data', (b) => process.env.DEBUG && console.error(b.toString()));
+// Server-Ausgabe IMMER mitschneiden, nicht nur unter DEBUG: faellt der Start,
+// war die einzige Spur im Gate-Log bisher ein nacktes "server not ready" — der
+// eigentliche Grund (Portkollision, Startfehler) landete im Nichts.
+const childOutput = [];
+child.stdout.on('data', (b) => childOutput.push(['out', b.toString()]));
+child.stderr.on('data', (b) => childOutput.push(['err', b.toString()]));
+let childExit = null;
+child.on('exit', (code, signal) => { childExit = { code, signal }; });
 
 async function waitForReady(timeoutMs = 8000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    try { const r = await fetch(`${BASE}/api/health`); if (r.ok) return; } catch {}
+    // Ist der Server schon gestorben, ist Weiterpollen sinnlos: sofort mit dem
+    // echten Grund abbrechen statt 8 s gegen einen toten Prozess zu klopfen.
+    if (childExit) {
+      throw new Error(`Server beim Start beendet (code=${childExit.code}, signal=${childExit.signal})`);
+    }
+    // Jeder Versuch braucht eine eigene Frist: haelt ein fremder Prozess den Port
+    // und nimmt die Verbindung zwar an, antwortet aber nie, haengt fetch sonst
+    // unbegrenzt — dann wird weder die Gesamtfrist noch childExit je wieder
+    // geprueft (gemessen: 19 s statt 8 s, ohne dass ein Grund im Log stand).
+    try {
+      const r = await fetch(`${BASE}/api/health`, { signal: AbortSignal.timeout(1000) });
+      if (r.ok) return;
+    } catch {}
     await new Promise((r) => setTimeout(r, 100));
   }
   throw new Error('server not ready');
@@ -114,7 +137,9 @@ async function syncReminders(ident, list) {
 let failed = false;
 let sockets = [];
 try {
-  await new Promise((r) => mock.listen(MOCK_PORT, r));
+  // Ohne 'error'-Listener wuerde ein belegter Mock-Port als unbehandelte Ausnahme
+  // hochgehen und die Zusage nie aufloesen — so kommt der Grund sauber im Catch an.
+  await new Promise((res, rej) => { mock.once('error', rej); mock.listen(MOCK_PORT, res); });
   await waitForReady();
   console.log('server ready');
 
@@ -186,6 +211,7 @@ try {
 } catch (e) {
   failed = true;
   console.error('\n' + (e?.message || e));
+  for (const [s, l] of childOutput.slice(-20)) console.error(`[${s}] ${l.trimEnd()}`);
 } finally {
   try { for (const s of sockets) s.close(); } catch {}
   child.kill('SIGTERM');
