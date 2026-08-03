@@ -554,6 +554,18 @@ SMOKE_TESTS=(
   # Riegel raus -> 1 rot; peerProfile-Signaturpruefung raus -> 1 rot;
   # Empfaenger-Filter raus -> 1 rot; LWW beim Fremd-Namen raus -> 1 rot.
   tests/device-profile.smoke.mjs
+  # EIN KIND, MEHRERE GERAETE (941F) — `loadLinkedChildren()` liefert eine Zeile
+  # pro GERAET. Wer daraus eine KINDER-Liste zeichnet, macht aus einem Kind mit
+  # zwei Geraeten zwei Kinder, beide mit derselben AL-ID (die gehoert der Person,
+  # nicht dem Geraet) — genau Aras' Befund „Emmas zweites Geraet … als drittes
+  # Kind". `loadLinkedChildPersons()` ist die Quelle jeder Kinder-Liste und
+  # fasst zusammen. Der Test haelt drei Dinge fest: zwei Geraete = ein Eintrag
+  # mit beiden Geraete-IDs, der echte Name gewinnt ueber die AL-ID egal in
+  # welcher Reihenfolge die Geraete liegen, und ein Alt-Cache OHNE Gruppen-
+  # Kennung wirft niemals fremde Kinder zusammen. Gegenproben vor dem Eintragen:
+  # Gruppierung raus -> 8 rot; Namens-Suche nur am Repraesentanten -> 1 rot;
+  # hoechste FSK der Gruppe raus -> 1 rot.
+  tests/linked-child-persons.smoke.mjs
   tests/guardian-delivery-selfprune.smoke.mjs
   # KINDERSCHUTZ — Replay-Schutz für Verwalter-Freigaben/-Widerrufe (835,
   # guardian-grant-ledger.ts). Der offene Inbox-Relay authentifiziert den Absender

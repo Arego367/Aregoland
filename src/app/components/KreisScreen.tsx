@@ -137,7 +137,7 @@ import ChoicePills from "./ChoicePills";
 import Toggle from "./Toggle";
 import { isChildLocked } from "@/app/lib/child-lock";
 import { getVerwalter, isChildAccount, type UserIdentity } from "@/app/auth/identity";
-import { loadLinkedChildren, type CachedLinkedChild } from "@/app/lib/guardian-children";
+import { loadLinkedChildPersons, type CachedLinkedChild } from "@/app/lib/guardian-children";
 import { resolveSenderDisplayName, ownDisplayName, resolveMemberName } from "@/app/lib/app-helpers";
 import { loadCalendarEvents } from "@/app/lib/calendar-events-store";
 import { loadInvitations } from "@/app/lib/calendar-invitations";
@@ -294,7 +294,10 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     likesBlocked: areChildRoomLikesBlocked(),
     // Kinder-Bereich: Verwalter sehen ihre verknüpften Kinder, ein Kind-Konto
     // seinen eigenen geschützten Bereich mit seinen Verwaltern.
-    children: loadLinkedChildren(),
+    // 941F: Ein Eintrag je KIND, nicht je Gerät. `loadLinkedChildren()` liefert
+    // eine Zeile pro Gerät — daraus gezeichnet erschien ein Kind mit zwei
+    // Geräten als zwei Kinder, beide mit derselben AL-ID (Aras' Befund).
+    children: loadLinkedChildPersons(),
     isChild: isChildAccount(),
     guardians: isChildAccount() ? getVerwalter() : [],
   });

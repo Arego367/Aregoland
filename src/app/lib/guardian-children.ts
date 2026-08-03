@@ -285,6 +285,83 @@ export function loadLinkedChildren(): CachedLinkedChild[] {
   }
 }
 
+/**
+ * Ein Kind als MENSCH — alle seine Geräte zu einem Eintrag zusammengefasst
+ * (Aufgabe 941, Befund F).
+ *
+ * `loadLinkedChildren()` liefert eine Zeile pro GERÄT. Wer daraus direkt eine
+ * Liste zeichnet, zeigt ein Kind mit zwei Geräten als ZWEI Kinder — beide mit
+ * derselben AL-ID, weil die AL-ID der Person gehört und der zweiten Zeile meist
+ * ein Name fehlt. Genau das war Aras' Befund („Emmas zweites Gerät … eigentlich
+ * als drittes Kind … teilen sogar die gleiche AL-ID").
+ *
+ * Jede Liste von KINDERN nimmt darum diese Funktion. Wer Geräte meint, nimmt
+ * weiter `loadLinkedChildren()`.
+ */
+export interface LinkedChildPerson extends CachedLinkedChild {
+  /** Alle Geräte-IDs dieses Kindes, das Repräsentanten-Gerät zuerst. */
+  deviceIds: string[];
+}
+
+/** Erster nicht-leerer, echter Wert aus den Zeilen einer Gruppe. */
+function firstFilled(rows: CachedLinkedChild[], pick: (c: CachedLinkedChild) => string | null | undefined): string | undefined {
+  for (const r of rows) {
+    const v = pick(r)?.trim();
+    if (v) return v;
+  }
+  return undefined;
+}
+
+/**
+ * Die verknüpften Kinder als MENSCHEN — ein Eintrag je Kind, nicht je Gerät.
+ *
+ * Gruppiert über `groupId` (die `childId` des ältesten Geräts; fehlt sie, ist
+ * das Gerät seine eigene Gruppe). Repräsentant ist das Gerät, dessen `childId`
+ * die `groupId` ist — sonst das erste. Name, AL-ID und FSK werden über die ganze
+ * Gruppe hinweg zusammengesucht: trägt nur EIN Gerät einen echten Namen, gilt er
+ * für das Kind; bei der FSK-Stufe zählt die höchste (sie ist kontoweit).
+ */
+export function loadLinkedChildPersons(): LinkedChildPerson[] {
+  const groups = new Map<string, CachedLinkedChild[]>();
+  for (const c of loadLinkedChildren()) {
+    if (!c.childId) continue;
+    const key = c.groupId ?? c.childId;
+    const arr = groups.get(key);
+    if (arr) arr.push(c); else groups.set(key, [c]);
+  }
+
+  const out: LinkedChildPerson[] = [];
+  for (const [groupId, rows] of groups) {
+    const rep = rows.find((c) => c.childId === groupId) ?? rows[0];
+    // Über die ganze Gruppe suchen, nicht nur am Repräsentanten: ein frisch
+    // gekoppeltes Zweitgerät trägt oft nur die AL-ID, den Namen hat das ältere.
+    // `hasRealName` sortiert dabei die reinen AL-ID-/Geräte-ID-Zeilen aus, sonst
+    // gewönne je nach Speicher-Reihenfolge die AL-ID über den echten Namen.
+    const alId = firstFilled(rows, (c) => c.alId) ?? null;
+    const displayName = firstFilled(rows, (c) => (hasRealName(c) ? c.displayName : ""))
+      ?? alId ?? rep.displayName;
+    out.push({
+      ...rep,
+      displayName,
+      firstName: firstFilled(rows, (c) => c.firstName),
+      lastName: firstFilled(rows, (c) => c.lastName),
+      nickname: firstFilled(rows, (c) => c.nickname),
+      alId,
+      fsk_stufe: Math.max(0, ...rows.map((c) => c.fsk_stufe ?? 0)),
+      groupId,
+      deviceIds: [rep.childId, ...rows.map((c) => c.childId).filter((id) => id !== rep.childId)],
+    });
+  }
+  return out;
+}
+
+/** Trägt die Zeile einen echten Namen — also nicht bloß AL-ID oder Geräte-ID? */
+function hasRealName(c: CachedLinkedChild): boolean {
+  const n = c.displayName?.trim();
+  if (!n) return false;
+  return n !== c.childId && n !== (c.alId ?? "").trim();
+}
+
 /** True, wenn `childId` zur eigenen Verwalter-Liste gehört. */
 export function isMyChild(childId: string): boolean {
   if (!childId) return false;
