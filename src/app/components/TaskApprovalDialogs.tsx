@@ -56,7 +56,7 @@ export function TaskApprovalReportDialog({
             type="button"
             onClick={onClose}
             aria-label={t("common.close")}
-            className="min-w-[44px] min-h-[44px] flex items-center justify-center text-fg-muted hover:text-fg focus-visible:ring-2 ring-blue-500 rounded-xl"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center text-fg-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-xl"
           >
             <X size={18} aria-hidden="true" />
           </button>
@@ -86,7 +86,7 @@ export function TaskApprovalReportDialog({
             </Button>
           </div>
         ) : (
-          <label className="mb-4 flex items-center gap-2 px-4 py-3 rounded-xl bg-surface border border-line border-dashed text-sm text-fg-muted cursor-pointer hover:text-fg focus-within:ring-2 ring-blue-500">
+          <label className="mb-4 flex items-center gap-2 px-4 py-3 rounded-xl bg-surface border border-line border-dashed text-sm text-fg-muted cursor-pointer hover:text-fg focus-within:ring-2 focus-within:ring-accent">
             <Camera size={16} aria-hidden="true" />
             {compressing ? t("day.approvalPhotoCompressing") : t("day.approvalPhotoAdd")}
             <input
@@ -194,7 +194,7 @@ export function TaskApprovalDecideDialog({
             type="button"
             onClick={onClose}
             aria-label={t("common.close")}
-            className="min-w-[44px] min-h-[44px] flex items-center justify-center text-fg-muted hover:text-fg focus-visible:ring-2 ring-blue-500 rounded-xl"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center text-fg-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-xl"
           >
             <X size={18} aria-hidden="true" />
           </button>

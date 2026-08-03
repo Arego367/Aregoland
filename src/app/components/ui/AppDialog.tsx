@@ -47,7 +47,14 @@ import { cn } from './utils';
 type Layer = 'base' | 'stacked';
 type Size = 'sm' | 'md' | 'lg' | 'xl';
 
-const OVERLAY_BG = 'bg-black/70 backdrop-blur-sm';
+/**
+ * Der EINE Schleier hinter jedem Overlay (0.1.8). Exportiert, damit die wenigen
+ * von Hand gebauten Motion-Overlays (Kalender-Dialoge) denselben Wert ziehen,
+ * statt ihn je Stelle neu hinzuschreiben — vorher stand dort mal `bg-black/60`,
+ * mal `bg-black/70`. Schwarz ist hier kein „harter Farbwert wider die Rollen",
+ * sondern der Schleier selbst: er wirkt in beiden Themes gleich.
+ */
+export const OVERLAY_BG = 'bg-black/70 backdrop-blur-sm';
 const OVERLAY_ANIM = 'data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:fade-in-0 data-[state=closed]:fade-out-0';
 const CENTER_ANIM = 'data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:fade-in-0 data-[state=closed]:fade-out-0 data-[state=open]:zoom-in-95 data-[state=closed]:zoom-out-95 duration-200';
 const SHEET_ANIM = 'data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:slide-in-from-bottom data-[state=closed]:slide-out-to-bottom duration-300';

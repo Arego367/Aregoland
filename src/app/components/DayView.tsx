@@ -3132,7 +3132,7 @@ function ItemRow({
           key={m.deviceId}
           type="button"
           onClick={() => onOpenApproval(master, m, master.recurrence ? day : undefined)}
-          className="ms-8 mb-1 flex items-center gap-1.5 px-3 py-2 min-h-[44px] rounded-xl text-xs font-semibold bg-warning-soft border border-warning/30 text-warning hover:brightness-110 focus-visible:ring-2 ring-blue-500"
+          className="ms-8 mb-1 flex items-center gap-1.5 px-3 py-2 min-h-[44px] rounded-xl text-xs font-semibold bg-warning-soft border border-warning/30 text-warning hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           <Clock3 size={12} aria-hidden="true" />
           {t("day.approvalReviewButton", { name: m.name })}

@@ -17,8 +17,8 @@ import NoticeBox from "./NoticeBox";
 import CrisisHelpCard from "./CrisisHelpCard";
 import { isCrisisQuery } from "@/app/lib/crisis-help";
 import SettingsCard from "./SettingsCard";
-import { CenteredDialog, BottomSheet, FullScreenDialog, DialogTitle } from "@/app/components/ui/AppDialog";
-import Toggle from "@/app/components/Toggle";
+import { CenteredDialog, BottomSheet, FullScreenDialog, DialogTitle, OVERLAY_BG } from "@/app/components/ui/AppDialog";
+import Toggle, { ToggleTrack } from "@/app/components/Toggle";
 import { motion, AnimatePresence } from "motion/react";
 import type { CalendarEvent, RecurrenceFreq, CalendarLayer, EventInvitee, InviteStatus, TimeBlock, TimeBlockType, BlockTypeDef, TimeBlockBuffer, TimeBlockReminder, TimeBlockException, CalendarLabel, CalendarEventDefaults, DoNotDisturbSettings, DndNotificationMode, Tab, Contact, CalendarBirthday, BirthdayReminder, BirthdayReminderPreset, EventReminder, EventReminderPreset } from "@/app/types";
 import { DragArea, SortableList, moveItem, useDraggable, useDropTarget, useSortableItem, type DragMoveInfo } from "@/app/components/ui/DragDrop";
@@ -5371,19 +5371,26 @@ export function EventFormModal({
           );
         })()}
 
-        {/* Privat-Toggle (Privacy-Shield Lite) — Termin lebt nur lokal, kein Teilen an Räume oder Eingeladene */}
+        {/* Privat-Toggle (Privacy-Shield Lite) — Termin lebt nur lokal, kein Teilen an Räume oder Eingeladene.
+            Die ganze Karte schaltet, darum `ToggleTrack` (0.1.4) statt `Toggle`:
+            ein Knopf im Knopf wäre ungültiges HTML. Vorher hing hier eine
+            selbst gebaute Spur mit zwei harten Farben im `style`-Attribut
+            (`rgba(168,85,247,0.35)` / `#374151`) — die kippten mit dem
+            Erscheinungsbild nicht mit. */}
         <button
           type="button"
+          role="switch"
+          aria-checked={shielded}
           onClick={() => setShielded((s) => !s)}
-          className={`w-full mb-3 px-4 py-3 rounded-xl border text-sm transition-colors flex items-start gap-3 text-start ${
+          className={`w-full mb-3 px-4 py-3 rounded-xl border text-sm transition-colors flex items-start gap-3 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
             shielded
               ? "bg-icon-violet-soft border-icon-violet/30 text-icon-violet"
               : "bg-surface border-line text-fg-muted hover:bg-surface-2"
           }`}
         >
-          <div className="flex items-center justify-center w-9 h-5 rounded-full shrink-0 mt-0.5 relative" style={{ background: shielded ? "rgba(168,85,247,0.35)" : "#374151" }}>
-            <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-fg transition-all ${shielded ? "end-0.5" : "start-0.5"}`} />
-          </div>
+          <span className="mt-0.5">
+            <ToggleTrack checked={shielded} />
+          </span>
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-1.5 font-bold">
               <EyeOff size={14} />
@@ -5516,7 +5523,7 @@ function EventDetailModal({
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
+      className={`fixed inset-0 z-50 ${OVERLAY_BG} flex items-center justify-center p-4`}
       onClick={onClose}
     >
       <motion.div
@@ -7642,7 +7649,7 @@ function ConflictModal({
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-end justify-center"
+      className={`fixed inset-0 z-50 ${OVERLAY_BG} flex items-end justify-center`}
       onClick={onClose}
     >
       <motion.div
@@ -7875,7 +7882,7 @@ function ProposalFormModal({ defaultDate, defaultStartTime, outbox, onSubmit, on
   return (
     <motion.div
       initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className={`fixed inset-0 z-50 ${OVERLAY_BG} flex items-end sm:items-center justify-center p-0 sm:p-4`}
       onClick={onClose}
     >
       <motion.div
@@ -7980,7 +7987,7 @@ function ProposalFormModal({ defaultDate, defaultStartTime, outbox, onSubmit, on
           <button
             onClick={submit}
             disabled={!canSubmit}
-            className="px-4 py-2 rounded-lg bg-icon-pink-solid hover:bg-icon-pink-solid disabled:bg-icon-pink-soft disabled:cursor-not-allowed text-white text-xs font-bold"
+            className="px-4 py-2 rounded-lg bg-icon-pink-solid disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold"
           >
             {t('calendar.proposal.send')}
           </button>
@@ -8005,7 +8012,7 @@ function ProposalsInboxModal({ inbox, onApprove, onDecline, onClose }: Proposals
   return (
     <motion.div
       initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className={`fixed inset-0 z-50 ${OVERLAY_BG} flex items-end sm:items-center justify-center p-0 sm:p-4`}
       onClick={onClose}
     >
       <motion.div
