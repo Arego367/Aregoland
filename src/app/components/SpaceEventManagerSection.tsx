@@ -1,7 +1,8 @@
 import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Calendar as CalendarIcon, Home } from "lucide-react";
+import { Calendar as CalendarIcon } from "lucide-react";
 import Button from "./Button";
+import TextField from "./TextField";
 import { ToggleTrack } from "./Toggle";
 import { EntityManagerRow } from "./EntityManagerSheet";
 
@@ -393,67 +394,45 @@ function SpaceEventFormFields({ form, onChange }: SpaceEventFormFieldsProps) {
   const { t } = useTranslation();
   return (
     <div className="space-y-2">
-      <div>
-        <label className="block text-[11px] text-fg-muted mb-1">
-          {t("spaces.events.fieldTitle")}
-        </label>
-        <input aria-label={t("spaces.events.fieldTitlePlaceholder")}
-          type="text"
-          value={form.title}
-          onChange={(e) => onChange({ ...form, title: e.target.value })}
-          placeholder={t("spaces.events.fieldTitlePlaceholder")}
-          className="w-full px-3 py-2 rounded-lg bg-background border border-line text-sm text-fg placeholder:text-fg-muted"
-        />
-      </div>
+      <TextField
+        value={form.title}
+        onChange={(v) => onChange({ ...form, title: v })}
+        label={t("spaces.events.fieldTitle")}
+        placeholder={t("spaces.events.fieldTitlePlaceholder")}
+        size="sm"
+      />
       <div className="grid grid-cols-2 gap-2">
-        <div>
-          <label className="block text-[11px] text-fg-muted mb-1">
-            {t("spaces.events.fieldDate")}
-          </label>
-          <input aria-label={t("spaces.events.fieldDate")}
-            type="date"
-            value={form.eventDate}
-            onChange={(e) => onChange({ ...form, eventDate: e.target.value })}
-            className="w-full px-3 py-2 rounded-lg bg-background border border-line text-sm text-fg"
-          />
-        </div>
-        <div>
-          <label className="block text-[11px] text-fg-muted mb-1">
-            {t("spaces.events.fieldTime")}
-          </label>
-          <input aria-label={t("spaces.events.fieldTime")}
-            type="time"
-            value={form.eventTime}
-            onChange={(e) => onChange({ ...form, eventTime: e.target.value })}
-            className="w-full px-3 py-2 rounded-lg bg-background border border-line text-sm text-fg"
-          />
-        </div>
-      </div>
-      <div>
-        <label className="block text-[11px] text-fg-muted mb-1 flex items-center gap-1">
-          <Home size={12} className="text-fg-muted" aria-hidden="true" />
-          {t("spaces.events.fieldLocation")}
-        </label>
-        <input aria-label={t("spaces.events.fieldLocationPlaceholder")}
-          type="text"
-          value={form.eventLocation}
-          onChange={(e) => onChange({ ...form, eventLocation: e.target.value })}
-          placeholder={t("spaces.events.fieldLocationPlaceholder")}
-          className="w-full px-3 py-2 rounded-lg bg-background border border-line text-sm text-fg placeholder:text-fg-muted"
+        <TextField
+          form="date"
+          value={form.eventDate}
+          onChange={(v) => onChange({ ...form, eventDate: v })}
+          label={t("spaces.events.fieldDate")}
+          size="sm"
+        />
+        <TextField
+          form="time"
+          value={form.eventTime}
+          onChange={(v) => onChange({ ...form, eventTime: v })}
+          label={t("spaces.events.fieldTime")}
+          size="sm"
         />
       </div>
-      <div>
-        <label className="block text-[11px] text-fg-muted mb-1">
-          {t("spaces.events.fieldDescription")}
-        </label>
-        <textarea aria-label={t("spaces.events.fieldDescriptionPlaceholder")}
-          value={form.description}
-          onChange={(e) => onChange({ ...form, description: e.target.value })}
-          placeholder={t("spaces.events.fieldDescriptionPlaceholder")}
-          rows={2}
-          className="w-full px-3 py-2 rounded-lg bg-background border border-line text-sm text-fg placeholder:text-fg-muted resize-none"
-        />
-      </div>
+      <TextField
+        value={form.eventLocation}
+        onChange={(v) => onChange({ ...form, eventLocation: v })}
+        label={t("spaces.events.fieldLocation")}
+        placeholder={t("spaces.events.fieldLocationPlaceholder")}
+        size="sm"
+      />
+      <TextField
+        form="multiline"
+        value={form.description}
+        onChange={(v) => onChange({ ...form, description: v })}
+        label={t("spaces.events.fieldDescription")}
+        placeholder={t("spaces.events.fieldDescriptionPlaceholder")}
+        rows={2}
+        size="sm"
+      />
       {/* 1171a: Vorraum-Toggle */}
       <button
         type="button"

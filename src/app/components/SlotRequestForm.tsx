@@ -9,8 +9,9 @@
 import { useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { CenteredDialog, DialogTitle } from "@/app/components/ui/AppDialog";
-import { X, Plus, Trash2, Calendar, Clock, UserPlus, Send, Inbox, Repeat2 } from "lucide-react";
+import { X, Plus, Trash2, UserPlus, Send, Inbox, Repeat2 } from "lucide-react";
 import Button from "./Button";
+import TextField from "./TextField";
 import Toggle from "./Toggle";
 import { loadContacts, type StoredContact } from "@/app/auth/contacts";
 import { loadIdentity } from "@/app/auth/identity";
@@ -172,13 +173,16 @@ export default function SlotRequestForm({ presetRecipient, outboxTotal = 0, outb
                 </button>
               ) : (
                 <div className="bg-surface rounded-xl border border-line overflow-hidden">
-                  <input aria-label={t("calendar.slotRequest.searchContact")}
-                    type="text"
-                    value={filter}
-                    onChange={(e) => setFilter(e.target.value)}
-                    placeholder={t("calendar.slotRequest.searchContact")}
-                    className="w-full bg-background px-3 py-2 text-sm text-fg outline-none border-b border-line"
-                  />
+                  <div className="p-2 border-b border-line">
+                    <TextField
+                      form="search"
+                      value={filter}
+                      onChange={setFilter}
+                      ariaLabel={t("calendar.slotRequest.searchContact")}
+                      placeholder={t("calendar.slotRequest.searchContact")}
+                      size="sm"
+                    />
+                  </div>
                   <div className="max-h-48 overflow-y-auto">
                     {filteredContacts.length === 0 ? (
                       <p className="p-3 text-sm text-fg-muted text-center">{t("calendar.slotRequest.noContacts")}</p>
@@ -217,34 +221,35 @@ export default function SlotRequestForm({ presetRecipient, outboxTotal = 0, outb
               <div className="space-y-2">
                 {candidates.map((c) => (
                   <div key={c.id} className="bg-surface rounded-xl p-3 border border-line space-y-2">
-                    <div className="flex items-center gap-2">
-                      <Calendar size={14} className="text-fg-muted shrink-0" />
-                      <input aria-label={t("calendar.date")}
-                        type="date"
-                        value={c.date}
-                        onChange={(e) => updateCandidate(c.id, { date: e.target.value })}
-                        className="flex-1 bg-background rounded-lg px-2 py-1.5 text-sm text-fg outline-none border border-line"
-                      />
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Clock size={14} className="text-fg-muted shrink-0" />
-                      <input aria-label={t("calendar.from")}
-                        type="time"
+                    <TextField
+                      form="date"
+                      value={c.date}
+                      onChange={(v) => updateCandidate(c.id, { date: v })}
+                      label={t("calendar.date")}
+                      size="sm"
+                    />
+                    <div className="flex items-end gap-2">
+                      <TextField
+                        form="time"
                         value={c.start}
-                        onChange={(e) => updateCandidate(c.id, { start: e.target.value })}
-                        className="flex-1 bg-background rounded-lg px-2 py-1.5 text-sm text-fg outline-none border border-line"
+                        onChange={(v) => updateCandidate(c.id, { start: v })}
+                        label={t("calendar.from")}
+                        size="sm"
+                        className="flex-1"
                       />
-                      <span className="text-xs text-fg-muted">{t("calendar.slotRequest.until")}</span>
-                      <input aria-label={t("calendar.to")}
-                        type="time"
+                      <span className="text-xs text-fg-muted pb-3">{t("calendar.slotRequest.until")}</span>
+                      <TextField
+                        form="time"
                         value={c.end}
-                        onChange={(e) => updateCandidate(c.id, { end: e.target.value })}
-                        className="flex-1 bg-background rounded-lg px-2 py-1.5 text-sm text-fg outline-none border border-line"
+                        onChange={(v) => updateCandidate(c.id, { end: v })}
+                        label={t("calendar.to")}
+                        size="sm"
+                        className="flex-1"
                       />
                       {candidates.length > 1 && (
                         <button
                           onClick={() => removeCandidate(c.id)}
-                          className="p-1.5 rounded-lg text-fg-muted hover:text-danger hover:bg-danger-soft shrink-0"
+                          className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-fg-muted hover:text-danger hover:bg-danger-soft shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                           aria-label={t("common.delete")}
                         >
                           <Trash2 size={14} aria-hidden="true" />
@@ -256,18 +261,15 @@ export default function SlotRequestForm({ presetRecipient, outboxTotal = 0, outb
               </div>
             </div>
 
-            <div>
-              <label className="text-xs font-bold text-fg-muted uppercase tracking-wider mb-2 block">
-                {t("calendar.slotRequest.note")}
-              </label>
-              <textarea aria-label={t("calendar.slotRequest.notePlaceholder")}
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-                placeholder={t("calendar.slotRequest.notePlaceholder")}
-                rows={2}
-                className="w-full bg-surface rounded-xl px-3 py-2 text-sm text-fg outline-none border border-line resize-none"
-              />
-            </div>
+            <TextField
+              form="multiline"
+              value={note}
+              onChange={setNote}
+              label={t("calendar.slotRequest.note")}
+              placeholder={t("calendar.slotRequest.notePlaceholder")}
+              rows={2}
+              size="sm"
+            />
 
             <label className="flex items-start justify-between gap-3 bg-surface rounded-xl px-3 py-2.5 border border-line cursor-pointer">
               <span className="flex items-start gap-2 min-w-0">

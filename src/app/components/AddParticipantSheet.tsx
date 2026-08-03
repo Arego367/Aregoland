@@ -10,10 +10,11 @@
  */
 
 import { useState, useMemo } from 'react';
-import { X, Search, UserPlus } from 'lucide-react';
+import { X, UserPlus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { BottomSheet, DialogTitle } from '@/app/components/ui/AppDialog';
 import { loadContacts, type StoredContact } from '@/app/auth/contacts';
+import TextField from './TextField';
 
 interface AddParticipantSheetProps {
   open: boolean;
@@ -64,18 +65,15 @@ export default function AddParticipantSheet({
 
         {/* Suchfeld */}
         <div className="px-4 pb-3">
-          <div className="relative">
-            <Search size={16} className="absolute start-3 top-1/2 -translate-y-1/2 text-fg-muted" aria-hidden="true" />
-            <input
-              type="text"
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-              placeholder={t('call.searchContacts')}
-              aria-label={t('call.searchContacts')}
-              className="w-full ps-9 pe-3 py-2.5 bg-surface border border-line rounded-xl text-sm text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent transition-colors"
-              autoFocus
-            />
-          </div>
+          <TextField
+            form="search"
+            value={search}
+            onChange={setSearch}
+            placeholder={t('call.searchContacts')}
+            ariaLabel={t('call.searchContacts')}
+            autoFocus
+            size="sm"
+          />
         </div>
 
         {/* Kontaktliste */}

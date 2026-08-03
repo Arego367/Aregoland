@@ -11,6 +11,8 @@ import {
 } from "lucide-react";
 import { AdaptiveSheet, DialogTitle } from "@/app/components/ui/AppDialog";
 import CollapsibleSection from "./CollapsibleSection";
+import TextField from "./TextField";
+import NumberField from "./NumberField";
 import {
   loadTemplatesForSpace,
   createTemplate,
@@ -424,31 +426,23 @@ function TemplateFormCard({
           : t("spaces.taskTemplates.createHeading")}
       </div>
 
-      <div>
-        <label className="text-[11px] text-fg-muted block mb-1">
-          {t("spaces.taskTemplates.name")}
-        </label>
-        <input aria-label={t("spaces.taskTemplates.namePlaceholder")}
-          type="text"
-          value={form.name}
-          onChange={(e) => onChange({ ...form, name: e.target.value })}
-          placeholder={t("spaces.taskTemplates.namePlaceholder")}
-          className="w-full px-2.5 py-1.5 rounded-lg bg-background border border-line text-sm text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent"
-        />
-      </div>
+      <TextField
+        value={form.name}
+        onChange={(v) => onChange({ ...form, name: v })}
+        label={t("spaces.taskTemplates.name")}
+        placeholder={t("spaces.taskTemplates.namePlaceholder")}
+        size="sm"
+      />
 
-      <div>
-        <label className="text-[11px] text-fg-muted block mb-1">
-          {t("spaces.taskTemplates.description")}
-        </label>
-        <textarea aria-label={t("spaces.taskTemplates.descriptionPlaceholder")}
-          value={form.description}
-          onChange={(e) => onChange({ ...form, description: e.target.value })}
-          placeholder={t("spaces.taskTemplates.descriptionPlaceholder")}
-          rows={2}
-          className="w-full px-2.5 py-1.5 rounded-lg bg-background border border-line text-sm text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent resize-none"
-        />
-      </div>
+      <TextField
+        form="multiline"
+        value={form.description}
+        onChange={(v) => onChange({ ...form, description: v })}
+        label={t("spaces.taskTemplates.description")}
+        placeholder={t("spaces.taskTemplates.descriptionPlaceholder")}
+        rows={2}
+        size="sm"
+      />
 
       <div className="space-y-2">
         <div className="text-[11px] font-semibold text-fg-muted">
@@ -461,33 +455,31 @@ function TemplateFormCard({
           >
             <div className="flex items-start gap-2">
               <div className="flex-1 min-w-0 space-y-2">
-                <input aria-label={t("spaces.taskTemplates.itemTitle")}
-                  type="text"
+                <TextField
                   value={item.title}
-                  onChange={(e) => updateItem(idx, { title: e.target.value })}
+                  onChange={(v) => updateItem(idx, { title: v })}
+                  ariaLabel={t("spaces.taskTemplates.itemTitle")}
                   placeholder={t("spaces.taskTemplates.itemTitle")}
-                  className="w-full px-2 py-1 rounded bg-surface border border-line text-xs text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent"
+                  size="sm"
                 />
-                <input aria-label={t("spaces.taskTemplates.itemDescription")}
-                  type="text"
+                <TextField
                   value={item.description}
-                  onChange={(e) => updateItem(idx, { description: e.target.value })}
+                  onChange={(v) => updateItem(idx, { description: v })}
+                  ariaLabel={t("spaces.taskTemplates.itemDescription")}
                   placeholder={t("spaces.taskTemplates.itemDescription")}
-                  className="w-full px-2 py-1 rounded bg-surface border border-line text-xs text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent"
+                  size="sm"
                 />
                 <div className="grid grid-cols-3 gap-1.5">
                   <div>
-                    <label className="text-[10px] text-fg-muted block mb-0.5">
+                    <label htmlFor={`${fieldIdBase}-due-${idx}`} className="text-[10px] text-fg-muted block mb-0.5">
                       {t("spaces.taskTemplates.itemDueDays")}
                     </label>
-                    <input aria-label={t("spaces.taskTemplates.itemDueDays")}
-                      type="number"
-                      value={item.relativeDueDaysText}
-                      onChange={(e) =>
-                        updateItem(idx, { relativeDueDaysText: e.target.value })
-                      }
+                    <NumberField
+                      id={`${fieldIdBase}-due-${idx}`}
+                      ariaLabel={t("spaces.taskTemplates.itemDueDays")}
+                      value={item.relativeDueDaysText.trim() === "" ? null : Number(item.relativeDueDaysText)}
+                      onChange={(n) => updateItem(idx, { relativeDueDaysText: n === null ? "" : String(n) })}
                       placeholder="—"
-                      className="w-full px-1.5 py-1 rounded bg-surface border border-line text-xs text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent"
                     />
                   </div>
                   <div>
@@ -506,18 +498,16 @@ function TemplateFormCard({
                     />
                   </div>
                   <div>
-                    <label className="text-[10px] text-fg-muted block mb-0.5">
+                    <label htmlFor={`${fieldIdBase}-reward-${idx}`} className="text-[10px] text-fg-muted block mb-0.5">
                       {t("spaces.taskTemplates.itemReward")}
                     </label>
-                    <input aria-label={t("spaces.taskTemplates.itemReward")}
-                      type="number"
+                    <NumberField
+                      id={`${fieldIdBase}-reward-${idx}`}
+                      ariaLabel={t("spaces.taskTemplates.itemReward")}
                       min={0}
-                      value={item.defaultRewardPointsText}
-                      onChange={(e) =>
-                        updateItem(idx, { defaultRewardPointsText: e.target.value })
-                      }
+                      value={item.defaultRewardPointsText.trim() === "" ? null : Number(item.defaultRewardPointsText)}
+                      onChange={(n) => updateItem(idx, { defaultRewardPointsText: n === null ? "" : String(n) })}
                       placeholder="—"
-                      className="w-full px-1.5 py-1 rounded bg-surface border border-line text-xs text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent"
                     />
                   </div>
                 </div>
@@ -661,18 +651,14 @@ function ApplySheet({
         </div>
 
         <div>
-          <label className="text-[11px] text-fg-muted block mb-1">
-            {t("spaces.taskTemplates.anchorDate")}
-          </label>
-          <input aria-label={t("spaces.taskTemplates.anchorDate")}
-            type="date"
+          <TextField
+            form="date"
             value={anchorDate}
-            onChange={(e) => setAnchorDate(e.target.value)}
-            className="w-full px-2.5 py-1.5 rounded-lg bg-surface border border-line text-sm text-fg focus:outline-none focus:border-accent"
+            onChange={setAnchorDate}
+            label={t("spaces.taskTemplates.anchorDate")}
+            hint={t("spaces.taskTemplates.anchorDateHint")}
+            size="sm"
           />
-          <div className="text-[11px] text-fg-muted mt-1">
-            {t("spaces.taskTemplates.anchorDateHint")}
-          </div>
         </div>
 
         <div className="space-y-2">

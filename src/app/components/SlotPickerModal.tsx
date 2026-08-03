@@ -23,6 +23,7 @@ import { useTranslation } from "react-i18next";
 import { CenteredDialog, DialogTitle } from "@/app/components/ui/AppDialog";
 import { X, Check, XCircle, Calendar, Clock, AlertCircle, ArrowRight } from "lucide-react";
 import Button from "./Button";
+import TextField from "./TextField";
 import { loadIdentity } from "@/app/auth/identity";
 import { blockTypeAvailability } from "@/app/lib/block-dnd";
 import { loadCalendarPriorities } from "@/app/lib/slot-requests";
@@ -330,29 +331,30 @@ export default function SlotPickerModal({
             {counterMode && (
               <div className="bg-surface border border-line rounded-xl p-3 space-y-3">
                 <p className="text-xs text-fg-muted">{t("calendar.slotPicker.counterHint")}</p>
-                <div className="flex items-center gap-2">
-                  <Calendar size={14} className="text-fg-muted shrink-0" />
-                  <input aria-label={t("calendar.date")}
-                    type="date"
-                    value={counterDate}
-                    onChange={(e) => setCounterDate(e.target.value)}
-                    className="flex-1 bg-background rounded-lg px-2 py-1.5 text-sm text-fg outline-none border border-line"
-                  />
-                </div>
-                <div className="flex items-center gap-2">
-                  <Clock size={14} className="text-fg-muted shrink-0" />
-                  <input aria-label={t("calendar.from")}
-                    type="time"
+                <TextField
+                  form="date"
+                  value={counterDate}
+                  onChange={setCounterDate}
+                  label={t("calendar.date")}
+                  size="sm"
+                />
+                <div className="flex items-end gap-2">
+                  <TextField
+                    form="time"
                     value={counterStart}
-                    onChange={(e) => setCounterStart(e.target.value)}
-                    className="flex-1 bg-background rounded-lg px-2 py-1.5 text-sm text-fg outline-none border border-line"
+                    onChange={setCounterStart}
+                    label={t("calendar.from")}
+                    size="sm"
+                    className="flex-1"
                   />
-                  <span className="text-xs text-fg-muted">{t("calendar.slotRequest.until")}</span>
-                  <input aria-label={t("calendar.to")}
-                    type="time"
+                  <span className="text-xs text-fg-muted pb-3">{t("calendar.slotRequest.until")}</span>
+                  <TextField
+                    form="time"
                     value={counterEnd}
-                    onChange={(e) => setCounterEnd(e.target.value)}
-                    className="flex-1 bg-background rounded-lg px-2 py-1.5 text-sm text-fg outline-none border border-line"
+                    onChange={setCounterEnd}
+                    label={t("calendar.to")}
+                    size="sm"
+                    className="flex-1"
                   />
                 </div>
               </div>

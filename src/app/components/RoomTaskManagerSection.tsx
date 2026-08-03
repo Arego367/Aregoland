@@ -13,6 +13,8 @@ import {
   Users as UsersIcon,
 } from "lucide-react";
 import Button from "./Button";
+import TextField from "./TextField";
+import NumberField from "./NumberField";
 import { ToggleTrack } from "./Toggle";
 import { EntityManagerRow } from "./EntityManagerSheet";
 import {
@@ -847,13 +849,13 @@ function RoomTaskRow({
 
         {!rejectMode && (
           <div className="flex gap-2">
-            <input
-              type="text"
+            <TextField
               value={commentDraft}
-              onChange={(e) => setCommentDraft(e.target.value)}
+              onChange={setCommentDraft}
               placeholder={t("spaces.roomTasks.commentPlaceholder")}
-              aria-label={t("spaces.roomTasks.commentPlaceholder")}
-              className="flex-1 px-3 py-1.5 rounded-lg bg-background border border-line text-xs text-fg placeholder:text-fg-muted"
+              ariaLabel={t("spaces.roomTasks.commentPlaceholder")}
+              size="sm"
+              className="flex-1"
             />
             <button
               onClick={() => {
@@ -998,12 +1000,12 @@ function StatusActions({
         <div className="text-xs text-danger font-semibold">
           {t("spaces.roomTasks.rejectReasonTitle")}
         </div>
-        <input aria-label={t("spaces.roomTasks.rejectReasonPlaceholder")}
-          type="text"
+        <TextField
           value={commentDraft}
-          onChange={(e) => onSetCommentDraft(e.target.value)}
+          onChange={onSetCommentDraft}
+          ariaLabel={t("spaces.roomTasks.rejectReasonPlaceholder")}
           placeholder={t("spaces.roomTasks.rejectReasonPlaceholder")}
-          className="w-full px-3 py-2 rounded-lg bg-background border border-line text-xs text-fg placeholder:text-fg-muted"
+          size="sm"
         />
         <div className="flex gap-2">
           <Button
@@ -1418,31 +1420,23 @@ function RoomTaskFormFields({ form, members, onChange, rewardActive }: RoomTaskF
 
   return (
     <div className="space-y-3">
-      <div>
-        <label className="block text-[11px] text-fg-muted mb-1 font-medium">
-          {t("spaces.roomTasks.fieldTitle")}
-        </label>
-        <input aria-label={t("spaces.roomTasks.fieldTitlePlaceholder")}
-          type="text"
-          value={form.title}
-          onChange={(e) => update("title", e.target.value)}
-          placeholder={t("spaces.roomTasks.fieldTitlePlaceholder")}
-          className="w-full px-3 py-2 rounded-lg bg-background border border-line text-sm text-fg placeholder:text-fg-muted"
-        />
-      </div>
+      <TextField
+        value={form.title}
+        onChange={(v) => update("title", v)}
+        label={t("spaces.roomTasks.fieldTitle")}
+        placeholder={t("spaces.roomTasks.fieldTitlePlaceholder")}
+        size="sm"
+      />
 
-      <div>
-        <label className="block text-[11px] text-fg-muted mb-1 font-medium">
-          {t("spaces.roomTasks.fieldDescription")}
-        </label>
-        <textarea aria-label={t("spaces.roomTasks.fieldDescriptionPlaceholder")}
-          value={form.description}
-          onChange={(e) => update("description", e.target.value)}
-          rows={2}
-          placeholder={t("spaces.roomTasks.fieldDescriptionPlaceholder")}
-          className="w-full px-3 py-2 rounded-lg bg-background border border-line text-sm text-fg placeholder:text-fg-muted resize-y"
-        />
-      </div>
+      <TextField
+        form="multiline"
+        value={form.description}
+        onChange={(v) => update("description", v)}
+        label={t("spaces.roomTasks.fieldDescription")}
+        placeholder={t("spaces.roomTasks.fieldDescriptionPlaceholder")}
+        rows={2}
+        size="sm"
+      />
 
       <div>
         <label className="block text-[11px] text-fg-muted mb-1 font-medium">
@@ -1475,29 +1469,20 @@ function RoomTaskFormFields({ form, members, onChange, rewardActive }: RoomTaskF
       </div>
 
       <div className="grid grid-cols-2 gap-3">
-        <div>
-          <label className="block text-[11px] text-fg-muted mb-1 font-medium">
-            {t("spaces.roomTasks.fieldDueDate")}
-          </label>
-          <input aria-label={t("spaces.roomTasks.fieldDueDate")}
-            type="date"
-            value={form.dueDate}
-            onChange={(e) => update("dueDate", e.target.value)}
-            className="w-full px-3 py-2 rounded-lg bg-background border border-line text-sm text-fg"
-          />
-        </div>
-        <div>
-          <label className="block text-[11px] text-fg-muted mb-1 font-medium">
-            {t("spaces.roomTasks.fieldTags")}
-          </label>
-          <input aria-label={t("spaces.roomTasks.fieldTagsPlaceholder")}
-            type="text"
-            value={form.tags}
-            onChange={(e) => update("tags", e.target.value)}
-            placeholder={t("spaces.roomTasks.fieldTagsPlaceholder")}
-            className="w-full px-3 py-2 rounded-lg bg-background border border-line text-sm text-fg placeholder:text-fg-muted"
-          />
-        </div>
+        <TextField
+          form="date"
+          value={form.dueDate}
+          onChange={(v) => update("dueDate", v)}
+          label={t("spaces.roomTasks.fieldDueDate")}
+          size="sm"
+        />
+        <TextField
+          value={form.tags}
+          onChange={(v) => update("tags", v)}
+          label={t("spaces.roomTasks.fieldTags")}
+          placeholder={t("spaces.roomTasks.fieldTagsPlaceholder")}
+          size="sm"
+        />
       </div>
 
       {/* 1172b — Wiederholung */}
@@ -1524,14 +1509,12 @@ function RoomTaskFormFields({ form, members, onChange, rewardActive }: RoomTaskF
             <span className="text-[11px] text-fg-muted">
               {t("spaces.roomTasks.recurEvery")}
             </span>
-            <input aria-label={t("spaces.roomTasks.recurEvery")}
-              type="number"
+            <NumberField
+              ariaLabel={t("spaces.roomTasks.recurEvery")}
               min={1}
               value={form.recurInterval}
-              onChange={(e) =>
-                update("recurInterval", Math.max(1, parseInt(e.target.value, 10) || 1))
-              }
-              className="w-16 px-2 py-1.5 rounded-lg bg-background border border-line text-sm text-fg text-center"
+              onChange={(n) => update("recurInterval", Math.max(1, n ?? 1))}
+              className="w-20"
             />
             <SelectField<FormState["recurUnit"]>
               value={form.recurUnit}
@@ -1614,22 +1597,17 @@ function RoomTaskFormFields({ form, members, onChange, rewardActive }: RoomTaskF
             <span aria-hidden="true">⭐</span>
             <span className="text-xs font-semibold">{t("spaces.roomTasks.fieldReward")}</span>
           </div>
-          <div className="flex items-center gap-2">
-            <input aria-label={t("spaces.roomTasks.fieldReward")}
-              type="number"
-              min={0}
-              step={1}
-              value={form.rewardPoints}
-              onChange={(e) =>
-                update(
-                  "rewardPoints",
-                  Math.max(0, Math.floor(parseInt(e.target.value, 10) || 0)),
-                )
-              }
-              className="w-20 px-2 py-1.5 rounded-lg bg-background border border-line text-sm text-fg text-center"
-            />
-            <span className="text-[11px] text-fg-muted">{t("spaces.roomTasks.fieldRewardSuffix")}</span>
-          </div>
+          {/* Die Einheit („Punkte") gehört in den `unit`-Slot des Zahlen-Feldes
+              (0.1.31), nicht als eigenes Wort daneben. */}
+          <NumberField
+            ariaLabel={t("spaces.roomTasks.fieldReward")}
+            min={0}
+            step={1}
+            value={form.rewardPoints}
+            onChange={(n) => update("rewardPoints", Math.max(0, Math.floor(n ?? 0)))}
+            unit={t("spaces.roomTasks.fieldRewardSuffix")}
+            className="w-40"
+          />
           <p className="text-[11px] text-fg-muted leading-relaxed">
             {t("spaces.roomTasks.fieldRewardHint")}
           </p>
