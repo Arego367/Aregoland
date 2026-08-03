@@ -152,11 +152,46 @@ export function paletteToneFromHex(hex: string): PaletteTone {
 }
 
 /**
+ * Tailwind-Farbnamen → Palette-Ton. Der Bestand hat neben Hex-Farben auch
+ * **Verlaufs-Strings** gespeichert (`"from-blue-600 to-cyan-500"`, Haus-Banner
+ * und Vorlagen-Kacheln). Aus denen lässt sich kein Hex lesen — dort steht der
+ * Farbname selbst. Gelesen wird der `from-`-Teil: er gibt den Verlauf an.
+ *
+ * Rot gibt es in der Palette nicht (Gefahr ist eine ROLLE, kein Palette-Ton) und
+ * landet wie bei `paletteToneFromHex` beim nächsten Nachbarn (Pink).
+ */
+const TAILWIND_NAME_TONE: Record<string, PaletteTone> = {
+  amber: "amber", yellow: "amber", orange: "amber",
+  green: "green", emerald: "green", lime: "green",
+  teal: "teal",
+  cyan: "cyan", sky: "cyan",
+  blue: "blue",
+  indigo: "indigo",
+  violet: "violet", purple: "violet", fuchsia: "violet",
+  pink: "pink", rose: "pink", red: "pink",
+};
+
+/**
+ * Palette-Ton zu einem gespeicherten Tailwind-Verlauf. Zieht den Farbnamen aus
+ * dem `from-`-Teil (`"from-emerald-600 to-teal-500"` → `green`). Ohne `from-`
+ * oder mit unbekanntem Namen → `FALLBACK_TONE`.
+ */
+export function paletteToneFromGradient(gradient: string): PaletteTone {
+  const m = /from-([a-z]+)-\d/.exec(gradient);
+  if (!m) return FALLBACK_TONE;
+  return TAILWIND_NAME_TONE[m[1]] ?? FALLBACK_TONE;
+}
+
+/**
  * Der eine Weg von einem gespeicherten Wert zum Ton: schon ein Ton-Name bleibt
- * stehen, alles andere wird als Hex gelesen. Damit kommt eine Seite mit
- * Bestandsdaten ohne eigene Fallunterscheidung aus.
+ * stehen, ein Verlaufs-String wird über seinen Farbnamen gelesen, alles andere
+ * als Hex. Damit kommt eine Seite mit Bestandsdaten ohne eigene
+ * Fallunterscheidung aus — und es gibt nur EINE Stelle, die das entscheidet
+ * (vorher lag der Verlaufs-Weg als `toneFromColor` in `HausSettingsTab.tsx`).
  */
 export function toPaletteTone(stored: string | null | undefined): PaletteTone {
   if (isPaletteTone(stored)) return stored;
-  return typeof stored === "string" ? paletteToneFromHex(stored) : FALLBACK_TONE;
+  if (typeof stored !== "string") return FALLBACK_TONE;
+  if (stored.includes("from-")) return paletteToneFromGradient(stored);
+  return paletteToneFromHex(stored);
 }

@@ -5300,7 +5300,13 @@
     "schoolHolidayType_holiday": "Ferien",
     "schoolHolidayType_closure": "Schließtag",
     "schoolHolidayType_teacher_day": "Pädagogischer Tag",
-    "absenceEndBeforeStart": "Das Ende liegt vor dem Beginn."
+    "absenceEndBeforeStart": "Das Ende liegt vor dem Beginn.",
+    "bannerColorAria": "Farbe des Haus-Banners",
+    "uploadProgressAria": "Wird gesendet: {{name}}",
+    "nodesRoomsChosen": "{{count}} von {{total}} Räumen gewählt",
+    "createRoomMembersChosen": "{{count}} von {{total}} Mitgliedern gewählt",
+    "unreadCountAria": "{{count}} ungelesen",
+    "bookingRequestsPendingAria": "{{count}} offene Anfragen"
   },
   "childProfile": {
     "title": "Kinder-Profile",

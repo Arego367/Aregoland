@@ -13,6 +13,7 @@
 //   • Kurzform (#abc), fehlende Raute und Großbuchstaben werden gelesen
 //   • Unsinn und Grau landen auf dem Rückfall-Ton statt irgendwo
 //   • toPaletteTone lässt einen schon gespeicherten Ton-Namen stehen
+//   • ein gespeicherter Tailwind-VERLAUF landet auf dem Ton seines from-Teils
 //   • die Farbton-Winkel stimmen mit theme.css überein
 //
 // Läuft als:  npx tsx tests/palette-color.smoke.mjs
@@ -26,6 +27,7 @@ const {
   FALLBACK_TONE,
   isPaletteTone,
   paletteToneFromHex,
+  paletteToneFromGradient,
   toPaletteTone,
 } = await import("../src/app/lib/palette-color.ts");
 
@@ -74,6 +76,35 @@ assert.equal(toPaletteTone(undefined), FALLBACK_TONE);
 assert.equal(isPaletteTone("teal"), true);
 assert.equal(isPaletteTone("tuerkis"), false);
 assert.equal(isPaletteTone(42), false);
+
+// --- Verlaufs-Strings (Haus-Banner, Vorlagen-Kacheln) -----------------------
+// Der Bestand hat neben Hex auch Tailwind-Verläufe gespeichert. Aus denen lässt
+// sich kein Hex lesen — gelesen wird der Farbname im `from-`-Teil. Ging das
+// schief, bekämen alle Bestands-Häuser still denselben Rückfall-Ton.
+for (const [gradient, tone] of [
+  ["from-pink-600 to-rose-500", "pink"],
+  ["from-blue-600 to-cyan-500", "blue"],
+  ["from-orange-600 to-amber-500", "amber"],
+  ["from-indigo-600 to-violet-500", "indigo"],
+  ["from-emerald-600 to-teal-500", "green"],
+  ["from-purple-600 to-fuchsia-500", "violet"],
+  ["from-red-600 to-orange-500", "pink"],
+  ["from-cyan-600 to-blue-500", "cyan"],
+  ["from-yellow-500 to-orange-400", "amber"],
+  ["from-teal-600 to-green-500", "teal"],
+  ["from-gray-600 to-gray-500", FALLBACK_TONE],
+]) {
+  assert.equal(
+    paletteToneFromGradient(gradient),
+    tone,
+    `Verlauf ${gradient} sollte auf ${tone} zeigen`,
+  );
+  // Und derselbe Weg über die eine Eingangs-Funktion:
+  assert.equal(toPaletteTone(gradient), tone, `toPaletteTone(${gradient})`);
+}
+// Ohne `from-` ist es kein Verlauf: dann greift der Hex-Weg bzw. der Rückfall.
+assert.equal(paletteToneFromGradient("to-cyan-500"), FALLBACK_TONE);
+assert.equal(paletteToneFromGradient("from-unbekannt-600"), FALLBACK_TONE);
 
 // --- Die Winkel sind dieselben wie im Stylesheet ----------------------------
 // Sonst rechnet die Zuordnung gegen eine Palette, die es gar nicht mehr gibt.

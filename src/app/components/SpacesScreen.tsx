@@ -67,7 +67,12 @@ import AppHeader from "./AppHeader";
 import Button from "./Button";
 import NoticeBox from "./NoticeBox";
 import { MediaScrim, MEDIA_SURFACE, MEDIA_SURFACE_HOVER } from "./MediaOverlay";
-import Badge from "./Badge";
+import Badge, { type BadgeTone } from "./Badge";
+import ColorPicker from "./ColorPicker";
+import ProgressBar from "./ProgressBar";
+import MultiSelect from "./MultiSelect";
+import RadioCardGroup from "./RadioCardGroup";
+import { PALETTE_SOLID_CLASS, toPaletteTone, type PaletteTone } from "@/app/lib/palette-color";
 import Tabs from "./Tabs";
 import CollapsibleSection from "./CollapsibleSection";
 import TextField, { type TextFieldElement } from "./TextField";
@@ -170,7 +175,6 @@ import {
   ALL_FEATURES_OFF,
   FEATURE_GROUPS,
   FEATURE_NOT_IMPLEMENTED,
-  BANNER_PRESETS,
   EMOJI_QUICK,
   SPACE_TAGS,
   INVITE_TTLS,
@@ -531,6 +535,35 @@ function postWakeTargets(
     .map(m => m.deviceId);
 }
 
+/**
+ * Ton eines Rollen-Schildchens (0.1.39). Die eingebauten Rollen tragen ihre
+ * Funktions-Rolle (Gründer = Warnung, Admin = Gefahr, Gast = neutral), eine
+ * Custom-Rolle ihren Palette-Ton. Vorher wurde die Farbe einer Custom-Rolle als
+ * Inline-Stil aus der gespeicherten Hex-Farbe zusammengesetzt
+ * (`backgroundColor: farbe + "30"`) — das kippte in Hell/Dunkel mit, hielt keinen
+ * geprüften Kontrast und liess sich vom Erscheinungsbild nicht erreichen.
+ */
+/**
+ * Voll-deckende Fläche für den kleinen Rollen-Punkt. Die Palette-Töne kommen aus
+ * der EINEN Liste in `palette-color.ts` (0.1.42), die Funktions-Rollen aus ihren
+ * eigenen Rollen — kein zweiter Klassen-Katalog.
+ */
+function roleDotClass(tone: BadgeTone): string {
+  if (tone === "warning") return "bg-warning";
+  if (tone === "danger") return "bg-danger";
+  if (tone === "accent") return "bg-accent";
+  if (tone === "neutral") return "bg-surface-2";
+  return PALETTE_SOLID_CLASS[tone as PaletteTone];
+}
+
+function roleBadgeTone(roleId: string, customRoles?: CustomRole[]): BadgeTone {
+  if (roleId === "founder") return "warning";
+  if (roleId === "admin") return "danger";
+  if (roleId === "guest") return "neutral";
+  const cr = customRoles?.find(c => c.name === roleId);
+  return cr ? toPaletteTone(cr.color) : "neutral";
+}
+
 export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenMoney, onShowToast, deepLink, onDeepLinkConsumed, onOpenTaskDiscussion, initialInvite, onInviteConsumed }: SpacesScreenProps) {
   const { t } = useTranslation();
   const identity = useMemo(() => loadIdentity(), []);
@@ -835,7 +868,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // Custom Roles
   const [showCreateRole, setShowCreateRole] = useState(false);
   const [newRoleName, setNewRoleName] = useState("");
-  const [newRoleColor, setNewRoleColor] = useState("#3b82f6");
+  // Rollen-Farbe ist ein Palette-Ton (0.1.42), keine freie Hex-Farbe mehr.
+  // Bestandsrollen tragen noch Hex — `toPaletteTone` liest sie beim Bearbeiten.
+  const [newRoleColor, setNewRoleColor] = useState<PaletteTone>("blue");
   const [newRolePerms, setNewRolePerms] = useState<CustomRole["permissions"]>({ inviteMembers: false, removeMembers: false, manageChats: false, postNews: false, createEvents: false, reactNews: false, viewSettings: false, visibleSettingsSections: [], manageSchedule: false, reportAbsence: false, viewAbsenceDetails: false, manageBookingSlots: false, moderateCalls: false, manageRoles: false });
   const [editingRoleId, setEditingRoleId] = useState<string | null>(null);
   // 187k (Weg 2): aktuell geöffnete Rolle in der „Mitglieder dieser Rolle"-
@@ -4981,7 +5016,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
   const startEditRole = (cr: CustomRole) => {
     setNewRoleName(cr.name);
-    setNewRoleColor(cr.color);
+    setNewRoleColor(toPaletteTone(cr.color));
     // Defaults für Bestands-Rollen, die die neuen Permission-Flags noch nicht persistiert haben.
     const defaults = { manageSchedule: false, reportAbsence: false, viewAbsenceDetails: false, manageBookingSlots: false, moderateCalls: false, manageRoles: false };
     setNewRolePerms({ ...defaults, ...cr.permissions, visibleSettingsSections: [...(cr.permissions.visibleSettingsSections ?? [])] });
@@ -5230,8 +5265,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               if (unread > 0) {
                 return (
                   <div className="flex items-center mt-1">
-                    <span className="ms-auto w-5 h-5 rounded-full bg-accent text-accent-fg text-[10px] font-bold flex items-center justify-center">
-                      {unread > 9 ? "9+" : unread}
+                    <span className="ms-auto">
+                      <Badge form="count" tone="accent" count={unread} max={9} ariaLabel={t('spaces.unreadCountAria', { count: unread })} />
                     </span>
                   </div>
                 );
@@ -5598,9 +5633,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       </div>
                       <div className="flex flex-col items-end gap-1.5 shrink-0">
                         {alreadyJoined ? (
-                          <span className="text-[10px] text-accent font-bold px-2 py-1 bg-accent-soft rounded-lg">Beigetreten</span>
+                          <Badge tone="accent">Beigetreten</Badge>
                         ) : pendingRequests.some(r => r.space_id === ps.space_id) || joinRequestSent.has(ps.space_id) ? (
-                          <span className="text-[10px] text-warning font-bold px-2 py-1 bg-warning-soft rounded-lg">Angefragt</span>
+                          <Badge tone="warning">Angefragt</Badge>
                         ) : (
                           <button
                             onClick={() => {
@@ -5747,7 +5782,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               const isExpanded = expandedTemplate === tmpl.id;
               const isCustom = tmpl.id === "custom";
               const tile = (
-                <div className={`w-12 h-12 rounded-xl bg-gradient-to-br ${tmpl.gradient} shrink-0`} />
+                <div className={`w-12 h-12 rounded-xl ${PALETTE_SOLID_CLASS[toPaletteTone(tmpl.gradient)]} shrink-0`} />
               );
               // „Leeres Haus" klappt nicht auf, es führt direkt weiter — darum
               // dort eine schlichte Zeile, sonst der Aufklapp-Bereich (0.1.36
@@ -5838,9 +5873,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           <div className="text-sm font-bold flex items-center gap-2 flex-wrap">
                             {t(`spaces.feature_${key}_label`)}
                             {FEATURE_NOT_IMPLEMENTED.has(key) && (
-                              <span className="text-[10px] font-semibold text-warning bg-warning-soft border border-warning/30 rounded-full px-2 py-0.5">
-                                {t('spaces.feature_notImplementedBadge')}
-                              </span>
+                              <Badge tone="warning">{t('spaces.feature_notImplementedBadge')}</Badge>
                             )}
                           </div>
                           <div className="text-xs text-fg-muted mt-0.5">{t(`spaces.feature_${key}_desc`)}</div>
@@ -5866,7 +5899,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // ── CREATE FORM ──
   if (view === "create" && selectedTemplate) {
     const tmpl = getTemplate(selectedTemplate);
-    const bannerClass = spaceBanner?.type === "color" ? `bg-gradient-to-br ${spaceBanner.value}` : `bg-gradient-to-br ${tmpl.gradient}`;
+    // Banner-Fläche = voll-deckender Palette-Ton (0.1.42). Ein gespeicherter
+    // Verlauf aus der Zeit davor wird auf seinen Ton abgebildet.
+    const bannerClass = PALETTE_SOLID_CLASS[toPaletteTone(spaceBanner?.type === "color" ? spaceBanner.value : tmpl.gradient)];
     return (
       <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
         {renderHeader(t('spaces.createSpace'), () => setView("templates"))}
@@ -5926,13 +5961,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               <AnimatePresence>
                 {showBannerPicker && (
                   <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden">
+                    {/* Die neun harten Verläufe sind durch die acht Palette-Töne
+                        ersetzt (0.1.42): sie sind in beiden Themes gemessen und
+                        wandern mit dem Erscheinungsbild mit. Die alten Verlaufs-
+                        Werte bleiben lesbar — `toPaletteTone` bildet sie ab. */}
                     <div className="mt-2 bg-surface border border-line rounded-xl p-3">
-                      <div className="flex flex-wrap gap-2">
-                        {BANNER_PRESETS.map(g => (
-                          <button key={g} onClick={() => { setSpaceBanner({ type: "color", value: g }); setShowBannerPicker(false); }}
-                            className={`w-10 h-10 rounded-lg bg-gradient-to-br ${g} border-2 ${spaceBanner?.value === g ? "border-fg" : "border-transparent"} hover:border-line transition-all`} />
-                        ))}
-                      </div>
+                      <ColorPicker
+                        value={toPaletteTone(spaceBanner?.value)}
+                        onChange={tone => { setSpaceBanner({ type: "color", value: tone }); setShowBannerPicker(false); }}
+                        ariaLabel={t('spaces.bannerColorAria')}
+                      />
                     </div>
                   </motion.div>
                 )}
@@ -6312,7 +6350,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         const isAdmin = roleId === "admin";
         const customRole = (selectedSpace.customRoles ?? []).find(cr => cr.name === roleId);
         const roleLabel = isAdmin ? t('spaces.role_admin') : (customRole?.name ?? roleId);
-        const roleColor = isAdmin ? "#f87171" : (customRole?.color ?? "#9ca3af");
+        const roleTone = roleBadgeTone(roleId, selectedSpace.customRoles);
         const withRole = selectedSpace.members.filter(m => memberHasRole(m, roleId));
         const withoutRole = selectedSpace.members.filter(m =>
           !memberHasRole(m, roleId) && !(isAdmin && memberHasRole(m, "founder"))
@@ -6320,7 +6358,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         return (
           <AdaptiveSheet open onClose={() => setManageRoleTarget(null)} layer="stacked" size="md" className="space-y-4">
             <DialogTitle className="flex items-center gap-2 text-sm font-bold">
-              <span className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: roleColor }} aria-hidden="true" />
+              <span className={`w-3 h-3 rounded-full shrink-0 ${roleDotClass(roleTone)}`} aria-hidden="true" />
               {t('spaces.manageRoleMembersTitle', { role: roleLabel })}
             </DialogTitle>
             <p className="text-xs text-fg-muted leading-relaxed">{t('spaces.manageRoleMembersHint')}</p>
@@ -6452,13 +6490,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       className={`w-full flex items-center gap-2 rounded-lg p-2 text-start min-h-[44px] focus-visible:ring-2 focus-visible:ring-accent transition-colors ${isCurrent ? 'bg-icon-indigo-soft ring-1 ring-icon-indigo/50' : 'bg-surface hover:bg-surface'}`}
                       aria-label={t('spaces.organigram.editMode.changeRoleAria', { name, role: label })}
                     >
-                      <span
-                        className={`text-[11px] font-bold px-2 py-1 rounded-md shrink-0 ${colors ? `${colors.bg} ${colors.text}` : ''}`}
-                        style={!colors && customRole ? { backgroundColor: `${customRole.color}30`, color: customRole.color } : undefined}
-                        aria-hidden="true"
-                      >
+                      <Badge tone={roleBadgeTone(String(r), selectedSpace.customRoles)} className="shrink-0" ariaLabel="">
                         {label}
-                      </span>
+                      </Badge>
                       <span className="flex-1" />
                       {isCurrent && <span className="text-[10px] text-icon-indigo shrink-0">{t('spaces.organigram.editMode.currentRoleBadge')}</span>}
                     </button>
@@ -7173,7 +7207,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 <Inbox size={14} aria-hidden="true" />
                                 <span>{t("spaces.bookingRequestsButton")}</span>
                                 {pendingReqCount > 0 && (
-                                  <span className="ms-1 inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-warning text-warning-fg text-[10px] font-bold">{pendingReqCount}</span>
+                                  <Badge form="count" tone="warning" count={pendingReqCount} ariaLabel={t('spaces.bookingRequestsPendingAria', { count: pendingReqCount })} className="ms-1" />
                                 )}
                               </Button>
                             )}
@@ -7272,10 +7306,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               // a status meaning to the module palette, so a palette change would silently flip
               // an unrelated status color. See task 317g — this is a deliberate exclusion, not
               // a missed migration, so audits should not re-flag it as module-color drift.
-              const BADGE_STYLES: Record<string, { bg: string; text: string; label: string }> = {
-                announcement: { bg: "bg-danger-soft", text: "text-danger", label: t('spaces.badgeAnnouncement') },
-                news: { bg: "bg-accent-soft", text: "text-accent", label: t('spaces.badgeNews') },
-                event: { bg: "bg-icon-violet-soft", text: "text-icon-violet", label: t('spaces.badgeEvent') },
+              // Die Klassen-Paare sind durch den Ton des Schildchens (0.1.39)
+              // ersetzt — dieselben Rollen, nur ohne zweite Klassen-Liste.
+              const BADGE_STYLES: Record<string, { tone: BadgeTone; label: string }> = {
+                announcement: { tone: "danger", label: t('spaces.badgeAnnouncement') },
+                news: { tone: "accent", label: t('spaces.badgeNews') },
+                event: { tone: "violet", label: t('spaces.badgeEvent') },
               };
 
               return (
@@ -7336,8 +7372,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           <div className="flex items-center gap-2">
                             {(["announcement", "news", "event"] as const).map(b => (
                               <button key={b} onClick={() => setPostBadge(b)}
-                                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${postBadge === b ? `${BADGE_STYLES[b].bg} ${BADGE_STYLES[b].text} ring-1 ring-current` : "bg-surface text-fg-muted"}`}>
-                                {BADGE_STYLES[b].label}
+                                aria-pressed={postBadge === b}
+                                className={`min-h-[44px] px-2 py-1.5 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${postBadge === b ? "bg-surface-2 ring-1 ring-accent" : "bg-surface hover:bg-surface-2"}`}>
+                                <Badge tone={BADGE_STYLES[b].tone}>{BADGE_STYLES[b].label}</Badge>
                               </button>
                             ))}
                             <button onClick={() => setPostPinned(!postPinned)}
@@ -7424,7 +7461,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               </div>
                             </div>
                             <div className="flex items-center gap-1.5">
-                              <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${badge.bg} ${badge.text}`}>{badge.label}</span>
+                              <Badge tone={badge.tone}>{badge.label}</Badge>
                               {post.pinned && <Pin size={12} className="text-warning"  aria-hidden="true" />}
                             </div>
                           </div>
@@ -7574,11 +7611,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               <span className="text-[10px] font-medium text-fg-muted uppercase tracking-wider">{t('spaces.readAccess')}</span>
                               <div className="flex flex-wrap gap-1">
                                 {openChannel.readRoles.map(r => {
-                                  const customRole = selectedSpace.customRoles?.find(cr => cr.name === r);
                                   return (
-                                    <span key={String(r)} className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-accent-soft text-accent" style={customRole?.color ? { backgroundColor: `${customRole.color}20`, color: customRole.color } : undefined}>
+                                    <Badge key={String(r)} tone={roleBadgeTone(String(r), selectedSpace.customRoles)}>
                                       {String(r)}
-                                    </span>
+                                    </Badge>
                                   );
                                 })}
                                 {openChannel.readRoles.length === 0 && (
@@ -7591,11 +7627,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               <span className="text-[10px] font-medium text-fg-muted uppercase tracking-wider">{t('spaces.writeAccess')}</span>
                               <div className="flex flex-wrap gap-1">
                                 {openChannel.writeRoles.map(r => {
-                                  const customRole = selectedSpace.customRoles?.find(cr => cr.name === r);
                                   return (
-                                    <span key={String(r)} className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-accent-soft text-accent" style={customRole?.color ? { backgroundColor: `${customRole.color}20`, color: customRole.color } : undefined}>
+                                    <Badge key={String(r)} tone={roleBadgeTone(String(r), selectedSpace.customRoles)}>
                                       {String(r)}
-                                    </span>
+                                    </Badge>
                                   );
                                 })}
                                 {openChannel.writeRoles.length === 0 && (
@@ -7854,11 +7889,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             <div className="flex items-center gap-2 mb-1">
                               <Paperclip size={12} className="text-accent shrink-0"  aria-hidden="true" />
                               <span className="text-[11px] text-fg-muted truncate flex-1">{uploadProgress.fileName}</span>
-                              <span className="text-[11px] text-accent font-medium shrink-0">{uploadProgress.percent}%</span>
                             </div>
-                            <div className="h-1 bg-surface rounded-full overflow-hidden">
-                              <div className="h-1 bg-accent rounded-full transition-all duration-150" style={{ width: `${uploadProgress.percent}%` }} />
-                            </div>
+                            {/* Der Balken kommt aus 0.1.41 und rendert den Stand
+                                selbst in Worten — vorher stand die Prozentzahl
+                                als eigenes Wort daneben und der Balken meldete
+                                einer Sprachausgabe gar nichts. */}
+                            <ProgressBar
+                              value={uploadProgress.percent}
+                              label={`${uploadProgress.percent} %`}
+                              ariaLabel={t('spaces.uploadProgressAria', { name: uploadProgress.fileName })}
+                            />
                           </div>
                         )}
                         {/* Recording indicator */}
@@ -8112,11 +8152,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               <div className="flex flex-wrap gap-1 mt-0.5">
                                 {ch.readRoles.filter(r => r !== "founder" && r !== "admin").map(r => {
                                   const canWrite = ch.writeRoles.includes(r);
-                                  const customRole = selectedSpace?.customRoles?.find(cr => cr.name === r);
                                   return (
-                                    <span key={String(r)} className={`px-1.5 py-0.5 rounded text-[9px] font-medium ${canWrite ? "bg-accent-soft text-accent" : "bg-accent-soft text-accent"}`} style={customRole?.color ? { backgroundColor: `${customRole.color}15`, color: customRole.color } : undefined}>
+                                    <Badge key={String(r)} tone={roleBadgeTone(String(r), selectedSpace?.customRoles)}>
                                       {String(r)} · {canWrite ? t('spaces.writeShort') : t('spaces.readShort')}
-                                    </span>
+                                    </Badge>
                                   );
                                 })}
                               </div>
@@ -8319,11 +8358,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           <div className="flex flex-wrap gap-1 mt-0.5">
                             {ch.readRoles.filter(r => r !== "founder" && r !== "admin").map(r => {
                               const canWrite = ch.writeRoles.includes(r);
-                              const customRole = selectedSpace?.customRoles?.find(cr => cr.name === r);
                               return (
-                                <span key={String(r)} className={`px-1.5 py-0.5 rounded text-[9px] font-medium ${canWrite ? "bg-accent-soft text-accent" : "bg-accent-soft text-accent"}`} style={customRole?.color ? { backgroundColor: `${customRole.color}15`, color: customRole.color } : undefined}>
+                                <Badge key={String(r)} tone={roleBadgeTone(String(r), selectedSpace?.customRoles)}>
                                   {String(r)} · {canWrite ? t('spaces.writeShort') : t('spaces.readShort')}
-                                </span>
+                                </Badge>
                               );
                             })}
                           </div>
@@ -8578,13 +8616,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           {allCustomRoles.map(cr => (
                             <button key={cr.id}
                               onClick={() => handleChangeRole(member.deviceId, cr.name as SpaceRole)}
-                              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
+                              aria-pressed={member.role === (cr.name as SpaceRole)}
+                              className={`min-h-[44px] px-2 py-1.5 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                                 member.role === (cr.name as SpaceRole)
-                                  ? "ring-1 ring-current"
-                                  : "bg-surface text-fg-muted hover:bg-surface-2"
-                              }`}
-                              style={member.role === (cr.name as SpaceRole) ? { backgroundColor: `${cr.color}30`, color: cr.color } : undefined}>
-                              {cr.name}
+                                  ? "bg-surface-2 ring-1 ring-accent"
+                                  : "bg-surface hover:bg-surface-2"
+                              }`}>
+                              <Badge tone={roleBadgeTone(cr.name, selectedSpace.customRoles)}>{cr.name}</Badge>
                             </button>
                           ))}
                         </div>
@@ -9124,16 +9162,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     <p className="text-[10px] font-semibold text-fg-muted uppercase tracking-wider mb-1">{t('spaces.organigram.rolesHeading')}</p>
                                     <div className="flex flex-wrap gap-1.5">
                                       {distinctRoles.map(r => {
-                                        const colors = ROLE_COLORS[r as SpaceRole];
-                                        const customRole = (selectedSpace.customRoles ?? []).find(cr => cr.name === r);
                                         return (
-                                          <span
-                                            key={r}
-                                            className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md ${colors ? `${colors.bg} ${colors.text}` : ''}`}
-                                            style={!colors && customRole ? { backgroundColor: `${customRole.color}30`, color: customRole.color } : undefined}
-                                          >
+                                          <Badge key={r} tone={roleBadgeTone(r, selectedSpace.customRoles)}>
                                             {t(`spaces.role_${r}`, r)}
-                                          </span>
+                                          </Badge>
                                         );
                                       })}
                                     </div>
@@ -9213,16 +9245,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       <p className="text-[10px] font-semibold text-fg-muted uppercase tracking-wider mb-1.5">{t('spaces.organigram.editMode.rolesPaletteHeading')}</p>
                       <div className="flex flex-wrap gap-1.5">
                         {draggableRoleNames.map(r => {
-                          const colors = ROLE_COLORS[r as SpaceRole];
-                          const customRole = (selectedSpace.customRoles ?? []).find(cr => cr.name === r);
                           return (
                             <OrgDraggable key={r} id={`palette-role:${r}`}>
-                              <span
-                                className={`inline-block text-[11px] font-bold px-2 py-1 rounded-md select-none ${colors ? `${colors.bg} ${colors.text}` : ''}`}
-                                style={!colors && customRole ? { backgroundColor: `${customRole.color}30`, color: customRole.color } : undefined}
-                              >
+                              <Badge tone={roleBadgeTone(r, selectedSpace.customRoles)} className="select-none">
                                 {t(`spaces.role_${r}`, r)}
-                              </span>
+                              </Badge>
                             </OrgDraggable>
                           );
                         })}
@@ -9400,14 +9427,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             {showBannerPicker && (
                               <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden">
                                 <div className="bg-surface border border-line rounded-xl p-3">
-                                  <div className="flex flex-wrap gap-2">
-                                    {BANNER_PRESETS.map(g => (
-                                      <button key={g} onClick={() => {
-                                        saveAppearance(selectedSpace.id, { ...app, banner: { type: "color", value: g } });
-                                        saveSettings({ ...selectedSpace, color: g }); setShowBannerPicker(false);
-                                      }} className={`w-10 h-10 rounded-lg bg-gradient-to-br ${g} border-2 ${selectedSpace.color === g ? "border-fg" : "border-transparent"} hover:border-line transition-all`} />
-                                    ))}
-                                  </div>
+                                  <ColorPicker
+                                    value={toPaletteTone(selectedSpace.color)}
+                                    onChange={tone => {
+                                      saveAppearance(selectedSpace.id, { ...app, banner: { type: "color", value: tone } });
+                                      saveSettings({ ...selectedSpace, color: tone }); setShowBannerPicker(false);
+                                    }}
+                                    ariaLabel={t('spaces.bannerColorAria')}
+                                  />
                                 </div>
                               </motion.div>
                             )}
@@ -10006,7 +10033,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           <div key={cr.id} className="bg-surface rounded-xl border border-line p-3">
                             <div className="flex items-center justify-between mb-2">
                               <div className="flex items-center gap-2">
-                                <div className="w-3 h-3 rounded-full" style={{ backgroundColor: cr.color }} />
+                                <div className={`w-3 h-3 rounded-full ${roleDotClass(roleBadgeTone(cr.name, selectedSpace.customRoles))}`} aria-hidden="true" />
                                 <span className="text-sm font-medium">{cr.name}</span>
                               </div>
                               {/* 225e: Bearbeiten/Löschen nur mit Schreibrecht manageRoles. */}
@@ -10090,11 +10117,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         <div className="bg-surface border border-accent/30 rounded-xl p-4 space-y-3">
                           <div className="flex items-center justify-between">
                             <h4 className="text-sm font-bold">{editingRoleId ? t('spaces.editRole') : t('spaces.createRole')}</h4>
-                            <button onClick={() => { setShowCreateRole(false); setEditingRoleId(null); setNewRoleName(""); setNewRoleColor("#3b82f6"); }} aria-label={t('common.close')} className="p-1 text-fg-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"><X size={18} aria-hidden="true" /></button>
+                            <button onClick={() => { setShowCreateRole(false); setEditingRoleId(null); setNewRoleName(""); setNewRoleColor("blue"); }} aria-label={t('common.close')} className="p-1 text-fg-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"><X size={18} aria-hidden="true" /></button>
                           </div>
                           <div className="flex items-center gap-2">
-                            <input aria-label={t('spaces.roleColorAria')} type="color" value={newRoleColor} onChange={e => setNewRoleColor(e.target.value)}
-                              className="w-8 h-8 rounded-lg border border-line cursor-pointer bg-transparent" />
                             {/* Fehlerzeile gehört jetzt dem Feld (0.1.37): Gefahr-Rolle
                                 plus Warn-Symbol, `aria-invalid` und `aria-describedby`
                                 setzt der Baustein selbst. */}
@@ -10109,6 +10134,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               className="flex-1"
                             />
                           </div>
+                          <ColorPicker
+                            value={newRoleColor}
+                            onChange={setNewRoleColor}
+                            ariaLabel={t('spaces.roleColorAria')}
+                          />
                           {/* Berechtigungen */}
                           <div className="space-y-1">
                             {(["inviteMembers", "removeMembers", "manageChats", "postNews", "createEvents", "reactNews", "viewSettings", "manageSchedule", "reportAbsence", "viewAbsenceDetails", "manageBookingSlots", "moderateCalls", "manageRoles"] as const).map(perm => (
@@ -10188,7 +10218,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 };
                                 saveSettings({ ...selectedSpace, customRoles: [...(selectedSpace.customRoles ?? []), role] });
                               }
-                              setNewRoleName(""); setNewRoleColor("#3b82f6");
+                              setNewRoleName(""); setNewRoleColor("blue");
                               setNewRolePerms({ inviteMembers: false, removeMembers: false, manageChats: false, postNews: false, createEvents: false, reactNews: false, viewSettings: false, visibleSettingsSections: [], manageSchedule: false, reportAbsence: false, viewAbsenceDetails: false, manageBookingSlots: false, moderateCalls: false, manageRoles: false });
                               setShowCreateRole(false);
                               setEditingRoleId(null);
@@ -13748,15 +13778,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 />
               </div>
 
-              <label className="flex items-start gap-2 cursor-pointer pt-2 border-t border-line">
-                <input
-                  type="checkbox"
+              {/* An/aus für EINE Sache ist der Schalter (0.1.4), nicht ein rohes
+                  Häkchen — der Zeilen-Rahmen hielt vorher kein Tap-Ziel. */}
+              <div className="flex items-start gap-3 pt-2 border-t border-line">
+                <Toggle
                   checked={urlDisclaimer}
-                  onChange={e => setUrlDisclaimer(e.target.checked)}
-                  className="mt-0.5 w-4 h-4 accent-accent shrink-0"
+                  onChange={setUrlDisclaimer}
+                  aria-label={t('spaces.publicUrlDisclaimer')}
                 />
-                <span className="text-[11px] text-fg-muted leading-relaxed">{t('spaces.publicUrlDisclaimer')}</span>
-              </label>
+                <span className="text-[11px] text-fg-muted leading-relaxed flex-1">{t('spaces.publicUrlDisclaimer')}</span>
+              </div>
 
               <Button
                 disabled={
@@ -13887,29 +13918,22 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   {memberPool.length === 0 ? (
                     <p className="text-[11px] text-fg-muted py-2">{t('spaces.createRoomNoMembers')}</p>
                   ) : (
-                    <div className="max-h-48 overflow-y-auto space-y-1 bg-background border border-line rounded-xl p-2">
-                      {memberPool.map(m => {
-                        const checked = roomMemberIds.has(m.deviceId);
-                        return (
-                          <label key={m.deviceId} className="flex items-center gap-2 cursor-pointer p-1.5 rounded-lg hover:bg-surface transition-colors">
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              onChange={() => {
-                                const next = new Set(roomMemberIds);
-                                if (checked) next.delete(m.deviceId); else next.add(m.deviceId);
-                                setRoomMemberIds(next);
-                              }}
-                              className="w-4 h-4 accent-icon-violet shrink-0"
-                            />
-                            <div className="w-6 h-6 rounded-full bg-icon-blue-solid text-white flex items-center justify-center text-[10px] font-bold shrink-0">
-                              {(memberDisplayName(m)[0] ?? "").toUpperCase()}
-                            </div>
-                            <span className="text-xs text-fg-muted truncate flex-1">{memberDisplayName(m)}</span>
-                            <span className={`text-[9px] ${ROLE_COLORS[m.role]?.text ?? "text-fg-muted"}`}>{t(`spaces.role_${m.role}`)}</span>
-                          </label>
-                        );
-                      })}
+                    // Mehrere aus einer festen Menge → Mehrfachauswahl (0.1.38).
+                    // Die Zeile klickt ganz, nicht nur das Häkchen, und der Stand
+                    // steht als Text darunter. Der Initialen-Kreis war reine
+                    // Zierde; Name und Rolle stehen weiter in der Zeile.
+                    <div className="max-h-48 overflow-y-auto bg-background border border-line rounded-xl p-2">
+                      <MultiSelect
+                        form="list"
+                        options={memberPool.map(m => ({
+                          value: m.deviceId,
+                          label: `${memberDisplayName(m)} · ${t(`spaces.role_${m.role}`)}`,
+                        }))}
+                        value={[...roomMemberIds]}
+                        onChange={ids => setRoomMemberIds(new Set(ids))}
+                        ariaLabel={t('spaces.createRoomMembers')}
+                        summary={t('spaces.createRoomMembersChosen', { count: roomMemberIds.size, total: memberPool.length })}
+                      />
                     </div>
                   )}
                 </div>
@@ -14001,37 +14025,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 size="sm"
               />
 
-              <fieldset className="space-y-2">
-                <legend className="text-xs text-fg-muted mb-1">{t('spaces.nodesScopeQuestion')}</legend>
-                <label className="flex items-start gap-3 cursor-pointer bg-surface border border-line rounded-xl p-3 hover:bg-surface min-h-11">
-                  <input
-                    type="radio"
-                    name="add-node-scope"
-                    value="all"
-                    checked={addNodeScopeMode === "all"}
-                    onChange={() => setAddNodeScopeMode("all")}
-                    className="mt-1 w-4 h-4 accent-accent"
-                  />
-                  <div className="flex-1">
-                    <p className="text-sm text-fg font-medium">{t('spaces.nodesScopeAllLabel')}</p>
-                    <p className="text-[11px] text-fg-muted leading-relaxed">{t('spaces.nodesScopeAllHint')}</p>
-                  </div>
-                </label>
-                <label className="flex items-start gap-3 cursor-pointer bg-surface border border-line rounded-xl p-3 hover:bg-surface min-h-11">
-                  <input
-                    type="radio"
-                    name="add-node-scope"
-                    value="rooms"
-                    checked={addNodeScopeMode === "rooms"}
-                    onChange={() => setAddNodeScopeMode("rooms")}
-                    className="mt-1 w-4 h-4 accent-accent"
-                  />
-                  <div className="flex-1">
-                    <p className="text-sm text-fg font-medium">{t('spaces.nodesScopeRoomsLabel')}</p>
-                    <p className="text-[11px] text-fg-muted leading-relaxed">{t('spaces.nodesScopeRoomsHint')}</p>
-                  </div>
-                </label>
-              </fieldset>
+              {/* Genau EINE Möglichkeit aus wenigen, je mit Erklärzeile → die
+                  Auswahl-Karten (0.1.16) statt roher Radio-Knöpfe. */}
+              <div className="space-y-1.5">
+                <p className="text-xs text-fg-muted">{t('spaces.nodesScopeQuestion')}</p>
+                <RadioCardGroup<"all" | "rooms">
+                  value={addNodeScopeMode}
+                  onChange={setAddNodeScopeMode}
+                  ariaLabel={t('spaces.nodesScopeQuestion')}
+                  options={[
+                    { value: "all", label: t('spaces.nodesScopeAllLabel'), description: t('spaces.nodesScopeAllHint') },
+                    { value: "rooms", label: t('spaces.nodesScopeRoomsLabel'), description: t('spaces.nodesScopeRoomsHint') },
+                  ]}
+                />
+              </div>
 
               {addNodeScopeMode === "rooms" && (
                 <div className="space-y-1.5">
@@ -14039,31 +14046,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   {(selectedSpace.rooms ?? []).length === 0 ? (
                     <p className="text-xs text-fg-muted italic">{t('spaces.nodesNoRooms')}</p>
                   ) : (
-                    <div className="max-h-48 overflow-y-auto space-y-1 bg-surface border border-line rounded-xl p-2">
-                      {(selectedSpace.rooms ?? []).map(room => {
-                        const checked = addNodeRoomIds.has(room.id);
-                        return (
-                          <label
-                            key={room.id}
-                            className="flex items-center gap-2 px-2 py-2 rounded-lg hover:bg-surface-2 cursor-pointer min-h-11"
-                          >
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              onChange={() => {
-                                setAddNodeRoomIds(prev => {
-                                  const next = new Set(prev);
-                                  if (next.has(room.id)) next.delete(room.id);
-                                  else next.add(room.id);
-                                  return next;
-                                });
-                              }}
-                              className="w-4 h-4 accent-accent"
-                            />
-                            <span className="text-sm text-fg">{room.name}</span>
-                          </label>
-                        );
-                      })}
+                    <div className="max-h-48 overflow-y-auto bg-surface border border-line rounded-xl p-2">
+                      <MultiSelect
+                        form="list"
+                        options={(selectedSpace.rooms ?? []).map(room => ({ value: room.id, label: room.name }))}
+                        value={[...addNodeRoomIds]}
+                        onChange={ids => setAddNodeRoomIds(new Set(ids))}
+                        ariaLabel={t('spaces.nodesPickRooms')}
+                        summary={t('spaces.nodesRoomsChosen', { count: addNodeRoomIds.size, total: (selectedSpace.rooms ?? []).length })}
+                      />
                     </div>
                   )}
                 </div>

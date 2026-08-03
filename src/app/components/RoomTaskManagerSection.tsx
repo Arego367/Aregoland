@@ -15,7 +15,7 @@ import {
 import Button from "./Button";
 import TextField from "./TextField";
 import NumberField from "./NumberField";
-import { ToggleTrack } from "./Toggle";
+import Toggle, { ToggleTrack } from "./Toggle";
 import { EntityManagerRow } from "./EntityManagerSheet";
 import {
   loadRoomTasks,
@@ -1538,15 +1538,16 @@ function RoomTaskFormFields({ form, members, onChange, rewardActive }: RoomTaskF
       </div>
 
       <div className="space-y-2">
-        <label className="flex items-center gap-2 text-xs text-fg-muted cursor-pointer">
-          <input
-            type="checkbox"
+        {/* An/aus für EINE Sache ist der Schalter (0.1.4) — das rohe Häkchen
+            hielt kein Tap-Ziel und trug keinen sichtbaren Fokus-Ring. */}
+        <div className="flex items-center gap-2">
+          <Toggle
             checked={form.proofRequired}
-            onChange={(e) => update("proofRequired", e.target.checked)}
-            className="rounded"
+            onChange={(v) => update("proofRequired", v)}
+            aria-label={t("spaces.roomTasks.fieldProofRequired")}
           />
-          <span>{t("spaces.roomTasks.fieldProofRequired")}</span>
-        </label>
+          <span className="text-xs text-fg-muted flex-1">{t("spaces.roomTasks.fieldProofRequired")}</span>
+        </div>
         {form.proofRequired && (
           <div className="ms-6">
             <div className="text-[11px] text-fg-muted mb-1">

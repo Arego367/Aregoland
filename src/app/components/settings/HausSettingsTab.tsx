@@ -37,6 +37,7 @@ import SettingRow from "../SettingRow";
 import NoticeBox from "../NoticeBox";
 import RadioCardGroup from "../RadioCardGroup";
 import type { SectionTileTone } from "../SectionTile";
+import { PALETTE_SOLID_CLASS, toPaletteTone } from "@/app/lib/palette-color";
 import SpaceAttachmentStorageSection from "./SpaceAttachmentStorageSection";
 
 const SPACES_KEY = "aregoland_spaces";
@@ -300,29 +301,13 @@ function HouseEditor({
 // einen Palette-Ton ersetzt; der Ton wird aus der gespeicherten Haus-Farbe
 // abgeleitet, damit die Häuser optisch unterscheidbar bleiben (Auto-Kontrast
 // statt fester Hex-Verläufe).
-const TILE_SOLID: Record<SectionTileTone, string> = {
-  amber: "bg-icon-amber-solid",
-  green: "bg-icon-green-solid",
-  teal: "bg-icon-teal-solid",
-  cyan: "bg-icon-cyan-solid",
-  blue: "bg-icon-blue-solid",
-  indigo: "bg-icon-indigo-solid",
-  violet: "bg-icon-violet-solid",
-  pink: "bg-icon-pink-solid",
-};
-
-// Bildet das gespeicherte Tailwind-Gradient-Suffix ("from-blue-600 …") auf
-// einen Palette-Ton ab — am `from-`-Farbton orientiert (vgl. Spec-Mapping).
+// Der Weg vom gespeicherten Haus-Wert zum Palette-Ton liegt jetzt in
+// `palette-color.ts` (0.1.42) — dort zusammen mit dem Hex-Weg, damit es EINE
+// Stelle gibt, die das entscheidet. Ein Haus kann beides gespeichert haben:
+// einen Verlauf ("from-blue-600 …") aus der Zeit vor der Farb-Auswahl oder
+// direkt einen Ton-Namen.
 function toneFromColor(color?: string): SectionTileTone {
-  const c = color ?? "";
-  if (c.includes("from-amber") || c.includes("from-yellow") || c.includes("from-orange")) return "amber";
-  if (c.includes("from-emerald") || c.includes("from-green") || c.includes("from-lime")) return "green";
-  if (c.includes("from-teal")) return "teal";
-  if (c.includes("from-cyan") || c.includes("from-sky")) return "cyan";
-  if (c.includes("from-indigo")) return "indigo";
-  if (c.includes("from-violet") || c.includes("from-purple") || c.includes("from-fuchsia")) return "violet";
-  if (c.includes("from-pink") || c.includes("from-rose") || c.includes("from-red")) return "pink";
-  return "blue";
+  return toPaletteTone(color);
 }
 
 // Aufgabe 1338: HouseAccordion ist jetzt ein duenner Wrapper auf
@@ -347,7 +332,7 @@ function HouseAccordion({
 }) {
   const tile = (
     <div
-      className={`w-10 h-10 rounded-xl ${TILE_SOLID[toneFromColor(color)]} flex items-center justify-center text-base font-bold text-fg`}
+      className={`w-10 h-10 rounded-xl ${PALETTE_SOLID_CLASS[toneFromColor(color)]} flex items-center justify-center text-base font-bold text-white`}
       aria-hidden="true"
     >
       {initial}
