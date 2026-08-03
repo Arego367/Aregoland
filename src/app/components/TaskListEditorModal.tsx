@@ -18,6 +18,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { X, Trash2, UserPlus, Check, Lock, Users } from "lucide-react";
 import { BottomSheet, DialogTitle } from "@/app/components/ui/AppDialog";
 import Button from "./Button";
+import TextField from "./TextField";
 import NoticeBox from "./NoticeBox";
 import type { TaskList, TaskListInvitedMember } from "@/app/types";
 
@@ -128,20 +129,14 @@ const TaskListEditorModal: FC<Props> = ({
             <span>{t("day.editorListReadOnlyHint")}</span>
           </div>
         )}
-        <label className="block">
-          <span className="text-xs text-fg-muted font-bold mb-1 block">
-            {t("day.editorTitle")}
-          </span>
-          <input
-            type="text"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder={t("day.listPlaceholder")}
-            autoFocus
-            disabled={readOnly}
-            className="w-full px-4 py-3 rounded-xl bg-surface border border-line text-fg placeholder:text-fg-muted text-sm focus:outline-none focus:ring-2 focus:ring-accent disabled:opacity-50 disabled:cursor-not-allowed"
-          />
-        </label>
+        <TextField
+          label={t("day.editorTitle")}
+          value={title}
+          onChange={setTitle}
+          placeholder={t("day.listPlaceholder")}
+          autoFocus
+          disabled={readOnly}
+        />
 
         {/* Listen-Mitglieder-Picker (Sub d, 1108d) */}
         {availableContacts.length > 0 && (

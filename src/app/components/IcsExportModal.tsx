@@ -13,6 +13,7 @@ import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Download, X, Check, FileText, Calendar, Cake, Timer, Share2 } from "lucide-react";
 import Button from "./Button";
+import TextField from "./TextField";
 import { BottomSheet, DialogTitle } from "@/app/components/ui/AppDialog";
 import {
   generateIcs,
@@ -292,24 +293,20 @@ export default function IcsExportModal({ onClose }: Props) {
           </div>
           {rangePreset === "custom" && (
             <div className="mt-3 grid grid-cols-2 gap-2">
-              <label className="text-xs text-fg-muted">
-                {t("calendar.icsExportRangeFrom")}
-                <input
-                  type="date"
-                  value={customStart}
-                  onChange={(e) => setCustomStart(e.target.value)}
-                  className="mt-1 w-full px-2 py-2 bg-surface rounded-lg text-sm text-fg border border-line outline-none"
-                />
-              </label>
-              <label className="text-xs text-fg-muted">
-                {t("calendar.icsExportRangeTo")}
-                <input
-                  type="date"
-                  value={customEnd}
-                  onChange={(e) => setCustomEnd(e.target.value)}
-                  className="mt-1 w-full px-2 py-2 bg-surface rounded-lg text-sm text-fg border border-line outline-none"
-                />
-              </label>
+              <TextField
+                form="date"
+                size="sm"
+                label={t("calendar.icsExportRangeFrom")}
+                value={customStart}
+                onChange={setCustomStart}
+              />
+              <TextField
+                form="date"
+                size="sm"
+                label={t("calendar.icsExportRangeTo")}
+                value={customEnd}
+                onChange={setCustomEnd}
+              />
             </div>
           )}
           <p className="text-xs text-fg-muted mt-2">

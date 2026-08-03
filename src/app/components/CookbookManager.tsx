@@ -14,6 +14,7 @@ import { useTranslation } from "react-i18next";
 import { Utensils, Trash2 } from "lucide-react";
 import { EntityManagerSheet, EntityManagerRow } from "./EntityManagerSheet";
 import Button from "./Button";
+import TextField from "./TextField";
 import type { Recipe, RecipeIngredient } from "@/app/types";
 import {
   loadRecipes,
@@ -24,8 +25,6 @@ import {
   RECIPES_CHANGED_EVENT,
 } from "@/app/lib/recipes";
 
-const INPUT_CLASS =
-  "w-full min-h-[44px] px-3 py-2 rounded-lg bg-surface border border-line text-fg placeholder:text-fg-muted text-sm focus:outline-none focus:ring-2 focus:ring-accent";
 
 /**
  * Gemeinsames Formular fürs Anlegen UND Bearbeiten eines Rezepts. Name-Feld +
@@ -79,19 +78,13 @@ function RecipeForm({
 
   return (
     <div className="space-y-3">
-      <label className="block">
-        <span className="text-xs text-fg-muted font-bold mb-1 block">
-          {t("cookbook.nameLabel")}
-        </span>
-        <input
-          type="text"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder={t("cookbook.namePlaceholder")}
-          className={INPUT_CLASS}
-          autoFocus={!initial}
-        />
-      </label>
+      <TextField
+        label={t("cookbook.nameLabel")}
+        value={name}
+        onChange={setName}
+        placeholder={t("cookbook.namePlaceholder")}
+        autoFocus={!initial}
+      />
 
       <div
         className="space-y-2"
@@ -107,13 +100,12 @@ function RecipeForm({
             className="flex flex-col gap-2 rounded-xl border border-line bg-surface-2 p-2"
           >
             <div className="flex items-center gap-2">
-              <input
-                type="text"
+              <TextField
                 value={ing.name}
-                onChange={(e) => patchIngredient(ing.id, { name: e.target.value })}
+                onChange={(next) => patchIngredient(ing.id, { name: next })}
                 placeholder={t("cookbook.ingredientNamePlaceholder")}
-                className={`flex-1 min-w-0 ${INPUT_CLASS}`}
-                aria-label={t("cookbook.ingredientNamePlaceholder")}
+                ariaLabel={t("cookbook.ingredientNamePlaceholder")}
+                className="flex-1 min-w-0"
               />
               <Button
                 type="button"
@@ -126,21 +118,19 @@ function RecipeForm({
               </Button>
             </div>
             <div className="flex gap-2">
-              <input
-                type="text"
+              <TextField
                 value={ing.store ?? ""}
-                onChange={(e) => patchIngredient(ing.id, { store: e.target.value })}
+                onChange={(next) => patchIngredient(ing.id, { store: next })}
                 placeholder={t("cookbook.ingredientStorePlaceholder")}
-                className={`flex-1 min-w-0 ${INPUT_CLASS}`}
-                aria-label={t("cookbook.ingredientStorePlaceholder")}
+                ariaLabel={t("cookbook.ingredientStorePlaceholder")}
+                className="flex-1 min-w-0"
               />
-              <input
-                type="text"
+              <TextField
                 value={ing.amount ?? ""}
-                onChange={(e) => patchIngredient(ing.id, { amount: e.target.value })}
+                onChange={(next) => patchIngredient(ing.id, { amount: next })}
                 placeholder={t("cookbook.ingredientAmountPlaceholder")}
-                className={`w-28 shrink-0 ${INPUT_CLASS}`}
-                aria-label={t("cookbook.ingredientAmountPlaceholder")}
+                ariaLabel={t("cookbook.ingredientAmountPlaceholder")}
+                className="w-28 shrink-0"
               />
             </div>
           </div>

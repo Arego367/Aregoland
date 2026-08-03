@@ -111,6 +111,7 @@ import { loadIdentity } from "@/app/auth/identity";
 import { loadContacts } from "@/app/auth/contacts";
 import Button from "./Button";
 import CollapsibleSection from "./CollapsibleSection";
+import TextField from "./TextField";
 import SelectField from "./SelectField";
 import { AppContextMenu, type AppMenuAction } from "./AppMenu";
 import NoticeBox from "./NoticeBox";
@@ -1685,6 +1686,10 @@ function MealsSection({
 
               <form onSubmit={handleAdd} className="px-1 pt-1 space-y-2">
                 <div className="flex gap-2">
+                  {/* NICHT am Eingabefeld-Baustein (0.1.37), gleicher Grund wie
+                      im Wochenplan: das Feld schlägt Rezepte aus dem Kochbuch vor
+                      (`list`/`<datalist>`), und der Baustein kennt keine
+                      Vorschlagsliste. */}
                   <input
                     type="text"
                     list="meal-recipe-suggestions"
@@ -1998,12 +2003,12 @@ function FromSpacesSection({
                     <div className="text-xs text-danger font-semibold">
                       {t("spaces.roomTasks.rejectReasonTitle")}
                     </div>
-                    <input aria-label={t("spaces.roomTasks.rejectReasonPlaceholder")}
-                      type="text"
+                    <TextField
+                      size="sm"
+                      ariaLabel={t("spaces.roomTasks.rejectReasonPlaceholder")}
                       value={rejectReason}
-                      onChange={(e) => setRejectReason(e.target.value)}
+                      onChange={setRejectReason}
                       placeholder={t("spaces.roomTasks.rejectReasonPlaceholder")}
-                      className="w-full px-3 py-2 rounded-lg bg-background border border-line text-xs text-fg placeholder:text-fg-muted"
                     />
                     <div className="flex gap-2">
                       <Button
@@ -2546,10 +2551,12 @@ function ContainerBubble({
                 adding ? (
                   <div className="flex items-center gap-2 px-2 py-1.5">
                     <div className="w-4 h-4 rounded border-2 border-line shrink-0" />
-                    <input aria-label={t("day.itemPlaceholder")}
+                    <TextField
+                      size="sm"
+                      ariaLabel={t("day.itemPlaceholder")}
                       autoFocus
                       value={itemDraft}
-                      onChange={(e) => setItemDraft(e.target.value)}
+                      onChange={setItemDraft}
                       onBlur={submitNewItem}
                       onKeyDown={(e) => {
                         if (e.key === "Enter") submitNewItem();
@@ -2559,7 +2566,7 @@ function ContainerBubble({
                         }
                       }}
                       placeholder={t("day.itemPlaceholder")}
-                      className="flex-1 bg-transparent text-sm text-fg placeholder:text-fg-muted outline-none"
+                      className="flex-1 min-w-0"
                     />
                   </div>
                 ) : (

@@ -60,6 +60,8 @@ import {
 import { buildRRule, parseRRule, expandRecurrence } from "@/app/lib/rrule";
 import Button from "./Button";
 import CollapsibleSection from "./CollapsibleSection";
+import TextField from "./TextField";
+import NumberField from "./NumberField";
 import NoticeBox from "./NoticeBox";
 
 export interface TaskEditorPatch {
@@ -157,7 +159,7 @@ function pad2(n: number): string {
   return n < 10 ? `0${n}` : `${n}`;
 }
 
-/** Minuten seit Mitternacht → "HH:MM" für das <input type="time">. */
+/** Minuten seit Mitternacht → "HH:MM" für die Uhrzeit-Form des Eingabefelds (0.1.37). */
 function minutesToHHMM(m: number): string {
   const clamped = Math.max(0, Math.min(1439, Math.floor(m)));
   return `${pad2(Math.floor(clamped / 60))}:${pad2(clamped % 60)}`;
@@ -601,33 +603,23 @@ export default function TaskEditorModal({
             <span>{t("day.editorReadOnlyHint")}</span>
           </div>
         )}
-        <label className="block">
-          <span className="text-xs text-fg-muted font-bold mb-1 block">
-            {t("day.editorTitle")}
-          </span>
-          <input
-            type="text"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder={t("day.taskPlaceholder")}
-            autoFocus={!inline}
-            disabled={readOnly}
-            className="w-full px-4 py-3 rounded-xl bg-surface border border-line text-fg placeholder:text-fg-muted text-sm focus:outline-none focus:ring-2 focus:ring-accent disabled:opacity-50 disabled:cursor-not-allowed"
-          />
-        </label>
+        <TextField
+          label={t("day.editorTitle")}
+          value={title}
+          onChange={setTitle}
+          placeholder={t("day.taskPlaceholder")}
+          autoFocus={!inline}
+          disabled={readOnly}
+        />
 
-        <label className="block mt-4">
-          <span className="text-xs text-fg-muted font-bold mb-1 block">
-            {t("day.editorDueDate")}
-          </span>
-          <input
-            type="date"
-            value={dueDate}
-            onChange={(e) => setDueDate(e.target.value)}
-            disabled={readOnly}
-            className="w-full px-4 py-3 rounded-xl bg-surface border border-line text-fg text-sm focus:outline-none focus:ring-2 focus:ring-accent [color-scheme:dark] disabled:opacity-50 disabled:cursor-not-allowed"
-          />
-        </label>
+        <TextField
+          form="date"
+          label={t("day.editorDueDate")}
+          value={dueDate}
+          onChange={setDueDate}
+          disabled={readOnly}
+          className="mt-4"
+        />
 
         {/* Priorität 1–10 (803) — höher = wichtiger, sortiert die Alltag-Anzeige. */}
         <div className="mt-4">
@@ -711,19 +703,16 @@ export default function TaskEditorModal({
           />
         </div>
 
-        <label className="block mt-4">
-          <span className="text-xs text-fg-muted font-bold mb-1 block">
-            {t("day.editorDescription")}
-          </span>
-          <textarea
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            placeholder={t("day.editorDescriptionPlaceholder")}
-            rows={3}
-            disabled={readOnly}
-            className="w-full px-4 py-3 rounded-xl bg-surface border border-line text-fg placeholder:text-fg-muted text-sm focus:outline-none focus:ring-2 focus:ring-accent resize-none disabled:opacity-50 disabled:cursor-not-allowed"
-          />
-        </label>
+        <TextField
+          form="multiline"
+          label={t("day.editorDescription")}
+          value={description}
+          onChange={setDescription}
+          placeholder={t("day.editorDescriptionPlaceholder")}
+          rows={3}
+          disabled={readOnly}
+          className="mt-4"
+        />
 
         {/* Farb-Picker (Sub c) — gleicher Wertebereich wie Termin-Farb-Picker */}
         <div className="mt-4">
@@ -783,13 +772,12 @@ export default function TaskEditorModal({
               <span className="text-sm text-fg-muted">{t("day.editorReminderEnable")}</span>
             </label>
             {effectiveReminderEnabled && (
-              <input
-                type="time"
+              <TextField
+                form="time"
                 value={minutesToHHMM(reminderMinutes)}
-                onChange={(e) => setReminderMinutes(hhmmToMinutes(e.target.value))}
+                onChange={(next) => setReminderMinutes(hhmmToMinutes(next))}
                 disabled={readOnly}
-                aria-label={t("day.editorReminderTime")}
-                className="min-h-[44px] px-4 py-3 rounded-xl bg-surface border border-line text-fg text-sm focus:outline-none focus:ring-2 focus:ring-accent [color-scheme:dark] disabled:opacity-50 disabled:cursor-not-allowed"
+                ariaLabel={t("day.editorReminderTime")}
               />
             )}
           </div>
@@ -821,13 +809,13 @@ export default function TaskEditorModal({
             {effectiveRecurFreq !== 'NONE' && (
               <div className="flex items-center gap-1">
                 <span className="text-xs text-fg-muted">{t("day.editorRecurEvery")}</span>
-                <input aria-label={t("day.editorRecurEvery")}
-                  type="number"
+                <NumberField
+                  ariaLabel={t("day.editorRecurEvery")}
                   min={1}
                   value={recurInterval}
-                  onChange={(e) => setRecurInterval(parseInt(e.target.value, 10) || 1)}
+                  onChange={(raw) => setRecurInterval(Math.max(1, Math.round(raw ?? 1)))}
                   disabled={readOnly}
-                  className="w-16 px-2 py-3 rounded-xl bg-surface border border-line text-fg text-sm text-center focus:outline-none focus:ring-2 focus:ring-accent disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="w-20 shrink-0"
                 />
               </div>
             )}
@@ -979,21 +967,21 @@ export default function TaskEditorModal({
                         <div className="flex items-center gap-2">
                           {b.mode === 'COUNT' ? (
                             <>
-                              <input aria-label={t("day.editorTriggerCountLabel")}
-                                type="number"
+                              <NumberField
+                                ariaLabel={t("day.editorTriggerCountLabel")}
                                 min={1}
                                 value={b.threshold}
-                                onChange={(e) =>
+                                onChange={(raw) =>
                                   setBlockers((prev) =>
                                     prev.map((p, i) =>
                                       i === idx && p.kind === 'task'
-                                        ? { ...p, threshold: parseInt(e.target.value, 10) || 1 }
+                                        ? { ...p, threshold: Math.max(1, Math.round(raw ?? 1)) }
                                         : p,
                                     ),
                                   )
                                 }
                                 disabled={readOnly}
-                                className="w-20 px-3 py-2 rounded-lg bg-surface border border-line text-fg text-sm text-center focus:outline-none focus:ring-2 focus:ring-accent disabled:opacity-50"
+                                className="w-24 shrink-0"
                               />
                               <span className="text-xs text-fg-muted">
                                 {t("day.editorTriggerCountLabel")}
@@ -1001,21 +989,21 @@ export default function TaskEditorModal({
                             </>
                           ) : (
                             <>
-                              <input aria-label={t("day.editorTriggerDaysLabel")}
-                                type="number"
+                              <NumberField
+                                ariaLabel={t("day.editorTriggerDaysLabel")}
                                 min={1}
                                 value={b.intervalDays}
-                                onChange={(e) =>
+                                onChange={(raw) =>
                                   setBlockers((prev) =>
                                     prev.map((p, i) =>
                                       i === idx && p.kind === 'task'
-                                        ? { ...p, intervalDays: parseInt(e.target.value, 10) || 1 }
+                                        ? { ...p, intervalDays: Math.max(1, Math.round(raw ?? 1)) }
                                         : p,
                                     ),
                                   )
                                 }
                                 disabled={readOnly}
-                                className="w-20 px-3 py-2 rounded-lg bg-surface border border-line text-fg text-sm text-center focus:outline-none focus:ring-2 focus:ring-accent disabled:opacity-50"
+                                className="w-24 shrink-0"
                               />
                               <span className="text-xs text-fg-muted">
                                 {t("day.editorTriggerDaysLabel")}
@@ -1070,10 +1058,10 @@ export default function TaskEditorModal({
           {/* Schnell-Anlage (805): neuen Eintrag anlegen, der sofort blockiert */}
           {onCreateBlockerTask && !readOnly && (
             <div className="mt-2 flex items-center gap-2">
-              <input aria-label={t("day.editorBlockerDraftPlaceholder")}
-                type="text"
+              <TextField
+                ariaLabel={t("day.editorBlockerDraftPlaceholder")}
                 value={blockerDraftTitle}
-                onChange={(e) => setBlockerDraftTitle(e.target.value)}
+                onChange={setBlockerDraftTitle}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
                     e.preventDefault();
@@ -1081,7 +1069,7 @@ export default function TaskEditorModal({
                   }
                 }}
                 placeholder={t("day.editorBlockerDraftPlaceholder")}
-                className="flex-1 min-w-0 px-3 py-2 rounded-lg bg-surface border border-line text-fg placeholder:text-fg-muted text-sm focus:outline-none focus:ring-2 focus:ring-accent"
+                className="flex-1 min-w-0"
               />
               <SelectField
                 value={blockerDraftListId}
@@ -1276,10 +1264,10 @@ export default function TaskEditorModal({
             )}
             {!readOnly && onAddSubtask && (
               <div className="flex items-center gap-2">
-                <input aria-label={t("day.editorSubtaskPlaceholder")}
-                  type="text"
+                <TextField
+                  ariaLabel={t("day.editorSubtaskPlaceholder")}
                   value={subDraft}
-                  onChange={(e) => setSubDraft(e.target.value)}
+                  onChange={setSubDraft}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') {
                       e.preventDefault();
@@ -1287,7 +1275,7 @@ export default function TaskEditorModal({
                     }
                   }}
                   placeholder={t("day.editorSubtaskPlaceholder")}
-                  className="flex-1 px-3 py-2 rounded-lg bg-surface border border-line text-fg placeholder:text-fg-muted text-sm focus:outline-none focus:ring-2 focus:ring-accent"
+                  className="flex-1 min-w-0"
                 />
                 <Button
                   variant="secondary"

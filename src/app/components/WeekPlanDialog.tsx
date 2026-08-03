@@ -35,6 +35,7 @@ import type {
 } from "@/app/types";
 import { AdaptiveSheet } from "./ui/AppDialog";
 import Button from "./Button";
+import TextField from "./TextField";
 import StatusCard from "./StatusCard";
 import NoticeBox from "./NoticeBox";
 import SectionTile from "./SectionTile";
@@ -334,6 +335,11 @@ export default function WeekPlanDialog({
             {/* Anlege-Form für den gewählten Tag */}
             <form onSubmit={handleAddMeal} className="space-y-2">
               <div className="flex gap-2">
+                {/* NICHT am Eingabefeld-Baustein (0.1.37): das Feld schlägt beim
+                    Tippen Rezepte aus dem Kochbuch vor (`list`/`<datalist>`).
+                    Der Baustein kennt keine Vorschlagsliste, und sie einfach
+                    wegzulassen nähme dem Essensplan eine Funktion. Die Variante
+                    „Feld mit Vorschlägen" muss erst in 0.1.37 definiert werden. */}
                 <input
                   type="text"
                   list="weekplan-recipe-suggestions"
@@ -387,13 +393,12 @@ export default function WeekPlanDialog({
 
             <form onSubmit={handleAddTask} className="space-y-2">
               <div className="flex gap-2">
-                <input
-                  type="text"
+                <TextField
                   value={taskTitle}
-                  onChange={(e) => setTaskTitle(e.target.value)}
+                  onChange={setTaskTitle}
                   placeholder={t("day.weekPlanTaskPlaceholder")}
-                  aria-label={t("day.weekPlanTaskPlaceholder")}
-                  className={`flex-1 min-w-0 ${FIELD}`}
+                  ariaLabel={t("day.weekPlanTaskPlaceholder")}
+                  className="flex-1 min-w-0"
                 />
                 <Button
                   type="submit"

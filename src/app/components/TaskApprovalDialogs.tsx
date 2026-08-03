@@ -18,6 +18,7 @@ import { useTranslation } from "react-i18next";
 import { Camera, Check, Clock, X } from "lucide-react";
 import { BottomSheet, DialogTitle } from "@/app/components/ui/AppDialog";
 import Button from "./Button";
+import TextField from "./TextField";
 import type { Task, TaskInvitedMember } from "@/app/types";
 import { compressPhotoToDataUrl } from "@/app/lib/moments";
 import { getAttachment, ATTACHMENT_EVENT } from "@/app/lib/group-attachments";
@@ -212,22 +213,17 @@ export function TaskApprovalDecideDialog({
 
         {rejecting ? (
           <>
-            <label className="block mb-3">
-              <span className="text-xs text-fg-muted font-bold mb-1 block">
-                {t("day.approvalRejectLabel")}
-              </span>
-              <textarea
-                value={rejectText}
-                onChange={(e) => setRejectText(e.target.value)}
-                placeholder={t("day.approvalRejectPlaceholder")}
-                rows={3}
-                autoFocus
-                className="w-full px-4 py-3 rounded-xl bg-surface border border-line text-fg text-sm focus:outline-none focus:ring-2 focus:ring-accent resize-none"
-              />
-              <span className="text-xs text-fg-muted mt-1 block">
-                {t("day.approvalRejectHint")}
-              </span>
-            </label>
+            <TextField
+              form="multiline"
+              label={t("day.approvalRejectLabel")}
+              value={rejectText}
+              onChange={setRejectText}
+              placeholder={t("day.approvalRejectPlaceholder")}
+              hint={t("day.approvalRejectHint")}
+              rows={3}
+              autoFocus
+              className="mb-3"
+            />
             <div className="flex flex-col sm:flex-row sm:justify-end gap-2">
               <Button variant="secondary" onClick={() => setRejecting(false)}>
                 {t("day.editorCancel")}
