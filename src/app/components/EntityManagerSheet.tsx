@@ -6,9 +6,9 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { AnimatePresence, motion } from "motion/react";
-import { ChevronDown, ChevronUp, Trash2, X } from "lucide-react";
+import { Trash2, X } from "lucide-react";
 import { BottomSheet, DialogTitle } from "@/app/components/ui/AppDialog";
+import CollapsibleSection from "./CollapsibleSection";
 
 // ── EntityManagerSheet ──────────────────────────────────────────────────────
 //
@@ -163,64 +163,49 @@ export function EntityManagerRow({
     }
   };
 
-  return (
-    <div
+  // 0.1.36: Die Zeile lief bis 911 als zweiter Eigenbau des Aufklappers, weil
+  // ihre Kopfzeile Ziehgriff UND Löschen trägt und ein Knopf im Knopf ungültig
+  // ist. Der Baustein hat dafür jetzt die beiden Kopfzeilen-Ränder
+  // (`headerStart`/`headerEnd`) und einen frei gebauten Titel — damit läuft sie
+  // über den Baustein und die Auf-/Zu-Geste, `aria-expanded` und die Verbindung
+  // zum Inhalt kommen von dort.
+  const row = (
+    <CollapsibleSection
+      variant="card"
       className={`rounded-xl border overflow-hidden ${className ?? "border-line bg-surface"}`}
-      style={style}
-    >
-      <div
-        role="button"
-        tabIndex={0}
-        aria-expanded={isOpen}
-        aria-label={t("common.expandCollapse")}
-        onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setIsOpen((v) => !v); } }}
-        className="flex items-center gap-2 p-3 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent rounded-t-xl"
-        onClick={() => setIsOpen((v) => !v)}
-      >
-        {dragHandle}
-        <div className="flex-1 min-w-0">{preview}</div>
-        <div className="flex items-center gap-1">
-          {isOpen ? (
-            <ChevronUp size={14} className="text-fg-muted" aria-hidden="true" />
-          ) : (
-            <ChevronDown size={14} className="text-fg-muted" aria-hidden="true" />
-          )}
-          {onDelete && (
-            <button
-              onClick={handleDeleteClick}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") e.stopPropagation();
-              }}
-              className={`p-1 rounded transition-colors ${
-                confirmingDelete
-                  ? "bg-danger text-danger-fg animate-pulse"
-                  : "text-fg-muted hover:text-danger"
-              }`}
-              title={confirmingDelete ? t("calendar.confirmDelete") : t("common.delete")}
-            >
-              <Trash2 size={14} aria-hidden="true" />
-            </button>
-          )}
-        </div>
-      </div>
-
-      <AnimatePresence initial={false}>
-        {isOpen && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.18 }}
-            className="overflow-hidden border-t border-line"
+      title={<div className="min-w-0">{preview}</div>}
+      ariaLabel={t("common.expandCollapse")}
+      isOpen={isOpen}
+      onToggle={() => setIsOpen((v) => !v)}
+      headerStart={dragHandle}
+      headerEnd={
+        onDelete ? (
+          <button
+            type="button"
+            onClick={handleDeleteClick}
+            aria-label={confirmingDelete ? t("calendar.confirmDelete") : t("common.delete")}
+            title={confirmingDelete ? t("calendar.confirmDelete") : t("common.delete")}
+            className={`min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+              confirmingDelete
+                ? "bg-danger text-danger-fg motion-safe:animate-pulse"
+                : "text-fg-muted hover:text-danger"
+            }`}
           >
-            <div className="p-4 space-y-3">
-              {typeof expandedContent === "function"
-                ? expandedContent(() => setIsOpen(false))
-                : expandedContent}
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
+            <Trash2 size={14} aria-hidden="true" />
+          </button>
+        ) : undefined
+      }
+    >
+      <div className="p-4 space-y-3">
+        {typeof expandedContent === "function"
+          ? expandedContent(() => setIsOpen(false))
+          : expandedContent}
+      </div>
+    </CollapsibleSection>
   );
+
+  // `style` traegt beim Umsortieren die Verschiebung der gezogenen Zeile. Das
+  // ist Sache des Aufrufers, nicht des Aufklappers — darum ein Rahmen darum,
+  // und nur wenn es wirklich eine gibt (sonst bleibt der DOM wie zuvor).
+  return style ? <div style={style}>{row}</div> : row;
 }
