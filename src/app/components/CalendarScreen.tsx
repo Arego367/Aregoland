@@ -1,5 +1,7 @@
 import { useState, useMemo, useEffect, useCallback, useRef, useLayoutEffect } from "react";
 import SelectField from "./SelectField";
+import TextField from "./TextField";
+import NumberField from "./NumberField";
 import { useDraft } from "@/app/hooks/use-draft";
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, ChevronLeft, ChevronRight, X, Trash2, Edit2, Copy, Clock, CalendarPlus, Search, Repeat, UserPlus, Check, XCircle, HelpCircle, Timer, GripVertical, Settings, ChevronDown, ChevronUp, Tag, Save, BellOff, Bell, Users, Cake, Import, PenLine, EyeOff, ListFilter, Briefcase, Lock, Dumbbell, CheckCircle2, AlertTriangle, ClipboardCheck } from "lucide-react";
@@ -297,29 +299,6 @@ function minutesToDuration(mins: number): { duration: CalendarEvent["duration"];
   }
 }
 
-/** Auto-format raw time input to HH:mm on blur.
- *  "9" → "09:00", "930" → "09:30", "14:5" → "14:05", "1430" → "14:30" */
-function formatTimeInput(raw: string): string {
-  const s = raw.replace(/[^0-9:]/g, "");
-  if (!s) return "";
-  if (s.includes(":")) {
-    const [hStr, mStr] = s.split(":");
-    const h = Math.min(23, parseInt(hStr || "0", 10));
-    const m = Math.min(59, parseInt(mStr || "0", 10));
-    return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
-  }
-  const n = parseInt(s, 10);
-  if (s.length <= 2) {
-    const h = Math.min(23, n);
-    return `${String(h).padStart(2, "0")}:00`;
-  }
-  // 3-4 digits: first 1-2 = hours, rest = minutes
-  const mStr = s.slice(-2);
-  const hStr = s.slice(0, -2);
-  const h = Math.min(23, parseInt(hStr, 10));
-  const m = Math.min(59, parseInt(mStr, 10));
-  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
-}
 
 /** Add minutes to a HH:mm time string and return the result as HH:mm */
 function addMinutesToTime(time: string, minutes: number): string {
@@ -2737,27 +2716,34 @@ export default function CalendarScreen({
                 </button>
               </div>
             )}
-            <div className="px-4 py-2.5 relative">
-              <Search size={16} className="absolute start-7 top-1/2 -translate-y-1/2 text-fg-muted pointer-events-none" />
-              <input aria-label={t('calendar.searchPlaceholder')}
+            {/* Suchzeile. Lupe und Leeren-Kreuz gehören der Such-Form des
+                Bausteins (0.1.37); die eigene Lupe, die früher über dem Feld
+                lag, fällt darum weg. Die beiden übrigen Knöpfe (Filter
+                auf/zu, Suche verlassen) sassen ebenfalls ÜBER dem Feld und
+                schnitten sich mit dessen Innenleben — sie stehen jetzt daneben
+                und halten dort ihr 44-px-Tap-Ziel. */}
+            <div className="px-4 py-2.5 flex items-center gap-1">
+              <TextField
+                form="search"
                 ref={calSearchRef}
-                type="text"
+                ariaLabel={t('calendar.searchPlaceholder')}
                 value={calSearchQuery}
-                onChange={e => setCalSearchQuery(e.target.value)}
+                onChange={setCalSearchQuery}
                 placeholder={t('calendar.searchPlaceholder')}
-                className="w-full bg-surface border border-line rounded-xl ps-9 pe-16 py-2.5 text-sm text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent transition-all"
+                className="flex-1 min-w-0"
               />
               <button
                 onClick={() => setCalSearchFiltersOpen((v) => !v)}
                 aria-label={t('calendar.searchFiltersToggle')}
-                className={`absolute end-14 top-1/2 -translate-y-1/2 transition-colors ${calSearchFiltersOpen || hasActiveSearchFilters ? "text-accent" : "text-fg-muted hover:text-fg"}`}
+                aria-expanded={calSearchFiltersOpen}
+                className={`shrink-0 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${calSearchFiltersOpen || hasActiveSearchFilters ? "text-accent" : "text-fg-muted hover:text-fg"}`}
               >
                 <ListFilter size={16} aria-hidden="true" />
               </button>
               <button
                 onClick={() => { setCalSearchOpen(false); setCalSearchQuery(""); resetSearchFilters(); setCalSearchFiltersOpen(false); }}
                 aria-label={t('common.close')}
-                className="absolute end-7 top-1/2 -translate-y-1/2 text-fg-muted hover:text-fg transition-colors"
+                className="shrink-0 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-fg-muted hover:text-fg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
                 <X size={16} aria-hidden="true" />
               </button>
@@ -2769,20 +2755,22 @@ export default function CalendarScreen({
                     <div>
                       <div className="text-[11px] font-bold uppercase tracking-wider text-fg-muted mb-1.5">{t('calendar.searchFilterDate')}</div>
                       <div className="flex items-center gap-2">
-                        <input
-                          type="date"
+                        <TextField
+                          form="date"
+                          size="sm"
                           value={searchDateFrom}
-                          onChange={(e) => setSearchDateFrom(e.target.value)}
-                          className="flex-1 bg-surface border border-line rounded-lg px-2 py-1.5 text-xs text-fg focus:outline-none focus:border-accent"
-                          aria-label={t('calendar.searchFilterDateFrom')}
+                          onChange={setSearchDateFrom}
+                          className="flex-1"
+                          ariaLabel={t('calendar.searchFilterDateFrom')}
                         />
                         <span className="text-xs text-fg-muted">–</span>
-                        <input
-                          type="date"
+                        <TextField
+                          form="date"
+                          size="sm"
                           value={searchDateTo}
-                          onChange={(e) => setSearchDateTo(e.target.value)}
-                          className="flex-1 bg-surface border border-line rounded-lg px-2 py-1.5 text-xs text-fg focus:outline-none focus:border-accent"
-                          aria-label={t('calendar.searchFilterDateTo')}
+                          onChange={setSearchDateTo}
+                          className="flex-1"
+                          ariaLabel={t('calendar.searchFilterDateTo')}
                         />
                       </div>
                     </div>
@@ -4829,82 +4817,66 @@ export function EventFormModal({
   const formBody = (
     <>
         {/* Title */}
-        <input aria-label={t('calendar.eventTitle')}
-          type="text"
+        <TextField
+          ariaLabel={t('calendar.eventTitle')}
           value={title}
-          onChange={(e) => setTitle(e.target.value)}
+          onChange={setTitle}
           placeholder={t('calendar.eventTitle')}
           autoFocus
-          className="w-full px-4 py-3 rounded-xl bg-surface border border-line text-fg placeholder:text-fg-muted text-sm focus:outline-none focus:ring-2 focus:ring-accent mb-4"
+          className="mb-4"
         />
 
         {/* Date + Time + Bis (End) */}
         <div className="grid grid-cols-3 gap-2 mb-4">
           <div>
-            <label className="text-xs text-fg-muted font-bold mb-1 block">{t('calendar.date')}</label>
-            <input aria-label={t('calendar.date')}
-              type="date"
+            <TextField
+              form="date"
+              label={t('calendar.date')}
               value={date}
-              onChange={(e) => setDate(e.target.value)}
-              className="w-full px-3 py-2.5 rounded-xl bg-surface border border-line text-fg text-sm focus:outline-none focus:ring-2 focus:ring-accent [color-scheme:dark]"
+              onChange={setDate}
             />
           </div>
           <div>
-            <label className="text-xs text-fg-muted font-bold mb-1 block">{t('calendar.time')}</label>
-            <input aria-label={t('calendar.time')}
-              type="text"
-              inputMode="numeric"
-              placeholder="hh:mm"
+            {/* Uhrzeit: eigene Form des Bausteins (0.1.37) — Tippen in der
+                Reihenfolge der Sprache, Auswähler daneben. Das frühere Feld war
+                ein `type="text"` mit `formatTimeInput` beim Verlassen; die
+                Maskierung und die Abwehr unmöglicher Werte (25:99) macht jetzt
+                der Baustein. */}
+            <TextField
+              form="time"
+              label={t('calendar.time')}
               value={startTime}
-              onChange={(e) => setStartTime(e.target.value)}
-              onFocus={(e) => e.target.select()}
-              onBlur={(e) => {
-                const formatted = formatTimeInput(e.target.value);
-                if (formatted) setStartTime(formatted);
-              }}
+              onChange={setStartTime}
               disabled={duration === "allday"}
-              className="w-full px-3 py-2.5 rounded-xl bg-surface border border-line text-fg text-sm focus:outline-none focus:ring-2 focus:ring-accent disabled:opacity-40 tabular-nums"
             />
           </div>
           <div>
-            <label htmlFor="event-end-time" className="text-xs text-fg-muted font-bold mb-1 block">
-              {t('calendar.endTime')}
-            </label>
-            <input
-              id="event-end-time"
-              type="text"
-              inputMode="numeric"
-              placeholder="hh:mm"
-              value={duration === "allday"
-                ? t('calendar.allDay')
-                : customEndTimeInput || addMinutesToTime(startTime, durationMinutes(duration, customDurationMinutes))}
-              onChange={(e) => {
-                const val = e.target.value;
-                setCustomEndTimeInput(val);
-              }}
-              onBlur={(e) => {
-                const formatted = formatTimeInput(e.target.value);
-                if (formatted) {
-                  setCustomEndTimeInput(formatted);
-                  const mins = timeDiffMinutes(startTime, formatted);
+            {/* Ende: aus Startzeit + Dauer gerechnet, überschreibbar. Eine
+                getippte Endzeit setzt die Dauer auf „eigene". Ganztägig hat
+                keine Endzeit — dann steht das Wort da, gesperrt. */}
+            {duration === "allday" ? (
+              <TextField
+                label={t('calendar.endTime')}
+                value={t('calendar.allDay')}
+                onChange={() => {}}
+                disabled
+              />
+            ) : (
+              <TextField
+                form="time"
+                label={t('calendar.endTime')}
+                value={customEndTimeInput || addMinutesToTime(startTime, durationMinutes(duration, customDurationMinutes))}
+                onChange={(next) => {
+                  setCustomEndTimeInput(next);
+                  const mins = next ? timeDiffMinutes(startTime, next) : 0;
                   if (mins > 0) {
                     setDuration("custom");
                     setCustomDurationMinutes(mins);
                     setCustomDurationOpen(false);
                   }
-                } else {
-                  setCustomEndTimeInput("");
-                }
-              }}
-              onFocus={(e) => {
-                if (!customEndTimeInput && duration !== "allday") {
-                  setCustomEndTimeInput(addMinutesToTime(startTime, durationMinutes(duration, customDurationMinutes)));
-                }
-                e.target.select();
-              }}
-              disabled={duration === "allday"}
-              className="w-full px-3 py-2.5 rounded-xl bg-surface border border-line text-fg text-sm focus:outline-none focus:ring-2 focus:ring-accent disabled:opacity-40 tabular-nums"
-            />
+                }}
+              />
+            )}
           </div>
         </div>
 
@@ -4970,19 +4942,19 @@ export function EventFormModal({
                 />
                 {r.preset === 'custom' && (
                   <>
-                    <input aria-label={t('calendar.reminderCustomValue')}
-                      type="number"
+                    <NumberField
+                      ariaLabel={t('calendar.reminderCustomValue')}
                       min={1}
                       max={999}
                       value={r.customMinutes ? fromCustomReminderMinutes(r.customMinutes).value : 15}
-                      onChange={(e) => {
-                        const val = Math.max(1, parseInt(e.target.value) || 1);
+                      onChange={(raw) => {
+                        const val = Math.max(1, Math.round(raw ?? 1));
                         const unit = r.customMinutes ? fromCustomReminderMinutes(r.customMinutes).unit : 'minutes';
                         const next = [...eventReminders];
                         next[idx] = { ...r, customMinutes: toCustomReminderMinutes(val, unit) };
                         setEventReminders(next);
                       }}
-                      className="w-16 px-2 py-2 rounded-lg bg-surface border border-line text-fg text-sm focus:outline-none focus:ring-2 focus:ring-accent [color-scheme:dark]"
+                      className="w-20 shrink-0"
                     />
                     <SelectField<ReminderUnit>
                       value={r.customMinutes ? fromCustomReminderMinutes(r.customMinutes).unit : 'minutes'}
@@ -5053,13 +5025,13 @@ export function EventFormModal({
           </div>
           {recurrence === 'custom' && (
             <div className="flex items-center gap-2">
-              <input aria-label={t('calendar.recurrenceIntervalValue')}
-                type="number"
+              <NumberField
+                ariaLabel={t('calendar.recurrenceIntervalValue')}
                 min={1}
                 max={999}
                 value={customRecInterval}
-                onChange={(e) => setCustomRecInterval(Math.max(1, parseInt(e.target.value) || 1))}
-                className="w-20 px-3 py-2 rounded-lg bg-surface border border-line text-fg text-sm focus:outline-none focus:ring-2 focus:ring-accent [color-scheme:dark]"
+                onChange={(raw) => setCustomRecInterval(Math.max(1, Math.round(raw ?? 1)))}
+                className="w-20 shrink-0"
               />
               <SelectField<RecurrenceUnit>
                 value={customRecUnit}
@@ -5124,25 +5096,24 @@ export function EventFormModal({
               </div>
               {recEnd === 'count' && (
                 <div className="mt-3 flex items-center gap-2">
-                  <input aria-label={t('calendar.recurEndCountLabel')}
-                    type="number"
+                  <NumberField
+                    ariaLabel={t('calendar.recurEndCountLabel')}
                     min={1}
                     max={999}
                     value={recCount}
-                    onChange={(e) => setRecCount(Math.max(1, parseInt(e.target.value) || 1))}
-                    className="w-20 px-3 py-2 rounded-lg bg-surface border border-line text-fg text-sm focus:outline-none focus:ring-2 focus:ring-accent [color-scheme:dark]"
+                    onChange={(raw) => setRecCount(Math.max(1, Math.round(raw ?? 1)))}
+                    className="w-20 shrink-0"
                   />
                   <span className="text-sm text-fg-muted">{t('calendar.recurEndCountSuffix')}</span>
                 </div>
               )}
               {recEnd === 'until' && (
                 <div className="mt-3">
-                  <input aria-label={t('calendar.recurEndUntilLabel')}
-                    type="date"
-                    min={date}
+                  <TextField
+                    form="date"
+                    ariaLabel={t('calendar.recurEndUntilLabel')}
                     value={recUntil}
-                    onChange={(e) => setRecUntil(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg bg-surface border border-line text-fg text-sm focus:outline-none focus:ring-2 focus:ring-accent [color-scheme:dark]"
+                    onChange={setRecUntil}
                   />
                 </div>
               )}
@@ -5189,12 +5160,12 @@ export function EventFormModal({
           </div>
 
           {/* Label name */}
-          <input aria-label={t('calendar.labelNamePlaceholder')}
-            type="text"
+          <TextField
+            ariaLabel={t('calendar.labelNamePlaceholder')}
             value={labelText}
-            onChange={(e) => setLabelText(e.target.value)}
+            onChange={setLabelText}
             placeholder={t('calendar.labelNamePlaceholder')}
-            className="w-full px-3 py-2 rounded-lg bg-surface border border-line text-fg placeholder:text-fg-muted text-sm focus:outline-none focus:ring-2 focus:ring-accent mb-3"
+            className="mb-3"
           />
 
           {/* Saved labels */}
@@ -5281,21 +5252,23 @@ export function EventFormModal({
         )}
 
         {/* Address */}
-        <input aria-label={t('calendar.addressOptional')}
-          type="text"
+        <TextField
+          ariaLabel={t('calendar.addressOptional')}
           value={address}
-          onChange={(e) => setAddress(e.target.value)}
+          onChange={setAddress}
           placeholder={t('calendar.addressOptional')}
-          className="w-full px-4 py-3 rounded-xl bg-surface border border-line text-fg placeholder:text-fg-muted text-sm focus:outline-none focus:ring-2 focus:ring-accent mb-3"
+          className="mb-3"
         />
 
         {/* Note */}
-        <textarea aria-label={t('calendar.noteOptional')}
+        <TextField
+          form="multiline"
+          ariaLabel={t('calendar.noteOptional')}
           value={note}
-          onChange={(e) => setNote(e.target.value)}
+          onChange={setNote}
           placeholder={t('calendar.noteOptional')}
           rows={2}
-          className="w-full px-4 py-3 rounded-xl bg-surface border border-line text-fg placeholder:text-fg-muted text-sm focus:outline-none focus:ring-2 focus:ring-accent mb-4 resize-none"
+          className="mb-4"
         />
 
         {/* Zeitblock overlap hint (Weg A) — nur fuer nicht-unterbrechbare Bloecke (siehe Doku 5.10.2) */}
@@ -5766,11 +5739,10 @@ function loadPickerEntries(): PickerEntry[] {
 // ── Do-Not-Disturb Settings Sub-Form ──────────────────────────────────────
 
 function DndSettingsForm({
-  dnd, onChange, inputClass,
+  dnd, onChange,
 }: {
   dnd: DoNotDisturbSettings;
   onChange: (dnd: DoNotDisturbSettings) => void;
-  inputClass: string;
 }) {
   const { t } = useTranslation();
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -5837,15 +5809,17 @@ function DndSettingsForm({
         {/* Dropdown picker */}
         {pickerOpen && (
           <div className="mt-1 rounded-lg border border-line bg-background overflow-hidden max-h-48 flex flex-col">
-            <input aria-label={t('calendar.dndContactsPlaceholder')}
-              type="text"
-              value={pickerSearch}
-              onChange={(e) => setPickerSearch(e.target.value)}
-              placeholder={t('calendar.dndContactsPlaceholder')}
-              className="w-full bg-surface border-b border-line px-2 py-1.5 text-xs text-fg outline-none"
-              autoFocus
-              onClick={(e) => e.stopPropagation()}
-            />
+            <div onClick={(e) => e.stopPropagation()}>
+              <TextField
+                form="search"
+                size="sm"
+                ariaLabel={t('calendar.dndContactsPlaceholder')}
+                value={pickerSearch}
+                onChange={setPickerSearch}
+                placeholder={t('calendar.dndContactsPlaceholder')}
+                autoFocus
+              />
+            </div>
             <div className="overflow-y-auto flex-1">
               {filtered.length === 0 && (
                 <p className="text-xs text-fg-muted text-center py-3">—</p>
@@ -5895,13 +5869,12 @@ function DndSettingsForm({
 // ── Sortable Block Item (Drag & Drop + Expandable Edit) ─────────────────
 
 function SortableBlockItem({
-  block, index, weekdays, weekdayIndices, onRemove, onUpdate, inputClass,
+  block, index, weekdays, weekdayIndices, onRemove, onUpdate,
   blockTypeDefs, onManageTypes,
 }: {
   block: TimeBlock; index: number; weekdays: string[]; weekdayIndices: number[];
   onRemove: (id: string) => void;
   onUpdate: (updated: TimeBlock) => void;
-  inputClass: string;
   blockTypeDefs: BlockTypeDef[];
   onManageTypes: () => void;
 }) {
@@ -6023,9 +5996,12 @@ function SortableBlockItem({
         <div className="border-t border-line p-4 space-y-3">
           {/* Name */}
           <div>
-            <label className="text-xs text-fg-muted mb-1 block">{t('calendar.blockName')}</label>
-            <input aria-label={t('calendar.blockNamePlaceholder')} type="text" value={editName} onChange={(e) => setEditName(e.target.value)}
-              placeholder={t('calendar.blockNamePlaceholder')} className={inputClass} />
+            <TextField
+              label={t('calendar.blockName')}
+              value={editName}
+              onChange={setEditName}
+              placeholder={t('calendar.blockNamePlaceholder')}
+            />
           </div>
 
           {/* Block-Typ */}
@@ -6101,14 +6077,8 @@ function SortableBlockItem({
 
           {/* Time range */}
           <div className="grid grid-cols-2 gap-2">
-            <div>
-              <label className="text-xs text-fg-muted mb-1 block">{t('calendar.from')}</label>
-              <input aria-label={t('calendar.from')} type="time" value={editStart} onChange={(e) => setEditStart(e.target.value)} onFocus={(e) => e.target.select()} className={inputClass} />
-            </div>
-            <div>
-              <label className="text-xs text-fg-muted mb-1 block">{t('calendar.to')}</label>
-              <input aria-label={t('calendar.to')} type="time" value={editEnd} onChange={(e) => setEditEnd(e.target.value)} onFocus={(e) => e.target.select()} className={inputClass} />
-            </div>
+            <TextField form="time" label={t('calendar.from')} value={editStart} onChange={setEditStart} />
+            <TextField form="time" label={t('calendar.to')} value={editEnd} onChange={setEditEnd} />
           </div>
 
           {/* Puffer — Aufklapper (0.1.36) */}
@@ -6125,27 +6095,41 @@ function SortableBlockItem({
               <div className="space-y-2">
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="text-xs text-fg-muted mb-1 block">{t('calendar.bufferBefore')} (min)</label>
-                    <input aria-label={t('calendar.bufferBefore')} type="number" min="0" value={editBufferBefore} onChange={(e) => setEditBufferBefore(e.target.value)}
-                      placeholder="0" className={inputClass} />
+                    <label className="text-xs text-fg-muted mb-1 block">{t('calendar.bufferBefore')}</label>
+                    <NumberField
+                      ariaLabel={t('calendar.bufferBefore')}
+                      unit="min"
+                      min={0}
+                      value={editBufferBefore === "" ? null : Number(editBufferBefore)}
+                      onChange={(raw) => setEditBufferBefore(raw === null ? "" : String(Math.max(0, Math.round(raw))))}
+                      placeholder="0"
+                    />
                   </div>
-                  <div>
-                    <label className="text-xs text-fg-muted mb-1 block">{t('calendar.bufferName')}</label>
-                    <input aria-label={t('calendar.bufferNamePlaceholder')} type="text" value={editBufferBeforeName} onChange={(e) => setEditBufferBeforeName(e.target.value)}
-                      placeholder={t('calendar.bufferNamePlaceholder')} className={inputClass} />
-                  </div>
+                  <TextField
+                    label={t('calendar.bufferName')}
+                    value={editBufferBeforeName}
+                    onChange={setEditBufferBeforeName}
+                    placeholder={t('calendar.bufferNamePlaceholder')}
+                  />
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="text-xs text-fg-muted mb-1 block">{t('calendar.bufferAfter')} (min)</label>
-                    <input aria-label={t('calendar.bufferAfter')} type="number" min="0" value={editBufferAfter} onChange={(e) => setEditBufferAfter(e.target.value)}
-                      placeholder="0" className={inputClass} />
+                    <label className="text-xs text-fg-muted mb-1 block">{t('calendar.bufferAfter')}</label>
+                    <NumberField
+                      ariaLabel={t('calendar.bufferAfter')}
+                      unit="min"
+                      min={0}
+                      value={editBufferAfter === "" ? null : Number(editBufferAfter)}
+                      onChange={(raw) => setEditBufferAfter(raw === null ? "" : String(Math.max(0, Math.round(raw))))}
+                      placeholder="0"
+                    />
                   </div>
-                  <div>
-                    <label className="text-xs text-fg-muted mb-1 block">{t('calendar.bufferName')}</label>
-                    <input aria-label={t('calendar.bufferNamePlaceholder')} type="text" value={editBufferAfterName} onChange={(e) => setEditBufferAfterName(e.target.value)}
-                      placeholder={t('calendar.bufferNamePlaceholder')} className={inputClass} />
-                  </div>
+                  <TextField
+                    label={t('calendar.bufferName')}
+                    value={editBufferAfterName}
+                    onChange={setEditBufferAfterName}
+                    placeholder={t('calendar.bufferNamePlaceholder')}
+                  />
                 </div>
               </div>
           </CollapsibleSection>
@@ -6207,26 +6191,26 @@ function SortableBlockItem({
                 {/* Inline date editors for vacation ranges */}
                 {editExceptions.map((ex, idx) => (
                   <div key={`edit-${ex.id}`} className="grid grid-cols-2 gap-2 mt-1">
-                    <div>
-                      <label className="text-xs text-fg-muted block">{t('calendar.exceptionFrom')}</label>
-                      <input aria-label={t('calendar.exceptionFrom')} type="date" value={ex.startDate}
-                        onChange={(e) => {
-                          const next = [...editExceptions];
-                          next[idx] = { ...ex, startDate: e.target.value, endDate: ex.endDate < e.target.value ? e.target.value : ex.endDate };
-                          setEditExceptions(next);
-                        }}
-                        className={inputClass} />
-                    </div>
-                    <div>
-                      <label className="text-xs text-fg-muted block">{t('calendar.exceptionTo')}</label>
-                      <input aria-label={t('calendar.exceptionTo')} type="date" value={ex.endDate} min={ex.startDate}
-                        onChange={(e) => {
-                          const next = [...editExceptions];
-                          next[idx] = { ...ex, endDate: e.target.value };
-                          setEditExceptions(next);
-                        }}
-                        className={inputClass} />
-                    </div>
+                    <TextField
+                      form="date"
+                      label={t('calendar.exceptionFrom')}
+                      value={ex.startDate}
+                      onChange={(next) => {
+                        const list = [...editExceptions];
+                        list[idx] = { ...ex, startDate: next, endDate: ex.endDate < next ? next : ex.endDate };
+                        setEditExceptions(list);
+                      }}
+                    />
+                    <TextField
+                      form="date"
+                      label={t('calendar.exceptionTo')}
+                      value={ex.endDate}
+                      onChange={(next) => {
+                        const list = [...editExceptions];
+                        list[idx] = { ...ex, endDate: next };
+                        setEditExceptions(list);
+                      }}
+                    />
                   </div>
                 ))}
               </div>
@@ -6241,7 +6225,7 @@ function SortableBlockItem({
             onToggle={() => { setShowDnd(!showDnd); if (!showDnd) setEditDnd(prev => ({ ...prev, enabled: true })); }}
             leading={showDnd ? <BellOff size={14} aria-hidden="true" /> : <Bell size={14} aria-hidden="true" />}
           >
-              <DndSettingsForm dnd={editDnd} onChange={setEditDnd} inputClass={inputClass} />
+              <DndSettingsForm dnd={editDnd} onChange={setEditDnd} />
           </CollapsibleSection>
 
           {/* Erinnerungen — Aufklapper (0.1.36) */}
@@ -6274,16 +6258,16 @@ function SortableBlockItem({
                       ]}
                     />
                     {r.preset === 'custom' && (
-                      <input aria-label={t('calendar.reminderCustomValue')}
-                        type="number"
+                      <NumberField
+                        ariaLabel={t('calendar.reminderCustomValue')}
                         min={1}
                         value={r.customMinutes ?? 15}
-                        onChange={(e) => {
+                        onChange={(raw) => {
                           const next = [...editReminders];
-                          next[idx] = { ...r, customMinutes: parseInt(e.target.value, 10) || 15 };
+                          next[idx] = { ...r, customMinutes: Math.max(1, Math.round(raw ?? 15)) };
                           setEditReminders(next);
                         }}
-                        className="w-20 px-2 py-2 bg-surface rounded-lg text-sm text-fg border border-line outline-none"
+                        className="w-24 shrink-0"
                       />
                     )}
                     <button onClick={() => setEditReminders(prev => prev.filter((_, i) => i !== idx))}
@@ -6342,12 +6326,11 @@ function effectiveBlockType(b: TimeBlock): string {
 // Dialog über dem Zeitblock-Editor. Eingebaute Typen sind bearbeitbar (Name/
 // Icon/Farbe/Vorrang als Override), eigene Typen zusätzlich löschbar.
 function BlockTypeManager({
-  defs, onPersist, onClose, inputClass,
+  defs, onPersist, onClose,
 }: {
   defs: BlockTypeDef[];
   onPersist: (def: BlockTypeDef) => void;
   onClose: () => void;
-  inputClass: string;
 }) {
   const { t } = useTranslation();
   // null = Liste; "__new__" = neuer Typ; sonst = ID des bearbeiteten Typs.
@@ -6444,16 +6427,21 @@ function BlockTypeManager({
         </div>
       ) : (
         <div className="space-y-4">
-          {/* Name */}
-          <div>
-            <label className="text-xs text-fg-muted mb-1 block">{t('calendar.typeName')}</label>
-            <div className="relative">
-              <span className="pointer-events-none absolute start-2 top-1/2 -translate-y-1/2 text-fg-muted">
-                <CurrentIcon size={16} aria-hidden="true" />
-              </span>
-              <input aria-label={t('calendar.typeName')} type="text" value={name} onChange={(e) => setName(e.target.value)}
-                placeholder={t('calendar.typeNamePlaceholder')} className={`${inputClass} ps-8`} />
-            </div>
+          {/* Name. Das gewählte Symbol sass vorher IM Feld (absolut positioniert
+              über einem `ps-8`-Innenabstand); das Eingabefeld (0.1.37) hat dafür
+              keinen Platz und nimmt von aussen auch keinen — es steht jetzt
+              daneben und zeigt weiterhin, welches Symbol gerade gewählt ist. */}
+          <div className="flex items-end gap-2">
+            <span className="text-fg-muted shrink-0 min-h-[44px] flex items-center">
+              <CurrentIcon size={16} aria-hidden="true" />
+            </span>
+            <TextField
+              label={t('calendar.typeName')}
+              value={name}
+              onChange={setName}
+              placeholder={t('calendar.typeNamePlaceholder')}
+              className="flex-1 min-w-0"
+            />
           </div>
 
           {/* Icon-Auswahl */}
@@ -6621,7 +6609,6 @@ export function TimeBlockEditor({
     onSave(next);
   };
 
-  const inputClass = "w-full bg-surface border border-line rounded-lg px-2 py-1.5 text-sm text-fg [color-scheme:dark]";
 
   const renderAddBlockForm = (closeForm: () => void) => (
         <SettingsCard className="space-y-3">
@@ -6634,10 +6621,12 @@ export function TimeBlockEditor({
 
           {/* Name */}
           <div>
-            <label className="text-xs text-fg-muted mb-1 block">{t('calendar.blockName')}</label>
-            <input aria-label={t('calendar.blockNamePlaceholder')} type="text" value={addName} onChange={(e) => setAddName(e.target.value)}
+            <TextField
+              label={t('calendar.blockName')}
+              value={addName}
+              onChange={setAddName}
               placeholder={t('calendar.blockNamePlaceholder')}
-              className={inputClass} />
+            />
           </div>
 
           {/* Block-Typ */}
@@ -6715,14 +6704,8 @@ export function TimeBlockEditor({
 
           {/* Time range */}
           <div className="grid grid-cols-2 gap-2">
-            <div>
-              <label className="text-xs text-fg-muted mb-1 block">{t('calendar.from')}</label>
-              <input aria-label={t('calendar.from')} type="time" value={addStart} onChange={(e) => setAddStart(e.target.value)} onFocus={(e) => e.target.select()} className={inputClass} />
-            </div>
-            <div>
-              <label className="text-xs text-fg-muted mb-1 block">{t('calendar.to')}</label>
-              <input aria-label={t('calendar.to')} type="time" value={addEnd} onChange={(e) => setAddEnd(e.target.value)} onFocus={(e) => e.target.select()} className={inputClass} />
-            </div>
+            <TextField form="time" label={t('calendar.from')} value={addStart} onChange={setAddStart} />
+            <TextField form="time" label={t('calendar.to')} value={addEnd} onChange={setAddEnd} />
           </div>
 
           {/* Puffer — Aufklapper (0.1.36) */}
@@ -6739,27 +6722,41 @@ export function TimeBlockEditor({
               <div className="space-y-2">
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="text-xs text-fg-muted mb-1 block">{t('calendar.bufferBefore')} (min)</label>
-                    <input aria-label={t('calendar.bufferBefore')} type="number" min="0" value={addBufferBefore} onChange={(e) => setAddBufferBefore(e.target.value)}
-                      placeholder="0" className={inputClass} />
+                    <label className="text-xs text-fg-muted mb-1 block">{t('calendar.bufferBefore')}</label>
+                    <NumberField
+                      ariaLabel={t('calendar.bufferBefore')}
+                      unit="min"
+                      min={0}
+                      value={addBufferBefore === "" ? null : Number(addBufferBefore)}
+                      onChange={(raw) => setAddBufferBefore(raw === null ? "" : String(Math.max(0, Math.round(raw))))}
+                      placeholder="0"
+                    />
                   </div>
-                  <div>
-                    <label className="text-xs text-fg-muted mb-1 block">{t('calendar.bufferName')}</label>
-                    <input aria-label={t('calendar.bufferNamePlaceholder')} type="text" value={addBufferBeforeName} onChange={(e) => setAddBufferBeforeName(e.target.value)}
-                      placeholder={t('calendar.bufferNamePlaceholder')} className={inputClass} />
-                  </div>
+                  <TextField
+                    label={t('calendar.bufferName')}
+                    value={addBufferBeforeName}
+                    onChange={setAddBufferBeforeName}
+                    placeholder={t('calendar.bufferNamePlaceholder')}
+                  />
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="text-xs text-fg-muted mb-1 block">{t('calendar.bufferAfter')} (min)</label>
-                    <input aria-label={t('calendar.bufferAfter')} type="number" min="0" value={addBufferAfter} onChange={(e) => setAddBufferAfter(e.target.value)}
-                      placeholder="0" className={inputClass} />
+                    <label className="text-xs text-fg-muted mb-1 block">{t('calendar.bufferAfter')}</label>
+                    <NumberField
+                      ariaLabel={t('calendar.bufferAfter')}
+                      unit="min"
+                      min={0}
+                      value={addBufferAfter === "" ? null : Number(addBufferAfter)}
+                      onChange={(raw) => setAddBufferAfter(raw === null ? "" : String(Math.max(0, Math.round(raw))))}
+                      placeholder="0"
+                    />
                   </div>
-                  <div>
-                    <label className="text-xs text-fg-muted mb-1 block">{t('calendar.bufferName')}</label>
-                    <input aria-label={t('calendar.bufferNamePlaceholder')} type="text" value={addBufferAfterName} onChange={(e) => setAddBufferAfterName(e.target.value)}
-                      placeholder={t('calendar.bufferNamePlaceholder')} className={inputClass} />
-                  </div>
+                  <TextField
+                    label={t('calendar.bufferName')}
+                    value={addBufferAfterName}
+                    onChange={setAddBufferAfterName}
+                    placeholder={t('calendar.bufferNamePlaceholder')}
+                  />
                 </div>
               </div>
           </CollapsibleSection>
@@ -6820,26 +6817,26 @@ export function TimeBlockEditor({
                 </button>
                 {addExceptions.map((ex, idx) => (
                   <div key={`edit-${ex.id}`} className="grid grid-cols-2 gap-2 mt-1">
-                    <div>
-                      <label className="text-xs text-fg-muted block">{t('calendar.exceptionFrom')}</label>
-                      <input aria-label={t('calendar.exceptionFrom')} type="date" value={ex.startDate}
-                        onChange={(e) => {
-                          const next = [...addExceptions];
-                          next[idx] = { ...ex, startDate: e.target.value, endDate: ex.endDate < e.target.value ? e.target.value : ex.endDate };
-                          setAddExceptions(next);
-                        }}
-                        className={inputClass} />
-                    </div>
-                    <div>
-                      <label className="text-xs text-fg-muted block">{t('calendar.exceptionTo')}</label>
-                      <input aria-label={t('calendar.exceptionTo')} type="date" value={ex.endDate} min={ex.startDate}
-                        onChange={(e) => {
-                          const next = [...addExceptions];
-                          next[idx] = { ...ex, endDate: e.target.value };
-                          setAddExceptions(next);
-                        }}
-                        className={inputClass} />
-                    </div>
+                    <TextField
+                      form="date"
+                      label={t('calendar.exceptionFrom')}
+                      value={ex.startDate}
+                      onChange={(next) => {
+                        const list = [...addExceptions];
+                        list[idx] = { ...ex, startDate: next, endDate: ex.endDate < next ? next : ex.endDate };
+                        setAddExceptions(list);
+                      }}
+                    />
+                    <TextField
+                      form="date"
+                      label={t('calendar.exceptionTo')}
+                      value={ex.endDate}
+                      onChange={(next) => {
+                        const list = [...addExceptions];
+                        list[idx] = { ...ex, endDate: next };
+                        setAddExceptions(list);
+                      }}
+                    />
                   </div>
                 ))}
               </div>
@@ -6854,7 +6851,7 @@ export function TimeBlockEditor({
             onToggle={() => { setAddShowDnd(!addShowDnd); if (!addShowDnd) setAddDnd(prev => ({ ...prev, enabled: true })); }}
             leading={addShowDnd ? <BellOff size={14} aria-hidden="true" /> : <Bell size={14} aria-hidden="true" />}
           >
-              <DndSettingsForm dnd={addDnd} onChange={setAddDnd} inputClass={inputClass} />
+              <DndSettingsForm dnd={addDnd} onChange={setAddDnd} />
           </CollapsibleSection>
 
           {/* Erinnerungen — Aufklapper (0.1.36) */}
@@ -6887,16 +6884,16 @@ export function TimeBlockEditor({
                       ]}
                     />
                     {r.preset === 'custom' && (
-                      <input aria-label={t('calendar.reminderCustomValue')}
-                        type="number"
+                      <NumberField
+                        ariaLabel={t('calendar.reminderCustomValue')}
                         min={1}
                         value={r.customMinutes ?? 15}
-                        onChange={(e) => {
+                        onChange={(raw) => {
                           const next = [...addReminders];
-                          next[idx] = { ...r, customMinutes: parseInt(e.target.value, 10) || 15 };
+                          next[idx] = { ...r, customMinutes: Math.max(1, Math.round(raw ?? 15)) };
                           setAddReminders(next);
                         }}
-                        className="w-20 px-2 py-2 bg-surface rounded-lg text-sm text-fg border border-line outline-none"
+                        className="w-24 shrink-0"
                       />
                     )}
                     <button onClick={() => setAddReminders(prev => prev.filter((_, i) => i !== idx))}
@@ -6936,7 +6933,7 @@ export function TimeBlockEditor({
       )}
       <SortableList items={editing.map((b) => b.id)} onReorder={handleReorder} activation={blockDragActivation}>
         {editing.map((b, i) => (
-          <SortableBlockItem key={b.id} block={b} index={i} weekdays={WEEKDAYS_SHORT} weekdayIndices={WEEKDAY_INDICES} onRemove={removeBlock} onUpdate={updateBlock} inputClass={inputClass}
+          <SortableBlockItem key={b.id} block={b} index={i} weekdays={WEEKDAYS_SHORT} weekdayIndices={WEEKDAY_INDICES} onRemove={removeBlock} onUpdate={updateBlock}
             blockTypeDefs={blockTypeDefs} onManageTypes={() => setShowTypeManager(true)} />
         ))}
       </SortableList>
@@ -6945,7 +6942,6 @@ export function TimeBlockEditor({
           defs={blockTypeDefs}
           onPersist={persistBlockType}
           onClose={() => setShowTypeManager(false)}
-          inputClass={inputClass}
         />
       )}
     </EntityManagerSheet>
@@ -6981,9 +6977,6 @@ function computeBirthdayAgeInfo(bd: CalendarBirthday): string | null {
   const nextAge = isFuture ? turnsNow : turnsNow + 1;
   return `${currentAge} Jahre · wird ${nextAge}`;
 }
-
-const BIRTHDAY_REMINDER_INPUT_CLASS =
-  "w-full px-3 py-2 bg-surface rounded-lg text-sm text-fg border border-line focus:border-icon-pink focus:ring-1 focus:ring-icon-pink outline-none transition-colors";
 
 // ── BirthdayInlineForm ──────────────────────────────────────────────────────
 //
@@ -7061,23 +7054,22 @@ function BirthdayInlineForm({
     <div className="space-y-3">
       <div>
         <label className="text-xs text-fg-muted mb-1 block">{t('calendar.bdName')}</label>
-        <input aria-label={t('calendar.bdNamePlaceholder')}
-          type="text"
+        <TextField
+          ariaLabel={t('calendar.bdNamePlaceholder')}
           value={name}
-          onChange={(e) => setName(e.target.value)}
+          onChange={setName}
           placeholder={t('calendar.bdNamePlaceholder')}
-          className={BIRTHDAY_REMINDER_INPUT_CLASS}
           autoFocus={autoFocusName}
         />
       </div>
 
       <div>
         <label className="text-xs text-fg-muted mb-1 block">{t('calendar.date')}</label>
-        <input aria-label={t('calendar.date')}
-          type="date"
+        <TextField
+          form="date"
+          ariaLabel={t('calendar.date')}
           value={dateStr}
-          onChange={(e) => setDateStr(e.target.value)}
-          className={BIRTHDAY_REMINDER_INPUT_CLASS}
+          onChange={setDateStr}
         />
       </div>
 
@@ -7098,12 +7090,11 @@ function BirthdayInlineForm({
 
       <div>
         <label className="text-xs text-fg-muted mb-1 block">{t('calendar.noteOptional')}</label>
-        <input aria-label={t('calendar.notePlaceholder')}
-          type="text"
+        <TextField
+          ariaLabel={t('calendar.notePlaceholder')}
           value={note}
-          onChange={(e) => setNote(e.target.value)}
+          onChange={setNote}
           placeholder={t('calendar.notePlaceholder')}
-          className={BIRTHDAY_REMINDER_INPUT_CLASS}
         />
       </div>
 
@@ -7154,12 +7145,12 @@ function BirthdayInlineForm({
                 }))}
               />
               {r.preset === 'custom' && (
-                <input aria-label={t('calendar.reminderCustomValue')}
-                  type="number"
+                <NumberField
+                  ariaLabel={t('calendar.reminderCustomValue')}
                   min={1}
                   value={r.customMinutes ?? 60}
-                  onChange={(e) => setReminders(prev => prev.map((old, i) => i === idx ? { ...old, customMinutes: parseInt(e.target.value, 10) || 60 } : old))}
-                  className="w-20 px-2 py-2 bg-surface rounded-lg text-sm text-fg border border-line outline-none"
+                  onChange={(raw) => setReminders(prev => prev.map((old, i) => i === idx ? { ...old, customMinutes: Math.max(1, Math.round(raw ?? 60)) } : old))}
+                  className="w-24 shrink-0"
                 />
               )}
               <button onClick={() => setReminders(prev => prev.filter((_, i) => i !== idx))} aria-label={t('common.delete')} className="p-1.5 rounded-full hover:bg-surface text-fg-muted hover:text-danger">
@@ -7282,12 +7273,13 @@ function BirthdayImportPanel({
   return (
     <div className="space-y-3">
       <div className="flex gap-2">
-        <input aria-label={t('calendar.bdSearchContacts')}
-          type="text"
+        <TextField
+          form="search"
+          ariaLabel={t('calendar.bdSearchContacts')}
           value={importFilter}
-          onChange={(e) => setImportFilter(e.target.value)}
+          onChange={setImportFilter}
           placeholder={t('calendar.bdSearchContacts')}
-          className={`${BIRTHDAY_REMINDER_INPUT_CLASS} flex-1`}
+          className="flex-1"
         />
         <SelectField
           value={filterCategory}
@@ -7691,40 +7683,36 @@ function ConflictModal({
                       {t('calendar.conflictProposeFor', { title: proposeOpenFor.title })}
                     </div>
                     <div className="grid grid-cols-3 gap-2">
-                      <input aria-label={t('calendar.date')}
-                        type="date"
+                      <TextField
+                        form="date"
+                        size="sm"
+                        ariaLabel={t('calendar.date')}
                         value={propDate}
-                        onChange={(e) => setPropDate(e.target.value)}
-                        className="px-2 py-1.5 rounded-lg bg-surface border border-line text-fg text-xs [color-scheme:dark]"
+                        onChange={setPropDate}
                       />
-                      <input aria-label={t('calendar.time')}
-                        type="text"
-                        inputMode="numeric"
-                        placeholder="hh:mm"
+                      <TextField
+                        form="time"
+                        size="sm"
+                        ariaLabel={t('calendar.time')}
                         value={propStart}
-                        onChange={(e) => setPropStart(e.target.value)}
-                        onFocus={(e) => e.target.select()}
-                        onBlur={(e) => {
-                          const f = formatTimeInput(e.target.value);
-                          if (f) setPropStart(f);
-                        }}
-                        className="px-2 py-1.5 rounded-lg bg-surface border border-line text-fg text-xs tabular-nums"
+                        onChange={setPropStart}
                       />
-                      <input aria-label={t('calendar.duration')}
-                        type="number"
+                      <NumberField
+                        ariaLabel={t('calendar.duration')}
                         min={5}
                         max={1440}
                         step={5}
                         value={propDuration}
-                        onChange={(e) => setPropDuration(Math.max(5, parseInt(e.target.value) || 60))}
-                        className="px-2 py-1.5 rounded-lg bg-surface border border-line text-fg text-xs tabular-nums"
+                        onChange={(raw) => setPropDuration(Math.max(5, Math.round(raw ?? 60)))}
                       />
                     </div>
-                    <textarea aria-label={t('calendar.conflictProposeNote')}
+                    <TextField
+                      form="multiline"
+                      size="sm"
+                      ariaLabel={t('calendar.conflictProposeNote')}
                       value={propNote}
-                      onChange={(e) => setPropNote(e.target.value)}
+                      onChange={setPropNote}
                       placeholder={t('calendar.conflictProposeNote')}
-                      className="w-full px-2 py-1.5 rounded-lg bg-surface border border-line text-fg text-xs resize-none"
                       rows={2}
                     />
                     <div className="flex gap-2">
@@ -7807,36 +7795,25 @@ function ProposalFormModal({ defaultDate, defaultStartTime, outbox, onSubmit, on
           </button>
         </div>
         <div className="px-5 py-4 space-y-3">
-          <label className="block">
-            <span className="text-xs font-medium text-fg-muted">{t('calendar.proposal.fieldTitle')}</span>
-            <input
-              type="text"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder={t('calendar.proposal.placeholderTitle')}
-              className="mt-1 w-full px-3 py-2 rounded-lg bg-surface border border-line text-fg text-sm focus:border-icon-pink outline-none"
-            />
-          </label>
+          <TextField
+            label={t('calendar.proposal.fieldTitle')}
+            value={title}
+            onChange={setTitle}
+            placeholder={t('calendar.proposal.placeholderTitle')}
+          />
           <div className="grid grid-cols-2 gap-3">
-            <label className="block">
-              <span className="text-xs font-medium text-fg-muted">{t('calendar.proposal.fieldDate')}</span>
-              <input
-                type="date"
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-                className="mt-1 w-full px-3 py-2 rounded-lg bg-surface border border-line text-fg text-sm focus:border-icon-pink outline-none [color-scheme:dark]"
-              />
-            </label>
-            <label className="block">
-              <span className="text-xs font-medium text-fg-muted">{t('calendar.proposal.fieldStartTime')}</span>
-              <input
-                type="time"
-                value={startTime}
-                onChange={(e) => setStartTime(e.target.value)}
-                onFocus={(e) => e.target.select()}
-                className="mt-1 w-full px-3 py-2 rounded-lg bg-surface border border-line text-fg text-sm focus:border-icon-pink outline-none [color-scheme:dark]"
-              />
-            </label>
+            <TextField
+              form="date"
+              label={t('calendar.proposal.fieldDate')}
+              value={date}
+              onChange={setDate}
+            />
+            <TextField
+              form="time"
+              label={t('calendar.proposal.fieldStartTime')}
+              value={startTime}
+              onChange={setStartTime}
+            />
           </div>
           <div>
             <span className="text-xs font-medium text-fg-muted">{t('calendar.proposal.fieldDuration')}</span>
@@ -7857,16 +7834,14 @@ function ProposalFormModal({ defaultDate, defaultStartTime, outbox, onSubmit, on
               ))}
             </div>
           </div>
-          <label className="block">
-            <span className="text-xs font-medium text-fg-muted">{t('calendar.proposal.fieldNote')}</span>
-            <textarea
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder={t('calendar.proposal.placeholderNote')}
-              rows={2}
-              className="mt-1 w-full px-3 py-2 rounded-lg bg-surface border border-line text-fg text-sm focus:border-icon-pink outline-none resize-none"
-            />
-          </label>
+          <TextField
+            form="multiline"
+            label={t('calendar.proposal.fieldNote')}
+            value={note}
+            onChange={setNote}
+            placeholder={t('calendar.proposal.placeholderNote')}
+            rows={2}
+          />
           {recent.length > 0 && (
             <div className="pt-2 border-t border-line">
               <div className="text-[11px] font-medium text-fg-muted mb-1.5">{t('calendar.proposal.recentLabel')}</div>
@@ -7972,12 +7947,14 @@ function ProposalsInboxModal({ inbox, onApprove, onDecline, onClose }: Proposals
                   </div>
                 ) : (
                   <div className="space-y-2 pt-1 border-t border-line">
-                    <textarea aria-label={t('calendar.proposal.declinePlaceholder')}
+                    <TextField
+                      form="multiline"
+                      size="sm"
+                      ariaLabel={t('calendar.proposal.declinePlaceholder')}
                       value={declineNote}
-                      onChange={(e) => setDeclineNote(e.target.value)}
+                      onChange={setDeclineNote}
                       placeholder={t('calendar.proposal.declinePlaceholder')}
                       rows={2}
-                      className="w-full px-2 py-1.5 rounded-lg bg-background border border-line text-fg text-xs resize-none focus:border-icon-pink outline-none"
                     />
                     <div className="flex gap-2">
                       <Button
