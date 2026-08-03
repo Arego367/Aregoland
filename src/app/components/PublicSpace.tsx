@@ -3,6 +3,7 @@ import {
   Newspaper, Calendar, FileText, Globe, ChevronRight,
   ArrowLeft, Users, MapPin, Clock, Info, MessageSquare,
 } from "lucide-react";
+import { MediaScrim, MEDIA_SURFACE, MEDIA_SURFACE_HOVER } from "./MediaOverlay";
 
 /**
  * Aufgabe 1178b — Öffentlicher Render eines Raums unter aregoland.eu/<slug>.
@@ -135,25 +136,27 @@ export default function PublicSpace({ slug }: { slug: string }) {
       <div className="mx-auto max-w-[960px]">
 
         {/* ── Header ──────────────────────────────────────────────── */}
+        {/* Banner = Medien-Fläche (0.1.27): Grund ist die Akzent-Rolle, die
+            Aufschrift darauf bleibt weiss und liegt auf dem MediaScrim. */}
         <div
-          className={`relative ${activeTab === "overview" ? "h-36" : "h-20"} overflow-hidden bg-gradient-to-br from-blue-600 via-purple-600 to-indigo-700 transition-all duration-200`}
+          className={`relative ${activeTab === "overview" ? "h-36" : "h-20"} overflow-hidden bg-accent transition-all duration-200`}
         >
-          <div className="absolute inset-0 bg-gradient-to-b from-gray-900/30 to-gray-900 pointer-events-none" />
+          <MediaScrim side="bottom" />
           {activeTab !== "overview" && (
             <button
               onClick={() => setActiveTab("overview")}
-              className="absolute top-4 start-4 p-2 bg-fg/20 backdrop-blur-md rounded-full text-fg z-20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent min-w-[44px] min-h-[44px] flex items-center justify-center"
+              className={`absolute top-4 start-4 p-2 ${MEDIA_SURFACE} ${MEDIA_SURFACE_HOVER} backdrop-blur-md rounded-full z-20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent min-w-[44px] min-h-[44px] flex items-center justify-center`}
               aria-label="Zurück"
             >
               <ArrowLeft className="rtl-mirror" size={20} aria-hidden="true" />
             </button>
           )}
           <div className="absolute bottom-0 start-0 p-4 w-full z-10">
-            <h1 className={`font-bold ${activeTab === "overview" ? "text-2xl" : "text-lg ms-14"}`}>
+            <h1 className={`font-bold text-white ${activeTab === "overview" ? "text-2xl" : "text-lg ms-14"}`}>
               {activeTab === "overview" ? space.name : TAB_LABEL[activeTab]}
             </h1>
             {activeTab === "overview" && (
-              <p className="text-xs text-fg mt-1 flex items-center gap-1">
+              <p className="text-xs text-white mt-1 flex items-center gap-1">
                 <Users size={11} aria-hidden="true" />
                 {space.member_count} {space.member_count === 1 ? "Mitglied" : "Mitglieder"}
                 <span className="mx-1 opacity-50">·</span>

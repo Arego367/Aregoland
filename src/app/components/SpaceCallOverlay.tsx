@@ -21,6 +21,7 @@ import { loadFsk } from '@/app/auth/fsk';
 import { isNativeShell, nativeSetCallAudioMode } from '@/app/lib/native/bridge';
 import { SpaceCallManager } from '@/app/lib/space-call-manager';
 import Button from './Button';
+import { MediaScrim, MediaLabel, MEDIA_SURFACE, MEDIA_SURFACE_HOVER } from './MediaOverlay';
 import type {
   SpaceCallState, SpaceCallParticipant, CallMediaType,
 } from '@/app/lib/space-call-manager';
@@ -116,6 +117,7 @@ function ParticipantTile({
   participant, displayName, isModerator, isActiveSpeaker,
   isSpeakerView, isPrimarySpeaker, showModControls, onMute, onKick,
 }: ParticipantTileProps) {
+  const { t } = useTranslation();
   const videoRef = useRef<HTMLVideoElement>(null);
   const hasVideo = participant.stream?.getVideoTracks().some(t => t.readyState === 'live' && t.enabled) ?? false;
 
@@ -177,12 +179,22 @@ function ParticipantTile({
         </div>
       )}
 
-      {/* Name + Moderator Badge */}
-      <div className="absolute bottom-0 inset-x-0 px-3 py-2 bg-gradient-to-t from-black/70 to-transparent flex items-center gap-1.5">
-        {isModerator && <Crown size={12} className="text-warning shrink-0" aria-hidden="true" />}
-        <span className="text-xs text-fg font-medium truncate">{displayName}</span>
+      {/* Name + Moderator Badge — Aufschrift auf dem Videobild (0.1.27):
+          weiss auf dem Scrim, Bedeutung über Symbol + Text, nicht über Farbe. */}
+      <MediaScrim side="bottom" />
+      <div className="absolute bottom-0 inset-x-0 px-3 py-2 flex items-center gap-1.5 text-white">
+        {isModerator && (
+          <>
+            <Crown size={12} className="shrink-0" aria-hidden="true" />
+            <span className="sr-only">{t('spaceCall.isModerator')}</span>
+          </>
+        )}
+        <span className="text-xs font-medium truncate">{displayName}</span>
         {isActiveSpeaker && (
-          <Volume2 size={12} className="text-accent shrink-0 animate-pulse" aria-hidden="true" />
+          <>
+            <Volume2 size={12} className="shrink-0 animate-pulse" aria-hidden="true" />
+            <span className="sr-only">{t('spaceCall.isSpeaking')}</span>
+          </>
         )}
       </div>
 
@@ -192,7 +204,7 @@ function ParticipantTile({
           <Button
             variant="ghost"
             onClick={(e) => { e.stopPropagation(); onMute(); }}
-            className="w-11 h-11 min-h-[44px] px-0 rounded-full bg-black/50 text-fg-muted hover:bg-danger hover:text-danger-fg"
+            className={`w-11 h-11 min-h-[44px] px-0 rounded-full ${MEDIA_SURFACE} hover:bg-danger hover:text-danger-fg`}
             title="Stummschalten"
             aria-label="Stummschalten"
           >
@@ -201,7 +213,7 @@ function ParticipantTile({
           <Button
             variant="ghost"
             onClick={(e) => { e.stopPropagation(); onKick(); }}
-            className="w-11 h-11 min-h-[44px] px-0 rounded-full bg-black/50 text-fg-muted hover:bg-danger hover:text-danger-fg"
+            className={`w-11 h-11 min-h-[44px] px-0 rounded-full ${MEDIA_SURFACE} hover:bg-danger hover:text-danger-fg`}
             title="Entfernen"
             aria-label="Entfernen"
           >
@@ -473,19 +485,20 @@ export default function SpaceCallOverlay({
             initial={{ opacity: 0, y: -20 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -20 }}
-            className="absolute top-0 inset-x-0 z-20 pt-[calc(3rem_+_env(safe-area-inset-top))] pb-4 px-4 bg-gradient-to-b from-black/60 to-transparent flex items-center justify-between"
+            className="absolute top-0 inset-x-0 z-20 pt-[calc(3rem_+_env(safe-area-inset-top))] pb-4 px-4 flex items-center justify-between text-white"
           >
-            <div className="flex items-center gap-2">
-              <span className="text-fg font-bold text-sm truncate max-w-[180px]">{spaceName}</span>
-              <span className="text-fg-muted text-xs">
+            {/* Kopfzeile liegt auf dem Videobild → Aufschrift auf Medien (0.1.27):
+                Scrim trägt die Lesbarkeit, die Schrift bleibt weiss. */}
+            <MediaScrim side="top" />
+            <div className="relative flex items-center gap-2">
+              <span className="font-bold text-sm truncate max-w-[180px]">{spaceName}</span>
+              <span className="text-xs">
                 <Users size={12} className="inline me-1" aria-hidden="true" />
                 {totalParticipants}
               </span>
             </div>
-            <div className="flex items-center gap-2">
-              <span className="text-fg text-xs font-medium bg-black/30 px-3 py-1 rounded-full backdrop-blur-sm">
-                {formatTime(elapsed)}
-              </span>
+            <div className="relative flex items-center gap-2">
+              <MediaLabel className="text-xs font-medium">{formatTime(elapsed)}</MediaLabel>
             </div>
           </motion.div>
         )}
@@ -564,15 +577,17 @@ export default function SpaceCallOverlay({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 40 }}
             transition={{ duration: 0.2 }}
-            className="absolute bottom-0 inset-x-0 z-20 pb-[calc(2.5rem_+_env(safe-area-inset-bottom))] pt-6 px-6 bg-gradient-to-t from-black/60 to-transparent"
+            className="absolute bottom-0 inset-x-0 z-20 pb-[calc(2.5rem_+_env(safe-area-inset-bottom))] pt-6 px-6"
             onClick={e => e.stopPropagation()}
           >
-            <div className="flex justify-center gap-5">
+            {/* Leiste liegt auf dem Videobild → 0.1.27: Scrim + weisse Aufschrift. */}
+            <MediaScrim side="bottom" />
+            <div className="relative flex justify-center gap-5">
               {/* Mic */}
               <button
                 onClick={handleToggleMic}
                 className={`p-4 rounded-full transition-colors ${
-                  isMuted ? 'bg-danger text-danger-fg' : 'bg-black/60 text-danger-fg hover:bg-black/75'
+                  isMuted ? 'bg-danger text-danger-fg' : `${MEDIA_SURFACE} ${MEDIA_SURFACE_HOVER}`
                 }`}
                 aria-label={isMuted ? t('call.micOn') : t('call.micOff')}
               >
@@ -584,7 +599,7 @@ export default function SpaceCallOverlay({
                 <button
                   onClick={handleToggleCamera}
                   className={`p-4 rounded-full transition-colors ${
-                    isCameraOff ? 'bg-danger text-danger-fg' : 'bg-black/60 text-danger-fg hover:bg-black/75'
+                    isCameraOff ? 'bg-danger text-danger-fg' : `${MEDIA_SURFACE} ${MEDIA_SURFACE_HOVER}`
                   }`}
                   aria-label={isCameraOff ? t('call.cameraOn') : t('call.cameraOff')}
                 >
@@ -596,7 +611,7 @@ export default function SpaceCallOverlay({
               {isVideoCall && !cameraUnavailable && (
                 <button
                   onClick={onSwitchCamera}
-                  className="p-4 rounded-full bg-black/60 text-fg hover:bg-black/75 transition-colors"
+                  className={`p-4 rounded-full ${MEDIA_SURFACE} ${MEDIA_SURFACE_HOVER} transition-colors`}
                   aria-label={t('spaceCall.switchCamera')}
                 >
                   <RotateCcw size={24} aria-hidden="true" />
@@ -612,7 +627,7 @@ export default function SpaceCallOverlay({
                     ? 'bg-surface text-fg-muted cursor-not-allowed'
                     : isScreenSharing
                     ? 'bg-accent text-accent-fg'
-                    : 'bg-black/60 text-fg hover:bg-black/75'
+                    : `${MEDIA_SURFACE} ${MEDIA_SURFACE_HOVER}`
                 }`}
                 aria-label={
                   !screenShareSupported ? t('call.screenShareNotSupported') :
@@ -632,7 +647,7 @@ export default function SpaceCallOverlay({
                 <button
                   onClick={toggleSpeaker}
                   className={`p-4 rounded-full transition-colors ${
-                    speaker ? 'bg-danger text-danger-fg' : 'bg-black/60 text-danger-fg hover:bg-black/75'
+                    speaker ? 'bg-danger text-danger-fg' : `${MEDIA_SURFACE} ${MEDIA_SURFACE_HOVER}`
                   }`}
                   aria-label={speaker ? t('call.speakerOff') : t('call.speakerOn')}
                 >
@@ -644,7 +659,7 @@ export default function SpaceCallOverlay({
               {onAddParticipant && (
                 <button
                   onClick={onAddParticipant}
-                  className="p-4 rounded-full bg-black/60 text-fg hover:bg-black/75 transition-colors"
+                  className={`p-4 rounded-full ${MEDIA_SURFACE} ${MEDIA_SURFACE_HOVER} transition-colors`}
                   aria-label={t('call.addParticipant')}
                 >
                   <UserPlus size={24} aria-hidden="true" />

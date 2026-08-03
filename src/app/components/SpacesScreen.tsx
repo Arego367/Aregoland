@@ -67,6 +67,7 @@ import AppHeader from "./AppHeader";
 import Button from "./Button";
 import NoticeBox from "./NoticeBox";
 import { MediaScrim, MEDIA_SURFACE, MEDIA_SURFACE_HOVER } from "./MediaOverlay";
+import Badge from "./Badge";
 import aregolandNews from "@/app/data/aregoland-news.json";
 import SpaceCallOverlay from "./SpaceCallOverlay";
 import AddParticipantSheet from "./AddParticipantSheet";
@@ -5914,7 +5915,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       <div className="flex flex-wrap gap-2">
                         {BANNER_PRESETS.map(g => (
                           <button key={g} onClick={() => { setSpaceBanner({ type: "color", value: g }); setShowBannerPicker(false); }}
-                            className={`w-10 h-10 rounded-lg bg-gradient-to-br ${g} border-2 ${spaceBanner?.value === g ? "border-white" : "border-transparent"} hover:border-line transition-all`} />
+                            className={`w-10 h-10 rounded-lg bg-gradient-to-br ${g} border-2 ${spaceBanner?.value === g ? "border-fg" : "border-transparent"} hover:border-line transition-all`} />
                         ))}
                       </div>
                     </div>
@@ -6079,7 +6080,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     return (
       <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
         {/* Header */}
-        <div className={`relative ${currentOfficialTab === "overview" ? "h-36" : "h-20"} shrink-0 overflow-hidden bg-gradient-to-br from-blue-600 via-purple-600 to-indigo-700 transition-all`}>
+        {/* Banner = Medien-Fläche (0.1.27): Grund ist die Akzent-Rolle, die
+            Aufschrift darauf bleibt weiss und liegt auf dem MediaScrim. */}
+        <div className={`relative ${currentOfficialTab === "overview" ? "h-36" : "h-20"} shrink-0 overflow-hidden bg-accent transition-all`}>
           <MediaScrim side="bottom" />
           <button
             onClick={() => currentOfficialTab === "overview" ? setView("list") : setActiveTab("overview" as typeof activeTab)}
@@ -6094,7 +6097,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             </div>
           )}
           <div className="absolute bottom-0 start-0 p-4 w-full z-10">
-            <h1 className={`font-bold ${currentOfficialTab === "overview" ? "text-2xl" : "text-lg ms-14"}`}>
+            <h1 className={`font-bold text-white ${currentOfficialTab === "overview" ? "text-2xl" : "text-lg ms-14"}`}>
               {officialTabLabel[currentOfficialTab]}
             </h1>
           </div>
@@ -9363,7 +9366,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                       <button key={g} onClick={() => {
                                         saveAppearance(selectedSpace.id, { ...app, banner: { type: "color", value: g } });
                                         saveSettings({ ...selectedSpace, color: g }); setShowBannerPicker(false);
-                                      }} className={`w-10 h-10 rounded-lg bg-gradient-to-br ${g} border-2 ${selectedSpace.color === g ? "border-white" : "border-transparent"} hover:border-line transition-all`} />
+                                      }} className={`w-10 h-10 rounded-lg bg-gradient-to-br ${g} border-2 ${selectedSpace.color === g ? "border-fg" : "border-transparent"} hover:border-line transition-all`} />
                                     ))}
                                   </div>
                                 </div>
@@ -9727,23 +9730,21 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                       <button
                                         key={key}
                                         type="button"
+                                        role="switch"
+                                        aria-checked={on}
                                         onClick={() => handleToggle(key)}
-                                        className="w-full flex items-center gap-3 p-3 hover:bg-surface transition-colors text-start"
+                                        className="w-full min-h-[44px] flex items-center gap-3 p-3 hover:bg-surface transition-colors text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-xl"
                                       >
                                         <div className="flex-1 min-w-0">
                                           <div className="text-xs font-bold flex items-center gap-2 flex-wrap">
                                             {t(`spaces.feature_${key}_label`)}
                                             {FEATURE_NOT_IMPLEMENTED.has(key) && (
-                                              <span className="text-[9px] font-semibold text-warning bg-warning-soft border border-warning/30 rounded-full px-1.5 py-0.5">
-                                                {t('spaces.feature_notImplementedBadge')}
-                                              </span>
+                                              <Badge tone="warning">{t('spaces.feature_notImplementedBadge')}</Badge>
                                             )}
                                           </div>
                                           <div className="text-[10px] text-fg-muted mt-0.5 leading-snug">{t(`spaces.feature_${key}_desc`)}</div>
                                         </div>
-                                        <div className={`w-9 h-5 rounded-full p-0.5 transition-colors shrink-0 ${on ? 'bg-accent' : 'bg-surface-2'}`}>
-                                          <div className={`w-4 h-4 rounded-full bg-white transition-transform ${on ? 'translate-x-4 rtl:-translate-x-4' : 'translate-x-0'}`} />
-                                        </div>
+                                        <ToggleTrack checked={on} />
                                       </button>
                                     );
                                   })}

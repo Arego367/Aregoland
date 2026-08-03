@@ -5353,7 +5353,9 @@
     "maxParticipantsReached": "Maximale Teilnehmerzahl erreicht",
     "kicked": "Du wurdest vom Moderator entfernt",
     "mutedByModerator": "Moderator hat dich stummgeschaltet",
-    "activeParticipants": "{{count}} aktiv"
+    "activeParticipants": "{{count}} aktiv",
+    "isModerator": "Moderator",
+    "isSpeaking": "spricht gerade"
   },
   "crisisHelp": {
     "title": "Du bist nicht allein",
