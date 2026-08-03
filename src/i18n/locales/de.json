@@ -5299,7 +5299,8 @@
     "schoolHolidayTypeLabel": "Typ",
     "schoolHolidayType_holiday": "Ferien",
     "schoolHolidayType_closure": "Schließtag",
-    "schoolHolidayType_teacher_day": "Pädagogischer Tag"
+    "schoolHolidayType_teacher_day": "Pädagogischer Tag",
+    "absenceEndBeforeStart": "Das Ende liegt vor dem Beginn."
   },
   "childProfile": {
     "title": "Kinder-Profile",

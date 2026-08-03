@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useState, type FocusEventHandler } from "react";
 
 /**
  * NumberField (0 App Modul.md 0.1.31) — kanonisches Zahlen-Eingabefeld: der
@@ -29,6 +29,12 @@ interface NumberFieldProps {
   /** Feste Id fürs Feld (für eine sichtbare `<label htmlFor>`); sonst automatisch. */
   id?: string;
   disabled?: boolean;
+  /**
+   * Beim Verlassen des Feldes — für Aufrufer, die erst dann speichern/neu
+   * rechnen wollen (bei jedem Tastendruck wäre es zu früh). Reiner
+   * Durchreich-Prop wie bei `TextField` (0.1.37), ändert nichts am Aussehen.
+   */
+  onBlur?: FocusEventHandler<HTMLInputElement>;
   className?: string;
 }
 
@@ -43,6 +49,7 @@ export default function NumberField({
   step,
   id,
   disabled,
+  onBlur,
   className,
 }: NumberFieldProps) {
   const autoId = useId();
@@ -82,6 +89,7 @@ export default function NumberField({
         inputMode="decimal"
         value={text}
         onChange={(e) => handle(e.target.value)}
+        onBlur={onBlur}
         aria-label={ariaLabel}
         placeholder={placeholder}
         min={min}

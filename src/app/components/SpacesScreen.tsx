@@ -70,6 +70,8 @@ import { MediaScrim, MEDIA_SURFACE, MEDIA_SURFACE_HOVER } from "./MediaOverlay";
 import Badge from "./Badge";
 import Tabs from "./Tabs";
 import CollapsibleSection from "./CollapsibleSection";
+import TextField, { type TextFieldElement } from "./TextField";
+import NumberField from "./NumberField";
 import aregolandNews from "@/app/data/aregoland-news.json";
 import SpaceCallOverlay from "./SpaceCallOverlay";
 import AddParticipantSheet from "./AddParticipantSheet";
@@ -603,7 +605,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [searchOpen, setSearchOpen] = useState(false);
   const [filterTag, setFilterTag] = useState<string | null>(null);
   const [sortMode, setSortMode] = useState<"activity" | "name" | "tags" | "joined">("activity");
-  const searchInputRef = useRef<HTMLInputElement>(null);
+  const searchInputRef = useRef<TextFieldElement>(null);
   const isDragging = useRef(false);
 
   // Create form
@@ -685,6 +687,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // Settings tag picker
   const [showSettingsTagPicker, setShowSettingsTagPicker] = useState(false);
   const [settingsCustomTag, setSettingsCustomTag] = useState("");
+  // Beschreibung im Einstellungs-Tab: das Eingabefeld (0.1.37) ist controlled,
+  // die Stelle war vorher ein uncontrolled `defaultValue` + Speichern beim
+  // Verlassen. Der Wert wird darum beim Haus-Wechsel neu gesetzt; gespeichert
+  // wird weiterhin erst beim Verlassen des Feldes.
+  const [settingsDescription, setSettingsDescription] = useState("");
 
   // Invite
   const [inviteRole, setInviteRole] = useState<SpaceRole>("guest");
@@ -4443,6 +4450,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     chatEndRef.current?.scrollIntoView({ behavior: isInitial ? "auto" : "smooth" });
   }, [chatMessages, openChannel?.id]);
 
+  // Beschreibung ins Feld holen, wenn ein anderes Haus geöffnet wird.
+  useEffect(() => {
+    setSettingsDescription(selectedSpace?.description ?? "");
+  }, [selectedSpace?.id]);
+
   // Aufgabe 1172a: Custom-Emojis für den aktuell geöffneten Raum laden und
   // bei externen Änderungen (Sync von anderem Gerät, Upload in anderem Tab)
   // neu einlesen.
@@ -5292,22 +5304,22 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         <AnimatePresence>
           {searchOpen && (
             <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden border-b border-line">
-              <div className="px-4 py-2.5 relative">
-                <Search size={16} className="absolute start-7 top-1/2 -translate-y-1/2 text-fg-muted pointer-events-none"  aria-hidden="true" />
-                <input aria-label={t('spaces.searchPlaceholder')}
+              {/* Lupe und Leeren-Kreuz bringt die Such-Form selbst mit (0.1.37).
+                  Das Kreuz daneben schliesst die Leiste — es steht nur, solange
+                  nichts getippt ist; sonst leert erst das Kreuz IM Feld. */}
+              <div className="px-4 py-2.5 flex items-center gap-1">
+                <TextField
+                  form="search"
                   ref={searchInputRef}
-                  type="text"
                   value={searchQuery}
-                  onChange={e => setSearchQuery(e.target.value)}
+                  onChange={setSearchQuery}
+                  ariaLabel={t('spaces.searchPlaceholder')}
                   placeholder={t('spaces.searchPlaceholder')}
-                  className="w-full bg-surface border border-line rounded-xl ps-9 pe-9 py-2.5 text-sm text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent transition-all"
+                  size="sm"
+                  className="flex-1"
                 />
-                {searchQuery ? (
-                  <button onClick={() => setSearchQuery("")} aria-label={t('common.close')} className="absolute end-7 top-1/2 -translate-y-1/2 text-fg-muted hover:text-fg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded">
-                    <X size={16} aria-hidden="true" />
-                  </button>
-                ) : (
-                  <button onClick={() => { setSearchOpen(false); setSearchQuery(""); }} aria-label={t('common.close')} className="absolute end-7 top-1/2 -translate-y-1/2 text-fg-muted hover:text-fg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded">
+                {!searchQuery && (
+                  <button onClick={() => { setSearchOpen(false); setSearchQuery(""); }} aria-label={t('common.close')} className="shrink-0 min-w-[44px] min-h-[44px] flex items-center justify-center text-fg-muted hover:text-fg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-lg">
                     <X size={16} aria-hidden="true" />
                   </button>
                 )}
@@ -5461,16 +5473,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           <div className="space-y-4 max-w-lg mx-auto">
 
             {/* Suchfeld */}
-            <div className="relative">
-              <Search size={16} className="absolute start-3 top-1/2 -translate-y-1/2 text-fg-muted"  aria-hidden="true" />
-              <input aria-label={t('spaces.searchPlaceholder')}
-                type="text"
-                value={discoverSearch}
-                onChange={e => setDiscoverSearch(e.target.value)}
-                placeholder="Space suchen…"
-                className="w-full bg-surface border border-line rounded-xl ps-10 pe-4 py-2.5 text-sm text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent transition-all"
-              />
-            </div>
+            <TextField
+              form="search"
+              value={discoverSearch}
+              onChange={setDiscoverSearch}
+              ariaLabel={t('spaces.searchPlaceholder')}
+              placeholder="Space suchen…"
+              size="sm"
+            />
 
             {/* Filter-Leiste */}
             <div className="flex gap-2 flex-wrap">
@@ -5703,12 +5713,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
             {/* Code-Eingabe */}
             <div className="flex gap-2">
-              <input aria-label={t('spaces.scanInputAria')}
-                type="text"
+              <TextField
                 value={scanInput}
-                onChange={e => { setScanInput(e.target.value); setInviteScanError(""); }}
+                onChange={v => { setScanInput(v); setInviteScanError(""); }}
+                ariaLabel={t('spaces.scanInputAria')}
                 placeholder="Einladungscode einfügen…"
-                className="flex-1 bg-surface border border-line rounded-xl px-4 py-3 text-sm text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent transition-all"
+                size="sm"
+                className="flex-1"
               />
               <Button
                 onClick={handleScanInvite}
@@ -5931,12 +5942,25 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               )}
             </div>
 
-            {/* Name + Description */}
+            {/* Name + Beschreibung — sichtbare Beschriftung mit echter
+                label-Verbindung statt Platzhalter als Beschriftung (0.1.37). */}
             <div className="space-y-3">
-              <input type="text" value={name} onChange={e => setName(e.target.value)} placeholder={t('spaces.spaceNamePlaceholder')} aria-label={t('spaces.spaceNamePlaceholder')} autoFocus
-                className="w-full bg-surface border border-line rounded-xl px-4 py-3 text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent transition-all" />
-              <textarea value={description} onChange={e => setDescription(e.target.value)} placeholder={t('spaces.descPlaceholder')} aria-label={t('spaces.descPlaceholder')} rows={2}
-                className="w-full bg-surface border border-line rounded-xl px-4 py-2.5 text-fg text-sm placeholder:text-fg-muted focus:outline-none focus:border-accent transition-all resize-none" />
+              <TextField
+                value={name}
+                onChange={setName}
+                label={t('spaces.spaceName')}
+                placeholder={t('spaces.spaceNamePlaceholder')}
+                autoFocus
+              />
+              <TextField
+                form="multiline"
+                value={description}
+                onChange={setDescription}
+                label={t('spaces.descriptionLabel')}
+                placeholder={t('spaces.descPlaceholder')}
+                rows={2}
+                size="sm"
+              />
             </div>
 
             {/* Template info + 1170b: Schnell-Link zurück in die Häkchen-Sicht. */}
@@ -5983,15 +6007,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         ))}
                       </div>
                       <div className="flex items-center gap-2">
-                        <input aria-label={t('spaces.customTag')} type="text" value={customTagInput} onChange={e => setCustomTagInput(e.target.value)}
+                        <TextField
+                          value={customTagInput}
+                          onChange={setCustomTagInput}
+                          ariaLabel={t('spaces.customTag')}
                           onKeyDown={e => {
                             if (e.key === "Enter" && customTagInput.trim()) {
                               toggleTag(customTagInput.trim());
                               setCustomTagInput("");
                             }
                           }}
-                          placeholder={t('spaces.customTag') || "Eigenen Tag erstellen"}
-                          className="flex-1 bg-background border border-line rounded-lg px-3 py-1.5 text-xs text-fg placeholder:text-fg-muted outline-none focus:border-accent" />
+                          placeholder={t('spaces.customTag')}
+                          size="sm"
+                          className="flex-1"
+                        />
                         <button onClick={() => { if (customTagInput.trim()) { toggleTag(customTagInput.trim()); setCustomTagInput(""); } }}
                           disabled={!customTagInput.trim()}
                           aria-label="Hinzufügen"
@@ -7288,10 +7317,22 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             <h4 className="text-sm font-bold">{t('spaces.createPost')}</h4>
                             <button onClick={() => setShowCreatePost(false)} aria-label={t('common.close')} className="p-1 text-fg-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"><X size={18} aria-hidden="true" /></button>
                           </div>
-                          <input type="text" value={postTitle} onChange={e => setPostTitle(e.target.value)} placeholder={t('spaces.postTitlePlaceholder')} aria-label={t('spaces.postTitlePlaceholder')}
-                            className="w-full bg-background border border-line rounded-xl px-3 py-2.5 text-fg text-sm placeholder:text-fg-muted focus:outline-none focus:border-accent transition-all" />
-                          <textarea value={postText} onChange={e => setPostText(e.target.value)} placeholder={t('spaces.postTextPlaceholder')} aria-label={t('spaces.postTextPlaceholder')} rows={3}
-                            className="w-full bg-background border border-line rounded-xl px-3 py-2.5 text-fg text-sm placeholder:text-fg-muted focus:outline-none focus:border-accent transition-all resize-none" />
+                          <TextField
+                            value={postTitle}
+                            onChange={setPostTitle}
+                            ariaLabel={t('spaces.postTitlePlaceholder')}
+                            placeholder={t('spaces.postTitlePlaceholder')}
+                            size="sm"
+                          />
+                          <TextField
+                            form="multiline"
+                            value={postText}
+                            onChange={setPostText}
+                            ariaLabel={t('spaces.postTextPlaceholder')}
+                            placeholder={t('spaces.postTextPlaceholder')}
+                            rows={3}
+                            size="sm"
+                          />
                           <div className="flex items-center gap-2">
                             {(["announcement", "news", "event"] as const).map(b => (
                               <button key={b} onClick={() => setPostBadge(b)}
@@ -7310,22 +7351,30 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           {postBadge === "event" && (
                             <div className="space-y-2 bg-icon-violet-soft border border-icon-violet/30 rounded-xl p-3">
                               <div className="flex gap-2">
-                                <div className="flex-1 space-y-1">
-                                  <label className="text-xs text-fg-muted">{t('spaces.eventDate')}</label>
-                                  <input aria-label={t('spaces.eventDate')} type="date" value={postEventDate} onChange={e => setPostEventDate(e.target.value)}
-                                    className="w-full bg-background border border-line rounded-lg px-3 py-2 text-sm text-fg focus:outline-none focus:border-icon-violet transition-all" />
-                                </div>
-                                <div className="flex-1 space-y-1">
-                                  <label className="text-xs text-fg-muted">{t('spaces.eventTime')}</label>
-                                  <input aria-label={t('spaces.eventTime')} type="time" value={postEventTime} onChange={e => setPostEventTime(e.target.value)}
-                                    className="w-full bg-background border border-line rounded-lg px-3 py-2 text-sm text-fg focus:outline-none focus:border-icon-violet transition-all" />
-                                </div>
+                                <TextField
+                                  form="date"
+                                  value={postEventDate}
+                                  onChange={setPostEventDate}
+                                  label={t('spaces.eventDate')}
+                                  size="sm"
+                                  className="flex-1"
+                                />
+                                <TextField
+                                  form="time"
+                                  value={postEventTime}
+                                  onChange={setPostEventTime}
+                                  label={t('spaces.eventTime')}
+                                  size="sm"
+                                  className="flex-1"
+                                />
                               </div>
-                              <div className="space-y-1">
-                                <label className="text-xs text-fg-muted">{t('spaces.eventLocation')}</label>
-                                <input aria-label={t('spaces.eventLocation')} type="text" value={postEventLocation} onChange={e => setPostEventLocation(e.target.value)} placeholder={t('spaces.eventLocationPlaceholder')}
-                                  className="w-full bg-background border border-line rounded-lg px-3 py-2 text-sm text-fg placeholder:text-fg-muted focus:outline-none focus:border-icon-violet transition-all" />
-                              </div>
+                              <TextField
+                                value={postEventLocation}
+                                onChange={setPostEventLocation}
+                                label={t('spaces.eventLocation')}
+                                placeholder={t('spaces.eventLocationPlaceholder')}
+                                size="sm"
+                              />
                             </div>
                           )}
                           {/* 1171a: Vorraum-Sicht — auch Gäste sehen den Beitrag */}
@@ -7448,9 +7497,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     Kommentar-Liste oben bleibt für alle lesbar. */}
                                 {canReact ? (
                                   <div className="flex gap-2 mt-1">
-                                    <input type="text" value={commentText[post.id] ?? ""} onChange={e => setCommentText(prev => ({ ...prev, [post.id]: e.target.value }))}
-                                      placeholder={t('spaces.commentPlaceholder')} aria-label={t('spaces.commentPlaceholder')} onKeyDown={e => e.key === "Enter" && handleAddComment(post.id)}
-                                      className="flex-1 bg-background border border-line rounded-lg px-3 py-1.5 text-xs text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent transition-all" />
+                                    <TextField
+                                      value={commentText[post.id] ?? ""}
+                                      onChange={v => setCommentText(prev => ({ ...prev, [post.id]: v }))}
+                                      ariaLabel={t('spaces.commentPlaceholder')}
+                                      placeholder={t('spaces.commentPlaceholder')}
+                                      onKeyDown={e => { if (e.key === "Enter") handleAddComment(post.id); }}
+                                      size="sm"
+                                      className="flex-1"
+                                    />
                                     <Button variant="ghost" onClick={() => handleAddComment(post.id)} className="w-9 h-9 min-h-0 rounded-lg px-0 text-accent hover:bg-accent-soft" aria-label={t('spaces.commentSend')}><Send size={14}  aria-hidden="true" /></Button>
                                   </div>
                                 ) : post.comments.length === 0 ? (
@@ -7880,13 +7935,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               >
                                 <Smile size={18} aria-hidden="true" />
                               </button>
-                              <input aria-label={t('spaces.chatInputPlaceholder')}
-                                type="text"
+                              <TextField
                                 value={chatInput}
-                                onChange={e => handleChatInputChange(e.target.value)}
+                                onChange={handleChatInputChange}
+                                ariaLabel={t('spaces.chatInputPlaceholder')}
                                 onKeyDown={e => { if (e.key === "Enter" && !showMentions) handleSendMessage(); if (e.key === "Escape") { setShowMentions(false); setShowEmojiPicker(false); } }}
                                 placeholder={t('spaces.chatInputPlaceholder')}
-                                className="flex-1 bg-surface border border-line rounded-xl px-3 py-2.5 text-sm text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent transition-all"
+                                size="sm"
+                                className="flex-1"
                               />
                               {chatInput.trim() ? (
                                 <Button onClick={handleSendMessage} className="w-11 h-11 px-0" aria-label={t('spaces.chatSend')}>
@@ -9360,19 +9416,19 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             <p role="alert" className="text-xs text-danger">{appearanceError}</p>
                           )}
                           {/* Beschreibung */}
-                          <div className="space-y-1.5">
-                            <label className="text-[10px] text-fg-muted px-0.5">Beschreibung</label>
-                            <textarea aria-label={t('spaces.descriptionAria')}
-                              defaultValue={selectedSpace.description}
-                              onBlur={e => {
-                                const val = e.target.value.trim();
-                                if (val !== selectedSpace.description) saveSettings({ ...selectedSpace, description: val });
-                              }}
-                              placeholder="Worum geht es in diesem Space?"
-                              rows={3}
-                              className="w-full bg-background border border-line rounded-xl px-3 py-2.5 text-sm text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent transition-all resize-none"
-                            />
-                          </div>
+                          <TextField
+                            form="multiline"
+                            value={settingsDescription}
+                            onChange={setSettingsDescription}
+                            onBlur={() => {
+                              const val = settingsDescription.trim();
+                              if (val !== selectedSpace.description) saveSettings({ ...selectedSpace, description: val });
+                            }}
+                            label={t('spaces.descriptionLabel')}
+                            placeholder={t('spaces.descPlaceholder')}
+                            rows={3}
+                            size="sm"
+                          />
                         </>
                       );
                     })()}
@@ -9417,7 +9473,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 })}
                               </div>
                               <div className="flex items-center gap-2">
-                                <input aria-label={t('spaces.customTag')} type="text" value={settingsCustomTag} onChange={e => setSettingsCustomTag(e.target.value)}
+                                <TextField
+                                  value={settingsCustomTag}
+                                  onChange={setSettingsCustomTag}
+                                  ariaLabel={t('spaces.customTag')}
                                   onKeyDown={e => {
                                     if (e.key === "Enter" && settingsCustomTag.trim()) {
                                       const current = selectedSpace.tags ?? [];
@@ -9425,8 +9484,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                       setSettingsCustomTag("");
                                     }
                                   }}
-                                  placeholder={t('spaces.customTag') || "Eigenen Tag erstellen"}
-                                  className="flex-1 bg-background border border-line rounded-lg px-3 py-1.5 text-xs text-fg placeholder:text-fg-muted outline-none focus:border-accent" />
+                                  placeholder={t('spaces.customTag')}
+                                  size="sm"
+                                  className="flex-1"
+                                />
                                 <button onClick={() => {
                                     if (settingsCustomTag.trim()) {
                                       const current = selectedSpace.tags ?? [];
@@ -9520,22 +9581,21 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             <div className="bg-surface border border-accent/30 rounded-xl p-3 space-y-2">
                               <div className="flex items-center gap-3">
                                 <img src={newEmojiPreview.dataUrl} alt="preview" className="w-12 h-12 object-contain rounded-lg bg-background" />
-                                <div className="flex-1">
-                                  <label className="text-[10px] text-fg-muted px-0.5">{t('spaces.customEmoji_shortcodeLabel')}</label>
-                                  <div className="flex items-center gap-1 bg-background border border-line rounded-lg px-2 py-1.5">
-                                    <span className="text-fg-muted text-sm">:</span>
-                                    <input aria-label={t('spaces.customEmoji_shortcodeLabel')}
-                                      type="text"
-                                      value={newEmojiShortcode}
-                                      autoFocus
-                                      maxLength={32}
-                                      onChange={e => setNewEmojiShortcode(e.target.value.toLowerCase())}
-                                      placeholder="logo"
-                                      className="flex-1 bg-transparent text-sm text-fg placeholder:text-fg-muted focus:outline-none"
-                                    />
-                                    <span className="text-fg-muted text-sm">:</span>
-                                  </div>
-                                </div>
+                                {/* Die Doppelpunkte sassen früher als Zierde IM Feld;
+                                    das Eingabefeld (0.1.37) gibt seine Fläche nicht
+                                    her. Sie stehen jetzt in der Hilfszeile, die
+                                    zeigt, wie das Kürzel im Chat aussieht. */}
+                                <TextField
+                                  value={newEmojiShortcode}
+                                  onChange={v => setNewEmojiShortcode(v.toLowerCase())}
+                                  label={t('spaces.customEmoji_shortcodeLabel')}
+                                  hint={`:${newEmojiShortcode || "logo"}:`}
+                                  placeholder="logo"
+                                  autoFocus
+                                  maxLength={32}
+                                  size="sm"
+                                  className="flex-1"
+                                />
                               </div>
                               {newEmojiUploadError && (
                                 <p className="text-[10px] text-danger px-0.5">{newEmojiUploadError}</p>
@@ -9758,8 +9818,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 <h4 className="text-sm font-bold">{editingChannelId ? t('spaces.editChat') : t('spaces.createChat')}</h4>
                                 <button onClick={() => { setShowCreateChannel(false); resetChannelForm(); }} aria-label={t('common.close')} className="p-1 text-fg-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"><X size={18} aria-hidden="true" /></button>
                               </div>
-                              <input type="text" value={channelName} onChange={e => setChannelName(e.target.value)} placeholder={t('spaces.chatNamePlaceholder')} aria-label={t('spaces.chatNamePlaceholder')} autoFocus
-                                className="w-full bg-background border border-line rounded-xl px-3 py-2.5 text-fg text-sm placeholder:text-fg-muted focus:outline-none focus:border-accent transition-all" />
+                              <TextField
+                                value={channelName}
+                                onChange={setChannelName}
+                                ariaLabel={t('spaces.chatNamePlaceholder')}
+                                placeholder={t('spaces.chatNamePlaceholder')}
+                                autoFocus
+                                size="sm"
+                              />
                               {(() => {
                                 // 1173b: founder/admin sind jetzt normale Picker-Optionen
                                 // (kein Auto-Insert mehr). Wer Sicht-Zugriff will, muss seine
@@ -10029,13 +10095,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           <div className="flex items-center gap-2">
                             <input aria-label={t('spaces.roleColorAria')} type="color" value={newRoleColor} onChange={e => setNewRoleColor(e.target.value)}
                               className="w-8 h-8 rounded-lg border border-line cursor-pointer bg-transparent" />
-                            <input type="text" value={newRoleName} onChange={e => setNewRoleName(e.target.value)} placeholder={t('spaces.roleNamePlaceholder')} aria-label={t('spaces.roleNamePlaceholder')} autoFocus
-                              aria-invalid={!!roleNameError} aria-describedby={roleNameError ? "role-name-error" : undefined}
-                              className={`flex-1 bg-background border rounded-xl px-3 py-2.5 text-fg text-sm placeholder:text-fg-muted focus:outline-none transition-all ${roleNameError ? "border-danger focus:border-danger" : "border-line focus:border-accent"}`} />
+                            {/* Fehlerzeile gehört jetzt dem Feld (0.1.37): Gefahr-Rolle
+                                plus Warn-Symbol, `aria-invalid` und `aria-describedby`
+                                setzt der Baustein selbst. */}
+                            <TextField
+                              value={newRoleName}
+                              onChange={setNewRoleName}
+                              ariaLabel={t('spaces.roleNamePlaceholder')}
+                              placeholder={t('spaces.roleNamePlaceholder')}
+                              error={roleNameError || undefined}
+                              autoFocus
+                              size="sm"
+                              className="flex-1"
+                            />
                           </div>
-                          {roleNameError && (
-                            <p id="role-name-error" role="alert" className="text-[11px] text-danger leading-relaxed">{roleNameError}</p>
-                          )}
                           {/* Berechtigungen */}
                           <div className="space-y-1">
                             {(["inviteMembers", "removeMembers", "manageChats", "postNews", "createEvents", "reactNews", "viewSettings", "manageSchedule", "reportAbsence", "viewAbsenceDetails", "manageBookingSlots", "moderateCalls", "manageRoles"] as const).map(perm => (
@@ -10630,10 +10703,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               {/* Custom TTL */}
                               {inviteTtlId === "custom" && (
                                 <div className="flex items-center gap-2">
-                                  <input aria-label={t('spaces.customTtlAria')} type="number" min={1} max={customTtlUnit === "hours" ? 720 : 365}
-                                    value={customTtlValue} onChange={e => setCustomTtlValue(e.target.value)}
+                                  <NumberField
+                                    ariaLabel={t('spaces.customTtlAria')}
+                                    min={1}
+                                    max={customTtlUnit === "hours" ? 720 : 365}
+                                    value={customTtlValue.trim() === "" ? null : Number(customTtlValue)}
+                                    onChange={n => setCustomTtlValue(n === null ? "" : String(n))}
                                     onBlur={() => regenerateInvite(undefined, "custom")}
-                                    className="w-20 bg-surface border border-line rounded-xl px-2 py-2 text-xs text-fg text-center focus:outline-none focus:border-accent transition-all" />
+                                    className="w-24"
+                                  />
                                   <SelectField<"hours" | "days">
                                     value={customTtlUnit}
                                     onChange={u => { setCustomTtlUnit(u); setTimeout(() => regenerateInvite(undefined, "custom"), 0); }}
@@ -10807,25 +10885,40 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 </div>
 
                                 {/* Institutions-Felder */}
-                                <div className="space-y-1">
-                                  <label className="text-[11px] text-fg-muted">{t('spaces.fskInstitution')}</label>
-                                  <input aria-label={t('spaces.fskInstitution')} type="text" value={fskAntragInstitution} onChange={e => setFskAntragInstitution(e.target.value)} placeholder={t('spaces.fskInstitutionPlaceholder')} className="w-full bg-background border border-line rounded-xl px-3 py-2 text-sm text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent transition-all" />
-                                </div>
-
-                                <div className="space-y-1">
-                                  <label className="text-[11px] text-fg-muted">{t('spaces.fskWebsite')}</label>
-                                  <input aria-label={t('spaces.fskWebsite')} type="url" value={fskAntragWebsite} onChange={e => setFskAntragWebsite(e.target.value)} placeholder="https://..." className="w-full bg-background border border-line rounded-xl px-3 py-2 text-sm text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent transition-all" />
-                                </div>
-
-                                <div className="space-y-1">
-                                  <label className="text-[11px] text-fg-muted">{t('spaces.fskEmail')}</label>
-                                  <input aria-label={t('spaces.fskEmail')} type="email" value={fskAntragEmail} onChange={e => setFskAntragEmail(e.target.value)} placeholder="kontakt@institution.de" className="w-full bg-background border border-line rounded-xl px-3 py-2 text-sm text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent transition-all" />
-                                </div>
-
-                                <div className="space-y-1">
-                                  <label className="text-[11px] text-fg-muted">{t('spaces.protectionJustification')}</label>
-                                  <textarea aria-label={t('spaces.protectionJustification')} value={protectionJustification} onChange={e => setProtectionJustification(e.target.value)} placeholder={t('spaces.protectionJustificationPlaceholder')} rows={3} className="w-full bg-background border border-line rounded-xl px-3 py-2 text-sm text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent transition-all resize-none" />
-                                </div>
+                                <TextField
+                                  value={fskAntragInstitution}
+                                  onChange={setFskAntragInstitution}
+                                  label={t('spaces.fskInstitution')}
+                                  placeholder={t('spaces.fskInstitutionPlaceholder')}
+                                  size="sm"
+                                />
+                                <TextField
+                                  value={fskAntragWebsite}
+                                  onChange={setFskAntragWebsite}
+                                  label={t('spaces.fskWebsite')}
+                                  placeholder="https://..."
+                                  inputMode="url"
+                                  autoComplete="url"
+                                  size="sm"
+                                />
+                                <TextField
+                                  value={fskAntragEmail}
+                                  onChange={setFskAntragEmail}
+                                  label={t('spaces.fskEmail')}
+                                  placeholder="kontakt@institution.de"
+                                  inputMode="email"
+                                  autoComplete="email"
+                                  size="sm"
+                                />
+                                <TextField
+                                  form="multiline"
+                                  value={protectionJustification}
+                                  onChange={setProtectionJustification}
+                                  label={t('spaces.protectionJustification')}
+                                  placeholder={t('spaces.protectionJustificationPlaceholder')}
+                                  rows={3}
+                                  size="sm"
+                                />
 
                                 <Button
                                   disabled={!fskAntragInstitution.trim() || !fskAntragEmail.trim() || !protectionJustification.trim()}
@@ -10929,17 +11022,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           <p className="text-xs text-fg-muted leading-relaxed">{t('spaces.nodesDesc')}</p>
 
                           <div className="flex gap-2">
-                            <div className="flex-1 relative">
-                              <Search size={14} className="absolute start-3 top-1/2 -translate-y-1/2 text-fg-muted pointer-events-none" aria-hidden="true" />
-                              <input
-                                type="text"
-                                value={nodesFilter}
-                                onChange={e => setNodesFilter(e.target.value)}
-                                placeholder={t('spaces.nodesSearchPlaceholder')}
-                                aria-label={t('spaces.nodesSearchAria')}
-                                className="w-full bg-background border border-line rounded-xl ps-9 pe-3 py-2.5 text-sm text-fg placeholder:text-fg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus:border-accent transition-all min-h-11"
-                              />
-                            </div>
+                            <TextField
+                              form="search"
+                              value={nodesFilter}
+                              onChange={setNodesFilter}
+                              placeholder={t('spaces.nodesSearchPlaceholder')}
+                              ariaLabel={t('spaces.nodesSearchAria')}
+                              size="sm"
+                              className="flex-1"
+                            />
                             <Button
                               onClick={() => {
                                 setAddNodeToken("");
@@ -11157,14 +11248,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 </div>
                                 <p className="text-[10px] text-fg-muted">{t('spaces.roomSubVoucherDesc')}</p>
                                 <div className="flex gap-2">
-                                  <input
-                                    type="text"
+                                  <TextField
                                     value={roomVoucherCode}
-                                    onChange={e => setRoomVoucherCode(e.target.value.toUpperCase())}
+                                    onChange={v => setRoomVoucherCode(v.toUpperCase())}
+                                    ariaLabel={t('spaces.roomSubVoucher')}
                                     placeholder={t('spaces.roomSubVoucherPlaceholder')}
                                     disabled
-                                    aria-label={t('spaces.roomSubVoucher')}
-                                    className="flex-1 bg-background border border-line rounded-lg px-3 py-1.5 text-xs text-fg placeholder:text-fg-muted focus:outline-none focus:border-warning font-mono tracking-wider disabled:opacity-50 disabled:cursor-not-allowed"
+                                    size="sm"
+                                    className="flex-1"
                                   />
                                   <Button
                                     variant="warn"
@@ -11260,14 +11351,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             </ol>
                           )}
                           <div className="pt-2 border-t border-line space-y-2">
-                            <label className="block text-xs text-fg-muted">{t('spaces.heirsDaysLabel')}</label>
-                            <input aria-label={t('spaces.heirsDaysLabel')}
-                              type="number"
+                            <label htmlFor="space-heirs-days" className="block text-xs text-fg-muted">{t('spaces.heirsDaysLabel')}</label>
+                            <NumberField
+                              id="space-heirs-days"
+                              ariaLabel={t('spaces.heirsDaysLabel')}
                               min={1}
                               max={3650}
                               value={days}
-                              onChange={e => setDays(parseInt(e.target.value, 10) || DEFAULT_INACTIVITY_SUCCESSION_DAYS)}
-                              className="w-full bg-background border border-line rounded-xl px-3 py-2 text-sm text-fg focus:outline-none focus:border-warning"
+                              onChange={n => setDays(n ?? DEFAULT_INACTIVITY_SUCCESSION_DAYS)}
                             />
                             <p className="text-[11px] text-fg-muted leading-relaxed">{t('spaces.heirsDaysHint', { days })}</p>
                           </div>
@@ -11756,27 +11847,30 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   </DialogClose>
                                 </div>
                                 <div className="space-y-3">
-                                  <div>
-                                    <label className="text-xs text-fg-muted mb-1 block">{t('spaces.schoolHolidayName')}</label>
-                                    <input aria-label={t('spaces.schoolHolidayName')} value={hdTitle} onChange={e => setHdTitle(e.target.value)}
-                                      placeholder={t('spaces.schoolHolidayNamePlaceholder')}
-                                      className="w-full bg-surface border border-line rounded-lg px-3 py-2 text-sm text-fg placeholder:text-fg-muted focus:border-icon-indigo focus:outline-none" />
-                                  </div>
+                                  <TextField
+                                    value={hdTitle}
+                                    onChange={setHdTitle}
+                                    label={t('spaces.schoolHolidayName')}
+                                    placeholder={t('spaces.schoolHolidayNamePlaceholder')}
+                                    size="sm"
+                                  />
                                   <div className="grid grid-cols-2 gap-3">
-                                    <div>
-                                      <label className="text-xs text-fg-muted mb-1 block">{t('spaces.timetableStart')}</label>
-                                      <input aria-label={t('spaces.timetableStart')} type="date" value={hdStart} onChange={e => { setHdStart(e.target.value); setHdError(""); }}
-                                        className="w-full bg-surface border border-line rounded-lg px-3 py-2 text-sm text-fg focus:border-icon-indigo focus:outline-none" />
-                                    </div>
-                                    <div>
-                                      <label className="text-xs text-fg-muted mb-1 block">{t('spaces.timetableEnd')}</label>
-                                      <input aria-label={t('spaces.timetableEnd')} type="date" value={hdEnd} onChange={e => { setHdEnd(e.target.value); setHdError(""); }}
-                                        className="w-full bg-surface border border-line rounded-lg px-3 py-2 text-sm text-fg focus:border-icon-indigo focus:outline-none" />
-                                    </div>
+                                    <TextField
+                                      form="date"
+                                      value={hdStart}
+                                      onChange={v => { setHdStart(v); setHdError(""); }}
+                                      label={t('spaces.timetableStart')}
+                                      size="sm"
+                                    />
+                                    <TextField
+                                      form="date"
+                                      value={hdEnd}
+                                      onChange={v => { setHdEnd(v); setHdError(""); }}
+                                      label={t('spaces.timetableEnd')}
+                                      error={hdError || undefined}
+                                      size="sm"
+                                    />
                                   </div>
-                                  {hdError && (
-                                    <div role="alert" className="text-xs text-danger">{hdError}</div>
-                                  )}
                                   <div>
                                     <label className="text-xs text-fg-muted mb-1 block">{t('spaces.schoolHolidayTypeLabel')}</label>
                                     <div className="flex gap-1.5">
@@ -11929,49 +12023,26 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 <div className="space-y-3">
                                   <div className="text-xs text-fg-muted font-medium">{t('spaces.childScheduleOgs')}</div>
                                   <div className="grid grid-cols-2 gap-3">
-                                    <div>
-                                      <label className="text-[10px] text-fg-muted mb-1 block">{t('spaces.timetableStart')}</label>
-                                      <input aria-label={t('spaces.timetableStart')} type="time" value={csOgsStart} onChange={e => setCsOgsStart(e.target.value)}
-                                        className="w-full bg-surface border border-line rounded-lg px-3 py-2 text-sm text-fg focus:border-icon-indigo focus:outline-none" />
-                                    </div>
-                                    <div>
-                                      <label className="text-[10px] text-fg-muted mb-1 block">{t('spaces.timetableEnd')}</label>
-                                      <input aria-label={t('spaces.timetableEnd')} type="time" value={csOgsEnd} onChange={e => setCsOgsEnd(e.target.value)}
-                                        className="w-full bg-surface border border-line rounded-lg px-3 py-2 text-sm text-fg focus:border-icon-indigo focus:outline-none" />
-                                    </div>
+                                    <TextField form="time" value={csOgsStart} onChange={setCsOgsStart} label={t('spaces.timetableStart')} size="sm" />
+                                    <TextField form="time" value={csOgsEnd} onChange={setCsOgsEnd} label={t('spaces.timetableEnd')} size="sm" />
                                   </div>
                                   <div className="text-xs text-fg-muted font-medium">{t('spaces.childScheduleHort')}</div>
                                   <div className="grid grid-cols-2 gap-3">
-                                    <div>
-                                      <label className="text-[10px] text-fg-muted mb-1 block">{t('spaces.timetableStart')}</label>
-                                      <input aria-label={t('spaces.timetableStart')} type="time" value={csHortStart} onChange={e => setCsHortStart(e.target.value)}
-                                        className="w-full bg-surface border border-line rounded-lg px-3 py-2 text-sm text-fg focus:border-icon-indigo focus:outline-none" />
-                                    </div>
-                                    <div>
-                                      <label className="text-[10px] text-fg-muted mb-1 block">{t('spaces.timetableEnd')}</label>
-                                      <input aria-label={t('spaces.timetableEnd')} type="time" value={csHortEnd} onChange={e => setCsHortEnd(e.target.value)}
-                                        className="w-full bg-surface border border-line rounded-lg px-3 py-2 text-sm text-fg focus:border-icon-indigo focus:outline-none" />
-                                    </div>
+                                    <TextField form="time" value={csHortStart} onChange={setCsHortStart} label={t('spaces.timetableStart')} size="sm" />
+                                    <TextField form="time" value={csHortEnd} onChange={setCsHortEnd} label={t('spaces.timetableEnd')} size="sm" />
                                   </div>
                                   <div className="text-xs text-fg-muted font-medium">{t('spaces.childScheduleBus')}</div>
                                   <div className="grid grid-cols-2 gap-3">
-                                    <div>
-                                      <label className="text-[10px] text-fg-muted mb-1 block">{t('spaces.childScheduleBusArrival')}</label>
-                                      <input aria-label={t('spaces.childScheduleBusArrival')} type="time" value={csBusArr} onChange={e => setCsBusArr(e.target.value)}
-                                        className="w-full bg-surface border border-line rounded-lg px-3 py-2 text-sm text-fg focus:border-icon-indigo focus:outline-none" />
-                                    </div>
-                                    <div>
-                                      <label className="text-[10px] text-fg-muted mb-1 block">{t('spaces.childScheduleBusDeparture')}</label>
-                                      <input aria-label={t('spaces.childScheduleBusDeparture')} type="time" value={csBusDep} onChange={e => setCsBusDep(e.target.value)}
-                                        className="w-full bg-surface border border-line rounded-lg px-3 py-2 text-sm text-fg focus:border-icon-indigo focus:outline-none" />
-                                    </div>
+                                    <TextField form="time" value={csBusArr} onChange={setCsBusArr} label={t('spaces.childScheduleBusArrival')} size="sm" />
+                                    <TextField form="time" value={csBusDep} onChange={setCsBusDep} label={t('spaces.childScheduleBusDeparture')} size="sm" />
                                   </div>
-                                  <div>
-                                    <label className="text-xs text-fg-muted mb-1 block">{t('spaces.childScheduleNotes')}</label>
-                                    <input aria-label={t('spaces.childScheduleNotes')} value={csNotes} onChange={e => setCsNotes(e.target.value)}
-                                      placeholder={t('spaces.childScheduleNotesPlaceholder')}
-                                      className="w-full bg-surface border border-line rounded-lg px-3 py-2 text-sm text-fg placeholder:text-fg-muted focus:border-icon-indigo focus:outline-none" />
-                                  </div>
+                                  <TextField
+                                    value={csNotes}
+                                    onChange={setCsNotes}
+                                    label={t('spaces.childScheduleNotes')}
+                                    placeholder={t('spaces.childScheduleNotesPlaceholder')}
+                                    size="sm"
+                                  />
                                 </div>
                                 {csErrors.length > 0 && (
                                   <div role="alert" className="rounded-lg border border-warning/30 bg-warning-soft px-3 py-2 space-y-1">
@@ -12153,47 +12224,32 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           </div>
 
                           <div className="space-y-3">
-                            <div>
-                              <label className="text-xs text-fg-muted mb-1 block">{t('spaces.timetableSubject')}</label>
-                              <input aria-label={t('spaces.timetableSubject')}
-                                value={ttSubject} onChange={e => setTtSubject(e.target.value)}
-                                placeholder={t('spaces.timetableSubjectPlaceholder')}
-                                className="w-full bg-surface border border-line rounded-lg px-3 py-2 text-sm text-fg placeholder:text-fg-muted focus:border-icon-indigo focus:outline-none"
+                            <TextField
+                              value={ttSubject}
+                              onChange={setTtSubject}
+                              label={t('spaces.timetableSubject')}
+                              placeholder={t('spaces.timetableSubjectPlaceholder')}
+                              size="sm"
+                            />
+                            <div className="grid grid-cols-2 gap-3">
+                              <TextField
+                                value={ttTeacher}
+                                onChange={setTtTeacher}
+                                label={t('spaces.timetableTeacher')}
+                                placeholder={t('spaces.timetableTeacherPlaceholder')}
+                                size="sm"
+                              />
+                              <TextField
+                                value={ttRoom}
+                                onChange={setTtRoom}
+                                label={t('spaces.timetableRoom')}
+                                placeholder={t('spaces.timetableRoomPlaceholder')}
+                                size="sm"
                               />
                             </div>
                             <div className="grid grid-cols-2 gap-3">
-                              <div>
-                                <label className="text-xs text-fg-muted mb-1 block">{t('spaces.timetableTeacher')}</label>
-                                <input aria-label={t('spaces.timetableTeacher')}
-                                  value={ttTeacher} onChange={e => setTtTeacher(e.target.value)}
-                                  placeholder={t('spaces.timetableTeacherPlaceholder')}
-                                  className="w-full bg-surface border border-line rounded-lg px-3 py-2 text-sm text-fg placeholder:text-fg-muted focus:border-icon-indigo focus:outline-none"
-                                />
-                              </div>
-                              <div>
-                                <label className="text-xs text-fg-muted mb-1 block">{t('spaces.timetableRoom')}</label>
-                                <input aria-label={t('spaces.timetableRoom')}
-                                  value={ttRoom} onChange={e => setTtRoom(e.target.value)}
-                                  placeholder={t('spaces.timetableRoomPlaceholder')}
-                                  className="w-full bg-surface border border-line rounded-lg px-3 py-2 text-sm text-fg placeholder:text-fg-muted focus:border-icon-indigo focus:outline-none"
-                                />
-                              </div>
-                            </div>
-                            <div className="grid grid-cols-2 gap-3">
-                              <div>
-                                <label className="text-xs text-fg-muted mb-1 block">{t('spaces.timetableStart')}</label>
-                                <input aria-label={t('spaces.timetableStart')}
-                                  type="time" value={ttStart} onChange={e => setTtStart(e.target.value)}
-                                  className="w-full bg-surface border border-line rounded-lg px-3 py-2 text-sm text-fg focus:border-icon-indigo focus:outline-none"
-                                />
-                              </div>
-                              <div>
-                                <label className="text-xs text-fg-muted mb-1 block">{t('spaces.timetableEnd')}</label>
-                                <input aria-label={t('spaces.timetableEnd')}
-                                  type="time" value={ttEnd} onChange={e => setTtEnd(e.target.value)}
-                                  className="w-full bg-surface border border-line rounded-lg px-3 py-2 text-sm text-fg focus:border-icon-indigo focus:outline-none"
-                                />
-                              </div>
+                              <TextField form="time" value={ttStart} onChange={setTtStart} label={t('spaces.timetableStart')} size="sm" />
+                              <TextField form="time" value={ttEnd} onChange={setTtEnd} label={t('spaces.timetableEnd')} size="sm" />
                             </div>
 
                             {/* Status selector */}
@@ -12222,35 +12278,32 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             {/* Substitution fields */}
                             {ttStatus === "substitution" && (
                               <div className="grid grid-cols-2 gap-3">
-                                <div>
-                                  <label className="text-xs text-fg-muted mb-1 block">{t('spaces.timetableSubTeacher')}</label>
-                                  <input aria-label={t('spaces.timetableSubTeacher')}
-                                    value={ttSubTeacher} onChange={e => setTtSubTeacher(e.target.value)}
-                                    placeholder={t('spaces.timetableSubTeacherPlaceholder')}
-                                    className="w-full bg-surface border border-line rounded-lg px-3 py-2 text-sm text-fg placeholder:text-fg-muted focus:border-warning focus:outline-none"
-                                  />
-                                </div>
-                                <div>
-                                  <label className="text-xs text-fg-muted mb-1 block">{t('spaces.timetableSubRoom')}</label>
-                                  <input aria-label={t('spaces.timetableSubRoom')}
-                                    value={ttSubRoom} onChange={e => setTtSubRoom(e.target.value)}
-                                    placeholder={t('spaces.timetableRoomPlaceholder')}
-                                    className="w-full bg-surface border border-line rounded-lg px-3 py-2 text-sm text-fg placeholder:text-fg-muted focus:border-warning focus:outline-none"
-                                  />
-                                </div>
+                                <TextField
+                                  value={ttSubTeacher}
+                                  onChange={setTtSubTeacher}
+                                  label={t('spaces.timetableSubTeacher')}
+                                  placeholder={t('spaces.timetableSubTeacherPlaceholder')}
+                                  size="sm"
+                                />
+                                <TextField
+                                  value={ttSubRoom}
+                                  onChange={setTtSubRoom}
+                                  label={t('spaces.timetableSubRoom')}
+                                  placeholder={t('spaces.timetableRoomPlaceholder')}
+                                  size="sm"
+                                />
                               </div>
                             )}
 
                             {/* Status note */}
                             {ttStatus !== "normal" && (
-                              <div>
-                                <label className="text-xs text-fg-muted mb-1 block">{t('spaces.timetableStatusNote')}</label>
-                                <input aria-label={t('spaces.timetableStatusNote')}
-                                  value={ttNote} onChange={e => setTtNote(e.target.value)}
-                                  placeholder={t('spaces.timetableStatusNotePlaceholder')}
-                                  className="w-full bg-surface border border-line rounded-lg px-3 py-2 text-sm text-fg placeholder:text-fg-muted focus:border-icon-indigo focus:outline-none"
-                                />
-                              </div>
+                              <TextField
+                                value={ttNote}
+                                onChange={setTtNote}
+                                label={t('spaces.timetableStatusNote')}
+                                placeholder={t('spaces.timetableStatusNotePlaceholder')}
+                                size="sm"
+                              />
                             )}
                           </div>
 
@@ -12417,16 +12470,22 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 <div className="space-y-3">
                   <p className="text-sm text-fg-muted">{t("spaces.absenceConfirm")}</p>
                   {absenceType === "other" && (
-                    <input aria-label={t('spaces.absenceLabelPlaceholder')}
-                      type="text" value={absenceLabel} onChange={e => setAbsenceLabel(e.target.value)}
+                    <TextField
+                      value={absenceLabel}
+                      onChange={setAbsenceLabel}
+                      ariaLabel={t('spaces.absenceLabelPlaceholder')}
                       placeholder={t("spaces.absenceLabelPlaceholder")}
-                      className="w-full bg-surface border border-line rounded-xl px-3 py-2.5 text-fg text-sm placeholder:text-fg-muted focus:outline-none focus:border-warning"
+                      size="sm"
                     />
                   )}
-                  <textarea aria-label={t('spaces.absenceNotePlaceholder')}
-                    value={absenceNote} onChange={e => setAbsenceNote(e.target.value)}
-                    placeholder={t("spaces.absenceNotePlaceholder")} rows={2}
-                    className="w-full bg-surface border border-line rounded-xl px-3 py-2.5 text-fg text-sm placeholder:text-fg-muted focus:outline-none focus:border-warning resize-none"
+                  <TextField
+                    form="multiline"
+                    value={absenceNote}
+                    onChange={setAbsenceNote}
+                    ariaLabel={t('spaces.absenceNotePlaceholder')}
+                    placeholder={t("spaces.absenceNotePlaceholder")}
+                    rows={2}
+                    size="sm"
                   />
                   <div className="flex gap-2">
                     <Button variant="secondary" onClick={() => setAbsenceStep(1)} className="flex-1">{t("common.back")}</Button>
@@ -12480,16 +12539,26 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   </div>
                   {absenceRangeMode === "range" && (
                     <div className="flex gap-2">
-                      <div className="flex-1">
-                        <label className="text-[10px] text-fg-muted mb-1 block">{t("spaces.absenceFrom")}</label>
-                        <input aria-label={t('spaces.absenceFrom')} type="date" value={absenceStartDate} onChange={e => setAbsenceStartDate(e.target.value)}
-                          className="w-full bg-surface border border-line rounded-lg px-3 py-2 text-fg text-sm focus:outline-none focus:border-warning" />
-                      </div>
-                      <div className="flex-1">
-                        <label className="text-[10px] text-fg-muted mb-1 block">{t("spaces.absenceTo")}</label>
-                        <input aria-label={t('spaces.absenceTo')} type="date" value={absenceEndDate} min={absenceStartDate} onChange={e => setAbsenceEndDate(e.target.value)}
-                          className="w-full bg-surface border border-line rounded-lg px-3 py-2 text-fg text-sm focus:outline-none focus:border-warning" />
-                      </div>
+                      <TextField
+                        form="date"
+                        value={absenceStartDate}
+                        onChange={setAbsenceStartDate}
+                        label={t("spaces.absenceFrom")}
+                        size="sm"
+                        className="flex-1"
+                      />
+                      {/* Das frühere `min` am nativen Feld begrenzte nur den
+                          System-Auswähler — getippt liess sich die Grenze
+                          umgehen. Jetzt eine echte Fehlerzeile am Feld. */}
+                      <TextField
+                        form="date"
+                        value={absenceEndDate}
+                        onChange={setAbsenceEndDate}
+                        label={t("spaces.absenceTo")}
+                        error={absenceEndDate && absenceStartDate && absenceEndDate < absenceStartDate ? t("spaces.absenceEndBeforeStart") : undefined}
+                        size="sm"
+                        className="flex-1"
+                      />
                     </div>
                   )}
                   <div className="flex gap-2 pt-1">
@@ -12507,16 +12576,22 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     <div className="flex justify-between"><span className="text-fg-muted">{t("spaces.absencePeriodLabel")}</span><span className="text-fg font-medium">{absenceRangeMode === "today" ? t("spaces.absenceToday") : `${absenceStartDate} – ${absenceEndDate || "?"}`}</span></div>
                   </div>
                   {absenceType === "other" && (
-                    <input aria-label={t('spaces.absenceLabelPlaceholder')}
-                      type="text" value={absenceLabel} onChange={e => setAbsenceLabel(e.target.value)}
+                    <TextField
+                      value={absenceLabel}
+                      onChange={setAbsenceLabel}
+                      ariaLabel={t('spaces.absenceLabelPlaceholder')}
                       placeholder={t("spaces.absenceLabelPlaceholder")}
-                      className="w-full bg-surface border border-line rounded-xl px-3 py-2.5 text-fg text-sm placeholder:text-fg-muted focus:outline-none focus:border-warning"
+                      size="sm"
                     />
                   )}
-                  <textarea aria-label={t('spaces.absenceNotePlaceholder')}
-                    value={absenceNote} onChange={e => setAbsenceNote(e.target.value)}
-                    placeholder={t("spaces.absenceNotePlaceholder")} rows={2}
-                    className="w-full bg-surface border border-line rounded-xl px-3 py-2.5 text-fg text-sm placeholder:text-fg-muted focus:outline-none focus:border-warning resize-none"
+                  <TextField
+                    form="multiline"
+                    value={absenceNote}
+                    onChange={setAbsenceNote}
+                    ariaLabel={t('spaces.absenceNotePlaceholder')}
+                    placeholder={t("spaces.absenceNotePlaceholder")}
+                    rows={2}
+                    size="sm"
                   />
                   <div className="flex gap-2">
                     <Button variant="secondary" onClick={() => setAbsenceStep(1)} className="flex-1">{t("common.back")}</Button>
@@ -12560,21 +12635,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               {bookingStep === 0 && (
                 <div className="space-y-3">
                   <p className="text-sm text-fg-muted">{t("spaces.bookingStepTitleDate")}</p>
-                  <div>
-                    <label className="text-[10px] text-fg-muted mb-1 block">{t("spaces.bookingTemplateTitle")}</label>
-                    <input aria-label={t('spaces.bookingTemplateTitle')}
-                      type="text" value={bookingTitle} onChange={e => setBookingTitle(e.target.value)}
-                      placeholder={t("spaces.bookingTitlePlaceholder")}
-                      className="w-full bg-surface border border-line rounded-xl px-3 py-2.5 text-fg text-sm placeholder:text-fg-muted focus:outline-none focus:border-accent"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[10px] text-fg-muted mb-1 block">{t("spaces.bookingDateLabel")}</label>
-                    <input aria-label={t('spaces.bookingDateLabel')}
-                      type="date" value={bookingDate} onChange={e => setBookingDate(e.target.value)}
-                      className="w-full bg-surface border border-line rounded-xl px-3 py-2.5 text-fg text-sm focus:outline-none focus:border-accent"
-                    />
-                  </div>
+                  <TextField
+                    value={bookingTitle}
+                    onChange={setBookingTitle}
+                    label={t("spaces.bookingTemplateTitle")}
+                    placeholder={t("spaces.bookingTitlePlaceholder")}
+                    size="sm"
+                  />
+                  <TextField
+                    form="date"
+                    value={bookingDate}
+                    onChange={setBookingDate}
+                    label={t("spaces.bookingDateLabel")}
+                    size="sm"
+                  />
                   <Button
                     onClick={() => bookingTitle.trim() && setBookingStep(1)}
                     disabled={!bookingTitle.trim()}
@@ -12589,20 +12663,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 <div className="space-y-3">
                   <p className="text-sm text-fg-muted">{t("spaces.bookingTimeWindow")}</p>
                   <div className="flex gap-2">
-                    <div className="flex-1">
-                      <label className="text-[10px] text-fg-muted mb-1 block">{t("spaces.bookingStartTime")}</label>
-                      <input aria-label={t('spaces.bookingStartTime')}
-                        type="time" value={bookingStartTime} onChange={e => setBookingStartTime(e.target.value)}
-                        className="w-full bg-surface border border-line rounded-lg px-3 py-2 text-fg text-sm focus:outline-none focus:border-accent"
-                      />
-                    </div>
-                    <div className="flex-1">
-                      <label className="text-[10px] text-fg-muted mb-1 block">{t("spaces.bookingEndTime")}</label>
-                      <input aria-label={t('spaces.bookingEndTime')}
-                        type="time" value={bookingEndTime} onChange={e => setBookingEndTime(e.target.value)}
-                        className="w-full bg-surface border border-line rounded-lg px-3 py-2 text-fg text-sm focus:outline-none focus:border-accent"
-                      />
-                    </div>
+                    <TextField form="time" value={bookingStartTime} onChange={setBookingStartTime} label={t("spaces.bookingStartTime")} size="sm" className="flex-1" />
+                    <TextField form="time" value={bookingEndTime} onChange={setBookingEndTime} label={t("spaces.bookingEndTime")} size="sm" className="flex-1" />
                   </div>
                   <div className="flex gap-2">
                     <Button variant="secondary" onClick={() => setBookingStep(0)} className="flex-1">{t("common.back")}</Button>
@@ -12842,15 +12904,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 <label className="text-[10px] text-fg-muted block">{t("spaces.bookingPreferredTimes")}</label>
                 {bookingReqTimes.map((time, i) => (
                   <div key={i} className="flex gap-2 items-center">
-                    <input aria-label={t('spaces.bookingPreferredTimes')}
-                      type="text" value={time}
-                      onChange={e => {
+                    <TextField
+                      value={time}
+                      onChange={v => {
                         const updated = [...bookingReqTimes];
-                        updated[i] = e.target.value;
+                        updated[i] = v;
                         setBookingReqTimes(updated);
                       }}
+                      ariaLabel={t('spaces.bookingPreferredTimes')}
                       placeholder={t("spaces.bookingTimePlaceholder")}
-                      className="flex-1 bg-surface border border-line rounded-xl px-3 py-2.5 text-fg text-sm placeholder:text-fg-muted focus:outline-none focus:border-accent"
+                      size="sm"
+                      className="flex-1"
                     />
                     {bookingReqTimes.length > 1 && (
                       <button onClick={() => setBookingReqTimes(bookingReqTimes.filter((_, j) => j !== i))} aria-label="Entfernen" className="p-1.5 text-fg-muted hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"><X size={16} aria-hidden="true" /></button>
@@ -12866,14 +12930,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               </div>
 
               {/* Message */}
-              <div>
-                <label className="text-[10px] text-fg-muted mb-1 block">{t("spaces.bookingRequestMessage")}</label>
-                <textarea aria-label={t('spaces.bookingRequestMessage')}
-                  value={bookingReqMessage} onChange={e => setBookingReqMessage(e.target.value)}
-                  placeholder={t("spaces.bookingRequestMsgPlaceholder")} rows={3}
-                  className="w-full bg-surface border border-line rounded-xl px-3 py-2.5 text-fg text-sm placeholder:text-fg-muted focus:outline-none focus:border-accent resize-none"
-                />
-              </div>
+              <TextField
+                form="multiline"
+                value={bookingReqMessage}
+                onChange={setBookingReqMessage}
+                label={t("spaces.bookingRequestMessage")}
+                placeholder={t("spaces.bookingRequestMsgPlaceholder")}
+                rows={3}
+                size="sm"
+              />
 
               {/* Submit */}
               <div className="flex gap-2">
@@ -13025,23 +13090,22 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             </DialogClose>
           </div>
           <div className="space-y-3">
-            <div>
-              <label className="text-[10px] text-fg-muted mb-1 block" htmlFor="edit-template-title">{t("spaces.bookingTemplateTitle")}</label>
-              <input
-                id="edit-template-title"
-                type="text" value={editTemplateTitle} onChange={e => setEditTemplateTitle(e.target.value)}
-                placeholder={t("spaces.bookingTitlePlaceholder")}
-                className="w-full bg-surface border border-line rounded-xl px-3 py-2.5 text-fg text-sm placeholder:text-fg-muted focus:outline-none focus:border-accent"
-              />
-            </div>
-            <div>
-              <label className="text-[10px] text-fg-muted mb-1 block" htmlFor="edit-template-date">{t("spaces.bookingDateLabel")}</label>
-              <input
-                id="edit-template-date"
-                type="date" value={editTemplateDate} onChange={e => setEditTemplateDate(e.target.value)}
-                className="w-full bg-surface border border-line rounded-xl px-3 py-2.5 text-fg text-sm focus:outline-none focus:border-accent"
-              />
-            </div>
+            <TextField
+              id="edit-template-title"
+              value={editTemplateTitle}
+              onChange={setEditTemplateTitle}
+              label={t("spaces.bookingTemplateTitle")}
+              placeholder={t("spaces.bookingTitlePlaceholder")}
+              size="sm"
+            />
+            <TextField
+              id="edit-template-date"
+              form="date"
+              value={editTemplateDate}
+              onChange={setEditTemplateDate}
+              label={t("spaces.bookingDateLabel")}
+              size="sm"
+            />
             <div>
               <label className="text-[10px] text-fg-muted mb-1 block">{t("spaces.bookingMaxPerMemberLabel")}</label>
               <div className="grid grid-cols-5 gap-2">
@@ -13144,18 +13208,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             {req === 'fullName' && (
               <div className="space-y-2">
                 <p className="text-sm text-fg-muted leading-relaxed">{t('spaces.joinReqFullName')}</p>
-                <label htmlFor="join-full-name" className="block text-[10px] font-bold text-fg-muted uppercase tracking-wider">{t('spaces.joinFullNameLabel')}</label>
-                <input
+                <TextField
                   id="join-full-name"
-                  type="text"
                   value={joinFullNameInput}
-                  onChange={e => setJoinFullNameInput(e.target.value)}
+                  onChange={setJoinFullNameInput}
+                  label={t('spaces.joinFullNameLabel')}
+                  hint={t('spaces.joinReqFullNameHint')}
                   placeholder={t('spaces.joinFullNamePlaceholder')}
                   maxLength={100}
                   autoComplete="name"
-                  className="w-full min-h-[44px] bg-surface border border-line rounded-xl px-3 py-2.5 text-sm text-fg placeholder:text-fg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  size="sm"
                 />
-                <p className="text-[11px] text-fg-muted leading-relaxed">{t('spaces.joinReqFullNameHint')}</p>
               </div>
             )}
 
@@ -13258,14 +13321,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 </div>
 
                 <div>
-                  <label className="text-[10px] text-fg-muted mb-1 block uppercase tracking-wider">{t('spaces.reportNote')}</label>
-                  <textarea aria-label={t('spaces.reportNote')}
+                  <TextField
+                    form="multiline"
                     value={reportNote}
-                    onChange={e => setReportNote(e.target.value)}
+                    onChange={setReportNote}
+                    label={t('spaces.reportNote')}
                     placeholder={t('spaces.reportNotePlaceholder')}
                     rows={3}
                     maxLength={500}
-                    className="w-full bg-surface border border-line rounded-xl px-3 py-2.5 text-fg text-sm placeholder:text-fg-muted focus:outline-none focus:border-accent resize-none"
+                    size="sm"
                   />
                 </div>
 
@@ -13401,17 +13465,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 <p className="text-[10px] text-fg-muted mt-1.5">{t('spaces.softBlockDurationHint')}</p>
               </div>
 
-              <div>
-                <label className="text-[10px] text-fg-muted mb-1 block uppercase tracking-wider">{t('spaces.softBlockReasonLabel')}</label>
-                <textarea aria-label={t('spaces.softBlockReasonLabel')}
-                  value={softBlockReason}
-                  onChange={e => setSoftBlockReason(e.target.value)}
-                  placeholder={t('spaces.softBlockReasonPlaceholder')}
-                  rows={3}
-                  maxLength={500}
-                  className="w-full bg-surface border border-line rounded-xl px-3 py-2.5 text-fg text-sm placeholder:text-fg-muted focus:outline-none focus:border-danger resize-none"
-                />
-              </div>
+              <TextField
+                form="multiline"
+                value={softBlockReason}
+                onChange={setSoftBlockReason}
+                label={t('spaces.softBlockReasonLabel')}
+                placeholder={t('spaces.softBlockReasonPlaceholder')}
+                rows={3}
+                maxLength={500}
+                size="sm"
+              />
 
               <div className="flex gap-2">
                 <Button variant="secondary" onClick={() => { setSoftBlockSheet(null); setSoftBlockSuggestion(null); }} className="flex-1 text-fg-muted">{t('common.cancel')}</Button>
@@ -13492,17 +13555,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 <div className="text-xs text-fg-muted leading-relaxed">{t('spaces.permanentBanSheetHint')}</div>
               </div>
 
-              <div>
-                <label className="text-[10px] text-fg-muted mb-1 block uppercase tracking-wider">{t('spaces.permanentBanReasonLabel')}</label>
-                <textarea aria-label={t('spaces.permanentBanReasonLabel')}
-                  value={permanentBanReason}
-                  onChange={e => setPermanentBanReason(e.target.value)}
-                  placeholder={t('spaces.permanentBanReasonPlaceholder')}
-                  rows={3}
-                  maxLength={500}
-                  className="w-full bg-surface border border-line rounded-xl px-3 py-2.5 text-fg text-sm placeholder:text-fg-muted focus:outline-none focus:border-danger resize-none"
-                />
-              </div>
+              <TextField
+                form="multiline"
+                value={permanentBanReason}
+                onChange={setPermanentBanReason}
+                label={t('spaces.permanentBanReasonLabel')}
+                placeholder={t('spaces.permanentBanReasonPlaceholder')}
+                rows={3}
+                maxLength={500}
+                size="sm"
+              />
 
               <div className="flex gap-2">
                 <Button variant="secondary" onClick={() => setPermanentBanSheet(null)} className="flex-1 text-fg-muted">{t('common.cancel')}</Button>
@@ -13593,97 +13655,96 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               <p className="text-xs text-fg-muted leading-relaxed">{t('spaces.publicUrlSheetIntro')}</p>
 
               {/* Slug-Wunsch */}
-              <div className="space-y-1">
-                <label className="text-[11px] text-fg-muted">{t('spaces.publicUrlSlugLabel')}</label>
-                <div className="flex items-center gap-2 bg-background border border-line rounded-xl px-3 py-2 focus-within:border-accent transition-all">
-                  <span className="text-xs text-fg-muted font-mono">aregoland.eu/</span>
-                  <input aria-label={t('spaces.publicUrlSlugLabel')}
-                    type="text"
-                    value={urlSlug}
-                    onChange={e => setUrlSlug(e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, ''))}
-                    placeholder="mein-raum"
-                    autoFocus
-                    maxLength={40}
-                    className="flex-1 bg-transparent text-sm text-fg placeholder:text-fg-muted focus:outline-none font-mono"
-                  />
-                  {urlSlugStatus === "checking" && <span className="text-[10px] text-fg-muted">…</span>}
-                  {urlSlugStatus === "available" && <Check size={14} className="text-accent"  aria-hidden="true" />}
-                  {(urlSlugStatus === "taken" || urlSlugStatus === "reserved" || urlSlugStatus === "invalid_format") && <X size={14} className="text-danger"  aria-hidden="true" />}
-                </div>
-                {urlSlugStatus === "available" && <p className="text-[10px] text-accent">{t('spaces.publicUrlSlugAvailable')}</p>}
-                {urlSlugStatus === "taken" && <p className="text-[10px] text-danger">{t('spaces.publicUrlSlugTaken')}</p>}
-                {urlSlugStatus === "reserved" && <p className="text-[10px] text-danger">{t('spaces.publicUrlSlugReserved')}</p>}
-                {urlSlugStatus === "invalid_format" && <p className="text-[10px] text-danger">{t('spaces.publicUrlSlugInvalid')}</p>}
-                <p className="text-[10px] text-fg-muted">{t('spaces.publicUrlSlugHint')}</p>
-              </div>
+              {/* Die Adresse „aregoland.eu/" sass als Zierde IM Feld; das
+                  Eingabefeld (0.1.37) gibt seine Fläche nicht her. Sie steht
+                  jetzt in der Hilfszeile, die gleich die ganze Adresse zeigt.
+                  Der belegt/frei-Stand ist die Fehler- bzw. Hilfszeile des
+                  Feldes — vorher vier eigene Zeilen darunter. */}
+              <TextField
+                value={urlSlug}
+                onChange={v => setUrlSlug(v.toLowerCase().replace(/[^a-z0-9_-]/g, ''))}
+                label={t('spaces.publicUrlSlugLabel')}
+                placeholder="mein-raum"
+                autoFocus
+                maxLength={40}
+                size="sm"
+                error={
+                  urlSlugStatus === "taken" ? t('spaces.publicUrlSlugTaken')
+                  : urlSlugStatus === "reserved" ? t('spaces.publicUrlSlugReserved')
+                  : urlSlugStatus === "invalid_format" ? t('spaces.publicUrlSlugInvalid')
+                  : undefined
+                }
+                hint={
+                  urlSlugStatus === "available" ? t('spaces.publicUrlSlugAvailable')
+                  : `aregoland.eu/${urlSlug || "mein-raum"} — ${t('spaces.publicUrlSlugHint')}`
+                }
+              />
 
               <div className="space-y-3 pt-2 border-t border-line">
                 <p className="text-[11px] font-bold text-fg-muted uppercase tracking-wider">{t('spaces.publicUrlImpressumTitle')}</p>
 
-                <div className="space-y-1">
-                  <label className="text-[11px] text-fg-muted">{t('spaces.publicUrlNameLabel')}</label>
-                  <input aria-label={t('spaces.publicUrlNameLabel')}
-                    type="text" value={urlName} onChange={e => setUrlName(e.target.value)}
-                    placeholder={t('spaces.publicUrlNamePlaceholder')}
-                    className="w-full bg-background border border-line rounded-xl px-3 py-2 text-sm text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent transition-all"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-[11px] text-fg-muted">{t('spaces.publicUrlStreetLabel')}</label>
-                  <input aria-label={t('spaces.publicUrlStreetLabel')}
-                    type="text" value={urlStreet} onChange={e => setUrlStreet(e.target.value)}
-                    placeholder={t('spaces.publicUrlStreetPlaceholder')}
-                    className="w-full bg-background border border-line rounded-xl px-3 py-2 text-sm text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent transition-all"
-                  />
-                </div>
-
+                <TextField
+                  value={urlName}
+                  onChange={setUrlName}
+                  label={t('spaces.publicUrlNameLabel')}
+                  placeholder={t('spaces.publicUrlNamePlaceholder')}
+                  size="sm"
+                />
+                <TextField
+                  value={urlStreet}
+                  onChange={setUrlStreet}
+                  label={t('spaces.publicUrlStreetLabel')}
+                  placeholder={t('spaces.publicUrlStreetPlaceholder')}
+                  autoComplete="street-address"
+                  size="sm"
+                />
                 <div className="grid grid-cols-3 gap-2">
-                  <div className="space-y-1">
-                    <label className="text-[11px] text-fg-muted">{t('spaces.publicUrlPlzLabel')}</label>
-                    <input aria-label={t('spaces.publicUrlPlzLabel')}
-                      type="text" value={urlPlz} onChange={e => setUrlPlz(e.target.value)}
-                      placeholder="12345"
-                      className="w-full bg-background border border-line rounded-xl px-3 py-2 text-sm text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent transition-all"
-                    />
-                  </div>
-                  <div className="space-y-1 col-span-2">
-                    <label className="text-[11px] text-fg-muted">{t('spaces.publicUrlCityLabel')}</label>
-                    <input aria-label={t('spaces.publicUrlCityLabel')}
-                      type="text" value={urlCity} onChange={e => setUrlCity(e.target.value)}
-                      placeholder={t('spaces.publicUrlCityPlaceholder')}
-                      className="w-full bg-background border border-line rounded-xl px-3 py-2 text-sm text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent transition-all"
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-[11px] text-fg-muted">{t('spaces.publicUrlCountryLabel')}</label>
-                  <input aria-label={t('spaces.publicUrlCountryLabel')}
-                    type="text" value={urlCountry} onChange={e => setUrlCountry(e.target.value)}
-                    placeholder="Deutschland"
-                    className="w-full bg-background border border-line rounded-xl px-3 py-2 text-sm text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent transition-all"
+                  <TextField
+                    value={urlPlz}
+                    onChange={setUrlPlz}
+                    label={t('spaces.publicUrlPlzLabel')}
+                    placeholder="12345"
+                    inputMode="numeric"
+                    autoComplete="postal-code"
+                    size="sm"
+                  />
+                  <TextField
+                    value={urlCity}
+                    onChange={setUrlCity}
+                    label={t('spaces.publicUrlCityLabel')}
+                    placeholder={t('spaces.publicUrlCityPlaceholder')}
+                    autoComplete="address-level2"
+                    size="sm"
+                    className="col-span-2"
                   />
                 </div>
-
-                <div className="space-y-1">
-                  <label className="text-[11px] text-fg-muted">{t('spaces.publicUrlContactLabel')}</label>
-                  <input aria-label={t('spaces.publicUrlContactLabel')}
-                    type="text" value={urlContact} onChange={e => setUrlContact(e.target.value)}
-                    placeholder={t('spaces.publicUrlContactPlaceholder')}
-                    className="w-full bg-background border border-line rounded-xl px-3 py-2 text-sm text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent transition-all"
-                  />
-                  <p className="text-[10px] text-fg-muted">{t('spaces.publicUrlContactHint')}</p>
-                </div>
+                <TextField
+                  value={urlCountry}
+                  onChange={setUrlCountry}
+                  label={t('spaces.publicUrlCountryLabel')}
+                  placeholder="Deutschland"
+                  autoComplete="country-name"
+                  size="sm"
+                />
+                <TextField
+                  value={urlContact}
+                  onChange={setUrlContact}
+                  label={t('spaces.publicUrlContactLabel')}
+                  hint={t('spaces.publicUrlContactHint')}
+                  placeholder={t('spaces.publicUrlContactPlaceholder')}
+                  size="sm"
+                />
               </div>
 
-              <div className="space-y-1 pt-2 border-t border-line">
-                <label className="text-[11px] text-fg-muted">{t('spaces.publicUrlNotesLabel')}</label>
-                <textarea aria-label={t('spaces.publicUrlNotesLabel')}
-                  value={urlNotes} onChange={e => setUrlNotes(e.target.value)}
+              <div className="pt-2 border-t border-line">
+                <TextField
+                  form="multiline"
+                  value={urlNotes}
+                  onChange={setUrlNotes}
+                  label={t('spaces.publicUrlNotesLabel')}
                   placeholder={t('spaces.publicUrlNotesPlaceholder')}
                   rows={3}
-                  className="w-full bg-background border border-line rounded-xl px-3 py-2 text-sm text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent transition-all resize-none"
+                  size="sm"
                 />
               </div>
 
@@ -13811,18 +13872,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   </button>
                 </div>
 
-                <div className="space-y-1">
-                  <label className="text-[11px] text-fg-muted">{t('spaces.createRoomName')}</label>
-                  <input aria-label={t('spaces.createRoomName')}
-                    type="text"
-                    value={roomName}
-                    onChange={e => setRoomName(e.target.value)}
-                    placeholder={t('spaces.createRoomNamePlaceholder')}
-                    autoFocus
-                    maxLength={60}
-                    className="w-full bg-background border border-line rounded-xl px-3 py-2 text-sm text-fg placeholder:text-fg-muted focus:outline-none focus:border-icon-violet transition-all"
-                  />
-                </div>
+                <TextField
+                  value={roomName}
+                  onChange={setRoomName}
+                  label={t('spaces.createRoomName')}
+                  placeholder={t('spaces.createRoomNamePlaceholder')}
+                  autoFocus
+                  maxLength={60}
+                  size="sm"
+                />
 
                 <div className="space-y-1">
                   <label className="text-[11px] text-fg-muted">{t('spaces.createRoomMembers')}</label>
@@ -13922,31 +13980,26 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
               <p className="text-xs text-fg-muted leading-relaxed">{t('spaces.nodesAddIntro')}</p>
 
-              <div className="space-y-1.5">
-                <label htmlFor="add-node-token" className="block text-xs text-fg-muted">{t('spaces.nodesTokenLabel')}</label>
-                <textarea
-                  id="add-node-token"
-                  value={addNodeToken}
-                  onChange={e => { setAddNodeToken(e.target.value); setAddNodeError(null); }}
-                  placeholder={t('spaces.nodesTokenPlaceholder')}
-                  rows={3}
-                  className="w-full bg-surface border border-line rounded-xl px-3 py-2.5 text-sm text-fg font-mono placeholder:text-fg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus:border-accent break-all"
-                />
-                <p className="text-[10px] text-fg-muted leading-relaxed">{t('spaces.nodesTokenHint')}</p>
-              </div>
-
-              <div className="space-y-1.5">
-                <label htmlFor="add-node-label" className="block text-xs text-fg-muted">{t('spaces.nodesLabelLabel')}</label>
-                <input
-                  id="add-node-label"
-                  type="text"
-                  value={addNodeLabel}
-                  onChange={e => setAddNodeLabel(e.target.value)}
-                  placeholder={t('spaces.nodesLabelPlaceholder')}
-                  maxLength={120}
-                  className="w-full bg-surface border border-line rounded-xl px-3 py-2.5 text-sm text-fg placeholder:text-fg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus:border-accent min-h-11"
-                />
-              </div>
+              <TextField
+                id="add-node-token"
+                form="multiline"
+                value={addNodeToken}
+                onChange={v => { setAddNodeToken(v); setAddNodeError(null); }}
+                label={t('spaces.nodesTokenLabel')}
+                hint={t('spaces.nodesTokenHint')}
+                placeholder={t('spaces.nodesTokenPlaceholder')}
+                rows={3}
+                size="sm"
+              />
+              <TextField
+                id="add-node-label"
+                value={addNodeLabel}
+                onChange={setAddNodeLabel}
+                label={t('spaces.nodesLabelLabel')}
+                placeholder={t('spaces.nodesLabelPlaceholder')}
+                maxLength={120}
+                size="sm"
+              />
 
               <fieldset className="space-y-2">
                 <legend className="text-xs text-fg-muted mb-1">{t('spaces.nodesScopeQuestion')}</legend>
