@@ -37,7 +37,7 @@ import {
   RESTORE_FLUSH_EVENT,
   type IncomingRestoreRequest,
 } from "@/app/lib/history-restore";
-import { resolveCanonicalRoomId, getPeerIdFromRoomId } from "@/app/lib/app-helpers";
+import { resolveCanonicalRoomId, getPeerIdFromRoomId, resolveGroupSenderName } from "@/app/lib/app-helpers";
 import { notifyCallHandledElsewhere, CALL_HANDLED_ELSEWHERE_EVENT, type CallHandledElsewhereDetail } from "@/app/lib/call-ring-sync";
 import Button from "./Button";
 import AppHeader from "./AppHeader";
@@ -795,6 +795,46 @@ export default function ChatScreen({
     window.addEventListener('aregoland-group-members-changed', refresh);
     return () => window.removeEventListener('aregoland-group-members-changed', refresh);
   }, [isGroup, chatId]);
+
+  // Forgejo #98: Der Absender-Name über einer Gruppen-Blase wird beim RENDERN
+  // aufgelöst statt aus dem beim Empfang eingefrorenen `senderLabel` gelesen.
+  // Zwei Gründe: (1) Alt-Nachrichten tragen dort noch die rohe Geräte-ID, weil
+  // ein namenloses Konto seine Kennung als `senderName` mitschickt — die
+  // Kennung darf nie in der Oberfläche stehen; (2) ein später gelernter Name
+  // (Kontakt-Austausch, Gruppen-Mitgliederliste) greift so rückwirkend für den
+  // ganzen Verlauf. Je Absender EINMAL aufgelöst; der jüngste mitgereiste Name
+  // gewinnt, darum von hinten.
+  const groupSenderNames = useMemo(() => {
+    const out = new Map<string, string>();
+    if (!isGroup) return out;
+    // Bewusste Abhängigkeit: der Auflöser liest die Mitglieder-Liste der
+    // Gruppe. Wächst sie (Bootstrap nach der ersten Nachricht), muss der Name
+    // neu bestimmt werden — der Zähler ist das einzige Signal dafür.
+    void groupMemberCount;
+    const myDeviceId = loadIdentity()?.deviceId ?? null;
+    for (let i = messages.length - 1; i >= 0; i--) {
+      const m = messages[i];
+      const id = m.senderDeviceId;
+      if (!id || out.has(id)) continue;
+      out.set(id, resolveGroupSenderName({
+        groupId: chatId,
+        senderDeviceId: id,
+        wireName: m.senderLabel,
+        myDeviceId,
+      }));
+    }
+    return out;
+  }, [isGroup, chatId, messages, groupMemberCount]);
+
+  /** Was über der Blase steht — nie eine rohe Kennung, sonst nichts. */
+  const groupSenderLabelFor = useCallback((m: Message): string | null => {
+    if (!isGroup || m.sender !== 'them') return null;
+    if (m.senderDeviceId) return groupSenderNames.get(m.senderDeviceId) ?? null;
+    // Ohne Geräte-ID ist das gespeicherte Label alles, was es gibt (Alt-Bestand).
+    const raw = m.senderLabel?.trim();
+    if (!raw) return null;
+    return isDeviceId(raw) ? t('menschen.unknownLabel') : raw;
+  }, [isGroup, groupSenderNames, t]);
 
   // 68: Chat-Kopf nutzt dieselbe geteilte Profil-Quelle wie das Kontakt-Detail
   // (63a/63c) — Name, Bild und Status-Text aus getSharedContactProfile, Fallback
@@ -2631,10 +2671,11 @@ export default function ChatScreen({
                     würde gleichzeitig losgehen und kollidieren. Kopieren geht auf
                     Touch über den Menü-Eintrag; am Desktop bleibt Text markierbar. */}
                 <div className={`max-w-[75%] min-w-0 rounded-2xl px-4 py-2 shadow-sm relative group cursor-pointer overflow-hidden pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none] ${msg.sender === "me" ? "bg-accent text-accent-fg rounded-se-none" : "bg-surface text-fg rounded-ss-none border border-line"}`}>
-                  {/* 1188: Sender-Label über them-Bubbles im Gruppen-Chat. */}
-                  {isGroup && msg.sender === 'them' && msg.senderLabel && (
+                  {/* 1188: Sender-Label über them-Bubbles im Gruppen-Chat.
+                      Forgejo #98: beim Rendern aufgelöst (groupSenderLabelFor). */}
+                  {groupSenderLabelFor(msg) && (
                     <p className="text-[11px] font-semibold text-accent mb-1 truncate">
-                      {msg.senderLabel}
+                      {groupSenderLabelFor(msg)}
                     </p>
                   )}
                   {/* Zitat/Anhang tönen sich über currentColor aus der Blasen-

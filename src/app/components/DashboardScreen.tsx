@@ -27,6 +27,7 @@ import { MODULE_COLORS } from "@/app/lib/module-colors";
 import { TILE_ICON_SET, TONE_SOLID, TONE_RING, getAllTileImages, TILE_IMAGE_EVENT } from "@/app/lib/tile-personalization";
 import { loadIdentity } from "@/app/auth/identity";
 import AppHeader from "./AppHeader";
+import Badge from "./Badge";
 
 /**
  * Nur die Stunde aus einem ISO-Zeitstempel für die kompakte Kopf-Vorschau.
@@ -47,10 +48,17 @@ interface DashboardScreenProps {
   onOpenSettings: () => void;
   onOpenHelp?: () => void;
   onOpenWeather?: () => void;
+  /** Ungelesene über ALLE Chats — der Zähler an der Menschen-Kachel. */
   chatUnreadCount?: number;
+  /**
+   * Ungelesene aus den GRUPPEN-Chats — der Zähler an der Kreis-Kachel
+   * (Forgejo #98). Bewusst eine eigene Zahl: bestehende Gruppen laufen auch in
+   * der Menschen-Liste mit, die Menschen-Kachel zählt also weiter alles.
+   */
+  kreisUnreadCount?: number;
 }
 
-export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenWeather, chatUnreadCount = 0 }: DashboardScreenProps) {
+export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenWeather, chatUnreadCount = 0, kreisUnreadCount = 0 }: DashboardScreenProps) {
   const [weatherLoc, setWeatherLoc] = useState<WeatherLocation | null>(() => getActiveLocation());
   const [weatherSnap, setWeatherSnap] = useState<WeatherSnapshot | null>(() => {
     const loc = getActiveLocation();
@@ -182,6 +190,14 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
     window.addEventListener(TILE_IMAGE_EVENT, load);
     return () => { alive = false; window.removeEventListener(TILE_IMAGE_EVENT, load); };
   }, []);
+
+  /**
+   * Der Ungelesen-Stand EINER Kachel. Nur die beiden Kacheln, hinter denen
+   * Chats liegen, tragen einen Zähler: Menschen (alle Chats) und Kreis (nur die
+   * Gruppen-Chats, Forgejo #98). Alles andere bleibt ohne.
+   */
+  const tileUnread = (id: DashboardTileId): number =>
+    id === 'menschen' ? chatUnreadCount : id === 'kreis' ? kreisUnreadCount : 0;
 
   const TILES = useMemo(
     () =>
@@ -340,15 +356,20 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
                   ) : (
                     <tile.icon size={three ? 26 : 32} aria-hidden="true" />
                   )}
-                  {tile.id === 'menschen' && chatUnreadCount > 0 && (
-                    <>
-                      <span aria-hidden="true" className="absolute -top-2 -end-2 min-w-[22px] h-[22px] px-1.5 flex items-center justify-center bg-danger text-danger-fg text-xs font-bold rounded-full shadow-lg">
-                        {chatUnreadCount > 99 ? '99+' : chatUnreadCount}
-                      </span>
-                      {/* 586p: Ungelesen-Zahl als Text für Screenreader — der rote Badge
-                          ist rein visuell (aria-hidden), sonst bliebe die Zahl stumm. */}
-                      <span className="sr-only">{t('dashboard.unreadAria', { count: chatUnreadCount })}</span>
-                    </>
+                  {/* Ungelesen-Zähler an der Kachel — Menschen zählt ALLE Chats,
+                      Kreis nur die Gruppen (Forgejo #98: „auch nichts auf Kachel
+                      selbst"). Baustein `Badge form="count"` (0.1.39) statt der
+                      früher hier selbst gebauten Pille; er nennt seinen Stand
+                      selbst in Worten (`ariaLabel`), die Zahl ist also nicht
+                      mehr stumm. */}
+                  {tileUnread(tile.id) > 0 && (
+                    <Badge
+                      form="count"
+                      tone="danger"
+                      count={tileUnread(tile.id)}
+                      ariaLabel={t('dashboard.unreadAria', { count: tileUnread(tile.id) })}
+                      className="absolute -top-2 -end-2 shadow-lg"
+                    />
                   )}
                 </div>
                 <span className={`${three ? "text-sm" : "text-lg"} font-bold text-fg text-center leading-tight`}>{tile.label}</span>

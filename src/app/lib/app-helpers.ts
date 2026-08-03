@@ -6,7 +6,7 @@
 import { isChildStrangerScreened } from "@/app/lib/child-lock";
 import { isDeviceId } from "@/app/auth/crypto";
 import { forwardStrangerRequestToGuardians } from "@/app/lib/parent-inbox";
-import { type GroupMember } from "@/app/lib/menschen-group-members";
+import { loadGroupMembers, type GroupMember } from "@/app/lib/menschen-group-members";
 import { deriveRoomId } from "@/app/auth/share";
 import { loadContacts } from "@/app/auth/contacts";
 import { findContactByDevice } from "@/app/lib/contact-device-rosters";
@@ -121,6 +121,58 @@ export function resolveMemberName(deviceId: string, myDeviceId: string): string 
 export function resolveKnownMemberName(deviceId: string, myDeviceId: string): string | null {
   if (deviceId && deviceId === myDeviceId) return ownKnownDisplayName();
   return resolveKnownSenderName(deviceId);
+}
+
+/**
+ * Anzeigename des ABSENDERS einer Gruppen-Nachricht — für die Blase, die
+ * Chat-Vorschau, den flüchtigen Hinweis und die System-Benachrichtigung.
+ *
+ * Eine Gruppen-Nachricht bringt den Namen des Absenders selbst mit
+ * (`senderName` auf der Leitung). Der ist aber NICHT verlässlich: bei
+ * namenloser Konto-Erstellung fällt `identity.displayName` auf die rohe
+ * Geräte-ID zurück (`identity.ts`) und reist so mit — der Empfänger zeigte dann
+ * die Kennung als „Name" (Forgejo #98). Die Kennung gehört nie in die
+ * Oberfläche (439k/711).
+ *
+ * Ein Gruppen-Mitglied muss außerdem kein 1:1-Kontakt von mir sein; dann kennt
+ * nur die Mitglieder-Liste der Gruppe einen Namen. Reihenfolge darum:
+ *
+ * 1. eigenes Gerät → der eigene Name ({@link ownKnownDisplayName}),
+ * 2. lokal bekannter ECHTER Name ({@link resolveKnownSenderName} — verknüpftes
+ *    Kind → Kontakt → geteiltes Profil → Chat-Eintrag),
+ * 3. der mitgereiste `senderName`, sofern er keine Geräte-ID ist,
+ * 4. das Gruppen-Mitglieder-Profil (`aregoland_group_members`),
+ * 5. die lesbare AL-ID als Notlösung,
+ * 6. „Unbekannt".
+ *
+ * Die AL-ID (Schritt 5) steht bewusst HINTER Leitung und Mitglieder-Liste:
+ * `resolveKnownSenderName` gibt sie schon zurück, wenn sonst nichts bekannt ist
+ * — ein echter Name aus der Gruppe ist aber besser als eine Kennung.
+ */
+export function resolveGroupSenderName(args: {
+  groupId: string;
+  senderDeviceId: string;
+  /** Der auf der Leitung mitgereiste Name des Absenders (ungeprüft). */
+  wireName?: string;
+  /** Eigene Geräte-ID — die Selbst-Auflösung kennt der Resolver sonst nicht. */
+  myDeviceId?: string | null;
+}): string {
+  const { groupId, senderDeviceId, wireName, myDeviceId } = args;
+  if (senderDeviceId && myDeviceId && senderDeviceId === myDeviceId) {
+    return ownDisplayName();
+  }
+  const alId = senderDeviceId ? resolveContactAlId(senderDeviceId) : null;
+  const local = senderDeviceId ? resolveKnownSenderName(senderDeviceId) : null;
+  // Ein echter Name gewinnt sofort; die AL-ID hebt sich der Resolver für unten auf.
+  if (local && local !== alId) return local;
+  const wire = wireName?.trim();
+  if (wire && !isDeviceId(wire) && wire !== senderDeviceId) return wire;
+  const member = groupId && senderDeviceId
+    ? loadGroupMembers(groupId).find((m) => m.deviceId === senderDeviceId)?.displayName?.trim()
+    : undefined;
+  if (member && !isDeviceId(member) && member !== senderDeviceId) return member;
+  if (local) return local; // = die AL-ID, lesbarer als gar nichts
+  return i18n.t("menschen.unknownLabel");
 }
 
 /**

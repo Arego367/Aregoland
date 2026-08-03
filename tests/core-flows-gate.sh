@@ -272,6 +272,22 @@ SMOKE_TESTS=(
   # Gegenprobe vor dem Eintragen: alten Fallback (displayName || deviceId)
   # wiederhergestellt -> 11 Pruefungen rot. Ohne Browser (~1 s).
   tests/space-member-name.smoke.mjs
+  # GRUPPEN-CHAT — Absender-Name + Ungelesen (Support #98): Dieselbe Klasse eine
+  # Ecke weiter. Der Gruppen-Empfang nahm `senderName || senderDeviceId` — und
+  # `senderName` IST bei namenloser Konto-Erstellung die Geraete-ID, die reiste
+  # also durch bis in die Blase, die Chat-Vorschau und den Hinweis. Der Test
+  # sperrt die Regel 439k/711 fuer Gruppen (nie die rohe Kennung; Kontakt →
+  # Leitung → Gruppen-Mitglieder-Profil → AL-ID → Platzhalter, und der
+  # Mitglieder-Name kommt aus GENAU der Gruppe der Nachricht). Zweiter Teil:
+  # `getGroupUnread` zaehlt nur die Gruppen-Chats (Kreis-Kachel), waehrend
+  # `getTotalUnread` weiter alles zaehlt (Menschen-Kachel), und die Chat-Liste
+  # meldet Hochzaehlen/Leeren/Vorschau als Ereignis — ohne das merkte ein
+  # OFFENER Kreis-Bildschirm nie, dass etwas angekommen war. Gegenprobe vor dem
+  # Eintragen (jede Grenze einzeln entschaerft, jedes Mal rot): alte
+  # Leitungs-Logik `if (wire) return wire` -> 5 rot; Mitglieder-Profil aus der
+  # Kaskade -> 3 rot; `notifyChatsChanged` aus `incrementChatUnread` -> 1 rot.
+  # Ohne Browser (~1 s).
+  tests/group-sender-name.smoke.mjs
   # 863: Rollen-/Gründer-Signatur — Rollen-/Gründer-Änderungen tragen die Gründer-
   # Unterschrift (bzw. re-derivierte Nachfolge); ein Empfänger verwirft jede
   # unberechtigte Rollen-/Gründer-Änderung, echte greifen weiter.

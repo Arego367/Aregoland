@@ -23,6 +23,23 @@ export interface PersistedChat {
   roomId: string;
 }
 
+/**
+ * Die Chat-Liste hat sich geändert — Vorschau, Sortierung oder Ungelesen-Zähler
+ * (Forgejo #98). Wer die Liste zeigt, hört darauf und lädt neu.
+ *
+ * Vorher gab es dafür nur den React-Zähler `chatListVersion` in `App.tsx`, den
+ * ausschließlich die Menschen-Liste bekam. Der Kreis stand daneben und merkte
+ * nicht, dass in einer Gruppe etwas angekommen war, solange er offen war: die
+ * Karte behielt ihren alten Stand, bis der Bildschirm neu aufgebaut wurde.
+ */
+export const CHATS_CHANGED_EVENT = 'aregoland-chats-changed';
+
+function notifyChatsChanged(): void {
+  try {
+    window.dispatchEvent(new CustomEvent(CHATS_CHANGED_EVENT));
+  } catch { /* kein window (Test/Worker) */ }
+}
+
 export function loadPersistedChats(): PersistedChat[] {
   try {
     return JSON.parse(localStorage.getItem(CHATS_KEY) ?? '[]');
@@ -66,6 +83,7 @@ export function updateChatLastMessage(id: string, text: string): void {
   all.splice(idx, 1);
   all.unshift(updated);
   localStorage.setItem(CHATS_KEY, JSON.stringify(all));
+  notifyChatsChanged();
 }
 
 /**
@@ -91,6 +109,7 @@ export function applyMirroredChatPreview(roomId: string, text: string): void {
   all.splice(idx, 1);
   all.unshift(updated);
   localStorage.setItem(CHATS_KEY, JSON.stringify(all));
+  notifyChatsChanged();
 }
 
 /** Ungelesene Nachrichten um 1 erhöhen (ohne lastMessage zu ändern) */
@@ -100,6 +119,7 @@ export function incrementChatUnread(id: string): void {
   if (idx < 0) return;
   all[idx] = { ...all[idx], unreadCount: all[idx].unreadCount + 1 };
   localStorage.setItem(CHATS_KEY, JSON.stringify(all));
+  notifyChatsChanged();
 }
 
 /** Ungelesene Nachrichten auf 0 setzen (Chat wurde geöffnet) */
@@ -109,11 +129,22 @@ export function clearChatUnread(id: string): void {
   if (idx < 0 || all[idx].unreadCount === 0) return;
   all[idx] = { ...all[idx], unreadCount: 0 };
   localStorage.setItem(CHATS_KEY, JSON.stringify(all));
+  notifyChatsChanged();
 }
 
 /** Summe aller ungelesenen Nachrichten über alle Chats */
 export function getTotalUnread(): number {
   return loadPersistedChats().reduce((sum, c) => sum + c.unreadCount, 0);
+}
+
+/**
+ * Summe der ungelesenen Nachrichten über die GRUPPEN-Chats (Forgejo #98) — der
+ * Zähler an der Kreis-Kachel. Die Menschen-Kachel zeigt weiter die Summe über
+ * ALLE Chats ({@link getTotalUnread}); bestehende Gruppen bleiben ja auch in
+ * der Menschen-Liste sichtbar (`11 Kreis Modul.md` 11.4).
+ */
+export function getGroupUnread(): number {
+  return loadPersistedChats().reduce((sum, c) => (c.isGroup ? sum + c.unreadCount : sum), 0);
 }
 
 // ── Nachrichtenverlauf ────────────────────────────────────────────────────────

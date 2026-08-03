@@ -38,12 +38,13 @@ import RadioCardGroup from "./RadioCardGroup";
 import ActionRow from "./ActionRow";
 import NewGroupModal from "./NewGroupModal";
 import Button from "./Button";
+import Badge from "./Badge";
 import { AdaptiveSheet, DialogTitle } from "./ui/AppDialog";
 import { showAppToast } from "@/app/lib/app-toast";
 import { useDraft } from "@/app/hooks/use-draft";
 import ContentLink from "@/app/components/ContentLink";
 import { buildPersonIndex } from "@/app/lib/person-identity";
-import { loadPersistedChats, type PersistedChat } from "@/app/lib/chats";
+import { loadPersistedChats, CHATS_CHANGED_EVENT, type PersistedChat } from "@/app/lib/chats";
 import { loadGroupMeta, loadGroupMembers } from "@/app/lib/menschen-group-members";
 import { loadInbox as loadProposalInbox } from "@/app/lib/calendar-proposals";
 import {
@@ -309,6 +310,11 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     window.addEventListener(MOMENTS_EVENT, refresh);
     window.addEventListener("aregoland-linked-children-updated", refresh);
     window.addEventListener("aregoland-group-members-changed", refresh);
+    // Forgejo #98: Kommt eine Gruppen-Nachricht an, während der Kreis offen
+    // ist, änderte sich hier bisher nichts — der Ungelesen-Zähler an der Karte
+    // stand erst nach einem Neuaufbau des Bildschirms da. Die Chat-Liste meldet
+    // ihre Änderungen jetzt selbst (Vorschau, Sortierung, Ungelesen).
+    window.addEventListener(CHATS_CHANGED_EVENT, refresh);
     window.addEventListener("aregoland-calendar-proposals-inbox-changed", refresh);
     window.addEventListener(POCKET_MONEY_EVENT, refresh);
     window.addEventListener(FAMILY_ROUND_EVENT, refresh);
@@ -329,6 +335,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       window.removeEventListener(MOMENTS_EVENT, refresh);
       window.removeEventListener("aregoland-linked-children-updated", refresh);
       window.removeEventListener("aregoland-group-members-changed", refresh);
+      window.removeEventListener(CHATS_CHANGED_EVENT, refresh);
       window.removeEventListener("aregoland-calendar-proposals-inbox-changed", refresh);
       window.removeEventListener(POCKET_MONEY_EVENT, refresh);
       window.removeEventListener(FAMILY_ROUND_EVENT, refresh);
@@ -3224,16 +3231,33 @@ function GroupCard({ chat, isOpen, onToggle, onOpenChat, onCall, areas }: {
   areas: ReactNode;
 }) {
   const { t } = useTranslation();
-  const subtitle = chat.unreadCount > 0 ? t("kreis.groupUnread", { count: chat.unreadCount }) : (chat.lastMessage || undefined);
+  const unread = chat.unreadCount;
+  // Forgejo #98: Zugeklappt sagt die Karte den Stand doppelt — als Zähler-
+  // Schildchen an der Ecke des Bildchens (auf einen Blick sichtbar) UND als
+  // Text darunter. Farbe/Position allein trägt die Bedeutung nie (0.3), und
+  // der kleine graue Untertitel allein ging im Bild unter.
+  const subtitle = unread > 0 ? t("kreis.groupUnread", { count: unread }) : (chat.lastMessage || undefined);
+  const avatar = chat.avatarUrl
+    ? <img src={chat.avatarUrl} alt="" aria-hidden="true" className="w-9 h-9 rounded-full object-cover shrink-0" />
+    : <InitialBubble name={chat.name} tone={toneForId(chat.id)} />;
   return (
     <CollapsibleSection
       variant="card"
       title={chat.name}
       subtitle={subtitle}
       leading={
-        chat.avatarUrl
-          ? <img src={chat.avatarUrl} alt="" aria-hidden="true" className="w-9 h-9 rounded-full object-cover shrink-0" />
-          : <InitialBubble name={chat.name} tone={toneForId(chat.id)} />
+        unread > 0 ? (
+          <span className="relative inline-flex">
+            {avatar}
+            <Badge
+              form="count"
+              tone="danger"
+              count={unread}
+              ariaLabel={t("kreis.groupUnread", { count: unread })}
+              className="absolute -top-1 -end-1 shadow-lg"
+            />
+          </span>
+        ) : avatar
       }
       isOpen={isOpen}
       onToggle={onToggle}

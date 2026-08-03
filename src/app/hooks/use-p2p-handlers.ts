@@ -152,6 +152,7 @@ import {
   resolveCanonicalRoomId,
   routeStrangerForChildLock,
   resolveSenderDisplayName,
+  resolveGroupSenderName,
 } from "@/app/lib/app-helpers";
 import type { AppToastInfo } from "@/app/components/AppToast";
 import { nativeSetIncomingCallerName, nativeNotifyMissedCallCaller, suppressSystemIncomingCallUi, nativeEnrichWakeup } from "@/app/lib/native/bridge";
@@ -2408,13 +2409,28 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
 
       // 63a-Fallback: Name aus eingehender Nachricht nachführen, falls der
       // Kontakt seinen Namen geändert hat und (noch) kein profile_share ankam.
-      if (msg.senderDeviceId && msg.senderName) {
+      // Forgejo #98: NICHT, wenn der mitgereiste „Name" selbst die rohe
+      // Geräte-ID ist — bei namenloser Konto-Erstellung fällt
+      // `identity.displayName` genau darauf zurück (identity.ts) und reist mit.
+      // Sonst schriebe der Empfang die Kennung als Anzeigenamen in seinen
+      // Kontakt-Schnappschuss und würde sie überall zeigen (711 für
+      // profile_share, hier derselbe Fall über die Gruppen-Leitung).
+      if (msg.senderDeviceId && msg.senderName && !isDeviceId(msg.senderName)) {
         updateContactDisplayName(msg.senderDeviceId, msg.senderName);
       }
 
       const groupRoomId = msg.groupId;
       const msgId = msg.senderMsgId ?? `g2p-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-      const senderLabel = msg.senderName || msg.senderDeviceId;
+      // Forgejo #98: Absender IMMER als Name, nie als rohe Kennung — lokal
+      // bekannter Name → mitgereister Name → Gruppen-Mitglieder-Profil → AL-ID →
+      // „Unbekannt" (resolveGroupSenderName). Der Wert landet in der Blase, in
+      // der Chat-Vorschau, im flüchtigen Hinweis und in der Meldung.
+      const senderLabel = resolveGroupSenderName({
+        groupId: msg.groupId,
+        senderDeviceId: msg.senderDeviceId,
+        wireName: msg.senderName,
+        myDeviceId: me.deviceId,
+      });
       // Erst entdoppeln, dann die Bytes ablegen (s. 1:1-Empfang): der
       // Nachsende-Flush der Gruppen-Queue schickt dieselbe msgId erneut, und
       // eine frische Id vor der Prüfung ließe jedes Mal Bytes ohne Nachricht
@@ -2517,6 +2533,44 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             });
           },
         });
+        // Forgejo #98: Der Gruppen-Empfang hatte NUR den flüchtigen Hinweis —
+        // keine Meldung der Hülle und keine System-Benachrichtigung, anders als
+        // der 1:1-Empfang darüber. Wer den Hinweis verpasste (App im
+        // Hintergrund, anderer Bildschirm), erfuhr nichts. Gleiche Staffelung
+        // wie oben: Titel = Gruppe, Text = Absender (+ Vorschau bei „full"),
+        // bei „none" bleibt es generisch. Alles REIN LOKAL aufgelöst, nie über
+        // Push.
+        const groupGenericTitle = groupIsFile
+          ? i18n.t('settings.notifContentGenericFileTitle')
+          : i18n.t('settings.notifContentGenericTitle');
+        const groupGenericBody = groupIsFile
+          ? i18n.t('settings.notifContentGenericFileBody')
+          : i18n.t('settings.notifContentGenericBody');
+        const groupNotifTitle = groupPreviewLevel !== 'none' ? groupName : groupGenericTitle;
+        const groupNotifBody = groupPreviewLevel === 'full'
+          ? `${senderLabel}: ${preview}`
+          : groupPreviewLevel === 'sender'
+          ? senderLabel
+          : groupGenericBody;
+        if (groupDecision.show && groupPreviewLevel !== 'none') {
+          nativeEnrichWakeup(
+            groupIsFile ? 'file' : 'message',
+            groupNotifTitle,
+            groupNotifBody,
+            encodeNotificationTarget(targetForChat(groupRoomId)),
+          );
+        }
+        if (groupDecision.show) {
+          postAppNotification(groupNotifTitle, {
+            body: groupNotifBody,
+            icon: '/favicon.ico',
+            tag: `aregoland-msg-${groupRoomId}`,
+            silent: !groupDecision.sound,
+          }, targetForChat(groupRoomId));
+        }
+        if (groupDecision.vibrate && typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+          navigator.vibrate([200]);
+        }
       }
 
       // Vorschau + Sortierung nachziehen (für offenen wie geschlossenen Chat).
@@ -2625,8 +2679,17 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           // 448bd: Tippen auf den Einladungs-Toast öffnet die Gruppe.
           // 873g: gegen Master + 'messages'-Schalter gaten (vorher ungegated, G1).
           // Feuert ohnehin nur beim ERSTEN Bekanntwerden der Gruppe (kein Re-Spam).
+          // Forgejo #98: auch hier der NAME statt der rohen Kennung — derselbe
+          // Auflöser wie beim Gruppen-Empfang (Mitglieder-Liste steht oben
+          // schon), niemals `senderDeviceId` als Anzeige-Notlösung.
+          const inviterName = resolveGroupSenderName({
+            groupId: evt.groupId,
+            senderDeviceId: evt.senderDeviceId,
+            wireName: evt.senderName,
+            myDeviceId: loadIdentity()?.deviceId ?? null,
+          });
           if (decideNotif('messages', { chatId: evt.groupId }).show) setToast({
-            text: `${evt.senderName || evt.senderDeviceId} hat dich zur Gruppe „${groupName}" hinzugefügt`,
+            text: `${inviterName} hat dich zur Gruppe „${groupName}" hinzugefügt`,
             type: 'info',
             onClick: () => {
               openChatRef.current?.(evt.groupId, {

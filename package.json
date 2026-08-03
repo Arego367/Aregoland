@@ -34,6 +34,7 @@
     "test:guardian-grant-replay": "tsx tests/guardian-grant-replay.smoke.mjs",
     "test:guardian-delivery-selfprune": "tsx tests/guardian-delivery-selfprune.smoke.mjs",
     "test:group-areas": "tsx tests/group-areas.smoke.mjs",
+    "test:group-sender-name": "tsx tests/group-sender-name.smoke.mjs",
     "test:pinboard": "tsx tests/pinboard.smoke.mjs",
     "test:bring-list": "tsx tests/bring-list.smoke.mjs",
     "test:shopping-list": "tsx tests/shopping-list.smoke.mjs",

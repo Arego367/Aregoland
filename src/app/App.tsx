@@ -91,7 +91,8 @@ import { initBackground } from "@/app/lib/background";
 import { runGroupToSpaceRollbackOnce } from "@/app/lib/group-to-space-rollback";
 import {
   savePersistedChat, loadPersistedChats, updateChatLastMessage,
-  removePersistedChat, clearChatUnread, getTotalUnread,
+  removePersistedChat, clearChatUnread, getTotalUnread, getGroupUnread,
+  CHATS_CHANGED_EVENT,
   loadHistory, saveHistory, type StoredMessage,
   savePendingMessage, savePendingFile,
   removePendingMessages, removePendingFiles, updatePendingMessageText,
@@ -245,6 +246,8 @@ export default function App() {
   // Sub f (1070): Selbst-Lock — Modal blockiert App bis EUDI bestätigt
   const [accountLocked, setAccountLocked] = useState<boolean>(() => isSelfLocked());
   const [totalUnread, setTotalUnread] = useState(() => getTotalUnread());
+  // Forgejo #98: eigener Stand für die Kreis-Kachel — nur die Gruppen-Chats.
+  const [groupUnread, setGroupUnread] = useState(() => getGroupUnread());
   const [chatListVersion, setChatListVersion] = useState(0);
   const [contactsVersion, setContactsVersion] = useState(0);
   const [contactStatusMap, setContactStatusMap] = useState<Record<string, ContactStatus>>(() => loadContactStatuses());
@@ -684,6 +687,21 @@ export default function App() {
     };
     window.addEventListener("aregoland-open-emergency-help", open);
     return () => window.removeEventListener("aregoland-open-emergency-help", open);
+  }, []);
+
+  // Forgejo #98: EINE Quelle für beide Ungelesen-Zähler (Menschen-Kachel = alle
+  // Chats, Kreis-Kachel = nur Gruppen). Die Chat-Liste meldet jede Änderung
+  // selbst (chats.ts), statt dass jede Empfangs-/Öffnen-Stelle den Stand von
+  // Hand nachschiebt — so kann keine Stelle es vergessen (genau daran fehlte
+  // der Gruppen-Zähler an der Kachel ganz).
+  useEffect(() => {
+    const sync = () => {
+      setTotalUnread(getTotalUnread());
+      setGroupUnread(getGroupUnread());
+    };
+    sync();
+    window.addEventListener(CHATS_CHANGED_EVENT, sync);
+    return () => window.removeEventListener(CHATS_CHANGED_EVENT, sync);
   }, []);
 
   // ── Benachrichtigungs-Ziel: Empfangsseite ─────────────────────────────────
@@ -2761,6 +2779,7 @@ export default function App() {
       {currentScreen === "dashboard" && (
         <DashboardScreen
           chatUnreadCount={totalUnread}
+          kreisUnreadCount={groupUnread}
           onNavigate={(target) => {
             if (target === "menschen") setCurrentScreen("menschen");
             else if (target === "calendar") setCurrentScreen("calendar");
