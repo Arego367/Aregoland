@@ -23,6 +23,10 @@ import { stableBoundingBox } from './stable-box';
  *   - Mehrzeilig wächst mit dem Text und scrollt ab `maxRows`
  *   - Datum/Uhrzeit: KEIN natives `type="date"`/`type="time"`, von Hand tippbar,
  *     eigener Auswähler per Maus und Tastatur, Wert bleibt maschinenlesbar
+ *   - Vorschläge: KEIN natives `<datalist>`, Liste erst ab dem ersten Zeichen,
+ *     Treffer unabhängig von Groß-/Kleinschreibung und Umlaut-Schreibweise,
+ *     der getippte Text bleibt beim Durchgehen stehen, Übernahme per Eingabe
+ *     und per Klick, Esc lässt den Text wie er ist, Combobox-Rollen + Ansage
  *
  * Läuft über die baseURL gegen den Dev-Server DIESES Arbeitsordners
  * (playwright.config.ts + assert-own-dev-server.ts), nicht gegen ein Deployment.
@@ -283,5 +287,126 @@ test.describe('Eingabefeld (0.1.37)', () => {
     await sheet.getByRole('listbox', { name: 'Minuten' }).getByRole('option', { name: '45' }).click();
     await expect(field).toHaveValue('09:45');
     expect(await fired(page)).toContain('time:09:45');
+  });
+
+  test('Vorschläge: keine native Vorschlagsliste, und sie geht erst ab dem ersten Zeichen auf', async ({ page }) => {
+    await mount(page);
+    const field = page.locator(HOST).getByLabel('Mahlzeit');
+
+    // Das native `<datalist>` fährt die Liste des Betriebssystems hoch — genau
+    // das löst der Baustein ab (0.1.37).
+    expect(await page.locator(HOST).locator('datalist').count(), 'natives <datalist> im DOM').toBe(0);
+    await expect(field).not.toHaveAttribute('list', /./);
+
+    // Leeres Feld: nichts geht auf, auch nicht beim Antippen.
+    await field.click();
+    await expect(page.getByRole('listbox', { name: 'Vorschläge' })).toHaveCount(0);
+    await expect(field).toHaveAttribute('aria-expanded', 'false');
+
+    // Erstes Zeichen öffnet.
+    await field.pressSequentially('Nud');
+    const list = page.getByRole('listbox', { name: 'Vorschläge' });
+    await expect(list).toBeVisible();
+    await expect(field).toHaveAttribute('aria-expanded', 'true');
+    await expect(field).toHaveAttribute('aria-autocomplete', 'list');
+    await expect(list.getByRole('option')).toHaveCount(2);
+
+    // Die Trefferzahl wird angesagt — sonst merkt die Sprachausgabe nichts.
+    await expect(page.locator(HOST).getByText('2 Vorschläge')).toHaveCount(1);
+
+    // Ohne Treffer bleibt die Liste weg — keine leere Liste.
+    await field.fill('Zwiebelkuchen');
+    await expect(page.getByRole('listbox', { name: 'Vorschläge' })).toHaveCount(0);
+    await expect(field).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  test('Vorschläge: Treffer unabhängig von Groß/Klein und Umlaut-Schreibweise', async ({ page }) => {
+    await mount(page);
+    const field = page.locator(HOST).getByLabel('Mahlzeit');
+
+    // „muesli" muss „Müsli" finden — sonst sucht nur, wer die Umlaut-Taste trifft.
+    await field.click();
+    await field.pressSequentially('muesli');
+    const list = page.getByRole('listbox', { name: 'Vorschläge' });
+    await expect(list.getByRole('option')).toHaveCount(1);
+    await expect(list.getByRole('option').first()).toContainText('Müsli');
+
+    // Und andersherum, mit Großbuchstaben mitten drin.
+    await field.fill('');
+    await field.pressSequentially('SALAT');
+    await expect(list.getByRole('option')).toHaveCount(1);
+    await expect(list.getByRole('option').first()).toContainText('Nudelsalat');
+  });
+
+  test('Vorschläge: jede Zeile ist mindestens 44 px hoch und die Fundstelle steht halbfett da', async ({ page }) => {
+    await mount(page);
+    const field = page.locator(HOST).getByLabel('Mahlzeit');
+    await field.click();
+    await field.pressSequentially('Nudel');
+
+    const first = page.getByRole('listbox', { name: 'Vorschläge' }).getByRole('option').first();
+    const box = await stableBoundingBox(first);
+    expect(box.height, 'Vorschlags-Zeile unter 44 px hoch').toBeGreaterThanOrEqual(44);
+
+    // Die Fundstelle trägt eine eigene Auszeichnung — nicht nur Farbe (0.3).
+    const bold = first.locator('.font-semibold');
+    await expect(bold).toHaveText('Nudel');
+  });
+
+  test('Vorschläge: Ab/Auf lassen den getippten Text stehen, Eingabe übernimmt', async ({ page }) => {
+    await mount(page);
+    const field = page.locator(HOST).getByLabel('Mahlzeit');
+    await field.click();
+    await field.pressSequentially('Nud');
+
+    // Der Fokus bleibt IM Feld — die Liste ist kein Menü (0.1.37).
+    await page.keyboard.press('ArrowDown');
+    await expect(field).toBeFocused();
+    // Vorausgefüllt wird nie: der getippte Text bleibt unangetastet.
+    await expect(field).toHaveValue('Nud');
+
+    const list = page.getByRole('listbox', { name: 'Vorschläge' });
+    const options = list.getByRole('option');
+    await expect(options.nth(0)).toHaveAttribute('aria-selected', 'true');
+    const activeId = await field.getAttribute('aria-activedescendant');
+    expect(activeId, 'aria-activedescendant zeigt nicht auf die hervorgehobene Zeile')
+      .toBe(await options.nth(0).getAttribute('id'));
+
+    await page.keyboard.press('ArrowDown');
+    await expect(options.nth(1)).toHaveAttribute('aria-selected', 'true');
+    await expect(field).toHaveValue('Nud');
+
+    // Eingabe übernimmt den hervorgehobenen Vorschlag.
+    await page.keyboard.press('Enter');
+    await expect(field).toHaveValue('Nudelsalat');
+    expect(await fired(page)).toContain('meal:Nudelsalat');
+    await expect(page.getByRole('listbox', { name: 'Vorschläge' })).toHaveCount(0);
+  });
+
+  test('Vorschläge: Klick übernimmt und gibt den Fokus ins Feld zurück, Esc lässt den Text stehen', async ({ page }) => {
+    await mount(page);
+    const field = page.locator(HOST).getByLabel('Mahlzeit');
+    await field.click();
+    await field.pressSequentially('Nudel');
+
+    await page.getByRole('listbox', { name: 'Vorschläge' }).getByRole('option').first().click();
+    await expect(field).toHaveValue('Nudelauflauf');
+    // Sonst säße der Fokus auf einer Zeile, die gerade verschwindet.
+    await expect(field).toBeFocused();
+
+    // Esc schließt nur die Liste — der Text bleibt, wie er ist.
+    await field.fill('');
+    await field.pressSequentially('Nud');
+    await expect(page.getByRole('listbox', { name: 'Vorschläge' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('listbox', { name: 'Vorschläge' })).toHaveCount(0);
+    await expect(field).toHaveValue('Nud');
+  });
+
+  test('Vorschläge nur, wo es welche gibt — ein gewöhnliches Feld ist keine Combobox', async ({ page }) => {
+    await mount(page);
+    // Ein Feld ohne `suggestions` darf der Sprachausgabe keine Liste versprechen.
+    await expect(page.locator(HOST).getByLabel('Anzeigename')).not.toHaveAttribute('role', 'combobox');
+    await expect(page.locator(HOST).getByLabel('Mahlzeit')).toHaveAttribute('role', 'combobox');
   });
 });

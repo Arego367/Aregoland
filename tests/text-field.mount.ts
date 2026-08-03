@@ -7,7 +7,7 @@
  * Gemountet wird das kanonische Eingabefeld (`0 App Modul.md` 0.1.37) in allen
  * sechs Formen: einzeilig, mehrzeilig, Passwort, Suche, Datum und Uhrzeit —
  * dazu je eine Ausprägung mit Hilfszeile, mit Fehler und ohne sichtbare
- * Beschriftung.
+ * Beschriftung, sowie ein einzeiliges Feld mit Vorschlagsliste.
  */
 import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -27,6 +27,7 @@ function Harness() {
   const [query, setQuery] = useState('Suchbegriff');
   const [day, setDay] = useState('2026-03-13');
   const [time, setTime] = useState('07:05');
+  const [meal, setMeal] = useState('');
 
   return React.createElement(
     'div',
@@ -103,6 +104,25 @@ function Harness() {
       onChange: (v: string) => {
         setDay(v);
         fired.push(`day:${v}`);
+      },
+    }),
+
+    // Einzeilig MIT Vorschlägen — freier Text bleibt der Wert, die Liste bietet
+    // nur an. „Müsli" prüft die Umlaut-unabhängige Suche.
+    React.createElement(TextField, {
+      key: 'meal',
+      label: 'Mahlzeit',
+      value: meal,
+      suggestions: [
+        { value: 'Nudelauflauf', hint: 'Kochbuch' },
+        { value: 'Nudelsalat', hint: 'Kochbuch' },
+        { value: 'Müsli', hint: 'Kochbuch' },
+        { value: 'Milchreis' },
+        { value: 'Kartoffelsuppe' },
+      ],
+      onChange: (v: string) => {
+        setMeal(v);
+        fired.push(`meal:${v}`);
       },
     }),
 

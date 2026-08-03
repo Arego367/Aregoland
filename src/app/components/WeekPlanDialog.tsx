@@ -47,9 +47,6 @@ import { parseDate } from "@/app/lib/calendar-grid";
 import { weekDayIsos, copyPreviousWeekMeals } from "@/app/lib/week-plan";
 import { showAppToast } from "@/app/lib/app-toast";
 
-/** App-Standard-Feld (wie MealsSection): Touch-Ziel 44px, Rollen-Farben, Fokus-Ring. */
-const FIELD =
-  "min-h-[44px] px-3 py-2 rounded-lg bg-surface border border-line text-fg placeholder:text-fg-muted text-sm focus:outline-none focus:ring-2 focus:ring-accent";
 
 // ── Impuls-Banner in der Alltag-Kachel ───────────────────────────────────────
 
@@ -171,6 +168,13 @@ export default function WeekPlanDialog({
       type: n > 0 ? "success" : "info",
     });
   };
+
+  // Kochbuch-Rezepte als Vorschläge (0.1.37). Die Herkunft steht als leise
+  // Zweitzeile daneben, damit erkennbar ist, woher der Vorschlag kommt.
+  const mealSuggestions = useMemo(
+    () => recipes.map((r) => ({ value: r.name, hint: t("cookbook.title") })),
+    [recipes, t],
+  );
 
   const handleAddMeal = (e: React.FormEvent) => {
     e.preventDefault();
@@ -335,19 +339,15 @@ export default function WeekPlanDialog({
             {/* Anlege-Form für den gewählten Tag */}
             <form onSubmit={handleAddMeal} className="space-y-2">
               <div className="flex gap-2">
-                {/* NICHT am Eingabefeld-Baustein (0.1.37): das Feld schlägt beim
-                    Tippen Rezepte aus dem Kochbuch vor (`list`/`<datalist>`).
-                    Der Baustein kennt keine Vorschlagsliste, und sie einfach
-                    wegzulassen nähme dem Essensplan eine Funktion. Die Variante
-                    „Feld mit Vorschlägen" muss erst in 0.1.37 definiert werden. */}
-                <input
-                  type="text"
-                  list="weekplan-recipe-suggestions"
+                {/* Vorschläge aus dem Kochbuch (0.1.37): getippt wird frei,
+                    die Liste bietet nur an. */}
+                <TextField
                   value={mealName}
-                  onChange={(e) => setMealName(e.target.value)}
+                  onChange={setMealName}
+                  suggestions={mealSuggestions}
                   placeholder={t("day.mealPlaceholder")}
-                  aria-label={t("day.weekPlanMealAddFor", { day: `${weekdaysShort[mealDayIdx]} ${dayNum(weekDays[mealDayIdx])}.` })}
-                  className={`flex-1 min-w-0 ${FIELD}`}
+                  ariaLabel={t("day.weekPlanMealAddFor", { day: `${weekdaysShort[mealDayIdx]} ${dayNum(weekDays[mealDayIdx])}.` })}
+                  className="flex-1 min-w-0"
                 />
                 <Button
                   type="submit"
@@ -370,13 +370,6 @@ export default function WeekPlanDialog({
                     ...mealBlocks.map((b) => ({ value: b.id, label: b.name })),
                   ]}
                 />
-              )}
-              {recipes.length > 0 && (
-                <datalist id="weekplan-recipe-suggestions">
-                  {recipes.map((r) => (
-                    <option key={r.id} value={r.name} />
-                  ))}
-                </datalist>
               )}
             </form>
           </div>

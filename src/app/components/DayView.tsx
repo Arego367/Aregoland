@@ -1591,8 +1591,6 @@ function AddEntryButton({
   );
 }
 
-const MEAL_INPUT_CLASS =
-  "min-h-[44px] px-3 py-2 rounded-lg bg-surface border border-line text-fg placeholder:text-fg-muted text-sm focus:outline-none focus:ring-2 focus:ring-accent";
 
 /**
  * Essensplan-Sektion (5.61) — Akkordeon-Bubble wie EventsSection: zeigt das Essen
@@ -1642,6 +1640,13 @@ function MealsSection({
   const [name, setName] = useState("");
   const [slotId, setSlotId] = useState("");
 
+  // Kochbuch-Rezepte als Vorschläge (0.1.37). Die Herkunft steht als leise
+  // Zweitzeile daneben, damit erkennbar ist, woher der Vorschlag kommt.
+  const mealSuggestions = useMemo(
+    () => recipes.map((r) => ({ value: r.name, hint: t("cookbook.title") })),
+    [recipes, t],
+  );
+
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = name.trim();
@@ -1686,18 +1691,16 @@ function MealsSection({
 
               <form onSubmit={handleAdd} className="px-1 pt-1 space-y-2">
                 <div className="flex gap-2">
-                  {/* NICHT am Eingabefeld-Baustein (0.1.37), gleicher Grund wie
-                      im Wochenplan: das Feld schlägt Rezepte aus dem Kochbuch vor
-                      (`list`/`<datalist>`), und der Baustein kennt keine
-                      Vorschlagsliste. */}
-                  <input
-                    type="text"
-                    list="meal-recipe-suggestions"
+                  {/* Vorschläge aus dem Kochbuch (0.1.37): getippt wird frei,
+                      die Liste bietet nur an — ein Gericht muss nicht im
+                      Kochbuch stehen. */}
+                  <TextField
                     value={name}
-                    onChange={(e) => setName(e.target.value)}
+                    onChange={setName}
+                    suggestions={mealSuggestions}
                     placeholder={t("day.mealPlaceholder")}
-                    aria-label={t("day.mealPlaceholder")}
-                    className={`flex-1 min-w-0 ${MEAL_INPUT_CLASS}`}
+                    ariaLabel={t("day.mealPlaceholder")}
+                    className="flex-1 min-w-0"
                   />
                   <Button
                     type="submit"
@@ -1720,13 +1723,6 @@ function MealsSection({
                       ...mealBlocks.map((b) => ({ value: b.id, label: b.name })),
                     ]}
                   />
-                )}
-                {recipes.length > 0 && (
-                  <datalist id="meal-recipe-suggestions">
-                    {recipes.map((r) => (
-                      <option key={r.id} value={r.name} />
-                    ))}
-                  </datalist>
                 )}
               </form>
             </div>

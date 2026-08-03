@@ -7,7 +7,9 @@ import {
   useMemo,
   useRef,
   useState,
+  type FocusEvent,
   type FocusEventHandler,
+  type KeyboardEvent,
   type KeyboardEventHandler,
   type MutableRefObject,
 } from "react";
@@ -51,6 +53,36 @@ export type TextFieldForm = "text" | "multiline" | "password" | "search" | "date
 
 export type TextFieldElement = HTMLInputElement | HTMLTextAreaElement;
 
+/**
+ * Ein angebotener Vorschlag (0.1.37). `value` landet im Feld, wenn der Nutzer
+ * ihn nimmt; `hint` ist die leise Zweitzeile (Herkunft, Einordnung).
+ */
+export interface TextFieldSuggestion {
+  value: string;
+  hint?: string;
+}
+
+/** Höchstens so viele Treffer stehen gleichzeitig in der Liste (0.1.37). */
+const MAX_SUGGESTIONS = 8;
+
+/**
+ * Vergleichsform eines Textes: Groß-/Kleinschreibung und diakritische Zeichen
+ * fallen weg, damit „muesli" auch „Müsli" findet. `NFD` zerlegt den Buchstaben
+ * in Grundzeichen + Zeichen darüber, die Zeichenklasse räumt Letzteres weg;
+ * die deutschen Umlaut-Umschreibungen (ue/oe/ae/ss) kennt Unicode nicht, die
+ * stehen darum als eigene Ersetzung davor.
+ */
+function foldForSearch(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/ä/g, "ae")
+    .replace(/ö/g, "oe")
+    .replace(/ü/g, "ue")
+    .replace(/ß/g, "ss")
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "");
+}
+
 interface TextFieldBaseProps {
   /**
    * Aktueller Wert (controlled). Bei `date` ein `YYYY-MM-DD`, bei `time` ein
@@ -59,8 +91,6 @@ interface TextFieldBaseProps {
    */
   value: string;
   onChange: (value: string) => void;
-  /** Form des Feldes. Default `text` (einzeilig). */
-  form?: TextFieldForm;
   /** Hilfszeile unter dem Feld. Ein `error` tritt an ihre Stelle. */
   hint?: string;
   /**
@@ -98,6 +128,19 @@ interface TextFieldBaseProps {
 }
 
 /**
+ * Form und Vorschläge hängen zusammen: eine Vorschlagsliste gibt es nur, wo der
+ * Nutzer freien Text tippt (`text`, `search`). Datum, Uhrzeit, Passwort und
+ * mehrzeilig haben keine — der Typ lässt sie dort gar nicht erst zu (0.1.37).
+ */
+type TextFieldFormProps =
+  | { form?: "text"; suggestions?: TextFieldSuggestion[] }
+  | { form: "search"; suggestions?: TextFieldSuggestion[] }
+  | { form: "multiline"; suggestions?: never }
+  | { form: "password"; suggestions?: never }
+  | { form: "date"; suggestions?: never }
+  | { form: "time"; suggestions?: never };
+
+/**
  * Entweder eine sichtbare Beschriftung (echte `<label htmlFor>`-Verbindung) oder
  * ein `ariaLabel` — namenlos darf kein Feld sein (EAA). Der Typ erzwingt das,
  * statt es nur zu dokumentieren.
@@ -106,7 +149,7 @@ type TextFieldLabelProps =
   | { label: string; ariaLabel?: string }
   | { label?: undefined; ariaLabel: string };
 
-export type TextFieldProps = TextFieldBaseProps & TextFieldLabelProps;
+export type TextFieldProps = TextFieldBaseProps & TextFieldLabelProps & TextFieldFormProps;
 
 /** Die Hülle — Fläche, Rand, Rundung und Fokus-Ring aus den Rollen. */
 const SHELL_BASE =
@@ -133,6 +176,7 @@ const TextField = forwardRef<TextFieldElement, TextFieldProps>(function TextFiel
     value,
     onChange,
     form = "text",
+    suggestions,
     label,
     ariaLabel,
     hint,
@@ -221,6 +265,118 @@ const TextField = forwardRef<TextFieldElement, TextFieldProps>(function TextFiel
     innerRef.current?.focus();
   };
 
+  // --- Vorschläge --------------------------------------------------------
+  // Freier Text bleibt der Wert, die Liste bietet nur an (0.1.37) — darum sitzt
+  // das hier am Textfeld und nicht im Auswahl-Feld (0.1.32).
+  const listId = `${autoId}-suggestions`;
+  const shellRef = useRef<HTMLDivElement | null>(null);
+  const [listOpen, setListOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(-1);
+  const [dropUp, setDropUp] = useState(false);
+
+  const matches = useMemo(() => {
+    if (!suggestions?.length) return [];
+    // Bei leerem Feld bleibt die Liste zu — sonst deckte sie schon beim blossen
+    // Antippen den halben Bogen zu.
+    const needle = foldForSearch(value.trim());
+    if (!needle) return [];
+    return suggestions
+      .filter((s) => foldForSearch(s.value).includes(needle))
+      .slice(0, MAX_SUGGESTIONS);
+  }, [suggestions, value]);
+
+  const suggestionsVisible = listOpen && matches.length > 0 && !disabled && !readOnly;
+  const activeId = activeIndex >= 0 ? `${listId}-${activeIndex}` : undefined;
+
+  // Die Auswahl-Marke darf nicht auf einen Treffer zeigen, den es nach dem
+  // nächsten Tastendruck nicht mehr gibt.
+  useEffect(() => {
+    setActiveIndex((i) => (i >= matches.length ? -1 : i));
+  }, [matches.length]);
+
+  // Passt die Liste unter das Feld? Sonst klappt sie nach oben — gemessen wird
+  // beim Öffnen und bei jeder Änderung der Trefferzahl, weil sich damit die
+  // gebrauchte Höhe ändert.
+  useLayoutEffect(() => {
+    if (!suggestionsVisible) return;
+    const shell = shellRef.current;
+    if (!shell) return;
+    const rect = shell.getBoundingClientRect();
+    const needed = Math.min(matches.length, MAX_SUGGESTIONS) * 44 + 8;
+    setDropUp(rect.bottom + needed > window.innerHeight && rect.top > needed);
+  }, [suggestionsVisible, matches.length]);
+
+  const takeSuggestion = (index: number) => {
+    const picked = matches[index];
+    if (!picked) return;
+    onChange(picked.value);
+    setListOpen(false);
+    setActiveIndex(-1);
+    // Zurück ins Feld: sonst säße der Fokus auf einer Zeile, die gerade
+    // verschwindet, und der Tastatur-Nutzer landete am Seitenanfang.
+    innerRef.current?.focus();
+  };
+
+  /**
+   * Die Fundstelle halbfett — nicht farbig, Farbe allein trägt nie die
+   * Bedeutung (0.3). Gesucht wird in der Vergleichsform, angezeigt der
+   * Originaltext; weil die Vergleichsform anders lang sein kann (ue ← ü), wird
+   * die Länge im Original Zeichen für Zeichen nachgezählt.
+   */
+  const highlight = (text: string) => {
+    const needle = foldForSearch(value.trim());
+    if (!needle) return text;
+    const folded = foldForSearch(text);
+    const at = folded.indexOf(needle);
+    if (at < 0) return text;
+    let start = 0;
+    let seen = 0;
+    while (start < text.length && seen < at) seen += foldForSearch(text[start++]).length;
+    let end = start;
+    let covered = 0;
+    while (end < text.length && covered < needle.length) covered += foldForSearch(text[end++]).length;
+    return (
+      <>
+        {text.slice(0, start)}
+        <span className="font-semibold">{text.slice(start, end)}</span>
+        {text.slice(end)}
+      </>
+    );
+  };
+
+  const handleSuggestionKeys: KeyboardEventHandler<TextFieldElement> = (e) => {
+    if (!suggestions?.length) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      if (matches.length === 0) return;
+      e.preventDefault();
+      if (!listOpen) {
+        setListOpen(true);
+        setActiveIndex(e.key === "ArrowDown" ? 0 : matches.length - 1);
+        return;
+      }
+      const step = e.key === "ArrowDown" ? 1 : -1;
+      setActiveIndex((i) => (i + step + matches.length) % matches.length);
+      return;
+    }
+    if (e.key === "Enter" && suggestionsVisible && activeIndex >= 0) {
+      e.preventDefault();
+      takeSuggestion(activeIndex);
+      return;
+    }
+    if (e.key === "Escape" && listOpen) {
+      // Der getippte Text bleibt, wie er ist — nur die Liste geht zu.
+      e.preventDefault();
+      e.stopPropagation();
+      setListOpen(false);
+      setActiveIndex(-1);
+      return;
+    }
+    if (e.key === "Tab" && listOpen) {
+      setListOpen(false);
+      setActiveIndex(-1);
+    }
+  };
+
   // --- Datum und Uhrzeit -------------------------------------------------
   // Angezeigt wird in der Reihenfolge der Sprache, nach außen geht ISO. Dazu
   // ein eigener Text-Puffer: sonst risse jede halbe Eingabe („13.") den Wert
@@ -292,9 +448,37 @@ const TextField = forwardRef<TextFieldElement, TextFieldProps>(function TextFiel
     "aria-label": ariaLabel,
     "aria-invalid": error ? true : undefined,
     "aria-describedby": describedBy,
+    // Combobox nur, wo es wirklich Vorschläge gibt — eine Rolle ins Leere
+    // meldete der Sprachausgabe eine Liste, die nie aufgeht (0.1.37).
+    ...(suggestions?.length
+      ? {
+          role: "combobox" as const,
+          "aria-expanded": suggestionsVisible,
+          "aria-controls": listId,
+          "aria-autocomplete": "list" as const,
+          "aria-activedescendant": suggestionsVisible ? activeId : undefined,
+        }
+      : {}),
     onFocus,
-    onBlur: isDateTime ? handleDateTimeBlur : onBlur,
-    onKeyDown,
+    onBlur: isDateTime
+      ? handleDateTimeBlur
+      : suggestions?.length
+        ? (e: FocusEvent<TextFieldElement>) => {
+            // Nicht schliessen, wenn der Klick in die eigene Liste ging — der
+            // Zeiger-Nutzer wäre sonst schneller als seine eigene Auswahl.
+            if (!shellRef.current?.parentElement?.contains(e.relatedTarget as Node)) {
+              setListOpen(false);
+              setActiveIndex(-1);
+            }
+            onBlur?.(e);
+          }
+        : onBlur,
+    onKeyDown: suggestions?.length
+      ? (e: KeyboardEvent<TextFieldElement>) => {
+          handleSuggestionKeys(e);
+          if (!e.defaultPrevented) onKeyDown?.(e);
+        }
+      : onKeyDown,
   } as const;
 
   const textSize = size === "sm" ? "text-xs" : "text-sm";
@@ -307,7 +491,9 @@ const TextField = forwardRef<TextFieldElement, TextFieldProps>(function TextFiel
         </label>
       )}
 
+      <div className={suggestions?.length ? "relative" : undefined}>
       <div
+        ref={shellRef}
         className={cn(
           SHELL_BASE,
           error ? "border-danger" : "border-line",
@@ -341,7 +527,18 @@ const TextField = forwardRef<TextFieldElement, TextFieldProps>(function TextFiel
             type={isPassword && !revealed ? "password" : isSearch ? "search" : "text"}
             inputMode={inputMode ?? (isSearch ? "search" : isDateTime ? "numeric" : undefined)}
             enterKeyHint={isSearch ? "search" : undefined}
-            onChange={(e) => (isDateTime ? handleTypedDateTime(e.target.value) : onChange(e.target.value))}
+            onChange={(e) => {
+              if (isDateTime) {
+                handleTypedDateTime(e.target.value);
+                return;
+              }
+              onChange(e.target.value);
+              // Ab dem ersten getippten Zeichen geht die Liste auf (0.1.37).
+              if (suggestions?.length) {
+                setListOpen(true);
+                setActiveIndex(-1);
+              }
+            }}
             className={cn(
               CONTROL_BASE,
               textSize,
@@ -407,6 +604,55 @@ const TextField = forwardRef<TextFieldElement, TextFieldProps>(function TextFiel
             )}
           </button>
         )}
+      </div>
+
+      {/* Die eigene Vorschlagsliste (0.1.37). Sie sieht aus wie das Menü
+          (0.1.33), ist aber keins: der Fokus bleibt im Feld, die Zeile ist nur
+          über `aria-activedescendant` hervorgehoben. Darum auch kein
+          `AppMenu` — nur dessen Aussehen. */}
+      {suggestions?.length ? (
+        <>
+          {suggestionsVisible && (
+            <ul
+              id={listId}
+              role="listbox"
+              aria-label={t("common.suggestions")}
+              className={cn(
+                "absolute inset-x-0 z-30 overflow-y-auto max-h-[352px] bg-surface rounded-xl shadow-2xl p-1 border border-line",
+                dropUp ? "bottom-full mb-1" : "top-full mt-1",
+              )}
+            >
+              {matches.map((s, i) => (
+                <li
+                  key={`${s.value}-${i}`}
+                  id={`${listId}-${i}`}
+                  role="option"
+                  aria-selected={i === activeIndex}
+                  // Kein `onClick`: der Zeiger nähme dem Feld sonst zuerst den
+                  // Fokus und das Feld schlösse die Liste, bevor der Klick ankommt.
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    takeSuggestion(i);
+                  }}
+                  onMouseEnter={() => setActiveIndex(i)}
+                  className={cn(
+                    "flex flex-col justify-center gap-0.5 px-3 py-2 min-h-[44px] rounded-lg cursor-pointer transition-colors",
+                    i === activeIndex ? "bg-surface-2" : "",
+                  )}
+                >
+                  <span className={cn("text-fg", textSize)}>{highlight(s.value)}</span>
+                  {s.hint && <span className="text-xs text-fg-muted">{s.hint}</span>}
+                </li>
+              ))}
+            </ul>
+          )}
+          {/* Ohne Ansage merkt die Sprachausgabe nicht, dass sich unter dem
+              Feld gerade etwas geöffnet hat. */}
+          <span aria-live="polite" className="sr-only">
+            {suggestionsVisible ? t("common.suggestionCount", { count: matches.length }) : ""}
+          </span>
+        </>
+      ) : null}
       </div>
 
       {isDate && (
