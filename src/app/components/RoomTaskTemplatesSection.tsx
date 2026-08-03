@@ -2,7 +2,6 @@ import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import SelectField from "./SelectField";
 import { useTranslation } from "react-i18next";
 import {
-  ChevronDown,
   ListPlus,
   PlayCircle,
   Pencil,
@@ -11,6 +10,7 @@ import {
   X,
 } from "lucide-react";
 import { AdaptiveSheet, DialogTitle } from "@/app/components/ui/AppDialog";
+import CollapsibleSection from "./CollapsibleSection";
 import {
   loadTemplatesForSpace,
   createTemplate,
@@ -249,22 +249,15 @@ export default function RoomTaskTemplatesSection({
 
   return (
     <div className="mt-6 border-t border-line pt-4">
-      <button
-        type="button"
-        onClick={() => setExpanded((v) => !v)}
-        className="w-full flex items-center gap-2 text-start text-xs font-semibold uppercase tracking-wider text-fg-muted hover:text-fg transition-colors"
+      <CollapsibleSection
+        variant="inline"
+        title={headerLabel}
+        leading={<ListPlus size={14} aria-hidden="true" />}
+        titleClassName="text-xs font-semibold uppercase tracking-wider text-fg-muted truncate"
+        isOpen={expanded}
+        onToggle={() => setExpanded((v) => !v)}
       >
-        <ListPlus size={14} aria-hidden="true" />
-        <span className="flex-1">{headerLabel}</span>
-        <ChevronDown
-          size={14}
-          className={`transition-transform ${expanded ? "rotate-180" : ""}`}
-          aria-hidden="true"
-        />
-      </button>
-
-      {expanded && (
-        <div className="mt-3 space-y-2">
+        <div className="space-y-2">
           {templates.length === 0 && (
             <div className="text-xs text-fg-muted italic py-2">
               {t("spaces.taskTemplates.empty")}
@@ -377,7 +370,7 @@ export default function RoomTaskTemplatesSection({
             />
           )}
         </div>
-      )}
+      </CollapsibleSection>
     </div>
   );
 }

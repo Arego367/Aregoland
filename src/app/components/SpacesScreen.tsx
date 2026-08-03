@@ -68,6 +68,8 @@ import Button from "./Button";
 import NoticeBox from "./NoticeBox";
 import { MediaScrim, MEDIA_SURFACE, MEDIA_SURFACE_HOVER } from "./MediaOverlay";
 import Badge from "./Badge";
+import Tabs from "./Tabs";
+import CollapsibleSection from "./CollapsibleSection";
 import aregolandNews from "@/app/data/aregoland-news.json";
 import SpaceCallOverlay from "./SpaceCallOverlay";
 import AddParticipantSheet from "./AddParticipantSheet";
@@ -5733,55 +5735,57 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             {[...TEMPLATES].sort((a, b) => a.id === "custom" ? -1 : b.id === "custom" ? 1 : 0).map((tmpl) => {
               const isExpanded = expandedTemplate === tmpl.id;
               const isCustom = tmpl.id === "custom";
+              const tile = (
+                <div className={`w-12 h-12 rounded-xl bg-gradient-to-br ${tmpl.gradient} shrink-0`} />
+              );
+              // „Leeres Haus" klappt nicht auf, es führt direkt weiter — darum
+              // dort eine schlichte Zeile, sonst der Aufklapp-Bereich (0.1.36
+              // Variante card: Icon-Kachel im leading-Slot, Titel + Unterzeile).
+              if (isCustom) {
+                return (
+                  <div key={tmpl.id} className="bg-surface border border-line rounded-2xl overflow-hidden">
+                    <button
+                      onClick={() => handleSelectTemplate(tmpl.id)}
+                      className="w-full min-h-[44px] flex items-center gap-4 p-4 hover:bg-surface-2 transition-colors text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                    >
+                      {tile}
+                      <div className="flex-1 min-w-0">
+                        <div className="font-bold text-sm">{t('spaces.templateAction_empty')}</div>
+                        <div className="text-xs text-fg-muted mt-0.5">{t(`spaces.tmplDesc_${tmpl.id}`)}</div>
+                      </div>
+                      <ChevronRight size={18} className="text-fg-muted shrink-0 rtl-mirror" aria-hidden="true" />
+                    </button>
+                  </div>
+                );
+              }
               return (
-                <div
+                <CollapsibleSection
                   key={tmpl.id}
-                  className="bg-surface border border-line rounded-2xl overflow-hidden"
+                  variant="card"
+                  title={t(`spaces.tmpl_${tmpl.id}`)}
+                  subtitle={t(`spaces.tmplDesc_${tmpl.id}`)}
+                  leading={tile}
+                  isOpen={isExpanded}
+                  onToggle={() => handleSelectTemplate(tmpl.id)}
                 >
-                  <button
-                    onClick={() => handleSelectTemplate(tmpl.id)}
-                    className="w-full flex items-center gap-4 p-4 hover:bg-surface transition-all text-start"
-                  >
-                    <div className={`w-12 h-12 rounded-xl bg-gradient-to-br ${tmpl.gradient} shrink-0`} />
-                    <div className="flex-1 min-w-0">
-                      <div className="font-bold text-sm">{isCustom ? t('spaces.templateAction_empty') : t(`spaces.tmpl_${tmpl.id}`)}</div>
-                      <div className="text-xs text-fg-muted mt-0.5">{t(`spaces.tmplDesc_${tmpl.id}`)}</div>
-                    </div>
-                    {isCustom ? (
-                      <ChevronRight size={18} className="text-fg-muted shrink-0 rtl-mirror"  aria-hidden="true" />
-                    ) : (
-                      <ChevronRight size={18} className={`text-fg-muted shrink-0 transition-transform ${isExpanded ? "rotate-90" : ""} rtl-mirror`}  aria-hidden="true" />
-                    )}
-                  </button>
-                  <AnimatePresence>
-                    {isExpanded && !isCustom && (
-                      <motion.div
-                        initial={{ opacity: 0, height: 0 }}
-                        animate={{ opacity: 1, height: "auto" }}
-                        exit={{ opacity: 0, height: 0 }}
-                        className="overflow-hidden border-t border-line"
-                      >
-                        <div className="p-3 grid grid-cols-2 gap-2">
-                          <Button
-                            size="sm"
-                            onClick={() => startCreateNow(tmpl.id)}
-                            className="text-xs font-bold"
-                          >
-                            {t('spaces.templateAction_createNow')}
-                          </Button>
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            onClick={() => startCustomize(tmpl.id)}
-                            className="bg-surface-2 hover:bg-surface-2 text-xs font-bold"
-                          >
-                            {t('spaces.templateAction_customize')}
-                          </Button>
-                        </div>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                </div>
+                  <div className="p-3 grid grid-cols-2 gap-2">
+                    <Button
+                      size="sm"
+                      onClick={() => startCreateNow(tmpl.id)}
+                      className="text-xs font-bold"
+                    >
+                      {t('spaces.templateAction_createNow')}
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => startCustomize(tmpl.id)}
+                      className="bg-surface-2 hover:bg-surface-2 text-xs font-bold"
+                    >
+                      {t('spaces.templateAction_customize')}
+                    </Button>
+                  </div>
+                </CollapsibleSection>
               );
             })}
           </div>
@@ -7993,24 +7997,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     {/* 1222d: Sub-Tab-Umschalter „Chats" / „Dateien" — die
                        Haus-Wolke lebt parallel zu den Kanälen, beides im
                        Kontext des geöffneten Raums. */}
-                    <div role="tablist" aria-label={t('spaces.roomSubTabAria')} className="flex items-center gap-1 mb-1 -mt-1">
-                      <button
-                        role="tab"
-                        aria-selected={roomSubTab === "chats"}
-                        onClick={() => setRoomSubTab("chats")}
-                        className={`px-3 py-1.5 text-xs rounded-lg transition-colors focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[36px] ${roomSubTab === "chats" ? 'bg-icon-violet-soft text-icon-violet border border-icon-violet/30' : 'text-fg-muted hover:text-fg border border-transparent'}`}
-                      >
-                        {t('spaces.roomSubTabChats')}
-                      </button>
-                      <button
-                        role="tab"
-                        aria-selected={roomSubTab === "files"}
-                        onClick={() => setRoomSubTab("files")}
-                        className={`px-3 py-1.5 text-xs rounded-lg transition-colors focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[36px] ${roomSubTab === "files" ? 'bg-icon-teal-soft text-icon-teal border border-icon-teal/30' : 'text-fg-muted hover:text-fg border border-transparent'}`}
-                      >
-                        {t('spaces.roomSubTabFiles')}
-                      </button>
-                    </div>
+                    <Tabs
+                      value={roomSubTab}
+                      onChange={setRoomSubTab}
+                      ariaLabel={t('spaces.roomSubTabAria')}
+                      options={[
+                        { value: "chats" as const, label: t('spaces.roomSubTabChats') },
+                        { value: "files" as const, label: t('spaces.roomSubTabFiles') },
+                      ]}
+                      className="mb-1 -mt-1"
+                    />
                     {roomSubTab === "files" && identity && (() => {
                       // 1222d: Haus-Wolke. Berechtigungen aus der Rollen-Matrix
                       // (Card 6.3). Phase-1-Mapping:
@@ -8881,32 +8877,19 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
                   {/* 1171a: Pending-Sektion — Gäste warten auf Rollen-Zuweisung */}
                   {pendingMembers.length > 0 && (
-                    <div className="mb-3 rounded-2xl border border-warning/30 bg-warning-soft overflow-hidden">
-                      <button
-                        onClick={() => setPendingMembersOpen(o => !o)}
-                        className="w-full flex items-center gap-2 px-3 py-2.5 hover:bg-warning-soft transition-colors"
+                    <div className="mb-3 rounded-2xl border border-warning/30 bg-warning-soft px-3 py-1">
+                      <CollapsibleSection
+                        variant="inline"
+                        title={`${t('spaces.pendingMembersSection')} (${pendingMembers.length})`}
+                        leading={<UserPlus size={12} className="text-warning" aria-hidden="true" />}
+                        titleClassName="text-xs font-bold text-warning uppercase tracking-wider truncate"
+                        isOpen={pendingMembersOpen}
+                        onToggle={() => setPendingMembersOpen(o => !o)}
                       >
-                        <UserPlus size={12} className="text-warning"  aria-hidden="true" />
-                        <span className="text-xs font-bold text-warning uppercase tracking-wider flex-1 text-start">
-                          {t('spaces.pendingMembersSection')} ({pendingMembers.length})
-                        </span>
-                        <ChevronDown size={14} className={`text-warning transition-transform ${pendingMembersOpen ? "rotate-180" : ""}`}  aria-hidden="true" />
-                      </button>
-                      <AnimatePresence>
-                        {pendingMembersOpen && (
-                          <motion.div
-                            initial={{ height: 0, opacity: 0 }}
-                            animate={{ height: "auto", opacity: 1 }}
-                            exit={{ height: 0, opacity: 0 }}
-                            transition={{ duration: 0.18 }}
-                            className="overflow-hidden"
-                          >
-                            <div className="px-3 pb-3 space-y-2">
-                              {pendingMembers.map(renderMember)}
-                            </div>
-                          </motion.div>
-                        )}
-                      </AnimatePresence>
+                        <div className="pb-2 space-y-2">
+                          {pendingMembers.map(renderMember)}
+                        </div>
+                      </CollapsibleSection>
                     </div>
                   )}
 
@@ -10594,28 +10577,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   </SettingsSection>
 
                   {/* ── QR-Code ── */}
-                  {canSeeSection("invite") && (
-                    <div className="overflow-hidden">
-                      <button
-                        onClick={() => {
-                          if (!settingsInviteOpen) handleOpenInvite();
-                          else setSettingsInviteOpen(false);
-                        }}
-                        className="w-full flex items-center gap-3 px-4 py-3.5 hover:bg-surface transition-colors"
-                      >
-                        <div className="text-fg-muted"><QrCode size={16}  aria-hidden="true" /></div>
-                        <span className="text-sm font-semibold text-fg flex-1 text-start">QR-Code</span>
-                        <ChevronDown size={14} className={`transition-all ${settingsInviteOpen ? "rotate-180 text-accent" : "text-fg-muted"}`}  aria-hidden="true" />
-                      </button>
-
-                      <AnimatePresence>
-                        {settingsInviteOpen && (
-                          <motion.div
-                            initial={{ opacity: 0, height: 0 }}
-                            animate={{ opacity: 1, height: "auto" }}
-                            exit={{ opacity: 0, height: 0 }}
-                            className="overflow-hidden"
-                          >
+                  <SettingsSection
+                    id="invite"
+                    icon={<QrCode size={16} aria-hidden="true" />}
+                    title="QR-Code"
+                    visible={canSeeSection("invite")}
+                    isOpen={settingsInviteOpen}
+                    onToggle={() => {
+                      if (!settingsInviteOpen) handleOpenInvite();
+                      else setSettingsInviteOpen(false);
+                    }}
+                  >
                             <div className="space-y-3">
                               {/* Rolle + Gültigkeit */}
                               <div className="flex gap-3">
@@ -10752,11 +10724,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 </Button>
                               </div>
                             </div>
-                          </motion.div>
-                        )}
-                      </AnimatePresence>
-                    </div>
-                  )}
+                  </SettingsSection>
                     </div>
                   </div>
                   )}
