@@ -4363,6 +4363,13 @@ function ChildAvatarPill({ name }: { name: string }) {
   );
 }
 
+/**
+ * Aufklapper im Termin-Formular (Erinnerung, Wiederholung, Farbe & Etikett).
+ * Nur noch eine dünne Hülle um `CollapsibleSection` Variante `inline`
+ * (0.1.36) — Pfeil, Auf-/Zu-Geste, `aria-expanded`, die Verbindung zum Inhalt
+ * und das 44-px-Tap-Ziel gehören dem Baustein. Eigen bleibt hier allein der
+ * Farb-Punkt vor dem Titel (er sagt, welche Farbe der Termin gerade trägt).
+ */
 function SectionPill({
   label,
   summary,
@@ -4379,45 +4386,25 @@ function SectionPill({
   children: React.ReactNode;
 }) {
   return (
-    <div className="mb-3">
-      <button
-        type="button"
-        onClick={onToggle}
-        className={`w-full flex items-center justify-between px-4 py-2.5 rounded-xl text-sm transition-colors ${
-          isOpen ? "bg-surface-2 border border-line" : "bg-surface border border-line hover:bg-surface-2"
-        }`}
-      >
-        <div className="flex items-center gap-2 min-w-0">
-          {colorDot && (
-            <span
-              className={`w-3 h-3 rounded-full shrink-0 ${colorDot.startsWith("#") ? "" : getColor(colorDot).bg}`}
-              style={colorDot.startsWith("#") ? { backgroundColor: colorDot } : undefined}
-            />
-          )}
-          <span className="text-fg-muted font-bold shrink-0">{label}</span>
-          <span className="text-fg truncate">{summary}</span>
-        </div>
-        <ChevronDown
-          size={16}
-          className={`text-fg-muted shrink-0 transition-transform ${isOpen ? "rotate-180" : ""}`}
-        />
-      </button>
-      <AnimatePresence>
-        {isOpen && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            className="overflow-hidden"
-          >
-            <div className="pt-3 px-1">
-              {children}
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
+    <CollapsibleSection
+      variant="inline"
+      className="mb-3"
+      title={label}
+      summary={summary}
+      isOpen={isOpen}
+      onToggle={onToggle}
+      leading={
+        colorDot ? (
+          <span
+            className={`w-3 h-3 rounded-full shrink-0 block ${colorDot.startsWith("#") ? "" : getColor(colorDot).bg}`}
+            style={colorDot.startsWith("#") ? { backgroundColor: colorDot } : undefined}
+            aria-hidden="true"
+          />
+        ) : undefined
+      }
+    >
+      <div className="px-1">{children}</div>
+    </CollapsibleSection>
   );
 }
 
@@ -5259,40 +5246,37 @@ export function EventFormModal({
                 })}
               </div>
             )}
-            <button
-              onClick={() => setShowInviteePicker(!showInviteePicker)}
-              className="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-bold bg-surface text-fg-muted hover:text-fg transition-colors"
+            {/* Eingeladene wählen — Aufklapper (0.1.36). Vorher ein Knopf mit
+                eigener Höhen-Animation, ohne `aria-expanded` und ohne Verbindung
+                zum Inhalt: die Sprachausgabe erfuhr nicht, dass sich hier etwas
+                auf- und zuklappt. */}
+            <CollapsibleSection
+              variant="inline"
+              title={t('calendar.addInvitees')}
+              summary={selectedInvitees.length > 0 ? String(selectedInvitees.length) : undefined}
+              isOpen={showInviteePicker}
+              onToggle={() => setShowInviteePicker(!showInviteePicker)}
+              leading={<UserPlus size={14} aria-hidden="true" />}
             >
-              <UserPlus size={14} /> {t('calendar.addInvitees')}
-            </button>
-            <AnimatePresence>
-              {showInviteePicker && (
-                <motion.div
-                  initial={{ height: 0, opacity: 0 }}
-                  animate={{ height: "auto", opacity: 1 }}
-                  exit={{ height: 0, opacity: 0 }}
-                  className="overflow-hidden mt-2"
-                >
-                  <div className="max-h-40 overflow-y-auto space-y-1 bg-surface rounded-xl p-2">
-                    {contacts.map((c) => {
-                      const selected = selectedInvitees.includes(c.deviceId);
-                      return (
-                        <button
-                          key={c.deviceId}
-                          onClick={() => toggleInvitee(c.deviceId)}
-                          className={`w-full flex items-center justify-between p-2 rounded-lg text-sm transition-all ${
-                            selected ? "bg-icon-violet-soft text-icon-violet" : "text-fg-muted hover:bg-surface-2"
-                          }`}
-                        >
-                          <span className="truncate">{pickerName(c.deviceId, c.displayName)}</span>
-                          {selected && <Check size={14} className="text-icon-violet shrink-0" />}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
+              <div className="max-h-40 overflow-y-auto space-y-1 bg-surface rounded-xl p-2">
+                {contacts.map((c) => {
+                  const selected = selectedInvitees.includes(c.deviceId);
+                  return (
+                    <button
+                      key={c.deviceId}
+                      onClick={() => toggleInvitee(c.deviceId)}
+                      aria-pressed={selected}
+                      className={`w-full flex items-center justify-between p-2 min-h-[44px] rounded-lg text-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                        selected ? "bg-icon-violet-soft text-icon-violet" : "text-fg-muted hover:bg-surface-2"
+                      }`}
+                    >
+                      <span className="truncate">{pickerName(c.deviceId, c.displayName)}</span>
+                      {selected && <Check size={14} className="text-icon-violet shrink-0" aria-hidden="true" />}
+                    </button>
+                  );
+                })}
+              </div>
+            </CollapsibleSection>
           </div>
         )}
 
@@ -6127,24 +6111,18 @@ function SortableBlockItem({
             </div>
           </div>
 
-          {/* Puffer — collapsible pill */}
-          <div className="rounded-xl border border-line overflow-hidden">
-            <button
-              onClick={() => setShowBuffer(!showBuffer)}
-              className={`w-full flex items-center justify-between px-3 py-2 text-sm font-medium transition-colors ${
-                showBuffer ? "bg-warning-soft text-warning" : "bg-surface text-fg-muted hover:text-fg-muted"
-              }`}
-            >
-              <span className="flex items-center gap-2">
-                <Timer size={14} />
-                {t('calendar.bufferPill')} ▸ {editBufferBefore || editBufferAfter
-                  ? [editBufferBefore && `${editBufferBefore} Min ${t('calendar.bufferBeforeShort')}`, editBufferAfter && `${editBufferAfter} Min ${t('calendar.bufferAfterShort')}`].filter(Boolean).join(", ")
-                  : t('calendar.bufferNone')}
-              </span>
-              {showBuffer ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-            </button>
-            {showBuffer && (
-              <div className="px-3 pb-3 pt-2 bg-surface space-y-2">
+          {/* Puffer — Aufklapper (0.1.36) */}
+          <CollapsibleSection
+            variant="inline"
+            title={t('calendar.bufferPill')}
+            summary={editBufferBefore || editBufferAfter
+              ? [editBufferBefore && `${editBufferBefore} Min ${t('calendar.bufferBeforeShort')}`, editBufferAfter && `${editBufferAfter} Min ${t('calendar.bufferAfterShort')}`].filter(Boolean).join(", ")
+              : t('calendar.bufferNone')}
+            isOpen={showBuffer}
+            onToggle={() => setShowBuffer(!showBuffer)}
+            leading={<Timer size={14} aria-hidden="true" />}
+          >
+              <div className="space-y-2">
                 <div className="grid grid-cols-2 gap-2">
                   <div>
                     <label className="text-xs text-fg-muted mb-1 block">{t('calendar.bufferBefore')} (min)</label>
@@ -6170,49 +6148,35 @@ function SortableBlockItem({
                   </div>
                 </div>
               </div>
-            )}
-          </div>
+          </CollapsibleSection>
 
-          {/* Unterbrechbar — collapsible pill */}
-          <div className="rounded-xl border border-line overflow-hidden">
-            <button
-              onClick={() => setShowInterruptible(!showInterruptible)}
-              className={`w-full flex items-center justify-between px-3 py-2 text-sm font-medium transition-colors ${
-                showInterruptible ? "bg-accent-soft text-accent" : "bg-surface text-fg-muted hover:text-fg-muted"
-              }`}
-            >
-              <span className="flex items-center gap-2">
-                <Clock size={14} />
-                {t('calendar.interruptiblePill')} ▸ {editInterruptible ? t('calendar.interruptibleYesPill') : t('calendar.interruptibleNoPill')}
-              </span>
-              {showInterruptible ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-            </button>
-            {showInterruptible && (
-              <div className="px-3 pb-3 pt-2 bg-surface space-y-3">
+          {/* Unterbrechbar — Aufklapper (0.1.36) */}
+          <CollapsibleSection
+            variant="inline"
+            title={t('calendar.interruptiblePill')}
+            summary={editInterruptible ? t('calendar.interruptibleYesPill') : t('calendar.interruptibleNoPill')}
+            isOpen={showInterruptible}
+            onToggle={() => setShowInterruptible(!showInterruptible)}
+            leading={<Clock size={14} aria-hidden="true" />}
+          >
+              <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <label className="text-sm text-fg-muted">{t('calendar.interruptible')}</label>
                   <Toggle checked={editInterruptible} onChange={setEditInterruptible} aria-label={t('calendar.interruptible')} />
                 </div>
               </div>
-            )}
-          </div>
+          </CollapsibleSection>
 
-          {/* Urlaub / Auszeit — collapsible pill */}
-          <div className="rounded-xl border border-line overflow-hidden">
-            <button
-              onClick={() => setShowVacation(!showVacation)}
-              className={`w-full flex items-center justify-between px-3 py-2 text-sm font-medium transition-colors ${
-                showVacation ? "bg-icon-teal-soft text-icon-teal" : "bg-surface text-fg-muted hover:text-fg-muted"
-              }`}
-            >
-              <span className="flex items-center gap-2">
-                <Palmtree size={14} aria-hidden="true" />
-                {t('calendar.vacationPill')}{editExceptions.length > 0 ? ` ▸ ${editExceptions.length}` : ""}
-              </span>
-              {showVacation ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-            </button>
-            {showVacation && (
-              <div className="px-3 pb-3 pt-2 bg-surface">
+          {/* Urlaub / Auszeit — Aufklapper (0.1.36) */}
+          <CollapsibleSection
+            variant="inline"
+            title={t('calendar.vacationPill')}
+            summary={editExceptions.length > 0 ? String(editExceptions.length) : undefined}
+            isOpen={showVacation}
+            onToggle={() => setShowVacation(!showVacation)}
+            leading={<Palmtree size={14} aria-hidden="true" />}
+          >
+              <div>
                 <p className="text-xs text-fg-muted mb-2">{t('calendar.vacationHint')}</p>
                 {editExceptions.length === 0 && (
                   <p className="text-xs text-fg-muted italic mb-1">{t('calendar.noVacation')}</p>
@@ -6266,46 +6230,30 @@ function SortableBlockItem({
                   </div>
                 ))}
               </div>
-            )}
-          </div>
+          </CollapsibleSection>
 
-          {/* Do Not Disturb — collapsible pill */}
-          <div className="rounded-xl border border-line overflow-hidden">
-            <button
-              onClick={() => { setShowDnd(!showDnd); if (!showDnd) setEditDnd(prev => ({ ...prev, enabled: true })); }}
-              className={`w-full flex items-center justify-between px-3 py-2 text-sm font-medium transition-colors ${
-                showDnd ? "bg-icon-violet-soft text-icon-violet" : "bg-surface text-fg-muted hover:text-fg-muted"
-              }`}
-            >
-              <span className="flex items-center gap-2">
-                {showDnd ? <BellOff size={14} /> : <Bell size={14} />}
-                {t('calendar.dndLabel')} {showDnd ? t('calendar.dndActive') : t('calendar.dndOff')}
-              </span>
-              {showDnd ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-            </button>
-            {showDnd && (
-              <div className="px-3 pb-3 bg-surface">
-                <DndSettingsForm dnd={editDnd} onChange={setEditDnd} inputClass={inputClass} />
-              </div>
-            )}
-          </div>
+          {/* Do Not Disturb — Aufklapper (0.1.36) */}
+          <CollapsibleSection
+            variant="inline"
+            title={t('calendar.dndLabel')}
+            summary={showDnd ? t('calendar.dndActive') : t('calendar.dndOff')}
+            isOpen={showDnd}
+            onToggle={() => { setShowDnd(!showDnd); if (!showDnd) setEditDnd(prev => ({ ...prev, enabled: true })); }}
+            leading={showDnd ? <BellOff size={14} aria-hidden="true" /> : <Bell size={14} aria-hidden="true" />}
+          >
+              <DndSettingsForm dnd={editDnd} onChange={setEditDnd} inputClass={inputClass} />
+          </CollapsibleSection>
 
-          {/* Reminders — collapsible pill */}
-          <div className="rounded-xl border border-line overflow-hidden">
-            <button
-              onClick={() => setShowReminders(!showReminders)}
-              className={`w-full flex items-center justify-between px-3 py-2 text-sm font-medium transition-colors ${
-                showReminders ? "bg-accent-soft text-accent" : "bg-surface text-fg-muted hover:text-fg-muted"
-              }`}
-            >
-              <span className="flex items-center gap-2">
-                <Bell size={14} />
-                {t('calendar.reminder')} · {tbReminderSummary(editReminders, t)}
-              </span>
-              {showReminders ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-            </button>
-            {showReminders && (
-              <div className="px-3 pb-3 pt-2 bg-surface space-y-2">
+          {/* Erinnerungen — Aufklapper (0.1.36) */}
+          <CollapsibleSection
+            variant="inline"
+            title={t('calendar.reminder')}
+            summary={tbReminderSummary(editReminders, t)}
+            isOpen={showReminders}
+            onToggle={() => setShowReminders(!showReminders)}
+            leading={<Bell size={14} aria-hidden="true" />}
+          >
+              <div className="space-y-2">
                 {editReminders.map((r, idx) => (
                   <div key={idx} className="flex items-center gap-2">
                     <SelectField<TimeBlockReminder['preset']>
@@ -6352,8 +6300,7 @@ function SortableBlockItem({
                   + {t('calendar.bdAddReminder')}
                 </button>
               </div>
-            )}
-          </div>
+          </CollapsibleSection>
 
           {/* Save button */}
           <Button
@@ -6778,24 +6725,18 @@ export function TimeBlockEditor({
             </div>
           </div>
 
-          {/* Puffer — collapsible pill */}
-          <div className="rounded-xl border border-line overflow-hidden">
-            <button
-              onClick={() => setAddShowBuffer(!addShowBuffer)}
-              className={`w-full flex items-center justify-between px-3 py-2 text-sm font-medium transition-colors ${
-                addShowBuffer ? "bg-warning-soft text-warning" : "bg-surface text-fg-muted hover:text-fg-muted"
-              }`}
-            >
-              <span className="flex items-center gap-2">
-                <Timer size={14} />
-                {t('calendar.bufferPill')} ▸ {addBufferBefore || addBufferAfter
-                  ? [addBufferBefore && `${addBufferBefore} Min ${t('calendar.bufferBeforeShort')}`, addBufferAfter && `${addBufferAfter} Min ${t('calendar.bufferAfterShort')}`].filter(Boolean).join(", ")
-                  : t('calendar.bufferNone')}
-              </span>
-              {addShowBuffer ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-            </button>
-            {addShowBuffer && (
-              <div className="px-3 pb-3 pt-2 bg-surface space-y-2">
+          {/* Puffer — Aufklapper (0.1.36) */}
+          <CollapsibleSection
+            variant="inline"
+            title={t('calendar.bufferPill')}
+            summary={addBufferBefore || addBufferAfter
+              ? [addBufferBefore && `${addBufferBefore} Min ${t('calendar.bufferBeforeShort')}`, addBufferAfter && `${addBufferAfter} Min ${t('calendar.bufferAfterShort')}`].filter(Boolean).join(", ")
+              : t('calendar.bufferNone')}
+            isOpen={addShowBuffer}
+            onToggle={() => setAddShowBuffer(!addShowBuffer)}
+            leading={<Timer size={14} aria-hidden="true" />}
+          >
+              <div className="space-y-2">
                 <div className="grid grid-cols-2 gap-2">
                   <div>
                     <label className="text-xs text-fg-muted mb-1 block">{t('calendar.bufferBefore')} (min)</label>
@@ -6821,49 +6762,35 @@ export function TimeBlockEditor({
                   </div>
                 </div>
               </div>
-            )}
-          </div>
+          </CollapsibleSection>
 
-          {/* Unterbrechbar — collapsible pill */}
-          <div className="rounded-xl border border-line overflow-hidden">
-            <button
-              onClick={() => setAddShowInterruptible(!addShowInterruptible)}
-              className={`w-full flex items-center justify-between px-3 py-2 text-sm font-medium transition-colors ${
-                addShowInterruptible ? "bg-accent-soft text-accent" : "bg-surface text-fg-muted hover:text-fg-muted"
-              }`}
-            >
-              <span className="flex items-center gap-2">
-                <Clock size={14} />
-                {t('calendar.interruptiblePill')} ▸ {addInterruptible ? t('calendar.interruptibleYesPill') : t('calendar.interruptibleNoPill')}
-              </span>
-              {addShowInterruptible ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-            </button>
-            {addShowInterruptible && (
-              <div className="px-3 pb-3 pt-2 bg-surface space-y-3">
+          {/* Unterbrechbar — Aufklapper (0.1.36) */}
+          <CollapsibleSection
+            variant="inline"
+            title={t('calendar.interruptiblePill')}
+            summary={addInterruptible ? t('calendar.interruptibleYesPill') : t('calendar.interruptibleNoPill')}
+            isOpen={addShowInterruptible}
+            onToggle={() => setAddShowInterruptible(!addShowInterruptible)}
+            leading={<Clock size={14} aria-hidden="true" />}
+          >
+              <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <label className="text-sm text-fg-muted">{t('calendar.interruptible')}</label>
                   <Toggle checked={addInterruptible} onChange={setAddInterruptible} aria-label={t('calendar.interruptible')} />
                 </div>
               </div>
-            )}
-          </div>
+          </CollapsibleSection>
 
-          {/* Urlaub / Auszeit — collapsible pill for new block */}
-          <div className="rounded-xl border border-line overflow-hidden">
-            <button
-              onClick={() => setAddShowVacation(!addShowVacation)}
-              className={`w-full flex items-center justify-between px-3 py-2 text-sm font-medium transition-colors ${
-                addShowVacation ? "bg-icon-teal-soft text-icon-teal" : "bg-surface text-fg-muted hover:text-fg-muted"
-              }`}
-            >
-              <span className="flex items-center gap-2">
-                <Palmtree size={14} aria-hidden="true" />
-                {t('calendar.vacationPill')}{addExceptions.length > 0 ? ` ▸ ${addExceptions.length}` : ""}
-              </span>
-              {addShowVacation ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-            </button>
-            {addShowVacation && (
-              <div className="px-3 pb-3 pt-2 bg-surface">
+          {/* Urlaub / Auszeit — Aufklapper (0.1.36) */}
+          <CollapsibleSection
+            variant="inline"
+            title={t('calendar.vacationPill')}
+            summary={addExceptions.length > 0 ? String(addExceptions.length) : undefined}
+            isOpen={addShowVacation}
+            onToggle={() => setAddShowVacation(!addShowVacation)}
+            leading={<Palmtree size={14} aria-hidden="true" />}
+          >
+              <div>
                 <p className="text-xs text-fg-muted mb-2">{t('calendar.vacationHint')}</p>
                 {addExceptions.length === 0 && (
                   <p className="text-xs text-fg-muted italic mb-1">{t('calendar.noVacation')}</p>
@@ -6916,46 +6843,30 @@ export function TimeBlockEditor({
                   </div>
                 ))}
               </div>
-            )}
-          </div>
+          </CollapsibleSection>
 
-          {/* Do Not Disturb — collapsible pill for new block */}
-          <div className="rounded-xl border border-line overflow-hidden">
-            <button
-              onClick={() => { setAddShowDnd(!addShowDnd); if (!addShowDnd) setAddDnd(prev => ({ ...prev, enabled: true })); }}
-              className={`w-full flex items-center justify-between px-3 py-2 text-sm font-medium transition-colors ${
-                addShowDnd ? "bg-icon-violet-soft text-icon-violet" : "bg-surface text-fg-muted hover:text-fg-muted"
-              }`}
-            >
-              <span className="flex items-center gap-2">
-                {addShowDnd ? <BellOff size={14} /> : <Bell size={14} />}
-                {t('calendar.dndLabel')} {addShowDnd ? t('calendar.dndActive') : t('calendar.dndOff')}
-              </span>
-              {addShowDnd ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-            </button>
-            {addShowDnd && (
-              <div className="px-3 pb-3 bg-surface">
-                <DndSettingsForm dnd={addDnd} onChange={setAddDnd} inputClass={inputClass} />
-              </div>
-            )}
-          </div>
+          {/* Do Not Disturb — Aufklapper (0.1.36) */}
+          <CollapsibleSection
+            variant="inline"
+            title={t('calendar.dndLabel')}
+            summary={addShowDnd ? t('calendar.dndActive') : t('calendar.dndOff')}
+            isOpen={addShowDnd}
+            onToggle={() => { setAddShowDnd(!addShowDnd); if (!addShowDnd) setAddDnd(prev => ({ ...prev, enabled: true })); }}
+            leading={addShowDnd ? <BellOff size={14} aria-hidden="true" /> : <Bell size={14} aria-hidden="true" />}
+          >
+              <DndSettingsForm dnd={addDnd} onChange={setAddDnd} inputClass={inputClass} />
+          </CollapsibleSection>
 
-          {/* Reminders — collapsible pill */}
-          <div className="rounded-xl border border-line overflow-hidden">
-            <button
-              onClick={() => setAddShowReminders(!addShowReminders)}
-              className={`w-full flex items-center justify-between px-3 py-2 text-sm font-medium transition-colors ${
-                addShowReminders ? "bg-accent-soft text-accent" : "bg-surface text-fg-muted hover:text-fg-muted"
-              }`}
-            >
-              <span className="flex items-center gap-2">
-                <Bell size={14} />
-                {t('calendar.reminder')} · {tbReminderSummary(addReminders, t)}
-              </span>
-              {addShowReminders ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-            </button>
-            {addShowReminders && (
-              <div className="px-3 pb-3 pt-2 bg-surface space-y-2">
+          {/* Erinnerungen — Aufklapper (0.1.36) */}
+          <CollapsibleSection
+            variant="inline"
+            title={t('calendar.reminder')}
+            summary={tbReminderSummary(addReminders, t)}
+            isOpen={addShowReminders}
+            onToggle={() => setAddShowReminders(!addShowReminders)}
+            leading={<Bell size={14} aria-hidden="true" />}
+          >
+              <div className="space-y-2">
                 {addReminders.map((r, idx) => (
                   <div key={idx} className="flex items-center gap-2">
                     <SelectField<TimeBlockReminder['preset']>
@@ -7002,8 +6913,7 @@ export function TimeBlockEditor({
                   + {t('calendar.bdAddReminder')}
                 </button>
               </div>
-            )}
-          </div>
+          </CollapsibleSection>
 
           <button onClick={() => { addBlock(); closeForm(); }}
             disabled={!addName.trim() || addDays.length === 0}

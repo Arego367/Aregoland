@@ -5956,6 +5956,7 @@
     "bubbleMoreOpen_one": "+{{count}} weitere Aufgabe",
     "bubbleShowBlocked": "Alle anzeigen inkl. blockierte",
     "bubbleHideBlocked": "Nur freigeschaltete zeigen",
+    "bubbleBlockedTitle": "Blockierte Aufgaben",
     "bubbleBlockedCountHint": "{{count}} blockierte Aufgaben",
     "blockedWaitingOn": "Wartet auf: {{items}}",
     "blockedPartTaskCount": "{{count}}× {{title}}",

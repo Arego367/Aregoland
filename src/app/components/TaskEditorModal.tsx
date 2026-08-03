@@ -20,7 +20,6 @@ import { useState, useMemo, useId } from "react";
 import SelectField from "./SelectField";
 import { useDraft } from "@/app/hooks/use-draft";
 import { useTranslation } from "react-i18next";
-import { AnimatePresence, motion } from "motion/react";
 import {
   X,
   Trash2,
@@ -60,6 +59,7 @@ import {
 } from "@/app/lib/tasks";
 import { buildRRule, parseRRule, expandRecurrence } from "@/app/lib/rrule";
 import Button from "./Button";
+import CollapsibleSection from "./CollapsibleSection";
 import NoticeBox from "./NoticeBox";
 
 export interface TaskEditorPatch {
@@ -1140,50 +1140,45 @@ export default function TaskEditorModal({
                 })}
               </div>
             )}
-            {!readOnly && (
-              <button
-                type="button"
-                onClick={() => setShowMemberPicker((v) => !v)}
-                className="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-bold bg-surface text-fg-muted hover:text-fg transition-colors"
-              >
-                <UserPlus size={14} aria-hidden="true" /> {t("day.editorAddMembers")}
-              </button>
-            )}
             {readOnly && (
               <div className="flex items-center gap-1.5 text-xs text-fg-muted">
                 <Lock size={12} aria-hidden="true" />
                 {t("day.editorMembersReadOnly")}
               </div>
             )}
-            <AnimatePresence>
-              {showMemberPicker && !readOnly && (
-                <motion.div
-                  initial={{ height: 0, opacity: 0 }}
-                  animate={{ height: "auto", opacity: 1 }}
-                  exit={{ height: 0, opacity: 0 }}
-                  className="overflow-hidden mt-2"
-                >
-                  <div className="max-h-40 overflow-y-auto space-y-1 bg-surface rounded-xl p-2">
-                    {availableContacts.map((c) => {
-                      const selected = memberIds.includes(c.deviceId);
-                      return (
-                        <button
-                          key={c.deviceId}
-                          type="button"
-                          onClick={() => toggleMember(c.deviceId)}
-                          className={`w-full flex items-center justify-between p-2 rounded-lg text-sm transition-all ${
-                            selected ? "bg-accent-soft text-accent" : "text-fg-muted hover:bg-surface-2"
-                          }`}
-                        >
-                          <span className="truncate">{c.displayName}</span>
-                          {selected && <Check size={14} className="text-accent shrink-0" aria-hidden="true" />}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
+            {/* Mitglieder wählen — Aufklapper (0.1.36). Vorher ein Knopf mit
+                eigener Höhen-Animation, ohne `aria-expanded` und ohne Verbindung
+                zum Inhalt. */}
+            {!readOnly && (
+              <CollapsibleSection
+                variant="inline"
+                title={t("day.editorAddMembers")}
+                summary={memberIds.length > 0 ? String(memberIds.length) : undefined}
+                isOpen={showMemberPicker}
+                onToggle={() => setShowMemberPicker((v) => !v)}
+                leading={<UserPlus size={14} aria-hidden="true" />}
+              >
+                <div className="max-h-40 overflow-y-auto space-y-1 bg-surface rounded-xl p-2">
+                  {availableContacts.map((c) => {
+                    const selected = memberIds.includes(c.deviceId);
+                    return (
+                      <button
+                        key={c.deviceId}
+                        type="button"
+                        onClick={() => toggleMember(c.deviceId)}
+                        aria-pressed={selected}
+                        className={`w-full flex items-center justify-between p-2 min-h-[44px] rounded-lg text-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                          selected ? "bg-accent-soft text-accent" : "text-fg-muted hover:bg-surface-2"
+                        }`}
+                      >
+                        <span className="truncate">{c.displayName}</span>
+                        {selected && <Check size={14} className="text-accent shrink-0" aria-hidden="true" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </CollapsibleSection>
+            )}
 
             {/* „Ich mache selbst mit" (5.65) — nur bei geteilten Aufgaben.
                 Aus = der Ersteller stellt die Aufgabe nur (bleibt Urheber),

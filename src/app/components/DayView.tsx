@@ -33,7 +33,6 @@ import {
   ChevronDown,
   Pencil,
   Eye,
-  EyeOff,
   CornerDownRight,
   Sparkles,
   Award,
@@ -111,6 +110,7 @@ import WeekPlanDialog, { WeekPlanImpulse } from "./WeekPlanDialog";
 import { loadIdentity } from "@/app/auth/identity";
 import { loadContacts } from "@/app/auth/contacts";
 import Button from "./Button";
+import CollapsibleSection from "./CollapsibleSection";
 import SelectField from "./SelectField";
 import { AppContextMenu, type AppMenuAction } from "./AppMenu";
 import NoticeBox from "./NoticeBox";
@@ -1502,43 +1502,14 @@ function EventsSection({
   };
 
   return (
-    <div className="bg-surface border border-line rounded-2xl overflow-hidden">
-      <div className="flex items-stretch">
-        <button
-          type="button"
-          onClick={handleAccordionToggle}
-          aria-expanded={expanded}
-          aria-label={expanded ? t("day.bubbleCollapse") : t("day.bubbleExpand")}
-          className="flex-1 min-w-0 flex items-center gap-2 px-4 py-3 text-start hover:bg-surface-2 transition-colors"
-        >
-          <span className="shrink-0">
-            <CalendarDays size={18} className="text-icon-violet" aria-hidden="true" />
-          </span>
-          <span className="flex-1 min-w-0">
-            <span className="block text-sm font-semibold text-fg truncate">
-              {t("day.eventsTitle")}
-            </span>
-            <span className="block text-xs text-fg-muted">
-              {t("day.eventsCount", { count })}
-            </span>
-          </span>
-          <ChevronDown
-            size={18}
-            className={`text-fg-muted transition-transform shrink-0 ${expanded ? "rotate-180" : ""}`}
-            aria-hidden="true"
-          />
-        </button>
-      </div>
-
-      <AnimatePresence initial={false}>
-        {expanded && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.18 }}
-            className="overflow-hidden border-t border-line"
-          >
+    <CollapsibleSection
+      variant="card"
+      title={t("day.eventsTitle")}
+      subtitle={t("day.eventsCount", { count })}
+      leading={<CalendarDays size={18} className="text-icon-violet" aria-hidden="true" />}
+      isOpen={expanded}
+      onToggle={handleAccordionToggle}
+    >
             <div className="px-2 py-2 space-y-1">
               {birthdays.map((b) => (
                 <div
@@ -1584,10 +1555,7 @@ function EventsSection({
                 <AddEntryButton label={t("day.eventNew")} onClick={onCreateEvent} />
               )}
             </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
+    </CollapsibleSection>
   );
 }
 
@@ -1691,43 +1659,14 @@ function MealsSection({
   };
 
   return (
-    <div className="bg-surface border border-line rounded-2xl overflow-hidden">
-      <div className="flex items-stretch">
-        <button
-          type="button"
-          onClick={handleAccordionToggle}
-          aria-expanded={expanded}
-          aria-label={expanded ? t("day.bubbleCollapse") : t("day.bubbleExpand")}
-          className="flex-1 min-w-0 flex items-center gap-2 px-4 py-3 text-start hover:bg-surface-2 transition-colors"
-        >
-          <span className="shrink-0">
-            <Utensils size={18} className="text-icon-amber" aria-hidden="true" />
-          </span>
-          <span className="flex-1 min-w-0">
-            <span className="block text-sm font-semibold text-fg truncate">
-              {t("day.mealsTitle")}
-            </span>
-            <span className="block text-xs text-fg-muted">
-              {t("day.mealsCount", { count })}
-            </span>
-          </span>
-          <ChevronDown
-            size={18}
-            className={`text-fg-muted transition-transform shrink-0 ${expanded ? "rotate-180" : ""}`}
-            aria-hidden="true"
-          />
-        </button>
-      </div>
-
-      <AnimatePresence initial={false}>
-        {expanded && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.18 }}
-            className="overflow-hidden border-t border-line"
-          >
+    <CollapsibleSection
+      variant="card"
+      title={t("day.mealsTitle")}
+      subtitle={t("day.mealsCount", { count })}
+      leading={<Utensils size={18} className="text-icon-amber" aria-hidden="true" />}
+      isOpen={expanded}
+      onToggle={handleAccordionToggle}
+    >
             <div className="px-2 py-2 space-y-1">
               {meals.map((m) => (
                 <MealRow
@@ -1786,10 +1725,7 @@ function MealsSection({
                 )}
               </form>
             </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
+    </CollapsibleSection>
   );
 }
 
@@ -1911,43 +1847,14 @@ function ListsSection({
   };
 
   return (
-    <div className="bg-surface border border-line rounded-2xl overflow-hidden">
-      <div className="flex items-stretch">
-        <button
-          type="button"
-          onClick={handleAccordionToggle}
-          aria-expanded={expanded}
-          aria-label={expanded ? t("day.bubbleCollapse") : t("day.bubbleExpand")}
-          className="flex-1 min-w-0 flex items-center gap-2 px-4 py-3 text-start hover:bg-surface-2 transition-colors"
-        >
-          <span className="shrink-0">
-            <ListChecks size={18} className="text-warning" aria-hidden="true" />
-          </span>
-          <span className="flex-1 min-w-0">
-            <span className="block text-sm font-semibold text-fg truncate">
-              {t("day.listsTitle")}
-            </span>
-            <span className="block text-xs text-fg-muted">
-              {t("day.listsCount", { count })}
-            </span>
-          </span>
-          <ChevronDown
-            size={18}
-            className={`text-fg-muted transition-transform shrink-0 ${expanded ? "rotate-180" : ""}`}
-            aria-hidden="true"
-          />
-        </button>
-      </div>
-
-      <AnimatePresence initial={false}>
-        {expanded && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.18 }}
-            className="overflow-hidden border-t border-line"
-          >
+    <CollapsibleSection
+      variant="card"
+      title={t("day.listsTitle")}
+      subtitle={t("day.listsCount", { count })}
+      leading={<ListChecks size={18} className="text-warning" aria-hidden="true" />}
+      isOpen={expanded}
+      onToggle={handleAccordionToggle}
+    >
             {count > 0 && (
               <div className="divide-y divide-line">{children}</div>
             )}
@@ -1961,10 +1868,7 @@ function ListsSection({
                 <AddEntryButton label={t("day.listNew")} onClick={onCreateList} />
               )}
             </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
+    </CollapsibleSection>
   );
 }
 
@@ -2673,23 +2577,22 @@ function ContainerBubble({
               )}
             </div>
 
+            {/* Blockierte Aufgaben — Aufklapper (0.1.36). Vorher ein
+                seiten-eigener Knopf ohne `aria-expanded`, ohne Verbindung zum
+                Inhalt, ohne Auf-/Zu-Geste und unter 44 px hoch; die Aufschrift
+                wechselte („anzeigen"/„verbergen"), was neben dem Pfeil doppelt
+                gemoppelt ist — den Stand sagt jetzt `aria-expanded`. */}
             {blockedItems.length > 0 && (
               <div className="border-t border-line px-2 py-2 bg-background">
-                <button
-                  type="button"
-                  onClick={() => setShowBlocked((v) => !v)}
-                  className="w-full flex items-center gap-2 px-2 py-1.5 text-xs text-fg-muted hover:text-fg"
+                <CollapsibleSection
+                  variant="inline"
+                  title={t("day.bubbleBlockedTitle")}
+                  summary={t("day.bubbleBlockedCountHint", { count: blockedItems.length })}
+                  isOpen={showBlocked}
+                  onToggle={() => setShowBlocked((v) => !v)}
+                  leading={<Eye size={12} aria-hidden="true" />}
                 >
-                  {showBlocked ? <EyeOff size={12} /> : <Eye size={12} />}
-                  <span className="flex-1 text-start">
-                    {showBlocked ? t("day.bubbleHideBlocked") : t("day.bubbleShowBlocked")}
-                  </span>
-                  <span className="text-fg-muted">
-                    {t("day.bubbleBlockedCountHint", { count: blockedItems.length })}
-                  </span>
-                </button>
-                {showBlocked && (
-                  <div className="mt-1 space-y-1">
+                  <div className="space-y-1">
                     {blockedItems.map((item) => (
                       <BlockedItemRow
                         key={item.id}
@@ -2701,7 +2604,7 @@ function ContainerBubble({
                       />
                     ))}
                   </div>
-                )}
+                </CollapsibleSection>
               </div>
             )}
 
