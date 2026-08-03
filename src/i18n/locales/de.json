@@ -1320,6 +1320,16 @@
       "uacHint": "Beim Installieren fragt Windows einmal „Möchten Sie zulassen, dass diese App Änderungen vornimmt?“ — das ist normal.",
       "checkErrorOffline": "Du bist gerade offline. Für die Update-Suche braucht die App Internet."
     },
+    "desktopBackground": {
+      "title": "Im Hintergrund laufen",
+      "intro": "Aregoland kann nach dem Schließen weiterlaufen — dann kommen deine Erinnerungen auch, wenn kein Fenster offen ist. Du entscheidest, ob es das darf.",
+      "startWithSystem": "Mit dem PC starten",
+      "startWithSystemDesc": "Aregoland startet automatisch mit, wenn du den PC anschaltest.",
+      "closeToTray": "Beim Schließen im Hintergrund lassen",
+      "closeToTrayDesc": "Das X schließt nur das Fenster. Aregoland läuft weiter und liegt als kleines Symbol unten bei der Uhr. Ist das aus, beendet das X die App wirklich.",
+      "hint": "Beendest du Aregoland ganz (Symbol bei der Uhr → Beenden), kommt keine Erinnerung mehr — genau wie bei einem ausgeschalteten Handy. Das Fenster holst du jederzeit über das Symbol bei der Uhr zurück.",
+      "failed": "Das hat nicht geklappt — die Einstellung steht unverändert."
+    },
     "callDiagnostics": {
       "title": "Anruf-Diagnose",
       "intro": "Wenn ein Anruf nicht richtig funktioniert (z.B. „Annehmen“ verbindet nicht oder du hörst den anderen nicht), schreibt das Gerät Schritt für Schritt mit, an welcher Stelle es hängt. Öffne diese Karte direkt nach dem kaputten Anruf, tippe „Teilen“ und schick uns den Text — damit sehen wir, was dein Gerät gemacht hat.",

@@ -150,6 +150,20 @@ SMOKE_TESTS=(
   #        TROTZDEM gespiegelt" rot; nativeLocal in needsServerSchedule ignoriert
   #        -> "Huelle weckt selbst -> NICHTS beim Server" rot.
   tests/reminder-local.smoke.mjs
+  # PC-APP IM HINTERGRUND (5.7 / 0.13): Die zwei Schalter („mit dem PC starten",
+  #        „X schiebt in den Hintergrund") leben an ZWEI Stellen — Oberflaeche
+  #        (TypeScript) und Huelle (Rust, die sie speichert und beim
+  #        Betriebssystem durchsetzt). Laufen die auseinander, faellt es beim
+  #        Klicken NIE auf: andere Feldnamen -> die gespeicherte Datei passt
+  #        nicht mehr, beide Schalter fallen bei jedem Start still auf die
+  #        Vorgabe zurueck und der Autostart-Wunsch ist weg; andere Vorgabe ->
+  #        die Seite zeigt etwas anderes, als die App vor dem ersten Speichern
+  #        tut. Rein rechnerisch, ohne Browser und ohne Rust-Bau (~1 s).
+  #        Gegenprobe vor dem Eintragen (jedes Mal rot): serde-camelCase am
+  #        Behavior-Typ entfernt -> „Huelle speichert die Felder in camelCase"
+  #        rot; apply_autostart aus dem Start entfernt -> „Autostart wird beim
+  #        Start nachgezogen" rot.
+  tests/desktop-background-parity.smoke.mjs
   # ERINNERUNGEN, FAELLIG-LOGIK (5.7): dasselbe Thema von der Geraete-Seite —
   #        Modell der Kotlin-Logik (RemindersStore/ReminderAlarms), die ohne
   #        Android-SDK nirgends laeuft und deren Fehler sonst erst am fertigen
@@ -1100,6 +1114,18 @@ PLAYWRIGHT_TESTS=(
   # → „Expected length 1, Received 0"; das Abraeumen ueber die Vorsilbe faengt
   # der zweite Fall.
   tests/reminder-plan-local.spec.ts
+  # PC-APP IM HINTERGRUND (907f) — die zwei Schalter an der ECHT gerenderten
+  # Karte, mit nachgemachter PC-Huelle (desktop-background.mount.ts). An ihnen
+  # haengt, ob die Erinnerung am PC ueberhaupt kommt, und beide Fehler waeren
+  # beim Draufschauen unsichtbar: der Schalter springt auf "an", obwohl die
+  # Huelle ihn gar nicht uebernommen hat (dann glaubt der Nutzer, Aregoland
+  # startet mit dem PC — es tut es nie); oder das Setzen schickt die falschen
+  # Argument-Namen, was erst am fertigen PC auffiele, weil im Browser nichts
+  # davon laeuft. Dazu Screenreader-Name je Bedienelement und Tap-Ziel >= 44 px.
+  # Ohne WebRTC -> ~10 s. Gegenprobe vor dem Eintragen (jedes Mal rot):
+  # Ruecksprung bei Fehlschlag entfernt -> "springt der Schalter zurueck" rot;
+  # Argument startWithSystem umbenannt -> "richtigen Namen" rot.
+  tests/desktop-background.spec.ts
   # SUPPORT + DIAGNOSE — benutzt die App den sparsamen Takt auch WIRKLICH (924)?
   # Der Hintergrund-Abruf in App.tsx fragte beim Start und jede Minute ALLE
   # gemerkten Anliegen gleichzeitig ab; mit ~90 Anliegen (Aras' Handy) ein Sturm

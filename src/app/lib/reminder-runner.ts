@@ -25,6 +25,7 @@ import { isQuietHoursActive } from '@/app/lib/quiet-hours';
 import { targetFromReminderId } from '@/app/lib/notification-target';
 import { readAllReminders, removeReminder, type StoredReminder } from '@/app/lib/reminder-store';
 import { hasTauriAndroidShell } from '@/app/lib/native/bridge';
+import { presentDesktopWindow } from '@/app/lib/desktop-background';
 import { isEmbeddedShell } from '@/app/lib/server-base';
 import { logDiag } from '@/app/lib/diagnostics';
 
@@ -107,6 +108,12 @@ async function tick(): Promise<void> {
     const visible = settings.push && settings.reminders && !isQuietHoursActive();
     for (const r of drop) await removeReminder(r.eventId);
     if (!visible) return;
+
+    // Liegt die PC-App im Hintergrund (X = „in den Hintergrund schieben"), sieht
+    // niemand den Hinweis im versteckten Fenster. Also erst hervorholen, dann
+    // melden — sonst wäre die Erinnerung zwar ausgelöst, aber unsichtbar. Ist
+    // das Fenster offen, passiert nichts (kein Fokus-Klau).
+    await presentDesktopWindow();
 
     for (const r of show) {
       // Nennt die Meldung den Termin? Derselbe Schalter wie überall sonst —

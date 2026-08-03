@@ -46,6 +46,14 @@ tauri-plugin-aregolandnative = { path = "../tauri-plugin-aregolandnative" }
 # über den Play Store / App Store aktualisiert, nicht per Eigenbau-Updater
 # (CEO 497g/497j) — darum hier nur für Nicht-Mobil-Targets eingebunden.
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+# Aufgabe 907f: Symbol bei der Uhr für den Hintergrund-Betrieb der PC-App.
+# KEINE neue Fremd-Abhängigkeit — nur eine zusätzliche Funktion von Tauri
+# selbst, das für die App-Hülle freigegeben ist (Cargo vereinigt die Features
+# mit dem Eintrag oben). Ohne das Symbol wäre eine im Hintergrund liegende App
+# unerreichbar: weder zu öffnen noch zu beenden. Bewusst NUR für Desktop — auf
+# dem Handy gibt es kein solches Symbol, und der Android-Build soll die
+# Zusatz-Funktion gar nicht erst sehen.
+tauri = { version = "2", features = ["tray-icon"] }
 # Aufgabe 491: merkt Fenster-Größe/-Position über App-Neustarts.
 tauri-plugin-window-state = "2"
 # Aufgabe 493: signierter Selbst-Updater der Windows-/Desktop-Hülle. updater

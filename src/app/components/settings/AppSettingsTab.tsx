@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { useTranslation } from 'react-i18next';
-import { RefreshCw, Download, Info, Globe } from "lucide-react";
+import { RefreshCw, Download, Info, Globe, PanelBottom } from "lucide-react";
 import { LANGUAGES } from "@/app/lib/languages";
 import AppHeader from "../AppHeader";
 import Button from "../Button";
@@ -23,6 +23,12 @@ import {
   setAutoInstallEnabled,
   type ShellUpdate,
 } from "@/app/lib/desktop-updater";
+import {
+  loadDesktopBehavior,
+  saveDesktopBehavior,
+  DESKTOP_BEHAVIOR_DEFAULTS,
+  type DesktopBehavior,
+} from "@/app/lib/desktop-background";
 
 // Struktur A (0 App Modul.md 0.1.5, Aufgabe 510e): EINE Liste aus
 // `CollapsibleSection variant="card"` — Sprache (teal), Startseite, App-Sperre
@@ -181,6 +187,76 @@ function DesktopUpdateSection({ isOpen, onToggle }: { isOpen: boolean; onToggle:
   );
 }
 
+/**
+ * Aufgabe 907f — Hintergrund-Betrieb der PC-App. Rendert NUR in der
+ * Desktop-Hülle (wie die Update-Karte darüber).
+ *
+ * Die zwei Schalter gehören dem Nutzer (Aras, 907e): ob Aregoland mit dem PC
+ * startet, und was das X macht. Läuft die App im Hintergrund weiter, kommen
+ * ihre Erinnerungen auch ohne Netz — beendet der Nutzer sie wirklich, kommt
+ * nichts, und das ist so gewollt.
+ */
+export function DesktopBackgroundSection({ isOpen, onToggle }: { isOpen: boolean; onToggle: () => void }) {
+  const { t } = useTranslation();
+  const [behavior, setBehavior] = useState<DesktopBehavior>(DESKTOP_BEHAVIOR_DEFAULTS);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    loadDesktopBehavior().then(value => { if (!cancelled) setBehavior(value); });
+    return () => { cancelled = true; };
+  }, []);
+
+  // Erst umschalten, wenn die Hülle es wirklich übernommen hat: Sonst stünde
+  // hier „startet mit dem PC", während beim Betriebssystem nichts eingetragen
+  // ist — die Einstellung wäre eine Behauptung.
+  const apply = useCallback(async (next: DesktopBehavior) => {
+    const vorher = behavior;
+    setBehavior(next);
+    const ok = await saveDesktopBehavior(next);
+    setFailed(!ok);
+    if (!ok) setBehavior(vorher);
+  }, [behavior]);
+
+  return (
+    <CollapsibleSection
+      variant="card"
+      title={t("settings.desktopBackground.title")}
+      leading={<SectionTile icon={PanelBottom} tone="blue" />}
+      isOpen={isOpen}
+      onToggle={onToggle}
+    >
+      <div className="p-3 space-y-3">
+        <p className="text-xs text-fg-muted">{t("settings.desktopBackground.intro")}</p>
+
+        <SettingRow
+          title={t("settings.desktopBackground.startWithSystem")}
+          description={t("settings.desktopBackground.startWithSystemDesc")}
+          checked={behavior.startWithSystem}
+          onChange={next => { void apply({ ...behavior, startWithSystem: next }); }}
+        />
+
+        <SettingRow
+          title={t("settings.desktopBackground.closeToTray")}
+          description={t("settings.desktopBackground.closeToTrayDesc")}
+          checked={behavior.closeToTray}
+          onChange={next => { void apply({ ...behavior, closeToTray: next }); }}
+        />
+
+        <NoticeBox tone="info" icon={<Info size={14} aria-hidden="true" />}>
+          {t("settings.desktopBackground.hint")}
+        </NoticeBox>
+
+        <div role="status" aria-live="polite">
+          {failed && (
+            <p className="text-sm text-warning">{t("settings.desktopBackground.failed")}</p>
+          )}
+        </div>
+      </div>
+    </CollapsibleSection>
+  );
+}
+
 interface AppSettingsTabProps {
   onBack: () => void;
   onOpenProfile: () => void;
@@ -273,6 +349,15 @@ export default function AppSettingsTab({ onBack, onOpenProfile, onOpenQRCode, on
             <DesktopUpdateSection
               isOpen={openSection === 'desktop'}
               onToggle={() => toggleSection('desktop')}
+            />
+          )}
+
+          {/* Aufgabe 907f: Hintergrund-Betrieb — ebenfalls nur in der
+              Desktop-Hülle. Startet Aregoland mit dem PC, und was macht das X? */}
+          {isDesktopShell() && (
+            <DesktopBackgroundSection
+              isOpen={openSection === 'desktopBackground'}
+              onToggle={() => toggleSection('desktopBackground')}
             />
           )}
 

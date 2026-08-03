@@ -31,6 +31,7 @@ use std::sync::Mutex;
 use base64::Engine;
 use tauri::Manager;
 
+mod background;
 mod ota_assets;
 mod ota_downloader;
 
@@ -463,11 +464,65 @@ async fn ota_check_now(app: tauri::AppHandle) -> Option<String> {
     ota_downloader::check_and_stage(&app).await
 }
 
+// ── Aufgabe 907f: Hintergrund-Betrieb der PC-App ────────────────────────────
+//
+// Die Einstellungs-Seite („App-Einstellungen" → „Im Hintergrund laufen") liest
+// und setzt hierüber die zwei Schalter. Details siehe `background.rs`.
+
+/// Aktuelle Einstellungen (mit dem PC starten / X schiebt in den Hintergrund).
+#[tauri::command]
+fn desktop_get_behavior(state: tauri::State<background::BehaviorState>) -> background::Behavior {
+    state.0.lock().map(|b| *b).unwrap_or_default()
+}
+
+/// Beide Schalter setzen: merken, speichern und den Autostart beim
+/// Betriebssystem sofort nachziehen.
+#[tauri::command]
+fn desktop_set_behavior(
+    app: tauri::AppHandle,
+    state: tauri::State<background::BehaviorState>,
+    start_with_system: bool,
+    close_to_tray: bool,
+) -> Result<(), String> {
+    let value = background::Behavior {
+        start_with_system,
+        close_to_tray,
+    };
+    if let Ok(mut guard) = state.0.lock() {
+        *guard = value;
+    }
+    background::save(&app, value)?;
+    background::apply_autostart(value.start_with_system)
+}
+
+/// Das Fenster nach vorn holen, WENN es im Hintergrund liegt (sonst passiert
+/// nichts). Die fällige Erinnerung ruft das auf — eine Meldung, die niemand
+/// sieht, weil das Fenster versteckt ist, wäre keine Erinnerung.
+#[tauri::command]
+fn desktop_present_window(app: tauri::AppHandle) -> bool {
+    background::present_window(&app)
+}
+
 // WICHTIG: dieses Attribut muss DIREKT über `run()` stehen (es macht run zum
 // 0-Argument-Mobile-Einstiegspunkt; auf Desktop ist es inaktiv — ein Item
 // dazwischen bricht NUR den Android-Build, E0593).
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // 907f: Nur EINE Aregoland-App gleichzeitig. Muss VOR dem Fenster laufen —
+    // eine zweite Instanz soll gar nichts erst aufblitzen lassen. Erst durch den
+    // Hintergrund-Betrieb wird das gebraucht: Die App liegt versteckt bei der
+    // Uhr, ein Klick aufs Desktop-Symbol startete sonst eine zweite mit
+    // derselben Geräte-Identität.
+    #[cfg(desktop)]
+    let single = match background::claim_single_instance() {
+        background::SingleInstance::AlreadyRunning => {
+            // Die laufende App holt ihr Fenster selbst nach vorn.
+            return;
+        }
+        background::SingleInstance::First(listener) => Some(listener),
+        background::SingleInstance::Unclear => None,
+    };
+
     #[allow(unused_mut)]
     let mut builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -509,10 +564,49 @@ pub fn run() {
     let embedded_assets = context.set_assets(Box::new(ota_assets::EmptyAssets));
     context.set_assets(Box::new(ota_assets::OtaAssets::new(embedded_assets)));
 
+    // 907f: X schiebt in den Hintergrund, statt zu beenden — solange der Nutzer
+    // das so eingestellt hat (Vorgabe: ja). Die versteckte App bleibt am Leben
+    // und löst ihre Erinnerungen weiter selbst aus, ohne Netz und ohne Server.
+    // Wer über das Symbol-Menü „Beenden" wählt, kommt hier nicht mehr durch
+    // (siehe should_hide_on_close) — sonst ließe sich die App nie schließen.
+    #[cfg(desktop)]
+    {
+        builder = builder.on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if background::should_hide_on_close(window.app_handle()) {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+        });
+    }
+
     builder
-        .setup(|app| {
+        .setup(move |app| {
             let initial = read_persisted_root(&app.handle());
             app.manage(RootFolderState(Mutex::new(initial)));
+
+            // 907f: Hintergrund-Einstellungen laden und den Autostart-Wunsch bei
+            // JEDEM Start durchsetzen — ein Eintrag kann von außen verschwinden
+            // (Aufräum-Werkzeug, neuer Pfad nach einem Update); dann stünde der
+            // Schalter auf „an" und nichts passierte.
+            let behavior = background::load(&app.handle());
+            app.manage(background::BehaviorState(Mutex::new(behavior)));
+            #[cfg(desktop)]
+            {
+                let _ = background::apply_autostart(behavior.start_with_system);
+                // Symbol bei der Uhr — der einzige Weg zurück zu einer App, die
+                // im Hintergrund liegt. Schlägt es fehl, läuft die App trotzdem
+                // (dann eben ohne Symbol) statt gar nicht zu starten.
+                if let Err(err) = background::init_tray(&app.handle()) {
+                    eprintln!("[aregoland] Symbol bei der Uhr nicht möglich: {err}");
+                }
+                // Auf spätere Start-Versuche horchen und dann das Fenster holen —
+                // ein Klick aufs Programm-Symbol soll die versteckte App zeigen.
+                if let Some(listener) = single {
+                    background::serve_single_instance(app.handle().clone(), listener);
+                }
+            }
             // OTA-Content-Update im Hintergrund prüfen (799aa): signiertes
             // Bundle holen + verifizieren + entpacken. Nicht blockierend; das
             // neue Bundle serviert die Hülle beim nächsten Start (ota_assets
@@ -538,6 +632,9 @@ pub fn run() {
             app_storage_delete,
             app_storage_rename,
             app_storage_list,
+            desktop_get_behavior,
+            desktop_set_behavior,
+            desktop_present_window,
         ])
         .run(context)
         .expect("error while running aregoland-desktop");
