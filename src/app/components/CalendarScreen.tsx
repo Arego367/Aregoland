@@ -2,6 +2,16 @@ import { useState, useMemo, useEffect, useCallback, useRef, useLayoutEffect } fr
 import SelectField from "./SelectField";
 import TextField from "./TextField";
 import NumberField from "./NumberField";
+import ColorPicker from "./ColorPicker";
+import {
+  PALETTE_BORDER_CLASS,
+  PALETTE_SOFT_CLASS,
+  PALETTE_SOLID_CLASS,
+  PALETTE_RING_CLASS,
+  PALETTE_TEXT_CLASS,
+  toPaletteTone,
+  type PaletteTone,
+} from "@/app/lib/palette-color";
 import { useDraft } from "@/app/hooks/use-draft";
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, ChevronLeft, ChevronRight, X, Trash2, Edit2, Copy, Clock, CalendarPlus, Search, Repeat, UserPlus, Check, XCircle, HelpCircle, Timer, GripVertical, Settings, ChevronDown, ChevronUp, Tag, Save, BellOff, Bell, Users, Cake, Import, PenLine, EyeOff, ListFilter, Briefcase, Lock, Dumbbell, CheckCircle2, AlertTriangle, ClipboardCheck } from "lucide-react";
@@ -316,46 +326,26 @@ function timeDiffMinutes(start: string, end: string): number {
   return Math.max(0, (eh * 60 + em) - (sh * 60 + sm));
 }
 
-function getColor(id: string): { id: string; bg: string; dot: string; ring: string; hex?: string } {
-  if (id.startsWith("#")) {
-    return { id, bg: "", dot: "", ring: "", hex: id };
-  }
-  return COLORS.find((c) => c.id === id) ?? COLORS[0];
+/** Termin-/Aufgaben-Farbe → Klassen eines Palette-Tons (0.1.42). Nimmt sowohl
+ *  einen Ton-Namen als auch die Bestands-Formen (alter Farb-Name, freie
+ *  Hex-Farbe) entgegen — `toPaletteTone` ist der eine Weg dorthin. */
+function getColor(id: string | undefined): { tone: PaletteTone; bg: string; dot: string; ring: string } {
+  const tone = toPaletteTone(id);
+  const solid = PALETTE_SOLID_CLASS[tone];
+  return { tone, bg: solid, dot: solid, ring: PALETTE_RING_CLASS[tone] };
 }
 
-/** Get inline style for hex colors or empty object for Tailwind colors */
-function colorStyle(id: string): React.CSSProperties {
-  if (id.startsWith("#")) return { backgroundColor: id };
-  return {};
-}
-
-/** Get CSS class for color - returns Tailwind class or empty string for hex */
-function colorBgClass(id: string): string {
-  if (id.startsWith("#")) return "";
-  return getColor(id).bg;
+function colorBgClass(id: string | undefined): string {
+  return PALETTE_SOLID_CLASS[toPaletteTone(id)];
 }
 
 /**
- * Birthday-Pill-Stil je nach Farb-Auswahl pro Geburtstag (1118b).
- * Fällt auf Pink zurück wenn nichts gesetzt — bestehende Optik bleibt unverändert.
+ * Geburtstags-Pille je nach gewählter Farbe: Tönung, Rand und Schrift aus
+ * EINEM Palette-Ton (0.1.42). Ohne gesetzte Farbe bleibt es bei Pink.
  */
-const BIRTHDAY_PILL_CLASSES: Record<string, string> = {
-  blue:   "bg-accent-soft border-accent/30 text-accent",
-  purple: "bg-icon-violet-soft border-icon-violet/30 text-icon-violet",
-  pink:   "bg-icon-pink-soft border-icon-pink/30 text-icon-pink",
-  green:  "bg-accent-soft border-accent/30 text-accent",
-  orange: "bg-warning-soft border-warning/30 text-warning",
-  teal:   "bg-icon-teal-soft border-icon-teal/30 text-icon-teal",
-};
-
-function birthdayPillStyle(color?: string): { className: string; style: React.CSSProperties } {
-  if (color && color.startsWith("#")) {
-    return {
-      className: "border",
-      style: { backgroundColor: `${color}33`, borderColor: `${color}55`, color },
-    };
-  }
-  return { className: BIRTHDAY_PILL_CLASSES[color ?? "pink"] ?? BIRTHDAY_PILL_CLASSES.pink, style: {} };
+function birthdayPillClass(color?: string): string {
+  const tone = color ? toPaletteTone(color) : "pink";
+  return `${PALETTE_SOFT_CLASS[tone]} ${PALETTE_BORDER_CLASS[tone]} ${PALETTE_TEXT_CLASS[tone]}`;
 }
 
 function generateId(): string {
@@ -567,7 +557,7 @@ function DraggableEventPill({ event, dateStr, compact, onSelectEvent, topPx, hei
       className={`absolute flex flex-col justify-start ${compact ? "px-1" : "px-1.5"} py-0.5 text-start text-fg ${colorBgClass(event.color)} rounded-md overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-fg/70 ${enableDrag ? "touch-none" : ""}`}
       style={{
         top: topPx, height: heightPx, insetInlineStart: `${leftPct}%`, width: `calc(${widthPct}% - 2px)`,
-        ...colorStyle(event.color), zIndex: 2, opacity: isDragging ? 0.4 : 1,
+        zIndex: 2, opacity: isDragging ? 0.4 : 1,
       }}
     >
       <span className="flex items-baseline gap-1 min-w-0 leading-tight" style={{ fontSize: titleFontPx }}>
@@ -681,14 +671,13 @@ function DayTimeColumn({
       {/* Zeitblock-Bänder (Hintergrund) */}
       {bands.map(({ tb, top, height: h }, i) => {
         const tc = tbColor(tb.color);
-        const isHex = tb.color?.startsWith("#");
         return (
           <div
             key={`band:${tb.id}:${i}`}
-            className={`absolute end-0 overflow-hidden ${isHex ? "" : tc.bgFaint}`}
-            style={{ top, height: h, insetInlineStart: labelInsetPx, zIndex: 0, ...(isHex ? tc.styleFaint : {}) }}
+            className={`absolute end-0 overflow-hidden ${tc.bgFaint}`}
+            style={{ top, height: h, insetInlineStart: labelInsetPx, zIndex: 0 }}
           >
-            <span className={`block truncate px-1.5 pt-0.5 text-[10px] leading-none ${isHex ? "" : tc.textFaint}`} style={isHex ? { color: tc.styleFaint.color } : undefined}>
+            <span className={`block truncate px-1.5 pt-0.5 text-[10px] leading-none ${tc.textFaint}`}>
               {tb.name}
             </span>
           </div>
@@ -798,39 +787,21 @@ const TIME_BLOCK_COLOR = "bg-accent-soft border-accent/30";
 /** Derive time-block background/border/text classes from an optional color value.
  *  Supports Tailwind color IDs (e.g. "blue") and hex strings (e.g. "#ff5500").
  *  Falls back to default blue when no color is set. */
-/** Die wählbaren Block-Farben, je auf einen Ton der Icon-Palette (0.1.2). Deren
- *  Helligkeiten sind am Muster „Tönung + passende Schrift" gemessen, halten die
- *  Norm also in beiden Themes — anders als die früheren festen Tailwind-Töne mit
- *  70/50 % Deckkraft, die im Hellen verblassten. `bgFaint` ist derselbe Ton, nur
- *  ohne eigene Abstufung: eine zweite, noch blassere Stufe hätte die Norm wieder
- *  gerissen. Orange gibt es in der Palette nicht → Bernstein. */
-const PALETTE: Record<string, { bg: string; bgFaint: string; border: string; text: string; textFaint: string }> = {
-  blue:   { bg: "bg-icon-blue-soft",   bgFaint: "bg-icon-blue-soft",   border: "border-icon-blue/30",   text: "text-icon-blue",   textFaint: "text-icon-blue" },
-  purple: { bg: "bg-icon-violet-soft", bgFaint: "bg-icon-violet-soft", border: "border-icon-violet/30", text: "text-icon-violet", textFaint: "text-icon-violet" },
-  pink:   { bg: "bg-icon-pink-soft",   bgFaint: "bg-icon-pink-soft",   border: "border-icon-pink/30",   text: "text-icon-pink",   textFaint: "text-icon-pink" },
-  green:  { bg: "bg-icon-green-soft",  bgFaint: "bg-icon-green-soft",  border: "border-icon-green/30",  text: "text-icon-green",  textFaint: "text-icon-green" },
-  orange: { bg: "bg-icon-amber-soft",  bgFaint: "bg-icon-amber-soft",  border: "border-icon-amber/30",  text: "text-icon-amber",  textFaint: "text-icon-amber" },
-  teal:   { bg: "bg-icon-teal-soft",   bgFaint: "bg-icon-teal-soft",   border: "border-icon-teal/30",   text: "text-icon-teal",   textFaint: "text-icon-teal" },
-};
-
-function tbColor(color?: string): { bg: string; bgFaint: string; border: string; text: string; textFaint: string; style: React.CSSProperties; styleFaint: React.CSSProperties } {
-  if (!color) {
-    return { ...PALETTE.blue, style: {}, styleFaint: {} };
-  }
-  if (color.startsWith("#")) {
-    // Frei gewählte Farbe (Inhalt): volle Deckkraft für die Schrift. Die
-    // frühere Blässe (b3/80 = 70/50 %) war der Grund, warum diese Blöcke im
-    // Hellen unter der Norm lagen — auf der eigenen 10-%-Tönung verblasst eine
-    // ohnehin schon transparente Schrift vollends.
-    return {
-      bg: "", bgFaint: "", border: "", text: "", textFaint: "",
-      style: { backgroundColor: `${color}1a`, borderColor: `${color}33`, color },
-      styleFaint: { backgroundColor: `${color}14`, color },
-    };
-  }
-  const map = PALETTE;
-  const m = map[color] ?? map.blue;
-  return { ...m, style: {}, styleFaint: {} };
+/** Zeitblock-Farbe: gespeicherter Wert (Ton-Name, alter Farb-Name oder alte
+ *  Hex-Farbe) → Tönung, Rand und Schrift eines Palette-Tons (0.1.2/0.1.42).
+ *  `bgFaint` ist derselbe Ton, nur ohne eigene Abstufung: eine zweite, noch
+ *  blassere Stufe hätte die Kontrast-Norm gerissen. */
+function tbColor(color?: string): { bg: string; bgFaint: string; border: string; text: string; textFaint: string } {
+  const tone = toPaletteTone(color);
+  const soft = PALETTE_SOFT_CLASS[tone];
+  const text = PALETTE_TEXT_CLASS[tone];
+  return {
+    bg: soft,
+    bgFaint: soft,
+    border: PALETTE_BORDER_CLASS[tone],
+    text,
+    textFaint: text,
+  };
 }
 
 // ── Days-View Config Persistence ────────────────────────────────────────────
@@ -2858,7 +2829,7 @@ export default function CalendarScreen({
                           setCalSearchFiltersOpen(false);
                         }}
                         className="w-full flex items-center gap-3 p-2.5 bg-surface rounded-xl hover:bg-surface transition-colors text-start">
-                        <div className={`w-2 h-8 rounded-full ${colorBgClass(ev.color)} shrink-0`} style={colorStyle(ev.color)} />
+                        <div className={`w-2 h-8 rounded-full ${colorBgClass(ev.color)} shrink-0`} />
                         <div className="flex-1 min-w-0">
                           <div className="text-sm font-medium truncate">{ev.title}</div>
                           <div className="text-[11px] text-fg-muted">{d}. {MONTHS[m - 1]} {y}{ev.startTime !== "00:00" ? ` · ${ev.startTime}` : ""}</div>
@@ -3865,7 +3836,7 @@ function MonthView({
                 </span>
                 <div className="flex flex-col gap-0.5 flex-1 min-w-0">
                   {visibleBirthdays.map((bd) => {
-                    const pill = birthdayPillStyle(bd.color);
+                    const pillClass = birthdayPillClass(bd.color);
                     return (
                       <div
                         key={`bd-${bd.id}`}
@@ -3879,8 +3850,7 @@ function MonthView({
                             onSelectBirthday(bd);
                           }
                         }}
-                        className={`${pill.className} border rounded px-1 h-4 flex items-center truncate text-[11px] leading-none font-semibold cursor-pointer hover:brightness-125 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent`}
-                        style={pill.style}
+                        className={`${pillClass} border rounded px-1 h-4 flex items-center truncate text-[11px] leading-none font-semibold cursor-pointer hover:brightness-125 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent`}
                       >
                         {bd.name}
                       </div>
@@ -3895,7 +3865,7 @@ function MonthView({
                       <div
                         key={ev.id}
                         className={`${colorBgClass(ev.color)} rounded px-1 h-4 truncate text-[11px] leading-none font-semibold text-fg flex items-center gap-1 min-w-0 ${isDoneTask ? "opacity-60" : ""}`}
-                        style={colorStyle(ev.color)}
+                       
                         title={childName ? t('calendar.roomTaskChildTitle', { name: childName, title: ev.title }) : undefined}
                       >
                         {(isRoomTask || childParsed) && (
@@ -4052,14 +4022,13 @@ function DaysView({
                 <div key={ds} className="flex-1 min-w-0 px-0.5 py-0.5 border-e border-line last:border-e-0">
                   {dayBds.map((bd) => {
                     const age = bd.year ? (d.getFullYear() - bd.year) : null;
-                    const pill = birthdayPillStyle(bd.color);
+                    const pillClass = birthdayPillClass(bd.color);
                     return (
                       <button
                         key={bd.id}
                         type="button"
                         onClick={() => onSelectBirthday(bd)}
-                        className={`w-full text-start px-1.5 py-0.5 rounded text-[10px] font-semibold border truncate mb-0.5 cursor-pointer hover:brightness-125 ${pill.className}`}
-                        style={pill.style}
+                        className={`w-full text-start px-1.5 py-0.5 rounded text-[10px] font-semibold border truncate mb-0.5 cursor-pointer hover:brightness-125 ${pillClass}`}
                       >
                         {bd.name}{age !== null ? ` (${age})` : ''}
                       </button>
@@ -4089,7 +4058,7 @@ function DaysView({
                         key={ev.id}
                         onClick={() => onSelectEvent(ev)}
                         className={`w-full text-start px-1.5 py-0.5 rounded text-[10px] font-semibold text-fg truncate ${colorBgClass(ev.color)} mb-0.5 flex items-center gap-1 min-w-0 ${isDoneTask ? "opacity-60" : ""}`}
-                        style={colorStyle(ev.color)}
+                       
                         title={childName ? t('calendar.roomTaskChildTitle', { name: childName, title: ev.title }) : undefined}
                         aria-label={isDoneTask ? t('calendar.doneTaskAria', { title: ev.title }) : undefined}
                       >
@@ -4169,7 +4138,7 @@ function DayEventList({ events, label, onSelect }: { events: CalendarEvent[]; la
             onClick={() => onSelect(ev)}
             className="w-full flex items-center gap-3 p-3 rounded-xl bg-surface hover:bg-surface-2 transition-colors text-start"
           >
-            <div className={`w-1 h-10 rounded-full ${colorBgClass(ev.color)}`} style={colorStyle(ev.color)} />
+            <div className={`w-1 h-10 rounded-full ${colorBgClass(ev.color)}`} />
             <div className="flex-1 min-w-0">
               <p className="text-sm font-semibold text-fg truncate">{ev.title}</p>
               <p className="text-xs text-fg-muted">
@@ -5130,34 +5099,12 @@ export function EventFormModal({
           onToggle={() => toggleSection('colorLabel')}
           colorDot={color}
         >
-          {/* Color picker: preset colors + free hex input */}
-          <div className="flex items-center gap-3 mb-3">
-            {COLORS.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                onClick={() => setColor(c.id)}
-                aria-label={t(c.nameKey)}
-                aria-pressed={color === c.id}
-                className={`w-8 h-8 rounded-full ${c.bg} transition-all ${
-                  color === c.id ? `ring-2 ${c.ring} ring-offset-2 ring-offset-gray-900 scale-110` : "opacity-60 hover:opacity-100"
-                }`}
-              />
-            ))}
-            <div className="relative">
-              <input
-                type="color"
-                value={color.startsWith("#") ? color : "#3b82f6"}
-                onChange={(e) => setColor(e.target.value)}
-                className="w-8 h-8 rounded-full cursor-pointer border-0 p-0 bg-transparent [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-full [&::-webkit-color-swatch]:border-0"
-                aria-label={t('calendar.colorPickerTitle')}
-                title={t('calendar.colorPickerTitle')}
-              />
-              {color.startsWith("#") && (
-                <div className="absolute -top-1 -end-1 w-3 h-3 bg-accent rounded-full border border-line" />
-              )}
-            </div>
-          </div>
+          <ColorPicker
+            value={toPaletteTone(color)}
+            onChange={setColor}
+            ariaLabel={t('calendar.colorPickerTitle')}
+            className="mb-3"
+          />
 
           {/* Label name */}
           <TextField
@@ -5491,7 +5438,7 @@ function EventDetailModal({
         className="w-full max-w-sm bg-background rounded-3xl border border-line p-6 shadow-2xl"
       >
         {/* Color bar */}
-        <div className={`w-full h-1.5 rounded-full ${colorBgClass(event.color)} mb-4`} style={colorStyle(event.color)} />
+        <div className={`w-full h-1.5 rounded-full ${colorBgClass(event.color)} mb-4`} />
 
         <h2 className="text-xl font-bold text-fg mb-1 flex items-center gap-2">
           {event.title}
@@ -5869,10 +5816,10 @@ function DndSettingsForm({
 // ── Sortable Block Item (Drag & Drop + Expandable Edit) ─────────────────
 
 function SortableBlockItem({
-  block, index, weekdays, weekdayIndices, onRemove, onUpdate,
+  block, index, weekdays, weekdaysFull, weekdayIndices, onRemove, onUpdate,
   blockTypeDefs, onManageTypes,
 }: {
-  block: TimeBlock; index: number; weekdays: string[]; weekdayIndices: number[];
+  block: TimeBlock; index: number; weekdays: string[]; weekdaysFull: string[]; weekdayIndices: number[];
   onRemove: (id: string) => void;
   onUpdate: (updated: TimeBlock) => void;
   blockTypeDefs: BlockTypeDef[];
@@ -5906,9 +5853,6 @@ function SortableBlockItem({
   const [editColor, setEditColor] = useState(block.color ?? "blue");
   const [editBlockType, setEditBlockType] = useState<string>(effectiveBlockType(block));
 
-  const toggleEditDay = (d: number) => {
-    setEditDays((prev) => prev.includes(d) ? prev.filter((x) => x !== d) : [...prev, d]);
-  };
 
   const saveEdit = () => {
     if (!editName.trim() || editDays.length === 0) return;
@@ -5933,7 +5877,7 @@ function SortableBlockItem({
   const tbc = tbColor(block.color);
 
   return (
-    <div ref={setNodeRef} style={{ ...style, ...(tbc.style.borderColor ? { borderColor: tbc.style.borderColor, backgroundColor: tbc.style.backgroundColor } : {}) }} className={`rounded-xl border ${block.color?.startsWith("#") ? "" : `${tbc.bg} ${tbc.border}`} overflow-hidden`}>
+    <div ref={setNodeRef} style={style} className={`rounded-xl border ${tbc.bg} ${tbc.border} overflow-hidden`}>
       {/* Collapsed header */}
       <div
         role="button"
@@ -6040,39 +5984,28 @@ function SortableBlockItem({
           {/* Color picker */}
           <div>
             <label className="text-xs text-fg-muted mb-1 block">{t('calendar.color', 'Farbe')}</label>
-            <div className="flex items-center gap-2">
-              {COLORS.map((c) => (
-                <button key={c.id} type="button" onClick={() => setEditColor(c.id)}
-                  aria-label={t(c.nameKey)} aria-pressed={editColor === c.id}
-                  className={`w-7 h-7 rounded-full ${c.bg} transition-all ${
-                    editColor === c.id ? `ring-2 ${c.ring} ring-offset-2 ring-offset-gray-900 scale-110` : "opacity-60 hover:opacity-100"
-                  }`} />
-              ))}
-              <div className="relative">
-                <input type="color" value={editColor.startsWith("#") ? editColor : "#3b82f6"}
-                  onChange={(e) => setEditColor(e.target.value)}
-                  className="w-7 h-7 rounded-full cursor-pointer border-0 p-0 bg-transparent [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-full [&::-webkit-color-swatch]:border-0"
-                  aria-label={t('calendar.colorPickerTitle')} title={t('calendar.colorPickerTitle')} />
-                {editColor.startsWith("#") && (
-                  <div className="absolute -top-1 -end-1 w-2.5 h-2.5 bg-accent rounded-full border border-line" />
-                )}
-              </div>
-            </div>
+            <ColorPicker
+              value={toPaletteTone(editColor)}
+              onChange={setEditColor}
+              ariaLabel={t('calendar.colorPickerTitle')}
+            />
           </div>
 
-          {/* Weekday chips */}
+          {/* Wochentage — mehrere aus einer festen Menge (0.1.38). */}
           <div>
             <label className="text-xs text-fg-muted mb-1 block">{t('calendar.days')}</label>
-            <div className="flex flex-wrap gap-1.5">
-              {weekdayIndices.map((i) => (
-                <button key={i} onClick={() => toggleEditDay(i)}
-                  className={`px-3 py-1.5 rounded-full text-xs font-bold transition-colors ${
-                    editDays.includes(i) ? "bg-accent text-accent-fg" : "bg-surface text-fg-muted hover:text-fg"
-                  }`}>
-                  {weekdays[i]}
-                </button>
-              ))}
-            </div>
+            <MultiSelect<number>
+              ariaLabel={t('calendar.days')}
+              form="pills"
+              value={editDays}
+              onChange={(next) => setEditDays([...next].sort((a, b) => a - b))}
+              options={weekdayIndices.map((i) => ({
+                value: i,
+                label: weekdaysFull[i] ?? weekdays[i],
+                shortLabel: weekdays[i],
+              }))}
+              summary={t('calendar.daysWhichSummary', { count: editDays.length, total: weekdayIndices.length })}
+            />
           </div>
 
           {/* Time range */}
@@ -6506,6 +6439,9 @@ export function TimeBlockEditor({
 }) {
   const { t } = useTranslation();
   const WEEKDAYS_SHORT = t('calendar.weekdaysShort', { returnObjects: true }) as string[];
+  // Vollnamen für die Sprachausgabe: auf der Pille steht „Mo", vorgelesen wird
+  // „Montag" (0.1.38 `shortLabel`).
+  const WEEKDAYS_FULL_ADD = t('calendar.weekdaysFull', { returnObjects: true }) as string[];
   const [editing, setEditing] = useState<TimeBlock[]>([...blocks]);
 
   // Block-Typ-Katalog (eigene Typen + Overrides), lokal + P2P-synchronisiert.
@@ -6553,9 +6489,6 @@ export function TimeBlockEditor({
   // `SortableList` (Griff fokussieren, Leertaste greift, Pfeile verschieben).
   const blockDragActivation = { distance: 5 };
 
-  const toggleDay = (d: number) => {
-    setAddDays((prev) => prev.includes(d) ? prev.filter((x) => x !== d) : [...prev, d]);
-  };
 
   const addBlock = () => {
     if (!addName.trim() || addDays.length === 0) return;
@@ -6667,39 +6600,28 @@ export function TimeBlockEditor({
           {/* Color picker */}
           <div>
             <label className="text-xs text-fg-muted mb-1 block">{t('calendar.color', 'Farbe')}</label>
-            <div className="flex items-center gap-2">
-              {COLORS.map((c) => (
-                <button key={c.id} type="button" onClick={() => setAddColor(c.id)}
-                  aria-label={t(c.nameKey)} aria-pressed={addColor === c.id}
-                  className={`w-7 h-7 rounded-full ${c.bg} transition-all ${
-                    addColor === c.id ? `ring-2 ${c.ring} ring-offset-2 ring-offset-gray-900 scale-110` : "opacity-60 hover:opacity-100"
-                  }`} />
-              ))}
-              <div className="relative">
-                <input type="color" value={addColor.startsWith("#") ? addColor : "#3b82f6"}
-                  onChange={(e) => setAddColor(e.target.value)}
-                  className="w-7 h-7 rounded-full cursor-pointer border-0 p-0 bg-transparent [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-full [&::-webkit-color-swatch]:border-0"
-                  aria-label={t('calendar.colorPickerTitle')} title={t('calendar.colorPickerTitle')} />
-                {addColor.startsWith("#") && (
-                  <div className="absolute -top-1 -end-1 w-2.5 h-2.5 bg-accent rounded-full border border-line" />
-                )}
-              </div>
-            </div>
+            <ColorPicker
+              value={toPaletteTone(addColor)}
+              onChange={setAddColor}
+              ariaLabel={t('calendar.colorPickerTitle')}
+            />
           </div>
 
-          {/* Weekday chips */}
+          {/* Wochentage — mehrere aus einer festen Menge (0.1.38). */}
           <div>
             <label className="text-xs text-fg-muted mb-1 block">{t('calendar.days')}</label>
-            <div className="flex flex-wrap gap-1.5">
-              {WEEKDAY_INDICES.map((i) => (
-                <button key={i} onClick={() => toggleDay(i)}
-                  className={`px-3 py-1.5 rounded-full text-xs font-bold transition-colors ${
-                    addDays.includes(i) ? "bg-accent text-accent-fg" : "bg-surface text-fg-muted hover:text-fg"
-                  }`}>
-                  {WEEKDAYS_SHORT[i]}
-                </button>
-              ))}
-            </div>
+            <MultiSelect<number>
+              ariaLabel={t('calendar.days')}
+              form="pills"
+              value={addDays}
+              onChange={(next) => setAddDays([...next].sort((a, b) => a - b))}
+              options={WEEKDAY_INDICES.map((i) => ({
+                value: i,
+                label: WEEKDAYS_FULL_ADD[i] ?? WEEKDAYS_SHORT[i],
+                shortLabel: WEEKDAYS_SHORT[i],
+              }))}
+              summary={t('calendar.daysWhichSummary', { count: addDays.length, total: WEEKDAY_INDICES.length })}
+            />
           </div>
 
           {/* Time range */}
@@ -6933,7 +6855,7 @@ export function TimeBlockEditor({
       )}
       <SortableList items={editing.map((b) => b.id)} onReorder={handleReorder} activation={blockDragActivation}>
         {editing.map((b, i) => (
-          <SortableBlockItem key={b.id} block={b} index={i} weekdays={WEEKDAYS_SHORT} weekdayIndices={WEEKDAY_INDICES} onRemove={removeBlock} onUpdate={updateBlock}
+          <SortableBlockItem key={b.id} block={b} index={i} weekdays={WEEKDAYS_SHORT} weekdaysFull={WEEKDAYS_FULL_ADD} weekdayIndices={WEEKDAY_INDICES} onRemove={removeBlock} onUpdate={updateBlock}
             blockTypeDefs={blockTypeDefs} onManageTypes={() => setShowTypeManager(true)} />
         ))}
       </SortableList>
@@ -7100,31 +7022,11 @@ function BirthdayInlineForm({
 
       <div>
         <label className="text-xs text-fg-muted mb-2 block">{t('calendarSettings.bdColor')}</label>
-        <div className="flex flex-wrap gap-2 items-center">
-          {COLORS.map(c => (
-            <button
-              key={c.id}
-              type="button"
-              onClick={() => setColor(c.id)}
-              className={`w-9 h-9 rounded-full ${c.bg} transition-transform ${color === c.id ? `ring-2 ring-offset-2 ring-offset-gray-900 ${c.ring}` : 'hover:scale-110'}`}
-              aria-label={t(c.nameKey)}
-              aria-pressed={color === c.id}
-            />
-          ))}
-          <div className="relative">
-            <input
-              type="color"
-              value={color.startsWith('#') ? color : '#ec4899'}
-              onChange={(e) => setColor(e.target.value)}
-              className="w-9 h-9 rounded-full cursor-pointer border-2 border-line"
-              aria-label={t('calendar.colorPickerTitle')}
-              title={t('calendar.colorPickerTitle')}
-            />
-            {color.startsWith('#') && (
-              <div className="absolute -top-1 -end-1 w-3 h-3 bg-accent rounded-full border border-line" />
-            )}
-          </div>
-        </div>
+        <ColorPicker
+          value={toPaletteTone(color)}
+          onChange={setColor}
+          ariaLabel={t('calendarSettings.bdColor')}
+        />
       </div>
 
       <div>

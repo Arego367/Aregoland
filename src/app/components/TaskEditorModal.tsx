@@ -62,6 +62,10 @@ import Button from "./Button";
 import CollapsibleSection from "./CollapsibleSection";
 import TextField from "./TextField";
 import NumberField from "./NumberField";
+import ColorPicker from "./ColorPicker";
+import Toggle, { ToggleTrack } from "./Toggle";
+import ChoicePills from "./ChoicePills";
+import { toPaletteTone } from "@/app/lib/palette-color";
 import NoticeBox from "./NoticeBox";
 
 export interface TaskEditorPatch {
@@ -139,17 +143,6 @@ interface Props {
   onDelete?: () => void;
   onClose: () => void;
 }
-
-// ── Picker-Konstanten (gleicher Wertebereich wie Termin-Editor in CalendarScreen.tsx) ──
-
-const COLORS = [
-  { id: "blue", bg: "bg-accent", ring: "ring-accent" },
-  { id: "purple", bg: "bg-icon-violet-solid", ring: "ring-icon-violet" },
-  { id: "pink", bg: "bg-icon-pink-solid", ring: "ring-icon-pink" },
-  { id: "green", bg: "bg-accent", ring: "ring-accent" },
-  { id: "orange", bg: "bg-warning", ring: "ring-warning" },
-  { id: "teal", bg: "bg-icon-teal-solid", ring: "ring-icon-teal" },
-];
 
 // Reminder-Uhrzeit (ab 485): statt fester Offsets stellt der Nutzer die genaue
 // Uhrzeit am Fälligkeitstag ein. Default ist 09:00 = 540 Minuten.
@@ -719,40 +712,32 @@ export default function TaskEditorModal({
           <span className="text-xs text-fg-muted font-bold mb-1 block">
             {t("day.editorColor")}
           </span>
-          <div className="flex items-center gap-2 flex-wrap">
-            <button
-              type="button"
-              onClick={() => setColor("")}
-              disabled={readOnly}
-              className={`w-7 h-7 rounded-full border-2 border-dashed transition-all disabled:opacity-50 disabled:cursor-not-allowed ${
-                color === "" ? "border-fg scale-110" : "border-line hover:border-line"
-              }`}
-              aria-label={t("day.editorColorNone")}
-              title={t("day.editorColorNone")}
-            />
-            {COLORS.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                onClick={() => setColor(c.id)}
-                disabled={readOnly}
-                className={`w-7 h-7 rounded-full ${c.bg} transition-all disabled:cursor-not-allowed ${
-                  color === c.id
-                    ? `ring-2 ${c.ring} ring-offset-2 ring-offset-gray-900 scale-110`
-                    : "opacity-60 hover:opacity-100"
-                }`}
-                aria-label={`Farbe ${c.id}`}
+          {/* Farb-Auswahl (0.1.42) statt der früheren Reihe aus sechs eigenen
+              Farb-Knöpfen plus nativem Farbwähler. „Keine Farbe" bleibt eine
+              eigene Wahl daneben — die Auswahl selbst kennt keinen Leer-Zustand.
+              `fieldset disabled` sperrt beides auf einen Schlag, wenn die
+              Aufgabe nur gelesen werden darf. */}
+          <fieldset disabled={readOnly} className="contents">
+            <div className="flex flex-col gap-2">
+              <ColorPicker
+                value={toPaletteTone(color)}
+                onChange={setColor}
+                ariaLabel={t("day.editorColor")}
               />
-            ))}
-            <input aria-label={t("day.editorCustomColorAria")}
-              type="color"
-              value={color.startsWith("#") ? color : "#3b82f6"}
-              onChange={(e) => setColor(e.target.value)}
-              disabled={readOnly}
-              className="w-7 h-7 rounded-full cursor-pointer border-0 p-0 bg-transparent [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-full [&::-webkit-color-swatch]:border-0 disabled:opacity-50 disabled:cursor-not-allowed"
-              title={t("day.editorColorCustom")}
-            />
-          </div>
+              <button
+                type="button"
+                onClick={() => setColor("")}
+                aria-pressed={color === ""}
+                className={`self-start min-h-[44px] px-4 rounded-full text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50 disabled:cursor-not-allowed ${
+                  color === ""
+                    ? "bg-accent-soft text-accent ring-1 ring-accent"
+                    : "bg-surface-2 text-fg-muted hover:text-fg"
+                }`}
+              >
+                {t("day.editorColorNone")}
+              </button>
+            </div>
+          </fieldset>
         </div>
 
         {/* Erinnerung-Picker (Uhrzeit am Fälligkeitstag, 485) */}
@@ -761,16 +746,15 @@ export default function TaskEditorModal({
             {t("day.editorReminder")}
           </span>
           <div className="flex items-center gap-2">
-            <label className="flex items-center gap-2 min-h-[44px] px-4 py-3 rounded-xl bg-surface border border-line cursor-pointer has-[:disabled]:opacity-50 has-[:disabled]:cursor-not-allowed">
-              <input
-                type="checkbox"
+            <div className={`flex items-center gap-2 min-h-[44px] px-4 py-3 rounded-xl bg-surface border border-line ${readOnly || !canRemind ? "opacity-50" : ""}`}>
+              <Toggle
                 checked={effectiveReminderEnabled}
-                onChange={(e) => setReminderEnabled(e.target.checked)}
+                onChange={setReminderEnabled}
                 disabled={readOnly || !canRemind}
-                className="w-5 h-5 accent-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                aria-label={t("day.editorReminderEnable")}
               />
               <span className="text-sm text-fg-muted">{t("day.editorReminderEnable")}</span>
-            </label>
+            </div>
             {effectiveReminderEnabled && (
               <TextField
                 form="time"
@@ -829,18 +813,19 @@ export default function TaskEditorModal({
             Fälligkeitstermine heben die Priorität automatisch um je 1 (Deckel 10). */}
         {isRecurring && (
           <div className="mt-4">
-            <label className="flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-surface border border-line cursor-pointer">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={priorityEscalation}
+              disabled={readOnly}
+              onClick={() => setPriorityEscalation(!priorityEscalation)}
+              className="w-full flex items-center justify-between gap-3 px-4 py-3 min-h-[44px] rounded-xl bg-surface border border-line text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50 disabled:cursor-not-allowed"
+            >
               <span className="text-sm text-fg-muted">
                 {t("day.editorPriorityEscalation")}
               </span>
-              <input
-                type="checkbox"
-                checked={priorityEscalation}
-                onChange={(e) => setPriorityEscalation(e.target.checked)}
-                disabled={readOnly}
-                className="w-5 h-5 accent-accent"
-              />
-            </label>
+              <ToggleTrack checked={priorityEscalation} disabled={readOnly} />
+            </button>
             <p className="text-xs text-fg-muted mt-1">{t("day.editorPriorityEscalationHint")}</p>
           </div>
         )}
@@ -848,18 +833,19 @@ export default function TaskEditorModal({
         {/* Multi-Tap-Schalter (1155b) — nur bei Recurrence */}
         {isRecurring && (
           <div className="mt-4">
-            <label className="flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-surface border border-line cursor-pointer">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={allowMultiTap}
+              disabled={readOnly}
+              onClick={() => setAllowMultiTap(!allowMultiTap)}
+              className="w-full flex items-center justify-between gap-3 px-4 py-3 min-h-[44px] rounded-xl bg-surface border border-line text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50 disabled:cursor-not-allowed"
+            >
               <span className="text-sm text-fg-muted">
                 {t("day.editorMultiTap")}
               </span>
-              <input
-                type="checkbox"
-                checked={allowMultiTap}
-                onChange={(e) => setAllowMultiTap(e.target.checked)}
-                disabled={readOnly}
-                className="w-5 h-5 accent-accent"
-              />
-            </label>
+              <ToggleTrack checked={allowMultiTap} disabled={readOnly} />
+            </button>
             <p className="text-xs text-fg-muted mt-1">{t("day.editorMultiTapHint")}</p>
           </div>
         )}
@@ -928,42 +914,27 @@ export default function TaskEditorModal({
                     </div>
                     {isExpanded && b.kind === 'task' && (
                       <div className="px-3 pb-3 space-y-2 border-t border-line pt-2">
-                        <div className="flex items-center gap-2 text-xs">
-                          <label className="flex items-center gap-1.5 cursor-pointer">
-                            <input
-                              type="radio"
-                              name={`trigger-mode-${idx}`}
-                              checked={b.mode === 'COUNT'}
-                              onChange={() =>
-                                setBlockers((prev) =>
-                                  prev.map((p, i) =>
-                                    i === idx && p.kind === 'task' ? { ...p, mode: 'COUNT' } : p,
-                                  ),
-                                )
-                              }
-                              disabled={readOnly}
-                              className="accent-accent"
-                            />
-                            <span className="text-fg-muted">{t("day.editorTriggerModeCount")}</span>
-                          </label>
-                          <label className="flex items-center gap-1.5 cursor-pointer">
-                            <input
-                              type="radio"
-                              name={`trigger-mode-${idx}`}
-                              checked={b.mode === 'TIME'}
-                              onChange={() =>
-                                setBlockers((prev) =>
-                                  prev.map((p, i) =>
-                                    i === idx && p.kind === 'task' ? { ...p, mode: 'TIME' } : p,
-                                  ),
-                                )
-                              }
-                              disabled={readOnly}
-                              className="accent-accent"
-                            />
-                            <span className="text-fg-muted">{t("day.editorTriggerModeTime")}</span>
-                          </label>
-                        </div>
+                        {/* Genau EINE aus zwei Möglichkeiten → Auswahl-Pillen
+                            (0.1.15) statt zweier roher Radio-Kästchen: die
+                            hatten kein 44-px-Tap-Ziel und keinen Gruppen-Namen
+                            für die Sprachausgabe. */}
+                        <fieldset disabled={readOnly} className="contents">
+                          <ChoicePills<'COUNT' | 'TIME'>
+                            ariaLabel={t("day.editorTrigger")}
+                            value={b.mode}
+                            onChange={(mode) =>
+                              setBlockers((prev) =>
+                                prev.map((p, i) =>
+                                  i === idx && p.kind === 'task' ? { ...p, mode } : p,
+                                ),
+                              )
+                            }
+                            options={[
+                              { value: 'COUNT', label: t("day.editorTriggerModeCount") },
+                              { value: 'TIME', label: t("day.editorTriggerModeTime") },
+                            ]}
+                          />
+                        </fieldset>
                         <div className="flex items-center gap-2">
                           {b.mode === 'COUNT' ? (
                             <>
@@ -1173,17 +1144,18 @@ export default function TaskEditorModal({
                 ist aber kein Erlediger. Beim Empfänger sinnlos → nur beim Urheber. */}
             {memberIds.length > 0 && !readOnly && (
               <div className="mt-3">
-                <label className="flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-surface border border-line cursor-pointer">
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={includeSelf}
+                  onClick={() => setIncludeSelf(!includeSelf)}
+                  className="w-full flex items-center justify-between gap-3 px-4 py-3 min-h-[44px] rounded-xl bg-surface border border-line text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                >
                   <span className="text-sm text-fg-muted">
                     {t("day.editorIncludeSelf")}
                   </span>
-                  <input
-                    type="checkbox"
-                    checked={includeSelf}
-                    onChange={(e) => setIncludeSelf(e.target.checked)}
-                    className="w-5 h-5 accent-accent"
-                  />
-                </label>
+                  <ToggleTrack checked={includeSelf} />
+                </button>
                 <p className="text-xs text-fg-muted mt-1">{t("day.editorIncludeSelfHint")}</p>
               </div>
             )}
@@ -1192,18 +1164,19 @@ export default function TaskEditorModal({
                 erkennt, dass seine Erledigung bestätigt werden muss. */}
             {(memberIds.length > 0 || initial?.requiresApproval) && (
               <div className="mt-3">
-                <label className="flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-surface border border-line cursor-pointer">
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={requiresApproval}
+                  disabled={readOnly}
+                  onClick={() => setRequiresApproval(!requiresApproval)}
+                  className="w-full flex items-center justify-between gap-3 px-4 py-3 min-h-[44px] rounded-xl bg-surface border border-line text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50 disabled:cursor-not-allowed"
+                >
                   <span className="text-sm text-fg-muted">
                     {t("day.editorRequiresApproval")}
                   </span>
-                  <input
-                    type="checkbox"
-                    checked={requiresApproval}
-                    onChange={(e) => setRequiresApproval(e.target.checked)}
-                    disabled={readOnly}
-                    className="w-5 h-5 accent-accent"
-                  />
-                </label>
+                  <ToggleTrack checked={requiresApproval} disabled={readOnly} />
+                </button>
                 <p className="text-xs text-fg-muted mt-1">
                   {readOnly
                     ? t("day.editorRequiresApprovalReadOnlyHint")

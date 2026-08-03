@@ -112,6 +112,7 @@ import { loadContacts } from "@/app/auth/contacts";
 import Button from "./Button";
 import CollapsibleSection from "./CollapsibleSection";
 import TextField from "./TextField";
+import { PALETTE_SOLID_CLASS, PALETTE_TEXT_CLASS, toPaletteTone } from "@/app/lib/palette-color";
 import SelectField from "./SelectField";
 import { AppContextMenu, type AppMenuAction } from "./AppMenu";
 import NoticeBox from "./NoticeBox";
@@ -1535,8 +1536,7 @@ function EventsSection({
                   className="w-full flex items-center gap-3 px-4 py-3 bg-surface hover:bg-surface-2 border border-line rounded-2xl text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 >
                   <div
-                    className="w-1 h-10 rounded-full shrink-0"
-                    style={{ backgroundColor: hexFromColor(inst.source.color) }}
+                    className={`w-1 h-10 rounded-full shrink-0 ${PALETTE_SOLID_CLASS[toPaletteTone(inst.source.color)]}`}
                   />
                   <div className="flex-1 min-w-0">
                     <div className="text-sm font-semibold text-fg truncate">{inst.source.title}</div>
@@ -2183,18 +2183,6 @@ function formatDueDate(iso: string, locale: string): string {
   }
 }
 
-function hexFromColor(c: string): string {
-  if (c.startsWith("#")) return c;
-  const map: Record<string, string> = {
-    blue: "#2563eb",
-    purple: "#9333ea",
-    pink: "#db2777",
-    green: "#16a34a",
-    orange: "#ea580c",
-    teal: "#0d9488",
-  };
-  return map[c] ?? "#2563eb";
-}
 
 /**
  * Schlummern-Einträge für das Halte-Menü einer Aufgaben-Zeile (0.1.33). Früher
@@ -2899,8 +2887,7 @@ function ItemRow({
         )}
         {!nested && master.color && (
           <div
-            className="mt-1 w-1 h-6 rounded-full shrink-0"
-            style={{ backgroundColor: hexFromColor(master.color) }}
+            className={`mt-1 w-1 h-6 rounded-full shrink-0 ${PALETTE_SOLID_CLASS[toPaletteTone(master.color)]}`}
             aria-hidden="true"
           />
         )}
@@ -3098,13 +3085,13 @@ function TimeBlockPill({
   const typeId =
     block.blockType ?? (block.isInterruptible ? "work" : "fixed_meeting");
   const Icon = blockTypeIconComponent(getBlockTypeDef(typeId, catalog).icon);
-  const hex = block.color ? hexFromColor(block.color) : undefined;
+  const toneClass = block.color ? PALETTE_TEXT_CLASS[toPaletteTone(block.color)] : "";
   return (
     <span
       className="inline-flex items-center gap-1 h-4 px-1.5 rounded-full text-[10px] font-medium bg-surface-2 border border-line text-fg-muted shrink-0 min-w-0"
       title={t("day.taskInTimeBlock", { name: block.name })}
     >
-      <Icon size={9} aria-hidden="true" style={hex ? { color: hex } : undefined} />
+      <Icon size={9} aria-hidden="true" className={toneClass} />
       <span className="truncate max-w-[7em]">{block.name}</span>
     </span>
   );

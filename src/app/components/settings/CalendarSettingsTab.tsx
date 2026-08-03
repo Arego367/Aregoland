@@ -32,6 +32,8 @@ import SettingRow from "../SettingRow";
 import SettingsCard from "../SettingsCard";
 import NoticeBox from "../NoticeBox";
 import NumberField from "../NumberField";
+import ColorPicker from "../ColorPicker";
+import { PALETTE_SOLID_CLASS, toPaletteTone } from "@/app/lib/palette-color";
 import {
   BUILTIN_DURATION_MINUTES, addDurationPreset, formatDurationMinutes,
   isValidDurationMinutes, loadDurationPresets, loadUserDurationPresets,
@@ -79,26 +81,6 @@ function loadLayersLocal(): CalendarLayer[] {
   try { return JSON.parse(localStorage.getItem(LAYERS_KEY) ?? "[]"); } catch { return []; }
 }
 
-// Farb-Palette für den Layer-Color-Override-Picker — Spiegel zu CalendarScreen.
-const LAYER_COLORS = [
-  { id: "blue", bg: "bg-accent", ring: "ring-accent" },
-  { id: "purple", bg: "bg-icon-violet-solid", ring: "ring-icon-violet" },
-  { id: "pink", bg: "bg-icon-pink-solid", ring: "ring-icon-pink" },
-  { id: "green", bg: "bg-accent", ring: "ring-accent" },
-  { id: "orange", bg: "bg-warning", ring: "ring-warning" },
-  { id: "teal", bg: "bg-icon-teal-solid", ring: "ring-icon-teal" },
-];
-
-// Spiegel zu mapSpaceColor in CalendarScreen — Raum-Farbnamen → Tailwind-IDs;
-// Hex-Werte (führendes #) durchreichen.
-function mapLayerColor(spaceColor: string): string {
-  if (spaceColor.startsWith("#")) return spaceColor;
-  const map: Record<string, string> = {
-    blue: "blue", red: "pink", green: "green", purple: "purple",
-    orange: "orange", teal: "teal", yellow: "orange", pink: "pink",
-  };
-  return map[spaceColor] || "blue";
-}
 
 type SectionKey = "priorities" | "spaceLayers" | "ics" | "icsExport" | "dayDefault" | "widget" | "rewards" | "durationPresets" | null;
 
@@ -414,9 +396,7 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
                       <div className="text-xs font-bold text-fg-muted uppercase tracking-wider">{t('calendar.spaceLayers')}</div>
                       <SettingsCard padding="none" className="divide-y divide-line">
                         {layers.map((layer) => {
-                          const effective = layer.colorOverride ?? layer.color;
-                          const isHex = effective.startsWith("#");
-                          const mapped = mapLayerColor(effective);
+                          const effectiveTone = toPaletteTone(layer.colorOverride ?? layer.color);
                           const pickerOpen = layerColorPickerId === layer.spaceId;
                           return (
                             <div key={layer.spaceId} className="p-3 space-y-2">
@@ -430,8 +410,7 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
                                   className="shrink-0 w-11 h-11 flex items-center justify-center rounded-lg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                                 >
                                   <span
-                                    className={`w-5 h-5 rounded-full ${isHex ? "" : `bg-${mapped}-500`} ${layer.colorOverride !== undefined ? "ring-2 ring-accent ring-offset-2 ring-offset-background" : ""}`}
-                                    style={isHex ? { backgroundColor: mapped } : undefined}
+                                    className={`w-5 h-5 rounded-full ${PALETTE_SOLID_CLASS[effectiveTone]} ${layer.colorOverride !== undefined ? "ring-2 ring-accent ring-offset-2 ring-offset-background" : ""}`}
                                     aria-hidden="true"
                                   />
                                 </button>
@@ -443,31 +422,11 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
                                 />
                               </div>
                               {pickerOpen && (
-                                <div role="group" aria-label={t('calendar.layerColorPick')} className="px-3 py-2 bg-surface-2 rounded-xl flex items-center gap-2 flex-wrap">
-                                  {LAYER_COLORS.map((c) => (
-                                    <button
-                                      key={c.id}
-                                      type="button"
-                                      onClick={() => setLayerColorOverride(layer.spaceId, c.id)}
-                                      aria-label={t('calendar.layerColorOption', { color: t(`calendar.layerColorNames.${c.id}`) })}
-                                      aria-pressed={effective === c.id}
-                                      className="w-11 h-11 flex items-center justify-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                                    >
-                                      <span
-                                        className={`w-7 h-7 rounded-full ${c.bg} transition-all ${
-                                          effective === c.id ? `ring-2 ${c.ring} ring-offset-2 ring-offset-background` : "opacity-60 hover:opacity-100"
-                                        }`}
-                                        aria-hidden="true"
-                                      />
-                                    </button>
-                                  ))}
-                                  <input
-                                    type="color"
-                                    value={isHex ? effective : "#3b82f6"}
-                                    onChange={(e) => setLayerColorOverride(layer.spaceId, e.target.value)}
-                                    aria-label={t('calendar.layerColorCustom')}
-                                    title={t('calendar.layerColorCustom')}
-                                    className="w-11 h-11 rounded-full cursor-pointer border-0 p-1 bg-transparent [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-full [&::-webkit-color-swatch]:border-0"
+                                <div className="px-3 py-2 bg-surface-2 rounded-xl flex items-center gap-2 flex-wrap">
+                                  <ColorPicker
+                                    value={effectiveTone}
+                                    onChange={(tone) => setLayerColorOverride(layer.spaceId, tone)}
+                                    ariaLabel={t('calendar.layerColorPick')}
                                   />
                                   {layer.colorOverride !== undefined && (
                                     <button
@@ -492,7 +451,7 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
                       <SettingsCard padding="none" className="divide-y divide-line">
                         {subscriptions.map((sub) => (
                           <div key={sub.spaceId} className="flex items-center gap-3 p-3">
-                            <span className={`shrink-0 w-3 h-3 rounded-full bg-${mapLayerColor(sub.spaceColor)}-500`} aria-hidden="true" />
+                            <span className={`shrink-0 w-3 h-3 rounded-full ${PALETTE_SOLID_CLASS[toPaletteTone(sub.spaceColor)]}`} aria-hidden="true" />
                             <SettingRow
                               className="flex-1"
                               title={sub.spaceName}

@@ -61,6 +61,54 @@ export const PALETTE_SOLID_CLASS: Record<PaletteTone, string> = {
   pink: "bg-icon-pink-solid",
 };
 
+/** Transparente Tönung — der Grund unter einer Aufschrift im selben Ton. */
+export const PALETTE_SOFT_CLASS: Record<PaletteTone, string> = {
+  amber: "bg-icon-amber-soft",
+  green: "bg-icon-green-soft",
+  teal: "bg-icon-teal-soft",
+  cyan: "bg-icon-cyan-soft",
+  blue: "bg-icon-blue-soft",
+  indigo: "bg-icon-indigo-soft",
+  violet: "bg-icon-violet-soft",
+  pink: "bg-icon-pink-soft",
+};
+
+/** Glyph-/Text-Farbe, gemessen auf der weichen Tönung desselben Tons (0.1.2). */
+export const PALETTE_TEXT_CLASS: Record<PaletteTone, string> = {
+  amber: "text-icon-amber",
+  green: "text-icon-green",
+  teal: "text-icon-teal",
+  cyan: "text-icon-cyan",
+  blue: "text-icon-blue",
+  indigo: "text-icon-indigo",
+  violet: "text-icon-violet",
+  pink: "text-icon-pink",
+};
+
+/** Ring im selben Ton (Auswahl, Fokus). */
+export const PALETTE_RING_CLASS: Record<PaletteTone, string> = {
+  amber: "ring-icon-amber",
+  green: "ring-icon-green",
+  teal: "ring-icon-teal",
+  cyan: "ring-icon-cyan",
+  blue: "ring-icon-blue",
+  indigo: "ring-icon-indigo",
+  violet: "ring-icon-violet",
+  pink: "ring-icon-pink",
+};
+
+/** Rand im selben Ton, halbtransparent — passt zur weichen Tönung. */
+export const PALETTE_BORDER_CLASS: Record<PaletteTone, string> = {
+  amber: "border-icon-amber/30",
+  green: "border-icon-green/30",
+  teal: "border-icon-teal/30",
+  cyan: "border-icon-cyan/30",
+  blue: "border-icon-blue/30",
+  indigo: "border-icon-indigo/30",
+  violet: "border-icon-violet/30",
+  pink: "border-icon-pink/30",
+};
+
 /** Ist der gespeicherte Wert schon ein Ton-Name (und keine alte Hex-Farbe)? */
 export function isPaletteTone(value: unknown): value is PaletteTone {
   return typeof value === "string" && (PALETTE_TONES as readonly string[]).includes(value);
@@ -184,14 +232,23 @@ export function paletteToneFromGradient(gradient: string): PaletteTone {
 
 /**
  * Der eine Weg von einem gespeicherten Wert zum Ton: schon ein Ton-Name bleibt
- * stehen, ein Verlaufs-String wird über seinen Farbnamen gelesen, alles andere
- * als Hex. Damit kommt eine Seite mit Bestandsdaten ohne eigene
- * Fallunterscheidung aus — und es gibt nur EINE Stelle, die das entscheidet
- * (vorher lag der Verlaufs-Weg als `toneFromColor` in `HausSettingsTab.tsx`).
+ * stehen, ein Verlaufs-String wird über seinen Farbnamen gelesen, ein blosser
+ * Farbname ebenso, alles andere als Hex. Damit kommt eine Seite mit
+ * Bestandsdaten ohne eigene Fallunterscheidung aus — und es gibt nur EINE
+ * Stelle, die das entscheidet (vorher lag der Verlaufs-Weg als `toneFromColor`
+ * in `HausSettingsTab.tsx`).
+ *
+ * Der blosse Farbname ist der Kalender-Bestand: dort wählte der Nutzer aus
+ * sechs eigenen Namen (`blue`, `purple`, `pink`, `green`, `orange`, `teal`).
+ * Vier heissen in der Palette genauso, `purple` und `orange` nicht — ohne die
+ * Zuordnung fielen ein lila und ein oranger Bestands-Termin auf den
+ * Rückfall-Ton, statt ihre Farbe zu behalten.
  */
 export function toPaletteTone(stored: string | null | undefined): PaletteTone {
   if (isPaletteTone(stored)) return stored;
   if (typeof stored !== "string") return FALLBACK_TONE;
   if (stored.includes("from-")) return paletteToneFromGradient(stored);
+  const named = TAILWIND_NAME_TONE[stored.trim().toLowerCase()];
+  if (named) return named;
   return paletteToneFromHex(stored);
 }
