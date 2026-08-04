@@ -132,7 +132,7 @@ export default function FileVersionsSheet(props: FileVersionsSheetProps): JSX.El
         <DialogClose asChild>
               <button
                 type="button"
-                className="flex h-11 w-11 items-center justify-center rounded-md text-fg-muted hover:bg-fg/10 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-fg/10 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 aria-label={t('cloud.versions.close')}
               >
                 <X className="h-5 w-5" aria-hidden="true" />

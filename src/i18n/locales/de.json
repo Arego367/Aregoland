@@ -3841,6 +3841,8 @@
       "title": "Anbieter verwalten",
       "menuLabel": "Anbieter verwalten",
       "descriptionFor": "Reihenfolge der Speicher-Anbieter für „{{folder}}\". Beim Hochladen probiert Aregoland Anbieter 1, bei voll Anbieter 2, …",
+      "dragHandle": "Anbieter Nr. {{position}} zum Sortieren ziehen",
+      "rowMenu": "Menü für {{provider}}",
       "empty": "Noch kein Anbieter — füg einen hinzu.",
       "add": "Anbieter hinzufügen",
       "remove": "{{provider}} entfernen",

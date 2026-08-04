@@ -53,11 +53,6 @@ const BEKANNTE_BEFUNDE: Record<string, string> = {
   'menschen/reiter-editor · tap · Freunde': 'seiten-eigene Auswahl-Pille 30 px hoch',
   'menschen/reiter-editor · tap · Familie Wilkat': 'seiten-eigene Auswahl-Pille 30 px hoch',
 
-  // ── Wolke (Deckblatt 916 war schon zu → Folge-Schritt an 919) ───────────
-  'wolke/schildchen-blatt · tap · Schließen': 'Schliess-Knopf schrumpft neben dem langen Datei-Namen',
-  'wolke/versionen-blatt · tap · Schließen': 'Schliess-Knopf schrumpft neben dem langen Datei-Namen',
-  'wolke/anbieter-kette · overflow · NextCloudKonto wählen':
-    'vier Symbol-Knoepfe lassen dem Anbieter-Namen 53 px — aus dem Namen wird „Next…"',
 };
 
 /** Nur diese Faelle nach `caseIds()` fragen — eine Quelle, keine zweite Liste. */

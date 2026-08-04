@@ -15,7 +15,7 @@
  *   - Sub d (jetzt): custom-s3, generisches WebDAV — inkl. Provider-
  *     spezifischer Config-Editor und Verbindungs-Test-Knopf.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   CenteredDialog,
@@ -23,8 +23,10 @@ import {
   DialogDescription,
   DialogClose,
 } from '@/app/components/ui/AppDialog';
-import { ArrowDown, ArrowUp, Plus, Settings2, Trash2, X } from 'lucide-react';
+import { GripVertical, Plus, Settings2, Trash2, X } from 'lucide-react';
 import Button from '@/app/components/Button';
+import AppMenu, { AppMenuDotsButton } from '@/app/components/AppMenu';
+import { SortableList, useSortableItem } from '@/app/components/ui/DragDrop';
 import {
   CredProviderFields, providerDisplayName, normalizeProviderConfig,
 } from '@/app/components/cloud/CredProviderFields';
@@ -33,6 +35,46 @@ export interface ProviderChainEntry {
   position: number;
   provider: string;
   config: Record<string, unknown>;
+}
+
+/**
+ * Eine Zeile der Anbieter-Reihenfolge — Griff links, Inhalt rechts daneben,
+ * darunter (`below`) der aufgeklappte Zugangs-Editor.
+ *
+ * Eigene Komponente, weil `useSortableItem` ein Haken ist und deshalb nicht in
+ * der `map`-Rückruffunktion der Liste stehen darf. Der Griff trägt die
+ * Tastatur-Bedienung des Bausteins (0.1.44): Leertaste greift, Pfeile
+ * verschieben, Escape bricht ab — und sagt jeden Schritt an.
+ */
+function ChainRow({
+  id, handleLabel, below, children,
+}: {
+  id: string;
+  handleLabel: string;
+  below?: ReactNode;
+  children: ReactNode;
+}) {
+  const { setNodeRef, handleProps, transform, transition, isDragging } = useSortableItem(id);
+  return (
+    <li
+      ref={setNodeRef}
+      style={{ transform, transition, opacity: isDragging ? 0.5 : 1 }}
+      className="bg-background border border-line rounded-lg"
+    >
+      <div className="flex items-center gap-2 p-2">
+        <button
+          type="button"
+          {...handleProps}
+          aria-label={handleLabel}
+          className="min-h-[44px] min-w-[44px] shrink-0 flex items-center justify-center rounded text-fg-muted hover:text-fg cursor-grab active:cursor-grabbing touch-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          <GripVertical size={18} aria-hidden="true" />
+        </button>
+        {children}
+      </div>
+      {below}
+    </li>
+  );
 }
 
 export interface TestConnectionResult {
@@ -180,22 +222,10 @@ export function ProviderChainSheet({
     setEntries((prev) => prev.map((e, i) => i === idx ? { ...e, config } : e));
   }, []);
 
-  // Drag-and-Drop (HTML5) — leichter Eigenbau, sodass kein zusätzlicher
-  // Bibliotheks-Footprint nötig ist.
-  const [dragIdx, setDragIdx] = useState<number | null>(null);
-  const onDragStart = useCallback((idx: number) => (e: React.DragEvent) => {
-    setDragIdx(idx);
-    e.dataTransfer.effectAllowed = 'move';
-  }, []);
-  const onDragOver = useCallback((e: React.DragEvent) => {
-    e.preventDefault();
-    e.dataTransfer.dropEffect = 'move';
-  }, []);
-  const onDrop = useCallback((idx: number) => () => {
-    if (dragIdx === null || dragIdx === idx) return;
-    move(dragIdx, idx);
-    setDragIdx(null);
-  }, [dragIdx, move]);
+  // Sortiert wird über den Baustein (0.1.44), nicht über HTML5-`draggable`.
+  // Der frühere Eigenbau hier hatte gar keinen Tastatur-Weg — der Baustein
+  // bringt Greifen mit Leertaste, Verschieben mit den Pfeiltasten und die
+  // Ansage „Platz 3 von 9" für die Sprachausgabe selbst mit.
 
   const addOptions = useMemo(() => acceptedProviders, [acceptedProviders]);
 
@@ -242,6 +272,11 @@ export function ProviderChainSheet({
             </div>
           ) : null}
 
+          <SortableList
+            items={entries.map((e, i) => `${e.provider}-${i}`)}
+            onReorder={move}
+            activation={{ distance: 5 }}
+          >
           <ul aria-label={t('cloud.providers.listAria')} className="space-y-2 mb-4">
             {entries.length === 0 ? (
               <li className="text-sm text-fg-muted text-center py-4">
@@ -255,19 +290,43 @@ export function ProviderChainSheet({
               const configured = isEntryConfigured(entry);
               const isEditing = editingIdx === idx;
               return (
-                <li
+                <ChainRow
                   key={`${entry.provider}-${idx}`}
-                  className="bg-background border border-line rounded-lg"
+                  id={`${entry.provider}-${idx}`}
+                  handleLabel={t('cloud.providers.dragHandle', { position: idx + 1 })}
+                  below={
+                    <>
+                      {!walletMode && isEditing && needsCreds ? (
+                        <ProviderConfigEditor
+                          provider={entry.provider}
+                          config={entry.config}
+                          onChange={(cfg) => updateEntryConfig(idx, cfg)}
+                          onClose={() => setEditingIdx(null)}
+                          onTestConnection={onTestConnection}
+                        />
+                      ) : null}
+                      {!walletMode && isEditing && needsAccount ? (
+                        <AccountPicker
+                          provider={entry.provider}
+                          currentAccountId={(entry.config as { account_id?: string }).account_id ?? null}
+                          accounts={(walletAccounts || []).filter((a) => a.provider === entry.provider)}
+                          onPick={(accountId) => {
+                            updateEntryConfig(idx, { account_id: accountId });
+                            setEditingIdx(null);
+                          }}
+                          onClose={() => setEditingIdx(null)}
+                          onManageWallet={onManageWallet}
+                        />
+                      ) : null}
+                    </>
+                  }
                 >
-                  <div
-                    draggable
-                    onDragStart={onDragStart(idx)}
-                    onDragOver={onDragOver}
-                    onDrop={onDrop(idx)}
-                    className="flex items-center gap-2 p-2"
-                  >
                     <span aria-hidden="true" className="text-fg-muted text-sm tabular-nums px-1">{idx + 1}.</span>
-                    <span className="flex-1 text-fg truncate">
+                    {/* Kein `truncate`: der Name trägt oft noch einen kurzen
+                        Zusatz („Konto wählen", „Zugang ändern"). Auf eine Zeile
+                        gezwungen wurde daraus „Konto w…" — umbrechen zeigt
+                        beides ganz und kostet nur etwas Höhe. */}
+                    <span className="flex-1 min-w-0 text-fg break-words">
                       {walletMode ? (() => {
                         // 488c: Eintrag zeigt den zugewiesenen Wallet-Anbieter.
                         const accId = (entry.config as { account_id?: string }).account_id;
@@ -332,75 +391,44 @@ export function ProviderChainSheet({
                         </>
                       )}
                     </span>
-                    {!walletMode && needsEditor ? (
-                      <button
-                        type="button"
-                        aria-label={t('cloud.providers.setup.title', { provider: providerDisplayName(entry.provider) })}
-                        disabled={busy}
-                        onClick={() => setEditingIdx(isEditing ? null : idx)}
-                        className="p-2 text-fg-muted hover:text-fg hover:bg-fg/10 rounded focus-visible:ring-2 focus-visible:ring-accent focus:outline-none disabled:opacity-30 disabled:cursor-not-allowed min-w-[44px] min-h-[44px] flex items-center justify-center"
-                      >
-                        <Settings2 size={16} aria-hidden="true" />
-                      </button>
-                    ) : null}
-                    <button
-                      type="button"
-                      aria-label={t('cloud.providers.moveUp', { position: idx + 1 })}
-                      disabled={idx === 0 || busy}
-                      onClick={() => move(idx, idx - 1)}
-                      className="p-2 text-fg-muted hover:text-fg hover:bg-fg/10 rounded focus-visible:ring-2 focus-visible:ring-accent focus:outline-none disabled:opacity-30 disabled:cursor-not-allowed min-w-[44px] min-h-[44px] flex items-center justify-center"
-                    >
-                      <ArrowUp size={16} aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={t('cloud.providers.moveDown', { position: idx + 1 })}
-                      disabled={idx === entries.length - 1 || busy}
-                      onClick={() => move(idx, idx + 1)}
-                      className="p-2 text-fg-muted hover:text-fg hover:bg-fg/10 rounded focus-visible:ring-2 focus-visible:ring-accent focus:outline-none disabled:opacity-30 disabled:cursor-not-allowed min-w-[44px] min-h-[44px] flex items-center justify-center"
-                    >
-                      <ArrowDown size={16} aria-hidden="true" />
-                    </button>
-                    {/* Löschen an einem Listen-Eintrag: Gefahr, aber nicht die
-                        Haupt-Aktion → weiche Stufe (0.1.7). Vorher durchsichtig
-                        mit Tönung erst beim Überfahren. */}
-                    <Button
-                      variant="soft"
-                      tone="danger"
-                      size="icon"
-                      aria-label={t('cloud.providers.remove', { provider: providerDisplayName(entry.provider) })}
-                      disabled={entries.length <= 1 || busy}
-                      onClick={() => removeAt(idx)}
-                    >
-                      <Trash2 size={16} aria-hidden="true" />
-                    </Button>
-                  </div>
-                  {!walletMode && isEditing && needsCreds ? (
-                    <ProviderConfigEditor
-                      provider={entry.provider}
-                      config={entry.config}
-                      onChange={(cfg) => updateEntryConfig(idx, cfg)}
-                      onClose={() => setEditingIdx(null)}
-                      onTestConnection={onTestConnection}
+                    {/* Eine dichte Zeile trägt höchstens EINEN offenen Knopf
+                        (0.1.33) — vorher standen hier bis zu vier unbeschriftete
+                        Symbol-Knöpfe à 44 px und ließen dem Anbieter-Namen 53 px
+                        von 172: aus „NextCloud · Konto wählen" wurde „Next…".
+                        Einstellen und Löschen liegen jetzt beschriftet im
+                        Punkt-Menü, sortiert wird am Griff links. */}
+                    <AppMenu
+                      label={providerDisplayName(entry.provider)}
+                      trigger={
+                        <AppMenuDotsButton
+                          aria-label={t('cloud.providers.rowMenu', { provider: providerDisplayName(entry.provider) })}
+                          disabled={busy}
+                        />
+                      }
+                      actions={[
+                        ...(!walletMode && needsEditor
+                          ? [{
+                              id: 'setup',
+                              label: t('cloud.providers.setup.edit'),
+                              icon: Settings2,
+                              onClick: () => setEditingIdx(isEditing ? null : idx),
+                            }]
+                          : []),
+                        {
+                          id: 'remove',
+                          label: t('cloud.providers.deleteAccountAction'),
+                          icon: Trash2,
+                          danger: true,
+                          disabled: entries.length <= 1,
+                          onClick: () => removeAt(idx),
+                        },
+                      ]}
                     />
-                  ) : null}
-                  {!walletMode && isEditing && needsAccount ? (
-                    <AccountPicker
-                      provider={entry.provider}
-                      currentAccountId={(entry.config as { account_id?: string }).account_id ?? null}
-                      accounts={(walletAccounts || []).filter((a) => a.provider === entry.provider)}
-                      onPick={(accountId) => {
-                        updateEntryConfig(idx, { account_id: accountId });
-                        setEditingIdx(null);
-                      }}
-                      onClose={() => setEditingIdx(null)}
-                      onManageWallet={onManageWallet}
-                    />
-                  ) : null}
-                </li>
+                </ChainRow>
               );
             })}
           </ul>
+          </SortableList>
 
           {addOpen && walletMode ? (
             // 488c: Zuweisung aus dem Bestand — die zentral verbundenen Anbieter
