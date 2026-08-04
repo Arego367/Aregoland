@@ -48,6 +48,8 @@ import ProfileScreen from '@/app/components/ProfileScreen';
 import WorldScreen from '@/app/components/WorldScreen';
 import MenschenScreen from '@/app/components/MenschenScreen';
 import CalendarScreen from '@/app/components/CalendarScreen';
+import { StartScreenSettingsSections } from '@/app/components/settings/StartScreenSettingsTab';
+import { CloudProviderSettingsSheet } from '@/app/components/CloudProviderSettingsSheet';
 
 export const HOST_ID = 'ui-standard-audit-host';
 
@@ -439,6 +441,28 @@ export const CASES: Record<string, { deck: string; render: () => React.ReactElem
         onOpenSettings: NOOP,
         onOpenHelp: NOOP,
         onOpenSearch: NOOP,
+      } as never),
+  },
+
+  'konto/kachel-anpassen': {
+    deck: '914',
+    // Erst die Kachel-Karte aufklappen, dann eine Kachel zum Anpassen.
+    open: ['button:has-text("Kacheln")', '[aria-label*="anpassen"]'],
+    render: () =>
+      React.createElement(
+        'div',
+        { style: { padding: 16 } },
+        React.createElement(StartScreenSettingsSections, { openSection: 'startTiles', onToggle: NOOP } as never),
+      ),
+  },
+  'wolke/anbieter-verwalten': {
+    deck: '916',
+    render: () =>
+      React.createElement(CloudProviderSettingsSheet, {
+        open: true,
+        owner: IDENTITY.deviceId,
+        signingKey: null,
+        onClose: NOOP,
       } as never),
   },
 
