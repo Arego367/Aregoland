@@ -30,6 +30,10 @@ import { SortableList, useSortableItem } from '@/app/components/ui/DragDrop';
 import {
   CredProviderFields, providerDisplayName, normalizeProviderConfig,
 } from '@/app/components/cloud/CredProviderFields';
+import { getRootFolder, pickRootFolder } from '@/app/lib/tauri-bridge';
+import { isDesktopShell } from '@/app/lib/desktop-updater';
+import { isDesktopSlotForDevice } from '@/app/lib/cloud-storage-adapter';
+import { loadIdentity } from '@/app/auth/identity';
 
 export interface ProviderChainEntry {
   position: number;
@@ -122,6 +126,8 @@ interface ProviderChainSheetProps {
 
 const CRED_PROVIDERS = new Set(['custom-s3', 'webdav']);
 const ACCOUNT_PROVIDERS = new Set(['onedrive', 'google-drive', 'nextcloud']);
+/** Speicher auf der eigenen Platte — kein Zugang, kein Konto, kein Server. */
+const DESKTOP_PROVIDER = 'aregoland-desktop';
 
 // `providerDisplayName`, `ensureUrlScheme`, `normalizeProviderConfig` und die
 // Eingabe-Felder kommen seit 488a aus dem geteilten Baustein
@@ -162,6 +168,20 @@ export function ProviderChainSheet({
   const [entries, setEntries] = useState<ProviderChainEntry[]>([]);
   const [addOpen, setAddOpen] = useState(false);
   const [editingIdx, setEditingIdx] = useState<number | null>(null);
+  // Wolke-Ordner dieses PCs (nur in der Desktop-Hülle gesetzt) — zeigt beim
+  // Anbieter „eigener PC", wohin die Dateien wirklich gehen.
+  const [desktopRoot, setDesktopRoot] = useState<string | null>(null);
+  const myDeviceId = useMemo(() => loadIdentity()?.deviceId ?? '', []);
+
+  /**
+   * Was steht neben „Aregoland-Desktop"? Auf dem PC, dem der Eintrag gehört, der
+   * echte Ordner-Pfad; auf jedem anderen Gerät der Hinweis, dass die Dateien
+   * woanders liegen — sonst behauptete ein zweiter PC, sie gingen in SEINEN Ordner.
+   */
+  const desktopEntryHint = useCallback((config: Record<string, unknown>): string => {
+    if (!isDesktopSlotForDevice(config, myDeviceId)) return t('cloud.providers.desktopOtherPc');
+    return desktopRoot ?? t('cloud.providers.desktopHint');
+  }, [desktopRoot, myDeviceId, t]);
 
   // Beim Öffnen Chain kopieren — der Nutzer bearbeitet eine lokale Version.
   useEffect(() => {
@@ -171,6 +191,11 @@ export function ProviderChainSheet({
       setEditingIdx(null);
     }
   }, [open, chain]);
+
+  useEffect(() => {
+    if (!open || !isDesktopShell()) return;
+    void getRootFolder().then(setDesktopRoot).catch(() => setDesktopRoot(null));
+  }, [open]);
 
   const move = useCallback((from: number, to: number) => {
     setEntries((prev) => {
@@ -189,7 +214,7 @@ export function ProviderChainSheet({
     );
   }, []);
 
-  const addEntry = useCallback((provider: string) => {
+  const appendEntry = useCallback((provider: string) => {
     setEntries((prev) => prev.concat([{ position: prev.length, provider, config: {} }]));
     setAddOpen(false);
     // Wenn der neue Provider Credentials oder einen Account-Picker braucht,
@@ -198,6 +223,23 @@ export function ProviderChainSheet({
       setEditingIdx(entries.length);
     }
   }, [entries.length]);
+
+  const addEntry = useCallback((provider: string) => {
+    // „Eigener PC" braucht einen gewählten Wolke-Ordner — ohne ihn hätte der
+    // Eintrag kein Ziel. Ist noch keiner gesetzt, kommt zuerst der Ordner-Dialog;
+    // bricht der Nutzer ab, entsteht gar kein Eintrag (statt eines toten).
+    if (provider === DESKTOP_PROVIDER) {
+      void (async () => {
+        let root = await getRootFolder().catch(() => null);
+        if (!root) root = await pickRootFolder().catch(() => null);
+        if (!root) return;
+        setDesktopRoot(root);
+        appendEntry(provider);
+      })();
+      return;
+    }
+    appendEntry(provider);
+  }, [appendEntry]);
 
   // 488c: Einen bereits zentral verbundenen Wallet-Anbieter dem Ordner
   // zuweisen — als `account_id`-Referenz, kein Neu-Eintrag pro Ordner. Der
@@ -228,6 +270,14 @@ export function ProviderChainSheet({
   // Ansage „Platz 3 von 9" für die Sprachausgabe selbst mit.
 
   const addOptions = useMemo(() => acceptedProviders, [acceptedProviders]);
+
+  // Anbieter, die weder Zugangsdaten noch ein zentrales Konto brauchen — heute
+  // genau „eigener PC". Sie stehen auch im Wallet-Modus zur Wahl: es gibt kein
+  // Konto, das man ihnen zuweisen könnte, der Speicher ist die eigene Platte.
+  const accountlessOptions = useMemo(
+    () => addOptions.filter((p) => !CRED_PROVIDERS.has(p) && !ACCOUNT_PROVIDERS.has(p)),
+    [addOptions],
+  );
 
   // 488c: Wallet-Modus — die Nutzer-Wolke (`CloudScreen`) reicht die zentral
   // verbundenen Anbieter durch und kann das Verwalten-Sheet öffnen. Dann zeigt
@@ -328,6 +378,19 @@ export function ProviderChainSheet({
                         beides ganz und kostet nur etwas Höhe. */}
                     <span className="flex-1 min-w-0 text-fg break-words">
                       {walletMode ? (() => {
+                        // „Eigener PC" hat kein Konto — statt dessen steht dort,
+                        // wohin es geht: der Wolke-Ordner dieses PCs, oder der
+                        // Hinweis, dass die Dateien auf dem PC liegen.
+                        if (entry.provider === DESKTOP_PROVIDER) {
+                          return (
+                            <>
+                              {providerDisplayName(entry.provider)}
+                              <span className="ms-2 text-xs text-fg-muted align-middle break-all">
+                                {desktopEntryHint(entry.config)}
+                              </span>
+                            </>
+                          );
+                        }
                         // 488c: Eintrag zeigt den zugewiesenen Wallet-Anbieter.
                         const accId = (entry.config as { account_id?: string }).account_id;
                         if (accId) {
@@ -386,6 +449,11 @@ export function ProviderChainSheet({
                           {needsCreds && (entry.config as { label?: string }).label ? (
                             <span className="ms-2 text-xs text-icon-teal align-middle">
                               {String((entry.config as { label?: string }).label)}
+                            </span>
+                          ) : null}
+                          {entry.provider === DESKTOP_PROVIDER ? (
+                            <span className="ms-2 text-xs text-fg-muted align-middle break-all">
+                              {desktopEntryHint(entry.config)}
                             </span>
                           ) : null}
                         </>
@@ -459,6 +527,20 @@ export function ProviderChainSheet({
                     </button>
                   );
                 })}
+                {accountlessOptions.map((prov) => (
+                  <button
+                    key={prov}
+                    type="button"
+                    onClick={() => addEntry(prov)}
+                    disabled={busy}
+                    className="text-start px-3 py-2 bg-surface hover:bg-surface-2 text-fg rounded focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px] disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    <span className="text-sm font-medium">{providerDisplayName(prov)}</span>
+                    {prov === DESKTOP_PROVIDER ? (
+                      <span className="ms-2 text-xs text-fg-muted">{t('cloud.providers.desktopHint')}</span>
+                    ) : null}
+                  </button>
+                ))}
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2 mt-3">
                 <button

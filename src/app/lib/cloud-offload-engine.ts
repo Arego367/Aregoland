@@ -25,6 +25,7 @@
 
 import {
   listOffloadEligibleFiles,
+  canVerifyCloudCopy,
   fileExistsInCloud,
   pushBytesToCloud,
   verifyCloudFingerprint,
@@ -110,6 +111,11 @@ export async function cleanupOffload(
     if (!(await hasCachedFile(file.id))) continue; // nichts hier zu bereinigen
     const bytes = await loadCachedBytes(file.id);
     if (!bytes) continue; // Cache inzwischen weg → nichts zu tun
+    // Anbieter, deren Bestand sich nicht prüfen lässt („eigener PC"), fassen wir
+    // hier gar nicht an: sonst liefe jeder Lauf in „ist wohl nicht da" → erneut
+    // hochladen → immer noch nicht prüfbar → nichts freigegeben. Ein Neu-Schreiben
+    // aller Fotos/Videos pro Lauf, ohne einen Byte Gewinn.
+    if (!canVerifyCloudCopy(file)) { result.skippedCount++; continue; }
     let inCloud = await fileExistsInCloud(file, signal);
     if (!inCloud) {
       const uploaded = await tryUpload(file, bytes, signal);

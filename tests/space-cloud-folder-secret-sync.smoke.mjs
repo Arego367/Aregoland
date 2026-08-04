@@ -214,6 +214,10 @@ function findCarrySecret(existing, consumed, provider, nonSecretConfig, position
   }
   return null;
 }
+// Anbieter ohne Zugangsdaten bekommen trotzdem einen Slot — sonst verschwände ihr
+// Ketten-Eintrag beim Speichern (dieser Store IST die Haus-Kette). „Eigener PC"
+// speichert in einen Ordner auf der Platte des Verwalter-PCs.
+const SECRETLESS_PROVIDERS = new Set(['aregoland-desktop']);
 function planSpaceProviderChainSecrets({ spaceId, folderId, existing, inputProviders, resultProviders, nowIso }) {
   const consumed = new Set();
   const keep = new Set();
@@ -225,7 +229,7 @@ function planSpaceProviderChainSecrets({ spaceId, folderId, existing, inputProvi
     const freshSecret = extractProviderSecrets(p.provider, input?.config);
     const match = findCarrySecret(existing, consumed, p.provider, nonSecret, p.position);
     if (match) consumed.add(match.id);
-    const secrets = freshSecret ?? match?.secrets ?? null;
+    const secrets = freshSecret ?? match?.secrets ?? (SECRETLESS_PROVIDERS.has(p.provider) ? {} : null);
     if (!secrets) continue;
     keep.add(recId);
     save.push({ id: recId, spaceId, folderId, position: p.position, provider: p.provider, secrets, config: nonSecret ?? match?.config, updatedAt: nowIso });
@@ -310,6 +314,42 @@ const mkFull = (spaceId, folderId, position, provider, secrets, config, updatedA
     nowIso: NOW,
   });
   expect('Ohne Secret: kein Record geschrieben', noSecret.save.length, 0);
+
+  // „Eigener PC": kein Geheimnis, aber trotzdem ein Slot — sonst wäre der
+  // Ketten-Eintrag nach dem Speichern weg (dieser Store ist die Haus-Kette).
+  // Die Geräte-Bindung reist als non-secret Config mit.
+  const desktopNew = planSpaceProviderChainSecrets({
+    spaceId: 'sA', folderId: 'f3', existing: [],
+    inputProviders: [{ provider: 'aregoland-desktop', config: { desktop_device_id: 'AL-PC1' } }],
+    resultProviders: [{ position: 0, provider: 'aregoland-desktop' }],
+    nowIso: NOW,
+  });
+  expect('Eigener PC: Slot entsteht ohne Geheimnis', desktopNew.save.length, 1);
+  expect('Eigener PC: leerer Geheimnis-Topf', desktopNew.save[0]?.secrets, {});
+  expect('Eigener PC: Bindung in der Config', desktopNew.save[0]?.config?.desktop_device_id, 'AL-PC1');
+
+  // Re-Save derselben Kette (Editor schickt die Config zurück): Slot bleibt,
+  // Bindung bleibt — nichts wird weggeprunt.
+  const desktopAgain = planSpaceProviderChainSecrets({
+    spaceId: 'sA', folderId: 'f3', existing: desktopNew.save,
+    inputProviders: [{ provider: 'aregoland-desktop', config: { desktop_device_id: 'AL-PC1' } }],
+    resultProviders: [{ position: 0, provider: 'aregoland-desktop' }],
+    nowIso: NOW,
+  });
+  expect('Eigener PC: Re-Save behält den Slot', desktopAgain.removeIds, []);
+  expect('Eigener PC: Re-Save behält die Bindung', desktopAgain.save[0]?.config?.desktop_device_id, 'AL-PC1');
+
+  // Gemischte Kette [eigener PC @0, S3 @1]: beide Slots stehen.
+  const mixed = planSpaceProviderChainSecrets({
+    spaceId: 'sA', folderId: 'f4', existing: [],
+    inputProviders: [
+      { provider: 'aregoland-desktop', config: { desktop_device_id: 'AL-PC1' } },
+      { provider: 'custom-s3', config: { ...s3Cfg, secretKey: 'S3SECRET' } },
+    ],
+    resultProviders: [{ position: 0, provider: 'aregoland-desktop' }, { position: 1, provider: 'custom-s3' }],
+    nowIso: NOW,
+  });
+  expect('Misch-Kette: beide Slots', mixed.save.map((r) => r.provider), ['aregoland-desktop', 'custom-s3']);
 }
 
 console.log(failed ? '\nFEHLGESCHLAGEN' : '\nALLE GRÜN');

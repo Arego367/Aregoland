@@ -39,6 +39,7 @@ import {
   resolveStorageAdapter,
   isDirectTransferSupported,
   StorageAdapterError,
+  isDesktopSlotForDevice,
   type StorageAdapter,
 } from '@/app/lib/cloud-storage-adapter';
 import { uploadFile, downloadFile } from '@/app/lib/cloud-transfer-engine';
@@ -251,8 +252,15 @@ function bridgeAdapter(
   provider: string,
 ): StorageAdapter | null {
   if (!isDirectTransferSupported(provider)) return null;
+  // Der Slot an dieser Position muss wirklich diesen Anbieter führen (Spiegel von
+  // space-cloud-api.buildSpaceDirectAdapter).
+  const slotId = `${spaceId}:${folderId}:${position}`;
+  if (!readSpaceFolderProviderSecrets().some((r) => r.id === slotId && r.provider === provider)) return null;
   const fullConfig = getSpaceFolderProviderFullConfig(spaceId, folderId, position);
   if (!fullConfig) return null; // dieses Gerät ist keine Brücke (kein Geheimnis)
+  // „Eigener PC": nur der gebundene PC hält den Ordner — eine andere Brücke darf
+  // für diesen Slot nicht einspringen (sie schriebe in ihren eigenen Ordner).
+  if (provider === 'aregoland-desktop' && !isDesktopSlotForDevice(fullConfig, myDeviceId())) return null;
   try {
     return resolveStorageAdapter(provider, fullConfig);
   } catch {

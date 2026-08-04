@@ -53,6 +53,8 @@ import {
   restoreFileVersion, deleteFileVersion, setFileRetention,
   setFileTags,
   DesktopOfflineError,
+  DESKTOP_APP_REQUIRED,
+  isDesktopFolderOnThisDevice,
   type CloudFolder, type CloudFile, type FileVersionsResponse, type RetentionMode,
 } from '@/app/lib/cloud-api';
 import {
@@ -646,6 +648,11 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       // Der Nutzer wiederholt den Upload selbst, sobald der PC erreichbar ist.
       if (err instanceof DesktopOfflineError) {
         setError(t('cloud.desktopOffline'));
+      } else if (err instanceof Error && err.message.includes(DESKTOP_APP_REQUIRED)) {
+        // Ordner liegt auf dem eigenen PC, dieses Gerät ist es nicht — sagen,
+        // wo die Wolke wirklich steht, statt einen technischen Fehler zu zeigen.
+        // Eigener Satz fürs Hochladen: hier liegt die Datei noch NICHT dort.
+        setError(t('cloud.desktopUploadRequiresApp'));
       } else if (err instanceof Error && err.message.includes('adapter_unavailable')) {
         // 451y: Ordner ohne eigenen Speicher-Anbieter — kein Aregoland-Default
         // mehr. Klar sagen, dass der Nutzer zuerst seinen eigenen Speicher
@@ -687,6 +694,15 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       // Gerät noch nicht da), gibt es KEINEN Server-Fallback (der Endpunkt fiel
       // mit A6b) — klare Meldung statt eines toten Server-Aufrufs.
       throw new Error(t('cloud.crossOwnerSecretMissing'));
+    }
+    if (!encrypted && file.storage_provider === 'aregoland-desktop') {
+      // Kein Server-Weg (A6b) — ehrliche Meldung statt eines toten Aufrufs. Zwei
+      // verschiedene Lagen: sitzt der Nutzer AN dem PC, dessen Ordner die Wolke
+      // ist, dann ist das Lesen gescheitert (Ordner verschoben, Datei weg);
+      // sonst liegt die Datei schlicht auf einem anderen Gerät.
+      throw new Error(isDesktopFolderOnThisDevice(file.folder_id)
+        ? t('cloud.desktopReadFailed')
+        : t('cloud.desktopRequiresTauri'));
     }
     if (!encrypted) {
       // 1227c: Download-Descriptor liefert Bridge-Token für Cross-Device-Pfad
@@ -898,6 +914,10 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     } catch (err) {
       if (err instanceof DesktopOfflineError) {
         setVersionsError(t('cloud.desktopOffline'));
+      } else if (err instanceof Error && err.message.includes(DESKTOP_APP_REQUIRED)) {
+        // Datei liegt in der Wolke auf dem eigenen PC — dort geht auch die neue
+        // Fassung hoch, nicht von hier.
+        setVersionsError(t('cloud.desktopUploadRequiresApp'));
       } else if (err instanceof Error && err.message.includes('adapter_unavailable')) {
         // 451y: Ordner ohne eigenen Speicher-Anbieter (z.B. Anbieter wurde
         // nachträglich entfernt). Klarer Hinweis statt rohem Server-Fehler.

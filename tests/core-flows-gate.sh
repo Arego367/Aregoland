@@ -333,6 +333,20 @@ SMOKE_TESTS=(
   # vor dem Eintragen (Riegel in `reduceChatMediaToPreview` entschaerft): 3 Checks
   # rot. Ohne Browser -> Millisekunden, deterministisch.
   tests/chat-media-mirror.smoke.mjs
+  # WOLKE AUF DEM EIGENEN PC (Anbieter `aregoland-desktop`): Der Speicher ist ein
+  # Ordner auf der Platte, angesprochen ueber die Datei-Schicht der Desktop-Huelle
+  # — kein Server, kein Protokoll, also faellt eine Regression hier NICHT durch
+  # einen Netz-Fehler auf, sondern still (Datei landet nirgends). Genau so lag der
+  # Anbieter seit dem Server-Abbau tot da, ohne dass es jemandem auffiel. Der Test
+  # faehrt den echten Modul-Code gegen eine gefaelschte Datei-Schicht: Schreiben/
+  # Lesen/Teil-Lesen/Loeschen byte-genau, 404 fuer eine fehlende Datei, ehrlicher
+  # Fehler ohne Huelle — plus die Geraete-Bindung (nur DER PC mit dem Ordner darf
+  # schreiben; ein zweiter PC wuerde sonst in seinen eigenen Ordner schreiben und
+  # die Dateien ueber zwei Platten verstreuen). Gegenprobe vor dem Eintragen:
+  # `putWhole` als No-Op -> Roundtrip faellt beim ersten Byte-Vergleich um und der
+  # Test bricht mit 404 ab; `isDesktopSlotForDevice` immer true -> Check „fremde
+  # Bindung" rot. Ohne Browser (~2 s), deterministisch.
+  tests/cloud-storage-adapter.smoke.mjs
   tests/space-cloud-crypto.smoke.mjs
   tests/space-cloud-folder-key.smoke.mjs
   tests/space-cloud-folder-key-sync.smoke.mjs

@@ -53,7 +53,12 @@ import {
 import {
   resolveStorageAdapter,
   isDirectTransferSupported,
+  isClientSideProvider,
   StorageAdapterError,
+  DESKTOP_SLOT_DEVICE_FIELD,
+  desktopSlotDeviceId,
+  isDesktopSlotForDevice,
+  resolveDesktopSlotBinding,
   type StorageAdapter,
 } from '@/app/lib/cloud-storage-adapter';
 import { uploadFile, downloadFile, DEFAULT_CHUNK_SIZE } from '@/app/lib/cloud-transfer-engine';
@@ -65,6 +70,7 @@ import {
   isOffloadFilterEmpty,
   fileMatchesOffloadFilter,
 } from '@/app/lib/cloud-offload';
+import { isDesktopShell } from '@/app/lib/desktop-updater';
 import {
   TAURI_BRIDGE_URL_PREFIX,
   isTauri,
@@ -686,6 +692,33 @@ export interface UploadUrlResponse {
   candidates: UploadCandidate[];
 }
 
+/** Fehler-Kennung: der Weg zu diesem Ordner führt über die Desktop-Hülle. */
+export const DESKTOP_APP_REQUIRED = 'desktop_app_required';
+
+/**
+ * Liegt der Wolke-Ordner dieses Ordners auf DIESEM Gerät? (Also: Desktop-Hülle
+ * UND die Geräte-Bindung des Ketten-Eintrags zeigt hierher.) Die Oberfläche
+ * unterscheidet damit „die Datei liegt auf einem anderen Gerät" von „das Lesen
+ * ist hier gescheitert" — zwei ganz verschiedene Sätze für den Nutzer.
+ */
+export function isDesktopFolderOnThisDevice(folderId: string): boolean {
+  return buildFolderDirectAdapterByProvider(folderId, 'aregoland-desktop') !== null;
+}
+
+/**
+ * Besteht die Kette dieses Ordners AUSSCHLIESSLICH aus „eigener PC"-Einträgen?
+ * Wird gefragt, NACHDEM das lokale Seeding leer blieb. Nur dann ist der PC-Eintrag
+ * sicher der Grund, warum dieses Gerät nicht schreiben kann — bei einer gemischten
+ * Kette (etwa S3 davor, dessen Geheimnis hier fehlt) läge der Fehler woanders und
+ * „öffne Aregoland auf dem PC" wäre eine falsche Auskunft.
+ */
+function folderChainWantsDesktopApp(folderId: string): boolean {
+  const prefix = `${topFolderIdLocal(folderId)}:`;
+  const chain = readRecords<CloudIndexProviderAccountRecord>('providerAccountRef')
+    .filter((r) => r.id.startsWith(prefix));
+  return chain.length > 0 && chain.every((r) => r.provider === 'aregoland-desktop');
+}
+
 export async function getUploadUrl(
   signingKey: SigningKey,
   owner: string,
@@ -697,6 +730,11 @@ export async function getUploadUrl(
   // client-seitiger Weg da ist (onedrive/unkonfiguriert), den Server fragen.
   const seeded = seedFolderUploadLocally(owner, folderId);
   if (seeded) return seeded;
+  // Der Ordner liegt (auch) auf dem eigenen PC, aber dieses Gerät ist nicht der
+  // gebundene PC — dann gibt es hier keinen Weg: der Server-Weg fiel mit A6b weg.
+  // Ehrlicher Fehler statt eines toten Aufrufs (die Oberfläche macht daraus
+  // „öffne Aregoland auf dem PC").
+  if (folderChainWantsDesktopApp(folderId)) throw new Error(DESKTOP_APP_REQUIRED);
   const timestamp = Date.now();
   const canonical = `cloud-file-upload-url|${owner}|${folderId}|${timestamp}`;
   const signature = await signData(signingKey, canonical);
@@ -735,10 +773,12 @@ export async function commitFile(
   },
 ): Promise<CloudFile> {
   const storageProvider = args.storage_provider ?? '';
-  // 524a A6b-pre: direkt-fähiger Anbieter → der ganze Schreibweg ist
+  // 524a A6b-pre: client-seitiger Anbieter → der ganze Schreibweg ist
   // client-seitig, KEIN Server-Commit. Der Server hält die Datei-Zeile nicht;
   // Listen/Download lesen index-first/direkt. onedrive bleibt server-seitig bis A6b.
-  if (isDirectTransferSupported(storageProvider)) {
+  // Bewusst `isClientSideProvider`, nicht die Plattform-Frage: die Bytes können
+  // über den eigenen PC gelaufen sein, die Datei-Zeile entsteht trotzdem hier.
+  if (isClientSideProvider(storageProvider)) {
     const file: CloudFile = {
       id: args.file_id,
       owner_device_id: owner,
@@ -1004,6 +1044,17 @@ export interface FolderProviderChainResponse {
 // onedrive ohne Direkt-Weg vertagt (kein MS-Konto).
 const ACCEPTED_FOLDER_PROVIDERS = ['custom-s3', 'webdav', 'google-drive'];
 
+/**
+ * Anbieter, die dieses Gerät zur Auswahl stellen darf. „Eigener PC"
+ * (`aregoland-desktop`) kommt NUR in der Desktop-Hülle dazu: dort liegt der
+ * Wolke-Ordner, und nur dort lässt er sich überhaupt wählen. Der fertige
+ * Ketten-Eintrag reist danach zu den anderen eigenen Geräten (sie sehen den
+ * Ordner, kommen aber über die Cross-Device-Brücke an die Bytes).
+ */
+function acceptedFolderProviders(): string[] {
+  return isDesktopShell() ? [...ACCEPTED_FOLDER_PROVIDERS, 'aregoland-desktop'] : [...ACCEPTED_FOLDER_PROVIDERS];
+}
+
 export async function getFolderProviderChain(
   owner: string,
   folderId: string,
@@ -1022,8 +1073,8 @@ export async function getFolderProviderChain(
   return {
     folder_id: folderId,
     providers,
-    accepted_providers: [...ACCEPTED_FOLDER_PROVIDERS],
-    known_providers: [...ACCEPTED_FOLDER_PROVIDERS],
+    accepted_providers: acceptedFolderProviders(),
+    known_providers: acceptedFolderProviders(),
     default_provider: '',
   };
 }
@@ -1041,6 +1092,34 @@ function stripFolderProviderSecretFields(
     if (!fields.includes(k)) out[k] = v;
   }
   return out;
+}
+
+/**
+ * Bindet einen „eigener PC"-Ketten-Eintrag an genau den PC, auf dem er
+ * eingerichtet wurde (Regel: `resolveDesktopSlotBinding`). Die im Ordner bereits
+ * hinterlegte Bindung wird über ALLE Positionen gesucht, damit sie ein
+ * Umsortieren übersteht.
+ */
+function withDesktopSlotBinding(
+  provider: string,
+  config: Record<string, unknown>,
+  folderId: string,
+): Record<string, unknown> {
+  if (provider !== 'aregoland-desktop') return config;
+  const prefix = `${folderId}:`;
+  let existing: string | null = null;
+  for (const r of readRecords<CloudIndexProviderAccountRecord>('providerAccountRef')) {
+    if (!r.id.startsWith(prefix) || r.provider !== 'aregoland-desktop') continue;
+    existing = desktopSlotDeviceId(r.config as Record<string, unknown> | undefined);
+    if (existing) break;
+  }
+  const bound = resolveDesktopSlotBinding({
+    incoming: desktopSlotDeviceId(config),
+    existing,
+    myDeviceId: ownDeviceId(),
+    isDesktopShell: isDesktopShell(),
+  });
+  return bound ? { ...config, [DESKTOP_SLOT_DEVICE_FIELD]: bound } : config;
 }
 
 export async function setFolderProviderChain(
@@ -1071,10 +1150,14 @@ export async function setFolderProviderChain(
     providers: providers.map((p, i) => ({
       position: i,
       provider: p.provider,
-      config: stripFolderProviderSecretFields(p.provider, p.config || {}),
+      config: withDesktopSlotBinding(
+        p.provider,
+        stripFolderProviderSecretFields(p.provider, p.config || {}),
+        folderId,
+      ),
     })),
-    accepted_providers: [...ACCEPTED_FOLDER_PROVIDERS],
-    known_providers: [...ACCEPTED_FOLDER_PROVIDERS],
+    accepted_providers: acceptedFolderProviders(),
+    known_providers: acceptedFolderProviders(),
     default_provider: '',
   };
   const prefix = `${folderId}:`;
@@ -1219,6 +1302,12 @@ function buildFolderDirectAdapter(folderId: string, position: number, provider: 
   for (const fid of ids) {
     const ref = readRecord<CloudIndexProviderAccountRecord>('providerAccountRef', `${fid}:${position}`);
     if (!ref) continue;
+    // Die Position muss WIRKLICH diesen Anbieter führen. Ohne die Prüfung baute
+    // ein Aufrufer, der die Position nur schätzt (Versions-Upload nimmt 0), einen
+    // Adapter aus der Config einer FREMDEN Position — bei config-freien Anbietern
+    // („eigener PC") fällt das nicht einmal auf, und die Bytes landen woanders,
+    // als die Datei-Zeile behauptet.
+    if (ref.provider !== provider) continue;
     const baseConfig = (ref.config && typeof ref.config === 'object') ? (ref.config as Record<string, unknown>) : {};
     // 548g: Verweist die Position auf ein zentrales Wallet-Konto (`account_id`),
     // wird die Adapter-Config aus dem Konto hydratisiert — non-secret Config aus
@@ -1230,11 +1319,18 @@ function buildFolderDirectAdapter(folderId: string, position: number, provider: 
     if (accountId) {
       const acc = readRecord<CloudIndexProviderAccountRecord>('providerAccountRef', accountId);
       if (!acc) continue;
+      // Auch das zugewiesene Wallet-Konto muss denselben Anbieter führen — sonst
+      // käme z.B. ein S3-Adapter für einen Kandidaten heraus, der „eigener PC" heißt.
+      if (acc.provider && acc.provider !== provider) continue;
       resolveProvider = acc.provider || provider;
       resolveConfig = { ...(acc.config || {}), ...(getWalletAccountSecret(accountId) ?? {}) };
     } else {
       resolveConfig = { ...baseConfig, ...(getFolderProviderSecret(fid, position) ?? {}) };
     }
+    // „Eigener PC": nur der gebundene PC hat den Ordner. Auf jedem anderen Gerät
+    // (zweiter eigener PC, Handy) gibt es hier keinen Adapter — die Bytes liegen
+    // woanders, der Weg dorthin ist die Cross-Device-Brücke.
+    if (resolveProvider === 'aregoland-desktop' && !isDesktopSlotForDevice(resolveConfig, ownDeviceId())) continue;
     try {
       const adapter = resolveStorageAdapter(resolveProvider, resolveConfig);
       if (adapter) return adapter;
@@ -1324,7 +1420,10 @@ export async function uploadBlobWithChain(
     // nächsten Kandidaten (der Server-PUT zum selben vollen Provider wäre auch
     // voll); bei anderen Fehlern fällt es auf den Server-Weg DIESES Kandidaten.
     if (directCtx) {
-      const adapter = buildFolderDirectAdapter(directCtx.folderId, candidate.position, candidate.provider);
+      // Position zuerst; findet sie den Anbieter nicht (der Versions-Upload
+      // schätzt sie auf 0), über den Anbieter suchen.
+      const adapter = buildFolderDirectAdapter(directCtx.folderId, candidate.position, candidate.provider)
+        ?? buildFolderDirectAdapterByProvider(directCtx.folderId, candidate.provider);
       if (adapter) {
         try {
           const bytes = new Uint8Array(await blob.arrayBuffer());
@@ -1542,7 +1641,7 @@ export async function purgeFile(
   // 524a A6b-pre: direkt-fähiger Anbieter → die Bytes (aktuelle Datei + alle
   // archivierten Versionen) selbst beim Anbieter löschen, dann den Index
   // endgültig räumen. Kein Server-Proxy. onedrive bleibt server-seitig bis A6b.
-  if (fileRec && isDirectTransferSupported(fileRec.storageProvider)) {
+  if (fileRec && isClientSideProvider(fileRec.storageProvider)) {
     // Ohne Speicher-Geheimnis auf DIESEM Gerät können wir die Bytes nicht
     // löschen — den Index-Verweis dann NICHT entfernen (sonst verwaiste Bytes
     // ohne Referenz). Ehrlicher Fehler; die Datei bleibt im Papierkorb, das
@@ -1677,6 +1776,21 @@ export function listOffloadEligibleFiles(owner: string): CloudFile[] {
  * NICHTS lokal freigibt (eiserne Regel: lokal erst löschen, wenn sicher in der
  * Wolke).
  */
+/**
+ * Lässt sich für diese Datei überhaupt feststellen, ob sie beim Anbieter liegt?
+ * Anbieter ohne `exists`/`head` (heute „eigener PC", `onedrive`) sind nicht
+ * prüfbar — und für die darf der Bereinigen-Loop gar nichts tun: `fileExistsInCloud`
+ * müsste raten und sagte immer „nein", also schriebe der Loop die Datei bei JEDEM
+ * Lauf neu zum Anbieter und gäbe lokal trotzdem nie etwas frei (der Fingerabdruck
+ * fehlt ja weiterhin). Lieber ehrlich überspringen.
+ */
+export function canVerifyCloudCopy(file: CloudFile): boolean {
+  if (file.external_url) return false;
+  if (!file.storage_key || !file.storage_provider) return false;
+  const adapter = buildFolderDirectAdapterByProvider(file.folder_id, file.storage_provider);
+  return !!adapter && typeof adapter.exists === 'function' && typeof adapter.head === 'function';
+}
+
 export async function fileExistsInCloud(file: CloudFile, signal?: AbortSignal): Promise<boolean> {
   if (file.external_url) return false; // Lesezeichen hat keine eigenen Bytes
   if (!file.storage_key || !file.storage_provider) return false;
@@ -2043,6 +2157,12 @@ export async function getFileVersionUploadUrl(
   // minten (kein Server-Aufruf). Sonst Server-Weg (onedrive), bis A6b.
   const seeded = seedFileVersionUploadLocally(owner, fileId);
   if (seeded) return seeded;
+  // Wie beim ersten Hochladen: liegt die Datei in der Wolke auf dem eigenen PC
+  // und dieses Gerät ist nicht dieser PC, gibt es hier keinen Weg — ehrlicher
+  // Fehler statt eines toten Server-Aufrufs (A6b).
+  if (readRecord<CloudIndexFileRecord>('file', fileId)?.storageProvider === 'aregoland-desktop') {
+    throw new Error(DESKTOP_APP_REQUIRED);
+  }
   const timestamp = Date.now();
   const canonical = `cloud-file-version-upload-url|${owner}|${fileId}|${timestamp}`;
   const signature = await signData(signingKey, canonical);
@@ -2073,7 +2193,7 @@ export async function commitFileVersion(
   // 524a A6b-pre: direkt-fähiger Anbieter → den bisherigen Aktuell-Stand lokal
   // als alte Version archivieren (Versions-ID lokal minten — der Server tat das
   // bisher) und die Datei auf den neuen Inhalt patchen. Kein Server-Commit.
-  if (isDirectTransferSupported(storageProvider)) {
+  if (isClientSideProvider(storageProvider)) {
     const prev = readRecord<CloudIndexFileRecord>('file', args.file_id);
     if (prev) {
       const nowIso = new Date().toISOString();
@@ -2145,7 +2265,7 @@ export async function restoreFileVersion(
   // Aktuell-Stand wird als alte Version archiviert, die gewählte Version wird
   // Aktuell-Stand (und verlässt die Versionsliste). Kein Server-Aufruf.
   const fileRecDirect = readRecord<CloudIndexFileRecord>('file', fileId);
-  if (fileRecDirect && isDirectTransferSupported(fileRecDirect.storageProvider)) {
+  if (fileRecDirect && isClientSideProvider(fileRecDirect.storageProvider)) {
     const versionRec = readRecord<CloudIndexFileVersionRecord>('fileVersion', versionId);
     if (versionRec) {
       const nowIso = new Date().toISOString();
@@ -2209,7 +2329,7 @@ export async function deleteFileVersion(
   // löschen (adapter.delete) statt über den Server-Proxy, dann den Index-Record
   // entfernen. Sonst Server-Weg (onedrive), bis A6b.
   const versionRec = readRecord<CloudIndexFileVersionRecord>('fileVersion', versionId);
-  if (versionRec && isDirectTransferSupported(versionRec.storageProvider)) {
+  if (versionRec && isClientSideProvider(versionRec.storageProvider)) {
     const fileRec = readRecord<CloudIndexFileRecord>('file', fileId);
     const adapter = fileRec ? buildFolderDirectAdapterByProvider(fileRec.folderId, versionRec.storageProvider) : null;
     // Ohne Geheimnis auf diesem Gerät die Bytes nicht löschbar → Record NICHT

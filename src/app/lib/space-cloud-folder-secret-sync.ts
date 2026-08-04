@@ -164,6 +164,16 @@ export function spaceFolderProviderSecretId(spaceId: string, folderId: string, p
 }
 
 /**
+ * Anbieter ohne Zugangsdaten. Dieser Store ist die EINZIGE client-seitige Quelle
+ * der Haus-Kette (es gibt keinen providerAccountRef-Index wie in der Nutzer-Wolke)
+ * — ein Anbieter, der gar kein Geheimnis hat, bekommt darum trotzdem einen Slot,
+ * sonst verschwände sein Ketten-Eintrag beim Speichern wieder. „Eigener PC"
+ * (`aregoland-desktop`) hat als Speicher einen Ordner auf der Platte des
+ * Verwalter-PCs; sein Slot trägt nur die Geräte-Bindung, keine Zugangsdaten.
+ */
+const SECRETLESS_PROVIDERS = new Set(['aregoland-desktop']);
+
+/**
  * 524bv: Komplement zu `extractProviderSecrets` — alle Config-Felder OHNE die
  * geheimen. Diese non-secret Felder darf ein Brücken-Gerät behalten, um den
  * Direkt-Adapter zu bauen; sie sind kein Geheimnis, reisen aber trotzdem nur an
@@ -560,7 +570,7 @@ export function planSpaceProviderChainSecrets(args: {
     const match = findCarrySecret(existing, consumed, p.provider, nonSecret, p.position);
     if (match) consumed.add(match.id);
 
-    const secrets = freshSecret ?? match?.secrets ?? null;
+    const secrets = freshSecret ?? match?.secrets ?? (SECRETLESS_PROVIDERS.has(p.provider) ? {} : null);
     if (!secrets) continue; // weder eingegeben noch übertragbar → kein Record (wie bisher)
 
     keep.add(id);

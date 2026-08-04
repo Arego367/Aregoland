@@ -97,24 +97,34 @@ export async function pickRootFolder(): Promise<string | null> {
   return picked;
 }
 
-/** Blob in den lokalen Ordner schreiben (storage_key wird relativ zur Wurzel
- *  aufgelöst; Rust-Seite blockt Path-Traversal). */
-export async function writeBlob(storageKey: string, blob: Blob): Promise<void> {
+/** Rohe Bytes in den lokalen Ordner schreiben (storage_key wird relativ zur
+ *  Wurzel aufgelöst; Rust-Seite blockt Path-Traversal). */
+export async function writeBytes(storageKey: string, bytes: Uint8Array): Promise<void> {
   if (!isTauri()) throw new Error('tauri_only');
   const core = await getCore();
-  const buf = new Uint8Array(await blob.arrayBuffer());
   await core.invoke<void>('desktop_write_file', {
     storageKey,
-    bytes: Array.from(buf),
+    bytes: Array.from(bytes),
   });
+}
+
+/** Blob in den lokalen Ordner schreiben. */
+export async function writeBlob(storageKey: string, blob: Blob): Promise<void> {
+  await writeBytes(storageKey, new Uint8Array(await blob.arrayBuffer()));
+}
+
+/** Rohe Bytes aus dem lokalen Ordner lesen. */
+export async function readBytes(storageKey: string): Promise<Uint8Array> {
+  if (!isTauri()) throw new Error('tauri_only');
+  const core = await getCore();
+  const bytes = await core.invoke<number[]>('desktop_read_file', { storageKey });
+  return new Uint8Array(bytes);
 }
 
 /** Blob aus dem lokalen Ordner lesen. */
 export async function readBlob(storageKey: string, mimeType: string): Promise<Blob> {
-  if (!isTauri()) throw new Error('tauri_only');
-  const core = await getCore();
-  const bytes = await core.invoke<number[]>('desktop_read_file', { storageKey });
-  return new Blob([new Uint8Array(bytes)], { type: mimeType });
+  const bytes = await readBytes(storageKey);
+  return new Blob([bytes as BlobPart], { type: mimeType });
 }
 
 /** Datei im lokalen Ordner löschen (idempotent: 404 ist ok). */

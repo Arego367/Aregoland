@@ -34,6 +34,8 @@
 
 import { isNativeHttpAvailable, nativeHttpRequest } from '@/app/lib/native/http';
 import { getValidPkceAccessToken } from '@/app/lib/cloud-oauth-pkce';
+import { writeBytes, readBytes, deleteBlob } from '@/app/lib/tauri-bridge';
+import { isDesktopShell } from '@/app/lib/desktop-updater';
 
 // ── Fehler ────────────────────────────────────────────────────────────────────
 
@@ -61,7 +63,8 @@ export type StorageProviderKind =
   | 'custom-s3'
   | 'webdav'
   | 'nextcloud'
-  | 'google-drive';
+  | 'google-drive'
+  | 'aregoland-desktop';
 
 export interface StorageAdapterCapabilities {
   /**
@@ -694,6 +697,164 @@ class GoogleDriveAdapter implements StorageAdapter {
   }
 }
 
+// ── Aregoland-Desktop-Adapter (Wolke-Ordner auf dem eigenen PC) ─────────────────
+//
+// Der Anbieter „eigener PC" hat keinen Server und kein Protokoll: der Speicher ist
+// ein Ordner auf der Platte, den der Nutzer beim Erststart der Desktop-Hülle wählt.
+// Dieser Adapter setzt die Adapter-Schnittstelle direkt auf die lokale Datei-Schicht
+// der Hülle (`tauri-bridge.ts` → Rust-Commands `desktop_write_file`/`_read_file`/
+// `_delete_file`). KEIN Server ist beteiligt — weder für Bytes noch für einen
+// Marker/eine Adresse (der frühere Weg lief über server-gemintete
+// `tauri-bridge:<key>`-URLs; der Aussteller fiel mit A6b weg).
+//
+// Läuft NUR in der Desktop-Hülle (`isDesktopShell()` = Tauri UND nicht die
+// Android-Hülle — die läuft ebenfalls auf Tauri, hat aber keinen Wolke-Ordner):
+// sonst gibt es die Datei-Schicht nicht und die Methoden werfen
+// `StorageAdapterUnavailableError` (wie WebDAV ohne native Hülle).
+//
+// Von einem ANDEREN Gerät aus: In der Haus-Wolke erreicht ein Mitglied den Ordner
+// über das bestehende Mitglied→Brücke-Relay (der PC ist die Brücke). In der
+// Nutzer-Wolke gibt es diesen Weg noch nicht — die Cross-Device-Brücke über den
+// Server hat seit A6b keinen Token-Aussteller mehr; bis dahin ist „eigener PC"
+// dort ein Ein-Geräte-Speicher und die Oberfläche sagt das ehrlich.
+//
+// GERÄTE-BINDUNG: Ein Ketten-Eintrag trägt in seiner Config die Geräte-ID des PCs,
+// auf dem er eingerichtet wurde (`desktop_device_id`). Ohne diese Bindung würde ein
+// ZWEITER eigener PC (oder eine zweite Haus-Brücke) denselben Ketten-Eintrag als
+// „mein lokaler Ordner" lesen und die Dateien auf zwei Platten verstreuen — jedes
+// Gerät fände dann nur seine Hälfte wieder. Fehlt das Feld (Altbestand), gilt der
+// Eintrag als lokal.
+//
+// KEIN `exists`/`head`: Für den Fingerabdruck bräuchte die Hülle einen eigenen
+// Rust-Befehl; ohne ihn gilt der Adapter als nicht-prüfbar und der Bereinigen-Loop
+// (10.20) gibt hier konservativ nichts frei — das ist die dokumentierte Linie.
+
+/** Config-Feld, das einen `aregoland-desktop`-Ketten-Eintrag an genau einen PC bindet. */
+export const DESKTOP_SLOT_DEVICE_FIELD = 'desktop_device_id';
+
+/** Geräte-ID, an die ein Desktop-Ketten-Eintrag gebunden ist (`null` = Altbestand). */
+export function desktopSlotDeviceId(config: Record<string, unknown> | null | undefined): string | null {
+  const raw = config && typeof config === 'object' ? config[DESKTOP_SLOT_DEVICE_FIELD] : null;
+  return typeof raw === 'string' && raw.length > 0 ? raw : null;
+}
+
+/**
+ * Gehört dieser Desktop-Ketten-Eintrag dem Gerät `myDeviceId`? Ungebundene
+ * Einträge (Altbestand) zählen als eigene; ein fremd gebundener Eintrag liegt auf
+ * einem ANDEREN PC und darf hier weder gelesen noch beschrieben werden.
+ */
+export function isDesktopSlotForDevice(
+  config: Record<string, unknown> | null | undefined,
+  myDeviceId: string,
+): boolean {
+  const bound = desktopSlotDeviceId(config);
+  return bound === null || bound === myDeviceId;
+}
+
+/**
+ * Welche Bindung bekommt ein „eigener PC"-Ketten-Eintrag beim Speichern?
+ * Reihenfolge: eine mitgereiste Bindung bleibt, sonst die schon im Ordner
+ * hinterlegte, sonst — und NUR in der Desktop-Hülle — dieses Gerät.
+ *
+ * Der letzte Punkt ist der wichtige: ein Handy oder Browser, das die Kette bloß
+ * umsortiert, darf die Bindung NIEMALS auf sich umbiegen. Es hat keinen
+ * Wolke-Ordner; der Eintrag zeigte danach auf ein Gerät ohne Speicher und die
+ * Dateien wären auf dem echten PC nicht mehr auffindbar. `null` = (noch) keine
+ * Bindung schreiben.
+ */
+export function resolveDesktopSlotBinding(args: {
+  /** Bindung, die mit der Eingabe-Config hereinkam. */
+  incoming: string | null;
+  /** Bindung, die für diesen Ordner schon gespeichert ist. */
+  existing: string | null;
+  /** Geräte-ID dieses Geräts. */
+  myDeviceId: string;
+  /** Läuft dieses Gerät als Desktop-Hülle (hat es also einen Wolke-Ordner)? */
+  isDesktopShell: boolean;
+}): string | null {
+  if (args.incoming) return args.incoming;
+  if (args.existing) return args.existing;
+  return args.isDesktopShell && args.myDeviceId ? args.myDeviceId : null;
+}
+
+function desktopError(op: string, err: unknown): StorageAdapterError {
+  const msg = err instanceof Error ? err.message : String(err);
+  // Rust reicht `std::io::Error` als Text durch. „nicht gefunden" ist auf Linux/
+  // macOS wie auf Windows `os error 2` (Windows zusätzlich `os error 3` für einen
+  // fehlenden Ordner im Pfad) — das bilden wir auf 404 ab, damit Aufrufer „liegt
+  // nicht (mehr) da" von einem echten Fehler unterscheiden können.
+  const notFound = /os error (2|3)\b|no such file|cannot find the (file|path)/i.test(msg);
+  return new StorageAdapterError(`desktop_${op}: ${msg}`, notFound ? 404 : undefined);
+}
+
+class AregolandDesktopAdapter implements StorageAdapter {
+  readonly kind: StorageProviderKind = 'aregoland-desktop';
+  // Kein Multipart und kein Teil-Lesen: die Datei-Schicht schreibt/liest ganze
+  // Dateien. Ein Abbruch kostet nur einen erneuten Plattenzugriff, kein Netz.
+  readonly capabilities: StorageAdapterCapabilities = { resumableUpload: false, rangeDownload: false };
+
+  private requireLocalApp(): void {
+    // `isDesktopShell()`, NICHT `isTauri()`: die Android-Hülle läuft ebenfalls auf
+    // Tauri, hat aber keinen Wolke-Ordner. Sonst hielte sich ein Handy für den PC.
+    if (!isDesktopShell()) {
+      throw new StorageAdapterUnavailableError('storage_adapter_desktop_app_required');
+    }
+  }
+
+  async putWhole(key: string, body: Uint8Array, contentType: string, signal?: AbortSignal, cond?: ConditionalWrite): Promise<void> {
+    this.requireLocalApp();
+    void contentType; // eine Datei auf der Platte hat keinen Content-Type
+    // `ifNoneMatch` (577e) lässt sich hier nicht durchsetzen — ohne Existenz-Befehl
+    // in der Hülle wüssten wir nicht, ob die Datei schon liegt. Erneutes Schreiben
+    // derselben Bytes auf die eigene Platte ist harmlos (kein fremder Speicher,
+    // kein Egress), also schreiben wir schlicht.
+    void cond;
+    if (signal?.aborted) throw abortError();
+    try {
+      await writeBytes(key, body);
+    } catch (err) {
+      throw desktopError('put', err);
+    }
+  }
+
+  async getWhole(key: string, signal?: AbortSignal): Promise<Uint8Array> {
+    this.requireLocalApp();
+    if (signal?.aborted) throw abortError();
+    try {
+      return await readBytes(key);
+    } catch (err) {
+      throw desktopError('get', err);
+    }
+  }
+
+  async getRange(key: string, start: number, end: number, signal?: AbortSignal): Promise<Uint8Array> {
+    // Die Datei-Schicht kennt kein Teil-Lesen. Weil sie auf der eigenen Platte
+    // sitzt, ist Voll-Lesen + Ausschneiden korrekt (kein Egress, keine Kosten) —
+    // `capabilities.rangeDownload` bleibt trotzdem false, damit der Transfer-Motor
+    // gar nicht erst stückelt.
+    const all = await this.getWhole(key, signal);
+    // Liegt der Anfang hinter dem Datei-Ende, ist die Datei kürzer als erwartet.
+    // Ein leeres Stück zurückzugeben wäre still falsch: der Motor rückt dann um 0
+    // vor und liefert am Ende einen nullgefüllten Puffer in Soll-Größe aus. Lieber
+    // laut abbrechen.
+    if (start > 0 && start >= all.length) {
+      throw new StorageAdapterError(`desktop_range_beyond_eof:${start}>=${all.length}`, 416);
+    }
+    // Eigene Kopie statt View: ein View hielte den Puffer der GANZEN Datei am Leben.
+    return all.slice(start, Math.min(end + 1, all.length));
+  }
+
+  async delete(key: string, signal?: AbortSignal): Promise<void> {
+    this.requireLocalApp();
+    if (signal?.aborted) throw abortError();
+    try {
+      await deleteBlob(key); // idempotent: fehlende Datei ist kein Fehler
+    } catch (err) {
+      throw desktopError('delete', err);
+    }
+  }
+}
+
 // ── Resolver ────────────────────────────────────────────────────────────────────
 
 /**
@@ -724,6 +885,11 @@ export function resolveStorageAdapter(provider: string, config: Record<string, u
     }
     case 'google-drive':
       return new GoogleDriveAdapter(String(config.accountId ?? config.account_id ?? ''));
+    case 'aregoland-desktop':
+      // Wolke-Ordner auf dem eigenen PC. Der Aufrufer (Wiring) prüft vorher die
+      // Geräte-Bindung (`isDesktopSlotForDevice`) — hier kommt nur an, was zu
+      // diesem PC gehört; ohne Desktop-Hülle werfen die Methoden sauber.
+      return new AregolandDesktopAdapter();
     default:
       return null;
   }
@@ -732,8 +898,10 @@ export function resolveStorageAdapter(provider: string, config: Record<string, u
 /**
  * Kann dieser Anbieter auf DIESER Plattform direkt übertragen? WebDAV/NextCloud
  * brauchen die installierte App (native HTTP); S3 + Google Drive gehen auch im
- * Browser (CORS-fähig bzw. konfigurierbar). Hilft dem Wiring, vorab zu
- * entscheiden, ob der Motor genutzt wird oder der Server-Proxy.
+ * Browser (CORS-fähig bzw. konfigurierbar). Der eigene PC geht nur IN der
+ * Desktop-Hülle (dort liegt der Ordner) — von einem anderen Gerät aus führt der
+ * Weg über die Cross-Device-Brücke, nicht über diesen Adapter. Hilft dem Wiring,
+ * vorab zu entscheiden, ob der Motor genutzt wird oder der Server-Proxy.
  */
 export function isDirectTransferSupported(provider: string): boolean {
   switch (provider) {
@@ -744,7 +912,37 @@ export function isDirectTransferSupported(provider: string): boolean {
     case 'webdav':
     case 'nextcloud':
       return isNativeHttpAvailable();
+    case 'aregoland-desktop':
+      return isDesktopShell();
     default:
       return false; // onedrive/unbekannt → Server-Proxy bis Folge-Welle
+  }
+}
+
+/**
+ * Lebt dieser Anbieter vollständig client-seitig? Also: gibt es für ihn einen
+ * Eigenbau-Adapter, sodass seine Metadaten index-only geführt werden und seine
+ * Bytes von einem geeigneten Gerät direkt bewegt werden können?
+ *
+ * ABGRENZUNG zu `isDirectTransferSupported`: Das dort ist die Frage „komme ICH
+ * GERADE direkt an den Speicher?" — sie hängt an der Plattform (WebDAV nur in der
+ * installierten App, „eigener PC" nur in der Desktop-Hülle). Für die METADATEN
+ * ist das die falsche Frage: die Datei-Zeile entsteht auch dann client-seitig,
+ * wenn die Bytes über eine Brücke bzw. den PC gelaufen sind. Führe man dort die
+ * Plattform-Frage, liefe ein Mitglied am Handy nach einem geglückten Brücken-
+ * Upload in den Server-Commit — und der ist mit A6b weg: die Bytes lägen beim
+ * Anbieter, die Datei-Zeile entstünde nie.
+ */
+export function isClientSideProvider(provider: string): boolean {
+  switch (provider) {
+    case 's3':
+    case 'custom-s3':
+    case 'google-drive':
+    case 'webdav':
+    case 'nextcloud':
+    case 'aregoland-desktop':
+      return true;
+    default:
+      return false; // onedrive/sftp/unbekannt — kein Eigenbau-Adapter
   }
 }

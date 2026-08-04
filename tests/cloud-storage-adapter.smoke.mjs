@@ -12,6 +12,10 @@
 //      Referenz überein (kanonischer Query, RFC-3986).
 //   4) Resolver: S3/WebDAV/NextCloud/Google-Drive → Adapter, sftp/onedrive/
 //      unbekannt → null (Server-Proxy-Fallback). Fähigkeiten stimmen.
+//   5) Anbieter „eigener PC" (aregoland-desktop): Roundtrip Schreiben/Lesen/
+//      Teil-Lesen/Löschen gegen eine gefälschte Datei-Schicht der Desktop-Hülle,
+//      404 für eine fehlende Datei, ehrlicher Fehler ohne Hülle — plus die
+//      Geräte-Bindung (welcher PC hält den Ordner, und wer darf sie setzen).
 //
 // Lauf:  npx tsx tests/cloud-storage-adapter.smoke.mjs
 
@@ -74,7 +78,11 @@ expect('Referenz reproduziert AWS-Doku-Signatur', awsSig, 'f0e8bdb87c964420e857b
 // ── Module laden ─────────────────────────────────────────────────────────────
 const mod = await import('../src/app/lib/cloud-storage-adapter.ts');
 const backup = await import('../src/app/lib/cloud-backup-transfer.ts');
-const { __test, resolveStorageAdapter, isDirectTransferSupported, readS3Config } = mod;
+const {
+  __test, resolveStorageAdapter, isDirectTransferSupported, isClientSideProvider, readS3Config,
+  desktopSlotDeviceId, isDesktopSlotForDevice, resolveDesktopSlotBinding,
+  DESKTOP_SLOT_DEVICE_FIELD,
+} = mod;
 const { signS3 } = __test;
 
 const cfg = { endpoint: 'https://fsn1.your-objectstorage.com', region: 'eu-central-1', bucket: 'mein-backup', accessKey: 'AKIAIOSFODNN7EXAMPLE', secretKey: AWS_SECRET };
@@ -149,6 +157,108 @@ expect('direct: sftp false', isDirectTransferSupported('sftp'), false);
 let threw = null;
 try { readS3Config({ endpoint: 'https://x', bucket: 'b' }); } catch (e) { threw = e; }
 expect('unvollständige S3-Config wirft', threw?.message, 'storage_adapter_s3_config_incomplete');
+
+// ── 5) Anbieter „eigener PC" (aregoland-desktop) ─────────────────────────────
+//
+// Der Speicher ist ein Ordner auf der Platte, angesprochen über die Datei-Schicht
+// der Desktop-Hülle. Ohne Hülle gibt es ihn nicht — dann muss jede Operation
+// sauber werfen statt still ins Leere zu laufen. Der Fake unten ersetzt die
+// Rust-Seite (`desktop_write_file`/`_read_file`/`_delete_file`) durch ein
+// In-Memory-Dateisystem, inklusive des echten Fehlertexts für „gibt es nicht".
+
+const desktop = resolveStorageAdapter('aregoland-desktop', {});
+expect('aregoland-desktop → Adapter', desktop?.kind, 'aregoland-desktop');
+expect('PC-Wolke ohne Multipart/Range', [desktop?.capabilities.resumableUpload, desktop?.capabilities.rangeDownload], [false, false]);
+
+// Ohne Desktop-Hülle: nicht direkt-fähig, und die Operationen werfen ehrlich.
+// Maßgeblich ist `isDesktopShell()` (= Tauri UND nicht die Android-Hülle), NICHT
+// `isTauri()` — die Android-Hülle läuft ebenfalls auf Tauri, hat aber keinen
+// Wolke-Ordner. Die Android-Abgrenzung selbst hängt an `getShellInfo()` und wird
+// vom Wächter `tests/desktop-update-gate.smoke.mjs` gehalten.
+expect('direct: eigener PC ohne Hülle false', isDirectTransferSupported('aregoland-desktop'), false);
+let noAppErr = null;
+try { await desktop.putWhole('user-cloud/dev/x', new Uint8Array([1]), 'application/octet-stream'); }
+catch (e) { noAppErr = e; }
+expect('ohne Hülle wirft putWhole', noAppErr?.message, 'storage_adapter_desktop_app_required');
+expect('ohne Hülle: Unavailable-Fehler', noAppErr?.name, 'StorageAdapterUnavailableError');
+
+// Ab hier: Desktop-Hülle vorhanden (Fake-Datei-Schicht).
+const fakeDisk = new Map();
+globalThis.__TAURI_INTERNALS__ = {
+  invoke: async (cmd, args) => {
+    if (cmd === 'desktop_write_file') { fakeDisk.set(args.storageKey, Uint8Array.from(args.bytes)); return null; }
+    if (cmd === 'desktop_read_file') {
+      const found = fakeDisk.get(args.storageKey);
+      if (!found) throw new Error('read: No such file or directory (os error 2)');
+      return Array.from(found);
+    }
+    if (cmd === 'desktop_delete_file') { fakeDisk.delete(args.storageKey); return null; }
+    throw new Error(`unbekanntes Kommando ${cmd}`);
+  },
+};
+
+expect('direct: eigener PC in der Hülle true', isDirectTransferSupported('aregoland-desktop'), true);
+
+const deskKey = 'user-cloud/AL-DEV/cfile-42';
+const deskBytes = new Uint8Array([9, 8, 7, 6, 5, 4, 3, 2, 1, 0]);
+await desktop.putWhole(deskKey, deskBytes, 'application/octet-stream');
+expect('Bytes liegen im Ordner', Array.from(fakeDisk.get(deskKey) ?? []), Array.from(deskBytes));
+expect('Voll-Lesen liefert dieselben Bytes', Array.from(await desktop.getWhole(deskKey)), Array.from(deskBytes));
+expect('Teil-Lesen schneidet aus (inklusive Ende)', Array.from(await desktop.getRange(deskKey, 2, 4)), [7, 6, 5]);
+// Anfang hinter dem Datei-Ende: laut abbrechen statt leer zurückgeben — ein leeres
+// Stück ließe den Motor stillschweigend einen nullgefüllten Puffer ausliefern.
+let rangeErr = null;
+try { await desktop.getRange(deskKey, 99, 120); } catch (e) { rangeErr = e; }
+expect('Teil-Lesen hinter dem Ende wirft', rangeErr?.status, 416);
+
+await desktop.delete(deskKey);
+expect('Löschen entfernt die Datei', fakeDisk.has(deskKey), false);
+await desktop.delete(deskKey); // zweites Mal: idempotent, kein Fehler
+
+let goneErr = null;
+try { await desktop.getWhole(deskKey); } catch (e) { goneErr = e; }
+expect('fehlende Datei → 404', goneErr?.status, 404);
+
+// Geräte-Bindung: ein Ketten-Eintrag gehört genau einem PC. Ohne Feld
+// (Altbestand) gilt er als eigener; ein fremd gebundener Eintrag gehört nicht
+// diesem Gerät — sonst schriebe ein zweiter PC in seinen eigenen Ordner und die
+// Dateien lägen über mehrere Platten verstreut.
+expect('Bindungs-Feldname', DESKTOP_SLOT_DEVICE_FIELD, 'desktop_device_id');
+expect('ohne Bindung → keine ID', desktopSlotDeviceId({}), null);
+expect('Bindung wird gelesen', desktopSlotDeviceId({ desktop_device_id: 'AL-PC1' }), 'AL-PC1');
+expect('ohne Bindung zählt als eigener PC', isDesktopSlotForDevice({}, 'AL-PC1'), true);
+expect('eigene Bindung', isDesktopSlotForDevice({ desktop_device_id: 'AL-PC1' }, 'AL-PC1'), true);
+expect('fremde Bindung', isDesktopSlotForDevice({ desktop_device_id: 'AL-PC2' }, 'AL-PC1'), false);
+
+// Zwei verschiedene Fragen: „komme ICH gerade an den Speicher?" (Plattform) und
+// „lebt der Anbieter client-seitig?" (Metadaten + Brücken-Weg). Für „eigener PC"
+// und WebDAV fallen sie auseinander — sonst liefe ein Gerät ohne direkten Zugang
+// beim Speichern der Datei-Zeile in den (weggefallenen) Server-Commit.
+delete globalThis.__TAURI_INTERNALS__;
+expect('client-seitig: eigener PC auch ohne Hülle', isClientSideProvider('aregoland-desktop'), true);
+expect('client-seitig: webdav auch ohne native Hülle', isClientSideProvider('webdav'), true);
+expect('client-seitig: onedrive nein', isClientSideProvider('onedrive'), false);
+expect('client-seitig: unbekannt nein', isClientSideProvider('was-auch-immer'), false);
+expect('Gegenprobe: direkt ist plattform-abhängig',
+  [isDirectTransferSupported('aregoland-desktop'), isDirectTransferSupported('webdav')], [false, false]);
+
+// Wer bindet? Beim Speichern gewinnt die mitgereiste Bindung, dann die schon im
+// Ordner stehende, und erst zuletzt darf sich die Desktop-Hülle selbst eintragen.
+// Ein Handy/Browser darf eine bestehende Bindung NIE auf sich umbiegen — sonst
+// zeigte der Eintrag auf ein Gerät ohne Wolke-Ordner.
+const bind = (a) => resolveDesktopSlotBinding(a);
+expect('Bindung: neu auf dem PC',
+  bind({ incoming: null, existing: null, myDeviceId: 'AL-PC1', isDesktopShell: true }), 'AL-PC1');
+expect('Bindung: Handy bindet nicht',
+  bind({ incoming: null, existing: null, myDeviceId: 'AL-HANDY', isDesktopShell: false }), null);
+expect('Bindung: Handy behält die bestehende',
+  bind({ incoming: null, existing: 'AL-PC1', myDeviceId: 'AL-HANDY', isDesktopShell: false }), 'AL-PC1');
+expect('Bindung: zweiter PC übernimmt nicht',
+  bind({ incoming: null, existing: 'AL-PC1', myDeviceId: 'AL-PC2', isDesktopShell: true }), 'AL-PC1');
+expect('Bindung: mitgereiste gewinnt',
+  bind({ incoming: 'AL-PC1', existing: 'AL-PC2', myDeviceId: 'AL-PC2', isDesktopShell: true }), 'AL-PC1');
+
+delete globalThis.__TAURI_INTERNALS__;
 
 console.log(failed ? '\nFEHLGESCHLAGEN.' : '\nAlle Tests bestanden.');
 process.exit(failed ? 1 : 0);

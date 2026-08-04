@@ -30,12 +30,24 @@ const expect = (label, actual, expected) => {
 
 // ── 1:1-Nachbau isDirectTransferSupported (cloud-storage-adapter.ts) ──────────
 // S3/custom-s3/google-drive immer; webdav/nextcloud nur installierte App;
-// sftp/onedrive/aregoland-desktop -> false (Server-/Bridge-Weg).
+// aregoland-desktop (Wolke-Ordner auf dem eigenen PC) nur IN der Desktop-Hülle;
+// sftp/onedrive -> false (Server-Weg).
 const NATIVE_APP = true; // installierte App im Test
+const DESKTOP_SHELL = true; // Test läuft als Desktop-Hülle
 function isDirectTransferSupported(provider) {
   if (provider === 's3' || provider === 'custom-s3' || provider === 'google-drive') return true;
   if (provider === 'webdav' || provider === 'nextcloud') return NATIVE_APP;
+  if (provider === 'aregoland-desktop') return DESKTOP_SHELL;
   return false;
+}
+
+// Geräte-Bindung eines „eigener PC"-Slots (cloud-storage-adapter.isDesktopSlotForDevice):
+// ohne Feld = Altbestand/eigener PC, sonst muss die ID dieses Geräts stehen.
+const MY_DEVICE = 'AL-PC1';
+function isDesktopSlotForDevice(config, myDeviceId) {
+  const bound = config && typeof config.desktop_device_id === 'string' && config.desktop_device_id
+    ? config.desktop_device_id : null;
+  return bound === null || bound === myDeviceId;
 }
 
 // ── In-Memory-Index (Nachbau cloud-index-sync readRecord/readRecords) ─────────
@@ -50,7 +62,10 @@ const readRecords = (idx, kind) => [...idx[kind].values()];
 function buildAdapterResolvable(idx, fid, position, provider) {
   if (!isDirectTransferSupported(provider)) return false;
   const ref = readRecord(idx, 'providerAccountRef', `${fid}:${position}`);
-  return !!ref && ref.ready === true;
+  if (!ref || ref.ready !== true) return false;
+  // „Eigener PC": nur der gebundene PC hat den Ordner — sonst kein Adapter.
+  if (provider === 'aregoland-desktop' && !isDesktopSlotForDevice(ref.config, MY_DEVICE)) return false;
+  return true;
 }
 
 // ── 1:1-Nachbau topFolderIdLocal ─────────────────────────────────────────────
@@ -138,14 +153,49 @@ idxE.providerAccountRef.set('top:1', { id: 'top:1', provider: 'onedrive', ready:
 const seedE = seedFolderUploadLocally(idxE, owner, 'top', 'cfile-E');
 expect('E: nur die S3-Position bleibt client-Kandidat', seedE && seedE.candidates.map((c) => c.provider), ['custom-s3']);
 
-// ── Szenario F: Diskriminator beim Commit (direkt = index-only) ──────────────
+// ── Szenario F: Diskriminator beim Commit (client-seitig = index-only) ───────
 // commitFile/commitFileVersion/purge entscheiden allein über den Anbieter der
-// Datei. direkt -> kein Server; onedrive -> Server.
-expect('F: custom-s3 commit index-only', isDirectTransferSupported('custom-s3'), true);
-expect('F: webdav (App) commit index-only', isDirectTransferSupported('webdav'), true);
-expect('F: google-drive commit index-only', isDirectTransferSupported('google-drive'), true);
-expect('F: onedrive commit -> Server', isDirectTransferSupported('onedrive'), false);
-expect('F: sftp commit -> Server', isDirectTransferSupported('sftp'), false);
+// Datei — und zwar über `isClientSideProvider`, NICHT über die Plattform-Frage:
+// die Bytes können über eine Brücke bzw. den eigenen PC gelaufen sein, die
+// Datei-Zeile entsteht trotzdem client-seitig. onedrive/sftp -> Server.
+function isClientSideProvider(provider) {
+  return ['s3', 'custom-s3', 'google-drive', 'webdav', 'nextcloud', 'aregoland-desktop'].includes(provider);
+}
+expect('F: custom-s3 commit index-only', isClientSideProvider('custom-s3'), true);
+expect('F: webdav commit index-only', isClientSideProvider('webdav'), true);
+expect('F: google-drive commit index-only', isClientSideProvider('google-drive'), true);
+expect('F: eigener PC commit index-only (auch ohne Hülle)', isClientSideProvider('aregoland-desktop'), true);
+expect('F: onedrive commit -> Server', isClientSideProvider('onedrive'), false);
+expect('F: sftp commit -> Server', isClientSideProvider('sftp'), false);
+
+// ── Szenario H: „eigener PC" — nur der gebundene PC ist Kandidat ─────────────
+// Der Ketten-Eintrag reist zu allen eigenen Geräten. Schreiben darf nur der PC,
+// auf dem der Wolke-Ordner liegt; ein zweiter PC würde sonst in seinen eigenen
+// Ordner schreiben und die Dateien über zwei Platten verstreuen.
+const idxH = makeIndex();
+idxH.folder.set('top', { id: 'top', parentFolderId: null });
+idxH.providerAccountRef.set('top:0', {
+  id: 'top:0', provider: 'aregoland-desktop', ready: true, config: { desktop_device_id: MY_DEVICE },
+});
+const seedH = seedFolderUploadLocally(idxH, owner, 'top', 'cfile-H');
+expect('H: eigener PC ist Kandidat', seedH && seedH.candidates.map((c) => c.provider), ['aregoland-desktop']);
+
+const idxH2 = makeIndex();
+idxH2.folder.set('top', { id: 'top', parentFolderId: null });
+idxH2.providerAccountRef.set('top:0', {
+  id: 'top:0', provider: 'aregoland-desktop', ready: true, config: { desktop_device_id: 'AL-PC2' },
+});
+expect('H: fremd gebundener PC -> kein Seed', seedFolderUploadLocally(idxH2, owner, 'top', 'cfile-H2'), null);
+
+// Misch-Kette: der fremde PC fällt raus, S3 dahinter trägt weiter.
+const idxH3 = makeIndex();
+idxH3.folder.set('top', { id: 'top', parentFolderId: null });
+idxH3.providerAccountRef.set('top:0', {
+  id: 'top:0', provider: 'aregoland-desktop', ready: true, config: { desktop_device_id: 'AL-PC2' },
+});
+idxH3.providerAccountRef.set('top:1', { id: 'top:1', provider: 'custom-s3', ready: true });
+const seedH3 = seedFolderUploadLocally(idxH3, owner, 'top', 'cfile-H3');
+expect('H: fremder PC raus, S3 bleibt', seedH3 && seedH3.candidates.map((c) => c.provider), ['custom-s3']);
 
 // ── Szenario G: Versions-storage_key-Muster ──────────────────────────────────
 const userCloudVersionStorageKey = (owner, fileId, versionId) => `user-cloud/${owner}/${fileId}/v-${versionId}`;

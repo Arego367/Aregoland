@@ -16,6 +16,7 @@
  * Server speichert keine Space-Membership.
  */
 import { signData, type SigningKey } from '@/app/auth/crypto';
+import { loadIdentity } from '@/app/auth/identity';
 import type { DelegationGrant } from '@/app/lib/space-cloud-delegation';
 import { encryptSpaceCloudName, decryptSpaceCloudName } from '@/app/lib/space-cloud-crypto';
 import {
@@ -31,7 +32,12 @@ import {
 import {
   resolveStorageAdapter,
   isDirectTransferSupported,
+  isClientSideProvider,
   StorageAdapterError,
+  DESKTOP_SLOT_DEVICE_FIELD,
+  desktopSlotDeviceId,
+  isDesktopSlotForDevice,
+  resolveDesktopSlotBinding,
   type StorageAdapter,
 } from '@/app/lib/cloud-storage-adapter';
 import { uploadFile, downloadFile } from '@/app/lib/cloud-transfer-engine';
@@ -46,6 +52,7 @@ import {
   parseBridgeUrl,
   writeBlob as tauriWriteBlob,
 } from '@/app/lib/tauri-bridge';
+import { isDesktopShell } from '@/app/lib/desktop-updater';
 import {
   DesktopOfflineError,
   uploadViaDesktopBridge,
@@ -577,8 +584,10 @@ export async function commitSpaceFile(
   // seitig (Bytes liefen direkt bzw. via Brücken-Relay), KEIN Server-Commit. Der
   // Server hält die Haus-Datei-Zeile nicht; Listen/Download lesen index-first/
   // direkt. onedrive bleibt server-seitig bis A6b. mls_epoch/folder_key_id werden
-  // mitgeführt (im Gegensatz zur Nutzer-Wolke).
-  if (isDirectTransferSupported(storageProvider)) {
+  // mitgeführt (im Gegensatz zur Nutzer-Wolke). Bewusst `isClientSideProvider`,
+  // nicht die Plattform-Frage: ein Mitglied hat seine Bytes über die Brücke
+  // geschoben und schreibt die Datei-Zeile trotzdem selbst (kein Server-Commit).
+  if (isClientSideProvider(storageProvider)) {
     const file: SpaceCloudFile = {
       id: args.file_id,
       owner_space_id: spaceId,
@@ -854,6 +863,47 @@ export interface SpaceFolderProviderChainResponse {
 // (524bz); google-drive/onedrive sind im Haus-Editor nicht vorgesehen.
 const SPACE_ACCEPTED_PROVIDERS = ['custom-s3', 'webdav'];
 
+/**
+ * Zur Auswahl gestellte Haus-Anbieter. „Eigener PC" (`aregoland-desktop`) kommt
+ * NUR in der Desktop-Hülle dazu: ein Haus-Ordner kann auf dem PC eines
+ * Verwalters liegen, und einrichten lässt er sich nur dort (der Wolke-Ordner
+ * liegt auf dessen Platte). Der Ketten-Eintrag reist danach an die übrigen
+ * Brücken — sie sehen, welcher PC den Speicher hält, ohne selbst zu schreiben.
+ */
+function spaceAcceptedProviders(): string[] {
+  return isDesktopShell() ? [...SPACE_ACCEPTED_PROVIDERS, 'aregoland-desktop'] : [...SPACE_ACCEPTED_PROVIDERS];
+}
+
+/**
+ * Bindet einen „eigener PC"-Ketten-Eintrag an genau den PC, auf dem er
+ * eingerichtet wurde — gleiche Regel wie die Nutzer-Wolke
+ * (`resolveDesktopSlotBinding`). Eine andere Brücke, die die Kette bloß
+ * umsortiert, darf die Bindung nicht auf sich umbiegen; sonst schriebe sie in
+ * ihren EIGENEN Ordner und die Haus-Dateien lägen über mehrere Platten verstreut.
+ */
+function withSpaceDesktopSlotBinding(
+  provider: string,
+  config: Record<string, unknown> | undefined,
+  spaceId: string,
+  folderId: string,
+): Record<string, unknown> | undefined {
+  if (provider !== 'aregoland-desktop') return config;
+  const prefix = `${spaceId}:${folderId}:`;
+  let existing: string | null = null;
+  for (const r of readSpaceFolderProviderSecrets()) {
+    if (!r.id.startsWith(prefix) || r.provider !== 'aregoland-desktop') continue;
+    existing = desktopSlotDeviceId(r.config);
+    if (existing) break;
+  }
+  const bound = resolveDesktopSlotBinding({
+    incoming: desktopSlotDeviceId(config),
+    existing,
+    myDeviceId: myDeviceId(),
+    isDesktopShell: isDesktopShell(),
+  });
+  return bound ? { ...(config ?? {}), [DESKTOP_SLOT_DEVICE_FIELD]: bound } : config;
+}
+
 export async function getSpaceFolderProviderChain(
   actor: string,
   spaceId: string,
@@ -871,8 +921,8 @@ export async function getSpaceFolderProviderChain(
     folder_id: folderId,
     space_id: spaceId,
     providers,
-    accepted_providers: [...SPACE_ACCEPTED_PROVIDERS],
-    known_providers: [...SPACE_ACCEPTED_PROVIDERS],
+    accepted_providers: spaceAcceptedProviders(),
+    known_providers: spaceAcceptedProviders(),
     default_provider: '',
   };
 }
@@ -889,16 +939,22 @@ export async function setSpaceFolderProviderChain(
   void delegation;
   // A6b (524cs): rein client-seitig — KEIN Server-Posting mehr (PUT /space-cloud-
   // folder/:id/providers ist gedroppt). Positionen aus dem Eingabe-Array-Index.
+  // „Eigener PC"-Einträge tragen ihre Geräte-Bindung schon in der Eingabe, damit
+  // sie auch im Geheimnis-Slot (unten) landet.
+  const bound = providers.map((p) => ({
+    provider: p.provider,
+    config: withSpaceDesktopSlotBinding(p.provider, p.config, spaceId, folderId),
+  }));
   const result: SpaceFolderProviderChainResponse = {
     folder_id: folderId,
     space_id: spaceId,
-    providers: providers.map((p, i) => ({
+    providers: bound.map((p, i) => ({
       position: i,
       provider: p.provider,
       config: extractNonSecretConfig(p.provider, p.config) ?? {},
     })),
-    accepted_providers: [...SPACE_ACCEPTED_PROVIDERS],
-    known_providers: [...SPACE_ACCEPTED_PROVIDERS],
+    accepted_providers: spaceAcceptedProviders(),
+    known_providers: spaceAcceptedProviders(),
     default_provider: '',
   };
   // Die Anbieter-Geheimnisse client-seitig auf den Brücken-Geräten halten.
@@ -910,7 +966,7 @@ export async function setSpaceFolderProviderChain(
     const capture = captureSpaceProviderChainSecretsLocal({
       spaceId,
       folderId,
-      inputProviders: providers,
+      inputProviders: bound,
       resultProviders: result.providers,
     });
     void distributeSpaceProviderChainSecrets(capture, spaceId, actor).catch(() => {});
@@ -936,6 +992,10 @@ function isProviderFullStatusSpace(status: number): boolean {
 // Adapter, der Aufrufer fällt graceful auf den Server-Proxy zurück (bis A6b),
 // bzw. später aufs Member→Brücke-Relay (eigener Folge-Schritt). Kein Geheimnis
 // verlässt je das Gerät.
+function myDeviceId(): string {
+  return loadIdentity()?.deviceId ?? '';
+}
+
 function buildSpaceDirectAdapter(
   spaceId: string,
   folderId: string,
@@ -943,8 +1003,16 @@ function buildSpaceDirectAdapter(
   provider: string,
 ): StorageAdapter | null {
   if (!isDirectTransferSupported(provider)) return null;
+  // Der Slot an dieser Position muss WIRKLICH diesen Anbieter führen — sonst
+  // bauten wir einen Adapter aus fremder Config (bei config-freien Anbietern wie
+  // „eigener PC" fällt das nicht auf, und die Bytes lägen woanders als behauptet).
+  const slotId = `${spaceId}:${folderId}:${position}`;
+  if (!readSpaceFolderProviderSecrets().some((r) => r.id === slotId && r.provider === provider)) return null;
   const fullConfig = getSpaceFolderProviderFullConfig(spaceId, folderId, position);
   if (!fullConfig) return null; // dieses Gerät ist keine Brücke
+  // „Eigener PC": den Ordner hat nur der gebundene PC. Jede andere Brücke (auch
+  // eine mit Desktop-Hülle) hält hier zwar den Slot, aber nicht die Bytes.
+  if (provider === 'aregoland-desktop' && !isDesktopSlotForDevice(fullConfig, myDeviceId())) return null;
   try {
     return resolveStorageAdapter(provider, fullConfig);
   } catch {
@@ -1059,7 +1127,8 @@ export async function uploadBlobToSpaceChain(
   //   - keine Brücke    → NoBridgeOnlineError (UI: spaceCloud.noBridgeOnline).
   if (directCtx) {
     const amBridge = candidates.some(
-      (c) => buildSpaceDirectAdapter(directCtx.spaceId, directCtx.folderId, c.position, c.provider) != null,
+      (c) => (buildSpaceDirectAdapter(directCtx.spaceId, directCtx.folderId, c.position, c.provider)
+        ?? buildSpaceDirectAdapterByProvider(directCtx.spaceId, directCtx.folderId, c.provider)) != null,
     );
     if (!amBridge) {
       const storageKey = candidates.find((c) => c.storage_key)?.storage_key ?? '';
@@ -1084,7 +1153,10 @@ export async function uploadBlobToSpaceChain(
       // Server-Fallback, der das Gate umginge). Materiell wirksam mit 524ca.
       const access = evaluateRoomCloudAccess(directCtx.spaceId, directCtx.folderId, 'upload', directCtx.requesterDeviceId);
       if (!access.allowed) throw new RoomCloudAccessDeniedError('upload', access.roomId);
-      const adapter = buildSpaceDirectAdapter(directCtx.spaceId, directCtx.folderId, candidate.position, candidate.provider);
+      // Position zuerst; findet sie den Anbieter nicht (der Versions-Upload
+      // schätzt sie auf 0), über den Anbieter suchen.
+      const adapter = buildSpaceDirectAdapter(directCtx.spaceId, directCtx.folderId, candidate.position, candidate.provider)
+        ?? buildSpaceDirectAdapterByProvider(directCtx.spaceId, directCtx.folderId, candidate.provider);
       if (adapter) {
         try {
           const bytes = new Uint8Array(await blob.arrayBuffer());
@@ -1277,7 +1349,7 @@ export async function purgeSpaceFile(
   // 524ck A6b-pre: direkt-fähiger Anbieter → die Bytes (aktuelle Datei + alle
   // archivierten Versionen) selbst beim Anbieter löschen, dann den Index räumen.
   // Kein Server-Proxy. onedrive bleibt server-seitig bis A6b.
-  if (fileRec && isDirectTransferSupported(fileRec.storageProvider)) {
+  if (fileRec && isClientSideProvider(fileRec.storageProvider)) {
     // Brücken-Modell: nur ein Geheimnis-haltendes Brücken-Gerät kann die Bytes
     // löschen. Ohne Adapter (normales Mitglied / Geheimnis fehlt) den Index-
     // Verweis NICHT entfernen (sonst verwaiste Bytes ohne Referenz) — ehrlicher
@@ -1464,7 +1536,7 @@ export async function commitSpaceFileVersion(
   // 524ck A6b-pre: direkt-fähiger Anbieter → den bisherigen Aktuell-Stand lokal
   // als alte Version archivieren (Versions-ID lokal minten — der Server tat das
   // bisher) und die Datei auf den neuen Inhalt patchen. Kein Server-Commit.
-  if (isDirectTransferSupported(storageProvider)) {
+  if (isClientSideProvider(storageProvider)) {
     const prev = readSpaceRecord<SpaceIndexFileRecord>('file', args.file_id);
     if (prev) {
       saveAndBroadcastSpaceRecord('fileVersion', stampSpaceIndex({
@@ -1549,7 +1621,7 @@ export async function restoreSpaceFileVersion(
   // Aktuell-Stand wird als alte Version archiviert, die gewählte Version wird
   // Aktuell-Stand (und verlässt die Versionsliste). Kein Server-Aufruf.
   const fileRecDirect = readSpaceRecord<SpaceIndexFileRecord>('file', fileId);
-  if (fileRecDirect && isDirectTransferSupported(fileRecDirect.storageProvider)) {
+  if (fileRecDirect && isClientSideProvider(fileRecDirect.storageProvider)) {
     const versionRec = readSpaceRecord<SpaceIndexFileVersionRecord>('fileVersion', versionId);
     if (versionRec) {
       saveAndBroadcastSpaceRecord('fileVersion', stampSpaceIndex({
@@ -1627,7 +1699,7 @@ export async function deleteSpaceFileVersion(
   // entfernen. Ohne Geheimnis (Mitglied) NICHT entfernen — ehrlicher Fehler,
   // ein Brücken-Gerät räumt. onedrive bleibt server-seitig bis A6b.
   const versionRec = readSpaceRecord<SpaceIndexFileVersionRecord>('fileVersion', versionId);
-  if (versionRec && isDirectTransferSupported(versionRec.storageProvider)) {
+  if (versionRec && isClientSideProvider(versionRec.storageProvider)) {
     const fileRec = readSpaceRecord<SpaceIndexFileRecord>('file', fileId);
     const adapter = fileRec
       ? buildSpaceDirectAdapterByProvider(spaceId, fileRec.folderId, versionRec.storageProvider)

@@ -70,7 +70,7 @@ import {
 } from '@/app/lib/space-cloud-api';
 // 524ca: Mitglied→Brücke-Relay für Haus-Wolke-Downloads ohne eigenes Geheimnis.
 import { relayDownloadViaBridge, NoBridgeOnlineError } from '@/app/lib/space-cloud-relay';
-import { isDirectTransferSupported } from '@/app/lib/cloud-storage-adapter';
+import { isClientSideProvider } from '@/app/lib/cloud-storage-adapter';
 import { RoomCloudAccessDeniedError } from '@/app/lib/space-room-cloud';
 import { testCloudProviderConnection, lookupRecipientPublicKey, DesktopOfflineError } from '@/app/lib/cloud-api';
 import { ProviderChainSheet, type ProviderChainEntry } from '@/app/components/ProviderChainSheet';
@@ -983,9 +983,11 @@ export default function SpaceCloudTab({
     // 524ca/856: Mitglied-Pfad — kein eigenes Geheimnis. Bytes über eine ONLINE
     // Brücke relayen. Fehler propagieren als EHRLICHE Meldung (relayErrorMessage):
     // „sehen" verweigert → RoomCloudAccessDeniedError; keine Brücke →
-    // NoBridgeOnlineError. Nur für direkt-fähige Anbieter (sonst bringt das Relay
-    // nichts). Den Server-Download-Weg gibt es seit A6b nicht mehr.
-    if (!raw && isDirectTransferSupported(file.storage_provider)) {
+    // NoBridgeOnlineError. Nur für Anbieter mit Eigenbau-Adapter (sonst bringt das
+    // Relay nichts) — maßgeblich ist, ob die BRÜCKE sie bedienen kann, nicht dieses
+    // Gerät: ein Haus-Ordner auf dem Verwalter-PC ist vom Handy aus genau so
+    // erreichbar. Den Server-Download-Weg gibt es seit A6b nicht mehr.
+    if (!raw && isClientSideProvider(file.storage_provider)) {
       raw = await relayDownloadViaBridge({
         spaceId, folderId: file.folder_id, provider: file.storage_provider,
         storageKey: file.storage_key, mimeType: 'application/octet-stream', size: file.size_bytes,
