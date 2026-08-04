@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Lock, ShieldCheck, Phone } from "lucide-react";
 import { getEudiHash } from "@/app/auth/identity";
 import Button from "./Button";
+import TextField from "./TextField";
 
 /**
  * Selbst-Lock-Modal (Aufgabe 1070 Sub f; 585ah: Trigger neu in
@@ -69,15 +70,20 @@ export default function AccountLockedModal({ onUnlock, onOpenEmergencyContacts }
         <p className="text-xs text-fg-muted mb-4 leading-relaxed">
           {t('settings.accountLockedHint')}
         </p>
-        <input aria-label={t('settings.accountLockedHashLabel')}
-          type="text"
+        {/* Eingabefeld (0.1.37) statt eines rohen Feldes. Das trug `py-2` und blieb
+            damit unter dem Tap-Ziel von 44 px; der Baustein bringt es mit. Die
+            Fehlerzeile gehört ebenfalls ihm — sie ersetzt die Hilfszeile, hängt
+            über `aria-describedby` am Feld und trägt neben der Gefahr-Rolle ein
+            Warn-Zeichen, weil Farbe allein die Bedeutung nie trägt (0.3). */}
+        <TextField
+          ariaLabel={t('settings.accountLockedHashLabel')}
           value={input}
-          onChange={(e) => { setInput(e.target.value); setError(null); }}
+          onChange={(v) => { setInput(v); setError(null); }}
           placeholder={t('settings.accountLockedHashLabel')}
+          error={error ?? undefined}
           autoFocus
-          className="w-full px-3 py-2 bg-background border border-line rounded-lg text-sm text-fg placeholder:text-fg-muted focus:outline-none focus:ring-1 focus:ring-warning mb-3"
+          className="mb-3"
         />
-        {error && <p role="alert" className="text-sm text-danger mb-3">{error}</p>}
         <div className="flex gap-2">
           <Button
             onClick={tryUnlock}

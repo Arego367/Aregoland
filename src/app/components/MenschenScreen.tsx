@@ -29,6 +29,7 @@ import NoticeBox from "@/app/components/NoticeBox";
 import { listSoftBlocks, formatBlockExpiry, type SoftBlock } from "@/app/lib/soft-blocks";
 import { listSpaceBansForUser, type SpaceBan } from "@/app/lib/space-bans";
 import { getSigningKey, type UserIdentity } from "@/app/auth/identity";
+import { PALETTE_SOLID_CLASS, toPaletteTone } from "@/app/lib/palette-color";
 
 interface MenschenScreenProps {
   onBack: () => void;
@@ -78,13 +79,19 @@ function getInitials(name: string): string {
  * Fläche hinter dem Avatar, wenn kein Bild da ist.
  *
  * Ein Raum trägt seine EIGENE Banner-Farbe (`roomColor`, aus den Haus-Vorgaben)
- * — das ist Inhalt und bleibt als Verlauf stehen. Alles ohne eigene Farbe zieht
- * aus der Icon-Palette (0.1.2): Räume violett wie ihr Raum-Marker, Personen blau
- * wie die Anruf-Zeile. Die Aufschrift darauf ist in beiden Fällen weiss.
+ * — das ist Inhalt und bleibt es. Gespeichert wird sie seit der Farb-Auswahl
+ * aber als Ton-Name, nicht mehr als Verlauf (0.1.42), darum wird sie hier als
+ * voll-deckender Palette-Ton gezeichnet: `bg-gradient-to-br blue` gibt es als
+ * Klasse nicht, die Fläche blieb damit leer. `toPaletteTone` verträgt beides —
+ * ein Bestands-Verlauf wird auf seinen Ton abgebildet. Alles ohne eigene Farbe
+ * zieht aus der Icon-Palette (0.1.2): Räume violett wie ihr Raum-Marker,
+ * Personen blau wie die Anruf-Zeile. Die Aufschrift darauf ist immer weiss.
  */
 function avatarSurfaceFor(isRoom: boolean, roomColor?: string): string {
   if (!isRoom) return "bg-icon-blue-solid text-white";
-  return roomColor ? `bg-gradient-to-br ${roomColor} text-white` : "bg-icon-violet-solid text-white";
+  return roomColor
+    ? `${PALETTE_SOLID_CLASS[toPaletteTone(roomColor)]} text-white`
+    : "bg-icon-violet-solid text-white";
 }
 
 function formatDuration(seconds: number | null | undefined): string {

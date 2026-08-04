@@ -17,7 +17,7 @@ const TILES = [
   {
     id: "news" as const,
     icon: Newspaper,
-    gradient: "bg-icon-amber-solid text-white",
+    tone: "bg-icon-amber-solid text-white",
     label: "Neuigkeiten",
     desc: "Updates & Ankündigungen",
     activity: (aregolandNews as unknown[]).length > 0 ? `${(aregolandNews as unknown[]).length} Einträge` : undefined,
@@ -25,21 +25,21 @@ const TILES = [
   {
     id: "download" as const,
     icon: Download,
-    gradient: "bg-icon-green-solid text-white",
+    tone: "bg-icon-green-solid text-white",
     label: "Download",
     desc: "App für Handy & Computer holen",
   },
   {
     id: "about" as const,
     icon: Heart,
-    gradient: "bg-icon-pink-solid text-white",
+    tone: "bg-icon-pink-solid text-white",
     label: "Über",
     desc: "Hintergrund & Unterstützung",
   },
   {
     id: "world" as const,
     icon: Globe,
-    gradient: "bg-icon-cyan-solid text-white",
+    tone: "bg-icon-cyan-solid text-white",
     label: "World",
     desc: "Öffentlicher Feed",
     activity: "Bald verfügbar",
@@ -47,7 +47,7 @@ const TILES = [
   {
     id: "privacy" as const,
     icon: Shield,
-    gradient: "bg-icon-green-solid text-white",
+    tone: "bg-icon-green-solid text-white",
     label: "Datenschutz",
     desc: "DSGVO, E2E, kein Tracking",
   },
@@ -132,10 +132,15 @@ export default function PublicOfficialSpace() {
                       disabled={!clickable}
                       className="w-full relative bg-surface hover:bg-surface disabled:opacity-60 disabled:cursor-default border border-line rounded-2xl p-4 text-start transition-all group flex items-center gap-4"
                     >
+                      {/* `tile.tone` ist längst ein voll-deckender Palette-Ton; das
+                          frühere `bg-gradient-to-br` davor war eine tote Klasse ohne
+                          Farb-Halte. Glyph weiss — die dokumentierte Paarung (0.1.2);
+                          `text-fg` überschrieb das Weiss der Kachel und war im
+                          Hell-Theme dunkel auf sattem Ton. */}
                       <div
-                        className={`w-12 h-12 rounded-xl bg-gradient-to-br ${tile.gradient} flex items-center justify-center shrink-0`}
+                        className={`w-12 h-12 rounded-xl ${tile.tone} flex items-center justify-center shrink-0`}
                       >
-                        <Icon size={22} className="text-fg" aria-hidden="true" />
+                        <Icon size={22} className="text-white" aria-hidden="true" />
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className="text-sm font-bold text-fg group-hover:text-accent transition-colors">

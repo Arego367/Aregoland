@@ -65,6 +65,7 @@ import { stampAregoCode, parseAregoCode } from "@/app/lib/arego-code";
 import ProfileAvatar from "./ProfileAvatar";
 import AppHeader from "./AppHeader";
 import Button from "./Button";
+import ChoicePills from "./ChoicePills";
 import NoticeBox from "./NoticeBox";
 import { MediaScrim, MEDIA_SURFACE, MEDIA_SURFACE_HOVER } from "./MediaOverlay";
 import Badge, { type BadgeTone } from "./Badge";
@@ -5286,7 +5287,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const isOfficial = space.id === AREGOLAND_OFFICIAL_ID;
     return (
       <div
-        className={`group relative overflow-hidden rounded-2xl border border-line text-start bg-gradient-to-br ${space.color}`}
+        /* Voll-deckender Palette-Ton statt roher Verlaufs-Klassen (0.1.42).
+           `space.color` trägt seit der Farb-Auswahl einen Ton-Namen; als
+           `bg-gradient-to-br blue` gab es diese Klasse gar nicht und die
+           Kachel blieb farblos. `toPaletteTone` verträgt beides — Ton-Name
+           bleibt stehen, ein Bestands-Verlauf wird auf seinen Ton abgebildet. */
+        className={`group relative overflow-hidden rounded-2xl border border-line text-start ${PALETTE_SOLID_CLASS[toPaletteTone(space.color)]}`}
       >
         {/* Card content — clickable, horizontal layout */}
         <button
@@ -6735,7 +6741,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               onOpenQRCode={onOpenQRCode}
               onOpenSettings={onOpenSettings}
               onOpenHelp={onOpenHelp}
-              backgroundGradient={`bg-gradient-to-br ${selectedSpace.color}`}
+              backgroundClass={PALETTE_SOLID_CLASS[toPaletteTone(selectedSpace.color)]}
               actions={[
                 // 1293: Laufenden Space-Call verlassen — nur in overview bei aktivem Call.
                 ...(activeTab === "overview" && spaceCallState === "active"
@@ -9022,23 +9028,43 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     </div>
                   )}
 
-                  {/* Sortier-Leiste — Name oder Beitrittsdatum (1159a) */}
-                  <div className="flex items-center gap-1.5 mb-3 mt-1">
-                    {(["name", "date"] as const).map(s => (
-                      <button key={s}
-                        onClick={() => {
-                          if (memberSort === s) { setMemberSortAsc(p => !p); }
-                          else { setMemberSort(s); setMemberSortAsc(true); }
-                        }}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all flex items-center gap-1 ${
-                          memberSort === s ? "bg-accent-soft text-accent ring-1 ring-accent/50" : "bg-surface text-fg-muted hover:bg-surface-2"
-                        }`}>
-                        {s === "name" ? t('spaces.sortByName') : t('spaces.sortByDate')}
-                        {memberSort === s && (
-                          <ChevronDown size={12} className={`transition-transform ${memberSortAsc ? "rotate-180" : ""}`}  aria-hidden="true" />
-                        )}
-                      </button>
-                    ))}
+                  {/* Sortier-Leiste — Name oder Beitrittsdatum. Auswahl-Pillen (0.1.15)
+                      statt der von Hand gebauten Reihe: die trug den Aktiv-Zustand in
+                      eigenen Klassen nach, hatte keine Auswahl-Rollen für die
+                      Sprachausgabe und war mit `py-1.5` unter dem Tap-Ziel von 44 px.
+
+                      Feld und Richtung sind jetzt getrennt. Vorher war die aktive
+                      Pille doppelt belegt: nochmal tippen drehte die Reihenfolge um —
+                      das kann eine Auswahl-Pille nicht und soll sie auch nicht können
+                      (sie wählt einen Wert, sie schaltet nichts um). Die Richtung ist
+                      darum ein eigener benannter Knopf; seine Beschriftung wechselt
+                      und sagt, was ein Druck bewirkt (Muster wie der Augen-Schalter
+                      am Passwort-Feld, 0.1.37) — der gedrehte Pfeil allein trüge die
+                      Bedeutung sonst nur farbig/räumlich. */}
+                  <div className="flex items-center gap-2 mb-3 mt-1">
+                    <ChoicePills<"name" | "date">
+                      ariaLabel={t('spaces.sortMenu')}
+                      value={memberSort}
+                      onChange={(s) => { setMemberSort(s); setMemberSortAsc(true); }}
+                      options={[
+                        { value: "name", label: t('spaces.sortByName') },
+                        { value: "date", label: t('spaces.sortByDate') },
+                      ]}
+                      className="flex-1 min-w-0"
+                    />
+                    <Button
+                      variant="secondary"
+                      size="icon"
+                      onClick={() => setMemberSortAsc(p => !p)}
+                      aria-label={memberSortAsc ? t('spaces.sortDescending') : t('spaces.sortAscending')}
+                      className="shrink-0"
+                    >
+                      <ChevronDown
+                        size={16}
+                        className={`transition-transform ${memberSortAsc ? "rotate-180" : ""}`}
+                        aria-hidden="true"
+                      />
+                    </Button>
                   </div>
 
                   {/* 1171a: Pending-Sektion — Gäste warten auf Rollen-Zuweisung */}
@@ -9267,8 +9293,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 <div className="space-y-2">
                   {/* Wurzel-Knoten = Haus selbst. Sub-Knoten sind die für mich sichtbaren Top-Level-Räume. */}
                   <div className="bg-surface rounded-xl border border-icon-indigo/30 px-3 py-3 flex items-center gap-3">
-                    <div className={`w-10 h-10 rounded-xl bg-gradient-to-br ${selectedSpace.color} flex items-center justify-center shrink-0`}>
-                      <Home size={18} className="text-fg"  aria-hidden="true" />
+                    {/* Voll-deckende Palette-Kachel (0.1.42) statt roher Verlaufs-Klassen;
+                        die Aufschrift darauf ist weiß, das ist die dokumentierte Paarung
+                        (0.1.2) — `text-fg` wäre im Hell-Theme dunkel auf sattem Ton. */}
+                    <div className={`w-10 h-10 rounded-xl ${PALETTE_SOLID_CLASS[toPaletteTone(selectedSpace.color)]} flex items-center justify-center shrink-0`}>
+                      <Home size={18} className="text-white"  aria-hidden="true" />
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="text-[10px] font-semibold text-fg-muted uppercase tracking-wider">{t('spaces.organigram.houseRoot')}</div>
@@ -9458,7 +9487,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               <label className="text-[10px] text-fg-muted px-0.5">{t('spaces.banner')}</label>
                               <button onClick={() => setShowBannerPicker(!showBannerPicker)}
                                 aria-label="Banner bearbeiten"
-                                className={`w-full h-16 rounded-xl border-2 border-line hover:border-line overflow-hidden transition-all bg-gradient-to-br focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${selectedSpace.color}`}>
+                                /* Vorschau der Banner-Farbe — voll-deckender Palette-Ton (0.1.42).
+                                   Als roher Verlauf zeigte ausgerechnet diese Fläche nichts an,
+                                   sobald die Farbe einmal gewählt war: dann steht ein Ton-Name im
+                                   Feld, und `bg-gradient-to-br blue` gibt es als Klasse nicht. */
+                                className={`w-full h-16 rounded-xl border-2 border-line hover:border-line overflow-hidden transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${PALETTE_SOLID_CLASS[toPaletteTone(selectedSpace.color)]}`}>
                                 <div className="w-full h-full flex items-center justify-center text-fg-muted hover:text-fg transition-colors">
                                   <Edit2 size={16} aria-hidden="true" />
                                 </div>

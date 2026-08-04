@@ -4966,6 +4966,8 @@
     "sortByName": "Nach Name",
     "sortByDate": "Nach Beitrittsdatum",
     "sortMenu": "Sortierung",
+    "sortAscending": "Aufsteigend sortieren",
+    "sortDescending": "Absteigend sortieren",
     "spaceNickname": "Spitzname in diesem Haus",
     "spaceNicknamePlaceholder": "Spitzname eingeben...",
     "nicknameSaved": "Spitzname gespeichert.",

@@ -2146,10 +2146,18 @@ function SpaceMarker({
   space: AggregatedRoomTask["space"];
 }) {
   const initial = (space.name || "?").trim().slice(0, 1).toUpperCase();
-  const gradient = space.color ?? "from-gray-600 to-gray-500"; /* rollen-umbau: nicht anfassen — Haus-Farbe ist Inhalt */
+  // Haus-Farbe ist Inhalt und bleibt es — gespeichert wird sie seit der
+  // Farb-Auswahl aber als Ton-Name, nicht mehr als Verlauf (0.1.42). Als
+  // `bg-gradient-to-br blue` gab es die Klasse nicht und der Marker blieb leer.
+  // Ohne eigene Farbe bleibt er neutral, statt über den Rückfall des Ton-
+  // Umrechners still blau zu werden. Auf dem satten Ton ist die Aufschrift
+  // weiss (0.1.2), auf der neutralen Fläche die Text-Rolle.
+  const surface = space.color
+    ? `${PALETTE_SOLID_CLASS[toPaletteTone(space.color)]} text-white`
+    : "bg-surface-2 text-fg";
   return (
     <div
-      className={`w-9 h-9 rounded-xl shrink-0 bg-gradient-to-br ${gradient} flex items-center justify-center text-fg text-sm font-bold shadow-inner`}
+      className={`w-9 h-9 rounded-xl shrink-0 ${surface} flex items-center justify-center text-sm font-bold shadow-inner`}
       aria-hidden="true"
       title={space.name}
     >
@@ -2702,55 +2710,44 @@ function ContainerBubble({
   }
 
   return (
-    <div className="bg-surface border border-line rounded-2xl overflow-hidden">
-      <div className="flex items-stretch">
-        <button
-          type="button"
-          onClick={handleAccordionToggle}
-          aria-expanded={expanded}
-          aria-label={expanded ? t("day.bubbleCollapse") : t("day.bubbleExpand")}
-          className="flex-1 min-w-0 flex items-center gap-2 px-4 py-3 text-start hover:bg-surface-2 transition-colors"
-        >
-          <span className="shrink-0">{icon}</span>
-          <span className="flex-1 min-w-0">
-            <span className="block text-sm font-semibold text-fg truncate">{title}</span>
-            <span className="block text-xs text-fg-muted">
-              {subtitleOverride ??
-                t("day.bubbleCount", { open: openCount, total: totalCount })}
-            </span>
-          </span>
-          <ChevronDown
-            size={18}
-            className={`text-fg-muted transition-transform shrink-0 ${expanded ? "rotate-180" : ""}`}
-            aria-hidden="true"
-          />
-        </button>
-        {onOpenEditContainer && (
+    /* Aufklapp-Bereich (0.1.36) statt eines selbst gebauten Klapp-Kopfes: eigener
+       Auf/Zu-Zustand, eigene Höhen-Animation und selbst gedrehter Pfeil sind damit
+       weg. Der Baustein bringt dasselbe mit — Container, Trennstrich und die 0,18 s
+       stimmen Klasse für Klasse mit dem überein, was hier von Hand stand, und die
+       Animation klemmt bei „Animationen aus".
+
+       Der Stift-Knopf saß vorher als Geschwister NEBEN dem Klapp-Knopf; genau
+       dafür hat der Baustein die Rand-Zone `headerEnd`, in der er sein eigenes
+       Tap-Ziel und seinen eigenen Namen behält (ein Knopf IM Knopf wäre ungültig).
+
+       Kein `ariaLabel` mehr: der frühere Name „Aufklappen"/„Zuklappen" ersetzte
+       den Titel und sagte damit nicht, WAS sich da auf- und zuklappt. Der Titel
+       ist reiner Text, also ist er der Name — den Zustand trägt `aria-expanded`. */
+    <CollapsibleSection
+      variant="card"
+      leading={icon}
+      title={title}
+      subtitle={
+        subtitleOverride ??
+        t("day.bubbleCount", { open: openCount, total: totalCount })
+      }
+      isOpen={expanded}
+      onToggle={handleAccordionToggle}
+      headerEnd={
+        onOpenEditContainer ? (
           <button
             type="button"
             onClick={onOpenEditContainer}
             aria-label={t("day.bubbleEdit")}
-            className="px-3 border-s border-line text-fg-muted hover:text-fg hover:bg-surface-2 transition-colors"
+            className="h-full min-h-[44px] min-w-[44px] px-3 border-s border-line text-fg-muted hover:text-fg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
             <Pencil size={16} aria-hidden="true" />
           </button>
-        )}
-      </div>
-
-      <AnimatePresence initial={false}>
-        {expanded && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.18 }}
-            className="overflow-hidden border-t border-line"
-          >
-            {bodyContent}
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
+        ) : undefined
+      }
+    >
+      {bodyContent}
+    </CollapsibleSection>
   );
 }
 

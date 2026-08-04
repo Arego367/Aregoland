@@ -159,6 +159,16 @@ interface TextFieldBaseProps {
   autoComplete?: string;
   inputMode?: "text" | "email" | "tel" | "url" | "numeric" | "decimal" | "search";
   spellCheck?: boolean;
+  /**
+   * Wie die Bildschirm-Tastatur groß schreibt und ob sie verbessert. Beides
+   * ändert nur das Tippen, nicht Aussehen oder Bedienung — darum durchgereicht
+   * wie `inputMode` und `spellCheck`, nicht als eigene Form. Gebraucht bei
+   * abgetippten Schlüsseln: ohne `characters` kommt der Wiederherstellungs-
+   * Schlüssel klein an, ohne `off` verbessert die Tastatur ihn kaputt.
+   * Die Form `code` setzt beides selbst und lässt sich nicht übersteuern.
+   */
+  autoCapitalize?: "off" | "none" | "on" | "sentences" | "words" | "characters";
+  autoCorrect?: "on" | "off";
   maxLength?: number;
   name?: string;
   onFocus?: FocusEventHandler<TextFieldElement>;
@@ -277,6 +287,8 @@ const TextField = forwardRef<TextFieldElement, TextFieldProps>(function TextFiel
     autoComplete,
     inputMode,
     spellCheck,
+    autoCapitalize,
+    autoCorrect,
     maxLength,
     name,
     onFocus,
@@ -607,6 +619,8 @@ const TextField = forwardRef<TextFieldElement, TextFieldProps>(function TextFiel
     autoFocus,
     autoComplete,
     spellCheck,
+    autoCapitalize,
+    autoCorrect,
     maxLength,
     "aria-label": ariaLabel,
     "aria-invalid": error ? true : undefined,

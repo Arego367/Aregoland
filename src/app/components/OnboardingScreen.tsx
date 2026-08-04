@@ -34,6 +34,7 @@ import {
 import { recoverAccountFromNest, recordRecoveredDeposit } from "@/app/lib/nest/nest-recovery";
 import { getNestByteTransport, normalizeNestEndpointUrl } from "@/app/lib/nest/nest-byte-transport";
 import Button from "./Button";
+import TextField from "./TextField";
 import NoticeBox from "./NoticeBox";
 import PrivacyPolicy from "./PrivacyPolicy";
 import { hasPrivacyConsent, recordPrivacyConsent } from "@/app/lib/privacy-consent";
@@ -609,25 +610,19 @@ export default function OnboardingScreen({ onComplete }: Props) {
 
               {/* 896: Name zuerst — ohne ihn heißt man bei allen anderen wie eine
                   Geräte-Kennung (Support-Ticket #89). */}
-              <div className="space-y-2">
-                <label htmlFor="onboarding-name" className="block text-sm font-medium text-fg">
-                  {t("onboarding.nameLabel")}
-                </label>
-                <input
-                  id="onboarding-name"
-                  type="text"
-                  value={ownName}
-                  onChange={(e) => setOwnName(e.target.value)}
-                  autoComplete="nickname"
-                  maxLength={60}
-                  placeholder={t("onboarding.namePlaceholder")}
-                  aria-describedby="onboarding-name-hint"
-                  className="w-full min-h-[44px] px-4 py-3 rounded-xl bg-surface border border-line text-fg placeholder:text-fg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                />
-                <p id="onboarding-name-hint" className="text-xs text-fg-muted">
-                  {t("onboarding.nameHint")}
-                </p>
-              </div>
+              {/* Eingabefeld (0.1.37): Beschriftung, Feld und Hilfszeile sind ein
+                  Block — die Hilfszeile hängt der Baustein selbst über
+                  `aria-describedby` an, dafür braucht es keine eigenen Ids mehr. */}
+              <TextField
+                id="onboarding-name"
+                label={t("onboarding.nameLabel")}
+                value={ownName}
+                onChange={setOwnName}
+                autoComplete="nickname"
+                maxLength={60}
+                placeholder={t("onboarding.namePlaceholder")}
+                hint={t("onboarding.nameHint")}
+              />
 
               <p className="text-sm font-medium text-fg">{t("onboarding.eudiPickAge")}</p>
               <div
@@ -912,50 +907,38 @@ export default function OnboardingScreen({ onComplete }: Props) {
                     <p>{t("onboarding.recoverHint")}</p>
                   </NoticeBox>
 
-                  <div className="space-y-2">
-                    <label htmlFor="onboarding-recover-proof" className="block text-sm font-medium text-fg">
-                      {t("onboarding.recoverProofLabel")}
-                    </label>
-                    <input
-                      id="onboarding-recover-proof"
-                      type="text"
-                      inputMode="text"
-                      autoCapitalize="characters"
-                      autoCorrect="off"
-                      spellCheck={false}
-                      value={recoverProof}
-                      onChange={(e) => { setRecoverProof(e.target.value); if (recoverError) setRecoverError(null); }}
-                      placeholder={t("onboarding.recoverProofPlaceholder")}
-                      aria-describedby="onboarding-recover-proof-hint"
-                      className="w-full min-h-[44px] px-4 py-3 rounded-xl bg-surface border border-line text-fg placeholder:text-fg-muted font-mono tracking-wide focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                    />
-                    <p id="onboarding-recover-proof-hint" className="text-xs text-fg-muted">
-                      {t("onboarding.recoverProofHint")}
-                    </p>
-                  </div>
+                  {/* Eingabefeld (0.1.37). Die Tastatur-Angaben reisen mit: der
+                      Schlüssel wird abgetippt, ohne `characters` käme er klein an
+                      und ohne `autoCorrect="off"` verbessert die Tastatur ihn kaputt. */}
+                  <TextField
+                    id="onboarding-recover-proof"
+                    label={t("onboarding.recoverProofLabel")}
+                    value={recoverProof}
+                    onChange={(v) => { setRecoverProof(v); if (recoverError) setRecoverError(null); }}
+                    placeholder={t("onboarding.recoverProofPlaceholder")}
+                    hint={t("onboarding.recoverProofHint")}
+                    inputMode="text"
+                    autoCapitalize="characters"
+                    autoCorrect="off"
+                    spellCheck={false}
+                  />
 
-                  <div className="space-y-2">
-                    <label htmlFor="onboarding-recover-url" className="block text-sm font-medium text-fg">
-                      {t("onboarding.recoverUrlLabel")}
-                    </label>
-                    <input
-                      id="onboarding-recover-url"
-                      type="url"
-                      inputMode="url"
-                      autoCapitalize="none"
-                      autoCorrect="off"
-                      spellCheck={false}
-                      value={recoverUrl}
-                      onChange={(e) => { setRecoverUrl(e.target.value); if (recoverError) setRecoverError(null); }}
-                      onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void runRecover(); } }}
-                      placeholder={t("onboarding.recoverUrlPlaceholder")}
-                      aria-describedby="onboarding-recover-url-hint"
-                      className="w-full min-h-[44px] px-4 py-3 rounded-xl bg-surface border border-line text-fg placeholder:text-fg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                    />
-                    <p id="onboarding-recover-url-hint" className="text-xs text-fg-muted">
-                      {t("onboarding.recoverUrlHint")}
-                    </p>
-                  </div>
+                  {/* `type="url"` ist keine eigene Form des Bausteins — es ändert nur
+                      die Bildschirm-Tastatur, nicht Aussehen und nicht Bedienung.
+                      Darum die Form `text` mit `inputMode="url"` (0.1.37). */}
+                  <TextField
+                    id="onboarding-recover-url"
+                    label={t("onboarding.recoverUrlLabel")}
+                    value={recoverUrl}
+                    onChange={(v) => { setRecoverUrl(v); if (recoverError) setRecoverError(null); }}
+                    onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void runRecover(); } }}
+                    placeholder={t("onboarding.recoverUrlPlaceholder")}
+                    hint={t("onboarding.recoverUrlHint")}
+                    inputMode="url"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                  />
 
                   {recoverError && (
                     <NoticeBox tone="danger">

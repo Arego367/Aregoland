@@ -190,9 +190,9 @@ export default function PublicSpace({ slug }: { slug: string }) {
 
               <div className="space-y-2">
                 {([
-                  { id: "news" as const, icon: Newspaper, gradient: "bg-icon-amber-solid text-white", label: "Neuigkeiten", desc: "Beiträge des Raums" },
-                  { id: "events" as const, icon: Calendar, gradient: "bg-icon-pink-solid text-white", label: "Termine", desc: `${upcomingEvents.length} öffentlich` },
-                  { id: "impressum" as const, icon: FileText, gradient: "bg-icon-green-solid text-white", label: "Impressum", desc: "Verantwortlich für diese Seite" },
+                  { id: "news" as const, icon: Newspaper, tone: "bg-icon-amber-solid text-white", label: "Neuigkeiten", desc: "Beiträge des Raums" },
+                  { id: "events" as const, icon: Calendar, tone: "bg-icon-pink-solid text-white", label: "Termine", desc: `${upcomingEvents.length} öffentlich` },
+                  { id: "impressum" as const, icon: FileText, tone: "bg-icon-green-solid text-white", label: "Impressum", desc: "Verantwortlich für diese Seite" },
                 ]).map((tile) => {
                   const Icon = tile.icon;
                   return (
@@ -201,8 +201,11 @@ export default function PublicSpace({ slug }: { slug: string }) {
                       onClick={() => setActiveTab(tile.id)}
                       className="w-full relative bg-surface hover:bg-surface border border-line rounded-2xl p-4 text-start transition-all group flex items-center gap-4"
                     >
-                      <div className={`w-12 h-12 rounded-xl bg-gradient-to-br ${tile.gradient} flex items-center justify-center shrink-0`}>
-                        <Icon size={22} className="text-fg" aria-hidden="true" />
+                      {/* `tile.tone` ist längst ein voll-deckender Palette-Ton; das
+                          frühere `bg-gradient-to-br` davor war eine tote Klasse ohne
+                          Farb-Halte. Glyph weiss — die dokumentierte Paarung (0.1.2). */}
+                      <div className={`w-12 h-12 rounded-xl ${tile.tone} flex items-center justify-center shrink-0`}>
+                        <Icon size={22} className="text-white" aria-hidden="true" />
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className="text-sm font-bold text-fg group-hover:text-accent transition-colors">{tile.label}</div>

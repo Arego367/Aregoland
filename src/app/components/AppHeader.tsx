@@ -55,8 +55,17 @@ interface AppHeaderProps {
     onVideo: () => void;
   };
 
-  /** Tailwind-Klasse für den Hintergrund (z.B. `bg-gradient-to-br from-…`). Ersetzt Default `bg-background`. */
-  backgroundGradient?: string;
+  /**
+   * Tailwind-Flächen-Klasse für den Kopf-Hintergrund (voll-deckender Palette-Ton,
+   * 0.1.42). Ersetzt den Default `bg-background`.
+   *
+   * Hieß früher `backgroundGradient` und bekam rohe Verlaufs-Klassen. Der Name
+   * war eine Falle: seit der Farb-Auswahl trägt die Haus-Farbe einen Ton-Namen,
+   * und `bg-gradient-to-br blue` gibt es nicht — der Kopf stand dann ganz ohne
+   * Fläche da. Weil er `sticky` ist, scrollte der Inhalt sichtbar durch ihn
+   * hindurch. Wer hier etwas übergibt, übergibt eine fertige Flächen-Klasse.
+   */
+  backgroundClass?: string;
 
   // Account-Menü (Pflicht)
   onOpenProfile: () => void;
@@ -74,7 +83,7 @@ export default function AppHeader({
   leadingContent,
   actions,
   callActions,
-  backgroundGradient,
+  backgroundClass,
   onOpenProfile,
   onOpenQRCode,
   onOpenSettings,
@@ -142,7 +151,7 @@ export default function AppHeader({
 
   return (
     <header
-      className={`relative px-4 h-16 flex items-center sticky top-0 z-20 border-b border-line ${backgroundGradient ?? "bg-background"}`}
+      className={`relative px-4 h-16 flex items-center sticky top-0 z-20 border-b border-line ${backgroundClass ?? "bg-background"}`}
     >
       {/* 723a: Kopf-Hintergrundbild — eigenes Foto hinter dem Kopf-Inhalt.
           Bewusst OHNE erzwungene Lesbarkeits-Tönung (Prinzip 0.1.1: Werkzeuge

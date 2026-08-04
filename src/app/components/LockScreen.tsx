@@ -10,6 +10,7 @@ import {
 } from "@/app/auth/app-lock";
 import { recoverAppLockByEudiHash } from "@/app/auth/app-lock-recovery";
 import Button from "./Button";
+import TextField from "./TextField";
 
 /**
  * App-Sperre-Bildschirm (Aufgabe 1258 Sub c).
@@ -153,29 +154,25 @@ export default function LockScreen({ onUnlock }: Props) {
             </p>
           </div>
 
-          <label htmlFor="app-lock-recovery-hash" className="block text-sm font-medium text-fg-muted mb-1">
-            {t("appLock.recoveryHashLabel")}
-          </label>
-          <input
+          {/* Eingabefeld (0.1.37) statt eines rohen Feldes samt eigener Beschriftung
+              und eigener Fehlerzeile — beides gehört dem Baustein. `autoComplete`
+              und `spellCheck` reisen mit: ohne sie korrigiert die Tastatur dem
+              Nutzer den Schlüssel kaputt. */}
+          <TextField
             id="app-lock-recovery-hash"
-            type="text"
-            autoComplete="off"
-            spellCheck={false}
+            label={t("appLock.recoveryHashLabel")}
             value={recoveryHash}
-            onChange={(e) => {
-              setRecoveryHash(e.target.value);
+            onChange={(v) => {
+              setRecoveryHash(v);
               setRecoveryError(null);
             }}
             disabled={recoveryBusy}
             placeholder={t("appLock.recoveryHashPlaceholder")}
-            className="w-full bg-surface border border-line rounded-lg px-3 py-2 mb-3 min-h-[44px] text-sm placeholder:text-fg-muted focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
+            error={recoveryError ?? undefined}
+            autoComplete="off"
+            spellCheck={false}
+            className="mb-3"
           />
-
-          {recoveryError && (
-            <p role="alert" className="mb-3 text-sm text-danger">
-              {recoveryError}
-            </p>
-          )}
 
           <Button
             onClick={() => void submitRecovery()}

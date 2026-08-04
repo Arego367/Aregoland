@@ -18,6 +18,7 @@ import { useTranslation } from "react-i18next";
 import { ShoppingCart, Check, PackageCheck, Trash2, X, Plus, Store, Users, UserPlus } from "lucide-react";
 import { EntityManagerSheet } from "./EntityManagerSheet";
 import Button from "./Button";
+import TextField from "./TextField";
 import type { ShoppingItem, ShoppingMember } from "@/app/types";
 import {
   loadShoppingItems,
@@ -44,9 +45,6 @@ import { loadIdentity } from "@/app/auth/identity";
 import { loadContacts } from "@/app/auth/contacts";
 import { resolveMemberName, ownDisplayName } from "@/app/lib/app-helpers";
 
-const INPUT_CLASS =
-  "w-full min-h-[44px] px-3 py-2 rounded-lg bg-surface border border-line text-fg placeholder:text-fg-muted text-sm focus:outline-none focus:ring-2 focus:ring-accent";
-
 /** Inline-Formular für einen manuellen Eintrag: Name (Pflicht) + Laden + Menge. */
 function AddItemForm({ onDone }: { onDone: () => void }) {
   const { t } = useTranslation();
@@ -66,31 +64,32 @@ function AddItemForm({ onDone }: { onDone: () => void }) {
 
   return (
     <form onSubmit={submit} className="space-y-2">
-      <input
-        type="text"
+      {/* Eingabefeld (0.1.37) statt roher Felder. Die drei teilten sich vorher
+          eine seiten-eigene Klassen-Konstante `INPUT_CLASS` — ein Baustein-Nachbau
+          ohne Baustein-Namen, an dem das Erscheinungsbild nicht griff. Die Zeile
+          ist eng, darum keine sichtbaren Beschriftungen: `ariaLabel` ist der dafür
+          vorgesehene Weg des Bausteins. `className` trägt nur Breite und Fluss. */}
+      <TextField
+        ariaLabel={t("shopping.namePlaceholder")}
         value={name}
-        onChange={(e) => setName(e.target.value)}
+        onChange={setName}
         placeholder={t("shopping.namePlaceholder")}
-        aria-label={t("shopping.namePlaceholder")}
-        className={INPUT_CLASS}
         autoFocus
       />
       <div className="flex gap-2">
-        <input
-          type="text"
+        <TextField
+          ariaLabel={t("shopping.storePlaceholder")}
           value={store}
-          onChange={(e) => setStore(e.target.value)}
+          onChange={setStore}
           placeholder={t("shopping.storePlaceholder")}
-          aria-label={t("shopping.storePlaceholder")}
-          className={`flex-1 min-w-0 ${INPUT_CLASS}`}
+          className="flex-1 min-w-0"
         />
-        <input
-          type="text"
+        <TextField
+          ariaLabel={t("shopping.amountPlaceholder")}
           value={amount}
-          onChange={(e) => setAmount(e.target.value)}
+          onChange={setAmount}
           placeholder={t("shopping.amountPlaceholder")}
-          aria-label={t("shopping.amountPlaceholder")}
-          className={`w-28 shrink-0 ${INPUT_CLASS}`}
+          className="w-28 shrink-0"
         />
       </div>
       <div className="flex gap-2 pt-1">
