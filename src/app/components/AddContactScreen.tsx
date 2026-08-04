@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { motion, AnimatePresence } from 'motion/react';
 import {
@@ -78,79 +78,14 @@ const EMPTY_DIRECTORY: DirectoryState = { loaded: false, loading: false, error: 
 
 // ── Hilfsfunktionen ──────────────────────────────────────────────────────────
 
-// 6-Zeichen OTP-Input
-function ShortCodeInput({
-  value,
-  onChange,
-  disabled,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  disabled?: boolean;
-}) {
-  const { t } = useTranslation();
-  const CHARSET = /^[A-Za-z2-9]$/;
-  // Einzelner Ref-Array — useRef darf nicht in Schleifen/Callbacks aufgerufen werden
-  const inputRefs = useRef<Array<HTMLInputElement | null>>(Array(6).fill(null));
-
-  const handleKey = (i: number, e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Backspace') {
-      e.preventDefault();
-      const next = value.split('');
-      if (next[i]) {
-        next[i] = '';
-        onChange(next.join(''));
-      } else if (i > 0) {
-        inputRefs.current[i - 1]?.focus();
-        next[i - 1] = '';
-        onChange(next.join(''));
-      }
-    }
-  };
-
-  const handleChange = (i: number, raw: string) => {
-    const char = raw.slice(-1).toUpperCase();
-    if (!CHARSET.test(char)) return;
-    const next = value.split('').slice(0, 6);
-    while (next.length < 6) next.push('');
-    next[i] = char;
-    onChange(next.join(''));
-    if (i < 5) inputRefs.current[i + 1]?.focus();
-  };
-
-  const handlePaste = (e: React.ClipboardEvent) => {
-    const text = e.clipboardData.getData('text').toUpperCase().replace(/[^A-Z2-9]/g, '').slice(0, 6);
-    if (text.length > 0) {
-      const padded = text.padEnd(6, '');
-      onChange(padded);
-      inputRefs.current[Math.min(text.length, 5)]?.focus();
-    }
-  };
-
-  return (
-    <div className="flex gap-2 justify-center" onPaste={handlePaste}>
-      {Array.from({ length: 6 }, (_, i) => (
-        <input
-          key={i}
-          ref={(el) => { inputRefs.current[i] = el; }}
-          aria-label={t('addContact.codeDigit', { n: i + 1 })}
-          type="text"
-          inputMode="text"
-          maxLength={1}
-          value={value[i] ?? ''}
-          disabled={disabled}
-          onChange={(e) => handleChange(i, e.target.value)}
-          onKeyDown={(e) => handleKey(i, e)}
-          onClick={() => inputRefs.current[i]?.select()}
-          className={`w-11 h-14 text-center text-xl font-mono font-bold rounded-xl border-2 bg-surface text-fg outline-none transition-all
-            ${value[i] ? 'border-accent text-accent' : 'border-line'}
-            ${disabled ? 'opacity-50 cursor-not-allowed' : 'focus:border-accent'}
-          `}
-        />
-      ))}
-    </div>
-  );
-}
+/**
+ * Der Kurzcode beim Kontakt-Hinzufügen: 6 Zeichen, Buchstaben und die Ziffern
+ * 2–9 (0 und 1 fehlen bewusst — sie sehen wie O und I aus, und der Code wird
+ * von einem Bildschirm abgetippt). Getippte Kleinbuchstaben nimmt die Code-Form
+ * des Eingabefelds (0.1.37) selbst in Großschreibung an.
+ */
+const SHORT_CODE_LENGTH = 6;
+const SHORT_CODE_CHARSET = /[A-Z2-9]/;
 
 // ── Suchen Tab (öffentliche Verzeichnis-Suche) ───────────────────────────────
 
@@ -532,20 +467,23 @@ function AddView({ identity, onContactAdded, onScanQRCode }: { identity: UserIde
             exit={{ opacity: 0, x: 10 }}
             className="space-y-4"
           >
-            <p className="text-sm text-fg-muted text-center">
-              {t('addContact.enterShortCode')}
-            </p>
-            <ShortCodeInput
+            {/* Code-Form des Eingabefelds (0.1.37): Kästen, Fokus-Sprung,
+                Rücktaste über die Kastengrenze und Einfügen aus der
+                Zwischenablage gehören dem Baustein. Die Erklärzeile ist der
+                `hint` und hängt damit über `aria-describedby` am Feld, der
+                Fehler ist der `error` (mit `aria-invalid`) — beides stand
+                vorher als eigener Absatz bzw. eigene Box lose daneben. */}
+            <TextField
+              form="code"
+              length={SHORT_CODE_LENGTH}
+              charset={SHORT_CODE_CHARSET}
               value={shortCodeInput}
               onChange={setShortCodeInput}
+              label={t('addContact.shortCode')}
+              hint={t('addContact.enterShortCode')}
+              error={error || undefined}
               disabled={loading}
             />
-            {error && (
-              <div className="flex items-center gap-2 bg-danger-soft border border-danger/30 rounded-xl px-3 py-2">
-                <AlertCircle size={14} className="text-danger shrink-0" />
-                <p className="text-xs text-danger">{error}</p>
-              </div>
-            )}
             <Button
               onClick={handleShortCode}
               disabled={loading || shortCodeInput.replace(/\s/g, '').length < 6}

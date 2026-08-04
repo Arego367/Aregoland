@@ -5,8 +5,8 @@
  * `select-menu.mount.ts`.
  *
  * Gemountet wird das kanonische Eingabefeld (`0 App Modul.md` 0.1.37) in allen
- * sechs Formen: einzeilig, mehrzeilig, Passwort, Suche, Datum und Uhrzeit —
- * dazu je eine Ausprägung mit Hilfszeile, mit Fehler und ohne sichtbare
+ * sieben Formen: einzeilig, mehrzeilig, Passwort, Suche, Datum, Uhrzeit und
+ * Code — dazu je eine Ausprägung mit Hilfszeile, mit Fehler und ohne sichtbare
  * Beschriftung, sowie ein einzeiliges Feld mit Vorschlagsliste.
  */
 import React, { useState } from 'react';
@@ -28,6 +28,7 @@ function Harness() {
   const [day, setDay] = useState('2026-03-13');
   const [time, setTime] = useState('07:05');
   const [meal, setMeal] = useState('');
+  const [code, setCode] = useState('');
 
   return React.createElement(
     'div',
@@ -135,6 +136,22 @@ function Harness() {
       onChange: (v: string) => {
         setTime(v);
         fired.push(`time:${v}`);
+      },
+    }),
+
+    // Code — Kästen-Reihe fester Länge, aber EIN Feld. Der Zeichensatz ist der
+    // des Kurzcodes beim Kontakt-Hinzufügen (0 und 1 fehlen bewusst), damit die
+    // Groß-/Kleinschreibungs-Regel und das Aussortieren wirklich greifen.
+    React.createElement(TextField, {
+      key: 'code',
+      label: 'Kurzcode',
+      form: 'code' as const,
+      length: 6,
+      charset: /[A-Z2-9]/,
+      value: code,
+      onChange: (v: string) => {
+        setCode(v);
+        fired.push(`code:${v}`);
       },
     }),
   );

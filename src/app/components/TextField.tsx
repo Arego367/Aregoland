@@ -47,9 +47,20 @@ import {
 
 /**
  * Die Formen des Feldes. `date`/`time` bringen den eigenen Auswähler mit
- * (0.1.37) und sitzen in derselben Hülle wie die übrigen.
+ * (0.1.37) und sitzen in derselben Hülle wie die übrigen; `code` malt statt der
+ * einen Hülle eine Reihe Kästen — genau das ist seine Aussage.
  */
-export type TextFieldForm = "text" | "multiline" | "password" | "search" | "date" | "time";
+export type TextFieldForm =
+  | "text"
+  | "multiline"
+  | "password"
+  | "search"
+  | "date"
+  | "time"
+  | "code";
+
+/** Erlaubte Zeichen der Form `code`, wenn der Aufrufer nichts anderes sagt. */
+const DEFAULT_CODE_CHARSET = /[A-Za-z0-9]/;
 
 export type TextFieldElement = HTMLInputElement | HTMLTextAreaElement;
 
@@ -133,12 +144,23 @@ interface TextFieldBaseProps {
  * mehrzeilig haben keine — der Typ lässt sie dort gar nicht erst zu (0.1.37).
  */
 type TextFieldFormProps =
-  | { form?: "text"; suggestions?: TextFieldSuggestion[] }
-  | { form: "search"; suggestions?: TextFieldSuggestion[] }
-  | { form: "multiline"; suggestions?: never }
-  | { form: "password"; suggestions?: never }
-  | { form: "date"; suggestions?: never }
-  | { form: "time"; suggestions?: never };
+  | { form?: "text"; suggestions?: TextFieldSuggestion[]; length?: never; charset?: never }
+  | { form: "search"; suggestions?: TextFieldSuggestion[]; length?: never; charset?: never }
+  | { form: "multiline"; suggestions?: never; length?: never; charset?: never }
+  | { form: "password"; suggestions?: never; length?: never; charset?: never }
+  | { form: "date"; suggestions?: never; length?: never; charset?: never }
+  | { form: "time"; suggestions?: never; length?: never; charset?: never }
+  | {
+      form: "code";
+      suggestions?: never;
+      /** Wie viele Zeichen der Code hat — so viele Kästen stehen da. */
+      length: number;
+      /**
+       * Prüft EIN erlaubtes Zeichen. Vorgabe `[A-Za-z0-9]`. Was nicht passt,
+       * fällt beim Tippen und beim Einfügen weg.
+       */
+      charset?: RegExp;
+    };
 
 /**
  * Entweder eine sichtbare Beschriftung (echte `<label htmlFor>`-Verbindung) oder
@@ -177,6 +199,8 @@ const TextField = forwardRef<TextFieldElement, TextFieldProps>(function TextFiel
     onChange,
     form = "text",
     suggestions,
+    length,
+    charset,
     label,
     ariaLabel,
     hint,
@@ -256,6 +280,7 @@ const TextField = forwardRef<TextFieldElement, TextFieldProps>(function TextFiel
   const isPassword = form === "password";
   const isDate = form === "date";
   const isTime = form === "time";
+  const isCode = form === "code";
   const showClear = isSearch && value !== "" && !disabled && !readOnly;
 
   const clearSearch = () => {
@@ -377,6 +402,59 @@ const TextField = forwardRef<TextFieldElement, TextFieldProps>(function TextFiel
     }
   };
 
+  // --- Code ---------------------------------------------------------------
+  // EIN Feld, nicht so viele wie Kästen (0.1.37): darunter liegt genau ein
+  // `<input>` mit dem ganzen Code, die Kästen sind gemalte Anzeige. Damit meldet
+  // die Sprachausgabe ein Feld mit einem Namen und dem Wert am Stück — und
+  // Rücktaste über die Kastengrenze, Fokus-Sprung und Einfügen aus der
+  // Zwischenablage fallen ohne Sonderbehandlung je Kasten von selbst heraus.
+  const codeLength = length ?? 0;
+  const [codeFocused, setCodeFocused] = useState(false);
+
+  // Ein mitgegebener Ausdruck wird ohne `g`/`y` neu gebaut: die machen `test()`
+  // zustandsbehaftet (`lastIndex`), jedes zweite Zeichen fiele grundlos durch.
+  const codeCharset = useMemo(() => {
+    const src = charset ?? DEFAULT_CODE_CHARSET;
+    return new RegExp(src.source, src.flags.replace(/[gy]/g, ""));
+  }, [charset]);
+
+  /**
+   * Die EINE Stelle, an der aussortiert wird — sie greift beim Tippen, beim
+   * Einfügen und bei allem, was der Browser sonst ins Feld schreibt. Ein Zeichen
+   * wird zusätzlich in Groß- und Kleinschreibung geprüft: bei `[A-Z2-9]` kommt
+   * man so auch ohne Umschalt-Taste zum Ziel.
+   */
+  const filterCode = useCallback(
+    (raw: string) => {
+      let out = "";
+      for (const ch of raw) {
+        if (out.length >= codeLength) break;
+        const upper = ch.toUpperCase();
+        const lower = ch.toLowerCase();
+        if (codeCharset.test(ch)) out += ch;
+        else if (codeCharset.test(upper)) out += upper;
+        else if (codeCharset.test(lower)) out += lower;
+      }
+      return out;
+    },
+    [codeCharset, codeLength],
+  );
+
+  // Die Schreibmarke steht immer am Ende — auch nach einem Klick mitten in die
+  // Reihe. Der aktive Kasten ist damit immer der nächste leere (beim vollen Code
+  // der letzte), ohne dass irgendwo eine Marken-Position mitgeführt wird.
+  const caretToEnd = useCallback(() => {
+    const el = innerRef.current as HTMLInputElement | null;
+    if (!el) return;
+    const end = el.value.length;
+    // Nur setzen, wenn es etwas zu setzen gibt: `setSelectionRange` löst wieder
+    // ein `select`-Ereignis aus, sonst drehte sich das im Kreis.
+    if (el.selectionStart !== end || el.selectionEnd !== end) el.setSelectionRange(end, end);
+  }, []);
+
+  const codeCells = isCode ? Array.from({ length: codeLength }, (_, i) => value[i] ?? "") : [];
+  const activeCell = Math.min(value.length, Math.max(codeLength - 1, 0));
+
   // --- Datum und Uhrzeit -------------------------------------------------
   // Angezeigt wird in der Reihenfolge der Sprache, nach außen geht ISO. Dazu
   // ein eigener Text-Puffer: sonst risse jede halbe Eingabe („13.") den Wert
@@ -491,6 +569,56 @@ const TextField = forwardRef<TextFieldElement, TextFieldProps>(function TextFiel
         </label>
       )}
 
+      {isCode ? (
+        /* Kästen-Reihe statt der einen Hülle (0.1.37). Das echte Feld liegt
+           deckungsgleich darüber: durchsichtig, aber in voller Größe — nicht
+           `sr-only`, sonst träfe ein Tipp die Kästen daneben statt das Feld. */
+        <div className={cn("relative flex gap-2 justify-center", disabled && "opacity-50")}>
+          <input
+            {...shared}
+            ref={setRefs as (node: HTMLInputElement | null) => void}
+            type="text"
+            inputMode={inputMode ?? "text"}
+            autoCapitalize="off"
+            autoCorrect="off"
+            spellCheck={spellCheck ?? false}
+            // Bewusst KEIN `maxLength`: das schnitte den eingefügten Text ab,
+            // BEVOR der Filter ihn sieht — aus „AB-CD-EF" würde „AB-CD-" und
+            // daraus „ABCD" statt „ABCDEF". Die Länge deckelt der Filter, und
+            // zwar erst nach dem Aussortieren.
+            onChange={(e) => onChange(filterCode(e.target.value))}
+            onFocus={(e) => {
+              setCodeFocused(true);
+              caretToEnd();
+              onFocus?.(e);
+            }}
+            onBlur={(e) => {
+              setCodeFocused(false);
+              onBlur?.(e);
+            }}
+            onClick={caretToEnd}
+            onSelect={caretToEnd}
+            className="absolute inset-0 z-10 w-full h-full opacity-0 disabled:cursor-not-allowed"
+          />
+          {codeCells.map((ch, i) => (
+            <span
+              key={i}
+              aria-hidden="true"
+              data-code-cell={i}
+              className={cn(
+                "flex-1 min-w-[2.25rem] max-w-[3rem] h-14 min-h-[44px] flex items-center justify-center",
+                "rounded-xl border-2 bg-surface font-mono text-xl font-bold transition-colors",
+                error ? "border-danger text-danger" : ch ? "border-accent text-accent" : "border-line text-fg",
+                // Die echte Schreibmarke ist unsichtbar — ohne diesen Ring gäbe
+                // es gar keinen sichtbaren Fokus (EAA).
+                codeFocused && i === activeCell && "ring-2 ring-accent",
+              )}
+            >
+              {ch}
+            </span>
+          ))}
+        </div>
+      ) : (
       <div className={suggestions?.length ? "relative" : undefined}>
       <div
         ref={shellRef}
@@ -654,6 +782,7 @@ const TextField = forwardRef<TextFieldElement, TextFieldProps>(function TextFiel
         </>
       ) : null}
       </div>
+      )}
 
       {isDate && (
         <DatePickerSheet

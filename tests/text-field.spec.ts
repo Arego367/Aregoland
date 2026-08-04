@@ -410,3 +410,142 @@ test.describe('Eingabefeld (0.1.37)', () => {
     await expect(page.locator(HOST).getByLabel('Mahlzeit')).toHaveAttribute('role', 'combobox');
   });
 });
+
+test.describe('Eingabefeld — Form Code (0.1.37)', () => {
+  // Der Prüfstand stapelt alle Formen untereinander und die App setzt
+  // `body { overflow: hidden }` — bei 720 px Höhe läge die Kästen-Reihe als
+  // letzte Form unter dem Rand und wäre nicht anklickbar. Höherer Ausschnitt
+  // nur für diese Gruppe; an der Seite selbst ändert das nichts (dort sitzt das
+  // Feld in einem scrollenden Blatt).
+  test.use({ viewport: { width: 1280, height: 1100 } });
+
+  test('Es ist EIN Feld, nicht so viele wie Kästen', async ({ page }) => {
+    await mount(page);
+    // Sechs Kästen stehen sichtbar da …
+    await expect(page.locator(`${HOST} [data-code-cell]`)).toHaveCount(6);
+    // … aber die Sprachausgabe sieht genau ein Feld mit einem Namen. Sechs
+    // Ein-Zeichen-Kästen wären sechs Felder, jedes mit eigenem Namen, und der
+    // Wert stünde nirgends als Ganzes.
+    const field = page.locator(HOST).getByLabel('Kurzcode');
+    await expect(field).toHaveCount(1);
+
+    await field.fill('');
+    await field.pressSequentially('A7K');
+    // Der Wert steht am Stück am Feld — nicht auf sechs Kästen verteilt.
+    await expect(field).toHaveValue('A7K');
+    // Und die Kästen zeigen ihn, sind der Sprachausgabe aber verborgen.
+    await expect(page.locator(`${HOST} [data-code-cell]`).first()).toHaveText('A');
+    await expect(page.locator(`${HOST} [data-code-cell]`).nth(2)).toHaveText('K');
+    await expect(page.locator(`${HOST} [data-code-cell]`).first())
+      .toHaveAttribute('aria-hidden', 'true');
+  });
+
+  test('Nicht erlaubte Zeichen fallen beim Tippen weg', async ({ page }) => {
+    await mount(page);
+    const field = page.locator(HOST).getByLabel('Kurzcode');
+    await field.click();
+
+    // 0 und 1 sind im Zeichensatz des Kurzcodes nicht drin (sehen wie O und I
+    // aus), Satzzeichen sowieso nicht.
+    await field.pressSequentially('A0B1-C');
+    await expect(field).toHaveValue('ABC');
+  });
+
+  test('Einfügen aus der Zwischenablage: derselbe Filter, dieselbe Länge', async ({ page }) => {
+    await mount(page);
+    const field = page.locator(HOST).getByLabel('Kurzcode');
+    await field.click();
+
+    // `insertText` schiebt den ganzen Text in EINEM Rutsch ins Feld — denselben
+    // Weg nimmt ein Einfügen aus der Zwischenablage (eine Einfügung vieler
+    // Zeichen, kein Tastendruck je Zeichen).
+    await page.keyboard.insertText('x9-7 k2!q5');
+    // Aussortiert wird VOR dem Deckeln: sonst frässen die Trennzeichen Plätze
+    // weg und aus zehn Zeichen blieben vier statt sechs.
+    await expect(field).toHaveValue('X97K2Q');
+  });
+
+  test('Über die Länge hinaus wird abgeschnitten', async ({ page }) => {
+    await mount(page);
+    const field = page.locator(HOST).getByLabel('Kurzcode');
+    await field.click();
+    await field.pressSequentially('ABCDEFGH');
+    await expect(field).toHaveValue('ABCDEF');
+    await expect(page.locator(`${HOST} [data-code-cell]`)).toHaveCount(6);
+  });
+
+  test('Groß-/Kleinschreibung wird mitgeprüft — ohne Umschalt-Taste kommt man ans Ziel', async ({ page }) => {
+    await mount(page);
+    const field = page.locator(HOST).getByLabel('Kurzcode');
+    await field.click();
+    await field.pressSequentially('abc');
+    await expect(field).toHaveValue('ABC');
+    expect(await fired(page)).toContain('code:ABC');
+  });
+
+  test('Die Rücktaste löscht über die Kastengrenze hinweg', async ({ page }) => {
+    await mount(page);
+    const field = page.locator(HOST).getByLabel('Kurzcode');
+    await field.click();
+    await field.pressSequentially('AB');
+    await expect(field).toHaveValue('AB');
+
+    // Die Schreibmarke steht am Ende, die Rücktaste räumt darum das letzte
+    // Zeichen weg — auch wenn der Kasten darunter gerade leer ist.
+    await page.keyboard.press('Backspace');
+    await expect(field).toHaveValue('A');
+    await page.keyboard.press('Backspace');
+    await expect(field).toHaveValue('');
+  });
+
+  test('Bei Fokus steht ein sichtbarer Ring am aktiven Kasten', async ({ page }) => {
+    await mount(page);
+    const field = page.locator(HOST).getByLabel('Kurzcode');
+    const cells = page.locator(`${HOST} [data-code-cell]`);
+
+    // Gemessen wird der ECHTE Ring (Tailwind malt ihn als `box-shadow`), nicht
+    // ein Merker im Markup — die echte Schreibmarke ist unsichtbar, ohne den
+    // Ring gäbe es gar keinen sichtbaren Fokus (EAA).
+    const ringed = async () => {
+      const shadows = await cells.evaluateAll((els) =>
+        els.map((el) => getComputedStyle(el).boxShadow),
+      );
+      return shadows.map((s, i) => (s && s !== 'none' ? i : -1)).filter((i) => i >= 0);
+    };
+
+    // Ohne Fokus trägt kein Kasten einen Ring.
+    expect(await ringed()).toEqual([]);
+
+    await field.click();
+    expect(await ringed()).toEqual([0]);
+
+    await field.pressSequentially('AB');
+    // Der aktive Kasten ist immer der nächste leere.
+    expect(await ringed()).toEqual([2]);
+
+    // Beim vollen Code bleibt der letzte Kasten der aktive.
+    await field.pressSequentially('CDEF');
+    expect(await ringed()).toEqual([5]);
+
+    // Und beim Verlassen ist der Ring wieder weg.
+    await page.locator(HOST).getByLabel('Anzeigename').click();
+    expect(await ringed()).toEqual([]);
+  });
+
+  test('Das Feld deckt die Kästen ab — ein Tipp landet im Feld, nicht daneben', async ({ page }) => {
+    await mount(page);
+    const field = page.locator(HOST).getByLabel('Kurzcode');
+    // Ein `sr-only`-Feld wäre 1 px gross; dann träfe ein Tipp auf die Kästen
+    // und das Feld bekäme nie den Fokus.
+    const box = await stableBoundingBox(field);
+    const row = await stableBoundingBox(page.locator(`${HOST} [data-code-cell]`).first());
+    expect(box.height).toBeGreaterThanOrEqual(row.height);
+    expect(box.width).toBeGreaterThan(row.width);
+
+    // Ein Tipp mitten auf den vierten Kasten landet im Feld — der Kasten selbst
+    // ist gar nicht anklickbar, das Feld liegt darüber.
+    const cell = await stableBoundingBox(page.locator(`${HOST} [data-code-cell]`).nth(3));
+    await page.mouse.click(cell.x + cell.width / 2, cell.y + cell.height / 2);
+    await expect(field).toBeFocused();
+  });
+});

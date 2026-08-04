@@ -1051,7 +1051,6 @@
   },
   "addContact": {
     "title": "Kontakt hinzufügen",
-    "codeDigit": "Code-Stelle {{n}}",
     "myCode": "Mein Code",
     "add": "Hinzufügen",
     "addMenu": {
