@@ -1952,7 +1952,10 @@ export async function reportFileReplica(
       fileId,
       deviceId,
       status,
-      deviceName: loadIdentity()?.displayName ?? null,
+      // 961: `||`, nicht `??` — ohne gesetzten Namen ist der Wert leer; die
+      // Geräte-Liste soll dann auf ihre eigene Beschriftung zurückfallen
+      // (`deviceName?.trim() || deviceLabel(...)`) statt eine leere Zeile zu zeigen.
+      deviceName: loadIdentity()?.displayName || null,
     }));
   }
 }

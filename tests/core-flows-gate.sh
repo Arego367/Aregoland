@@ -663,6 +663,16 @@ SMOKE_TESTS=(
   tests/guardian-anchors.smoke.mjs
   tests/account-key-cert.smoke.mjs
   tests/guardian-roster-binding.smoke.mjs
+  # ANMELDEN (961) — wer sein Konto OHNE Namen anlegt, darf nicht die rohe
+  # Geraete-Kennung als Anzeigenamen bekommen. Der stille Erst-Start macht genau
+  # das (createIdentity("")), und der Wert reist von dort als senderName/
+  # authorName mit: gemeinsame Ursache hinter Forgejo #23/#59/#70/#98. Ein
+  # empfaengerseitiges "senderName || senderDeviceId" faengt das NICHT auf — es
+  # sieht einen gefuellten Wert und greift gar nicht erst. Genau die "leise
+  # kaputt"-Klasse: der Betroffene merkt es nie, bei IHM steht sein Name nirgends
+  # im Weg. Der Test haelt beides fest: neue Konten bleiben sauber, und
+  # Bestands-Konten mit Kennung im Blob werden beim Laden genau einmal geheilt.
+  tests/identity-no-name.smoke.mjs
   # GERAETE-STECKBRIEF (941) — Name/Art/App-Version reisen ueber dieselbe
   # Geraete-Liste; "zuletzt gesehen" fuehrt jeder Empfaenger nur lokal. Der Test
   # haelt drei Dinge fest, die leise kaputtgehen koennen: (1) zwei Geraete-Zeilen

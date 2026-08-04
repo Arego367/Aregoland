@@ -110,7 +110,10 @@ export function AppLockSettingsSections({ openSection, onToggle }: AppLockSettin
       const me = loadIdentity();
       await enableBiometric({
         userName: me?.deviceId ?? "aregoland-user",
-        displayName: me?.displayName ?? "Aregoland",
+        // 961: `||`, nicht `??` — ein Konto ohne Namen hat hier jetzt einen
+        // LEEREN Anzeigenamen, und WebAuthn braucht an dieser Stelle einen
+        // nicht-leeren Text (der Schlüsselbund zeigt ihn beim Entsperren).
+        displayName: me?.displayName || "Aregoland",
       });
       setBioOn(true);
       showAppToast({ text: t('appLock.settingsBioOnToast'), type: 'success', durationMs: 2400 });

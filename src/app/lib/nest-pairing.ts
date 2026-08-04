@@ -172,7 +172,10 @@ export async function sendNestPairAnchor(target: NestPairInfo, codeA: string): P
     eudi_hash: eudiHash,
     code_a: codeA,
     account_secret: ensureAccountSecret(),
-    name: self.displayName ?? null,
+    // 961: `||`, nicht `??` — ohne gesetzten Namen ist der Wert leer, und der
+    // Nest-Ableger soll dann „kein Name" sehen (er blendet die Zeile aus),
+    // nicht einen leeren Text anzeigen.
+    name: self.displayName || null,
   });
   const sealed = await encryptStringForRecipient(target.deviceId, target.publicKeyJwk, anchor);
   relayToInbox(target.deviceId, {

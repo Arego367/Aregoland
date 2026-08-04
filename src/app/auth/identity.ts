@@ -375,6 +375,23 @@ async function generateCollisionFreeSoftwareIdentity(): Promise<{
   throw new Error('id_collision_unreachable');
 }
 
+/**
+ * 961: Der Anzeigename eines Kontos ohne eingegebenen Namen ist LEER — nie die
+ * Geräte-ID. Früher fiel er auf `deviceId` zurück; die Kennung wanderte damit in
+ * den gespeicherten Blob, reiste als `senderName`/`authorName` über die Leitung
+ * mit und landete beim Empfänger in der Oberfläche (Forgejo #23/#59/#70/#98).
+ * Ein `senderName || senderDeviceId`-Fallback greift bei so einem Wert gar nicht
+ * erst — er sieht ja einen „Namen". Die Kennung gehört nie in die Oberfläche
+ * (439k/711).
+ *
+ * Leer ist die ehrliche Form: „kein Name gesetzt". Alle Anzeige-Kaskaden kennen
+ * diesen Zustand längst (`ownKnownDisplayName`, `resolveGroupSenderName`,
+ * `share.ts`) und fallen von dort auf die lesbare AL-ID bzw. „Unbekannt" zurück.
+ * Ein Platzhalter-Text als gespeicherter Name wäre falsch: er ließe sich nicht
+ * mehr von einem echten Namen unterscheiden und würde genauso mitreisen.
+ */
+const NO_DISPLAY_NAME = '';
+
 /** Erstellt eine neue Identität, speichert sie lokal und gibt sie zurück. */
 export async function createIdentity(
   displayName: string,
@@ -395,7 +412,7 @@ export async function createIdentity(
 
   const identity: UserIdentity = {
     deviceId,
-    displayName: displayName.trim() || deviceId,
+    displayName: displayName.trim() || NO_DISPLAY_NAME,
     publicKeyJwk,
     privateKeyJwk,
     createdAt: new Date().toISOString(),
@@ -414,7 +431,7 @@ async function createIdentityAndroidKeystore(displayName: string): Promise<UserI
   const deviceId = await deriveDeviceIdFromJwk(cred.publicKeyJwk);
   const identity: UserIdentity = {
     deviceId,
-    displayName: trimmed || deviceId,
+    displayName: trimmed || NO_DISPLAY_NAME,
     publicKeyJwk: cred.publicKeyJwk,
     keystoreAlias: cred.keystoreAlias,
     hardwareSecurityLevel: cred.securityLevel.toLowerCase() as HardwareSecurityLevelLower,
@@ -441,7 +458,7 @@ async function createIdentityWebAuthn(displayName: string): Promise<UserIdentity
   const deviceId = await deriveDeviceIdFromJwk(cred.publicKeyJwk);
   const identity: UserIdentity = {
     deviceId,
-    displayName: trimmed || deviceId,
+    displayName: trimmed || NO_DISPLAY_NAME,
     publicKeyJwk: cred.publicKeyJwk,
     credentialId: cred.credentialId,
     createdAt: new Date().toISOString(),
@@ -474,6 +491,16 @@ export function loadIdentity(): UserIdentity | null {
     if (parsed && !parsed.deviceId && typeof parsed.aregolandId === 'string') {
       parsed.deviceId = parsed.aregolandId;
       delete parsed.aregolandId;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
+    }
+    // 961: Bestands-Konten, die vor dieser Änderung ohne Namen angelegt wurden,
+    // tragen die Geräte-ID als Anzeigenamen im Blob — und senden sie von dort
+    // aus weiter (jeder `authorName`/`senderName` liest genau dieses Feld). Die
+    // Kennung hier einmalig herausnehmen, sonst würde nur ein NEUES Konto vom
+    // Fix profitieren. Danach ist der Wert leer und die Bedingung greift nie
+    // wieder — es bleibt bei einem einzigen Schreibvorgang.
+    if (parsed && typeof parsed.displayName === 'string' && isDeviceId(parsed.displayName)) {
+      parsed.displayName = NO_DISPLAY_NAME;
       localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
     }
     // 717 (Welle B): Hauptgerät ist eine automatische Wahl, kein gespeichertes
@@ -920,11 +947,12 @@ export function setOwnDeviceName(name: string): void {
 /**
  * 896 — Wie DIESER Mensch bei anderen heißt.
  *
- * `createIdentity('')` (der stille Erst-Start ohne UI-Schritt) fällt für den
- * Anzeigenamen auf die Geräte-ID zurück. Wer danach nirgends einen Namen setzt,
- * erscheint bei jedem Kontakt als Hex-Kennung — der Nutzer-Befund aus
- * Support-Ticket #89 („Eingeladene Mitglieder werden nach Geräte ID angezeigt").
- * Das Onboarding fragt den Namen darum jetzt gleich beim ersten Start ab.
+ * `createIdentity('')` (der stille Erst-Start ohne UI-Schritt) legt das Konto
+ * ohne Anzeigenamen an. Wer danach nirgends einen Namen setzt, erscheint bei
+ * jedem Kontakt namenlos (Anzeige fällt auf die lesbare AL-ID zurück, 961) —
+ * früher stand dort die Hex-Kennung, der Nutzer-Befund aus Support-Ticket #89
+ * („Eingeladene Mitglieder werden nach Geräte ID angezeigt"). Das Onboarding
+ * fragt den Namen darum gleich beim ersten Start ab.
  *
  * Nur der Anzeigename in der Identität wird geschrieben: das Profil leitet
  * Vor-/Nachname daraus ab, solange es selbst noch leer ist (ProfileScreen →
@@ -961,8 +989,20 @@ function applyRecoverState(hash: string, existing: RecoverFoundResult, identity:
     eudiHash: hash,
   };
   saveFsk(fskStatus);
-  // Display name vom Server-Profil übernehmen wenn lokal noch leer
-  if (existing.profile?.displayName && (!identity.displayName || identity.displayName === identity.deviceId)) {
+  // Display name vom Server-Profil übernehmen, wenn lokal noch keiner steht.
+  //
+  // 961 — beide Seiten der Übernahme prüfen auf eine Geräte-Kennung, nicht nur
+  // auf Leere:
+  //  • `identity` ist eine durchgereichte Kopie, die aus einem noch ungeheilten
+  //    Bestands-Blob stammen kann; ein Vergleich nur gegen die EIGENE Geräte-ID
+  //    ließe eine fremde Alt-Kennung als „Name" stehen.
+  //  • Der Server-Wert selbst kann eine Alt-Kennung sein (Verzeichnis-Eintrag
+  //    von vor 961) — die darf nicht in den frisch geheilten Blob zurück.
+  if (
+    existing.profile?.displayName &&
+    !isDeviceId(existing.profile.displayName) &&
+    (!identity.displayName || isDeviceId(identity.displayName))
+  ) {
     const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
     stored.displayName = existing.profile.displayName;
     localStorage.setItem(STORAGE_KEY, JSON.stringify(stored));
@@ -987,7 +1027,10 @@ export async function addThisDeviceToEudi(
   opts: CreateIdentityOptions = {},
 ): Promise<UserIdentity> {
   const normalized = hash.trim();
-  const displayName = existing.profile?.displayName?.trim();
+  // 961: Ein Verzeichnis-Eintrag von vor dieser Änderung kann die Geräte-ID als
+  // „Namen" führen — das neue Gerät darf sie nicht übernehmen.
+  const rawProfileName = existing.profile?.displayName?.trim();
+  const displayName = rawProfileName && !isDeviceId(rawProfileName) ? rawProfileName : '';
 
   let identity: UserIdentity;
   let attestation: string | null = null;
@@ -998,7 +1041,7 @@ export async function addThisDeviceToEudi(
     const deviceId = await deriveDeviceIdFromJwk(cred.publicKeyJwk);
     identity = {
       deviceId,
-      displayName: displayName || deviceId,
+      displayName: displayName || NO_DISPLAY_NAME,
       publicKeyJwk: cred.publicKeyJwk,
       keystoreAlias: cred.keystoreAlias,
       hardwareSecurityLevel: cred.securityLevel.toLowerCase() as HardwareSecurityLevelLower,
@@ -1016,7 +1059,7 @@ export async function addThisDeviceToEudi(
     const deviceId = await deriveDeviceIdFromJwk(cred.publicKeyJwk);
     identity = {
       deviceId,
-      displayName: displayName || deviceId,
+      displayName: displayName || NO_DISPLAY_NAME,
       publicKeyJwk: cred.publicKeyJwk,
       credentialId: cred.credentialId,
       createdAt: new Date().toISOString(),
@@ -1029,7 +1072,7 @@ export async function addThisDeviceToEudi(
     const { deviceId, publicKeyJwk, privateKeyJwk } = await generateCollisionFreeSoftwareIdentity();
     identity = {
       deviceId,
-      displayName: displayName || deviceId,
+      displayName: displayName || NO_DISPLAY_NAME,
       publicKeyJwk,
       privateKeyJwk,
       createdAt: new Date().toISOString(),

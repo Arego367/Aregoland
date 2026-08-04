@@ -14,7 +14,8 @@ import { useTranslation } from 'react-i18next';
 import { motion, AnimatePresence } from "motion/react";
 import { loadIdentity, decodeChildLinkPayload, setKindStatus, getSigningKey, loadAlId, saveAlId } from "@/app/auth/identity";
 import { addGuardianAnchor } from "@/app/lib/guardian-anchors";
-import { signData } from "@/app/auth/crypto";
+import { signData, isDeviceId } from "@/app/auth/crypto";
+import { ownDisplayName } from "@/app/lib/app-helpers";
 import { createSharePayload, encodePayload, decodePayload, registerShortCode, redeemShortCode, isShortCode, type ContactSharePayload } from "@/app/auth/share";
 import { sendSymPairing, learnPairedSignalBundle } from "@/app/lib/contact-pairing";
 import { setContactStatus } from "@/app/lib/chats";
@@ -311,11 +312,15 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
     generateShortCode();
   }, [generate, generateShortCode]);
 
+  // Der ECHTE Name dieses Menschen — leer, wenn er keinen gesetzt hat. 961: die
+  // Geräte-Kennung kommt hier nie mehr rein; `isDeviceId` fängt zusätzlich einen
+  // Bestands-Wert ab, der noch nicht durch die Heilung in `loadIdentity` lief.
   const displayName = useMemo(() => {
+    const own = (raw?: string) => (raw && !isDeviceId(raw) ? raw : "");
     try {
       const p = JSON.parse(localStorage.getItem("aregoland_profile") ?? "{}");
-      return [p.firstName, p.lastName].filter(Boolean).join(" ") || identity?.displayName || "";
-    } catch { return identity?.displayName ?? ""; }
+      return [p.firstName, p.lastName].filter(Boolean).join(" ") || own(identity?.displayName);
+    } catch { return own(identity?.displayName); }
   }, [identity]);
 
   const handleShare = async () => {
@@ -325,7 +330,9 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
       try {
         await navigator.share({
           title: "Aregoland",
-          text: t('qrScreen.shareText', { name: displayName }),
+          // 961: „{{name}} auf Aregoland hinzufügen" darf nicht mit einem leeren
+          // Namen rausgehen — ohne echten Namen die lesbare AL-ID nehmen.
+          text: t('qrScreen.shareText', { name: displayName || ownDisplayName() }),
           url: shareUrl,
         });
       } catch { /* user cancelled */ }
@@ -687,8 +694,10 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                   )}
                 </div>
 
-                {/* Name + ID */}
-                <h2 className="text-2xl font-bold mb-1 text-center text-fg">{displayName}</h2>
+                {/* Name + ID. 961: Wer keinen Namen gesetzt hat, bekommt hier
+                    KEINE leere Überschrift — die AL-ID direkt darunter ist dann
+                    das, was ihn ausweist (früher stand oben die Geräte-Kennung). */}
+                {displayName && <h2 className="text-2xl font-bold mb-1 text-center text-fg">{displayName}</h2>}
                 <p className="text-accent font-mono tracking-widest text-lg mb-6 bg-accent-soft px-3 py-1 rounded-lg border border-accent/30">
                   {displayId || t('profile.idPending')}
                 </p>

@@ -123,7 +123,7 @@ import { spaceEventAllowed } from "@/app/lib/menschen-rooms";
 import { markChannelRead, seedChannelRead, channelHasUnseen, countUnseenChannels } from "@/app/lib/space-chat-unread";
 import { redistributeFolderKeysToMember } from "@/app/lib/space-cloud-folder-key-sync";
 import { signData, isDeviceId } from "@/app/auth/crypto";
-import { resolveSenderDisplayName } from "@/app/lib/app-helpers";
+import { resolveSenderDisplayName, ownDisplayName, ownKnownDisplayName } from "@/app/lib/app-helpers";
 import SpaceCloudTab from "./SpaceCloudTab";
 import {
   isChannelEncryptedReady,
@@ -1380,9 +1380,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const childForReport = absenceIsParent && absenceSelectedChild ? absenceSelectedChild : undefined;
     // Bug 4: Kind ist oft kein Space-Member — Anzeigename mitspeichern, sonst
     // zeigt das Board die rohe ID.
+    // 961: Für einen selbst den AUFGELÖSTEN Namen mitspeichern (echter Name →
+    // lesbare AL-ID), nicht das rohe Feld — ohne gesetzten Namen wäre es leer und
+    // das Board stünde ohne Beschriftung da. Bewusst `ownKnownDisplayName` und
+    // nicht `ownDisplayName`: der Platzhalter „Unbekannt" darf nie als Name in
+    // einen synchronisierten Datensatz einfrieren, sonst ließe er sich beim
+    // Empfänger nicht mehr von einem echten Namen unterscheiden.
     const displayName = childForReport
       ? absenceLinkedChildren.find(c => c.child_id === childForReport)?.displayName
-      : identity.displayName;
+      : (ownKnownDisplayName() ?? undefined);
     const record = {
       memberId: childForReport ?? identity.deviceId,
       spaceId: selectedSpace.id,
@@ -13353,7 +13359,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 <p className="text-sm text-fg-muted leading-relaxed">{t('spaces.joinReqDisplayName')}</p>
                 <div className="bg-surface border border-line rounded-xl px-3 py-2">
                   <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-0.5">{t('spaces.joinReqDisplayNameLabel')}</p>
-                  <p className="text-sm text-fg font-medium">{identity?.displayName ?? ""}</p>
+                  {/* 961: Ein Konto ohne gesetzten Namen hat hier einen LEEREN
+                      Anzeigenamen (früher stand die Geräte-Kennung drin). Ein
+                      leeres Feld unter der Beschriftung „Dein Anzeigename" sieht
+                      kaputt aus — darum dieselbe Kaskade wie überall sonst:
+                      echter Name → lesbare AL-ID → „Unbekannt". */}
+                  <p className="text-sm text-fg font-medium">{ownDisplayName()}</p>
                 </div>
               </div>
             )}

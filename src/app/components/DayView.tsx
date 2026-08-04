@@ -109,7 +109,8 @@ import {
 import WeekPlanDialog, { WeekPlanImpulse } from "./WeekPlanDialog";
 import { loadIdentity } from "@/app/auth/identity";
 import { loadContacts } from "@/app/auth/contacts";
-import { localContactNickname } from "@/app/lib/app-helpers";
+import { localContactNickname, resolveMemberName } from "@/app/lib/app-helpers";
+import { isDeviceId } from "@/app/auth/crypto";
 import Button from "./Button";
 import CollapsibleSection from "./CollapsibleSection";
 import TextField from "./TextField";
@@ -3268,6 +3269,22 @@ function blockedHint(
 }
 
 /**
+ * 961 — Anzeigename eines eingeladenen Mitglieds fürs Rendern.
+ *
+ * `m.name` ist der Name, den das andere Gerät mitgeschickt hat. Verlassen kann
+ * man sich darauf nicht: bei einem Konto ohne gesetzten Namen fehlt er (und war
+ * früher die rohe Geräte-Kennung, die so als „Name" mitreiste). Der bisherige
+ * Rückfall `m.name || m.deviceId` schrieb die Kennung damit direkt in Chip,
+ * Initial und Tooltip — genau das, was nie in der Oberfläche stehen darf
+ * (439k/711). Stattdessen die übliche Kaskade: Kontakte/Profil → AL-ID →
+ * „Unbekannt". Aufgelöst wird beim RENDERN, nicht beim Empfang, damit ein später
+ * gelernter Name auch für alte Einträge greift.
+ */
+function invitedMemberName(m: { deviceId: string; name: string }, myDeviceId: string): string {
+  return m.name && !isDeviceId(m.name) ? m.name : resolveMemberName(m.deviceId, myDeviceId);
+}
+
+/**
  * Inline-Status-Marker direkt am Item (1149): zeigt nur andere Mitglieder
  * (nicht den eigenen User), die das geteilte Item bereits auf done/snoozed
  * gesetzt haben. Eigene Erledigung bleibt durch die Checkbox sichtbar.
@@ -3295,10 +3312,10 @@ function InlineMemberStatus({
   if (others.length === 1) {
     const m = others[0];
     const status = m.status as "done" | "snoozed";
-    const displayName = (m.name || m.deviceId).split(" ")[0];
+    const displayName = invitedMemberName(m, myDeviceId).split(" ")[0];
     return (
       <span
-        title={`${m.name}: ${statusLabel(status)}`}
+        title={`${invitedMemberName(m, myDeviceId)}: ${statusLabel(status)}`}
         className={`inline-flex items-center gap-0.5 h-4 px-1.5 rounded-full text-[10px] font-semibold border shrink-0 ${
           status === "done"
             ? "bg-accent-soft border-accent/30 text-accent"
@@ -3316,12 +3333,12 @@ function InlineMemberStatus({
   return (
     <span className="inline-flex items-center -space-x-1.5 shrink-0">
       {visible.map((m) => {
-        const initial = (m.name || m.deviceId).slice(0, 1).toUpperCase();
+        const initial = invitedMemberName(m, myDeviceId).slice(0, 1).toUpperCase();
         const status = m.status as "done" | "snoozed";
         return (
           <span
             key={m.deviceId}
-            title={`${m.name}: ${statusLabel(status)}`}
+            title={`${invitedMemberName(m, myDeviceId)}: ${statusLabel(status)}`}
             className={`relative inline-flex items-center justify-center w-5 h-5 rounded-full text-[9px] font-bold border-2 border-line ${
               status === "done" ? "bg-accent text-accent-fg" : "bg-warning text-warning-fg"
             }`}
@@ -3367,13 +3384,13 @@ function MemberRow({
     <div className="mt-1.5 flex items-center gap-2 flex-wrap">
       <div className="flex items-center -space-x-1.5">
         {members.slice(0, 5).map((m) => {
-          const initial = (m.name || m.deviceId).slice(0, 1).toUpperCase();
+          const initial = invitedMemberName(m, myDeviceId).slice(0, 1).toUpperCase();
           const isMe = m.deviceId === myDeviceId;
           const statusLabel =
             m.status === 'done' ? t("day.memberStatusDone")
             : m.status === 'snoozed' ? t("day.memberStatusSnoozed")
             : t("day.memberStatusOpen");
-          const tooltip = `${m.name}: ${statusLabel}`;
+          const tooltip = `${invitedMemberName(m, myDeviceId)}: ${statusLabel}`;
           return (
             <div
               key={m.deviceId}
@@ -3433,12 +3450,12 @@ function ListMemberStrip({
     <div className="mt-1 flex items-center gap-2">
       <div className="flex items-center -space-x-1.5">
         {members.slice(0, 5).map((m) => {
-          const initial = (m.name || m.deviceId).slice(0, 1).toUpperCase();
+          const initial = invitedMemberName(m, myDeviceId).slice(0, 1).toUpperCase();
           const isMe = m.deviceId === myDeviceId;
           return (
             <div
               key={m.deviceId}
-              title={m.name}
+              title={invitedMemberName(m, myDeviceId)}
               className={`w-4 h-4 rounded-full text-[8px] font-bold flex items-center justify-center border ${
                 isMe
                   ? "bg-accent border-accent-fg text-accent-fg"

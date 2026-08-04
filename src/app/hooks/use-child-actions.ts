@@ -21,6 +21,7 @@ import { isMyChild, getChildDisplayName, getChildPublicKey, removeLinkedChildFro
 import { removeFamilyGroupsFromCreator } from "@/app/lib/family-group";
 import { buildPersonIndex } from "@/app/lib/person-identity";
 import { getAccountRoster } from "@/app/lib/account-devices";
+import { ownKnownDisplayName } from "@/app/lib/app-helpers";
 import { approveContactForChild } from "@/app/lib/contact-grants";
 import { isGuardianAnchored } from "@/app/lib/guardian-anchors";
 import { relockAfterGuardianLoss } from "@/app/auth/fsk";
@@ -826,7 +827,12 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
         guardianId: identity.deviceId,
         childId,
         contactDeviceId: fromId,
-        contactDisplayName: identity.displayName || fromId,
+        // 961: NIE auf `fromId` ausweichen — das ist eine rohe Geräte-ID, und sie
+        // stünde beim Kind dauerhaft als Kontakt-Name in der Liste. Der eigene
+        // Name kommt über die Anzeige-Kaskade (echter Name → lesbare AL-ID);
+        // weiß die nichts, geht der Name leer mit und `approveContactForChild`
+        // lässt ihn weg (das Kind zeigt dann seine übliche Notlösung).
+        contactDisplayName: ownKnownDisplayName() ?? '',
         contactPublicKeyJwk: ownDevice.publicKeyJwk,
         childPublicKeyJwk: getChildPublicKey(childId),
       }).catch(() => {});

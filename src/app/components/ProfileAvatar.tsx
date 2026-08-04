@@ -2,19 +2,23 @@ import { useState, useEffect, forwardRef } from "react";
 import type { ButtonHTMLAttributes } from "react";
 import { useTranslation } from "react-i18next";
 import { loadAlId } from "@/app/auth/identity";
+import { isDeviceId } from "@/app/auth/crypto";
 import { useSupportUnread } from "@/app/hooks/use-support-unread";
 
 function loadAvatar(): { avatarBase64: string | null; initials: string } {
   try {
     const profile = JSON.parse(localStorage.getItem("aregoland_profile") ?? "{}");
     const identity = JSON.parse(localStorage.getItem("aregoland_identity") ?? "{}");
-    // 448bd: Ohne gesetzten Namen trägt identity.displayName die rohe Geräte-ID
-    // (Hex) — die Initialen wären dann Hex-Zeichen (Aras: „zeigt Anfang der
-    // Geräte-ID, nicht die AL-ID"). Stattdessen die öffentliche AL-ID nehmen,
-    // wie überall sonst, wo früher die Geräte-ID stand.
+    // 448bd: Ohne gesetzten Namen wären die Initialen Hex-Zeichen der Geräte-ID
+    // (Aras: „zeigt Anfang der Geräte-ID, nicht die AL-ID"). Stattdessen die
+    // öffentliche AL-ID nehmen, wie überall sonst, wo früher die Geräte-ID stand.
+    // 961: Seit dem Wurzel-Fix ist der Name in so einem Fall leer; diese Stelle
+    // liest den Blob aber ROH (ohne `loadIdentity`, das Alt-Werte heilt), darum
+    // zusätzlich per `isDeviceId` gegen jede Kennung sperren — auch gegen eine
+    // fremde, die ein Alt-Wert hier hinterlassen haben könnte.
     const hasRealName =
       !!profile.firstName ||
-      (!!identity.displayName && identity.displayName !== identity.deviceId);
+      (!!identity.displayName && !isDeviceId(identity.displayName));
     const nameSource = hasRealName
       ? (profile.firstName
           ? `${profile.firstName} ${profile.lastName ?? ""}`

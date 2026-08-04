@@ -9,6 +9,8 @@ import type { Space } from "@/app/lib/spaces-domain";
 import type { UserIdentity } from "@/app/auth/identity";
 import type { AbsenceStatusType } from "@/app/types";
 import { getAbsencesBySpace, subscribeAbsenceChanged } from "@/app/lib/member-absence";
+import { resolveMemberName } from "@/app/lib/app-helpers";
+import { isDeviceId } from "@/app/auth/crypto";
 
 type StatusFilter = "all" | AbsenceStatusType;
 type StatusSort = "name" | "date";
@@ -144,8 +146,15 @@ export default function StatusTab({ selectedSpace, identity, statusFilter, setSt
                   <div className="text-lg mt-0.5">{typeIcon(absence.type)}</div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
+                      {/* 961: Jede Stufe muss auf eine Geräte-Kennung prüfen, nicht
+                          nur auf „gesetzt". Die letzte Stufe war die rohe `memberId`
+                          — genau das, was nie in der Oberfläche stehen darf; und
+                          `??` liess ein leeres Feld durch, statt weiterzureichen.
+                          Ende der Kaskade ist jetzt `resolveMemberName` (Kontakte /
+                          Profil / AL-ID / „Unbekannt"). */}
                       <span className="text-sm font-semibold text-fg truncate">
-                        {member?.displayName ?? absence.displayName ?? absence.memberId}
+                        {[member?.displayName, absence.displayName].find(n => n && !isDeviceId(n))
+                          ?? resolveMemberName(absence.memberId, identity?.deviceId ?? "")}
                       </span>
                       <span className="text-[10px] px-1.5 py-0.5 rounded bg-surface text-fg-muted shrink-0">
                         {t(`spaces.absenceType${absence.type.charAt(0).toUpperCase() + absence.type.slice(1)}`)}
