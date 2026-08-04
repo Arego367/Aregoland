@@ -101,7 +101,7 @@ async function measure(page: Page, caseId: string, dark: boolean): Promise<Measu
   // Erst zur Ruhe kommen lassen. Mehrere Schirme rendern nach dem Mounten noch
   // ein paarmal nach (sie fragen beim Start Daten ab); ein Klick mitten hinein
   // findet den Knopf zwar, verliert ihn aber wieder, bevor er landet.
-  if (trigger.length > 0) await page.waitForTimeout(600);
+  if (trigger.length > 0) await page.waitForTimeout(1_000);
 
   for (const step of trigger) {
     // Erst IM Fall suchen, dann erst im ganzen Dokument.
@@ -139,7 +139,10 @@ async function measure(page: Page, caseId: string, dark: boolean): Promise<Measu
         }
       }
     }
-    await page.waitForTimeout(250);
+    // Zwischen zwei Schritten muss der Schirm nachziehen koennen: ein Reiter-
+    // Wechsel oder eine aufklappende Karte rendert neu, und der naechste Knopf
+    // steht erst danach da.
+    await page.waitForTimeout(500);
   }
 
   return page.evaluate(async () => {

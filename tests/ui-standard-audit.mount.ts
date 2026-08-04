@@ -57,6 +57,7 @@ import RoomTaskTemplatesSection from '@/app/components/RoomTaskTemplatesSection'
 import { CloudFolderGalleryView } from '@/app/components/CloudFolderGalleryView';
 import KreisScreen from '@/app/components/KreisScreen';
 import CloudScreen from '@/app/components/CloudScreen';
+import DeviceConfirmBanner from '@/app/components/settings/DeviceConfirmBanner';
 
 export const HOST_ID = 'ui-standard-audit-host';
 
@@ -188,6 +189,14 @@ function seedStorage(): void {
   // Ein volles Haus, nicht nur Name und Kennung: der Haus-Schirm liest Mitglieder,
   // Kanaele und Raeume und zeigt ohne die nur Zurueck und Menue.
   localStorage.setItem('aregoland_spaces', JSON.stringify([SPACE]));
+  // Verknuepfte Kinder — ohne die zeigen Familien-Gruppen und der
+  // Familien-Reiter gar nichts an.
+  localStorage.setItem(
+    'aregoland_linked_children',
+    JSON.stringify([
+      { childId: 'AL-TEST-KIND-0009', displayName: 'Mia Wilkat', firstName: 'Mia', lastName: 'Wilkat', alId: 'AL-TEST-KIND-0009', fsk: 6 },
+    ]),
+  );
   // Ohne Vorlage bleibt der Vorlagen-Bereich im Haus leer — dann gibt es auch
   // kein Anwenden-Blatt zu oeffnen.
   localStorage.setItem(
@@ -312,7 +321,18 @@ const VERSIONS = [
  * Alle Faelle, die gemessen werden. Der Schluessel ist die Kennung im Bericht,
  * `deck` das Modul-Deckblatt, aus dem der Fall stammt.
  */
-export const CASES: Record<string, { deck: string; render: () => React.ReactElement; open?: string[] }> = {
+export const CASES: Record<string, {
+  deck: string;
+  render: () => React.ReactElement;
+  open?: string[];
+  /**
+   * Nachschlag auf den Grund-Bestand, nur fuer diesen Fall. Fuer Schirme, die
+   * genau das Gegenteil des Normalfalls brauchen — der Geraete-Bestaetigungs-
+   * Balken zum Beispiel zeigt sich NUR auf einem noch unbestaetigten Geraet und
+   * verschwindet stumm, solange `aregoland_device_trusted` auf `true` steht.
+   */
+  seed?: () => void;
+}> = {
   // ── 911 Haus ────────────────────────────────────────────────────────────
   'haus/teilnehmer-blatt': {
     deck: '911',
@@ -592,6 +612,18 @@ export const CASES: Record<string, { deck: string; render: () => React.ReactElem
       } as never),
   },
 
+  'konto/geraet-bestaetigen': {
+    deck: '914',
+    // Der Balken zeigt sich nur auf einem noch unbestaetigten Geraet — UND der
+    // Dialog kommt nur, wenn KEIN Nachweis mitgereist ist: liegt einer lokal
+    // vor, siegelt der Knopf mit einem Tipp durch, ganz ohne Dialog.
+    seed: () => {
+      localStorage.setItem('aregoland_device_trusted', 'false');
+      localStorage.removeItem('aregoland_eudi_hash');
+    },
+    open: ['button:has-text("Gerät bestätigen")'],
+    render: () => React.createElement(DeviceConfirmBanner, {} as never),
+  },
   // ── 917 Wetter ──────────────────────────────────────────────────────────
   'wetter/ort-suchen': {
     deck: '917',
@@ -802,6 +834,7 @@ export async function mountCase(caseId: string, dark: boolean): Promise<void> {
 
   await ensureRealKeyPair();
   seedStorage();
+  entry.seed?.();
   await i18n.changeLanguage('de');
   // Erst SPEICHERN, dann anwenden. Die App laeuft im ausgeblendeten `#root`
   // weiter und wendet ihr gespeichertes Theme beim Hochfahren selbst an —
