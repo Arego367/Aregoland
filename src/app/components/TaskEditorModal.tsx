@@ -28,7 +28,6 @@ import {
   Lock,
   CornerDownRight,
   ChevronRight,
-  ChevronDown,
   CalendarDays,
   ListChecks,
   SquareCheck,
@@ -59,7 +58,8 @@ import {
 } from "@/app/lib/tasks";
 import { buildRRule, parseRRule, expandRecurrence } from "@/app/lib/rrule";
 import Button from "./Button";
-import CollapsibleSection from "./CollapsibleSection";
+import CollapsibleSection, { SectionRow } from "./CollapsibleSection";
+import Badge from "./Badge";
 import TextField from "./TextField";
 import NumberField from "./NumberField";
 import ColorPicker from "./ColorPicker";
@@ -263,6 +263,14 @@ function blockerToDependency(b: BlockerEntry): TaskDependency | null {
   }
   return null; // Drafts löst handleSave über onCreateBlockerTask auf.
 }
+
+/**
+ * Die eine Flaeche fuer JEDE Blocker-Zeile — aufklappend oder nicht (0.1.36).
+ * Bewusst eine Konstante: traegt eine der beiden Bauarten eine andere Klasse,
+ * ist genau das Zwei-Bauarten-Problem zurueck, das die geteilte Zeilen-
+ * Grundlage loesen soll.
+ */
+const BLOCKER_ROW_CLASS = "rounded-xl bg-surface border border-line overflow-hidden";
 
 export default function TaskEditorModal({
   initial,
@@ -875,53 +883,63 @@ export default function TaskEditorModal({
                       ? `task-${b.sourceTaskId}`
                       : `event-${b.sourceEventId}`;
                 const isExpanded = b.kind === 'task' && expandedBlocker === idx;
+                const label = blockerLabel(b);
+                const icon =
+                  b.kind === 'event' ? (
+                    <CalendarDays size={16} className="text-fg-muted" aria-hidden="true" />
+                  ) : b.kind === 'draft' ? (
+                    <Sparkles size={16} className="text-accent" aria-hidden="true" />
+                  ) : allTasks?.find((s) => s.id === b.sourceTaskId)?.listId ? (
+                    <ListChecks size={16} className="text-fg-muted" aria-hidden="true" />
+                  ) : (
+                    <SquareCheck size={16} className="text-fg-muted" aria-hidden="true" />
+                  );
+                // Freier Titel (0.1.36): der Entwurfs-Hinweis gehoert an den Namen.
+                // Er ist ein Schildchen, nichts Bedienbares — nur Bedienbares waere
+                // im Titel verboten.
+                const rowTitle = b.kind === 'draft' ? (
+                  <span className="flex items-center gap-2 min-w-0">
+                    <span className="truncate text-sm font-semibold text-fg">{label}</span>
+                    <Badge tone="accent">{t("day.editorBlockerNewBadge")}</Badge>
+                  </span>
+                ) : label;
+                // Loeschen sitzt in der Rand-Zone `headerEnd` — sie ist Geschwister
+                // des Klapp-Knopfes, nie in ihm (ein Knopf im Knopf waere ungueltig).
+                const removeButton = readOnly ? undefined : (
+                  <button
+                    type="button"
+                    onClick={() => removeBlocker(idx)}
+                    aria-label={t("day.editorBlockerRemove")}
+                    className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-fg-muted hover:text-fg hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  >
+                    <X size={16} aria-hidden="true" />
+                  </button>
+                );
+                // Nur die Aufgaben-Zeile hat etwas zum Aufklappen. Die anderen
+                // beiden kommen aus DERSELBEN Zeilen-Grundlage (0.1.36), damit die
+                // Liste nicht zwei Bauarten mit unterschiedlicher Hoehe mischt.
+                if (b.kind !== 'task') {
+                  return (
+                    <SectionRow
+                      key={rowKey}
+                      className={BLOCKER_ROW_CLASS}
+                      leading={icon}
+                      title={rowTitle}
+                      headerEnd={removeButton}
+                    />
+                  );
+                }
                 return (
-                  <div key={rowKey} className="rounded-xl bg-surface border border-line">
-                    <div className="flex items-center gap-2 px-3 py-2">
-                      {b.kind === 'event' ? (
-                        <CalendarDays size={16} className="shrink-0 text-fg-muted" aria-hidden="true" />
-                      ) : b.kind === 'draft' ? (
-                        <Sparkles size={16} className="shrink-0 text-accent" aria-hidden="true" />
-                      ) : allTasks?.find((s) => s.id === b.sourceTaskId)?.listId ? (
-                        <ListChecks size={16} className="shrink-0 text-fg-muted" aria-hidden="true" />
-                      ) : (
-                        <SquareCheck size={16} className="shrink-0 text-fg-muted" aria-hidden="true" />
-                      )}
-                      <span className="flex-1 min-w-0 truncate text-sm text-fg">
-                        {blockerLabel(b)}
-                      </span>
-                      {b.kind === 'draft' && (
-                        <span className="shrink-0 px-1.5 py-0.5 rounded-full bg-accent-soft text-accent text-[10px] font-bold uppercase">
-                          {t("day.editorBlockerNewBadge")}
-                        </span>
-                      )}
-                      {b.kind === 'task' && (
-                        <button
-                          type="button"
-                          onClick={() => setExpandedBlocker(isExpanded ? null : idx)}
-                          aria-label={t("day.editorBlockerSettings")}
-                          aria-expanded={isExpanded}
-                          className="shrink-0 p-2 -my-1 rounded-lg text-fg-muted hover:text-fg hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-accent"
-                        >
-                          <ChevronDown
-                            size={16}
-                            className={`transition-transform ${isExpanded ? "rotate-180" : ""}`}
-                            aria-hidden="true"
-                          />
-                        </button>
-                      )}
-                      {!readOnly && (
-                        <button
-                          type="button"
-                          onClick={() => removeBlocker(idx)}
-                          aria-label={t("day.editorBlockerRemove")}
-                          className="shrink-0 p-2 -my-1 rounded-lg text-fg-muted hover:text-fg hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-accent"
-                        >
-                          <X size={16} aria-hidden="true" />
-                        </button>
-                      )}
-                    </div>
-                    {isExpanded && b.kind === 'task' && (
+                  <CollapsibleSection
+                    key={rowKey}
+                    className={BLOCKER_ROW_CLASS}
+                    leading={icon}
+                    title={label}
+                    isOpen={isExpanded}
+                    onToggle={() => setExpandedBlocker(isExpanded ? null : idx)}
+                    headerEnd={removeButton}
+                  >
+                    {(
                       <div className="px-3 pb-3 space-y-2 border-t border-line pt-2">
                         {/* Genau EINE aus zwei Möglichkeiten → Auswahl-Pillen
                             (0.1.15) statt zweier roher Radio-Kästchen: die
@@ -1004,7 +1022,7 @@ export default function TaskEditorModal({
                         </p>
                       </div>
                     )}
-                  </div>
+                  </CollapsibleSection>
                 );
               })}
             </div>

@@ -81,6 +81,7 @@ export default function AccountLockedModal({ onUnlock, onOpenEmergencyContacts }
           onChange={(v) => { setInput(v); setError(null); }}
           placeholder={t('settings.accountLockedHashLabel')}
           error={error ?? undefined}
+          charwise
           autoFocus
           className="mb-3"
         />

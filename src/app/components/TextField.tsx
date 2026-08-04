@@ -188,6 +188,7 @@ type TextFieldFormProps =
       form?: "text";
       suggestions?: TextFieldSuggestion[];
       buttons?: TextFieldButtons;
+      charwise?: boolean;
       length?: never;
       charset?: never;
     }
@@ -195,6 +196,7 @@ type TextFieldFormProps =
       form: "multiline";
       suggestions?: never;
       buttons?: TextFieldButtons;
+      charwise?: boolean;
       length?: never;
       charset?: never;
     }
@@ -202,16 +204,19 @@ type TextFieldFormProps =
       form: "search";
       suggestions?: TextFieldSuggestion[];
       buttons?: never;
+      charwise?: never;
       length?: never;
       charset?: never;
     }
-  | { form: "password"; suggestions?: never; buttons?: never; length?: never; charset?: never }
-  | { form: "date"; suggestions?: never; buttons?: never; length?: never; charset?: never }
-  | { form: "time"; suggestions?: never; buttons?: never; length?: never; charset?: never }
+  | { form: "password"; suggestions?: never; buttons?: never; charwise?: never; length?: never; charset?: never }
+  | { form: "date"; suggestions?: never; buttons?: never; charwise?: never; length?: never; charset?: never }
+  | { form: "time"; suggestions?: never; buttons?: never; charwise?: never; length?: never; charset?: never }
   | {
       form: "code";
       suggestions?: never;
       buttons?: never;
+      /** `code` malt seine Kästen ohnehin gleichmäßig und setzt es selbst. */
+      charwise?: never;
       /** Wie viele Zeichen der Code hat — so viele Kästen stehen da. */
       length: number;
       /**
@@ -289,6 +294,7 @@ const TextField = forwardRef<TextFieldElement, TextFieldProps>(function TextFiel
     spellCheck,
     autoCapitalize,
     autoCorrect,
+    charwise,
     maxLength,
     name,
     onFocus,
@@ -659,6 +665,11 @@ const TextField = forwardRef<TextFieldElement, TextFieldProps>(function TextFiel
   } as const;
 
   const textSize = size === "sm" ? "text-xs" : "text-sm";
+  // `charwise` (0.1.37): der Wert wird Zeichen für Zeichen abgetippt und
+  // verglichen — in einer Fließtext-Schrift sind 0/O und 1/l nicht zu
+  // unterscheiden. WELCHE Schrift daraus folgt, entscheidet der Baustein;
+  // der Aufrufer sagt nur, was für ein Wert im Feld steht.
+  const charwiseClass = charwise ? "font-mono tracking-wide" : undefined;
 
   return (
     <div className={cn("w-full", className)}>
@@ -748,6 +759,7 @@ const TextField = forwardRef<TextFieldElement, TextFieldProps>(function TextFiel
             className={cn(
               CONTROL_BASE,
               textSize,
+              charwiseClass,
               "py-2.5 min-h-[44px] resize-none",
               // Ein Knopf in der Hülle bringt seinen eigenen Abstand mit.
               startButtons.length ? "ps-1" : "ps-3",
@@ -778,6 +790,7 @@ const TextField = forwardRef<TextFieldElement, TextFieldProps>(function TextFiel
             className={cn(
               CONTROL_BASE,
               textSize,
+              charwiseClass,
               "min-h-[44px]",
               // Die Lupe bringt links schon Abstand mit, das Kreuz rechts auch —
               // ein Knopf in der Hülle genauso.

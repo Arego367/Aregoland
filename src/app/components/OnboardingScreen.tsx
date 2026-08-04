@@ -917,6 +917,7 @@ export default function OnboardingScreen({ onComplete }: Props) {
                     onChange={(v) => { setRecoverProof(v); if (recoverError) setRecoverError(null); }}
                     placeholder={t("onboarding.recoverProofPlaceholder")}
                     hint={t("onboarding.recoverProofHint")}
+                    charwise
                     inputMode="text"
                     autoCapitalize="characters"
                     autoCorrect="off"

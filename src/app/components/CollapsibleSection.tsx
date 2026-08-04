@@ -69,6 +69,18 @@ type CollapsibleSectionTitleProps =
 
 type CollapsibleSectionProps = CollapsibleSectionBaseProps & CollapsibleSectionTitleProps;
 
+/**
+ * Props der `SectionRow` — dieselben wie beim Aufklapper, abzueglich alles
+ * dessen, was mit dem Auf- und Zuklappen zu tun hat (`isOpen`, `onToggle`,
+ * `summary`, `children`, `ariaLabel`). Ein freier Titel braucht hier KEIN
+ * `ariaLabel`: die Zeile ist kein Bedienelement und hat darum keinen Namen zu
+ * tragen.
+ */
+export type SectionRowProps = Omit<
+  CollapsibleSectionBaseProps,
+  "isOpen" | "onToggle" | "summary" | "children"
+> & { title: ReactNode };
+
 // Aufgabe 434c: Farb-Rollen statt harter Grau-Paare.
 const CONTAINER: Record<SectionVariant, string> = {
   slim: "overflow-hidden",
@@ -79,12 +91,107 @@ const CONTAINER: Record<SectionVariant, string> = {
   inline: "",
 };
 
-const HEADER: Record<SectionVariant, string> = {
-  slim: "flex-1 min-w-0 flex items-center gap-3 px-4 py-3.5 hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-accent transition-colors text-start min-h-[44px]",
-  card: "flex-1 min-w-0 flex items-center gap-3 p-3 hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-accent transition-colors text-start min-h-[44px]",
-  inline:
-    "flex-1 min-w-0 flex items-center gap-2 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent transition-colors text-start min-h-[44px]",
+/**
+ * NUR die Geometrie der Zeilen-Mitte — Breite, Ausrichtung, Innenabstand,
+ * Mindesthoehe. Bewusst getrennt von den Knopf-Eigenschaften darunter, damit
+ * `CollapsibleSection` und `SectionRow` (0.1.36) dieselbe Zeilen-Grundlage
+ * teilen: eine Liste, in der nur MANCHE Zeilen aufklappen, darf keine zwei
+ * Bauarten mit unterschiedlicher Hoehe und unterschiedlichen Abstaenden haben.
+ * Es gibt die Geometrie darum nur EINMAL.
+ */
+const HEADER_LAYOUT: Record<SectionVariant, string> = {
+  slim: "flex-1 min-w-0 flex items-center gap-3 px-4 py-3.5 text-start min-h-[44px]",
+  card: "flex-1 min-w-0 flex items-center gap-3 p-3 text-start min-h-[44px]",
+  inline: "flex-1 min-w-0 flex items-center gap-2 rounded-lg text-start min-h-[44px]",
 };
+
+/**
+ * Was nur ein KNOPF traegt: Hover-Faerbung und Fokus-Ring. Eine Zeile ohne
+ * etwas zum Aufklappen bekommt das nicht — sie ist nichts zum Druecken.
+ */
+const HEADER_INTERACTIVE =
+  "hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent transition-colors";
+
+const HEADER: Record<SectionVariant, string> = {
+  slim: `${HEADER_LAYOUT.slim} ${HEADER_INTERACTIVE}`,
+  card: `${HEADER_LAYOUT.card} ${HEADER_INTERACTIVE}`,
+  inline: `${HEADER_LAYOUT.inline} ${HEADER_INTERACTIVE}`,
+};
+
+/**
+ * Das geteilte Zeilen-Stueck von `CollapsibleSection` UND `SectionRow` (0.1.36).
+ * Es gibt die Kopfzeile damit nur EINMAL: derselbe Container je Variante,
+ * dieselben drei Zonen, dieselben Innenabstaende, dieselbe Mindesthoehe. Eine
+ * Liste, in der nur MANCHE Zeilen aufklappen, kann so nicht zwei Bauarten mit
+ * unterschiedlicher Geometrie mischen — es gibt keine zweite Stelle, an der
+ * sie auseinanderlaufen koennte.
+ *
+ * `middle` ist der einzige Unterschied: beim Aufklapper ein `<button>` mit
+ * Pfeil, bei der Zeile ein `<div>` ohne. `below` traegt den aufklappenden
+ * Inhalt und bleibt bei der Zeile leer.
+ */
+function SectionRowShell({
+  variant,
+  className,
+  headerStart,
+  headerEnd,
+  middle,
+  below,
+}: {
+  variant: SectionVariant;
+  className?: string;
+  headerStart?: ReactNode;
+  headerEnd?: ReactNode;
+  middle: ReactNode;
+  below?: ReactNode;
+}) {
+  return (
+    <div className={className ?? CONTAINER[variant]}>
+      {/* Tastatur-Reihenfolge = Lese-Reihenfolge (0.1.36): headerStart, Mitte,
+          headerEnd. Das ergibt sich aus der DOM-Reihenfolge — kein tabIndex. */}
+      <div className={HEADER_ROW[variant]}>
+        {headerStart && <div className="shrink-0 ps-2">{headerStart}</div>}
+        {middle}
+        {headerEnd && <div className="shrink-0">{headerEnd}</div>}
+      </div>
+      {below}
+    </div>
+  );
+}
+
+/**
+ * Der Innenaufbau der Zeilen-Mitte — ebenfalls geteilt, damit Symbol, Titel und
+ * Zweitzeile in beiden Bauarten gleich sitzen und gleich aussehen.
+ */
+function SectionRowContent({
+  variant,
+  leading,
+  title,
+  titleClass,
+  subtitle,
+}: {
+  variant: SectionVariant;
+  leading?: ReactNode;
+  title: ReactNode;
+  titleClass: string;
+  subtitle?: string;
+}) {
+  return (
+    <>
+      {leading && (
+        <div className={variant === "slim" ? "text-fg-muted shrink-0" : "shrink-0"}>{leading}</div>
+      )}
+      <div className="flex-1 min-w-0">
+        {/* Reiner Text bekommt den Titel-Stil; fertig gebauter Inhalt bringt
+            sein Aussehen selbst mit (dann ist `ariaLabel` Pflicht). */}
+        {typeof title === "string" ? <div className={titleClass}>{title}</div> : title}
+        {subtitle && variant === "card" && (
+          <div className="text-xs text-fg-muted truncate">{subtitle}</div>
+        )}
+      </div>
+    </>
+  );
+}
 
 /**
  * Die Kopfzeile ist eine Reihe aus drei Zonen (0.1.36): `headerStart`, der
@@ -137,12 +244,13 @@ export default function CollapsibleSection({
       ? "font-medium text-fg truncate"
       : "text-sm font-semibold text-fg truncate");
 
-  // Tastatur-Reihenfolge = Lese-Reihenfolge (0.1.36): headerStart, Knopf,
-  // headerEnd. Das ergibt sich aus der DOM-Reihenfolge — kein tabIndex noetig.
   return (
-    <div className={className ?? CONTAINER[variant]}>
-      <div className={HEADER_ROW[variant]}>
-        {headerStart && <div className="shrink-0 ps-2">{headerStart}</div>}
+    <SectionRowShell
+      variant={variant}
+      className={className}
+      headerStart={headerStart}
+      headerEnd={headerEnd}
+      middle={
         <button
           type="button"
           onClick={onToggle}
@@ -151,21 +259,13 @@ export default function CollapsibleSection({
           aria-label={ariaLabel}
           className={HEADER[variant]}
         >
-          {leading && (
-            <div className={variant === "slim" ? "text-fg-muted shrink-0" : "shrink-0"}>{leading}</div>
-          )}
-          <div className="flex-1 min-w-0">
-            {/* Reiner Text bekommt den Titel-Stil; fertig gebauter Inhalt bringt
-                sein Aussehen selbst mit (dann ist `ariaLabel` Pflicht). */}
-            {typeof title === "string" ? (
-              <div className={titleClass}>{title}</div>
-            ) : (
-              title
-            )}
-            {subtitle && variant === "card" && (
-              <div className="text-xs text-fg-muted truncate">{subtitle}</div>
-            )}
-          </div>
+          <SectionRowContent
+            variant={variant}
+            leading={leading}
+            title={title}
+            titleClass={titleClass}
+            subtitle={subtitle}
+          />
           {/* Stand als TEXT, nicht nur farbig (0.3) — zugeklappt sichtbar, was
               eingestellt ist. `aria-hidden` nicht: die Sprachausgabe liest ihn
               als Teil des Kopfes mit. */}
@@ -174,8 +274,8 @@ export default function CollapsibleSection({
           )}
           <ChevronDown size={CHEVRON_SIZE[variant]} className={chevronClass} aria-hidden="true" />
         </button>
-        {headerEnd && <div className="shrink-0">{headerEnd}</div>}
-      </div>
+      }
+      below={
       <AnimatePresence initial={false}>
         {isOpen && (
           <motion.div
@@ -194,6 +294,69 @@ export default function CollapsibleSection({
           </motion.div>
         )}
       </AnimatePresence>
-    </div>
+      }
+    />
+  );
+}
+
+/**
+ * `SectionRow` — die NICHT aufklappende Schwester der `CollapsibleSection`
+ * (0.1.36). Fuer Listen, in denen nur MANCHE Zeilen etwas zum Aufklappen haben:
+ * die uebrigen kommen aus derselben Quelle, damit Hoehe, Abstaende und
+ * Innenaufbau nicht auseinanderlaufen. Ohne sie muesste eine solche Liste zwei
+ * Bauarten mischen — schlechter als der Eigenbau, den der Baustein abloest.
+ *
+ * Der Unterschied ist genau einer: die Mitte ist KEIN Knopf und traegt keinen
+ * Pfeil. Kein `isOpen`, kein `onToggle`, kein `aria-expanded`, keine Kinder.
+ *
+ * Bewusst NICHT als `collapsible={false}` an der `CollapsibleSection` gebaut:
+ * ein Knopf, der nicht drueckbar ist, meldet sich der Sprachausgabe trotzdem
+ * als Bedienelement, und `aria-expanded` an etwas, das sich nie oeffnet, ist
+ * eine Falschaussage. Zwei Namen fuer zwei Dinge sind ehrlicher als ein Name
+ * mit einem Schalter.
+ *
+ * Abgrenzung: eine Einstellungs-Zeile mit Bedienelement rechts bleibt
+ * `SettingRow` (0.1.17).
+ */
+export function SectionRow({
+  variant = "slim",
+  title,
+  subtitle,
+  leading,
+  visible = true,
+  className,
+  titleClassName,
+  headerStart,
+  headerEnd,
+}: SectionRowProps) {
+  if (!visible) return null;
+
+  const titleClass =
+    titleClassName ??
+    (variant === "card"
+      ? "font-medium text-fg truncate"
+      : "text-sm font-semibold text-fg truncate");
+
+  return (
+    <SectionRowShell
+      variant={variant}
+      className={className}
+      headerStart={headerStart}
+      headerEnd={headerEnd}
+      middle={
+        /* Dieselbe Geometrie wie die Mitte des Aufklappers (HEADER_LAYOUT), nur
+           ohne dessen Hover-Faerbung und Fokus-Ring — hier ist nichts zu
+           druecken. Darum auch ein `div` und kein `button`. */
+        <div className={HEADER_LAYOUT[variant]}>
+          <SectionRowContent
+            variant={variant}
+            leading={leading}
+            title={title}
+            titleClass={titleClass}
+            subtitle={subtitle}
+          />
+        </div>
+      }
+    />
   );
 }

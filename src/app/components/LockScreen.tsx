@@ -169,6 +169,7 @@ export default function LockScreen({ onUnlock }: Props) {
             disabled={recoveryBusy}
             placeholder={t("appLock.recoveryHashPlaceholder")}
             error={recoveryError ?? undefined}
+            charwise
             autoComplete="off"
             spellCheck={false}
             className="mb-3"
