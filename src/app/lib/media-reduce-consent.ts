@@ -1,0 +1,100 @@
+/**
+ * Erlaubnis zum Vorschau-Ersatz (Aufgabe 940) — der EINE Riegel davor, dass die
+ * App ein schon vorhandenes Original lokal durch sein Vorschaubild ersetzt.
+ *
+ * Aras (940b): „Es ist nicht unser Problem, für jemanden aufzuräumen. Wir dürfen
+ * gerne einen Hinweis geben, aber nicht eigenständig aufräumen. Dafür hätte ich
+ * lieber einen Schalter, der uns quasi die Erlaubnis gibt, das zu tun."
+ *
+ * DEFAULT IST AUS — auf JEDEM Gerät, auch dem Hauptgerät. Ohne diese Erlaubnis
+ * ersetzt kein Weg im Code ein vorhandenes Original durch eine Vorschau. Vorher
+ * entschied das die Wahl „Behalten / Nur Vorschau" je Gerät mit, und die steht auf
+ * jedem Gerät außer dem Hauptgerät standardmäßig auf „nur Vorschau" — es wurde also
+ * weggeräumt, ohne dass je jemand gefragt wurde. Genau das ist hier abgestellt.
+ *
+ * WAS DIE ERLAUBNIS NICHT BETRIFFT:
+ *  - Die Wahl „Behalten / Nur Vorschau" ([[10.12]]) behält ihre andere Bedeutung:
+ *    was ein Gerät von sich aus VORAB holt und hält. Ein Gerät, das eine Datei nie
+ *    hatte, muss sie nicht holen — da wird niemandem etwas weggenommen. Nur das
+ *    Wegnehmen von schon Vorhandenem braucht die Erlaubnis.
+ *  - Der lokale Wolke-Datei-Cache (`cloud-file-cache.ts`) darf weiter ohne
+ *    Erlaubnis geleert werden: reine Kopien von Dateien, die ohnehin in der
+ *    eigenen Cloud liegen — dort geht nichts verloren.
+ *
+ * WO SIE LIEGT: geräte-lokal in `localStorage`, KEIN Server-Feld (eiserne Regel —
+ * der Server speichert nichts). Pro-Gerät-Schlüssel wie beim Speicher-Limit
+ * (`storage-limit.ts`): `aregoland.media.reduce.consent.v1.<deviceId>`. So erbt ein
+ * anderes Konto auf demselben Gerät die Erlaubnis nicht, und sie wandert nicht über
+ * den Geräte-Abgleich mit — jedes Gerät wird einzeln gefragt.
+ *
+ * BEWUSST OHNE `identity.ts`-IMPORT: Dieses Modul hängt am heißen Reduktions-Pfad
+ * von `chat-media.ts`/`diary-media.ts`, und die ziehen die Identitäts-Kette (die
+ * beim Modul-Laden `window` anfasst) heute nicht mit herein. Die Geräte-Kennung
+ * kommt darum direkt aus dem Identitäts-Eintrag im `localStorage` — dasselbe
+ * Muster, das `identity.ts` intern für seine kleinen Lese-Helfer nutzt.
+ */
+
+/** Identitäts-Eintrag im localStorage (Quelle der Geräte-Kennung). */
+const IDENTITY_KEY = "aregoland_identity";
+const KEY_PREFIX = "aregoland.media.reduce.consent.v1.";
+const ON = "1";
+
+export const MEDIA_REDUCE_CONSENT_CHANGED_EVENT = "aregoland-media-reduce-consent-changed";
+
+/** Geräte-Kennung aus dem Identitäts-Eintrag (`null`, wenn kein Konto geladen ist). */
+function ownDeviceId(): string | null {
+  try {
+    const raw = localStorage.getItem(IDENTITY_KEY);
+    if (!raw) return null;
+    const id = JSON.parse(raw) as { deviceId?: unknown };
+    return typeof id.deviceId === "string" && id.deviceId ? id.deviceId : null;
+  } catch {
+    return null;
+  }
+}
+
+function consentKey(): string | null {
+  const deviceId = ownDeviceId();
+  return deviceId ? KEY_PREFIX + deviceId : null;
+}
+
+/**
+ * Hat der Nutzer diesem Gerät erlaubt, vorhandene Originale durch ihr Vorschaubild
+ * zu ersetzen, wenn der Platz eng wird? Default `false`.
+ *
+ * Ohne Konto/ohne lesbaren Speicher ebenfalls `false` — im Zweifel wird NICHT
+ * weggeräumt (dieselbe Richtung wie die eiserne Regel „nie das einzige Exemplar
+ * wegwerfen": lieber behalten als irrtümlich abgeben).
+ */
+export function mayReplaceOriginalWithPreview(): boolean {
+  const key = consentKey();
+  if (!key) return false;
+  try {
+    return localStorage.getItem(key) === ON;
+  } catch {
+    return false;
+  }
+}
+
+/** Erlaubnis dieses Geräts setzen und Änderungs-Ereignis feuern. */
+export function setMediaReduceConsent(allowed: boolean): void {
+  const key = consentKey();
+  if (!key) return;
+  try {
+    if (allowed) localStorage.setItem(key, ON);
+    else localStorage.removeItem(key);
+  } catch {
+    /* Speicher gesperrt — best effort. */
+  }
+  try {
+    window.dispatchEvent(new CustomEvent(MEDIA_REDUCE_CONSENT_CHANGED_EVENT));
+  } catch {
+    /* kein window (Test/SSR) — egal. */
+  }
+}
+
+/** Auf Erlaubnis-Änderungen hören (z.B. aus einem anderen Screen). */
+export function subscribeMediaReduceConsent(fn: () => void): () => void {
+  window.addEventListener(MEDIA_REDUCE_CONSENT_CHANGED_EVENT, fn);
+  return () => window.removeEventListener(MEDIA_REDUCE_CONSENT_CHANGED_EVENT, fn);
+}

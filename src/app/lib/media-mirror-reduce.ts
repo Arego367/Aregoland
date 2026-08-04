@@ -9,6 +9,15 @@
  * sondern hier, NACH einem Sicherungs-Lauf: erst dann steht das eigene Cloud-
  * Exemplar nachweislich, und nur dann darf lokal reduziert werden.
  *
+ * ERLAUBNIS GEHT VOR (940, Aras: „nicht eigenständig aufräumen"): Beide Wege hier
+ * — die Vorschau-Geräte-Reduktion und die Druck-Reduktion — laufen NUR, wenn der
+ * Nutzer diesem Gerät das ausdrücklich erlaubt hat ({@link mayReplaceOriginalWithPreview},
+ * Default AUS). Die Wahl „nur Vorschau" allein reicht nicht: sie steht auf jedem
+ * Gerät außer dem Hauptgerät standardmäßig so, ohne dass je jemand gefragt wurde.
+ * Sie sagt jetzt nur noch, was ein Gerät von sich aus VORAB holt und hält. Einzige
+ * Ausnahme ohne Erlaubnis bleibt der Wolke-Datei-Cache (Phase 1 unten) — reine
+ * Kopien, dort geht nichts verloren.
+ *
  * EISERNE REGEL „nie das einzige Exemplar wegwerfen" (851ag): reduziert wird ein
  * Medium ausschließlich, wenn eine Fassung DIESES Geräts in der eigenen Cloud
  * liegt ({@link listOwnBinaryItemIdsInCloud}). Die eigene Cloud-Fassung ist der
@@ -35,6 +44,7 @@ import { listCachedFileEntries, dropCachedFile } from "@/app/lib/cloud-file-cach
 import { reportFileReplica } from "@/app/lib/cloud-api";
 import { getNestByteTransport, reduceNestObjectToPreview } from "@/app/lib/nest/nest-byte-transport";
 import { shouldMakePreview } from "@/app/lib/media-preview";
+import { mayReplaceOriginalWithPreview } from "@/app/lib/media-reduce-consent";
 
 /** Reduziert die Chat-Medien EINER Herkunft. Gibt zurück, wie viele reduziert wurden. */
 async function reduceMirrorChat(origin: ChatMediaOrigin): Promise<number> {
@@ -98,6 +108,12 @@ async function isConfirmedMirrorDevice(): Promise<boolean> {
  */
 export async function reduceMirrorMedia(): Promise<void> {
   try {
+    // 940: ERSTE Frage — hat der Nutzer diesem Gerät überhaupt erlaubt, vorhandene
+    // Originale durch Vorschauen zu ersetzen? Ohne Erlaubnis passiert hier gar
+    // nichts (kein Cloud-Abgleich, keine Medien-Liste). Die Wahl „nur Vorschau"
+    // allein reicht nicht mehr: sie sagt nur noch, was ein Gerät von sich aus
+    // vorab holt, nicht mehr, was es wieder abgibt.
+    if (!mayReplaceOriginalWithPreview()) return;
     if (!(await isConfirmedMirrorDevice())) return;
     await reduceMirrorChat("direct");
     await reduceMirrorChat("space");
@@ -230,9 +246,15 @@ export async function reduceColdestUnderPressure(): Promise<void> {
     let toFree = p.usageBytes - p.limitBytes * PRESSURE_TARGET_RATIO;
     if (toFree <= 0) return;
     // Phase 1 (851al): erst das Wegwerfbare — den Wolke-Cache — kältester zuerst.
+    // Das braucht KEINE Erlaubnis (940): der Cache hält nur Kopien von Dateien,
+    // die ohnehin in der eigenen Cloud liegen — hier geht nichts verloren.
     toFree -= await evictColdestCache(toFree);
     if (toFree <= 0) return;
-    // Phase 2: erst DANN behaltene Medien (Chat/Tagebuch/Nest) kältester-zuerst reduzieren.
+    // Phase 2: erst DANN behaltene Medien (Chat/Tagebuch/Nest) kältester-zuerst
+    // reduzieren — und DAS nur mit ausdrücklicher Erlaubnis dieses Geräts (940).
+    // Ohne sie bleibt es beim geräumten Cache — steht das Gerät danach immer noch
+    // am Limit, wird trotzdem kein Original angetastet.
+    if (!mayReplaceOriginalWithPreview()) return;
     const candidates = await collectPressureCandidates();
     candidates.sort((a, b) => toMs(a.storedAt) - toMs(b.storedAt)); // kälteste zuerst
     for (const c of candidates) {

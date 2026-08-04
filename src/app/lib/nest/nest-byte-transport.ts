@@ -46,6 +46,7 @@ import {
 import { routingPlan } from "@/app/lib/nest/nest-distribution";
 // 851 Stufe 2 — Spiegelbild behalten statt löschen (not-this), 0.16 + 10.14.
 import { makePreview, shouldMakePreview } from "@/app/lib/media-preview";
+import { mayReplaceOriginalWithPreview } from "@/app/lib/media-reduce-consent";
 import { putNestPreview, getNestPreview, dropNestPreview } from "@/app/lib/nest/nest-preview-store";
 import { getNestPlacements, getNestKnownDeviceIds } from "@/app/lib/nest/nest-placement-sync";
 import {
@@ -315,8 +316,25 @@ class NestByteTransport {
 
     // Sicheres Löschen (not-this): lokal NUR löschen, wenn ein Halter bestätigt hat.
     let droppedLocal = false;
+    let keptLocal = false;
     if (plan.drop) {
-      if (confirmedHolders > 0) {
+      // 940: Lag das Objekt hier schon, BEVOR dieser Lauf begann? Dann wäre das
+      // Löschen ein WEGNEHMEN von schon Vorhandenem und braucht die Erlaubnis
+      // dieses Geräts. War es nie hier (frisch angeboten, nur durchgereicht), wird
+      // niemandem etwas weggenommen — dann bleibt es beim Verteilen wie bisher.
+      // Der Unterschied zählt, weil die Wahl „nur Vorschau" die Nest-Wahl
+      // `not-this` ableitet und damit auf JEDEM Zweitgerät steht, ohne dass je
+      // jemand gefragt wurde. Bei `plan.drop` legt dieser Lauf oben nichts ab, die
+      // Prüfung sagt also wirklich „lag vorher da" — und sie kostet nur etwas,
+      // wenn die (billige) Erlaubnis-Frage schon Nein gesagt hat.
+      const wouldTakeAway =
+        confirmedHolders > 0 && !mayReplaceOriginalWithPreview() && (await hasNestByteObject(hash));
+      if (wouldTakeAway) {
+        // Ohne Erlaubnis: das Volloriginal bleibt liegen, wo es liegt. Kein
+        // Spiegelbild anlegen — das Original ist ja noch da, die Vorschau wäre
+        // nur zusätzlicher Platzverbrauch.
+        keptLocal = true;
+      } else if (confirmedHolders > 0) {
         // 851 Stufe 2: statt ganz zu löschen ein Spiegelbild behalten — ein Halter
         // hat den Volloriginal bestätigt (nie das einzige Exemplar weg), „Original
         // laden" holt es über den Rückholweg (restoreObject) zurück.
@@ -342,7 +360,9 @@ class NestByteTransport {
     }
 
     if (confirmedHolders > 0) this.recordConfirmed(area, confirmedHolders);
-    return { hash, area, confirmed: confirmedHolders, droppedLocal, heldLocal: plan.hold && !droppedLocal };
+    // `keptLocal` (940): bei `drop` ohne Erlaubnis bleibt das Objekt lokal liegen —
+    // das ist ein Halten, auch wenn der Plan es nicht vorsah.
+    return { hash, area, confirmed: confirmedHolders, droppedLocal, heldLocal: (plan.hold || keptLocal) && !droppedLocal };
   }
 
   /** Verteilt eine Datei an die Halter-Geräte (Mesh) UND die Speicher-Geräte (HTTP). */
@@ -1065,6 +1085,9 @@ export function stopNestByteTransport(): void {
  * das Volloriginal liegen, nie ein toter Zustand ohne Anzeigbares).
  */
 export async function reduceNestObjectToPreview(hash: string): Promise<number> {
+  // 940: Ohne ausdrückliche Erlaubnis dieses Geräts wird NICHTS ersetzt (Riegel
+  // am Ersetzer selbst, nicht nur beim Aufrufer).
+  if (!mayReplaceOriginalWithPreview()) return 0;
   const local = await getNestByteObject(hash);
   if (!local) return 0; // nicht (mehr) lokal
   if (!shouldMakePreview(local.mime, local.sizeBytes)) return 0;

@@ -25,6 +25,7 @@
 import type { BinarySource, BinaryMediaKind } from "@/app/lib/cloud-backup-engine";
 import type { CloudBackupCategoryId } from "@/app/lib/cloud-backup-scope";
 import { makePreviewFromDataUrl, makePreview, dataUrlToBlob, shouldMakePreview } from "@/app/lib/media-preview";
+import { mayReplaceOriginalWithPreview } from "@/app/lib/media-reduce-consent";
 import { bytesToBase64 } from "@/app/lib/file-chunk-store";
 
 /**
@@ -981,6 +982,10 @@ export async function getChatMediaView(id: string): Promise<{ full: string | nul
  * liegen, als einen toten Zustand ohne Anzeigbares zu hinterlassen).
  */
 export async function reduceChatMediaToPreview(id: string): Promise<number> {
+  // 940: Ohne ausdrückliche Erlaubnis dieses Geräts wird NICHTS ersetzt. Der
+  // Riegel sitzt bewusst hier unten am Ersetzer und nicht nur beim Aufrufer —
+  // so kommt auch ein künftiger Weg nicht daran vorbei.
+  if (!mayReplaceOriginalWithPreview()) return 0;
   const media = await getChatMedia(id);
   // Großes Medium: das Spiegelbild entsteht direkt aus den rohen Bytes
   // (`makePreview` nimmt einen Blob). Sonst gälte „Behalten je Gerät"

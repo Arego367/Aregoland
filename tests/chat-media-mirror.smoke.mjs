@@ -65,6 +65,17 @@ function makeIndexedDB() {
 
 globalThis.localStorage = makeLocalStorage();
 globalThis.indexedDB = makeIndexedDB();
+// 940: Reduzieren braucht die ausdrückliche Erlaubnis DIESES Geräts. Sie hängt
+// an der Geräte-Kennung aus dem Identitäts-Eintrag — beides hier setzen, sonst
+// ist der Riegel zu und keiner der Reduktions-Fälle unten käme überhaupt an.
+const TEST_DEVICE = "test-device-1";
+localStorage.setItem("aregoland_identity", JSON.stringify({ deviceId: TEST_DEVICE }));
+const CONSENT_KEY = "aregoland.media.reduce.consent.v1." + TEST_DEVICE;
+const allowReduce = (on) => {
+  if (on) localStorage.setItem(CONSENT_KEY, "1");
+  else localStorage.removeItem(CONSENT_KEY);
+};
+allowReduce(true);
 globalThis.IDBKeyRange = { bound: (lower, upper) => ({ lower, upper }) };
 // Bewusst KEIN document/createImageBitmap: dann ist im Node-Lauf kein Spiegelbild
 // erzeugbar — genau die Bedingung für Fall 2 (Original darf nicht fallen).
@@ -109,6 +120,24 @@ await putChatMedia({ id: "red-1", kind: "photo", origin: "direct", dataUrl: bigD
 
   const view = await getChatMediaView("red-1");
   ok("… view.full leer, view.preview gesetzt", view?.full === null && view?.preview === seededPreview);
+}
+
+// ── 2b) 940: OHNE Erlaubnis wird gar nichts ersetzt ──────────────────────────
+// Aras: „nicht eigenständig aufräumen". Der Riegel sitzt am Ersetzer selbst, also
+// hilft es einem künftigen Aufrufer nichts, die Prüfung oben zu übergehen.
+await putChatMedia({ id: "no-consent-1", kind: "photo", origin: "direct", dataUrl: bigDataUrl, preview: seededPreview, storedAt: "2020-01-01T00:00:00.000Z" });
+{
+  allowReduce(false);
+  const did = await reduceChatMediaToPreview("no-consent-1");
+  ok("940: ohne Erlaubnis wird NICHT reduziert (0 Bytes frei)", did === 0);
+  const media = await getChatMedia("no-consent-1");
+  ok("… das Vollbild bleibt unangetastet, obwohl ein Spiegelbild bereitläge", media?.dataUrl === bigDataUrl);
+  // Mit Erlaubnis greift dasselbe Medium sofort — der Schalter ist der einzige
+  // Unterschied, es lag nicht an Größe/Art/Spiegelbild.
+  allowReduce(true);
+  const did2 = await reduceChatMediaToPreview("no-consent-1");
+  ok("… mit Erlaubnis greift dasselbe Medium sofort (Riegel war die einzige Ursache)", did2 > 0);
+  ok("… und erst jetzt ist das Vollbild geleert", (await getChatMedia("no-consent-1"))?.dataUrl === "");
 }
 
 // ── 3) Eiserne Regel: ohne erzeugbares Spiegelbild NICHT reduzieren ──────────

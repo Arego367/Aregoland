@@ -301,6 +301,13 @@ SMOKE_TESTS=(
   # rot; Wartendes in `failed` -> 2 Checks rot; unbekanntes Netz gilt als
   # Mobilfunk -> 2 Checks rot. Ohne Browser -> Millisekunden, deterministisch.
   tests/auto-upload-cellular.smoke.mjs
+  # ERLAUBNIS ZUM VORSCHAU-ERSATZ (Aras: „nicht eigenstaendig aufraeumen"): Ohne
+  # den Schalter je Geraet darf KEIN Weg im Code ein vorhandenes Original durch
+  # sein Vorschaubild ersetzen. Der Riegel sitzt am Ersetzer selbst, nicht nur
+  # beim Aufrufer — sonst kaeme ein kuenftiger Aufrufer daran vorbei. Gegenprobe
+  # vor dem Eintragen (Riegel in `reduceChatMediaToPreview` entschaerft): 3 Checks
+  # rot. Ohne Browser -> Millisekunden, deterministisch.
+  tests/chat-media-mirror.smoke.mjs
   tests/space-cloud-crypto.smoke.mjs
   tests/space-cloud-folder-key.smoke.mjs
   tests/space-cloud-folder-key-sync.smoke.mjs

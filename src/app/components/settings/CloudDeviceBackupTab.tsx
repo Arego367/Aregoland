@@ -69,6 +69,11 @@ import {
   type DeviceKeepMode,
 } from "@/app/lib/device-keep-mode";
 import { getNestPlacements, NEST_PLACEMENTS_CHANGED_EVENT } from "@/app/lib/nest/nest-placement-sync";
+import {
+  mayReplaceOriginalWithPreview,
+  setMediaReduceConsent,
+  subscribeMediaReduceConsent,
+} from "@/app/lib/media-reduce-consent";
 import AppHeader from "../AppHeader";
 import Button from "../Button";
 import SettingsCard from "../SettingsCard";
@@ -130,6 +135,9 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
   // Sie lebt in der Nest-Wahl (`only-this`), darum aus der Karte abgeleitet und
   // auf deren Änderungs-Ereignis nachgeführt.
   const [privacyOnly, setPrivacyOnly] = useState(false);
+  // 940: Erlaubnis dieses Geräts, vorhandene Originale durch ihr Vorschaubild zu
+  // ersetzen, wenn der Platz eng wird. Geräte-lokal (kein Server-Feld), Default aus.
+  const [reduceConsent, setReduceConsent] = useState(() => mayReplaceOriginalWithPreview());
   // 510q: Struktur A — Lösch-Bestätigung jetzt zustands-gesteuert (wie der
   // Hauptgerät-/Modus-Wechsel) statt als Trigger-Wrapper, damit die Zeile eine
   // kanonische ActionRow sein kann.
@@ -188,6 +196,9 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
     window.addEventListener(NEST_PLACEMENTS_CHANGED_EVENT, read);
     return () => window.removeEventListener(NEST_PLACEMENTS_CHANGED_EVENT, read);
   }, [ownDeviceId]);
+
+  // 940: Erlaubnis nachführen, falls sie woanders (anderer Screen) umgestellt wird.
+  useEffect(() => subscribeMediaReduceConsent(() => setReduceConsent(mayReplaceOriginalWithPreview())), []);
 
   const startRename = (device: LinkedDevice) => {
     setRenamingId(device.deviceId);
@@ -301,6 +312,15 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
     } finally {
       setBusyId(null);
     }
+  };
+
+  /**
+   * 940: Erlaubnis umschalten, vorhandene Originale durch ihr Vorschaubild zu
+   * ersetzen. Rein lokal, kein Server-Aufruf — jedes Gerät wird einzeln gefragt.
+   */
+  const toggleReduceConsent = (on: boolean) => {
+    setMediaReduceConsent(on);
+    setReduceConsent(on);
   };
 
   /** Privatsphäre-Option des EIGENEN Geräts umschalten (nur lokal setzbar). */
@@ -529,6 +549,24 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
                           },
                         ]}
                       />
+
+                      {/* 940: Erlaubnis zum Vorschau-Ersatz. Aras: „Es ist nicht
+                          unser Problem, für jemanden aufzuräumen … dafür hätte ich
+                          lieber einen Schalter, der uns die Erlaubnis gibt."
+                          Ohne diesen Schalter ersetzt die App KEIN vorhandenes
+                          Original durch eine Vorschau — auf keinem Gerät, auch
+                          nicht bei „nur Vorschau" und auch nicht am Speicher-Limit.
+                          Nur am eigenen Gerät: die Erlaubnis liegt geräte-lokal
+                          (kein Server-Feld), jedes Gerät wird einzeln gefragt. */}
+                      {isOwn && (
+                        <SettingRow
+                          title={t('settings.deviceReduceConsentTitle')}
+                          description={t('settings.deviceReduceConsentDesc')}
+                          checked={reduceConsent}
+                          onChange={toggleReduceConsent}
+                          disabled={busy || device.isSeparated}
+                        />
+                      )}
 
                       {/* Privatsphäre — bewusst ZURÜCKTRETEND (Aras: „zu viel
                           Einstellungen"), nicht als zweiter gleichrangiger Schalter.

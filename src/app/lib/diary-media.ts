@@ -17,6 +17,7 @@
 
 import type { BinarySource } from "@/app/lib/cloud-backup-engine";
 import { makePreviewFromDataUrl, dataUrlToBlob, shouldMakePreview } from "@/app/lib/media-preview";
+import { mayReplaceOriginalWithPreview } from "@/app/lib/media-reduce-consent";
 
 const DB_NAME = "aregoland-diary-media";
 const STORE = "media";
@@ -253,6 +254,9 @@ export async function getDiaryMediaView(id: string): Promise<{ full: string | nu
  * dann bleibt das Vollbild liegen, nie ein toter Zustand ohne Anzeigbares).
  */
 export async function reduceDiaryMediaToPreview(id: string): Promise<number> {
+  // 940: Ohne ausdrückliche Erlaubnis dieses Geräts wird NICHTS ersetzt (Riegel
+  // am Ersetzer selbst, nicht nur beim Aufrufer).
+  if (!mayReplaceOriginalWithPreview()) return 0;
   const media = await getDiaryMedia(id);
   if (!media || !media.dataUrl) return 0;
   const info = dataUrlToBlob(media.dataUrl);
