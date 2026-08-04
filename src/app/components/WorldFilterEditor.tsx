@@ -39,6 +39,13 @@ const SORT_MODES: WorldSortMode[] = ["newest", "oldest", "shortest", "longest"];
 const CONTENT_TYPES: WorldContentType[] = ["video", "audio", "text", "mixed"];
 const DISPLAY_MODES: WorldDisplayMode[] = ["cards", "rows", "grid", "list"];
 
+// Die Sender zerfallen in zwei benannte Gruppen — je eine eigene
+// Mehrfachauswahl (0.1.38), kein `group`-Prop am Baustein.
+const BROADCASTER_GROUPS = [
+  { group: "ard", titleKey: "world.fieldBroadcastersArd" },
+  { group: "zdf", titleKey: "world.fieldBroadcastersZdf" },
+] as const;
+
 // Platzhalter-Werte für „nicht gesetzt" in den Pillen-Gruppen: der Wert einer
 // Pille muss ein String sein, `undefined` gibt es dort nicht.
 const FSK_FROM_ACCOUNT = "account";
@@ -179,44 +186,43 @@ export default function WorldFilterEditor({
               </SettingsCard>
             </Section>
 
-            {/* Sender */}
-            <Section title={t("world.fieldBroadcasters")}>
-              <div className="space-y-3">
-                {(["ard", "zdf"] as const).map((group) => {
-                  const groupBroadcasters = broadcasters.filter((b) => b.group === group);
-                  return (
-                    <div key={group}>
-                      <div className="text-xs font-semibold uppercase tracking-wider text-fg-muted mb-2">
-                        {group === "ard" ? "ARD" : "ZDF"}
-                      </div>
-                      <div className="flex flex-wrap gap-2">
-                        {groupBroadcasters.map((b) => {
-                          const active = draft.broadcasters.includes(b.id);
-                          return (
-                            <button
-                              key={b.id}
-                              type="button"
-                              onClick={() =>
-                                update("broadcasters", toggleInList(draft.broadcasters, b.id))
-                              }
-                              aria-pressed={active}
-                              className={`min-h-[44px] min-w-[44px] px-3 rounded-xl text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-                                active
-                                  ? "bg-accent text-accent-fg"
-                                  : "bg-surface text-fg-muted hover:bg-surface-2"
-                              }`}
-                            >
-                              {b.name}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  );
-                })}
-                <p className="text-xs text-fg-muted">{t("world.fieldBroadcastersHint")}</p>
-              </div>
-            </Section>
+            {/* Sender — die Menge zerfällt in ARD und ZDF. Der Baustein kennt
+                keine Gruppen und soll sie auch nicht kennen (0.1.38): darum
+                stehen ZWEI Mehrfachauswahlen untereinander, jede mit eigener
+                Beschriftung und eigenem Stand-Text; der Editor führt beide
+                Teil-Listen zu EINEM Wert zusammen. */}
+            {BROADCASTER_GROUPS.map(({ group, titleKey }, index) => {
+              const groupBroadcasters = broadcasters.filter((b) => b.group === group);
+              const groupIds = groupBroadcasters.map((b) => b.id);
+              const chosen = draft.broadcasters.filter((id) => groupIds.includes(id));
+              return (
+                <Section key={group} title={t(titleKey)}>
+                  <MultiSelect
+                    form="list"
+                    ariaLabel={t(titleKey)}
+                    options={groupBroadcasters.map((b) => ({ value: b.id, label: b.name }))}
+                    value={chosen}
+                    onChange={(next) =>
+                      // Die andere Gruppe bleibt unangetastet — sie steht in
+                      // derselben Liste, kommt aber aus der anderen Auswahl.
+                      update("broadcasters", [
+                        ...draft.broadcasters.filter((id) => !groupIds.includes(id)),
+                        ...next,
+                      ])
+                    }
+                    summary={t("world.fieldBroadcastersSummary", {
+                      count: chosen.length,
+                      total: groupBroadcasters.length,
+                    })}
+                  />
+                  {/* Der Hinweis gilt für beide Gruppen und steht darum einmal,
+                      unter der letzten. */}
+                  {index === BROADCASTER_GROUPS.length - 1 && (
+                    <p className="text-xs text-fg-muted mt-2">{t("world.fieldBroadcastersHint")}</p>
+                  )}
+                </Section>
+              );
+            })}
 
             {/* Kategorien */}
             <Section title={t("world.fieldCategories")}>
