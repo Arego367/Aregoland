@@ -20,6 +20,7 @@ import { AdaptiveSheet, DialogTitle, DialogClose } from '@/app/components/ui/App
 import { Trash2, Undo2, Upload, X } from 'lucide-react';
 import SelectField from '@/app/components/SelectField';
 import NumberField from '@/app/components/NumberField';
+import Button from '@/app/components/Button';
 import SettingRow from '@/app/components/SettingRow';
 
 export type RetentionMode = 'all' | 'count' | 'days';
@@ -156,15 +157,10 @@ export default function FileVersionsSheet(props: FileVersionsSheetProps): JSX.El
           </p>
 
           <div className="mt-3 flex justify-start">
-            <button
-              type="button"
-              onClick={onUploadNewVersion}
-              disabled={busy}
-              className="flex min-h-[44px] items-center gap-2 rounded-md bg-icon-teal-solid px-4 text-sm font-medium text-white hover:bg-icon-teal-solid disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-icon-teal"
-            >
+            <Button size="sm" onClick={onUploadNewVersion} disabled={busy}>
               <Upload className="h-4 w-4" aria-hidden="true" />
               <span>{t('cloud.versions.uploadNewVersion')}</span>
-            </button>
+            </Button>
           </div>
 
           {/* Retention-Form */}

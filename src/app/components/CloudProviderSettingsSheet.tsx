@@ -24,6 +24,7 @@ import {
 } from '@/app/components/ui/AppDialog';
 import { Check, Cloud, ExternalLink, FolderClosed, HardDrive, Loader2, Pencil, Plus, RefreshCw, Trash2, X } from 'lucide-react';
 import AppMenu, { AppMenuDotsButton } from '@/app/components/AppMenu';
+import Button from '@/app/components/Button';
 import ProgressBar from '@/app/components/ProgressBar';
 import TextField from '@/app/components/TextField';
 import type { SigningKey } from '@/app/auth/crypto';
@@ -491,21 +492,13 @@ export function CloudProviderSettingsSheet({
                         onUnit={(u) => setEditingQuota((q) => q ? { ...q, unit: u } : q)}
                       />
                       <div className="flex gap-2 justify-end">
-                        <button
-                          type="button"
-                          onClick={() => setEditingQuota(null)}
-                          className="px-3 py-1.5 text-fg-muted hover:text-fg hover:bg-fg/10 rounded focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
-                        >
+                        <Button variant="ghost" size="sm" onClick={() => setEditingQuota(null)}>
                           {t('common.cancel')}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={handleSaveQuota}
-                          className="px-3 py-1.5 bg-icon-teal-solid hover:bg-icon-teal-solid text-white rounded font-medium focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px] flex items-center gap-1.5"
-                        >
+                        </Button>
+                        <Button size="sm" onClick={handleSaveQuota}>
                           <Check size={14} aria-hidden="true" />
                           <span>{t('cloud.providers.setup.save')}</span>
-                        </button>
+                        </Button>
                       </div>
                     </div>
                   ) : (
@@ -630,24 +623,23 @@ export function CloudProviderSettingsSheet({
               ) : null}
               <div className="flex flex-wrap gap-2 justify-end">
                 {onTestConnection ? (
-                  <button
-                    type="button"
+                  <Button
+                    variant="secondary"
+                    size="sm"
                     onClick={handleTestCred}
                     disabled={!credConfigured || credBusy}
-                    className="px-3 py-2 bg-surface hover:bg-surface-2 text-fg rounded-lg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none disabled:opacity-40 min-h-[44px]"
                   >
                     {t('cloud.providers.setup.test')}
-                  </button>
+                  </Button>
                 ) : null}
-                <button
-                  type="button"
+                <Button
+                  size="sm"
                   onClick={handleSubmitCred}
                   disabled={!credConfigured || credBusy}
-                  className="px-3 py-2 bg-icon-teal-solid hover:bg-icon-teal-solid disabled:opacity-40 text-white rounded-lg font-medium focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px] flex items-center gap-2"
                 >
                   {credBusy ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Check size={14} aria-hidden="true" />}
                   <span>{credBusy ? t('cloud.providers.saving') : t('cloud.providers.setup.save')}</span>
-                </button>
+                </Button>
               </div>
             </div>
           ) : null}
@@ -701,22 +693,17 @@ export function CloudProviderSettingsSheet({
               />
               <CapacityInput value={ncCapNum} unit={ncCapUnit} onValue={setNcCapNum} onUnit={setNcCapUnit} />
               <div className="flex gap-2 justify-end mt-2">
-                <button
-                  type="button"
-                  onClick={() => setAddState({ kind: 'idle' })}
-                  className="px-3 py-2 text-fg-muted hover:text-fg hover:bg-fg/10 rounded focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
-                >
+                <Button variant="ghost" size="sm" onClick={() => setAddState({ kind: 'idle' })}>
                   {t('common.cancel')}
-                </button>
-                <button
-                  type="button"
+                </Button>
+                <Button
+                  size="sm"
                   onClick={handleSubmitNextcloud}
                   disabled={!ncUrl.trim() || !ncUser.trim() || !ncPw || ncBusy}
-                  className="px-3 py-2 bg-icon-teal-solid hover:bg-icon-teal-solid disabled:opacity-40 text-white rounded font-medium focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px] flex items-center gap-2"
                 >
                   {ncBusy ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Check size={14} aria-hidden="true" />}
                   <span>{ncBusy ? t('cloud.providers.saving') : t('cloud.providers.nextcloud.connect')}</span>
-                </button>
+                </Button>
               </div>
             </div>
           ) : null}

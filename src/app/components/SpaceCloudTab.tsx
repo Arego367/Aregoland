@@ -1541,7 +1541,6 @@ export default function SpaceCloudTab({
                   variant="primary"
                   size="icon"
                   aria-label={t('spaceCloud.newEntry')}
-                  className="bg-icon-teal-solid text-white"
                 >
                   <Plus size={18} aria-hidden="true" />
                 </Button>
@@ -2037,17 +2036,16 @@ export default function SpaceCloudTab({
             />
             <div className="flex justify-end gap-2 mt-4">
               <DialogClose asChild>
-                <button className="px-4 py-2 text-fg-muted hover:text-fg hover:bg-fg/10 rounded-lg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]">
+                <Button variant="ghost">
                   {t('common.cancel')}
-                </button>
+                </Button>
               </DialogClose>
-              <button
+              <Button
                 onClick={() => void handleCreateFolder()}
                 disabled={!createName.trim() || busy === 'create'}
-                className="px-4 py-2 bg-icon-teal-solid hover:bg-icon-teal-solid disabled:opacity-40 text-white rounded-lg font-medium focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
               >
                 {t('spaceCloud.create')}
-              </button>
+              </Button>
             </div>
           </CenteredDialog>
 
@@ -2064,17 +2062,16 @@ export default function SpaceCloudTab({
             />
             <div className="flex justify-end gap-2 mt-4">
               <DialogClose asChild>
-                <button className="px-4 py-2 text-fg-muted hover:text-fg hover:bg-fg/10 rounded-lg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]">
+                <Button variant="ghost">
                   {t('common.cancel')}
-                </button>
+                </Button>
               </DialogClose>
-              <button
+              <Button
                 onClick={() => void handleRename()}
                 disabled={!renameName.trim() || busy === 'rename'}
-                className="px-4 py-2 bg-icon-teal-solid hover:bg-icon-teal-solid disabled:opacity-40 text-white rounded-lg font-medium focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
               >
                 {t('common.save')}
-              </button>
+              </Button>
             </div>
           </CenteredDialog>
 
@@ -2331,9 +2328,9 @@ export default function SpaceCloudTab({
             </ul>
             <div className="flex justify-end gap-2 mt-4">
               <DialogClose asChild>
-                <button className="px-4 py-2 text-fg-muted hover:text-fg hover:bg-fg/10 rounded-lg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]">
+                <Button variant="ghost">
                   {t('spaceCloud.sendToMemberCancel')}
-                </button>
+                </Button>
               </DialogClose>
             </div>
           </CenteredDialog>
@@ -2430,17 +2427,16 @@ export default function SpaceCloudTab({
               </button>
               <div className="flex gap-2">
                 <DialogClose asChild>
-                  <button className="px-4 py-2 text-fg-muted hover:text-fg hover:bg-fg/10 rounded-lg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]">
+                  <Button variant="ghost">
                     {t('common.cancel')}
-                  </button>
+                  </Button>
                 </DialogClose>
-                <button
+                <Button
                   onClick={() => void handleSubmitDeletableAfter()}
                   disabled={busy === 'deletable-after'}
-                  className="px-4 py-2 bg-icon-teal-solid hover:bg-icon-teal-solid disabled:opacity-40 text-white rounded-lg font-medium focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
                 >
                   {t('common.save')}
-                </button>
+                </Button>
               </div>
             </div>
           </CenteredDialog>
@@ -2508,7 +2504,12 @@ function SpaceModeButton({ active, onClick, label, icon }: {
       aria-label={label}
       aria-pressed={active}
       title={label}
-      className={`min-w-[44px] min-h-[44px] flex items-center justify-center px-2 rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-accent focus:outline-none ${active ? 'bg-icon-teal-solid' : 'text-fg-muted hover:text-fg hover:bg-fg/10'}`}
+      // Ausgewählt ist die Akzent-Rolle in der ruhigen Pillen-Tönung (0.1.15),
+      // nicht ein voll-deckender Palette-Ton: der Ton der Palette ist eine
+      // Kennfarbe und nimmt die vom Nutzer gewählte Akzent-Farbe nicht mit
+      // (0.1.7). `ChoicePills` selbst passt hier nicht — die Leiste zeigt
+      // Zeichen statt Wörtern, und der Baustein kennt nur Beschriftungen.
+      className={`min-w-[44px] min-h-[44px] flex items-center justify-center px-2 rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-accent focus:outline-none ${active ? 'bg-accent-soft text-accent ring-1 ring-accent' : 'text-fg-muted hover:text-fg hover:bg-fg/10'}`}
     >
       {icon}
     </button>
@@ -2602,17 +2603,16 @@ function SpaceMoveDialog({ actorDeviceId, spaceId, spaceName, signingKey, target
 
           <div className="flex justify-end gap-2 pt-3 border-t border-line">
             <DialogClose asChild>
-              <button className="px-4 py-2 text-fg-muted hover:text-fg hover:bg-fg/10 rounded-lg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]">
+              <Button variant="ghost">
                 {t('common.cancel')}
-              </button>
+              </Button>
             </DialogClose>
-            <button
+            <Button
               onClick={() => void handleMoveHere()}
               disabled={busy}
-              className="px-4 py-2 bg-icon-teal-solid hover:bg-icon-teal-solid disabled:opacity-40 text-white rounded-lg font-medium focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
             >
               {t('spaceCloud.moveHere')}
-            </button>
+            </Button>
           </div>
         </CenteredDialog>
   );

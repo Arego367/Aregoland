@@ -36,6 +36,7 @@ import FolderOffloadSheet from '@/app/components/FolderOffloadSheet';
 import { type OffloadFilter } from '@/app/lib/cloud-offload';
 import AppHeader from '@/app/components/AppHeader';
 import Breadcrumb from '@/app/components/Breadcrumb';
+import Button from '@/app/components/Button';
 import TextField from '@/app/components/TextField';
 import { loadIdentity, getSigningKey, getOwnCloudDeviceMode } from '@/app/auth/identity';
 import {
@@ -1780,17 +1781,16 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             />
             <div className="flex justify-end gap-2 mt-4">
               <DialogClose asChild>
-                <button className="px-4 py-2 text-fg-muted hover:text-fg hover:bg-fg/10 rounded-lg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]">
+                <Button variant="ghost">
                   {t('common.cancel')}
-                </button>
+                </Button>
               </DialogClose>
-              <button
+              <Button
                 onClick={() => void handleCreateFolder()}
                 disabled={!createName.trim() || busy === 'create'}
-                className="px-4 py-2 bg-icon-teal-solid hover:bg-icon-teal-solid disabled:opacity-40 text-white rounded-lg font-medium focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
               >
                 {t('cloud.create')}
-              </button>
+              </Button>
             </div>
           </CenteredDialog>
 
@@ -1807,17 +1807,16 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             />
             <div className="flex justify-end gap-2 mt-4">
               <DialogClose asChild>
-                <button className="px-4 py-2 text-fg-muted hover:text-fg hover:bg-fg/10 rounded-lg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]">
+                <Button variant="ghost">
                   {t('common.cancel')}
-                </button>
+                </Button>
               </DialogClose>
-              <button
+              <Button
                 onClick={() => void handleRename()}
                 disabled={!renameName.trim() || busy === 'rename'}
-                className="px-4 py-2 bg-icon-teal-solid hover:bg-icon-teal-solid disabled:opacity-40 text-white rounded-lg font-medium focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
               >
                 {t('common.save')}
-              </button>
+              </Button>
             </div>
           </CenteredDialog>
 
@@ -1921,17 +1920,16 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             </p>
             <div className="flex justify-end gap-2">
               <DialogClose asChild>
-                <button className="px-4 py-2 text-fg-muted hover:text-fg hover:bg-fg/10 rounded-lg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]">
+                <Button variant="ghost">
                   {t('common.cancel')}
-                </button>
+                </Button>
               </DialogClose>
-              <button
+              <Button
                 onClick={() => void handleCreateBookmark()}
                 disabled={!bookmarkName.trim() || !bookmarkUrl.trim() || busy === 'bookmark-create'}
-                className="px-4 py-2 bg-icon-teal-solid hover:bg-icon-teal-solid disabled:opacity-40 text-white rounded-lg font-medium focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
               >
                 {t('common.save')}
-              </button>
+              </Button>
             </div>
           </CenteredDialog>
 
@@ -1966,17 +1964,16 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               </button>
               <div className="flex gap-2">
                 <DialogClose asChild>
-                  <button className="px-4 py-2 text-fg-muted hover:text-fg hover:bg-fg/10 rounded-lg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]">
+                  <Button variant="ghost">
                     {t('common.cancel')}
-                  </button>
+                  </Button>
                 </DialogClose>
-                <button
+                <Button
                   onClick={() => void handleSubmitDeletableAfter()}
                   disabled={busy === 'deletable-after'}
-                  className="px-4 py-2 bg-icon-teal-solid hover:bg-icon-teal-solid disabled:opacity-40 text-white rounded-lg font-medium focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
                 >
                   {t('common.save')}
-                </button>
+                </Button>
               </div>
             </div>
           </CenteredDialog>
@@ -2003,17 +2000,17 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             />
             <div className="flex justify-end gap-2 mt-4">
               <DialogClose asChild>
-                <button className="px-4 py-2 text-fg-muted hover:text-fg hover:bg-fg/10 rounded-lg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]">
+                <Button variant="ghost">
                   {t('common.cancel')}
-                </button>
+                </Button>
               </DialogClose>
-              <button
+              <Button
+                variant="warn"
                 onClick={() => void handleSubmitDeleteRequest()}
                 disabled={busy === 'delete-request'}
-                className="px-4 py-2 bg-warning hover:bg-warning disabled:opacity-40 text-warning-fg rounded-lg font-medium focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
               >
                 {t('cloud.deleteRequestSubmit')}
-              </button>
+              </Button>
             </div>
           </CenteredDialog>
 
@@ -2184,17 +2181,16 @@ function MoveDialog({ owner, signingKey, target, onClose, onDone, onError }: Mov
 
           <div className="flex justify-end gap-2 pt-3 border-t border-line">
             <DialogClose asChild>
-              <button className="px-4 py-2 text-fg-muted hover:text-fg hover:bg-fg/10 rounded-lg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]">
+              <Button variant="ghost">
                 {t('common.cancel')}
-              </button>
+              </Button>
             </DialogClose>
-            <button
+            <Button
               onClick={() => void handleMoveHere()}
               disabled={busy}
-              className="px-4 py-2 bg-icon-teal-solid hover:bg-icon-teal-solid disabled:opacity-40 text-white rounded-lg font-medium focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
             >
               {t('cloud.moveHere')}
-            </button>
+            </Button>
           </div>
         </CenteredDialog>
   );

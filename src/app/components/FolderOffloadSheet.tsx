@@ -15,6 +15,7 @@ import { useTranslation } from 'react-i18next';
 import { AdaptiveSheet, DialogTitle, DialogClose } from '@/app/components/ui/AppDialog';
 import { Plus, PackageOpen, X, Check } from 'lucide-react';
 import TextField from '@/app/components/TextField';
+import Button from '@/app/components/Button';
 import {
   type OffloadFilter,
   type OffloadKind,
@@ -176,16 +177,16 @@ export default function FolderOffloadSheet(props: FolderOffloadSheetProps): JSX.
             spellCheck={false}
             size="sm"
           />
-          <button
-            type="button"
+          <Button
+            size="sm"
             onClick={addExtension}
             disabled={!draft.trim() || busy}
-            className="flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-md bg-icon-teal-solid px-3 text-sm font-medium text-white hover:bg-icon-teal-solid disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-icon-teal"
+            className="min-w-[44px]"
             aria-label={t('cloud.offload.extAdd') as string}
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
             <span className="hidden sm:inline">{t('cloud.offload.extAdd')}</span>
-          </button>
+          </Button>
         </div>
         {extensions.length > 0 && (
           <ul className="mt-2 flex flex-wrap gap-2" aria-label={t('cloud.offload.extListAria') as string}>
@@ -210,22 +211,12 @@ export default function FolderOffloadSheet(props: FolderOffloadSheetProps): JSX.
       </div>
 
       <div className="mt-6 flex justify-end gap-2">
-        <button
-          type="button"
-          onClick={onClose}
-          disabled={busy}
-          className="min-h-[44px] rounded-md border border-line px-4 text-sm font-medium text-fg hover:bg-fg/10 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-        >
+        <Button variant="ghost" size="sm" onClick={onClose} disabled={busy}>
           {t('cloud.offload.cancel')}
-        </button>
-        <button
-          type="button"
-          onClick={handleSave}
-          disabled={busy}
-          className="min-h-[44px] rounded-md bg-icon-teal-solid px-4 text-sm font-semibold text-white hover:bg-icon-teal-solid disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-icon-teal"
-        >
+        </Button>
+        <Button size="sm" onClick={handleSave} disabled={busy}>
           {t('cloud.offload.save')}
-        </button>
+        </Button>
       </div>
     </AdaptiveSheet>
   );

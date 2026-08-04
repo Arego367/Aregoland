@@ -23,6 +23,7 @@ import { useTranslation } from 'react-i18next';
 import { AdaptiveSheet, DialogTitle, DialogClose } from '@/app/components/ui/AppDialog';
 import { Plus, Tag as TagIcon, X } from 'lucide-react';
 import TextField from '@/app/components/TextField';
+import Button from '@/app/components/Button';
 
 const MAX_TAG_LENGTH = 64;
 const MAX_TAGS_PER_FILE = 32;
@@ -186,16 +187,16 @@ export default function FileTagsSheet(props: FileTagsSheetProps): JSX.Element {
                 placeholder={t('cloud.tags.placeholder') as string}
                 size="sm"
               />
-              <button
-                type="button"
+              <Button
+                size="sm"
                 onClick={addTag}
                 disabled={!draft.trim() || busy}
-                className="flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-md bg-icon-teal-solid px-3 text-sm font-medium text-white hover:bg-icon-teal-solid disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-icon-teal"
+                className="min-w-[44px]"
                 aria-label={t('cloud.tags.add') as string}
               >
                 <Plus className="h-4 w-4" aria-hidden="true" />
                 <span className="hidden sm:inline">{t('cloud.tags.add')}</span>
-              </button>
+              </Button>
             </div>
           </div>
 
@@ -232,22 +233,13 @@ export default function FileTagsSheet(props: FileTagsSheetProps): JSX.Element {
 
           <div className="mt-6 flex justify-end gap-2">
             <DialogClose asChild>
-              <button
-                type="button"
-                disabled={busy}
-                className="min-h-[44px] rounded-md border border-line px-4 text-sm font-medium text-fg hover:bg-fg/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50"
-              >
+              <Button variant="ghost" size="sm" disabled={busy}>
                 {t('cloud.tags.cancel')}
-              </button>
+              </Button>
             </DialogClose>
-            <button
-              type="button"
-              onClick={handleSave}
-              disabled={busy}
-              className="min-h-[44px] rounded-md bg-icon-teal-solid px-4 text-sm font-medium text-white hover:bg-icon-teal-solid focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-icon-teal disabled:cursor-not-allowed disabled:opacity-50"
-            >
+            <Button size="sm" onClick={handleSave} disabled={busy}>
               {busy ? t('cloud.tags.saving') : t('cloud.tags.save')}
-            </button>
+            </Button>
           </div>
     </AdaptiveSheet>
   );

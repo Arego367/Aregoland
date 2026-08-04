@@ -24,6 +24,7 @@ import {
   DialogClose,
 } from '@/app/components/ui/AppDialog';
 import { ArrowDown, ArrowUp, Plus, Settings2, Trash2, X } from 'lucide-react';
+import Button from '@/app/components/Button';
 import {
   CredProviderFields, providerDisplayName, normalizeProviderConfig,
 } from '@/app/components/cloud/CredProviderFields';
@@ -485,14 +486,12 @@ export function ProviderChainSheet({
           ) : null}
 
           <div className="flex justify-end gap-2">
-            <button
-              type="button"
+            <Button
               onClick={handleSave}
               disabled={entries.length === 0 || busy}
-              className="px-4 py-2 bg-icon-teal-solid hover:bg-icon-teal-solid disabled:opacity-40 text-white rounded-lg font-medium focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
             >
           {busy ? t('cloud.providers.saving') : t('common.save')}
-        </button>
+        </Button>
       </div>
     </CenteredDialog>
   );
@@ -570,15 +569,13 @@ function ProviderConfigEditor({ provider, config, onChange, onClose, onTestConne
 
       <div className="flex flex-wrap gap-2 justify-end">
         {onTestConnection ? (
-          <button type="button" onClick={handleTest} disabled={testing}
-            className="px-3 py-2 bg-surface hover:bg-surface-2 text-fg rounded-lg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none disabled:opacity-40 min-h-[44px]">
+          <Button variant="secondary" size="sm" onClick={handleTest} disabled={testing}>
             {testing ? t('cloud.providers.setup.testing') : t('cloud.providers.setup.test')}
-          </button>
+          </Button>
         ) : null}
-        <button type="button" onClick={handleApply}
-          className="px-3 py-2 bg-icon-teal-solid hover:bg-icon-teal-solid text-white rounded-lg font-medium focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]">
+        <Button size="sm" onClick={handleApply}>
           {t('cloud.providers.setup.save')}
-        </button>
+        </Button>
       </div>
     </div>
   );
