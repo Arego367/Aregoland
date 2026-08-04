@@ -10,7 +10,10 @@ import { MENU_ITEM_BASE, menuContentClass } from "./AppMenu";
 // Systemfarben und -schrift und reagiert nicht auf das Erscheinungsbild.
 //
 // Aussehen komplett aus den Theme-Rollen (0.1.2): Fläche `bg-surface`, Rand
-// `border-line`, Schrift `text-fg`/`text-fg-muted`, Fokus-Ring in der
+// `border-line-strong` (Rand-Rolle für Bedienelemente, WCAG 1.4.11: das
+// geschlossene Feld ist nur an seinem Kasten als Feld erkennbar — die
+// aufgeklappte Liste ist eine Menü-Fläche und bleibt bei `border-line`),
+// Schrift `text-fg`/`text-fg-muted`, Fokus-Ring in der
 // Akzent-Rolle. Die aufgeklappte Liste nutzt denselben Look wie das Menü
 // (0.1.33) — sie IST der Menü-Baustein, nur mit Auswahl-Semantik
 // (`menuitemradio` + Haken am ausgewählten Eintrag). Damit erbt das Feld auch
@@ -53,7 +56,7 @@ interface SelectFieldProps<V extends string | number> {
 
 /** Das geschlossene Feld — Fläche, Rand, Rundung, Höhe und Fokus-Ring aus den Rollen. */
 const TRIGGER_BASE =
-  "inline-flex items-center gap-2 w-full min-h-[44px] px-3 rounded-xl bg-surface border border-line text-fg text-start transition-colors hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50 disabled:cursor-not-allowed data-[state=open]:border-accent";
+  "inline-flex items-center gap-2 w-full min-h-[44px] px-3 rounded-xl bg-surface border border-line-strong text-fg text-start transition-colors hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50 disabled:cursor-not-allowed data-[state=open]:border-accent";
 
 export default function SelectField<V extends string | number>({
   value,

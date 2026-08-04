@@ -114,7 +114,7 @@ export default function DurationInput({
           const n = parseInt(text, 10);
           if (!Number.isFinite(n) || n <= 0) resetToMin(unit);
         }}
-        className="w-20 bg-surface-2 border border-line rounded-lg px-3 text-fg text-sm min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        className="w-20 bg-surface-2 border border-line-strong rounded-lg px-3 text-fg text-sm min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
       />
       <ChoicePills
         ariaLabel={t("common.durationUnitAria", { label: ariaLabel })}

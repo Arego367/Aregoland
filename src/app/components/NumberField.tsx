@@ -81,7 +81,10 @@ export default function NumberField({
 
   return (
     <div
-      className={`flex items-stretch rounded-xl border border-line bg-surface overflow-hidden focus-within:ring-2 focus-within:ring-accent ${className ?? ""}`}
+      // Aussen `border-line-strong` — die Huelle IST das Feld (0.1.2, WCAG
+      // 1.4.11). Der Trenner zur Einheit unten bleibt `border-line`: er ist ein
+      // Trennstrich INNERHALB des Feldes, keine Bedienelement-Begrenzung.
+      className={`flex items-stretch rounded-xl border border-line-strong bg-surface overflow-hidden focus-within:ring-2 focus-within:ring-accent ${className ?? ""}`}
     >
       <input
         id={inputId}

@@ -34,7 +34,9 @@ import {
 // greift.
 //
 // Aussehen komplett aus den Theme-Rollen (0.1.2): Fläche `bg-surface`, Rand
-// `border-line`, Schrift `text-fg`/`text-fg-muted`, Fehler in der Gefahr-Rolle,
+// `border-line-strong` (die Rand-Rolle für Bedienelemente — ein Feld ist ohne
+// seinen Rand nicht auffindbar, WCAG 1.4.11 verlangt dafür 3:1; `border-line`
+// hielt nur 1,4:1), Schrift `text-fg`/`text-fg-muted`, Fehler in der Gefahr-Rolle,
 // Fokus-Ring in der Akzent-Rolle. Rundung, Abstände und Schriftgröße kommen aus
 // den Theme-Kanälen (`--radius-scale`, `--spacing`, `--font-size`) — nichts ist
 // fest verdrahtet, darum gibt es auch keinen Prop, der die Feld-Optik von außen
@@ -718,7 +720,7 @@ const TextField = forwardRef<TextFieldElement, TextFieldProps>(function TextFiel
               className={cn(
                 "flex-1 min-w-[2.25rem] max-w-[3rem] h-14 min-h-[44px] flex items-center justify-center",
                 "rounded-xl border-2 bg-surface font-mono text-xl font-bold transition-colors",
-                error ? "border-danger text-danger" : ch ? "border-accent text-accent" : "border-line text-fg",
+                error ? "border-danger text-danger" : ch ? "border-accent text-accent" : "border-line-strong text-fg",
                 // Die echte Schreibmarke ist unsichtbar — ohne diesen Ring gäbe
                 // es gar keinen sichtbaren Fokus (EAA).
                 codeFocused && i === activeCell && "ring-2 ring-accent",
@@ -734,7 +736,7 @@ const TextField = forwardRef<TextFieldElement, TextFieldProps>(function TextFiel
         ref={shellRef}
         className={cn(
           SHELL_BASE,
-          error ? "border-danger" : "border-line",
+          error ? "border-danger" : "border-line-strong",
           disabled && "opacity-50",
         )}
       >

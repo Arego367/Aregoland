@@ -1066,6 +1066,26 @@ PLAYWRIGHT_TESTS=(
   #       zugehoerigen Tests rot, zurueckgedreht -> gruen. Ohne
   #       Browser-Anmeldung und ohne WebRTC -> ~23 s, deterministisch.
   tests/select-menu.spec.ts
+  # EAA — Rand-Kontrast der Bedienelemente (0 App Modul.md 0.1.2 →
+  #       --line-strong). Ein Feld hebt sich vom Seitengrund weder durch seine
+  #       Flaeche (1,04:1) noch durch seinen Rand ab, solange der Rand aus
+  #       --line kommt (1,4:1 hell / 1,5:1 dunkel) — wer schlecht sieht, erkennt
+  #       nicht, wo das Feld anfaengt und aufhoert. WCAG 1.4.11 verlangt fuer die
+  #       Begrenzung eines Bedienelements 3:1; --line-strong sitzt auf dem
+  #       knappsten Wert, der das haelt (50 %, hell 3,03:1 ueber --surface-2).
+  #       Genau die „leise kaputt"-Klasse: die Zusicherung steht als Kommentar in
+  #       theme.css, aber ein gesenkter Prozentwert oder ein `border-line` statt
+  #       `border-line-strong` in einem der vier Bausteine sieht fuer den
+  #       Sehenden unveraendert aus — nur wer schwache Augen hat, findet die
+  #       Felder nicht mehr. Gemessen wird an den ECHT gerenderten Bausteinen
+  #       (Eingabefeld 0.1.37, Auswahl-Feld 0.1.32, Zahlen-Feld 0.1.31, Dauer
+  #       0.1.18), in beiden Erscheinungsbildern ueber allen drei Flaechen.
+  #       Gegenprobe vor dem Eintragen: --line-strong zurueck auf 16 % → beide
+  #       rot; auf 49 % (ein Punkt unter dem Wert) → hell rot, dunkel gruen (dort
+  #       reichen 40 %); TextField zurueck auf `border-line` → beide rot;
+  #       zurueckgedreht → gruen. Ohne Browser-Anmeldung und ohne WebRTC → ~4 s,
+  #       deterministisch.
+  tests/field-border-contrast.spec.ts
   # HILFE-VERWEIS, SPRUNG INS KAPITEL (0 App Modul.md 0.1.34) — die Haelfte, die
   #       man am Code NICHT sieht. Der Verweis loest die dauersichtbaren
   #       Erklaer-Boxen ab; die Erklaerung steht nur noch in der Anleitung. Damit
