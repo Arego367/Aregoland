@@ -10,6 +10,9 @@
 //                                ablegen
 //   desktop_read_file          — Blob unter <root>/<key> zurückliefern
 //   desktop_delete_file        — Datei unter <root>/<key> löschen (idempotent)
+//   desktop_write_chunk        — ein Stück (base64) schreiben/anhängen (958e)
+//   desktop_read_chunk         — ein Stück (base64) ab Offset lesen (958e)
+//   desktop_stat_file          — Dateigröße oder None (958e)
 //   app_storage_*              — app-private Datei-Ablage (nativer Speicher,
 //                                Card 0.11) — eigener Block weiter unten
 //
@@ -153,6 +156,98 @@ fn desktop_read_file(
 ) -> Result<Vec<u8>, String> {
     let target = resolve_under_root(&state, &storage_key)?;
     fs::read(&target).map_err(|err| format!("read: {err}"))
+}
+
+// ── Aufgabe 958e: Byte-Weg für große Dateien ─────────────────────────────────
+//
+// `desktop_write_file`/`desktop_read_file` reichen die Bytes als JSON-Zahlen-Array
+// über die IPC-Grenze. Gemessen (Node/V8, dieselbe Engine-Klasse wie im WebView):
+// verschlüsselte Bytes blähen sich dabei auf das 3,6-fache als Text auf, das
+// Zwischen-Array kostet nochmal 8 Byte je Datei-Byte — und ab etwa 110 MB bricht
+// `Array.from` mit „Invalid array length" hart ab. Für Fotos ging das; fürs
+// Auslagern von Videos ist es unbrauchbar.
+//
+// Die Commands hier lösen das doppelt: **base64 statt Zahlen-Array** (1,33× statt
+// 3,6×, ein String statt Millionen Array-Elemente — dasselbe Muster, das der
+// native HTTP-Client dieser Datei schon nutzt) und **Stückelung** (jeder Aufruf
+// trägt nur ein Stück, nie die ganze Datei). Damit ist die Dateigröße nicht mehr
+// durch den Arbeitsspeicher begrenzt.
+//
+// Die alten Commands bleiben: eine ältere Hülle kennt die neuen nicht, und der
+// Web-Teil kommt per OTA früher an als ein neuer Installer — er fällt dann auf
+// den alten Weg zurück (`tauri-bridge.ts`).
+
+/// Ein Stück in die Datei schreiben. `append: false` legt sie an bzw. kürzt sie
+/// auf 0 (erstes Stück), `append: true` hängt an. Der Aufrufer schickt die Stücke
+/// in Reihenfolge.
+#[tauri::command]
+fn desktop_write_chunk(
+    state: tauri::State<RootFolderState>,
+    storage_key: String,
+    data_b64: String,
+    append: bool,
+) -> Result<(), String> {
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(data_b64.as_bytes())
+        .map_err(|err| format!("bad_base64: {err}"))?;
+    let target = resolve_under_root(&state, &storage_key)?;
+    if let Some(parent) = target.parent() {
+        fs::create_dir_all(parent).map_err(|err| format!("mkdir: {err}"))?;
+    }
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .append(append)
+        .truncate(!append)
+        .open(&target)
+        .map_err(|err| format!("open: {err}"))?;
+    file.write_all(&bytes).map_err(|err| format!("write: {err}"))?;
+    Ok(())
+}
+
+/// Ein Stück aus der Datei lesen (base64). Liest ab `offset` höchstens `len`
+/// Bytes; am Dateiende kommt entsprechend weniger zurück.
+#[tauri::command]
+fn desktop_read_chunk(
+    state: tauri::State<RootFolderState>,
+    storage_key: String,
+    offset: u64,
+    len: u64,
+) -> Result<String, String> {
+    use std::io::{Read, Seek, SeekFrom};
+    let target = resolve_under_root(&state, &storage_key)?;
+    let mut file = fs::File::open(&target).map_err(|err| format!("read: {err}"))?;
+    file.seek(SeekFrom::Start(offset))
+        .map_err(|err| format!("seek: {err}"))?;
+    // `len` ist vom Aufrufer gewählt und klein (ein Stück); trotzdem deckeln,
+    // damit eine kaputte Anfrage nicht den Speicher sprengt.
+    let capped = len.min(64 * 1024 * 1024) as usize;
+    let mut buf = vec![0u8; capped];
+    let mut filled = 0usize;
+    while filled < capped {
+        match file.read(&mut buf[filled..]) {
+            Ok(0) => break, // Dateiende
+            Ok(n) => filled += n,
+            Err(err) => return Err(format!("read: {err}")),
+        }
+    }
+    buf.truncate(filled);
+    Ok(base64::engine::general_purpose::STANDARD.encode(&buf))
+}
+
+/// Größe der Datei in Byte, oder `None`, wenn es sie nicht gibt. Der Leser
+/// braucht sie, um die Stücke zu planen.
+#[tauri::command]
+fn desktop_stat_file(
+    state: tauri::State<RootFolderState>,
+    storage_key: String,
+) -> Result<Option<u64>, String> {
+    let target = resolve_under_root(&state, &storage_key)?;
+    match fs::metadata(&target) {
+        Ok(meta) => Ok(Some(meta.len())),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(err) => Err(format!("stat: {err}")),
+    }
 }
 
 #[tauri::command]
@@ -622,6 +717,9 @@ pub fn run() {
             desktop_set_root_folder,
             desktop_write_file,
             desktop_read_file,
+            desktop_write_chunk,
+            desktop_read_chunk,
+            desktop_stat_file,
             desktop_delete_file,
             native_http_request,
             ota_staged_version,

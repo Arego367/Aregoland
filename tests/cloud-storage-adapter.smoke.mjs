@@ -16,6 +16,11 @@
 //      Teil-Lesen/Löschen gegen eine gefälschte Datei-Schicht der Desktop-Hülle,
 //      404 für eine fehlende Datei, ehrlicher Fehler ohne Hülle — plus die
 //      Geräte-Bindung (welcher PC hält den Ordner, und wer darf sie setzen).
+//   6) Der Byte-Weg zur Hülle (958e): eine Datei über der IPC-Stückgröße kommt
+//      byte-genau über mehrere Stücke an — genau dort brach der alte Weg
+//      (JSON-Zahlen-Array) mit „Invalid array length" ab. Und: eine ÄLTERE Hülle
+//      ohne die Stück-Commands fällt sauber auf den alten Weg zurück (die
+//      Web-Seite kommt per OTA früher an als ein neuer Installer).
 //
 // Lauf:  npx tsx tests/cloud-storage-adapter.smoke.mjs
 
@@ -184,18 +189,49 @@ expect('ohne Hülle: Unavailable-Fehler', noAppErr?.name, 'StorageAdapterUnavail
 
 // Ab hier: Desktop-Hülle vorhanden (Fake-Datei-Schicht).
 const fakeDisk = new Map();
-globalThis.__TAURI_INTERNALS__ = {
-  invoke: async (cmd, args) => {
-    if (cmd === 'desktop_write_file') { fakeDisk.set(args.storageKey, Uint8Array.from(args.bytes)); return null; }
-    if (cmd === 'desktop_read_file') {
-      const found = fakeDisk.get(args.storageKey);
-      if (!found) throw new Error('read: No such file or directory (os error 2)');
-      return Array.from(found);
-    }
-    if (cmd === 'desktop_delete_file') { fakeDisk.delete(args.storageKey); return null; }
-    throw new Error(`unbekanntes Kommando ${cmd}`);
-  },
-};
+/**
+ * Die Datei-Schicht der Hülle. `modern: true` kennt die Stück-Commands (958e:
+ * base64 + Stückelung); `modern: false` ist eine ÄLTERE Hülle, die nur die alten
+ * Commands hat — dort muss die Web-Seite sauber zurückfallen (sie kommt per OTA
+ * früher an als ein neuer Installer).
+ */
+function installFakeShell({ modern }) {
+  globalThis.__TAURI_INTERNALS__ = {
+    invoke: async (cmd, args) => {
+      if (modern) {
+        if (cmd === 'desktop_write_chunk') {
+          const part = Buffer.from(args.dataB64, 'base64');
+          const prev = args.append ? (fakeDisk.get(args.storageKey) ?? new Uint8Array(0)) : new Uint8Array(0);
+          const merged = new Uint8Array(prev.length + part.length);
+          merged.set(prev, 0); merged.set(part, prev.length);
+          fakeDisk.set(args.storageKey, merged);
+          return null;
+        }
+        if (cmd === 'desktop_stat_file') {
+          const f = fakeDisk.get(args.storageKey);
+          return f ? f.length : null;
+        }
+        if (cmd === 'desktop_read_chunk') {
+          const f = fakeDisk.get(args.storageKey);
+          if (!f) throw new Error('read: No such file or directory (os error 2)');
+          return Buffer.from(f.subarray(args.offset, args.offset + args.len)).toString('base64');
+        }
+      } else if (cmd.endsWith('_chunk') || cmd === 'desktop_stat_file') {
+        // Wortlaut wie Tauri bei einem nicht registrierten Command.
+        throw new Error(`Command ${cmd} not found`);
+      }
+      if (cmd === 'desktop_write_file') { fakeDisk.set(args.storageKey, Uint8Array.from(args.bytes)); return null; }
+      if (cmd === 'desktop_read_file') {
+        const found = fakeDisk.get(args.storageKey);
+        if (!found) throw new Error('read: No such file or directory (os error 2)');
+        return Array.from(found);
+      }
+      if (cmd === 'desktop_delete_file') { fakeDisk.delete(args.storageKey); return null; }
+      throw new Error(`unbekanntes Kommando ${cmd}`);
+    },
+  };
+}
+installFakeShell({ modern: true });
 
 expect('direct: eigener PC in der Hülle true', isDirectTransferSupported('aregoland-desktop'), true);
 
@@ -257,6 +293,36 @@ expect('Bindung: zweiter PC übernimmt nicht',
   bind({ incoming: null, existing: 'AL-PC1', myDeviceId: 'AL-PC2', isDesktopShell: true }), 'AL-PC1');
 expect('Bindung: mitgereiste gewinnt',
   bind({ incoming: 'AL-PC1', existing: 'AL-PC2', myDeviceId: 'AL-PC2', isDesktopShell: true }), 'AL-PC1');
+
+// Ab hier wieder mit Hülle (der Bindungs-Block oben hat sie abgeschaltet).
+installFakeShell({ modern: true });
+
+// Mehrere Stücke: eine Datei über der IPC-Stückgröße muss byte-genau ankommen.
+// Genau hier brach der alte Weg (JSON-Zahlen-Array) ab „Invalid array length".
+const bigKey = 'user-cloud/AL-DEV/gross';
+const big = new Uint8Array(20 * 1024 * 1024 + 12345);
+for (let i = 0; i < big.length; i += 7919) big[i] = (i % 251) + 1; // dünn, aber unverwechselbar
+big[0] = 42; big[big.length - 1] = 99;
+await desktop.putWhole(bigKey, big, 'application/octet-stream');
+const bigBack = await desktop.getWhole(bigKey);
+expect('große Datei: Länge stimmt', bigBack.length, big.length);
+expect('große Datei: Ränder stimmen', [bigBack[0], bigBack[big.length - 1]], [42, 99]);
+let bigDiff = 0;
+for (let i = 0; i < big.length; i += 1009) if (bigBack[i] !== big[i]) bigDiff++;
+expect('große Datei: Inhalt unverändert', bigDiff, 0);
+await desktop.delete(bigKey);
+
+// ÄLTERE Hülle ohne die Stück-Commands: sauberer Rückfall auf den alten Weg.
+installFakeShell({ modern: false });
+const oldKey = 'user-cloud/AL-DEV/alte-huelle';
+const small = new Uint8Array([5, 4, 3, 2, 1]);
+await desktop.putWhole(oldKey, small, 'application/octet-stream');
+expect('alte Hülle: Schreiben fällt zurück', Array.from(fakeDisk.get(oldKey) ?? []), Array.from(small));
+expect('alte Hülle: Lesen fällt zurück', Array.from(await desktop.getWhole(oldKey)), Array.from(small));
+let oldGoneErr = null;
+await desktop.delete(oldKey);
+try { await desktop.getWhole(oldKey); } catch (e) { oldGoneErr = e; }
+expect('alte Hülle: fehlende Datei → 404', oldGoneErr?.status, 404);
 
 delete globalThis.__TAURI_INTERNALS__;
 

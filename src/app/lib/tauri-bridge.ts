@@ -97,11 +97,70 @@ export async function pickRootFolder(): Promise<string | null> {
   return picked;
 }
 
+// ── Byte-Weg zur Platte (Aufgabe 958e) ───────────────────────────────────────
+//
+// Der ursprüngliche Weg reichte die Bytes als JSON-Zahlen-Array über die
+// IPC-Grenze. Gemessen: verschlüsselte Bytes werden dabei zu 3,6× so viel Text,
+// das Zwischen-Array kostet nochmal 8 Byte je Datei-Byte — und ab etwa 110 MB
+// bricht `Array.from` mit „Invalid array length" hart ab. Für Fotos reichte das,
+// fürs Auslagern von Videos nicht.
+//
+// Jetzt: base64 (1,33× statt 3,6×, ein String statt Millionen Array-Elemente —
+// dasselbe Muster wie der native HTTP-Client) und Stückelung, damit nie die ganze
+// Datei am Stück im Speicher liegt.
+//
+// RÜCKFALL: Die Web-Seite kommt per OTA früher an als ein neuer Installer. Eine
+// ältere Hülle kennt die Stück-Commands nicht und antwortet mit einem Fehler —
+// dann nehmen wir den alten Weg. Er trägt kleine Dateien weiterhin.
+
+/** Roh-Größe pro IPC-Stück. Groß genug für wenige Aufrufe, klein genug, dass
+ *  Stück + base64-Text zusammen im Rahmen bleiben (~11 MB Text). */
+const IPC_CHUNK_BYTES = 8 * 1024 * 1024;
+
+function bytesToBase64(bytes: Uint8Array): string {
+  // In Blöcken, damit `String.fromCharCode` nicht am Argument-Limit scheitert.
+  let binary = '';
+  const step = 0x8000;
+  for (let i = 0; i < bytes.length; i += step) {
+    binary += String.fromCharCode(...bytes.subarray(i, Math.min(i + step, bytes.length)));
+  }
+  return btoa(binary);
+}
+
+function base64ToBytes(b64: string): Uint8Array {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+/** Kennt diese Hülle die Stück-Commands (958e) noch nicht? */
+function isUnknownCommand(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  return /not (a )?(found|allowed|registered)|unknown command|command .* not found|not allowed by ACL/i.test(msg);
+}
+
 /** Rohe Bytes in den lokalen Ordner schreiben (storage_key wird relativ zur
  *  Wurzel aufgelöst; Rust-Seite blockt Path-Traversal). */
 export async function writeBytes(storageKey: string, bytes: Uint8Array): Promise<void> {
   if (!isTauri()) throw new Error('tauri_only');
   const core = await getCore();
+  try {
+    let offset = 0;
+    do {
+      const slice = bytes.subarray(offset, Math.min(offset + IPC_CHUNK_BYTES, bytes.length));
+      await core.invoke<void>('desktop_write_chunk', {
+        storageKey,
+        dataB64: bytesToBase64(slice),
+        append: offset > 0,
+      });
+      offset += IPC_CHUNK_BYTES;
+    } while (offset < bytes.length);
+    return;
+  } catch (err) {
+    if (!isUnknownCommand(err)) throw err;
+    // Ältere Hülle: alter Weg (nur für kleine Dateien tragfähig).
+  }
   await core.invoke<void>('desktop_write_file', {
     storageKey,
     bytes: Array.from(bytes),
@@ -117,6 +176,30 @@ export async function writeBlob(storageKey: string, blob: Blob): Promise<void> {
 export async function readBytes(storageKey: string): Promise<Uint8Array> {
   if (!isTauri()) throw new Error('tauri_only');
   const core = await getCore();
+  let size: number | null | undefined;
+  try {
+    size = await core.invoke<number | null>('desktop_stat_file', { storageKey });
+  } catch (err) {
+    if (!isUnknownCommand(err)) throw err;
+    size = undefined; // ältere Hülle → alter Weg unten
+  }
+  if (size !== undefined) {
+    // Fehlende Datei sieht hier aus wie beim alten Weg — der Adapter macht daraus 404.
+    if (size === null) throw new Error('read: No such file or directory (os error 2)');
+    const out = new Uint8Array(size);
+    let offset = 0;
+    while (offset < size) {
+      const b64 = await core.invoke<string>('desktop_read_chunk', {
+        storageKey, offset, len: IPC_CHUNK_BYTES,
+      });
+      const part = base64ToBytes(b64);
+      if (part.length === 0) break; // Datei kürzer als gemeldet — nicht endlos drehen
+      out.set(part.subarray(0, Math.min(part.length, size - offset)), offset);
+      offset += part.length;
+    }
+    return offset === size ? out : out.subarray(0, offset);
+  }
+  // Ältere Hülle: alter Weg (nur für kleine Dateien tragfähig).
   const bytes = await core.invoke<number[]>('desktop_read_file', { storageKey });
   return new Uint8Array(bytes);
 }
