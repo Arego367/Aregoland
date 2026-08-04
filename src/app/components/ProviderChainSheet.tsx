@@ -361,15 +361,19 @@ export function ProviderChainSheet({
                     >
                       <ArrowDown size={16} aria-hidden="true" />
                     </button>
-                    <button
-                      type="button"
+                    {/* Löschen an einem Listen-Eintrag: Gefahr, aber nicht die
+                        Haupt-Aktion → weiche Stufe (0.1.7). Vorher durchsichtig
+                        mit Tönung erst beim Überfahren. */}
+                    <Button
+                      variant="soft"
+                      tone="danger"
+                      size="icon"
                       aria-label={t('cloud.providers.remove', { provider: providerDisplayName(entry.provider) })}
                       disabled={entries.length <= 1 || busy}
                       onClick={() => removeAt(idx)}
-                      className="p-2 text-danger hover:text-danger hover:bg-danger-soft rounded focus-visible:ring-2 focus-visible:ring-accent focus:outline-none disabled:opacity-30 disabled:cursor-not-allowed min-w-[44px] min-h-[44px] flex items-center justify-center"
                     >
                       <Trash2 size={16} aria-hidden="true" />
-                    </button>
+                    </Button>
                   </div>
                   {!walletMode && isEditing && needsCreds ? (
                     <ProviderConfigEditor

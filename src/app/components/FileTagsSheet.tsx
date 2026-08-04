@@ -24,6 +24,7 @@ import { AdaptiveSheet, DialogTitle, DialogClose } from '@/app/components/ui/App
 import { Plus, Tag as TagIcon, X } from 'lucide-react';
 import TextField from '@/app/components/TextField';
 import Button from '@/app/components/Button';
+import Badge from '@/app/components/Badge';
 
 const MAX_TAG_LENGTH = 64;
 const MAX_TAGS_PER_FILE = 32;
@@ -213,18 +214,17 @@ export default function FileTagsSheet(props: FileTagsSheetProps): JSX.Element {
               >
                 {tags.map((tag, idx) => (
                   <li key={`${idx}-${tag}`}>
-                    <span className="inline-flex items-center gap-2 rounded-full border border-icon-teal/30 bg-icon-teal-soft py-1 ps-3 pe-1 text-sm text-icon-teal">
-                      <span>{tag}</span>
-                      <button
-                        type="button"
-                        onClick={() => removeTag(idx)}
-                        disabled={busy}
-                        className="flex h-7 w-7 items-center justify-center rounded-full text-icon-teal hover:bg-icon-teal-soft hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-icon-teal disabled:opacity-50"
-                        aria-label={t('cloud.tags.removeAria', { tag }) as string}
-                      >
-                        <X className="h-3.5 w-3.5" aria-hidden="true" />
-                      </button>
-                    </span>
+                    {/* Schildchen (0.1.39): der Baustein macht das Schildchen
+                        mit Entfernen-Kreuz 44 px hoch — von Hand war das Kreuz
+                        28 px und damit unter dem Tap-Ziel. Ton cyan, die
+                        Kennfarbe der Wolke (teal gehört der Welt). */}
+                    <Badge
+                      tone="cyan"
+                      onRemove={() => removeTag(idx)}
+                      removeLabel={t('cloud.tags.removeAria', { tag }) as string}
+                    >
+                      {tag}
+                    </Badge>
                   </li>
                 ))}
               </ul>

@@ -1501,15 +1501,18 @@ export default function SpaceCloudTab({
             </button>
           )}
           {/* 1226b: Aufräum-Filter. */}
-          <button
-            type="button"
+          {/* Eingeschaltet trägt der Filter seine Bedeutung weich (0.1.7),
+              ausgeschaltet ist er leise — beides aus dem Knopf-Baustein. */}
+          <Button
+            variant={filterDeletableReady ? 'soft' : 'ghost'}
+            tone="warning"
+            size="icon"
             onClick={() => setFilterDeletableReady((v) => !v)}
             aria-pressed={filterDeletableReady}
             aria-label={filterDeletableReady ? t('spaceCloud.filterDeletableReadyOff') : t('spaceCloud.filterDeletableReady')}
-            className={`p-2 rounded-full transition-all focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center ${filterDeletableReady ? 'text-warning bg-warning-soft' : 'text-fg-muted hover:text-fg hover:bg-fg/10'}`}
           >
             <Filter size={18} aria-hidden="true" />
-          </button>
+          </Button>
           {/* 1228a (Card 10.6): Anzeige-Modus pro Ordner. */}
           {currentParentId !== null && (
             <div role="group" aria-label={t('cloud.gallery.modePickerAria')} className="flex items-center bg-surface rounded-full p-0.5">
@@ -1614,15 +1617,16 @@ export default function SpaceCloudTab({
               <span>{spaceName}</span>
             </button>
             {effectiveCanDelete && (
-              <button
-                type="button"
+              <Button
+                variant="soft"
+                tone="danger"
+                size="sm"
                 onClick={() => void handleSpaceEmptyTrash()}
                 disabled={busy === 'empty-trash' || trashFiles.length === 0}
-                className="flex items-center gap-2 px-3 py-2 text-sm text-danger bg-danger-soft hover:bg-danger-soft disabled:opacity-40 rounded-lg focus-visible:ring-2 focus-visible:ring-danger focus:outline-none min-h-[44px]"
               >
                 <Trash2 size={14} aria-hidden="true" />
                 <span>{t('spaceCloud.trash.emptyAll')}</span>
-              </button>
+              </Button>
             )}
           </div>
           <div className="mb-3 px-1">
@@ -1692,16 +1696,18 @@ export default function SpaceCloudTab({
                     </button>
                   )}
                   {effectiveCanDelete && (
-                    <button
-                      type="button"
+                    <Button
+                      variant="soft"
+                      tone="danger"
+                      size="sm"
                       onClick={() => void handleSpacePurge(file)}
                       disabled={busy === `purge-${file.id}`}
                       aria-label={t('spaceCloud.trash.purgeAria', { name: file.name })}
-                      className="flex items-center gap-2 px-3 py-2 text-xs text-danger bg-danger-soft hover:bg-danger-soft disabled:opacity-40 rounded-lg focus-visible:ring-2 focus-visible:ring-danger focus:outline-none min-h-[44px] min-w-[44px]"
+                      className="min-w-[44px]"
                     >
                       <Trash2 size={14} aria-hidden="true" />
                       <span className="hidden sm:inline">{t('spaceCloud.trash.purge')}</span>
-                    </button>
+                    </Button>
                   )}
                 </li>
               ))}
@@ -1924,14 +1930,15 @@ export default function SpaceCloudTab({
                         )}
                         {/* Pending Lösch-Anfrage-Marker — nur Admin sieht das. */}
                         {entry.pendingDeleteRequestId && (
-                          <button
-                            type="button"
+                          <Button
+                            variant="soft"
+                            tone="warning"
+                            size="sm"
                             onClick={(e) => { e.stopPropagation(); openDecideForFile(entry.pendingDeleteRequestId!); }}
-                            className="inline-flex items-center gap-1 text-warning hover:text-warning focus-visible:ring-2 focus-visible:ring-accent focus:outline-none rounded"
                           >
                             <AlertTriangle size={12} aria-hidden="true" />
                             <span>{t('spaceCloud.deleteRequestMarker')}</span>
-                          </button>
+                          </Button>
                         )}
                         {/* 1253b: Tag-Chips. */}
                         {entry.tags && entry.tags.length > 0 && (
@@ -2418,13 +2425,14 @@ export default function SpaceCloudTab({
               ariaLabel={t('spaceCloud.setDeletableAfter')}
             />
             <div className="flex justify-between gap-2 mt-4 flex-wrap">
-              <button
+              <Button
+                variant="soft"
+                tone="warning"
                 onClick={() => { setDeletableAfterValue(''); void handleSubmitDeletableAfter(); }}
                 disabled={busy === 'deletable-after'}
-                className="px-4 py-2 text-warning hover:bg-warning-soft rounded-lg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
               >
                 {t('spaceCloud.setDeletableAfterClear')}
-              </button>
+              </Button>
               <div className="flex gap-2">
                 <DialogClose asChild>
                   <Button variant="ghost">

@@ -37,6 +37,7 @@ import { useTranslation } from 'react-i18next';
 import { AlertCircle, FileText, Image as ImageIcon, Loader2, Play, Tag as TagIcon, X } from 'lucide-react';
 import { CenteredDialog, DialogTitle } from '@/app/components/ui/AppDialog';
 import MediaPreviewTile from '@/app/components/MediaPreviewTile';
+import Badge from '@/app/components/Badge';
 import { MediaLabel, MEDIA_SURFACE, MEDIA_SURFACE_HOVER } from '@/app/components/MediaOverlay';
 
 export interface GalleryFileItem {
@@ -412,14 +413,13 @@ function GalleryTile({ file, state, isVideoMode, onIntersect, onActivate, render
           className="mt-1 px-1 flex flex-wrap gap-1"
           aria-label={t('cloud.tags.listAria') as string}
         >
+          {/* Schildchen (0.1.39), Ton cyan — die Kennfarbe der Wolke. Hier
+              ohne Kreuz: die Kachel zeigt Schlagwörter nur an, geändert werden
+              sie im Schlagwort-Blatt. */}
           {file.tags.map((tag) => (
-            <span
-              key={tag}
-              className="inline-flex items-center gap-1 rounded-full bg-icon-teal-soft px-1.5 py-0.5 text-[10px] text-icon-teal border border-icon-teal/30"
-            >
-              <TagIcon size={9} aria-hidden="true" />
+            <Badge key={tag} tone="cyan" icon={TagIcon}>
               {tag}
-            </span>
+            </Badge>
           ))}
         </div>
       )}

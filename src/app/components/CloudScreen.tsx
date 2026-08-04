@@ -1343,15 +1343,18 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 <ArrowLeft className="rtl-mirror" size={18} aria-hidden="true" />
                 <span>{t('cloud.title')}</span>
               </button>
-              <button
-                type="button"
+              {/* Gefahr, aber nicht die Haupt-Aktion der Seite → weiche
+                  Stufe (0.1.7). */}
+              <Button
+                variant="soft"
+                tone="danger"
+                size="sm"
                 onClick={() => void handleEmptyTrash()}
                 disabled={busy === 'empty-trash' || trashFiles.length === 0}
-                className="flex items-center gap-2 px-3 py-2 text-sm text-danger bg-danger-soft hover:bg-danger-soft disabled:opacity-40 rounded-lg focus-visible:ring-2 focus-visible:ring-danger focus:outline-none min-h-[44px]"
               >
                 <Trash2 size={16} aria-hidden="true" />
                 <span>{t('cloud.trash.emptyAll')}</span>
-              </button>
+              </Button>
             </div>
             <div className="mb-3 px-1">
               <h2 className="text-xl font-semibold text-fg flex items-center gap-2">
@@ -1414,16 +1417,18 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                       <Undo2 size={16} aria-hidden="true" />
                       <span className="hidden sm:inline">{t('cloud.trash.restore')}</span>
                     </button>
-                    <button
-                      type="button"
+                    <Button
+                      variant="soft"
+                      tone="danger"
+                      size="sm"
                       onClick={() => void handlePurge(file)}
                       disabled={busy === `purge-${file.id}`}
                       aria-label={t('cloud.trash.purgeAria', { name: file.name })}
-                      className="flex items-center gap-2 px-3 py-2 text-sm text-danger bg-danger-soft hover:bg-danger-soft disabled:opacity-40 rounded-lg focus-visible:ring-2 focus-visible:ring-danger focus:outline-none min-h-[44px] min-w-[44px]"
+                      className="min-w-[44px]"
                     >
                       <Trash2 size={16} aria-hidden="true" />
                       <span className="hidden sm:inline">{t('cloud.trash.purge')}</span>
-                    </button>
+                    </Button>
                   </li>
                 ))}
               </ul>
@@ -1955,13 +1960,16 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               ariaLabel={t('cloud.setDeletableAfter')}
             />
             <div className="flex justify-between gap-2 mt-4 flex-wrap">
-              <button
+              {/* Warnung als Neben-Aktion → weiche Stufe. Vorher durchsichtig
+                  mit Tönung erst beim Überfahren — auf dem Handy also nie. */}
+              <Button
+                variant="soft"
+                tone="warning"
                 onClick={() => { setDeletableAfterValue(''); void handleSubmitDeletableAfter(); }}
                 disabled={busy === 'deletable-after'}
-                className="px-4 py-2 text-warning hover:bg-warning-soft rounded-lg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
               >
                 {t('cloud.setDeletableAfterClear')}
-              </button>
+              </Button>
               <div className="flex gap-2">
                 <DialogClose asChild>
                   <Button variant="ghost">

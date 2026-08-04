@@ -225,14 +225,9 @@ export default function FileVersionsSheet(props: FileVersionsSheetProps): JSX.El
               })()}
             </div>
             <div className="mt-3 flex justify-end">
-              <button
-                type="button"
-                onClick={handleApplyRetention}
-                disabled={busy}
-                className="min-h-[44px] rounded-md bg-accent px-4 text-sm font-medium text-accent-fg hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-              >
+              <Button size="sm" onClick={handleApplyRetention} disabled={busy}>
                 {t('cloud.versions.applyRetention')}
-              </button>
+              </Button>
             </div>
           </fieldset>
 
@@ -259,25 +254,32 @@ export default function FileVersionsSheet(props: FileVersionsSheetProps): JSX.El
                 </div>
                 {!v.is_current && (
                   <>
-                    <button
-                      type="button"
+                    {/* Zwei Neben-Aktionen am Listen-Eintrag, beide weich
+                        (0.1.7): Wiederherstellen im Akzent, Löschen in Gefahr.
+                        Die Palette-Tönung des Wiederherstellen-Knopfes fällt
+                        damit weg — ein Knopf trägt keine Kennfarbe. */}
+                    <Button
+                      variant="soft"
+                      size="sm"
                       onClick={() => onRestore(v.id)}
                       disabled={busy}
-                      className="flex h-11 min-w-[44px] items-center gap-1 rounded-md bg-icon-teal-soft px-3 text-sm text-icon-teal hover:bg-icon-teal-soft disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-icon-teal"
+                      className="min-w-[44px]"
                       aria-label={t('cloud.versions.restoreAria', { date: formatDate(v.archived_at) })}
                     >
                       <Undo2 className="h-4 w-4" aria-hidden="true" />
                       <span className="hidden sm:inline">{t('cloud.versions.restore')}</span>
-                    </button>
-                    <button
-                      type="button"
+                    </Button>
+                    <Button
+                      variant="soft"
+                      tone="danger"
+                      size="sm"
                       onClick={() => onDelete(v.id)}
                       disabled={busy}
-                      className="flex h-11 min-w-[44px] items-center justify-center rounded-md bg-danger-soft text-danger hover:bg-danger-soft disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger"
+                      className="min-w-[44px]"
                       aria-label={t('cloud.versions.deleteAria', { date: formatDate(v.archived_at) })}
                     >
                       <Trash2 className="h-4 w-4" aria-hidden="true" />
-                    </button>
+                    </Button>
                   </>
                 )}
               </li>

@@ -16,6 +16,7 @@ import { AdaptiveSheet, DialogTitle, DialogClose } from '@/app/components/ui/App
 import { Plus, PackageOpen, X, Check } from 'lucide-react';
 import TextField from '@/app/components/TextField';
 import Button from '@/app/components/Button';
+import Badge from '@/app/components/Badge';
 import {
   type OffloadFilter,
   type OffloadKind,
@@ -192,18 +193,15 @@ export default function FolderOffloadSheet(props: FolderOffloadSheetProps): JSX.
           <ul className="mt-2 flex flex-wrap gap-2" aria-label={t('cloud.offload.extListAria') as string}>
             {extensions.map((ext, idx) => (
               <li key={`${idx}-${ext}`}>
-                <span className="inline-flex items-center gap-2 rounded-full border border-icon-teal/30 bg-icon-teal-soft py-1 ps-3 pe-1 text-sm text-icon-teal">
-                  <span>.{ext}</span>
-                  <button
-                    type="button"
-                    onClick={() => removeExtension(idx)}
-                    disabled={busy}
-                    className="flex h-7 w-7 items-center justify-center rounded-full text-icon-teal hover:bg-icon-teal-soft hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-icon-teal disabled:opacity-50"
-                    aria-label={t('cloud.offload.extRemoveAria', { ext }) as string}
-                  >
-                    <X className="h-3.5 w-3.5" aria-hidden="true" />
-                  </button>
-                </span>
+                {/* Schildchen (0.1.39) — 44 px Tap-Ziel am Kreuz kommt vom
+                    Baustein; Ton cyan (Wolke), nicht teal (Welt). */}
+                <Badge
+                  tone="cyan"
+                  onRemove={() => removeExtension(idx)}
+                  removeLabel={t('cloud.offload.extRemoveAria', { ext }) as string}
+                >
+                  .{ext}
+                </Badge>
               </li>
             ))}
           </ul>
