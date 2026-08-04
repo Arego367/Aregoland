@@ -1,0 +1,565 @@
+/**
+ * Test-Helfer zu `ui-standard-audit.spec.ts` (Aufgabe 919c).
+ *
+ * Liegt bewusst unter tests/ (nicht src/), wird aber vom Vite-Dev-Server
+ * ausgeliefert und transformiert — so loesen sich die nackten Import-Namen
+ * (react, @/…) wie im echten App-Code auf. Vorbild: `text-field.mount.ts`.
+ *
+ * Gemountet werden die ECHTEN Dialoge, Blaetter und Menues der Modul-Durchgaenge
+ * 911 bis 918 — je mit einem vorbereiteten Zustand, der die Oberflaeche fuellt
+ * (leere Listen messen nichts). Der Pruefer misst danach die Portal-Ebene, nicht
+ * den Einhaeng-Punkt: genau die Stelle, an der die bisherigen Messungen blind
+ * waren.
+ */
+import React from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { Trash2, Pencil, Share2 } from 'lucide-react';
+import i18n from '@/i18n/i18n';
+import { applyTheme, loadTheme, saveTheme } from '@/app/lib/theme';
+
+import AddParticipantSheet from '@/app/components/AddParticipantSheet';
+import { EntityManagerSheet } from '@/app/components/EntityManagerSheet';
+import TaskEditorModal from '@/app/components/TaskEditorModal';
+import TaskListEditorModal from '@/app/components/TaskListEditorModal';
+import IcsExportModal from '@/app/components/IcsExportModal';
+import SlotRequestForm from '@/app/components/SlotRequestForm';
+import SlotPickerModal from '@/app/components/SlotPickerModal';
+import WeekPlanDialog from '@/app/components/WeekPlanDialog';
+import { ProviderChainSheet } from '@/app/components/ProviderChainSheet';
+import { ContactDetailModal } from '@/app/components/ContactDetailModal';
+import { ContactRequestDialog } from '@/app/components/ContactRequestDialog';
+import { ContactShareDialog } from '@/app/components/ContactShareDialog';
+import { ContactLinkDialog } from '@/app/components/ContactLinkDialog';
+import { MenschenTabEditor } from '@/app/components/MenschenTabEditor';
+import NewGroupModal from '@/app/components/NewGroupModal';
+import WorldFilterEditor from '@/app/components/WorldFilterEditor';
+import WorldListEditor from '@/app/components/WorldListEditor';
+import FileTagsSheet from '@/app/components/FileTagsSheet';
+import FileVersionsSheet from '@/app/components/FileVersionsSheet';
+import FolderOffloadSheet from '@/app/components/FolderOffloadSheet';
+import AppMenu, { AppMenuDotsButton } from '@/app/components/AppMenu';
+import WeatherScreen from '@/app/components/WeatherScreen';
+import DiaryScreen from '@/app/components/DiaryScreen';
+import { ThemeSettingsSections } from '@/app/components/settings/ThemeTab';
+
+export const HOST_ID = 'ui-standard-audit-host';
+
+const NOOP = (): void => undefined;
+
+/** Ein Testkontakt mit gueltigem Schluessel-Platzhalter. */
+const PUBLIC_KEY_JWK = {
+  kty: 'EC',
+  crv: 'P-256',
+  x: 'f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU',
+  y: 'x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0',
+} as JsonWebKey;
+
+const IDENTITY = {
+  deviceId: 'AL-TEST-SELBST-0001',
+  displayName: 'Ich selbst',
+  publicKeyJwk: PUBLIC_KEY_JWK,
+  createdAt: '2026-01-01T08:00:00.000Z',
+  keyType: 'jwk',
+};
+
+const CONTACTS = [
+  { deviceId: 'AL-TEST-ANNA-0002', displayName: 'Anna Bergmann', publicKeyJwk: PUBLIC_KEY_JWK, addedAt: '2026-02-01T08:00:00.000Z', alId: 'AL-TEST-ANNA-0002' },
+  { deviceId: 'AL-TEST-BENE-0003', displayName: 'Bene Christensen', publicKeyJwk: PUBLIC_KEY_JWK, addedAt: '2026-02-02T08:00:00.000Z', alId: 'AL-TEST-BENE-0003' },
+  { deviceId: 'AL-TEST-CARO-0004', displayName: 'Caro Delfs', publicKeyJwk: PUBLIC_KEY_JWK, addedAt: '2026-02-03T08:00:00.000Z', alId: 'AL-TEST-CARO-0004' },
+];
+
+/** Zustand, den die Dialoge beim Rendern aus dem Speicher lesen. */
+function seedStorage(): void {
+  localStorage.setItem('aregoland_identity', JSON.stringify(IDENTITY));
+  localStorage.setItem('aregoland_contacts', JSON.stringify(CONTACTS));
+  localStorage.setItem('aregoland_al_id', 'AL-TEST-SELBST-0001');
+  localStorage.setItem(
+    'aregoland_fsk',
+    JSON.stringify({ level: 18, verified: true, verifiedAt: '2026-01-01T08:00:00.000Z', method: 'eudi', eudiHash: 'ui-standard-audit' }),
+  );
+  localStorage.setItem(
+    'aregoland_contact_categories',
+    JSON.stringify({ 'AL-TEST-ANNA-0002': ['friends'], 'AL-TEST-BENE-0003': ['work'] }),
+  );
+  localStorage.setItem(
+    'aregoland_spaces',
+    JSON.stringify([{ id: 'space-1', name: 'Familie Wilkat' }, { id: 'space-2', name: 'Sportverein' }]),
+  );
+  // Ohne Eintrag hat das Tagebuch nichts zum Aufschlagen — die Lese-Ansicht
+  // ginge gar nicht auf und die Messung liefe ins Leere.
+  localStorage.setItem(
+    'aregoland_diary_entries',
+    JSON.stringify([
+      {
+        id: 'diary-1',
+        date: '2026-03-14',
+        title: 'Ein langer Tag',
+        text: 'Heute war viel los. Erst der Einkauf, dann das Treffen mit Anna im Park.',
+        mood: 'good',
+        photos: [],
+        voices: [],
+        createdAt: '2026-03-14T19:00:00.000Z',
+        updatedAt: '2026-03-14T19:00:00.000Z',
+      },
+    ]),
+  );
+}
+
+const CONTACT = {
+  id: 'AL-TEST-ANNA-0002',
+  name: 'Anna Bergmann',
+  role: 'Freundin',
+  type: 'individual',
+  categories: ['friends'],
+  avatar: '',
+  status: 'online',
+  phone: '+49 151 2345678',
+  email: 'anna.bergmann@example.org',
+  address: 'Musterweg 12, 12345 Musterstadt',
+  birthday: '1990-04-17',
+  note: 'Kennengelernt beim Sommerfest.',
+  nickname: 'Anni',
+};
+
+const MENSCHEN_TABS = [
+  { id: 'default-activity', label: '', hidden: false },
+  { id: 'tab-friends', label: 'Freunde', hidden: false },
+];
+
+const TASK_LIST = {
+  id: 'list-1',
+  title: 'Einkaufen',
+  items: [],
+  createdAt: '2026-03-01T09:00:00.000Z',
+  updatedAt: '2026-03-01T09:00:00.000Z',
+  invitedMembers: [{ deviceId: 'AL-TEST-ANNA-0002', displayName: 'Anna Bergmann', addedAt: '2026-03-01T09:00:00.000Z' }],
+};
+
+const TASK = {
+  id: 'task-1',
+  title: 'Brot holen',
+  done: false,
+  createdAt: '2026-03-02T09:00:00.000Z',
+  updatedAt: '2026-03-02T09:00:00.000Z',
+  dueDate: '2026-03-05',
+  listId: 'list-1',
+  notes: 'Vollkorn, beim Baecker in der Hauptstrasse.',
+  priority: 'normal',
+};
+
+const WORLD_FILTER = {
+  id: 'filter-1',
+  kind: 'filter',
+  name: 'Nachrichten',
+  icon: 'Newspaper',
+  tone: 'blue',
+  source: 'ard-zdf',
+  broadcasters: ['das-erste'],
+  categories: ['news'],
+  shows: [],
+  hideKeywords: ['Werbung'],
+  hideSeen: true,
+  sort: 'newest',
+  contentTypes: [],
+  createdAt: '2026-03-01T09:00:00.000Z',
+  updatedAt: '2026-03-01T09:00:00.000Z',
+};
+
+const WORLD_LIST = {
+  id: 'list-w1',
+  kind: 'list',
+  name: 'Fuer spaeter',
+  icon: 'Bookmark',
+  tone: 'violet',
+  sort: 'newest',
+  contentTypes: [],
+  hideSeen: false,
+  itemIds: ['item-a', 'item-b'],
+  createdAt: '2026-03-01T09:00:00.000Z',
+  updatedAt: '2026-03-01T09:00:00.000Z',
+};
+
+const VERSIONS = [
+  { id: 'v3', size_bytes: 2_400_000, created_at: '2026-03-04T10:00:00.000Z', archived_at: '', is_current: true },
+  { id: 'v2', size_bytes: 2_100_000, created_at: '2026-02-28T10:00:00.000Z', archived_at: '2026-03-04T10:00:00.000Z', is_current: false },
+  { id: 'v1', size_bytes: 1_800_000, created_at: '2026-02-20T10:00:00.000Z', archived_at: '2026-02-28T10:00:00.000Z', is_current: false },
+];
+
+/**
+ * Alle Faelle, die gemessen werden. Der Schluessel ist die Kennung im Bericht,
+ * `deck` das Modul-Deckblatt, aus dem der Fall stammt.
+ */
+export const CASES: Record<string, { deck: string; render: () => React.ReactElement; open?: string }> = {
+  // ── 911 Haus ────────────────────────────────────────────────────────────
+  'haus/teilnehmer-blatt': {
+    deck: '911',
+    render: () => React.createElement(AddParticipantSheet, { open: true, onClose: NOOP, onSelect: NOOP } as never),
+  },
+  'haus/verwalter-blatt': {
+    deck: '911',
+    render: () =>
+      React.createElement(EntityManagerSheet, {
+        title: 'Raeume verwalten',
+        addLabel: 'Raum hinzufuegen',
+        hint: 'Raeume ordnen die Gespraeche im Haus.',
+        onAddClick: NOOP,
+        onClose: NOOP,
+        children: React.createElement('p', { className: 'text-sm text-fg-muted' }, 'Wohnzimmer, Kueche, Garten'),
+      } as never),
+  },
+
+  // ── 912 Alltag ──────────────────────────────────────────────────────────
+  'alltag/aufgaben-editor': {
+    deck: '912',
+    render: () =>
+      React.createElement(TaskEditorModal, {
+        initial: TASK,
+        lists: [TASK_LIST],
+        myDeviceId: IDENTITY.deviceId,
+        contacts: CONTACTS.map((c) => ({ deviceId: c.deviceId, displayName: c.displayName })),
+        allTasks: [TASK],
+        onSave: NOOP,
+        onClose: NOOP,
+        onDelete: NOOP,
+      } as never),
+  },
+  'alltag/listen-editor': {
+    deck: '912',
+    render: () =>
+      React.createElement(TaskListEditorModal, {
+        initial: TASK_LIST,
+        myDeviceId: IDENTITY.deviceId,
+        contacts: CONTACTS.map((c) => ({ deviceId: c.deviceId, displayName: c.displayName })),
+        onSave: NOOP,
+        onDelete: NOOP,
+        onClose: NOOP,
+      } as never),
+  },
+  'alltag/kalender-ausfuhr': {
+    deck: '912',
+    render: () => React.createElement(IcsExportModal, { onClose: NOOP } as never),
+  },
+  'alltag/termin-anfrage': {
+    deck: '912',
+    render: () => React.createElement(SlotRequestForm, { onClose: NOOP, outboxTotal: 2, outboxPendingCount: 1, onOpenOutbox: NOOP } as never),
+  },
+
+  'alltag/termin-auswahl': {
+    deck: '912',
+    render: () =>
+      React.createElement(SlotPickerModal, {
+        requestId: 'req-1',
+        peerDeviceId: 'AL-TEST-ANNA-0002',
+        peerName: 'Anna Bergmann',
+        candidates: [
+          { date: '2026-03-16', start: '10:00', end: '11:00' },
+          { date: '2026-03-17', start: '14:30', end: '15:30' },
+        ],
+        note: 'Passt dir einer der beiden Termine?',
+        allowCounter: true,
+        timeBlocks: [],
+        allEvents: [],
+        onClose: NOOP,
+        onAnswer: NOOP,
+      } as never),
+  },
+  'alltag/wochenplan': {
+    deck: '912',
+    render: () =>
+      React.createElement(WeekPlanDialog, {
+        open: true,
+        onClose: NOOP,
+        day: '2026-03-16',
+        todayIso: '2026-03-16',
+        allMeals: [],
+        recipes: [],
+        timeBlocks: [],
+        blockTypeCatalog: [],
+      } as never),
+  },
+
+  // ── 913 Menschen ────────────────────────────────────────────────────────
+  'menschen/kontakt-karte': {
+    deck: '913',
+    render: () =>
+      React.createElement(ContactDetailModal, {
+        contact: CONTACT,
+        tabs: MENSCHEN_TABS,
+        onClose: NOOP,
+        onUpdateContact: NOOP,
+        onStartChat: NOOP,
+        onStartCall: NOOP,
+        onRemoveContact: NOOP,
+        onBlockContact: NOOP,
+      } as never),
+  },
+  'menschen/kontakt-anfrage': {
+    deck: '913',
+    render: () =>
+      React.createElement(ContactRequestDialog, {
+        request: {
+          deviceId: 'AL-TEST-DORA-0005',
+          alId: 'AL-TEST-DORA-0005',
+          displayName: 'Dora Ehlers',
+          publicKeyJwk: PUBLIC_KEY_JWK,
+          receivedAt: 1_772_000_000_000,
+        },
+        onClose: NOOP,
+        onAccept: NOOP,
+        onReject: NOOP,
+        onBlock: NOOP,
+      } as never),
+  },
+  'menschen/kontakt-empfehlung': {
+    deck: '913',
+    render: () =>
+      React.createElement(ContactShareDialog, {
+        share: {
+          recommendedDeviceId: 'AL-TEST-EMIL-0006',
+          recommendedDisplayName: 'Emil Frank',
+          fromDeviceId: 'AL-TEST-ANNA-0002',
+          fromDisplayName: 'Anna Bergmann',
+          receivedAt: 1_772_000_000_000,
+        },
+        onClose: NOOP,
+        onRequest: NOOP,
+        onDismiss: NOOP,
+      } as never),
+  },
+  'menschen/kontakt-link': {
+    deck: '913',
+    render: () =>
+      React.createElement(ContactLinkDialog, {
+        payload: {
+          deviceId: 'AL-TEST-GRETA-0007',
+          displayName: 'Greta Hansen',
+          publicKeyJwk: PUBLIC_KEY_JWK,
+          alId: 'AL-TEST-GRETA-0007',
+        },
+        onClose: NOOP,
+        onAdded: NOOP,
+      } as never),
+  },
+  'menschen/reiter-editor': {
+    deck: '913',
+    render: () =>
+      React.createElement(MenschenTabEditor, {
+        open: true,
+        editing: {
+          id: 'tab-friends',
+          label: 'Freunde',
+          isDefault: false,
+          filter: { kinds: ['contact'], categories: ['friends'], groupIds: [], roomIds: ['space-1'] },
+          sortMode: 'activity',
+        },
+        onClose: NOOP,
+        onSave: NOOP,
+        onDelete: NOOP,
+      } as never),
+  },
+  'menschen/gruppe-anlegen': {
+    deck: '913',
+    render: () =>
+      React.createElement(NewGroupModal, { open: true, identity: IDENTITY, onClose: NOOP, onCreated: NOOP } as never),
+  },
+
+  // ── 914 Mein Konto ──────────────────────────────────────────────────────
+  'konto/erscheinungsbild-speichern': {
+    deck: '914',
+    open: 'button:has-text("Jetzige Einstellung speichern")',
+    render: () =>
+      React.createElement(
+        'div',
+        { style: { padding: 16 } },
+        React.createElement(ThemeSettingsSections, { openSection: 'profiles', onToggle: NOOP } as never),
+      ),
+  },
+
+  // ── 917 Wetter ──────────────────────────────────────────────────────────
+  'wetter/ort-suchen': {
+    deck: '917',
+    // Ohne gespeicherten Ort zeigt der Schirm seinen Leer-Zustand — von dort
+    // fuehrt der Knopf „Heimat auswaehlen" in das Such-Fenster.
+    open: 'button:has-text("Heimat auswählen")',
+    render: () =>
+      React.createElement(WeatherScreen, {
+        onBack: NOOP,
+        onOpenProfile: NOOP,
+        onOpenQRCode: NOOP,
+        onOpenSettings: NOOP,
+        onOpenHelp: NOOP,
+      } as never),
+  },
+
+  // ── 918 Tagebuch ────────────────────────────────────────────────────────
+  'tagebuch/eintrag-lesen': {
+    deck: '918',
+    open: 'button:has-text("Ein langer Tag")',
+    render: () =>
+      React.createElement(DiaryScreen, {
+        onBack: NOOP,
+        onOpenProfile: NOOP,
+        onOpenQRCode: NOOP,
+        onOpenSettings: NOOP,
+        onOpenHelp: NOOP,
+      } as never),
+  },
+
+  // ── 915 Welt (Gegenprobe: dort schon gemessen und behoben) ──────────────
+  'welt/filter-editor': {
+    deck: '915',
+    render: () => React.createElement(WorldFilterEditor, { filter: WORLD_FILTER, onClose: NOOP } as never),
+  },
+  'welt/listen-editor': {
+    deck: '915',
+    render: () => React.createElement(WorldListEditor, { list: WORLD_LIST, onClose: NOOP } as never),
+  },
+
+  // ── 916 Wolke ───────────────────────────────────────────────────────────
+  'wolke/schildchen-blatt': {
+    deck: '916',
+    render: () =>
+      React.createElement(FileTagsSheet, {
+        open: true,
+        fileName: 'Urlaubsbilder-2026.zip',
+        initialTags: ['urlaub', 'familie'],
+        busy: false,
+        errorMessage: null,
+        onClose: NOOP,
+        onSave: NOOP,
+      } as never),
+  },
+  'wolke/versionen-blatt': {
+    deck: '916',
+    render: () =>
+      React.createElement(FileVersionsSheet, {
+        open: true,
+        fileName: 'Steuererklaerung.pdf',
+        versions: VERSIONS,
+        retention: { mode: 'count', value: 5, source: 'default' },
+        fileRetentionMode: null,
+        fileRetentionValue: null,
+        busy: false,
+        errorMessage: null,
+        onClose: NOOP,
+        onRestore: NOOP,
+        onDelete: NOOP,
+        onChangeRetention: NOOP,
+        onUploadNewVersion: NOOP,
+      } as never),
+  },
+  'wolke/auslagern-blatt': {
+    deck: '916',
+    render: () =>
+      React.createElement(FolderOffloadSheet, {
+        open: true,
+        folderName: 'Fotos',
+        initialFilter: { kinds: ['image'], extensions: ['raw', 'heic'] },
+        hasProvider: true,
+        busy: false,
+        errorMessage: null,
+        onClose: NOOP,
+        onSave: NOOP,
+      } as never),
+  },
+
+  'wolke/anbieter-kette': {
+    deck: '916',
+    render: () =>
+      React.createElement(ProviderChainSheet, {
+        open: true,
+        folderName: 'Fotos',
+        chain: [
+          { position: 0, provider: 'nextcloud', config: { url: 'https://wolke.example.org' } },
+          { position: 1, provider: 's3', config: { bucket: 'aregoland-test' } },
+        ],
+        acceptedProviders: ['nextcloud', 's3', 'onedrive', 'google-drive'],
+        busy: false,
+        errorMessage: null,
+        onClose: NOOP,
+        onSave: NOOP,
+      } as never),
+  },
+
+  // ── Baustein-Menue (0.1.33) — steckt in Haus, Wolke, Welt und Chat ──────
+  'baustein/punkt-menue': {
+    deck: '0.1.33',
+    // Ein Menue haengt erst am Dokument-Rumpf, wenn es aufgeklappt ist — der
+    // Ausloeser muss also gedrueckt werden, sonst gibt es keine Portal-Ebene.
+    open: '[aria-label="Menue zu Urlaubsbilder-2026.zip"]',
+    render: () =>
+      React.createElement(
+        'div',
+        { style: { padding: 24 } },
+        React.createElement(AppMenu, {
+          label: 'Datei',
+          trigger: React.createElement(AppMenuDotsButton, { 'aria-label': 'Menue zu Urlaubsbilder-2026.zip' }),
+          actions: [
+            { id: 'rename', label: 'Umbenennen', icon: Pencil, onClick: NOOP },
+            { id: 'share', label: 'Teilen', icon: Share2, onClick: NOOP },
+            { id: 'delete', label: 'Loeschen', icon: Trash2, onClick: NOOP, danger: true, separatorBefore: true },
+          ],
+        } as never),
+      ),
+  },
+};
+
+let root: Root | null = null;
+
+/**
+ * Einen Fall aufbauen und anzeigen.
+ *
+ * Die echte App wird ausgeblendet statt entfernt — sonst liegt sie unter dem
+ * Dialog und faengt Klicks ab (Vorbild `restore-choice-dialog.mount.ts`).
+ */
+export async function mountCase(caseId: string, dark: boolean): Promise<void> {
+  const entry = CASES[caseId];
+  if (!entry) throw new Error(`Unbekannter Fall: ${caseId}`);
+
+  seedStorage();
+  await i18n.changeLanguage('de');
+  // Erst SPEICHERN, dann anwenden. Die App laeuft im ausgeblendeten `#root`
+  // weiter und wendet ihr gespeichertes Theme beim Hochfahren selbst an —
+  // wuerde hier nur angewendet, ueberschriebe sie den ersten Fall wieder mit
+  // ihrem Standard (dunkel) und der „Hell"-Durchgang maesse in Wahrheit Dunkel.
+  const cfg = { ...loadTheme(), dark };
+  saveTheme(cfg);
+  applyTheme(cfg);
+
+  for (const id of ['root', 'boot-splash']) {
+    const el = document.getElementById(id);
+    if (el) el.style.display = 'none';
+  }
+
+  await unmountCase();
+  const host = document.createElement('div');
+  host.id = HOST_ID;
+  document.body.appendChild(host);
+  root = createRoot(host);
+  root.render(entry.render());
+  await new Promise((resolve) => setTimeout(resolve, 250));
+}
+
+/**
+ * Ausloeser, der erst gedrueckt werden muss (Menues haengen erst aufgeklappt am
+ * Dokument-Rumpf). Gedrueckt wird von der Spec aus mit einem ECHTEN Klick —
+ * `element.click()` reicht nicht, das Menue-Primitiv horcht auf `pointerdown`.
+ */
+export function caseTrigger(caseId: string): string | null {
+  return CASES[caseId]?.open ?? null;
+}
+
+/** Aufraeumen zwischen zwei Faellen — sonst stapeln sich die Portal-Ebenen. */
+export async function unmountCase(): Promise<void> {
+  if (root) {
+    root.unmount();
+    root = null;
+  }
+  document.getElementById(HOST_ID)?.remove();
+  await new Promise((resolve) => setTimeout(resolve, 60));
+}
+
+/** Alle Fall-Kennungen — die Spec baut daraus ihre Durchlaeufe. */
+export function caseIds(): string[] {
+  return Object.keys(CASES);
+}
