@@ -137,7 +137,37 @@ for tag in "${TAGS_TO_BUILD[@]}"; do BUILD_ARGS+=(-t "$tag"); done
 # laufende Dienst schon dieser Quell-Stand ist.
 if [[ -n "$SOURCE_STATE" ]]; then BUILD_ARGS+=(--label "$STATE_LABEL=$SOURCE_STATE"); fi
 echo "→ Docker-Image bauen: ${TAGS_TO_BUILD[*]} ..."
-docker build --no-cache "${BUILD_ARGS[@]}" "$SCRIPT_DIR/signaling-server" --quiet
+# Der Bau holt in beiden Stufen Alpine-Pakete aus dem Netz (dl-cdn.alpinelinux.org).
+# Kommt er dort einen Moment nicht durch, bricht `apk add` ab und der ganze Deploy
+# scheitert, obwohl am Code nichts falsch ist. Zwei Vorkehrungen:
+#
+# 1. Bis zu drei Versuche mit wachsender Pause. Deckt die Zucke ab und verschleiert
+#    nichts: ein echter Fehler scheitert in jedem Versuch genauso.
+# 2. Bau-Ausgabe mitschreiben und NUR im Fehlerfall zeigen. `--quiet` verschluckte
+#    sie restlos — im Deploy-Log stand dann bloß „exit code: 3" ohne einen Satz
+#    darüber, was apk eigentlich nicht konnte. (Der Code ist die Zahl der Pakete,
+#    die apk nicht auflösen konnte — bei uns immer 3, also nichtssagend.)
+BUILD_LOG="$(mktemp)"
+BUILD_WAIT=(0 15 45)
+BUILD_OK=0
+for attempt in 0 1 2; do
+  if [[ ${BUILD_WAIT[$attempt]} -gt 0 ]]; then
+    echo "  ! Bau fehlgeschlagen — neuer Versuch in ${BUILD_WAIT[$attempt]}s (meist eine Netz-Zucke beim Paket-Download)" >&2
+    sleep "${BUILD_WAIT[$attempt]}"
+  fi
+  if docker build --no-cache "${BUILD_ARGS[@]}" "$SCRIPT_DIR/signaling-server" \
+       --progress=plain >"$BUILD_LOG" 2>&1; then
+    BUILD_OK=1
+    break
+  fi
+done
+if [[ $BUILD_OK -eq 0 ]]; then
+  echo "  ✗ Image-Bau in allen ${#BUILD_WAIT[@]} Versuchen fehlgeschlagen — Ausgabe des letzten:" >&2
+  cat "$BUILD_LOG" >&2
+  rm -f "$BUILD_LOG"
+  exit 1
+fi
+rm -f "$BUILD_LOG"
 echo "  ✓ Image(s) bereit"
 
 for unit in "${UNITS[@]}"; do
