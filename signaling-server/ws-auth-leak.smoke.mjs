@@ -35,7 +35,7 @@ import { makeChildIdentity, makeIdentity, signChildLink, signWsAuth } from './te
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-ws-auth-leak-smoke.db';
-const TEST_PORT = '30891';
+const TEST_PORT = '30826';
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 const WS_URL = `ws://127.0.0.1:${TEST_PORT}/ws-signal`;
 
@@ -49,12 +49,20 @@ const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
 });
 const childOutput = [];
 child.stdout.on('data', (b) => childOutput.push(['out', b.toString()]));
+let childExit = null;
 child.stderr.on('data', (b) => childOutput.push(['err', b.toString()]));
+child.on('exit', (code, signal) => { childExit = { code, signal }; });
 
 async function waitForReady(timeoutMs = 8000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    try { const r = await fetch(`${BASE}/api/health`); if (r.ok) return; } catch {}
+    // Schnellabbruch: ist der Server schon tot, ist Weiterpollen sinnlos —
+    // der echte Grund (z. B. EADDRINUSE) steht dann in childOutput.
+    if (childExit) throw new Error(`Server beim Start beendet (code=${childExit.code}, signal=${childExit.signal})`);
+    // Eigene Frist je Versuch: haelt ein fremder Prozess den Port und nimmt die
+    // Verbindung an, ohne je zu antworten, haengt fetch sonst unbegrenzt — dann
+    // wird weder die Gesamtfrist noch childExit je wieder geprueft.
+    try { const r = await fetch(`${BASE}/api/health`, { signal: AbortSignal.timeout(1000) }); if (r.ok) return; } catch {}
     await new Promise((r) => setTimeout(r, 100));
   }
   throw new Error('server not ready');

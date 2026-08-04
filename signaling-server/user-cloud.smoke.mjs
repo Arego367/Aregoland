@@ -47,18 +47,20 @@ const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
 const childOutput = [];
 child.stdout.on('data', (b) => childOutput.push(['out', b.toString()]));
 child.stderr.on('data', (b) => childOutput.push(['err', b.toString()]));
-child.on('exit', (code) => {
-  if (code !== null && code !== 0) {
-    process.stderr.write(`\nserver subprocess exited unexpectedly (code=${code})\n`);
-    for (const [k, v] of childOutput) process.stderr.write(`[${k}] ${v}`);
-  }
-});
+let childExit = null;
+child.on('exit', (code, signal) => { childExit = { code, signal }; });
 
 async function waitForReady(timeoutMs = 8000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
+    // Schnellabbruch: ist der Server schon tot, ist Weiterpollen sinnlos —
+    // der echte Grund (z. B. EADDRINUSE) steht dann in childOutput.
+    if (childExit) throw new Error(`Server beim Start beendet (code=${childExit.code}, signal=${childExit.signal})`);
+    // Eigene Frist je Versuch: haelt ein fremder Prozess den Port und nimmt die
+    // Verbindung an, ohne je zu antworten, haengt fetch sonst unbegrenzt — dann
+    // wird weder die Gesamtfrist noch childExit je wieder geprueft.
     try {
-      const res = await fetch(`${BASE}/api/health`);
+      const res = await fetch(`${BASE}/api/health`, { signal: AbortSignal.timeout(1000) });
       if (res.ok) return;
     } catch {}
     await new Promise((r) => setTimeout(r, 100));

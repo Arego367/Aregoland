@@ -886,7 +886,7 @@ echo "── Phase 1b: Signaling-Server-Smokes (alle, per Glob) ─────�
 # nichts, endet es mit 1 — unter `set -euo pipefail` (Zeile 27) risse das die
 # Zuweisung und damit das ganze Gate mit, und zwar ausgerechnet im Gutfall (kein
 # schlechter Port da). Genau der Fehlalarm, gegen den die Wache gebaut ist.
-BAD_PORT_LINES=$( { \
+PORT_SITES=$( { \
   grep -rnoE "[A-Za-z_]*[Pp][Oo][Rr][Tt][[:space:]]*[:=][[:space:]]*['\"]?[0-9]+" \
     --include="*.smoke.mjs" signaling-server/ || true ; \
   grep -rnoE "spawnServer\([^,]*,[[:space:]]*[0-9]+" \
@@ -897,13 +897,36 @@ BAD_PORT_LINES=$( { \
   # (der `datei:zeile:`-Vorspann von grep bringt eigene Zahlen mit).
   s = $0; n = -1;
   while (match(s, /[0-9]+/)) { n = substr(s, RSTART, RLENGTH) + 0; s = substr(s, RSTART + RLENGTH); }
-  if (n >= 32768 && n <= 65535) print;
+  # Kleine Zahlen sind keine Ports, sondern Schalter wie PORT: 0 (Kernel waehlt).
+  if (n >= 1024) { split($0, a, ":"); print n "\t" a[1] "\t" $0; }
 }')
+BAD_PORT_LINES=$(echo "$PORT_SITES" | awk -F'\t' '$1 >= 32768 && $1 <= 65535 { print $3 }')
 if [ -n "$BAD_PORT_LINES" ]; then
   echo "Phase 1b ROT — fester Horch-Port im fluechtigen Bereich (32768-60999):"
   echo "$BAD_PORT_LINES" | head -20
   echo "   Feste Horch-Ports gehoeren UNTER 32768, sonst kollidieren sie zufaellig"
   echo "   mit den Absender-Ports ausgehender Verbindungen (EADDRINUSE)."
+  exit 1
+fi
+
+# Zweite Wache: kein Port zweimal vergeben.
+#
+# Die Smokes laufen nacheinander, aber ein Server ist nicht in derselben
+# Millisekunde weg, in der sein Smoke endet (SIGTERM + Socket im TIME_WAIT).
+# Teilen sich zwei Smokes einen Port, stirbt der naechste an EADDRINUSE — und
+# zwar unzuverlaessig, je nach Laufzeit. Das ist keine Theorie: 16 Port-Paare
+# waren doppelt vergeben, vier Smokes hingen allein auf 30758.
+# Verglichen wird pro DATEI, nicht pro Fundstelle: ein Port darf mehrfach in
+# derselben Datei stehen (`TEST_PORT` + daraus gebaute URL), nur nicht in zwei.
+DUP_PORTS=$(echo "$PORT_SITES" | awk -F'\t' 'NF >= 2 { seen[$1 "\t" $2] = 1 }
+  END { for (k in seen) { split(k, a, "\t"); n[a[1]]++; f[a[1]] = f[a[1]] " " a[2] }
+        for (p in n) if (n[p] > 1) print "   Port " p ":" f[p] }' | sort)
+if [ -n "$DUP_PORTS" ]; then
+  echo "Phase 1b ROT — derselbe Horch-Port in mehreren Smokes:"
+  echo "$DUP_PORTS" | head -20
+  echo "   Jeder Smoke braucht einen eigenen Port (Bereich 30717-30971),"
+  echo "   sonst faellt er zufaellig mit EADDRINUSE um, wenn der Vorgaenger"
+  echo "   seinen Port noch haelt."
   exit 1
 fi
 SIGNALING_RED=()

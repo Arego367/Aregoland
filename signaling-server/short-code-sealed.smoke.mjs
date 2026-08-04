@@ -24,32 +24,47 @@ import { dirname, resolve } from 'path';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-short-code-sealed.db';
-const TEST_PORT = '30914';
+const TEST_PORT = '30813';
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 
 for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
   try { if (existsSync(p)) unlinkSync(p); } catch {}
 }
 
+const childOutput = [];
+let childExit = null;
 function startServer() {
+  childExit = null; // frischer Start: alter Merker gilt nicht mehr
   const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
     env: { ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  child.stderr.on('data', (b) => process.env.DEBUG && console.error(b.toString()));
+  child.stdout.on('data', (b) => childOutput.push(['out', b.toString()]));
+  child.stderr.on('data', (b) => childOutput.push(['err', b.toString()]));
+  child.on('exit', (code, signal) => { childExit = { code, signal }; });
   return child;
 }
 
 async function waitForReady(timeoutMs = 8000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    try { const r = await fetch(`${BASE}/api/health`); if (r.ok) return; } catch {}
+    // Schnellabbruch: ist der Server schon tot, ist Weiterpollen sinnlos —
+    // der echte Grund (z. B. EADDRINUSE) steht dann in childOutput.
+    if (childExit) throw new Error(`Server beim Start beendet (code=${childExit.code}, signal=${childExit.signal})`);
+    // Eigene Frist je Versuch: haelt ein fremder Prozess den Port und nimmt die
+    // Verbindung an, ohne je zu antworten, haengt fetch sonst unbegrenzt — dann
+    // wird weder die Gesamtfrist noch childExit je wieder geprueft.
+    try { const r = await fetch(`${BASE}/api/health`, { signal: AbortSignal.timeout(1000) }); if (r.ok) return; } catch {}
     await new Promise((r) => setTimeout(r, 100));
   }
   throw new Error('server not ready');
 }
 
 function stopServer(child) {
+  // Ist der Server schon tot (Fehlstart, z. B. EADDRINUSE), kommt kein
+  // 'exit' mehr — ohne diese Abkuerzung haengt das Warten fuer immer und der
+  // Smoke endet mit "unsettled top-level await" statt mit dem echten Grund.
+  if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve();
   return new Promise((res) => {
     child.once('exit', () => res());
     child.kill('SIGKILL');
@@ -136,6 +151,7 @@ try {
 } catch (err) {
   failed = true;
   console.error('\n' + err.message);
+  for (const [s, l] of childOutput.slice(-20)) console.error(`[${s}] ${l.trimEnd()}`);
 } finally {
   await stopServer(child);
   for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {

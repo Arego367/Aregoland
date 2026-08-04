@@ -115,20 +115,24 @@ async function run() {
   const childOutput = [];
   child.stdout.on('data', (b) => childOutput.push(['out', b.toString()]));
   child.stderr.on('data', (b) => childOutput.push(['err', b.toString()]));
-  child.on('exit', (code) => {
-    if (code !== null && code !== 0) {
-      process.stderr.write(`\nserver subprocess exited unexpectedly (code=${code})\n`);
-      for (const [k, v] of childOutput) process.stderr.write(`[${k}] ${v}`);
-    }
-  });
+  let childExit = null;
+  child.on('exit', (code, signal) => { childExit = { code, signal }; });
 
   const openSockets = [];
   try {
+    let ready = false;
     const deadline = Date.now() + 8000;
     while (Date.now() < deadline) {
-      try { const r = await fetch(`${BASE}/api/health`); if (r.ok) break; } catch {}
+      // Schnellabbruch: ist der Server schon tot, ist Weiterpollen sinnlos —
+      // der echte Grund (z. B. EADDRINUSE) steht dann in childOutput.
+      if (childExit) throw new Error(`Server beim Start beendet (code=${childExit.code}, signal=${childExit.signal})`);
+      // Eigene Frist je Versuch: haelt ein fremder Prozess den Port und nimmt die
+      // Verbindung an, ohne je zu antworten, haengt fetch sonst unbegrenzt — dann
+      // wird weder die Gesamtfrist noch childExit je wieder geprueft.
+      try { const r = await fetch(`${BASE}/api/health`, { signal: AbortSignal.timeout(1000) }); if (r.ok) { ready = true; break; } } catch {}
       await new Promise((r) => setTimeout(r, 100));
     }
+    if (!ready) throw new Error('server not ready');
 
     const creator = await generateIdentity();
     const member = await generateIdentity();
@@ -207,6 +211,10 @@ async function run() {
       try { ws.close(); } catch {}
       assertTrue(log.some(m => m.type === 'space_call_joined'), 'frische Erstellung erwartet (alter Call ist tot)');
     });
+  } catch (err) {
+    console.error('\n' + (err?.message || err));
+    for (const [s, l] of childOutput.slice(-20)) console.error(`[${s}] ${l.trimEnd()}`);
+    throw err;
   } finally {
     for (const ws of openSockets) { try { ws.close(); } catch {} }
     child.kill('SIGTERM');

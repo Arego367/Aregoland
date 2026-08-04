@@ -27,7 +27,7 @@ import Database from 'better-sqlite3';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-space-pay-free-smoke.db';
-const TEST_PORT = '30761';
+const TEST_PORT = '30818';
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -93,19 +93,23 @@ async function run() {
   const childOutput = [];
   child.stdout.on('data', (b) => childOutput.push(['out', b.toString()]));
   child.stderr.on('data', (b) => childOutput.push(['err', b.toString()]));
-  child.on('exit', (code) => {
-    if (code !== null && code !== 0) {
-      process.stderr.write(`\nserver subprocess exited unexpectedly (code=${code})\n`);
-      for (const [k, v] of childOutput) process.stderr.write(`[${k}] ${v}`);
-    }
-  });
+  let childExit = null;
+  child.on('exit', (code, signal) => { childExit = { code, signal }; });
 
   try {
+    let ready = false;
     const deadline = Date.now() + 8000;
     while (Date.now() < deadline) {
-      try { const r = await fetch(`${BASE}/api/health`); if (r.ok) break; } catch {}
+      // Schnellabbruch: ist der Server schon tot, ist Weiterpollen sinnlos —
+      // der echte Grund (z. B. EADDRINUSE) steht dann in childOutput.
+      if (childExit) throw new Error(`Server beim Start beendet (code=${childExit.code}, signal=${childExit.signal})`);
+      // Eigene Frist je Versuch: haelt ein fremder Prozess den Port und nimmt die
+      // Verbindung an, ohne je zu antworten, haengt fetch sonst unbegrenzt — dann
+      // wird weder die Gesamtfrist noch childExit je wieder geprueft.
+      try { const r = await fetch(`${BASE}/api/health`, { signal: AbortSignal.timeout(1000) }); if (r.ok) { ready = true; break; } } catch {}
       await new Promise((r) => setTimeout(r, 100));
     }
+    if (!ready) throw new Error('server not ready');
 
     for (const row of LEGACY) {
       await check(`Bestands-Haus "${row.status}" liest sich als aktiv ohne Ablauf`, async () => {
@@ -133,6 +137,10 @@ async function run() {
       const res = await fetch(`${BASE}/spaces/space-free-does-not-exist/subscription`);
       assertEq(res.status, 404, 'status');
     });
+  } catch (err) {
+    console.error('\n' + (err?.message || err));
+    for (const [s, l] of childOutput.slice(-20)) console.error(`[${s}] ${l.trimEnd()}`);
+    throw err;
   } finally {
     child.kill('SIGTERM');
     await new Promise((r) => setTimeout(r, 200));

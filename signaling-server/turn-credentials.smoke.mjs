@@ -29,8 +29,8 @@ const TURN_TTL = 60 * 60;
 
 const TEST_DB_A = '/tmp/aregoland-turn-smoke-a.db';
 const TEST_DB_B = '/tmp/aregoland-turn-smoke-b.db';
-const PORT_A = '30912'; // mit Secret
-const PORT_B = '30913'; // ohne Secret
+const PORT_A = '30822'; // mit Secret
+const PORT_B = '30823'; // ohne Secret
 const BASE_A = `http://127.0.0.1:${PORT_A}`;
 const BASE_B = `http://127.0.0.1:${PORT_B}`;
 
@@ -49,31 +49,43 @@ function assertEq(a, e, label) {
   console.log(`  ok: ${label} = ${JSON.stringify(a)}`);
 }
 
+// Ausgabe-Puffer und Beenden-Merker haengen am Server, nicht am Modul: hier
+// laufen ZWEI Server gleichzeitig, ein gemeinsamer Merker koennte nicht sagen,
+// welcher von beiden gestorben ist.
 function startServer(port, db, extraEnv) {
   const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
     env: { ...process.env, DB_PATH: db, PORT: port, NODE_ENV: 'test', S3_BUCKET: '', ...extraEnv },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  child.stderr.on('data', (b) => process.env.DEBUG && console.error(b.toString()));
-  return child;
+  const srv = { child, base: `http://127.0.0.1:${port}`, output: [], exit: null };
+  child.stdout.on('data', (b) => srv.output.push(['out', b.toString()]));
+  child.stderr.on('data', (b) => srv.output.push(['err', b.toString()]));
+  child.on('exit', (code, signal) => { srv.exit = { code, signal }; });
+  return srv;
 }
 
-async function waitForReady(base, timeoutMs = 8000) {
+async function waitForReady(srv, timeoutMs = 8000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    try { const r = await fetch(`${base}/api/health`); if (r.ok) return; } catch {}
+    // Schnellabbruch: ist der Server schon tot, ist Weiterpollen sinnlos —
+    // der echte Grund (z. B. EADDRINUSE) steht dann in srv.output.
+    if (srv.exit) throw new Error(`Server ${srv.base} beim Start beendet (code=${srv.exit.code}, signal=${srv.exit.signal})`);
+    // Eigene Frist je Versuch: haelt ein fremder Prozess den Port und nimmt die
+    // Verbindung an, ohne je zu antworten, haengt fetch sonst unbegrenzt — dann
+    // wird weder die Gesamtfrist noch srv.exit je wieder geprueft.
+    try { const r = await fetch(`${srv.base}/api/health`, { signal: AbortSignal.timeout(1000) }); if (r.ok) return; } catch {}
     await new Promise((r) => setTimeout(r, 100));
   }
-  throw new Error(`server not ready: ${base}`);
+  throw new Error(`server not ready: ${srv.base}`);
 }
 
-const childA = startServer(PORT_A, TEST_DB_A, { TURN_SECRET, TURN_HOST });
-const childB = startServer(PORT_B, TEST_DB_B, {}); // KEIN TURN_SECRET
+const serverA = startServer(PORT_A, TEST_DB_A, { TURN_SECRET, TURN_HOST });
+const serverB = startServer(PORT_B, TEST_DB_B, {}); // KEIN TURN_SECRET
 
 let failed = false;
 try {
-  await waitForReady(BASE_A);
-  await waitForReady(BASE_B);
+  await waitForReady(serverA);
+  await waitForReady(serverB);
   console.log('servers ready');
 
   // 1) + 2) + 3) + 4) — mit Secret.
@@ -119,8 +131,11 @@ try {
 } catch (e) {
   failed = true;
   console.error('\n✗ turn-credentials smoke FAILED:', e.message);
+  for (const [tag, srv] of [['A', serverA], ['B', serverB]]) {
+    for (const [s, l] of srv.output.slice(-20)) console.error(`[${tag} ${s}] ${l.trimEnd()}`);
+  }
 } finally {
-  childA.kill('SIGKILL');
-  childB.kill('SIGKILL');
+  serverA.child.kill('SIGKILL');
+  serverB.child.kill('SIGKILL');
   process.exit(failed ? 1 : 0);
 }

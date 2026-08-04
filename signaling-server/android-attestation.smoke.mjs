@@ -34,12 +34,22 @@ const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
   env: { ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '' },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
-child.stderr.on('data', () => {});
+const childOutput = [];
+child.stdout.on('data', (b) => childOutput.push(['out', b.toString()]));
+let childExit = null;
+child.stderr.on('data', (b) => childOutput.push(['err', b.toString()]));
+child.on('exit', (code, signal) => { childExit = { code, signal }; });
 
 async function waitForReady(timeoutMs = 8000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    try { const r = await fetch(`${BASE}/api/health`); if (r.ok) return; } catch {}
+    // Schnellabbruch: ist der Server schon tot, ist Weiterpollen sinnlos —
+    // der echte Grund (z. B. EADDRINUSE) steht dann in childOutput.
+    if (childExit) throw new Error(`Server beim Start beendet (code=${childExit.code}, signal=${childExit.signal})`);
+    // Eigene Frist je Versuch: haelt ein fremder Prozess den Port und nimmt die
+    // Verbindung an, ohne je zu antworten, haengt fetch sonst unbegrenzt — dann
+    // wird weder die Gesamtfrist noch childExit je wieder geprueft.
+    try { const r = await fetch(`${BASE}/api/health`, { signal: AbortSignal.timeout(1000) }); if (r.ok) return; } catch {}
     await new Promise((r) => setTimeout(r, 100));
   }
   throw new Error('server not ready');
@@ -123,6 +133,7 @@ try {
 } catch (e) {
   failed = true;
   console.error('\n' + (e?.stack || e));
+  for (const [s, l] of childOutput.slice(-20)) console.error(`[${s}] ${l.trimEnd()}`);
 } finally {
   child.kill('SIGKILL');
   for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {

@@ -40,8 +40,8 @@ import { makeIdentity, signDirectory, online } from './test-child-identity.mjs';
 const { subtle } = webcrypto;
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-webpush-smoke.db';
-const TEST_PORT = '30882';
-const MOCK_PORT = 30883;
+const TEST_PORT = '30824';
+const MOCK_PORT = 30825;
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 
 for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
@@ -87,12 +87,22 @@ const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
   env: { ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '' },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
-child.stderr.on('data', (b) => process.env.DEBUG && console.error(b.toString()));
+const childOutput = [];
+child.stdout.on('data', (b) => childOutput.push(['out', b.toString()]));
+let childExit = null;
+child.stderr.on('data', (b) => childOutput.push(['err', b.toString()]));
+child.on('exit', (code, signal) => { childExit = { code, signal }; });
 
 async function waitForReady(timeoutMs = 8000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    try { const r = await fetch(`${BASE}/api/health`); if (r.ok) return; } catch {}
+    // Schnellabbruch: ist der Server schon tot, ist Weiterpollen sinnlos —
+    // der echte Grund (z. B. EADDRINUSE) steht dann in childOutput.
+    if (childExit) throw new Error(`Server beim Start beendet (code=${childExit.code}, signal=${childExit.signal})`);
+    // Eigene Frist je Versuch: haelt ein fremder Prozess den Port und nimmt die
+    // Verbindung an, ohne je zu antworten, haengt fetch sonst unbegrenzt — dann
+    // wird weder die Gesamtfrist noch childExit je wieder geprueft.
+    try { const r = await fetch(`${BASE}/api/health`, { signal: AbortSignal.timeout(1000) }); if (r.ok) return; } catch {}
     await new Promise((r) => setTimeout(r, 100));
   }
   throw new Error('server not ready');
@@ -286,6 +296,7 @@ try {
 } catch (e) {
   failed = true;
   console.error('\n' + (e?.message || e));
+  for (const [s, l] of childOutput.slice(-20)) console.error(`[${s}] ${l.trimEnd()}`);
 } finally {
   try { for (const s of sockets ?? []) s.close(); } catch {}
   child.kill('SIGTERM');

@@ -84,23 +84,32 @@ function spawnServer(label, port, extraEnv) {
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   const out = [];
+  const server = { child, out, exit: null, label, base: `http://127.0.0.1:${port}`, wsUrl: `ws://127.0.0.1:${port}`, db };
   child.stdout.on('data', (b) => out.push(['out', b.toString()]));
   child.stderr.on('data', (b) => out.push(['err', b.toString()]));
-  child.on('exit', (code) => {
-    if (code !== null && code !== 0) {
-      process.stderr.write(`\n[${label}] server exited (code=${code})\n`);
-      for (const [k, v] of out) process.stderr.write(`[${k}] ${v}`);
-    }
-  });
-  return { child, out, base: `http://127.0.0.1:${port}`, wsUrl: `ws://127.0.0.1:${port}`, db };
+  // Nur der Merker — die Ausgabe kommt aus dem Fehlerpfad (dumpServer), sonst
+  // stuende sie bei einem Fehlstart doppelt im Log.
+  child.on('exit', (code, signal) => { server.exit = { code, signal }; });
+  return server;
 }
-async function waitForReady(base, timeoutMs = 8000) {
+// Merker + Ausgabe haengen am Server-Objekt, nicht am Modul: die Fabrik baut je
+// Test-Fall einen eigenen Server.
+function dumpServer(server) {
+  for (const [k, v] of server.out.slice(-20)) process.stderr.write(`[${server.label} ${k}] ${v}`);
+}
+async function waitForReady(server, timeoutMs = 8000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    try { const res = await fetch(`${base}/api/health`); if (res.ok) return; } catch {}
+    // Schnellabbruch: ist der Server schon tot, ist Weiterpollen sinnlos —
+    // der echte Grund (z. B. EADDRINUSE) steht dann in server.out.
+    if (server.exit) throw new Error(`Server ${server.base} beim Start beendet (code=${server.exit.code}, signal=${server.exit.signal})`);
+    // Eigene Frist je Versuch: haelt ein fremder Prozess den Port und nimmt die
+    // Verbindung an, ohne je zu antworten, haengt fetch sonst unbegrenzt — dann
+    // wird weder die Gesamtfrist noch server.exit je wieder geprueft.
+    try { const res = await fetch(`${server.base}/api/health`, { signal: AbortSignal.timeout(1000) }); if (res.ok) return; } catch {}
     await new Promise((r) => setTimeout(r, 100));
   }
-  throw new Error(`server ${base} did not become ready in time`);
+  throw new Error(`server ${server.base} did not become ready in time`);
 }
 function cleanup(server) {
   try { server.child.kill('SIGTERM'); } catch {}
@@ -148,9 +157,9 @@ function smallEnc(sender) {
 
 // ── Test 1-3: Rate-Limit ──────────────────────────────────────────────────────
 async function testRateLimit() {
-  const server = spawnServer('rate', 30751, { SPACE_SYNC_RATE_LIMIT_PER_MIN: '3' });
+  const server = spawnServer('rate', 30819, { SPACE_SYNC_RATE_LIMIT_PER_MIN: '3' });
   try {
-    await waitForReady(server.base);
+    await waitForReady(server);
     const idA = await generateDaemonIdentity();
     const A = await deriveDeviceId(idA.publicKeyJwk);
     const { sessionToken: tokenA } = await signedUserAuthCapture(server.wsUrl, A, idA);
@@ -182,6 +191,9 @@ async function testRateLimit() {
     assertEq(rB.status, 200, 'rate-limit: zweiter Aufrufer hat eigenes Budget (200 trotz erschöpftem A)');
 
     console.log('  ✓ Rate-Limit: 3 durch, 4. → 429, Check vor readBody, getrennte Töpfe je Aufrufer');
+  } catch (err) {
+    dumpServer(server);
+    throw err;
   } finally {
     cleanup(server);
   }
@@ -190,12 +202,12 @@ async function testRateLimit() {
 // ── Test 4: Fan-Out-Backpressure ──────────────────────────────────────────────
 async function testBackpressure() {
   // Kleine Puffer-Grenze (64 KB), hohes Rate-Limit (stört den Sende-Burst nicht).
-  const server = spawnServer('backpressure', 30752, {
+  const server = spawnServer('backpressure', 30820, {
     SPACE_SYNC_SOCKET_BUFFER_LIMIT: String(64 * 1024),
     SPACE_SYNC_RATE_LIMIT_PER_MIN: '100000',
   });
   try {
-    await waitForReady(server.base);
+    await waitForReady(server);
     const idS = await generateDaemonIdentity();
     const SENDER = await deriveDeviceId(idS.publicKeyJwk);
     const { sessionToken } = await signedUserAuthCapture(server.wsUrl, SENDER, idS);
@@ -233,6 +245,9 @@ async function testBackpressure() {
     try { targetWs._socket.resume(); } catch {}
     try { targetWs.terminate(); } catch {}
     console.log('  ✓ Backpressure: voller Ziel-Socket-Puffer → Frame verworfen (delivered:false), kein Weiter-Puffern');
+  } catch (err) {
+    dumpServer(server);
+    throw err;
   } finally {
     cleanup(server);
   }
