@@ -278,3 +278,99 @@ test.describe('Farb-Auswahl (0.1.42)', () => {
     expect(box.height, 'Farbkreis unter 44 px hoch').toBeGreaterThanOrEqual(44);
   });
 });
+
+test.describe('Ablesefeld (0.1.46)', () => {
+  test('ist ein <pre> und KEIN gesperrtes Textfeld', async ({ page }) => {
+    await mount(page);
+    // Genau das war der Grund für den Baustein: die Sprachausgabe meldete ein
+    // Textfeld und lud zum Tippen ein, wo nichts zu tippen ist.
+    const box = page.locator(HOST).getByRole('group', { name: 'Aufgezeichnete Schritte' });
+    await expect(box).toHaveJSProperty('tagName', 'PRE');
+    await expect(page.locator(`${HOST} textarea`)).toHaveCount(0);
+  });
+
+  test('trägt seinen Namen — aus der sichtbaren Beschriftung oder aus ariaLabel', async ({ page }) => {
+    await mount(page);
+    const host = page.locator(HOST);
+    await expect(host.getByRole('group', { name: 'Aufgezeichnete Schritte' })).toBeVisible();
+    // Ohne sichtbare Beschriftung trägt der Kasten den Namen selbst.
+    await expect(host.getByRole('group', { name: 'Rettungs-Nachweis' })).toBeVisible();
+  });
+
+  test('bricht nicht um und scrollt stattdessen in beide Richtungen', async ({ page }) => {
+    await mount(page);
+    const box = page.locator(HOST).getByRole('group', { name: 'Aufgezeichnete Schritte' });
+    // Kein Umbruch: sonst rutschen die Spalten auseinander und der Kasten ist wertlos.
+    await expect(box).toHaveCSS('white-space', 'pre');
+    const scroll = await box.evaluate((el) => ({
+      breiter: el.scrollWidth > el.clientWidth + 1,
+      hoeher: el.scrollHeight > el.clientHeight + 1,
+    }));
+    expect(scroll.breiter, 'die überlange Zeile müsste waagerecht überstehen').toBe(true);
+    expect(scroll.hoeher, '20 Zeilen bei rows=6 müssten senkrecht überstehen').toBe(true);
+  });
+
+  test('rows deckelt die Höhe — und der Deckel passt zu Zeilenhöhe, Rand und Abstand', async ({ page }) => {
+    await mount(page);
+    const box = page.locator(HOST).getByRole('group', { name: 'Aufgezeichnete Schritte' });
+    const gemessen = await box.evaluate((el) => {
+      const style = getComputedStyle(el);
+      const zeile = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.5;
+      const rand = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom)
+        + parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth);
+      return {
+        deckel: parseFloat(style.maxHeight),
+        aussen: el.offsetHeight,
+        sechsZeilen: zeile * 6 + rand,
+        inhalt: el.scrollHeight,
+      };
+    });
+    // Der Deckel wird als `calc` aus Konstanten gebaut, die zu den Klassen des
+    // Kastens passen MÜSSEN. Genau das klagt diese Zusicherung ein: weicht eine
+    // der drei (Zeilenhöhe, Innenabstand, Rand) von der Klasse ab, driftet der
+    // Deckel — im Code sieht man das nicht.
+    expect(Math.abs(gemessen.deckel - gemessen.sechsZeilen)).toBeLessThan(2);
+    // Und er greift auch wirklich: 20 Zeilen passen nicht in sechs.
+    expect(gemessen.aussen).toBeLessThanOrEqual(gemessen.deckel + 1);
+    expect(gemessen.inhalt).toBeGreaterThan(gemessen.aussen);
+  });
+
+  test('ist per Tastatur erreichbar — sonst kommt man nicht an den unteren Teil', async ({ page }) => {
+    await mount(page);
+    const box = page.locator(HOST).getByRole('group', { name: 'Aufgezeichnete Schritte' });
+    await expect(box).toHaveAttribute('tabindex', '0');
+    await box.focus();
+    await expect(box).toBeFocused();
+  });
+
+  test('leer heißt leer: Ersatztext statt leerer Fläche, Kopier-Knopf gesperrt', async ({ page }) => {
+    await mount(page);
+    const leer = page.locator(HOST).getByRole('group', { name: 'Vorschau' });
+    await expect(leer).toHaveText('Noch nichts beigelegt.');
+    await expect(page.locator('#readout-empty').getByRole('button', { name: 'Kopieren' })).toBeDisabled();
+  });
+
+  test('der Kopier-Knopf gehört dem Baustein und meldet den Erfolg in Worten', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await mount(page);
+    const box = page.locator('#readout-log');
+    await box.getByRole('button', { name: 'Kopieren' }).click();
+    // Nicht nur ein Symbol-Wechsel: der Stand steht als Wort da.
+    await expect(box.getByRole('button', { name: 'Kopiert' })).toBeVisible();
+    const inhalt = await page.evaluate(() => navigator.clipboard.readText());
+    expect(inhalt.startsWith('10:00:01')).toBe(true);
+  });
+
+  test('copy=false lässt den Knopf weg', async ({ page }) => {
+    await mount(page);
+    await expect(page.locator('#readout-nocopy').getByRole('button')).toHaveCount(0);
+  });
+
+  test('der Kopier-Knopf ist mindestens 44×44 px groß', async ({ page }) => {
+    await mount(page);
+    const knopf = page.locator(HOST).getByRole('button', { name: 'Kopieren' }).first();
+    const box = await stableBoundingBox(knopf);
+    expect(box.width).toBeGreaterThanOrEqual(44);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+  });
+});

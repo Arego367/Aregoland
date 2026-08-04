@@ -5,8 +5,9 @@
  * `select-menu.mount.ts`.
  *
  * Gemountet werden die kleinen Bausteine aus `0 App Modul.md`: Schildchen
- * (0.1.39), Pfadleiste (0.1.40), Fortschrittsbalken (0.1.41) und Farb-Auswahl
- * (0.1.42). Sie hängen an keinem Screen — geprüft wird der Baustein selbst.
+ * (0.1.39), Pfadleiste (0.1.40), Fortschrittsbalken (0.1.41), Farb-Auswahl
+ * (0.1.42) und Ablesefeld (0.1.46). Sie hängen an keinem Screen — geprüft wird
+ * der Baustein selbst.
  */
 import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -15,6 +16,7 @@ import Badge from '@/app/components/Badge';
 import Breadcrumb from '@/app/components/Breadcrumb';
 import ProgressBar from '@/app/components/ProgressBar';
 import ColorPicker from '@/app/components/ColorPicker';
+import ReadoutField from '@/app/components/ReadoutField';
 import { toPaletteTone } from '@/app/lib/palette-color';
 import i18n from '@/i18n/i18n';
 
@@ -22,6 +24,18 @@ export const HOST_ID = 'small-parts-test-host';
 
 /** Was der Nutzer wirklich ausgelöst hat — in der Reihenfolge des Auslösens. */
 const fired: string[] = [];
+
+/**
+ * Mitschnitt mit SPALTEN und einer Zeile, die breiter ist als der Kasten —
+ * beides zusammen prüft, dass das Ablesefeld nicht umbricht, sondern scrollt.
+ * 20 Zeilen, damit die Deckelung auf `rows` überhaupt greifen kann.
+ */
+const LOG_LINES = [
+  '10:00:01  start      ok        12ms',
+  '10:00:02  verbinden  ok        84ms',
+  '10:00:03  senden     abgelehnt 5ms   — sehr lange Zeile, die breiter ist als der Kasten und darum waagerecht scrollen muss statt umzubrechen',
+];
+const LOG = Array.from({ length: 20 }, (_, i) => `${LOG_LINES[i % 3]}  #${i}`).join('\n');
 
 const PATH = [
   { id: 'root', label: 'Wolke' },
@@ -160,6 +174,40 @@ function Harness() {
           fired.push(`farbe:${tone}`);
         },
       }),
+    ),
+    // ---- Ablesefeld (0.1.46) ----------------------------------------------
+    React.createElement(
+      'div',
+      { key: 'readouts', style: { width: 420, marginTop: 24 } },
+      React.createElement(
+        'div',
+        { key: 'log-box', id: 'readout-log' },
+        React.createElement(ReadoutField, {
+          value: LOG,
+          label: 'Aufgezeichnete Schritte',
+          rows: 6,
+        }),
+      ),
+      React.createElement(
+        'div',
+        { key: 'empty-box', id: 'readout-empty' },
+        React.createElement(ReadoutField, {
+          className: 'mt-3',
+          value: '',
+          label: 'Vorschau',
+          emptyText: 'Noch nichts beigelegt.',
+        }),
+      ),
+      React.createElement(
+        'div',
+        { key: 'nocopy-box', id: 'readout-nocopy' },
+        React.createElement(ReadoutField, {
+          className: 'mt-3',
+          value: 'ABCD-EFGH-IJKL',
+          ariaLabel: 'Rettungs-Nachweis',
+          copy: false,
+        }),
+      ),
     ),
   );
 }

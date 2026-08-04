@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import { Copy, Share2, Trash2, Info, Check, RefreshCw, type LucideIcon } from "lucide-react";
+import { Share2, Trash2, Info, RefreshCw, type LucideIcon } from "lucide-react";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
 import SettingRow from "../SettingRow";
@@ -15,6 +15,7 @@ import {
   probeCount,
   getProbeText,
 } from "@/app/lib/diagnostics";
+import ReadoutField from "../ReadoutField";
 
 /**
  * 564b — Generische Diagnose-Sonden-Karte (Struktur A). Eine Karte je Sonde:
@@ -58,7 +59,6 @@ export default function ProbeSection({
 
   const [text, setText] = useState<string>(() => getProbeText(id, title));
   const [count, setCount] = useState<number>(() => probeCount(id));
-  const [copied, setCopied] = useState(false);
   const [enabled, setEnabled] = useState<boolean>(() => isProbeEnabled(id));
 
   const refresh = useCallback(() => {
@@ -91,16 +91,6 @@ export default function ProbeSection({
     onToggle();
   }, [isOpen, onToggle, refresh]);
 
-  const handleCopy = useCallback(async () => {
-    try {
-      await navigator.clipboard.writeText(getProbeText(id, title));
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      /* Zwischenablage nicht verfügbar — der Text steht ja im Feld zum Ablesen. */
-    }
-  }, [id, title]);
-
   const handleShare = useCallback(async () => {
     const body = getProbeText(id, title);
     if (navigator.share) {
@@ -111,8 +101,14 @@ export default function ProbeSection({
         /* abgebrochen oder nicht unterstützt → auf Kopieren zurückfallen */
       }
     }
-    await handleCopy();
-  }, [id, title, handleCopy]);
+    // Rueckfall ohne eigene Rueckmeldung: die gehoert dem Kopier-Knopf des
+    // Ablesefeldes (0.1.46), dieser Weg ist nur die Notlandung des Teilens.
+    try {
+      await navigator.clipboard.writeText(body);
+    } catch {
+      /* Zwischenablage nicht verfügbar — der Text steht im Kasten zum Ablesen. */
+    }
+  }, [id, title]);
 
   const handleClear = useCallback(() => {
     clearProbe(id);
@@ -152,16 +148,13 @@ export default function ProbeSection({
           </NoticeBox>
         )}
 
-        <label className="sr-only" htmlFor={`diag-log-${id}`}>
-          {t("settings.diagnostics.common.logLabel")}
-        </label>
-        <textarea
+        {/* Ablesefeld (0.1.46) statt eines gesperrten Textfeldes: hier wird
+            nichts getippt, und die feste Schrittweite haelt die Spalten des
+            Mitschnitts untereinander. Der Kopier-Knopf gehoert dem Baustein. */}
+        <ReadoutField
           id={`diag-log-${id}`}
-          readOnly
           value={text}
-          rows={12}
-          className="w-full rounded-lg border border-line bg-surface p-2 font-mono text-[11px] leading-snug text-fg whitespace-pre overflow-auto focus-visible:ring-2 focus-visible:ring-accent"
-          aria-label={t("settings.diagnostics.common.logLabel")}
+          ariaLabel={t("settings.diagnostics.common.logLabel")}
         />
 
         <div className="flex flex-wrap gap-2">
@@ -185,15 +178,6 @@ export default function ProbeSection({
             {t("settings.diagnostics.common.refresh")}
           </Button>
           <Button
-            variant={canShare ? "secondary" : "primary"}
-            onClick={handleCopy}
-            disabled={count === 0}
-            aria-label={t("settings.diagnostics.common.copy")}
-          >
-            {copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
-            {copied ? t("settings.diagnostics.common.copied") : t("settings.diagnostics.common.copy")}
-          </Button>
-          <Button
             variant="ghost"
             onClick={handleClear}
             disabled={count === 0}
@@ -204,9 +188,6 @@ export default function ProbeSection({
           </Button>
         </div>
 
-        <div role="status" aria-live="polite" className="min-h-[1rem]">
-          {copied && <p className="text-xs text-accent">{t("settings.diagnostics.common.copied")}</p>}
-        </div>
       </div>
     </CollapsibleSection>
   );

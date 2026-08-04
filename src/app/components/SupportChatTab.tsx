@@ -27,6 +27,7 @@ import {
 } from "@/app/lib/supportTickets";
 import TextField from "./TextField";
 import CollapsibleSection from "./CollapsibleSection";
+import ReadoutField from "./ReadoutField";
 
 /**
  * 570a — Support-Chat. Aus dem Aregoland-Official-Raum (6.10, SpacesScreen) in die
@@ -857,22 +858,17 @@ export default function SupportChatTab({
                   )}
                 </div>
 
-                {/* Vorschau: der fertige, kennungs-freie Text, der beim Senden mitgeht. */}
+                {/* Vorschau: der fertige, kennungs-freie Text, der beim Senden
+                    mitgeht. Ablesefeld (0.1.46) statt eines gesperrten
+                    Textfeldes — die Beschriftung und der leere Fall gehoeren
+                    jetzt dem Baustein, der Kopier-Knopf kommt von dort. */}
                 <div className="pt-1">
-                  <div className="text-[11px] text-fg-muted mb-1">
-                    {t("spaces.officialSupportAttachPreviewLabel")}
-                  </div>
-                  {attachmentPreview ? (
-                    <textarea
-                      readOnly
-                      value={attachmentPreview}
-                      rows={8}
-                      aria-label={t("spaces.officialSupportAttachPreviewLabel")}
-                      className="w-full bg-background border border-line rounded-lg p-2 font-mono text-[10px] leading-snug text-fg-muted whitespace-pre overflow-auto focus-visible:ring-2 focus-visible:ring-accent"
-                    />
-                  ) : (
-                    <p className="text-[11px] text-fg-muted">{t("spaces.officialSupportAttachPreviewEmpty")}</p>
-                  )}
+                  <ReadoutField
+                    value={attachmentPreview}
+                    label={t("spaces.officialSupportAttachPreviewLabel")}
+                    emptyText={t("spaces.officialSupportAttachPreviewEmpty")}
+                    rows={8}
+                  />
                 </div>
               </div>
             </CollapsibleSection>

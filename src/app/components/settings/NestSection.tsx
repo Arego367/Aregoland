@@ -21,13 +21,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ChangeEvent } from "react";
-import {
-  Image as ImageIcon, Video, FileText, Users, CalendarDays,
-  CircleCheck, Clock, TriangleAlert,
-  HardDrive, Plus, Loader2, Check, Trash2, Save,
-  HardDriveDownload, RefreshCw, Inbox,
-  LifeBuoy, Eye, EyeOff, Copy,
-} from "lucide-react";
+import { Image as ImageIcon, Video, FileText, Users, CalendarDays, CircleCheck, Clock, TriangleAlert, HardDrive, Plus, Loader2, Check, Trash2, Save, HardDriveDownload, RefreshCw, Inbox, LifeBuoy, Eye, EyeOff } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { loadIdentity, setLinkedDeviceName, type LinkedDevice } from "@/app/auth/identity";
 import { isTauri } from "@/app/lib/tauri-bridge";
@@ -61,6 +55,7 @@ import Button from "../Button";
 import ActionRow from "../ActionRow";
 import SettingRow from "../SettingRow";
 import TextField from "../TextField";
+import ReadoutField from "../ReadoutField";
 
 type TFn = (key: string, opts?: Record<string, unknown>) => string;
 
@@ -465,7 +460,6 @@ function NestRecoveryCard({ t, isOpen, onToggle, endpointKey }: {
 }) {
   const [proof, setProof] = useState<string | null>(null);
   const [revealed, setRevealed] = useState(false);
-  const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   const [health, setHealth] = useState<RecoveryHealth | null>(null);
   const [deposit, setDeposit] = useState<RecoveryDepositState | null>(() => getDepositState());
@@ -580,20 +574,6 @@ function NestRecoveryCard({ t, isOpen, onToggle, endpointKey }: {
     }
   };
 
-  const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => { if (copiedTimer.current) clearTimeout(copiedTimer.current); }, []);
-
-  const copy = async () => {
-    if (!proof) return;
-    try {
-      await navigator.clipboard.writeText(proof);
-      setCopied(true);
-      if (copiedTimer.current) clearTimeout(copiedTimer.current);
-      copiedTimer.current = setTimeout(() => setCopied(false), 2000);
-    } catch {
-      setError(t("settings.nestRecoveryCopyFailed"));
-    }
-  };
 
   // Der angezeigte Zustand kommt aus der ECHTEN Nachfrage beim Nest, nicht aus
   // dem eigenen Merker. Solange die Antwort aussteht (`null`), gilt bewusst
@@ -643,30 +623,22 @@ function NestRecoveryCard({ t, isOpen, onToggle, endpointKey }: {
 
         {/* Der Nachweis — das einzige Stück, das der Mensch selbst aufheben muss. */}
         <div className="space-y-1.5">
-          {revealed && proof ? (
-            <label htmlFor="nest-recovery-proof" className="block text-xs font-medium text-fg-muted px-1">
-              {t("settings.nestRecoveryProofLabel")}
-            </label>
-          ) : (
+          {!(revealed && proof) && (
             <p className="text-xs font-medium text-fg-muted px-1">{t("settings.nestRecoveryProofLabel")}</p>
           )}
           {revealed && proof ? (
             <>
-              {/* Nur-Lese-Feld statt Text: so liest der Screenreader die Beschriftung
-                  mit, und Markieren/Kopieren geht wie gewohnt. */}
-              <input
+              {/* Ablesefeld (0.1.46) statt eines gesperrten Textfeldes: hier wird
+                  nichts getippt. Der Nachweis ist in Gruppen geschrieben — die
+                  feste Schrittweite haelt sie beim Abschreiben lesbar, und der
+                  Kopier-Knopf gehoert dem Baustein (die Seite hatte ihn samt
+                  eigenem `copied`-Zustand nachgebaut). */}
+              <ReadoutField
                 id="nest-recovery-proof"
-                type="text"
-                readOnly
                 value={proof}
-                onFocus={(e) => e.currentTarget.select()}
-                className="w-full min-h-[44px] bg-surface-2 border border-line rounded-xl px-3 py-2.5 text-sm text-fg font-mono tracking-wide focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                label={t("settings.nestRecoveryProofLabel")}
               />
               <div className="flex items-center gap-2 pt-1">
-                <Button variant="secondary" size="sm" onClick={copy} className="shrink-0">
-                  {copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
-                  {copied ? t("settings.nestRecoveryCopied") : t("settings.nestRecoveryCopy")}
-                </Button>
                 <Button
                   variant="ghost"
                   size="sm"

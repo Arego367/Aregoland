@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import { Activity, Copy, Share2, Trash2, Info, Check, RefreshCw } from "lucide-react";
+import { Activity, Share2, Trash2, Info, RefreshCw } from "lucide-react";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
 import SettingRow from "../SettingRow";
@@ -13,6 +13,7 @@ import {
   isCallDiagnosticsEnabled,
   setCallDiagnosticsEnabled,
 } from "@/app/lib/call-diagnostics";
+import ReadoutField from "../ReadoutField";
 
 /**
  * 558k — Anruf-Diagnose-Karte (Struktur A). Zeigt den geräte-lokalen Mitschnitt
@@ -42,7 +43,6 @@ export default function CallDiagnosticsSection({
   // Beim Öffnen den aktuellen Stand einlesen; „Aktualisieren" liest neu.
   const [text, setText] = useState<string>(() => getCallDiagnosticsText());
   const [count, setCount] = useState<number>(() => callDiagnosticsCount());
-  const [copied, setCopied] = useState(false);
   // 564a: Opt-in-Schalter. Standard AUS. 569a: jeder schaltet selbst, auch Kind-Konten.
   const [enabled, setEnabled] = useState<boolean>(() => isCallDiagnosticsEnabled());
 
@@ -73,16 +73,6 @@ export default function CallDiagnosticsSection({
     onToggle();
   }, [isOpen, onToggle, refresh]);
 
-  const handleCopy = useCallback(async () => {
-    try {
-      await navigator.clipboard.writeText(getCallDiagnosticsText());
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      /* Zwischenablage nicht verfügbar — der Text steht ja im Feld zum Ablesen. */
-    }
-  }, []);
-
   const handleShare = useCallback(async () => {
     const body = getCallDiagnosticsText();
     if (navigator.share) {
@@ -93,8 +83,14 @@ export default function CallDiagnosticsSection({
         /* abgebrochen oder nicht unterstützt → auf Kopieren zurückfallen */
       }
     }
-    await handleCopy();
-  }, [t, handleCopy]);
+    // Rueckfall ohne eigene Rueckmeldung: die gehoert dem Kopier-Knopf des
+    // Ablesefeldes (0.1.46), dieser Weg ist nur die Notlandung des Teilens.
+    try {
+      await navigator.clipboard.writeText(body);
+    } catch {
+      /* Zwischenablage nicht verfügbar — der Text steht im Kasten zum Ablesen. */
+    }
+  }, [t]);
 
   const handleClear = useCallback(() => {
     clearCallDiagnostics();
@@ -134,16 +130,13 @@ export default function CallDiagnosticsSection({
           </NoticeBox>
         )}
 
-        <label className="sr-only" htmlFor="call-diag-log">
-          {t("settings.callDiagnostics.logLabel")}
-        </label>
-        <textarea
+        {/* Ablesefeld (0.1.46) statt eines gesperrten Textfeldes — hier wird
+            nichts getippt, und die feste Schrittweite haelt die Spalten des
+            Mitschnitts untereinander. Der Kopier-Knopf gehoert dem Baustein. */}
+        <ReadoutField
           id="call-diag-log"
-          readOnly
           value={text}
-          rows={12}
-          className="w-full rounded-lg border border-line bg-surface p-2 font-mono text-[11px] leading-snug text-fg whitespace-pre overflow-auto focus-visible:ring-2 focus-visible:ring-accent"
-          aria-label={t("settings.callDiagnostics.logLabel")}
+          ariaLabel={t("settings.callDiagnostics.logLabel")}
         />
 
         <div className="flex flex-wrap gap-2">
@@ -167,15 +160,6 @@ export default function CallDiagnosticsSection({
             {t("settings.callDiagnostics.refresh")}
           </Button>
           <Button
-            variant={canShare ? "secondary" : "primary"}
-            onClick={handleCopy}
-            disabled={count === 0}
-            aria-label={t("settings.callDiagnostics.copy")}
-          >
-            {copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
-            {copied ? t("settings.callDiagnostics.copied") : t("settings.callDiagnostics.copy")}
-          </Button>
-          <Button
             variant="ghost"
             onClick={handleClear}
             disabled={count === 0}
@@ -186,11 +170,6 @@ export default function CallDiagnosticsSection({
           </Button>
         </div>
 
-        <div role="status" aria-live="polite" className="min-h-[1rem]">
-          {copied && (
-            <p className="text-xs text-accent">{t("settings.callDiagnostics.copied")}</p>
-          )}
-        </div>
       </div>
     </CollapsibleSection>
   );
