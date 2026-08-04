@@ -9,7 +9,7 @@
  * über den Willkommens-Flow / `recoverByEudiHash`).
  */
 
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useId, useMemo, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Cloud, Smartphone, AlertTriangle, Check, History,
@@ -36,6 +36,8 @@ import SectionTile from "../SectionTile";
 import RadioCardGroup from "../RadioCardGroup";
 import NoticeBox from "../NoticeBox";
 import ActionRow from "../ActionRow";
+import ProgressBar, { type ProgressTone } from "../ProgressBar";
+import NumberField from "../NumberField";
 
 type SettingsView = 'main' | 'devices-backup' | 'cloud-scope' | 'cloud-restore';
 
@@ -67,6 +69,7 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
 
   const [retentionMode, setRetentionMode] = useState<RetentionMode>('all');
   const [retentionValue, setRetentionValue] = useState<string>('10');
+  const retentionValueId = useId();
   const [retentionBusy, setRetentionBusy] = useState(false);
   const [retentionError, setRetentionError] = useState<string | null>(null);
   const [retentionSaved, setRetentionSaved] = useState(false);
@@ -191,22 +194,27 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
                 ]}
               />
 
-              {(retentionMode === 'count' || retentionMode === 'days') && (
-                <label className="block text-sm">
-                  <span className="block mb-1 text-fg-muted">
-                    {retentionMode === 'count'
-                      ? t("cloud.versions.valueLabelCount")
-                      : t("cloud.versions.valueLabelDays")}
-                  </span>
-                  <input
-                    type="number"
-                    min={1}
-                    value={retentionValue}
-                    onChange={(e) => setRetentionValue(e.target.value)}
-                    className="w-full px-3 py-2 bg-surface-2 border border-line rounded-lg text-fg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
-                  />
-                </label>
-              )}
+              {(retentionMode === 'count' || retentionMode === 'days') && (() => {
+                // Getippte Zahl → Zahlen-Feld (0.1.31).
+                const valueLabel = retentionMode === 'count'
+                  ? t("cloud.versions.valueLabelCount")
+                  : t("cloud.versions.valueLabelDays");
+                const num = Number(retentionValue.trim());
+                return (
+                  <div className="text-sm">
+                    <label htmlFor={retentionValueId} className="block mb-1 text-fg-muted">
+                      {valueLabel}
+                    </label>
+                    <NumberField
+                      id={retentionValueId}
+                      value={retentionValue.trim() === '' || !Number.isFinite(num) ? null : num}
+                      onChange={(v) => setRetentionValue(v === null ? '' : String(v))}
+                      ariaLabel={valueLabel}
+                      min={1}
+                    />
+                  </div>
+                );
+              })()}
 
               <div className="flex items-center justify-between gap-3">
                 <Button onClick={() => void handleSaveRetention()} disabled={retentionBusy}>
@@ -304,24 +312,43 @@ const STATS_CATEGORIES: {
   labelKey: string;
   icon: typeof ImageIcon;
   iconClass: string;
-  barClass: string;
+  tone: ProgressTone;
 }[] = [
-  { key: "image", labelKey: "cloud.stats.images", icon: ImageIcon, iconClass: "text-icon-teal",   barClass: "bg-icon-teal-solid" },
-  { key: "video", labelKey: "cloud.stats.videos", icon: Film,      iconClass: "text-icon-violet", barClass: "bg-icon-violet-solid" },
-  { key: "other", labelKey: "cloud.stats.other",  icon: FileText,  iconClass: "text-icon-amber",  barClass: "bg-icon-amber-solid" },
+  { key: "image", labelKey: "cloud.stats.images", icon: ImageIcon, iconClass: "text-icon-teal",   tone: "teal" },
+  { key: "video", labelKey: "cloud.stats.videos", icon: Film,      iconClass: "text-icon-violet", tone: "violet" },
+  { key: "other", labelKey: "cloud.stats.other",  icon: FileText,  iconClass: "text-icon-amber",  tone: "amber" },
 ];
 
-function CategoryBar({ bucket }: { bucket: CloudStatsBucket }) {
+/**
+ * Belegung nach Art — die mehrteilige Form des Fortschrittsbalkens (0.1.41).
+ * Vorher drei nebeneinandergelegte `div`s mit `aria-hidden`: der Stand stand
+ * nirgends in Worten, und für die Sprachausgabe war der Balken gar nicht da.
+ * Jetzt trägt der Baustein Überschrift, Stand-Text und die Balken-Rolle.
+ */
+function CategoryBar({
+  bucket,
+  title,
+  t,
+}: {
+  bucket: CloudStatsBucket;
+  title: string;
+  t: (key: string, opts?: Record<string, unknown>) => string;
+}) {
   const total = bucket.bytes;
-  if (total <= 0) return null;
   return (
-    <div className="flex h-2 w-full overflow-hidden rounded-full bg-surface-2" aria-hidden="true">
-      {STATS_CATEGORIES.map(({ key, barClass }) => {
-        const pct = (bucket.categories[key].bytes / total) * 100;
-        if (pct <= 0) return null;
-        return <div key={key} className={barClass} style={{ width: `${pct}%` }} />;
-      })}
-    </div>
+    <ProgressBar
+      form="segments"
+      // Ein leerer Ordner fällt NICHT aus der Liste: er behält seine Zeile mit
+      // Namen und „0 B", nur die Spur bleibt leer. `max` darf dabei nie 0 sein.
+      max={Math.max(1, total)}
+      title={title}
+      label={`${formatSize(total)} · ${t("cloud.stats.filesCount", { count: bucket.files })}`}
+      segments={STATS_CATEGORIES.map(({ key, labelKey, tone }) => ({
+        value: bucket.categories[key].bytes,
+        tone,
+        label: `${t(labelKey)}: ${formatSize(bucket.categories[key].bytes)}`,
+      }))}
+    />
   );
 }
 
@@ -422,18 +449,7 @@ function CloudStatsSection({
 
       {!loading && !error && stats && stats.total.files > 0 && (
         <div className="space-y-4">
-          <div className="space-y-2">
-            <div className="flex items-end justify-between">
-              <span className="text-sm font-medium">{t("cloud.stats.totalLabel")}</span>
-              <span className="text-right">
-                <span className="text-lg font-semibold font-mono">{formatSize(stats.total.bytes)}</span>
-                <span className="block text-xs text-fg-muted">
-                  {t("cloud.stats.filesCount", { count: stats.total.files })}
-                </span>
-              </span>
-            </div>
-            <CategoryBar bucket={stats.total} />
-          </div>
+          <CategoryBar bucket={stats.total} title={t("cloud.stats.totalLabel")} t={t} />
 
           <CategoryRows bucket={stats.total} t={t} />
 
@@ -446,20 +462,16 @@ function CloudStatsSection({
             >
               <div className="space-y-3 pt-1">
                 {stats.folders.map((f) => (
-                  <div key={f.folder_id} className="space-y-1.5">
-                    <div className="flex items-center justify-between text-sm">
-                      <span className="font-medium truncate me-2">
-                        {f.name === "🔒"
-                          ? t("cloud.stats.lockedFolder")
-                          : f.name || t("cloud.stats.unnamedFolder")}
-                      </span>
-                      <span className="text-fg-muted shrink-0">
-                        <span>{t("cloud.stats.filesCount", { count: f.files })}</span>
-                        <span className="font-mono ms-2">{formatSize(f.bytes)}</span>
-                      </span>
-                    </div>
-                    <CategoryBar bucket={f} />
-                  </div>
+                  <CategoryBar
+                    key={f.folder_id}
+                    bucket={f}
+                    title={
+                      f.name === "🔒"
+                        ? t("cloud.stats.lockedFolder")
+                        : f.name || t("cloud.stats.unnamedFolder")
+                    }
+                    t={t}
+                  />
                 ))}
               </div>
             </CollapsibleSection>

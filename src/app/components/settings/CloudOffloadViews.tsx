@@ -23,6 +23,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import CircleOfPeople from "../icons/CircleOfPeople";
+import TextField from "../TextField";
 import {
   CLOUD_BACKUP_TILES,
   getCloudBackupScope,
@@ -237,27 +238,33 @@ function CloudSyncControls({ t }: { t: TFn }) {
           </div>
         ) : showAccessForm ? (
           <div className="space-y-2">
+            {/* Eingabefeld-Baustein (0.1.37) — Beschriftung und Hülle gehören
+                ihm; der geheime Schlüssel läuft über die Passwort-Form mit
+                Augen-Schalter statt eines nackten `type="password"`. */}
             {([
               ['cloudSyncFieldEndpoint', endpoint, setEndpoint, 'https://…'],
               ['cloudSyncFieldRegion', region, setRegion, 'us-east-1'],
               ['cloudSyncFieldBucket', bucket, setBucket, ''],
               ['cloudSyncFieldAccessKey', accessKey, setAccessKey, ''],
             ] as const).map(([k, val, set, ph]) => (
-              <label key={k} className="block space-y-1">
-                <span className="text-xs text-fg-muted">{t(`settings.${k}`)}</span>
-                <input
-                  type="text" value={val} onChange={(e) => set(e.target.value)} placeholder={ph}
-                  className="w-full bg-surface-2 border border-line rounded-xl px-4 py-2.5 text-sm placeholder-fg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                />
-              </label>
-            ))}
-            <label className="block space-y-1">
-              <span className="text-xs text-fg-muted">{t('settings.cloudSyncFieldSecretKey')}</span>
-              <input
-                type="password" value={secretKey} onChange={(e) => setSecretKey(e.target.value)}
-                className="w-full bg-surface-2 border border-line rounded-xl px-4 py-2.5 text-sm placeholder-fg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              <TextField
+                key={k}
+                label={t(`settings.${k}`)}
+                value={val}
+                onChange={set}
+                placeholder={ph || undefined}
+                spellCheck={false}
+                size="sm"
               />
-            </label>
+            ))}
+            <TextField
+              form="password"
+              label={t('settings.cloudSyncFieldSecretKey')}
+              value={secretKey}
+              onChange={setSecretKey}
+              autoComplete="off"
+              size="sm"
+            />
             <Button block onClick={handleSaveAccess} disabled={!endpoint.trim() || !bucket.trim() || !accessKey.trim() || !secretKey.trim()}>
               {t('settings.cloudSyncSaveAccess')}
             </Button>

@@ -3879,6 +3879,7 @@
       "storageUsedOf": "{{used}} von {{total}} belegt",
       "storageUsedOnly": "{{used}} belegt",
       "storageBarAria": "Speicher zu {{percent}}% belegt",
+      "storagePercent": "{{percent}} %",
       "editCapacity": "Speicherplatz von {{label}} ändern",
       "account": {
         "pick": "{{provider}}-Konto wählen",

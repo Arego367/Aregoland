@@ -14,6 +14,7 @@ import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AdaptiveSheet, DialogTitle, DialogClose } from '@/app/components/ui/AppDialog';
 import { Plus, PackageOpen, X, Check } from 'lucide-react';
+import TextField from '@/app/components/TextField';
 import {
   type OffloadFilter,
   type OffloadKind,
@@ -161,20 +162,19 @@ export default function FolderOffloadSheet(props: FolderOffloadSheetProps): JSX.
 
       {/* Eigene Datei-Endungen */}
       <div className="mt-4">
-        <label htmlFor={inputId} className="block text-sm font-medium text-fg">
-          {t('cloud.offload.extLabel')}
-        </label>
-        <div className="mt-2 flex gap-2">
-          <input
+        <div className="flex items-end gap-2">
+          {/* Eingabefeld-Baustein (0.1.37). */}
+          <TextField
             id={inputId}
-            type="text"
+            className="flex-1"
+            label={t('cloud.offload.extLabel') as string}
             value={draft}
-            onChange={(e) => setDraft(e.target.value)}
+            onChange={setDraft}
             onKeyDown={handleKeyDown}
             maxLength={MAX_EXT_LENGTH + 1}
             placeholder={t('cloud.offload.extPlaceholder') as string}
-            className="min-h-[44px] flex-1 rounded-md border border-line bg-surface px-3 text-sm text-fg placeholder:text-fg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-            aria-label={t('cloud.offload.extLabel') as string}
+            spellCheck={false}
+            size="sm"
           />
           <button
             type="button"

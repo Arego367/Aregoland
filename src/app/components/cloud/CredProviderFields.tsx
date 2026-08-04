@@ -7,9 +7,11 @@
  * dieselben Felder zeigen, liegen sie hier als ein Baustein. Validierung lebt
  * server-seitig (POST/PUT geben bei unvollständigen Configs 400 zurück).
  */
-import type { ReactNode } from 'react';
+import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import SelectField from '@/app/components/SelectField';
+import TextField from '@/app/components/TextField';
+import NumberField from '@/app/components/NumberField';
 
 // Übersetzung Provider-Identifier → Anzeigename. Deckt alle Speicher-Anbieter
 // ab (auch die nicht-Cred-Varianten), damit beide Sheets denselben Namen zeigen.
@@ -57,8 +59,6 @@ export function normalizeProviderConfig(provider: string, config: Record<string,
   return config;
 }
 
-export const INPUT_CLASS = 'w-full px-3 py-2 bg-surface border border-line rounded text-fg placeholder:text-fg-muted focus-visible:ring-2 focus-visible:ring-accent focus:outline-none';
-
 // ── 488d: Speicherplatz (Kontingent) ───────────────────────────────────────
 // Anbieter werben in Dezimal-Einheiten (1 TB = 1000 GB = 10^12 Byte), darum
 // rechnen wir hier dezimal — so bleibt „1 TB" auch in der Anzeige „1 TB".
@@ -90,7 +90,16 @@ export function formatStorage(bytes: number): string {
   return `${rounded} ${units[i]}`;
 }
 
-/** Zahl-Feld + Einheiten-Auswahl für das Anbieter-Kontingent. */
+/**
+ * Zahl-Feld + Einheiten-Auswahl für das Anbieter-Kontingent.
+ *
+ * Die Zahl ist das kanonische Zahlen-Feld (0.1.31) — die Abgrenzung des
+ * Eingabefelds (0.1.37) schickt eine getippte Zahl genau dorthin. Beschriftung
+ * und Hilfszeile stehen hier über der Zeile statt am einzelnen Feld: es sind
+ * ZWEI Bedienelemente (Zahl + Einheit), und ein `<label>` beschriftet immer nur
+ * eins. Darum eine Gruppe mit `aria-labelledby`, plus je einen eigenen Namen
+ * am Feld und an der Auswahl.
+ */
 export function CapacityInput({ value, unit, onValue, onUnit }: {
   value: string;
   unit: CapacityUnit;
@@ -98,14 +107,22 @@ export function CapacityInput({ value, unit, onValue, onUnit }: {
   onUnit: (u: CapacityUnit) => void;
 }) {
   const { t } = useTranslation();
+  const labelId = useId();
+  const helpId = useId();
+  const num = Number(String(value).replace(',', '.').trim());
   return (
-    <Field label={t('cloud.providers.setup.capacity')} help={t('cloud.providers.setup.capacityHelp')}>
-      <div className="flex gap-2">
-        <input aria-label={t('cloud.providers.setup.capacityPlaceholder')}
-          type="number" min={0} step="any" inputMode="decimal"
-          value={value} onChange={(e) => onValue(e.target.value)}
+    <div className="space-y-1">
+      <span id={labelId} className="block text-xs text-fg-muted">
+        {t('cloud.providers.setup.capacity')}
+      </span>
+      <div role="group" aria-labelledby={labelId} aria-describedby={helpId} className="flex gap-2">
+        <NumberField
+          value={value.trim() === '' || !Number.isFinite(num) ? null : num}
+          onChange={(v) => onValue(v === null ? '' : String(v))}
+          ariaLabel={t('cloud.providers.setup.capacityPlaceholder')}
           placeholder={t('cloud.providers.setup.capacityPlaceholder')}
-          className={`${INPUT_CLASS} flex-1`}
+          min={0}
+          className="flex-1"
         />
         <SelectField<CapacityUnit>
           value={unit}
@@ -118,17 +135,10 @@ export function CapacityInput({ value, unit, onValue, onUnit }: {
           className="w-auto"
         />
       </div>
-    </Field>
-  );
-}
-
-export function Field({ label, help, children }: { label: string; help?: string; children: ReactNode }) {
-  return (
-    <label className="block space-y-1">
-      <span className="text-xs text-fg-muted">{label}</span>
-      {children}
-      {help ? <span className="block text-xs text-fg-muted">{help}</span> : null}
-    </label>
+      <span id={helpId} className="block text-xs text-fg-muted">
+        {t('cloud.providers.setup.capacityHelp')}
+      </span>
+    </div>
   );
 }
 
@@ -151,53 +161,92 @@ export function CredProviderFields({ provider, local, set, showLabel = true }: C
   return (
     <>
       {showLabel ? (
-        <Field label={t('cloud.providers.setup.label')} help={t('cloud.providers.setup.labelHelp')}>
-          <input aria-label={t('cloud.providers.setup.labelPlaceholder')} type="text" value={String(local.label || '')} onChange={(e) => set('label', e.target.value)}
-            placeholder={t('cloud.providers.setup.labelPlaceholder')} className={INPUT_CLASS} />
-        </Field>
+        <TextField
+          label={t('cloud.providers.setup.label')}
+          hint={t('cloud.providers.setup.labelHelp')}
+          value={String(local.label || '')}
+          onChange={(v) => set('label', v)}
+          placeholder={t('cloud.providers.setup.labelPlaceholder')}
+        />
       ) : null}
 
       {provider === 'custom-s3' ? (
         <>
-          <Field label={t('cloud.providers.setup.s3.endpoint')} help={t('cloud.providers.setup.s3.endpointHelp')}>
-            <input aria-label={t('cloud.providers.setup.s3.endpointPlaceholder')} type="url" value={String(local.endpoint || '')} onChange={(e) => set('endpoint', e.target.value)}
-              onBlur={(e) => set('endpoint', ensureUrlScheme(e.target.value))}
-              placeholder={t('cloud.providers.setup.s3.endpointPlaceholder')} className={INPUT_CLASS} />
-          </Field>
-          <Field label={t('cloud.providers.setup.s3.region')}>
-            <input aria-label={t('cloud.providers.setup.s3.regionPlaceholder')} type="text" value={String(local.region || '')} onChange={(e) => set('region', e.target.value)}
-              placeholder={t('cloud.providers.setup.s3.regionPlaceholder')} className={INPUT_CLASS} />
-          </Field>
-          <Field label={t('cloud.providers.setup.s3.bucket')}>
-            <input aria-label={t('cloud.providers.setup.s3.bucketPlaceholder')} type="text" value={String(local.bucket || '')} onChange={(e) => set('bucket', e.target.value)}
-              placeholder={t('cloud.providers.setup.s3.bucketPlaceholder')} className={INPUT_CLASS} />
-          </Field>
-          <Field label={t('cloud.providers.setup.s3.accessKey')}>
-            <input aria-label={t('cloud.providers.setup.s3.accessKeyPlaceholder')} type="text" value={String(local.accessKey || '')} onChange={(e) => set('accessKey', e.target.value)}
-              placeholder={t('cloud.providers.setup.s3.accessKeyPlaceholder')} className={INPUT_CLASS} />
-          </Field>
-          <Field label={t('cloud.providers.setup.s3.secretKey')}>
-            <input aria-label={t('cloud.providers.setup.s3.secretKeyPlaceholder')} type="password" value={String(local.secretKey || '')} onChange={(e) => set('secretKey', e.target.value)}
-              placeholder={t('cloud.providers.setup.s3.secretKeyPlaceholder')} className={INPUT_CLASS} />
-          </Field>
+          <TextField
+            label={t('cloud.providers.setup.s3.endpoint')}
+            hint={t('cloud.providers.setup.s3.endpointHelp')}
+            value={String(local.endpoint || '')}
+            onChange={(v) => set('endpoint', v)}
+            onBlur={(e) => set('endpoint', ensureUrlScheme(e.target.value))}
+            placeholder={t('cloud.providers.setup.s3.endpointPlaceholder')}
+            inputMode="url"
+            autoComplete="url"
+            spellCheck={false}
+          />
+          <TextField
+            label={t('cloud.providers.setup.s3.region')}
+            value={String(local.region || '')}
+            onChange={(v) => set('region', v)}
+            placeholder={t('cloud.providers.setup.s3.regionPlaceholder')}
+            spellCheck={false}
+          />
+          <TextField
+            label={t('cloud.providers.setup.s3.bucket')}
+            value={String(local.bucket || '')}
+            onChange={(v) => set('bucket', v)}
+            placeholder={t('cloud.providers.setup.s3.bucketPlaceholder')}
+            spellCheck={false}
+          />
+          {/* Zugangsdaten: Schlüssel-Paar in der Passwort-Form (0.1.37) — der
+              Augen-Schalter gehört dem Baustein, kein eigener Nachbau. */}
+          <TextField
+            form="password"
+            label={t('cloud.providers.setup.s3.accessKey')}
+            value={String(local.accessKey || '')}
+            onChange={(v) => set('accessKey', v)}
+            placeholder={t('cloud.providers.setup.s3.accessKeyPlaceholder')}
+            autoComplete="off"
+          />
+          <TextField
+            form="password"
+            label={t('cloud.providers.setup.s3.secretKey')}
+            value={String(local.secretKey || '')}
+            onChange={(v) => set('secretKey', v)}
+            placeholder={t('cloud.providers.setup.s3.secretKeyPlaceholder')}
+            autoComplete="off"
+          />
         </>
       ) : null}
 
       {provider === 'webdav' ? (
         <>
-          <Field label={t('cloud.providers.setup.webdav.url')} help={t('cloud.providers.setup.webdav.urlHelp')}>
-            <input aria-label={t('cloud.providers.setup.webdav.urlPlaceholder')} type="url" value={String(local.url || '')} onChange={(e) => set('url', e.target.value)}
-              onBlur={(e) => set('url', ensureUrlScheme(e.target.value))}
-              placeholder={t('cloud.providers.setup.webdav.urlPlaceholder')} className={INPUT_CLASS} />
-          </Field>
-          <Field label={t('cloud.providers.setup.webdav.username')}>
-            <input aria-label={t('cloud.providers.setup.webdav.usernamePlaceholder')} type="text" value={String(local.username || '')} onChange={(e) => set('username', e.target.value)}
-              placeholder={t('cloud.providers.setup.webdav.usernamePlaceholder')} className={INPUT_CLASS} />
-          </Field>
-          <Field label={t('cloud.providers.setup.webdav.password')}>
-            <input aria-label={t('cloud.providers.setup.webdav.passwordPlaceholder')} type="password" value={String(local.password || '')} onChange={(e) => set('password', e.target.value)}
-              placeholder={t('cloud.providers.setup.webdav.passwordPlaceholder')} className={INPUT_CLASS} />
-          </Field>
+          <TextField
+            label={t('cloud.providers.setup.webdav.url')}
+            hint={t('cloud.providers.setup.webdav.urlHelp')}
+            value={String(local.url || '')}
+            onChange={(v) => set('url', v)}
+            onBlur={(e) => set('url', ensureUrlScheme(e.target.value))}
+            placeholder={t('cloud.providers.setup.webdav.urlPlaceholder')}
+            inputMode="url"
+            autoComplete="url"
+            spellCheck={false}
+          />
+          <TextField
+            label={t('cloud.providers.setup.webdav.username')}
+            value={String(local.username || '')}
+            onChange={(v) => set('username', v)}
+            placeholder={t('cloud.providers.setup.webdav.usernamePlaceholder')}
+            autoComplete="username"
+            spellCheck={false}
+          />
+          <TextField
+            form="password"
+            label={t('cloud.providers.setup.webdav.password')}
+            value={String(local.password || '')}
+            onChange={(v) => set('password', v)}
+            placeholder={t('cloud.providers.setup.webdav.passwordPlaceholder')}
+            autoComplete="current-password"
+          />
         </>
       ) : null}
     </>

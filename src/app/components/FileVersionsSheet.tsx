@@ -19,6 +19,8 @@ import { useTranslation } from 'react-i18next';
 import { AdaptiveSheet, DialogTitle, DialogClose } from '@/app/components/ui/AppDialog';
 import { Trash2, Undo2, Upload, X } from 'lucide-react';
 import SelectField from '@/app/components/SelectField';
+import NumberField from '@/app/components/NumberField';
+import SettingRow from '@/app/components/SettingRow';
 
 export type RetentionMode = 'all' | 'count' | 'days';
 
@@ -175,19 +177,16 @@ export default function FileVersionsSheet(props: FileVersionsSheetProps): JSX.El
                 ? t('cloud.versions.retentionSourceDefault')
                 : t('cloud.versions.retentionSourceFile')}
             </p>
-            <label className="mt-3 flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={overrideEnabled}
-                onChange={(e) => setOverrideEnabled(e.target.checked)}
-                className="h-4 w-4 rounded border-line bg-surface"
-                aria-describedby={`${titleId}-override-hint`}
-              />
-              <span>{t('cloud.versions.overrideToggle')}</span>
-            </label>
-            <p id={`${titleId}-override-hint`} className="ms-6 text-xs text-fg-muted">
-              {t('cloud.versions.overrideHint')}
-            </p>
+            {/* An/aus für EINE Sache mit Erklärzeile → Schalter-Zeile (0.1.17)
+                auf dem Toggle (0.1.4), nicht ein rohes Kästchen in eigener
+                Grösse (16 px, weit unter dem Tap-Ziel). */}
+            <SettingRow
+              className="mt-3"
+              title={t('cloud.versions.overrideToggle')}
+              description={t('cloud.versions.overrideHint')}
+              checked={overrideEnabled}
+              onChange={setOverrideEnabled}
+            />
             <div className={`mt-3 grid gap-3 ${overrideEnabled ? '' : 'opacity-50'}`}>
               <div className="text-sm">
                 <label htmlFor={`${titleId}-mode`} className="block mb-1 text-fg">
@@ -205,23 +204,29 @@ export default function FileVersionsSheet(props: FileVersionsSheetProps): JSX.El
                   ]}
                 />
               </div>
-              {(mode === 'count' || mode === 'days') && (
-                <label className="text-sm">
-                  <span className="block mb-1 text-fg">
-                    {mode === 'count'
-                      ? t('cloud.versions.valueLabelCount')
-                      : t('cloud.versions.valueLabelDays')}
-                  </span>
-                  <input
-                    type="number"
-                    min={1}
-                    value={valueStr}
-                    onChange={(e) => setValueStr(e.target.value)}
-                    disabled={!overrideEnabled}
-                    className="w-full rounded-md border border-line bg-surface px-3 py-2 text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                  />
-                </label>
-              )}
+              {(mode === 'count' || mode === 'days') && (() => {
+                // Getippte Zahl → Zahlen-Feld (0.1.31), die dokumentierte
+                // Abgrenzung des Eingabefelds (0.1.37).
+                const valueLabel = mode === 'count'
+                  ? t('cloud.versions.valueLabelCount')
+                  : t('cloud.versions.valueLabelDays');
+                const num = Number(valueStr.trim());
+                return (
+                  <div className="text-sm">
+                    <label htmlFor={`${titleId}-value`} className="block mb-1 text-fg">
+                      {valueLabel}
+                    </label>
+                    <NumberField
+                      id={`${titleId}-value`}
+                      value={valueStr.trim() === '' || !Number.isFinite(num) ? null : num}
+                      onChange={(v) => setValueStr(v === null ? '' : String(v))}
+                      ariaLabel={valueLabel}
+                      min={1}
+                      disabled={!overrideEnabled}
+                    />
+                  </div>
+                );
+              })()}
             </div>
             <div className="mt-3 flex justify-end">
               <button

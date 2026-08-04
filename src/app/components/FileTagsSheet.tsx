@@ -22,6 +22,7 @@ import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AdaptiveSheet, DialogTitle, DialogClose } from '@/app/components/ui/AppDialog';
 import { Plus, Tag as TagIcon, X } from 'lucide-react';
+import TextField from '@/app/components/TextField';
 
 const MAX_TAG_LENGTH = 64;
 const MAX_TAGS_PER_FILE = 32;
@@ -171,20 +172,19 @@ export default function FileTagsSheet(props: FileTagsSheetProps): JSX.Element {
           )}
 
           <div className="mt-4">
-            <label htmlFor={inputId} className="block text-sm font-medium text-fg">
-              {t('cloud.tags.addLabel')}
-            </label>
-            <div className="mt-2 flex gap-2">
-              <input
+            <div className="flex items-end gap-2">
+              {/* Eingabefeld-Baustein (0.1.37): Beschriftung, Hülle und
+                  Fokus-Ring gehören ihm. */}
+              <TextField
                 id={inputId}
-                type="text"
+                className="flex-1"
+                label={t('cloud.tags.addLabel') as string}
                 value={draft}
-                onChange={(e) => handleDraftChange(e.target.value)}
+                onChange={handleDraftChange}
                 onKeyDown={handleKeyDown}
                 maxLength={MAX_TAG_LENGTH}
                 placeholder={t('cloud.tags.placeholder') as string}
-                className="min-h-[44px] flex-1 rounded-md border border-line bg-surface px-3 text-sm text-fg placeholder:text-fg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                aria-label={t('cloud.tags.addLabel') as string}
+                size="sm"
               />
               <button
                 type="button"

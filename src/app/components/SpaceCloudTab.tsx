@@ -42,11 +42,13 @@ import {
   LayoutGrid, List as ListIcon, Video as VideoIcon,
   ShieldCheck,
   ArrowLeft, Undo2, History,
-  Tag as TagIcon, Search,
+  Tag as TagIcon,
   KeyRound, Lock, Users, FolderLock,
 } from 'lucide-react';
 import Button from '@/app/components/Button';
 import Toggle from '@/app/components/Toggle';
+import Breadcrumb from '@/app/components/Breadcrumb';
+import TextField from '@/app/components/TextField';
 import FileVersionsSheet, { type VersionEntry } from '@/app/components/FileVersionsSheet';
 import FileTagsSheet from '@/app/components/FileTagsSheet';
 import type { SigningKey } from '@/app/auth/crypto';
@@ -1463,20 +1465,14 @@ export default function SpaceCloudTab({
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <nav aria-label={t('spaceCloud.breadcrumbAria')} className="flex items-center gap-1 min-w-0 overflow-x-auto">
-          {crumbs.map((c, i) => (
-            <div key={`${c.id ?? 'root'}-${i}`} className="flex items-center gap-1 shrink-0">
-              {i > 0 && <ChevronRight size={14} className="text-fg-muted rtl-mirror" aria-hidden="true" />}
-              <button
-                onClick={() => navigateToCrumb(i)}
-                className={`px-2 py-1 rounded text-xs transition-colors focus-visible:ring-2 focus-visible:ring-accent focus:outline-none ${i === crumbs.length - 1 ? 'text-fg font-semibold' : 'text-fg-muted hover:text-fg hover:bg-fg/10'}`}
-                aria-current={i === crumbs.length - 1 ? 'page' : undefined}
-              >
-                {c.name}
-              </button>
-            </div>
-          ))}
-        </nav>
+        {/* Pfadleiste (0.1.40) — dieselbe Kette wie in der Nutzer-Wolke, jetzt
+            derselbe Baustein: er kürzt bei Enge, statt waagerecht zu schieben. */}
+        <Breadcrumb
+          items={crumbs.map((c) => ({ id: c.id ?? 'root', label: c.name }))}
+          onNavigate={(i) => navigateToCrumb(i)}
+          ariaLabel={t('spaceCloud.breadcrumbAria')}
+          className="flex-1"
+        />
         <div className="flex items-center gap-2 shrink-0">
           {/* 418y: „Wer darf verwalten" — nur der Gründer kann gültige
               Verwalter-Nachweise ausstellen. */}
@@ -1590,26 +1586,17 @@ export default function SpaceCloudTab({
 
       {/* 1253b (Card 10.18): Tag-Filter — nur in Unter-Ordnern sichtbar. */}
       {currentParentId !== null && !showTrash && (
-        <div className="px-3 py-2 border-b border-line flex items-center gap-2">
-          <Search size={14} aria-hidden="true" className="text-fg-muted shrink-0" />
-          <input
-            type="search"
+        <div className="px-3 py-2 border-b border-line">
+          {/* Suchform des Eingabefelds (0.1.37) — Lupe und Leeren-Kreuz gehören
+              dem Baustein; das Kreuz hielt hier vorher nur 32 px. */}
+          <TextField
+            form="search"
             value={tagFilter}
-            onChange={(e) => setTagFilter(e.target.value)}
+            onChange={setTagFilter}
             placeholder={t('cloud.tags.filterPlaceholder')}
-            aria-label={t('cloud.tags.filterAria') as string}
-            className="flex-1 bg-transparent text-sm text-fg placeholder:text-fg-muted outline-none min-h-[32px]"
+            ariaLabel={t('cloud.tags.filterAria') as string}
+            size="sm"
           />
-          {tagFilter && (
-            <button
-              type="button"
-              onClick={() => setTagFilter('')}
-              aria-label={t('cloud.tags.filterClear') as string}
-              className="text-fg-muted hover:text-fg p-1 rounded focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-w-[32px] min-h-[32px] flex items-center justify-center"
-            >
-              <X size={14} aria-hidden="true" />
-            </button>
-          )}
         </div>
       )}
 
@@ -2040,15 +2027,13 @@ export default function SpaceCloudTab({
       <CenteredDialog open={createDialogOpen} onClose={() => setCreateDialogOpen(false)}>
             <DialogTitle className="text-lg font-bold text-fg mb-3">{t('spaceCloud.newFolder')}</DialogTitle>
             <DialogDescription className="sr-only">{t('spaceCloud.newFolderDesc')}</DialogDescription>
-            <input
-              type="text"
+            <TextField
               value={createName}
-              onChange={(e) => setCreateName(e.target.value)}
+              onChange={setCreateName}
               onKeyDown={(e) => { if (e.key === 'Enter' && createName.trim()) void handleCreateFolder(); }}
               placeholder={t('spaceCloud.folderNamePlaceholder')}
               autoFocus
-              aria-label={t('spaceCloud.folderNameAria')}
-              className="w-full px-4 py-3 bg-background border border-line rounded-lg text-fg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
+              ariaLabel={t('spaceCloud.folderNameAria')}
             />
             <div className="flex justify-end gap-2 mt-4">
               <DialogClose asChild>
@@ -2070,14 +2055,12 @@ export default function SpaceCloudTab({
       <CenteredDialog open={renameTarget != null} onClose={() => setRenameTarget(null)}>
             <DialogTitle className="text-lg font-bold text-fg mb-3">{t('spaceCloud.rename')}</DialogTitle>
             <DialogDescription className="sr-only">{t('spaceCloud.renameDesc')}</DialogDescription>
-            <input
-              type="text"
+            <TextField
               value={renameName}
-              onChange={(e) => setRenameName(e.target.value)}
+              onChange={setRenameName}
               onKeyDown={(e) => { if (e.key === 'Enter' && renameName.trim()) void handleRename(); }}
               autoFocus
-              aria-label={t('spaceCloud.folderNameAria')}
-              className="w-full px-4 py-3 bg-background border border-line rounded-lg text-fg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
+              ariaLabel={t('spaceCloud.folderNameAria')}
             />
             <div className="flex justify-end gap-2 mt-4">
               <DialogClose asChild>
@@ -2429,13 +2412,13 @@ export default function SpaceCloudTab({
       >
             <DialogTitle className="text-lg font-bold text-fg mb-2">{t('spaceCloud.setDeletableAfter')}</DialogTitle>
             <DialogDescription className="text-sm text-fg-muted mb-3">{t('spaceCloud.setDeletableAfterDesc')}</DialogDescription>
-            <input
-              type="date"
+            {/* Datums-Form des Eingabefelds (0.1.37) — der Wert bleibt
+                `YYYY-MM-DD`, der Auswähler ist unser eigener. */}
+            <TextField
+              form="date"
               value={deletableAfterValue ? deletableAfterValue.slice(0, 10) : ''}
-              onChange={(e) => setDeletableAfterValue(e.target.value)}
-              aria-label={t('spaceCloud.setDeletableAfter')}
-              placeholder={t('spaceCloud.deletableAfterPlaceholder')}
-              className="w-full px-4 py-3 bg-background border border-line rounded-lg text-fg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
+              onChange={setDeletableAfterValue}
+              ariaLabel={t('spaceCloud.setDeletableAfter')}
             />
             <div className="flex justify-between gap-2 mt-4 flex-wrap">
               <button
@@ -2481,13 +2464,14 @@ export default function SpaceCloudTab({
                 </div>
               </DialogDescription>
             )}
-            <textarea aria-label={t('spaceCloud.deleteRequestDecisionPlaceholder')}
+            <TextField
+              form="multiline"
+              ariaLabel={t('spaceCloud.deleteRequestDecisionPlaceholder')}
               value={decideReason}
-              onChange={(e) => setDecideReason(e.target.value)}
+              onChange={setDecideReason}
               placeholder={t('spaceCloud.deleteRequestDecisionPlaceholder')}
               maxLength={500}
               rows={3}
-              className="w-full px-4 py-3 bg-background border border-line rounded-lg text-fg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none"
             />
             <div className="flex justify-between gap-2 mt-4 flex-wrap">
               <Button
@@ -2581,20 +2565,13 @@ function SpaceMoveDialog({ actorDeviceId, spaceId, spaceName, signingKey, target
           <DialogTitle className="text-lg font-bold text-fg mb-2">{t('spaceCloud.moveTitle', { name: target.name })}</DialogTitle>
           <DialogDescription className="sr-only">{t('spaceCloud.moveDesc')}</DialogDescription>
 
-          <nav aria-label={t('spaceCloud.breadcrumbAria')} className="flex items-center gap-1 overflow-x-auto pb-2 border-b border-line">
-            {crumbs.map((c, i) => (
-              <div key={`${c.id ?? 'root'}-${i}`} className="flex items-center gap-1 shrink-0">
-                {i > 0 && <ChevronRight size={14} className="text-fg-muted rtl-mirror" aria-hidden="true" />}
-                <button
-                  onClick={() => setCrumbs((prev) => prev.slice(0, i + 1))}
-                  className={`px-2 py-1 rounded text-sm focus-visible:ring-2 focus-visible:ring-accent focus:outline-none ${i === crumbs.length - 1 ? 'text-fg font-semibold' : 'text-fg-muted hover:text-fg'}`}
-                  aria-current={i === crumbs.length - 1 ? 'page' : undefined}
-                >
-                  {c.name}
-                </button>
-              </div>
-            ))}
-          </nav>
+          {/* Pfadleiste (0.1.40) — im engen Dialog kürzt der Baustein selbst. */}
+          <Breadcrumb
+            items={crumbs.map((c) => ({ id: c.id ?? 'root', label: c.name }))}
+            onNavigate={(i) => setCrumbs((prev) => prev.slice(0, i + 1))}
+            ariaLabel={t('spaceCloud.breadcrumbAria')}
+            className="pb-2 border-b border-line"
+          />
 
           <div className="flex-1 overflow-y-auto py-2">
             {loading ? (

@@ -81,6 +81,7 @@ import SectionTile from "../SectionTile";
 import SettingRow from "../SettingRow";
 import RadioCardGroup from "../RadioCardGroup";
 import ActionRow from "../ActionRow";
+import TextField from "../TextField";
 import NestSection from "./NestSection";
 import TransferRateCard from "./TransferRateCard";
 import RelinkThisDeviceCard from "./RelinkThisDeviceCard";
@@ -471,18 +472,18 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
                         description={statusLine}
                       />
 
-                      {/* Umbenennen — Eingabefeld ist ein anerkannter Sonderfall
-                          (kein Standard-Baustein), nur ein-/ausgeblendet. */}
+                      {/* Umbenennen — Eingabefeld-Baustein (0.1.37), nur
+                          ein-/ausgeblendet. */}
                       {isRenaming ? (
                         <div className="flex items-center gap-2">
-                          <input
-                            type="text"
+                          <TextField
+                            className="flex-1 min-w-0"
                             value={renameValue}
-                            onChange={(e) => setRenameValue(e.target.value)}
+                            onChange={setRenameValue}
                             maxLength={80}
                             autoFocus
-                            aria-label={t('settings.deviceRenameLabel')}
-                            className="flex-1 min-w-0 px-3 py-2 bg-surface-2 border border-line rounded-xl text-sm text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                            ariaLabel={t('settings.deviceRenameLabel')}
+                            size="sm"
                           />
                           <Button size="icon" onClick={() => commitRename(device)} disabled={busy} aria-label={t('common.save')}>
                             <Check size={16} aria-hidden="true" />

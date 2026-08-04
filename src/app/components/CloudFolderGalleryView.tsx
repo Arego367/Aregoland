@@ -25,12 +25,19 @@
  * zentrale Tokens (Overlay `bg-black/70 backdrop-blur-sm`) — der eigentliche
  * Card-Hintergrund ist transparent, weil der Lightbox-Inhalt ein
  * Bild/Video frei vor dem Overlay zeigt.
+ *
+ * Alles, was hier AUF dem Bild bzw. auf dem durchsichtigen Lightbox-Grund
+ * liegt, kommt aus „Aufschrift auf Medien" (0.1.27): Video-Länge, Play-Zeichen,
+ * Schliessen-Knopf, Ladezeile, Fehler und Dateiname. Die Theme-Rollen greifen
+ * dort nicht — `text-fg` ist im Hell-Modus dunkel und sass damit auf dem
+ * schwarzen Schleier bzw. auf einem beliebigen Foto.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { FileText, Image as ImageIcon, Loader2, Play, Tag as TagIcon, X } from 'lucide-react';
+import { AlertCircle, FileText, Image as ImageIcon, Loader2, Play, Tag as TagIcon, X } from 'lucide-react';
 import { CenteredDialog, DialogTitle } from '@/app/components/ui/AppDialog';
 import MediaPreviewTile from '@/app/components/MediaPreviewTile';
+import { MediaLabel, MEDIA_SURFACE, MEDIA_SURFACE_HOVER } from '@/app/components/MediaOverlay';
 
 export interface GalleryFileItem {
   id: string;
@@ -372,15 +379,20 @@ function GalleryTile({ file, state, isVideoMode, onIntersect, onActivate, render
         {/* Video-Längen-Overlay (auch im Galerie-Modus, falls Video-Datei im
             Bilder-Ordner liegt). */}
         {isVideo && state.duration != null && state.duration > 0 && (
-          <span className="absolute bottom-1 end-1 bg-black/70 text-fg text-[10px] font-medium px-1.5 py-0.5 rounded">
+          <MediaLabel className="absolute bottom-1 end-1 text-[10px] font-medium">
             {formatDurationSec(state.duration)}
-          </span>
+          </MediaLabel>
         )}
         {/* Im Video-Galerie-Modus: Play-Icon-Overlay über jedes Tile, auch
-            mit geladenem Poster. Macht „Klick = Abspielen" sichtbar. */}
+            mit geladenem Poster. Macht „Klick = Abspielen" sichtbar. Das
+            Zeichen liegt auf dem Bild, also auf der Medien-Fläche (0.1.27) —
+            eine Theme-Rolle wäre über einem beliebigen Video-Bild nicht
+            verlässlich lesbar. */}
         {isVideoMode && isVideo && state.url && (
-          <span aria-hidden="true" className="absolute inset-0 flex items-center justify-center bg-fg/10 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
-            <Play size={36} className="text-fg drop-shadow-lg" />
+          <span aria-hidden="true" className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+            <span className={`rounded-full p-3 backdrop-blur-sm ${MEDIA_SURFACE}`}>
+              <Play size={28} />
+            </span>
           </span>
         )}
       </button>
@@ -445,19 +457,24 @@ function Lightbox({ file, state, onClose }: LightboxProps) {
           type="button"
           onClick={onClose}
           aria-label={t('common.close')}
-          className="absolute top-2 end-2 text-fg bg-black/50 hover:bg-black/70 rounded-full p-2 focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
+          className={`absolute top-2 end-2 rounded-full p-2 backdrop-blur-sm ${MEDIA_SURFACE} ${MEDIA_SURFACE_HOVER} focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center`}
         >
           <X size={20} aria-hidden="true" />
         </button>
         <div className="max-w-full max-h-[80vh] flex items-center justify-center">
           {state.loading && (
-            <div className="flex items-center gap-2 text-fg-muted text-sm">
+            <MediaLabel className="gap-2 text-sm">
               <Loader2 size={20} className="animate-spin" aria-hidden="true" />
               <span>{t('cloud.gallery.loadingPreview')}</span>
-            </div>
+            </MediaLabel>
           )}
+          {/* Fehler auf Medien: Symbol + Text tragen die Aussage, nicht die
+              Farbe — Rot reisst über hellem Bild (0.1.27). */}
           {!state.loading && state.error && (
-            <p className="text-danger text-sm">{state.error}</p>
+            <MediaLabel className="gap-2 text-sm">
+              <AlertCircle size={16} className="shrink-0" aria-hidden="true" />
+              <span>{state.error}</span>
+            </MediaLabel>
           )}
           {!state.loading && state.url && isImage && (
             <img
@@ -475,9 +492,9 @@ function Lightbox({ file, state, onClose }: LightboxProps) {
             />
           )}
         </div>
-        <p className="mt-3 text-fg text-sm font-medium truncate max-w-full" title={file.name}>
-          {file.name}
-        </p>
+        <MediaLabel className="mt-3 max-w-full text-sm font-medium">
+          <span className="min-w-0 truncate" title={file.name}>{file.name}</span>
+        </MediaLabel>
       </div>
     </CenteredDialog>
   );

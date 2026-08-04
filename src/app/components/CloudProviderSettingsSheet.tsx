@@ -24,6 +24,8 @@ import {
 } from '@/app/components/ui/AppDialog';
 import { Check, Cloud, ExternalLink, FolderClosed, HardDrive, Loader2, Pencil, Plus, RefreshCw, Trash2, X } from 'lucide-react';
 import AppMenu, { AppMenuDotsButton } from '@/app/components/AppMenu';
+import ProgressBar from '@/app/components/ProgressBar';
+import TextField from '@/app/components/TextField';
 import type { SigningKey } from '@/app/auth/crypto';
 import {
   createNextcloudAccount, createCredProviderAccount, deleteProviderAccount,
@@ -527,20 +529,23 @@ export function CloudProviderSettingsSheet({
                       </button>
                     </div>
                   )}
+                  {/* Belegung des Anbieters — Fortschrittsbalken (0.1.41). Die
+                      Schwellen setzt diese Seite: ab 80 % knapp, ab 95 % voll.
+                      Der Stand steht als Prozent daneben; die ausführliche
+                      Angabe („2,1 GB von 10 GB belegt") steht in der Zeile
+                      darüber, wo auch der Ändern-Knopf sitzt. */}
                   {(a.quota_bytes && a.quota_bytes > 0 && editingQuota?.id !== a.id) ? (() => {
                     const pct = Math.min(100, Math.round(((a.used_bytes || 0) / a.quota_bytes) * 100));
-                    const barColor = pct >= 95 ? 'bg-danger' : pct >= 80 ? 'bg-warning' : 'bg-icon-teal-solid';
                     return (
-                      <div
-                        className="mt-1 h-1.5 w-full bg-surface rounded-full overflow-hidden"
-                        role="progressbar"
-                        aria-valuenow={pct}
-                        aria-valuemin={0}
-                        aria-valuemax={100}
-                        aria-label={t('cloud.providers.storageBarAria', { percent: pct })}
-                      >
-                        <div className={`h-full ${barColor}`} style={{ width: `${pct}%` }} />
-                      </div>
+                      <ProgressBar
+                        className="mt-1"
+                        value={pct}
+                        warnAt={80}
+                        dangerAt={95}
+                        tone="teal"
+                        label={t('cloud.providers.storagePercent', { percent: pct })}
+                        ariaLabel={t('cloud.providers.storageBarAria', { percent: pct })}
+                      />
                     );
                   })() : null}
                 </div>
@@ -658,48 +663,42 @@ export function CloudProviderSettingsSheet({
             <div className="bg-background border border-line rounded-lg p-3 mb-4 space-y-2">
               <div className="text-sm text-fg-muted mb-1">{t('cloud.providers.nextcloud.title')}</div>
               <p className="text-xs text-fg-muted mb-2">{t('cloud.providers.nextcloud.hint')}</p>
-              <label className="block text-xs text-fg-muted">
-                {t('cloud.providers.nextcloud.labelField')}
-                <input
-                  type="text"
-                  value={ncLabel}
-                  onChange={(e) => setNcLabel(e.target.value)}
-                  placeholder="Privat"
-                  className="mt-1 w-full px-3 py-2 bg-surface border border-line text-fg rounded focus-visible:ring-2 focus-visible:ring-accent focus:outline-none"
-                />
-              </label>
-              <label className="block text-xs text-fg-muted">
-                {t('cloud.providers.nextcloud.url')}
-                <input
-                  type="url"
-                  required
-                  value={ncUrl}
-                  onChange={(e) => setNcUrl(e.target.value)}
-                  placeholder="https://meine-nextcloud.de"
-                  className="mt-1 w-full px-3 py-2 bg-surface border border-line text-fg rounded focus-visible:ring-2 focus-visible:ring-accent focus:outline-none"
-                />
-              </label>
-              <label className="block text-xs text-fg-muted">
-                {t('cloud.providers.nextcloud.username')}
-                <input
-                  type="text"
-                  required
-                  value={ncUser}
-                  onChange={(e) => setNcUser(e.target.value)}
-                  placeholder="ich"
-                  className="mt-1 w-full px-3 py-2 bg-surface border border-line text-fg rounded focus-visible:ring-2 focus-visible:ring-accent focus:outline-none"
-                />
-              </label>
-              <label className="block text-xs text-fg-muted">
-                {t('cloud.providers.nextcloud.appPassword')}
-                <input
-                  type="password"
-                  required
-                  value={ncPw}
-                  onChange={(e) => setNcPw(e.target.value)}
-                  className="mt-1 w-full px-3 py-2 bg-surface border border-line text-fg rounded focus-visible:ring-2 focus-visible:ring-accent focus:outline-none"
-                />
-              </label>
+              {/* Eingabefeld-Baustein (0.1.37): Beschriftung, Hülle und
+                  Fokus-Mechanik gehören ihm; das App-Passwort läuft über die
+                  Passwort-Form mit Augen-Schalter. */}
+              <TextField
+                label={t('cloud.providers.nextcloud.labelField')}
+                value={ncLabel}
+                onChange={setNcLabel}
+                placeholder="Privat"
+              />
+              <TextField
+                label={t('cloud.providers.nextcloud.url')}
+                value={ncUrl}
+                onChange={setNcUrl}
+                placeholder="https://meine-nextcloud.de"
+                required
+                inputMode="url"
+                autoComplete="url"
+                spellCheck={false}
+              />
+              <TextField
+                label={t('cloud.providers.nextcloud.username')}
+                value={ncUser}
+                onChange={setNcUser}
+                placeholder="ich"
+                required
+                autoComplete="username"
+                spellCheck={false}
+              />
+              <TextField
+                form="password"
+                label={t('cloud.providers.nextcloud.appPassword')}
+                value={ncPw}
+                onChange={setNcPw}
+                required
+                autoComplete="current-password"
+              />
               <CapacityInput value={ncCapNum} unit={ncCapUnit} onValue={setNcCapNum} onUnit={setNcCapUnit} />
               <div className="flex gap-2 justify-end mt-2">
                 <button

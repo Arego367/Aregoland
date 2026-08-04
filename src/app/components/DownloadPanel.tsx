@@ -117,10 +117,15 @@ export function DownloadPanel() {
               className="bg-surface border border-line rounded-xl p-4"
             >
               <div className="flex items-center gap-3 mb-3">
+                {/* Die Aufschrift-Farbe kommt aus `OS_TILE` (weiss auf voll-
+                    deckender Palette-Kachel, grau-neutral auf `surface-2`) —
+                    das Zeichen erbt sie und setzt keine eigene Rolle darüber.
+                    Vorher stand hier `text-fg`, das im Hell-Modus dunkel ist
+                    und die Paarung der Kachel aushebelte. */}
                 <div
                   className={`w-9 h-9 rounded-lg ${OS_TILE[group.os]} flex items-center justify-center shrink-0`}
                 >
-                  <Icon size={18} className="text-fg" aria-hidden="true" />
+                  <Icon size={18} aria-hidden="true" />
                 </div>
                 <div className="min-w-0">
                   <h3 className="text-sm font-bold text-fg">{group.label}</h3>
