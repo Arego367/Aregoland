@@ -430,6 +430,46 @@ test.describe('Symbol-Auswahl (0.1.47)', () => {
     expect(box.height, 'Symbol-Kachel unter 44 px hoch').toBeGreaterThanOrEqual(44);
   });
 
+  test('Zeichen-Symbole (Emoji) sind dieselbe Auswahl wie gezeichnete Glyphen', async ({ page }) => {
+    await mount(page);
+    const zeichen = page.getByRole('radiogroup', { name: 'Symbol des Hauses' });
+
+    // Ein Emoji wird je nach Gerät gar nicht oder anders benannt, als es hier
+    // gemeint ist — der Name in Worten ist darum genauso Pflicht wie beim
+    // Glyph, und das Zeichen selbst darf NICHT der Name sein (0.3).
+    await expect(zeichen.getByRole('radio', { name: 'Fußball', exact: true })).toHaveCount(1);
+    await expect(
+      zeichen.getByRole('radio', { name: '⚽' }),
+      'die Kachel trägt das Zeichen statt eines lesbaren Namens',
+    ).toHaveCount(0);
+
+    // …das Zeichen steht aber sehr wohl sichtbar auf der Kachel. Sonst wäre der
+    // Name in Worten erfüllt und die Kachel trotzdem leer.
+    await expect(
+      zeichen.getByRole('radio', { name: 'Haus', exact: true }),
+      'die Zeichen-Kachel zeigt ihr Symbol nicht',
+    ).toHaveText('🏠');
+
+    // Die Kennzeichnung der Wahl darf nicht am Zeichen hängen: das Emoji bringt
+    // seine eigenen Farben mit, die Text-Rolle greift dort nicht. Ring und
+    // Häkchen kommen darum von der Kachel.
+    await zeichen.getByRole('radio', { name: 'Schule', exact: true }).click();
+    const gewaehlt = zeichen.getByRole('radio', { name: 'Schule', exact: true });
+    await expect(gewaehlt).toHaveAttribute('aria-checked', 'true');
+    await expect(gewaehlt.locator('svg'), 'kein Häkchen auf der Zeichen-Kachel').toHaveCount(1);
+    const ring = await gewaehlt.evaluate((el) => getComputedStyle(el).boxShadow);
+    expect(ring, 'die Wahl trägt keinen Ring').not.toBe('none');
+
+    // Und die Bedienung ist dieselbe wie bei den Glyphen.
+    await page.keyboard.press('ArrowRight');
+    await expect(zeichen.getByRole('radio', { name: 'Fußball', exact: true })).toBeFocused();
+    expect(await fired(page)).toEqual(['zeichen:🏫', 'zeichen:⚽']);
+
+    const box = await stableBoundingBox(zeichen.getByRole('radio', { name: 'Haus', exact: true }));
+    expect(box.width, 'Zeichen-Kachel unter 44 px breit').toBeGreaterThanOrEqual(44);
+    expect(box.height, 'Zeichen-Kachel unter 44 px hoch').toBeGreaterThanOrEqual(44);
+  });
+
   test('ein Symbol, das es nicht mehr gibt, sperrt die Gruppe nicht aus', async ({ page }) => {
     await mount(page);
     // Gespeichert steht ein Schlüssel, den die übergebene Menge nicht kennt.

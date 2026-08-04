@@ -65,6 +65,18 @@ const ICONS = [
   { key: 'Filter', icon: Filter, label: 'Filter' },
 ];
 
+/**
+ * Zeichen-Symbole (Emoji) statt gezeichneter Glyphen — dieselbe Auswahl, die
+ * der Haus-Kopf nutzt. Ohne diese dritte Auswahl im Prüfstand rutscht die
+ * Zeichen-Sorte still hinter die Glyph-Sorte zurück (0.1.47).
+ */
+const ZEICHEN = [
+  { key: '🏠', icon: '🏠', label: 'Haus' },
+  { key: '🏫', icon: '🏫', label: 'Schule' },
+  { key: '⚽', icon: '⚽', label: 'Fußball' },
+  { key: '🎵', icon: '🎵', label: 'Musiknote' },
+];
+
 const PATH = [
   { id: 'root', label: 'Wolke' },
   { id: 'a', label: 'Bilder' },
@@ -77,6 +89,7 @@ function Harness() {
   const [tags, setTags] = useState<string[]>(['Urlaub', 'Rezept']);
   const [color, setColor] = useState<string>(toPaletteTone('#22c55e'));
   const [icon, setIcon] = useState<string>('Newspaper');
+  const [zeichen, setZeichen] = useState<string>('🏠');
   return React.createElement(
     'div',
     { style: { padding: 40 } },
@@ -257,6 +270,20 @@ function Harness() {
         value: 'GibtsNichtMehr',
         ariaLabel: 'Symbol der alten Liste',
         onChange: (key: string) => fired.push(`altsymbol:${key}`),
+      }),
+    ),
+    // Dritte Auswahl: Zeichen-Symbole statt gezeichneter Glyphen (0.1.47).
+    React.createElement(
+      'div',
+      { key: 'icons-chars', style: { width: 240, marginTop: 24 }, id: 'icon-picker-chars' },
+      React.createElement(IconPicker, {
+        options: ZEICHEN,
+        value: zeichen,
+        ariaLabel: 'Symbol des Hauses',
+        onChange: (key: string) => {
+          setZeichen(key);
+          fired.push(`zeichen:${key}`);
+        },
       }),
     ),
 

@@ -1932,7 +1932,38 @@ export const BANNER_PRESETS = [
   "from-red-600 to-orange-500", "from-cyan-600 to-blue-500", "from-yellow-500 to-orange-400",
 ];
 
-export const EMOJI_QUICK = ["🏠", "🏫", "⚽", "💼", "🏛️", "🌍", "🎮", "🎵", "📚", "🎨", "🏋️", "🍕", "🚀", "💡", "❤️", "🌟"];
+/**
+ * Die 16 Schnell-Symbole eines Hauses — Zeichen und lesbarer Name in EINER
+ * Liste. Die Symbol-Auswahl (`0 App Modul.md` 0.1.47) verlangt zu jedem Zeichen
+ * einen Namen für die Sprachausgabe: ein Emoji wird je nach Gerät gar nicht
+ * oder anders benannt, als es hier gemeint ist.
+ *
+ * Zwei getrennte Listen liefen unweigerlich auseinander — mehrere dieser
+ * Zeichen tragen ein unsichtbares Zusatz-Zeichen (Variantenwähler), ein von
+ * Hand abgeschriebener Schlüssel passt dann nicht mehr und das Symbol stünde
+ * still ohne Namen da.
+ */
+export const EMOJI_QUICK_NAME_KEYS: Record<string, string> = {
+  "🏠": "spaces.iconNameHouse",
+  "🏫": "spaces.iconNameSchool",
+  "⚽": "spaces.iconNameFootball",
+  "💼": "spaces.iconNameBriefcase",
+  "🏛️": "spaces.iconNameLandmark",
+  "🌍": "spaces.iconNameGlobe",
+  "🎮": "spaces.iconNameGamepad",
+  "🎵": "spaces.iconNameNote",
+  "📚": "spaces.iconNameBooks",
+  "🎨": "spaces.iconNamePalette",
+  "🏋️": "spaces.iconNameDumbbell",
+  "🍕": "spaces.iconNamePizza",
+  "🚀": "spaces.iconNameRocket",
+  "💡": "spaces.iconNameBulb",
+  "❤️": "spaces.iconNameHeart",
+  "🌟": "spaces.iconNameStar",
+};
+
+/** Nur die Zeichen, in der Reihenfolge von `EMOJI_QUICK_NAME_KEYS`. */
+export const EMOJI_QUICK = Object.keys(EMOJI_QUICK_NAME_KEYS);
 
 export const SPACE_TAGS = [
   "Familie", "Schule", "Verein", "Handwerk", "Community",

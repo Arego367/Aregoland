@@ -70,6 +70,7 @@ import NoticeBox from "./NoticeBox";
 import { MediaScrim, MEDIA_SURFACE, MEDIA_SURFACE_HOVER } from "./MediaOverlay";
 import Badge, { type BadgeTone } from "./Badge";
 import ColorPicker from "./ColorPicker";
+import IconPicker from "./IconPicker";
 import ProgressBar from "./ProgressBar";
 import MultiSelect from "./MultiSelect";
 import RadioCardGroup from "./RadioCardGroup";
@@ -178,6 +179,7 @@ import {
   FEATURE_GROUPS,
   FEATURE_NOT_IMPLEMENTED,
   EMOJI_QUICK,
+  EMOJI_QUICK_NAME_KEYS,
   SPACE_TAGS,
   INVITE_TTLS,
   INVITABLE_ROLES,
@@ -664,6 +666,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [spaceBanner, setSpaceBanner] = useState<{ type: "color"; value: string } | null>(null);
   const [showIconPicker, setShowIconPicker] = useState(false);
   const [showBannerPicker, setShowBannerPicker] = useState(false);
+  // Die 16 Haus-Symbole als Menge für die Symbol-Auswahl (0.1.47) — einmal für
+  // beide Stellen (Haus anlegen und Haus-Einstellungen). Der lesbare Name
+  // gehört dem Aufrufer, nicht dem Baustein: nur hier ist bekannt, dass „🏫"
+  // in diesem Feld die Schule meint.
+  const emojiIconOptions = useMemo(
+    () => EMOJI_QUICK.map(em => ({ key: em, icon: em, label: t(EMOJI_QUICK_NAME_KEYS[em]) })),
+    [t],
+  );
   // 194b: Fehlermeldung beim Icon-Bild (Verarbeitung fehlgeschlagen oder
   // Speicher voll) — wird inline am Erscheinungsbild-Block angezeigt statt
   // stumm geschluckt.
@@ -6027,13 +6037,19 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               <AnimatePresence>
                 {showIconPicker && (
                   <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden">
+                    {/* Symbol-Auswahl (0.1.47) — dieselbe Bauform wie die
+                        Farb-Reihe darunter (0.1.42). Das Raster ist der
+                        Baustein, der Knopf „eigenes Bild" darunter gehört der
+                        Seite. Die Auswahl schließt das Feld NICHT: die
+                        Pfeiltasten wählen beim Wandern mit, ein Schließen beim
+                        Wechsel machte die Tastatur-Bedienung unbrauchbar. */}
                     <div className="mt-2 bg-surface border border-line rounded-xl p-3 space-y-2">
-                      <div className="flex flex-wrap gap-2">
-                        {EMOJI_QUICK.map(em => (
-                          <button key={em} onClick={() => { setSpaceIcon({ type: "emoji", value: em }); setShowIconPicker(false); }}
-                            className="w-10 h-10 rounded-lg bg-surface hover:bg-surface-2 flex items-center justify-center text-xl transition-colors">{em}</button>
-                        ))}
-                      </div>
+                      <IconPicker
+                        options={emojiIconOptions}
+                        value={spaceIcon?.type === "emoji" ? spaceIcon.value : ""}
+                        onChange={em => setSpaceIcon({ type: "emoji", value: em })}
+                        ariaLabel={t('spaces.iconAria')}
+                      />
                       <button onClick={() => iconFileRef.current?.click()} className="w-full py-2 text-xs text-fg-muted hover:text-fg bg-surface rounded-lg transition-colors">
                         {t('spaces.uploadIcon')}
                       </button>
@@ -9522,18 +9538,22 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             {showIconPicker && (
                               <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden">
                                 <div className="bg-surface border border-line rounded-xl p-3 space-y-2">
-                                  <div className="flex flex-wrap gap-2">
-                                    {EMOJI_QUICK.map(em => (
-                                      <button key={em} onClick={() => {
-                                        saveAppearance(selectedSpace.id, { ...app, icon: { type: "emoji", value: em } });
-                                        // 814: Wechsel auf Emoji-Icon — das Bild im Objekt-
-                                        // Speicher wird nicht mehr referenziert, Ref + Bytes
-                                        // best-effort wegräumen.
-                                        dropSpaceIconRef(selectedSpace.id, identity?.deviceId ?? '');
-                                        saveSettings({ ...selectedSpace }); setShowIconPicker(false);
-                                      }} className="w-10 h-10 rounded-lg bg-surface hover:bg-surface-2 flex items-center justify-center text-xl transition-colors">{em}</button>
-                                    ))}
-                                  </div>
+                                  {/* Symbol-Auswahl (0.1.47), wie beim Anlegen —
+                                      das Feld bleibt nach der Wahl offen, sonst
+                                      bräche die Pfeiltasten-Bedienung ab. */}
+                                  <IconPicker
+                                    options={emojiIconOptions}
+                                    value={app.icon?.type === "emoji" ? app.icon.value : ""}
+                                    onChange={em => {
+                                      saveAppearance(selectedSpace.id, { ...app, icon: { type: "emoji", value: em } });
+                                      // 814: Wechsel auf Emoji-Icon — das Bild im Objekt-
+                                      // Speicher wird nicht mehr referenziert, Ref + Bytes
+                                      // best-effort wegräumen.
+                                      dropSpaceIconRef(selectedSpace.id, identity?.deviceId ?? '');
+                                      saveSettings({ ...selectedSpace });
+                                    }}
+                                    ariaLabel={t('spaces.iconAria')}
+                                  />
                                   <button onClick={() => iconFileRef.current?.click()} className="w-full py-2 text-xs text-fg-muted hover:text-fg bg-surface rounded-lg transition-colors">
                                     {t('spaces.uploadIcon')}
                                   </button>

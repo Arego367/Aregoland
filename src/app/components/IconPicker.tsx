@@ -22,8 +22,16 @@ import { cn } from "./ui/utils";
 export interface IconPickerOption {
   /** Gespeicherter Wert dieser Kachel. */
   key: string;
-  /** Die Glyph-Komponente. */
-  icon: LucideIcon;
+  /**
+   * Entweder die Glyph-Komponente oder das Zeichen selbst (Emoji).
+   *
+   * Zwei Sorten, ein Baustein: für den Nutzer ist beides dasselbe Feld — „gib
+   * der Sache ein Bild" — und darf sich darum nicht verschieden anfühlen. Auf
+   * der Zeichen-Kachel greift die Text-Rolle naturgemäß nicht (ein Emoji bringt
+   * seine eigenen Farben mit); die Wahl trägt ohnehin Fläche, Ring und Häkchen,
+   * und die sind rollen-gebunden.
+   */
+  icon: LucideIcon | string;
   /**
    * Lesbarer Name des Symbols („Nachrichten", „Musik", „Film") — geht als
    * `aria-label` an die Kachel. Bild allein trägt nie die Bedeutung (0.3).
@@ -142,7 +150,13 @@ export default function IconPicker({ options, value, onChange, ariaLabel, classN
                 : "bg-surface-2 text-fg-muted hover:text-fg",
             )}
           >
-            <Icon size={20} aria-hidden="true" />
+            {typeof Icon === "string" ? (
+              <span className="text-xl leading-none" aria-hidden="true">
+                {Icon}
+              </span>
+            ) : (
+              <Icon size={20} aria-hidden="true" />
+            )}
             {/* Das Häkchen ist das zweite, farbfreie Merkmal der Wahl (0.3). Es
                 sitzt in der Ecke, damit das Symbol darunter sichtbar bleibt,
                 und trägt eine eigene deckende Fläche, damit es auch über einem
