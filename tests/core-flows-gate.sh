@@ -262,6 +262,7 @@ SMOKE_TESTS=(
   tests/gossip-forward-gate.smoke.mjs
   # GERAETE-ABGLEICH — eigene Cloud, Haus-Wolke, Sync-Logik (LWW/Tombstone)
   tests/cloud-backup-engine.smoke.mjs
+  tests/cloud-backup-chunks.smoke.mjs
   tests/cloud-backup-transfer.smoke.mjs
   tests/space-cloud-crypto.smoke.mjs
   tests/space-cloud-folder-key.smoke.mjs

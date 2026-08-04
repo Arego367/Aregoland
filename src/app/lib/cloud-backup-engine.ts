@@ -46,6 +46,14 @@
  * ECHTEN Änderungs-Zeitpunkt meint und nicht den Hochlade-Zeitpunkt des
  * Anbieters — siehe {@link binaryObjectKey}.
  *
+ * SEHR GROSSE ELEMENTE (Video, große Chat-Datei) gehen zusätzlich INNERHALB des
+ * Elements gestückelt hoch: jedes Stück für sich verschlüsselt, als eigenes
+ * Objekt, und die Marke (`.bcv1`, {@link chunkedBinaryObjectKey}) erst nach dem
+ * letzten Stück. So liegt nie mehr als ein Stück im Speicher — weder beim
+ * Sichern noch beim Zurückholen — und es gibt keinen Größen-Deckel. Format und
+ * Zusammensetzen: `cloud-backup-chunks.ts`. Kleines bleibt beim EINEN
+ * `.bbv1`-Objekt, der Bestand muss also nicht neu hoch.
+ *
  * SICHTBARE STRUKTUR (Aras' Wunsch 486a/486d): Der Schlüssel-Pfad in der eigenen
  * Cloud IST die sichtbare Kachel-Struktur — `Aregoland/<Kachel>/<typ>.<gerät>.bkv1`.
  * Da der Server keine Namen mehr führt, brauchen wir sie nicht mehr zu verschlüsseln
@@ -77,6 +85,16 @@ import {
   listBackupObjects,
   isBackupTransferAvailable,
 } from '@/app/lib/cloud-backup-transfer';
+import {
+  BINARY_CHUNK_THRESHOLD,
+  CHUNK_MANIFEST_SUFFIX,
+  chunkPartCount,
+  chunkPartKey,
+  chunkPartKeys,
+  chunkSizeFor,
+  downloadChunkedBinary,
+  uploadChunkedBinary,
+} from '@/app/lib/cloud-backup-chunks';
 import { encryptBackupBlob, decryptBackupBlob, isCloudBackupKeyAvailable } from '@/app/lib/cloud-crypto';
 import { loadIdentity, loadAlId, getSigningKey } from '@/app/auth/identity';
 import type { SigningKey } from '@/app/auth/crypto';
@@ -325,11 +343,52 @@ const ENABLED_KEY = 'aregoland_cloud_backup_enabled';
  * die Kategorie-Pakete meldet und nicht mit Zehntausenden Foto-Einträgen antwortet.
  */
 const BINARY_STATE_KEY = 'aregoland_cloud_backup_binary_state';
+/**
+ * Nach je so vielen hochgeladenen Stücken wird der Fortschritt auf die Platte
+ * geschrieben. Jedes Schreiben serialisiert den ganzen Binär-Zustand — nach
+ * JEDEM Stück wäre das bei einer Riesen-Datei zehntausendfacher Aufwand. Der
+ * Preis eines gröberen Takts ist nur, dass eine Wiederaufnahme höchstens diese
+ * Zahl an Stücken erneut hochlädt (nie zu WENIG: hochgezählt wird erst nach der
+ * Bestätigung, der Stand auf der Platte hinkt also immer hinterher).
+ */
+const CHUNK_PROGRESS_PERSIST_EVERY = 8;
 
 interface UploadEntry { hash: string; changeTs: string; storageKey: string; }
-interface BinaryEntry {
-  updatedAt: string;
+
+/**
+ * Eine vorgemerkte Fassung, die noch aus der Cloud muss. Ein reiner String ist
+ * ein Ein-Objekt-Element (`.bbv1`); bei einem gestückelten kommt die Stück-Zahl
+ * dazu, denn ohne sie wären die Stück-Pfade nicht mehr abzuleiten und die
+ * Stücke blieben als Waisen liegen. Alt-Zustände auf der Platte tragen nur
+ * Strings — das bleibt lesbar.
+ */
+type StaleRef = string | { key: string; parts: number };
+
+/** Ein angefangener, noch nicht fertiger Stück-Upload (Wiederaufnahme + Räumung). */
+interface PendingChunkedUpload {
+  /** Pfad der Marke, die dieser Upload am Ende schreiben will. */
   storageKey: string;
+  /** Klartext-Größe, gegen die der Fortschritt gilt. */
+  size: number;
+  chunkSize: number;
+  parts: number;
+  /** Wie viele Stücke bestätigt oben liegen (immer von vorne durchgezählt). */
+  done: number;
+}
+
+interface BinaryEntry {
+  /**
+   * Fehlt nur, solange für dieses Element noch NIE ein Upload fertig wurde (dann
+   * trägt der Eintrag ausschließlich ein `pending`).
+   */
+  updatedAt?: string;
+  storageKey?: string;
+  /**
+   * Zahl der Stücke, wenn das Element gestückelt abgelegt ist. Fehlt beim
+   * Ein-Objekt-Weg. Wird zum Wegräumen gebraucht (die Stück-Pfade leiten sich
+   * aus Marke + Zahl ab, es wird nichts gelistet).
+   */
+  parts?: number;
   /**
    * Pfade früherer Fassungen dieses Elements, die noch aus der Cloud müssen.
    * Da der Änderungs-Zeitstempel im Pfad steckt, erzeugt jede Änderung ein NEUES
@@ -338,9 +397,34 @@ interface BinaryEntry {
    * niemand mehr kennt, und taucht nach dem Löschen des Elements als Zombie mit
    * VERALTETEM Inhalt wieder auf. Hier vorgemerkt, räumt sie ein späterer Lauf.
    */
-  stale?: string[];
+  stale?: StaleRef[];
+  /**
+   * Angefangener Stück-Upload. Steht auf der Platte, BEVOR das erste Stück
+   * hochgeht — sonst wüsste nach einem Abbruch niemand mehr von den liegen
+   * gebliebenen Stücken und sie würden zu Waisen in der Cloud des Nutzers.
+   */
+  pending?: PendingChunkedUpload;
 }
 type BinaryState = Record<string, Record<string, BinaryEntry>>;
+
+/** Pfad einer Vormerkung (unabhängig davon, ob sie Stücke trägt). */
+function staleRefKey(ref: StaleRef): string {
+  return typeof ref === 'string' ? ref : ref.key;
+}
+
+/**
+ * Alle Objekt-Pfade einer Fassung — die Marke ZUERST, danach ihre Stücke.
+ * Die Reihenfolge zählt: verschwindet die Marke zuerst, gilt das Element sofort
+ * als „nicht in der Cloud". Bricht das Räumen danach ab, bleiben nur Stücke ohne
+ * Marke liegen, die niemand mehr für gesichert hält.
+ */
+function objectKeysOf(storageKey: string, parts?: number): string[] {
+  return parts && parts > 0 ? [storageKey, ...chunkPartKeys(storageKey, parts)] : [storageKey];
+}
+
+function staleRefKeys(ref: StaleRef): string[] {
+  return typeof ref === 'string' ? [ref] : objectKeysOf(ref.key, ref.parts);
+}
 
 // ── Discovery-Meta (ersetzt den früheren Server-Index-Eintrag, 486t) ──────────
 
@@ -590,9 +674,37 @@ export function binaryObjectKey(
 }
 
 /**
+ * Pfad der MARKE eines gestückelt abgelegten Elements (sehr große Datei):
+ * derselbe Pfad wie {@link binaryObjectKey}, nur mit der Endung `.bcv1`.
+ *
+ * Sie zeigt auf das verschlüsselte Manifest (Stück-Zahl, Stück-Größe,
+ * Klartext-Größe) und wird als LETZTES geschrieben — die Stücke selbst liegen
+ * in einem eigenen Wurzel-Ordner (`cloud-backup-chunks.ts`). Erst wenn diese
+ * Marke da ist, gilt das Element als in der Cloud liegend; ein halb
+ * hochgeladenes zählt NICHT (sonst würfe die Speicher-Reduktion das letzte
+ * vollständige lokale Exemplar weg).
+ */
+export function chunkedBinaryObjectKey(
+  folderName: string,
+  category: string,
+  itemId: string,
+  updatedAt: string,
+  deviceId: string,
+  kind?: BinaryMediaKind,
+): string {
+  const whole = binaryObjectKey(folderName, category, itemId, updatedAt, deviceId, kind);
+  return whole.slice(0, -'.bbv1'.length) + CHUNK_MANIFEST_SUFFIX;
+}
+
+/**
  * Präfix aller Element-Objekte eines Inhalts-Typs — für das Cloud-Listing.
  * Bewusst OHNE Art-Segment: so findet ein Lauf die nach Art einsortierten
  * Elemente UND die aus der Zeit davor, die noch eine Ebene höher liegen.
+ *
+ * Die STÜCKE großer Elemente liegen bewusst NICHT darunter, sondern im eigenen
+ * Wurzel-Ordner `Aregoland-Teile/` — sonst müsste sich dieses Listing bei einer
+ * einzigen Riesen-Datei durch Zehntausende Stück-Objekte wühlen und ein Element
+ * fiele hinten aus dem Seiten-Deckel heraus.
  */
 export function binaryObjectPrefix(folderName: string, category: string): string {
   return `${BINARY_ROOT_FOLDER_NAME}/${folderName}/${category}/`;
@@ -602,13 +714,20 @@ export function binaryObjectPrefix(folderName: string, category: string): string
  * Liest `itemId`, `updatedAt`, `deviceId` und (wenn im Pfad) die Art zurück
  * (oder null). `kind: undefined` heißt „Element aus der Zeit vor der Trennung" —
  * nicht „keine Art".
+ *
+ * `chunked: true` steht für ein gestückelt abgelegtes Element (`.bcv1`, s.
+ * {@link chunkedBinaryObjectKey}) — dann ist das Objekt das Manifest und die
+ * Bytes liegen in Stücken daneben. Die Stücke selbst (`.bpv1`) sind hier
+ * ABSICHTLICH nicht parsebar: sie sollen nie für ein Element gehalten werden.
  */
 export function parseBinaryObjectKey(
   storageKey: string,
-): { itemId: string; updatedAt: string; deviceId: string; kind?: BinaryMediaKind } | null {
+): { itemId: string; updatedAt: string; deviceId: string; kind?: BinaryMediaKind; chunked?: true } | null {
   const file = storageKey.slice(storageKey.lastIndexOf('/') + 1);
-  if (!file.endsWith('.bbv1')) return null;
-  const parts = file.slice(0, -'.bbv1'.length).split('.'); // <id>.<ms>.<gerät>
+  const chunked = file.endsWith(CHUNK_MANIFEST_SUFFIX);
+  if (!chunked && !file.endsWith('.bbv1')) return null;
+  const suffixLen = chunked ? CHUNK_MANIFEST_SUFFIX.length : '.bbv1'.length;
+  const parts = file.slice(0, -suffixLen).split('.'); // <id>.<ms>.<gerät>
   if (parts.length !== 3) return null;
   const ms = Number(parts[1]);
   if (!Number.isFinite(ms)) return null;
@@ -623,6 +742,7 @@ export function parseBinaryObjectKey(
       updatedAt: new Date(ms).toISOString(),
       deviceId: b64urlDecode(parts[2]),
       ...(kind ? { kind } : {}),
+      ...(chunked ? { chunked: true as const } : {}),
     };
   } catch {
     return null;
@@ -885,18 +1005,26 @@ async function sweepStale(
   // löschen. Das `Set` wirft dabei das Duplikat aus genau diesem Rücksprung-Fall
   // raus; die Liste bleibt ansonsten so lang wie die Zahl der Objekte, die
   // wirklich noch wegmüssen.
-  const todo = [...new Set(entry.stale ?? [])].filter((k) => k !== entry.storageKey);
+  const seen = new Set<string>();
+  const todo = (entry.stale ?? []).filter((ref) => {
+    const key = staleRefKey(ref);
+    if (key === entry.storageKey || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
   if (!todo.length) {
     if (entry.stale) { delete entry.stale; persist(); }
     return;
   }
-  const left: string[] = [];
-  for (const key of todo) {
+  const left: StaleRef[] = [];
+  for (const ref of todo) {
     try {
-      await deps.remove(key);
+      // Bei einer gestückelten Fassung müssen Marke UND Stücke weg — sonst
+      // bliebe der Rumpf einer alten Riesen-Datei für immer in der Cloud liegen.
+      for (const key of staleRefKeys(ref)) await deps.remove(key);
       result.binary.removed++;
     } catch {
-      left.push(key); // bleibt vorgemerkt
+      left.push(ref); // bleibt vorgemerkt
     }
   }
   if (left.length) entry.stale = left;
@@ -958,12 +1086,28 @@ async function backupBinaryItems(
         // rückwirkend die Sicherung räumen.
         if (respectScope && !shouldSyncMediaKind(category, item.kind)) continue;
         try {
-          const storageKey = binaryObjectKey(folderName, category, item.id, item.updatedAt, ctx.deviceId, item.kind);
+          // Der Pfad hängt daran, ob das Element gestückelt abgelegt ist — das
+          // steht erst nach `read()` fest. Für den Unverändert-Vergleich reicht
+          // die gemerkte Form: `parts` im Eintrag heißt „lag zuletzt gestückelt".
+          const wholeKey = binaryObjectKey(folderName, category, item.id, item.updatedAt, ctx.deviceId, item.kind);
+          const chunkKey = chunkedBinaryObjectKey(folderName, category, item.id, item.updatedAt, ctx.deviceId, item.kind);
           // Wie beim Paket-Weg zählt auch der Pfad: wechselt die Geräte-Kennung,
           // liegt unter dem neuen Pfad noch nichts — dann trotz gleichem
           // Zeitstempel hochladen, sonst wäre das Element dort ungesichert.
-          if (prev && prev.updatedAt === item.updatedAt && prev.storageKey === storageKey) {
+          if (prev && prev.updatedAt === item.updatedAt && prev.storageKey === (prev.parts ? chunkKey : wholeKey)) {
             result.binary.unchanged++;
+            // Ein angefangener Upload, der auf ein ANDERES Ziel zeigte, hat
+            // Stücke hinterlassen. Hier kommt er nie wieder dran (dieses Element
+            // gilt ja als fertig) — also jetzt in die Räumung, sonst blieben die
+            // Stücke für immer liegen. Passiert, wenn ein Zeitstempel
+            // zurückspringt (Modul-Fehler, eingespielter Alt-Stand).
+            if (prev.pending) {
+              if (prev.pending.storageKey !== prev.storageKey) {
+                prev.stale = [...(prev.stale ?? []), { key: prev.pending.storageKey, parts: prev.pending.parts }];
+              }
+              delete prev.pending;
+              persist();
+            }
             // Nichts Neues hochzuladen, aber vielleicht liegt noch eine frühere
             // Fassung herum, die beim letzten Mal nicht wegzubekommen war.
             if (prev.stale?.length) await sweepStale(deps, prev, result, persist);
@@ -971,8 +1115,60 @@ async function backupBinaryItems(
           }
           const blob = await source.read(item.id);
           if (!blob) continue; // zwischenzeitlich weg — nächster Lauf räumt den Zustand
-          const sealed = await deps.encrypt(await blob.arrayBuffer());
-          await deps.upload(storageKey, sealed);
+
+          // Ab einer gewissen Größe geht das Element STÜCKWEISE hoch: jedes
+          // Stück für sich verschlüsselt, nie liegt mehr als eines im Speicher.
+          // Kleines bleibt beim EINEN Objekt — nichts am Bestand ändert sich.
+          const chunked = blob.size > BINARY_CHUNK_THRESHOLD;
+          const storageKey = chunked ? chunkKey : wholeKey;
+          let parts = 0;
+
+          if (chunked) {
+            const chunkSize = chunkSizeFor(blob.size);
+            const total = chunkPartCount(blob.size, chunkSize);
+            // Wiederaufnahme: passt die Vormerkung des letzten Laufs zu genau
+            // diesem Ziel, wird ab dem letzten bestätigten Stück weitergemacht.
+            const resume = prev?.pending;
+            const fits = !!resume && resume.storageKey === storageKey
+              && resume.size === blob.size && resume.chunkSize === chunkSize && resume.parts === total;
+            const startAt = fits ? Math.max(0, Math.min(resume!.done, total)) : 0;
+
+            // Die Vormerkung steht auf der Platte, BEVOR das erste Stück
+            // hochgeht: stirbt der Lauf danach, weiß der nächste von den
+            // liegen gebliebenen Stücken — sonst würden sie zu Waisen in der
+            // Cloud des Nutzers, die niemand mehr kennt.
+            const carried: StaleRef[] = [...(prev?.stale ?? [])];
+            // Zielt die alte Vormerkung woanders hin (Element geändert), sind
+            // IHRE Stücke Müll und müssen weg.
+            if (resume && !fits) carried.push({ key: resume.storageKey, parts: resume.parts });
+            const started: BinaryEntry = {
+              ...(prev ?? {}),
+              ...(carried.length ? { stale: carried } : {}),
+              pending: { storageKey, size: blob.size, chunkSize, parts: total, done: startAt },
+            };
+            known[item.id] = started;
+            persist();
+
+            const done = await uploadChunkedBinary(
+              deps, storageKey, blob,
+              { itemId: item.id, updatedAt: item.updatedAt, deviceId: ctx.deviceId },
+              {
+                startAt,
+                onPart: (n) => {
+                  started.pending!.done = n;
+                  // Nicht nach JEDEM Stück auf die Platte: das Schreiben
+                  // serialisiert den ganzen Zustand. Ein gröberer Takt kostet
+                  // nach einem Abbruch höchstens ein paar erneute Stücke.
+                  if (n % CHUNK_PROGRESS_PERSIST_EVERY === 0) persist();
+                },
+              },
+            );
+            parts = done.parts;
+          } else {
+            const sealed = await deps.encrypt(await blob.arrayBuffer());
+            await deps.upload(storageKey, sealed);
+          }
+
           // Die alte Fassung liegt unter einem anderen Pfad (der Zeitstempel
           // steckt darin) — erst NACH dem geglückten Upload wegräumen, sonst
           // klafft bei einem Abbruch dazwischen eine Lücke in der Sicherung.
@@ -980,13 +1176,28 @@ async function backupBinaryItems(
           // VORGEMERKT: einfach vergessen dürfen wir ihn nicht, sonst bleibt
           // eine Waise liegen, die niemand mehr kennt — und die nach dem
           // Löschen des Elements als Zombie mit veraltetem Inhalt zurückkäme.
-          const stale = [...(prev?.stale ?? [])];
-          if (prev && prev.storageKey !== storageKey) stale.push(prev.storageKey);
+          const stale: StaleRef[] = [...(known[item.id]?.stale ?? prev?.stale ?? [])];
+          if (prev?.storageKey && prev.storageKey !== storageKey) {
+            stale.push(prev.parts ? { key: prev.storageKey, parts: prev.parts } : prev.storageKey);
+          }
+          // Landet eine SCHRUMPFENDE Fassung auf demselben Pfad (Inhalt geändert,
+          // ohne dass der Zeitstempel mitging — Vertragsbruch der Quelle), sind
+          // die überzähligen Stücke der vorigen Fassung nicht mehr überschrieben
+          // worden und blieben sonst für immer in der Cloud des Nutzers liegen.
+          const partsBefore = Math.max(
+            prev?.storageKey === storageKey ? (prev.parts ?? 0) : 0,
+            prev?.pending?.storageKey === storageKey ? prev.pending.parts : 0,
+          );
+          for (let i = parts; i < partsBefore; i++) stale.push(chunkPartKey(storageKey, i));
           // Die Vormerkung wandert MIT in den Eintrag, bevor `persist()` ihn
           // schreibt: sonst lebte sie nur in dieser Variable, und stirbt der
           // Lauf im Lösch-Timeout (App zu — genau der Offline-Fall, für den es
           // sie gibt), wüsste danach niemand mehr von der alten Fassung.
-          known[item.id] = { updatedAt: item.updatedAt, storageKey, ...(stale.length ? { stale } : {}) };
+          known[item.id] = {
+            updatedAt: item.updatedAt, storageKey,
+            ...(parts ? { parts } : {}),
+            ...(stale.length ? { stale } : {}),
+          };
           result.binary.uploaded++;
           persist();
           await sweepStale(deps, known[item.id], result, persist);
@@ -1014,7 +1225,15 @@ async function backupBinaryItems(
           if (await source.has(id)) continue; // Liste war unvollständig — Element ist noch da
           // Die aktuelle Fassung UND alle vorgemerkten früheren müssen weg —
           // sonst bliebe eine alte Fassung liegen und käme als Zombie zurück.
-          for (const key of [entry.storageKey, ...(entry.stale ?? [])]) await deps.remove(key);
+          // Bei gestückelten Fassungen gehören die Stücke dazu, und ein
+          // angefangener Upload (`pending`) hat welche hinterlassen, obwohl es
+          // nie eine Marke gab.
+          const doomed = [
+            ...(entry.storageKey ? objectKeysOf(entry.storageKey, entry.parts) : []),
+            ...(entry.stale ?? []).flatMap(staleRefKeys),
+            ...(entry.pending ? objectKeysOf(entry.pending.storageKey, entry.pending.parts) : []),
+          ];
+          for (const key of doomed) await deps.remove(key);
           delete known[id];
           result.binary.removed++;
           persist();
@@ -1151,7 +1370,10 @@ async function restoreBinaryItems(
       for (const it of await source.list()) localVersion.set(it.id, it.updatedAt);
 
       // Pro Element-Id die zuletzt GEÄNDERTE Fassung über alle eigenen Geräte.
-      const newest = new Map<string, { storageKey: string; updatedAt: string; sizeBytes: number; kind?: BinaryMediaKind }>();
+      const newest = new Map<string, {
+        storageKey: string; updatedAt: string; sizeBytes: number;
+        deviceId: string; kind?: BinaryMediaKind; chunked?: true;
+      }>();
       for (const obj of listing) {
         const parsed = parseBinaryObjectKey(obj.storageKey);
         if (!parsed) continue;
@@ -1168,7 +1390,9 @@ async function restoreBinaryItems(
             storageKey: obj.storageKey,
             updatedAt: parsed.updatedAt,
             sizeBytes: obj.sizeBytes,
+            deviceId: parsed.deviceId,
             ...(parsed.kind ? { kind: parsed.kind } : {}),
+            ...(parsed.chunked ? { chunked: true as const } : {}),
           });
         }
       }
@@ -1188,16 +1412,22 @@ async function restoreBinaryItems(
             }
             if (localMs >= Date.parse(meta.updatedAt)) { result.binary.skipped++; continue; }
           }
-          const sealed = await deps.download(meta.storageKey);
-          const plain = await deps.decrypt(sealed);
+          // Ein gestückeltes Element kommt Stück für Stück zurück — es darf beim
+          // Zurückholen genauso wenig am Stück in den Speicher wie beim Sichern,
+          // sonst wäre der Fehler nur verschoben.
+          const blob = meta.chunked
+            ? await downloadChunkedBinary(deps, meta.storageKey, {
+                itemId, updatedAt: meta.updatedAt, deviceId: meta.deviceId,
+              })
+            : new Blob([await deps.decrypt(await deps.download(meta.storageKey))]);
           // Die Größe aus dem Klartext, NICHT `meta.sizeBytes` aus dem Listing:
           // das ist die Größe des verschlüsselten Objekts (Magic + IV + Tag obendrauf)
           // und das Modul bekäme sonst eine andere Größe zurück, als es gesichert hat.
           // `kind` aus dem Pfad durchreichen: so muss die Quelle nicht aus den
           // Bytes raten, wohin das Element gehört.
           await source.write(
-            { id: itemId, updatedAt: meta.updatedAt, sizeBytes: plain.byteLength, ...(meta.kind ? { kind: meta.kind } : {}) },
-            new Blob([plain]),
+            { id: itemId, updatedAt: meta.updatedAt, sizeBytes: blob.size, ...(meta.kind ? { kind: meta.kind } : {}) },
+            blob,
           );
           result.binary.restored++;
         } catch (err) {
@@ -1233,15 +1463,28 @@ export async function fetchBinaryItemFromCloud(
   if (!deps.ready()) return null;
   const folderName = CATEGORY_FOLDER[category];
   const listing = await deps.list(binaryObjectPrefix(folderName, category));
-  let best: { storageKey: string; ms: number } | null = null;
+  let best: { storageKey: string; ms: number; updatedAt: string; deviceId: string; chunked?: true } | null = null;
   for (const obj of listing) {
     const parsed = parseBinaryObjectKey(obj.storageKey);
     if (!parsed || parsed.itemId !== itemId) continue;
     const ms = Date.parse(parsed.updatedAt);
     if (!Number.isFinite(ms)) continue;
-    if (!best || ms > best.ms) best = { storageKey: obj.storageKey, ms };
+    if (!best || ms > best.ms) {
+      best = {
+        storageKey: obj.storageKey, ms,
+        updatedAt: parsed.updatedAt, deviceId: parsed.deviceId,
+        ...(parsed.chunked ? { chunked: true as const } : {}),
+      };
+    }
   }
   if (!best) return null;
+  // Auch hier stückweise: „Original laden" auf einem Vorschau-Gerät darf ein
+  // Riesen-Video nicht am Stück in den Speicher legen.
+  if (best.chunked) {
+    return await downloadChunkedBinary(deps, best.storageKey, {
+      itemId, updatedAt: best.updatedAt, deviceId: best.deviceId,
+    });
+  }
   const sealed = await deps.download(best.storageKey);
   const plain = await deps.decrypt(sealed);
   return new Blob([plain]);
@@ -1260,6 +1503,13 @@ export async function fetchBinaryItemFromCloud(
  * EIN Cloud-Listing für die ganze Kategorie (nicht je Element) — der Aufrufer
  * gleicht seinen lokalen Bestand gegen diese Menge ab. Leere Menge bei Cloud
  * nicht bereit / kein Kontext: im Zweifel NICHT reduzieren.
+ *
+ * HALB HOCHGELADENES ZÄHLT NICHT: Bei einem gestückelten Element sieht dieses
+ * Listing ausschließlich die MARKE (`.bcv1`), und die wird erst nach dem letzten
+ * Stück geschrieben. Die Stücke selbst liegen in einem eigenen Wurzel-Ordner und
+ * tauchen hier gar nicht auf. Damit kann ein Upload, der mitten drin abgebrochen
+ * ist, nie als „liegt in der Cloud" durchgehen — sonst würfe die Reduktion das
+ * einzige vollständige lokale Exemplar weg.
  */
 export async function listOwnBinaryItemIdsInCloud(
   category: CloudBackupCategoryId,
