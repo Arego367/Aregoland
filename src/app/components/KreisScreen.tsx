@@ -39,6 +39,10 @@ import ActionRow from "./ActionRow";
 import NewGroupModal from "./NewGroupModal";
 import Button from "./Button";
 import Badge from "./Badge";
+import TextField from "./TextField";
+import NumberField from "./NumberField";
+import ProgressBar from "./ProgressBar";
+import { MEDIA_SURFACE, MEDIA_SURFACE_HOVER } from "./MediaOverlay";
 import { AdaptiveSheet, DialogTitle } from "./ui/AppDialog";
 import { showAppToast } from "@/app/lib/app-toast";
 import { useDraft } from "@/app/hooks/use-draft";
@@ -1430,12 +1434,13 @@ function PocketActionSheet({
   onSave: (mode: "expense" | "wish" | "cash", amountCents: number, text: string) => void;
 }) {
   const { t } = useTranslation();
-  const [amount, setAmount] = useState("");
+  // Betrag als Zahl in Euro (`NumberField`, 0.1.37/0.1.31) — leeres Feld = `null`.
+  const [amount, setAmount] = useState<number | null>(null);
   const [text, setText] = useState("");
-  useEffect(() => { if (target) { setAmount(""); setText(""); } }, [target]);
+  useEffect(() => { if (target) { setAmount(null); setText(""); } }, [target]);
   const mode = target?.mode ?? "expense";
   const needsAmount = mode !== "wish";
-  const parsedCents = Math.round(parseFloat(amount.replace(",", ".")) * 100);
+  const parsedCents = Math.round((amount ?? 0) * 100);
   const amountOk = !needsAmount || (Number.isFinite(parsedCents) && parsedCents > 0 && parsedCents <= 100000);
   const textOk = mode !== "wish" || text.trim().length > 0;
   return (
@@ -1447,32 +1452,29 @@ function PocketActionSheet({
           </DialogTitle>
           {needsAmount && (
             <div>
-              <label htmlFor="pocket-action-amount" className="block text-xs font-semibold text-fg-muted mb-1">
+              <label htmlFor="pocket-action-amount" className="block mb-1.5 text-sm font-medium text-fg">
                 {t("kreis.pocketAmountLabel")}
               </label>
-              <input
+              <NumberField
                 id="pocket-action-amount"
-                inputMode="decimal"
+                ariaLabel={t("kreis.pocketAmountLabel")}
                 value={amount}
-                onChange={(e) => setAmount(e.target.value)}
+                onChange={setAmount}
+                min={0}
+                max={1000}
+                step={0.01}
                 placeholder="2,50"
-                className="w-full px-3 py-2.5 min-h-[44px] text-base bg-surface-2 border border-line focus:border-accent outline-none rounded-xl text-fg"
               />
             </div>
           )}
-          <div>
-            <label htmlFor="pocket-action-text" className="block text-xs font-semibold text-fg-muted mb-1">
-              {mode === "wish" ? t("kreis.pocketWishLabel") : t("kreis.pocketNoteLabel")}
-            </label>
-            <input
-              id="pocket-action-text"
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              maxLength={120}
-              placeholder={mode === "wish" ? t("kreis.pocketWishPlaceholder") : t("kreis.pocketNotePlaceholder")}
-              className="w-full px-3 py-2.5 min-h-[44px] text-base bg-surface-2 border border-line focus:border-accent outline-none rounded-xl text-fg"
-            />
-          </div>
+          <TextField
+            id="pocket-action-text"
+            label={mode === "wish" ? t("kreis.pocketWishLabel") : t("kreis.pocketNoteLabel")}
+            value={text}
+            onChange={setText}
+            maxLength={120}
+            placeholder={mode === "wish" ? t("kreis.pocketWishPlaceholder") : t("kreis.pocketNotePlaceholder")}
+          />
           <div className="flex gap-2">
             <Button variant="secondary" className="flex-1" onClick={onClose}>{t("common.cancel")}</Button>
             <Button className="flex-1" disabled={!amountOk || !textOk} onClick={() => onSave(mode, needsAmount ? parsedCents : 0, text)}>
@@ -1499,7 +1501,7 @@ function PocketMoneySheet({
 }) {
   const { t } = useTranslation();
   const existing = target ? getPocketMoneyConfig(target.childId) : null;
-  const [amount, setAmount] = useState("");
+  const [amount, setAmount] = useState<number | null>(null);
   const [rhythm, setRhythm] = useState<PocketMoneyRhythm>("weekly");
   const [weekday, setWeekday] = useState("6");
   const [dayOfMonth, setDayOfMonth] = useState("1");
@@ -1507,13 +1509,13 @@ function PocketMoneySheet({
   useEffect(() => {
     if (!target) return;
     const cfg = getPocketMoneyConfig(target.childId);
-    setAmount(cfg ? (cfg.amountCents / 100).toLocaleString("de-DE", { minimumFractionDigits: 2 }) : "");
+    setAmount(cfg ? cfg.amountCents / 100 : null);
     setRhythm(cfg?.rhythm ?? "weekly");
     setWeekday(String(cfg?.weekday ?? 6));
     setDayOfMonth(String(cfg?.dayOfMonth ?? 1));
     setActive(cfg?.active ?? true);
   }, [target]);
-  const parsedCents = Math.round(parseFloat(amount.replace(",", ".")) * 100);
+  const parsedCents = Math.round((amount ?? 0) * 100);
   const valid = Number.isFinite(parsedCents) && parsedCents > 0 && parsedCents <= 100000;
   const save = () => {
     if (!target || !valid) return;
@@ -1541,16 +1543,18 @@ function PocketMoneySheet({
           </DialogTitle>
           <NoticeBox tone="info">{t("kreis.pocketNoRealMoney")}</NoticeBox>
           <div>
-            <label htmlFor="pocket-amount" className="block text-xs font-semibold text-fg-muted mb-1">
+            <label htmlFor="pocket-amount" className="block mb-1.5 text-sm font-medium text-fg">
               {t("kreis.pocketAmountLabel")}
             </label>
-            <input
+            <NumberField
               id="pocket-amount"
-              inputMode="decimal"
+              ariaLabel={t("kreis.pocketAmountLabel")}
               value={amount}
-              onChange={(e) => setAmount(e.target.value)}
+              onChange={setAmount}
+              min={0}
+              max={1000}
+              step={0.01}
               placeholder="2,50"
-              className="w-full px-3 py-2.5 min-h-[44px] text-base bg-surface-2 border border-line focus:border-accent outline-none rounded-xl text-fg"
             />
           </div>
           <RadioCardGroup<string>
@@ -1858,23 +1862,22 @@ function PinboardComposeSheet({ group, identity, memberDeviceIds, onClose }: {
     <AdaptiveSheet open onClose={onClose} size="md" ariaLabel={t("kreis.pinboardComposeTitle") as string}>
       <div className="p-4 space-y-3">
         <DialogTitle className="text-base font-bold text-fg">{t("kreis.pinboardComposeTitle")}</DialogTitle>
-        <textarea
+        <TextField
+          form="multiline"
           value={text}
-          onChange={(e) => setText(e.target.value)}
+          onChange={setText}
           rows={3}
           maxLength={2000}
           placeholder={t("kreis.pinboardTextPlaceholder")}
-          aria-label={t("kreis.pinboardTextPlaceholder")}
-          className="w-full px-3 py-2 text-sm bg-surface-2 border border-line rounded-xl text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          ariaLabel={t("kreis.pinboardTextPlaceholder")}
         />
-        <input
+        <TextField
           value={link}
-          onChange={(e) => setLink(e.target.value)}
+          onChange={setLink}
           inputMode="url"
           maxLength={500}
           placeholder={t("kreis.pinboardLinkPlaceholder")}
-          aria-label={t("kreis.pinboardLinkPlaceholder")}
-          className="w-full px-3 py-2 text-sm bg-surface-2 border border-line rounded-xl text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          ariaLabel={t("kreis.pinboardLinkPlaceholder")}
         />
         {photo ? (
           <div className="flex items-center gap-2">
@@ -1995,14 +1998,14 @@ function BringListCard({ list, myDeviceId, myName, onAnnounce }: {
         })}
       </ul>
       <div className="mt-1.5 flex gap-1.5">
-        <input
+        <TextField
           value={newItem}
-          onChange={(e) => setNewItem(e.target.value)}
+          onChange={setNewItem}
           onKeyDown={(e) => { if (e.key === "Enter") addItem(); }}
           maxLength={80}
           placeholder={t("kreis.bringItemPlaceholder")}
-          aria-label={t("kreis.bringItemPlaceholder")}
-          className="flex-1 min-h-[44px] px-2.5 text-sm bg-surface border border-line rounded-lg text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          ariaLabel={t("kreis.bringItemPlaceholder")}
+          className="flex-1 min-w-0"
         />
         <button
           type="button"
@@ -2081,25 +2084,23 @@ function BringComposeSheet({ group, identity, memberDeviceIds, onClose }: {
     <AdaptiveSheet open onClose={onClose} size="md" ariaLabel={t("kreis.bringComposeTitle") as string}>
       <div className="p-4 space-y-3">
         <DialogTitle className="text-base font-bold text-fg">{t("kreis.bringComposeTitle")}</DialogTitle>
-        <input
+        <TextField
           value={title}
-          onChange={(e) => setTitle(e.target.value)}
+          onChange={setTitle}
           maxLength={60}
           placeholder={t("kreis.bringTitlePlaceholder")}
-          aria-label={t("kreis.bringTitlePlaceholder")}
-          className="w-full px-3 py-2 text-sm bg-surface-2 border border-line rounded-xl text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          ariaLabel={t("kreis.bringTitlePlaceholder")}
         />
         <div className="space-y-1.5">
           <p className="text-xs font-semibold text-fg-muted">{t("kreis.bringItemsLabel")}</p>
           {items.map((it, i) => (
-            <input
+            <TextField
               key={i}
               value={it}
-              onChange={(e) => setItem(i, e.target.value)}
+              onChange={(next) => setItem(i, next)}
               maxLength={80}
               placeholder={t("kreis.bringItemPlaceholder")}
-              aria-label={t("kreis.bringItemPlaceholder")}
-              className="w-full px-3 py-2 text-sm bg-surface-2 border border-line rounded-xl text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              ariaLabel={t("kreis.bringItemPlaceholder")}
             />
           ))}
           <button
@@ -2165,18 +2166,16 @@ function PollCard({ poll, myDeviceId, myName, onAnnounce }: {
           const count = optionVoteCount(poll, o.id);
           const mine = myChoice.includes(o.id);
           const share = voterTotal > 0 ? Math.round((count / voterTotal) * 100) : 0;
+          const shareLabel = t("kreis.pollOptionShare", { count, share });
           const inner = (
             <>
-              <div className="flex items-center justify-between gap-2">
-                <span className="flex items-center gap-1.5 text-sm text-fg min-w-0">
-                  {mine && <Check size={14} className="shrink-0 text-accent" aria-hidden="true" />}
-                  <span className="truncate">{o.label}</span>
-                </span>
-                <span className="shrink-0 text-xs text-fg-muted">{count}</span>
-              </div>
-              <div className="mt-1 h-1.5 rounded-full bg-surface overflow-hidden" aria-hidden="true">
-                <div className="h-full bg-accent rounded-full transition-[width]" style={{ width: `${share}%` }} />
-              </div>
+              <span className="flex items-center gap-1.5 text-sm text-fg">
+                {mine && <Check size={14} className="shrink-0 text-accent" aria-hidden="true" />}
+                <span className="min-w-0 truncate">{o.label}</span>
+              </span>
+              {/* Der Stand steht in Worten neben dem Balken — der Baustein
+                  rendert ihn selbst (0.1.41), darum keine zweite Zahl daneben. */}
+              <ProgressBar className="mt-1" value={share} label={shareLabel} />
             </>
           );
           if (closed) return <div key={o.id} className="px-2.5 py-1.5 rounded-lg border border-line">{inner}</div>;
@@ -2186,6 +2185,9 @@ function PollCard({ poll, myDeviceId, myName, onAnnounce }: {
               type="button"
               role={poll.multi ? "checkbox" : "radio"}
               aria-checked={mine}
+              // Eigener Name statt Name-aus-Inhalt: der Balken trägt seinen Stand
+              // sichtbar UND als `aria-label`, sonst käme er doppelt vorgelesen.
+              aria-label={`${o.label} · ${shareLabel}`}
               onClick={() => vote(o.id)}
               className={`w-full text-start px-2.5 py-1.5 rounded-lg border transition-colors min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${mine ? "border-accent bg-accent-soft" : "border-line hover:bg-surface"}`}
             >
@@ -2291,25 +2293,23 @@ function PollComposeSheet({ group, identity, memberDeviceIds, onClose }: {
     <AdaptiveSheet open onClose={onClose} size="md" ariaLabel={t("kreis.pollComposeTitle") as string}>
       <div className="p-4 space-y-3">
         <DialogTitle className="text-base font-bold text-fg">{t("kreis.pollComposeTitle")}</DialogTitle>
-        <input
+        <TextField
           value={question}
-          onChange={(e) => setQuestion(e.target.value)}
+          onChange={setQuestion}
           maxLength={140}
           placeholder={t("kreis.pollQuestionPlaceholder")}
-          aria-label={t("kreis.pollQuestionPlaceholder")}
-          className="w-full px-3 py-2 text-sm bg-surface-2 border border-line rounded-xl text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          ariaLabel={t("kreis.pollQuestionPlaceholder")}
         />
         <div className="space-y-1.5">
           <p className="text-xs font-semibold text-fg-muted">{t("kreis.pollOptionsLabel")}</p>
           {options.map((o, i) => (
-            <input
+            <TextField
               key={i}
               value={o}
-              onChange={(e) => setOption(i, e.target.value)}
+              onChange={(next) => setOption(i, next)}
               maxLength={80}
               placeholder={t("kreis.pollOptionPlaceholder")}
-              aria-label={t("kreis.pollOptionPlaceholder")}
-              className="w-full px-3 py-2 text-sm bg-surface-2 border border-line rounded-xl text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              ariaLabel={t("kreis.pollOptionPlaceholder")}
             />
           ))}
           <button
@@ -2321,16 +2321,13 @@ function PollComposeSheet({ group, identity, memberDeviceIds, onClose }: {
           </button>
         </div>
         <SettingRow title={t("kreis.pollMultiLabel")} description={t("kreis.pollMultiDesc")} checked={multi} onChange={setMulti} />
-        <div className="space-y-1">
-          <label htmlFor="poll-deadline" className="text-xs font-semibold text-fg-muted">{t("kreis.pollDeadlineLabel")}</label>
-          <input
-            id="poll-deadline"
-            type="date"
-            value={deadline}
-            onChange={(e) => setDeadline(e.target.value)}
-            className="w-full px-3 py-2 text-sm bg-surface-2 border border-line rounded-xl text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-          />
-        </div>
+        <TextField
+          form="date"
+          id="poll-deadline"
+          label={t("kreis.pollDeadlineLabel")}
+          value={deadline}
+          onChange={setDeadline}
+        />
         <div className="flex gap-2">
           <Button variant="secondary" onClick={onClose} className="flex-1">{t("common.cancel")}</Button>
           <Button onClick={save} disabled={!canSave} className="flex-1">{t("kreis.pollCreate")}</Button>
@@ -2666,7 +2663,7 @@ function BudgetConfigSheet({ target, myDeviceId, onClose, onSaved }: {
 }) {
   const { t } = useTranslation();
   const existing = target ? getBudgetConfig(target.groupId, myDeviceId) : null;
-  const [amount, setAmount] = useState("");
+  const [amount, setAmount] = useState<number | null>(null);
   const [rhythm, setRhythm] = useState<BudgetRhythm>("monthly");
   const [weekday, setWeekday] = useState("1");
   const [dayOfMonth, setDayOfMonth] = useState("1");
@@ -2674,13 +2671,13 @@ function BudgetConfigSheet({ target, myDeviceId, onClose, onSaved }: {
   useEffect(() => {
     if (!target) return;
     const cfg = getBudgetConfig(target.groupId, myDeviceId);
-    setAmount(cfg ? (cfg.amountCents / 100).toLocaleString("de-DE", { minimumFractionDigits: 2 }) : "");
+    setAmount(cfg ? cfg.amountCents / 100 : null);
     setRhythm(cfg?.rhythm ?? "monthly");
     setWeekday(String(cfg?.weekday ?? 1));
     setDayOfMonth(String(cfg?.dayOfMonth ?? 1));
     setActive(cfg?.active ?? true);
   }, [target, myDeviceId]);
-  const parsedCents = Math.round(parseFloat(amount.replace(",", ".")) * 100);
+  const parsedCents = Math.round((amount ?? 0) * 100);
   const valid = Number.isFinite(parsedCents) && parsedCents > 0 && parsedCents <= 100000;
   const save = () => {
     if (!target || !valid) return;
@@ -2708,16 +2705,18 @@ function BudgetConfigSheet({ target, myDeviceId, onClose, onSaved }: {
           </DialogTitle>
           <NoticeBox tone="info">{t("kreis.budgetNoRealMoney")}</NoticeBox>
           <div>
-            <label htmlFor="budget-amount" className="block text-xs font-semibold text-fg-muted mb-1">
+            <label htmlFor="budget-amount" className="block mb-1.5 text-sm font-medium text-fg">
               {t("kreis.budgetAmountLabel")}
             </label>
-            <input
+            <NumberField
               id="budget-amount"
-              inputMode="decimal"
+              ariaLabel={t("kreis.budgetAmountLabel")}
               value={amount}
-              onChange={(e) => setAmount(e.target.value)}
+              onChange={setAmount}
+              min={0}
+              max={1000}
+              step={0.01}
               placeholder="200,00"
-              className="w-full px-3 py-2.5 min-h-[44px] text-base bg-surface-2 border border-line focus:border-accent outline-none rounded-xl text-fg"
             />
           </div>
           <RadioCardGroup<string>
@@ -2769,10 +2768,10 @@ function BudgetSpendSheet({ target, myDeviceId, onClose, onSaved }: {
   onSaved: (entry: BudgetEntry) => void;
 }) {
   const { t } = useTranslation();
-  const [amount, setAmount] = useState("");
+  const [amount, setAmount] = useState<number | null>(null);
   const [note, setNote] = useState("");
-  useEffect(() => { setAmount(""); setNote(""); }, [target]);
-  const parsedCents = Math.round(parseFloat(amount.replace(",", ".")) * 100);
+  useEffect(() => { setAmount(null); setNote(""); }, [target]);
+  const parsedCents = Math.round((amount ?? 0) * 100);
   const valid = Number.isFinite(parsedCents) && parsedCents > 0 && parsedCents <= 100000;
   const save = () => {
     if (!target || !valid) return;
@@ -2786,30 +2785,27 @@ function BudgetSpendSheet({ target, myDeviceId, onClose, onSaved }: {
         <div className="space-y-4">
           <DialogTitle className="text-lg font-bold text-fg">{t("kreis.budgetSpendTitle")}</DialogTitle>
           <div>
-            <label htmlFor="budget-spend-amount" className="block text-xs font-semibold text-fg-muted mb-1">
+            <label htmlFor="budget-spend-amount" className="block mb-1.5 text-sm font-medium text-fg">
               {t("kreis.budgetAmountLabel")}
             </label>
-            <input
+            <NumberField
               id="budget-spend-amount"
-              inputMode="decimal"
+              ariaLabel={t("kreis.budgetAmountLabel")}
               value={amount}
-              onChange={(e) => setAmount(e.target.value)}
+              onChange={setAmount}
+              min={0}
+              max={1000}
+              step={0.01}
               placeholder="12,50"
-              className="w-full px-3 py-2.5 min-h-[44px] text-base bg-surface-2 border border-line focus:border-accent outline-none rounded-xl text-fg"
             />
           </div>
-          <div>
-            <label htmlFor="budget-spend-note" className="block text-xs font-semibold text-fg-muted mb-1">
-              {t("kreis.budgetNoteLabel")}
-            </label>
-            <input
-              id="budget-spend-note"
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder={t("kreis.budgetNotePlaceholder")}
-              className="w-full px-3 py-2.5 min-h-[44px] text-base bg-surface-2 border border-line focus:border-accent outline-none rounded-xl text-fg"
-            />
-          </div>
+          <TextField
+            id="budget-spend-note"
+            label={t("kreis.budgetNoteLabel")}
+            value={note}
+            onChange={setNote}
+            placeholder={t("kreis.budgetNotePlaceholder")}
+          />
           <div className="flex gap-2">
             <Button variant="secondary" className="flex-1" onClick={onClose}>{t("common.cancel")}</Button>
             <Button className="flex-1" disabled={!valid} onClick={save}>{t("common.save")}</Button>
@@ -2871,13 +2867,14 @@ function ExpenseComposeSheet({ group, identity, members, memberDeviceIds, onClos
   const { t } = useTranslation();
   const allMembers: AvatarPerson[] = [{ id: identity.deviceId, name: ownDisplayName() }, ...members];
   const [note, setNote] = useState("");
-  const [amount, setAmount] = useState("");
+  const [amount, setAmount] = useState<number | null>(null);
   const [payerId, setPayerId] = useState(identity.deviceId);
   const [participants, setParticipants] = useState<Set<string>>(() => new Set(allMembers.map((m) => m.id)));
   const [splitMode, setSplitMode] = useState<"equal" | "shares">("equal");
-  const [shares, setShares] = useState<Record<string, string>>({});
+  // Anteile je Mitglied als Zahl (`NumberField`) — leeres Feld (`null`) zählt als 1.
+  const [shares, setShares] = useState<Record<string, number | null>>({});
   const [photo, setPhoto] = useState<{ dataUrl: string; mime: string } | null>(null);
-  const amountCents = Math.round((parseFloat(amount.replace(",", ".")) || 0) * 100);
+  const amountCents = Math.round((amount ?? 0) * 100);
   const canSave = amountCents > 0 && participants.size >= 1;
   const toggleParticipant = (id: string) =>
     setParticipants((prev) => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; });
@@ -2892,7 +2889,7 @@ function ExpenseComposeSheet({ group, identity, members, memberDeviceIds, onClos
     }
     const chosen: CostParticipant[] = allMembers
       .filter((m) => participants.has(m.id))
-      .map((m) => ({ deviceId: m.id, name: m.name, shares: splitMode === "shares" ? Math.max(1, parseInt(shares[m.id] ?? "1", 10) || 1) : undefined }));
+      .map((m) => ({ deviceId: m.id, name: m.name, shares: splitMode === "shares" ? Math.max(1, Math.round(shares[m.id] ?? 1) || 1) : undefined }));
     const payer = allMembers.find((m) => m.id === payerId) ?? allMembers[0];
     const expense = createExpense(group.id, {
       note, amountCents, payerDeviceId: payer.id, payerName: payer.name,
@@ -2906,23 +2903,23 @@ function ExpenseComposeSheet({ group, identity, members, memberDeviceIds, onClos
     <AdaptiveSheet open onClose={onClose} size="md" ariaLabel={t("kreis.costComposeTitle") as string}>
       <div className="p-4 space-y-3">
         <DialogTitle className="text-base font-bold text-fg">{t("kreis.costComposeTitle")}</DialogTitle>
-        <input
+        <TextField
           value={note}
-          onChange={(e) => setNote(e.target.value)}
+          onChange={setNote}
           maxLength={80}
           placeholder={t("kreis.costNotePlaceholder")}
-          aria-label={t("kreis.costNotePlaceholder")}
-          className="w-full px-3 py-2 text-sm bg-surface-2 border border-line rounded-xl text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          ariaLabel={t("kreis.costNotePlaceholder")}
         />
-        <div className="space-y-1">
-          <label htmlFor="exp-amount" className="text-xs font-semibold text-fg-muted">{t("kreis.costAmountLabel")}</label>
-          <input
+        <div>
+          <label htmlFor="exp-amount" className="block mb-1.5 text-sm font-medium text-fg">{t("kreis.costAmountLabel")}</label>
+          <NumberField
             id="exp-amount"
+            ariaLabel={t("kreis.costAmountLabel")}
             value={amount}
-            onChange={(e) => setAmount(e.target.value)}
-            inputMode="decimal"
+            onChange={setAmount}
+            min={0}
+            step={0.01}
             placeholder="0,00"
-            className="w-full px-3 py-2 text-sm bg-surface-2 border border-line rounded-xl text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           />
         </div>
         <div className="space-y-1">
@@ -2958,12 +2955,18 @@ function ExpenseComposeSheet({ group, identity, members, memberDeviceIds, onClos
                   <span className="truncate">{m.id === identity.deviceId ? t("kreis.costPayerMe") : m.name}</span>
                 </button>
                 {splitMode === "shares" && participants.has(m.id) && (
-                  <input
-                    value={shares[m.id] ?? "1"}
-                    onChange={(e) => setShares((p) => ({ ...p, [m.id]: e.target.value }))}
-                    inputMode="numeric"
-                    aria-label={t("kreis.costSharesAria", { name: m.id === identity.deviceId ? t("kreis.costPayerMe") : m.name })}
-                    className="w-14 min-h-[44px] px-2 text-sm text-center bg-surface-2 border border-line rounded-lg text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  <NumberField
+                    // Leeres Feld bleibt leer und zählt beim Speichern als 1 —
+                    // darum `null` statt einer 1, die sich beim Leeren sofort
+                    // wieder hinschreibt und das Tippen stört. Die 1 steht als
+                    // Platzhalter da.
+                    value={shares[m.id] ?? null}
+                    onChange={(next) => setShares((p) => ({ ...p, [m.id]: next }))}
+                    ariaLabel={t("kreis.costSharesAria", { name: m.id === identity.deviceId ? t("kreis.costPayerMe") : m.name })}
+                    placeholder="1"
+                    min={1}
+                    step={1}
+                    className="w-20 shrink-0"
                   />
                 )}
               </li>
@@ -3311,9 +3314,7 @@ function CircleEventRow({ item, onOpen }: { item: CircleEventItem; onOpen: () =>
         <span className="block text-xs text-fg-muted">{when}</span>
       </span>
       {item.tag.kind === "all" ? (
-        <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-surface-2 text-fg-muted shrink-0">
-          {t("kreis.assignedAll")}
-        </span>
+        <Badge className="shrink-0">{t("kreis.assignedAll")}</Badge>
       ) : (
         <span className="flex items-center gap-1 shrink-0">
           <InitialBubble name={item.tag.name} tone={toneForId(item.tag.anchorId)} size="sm" />
@@ -3346,9 +3347,7 @@ function CircleTaskRow({ item, onOpen }: { item: CircleTaskItem; onOpen: () => v
         {item.title}
       </span>
       {item.tag.kind === "all" ? (
-        <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-surface-2 text-fg-muted shrink-0">
-          {t("kreis.assignedAll")}
-        </span>
+        <Badge className="shrink-0">{t("kreis.assignedAll")}</Badge>
       ) : (
         <span className="flex items-center gap-1 shrink-0">
           <InitialBubble name={item.tag.name} tone={toneForId(item.tag.anchorId)} size="sm" />
@@ -3397,8 +3396,10 @@ function MomentTile({ moment, onOpen, likesBlocked }: { moment: Moment; onOpen: 
         <img src={moment.photo} alt="" aria-hidden="true" className="w-full aspect-video object-cover" />
       ) : moment.video ? (
         <span className="relative aspect-video bg-surface flex items-center justify-center">
-          <span aria-hidden="true" className="w-10 h-10 rounded-full bg-black/50 flex items-center justify-center">
-            <Play size={18} className="text-fg ms-0.5" />
+          {/* Aufschrift auf Medien (0.1.27): eigene Fläche statt Theme-Rolle —
+              `text-fg` wäre im Hellmodus dunkel auf dunklem Schleier. */}
+          <span aria-hidden="true" className={`w-10 h-10 rounded-full flex items-center justify-center backdrop-blur-sm ${MEDIA_SURFACE}`}>
+            <Play size={18} className="ms-0.5" />
           </span>
         </span>
       ) : (
@@ -3436,14 +3437,14 @@ function MomentCommentInput({ onSend }: { onSend: (text: string) => void }) {
   };
   return (
     <div className="flex items-center gap-2">
-      <input
+      <TextField
         value={text}
-        onChange={(e) => setText(e.target.value)}
+        onChange={setText}
         onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); send(); } }}
         placeholder={t("kreis.commentPlaceholder")}
-        aria-label={t("kreis.commentPlaceholder")}
+        ariaLabel={t("kreis.commentPlaceholder")}
         maxLength={500}
-        className="flex-1 min-w-0 px-3 py-2 min-h-[44px] text-sm bg-surface-2 border border-line focus:border-accent outline-none rounded-xl text-fg"
+        className="flex-1 min-w-0"
       />
       <Button size="sm" disabled={!text.trim()} onClick={send} aria-label={t("kreis.commentSendAria")}>
         {t("kreis.commentSend")}
@@ -3517,14 +3518,14 @@ function MomentComposeSheet({
     <AdaptiveSheet open onClose={onClose} ariaLabel={t("kreis.composeTitle", { circle: circleLabel })}>
       <div className="space-y-3">
         <DialogTitle className="text-base font-bold text-fg">{t("kreis.composeTitle", { circle: circleLabel })}</DialogTitle>
-        <textarea
+        <TextField
+          form="multiline"
           value={text}
-          onChange={(e) => setText(e.target.value)}
+          onChange={setText}
           placeholder={t("kreis.composePlaceholder")}
-          aria-label={t("kreis.composePlaceholder")}
+          ariaLabel={t("kreis.composePlaceholder")}
           rows={3}
           maxLength={1000}
-          className="w-full px-3 py-2 text-sm bg-surface-2 border border-line focus:border-accent outline-none rounded-xl text-fg resize-none"
         />
         {photo || video ? (
           <div className="relative">
@@ -3537,7 +3538,7 @@ function MomentComposeSheet({
               type="button"
               onClick={() => { setPhoto(undefined); setVideo(undefined); }}
               aria-label={t("kreis.composeRemovePhoto")}
-              className="absolute top-2 end-2 w-11 h-11 flex items-center justify-center rounded-full bg-black/60 text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              className={`absolute top-2 end-2 w-11 h-11 flex items-center justify-center rounded-full backdrop-blur-sm ${MEDIA_SURFACE} ${MEDIA_SURFACE_HOVER} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent`}
             >
               <Plus size={18} className="rotate-45" aria-hidden="true" />
             </button>

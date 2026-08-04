@@ -361,6 +361,8 @@
     "pollQuestionPlaceholder": "Frage (z.B. Wann treffen wir uns?)",
     "pollOptionsLabel": "Optionen",
     "pollOptionPlaceholder": "Option",
+    "pollOptionShare_one": "{{count}} Stimme · {{share}} %",
+    "pollOptionShare_other": "{{count}} Stimmen · {{share}} %",
     "pollMoreOptions": "weitere Option",
     "pollMultiLabel": "Mehrfachwahl",
     "pollMultiDesc": "Mehrere Optionen gleichzeitig wählbar.",

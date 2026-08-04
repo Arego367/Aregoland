@@ -24,6 +24,8 @@ import SectionTile from "./SectionTile";
 import NoticeBox from "./NoticeBox";
 import SettingRow from "./SettingRow";
 import Button from "./Button";
+import Badge from "./Badge";
+import TextField, { type TextFieldElement } from "./TextField";
 import FormatToolbar, { type FormatToolId } from "./FormatToolbar";
 import { ConfirmDialog, FullScreenDialog } from "./ui/AppDialog";
 import { showAppToast } from "@/app/lib/app-toast";
@@ -166,7 +168,10 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   const [busyPhoto, setBusyPhoto] = useState(false);
   const [busyPlace, setBusyPlace] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
-  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  // Das Schreibfeld ist das mehrzeilige Eingabefeld (0.1.37); es reicht seinen
+  // eigenen Knoten durch, damit die Formatier-Leiste (0.1.25) auf der Auswahl
+  // arbeiten kann.
+  const textareaRef = useRef<TextFieldElement | null>(null);
   /** Gelesener Eintrag (fertig formatiert) — Schreiben läuft über den Composer. */
   const [viewingId, setViewingId] = useState<string | null>(null);
 
@@ -449,19 +454,16 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   <p className="text-[11px] text-fg-muted leading-snug">{t("diary.dailyComposerHint")}</p>
                   <div className="space-y-2.5">
                     {settings.questions.map((question) => (
-                      <div key={question.id}>
-                        <label htmlFor={`diary-answer-${question.id}`} className="block text-xs font-medium text-fg mb-1">
-                          {question.text}
-                        </label>
-                        <textarea
-                          id={`diary-answer-${question.id}`}
-                          rows={2}
-                          value={answers[question.id] ?? ""}
-                          onChange={(e) => setAnswers((a) => ({ ...a, [question.id]: e.target.value }))}
-                          placeholder={t("diary.dailyAnswerPlaceholder")}
-                          className="w-full p-2.5 rounded-lg bg-surface-2 border border-line text-sm text-fg placeholder:text-fg-muted resize-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                        />
-                      </div>
+                      <TextField
+                        key={question.id}
+                        form="multiline"
+                        id={`diary-answer-${question.id}`}
+                        label={question.text}
+                        rows={2}
+                        value={answers[question.id] ?? ""}
+                        onChange={(next) => setAnswers((a) => ({ ...a, [question.id]: next }))}
+                        placeholder={t("diary.dailyAnswerPlaceholder")}
+                      />
                     ))}
                   </div>
                 </div>
@@ -474,7 +476,7 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   <button
                     type="button"
                     onClick={() => setTitleOpen(true)}
-                    className="inline-flex items-center gap-1.5 min-h-[44px] px-2.5 rounded-lg text-xs font-medium text-fg-muted hover:text-fg hover:bg-white/5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 shrink-0"
+                    className="inline-flex items-center gap-1.5 min-h-[44px] px-2.5 rounded-lg text-xs font-medium text-fg-muted hover:text-fg hover:bg-fg/5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent shrink-0"
                   >
                     <Plus size={18} aria-hidden="true" />
                     <span>{t("diary.addTitle")}</span>
@@ -492,13 +494,13 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               {/* Titel-Zeile — nur da, wenn geholt. Leer lassen ist immer erlaubt. */}
               {titleOpen && (
                 <div className="flex items-center gap-2">
-                  <input
+                  <TextField
                     autoFocus
                     value={title}
-                    onChange={(e) => setTitle(e.target.value)}
-                    aria-label={t("diary.titleAria")}
+                    onChange={setTitle}
+                    ariaLabel={t("diary.titleAria")}
                     placeholder={t("diary.titlePlaceholder")}
-                    className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl bg-surface border border-line text-sm font-semibold text-fg placeholder:text-fg-muted placeholder:font-normal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                    className="flex-1 min-w-0"
                   />
                   <IconButton
                     icon={X}
@@ -508,15 +510,15 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 </div>
               )}
 
-              <textarea
+              <TextField
+                form="multiline"
                 autoFocus
                 ref={textareaRef}
                 rows={4}
                 value={draft}
-                onChange={(e) => setDraft(e.target.value)}
+                onChange={setDraft}
                 placeholder={t("diary.editorPlaceholder")}
-                aria-label={t("diary.editorAria")}
-                className="w-full p-3 rounded-xl bg-surface border border-line text-sm text-fg placeholder:text-fg-muted resize-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                ariaLabel={t("diary.editorAria")}
               />
 
               {/* Angehängte Fotos */}
@@ -555,16 +557,16 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
 
               {/* Angehängter Ort — Name tippt der Nutzer selbst, kein Dienst. */}
               {place && (
-                <div className="flex items-center gap-2 p-2 rounded-xl bg-surface border border-line">
+                <div className="flex items-center gap-2">
                   <MapPin size={18} className="text-icon-teal shrink-0" aria-hidden="true" />
-                  <input
+                  <TextField
                     value={place.name}
-                    onChange={(e) => setPlace({ ...place, name: e.target.value })}
-                    aria-label={t("diary.placeNameAria")}
+                    onChange={(next) => setPlace({ ...place, name: next })}
+                    ariaLabel={t("diary.placeNameAria")}
                     placeholder={t("diary.placeDefaultName")}
-                    className="flex-1 min-w-0 bg-transparent text-sm text-fg placeholder:text-fg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded px-1 py-2"
+                    className="flex-1 min-w-0"
                   />
-                  <IconButton icon={X} label={t("diary.removePlace")} onClick={() => setPlace(null)} className="-my-2" />
+                  <IconButton icon={X} label={t("diary.removePlace")} onClick={() => setPlace(null)} />
                 </div>
               )}
 
@@ -911,17 +913,17 @@ function QuestionInput({
   const { t } = useTranslation();
   return (
     <div className="flex items-center gap-2">
-      <input
+      <TextField
         autoFocus
         value={value}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={onChange}
         onKeyDown={(e) => {
           if (e.key === "Enter") { e.preventDefault(); onSubmit(); }
           if (e.key === "Escape") onCancel();
         }}
-        aria-label={t("diary.dailyQuestionAria")}
+        ariaLabel={t("diary.dailyQuestionAria")}
         placeholder={t("diary.dailyAddPlaceholder")}
-        className="flex-1 min-w-0 min-h-[44px] px-3 rounded-lg bg-surface-2 border border-line text-sm text-fg placeholder:text-fg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        className="flex-1 min-w-0"
       />
       <Button size="sm" onClick={onSubmit}>{t("diary.dailySaveQuestion")}</Button>
       <Button variant="ghost" size="sm" onClick={onCancel}>{t("common.cancel")}</Button>
@@ -1132,9 +1134,7 @@ function MemoryRow({
       </span>
       <span className="flex-1 min-w-0">
         <span className="flex items-center gap-2">
-          <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-icon-violet-soft text-icon-violet shrink-0">
-            {label}
-          </span>
+          <Badge tone="violet" className="shrink-0">{label}</Badge>
           <span className="text-[11px] text-fg-muted">{dateLabel}</span>
         </span>
         {entry.title && <span className="block text-sm font-semibold text-fg mt-1">{entry.title}</span>}
