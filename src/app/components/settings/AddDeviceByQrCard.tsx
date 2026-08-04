@@ -185,6 +185,8 @@ export default function AddDeviceByQrCard({
         </NoticeBox>
       ) : scanActive ? (
         <div className="space-y-3">
+          {/* bg-black bleibt: das ist die Flaeche, auf der das Kamerabild laeuft —
+              Inhalt, keine Theme-Flaeche (0.1.27). */}
           <div id="device-add-scan-region" className="w-full aspect-square rounded-2xl overflow-hidden bg-black" />
           <Button variant="secondary" block onClick={stopScanner}>
             <X size={18} aria-hidden="true" /> {t('common.cancel')}

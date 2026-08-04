@@ -699,6 +699,8 @@ export default function SupportChatTab({
                       playsInline
                       preload="metadata"
                       aria-label={f.name}
+                      /* bg-black bleibt: Letterbox-Flaeche hinter dem Standbild —
+                         Inhalt, keine Theme-Flaeche (0.1.27). */
                       className="h-14 w-14 object-cover rounded-lg border border-line bg-black"
                       onLoadedMetadata={(e) => URL.revokeObjectURL((e.target as HTMLVideoElement).src)}
                     />

@@ -11,6 +11,7 @@ import ActionRow from "../ActionRow";
 import SettingRow from "../SettingRow";
 import SettingsCard from "../SettingsCard";
 import Button from "../Button";
+import { MEDIA_SURFACE, MEDIA_SURFACE_HOVER } from "../MediaOverlay";
 import ThemeSharePreview from "../ThemeSharePreview";
 import QrCodeTile from "../QrCodeTile";
 import {
@@ -132,7 +133,11 @@ function SwatchPicker<V extends string>({
               style={{ backgroundColor: opt.color }}
               aria-hidden="true"
             >
-              {active && <Check size={18} className="text-fg drop-shadow" strokeWidth={3} />}
+              {/* Der Fleck traegt einen festen Mittelton (oklch ~0.55, dieselbe
+                  Helligkeit wie die `-solid`-Palette) — die dokumentierte
+                  Aufschrift darauf ist weiss (0.1.2). `text-fg` kippte mit dem
+                  Theme und stand im Hell-Modus dunkel auf dunkler Farbe. */}
+              {active && <Check size={18} className="text-white drop-shadow" strokeWidth={3} />}
             </span>
             <span className={`text-[11px] font-medium ${active ? "text-accent" : "text-fg-muted"}`}>
               {opt.label}
@@ -356,13 +361,17 @@ function ThemeShareSection({
 
                 {/* QR scannen */}
                 {scanning ? (
+                  /* bg-black bleibt: das ist die Flaeche, auf der das Kamerabild
+                     laeuft — Inhalt, keine Theme-Flaeche (0.1.27). */
                   <div className="relative rounded-2xl overflow-hidden border border-line bg-black">
                     <div id={scanRegionId} className="w-full" />
+                    {/* Der Knopf liegt AUF dem Kamerabild → Aufschrift auf Medien
+                        (0.1.27). `text-fg` war im Hell-Theme dunkel auf Schwarz. */}
                     <button
                       type="button"
                       onClick={stopScanner}
                       aria-label={t("common.close")}
-                      className="absolute top-2 end-2 z-10 w-11 h-11 flex items-center justify-center rounded-lg bg-black/60 text-fg hover:bg-black/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                      className={`absolute top-2 end-2 z-10 w-11 h-11 flex items-center justify-center rounded-lg ${MEDIA_SURFACE} ${MEDIA_SURFACE_HOVER} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent`}
                     >
                       <X size={18} aria-hidden="true" />
                     </button>

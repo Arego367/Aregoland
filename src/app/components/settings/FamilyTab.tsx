@@ -41,6 +41,7 @@ import { Html5Qrcode } from "html5-qrcode";
 import AppHeader from "../AppHeader";
 import QrCodeTile from "../QrCodeTile";
 import Button from "../Button";
+import { MEDIA_SURFACE } from "../MediaOverlay";
 import SettingsCard from "../SettingsCard";
 import Toggle from "../Toggle";
 import NoticeBox from "../NoticeBox";
@@ -1288,7 +1289,8 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                   <div className="w-24 h-24 rounded-full border-4 border-line shadow-xl bg-icon-pink-solid flex items-center justify-center overflow-hidden">
                     {childAvatarBase64 ? <img src={childAvatarBase64} alt="" className="w-full h-full object-cover" /> : <span className="text-3xl font-bold text-fg select-none">{childInitial}</span>}
                   </div>
-                  <div className="absolute inset-0 bg-fg/20 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"><Camera size={24} className="text-fg" aria-hidden="true" /></div>
+                  {/* Ebene AUF dem Kind-Profilbild → Aufschrift auf Medien (0.1.27). */}
+                  <div className={`absolute inset-0 ${MEDIA_SURFACE} rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity`}><Camera size={24} aria-hidden="true" /></div>
                   <div className="absolute bottom-0 end-0 bg-icon-pink-solid p-1.5 rounded-full border-3 border-background text-white"><Camera size={12} aria-hidden="true" /></div>
                   {childAvatarBase64 && <Button variant="danger" onClick={(e) => { e.stopPropagation(); setChildAvatarBase64(null); }} className="absolute top-0 end-0 min-h-0 w-7 h-7 px-0 rounded-full border-2 border-background" aria-label="Avatar entfernen"><X size={10} aria-hidden="true" /></Button>}
                   <input ref={childAvatarInputRef} type="file" accept="image/*" className="hidden" onChange={handleChildAvatarUpload} />

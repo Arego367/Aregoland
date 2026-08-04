@@ -798,6 +798,8 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
             {/* Scanner viewport */}
             {!scanResult && (
               <>
+                {/* bg-black bleibt: das ist die Flaeche, auf der das Kamerabild
+                    laeuft — Inhalt, keine Theme-Flaeche (0.1.27). */}
                 <div
                   id="qr-scan-region"
                   ref={scanContainerRef}
@@ -830,8 +832,11 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                   {scanResult.type === "device" && deviceCoupleState !== "sent" && deviceCoupleState !== "unconfirmed" && (
                     <SettingsCard padding="lg" className="space-y-4">
                       <div className="flex items-center gap-4">
+                        {/* Voll-deckende Palette-Kachel → weisse Aufschrift (0.1.2).
+                            Der Glyph erbt sie; ein eigenes `text-fg` sass hier dunkel
+                            auf dem festen Mittelton. */}
                         <div className="w-14 h-14 rounded-2xl bg-icon-teal-solid text-white flex items-center justify-center">
-                          <Smartphone size={26} className="text-fg" aria-hidden="true" />
+                          <Smartphone size={26} aria-hidden="true" />
                         </div>
                         <div className="min-w-0">
                           <div className="font-bold text-lg">{t('qrScreen.deviceDetected')}</div>
@@ -896,7 +901,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                   {scanResult.type === "contact" && !contactAdded && (
                     <SettingsCard padding="lg" className="space-y-4">
                       <div className="flex items-center gap-4">
-                        <div className="w-14 h-14 rounded-full bg-icon-blue-solid text-white flex items-center justify-center text-xl font-bold text-white">
+                        <div className="w-14 h-14 rounded-full bg-icon-blue-solid text-white flex items-center justify-center text-xl font-bold">
                           {(scanResult.payload.displayName[0] ?? "").toUpperCase()}
                         </div>
                         <div>
@@ -1030,8 +1035,9 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                   {scanResult.type === "space-invite" && (
                     <SettingsCard padding="lg" className="space-y-4">
                       <div className="flex items-center gap-4">
+                        {/* Weisse Aufschrift auf der Palette-Kachel (0.1.2), siehe oben. */}
                         <div className="w-14 h-14 rounded-2xl bg-icon-violet-solid text-white flex items-center justify-center">
-                          <Home size={26} className="text-fg" aria-hidden="true" />
+                          <Home size={26} aria-hidden="true" />
                         </div>
                         <div className="min-w-0">
                           <div className="font-bold text-lg truncate">{scanResult.spaceName || t('qrScreen.spaceInviteDetected')}</div>

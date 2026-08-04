@@ -6,6 +6,7 @@ import { useTranslation, Trans } from 'react-i18next';
 import { loadIdentity, isChildAccount, loadAlId, saveAlId } from "@/app/auth/identity";
 import { isDeviceId } from "@/app/auth/crypto";
 import Button from "./Button";
+import { MEDIA_SURFACE } from "./MediaOverlay";
 import ChoicePills from "./ChoicePills";
 import SettingsCard from "./SettingsCard";
 import SettingRow from "./SettingRow";
@@ -501,11 +502,14 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
               {profile.avatarBase64 ? (
                 <img src={profile.avatarBase64} alt="Avatar" className="w-full h-full object-cover" />
               ) : (
-                <span className="text-4xl font-bold text-fg select-none">{initials}</span>
+                <span className="text-4xl font-bold select-none">{initials}</span>
               )}
             </div>
-            <div className="absolute inset-0 bg-fg/20 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-              <Camera size={32} className="text-fg" aria-hidden="true" />
+            {/* Die Ebene liegt AUF dem Profilbild → Aufschrift auf Medien (0.1.27):
+                eigene Flaeche, weisse Glyphe. `text-fg` auf einer `bg-fg/20`-Toenung
+                war in beiden Themes fast unsichtbar (gleiche Rolle auf sich selbst). */}
+            <div className={`absolute inset-0 ${MEDIA_SURFACE} rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity`}>
+              <Camera size={32} aria-hidden="true" />
             </div>
             <div className="absolute bottom-1 end-1 bg-accent p-2 rounded-full border-4 border-line text-accent-fg">
               <Camera size={16} aria-hidden="true" />
