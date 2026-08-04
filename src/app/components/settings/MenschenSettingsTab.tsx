@@ -5,6 +5,7 @@ import { loadIdentity } from "@/app/auth/identity";
 import { loadFskLevel, canSelfUnlockReachability, isEudiVerifiedAge, SELF_UNLOCK_TESTPHASE_ENABLED } from "@/app/lib/child-lock";
 import ChildSafeDefaultsSection from "./ChildSafeDefaultsSection";
 import { loadBlocked, unblockContact, loadContacts } from "@/app/auth/contacts";
+import { localContactNickname } from "@/app/lib/app-helpers";
 import { loadUnknownPolicy, setUnknownPolicy, type UnknownPolicy } from "@/app/lib/menschen-unknown";
 import CollapsibleSection from "../CollapsibleSection";
 import {
@@ -701,7 +702,9 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
                         key={id}
                         icon={<Ban size={16} aria-hidden="true" />}
                         iconTone="danger"
-                        title={contact?.displayName ?? id}
+                        // 732 (Forgejo #70): eigener lokaler Spitzname vor dem
+                        // gespeicherten Kontakt-Namen.
+                        title={localContactNickname(id) || contact?.displayName || id}
                         subtitle={id}
                         actionLabel={t('settings.unblock')}
                         onAction={() => handleUnblock(id)}

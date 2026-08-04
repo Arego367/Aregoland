@@ -37,7 +37,7 @@ import {
   RESTORE_FLUSH_EVENT,
   type IncomingRestoreRequest,
 } from "@/app/lib/history-restore";
-import { resolveCanonicalRoomId, getPeerIdFromRoomId, resolveGroupSenderName } from "@/app/lib/app-helpers";
+import { resolveCanonicalRoomId, getPeerIdFromRoomId, resolveGroupSenderName, localContactNickname } from "@/app/lib/app-helpers";
 import { notifyCallHandledElsewhere, CALL_HANDLED_ELSEWHERE_EVENT, type CallHandledElsewhereDetail } from "@/app/lib/call-ring-sync";
 import Button from "./Button";
 import TextField from "./TextField";
@@ -873,10 +873,26 @@ export default function ChatScreen({
     // ausschließlich die blanke Geräte-ID.
     return { realName: name !== (c.alId ?? '').trim() ? name : null, alId };
   }, [isGroup, chatId]);
+  // 732 (Forgejo #70): Mein eigener, lokal vergebener Spitzname (Kontakt-Detail →
+  // „Deine Notizen") schlägt jede andere Namens-Quelle — auch den Namen, den der
+  // Kontakt selbst gesetzt hat (Aras: „mein Eintrag soll angezeigt werden, nicht
+  // was der Kontakt bei sich hat"). Der Zähler zieht die Änderung sofort nach:
+  // das Kontakt-Detail-Modal wird aus DIESEM Kopf geöffnet, ohne ihn bliebe beim
+  // Schließen der alte Name stehen.
+  const [notesVersion, setNotesVersion] = useState(0);
+  useEffect(() => {
+    const bump = () => setNotesVersion((v) => v + 1);
+    window.addEventListener('aregoland-contact-notes-changed', bump);
+    return () => window.removeEventListener('aregoland-contact-notes-changed', bump);
+  }, []);
+  const localNick = useMemo(() => {
+    void notesVersion; // Neu lesen, sobald die Notizen sich ändern.
+    return isGroup ? '' : localContactNickname(chatId);
+  }, [isGroup, chatId, notesVersion]);
   // Niemals die blanke Geräte-ID als Name zeigen. Reihenfolge wie in der Liste:
-  // echter Kind-Name › geteiltes Profil › lokaler Kontakt-Name (sofern nicht selbst
-  // die ID) › Snapshot (sofern nicht selbst die ID) › AL-ID als lesbarere Notlösung
-  // › „Unbekannt".
+  // eigener lokaler Spitzname › echter Kind-Name › geteiltes Profil › lokaler
+  // Kontakt-Name (sofern nicht selbst die ID) › Snapshot (sofern nicht selbst die
+  // ID) › AL-ID als lesbarere Notlösung › „Unbekannt".
   // 478: Der lokale Kontakt-Name UND der finale Fallback durften vorher die rohe
   // Geräte-ID durchreichen. Bei einem vom Verwalter freigegebenen Kontakt, dessen
   // verschlüsselter Anzeigename beim Kind nicht ankam (Entschlüsselung scheiterte →
@@ -890,7 +906,8 @@ export default function ChatScreen({
   // Kontakt gesetzten Spitznamen (nickname) zurückfallen, bevor die AL-ID greift.
   const displayName = accountDeleted
     ? t('menschen.deletedAccount')
-    : (childOverlay?.realName ||
+    : (localNick ||
+       childOverlay?.realName ||
        (sharedProfile?.displayName && !isDeviceId(sharedProfile.displayName) ? sharedProfile.displayName : null) ||
        (sharedProfile?.nickname && !isDeviceId(sharedProfile.nickname) ? sharedProfile.nickname : null) ||
        (storedContact?.displayName && !isDeviceId(storedContact.displayName) ? storedContact.displayName : null) ||

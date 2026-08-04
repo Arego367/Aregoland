@@ -152,6 +152,7 @@ import {
   resolveCanonicalRoomId,
   routeStrangerForChildLock,
   resolveSenderDisplayName,
+  resolveShareableSenderName,
   resolveGroupSenderName,
 } from "@/app/lib/app-helpers";
 import type { AppToastInfo } from "@/app/components/AppToast";
@@ -456,7 +457,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           if (
             routeStrangerForChildLock({
               senderId,
-              senderName: resolveSenderDisplayName(senderId),
+              // 732: Der Name geht per Verwalter-Relais raus (`from_display_name`)
+              // — ohne meinen rein lokalen Spitznamen. Der Verwalter soll ohnehin
+              // sehen, wie der Fremde wirklich heißt, nicht meine Eigen-Benennung.
+              senderName: resolveShareableSenderName(senderId),
               myId: me.deviceId,
               request: { kind: 'message', preview },
             })
@@ -1390,7 +1394,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             if (
               routeStrangerForChildLock({
                 senderId,
-                senderName: resolveSenderDisplayName(senderId),
+                // 732: geht per Verwalter-Relais raus — ohne lokalen Spitznamen.
+                senderName: resolveShareableSenderName(senderId),
                 myId: me.deviceId,
                 request: { kind: 'call', callKind: signal.callType },
               })
@@ -1625,7 +1630,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const own = applyResyncOwnEvents({
         events: offer.own,
         peerId,
-        peerName: resolveSenderDisplayName(peerId),
+        // 732: Der Name landet als `invitees[].displayName` im Termin und wird
+        // mit ihm weitergereicht — darum die versendbare Auflösung ohne meinen
+        // rein lokalen Spitznamen.
+        peerName: resolveShareableSenderName(peerId),
         myDeviceId: me.deviceId,
       });
       if (invites + own > 0) {

@@ -14,7 +14,7 @@ import { loadFloatingRoomEntries } from "@/app/lib/menschen-rooms";
 import { loadSharedContactProfiles, loadDeletedAccountContacts } from "@/app/lib/shared-contact-profiles";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
 import { loadContactRequests } from "@/app/lib/contact-requests";
-import { resolveContactRequestName, resolveSenderDisplayName } from "@/app/lib/app-helpers";
+import { localContactNickname, resolveContactRequestName, resolveSenderDisplayName } from "@/app/lib/app-helpers";
 import { loadContactShares } from "@/app/lib/contact-shares";
 import { loadPendingShares } from "@/app/lib/share-consent";
 import { buildPersonIndex, type PersonIndex } from "@/app/lib/person-identity";
@@ -179,6 +179,18 @@ export function buildMenschenEntries(): MenschenEntry[] {
     // sie ausschließlich die nackte Geräte-ID — ein geteilter Name bleibt stehen.
     const isRealName = name !== (child.alId ?? "").trim();
     if (isRealName || entry.name === entry.id) entry.name = name;
+  }
+
+  // 732 (Forgejo #70): Mein eigener, lokal vergebener Spitzname schlägt ALLE
+  // bisherigen Überlagerungen — den vom Kontakt geteilten Namen genauso wie den
+  // Verwalter-Namen eines verknüpften Kindes (Aras: „mein Eintrag soll angezeigt
+  // werden, nicht was der Kontakt bei sich hat"). Steht bewusst VOR dem
+  // Gelöschtes-Konto-Block: ist das Konto weg, bleibt „Gelöschtes Konto" stehen,
+  // da hilft auch der schönste Spitzname nichts mehr.
+  for (const entry of byId.values()) {
+    if (entry.kind !== "person") continue;
+    const nick = localContactNickname(entry.id);
+    if (nick) entry.name = nick;
   }
 
   // 74: Kontakte mit gelöschtem Konto als „Gelöschtes Konto" ohne Bild zeigen —

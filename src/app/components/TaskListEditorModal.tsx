@@ -31,7 +31,16 @@ export interface TaskListEditorPatch {
 
 export interface ContactPickerEntry {
   deviceId: string;
+  /**
+   * Der Name, der als Mitglieds-Name GESPEICHERT und mit der Aufgabe/Liste
+   * VERSCHICKT wird — ohne meinen rein lokalen Spitznamen (732).
+   */
   displayName: string;
+  /**
+   * 732 (Forgejo #70): Was im Picker ANGEZEIGT wird — hier gewinnt mein
+   * eigener lokaler Spitzname. Fehlt er, gilt `displayName`.
+   */
+  label?: string;
 }
 
 interface Props {
@@ -150,7 +159,7 @@ const TaskListEditorModal: FC<Props> = ({
               <div className="flex flex-wrap gap-1.5 mb-2">
                 {memberIds.map((id) => {
                   const c = availableContacts.find((ct) => ct.deviceId === id);
-                  const name = memberMap.get(id)?.name ?? c?.displayName ?? id.slice(0, 8);
+                  const name = c?.label ?? memberMap.get(id)?.name ?? c?.displayName ?? id.slice(0, 8);
                   // Schildchen (0.1.39): der Baustein macht das Schildchen mit
                   // Entfernen-Kreuz 44 px hoch — von Hand war das Kreuz 12 px
                   // und trug als Namen nur „Schließen", ohne zu sagen WEN es
@@ -208,7 +217,7 @@ const TaskListEditorModal: FC<Props> = ({
                             selected ? "bg-warning-soft text-warning" : "text-fg-muted hover:bg-surface-2"
                           }`}
                         >
-                          <span className="truncate">{c.displayName}</span>
+                          <span className="truncate">{c.label ?? c.displayName}</span>
                           {selected && <Check size={14} className="text-warning shrink-0" aria-hidden="true" />}
                         </button>
                       );

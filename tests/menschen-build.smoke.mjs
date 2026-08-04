@@ -41,6 +41,9 @@ globalThis.removeEventListener = () => {};
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
 
 const { buildMenschenEntries } = await import("../src/app/lib/menschen.ts");
+// 732: derselbe Namens-Vorrang muss auch im zentralen Auflöser greifen (er
+// bedient Anruf-Banner, Verwalter-Posteingang und die Kontakt-Picker).
+const { resolveSenderDisplayName, resolveShareableSenderName } = await import("../src/app/lib/app-helpers.ts");
 
 // ── Test-Helfer ──────────────────────────────────────────────────────────────
 let failed = 0;
@@ -75,6 +78,8 @@ const K = {
   categories: "aregoland_contact_categories",
   identity: "aregoland_identity",
   accountDevices: "aregoland_account_devices",
+  notes: "aregoland_contact_notes",
+  linkedChildren: "aregoland_linked_children",
 };
 
 // ── 1. Zusammenführung: Chat + Anruf für dieselbe ID = EIN Eintrag ───────────
@@ -168,6 +173,107 @@ console.log("\n── Überlagerung: geteilter Name = Geräte-ID (711) ──");
   });
   const jane = byId(buildMenschenEntries(), "jane");
   eq(jane.name, "AL-JANE", "ohne Spitzname fällt die Anzeige auf die AL-ID, nie auf die Geräte-ID");
+}
+
+// ── 4c. 732 (Forgejo #70): eigener lokaler Spitzname schlägt alles ───────────
+console.log("\n── Überlagerung: eigener lokaler Spitzname (732) ──");
+{
+  // Aras: „mein Eintrag soll angezeigt werden, nicht was der Kontakt bei sich
+  // hat." Der lokale Spitzname steht über dem geteilten Profil UND über dem
+  // Verwalter-Namen eines verknüpften Kindes.
+  seed({
+    [K.chats]: [
+      { id: "kim", name: "Schnappschuss", avatarUrl: "", isGroup: false, lastMessage: "x", time: "09:00", sortKey: 1000, unreadCount: 0, roomId: "" },
+    ],
+    [K.contacts]: [{ deviceId: "kim", displayName: "Kim Kontakt", alId: "AL-KIM" }],
+    [K.shared]: { kim: { displayName: "So nennt Kim sich selbst", updatedAt: "2026-01-01T00:00:00.000Z" } },
+    [K.notes]: { kim: { nickname: "Kimmy" } },
+  });
+  const kim = byId(buildMenschenEntries(), "kim");
+  eq(kim.name, "Kimmy", "lokaler Spitzname schlägt den vom Kontakt geteilten Namen");
+
+  seed({
+    [K.contacts]: [{ deviceId: "lena", displayName: "Lena Kontakt" }],
+    [K.linkedChildren]: [{ childId: "lena", displayName: "Lena (vom Verwalter)", alId: "AL-LENA" }],
+    [K.notes]: { lena: { nickname: "Lenchen" } },
+  });
+  const lena = byId(buildMenschenEntries(), "lena");
+  eq(lena.name, "Lenchen", "lokaler Spitzname schlägt auch den Verwalter-Namen des verknüpften Kindes");
+
+  // Ein „Spitzname", der selbst eine rohe Geräte-ID ist, wird nie angezeigt.
+  const rawId = "aabbccddeeff001122334455"; // 24 Hex → isDeviceId === true
+  seed({
+    [K.contacts]: [{ deviceId: "milo", displayName: "Milo Kontakt" }],
+    [K.notes]: { milo: { nickname: rawId } },
+  });
+  const milo = byId(buildMenschenEntries(), "milo");
+  eq(milo.name, "Milo Kontakt", "Spitzname = rohe Geräte-ID wird ignoriert (439k/711)");
+
+  // Nur eine andere Notiz (kein Spitzname) ändert den Namen nicht.
+  seed({
+    [K.contacts]: [{ deviceId: "nora", displayName: "Nora Kontakt" }],
+    [K.notes]: { nora: { phone: "0123", note: "Turnverein" } },
+  });
+  const nora = byId(buildMenschenEntries(), "nora");
+  eq(nora.name, "Nora Kontakt", "Notiz ohne Spitzname lässt den Namen unberührt");
+
+  // Gelöschtes Konto bleibt stärker als der Spitzname.
+  seed({
+    [K.contacts]: [{ deviceId: "olaf", displayName: "Olaf Kontakt" }],
+    [K.notes]: { olaf: { nickname: "Olli" } },
+    [K.deleted]: ["olaf"],
+  });
+  const olaf = byId(buildMenschenEntries(), "olaf");
+  eq(olaf.name, "Gelöschtes Konto", "gelöschtes Konto schlägt auch den lokalen Spitznamen");
+
+  // Zentraler Auflöser (Anruf-Banner, Verwalter-Posteingang, Freigabe-Picker):
+  // der Spitzname steht dort als OBERSTE Stufe.
+  seed({
+    [K.contacts]: [{ deviceId: "pia", displayName: "Pia Kontakt", alId: "AL-PIA" }],
+    [K.shared]: { pia: { displayName: "Pia selbst", updatedAt: "2026-01-01T00:00:00.000Z" } },
+    [K.notes]: { pia: { nickname: "Pialein" } },
+  });
+  eq(resolveSenderDisplayName("pia"), "Pialein", "resolveSenderDisplayName: Spitzname vor allen anderen Quellen");
+  seed({
+    [K.contacts]: [{ deviceId: "pia", displayName: "Pia Kontakt", alId: "AL-PIA" }],
+    [K.shared]: { pia: { displayName: "Pia selbst", updatedAt: "2026-01-01T00:00:00.000Z" } },
+  });
+  eq(resolveSenderDisplayName("pia"), "Pia Kontakt", "ohne Spitzname bleibt die bisherige Reihenfolge unverändert");
+
+  // Eine offene Kontakt-Anfrage baut ihren Eintrag direkt (ohne die Überlagerung
+  // oben) — auch dort gewinnt mein eigener Spitzname vor dem mitgeschickten Namen.
+  seed({
+    [K.requests]: [{ deviceId: "quinn", displayName: "So nennt Quinn sich", receivedAt: 9000 }],
+    [K.notes]: { quinn: { nickname: "Quinnie" } },
+  });
+  const quinn = byId(buildMenschenEntries(), "quinn");
+  eq(quinn.name, "Quinnie", "Kontakt-Anfrage zeigt meinen Spitznamen statt des mitgeschickten Namens");
+}
+
+// ── 4d. 732: der Spitzname bleibt LOKAL — nichts davon auf die Leitung ───────
+console.log("\n── Spitzname verlässt das Gerät nicht (732) ──");
+{
+  // Namen, die in eine Gruppen-Mitgliederliste, einen Roster oder eine
+  // Einladung geschrieben und damit VERSCHICKT werden, laufen über
+  // resolveShareableSenderName — dort darf der Spitzname nie auftauchen
+  // (contact-notes.ts: „wird NICHT an den Kontakt geteilt und NICHT über P2P
+  // verschickt"). Sonst erführe der Kontakt, wie ich ihn bei mir nenne.
+  seed({
+    [K.contacts]: [{ deviceId: "rex", displayName: "Rex Kontakt", alId: "AL-REX" }],
+    [K.shared]: { rex: { displayName: "Rex selbst", updatedAt: "2026-01-01T00:00:00.000Z" } },
+    [K.notes]: { rex: { nickname: "Rexi" } },
+  });
+  // Ohne Spitzname greift die normale Reihenfolge: Kontakt-Eintrag vor geteiltem Profil.
+  eq(resolveShareableSenderName("rex"), "Rex Kontakt", "versendbarer Name enthält den Spitznamen NICHT");
+  eq(resolveSenderDisplayName("rex"), "Rexi", "die Anzeige daneben zeigt ihn weiterhin");
+
+  // Ohne Spitzname sind beide Wege identisch — die versendbare Fassung ändert
+  // sonst nichts an der bisherigen Reihenfolge.
+  seed({
+    [K.contacts]: [{ deviceId: "rex", displayName: "Rex Kontakt", alId: "AL-REX" }],
+    [K.shared]: { rex: { displayName: "Rex selbst", updatedAt: "2026-01-01T00:00:00.000Z" } },
+  });
+  eq(resolveShareableSenderName("rex"), resolveSenderDisplayName("rex"), "ohne Spitzname sind beide Wege gleich");
 }
 
 // ── 5. Überlagerung: gelöschtes Konto schlägt ALLES (auch geteiltes Profil) ──

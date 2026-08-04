@@ -14,6 +14,7 @@ import { X, UserPlus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { BottomSheet, DialogTitle } from '@/app/components/ui/AppDialog';
 import { loadContacts, type StoredContact } from '@/app/auth/contacts';
+import { localContactNickname } from '@/app/lib/app-helpers';
 import TextField from './TextField';
 
 interface AddParticipantSheetProps {
@@ -30,16 +31,26 @@ export default function AddParticipantSheet({
   const { t } = useTranslation();
   const [search, setSearch] = useState('');
 
+  // 732 (Forgejo #70): Angezeigt und gesucht wird mit meinem eigenen lokalen
+  // Spitznamen, sofern gesetzt.
+  //
+  // ACHTUNG — der Spitzname bleibt NUR in der Anzeige: `onSelect` bekommt den
+  // UNVERÄNDERTEN Kontakt zurück. Der Aufrufer (`SpacesScreen`) schreibt den
+  // übergebenen `displayName` in den Haus-Roster und verteilt ihn per
+  // `sendSpaceSync` an die anderen Mitglieder — ein lokaler Spitzname ist
+  // ausdrücklich rein lokal (`contact-notes.ts`) und darf nie auf die Leitung.
   const contacts = useMemo(() => {
     const all = loadContacts();
     const excluded = new Set(excludeIds);
-    return all.filter(c => !excluded.has(c.deviceId));
+    return all
+      .filter(c => !excluded.has(c.deviceId))
+      .map(c => ({ contact: c, name: localContactNickname(c.deviceId) || c.displayName }));
   }, [excludeIds, open]); // reload when sheet opens
 
   const filtered = useMemo(() => {
     if (!search.trim()) return contacts;
     const q = search.toLowerCase();
-    return contacts.filter(c => c.displayName.toLowerCase().includes(q));
+    return contacts.filter(c => c.name.toLowerCase().includes(q));
   }, [contacts, search]);
 
   return (
@@ -83,7 +94,7 @@ export default function AddParticipantSheet({
               {search.trim() ? t('call.noContactsFound') : t('call.noContacts')}
             </p>
           ) : (
-            filtered.map(contact => (
+            filtered.map(({ contact, name }) => (
               <button
                 key={contact.deviceId}
                 onClick={() => {
@@ -94,10 +105,10 @@ export default function AddParticipantSheet({
               >
                 {/* Avatar: Initialen */}
                 <div className="w-10 h-10 rounded-full bg-icon-blue-solid text-white flex items-center justify-center font-bold text-sm shrink-0">
-                  {contact.displayName.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()}
+                  {name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()}
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="text-fg text-sm font-medium truncate">{contact.displayName}</p>
+                  <p className="text-fg text-sm font-medium truncate">{name}</p>
                   <p className="text-fg-muted text-xs truncate">{contact.deviceId.slice(0, 12)}...</p>
                 </div>
                 <UserPlus size={18} className="text-fg-muted shrink-0" aria-hidden="true" />

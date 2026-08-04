@@ -100,7 +100,16 @@ export interface TaskEditorPatch {
 
 export interface ContactPickerEntry {
   deviceId: string;
+  /**
+   * Der Name, der als Mitglieds-Name GESPEICHERT und mit der Aufgabe/Liste
+   * VERSCHICKT wird — ohne meinen rein lokalen Spitznamen (732).
+   */
   displayName: string;
+  /**
+   * 732 (Forgejo #70): Was im Picker ANGEZEIGT wird — hier gewinnt mein
+   * eigener lokaler Spitzname. Fehlt er, gilt `displayName`.
+   */
+  label?: string;
 }
 
 interface Props {
@@ -1083,7 +1092,7 @@ export default function TaskEditorModal({
                       key={id}
                       className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-accent-soft text-accent text-xs font-medium"
                     >
-                      {dot}{c?.displayName ?? id.slice(0, 8)}
+                      {dot}{c?.label ?? c?.displayName ?? id.slice(0, 8)}
                       {!readOnly && (
                         <button
                           type="button"
@@ -1130,7 +1139,7 @@ export default function TaskEditorModal({
                           selected ? "bg-accent-soft text-accent" : "text-fg-muted hover:bg-surface-2"
                         }`}
                       >
-                        <span className="truncate">{c.displayName}</span>
+                        <span className="truncate">{c.label ?? c.displayName}</span>
                         {selected && <Check size={14} className="text-accent shrink-0" aria-hidden="true" />}
                       </button>
                     );

@@ -53,7 +53,7 @@ import { loadTasks, loadTaskLists, addTask, addTaskList, setListMembers } from "
 import { loadInvitations, invitationsToEvents, updateRsvp, keepRevokedInvitation, deleteRevokedInvitation, type ReceivedInvitation } from "@/app/lib/calendar-invitations";
 import { loadContacts, type StoredContact } from "@/app/auth/contacts";
 import { loadContactNotes } from "@/app/lib/contact-notes";
-import { resolveSenderDisplayName } from "@/app/lib/app-helpers";
+import { localContactNickname, resolveShareableSenderName } from "@/app/lib/app-helpers";
 import { isDeviceId } from "@/app/auth/crypto";
 import { loadIdentity, isChildAccount, getVerwalter } from "@/app/auth/identity";
 import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
@@ -146,12 +146,28 @@ const STORAGE_KEY = "aregoland_calendar_events";
  * Aufgaben-Zuweisungen und die Suche — nie die rohe Geräte-ID. Ein bereits
  * gespeicherter echter Name (`snapshot`) gewinnt; ist er selbst eine Geräte-ID
  * (namenloses Konto / Alt-Kontakt vor der Namensfreigabe), greift die zentrale
- * Auflösung {@link resolveSenderDisplayName} (Kontakt → geteiltes Profil →
+ * Auflösung {@link resolveShareableSenderName} (Kontakt → geteiltes Profil →
  * Spitzname → AL-ID → „Unbekannt"), die die ID nie durchreicht.
+ *
+ * 732: Diese Fassung enthält BEWUSST NICHT meinen eigenen lokalen Spitznamen.
+ * Ihr Ergebnis wird als `TaskInvitedMember.name` / `EventInvitee.displayName`
+ * GESPEICHERT und mit der Aufgabe bzw. Einladung VERSCHICKT — der Spitzname ist
+ * rein lokal (`contact-notes.ts`) und darf da nicht hinein. Für alles, was nur
+ * angezeigt wird, gibt es {@link pickerLabel}.
  */
 function pickerName(deviceId: string, snapshot?: string): string {
   if (snapshot && !isDeviceId(snapshot)) return snapshot;
-  return resolveSenderDisplayName(deviceId);
+  return resolveShareableSenderName(deviceId);
+}
+
+/**
+ * Anzeige-Fassung von {@link pickerName}: mein eigener lokaler Spitzname gewinnt
+ * (732, Forgejo #70 — „mein Eintrag soll angezeigt werden, nicht was der Kontakt
+ * bei sich hat"). Nur für Text, der auf dem Bildschirm landet — nie für Werte,
+ * die gespeichert oder gesendet werden.
+ */
+function pickerLabel(deviceId: string, snapshot?: string): string {
+  return localContactNickname(deviceId) || pickerName(deviceId, snapshot);
 }
 
 function loadEvents(): CalendarEvent[] {
@@ -2674,7 +2690,7 @@ export default function CalendarScreen({
                       onClick={() => setSearchInvitees((prev) => prev.filter((x) => x !== id))}
                       className="inline-flex items-center gap-1 bg-accent-soft text-accent text-[11px] font-medium px-2 py-1 rounded-full hover:bg-accent-soft transition-colors"
                     >
-                      {`${t('calendar.searchFilterInvitee')}: ${pickerName(c.deviceId, c.displayName)}`}
+                      {`${t('calendar.searchFilterInvitee')}: ${pickerLabel(c.deviceId, c.displayName)}`}
                       <X size={11} aria-hidden="true" />
                     </button>
                   );
@@ -2793,7 +2809,7 @@ export default function CalendarScreen({
                                     : "bg-surface border-line text-fg-muted hover:text-fg"
                                 }`}
                               >
-                                {pickerName(c.deviceId, c.displayName)}
+                                {pickerLabel(c.deviceId, c.displayName)}
                               </button>
                             );
                           })}
@@ -3299,7 +3315,10 @@ export default function CalendarScreen({
         const allTasks = loadTasks();
         const contacts: ContactPickerEntry[] = loadContacts().map((c) => ({
           deviceId: c.deviceId,
+          // `displayName` wird als Mitglieds-Name gespeichert/verschickt (ohne
+          // Spitzname), `label` ist die reine Anzeige (mit Spitzname, 732).
           displayName: pickerName(c.deviceId, c.displayName),
+          label: pickerLabel(c.deviceId, c.displayName),
         }));
         const today = toDateStr(new Date());
         const defaultDue = alltagDay && alltagDay !== today ? alltagDay : undefined;
@@ -3327,7 +3346,10 @@ export default function CalendarScreen({
         const myDeviceId = identity?.deviceId ?? "";
         const contacts: ContactPickerEntry[] = loadContacts().map((c) => ({
           deviceId: c.deviceId,
+          // `displayName` wird als Mitglieds-Name gespeichert/verschickt (ohne
+          // Spitzname), `label` ist die reine Anzeige (mit Spitzname, 732).
           displayName: pickerName(c.deviceId, c.displayName),
+          label: pickerLabel(c.deviceId, c.displayName),
         }));
         return (
           <TaskListEditorModal
@@ -5164,7 +5186,7 @@ export function EventFormModal({
                   const c = contacts.find((ct) => ct.deviceId === id);
                   return (
                     <span key={id} className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-icon-violet-soft text-icon-violet text-xs font-medium">
-                      {pickerName(id, c?.displayName)}
+                      {pickerLabel(id, c?.displayName)}
                       <button onClick={() => toggleInvitee(id)} aria-label={t('common.delete')} className="hover:text-fg"><X size={12} aria-hidden="true" /></button>
                     </span>
                   );
@@ -5195,7 +5217,7 @@ export function EventFormModal({
                         selected ? "bg-icon-violet-soft text-icon-violet" : "text-fg-muted hover:bg-surface-2"
                       }`}
                     >
-                      <span className="truncate">{pickerName(c.deviceId, c.displayName)}</span>
+                      <span className="truncate">{pickerLabel(c.deviceId, c.displayName)}</span>
                       {selected && <Check size={14} className="text-icon-violet shrink-0" aria-hidden="true" />}
                     </button>
                   );
@@ -5349,7 +5371,7 @@ export function EventFormModal({
                         checked ? 'bg-icon-violet-soft text-icon-violet' : 'text-fg-muted hover:bg-surface-2'
                       }`}
                     >
-                      <span className="truncate">{pickerName(id, c?.displayName)}</span>
+                      <span className="truncate">{pickerLabel(id, c?.displayName)}</span>
                       {checked && <Check size={14} className="text-icon-violet shrink-0" />}
                     </button>
                   );
@@ -5505,7 +5527,7 @@ function EventDetailModal({
                     inv.status === "declined" ? "bg-danger" :
                     inv.status === "maybe" ? "bg-warning" : "bg-surface-2"
                   }`} />
-                  <span className="text-fg-muted">{pickerName(inv.deviceId, inv.displayName)}</span>
+                  <span className="text-fg-muted">{pickerLabel(inv.deviceId, inv.displayName)}</span>
                   <span className="text-xs text-fg-muted">{t(`calendar.rsvp${inv.status.charAt(0).toUpperCase() + inv.status.slice(1)}`)}</span>
                 </div>
               ))}
@@ -5671,7 +5693,7 @@ function loadPickerEntries(): PickerEntry[] {
   const savedCats: Record<string, string[]> = (() => { try { return JSON.parse(localStorage.getItem('aregoland_contact_categories') ?? '{}'); } catch { return {}; } })();
   const contacts: PickerEntry[] = loadContacts().map((c) => ({
     id: c.deviceId,
-    label: pickerName(c.deviceId, c.displayName),
+    label: pickerLabel(c.deviceId, c.displayName),
     kind: 'contact' as const,
   }));
   const tabs = loadTabs().filter(t => t.id !== 'all' && !t.hidden);

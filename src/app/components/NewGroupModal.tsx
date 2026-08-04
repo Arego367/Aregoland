@@ -6,7 +6,7 @@ import Button from "./Button";
 import TextField from "./TextField";
 import type { UserIdentity } from "@/app/auth/identity";
 import { loadContacts } from "@/app/auth/contacts";
-import { resolveSenderDisplayName } from "@/app/lib/app-helpers";
+import { resolveSenderDisplayName, resolveShareableSenderName } from "@/app/lib/app-helpers";
 import { createGroup, type GroupMember } from "@/app/lib/menschen-group-members";
 import { savePersistedChat } from "@/app/lib/chats";
 import SettingRow from "./SettingRow";
@@ -28,11 +28,20 @@ const CREATE_AREA_OPTIONS: { key: GroupAreaKey; label: string }[] = [
  * persistiert, der Aufrufer übernimmt announce + Chat-Öffnen (`onCreated`).
  */
 
-/** Mitglieder-Picker-Quelle: Kontakte, Name über den kanonischen Resolver. */
-function loadGroupCandidates(): { deviceId: string; displayName: string }[] {
+/**
+ * Mitglieder-Picker-Quelle: Kontakte, Name über den kanonischen Resolver.
+ *
+ * 732: ZWEI Namen pro Kandidat, und das ist Absicht. `label` ist der angezeigte
+ * Name und enthält meinen eigenen lokalen Spitznamen (Forgejo #70). `displayName`
+ * ist der Name, der in die Gruppen-Mitgliederliste geschrieben und per
+ * `group_announce`/Gruppen-Nachricht an ALLE Mitglieder verschickt wird — dort
+ * darf der Spitzname nicht hinein, er ist rein lokal (`contact-notes.ts`).
+ */
+function loadGroupCandidates(): { deviceId: string; displayName: string; label: string }[] {
   return loadContacts().map((c) => ({
     deviceId: c.deviceId,
-    displayName: resolveSenderDisplayName(c.deviceId),
+    displayName: resolveShareableSenderName(c.deviceId),
+    label: resolveSenderDisplayName(c.deviceId),
   }));
 }
 
@@ -171,9 +180,9 @@ export default function NewGroupModal({
                 className="w-full min-h-[44px] px-4 py-3 flex items-center gap-3 hover:bg-surface text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
                 <div className="shrink-0 w-10 h-10 rounded-full overflow-hidden bg-icon-blue-solid text-white flex items-center justify-center">
-                  <span className="text-xs font-bold select-none">{getInitials(c.displayName)}</span>
+                  <span className="text-xs font-bold select-none">{getInitials(c.label)}</span>
                 </div>
-                <p className="text-sm font-medium text-fg truncate flex-1">{c.displayName}</p>
+                <p className="text-sm font-medium text-fg truncate flex-1">{c.label}</p>
                 <span className={`shrink-0 w-5 h-5 rounded-md border-2 ${isPicked ? "bg-accent border-accent" : "border-line"} flex items-center justify-center transition-colors`}>
                   {isPicked && <Check size={12} className="text-accent-fg" aria-hidden="true" />}
                 </span>

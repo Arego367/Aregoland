@@ -109,6 +109,7 @@ import {
 import WeekPlanDialog, { WeekPlanImpulse } from "./WeekPlanDialog";
 import { loadIdentity } from "@/app/auth/identity";
 import { loadContacts } from "@/app/auth/contacts";
+import { localContactNickname } from "@/app/lib/app-helpers";
 import Button from "./Button";
 import CollapsibleSection from "./CollapsibleSection";
 import TextField from "./TextField";
@@ -358,11 +359,18 @@ export default function DayView({
   const myName = identity?.displayName ?? "";
 
   // Kontakt-Picker für Mitglieder-Auswahl (1108d).
+  //
+  // 732 (Forgejo #70): ZWEI Namen, und das ist Absicht. `displayName` ist der
+  // Name, den `buildInvitedMembers` als `TaskInvitedMember.name` in die Aufgabe
+  // schreibt — die geht per Sync an alle Mitglieder, dort darf mein rein lokaler
+  // Spitzname nicht hinein (`contact-notes.ts`). `label` ist die reine Anzeige im
+  // Picker, dort gewinnt der Spitzname.
   const contactPicker: ContactPickerEntry[] = useMemo(() => {
     void contactsVersion;
     return loadContacts().map((c) => ({
       deviceId: c.deviceId,
       displayName: c.displayName,
+      label: localContactNickname(c.deviceId) || c.displayName,
     }));
   }, [contactsVersion]);
 
@@ -448,6 +456,8 @@ export default function DayView({
     window.addEventListener("aregoland-recipes-changed", refreshMeals);
     window.addEventListener(WEEK_PLAN_CHANGED_EVENT, refreshWeekPlan);
     window.addEventListener("aregoland-contacts-changed", refreshContacts);
+    // 732: Der eigene lokale Spitzname überlagert den Picker-Namen.
+    window.addEventListener("aregoland-contact-notes-changed", refreshContacts);
     window.addEventListener("aregoland:room-tasks-changed", refreshFromSpaces);
     window.addEventListener("aregoland:spaces-changed", refreshFromSpaces);
     window.addEventListener("aregoland-linked-children-updated", refreshFromSpaces);
@@ -466,6 +476,7 @@ export default function DayView({
       window.removeEventListener("aregoland-recipes-changed", refreshMeals);
       window.removeEventListener(WEEK_PLAN_CHANGED_EVENT, refreshWeekPlan);
       window.removeEventListener("aregoland-contacts-changed", refreshContacts);
+      window.removeEventListener("aregoland-contact-notes-changed", refreshContacts);
       window.removeEventListener("aregoland:room-tasks-changed", refreshFromSpaces);
       window.removeEventListener("aregoland:spaces-changed", refreshFromSpaces);
       window.removeEventListener("aregoland-linked-children-updated", refreshFromSpaces);

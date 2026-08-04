@@ -57,6 +57,19 @@ export function saveContactNote(deviceId: string, fields: ContactNote): void {
   if (Object.keys(next).length === 0) delete all[deviceId];
   else all[deviceId] = next;
   try { localStorage.setItem(NOTES_KEY, JSON.stringify(all)); } catch { /* Quota — Notiz nicht kritisch */ }
+  notifyContactNotesChanged();
+}
+
+/**
+ * 732: Der lokale Spitzname (`nickname`) ist seit Forgejo #70 ein ANZEIGE-Name
+ * und schlägt jede andere Namens-Quelle — die Menschen-Liste und der Chat-Kopf
+ * müssen ihn darum sofort nachziehen, sonst steht nach dem Tippen noch der alte
+ * Name da. Bewusst ein EIGENES Ereignis statt `aregoland-contacts-changed`: an
+ * dem hängt u.a. der native Anruf-Kontakt-Abgleich, und das Notiz-Feld schreibt
+ * bei JEDEM Tastendruck — der schwere Abgleich soll dabei nicht mitlaufen.
+ */
+function notifyContactNotesChanged(): void {
+  try { window.dispatchEvent(new CustomEvent('aregoland-contact-notes-changed')); } catch { /* kein window */ }
 }
 
 /** Löscht die Notizen eines einzelnen Kontakts — beim Entfernen des Kontakts. */
@@ -65,9 +78,11 @@ export function deleteContactNote(deviceId: string): void {
   if (!(deviceId in all)) return;
   delete all[deviceId];
   localStorage.setItem(NOTES_KEY, JSON.stringify(all));
+  notifyContactNotesChanged();
 }
 
 /** Löscht alle Kontakt-Notizen — für vollständigen Account-Reset. */
 export function deleteAllContactNotes(): void {
   localStorage.removeItem(NOTES_KEY);
+  notifyContactNotesChanged();
 }

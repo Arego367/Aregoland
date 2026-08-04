@@ -9,6 +9,7 @@ import { forwardStrangerRequestToGuardians } from "@/app/lib/parent-inbox";
 import { loadGroupMembers, type GroupMember } from "@/app/lib/menschen-group-members";
 import { deriveRoomId } from "@/app/auth/share";
 import { loadContacts } from "@/app/auth/contacts";
+import { getContactNote } from "@/app/lib/contact-notes";
 import { findContactByDevice } from "@/app/lib/contact-device-rosters";
 import { getSharedContactProfile } from "@/app/lib/shared-contact-profiles";
 import { loadPersistedChats } from "@/app/lib/chats";
@@ -32,12 +33,34 @@ export function readNotifSettings() {
 }
 
 /**
+ * Der von MIR SELBST lokal vergebene Spitzname eines Kontakts
+ * (`ContactNote.nickname` aus `contact-notes.ts` — rein lokal pro Gerät, wird nie
+ * geteilt und nie über P2P verschickt).
+ *
+ * 732 (Forgejo #70): Ein selbst vergebener Spitzname war reine Notiz und wurde
+ * nirgends als Anzeigename genutzt — die App zeigte weiter den Namen, den der
+ * Kontakt bei sich gesetzt hat (Aras: „mein Eintrag soll angezeigt werden, nicht
+ * was der Kontakt bei sich hat"). Er hat darum überall Vorrang, wo der
+ * Einzelkontakt namentlich erscheint.
+ *
+ * Liefert den getrimmten Spitznamen, sofern gesetzt und selbst keine rohe
+ * Geräte-ID (439k/711 — eine Kennung ist nie ein Anzeigename), sonst `""`, damit
+ * Verwender ihn direkt als `localContactNickname(id) || …` verketten können.
+ */
+export function localContactNickname(deviceId: string): string {
+  if (!deviceId) return "";
+  const nick = getContactNote(deviceId)?.nickname?.trim();
+  return nick && !isDeviceId(nick) ? nick : "";
+}
+
+/**
  * 320a: Resolves a sender's display name from the local directory by their
  * Aregoland-ID. The incoming-message/call-signal receive points carry no name,
  * so without this lookup the raw ID would surface in the guardian inbox AND in
  * the incoming-call banner (424h). Priority order — same as the chat header (419):
- * linked-child name → contact store → contact-shared profile (displayName,
- * then nickname) → existing chat entry → AL-ID as a readable last resort →
+ * eigener lokaler Spitzname (732) → linked-child name → contact store →
+ * contact-shared profile (displayName, then nickname) → existing chat entry →
+ * AL-ID as a readable last resort →
  * „Unbekannt" placeholder (439k: never the raw device-ID, Forgejo #23/#59).
  * Every name source is filtered through {@link isDeviceId} so a value that is
  * itself a bare device-ID (nameless account whose displayName defaults to the
@@ -51,13 +74,41 @@ export function resolveSenderDisplayName(deviceId: string): string {
 }
 
 /**
+ * Wie {@link resolveSenderDisplayName}, aber OHNE meinen eigenen lokalen
+ * Spitznamen — für Namen, die das Gerät VERLASSEN.
+ *
+ * 732: Der Spitzname aus `ContactNote` ist ausdrücklich rein lokal (er wird nie
+ * geteilt und nie über P2P verschickt, siehe `contact-notes.ts`). Er gehört in
+ * jede Anzeige, aber in KEINE Struktur, die verschickt oder abgeglichen wird —
+ * sonst erführe der Kontakt (oder eine ganze Gruppe), wie ich ihn bei mir nenne.
+ * Wer einen aufgelösten Namen in eine Gruppen-Mitgliederliste, einen Roster,
+ * eine Einladung oder sonst etwas schreibt, das gesendet wird, nimmt DIESE
+ * Funktion; für alles rein Angezeigte {@link resolveSenderDisplayName}.
+ */
+export function resolveShareableSenderName(deviceId: string): string {
+  return resolveKnownSenderName(deviceId, { withLocalNickname: false })
+    ?? i18n.t("menschen.unknownLabel");
+}
+
+/**
  * Wie {@link resolveSenderDisplayName}, liefert aber `null` statt des
  * Platzhalters, wenn nirgends ein Name und keine AL-ID bekannt ist. Verwender,
  * die den Unterschied brauchen (z.B. die Haus-Mitgliederliste: bei unbekanntem
  * Namen die technische Kennung als Unterscheidungsmerkmal dazuschreiben),
  * fragen hier statt den übersetzten Platzhalter-Text zu vergleichen.
  */
-export function resolveKnownSenderName(deviceId: string): string | null {
+export function resolveKnownSenderName(
+  deviceId: string,
+  opts?: { withLocalNickname?: boolean },
+): string | null {
+  // 732 (Forgejo #70): Mein eigener, lokal vergebener Spitzname schlägt JEDE
+  // andere Quelle — auch den Namen, den der Kontakt selbst gesetzt hat. Nur für
+  // Namen, die gesendet werden, wird er abgeschaltet
+  // ({@link resolveShareableSenderName}) — er ist rein lokal.
+  if (opts?.withLocalNickname !== false) {
+    const localNick = localContactNickname(deviceId);
+    if (localNick) return localNick;
+  }
   // 424h/419: Der vom Verwalter im FamilyTab vergebene Name eines verknüpften
   // Kindes liegt NUR im linked_children-Cache — nicht im Kontakt-Eintrag und nicht
   // im geteilten Profil. Ohne diese Quelle zeigte ein eingehender Anruf von einem
@@ -198,11 +249,19 @@ export function resolveContactAlId(deviceId: string): string | null {
  * profile → chat entry) via {@link resolveSenderDisplayName}. The raw ID is only
  * surfaced when no name exists anywhere (Aras 363z: „ID nur dann wenn keine
  * Vorname/Name/Spitzname vorhanden ist").
+ *
+ * 732 (Forgejo #70): Habe ich zu der Kennung selbst einen lokalen Spitznamen
+ * hinterlegt, gewinnt er auch hier vor dem mitgeschickten Selbst-Namen — sonst
+ * bliebe der Anfrage-Eintrag in der Menschen-Liste die einzige Stelle, die
+ * meinen eigenen Namen übergeht (er wird dort direkt gebaut und läuft nicht
+ * durch die Überlagerung in `buildMenschenEntries`).
  */
 export function resolveContactRequestName(req: {
   deviceId: string;
   displayName?: string;
 }): string {
+  const localNick = localContactNickname(req.deviceId);
+  if (localNick) return localNick;
   if (req.displayName && req.displayName !== req.deviceId) return req.displayName;
   return resolveSenderDisplayName(req.deviceId);
 }

@@ -30,6 +30,7 @@ import ActionRow from "@/app/components/ActionRow";
 import { loadIdentity, getSigningKey } from "@/app/auth/identity";
 import { isDeviceId } from "@/app/auth/crypto";
 import { sendContactShare } from "@/app/lib/contact-pairing";
+import { resolveShareableSenderName } from "@/app/lib/app-helpers";
 
 interface ContactDetailModalProps {
   contact: Contact | null;
@@ -172,6 +173,14 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
     : rawSharedName && !isDeviceId(rawSharedName)
       ? rawSharedName
       : contactAlId || t('menschen.unknownLabel');
+  // 732: `sharedName` ist der ANGEZEIGTE Name. Er speist sich aus `contact.name`,
+  // und der trägt seit Forgejo #70 meinen eigenen lokalen Spitznamen (der Chat-Kopf
+  // reicht ihn so herein) — für die Anzeige genau richtig. Zwei Werte gehen aber
+  // RAUS: der weiterempfohlene Kontakt (`sendContactShare`) und die Freigabe ans
+  // eigene Kind (`approveContactForChild`). Dort darf mein Spitzname nicht hinein
+  // (`contact-notes.ts`: rein lokal) — der Empfänger soll erfahren, wie der Kontakt
+  // wirklich heißt, nicht wie ich ihn bei mir nenne.
+  const shareableName = isGroup ? sharedName : resolveShareableSenderName(contact.id);
   const sharedAvatar = (!isGroup && sharedProfile?.avatarBase64) || contact.avatar;
   const sharedStatus = !isGroup ? sharedProfile?.status?.trim() : undefined;
 
@@ -220,7 +229,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
         guardianId: id.deviceId,
         childId: child.childId,
         contactDeviceId: contact.id,
-        contactDisplayName: stored.displayName || sharedName,
+        contactDisplayName: stored.displayName || shareableName,
         contactPublicKeyJwk: stored.publicKeyJwk,
         childPublicKeyJwk: getChildPublicKey(child.childId),
       });
@@ -291,9 +300,10 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
     try {
       const ok = await sendContactShare(id, targetDeviceId, {
         deviceId: contact.id,
-        // 463: sharedName ist bereits Geräte-ID-sicher (fällt auf AL-ID/Platzhalter
-        // zurück), damit der Empfänger nie nur den Krypto-Fingerabdruck als Name sieht.
-        displayName: sharedName,
+        // 463: der Name ist Geräte-ID-sicher (fällt auf AL-ID/Platzhalter zurück),
+        // damit der Empfänger nie nur den Krypto-Fingerabdruck als Name sieht.
+        // 732: und ohne meinen rein lokalen Spitznamen — der geht nie raus.
+        displayName: shareableName,
       });
       if (ok) {
         const target = shareTargets.find((c) => c.deviceId === targetDeviceId);

@@ -14,6 +14,7 @@ import Button from "./Button";
 import TextField from "./TextField";
 import Toggle from "./Toggle";
 import { loadContacts, type StoredContact } from "@/app/auth/contacts";
+import { localContactNickname } from "@/app/lib/app-helpers";
 import { loadIdentity } from "@/app/auth/identity";
 import { addSlotOutboxEntry } from "@/app/lib/slot-requests";
 import type { SlotCandidate, SlotRequestMessage } from "@/app/lib/p2p-manager";
@@ -64,8 +65,15 @@ export default function SlotRequestForm({ presetRecipient, outboxTotal = 0, outb
   const [allowCounter, setAllowCounter] = useState(true);
   const [sending, setSending] = useState(false);
 
+  // 732 (Forgejo #70): Mein eigener lokaler Spitzname gewinnt vor dem gespeicherten
+  // Kontakt-Namen — in der Suche, in der Trefferliste und beim übernommenen
+  // Empfänger. Der Spitzname bleibt dabei lokal: er landet nur im Outbox-Eintrag
+  // (`aregoland_calendar_slot_outbox`, rein lokal, nicht gerätesynchron); die
+  // gesendete Anfrage trägt nur `requesterName` (meinen eigenen Namen).
+  const contactName = (c: StoredContact) => localContactNickname(c.deviceId) || c.displayName;
+
   const filteredContacts = peopleContacts.filter((c) =>
-    c.displayName.toLowerCase().includes(filter.toLowerCase()) ||
+    contactName(c).toLowerCase().includes(filter.toLowerCase()) ||
     (c.deviceId ?? "").toLowerCase().includes(filter.toLowerCase()),
   );
 
@@ -112,7 +120,7 @@ export default function SlotRequestForm({ presetRecipient, outboxTotal = 0, outb
     addSlotOutboxEntry({
       requestId,
       recipientDeviceId: recipient.deviceId,
-      recipientName: recipient.displayName,
+      recipientName: contactName(recipient),
       candidates: slotCandidates,
       note: note.trim() || undefined,
       allowCounter,
@@ -168,7 +176,7 @@ export default function SlotRequestForm({ presetRecipient, outboxTotal = 0, outb
                   onClick={() => setPickerOpen(true)}
                   className="w-full flex items-center justify-between bg-surface hover:bg-surface-2 rounded-xl p-3 border border-line transition-colors"
                 >
-                  <span className="text-fg font-medium">{recipient.displayName}</span>
+                  <span className="text-fg font-medium">{contactName(recipient)}</span>
                   <span className="text-xs text-fg-muted">{t("calendar.slotRequest.changeRecipient")}</span>
                 </button>
               ) : (
@@ -196,7 +204,7 @@ export default function SlotRequestForm({ presetRecipient, outboxTotal = 0, outb
                           <UserPlus size={14} />
                         </div>
                         <div className="flex-1 min-w-0">
-                          <p className="text-sm text-fg font-medium truncate">{c.displayName}</p>
+                          <p className="text-sm text-fg font-medium truncate">{contactName(c)}</p>
                           <p className="text-xs text-fg-muted truncate">{c.alId ?? c.deviceId}</p>
                         </div>
                       </button>

@@ -269,6 +269,10 @@ export default function MenschenScreen({
     // 417u: Kind-Namen werden über linked_children überlagert — bei Namens-Änderung
     // (FamilyTab → reapplyChildProfilesToCache) die Liste neu aufbauen.
     window.addEventListener("aregoland-linked-children-updated", refresh);
+    // 732 (Forgejo #70): Der eigene lokale Spitzname überlagert den Listen-Namen
+    // — nach dem Bearbeiten im Kontakt-Detail sofort neu aufbauen, sonst steht
+    // noch der alte (vom Kontakt gesetzte) Name da.
+    window.addEventListener("aregoland-contact-notes-changed", refresh);
     // 440ae: Neuer Anruf-Verlaufseintrag (auch bei geschlossenem Chat) → Liste
     // neu aufbauen, damit der zuletzt-Anruf-Marker / Verpasst-Zähler stimmt.
     window.addEventListener("aregoland-call-logged", refresh);
@@ -279,6 +283,7 @@ export default function MenschenScreen({
       window.removeEventListener("aregoland-contact-shares-changed", refresh);
       window.removeEventListener("aregoland-pending-shares-changed", refresh);
       window.removeEventListener("aregoland-linked-children-updated", refresh);
+      window.removeEventListener("aregoland-contact-notes-changed", refresh);
       window.removeEventListener("aregoland-call-logged", refresh);
       window.removeEventListener("storage", refresh);
     };
