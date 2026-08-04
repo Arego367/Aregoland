@@ -48,13 +48,11 @@ const VIEWPORT = { width: 390, height: 844 };
  */
 const BEKANNTE_BEFUNDE: Record<string, string> = {
 
-  // ── Menschen (Deckblatt 913 ist offen → Folge-Schritt dort) ─────────────
-  'menschen/reiter-editor · tap · Schließen': 'x im Kopf misst 22 px',
-  'menschen/reiter-editor · tap · Freunde': 'seiten-eigene Auswahl-Pille 30 px hoch',
-  'menschen/reiter-editor · tap · Familie Wilkat': 'seiten-eigene Auswahl-Pille 30 px hoch',
-  // Derselbe Editor, nur ueber die Einstellungs-Seite geoeffnet statt direkt —
-  // faellt mit dem x im Kopf zusammen mit der Zeile darueber weg.
-  'menschen/reiter-einstellungen · tap · Schließen': 'x im Kopf misst 22 px (gleiche Stelle wie oben)',
+  // Zurzeit leer: der erste Durchgang ist abgearbeitet. Die letzten vier Zeilen
+  // (Reiter-Editor in Menschen — Schliess-Kreuz 22 px, seiten-eigene
+  // Auswahl-Pillen 30 px hoch) sind mit dem Umzug auf die Mehrfachauswahl
+  // (0.1.38) weggefallen. Ein neuer Befund faerbt den Test ab hier sofort rot;
+  // eine Zeile kommt nur dazu, wenn dafuer eine Aufgabe laeuft.
 
 };
 

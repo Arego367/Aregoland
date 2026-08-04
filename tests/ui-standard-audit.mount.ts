@@ -356,7 +356,10 @@ export const CASES: Record<string, { deck: string; render: () => React.ReactElem
           id: 'tab-friends',
           label: 'Freunde',
           isDefault: false,
-          filter: { kinds: ['contact'], categories: ['friends'], groupIds: [], roomIds: ['space-1'] },
+          // 'person', nicht 'contact': den Typ gibt es in `MenschenTabFilter`
+          // gar nicht, damit stand der Fall mit einer Wahl da, die keine Pille
+          // traf — gemessen wurde also eine Reihe ohne aktiven Eintrag.
+          filter: { kinds: ['person'], categories: ['friends'], groupIds: [], roomIds: ['space-1'] },
           sortMode: 'activity',
         },
         onClose: NOOP,

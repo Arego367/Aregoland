@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { CenteredDialog, DialogTitle } from "@/app/components/ui/AppDialog";
-import { X, Trash2, Save, Check } from "lucide-react";
+import { X, Trash2, Save } from "lucide-react";
 import Button from "./Button";
+import MultiSelect from "./MultiSelect";
 import TextField from "./TextField";
 import {
   type MenschenTab,
@@ -12,7 +13,6 @@ import {
   newUserTab,
   DEFAULT_TAB_ID,
 } from "@/app/lib/menschen-tabs";
-import { loadContacts } from "@/app/auth/contacts";
 import { loadPersistedChats } from "@/app/lib/chats";
 
 interface MenschenTabEditorProps {
@@ -29,6 +29,12 @@ const SORT_MODES: { id: MenschenSortMode; key: string }[] = [
   { id: "calls", key: "menschen.sort.calls" },
   { id: "az", key: "menschen.sort.az" },
   { id: "za", key: "menschen.sort.za" },
+];
+
+const KIND_OPTIONS = [
+  { value: "person" as const, label: "menschen.kinds.person" },
+  { value: "group" as const, label: "menschen.kinds.group" },
+  { value: "room" as const, label: "menschen.kinds.room" },
 ];
 
 const STANDARD_CATEGORIES = ["friends", "family", "work", "child"];
@@ -72,6 +78,16 @@ export function MenschenTabEditor({ open, editing, onClose, onSave, onDelete }: 
   const groupOptions = useMemo(loadGroupOptions, [open]);
   const roomOptions = useMemo(loadRoomOptions, [open]);
 
+  // Die Wahl-Möglichkeiten einmal bauen: Reihe und Stand-Text lesen dieselbe
+  // Liste, sonst laufen Anzeige und Zählung auseinander.
+  const kindOptions = KIND_OPTIONS.map((o) => ({ ...o, label: t(o.label) }));
+  const categoryChoices = categoryOptions.map((c) => ({
+    value: c,
+    label: t(`menschen.categories.${c}`, { defaultValue: c }),
+  }));
+  const groupChoices = groupOptions.map((g) => ({ value: g.id, label: g.name }));
+  const roomChoices = roomOptions.map((r) => ({ value: r.id, label: r.name }));
+
   useEffect(() => {
     if (!open) return;
     if (editing) {
@@ -90,9 +106,22 @@ export function MenschenTabEditor({ open, editing, onClose, onSave, onDelete }: 
     }
   }, [open, editing]);
 
-  function toggle<T>(arr: T[], item: T): T[] {
-    return arr.includes(item) ? arr.filter((x) => x !== item) : [...arr, item];
-  }
+  /**
+   * Stand der Gruppe als TEXT (0.1.38) — Farbe allein trägt nie die Bedeutung.
+   * Bei leerer Wahl steht dort der Erklärsatz „leer = keine Einschränkung",
+   * denn genau das ist hier die Aussage; er ersetzt die früheren eigenen
+   * Hinweis-Absätze unter den Reihen.
+   *
+   * Gezählt wird nur, was es auch als Pille GIBT: ein Reiter behält die ID
+   * einer gelöschten Gruppe oder eines verlassenen Hauses, und die stünde sonst
+   * im Stand („2 von 3 gewählt"), ohne dass eine zweite Pille leuchtet.
+   */
+  const filterSummary = (chosen: string[], options: { value: string }[], leerHinweis: string) => {
+    const sichtbar = chosen.filter((v) => options.some((o) => o.value === v)).length;
+    return sichtbar === 0
+      ? leerHinweis
+      : t("menschen.tabEditor.filterChosen", { count: sichtbar, total: options.length });
+  };
 
   function handleSave() {
     const trimmed = label.trim();
@@ -112,7 +141,12 @@ export function MenschenTabEditor({ open, editing, onClose, onSave, onDelete }: 
         <DialogTitle className="text-xl font-bold text-fg">
           {isNew ? t("menschen.tabEditor.titleNew") : t("menschen.tabEditor.titleEdit")}
         </DialogTitle>
-            <button onClick={onClose} className="text-fg-muted hover:text-fg" aria-label={t("common.close")}>
+            <button
+              type="button"
+              onClick={onClose}
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-fg/10 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              aria-label={t("common.close")}
+            >
               <X size={22} aria-hidden="true" />
             </button>
           </div>
@@ -158,17 +192,13 @@ export function MenschenTabEditor({ open, editing, onClose, onSave, onDelete }: 
                     <label className="text-xs uppercase tracking-wide text-fg-muted mb-1.5 block">
                       {t("menschen.tabEditor.kinds")}
                     </label>
-                    <div className="flex flex-wrap gap-1.5">
-                      {(["person", "group", "room"] as const).map((k) => (
-                        <FilterChip
-                          key={k}
-                          label={t(`menschen.kinds.${k}`)}
-                          active={filter.kinds.includes(k)}
-                          onClick={() => setFilter((f) => ({ ...f, kinds: toggle(f.kinds, k) }))}
-                        />
-                      ))}
-                    </div>
-                    <p className="text-[11px] text-fg-muted mt-1">{t("menschen.tabEditor.kindsHint")}</p>
+                    <MultiSelect<MenschenTabFilter["kinds"][number]>
+                      options={kindOptions}
+                      value={filter.kinds}
+                      onChange={(kinds) => setFilter((f) => ({ ...f, kinds }))}
+                      ariaLabel={t("menschen.tabEditor.kinds")}
+                      summary={filterSummary(filter.kinds, kindOptions, t("menschen.tabEditor.kindsHint"))}
+                    />
                   </div>
 
                   {categoryOptions.length > 0 && (
@@ -176,17 +206,13 @@ export function MenschenTabEditor({ open, editing, onClose, onSave, onDelete }: 
                       <label className="text-xs uppercase tracking-wide text-fg-muted mb-1.5 block">
                         {t("menschen.tabEditor.categories")}
                       </label>
-                      <div className="flex flex-wrap gap-1.5">
-                        {categoryOptions.map((c) => (
-                          <FilterChip
-                            key={c}
-                            label={t(`menschen.categories.${c}`, { defaultValue: c })}
-                            active={filter.categories.includes(c)}
-                            onClick={() => setFilter((f) => ({ ...f, categories: toggle(f.categories, c) }))}
-                          />
-                        ))}
-                      </div>
-                      <p className="text-[11px] text-fg-muted mt-1">{t("menschen.tabEditor.categoriesHint")}</p>
+                      <MultiSelect
+                        options={categoryChoices}
+                        value={filter.categories}
+                        onChange={(categories) => setFilter((f) => ({ ...f, categories }))}
+                        ariaLabel={t("menschen.tabEditor.categories")}
+                        summary={filterSummary(filter.categories, categoryChoices, t("menschen.tabEditor.categoriesHint"))}
+                      />
                     </div>
                   )}
 
@@ -195,16 +221,13 @@ export function MenschenTabEditor({ open, editing, onClose, onSave, onDelete }: 
                       <label className="text-xs uppercase tracking-wide text-fg-muted mb-1.5 block">
                         {t("menschen.tabEditor.groups")}
                       </label>
-                      <div className="flex flex-wrap gap-1.5">
-                        {groupOptions.map((g) => (
-                          <FilterChip
-                            key={g.id}
-                            label={g.name}
-                            active={filter.groupIds.includes(g.id)}
-                            onClick={() => setFilter((f) => ({ ...f, groupIds: toggle(f.groupIds, g.id) }))}
-                          />
-                        ))}
-                      </div>
+                      <MultiSelect
+                        options={groupChoices}
+                        value={filter.groupIds}
+                        onChange={(groupIds) => setFilter((f) => ({ ...f, groupIds }))}
+                        ariaLabel={t("menschen.tabEditor.groups")}
+                        summary={filterSummary(filter.groupIds, groupChoices, t("menschen.tabEditor.filterAllHint"))}
+                      />
                     </div>
                   )}
 
@@ -213,16 +236,13 @@ export function MenschenTabEditor({ open, editing, onClose, onSave, onDelete }: 
                       <label className="text-xs uppercase tracking-wide text-fg-muted mb-1.5 block">
                         {t("menschen.tabEditor.rooms")}
                       </label>
-                      <div className="flex flex-wrap gap-1.5">
-                        {roomOptions.map((r) => (
-                          <FilterChip
-                            key={r.id}
-                            label={r.name}
-                            active={filter.roomIds.includes(r.id)}
-                            onClick={() => setFilter((f) => ({ ...f, roomIds: toggle(f.roomIds, r.id) }))}
-                          />
-                        ))}
-                      </div>
+                      <MultiSelect
+                        options={roomChoices}
+                        value={filter.roomIds}
+                        onChange={(roomIds) => setFilter((f) => ({ ...f, roomIds }))}
+                        ariaLabel={t("menschen.tabEditor.rooms")}
+                        summary={filterSummary(filter.roomIds, roomChoices, t("menschen.tabEditor.filterAllHint"))}
+                      />
                     </div>
                   )}
                 </>
@@ -253,22 +273,5 @@ export function MenschenTabEditor({ open, editing, onClose, onSave, onDelete }: 
               </div>
             </div>
     </CenteredDialog>
-  );
-}
-
-function FilterChip({ label, active, onClick }: { label: string; active: boolean; onClick: () => void }) {
-  return (
-    <button
-      onClick={onClick}
-      type="button"
-      className={`flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-medium transition-colors ${
-        active
-          ? "bg-accent text-accent-fg shadow-sm shadow-accent/30"
-          : "bg-surface text-fg-muted hover:bg-surface-2 border border-line"
-      }`}
-    >
-      {active && <Check size={12} aria-hidden="true" />}
-      {label}
-    </button>
   );
 }

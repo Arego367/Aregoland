@@ -5582,6 +5582,8 @@
       "categoriesHint": "Leer = alle Personen ohne Kategorie-Filter.",
       "groups": "Bestimmte Gruppen",
       "rooms": "Bestimmte Häuser",
+      "filterChosen": "{{count}} von {{total}} gewählt",
+      "filterAllHint": "Leer = keine Einschränkung.",
       "delete": "Reiter löschen"
     },
     "roomMarker": "Haus",
