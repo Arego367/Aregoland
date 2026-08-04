@@ -209,10 +209,10 @@ export default function AddDeviceByQrCard({
             size="sm"
           />
           <div className="flex gap-2">
-            <Button variant="secondary" block onClick={() => { setPasteActive(false); setPasteCode(''); setError(null); }}>
+            <Button variant="secondary" className="flex-1" onClick={() => { setPasteActive(false); setPasteCode(''); setError(null); }}>
               {t('settings.deviceAddPasteCancel')}
             </Button>
-            <Button block onClick={submitPastedCode} disabled={!pasteCode.trim()}>
+            <Button className="flex-1" onClick={submitPastedCode} disabled={!pasteCode.trim()}>
               {t('settings.deviceAddPasteConnect')}
             </Button>
           </div>

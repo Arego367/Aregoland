@@ -330,11 +330,11 @@ function ThemeShareSection({
                 <p className="text-xs text-fg-muted">{t("settings.themeSharePreviewDesc")}</p>
                 <ThemeSharePreview config={preview} />
                 <div className="flex gap-2">
-                  <Button block className="flex-1" onClick={applyPreview}>
+                  <Button className="flex-1" onClick={applyPreview}>
                     <Check size={16} aria-hidden="true" />
                     {t("settings.themeShareApply")}
                   </Button>
-                  <Button variant="secondary" block className="flex-1 border border-line" onClick={resetReceive}>
+                  <Button variant="secondary" className="flex-1 border border-line" onClick={resetReceive}>
                     <XCircle size={16} aria-hidden="true" />
                     {t("settings.themeShareDiscard")}
                   </Button>

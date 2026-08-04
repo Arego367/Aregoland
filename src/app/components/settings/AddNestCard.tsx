@@ -166,9 +166,12 @@ export default function AddNestCard({ t, onLinked }: { t: TFn; onLinked?: () => 
           ) : (
             <NoticeBox tone="warning" className="space-y-3">
               <p role="status">{t('settings.nestAddUnconfirmed')}</p>
+              {/* `flex-1` statt `block`: zwei Knoepfe mit voller Breite in
+                  EINER Reihe schieben einander hinaus — der Standard-Knopf
+                  (0.1.7) traegt `shrink-0` und kann nicht nachgeben. */}
               <div className="flex gap-2">
-                <Button variant="secondary" block onClick={restart}>{t('settings.nestAddRestart')}</Button>
-                <Button block onClick={keepWaiting}>{t('settings.nestAddKeepWaiting')}</Button>
+                <Button variant="secondary" className="flex-1" onClick={restart}>{t('settings.nestAddRestart')}</Button>
+                <Button className="flex-1" onClick={keepWaiting}>{t('settings.nestAddKeepWaiting')}</Button>
               </div>
             </NoticeBox>
           )}
@@ -191,10 +194,10 @@ export default function AddNestCard({ t, onLinked }: { t: TFn; onLinked?: () => 
             maxLength={6}
           />
           <div className="flex gap-2">
-            <Button variant="secondary" block onClick={() => { setState('idle'); setEnterCode(''); setError(null); }}>
+            <Button variant="secondary" className="flex-1" onClick={() => { setState('idle'); setEnterCode(''); setError(null); }}>
               {t('settings.nestAddEnterCancel')}
             </Button>
-            <Button block onClick={submitCode} disabled={enterCode.length !== 6 || busy}>
+            <Button className="flex-1" onClick={submitCode} disabled={enterCode.length !== 6 || busy}>
               {busy
                 ? <span className="flex items-center justify-center gap-2"><Loader2 size={16} className="animate-spin" aria-hidden="true" /> {t('settings.nestAddEnterConnect')}</span>
                 : t('settings.nestAddEnterConnect')}

@@ -50,9 +50,9 @@ const VIEWPORT = { width: 390, height: 844 };
  * paar Pixel Verschiebung die Zeile nicht umwirft.
  */
 const BEKANNTE_BEFUNDE: Record<string, string> = {
-  // ── Mein Konto (Deckblatt 914 ist zu → Folge-Schritt an 919) ────────────
-  'konto/familien-gruppen · overflow · Speichern':
-    'Umbenennen-Dialog: beide Fuss-Knoepfe auf voller Breite in einer Reihe — „Speichern" steht 276 px ausserhalb',
+  // Zurzeit leer — jeder bisher gefundene Befund ist behoben. Ein neuer faerbt
+  // den Test ab hier sofort rot; eine Zeile kommt nur dazu, wenn dafuer eine
+  // Aufgabe laeuft.
 };
 
 /** Nur diese Faelle nach `caseIds()` fragen — eine Quelle, keine zweite Liste. */

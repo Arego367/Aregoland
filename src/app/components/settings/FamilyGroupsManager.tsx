@@ -427,12 +427,19 @@ export default function FamilyGroupsManager({ identity, t }: { identity: UserIde
             placeholder={t("familyGroups.renamePlaceholder")}
             ariaLabel={t("familyGroups.renameTitle")}
           />
+          {/* `flex-1` statt `block`: `block` heisst volle Breite, und beide
+              Knöpfe nebeneinander wollten dann je 100 % des Behälters. Weil der
+              Standard-Knopf (0.1.7) `shrink-0` trägt, kann keiner nachgeben —
+              der erste füllte die Zeile, der zweite wurde komplett
+              hinausgeschoben: „Speichern" stand 276 px ausserhalb des Fensters
+              und war nicht erreichbar. `flex-1` teilt die Zeile und hebt das
+              `shrink-0` mit auf. */}
           <div className="flex gap-2 mt-4">
-            <Button variant="secondary" block onClick={() => setRenameTarget(null)}>
+            <Button variant="secondary" className="flex-1" onClick={() => setRenameTarget(null)}>
               {t("common.cancel")}
             </Button>
             <Button
-              block
+              className="flex-1"
               onClick={() => {
                 if (renameDraft.trim()) rename(renameTarget.id, renameDraft);
                 setRenameTarget(null);
