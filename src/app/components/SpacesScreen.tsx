@@ -106,6 +106,7 @@ import {
   addPendingDecrypt,
   removePendingDecrypt,
   admitToPendingDecrypt,
+  isSpaceChatMessageStored,
 } from "@/app/lib/space-chats";
 import { hasMedia, deleteChatMedia } from "@/app/lib/chat-media";
 import { useMediaUrl, useChatMediaView } from "@/app/hooks/use-chat-media";
@@ -3861,8 +3862,41 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // wie das Verarbeiten. Was das Gate nicht abdeckt (ein Nur-Lese-Peer kann
       // eine fremde, echt signierte Nachricht mit frischer `id` zurueckwerfen —
       // die `id` ist nicht signatur-gedeckt), deckelt die Mengen-Bremse im
-      // `forwardGossip` selbst.
+      // `forwardGossip` selbst; fuer den VERLAUF steht der Replay-Riegel gleich
+      // darunter.
       opts?.onAdmitted?.(msg);
+      // 936: Replay-Riegel. Genau der Fall, den das Gate oben durchlaesst: eine
+      // FREMDE, echt signierte Nachricht mit frischer `id`. Sie kommt bis hier
+      // sauber durch — der SeenSet ist blind (die id ist neu), der Autor IST
+      // schreibberechtigt (es ist ja seine Nachricht), und die Signatur bleibt
+      // gueltig, weil sie die `id` nicht deckt. Erst der Blick in den Verlauf
+      // sieht es, und zwar ueber die Signatur-Bytes — die einzige Kennung, die
+      // ein Weiterleiter kopieren, aber nicht neu erzeugen kann.
+      //
+      // HIER, vor dem Entschluesseln: `sig` ist ein Wire-Feld, der Riegel
+      // braucht keinen Klartext. So kostet ein Replay-Sturm nur einen
+      // Verlaufs-Vergleich statt AES-GCM + ECDSA je Frame. Und er faellt VOR
+      // allem, was unten am Speichern haengt: sonst setzte ein Replay die
+      // Kanal-Vorschau (`lastMessage`) neu und schoebe die Nachricht ueber den
+      // Sicherheitsnetz-Append noch einmal ins Fenster.
+      //
+      // Legitime Nachlieferung bleibt unberuehrt: der Riegel greift nur, wenn
+      // die Nachricht WIRKLICH schon im Verlauf steht. Ein Backfill, der sie
+      // erstmals bringt, laeuft normal durch.
+      if (isSpaceChatMessageStored(channel.id, msg)) {
+        console.warn("[space-chat] dropping replayed message — already in history", {
+          msgId: msg.id, channelId: msg.channelId, authorId: msg.authorId,
+        });
+        // Als gesehen merken wie in den anderen End-Zweigen: dieselbe id kostet
+        // dann nicht noch einmal einen Verlaufs-Vergleich. Der Riegel selbst
+        // haengt NICHT daran — er liest den Verlauf, ueberlebt also den
+        // App-Neustart und die Verdraengung im gedeckelten SeenSet.
+        seenSet.add(msg.id);
+        // Liegt dieselbe id noch im Warte-Puffer (fruehes missing_key), raeumen:
+        // ein spaeterer Retry-Lauf liefe sonst wieder bis hierher.
+        removePendingDecrypt(channel.id, [msg.id]);
+        return;
+      }
       // 1175c: Falls die Nachricht E2E-verschluesselt ist, zuerst mit dem
       // empfangenen Sender-Key des Absenders entschluesseln. Sub a (ECDSA)
       // verifiziert hinterher gegen den Klartext-`contentHash`.

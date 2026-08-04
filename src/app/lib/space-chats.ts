@@ -20,6 +20,12 @@
 // Aregoland-ID des Absenders hasht (Spoofing-Block) und (b) die Signatur über
 // {senderDeviceId, channelId, timestamp, contentHash} gültig ist. Bestands-
 // und WebAuthn-Nachrichten gehen unsigniert durch (Backward-Compat).
+//
+// Was die Signatur NICHT deckt, ist `msg.id` — und die ist der Dedup-Anker des
+// ganzen Empfangspfads. Wer eine echte Nachricht mit frischer `id` zurückwirft,
+// bekommt sie darum ein zweites Mal in den fremden Verlauf. Dagegen steht der
+// Replay-Riegel: wiedererkannt wird über die Signatur-Bytes, nicht über die
+// `id` (`spaceChatMessageKey` / `isSpaceChatMessageStored`).
 
 import {
   deriveDeviceIdFromJwk,
@@ -191,11 +197,76 @@ function writeLargestFittingChannel(
 }
 
 /**
+ * Der Wiedererkennungs-Schlüssel einer Nachricht — die Antwort auf „ist das
+ * dieselbe Nachricht?". Bewusst NICHT `msg.id`: die ist frei setzbar und von
+ * KEINER Signatur gedeckt (`signaturePayload` deckt senderDeviceId, channelId,
+ * timestamp und contentHash — die `id` kennt es nicht). Ein Nur-Lese-Mitglied
+ * darf den WS-Raum betreten und sieht darum jeden Frame; es kann eine fremde,
+ * ECHT signierte Nachricht mit frischer `id` zurückwerfen, und beim Empfänger
+ * lief sie durch den ganzen Pfad (SeenSet blind, Autor schreibberechtigt,
+ * Signatur gültig) ein zweites Mal in den Verlauf.
+ *
+ * Die Signatur-BYTES sind die einzige Kennung, die eine Nachricht über jeden
+ * Replay hinweg behält: kopieren kann ein Weiterleiter sie, neu erzeugen nicht
+ * (dafür bräuchte er den Private-Key des Autors). Derselbe Gedanke wie
+ * `gossipForwardKey` (gossip.ts) — dort für die Weiterleitung, hier für den
+ * Verlauf.
+ *
+ * Als Kennung zählt nur eine Signatur, die auch WIRKLICH GEPRÜFT wurde, also
+ * `sig` UND `senderPublicKeyJwk` (genau das, was `verifySpaceChatMessage` zu
+ * `valid`/`invalid` führt statt zu `unsigned`). Ein `sig` ohne Public-Key gilt
+ * hier als unsigniert — sonst entstünde aus dem Riegel eine Sperre: jemand
+ * schöbe eine unsignierte Nachricht mit der `sig` einer noch nicht
+ * eingetroffenen echten vor und sperrte diese damit dauerhaft aus dem Verlauf
+ * (sie sähe von da an wie ihr eigener Replay aus).
+ *
+ * Unsignierte Bestands- und WebAuthn-Nachrichten fallen auf die `id` zurück.
+ * Mehr ist bei ihnen nicht zu holen — sie sind ohnehin komplett frei formbar;
+ * es ist dieselbe Dämpfung, die ihnen der SeenSet schon gibt.
+ */
+export function spaceChatMessageKey(msg: SpaceChatMessage): string {
+  // `typeof` zusätzlich zu `isUnsignedMessage`: `sig` kommt aus dem Wire und
+  // muss kein String sein. Ein Objekt verschmölze sonst zu `s:[object Object]`
+  // und machte zwei verschiedene Nachrichten zu einer. Bis hierher käme so
+  // etwas zwar nicht (die Signatur-Prüfung verwirft es), aber der Schlüssel
+  // soll für sich allein stimmen.
+  return !isUnsignedMessage(msg) && typeof msg.sig === "string"
+    ? `s:${msg.sig}`
+    : `i:${msg.id}`;
+}
+
+/** Steht `msg` schon in dieser Liste? Vergleich über `spaceChatMessageKey`. */
+function containsMessage(list: readonly SpaceChatMessage[], msg: SpaceChatMessage): boolean {
+  const key = spaceChatMessageKey(msg);
+  return list.some(m => spaceChatMessageKey(m) === key);
+}
+
+/**
+ * Steht diese Nachricht schon im Verlauf des Kanals? Der Replay-Riegel für den
+ * Empfangspfad: er greift VOR dem Entschlüsseln und Verifizieren, weil `sig`
+ * ein Wire-Feld ist und keine Entschlüsselung braucht.
+ *
+ * `true` heißt verwerfen — und zwar für JEDEN Weg gleich (direkt, Gossip,
+ * Backfill, Warte-Puffer-Retry). Eine legitime Nachbestellung (Backfill liefert
+ * dieselbe Nachricht noch einmal) ist damit ebenfalls abgedeckt: schon da →
+ * nicht doppelt; noch nicht da → kommt normal an.
+ */
+export function isSpaceChatMessageStored(channelId: string, msg: SpaceChatMessage): boolean {
+  return containsMessage(loadSpaceChatMessages(channelId), msg);
+}
+
+/**
  * Legt eine Nachricht im Verlauf ab — quota-sicher. Die EINZIGE Stelle, an der
  * eine Haus-Chat-Nachricht in den localStorage geht — darum wird hier
  * ausgelagert: die Bytes wandern in den Medien-Speicher, im Verlauf bleibt nur
  * die `mediaId`. Ein einziges Bild hätte den ~5-MB-Speicher sonst allein
  * füllen können.
+ *
+ * Und darum liegt hier auch der Replay-Riegel (`containsMessage`): was schon im
+ * Verlauf steht, wird nicht ein zweites Mal abgelegt. Der Empfangspfad prüft
+ * dasselbe früher und billiger; diese Stelle ist die Garantie — sie gilt für
+ * jeden Aufrufer, auch für künftige. `true` heißt hier wie sonst „steht im
+ * Verlauf", nicht „wurde gerade geschrieben".
  *
  * Läuft der Speicher trotzdem über, gilt dieselbe Linie wie bei `saveHistory`
  * (chats.ts): kürzen und warnen statt still schlucken. Früher verschwand der
@@ -214,9 +285,20 @@ function writeLargestFittingChannel(
  * es signiert und verschlüsselt), erst die lokale Fassung trägt `mediaId`.
  */
 export async function saveSpaceChatMessage(channelId: string, msg: SpaceChatMessage): Promise<boolean> {
+  // Erster Blick VOR dem Auslagern: ein Replay trägt dieselben Medien-Bytes,
+  // und `externalizeMedia` schriebe sie erneut in den Medien-Speicher. Der
+  // zweite Blick unten verwürfe die Nachricht gleich darauf — die Bytes blieben
+  // als Waise liegen. Ein Replay-Lauf mit einem großen Bild füllte so den
+  // Medien-Speicher, obwohl im Verlauf nichts ankommt.
+  if (containsMessage(loadSpaceChatMessages(channelId), msg)) return true;
   const stored = await externalizeMedia(msg, "space");
   const all = readAll();
   const msgs = all[channelId] ?? [];
+  // Zweiter Blick, jetzt im selben Zug wie das Schreiben (zwischen `readAll`
+  // und `setItem` liegt kein `await`, also kann nichts dazwischenkommen). Der
+  // erste Blick liegt VOR dem `await` auf den Medien-Speicher — dort kann ein
+  // parallel laufender Empfang die Nachricht inzwischen abgelegt haben.
+  if (containsMessage(msgs, stored)) return true;
   msgs.push(stored);
   const capped = msgs.slice(-500);
   all[channelId] = capped;

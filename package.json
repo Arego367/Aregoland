@@ -60,6 +60,7 @@
     "test:space-chat-quota": "tsx tests/space-chat-quota.smoke.mjs",
     "test:backfill-throttle": "tsx tests/backfill-throttle.smoke.mjs",
     "test:gossip-forward": "tsx tests/gossip-forward-gate.smoke.mjs",
+    "test:space-chat-replay": "tsx tests/space-chat-replay.smoke.mjs",
     "test:group-chat-persist": "playwright test tests/group-chat-persist.spec.ts",
     "test:chat-media-orphans": "tsx tests/chat-media-orphans.smoke.mjs",
     "test:chat-media-mirror": "tsx tests/chat-media-mirror.smoke.mjs",

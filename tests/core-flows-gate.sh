@@ -260,6 +260,30 @@ SMOKE_TESTS=(
   # rot; Gedaechtnis-Deckel aus -> die gedaechtnis-Checks rot; originPeerId
   # ungeprueft -> die origin-Checks rot. Ohne Browser -> Millisekunden.
   tests/gossip-forward-gate.smoke.mjs
+  # HAUS-CHAT — Replay-Riegel im VERLAUF (space-chats.ts, 936): Gegenstueck zu
+  # 883. Dort ging es um die Netz-Verstaerkung, hier um den Verlauf des Opfers.
+  # `msg.id` ist von KEINER Signatur gedeckt (signaturePayload deckt
+  # senderDeviceId/channelId/timestamp/contentHash) — ein Nur-Lese-Mitglied darf
+  # den WS-Raum betreten, sieht jeden Frame und kann eine FREMDE, echt signierte
+  # Nachricht mit frischer `id` zurueckwerfen. Beim Opfer lief sie durch den
+  # GANZEN Empfangspfad: SeenSet blind (id ist neu), Autor schreibberechtigt (es
+  # ist ja seine Nachricht), Signatur gueltig (sie deckt die id nicht) — und
+  # `saveSpaceChatMessage` schob sie ohne jeden Vergleich in den Verlauf.
+  # Beliebig oft wiederholbar; der Kanal haelt 500 Nachrichten, ein Replay-Lauf
+  # schob also den echten Verlauf hinaus. Der Riegel erkennt eine Nachricht an
+  # ihren SIGNATUR-BYTES wieder (`spaceChatMessageKey`, gleicher Gedanke wie
+  # `gossipForwardKey`): kopieren kann ein Weiterleiter sie, neu erzeugen nicht.
+  # Der Test faehrt die ECHTE Logik mit echtem ECDSA-Paar und echtem
+  # Speicher-Weg (saveSpaceChatMessage -> externalizeMedia): der Angriff selbst,
+  # der unveraenderte Normalbetrieb (andere Nachricht, gleicher Text zweimal,
+  # Nachlieferung), unsignierte Bestands-Nachrichten, die Gegenrichtung (ein
+  # vorgeschobenes `sig` ohne Public-Key darf die echte Nachricht NICHT
+  # aussperren) und zwei gleichzeitige Laeufe. Gegenprobe vor dem Eintragen
+  # (jede Sicherung einzeln entschaerft): Schluessel = msg.id -> 9 Checks rot;
+  # Vor-Blick weg -> der Waisen-Check rot; Blick im Schreib-Zug weg -> der
+  # Gleichzeitig-Check rot; `sig` zaehlt ohne Public-Key -> die drei
+  # Sperr-Checks rot. Ohne Browser -> Millisekunden, deterministisch.
+  tests/space-chat-replay.smoke.mjs
   # GERAETE-ABGLEICH — eigene Cloud, Haus-Wolke, Sync-Logik (LWW/Tombstone)
   tests/cloud-backup-engine.smoke.mjs
   tests/cloud-backup-chunks.smoke.mjs
