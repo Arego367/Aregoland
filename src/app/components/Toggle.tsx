@@ -49,7 +49,17 @@ export function ToggleTrack({
   disabled?: boolean;
 }) {
   const trackClasses = [
-    "relative w-11 h-6 rounded-full transition-colors shrink-0",
+    // `inline-block` ist Pflicht, nicht Geschmack: ein `<span>` ist von Haus aus
+    // inline, und an einem inline-Element wirken Breite und Höhe NICHT. Ohne das
+    // hat die Spur gar keine Fläche (0 × 0), und ihr Knopf — der darin absolut
+    // sitzt — rutscht heraus und liegt lose über dem Text daneben.
+    //
+    // Warum das lange niemandem auffiel: sitzt die Spur DIREKT in einer
+    // Flex-Reihe, macht der Browser sie als Flex-Kind selbst zum Block, und
+    // alles sieht richtig aus. Erst wo noch ein `<span>` dazwischenliegt (die
+    // Reihe blockt dann nur diesen), schlägt es durch — gefunden am privaten
+    // Schalter im Termin-Editor.
+    "relative inline-block w-11 h-6 rounded-full transition-colors shrink-0",
     checked ? TRACK_ON : TRACK_OFF,
     disabled ? "opacity-50" : "",
   ]
@@ -93,7 +103,17 @@ export default function Toggle({
     .join(" ");
 
   const trackClasses = [
-    "relative w-11 h-6 rounded-full transition-colors shrink-0",
+    // `inline-block` ist Pflicht, nicht Geschmack: ein `<span>` ist von Haus aus
+    // inline, und an einem inline-Element wirken Breite und Höhe NICHT. Ohne das
+    // hat die Spur gar keine Fläche (0 × 0), und ihr Knopf — der darin absolut
+    // sitzt — rutscht heraus und liegt lose über dem Text daneben.
+    //
+    // Warum das lange niemandem auffiel: sitzt die Spur DIREKT in einer
+    // Flex-Reihe, macht der Browser sie als Flex-Kind selbst zum Block, und
+    // alles sieht richtig aus. Erst wo noch ein `<span>` dazwischenliegt (die
+    // Reihe blockt dann nur diesen), schlägt es durch — gefunden am privaten
+    // Schalter im Termin-Editor.
+    "relative inline-block w-11 h-6 rounded-full transition-colors shrink-0",
     "group-focus-visible:ring-2 group-focus-visible:ring-accent",
     // Teilweise: volle Akzent-Spur (weißer Knopf behält 3:1-Kontrast, WCAG 1.4.11),
     // der Teilweise-Zustand liest sich über die mittige Knopf-Position + Erklärzeile.

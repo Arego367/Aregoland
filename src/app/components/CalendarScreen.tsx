@@ -4795,9 +4795,16 @@ export function EventFormModal({
           className="mb-4"
         />
 
-        {/* Date + Time + Bis (End) */}
-        <div className="grid grid-cols-3 gap-2 mb-4">
-          <div>
+        {/* Datum + Uhrzeit + Bis. Umbrechend statt drei starrer Spalten: jedes
+            der drei Felder traegt zusaetzlich ein Symbol (Kalender, Uhr, Uhr)
+            und schrumpft darunter nicht weiter. Zu dritt nebeneinander blieben
+            dem Datum auf 390 px Handy-Breite 63 px bei 96 px Inhalt — im Feld
+            stand „04.08.:" statt des Datums, der Termin-Tag war nicht mehr
+            ablesbar. Das Datum nimmt darum die ganze Zeile, die beiden
+            Uhrzeiten teilen sich die naechste und rutschen bei Bedarf
+            untereinander (`basis` = Breite, ab der umgebrochen wird). */}
+        <div className="flex flex-wrap gap-2 mb-4">
+          <div className="basis-full">
             <TextField
               form="date"
               label={t('calendar.date')}
@@ -4805,7 +4812,7 @@ export function EventFormModal({
               onChange={setDate}
             />
           </div>
-          <div>
+          <div className="flex-1 basis-32">
             {/* Uhrzeit: eigene Form des Bausteins (0.1.37) — Tippen in der
                 Reihenfolge der Sprache, Auswähler daneben. Das frühere Feld war
                 ein `type="text"` mit `formatTimeInput` beim Verlassen; die
@@ -4819,7 +4826,7 @@ export function EventFormModal({
               disabled={duration === "allday"}
             />
           </div>
-          <div>
+          <div className="flex-1 basis-32">
             {/* Ende: aus Startzeit + Dauer gerechnet, überschreibbar. Eine
                 getippte Endzeit setzt die Dauer auf „eigene". Ganztägig hat
                 keine Endzeit — dann steht das Wort da, gesperrt. */}
@@ -5249,27 +5256,21 @@ export function EventFormModal({
                 <span className="text-xs font-bold text-fg-muted">{t('calendar.priorityLabel')}</span>
                 {autoFixed && <span className="text-[10px] text-warning font-bold">{t('calendar.priorityAutoFixed')}</span>}
               </div>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => { setPriority('fixed'); setPriorityTouched(true); }}
-                  className={`flex-1 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
-                    effective === 'fixed' ? "bg-danger text-danger-fg" : "bg-surface-2 text-fg-muted hover:bg-surface-2"
-                  }`}
-                >
-                  <Lock size={12} className="inline me-1" />
-                  {t('calendar.priorityFixed')}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => { setPriority('flexible'); setPriorityTouched(true); }}
-                  className={`flex-1 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
-                    effective === 'flexible' ? "bg-accent text-accent-fg" : "bg-surface-2 text-fg-muted hover:bg-surface-2"
-                  }`}
-                >
-                  {t('calendar.priorityFlexible')}
-                </button>
-              </div>
+              {/* Eine aus wenigen → ChoicePills (0.1.15). Die beiden
+                  seiten-eigenen Pillen waren 28 px hoch; der Baustein bringt
+                  das 44-px-Maß selbst mit. Das Schloss-Symbol und das Rot am
+                  „Fest" fallen dabei weg — der Baustein kennt nur Beschriftung
+                  und einen Aktiv-Zustand. Beides war Zierde: was „Fest"
+                  bedeutet, sagt die Zeile darunter. */}
+              <ChoicePills<'fixed' | 'flexible'>
+                ariaLabel={t('calendar.priorityLabel')}
+                value={effective}
+                onChange={(next) => { setPriority(next); setPriorityTouched(true); }}
+                options={[
+                  { value: 'fixed', label: t('calendar.priorityFixed') },
+                  { value: 'flexible', label: t('calendar.priorityFlexible') },
+                ]}
+              />
               <p className="text-[11px] text-fg-muted mt-2">{t('calendar.priorityHint')}</p>
             </div>
           );
@@ -5292,7 +5293,7 @@ export function EventFormModal({
               : "bg-surface border-line text-fg-muted hover:bg-surface-2"
           }`}
         >
-          <span className="mt-0.5">
+          <span className="mt-0.5 shrink-0">
             <ToggleTrack checked={shielded} />
           </span>
           <div className="flex-1 min-w-0">
@@ -5367,22 +5368,21 @@ export function EventFormModal({
         </Button>
 
         {/* Save as Default */}
-        <button
-          onClick={handleSaveDefaults}
-          className="w-full py-2.5 rounded-xl bg-surface border border-line text-fg-muted font-medium text-xs hover:bg-surface-2 hover:text-fg transition-colors flex items-center justify-center gap-2"
-        >
+        {/* Standard-Knopf (0.1.7) statt eines eigenen: der war 38 px hoch,
+            der Baustein bringt die 44 px mit. */}
+        <Button variant="secondary" block onClick={handleSaveDefaults} className="text-fg-muted">
           {showDefaultsSaved ? (
             <>
-              <Check size={14} className="text-accent" />
+              <Check size={14} className="text-accent" aria-hidden="true" />
               <span className="text-accent">{t('calendar.defaultsSaved')}</span>
             </>
           ) : (
             <>
-              <Save size={14} />
+              <Save size={14} aria-hidden="true" />
               {t('calendar.saveAsDefault')}
             </>
           )}
-        </button>
+        </Button>
     </>
   );
 

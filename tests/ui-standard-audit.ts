@@ -334,9 +334,37 @@ export function auditPortals(): AuditResult {
     for (const el of Array.from(layer.querySelectorAll(INTERACTIVE))) {
       if (seen.has(el)) continue;
       seen.add(el);
-      if (isHidden(el) || isProxyInput(el)) continue;
-      interactives += 1;
+      if (isProxyInput(el)) continue;
+
+      // Auf nichts zusammengedrueckt. Ein Bedienelement, das zwar gezeichnet
+      // wird (kein `display:none`, nicht durchsichtig, nicht nur fuer die
+      // Sprachausgabe), aber auf 0 px steht, ist NICHT versteckt — es ist
+      // kaputt. Typischer Hergang: ein Flex-Kind ohne `shrink-0` neben einem
+      // `flex-1`-Nachbarn. Weil so ein Element durch jede Groessen-Pruefung
+      // faellt (die ueberspringt Unsichtbares), blieb es bisher unbemerkt:
+      // gefunden wurde die private Schalter-Spur im Termin-Editor nur, weil
+      // ihr Knopf lose ueber der Ueberschrift lag.
+      const cs = getComputedStyle(el);
       const box = el.getBoundingClientRect();
+      const gezeichnet =
+        cs.display !== 'none' &&
+        cs.visibility !== 'hidden' &&
+        parseFloat(cs.opacity || '1') > 0 &&
+        el.getAttribute('aria-hidden') !== 'true' &&
+        !isScreenReaderOnly(el);
+      if (gezeichnet && (box.width < 2 || box.height < 2)) {
+        interactives += 1;
+        findings.push({
+          kind: 'tap',
+          label: labelOf(el),
+          path: pathOf(el),
+          detail: `auf ${Math.round(box.width)}x${Math.round(box.height)} px zusammengedrueckt (fehlendes shrink-0?)`,
+        });
+        continue;
+      }
+
+      if (isHidden(el)) continue;
+      interactives += 1;
 
       if (!isInlineLink(el) && (box.width < MIN_TAP || box.height < MIN_TAP)) {
         findings.push({
