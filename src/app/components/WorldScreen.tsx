@@ -10,6 +10,7 @@ import {
 import AppHeader from "./AppHeader";
 import SettingsCard from "./SettingsCard";
 import EntityCard from "./EntityCard";
+import SectionTile from "./SectionTile";
 import Button from "./Button";
 import { CenteredDialog, DialogTitle, DialogDescription } from "./ui/AppDialog";
 import WorldFilterEditor from "./WorldFilterEditor";
@@ -22,9 +23,8 @@ import {
   loadWorldSettings,
   saveSettings,
 } from "@/app/lib/world-storage";
-import { MODULE_COLORS } from "@/app/lib/module-colors";
 import { isChildWorldOff } from "@/app/lib/child-lock";
-import { iconFromKey, WORLD_GRADIENTS } from "@/app/lib/world-ui";
+import { iconFromKey } from "@/app/lib/world-ui";
 import type {
   WorldEntity,
   WorldFilter,
@@ -216,7 +216,7 @@ export default function WorldScreen({
                       const Icon = iconFromKey(f.icon);
                       return <Icon size={22} aria-hidden="true" />;
                     })()}
-                    gradient={f.gradient}
+                    tone={f.tone}
                     title={f.name}
                     subtitle={filterSubtitle(f, t)}
                     onClick={() => openEntity(f)}
@@ -238,7 +238,7 @@ export default function WorldScreen({
                 <EntityCard
                   key={forLaterList.id}
                   icon={<Bookmark size={22} aria-hidden="true" />}
-                  gradient={forLaterList.gradient}
+                  tone={forLaterList.tone}
                   title={t("world.forLater.title")}
                   subtitle={
                     forLaterList.itemIds.length > 0
@@ -254,7 +254,7 @@ export default function WorldScreen({
                 <EntityCard
                   key={myHousesList.id}
                   icon={<Home size={22} aria-hidden="true" />}
-                  gradient={myHousesList.gradient}
+                  tone={myHousesList.tone}
                   title={t("world.myHouses.title")}
                   subtitle={t("world.myHouses.subtitle")}
                   onClick={() => openEntity(myHousesList)}
@@ -272,7 +272,7 @@ export default function WorldScreen({
                     const Icon = iconFromKey(l.icon);
                     return <Icon size={22} aria-hidden="true" />;
                   })()}
-                  gradient={l.gradient}
+                  tone={l.tone}
                   title={l.name}
                   subtitle={
                     l.itemIds.length > 0
@@ -312,9 +312,7 @@ export default function WorldScreen({
             }}
             className="w-full flex items-start gap-3 p-4 rounded-2xl bg-surface border border-line hover:border-accent hover:bg-surface-2 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent min-h-[64px]"
           >
-            <div className={`shrink-0 w-10 h-10 rounded-xl ${MODULE_COLORS.world.bg} flex items-center justify-center text-fg`} aria-hidden="true">
-              <FilterIcon size={20} />
-            </div>
+            <SectionTile icon={FilterIcon} tone="teal" className="shrink-0" />
             <div className="min-w-0">
               <div className="font-semibold text-fg">{t("world.createFilterTitle")}</div>
               <div className="text-xs text-fg-muted mt-0.5">{t("world.createFilterDesc")}</div>
@@ -328,9 +326,7 @@ export default function WorldScreen({
             }}
             className="w-full flex items-start gap-3 p-4 rounded-2xl bg-surface border border-line hover:border-accent hover:bg-surface-2 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent min-h-[64px]"
           >
-            <div className="shrink-0 w-10 h-10 rounded-xl bg-icon-green-solid text-white flex items-center justify-center text-white" aria-hidden="true">
-              <Bookmark size={20} />
-            </div>
+            <SectionTile icon={Bookmark} tone="green" className="shrink-0" />
             <div className="min-w-0">
               <div className="font-semibold text-fg">{t("world.createListTitle")}</div>
               <div className="text-xs text-fg-muted mt-0.5">{t("world.createListDesc")}</div>
@@ -394,7 +390,9 @@ function EmptyState({
 }) {
   return (
     <SettingsCard padding="xl" className="text-center space-y-3">
-      <div className="mx-auto w-14 h-14 rounded-2xl bg-icon-green-solid text-white flex items-center justify-center text-white" aria-hidden="true">
+      {/* Weiße Aufschrift auf voll-deckendem Palette-Ton — die dokumentierte
+          Paarung (0.1.2). */}
+      <div className="mx-auto w-14 h-14 rounded-2xl bg-icon-green-solid text-white flex items-center justify-center" aria-hidden="true">
         <Globe size={28} />
       </div>
       <h2 className="text-lg font-bold text-fg">{t("world.emptyStateTitle")}</h2>
@@ -413,7 +411,7 @@ function emptyFilter(): WorldFilter {
     kind: "filter",
     name: "",
     icon: "Newspaper",
-    gradient: WORLD_GRADIENTS[0],
+    tone: "green",
     source: "ard-zdf",
     broadcasters: [],
     categories: [],
@@ -434,7 +432,7 @@ function emptyList(): WorldList {
     kind: "list",
     name: "",
     icon: "Bookmark",
-    gradient: WORLD_GRADIENTS[1],
+    tone: "blue",
     sort: "newest",
     contentTypes: [],
     hideSeen: false,

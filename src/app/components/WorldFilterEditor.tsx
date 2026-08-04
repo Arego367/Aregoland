@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Search, Trash2, X } from "lucide-react";
+import { Trash2, X } from "lucide-react";
 import {
   CenteredDialog,
   DialogTitle,
@@ -9,6 +9,8 @@ import {
 import Button from "./Button";
 import SettingsCard from "./SettingsCard";
 import Toggle from "./Toggle";
+import TextField from "./TextField";
+import ColorPicker from "./ColorPicker";
 import { saveFilter, removeFilter } from "@/app/lib/world-storage";
 import {
   broadcastFilterUpsert,
@@ -22,7 +24,7 @@ import type {
   WorldFilter,
   WorldSortMode,
 } from "@/app/lib/world-types";
-import { WORLD_GRADIENTS, WORLD_ICON_OPTIONS } from "@/app/lib/world-ui";
+import { WORLD_ICON_OPTIONS } from "@/app/lib/world-ui";
 
 interface WorldFilterEditorProps {
   filter: WorldFilter;
@@ -42,6 +44,9 @@ export default function WorldFilterEditor({
   const [draft, setDraft] = useState<WorldFilter>(filter);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [showQuery, setShowQuery] = useState("");
+  // Roher Text des Schlüsselwort-Feldes, solange der Editor offen ist (`null` =
+  // noch nichts getippt, dann zählt der gespeicherte Stand).
+  const [keywordText, setKeywordText] = useState<string | null>(null);
 
   // Konto-FSK ist die Obergrenze: ein Override darf nur strenger (≤ Konto) sein.
   const accountFsk = loadFsk()?.level ?? 0;
@@ -112,12 +117,11 @@ export default function WorldFilterEditor({
           <div className="flex-1 overflow-y-auto p-4 space-y-5">
             {/* Name */}
             <Section title={t("world.fieldName")}>
-              <input aria-label={t("world.fieldNamePlaceholder")}
-                type="text"
+              <TextField
+                ariaLabel={t("world.fieldName")}
                 value={draft.name}
-                onChange={(e) => update("name", e.target.value)}
+                onChange={(value) => update("name", value)}
                 placeholder={t("world.fieldNamePlaceholder")}
-                className="w-full bg-surface border border-line rounded-xl p-3 text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent"
               />
             </Section>
 
@@ -146,25 +150,13 @@ export default function WorldFilterEditor({
               </div>
             </Section>
 
-            {/* Gradient / Farbe */}
-            <Section title={t("world.fieldGradient")}>
-              <div className="grid grid-cols-4 gap-2">
-                {WORLD_GRADIENTS.map((g) => {
-                  const active = draft.gradient === g;
-                  return (
-                    <button
-                      key={g}
-                      type="button"
-                      onClick={() => update("gradient", g)}
-                      aria-label={t("world.fieldGradientChoose")}
-                      aria-pressed={active}
-                      className={`h-11 rounded-xl bg-gradient-to-br ${g} relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-                        active ? "ring-2 ring-white" : ""
-                      }`}
-                    />
-                  );
-                })}
-              </div>
+            {/* Farbe der Kachel — Palette-Töne (0.1.42), kein Verlauf mehr */}
+            <Section title={t("world.fieldColor")}>
+              <ColorPicker
+                value={draft.tone}
+                onChange={(tone) => update("tone", tone)}
+                ariaLabel={t("world.fieldColor")}
+              />
             </Section>
 
             {/* Quelle */}
@@ -247,20 +239,13 @@ export default function WorldFilterEditor({
 
             {/* Sendungen / Personen */}
             <Section title={t("world.fieldShows")}>
-              <div className="relative">
-                <Search
-                  size={16}
-                  className="absolute start-3 top-1/2 -translate-y-1/2 text-fg-muted pointer-events-none"
-                  aria-hidden="true"
-                />
-                <input aria-label={t("world.fieldShowsSearch")}
-                  type="search"
-                  value={showQuery}
-                  onChange={(e) => setShowQuery(e.target.value)}
-                  placeholder={t("world.fieldShowsSearch")}
-                  className="w-full bg-surface border border-line rounded-xl ps-9 pe-3 py-3 text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent"
-                />
-              </div>
+              <TextField
+                form="search"
+                ariaLabel={t("world.fieldShowsSearch")}
+                value={showQuery}
+                onChange={setShowQuery}
+                placeholder={t("world.fieldShowsSearch")}
+              />
               {showQuery.length > 0 ? (
                 <div className="mt-2 space-y-1">
                   {matchingShows.length === 0 ? (
@@ -358,19 +343,20 @@ export default function WorldFilterEditor({
 
             {/* Schlüsselwörter */}
             <Section title={t("world.fieldHideKeywords")}>
-              <input aria-label={t("world.fieldHideKeywordsPlaceholder")}
-                type="text"
-                value={draft.hideKeywords.join(", ")}
-                onChange={(e) =>
-                  update(
-                    "hideKeywords",
-                    e.target.value.split(",").map((k) => k.trim()).filter(Boolean),
-                  )
-                }
+              <TextField
+                ariaLabel={t("world.fieldHideKeywords")}
+                value={keywordText ?? draft.hideKeywords.join(", ")}
+                onChange={(value) => {
+                  // Der getippte Text bleibt stehen, solange das Feld offen ist:
+                  // sonst fräse das Zerlegen nach Komma dem Tippenden das Komma
+                  // und die Leerzeichen unter den Fingern weg. Getrimmt wird
+                  // beim Speichern (handleSave).
+                  setKeywordText(value);
+                  update("hideKeywords", value.split(",").map((k) => k.trim()).filter(Boolean));
+                }}
                 placeholder={t("world.fieldHideKeywordsPlaceholder")}
-                className="w-full bg-surface border border-line rounded-xl p-3 text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent"
+                hint={t("world.fieldHideKeywordsHint")}
               />
-              <p className="text-xs text-fg-muted mt-2">{t("world.fieldHideKeywordsHint")}</p>
             </Section>
 
             {/* Gesehene verstecken */}

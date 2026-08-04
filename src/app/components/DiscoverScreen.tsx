@@ -1,12 +1,17 @@
 import { useState } from "react";
 import {
   Heart, Users, Map, Globe,
-  Calendar, CheckCircle, Plus, ChevronRight, Info,
+  Calendar, Plus, Info,
 } from "lucide-react";
 import { useTranslation } from 'react-i18next';
-import { motion } from "motion/react";
 import AppHeader from "./AppHeader";
-import Toggle from "./Toggle";
+import Button from "./Button";
+import SettingsCard from "./SettingsCard";
+import SettingRow from "./SettingRow";
+import TextField from "./TextField";
+import NoticeBox from "./NoticeBox";
+import { showAppToast } from "@/app/lib/app-toast";
+import { PALETTE_SOLID_CLASS, type PaletteTone } from "@/app/lib/palette-color";
 
 interface DiscoverScreenProps {
   onBack: () => void;
@@ -24,7 +29,8 @@ interface CategoryInfo {
   label: string;
   description: string;
   icon: React.ElementType;
-  color: string;
+  /** Kachel-Farbe — ein Ton der Icon-Palette (0.1.2), kein harter Verlauf. */
+  tone: PaletteTone;
 }
 
 export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp }: DiscoverScreenProps) {
@@ -36,35 +42,35 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
       label: t('discover.dating'),
       description: t('discover.datingDesc'),
       icon: Heart,
-      color: "bg-icon-pink-solid text-white"
+      tone: "pink",
     },
     {
       id: "friends",
       label: t('discover.friendships'),
       description: t('discover.friendshipsDesc'),
       icon: Users,
-      color: "bg-icon-blue-solid text-white"
+      tone: "blue",
     },
     {
       id: "travel",
       label: t('discover.travel'),
       description: t('discover.travelDesc'),
       icon: Map,
-      color: "bg-icon-green-solid text-white"
+      tone: "green",
     },
     {
       id: "events",
       label: t('discover.events'),
       description: t('discover.eventsDesc'),
       icon: Calendar,
-      color: "bg-icon-violet-solid text-white"
+      tone: "violet",
     },
     {
       id: "networking",
       label: t('discover.networking'),
       description: t('discover.networkingDesc'),
       icon: Globe,
-      color: "bg-icon-amber-solid text-white"
+      tone: "amber",
     }
   ];
   const [view, setView] = useState<"overview" | "create">("overview");
@@ -77,8 +83,10 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
   const [requireVerification, setRequireVerification] = useState(false);
 
   const handleCreateSpace = () => {
-    // Logic to create space would go here
-    alert(t('discover.createSuccess'));
+    // Probe-Aufbau: es wird noch nichts angelegt. Die Rückmeldung läuft über den
+    // Toast-Baustein (0.1.20), nicht über die System-Meldung `alert()` — die
+    // sieht auf jedem Gerät anders aus und kennt das Erscheinungsbild nicht.
+    showAppToast({ text: t('discover.createSuccess'), type: "success" });
     setView("overview");
   };
 
@@ -97,31 +105,29 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
     return (
       <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
         {renderHeader(t('discover.createSpace'), () => setView("overview"))}
-        
+
         <div className="flex-1 overflow-y-auto p-4 pb-24">
           <div className="max-w-md mx-auto space-y-6">
-            
+
             {/* Name */}
-            <div className="space-y-2">
-              <label className="text-sm font-medium text-fg-muted ms-1">{t('discover.spaceName')}</label>
-              <input aria-label={t('discover.spaceNamePlaceholder')} 
-                type="text" 
-                value={newSpaceName}
-                onChange={(e) => setNewSpaceName(e.target.value)}
-                placeholder={t('discover.spaceNamePlaceholder')}
-                className="w-full bg-surface border border-line rounded-xl p-4 text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent transition-all"
-              />
-            </div>
+            <TextField
+              label={t('discover.spaceName')}
+              value={newSpaceName}
+              onChange={setNewSpaceName}
+              placeholder={t('discover.spaceNamePlaceholder')}
+            />
 
             {/* Category */}
             <div className="space-y-2">
-              <label className="text-sm font-medium text-fg-muted ms-1">{t('discover.category')}</label>
+              <div className="text-sm font-medium text-fg-muted ms-1">{t('discover.category')}</div>
               <div className="grid grid-cols-2 gap-2">
                 {CATEGORIES.map((cat) => (
                   <button
                     key={cat.id}
+                    type="button"
                     onClick={() => setSelectedCategory(cat.id)}
-                    className={`flex items-center gap-2 p-3 rounded-xl border transition-all text-start ${
+                    aria-pressed={selectedCategory === cat.id}
+                    className={`flex items-center gap-2 p-3 min-h-[44px] rounded-xl border transition-colors text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                       selectedCategory === cat.id
                         ? "bg-accent border-accent text-accent-fg"
                         : "bg-surface border-line text-fg-muted hover:bg-surface-2"
@@ -135,43 +141,29 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
             </div>
 
             {/* Description */}
-            <div className="space-y-2">
-              <label className="text-sm font-medium text-fg-muted ms-1">{t('discover.description')}</label>
-              <textarea aria-label={t('discover.descPlaceholder')} 
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder={t('discover.descPlaceholder')}
-                rows={4}
-                className="w-full bg-surface border border-line rounded-xl p-4 text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent transition-all resize-none"
-              />
-            </div>
+            <TextField
+              form="multiline"
+              label={t('discover.description')}
+              value={description}
+              onChange={setDescription}
+              placeholder={t('discover.descPlaceholder')}
+              rows={4}
+            />
 
             {/* Verification Toggle */}
-            <div className="bg-surface border border-line rounded-xl p-4 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="bg-warning-soft p-2 rounded-lg text-warning">
-                  <CheckCircle size={20} aria-hidden="true" />
-                </div>
-                <div>
-                  {/* Kein „Premium"-Etikett mehr — Aregoland ist kostenlos, es
-                      gibt keinen Bezahl-Tarif, den dieser Schalter bräuchte. */}
-                  <div className="font-medium text-sm text-fg">{t('discover.verifiedOnly')}</div>
-                </div>
-              </div>
-              <Toggle
+            <SettingsCard padding="md">
+              {/* Kein „Premium"-Etikett mehr — Aregoland ist kostenlos, es
+                  gibt keinen Bezahl-Tarif, den dieser Schalter bräuchte. */}
+              <SettingRow
+                title={t('discover.verifiedOnly')}
                 checked={requireVerification}
-                onChange={(next) => setRequireVerification(next)}
-                tone="amber"
-                aria-label={t('discover.verifiedOnly')}
+                onChange={setRequireVerification}
               />
-            </div>
+            </SettingsCard>
 
-            <button 
-              onClick={handleCreateSpace}
-              className="w-full bg-accent hover:bg-accent/90 text-accent-fg font-bold py-4 rounded-xl shadow-lg shadow-accent/20"
-            >
+            <Button block size="lg" onClick={handleCreateSpace}>
               {t('discover.createBtn')}
-            </button>
+            </Button>
 
           </div>
         </div>
@@ -182,89 +174,52 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
   return (
     <div className="flex flex-col h-full w-full bg-background text-fg font-sans relative">
       {renderHeader(t('discover.title'), onBack)}
-      
+
       <div className="flex-1 overflow-y-auto p-4 pb-24">
         <div className="max-w-lg mx-auto space-y-6">
 
-          <div
-            className="bg-warning-soft border border-warning/30 rounded-2xl p-4 flex gap-3"
-            role="note"
-            aria-label={t('discover.previewTitle')}
-          >
-            <Info size={20} className="text-warning flex-shrink-0 mt-0.5" aria-hidden="true" />
-            <div className="text-sm">
-              <div className="font-medium text-warning mb-1">{t('discover.previewTitle')}</div>
-              <p className="text-warning">{t('discover.previewBody')}</p>
-            </div>
-          </div>
+          <NoticeBox tone="warning" icon={<Info size={20} aria-hidden="true" />}>
+            <div className="font-medium mb-1">{t('discover.previewTitle')}</div>
+            <p>{t('discover.previewBody')}</p>
+          </NoticeBox>
 
-          {/* Intro Card */}
-          <div className="bg-icon-indigo-solid text-white rounded-2xl p-6 relative overflow-hidden border border-line">
-            <div className="absolute top-0 end-0 -me-10 -mt-10 w-40 h-40 bg-icon-violet-soft blur-3xl rounded-full" />
-            <h2 className="text-2xl font-bold mb-2 relative z-10">{t('discover.findCommunity')}</h2>
-            <p className="text-icon-violet text-sm relative z-10 mb-4 max-w-[80%]">
-              {t('discover.findCommunityDesc')}
-            </p>
-            
-            {/* Filter Toggle */}
-            <button
-              type="button"
-              onClick={() => setShowVerifiedOnly(!showVerifiedOnly)}
-              aria-pressed={showVerifiedOnly}
-              className="flex items-center gap-3 bg-fg/10 backdrop-blur-sm p-3 rounded-xl border border-line w-fit relative z-10 min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-warning"
-            >
-              <span
-                aria-hidden="true"
-                className={`w-4 h-4 rounded-full border flex items-center justify-center ${
-                  showVerifiedOnly ? "bg-warning border-warning" : "border-line"
-                }`}
-              >
-                {showVerifiedOnly && <CheckCircle size={10} className="text-warning-fg" />}
-              </span>
-              <span className="text-xs font-medium text-fg text-start">
-                {t('discover.verifiedOnly')}
-              </span>
-            </button>
-          </div>
+          {/* Intro-Karte */}
+          <SettingsCard padding="lg" className="space-y-3">
+            <h2 className="text-2xl font-bold text-fg">{t('discover.findCommunity')}</h2>
+            <p className="text-sm text-fg-muted">{t('discover.findCommunityDesc')}</p>
+            <SettingRow
+              title={t('discover.verifiedOnly')}
+              checked={showVerifiedOnly}
+              onChange={setShowVerifiedOnly}
+            />
+          </SettingsCard>
 
           {/* Categories Grid */}
-          <div className="grid grid-cols-1 gap-4">
-            {CATEGORIES.map((cat, index) => (
-              <motion.div
+          <div className="space-y-3">
+            {CATEGORIES.map((cat) => (
+              <div
                 key={cat.id}
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: index * 0.1 }}
-                className="group relative h-28 w-full rounded-2xl overflow-hidden border border-line shadow-lg"
+                className="flex items-center gap-3 p-4 rounded-2xl bg-surface border border-line"
               >
-                {/* Background Gradient (Privacy-First: no external images) */}
-                <div className="absolute inset-0">
-                  <div className={`w-full h-full bg-gradient-to-br ${cat.color} opacity-40 transition-transform duration-700 group-hover:scale-110`} />
-                  <div className="absolute inset-0 bg-gradient-to-r from-gray-900 via-gray-900/60 to-transparent" />
+                {/* Voll-deckender Palette-Ton mit weißem Glyph — die
+                    dokumentierte Paarung (0.1.2). */}
+                <div
+                  className={`shrink-0 w-12 h-12 rounded-xl flex items-center justify-center text-white ${PALETTE_SOLID_CLASS[cat.tone]}`}
+                  aria-hidden="true"
+                >
+                  <cat.icon size={22} />
                 </div>
-                
-                {/* Content */}
-                <div className="absolute inset-0 p-5 flex flex-col justify-center items-start">
-                  <div className={`mb-2 p-2 rounded-lg bg-gradient-to-br ${cat.color} text-fg shadow-lg`}>
-                    <cat.icon size={20} aria-hidden="true" />
-                  </div>
-                  <h3 className="text-xl font-bold text-fg">{cat.label}</h3>
-                  <p className="text-xs text-fg-muted">{cat.description}</p>
+                <div className="min-w-0">
+                  <h3 className="font-semibold text-fg">{cat.label}</h3>
+                  <p className="text-xs text-fg-muted mt-0.5">{cat.description}</p>
                 </div>
-                
-                <div className="absolute end-4 top-1/2 -translate-y-1/2 bg-fg/10 backdrop-blur-sm p-2 rounded-full opacity-0 group-hover:opacity-100 transition-opacity">
-                  <ChevronRight className="rtl-mirror" size={20} aria-hidden="true" />
-                </div>
-              </motion.div>
+              </div>
             ))}
           </div>
 
-          <button 
-            onClick={() => setView("create")}
-            className="w-full bg-surface border border-line hover:bg-surface-2 text-fg font-bold py-4 rounded-xl flex items-center justify-center gap-2 transition-colors"
-          >
-            <Plus size={20} className="text-accent" aria-hidden="true" /> {t('discover.newConnectSpace')}
-          </button>
+          <Button variant="secondary" block size="lg" onClick={() => setView("create")}>
+            <Plus size={20} aria-hidden="true" /> {t('discover.newConnectSpace')}
+          </Button>
 
         </div>
       </div>

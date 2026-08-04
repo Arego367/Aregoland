@@ -5,6 +5,8 @@ import { CenteredDialog, DialogTitle, ConfirmDialog } from "./ui/AppDialog";
 import Button from "./Button";
 import SettingsCard from "./SettingsCard";
 import Toggle from "./Toggle";
+import TextField from "./TextField";
+import ColorPicker from "./ColorPicker";
 import { saveList, removeList } from "@/app/lib/world-storage";
 import {
   broadcastListUpsert,
@@ -16,7 +18,7 @@ import type {
   WorldList,
   WorldSortMode,
 } from "@/app/lib/world-types";
-import { WORLD_GRADIENTS, WORLD_ICON_OPTIONS } from "@/app/lib/world-ui";
+import { WORLD_ICON_OPTIONS } from "@/app/lib/world-ui";
 
 interface WorldListEditorProps {
   list: WorldList;
@@ -98,17 +100,14 @@ export default function WorldListEditor({
           <div className="flex-1 overflow-y-auto p-4 space-y-5">
             {/* Name */}
             <Section title={t("world.fieldName")}>
-              <input aria-label={t("world.fieldListNamePlaceholder")}
-                type="text"
+              <TextField
+                ariaLabel={t("world.fieldName")}
                 value={isBuiltin ? builtinName : draft.name}
-                onChange={(e) => update("name", e.target.value)}
+                onChange={(value) => update("name", value)}
                 disabled={isBuiltin}
                 placeholder={t("world.fieldListNamePlaceholder")}
-                className="w-full bg-surface border border-line rounded-xl p-3 text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent disabled:opacity-60"
+                hint={isBuiltin ? t("world.fieldNameBuiltinHint") : undefined}
               />
-              {isBuiltin && (
-                <p className="text-xs text-fg-muted mt-2">{t("world.fieldNameBuiltinHint")}</p>
-              )}
             </Section>
 
             {/* Icon */}
@@ -138,26 +137,14 @@ export default function WorldListEditor({
               </Section>
             )}
 
-            {/* Gradient */}
+            {/* Farbe der Kachel — Palette-Töne (0.1.42), kein Verlauf mehr */}
             {!isBuiltin && (
-              <Section title={t("world.fieldGradient")}>
-                <div className="grid grid-cols-4 gap-2">
-                  {WORLD_GRADIENTS.map((g) => {
-                    const active = draft.gradient === g;
-                    return (
-                      <button
-                        key={g}
-                        type="button"
-                        onClick={() => update("gradient", g)}
-                        aria-label={t("world.fieldGradientChoose")}
-                        aria-pressed={active}
-                        className={`h-11 rounded-xl bg-gradient-to-br ${g} relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-                          active ? "ring-2 ring-white" : ""
-                        }`}
-                      />
-                    );
-                  })}
-                </div>
+              <Section title={t("world.fieldColor")}>
+                <ColorPicker
+                  value={draft.tone}
+                  onChange={(tone) => update("tone", tone)}
+                  ariaLabel={t("world.fieldColor")}
+                />
               </Section>
             )}
 

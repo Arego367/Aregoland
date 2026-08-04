@@ -8,6 +8,7 @@
  */
 
 import type { FskLevel } from "@/app/auth/fsk";
+import type { PaletteTone } from "./palette-color";
 
 /** Welt-Source-Typen. Heute nur ARD/ZDF, später kommen weitere. */
 export type WorldSourceKind = "ard-zdf";
@@ -43,8 +44,8 @@ export interface WorldFilter {
   name: string;
   /** Lucide-Icon-Name (z.B. `"Newspaper"`). */
   icon: string;
-  /** Tailwind-Gradient-Klassen-Paar (z.B. `"from-emerald-500 to-teal-500"`). */
-  gradient: string;
+  /** Kachel-Farbe — ein Ton der Icon-Palette (0.1.2/0.1.42). */
+  tone: PaletteTone;
   /** Quelle der Inhalte. Erste Welle nur `'ard-zdf'`, Schritt von Anfang an verdrahtet damit spätere Quellen ohne Refactor reingehen. */
   source: WorldSourceKind;
   /** Sender-IDs (z.B. `"das-erste"`, `"zdf"`, `"arte"`). Leer = alle. */
@@ -77,7 +78,8 @@ export interface WorldList {
   kind: "list";
   name: string;
   icon: string;
-  gradient: string;
+  /** Kachel-Farbe — ein Ton der Icon-Palette (0.1.2/0.1.42). */
+  tone: PaletteTone;
   /** Wenn gesetzt: eingebaute Liste, nicht löschbar/umbenennbar (heute nur `forLater`). */
   builtin?: WorldBuiltinId;
   sort: WorldSortMode;

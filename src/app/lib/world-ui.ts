@@ -1,6 +1,10 @@
 /**
- * Welt — UI-Helfer (Icons, Gradients) — aus WorldScreen extrahiert damit
+ * Welt — UI-Helfer (Symbol-Auswahl) — aus WorldScreen extrahiert damit
  * Editor-Komponenten sie ohne react-refresh-Warnung importieren können.
+ *
+ * Die Kachel-Farbe steht NICHT hier: sie kommt aus der Icon-Palette über die
+ * Farb-Auswahl (`0 App Modul.md` 0.1.42, `ColorPicker`). Das frühere
+ * `WORLD_GRADIENTS` (acht harte Tailwind-Verlaufspaare) ist damit weg.
  */
 
 import {
@@ -31,14 +35,3 @@ export const WORLD_ICON_OPTIONS: { key: string; icon: LucideIcon }[] = [
 export function iconFromKey(key: string): LucideIcon {
   return WORLD_ICON_OPTIONS.find((opt) => opt.key === key)?.icon ?? FilterIcon;
 }
-
-export const WORLD_GRADIENTS: string[] = [
-  "from-emerald-500 to-teal-500",
-  "from-blue-500 to-cyan-500",
-  "from-purple-500 to-pink-500",
-  "from-orange-500 to-amber-500",
-  "from-rose-500 to-pink-500",
-  "from-indigo-500 to-blue-500",
-  "from-green-500 to-emerald-500",
-  "from-yellow-500 to-orange-500",
-];

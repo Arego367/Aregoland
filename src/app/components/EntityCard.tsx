@@ -1,15 +1,16 @@
 import type { ReactNode } from "react";
 import { Pencil } from "lucide-react";
 import { cn } from "./ui/utils";
+import { PALETTE_SOLID_CLASS, type PaletteTone } from "@/app/lib/palette-color";
 
 interface EntityCardBaseProps {
-  /** Icon-Element (z.B. `<Newspaper size={22} />`). Wird im Gradient-Tile angezeigt. */
+  /** Icon-Element (z.B. `<Newspaper size={22} />`). Wird in der Icon-Kachel angezeigt. */
   icon: ReactNode;
   /**
-   * Tailwind-Gradient-Klassen-Paar (z.B. `"from-emerald-500 to-teal-500"`).
-   * Wenn nicht gesetzt, bekommt das Icon-Tile einen neutralen `bg-surface-2`-Hintergrund.
+   * Farbe der Icon-Kachel — ein Ton der Icon-Palette (0.1.2). Ohne Ton bekommt
+   * die Kachel eine neutrale `bg-surface-2`-Fläche.
    */
-  gradient?: string;
+  tone?: PaletteTone;
   /** Hauptzeile. */
   title: string;
   /** Optional kleine Zusatz-Zeile unter dem Titel. */
@@ -43,8 +44,8 @@ type EntityCardEditProps =
 type EntityCardProps = EntityCardBaseProps & EntityCardEditProps;
 
 /**
- * App-weite Karten-Optik für „eine Sache pro Zeile" — Icon-Tile (optional mit
- * Gradient) links, Titel + Untertitel mittig, optionaler Stift-Knopf rechts.
+ * App-weite Karten-Optik für „eine Sache pro Zeile" — Icon-Kachel (optional in
+ * einem Palette-Ton) links, Titel + Untertitel mittig, optionaler Stift rechts.
  * Pattern aus den Welt-Filter/Listen-Karten (Aufgabe 1382). Aktuell nur in
  * WorldScreen.tsx im Einsatz; als App-weiter Baustein für weitere Karten-Listen
  * gedacht.
@@ -57,7 +58,7 @@ type EntityCardProps = EntityCardBaseProps & EntityCardEditProps;
  */
 export default function EntityCard({
   icon,
-  gradient,
+  tone,
   title,
   subtitle,
   onClick,
@@ -66,10 +67,11 @@ export default function EntityCard({
   editAriaLabel,
   className,
 }: EntityCardProps) {
-  // Aufgabe 434c: Karten-Chrome auf Farb-Rollen. Das Gradient-Tile bleibt ein
-  // freier Aufrufer-Prop (dekorativ); ohne Gradient ein neutrales Rollen-Tile.
-  const tileBg = gradient
-    ? `bg-gradient-to-br ${gradient} text-fg`
+  // Karten-Chrome aus den Rollen. Die Icon-Kachel trägt einen voll-deckenden
+  // Palette-Ton mit weißer Aufschrift (die dokumentierte Paarung, 0.1.2) —
+  // dasselbe Bild wie `SectionTile` (0.1.11); ohne Ton eine neutrale Fläche.
+  const tileBg = tone
+    ? `${PALETTE_SOLID_CLASS[tone]} text-white`
     : "bg-surface-2 text-fg-muted";
 
   return (

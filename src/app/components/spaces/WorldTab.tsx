@@ -8,8 +8,10 @@ export default function WorldTab() {
   const { t } = useTranslation();
   return (
     <div className="flex flex-col items-center text-center py-10 space-y-5">
+      {/* Weiße Aufschrift auf voll-deckendem Palette-Ton (0.1.2) — der Glyph
+          erbt sie, ein eigenes `text-fg` darauf wäre der falsche Kontrast. */}
       <div className="w-20 h-20 rounded-full bg-icon-green-solid text-white flex items-center justify-center text-3xl shadow-lg shadow-accent/30">
-        <Globe size={36} className="text-fg" aria-hidden="true" />
+        <Globe size={36} aria-hidden="true" />
       </div>
       <div className="space-y-2">
         <h2 className="text-xl font-bold text-fg">{t('spaces.worldTitle')}</h2>

@@ -395,7 +395,7 @@ function ContentCardItem({
           <span>FSK {item.fsk}</span>
         </div>
       </div>
-      <ActionRow
+      <ItemActions
         item={item}
         onForLater={onForLater}
         onAddToList={onAddToList}
@@ -433,8 +433,9 @@ function ContentRowItem({
           </div>
           <div className="text-sm font-semibold text-fg truncate">{item.title}</div>
         </div>
-        <RowActions
+        <ItemActions
           item={item}
+          iconsOnly
           onForLater={onForLater}
           onAddToList={onAddToList}
           onMarkSeen={onMarkSeen}
@@ -445,120 +446,99 @@ function ContentRowItem({
   );
 }
 
-function ActionRow({
+/**
+ * Die Aktionen zu einem Inhalt — „Für später", „Zu Liste", „Gesehen" und (nur
+ * in einer eigenen Liste) „Entfernen".
+ *
+ * EINE Komponente für beide Darstellungen: unter der Karte als Leiste mit
+ * Beschriftung, in der Zeile als Symbol-Knöpfe (`iconsOnly`). Jeder Knopf ist
+ * der Standard-Knopf (0.1.7) in der Variante `ghost` — vorher standen hier zwei
+ * seiten-eigene Knopf-Bauten (`ActionButton`, `IconButton`) mit eigenen
+ * Größen und Fokus-Ringen, und die Leiste hieß `ActionRow` wie der gleichnamige
+ * Baustein (0.1.14). Zwei Dinge gleichen Namens sind der Grund, warum die Seite
+ * am Standard vorbeilief; der Baustein selbst passt hier nicht — er trägt genau
+ * EINE Aktion, diese Zeile hat drei bis vier.
+ */
+function ItemActions({
   item,
+  iconsOnly,
   onForLater,
   onAddToList,
   onMarkSeen,
   onRemoveFromList,
-}: ContentItemProps) {
+}: ContentItemProps & { iconsOnly?: boolean }) {
   const { t } = useTranslation();
   const seen = isSeen(item.id);
+
+  const actions: { key: string; icon: React.ReactNode; label: string; onClick: () => void }[] = [
+    {
+      key: "forLater",
+      icon: <BookmarkPlus size={16} aria-hidden="true" />,
+      label: t("world.actionForLater"),
+      onClick: () => onForLater(item),
+    },
+    {
+      key: "addToList",
+      icon: <Plus size={16} aria-hidden="true" />,
+      label: t("world.actionAddToList"),
+      onClick: () => onAddToList(item),
+    },
+    {
+      key: "seen",
+      icon: seen ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />,
+      label: seen ? t("world.actionMarkUnseen") : t("world.actionMarkSeen"),
+      onClick: () => onMarkSeen(item),
+    },
+  ];
+  if (onRemoveFromList) {
+    actions.push({
+      key: "remove",
+      icon: <Check size={16} aria-hidden="true" />,
+      label: t("world.actionRemoveFromList"),
+      onClick: () => onRemoveFromList(item),
+    });
+  }
+
+  if (iconsOnly) {
+    return (
+      <div className="flex items-center gap-1 shrink-0">
+        {actions.map((action) => (
+          <Button
+            key={action.key}
+            variant="ghost"
+            size="icon"
+            onClick={action.onClick}
+            // Der Name nennt den Inhalt, auf den die Aktion wirkt — sonst
+            // klingen in einer Liste alle Knöpfe gleich (EAA).
+            aria-label={`${action.label}: ${item.title}`}
+            title={action.label}
+          >
+            {action.icon}
+          </Button>
+        ))}
+      </div>
+    );
+  }
+
   return (
     <div className="flex items-center gap-1 px-2 py-2 border-t border-line">
-      <ActionButton
-        icon={<BookmarkPlus size={16} aria-hidden="true" />}
-        label={t("world.actionForLater")}
-        onClick={() => onForLater(item)}
-      />
-      <ActionButton
-        icon={<Plus size={16} aria-hidden="true" />}
-        label={t("world.actionAddToList")}
-        onClick={() => onAddToList(item)}
-      />
-      <ActionButton
-        icon={seen ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
-        label={seen ? t("world.actionMarkUnseen") : t("world.actionMarkSeen")}
-        onClick={() => onMarkSeen(item)}
-      />
-      {onRemoveFromList && (
-        <ActionButton
-          icon={<Check size={16} aria-hidden="true" />}
-          label={t("world.actionRemoveFromList")}
-          onClick={() => onRemoveFromList(item)}
-        />
-      )}
-    </div>
-  );
-}
-
-function RowActions({
-  item,
-  onForLater,
-  onAddToList,
-  onMarkSeen,
-  onRemoveFromList,
-}: ContentItemProps) {
-  const { t } = useTranslation();
-  const seen = isSeen(item.id);
-  return (
-    <div className="flex items-center gap-1 shrink-0">
-      <IconButton onClick={() => onForLater(item)} label={t("world.actionForLater")}>
-        <BookmarkPlus size={16} aria-hidden="true" />
-      </IconButton>
-      <IconButton onClick={() => onAddToList(item)} label={t("world.actionAddToList")}>
-        <Plus size={16} aria-hidden="true" />
-      </IconButton>
-      <IconButton
-        onClick={() => onMarkSeen(item)}
-        label={seen ? t("world.actionMarkUnseen") : t("world.actionMarkSeen")}
-      >
-        {seen ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
-      </IconButton>
-      {onRemoveFromList && (
-        <IconButton
-          onClick={() => onRemoveFromList(item)}
-          label={t("world.actionRemoveFromList")}
+      {actions.map((action) => (
+        <Button
+          key={action.key}
+          variant="ghost"
+          size="sm"
+          onClick={action.onClick}
+          aria-label={`${action.label}: ${item.title}`}
+          title={action.label}
+          // `shrink` hebt das `shrink-0` des Bausteins auf, damit sich die
+          // Knöpfe die Leiste gleichmäßig teilen.
+          className="flex-1 shrink px-2 text-xs"
         >
-          <Check size={16} aria-hidden="true" />
-        </IconButton>
-      )}
+          {action.icon}
+          <span className="hidden sm:inline">{action.label}</span>
+        </Button>
+      ))}
     </div>
-  );
-}
-
-function ActionButton({
-  icon,
-  label,
-  onClick,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label={label}
-      title={label}
-      className="flex-1 min-h-[44px] flex items-center justify-center gap-1.5 px-2 text-xs font-medium text-fg-muted hover:text-fg hover:bg-fg/5 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-    >
-      {icon}
-      <span className="hidden sm:inline">{label}</span>
-    </button>
-  );
-}
-
-function IconButton({
-  onClick,
-  label,
-  children,
-}: {
-  onClick: () => void;
-  label: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label={label}
-      title={label}
-      className="w-11 h-11 flex items-center justify-center rounded-full text-fg-muted hover:text-fg hover:bg-fg/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-    >
-      {children}
-    </button>
   );
 }
 
@@ -597,7 +577,7 @@ function PickListSheet({
       kind: "list",
       name: "",
       icon: "Bookmark",
-      gradient: "bg-icon-blue-solid text-white",
+      tone: "blue",
       sort: "newest",
       contentTypes: [],
       hideSeen: false,

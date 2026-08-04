@@ -28,6 +28,7 @@ import {
   clearTombstone,
   isResurrection,
 } from "@/app/lib/device-sync-tombstones";
+import { isPaletteTone, toPaletteTone, type PaletteTone } from "./palette-color";
 
 // Lösch-Notiz-Töpfe (Aufgabe 370). Settings ist ein Einzel-Objekt ohne Löschung.
 export const POT_WORLD_FILTER = "world_filter";
@@ -73,7 +74,7 @@ export function buildForLaterList(): WorldList {
     kind: "list",
     name: "", // Anzeige-Name kommt aus i18n (`world.forLater.title`)
     icon: "Bookmark",
-    gradient: "from-emerald-500 to-teal-500",
+    tone: "green",
     builtin: "forLater",
     sort: "newest",
     contentTypes: [],
@@ -96,7 +97,7 @@ export function buildMyHousesList(): WorldList {
     kind: "list",
     name: "", // Anzeige-Name kommt aus i18n (`world.myHouses.title`)
     icon: "Home",
-    gradient: "from-sky-500 to-indigo-500",
+    tone: "cyan",
     builtin: "myHouses",
     sort: "newest",
     contentTypes: [],
@@ -116,7 +117,7 @@ export function buildExampleFilters(): WorldFilter[] {
       kind: "filter",
       name: "ARD Tagesschau",
       icon: "Newspaper",
-      gradient: "from-blue-500 to-cyan-500",
+      tone: "blue",
       source: "ard-zdf",
       broadcasters: ["das-erste"],
       categories: ["news"],
@@ -133,7 +134,7 @@ export function buildExampleFilters(): WorldFilter[] {
       kind: "filter",
       name: "ZDF heute",
       icon: "Newspaper",
-      gradient: "from-orange-500 to-amber-500",
+      tone: "amber",
       source: "ard-zdf",
       broadcasters: ["zdf"],
       categories: ["news"],
@@ -150,7 +151,7 @@ export function buildExampleFilters(): WorldFilter[] {
       kind: "filter",
       name: "Politische Talks",
       icon: "MessageSquare",
-      gradient: "from-purple-500 to-pink-500",
+      tone: "violet",
       source: "ard-zdf",
       broadcasters: [],
       categories: ["politics"],
@@ -188,6 +189,35 @@ function ts(updatedAt?: string): number {
   return updatedAt ? Date.parse(updatedAt) || 0 : 0;
 }
 
+/**
+ * Bestand: Filter und Listen trugen früher ein Tailwind-Verlaufspaar
+ * (`gradient`, z.B. `"from-emerald-500 to-teal-500"`) statt eines Palette-Tons.
+ * Beim Lesen wird der nächstliegende Ton nachgetragen (0.1.42) und das tote Feld
+ * abgeworfen — sonst stünde die Kachel ohne Farbe da.
+ */
+function withTone<T extends { tone?: PaletteTone }>(entry: T): T {
+  if (isPaletteTone(entry.tone)) return entry;
+  const { gradient, ...rest } = entry as T & { gradient?: unknown };
+  return {
+    ...(rest as T),
+    tone: toPaletteTone(typeof gradient === "string" ? gradient : null),
+  };
+}
+
+/**
+ * Liest einen Topf und trägt fehlende Töne nach. Wurde etwas nachgetragen,
+ * wird der Topf einmalig zurückgeschrieben — OHNE Änderungs-Ereignis und OHNE
+ * `updatedAt` anzufassen: die Migration ist eine reine Lese-Ergänzung, sie darf
+ * im Geräte-Abgleich keinen Vorrang gewinnen und kein Neu-Laden auslösen (das
+ * liefe über die Ereignis-Hörer sonst im Kreis).
+ */
+function readToned<T extends { tone?: PaletteTone }>(key: string): T[] {
+  const all = safeRead<T>(key);
+  const migrated = all.map(withTone);
+  if (migrated.some((entry, i) => entry !== all[i])) safeWrite(key, migrated);
+  return migrated;
+}
+
 function dispatch(name: string): void {
   if (typeof window !== "undefined") {
     window.dispatchEvent(new Event(name));
@@ -197,7 +227,7 @@ function dispatch(name: string): void {
 // ── Filter-Listen ────────────────────────────────────────────────────────────
 
 export function listFilters(): WorldFilter[] {
-  return safeRead<WorldFilter>(FILTERS_KEY);
+  return readToned<WorldFilter>(FILTERS_KEY);
 }
 
 /** True, wenn die lokale Liste durch diesen Aufruf verändert wurde. */
@@ -230,7 +260,7 @@ export function internalRemoveFilter(filterId: string, deletedAtMs = Date.now())
 // ── Listen-Listen ────────────────────────────────────────────────────────────
 
 export function listLists(): WorldList[] {
-  const all = safeRead<WorldList>(LISTS_KEY);
+  const all = readToned<WorldList>(LISTS_KEY);
   // Sicherstellen, dass beide eingebaute Listen vorhanden sind (lazy create).
   const hasForLater = all.some((l) => l.builtin === "forLater");
   const hasMyHouses = all.some((l) => l.builtin === "myHouses");
