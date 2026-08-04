@@ -930,6 +930,9 @@ function NestCaptureControls({
         const bytes = new Uint8Array(await file.arrayBuffer());
         // `area` ist explizit gesetzt — der MIME dient nur als Metadatum;
         // fehlt er, neutral „octet-stream".
+        // BEWUSST OHNE `{ auto: true }` (939): „In mein Nest legen" hat der
+        // Nutzer gerade angetippt. Die Mobilfunk-Bremse gilt nur fürs
+        // Selbsttätige — eine gerade gedrückte Taste darf nie stumm warten.
         await transport.offerObject({
           name: file.name,
           mime: file.type || "application/octet-stream",

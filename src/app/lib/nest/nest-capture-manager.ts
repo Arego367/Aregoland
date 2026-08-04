@@ -19,6 +19,13 @@
  * Schicht 2). Serielle Queue: eine Datei zur Zeit (Crypto + Funknetz nicht
  * parallel hämmern, gleiches Muster wie `photo-backup-manager.ts`).
  *
+ * MOBILFUNK (939): Das ist selbsttätiges Hochladen — es fällt unter denselben
+ * einen Schalter „Auch im Mobilfunk hochladen" wie die Wolke-Sicherung und das
+ * Foto-Backup. Gebremst wird nicht hier in der Schlange, sondern erst die
+ * Verteil-Stufe im Transport: „nur auf diesem Gerät behalten" geht nie ins Netz
+ * und darf nie warten. Meldet der Transport `deferred`, wandert die Aufnahme in
+ * die Warte-Liste auf der Platte und kommt dran, sobald WLAN da ist.
+ *
  * Nur nativ (Byte-Bereiche gibt es nur in der App, 577k Punkt 4); im Browser
  * No-Op.
  */
@@ -41,8 +48,20 @@ import {
   NEST_CAPTURE_CHANGED_EVENT,
 } from "@/app/lib/nest/nest-capture-settings";
 import { logDiag } from "@/app/lib/diagnostics";
+// 939 — „Auch im Mobilfunk hochladen": die Auto-Aufnahme lädt VON SELBST hoch
+// und wartet darum im Mobilfunk aufs WLAN, solange der Schalter aus ist.
+import { shouldDeferAutoUpload, subscribeAutoUploadPolicy } from "@/app/lib/auto-upload-policy";
 
 const OBSERVER_OWNER = "nest-capture";
+/**
+ * 939 — Aufnahmen, die aufs WLAN warten. Auf der Platte, nicht nur im Speicher:
+ * sonst wäre eine im Mobilfunk gemachte Aufnahme nach einem App-Neustart nie ins
+ * Nest gekommen. Gemerkt wird das Galerie-Element (Adresse + Name), NICHT die
+ * Bytes — die stehen beim Nachholen wieder in der Galerie.
+ */
+const WAITING_QUEUE_KEY_PREFIX = "aregoland.nestCapture.waitingQueue.v1.";
+/** Überlauf-Schutz der Warte-Liste (die neuesten behalten), kein Aufgeben nach N Versuchen. */
+const WAITING_QUEUE_CAP = 500;
 
 let cleanupFn: (() => void) | null = null;
 let activeDeviceId: string | null = null;
@@ -54,6 +73,47 @@ function areaForFamily(family: PhotoBackupItem["family"]): NestCaptureArea {
   return family === "video" ? "videos" : "photos";
 }
 
+// ── Warte-Liste (939) ─────────────────────────────────────────────────────
+
+function loadWaiting(deviceId: string): PhotoBackupItem[] {
+  if (typeof localStorage === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(WAITING_QUEUE_KEY_PREFIX + deviceId);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch { return []; }
+}
+
+function saveWaiting(deviceId: string, items: PhotoBackupItem[]): void {
+  if (typeof localStorage === "undefined") return;
+  try {
+    if (items.length === 0) localStorage.removeItem(WAITING_QUEUE_KEY_PREFIX + deviceId);
+    else localStorage.setItem(WAITING_QUEUE_KEY_PREFIX + deviceId, JSON.stringify(items.slice(-WAITING_QUEUE_CAP)));
+  } catch { /* Quota — die Warte-Liste ist nicht das Original */ }
+}
+
+/**
+ * Das gerade zurückgestellte Element und den Rest der Schlange aufs WLAN warten
+ * lassen. KEIN Fehler, kein Zähler: nichts gibt später auf, es ist nur noch
+ * nicht dran.
+ */
+function parkQueue(deviceId: string, current: PhotoBackupItem): void {
+  const waiting = loadWaiting(deviceId);
+  waiting.push(current);
+  for (const it of queue) waiting.push(it);
+  queue.length = 0;
+  saveWaiting(deviceId, waiting);
+}
+
+/** Wartende Aufnahmen zurück in die Schlange (Start, WLAN wieder da). */
+function drainWaiting(deviceId: string): void {
+  const waiting = loadWaiting(deviceId);
+  if (waiting.length === 0) return;
+  saveWaiting(deviceId, []);
+  enqueue(waiting);
+}
+
 async function processQueue(): Promise<void> {
   if (processing) return;
   processing = true;
@@ -62,16 +122,25 @@ async function processQueue(): Promise<void> {
       const item = queue.shift()!;
       const area = areaForFamily(item.family);
       // Schalter könnte sich seit dem Einreihen geändert haben — erneut prüfen.
-      if (!activeDeviceId || !isNestAutoCapture(activeDeviceId, area)) continue;
+      // Die Kennung als eigener Wert: das Lesen der Bytes dauert, und in der Zeit
+      // kann der Manager abgeräumt worden sein — die Warte-Liste unten gehört
+      // trotzdem noch zu DIESEM Gerät.
+      const deviceId = activeDeviceId;
+      if (!deviceId || !isNestAutoCapture(deviceId, area)) continue;
       try {
         const bytes = await readMediaItemBytes(item.uri);
         if (!bytes) continue; // beim nächsten Observer-Tick erneut
-        await getNestByteTransport().offerObject({
+        const res = await getNestByteTransport().offerObject({
           name: item.name,
           mime: item.mimeType || (item.family === "video" ? "video/mp4" : "image/jpeg"),
           bytes,
           area,
-        });
+        }, { auto: true });
+        // 939: Das Verteilen wartet aufs WLAN. Der rein örtliche Teil ist oben
+        // schon gelaufen (`hold`/„nur auf diesem Gerät behalten") — offen ist
+        // nur das Rausgeben. Element merken und die Schlange anhalten; das
+        // nächste käme ohnehin sofort wieder hierher.
+        if (res.deferred) { parkQueue(deviceId, item); break; }
       } catch (err) {
         // Kein Server-Puffer, keine Cloud — bei Fehler einfach überspringen; der
         // Transport bietet beim nächsten Treffen/Tick erneut an (lokal gehalten).
@@ -121,13 +190,22 @@ export function initNestCaptureManager(deviceId: string): () => void {
 
   reconcileObserver();
 
+  // 939: Was beim letzten Mal aufs WLAN gewartet hat, kommt gleich wieder dran.
+  drainWaiting(deviceId);
+
   const unlistenBatch = addPhotoBatchListener((batch) => enqueue(batch.items));
   const onSettingsChange = () => reconcileObserver();
   window.addEventListener(NEST_CAPTURE_CHANGED_EVENT, onSettingsChange);
+  // 939: Wieder im WLAN (oder „Auch im Mobilfunk hochladen" eingeschaltet) →
+  // sofort weitermachen, statt bis zum nächsten App-Start zu warten.
+  const offPolicy = subscribeAutoUploadPolicy(() => {
+    if (!shouldDeferAutoUpload()) drainWaiting(deviceId);
+  });
 
   cleanupFn = () => {
     unlistenBatch();
     window.removeEventListener(NEST_CAPTURE_CHANGED_EVENT, onSettingsChange);
+    offPolicy();
     void releaseMediaObserver(OBSERVER_OWNER);
     activeDeviceId = null;
     queue.length = 0;

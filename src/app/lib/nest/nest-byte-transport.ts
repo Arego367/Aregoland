@@ -26,6 +26,13 @@
  * SICHERES LÖSCHEN: lokal erst löschen, wenn ein Halter den Empfang per Fingerabdruck
  * BESTÄTIGT hat (`nb_ack` mit ok=true, Hash geprüft) — nie blind.
  *
+ * MOBILFUNK (939): Ein SELBSTTÄTIGES Anbieten (`offerObject(…, { auto: true })`,
+ * Auto-Aufnahme) wartet aufs WLAN, solange „Auch im Mobilfunk hochladen" aus ist.
+ * Gebremst wird erst die Verteil-Stufe — `hold` und `only-this` gehen nie ins Netz
+ * und laufen darum ungebremst. Ein wartendes Element gilt als NICHT verteilt
+ * (`confirmed: 0`), also greift das sichere Löschen unverändert: nichts wird lokal
+ * weggeworfen.
+ *
  * BROWSER-GRENZE (577k Punkt 4): die Byte-Bereiche gibt es nur in der nativen App.
  * Im Browser bleibt der Transport schlafend.
  */
@@ -53,6 +60,8 @@ import {
   putNestByteObject, getNestByteObject, hasNestByteObject, deleteNestByteObject,
   type NestByteObject,
 } from "@/app/lib/nest/nest-byte-store";
+// 939 — „Auch im Mobilfunk hochladen": bremst nur das SELBSTTÄTIGE Verteilen.
+import { shouldDeferAutoUpload } from "@/app/lib/auto-upload-policy";
 
 const ROOM_PREFIX = "nbrtc:";
 /** Rohe Stückgröße vor Verschlüsselung. Verschlüsselt + base64 bleibt < Mesh-Limit. */
@@ -143,6 +152,13 @@ export interface NestOfferResult {
   droppedLocal: boolean;
   /** Lokal gehalten (`all`/`only-this`). */
   heldLocal: boolean;
+  /**
+   * 939 — Das Verteilen hat aufs WLAN gewartet („Auch im Mobilfunk hochladen"
+   * ist aus, das Gerät hängt erkannt am Mobilfunk). KEIN Fehler: die Bytes
+   * liegen lokal, es ist nur noch nichts rausgegangen. Der Aufrufer merkt sich
+   * das Element und bietet es erneut an, sobald WLAN da ist.
+   */
+  deferred: boolean;
 }
 
 // ── Wire-Format (über die Mesh; alle Inhalte E2E-verschlüsselt) ──────────────
@@ -287,10 +303,16 @@ class NestByteTransport {
    * `routingPlan(area)`. `area` wird aus dem MIME abgeleitet, falls nicht gesetzt.
    * Reines P2P — wartet NICHT ewig: erreichbare Halter bekommen die Bytes jetzt,
    * nicht erreichbare beim nächsten Treffen (erneuter Aufruf / Sync).
+   *
+   * `opts.auto` (939) markiert das SELBSTTÄTIGE Anbieten (Auto-Aufnahme). Nur
+   * dort greift die Mobilfunk-Bremse — und zwar erst an der Verteil-Stufe: das
+   * lokale Ablegen (`hold`) und „nur auf diesem Gerät behalten" (`emit=false`)
+   * gehen nie ins Netz und dürfen darum nie warten. „In mein Nest legen" ist
+   * eine bewusste Handlung des Nutzers und läuft immer.
    */
   async offerObject(input: {
     name: string; mime: string; bytes: Uint8Array; area?: ByteArea;
-  }): Promise<NestOfferResult> {
+  }, opts: { auto?: boolean } = {}): Promise<NestOfferResult> {
     const area = input.area ?? areaForMime(input.mime);
     const hash = await sha256Hex(input.bytes);
     const map: NestPlacementMap = getNestPlacements();
@@ -308,11 +330,18 @@ class NestByteTransport {
 
     // `only-this` (emit=false): nichts raus.
     if (!plan.emit) {
-      return { hash, area, confirmed: 0, droppedLocal: false, heldLocal: plan.hold };
+      return { hash, area, confirmed: 0, droppedLocal: false, heldLocal: plan.hold, deferred: false };
     }
 
+    // 939 — Mobilfunk-Bremse GENAU HIER: alles darüber ist rein örtlich, ab hier
+    // gehen Bytes ins Netz. Wartet es, bleibt `confirmedHolders` auf 0 — damit
+    // greift unten von selbst der bestehende „kein Halter erreichbar"-Zweig:
+    // lokal behalten, NIE blind löschen. Das sichere Löschen bleibt also
+    // unangetastet, ohne dass es hier einen Sonderweg braucht.
+    const deferred = (opts.auto ?? false) && shouldDeferAutoUpload();
+
     // An die Halter-Ziele verteilen (Mesh-Peers + konfigurierte Speicher-Geräte).
-    const confirmedHolders = await this.distribute(hash, area, input, plan.targets);
+    const confirmedHolders = deferred ? 0 : await this.distribute(hash, area, input, plan.targets);
 
     // Sicheres Löschen (not-this): lokal NUR löschen, wenn ein Halter bestätigt hat.
     let droppedLocal = false;
@@ -362,7 +391,11 @@ class NestByteTransport {
     if (confirmedHolders > 0) this.recordConfirmed(area, confirmedHolders);
     // `keptLocal` (940): bei `drop` ohne Erlaubnis bleibt das Objekt lokal liegen —
     // das ist ein Halten, auch wenn der Plan es nicht vorsah.
-    return { hash, area, confirmed: confirmedHolders, droppedLocal, heldLocal: (plan.hold || keptLocal) && !droppedLocal };
+    return {
+      hash, area, confirmed: confirmedHolders, droppedLocal,
+      heldLocal: (plan.hold || keptLocal) && !droppedLocal,
+      deferred,
+    };
   }
 
   /** Verteilt eine Datei an die Halter-Geräte (Mesh) UND die Speicher-Geräte (HTTP). */

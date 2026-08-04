@@ -2178,7 +2178,7 @@
     "cloudSyncEntryDesc": "An/aus, dein Cloud-Zugang und was gesichert wird.",
     "backupOpenAction": "Öffnen",
     "autoUploadCellular": "Auch im Mobilfunk hochladen",
-    "autoUploadCellularDesc": "Sicherung und neue Aufnahmen gehen sonst erst hoch, wenn du im WLAN bist. Was du selbst losschickst — eine Datei senden, „Jetzt sichern\" — geht immer sofort.",
+    "autoUploadCellularDesc": "Sicherung, neue Aufnahmen und was von selbst ins Nest wandert gehen sonst erst hoch, wenn du im WLAN bist. Was du selbst losschickst — eine Datei senden, „Jetzt sichern\", „In mein Nest legen\" — geht immer sofort.",
     "autoUploadCellularDetected": "Du bist mit mobilen Daten verbunden. Die selbsttätige Sicherung wartet aufs WLAN, um dein Datenvolumen zu schonen. Nichts geht verloren — es geht später hoch. Schalte „Auch im Mobilfunk hochladen\" ein, wenn du eine Flat hast.",
     "familySocialPlatform": "Plattform",
     "familySocialUsername": "Benutzername",

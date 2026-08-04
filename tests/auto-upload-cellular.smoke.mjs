@@ -217,5 +217,147 @@ const baseStore = () => mapStore({
 
 __clearBackupBinarySources();
 
+// ── 3) Nest-Auto-Aufnahme ────────────────────────────────────────────────────
+//
+// Die dritte selbsttätige Stelle läuft unter DEMSELBEN Schalter. Gebremst wird
+// erst die Verteil-Stufe — alles davor ist rein örtlich. Das Heikle daran ist
+// das SICHERE LÖSCHEN: bei „nicht auf diesem Gerät" wird lokal weggeworfen,
+// sobald ein Halter bestätigt hat. Ein wartendes Element darf darum niemals als
+// verteilt zählen, sonst wäre das einzige Exemplar weg.
+
+/** Minimales IndexedDB für den Nest-Byte-Speicher (Eigenbau, kein Fremd-Baustein). */
+function installFakeIndexedDb() {
+  const stores = new Map(); // storeName → Map(key → value)
+  const later = (fn) => queueMicrotask(fn);
+  const makeRequest = (compute) => {
+    const req = {};
+    later(() => { req.result = compute(); req.onsuccess?.(); });
+    return req;
+  };
+  const objectStore = (name) => {
+    const rows = stores.get(name);
+    return {
+      put: (obj) => makeRequest(() => { rows.set(obj.hash, obj); return undefined; }),
+      get: (key) => makeRequest(() => rows.get(key) ?? undefined),
+      getKey: (key) => makeRequest(() => (rows.has(key) ? key : undefined)),
+      delete: (key) => makeRequest(() => { rows.delete(key); return undefined; }),
+      createIndex: () => {},
+      index: () => ({ getAll: (area) => makeRequest(() => [...rows.values()].filter((r) => r.area === area)) }),
+    };
+  };
+  const db = {
+    objectStoreNames: { contains: (n) => stores.has(n) },
+    createObjectStore: (n) => { stores.set(n, new Map()); return objectStore(n); },
+    transaction: (name) => {
+      const tx = { objectStore: () => objectStore(name) };
+      later(() => later(() => tx.oncomplete?.()));
+      return tx;
+    },
+  };
+  globalThis.indexedDB = {
+    open: () => {
+      const req = { result: db };
+      later(() => { req.onupgradeneeded?.(); req.onsuccess?.(); });
+      return req;
+    },
+  };
+  return stores;
+}
+
+installFakeIndexedDb();
+
+const { getNestByteTransport } = await import('../src/app/lib/nest/nest-byte-transport.ts');
+const transport = getNestByteTransport();
+transport.ownDeviceId = 'me'; // sonst würde `start()` gebraucht (Mesh, Konto-Geheimnis)
+
+/** Die eigene Bereichs-Wahl setzen — dieselbe Ablage, die die App liest. */
+function setPlacement(area, placement) {
+  localStorage.setItem('aregoland_nest_placements', JSON.stringify({
+    me: { deviceId: 'me', placements: { [area]: placement }, updatedAt: '2026-08-04T00:00:00Z' },
+  }));
+}
+
+/** `distribute` beobachtbar machen — der Test braucht kein echtes Netz. */
+let distributeCalls = 0;
+let distributeConfirms = 1;
+transport.distribute = async () => { distributeCalls++; return distributeConfirms; };
+
+const objectLiesLocal = async (hash) => {
+  const { hasNestByteObject } = await import('../src/app/lib/nest/nest-byte-store.ts');
+  return await hasNestByteObject(hash);
+};
+const offer = (bytesText, opts) => transport.offerObject(
+  { name: 'clip.mp4', mime: 'video/mp4', bytes: new TextEncoder().encode(bytesText), area: 'videos' },
+  opts,
+);
+
+// 3a) „nicht auf diesem Gerät" + Mobilfunk + selbsttätig: nichts geht raus, und
+//     das Volloriginal bleibt liegen (sicheres Löschen unangetastet).
+setConnection({ type: 'cellular' });
+setPlacement('videos', 'not-this');
+distributeCalls = 0;
+{
+  const res = await offer('NEST-VIDEO-WARTET', { auto: true });
+  expect('Mobilfunk: gar nicht erst verteilt', distributeCalls, 0);
+  expect('als wartend gemeldet', res.deferred, true);
+  expect('kein Halter bestätigt', res.confirmed, 0);
+  expect('NICHTS lokal weggeworfen', res.droppedLocal, false);
+  ok('das Volloriginal liegt lokal', await objectLiesLocal(res.hash));
+}
+
+// 3b) Gleiche Lage, aber der Nutzer legt die Datei selbst ins Nest: läuft.
+distributeCalls = 0;
+{
+  const res = await offer('NEST-VIDEO-BEWUSST', {});
+  expect('„In mein Nest legen" verteilt auch im Mobilfunk', distributeCalls, 1);
+  expect('hat nicht gewartet', res.deferred, false);
+  expect('Halter hat bestätigt', res.confirmed, 1);
+  expect('erst DANN wird lokal weggeworfen', res.droppedLocal, true);
+}
+
+// 3c) „nur auf diesem Gerät behalten": geht nie ins Netz — darf also nie warten.
+setPlacement('videos', 'only-this');
+distributeCalls = 0;
+{
+  const res = await offer('NEST-VIDEO-NUR-HIER', { auto: true });
+  expect('nichts zu verteilen', distributeCalls, 0);
+  expect('und NICHT als wartend gemeldet', res.deferred, false);
+  expect('lokal abgelegt, sofort', res.heldLocal, true);
+  ok('die Bytes liegen lokal', await objectLiesLocal(res.hash));
+}
+
+// 3d) „alle Geräte" + Mobilfunk + selbsttätig: das Spiegeln wartet, die Bytes
+//     liegen aber schon lokal — nichts geht verloren.
+setPlacement('videos', 'all');
+distributeCalls = 0;
+{
+  const res = await offer('NEST-VIDEO-SPIEGELN', { auto: true });
+  expect('Mobilfunk: nicht gespiegelt', distributeCalls, 0);
+  expect('als wartend gemeldet', res.deferred, true);
+  expect('lokal gehalten', res.heldLocal, true);
+  ok('die Bytes liegen lokal', await objectLiesLocal(res.hash));
+}
+
+// 3e) Zurück im WLAN läuft dasselbe Angebot durch.
+setConnection({ type: 'wifi' });
+distributeCalls = 0;
+{
+  const res = await offer('NEST-VIDEO-SPIEGELN', { auto: true });
+  expect('im WLAN wird gespiegelt', distributeCalls, 1);
+  expect('nichts wartet mehr', res.deferred, false);
+}
+
+// 3f) Schalter an: auch im Mobilfunk wird verteilt.
+setConnection({ type: 'cellular' });
+setCellularAutoUploadAllowed(true);
+distributeCalls = 0;
+{
+  const res = await offer('NEST-VIDEO-MIT-SCHALTER', { auto: true });
+  expect('mit Schalter wird auch im Mobilfunk verteilt', distributeCalls, 1);
+  expect('nichts wartet', res.deferred, false);
+}
+setCellularAutoUploadAllowed(false);
+setConnection(null);
+
 console.log(failed ? '\nTESTS ROT' : '\nALLE TESTS GRÜN');
 process.exit(failed ? 1 : 0);
