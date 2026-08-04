@@ -18,6 +18,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { X, Trash2, UserPlus, Check, Lock, Users } from "lucide-react";
 import { BottomSheet, DialogTitle } from "@/app/components/ui/AppDialog";
 import Button from "./Button";
+import Badge from "./Badge";
 import TextField from "./TextField";
 import NoticeBox from "./NoticeBox";
 import type { TaskList, TaskListInvitedMember } from "@/app/types";
@@ -150,35 +151,36 @@ const TaskListEditorModal: FC<Props> = ({
                 {memberIds.map((id) => {
                   const c = availableContacts.find((ct) => ct.deviceId === id);
                   const name = memberMap.get(id)?.name ?? c?.displayName ?? id.slice(0, 8);
-                  return (
-                    <span
+                  // Schildchen (0.1.39): der Baustein macht das Schildchen mit
+                  // Entfernen-Kreuz 44 px hoch — von Hand war das Kreuz 12 px
+                  // und trug als Namen nur „Schließen", ohne zu sagen WEN es
+                  // entfernt. Gleiche Stelle wie bei den Datei-Schlagwörtern.
+                  // Kreuz und Kreuz-Name sind am Baustein ein Paar (Union-Typ),
+                  // darum zwei getrennte Zweige statt eines bedingten Spreads:
+                  // aus einem Spread kann der Typ-Prüfer das Paar nicht ablesen.
+                  return readOnly ? (
+                    <Badge key={id} tone="warning">
+                      {name}
+                    </Badge>
+                  ) : (
+                    <Badge
                       key={id}
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-warning-soft text-warning text-xs font-medium"
+                      tone="warning"
+                      onRemove={() => toggleMember(id)}
+                      removeLabel={t("day.editorRemoveMember", { name }) as string}
                     >
                       {name}
-                      {!readOnly && (
-                        <button
-                          type="button"
-                          onClick={() => toggleMember(id)}
-                          className="hover:text-fg"
-                          aria-label={t("common.close")}
-                        >
-                          <X size={12} aria-hidden="true" />
-                        </button>
-                      )}
-                    </span>
+                    </Badge>
                   );
                 })}
               </div>
             )}
             {!readOnly && (
-              <button
-                type="button"
-                onClick={() => setShowMemberPicker((v) => !v)}
-                className="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-bold bg-surface text-fg-muted hover:text-fg transition-colors"
-              >
+              // Standard-Knopf (0.1.7) statt der von Hand gebauten Pille: die
+              // war 28 px hoch, der Baustein bringt die 44 px selbst mit.
+              <Button variant="secondary" size="sm" onClick={() => setShowMemberPicker((v) => !v)}>
                 <UserPlus size={14} aria-hidden="true" /> {t("day.editorAddMembers")}
-              </button>
+              </Button>
             )}
             {readOnly && (
               <div className="flex items-center gap-1.5 text-xs text-fg-muted">
@@ -226,7 +228,14 @@ const TaskListEditorModal: FC<Props> = ({
         {/* Nur-Lesen (fremde Liste): kein Fuß-Knopf, der bloß schließt (0.1.8) —
             geschlossen wird über das X im Kopf, Zurück, Esc oder Klick daneben. */}
         {!readOnly && (
-        <div className="flex items-center gap-2 mt-6">
+        /* Fuß-Zeile bricht um. Ohne `flex-wrap` braucht Löschen + Abbrechen +
+           Speichern 373 px in einem 340 px breiten Dialog — bei 390 px
+           Handy-Breite ragte „Speichern" hinaus und war angeschnitten, also
+           ausgerechnet die Haupt-Aktion. Der frühere `flex-1`-Abstandhalter
+           kann hier nicht bleiben: beim Umbruch nähme er eine ganze Zeile für
+           sich. `ms-auto` an der rechten Gruppe schiebt genauso, verschwindet
+           aber beim Umbruch. Gleiche Form wie die Tagebuch-Fußzeile. */
+        <div className="flex flex-wrap items-center gap-2 mt-6">
           {initial && onDelete && (
             confirmDelete ? (
               <Button variant="danger" onClick={onDelete}>
@@ -242,13 +251,14 @@ const TaskListEditorModal: FC<Props> = ({
               </Button>
             )
           )}
-          <div className="flex-1" />
-          <Button variant="secondary" onClick={onClose} className="text-fg-muted">
-            {t("day.editorCancel")}
-          </Button>
-          <Button onClick={handleSave} disabled={!title.trim()}>
-            {t("day.editorSave")}
-          </Button>
+          <div className="flex flex-wrap items-center justify-end gap-2 ms-auto">
+            <Button variant="secondary" onClick={onClose} className="text-fg-muted">
+              {t("day.editorCancel")}
+            </Button>
+            <Button onClick={handleSave} disabled={!title.trim()}>
+              {t("day.editorSave")}
+            </Button>
+          </div>
         </div>
         )}
       </div>

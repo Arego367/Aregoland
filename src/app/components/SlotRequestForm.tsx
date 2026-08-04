@@ -132,7 +132,7 @@ export default function SlotRequestForm({ presetRecipient, outboxTotal = 0, outb
       <DialogTitle className="sr-only">{t("calendar.slotRequest.title")}</DialogTitle>
           <div className="sticky top-0 bg-background backdrop-blur border-b border-line p-4 flex items-center justify-between">
             <h2 className="text-base font-bold text-fg">{t("calendar.slotRequest.title")}</h2>
-            <button onClick={onClose} aria-label={t("common.close")} className="p-1.5 rounded-full text-fg-muted hover:text-fg hover:bg-fg/10">
+            <button onClick={onClose} aria-label={t("common.close")} className="min-h-[44px] min-w-[44px] shrink-0 flex items-center justify-center rounded-full text-fg-muted hover:text-fg hover:bg-fg/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
               <X size={18} aria-hidden="true" />
             </button>
           </div>
@@ -141,7 +141,7 @@ export default function SlotRequestForm({ presetRecipient, outboxTotal = 0, outb
             {outboxTotal > 0 && onOpenOutbox && (
               <button
                 onClick={onOpenOutbox}
-                className="w-full flex items-center justify-between bg-surface hover:bg-surface-2 border border-line rounded-xl px-3 py-2.5 text-sm text-fg-muted transition-colors"
+                className="w-full min-h-[44px] flex items-center justify-between bg-surface hover:bg-surface-2 border border-line rounded-xl px-3 py-2.5 text-sm text-fg-muted transition-colors"
               >
                 <span className="flex items-center gap-2">
                   <Inbox size={16} className="text-accent" />
@@ -213,9 +213,9 @@ export default function SlotRequestForm({ presetRecipient, outboxTotal = 0, outb
                 </label>
                 <button
                   onClick={addCandidate}
-                  className="flex items-center gap-1 text-xs text-accent hover:text-accent"
+                  className="min-h-[44px] flex items-center gap-1 px-2 rounded-lg text-xs text-accent hover:bg-accent-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 >
-                  <Plus size={14} /> {t("calendar.slotRequest.addSlot")}
+                  <Plus size={14} aria-hidden="true" /> {t("calendar.slotRequest.addSlot")}
                 </button>
               </div>
               <div className="space-y-2">
@@ -228,23 +228,34 @@ export default function SlotRequestForm({ presetRecipient, outboxTotal = 0, outb
                       label={t("calendar.date")}
                       size="sm"
                     />
-                    <div className="flex items-end gap-2">
+                    {/* Umbrechend statt starr nebeneinander: zwei Uhrzeit-Felder
+                        tragen je ein Feld UND einen Uhr-Knopf und schrumpfen
+                        darunter nicht weiter. Bei 390 px Handy-Breite ragte das
+                        zweite Feld 68 px aus dem Fenster und sein Uhr-Knopf
+                        stand ganz draußen — nicht mehr erreichbar. `basis` gibt
+                        jedem Feld eine Mindest-Breite, ab der es in die nächste
+                        Zeile rutscht statt sich zerdrücken zu lassen. */}
+                    <div className="flex flex-wrap items-end gap-2">
                       <TextField
                         form="time"
                         value={c.start}
                         onChange={(v) => updateCandidate(c.id, { start: v })}
                         label={t("calendar.from")}
                         size="sm"
-                        className="flex-1"
+                        className="flex-1 basis-32"
                       />
-                      <span className="text-xs text-fg-muted pb-3">{t("calendar.slotRequest.until")}</span>
+                      {/* Das verbindende „bis" ist weg: es trug nur die
+                          einzeilige Form. Sobald die Zeile umbricht, hängt es
+                          am Ende der oberen Zeile und steht direkt über der
+                          Beschriftung „Bis" — zweimal dasselbe Wort. Die beiden
+                          Feld-Beschriftungen „Von" und „Bis" sagen es schon. */}
                       <TextField
                         form="time"
                         value={c.end}
                         onChange={(v) => updateCandidate(c.id, { end: v })}
                         label={t("calendar.to")}
                         size="sm"
-                        className="flex-1"
+                        className="flex-1 basis-32"
                       />
                       {candidates.length > 1 && (
                         <button

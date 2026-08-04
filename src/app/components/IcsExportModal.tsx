@@ -382,7 +382,7 @@ function LayerRow({
   return (
     <button
       onClick={() => onToggle(id)}
-      className={`w-full flex items-center gap-3 p-2.5 rounded-lg transition-colors text-start ${
+      className={`w-full flex items-center gap-3 min-h-[44px] p-2.5 rounded-lg transition-colors text-start ${
         checked ? "bg-accent-soft ring-1 ring-accent/50" : "bg-surface hover:bg-surface"
       }`}
     >
@@ -414,7 +414,7 @@ function ContentRow({
   return (
     <button
       onClick={() => onToggle(id)}
-      className={`w-full flex items-center gap-3 p-2.5 rounded-lg transition-colors text-start ${
+      className={`w-full flex items-center gap-3 min-h-[44px] p-2.5 rounded-lg transition-colors text-start ${
         checked ? "bg-accent-soft ring-1 ring-accent/50" : "bg-surface hover:bg-surface"
       }`}
     >

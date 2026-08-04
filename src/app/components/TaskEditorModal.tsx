@@ -1277,7 +1277,11 @@ export default function TaskEditorModal({
         {/* Nur-Lesen (fremde Aufgabe): kein Fuß-Knopf, der bloß schließt (0.1.8) —
             dafür ist das X im Kopf da. Die Zeile bleibt nur, wenn sie etwas trägt. */}
         {(!readOnly || (initial && onDelete)) && (
-        <div className="flex items-center gap-2 mt-6">
+        /* Fuß-Zeile bricht um — siehe TaskListEditorModal: ohne `flex-wrap`
+           ragte „Speichern" bei 390 px Handy-Breite aus dem Dialog. Der
+           `flex-1`-Abstandhalter ist durch `ms-auto` an der rechten Gruppe
+           ersetzt, weil er beim Umbruch eine ganze Zeile für sich nähme. */
+        <div className="flex flex-wrap items-center gap-2 mt-6">
           {initial && onDelete && (
             confirmDelete ? (
               <Button variant="danger" onClick={onDelete}>
@@ -1294,16 +1298,15 @@ export default function TaskEditorModal({
               </Button>
             )
           )}
-          <div className="flex-1" />
           {!readOnly && (
-            <>
+            <div className="flex flex-wrap items-center justify-end gap-2 ms-auto">
               <Button variant="secondary" onClick={onClose} className="text-fg-muted">
                 {t("day.editorCancel")}
               </Button>
               <Button onClick={handleSave} disabled={!title.trim()}>
                 {t("day.editorSave")}
               </Button>
-            </>
+            </div>
           )}
         </div>
         )}

@@ -264,7 +264,7 @@ export default function SlotPickerModal({
               <h2 className="text-base font-bold text-fg">{t("calendar.slotPicker.title")}</h2>
               <p className="text-xs text-fg-muted">{t("calendar.slotPicker.from", { name: peerName })}</p>
             </div>
-            <button onClick={onClose} aria-label={t("common.close")} className="p-1.5 rounded-full text-fg-muted hover:text-fg hover:bg-fg/10">
+            <button onClick={onClose} aria-label={t("common.close")} className="min-h-[44px] min-w-[44px] shrink-0 flex items-center justify-center rounded-full text-fg-muted hover:text-fg hover:bg-fg/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
               <X size={18} aria-hidden="true" />
             </button>
           </div>
@@ -338,23 +338,28 @@ export default function SlotPickerModal({
                   label={t("calendar.date")}
                   size="sm"
                 />
-                <div className="flex items-end gap-2">
+                {/* Gleiche Zeile wie im Anfrage-Formular, gleicher Umbruch:
+                    zwei Uhrzeit-Felder tragen je einen Uhr-Knopf und passen
+                    auf Handy-Breite nicht nebeneinander — das zweite Feld ragte
+                    aus dem Fenster. Das verbindende „bis" ist weg, „Von" und
+                    „Bis" stehen schon an den Feldern. (Hier fiel es der Messung
+                    nicht auf, weil der Gegenvorschlag zugeklappt startet.) */}
+                <div className="flex flex-wrap items-end gap-2">
                   <TextField
                     form="time"
                     value={counterStart}
                     onChange={setCounterStart}
                     label={t("calendar.from")}
                     size="sm"
-                    className="flex-1"
+                    className="flex-1 basis-32"
                   />
-                  <span className="text-xs text-fg-muted pb-3">{t("calendar.slotRequest.until")}</span>
                   <TextField
                     form="time"
                     value={counterEnd}
                     onChange={setCounterEnd}
                     label={t("calendar.to")}
                     size="sm"
-                    className="flex-1"
+                    className="flex-1 basis-32"
                   />
                 </div>
               </div>

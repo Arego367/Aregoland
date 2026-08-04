@@ -5907,6 +5907,7 @@
     "editorClose": "Schließen",
     "editorListMembers": "Listen-Mitglieder (optional)",
     "editorListMembersHint": "Eingeladene dürfen Items anlegen und ihren eigenen Status pro Item pflegen.",
+    "editorRemoveMember": "{{name}} aus der Liste entfernen",
     "memberStatusDone": "Erledigt",
     "memberStatusSnoozed": "Verschoben",
     "memberStatusOpen": "Offen",

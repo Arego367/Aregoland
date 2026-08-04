@@ -47,22 +47,6 @@ const VIEWPORT = { width: 390, height: 844 };
  * paar Pixel Verschiebung die Zeile nicht umwirft.
  */
 const BEKANNTE_BEFUNDE: Record<string, string> = {
-  // ── Alltag (Deckblatt 912 war schon zu → Folge-Schritt an 919) ──────────
-  'alltag/aufgaben-editor · overflow · Speichern':
-    'Fuss-Zeile Loeschen/Abbrechen/Speichern bricht nicht um — Haupt-Aktion abgeschnitten',
-  'alltag/listen-editor · overflow · Speichern': 'dieselbe Fuss-Zeile wie im Aufgaben-Editor',
-  'alltag/listen-editor · tap · Schließen': 'das x am Mitglieder-Schildchen misst 12 px',
-  'alltag/listen-editor · tap · Einladen': 'Einladen-Knopf 28 px hoch',
-  'alltag/kalender-ausfuhr · tap · Persönliche Termine': 'Auswahl-Zeile 40 px hoch',
-  'alltag/kalender-ausfuhr · tap · Termine': 'Auswahl-Zeile 40 px hoch',
-  'alltag/kalender-ausfuhr · tap · Geburtstage': 'Auswahl-Zeile 40 px hoch',
-  'alltag/kalender-ausfuhr · tap · Zeitblöcke': 'Auswahl-Zeile 40 px hoch',
-  'alltag/termin-anfrage · overflow · <input>': 'zweites Uhrzeit-Feld ragt aus dem Fenster',
-  'alltag/termin-anfrage · overflow · Uhrzeit wählen': 'dessen Uhr-Knopf steht ganz ausserhalb',
-  'alltag/termin-anfrage · tap · Schließen': 'x im Kopf misst 30 px',
-  'alltag/termin-anfrage · tap · Gesendete Anfragen1': 'Zeile 42 px hoch',
-  'alltag/termin-anfrage · tap · Slot hinzufügen': 'Text-Knopf 16 px hoch',
-  'alltag/termin-auswahl · tap · Schließen': 'x im Kopf misst 30 px (gleiche Stelle wie die Anfrage)',
 
   // ── Menschen (Deckblatt 913 ist offen → Folge-Schritt dort) ─────────────
   'menschen/reiter-editor · tap · Schließen': 'x im Kopf misst 22 px',
