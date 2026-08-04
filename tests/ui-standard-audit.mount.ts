@@ -58,6 +58,8 @@ import { CloudFolderGalleryView } from '@/app/components/CloudFolderGalleryView'
 import KreisScreen from '@/app/components/KreisScreen';
 import CloudScreen from '@/app/components/CloudScreen';
 import DeviceConfirmBanner from '@/app/components/settings/DeviceConfirmBanner';
+import FamilyGroupsManager from '@/app/components/settings/FamilyGroupsManager';
+import FamilyTab from '@/app/components/settings/FamilyTab';
 
 export const HOST_ID = 'ui-standard-audit-host';
 
@@ -195,6 +197,10 @@ function seedStorage(): void {
     'aregoland_linked_children',
     JSON.stringify([
       { childId: 'AL-TEST-KIND-0009', displayName: 'Mia Wilkat', firstName: 'Mia', lastName: 'Wilkat', alId: 'AL-TEST-KIND-0009', fsk: 6 },
+      // ZWEITES Kind mit Absicht: „Kind hinzufuegen" in den Familien-Gruppen
+      // ist GESPERRT, solange jedes bekannte Kind schon in der Gruppe sitzt —
+      // der Knopf steht dann zwar da, laesst sich aber nicht druecken.
+      { childId: 'AL-TEST-KIND-0010', displayName: 'Noah Wilkat', firstName: 'Noah', lastName: 'Wilkat', alId: 'AL-TEST-KIND-0010', fsk: 12 },
     ]),
   );
   // Ohne Vorlage bleibt der Vorlagen-Bereich im Haus leer — dann gibt es auch
@@ -624,6 +630,35 @@ export const CASES: Record<string, {
     open: ['button:has-text("Gerät bestätigen")'],
     render: () => React.createElement(DeviceConfirmBanner, {} as never),
   },
+  'konto/familien-gruppen': {
+    deck: '914',
+    // „Kind/Verwalter hinzufuegen" sind hier IMMER gesperrt: die Gruppe nimmt
+    // jedes verknuepfte Kind von selbst auf, also bleibt nie ein Kandidat
+    // uebrig. Das Umbenennen ist der Dialog, der offen steht.
+    open: ['button[aria-label*="umbenennen"]'],
+    render: () =>
+      React.createElement(
+        'div',
+        { style: { padding: 16 } },
+        React.createElement(FamilyGroupsManager, { identity: IDENTITY, t: i18n.t.bind(i18n) } as never),
+      ),
+  },
+
+  'konto/kind-ruhezeiten': {
+    deck: '914',
+    // Kind aufschlagen → Reiter „Einstellungen" → Karte „Verwalter-
+    // Einstellungen" → der Dialog dahinter.
+    open: [
+      'button:has-text("Mia Wilkat")',
+      'button:has-text("Einstellungen")',
+      'button:has-text("Verwalter-Einstellungen")',
+      // Genau ueber die Beschriftung, nicht ueber `has-text`: letzteres trifft
+      // auch den Karten-Knopf, der den Text nur enthaelt.
+      '[aria-label="Ruhezeiten für Mia Wilkat ändern"]',
+    ],
+    render: () => React.createElement(FamilyTab, { ...NAV, t: i18n.t.bind(i18n), onFskUpdated: NOOP } as never),
+  },
+
   // ── 917 Wetter ──────────────────────────────────────────────────────────
   'wetter/ort-suchen': {
     deck: '917',
