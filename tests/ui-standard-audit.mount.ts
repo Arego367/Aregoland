@@ -193,6 +193,10 @@ function seedStorage(): void {
   // Ein volles Haus, nicht nur Name und Kennung: der Haus-Schirm liest Mitglieder,
   // Kanaele und Raeume und zeigt ohne die nur Zurueck und Menue.
   localStorage.setItem('aregoland_spaces', JSON.stringify([SPACE]));
+  // Eine Aufgabe in der flachen Liste. Die Tages-Ansicht zeigt sie allerdings
+  // NUR, wenn ihr Faelligkeitstag der heutige ist UND der Kalender in der
+  // Tages-Ansicht steht — beides nachgemessen, beides fehlt noch.
+  localStorage.setItem('aregoland_tasks', JSON.stringify([TASK]));
   // Eine Gruppe mit Mitgliedern — das Gruppen-Profil liest Meta und Mitglieder
   // aus zwei getrennten Toepfen und zeigt ohne beide nichts.
   localStorage.setItem(
