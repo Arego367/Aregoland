@@ -13,6 +13,7 @@ import AppHeader from './AppHeader';
 import Button from './Button';
 import ChoicePills from './ChoicePills';
 import CollapsibleSection from './CollapsibleSection';
+import ProgressBar from './ProgressBar';
 import TextField from './TextField';
 import { CenteredDialog, DialogTitle } from '@/app/components/ui/AppDialog';
 import { loadIdentity } from '@/app/auth/identity';
@@ -838,32 +839,22 @@ function renderUv({ snapshot, t }: { snapshot: WeatherSnapshot; t: T }): ReactNo
   // Nachts ist der aktuelle UV-Index 0, und das ist korrekt.
   const uvShown = snapshot.current.uvIndex;
   const level = uvIndexLevel(uvShown);
-  const barPct = Math.min(100, Math.round((uvShown / 11) * 100));
-  const barColor = UV_SCALE[level];
   return (
     <section
       aria-label={t('weather.uvIndex')}
       className="rounded-2xl bg-surface border border-line p-4 mb-3"
     >
-      <div className="flex items-baseline justify-between gap-2">
-        <span className="text-xs font-semibold text-fg-muted uppercase tracking-wide">
-          {t('weather.uvIndex')}
-        </span>
-        <span className="text-sm text-fg-muted">
-          <span className="font-bold text-fg">{uvShown.toFixed(1)}</span>{' '}
-          <span className="text-fg-muted">· {t(`weather.uvLevel.${level}`)}</span>
-        </span>
-      </div>
-      <div
-        className="mt-2 h-1.5 w-full rounded-full bg-surface-2 overflow-hidden"
-        role="meter"
-        aria-valuenow={Math.round(uvShown)}
-        aria-valuemin={0}
-        aria-valuemax={11}
-        aria-label={t('weather.uvIndex')}
-      >
-        <div className={`h-full ${barColor}`} style={{ width: `${barPct}%` }} />
-      </div>
+      {/* Fortschrittsbalken (0.1.41) mit dem Skalen-Ton: die Füllfarbe schreibt
+          der WHO-UV-Index vor, alles übrige gehört dem Baustein — auch der
+          Stand in Worten, der damit an der Sprachausgabe hängt. */}
+      <ProgressBar
+        title={t('weather.uvIndex')}
+        label={`${uvShown.toFixed(1)} · ${t(`weather.uvLevel.${level}`)}`}
+        value={uvShown}
+        max={11}
+        tone="scale"
+        scaleFill={UV_SCALE[level]}
+      />
     </section>
   );
 }
@@ -981,33 +972,22 @@ function renderAirQuality({
 }): ReactNode {
   const aqi = airSnapshot.current.europeanAqi;
   const level = aqiLevel(aqi);
-  const barPct = Math.min(100, Math.round((aqi / 100) * 100));
-  const barColor = AQI_SCALE[level];
   return (
     <section
       aria-label={t('weather.airQuality')}
       className="rounded-2xl bg-surface border border-line p-4 mb-3"
     >
-      <h3 className="text-xs font-semibold text-fg-muted uppercase tracking-wide mb-2">
-        {t('weather.airQuality')}
-      </h3>
-      <div className="flex items-baseline justify-between gap-2">
-        <span className="text-xs text-fg-muted">{t('weather.airQuality')}</span>
-        <span className="text-sm text-fg-muted">
-          <span className="font-bold text-fg">{Math.round(aqi)}</span>{' '}
-          <span className="text-fg-muted">· {t(`weather.aqiLevel.${level}`)}</span>
-        </span>
-      </div>
-      <div
-        className="mt-2 h-1.5 w-full rounded-full bg-surface-2 overflow-hidden"
-        role="meter"
-        aria-valuenow={Math.round(aqi)}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-label={t('weather.airQuality')}
-      >
-        <div className={`h-full ${barColor}`} style={{ width: `${barPct}%` }} />
-      </div>
+      {/* Wie beim UV-Index: Skalen-Ton, Füllfarbe aus der EU-Luftgüte-Norm. Die
+          frühere Überschrift ist weg — sie sagte dasselbe wie der Titel des
+          Bausteins, stand also zweimal da. */}
+      <ProgressBar
+        title={t('weather.airQuality')}
+        label={`${Math.round(aqi)} · ${t(`weather.aqiLevel.${level}`)}`}
+        value={aqi}
+        max={100}
+        tone="scale"
+        scaleFill={AQI_SCALE[level]}
+      />
       {/* Aufklapper aus dem Baustein (0.1.36, Variante `inline`) — der Pfeil,
           seine Drehung, die Auf-/Zu-Geste und die Verbindung Kopf ↔ Inhalt
           gehören ihm. Vorher stand hier eine eigene Klapp-Mechanik. */}

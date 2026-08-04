@@ -198,6 +198,42 @@ test.describe('Fortschrittsbalken (0.1.41)', () => {
     });
     expect(fill, 'der unbestimmte Balken steht leer da').toBeGreaterThan(0);
   });
+
+  test('der Skalen-Ton nimmt die gegebene Füllung und lässt die Schwellen unbeachtet', async ({
+    page,
+  }) => {
+    await mount(page);
+    const read = async (name: string) =>
+      bar(page, name).evaluate((el) => {
+        const el2 = el.firstElementChild as HTMLElement | null;
+        return el2
+          ? { klassen: el2.className, farbe: getComputedStyle(el2).backgroundColor }
+          : null;
+      });
+
+    const norm = await read('Luftgüte nach EU-Norm');
+    const mitSchwellen = await read('Derselbe Stand mit Schwellen');
+    expect(norm, 'Füllung des Skalen-Balkens nicht gefunden').not.toBeNull();
+    expect(mitSchwellen, 'Füllung des Vergleichs-Balkens nicht gefunden').not.toBeNull();
+
+    // Die Füllung ist genau die, die der Aufrufer gegeben hat — nicht eine
+    // unserer Rollen.
+    expect(norm!.klassen, 'die gegebene Füll-Klasse fehlt').toContain('bg-orange-500');
+
+    // Beide stehen bei 95 % und derselben Bezugsgröße. Der Vergleichs-Balken
+    // kippt über `dangerAt` in die Gefahr-Rolle; der Skalen-Balken darf das
+    // NICHT tun — bei einer fremden Norm bestimmt die Norm die Farbe.
+    expect(
+      norm!.farbe,
+      'der Skalen-Ton hat sich doch von einer Schwelle umfärben lassen',
+    ).not.toBe(mitSchwellen!.farbe);
+
+    // Und der Stand steht auch hier in Worten da (Pflicht-Beschriftung).
+    await expect(bar(page, 'Luftgüte nach EU-Norm')).toHaveAttribute(
+      'aria-valuetext',
+      '95 · sehr schlecht',
+    );
+  });
 });
 
 test.describe('Farb-Auswahl (0.1.42)', () => {

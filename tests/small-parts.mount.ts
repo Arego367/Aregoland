@@ -158,6 +158,30 @@ function Harness() {
         title: 'Wird hochgeladen',
         label: 'Läuft — Ende unbekannt',
       }),
+      // Skala einer fremden Norm (0.1.41): die Füllfarbe gibt der Aufrufer.
+      // Bewusst bei 95 % — mit Schwellen wäre das die Gefahr-Rolle. Der
+      // Gegenpart darunter ist derselbe Wert MIT Schwellen; beide Balken
+      // nebeneinander zeigen, dass bei `scale` keine Schwelle dazwischenfunkt.
+      React.createElement(ProgressBar, {
+        key: 'scale',
+        className: 'mt-3',
+        title: 'Luftgüte nach EU-Norm',
+        label: '95 · sehr schlecht',
+        value: 95,
+        max: 100,
+        tone: 'scale',
+        scaleFill: 'bg-orange-500',
+      }),
+      React.createElement(ProgressBar, {
+        key: 'threshold',
+        className: 'mt-3',
+        title: 'Derselbe Stand mit Schwellen',
+        label: '95 von 100',
+        value: 95,
+        max: 100,
+        warnAt: 80,
+        dangerAt: 90,
+      }),
     ),
 
     // ---- Farb-Auswahl (0.1.42) --------------------------------------------

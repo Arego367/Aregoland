@@ -62,18 +62,50 @@ interface ProgressBase {
   className?: string;
 }
 
-type SimpleProps = ProgressBase & {
+interface MeasuredBase {
   form?: "simple";
   value: number;
   /** Bezugsgröße. Default 100 (dann ist `value` ein Prozentwert). */
   max?: number;
-  /** Ab diesem Prozentsatz trägt die Füllung die Warn-Rolle. */
-  warnAt?: number;
-  /** Ab diesem Prozentsatz trägt die Füllung die Gefahr-Rolle. */
-  dangerAt?: number;
-  /** Ton unterhalb der Schwellen. Default `accent`. */
-  tone?: ProgressTone;
-};
+}
+
+type SimpleProps = ProgressBase &
+  MeasuredBase & {
+    /** Ab diesem Prozentsatz trägt die Füllung die Warn-Rolle. */
+    warnAt?: number;
+    /** Ab diesem Prozentsatz trägt die Füllung die Gefahr-Rolle. */
+    dangerAt?: number;
+    /** Ton unterhalb der Schwellen. Default `accent`. */
+    tone?: ProgressTone;
+    scaleFill?: never;
+  };
+
+/**
+ * Skala einer fremden Norm (0.1.41) — das EINE enge Fenster, durch das eine
+ * Füllfarbe von außen kommt: UV-Index nach WHO (5 Stufen), Luftgüte nach
+ * EU-Norm (6 Stufen). Diese Farben sind INHALT, nicht Gestaltung; auf unsere
+ * Rollen umgebogen sähen zwei verschiedene Messwerte gleich aus (die Palette
+ * hat mit Absicht überall dieselbe Helligkeit, eine Skala braucht das
+ * Gegenteil).
+ *
+ * Von außen kommt NUR die Füllfarbe. Spur, Höhe, Rundung, Abstände, der
+ * Pflicht-Text und die Sprachausgabe bleiben beim Baustein. `warnAt`/`dangerAt`
+ * verbietet der Typ hier: die Norm bestimmt die Farbe, keine Schwelle von uns.
+ *
+ * KEIN Weg für eigene Farbwünsche — erlaubt nur, wo eine fremde Norm die Farbe
+ * vorschreibt; die Norm-Farben liegen dann gebündelt und markiert am Kopf der
+ * aufrufenden Datei. Und nur in der messenden Einfach-Form: ein Abschnitt
+ * (`segments`) und der unbestimmte Balken tragen keinen Messwert, auf den eine
+ * Norm-Stufe passen würde.
+ */
+type ScaleProps = ProgressBase &
+  MeasuredBase & {
+    tone: "scale";
+    /** Füll-Klasse der Norm-Stufe, z.B. `bg-orange-500`. Pflicht. */
+    scaleFill: string;
+    warnAt?: never;
+    dangerAt?: never;
+  };
 
 type SegmentsProps = ProgressBase & {
   form: "segments";
@@ -86,7 +118,7 @@ type IndeterminateProps = ProgressBase & {
   tone?: ProgressTone;
 };
 
-export type ProgressBarProps = SimpleProps | SegmentsProps | IndeterminateProps;
+export type ProgressBarProps = SimpleProps | ScaleProps | SegmentsProps | IndeterminateProps;
 
 const TRACK = "relative h-2 w-full overflow-hidden rounded-full bg-surface-2";
 
@@ -163,17 +195,27 @@ export default function ProgressBar(props: ProgressBarProps) {
     );
   }
 
-  const { value, max = 100, warnAt, dangerAt, tone = "accent" } = props;
+  const { value, max = 100 } = props;
   const safeMax = max > 0 ? max : 1;
   const pct = Math.min(100, Math.max(0, (value / safeMax) * 100));
-  // Die Schwellen setzt die aufrufende Seite (0.1.41) — nur sie weiß, ab wann
-  // „viel" auch „knapp" heißt.
-  const activeTone =
-    dangerAt !== undefined && pct >= dangerAt
-      ? "danger"
-      : warnAt !== undefined && pct >= warnAt
-        ? "warning"
-        : tone;
+
+  let fill: string;
+  if (props.tone === "scale") {
+    // Fremde Norm: die Stufen-Farbe gibt der Aufrufer, Schwellen gibt es hier
+    // keine — die Norm bestimmt die Farbe, nicht wir.
+    fill = props.scaleFill;
+  } else {
+    // Die Schwellen setzt die aufrufende Seite (0.1.41) — nur sie weiß, ab wann
+    // „viel" auch „knapp" heißt.
+    const { warnAt, dangerAt, tone = "accent" } = props;
+    const activeTone =
+      dangerAt !== undefined && pct >= dangerAt
+        ? "danger"
+        : warnAt !== undefined && pct >= warnAt
+          ? "warning"
+          : tone;
+    fill = FILL[activeTone];
+  }
 
   return (
     <div className={className}>
@@ -187,7 +229,7 @@ export default function ProgressBar(props: ProgressBarProps) {
         className={TRACK}
       >
         <div
-          className={cn("h-full rounded-full transition-[width]", FILL[activeTone])}
+          className={cn("h-full rounded-full transition-[width]", fill)}
           style={{ width: `${pct}%` }}
         />
       </div>
