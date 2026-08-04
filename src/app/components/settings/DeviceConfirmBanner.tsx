@@ -25,6 +25,7 @@ import {
   confirmThisDeviceWithLocalProof,
   hasLocalEudiProof,
 } from "@/app/auth/device-trust";
+import TextField from "../TextField";
 
 export default function DeviceConfirmBanner() {
   const { t } = useTranslation();
@@ -101,18 +102,20 @@ export default function DeviceConfirmBanner() {
           <DialogTitle className="text-lg font-bold text-fg">{t("deviceTrust.dialogTitle")}</DialogTitle>
         </div>
         <p className="text-sm text-fg-muted mb-4 leading-relaxed">{t("deviceTrust.dialogBody")}</p>
-        <input
-          type="text"
+        {/* Der Fehler gehoert an das Feld (0.1.37): Gefahr-Rolle plus Symbol,
+            `aria-invalid` und `aria-describedby` bringt der Baustein mit — die
+            eigene Hinweisbox darunter war fuer die Sprachausgabe nicht mit dem
+            Feld verbunden. */}
+        <TextField
           value={input}
-          onChange={(e) => { setInput(e.target.value); setError(null); }}
+          onChange={(v) => { setInput(v); setError(null); }}
           placeholder={t("deviceTrust.hashPlaceholder")}
           autoFocus
-          aria-label={t("deviceTrust.hashPlaceholder")}
-          className="w-full px-3 py-2 bg-surface-2 border border-line rounded-lg text-sm text-fg placeholder-fg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent mb-3"
+          ariaLabel={t("deviceTrust.hashPlaceholder")}
+          error={error ?? undefined}
+          size="sm"
+          className="mb-3"
         />
-        {error && (
-          <NoticeBox tone="danger" className="mb-3"><p role="alert">{error}</p></NoticeBox>
-        )}
         <div className="flex gap-2">
           <Button onClick={handlePasteConfirm} disabled={busy || !input.trim()} block className="flex-1">
             <ShieldCheck size={14} aria-hidden="true" /> {t("deviceTrust.confirmBtn")}

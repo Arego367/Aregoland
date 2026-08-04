@@ -47,6 +47,7 @@ import ActionRow from "../ActionRow";
 import StatusCard, { type StatusTone } from "../StatusCard";
 import DeviceConfirmBanner from "./DeviceConfirmBanner";
 import { useDeviceTrust } from "@/app/auth/device-trust";
+import TextField from "../TextField";
 
 interface ProfilesTabProps {
   onBack: () => void;
@@ -236,14 +237,14 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
         {renameTarget && (
           <>
             <DialogTitle className="text-lg font-bold text-fg mb-3">{t('settings.profilesRenameTitle')}</DialogTitle>
-            <input
-              type="text"
+            <TextField
               value={renameValue}
-              onChange={(e) => setRenameValue(e.target.value)}
+              onChange={setRenameValue}
               maxLength={80}
               autoFocus
-              aria-label={t('settings.profilesNameAria')}
-              className="w-full px-3 py-2 bg-surface-2 border border-line rounded-lg text-sm text-fg placeholder-fg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent mb-4"
+              ariaLabel={t('settings.profilesNameAria')}
+              size="sm"
+              className="mb-4"
             />
             <div className="flex gap-2">
               <Button onClick={commitRename} disabled={!renameValue.trim()} block className="flex-1">
@@ -264,19 +265,19 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
         size="md"
       >
         <DialogTitle className="text-lg font-bold text-fg mb-3">{t('settings.profilesCreateTitle')}</DialogTitle>
-        <input
-          type="text"
+        {/* Der Hinweis haengt als `hint` am Feld (0.1.37) — so liest ihn die
+            Sprachausgabe zusammen mit dem Feld vor. */}
+        <TextField
           value={newName}
-          onChange={(e) => setNewName(e.target.value)}
+          onChange={setNewName}
           placeholder={t('settings.profilesNamePlaceholder')}
+          hint={t('settings.profilesCreateHint')}
           maxLength={80}
           autoFocus
-          aria-label={t('settings.profilesNameAria')}
-          className="w-full px-3 py-2 bg-surface-2 border border-line rounded-lg text-sm text-fg placeholder-fg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent mb-3"
+          ariaLabel={t('settings.profilesNameAria')}
+          size="sm"
+          className="mb-4"
         />
-        <p className="text-xs text-fg-muted leading-relaxed mb-4">
-          {t('settings.profilesCreateHint')}
-        </p>
         <div className="flex gap-2">
           <Button onClick={handleCreate} disabled={busy || !newName.trim()} block className="flex-1">
             {busy ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Plus size={14} aria-hidden="true" />}
@@ -335,18 +336,18 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
             <p className="text-sm text-fg-muted mb-4 leading-relaxed">
               {t('settings.profilesUnhideDesc', { name: unhideTarget.name })}
             </p>
-            <input
-              type="text"
+            {/* Fehler am Feld statt als lose Hinweisbox darunter (0.1.37):
+                Gefahr-Rolle plus Symbol, `aria-invalid` und `aria-describedby`. */}
+            <TextField
               value={unhideEudiInput}
-              onChange={(e) => { setUnhideEudiInput(e.target.value); setUnhideError(null); }}
+              onChange={(v) => { setUnhideEudiInput(v); setUnhideError(null); }}
               placeholder={t('settings.profilesEudiPlaceholder')}
               autoFocus
-              aria-label={t('settings.profilesEudiPlaceholder')}
-              className="w-full px-3 py-2 bg-surface-2 border border-line rounded-lg text-sm text-fg placeholder-fg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent mb-3"
+              ariaLabel={t('settings.profilesEudiPlaceholder')}
+              error={unhideError ?? undefined}
+              size="sm"
+              className="mb-3"
             />
-            {unhideError && (
-              <NoticeBox tone="danger" className="mb-3">{unhideError}</NoticeBox>
-            )}
             <div className="flex gap-2">
               <Button
                 onClick={handleConfirmUnhide}

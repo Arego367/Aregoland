@@ -27,6 +27,7 @@ import SectionTile from "../SectionTile";
 import SettingRow from "../SettingRow";
 import NoticeBox from "../NoticeBox";
 import DurationInput from "../DurationInput";
+import TextField from "../TextField";
 
 /**
  * App-Sperre-Einstellungen (Aufgabe 1258 Sub c).
@@ -282,47 +283,38 @@ export function AppLockSettingsSections({ openSection, onToggle }: AppLockSettin
           {t("appLock.settingsPinDialogBody", { count: PIN_MIN_DIGITS })}
         </DialogDescription>
 
-        <label htmlFor="pin1" className="block text-sm font-medium mb-1 text-fg">
-          {t("appLock.settingsPinLabel")}
-        </label>
-        <input
+        {/* PIN → Passwort-Form des Bausteins (0.1.37): der Augen-Schalter zum
+            Anzeigen/Verbergen kommt von dort, ebenso die echte
+            `label`-Verbindung. Der Fehler haengt am WIEDERHOLUNGS-Feld — dort
+            faellt er auf (beide Felder leeren ihn beim Tippen). */}
+        <TextField
+          form="password"
           id="pin1"
-          type="password"
-          inputMode="numeric"
-          pattern="[0-9]*"
-          autoComplete="new-password"
           value={pinValue}
-          onChange={(e) => {
-            const onlyDigits = e.target.value.replace(/\D/g, "").slice(0, 12);
-            setPinValue(onlyDigits);
+          onChange={(v) => {
+            setPinValue(v.replace(/\D/g, "").slice(0, 12));
             setPinError(null);
           }}
-          className="w-full bg-surface-2 border border-line rounded-lg px-3 py-2 mb-3 text-fg focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none min-h-[44px] text-lg tracking-widest"
-        />
-
-        <label htmlFor="pin2" className="block text-sm font-medium mb-1 text-fg">
-          {t("appLock.settingsPinRepeatLabel")}
-        </label>
-        <input
-          id="pin2"
-          type="password"
+          label={t("appLock.settingsPinLabel")}
           inputMode="numeric"
-          pattern="[0-9]*"
           autoComplete="new-password"
-          value={pinValue2}
-          onChange={(e) => {
-            const onlyDigits = e.target.value.replace(/\D/g, "").slice(0, 12);
-            setPinValue2(onlyDigits);
-            setPinError(null);
-          }}
-          className="w-full bg-surface-2 border border-line rounded-lg px-3 py-2 mb-2 text-fg focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none min-h-[44px] text-lg tracking-widest"
+          className="mb-3"
         />
 
-        {pinError && (
-          <p role="alert" className="text-sm text-danger mb-3">
-            {pinError}
-          </p>
-        )}
+        <TextField
+          form="password"
+          id="pin2"
+          value={pinValue2}
+          onChange={(v) => {
+            setPinValue2(v.replace(/\D/g, "").slice(0, 12));
+            setPinError(null);
+          }}
+          label={t("appLock.settingsPinRepeatLabel")}
+          inputMode="numeric"
+          autoComplete="new-password"
+          error={pinError ?? undefined}
+          className="mb-3"
+        />
 
         <div className="flex gap-2 mt-2">
           <Button

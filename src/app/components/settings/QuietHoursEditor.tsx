@@ -2,6 +2,7 @@ import { Plus, Trash2, Moon } from "lucide-react";
 import Toggle from "../Toggle";
 import Button from "../Button";
 import type { QuietHoursSettings, QuietWindow } from "@/app/lib/quiet-hours";
+import TextField from "../TextField";
 
 /**
  * Editor für Ruhezeiten / „Nicht stören" (Aufgabe 446f). Wiederverwendet in den
@@ -75,14 +76,14 @@ export default function QuietHoursEditor({ value, onChange, disabled, t }: Quiet
           {value.windows.map((w) => (
             <div key={w.id} className="rounded-xl border border-line bg-surface-2 p-3 space-y-3">
               <div className="flex items-center gap-2">
-                <input
-                  type="text"
+                <TextField
                   value={w.label}
                   disabled={disabled}
-                  onChange={(e) => updateWindow(w.id, { label: e.target.value })}
+                  onChange={(v) => updateWindow(w.id, { label: v })}
                   placeholder={t("settings.quietHoursLabelPlaceholder")}
-                  aria-label={t("settings.quietHoursLabelAria")}
-                  className="flex-1 min-w-0 bg-surface border border-line rounded-lg px-3 py-2 text-sm text-fg placeholder:text-fg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  ariaLabel={t("settings.quietHoursLabelAria")}
+                  size="sm"
+                  className="flex-1 min-w-0"
                 />
                 <button
                   type="button"
@@ -95,29 +96,29 @@ export default function QuietHoursEditor({ value, onChange, disabled, t }: Quiet
                 </button>
               </div>
 
-              <div className="flex items-center gap-2 flex-wrap">
-                <label className="flex items-center gap-2 text-sm text-fg-muted">
-                  <span>{t("settings.quietHoursFrom")}</span>
-                  <input
-                    type="time"
-                    value={w.start}
-                    disabled={disabled}
-                    onChange={(e) => updateWindow(w.id, { start: e.target.value })}
-                    aria-label={t("settings.quietHoursFrom")}
-                    className="bg-surface border border-line rounded-lg px-2 py-2 min-h-[44px] text-sm text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                  />
-                </label>
-                <label className="flex items-center gap-2 text-sm text-fg-muted">
-                  <span>{t("settings.quietHoursTo")}</span>
-                  <input
-                    type="time"
-                    value={w.end}
-                    disabled={disabled}
-                    onChange={(e) => updateWindow(w.id, { end: e.target.value })}
-                    aria-label={t("settings.quietHoursTo")}
-                    className="bg-surface border border-line rounded-lg px-2 py-2 min-h-[44px] text-sm text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                  />
-                </label>
+              {/* Uhrzeit-Form des Bausteins (0.1.37) statt des nativen
+                  `type="time"` — der System-Auswaehler ignoriert das
+                  Erscheinungsbild. Die Beschriftung steht jetzt ueber dem Feld
+                  (echte `label`-Verbindung) statt daneben. */}
+              <div className="flex items-start gap-2 flex-wrap">
+                <TextField
+                  form="time"
+                  value={w.start}
+                  disabled={disabled}
+                  onChange={(v) => updateWindow(w.id, { start: v })}
+                  label={t("settings.quietHoursFrom")}
+                  size="sm"
+                  className="flex-1 min-w-[9rem]"
+                />
+                <TextField
+                  form="time"
+                  value={w.end}
+                  disabled={disabled}
+                  onChange={(v) => updateWindow(w.id, { end: v })}
+                  label={t("settings.quietHoursTo")}
+                  size="sm"
+                  className="flex-1 min-w-[9rem]"
+                />
               </div>
 
               <div className="flex gap-1.5 flex-wrap" role="group" aria-label={t("settings.quietHoursDays")}>

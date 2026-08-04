@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { BookOpen, ChevronRight, Search } from "lucide-react";
+import { BookOpen, ChevronRight } from "lucide-react";
 import bedienungIndex from "../data/bedienung-index.generated";
 import { HELP_TARGET_EVENT, type HelpTarget } from "@/app/lib/help-target";
 import { sectionAnchor } from "@/app/lib/text-format";
 import AppHeader from "./AppHeader";
 import FormattedText from "./FormattedText";
 import SettingsCard from "./SettingsCard";
+import TextField from "./TextField";
 
 interface BedienungTabProps {
   onBack: () => void;
@@ -123,16 +124,14 @@ export default function BedienungTab({ onBack, initialFile, initialSection, onIn
 
       <div className="flex-1 overflow-y-auto">
         <div className="p-4 max-w-lg mx-auto space-y-4">
-          <div className="relative">
-            <Search size={18} aria-hidden="true" className="absolute start-3 top-1/2 -translate-y-1/2 text-fg-muted pointer-events-none" />
-            <input aria-label={t("help.bedienung.searchPlaceholder")}
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={t("help.bedienung.searchPlaceholder")}
-              className="w-full bg-surface border border-line rounded-xl ps-10 pe-4 py-3 text-sm text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent focus:bg-surface"
-            />
-          </div>
+          {/* Such-Form des Bausteins (0.1.37): Lupe links, Leeren-Kreuz rechts. */}
+          <TextField
+            form="search"
+            value={query}
+            onChange={setQuery}
+            ariaLabel={t("help.bedienung.searchPlaceholder")}
+            placeholder={t("help.bedienung.searchPlaceholder")}
+          />
 
           {filtered.length === 0 ? (
             <p className="text-sm text-fg-muted text-center py-8">{t("help.bedienung.noResults")}</p>

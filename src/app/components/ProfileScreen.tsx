@@ -1,6 +1,6 @@
 import { useState, useMemo, useRef, useEffect } from "react";
 import { showAppToast } from "@/app/lib/app-toast";
-import { Camera, Copy, Check, User, Info, Phone, Mail, MapPin, Link as LinkIcon, AlertTriangle, AlertCircle, X, Plus, Trash2, Pencil, Home, Briefcase, Package, FileText, Smartphone, Printer, Lock, Cake, Globe, Users, EyeOff } from "lucide-react";
+import { Camera, Copy, Check, Phone, Mail, MapPin, Link as LinkIcon, AlertTriangle, AlertCircle, X, Plus, Trash2, Pencil, Home, Briefcase, Package, FileText, Smartphone, Printer, Lock, Cake, Globe, Users, EyeOff } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { useTranslation, Trans } from 'react-i18next';
 import { loadIdentity, isChildAccount, loadAlId, saveAlId } from "@/app/auth/identity";
@@ -29,6 +29,7 @@ import { loadFsk } from "@/app/auth/fsk";
 import { broadcastOwnProfile } from "@/app/lib/own-profile-sync";
 import AppHeader from "./AppHeader";
 import { BottomSheet, DialogTitle, DialogClose } from "@/app/components/ui/AppDialog";
+import TextField from "./TextField";
 
 const PROFILE_KEY = "aregoland_profile";
 
@@ -97,6 +98,14 @@ const CONTACT_TYPES = [
   { id: "fax", label: "Fax", icon: Printer, inputType: "tel", placeholder: "+49 123 456789-0" },
   { id: "other", label: "Sonstiges", icon: LinkIcon, inputType: "text", placeholder: "" },
 ];
+
+/** Welche Tastatur je Kontakt-Art aufgeht — der Baustein kennt kein `type`
+ *  (0.1.37), nur `inputMode`. */
+const CONTACT_INPUT_MODE: Record<string, "tel" | "email" | "text"> = {
+  tel: "tel",
+  email: "email",
+  text: "text",
+};
 
 const CONTACT_LABELS = ["Privat", "Arbeit", "Schule", "Sonstiges"];
 
@@ -281,6 +290,9 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
 
   // Support #74: Geburtstag darf nicht in der Zukunft liegen.
   const todayIso = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  // Der Baustein kennt kein `max` (0.1.37) — ein getipptes Datum in der
+  // Zukunft wird darum als Fehler AM Feld gemeldet, statt still zu fallen.
+  const [birthdayError, setBirthdayError] = useState<string | null>(null);
   // Vorschau: genau das, was ein Kontakt bei der gewählten Genauigkeit sieht.
   const birthdayPreview = profile.birthday
     ? reduceBirthday(profile.birthday, profile.birthdayParts, profile.birthdayAgeUnits)
@@ -588,58 +600,41 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                )}
 
                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-1">
-                    <label className="text-xs font-medium text-fg-muted">{t('profile.firstName')}</label>
-                    <input aria-label={t('profile.firstName')}
-                      type="text"
-                      value={profile.firstName}
-                      onChange={(e) => update({ firstName: e.target.value })}
-                      placeholder="Max"
-                      readOnly={isChild}
-                      className={`w-full bg-surface border border-line rounded-xl px-4 py-2.5 text-fg placeholder:text-fg-muted focus:outline-none transition-all ${isChild ? 'opacity-60 cursor-not-allowed' : 'focus:border-accent focus:ring-1 focus:ring-accent'}`}
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-xs font-medium text-fg-muted">{t('profile.lastName')}</label>
-                    <input aria-label={t('profile.lastName')}
-                      type="text"
-                      value={profile.lastName}
-                      onChange={(e) => update({ lastName: e.target.value })}
-                      placeholder="Mustermann"
-                      readOnly={isChild}
-                      className={`w-full bg-surface border border-line rounded-xl px-4 py-2.5 text-fg placeholder:text-fg-muted focus:outline-none transition-all ${isChild ? 'opacity-60 cursor-not-allowed' : 'focus:border-accent focus:ring-1 focus:ring-accent'}`}
-                    />
-                  </div>
-               </div>
-
-               <div className="space-y-1">
-                  <label className="text-xs font-medium text-fg-muted flex items-center gap-1">
-                    <User size={12}/> {t('profile.nickname')}
-                    {isChild && !canEditNickname && <Lock size={10} className="text-warning ms-1" />}
-                  </label>
-                  <input aria-label={t('profile.nicknamePlaceholder')}
-                    type="text"
-                    value={profile.nickname}
-                    onChange={(e) => update({ nickname: e.target.value })}
-                    placeholder={t('profile.nicknamePlaceholder')}
-                    readOnly={!canEditNickname}
-                    className={`w-full bg-surface border border-line rounded-xl px-4 py-2.5 text-fg placeholder:text-fg-muted focus:outline-none transition-all ${!canEditNickname ? 'opacity-60 cursor-not-allowed' : 'focus:border-accent focus:ring-1 focus:ring-accent'}`}
+                  <TextField
+                    value={profile.firstName}
+                    onChange={(v) => update({ firstName: v })}
+                    label={t('profile.firstName')}
+                    placeholder="Max"
+                    readOnly={isChild}
                   />
-                  {isChild && !canEditNickname && (
-                    <p className="text-[10px] text-warning mt-1">{t('settings.childNicknameLockedByVerwalter')}</p>
-                  )}
-               </div>
-
-               <div className="space-y-1">
-                  <label className="text-xs font-medium text-fg-muted flex items-center gap-1"><Info size={12}/> {t('profile.status')}</label>
-                  <input aria-label={t('profile.statusPlaceholder')}
-                    type="text"
-                    value={profile.status}
-                    onChange={(e) => update({ status: e.target.value })}
-                    placeholder={t('profile.statusPlaceholder')}
-                    className="w-full bg-surface border border-line rounded-xl px-4 py-2.5 text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent transition-all"
+                  <TextField
+                    value={profile.lastName}
+                    onChange={(v) => update({ lastName: v })}
+                    label={t('profile.lastName')}
+                    placeholder="Mustermann"
+                    readOnly={isChild}
                   />
                </div>
+
+               {/* Der Sperr-Hinweis haengt als `hint` am Feld (0.1.37) — vorher
+                   ein loser Absatz darunter, der mit dem Feld nicht verbunden war.
+                   Die schmueckenden Symbolchen in der Beschriftung fallen weg: der
+                   Baustein nimmt einen Text, damit die `label`-Verbindung haelt. */}
+               <TextField
+                 value={profile.nickname}
+                 onChange={(v) => update({ nickname: v })}
+                 label={t('profile.nickname')}
+                 placeholder={t('profile.nicknamePlaceholder')}
+                 readOnly={!canEditNickname}
+                 hint={isChild && !canEditNickname ? t('settings.childNicknameLockedByVerwalter') : undefined}
+               />
+
+               <TextField
+                 value={profile.status}
+                 onChange={(v) => update({ status: v })}
+                 label={t('profile.status')}
+                 placeholder={t('profile.statusPlaceholder')}
+               />
             </div>
 
             {/* Birthday — Support #74 */}
@@ -649,15 +644,23 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
               </h3>
 
               <div className="space-y-1">
-                <label htmlFor="birthday-input" className="text-xs font-medium text-fg-muted">{t('birthday.dateLabel')}</label>
-                <div className="flex gap-2">
-                  <input
+                {/* Datums-Form des Bausteins (0.1.37) mit eigenem Auswaehler statt
+                    des nativen `type="date"` — der System-Auswaehler ignoriert das
+                    Erscheinungsbild. Ein `max` kennt der Baustein bewusst nicht:
+                    die Grenze „nicht in der Zukunft" wird zum Fehler am Feld,
+                    damit sie auch beim Tippen sichtbar ist. */}
+                <div className="flex items-end gap-2">
+                  <TextField
+                    form="date"
                     id="birthday-input"
-                    type="date"
                     value={profile.birthday}
-                    max={todayIso}
-                    onChange={(e) => update({ birthday: e.target.value })}
-                    className="flex-1 bg-surface border border-line rounded-xl px-4 py-2.5 text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent transition-all [color-scheme:dark]"
+                    onChange={(v) => {
+                      setBirthdayError(v > todayIso ? t('birthday.dateFuture') : null);
+                      if (v <= todayIso) update({ birthday: v });
+                    }}
+                    label={t('birthday.dateLabel')}
+                    error={birthdayError ?? undefined}
+                    className="flex-1"
                   />
                   {profile.birthday && (
                     <Button
@@ -857,46 +860,59 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                             </button>
                           ))}
                         </div>
-                        <input aria-label={t('profile.addressLabelPlaceholder')}
-                          type="text"
+                        <TextField
                           value={addressDraft.label}
-                          onChange={(e) => setAddressDraft(d => ({ ...d, label: e.target.value }))}
+                          onChange={(v) => setAddressDraft(d => ({ ...d, label: v }))}
+                          ariaLabel={t('profile.addressLabelPlaceholder')}
                           placeholder={t('profile.addressLabelPlaceholder')}
-                          className="w-full bg-background border border-line rounded-xl px-4 py-2.5 text-fg text-sm placeholder:text-fg-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent transition-all"
+                          size="sm"
                         />
                       </div>
 
                       <div className="grid grid-cols-3 gap-3">
-                        <div className="col-span-2 space-y-1">
-                          <label className="text-xs font-medium text-fg-muted">{t('profile.street')}</label>
-                          <input aria-label={t('profile.street')} type="text" value={addressDraft.street} onChange={(e) => setAddressDraft(d => ({ ...d, street: e.target.value }))} placeholder="Musterstr."
-                            className="w-full bg-background border border-line rounded-xl px-3 py-2 text-fg text-sm placeholder:text-fg-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent transition-all" />
-                        </div>
-                        <div className="space-y-1">
-                          <label className="text-xs font-medium text-fg-muted">{t('profile.houseNumber')}</label>
-                          <input aria-label={t('profile.houseNumber')} type="text" value={addressDraft.houseNumber} onChange={(e) => setAddressDraft(d => ({ ...d, houseNumber: e.target.value }))} placeholder="1"
-                            className="w-full bg-background border border-line rounded-xl px-3 py-2 text-fg text-sm placeholder:text-fg-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent transition-all" />
-                        </div>
+                        <TextField
+                          value={addressDraft.street}
+                          onChange={(v) => setAddressDraft(d => ({ ...d, street: v }))}
+                          label={t('profile.street')}
+                          placeholder="Musterstr."
+                          size="sm"
+                          className="col-span-2"
+                        />
+                        <TextField
+                          value={addressDraft.houseNumber}
+                          onChange={(v) => setAddressDraft(d => ({ ...d, houseNumber: v }))}
+                          label={t('profile.houseNumber')}
+                          placeholder="1"
+                          size="sm"
+                        />
                       </div>
 
                       <div className="grid grid-cols-3 gap-3">
-                        <div className="space-y-1">
-                          <label className="text-xs font-medium text-fg-muted">{t('profile.zip')}</label>
-                          <input aria-label={t('profile.zip')} type="text" value={addressDraft.zipCode} onChange={(e) => setAddressDraft(d => ({ ...d, zipCode: e.target.value }))} placeholder="12345"
-                            className="w-full bg-background border border-line rounded-xl px-3 py-2 text-fg text-sm placeholder:text-fg-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent transition-all" />
-                        </div>
-                        <div className="col-span-2 space-y-1">
-                          <label className="text-xs font-medium text-fg-muted">{t('profile.city')}</label>
-                          <input aria-label={t('profile.cityPlaceholder')} type="text" value={addressDraft.city} onChange={(e) => setAddressDraft(d => ({ ...d, city: e.target.value }))} placeholder={t('profile.cityPlaceholder')}
-                            className="w-full bg-background border border-line rounded-xl px-3 py-2 text-fg text-sm placeholder:text-fg-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent transition-all" />
-                        </div>
+                        <TextField
+                          value={addressDraft.zipCode}
+                          onChange={(v) => setAddressDraft(d => ({ ...d, zipCode: v }))}
+                          label={t('profile.zip')}
+                          placeholder="12345"
+                          inputMode="numeric"
+                          size="sm"
+                        />
+                        <TextField
+                          value={addressDraft.city}
+                          onChange={(v) => setAddressDraft(d => ({ ...d, city: v }))}
+                          label={t('profile.city')}
+                          placeholder={t('profile.cityPlaceholder')}
+                          size="sm"
+                          className="col-span-2"
+                        />
                       </div>
 
-                      <div className="space-y-1">
-                        <label className="text-xs font-medium text-fg-muted">{t('profile.country')}</label>
-                        <input aria-label={t('profile.country')} type="text" value={addressDraft.country} onChange={(e) => setAddressDraft(d => ({ ...d, country: e.target.value }))} placeholder="Deutschland"
-                          className="w-full bg-background border border-line rounded-xl px-3 py-2 text-fg text-sm placeholder:text-fg-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent transition-all" />
-                      </div>
+                      <TextField
+                        value={addressDraft.country}
+                        onChange={(v) => setAddressDraft(d => ({ ...d, country: v }))}
+                        label={t('profile.country')}
+                        placeholder="Deutschland"
+                        size="sm"
+                      />
 
                       <Button
                         onClick={saveAddress}
@@ -926,18 +942,21 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                     <div className="shrink-0 w-9 h-9 rounded-lg bg-surface flex items-center justify-center text-fg-muted">
                       {p.icon}
                     </div>
-                    <div className="flex-1 relative">
-                      {p.prefix && (
-                        <span className="absolute start-3 top-2.5 text-fg-muted text-sm">{p.prefix}</span>
-                      )}
-                      <input aria-label={p.label}
-                        type="text"
-                        value={link.username}
-                        onChange={(e) => updateSocialLink(idx, e.target.value)}
-                        placeholder={p.label}
-                        className={`w-full bg-surface border border-line rounded-xl ${p.prefix ? "ps-7" : "ps-3"} pe-3 py-2.5 text-fg text-sm placeholder:text-fg-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent transition-all`}
-                      />
-                    </div>
+                    {/* Das Zeichen vor dem Namen (@) sass frueher als absolut
+                        gesetzte Aufschrift IM Feld; der Baustein hat dafuer keinen
+                        Platz (0.1.37). Es steht jetzt daneben — sichtbar, ohne den
+                        getippten Text zu ueberlagern. */}
+                    {p.prefix && (
+                      <span className="shrink-0 text-sm text-fg-muted" aria-hidden="true">{p.prefix}</span>
+                    )}
+                    <TextField
+                      value={link.username}
+                      onChange={(v) => updateSocialLink(idx, v)}
+                      ariaLabel={p.label}
+                      placeholder={p.label}
+                      size="sm"
+                      className="flex-1"
+                    />
                     <button
                       onClick={() => removeSocialLink(idx)}
                       className="shrink-0 p-2 text-fg-muted hover:text-danger hover:bg-danger-soft rounded-lg transition-colors"
@@ -1094,26 +1113,26 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                             </button>
                           ))}
                         </div>
-                        <input aria-label={t('profile.contactLabelPlaceholder')}
-                          type="text"
+                        <TextField
                           value={contactDraft.label}
-                          onChange={(e) => setContactDraft(d => ({ ...d, label: e.target.value }))}
+                          onChange={(v) => setContactDraft(d => ({ ...d, label: v }))}
+                          ariaLabel={t('profile.contactLabelPlaceholder')}
                           placeholder={t('profile.contactLabelPlaceholder')}
-                          className="w-full bg-background border border-line rounded-xl px-4 py-2 text-fg text-sm placeholder:text-fg-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent transition-all"
+                          size="sm"
                         />
                       </div>
 
                       {/* Value input */}
-                      <div className="space-y-1">
-                        <label className="text-xs font-medium text-fg-muted">{getContactType(contactDraft.type).label}</label>
-                        <input aria-label={getContactType(contactDraft.type).label}
-                          type={getContactType(contactDraft.type).inputType}
-                          value={contactDraft.value}
-                          onChange={(e) => setContactDraft(d => ({ ...d, value: e.target.value }))}
-                          placeholder={getContactType(contactDraft.type).placeholder}
-                          className="w-full bg-background border border-line rounded-xl px-4 py-2.5 text-fg text-sm placeholder:text-fg-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent transition-all"
-                        />
-                      </div>
+                      {/* Telefon/E-Mail sind keine eigenen Formen des Bausteins
+                          (0.1.37) — die passende Tastatur kommt ueber `inputMode`. */}
+                      <TextField
+                        value={contactDraft.value}
+                        onChange={(v) => setContactDraft(d => ({ ...d, value: v }))}
+                        label={getContactType(contactDraft.type).label}
+                        placeholder={getContactType(contactDraft.type).placeholder}
+                        inputMode={CONTACT_INPUT_MODE[getContactType(contactDraft.type).inputType]}
+                        size="sm"
+                      />
 
                       <Button
                         onClick={saveContact}

@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { useTranslation } from 'react-i18next';
-import { Bell, Shield, ShieldAlert, Smartphone, MonitorSmartphone, X, Users, Calendar, LayoutGrid, Globe, HeartHandshake, Euro, Search, FileText, Palette } from "lucide-react";
+import { Search, Bell, Shield, ShieldAlert, Smartphone, MonitorSmartphone, Users, Calendar, LayoutGrid, Globe, HeartHandshake, Euro, FileText, Palette } from "lucide-react";
 import AppHeader from "./AppHeader";
 import SettingsCard from "./SettingsCard";
 import ListRow from "./ListRow";
@@ -20,6 +20,7 @@ import HausSettingsTab from "./settings/HausSettingsTab";
 import WorldSettingsTab from "./settings/WorldSettingsTab";
 import MenschenSettingsTab from "./settings/MenschenSettingsTab";
 import SecuritySettingsTab from "./settings/SecuritySettingsTab";
+import TextField from "./TextField";
 
 declare const __GIT_HASH__: string;
 declare const __BUILD_DATE__: string;
@@ -152,26 +153,18 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
 
       {searchOpen && (
         <div className="px-3 py-2 bg-background border-b border-line">
-          <div className="relative max-w-lg mx-auto">
-            <Search size={16} className="absolute start-3 top-1/2 -translate-y-1/2 text-fg-muted pointer-events-none" />
-            <input
-              type="search"
-              autoFocus
+          {/* Lupe und Leeren-Kreuz bringt die Such-Form des Bausteins selbst mit
+              (0.1.37) — samt Fokus-Rueckgabe ins Feld nach dem Leeren. */}
+          <div className="max-w-lg mx-auto">
+            <TextField
+              form="search"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={setSearchQuery}
+              ariaLabel={t('settings.searchPlaceholder')}
               placeholder={t('settings.searchPlaceholder')}
-              aria-label={t('settings.searchPlaceholder')}
-              className="w-full bg-surface-2 border border-line rounded-xl ps-9 pe-9 py-2 text-sm text-fg placeholder:text-fg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent transition-all"
+              size="sm"
+              autoFocus
             />
-            {searchQuery && (
-              <button
-                onClick={() => setSearchQuery("")}
-                aria-label={t('common.clear') || 'Leeren'}
-                className="absolute end-2 top-1/2 -translate-y-1/2 p-1 text-fg-muted hover:text-fg hover:bg-fg/10 rounded-full transition-colors"
-              >
-                <X size={14} aria-hidden="true" />
-              </button>
-            )}
           </div>
         </div>
       )}

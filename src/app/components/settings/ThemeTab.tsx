@@ -67,6 +67,7 @@ import {
   saveDashboardColumns,
   type DashboardColumns,
 } from "@/app/lib/dashboard-tiles";
+import TextField from "../TextField";
 
 interface ThemeSettingsSectionsProps {
   // Geteilter Akkordeon-Zustand der App-Einstellungsseite — app-weit ist immer
@@ -345,14 +346,14 @@ function ThemeShareSection({
 
                 {/* Code/Link einfügen */}
                 <div className="flex gap-2">
-                  <input
-                    type="text"
+                  <TextField
                     value={input}
-                    onChange={(e) => { setInput(e.target.value); setError(""); }}
+                    onChange={(v) => { setInput(v); setError(""); }}
                     onKeyDown={(e) => { if (e.key === "Enter" && input.trim()) tryDecode(input.trim()); }}
                     placeholder={t("settings.themeShareInputPlaceholder")}
-                    aria-label={t("settings.themeShareInputLabel")}
-                    className="flex-1 min-w-0 px-3 py-2 bg-surface-2 border border-line rounded-lg text-sm text-fg placeholder-fg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                    ariaLabel={t("settings.themeShareInputLabel")}
+                    size="sm"
+                    className="flex-1 min-w-0"
                   />
                   <Button size="sm" onClick={() => tryDecode(input.trim())} disabled={!input.trim()}>
                     {t("settings.themeShareRead")}
@@ -1110,16 +1111,16 @@ export function ThemeSettingsSections({ openSection, onToggle }: ThemeSettingsSe
           <DialogTitle className="text-lg font-bold text-fg">{t("settings.themeSaveTitle")}</DialogTitle>
         </div>
         <p className="text-sm text-fg-muted mb-4 leading-relaxed">{t("settings.themeSaveDesc")}</p>
-        <input
-          type="text"
+        <TextField
           value={newName}
-          onChange={(e) => setNewName(e.target.value)}
+          onChange={setNewName}
           onKeyDown={(e) => { if (e.key === "Enter" && newName.trim()) handleSaveTheme(); }}
           placeholder={t("settings.themeNamePlaceholder")}
-          aria-label={t("settings.themeNameLabel")}
+          ariaLabel={t("settings.themeNameLabel")}
           maxLength={40}
           autoFocus
-          className="w-full px-3 py-2 bg-surface-2 border border-line rounded-lg text-sm text-fg placeholder-fg-muted focus:outline-none focus:ring-1 focus:ring-accent mb-4"
+          size="sm"
+          className="mb-4"
         />
         <div className="flex gap-2">
           <Button onClick={handleSaveTheme} disabled={!newName.trim()} block className="flex-1">

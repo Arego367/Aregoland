@@ -25,6 +25,7 @@ import {
   notifySupportUnreadChanged,
   noteSupportTicketChecked,
 } from "@/app/lib/supportTickets";
+import TextField from "./TextField";
 
 /**
  * 570a — Support-Chat. Aus dem Aregoland-Official-Raum (6.10, SpacesScreen) in die
@@ -891,22 +892,21 @@ export default function SupportChatTab({
                 onChange={handlePickSupportFiles}
                 className="hidden"
               />
-              <label htmlFor="support-message-input" className="sr-only">
-                {t("spaces.officialSupportHeading")}
-              </label>
-              <textarea
+              <TextField
+                form="multiline"
                 id="support-message-input"
                 value={supportInput}
-                onChange={(e) => {
-                  setSupportInput(e.target.value);
+                onChange={(v) => {
+                  setSupportInput(v);
                   if (supportResult) setSupportResult(null);
                 }}
+                ariaLabel={t("spaces.officialSupportHeading")}
                 placeholder={
                   supportTicket ? t("spaces.officialSupportReplyPlaceholder") : t("spaces.officialSupportPlaceholder")
                 }
                 disabled={supportSending}
                 rows={5}
-                className="w-full bg-surface border border-line rounded-xl px-4 py-2.5 text-sm text-fg placeholder:text-fg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent transition-all resize-y"
+                size="sm"
               />
               <div className="flex items-center gap-2 mt-2">
                 <button

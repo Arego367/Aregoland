@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import SelectField from "@/app/components/SelectField";
 import { showAppToast } from "@/app/lib/app-toast";
-import { Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, Bell, Globe, HeartHandshake, Camera, Pencil, Save, Plus, Settings, History, ShieldCheck, Download, AlertTriangle, Check, LayoutGrid, MapPin, Link as LinkIcon, Trash2, MessageSquare, Inbox, Layers, Search, Calendar, UserPlus, UserMinus, Moon, Smartphone, Cloud, Loader2 } from "lucide-react";
+import { Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, Bell, Globe, HeartHandshake, Camera, Pencil, Save, Plus, Settings, History, ShieldCheck, Download, AlertTriangle, Check, LayoutGrid, MapPin, Link as LinkIcon, Trash2, MessageSquare, Inbox, Layers, Calendar, UserPlus, UserMinus, Moon, Smartphone, Cloud, Loader2 } from "lucide-react";
 import { motion } from "motion/react";
 import { loadIdentity, createChildLinkPayload, decodeChildLinkPayload, getSigningKey, buildWhoamiUrl, type LinkedChild } from "@/app/auth/identity";
 import { ensureAccountKeyCert } from "@/app/lib/account-key-cert";
@@ -79,6 +79,7 @@ import {
 } from "@/app/lib/guardian-settings";
 import { QUIET_HOURS_DEFAULTS, type QuietHoursSettings } from "@/app/lib/quiet-hours";
 import QuietHoursEditor from "./QuietHoursEditor";
+import TextField from "../TextField";
 
 // Verwalter-Einstellungen fürs Kinderkonto (Aufgabe 80): parent-seitig zuletzt
 // gesetzte Werte je Kind, damit die Auswahl-Zeile den aktuellen Wert zeigt und
@@ -1300,15 +1301,22 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
               <SettingsCard className="space-y-3">
                 <div className="flex items-center gap-2 mb-1"><Pencil size={16} className="text-icon-pink" /><h3 className="font-medium text-sm">{t('profile.personalData')}</h3></div>
                 <div className="grid grid-cols-2 gap-2">
-                  <input aria-label={t('settings.childFirstName')} type="text" value={childFirstName} onChange={e => setChildFirstName(e.target.value)} placeholder={t('settings.childFirstName')} className="w-full bg-surface-2 border border-line rounded-xl px-3 py-2.5 text-sm text-fg placeholder-fg-muted focus:outline-none focus:border-accent" />
-                  <input aria-label={t('settings.childLastName')} type="text" value={childLastName} onChange={e => setChildLastName(e.target.value)} placeholder={t('settings.childLastName')} className="w-full bg-surface-2 border border-line rounded-xl px-3 py-2.5 text-sm text-fg placeholder-fg-muted focus:outline-none focus:border-accent" />
+                  <TextField value={childFirstName} onChange={setChildFirstName} ariaLabel={t('settings.childFirstName')} placeholder={t('settings.childFirstName')} size="sm" />
+                  <TextField value={childLastName} onChange={setChildLastName} ariaLabel={t('settings.childLastName')} placeholder={t('settings.childLastName')} size="sm" />
                 </div>
-                <div className="flex items-center gap-2">
-                  <input aria-label={t('settings.childNickname')} type="text" value={childNickname} onChange={e => setChildNickname(e.target.value)} placeholder={t('settings.childNickname')} readOnly={isFsk16Plus} className={`flex-1 bg-surface-2 border border-line rounded-xl px-3 py-2.5 text-sm text-fg placeholder-fg-muted focus:outline-none focus:border-accent ${isFsk16Plus ? 'opacity-60 cursor-not-allowed' : ''}`} />
-                  {isFsk16Plus && <Lock size={14} className="text-warning shrink-0" />}
-                </div>
-                {isFsk16Plus && <p className="text-[10px] text-warning">Spitzname wird ab FSK 16 vom Kind selbst verwaltet</p>}
-                <input aria-label={t('profile.statusPlaceholder')} type="text" value={childStatus} onChange={e => setChildStatus(e.target.value)} placeholder={t('profile.statusPlaceholder')} className="w-full bg-surface-2 border border-line rounded-xl px-3 py-2.5 text-sm text-fg placeholder-fg-muted focus:outline-none focus:border-accent" />
+                {/* Der Sperr-Hinweis haengt als `hint` am Feld (0.1.37) statt als
+                    loser Absatz darunter; das Schloss-Symbol daneben entfaellt —
+                    die Aussage steht im Text. */}
+                <TextField
+                  value={childNickname}
+                  onChange={setChildNickname}
+                  ariaLabel={t('settings.childNickname')}
+                  placeholder={t('settings.childNickname')}
+                  readOnly={isFsk16Plus}
+                  hint={isFsk16Plus ? t('settings.childNicknameFsk16Hint') : undefined}
+                  size="sm"
+                />
+                <TextField value={childStatus} onChange={setChildStatus} ariaLabel={t('profile.statusPlaceholder')} placeholder={t('profile.statusPlaceholder')} size="sm" />
               </SettingsCard>
 
               {/* Adressen */}
@@ -1320,13 +1328,17 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                       <span className="text-xs font-semibold text-icon-blue">{addr.label}</span>
                       <button onClick={() => setChildAddresses(prev => prev.filter((_, i) => i !== idx))} aria-label="Adresse entfernen" className="p-1 text-fg-muted hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"><Trash2 size={12} aria-hidden="true" /></button>
                     </div>
+                    {/* Der Strassen-Platzhalter stand als `Stra\u00dfe` im
+                        JSX-Attribut — dort werden Escape-Folgen NICHT aufgeloest,
+                        der Nutzer las die Zeichenkette wortwoertlich. Jetzt kommen
+                        alle vier Platzhalter aus der Uebersetzung. */}
                     <div className="grid grid-cols-3 gap-2">
-                      <input aria-label={t('profile.street')} type="text" value={addr.street} onChange={e => setChildAddresses(prev => prev.map((a, i) => i === idx ? { ...a, street: e.target.value } : a))} placeholder="Stra\u00dfe" className="col-span-2 bg-surface-2 border border-line rounded-lg px-2 py-1.5 text-xs text-fg placeholder-fg-muted focus:outline-none focus:border-accent" />
-                      <input aria-label={t('profile.houseNumber')} type="text" value={addr.houseNumber} onChange={e => setChildAddresses(prev => prev.map((a, i) => i === idx ? { ...a, houseNumber: e.target.value } : a))} placeholder="Nr." className="bg-surface-2 border border-line rounded-lg px-2 py-1.5 text-xs text-fg placeholder-fg-muted focus:outline-none focus:border-accent" />
+                      <TextField value={addr.street} onChange={v => setChildAddresses(prev => prev.map((a, i) => i === idx ? { ...a, street: v } : a))} ariaLabel={t('profile.street')} placeholder={t('profile.street')} size="sm" className="col-span-2" />
+                      <TextField value={addr.houseNumber} onChange={v => setChildAddresses(prev => prev.map((a, i) => i === idx ? { ...a, houseNumber: v } : a))} ariaLabel={t('profile.houseNumber')} placeholder={t('profile.houseNumber')} size="sm" />
                     </div>
                     <div className="grid grid-cols-3 gap-2">
-                      <input aria-label={t('profile.zip')} type="text" value={addr.zipCode} onChange={e => setChildAddresses(prev => prev.map((a, i) => i === idx ? { ...a, zipCode: e.target.value } : a))} placeholder="PLZ" className="bg-surface-2 border border-line rounded-lg px-2 py-1.5 text-xs text-fg placeholder-fg-muted focus:outline-none focus:border-accent" />
-                      <input aria-label={t('profile.city')} type="text" value={addr.city} onChange={e => setChildAddresses(prev => prev.map((a, i) => i === idx ? { ...a, city: e.target.value } : a))} placeholder="Stadt" className="col-span-2 bg-surface-2 border border-line rounded-lg px-2 py-1.5 text-xs text-fg placeholder-fg-muted focus:outline-none focus:border-accent" />
+                      <TextField value={addr.zipCode} onChange={v => setChildAddresses(prev => prev.map((a, i) => i === idx ? { ...a, zipCode: v } : a))} ariaLabel={t('profile.zip')} placeholder={t('profile.zip')} inputMode="numeric" size="sm" />
+                      <TextField value={addr.city} onChange={v => setChildAddresses(prev => prev.map((a, i) => i === idx ? { ...a, city: v } : a))} ariaLabel={t('profile.city')} placeholder={t('profile.city')} size="sm" className="col-span-2" />
                     </div>
                   </div>
                 ))}
@@ -1341,8 +1353,11 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                 {isFsk16Plus && <p className="text-[10px] text-warning">Ab FSK 16 wird Social Media vom Kind selbst verwaltet</p>}
                 {childSocialLinks.map((link, idx) => (
                   <div key={idx} className="flex items-center gap-2">
-                    <input aria-label={t('settings.familySocialPlatform')} type="text" value={link.platform} readOnly className="w-20 bg-surface-2 border border-line rounded-lg px-2 py-2 text-xs text-fg-muted" />
-                    <input aria-label={t('settings.familySocialUsername')} type="text" value={link.username} onChange={e => { if (!isFsk16Plus) setChildSocialLinks(prev => prev.map((l, i) => i === idx ? { ...l, username: e.target.value } : l)); }} readOnly={isFsk16Plus} placeholder="@username" className="flex-1 bg-surface-2 border border-line rounded-lg px-2 py-2 text-xs text-fg placeholder-fg-muted focus:outline-none focus:border-accent" />
+                    {/* Die Plattform steht fest und war nur als Nur-Lese-Feld
+                        gebaut — ein Feld, in das man nichts tippen kann, ist keins
+                        (0.1.37). Jetzt schlichter Text. */}
+                    <span className="w-20 shrink-0 text-xs text-fg-muted truncate">{link.platform}</span>
+                    <TextField value={link.username} onChange={v => { if (!isFsk16Plus) setChildSocialLinks(prev => prev.map((l, i) => i === idx ? { ...l, username: v } : l)); }} readOnly={isFsk16Plus} ariaLabel={t('settings.familySocialUsername')} placeholder="@username" size="sm" className="flex-1" />
                     {!isFsk16Plus && <button onClick={() => setChildSocialLinks(prev => prev.filter((_, i) => i !== idx))} aria-label="Social-Media-Eintrag entfernen" className="p-1 text-fg-muted hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"><Trash2 size={12} aria-hidden="true" /></button>}
                   </div>
                 ))}
@@ -1368,7 +1383,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                         { value: 'email', label: 'E-Mail' },
                       ]}
                     />
-                    <input aria-label={t('settings.familyContactValue')} type="text" value={entry.value} onChange={e => { if (!isFsk16Plus) setChildContactEntries(prev => prev.map((c, i) => i === idx ? { ...c, value: e.target.value } : c)); }} readOnly={isFsk16Plus} placeholder="Wert" className="flex-1 bg-surface-2 border border-line rounded-lg px-2 py-2 text-xs text-fg placeholder-fg-muted focus:outline-none focus:border-accent" />
+                    <TextField value={entry.value} onChange={v => { if (!isFsk16Plus) setChildContactEntries(prev => prev.map((c, i) => i === idx ? { ...c, value: v } : c)); }} readOnly={isFsk16Plus} ariaLabel={t('settings.familyContactValue')} placeholder={t('settings.familyContactValue')} inputMode={entry.type === 'email' ? 'email' : 'tel'} size="sm" className="flex-1" />
                     {!isFsk16Plus && <button onClick={() => setChildContactEntries(prev => prev.filter((_, i) => i !== idx))} aria-label="Kontakt-Eintrag entfernen" className="p-1 text-fg-muted hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"><Trash2 size={12} aria-hidden="true" /></button>}
                   </div>
                 ))}
@@ -1691,14 +1706,14 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                           />
                           {isRenamingThis ? (
                             <div className="flex items-center gap-2 p-3">
-                              <input
-                                type="text"
+                              <TextField
                                 value={renameDeviceValue}
-                                onChange={(e) => setRenameDeviceValue(e.target.value)}
+                                onChange={setRenameDeviceValue}
                                 maxLength={60}
                                 autoFocus
-                                aria-label={`Neuer Name für ${label}`}
-                                className="flex-1 min-w-0 px-3 py-2 bg-surface-2 border border-line rounded-xl text-sm text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                                ariaLabel={t('settings.familyDeviceRenameAria', { name: label })}
+                                size="sm"
+                                className="flex-1 min-w-0"
                               />
                               <Button size="icon" onClick={() => commitChildDeviceRename(d.child_id)} aria-label="Namen speichern">
                                 <Check size={16} aria-hidden="true" />
@@ -1826,17 +1841,17 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
         <CenteredDialog open={settingDialog === 'language'} onClose={() => setSettingDialog(null)} size="sm" ariaLabel="App-Sprache fürs Kind wählen">
           <DialogTitle className="text-lg font-bold mb-1">App-Sprache wählen</DialogTitle>
           <DialogDescription className="text-sm text-fg-muted mb-3">Diese Sprache wird auf dem Gerät deines Kindes eingestellt.</DialogDescription>
-          <div className="relative mb-3">
-            <Search size={16} className="absolute start-3 top-1/2 -translate-y-1/2 text-fg-muted" aria-hidden="true" />
-            <input
-              type="text"
-              value={langQuery}
-              onChange={(e) => setLangQuery(e.target.value)}
-              aria-label="Sprache suchen"
-              placeholder="Sprache suchen…"
-              className="w-full bg-surface-2 border border-line rounded-lg ps-9 pe-3 py-2 text-sm min-h-[44px] focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
-            />
-          </div>
+          {/* Such-Form (0.1.37): Lupe und Leeren-Kreuz kommen vom Baustein.
+              Der Name stand hier fest im Code statt in der Uebersetzung. */}
+          <TextField
+            form="search"
+            value={langQuery}
+            onChange={setLangQuery}
+            ariaLabel={t('settings.familyLanguageSearch')}
+            placeholder={t('settings.familyLanguageSearch')}
+            size="sm"
+            className="mb-3"
+          />
           <div className="max-h-72 overflow-y-auto -mx-1 px-1 space-y-1">
             {LANGUAGES.filter(l => l.name.toLowerCase().includes(langQuery.trim().toLowerCase()) || l.code.includes(langQuery.trim().toLowerCase())).map(l => {
               const active = childGuardianSettings.language === l.code;
@@ -2433,16 +2448,14 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                       </button>
                     ) : (
                       <div className="space-y-2">
-                        <input
-                          type="text"
+                        <TextField
                           value={parentManualCode}
-                          onChange={(e) => setParentManualCode(e.target.value)}
+                          onChange={setParentManualCode}
                           placeholder={t('settings.fskParentManualPlaceholder')}
-                          aria-label={t('settings.fskParentManualPlaceholder')}
+                          ariaLabel={t('settings.fskParentManualPlaceholder')}
                           autoComplete="off"
-                          autoCapitalize="none"
                           spellCheck={false}
-                          className="w-full bg-surface-2 border border-line rounded-xl px-3 py-2.5 text-sm text-fg placeholder-fg-muted focus:outline-none focus:border-accent"
+                          size="sm"
                         />
                         <Button onClick={submitParentCode} block disabled={!parentManualCode.trim() || parentLinkBusy}>
                           {parentLinkBusy ? <Loader2 size={18} className="animate-spin" aria-hidden="true" /> : <LinkIcon size={18} aria-hidden="true" />}

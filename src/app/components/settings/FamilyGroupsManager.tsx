@@ -32,6 +32,7 @@ import {
   FAMILY_GROUP_EVENT,
   type FamilyGroup,
 } from "@/app/lib/family-group";
+import TextField from "../TextField";
 
 type T = (key: string, opts?: Record<string, unknown>) => string;
 
@@ -410,10 +411,9 @@ export default function FamilyGroupsManager({ identity, t }: { identity: UserIde
       {renameTarget && (
         <CenteredDialog open onClose={() => setRenameTarget(null)} size="sm" ariaLabel={t("familyGroups.renameTitle")}>
           <DialogTitle className="text-base font-semibold text-fg mb-3">{t("familyGroups.renameTitle")}</DialogTitle>
-          <input
-            type="text"
+          <TextField
             value={renameDraft}
-            onChange={(e) => setRenameDraft(e.target.value)}
+            onChange={setRenameDraft}
             onKeyDown={(e) => {
               if (e.key === "Enter" && renameDraft.trim() && renameTarget) {
                 rename(renameTarget.id, renameDraft);
@@ -425,8 +425,7 @@ export default function FamilyGroupsManager({ identity, t }: { identity: UserIde
             maxLength={40}
             autoFocus
             placeholder={t("familyGroups.renamePlaceholder")}
-            aria-label={t("familyGroups.renameTitle")}
-            className="w-full min-h-[44px] px-3 rounded-xl bg-surface-2 border border-line text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            ariaLabel={t("familyGroups.renameTitle")}
           />
           <div className="flex gap-2 mt-4">
             <Button variant="secondary" block onClick={() => setRenameTarget(null)}>

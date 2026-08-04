@@ -60,6 +60,7 @@ import NoticeBox from "../NoticeBox";
 import Button from "../Button";
 import ActionRow from "../ActionRow";
 import SettingRow from "../SettingRow";
+import TextField from "../TextField";
 
 type TFn = (key: string, opts?: Record<string, unknown>) => string;
 
@@ -272,46 +273,31 @@ function NestStorageDeviceCard({
         )}
 
         {/* Geräte-Name */}
-        <div className="space-y-1.5">
-          <label htmlFor={`nest-name-${endpoint.url}`} className="text-xs font-medium text-fg-muted px-1">
-            {t("settings.nestSettingsNameLabel")}
-          </label>
-          <input
-            id={`nest-name-${endpoint.url}`}
-            type="text"
-            value={name}
-            maxLength={80}
-            onChange={(e) => { setName(e.target.value); setSaved(false); }}
-            placeholder={t("settings.nestSettingsNamePlaceholder")}
-            aria-label={t("settings.nestSettingsNameLabel")}
-            className="w-full bg-surface-2 border border-line rounded-xl px-3 py-2.5 text-sm text-fg placeholder-fg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus:border-accent"
-          />
-        </div>
+        <TextField
+          id={`nest-name-${endpoint.url}`}
+          value={name}
+          maxLength={80}
+          onChange={(v) => { setName(v); setSaved(false); }}
+          label={t("settings.nestSettingsNameLabel")}
+          placeholder={t("settings.nestSettingsNamePlaceholder")}
+          size="sm"
+        />
 
         {/* Speicher-Limit */}
-        <div className="space-y-1.5">
-          <label htmlFor={`nest-limit-${endpoint.url}`} className="text-xs font-medium text-fg-muted px-1">
-            {t("settings.nestSettingsLimitLabel")}
-          </label>
-          <input
-            id={`nest-limit-${endpoint.url}`}
-            type="text"
-            inputMode="text"
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-            value={limit}
-            maxLength={32}
-            onChange={(e) => { setLimit(e.target.value); setSaved(false); }}
-            placeholder={t("settings.nestSettingsLimitPlaceholder")}
-            aria-label={t("settings.nestSettingsLimitLabel")}
-            aria-describedby={`nest-limit-hint-${endpoint.url}`}
-            className="w-full bg-surface-2 border border-line rounded-xl px-3 py-2.5 text-sm text-fg placeholder-fg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus:border-accent"
-          />
-          <p id={`nest-limit-hint-${endpoint.url}`} className="text-xs text-fg-muted px-1">
-            {t("settings.nestSettingsLimitHint")}
-          </p>
-        </div>
+        {/* Der Hinweis war ein eigener Absatz mit von Hand gesetztem
+            `aria-describedby` — als `hint` haengt ihn der Baustein selbst an
+            (0.1.37). */}
+        <TextField
+          id={`nest-limit-${endpoint.url}`}
+          value={limit}
+          maxLength={32}
+          onChange={(v) => { setLimit(v); setSaved(false); }}
+          label={t("settings.nestSettingsLimitLabel")}
+          placeholder={t("settings.nestSettingsLimitPlaceholder")}
+          hint={t("settings.nestSettingsLimitHint")}
+          spellCheck={false}
+          size="sm"
+        />
 
         {error && <NoticeBox tone="warning">{error}</NoticeBox>}
 
@@ -370,24 +356,23 @@ function NestStorageAddCard({ t, onAdd, existing }: {
       <div className="p-3 space-y-3">
         <NoticeBox tone="info">{t("settings.nestStorageHint")}</NoticeBox>
         <div className="space-y-1.5">
-          <label htmlFor="nest-storage-url" className="text-xs font-medium text-fg-muted px-1">
-            {t("settings.nestStorageAddLabel")}
-          </label>
-          <div className="flex items-center gap-2">
-            <input
+          {/* Der Fehler haengt am Feld (0.1.37) statt als Hinweisbox darunter —
+              `aria-invalid` und `aria-describedby` setzt der Baustein selbst.
+              Die Adress-Tastatur kommt ueber `inputMode`; eine Form `url` gibt
+              es bewusst nicht. */}
+          <div className="flex items-end gap-2">
+            <TextField
               id="nest-storage-url"
-              type="url"
               inputMode="url"
-              autoCapitalize="none"
-              autoCorrect="off"
               spellCheck={false}
               value={draft}
-              onChange={(e) => { setDraft(e.target.value); if (error) setError(null); }}
+              onChange={(v) => { setDraft(v); if (error) setError(null); }}
               onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }}
+              label={t("settings.nestStorageAddLabel")}
               placeholder={t("settings.nestStoragePlaceholder")}
-              aria-label={t("settings.nestStorageAddLabel")}
-              aria-invalid={error ? true : undefined}
-              className="flex-1 min-w-0 bg-surface-2 border border-line rounded-xl px-3 py-2.5 text-sm text-fg placeholder-fg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus:border-accent"
+              error={error ?? undefined}
+              size="sm"
+              className="flex-1 min-w-0"
             />
             <Button
               variant="primary"
@@ -401,7 +386,6 @@ function NestStorageAddCard({ t, onAdd, existing }: {
               {t("settings.nestStorageAdd")}
             </Button>
           </div>
-          {error && <NoticeBox tone="warning">{error}</NoticeBox>}
         </div>
       </div>
     </CollapsibleSection>

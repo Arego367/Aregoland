@@ -20,6 +20,7 @@ import NoticeBox from "../NoticeBox";
 import DeviceConfirmBanner from "./DeviceConfirmBanner";
 import { useDeviceTrust } from "@/app/auth/device-trust";
 import { isChildAccount, loadFskLevel } from "@/app/lib/child-lock";
+import TextField from "../TextField";
 
 type TFn = (key: string, opts?: Record<string, unknown>) => string;
 
@@ -194,14 +195,18 @@ export default function AddDeviceByQrCard({
         </div>
       ) : pasteActive ? (
         <div className="space-y-3">
-          <p className="text-xs text-fg-muted leading-relaxed">{t('settings.deviceAddPasteHint')}</p>
-          <textarea
+          {/* Der Hinweis haengt jetzt als `hint` am Feld — so liest ihn die
+              Sprachausgabe mit dem Feld zusammen vor (0.1.37), statt als loser
+              Absatz darueber. */}
+          <TextField
+            form="multiline"
             value={pasteCode}
-            onChange={(e) => setPasteCode(e.target.value)}
+            onChange={setPasteCode}
+            ariaLabel={t('settings.deviceAddPastePlaceholder')}
             placeholder={t('settings.deviceAddPastePlaceholder')}
+            hint={t('settings.deviceAddPasteHint')}
             rows={4}
-            aria-label={t('settings.deviceAddPastePlaceholder')}
-            className="w-full bg-surface-2 border border-line rounded-xl px-4 py-2.5 text-sm font-mono break-all placeholder-fg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            size="sm"
           />
           <div className="flex gap-2">
             <Button variant="secondary" block onClick={() => { setPasteActive(false); setPasteCode(''); setError(null); }}>

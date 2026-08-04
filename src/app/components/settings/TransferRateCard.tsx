@@ -25,6 +25,7 @@ import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
 import ChoicePills from "../ChoicePills";
 import NoticeBox from "../NoticeBox";
+import NumberField from "../NumberField";
 
 type TFn = (key: string, opts?: Record<string, unknown>) => string;
 
@@ -144,18 +145,19 @@ function RateControl({
       />
       {choice === 'custom' && (
         <div className="flex items-center gap-2">
-          <input
-            type="number"
-            min={0}
-            step="any"
-            inputMode="decimal"
-            value={customMb}
-            onChange={(e) => handleCustom(e.target.value)}
-            aria-label={customLabel}
+          {/* Zahl → NumberField (0.1.31), nicht das Eingabefeld. Die Einheit
+              traegt der Baustein selbst (`unit`) statt eines eigenen `<span>`.
+              Der Zustand bleibt ein String, damit der Debounce-Weg unveraendert
+              bleibt — umgerechnet wird nur an der Baustein-Grenze. */}
+          <NumberField
+            value={customMb === "" ? null : Number(customMb)}
+            onChange={(v) => handleCustom(v === null ? "" : String(v))}
+            ariaLabel={customLabel}
+            unit={t("cloud.transfer.customUnit")}
             placeholder={t("cloud.transfer.customPlaceholder")}
-            className="flex-1 min-h-[44px] px-3 rounded-lg text-sm bg-surface-2 text-fg border border-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            min={0}
+            className="flex-1"
           />
-          <span className="text-xs text-fg-muted shrink-0">{t("cloud.transfer.customUnit")}</span>
         </div>
       )}
       {saved && (

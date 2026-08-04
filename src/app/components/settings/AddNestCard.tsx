@@ -36,6 +36,7 @@ import NoticeBox from "../NoticeBox";
 import DeviceConfirmBanner from "./DeviceConfirmBanner";
 import { useDeviceTrust } from "@/app/auth/device-trust";
 import i18n from "@/i18n/i18n";
+import TextField from "../TextField";
 
 type TFn = (key: string, opts?: Record<string, unknown>) => string;
 
@@ -174,20 +175,20 @@ export default function AddNestCard({ t, onLinked }: { t: TFn; onLinked?: () => 
         </div>
       ) : state === 'enter' ? (
         <div className="space-y-3">
-          <p className="text-xs text-fg-muted leading-relaxed">{t('settings.nestAddEnterHint')}</p>
-          <input
-            type="text"
+          {/* Der Hinweis-Absatz wandert an das Feld (`hint`, 0.1.37) und der
+              Feld-Name ist jetzt ein Name statt des Hinweis-Satzes. Die frueher
+              selbst gesetzte Code-Optik (gross, mono, weit gesperrt) faellt weg:
+              der Baustein bringt bewusst keinen Prop dafuer mit, sonst waeren die
+              Klassen nur umgezogen. */}
+          <TextField
             value={enterCode}
-            onChange={(e) => setEnterCode(e.target.value.toUpperCase().replace(/[^A-Z2-9]/g, '').slice(0, 6))}
+            onChange={(v) => setEnterCode(v.toUpperCase().replace(/[^A-Z2-9]/g, '').slice(0, 6))}
             onKeyDown={(e) => { if (e.key === 'Enter' && enterCode.length === 6 && !busy) submitCode(); }}
+            label={t('settings.nestAddEnterLabel')}
             placeholder={t('settings.nestAddEnterPlaceholder')}
-            aria-label={t('settings.nestAddEnterHint')}
-            inputMode="text"
-            autoCapitalize="characters"
-            autoCorrect="off"
+            hint={t('settings.nestAddEnterHint')}
             spellCheck={false}
             maxLength={6}
-            className="w-full min-h-[3rem] bg-surface-2 border border-line rounded-xl px-4 py-3 text-center text-2xl font-mono font-bold tracking-[0.4em] uppercase placeholder:tracking-normal placeholder:text-base placeholder:font-normal placeholder-fg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           />
           <div className="flex gap-2">
             <Button variant="secondary" block onClick={() => { setState('idle'); setEnterCode(''); setError(null); }}>
