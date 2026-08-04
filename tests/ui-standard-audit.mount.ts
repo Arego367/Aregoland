@@ -50,10 +50,18 @@ import MenschenScreen from '@/app/components/MenschenScreen';
 import CalendarScreen from '@/app/components/CalendarScreen';
 import { StartScreenSettingsSections } from '@/app/components/settings/StartScreenSettingsTab';
 import { CloudProviderSettingsSheet } from '@/app/components/CloudProviderSettingsSheet';
+import { TaskApprovalReportDialog, TaskApprovalDecideDialog } from '@/app/components/TaskApprovalDialogs';
+import WorldContentView from '@/app/components/WorldContentView';
+import RoomTaskTemplatesSection from '@/app/components/RoomTaskTemplatesSection';
+import { CloudFolderGalleryView } from '@/app/components/CloudFolderGalleryView';
 
 export const HOST_ID = 'ui-standard-audit-host';
 
 const NOOP = (): void => undefined;
+
+/** 1x1-Pixel-PNG — reicht der Galerie als echter Bild-Inhalt. */
+const TINY_PNG_BASE64 =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
 /**
  * Die Kopf-Rueckrufe, die praktisch jeder Schirm verlangt (Zurueck, Profil,
@@ -89,6 +97,39 @@ const CONTACTS = [
   { deviceId: 'AL-TEST-CARO-0004', displayName: 'Caro Delfs', publicKeyJwk: PUBLIC_KEY_JWK, addedAt: '2026-02-03T08:00:00.000Z', alId: 'AL-TEST-CARO-0004' },
 ];
 
+const SPACE = {
+  id: 'space-1',
+  name: 'Familie Wilkat',
+  description: 'Unser Haus fuer alles Familiaere.',
+  template: 'family',
+  color: 'blue',
+  founderId: 'AL-TEST-SELBST-0001',
+  members: [
+    { deviceId: 'AL-TEST-SELBST-0001', displayName: 'Ich selbst', role: 'founder', roles: ['founder'], joinedAt: '2026-01-02T08:00:00.000Z' },
+    { deviceId: 'AL-TEST-ANNA-0002', displayName: 'Anna Bergmann', role: 'admin', roles: ['admin'], joinedAt: '2026-01-03T08:00:00.000Z' },
+    { deviceId: 'AL-TEST-BENE-0003', displayName: 'Bene Christensen', role: 'member', roles: [], joinedAt: '2026-01-04T08:00:00.000Z' },
+  ],
+  posts: [],
+  channels: [
+    {
+      id: 'chan-1', spaceId: 'space-1', name: 'Allgemein', isGlobal: true,
+      readRoles: [], writeRoles: [], createdAt: '2026-01-02T08:00:00.000Z',
+    },
+  ],
+  rooms: [
+    {
+      id: 'room-1', spaceId: 'space-1', name: 'Wohnzimmer', creatorId: 'AL-TEST-SELBST-0001',
+      memberIds: ['AL-TEST-SELBST-0001', 'AL-TEST-ANNA-0002'], channels: [],
+      createdAt: '2026-01-05T08:00:00.000Z',
+    },
+  ],
+  customRoles: [],
+  tags: [],
+  createdAt: '2026-01-02T08:00:00.000Z',
+  visibility: 'private',
+  fsk: 6,
+};
+
 /** Zustand, den die Dialoge beim Rendern aus dem Speicher lesen. */
 function seedStorage(): void {
   localStorage.setItem('aregoland_identity', JSON.stringify(IDENTITY));
@@ -106,9 +147,28 @@ function seedStorage(): void {
     'aregoland_contact_categories',
     JSON.stringify({ 'AL-TEST-ANNA-0002': ['friends'], 'AL-TEST-BENE-0003': ['work'] }),
   );
+  // Ein volles Haus, nicht nur Name und Kennung: der Haus-Schirm liest Mitglieder,
+  // Kanaele und Raeume und zeigt ohne die nur Zurueck und Menue.
+  localStorage.setItem('aregoland_spaces', JSON.stringify([SPACE]));
+  // Ohne Vorlage bleibt der Vorlagen-Bereich im Haus leer — dann gibt es auch
+  // kein Anwenden-Blatt zu oeffnen.
   localStorage.setItem(
-    'aregoland_spaces',
-    JSON.stringify([{ id: 'space-1', name: 'Familie Wilkat' }, { id: 'space-2', name: 'Sportverein' }]),
+    'aregoland_room_task_templates_space-1',
+    JSON.stringify([
+      {
+        id: 'tpl-1',
+        spaceId: 'space-1',
+        name: 'Wochen-Putzplan',
+        description: 'Jede Woche dasselbe — einmal anlegen, immer wieder anwenden.',
+        items: [
+          { title: 'Bad putzen', relativeDueDays: 0, defaultRole: 'Kassenwart' },
+          { title: 'Muell rausbringen', relativeDueDays: 2 },
+        ],
+        createdAt: '2026-03-01T09:00:00.000Z',
+        updatedAt: '2026-03-01T09:00:00.000Z',
+        createdBy: 'AL-TEST-SELBST-0001',
+      },
+    ]),
   );
   // Ohne Eintrag hat das Tagebuch nichts zum Aufschlagen — die Lese-Ansicht
   // ginge gar nicht auf und die Messung liefe ins Leere.
@@ -300,6 +360,23 @@ export const CASES: Record<string, { deck: string; render: () => React.ReactElem
         recipes: [],
         timeBlocks: [],
         blockTypeCatalog: [],
+      } as never),
+  },
+
+  'alltag/erledigung-melden': {
+    deck: '912',
+    render: () =>
+      React.createElement(TaskApprovalReportDialog, { task: TASK, onSubmit: NOOP, onClose: NOOP } as never),
+  },
+  'alltag/erledigung-entscheiden': {
+    deck: '912',
+    render: () =>
+      React.createElement(TaskApprovalDecideDialog, {
+        task: TASK,
+        member: { deviceId: 'AL-TEST-ANNA-0002', displayName: 'Anna Bergmann', status: 'reported' },
+        onApprove: NOOP,
+        onReject: NOOP,
+        onClose: NOOP,
       } as never),
   },
 
@@ -506,6 +583,33 @@ export const CASES: Record<string, { deck: string; render: () => React.ReactElem
     render: () => React.createElement(WorldListEditor, { list: WORLD_LIST, onClose: NOOP } as never),
   },
 
+  'welt/inhalte': {
+    deck: '915',
+    open: ['[aria-label^="Zu Liste"]'],
+    render: () =>
+      React.createElement(WorldContentView, {
+        ...NAV,
+        entity: WORLD_FILTER,
+        onEdit: NOOP,
+      } as never),
+  },
+  'haus/aufgaben-vorlagen': {
+    deck: '911',
+    // Erst den Vorlagen-Bereich aufklappen, dann die Vorlage anwenden.
+    open: ['button:has-text("Vorlagen")', 'button:has-text("Anwenden")'],
+    render: () =>
+      React.createElement(RoomTaskTemplatesSection, {
+        spaceId: 'space-1',
+        myDeviceId: IDENTITY.deviceId,
+        members: [
+          { deviceId: 'AL-TEST-SELBST-0001', displayName: 'Ich selbst', role: 'founder' },
+          { deviceId: 'AL-TEST-ANNA-0002', displayName: 'Anna Bergmann', role: 'member' },
+        ],
+        customRoleNames: ['Kassenwart'],
+        canManage: true,
+      } as never),
+  },
+
   // ── 916 Wolke ───────────────────────────────────────────────────────────
   'wolke/schildchen-blatt': {
     deck: '916',
@@ -591,6 +695,25 @@ export const CASES: Record<string, { deck: string; render: () => React.ReactElem
     deck: '912',
     open: ['button:has-text("Neuer Termin")'],
     render: () => React.createElement(CalendarScreen, NAV as never),
+  },
+
+  'wolke/galerie': {
+    deck: '916',
+    // Antippen einer Kachel oeffnet das Vollbild (CenteredDialog).
+    open: ['[aria-label="Bild Strandfoto.jpg ansehen"]'],
+    render: () =>
+      React.createElement(CloudFolderGalleryView, {
+        files: [
+          { id: 'f1', name: 'Strandfoto.jpg', mime: 'image/png', createdAt: '2026-07-14T12:00:00.000Z', tags: ['urlaub'] },
+          { id: 'f2', name: 'Sonnenuntergang.jpg', mime: 'image/png', createdAt: '2026-07-14T19:30:00.000Z' },
+        ],
+        mode: 'gallery',
+        // Ein winziges echtes Bild — die Galerie baut daraus ihre Object-URL.
+        loadBlob: async () => {
+          const png = Uint8Array.from(atob(TINY_PNG_BASE64), (c) => c.charCodeAt(0));
+          return new Blob([png], { type: 'image/png' });
+        },
+      } as never),
   },
 
   // ── Baustein-Menue (0.1.33) — steckt in Haus, Wolke, Welt und Chat ──────
