@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ChevronRight, Shield } from "lucide-react";
+import { Shield } from "lucide-react";
 import AppHeader from "./AppHeader";
 import SettingsCard from "./SettingsCard";
+import CollapsibleSection from "./CollapsibleSection";
 
 interface SecurityFaqTabProps {
   onBack: () => void;
@@ -52,21 +53,21 @@ export default function SecurityFaqTab({ onBack, onOpenProfile, onOpenQRCode, on
               {heading}
             </h2>
           )}
+          {/* Zeile IN einer Karte → Variante `slim` (0.1.36), kleines Icon im
+              `leading`-Slot. Der selbst gedrehte Pfeil, die fehlende Verbindung
+              zum Inhalt (`aria-controls`) und der harte Auf-/Zu-Schnitt ohne
+              Geste kommen jetzt vom Baustein. */}
           <SettingsCard padding="none">
-            <button
-              onClick={() => setOpenIdx(openIdx === i ? null : i)}
-              aria-expanded={openIdx === i}
-              className="w-full text-start p-4 flex items-start gap-3"
+            <CollapsibleSection
+              variant="slim"
+              title={item.q}
+              titleClassName="font-medium text-sm"
+              leading={<Shield size={18} className="text-warning shrink-0" aria-hidden="true" />}
+              isOpen={openIdx === i}
+              onToggle={() => setOpenIdx(openIdx === i ? null : i)}
             >
-              <Shield size={18} className="text-warning mt-0.5 shrink-0" aria-hidden="true" />
-              <span className="font-medium text-sm flex-1">{item.q}</span>
-              <ChevronRight size={18} aria-hidden="true" className={`text-fg-muted transition-transform shrink-0 ${openIdx === i ? 'rotate-90' : ''} rtl-mirror`} />
-            </button>
-            {openIdx === i && (
-              <div className="px-4 pb-4 ps-11">
-                <p className="text-sm text-fg-muted leading-relaxed">{item.a}</p>
-              </div>
-            )}
+              <p className="text-sm text-fg-muted leading-relaxed ps-7">{item.a}</p>
+            </CollapsibleSection>
           </SettingsCard>
           </div>
           );

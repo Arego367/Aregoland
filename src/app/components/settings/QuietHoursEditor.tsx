@@ -3,6 +3,7 @@ import Toggle from "../Toggle";
 import Button from "../Button";
 import type { QuietHoursSettings, QuietWindow } from "@/app/lib/quiet-hours";
 import TextField from "../TextField";
+import MultiSelect from "../MultiSelect";
 
 /**
  * Editor für Ruhezeiten / „Nicht stören" (Aufgabe 446f). Wiederverwendet in den
@@ -47,11 +48,6 @@ export default function QuietHoursEditor({ value, onChange, disabled, t }: Quiet
         { id: newId(), label: "", start: "22:00", end: "07:00", days: [0, 1, 2, 3, 4, 5, 6] },
       ],
     });
-
-  const toggleDay = (w: QuietWindow, day: number) => {
-    const days = w.days.includes(day) ? w.days.filter((d) => d !== day) : [...w.days, day].sort((a, b) => a - b);
-    updateWindow(w.id, { days });
-  };
 
   return (
     <div className="space-y-3">
@@ -121,27 +117,22 @@ export default function QuietHoursEditor({ value, onChange, disabled, t }: Quiet
                 />
               </div>
 
-              <div className="flex gap-1.5 flex-wrap" role="group" aria-label={t("settings.quietHoursDays")}>
-                {dayShort.map((label, day) => {
-                  const active = w.days.includes(day);
-                  return (
-                    <button
-                      key={day}
-                      type="button"
-                      role="switch"
-                      aria-checked={active}
-                      aria-label={dayLong[day] ?? label}
-                      disabled={disabled}
-                      onClick={() => toggleDay(w, day)}
-                      className={`min-h-[44px] min-w-[44px] flex-1 rounded-lg text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-                        active ? "bg-accent text-accent-fg" : "bg-surface text-fg-muted border border-line"
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  );
-                })}
-              </div>
+              {/* Mehrere aus einer festen Menge → Mehrfachauswahl (0.1.38),
+                  Form `pills`. Die selbst gebaute Wochentags-Reihe hatte weder
+                  einen Stand als Text noch `shortLabel`/Vollform-Trennung; der
+                  Stand steht jetzt als `summary` daneben. */}
+              <MultiSelect
+                options={dayShort.map((label, day) => ({
+                  value: day,
+                  label: dayLong[day] ?? label,
+                  shortLabel: label,
+                  disabled,
+                }))}
+                value={w.days}
+                onChange={(days) => updateWindow(w.id, { days: [...days].sort((a, b) => a - b) })}
+                ariaLabel={t("settings.quietHoursDays")}
+                summary={t("settings.quietHoursDaysSummary", { count: w.days.length, total: dayShort.length })}
+              />
             </div>
           ))}
 

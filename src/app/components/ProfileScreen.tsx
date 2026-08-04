@@ -30,6 +30,7 @@ import { broadcastOwnProfile } from "@/app/lib/own-profile-sync";
 import AppHeader from "./AppHeader";
 import { BottomSheet, DialogTitle, DialogClose } from "@/app/components/ui/AppDialog";
 import TextField from "./TextField";
+import MultiSelect from "./MultiSelect";
 
 const PROFILE_KEY = "aregoland_profile";
 
@@ -706,25 +707,31 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                   {/* Alters-Einheiten — nur wirksam, wenn ein Alter berechenbar ist */}
                   <div className="space-y-2" role="group" aria-labelledby="birthday-units-label">
                     <span id="birthday-units-label" className="text-xs font-medium text-fg-muted">{t('birthday.unitsLabel')}</span>
-                    <div className={birthdayHasAge ? undefined : "opacity-60"}>
-                      <SettingsCard padding="none" className="divide-y divide-line">
-                        {AGE_UNITS.map((unit) => (
-                          <div className="p-3" key={unit}>
-                            <SettingRow
-                              title={t(AGE_UNIT_LABELS[unit])}
-                              checked={profile.birthdayAgeUnits.includes(unit)}
-                              disabled={!birthdayHasAge}
-                              onChange={(next) => update({
-                                // Reihenfolge bleibt die kanonische aus AGE_UNITS,
-                                // nicht die Klick-Reihenfolge des Nutzers.
-                                birthdayAgeUnits: AGE_UNITS.filter((u) =>
-                                  u === unit ? next : profile.birthdayAgeUnits.includes(u)),
-                              })}
-                            />
-                          </div>
-                        ))}
-                      </SettingsCard>
-                    </div>
+                    {/* Mehrere aus einer festen Menge → Mehrfachauswahl (0.1.38),
+                        Form `list`. Vorher sechs einzelne Schalter-Zeilen ohne
+                        Stand-Text und ohne „alle/keine" — beides bringt der
+                        Baustein mit. Die Reihenfolge bleibt die kanonische aus
+                        AGE_UNITS, nicht die Klick-Reihenfolge des Nutzers. */}
+                    <SettingsCard padding="sm">
+                      <MultiSelect
+                        options={AGE_UNITS.map((unit) => ({
+                          value: unit,
+                          label: t(AGE_UNIT_LABELS[unit]),
+                          disabled: !birthdayHasAge,
+                        }))}
+                        value={profile.birthdayAgeUnits}
+                        onChange={(next) => update({
+                          birthdayAgeUnits: AGE_UNITS.filter((u) => next.includes(u)),
+                        })}
+                        ariaLabel={t('birthday.unitsLabel')}
+                        form="list"
+                        selectAll
+                        summary={t('birthday.unitsSummary', {
+                          count: profile.birthdayAgeUnits.length,
+                          total: AGE_UNITS.length,
+                        })}
+                      />
+                    </SettingsCard>
                     {!birthdayHasAge && (
                       <NoticeBox tone="info" icon={<AlertCircle size={14} aria-hidden="true" />}>
                         {t('birthday.unitsLockedHint')}

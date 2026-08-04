@@ -12,6 +12,7 @@ import {
   hasUnreadReply,
   supportTicketSubject,
 } from "@/app/lib/supportTickets";
+import Badge, { type BadgeTone } from "./Badge";
 
 /**
  * 570b — Anliegen-Übersicht. Liste der eigenen Support-Fäden, direkt nach dem
@@ -88,11 +89,11 @@ export default function SupportTicketsTab({
       ? t("help.ticketsStatusReplied")
       : t("help.ticketsStatusWaiting");
   };
-  const statusTone = (ticket: SupportTicket): string => {
-    if (ticket.state === "closed") return "bg-surface-2 text-fg-muted";
-    return ticket.messages.some((m) => m.from === "team")
-      ? "bg-accent-soft text-accent"
-      : "bg-warning-soft text-warning";
+  // Der Ton kommt jetzt als Baustein-Ton statt als selbst gebautes Klassen-Paar
+  // (0.1.39) — dieselben drei Rollen, nur nicht mehr von Hand zusammengesetzt.
+  const statusTone = (ticket: SupportTicket): BadgeTone => {
+    if (ticket.state === "closed") return "neutral";
+    return ticket.messages.some((m) => m.from === "team") ? "accent" : "warning";
   };
 
   return (
@@ -148,9 +149,7 @@ export default function SupportTicketsTab({
                             <span className="font-medium text-sm">
                               {t("spaces.officialSupportTicketLabel", { number: ticket.issueNumber })}
                             </span>
-                            <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-medium ${statusTone(ticket)}`}>
-                              {statusLabel(ticket)}
-                            </span>
+                            <Badge tone={statusTone(ticket)}>{statusLabel(ticket)}</Badge>
                           </div>
                           {(reply || subject) && (
                             <p className="text-xs text-fg-muted mt-0.5 truncate">

@@ -1,5 +1,6 @@
 import { Users, Calendar, LayoutGrid, Globe, HeartHandshake, Euro, Cloud, type LucideIcon } from "lucide-react";
 import AppHeader from "../AppHeader";
+import Badge from "../Badge";
 
 export type ModuleSettingsId = "menschen" | "calendar" | "spaces" | "world" | "discover" | "money" | "cloud";
 
@@ -55,10 +56,12 @@ export default function ModulePlaceholderTab({ moduleId, onBack, t, onOpenProfil
         <div className="max-w-lg mx-auto flex flex-col items-center justify-center text-center py-16 px-6">
           <div className={`${config.iconBg} ${config.iconColor} p-5 rounded-2xl mb-5 relative`}>
             <Icon size={32} aria-hidden="true" />
+            {/* Merkmal am Inhalt → Schildchen (0.1.39) statt selbst gebauter
+                Mini-Pille. */}
             {config.comingSoon && (
-              <span className="absolute -top-2 -end-2 px-2 py-0.5 bg-surface-2 text-fg-muted text-[10px] font-semibold uppercase tracking-wider rounded-full">
+              <Badge className="absolute -top-2 -end-2 uppercase tracking-wider">
                 {t('dashboard.comingSoon')}
-              </span>
+              </Badge>
             )}
           </div>
           <p className="text-fg-muted text-sm leading-relaxed max-w-sm whitespace-pre-line">

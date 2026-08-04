@@ -1,6 +1,6 @@
 import { useState, useRef, useCallback, useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { MessageCircle, Info, X, Paperclip, Send, ChevronDown, ChevronUp } from "lucide-react";
+import { MessageCircle, Info, X, Paperclip, Send } from "lucide-react";
 import i18n from "@/i18n/i18n";
 import AppHeader from "./AppHeader";
 import Button from "./Button";
@@ -26,6 +26,7 @@ import {
   noteSupportTicketChecked,
 } from "@/app/lib/supportTickets";
 import TextField from "./TextField";
+import CollapsibleSection from "./CollapsibleSection";
 
 /**
  * 570a — Support-Chat. Aus dem Aregoland-Official-Raum (6.10, SpacesScreen) in die
@@ -732,30 +733,32 @@ export default function SupportChatTab({
               geht das Gewählte automatisch mit (kein eigener Anhäng-Knopf mehr); die
               Vorschau zeigt vorher den fertigen, kennungs-freien Text. Diagnose legt
               nur NEUES seit dem letzten Senden bei (Wasserzeichen). */}
-          <div className="bg-surface border border-line rounded-xl">
-            <button
-              type="button"
-              onClick={() => setAttachOpen((o) => !o)}
-              aria-expanded={attachOpen}
-              className="w-full flex items-center justify-between gap-3 px-3 py-2.5 min-h-[44px] text-start focus-visible:ring-2 focus-visible:ring-accent rounded-xl"
+          {/* Der Aufklapper sitzt IN einer Karte → Variante `inline` (0.1.36).
+              Pfeil, Auf-/Zu-Geste, `aria-expanded` und die Verbindung zum Inhalt
+              (`aria-controls`) gehoeren dem Baustein; der Stand steht als
+              `summary` in der Titelzeile, zugeklappt lesbar. */}
+          <div className="bg-surface border border-line rounded-xl px-3 py-2.5">
+            <CollapsibleSection
+              variant="inline"
+              title={t("spaces.officialSupportAttachSection")}
+              // `summary` ist der KURZE Stand rechts in der Titelzeile (0.1.36) —
+              // die alte Zweitzeile war ein ganzer Satz und wuerde auf schmalen
+              // Schirmen bis zur Unlesbarkeit abgeschnitten. Der erklaerende Teil
+              // steht jetzt aufgeklappt darunter.
+              summary={
+                attachCount > 0
+                  ? t("spaces.officialSupportAttachSummaryShort", { count: attachCount })
+                  : t("spaces.officialSupportAttachSummaryNoneShort")
+              }
+              isOpen={attachOpen}
+              onToggle={() => setAttachOpen((o) => !o)}
             >
-              <div className="flex-1">
-                <div className="text-sm text-fg font-medium">{t("spaces.officialSupportAttachSection")}</div>
-                <div className="text-[11px] text-fg-muted mt-0.5">
+              <div className="space-y-3 border-t border-line pt-3">
+                <p className="text-[11px] text-fg-muted">
                   {attachCount > 0
                     ? t("spaces.officialSupportAttachSummary", { count: attachCount })
                     : t("spaces.officialSupportAttachSummaryNone")}
-                </div>
-              </div>
-              {attachOpen ? (
-                <ChevronUp size={18} className="text-fg-muted shrink-0" aria-hidden="true" />
-              ) : (
-                <ChevronDown size={18} className="text-fg-muted shrink-0" aria-hidden="true" />
-              )}
-            </button>
-
-            {attachOpen && (
-              <div className="px-3 pb-3 space-y-3 border-t border-line pt-3">
+                </p>
                 {/* Technische Infos — Schalter bleibt dauerhaft, darunter die sichtbare
                     Liste dessen, was mitgeht (keine Nutzer-/Geräte-Kennung, keine IP). */}
                 <div>
@@ -872,7 +875,7 @@ export default function SupportChatTab({
                   )}
                 </div>
               </div>
-            )}
+            </CollapsibleSection>
           </div>
 
           {/* 618: Eingabe immer sichtbar — auch bei abgeschlossenem Anliegen, damit

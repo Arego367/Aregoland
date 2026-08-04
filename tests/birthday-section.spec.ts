@@ -45,11 +45,21 @@ async function mount(page: Page, profile: Record<string, unknown>): Promise<void
 }
 
 /**
- * Die Schalter-Zeile mit genau diesem Titel. `exact`, weil „Tag" sonst auch
- * „Tage" fängt — die beiden Gruppen liegen bewusst dicht beieinander.
+ * Die Schalter-Zeile mit genau diesem Titel (Tag / Monat / Jahr). `exact`, weil
+ * „Tag" sonst auch „Tage" fängt — die beiden Gruppen liegen bewusst dicht
+ * beieinander.
  */
 function row(page: Page, title: string) {
   return page.getByRole('switch', { name: title, exact: true });
+}
+
+/**
+ * Eine Alters-Einheit (Jahre / Monate / …). Sie sind keine einzelnen Schalter
+ * mehr, sondern die Zeilen der Mehrfachauswahl (0.1.38) — die meldet sich als
+ * Häkchen-Zeile, nicht als Schalter.
+ */
+function unit(page: Page, title: string) {
+  return page.getByRole('checkbox', { name: title, exact: true });
 }
 
 test('Die drei Datums-Schalter sind da, benannt und bedienbar', async ({ page }) => {
@@ -72,14 +82,14 @@ test('Jahr abschalten sperrt die Alters-Einheiten und sagt sichtbar warum', asyn
   await mount(page, FULL_PROFILE);
 
   // Mit vollem Datum sind die Einheiten bedienbar.
-  await expect(row(page, 'Jahre')).toBeEnabled();
+  await expect(unit(page, 'Jahre')).toBeEnabled();
 
   await row(page, 'Jahr').click();
   await expect(row(page, 'Jahr')).toHaveAttribute('aria-checked', 'false');
 
   // Ohne Jahr ist kein Alter berechenbar → Einheiten gesperrt, mit Begründung.
-  for (const unit of ['Jahre', 'Monate', 'Tage', 'Stunden', 'Minuten', 'Sekunden']) {
-    await expect(row(page, unit), `Einheit „${unit}" müsste gesperrt sein`).toBeDisabled();
+  for (const name of ['Jahre', 'Monate', 'Tage', 'Stunden', 'Minuten', 'Sekunden']) {
+    await expect(unit(page, name), `Einheit „${name}" müsste gesperrt sein`).toBeDisabled();
   }
   await expect(page.getByText(/Ein Alter lässt sich nur ausrechnen/)).toBeVisible();
 });

@@ -80,6 +80,8 @@ import {
 import { QUIET_HOURS_DEFAULTS, type QuietHoursSettings } from "@/app/lib/quiet-hours";
 import QuietHoursEditor from "./QuietHoursEditor";
 import TextField from "../TextField";
+import Badge from "../Badge";
+import MultiSelect from "../MultiSelect";
 
 // Verwalter-Einstellungen fürs Kinderkonto (Aufgabe 80): parent-seitig zuletzt
 // gesetzte Werte je Kind, damit die Auswahl-Zeile den aktuellen Wert zeigt und
@@ -1098,11 +1100,9 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
       } catch (err) { console.error('child-settings Fehler:', err); }
     };
 
-    const handleToggleVisibleSpace = async (spaceId: string) => {
+    const handleSetVisibleSpaces = async (next: string[]) => {
       // Aufgabe 1083: Eltern-Whitelist welche Raum-Layer das Kind im Kalender sieht.
-      // Toggle aktualisiert die parent-seitige Map und schickt sie via /child-settings/update an das Kind.
-      const current = childVisibleSpaceIds ?? parentSpaces.map(s => s.id);
-      const next = current.includes(spaceId) ? current.filter(id => id !== spaceId) : [...current, spaceId];
+      // Die Auswahl aktualisiert die parent-seitige Map und schickt sie via /child-settings/update an das Kind.
       setChildVisibleSpaceIds(next);
       try {
         const map = JSON.parse(localStorage.getItem('aregoland_child_visible_spaces') ?? '{}');
@@ -1627,22 +1627,26 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                   {parentSpaces.length === 0 ? (
                     <p className="text-xs text-fg-muted text-center py-4">Du bist in keinen Räumen — sobald du einem Raum beitrittst, kannst du hier festlegen, ob dein Kind den Kalender-Layer sieht.</p>
                   ) : (
-                    <SettingsCard padding="none" className="divide-y divide-line">
-                      {parentSpaces.map(sp => {
-                        // childVisibleSpaceIds === null → alles sichtbar (Default).
-                        const visible = childVisibleSpaceIds === null ? true : childVisibleSpaceIds.includes(sp.id);
-                        return (
-                          <div key={sp.id} className="p-4">
-                            <SettingRow
-                              title={sp.name}
-                              description={visible ? 'Im Kind-Kalender sichtbar' : 'Versteckt'}
-                              checked={visible}
-                              onChange={() => handleToggleVisibleSpace(sp.id)}
-                              disabled={childSettingSaving}
-                            />
-                          </div>
-                        );
-                      })}
+                    // Mehrere aus einer festen Menge → Mehrfachauswahl (0.1.38),
+                    // Form `list`. Vorher eine Schalter-Zeile je Raum ohne
+                    // Stand-Text und ohne „alle/keine" — bei vielen Raeumen genau
+                    // der Fall, fuer den es den Sammel-Schalter gibt.
+                    // `childVisibleSpaceIds === null` heisst „alles sichtbar";
+                    // das wird hier zur vollen Liste aufgeloest.
+                    <SettingsCard padding="sm">
+                      <MultiSelect
+                        options={parentSpaces.map(sp => ({
+                          value: sp.id,
+                          label: sp.name,
+                          disabled: childSettingSaving,
+                        }))}
+                        value={childVisibleSpaceIds ?? parentSpaces.map(sp => sp.id)}
+                        onChange={handleSetVisibleSpaces}
+                        ariaLabel="Sichtbare Kalender-Layer"
+                        form="list"
+                        selectAll
+                        summary={`${(childVisibleSpaceIds ?? parentSpaces.map(sp => sp.id)).length} von ${parentSpaces.length} Kalendern`}
+                      />
                     </SettingsCard>
                   )}
                 </div>
@@ -2021,7 +2025,16 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
               <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 flex items-center gap-2">
                 <Inbox size={14} className="text-icon-pink" />
                 {t('settings.parentInboxTitle')}
-                <span className="ms-1 text-[10px] bg-accent-soft text-accent px-1.5 py-0.5 rounded-full font-bold">{pendingRequests.length}</span>
+                {/* Zahl-Blase → Schildchen, Form `count` (0.1.39): der Stand steht
+                    jetzt auch in Worten da, sonst trug ihn allein die Zahl neben
+                    einer Ueberschrift. */}
+                <Badge
+                  form="count"
+                  tone="accent"
+                  count={pendingRequests.length}
+                  ariaLabel={`${t('settings.parentInboxTitle')}: ${pendingRequests.length}`}
+                  className="ms-1"
+                />
               </h3>
               <SettingsCard padding="none" className="divide-y divide-line">
                 {pendingRequests.map((req) => {
@@ -2066,7 +2079,13 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
               <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 flex items-center gap-2">
                 <Layers size={14} className="text-icon-pink" aria-hidden="true" />
                 {t('settings.calendarRequestTitle')}
-                <span className="ms-1 text-[10px] bg-accent-soft text-accent px-1.5 py-0.5 rounded-full font-bold">{pendingCalendarRequests.length}</span>
+                                <Badge
+                  form="count"
+                  tone="accent"
+                  count={pendingCalendarRequests.length}
+                  ariaLabel={`${t('settings.calendarRequestTitle')}: ${pendingCalendarRequests.length}`}
+                  className="ms-1"
+                />
               </h3>
               <SettingsCard padding="none" className="divide-y divide-line">
                 {pendingCalendarRequests.map((req) => {
@@ -2105,7 +2124,13 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
               <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 flex items-center gap-2">
                 <History size={14} className="text-icon-pink" aria-hidden="true" />
                 {t('settings.childDecisionLogTitle')}
-                <span className="ms-1 text-[10px] bg-accent-soft text-accent px-1.5 py-0.5 rounded-full font-bold">{decisionLog.length}</span>
+                                <Badge
+                  form="count"
+                  tone="accent"
+                  count={decisionLog.length}
+                  ariaLabel={`${t('settings.childDecisionLogTitle')}: ${decisionLog.length}`}
+                  className="ms-1"
+                />
               </h3>
               <SettingsCard padding="none" className="divide-y divide-line">
                 {decisionLog.map((n) => {
@@ -2148,7 +2173,13 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
               <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 flex items-center gap-2">
                 <Layers size={14} className="text-icon-pink" aria-hidden="true" />
                 {t('settings.childCalendarLogTitle')}
-                <span className="ms-1 text-[10px] bg-accent-soft text-accent px-1.5 py-0.5 rounded-full font-bold">{calendarLog.length}</span>
+                                <Badge
+                  form="count"
+                  tone="accent"
+                  count={calendarLog.length}
+                  ariaLabel={`${t('settings.childCalendarLogTitle')}: ${calendarLog.length}`}
+                  className="ms-1"
+                />
               </h3>
               <SettingsCard padding="none" className="divide-y divide-line">
                 {calendarLog.map((n) => {
@@ -2187,7 +2218,13 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
               <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 flex items-center gap-2">
                 <Cloud size={14} className="text-icon-pink" aria-hidden="true" />
                 {t('settings.childCloudLogTitle')}
-                <span className="ms-1 text-[10px] bg-accent-soft text-accent px-1.5 py-0.5 rounded-full font-bold">{cloudLog.length}</span>
+                                <Badge
+                  form="count"
+                  tone="accent"
+                  count={cloudLog.length}
+                  ariaLabel={`${t('settings.childCloudLogTitle')}: ${cloudLog.length}`}
+                  className="ms-1"
+                />
               </h3>
               <SettingsCard padding="none" className="divide-y divide-line">
                 {cloudLog.map((n) => {
