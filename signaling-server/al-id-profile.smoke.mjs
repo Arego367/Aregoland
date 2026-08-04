@@ -23,7 +23,7 @@ import { makeIdentity, signEudiRegister, signIdentityLink, signIdentitySeparate,
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-al-id-profile-smoke.db';
-const TEST_PORT = '33971';
+const TEST_PORT = '30971';
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 
 for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {

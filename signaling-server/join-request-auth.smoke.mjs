@@ -28,7 +28,7 @@ import { online } from './test-child-identity.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-join-request-smoke.db';
-const TEST_PORT = '33753';
+const TEST_PORT = '30753';
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 
 for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {

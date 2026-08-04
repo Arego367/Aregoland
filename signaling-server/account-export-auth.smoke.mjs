@@ -22,7 +22,7 @@ import { makeIdentity, signEudiRegister } from './test-child-identity.mjs';
 const { subtle } = webcrypto;
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-account-export-auth-smoke.db';
-const TEST_PORT = '33894';
+const TEST_PORT = '30894';
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 
 for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {

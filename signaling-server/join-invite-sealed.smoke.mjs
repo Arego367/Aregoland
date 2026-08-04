@@ -30,7 +30,7 @@ import { dirname, resolve } from 'path';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-join-invite-sealed.db';
-const TEST_PORT = '33915';
+const TEST_PORT = '30915';
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 const DEVICE_ID_BYTES = 12;
 

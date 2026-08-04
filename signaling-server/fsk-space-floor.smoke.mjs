@@ -23,7 +23,7 @@ import { online } from './test-child-identity.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-fsk-space-floor-smoke.db';
-const TEST_PORT = '33902';
+const TEST_PORT = '30902';
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 
 const APPROVED_SPACE = 'space-floor-approved-524c';

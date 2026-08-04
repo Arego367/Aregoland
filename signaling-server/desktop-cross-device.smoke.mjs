@@ -58,7 +58,7 @@ import { online } from './test-child-identity.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-desktop-cross-device-smoke.db';
-const TEST_PORT = '33758';
+const TEST_PORT = '30758';
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 const WS_URL = `ws://127.0.0.1:${TEST_PORT}`;
 // Bekanntes Server-Geheimnis, damit der Test das Bridge-Token ausstellen kann.
@@ -116,7 +116,7 @@ async function waitForReady(timeoutMs = 8000) {
 // WebSockets IMMER mit 'error'-Listener öffnen: `ws` ist ein EventEmitter, ein
 // 'error' ohne Listener fliegt als uncaught exception am try/catch vorbei —
 // dann läuft das `finally` nicht, der Server-Kindprozess bleibt als Waise
-// zurück und hält den Port. Auf 33758 liegen noch vier weitere Smokes.
+// zurück und hält den Port. Auf 30758 liegen noch vier weitere Smokes.
 async function openSocket(url = WS_URL) {
   const ws = new WebSocket(url);
   await new Promise((resolve, reject) => {

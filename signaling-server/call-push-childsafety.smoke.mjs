@@ -34,7 +34,7 @@ import { makeChildIdentity, makeIdentity, signChildLink, signDirectory, online }
 const { subtle } = webcrypto;
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-call-push-smoke.db';
-const TEST_PORT = '33881';
+const TEST_PORT = '30881';
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 
 for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {

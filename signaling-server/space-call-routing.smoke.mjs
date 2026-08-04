@@ -26,7 +26,7 @@ import { online } from './test-child-identity.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-space-call-routing-smoke.db';
-const TEST_PORT = '33719';
+const TEST_PORT = '30719';
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 const WS_URL = `ws://127.0.0.1:${TEST_PORT}`;
 

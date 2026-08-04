@@ -36,7 +36,7 @@ import { WebSocket } from 'ws';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-space-sync-e2e-smoke.db';
-const TEST_PORT = '33741';
+const TEST_PORT = '30741';
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 const WS_URL = `ws://127.0.0.1:${TEST_PORT}`;
 

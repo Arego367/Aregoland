@@ -18,7 +18,7 @@ import { makeIdentity, signEudiUpgrade, signIdentityLink } from './test-child-id
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-fsk-multidevice-smoke.db';
-const TEST_PORT = '33861';
+const TEST_PORT = '30861';
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 const WS_URL = `ws://127.0.0.1:${TEST_PORT}/ws-signal`;
 const EUDI = 'eudi-test-hash-aufgabe-36';

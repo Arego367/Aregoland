@@ -679,6 +679,50 @@ echo "Phase 1 gruen."
 # sehen, nicht einen pro Deploy-Versuch. Die Phase kostet ohnehin nur ~81 s.
 echo
 echo "── Phase 1b: Signaling-Server-Smokes (alle, per Glob) ──────────────"
+
+# Vorab-Wache: kein Horch-Port im fluechtigen Bereich (>= 32768).
+#
+# Ab 32768 beginnt `net.ipv4.ip_local_port_range` (32768-60999) — daraus zieht der
+# Kernel die Absender-Ports AUSGEHENDER Verbindungen. Die Smokes bauen hunderte
+# solcher Verbindungen zu localhost auf; ein noch offener Client-Socket kann dabei
+# zufaellig genau auf dem festen Port sitzen, den der naechste Smoke zum Horchen
+# braucht → `EADDRINUSE`, und der Smoke faellt ohne eigenes Verschulden um. Genau so
+# ist das Gate zweimal grundlos rot geworden (auf 33754 und auf 34270 — zwei
+# verschiedene Ports, weil der Treffer zufaellig ist). Unter 32768 vergibt der
+# Kernel nie von selbst, dort kann das nicht passieren.
+#
+# Die Wache prueft den Bestand statt nur zu dokumentieren: ein neu angelegter Smoke
+# mit einem Port aus dem fluechtigen Bereich faellt hier sofort auf, nicht erst
+# irgendwann als Zufalls-Rot.
+# Gesucht wird nur, wo einem Port-Bezeichner wirklich eine Zahl zugewiesen wird
+# (`TEST_PORT = '30754'`, `MOCK_PORT: 30890`) bzw. der Port an `spawnServer` geht.
+# Nicht: eine Wartezeit wie `PORT_TIMEOUT_MS = 60000` — hinter `PORT` muesste dafuer
+# direkt `=`/`:` stehen, dort steht aber `_TIMEOUT_MS`.
+#
+# Das `|| true` an jedem grep ist Absicht und darf nicht wegfallen: findet ein grep
+# nichts, endet es mit 1 — unter `set -euo pipefail` (Zeile 27) risse das die
+# Zuweisung und damit das ganze Gate mit, und zwar ausgerechnet im Gutfall (kein
+# schlechter Port da). Genau der Fehlalarm, gegen den die Wache gebaut ist.
+BAD_PORT_LINES=$( { \
+  grep -rnoE "[A-Za-z_]*[Pp][Oo][Rr][Tt][[:space:]]*[:=][[:space:]]*['\"]?[0-9]+" \
+    --include="*.smoke.mjs" signaling-server/ || true ; \
+  grep -rnoE "spawnServer\([^,]*,[[:space:]]*[0-9]+" \
+    --include="*.smoke.mjs" signaling-server/ || true ; \
+  } 2>/dev/null | awk '
+{
+  # Die Fundstelle endet auf der Port-Zahl — also die LETZTE Zahl der Zeile nehmen
+  # (der `datei:zeile:`-Vorspann von grep bringt eigene Zahlen mit).
+  s = $0; n = -1;
+  while (match(s, /[0-9]+/)) { n = substr(s, RSTART, RLENGTH) + 0; s = substr(s, RSTART + RLENGTH); }
+  if (n >= 32768 && n <= 65535) print;
+}')
+if [ -n "$BAD_PORT_LINES" ]; then
+  echo "Phase 1b ROT — fester Horch-Port im fluechtigen Bereich (32768-60999):"
+  echo "$BAD_PORT_LINES" | head -20
+  echo "   Feste Horch-Ports gehoeren UNTER 32768, sonst kollidieren sie zufaellig"
+  echo "   mit den Absender-Ports ausgehender Verbindungen (EADDRINUSE)."
+  exit 1
+fi
 SIGNALING_RED=()
 SIGNALING_RUN=0
 for f in signaling-server/*.smoke.mjs; do

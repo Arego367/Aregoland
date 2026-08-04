@@ -19,7 +19,7 @@ import { makeChildIdentity, makeIdentity, signChildLink, signWhoamiQuery, signId
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-guardian-multidevice-smoke.db';
-const TEST_PORT = '33874';
+const TEST_PORT = '30874';
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 const WS_URL = `ws://127.0.0.1:${TEST_PORT}/ws-signal`;
 const EUDI_PARENT = 'eudi-parent-hash-79';

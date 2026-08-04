@@ -37,7 +37,7 @@ import { makeIdentity, signIdentityLink, signIdentityUnlink } from './test-child
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-nest-storage-role-smoke.db';
-const TEST_PORT = '33891';
+const TEST_PORT = '30891';
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 
 for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {

@@ -35,7 +35,7 @@ import { makeChildIdentity, makeIdentity, signChildLink, signWsAuth } from './te
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-ws-auth-leak-smoke.db';
-const TEST_PORT = '33891';
+const TEST_PORT = '30891';
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 const WS_URL = `ws://127.0.0.1:${TEST_PORT}/ws-signal`;
 

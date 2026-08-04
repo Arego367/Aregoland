@@ -29,8 +29,8 @@ const TURN_TTL = 60 * 60;
 
 const TEST_DB_A = '/tmp/aregoland-turn-smoke-a.db';
 const TEST_DB_B = '/tmp/aregoland-turn-smoke-b.db';
-const PORT_A = '33912'; // mit Secret
-const PORT_B = '33913'; // ohne Secret
+const PORT_A = '30912'; // mit Secret
+const PORT_B = '30913'; // ohne Secret
 const BASE_A = `http://127.0.0.1:${PORT_A}`;
 const BASE_B = `http://127.0.0.1:${PORT_B}`;
 

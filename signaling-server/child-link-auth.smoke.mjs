@@ -23,7 +23,7 @@ import { makeChildIdentity, signChildLink, signWhoamiQuery } from './test-child-
 const { subtle } = webcrypto;
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-child-link-auth-smoke.db';
-const TEST_PORT = '33889';
+const TEST_PORT = '30889';
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 
 for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {

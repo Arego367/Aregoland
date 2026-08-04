@@ -20,7 +20,8 @@ import { dirname, resolve } from 'node:path';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const SERVER = resolve(__dirname, '../signaling-server/server.js');
-const PORT = String(30000 + ((process.pid + 7) % 20000));
+// Eigenes Band unter 32768 — siehe Begruendung in call-2ctx-e2e.spec.ts.
+const PORT = String(15000 + (process.pid % 3000));
 const DB = `/tmp/aregoland-p2prenego-${process.pid}.db`;
 const WS_BASE = `ws://127.0.0.1:${PORT}`;
 

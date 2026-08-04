@@ -33,7 +33,16 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const SERVER = resolve(__dirname, '../signaling-server/server.js');
 // Eigener Port + eigene DB pro Lauf → kein Konflikt mit dem Dev-Signaling (3001/3002)
 // oder parallelen Smoke-Tests.
-const PORT = String(30000 + (process.pid % 20000));
+// Der Port MUSS unter 32768 bleiben: ab da beginnt der Bereich, aus dem der Kernel
+// die Absender-Ports AUSGEHENDER Verbindungen zieht (`ip_local_port_range`
+// 32768-60999). Ein noch offener Client-Socket kann dort zufaellig genau auf dem
+// Port sitzen, auf dem wir horchen wollen → EADDRINUSE, und die Spec faellt ohne
+// eigenes Verschulden um (so wurde das Gate auf 34270 grundlos rot).
+//
+// Aufteilung unter 32768: jede Spec bekommt ein eigenes 3000er-Band (12000-26999),
+// die Server-Smokes liegen darueber bei 30717-30971. Eigenes Band je Spec = zwei
+// parallele Playwright-Worker koennen sich nie treffen, egal welche PIDs sie haben.
+const PORT = String(12000 + (process.pid % 3000));
 const DB = `/tmp/aregoland-call2ctx-${process.pid}.db`;
 const WS_BASE = `ws://127.0.0.1:${PORT}`;
 

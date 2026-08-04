@@ -26,7 +26,7 @@ import { makeIdentity, online, signIdentityLink } from './test-child-identity.mj
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-contact-ban-eudi-smoke.db';
-const TEST_PORT = '33768';
+const TEST_PORT = '30768';
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 
 for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {

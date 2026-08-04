@@ -30,7 +30,7 @@ import { WebSocket } from 'ws';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-mux-multiroom.db';
-const TEST_PORT = '33921';
+const TEST_PORT = '30921';
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 const WS_URL = `ws://127.0.0.1:${TEST_PORT}`;
 

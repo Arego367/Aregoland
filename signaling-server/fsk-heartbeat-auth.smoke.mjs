@@ -23,7 +23,7 @@ import { online } from './test-child-identity.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-fsk-heartbeat-smoke.db';
-const TEST_PORT = '33757';
+const TEST_PORT = '30757';
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 const SPACE_ID = 'space-smoke-366ad';
 

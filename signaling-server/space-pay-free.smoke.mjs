@@ -27,7 +27,7 @@ import Database from 'better-sqlite3';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-space-pay-free-smoke.db';
-const TEST_PORT = '33761';
+const TEST_PORT = '30761';
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 const DAY_MS = 24 * 60 * 60 * 1000;
 

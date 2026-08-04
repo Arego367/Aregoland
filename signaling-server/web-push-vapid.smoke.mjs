@@ -34,8 +34,8 @@ import { makeIdentity, signDirectory, online } from './test-child-identity.mjs';
 const { subtle } = webcrypto;
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-webpush-smoke.db';
-const TEST_PORT = '33882';
-const MOCK_PORT = 33883;
+const TEST_PORT = '30882';
+const MOCK_PORT = 30883;
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 
 for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {

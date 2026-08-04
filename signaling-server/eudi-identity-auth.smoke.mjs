@@ -35,7 +35,7 @@ import { makeIdentity, signEudiRegister, signIdentityLink } from './test-child-i
 const { subtle } = webcrypto;
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-eudi-identity-auth-smoke.db';
-const TEST_PORT = '33893';
+const TEST_PORT = '30893';
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 
 for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {

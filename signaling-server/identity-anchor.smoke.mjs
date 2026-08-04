@@ -29,7 +29,7 @@ import { makeChildIdentity, makeIdentity, signChildLink } from './test-child-ide
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-identity-anchor-smoke.db';
-const TEST_PORT = '33890';
+const TEST_PORT = '30890';
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 
 for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
