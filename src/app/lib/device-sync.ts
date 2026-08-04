@@ -189,7 +189,13 @@ export type DeviceSyncEvent =
   | { type: 'backup_manifest'; entries: BackupManifestEntry[]; ts: string }
   // Anruf-Klingel-Koordination (506) — nimmt/lehnt EIN Gerät ab, beenden die
   // Schwester-Geräte den Ring sofort. Best-effort, flüchtig.
-  | { type: 'call_handled'; callerDeviceId: string; ts: string };
+  | { type: 'call_handled'; callerDeviceId: string; ts: string }
+  // Wolke auf dem eigenen PC: Handy/Browser lässt den PC, der den Wolke-Ordner
+  // hält, eine Datei schreiben/lesen/löschen. Die Stücke reisen als flüchtige
+  // Live-Ereignisse über diesen Kanal — Drahtformat + Ablauf in
+  // `desktop-cloud-relay.ts`, hier bewusst nur als undurchsichtige Nutzlast (der
+  // Transport soll die Frames nicht kennen müssen).
+  | { type: 'desktop_cloud_relay'; payload: unknown; ts: string };
 
 /**
  * Ein Eintrag der P2P-„was ist neu?"-Antwort (Aufgabe 486t): ein Backup-Paket, das

@@ -54,7 +54,6 @@ export async function uploadPreviewCompanion(
       candidates,
       enc,
       "application/octet-stream",
-      { signingKey, requester: owner },
       { folderId },
     );
     try {

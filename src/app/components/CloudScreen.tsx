@@ -52,14 +52,14 @@ import {
   getFileVersions, getFileVersionUploadUrl, commitFileVersion,
   restoreFileVersion, deleteFileVersion, setFileRetention,
   setFileTags,
-  DesktopOfflineError,
-  DESKTOP_APP_REQUIRED,
   isDesktopFolderOnThisDevice,
+  fetchDesktopCloudBlob,
   type CloudFolder, type CloudFile, type FileVersionsResponse, type RetentionMode,
 } from '@/app/lib/cloud-api';
 import {
   listProviderAccounts, type CloudProviderAccount,
 } from '@/app/lib/cloud-provider-api';
+import { DesktopCloudOfflineError } from '@/app/lib/desktop-cloud-relay';
 // 548f: Der Cross-Owner-Lösch-Antrag (Patient → Absender-Haus) ist ein Haus-Index-
 // Record und wandert P2P über die Haus-Sync, kein Server mehr.
 import { createSpaceCloudFileDeleteRequest } from '@/app/lib/space-cloud-api';
@@ -599,7 +599,6 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         encrypted,
         'application/octet-stream',
         // 1227c: Cross-Device-Kontext für aregoland-desktop-Chain-Einträge.
-        signingKey ? { signingKey, requester: owner } : undefined,
         // 524ay: Direkt-Transfer-Kontext (Ordner) — Gerät→Speicher ohne Server-Proxy.
         { folderId: currentParentId },
       );
@@ -646,13 +645,8 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     } catch (err) {
       // 1227c/373: PC-Wolke offline → ehrliche Meldung, KEIN Server-Puffer.
       // Der Nutzer wiederholt den Upload selbst, sobald der PC erreichbar ist.
-      if (err instanceof DesktopOfflineError) {
+      if (err instanceof DesktopCloudOfflineError) {
         setError(t('cloud.desktopOffline'));
-      } else if (err instanceof Error && err.message.includes(DESKTOP_APP_REQUIRED)) {
-        // Ordner liegt auf dem eigenen PC, dieses Gerät ist es nicht — sagen,
-        // wo die Wolke wirklich steht, statt einen technischen Fehler zu zeigen.
-        // Eigener Satz fürs Hochladen: hier liegt die Datei noch NICHT dort.
-        setError(t('cloud.desktopUploadRequiresApp'));
       } else if (err instanceof Error && err.message.includes('adapter_unavailable')) {
         // 451y: Ordner ohne eigenen Speicher-Anbieter — kein Aregoland-Default
         // mehr. Klar sagen, dass der Nutzer zuerst seinen eigenen Speicher
@@ -696,24 +690,27 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       throw new Error(t('cloud.crossOwnerSecretMissing'));
     }
     if (!encrypted && file.storage_provider === 'aregoland-desktop') {
-      // Kein Server-Weg (A6b) — ehrliche Meldung statt eines toten Aufrufs. Zwei
-      // verschiedene Lagen: sitzt der Nutzer AN dem PC, dessen Ordner die Wolke
-      // ist, dann ist das Lesen gescheitert (Ordner verschoben, Datei weg);
-      // sonst liegt die Datei schlicht auf einem anderen Gerät.
-      throw new Error(isDesktopFolderOnThisDevice(file.folder_id)
-        ? t('cloud.desktopReadFailed')
-        : t('cloud.desktopRequiresTauri'));
+      // Wolke auf dem eigenen PC. Liegt der Ordner hier, war es ein echter
+      // Lesefehler (Ordner verschoben, Datei weg); sonst fragen wir den PC über
+      // den Geräte-Kanal. Antwortet er nicht, ist er aus — ehrliche Meldung,
+      // KEIN Server-Puffer (373).
+      if (isDesktopFolderOnThisDevice(file.folder_id)) {
+        throw new Error(t('cloud.desktopReadFailed'));
+      }
+      try {
+        encrypted = await fetchDesktopCloudBlob(
+          file.folder_id, file.storage_key, 'application/octet-stream', { size: file.size_bytes },
+        );
+      } catch (relayErr) {
+        throw new Error(relayErr instanceof DesktopCloudOfflineError
+          ? t('cloud.desktopOffline')
+          : t('cloud.desktopReadFailed'));
+      }
     }
     if (!encrypted) {
-      // 1227c: Download-Descriptor liefert Bridge-Token für Cross-Device-Pfad
-      // zum Aregoland-Desktop. `fetchCloudBlob` nutzt es, wenn der Marker
-      // `tauri-bridge:` ist und wir nicht in Tauri laufen.
       const descr = await getDownloadDescriptor(owner, file.id);
       try {
-        encrypted = await fetchCloudBlob(descr.url, 'application/octet-stream', {
-          desktopBridgeToken: descr.desktopBridgeToken,
-          crossDevice: signingKey ? { signingKey, requester: owner } : undefined,
-        });
+        encrypted = await fetchCloudBlob(descr.url, 'application/octet-stream');
       } catch (downloadErr) {
         let detail = downloadErr instanceof Error ? downloadErr.message : 'download_failed';
         try {
@@ -882,7 +879,6 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           }];
       const result = await uploadBlobWithChain(
         candidates, encrypted, 'application/octet-stream',
-        signingKey ? { signingKey, requester: owner } : undefined,
         // 524ay: Direkt-Transfer-Kontext (Ordner der Ziel-Datei).
         { folderId: versionsTarget.folder_id },
       );
@@ -912,12 +908,8 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       await refreshVersions();
       await reload();
     } catch (err) {
-      if (err instanceof DesktopOfflineError) {
+      if (err instanceof DesktopCloudOfflineError) {
         setVersionsError(t('cloud.desktopOffline'));
-      } else if (err instanceof Error && err.message.includes(DESKTOP_APP_REQUIRED)) {
-        // Datei liegt in der Wolke auf dem eigenen PC — dort geht auch die neue
-        // Fassung hoch, nicht von hier.
-        setVersionsError(t('cloud.desktopUploadRequiresApp'));
       } else if (err instanceof Error && err.message.includes('adapter_unavailable')) {
         // 451y: Ordner ohne eigenen Speicher-Anbieter (z.B. Anbieter wurde
         // nachträglich entfernt). Klarer Hinweis statt rohem Server-Fehler.

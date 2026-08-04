@@ -182,7 +182,6 @@ export async function uploadAttachmentDirect(
       chain.candidates,
       args.encrypted,
       args.contentType,
-      undefined,
       { spaceId: args.spaceId, folderId: chain.folderId, requesterDeviceId: args.requesterDeviceId },
     );
     return { provider: res.provider, storageKey: res.storage_key };

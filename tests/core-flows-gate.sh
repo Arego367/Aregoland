@@ -347,6 +347,17 @@ SMOKE_TESTS=(
   # Test bricht mit 404 ab; `isDesktopSlotForDevice` immer true -> Check „fremde
   # Bindung" rot. Ohne Browser (~2 s), deterministisch.
   tests/cloud-storage-adapter.smoke.mjs
+  # WOLKE AUF DEM EIGENEN PC — der Weg vom Handy/Browser dorthin (958c). Er laeuft
+  # ueber den Kanal der eigenen Geraete (WebRTC direkt), also ohne Server: faellt er
+  # um, meldet KEIN Server-Log etwas, der Nutzer sieht nur „PC offline". Der Test
+  # haelt die Regeln fest, an denen der Weg haengt: Stueckelung + Zusammensetzen
+  # (auch verdreht, mit Luecke, leere Datei), erste Zusage gewinnt, KEINE Zusage =
+  # offline statt Warteschlange, und das Tor auf der PC-Seite — nur der PC mit dem
+  # gebundenen Ordner sagt zu (ein zweiter PC schriebe sonst in seinen eigenen).
+  # Gegenprobe vor dem Eintragen: Bindungspruefung entschaerft -> 1 Check rot
+  # („ein zweiter PC lehnt ab"); Vollstaendigkeits-Pruefung beim Zusammensetzen
+  # entschaerft -> 2 Checks rot. Ohne Browser (~0,2 s), deterministisch.
+  tests/desktop-cloud-relay.smoke.mjs
   tests/space-cloud-crypto.smoke.mjs
   tests/space-cloud-folder-key.smoke.mjs
   tests/space-cloud-folder-key-sync.smoke.mjs

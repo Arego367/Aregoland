@@ -3946,13 +3946,6 @@ setInterval(() => {
   for (const [reqId, p] of sfuTokenRequests) {
     if (p.expires < now) sfuTokenRequests.delete(reqId);
   }
-  // 1227c: steckengebliebene Desktop-Relays abräumen (373: kein 24h-Queue mehr).
-  for (const [requestId, relay] of desktopRelays) {
-    if (relay.expires && relay.expires < now) {
-      try { relay.cleanup?.(new Error('relay_timeout')); } catch {}
-      desktopRelays.delete(requestId);
-    }
-  }
   // 240e: abgelaufene Session-Token (12h-TTL) abräumen.
   for (const [token, rec] of sessionTokens) {
     if (rec.expiresAt < now) {
@@ -4070,32 +4063,19 @@ setInterval(() => {
   }
 }, 60_000).unref();
 
-// ── Aufgabe 1227c: Aregoland-Desktop WS-Proxy ─────────────────────────────────
-// Cross-Device-Pfad zwischen einem anderen Aregoland-Gerät (z. B. Browser auf
-// dem Handy) und der Tauri-PC-Wolke (1227a). Andere Geräte fragen via REST
-// nach einer Bridge-URL für einen `aregoland-desktop`-Chain-Kandidaten — der
-// Server findet die zugehörige Tauri-WS-Session des Eigentümers (über das
-// `client_type: 'aregoland-desktop'`-Flag im WS-Auth-Handshake) und mintet
-// einen kurzlebigen Relay-Token. Hinter dem Relay-URL pipet der Server die
-// Bytes live zwischen HTTP-Request und WS-Frames — Strikte Aregoland-Linie:
-// niemals Datei-Bytes in einem persistenten Cache. Wenn beide Endpunkte
-// online sind, fließen die Bytes; ist die Tauri-App offline, gibt es KEINEN
-// Server-Puffer (373): die Anfrage bekommt sofort `desktop_offline` zurück,
-// und das Ziel-Gerät erhält einen inhaltsfreien Weck-Ruf (`wakeupTargetDevices`)
-// — der PC ist als Always-On-Gerät ohnehin der ideale dauerhaft erreichbare
-// Knoten. Der Anfrager wiederholt beim nächsten Versuch, sobald der PC online
-// ist.
+// ── Aregoland-Desktop: Sitzungs-Erkennung ─────────────────────────────────────
+// Der PC meldet sich im WS-Auth-Handshake mit `client_type: 'aregoland-desktop'`.
+// Wir merken uns nur, DASS er verbunden ist — mehr nicht.
+//
+// Der frühere Byte-Weg (REST-Bridge-Token + HTTP↔WS-Pipe, 1227c) ist mit 958c
+// AUSGEBAUT: die Wolke auf dem eigenen PC läuft jetzt über den Kanal der eigenen
+// Geräte (`src/app/lib/desktop-cloud-relay.ts`) — WebRTC direkt Gerät↔Gerät, der
+// Server sieht dort weder Bytes noch Adressen und stellt keine Erlaubnis mehr aus
+// (der Aussteller des Bridge-Tokens war ohnehin mit A6b weggefallen, die Kette
+// war seitdem durchtrennt). Was bleibt, ist die Erkennung selbst — und das
+// Offline-Verhalten: KEIN Server-Puffer, sondern der inhaltsfreie Weck-Ruf
+// (`wakeupTargetDevices`), mit dem der Anfrager seinen PC online holt.
 const desktopSessions = new Map(); // deviceId → Set<WebSocket>
-const desktopRelays = new Map(); // request_id → live relay-state
-const DESKTOP_RELAY_TTL_MS = 15 * 60 * 1000;
-const DESKTOP_CHUNK_SIZE = 64 * 1024; // 64 KiB raw → ~88 KiB base64 pro WS-Frame
-// Rückstau-Marken für den Relay-Upload (Audit 276b, Punkt 2): überschreitet die
-// WS-Sende-Warteschlange zur PC-App die Hochwasser-Marke, pausieren wir den
-// eingehenden HTTP-Strom, bis sie unter die Tiefwasser-Marke abgeflossen ist.
-// Hält den Server-Arbeitsspeicher pro Upload auf ~HWM begrenzt, statt bei einer
-// langsamen PC-App unbegrenzt zu wachsen.
-const DESKTOP_RELAY_HWM = 8 * 1024 * 1024; // 8 MiB
-const DESKTOP_RELAY_LWM = 2 * 1024 * 1024; // 2 MiB
 
 function registerDesktopSession(deviceId, ws) {
   if (!deviceId) return;
@@ -4111,12 +4091,6 @@ function unregisterDesktopSession(deviceId, ws) {
   if (!set) return;
   set.delete(ws);
   if (set.size === 0) desktopSessions.delete(deviceId);
-  for (const [requestId, relay] of desktopRelays) {
-    if (relay.ws === ws) {
-      try { relay.cleanup?.(new Error('tauri_disconnected')); } catch {}
-      desktopRelays.delete(requestId);
-    }
-  }
 }
 
 function findDesktopSession(deviceId) {
@@ -4126,26 +4100,6 @@ function findDesktopSession(deviceId) {
     if (ws.readyState === 1) return ws;
   }
   return null;
-}
-
-// 1227c: Bridge-Token aus dem upload-/download-url-Endpoint wieder einlesen.
-// Token-Body trägt scope='aregoland-desktop-bridge', op, owner_id, storage_key,
-// mime_type, requester_id, exp. HMAC + Ablauf prüfen.
-function verifyDesktopBridgeToken(token) {
-  const payload = verifyProxyToken(token);
-  if (!payload || payload.scope !== 'aregoland-desktop-bridge') return null;
-  if (!payload.exp || Date.now() > Number(payload.exp)) return null;
-  return payload;
-}
-
-// 1227c: Relay-Token (durch /aregoland-desktop/bridge-request gemintet) für
-// die Live-Pipe-Endpoints. Eigenes scope, damit ein Bridge-Token nicht direkt
-// als Relay-Token wiederverwendbar ist.
-function verifyDesktopRelayToken(token) {
-  const payload = verifyProxyToken(token);
-  if (!payload || payload.scope !== 'aregoland-desktop-relay') return null;
-  if (!payload.exp || Date.now() > Number(payload.exp)) return null;
-  return payload;
 }
 
 // ── Hilfsfunktionen ───────────────────────────────────────────────────────────
@@ -4604,8 +4558,7 @@ const SPACE_SYNC_RATE_LIMIT_PER_MIN = Number(process.env.SPACE_SYNC_RATE_LIMIT_P
 // an). So bindet ein einzelner lahmer Empfänger nie mehr als ~diese Grenze an
 // Server-Speicher, egal wie schnell der Sender feuert. 8 MiB = Platz für einige
 // echte Sync-Frames (real ~200-470 KB, max 1 MiB) bei einem kurz beschäftigten,
-// gesunden Socket, aber harte Decke gegen Weglaufen — dieselbe Größenklasse wie
-// DESKTOP_RELAY_HWM (der andere Fan-Out-/Relay-Puffer des Servers). Der Frame
+// gesunden Socket, aber harte Decke gegen Weglaufen. Der Frame
 // wird verworfen, NICHT der Socket gekappt: der Rest des Empfängers (Chat,
 // Presence) bleibt lebendig, und die WS-eigene Ping-/Timeout-Logik räumt einen
 // wirklich toten Socket ohnehin ab. Env-übersteuerbar für den Test (kleiner Wert,
@@ -4655,51 +4608,6 @@ function readBodyBuffer(req, maxBytes = 1_073_741_824) {
     req.on('end', () => resolve(Buffer.concat(chunks)));
     req.on('error', reject);
   });
-}
-
-// ── Aufgabe 1224d: Proxy-Token-Helpers ─────────────────────────────────────
-//
-// Kurze HMAC-signierte Tokens für die WebDAV/SFTP-Upload-/Download-Proxy-
-// Endpoints. Token enthält scope, owner, folder_id, file_id, storage_key,
-// provider, mime_type?, exp (ms). HMAC-Schlüssel wird aus `CREDENTIAL_KEY`
-// für die Token-Domäne abgeleitet — dasselbe Server-Geheimnis, eine
-// dedizierte Tag-Domäne ('aregoland-cloud-proxy/v1'), damit Tokens nicht
-// gegen Credentials interpretiert werden können.
-function proxyTokenSecret() {
-  const base = process.env.CREDENTIAL_KEY || `aregoland-dev-${process.env.HOSTNAME || 'local'}`;
-  return nodeCreateHash('sha256').update(`aregoland-cloud-proxy/v1|${base}`).digest();
-}
-
-function b64url(buf) {
-  return buf.toString('base64').replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
-}
-function b64urlDecode(str) {
-  let s = String(str).replace(/-/g, '+').replace(/_/g, '/');
-  while (s.length % 4) s += '=';
-  return Buffer.from(s, 'base64');
-}
-
-function mintProxyToken(payload) {
-  const body = b64url(Buffer.from(JSON.stringify(payload), 'utf8'));
-  const sig = createHmac('sha256', proxyTokenSecret()).update(body).digest();
-  return `${body}.${b64url(sig)}`;
-}
-
-function verifyProxyToken(token) {
-  if (!token || typeof token !== 'string') return null;
-  const dot = token.indexOf('.');
-  if (dot <= 0) return null;
-  const body = token.slice(0, dot);
-  const sig = b64urlDecode(token.slice(dot + 1));
-  const expected = createHmac('sha256', proxyTokenSecret()).update(body).digest();
-  if (sig.length !== expected.length) return null;
-  // Konstanter-Zeit-Vergleich
-  let diff = 0;
-  for (let i = 0; i < expected.length; i++) diff |= sig[i] ^ expected[i];
-  if (diff !== 0) return null;
-  try {
-    return JSON.parse(b64urlDecode(body).toString('utf8'));
-  } catch { return null; }
 }
 
 // ── ICS-Builder (RFC 5545) ─────────────────────────────────────────────────
@@ -9659,442 +9567,13 @@ const server = createServer(async (req, res) => {
   // der Verwalter jetzt client-direkt fest (536k); der Server kennt nur noch
   // den presigned Hetzner-Plattform-Fallback (Env-Creds, Modell b).
 
-  // ── Aufgabe 1227c: Aregoland-Desktop Cross-Device-Pfad ──────────────────────
-  //
-  // POST /aregoland-desktop/bridge-request — Anfrager (z. B. Browser auf dem
-  // Handy) löst einen `tauri-bridge:`-Marker auf. Body:
-  //   { token, requester, signature, timestamp }
-  // `token` ist das in der upload-/download-url-Antwort eingebettete
-  // `desktop_bridge_token` (HMAC-signiert vom Server). `signature` ist die
-  // Anfrager-Signatur über `desktop-bridge|<requester>|<token>|<timestamp>`,
-  // damit gestohlene Tokens nicht ohne Anfrager-Privatschlüssel laufen.
-  // Server findet die Tauri-WS-Session des `owner_id` aus dem Token-Body:
-  //   - online  → mintet einen Relay-Token (5-15 min) und liefert die
-  //               passende `relay_url` zurück. Anfrager piped die Bytes
-  //               dort hin (oder zieht sie dort runter).
-  //   - offline → KEIN Server-Puffer (373). Meldet sofort `desktop_offline`
-  //               zurück und schickt dem Ziel-Gerät einen inhaltsfreien
-  //               Weck-Ruf (`wakeupTargetDevices`), damit der Always-On-PC
-  //               schneller online kommt. Der Anfrager wiederholt selbst,
-  //               sobald der PC erreichbar ist.
-  if (req.method === 'POST' && req.url === '/aregoland-desktop/bridge-request') {
-    try {
-      const parsed = JSON.parse((await readBody(req)) || '{}');
-      const rawToken = String(parsed.token || '');
-      const requester = String(parsed.requester || '');
-      const signature = parsed.signature;
-      const timestamp = parsed.timestamp;
-      if (!rawToken || !requester) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'token_and_requester_required' }));
-        return;
-      }
-      if (!signature || typeof timestamp !== 'number' || !Number.isFinite(timestamp)
-          || Math.abs(Date.now() - timestamp) > 60_000) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'timestamp_skew_or_signature_missing' }));
-        return;
-      }
-      const bridge = verifyDesktopBridgeToken(rawToken);
-      if (!bridge) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid_bridge_token' }));
-        return;
-      }
-      if (bridge.requester_id !== requester) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'requester_mismatch' }));
-        return;
-      }
-      const canonical = `desktop-bridge|${requester}|${rawToken}|${timestamp}`;
-      const sigOk = await verifyEcdsaSignature(requester, String(signature), canonical);
-      if (!sigOk) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid_signature' }));
-        return;
-      }
-      const owner = String(bridge.owner_id);
-      const op = String(bridge.op);
-      const storageKey = String(bridge.storage_key);
-      const mimeType = String(bridge.mime_type || 'application/octet-stream');
-      const tauri = findDesktopSession(owner);
-      if (tauri) {
-        const requestId = randomUUID();
-        const relayExp = Date.now() + DESKTOP_RELAY_TTL_MS;
-        const relayToken = mintProxyToken({
-          scope: 'aregoland-desktop-relay',
-          op,
-          owner_id: owner,
-          requester_id: requester,
-          storage_key: storageKey,
-          mime_type: mimeType,
-          request_id: requestId,
-          exp: relayExp,
-        });
-        const segment = op === 'download' ? 'download' : (op === 'delete' ? 'delete' : 'upload');
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({
-          ok: true,
-          mode: 'live',
-          request_id: requestId,
-          relay_url: `/aregoland-desktop/relay/${segment}?token=${encodeURIComponent(relayToken)}`,
-        }));
-        return;
-      }
-      // 373: Kein Server-Puffer. Inhaltsfreier Weck-Ruf an die Geräte des
-      // Eigentümers, damit der Always-On-PC schneller online kommt; der
-      // Anfrager wiederholt selbst, sobald der PC erreichbar ist.
-      wakeupTargetDevices(owner);
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({
-        ok: false,
-        mode: 'offline',
-        error: 'desktop_offline',
-        message: 'Die PC-Wolke ist gerade offline. Versuche es nochmal, sobald der PC erreichbar ist.',
-      }));
-    } catch (err) {
-      console.error('[Cloud-1227c] POST /aregoland-desktop/bridge-request:', err.message);
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'bridge_request_failed', detail: String(err?.message || err) }));
-    }
-    return;
-  }
-
-  // PUT /aregoland-desktop/relay/upload?token=<relay-token> — Anfrager piped
-  // die (bereits clientseitig verschlüsselten) Bytes an den Server, der sie
-  // live als base64-Chunks (`desktop_relay_upload_chunk`) über die Tauri-WS
-  // weiterreicht. Keine Server-Persistenz: Chunks gehen direkt aus dem
-  // req-Stream raus. Der Server-Puffer ist durch Rückstau (DESKTOP_RELAY_HWM)
-  // auf wenige MiB begrenzt — ist die PC-App langsamer als der Upload, wird der
-  // HTTP-Strom pausiert. Tauri-Seite akkumuliert im Webview-RAM, schreibt am
-  // Ende mit `desktop_write_file` an den lokalen Pfad.
-  if (req.method === 'PUT' && req.url.startsWith('/aregoland-desktop/relay/upload')) {
-    try {
-      const url = new URL(req.url, 'http://x');
-      const payload = verifyDesktopRelayToken(url.searchParams.get('token') || '');
-      if (!payload) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid_relay_token' }));
-        return;
-      }
-      if (payload.op !== 'upload') {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'op_mismatch' }));
-        return;
-      }
-      const tauri = findDesktopSession(String(payload.owner_id));
-      if (!tauri) {
-        res.writeHead(503, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'desktop_offline' }));
-        return;
-      }
-      const requestId = String(payload.request_id);
-      const totalHeader = Number(req.headers['content-length'] || 0);
-
-      let ackResolve, ackReject, doneResolve, doneReject;
-      const ackPromise = new Promise((r, j) => { ackResolve = r; ackReject = j; });
-      const donePromise = new Promise((r, j) => { doneResolve = r; doneReject = j; });
-      const ackTimer = setTimeout(() => ackReject(new Error('tauri_ack_timeout')), 30_000);
-
-      const cleanup = (err) => {
-        clearTimeout(ackTimer);
-        if (err) { try { doneReject(err); } catch {} try { ackReject(err); } catch {} }
-        desktopRelays.delete(requestId);
-      };
-
-      desktopRelays.set(requestId, {
-        ws: tauri,
-        op: 'upload',
-        expires: Date.now() + DESKTOP_RELAY_TTL_MS,
-        cleanup,
-        onMessage(m) {
-          if (m.type === 'desktop_relay_ack') {
-            clearTimeout(ackTimer);
-            if (m.ok) ackResolve(); else ackReject(new Error(String(m.error || 'tauri_ack_failed')));
-          } else if (m.type === 'desktop_relay_done') {
-            if (m.ok) doneResolve(Number(m.bytes_written || 0));
-            else      doneReject(new Error(String(m.error || 'tauri_write_failed')));
-          }
-        },
-      });
-
-      try {
-        tauri.send(JSON.stringify({
-          type: 'desktop_relay_upload_open',
-          request_id: requestId,
-          storage_key: String(payload.storage_key),
-          mime_type: String(payload.mime_type),
-          total_bytes: totalHeader || null,
-        }));
-      } catch (sendErr) {
-        cleanup(sendErr);
-        res.writeHead(502, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'tauri_send_failed' }));
-        return;
-      }
-
-      await ackPromise;
-
-      let seq = 0;
-      let bytesPiped = 0;
-      let pumpError = null;
-      req.on('data', (chunk) => {
-        if (pumpError) return;
-        let offset = 0;
-        while (offset < chunk.length) {
-          const slice = chunk.subarray(offset, offset + DESKTOP_CHUNK_SIZE);
-          offset += slice.length;
-          if (tauri.readyState !== 1) {
-            pumpError = new Error('tauri_disconnected_mid_upload');
-            doneReject(pumpError);
-            req.destroy();
-            return;
-          }
-          try {
-            tauri.send(JSON.stringify({
-              type: 'desktop_relay_upload_chunk',
-              request_id: requestId,
-              seq: seq++,
-              data: Buffer.from(slice).toString('base64'),
-            }));
-          } catch (sendErr) {
-            pumpError = sendErr;
-            doneReject(sendErr);
-            req.destroy();
-            return;
-          }
-          bytesPiped += slice.length;
-        }
-        // Rückstau: ist die PC-App langsamer als der Upload, staut sich die
-        // WS-Sende-Warteschlange. Über der Hochwasser-Marke pausieren wir den
-        // HTTP-Strom und nehmen ihn erst wieder auf, wenn die Warteschlange
-        // unter die Tiefwasser-Marke abgeflossen ist (Audit 276b, Punkt 2).
-        if (tauri.bufferedAmount > DESKTOP_RELAY_HWM && !req.isPaused()) {
-          req.pause();
-          const drainTimer = setInterval(() => {
-            if (pumpError || req.destroyed) { clearInterval(drainTimer); return; }
-            if (tauri.readyState !== 1) {
-              clearInterval(drainTimer);
-              pumpError = new Error('tauri_disconnected_mid_upload');
-              doneReject(pumpError);
-              req.destroy();
-              return;
-            }
-            if (tauri.bufferedAmount <= DESKTOP_RELAY_LWM) {
-              clearInterval(drainTimer);
-              req.resume();
-            }
-          }, 50);
-        }
-      });
-      req.on('end', () => {
-        if (pumpError) return;
-        try {
-          tauri.send(JSON.stringify({
-            type: 'desktop_relay_upload_chunk',
-            request_id: requestId,
-            seq: seq++,
-            last: true,
-          }));
-        } catch (sendErr) {
-          doneReject(sendErr);
-        }
-      });
-      req.on('error', (err) => {
-        pumpError = err;
-        doneReject(err);
-      });
-
-      const bytesWritten = await donePromise;
-      cleanup();
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, bytes: bytesPiped, bytes_written: bytesWritten }));
-    } catch (err) {
-      console.error('[Cloud-1227c] PUT /aregoland-desktop/relay/upload:', err.message);
-      res.writeHead(502, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'relay_failed', detail: String(err?.message || err) }));
-    }
-    return;
-  }
-
-  // GET /aregoland-desktop/relay/download?token=<relay-token> — Anfrager
-  // möchte Bytes aus der PC-Wolke ziehen. Server fragt die Tauri-WS, Tauri
-  // liest die Datei lokal und schickt sie in base64-Chunks zurück, der
-  // Server pipet sie in den HTTP-Response-Body. Auch hier kein Server-Cache.
-  if (req.method === 'GET' && req.url.startsWith('/aregoland-desktop/relay/download')) {
-    try {
-      const url = new URL(req.url, 'http://x');
-      const payload = verifyDesktopRelayToken(url.searchParams.get('token') || '');
-      if (!payload) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid_relay_token' }));
-        return;
-      }
-      if (payload.op !== 'download') {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'op_mismatch' }));
-        return;
-      }
-      const tauri = findDesktopSession(String(payload.owner_id));
-      if (!tauri) {
-        res.writeHead(503, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'desktop_offline' }));
-        return;
-      }
-      const requestId = String(payload.request_id);
-
-      let headersSent = false;
-      let resolveDone, rejectDone;
-      const donePromise = new Promise((r, j) => { resolveDone = r; rejectDone = j; });
-      const ackTimer = setTimeout(() => rejectDone(new Error('tauri_open_timeout')), 30_000);
-
-      const cleanup = (err) => {
-        clearTimeout(ackTimer);
-        if (err) try { rejectDone(err); } catch {}
-        desktopRelays.delete(requestId);
-      };
-
-      desktopRelays.set(requestId, {
-        ws: tauri,
-        op: 'download',
-        expires: Date.now() + DESKTOP_RELAY_TTL_MS,
-        cleanup,
-        onMessage(m) {
-          if (m.type === 'desktop_relay_ack') {
-            clearTimeout(ackTimer);
-            if (!m.ok) { rejectDone(new Error(String(m.error || 'tauri_open_failed'))); return; }
-            if (!headersSent) {
-              headersSent = true;
-              const total = Number(m.total_bytes || 0);
-              const headers = { 'Content-Type': String(payload.mime_type || 'application/octet-stream') };
-              if (total > 0) headers['Content-Length'] = String(total);
-              res.writeHead(200, headers);
-            }
-          } else if (m.type === 'desktop_relay_chunk') {
-            if (!headersSent) {
-              headersSent = true;
-              res.writeHead(200, { 'Content-Type': String(payload.mime_type || 'application/octet-stream') });
-            }
-            if (m.data) {
-              try { res.write(Buffer.from(String(m.data), 'base64')); } catch (writeErr) { rejectDone(writeErr); }
-            }
-            if (m.last) {
-              try { res.end(); } catch {}
-              resolveDone();
-            }
-          } else if (m.type === 'desktop_relay_done') {
-            if (m.ok) {
-              if (!headersSent) {
-                headersSent = true;
-                res.writeHead(200, { 'Content-Type': String(payload.mime_type || 'application/octet-stream') });
-              }
-              try { res.end(); } catch {}
-              resolveDone();
-            } else {
-              rejectDone(new Error(String(m.error || 'tauri_read_failed')));
-            }
-          }
-        },
-      });
-
-      try {
-        tauri.send(JSON.stringify({
-          type: 'desktop_relay_download_open',
-          request_id: requestId,
-          storage_key: String(payload.storage_key),
-        }));
-      } catch (sendErr) {
-        cleanup(sendErr);
-        res.writeHead(502, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'tauri_send_failed' }));
-        return;
-      }
-
-      try {
-        await donePromise;
-        cleanup();
-      } catch (err) {
-        cleanup(err);
-        if (!headersSent) {
-          res.writeHead(502, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'relay_failed', detail: String(err?.message || err) }));
-        } else {
-          try { res.end(); } catch {}
-        }
-      }
-    } catch (err) {
-      console.error('[Cloud-1227c] GET /aregoland-desktop/relay/download:', err.message);
-      if (!res.headersSent) {
-        res.writeHead(502, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'relay_failed', detail: String(err?.message || err) }));
-      }
-    }
-    return;
-  }
-
-  // DELETE /aregoland-desktop/relay/delete?token=<relay-token> — Löschanfrage
-  // an Tauri. Antwortet idempotent (404 = ok). Server cached nichts.
-  if (req.method === 'DELETE' && req.url.startsWith('/aregoland-desktop/relay/delete')) {
-    try {
-      const url = new URL(req.url, 'http://x');
-      const payload = verifyDesktopRelayToken(url.searchParams.get('token') || '');
-      if (!payload) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid_relay_token' }));
-        return;
-      }
-      if (payload.op !== 'delete') {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'op_mismatch' }));
-        return;
-      }
-      const tauri = findDesktopSession(String(payload.owner_id));
-      if (!tauri) {
-        res.writeHead(503, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'desktop_offline' }));
-        return;
-      }
-      const requestId = String(payload.request_id);
-      let resolveDone, rejectDone;
-      const donePromise = new Promise((r, j) => { resolveDone = r; rejectDone = j; });
-      const tmo = setTimeout(() => rejectDone(new Error('tauri_delete_timeout')), 30_000);
-      desktopRelays.set(requestId, {
-        ws: tauri,
-        op: 'delete',
-        expires: Date.now() + DESKTOP_RELAY_TTL_MS,
-        cleanup(err) { clearTimeout(tmo); if (err) try { rejectDone(err); } catch {} desktopRelays.delete(requestId); },
-        onMessage(m) {
-          if (m.type === 'desktop_relay_done') {
-            clearTimeout(tmo);
-            if (m.ok) resolveDone();
-            else      rejectDone(new Error(String(m.error || 'tauri_delete_failed')));
-          }
-        },
-      });
-      try {
-        tauri.send(JSON.stringify({
-          type: 'desktop_relay_delete',
-          request_id: requestId,
-          storage_key: String(payload.storage_key),
-        }));
-      } catch (sendErr) {
-        clearTimeout(tmo);
-        desktopRelays.delete(requestId);
-        res.writeHead(502, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'tauri_send_failed' }));
-        return;
-      }
-      await donePromise;
-      desktopRelays.delete(requestId);
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true }));
-    } catch (err) {
-      console.error('[Cloud-1227c] DELETE /aregoland-desktop/relay/delete:', err.message);
-      res.writeHead(502, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'relay_failed', detail: String(err?.message || err) }));
-    }
-    return;
-  }
+  // Die Wolke auf dem eigenen PC braucht hier keine Route mehr (958c): Anfrage
+  // und Bytes laufen über den Kanal der eigenen Geräte (WebRTC direkt, siehe
+  // `src/app/lib/desktop-cloud-relay.ts`). Der frühere REST-Weg
+  // (`/aregoland-desktop/bridge-request` + `relay/upload|download|delete`) ist
+  // ausgebaut — sein Tor hing an einem Token, dessen Aussteller mit A6b
+  // weggefallen war, und ein Server, der über den Zugang zum eigenen PC
+  // entscheidet, passt ohnehin nicht zur eisernen Regel.
 
   // 542 (Aras-Go): Teilen-Link entfernt — die Share-Token-Endpoints (POST/GET
   // share-token[s], DELETE /share-token/:token) sind weg. Sie hielten am Server
@@ -16158,24 +15637,6 @@ wss.on('connection', (ws, req) => {
     try { msg = JSON.parse(raw); } catch { return; }
 
     // ── Aufgabe 1227c: Aregoland-Desktop Relay-Antworten ────────────────────
-    // Tauri-Seite sendet diese Typen während eines Live-Relays. Wir routen
-    // sie nach `request_id` direkt an die wartende HTTP-Response-Logik. Jede
-    // anderweitige Nachrichten-Verarbeitung wird übersprungen — Relay-
-    // Antworten sind nicht Room-bound. Härtung (Audit 276b, Punkt 3): die
-    // sendende WS muss die PC-Sitzung des Eigentümers sein (relay.ws === ws) —
-    // die request_id ist zwar eine nicht erratbare UUID, die Gleichheits-Prüfung
-    // schließt aber eine fremde Verbindung als Absender sicher aus.
-    if (msg.type === 'desktop_relay_ack' || msg.type === 'desktop_relay_chunk'
-        || msg.type === 'desktop_relay_done') {
-      const relay = desktopRelays.get(String(msg.request_id || ''));
-      if (relay && relay.ws === ws && typeof relay.onMessage === 'function') {
-        try { relay.onMessage(msg); } catch (err) {
-          console.error('[Cloud-1227c] relay-onMessage:', err.message);
-        }
-      }
-      return;
-    }
-
     // ── Aufgabe 455: App-Level Liveness-Ping ───────────────────────────────────
     // Der Client (p2p-manager Heartbeat) schickt alle 15 s `{type:'ping'}` und
     // erwartet das `pong` binnen seiner PONG_TIMEOUT_MS-Frist, um einen Zombie-

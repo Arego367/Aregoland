@@ -79,13 +79,13 @@ import {
   writeBlob as tauriWriteBlob,
 } from '@/app/lib/tauri-bridge';
 import {
-  DesktopOfflineError,
-  downloadViaDesktopBridge,
-  uploadViaDesktopBridge,
-  type CrossDeviceBridgeContext,
-} from '@/app/lib/desktop-cross-device';
+  DesktopCloudOfflineError,
+  uploadToDesktopCloud,
+  downloadFromDesktopCloud,
+  deleteInDesktopCloud,
+} from '@/app/lib/desktop-cloud-relay';
 
-export { DesktopOfflineError } from '@/app/lib/desktop-cross-device';
+export { DesktopCloudOfflineError } from '@/app/lib/desktop-cloud-relay';
 
 const BASE = (import.meta as unknown as { env?: { VITE_SIGNALING_HTTP_URL?: string } }).env?.VITE_SIGNALING_HTTP_URL ?? '';
 const JSON_HEADERS = { 'Content-Type': 'application/json' } as const;
@@ -692,8 +692,45 @@ export interface UploadUrlResponse {
   candidates: UploadCandidate[];
 }
 
-/** Fehler-Kennung: der Weg zu diesem Ordner führt über die Desktop-Hülle. */
-export const DESKTOP_APP_REQUIRED = 'desktop_app_required';
+/**
+ * Eine Datei aus der Wolke auf dem eigenen PC holen — egal von welchem Gerät aus.
+ * Liegt der Ordner auf DIESEM Gerät, wird er direkt gelesen; sonst fragt der
+ * Geräte-Kanal den PC (`desktop-cloud-relay.ts`). Ist der PC nicht erreichbar,
+ * wirft es `DesktopCloudOfflineError` — kein Server-Puffer, der Nutzer versucht
+ * es erneut, sobald der PC läuft.
+ */
+export async function fetchDesktopCloudBlob(
+  folderId: string,
+  storageKey: string,
+  mimeType: string,
+  opts?: { size?: number; signal?: AbortSignal },
+): Promise<Blob> {
+  const local = buildFolderDirectAdapterByProvider(folderId, 'aregoland-desktop');
+  if (local) {
+    const bytes = await downloadFile(local, storageKey, {
+      size: opts?.size,
+      signal: opts?.signal,
+      rateBytesPerSec: getDownloadRateLimitBytesPerSec(),
+    });
+    const copy = new Uint8Array(bytes.byteLength);
+    copy.set(bytes);
+    return new Blob([copy.buffer as ArrayBuffer], { type: mimeType });
+  }
+  return await downloadFromDesktopCloud({ folderId, storageKey, mimeType });
+}
+
+/**
+ * Datei(en) in der Wolke auf dem eigenen PC löschen — direkt, wenn der Ordner
+ * hier liegt, sonst über den Geräte-Kanal.
+ */
+export async function deleteDesktopCloudKeys(folderId: string, storageKeys: string[]): Promise<void> {
+  const local = buildFolderDirectAdapterByProvider(folderId, 'aregoland-desktop');
+  if (local) {
+    for (const key of storageKeys) await local.delete(key);
+    return;
+  }
+  await deleteInDesktopCloud({ folderId, storageKeys });
+}
 
 /**
  * Liegt der Wolke-Ordner dieses Ordners auf DIESEM Gerät? (Also: Desktop-Hülle
@@ -703,20 +740,6 @@ export const DESKTOP_APP_REQUIRED = 'desktop_app_required';
  */
 export function isDesktopFolderOnThisDevice(folderId: string): boolean {
   return buildFolderDirectAdapterByProvider(folderId, 'aregoland-desktop') !== null;
-}
-
-/**
- * Besteht die Kette dieses Ordners AUSSCHLIESSLICH aus „eigener PC"-Einträgen?
- * Wird gefragt, NACHDEM das lokale Seeding leer blieb. Nur dann ist der PC-Eintrag
- * sicher der Grund, warum dieses Gerät nicht schreiben kann — bei einer gemischten
- * Kette (etwa S3 davor, dessen Geheimnis hier fehlt) läge der Fehler woanders und
- * „öffne Aregoland auf dem PC" wäre eine falsche Auskunft.
- */
-function folderChainWantsDesktopApp(folderId: string): boolean {
-  const prefix = `${topFolderIdLocal(folderId)}:`;
-  const chain = readRecords<CloudIndexProviderAccountRecord>('providerAccountRef')
-    .filter((r) => r.id.startsWith(prefix));
-  return chain.length > 0 && chain.every((r) => r.provider === 'aregoland-desktop');
 }
 
 export async function getUploadUrl(
@@ -730,11 +753,6 @@ export async function getUploadUrl(
   // client-seitiger Weg da ist (onedrive/unkonfiguriert), den Server fragen.
   const seeded = seedFolderUploadLocally(owner, folderId);
   if (seeded) return seeded;
-  // Der Ordner liegt (auch) auf dem eigenen PC, aber dieses Gerät ist nicht der
-  // gebundene PC — dann gibt es hier keinen Weg: der Server-Weg fiel mit A6b weg.
-  // Ehrlicher Fehler statt eines toten Aufrufs (die Oberfläche macht daraus
-  // „öffne Aregoland auf dem PC").
-  if (folderChainWantsDesktopApp(folderId)) throw new Error(DESKTOP_APP_REQUIRED);
   const timestamp = Date.now();
   const canonical = `cloud-file-upload-url|${owner}|${folderId}|${timestamp}`;
   const signature = await signData(signingKey, canonical);
@@ -876,7 +894,7 @@ export async function storeIncomingCrossOwnerFile(
   const seeded = seedFolderUploadLocally(owner, folderId);
   if (!seeded || !seeded.candidates?.length) return null;
   const result = await uploadBlobWithChain(
-    seeded.candidates, args.blob, 'application/octet-stream', undefined, { folderId },
+    seeded.candidates, args.blob, 'application/octet-stream', { folderId },
   );
   const file: CloudFile = {
     id: seeded.file_id,
@@ -1372,8 +1390,14 @@ function seedFolderUploadLocally(owner: string, folderId: string): UploadUrlResp
   const usable = readRecords<CloudIndexProviderAccountRecord>('providerAccountRef')
     .filter((r) => r.id.startsWith(prefix))
     .map((r) => ({ position: Number(r.id.slice(prefix.length)), provider: r.provider }))
-    .filter((r) => Number.isFinite(r.position) && isDirectTransferSupported(r.provider)
-      && buildFolderDirectAdapter(topId, r.position, r.provider) !== null)
+    // Brauchbar ist eine Position, wenn dieses Gerät sie selbst bedienen kann —
+    // ODER wenn sie „eigener PC" ist: dorthin kommen auch Handy und Browser, über
+    // den Kanal der eigenen Geräte (`desktop-cloud-relay.ts`). Ist der PC gerade
+    // aus, scheitert erst der Versuch, ehrlich und ohne Server-Puffer.
+    .filter((r) => Number.isFinite(r.position) && (
+      (isDirectTransferSupported(r.provider) && buildFolderDirectAdapter(topId, r.position, r.provider) !== null)
+      || r.provider === 'aregoland-desktop'
+    ))
     .sort((a, b) => a.position - b.position);
   if (!usable.length) return null;
   const fileId = mintLocalFileId();
@@ -1389,8 +1413,13 @@ function seedFolderUploadLocally(owner: string, folderId: string): UploadUrlResp
 // Adapter auflösbar). Sonst null → Server-Weg.
 function seedFileVersionUploadLocally(owner: string, fileId: string): VersionUploadUrlResponse | null {
   const fileRec = readRecord<CloudIndexFileRecord>('file', fileId);
-  if (!fileRec || !isDirectTransferSupported(fileRec.storageProvider)) return null;
-  if (buildFolderDirectAdapterByProvider(fileRec.folderId, fileRec.storageProvider) === null) return null;
+  if (!fileRec) return null;
+  // „Eigener PC" geht auch von einem Gerät ohne eigenen Adapter — über den
+  // Geräte-Kanal. Für alle anderen Anbieter muss dieses Gerät selbst herankommen.
+  if (fileRec.storageProvider !== 'aregoland-desktop') {
+    if (!isDirectTransferSupported(fileRec.storageProvider)) return null;
+    if (buildFolderDirectAdapterByProvider(fileRec.folderId, fileRec.storageProvider) === null) return null;
+  }
   const versionId = mintLocalVersionId();
   const storageKey = userCloudVersionStorageKey(owner, fileId, versionId);
   const candidate: UploadCandidate = {
@@ -1406,10 +1435,10 @@ export async function uploadBlobWithChain(
   candidates: UploadCandidate[],
   blob: Blob,
   contentType: string,
-  crossDevice?: CrossDeviceBridgeContext,
   // 524ay: Ordner-Kontext für den Direkt-Transfer. Vorhanden → der Client
-  // versucht pro Kandidat zuerst die Direkt-Übertragung (kein Server-Byte-Proxy)
-  // und fällt nur bei fehlendem Adapter / Fehler auf den Server-Weg zurück.
+  // versucht pro Kandidat zuerst die Direkt-Übertragung (kein Server-Byte-Proxy).
+  // Für „eigener PC" ist er zusätzlich die Adresse für den Geräte-Kanal, wenn
+  // dieses Gerät den Ordner nicht selbst hält.
   directCtx?: { folderId: string },
 ): Promise<{ provider: string; storage_key: string }> {
   if (!candidates.length) throw new Error('upload chain leer');
@@ -1445,6 +1474,26 @@ export async function uploadBlobWithChain(
         }
       }
     }
+    // Wolke auf dem eigenen PC, aber dieses Gerät hält den Ordner nicht (oben kam
+    // kein Adapter): den PC über den Geräte-Kanal bitten, die Bytes zu schreiben.
+    // Kein Server im Byte-Pfad, keine Erlaubnis von außen — der PC entscheidet
+    // selbst, ob der Ordner bei ihm liegt.
+    if (directCtx && candidate.provider === 'aregoland-desktop') {
+      try {
+        const done = await uploadToDesktopCloud({
+          folderId: directCtx.folderId,
+          storageKey: candidate.storage_key,
+          blob,
+          contentType,
+        });
+        return { provider: candidate.provider, storage_key: done.storage_key };
+      } catch (relayErr) {
+        // PC nicht erreichbar → KEIN Server-Puffer (373). Der Aufrufer zeigt
+        // „PC offline", der Nutzer wiederholt selbst.
+        lastErr = relayErr;
+        continue;
+      }
+    }
     try {
       // 524a A6b-pre: rein client-geseedeter Kandidat (kein Server-URL). Der
       // Direkt-Weg oben ist der einzige; scheitert er, gibt es hier nichts zu
@@ -1452,37 +1501,6 @@ export async function uploadBlobWithChain(
       // Fehler). Zum nächsten Kandidaten; lastErr (echter Direkt-Fehler) bleibt.
       if (!candidate.upload_url) {
         lastErr = lastErr ?? new Error(`direct_only_no_server_url:${candidate.provider}`);
-        continue;
-      }
-      // 1227a: Aregoland-Desktop-Adapter — Server liefert `tauri-bridge:<key>`
-      // als upload_url. In Tauri-Kontext schreiben wir lokal über die Bridge.
-      // 1227c: außerhalb von Tauri + mit `desktop_bridge_token` versuchen wir
-      // Cross-Device-Relay zur PC-Wolke des Eigentümers. Ohne Token oder ohne
-      // Cross-Device-Kontext überspringen wir den Kandidaten.
-      const bridgeKey = parseBridgeUrl(candidate.upload_url);
-      if (bridgeKey !== null) {
-        if (isTauri()) {
-          await tauriWriteBlob(bridgeKey, blob);
-          return { provider: candidate.provider, storage_key: candidate.storage_key };
-        }
-        if (candidate.desktop_bridge_token && crossDevice) {
-          try {
-            await uploadViaDesktopBridge(candidate.desktop_bridge_token, blob, contentType, crossDevice);
-            return { provider: candidate.provider, storage_key: candidate.storage_key };
-          } catch (bridgeErr) {
-            if (bridgeErr instanceof DesktopOfflineError) {
-              // PC-Wolke offline → kein Server-Puffer (373); der Aufrufer zeigt
-              // „PC offline" und der Nutzer wiederholt selbst, sobald er online ist.
-              lastErr = bridgeErr;
-              continue;
-            }
-            lastErr = bridgeErr;
-            console.warn(`[Cloud-1227c] Cross-Device-Upload ${candidate.provider}:`, bridgeErr);
-            continue;
-          }
-        }
-        console.warn(`[Cloud-1227a] Provider ${candidate.provider} braucht Aregoland-Desktop — überspringen`);
-        lastErr = new Error(`provider_unreachable:${candidate.provider}:tauri_required`);
         continue;
       }
       const res = await fetch(candidate.upload_url, {
@@ -1514,32 +1532,13 @@ export async function uploadBlobWithChain(
 }
 
 /**
- * 1227a/1227c: Datei-Roundtrip-Helfer. Erkennt `tauri-bridge:<key>`-Marker
- * und liest entweder lokal (Tauri-Webview) oder über das Cross-Device-
- * Relay (`crossDevice`-Kontext, Browser-Fall). HTTP-URLs gehen über fetch.
- *
- * `mimeType` ist nur für die Bridge-Pfade nötig (Antwort hat keinen
- * Content-Type-Header); fetch-Antworten setzen ihn selbst.
+ * Datei-Roundtrip-Helfer für Server-URLs. Der frühere `tauri-bridge:<key>`-Zweig
+ * ist raus: den Marker mintete allein der Server, sein Aussteller fiel mit A6b —
+ * die PC-Wolke läuft jetzt über den Eigenbau-Adapter (auf dem PC) bzw. den
+ * Geräte-Kanal (`desktop-cloud-relay.ts`, von jedem anderen eigenen Gerät).
  */
-export async function fetchCloudBlob(
-  url: string,
-  mimeType: string,
-  bridgeOptions?: { desktopBridgeToken?: string; crossDevice?: CrossDeviceBridgeContext },
-): Promise<Blob> {
-  if (url.startsWith(TAURI_BRIDGE_URL_PREFIX)) {
-    if (isTauri()) {
-      const key = url.slice(TAURI_BRIDGE_URL_PREFIX.length);
-      return await tauriReadBlob(key, mimeType);
-    }
-    if (bridgeOptions?.desktopBridgeToken && bridgeOptions.crossDevice) {
-      return await downloadViaDesktopBridge(
-        bridgeOptions.desktopBridgeToken,
-        mimeType,
-        bridgeOptions.crossDevice,
-      );
-    }
-    throw new Error('cloud.desktopRequiresTauri');
-  }
+export async function fetchCloudBlob(url: string, mimeType: string): Promise<Blob> {
+  void mimeType; // fetch-Antworten tragen ihren Content-Type selbst
   const res = await fetch(url);
   if (!res.ok) {
     throw new Error(`download_get_${res.status}`);
@@ -1549,15 +1548,13 @@ export async function fetchCloudBlob(
 
 export interface DownloadDescriptor {
   url: string;
-  /** 1227c: Bei `tauri-bridge:`-Downloads das Cross-Device-Bridge-Token. */
-  desktopBridgeToken?: string;
 }
 
 export async function getDownloadDescriptor(owner: string, fileId: string): Promise<DownloadDescriptor> {
   const url = `${BASE}/user-cloud-file/download-url?file_id=${encodeURIComponent(fileId)}`;
   const res = await fetch(url, { headers: { 'x-aregoland-id': owner } });
-  const data = await jsonOrThrow(res, 'getDownloadUrl') as { download_url: string; desktop_bridge_token?: string };
-  return { url: data.download_url, desktopBridgeToken: data.desktop_bridge_token };
+  const data = await jsonOrThrow(res, 'getDownloadUrl') as { download_url: string };
+  return { url: data.download_url };
 }
 
 /** Backwards-Compat-Wrapper für Aufrufer, die nur den nackten URL brauchen
@@ -1647,16 +1644,24 @@ export async function purgeFile(
     // ohne Referenz). Ehrlicher Fehler; die Datei bleibt im Papierkorb, das
     // Hauptgerät (mit Geheimnis) kann endgültig leeren.
     const adapter = buildFolderDirectAdapterByProvider(fileRec.folderId, fileRec.storageProvider);
-    if (!adapter) throw new Error('purge_secret_missing');
-    const keys = [
+    const keysToPurge = [
       fileRec.storageKey,
       ...readRecords<CloudIndexFileVersionRecord>('fileVersion')
         .filter((v) => v.fileId === fileId)
         .map((v) => v.storageKey),
     ];
-    // adapter.delete toleriert 404 (= schon weg). Wirft es bei echtem Fehler,
-    // propagieren wir — der Index-Record bleibt, ein Retry wiederholt alles.
-    for (const key of keys) await adapter.delete(key);
+    if (adapter) {
+      // adapter.delete toleriert 404 (= schon weg). Wirft es bei echtem Fehler,
+      // propagieren wir — der Index-Record bleibt, ein Retry wiederholt alles.
+      for (const key of keysToPurge) await adapter.delete(key);
+    } else if (fileRec.storageProvider === 'aregoland-desktop') {
+      // Wolke auf dem eigenen PC, dieses Gerät hält den Ordner nicht: den PC über
+      // den Geräte-Kanal löschen lassen. Ist er aus, propagiert der Fehler und der
+      // Index-Verweis bleibt stehen (keine verwaisten Bytes).
+      await deleteDesktopCloudKeys(fileRec.folderId, keysToPurge);
+    } else {
+      throw new Error('purge_secret_missing');
+    }
     purgeFileLocal(fileId);
     return;
   }
@@ -2157,12 +2162,6 @@ export async function getFileVersionUploadUrl(
   // minten (kein Server-Aufruf). Sonst Server-Weg (onedrive), bis A6b.
   const seeded = seedFileVersionUploadLocally(owner, fileId);
   if (seeded) return seeded;
-  // Wie beim ersten Hochladen: liegt die Datei in der Wolke auf dem eigenen PC
-  // und dieses Gerät ist nicht dieser PC, gibt es hier keinen Weg — ehrlicher
-  // Fehler statt eines toten Server-Aufrufs (A6b).
-  if (readRecord<CloudIndexFileRecord>('file', fileId)?.storageProvider === 'aregoland-desktop') {
-    throw new Error(DESKTOP_APP_REQUIRED);
-  }
   const timestamp = Date.now();
   const canonical = `cloud-file-version-upload-url|${owner}|${fileId}|${timestamp}`;
   const signature = await signData(signingKey, canonical);
@@ -2335,8 +2334,13 @@ export async function deleteFileVersion(
     // Ohne Geheimnis auf diesem Gerät die Bytes nicht löschbar → Record NICHT
     // entfernen (sonst verwaiste Bytes ohne Referenz). adapter.delete toleriert
     // 404; ein echter Fehler propagiert, der Versions-Record bleibt für Retry.
-    if (!adapter) throw new Error('delete_version_secret_missing');
-    await adapter.delete(versionRec.storageKey);
+    if (adapter) {
+      await adapter.delete(versionRec.storageKey);
+    } else if (fileRec && versionRec.storageProvider === 'aregoland-desktop') {
+      await deleteDesktopCloudKeys(fileRec.folderId, [versionRec.storageKey]);
+    } else {
+      throw new Error('delete_version_secret_missing');
+    }
     removeAndBroadcastRecord('fileVersion', versionId);
     return;
   }

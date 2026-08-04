@@ -28,7 +28,7 @@ import {
   commitFile,
   reportFileReplica,
   uploadBlobWithChain,
-  DesktopOfflineError,
+  DesktopCloudOfflineError,
   type CloudFolder,
 } from '@/app/lib/cloud-api';
 import { uploadPreviewCompanion } from '@/app/lib/cloud-preview';
@@ -179,7 +179,6 @@ async function uploadOneItem(item: PhotoBackupItem, identity: UserIdentity, fold
     candidates,
     encrypted,
     'application/octet-stream',
-    { signingKey: signing, requester: deviceId },
     // 524ay: Direkt-Transfer-Kontext (Aufnahmen-Ordner) — Gerät→Speicher direkt.
     { folderId },
   );
@@ -268,7 +267,7 @@ async function processQueue(): Promise<void> {
         // 373: Kein Server-Puffer mehr — auch Desktop-offline landet in der
         // lokalen Retry-Queue, damit die Aufnahme nicht verloren geht und beim
         // nächsten Lauf (PC wieder erreichbar) erneut hochgeladen wird.
-        if (err instanceof DesktopOfflineError) {
+        if (err instanceof DesktopCloudOfflineError) {
           console.info('[photo-backup] PC-Wolke offline — Aufnahme in Retry-Queue');
         } else {
           console.warn('[photo-backup] upload failed, retry-queue', err);

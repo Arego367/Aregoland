@@ -72,7 +72,7 @@ import {
 import { relayDownloadViaBridge, NoBridgeOnlineError } from '@/app/lib/space-cloud-relay';
 import { isClientSideProvider } from '@/app/lib/cloud-storage-adapter';
 import { RoomCloudAccessDeniedError } from '@/app/lib/space-room-cloud';
-import { testCloudProviderConnection, lookupRecipientPublicKey, DesktopOfflineError } from '@/app/lib/cloud-api';
+import { testCloudProviderConnection, lookupRecipientPublicKey, DesktopCloudOfflineError } from '@/app/lib/cloud-api';
 import { ProviderChainSheet, type ProviderChainEntry } from '@/app/components/ProviderChainSheet';
 import {
   encryptSpaceFileForUpload, decryptSpaceFileDownload,
@@ -696,8 +696,6 @@ export default function SpaceCloudTab({
           }];
       const result = await uploadBlobToSpaceChain(
         candidates, enc.body, 'application/octet-stream',
-        // 1227c: Cross-Device-Kontext für aregoland-desktop in der Haus-Chain.
-        signingKey ? { signingKey, requester: actorDeviceId } : undefined,
         // 524bv: Direkt-Transfer auf Brücken-Geräten (Gerät→Speicher ohne Proxy).
         { spaceId, folderId: currentParentId },
       );
@@ -860,7 +858,6 @@ export default function SpaceCloudTab({
           }];
       const result = await uploadBlobToSpaceChain(
         candidates, body, 'application/octet-stream',
-        signingKey ? { signingKey, requester: actorDeviceId } : undefined,
         // 524bv: Direkt-Transfer auf Brücken-Geräten (Gerät→Speicher ohne Proxy).
         { spaceId, folderId: versionsTarget.folder_id },
       );
@@ -881,7 +878,7 @@ export default function SpaceCloudTab({
       const relayMsg = relayErrorMessage(err);
       if (relayMsg) {
         setVersionsError(relayMsg);
-      } else if (err instanceof DesktopOfflineError) {
+      } else if (err instanceof DesktopCloudOfflineError) {
         setVersionsError(t('cloud.desktopOffline'));
       } else {
         setVersionsError(err instanceof Error ? err.message : 'version_upload_failed');

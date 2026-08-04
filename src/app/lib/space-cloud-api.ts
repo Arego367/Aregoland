@@ -53,11 +53,7 @@ import {
   writeBlob as tauriWriteBlob,
 } from '@/app/lib/tauri-bridge';
 import { isDesktopShell } from '@/app/lib/desktop-updater';
-import {
-  DesktopOfflineError,
-  uploadViaDesktopBridge,
-  type CrossDeviceBridgeContext,
-} from '@/app/lib/desktop-cross-device';
+
 // 524a A5 — der Metadaten-Index der HAUS-Wolke lebt lokal (space-cloud-index-sync.ts)
 // und gleicht sich P2P über die Haus-Sync zwischen den Mitgliedern ab. Die
 // Lese-Pfade lesen index-first (Server nur noch als Backfill-Quelle); die
@@ -515,8 +511,6 @@ export interface SpaceUploadCandidate {
   provider: string;
   storage_key: string;
   upload_url: string;
-  /** 1227c: Cross-Device-Bridge-Token (nur bei `provider==='aregoland-desktop'`). */
-  desktop_bridge_token?: string;
 }
 
 export interface SpaceUploadUrlResponse {
@@ -1107,7 +1101,6 @@ export async function uploadBlobToSpaceChain(
   candidates: SpaceUploadCandidate[],
   blob: Blob,
   contentType: string,
-  crossDevice?: CrossDeviceBridgeContext,
   // 524bv: Haus-Ordner-Kontext für den Direkt-Transfer. Vorhanden + dieses Gerät
   // ist eine Brücke → direkt Gerät→Speicher (kein Server-Byte-Proxy); sonst
   // graceful Fallback auf den heutigen Server-/Bridge-Weg.
@@ -1187,33 +1180,6 @@ export async function uploadBlobToSpaceChain(
       continue;
     }
     try {
-      // 1227a: aregoland-desktop-Marker — in Tauri lokal schreiben.
-      // 1227c: außerhalb von Tauri + Bridge-Token + Cross-Device-Kontext →
-      // Cross-Device-Relay zum Verwalter-PC (Haus-Storage-Eigentümer).
-      const bridgeKey = parseBridgeUrl(candidate.upload_url);
-      if (bridgeKey !== null) {
-        if (isTauri()) {
-          await tauriWriteBlob(bridgeKey, blob);
-          return { provider: candidate.provider, storage_key: candidate.storage_key };
-        }
-        if (candidate.desktop_bridge_token && crossDevice) {
-          try {
-            await uploadViaDesktopBridge(candidate.desktop_bridge_token, blob, contentType, crossDevice);
-            return { provider: candidate.provider, storage_key: candidate.storage_key };
-          } catch (bridgeErr) {
-            if (bridgeErr instanceof DesktopOfflineError) {
-              lastErr = bridgeErr;
-              continue;
-            }
-            lastErr = bridgeErr;
-            console.warn(`[SpaceCloud-1227c] Cross-Device-Upload ${candidate.provider}:`, bridgeErr);
-            continue;
-          }
-        }
-        console.warn(`[SpaceCloud-1227a] Provider ${candidate.provider} braucht Aregoland-Desktop — überspringen`);
-        lastErr = new Error(`provider_unreachable:${candidate.provider}:tauri_required`);
-        continue;
-      }
       const res = await fetch(candidate.upload_url, {
         method: 'PUT',
         headers: { 'Content-Type': contentType },
