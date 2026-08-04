@@ -61,6 +61,8 @@ const ok = (cond, msg) => { if (cond) console.log(`✓ ${msg}`); else { failed++
 const CONTENT_SENDS = [
   // Chat-Kern (Text, Datei, Container-Kommentar 5.51)
   'send', 'sendFile', 'sendTaskDiscussion',
+  // Der neue Text einer bearbeiteten Nachricht — Outbox: addEditPending
+  'sendEdit',
   // Termine/Kalender (5.x) — Outbox: addCalendarPending
   'sendCalendarInvite', 'sendCalendarRsvp', 'sendCalendarProposal',
   'sendCalendarProposalResponse', 'sendSlotRequest', 'sendSlotResponse',
@@ -116,9 +118,14 @@ const CONTROL_SENDS = [
 
 /**
  * Trägt Inhalt, hat aber KEINEN Halte-/Nachliefer-Weg — darum bewusst NICHT
- * geriegelt (fail-closed wäre hier stiller Verlust). Offen gemeldet in 886c.
+ * geriegelt (fail-closed wäre hier stiller Verlust).
+ *
+ * DIE LISTE IST LEER UND SOLL ES BLEIBEN. Der letzte Eintrag (`sendEdit`) hat
+ * seine Warteschlange bekommen (edit-pending.ts) und steht jetzt normal unter
+ * den geriegelten Inhalts-Sends. Wer hier etwas einträgt, nimmt einen stillen
+ * Verlust in Kauf — der richtige Weg ist eine Outbox, nicht ein Loch im Riegel.
  */
-const CONTENT_WITHOUT_REPLAY = ['sendEdit'];
+const CONTENT_WITHOUT_REPLAY = [];
 
 /** Bringt seinen eigenen 454cn-Riegel mit (blockt selbst auf 'ecdh'). */
 const OWN_GATE = ['sendCallSignal'];
@@ -170,6 +177,15 @@ ok(/savePendingMessage\(\s*roomId,\s*detail\.msgId/.test(senderFn) && /relatedTa
   'onSendTaskDiscussion legt den Kommentar VOR dem Senden mit Container-Bezug in die Outbox');
 ok(/item\.relatedTaskId\s*\n?\s*\?\s*await manager\.sendTaskDiscussion\(/.test(FLUSH_SRC),
   'flushPending schickt einen wartenden Kommentar als task_discussion nach');
+
+// Dasselbe für den zuletzt hinzugekommenen Riegel (`sendEdit`): sein Halte-Weg
+// ist die Bearbeiten-Outbox. Fällt der Flush weg, wäre der Riegel ein stiller
+// Verlust — die Gegenseite behielte für immer den alten Text. Der Ablauf im
+// Ganzen steht in tests/edit-pending-outbox.smoke.mjs.
+ok(/removeEditPending\(roomId, item\.msgId\)/.test(FLUSH_SRC),
+  'flushPendingEdit reicht einen zurückgehaltenen Bearbeiten-Text nach');
+ok(CONTENT_WITHOUT_REPLAY.length === 0,
+  'kein Inhalts-Send ohne Nachliefer-Weg mehr (die Ausnahme-Liste ist leer)');
 
 // ── TEIL 2: Der zurückgehaltene Kommentar kommt nach dem Konvergieren an ─────
 

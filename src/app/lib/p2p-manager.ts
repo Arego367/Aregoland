@@ -2297,10 +2297,19 @@ export class P2PManager {
     }
   }
 
-  /** Sendet ein Edit-Signal für eine Nachricht verschlüsselt über den DataChannel */
+  /**
+   * Sendet ein Edit-Signal für eine Nachricht verschlüsselt über den DataChannel.
+   *
+   * Der neue Text ist Nutzer-Inhalt und trägt darum denselben fail-closed-Riegel
+   * wie jeder andere Inhalts-Send: über eine ungeprüfte (nur-ECDH) Leitung oder
+   * bei `'changed'`-Sicherheitsnummer geht er NICHT raus. Der zurückgehaltene
+   * Fall ist kein Verlust — er wartet in der Bearbeiten-Outbox (edit-pending.ts)
+   * und geht beim Hochstufen auf die geprüfte Linie nach (flushPendingEdit).
+   */
   async sendEdit(roomId: string, msgId: string, newText: string): Promise<boolean> {
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
+    if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify({ msgId, text: newText }), 'msg_edit');
       c.channel.send(encrypted);
