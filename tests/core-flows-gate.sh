@@ -960,6 +960,19 @@ PLAYWRIGHT_TESTS=(
   #       Genau die „leise kaputt"-Klasse. Ohne Browser-Anmeldung und ohne
   #       WebRTC → ~16 s, deterministisch.
   tests/drag-drop.spec.ts
+  # REGLER — der Schieber-Baustein (Slider.tsx) ersetzt das native
+  #       `<input type="range">` und uebernimmt damit alles, was der Browser
+  #       sonst mitbrachte: Tastatur-Bedienung (WCAG 2.1.1), Rasten,
+  #       Wert-Ansage, 44-px-Antippflaeche. Genau die „leise kaputt"-Klasse —
+  #       am Bild sieht man einem Regler nicht an, dass die Pfeiltasten nichts
+  #       mehr tun. Zusaetzlich eingeklagt: fortlaufend melden, aber erst am
+  #       Ende festschreiben (sonst schreibt ein Daumen-Zug hundertmal in den
+  #       Speicher). Gegenprobe vor dem Eintragen: Rasten ausgebaut → der
+  #       Antipp-Test rot; beim Tastendruck statt beim Loslassen festgeschrieben
+  #       → der Festschreib-Test rot; Sperre entfernt → der Gesperrt-Test rot;
+  #       zurueckgedreht → alle neun gruen. Ohne Browser-Anmeldung und ohne
+  #       WebRTC → ~13 s, deterministisch.
+  tests/slider.spec.ts
   # START — kommen Startseite und Dashboard ohne unbehandelten Fehler hoch. Genau
   # die „leise kaputt"-Klasse, gegen die dieses Gate gebaut ist: ein Absturz beim
   # Hochfahren faellt sonst erst auf, wenn eine Handy-Version draussen ist. Ohne
