@@ -7,10 +7,12 @@
  * Gemountet wird das kanonische Eingabefeld (`0 App Modul.md` 0.1.37) in allen
  * sieben Formen: einzeilig, mehrzeilig, Passwort, Suche, Datum, Uhrzeit und
  * Code — dazu je eine Ausprägung mit Hilfszeile, mit Fehler und ohne sichtbare
- * Beschriftung, sowie ein einzeiliges Feld mit Vorschlagsliste.
+ * Beschriftung, ein einzeiliges Feld mit Vorschlagsliste und ein mehrzeiliges
+ * mit Knöpfen in der Hülle (der Fall der Chat-Schreibzeile).
  */
 import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { Smile, Sparkles } from 'lucide-react';
 import TextField from '@/app/components/TextField';
 import i18n from '@/i18n/i18n';
 
@@ -29,6 +31,8 @@ function Harness() {
   const [time, setTime] = useState('07:05');
   const [meal, setMeal] = useState('');
   const [code, setCode] = useState('');
+  const [chat, setChat] = useState('');
+  const [emojiOpen, setEmojiOpen] = useState(false);
 
   return React.createElement(
     'div',
@@ -136,6 +140,39 @@ function Harness() {
       onChange: (v: string) => {
         setTime(v);
         fired.push(`time:${v}`);
+      },
+    }),
+
+    // Mehrzeilig MIT Knopf in der Hülle — der Fall der Chat-Schreibzeile: der
+    // Knopf sitzt IM Rahmen (am Anfang) und ist ein Umschalter. Ein zweiter
+    // Knopf am Ende belegt, dass beide Seiten gehen und dass zwei erlaubt sind.
+    React.createElement(TextField, {
+      key: 'chat',
+      ariaLabel: 'Nachricht schreiben',
+      form: 'multiline' as const,
+      rows: 1,
+      maxRows: 5,
+      value: chat,
+      buttons: [
+        {
+          icon: Smile,
+          label: 'Emoji einfügen',
+          pressed: emojiOpen,
+          side: 'start' as const,
+          onClick: () => {
+            setEmojiOpen((v) => !v);
+            fired.push('emoji:toggle');
+          },
+        },
+        {
+          icon: Sparkles,
+          label: 'Verzieren',
+          onClick: () => fired.push('sparkle:tap'),
+        },
+      ] as const,
+      onChange: (v: string) => {
+        setChat(v);
+        fired.push(`chat:${v}`);
       },
     }),
 

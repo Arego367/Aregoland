@@ -549,3 +549,117 @@ test.describe('Eingabefeld — Form Code (0.1.37)', () => {
     await expect(field).toBeFocused();
   });
 });
+
+test.describe('Eingabefeld — Knöpfe in der Hülle (0.1.37)', () => {
+  // Wie bei der Code-Form: der Prüfstand stapelt alle Formen und die App setzt
+  // `body { overflow: hidden }` — bei 720 px läge das untere Ende ausserhalb.
+  test.use({ viewport: { width: 1280, height: 1100 } });
+
+  test('Der Knopf sitzt IM Feld-Rahmen, nicht daneben', async ({ page }) => {
+    await mount(page);
+    const shell = page.locator(HOST).getByLabel('Nachricht schreiben').locator('..');
+    const shellBox = await stableBoundingBox(shell);
+
+    // Genau das war der Grund für die Variante: vorher baute die Seite einen
+    // eigenen Rahmen um ein durchsichtiges Feld, weil der Baustein hier keinen
+    // Platz hatte. Beide Seiten werden geprüft — sonst bliebe die eine grün,
+    // während die andere aus der Hülle rutscht.
+    for (const name of ['Emoji einfügen', 'Verzieren']) {
+      const box = await stableBoundingBox(page.locator(HOST).getByRole('button', { name }));
+      expect(box.x, `${name} links draussen`).toBeGreaterThanOrEqual(shellBox.x - 1);
+      expect(box.x + box.width, `${name} rechts draussen`)
+        .toBeLessThanOrEqual(shellBox.x + shellBox.width + 1);
+      expect(box.y, `${name} oben draussen`).toBeGreaterThanOrEqual(shellBox.y - 1);
+      expect(box.y + box.height, `${name} unten draussen`)
+        .toBeLessThanOrEqual(shellBox.y + shellBox.height + 1);
+    }
+  });
+
+  test('`side` entscheidet die Seite — Anfang und Ende gehen beide', async ({ page }) => {
+    await mount(page);
+    const field = page.locator(HOST).getByLabel('Nachricht schreiben');
+    const emoji = page.locator(HOST).getByRole('button', { name: 'Emoji einfügen' });
+    const sparkle = page.locator(HOST).getByRole('button', { name: 'Verzieren' });
+
+    const fieldBox = await stableBoundingBox(field);
+    const emojiBox = await stableBoundingBox(emoji);
+    const sparkleBox = await stableBoundingBox(sparkle);
+    // Der Emoji-Knopf bleibt, wo der Nutzer ihn kennt: am Anfang.
+    expect(emojiBox.x).toBeLessThan(fieldBox.x);
+    // Ohne `side` sitzt ein Knopf am Ende.
+    expect(sparkleBox.x).toBeGreaterThan(fieldBox.x + fieldBox.width - 1);
+  });
+
+  test('Jeder Knopf trägt seine Beschriftung und hält 44 × 44 px', async ({ page }) => {
+    await mount(page);
+    for (const name of ['Emoji einfügen', 'Verzieren']) {
+      const b = page.locator(HOST).getByRole('button', { name });
+      await expect(b).toHaveCount(1);
+      const box = await stableBoundingBox(b);
+      expect(box.width, `${name} zu schmal`).toBeGreaterThanOrEqual(44);
+      expect(box.height, `${name} zu flach`).toBeGreaterThanOrEqual(44);
+      // Das Symbol selbst ist stumm — den Namen trägt die Beschriftung.
+      await expect(b.locator('svg')).toHaveAttribute('aria-hidden', 'true');
+    }
+  });
+
+  test('`pressed` kommt als aria-pressed an und färbt den Knopf um', async ({ page }) => {
+    await mount(page);
+    const emoji = page.locator(HOST).getByRole('button', { name: 'Emoji einfügen' });
+    await expect(emoji).toHaveAttribute('aria-pressed', 'false');
+
+    // Die Farbe IMMER ohne Zeiger darauf messen: `INNER_BUTTON` hellt beim
+    // Überfahren ohnehin auf, und nach einem Klick bleibt der Zeiger liegen —
+    // sonst misst der Test den Hover und nicht den gedrückten Zustand.
+    const farbeOhneZeiger = async () => {
+      await page.mouse.move(0, 0);
+      return emoji.evaluate((el) => getComputedStyle(el).color);
+    };
+    const ruhend = await farbeOhneZeiger();
+
+    await emoji.click();
+    await expect(emoji).toHaveAttribute('aria-pressed', 'true');
+    expect(await fired(page)).toContain('emoji:toggle');
+
+    // Gedrückt ist die Akzent-Rolle — das Aussehen gehört dem Baustein, der
+    // Aufrufer reicht keine Farbe durch. Gemessen gegen ein Element, das die
+    // Rolle wirklich trägt, statt nur gegen „irgendwas anderes".
+    const akzent = await page.evaluate(() => {
+      const probe = document.createElement('span');
+      probe.className = 'text-accent';
+      document.body.appendChild(probe);
+      const c = getComputedStyle(probe).color;
+      probe.remove();
+      return c;
+    });
+    // `expect.poll`, weil der Knopf `transition-colors` trägt: eine Messung
+    // direkt nach dem Klick träfe die Farbe mitten im Übergang.
+    await page.mouse.move(0, 0);
+    await expect
+      .poll(() => emoji.evaluate((el) => getComputedStyle(el).color))
+      .toBe(akzent);
+    expect(await farbeOhneZeiger()).not.toBe(ruhend);
+  });
+
+  test('Der Fokus-Ring liegt nach innen — die Hülle schneidet ihn sonst ab', async ({ page }) => {
+    await mount(page);
+    const emoji = page.locator(HOST).getByRole('button', { name: 'Emoji einfügen' });
+    await emoji.focus();
+    // `ring-inset` malt Tailwind als box-shadow MIT `inset`; ohne das läge der
+    // Ring auf dem Hüllenrand und würde von `overflow-hidden` gekappt.
+    const shadow = await emoji.evaluate((el) => getComputedStyle(el).boxShadow);
+    expect(shadow).not.toBe('none');
+    expect(shadow).toContain('inset');
+  });
+
+  test('Ein Knopf bedient das Feld, er ersetzt es nicht', async ({ page }) => {
+    await mount(page);
+    const field = page.locator(HOST).getByLabel('Nachricht schreiben');
+    // Das Feld bleibt ein gewöhnliches mehrzeiliges Feld — die Knöpfe sitzen
+    // daneben in derselben Hülle, nicht davor.
+    await field.click();
+    await field.pressSequentially('Hallo');
+    await expect(field).toHaveValue('Hallo');
+    expect(await fired(page)).toContain('chat:Hallo');
+  });
+});

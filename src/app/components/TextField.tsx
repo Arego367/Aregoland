@@ -13,7 +13,7 @@ import {
   type KeyboardEventHandler,
   type MutableRefObject,
 } from "react";
-import { AlertCircle, CalendarDays, Clock, Eye, EyeOff, Search, X } from "lucide-react";
+import { AlertCircle, CalendarDays, Clock, Eye, EyeOff, Search, X, type LucideIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { cn } from "./ui/utils";
 import { DatePickerSheet, TimePickerSheet } from "./DateTimePickers";
@@ -61,6 +61,36 @@ export type TextFieldForm =
 
 /** Erlaubte Zeichen der Form `code`, wenn der Aufrufer nichts anderes sagt. */
 const DEFAULT_CODE_CHARSET = /[A-Za-z0-9]/;
+
+/**
+ * Ein Knopf IN der Feld-Hülle (0.1.37) — der Emoji-Schalter der Chat-Schreib-
+ * zeile ist der Fall, für den das geöffnet wurde. Der Slot nimmt einen Knopf
+ * auf, keine Optik: Fläche, Rand, Rundung und Fokus-Ring bleiben beim Baustein.
+ */
+export interface TextFieldButton {
+  /** Symbol des Knopfes. Es ist `aria-hidden` — den Namen trägt `label`. */
+  icon: LucideIcon;
+  /** Pflicht: ein namenloses Symbol ist kein Bedienelement (EAA). */
+  label: string;
+  onClick: () => void;
+  /**
+   * Umschalter-Zustand (`aria-pressed`). Das Aussehen dazu gehört dem Baustein
+   * — gedrückt ist die Akzent-Rolle, wie „an" beim `Toggle` (0.1.4).
+   */
+  pressed?: boolean;
+  /** Seite in der Hülle. Vorgabe `end`. */
+  side?: "start" | "end";
+  disabled?: boolean;
+}
+
+/**
+ * Höchstens zwei — als Tupel, nicht als beliebig lange Liste. Eine Hülle voller
+ * Symbole wäre eine Werkzeugleiste; die gibt es als eigenen Baustein (0.1.25)
+ * und sie steht ÜBER dem Feld, nicht darin.
+ */
+export type TextFieldButtons =
+  | readonly [TextFieldButton]
+  | readonly [TextFieldButton, TextFieldButton];
 
 export type TextFieldElement = HTMLInputElement | HTMLTextAreaElement;
 
@@ -144,15 +174,34 @@ interface TextFieldBaseProps {
  * mehrzeilig haben keine — der Typ lässt sie dort gar nicht erst zu (0.1.37).
  */
 type TextFieldFormProps =
-  | { form?: "text"; suggestions?: TextFieldSuggestion[]; length?: never; charset?: never }
-  | { form: "search"; suggestions?: TextFieldSuggestion[]; length?: never; charset?: never }
-  | { form: "multiline"; suggestions?: never; length?: never; charset?: never }
-  | { form: "password"; suggestions?: never; length?: never; charset?: never }
-  | { form: "date"; suggestions?: never; length?: never; charset?: never }
-  | { form: "time"; suggestions?: never; length?: never; charset?: never }
+  | {
+      form?: "text";
+      suggestions?: TextFieldSuggestion[];
+      buttons?: TextFieldButtons;
+      length?: never;
+      charset?: never;
+    }
+  | {
+      form: "multiline";
+      suggestions?: never;
+      buttons?: TextFieldButtons;
+      length?: never;
+      charset?: never;
+    }
+  | {
+      form: "search";
+      suggestions?: TextFieldSuggestion[];
+      buttons?: never;
+      length?: never;
+      charset?: never;
+    }
+  | { form: "password"; suggestions?: never; buttons?: never; length?: never; charset?: never }
+  | { form: "date"; suggestions?: never; buttons?: never; length?: never; charset?: never }
+  | { form: "time"; suggestions?: never; buttons?: never; length?: never; charset?: never }
   | {
       form: "code";
       suggestions?: never;
+      buttons?: never;
       /** Wie viele Zeichen der Code hat — so viele Kästen stehen da. */
       length: number;
       /**
@@ -181,9 +230,17 @@ const SHELL_BASE =
 const CONTROL_BASE =
   "flex-1 min-w-0 bg-transparent text-fg placeholder:text-fg-muted focus:outline-none disabled:cursor-not-allowed";
 
-/** Knopf im Feld (Auge, Leeren-Kreuz) — eigenes 44 × 44-Ziel, Ring nach innen. */
-const INNER_BUTTON =
-  "shrink-0 inline-flex items-center justify-center min-w-[44px] min-h-[44px] text-fg-muted hover:text-fg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset disabled:opacity-50 disabled:cursor-not-allowed";
+/**
+ * Knopf im Feld — Größe, Ring und Verhalten, aber OHNE Schriftfarbe. Wer zwei
+ * Farbzustände hat (der Slot-Knopf: ruhend und gedrückt), setzt sie als
+ * Entweder-oder darauf, statt eine über die andere zu legen und sich darauf zu
+ * verlassen, dass `twMerge` beide Rollen-Klassen derselben Gruppe zuordnet.
+ */
+const INNER_BUTTON_BASE =
+  "shrink-0 inline-flex items-center justify-center min-w-[44px] min-h-[44px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset disabled:opacity-50 disabled:cursor-not-allowed";
+
+/** Knopf im Feld (Auge, Leeren-Kreuz, Auswähler) — eigenes 44 × 44-Ziel, Ring nach innen. */
+const INNER_BUTTON = `${INNER_BUTTON_BASE} text-fg-muted hover:text-fg`;
 
 /** Zeilenhöhe der `multiline`-Form messen — `normal` liefert keine Zahl. */
 function lineHeightOf(style: CSSStyleDeclaration): number {
@@ -199,6 +256,7 @@ const TextField = forwardRef<TextFieldElement, TextFieldProps>(function TextFiel
     onChange,
     form = "text",
     suggestions,
+    buttons,
     length,
     charset,
     label,
@@ -400,6 +458,33 @@ const TextField = forwardRef<TextFieldElement, TextFieldProps>(function TextFiel
       setListOpen(false);
       setActiveIndex(-1);
     }
+  };
+
+  // --- Knöpfe in der Hülle -------------------------------------------------
+  // Der Slot nimmt einen Knopf auf, keine Optik (0.1.37): Größe, Fokus-Ring und
+  // das Aussehen des gedrückten Zustands kommen von hier, nicht vom Aufrufer.
+  const startButtons = (buttons ?? []).filter((b) => b.side === "start");
+  const endButtons = (buttons ?? []).filter((b) => (b.side ?? "end") === "end");
+
+  const renderSlotButton = (b: TextFieldButton, key: string) => {
+    const Icon = b.icon;
+    return (
+      <button
+        key={key}
+        type="button"
+        onClick={b.onClick}
+        disabled={disabled || b.disabled}
+        aria-label={b.label}
+        aria-pressed={b.pressed}
+        className={cn(
+          INNER_BUTTON_BASE,
+          // Gedrückt ist die Akzent-Rolle, wie „an" beim Toggle (0.1.4).
+          b.pressed ? "text-accent" : "text-fg-muted hover:text-fg",
+        )}
+      >
+        <Icon size={18} aria-hidden="true" />
+      </button>
+    );
   };
 
   // --- Code ---------------------------------------------------------------
@@ -637,6 +722,8 @@ const TextField = forwardRef<TextFieldElement, TextFieldProps>(function TextFiel
           </span>
         )}
 
+        {startButtons.map((b, i) => renderSlotButton(b, `start-${i}`))}
+
         {form === "multiline" ? (
           <textarea
             {...shared}
@@ -644,7 +731,14 @@ const TextField = forwardRef<TextFieldElement, TextFieldProps>(function TextFiel
             rows={rows}
             inputMode={inputMode}
             onChange={(e) => onChange(e.target.value)}
-            className={cn(CONTROL_BASE, textSize, "px-3 py-2.5 min-h-[44px] resize-none")}
+            className={cn(
+              CONTROL_BASE,
+              textSize,
+              "py-2.5 min-h-[44px] resize-none",
+              // Ein Knopf in der Hülle bringt seinen eigenen Abstand mit.
+              startButtons.length ? "ps-1" : "ps-3",
+              endButtons.length ? "pe-1" : "pe-3",
+            )}
           />
         ) : (
           <input
@@ -671,9 +765,10 @@ const TextField = forwardRef<TextFieldElement, TextFieldProps>(function TextFiel
               CONTROL_BASE,
               textSize,
               "min-h-[44px]",
-              // Die Lupe bringt links schon Abstand mit, das Kreuz rechts auch.
-              isSearch ? "ps-2" : "ps-3",
-              isPassword || showClear || isDateTime ? "pe-1" : "pe-3",
+              // Die Lupe bringt links schon Abstand mit, das Kreuz rechts auch —
+              // ein Knopf in der Hülle genauso.
+              startButtons.length ? "ps-1" : isSearch ? "ps-2" : "ps-3",
+              isPassword || showClear || isDateTime || endButtons.length ? "pe-1" : "pe-3",
               // Der eingebaute Lösch-Knopf der Suche kommt vom Betriebssystem
               // (Systemfarbe, Systemgröße) — wir zeigen unseren eigenen.
               "[&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-decoration]:appearance-none",
@@ -732,6 +827,8 @@ const TextField = forwardRef<TextFieldElement, TextFieldProps>(function TextFiel
             )}
           </button>
         )}
+
+        {endButtons.map((b, i) => renderSlotButton(b, `end-${i}`))}
       </div>
 
       {/* Die eigene Vorschlagsliste (0.1.37). Sie sieht aus wie das Menü

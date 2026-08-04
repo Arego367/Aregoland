@@ -2830,28 +2830,31 @@ export default function ChatScreen({
             <>
               <PlusIconWrapper onPickFile={() => fileInputRef.current?.click()} onCamera={openCamera} />
 
-              <div className="flex-1 bg-surface-2 rounded-2xl flex items-center min-h-[48px] border border-line focus-within:border-accent/50 transition-colors">
-                <button
-                  onClick={() => setShowEmojiPicker((v) => !v)}
-                  aria-label={t('chat.emoji.insert')}
-                  aria-pressed={showEmojiPicker}
-                  className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${showEmojiPicker ? 'text-accent' : 'text-fg-muted hover:text-accent'}`}
-                >
-                  <Smile size={24} aria-hidden="true" />
-                </button>
-                <textarea aria-label={t('chat.input.label')}
-                  ref={textareaRef}
-                  value={inputText}
-                  onChange={(e) => setInputText(e.target.value)}
-                  onKeyDown={handleKeyPress}
-                  onFocus={() => setShowEmojiPicker(false)}
-                  placeholder={editingMessageId ? t('chat.input.placeholderEdit') : t('chat.input.placeholder')}
-                  className="flex-1 bg-transparent border-none focus:ring-0 text-fg placeholder:text-fg-muted max-h-32 py-3 resize-none overflow-y-auto leading-relaxed outline-none"
-                  rows={1}
-                  style={{ minHeight: "24px" }}
-                />
-                <div className="pe-2" />
-              </div>
+              {/* Mehrzeilige Form des Eingabefelds (0.1.37) mit dem Emoji-Knopf
+                  im Slot `buttons` — er bleibt, wo er war (am Anfang der Hülle).
+                  Rahmen, Fläche, Wachstum und der Fokus-Ring gehören damit dem
+                  Baustein; vorher war das ein eigener Rahmen um ein
+                  durchsichtiges `textarea`. */}
+              <TextField
+                form="multiline"
+                ref={textareaRef}
+                value={inputText}
+                onChange={setInputText}
+                ariaLabel={t('chat.input.label')}
+                placeholder={editingMessageId ? t('chat.input.placeholderEdit') : t('chat.input.placeholder')}
+                rows={1}
+                maxRows={5}
+                onKeyDown={handleKeyPress}
+                onFocus={() => setShowEmojiPicker(false)}
+                buttons={[{
+                  icon: Smile,
+                  label: t('chat.emoji.insert'),
+                  onClick: () => setShowEmojiPicker((v) => !v),
+                  pressed: showEmojiPicker,
+                  side: 'start',
+                }]}
+                className="flex-1"
+              />
 
               {inputText.trim() ? (
                 <Button
