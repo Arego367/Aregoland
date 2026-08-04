@@ -193,9 +193,10 @@ function seedStorage(): void {
   // Ein volles Haus, nicht nur Name und Kennung: der Haus-Schirm liest Mitglieder,
   // Kanaele und Raeume und zeigt ohne die nur Zurueck und Menue.
   localStorage.setItem('aregoland_spaces', JSON.stringify([SPACE]));
-  // Eine Aufgabe in der flachen Liste. Die Tages-Ansicht zeigt sie allerdings
-  // NUR, wenn ihr Faelligkeitstag der heutige ist UND der Kalender in der
-  // Tages-Ansicht steht — beides nachgemessen, beides fehlt noch.
+  // Eine freistehende Aufgabe, faellig heute. `loadTasks()` liefert sie
+  // nachweislich (1 Stueck) — die Tages-Ansicht zeigt sie trotzdem nicht
+  // („Aufgaben 0 offen · 0 insg"). Es gibt also noch einen dritten Filter, den
+  // ich nicht gefunden habe; der Bestand steht schon richtig da.
   localStorage.setItem('aregoland_tasks', JSON.stringify([TASK]));
   // Eine Gruppe mit Mitgliedern — das Gruppen-Profil liest Meta und Mitglieder
   // aus zwei getrennten Toepfen und zeigt ohne beide nichts.
@@ -295,14 +296,24 @@ const TASK_LIST = {
   invitedMembers: [{ deviceId: 'AL-TEST-ANNA-0002', displayName: 'Anna Bergmann', addedAt: '2026-03-01T09:00:00.000Z' }],
 };
 
+/**
+ * Heute als `YYYY-MM-DD`. Die Tages-Ansicht zeigt nur, was auf den GERADE
+ * gewaehlten Tag faellt — und der ist beim Aufschlagen heute. Mit einem festen
+ * Datum im Bestand steht dort gar keine Zeile, an der ein Halte-Menue haengen
+ * koennte; genau daran scheiterte der erste Anlauf.
+ */
+function heute(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 const TASK = {
   id: 'task-1',
   title: 'Brot holen',
   done: false,
   createdAt: '2026-03-02T09:00:00.000Z',
   updatedAt: '2026-03-02T09:00:00.000Z',
-  dueDate: '2026-03-05',
-  listId: 'list-1',
+  dueDate: heute(),
   notes: 'Vollkorn, beim Baecker in der Hauptstrasse.',
   priority: 'normal',
 };
