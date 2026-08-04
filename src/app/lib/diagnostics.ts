@@ -67,6 +67,30 @@ import {
   callDiagnosticsCountSince,
   clearCallDiagnostics,
 } from "@/app/lib/call-diagnostics";
+// 959 — Quellen des Einstellungs-Sammlers ({@link getSettingsInfo}). Bewusst die
+// vorhandenen Loader, nicht roher localStorage-Zugriff: sie kennen Standardwerte,
+// Normalisierung und Verwalter-Vorrang (z.B. getRoomFloatingSettings, areLinksAllowed).
+import { loadNotifSettings, NOTIF_SETTINGS_KEY } from "@/app/lib/notif-settings";
+import { loadPushTriggerSettings, PUSH_TRIGGER_KEY, PUSH_TRIGGER_KEYS } from "@/app/lib/push-triggers";
+import { getRoomFloatingSettings, ROOM_FLOATING_KEY } from "@/app/lib/menschen-rooms";
+import { getHelperConfig, listEnabledHelperSpaces, NETWORK_HELPER_KEY } from "@/app/lib/space-helper";
+import {
+  isChildAccount,
+  loadChildCallsEnabled,
+  loadChildWorldMode,
+  loadFskLevel,
+  areChildRoomLikesBlocked,
+  CHILD_ALLOW_LINKS_KEY,
+  FSK_KEY,
+} from "@/app/lib/child-lock";
+import { areLinksAllowed, isLinksLockedByGuardian, SELF_ALLOW_LINKS_KEY } from "@/app/lib/allow-links";
+import { isLinkSafetyEnabled, SELF_LINK_SAFETY_KEY } from "@/app/lib/link-safety";
+import { loadDiscoverableFields, DISCOVERABLE_KEY, DISCOVERABLE_FIELDS_KEY } from "@/app/lib/directory";
+import { loadStorageLimit, formatBytes } from "@/app/lib/storage-limit";
+import { loadTheme, DARK_MODE_KEY, THEME_KEY } from "@/app/lib/theme";
+import { loadDashboardTilePrefs } from "@/app/lib/dashboard-tiles";
+import { LANGUAGE_CODES, LANGUAGES } from "@/app/lib/languages";
+import i18n from "@/i18n/i18n";
 
 // Von vite.config.ts via `define` injiziert (siehe call-diagnostics / SettingsScreen).
 declare const __BUILD_DATE__: string;
@@ -575,6 +599,457 @@ function storagePersistLine(): string {
   return `${grant} · ${ti.storageUsageMb} MB von ${ti.storageQuotaMb} MB belegt`;
 }
 
+/* ══════════════════════════════════════════════════════════════════════════════
+ * 959 — „Meine Einstellungen beilegen": die Schalter-Stellungen des Nutzers
+ * ══════════════════════════════════════════════════════════════════════════════
+ *
+ * Zweiter Sammler neben {@link getTechInfo}/{@link buildTechInfoBlock}. Anlass
+ * (Aras): Sind bei jemandem z.B. die Nachrichten-Benachrichtigungen aus und er
+ * weiß es nicht, sieht der Support das heute nicht — die Schalter-Stellung
+ * erklärt einen großen Teil der Anliegen.
+ *
+ * POSITIV-LISTE, KEIN NEGATIV-FILTER. Jede Zeile steht unten einzeln und
+ * ausbuchstabiert im Code. Was hier nicht steht, geht NIE mit — eine später
+ * dazukommende Einstellung kann also nicht versehentlich mit rausrutschen. Eine
+ * neue Einstellung mitzuschicken heißt: hier bewusst eine Zeile ergänzen.
+ *
+ * NIE MIT REIN: Anzeigename, Spitzname, Profilbild, AL-ID, Geräte-ID/-Name,
+ * Cloud-Zugang (Konto, URL, Bucket, Beschriftung), Kontakt-/Haus-/Verwalter-/
+ * Kind-Namen, eigene Kachel-Beschriftungen, irgendein Freitext. Wo eine
+ * Einstellung an konkreten Häusern/Räumen hängt, geht nur die ANZAHL mit, nie
+ * welche. Streng kennungsfrei wie {@link getTechInfo}.
+ *
+ * DEUTSCH HARTKODIERT — wie {@link buildTechInfoBlock} und {@link getProbeText}:
+ * Das hier ist der Inhalt, der ins Anliegen geht, kein UI-Chrome. Die Liste unter
+ * dem Schalter im Support-Chat zeigt exakt diese Zeilen; nur so heißt „du siehst,
+ * was mitgeht" wirklich, was es sagt. Über i18n übersetzte Labels würden die
+ * Vorschau vom tatsächlich Gesendeten trennen — und der Support liest deutsch.
+ *
+ * KEIN NETZ, KEIN SERVER: alles kommt aus dem localStorage dieses Geräts bzw. aus
+ * Browser-Zuständen (Berechtigung, Hülle). Der Sammler schreibt nichts.
+ */
+
+/** Marker-/Trenn-Kopf des Einstellungs-Blocks (auch De-Dupe-Marker). */
+export const SETTINGS_INFO_MARKER = "════ Meine Einstellungen (ohne persönliche Kennungen) ════";
+
+// Schlüssel ohne eigene exportierte Konstante in ihrem Modul — hier benannt, damit
+// die „(Standard)"-Erkennung sie prüfen kann. Wird einer davon umbenannt, meldet
+// diese Liste den Wert danach als Standard; die Herkunft steht deshalb dabei.
+/** Profil-Sichtbarkeit (`MenschenSettingsTab.tsx`, `loadPrivacyVisibility`). */
+const PRIVACY_VISIBILITY_KEY = "aregoland_privacy_visibility";
+/** Wolke-Sicherung an/aus (`cloud-backup-engine.ts`, `isCloudBackupEnabled`). */
+const CLOUD_BACKUP_ENABLED_KEY = "aregoland_cloud_backup_enabled";
+/** Wolke-Anbieter-Verzeichnis (`cloud-index-sync.ts`, Datensatz-Art `providerAccountRef`). */
+const CLOUD_PROVIDERS_KEY = "aregoland_cloud_index_providers";
+/** Häuser-Liste — nur für die id, um Stumm-Stellungen zu zählen (`menschen-rooms.ts`). */
+const SPACES_KEY = "aregoland_spaces";
+/** UI-Sprache (`AppSettingsTab.tsx` / `guardian-settings.ts`). */
+const LANGUAGE_KEY = "aregoland_language";
+/** Startbildschirm (`StartScreenSettingsTab.tsx` / `App.tsx`). */
+const START_SCREEN_KEY = "aregoland_start_screen";
+
+/** Gliederung der Werte-Liste. Reihenfolge = Anzeige- und Block-Reihenfolge. */
+export type SettingsGroupId =
+  | "notifications"
+  | "calls"
+  | "links"
+  | "visibility"
+  | "account"
+  | "storage"
+  | "display";
+
+/** Überschriften der Gruppen, in Anzeige-Reihenfolge. */
+export const SETTINGS_GROUPS: ReadonlyArray<{ id: SettingsGroupId; title: string }> = [
+  { id: "notifications", title: "Benachrichtigungen" },
+  { id: "calls", title: "Anrufe & Netz" },
+  { id: "links", title: "Links" },
+  { id: "visibility", title: "Sichtbarkeit" },
+  { id: "account", title: "Konto" },
+  { id: "storage", title: "Speicher & Wolke" },
+  { id: "display", title: "Darstellung" },
+];
+
+export interface SettingsInfoRow {
+  group: SettingsGroupId;
+  /** Deutsches Label — steht so in der Liste UND im gesendeten Block. */
+  label: string;
+  /** Fertiger Wert-Text ("an", "aus", "FSK 12", "2 von 7 Häusern stumm"). */
+  value: string;
+  /**
+   * true = der Nutzer hat diese Einstellung nie angefasst, der Wert ist der
+   * eingebaute Standard. Wichtig für den Support (Aras): sonst sieht man nicht,
+   * ob ein „aus" gewollt war oder nur nie eingeschaltet wurde.
+   */
+  isDefault: boolean;
+}
+
+const onOff = (on: boolean) => (on ? "an" : "aus");
+
+/** Gespeichertes JSON-Objekt eines Schlüssels roh lesen — Basis der Standard-Erkennung. */
+function readStoredObject(key: string): Record<string, unknown> | null {
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw === null) return null;
+    const parsed: unknown = JSON.parse(raw);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Steht dieser Schlüssel überhaupt im Speicher? Nein = der Standard greift. */
+function isStoredKey(key: string): boolean {
+  try {
+    return localStorage.getItem(key) !== null;
+  } catch {
+    return false;
+  }
+}
+
+/** Prüfer „steht dieses Feld wirklich im gespeicherten Objekt?" — einmal parsen, oft fragen. */
+function storedFieldProbe(key: string): (field: string) => boolean {
+  const stored = readStoredObject(key);
+  return (field: string) => !!stored && Object.prototype.hasOwnProperty.call(stored, field);
+}
+
+/**
+ * Kompakte Zeile für eine Gruppe gleichartiger Schalter: nennt nur die
+ * AUSgeschalteten. Alles an → „alle an". So bleibt die Liste lesbar, ohne dass
+ * eine abgeschaltete Meldungs-Art untergeht.
+ */
+function offListValue(labels: ReadonlyArray<[label: string, on: boolean]>): string {
+  const off = labels.filter(([, on]) => !on).map(([label]) => label);
+  if (off.length === 0) return "alle an";
+  if (off.length === labels.length) return "alle aus";
+  return `aus: ${off.join(", ")}`;
+}
+
+/** „in keinem Haus" / „in 1 Haus" / „in 3 Häusern" — immer nur die Anzahl, nie welche. */
+function inHouses(n: number): string {
+  if (n === 0) return "in keinem Haus";
+  return n === 1 ? "in 1 Haus" : `in ${n} Häusern`;
+}
+
+/** Zählt Häuser/Räume mit einer bestimmten Benachrichtigungs-Stellung — nur die Anzahl, nie welche. */
+function countSpacesWithMutedNotifications(): { muted: number; total: number } {
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem(SPACES_KEY) ?? "[]");
+    if (!Array.isArray(raw)) return { muted: 0, total: 0 };
+    // Bewusst NUR die id jedes Hauses anfassen (für die Stellung), nie Name/Bild.
+    const ids = raw
+      .map((s) => (s && typeof s === "object" ? (s as { id?: unknown }).id : null))
+      .filter((id): id is string => typeof id === "string");
+    // Über den Loader, nicht roh: `getRoomFloatingSettings` normalisiert einen alten
+    // "all"-Wert ohne `modeChosen` still auf "mentions" — ein roher Parse läge falsch.
+    const muted = ids.filter((id) => getRoomFloatingSettings(id).notifications === "muted").length;
+    return { muted, total: ids.length };
+  } catch {
+    return { muted: 0, total: 0 };
+  }
+}
+
+/** Anbieter-ARTEN der Wolke-Sicherung — nur die Art, nie Konto, Beschriftung, URL oder Bucket. */
+function cloudProviderKinds(): string[] {
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem(CLOUD_PROVIDERS_KEY) ?? "[]");
+    if (!Array.isArray(raw)) return [];
+    const kinds = new Set<string>();
+    for (const rec of raw) {
+      // Positiv-Liste auch hier: aus dem Datensatz wird AUSSCHLIESSLICH das Feld
+      // `provider` gelesen. `id`, `label` und `config` tragen Konto/Endpunkt.
+      const p = rec && typeof rec === "object" ? (rec as { provider?: unknown }).provider : null;
+      if (typeof p === "string" && CLOUD_PROVIDER_LABELS[p]) kinds.add(CLOUD_PROVIDER_LABELS[p]);
+    }
+    return [...kinds];
+  } catch {
+    return [];
+  }
+}
+
+/** Bekannte Anbieter-Arten. Was nicht drin steht, geht nicht mit (Positiv-Liste). */
+const CLOUD_PROVIDER_LABELS: Record<string, string> = {
+  "google-drive": "Google Drive",
+  nextcloud: "Nextcloud",
+  "custom-s3": "S3",
+  webdav: "WebDAV",
+  "aregoland-desktop": "Aregoland-PC",
+};
+
+/** Start-Bildschirm: Positiv-Liste. Ein unbekannter Wert wird nicht ausgegeben. */
+const START_SCREEN_LABELS: Record<string, string> = {
+  dashboard: "Startseite",
+  menschen: "Menschen",
+  calendar: "Alltag",
+  spaces: "Haus",
+  discover: "Entdecken",
+  world: "Welt",
+  cloud: "Wolke",
+};
+
+/** Kacheln der Startseite — feste Modul-Namen, keine eigenen Beschriftungen. */
+const TILE_LABELS: Record<string, string> = {
+  menschen: "Menschen",
+  calendar: "Alltag",
+  kreis: "Kreis",
+  community: "Haus",
+  world: "Welt",
+  discover: "Entdecken",
+  money: "Geld",
+  cloud: "Wolke",
+  diary: "Tagebuch",
+};
+
+/** Schriftgrößen-Stufen (theme.ts `FontSize`) auf deutsch. */
+const FONT_SIZE_LABELS: Record<string, string> = {
+  small: "klein",
+  normal: "normal",
+  large: "groß",
+  xlarge: "sehr groß",
+};
+
+/** Sprach-Code plus Eigenname — der Code allein ist für den Support mehrdeutig. */
+function languageLabel(code: string): string {
+  const name = LANGUAGES.find((l) => l.code === code)?.name;
+  return name ? `${code} — ${name}` : code;
+}
+
+/** Profil-Sichtbarkeit: nur die Stufe, nie die gewählten Kontakt-Kategorien. */
+const VISIBILITY_LABELS: Record<string, string> = {
+  all: "alle",
+  custom: "ausgewählte",
+  none: "niemand",
+};
+
+/**
+ * Die Werte-Liste für die Anzeige unter dem Schalter — und zugleich die Quelle
+ * des gesendeten Blocks ({@link buildSettingsBlock}). Rein lesend.
+ */
+export function getSettingsInfo(): SettingsInfoRow[] {
+  const rows: SettingsInfoRow[] = [];
+  const add = (group: SettingsGroupId, label: string, value: string, isDefault: boolean) =>
+    rows.push({ group, label, value, isDefault });
+
+  // ── Benachrichtigungen ──────────────────────────────────────────────────────
+  const notif = loadNotifSettings();
+  const notifStored = storedFieldProbe(NOTIF_SETTINGS_KEY);
+  add("notifications", "Push (Hauptschalter)", onOff(notif.push), !notifStored("push"));
+  add("notifications", "Nachrichten", onOff(notif.messages), !notifStored("messages"));
+  add("notifications", "Anrufe", onOff(notif.calls), !notifStored("calls"));
+  add("notifications", "Ton", onOff(notif.sounds), !notifStored("sounds"));
+  add(
+    "notifications",
+    "Weck-Meldung je Art",
+    offListValue([
+      ["Kontakte", notif.contact],
+      ["Kalender", notif.calendar],
+      ["Aufgaben", notif.task],
+      ["Listen", notif.list],
+      ["Dateien", notif.files],
+      ["Kreis-Momente", notif.moments],
+      ["Familie/Verwalter", notif.family],
+      ["Haus/Raum", notif.spaces],
+      ["Erinnerungen", notif.reminders],
+    ]),
+    !["contact", "calendar", "task", "list", "files", "moments", "family", "spaces", "reminders"].some(notifStored),
+  );
+  add(
+    "notifications",
+    "Erinnerung nennt den Termin",
+    onOff(notif.reminderTitle),
+    !notifStored("reminderTitle"),
+  );
+
+  const triggers = loadPushTriggerSettings();
+  const triggerStored = storedFieldProbe(PUSH_TRIGGER_KEY);
+  add(
+    "notifications",
+    "Push-Trigger (Aufgaben & Listen)",
+    offListValue([
+      ["Aufgabe erledigt", triggers.task_member_done],
+      ["Aufgabe verschoben", triggers.task_member_snoozed],
+      ["Listen-Punkt erledigt", triggers.list_item_member_done],
+      ["Schwelle erreicht", triggers.task_threshold_reached],
+      ["Oberaufgabe automatisch fertig", triggers.task_parent_auto_done],
+      ["Aufgabe gemeldet", triggers.task_member_reported],
+      ["Freigabe entschieden", triggers.task_approval_decided],
+    ]),
+    !PUSH_TRIGGER_KEYS.some((k) => triggerStored(k)),
+  );
+
+  // System-Zustände (keine gespeicherte Wahl) — es gibt hier keinen „Standard".
+  add("notifications", "System-Berechtigung", notificationPermission(), false);
+  add("notifications", "Weck-Kanal", wakeChannelLabel(), false);
+
+  const spaces = countSpacesWithMutedNotifications();
+  add(
+    "notifications",
+    "Häuser stummgeschaltet",
+    `${spaces.muted} von ${spaces.total}`,
+    !isStoredKey(ROOM_FLOATING_KEY),
+  );
+
+  // ── Anrufe & Netz ───────────────────────────────────────────────────────────
+  const isChild = isChildAccount();
+  if (isChild) {
+    // Nur beim Kind-Konto sinnvoll: beim Erwachsenen gibt es keinen Verwalter-Wert.
+    const childCalls = loadChildCallsEnabled();
+    add(
+      "calls",
+      "Anrufe fürs Kind erlaubt",
+      childCalls === false ? "aus" : "an",
+      childCalls === undefined,
+    );
+  }
+  const helperSpaces = listEnabledHelperSpaces();
+  add("calls", "Netzwerk-Helfer aktiv", inHouses(helperSpaces.length), !isStoredKey(NETWORK_HELPER_KEY));
+  // Nur die ANZAHL der Häuser mit erlaubtem Mobilfunk-Relay, nie welche.
+  const relaySpaces = helperSpaces.filter((id) => getHelperConfig(id).mobileData);
+  add("calls", "Mobilfunk-Relay erlaubt", inHouses(relaySpaces.length), !isStoredKey(NETWORK_HELPER_KEY));
+
+  // ── Links ───────────────────────────────────────────────────────────────────
+  const linksByGuardian = isLinksLockedByGuardian();
+  add(
+    "links",
+    "Links erlauben",
+    `${onOff(areLinksAllowed())}${linksByGuardian ? " (vom Verwalter gesetzt)" : ""}`,
+    !isStoredKey(linksByGuardian ? CHILD_ALLOW_LINKS_KEY : SELF_ALLOW_LINKS_KEY),
+  );
+  add(
+    "links",
+    "Links auf Gefahren prüfen",
+    onOff(isLinkSafetyEnabled()),
+    !isStoredKey(SELF_LINK_SAFETY_KEY),
+  );
+
+  // ── Sichtbarkeit ────────────────────────────────────────────────────────────
+  add(
+    "visibility",
+    "Im Verzeichnis auffindbar",
+    onOff(readFlag(DISCOVERABLE_KEY, "true")),
+    !isStoredKey(DISCOVERABLE_KEY),
+  );
+  const fields = loadDiscoverableFields();
+  add(
+    "visibility",
+    "Auffindbar über",
+    // Nur WELCHE Feld-ARTEN freigegeben sind — nie deren Inhalt (Name, Spitzname, AL-ID).
+    offListValue([
+      ["AL-ID", fields.alId],
+      ["Vorname", fields.firstName],
+      ["Nachname", fields.lastName],
+      ["Spitzname", fields.nickname],
+    ]),
+    !isStoredKey(DISCOVERABLE_FIELDS_KEY),
+  );
+  const privacy = readStoredObject(PRIVACY_VISIBILITY_KEY);
+  const level = (field: string, fallback: string) => {
+    const v = privacy?.[field];
+    return VISIBILITY_LABELS[typeof v === "string" ? v : fallback] ?? VISIBILITY_LABELS[fallback];
+  };
+  add(
+    "visibility",
+    "Profil sichtbar für",
+    // Nur die Stufe je Bereich; die `*Cats`-Listen (gewählte Kontakt-Kategorien)
+    // bleiben bewusst draußen.
+    `Persönliches: ${level("personal", "all")} · Adresse: ${level("address", "custom")} · ` +
+      `Kontakt: ${level("contact", "custom")} · Sozial: ${level("social", "all")}`,
+    !isStoredKey(PRIVACY_VISIBILITY_KEY),
+  );
+
+  // ── Konto ───────────────────────────────────────────────────────────────────
+  add("account", "Kind-Konto", isChild ? "ja" : "nein", false);
+  add("account", "FSK-Stufe", `FSK ${loadFskLevel()}`, !isStoredKey(FSK_KEY));
+  if (isChild) {
+    // Nur die KATEGORIE einer Verwalter-Sperre, nie wer sie gesetzt hat.
+    const blocked: string[] = [];
+    if (areChildRoomLikesBlocked()) blocked.push("Gefällt-mir");
+    const world = loadChildWorldMode();
+    if (world !== "on") blocked.push(`Welt (${world === "off" ? "aus" : "eingeschränkt"})`);
+    if (loadChildCallsEnabled() === false) blocked.push("Anrufe");
+    if (isLinksLockedByGuardian() && !areLinksAllowed()) blocked.push("Links");
+    add("account", "Vom Verwalter gesperrt", blocked.length ? blocked.join(", ") : "nichts", false);
+  }
+
+  // ── Speicher & Wolke ────────────────────────────────────────────────────────
+  const limit = loadStorageLimit();
+  add("storage", "Speicher-Limit", limit === null ? "unbegrenzt" : formatBytes(limit), limit === null);
+  const backupOn = readFlag(CLOUD_BACKUP_ENABLED_KEY, "true");
+  add("storage", "Wolke-Sicherung", onOff(backupOn), !isStoredKey(CLOUD_BACKUP_ENABLED_KEY));
+  const providers = cloudProviderKinds();
+  add("storage", "Wolke-Anbieter-Art", providers.length ? providers.join(", ") : "keiner eingerichtet", !providers.length);
+
+  // ── Darstellung ─────────────────────────────────────────────────────────────
+  const storedLang = readStoredValue(LANGUAGE_KEY);
+  const langChosen = !!storedLang && LANGUAGE_CODES.has(storedLang);
+  // Ohne eigene Wahl folgt die App der Gerätesprache (resolveInitialLanguage) —
+  // dann zählt der LAUFENDE Wert, nicht "de". Sonst meldete der Block einem
+  // polnisch laufenden Gerät „de (Standard)". Positiv-Liste bleibt: nur ein
+  // bekannter Sprach-Code geht raus.
+  const runningLang = typeof i18n.language === "string" ? i18n.language.split("-")[0] : "";
+  add(
+    "display",
+    "Sprache",
+    languageLabel(langChosen ? storedLang : LANGUAGE_CODES.has(runningLang) ? runningLang : "de"),
+    !langChosen,
+  );
+  const theme = loadTheme();
+  const themeStored = storedFieldProbe(THEME_KEY);
+  add("display", "Erscheinungsbild", theme.dark ? "dunkel" : "hell", !isStoredKey(DARK_MODE_KEY));
+  add("display", "Schriftgröße", FONT_SIZE_LABELS[theme.fontSize] ?? "normal", !themeStored("fontSize"));
+  add("display", "Bewegung reduziert", onOff(theme.reduceMotion), !themeStored("reduceMotion"));
+  const start = readStoredValue(START_SCREEN_KEY);
+  add(
+    "display",
+    "Startbildschirm",
+    (start && START_SCREEN_LABELS[start]) || START_SCREEN_LABELS.dashboard,
+    !start || !START_SCREEN_LABELS[start],
+  );
+  // Nur die festen Modul-Namen der ausgeblendeten Kacheln — eigene Beschriftungen
+  // (`customLabel`) sind Freitext und bleiben draußen.
+  const hidden = loadDashboardTilePrefs()
+    .filter((p) => !p.visible)
+    .map((p) => TILE_LABELS[p.id])
+    .filter((label): label is string => !!label);
+  add("display", "Ausgeblendete Module", hidden.length ? hidden.join(", ") : "keine", !hidden.length);
+
+  return rows;
+}
+
+/** Einzelnen String-Wert roh lesen (nur für Schlüssel, die keinen Loader haben). */
+function readStoredValue(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+/** Schalter, der als String abgelegt ist ("1"/"true") — an, wenn er genau so dasteht. */
+function readFlag(key: string, onValue: string): boolean {
+  return readStoredValue(key) === onValue;
+}
+
+/**
+ * Den Einstellungs-Block als anhängbaren Text bauen. Deutsche Labels wie in
+ * {@link buildTechInfoBlock}. Geht nur mit, wenn der Nutzer den Schalter
+ * „Meine Einstellungen beilegen" eingeschaltet hat.
+ */
+export function buildSettingsBlock(): string {
+  const rows = getSettingsInfo();
+  const lines: string[] = [SETTINGS_INFO_MARKER];
+  for (const group of SETTINGS_GROUPS) {
+    const groupRows = rows.filter((r) => r.group === group.id);
+    if (!groupRows.length) continue;
+    lines.push(`— ${group.title} —`);
+    for (const r of groupRows) {
+      lines.push(`${r.label}: ${r.value}${r.isDefault ? " (Standard)" : ""}`);
+    }
+  }
+  return lines.join("\n");
+}
+
 /**
  * Einmal-Schnappschuss des Push-Zustands — beim EINschalten der Push-Sonde
  * aufgerufen (ProbeSection), damit gleich oben im Mitschnitt steht, ob die
@@ -582,15 +1057,23 @@ function storagePersistLine(): string {
  * das ist die erste Frage bei „ich werde nicht benachrichtigt".
  */
 export function snapshotPushState(): void {
-  const info = getShellInfo();
-  let perm = "unbekannt";
+  logDiag("push", "Zustand beim Einschalten", `Berechtigung=${notificationPermission()} Weck-Kanal=${wakeChannelLabel()}`);
+}
+
+/** Roher Stand der System-Berechtigung fürs Benachrichtigen ("granted"/"denied"/"default"). */
+function notificationPermission(): string {
   try {
-    if (typeof Notification !== "undefined") perm = Notification.permission;
+    if (typeof Notification !== "undefined") return Notification.permission;
   } catch {
     /* kein Notification-API (alte WebView) — bleibt unbekannt */
   }
-  const wake = info ? (info.fcmAvailable ? "FCM" : "keiner") : isNativeShell() ? "nativ" : "Web-Push/PWA";
-  logDiag("push", "Zustand beim Einschalten", `Berechtigung=${perm} Weck-Kanal=${wake}`);
+  return "unbekannt";
+}
+
+/** Über welchen Kanal kann dieses Gerät bei geschlossener App geweckt werden? */
+function wakeChannelLabel(): string {
+  const info = getShellInfo();
+  return info ? (info.fcmAvailable ? "FCM" : "keiner") : isNativeShell() ? "nativ" : "Web-Push/PWA";
 }
 
 /**

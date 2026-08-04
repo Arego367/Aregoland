@@ -3,7 +3,7 @@
 import type { MenschenEntry } from "@/app/lib/menschen";
 import { countUnseenChannels } from "@/app/lib/space-chat-unread";
 
-const ROOM_FLOATING_KEY = "aregoland_room_floating";
+export const ROOM_FLOATING_KEY = "aregoland_room_floating";
 const SPACES_KEY = "aregoland_spaces";
 const SPACE_CHATS_KEY = "aregoland_space_chats";
 

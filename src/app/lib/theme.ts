@@ -12,7 +12,7 @@
 // Hell/Dunkel die Helligkeit behält und nur der Farbton/die Sättigung wandert.
 
 export const DARK_MODE_KEY = "aregoland_dark_mode";
-const THEME_KEY = "aregoland_theme";
+export const THEME_KEY = "aregoland_theme";
 // Benannte Themes (405e): die gespeicherten Profile pro Gerät. Reine
 // Stil-Parameter (ThemeConfig) — kein Hintergrundbild, keine Personendaten.
 const THEME_PROFILES_KEY = "aregoland_theme_profiles";

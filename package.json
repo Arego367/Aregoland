@@ -88,6 +88,7 @@
     "test:collapsible-header": "playwright test tests/collapsible-header.spec.ts",
     "test:palette-color": "tsx tests/palette-color.smoke.mjs",
     "test:support-poll": "tsx tests/support-poll.smoke.mjs",
+    "test:settings-info": "tsx tests/settings-info.smoke.mjs",
     "test:support-poll-storm": "playwright test tests/support-poll-storm.spec.ts"
   },
   "dependencies": {

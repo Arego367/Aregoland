@@ -744,6 +744,22 @@ SMOKE_TESTS=(
   #       vor dem Eintragen: Deckel entfernt, 404-Bremse entfernt, Vorfahrt entfernt,
   #       Wiederbelebungs-Schutz entfernt → je rot, zurueckgedreht → gruen.
   tests/support-poll.smoke.mjs
+  # EINSTELLUNGS-SAMMLER am Support-Anliegen (959): Der Nutzer kann seine
+  #       Schalter-Stellungen beilegen, damit der Support sieht, dass z.B. die
+  #       Nachrichten-Meldungen aus sind. Was mitgeht, ist eine POSITIV-LISTE im
+  #       Code — und genau die ist still brechbar: Jede Einstellung, die der
+  #       Sammler anfasst, liegt in einem Objekt, das nebenan Kennungen und
+  #       Freitext fuehrt (Haus-Name neben der Haus-id, Cloud-Konto+URL neben der
+  #       Anbieter-Art, eigene Kachel-Beschriftung neben der Modul-id, EUDI-Hash
+  #       neben der FSK-Stufe). Ein Feld zu viel gelesen, und persoenliche Daten
+  #       stehen im Anliegen — ohne dass irgendetwas kaputt AUSSIEHT. Der Test
+  #       fuellt darum jede dieser Einstellungen mit Gift-Werten und prueft, dass
+  #       keiner im Block auftaucht; dazu die "(Standard)"-Marke, ohne die der
+  #       Support ein gewolltes "aus" nicht von einem nie eingeschalteten Schalter
+  #       unterscheiden kann. Gegenproben vor dem Eintragen: Anbieter-Konto statt
+  #       Anbieter-Art, Haus-Namen statt Anzahl, Standard-Marke immer an, eigene
+  #       Kachel-Beschriftung statt Modul-Name → je rot, zurueckgedreht → gruen.
+  tests/settings-info.smoke.mjs
 )
 
 # ── Signaling-Server-Abhaengigkeiten VOR Phase 1 sicherstellen ──────────────

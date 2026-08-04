@@ -27,7 +27,7 @@
  */
 
 const IDENTITY_KEY = "aregoland_identity";
-const FSK_KEY = "aregoland_fsk";
+export const FSK_KEY = "aregoland_fsk";
 const APPROVED_KEY = "aregoland_guardian_approved";
 /** Verwalter-Freigabe der Haus-„Gefällt-mir"/Upvote-Zähler fürs Kind (552h). */
 export const CHILD_ROOM_LIKES_KEY = "aregoland_child_room_likes";
