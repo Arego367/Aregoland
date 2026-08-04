@@ -52,6 +52,9 @@ const BEKANNTE_BEFUNDE: Record<string, string> = {
   'menschen/reiter-editor · tap · Schließen': 'x im Kopf misst 22 px',
   'menschen/reiter-editor · tap · Freunde': 'seiten-eigene Auswahl-Pille 30 px hoch',
   'menschen/reiter-editor · tap · Familie Wilkat': 'seiten-eigene Auswahl-Pille 30 px hoch',
+  // Derselbe Editor, nur ueber die Einstellungs-Seite geoeffnet statt direkt —
+  // faellt mit dem x im Kopf zusammen mit der Zeile darueber weg.
+  'menschen/reiter-einstellungen · tap · Schließen': 'x im Kopf misst 22 px (gleiche Stelle wie oben)',
 
 };
 
@@ -88,10 +91,14 @@ async function measure(page: Page, caseId: string, dark: boolean): Promise<Measu
     { caseId, dark },
   );
 
-  // Ein Menue haengt erst aufgeklappt am Dokument-Rumpf. Der Klick muss ein
-  // ECHTER sein — das Menue-Primitiv horcht auf `pointerdown`, ein
-  // `element.click()` aus dem Seiten-Kontext laesst es zu.
-  if (trigger) await page.click(trigger);
+  // Den Weg zum Dialog abklappern: meist ein Knopf, manchmal erst die Karte
+  // aufklappen und dann der Knopf darin. Die Klicks muessen ECHTE sein — das
+  // Menue-Primitiv horcht auf `pointerdown`, ein `element.click()` aus dem
+  // Seiten-Kontext laesst es zu.
+  for (const step of trigger) {
+    await page.click(step);
+    await page.waitForTimeout(150);
+  }
 
   return page.evaluate(async () => {
     const mount = await import('/tests/ui-standard-audit.mount.ts');

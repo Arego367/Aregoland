@@ -41,6 +41,9 @@ import AppMenu, { AppMenuDotsButton } from '@/app/components/AppMenu';
 import WeatherScreen from '@/app/components/WeatherScreen';
 import DiaryScreen from '@/app/components/DiaryScreen';
 import { ThemeSettingsSections } from '@/app/components/settings/ThemeTab';
+import { AppLockSettingsSections } from '@/app/components/settings/AppLockTab';
+import ProfilesTab from '@/app/components/settings/ProfilesTab';
+import MenschenSettingsTab from '@/app/components/settings/MenschenSettingsTab';
 
 export const HOST_ID = 'ui-standard-audit-host';
 
@@ -73,6 +76,10 @@ function seedStorage(): void {
   localStorage.setItem('aregoland_identity', JSON.stringify(IDENTITY));
   localStorage.setItem('aregoland_contacts', JSON.stringify(CONTACTS));
   localStorage.setItem('aregoland_al_id', 'AL-TEST-SELBST-0001');
+  // Ohne EUDI-Anker zeigen mehrere Einstellungs-Seiten statt ihres Inhalts nur
+  // ein Tor („Zur FSK-Sektion") — dahinter gaebe es keinen Dialog zu messen.
+  localStorage.setItem('aregoland_eudi_hash', 'ui-standard-audit-anker');
+  localStorage.setItem('aregoland_device_trusted', 'true');
   localStorage.setItem(
     'aregoland_fsk',
     JSON.stringify({ level: 18, verified: true, verifiedAt: '2026-01-01T08:00:00.000Z', method: 'eudi', eudiHash: 'ui-standard-audit' }),
@@ -189,7 +196,7 @@ const VERSIONS = [
  * Alle Faelle, die gemessen werden. Der Schluessel ist die Kennung im Bericht,
  * `deck` das Modul-Deckblatt, aus dem der Fall stammt.
  */
-export const CASES: Record<string, { deck: string; render: () => React.ReactElement; open?: string }> = {
+export const CASES: Record<string, { deck: string; render: () => React.ReactElement; open?: string[] }> = {
   // ── 911 Haus ────────────────────────────────────────────────────────────
   'haus/teilnehmer-blatt': {
     deck: '911',
@@ -366,7 +373,7 @@ export const CASES: Record<string, { deck: string; render: () => React.ReactElem
   // ── 914 Mein Konto ──────────────────────────────────────────────────────
   'konto/erscheinungsbild-speichern': {
     deck: '914',
-    open: 'button:has-text("Jetzige Einstellung speichern")',
+    open: ['button:has-text("Jetzige Einstellung speichern")'],
     render: () =>
       React.createElement(
         'div',
@@ -375,12 +382,53 @@ export const CASES: Record<string, { deck: string; render: () => React.ReactElem
       ),
   },
 
+  'konto/pin-einrichten': {
+    deck: '914',
+    // Der PIN-Dialog haengt am Schalter „PIN" in der aufgeklappten Karte.
+    open: ['button[role="switch"]'],
+    render: () =>
+      React.createElement(
+        'div',
+        { style: { padding: 16 } },
+        React.createElement(AppLockSettingsSections, { openSection: 'appLockPin', onToggle: NOOP } as never),
+      ),
+  },
+  'konto/profil-anlegen': {
+    deck: '914',
+    open: ['button:has-text("Erstellen")'],
+    render: () =>
+      React.createElement(ProfilesTab, {
+        onBack: NOOP,
+        onNavigateFsk: NOOP,
+        onOpenProfile: NOOP,
+        onOpenQRCode: NOOP,
+        onOpenSettings: NOOP,
+        onOpenHelp: NOOP,
+        onOpenSearch: NOOP,
+      } as never),
+  },
+  'menschen/reiter-einstellungen': {
+    deck: '913',
+    // Erst die Karte „Reiter" aufklappen, dann den Knopf darin.
+    open: ['button:has-text("Reiter")', 'button:has-text("Neuer Reiter")'],
+    render: () =>
+      React.createElement(MenschenSettingsTab, {
+        onBack: NOOP,
+        t: i18n.t.bind(i18n),
+        onOpenProfile: NOOP,
+        onOpenQRCode: NOOP,
+        onOpenSettings: NOOP,
+        onOpenHelp: NOOP,
+        onOpenSearch: NOOP,
+      } as never),
+  },
+
   // ── 917 Wetter ──────────────────────────────────────────────────────────
   'wetter/ort-suchen': {
     deck: '917',
     // Ohne gespeicherten Ort zeigt der Schirm seinen Leer-Zustand — von dort
     // fuehrt der Knopf „Heimat auswaehlen" in das Such-Fenster.
-    open: 'button:has-text("Heimat auswählen")',
+    open: ['button:has-text("Heimat auswählen")'],
     render: () =>
       React.createElement(WeatherScreen, {
         onBack: NOOP,
@@ -394,7 +442,7 @@ export const CASES: Record<string, { deck: string; render: () => React.ReactElem
   // ── 918 Tagebuch ────────────────────────────────────────────────────────
   'tagebuch/eintrag-lesen': {
     deck: '918',
-    open: 'button:has-text("Ein langer Tag")',
+    open: ['button:has-text("Ein langer Tag")'],
     render: () =>
       React.createElement(DiaryScreen, {
         onBack: NOOP,
@@ -486,7 +534,7 @@ export const CASES: Record<string, { deck: string; render: () => React.ReactElem
     deck: '0.1.33',
     // Ein Menue haengt erst am Dokument-Rumpf, wenn es aufgeklappt ist — der
     // Ausloeser muss also gedrueckt werden, sonst gibt es keine Portal-Ebene.
-    open: '[aria-label="Menue zu Urlaubsbilder-2026.zip"]',
+    open: ['[aria-label="Menue zu Urlaubsbilder-2026.zip"]'],
     render: () =>
       React.createElement(
         'div',
@@ -541,12 +589,15 @@ export async function mountCase(caseId: string, dark: boolean): Promise<void> {
 }
 
 /**
- * Ausloeser, der erst gedrueckt werden muss (Menues haengen erst aufgeklappt am
- * Dokument-Rumpf). Gedrueckt wird von der Spec aus mit einem ECHTEN Klick —
- * `element.click()` reicht nicht, das Menue-Primitiv horcht auf `pointerdown`.
+ * Weg zum Dialog: die Ausloeser, die der Reihe nach gedrueckt werden muessen.
+ *
+ * Meist einer (der Knopf, der den Dialog aufmacht), manchmal zwei — steckt der
+ * Knopf in einer zugeklappten Karte, muss erst die Karte auf. Gedrueckt wird von
+ * der Spec aus mit ECHTEN Klicks: `element.click()` reicht nicht, das
+ * Menue-Primitiv horcht auf `pointerdown`.
  */
-export function caseTrigger(caseId: string): string | null {
-  return CASES[caseId]?.open ?? null;
+export function caseTrigger(caseId: string): string[] {
+  return CASES[caseId]?.open ?? [];
 }
 
 /** Aufraeumen zwischen zwei Faellen — sonst stapeln sich die Portal-Ebenen. */
