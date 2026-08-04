@@ -773,8 +773,7 @@
       "veryPoor": "sehr schlecht",
       "extremelyPoor": "extrem schlecht"
     },
-    "airDetailShow": "Details anzeigen",
-    "airDetailHide": "Details ausblenden",
+    "airDetailTitle": "Details",
     "pm25": "Feinstaub PM2,5",
     "pm10": "Feinstaub PM10",
     "no2": "Stickstoffdioxid",
@@ -810,8 +809,7 @@
       "high": "Hochwasser",
       "low": "Niedrigwasser"
     },
-    "waterDetailShow": "Wellen-Details anzeigen",
-    "waterDetailHide": "Wellen-Details ausblenden",
+    "waterDetailTitle": "Wellen-Details",
     "windWaves": "Wind-Wellen",
     "swellWaves": "Schwell-Wellen (Dünung)",
     "compass": {

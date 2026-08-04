@@ -21,6 +21,7 @@ import {
 import CircleOfPeople from "../icons/CircleOfPeople";
 import { SortableList, useSortableItem, moveItem } from "@/app/components/ui/DragDrop";
 import Toggle from "../Toggle";
+import TextField from "../TextField";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
 import Button from "../Button";
@@ -554,19 +555,16 @@ function TilePersonalizeDialog({ pref, onClose, onLabel, onTone, onIcon, onPickI
       </div>
 
       <div className="space-y-5 max-h-[60vh] overflow-y-auto">
-        {/* Name */}
-        <div className="space-y-1.5">
-          <label htmlFor="tile-name" className="text-sm font-semibold text-fg">{t("startScreen.personalizeName")}</label>
-          <input
-            id="tile-name"
-            type="text"
-            value={name}
-            maxLength={24}
-            placeholder={defaultLabel}
-            onChange={(e) => { setName(e.target.value); onLabel(e.target.value); }}
-            className="w-full px-3 py-2.5 rounded-xl bg-surface-2 border border-line text-fg text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent min-h-[44px]"
-          />
-        </div>
+        {/* Name — Eingabefeld aus dem Baustein (0.1.37); vorher ein rohes
+            `input` mit selbst zusammengesetzten Klassen. */}
+        <TextField
+          id="tile-name"
+          label={t("startScreen.personalizeName")}
+          value={name}
+          maxLength={24}
+          placeholder={defaultLabel}
+          onChange={(v) => { setName(v); onLabel(v); }}
+        />
 
         {/* Farbe */}
         <div className="space-y-2">

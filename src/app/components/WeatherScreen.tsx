@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  ChevronDown,
   Home,
   Locate,
   MapPin,
@@ -12,6 +11,9 @@ import {
 } from 'lucide-react';
 import AppHeader from './AppHeader';
 import Button from './Button';
+import ChoicePills from './ChoicePills';
+import CollapsibleSection from './CollapsibleSection';
+import TextField from './TextField';
 import { CenteredDialog, DialogTitle } from '@/app/components/ui/AppDialog';
 import { loadIdentity } from '@/app/auth/identity';
 
@@ -665,16 +667,17 @@ export default function WeatherScreen({
         className="flex flex-col overflow-hidden max-h-[80vh]"
       >
         <DialogTitle className="sr-only">{t('weather.searchTitle')}</DialogTitle>
-        <div className="flex items-center gap-3 px-4 py-3 border-b border-line">
-          <Search size={18} className="text-fg-muted shrink-0" aria-hidden="true" />
-          <input
-            autoFocus
-            type="text"
+        <div className="flex items-center gap-2 px-4 py-3 border-b border-line">
+          {/* Suchfeld aus dem Baustein (0.1.37, Form `search`) — Lupe und
+              Leeren-Kreuz gehören ihm, vorher stand hier ein rohes `input`. */}
+          <TextField
+            form="search"
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={setSearchQuery}
             placeholder={t('weather.searchPlaceholder')}
-            aria-label={t('weather.searchPlaceholder')}
-            className="flex-1 bg-transparent text-fg placeholder:text-fg-muted outline-none text-sm"
+            ariaLabel={t('weather.searchPlaceholder')}
+            autoFocus
+            className="flex-1 min-w-0"
           />
           <button
             onClick={() => setSearchOpen(false)}
@@ -1005,25 +1008,17 @@ function renderAirQuality({
       >
         <div className={`h-full ${barColor}`} style={{ width: `${barPct}%` }} />
       </div>
-      <button
-        type="button"
-        onClick={() => setAirDetailOpen((v) => !v)}
-        aria-expanded={airDetailOpen}
-        aria-controls="weather-air-detail"
-        className="mt-3 flex items-center gap-1 text-xs text-accent hover:text-accent focus-visible:ring-2 focus-visible:ring-accent rounded min-h-[44px]"
+      {/* Aufklapper aus dem Baustein (0.1.36, Variante `inline`) — der Pfeil,
+          seine Drehung, die Auf-/Zu-Geste und die Verbindung Kopf ↔ Inhalt
+          gehören ihm. Vorher stand hier eine eigene Klapp-Mechanik. */}
+      <CollapsibleSection
+        variant="inline"
+        className="mt-3"
+        title={t('weather.airDetailTitle')}
+        isOpen={airDetailOpen}
+        onToggle={() => setAirDetailOpen((v) => !v)}
       >
-        <ChevronDown
-          size={14}
-          aria-hidden="true"
-          className={`transition-transform ${airDetailOpen ? 'rotate-180' : ''}`}
-        />
-        {airDetailOpen ? t('weather.airDetailHide') : t('weather.airDetailShow')}
-      </button>
-      {airDetailOpen && (
-        <dl
-          id="weather-air-detail"
-          className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs"
-        >
+        <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
           <dt className="text-fg-muted">{t('weather.pm25')}</dt>
           <dd className="text-fg text-end tabular-nums">
             {airSnapshot.current.pm2_5.toFixed(1)} µg/m³
@@ -1041,7 +1036,7 @@ function renderAirQuality({
             {airSnapshot.current.ozone.toFixed(1)} µg/m³
           </dd>
         </dl>
-      )}
+      </CollapsibleSection>
     </section>
   );
 }
@@ -1166,81 +1161,68 @@ function renderMarine({
         </div>
       )}
       {hasDetail && (
-        <>
-          <button
-            type="button"
-            onClick={() => setMarineDetailOpen((v) => !v)}
-            aria-expanded={marineDetailOpen}
-            aria-controls="weather-marine-detail"
-            className="mt-3 flex items-center gap-1 text-xs text-accent hover:text-accent focus-visible:ring-2 focus-visible:ring-accent rounded min-h-[44px]"
-          >
-            <ChevronDown
-              size={14}
-              aria-hidden="true"
-              className={`transition-transform ${marineDetailOpen ? 'rotate-180' : ''}`}
-            />
-            {marineDetailOpen ? t('weather.waterDetailHide') : t('weather.waterDetailShow')}
-          </button>
-          {marineDetailOpen && (
-            <div
-              id="weather-marine-detail"
-              className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs"
-            >
-              {hasWindWave && (
-                <>
-                  <span className="col-span-2 text-fg-muted mt-1">{t('weather.windWaves')}</span>
-                  <span className="text-fg-muted ps-3">{t('weather.waveHeight')}</span>
-                  <span className="text-fg text-end tabular-nums">
-                    {(m.windWaveHeight ?? 0).toFixed(2)} m
-                  </span>
-                  {m.windWaveDirection !== null && (
-                    <>
-                      <span className="text-fg-muted ps-3">{t('weather.waveDirection')}</span>
-                      <span className="text-fg text-end tabular-nums">
-                        {t(`weather.compass.${compassDirection(m.windWaveDirection)}`)}{' '}
-                        ({Math.round(m.windWaveDirection)}°)
-                      </span>
-                    </>
-                  )}
-                  {m.windWavePeriod !== null && (
-                    <>
-                      <span className="text-fg-muted ps-3">{t('weather.wavePeriod')}</span>
-                      <span className="text-fg text-end tabular-nums">
-                        {m.windWavePeriod.toFixed(1)} s
-                      </span>
-                    </>
-                  )}
-                </>
-              )}
-              {hasSwell && (
-                <>
-                  <span className="col-span-2 text-fg-muted mt-2">{t('weather.swellWaves')}</span>
-                  <span className="text-fg-muted ps-3">{t('weather.waveHeight')}</span>
-                  <span className="text-fg text-end tabular-nums">
-                    {(m.swellWaveHeight ?? 0).toFixed(2)} m
-                  </span>
-                  {m.swellWaveDirection !== null && (
-                    <>
-                      <span className="text-fg-muted ps-3">{t('weather.waveDirection')}</span>
-                      <span className="text-fg text-end tabular-nums">
-                        {t(`weather.compass.${compassDirection(m.swellWaveDirection)}`)}{' '}
-                        ({Math.round(m.swellWaveDirection)}°)
-                      </span>
-                    </>
-                  )}
-                  {m.swellWavePeriod !== null && (
-                    <>
-                      <span className="text-fg-muted ps-3">{t('weather.wavePeriod')}</span>
-                      <span className="text-fg text-end tabular-nums">
-                        {m.swellWavePeriod.toFixed(1)} s
-                      </span>
-                    </>
-                  )}
-                </>
-              )}
-            </div>
-          )}
-        </>
+        <CollapsibleSection
+          variant="inline"
+          className="mt-3"
+          title={t('weather.waterDetailTitle')}
+          isOpen={marineDetailOpen}
+          onToggle={() => setMarineDetailOpen((v) => !v)}
+        >
+          <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
+            {hasWindWave && (
+              <>
+                <span className="col-span-2 text-fg-muted mt-1">{t('weather.windWaves')}</span>
+                <span className="text-fg-muted ps-3">{t('weather.waveHeight')}</span>
+                <span className="text-fg text-end tabular-nums">
+                  {(m.windWaveHeight ?? 0).toFixed(2)} m
+                </span>
+                {m.windWaveDirection !== null && (
+                  <>
+                    <span className="text-fg-muted ps-3">{t('weather.waveDirection')}</span>
+                    <span className="text-fg text-end tabular-nums">
+                      {t(`weather.compass.${compassDirection(m.windWaveDirection)}`)}{' '}
+                      ({Math.round(m.windWaveDirection)}°)
+                    </span>
+                  </>
+                )}
+                {m.windWavePeriod !== null && (
+                  <>
+                    <span className="text-fg-muted ps-3">{t('weather.wavePeriod')}</span>
+                    <span className="text-fg text-end tabular-nums">
+                      {m.windWavePeriod.toFixed(1)} s
+                    </span>
+                  </>
+                )}
+              </>
+            )}
+            {hasSwell && (
+              <>
+                <span className="col-span-2 text-fg-muted mt-2">{t('weather.swellWaves')}</span>
+                <span className="text-fg-muted ps-3">{t('weather.waveHeight')}</span>
+                <span className="text-fg text-end tabular-nums">
+                  {(m.swellWaveHeight ?? 0).toFixed(2)} m
+                </span>
+                {m.swellWaveDirection !== null && (
+                  <>
+                    <span className="text-fg-muted ps-3">{t('weather.waveDirection')}</span>
+                    <span className="text-fg text-end tabular-nums">
+                      {t(`weather.compass.${compassDirection(m.swellWaveDirection)}`)}{' '}
+                      ({Math.round(m.swellWaveDirection)}°)
+                    </span>
+                  </>
+                )}
+                {m.swellWavePeriod !== null && (
+                  <>
+                    <span className="text-fg-muted ps-3">{t('weather.wavePeriod')}</span>
+                    <span className="text-fg text-end tabular-nums">
+                      {m.swellWavePeriod.toFixed(1)} s
+                    </span>
+                  </>
+                )}
+              </>
+            )}
+          </div>
+        </CollapsibleSection>
       )}
     </section>
   );
@@ -1380,28 +1362,24 @@ function renderClimate({
       aria-label={t('weather.climateSection')}
       className="mt-3 rounded-2xl bg-surface border border-line p-4 mb-3"
     >
-      <button
-        type="button"
-        onClick={() => setClimateOpen((v) => !v)}
-        aria-expanded={climateOpen}
-        aria-controls="weather-climate-detail"
-        className="w-full flex items-center justify-between gap-3 text-start min-h-[44px] focus-visible:ring-2 focus-visible:ring-accent rounded"
+      {/* Frei gebauter Titel (0.1.36): zweizeilig, darum ist `ariaLabel`
+          Pflicht — nichts Bedienbares darin, er sitzt IM Aufklapp-Knopf. */}
+      <CollapsibleSection
+        variant="inline"
+        title={
+          <>
+            <h3 className="text-xs font-semibold text-fg-muted uppercase tracking-wide flex items-center gap-2">
+              <span aria-hidden="true">🌍</span>
+              {t('weather.climateSection')}
+            </h3>
+            <p className="text-[11px] text-fg-muted mt-0.5">{t('weather.climateIntro')}</p>
+          </>
+        }
+        ariaLabel={t('weather.climateSection')}
+        isOpen={climateOpen}
+        onToggle={() => setClimateOpen((v) => !v)}
       >
-        <div>
-          <h3 className="text-xs font-semibold text-fg-muted uppercase tracking-wide flex items-center gap-2">
-            <span aria-hidden="true">🌍</span>
-            {t('weather.climateSection')}
-          </h3>
-          <p className="text-[11px] text-fg-muted mt-0.5">{t('weather.climateIntro')}</p>
-        </div>
-        <ChevronDown
-          size={18}
-          aria-hidden="true"
-          className={`shrink-0 text-fg-muted transition-transform ${climateOpen ? 'rotate-180' : ''}`}
-        />
-      </button>
-      {climateOpen && (
-        <div id="weather-climate-detail" className="mt-4 space-y-5">
+        <div className="space-y-5">
           {climateLoading && !climateSnapshot && (
             <p className="text-sm text-fg-muted">{t('weather.climateLoading')}</p>
           )}
@@ -1418,7 +1396,7 @@ function renderClimate({
             />
           )}
         </div>
-      )}
+      </CollapsibleSection>
     </section>
   );
 }
@@ -1483,7 +1461,7 @@ function ClimateBody({ snapshot, scenario, onScenarioChange }: ClimateBodyProps)
         <ClimateLineChart
           points={past.map((d) => ({ x: d.startYear, y: d.temperatureMean }))}
           unit="°C"
-          color="#fb923c"
+          tone="amber"
           ariaLabel={t('weather.climateHistoryTitle')}
         />
       </div>
@@ -1496,39 +1474,30 @@ function ClimateBody({ snapshot, scenario, onScenarioChange }: ClimateBodyProps)
         <ClimateLineChart
           points={past.map((d) => ({ x: d.startYear, y: d.precipitationSum / 10 }))}
           unit="mm"
-          color="#60a5fa"
+          tone="cyan"
           ariaLabel={t('weather.climatePrecipTitle')}
         />
       </div>
 
       {/* Zukunft — Szenario-Picker + Linie */}
       <div>
-        <div className="flex items-center justify-between gap-2 flex-wrap mb-2">
-          <h4 className="text-xs font-semibold text-fg-muted">{t('weather.climateFutureTitle')}</h4>
-          <div role="radiogroup" aria-label={t('weather.climateScenarioGroup')} className="flex gap-1">
-            {CLIMATE_SCENARIOS.map((s) => {
-              const active = scenario === s;
-              return (
-                <button
-                  key={s}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  onClick={() => onScenarioChange(s)}
-                  className={`px-2 py-1 rounded text-[11px] font-medium min-h-[28px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-                    active ? 'bg-accent text-accent-fg' : 'bg-surface-2 text-fg-muted hover:bg-surface-2'
-                  }`}
-                >
-                  {t(`weather.climateScenarios.${s}`)}
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        <h4 className="text-xs font-semibold text-fg-muted mb-2">{t('weather.climateFutureTitle')}</h4>
+        {/* Auswahl aus dem Baustein (0.1.15) statt selbst gebauter Pillen — die
+            eigenen waren 28 px hoch und rissen damit das Touch-Ziel (EAA). */}
+        <ChoicePills
+          options={CLIMATE_SCENARIOS.map((s) => ({
+            value: s,
+            label: t(`weather.climateScenarios.${s}`),
+          }))}
+          value={scenario}
+          onChange={onScenarioChange}
+          ariaLabel={t('weather.climateScenarioGroup')}
+          className="mb-2"
+        />
         <ClimateLineChart
           points={future.map((d) => ({ x: d.startYear, y: d.temperatureMean }))}
           unit="°C"
-          color="#f87171"
+          tone="pink"
           ariaLabel={t('weather.climateFutureTitle')}
           highlightFrom={2020}
         />
@@ -1547,15 +1516,30 @@ interface ChartPoint {
   y: number;
 }
 
+/**
+ * Die Linien-Farbe kommt aus der Icon-Palette (0.1.2) — drei gleichwertige
+ * Reihen nebeneinander, keine Skala mit Reihenfolge (dafür siehe die beiden
+ * Norm-Skalen ganz oben). Bewusst KEIN freier Farb-Prop: sonst wären die harten
+ * Farben nur umgezogen statt abgelöst.
+ */
+type ChartTone = 'amber' | 'cyan' | 'pink';
+
+const CHART_LINE: Record<ChartTone, string> = {
+  amber: 'var(--icon-amber)',
+  cyan: 'var(--icon-cyan)',
+  pink: 'var(--icon-pink)',
+};
+
 interface ChartProps {
   points: ChartPoint[];
   unit: string;
-  color: string;
+  tone: ChartTone;
   ariaLabel: string;
   highlightFrom?: number;
 }
 
-function ClimateLineChart({ points, unit, color, ariaLabel, highlightFrom }: ChartProps) {
+function ClimateLineChart({ points, unit, tone, ariaLabel, highlightFrom }: ChartProps) {
+  const color = CHART_LINE[tone];
   const valid = points.filter((p) => Number.isFinite(p.y));
   if (valid.length < 2) {
     return (
@@ -1605,12 +1589,15 @@ function ClimateLineChart({ points, unit, color, ariaLabel, highlightFrom }: Cha
       {/* Y-Achsen-Linien */}
       {yTicks.map((v, i) => (
         <g key={i}>
+          {/* Gitter ist Beiwerk → Rand-Rolle; die Zahlen sind Information und
+              tragen darum die geklemmte Text-Rolle (0.1.2). Vorher standen hier
+              feste Grautöne: im Hell-Modus lagen die Achsen-Zahlen bei ~2,2:1. */}
           <line
             x1={padL}
             x2={w - padR}
             y1={toY(v)}
             y2={toY(v)}
-            stroke="#374151"
+            stroke="var(--line)"
             strokeWidth={1}
             strokeDasharray={i === 1 ? '2 3' : ''}
           />
@@ -1619,7 +1606,7 @@ function ClimateLineChart({ points, unit, color, ariaLabel, highlightFrom }: Cha
             y={toY(v) + 3}
             textAnchor="end"
             fontSize={9}
-            fill="#9ca3af"
+            fill="var(--text-muted)"
           >
             {v.toFixed(1)}
           </text>
@@ -1633,7 +1620,7 @@ function ClimateLineChart({ points, unit, color, ariaLabel, highlightFrom }: Cha
           y={padT}
           width={Math.max(0, w - padR - toX(highlightFrom))}
           height={h - padT - padB}
-          fill="#f87171"
+          fill={color}
           opacity={0.06}
         />
       )}
@@ -1646,7 +1633,7 @@ function ClimateLineChart({ points, unit, color, ariaLabel, highlightFrom }: Cha
           y={h - 6}
           textAnchor="middle"
           fontSize={9}
-          fill="#9ca3af"
+          fill="var(--text-muted)"
         >
           {x}
         </text>
@@ -1660,7 +1647,7 @@ function ClimateLineChart({ points, unit, color, ariaLabel, highlightFrom }: Cha
         <circle key={i} cx={toX(p.x)} cy={toY(p.y)} r={2.5} fill={color} />
       ))}
 
-      <text x={w - padR} y={padT + 8} textAnchor="end" fontSize={9} fill="#6b7280">
+      <text x={w - padR} y={padT + 8} textAnchor="end" fontSize={9} fill="var(--text-muted)">
         {unit}
       </text>
     </svg>

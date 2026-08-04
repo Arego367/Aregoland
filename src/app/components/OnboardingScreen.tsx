@@ -702,8 +702,11 @@ export default function OnboardingScreen({ onComplete }: Props) {
 
               {scanActive ? (
                 <div className="space-y-3">
+                  {/* bg-black bleibt: das ist die Flaeche, auf der das Kamerabild
+                      laeuft — wie in AddDeviceByQrCard und ThemeTab. */}
                   <div
                     id="onboarding-scan-region"
+                    /* rollen-umbau: nicht anfassen — Kamerabild-Flaeche */
                     className="w-full aspect-square rounded-2xl overflow-hidden bg-black"
                   />
                   <Button variant="secondary" block onClick={stopScanner}>
@@ -807,7 +810,10 @@ export default function OnboardingScreen({ onComplete }: Props) {
                         maxWidthClass="max-w-[260px]"
                       />
                     ) : (
-                      <div className="bg-white p-6 rounded-3xl shadow-xl w-full max-w-[260px] aspect-square flex items-center justify-center">
+                      // Warte-Kachel, solange der Code noch nicht steht. Fläche
+                      // bewusst fest weiss wie QrCodeTile (0.1.19) — sonst
+                      // spränge sie beim Erscheinen des Codes um.
+                      <div /* rollen-umbau: nicht anfassen — QR braucht weissen Grund (0.1.19) */ className="bg-white p-6 rounded-3xl shadow-xl w-full max-w-[260px] aspect-square flex items-center justify-center">
                         <Loader2 size={24} className="animate-spin text-fg-muted" aria-hidden="true" />
                       </div>
                     )}
