@@ -20,8 +20,45 @@
 
 import {
   deliverNotificationTarget,
+  noteNotificationTap,
   type NotificationTarget,
 } from "@/app/lib/notification-target";
+
+/**
+ * Ist die App gerade SICHTBAR? Das ist der Web-Zwilling von `isAppVisible` in
+ * der Android-Hülle — genau daran entscheidet die Hülle, ob sie überhaupt eine
+ * System-Meldung postet (siehe auch `test-notification.ts`, das dieselbe
+ * Gleichsetzung nutzt).
+ *
+ * Für den Weg über die HÜLLE ist das die richtige Frage: Fokus spielt dort
+ * keine Rolle, und eine im Hintergrund aufgetaute WebView bleibt `hidden`.
+ */
+export function appIsVisible(): boolean {
+  if (typeof document === "undefined") return false;
+  return document.visibilityState === "visible";
+}
+
+/**
+ * Schaut der Nutzer gerade WIRKLICH auf die App?
+ *
+ * Aras' Regel (955): „Es reicht wenn es auf App der Toast kommt" — wer die App
+ * offen vor sich hat, braucht für dieselbe Sache keine zweite Meldung vom
+ * Betriebssystem. Auf dem Handy heißt das schlicht „sichtbar".
+ *
+ * Auf PC und im Browser reicht „sichtbar" NICHT: Ein Fenster auf dem zweiten
+ * Monitor oder hinter einem anderen Programm ist weiterhin `visible`, wird aber
+ * niemandem angezeigt — dort wäre der Hinweis in der App kein Ersatz, sondern
+ * ein verlorener Kanal. Darum zusätzlich der Fokus.
+ *
+ * Bewusst kein Automatismus in `postAppNotification`: Es gibt Meldungen ohne
+ * Hinweis-Gegenstück in der App — die dürfen nicht stillschweigend verschwinden,
+ * bloß weil das Fenster offen ist.
+ */
+export function appIsInForeground(): boolean {
+  if (typeof document === "undefined") return false;
+  if (document.visibilityState !== "visible") return false;
+  return typeof document.hasFocus === "function" ? document.hasFocus() : true;
+}
 
 /**
  * Postet eine Meldung und verdrahtet ihren Tap auf `target`.
@@ -57,6 +94,9 @@ export function postAppNotification(
       } catch {
         /* Fokus/Schließen dürfen den Sprung nicht verhindern */
       }
+      // Das war ein echter Tap auf eine System-Meldung — merken, damit dieselbe
+      // Nachricht in der App nicht noch einmal angesagt wird (955).
+      noteNotificationTap(target);
       deliverNotificationTarget(target);
     };
   } catch {

@@ -10,10 +10,11 @@
   import { installBundleIntegrityHeader } from "./app/lib/bundle-integrity";
   import { startSilentAutoUpdate } from "./app/lib/version-sync";
   import { hideBootSplash } from "./app/lib/boot-splash";
-  import { initNativeBridge } from "./app/lib/native/bridge";
+  import { initNativeBridge, drainNativeColdStartCalls } from "./app/lib/native/bridge";
+  import { initBootCallInbox, peekBootAcceptedCall } from "./app/lib/boot-call";
   import { initCallDiagnostics } from "./app/lib/call-diagnostics";
   import { initDiagnosticsProbes } from "./app/lib/diagnostics";
-  import { initNotificationTargetInbox } from "./app/lib/notification-target";
+  import { initNotificationTargetInbox, peekPendingNotificationTarget } from "./app/lib/notification-target";
   import { initTestNotificationInbox } from "./app/lib/test-notification";
   import { initTurnPrefetch } from "./app/lib/p2p-manager";
   import { initStoragePersist } from "./app/lib/storage-persist";
@@ -48,7 +49,7 @@
 
   // Aufgabe 497n (Fortsetzung): jetzt erst die Brücke — ihre Melde-Zeilen
   // landen ab hier in der Sonde.
-  void initNativeBridge().finally(() => {
+  void initNativeBridge().finally(async () => {
     // Speicher-Umbau: localStorage-Spiegel in die native Ablage scharf schalten
     // (nur Hülle; Browser No-Op). Früh, damit auch die Boot-Schreiber gespiegelt
     // werden — die Rückholung dazu lief schon in main.tsx VOR diesem Modul.
@@ -76,6 +77,27 @@
     // Kostet keinen Start-Verzug: nur ein abgesetzter fetch, auf den niemand wartet,
     // und p2p-manager hängt über App.tsx ohnehin schon im Start-Bündel.
     initTurnPrefetch();
+
+    // 955: Ein bei geschlossener App angenommener Anruf soll das ERSTE sein, was
+    // der Nutzer sieht — nicht die Startseite. Dafür muss die App beim Aufbau
+    // ihres Zustands schon wissen, dass sie in einen Anruf hineinstartet: erst
+    // den Mithörer anhängen, dann die Hülle ihren Puffer ausgeben lassen und das
+    // ABWARTEN, und erst danach malen. Dasselbe Abholen bringt auch das Ziel
+    // einer angetippten Meldung mit (die Hülle reicht es im selben Zug nach), also
+    // startet die App auch dort gleich am richtigen Ort statt über die Startseite.
+    // Reine Web-/PC-Wege sind davon unberührt (No-Op ohne Android-Hülle), und
+    // bleibt die Hülle stumm, läuft der Start nach kurzer Frist einfach weiter.
+    // Der Render darf davon NIE abhängen: Reißt hier etwas, sähe der Nutzer nach
+    // dem Boot-Splash eine weiße Fläche. Lieber ohne Vorab-Wissen malen — dann
+    // blitzt schlimmstenfalls die Startseite auf, wie vorher auch.
+    try {
+      initBootCallInbox();
+      // Der Prüfer sagt, wann es sich zu warten gelohnt hat: sobald eine
+      // Annahme oder ein Melde-Ziel angekommen ist, geht es sofort weiter.
+      await drainNativeColdStartCalls(
+        () => peekBootAcceptedCall() !== null || peekPendingNotificationTarget() !== null,
+      );
+    } catch { /* egal — es geht nur um den ersten Bildschirm */ }
 
     createRoot(document.getElementById("root")!).render(<App />);
 

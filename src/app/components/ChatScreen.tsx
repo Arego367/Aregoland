@@ -61,6 +61,7 @@ import { sendCallPush, sendCallCancelPush, sendCallRejectPush } from "@/app/lib/
 import { buildCallChatMessage, saveCallLogEntry, type CallDirection } from "@/app/lib/calls";
 import { logCallDiag, shortId } from "@/app/lib/call-diagnostics";
 import { nativeNotifyCallScreenVisible, nativeNotifyCallEnded } from "@/app/lib/native/bridge";
+import { CALL_SCREEN_VISIBLE_EVENT, CALL_CANCEL_EVENT } from "@/app/lib/boot-call";
 import { type CallTransport } from "@/app/lib/call-security";
 import { getSharedContactProfile, isDeletedAccountContact } from "@/app/lib/shared-contact-profiles";
 import { isDeviceId } from "@/app/auth/crypto";
@@ -1249,8 +1250,23 @@ export default function ChatScreen({
       }
       autoAcceptRef.current = { room, at: Date.now() };
     };
+    // 955: Gegenstück — der Nutzer hat im Aufbau-Fenster aufgelegt. Die
+    // Vormerkung bleibt sonst bis zu zwei Minuten scharf und nähme ein danach
+    // eintreffendes Angebot automatisch an; läuft der Anruf hier schon, wird er
+    // beendet. Ohne das telefoniert der Nutzer, obwohl er aufgelegt hat.
+    const onCancel = (e: Event) => {
+      const room = (e as CustomEvent<{ room?: string }>).detail?.room;
+      if (!room) return;
+      const armed = autoAcceptRef.current;
+      if (armed && (!armed.room || armed.room === room)) autoAcceptRef.current = null;
+      if (cm.getState() !== 'idle' && cm.getPrimaryRoom() === room) cm.hangup();
+    };
     window.addEventListener('aregoland-accept-incoming-call', onAutoAccept);
-    return () => window.removeEventListener('aregoland-accept-incoming-call', onAutoAccept);
+    window.addEventListener(CALL_CANCEL_EVENT, onCancel);
+    return () => {
+      window.removeEventListener('aregoland-accept-incoming-call', onAutoAccept);
+      window.removeEventListener(CALL_CANCEL_EVENT, onCancel);
+    };
   }, [cm, acceptCall]);
   useEffect(() => {
     const armed = autoAcceptRef.current;
@@ -1317,7 +1333,16 @@ export default function ChatScreen({
 
   // Klingelton beim eingehenden Anruf nur, wenn keine Ruhezeit ihn stummt.
   // (Gruppen-Calls: kein 1:1-Ruhe-Kontext → Ton an.)
-  const callSoundEnabled = isGroup
+  // 955: Und gar nicht, wenn für diesen Raum schon ein Annehmen vorgemerkt ist —
+  // dann klingelt nichts mehr, der Nutzer hat längst zugesagt und wartet nur auf
+  // die Leitung. Der Klingel-Zustand wird dabei bloß durchlaufen; ein Ton dort
+  // wäre der zweite Anlauf desselben Anrufs.
+  const autoAcceptPending =
+    autoAcceptRef.current !== null &&
+    (!autoAcceptRef.current.room || autoAcceptRef.current.room === roomId);
+  const callSoundEnabled = autoAcceptPending
+    ? false
+    : isGroup
     ? true
     : (() => { const m = getEffectiveDndForSender(chatId); return m === null || m === 'normal'; })();
 
@@ -1351,6 +1376,11 @@ export default function ChatScreen({
 
   // Aufnahme aufräumen wenn Anruf endet
   const prevCallStateRef = useRef(callState);
+  // 955: Zuletzt gemeldeter Anruf-Bildschirm-Zustand (Raum + steht/steht nicht).
+  // Über den Raum, nicht nur über den Zustandswechsel: Wechselt der Chat, während
+  // hier schon ein Anruf läuft, gäbe es keinen Zustandswechsel — die App-Ebene
+  // bekäme nie ihre Übergabe und ihr Aufbau-Fenster bliebe über dem Chat stehen.
+  const reportedCallScreenRef = useRef<{ roomId: string; active: boolean } | null>(null);
   useEffect(() => {
     const prev = prevCallStateRef.current;
     // 440ae: Beim Eintreffen eines eingehenden Anrufs (Übergang nach 'incoming')
@@ -1368,6 +1398,28 @@ export default function ChatScreen({
     // Android beim Minimieren die Kamera und der Video-Anruf bricht ab.
     if (prev === 'idle' && callState !== 'idle') {
       nativeNotifyCallScreenVisible(callType === 'video');
+    }
+    // 955: Der App-Ebene melden, ob hier gerade ein Anruf-Bildschirm steht. Sie
+    // hält bis dahin ihr Aufbau-Fenster („Verbindung wird hergestellt …") über
+    // dem Chat — ohne diese Meldung blitzte zwischen Annehmen und Anruf kurz der
+    // Chat auf. Beide Richtungen melden: „steht jetzt" löst ab, „steht nicht
+    // mehr" verhindert ein hängendes Fenster, wenn der Anruf gar nicht zustande
+    // kommt.
+    // 955: „Steht" heißt VERBUNDEN oder im Aufbau — NICHT 'incoming'. Der
+    // Klingel-Zustand wird beim Auto-Annehmen nur durchlaufen (`handleOffer`
+    // setzt ihn, bevor die Leitung überhaupt fertig ist), und er zeigt einen
+    // Klingel-Bildschirm mit zweitem „Annehmen"-Knopf. Löste die App-Ebene dort
+    // schon ab, sähe der Nutzer nach dem Annehmen genau das, was 955 beseitigen
+    // soll. Der Raum gehört in den Vergleich: Wechselt der Chat, während hier ein
+    // Anruf läuft, gäbe es sonst keine Meldung und das Aufbau-Fenster bliebe stehen.
+    const active = callState === 'connecting' || callState === 'active';
+    const callRoom = cm.getPrimaryRoom() ?? roomId;
+    const reported = reportedCallScreenRef.current;
+    if (reported?.active !== active || reported?.roomId !== callRoom) {
+      reportedCallScreenRef.current = { roomId: callRoom, active };
+      window.dispatchEvent(new CustomEvent(CALL_SCREEN_VISIBLE_EVENT, {
+        detail: { roomId: callRoom, active },
+      }));
     }
     // Verbunden → Gesprächsdauer ab hier zählen.
     if (callState === 'active' && prev !== 'active' && callMetaRef.current && !callMetaRef.current.wasActive) {

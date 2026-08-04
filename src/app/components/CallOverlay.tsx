@@ -55,6 +55,13 @@ interface CallOverlayProps {
    * dranbleibt statt aufzulegen.
    */
   remoteAcceptPending?: boolean;
+  /**
+   * 955: OHNE Einblendung erscheinen. Für das Aufbau-Fenster, das direkt beim
+   * Start über der noch nicht gemalten App liegt: Eine Einblendung ließe für ihre
+   * Dauer die Startseite durchschimmern — genau das, was der Nutzer nicht sehen
+   * soll („nicht App Startseite").
+   */
+  instant?: boolean;
 }
 
 // ── Control-Button ──────────────────────────────────────────────────────────
@@ -234,6 +241,7 @@ export default function CallOverlay({
   cameraUnavailable, onAddParticipant,
   recording, recordingActions, soundEnabled = true,
   remoteAcceptPending = false,
+  instant = false,
 }: CallOverlayProps) {
   const { t } = useTranslation();
   // 454cn: Keine Anruf-Sicherheits-Anzeige mehr (alle Konten). Die Leitung ist
@@ -295,10 +303,16 @@ export default function CallOverlay({
   // sobald der Anruf aktiv ist, den AudioManager in den Telefonat-Modus mit der
   // aktuellen Hörer/Lautsprecher-Wahl bringen. Default speaker=false → Ohr-Hörer.
   // Web/Desktop: No-Op (nativeSetCallAudioMode prüft die Hülle selbst).
+  // 955: Merkt, ob DIESES Overlay die Route je gesetzt hat. Nur dann darf sein
+  // Ende sie auch zurückstellen — sonst reißt ein Overlay, das nie aktiv wurde,
+  // die Route eines woanders laufenden Anrufs mit weg. Das gilt seit 955 auch
+  // fürs Aufbau-Fenster, das den Anruf-Bildschirm ablöst (App.tsx `acceptedCall`).
+  const audioRouteSetRef = useRef(false);
   useEffect(() => {
     if (!speakerSupported) return;
     if (callState === 'active') {
       logCallDiag('Ton-Route gesetzt (nativ)', `modus=Telefonat ${speaker ? 'Lautsprecher' : 'Ohr-Hörer'}`);
+      audioRouteSetRef.current = true;
       nativeSetCallAudioMode(true, speaker);
     }
   }, [callState, speaker, speakerSupported]);
@@ -307,7 +321,7 @@ export default function CallOverlay({
   // Normal stellen, damit die Telefonat-Route nicht über den Anruf hinaus klebt.
   useEffect(() => {
     if (!speakerSupported) return;
-    return () => { nativeSetCallAudioMode(false, false); };
+    return () => { if (audioRouteSetRef.current) nativeSetCallAudioMode(false, false); };
   }, [speakerSupported]);
 
   const toggleSpeaker = useCallback(() => setSpeaker((s) => !s), []);
@@ -431,7 +445,7 @@ export default function CallOverlay({
   return (
     <motion.div
       ref={containerRef}
-      initial={{ opacity: 0 }}
+      initial={{ opacity: instant ? 1 : 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       className="fixed inset-0 z-[100] bg-background flex flex-col"
@@ -571,7 +585,17 @@ export default function CallOverlay({
             <ImageWithFallback src={contactAvatar} alt={contactName} className="w-full h-full object-cover" />
           </div>
           <h2 className="text-2xl font-bold text-fg">{contactName}</h2>
-          <p className="text-fg-muted text-sm">
+          {/* Der Zustand wird angesagt — bis auf 'active', wo hier die laufende
+              Gesprächsdauer steht: Die änderte sich im Sekundentakt und der
+              Screenreader läse sie endlos vor. Wichtig seit 955: Das Aufbau-
+              Fenster löst den Banner ab, und der sagte sich über `role="alert"`
+              selbst an; ohne das stünde ein blinder Nutzer nach dem Annehmen
+              vor einem stummen Bildschirm. */}
+          <p
+            className="text-fg-muted text-sm"
+            role={callState === 'active' ? undefined : 'status'}
+            aria-live={callState === 'active' ? undefined : 'polite'}
+          >
             {callState === 'dialing' && t(remoteAcceptPending ? 'call.acceptedConnecting' : 'call.dialing')}
             {callState === 'ringing' && t(remoteAcceptPending ? 'call.acceptedConnecting' : 'call.ringing')}
             {callState === 'incoming' && (callType === 'video' ? t('call.incomingVideo') : t('call.incomingAudio'))}
@@ -635,15 +659,21 @@ export default function CallOverlay({
                     : <Phone size={28} aria-hidden="true" />}
                 </Button>
               </div>
-            ) : callState === 'dialing' ? (
-              /* Ausgehend, noch nicht verbunden: nur Abbrechen — Stummschalten/Kamera
-                 ergeben ohne eigenen Stream noch keinen Sinn. */
+            ) : callState === 'dialing' || (callState === 'connecting' && !localStream) ? (
+              /* Noch kein eigener Stream: nur Abbrechen/Auflegen — Stummschalten
+                 und Kamera hätten nichts zu schalten. Das ist der ausgehende
+                 Wählzustand ('dialing') und seit 955 auch das Aufbau-Fenster
+                 eines gerade angenommenen Anrufs ('connecting', bevor der Chat
+                 den echten Anruf übernimmt). */
               <div className="relative flex justify-center">
                 <ControlButton
                   icon={<PhoneOff size={24} aria-hidden="true" />}
                   onClick={onHangup}
                   danger
-                  label={t('call.cancel')}
+                  // Ausgehend heißt der Knopf „Abbrechen" (es kam noch kein Anruf
+                  // zustande), im Aufbau eines ANGENOMMENEN Anrufs „Auflegen" —
+                  // der Nutzer hat schon zugesagt. Der Screenreader liest genau das.
+                  label={callState === 'dialing' ? t('call.cancel') : t('call.hangup')}
                 />
               </div>
             ) : (

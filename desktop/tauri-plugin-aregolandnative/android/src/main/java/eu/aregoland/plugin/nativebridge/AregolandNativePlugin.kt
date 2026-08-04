@@ -998,7 +998,12 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
     fun enrichWakeup(invoke: Invoke) {
         val args = invoke.parseArgs(EnrichWakeupArgs::class.java)
         val kind = args.kind
-        if (!kind.isNullOrBlank()) {
+        // 955: NICHT bei sichtbarer App. Anreichern postet eine System-Meldung
+        // (nm.notify) — bei offener App wäre das die zweite Ansage derselben
+        // Nachricht neben dem Hinweis in der App. Aras: "Es reicht wenn es auf
+        // App der Toast kommt". Derselbe Blick wie im FCM-Dienst, der aus dem
+        // gleichen Grund gar nichts postet, solange die App vorne ist.
+        if (!kind.isNullOrBlank() && !isAppVisible.get()) {
             try {
                 WakeupNotifier.enrich(activity.applicationContext, kind, args.title, args.body, args.target)
             } catch (t: Throwable) {

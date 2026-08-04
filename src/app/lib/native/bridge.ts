@@ -606,16 +606,74 @@ export function suppressSystemIncomingCallUi(roomId?: string): void {
  */
 export function flushNativeColdStartCalls(): void {
   if (!hasTauriAndroidShell()) return;
-  setTimeout(() => {
-    // Dieser Aufruf ist der Auslöser für den GANZEN nativen Mitschnitt: Erst er
-    // lässt die Hülle `callNativeDiag` feuern, aus dem die angekommenen Pushes
-    // in die Sonde wandern. Schlug er fehl, verschluckte das leere `catch` es
-    // spurlos — und die Sonde blieb leer, ohne dass jemand den Grund sah. Das
-    // Ergebnis steht jetzt in der Sonde (nur Name + ok/Fehler, kein Inhalt).
-    void invokeNativePlugin<void>('drain_pending_call_events')
-      .then(() => noteBridgeStep('drain_pending_call_events', true))
-      .catch(() => noteBridgeStep('drain_pending_call_events', false));
-  }, 0);
+  setTimeout(() => { void drainNativeColdStartCalls(); }, 0);
+}
+
+/**
+ * Kurz nachfassen, bis `arrived()` „ja" sagt — höchstens `NATIVE_SETTLE_STEPS`
+ * mal im Abstand von `NATIVE_SETTLE_STEP_MS`.
+ *
+ * Ohne Prüfer (oder wenn nichts kommt) kostet das einen Makrotask bzw. die
+ * wenigen Schritte und der Start läuft weiter. Bewusst nicht länger: Der
+ * gewöhnliche Start — niemand hat etwas angetippt — darf davon nichts merken.
+ */
+const NATIVE_SETTLE_STEPS = 4;
+const NATIVE_SETTLE_STEP_MS = 20;
+
+async function settle(arrived?: () => boolean): Promise<void> {
+  for (let i = 0; i < NATIVE_SETTLE_STEPS; i++) {
+    await new Promise<void>((r) => setTimeout(r, i === 0 ? 0 : NATIVE_SETTLE_STEP_MS));
+    try {
+      if (!arrived || arrived()) return;
+    } catch {
+      return; // ein kaputter Prüfer darf den Start nicht aufhalten
+    }
+  }
+}
+
+/**
+ * Dasselbe Abholen, aber ZUM ABWARTEN — für den Start VOR dem ersten Render
+ * (main-app.tsx). Nur so kann die App ihren ersten Bildschirm schon richtig
+ * wählen: Kommt die angetippte Meldung bzw. der angenommene Anruf erst nach dem
+ * ersten Malen an, hat der Nutzer die Startseite bereits gesehen.
+ *
+ * Die Hülle LEERT ihren Puffer dabei nicht — der reguläre Abruf nach dem Mount
+ * (flushNativeColdStartCalls) bekommt dieselben Ereignisse noch einmal und
+ * verwirft das Doppel über die laufende Nummer. Hier geht also nichts verloren,
+ * auch wenn zu diesem frühen Zeitpunkt noch kein Mithörer in `App` steht.
+ *
+ * Wirft nie und hängt nie. Zwei Deckel: `timeoutMs` greift, wenn die Hülle auf
+ * den Befehl gar nicht antwortet; das Nachfassen danach ist mit
+ * `NATIVE_SETTLE_STEPS` begrenzt (~60 ms). Kommt nichts, läuft der Start einfach
+ * weiter — dann bleibt es beim bisherigen Verhalten (kurzes Aufblitzen der
+ * Startseite, aber nichts ist kaputt).
+ */
+export function drainNativeColdStartCalls(
+  arrived?: () => boolean,
+  timeoutMs = 400,
+): Promise<void> {
+  if (!hasTauriAndroidShell()) return Promise.resolve();
+  // Dieser Aufruf ist der Auslöser für den GANZEN nativen Mitschnitt: Erst er
+  // lässt die Hülle `callNativeDiag` feuern, aus dem die angekommenen Pushes
+  // in die Sonde wandern. Schlug er fehl, verschluckte das leere `catch` es
+  // spurlos — und die Sonde blieb leer, ohne dass jemand den Grund sah. Das
+  // Ergebnis steht jetzt in der Sonde (nur Name + ok/Fehler, kein Inhalt).
+  const call = invokeNativePlugin<void>('drain_pending_call_events')
+    .then(() => { noteBridgeStep('drain_pending_call_events', true); })
+    .catch(() => { noteBridgeStep('drain_pending_call_events', false); })
+    // Die Hülle schickt Puffer-Inhalt und Antwort auf getrennten Wegen zur
+    // WebView; ein Makrotask Nachlauf gibt dem gefeuerten Ereignis die
+    // Gelegenheit, noch VOR dem Render bei seinem Mithörer anzukommen.
+    // Die Hülle schickt Puffer-Inhalt und Antwort auf GETRENNTEN Wegen zur
+    // WebView (die Ereignisse über den UI-Thread, die Antwort über die
+    // Befehls-Brücke) — auf die Reihenfolge ist kein Verlass. Darum nach der
+    // Antwort kurz nachfassen, bis der Aufrufer sagt „ist da". Ohne `arrived`
+    // (oder wenn nichts kommt, der Normalfall beim gewöhnlichen Start) reicht
+    // ein Makrotask und der Start läuft weiter.
+    .then(() => settle(arrived))
+    // Nichts darf hier durchschlagen — am Aufrufer hängt der erste Render.
+    .catch(() => {});
+  return Promise.race([call, new Promise<void>((r) => setTimeout(r, timeoutMs))]);
 }
 
 // ── Anruf-Ton-Routing (Aufgabe 504o) ─────────────────────────────────────────

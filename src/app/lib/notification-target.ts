@@ -255,6 +255,84 @@ let pendingTarget: NotificationTarget | null = null;
 let inboxReady = false;
 
 /**
+ * Das gepufferte Ziel ANSEHEN, ohne es zu verbrauchen.
+ *
+ * Dafür da, dass die App ihren ERSTEN Bildschirm schon richtig wählen kann:
+ * Ohne das startet sie immer auf der Startseite und springt erst nach dem
+ * ersten Malen weiter — der Nutzer sieht dann die Startseite aufblitzen,
+ * obwohl er auf eine Meldung getippt hat. Der reguläre Weg (Handler) bleibt
+ * unverändert; er verfeinert das Ziel danach (öffnet z.B. den genauen Chat).
+ */
+export function peekPendingNotificationTarget(): NotificationTarget | null {
+  return pendingTarget;
+}
+
+// ── Angetippte Meldung ≠ zweiter Hinweis in der App ─────────────────────────
+//
+// Wer eine Meldung auf dem Handy angetippt hat, WEISS von ihr — ein Hinweis-
+// Törtchen für dieselbe Nachricht ist dann nur Lärm (Aras: „das ist wieder
+// unnötig, weil ich die Benachrichtigung auf handy bekommen habe"). Beim
+// Kaltstart trifft die Nachricht selbst aber erst Sekunden nach dem Tap ein
+// (Leitung neu aufbauen, Warteschlange leeren) — darum bleibt der Tap eine
+// Weile vorgemerkt und die erste dazu passende Nachricht löst ihn ein.
+//
+// Bewusst EINMALIG: Die eingelöste Vormerkung ist weg. Eine zweite, wirklich
+// neue Nachricht meldet sich wieder normal.
+
+/** So lange bleibt ein Melde-Tap vorgemerkt. Deckt Kaltstart + Leitungsaufbau. */
+const NOTIFICATION_TAP_TTL_MS = 30_000;
+
+let openTap: { at: number; chatId: string | null } | null = null;
+
+/**
+ * Merkt einen ANGETIPPTEN Melde-Tap vor.
+ *
+ * Bewusst NICHT in `deliverNotificationTarget`: Dort laufen auch die
+ * In-App-Wege durch (der Klick auf ein Hinweis-Törtchen nutzt denselben
+ * Verteiler, und ein gepuffertes Ziel wird beim Nachreichen ein zweites Mal
+ * hindurchgeschickt). Vorgemerkt gehört nur, was der Nutzer wirklich auf dem
+ * HANDY angetippt hat — sonst würde ein Törtchen-Klick eine später eintreffende,
+ * ganz andere Nachricht stumm schalten, und ein Abräumen (`dropNotificationTap`)
+ * käme durch die Nachreichung sofort wieder zurück. Aufrufer sind darum genau
+ * die drei Melde-Eingänge plus `postAppNotification`.
+ */
+export function noteNotificationTap(target: NotificationTarget | null): void {
+  if (!target) return;
+  if (target.screen === "chat") openTap = { at: Date.now(), chatId: target.chatId };
+  // Grobes Ziel: der Tap galt EINER Nachricht, welcher weiß nur das Gerät —
+  // die erste, die eintrifft, löst ihn ein.
+  else if (target.screen === "messages") openTap = { at: Date.now(), chatId: null };
+  // Jedes andere Ziel ist eine NEUE Absicht (Termin, Haus, Kreis …) und räumt
+  // eine noch offene Nachrichten-Vormerkung ab. Sonst bliebe sie stehen und
+  // verschluckte die Ansage der Nachricht, die danach eintrifft.
+  else openTap = null;
+}
+
+/**
+ * Löst eine eintreffende Nachricht den vorgemerkten Melde-Tap ein?
+ *
+ * `true` heißt: Der Nutzer hat genau diese Meldung schon auf dem Handy gesehen
+ * und angetippt. Der Aufrufer meldet sie dann NICHT noch einmal (kein Törtchen,
+ * keine System-Meldung) und öffnet stattdessen den Chat — das war ja die
+ * Absicht des Taps. Verbraucht die Vormerkung.
+ */
+export function claimNotificationTapFor(chatId: string): boolean {
+  if (!openTap) return false;
+  if (Date.now() - openTap.at > NOTIFICATION_TAP_TTL_MS) {
+    openTap = null;
+    return false;
+  }
+  if (openTap.chatId !== null && openTap.chatId !== chatId) return false;
+  openTap = null;
+  return true;
+}
+
+/** Vormerkung fallen lassen — z.B. wenn der Nutzer selbst weiternavigiert. */
+export function dropNotificationTap(): void {
+  openTap = null;
+}
+
+/**
  * Übergibt ein empfangenes Ziel an die App. Vor der Bereitschaft wird es
  * gepuffert (nur das jüngste — wer zweimal tippt, meint das zweite Ziel).
  */
@@ -384,7 +462,9 @@ export function initNotificationTargetInbox(): () => void {
       if (detail.tid === readLastNativeTid()) return;
       writeLastNativeTid(detail.tid);
     }
-    deliverNotificationTarget(decodeNotificationTarget(detail?.target));
+    const target = decodeNotificationTarget(detail?.target);
+    noteNotificationTap(target);
+    deliverNotificationTarget(target);
   };
   window.addEventListener("aregolandnative:notification-clicked", onNativeClick);
 
@@ -392,14 +472,18 @@ export function initNotificationTargetInbox(): () => void {
     const data = ev.data;
     if (!data || typeof data !== "object" || data.type !== "notification-click") return;
     const payload = (data as { payload?: { target?: unknown } }).payload;
-    deliverNotificationTarget(decodeNotificationTarget(payload?.target));
+    const target = decodeNotificationTarget(payload?.target);
+    noteNotificationTap(target);
+    deliverNotificationTarget(target);
   };
   const swContainer = typeof navigator !== "undefined" ? navigator.serviceWorker : undefined;
   swContainer?.addEventListener("message", onSwMessage);
 
   // Kaltstart-Ziel aus der Adresse holen. Läuft vor der App-Empfangsseite →
   // landet im Puffer und wird nachgereicht, sobald sie steht.
-  deliverNotificationTarget(readTargetFromUrl());
+  const fromUrl = readTargetFromUrl();
+  noteNotificationTap(fromUrl);
+  deliverNotificationTarget(fromUrl);
 
   return () => {
     window.removeEventListener("aregolandnative:notification-clicked", onNativeClick);

@@ -34,8 +34,9 @@ import {
   type GroupMember,
 } from "@/app/lib/menschen-group-members";
 import { loadIdentity, getSigningKey, getVerwalter, isChildAccount } from "@/app/auth/identity";
-import { targetForChat, encodeNotificationTarget, deliverNotificationTarget } from "@/app/lib/notification-target";
-import { postAppNotification } from "@/app/lib/app-notification";
+import { targetForChat, encodeNotificationTarget, deliverNotificationTarget, claimNotificationTapFor } from "@/app/lib/notification-target";
+import { CALL_CANCEL_EVENT } from "@/app/lib/boot-call";
+import { postAppNotification, appIsInForeground, appIsVisible } from "@/app/lib/app-notification";
 import { saveContact, loadContacts, updateContactDisplayName } from "@/app/auth/contacts";
 import { isDeviceId } from "@/app/auth/crypto";
 import {
@@ -627,37 +628,68 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             : previewLevel === 'sender'
             ? name
             : genericTitle;
-          if (decision.show) setToast({ text: toastText, type: 'info', onClick: openThisChat });
-          // 746 (B3) / 873g: Native Android-Hülle — die generische Weck-Meldung
-          // durch Absender (+ Vorschau bei Stufe „full") ersetzen, REIN LOKAL
-          // aufgelöst (nie über Push). Nur wenn die Stufe einen Namen zeigt (bei
-          // „none" bleibt die generische Meldung). Der Weck-/Enrich-Typ ist 'file'
-          // bzw. 'message', damit die native Hülle die passende Kategorie trifft.
-          if (decision.show && previewLevel !== 'none') {
-            // Das Sprung-Ziel gleich mitgeben: Hier steht fest, WER geschrieben
-            // hat — also führt der Tap direkt in diesen Chat statt nur auf die
-            // Menschen-Liste. Rein lokal aufgelöst wie Name und Vorschau.
-            // Enrich-Typ = der Typ, mit dem der Sender GEWECKT hat. Seit 873h weckt
-            // der Datei-Sender (App.tsx sendP2PFile) mit kind:'file' → die native
-            // „Neue Datei"-Meldung wird lokal mit Absender/Vorschau angereichert;
-            // Text mit 'message'.
-            nativeEnrichWakeup(
-              isFileMsg ? 'file' : 'message',
-              previewTitle,
-              previewLevel === 'full' ? previewBody : undefined,
-              chatId ? encodeNotificationTarget(targetForChat(chatId)) : undefined,
-            );
-          }
-          if (decision.show) {
-            postAppNotification(previewTitle, {
-              body: previewBody,
-              icon: '/favicon.ico',
-              tag: `aregoland-msg-${chatId}`,
-              silent: !decision.sound,
-            }, targetForChat(chatId));
-          }
-          if (decision.vibrate && typeof navigator !== 'undefined' && 'vibrate' in navigator) {
-            navigator.vibrate([200]);
+          // 955: Hat der Nutzer genau diese Meldung schon auf dem Handy gesehen
+          // und angetippt? Dann ist alles Weitere Lärm — kein Törtchen, keine
+          // zweite System-Meldung. Stattdessen wird jetzt eingelöst, was der Tap
+          // wollte: der Chat geht auf. Beim Kaltstart trifft die Nachricht erst
+          // Sekunden nach dem Tap ein (Leitung neu aufbauen); bis dahin stand der
+          // Nutzer auf der Menschen-Liste und musste selbst weitertippen.
+          // Nur von dort (bzw. der Startseite) aus öffnen: Ist er inzwischen
+          // woanders unterwegs, reißt ihm nichts den Bildschirm weg.
+          // Die Vormerkung wird nur EINGELÖST, wenn beides zutrifft:
+          //  • diese Nachricht hätte sich überhaupt gemeldet (`decision.show`) —
+          //    eine stumme Nachricht kann nie die angetippte gewesen sein, und
+          //    sie dürfte den Tap darum auch nicht verbrauchen;
+          //  • wir können jetzt auch wirklich handeln, also den Chat öffnen. Der
+          //    Nutzer steht noch da, wo der Tap ihn abgesetzt hat (Menschen-Liste
+          //    bzw. Startseite). Ist er inzwischen woanders unterwegs, reißt ihm
+          //    nichts den Bildschirm weg — dann meldet sich die Nachricht ganz
+          //    normal, statt lautlos zu verschwinden.
+          const canOpenNow =
+            !!openThisChat && !!decision.show &&
+            (currentScreenRef.current === 'menschen' || currentScreenRef.current === 'dashboard');
+          const tapAlreadySeen = canOpenNow && claimNotificationTapFor(chatId);
+          if (tapAlreadySeen) {
+            openThisChat!();
+          } else {
+            if (decision.show) setToast({ text: toastText, type: 'info', onClick: openThisChat });
+            // 746 (B3) / 873g: Native Android-Hülle — die generische Weck-Meldung
+            // durch Absender (+ Vorschau bei Stufe „full") ersetzen, REIN LOKAL
+            // aufgelöst (nie über Push). Nur wenn die Stufe einen Namen zeigt (bei
+            // „none" bleibt die generische Meldung). Der Weck-/Enrich-Typ ist 'file'
+            // bzw. 'message', damit die native Hülle die passende Kategorie trifft.
+            // 955: Nur wenn die App NICHT sichtbar ist. Das Anreichern postet auf
+            // der Hülle eine System-Meldung — bei offener App wäre das die zweite
+            // Ansage derselben Nachricht neben dem Törtchen. Hier zählt die
+            // SICHTBARKEIT, nicht der Fokus: Es ist genau die Frage, die die
+            // Hülle sich selbst stellt (`isAppVisible`).
+            if (decision.show && previewLevel !== 'none' && !appIsVisible()) {
+              // Das Sprung-Ziel gleich mitgeben: Hier steht fest, WER geschrieben
+              // hat — also führt der Tap direkt in diesen Chat statt nur auf die
+              // Menschen-Liste. Rein lokal aufgelöst wie Name und Vorschau.
+              // Enrich-Typ = der Typ, mit dem der Sender GEWECKT hat. Seit 873h weckt
+              // der Datei-Sender (App.tsx sendP2PFile) mit kind:'file' → die native
+              // „Neue Datei"-Meldung wird lokal mit Absender/Vorschau angereichert;
+              // Text mit 'message'.
+              nativeEnrichWakeup(
+                isFileMsg ? 'file' : 'message',
+                previewTitle,
+                previewLevel === 'full' ? previewBody : undefined,
+                chatId ? encodeNotificationTarget(targetForChat(chatId)) : undefined,
+              );
+            }
+            // 955: dito — bei offener App genügt der Hinweis in der App.
+            if (decision.show && !appIsInForeground()) {
+              postAppNotification(previewTitle, {
+                body: previewBody,
+                icon: '/favicon.ico',
+                tag: `aregoland-msg-${chatId}`,
+                silent: !decision.sound,
+              }, targetForChat(chatId));
+            }
+            if (decision.vibrate && typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+              navigator.vibrate([200]);
+            }
           }
         }
       }
@@ -1523,6 +1555,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         pendingCallOfferRef.current = null;
         pendingCallIceRef.current = [];
         setIncomingCall(null);
+        // 955: Der Anrufer hat aufgegeben. Ein Aufbau-Fenster („Verbindung wird
+        // hergestellt …") wartet sonst weiter auf ein Angebot, das nie kommt —
+        // und deckt dabei die ganze App zu. Auch der Chat räumt darüber seine
+        // Auto-Annehmen-Vormerkung ab.
+        window.dispatchEvent(new CustomEvent(CALL_CANCEL_EVENT, { detail: { room: roomId } }));
       }
     });
 
@@ -2548,57 +2585,72 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           : groupPreviewLevel === 'sender'
           ? `${groupName} · ${senderLabel}`
           : (groupIsFile ? i18n.t('settings.notifContentGenericFileTitle') : i18n.t('settings.notifContentGenericTitle'));
-        // 448bd: Tippen auf den Gruppen-Toast öffnet die Gruppe.
-        if (groupDecision.show) setToast({
-          text: groupToastText,
-          type: 'info',
-          onClick: () => {
-            openChatRef.current?.(groupRoomId, {
-              id: groupRoomId,
-              name: groupName,
-              avatarUrl: metaNow?.avatar ?? msg.groupMeta?.avatar ?? '',
-              isGroup: true,
-              roomId: groupRoomId,
-            });
-          },
-        });
-        // Forgejo #98: Der Gruppen-Empfang hatte NUR den flüchtigen Hinweis —
-        // keine Meldung der Hülle und keine System-Benachrichtigung, anders als
-        // der 1:1-Empfang darüber. Wer den Hinweis verpasste (App im
-        // Hintergrund, anderer Bildschirm), erfuhr nichts. Gleiche Staffelung
-        // wie oben: Titel = Gruppe, Text = Absender (+ Vorschau bei „full"),
-        // bei „none" bleibt es generisch. Alles REIN LOKAL aufgelöst, nie über
-        // Push.
-        const groupGenericTitle = groupIsFile
-          ? i18n.t('settings.notifContentGenericFileTitle')
-          : i18n.t('settings.notifContentGenericTitle');
-        const groupGenericBody = groupIsFile
-          ? i18n.t('settings.notifContentGenericFileBody')
-          : i18n.t('settings.notifContentGenericBody');
-        const groupNotifTitle = groupPreviewLevel !== 'none' ? groupName : groupGenericTitle;
-        const groupNotifBody = groupPreviewLevel === 'full'
-          ? `${senderLabel}: ${preview}`
-          : groupPreviewLevel === 'sender'
-          ? senderLabel
-          : groupGenericBody;
-        if (groupDecision.show && groupPreviewLevel !== 'none') {
-          nativeEnrichWakeup(
-            groupIsFile ? 'file' : 'message',
-            groupNotifTitle,
-            groupNotifBody,
-            encodeNotificationTarget(targetForChat(groupRoomId)),
-          );
-        }
-        if (groupDecision.show) {
-          postAppNotification(groupNotifTitle, {
-            body: groupNotifBody,
-            icon: '/favicon.ico',
-            tag: `aregoland-msg-${groupRoomId}`,
-            silent: !groupDecision.sound,
-          }, targetForChat(groupRoomId));
-        }
-        if (groupDecision.vibrate && typeof navigator !== 'undefined' && 'vibrate' in navigator) {
-          navigator.vibrate([200]);
+        // 955: Wie beim 1:1-Empfang — eine schon auf dem Handy angetippte
+        // Meldung wird nicht ein zweites Mal angesagt, sondern eingelöst.
+        const openThisGroup = () => {
+          openChatRef.current?.(groupRoomId, {
+            id: groupRoomId,
+            name: groupName,
+            avatarUrl: metaNow?.avatar ?? msg.groupMeta?.avatar ?? '',
+            isGroup: true,
+            roomId: groupRoomId,
+          });
+        };
+        const groupCanOpenNow =
+          !!groupDecision.show &&
+          (currentScreenRef.current === 'menschen' || currentScreenRef.current === 'dashboard');
+        const groupTapAlreadySeen = groupCanOpenNow && claimNotificationTapFor(groupRoomId);
+        if (groupTapAlreadySeen) {
+          openThisGroup();
+        } else {
+          // 448bd: Tippen auf den Gruppen-Toast öffnet die Gruppe.
+          if (groupDecision.show) setToast({
+            text: groupToastText,
+            type: 'info',
+            onClick: openThisGroup,
+          });
+          // Forgejo #98: Der Gruppen-Empfang hatte NUR den flüchtigen Hinweis —
+          // keine Meldung der Hülle und keine System-Benachrichtigung, anders als
+          // der 1:1-Empfang darüber. Wer den Hinweis verpasste (App im
+          // Hintergrund, anderer Bildschirm), erfuhr nichts. Gleiche Staffelung
+          // wie oben: Titel = Gruppe, Text = Absender (+ Vorschau bei „full"),
+          // bei „none" bleibt es generisch. Alles REIN LOKAL aufgelöst, nie über
+          // Push.
+          const groupGenericTitle = groupIsFile
+            ? i18n.t('settings.notifContentGenericFileTitle')
+            : i18n.t('settings.notifContentGenericTitle');
+          const groupGenericBody = groupIsFile
+            ? i18n.t('settings.notifContentGenericFileBody')
+            : i18n.t('settings.notifContentGenericBody');
+          const groupNotifTitle = groupPreviewLevel !== 'none' ? groupName : groupGenericTitle;
+          const groupNotifBody = groupPreviewLevel === 'full'
+            ? `${senderLabel}: ${preview}`
+            : groupPreviewLevel === 'sender'
+            ? senderLabel
+            : groupGenericBody;
+          // 955: Beides nur, wenn die App nicht vorne ist — bei offener App genügt
+          // der Hinweis in der App (sonst zweimal dieselbe Ansage). Die
+          // Anreicherung fragt nach der Sichtbarkeit (so entscheidet die Hülle
+          // selbst), die Browser-Meldung zusätzlich nach dem Fokus.
+          if (groupDecision.show && groupPreviewLevel !== 'none' && !appIsVisible()) {
+            nativeEnrichWakeup(
+              groupIsFile ? 'file' : 'message',
+              groupNotifTitle,
+              groupNotifBody,
+              encodeNotificationTarget(targetForChat(groupRoomId)),
+            );
+          }
+          if (groupDecision.show && !appIsInForeground()) {
+            postAppNotification(groupNotifTitle, {
+              body: groupNotifBody,
+              icon: '/favicon.ico',
+              tag: `aregoland-msg-${groupRoomId}`,
+              silent: !groupDecision.sound,
+            }, targetForChat(groupRoomId));
+          }
+          if (groupDecision.vibrate && typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+            navigator.vibrate([200]);
+          }
         }
       }
 
@@ -3319,6 +3371,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         pendingCallOfferRef.current = null;
         pendingCallIceRef.current = [];
         setIncomingCall(null);
+        // 955: Wie beim P2P-hangup — ein wartendes Aufbau-Fenster gehört weg.
+        if (room) window.dispatchEvent(new CustomEvent(CALL_CANCEL_EVENT, { detail: { room } }));
         // 509f: Der FCM-Dienst hat (bei nicht sichtbarer App) eine generische
         // „Verpasster Anruf"-Benachrichtigung gepostet — der Name steht NIE im Push.
         // Hier, kurz geweckt, den REIN LOKAL aufgelösten Namen nachreichen. No-Op,

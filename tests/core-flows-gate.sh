@@ -199,6 +199,22 @@ SMOKE_TESTS=(
   #        am Master haengen. Gegenprobe: pushEnabled zurueck ins Anruf-Gate
   #        -> rot.
   tests/call-not-notification.smoke.mjs
+  # MELDUNG — eine angetippte Meldung fuehrt an ihr Ziel und meldet sich nur
+  #        einmal. Zwei Regeln haengen dran, die man beide leicht wieder
+  #        verliert: das grobe Nachrichten-Ziel wird REIN LOKAL zum genauen Chat
+  #        geschaerft (der Weckruf ist inhaltsfrei und kann ihn nicht mitbringen),
+  #        und ein schon auf dem Handy angetippter Tap wird EINMALIG eingeloest,
+  #        statt in der App ein zweites Mal anzusagen. Gegenproben stehen im
+  #        Kopf der Datei.
+  tests/notification-open.smoke.mjs
+  # ANRUF — das Aufbau-Fenster nach "Annehmen". Waechter am Quelltext, weil der
+  #        Zustand zwischen React-Effekten, nativen Ereignissen und dem
+  #        CallManager lebt und sich nicht als Verhalten pruefen laesst. Er
+  #        sichert die stillen Faelle: ein Vollbild-Fenster, das niemand mehr
+  #        wegraeumt (sperrt die GANZE App), und eine Annahme, die niemand
+  #        abbricht (holt den Anruf nach dem Auflegen doch noch herein, mit
+  #        offenem Mikrofon). Gegenproben stehen im Kopf der Datei.
+  tests/call-accept-window.smoke.mjs
   # CHAT — Ende-zu-Ende-Verschluesselung der Nachrichten (Signal/MLS-Fundament)
   #        + Sicherheitsnummer-Algorithmus (MITM-Schutz, treibt fail-closed)
   tests/mls.smoke.mjs

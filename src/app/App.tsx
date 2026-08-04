@@ -124,6 +124,7 @@ import { initGroupAreasSync } from "@/app/lib/group-areas";
 import { initFamilyRoundSync, computeFamilyRoundFor } from "@/app/lib/family-round";
 import { initFamilyGroupSync, ensureFamilyGroupsBootstrap, familyGroupsOwnedBy } from "@/app/lib/family-group";
 import SpaceCallOverlay from "@/app/components/SpaceCallOverlay";
+import CallOverlay from "@/app/components/CallOverlay";
 import { SpaceCallManager, type SpaceCallState, type SpaceCallParticipant, type CallMediaType } from "@/app/lib/space-call-manager";
 import { generateGroupCallSpaceId, buildGroupCallE2EE, cleanupGroupCallKeys, MAX_GROUP_CALL_MEMBERS } from "@/app/lib/group-call";
 import type { GroupCallRingMessage, GroupCallKeyMessage } from "@/app/lib/p2p-manager";
@@ -178,7 +179,9 @@ import { sendMessageWakeup, sendWakeup, sendCallRejectPush, sendCallAcceptPush, 
 import { defaultRejectTemplate } from "@/app/lib/reject-templates";
 
 import { buildGroupRecipients, resolveContactRequestName, getPeerIdFromRoomId, resolveSenderDisplayName } from "@/app/lib/app-helpers";
-import { onNotificationTarget } from "@/app/lib/notification-target";
+import { onNotificationTarget, dropNotificationTap } from "@/app/lib/notification-target";
+import { notificationStartState, resolveTargetChat } from "@/app/lib/notification-start";
+import { peekBootAcceptedCall, clearBootAcceptedCall, CALL_SCREEN_VISIBLE_EVENT, CALL_CANCEL_EVENT } from "@/app/lib/boot-call";
 import { addGroupEventPending, clearSupersededGroupEventPending } from "@/app/lib/group-event-pending";
 
 import { usePushRouting } from "@/app/hooks/use-push-routing";
@@ -212,14 +215,57 @@ const NATIVE_ACCEPT_TTL_MS = 120_000;
 // Zeit zum Joinen zu geben (genau das 654-Sturm-Muster).
 const NATIVE_ACCEPT_RETRY_MS = 10_000;
 
+/**
+ * 955: Der Aufbau-Zustand eines an der Benachrichtigung angenommenen Anrufs —
+ * alles rein lokal aus dem Raum abgeleitet (wer ruft, wie heißt er, welches
+ * Bild). `null`, wenn sich der Anrufer nicht bestimmen lässt.
+ *
+ * Zwei Aufrufer teilen sich das: der Start-Zustand (die App kommt gerade über
+ * ein „Annehmen" hoch — dann ist das ERSTE Bild schon der Anruf) und der
+ * reguläre Mithörer, der dasselbe Ereignis gleich darauf noch einmal bekommt.
+ * Beide müssen denselben Zustand bauen, sonst zuckt die Anzeige.
+ */
+function buildConnectingCall(room: string, callType: 'audio' | 'video'): IncomingCallInfo | null {
+  const identity = loadIdentity();
+  const callerId = identity ? getPeerIdFromRoomId(room, identity.deviceId) : null;
+  if (!callerId) return null;
+  const chatEntry = loadPersistedChats().find((c) => c.id === callerId || c.roomId === room);
+  const resolved = resolveSenderDisplayName(callerId);
+  return {
+    roomId: room,
+    chatId: callerId,
+    chatName: resolved !== callerId ? resolved : (chatEntry?.name ?? resolved),
+    chatAvatar: chatEntry?.avatarUrl ?? '',
+    callType,
+    soundEnabled: false,
+    vibrationEnabled: false,
+    connecting: true,
+  };
+}
+
+/** Start-Zustand: Wurde die App gerade über „Annehmen" gestartet? */
+function bootConnectingCall(): IncomingCallInfo | null {
+  const boot = peekBootAcceptedCall();
+  return boot ? buildConnectingCall(boot.roomId, boot.callType) : null;
+}
+
 export default function App() {
-  const [currentScreen, setCurrentScreen] = useState<"dashboard" | "profile" | "qrcode" | "settings" | "help" | "family" | "menschen" | "spaces" | "discover" | "world" | "kreis" | "diary" | "chatConversation" | "groupProfile" | "cloud" | "calendar" | "weather" | "money">("dashboard");
+  // 955: Kommt die App gerade über eine angetippte Meldung hoch, steht ihr Ziel
+  // schon bereit, BEVOR das erste Bild gemalt wird (main-app.tsx holt es vor dem
+  // Render ab). Dann startet sie gleich dort statt auf der Startseite — sonst
+  // sieht der Nutzer erst die Startseite und erst danach seinen Chat.
+  // Bei aktiver App-Sperre bewusst NICHT: Der Hauptbaum wird hinter dem
+  // Sperrbildschirm mitgerendert — der Chat würde dort schon aufgehen und beim
+  // Nachziehen als gelesen markiert, während der Nutzer noch die PIN tippt
+  // (derselbe Grund, aus dem die gemerkte Stelle aufs Entsperren wartet).
+  const [notificationStart] = useState(() => (isAppLockActive() ? null : notificationStartState()));
+  const [currentScreen, setCurrentScreen] = useState<"dashboard" | "profile" | "qrcode" | "settings" | "help" | "family" | "menschen" | "spaces" | "discover" | "world" | "kreis" | "diary" | "chatConversation" | "groupProfile" | "cloud" | "calendar" | "weather" | "money">(notificationStart?.screen ?? "dashboard");
   // „chatConversation" ist seit dem Standard-Kopf im Chat (0.1.1) ein echter
   // Ausgangspunkt: der Chat hat jetzt das Konto-Menü rechts, also führt der Weg
   // Profil/QR-Code/Einstellungen/Hilfe auch wieder in den Chat zurück.
   const [returnTo, setReturnTo] = useState<"dashboard" | "menschen" | "spaces" | "calendar" | "discover" | "world" | "cloud" | "weather" | "chatConversation">("dashboard");
   const [qrCodeMode, setQrCodeMode] = useState<"display" | "scan">("display");
-  const [activeChatData, setActiveChatData] = useState<{ id: string; name: string; avatarUrl: string; isGroup: boolean; roomId: string } | null>(null);
+  const [activeChatData, setActiveChatData] = useState<{ id: string; name: string; avatarUrl: string; isGroup: boolean; roomId: string } | null>(notificationStart?.chat ?? null);
   /** 1188: Aktuell offene Gruppen-Profil-Ansicht (groupId, Rückkehr-Screen). */
   const [groupProfileData, setGroupProfileData] = useState<{ groupId: string } | null>(null);
   /** 1201: App-Level ContactDetailModal — Avatar-Tap auf Person aus MenschenScreen. */
@@ -290,7 +336,10 @@ export default function App() {
   const [circleCreatePreset, setCircleCreatePreset] = useState<{ kind: "event" | "task" | "list"; memberIds: string[] } | null>(null);
 
   // Eingehender Anruf wenn Chat nicht offen
-  const [incomingCall, setIncomingCall] = useState<IncomingCallInfo | null>(null);
+  // 955: Startet die App gerade, weil der Nutzer „Annehmen" getippt hat, steht
+  // der Aufbau-Zustand schon hier — dann ist das erste gemalte Bild das
+  // Anruf-Fenster und nicht die Startseite.
+  const [incomingCall, setIncomingCall] = useState<IncomingCallInfo | null>(bootConnectingCall);
   const incomingCallRef = useRef<IncomingCallInfo | null>(null);
   useEffect(() => { incomingCallRef.current = incomingCall; }, [incomingCall]);
   const pendingCallOfferRef = useRef<CallSignal | null>(null);
@@ -315,6 +364,26 @@ export default function App() {
   // annehmen/ablehnen. Bei einem echten WebView-Reload ist der Satz leer (frischer
   // JS-Kontext) → die Events kommen für die neue Sitzung korrekt durch.
   const seenNativeCallEventsRef = useRef<Set<number>>(new Set());
+  /**
+   * 955: Die laufende Nachreich-Schleife aus `acceptIncomingCall` (gepuffertes
+   * Offer an den Chat weiterreichen, sobald sein Handler steht). Über die Marke
+   * bricht das Auflegen im Aufbau-Fenster sie ab — sonst nähme sie den gerade
+   * abgebrochenen Anruf danach doch noch an.
+   */
+  const acceptReplayRef = useRef<{ room: string; cancelled: boolean } | null>(null);
+  /**
+   * 955: Der Anruf, den der Nutzer ANGENOMMEN hat — bis sein Anruf-Bildschirm
+   * steht. Solange füllt das Aufbau-Fenster („Verbindung wird hergestellt …")
+   * den Schirm; der Nutzer sieht ab dem Antippen den Anruf und nichts anderes.
+   *
+   * Ein eigener Zustand, weil `incomingCall` in dieser Zeit MEHRFACH wechselt:
+   * erst der Aufbau-Zustand, dann (wenn das Offer eintrifft) der echte Anruf,
+   * dann `null` (der Chat übernimmt). Hinge die Anzeige daran, blitzten dazwischen
+   * Startseite und klingelnder Banner auf. Gesetzt beim Annehmen (nativ wie im
+   * Banner), geräumt vom Anruf-Bildschirm des Chats, vom Auflegen — oder nach
+   * der Frist, damit nie ein totes Fenster stehen bleibt.
+   */
+  const [acceptedCall, setAcceptedCall] = useState<IncomingCallInfo | null>(bootConnectingCall);
 
   /** Setzt Contact-Status in localStorage + React State gleichzeitig */
   const updateContactStatus = useCallback((deviceId: string, status: ContactStatus) => {
@@ -379,7 +448,7 @@ export default function App() {
    * Link ist immer die stärkere Absicht: der Nutzer hat gerade eben darauf
    * getippt.
    */
-  const screenClaimedRef = useRef(false);
+  const screenClaimedRef = useRef(notificationStart !== null);
 
   /**
    * Support #91: die gemerkte Stelle, EINMAL beim ersten Render gelesen.
@@ -723,25 +792,28 @@ export default function App() {
       // sein Ziel sonst mit dem Startbildschirm überschreiben.
       screenClaimedRef.current = true;
       switch (target.screen) {
-        case "chat": {
-          const chat = loadPersistedChats().find((c) => c.id === target.chatId);
+        case "chat":
+        case "messages": {
+          // 955: Auch das GROBE Nachrichten-Ziel („irgendeine Nachricht") führt
+          // direkt in den Chat, sobald er sich lokal eindeutig bestimmen lässt —
+          // genau ein Chat mit Ungelesenem heißt: der war gemeint. Ein Weckruf
+          // ist inhaltsfrei und kann den Chat nicht mitbringen; ihn hier aus dem
+          // eigenen Speicher zu bestimmen ist der einzige regelkonforme Weg.
+          const chat = resolveTargetChat(target);
           if (chat) {
-            openChatRef.current?.(chat.id, {
-              id: chat.id,
-              name: chat.isGroup ? chat.name : resolveSenderDisplayName(chat.id),
-              avatarUrl: chat.avatarUrl ?? "",
-              isGroup: chat.isGroup,
-              roomId: chat.roomId,
-            });
+            openChatRef.current?.(chat.id, chat);
             return;
           }
-          openMessageList(); // Chat unbekannt → Liste, dort trägt er sein Badge.
+          // Nicht eindeutig (mehrere ungelesene Chats) oder die Nachricht liegt
+          // noch gar nicht lokal (Kaltstart — sie kommt erst über die frisch
+          // aufgebaute Leitung): Liste zeigen, wo jeder Chat sein Zeichen trägt.
+          // Trifft die Nachricht gleich darauf ein, löst sie den vorgemerkten
+          // Tap ein und der Chat öffnet sich von selbst (use-p2p-handlers).
+          openMessageList();
           return;
         }
-        case "messages":
         case "contacts":
-          // Beide leben auf dem Menschen-Screen: ungelesene Chats und offene
-          // Kontakt-Anfragen laufen dort nebeneinander auf.
+          // Kontakt-Anfragen leben auf demselben Menschen-Screen.
           setCurrentScreen("menschen");
           return;
         case "calendar":
@@ -779,6 +851,17 @@ export default function App() {
       }
     });
   }, [openMessageList]);
+
+  // 955: Startete die App direkt IM Chat (Meldung angetippt, Chat lokal
+  // auflösbar), ist der Melde-Tap damit beantwortet. Ohne dieses Abräumen bliebe
+  // er vorgemerkt und die nächste, ganz andere Nachricht risse den Bildschirm
+  // dorthin — der Start-Weg läuft nicht über `openChat`, das sonst abräumt.
+  useEffect(() => {
+    if (notificationStart?.chat) dropNotificationTap();
+    // 955: Die gemerkte Annahme ist in den Anfangszustand übernommen — vergessen,
+    // damit ein erneuter Aufbau der App nicht dasselbe Anruf-Fenster nochmal aufzieht.
+    clearBootAcceptedCall();
+  }, [notificationStart]);
 
   // Big-Bang-Menschen-Welle: Einmal-Migrations-Marker setzen (siehe 1021n)
   useEffect(() => { runMenschenMigrationOnce(); }, []);
@@ -1285,6 +1368,10 @@ export default function App() {
   // ── Chat öffnen ────────────────────────────────────────────────────────────
 
   const openChat = (chatId: string, data: { id: string; name: string; avatarUrl: string; isGroup: boolean; roomId: string }) => {
+    // 955: Ein offener Chat erledigt einen noch vorgemerkten Melde-Tap — egal ob
+    // ihn die Meldung selbst geöffnet hat oder der Nutzer von Hand. Sonst risse
+    // eine später eintreffende, ganz andere Nachricht den Bildschirm weg.
+    dropNotificationTap();
     clearChatUnread(chatId);
     // 1201: Verpasste Anrufe für diesen Kontakt als gesehen markieren —
     // entfernt Missed-Call-Markierung aus der Menschen-Liste (Card 4.2).
@@ -2324,6 +2411,9 @@ export default function App() {
     const callerId = getPeerIdFromRoomId(roomId, loadIdentity()?.deviceId);
     if (callerId) notifyCallHandledElsewhere(callerId);
     setIncomingCall(null);
+    // 955: Das Anruf-Fenster bleibt stehen, bis der Chat seinen eigenen
+    // Anruf-Bildschirm zeigt — sonst blitzt dazwischen der Chat auf.
+    setAcceptedCall({ ...incomingCall, connecting: true });
     // 509a: Im Banner angenommen → eine ggf. noch stehende native/SW-System-Anruf-
     // Benachrichtigung wegräumen, damit sie nicht weiterklingelt („ich ging dran,
     // es klingelte weiter"). No-Op über dem Sperrbildschirm/im Hintergrund.
@@ -2333,7 +2423,21 @@ export default function App() {
     openChat(chatId, { id: chatId, name: chatName, avatarUrl: chatAvatar, isGroup: false, roomId });
 
     // Gepufferte Signale an ChatScreen weiterleiten sobald Handler registriert ist
+    // 955: Mit Abbruch-Marke und Deckel. Legt der Nutzer im Aufbau-Fenster auf,
+    // BEVOR der Chat seinen Handler angemeldet hat, lief diese Schleife bisher
+    // unbegrenzt weiter und nahm den gerade abgebrochenen Anruf danach doch noch
+    // an — mit offenem Mikrofon.
+    const token = { room: roomId, cancelled: false };
+    // Eine noch laufende Schleife eines ANDEREN Anrufs abbrechen — sie feuerte
+    // sonst ihr Annehmen in den inzwischen umgeschalteten Chat.
+    if (acceptReplayRef.current && acceptReplayRef.current.room !== roomId) {
+      acceptReplayRef.current.cancelled = true;
+    }
+    acceptReplayRef.current = token;
+    let tries = 0;
     const replay = () => {
+      if (token.cancelled) return;
+      if (++tries > 100) return; // ~5 s; danach kommt der Chat-Handler nicht mehr
       if (activeChatCallRef.current) {
         // 426: Der Nutzer hat im Toast/Banner bereits „Annehmen" getippt. ChatScreen
         // soll den Anruf direkt annehmen, sobald der Offer als 'incoming' verarbeitet
@@ -2367,6 +2471,8 @@ export default function App() {
     // Offer) — die Vormerkung mit abräumen, sonst nähme ein doch noch
     // eintreffendes Offer den gerade abgebrochenen Anruf automatisch an.
     nativeAcceptedRoomsRef.current.delete(roomId);
+    // 955: Ein abgelehnter Anruf hat kein Aufbau-Fenster mehr verdient.
+    setAcceptedCall((c) => (c?.roomId === roomId ? null : c));
     // 506: Schwester-Geräte über das Ablehnen informieren → ihr Ring endet sofort
     // (der Anrufer kennt beim Ablehnen den „ganzen Menschen lehnt ab"-Fall nicht).
     const callerId = getPeerIdFromRoomId(roomId, loadIdentity()?.deviceId);
@@ -2402,6 +2508,60 @@ export default function App() {
     });
     window.dispatchEvent(new CustomEvent('aregoland-call-logged'));
   }, [incomingCall, manager]);
+
+  /**
+   * 955: Auflegen im Aufbau-Fenster („Verbindung wird hergestellt …").
+   *
+   * Der Anruf läuft hier noch nicht — aber er ist an mehreren Stellen SCHON
+   * ANGENOMMEN: als Vormerkung für ein eintreffendes Offer (hier und im Chat)
+   * und als Nachreich-Schleife. Alle drei müssen weg, sonst käme das Gespräch
+   * nach dem Auflegen doch noch zustande. Dem Anrufer wird abgesagt wie beim
+   * Ablehnen — über P2P UND über den Server-Push, denn die Leitung steht in
+   * diesem Moment per Definition meist noch nicht.
+   */
+  const cancelConnectingCall = useCallback(() => {
+    const call = acceptedCall ?? (incomingCall?.connecting ? incomingCall : null);
+    if (!call) return;
+    const { roomId, chatId, chatName, callType } = call;
+
+    // 1) Jede Vormerkung, die den Anruf noch annehmen könnte.
+    if (acceptReplayRef.current?.room === roomId) {
+      acceptReplayRef.current.cancelled = true;
+      acceptReplayRef.current = null;
+    }
+    nativeAcceptedRoomsRef.current.delete(roomId);
+    // Das Angebot ist beim Auflegen per Definition noch unterwegs — der Anrufer
+    // wiederholt es. Ohne diese Abweisung klingelte es Sekunden später erneut für
+    // einen Anruf, den der Nutzer gerade weggedrückt hat.
+    nativeRejectedRoomsRef.current.add(roomId);
+    window.dispatchEvent(new CustomEvent(CALL_CANCEL_EVENT, { detail: { room: roomId } }));
+    pendingCallOfferRef.current = null;
+    pendingCallIceRef.current = [];
+
+    // 2) Anzeige. Ein Banner für einen ANDEREN Anruf bleibt stehen.
+    setAcceptedCall(null);
+    if (incomingCallRef.current?.roomId === roomId) setIncomingCall(null);
+    suppressSystemIncomingCallUi();
+
+    // 3) Absage an den Anrufer + an die eigenen Geräte.
+    const identity = loadIdentity();
+    const callerId = getPeerIdFromRoomId(roomId, identity?.deviceId);
+    if (callerId) notifyCallHandledElsewhere(callerId);
+    manager.sendCallSignal(roomId, { _t: 'call', action: 'hangup', callType });
+    if (identity) {
+      void sendCallRejectPush(identity.deviceId, getSigningKey(identity), chatId, roomId, identity.publicKeyJwk);
+    }
+
+    // 4) Im Verlauf sichtbar machen — sonst verschwindet der Anruf spurlos.
+    const ts = Date.now();
+    const callMsg = buildCallChatMessage({ callType, direction: 'missed', durationSeconds: null, timestamp: ts });
+    appendCallToHistory(roomId, callMsg);
+    saveCallLogEntry({
+      id: callMsg.id, contactId: chatId, contactName: chatName,
+      callType, direction: 'missed', timestamp: ts, durationSeconds: null,
+    });
+    window.dispatchEvent(new CustomEvent('aregoland-call-logged'));
+  }, [acceptedCall, incomingCall, manager]);
 
   // 448t: „Mit Nachricht ablehnen" — lehnt den Anruf normal ab UND schickt dem
   // Anrufer eine kurze Chat-Nachricht. Da der Chat hier i.d.R. NICHT offen ist,
@@ -2498,18 +2658,18 @@ export default function App() {
         const identity = loadIdentity();
         const callerId = identity ? getPeerIdFromRoomId(room, identity.deviceId) : null;
         if (callerId && activeChatDataRef.current?.id !== callerId) {
-          const chatEntry = loadPersistedChats().find((c) => c.id === callerId || c.roomId === room);
-          const resolved = resolveSenderDisplayName(callerId);
-          setIncomingCall({
-            roomId: room,
-            chatId: callerId,
-            chatName: resolved !== callerId ? resolved : (chatEntry?.name ?? resolved),
-            chatAvatar: chatEntry?.avatarUrl ?? '',
-            callType,
-            soundEnabled: false,
-            vibrationEnabled: false,
-            connecting: true,
-          });
+          const connecting = buildConnectingCall(room, callType);
+          if (connecting) {
+            setIncomingCall(connecting);
+            // 955: Ab hier gilt der Anruf als ANGENOMMEN — das Anruf-Fenster
+            // steht, bis der Chat seinen eigenen Anruf-Bildschirm meldet. Das
+            // muss SCHON HIER passieren und nicht erst in `acceptIncomingCall`:
+            // Trifft das Offer ein, überschreibt use-p2p-handlers `incomingCall`
+            // ohne `connecting` — dazwischen blitzten sonst Startseite und
+            // klingelnder Banner auf, mitten in einem Anruf, den der Nutzer
+            // längst angenommen hat.
+            setAcceptedCall(connecting);
+          }
         }
         // 666k: „Ich komme"-Meldung + Leitungs-Nudge — und zwar WIEDERHOLT,
         // solange das Offer noch fehlt: (a) die Leitung zum Anrufer-Room
@@ -2531,6 +2691,9 @@ export default function App() {
               if (incomingCallRef.current?.roomId === room && incomingCallRef.current.connecting) {
                 setIncomingCall(null);
               }
+              // 955: … und ebenso das Aufbau-Fenster. Es hat zwar eine eigene
+              // Frist, aber hier ist der Fall bewiesen: Es kommt nichts mehr.
+              setAcceptedCall((c) => (c?.roomId === room ? null : c));
             }
             return;
           }
@@ -2606,6 +2769,9 @@ export default function App() {
       pendingCallOfferRef.current = null;
       pendingCallIceRef.current = [];
       setIncomingCall(null);
+      // 955: Hat ein anderes eigenes Gerät übernommen, gehört auch das
+      // Aufbau-Fenster weg — hier passiert nichts mehr.
+      setAcceptedCall((c) => (c?.roomId === call.roomId ? null : c));
     };
     window.addEventListener(CALL_HANDLED_ELSEWHERE_EVENT, onHandledElsewhere);
     return () => window.removeEventListener(CALL_HANDLED_ELSEWHERE_EVENT, onHandledElsewhere);
@@ -2645,6 +2811,42 @@ export default function App() {
       }
     }
   }, [incomingCall, acceptIncomingCall, rejectIncomingCall, rejectIncomingCallWithMessage]);
+
+  // 955: Übergabe des Aufbau-Fensters an den Anruf-Bildschirm des Chats. Sobald
+  // der Chat meldet „mein Anruf-Bildschirm steht", tritt das Aufbau-Fenster ab.
+  useEffect(() => {
+    if (!acceptedCall) return;
+    const room = acceptedCall.roomId;
+    const onCallScreen = (e: Event) => {
+      const detail = (e as CustomEvent<{ roomId?: string; active?: boolean }>).detail;
+      // Nur „steht jetzt" löst ab. Eine Meldung „kein Anruf mehr" kommt nur NACH
+      // einem „steht" — sie hier mitzunehmen, hieße auf einen Zustand zu
+      // reagieren, den es zu diesem Zeitpunkt nicht geben kann.
+      if (detail?.roomId !== room || detail?.active !== true) return;
+      setAcceptedCall(null);
+    };
+    // Der Anruf ist vom Tisch, bevor er zustande kam — der Nutzer hat aufgelegt
+    // ODER der Anrufer hat aufgegeben (use-p2p-handlers feuert das beim P2P-hangup
+    // und beim Abbruch-Push). Ohne das wartete das Fenster weiter auf ein Angebot,
+    // das nie kommt, und deckte dabei die ganze App zu.
+    const onCancelled = (e: Event) => {
+      if ((e as CustomEvent<{ room?: string }>).detail?.room !== room) return;
+      setAcceptedCall(null);
+    };
+    window.addEventListener(CALL_SCREEN_VISIBLE_EVENT, onCallScreen);
+    window.addEventListener(CALL_CANCEL_EVENT, onCancelled);
+    // Sicherheitsnetz: Kommt der Anruf-Bildschirm nie (das Offer bleibt aus),
+    // darf das Fenster nicht ewig stehen bleiben. Die Frist ist bewusst dieselbe
+    // wie die des vorgemerkten Annehmens (`signalComing` gibt genau dann auf) —
+    // eine kürzere risse das Fenster weg, während der Aufbau noch läuft.
+    // Auflegen geht die ganze Zeit über den Knopf im Fenster.
+    const bail = setTimeout(() => setAcceptedCall(null), NATIVE_ACCEPT_TTL_MS);
+    return () => {
+      window.removeEventListener(CALL_SCREEN_VISIBLE_EVENT, onCallScreen);
+      window.removeEventListener(CALL_CANCEL_EVENT, onCancelled);
+      clearTimeout(bail);
+    };
+  }, [acceptedCall]);
 
   // 509a: Klingelte das Gerät im Hintergrund (native System-Anruf-Benachrichtigung)
   // und holt der Nutzer die App nach vorn, während noch ein Anruf-Banner aktiv ist,
@@ -2739,6 +2941,14 @@ export default function App() {
 
   const activeRoomId = activeChatData?.roomId ?? '';
   const activeP2P = p2pStatuses[activeRoomId];
+
+  /**
+   * 955: Der Anruf, dessen Verbindung gerade aufgebaut wird — entweder frisch an
+   * der Benachrichtigung angenommen (`incomingCall.connecting`) oder schon in der
+   * Übergabe an den Chat (`acceptedCall`). Solange einer davon steht, füllt das
+   * Anruf-Fenster den Bildschirm.
+   */
+  const connectingCall = acceptedCall ?? (incomingCall?.connecting ? incomingCall : null);
 
   return (
     <AppErrorBoundary>
@@ -3416,9 +3626,40 @@ export default function App() {
           nach dem Neustart, den die Kopplung ohnehin auslöst). */}
       {!showOnboarding && !appLocked && <RestoreChoiceDialog />}
 
-      {/* Globaler Incoming-Call-Banner — zeigt an wenn Chat nicht offen ist */}
+      {/* 955: Angenommen heißt Anruf — nicht Startseite mit Streifen obendrüber.
+          Sobald der Nutzer „Annehmen" getippt hat (an der Handy-Benachrichtigung
+          oder im Banner), füllt das Anruf-Fenster den Bildschirm und zeigt den
+          Verbindungsaufbau dort. Aras: „bei drucken auf Annehmen ein Anrufs
+          Fenster sofort angezeigt wird, nicht App Startseite, dann der Anruf
+          selbst." Beim Kaltstart steht dieser Zustand schon vor dem ersten Bild
+          (bootConnectingCall), es blitzt also nichts anderes auf.
+          Es KLINGELT hier nichts mehr — darum bleibt der Banner (mit Annehmen/
+          Ablehnen/Vorlage) genau das, was er war: die Meldung über einen Anruf,
+          über den der Nutzer noch nicht entschieden hat. */}
+      {connectingCall && (
+        <CallOverlay
+          callState="connecting"
+          callType={connectingCall.callType}
+          contactName={connectingCall.chatName}
+          contactAvatar={connectingCall.chatAvatar}
+          onAccept={() => {}}
+          onReject={cancelConnectingCall}
+          onHangup={cancelConnectingCall}
+          localStream={null}
+          remoteStream={null}
+          instant
+        />
+      )}
+
+      {/* Globaler Incoming-Call-Banner — zeigt an wenn Chat nicht offen ist.
+          955: Nur für einen Anruf, über den noch NICHT entschieden ist. Der
+          gerade angenommene liegt als Anruf-Fenster darüber; sein Banner (mit
+          Klingelton und zweitem „Annehmen") wäre dort nur Rückschritt. Ein
+          ANDERER Anruf klingelt weiter ganz normal — der Banner liegt mit
+          z-[200] über dem Fenster, sonst käme ein zweiter Anrufer während des
+          Aufbaus weder zu sehen noch zu hören. */}
       <IncomingCallBanner
-        incomingCall={incomingCall}
+        incomingCall={incomingCall && incomingCall.roomId !== connectingCall?.roomId ? incomingCall : null}
         onAccept={acceptIncomingCall}
         onReject={rejectIncomingCall}
         onRejectWithMessage={rejectIncomingCallWithMessage}

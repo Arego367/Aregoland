@@ -17,6 +17,8 @@
     "test:reminder-due": "node tests/reminder-due-logic.smoke.mjs",
     "test:reminder-local": "tsx tests/reminder-local.smoke.mjs",
     "test:notification-target-parity": "tsx tests/notification-target-native-parity.smoke.mjs",
+    "test:notification-open": "tsx tests/notification-open.smoke.mjs",
+    "test:call-accept-window": "tsx tests/call-accept-window.smoke.mjs",
     "test:reminder-title-switch": "playwright test tests/reminder-title-switch.spec.ts",
     "test:menschen": "tsx tests/menschen-build.smoke.mjs",
     "test:room-task-rewards": "tsx tests/room-task-rewards.smoke.mjs",
