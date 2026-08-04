@@ -60,6 +60,8 @@ import CloudScreen from '@/app/components/CloudScreen';
 import DeviceConfirmBanner from '@/app/components/settings/DeviceConfirmBanner';
 import FamilyGroupsManager from '@/app/components/settings/FamilyGroupsManager';
 import FamilyTab from '@/app/components/settings/FamilyTab';
+import GroupProfileScreen from '@/app/components/GroupProfileScreen';
+import SpaceCloudTab from '@/app/components/SpaceCloudTab';
 
 export const HOST_ID = 'ui-standard-audit-host';
 
@@ -191,6 +193,22 @@ function seedStorage(): void {
   // Ein volles Haus, nicht nur Name und Kennung: der Haus-Schirm liest Mitglieder,
   // Kanaele und Raeume und zeigt ohne die nur Zurueck und Menue.
   localStorage.setItem('aregoland_spaces', JSON.stringify([SPACE]));
+  // Eine Gruppe mit Mitgliedern — das Gruppen-Profil liest Meta und Mitglieder
+  // aus zwei getrennten Toepfen und zeigt ohne beide nichts.
+  localStorage.setItem(
+    'aregoland_group_meta',
+    JSON.stringify({ 'group-1': { id: 'group-1', name: 'Wandergruppe', createdAt: '2026-02-10T08:00:00.000Z' } }),
+  );
+  localStorage.setItem(
+    'aregoland_group_members',
+    JSON.stringify({
+      'group-1': [
+        { deviceId: 'AL-TEST-SELBST-0001', displayName: 'Ich selbst', role: 'owner' },
+        { deviceId: 'AL-TEST-ANNA-0002', displayName: 'Anna Bergmann' },
+        { deviceId: 'AL-TEST-BENE-0003', displayName: 'Bene Christensen' },
+      ],
+    }),
+  );
   // Verknuepfte Kinder — ohne die zeigen Familien-Gruppen und der
   // Familien-Reiter gar nichts an.
   localStorage.setItem(
@@ -686,6 +704,38 @@ export const CASES: Record<string, {
         onOpenQRCode: NOOP,
         onOpenSettings: NOOP,
         onOpenHelp: NOOP,
+      } as never),
+  },
+
+  'menschen/gruppen-profil': {
+    deck: '913',
+    open: ['button:has-text("Mitglied hinzufügen")'],
+    render: () =>
+      React.createElement(GroupProfileScreen, {
+        groupId: 'group-1',
+        myDeviceId: IDENTITY.deviceId,
+        onBack: NOOP,
+        onStartChat: NOOP,
+        onStartCall: NOOP,
+        onOpenMember: NOOP,
+        onGroupLeft: NOOP,
+      } as never),
+  },
+  'haus/wolke-rechte': {
+    deck: '911',
+    // Nur `aria-label`, kein Text — `has-text` findet diese Knoepfe nie.
+    open: ['[aria-label="Verwalter-Rechte"]'],
+    render: () =>
+      React.createElement(SpaceCloudTab, {
+        spaceId: 'space-1',
+        spaceName: 'Familie Wilkat',
+        actorDeviceId: IDENTITY.deviceId,
+        signingKey: null,
+        canRead: true,
+        canWrite: true,
+        canDelete: true,
+        isFounder: true,
+        spaceMembers: SPACE.members,
       } as never),
   },
 
