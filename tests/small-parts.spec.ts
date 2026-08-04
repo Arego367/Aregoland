@@ -3,16 +3,17 @@ import { stableBoundingBox } from './stable-box';
 
 /**
  * Die kleinen Bausteine aus `0 App Modul.md`: Schildchen (0.1.39), Pfadleiste
- * (0.1.40), Fortschrittsbalken (0.1.41) und Farb-Auswahl (0.1.42). Sie lösen
- * die überall einzeln zusammengesetzten Mini-Pillen, Ordner-Ketten, Balken und
- * den nativen Farbwähler ab.
+ * (0.1.40), Fortschrittsbalken (0.1.41), Farb-Auswahl (0.1.42), Ablesefeld
+ * (0.1.46) und Symbol-Auswahl (0.1.47). Sie lösen die überall einzeln
+ * zusammengesetzten Mini-Pillen, Ordner-Ketten, Balken, den nativen Farbwähler
+ * und die selbstgebauten Symbol-Raster ab.
  *
- * Warum es diesen Test gibt: Diese vier tragen ihre Bedeutung zu einem großen
- * Teil über Farbe und Position — genau das, was ein Screenreader nicht sieht
- * und was am Code niemandem auffällt. Ob der Zähler wirklich in Worten lesbar
- * ist, ob die Pfadleiste bei Enge kürzt statt über den Rand zu schieben, ob der
- * Balken seinen Stand meldet und ob die Farb-Auswahl mehr ist als acht bunte
- * Kreise, sieht man erst im echten DOM.
+ * Warum es diesen Test gibt: Diese Bausteine tragen ihre Bedeutung zu einem
+ * großen Teil über Farbe und Position — genau das, was ein Screenreader nicht
+ * sieht und was am Code niemandem auffällt. Ob der Zähler wirklich in Worten
+ * lesbar ist, ob die Pfadleiste bei Enge kürzt statt über den Rand zu schieben,
+ * ob der Balken seinen Stand meldet und ob Farb- und Symbol-Auswahl mehr sind
+ * als ein Raster bunter Flächen, sieht man erst im echten DOM.
  *
  * Läuft über die baseURL gegen den Dev-Server DIESES Arbeitsordners.
  */
@@ -312,6 +313,140 @@ test.describe('Farb-Auswahl (0.1.42)', () => {
     );
     expect(box.width, 'Farbkreis unter 44 px breit').toBeGreaterThanOrEqual(44);
     expect(box.height, 'Farbkreis unter 44 px hoch').toBeGreaterThanOrEqual(44);
+  });
+});
+
+test.describe('Symbol-Auswahl (0.1.47)', () => {
+  const group = (page: Page) => page.getByRole('radiogroup', { name: 'Symbol des Filters' });
+  const tiles = (page: Page) => group(page).getByRole('radio');
+
+  /**
+   * Wie viele Kacheln in der ersten Zeile stehen. Das Raster fließt (0.1.47:
+   * kein `columns`-Prop), also steht die Zahl nirgends im Code — sie ergibt
+   * sich erst aus der Breite. Gemessen statt geraten, sonst prüft der Test eine
+   * Spaltenzahl, die es gar nicht gibt.
+   */
+  async function ersteZeile(page: Page): Promise<number> {
+    return group(page)
+      .getByRole('radio')
+      .evaluateAll((els) => {
+        const top = els[0].getBoundingClientRect().top;
+        return els.filter((el) => Math.abs(el.getBoundingClientRect().top - top) <= 1).length;
+      });
+  }
+
+  test('jedes Symbol nennt seinen Namen in Worten', async ({ page }) => {
+    await mount(page);
+    await expect(tiles(page)).toHaveCount(9);
+
+    // Ohne Namen wäre für eine Sprachausgabe nicht zu erraten, was das Bild
+    // bedeutet (0.3) — und der Name gehört dem Aufrufer, nicht dem Baustein:
+    // hier steht „Nachrichten", nicht der gespeicherte Schlüssel „Newspaper".
+    for (const name of ['Nachrichten', 'Gespräch', 'Welt', 'Fernsehen', 'Kopfhörer', 'Musik', 'Film', 'Lesezeichen', 'Filter']) {
+      await expect(
+        group(page).getByRole('radio', { name, exact: true }),
+        `Symbol „${name}" ist nur ein Bild, kein Name`,
+      ).toHaveCount(1);
+    }
+    await expect(
+      group(page).getByRole('radio', { name: 'Newspaper' }),
+      'die Kachel trägt den rohen Schlüssel statt eines lesbaren Namens',
+    ).toHaveCount(0);
+  });
+
+  test('die Wahl steht als aria-checked und mit Häkchen da — nicht nur farbig', async ({ page }) => {
+    await mount(page);
+    await group(page).getByRole('radio', { name: 'Musik', exact: true }).click();
+
+    const chosen = group(page).getByRole('radio', { name: 'Musik', exact: true });
+    await expect(chosen).toHaveAttribute('aria-checked', 'true');
+    await expect(group(page).getByRole('radio', { name: 'Nachrichten' })).toHaveAttribute(
+      'aria-checked',
+      'false',
+    );
+    expect(await fired(page)).toEqual(['symbol:Music']);
+
+    // Symbol UND Häkchen — wer Farben nicht unterscheidet, sieht die Wahl
+    // trotzdem (0.3). Das Symbol bleibt dabei sichtbar.
+    await expect(chosen.locator('svg')).toHaveCount(2);
+    const ring = await chosen.evaluate((el) => getComputedStyle(el).boxShadow);
+    expect(ring, 'die Wahl trägt keinen Ring').not.toBe('none');
+  });
+
+  test('nur die gewählte Kachel ist tabbar', async ({ page }) => {
+    await mount(page);
+    // Sonst müsste man sich mit einem Tab-Schlag je Symbol durch das Raster
+    // schlagen, bevor man am nächsten Feld ist.
+    const tabbar = group(page).locator('[role="radio"][tabindex="0"]');
+    await expect(tabbar).toHaveCount(1);
+    await expect(tabbar).toHaveAttribute('aria-label', 'Nachrichten');
+
+    await group(page).getByRole('radio', { name: 'Film', exact: true }).click();
+    await expect(tabbar).toHaveCount(1);
+    await expect(tabbar).toHaveAttribute('aria-label', 'Film');
+  });
+
+  test('mit den Pfeiltasten durch die Symbole — und die Wahl wandert mit', async ({ page }) => {
+    await mount(page);
+    await group(page).getByRole('radio', { name: 'Nachrichten' }).focus();
+    await page.keyboard.press('ArrowRight');
+
+    const zweites = group(page).getByRole('radio', { name: 'Gespräch' });
+    await expect(zweites).toBeFocused();
+    await expect(zweites, 'der Fokus wandert, die Wahl bleibt liegen').toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+
+    // Ende springt ans Ende, von dort geht es vorne weiter statt in der Ecke zu
+    // hängen.
+    await page.keyboard.press('End');
+    await expect(group(page).getByRole('radio', { name: 'Filter', exact: true })).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await expect(group(page).getByRole('radio', { name: 'Nachrichten' })).toBeFocused();
+    await page.keyboard.press('ArrowLeft');
+    await expect(group(page).getByRole('radio', { name: 'Filter', exact: true })).toBeFocused();
+  });
+
+  test('Hoch/Runter geht eine ganze Reihe, nicht eine Kachel', async ({ page }) => {
+    await mount(page);
+    const proZeile = await ersteZeile(page);
+    expect(proZeile, 'im schmalen Rahmen müsste das Raster umbrechen').toBeGreaterThan(1);
+    expect(proZeile, 'alle neun in einer Zeile — dann prüft der Test nichts').toBeLessThan(9);
+
+    await tiles(page).nth(0).focus();
+    await page.keyboard.press('ArrowDown');
+    await expect(tiles(page).nth(proZeile)).toBeFocused();
+    await expect(tiles(page).nth(proZeile)).toHaveAttribute('aria-checked', 'true');
+
+    await page.keyboard.press('ArrowUp');
+    await expect(tiles(page).nth(0)).toBeFocused();
+  });
+
+  test('jede Kachel ist mindestens 44×44 px groß', async ({ page }) => {
+    await mount(page);
+    const box = await stableBoundingBox(group(page).getByRole('radio', { name: 'Musik', exact: true }));
+    expect(box.width, 'Symbol-Kachel unter 44 px breit').toBeGreaterThanOrEqual(44);
+    expect(box.height, 'Symbol-Kachel unter 44 px hoch').toBeGreaterThanOrEqual(44);
+  });
+
+  test('ein Symbol, das es nicht mehr gibt, sperrt die Gruppe nicht aus', async ({ page }) => {
+    await mount(page);
+    // Gespeichert steht ein Schlüssel, den die übergebene Menge nicht kennt.
+    // Gewählt ist dann nichts — aber die erste Kachel muss trotzdem in die
+    // Gruppe hineinführen, sonst wäre KEINE tabbar und das ganze Feld mit der
+    // Tastatur unerreichbar (0.1.47).
+    const alt = page.getByRole('radiogroup', { name: 'Symbol der alten Liste' });
+    await expect(alt.locator('[role="radio"][aria-checked="true"]')).toHaveCount(0);
+
+    const tabbar = alt.locator('[role="radio"][tabindex="0"]');
+    await expect(tabbar, 'kein Weg mit der Tastatur in die Gruppe hinein').toHaveCount(1);
+    await expect(tabbar).toHaveAttribute('aria-label', 'Nachrichten');
+
+    // Und von dort geht es weiter: die Pfeiltaste wählt wieder etwas Gültiges.
+    await tabbar.focus();
+    await page.keyboard.press('ArrowRight');
+    expect(await fired(page)).toEqual(['altsymbol:MessageSquare']);
   });
 });
 

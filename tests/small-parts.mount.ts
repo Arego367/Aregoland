@@ -6,17 +6,29 @@
  *
  * Gemountet werden die kleinen Bausteine aus `0 App Modul.md`: Schildchen
  * (0.1.39), Pfadleiste (0.1.40), Fortschrittsbalken (0.1.41), Farb-Auswahl
- * (0.1.42) und Ablesefeld (0.1.46). Sie hängen an keinem Screen — geprüft wird
- * der Baustein selbst.
+ * (0.1.42), Ablesefeld (0.1.46) und Symbol-Auswahl (0.1.47). Sie hängen an
+ * keinem Screen — geprüft wird der Baustein selbst.
  */
 import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Shield } from 'lucide-react';
+import {
+  Shield,
+  Newspaper,
+  MessageSquare,
+  Globe,
+  Tv,
+  Headphones,
+  Music,
+  Film,
+  Bookmark,
+  Filter,
+} from 'lucide-react';
 import Badge from '@/app/components/Badge';
 import Breadcrumb from '@/app/components/Breadcrumb';
 import ProgressBar from '@/app/components/ProgressBar';
 import ColorPicker from '@/app/components/ColorPicker';
 import ReadoutField from '@/app/components/ReadoutField';
+import IconPicker from '@/app/components/IconPicker';
 import { toPaletteTone } from '@/app/lib/palette-color';
 import i18n from '@/i18n/i18n';
 
@@ -37,6 +49,22 @@ const LOG_LINES = [
 ];
 const LOG = Array.from({ length: 20 }, (_, i) => `${LOG_LINES[i % 3]}  #${i}`).join('\n');
 
+/**
+ * Neun Symbole mit lesbaren Namen — die Namen kommen beim Baustein IMMER vom
+ * Aufrufer (0.1.47), darum stehen sie hier und nicht im Baustein.
+ */
+const ICONS = [
+  { key: 'Newspaper', icon: Newspaper, label: 'Nachrichten' },
+  { key: 'MessageSquare', icon: MessageSquare, label: 'Gespräch' },
+  { key: 'Globe', icon: Globe, label: 'Welt' },
+  { key: 'Tv', icon: Tv, label: 'Fernsehen' },
+  { key: 'Headphones', icon: Headphones, label: 'Kopfhörer' },
+  { key: 'Music', icon: Music, label: 'Musik' },
+  { key: 'Film', icon: Film, label: 'Film' },
+  { key: 'Bookmark', icon: Bookmark, label: 'Lesezeichen' },
+  { key: 'Filter', icon: Filter, label: 'Filter' },
+];
+
 const PATH = [
   { id: 'root', label: 'Wolke' },
   { id: 'a', label: 'Bilder' },
@@ -48,6 +76,7 @@ const PATH = [
 function Harness() {
   const [tags, setTags] = useState<string[]>(['Urlaub', 'Rezept']);
   const [color, setColor] = useState<string>(toPaletteTone('#22c55e'));
+  const [icon, setIcon] = useState<string>('Newspaper');
   return React.createElement(
     'div',
     { style: { padding: 40 } },
@@ -199,6 +228,38 @@ function Harness() {
         },
       }),
     ),
+    // ---- Symbol-Auswahl (0.1.47) ------------------------------------------
+    // Der Rahmen ist absichtlich schmal: neun Kacheln passen dort nicht in eine
+    // Zeile. Nur so lässt sich prüfen, dass Hoch/Runter eine ganze REIHE geht
+    // und nicht eine Kachel wie Links/Rechts.
+    React.createElement(
+      'div',
+      { key: 'icons', style: { width: 240, marginTop: 24 }, id: 'icon-picker' },
+      React.createElement(IconPicker, {
+        options: ICONS,
+        value: icon,
+        ariaLabel: 'Symbol des Filters',
+        onChange: (key: string) => {
+          setIcon(key);
+          fired.push(`symbol:${key}`);
+        },
+      }),
+    ),
+    // Zweite Auswahl mit einem gespeicherten Wert, den die Menge NICHT kennt
+    // (ein Symbol, das es einmal gab). Gewählt ist dann nichts — trotzdem muss
+    // eine Kachel in die Gruppe hineinführen, sonst ist sie mit der Tastatur
+    // gar nicht erreichbar (0.1.47).
+    React.createElement(
+      'div',
+      { key: 'icons-unknown', style: { width: 240, marginTop: 24 }, id: 'icon-picker-unknown' },
+      React.createElement(IconPicker, {
+        options: ICONS,
+        value: 'GibtsNichtMehr',
+        ariaLabel: 'Symbol der alten Liste',
+        onChange: (key: string) => fired.push(`altsymbol:${key}`),
+      }),
+    ),
+
     // ---- Ablesefeld (0.1.46) ----------------------------------------------
     React.createElement(
       'div',
@@ -250,6 +311,15 @@ export async function mountSmallParts(): Promise<void> {
   document.getElementById(HOST_ID)?.remove();
   const host = document.createElement('div');
   host.id = HOST_ID;
+  // Der Body ist app-weit fest an den sichtbaren Bereich genagelt
+  // (`app-lock.css`: `position: fixed; overflow: hidden`) — die Seite selbst
+  // kann also gar nicht scrollen. Ohne eigene scrollbare Fläche liegt alles
+  // unterhalb der Falz für immer außerhalb des Sichtfelds und ist nicht mehr
+  // anklickbar: der Prüfstand wäre auf Bildschirmhöhe gedeckelt, und jeder
+  // Baustein, der hier dazukommt, kippte den Test eines anderen um.
+  host.style.position = 'fixed';
+  host.style.inset = '0';
+  host.style.overflow = 'auto';
   document.body.appendChild(host);
   createRoot(host).render(React.createElement(Harness));
   await new Promise((resolve) => setTimeout(resolve, 120));
