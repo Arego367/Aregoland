@@ -5,6 +5,8 @@
 //   • shouldSkipCopyFor: kein Limit / unbekannte Belegung / kleine Datei → nie
 //     überspringen; große Datei, die ans/übers Limit brächte → überspringen.
 //   • load/saveStorageLimit: Runde inkl. „Unbegrenzt", Änderungs-Event.
+//   • isDeviceStorageTight (940): der GERÄTE-Speicher als zweiter Hinweis-Auslöser
+//     — unabhängig vom selbst gesetzten Limit, Unbekanntes behauptet nichts.
 //
 // Läuft als:  npx tsx tests/storage-limit.smoke.mjs
 
@@ -37,6 +39,7 @@ const {
   loadStorageLimit,
   saveStorageLimit,
   subscribeStorageLimit,
+  isDeviceStorageTight,
   LARGE_MEDIA_BYTES,
 } = await import("../src/app/lib/storage-limit.ts");
 
@@ -102,5 +105,21 @@ assert.equal(events, 2, "nach unsub keine weiteren Events");
 store.set("aregoland.storage.limit.v1.dev-test", "-3");
 assert.equal(loadStorageLimit(), null);
 console.log("✓ load/saveStorageLimit + Event");
+
+// ── isDeviceStorageTight (940) ───────────────────────────────────────────────
+// Zweiter Hinweis-Auslöser: der Geräte-Speicher selbst. Muss OHNE gesetztes Limit
+// funktionieren — kein Limit ist der Standard, sonst bliebe der häufigste Engpass
+// („das alte Tablet ist voll") stumm.
+assert.equal(isDeviceStorageTight(9 * GB, 10 * GB), true, "90 % der Quota = eng");
+assert.equal(isDeviceStorageTight(10 * GB, 10 * GB), true, "voll = eng");
+assert.equal(isDeviceStorageTight(8.9 * GB, 10 * GB), false, "unter 90 % = nicht eng");
+assert.equal(isDeviceStorageTight(null, 10 * GB), false, "Belegung unbekannt → nichts behaupten");
+assert.equal(isDeviceStorageTight(9 * GB, null), false, "Quota unbekannt → nichts behaupten");
+assert.equal(isDeviceStorageTight(9 * GB, 0), false, "Quota 0 → keine Division, nichts behaupten");
+// Unabhängig vom Limit: hier steht eines auf 1 GB (oben gesetzt), das darf die
+// Geräte-Rechnung nicht beeinflussen.
+assert.equal(loadStorageLimit(), null, "Vorbedingung: Limit gerade unbegrenzt");
+assert.equal(isDeviceStorageTight(9 * GB, 10 * GB), true, "ohne Limit trotzdem eng erkannt");
+console.log("✓ isDeviceStorageTight (940)");
 
 console.log("\nAlle Speicher-Limit-Checks bestanden.");

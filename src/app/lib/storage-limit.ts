@@ -33,6 +33,14 @@ export const STORAGE_LIMIT_CHANGED_EVENT = "aregoland-storage-limit-changed";
 /** Ab diesem Anteil des Limits gilt der Speicher als „fast voll". */
 export const STORAGE_NEAR_RATIO = 0.9;
 
+/**
+ * Ab diesem Anteil der vom Browser ZUGETEILTEN Menge gilt der Geräte-Speicher
+ * selbst als voll — unabhängig davon, ob der Nutzer ein eigenes Limit gesetzt hat
+ * (940). Ohne diese zweite Schwelle bliebe der häufigste Fall stumm: Standard ist
+ * KEIN Limit, dann rechnet die ganze Limit-Mechanik oben gar nicht mit.
+ */
+export const DEVICE_QUOTA_NEAR_RATIO = 0.9;
+
 /** Nur „große" Medien erfasst das Nicht-doppeln (kleine kosten nichts). */
 export const LARGE_MEDIA_BYTES = 1024 * 1024; // 1 MB
 
@@ -125,6 +133,17 @@ export function shouldSkipCopyFor(
   return (usageBytes + incomingBytes) / limitBytes >= STORAGE_NEAR_RATIO;
 }
 
+/**
+ * Reine Rechnung (940): Ist der GERÄTE-Speicher selbst eng — also die Belegung
+ * nahe der vom Browser zugeteilten Menge? Zählt unabhängig vom selbst gesetzten
+ * Limit. Unbekannte oder unsinnige Werte ⇒ `false` (nichts behaupten, was wir
+ * nicht wissen).
+ */
+export function isDeviceStorageTight(usageBytes: number | null, quotaBytes: number | null): boolean {
+  if (usageBytes === null || quotaBytes === null || quotaBytes <= 0) return false;
+  return usageBytes / quotaBytes >= DEVICE_QUOTA_NEAR_RATIO;
+}
+
 /** Aktueller Druck aus dem gemerkten Schätz-Stand + Limit. */
 export function computeStoragePressure(): StoragePressure {
   const { usageBytes, quotaBytes } = getStoragePersistState();
@@ -181,6 +200,38 @@ export function warnStorageLimitReached(): void {
     showAppToast({ type: "warning", text: i18n.t("settings.storageLimit.warnToast"), durationMs: 8000 });
   } catch {
     /* Toast/i18n nicht bereit — Warnung ist best effort. */
+  }
+}
+
+// ── Hinweis statt Aufräumen (940) ────────────────────────────────────────────
+
+let lastTightNoticeAt = 0;
+let tightNoticeCount = 0;
+/**
+ * Wie oft der Hinweis nach EINEM App-Start höchstens kommt. Die 10-Minuten-Drossel
+ * allein genügt hier nicht: Der Sicherungs-Lauf tickt alle 5 Minuten, ein
+ * dauerhaft volles Gerät bekäme also alle 10 Minuten denselben Toast — genau das
+ * „Dauer-Nörgeln", das nicht sein soll. Nach dem dritten Mal ist die Botschaft
+ * angekommen; wer die App neu startet und immer noch eng ist, wird wieder erinnert.
+ */
+const MAX_TIGHT_NOTICES_PER_SESSION = 3;
+
+/**
+ * Kurzer Hinweis, dass der Platz eng wird und die App von sich aus NICHTS
+ * wegräumt (940, Aras: „Wir dürfen gerne einen Hinweis geben, aber nicht
+ * eigenständig aufräumen"). Nennt beide Wege: selbst Platz schaffen oder die
+ * Erlaubnis geben. Kein Dialog, nichts blockiert.
+ */
+export function noticeCleanupNotAllowed(): void {
+  if (tightNoticeCount >= MAX_TIGHT_NOTICES_PER_SESSION) return;
+  const now = Date.now();
+  if (lastTightNoticeAt !== 0 && now - lastTightNoticeAt < WARN_COOLDOWN_MS) return;
+  lastTightNoticeAt = now;
+  tightNoticeCount++;
+  try {
+    showAppToast({ type: "warning", text: i18n.t("settings.storageLimit.tightNoConsentToast"), durationMs: 10000 });
+  } catch {
+    /* Toast/i18n nicht bereit — Hinweis ist best effort. */
   }
 }
 

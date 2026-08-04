@@ -38,8 +38,13 @@ import {
   type ChatMediaOrigin,
 } from "@/app/lib/chat-media";
 import { listDiaryMediaMeta, listDiaryPhotoIds, reduceDiaryMediaToPreview } from "@/app/lib/diary-media";
-import { computeStoragePressure, loadStorageLimit } from "@/app/lib/storage-limit";
-import { refreshStorageEstimate } from "@/app/lib/storage-persist";
+import {
+  computeStoragePressure,
+  loadStorageLimit,
+  isDeviceStorageTight,
+  noticeCleanupNotAllowed,
+} from "@/app/lib/storage-limit";
+import { getStoragePersistState, refreshStorageEstimate } from "@/app/lib/storage-persist";
 import { listCachedFileEntries, dropCachedFile } from "@/app/lib/cloud-file-cache";
 import { reportFileReplica } from "@/app/lib/cloud-api";
 import { getNestByteTransport, reduceNestObjectToPreview } from "@/app/lib/nest/nest-byte-transport";
@@ -236,6 +241,29 @@ async function evictColdestCache(toFree: number): Promise<number> {
   return freed;
 }
 
+/**
+ * Zweiter Hinweis-Auslöser (940): der GERÄTE-Speicher selbst ist voll — die
+ * Belegung nähert sich der vom Browser zugeteilten Menge.
+ *
+ * Warum als eigener Weg: `reduceColdestUnderPressure` steigt ohne selbst gesetztes
+ * Limit sofort aus, und KEIN Limit ist der Standard. Der häufigste Engpass („das
+ * alte Tablet ist voll") bliebe also stumm, wenn der Hinweis nur dort hinge.
+ *
+ * Mit Erlaubnis passiert hier nichts — dann räumt die App ja und braucht den
+ * Nutzer nicht zu behelligen.
+ */
+export async function noticeIfDeviceStorageTight(): Promise<void> {
+  try {
+    if (mayReplaceOriginalWithPreview()) return;
+    await refreshStorageEstimate(); // erst fragen, dann behaupten
+    const { usageBytes, quotaBytes } = getStoragePersistState();
+    if (!isDeviceStorageTight(usageBytes, quotaBytes)) return;
+    noticeCleanupNotAllowed();
+  } catch {
+    /* Ein Hinweis ist Kür — nie ein Grund, den Sicherungs-Lauf zu stören. */
+  }
+}
+
 export async function reduceColdestUnderPressure(): Promise<void> {
   try {
     if (loadStorageLimit() === null) return; // ohne gesetztes Limit gar nicht erst schätzen
@@ -253,8 +281,13 @@ export async function reduceColdestUnderPressure(): Promise<void> {
     // Phase 2: erst DANN behaltene Medien (Chat/Tagebuch/Nest) kältester-zuerst
     // reduzieren — und DAS nur mit ausdrücklicher Erlaubnis dieses Geräts (940).
     // Ohne sie bleibt es beim geräumten Cache — steht das Gerät danach immer noch
-    // am Limit, wird trotzdem kein Original angetastet.
-    if (!mayReplaceOriginalWithPreview()) return;
+    // am Limit, wird trotzdem kein Original angetastet. Statt still nichts zu tun
+    // sagt die App Bescheid (940): HIER ist der Punkt, an dem sie früher aufgeräumt
+    // hätte, und `toFree > 0` heißt, der geräumte Cache hat nicht gereicht.
+    if (!mayReplaceOriginalWithPreview()) {
+      noticeCleanupNotAllowed();
+      return;
+    }
     const candidates = await collectPressureCandidates();
     candidates.sort((a, b) => toMs(a.storedAt) - toMs(b.storedAt)); // kälteste zuerst
     for (const c of candidates) {

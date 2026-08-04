@@ -1917,6 +1917,7 @@
       "quotaNote": "Dein Gerät gibt Aregoland höchstens {{quota}}.",
       "warnBox": "Dein Speicher-Limit ist fast erreicht. Neue große Medien werden nicht mehr doppelt auf diesem Gerät gespeichert — sie bleiben in deiner Cloud gesichert und werden bei Bedarf geladen.",
       "warnToast": "Speicher-Limit fast erreicht — neue große Medien werden nicht mehr doppelt lokal abgelegt.",
+      "tightNoConsentToast": "Der Platz auf diesem Gerät wird eng. Aregoland räumt von sich aus nichts weg. Schaff selbst Platz — oder erlaub es der App unter Wolke → Geräte → dieses Gerät → „Platz schaffen erlauben“.",
       "note": "Es wird nichts gelöscht. Betroffen sind nur zusätzliche lokale Kopien von Dateien, die ohnehin in deiner Cloud liegen."
     },
     "totalStorage": "Gesamt",

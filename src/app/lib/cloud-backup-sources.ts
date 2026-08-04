@@ -20,7 +20,7 @@ import { diaryBinarySource } from '@/app/lib/diary-media';
 import { chatMediaBinarySource, migrateInlineChatMedia, sweepOrphanedChatMedia } from '@/app/lib/chat-media';
 import { sweepStaleIncoming } from '@/app/lib/file-chunk-store';
 import { purgeExpiredPendingDecrypt } from '@/app/lib/space-chats';
-import { reduceMirrorMedia, reduceColdestUnderPressure } from '@/app/lib/media-mirror-reduce';
+import { reduceMirrorMedia, reduceColdestUnderPressure, noticeIfDeviceStorageTight } from '@/app/lib/media-mirror-reduce';
 
 let started = false;
 
@@ -72,6 +72,12 @@ export function initCloudBackupSources(): void {
       void (async () => {
         await reduceMirrorMedia();
         await reduceColdestUnderPressure();
+        // 940: Zum Schluss der Hinweis — beide Reduktionen sind durch, der Wolke-
+        // Cache ist ggf. geräumt. Ist es DANN noch eng und fehlt die Erlaubnis,
+        // sagt die App Bescheid, statt still nichts zu tun. Deckt den Fall ohne
+        // gesetztes Limit ab, in dem `reduceColdestUnderPressure` gar nicht erst
+        // rechnet; der Limit-Fall meldet sich dort selbst (Drossel fängt Doppel ab).
+        await noticeIfDeviceStorageTight();
       })();
     });
   }
