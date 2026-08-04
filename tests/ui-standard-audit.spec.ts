@@ -27,6 +27,9 @@ import { test, expect, type Page } from '@playwright/test';
  * Laeuft ueber die baseURL gegen den Dev-Server DIESES Arbeitsordners.
  */
 
+/** Einhaeng-Punkt der gemessenen Faelle (siehe `ui-standard-audit.mount.ts`). */
+const MOUNT_HOST = 'ui-standard-audit-host';
+
 /** Handy-Breite. Auf schmaleren Fenstern misst `diary-narrow.spec.ts` gesondert. */
 const VIEWPORT = { width: 390, height: 844 };
 
@@ -101,7 +104,18 @@ async function measure(page: Page, caseId: string, dark: boolean): Promise<Measu
   if (trigger.length > 0) await page.waitForTimeout(600);
 
   for (const step of trigger) {
-    const target = page.locator(step).first();
+    // Erst IM Fall suchen, dann erst im ganzen Dokument.
+    //
+    // Die echte App laeuft im ausgeblendeten `#root` weiter und hat ihren
+    // EIGENEN Kopf mit einem „Menue"-Knopf. Der steht im Dokument VOR dem
+    // Mount-Punkt, also griff `.first()` ihn statt den des gemessenen
+    // Schirms — die Faelle gingen nicht mehr auf. (Vorher fiel das nicht auf,
+    // weil die App ohne echten Schluessel gar nicht so weit kam.)
+    //
+    // Der Rueckfall aufs ganze Dokument bleibt noetig: Menue-Eintraege haengen
+    // per Portal am Dokument-Rumpf, also AUSSERHALB des Mount-Punkts.
+    const inCase = page.locator(`#${MOUNT_HOST} ${step}`);
+    const target = (await inCase.count()) > 0 ? inCase.first() : page.locator(step).first();
     try {
       // Normaler Weg: wartet auf sichtbar, bedienbar, in Ruhe.
       await target.click({ timeout: 12_000 });

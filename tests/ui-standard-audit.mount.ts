@@ -16,6 +16,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { Trash2, Pencil, Share2 } from 'lucide-react';
 import i18n from '@/i18n/i18n';
 import { applyTheme, loadTheme, saveTheme } from '@/app/lib/theme';
+import { generateIdentityKeyPair, exportKeyPairAsJWK } from '@/app/auth/crypto';
 
 import AddParticipantSheet from '@/app/components/AddParticipantSheet';
 import { EntityManagerSheet } from '@/app/components/EntityManagerSheet';
@@ -54,6 +55,8 @@ import { TaskApprovalReportDialog, TaskApprovalDecideDialog } from '@/app/compon
 import WorldContentView from '@/app/components/WorldContentView';
 import RoomTaskTemplatesSection from '@/app/components/RoomTaskTemplatesSection';
 import { CloudFolderGalleryView } from '@/app/components/CloudFolderGalleryView';
+import KreisScreen from '@/app/components/KreisScreen';
+import CloudScreen from '@/app/components/CloudScreen';
 
 export const HOST_ID = 'ui-standard-audit-host';
 
@@ -83,13 +86,48 @@ const PUBLIC_KEY_JWK = {
   y: 'x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0',
 } as JsonWebKey;
 
-const IDENTITY = {
+/**
+ * Die eigene Identitaet — mit ECHTEM Schluesselpaar.
+ *
+ * Ein blosser oeffentlicher Schluessel reicht nicht: mehrere Schirme (Haus,
+ * Kreis, Haus-Wolke, Gruppen-Profil, Chat) holen sich beim Aufbau den
+ * Signatur-Schluessel und brechen ohne privaten Teil mit
+ * `software_identity_missing_private_key` ab — sie rendern dann GAR NICHTS.
+ * Das sieht man dem Dokument nicht an: „Zurueck" und „Menue" stehen trotzdem
+ * da, aber die kommen aus der ausgeblendeten App im `#root`, nicht aus dem
+ * gemessenen Fall.
+ *
+ * Die Geraete-Kennung bleibt bewusst die feste Test-Kennung (statt aus dem
+ * Schluessel abgeleitet): Kontakte, Haus-Mitglieder und Gruenderschaft zeigen
+ * alle darauf, und ein bei jedem Lauf anderer Wert wuerde diese Bezuege
+ * zerreissen.
+ */
+const IDENTITY: {
+  deviceId: string;
+  displayName: string;
+  publicKeyJwk: JsonWebKey;
+  privateKeyJwk?: JsonWebKey;
+  createdAt: string;
+  keyType: string;
+} = {
   deviceId: 'AL-TEST-SELBST-0001',
   displayName: 'Ich selbst',
   publicKeyJwk: PUBLIC_KEY_JWK,
   createdAt: '2026-01-01T08:00:00.000Z',
   keyType: 'jwk',
 };
+
+/** Einmal je Seite erzeugt und dann wiederverwendet — Schluessel sind teuer. */
+let keyPairReady: Promise<void> | null = null;
+function ensureRealKeyPair(): Promise<void> {
+  keyPairReady ??= (async () => {
+    const pair = await generateIdentityKeyPair();
+    const { publicKeyJwk, privateKeyJwk } = await exportKeyPairAsJWK(pair);
+    IDENTITY.publicKeyJwk = publicKeyJwk;
+    IDENTITY.privateKeyJwk = privateKeyJwk;
+  })();
+  return keyPairReady;
+}
 
 const CONTACTS = [
   { deviceId: 'AL-TEST-ANNA-0002', displayName: 'Anna Bergmann', publicKeyJwk: PUBLIC_KEY_JWK, addedAt: '2026-02-01T08:00:00.000Z', alId: 'AL-TEST-ANNA-0002' },
@@ -291,6 +329,17 @@ export const CASES: Record<string, { deck: string; render: () => React.ReactElem
         onClose: NOOP,
         children: React.createElement('p', { className: 'text-sm text-fg-muted' }, 'Wohnzimmer, Kueche, Garten'),
       } as never),
+  },
+
+  'kreis/gruppe-erstellen': {
+    deck: '918',
+    open: ['[aria-label="Menü"]', '[role="menuitem"]:has-text("Gruppe erstellen")'],
+    render: () => React.createElement(KreisScreen, { ...NAV, identity: IDENTITY } as never),
+  },
+  'wolke/neuer-ordner': {
+    deck: '916',
+    open: ['[aria-label="Menü"]', '[role="menuitem"]:has-text("Neuer Ordner")'],
+    render: () => React.createElement(CloudScreen, NAV as never),
   },
 
   // ── 912 Alltag ──────────────────────────────────────────────────────────
@@ -751,6 +800,7 @@ export async function mountCase(caseId: string, dark: boolean): Promise<void> {
   const entry = CASES[caseId];
   if (!entry) throw new Error(`Unbekannter Fall: ${caseId}`);
 
+  await ensureRealKeyPair();
   seedStorage();
   await i18n.changeLanguage('de');
   // Erst SPEICHERN, dann anwenden. Die App laeuft im ausgeblendeten `#root`
