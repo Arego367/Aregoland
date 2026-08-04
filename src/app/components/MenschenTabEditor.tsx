@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { CenteredDialog, DialogTitle } from "@/app/components/ui/AppDialog";
 import { X, Trash2, Save } from "lucide-react";
 import Button from "./Button";
+import ChoicePills from "./ChoicePills";
 import MultiSelect from "./MultiSelect";
 import TextField from "./TextField";
 import {
@@ -167,22 +168,16 @@ export function MenschenTabEditor({ open, editing, onClose, onSave, onDelete }: 
                 <label className="text-xs uppercase tracking-wide text-fg-muted mb-1.5 block">
                   {t("menschen.tabEditor.sortMode")}
                 </label>
-                <div className="grid grid-cols-2 gap-2">
-                  {SORT_MODES.map((m) => (
-                    <button
-                      key={m.id}
-                      onClick={() => setSortMode(m.id)}
-                      type="button"
-                      className={`px-3 py-2 rounded-lg text-sm font-medium border transition-colors ${
-                        sortMode === m.id
-                          ? "bg-accent border-accent text-accent-fg"
-                          : "bg-surface border-line text-fg-muted hover:bg-surface-2"
-                      }`}
-                    >
-                      {t(m.key)}
-                    </button>
-                  ))}
-                </div>
+                {/* Derselbe Baustein wie auf der Einstellungsseite (0.1.15) —
+                    dieselbe Wahl soll an beiden Stellen gleich aussehen und
+                    gleich vorgelesen werden. Vorher ein eigenes 2×2-Raster ohne
+                    Auswahl-Rollen. */}
+                <ChoicePills<MenschenSortMode>
+                  ariaLabel={t("menschen.tabEditor.sortMode")}
+                  value={sortMode}
+                  onChange={setSortMode}
+                  options={SORT_MODES.map((m) => ({ value: m.id, label: t(m.key) }))}
+                />
               </div>
 
               {/* Filter — only for non-default tabs */}
