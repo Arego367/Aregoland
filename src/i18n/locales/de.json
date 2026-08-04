@@ -3538,6 +3538,7 @@
     "actionMarkSeen": "Gesehen",
     "actionMarkUnseen": "Ungesehen",
     "actionRemoveFromList": "Entfernen",
+    "itemMenuAria": "Weitere Aktionen für {{title}}",
     "pickListTitle": "In welche Liste?",
     "pickListCreate": "Neue Liste anlegen",
     "justNow": "gerade eben",

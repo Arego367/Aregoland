@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { BookmarkPlus, Eye, EyeOff, Plus, Check, ChevronDown } from "lucide-react";
 import AppHeader from "./AppHeader";
 import Button from "./Button";
+import AppMenu, { AppMenuDotsButton } from "./AppMenu";
 import SettingsCard from "./SettingsCard";
 import { CenteredDialog, DialogTitle } from "./ui/AppDialog";
 import {
@@ -450,14 +451,22 @@ function ContentRowItem({
  * Die Aktionen zu einem Inhalt — „Für später", „Zu Liste", „Gesehen" und (nur
  * in einer eigenen Liste) „Entfernen".
  *
- * EINE Komponente für beide Darstellungen: unter der Karte als Leiste mit
- * Beschriftung, in der Zeile als Symbol-Knöpfe (`iconsOnly`). Jeder Knopf ist
- * der Standard-Knopf (0.1.7) in der Variante `ghost` — vorher standen hier zwei
- * seiten-eigene Knopf-Bauten (`ActionButton`, `IconButton`) mit eigenen
- * Größen und Fokus-Ringen, und die Leiste hieß `ActionRow` wie der gleichnamige
- * Baustein (0.1.14). Zwei Dinge gleichen Namens sind der Grund, warum die Seite
- * am Standard vorbeilief; der Baustein selbst passt hier nicht — er trägt genau
- * EINE Aktion, diese Zeile hat drei bis vier.
+ * EINE Komponente, zwei Darstellungen — die Abgrenzung aus `0 App Modul.md`
+ * 0.1.33 („offene Aktionsleiste oder Punkt-Menü?") entscheidet nach dem Platz,
+ * nicht nach der Zahl der Aktionen:
+ *
+ * * **Karte/Kachel** (Platz für Wörter): alle Aktionen offen als Leiste, jede
+ *   ein Standard-Knopf (0.1.7, `ghost`) mit sichtbarer Beschriftung.
+ * * **Zeile** (`iconsOnly`, dichte Liste): genau EIN offener Knopf —
+ *   Gesehen/Ungesehen, die Aktion, die man beim Durchgehen am laufenden Band
+ *   braucht. Der Rest liegt im Punkt-Menü (0.1.33) mit beschrifteten Einträgen,
+ *   „Entfernen" dort in der Gefahr-Rolle. Mehrere unbeschriftete Symbol-Knöpfe
+ *   nebeneinander gibt es in einer Zeile nicht: zu klein zu treffen, sie lassen
+ *   raten was sie tun, und für die Sprachausgabe klingen sie gleich.
+ *
+ * Die Leiste hieß früher `ActionRow` wie der gleichnamige Baustein (0.1.14) und
+ * baute ihn mit zwei eigenen Knopf-Bauten nach; der Baustein selbst trägt genau
+ * EINE Aktion und passt hier nicht.
  */
 function ItemActions({
   item,
@@ -470,30 +479,33 @@ function ItemActions({
   const { t } = useTranslation();
   const seen = isSeen(item.id);
 
-  const actions: { key: string; icon: React.ReactNode; label: string; onClick: () => void }[] = [
+  const seenLabel = seen ? t("world.actionMarkUnseen") : t("world.actionMarkSeen");
+  const SeenIcon = seen ? EyeOff : Eye;
+
+  const actions: { key: string; icon: React.ElementType; label: string; onClick: () => void }[] = [
     {
       key: "forLater",
-      icon: <BookmarkPlus size={16} aria-hidden="true" />,
+      icon: BookmarkPlus,
       label: t("world.actionForLater"),
       onClick: () => onForLater(item),
     },
     {
       key: "addToList",
-      icon: <Plus size={16} aria-hidden="true" />,
+      icon: Plus,
       label: t("world.actionAddToList"),
       onClick: () => onAddToList(item),
     },
     {
       key: "seen",
-      icon: seen ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />,
-      label: seen ? t("world.actionMarkUnseen") : t("world.actionMarkSeen"),
+      icon: SeenIcon,
+      label: seenLabel,
       onClick: () => onMarkSeen(item),
     },
   ];
   if (onRemoveFromList) {
     actions.push({
       key: "remove",
-      icon: <Check size={16} aria-hidden="true" />,
+      icon: Check,
       label: t("world.actionRemoveFromList"),
       onClick: () => onRemoveFromList(item),
     });
@@ -502,20 +514,34 @@ function ItemActions({
   if (iconsOnly) {
     return (
       <div className="flex items-center gap-1 shrink-0">
-        {actions.map((action) => (
-          <Button
-            key={action.key}
-            variant="ghost"
-            size="icon"
-            onClick={action.onClick}
-            // Der Name nennt den Inhalt, auf den die Aktion wirkt — sonst
-            // klingen in einer Liste alle Knöpfe gleich (EAA).
-            aria-label={`${action.label}: ${item.title}`}
-            title={action.label}
-          >
-            {action.icon}
-          </Button>
-        ))}
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={() => onMarkSeen(item)}
+          // Der Name nennt den Inhalt, auf den die Aktion wirkt — sonst klingen
+          // in einer Liste alle Knöpfe gleich (EAA).
+          aria-label={`${seenLabel}: ${item.title}`}
+          title={seenLabel}
+        >
+          <SeenIcon size={16} aria-hidden="true" />
+        </Button>
+        <AppMenu
+          trigger={
+            <AppMenuDotsButton
+              size={16}
+              aria-label={t("world.itemMenuAria", { title: item.title })}
+            />
+          }
+          actions={actions
+            .filter((action) => action.key !== "seen")
+            .map((action) => ({
+              id: action.key,
+              label: action.label,
+              icon: action.icon,
+              onClick: action.onClick,
+              danger: action.key === "remove",
+            }))}
+        />
       </div>
     );
   }
@@ -534,7 +560,7 @@ function ItemActions({
           // Knöpfe die Leiste gleichmäßig teilen.
           className="flex-1 shrink px-2 text-xs"
         >
-          {action.icon}
+          <action.icon size={16} aria-hidden="true" />
           <span className="hidden sm:inline">{action.label}</span>
         </Button>
       ))}

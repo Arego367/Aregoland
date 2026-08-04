@@ -6,6 +6,9 @@ import Button from "./Button";
 import SettingsCard from "./SettingsCard";
 import Toggle from "./Toggle";
 import TextField from "./TextField";
+import ChoicePills from "./ChoicePills";
+import SelectField from "./SelectField";
+import MultiSelect from "./MultiSelect";
 import ColorPicker from "./ColorPicker";
 import { saveList, removeList } from "@/app/lib/world-storage";
 import {
@@ -29,6 +32,10 @@ const SORT_MODES: WorldSortMode[] = ["newest", "oldest", "shortest", "longest"];
 const CONTENT_TYPES: WorldContentType[] = ["video", "audio", "text", "mixed"];
 const DISPLAY_MODES: WorldDisplayMode[] = ["cards", "rows", "grid", "list"];
 
+// Platzhalter-Wert für „nicht gesetzt" in der Pillen-Gruppe: der Wert einer
+// Pille muss ein String sein, `undefined` gibt es dort nicht.
+const DISPLAY_FROM_GLOBAL = "global";
+
 export default function WorldListEditor({
   list,
   onClose,
@@ -47,9 +54,6 @@ export default function WorldListEditor({
   const update = <K extends keyof WorldList>(key: K, value: WorldList[K]) => {
     setDraft((d) => ({ ...d, [key]: value }));
   };
-
-  const toggleInList = <T,>(arr: T[], item: T): T[] =>
-    arr.includes(item) ? arr.filter((x) => x !== item) : [...arr, item];
 
   const handleSave = () => {
     const trimmed: WorldList = {
@@ -150,53 +154,24 @@ export default function WorldListEditor({
 
             {/* Sortierung */}
             <Section title={t("world.fieldSort")}>
-              <div className="flex flex-wrap gap-2">
-                {SORT_MODES.map((m) => {
-                  const active = draft.sort === m;
-                  return (
-                    <button
-                      key={m}
-                      type="button"
-                      onClick={() => update("sort", m)}
-                      aria-pressed={active}
-                      className={`min-h-[44px] px-3 rounded-xl text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-                        active
-                          ? "bg-accent text-accent-fg"
-                          : "bg-surface text-fg-muted hover:bg-surface-2"
-                      }`}
-                    >
-                      {t(`world.sort_${m}`)}
-                    </button>
-                  );
-                })}
-              </div>
+              <ChoicePills<WorldSortMode>
+                ariaLabel={t("world.fieldSort")}
+                value={draft.sort}
+                onChange={(next) => update("sort", next)}
+                options={SORT_MODES.map((m) => ({ value: m, label: t(`world.sort_${m}`) }))}
+              />
             </Section>
 
             {/* Inhalts-Typ-Filter */}
             <Section title={t("world.fieldContentTypes")}>
-              <div className="flex flex-wrap gap-2">
-                {CONTENT_TYPES.map((c) => {
-                  const active = draft.contentTypes.includes(c);
-                  return (
-                    <button
-                      key={c}
-                      type="button"
-                      onClick={() =>
-                        update("contentTypes", toggleInList(draft.contentTypes, c))
-                      }
-                      aria-pressed={active}
-                      className={`min-h-[44px] px-3 rounded-xl text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-                        active
-                          ? "bg-accent text-accent-fg"
-                          : "bg-surface text-fg-muted hover:bg-surface-2"
-                      }`}
-                    >
-                      {t(`world.contentType_${c}`)}
-                    </button>
-                  );
-                })}
-              </div>
-              <p className="text-xs text-fg-muted mt-2">{t("world.fieldContentTypesHint")}</p>
+              {/* Vier Stück — kurze Menge, darum die Pillen-Reihe (0.1.38). */}
+              <MultiSelect<WorldContentType>
+                ariaLabel={t("world.fieldContentTypes")}
+                options={CONTENT_TYPES.map((c) => ({ value: c, label: t(`world.contentType_${c}`) }))}
+                value={draft.contentTypes}
+                onChange={(next) => update("contentTypes", next)}
+                summary={t("world.fieldContentTypesHint")}
+              />
             </Section>
 
             {/* Gesehene verstecken */}
@@ -215,38 +190,28 @@ export default function WorldListEditor({
 
             {/* Anzeige-Form */}
             <Section title={t("world.fieldDisplayMode")}>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => update("displayMode", undefined)}
-                  aria-pressed={draft.displayMode === undefined}
-                  className={`min-h-[44px] px-3 rounded-xl text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-                    draft.displayMode === undefined
-                      ? "bg-accent text-accent-fg"
-                      : "bg-surface text-fg-muted hover:bg-surface-2"
-                  }`}
-                >
-                  {t("world.displayModeFromGlobal")}
-                </button>
-                {DISPLAY_MODES.map((m) => {
-                  const active = draft.displayMode === m;
-                  return (
-                    <button
-                      key={m}
-                      type="button"
-                      onClick={() => update("displayMode", m)}
-                      aria-pressed={active}
-                      className={`min-h-[44px] px-3 rounded-xl text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-                        active
-                          ? "bg-accent text-accent-fg"
-                          : "bg-surface text-fg-muted hover:bg-surface-2"
-                      }`}
-                    >
-                      {t(`world.displayMode_${m}`)}
-                    </button>
-                  );
-                })}
-              </div>
+              {/* Fünf Möglichkeiten mit langen Wörtern („Aus Einstellungen",
+                  „Schmale Zeilen") — die Pillen-Reihe (0.1.15) ist einzeilig und
+                  ohne Umbruch und lief auf Handy-Breite aus dem Fenster
+                  (gemessen: 400 px Inhalt in 311 px Reihe). Darum das
+                  Auswahl-Feld (0.1.32), der Baustein für „eine aus vielen". */}
+              <SelectField<string>
+                ariaLabel={t("world.fieldDisplayMode")}
+                value={draft.displayMode ?? DISPLAY_FROM_GLOBAL}
+                onChange={(next) =>
+                  update(
+                    "displayMode",
+                    next === DISPLAY_FROM_GLOBAL ? undefined : (next as WorldDisplayMode),
+                  )
+                }
+                options={[
+                  { value: DISPLAY_FROM_GLOBAL, label: t("world.displayModeFromGlobal") },
+                  ...DISPLAY_MODES.map((m) => ({
+                    value: m as string,
+                    label: t(`world.displayMode_${m}`),
+                  })),
+                ]}
+              />
             </Section>
           </div>
 
