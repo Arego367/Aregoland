@@ -134,6 +134,18 @@ if [[ "${TAG}" =~ ^android-tauri-v[0-9] && ! "${TAG}" =~ ^android-tauri-v0\.0\.[
   fail "Tag '${TAG}' verletzt das Versions-Schema android-tauri-v0.0.<n>. Releases NICHT von Hand taggen — desktop/android-next-release.sh vergibt die nächste Nummer automatisch."
 fi
 
+# Übergabe-Datei für den Workflow (Deckblatt 952). Der advertised-latest-Wert
+# muss auf den APP-Server, denn dort liest /version ihn — gebaut wird aber hier
+# auf dem Bau-Server. Der Workflow holt diese Datei nach dem Build ab und setzt
+# den Wert drüben (siehe deploy/publish-native-version.sh).
+#
+# Beim Start wegräumen: liegt hier noch die Datei eines FRÜHEREN Laufs und
+# dieser Lauf veröffentlicht nichts (Play-Upload übersprungen/gescheitert),
+# würde der Workflow sonst den alten Wert nochmal ausliefern. Kein Manifest =
+# nichts veröffentlicht = nichts zu übertragen.
+NATIVE_VERSION_HANDOFF="${AREGOLAND_NATIVE_VERSION_HANDOFF:-/tmp/aregoland-native-version.json}"
+rm -f "${NATIVE_VERSION_HANDOFF}"
+
 # Asset-Namen für die Forgejo-Upload-URL (?name=…) percent-encoden (wie release.sh).
 urlencode() { jq -rn --arg s "$1" '$s|@uri'; }
 
@@ -688,33 +700,39 @@ prune_old_android_assets() {
 log "Retention: behalte die ${ANDROID_KEEP} neuesten Android-Releases mit Binärassets, lösche ältere APK/AAB…"
 prune_old_android_assets
 
-# Advertised-Latest-Manifest (Quelle des Update-Banners): schreibt
-# signaling-server/data/native-version-{prod,dev}.json mit nativeLatest =
+# Advertised-Latest-Manifest (Quelle des Update-Banners): setzt nativeLatest =
 # $1, versionName = $2. Wird AUSSCHLIESSLICH nach bestätigter
 # Play-Veröffentlichung aufgerufen (Forgejo #41): Der /version-Endpoint
 # speist daraus den Veraltet-Hinweis — stünde hier schon der Build-Stand,
 # bekäme der Nutzer einen Update-Hinweis auf eine Version, die im Play Store
 # noch gar nicht installierbar ist (Sackgasse). Ein von Hand gesetzter
 # Pflicht-Update-Stichtag (nativeHardRequiredAfter) bleibt erhalten.
+#
+# ZWEI Ziele (Deckblatt 952):
+#   1. Übergabe-Datei — der Workflow holt sie nach dem Build ab und setzt den
+#      Wert auf dem APP-Server. Das ist der Weg, der zählt: /version liest die
+#      Kopie DORT. Ohne diesen Schritt blieb der Wert im Bau-Checkout liegen und
+#      der Update-Hinweis der App feuerte nie.
+#   2. Der Checkout, in dem gerade gebaut wird — nur noch Beleg/Historie, außer
+#      man baut ausnahmsweise direkt auf dem App-Server, dann ist es der echte
+#      Ort. Geschrieben wird über dasselbe Skript wie drüben, damit es nur EINE
+#      Implementierung gibt (Gegenlesen dort aus: hier läuft kein /version).
 write_native_version_manifest() {
-  local vc="$1" vname="$2" now dir f keep tmp
+  local vc="$1" vname="$2" now dir payload
   now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+
+  payload="$(jq -n --argjson vc "${vc}" --arg vname "${vname}" --arg now "${now}" \
+    '{nativeLatest:$vc, versionName:$vname, publishedAt:$now}')"
+  printf '%s\n' "${payload}" > "${NATIVE_VERSION_HANDOFF}"
+  log "  advertised-latest zur Übergabe bereitgelegt: ${NATIVE_VERSION_HANDOFF} → nativeLatest=${vc} (${vname})"
+  log "  → auf den App-Server bringt es der Workflow-Schritt „Advertised-latest auf den App-Server übertragen“."
+
   dir="${REPO_ROOT}/signaling-server/data"
   mkdir -p "${dir}"
-  for f in "${dir}/native-version-prod.json" "${dir}/native-version-dev.json"; do
-    keep="$(jq -r '.nativeHardRequiredAfter // empty' "${f}" 2>/dev/null || true)"
-    # Temp-Datei im Ziel-Verzeichnis: mv wird damit ein atomarer rename
-    # (der Signaling-Container liest die Datei pro Request frisch).
-    tmp="$(mktemp "${dir}/.native-version.XXXXXX")"
-    jq -n --argjson vc "${vc}" --arg vname "${vname}" --arg now "${now}" --arg keep "${keep}" \
-      '{nativeLatest:$vc, versionName:$vname, publishedAt:$now}
-       + (if $keep == "" then {} else {nativeHardRequiredAfter:$keep} end)' > "${tmp}"
-    # mktemp erzeugt 0600 — der Signaling-Container liest als Nutzer node,
-    # ohne Welt-Leserecht bliebe /version auf nativeLatest:null hängen.
-    chmod 644 "${tmp}"
-    mv "${tmp}" "${f}"
-    log "  advertised-latest geschrieben: $(basename "${f}") → nativeLatest=${vc} (${vname})"
-  done
+  NATIVE_VERSION_B64="$(printf '%s' "${payload}" | base64 -w0)" \
+  AREGOLAND_SIGNALING_DATA="${dir}" \
+  AREGOLAND_NATIVE_VERIFY=0 \
+    bash "${REPO_ROOT}/deploy/publish-native-version.sh"
 }
 
 # ── Schritt 8 — Play-Console-Upload (Aufgabe 659) ─────────────────────────────

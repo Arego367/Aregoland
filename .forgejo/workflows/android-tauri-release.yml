@@ -61,13 +61,18 @@ jobs:
           chmod 600 ~/.ssh/deploy_key
           # Host-Key robust holen — leere known_hosts (Netz-Hänger) sonst
           # sofortiges "Host key verification failed" ohne Ausgabe (Fehler #34).
-          keyscan_ok=""
-          for i in 1 2 3 4 5; do
-            ssh-keyscan -p 1612 ${{ secrets.BUILD_HOST }} > /tmp/ssh_keyscan.out 2>/dev/null || true
-            if [ -s /tmp/ssh_keyscan.out ]; then cat /tmp/ssh_keyscan.out >> ~/.ssh/known_hosts; keyscan_ok=1; break; fi
-            echo "[setup-ssh] ssh-keyscan Versuch $i ohne Ergebnis — neuer Versuch in 3s…"; sleep 3
+          # BEIDE Hosts wie in deploy.yml: gebaut wird auf dem Bau-Server, der
+          # advertised-latest-Wert muss danach auf den App-Server (Deckblatt 952).
+          # SERVER_SSH_KEY ist derselbe Schlüssel für beide.
+          for host in "${{ secrets.BUILD_HOST }}" "${{ secrets.SERVER_HOST }}"; do
+            keyscan_ok=""
+            for i in 1 2 3 4 5; do
+              ssh-keyscan -p 1612 "$host" > /tmp/ssh_keyscan.out 2>/dev/null || true
+              if [ -s /tmp/ssh_keyscan.out ]; then cat /tmp/ssh_keyscan.out >> ~/.ssh/known_hosts; keyscan_ok=1; break; fi
+              echo "[setup-ssh] ssh-keyscan Versuch $i ohne Ergebnis — neuer Versuch in 3s…"; sleep 3
+            done
+            [ -n "$keyscan_ok" ] || { echo "[setup-ssh] Host-Key nach 5 Versuchen nicht abrufbar — Abbruch statt stillem SSH-Fehler."; exit 1; }
           done
-          [ -n "$keyscan_ok" ] || { echo "[setup-ssh] Host-Key nach 5 Versuchen nicht abrufbar — Abbruch statt stillem SSH-Fehler."; exit 1; }
 
       # Code-Pull UND Build in EINER SSH-Sitzung unter dem gemeinsamen
       # Build-Lock (flock). Alle vier server-seitigen Build-Workflows
@@ -105,6 +110,47 @@ jobs:
               ./desktop/android-release.sh "${{ github.ref_name }}"
             '
 
+      # Deckblatt 952 — der Update-Hinweis der App hängt an genau diesem Schritt.
+      #
+      # `/version` liefert `nativeLatest` aus dem Daten-Volume des Signaling-
+      # Dienstes auf dem APP-Server. Geschrieben hat den Wert aber der Build,
+      # und der läuft hier auf dem BAU-Server. Vorher endete er damit in einem
+      # Checkout, den niemand ausliest: /version antwortete weiter fehlerfrei,
+      # nur mit einem alten Wert. `computeNativeState` sah "nichts Neues" und
+      # der Update-Banner erschien NIE (belegt 29.07.2026, zwei Releases
+      # Rückstand ohne einen einzigen roten Lauf).
+      #
+      # Weg wie in deploy.yml für die Bündel: Bau-Server → Runner → App-Server.
+      # Der Bau-Server hat keinen SSH-Zugang zum App-Server, der Runner hat ihn
+      # zu beiden — er ist die einzige Stelle, an der der Transfer stehen kann.
+      - name: Advertised-latest auf den App-Server übertragen
+        run: |
+          set -o pipefail
+          SSH_OPTS="-i $HOME/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes"
+
+          # Übergabe-Manifest abholen (base64, damit der Inhalt sauber durch die
+          # SSH-Kommandozeile passt). android-release.sh legt es NUR nach
+          # bestätigter Play-Veröffentlichung an und räumt es zu Beginn jedes
+          # Laufs weg — nichts da heißt also wirklich "nichts veröffentlicht".
+          PAYLOAD_B64="$(ssh $SSH_OPTS ${{ secrets.BUILD_USER }}@${{ secrets.BUILD_HOST }} \
+            'base64 -w0 /tmp/aregoland-native-version.json 2>/dev/null' || true)"
+          if [ -z "$PAYLOAD_B64" ]; then
+            echo "[advertised-latest] Kein Übergabe-Manifest — dieser Lauf hat nichts in den Play-Track veröffentlicht (kein AAB / Upload übersprungen). Nichts zu übertragen."
+            exit 0
+          fi
+          echo "[advertised-latest] Übergabe: $(echo "$PAYLOAD_B64" | base64 -d)"
+
+          # Das Setz-Skript kommt aus dem BAU-Checkout (der steht auf dem
+          # Tag-Commit) und läuft per `bash -s` auf dem App-Server. Damit hängt
+          # der Transfer nicht daran, ob der App-Server-Checkout schon auf dem
+          # neuen Stand ist — der Deploy dieses Commits kann noch laufen.
+          # Das Skript schreibt beide Channels und liest danach /version gegen;
+          # meldet der Endpunkt nicht den frischen Wert, wird dieser Job rot.
+          ssh $SSH_OPTS ${{ secrets.BUILD_USER }}@${{ secrets.BUILD_HOST }} \
+            'cat /root/Aregoland/deploy/publish-native-version.sh' \
+          | ssh $SSH_OPTS ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} \
+            "NATIVE_VERSION_B64='$PAYLOAD_B64' bash -s"
+
       # Wie desktop-release.yml: bei Fehler ein Forgejo-Issue anlegen, das der
       # KZ-Poller zur Developer-Aufgabe macht — kein stilles Scheitern.
       - name: Failure-Issue auf Forgejo anlegen (an Developer via KZ-Poller)
@@ -132,10 +178,17 @@ jobs:
               f"**Forgejo-Run:** {os.environ['RUN_URL']}\n"
               f"**Tag/Ref:** `{os.environ['REF']}`\n"
               f"**Commit:** `{os.environ['COMMIT']}`\n\n"
-              f"Der Tauri-Android-Release-Build oder der anschließende "
-              f"Play-Console-Upload (desktop/android-release.sh) ist gescheitert. "
-              f"Welcher Schritt rot wurde und die Fehlermeldung stehen im "
-              f"Forgejo-Run-Log.\n\n"
+              f"Der Tauri-Android-Release-Build, der anschließende "
+              f"Play-Console-Upload (desktop/android-release.sh) oder die "
+              f"Übertragung des advertised-latest-Werts auf den App-Server ist "
+              f"gescheitert. Welcher Schritt rot wurde und die Fehlermeldung "
+              f"stehen im Forgejo-Run-Log.\n\n"
+              f"Ist nur der Schritt „Advertised-latest auf den App-Server "
+              f"übertragen“ rot: Die App-Version IST veröffentlicht, aber die "
+              f"App erfährt nichts davon (der Update-Hinweis bleibt aus). "
+              f"Nachholen auf dem App-Server: "
+              f"`cd /root/Aregoland && bash deploy/publish-native-version.sh "
+              f"<versionCode> <versionName>` (Deckblatt 952).\n\n"
               f"Ist es ein DAUERHAFTER Play-Upload-Fehler (Rechte/Track/Freigabe, "
               f"kein Netz-Blip): NICHT blind wiederholen — Schritt an: aras, in der "
               f"Google Play Console nachschauen, ob etwas fehlt/klemmt (Aufgabe 659).\n"
