@@ -645,11 +645,53 @@ if [ ! -d signaling-server/node_modules/ws ]; then
   ( cd signaling-server && npm ci )
 fi
 
+# ── Haenger-Bremse: jeder Einzeltest bekommt eine harte Obergrenze ──────────
+# Anlass (Fehler #66): `task-revoke-keep-delete.smoke.mjs` hing 4 h 15 min. Nicht
+# der Test war kaputt — er laeuft in 0,7 s. Der esbuild-Unterprozess, mit dem tsx
+# den Test uebersetzt, war gestorben (Zombie), und node wartete seitdem in
+# `futex_wait` auf eine Antwort, die nie kam. Ohne Obergrenze wartet es ewig.
+#
+# Warum das so teuer war: dieses Gate laeuft unter dem GETEILTEN Build-Lock
+# (/root/.aregoland-build.lock, siehe deploy.yml). Ein Haenger blockiert damit
+# nicht nur sich selbst, sondern JEDEN folgenden Bau — Deploy, Desktop, Android.
+# Die liefen alle in ihre 3600-s-Lock-Wartezeit und meldeten "anderer Build
+# haengt". Ein einziger toter Unterprozess legte so die ganze Auslieferung lahm,
+# und im Fehlerbild stand nichts vom eigentlichen Schuldigen.
+#
+# 300 s sind mit Absicht sehr grosszuegig: der langsamste Smoke im Bestand
+# braucht ~1,2 s, das ist Faktor ~250. Ein gesunder Test kann diese Grenze auch
+# unter voller Gate-Last nicht reissen — sie trifft ausschliesslich echte Haenger.
+#
+# `timeout` OHNE `--foreground` ist hier der Punkt: so laeuft das Kommando in
+# einer EIGENEN Prozessgruppe und das Signal geht an die ganze Gruppe. Bei
+# `npx tsx` haengen vier Glieder ineinander (npx → sh → tsx-cli → node) und
+# gehangen hat der ENKEL — ein Signal nur an den direkten Sohn haette die Waise
+# stehen lassen. Nachgestellt und geprueft: die ganze Kette geht sauber weg.
+# `-k 30s` setzt hinterher SIGKILL nach, falls SIGTERM ignoriert wird.
+SMOKE_TIMEOUT="${SMOKE_TIMEOUT:-300s}"
+
+# Faengt einen haengenden Einzeltest ab und sagt beim Abbruch KLAR, dass er hing
+# (Ausgang 124) statt nur "rot" — sonst sucht der naechste Developer den Fehler
+# im Test statt in der Umgebung, so wie bei Fehler #66.
+run_guarded() {
+  local label="$1"; shift
+  local rc=0
+  timeout -k 30s "$SMOKE_TIMEOUT" "$@" || rc=$?
+  if [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]; then
+    echo
+    echo "   ⏱ HAENGER: '$label' lief laenger als $SMOKE_TIMEOUT und wurde abgebrochen."
+    echo "     Der Test selbst ist damit NICHT widerlegt — er hat gar nicht geantwortet."
+    echo "     Typische Ursache: gestorbener tsx/esbuild-Unterprozess (Fehler #66)."
+    echo "     Einfach neu anstossen; kommt es wieder, den Test einzeln laufen lassen."
+  fi
+  return "$rc"
+}
+
 echo
 echo "── Phase 1: Smoke-Tests (Node) ─────────────────────────────────────"
 for t in "${SMOKE_TESTS[@]}"; do
   echo ">>> $t"
-  npx tsx "$t"
+  run_guarded "$t" npx tsx "$t"
 done
 echo "Phase 1 gruen."
 
@@ -737,7 +779,11 @@ for f in signaling-server/*.smoke.mjs; do
     continue
   fi
   echo ">>> $f"
-  if node "$f"; then
+  # Gleiche Haenger-Bremse wie Phase 1 (Begruendung dort). Hier zusaetzlich
+  # wichtig, weil jeder dieser Smokes einen echten Server auf einem festen Port
+  # bootet: bleibt einer haengen, haelt er den Port und die folgenden fielen
+  # reihenweise mit EADDRINUSE — ein Haenger saehe dann wie ein Server-Bruch aus.
+  if run_guarded "$f" node "$f"; then
     SIGNALING_RUN=$((SIGNALING_RUN + 1))
   else
     SIGNALING_RED+=("$f")

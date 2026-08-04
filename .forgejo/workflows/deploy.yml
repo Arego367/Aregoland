@@ -102,6 +102,31 @@ jobs:
           # pipefail explizit: sonst verschluckt der tee-Pipe einen roten Test
           # (ssh exit != 0) und der Deploy wuerde trotz rotem Gate weiterlaufen.
           set -o pipefail
+          # Zweite Haenger-Bremse, hinter der im Gate selbst (Fehler #66).
+          #
+          # Das Gate sichert seit #66 jeden EINZELTEST mit `timeout` ab. Diese
+          # Schranke hier deckt den Rest dieses Blocks, den ein Test-Timeout nicht
+          # erreichen kann: `git fetch` (Netz-Haenger), Lint/Typecheck und die
+          # Playwright-Phase. Sie ist noetig, weil alles hier unter dem GETEILTEN
+          # Build-Lock laeuft — haengt irgendetwas davon, wartet jeder folgende Bau
+          # (Deploy, Desktop, Android) vergeblich seine 3600 s ab und meldet
+          # "anderer Build haengt", ohne dass irgendwo der Schuldige stuende.
+          #
+          # Genau so lief #66: der Runner-Job war laengst weg, aber die Prozess-
+          # kette auf dem Bau-Server lebte weiter und hielt den Lock 4 h 15 min.
+          # Eine tote SSH-Verbindung raeumt den Remote-Prozess NICHT ab — die
+          # Obergrenze muss deshalb hier drueben stehen, nicht beim Aufrufer.
+          #
+          # 2700 s (45 min) gegen ~18 min gemessene Gate-Dauer auf dem Bau-Server
+          # (lokal ~6 min; der Unterschied ist Phase 2 mit 2 Arbeitern und 2
+          # Wiederholungen). Faktor ~2,5 — auch ein Lauf, in dem reichlich
+          # Playwright-Tests wiederholt werden, reisst die Grenze nicht.
+          #
+          # Bewusst UNTER den 3600 s Lock-Wartezeit, und dieser Abstand ist der
+          # eigentliche Zweck: der Lock wird wieder frei, BEVOR der naechste
+          # wartende Bau aufgibt — der laeuft dann durch, statt rot zu melden.
+          # Wer die Grenze hochsetzt, muss den Abstand erhalten (sonst ist die
+          # Bremse fuer alle anderen Bauten wirkungslos).
           ssh -i ~/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes \
             ${{ secrets.BUILD_USER }}@${{ secrets.BUILD_HOST }} '
               exec 9>/root/.aregoland-build.lock
@@ -110,9 +135,16 @@ jobs:
               echo "[build-lock] erhalten — serialisiert deploy/desktop/android auf /root/Aregoland."
               set -euo pipefail
               cd /root/Aregoland
-              git fetch origin main
+              timeout 300 git fetch origin main
               git reset --hard ${{ github.sha }}
-              bash tests/core-flows-gate.sh
+              rc=0
+              timeout -k 60s 2700s bash tests/core-flows-gate.sh || rc=$?
+              if [ $rc -eq 124 ] || [ $rc -eq 137 ]; then
+                echo "[gate-timeout] Gate lief ueber 2700s ohne Ende und wurde abgebrochen."
+                echo "[gate-timeout] Das ist KEIN roter Test — es hat sich etwas aufgehaengt."
+                echo "[gate-timeout] Der Build-Lock ist damit wieder frei; einfach neu anstossen."
+              fi
+              exit $rc
             ' 2>&1 | tee /tmp/core-flows-gate.log
 
       - name: Gate rot → KZ-Aufgabe an Developer
