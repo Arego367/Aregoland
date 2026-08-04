@@ -3,7 +3,7 @@ import { showAppToast } from "@/app/lib/app-toast";
 import { useTranslation } from "react-i18next";
 import {
   ArrowLeft, MessageCircle, Phone, Video, Pencil, Check, X, UserPlus,
-  Users as UsersIcon, Crown, Shield, LogOut, Search, Trash2, Copy,
+  Users as UsersIcon, Crown, Shield, LogOut, Trash2, Copy,
 } from "lucide-react";
 import {
   CenteredAlertDialog,
@@ -23,6 +23,8 @@ import {
 import { getGroupSettings, setGroupSettings } from "@/app/lib/menschen-groups";
 import { loadContacts, type StoredContact } from "@/app/auth/contacts";
 import Button from "@/app/components/Button";
+import SettingRow from "@/app/components/SettingRow";
+import TextField from "@/app/components/TextField";
 
 interface GroupProfileScreenProps {
   groupId: string;
@@ -100,11 +102,10 @@ export default function GroupProfileScreen({
     onMetaUpdated?.(next);
   }, [draftName, meta, onMetaUpdated]);
 
-  const handleToggleHideCalls = useCallback(() => {
-    const next = !hideCalls;
+  const handleToggleHideCalls = useCallback((next: boolean) => {
     setHideCalls(next);
     setGroupSettings(groupId, { hideCallButtons: next });
-  }, [groupId, hideCalls]);
+  }, [groupId]);
 
   const handleRemoveMember = useCallback((member: GroupMember) => {
     // Erst das „du bist raus"-Paket verschicken, solange das Mitglied noch in
@@ -182,23 +183,24 @@ export default function GroupProfileScreen({
                 <span className="text-3xl font-bold select-none">{getInitials(meta.name)}</span>
               )}
             </div>
-            <span className="absolute -bottom-1 -end-1 w-8 h-8 rounded-full bg-icon-violet-solid border-2 border-line flex items-center justify-center">
+            <span className="absolute -bottom-1 -end-1 w-8 h-8 rounded-full bg-icon-violet-solid text-white border-2 border-line flex items-center justify-center">
               <UsersIcon size={16} aria-hidden="true" />
             </span>
           </button>
 
           {editingName ? (
             <div className="mt-4 flex items-center gap-2 w-full max-w-xs">
-              <input aria-label={t('groupProfile.editNameAria')}
+              <TextField
                 autoFocus
                 value={draftName}
-                onChange={(e) => setDraftName(e.target.value)}
+                onChange={setDraftName}
+                ariaLabel={t('groupProfile.editNameAria')}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") handleSaveName();
                   if (e.key === "Escape") { setEditingName(false); setDraftName(meta.name); }
                 }}
                 maxLength={40}
-                className="flex-1 bg-surface border border-line focus:border-accent outline-none rounded-lg px-3 py-2 text-base text-fg text-center"
+                className="flex-1"
               />
               <Button onClick={handleSaveName} className="w-11 h-11 rounded-lg px-0" aria-label={t("common.save")}>
                 <Check size={18} aria-hidden="true" />
@@ -334,18 +336,16 @@ export default function GroupProfileScreen({
               {t("groupProfile.settings")}
             </h3>
             <div className="bg-surface rounded-xl overflow-hidden divide-y divide-line">
-              <label className="flex items-center justify-between gap-3 px-4 py-3 cursor-pointer hover:bg-surface transition-colors">
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm text-fg">{t("contactDetail.groupHideCalls")}</p>
-                  <p className="text-xs text-fg-muted mt-0.5">{t("contactDetail.groupHideCallsDesc")}</p>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={hideCalls}
-                  onChange={handleToggleHideCalls}
-                  className="w-5 h-5 accent-accent"
-                />
-              </label>
+              {/* An/Aus ist der Schalter (0.1.4) in der Schalter-Zeile (0.1.17) —
+                  das rohe Kästchen trug Systemfarben und ignorierte das
+                  Erscheinungsbild. */}
+              <SettingRow
+                className="px-4 py-3"
+                title={t("contactDetail.groupHideCalls")}
+                description={t("contactDetail.groupHideCallsDesc")}
+                checked={hideCalls}
+                onChange={handleToggleHideCalls}
+              />
             </div>
           </section>
         )}
@@ -575,16 +575,16 @@ function AddMemberPicker({ open, onClose, existingIds, onPick }: AddMemberPicker
         </Button>
       </header>
       <div className="px-4 py-2 border-b border-line">
-        <div className="relative">
-          <Search size={16} className="absolute start-3 top-1/2 -translate-y-1/2 text-fg-muted" aria-hidden="true" />
-          <input aria-label={t("groupProfile.searchContacts")}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={t("groupProfile.searchContacts")}
-            className="w-full ps-9 pe-3 py-2 text-sm bg-surface border border-line focus:border-accent outline-none rounded-xl"
-            autoFocus
-          />
-        </div>
+        {/* Such-Form des Eingabefelds (0.1.37) — Lupe und Leeren-Kreuz inklusive. */}
+        <TextField
+          form="search"
+          value={query}
+          onChange={setQuery}
+          ariaLabel={t("groupProfile.searchContacts")}
+          placeholder={t("groupProfile.searchContacts")}
+          size="sm"
+          autoFocus
+        />
       </div>
       <ul className="flex-1 overflow-y-auto divide-y divide-line">
         {candidates.length === 0 && (

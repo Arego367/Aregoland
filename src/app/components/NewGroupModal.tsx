@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Check, X } from "lucide-react";
 import { AdaptiveSheet, DialogTitle } from "./ui/AppDialog";
 import Button from "./Button";
+import TextField from "./TextField";
 import type { UserIdentity } from "@/app/auth/identity";
 import { loadContacts } from "@/app/auth/contacts";
 import { resolveSenderDisplayName } from "@/app/lib/app-helpers";
@@ -138,17 +139,15 @@ export default function NewGroupModal({
         </Button>
       </header>
       <div className="px-4 py-3 border-b border-line">
-        <label htmlFor={nameInputId} className="text-xs font-semibold text-fg-muted uppercase tracking-wider">
-          {t("kreis.newGroup.nameLabel")}
-        </label>
-        <input aria-label={t("kreis.newGroup.namePlaceholder")}
+        <TextField
           id={nameInputId}
           value={name}
-          onChange={(e) => setName(e.target.value)}
+          onChange={setName}
+          label={t("kreis.newGroup.nameLabel")}
           placeholder={t("kreis.newGroup.namePlaceholder")}
           maxLength={40}
           autoFocus
-          className="mt-1 w-full px-3 py-2 text-sm bg-surface border border-line focus:border-accent outline-none rounded-xl text-fg"
+          size="sm"
         />
       </div>
       <div className="px-4 py-2 border-b border-line">
@@ -172,11 +171,11 @@ export default function NewGroupModal({
                 className="w-full min-h-[44px] px-4 py-3 flex items-center gap-3 hover:bg-surface text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
                 <div className="shrink-0 w-10 h-10 rounded-full overflow-hidden bg-icon-blue-solid text-white flex items-center justify-center">
-                  <span className="text-xs font-bold text-fg select-none">{getInitials(c.displayName)}</span>
+                  <span className="text-xs font-bold select-none">{getInitials(c.displayName)}</span>
                 </div>
                 <p className="text-sm font-medium text-fg truncate flex-1">{c.displayName}</p>
                 <span className={`shrink-0 w-5 h-5 rounded-md border-2 ${isPicked ? "bg-accent border-accent" : "border-line"} flex items-center justify-center transition-colors`}>
-                  {isPicked && <Check size={12} className="text-fg" aria-hidden="true" />}
+                  {isPicked && <Check size={12} className="text-accent-fg" aria-hidden="true" />}
                 </span>
               </button>
             </li>

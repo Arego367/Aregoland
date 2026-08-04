@@ -67,7 +67,7 @@ export function ContactRequestDialog({
         <div className="space-y-5">
           <div className="flex flex-col items-center text-center space-y-3">
             <div className="w-20 h-20 rounded-full overflow-hidden bg-icon-blue-solid text-white flex items-center justify-center">
-              <span className="text-2xl font-bold text-fg select-none" aria-hidden="true">
+              <span className="text-2xl font-bold select-none" aria-hidden="true">
                 {getInitials(name)}
               </span>
             </div>

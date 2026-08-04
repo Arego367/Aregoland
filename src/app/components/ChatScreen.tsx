@@ -40,6 +40,7 @@ import {
 import { resolveCanonicalRoomId, getPeerIdFromRoomId, resolveGroupSenderName } from "@/app/lib/app-helpers";
 import { notifyCallHandledElsewhere, CALL_HANDLED_ELSEWHERE_EVENT, type CallHandledElsewhereDetail } from "@/app/lib/call-ring-sync";
 import Button from "./Button";
+import TextField from "./TextField";
 import AppHeader from "./AppHeader";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import type { P2PStatus, CallSignal } from "@/app/lib/p2p-manager";
@@ -2358,14 +2359,18 @@ export default function ChatScreen({
             className="bg-background border-b border-line overflow-hidden"
           >
             <div className="px-4 py-2 flex items-center gap-2">
-              <Search size={18} className="text-fg-muted shrink-0" aria-hidden="true" />
-              <input aria-label={t('chat.search.label')}
+              {/* Such-Form des Eingabefelds (0.1.37): Lupe und Leeren-Kreuz
+                  gehören zum Baustein. Das X daneben schliesst die ganze
+                  Suchleiste — das ist etwas anderes als „Feld leeren". */}
+              <TextField
+                form="search"
                 ref={searchInputRef}
-                type="text"
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={setSearchQuery}
+                ariaLabel={t('chat.search.label')}
                 placeholder={t('chat.search.placeholder')}
-                className="flex-1 bg-transparent text-fg placeholder:text-fg-muted text-sm outline-none"
+                size="sm"
+                className="flex-1"
               />
               <button onClick={() => { setShowSearch(false); setSearchQuery(''); }} className="min-h-[44px] min-w-[44px] flex items-center justify-center text-fg-muted hover:text-fg rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label={t("common.close")}>
                 <X size={18} aria-hidden="true" />
@@ -2977,18 +2982,16 @@ export default function ChatScreen({
             </div>
           )}
 
-          <div>
-            <label htmlFor="chat-report-note" className="block text-sm font-medium text-fg mb-1.5">{t('chat.report.noteLabel')}</label>
-            <textarea
-              id="chat-report-note"
-              value={reportNote}
-              onChange={(e) => setReportNote(e.target.value)}
-              rows={3}
-              maxLength={1000}
-              placeholder={t('chat.report.notePlaceholder')}
-              className="w-full rounded-xl bg-surface-2 border border-line px-3 py-2 text-sm text-fg placeholder:text-fg-muted resize-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-            />
-          </div>
+          <TextField
+            form="multiline"
+            id="chat-report-note"
+            value={reportNote}
+            onChange={setReportNote}
+            label={t('chat.report.noteLabel')}
+            rows={3}
+            maxLength={1000}
+            placeholder={t('chat.report.notePlaceholder')}
+          />
 
           <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
             <Button variant="ghost" block className="border border-line sm:w-auto" disabled={reportSending} onClick={() => { setReportTarget(null); setReportNote(""); }}>
@@ -3055,7 +3058,7 @@ export default function ChatScreen({
             <div className="absolute bottom-8 flex items-center justify-center">
               <button
                 onClick={capturePhoto}
-                className="w-16 h-16 rounded-full border-4 border-white bg-fg/20 hover:bg-white/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                className="w-16 h-16 rounded-full border-4 border-white bg-white/20 hover:bg-white/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
                 aria-label={t('chat.camera.capture')}
               />
             </div>

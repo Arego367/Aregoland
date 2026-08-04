@@ -25,7 +25,9 @@ import { BottomSheet, DialogTitle } from "@/app/components/ui/AppDialog";
 import AppHeader from "../AppHeader";
 import Toggle from "../Toggle";
 import SettingsCard from "../SettingsCard";
+import Badge from "../Badge";
 import Button from "../Button";
+import TextField from "../TextField";
 import SectionTile from "../SectionTile";
 import NoticeBox from "../NoticeBox";
 import RadioCardGroup from "../RadioCardGroup";
@@ -730,9 +732,7 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
                     <MessageSquare size={16} aria-hidden="true" className="shrink-0 text-fg-muted" />
                     <span className="flex-1 min-w-0 text-sm text-fg break-words">{tpl.text}</span>
                     {tpl.isDefault ? (
-                      <span className="shrink-0 text-[10px] font-medium text-fg-muted bg-surface-2 px-2 py-0.5 rounded-md">
-                        {t('settings.rejectTemplateDefaultBadge')}
-                      </span>
+                      <Badge className="shrink-0">{t('settings.rejectTemplateDefaultBadge')}</Badge>
                     ) : (
                       <button
                         onClick={() => handleRemoveTemplate(tpl.id)}
@@ -746,15 +746,14 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
                 ))}
               </SettingsCard>
               <div className="flex items-center gap-2">
-                <input
-                  type="text"
+                <TextField
                   value={newTemplate}
-                  onChange={(e) => setNewTemplate(e.target.value)}
+                  onChange={setNewTemplate}
                   onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); handleAddTemplate(); } }}
                   maxLength={200}
                   placeholder={t('settings.rejectTemplatePlaceholder')}
-                  aria-label={t('settings.rejectTemplateAdd')}
-                  className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl bg-surface-2 border border-line text-sm text-fg placeholder:text-fg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  ariaLabel={t('settings.rejectTemplateAdd')}
+                  className="flex-1 min-w-0"
                 />
                 <Button
                   onClick={handleAddTemplate}

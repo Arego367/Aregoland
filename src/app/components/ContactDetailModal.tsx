@@ -16,6 +16,8 @@ import { useState, useEffect, useRef } from "react";
 import { useTranslation } from 'react-i18next';
 import { ImageWithFallback } from "@/app/components/ImageWithFallback";
 import Button from "@/app/components/Button";
+import Badge from "@/app/components/Badge";
+import TextField from "@/app/components/TextField";
 import Toggle from "@/app/components/Toggle";
 import { Contact, Tab } from "@/app/types";
 import { blockContact, isBlocked, loadContacts, updateContactAlId } from "@/app/auth/contacts";
@@ -329,9 +331,12 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
           <div className="shrink-0">
             {/* Header */}
             <div className={`relative h-32 ${isGroup ? 'bg-icon-indigo-solid text-white' : 'bg-icon-blue-solid text-white'}`}>
+              {/* Kopf ist eine voll-deckende Palette-Kachel: die Aufschrift darauf
+                  bleibt weiss (0.1.2). `text-fg` wäre im Hell-Theme dunkel und
+                  säße dann auf einem satten Blau/Indigo. */}
               <button
                 onClick={onClose}
-                className="absolute top-4 end-4 p-2 bg-fg/10 hover:bg-fg/20 rounded-full text-fg backdrop-blur-md transition-colors z-10"
+                className="absolute top-4 end-4 min-h-[44px] min-w-[44px] flex items-center justify-center bg-white/20 hover:bg-white/30 rounded-full text-white backdrop-blur-md transition-colors z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
                 aria-label={t('common.close')}
               >
                 <X size={20} aria-hidden="true" />
@@ -339,10 +344,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
 
               {isGroup && (
                 <div className="absolute top-4 start-4 flex gap-2">
-                   <div className="bg-fg/10 backdrop-blur-md px-3 py-1 rounded-full text-xs font-medium text-fg flex items-center gap-1">
-                     <Users size={12} />
-                     {t('contactDetail.group')}
-                   </div>
+                   <Badge icon={Users}>{t('contactDetail.group')}</Badge>
                 </div>
               )}
             </div>
@@ -363,13 +365,12 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
             {/* Name & Role */}
             <div className="flex flex-col items-center mb-6 w-full">
               {isGroup ? (
-                <input
-                  type="text"
+                <TextField
                   value={contact.name}
-                  onChange={(e) => onUpdateContact({...contact, name: e.target.value})}
-                  className="text-2xl font-bold text-center bg-transparent border-b border-transparent hover:border-line focus:border-accent outline-none w-full transition-colors text-fg mb-1"
-                  placeholder="Gruppenname"
-                  aria-label={t('contactDetail.groupName')}
+                  onChange={(v) => onUpdateContact({...contact, name: v})}
+                  ariaLabel={t('contactDetail.groupName')}
+                  placeholder={t('contactDetail.groupName')}
+                  className="w-full mb-1"
                 />
               ) : (
                 /* 63c: „Was [Name] teilt" — read-only aus dem vom-Kontakt-geteilten Speicher. */
@@ -377,10 +378,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                   aria-label={t('contactDetail.sharedSectionLabel')}
                   className="w-full rounded-2xl bg-surface border border-line px-4 py-3 mb-2 flex flex-col items-center text-center"
                 >
-                  <span className="inline-flex items-center gap-1.5 bg-surface-2 text-fg-muted px-2.5 py-1 rounded-full text-[11px] font-semibold mb-2">
-                    <User size={12} aria-hidden="true" />
-                    {t('contactDetail.fromContact')}
-                  </span>
+                  <Badge icon={User} className="mb-2">{t('contactDetail.fromContact')}</Badge>
                   <h2 className="text-2xl font-bold text-fg break-words w-full">{sharedName}</h2>
                   {sharedStatus ? (
                     <p className="text-sm text-fg-muted mt-1 break-words w-full">{sharedStatus}</p>
@@ -394,11 +392,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
               <div className="flex items-center gap-2 text-fg-muted text-sm flex-wrap justify-center mt-2">
                 {(contact.categories || []).map(catId => {
                   const label = categoryTabs.find(t => t.id === catId)?.label ?? catId;
-                  return (
-                    <span key={catId} className="bg-accent-soft text-accent px-2.5 py-0.5 rounded-full text-xs border border-accent/30 font-medium">
-                      {label}
-                    </span>
-                  );
+                  return <Badge key={catId} tone="accent">{label}</Badge>;
                 })}
               </div>
             </div>
@@ -439,8 +433,10 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                   className="flex flex-col items-center gap-2 group"
                   title="Nachricht"
                 >
-                  <div className={`w-12 h-12 ${isGroup ? 'bg-icon-indigo-solid shadow-icon-indigo/30' : 'bg-accent shadow-accent/30'} rounded-full flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform`}>
-                    <MessageCircle size={24} className="text-fg" aria-hidden="true" />
+                  {/* Glyph auf voll-deckender Fläche trägt deren Aufschrift-Farbe
+                      (0.1.2): Palette-Kachel = weiss, Akzent = `accent-fg`. */}
+                  <div className={`w-12 h-12 ${isGroup ? 'bg-icon-indigo-solid text-white shadow-icon-indigo/30' : 'bg-accent text-accent-fg shadow-accent/30'} rounded-full flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform`}>
+                    <MessageCircle size={24} aria-hidden="true" />
                   </div>
                   <span className="text-xs text-fg-muted font-medium">{t('chatList.title')}</span>
                 </button>
@@ -449,8 +445,8 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                   onClick={() => { if (onStartCall) { onStartCall(contact, 'audio'); onClose(); } else showComingSoon(t('contactDetail.audio')); }}
                   className="flex flex-col items-center gap-2 group" title={t('contactDetail.audio')}
                 >
-                  <div className="w-12 h-12 bg-accent rounded-full flex items-center justify-center shadow-lg shadow-accent/30 group-hover:scale-110 transition-transform">
-                    <Phone size={24} className="text-fg" aria-hidden="true" />
+                  <div className="w-12 h-12 bg-accent text-accent-fg rounded-full flex items-center justify-center shadow-lg shadow-accent/30 group-hover:scale-110 transition-transform">
+                    <Phone size={24} aria-hidden="true" />
                   </div>
                   <span className="text-xs text-fg-muted font-medium">{t('contactDetail.audio')}</span>
                 </button>
@@ -459,8 +455,8 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                   onClick={() => { if (onStartCall) { onStartCall(contact, 'video'); onClose(); } else showComingSoon(t('contactDetail.video')); }}
                   className="flex flex-col items-center gap-2 group" title={t('contactDetail.video')}
                 >
-                  <div className="w-12 h-12 bg-icon-violet-solid rounded-full flex items-center justify-center shadow-lg shadow-icon-violet/30 group-hover:scale-110 transition-transform">
-                    <Video size={24} className="text-fg" aria-hidden="true" />
+                  <div className="w-12 h-12 bg-icon-violet-solid text-white rounded-full flex items-center justify-center shadow-lg shadow-icon-violet/30 group-hover:scale-110 transition-transform">
+                    <Video size={24} aria-hidden="true" />
                   </div>
                   <span className="text-xs text-fg-muted font-medium">{t('contactDetail.video')}</span>
                 </button>
@@ -476,8 +472,8 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                   className="flex flex-col items-center gap-2 group"
                   title={t('contactDetail.plan')}
                 >
-                  <div className="w-12 h-12 bg-warning rounded-full flex items-center justify-center shadow-lg shadow-warning/30 group-hover:scale-110 transition-transform">
-                    <Calendar size={24} className="text-fg" aria-hidden="true" />
+                  <div className="w-12 h-12 bg-warning text-warning-fg rounded-full flex items-center justify-center shadow-lg shadow-warning/30 group-hover:scale-110 transition-transform">
+                    <Calendar size={24} aria-hidden="true" />
                   </div>
                   <span className="text-xs text-fg-muted font-medium">{t('contactDetail.plan')}</span>
                 </button>
@@ -501,45 +497,46 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
               {isGroup ? (
                 /* GROUP VIEW */
                 <div className="space-y-3">
+                   {/* Die Zeilen-Überschrift ist die sichtbare Beschriftung des
+                       Feldes — darum trägt das Feld `ariaLabel` statt `label`
+                       (0.1.37), sonst stünde der Name zweimal da. */}
                    <div className="bg-surface p-3 rounded-xl border border-line">
                      <div className="flex items-center gap-3 mb-2">
-                       <Crown size={18} className="text-warning shrink-0" />
+                       <Crown size={18} className="text-warning shrink-0" aria-hidden="true" />
                        <span className="text-sm font-medium text-fg-muted">{t('contactDetail.creator')}</span>
                      </div>
-                     <input aria-label={t('contactDetail.creatorPlaceholder')}
-                       type="text"
-                       placeholder={t('contactDetail.creatorPlaceholder')}
+                     <TextField
                        value={contact.groupCreator || "Du"}
-                       onChange={(e) => onUpdateContact({...contact, groupCreator: e.target.value})}
-                       className="bg-transparent w-full outline-none text-sm text-fg ps-8 placeholder:text-fg-muted"
+                       onChange={(v) => onUpdateContact({...contact, groupCreator: v})}
+                       ariaLabel={t('contactDetail.creator')}
+                       size="sm"
                      />
                    </div>
 
                    <div className="bg-surface p-3 rounded-xl border border-line">
                      <div className="flex items-center gap-3 mb-2">
-                       <Shield size={18} className="text-accent shrink-0" />
+                       <Shield size={18} className="text-accent shrink-0" aria-hidden="true" />
                        <span className="text-sm font-medium text-fg-muted">{t('contactDetail.admin')}</span>
                      </div>
-                     <input aria-label={t('contactDetail.adminPlaceholder')}
-                       type="text"
-                       placeholder={t('contactDetail.adminPlaceholder')}
+                     <TextField
                        value={contact.groupAdmin || "Du"}
-                       onChange={(e) => onUpdateContact({...contact, groupAdmin: e.target.value})}
-                       className="bg-transparent w-full outline-none text-sm text-fg ps-8 placeholder:text-fg-muted"
+                       onChange={(v) => onUpdateContact({...contact, groupAdmin: v})}
+                       ariaLabel={t('contactDetail.admin')}
+                       size="sm"
                      />
                    </div>
 
                    <div className="bg-surface p-3 rounded-xl border border-line">
                      <div className="flex items-center gap-3 mb-2">
-                       <Briefcase size={18} className="text-fg-muted shrink-0" />
+                       <Briefcase size={18} className="text-fg-muted shrink-0" aria-hidden="true" />
                        <span className="text-sm font-medium text-fg-muted">{t('contactDetail.manager')}</span>
                      </div>
-                     <input aria-label={t('contactDetail.addManager')}
-                       type="text"
-                       placeholder={t('contactDetail.addManager')}
+                     <TextField
                        value={contact.groupManagers ? contact.groupManagers.join(", ") : ""}
-                       onChange={(e) => onUpdateContact({...contact, groupManagers: e.target.value.split(", ")})}
-                       className="bg-transparent w-full outline-none text-sm text-fg ps-8 placeholder:text-fg-muted"
+                       onChange={(v) => onUpdateContact({...contact, groupManagers: v.split(", ")})}
+                       ariaLabel={t('contactDetail.manager')}
+                       placeholder={t('contactDetail.addManager')}
+                       size="sm"
                      />
                    </div>
 
@@ -567,98 +564,101 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                    „vom Kontakt"-Bereich oben. */
                 <section
                   aria-label={t('contactDetail.notesSectionLabel')}
-                  className="space-y-3 rounded-2xl bg-pink-500/[0.06] border border-icon-pink/30 p-4"
+                  className="space-y-3 rounded-2xl bg-icon-pink-soft border border-icon-pink/30 p-4"
                 >
                   <div className="flex items-center justify-between gap-2 mb-1">
                     <h3 className="flex items-center gap-1.5 text-sm font-bold text-icon-pink uppercase tracking-wider">
                       <Pencil size={14} aria-hidden="true" />
                       {t('contactDetail.yourNotes')}
                     </h3>
-                    <span className="inline-flex items-center gap-1 bg-icon-pink-soft text-icon-pink px-2.5 py-1 rounded-full text-[11px] font-semibold">
-                      <Lock size={11} aria-hidden="true" />
-                      {t('contactDetail.onlyForYou')}
-                    </span>
+                    <Badge tone="pink" icon={Lock}>{t('contactDetail.onlyForYou')}</Badge>
                   </div>
 
-                  {/* 63b: Spitzname — rein lokal, nur für den Betrachter. */}
-                  <div className="flex items-center gap-3 bg-background p-3 rounded-xl border border-icon-pink/30 focus-within:border-icon-pink transition-colors">
+                  {/* 63b: Spitzname, Kontaktdaten und Notiz — rein lokal, nur für
+                      den Betrachter. Die Zeilen-Symbole sind Schmuck; die
+                      Beschriftung trägt das Feld selbst (0.1.37). */}
+                  <div className="flex items-center gap-3">
                     <User size={18} className="text-icon-pink shrink-0" aria-hidden="true" />
-                    <input
-                      type="text"
-                      placeholder={t('contactDetail.addNickname')}
-                      aria-label={t('contactDetail.addNickname')}
+                    <TextField
                       value={contact.nickname || ""}
-                      onChange={(e) => onUpdateContact({...contact, nickname: e.target.value})}
-                      className="bg-transparent w-full outline-none text-sm text-fg placeholder:text-fg-muted"
+                      onChange={(v) => onUpdateContact({...contact, nickname: v})}
+                      label={t('contactDetail.nickname')}
+                      placeholder={t('contactDetail.addNickname')}
+                      size="sm"
+                      className="flex-1 min-w-0"
                     />
                   </div>
 
-                  <div className="flex items-center gap-3 bg-background p-3 rounded-xl border border-icon-pink/30 focus-within:border-icon-pink transition-colors">
+                  <div className="flex items-center gap-3">
                     <Phone size={18} className="text-icon-pink shrink-0" aria-hidden="true" />
-                    <input
-                      type="text"
-                      placeholder={t('contactDetail.addPhone')}
-                      aria-label={t('contactDetail.addPhone')}
+                    <TextField
                       value={contact.phone || ""}
-                      onChange={(e) => onUpdateContact({...contact, phone: e.target.value})}
-                      className="bg-transparent w-full outline-none text-sm text-fg placeholder:text-fg-muted"
+                      onChange={(v) => onUpdateContact({...contact, phone: v})}
+                      label={t('contactDetail.phone')}
+                      placeholder={t('contactDetail.addPhone')}
+                      inputMode="tel"
+                      size="sm"
+                      className="flex-1 min-w-0"
                     />
                   </div>
 
-                  <div className="flex items-center gap-3 bg-background p-3 rounded-xl border border-icon-pink/30 focus-within:border-icon-pink transition-colors">
+                  <div className="flex items-center gap-3">
                     <Mail size={18} className="text-icon-pink shrink-0" aria-hidden="true" />
-                    <input
-                      type="email"
-                      placeholder={t('contactDetail.addEmail')}
-                      aria-label={t('contactDetail.addEmail')}
+                    <TextField
                       value={contact.email || ""}
-                      onChange={(e) => onUpdateContact({...contact, email: e.target.value})}
-                      className="bg-transparent w-full outline-none text-sm text-fg placeholder:text-fg-muted"
+                      onChange={(v) => onUpdateContact({...contact, email: v})}
+                      label={t('contactDetail.email')}
+                      placeholder={t('contactDetail.addEmail')}
+                      inputMode="email"
+                      size="sm"
+                      className="flex-1 min-w-0"
                     />
                   </div>
 
-                  <div className="flex items-center gap-3 bg-background p-3 rounded-xl border border-icon-pink/30 focus-within:border-icon-pink transition-colors">
+                  <div className="flex items-center gap-3">
                     <MapPin size={18} className="text-icon-pink shrink-0" aria-hidden="true" />
-                    <input
-                      type="text"
-                      placeholder={t('contactDetail.addAddress')}
-                      aria-label={t('contactDetail.addAddress')}
+                    <TextField
                       value={contact.address || ""}
-                      onChange={(e) => onUpdateContact({...contact, address: e.target.value})}
-                      className="bg-transparent w-full outline-none text-sm text-fg placeholder:text-fg-muted"
+                      onChange={(v) => onUpdateContact({...contact, address: v})}
+                      label={t('contactDetail.address')}
+                      placeholder={t('contactDetail.addAddress')}
+                      size="sm"
+                      className="flex-1 min-w-0"
                     />
                   </div>
 
-                  <div className="flex items-center gap-3 bg-background p-3 rounded-xl border border-icon-pink/30 focus-within:border-icon-pink transition-colors relative">
-                    <Calendar size={18} className="text-icon-pink shrink-0 pointer-events-none" aria-hidden="true" />
-                    <input
-                      type="date"
-                      placeholder={t('contactDetail.addBirthday')}
-                      aria-label={t('contactDetail.addBirthday')}
+                  {/* Gespeichert bleibt „TT.MM.JJJJ"; das Feld spricht ISO
+                      (0.1.37), darum hier hin und zurück gedreht. */}
+                  <div className="flex items-center gap-3">
+                    <Calendar size={18} className="text-icon-pink shrink-0" aria-hidden="true" />
+                    <TextField
+                      form="date"
                       value={contact.birthday ? contact.birthday.split('.').reverse().join('-') : ""}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        if (!val) {
+                      onChange={(v) => {
+                        if (!v) {
                           onUpdateContact({...contact, birthday: ""});
                         } else {
-                          const [y, m, d] = val.split('-');
+                          const [y, m, d] = v.split('-');
                           onUpdateContact({...contact, birthday: `${d}.${m}.${y}`});
                         }
                       }}
-                      className="bg-transparent w-full outline-none text-sm text-fg placeholder:text-fg-muted appearance-none [&::-webkit-calendar-picker-indicator]:invert [&::-webkit-calendar-picker-indicator]:opacity-50 hover:[&::-webkit-calendar-picker-indicator]:opacity-100 [&::-webkit-calendar-picker-indicator]:cursor-pointer"
+                      label={t('contactDetail.birthday')}
+                      size="sm"
+                      className="flex-1 min-w-0"
                     />
                   </div>
 
-                  {/* 63b: freie Notiz — rein lokal, nur für den Betrachter. */}
-                  <div className="flex items-start gap-3 bg-background p-3 rounded-xl border border-icon-pink/30 focus-within:border-icon-pink transition-colors">
-                    <Pencil size={18} className="text-icon-pink shrink-0 mt-1" aria-hidden="true" />
-                    <textarea
+                  <div className="flex items-center gap-3">
+                    <Pencil size={18} className="text-icon-pink shrink-0" aria-hidden="true" />
+                    <TextField
+                      form="multiline"
                       rows={3}
-                      placeholder={t('contactDetail.addNote')}
-                      aria-label={t('contactDetail.addNote')}
                       value={contact.note || ""}
-                      onChange={(e) => onUpdateContact({...contact, note: e.target.value})}
-                      className="bg-transparent w-full outline-none text-sm text-fg placeholder:text-fg-muted resize-none no-scrollbar"
+                      onChange={(v) => onUpdateContact({...contact, note: v})}
+                      label={t('contactDetail.note')}
+                      placeholder={t('contactDetail.addNote')}
+                      size="sm"
+                      className="flex-1 min-w-0"
                     />
                   </div>
 
@@ -924,9 +924,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                       <Baby size={16} className="text-icon-teal shrink-0" aria-hidden="true" />
                       <span className="font-medium truncate">{child.displayName || child.childId}</span>
                       {already && (
-                        <span className="text-[10px] text-fg-muted bg-surface-2 px-2 py-0.5 rounded-full shrink-0">
-                          {t('contactDetail.insertAtChildAlready')}
-                        </span>
+                        <Badge className="shrink-0">{t('contactDetail.insertAtChildAlready')}</Badge>
                       )}
                     </span>
                     {busy
@@ -1002,7 +1000,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                     aria-label={t('contactDetail.shareContactConfirm', { contact: sharedName, target: name })}
                   >
                     <span className="flex items-center gap-2 min-w-0">
-                      <span className="w-7 h-7 rounded-full bg-icon-blue-solid text-white flex items-center justify-center text-xs font-bold text-white shrink-0" aria-hidden="true">
+                      <span className="w-7 h-7 rounded-full bg-icon-blue-solid text-white flex items-center justify-center text-xs font-bold shrink-0" aria-hidden="true">
                         {(name[0] ?? "?").toUpperCase()}
                       </span>
                       <span className="font-medium truncate">{name}</span>

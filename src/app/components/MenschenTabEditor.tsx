@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { CenteredDialog, DialogTitle } from "@/app/components/ui/AppDialog";
 import { X, Trash2, Save, Check } from "lucide-react";
 import Button from "./Button";
+import TextField from "./TextField";
 import {
   type MenschenTab,
   type MenschenTabFilter,
@@ -118,19 +119,14 @@ export function MenschenTabEditor({ open, editing, onClose, onSave, onDelete }: 
 
           <div className="space-y-5">
               {/* Name */}
-              <div>
-                <label className="text-xs uppercase tracking-wide text-fg-muted mb-1.5 block">
-                  {t("menschen.tabEditor.name")}
-                </label>
-                <input aria-label={t("menschen.tabEditor.namePlaceholder")}
-                  type="text"
-                  value={isDefault ? t("menschen.tabs.activity") : label}
-                  onChange={(e) => setLabel(e.target.value)}
-                  disabled={isDefault}
-                  placeholder={t("menschen.tabEditor.namePlaceholder")}
-                  className="w-full bg-surface border border-line rounded-xl px-3 py-2.5 text-sm text-fg placeholder:text-fg-muted outline-none focus:border-accent disabled:opacity-50"
-                />
-              </div>
+              <TextField
+                value={isDefault ? t("menschen.tabs.activity") : label}
+                onChange={setLabel}
+                label={t("menschen.tabEditor.name")}
+                disabled={isDefault}
+                placeholder={t("menschen.tabEditor.namePlaceholder")}
+                size="sm"
+              />
 
               {/* Sort mode */}
               <div>

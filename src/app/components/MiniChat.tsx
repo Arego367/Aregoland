@@ -24,6 +24,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { MessageSquare, Send, ExternalLink, UsersRound } from "lucide-react";
 import Button from "./Button";
+import TextField from "./TextField";
 import { loadHistory, saveHistory, type StoredMessage } from "@/app/lib/chats";
 
 const HISTORY_EVENT = "aregoland-chat-history-changed";
@@ -280,10 +281,10 @@ export default function MiniChat({
       )}
 
       <div className="flex items-center gap-2 px-1 pt-1">
-        <input
+        <TextField
           ref={inputRef}
           value={input}
-          onChange={(e) => setInput(e.target.value)}
+          onChange={setInput}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey) {
               e.preventDefault();
@@ -291,8 +292,9 @@ export default function MiniChat({
             }
           }}
           placeholder={t("day.miniChatPlaceholder")}
-          aria-label={t("day.miniChatPlaceholder")}
-          className="flex-1 bg-surface border border-line rounded-md px-2 py-1 text-[12px] text-fg placeholder:text-fg-muted outline-none focus:border-accent"
+          ariaLabel={t("day.miniChatPlaceholder")}
+          size="sm"
+          className="flex-1"
         />
         <Button
           onClick={handleSend}

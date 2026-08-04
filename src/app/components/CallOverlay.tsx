@@ -11,7 +11,8 @@ import { Phone, PhoneOff, Video, VideoOff, Mic, MicOff, CameraOff, UserPlus, Cir
 import { motion, AnimatePresence } from 'motion/react';
 import { useTranslation } from 'react-i18next';
 import { ImageWithFallback } from '@/app/components/ImageWithFallback';
-import { MEDIA_SURFACE } from '@/app/components/MediaOverlay';
+import { MediaScrim, MediaLabel, MEDIA_SURFACE, MEDIA_SURFACE_HOVER } from '@/app/components/MediaOverlay';
+import { OVERLAY_BG } from '@/app/components/ui/AppDialog';
 import Button from '@/app/components/Button';
 import { CallTone } from '@/app/lib/call-tone';
 import { isNativeShell, nativeSetCallAudioMode } from '@/app/lib/native/bridge';
@@ -68,6 +69,9 @@ interface ControlButtonProps {
 
 function ControlButton({ icon, onClick, active, danger, label }: ControlButtonProps) {
   // p-3 = 48px Touch-Ziel (EAA-Minimum 44px) auf schmalen Schirmen; ab sm größer.
+  // Der ruhende Knopf liegt auf dem Videobild → Aufschrift auf Medien (0.1.27):
+  // eigene Fläche, weisse Glyphe. `text-fg` wäre im Hell-Theme dunkel und auf
+  // der 60-%-Fläche kaum zu sehen.
   return (
     <button
       onClick={onClick}
@@ -77,7 +81,7 @@ function ControlButton({ icon, onClick, active, danger, label }: ControlButtonPr
           ? 'bg-danger text-danger-fg shadow-lg shadow-danger/30 hover:bg-danger'
           : active
           ? 'bg-danger text-danger-fg'
-          : 'bg-black/60 text-fg hover:bg-black/75'
+          : `${MEDIA_SURFACE} ${MEDIA_SURFACE_HOVER}`
       }`}
     >
       {icon}
@@ -116,7 +120,7 @@ function CallControls({
   // flex-wrap + kompakte Lücke: bis zu 6 Knöpfe (Mikro, Kamera, Lautsprecher,
   // Teilnehmer, Aufnahme, Auflegen) passen auch auf 360px-Schirme in eine Reihe.
   return (
-    <div className="flex flex-wrap justify-center gap-3 sm:gap-5">
+    <div className="relative flex flex-wrap justify-center gap-3 sm:gap-5">
       <ControlButton
         icon={isMuted ? <MicOff size={24} aria-hidden="true" /> : <Mic size={24} aria-hidden="true" />}
         onClick={onToggleMute}
@@ -177,7 +181,7 @@ function RecordConsentDialog({
       initial={{ opacity: 0, scale: 0.9 }}
       animate={{ opacity: 1, scale: 1 }}
       exit={{ opacity: 0, scale: 0.9 }}
-      className="absolute inset-0 z-30 flex items-center justify-center bg-black/60 backdrop-blur-sm"
+      className={`absolute inset-0 z-30 flex items-center justify-center ${OVERLAY_BG}`}
       onClick={(e) => e.stopPropagation()}
     >
       <div className="bg-background border border-line rounded-2xl p-6 mx-6 max-w-sm w-full shadow-2xl">
@@ -214,10 +218,12 @@ function RecordingIndicator({ elapsed }: { elapsed: number }) {
       initial={{ opacity: 0, y: -10 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -10 }}
-      className="inline-flex items-center gap-2 bg-danger px-3 py-1 rounded-full backdrop-blur-sm"
+      className="relative inline-flex items-center gap-2 bg-danger text-danger-fg px-3 py-1 rounded-full backdrop-blur-sm"
     >
-      <span className="w-2 h-2 rounded-full bg-white animate-pulse" />
-      <span className="text-xs text-fg font-medium">{t('call.recording')} {formatTime(elapsed)}</span>
+      {/* Punkt und Schrift tragen die Aufschrift-Farbe der Gefahr-Rolle (0.1.2) —
+          nicht `text-fg`/weiss von Hand, sonst kippt eins von beiden im Theme. */}
+      <span className="w-2 h-2 rounded-full bg-current motion-safe:animate-pulse" aria-hidden="true" />
+      <span className="text-xs font-medium">{t('call.recording')} {formatTime(elapsed)}</span>
     </motion.div>
   );
 }
@@ -413,7 +419,7 @@ export default function CallOverlay({
     <span
       role="status"
       aria-live="polite"
-      className={`inline-flex items-center gap-1.5 text-xs px-3 py-1 rounded-full backdrop-blur-sm ${MEDIA_SURFACE}`}
+      className={`relative inline-flex items-center gap-1.5 text-xs px-3 py-1 rounded-full backdrop-blur-sm ${MEDIA_SURFACE}`}
     >
       {remoteVideoLive
         ? <Video size={12} className="shrink-0" aria-hidden="true" />
@@ -474,20 +480,24 @@ export default function CallOverlay({
                 initial={{ opacity: 0, y: -20 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -20 }}
-                className="absolute top-0 inset-x-0 z-20 pt-[calc(3rem_+_env(safe-area-inset-top))] pb-4 flex flex-wrap justify-center items-center gap-2 bg-gradient-to-b from-black/60 to-transparent"
+                className="absolute top-0 inset-x-0 z-20 pt-[calc(3rem_+_env(safe-area-inset-top))] pb-4 flex flex-wrap justify-center items-center gap-2 text-white"
               >
-                <span className="text-fg text-sm font-medium bg-black/30 px-4 py-1 rounded-full backdrop-blur-sm">
+                {/* Kopfzeile liegt auf dem Videobild → Aufschrift auf Medien
+                    (0.1.27): der Scrim trägt die Lesbarkeit, die Schrift bleibt
+                    weiss. Der Inhalt sitzt `relative` darüber. */}
+                <MediaScrim side="top" />
+                <MediaLabel className="relative text-sm font-medium">
                   {formatTime(elapsed)}
-                </span>
+                </MediaLabel>
                 {recording?.isRecording && <RecordingIndicator elapsed={recording.elapsed} />}
                 {recording?.consent === 'requesting' && (
-                  <span className={`inline-flex items-center gap-1.5 text-xs px-3 py-1 rounded-full backdrop-blur-sm ${MEDIA_SURFACE}`}>
+                  <span className={`relative inline-flex items-center gap-1.5 text-xs px-3 py-1 rounded-full backdrop-blur-sm ${MEDIA_SURFACE}`}>
                     <Clock size={12} className="shrink-0" aria-hidden="true" />
                     {t('call.recordConsentWaiting')}
                   </span>
                 )}
                 {recording?.consent === 'rejected' && (
-                  <span className={`inline-flex items-center gap-1.5 text-xs px-3 py-1 rounded-full backdrop-blur-sm ${MEDIA_SURFACE}`}>
+                  <span className={`relative inline-flex items-center gap-1.5 text-xs px-3 py-1 rounded-full backdrop-blur-sm ${MEDIA_SURFACE}`}>
                     <X size={12} className="shrink-0" aria-hidden="true" />
                     {t('call.recordConsentRejected')}
                   </span>
@@ -600,11 +610,15 @@ export default function CallOverlay({
             // anderen Elemente absolut positioniert — als einziges Fluss-Kind der
             // flex-col rutschte die Leiste sonst nach OBEN (Forgejo #43). Unten
             // stimmt auch der Verlauf (deckend unten, transparent nach oben).
-            className="absolute bottom-0 inset-x-0 z-20 pb-[calc(3rem_+_env(safe-area-inset-bottom))] pt-6 px-6 bg-gradient-to-t from-black/60 to-transparent"
+            className="absolute bottom-0 inset-x-0 z-20 pb-[calc(3rem_+_env(safe-area-inset-bottom))] pt-6 px-6"
             onClick={(e) => e.stopPropagation()}
           >
+            {/* Die Leiste liegt im Video-Anruf auf dem Bild → Aufschrift auf
+                Medien (0.1.27): Scrim statt eigenem Verlauf, Knöpfe `relative`
+                darüber. */}
+            <MediaScrim side="bottom" />
             {callState === 'incoming' ? (
-              <div className="flex justify-center gap-16">
+              <div className="relative flex justify-center gap-16">
                 <ControlButton
                   icon={<PhoneOff size={28} aria-hidden="true" />}
                   onClick={onReject}
@@ -624,7 +638,7 @@ export default function CallOverlay({
             ) : callState === 'dialing' ? (
               /* Ausgehend, noch nicht verbunden: nur Abbrechen — Stummschalten/Kamera
                  ergeben ohne eigenen Stream noch keinen Sinn. */
-              <div className="flex justify-center">
+              <div className="relative flex justify-center">
                 <ControlButton
                   icon={<PhoneOff size={24} aria-hidden="true" />}
                   onClick={onHangup}

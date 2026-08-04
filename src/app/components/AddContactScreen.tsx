@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { motion, AnimatePresence } from 'motion/react';
 import {
-  X, QrCode, Hash, RefreshCw, Check, UserPlus,
+  QrCode, Hash, RefreshCw, Check, UserPlus,
   ShieldCheck, AlertCircle, Loader2, CheckCircle2, Camera,
   Search, ArrowDownAZ, ArrowDownZA,
 } from 'lucide-react';
@@ -16,6 +16,7 @@ import { isChildLocked, isAccountUnverified, isInPersonContactOnly } from '@/app
 import { isKeySelfCertifying } from '@/app/lib/learned-identity-keys';
 import { sendSymPairing, sendContactRequest, learnPairedSignalBundle } from '@/app/lib/contact-pairing';
 import Button from './Button';
+import TextField from './TextField';
 import Tabs from './Tabs';
 import { setContactStatus } from '@/app/lib/chats';
 import { redeemShortCode, ContactSharePayload } from '@/app/auth/share';
@@ -220,26 +221,16 @@ function SearchView({
 
       {/* Filter (lokal) + Neu-Laden */}
       <div className="flex gap-2">
-        <div className="relative flex-1">
-          <Search size={16} className="absolute start-3 top-1/2 -translate-y-1/2 text-fg-muted pointer-events-none" aria-hidden="true" />
-          <input
-            type="text"
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-            placeholder={t('addContact.filterPlaceholder')}
-            aria-label={t('addContact.filterPlaceholder')}
-            className="w-full bg-surface border border-line rounded-xl ps-10 pe-12 py-3 text-sm text-fg placeholder:text-fg-muted outline-none transition-all focus-visible:ring-2 focus-visible:ring-accent focus:border-accent"
-          />
-          {filter && (
-            <button
-              onClick={() => setFilter('')}
-              className="absolute end-1 top-1/2 -translate-y-1/2 w-11 h-11 flex items-center justify-center rounded-lg text-fg-muted hover:text-fg hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-accent outline-none"
-              aria-label={t('addContact.filterClear')}
-            >
-              <X size={15} aria-hidden="true" />
-            </button>
-          )}
-        </div>
+        {/* Such-Form des Eingabefelds (0.1.37): Lupe und Leeren-Kreuz gehören
+            zum Baustein — kein eigener Nachbau. */}
+        <TextField
+          form="search"
+          value={filter}
+          onChange={setFilter}
+          placeholder={t('addContact.filterPlaceholder')}
+          ariaLabel={t('addContact.filterPlaceholder')}
+          className="flex-1"
+        />
         <Button
           variant="ghost"
           onClick={onReload}
@@ -305,7 +296,7 @@ function SearchView({
                 className="flex items-center justify-between gap-3 p-3 bg-surface rounded-xl border border-line"
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-11 h-11 rounded-full bg-icon-blue-solid text-white flex items-center justify-center text-sm font-bold text-white shrink-0" aria-hidden="true">
+                  <div className="w-11 h-11 rounded-full bg-icon-blue-solid text-white flex items-center justify-center text-sm font-bold shrink-0" aria-hidden="true">
                     {(profileName(p, t)[0] ?? '?').toUpperCase()}
                   </div>
                   <div className="min-w-0">

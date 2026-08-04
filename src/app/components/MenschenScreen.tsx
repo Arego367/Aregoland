@@ -5,7 +5,9 @@ import {
   Search, UserPlus, Ban, Lock, Share2,
 } from "lucide-react";
 import AppHeader from "./AppHeader";
+import Badge from "./Badge";
 import Button from "./Button";
+import TextField from "./TextField";
 import CrisisHelpCard from "./CrisisHelpCard";
 import { isCrisisQuery } from "@/app/lib/crisis-help";
 import { AddContactScreen } from "./AddContactScreen";
@@ -70,6 +72,19 @@ function getInitials(name: string): string {
   const first = (parts[0]?.[0] ?? "").toUpperCase();
   const second = (parts[1]?.[0] ?? parts[0]?.[1] ?? "").toUpperCase();
   return first + second;
+}
+
+/**
+ * Fläche hinter dem Avatar, wenn kein Bild da ist.
+ *
+ * Ein Raum trägt seine EIGENE Banner-Farbe (`roomColor`, aus den Haus-Vorgaben)
+ * — das ist Inhalt und bleibt als Verlauf stehen. Alles ohne eigene Farbe zieht
+ * aus der Icon-Palette (0.1.2): Räume violett wie ihr Raum-Marker, Personen blau
+ * wie die Anruf-Zeile. Die Aufschrift darauf ist in beiden Fällen weiss.
+ */
+function avatarSurfaceFor(isRoom: boolean, roomColor?: string): string {
+  if (!isRoom) return "bg-icon-blue-solid text-white";
+  return roomColor ? `bg-gradient-to-br ${roomColor} text-white` : "bg-icon-violet-solid text-white";
 }
 
 function formatDuration(seconds: number | null | undefined): string {
@@ -357,29 +372,17 @@ export default function MenschenScreen({
       {/* 1259: Suchleiste — nur sichtbar wenn Lupe aktiv oder Query befüllt. */}
       {searchBarVisible && (
         <div className="px-3 py-2 bg-background border-b border-line">
-          <div className="relative">
-            <Search size={16} className="absolute start-3 top-1/2 -translate-y-1/2 text-fg-muted pointer-events-none" />
-            <input
-              type="search"
-              autoFocus
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={t("menschen.search.placeholder")}
-              aria-label={t("menschen.search.ariaLabel")}
-              className="w-full ps-9 pe-9 py-2 text-sm bg-surface text-fg placeholder:text-fg-muted border border-line focus:border-accent focus:outline-none rounded-xl transition-colors"
-            />
-            {searchActive && (
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => setSearchQuery("")}
-                aria-label={t("menschen.search.clear")}
-                className="absolute end-2 top-1/2 -translate-y-1/2 w-7 h-7 text-fg-muted"
-              >
-                <X size={14} aria-hidden="true" />
-              </Button>
-            )}
-          </div>
+          {/* Such-Form des Eingabefelds (0.1.37) — Lupe und Leeren-Kreuz bringt
+              der Baustein mit, kein eigener Nachbau. */}
+          <TextField
+            form="search"
+            autoFocus
+            value={searchQuery}
+            onChange={setSearchQuery}
+            placeholder={t("menschen.search.placeholder")}
+            ariaLabel={t("menschen.search.ariaLabel")}
+            size="sm"
+          />
         </div>
       )}
 
@@ -425,11 +428,7 @@ export default function MenschenScreen({
                   const roomMuted = isRoom && entry.roomId
                     ? getRoomFloatingSettings(entry.roomId).notifications === "muted"
                     : false;
-                  // roomColor ist Inhalt (der Raum traegt seine Farbe) — der
-                  // Fallback gehoert dazu. rollen-umbau: nicht anfassen
-                  const avatarGradient = isRoom
-                    ? (entry.roomColor ?? "from-purple-600 to-purple-400")
-                    : "from-blue-600 to-blue-400"; /* rollen-umbau: nicht anfassen — Raum-/Kontakt-Farbe ist Inhalt */
+                  const avatarSurface = avatarSurfaceFor(isRoom, entry.roomColor);
                   // 343a: Eingehende Kontakt-Anfrage — eigener Marker, hat Vorrang
                   // vor der „Unbekannt"-Markierung.
                   const isRequest = entry.contactRequest === true;
@@ -453,7 +452,6 @@ export default function MenschenScreen({
                   // beim Öffnen des Chats (clearChatUnread + markMissedCallsSeen).
                   const hasMissedCall = entry.missedCallCount > 0;
                   const hasUnseen = entry.unreadCount > 0 || hasMissedCall;
-                  const badgeLabel = entry.unreadCount > 99 ? "99+" : String(entry.unreadCount);
                   const rowBg = isRequest
                     ? "bg-icon-violet-soft"
                     : isShare
@@ -491,21 +489,21 @@ export default function MenschenScreen({
                           type="button"
                           onClick={(e) => { e.stopPropagation(); onAvatarTap(entry); }}
                           aria-label={t("menschen.openProfile", { name: entry.name })}
-                          className={`w-12 h-12 rounded-full overflow-hidden bg-gradient-to-br ${avatarGradient} flex items-center justify-center border-2 border-transparent hover:border-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent`}
+                          className={`w-12 h-12 rounded-full overflow-hidden ${avatarSurface} flex items-center justify-center border-2 border-transparent hover:border-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent`}
                         >
                           {entry.avatar ? (
                             <ImageWithFallback src={entry.avatar} alt="" className="w-full h-full object-cover" />
                           ) : (
-                            <span className="text-sm font-bold text-fg select-none">{initials}</span>
+                            <span className="text-sm font-bold select-none">{initials}</span>
                           )}
                         </button>
                         {isRoom && (
                           <span
-                            className="absolute -bottom-0.5 -end-0.5 w-5 h-5 rounded-full bg-icon-violet-solid border-2 border-line flex items-center justify-center"
+                            className="absolute -bottom-0.5 -end-0.5 w-5 h-5 rounded-full bg-icon-violet-solid text-white border-2 border-line flex items-center justify-center"
                             title={t("menschen.roomMarker")}
                             aria-label={t("menschen.roomMarker")}
                           >
-                            <Users size={10} className="text-fg" aria-hidden="true" />
+                            <Users size={10} aria-hidden="true" />
                           </span>
                         )}
                         {roomMuted && (
@@ -517,16 +515,15 @@ export default function MenschenScreen({
                             <BellOff size={8} className="text-fg-muted" aria-hidden="true" />
                           </span>
                         )}
-                        {/* 1201/448u: Counter-Badge mit 99+-Cap — nur ungelesene Nachrichten. */}
-                        {entry.unreadCount > 0 && (
-                          <span
-                            className="absolute -top-1 -end-1 min-w-[18px] h-[18px] px-1 rounded-full bg-danger border-2 border-line text-danger-fg text-[10px] font-bold leading-none flex items-center justify-center"
-                            aria-label={t("menschen.unseenBadge", { n: entry.unreadCount })}
-                            title={t("menschen.unseenBadge", { n: entry.unreadCount })}
-                          >
-                            {badgeLabel}
-                          </span>
-                        )}
+                        {/* 1201/448u: Zähler-Schildchen (0.1.39) mit 99+-Kappung —
+                            nur ungelesene Nachrichten. */}
+                        <Badge
+                          form="count"
+                          tone="danger"
+                          count={entry.unreadCount}
+                          ariaLabel={t("menschen.unseenBadge", { n: entry.unreadCount })}
+                          className="absolute -top-1 -end-1 border-2 border-line"
+                        />
                         {/* 448u: Eigener Verpasst-Anruf-Marker (Telefon-Icon, rot) am
                             unteren Avatar-Rand — getrennt vom Nachrichten-Zähler, damit
                             ein verpasster Anruf als Anruf erkennbar bleibt. Nur Personen
@@ -534,11 +531,11 @@ export default function MenschenScreen({
                             ohnehin nicht mit Anruf-Markern. */}
                         {hasMissedCall && (
                           <span
-                            className="absolute -bottom-0.5 -end-0.5 w-5 h-5 rounded-full bg-danger border-2 border-line flex items-center justify-center"
+                            className="absolute -bottom-0.5 -end-0.5 w-5 h-5 rounded-full bg-danger text-danger-fg border-2 border-line flex items-center justify-center"
                             aria-label={t("menschen.missedCallBadge", { n: entry.missedCallCount })}
                             title={t("menschen.missedCallBadge", { n: entry.missedCallCount })}
                           >
-                            <PhoneMissed size={10} className="text-fg" aria-hidden="true" />
+                            <PhoneMissed size={10} aria-hidden="true" />
                           </span>
                         )}
                       </div>
@@ -553,37 +550,18 @@ export default function MenschenScreen({
                       >
                         <div className="flex items-center gap-2">
                           <h3 className="text-base font-semibold text-fg truncate">{entry.name}</h3>
+                          {/* Merkmal-Schildchen (0.1.39) — ein Wort am Namen. */}
                           {isRequest && (
-                            <span
-                              className="text-[10px] font-semibold uppercase tracking-wider bg-icon-violet-soft text-icon-violet border border-icon-violet/30 px-1.5 py-0.5 rounded-md shrink-0"
-                              title={t("menschen.contactRequestHint")}
-                            >
-                              {t("menschen.contactRequestLabel")}
-                            </span>
+                            <Badge tone="violet" className="shrink-0">{t("menschen.contactRequestLabel")}</Badge>
                           )}
                           {isShare && (
-                            <span
-                              className="text-[10px] font-semibold uppercase tracking-wider bg-icon-cyan-soft text-icon-cyan border border-icon-cyan/30 px-1.5 py-0.5 rounded-md shrink-0"
-                              title={t("menschen.contactShareHint")}
-                            >
-                              {t("menschen.contactShareLabel")}
-                            </span>
+                            <Badge tone="cyan" className="shrink-0">{t("menschen.contactShareLabel")}</Badge>
                           )}
                           {isPendingShare && (
-                            <span
-                              className="text-[10px] font-semibold uppercase tracking-wider bg-icon-green-soft text-icon-green border border-icon-green/30 px-1.5 py-0.5 rounded-md shrink-0"
-                              title={t("menschen.pendingShareHint")}
-                            >
-                              {t("menschen.pendingShareLabel")}
-                            </span>
+                            <Badge tone="green" className="shrink-0">{t("menschen.pendingShareLabel")}</Badge>
                           )}
                           {isUnknown && (
-                            <span
-                              className="text-[10px] font-semibold uppercase tracking-wider bg-warning-soft text-warning border border-warning/30 px-1.5 py-0.5 rounded-md shrink-0"
-                              title={t("menschen.unknownLabelHint")}
-                            >
-                              {t("menschen.unknownLabel")}
-                            </span>
+                            <Badge tone="warning" className="shrink-0">{t("menschen.unknownLabel")}</Badge>
                           )}
                         </div>
                         <div className="text-sm text-fg-muted truncate flex items-center">
@@ -774,11 +752,13 @@ function SearchResultsView({ query, results, t, onSelectEntry, onOpenChatAtMessa
 }
 
 function SearchSection({ title, count, children }: { title: string; count: number; children: React.ReactNode }) {
+  const { t } = useTranslation();
   return (
     <section className="mt-2 first:mt-0">
       <header className="px-4 pt-3 pb-1 flex items-center gap-2">
         <h3 className="text-xs font-semibold text-fg-muted uppercase tracking-wider">{title}</h3>
-        <span className="text-[10px] font-semibold bg-surface text-fg-muted px-1.5 py-0.5 rounded">{count}</span>
+        {/* Zähler-Schildchen (0.1.39) — sagt seinen Stand auch in Worten. */}
+        <Badge form="count" count={count} ariaLabel={t("menschen.search.sectionCount", { n: count, section: title })} />
       </header>
       <ul className="divide-y divide-line">{children}</ul>
     </section>
@@ -788,7 +768,7 @@ function SearchSection({ title, count, children }: { title: string; count: numbe
 function EntryHitRow({ entry, query, t, onSelect }: { entry: MenschenEntry; query: string; t: (k: string, p?: Record<string, unknown>) => string; onSelect?: (e: MenschenEntry) => void }) {
   const initials = getInitials(entry.name);
   const isRoom = entry.kind === "room";
-  const avatarGradient = isRoom ? (entry.roomColor ?? "from-purple-600 to-purple-400") : "from-blue-600 to-blue-400"; /* rollen-umbau: nicht anfassen — roomColor ist Inhalt */
+  const avatarSurface = avatarSurfaceFor(isRoom, entry.roomColor);
   return (
     <li
       role="button"
@@ -799,11 +779,11 @@ function EntryHitRow({ entry, query, t, onSelect }: { entry: MenschenEntry; quer
       className="flex items-center gap-3 px-4 py-2.5 hover:bg-surface active:bg-surface cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
     >
       <div className="relative shrink-0">
-        <div className={`w-10 h-10 rounded-full overflow-hidden bg-gradient-to-br ${avatarGradient} flex items-center justify-center`}>
+        <div className={`w-10 h-10 rounded-full overflow-hidden ${avatarSurface} flex items-center justify-center`}>
           {entry.avatar ? (
             <ImageWithFallback src={entry.avatar} alt={entry.name} className="w-full h-full object-cover" />
           ) : (
-            <span className="text-xs font-bold text-fg select-none">{initials}</span>
+            <span className="text-xs font-bold select-none">{initials}</span>
           )}
         </div>
         {isRoom && (
@@ -829,7 +809,7 @@ function MessageHitRow({ hit, query, t, onOpenChatAtMessage, onOpenRoomMessage }
 }) {
   const initials = getInitials(hit.chatName);
   const isRoom = hit.kind === "room";
-  const avatarGradient = isRoom ? "from-purple-600 to-purple-400" : "from-blue-600 to-blue-400"; /* rollen-umbau: nicht anfassen — Raum-Farbe ist Inhalt */
+  const avatarSurface = avatarSurfaceFor(isRoom);
   const tap = () => {
     if (isRoom && hit.channelId) onOpenRoomMessage?.(hit.entryId, hit.channelId, hit.messageId);
     else onOpenChatAtMessage?.(hit.entryId, hit.messageId);
@@ -846,11 +826,11 @@ function MessageHitRow({ hit, query, t, onOpenChatAtMessage, onOpenRoomMessage }
       aria-label={t("menschen.openChat", { name: hit.chatName })}
       className="flex items-start gap-3 px-4 py-2.5 hover:bg-surface active:bg-surface cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
     >
-      <div className={`shrink-0 w-10 h-10 rounded-full overflow-hidden bg-gradient-to-br ${avatarGradient} flex items-center justify-center`}>
+      <div className={`shrink-0 w-10 h-10 rounded-full overflow-hidden ${avatarSurface} flex items-center justify-center`}>
         {hit.chatAvatar ? (
           <ImageWithFallback src={hit.chatAvatar} alt={hit.chatName} className="w-full h-full object-cover" />
         ) : (
-          <span className="text-xs font-bold text-fg select-none">{initials}</span>
+          <span className="text-xs font-bold select-none">{initials}</span>
         )}
       </div>
       <div className="flex-1 min-w-0">
@@ -901,7 +881,7 @@ function CallHitRow({ hit, query, t, onOpenCallContact }: {
         {c.contactAvatar ? (
           <ImageWithFallback src={c.contactAvatar} alt={c.contactName} className="w-full h-full object-cover" />
         ) : (
-          <span className="text-xs font-bold text-fg select-none">{initials}</span>
+          <span className="text-xs font-bold select-none">{initials}</span>
         )}
       </div>
       <div className="flex-1 min-w-0">

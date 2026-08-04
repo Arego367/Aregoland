@@ -87,7 +87,7 @@ export function ContactLinkDialog({ payload, onClose, onAdded }: ContactLinkDial
             <>
               <div className="flex flex-col items-center text-center space-y-3">
                 <div className="w-20 h-20 rounded-full bg-icon-blue-solid text-white flex items-center justify-center">
-                  <span className="text-2xl font-bold text-fg select-none" aria-hidden="true">
+                  <span className="text-2xl font-bold select-none" aria-hidden="true">
                     {initial(payload.displayName)}
                   </span>
                 </div>
