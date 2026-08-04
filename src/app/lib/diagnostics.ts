@@ -70,10 +70,19 @@ import {
 // 959 — Quellen des Einstellungs-Sammlers ({@link getSettingsInfo}). Bewusst die
 // vorhandenen Loader, nicht roher localStorage-Zugriff: sie kennen Standardwerte,
 // Normalisierung und Verwalter-Vorrang (z.B. getRoomFloatingSettings, areLinksAllowed).
-import { loadNotifSettings, NOTIF_SETTINGS_KEY } from "@/app/lib/notif-settings";
-import { loadPushTriggerSettings, PUSH_TRIGGER_KEY, PUSH_TRIGGER_KEYS } from "@/app/lib/push-triggers";
-import { getRoomFloatingSettings, ROOM_FLOATING_KEY } from "@/app/lib/menschen-rooms";
-import { getHelperConfig, listEnabledHelperSpaces, NETWORK_HELPER_KEY } from "@/app/lib/space-helper";
+import {
+  loadNotifSettings,
+  defaultPushEnabled,
+  NOTIF_SETTINGS_DEFAULTS,
+  type NotifSettings,
+} from "@/app/lib/notif-settings";
+import {
+  loadPushTriggerSettings,
+  PUSH_TRIGGER_DEFAULTS,
+  type PushTriggerKey,
+} from "@/app/lib/push-triggers";
+import { getRoomFloatingSettings } from "@/app/lib/menschen-rooms";
+import { getHelperConfig, listEnabledHelperSpaces } from "@/app/lib/space-helper";
 import {
   isChildAccount,
   loadChildCallsEnabled,
@@ -81,16 +90,14 @@ import {
   loadFskLevel,
   areChildRoomLikesBlocked,
   CHILD_ALLOW_LINKS_KEY,
-  FSK_KEY,
 } from "@/app/lib/child-lock";
-import { areLinksAllowed, isLinksLockedByGuardian, SELF_ALLOW_LINKS_KEY } from "@/app/lib/allow-links";
-import { isLinkSafetyEnabled, SELF_LINK_SAFETY_KEY } from "@/app/lib/link-safety";
-import { loadDiscoverableFields, DISCOVERABLE_KEY, DISCOVERABLE_FIELDS_KEY } from "@/app/lib/directory";
+import { areLinksAllowed, isLinksLockedByGuardian } from "@/app/lib/allow-links";
+import { isLinkSafetyEnabled } from "@/app/lib/link-safety";
+import { loadDiscoverableFields, DISCOVERABLE_KEY } from "@/app/lib/directory";
 import { loadStorageLimit, formatBytes } from "@/app/lib/storage-limit";
-import { loadTheme, DARK_MODE_KEY, THEME_KEY } from "@/app/lib/theme";
+import { loadTheme, DEFAULT_THEME } from "@/app/lib/theme";
 import { loadDashboardTilePrefs } from "@/app/lib/dashboard-tiles";
 import { LANGUAGE_CODES, LANGUAGES } from "@/app/lib/languages";
-import i18n from "@/i18n/i18n";
 
 // Von vite.config.ts via `define` injiziert (siehe call-diagnostics / SettingsScreen).
 declare const __BUILD_DATE__: string;
@@ -708,12 +715,6 @@ function isStoredKey(key: string): boolean {
   }
 }
 
-/** Prüfer „steht dieses Feld wirklich im gespeicherten Objekt?" — einmal parsen, oft fragen. */
-function storedFieldProbe(key: string): (field: string) => boolean {
-  const stored = readStoredObject(key);
-  return (field: string) => !!stored && Object.prototype.hasOwnProperty.call(stored, field);
-}
-
 /**
  * Kompakte Zeile für eine Gruppe gleichartiger Schalter: nennt nur die
  * AUSgeschalteten. Alles an → „alle an". So bleibt die Liste lesbar, ohne dass
@@ -743,7 +744,16 @@ function countSpacesWithMutedNotifications(): { muted: number; total: number } {
       .filter((id): id is string => typeof id === "string");
     // Über den Loader, nicht roh: `getRoomFloatingSettings` normalisiert einen alten
     // "all"-Wert ohne `modeChosen` still auf "mentions" — ein roher Parse läge falsch.
-    const muted = ids.filter((id) => getRoomFloatingSettings(id).notifications === "muted").length;
+    // Je Haus einzeln absichern: ein kaputter Eintrag darf nicht die ganze
+    // Zählung auf „0 von 0" fallen lassen (das läse sich wie „keine Häuser").
+    let muted = 0;
+    for (const id of ids) {
+      try {
+        if (getRoomFloatingSettings(id).notifications === "muted") muted++;
+      } catch {
+        /* unlesbare Stellung — zählt als nicht stumm */
+      }
+    }
     return { muted, total: ids.length };
   } catch {
     return { muted: 0, total: 0 };
@@ -760,7 +770,8 @@ function cloudProviderKinds(): string[] {
       // Positiv-Liste auch hier: aus dem Datensatz wird AUSSCHLIESSLICH das Feld
       // `provider` gelesen. `id`, `label` und `config` tragen Konto/Endpunkt.
       const p = rec && typeof rec === "object" ? (rec as { provider?: unknown }).provider : null;
-      if (typeof p === "string" && CLOUD_PROVIDER_LABELS[p]) kinds.add(CLOUD_PROVIDER_LABELS[p]);
+      const kind = typeof p === "string" ? labelFrom(CLOUD_PROVIDER_LABELS, p) : null;
+      if (kind) kinds.add(kind);
     }
     return [...kinds];
   } catch {
@@ -768,12 +779,31 @@ function cloudProviderKinds(): string[] {
   }
 }
 
+/**
+ * Wert aus einer Positiv-Liste holen. Bewusst über `hasOwnProperty` statt eines
+ * direkten Zugriffs: Ein im Speicher stehendes `"__proto__"`/`"constructor"`
+ * träfe sonst die Prototyp-Kette und lieferte ein OBJEKT bzw. eine FUNKTION
+ * statt eines Textes. Die Wächter `?? …`/`|| …` greifen dabei nicht (beides ist
+ * weder null noch falsy) — in der Werte-Liste des Support-Chats wäre das ein
+ * Absturz („Objects are not valid as a React child"), also genau dort, wo der
+ * Nutzer sein Problem melden will; im gesendeten Block stünde Unsinn.
+ * Kein Treffer = null → der Aufrufer nimmt den Standard.
+ */
+function labelFrom(table: Record<string, string>, key: string | null | undefined): string | null {
+  if (!key || !Object.prototype.hasOwnProperty.call(table, key)) return null;
+  const value = table[key];
+  return typeof value === "string" ? value : null;
+}
+
 /** Bekannte Anbieter-Arten. Was nicht drin steht, geht nicht mit (Positiv-Liste). */
 const CLOUD_PROVIDER_LABELS: Record<string, string> = {
   "google-drive": "Google Drive",
   nextcloud: "Nextcloud",
   "custom-s3": "S3",
+  // Alt-Kennung desselben Anbieters (cloud-storage-adapter.ts bedient sie weiter).
+  s3: "S3",
   webdav: "WebDAV",
+  onedrive: "OneDrive",
   "aregoland-desktop": "Aregoland-PC",
 };
 
@@ -786,6 +816,16 @@ const START_SCREEN_LABELS: Record<string, string> = {
   discover: "Entdecken",
   world: "Welt",
   cloud: "Wolke",
+  // Alt-Werte, die die Boot-Migration in App.tsx umschreibt. Sie können eine
+  // Sitzung überleben (die Migration kehrt vorher zurück, wenn eine gemerkte
+  // Stelle den Bildschirm beansprucht) — ohne sie meldete der Block „Startseite".
+  community: "Haus",
+  chatList: "Menschen",
+  chats: "Menschen",
+  people: "Menschen",
+  contacts: "Menschen",
+  calls: "Menschen",
+  connect: "Entdecken",
 };
 
 /** Kacheln der Startseite — feste Modul-Namen, keine eigenen Beschriftungen. */
@@ -828,108 +868,100 @@ const VISIBILITY_LABELS: Record<string, string> = {
  */
 export function getSettingsInfo(): SettingsInfoRow[] {
   const rows: SettingsInfoRow[] = [];
-  const add = (group: SettingsGroupId, label: string, value: string, isDefault: boolean) =>
-    rows.push({ group, label, value, isDefault });
+  // `standard` ist der Wert, den diese Einstellung OHNE Zutun des Nutzers hätte.
+  // Die Marke entsteht aus dem VERGLEICH, nicht daraus, ob ein Schlüssel im
+  // Speicher steht: Die echten Schreibwege legen ganze Objekte ab (ein Tippen auf
+  // „Ton" schreibt alle 14 Benachrichtigungs-Felder), und manche Schalter LÖSCHEN
+  // ihren Schlüssel beim Ausschalten (allow-links, link-safety). „Steht im
+  // Speicher" hieße darum weder „angefasst" noch „nicht angefasst". Für den
+  // Support zählt ohnehin genau diese Frage: steht hier der Normalzustand oder
+  // etwas Abweichendes? `standard = null` heißt: es gibt keinen Standard-Begriff
+  // (System-Zustände wie die Berechtigung).
+  const add = (group: SettingsGroupId, label: string, value: string, standard: string | null) =>
+    rows.push({ group, label, value, isDefault: standard !== null && value === standard });
 
   // ── Benachrichtigungen ──────────────────────────────────────────────────────
   const notif = loadNotifSettings();
-  const notifStored = storedFieldProbe(NOTIF_SETTINGS_KEY);
-  add("notifications", "Push (Hauptschalter)", onOff(notif.push), !notifStored("push"));
-  add("notifications", "Nachrichten", onOff(notif.messages), !notifStored("messages"));
-  add("notifications", "Anrufe", onOff(notif.calls), !notifStored("calls"));
-  add("notifications", "Ton", onOff(notif.sounds), !notifStored("sounds"));
+  add("notifications", "Push (Hauptschalter)", onOff(notif.push), onOff(defaultPushEnabled()));
+  add("notifications", "Nachrichten", onOff(notif.messages), onOff(NOTIF_SETTINGS_DEFAULTS.messages));
+  add("notifications", "Anrufe", onOff(notif.calls), onOff(NOTIF_SETTINGS_DEFAULTS.calls));
+  add("notifications", "Ton", onOff(notif.sounds), onOff(NOTIF_SETTINGS_DEFAULTS.sounds));
+  const wakeKinds: ReadonlyArray<[string, keyof NotifSettings]> = [
+    ["Kontakte", "contact"],
+    ["Kalender", "calendar"],
+    ["Aufgaben", "task"],
+    ["Listen", "list"],
+    ["Dateien", "files"],
+    ["Kreis-Momente", "moments"],
+    ["Familie/Verwalter", "family"],
+    ["Haus/Raum", "spaces"],
+    ["Erinnerungen", "reminders"],
+  ];
   add(
     "notifications",
     "Weck-Meldung je Art",
-    offListValue([
-      ["Kontakte", notif.contact],
-      ["Kalender", notif.calendar],
-      ["Aufgaben", notif.task],
-      ["Listen", notif.list],
-      ["Dateien", notif.files],
-      ["Kreis-Momente", notif.moments],
-      ["Familie/Verwalter", notif.family],
-      ["Haus/Raum", notif.spaces],
-      ["Erinnerungen", notif.reminders],
-    ]),
-    !["contact", "calendar", "task", "list", "files", "moments", "family", "spaces", "reminders"].some(notifStored),
+    offListValue(wakeKinds.map(([l, k]) => [l, notif[k]])),
+    offListValue(wakeKinds.map(([l, k]) => [l, NOTIF_SETTINGS_DEFAULTS[k]])),
   );
   add(
     "notifications",
     "Erinnerung nennt den Termin",
     onOff(notif.reminderTitle),
-    !notifStored("reminderTitle"),
+    onOff(NOTIF_SETTINGS_DEFAULTS.reminderTitle),
   );
 
   const triggers = loadPushTriggerSettings();
-  const triggerStored = storedFieldProbe(PUSH_TRIGGER_KEY);
+  const triggerLabels: ReadonlyArray<[string, PushTriggerKey]> = [
+    ["Aufgabe erledigt", "task_member_done"],
+    ["Aufgabe verschoben", "task_member_snoozed"],
+    ["Listen-Punkt erledigt", "list_item_member_done"],
+    ["Schwelle erreicht", "task_threshold_reached"],
+    ["Oberaufgabe automatisch fertig", "task_parent_auto_done"],
+    ["Aufgabe gemeldet", "task_member_reported"],
+    ["Freigabe entschieden", "task_approval_decided"],
+  ];
   add(
     "notifications",
     "Push-Trigger (Aufgaben & Listen)",
-    offListValue([
-      ["Aufgabe erledigt", triggers.task_member_done],
-      ["Aufgabe verschoben", triggers.task_member_snoozed],
-      ["Listen-Punkt erledigt", triggers.list_item_member_done],
-      ["Schwelle erreicht", triggers.task_threshold_reached],
-      ["Oberaufgabe automatisch fertig", triggers.task_parent_auto_done],
-      ["Aufgabe gemeldet", triggers.task_member_reported],
-      ["Freigabe entschieden", triggers.task_approval_decided],
-    ]),
-    !PUSH_TRIGGER_KEYS.some((k) => triggerStored(k)),
+    offListValue(triggerLabels.map(([l, k]) => [l, triggers[k]])),
+    offListValue(triggerLabels.map(([l, k]) => [l, PUSH_TRIGGER_DEFAULTS[k]])),
   );
 
-  // System-Zustände (keine gespeicherte Wahl) — es gibt hier keinen „Standard".
-  add("notifications", "System-Berechtigung", notificationPermission(), false);
-  add("notifications", "Weck-Kanal", wakeChannelLabel(), false);
+  // System-Zustände: keine gespeicherte Wahl, also auch kein „Standard".
+  add("notifications", "System-Berechtigung", notificationPermission(), null);
+  add("notifications", "Weck-Kanal", wakeChannelLabel(), null);
 
   const spaces = countSpacesWithMutedNotifications();
-  add(
-    "notifications",
-    "Häuser stummgeschaltet",
-    `${spaces.muted} von ${spaces.total}`,
-    !isStoredKey(ROOM_FLOATING_KEY),
-  );
+  add("notifications", "Häuser stummgeschaltet", `${spaces.muted} von ${spaces.total}`, `0 von ${spaces.total}`);
 
   // ── Anrufe & Netz ───────────────────────────────────────────────────────────
   const isChild = isChildAccount();
   if (isChild) {
     // Nur beim Kind-Konto sinnvoll: beim Erwachsenen gibt es keinen Verwalter-Wert.
-    const childCalls = loadChildCallsEnabled();
-    add(
-      "calls",
-      "Anrufe fürs Kind erlaubt",
-      childCalls === false ? "aus" : "an",
-      childCalls === undefined,
-    );
+    // Ohne zugestellten Wert gilt „erlaubt" (fail-open, wie areChildCallsBlocked).
+    add("calls", "Anrufe fürs Kind erlaubt", loadChildCallsEnabled() === false ? "aus" : "an", "an");
   }
   const helperSpaces = listEnabledHelperSpaces();
-  add("calls", "Netzwerk-Helfer aktiv", inHouses(helperSpaces.length), !isStoredKey(NETWORK_HELPER_KEY));
+  add("calls", "Netzwerk-Helfer aktiv", inHouses(helperSpaces.length), inHouses(0));
   // Nur die ANZAHL der Häuser mit erlaubtem Mobilfunk-Relay, nie welche.
   const relaySpaces = helperSpaces.filter((id) => getHelperConfig(id).mobileData);
-  add("calls", "Mobilfunk-Relay erlaubt", inHouses(relaySpaces.length), !isStoredKey(NETWORK_HELPER_KEY));
+  add("calls", "Mobilfunk-Relay erlaubt", inHouses(relaySpaces.length), inHouses(0));
 
   // ── Links ───────────────────────────────────────────────────────────────────
-  const linksByGuardian = isLinksLockedByGuardian();
+  // „vom Verwalter gesetzt" nur, wenn der Verwalter WIRKLICH einen Wert
+  // zugestellt hat. Sonst behauptete die Zeile bei jedem gesperrten Kind eine
+  // Verwalter-Entscheidung, die es nie gab (der Wert ist dann nur der Default).
+  const linksFromGuardian = isLinksLockedByGuardian() && isStoredKey(CHILD_ALLOW_LINKS_KEY);
   add(
     "links",
     "Links erlauben",
-    `${onOff(areLinksAllowed())}${linksByGuardian ? " (vom Verwalter gesetzt)" : ""}`,
-    !isStoredKey(linksByGuardian ? CHILD_ALLOW_LINKS_KEY : SELF_ALLOW_LINKS_KEY),
+    `${onOff(areLinksAllowed())}${linksFromGuardian ? " (vom Verwalter gesetzt)" : ""}`,
+    "aus",
   );
-  add(
-    "links",
-    "Links auf Gefahren prüfen",
-    onOff(isLinkSafetyEnabled()),
-    !isStoredKey(SELF_LINK_SAFETY_KEY),
-  );
+  add("links", "Links auf Gefahren prüfen", onOff(isLinkSafetyEnabled()), "aus");
 
   // ── Sichtbarkeit ────────────────────────────────────────────────────────────
-  add(
-    "visibility",
-    "Im Verzeichnis auffindbar",
-    onOff(readFlag(DISCOVERABLE_KEY, "true")),
-    !isStoredKey(DISCOVERABLE_KEY),
-  );
+  add("visibility", "Im Verzeichnis auffindbar", onOff(readFlag(DISCOVERABLE_KEY, "true")), "aus");
   const fields = loadDiscoverableFields();
   add(
     "visibility",
@@ -941,78 +973,87 @@ export function getSettingsInfo(): SettingsInfoRow[] {
       ["Nachname", fields.lastName],
       ["Spitzname", fields.nickname],
     ]),
-    !isStoredKey(DISCOVERABLE_FIELDS_KEY),
+    "alle an",
   );
   const privacy = readStoredObject(PRIVACY_VISIBILITY_KEY);
-  const level = (field: string, fallback: string) => {
-    const v = privacy?.[field];
-    return VISIBILITY_LABELS[typeof v === "string" ? v : fallback] ?? VISIBILITY_LABELS[fallback];
-  };
+  // Nur die Stufe je Bereich; die `*Cats`-Listen (gewählte Kontakt-Kategorien)
+  // bleiben bewusst draußen. Die Vorgaben decken sich mit loadPrivacyVisibility.
+  const privacyAreas: ReadonlyArray<[string, string, string]> = [
+    ["Persönliches", "personal", "all"],
+    ["Adresse", "address", "custom"],
+    ["Kontakt", "contact", "custom"],
+    ["Sozial", "social", "all"],
+  ];
+  const privacyLine = (pick: (field: string, fallback: string) => string) =>
+    privacyAreas.map(([title, field, fallback]) => `${title}: ${pick(field, fallback)}`).join(" · ");
   add(
     "visibility",
     "Profil sichtbar für",
-    // Nur die Stufe je Bereich; die `*Cats`-Listen (gewählte Kontakt-Kategorien)
-    // bleiben bewusst draußen.
-    `Persönliches: ${level("personal", "all")} · Adresse: ${level("address", "custom")} · ` +
-      `Kontakt: ${level("contact", "custom")} · Sozial: ${level("social", "all")}`,
-    !isStoredKey(PRIVACY_VISIBILITY_KEY),
+    privacyLine((field, fallback) => {
+      const v = privacy?.[field];
+      return (typeof v === "string" ? labelFrom(VISIBILITY_LABELS, v) : null) ?? VISIBILITY_LABELS[fallback];
+    }),
+    privacyLine((_field, fallback) => VISIBILITY_LABELS[fallback]),
   );
 
   // ── Konto ───────────────────────────────────────────────────────────────────
-  add("account", "Kind-Konto", isChild ? "ja" : "nein", false);
-  add("account", "FSK-Stufe", `FSK ${loadFskLevel()}`, !isStoredKey(FSK_KEY));
+  add("account", "Kind-Konto", isChild ? "ja" : "nein", null);
+  add("account", "FSK-Stufe", `FSK ${loadFskLevel()}`, "FSK 0");
   if (isChild) {
-    // Nur die KATEGORIE einer Verwalter-Sperre, nie wer sie gesetzt hat.
+    // Nur die KATEGORIE einer Sperre, nie wer sie gesetzt hat. Bewusst „fürs
+    // Kind gesperrt" und nicht „vom Verwalter gesperrt": ein Teil davon ist der
+    // eingebaute Schutz-Standard (Gefällt-mir und Links sind fürs gesperrte Kind
+    // von Haus aus zu), nicht die Entscheidung eines Verwalters. Die Zeile sagt,
+    // was WIRKT — das sucht der Support.
     const blocked: string[] = [];
     if (areChildRoomLikesBlocked()) blocked.push("Gefällt-mir");
     const world = loadChildWorldMode();
     if (world !== "on") blocked.push(`Welt (${world === "off" ? "aus" : "eingeschränkt"})`);
     if (loadChildCallsEnabled() === false) blocked.push("Anrufe");
     if (isLinksLockedByGuardian() && !areLinksAllowed()) blocked.push("Links");
-    add("account", "Vom Verwalter gesperrt", blocked.length ? blocked.join(", ") : "nichts", false);
+    add("account", "Fürs Kind gesperrt", blocked.length ? blocked.join(", ") : "nichts", null);
   }
 
   // ── Speicher & Wolke ────────────────────────────────────────────────────────
   const limit = loadStorageLimit();
-  add("storage", "Speicher-Limit", limit === null ? "unbegrenzt" : formatBytes(limit), limit === null);
-  const backupOn = readFlag(CLOUD_BACKUP_ENABLED_KEY, "true");
-  add("storage", "Wolke-Sicherung", onOff(backupOn), !isStoredKey(CLOUD_BACKUP_ENABLED_KEY));
+  add("storage", "Speicher-Limit", limit === null ? "unbegrenzt" : formatBytes(limit), "unbegrenzt");
+  add("storage", "Wolke-Sicherung", onOff(readFlag(CLOUD_BACKUP_ENABLED_KEY, "true")), "aus");
   const providers = cloudProviderKinds();
-  add("storage", "Wolke-Anbieter-Art", providers.length ? providers.join(", ") : "keiner eingerichtet", !providers.length);
+  add(
+    "storage",
+    "Wolke-Anbieter-Art",
+    providers.length ? providers.join(", ") : "keiner eingerichtet",
+    "keiner eingerichtet",
+  );
 
   // ── Darstellung ─────────────────────────────────────────────────────────────
+  // Ohne eigene Wahl läuft die App auf Deutsch (resolveInitialLanguage in
+  // i18n.ts wertet nur diesen Schlüssel aus, keine Gerätesprache).
   const storedLang = readStoredValue(LANGUAGE_KEY);
-  const langChosen = !!storedLang && LANGUAGE_CODES.has(storedLang);
-  // Ohne eigene Wahl folgt die App der Gerätesprache (resolveInitialLanguage) —
-  // dann zählt der LAUFENDE Wert, nicht "de". Sonst meldete der Block einem
-  // polnisch laufenden Gerät „de (Standard)". Positiv-Liste bleibt: nur ein
-  // bekannter Sprach-Code geht raus.
-  const runningLang = typeof i18n.language === "string" ? i18n.language.split("-")[0] : "";
+  const lang = storedLang && LANGUAGE_CODES.has(storedLang) ? storedLang : "de";
+  add("display", "Sprache", languageLabel(lang), languageLabel("de"));
+  const theme = loadTheme();
+  add("display", "Erscheinungsbild", theme.dark ? "dunkel" : "hell", DEFAULT_THEME.dark ? "dunkel" : "hell");
   add(
     "display",
-    "Sprache",
-    languageLabel(langChosen ? storedLang : LANGUAGE_CODES.has(runningLang) ? runningLang : "de"),
-    !langChosen,
+    "Schriftgröße",
+    labelFrom(FONT_SIZE_LABELS, theme.fontSize) ?? FONT_SIZE_LABELS.normal,
+    FONT_SIZE_LABELS[DEFAULT_THEME.fontSize],
   );
-  const theme = loadTheme();
-  const themeStored = storedFieldProbe(THEME_KEY);
-  add("display", "Erscheinungsbild", theme.dark ? "dunkel" : "hell", !isStoredKey(DARK_MODE_KEY));
-  add("display", "Schriftgröße", FONT_SIZE_LABELS[theme.fontSize] ?? "normal", !themeStored("fontSize"));
-  add("display", "Bewegung reduziert", onOff(theme.reduceMotion), !themeStored("reduceMotion"));
-  const start = readStoredValue(START_SCREEN_KEY);
+  add("display", "Bewegung reduziert", onOff(theme.reduceMotion), onOff(DEFAULT_THEME.reduceMotion));
   add(
     "display",
     "Startbildschirm",
-    (start && START_SCREEN_LABELS[start]) || START_SCREEN_LABELS.dashboard,
-    !start || !START_SCREEN_LABELS[start],
+    labelFrom(START_SCREEN_LABELS, readStoredValue(START_SCREEN_KEY)) ?? START_SCREEN_LABELS.dashboard,
+    START_SCREEN_LABELS.dashboard,
   );
   // Nur die festen Modul-Namen der ausgeblendeten Kacheln — eigene Beschriftungen
   // (`customLabel`) sind Freitext und bleiben draußen.
   const hidden = loadDashboardTilePrefs()
-    .filter((p) => !p.visible)
-    .map((p) => TILE_LABELS[p.id])
+    .filter((pref) => !pref.visible)
+    .map((pref) => labelFrom(TILE_LABELS, pref.id))
     .filter((label): label is string => !!label);
-  add("display", "Ausgeblendete Module", hidden.length ? hidden.join(", ") : "keine", !hidden.length);
+  add("display", "Ausgeblendete Module", hidden.length ? hidden.join(", ") : "keine", "keine");
 
   return rows;
 }

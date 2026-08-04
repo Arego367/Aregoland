@@ -1390,6 +1390,20 @@ PLAYWRIGHT_TESTS=(
   # Gegenprobe vor dem Eintragen: zurueck auf Promise.all ueber alle Anliegen →
   # rot mit „Abrufe beim Start: 90"; zurueckgedreht → gruen.
   tests/support-poll-storm.spec.ts
+  # SUPPORT — „Meine Einstellungen beilegen" (959). Die Zusage an den Nutzer ist
+  # „du siehst vorher im Klartext, was mitgeht". Die traegt nur, wenn die Liste
+  # unter dem Schalter WORTGLEICH ist mit dem gesendeten Block, wenn ohne den
+  # Schalter nichts mitgeht und wenn der Schalter als dritte Quelle mitzaehlt und
+  # ueber einen Neuaufbau erhalten bleibt. Alle drei brechen still: die Seite
+  # sieht auch dann normal aus, wenn eines fehlt. Der Test rendert den echten
+  # SupportChatTab (Mount-Helfer) und vergleicht Zeile fuer Zeile Schirm gegen
+  # Anhang; dazu die EAA-Pflichten am echten DOM (Screenreader-Name, Tap-Ziel
+  # 44x44, Tastatur) und die Gegenprobe, dass der Haus-NAME weder im Anhang noch
+  # auf dem Schirm auftaucht, wo nur die Anzahl stehen darf. Ohne WebRTC → ~10 s.
+  # Gegenproben vor dem Eintragen: Schalter aus attachmentPreview entfernt,
+  # aus attachCount entfernt, aria-label am Toggle entfernt → je rot,
+  # zurueckgedreht → gruen.
+  tests/support-attach-settings.spec.ts
 )
 
 echo

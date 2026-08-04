@@ -89,6 +89,7 @@
     "test:palette-color": "tsx tests/palette-color.smoke.mjs",
     "test:support-poll": "tsx tests/support-poll.smoke.mjs",
     "test:settings-info": "tsx tests/settings-info.smoke.mjs",
+    "test:support-attach-settings": "playwright test tests/support-attach-settings.spec.ts",
     "test:support-poll-storm": "playwright test tests/support-poll-storm.spec.ts"
   },
   "dependencies": {

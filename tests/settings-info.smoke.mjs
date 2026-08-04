@@ -153,13 +153,77 @@ const childBlock = buildSettingsBlock();
 ok(rowFor(childRows, "Kind-Konto")?.value === "ja", "Kind-Konto erkannt");
 ok(rowFor(childRows, "Anrufe fürs Kind erlaubt")?.value === "aus", "Verwalter-Sperre Anrufe sichtbar");
 ok(
-  rowFor(childRows, "Vom Verwalter gesperrt")?.value === "Gefällt-mir, Welt (aus), Anrufe, Links",
-  "Verwalter-Sperren nur als Kategorie",
+  rowFor(childRows, "Fürs Kind gesperrt")?.value === "Gefällt-mir, Welt (aus), Anrufe, Links",
+  "Sperren nur als Kategorie",
 );
 ok(rowFor(childRows, "Push (Hauptschalter)")?.value === "aus", "Kind-Standard: Push aus (EU-Leitlinie)");
 for (const [name, value] of Object.entries(POISON)) {
   ok(!childBlock.includes(value), `Kind-Konto — Gift-Wert bleibt draußen: ${name}`);
 }
+
+// ── 7. „(Standard)" überlebt das Schreiben GANZER Objekte ───────────────────
+// Die echten Schreibwege legen nie ein einzelnes Feld ab: ein Tippen auf „Ton"
+// schreibt alle 14 Benachrichtigungs-Felder, `saveTheme` schreibt das ganze
+// Theme. Würde die Marke daran hängen, ob ein Feld im Speicher STEHT, verlöre
+// jede unangetastete Zeile sie beim ersten Tippen — der Support läse dann
+// „bewusst abgeschaltet", wo nie jemand war.
+store.clear();
+put("aregoland_identity", { deviceId: POISON.deviceId, is_child: false });
+put("aregoland_notifications", {
+  push: true, messages: true, calls: true, sounds: false, contact: true, calendar: true,
+  task: true, list: true, files: true, moments: true, family: true, spaces: true,
+  reminders: true, reminderTitle: false,
+});
+put("aregoland_theme", {
+  accent: "violet", bgTint: "neutral", textTint: "neutral", iconVivid: "standard",
+  fontSize: "normal", font: "system", roundness: "normal", density: "normal", reduceMotion: false,
+});
+put("aregoland_dark_mode", "true");
+const wholeRows = getSettingsInfo();
+ok(rowFor(wholeRows, "Ton")?.isDefault === false, "Ganzes Objekt: der gekippte Schalter ist NICHT Standard");
+ok(rowFor(wholeRows, "Nachrichten")?.isDefault === true, "Ganzes Objekt: unangetasteter Nachbar bleibt Standard");
+ok(
+  rowFor(wholeRows, "Erinnerung nennt den Termin")?.isDefault === true,
+  "Ganzes Objekt: unangetastetes Aus bleibt Standard",
+);
+ok(rowFor(wholeRows, "Schriftgröße")?.isDefault === true, "Ganzes Theme: unangetastete Schriftgröße bleibt Standard");
+ok(rowFor(wholeRows, "Erscheinungsbild")?.isDefault === true, "Ganzes Theme: unangetastetes Dunkel bleibt Standard");
+
+// ── 8. Prototyp-Schlüssel im Speicher: Text, kein Objekt/keine Funktion ─────
+// Ein gespeichertes "__proto__"/"constructor" trifft bei einem direkten
+// Tabellen-Zugriff die Prototyp-Kette. Das Ergebnis wäre ein Objekt bzw. eine
+// Funktion — in der Werte-Liste des Support-Chats ein Absturz ("Objects are not
+// valid as a React child"), also genau dort, wo der Nutzer sein Problem melden
+// will. Die Positiv-Listen müssen über hasOwnProperty gehen.
+for (const evil of ["__proto__", "constructor", "toString", "hasOwnProperty"]) {
+  store.clear();
+  put("aregoland_identity", { deviceId: POISON.deviceId, is_child: false });
+  put("aregoland_start_screen", evil);
+  put("aregoland_theme", { fontSize: evil });
+  put("aregoland_privacy_visibility", { personal: evil });
+  put("aregoland_cloud_index_providers", [{ id: "a", provider: evil }]);
+  put(`aregoland.dashboard.tiles.v1.${POISON.deviceId}`, [{ id: evil, visible: false }]);
+  const evilRows = getSettingsInfo();
+  ok(
+    evilRows.every((r) => typeof r.value === "string" && typeof r.label === "string"),
+    `Prototyp-Schlüssel "${evil}": jede Zeile bleibt Text`,
+  );
+  const evilBlock = buildSettingsBlock();
+  ok(!evilBlock.includes("[object Object]"), `Prototyp-Schlüssel "${evil}": kein [object Object] im Block`);
+  ok(!evilBlock.includes("native code"), `Prototyp-Schlüssel "${evil}": keine Funktion im Block`);
+  ok(rowFor(evilRows, "Startbildschirm")?.value === "Startseite", `Prototyp-Schlüssel "${evil}": Startbildschirm fällt auf den Standard`);
+}
+
+// ── 9. Positiv-Listen kennen die Alt-Werte ─────────────────────────────────
+store.clear();
+put("aregoland_identity", { deviceId: POISON.deviceId, is_child: false });
+put("aregoland_start_screen", "community"); // Alt-Wert, den die Boot-Migration umschreibt
+put("aregoland_cloud_index_providers", [{ id: "a", provider: "s3", label: POISON.cloudAccount }]);
+const legacyRows = getSettingsInfo();
+ok(rowFor(legacyRows, "Startbildschirm")?.value === "Haus", "Alt-Wert des Startbildschirms wird erkannt");
+ok(rowFor(legacyRows, "Startbildschirm")?.isDefault === false, "Alt-Wert gilt nicht als Standard");
+ok(rowFor(legacyRows, "Wolke-Anbieter-Art")?.value === "S3", "Alt-Kennung des Anbieters wird erkannt");
+ok(!buildSettingsBlock().includes(POISON.cloudAccount), "Alt-Kennung: Konto bleibt trotzdem draußen");
 
 console.log(failed === 0 ? "\nAlle Prüfungen bestanden." : `\n${failed} Prüfung(en) fehlgeschlagen.`);
 process.exit(failed === 0 ? 0 : 1);

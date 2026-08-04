@@ -10,8 +10,11 @@ import { useDraft } from "@/app/hooks/use-draft";
 import {
   buildSupportDiagnostics,
   commitSupportDiagnosticsSent,
+  buildSettingsBlock,
   buildTechInfoBlock,
+  getSettingsInfo,
   getTechInfo,
+  SETTINGS_GROUPS,
   diagnosticsEnabledSummary,
   type ProbeId,
 } from "@/app/lib/diagnostics";
@@ -55,6 +58,12 @@ const SUPPORT_ATTACH_TECHINFO_KEY = "aregoland_support_attach_techinfo";
 // Hilfe → Diagnose (Aras, #29: „was wird protokolliert" vs. „mitsenden ja/nein"
 // getrennt). Default AUS (kein Schlüssel = aus).
 const SUPPORT_ATTACH_DIAG_KEY = "aregoland_support_attach_diag";
+// 959: Dritter dauerhafter Schalter „Meine Einstellungen beilegen". Legt die
+// Schalter-Stellungen des Nutzers bei (getSettingsInfo/buildSettingsBlock in
+// diagnostics.ts) — die haeufigste unsichtbare Ursache eines Anliegens: „meine
+// Nachrichten-Meldungen sind aus und ich weiss es nicht". Wie die beiden anderen:
+// einmal an, bleibt an; Default AUS (kein Schluessel = aus).
+const SUPPORT_ATTACH_SETTINGS_KEY = "aregoland_support_attach_settings";
 // 651c: Grenzen auf volle 1 GB pro Anhang, bis 20 Anhaenge, Fotos UND Videos. Der
 // Support-Kanal geht bewusst ueber den Server (als Forgejo-Meldung), ist KEIN P2P-Fall
 // der eisernen Server-Regel. Anhaenge werden EINZELN gestreamt (nicht mehr als base64 in
@@ -170,6 +179,20 @@ export default function SupportChatTab({
     }
     setSupportAttachDiagState(on);
   }, []);
+  // 959: „Meine Einstellungen beilegen" — dritter dauerhafter Schalter (Default AUS).
+  // Legt einen Schnappschuss der eigenen Schalter-Stellungen bei; was drinsteht,
+  // liest der Nutzer darunter im Klartext, bevor er sendet.
+  const [supportAttachSettings, setSupportAttachSettingsState] = useState<boolean>(
+    () => localStorage.getItem(SUPPORT_ATTACH_SETTINGS_KEY) === "1",
+  );
+  const setSupportAttachSettings = useCallback((on: boolean) => {
+    try {
+      localStorage.setItem(SUPPORT_ATTACH_SETTINGS_KEY, on ? "1" : "0");
+    } catch {
+      /* Speicher gesperrt — Schalter ist best-effort. */
+    }
+    setSupportAttachSettingsState(on);
+  }, []);
   // 619: Beilegen-Bereich ein-/ausgeklappt; `diagTick` erzwingt das Neu-Bauen der
   // Vorschau nach dem Senden (die Wasserzeichen sind dann vorgerückt).
   const [attachOpen, setAttachOpen] = useState(false);
@@ -264,6 +287,15 @@ export default function SupportChatTab({
   // letzten Senden (Wasserzeichen). Der Nutzer sieht den fertigen Text in der Vorschau,
   // bevor er sendet (kein heimliches Mitsenden). Neu berechnet bei jeder Schalter-
   // Änderung und nach dem Senden (diagTick).
+  // 959: Werte-Liste der Einstellungen — bei jedem Oeffnen und nach dem Senden
+  // frisch, aber nicht bei jedem Tastendruck im Nachrichtenfeld neu gelesen
+  // (der Sammler fasst ~20 Speicher-Schluessel an). Gleicher Takt wie diagSummary.
+  const settingsRows = useMemo(() => {
+    void diagTick;
+    void attachOpen;
+    return getSettingsInfo();
+  }, [diagTick, attachOpen]);
+
   const attachmentPreview = useMemo(() => {
     void diagTick; // Abhängigkeit: Neu-Bauen nach dem Senden
     const parts: string[] = [];
@@ -272,16 +304,18 @@ export default function SupportChatTab({
       if (diag.text) parts.push(diag.text);
     }
     if (supportAttachTechInfo) parts.push(buildTechInfoBlock());
+    if (supportAttachSettings) parts.push(buildSettingsBlock());
     return parts.join("\n\n");
-  }, [supportAttachTechInfo, supportAttachDiag, probeTitle, diagTick]);
+  }, [supportAttachTechInfo, supportAttachDiag, supportAttachSettings, probeTitle, diagTick]);
 
   // Anzahl beigelegter Quellen für die Kurz-Zusammenfassung in der Kopfzeile
   // (Technische Infos + Diagnose-Mitsenden als je EINE Quelle).
   const attachCount = useMemo(() => {
     let n = supportAttachTechInfo ? 1 : 0;
     if (supportAttachDiag) n += 1;
+    if (supportAttachSettings) n += 1;
     return n;
-  }, [supportAttachTechInfo, supportAttachDiag]);
+  }, [supportAttachTechInfo, supportAttachDiag, supportAttachSettings]);
 
   const handleSendSupport = async () => {
     const trimmed = supportInput.trim();
@@ -294,10 +328,13 @@ export default function SupportChatTab({
     // im Beilegen-Bereich vorgewählt und in der Vorschau gesehen. Diagnose enthält NUR
     // Neues seit dem letzten Senden (Wasserzeichen), Technik ist ein Schnappschuss.
     const techBlock = supportAttachTechInfo ? buildTechInfoBlock() : null;
+    // 959: Einstellungs-Block nur, wenn der Nutzer den Schalter selbst gesetzt hat.
+    const settingsBlock = supportAttachSettings ? buildSettingsBlock() : null;
     const diag = supportAttachDiag ? buildSupportDiagnostics(probeTitle) : { text: null, watermarks: [] };
     let text = trimmed || "(nur Screenshot)";
     if (diag.text) text = `${text}\n\n${diag.text}`;
     if (techBlock) text = `${text}\n\n${techBlock}`;
+    if (settingsBlock) text = `${text}\n\n${settingsBlock}`;
     const sentDiagnostics = !!diag.text;
     // Eingabe NICHT vorab leeren: bei Fehler (429, Netz, Upload) bleibt der getippte
     // Text erhalten. Geleert wird erst nach bestätigtem Versand (onSent).
@@ -327,7 +364,7 @@ export default function SupportChatTab({
         ? `${trimmed ? "\n" : ""}📎 ${t("spaces.officialSupportScreenshotCount", { count: filesSnapshot.length })}`
         : "";
       const attachNote =
-        diag.text || techBlock
+        diag.text || techBlock || settingsBlock
           ? `${trimmed || filesSnapshot.length ? "\n" : ""}🔧 ${t("spaces.officialSupportAttachedNote")}`
           : "";
       const meMsg: SupportMsg = {
@@ -856,6 +893,56 @@ export default function SupportChatTab({
                         : t("spaces.officialSupportDiagSendNone")}
                     </div>
                   )}
+                </div>
+
+                {/* 959: „Meine Einstellungen beilegen" — dritter dauerhafter Schalter.
+                    Gleiche Behandlung wie der Technik-Schalter (Aras: „wird dann genau so
+                    gut angezeigt was da steht"): darunter die sichtbare Werte-Liste, damit
+                    der Nutzer im Klartext liest, was mitgeht, BEVOR er sendet. Labels und
+                    Werte kommen fertig aus `getSettingsInfo()` und stehen wortgleich im
+                    gesendeten Block — nur so ist die Liste wirklich die Vorschau des
+                    Anhangs und nicht bloss eine Beschreibung davon. */}
+                <div className="pt-1">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex-1">
+                      <div className="text-sm text-fg font-medium">
+                        {t("spaces.officialSupportSettingsToggle")}
+                      </div>
+                      <div className="text-[11px] text-fg-muted leading-relaxed mt-0.5">
+                        {t("spaces.officialSupportSettingsDesc")}
+                      </div>
+                    </div>
+                    <Toggle
+                      checked={supportAttachSettings}
+                      onChange={setSupportAttachSettings}
+                      aria-label={t("spaces.officialSupportSettingsToggle")}
+                    />
+                  </div>
+                  <div className="mt-2 pt-2 border-t border-line space-y-2">
+                    {SETTINGS_GROUPS.map((group) => {
+                      const groupRows = settingsRows.filter((r) => r.group === group.id);
+                        if (!groupRows.length) return null;
+                      return (
+                        <div key={group.id}>
+                          {/* Gruppen-Ueberschrift als echte Ueberschrift (Ebene unter dem
+                              h3 der Support-Kopfzeile), damit der Screenreader die Liste
+                              gegliedert vorliest statt als eine lange Aufzaehlung. */}
+                          <h4 className="text-[11px] text-fg-muted font-medium">{group.title}</h4>
+                          <ul className="space-y-1 text-[11px]">
+                            {groupRows.map((r) => (
+                              <li key={r.label} className="flex justify-between gap-3">
+                                <span className="text-fg-muted">{r.label}</span>
+                                <span className="text-fg-muted text-end break-all">
+                                  {r.value}
+                                  {r.isDefault && ` ${t("spaces.officialSupportSettingsDefaultMark")}`}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
 
                 {/* Vorschau: der fertige, kennungs-freie Text, der beim Senden

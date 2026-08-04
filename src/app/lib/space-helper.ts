@@ -27,7 +27,7 @@ import { signalingWsUrl } from '@/app/lib/server-base';
 import { isOnCellular } from '@/app/lib/network-type';
 
 
-export const NETWORK_HELPER_KEY = 'aregoland_network_helper';
+const STORAGE_KEY = 'aregoland_network_helper';
 const HELPER_CHANGED_EVENT = 'aregoland-helper-changed';
 const RELAY_RING_CAP = 200;
 const RECONNECT_DELAY_MS = 4000;
@@ -45,14 +45,14 @@ const DEFAULT_CONFIG: HelperConfig = { enabled: false, mobileData: false };
 
 function loadStore(): HelperStore {
   try {
-    const raw = JSON.parse(localStorage.getItem(NETWORK_HELPER_KEY) ?? '{}');
+    const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
     if (raw && typeof raw === 'object') return raw as HelperStore;
   } catch { /* ignore */ }
   return {};
 }
 
 function saveStore(store: HelperStore): void {
-  localStorage.setItem(NETWORK_HELPER_KEY, JSON.stringify(store));
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
 }
 
 export function getHelperConfig(spaceId: string): HelperConfig {
