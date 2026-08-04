@@ -1,0 +1,54 @@
+/**
+ * Bearbeiten-Outbox pro Peer-Room.
+ *
+ * Muster wie `booking-pending.ts`/`absence-pending.ts`: Der neue Text einer
+ * bearbeiteten Nachricht ist ein Einweg-Ruf über den DataChannel (`msg_edit`).
+ * Geht er gerade nicht raus — Gegenseite offline ODER Leitung noch ungeprüft
+ * (fail-closed) — wartet er hier lokal auf dem Gerät und geht beim nächsten
+ * gemeinsamen Online-Fenster nach (Flush beim `connected`-Status, siehe
+ * `flushPendingEdit` in use-p2p-handlers.ts). Ohne diesen Weg wäre die Korrektur
+ * ersatzlos weg und die Gegenseite behielte für immer den alten Text.
+ *
+ * Rein lokal: kein Server-Puffer, auch kein verschlüsselter (eiserne Regel). Die
+ * Korrektur liegt allein auf dem eigenen Gerät, bis eine direkte Leitung steht —
+ * egal wie lange das dauert, darum auch kein Verfalls-Datum.
+ *
+ * Je Nachricht zählt nur der NEUESTE Text: mehrfaches Bearbeiten derselben
+ * Nachricht ersetzt den Eintrag (Schlüssel = `msgId`), es stapeln sich keine
+ * Zwischenstände.
+ */
+
+const PENDING_PREFIX = 'aregoland_edit_pending_';
+
+export interface PendingEditItem {
+  /** Nachricht, deren Text ersetzt wird — zugleich Dedupe-/Entfern-Schlüssel. */
+  msgId: string;
+  /** Der zuletzt bearbeitete Text (nicht der Zwischenstand). */
+  text: string;
+}
+
+export function loadEditPending(roomId: string): PendingEditItem[] {
+  try {
+    return JSON.parse(localStorage.getItem(PENDING_PREFIX + roomId) ?? '[]') as PendingEditItem[];
+  } catch {
+    return [];
+  }
+}
+
+/** Merkt den neuen Text vor. Ein älterer Stand derselben Nachricht fällt raus. */
+export function addEditPending(roomId: string, msgId: string, text: string): void {
+  const queue = loadEditPending(roomId).filter((q) => q.msgId !== msgId);
+  queue.push({ msgId, text });
+  localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(queue));
+}
+
+export function removeEditPending(roomId: string, msgId: string): void {
+  const remaining = loadEditPending(roomId).filter((q) => q.msgId !== msgId);
+  if (remaining.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);
+  else localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(remaining));
+}
+
+/** Löscht die ganze Bearbeiten-Outbox eines Rooms (Chatverlauf gelöscht). */
+export function clearEditPending(roomId: string): void {
+  localStorage.removeItem(PENDING_PREFIX + roomId);
+}

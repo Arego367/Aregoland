@@ -214,6 +214,13 @@ SMOKE_TESTS=(
   # geht nach dem Hochstufen auf Signal MIT Container-Bezug nach (fail-closed darf nie
   # zum stillen Verlust werden).
   tests/content-send-fail-closed.smoke.mjs
+  # CHAT — Bearbeiten-Nachlieferung (937): der neue Text einer bearbeiteten
+  # Nachricht ist ein Einweg-Ruf. Geht er gerade nicht raus (Gegenseite offline
+  # ODER Leitung noch ungepruft), war er vorher ERSATZLOS weg und die Gegenseite
+  # behielt fuer immer den alten Text. Der Test haelt fest, dass die Korrektur
+  # lokal wartet, mit dem NEUESTEN Text nachgeht und danach aus der Outbox ist —
+  # die Voraussetzung dafuer, dass sendEdit ueberhaupt geriegelt werden DARF.
+  tests/edit-pending-outbox.smoke.mjs
   # Haus-Chat: fail-closed + was den Klartext-Rahmen verlaesst. Die
   # Allowlist-Pruefung darin faengt jedes NEUE Feld, das jemand versehentlich
   # am Ciphertext vorbei ins Wire haengt — genau so ist `mediaId` reingeraten.

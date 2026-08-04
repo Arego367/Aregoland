@@ -112,6 +112,7 @@ import { handleBookingRelay } from "@/app/lib/booking-sync";
 import { loadBookingPending, removeBookingPending } from "@/app/lib/booking-pending";
 import { handleAbsenceRelay } from "@/app/lib/absence-sync";
 import { loadAbsencePending, removeAbsencePending } from "@/app/lib/absence-pending";
+import { loadEditPending, removeEditPending } from "@/app/lib/edit-pending";
 import { handleIncomingWelcome, type MlsWelcomeInner } from "@/app/lib/mls/welcome";
 import { loadWelcomePending, addWelcomePending, removeWelcomePending } from "@/app/lib/mls/welcome-pending";
 import { loadGroupEventPending, removeGroupEventPending } from "@/app/lib/group-event-pending";
@@ -980,6 +981,21 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       }
     }
 
+    /**
+     * Bearbeiten-Outbox — zurückgehaltene Text-Korrekturen nachreichen. War die
+     * Gegenseite beim Bearbeiten offline oder die Leitung noch ungeprüft
+     * (fail-closed), wartet der neue Text lokal (edit-pending.ts) und geht hier
+     * raus. Gleiche Break-on-Fail-Semantik wie beim Text: bricht einer ab,
+     * stoppen wir — der nächste Auslöser reicht den Rest nach.
+     */
+    async function flushPendingEdit(roomId: string) {
+      for (const item of loadEditPending(roomId)) {
+        const ok = await manager.sendEdit(roomId, item.msgId, item.text);
+        if (ok) removeEditPending(roomId, item.msgId);
+        else break;
+      }
+    }
+
     // Buchungs-Outbox (379c) — pro Peer-Room nachreichen
     async function flushPendingBooking(roomId: string) {
       const items = loadBookingPending(roomId);
@@ -1322,7 +1338,12 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         .then(() => flushPendingCost(roomId))
         .then(() => flushPendingBudget(roomId))
         .then(() => flushPendingAttachments(roomId));
-      flushPending(roomId);
+      // Text zuerst, die Bearbeiten-Outbox danach (ausdrücklich gekettet): eine
+      // Korrektur, die VOR ihrer Nachricht einträfe, liefe beim Empfänger ins
+      // Leere (er kennt die msgId noch nicht und verwirft sie).
+      flushPending(roomId)
+        .catch(() => { /* Text-Fehler blockiert die Korrektur nicht */ })
+        .then(() => flushPendingEdit(roomId));
       flushPendingCalendar(roomId);
       flushPendingRoomTasks(roomId);
       flushPendingBooking(roomId);

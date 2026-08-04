@@ -101,6 +101,7 @@ import {
   type ContactStatus,
 } from "@/app/lib/chats";
 import { resolveCallTargets } from "@/app/lib/call-targets";
+import { addEditPending, removeEditPending } from "@/app/lib/edit-pending";
 import { forgetContactSend } from "@/app/lib/contact-delivery";
 import { markMissedCallsSeen, removeCallLogEntriesFor, clearCallsSeenFor, buildCallChatMessage, appendCallToHistory, saveCallLogEntry } from "@/app/lib/calls";
 import { getPersonDevices } from "@/app/lib/person-identity";
@@ -2242,7 +2243,23 @@ export default function App() {
         updatePendingMessageText(t.roomId, msgId, newText);
       }
     }
-    return manager.sendEdit(roomId, msgId, newText);
+    const sent = await manager.sendEdit(roomId, msgId, newText);
+    // Geht die Korrektur gerade nicht raus (Gegenseite offline ODER Leitung noch
+    // ungeprüft → fail-closed), wartet sie lokal und geht beim nächsten Verbinden
+    // nach (flushPendingEdit). Ohne das behielte die Gegenseite für immer den
+    // alten Text — ein Einweg-Ruf ohne Warteschlange kommt nie wieder.
+    //
+    // Bewusst AUCH dann, wenn die Ursprungs-Nachricht selbst noch in der
+    // Text-Outbox liegt und ihren Text oben mitgezogen bekommen hat: seit 802
+    // (Outbox-first) bleibt ein Eintrag bis zur Empfangs-Quittung liegen, „liegt
+    // noch in der Queue" heißt also NICHT „ist noch nicht zugestellt". Ging die
+    // Nachricht schon raus und blieb nur die Quittung aus, verwirft der Empfänger
+    // den Nachsende-Versuch als Doppel (gleiche msgId) — der mitgezogene Text
+    // käme dort nie an. Der eine kleine Zusatz-Ruf ist der Preis dafür, dass die
+    // Korrektur sicher ankommt; er ist idempotent (setzt denselben Text) und
+    // markiert die Nachricht drüben als bearbeitet — so wie hier auch.
+    if (!sent) addEditPending(roomId, msgId, newText);
+    return sent;
   }, [manager]);
 
   /** Sendet ein Delete-Signal an den Peer */
@@ -2257,6 +2274,9 @@ export default function App() {
     if (me && peerId) {
       for (const t of resolveCallTargets(me.deviceId, peerId)) {
         removePendingMessages(t.roomId, [msgId]);
+        // Eine noch wartende Text-Korrektur derselben Nachricht mit-räumen: das
+        // Löschen ersetzt sie. Sonst käme die Korrektur nach dem Löschen an.
+        removeEditPending(t.roomId, msgId);
         void removePendingFiles(t.roomId, [msgId]);
         forgetContactSend(t.roomId, 'msg', msgId);
         forgetContactSend(t.roomId, 'file', msgId);

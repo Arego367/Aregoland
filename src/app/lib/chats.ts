@@ -4,6 +4,7 @@ import { idbGetFiles, idbPutFiles, idbAllRoomIdsWithFiles } from './pending-file
 import { isGroupRoomId } from '@/app/lib/room-id';
 import { deleteChatMedia } from '@/app/lib/chat-media';
 import { clearContactHistory } from '@/app/lib/contact-delivery';
+import { clearEditPending } from '@/app/lib/edit-pending';
 import { showAppToast } from '@/app/lib/app-toast';
 import i18n from '@/i18n/i18n';
 
@@ -421,6 +422,8 @@ const ROOM_PENDING_PREFIXES = [
   'aregoland_room_tasks_pending_',
   'aregoland_absence_pending_',
   'aregoland_booking_pending_',
+  // Der zurückgehaltene neue Text einer bearbeiteten Nachricht (edit-pending.ts).
+  'aregoland_edit_pending_',
   // 901 (Chat-Rückholung): die eigene Frage nach dem Verlauf und das schon
   // erteilte „Ja" warten wie jede andere P2P-Sache lokal, bis der Gegenüber
   // erreichbar ist (kein Server-Puffer).
@@ -745,6 +748,7 @@ export function clearChatLocal(roomId: string): void {
     .filter((id): id is string => !!id);
   clearHistory(roomId);
   clearPendingMessages(roomId);
+  clearEditPending(roomId);        // wartende Text-Korrekturen mit-räumen
   void clearPendingFiles(roomId);  // 454br/454by — async (IndexedDB), Cleanup
   clearContactHistory(roomId);     // 802 (4.77): Sende-Historie mit-räumen
   void deleteChatMedia(mediaIds);
