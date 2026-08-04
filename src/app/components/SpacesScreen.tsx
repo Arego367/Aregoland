@@ -6292,7 +6292,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             onClick={() => setActiveTab(tileId as typeof activeTab)}
                             className="w-full relative bg-surface hover:bg-surface border border-line rounded-2xl p-4 text-start transition-all group flex items-center gap-4"
                           >
-                            <div className={`w-12 h-12 rounded-xl ${cfg.tile} text-fg flex items-center justify-center shrink-0`}>
+                            <div className={`w-12 h-12 rounded-xl ${cfg.tile} text-white flex items-center justify-center shrink-0`}>
                               <Icon size={22} aria-hidden="true" />
                             </div>
                             <div className="flex-1 min-w-0">
@@ -6418,12 +6418,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           </DialogTitle>
           <p className="text-sm text-fg-muted leading-relaxed">{t('spaces.successionHintBody', { name: successionHint.spaceName })}</p>
           <p className="text-xs text-fg-muted leading-relaxed">{t('spaces.successionHintAdvice')}</p>
-          <button
-            onClick={() => setSuccessionHint(null)}
-            className="w-full min-h-[44px] bg-warning hover:bg-warning/90 text-warning-fg font-semibold py-2.5 rounded-xl transition-colors text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-          >
+          <Button variant="warn" block onClick={() => setSuccessionHint(null)}>
             {t('spaces.successionHintAck')}
-          </button>
+          </Button>
         </AdaptiveSheet>
       )}
       {/* 187k (Weg 2): „Mitglieder dieser Rolle" — öffnet zu einer Rolle die
@@ -6878,18 +6875,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       </div>
                     </div>
                     <div className="flex gap-2">
-                      <button
-                        onClick={handleAccept}
-                        className="flex-1 bg-warning hover:bg-warning/90 text-warning-fg font-semibold py-2 rounded-lg text-sm"
-                      >
+                      <Button variant="warn" onClick={handleAccept} className="flex-1">
                         {t('spaces.heirAcceptButton')}
-                      </button>
-                      <button
-                        onClick={handleDecline}
-                        className="flex-1 bg-surface-2 hover:bg-surface-2 text-fg-muted font-medium py-2 rounded-lg text-sm"
-                      >
+                      </Button>
+                      <Button variant="secondary" onClick={handleDecline} className="flex-1">
                         {t('spaces.heirDeclineButton')}
-                      </button>
+                      </Button>
                     </div>
                   </div>
                 );
@@ -7329,7 +7320,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               onClick={() => cfg.onClick ? cfg.onClick() : setActiveTab(tileId as Exclude<TileId, "reportAbsence" | "createBookingSlots">)}
                               className="w-full relative bg-surface hover:bg-surface border border-line rounded-2xl p-4 text-start transition-all group flex items-center gap-4"
                             >
-                              <div className={`w-12 h-12 rounded-xl ${cfg.tile} text-fg flex items-center justify-center shrink-0`}>
+                              <div className={`w-12 h-12 rounded-xl ${cfg.tile} text-white flex items-center justify-center shrink-0`}>
                                 <Icon size={22} aria-hidden="true" />
                               </div>
                               <div className="flex-1 min-w-0">
@@ -7962,8 +7953,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           <div className="px-4 py-3 bg-warning-soft border-b border-warning/30 space-y-2">
                             <p className="text-xs text-warning">{t('spaces.largeFileWarning', { name: showLargeFileWarning.name, size: (showLargeFileWarning.size / (1024 * 1024)).toFixed(0) })}</p>
                             <div className="flex gap-2">
-                              <button onClick={confirmLargeFile} className="flex-1 py-1.5 bg-warning-soft text-warning text-xs font-medium rounded-lg hover:bg-warning-soft transition-colors">{t('spaces.sendAnyway')}</button>
-                              <button onClick={() => setShowLargeFileWarning(null)} className="flex-1 py-1.5 bg-surface text-fg-muted text-xs font-medium rounded-lg hover:bg-surface-2 transition-colors">{t('common.cancel')}</button>
+                              <Button variant="soft" tone="warning" size="sm" onClick={confirmLargeFile} className="flex-1 text-xs">{t('spaces.sendAnyway')}</Button>
+                              <Button variant="secondary" size="sm" onClick={() => setShowLargeFileWarning(null)} className="flex-1 text-xs">{t('common.cancel')}</Button>
                             </div>
                           </div>
                         )}
@@ -7990,9 +7981,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           <div className="px-4 py-2 flex items-center gap-2 bg-danger-soft border-b border-danger/30">
                             <div className="w-2 h-2 rounded-full bg-danger animate-pulse" />
                             <span className="text-xs text-danger font-medium flex-1">{t('spaces.recording')}</span>
-                            <button onClick={stopRecording} aria-label="Aufnahme stoppen" className="p-1.5 bg-danger-soft rounded-lg text-danger hover:bg-danger-soft transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+                            <Button variant="soft" tone="danger" size="icon" onClick={stopRecording} aria-label={t('chat.stopRecording')}>
                               <Square size={14} aria-hidden="true" />
-                            </button>
+                            </Button>
                           </div>
                         )}
                         {/* Aufgabe 1172a: Emoji-Picker oberhalb der Eingabe.
@@ -8403,9 +8394,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       );
                     })()}
                     {canManage && (
-                      <button onClick={() => requestDeleteRoom(openRoom.id)} className="w-full flex items-center justify-center gap-2 p-2 text-danger text-xs hover:bg-danger-soft rounded-xl transition-colors mt-2">
+                      <Button variant="soft" tone="danger" size="sm" block onClick={() => requestDeleteRoom(openRoom.id)} className="text-xs mt-2">
                         <Trash2 size={14}  aria-hidden="true" /> {t('spaces.deleteSubroom')}
-                      </button>
+                      </Button>
                     )}
                   </div>
                 );
@@ -8831,7 +8822,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             onShowToast?.(t('spaces.contactRemovedToast', { name }), 'warning');
                           }}
                           block
-                          className="bg-danger-soft hover:bg-danger-soft text-danger border border-danger/30 focus-visible:ring-danger text-xs font-medium"
+                          variant="soft"
+                          tone="danger"
+                          className="text-xs"
                         >
                           <Trash2 size={12}  aria-hidden="true" />
                           {t('spaces.removeContact')}
@@ -8867,13 +8860,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
                     {/* 1171b: Mitglied melden — gleiche Mechanik wie Nachricht melden. */}
                     {!isMe && (
-                      <button
-                        onClick={() => openReportMember(member.deviceId)}
-                        className="w-full flex items-center justify-center gap-2 py-2 bg-warning-soft hover:bg-warning-soft text-warning font-medium rounded-lg transition-all border border-warning/30 text-xs"
-                      >
+                      <Button variant="soft" tone="warning" size="sm" block onClick={() => openReportMember(member.deviceId)} className="text-xs">
                         <Flag size={12}  aria-hidden="true" />
                         {t('spaces.reportMember')}
-                      </button>
+                      </Button>
                     )}
                   </>
                 );
@@ -9021,7 +9011,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     setJoinRequests(prev => prev.filter(r => r.id !== req.id));
                                   }
                                 }}
-                                className="bg-danger-soft hover:bg-danger-soft text-danger border border-danger/30 focus-visible:ring-danger text-xs font-bold"
+                                variant="soft"
+                                tone="danger"
+                                className="text-xs font-bold"
                                 aria-label={t('common.reject')}
                               >
                                 <X size={14} aria-hidden="true" />
@@ -9714,14 +9706,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 <div key={em.id} className="bg-surface border border-line rounded-xl p-2 flex flex-col items-center gap-1">
                                   <img src={em.imageData} alt={em.shortcode} className="w-12 h-12 object-contain" />
                                   <span className="text-[10px] text-fg-muted font-mono truncate w-full text-center">:{em.shortcode}:</span>
-                                  <button
-                                    type="button"
+                                  <Button
+                                    variant="soft"
+                                    tone="danger"
+                                    size="icon"
                                     onClick={() => setDeleteEmojiId(em.id)}
-                                    className="text-[10px] text-danger hover:text-danger transition-colors"
                                     aria-label={t('spaces.customEmoji_delete')}
                                   >
                                     <Trash2 size={12} aria-hidden="true" />
-                                  </button>
+                                  </Button>
                                 </div>
                               ))}
                             </div>
@@ -10739,7 +10732,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           </p>
                         </div>
                         <div className="flex gap-2">
-                          <button
+                          <Button
+                            variant="soft"
+                            tone="accent"
+                            size="sm"
                             onClick={async () => {
                               const url = buildCaldavFeedUrl(selectedSpace.id, caldavToken);
                               try {
@@ -10751,12 +10747,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 onShowToast?.(t('spaces.caldavFeedCopyError'), 'warning');
                               }
                             }}
-                            className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl bg-accent-soft border border-accent/30 text-accent text-[12px] font-semibold hover:bg-accent-soft transition-colors"
+                            className="flex-1 text-[12px]"
                           >
                             {caldavCopied ? <Check size={14}  aria-hidden="true" /> : <Copy size={14}  aria-hidden="true" />}
                             {caldavCopied ? t('spaces.caldavFeedCopiedShort') : t('spaces.caldavFeedCopyBtn')}
-                          </button>
-                          <button
+                          </Button>
+                          <Button
                             disabled={caldavLoading || !identity}
                             onClick={async () => {
                               if (!identity) return;
@@ -10772,13 +10768,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 onShowToast?.(t('spaces.caldavFeedError'), 'warning');
                               }
                             }}
-                            className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl bg-warning-soft border border-warning/30 text-warning text-[12px] font-semibold hover:bg-warning-soft transition-colors disabled:opacity-50"
+                            variant="soft"
+                            tone="warning"
+                            size="sm"
+                            className="flex-1 text-[12px]"
                           >
                             <RotateCcw size={14}  aria-hidden="true" />
                             {t('spaces.caldavFeedRegenerate')}
-                          </button>
+                          </Button>
                         </div>
-                        <button
+                        <Button
                           disabled={caldavLoading || !identity}
                           onClick={async () => {
                             if (!identity) return;
@@ -10794,10 +10793,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               onShowToast?.(t('spaces.caldavFeedError'), 'warning');
                             }
                           }}
-                          className="w-full py-2 rounded-xl bg-danger-soft border border-danger/30 text-icon-pink text-[12px] font-semibold hover:bg-danger-soft transition-colors disabled:opacity-50"
+                          variant="soft"
+                          tone="danger"
+                          size="sm"
+                          block
+                          className="text-[12px]"
                         >
                           {t('spaces.caldavFeedDisable')}
-                        </button>
+                        </Button>
                       </div>
                     )}
                     <div className="bg-accent-soft border border-accent/30 rounded-xl p-3">
@@ -10954,7 +10957,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 </Button>
                                 <Button
                                   onClick={() => { setInviteEncoded(""); setInviteShortCode(""); setSettingsInviteOpen(false); }}
-                                  className="bg-danger-soft hover:bg-danger-soft text-danger border border-danger/30 focus-visible:ring-danger font-bold"
+                                  variant="soft"
+                                  tone="danger"
                                   aria-label={t('common.cancel')}
                                 >
                                   <X size={14}  aria-hidden="true" />
@@ -11239,14 +11243,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                         <span className="text-fg-muted">{t('spaces.nodesScopeLabel')}:</span> {scope}
                                       </p>
                                     </div>
-                                    <button
+                                    <Button
                                       type="button"
                                       onClick={() => setRevokeNodeId(node.id)}
                                       aria-label={t('spaces.nodesRevokeAria', { label: labelText })}
-                                      className="shrink-0 w-11 h-11 flex items-center justify-center rounded-xl bg-surface text-danger hover:bg-danger-soft hover:text-danger focus-visible:ring-2 focus-visible:ring-danger transition-colors"
+                                      variant="soft"
+                                      tone="danger"
+                                      size="icon"
+                                      className="shrink-0"
                                     >
                                       <Trash2 size={16} aria-hidden="true" />
-                                    </button>
+                                    </Button>
                                   </li>
                                 );
                               })}
@@ -11543,12 +11550,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           ]}
                         />
                         {transferToMember && (
-                          <button
-                            onClick={() => { if (confirm(t('spaces.transferFounderConfirm'))) handleTransferFounder(transferToMember); }}
-                            className="w-full bg-warning hover:bg-warning/90 text-warning-fg font-semibold py-2.5 rounded-xl transition-all text-sm"
-                          >
+                          <Button variant="warn" block onClick={() => { if (confirm(t('spaces.transferFounderConfirm'))) handleTransferFounder(transferToMember); }}>
                             {t('spaces.transferFounderButton')}
-                          </button>
+                          </Button>
                         )}
                       </div>
                   </SettingsSection>
@@ -11562,13 +11566,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   {myRole === "founder" && (
                   <div className="p-3">
                     {deleteStep === 0 && (
-                      <button
+                      <Button
+                        variant="soft"
+                        tone="danger"
+                        block
                         onClick={() => setDeleteStep(1)}
-                        className="w-full flex items-center justify-center gap-2 p-3 text-danger font-medium hover:bg-danger-soft rounded-xl transition-colors border border-danger/30"
                       >
                         <Trash2 size={18}  aria-hidden="true" />
                         {t('spaces.deleteSpace')}
-                      </button>
+                      </Button>
                     )}
 
                     {/* Schritt 1: Bestätigung */}
@@ -11594,7 +11600,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             if (myRole === "founder") {
                               setTransferToMember(null);
                             }
-                          }} className="flex-1 bg-warning hover:bg-warning/90 focus-visible:ring-warning text-xs font-medium">{t('spaces.deleteTransferYes')}</Button>
+                          }} variant="warn" className="flex-1 text-xs font-medium">{t('spaces.deleteTransferYes')}</Button>
                           <Button variant="secondary" size="sm" onClick={() => setDeleteStep(3)} className="flex-1 text-fg-muted text-xs font-medium">{t('spaces.deleteTransferNo')}</Button>
                         </div>
                       </div>
@@ -11799,13 +11805,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         </div>
                       </div>
                       {canManage && (
-                        <button
+                        <Button
+                          size="icon"
                           onClick={() => openForm()}
-                          aria-label="Hinzufügen"
-                          className="w-8 h-8 rounded-lg bg-icon-indigo-solid hover:bg-icon-indigo-solid/90 flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                          aria-label={t('spaces.timetableAddEntry')}
                         >
-                          <Plus size={16} className="text-fg" aria-hidden="true" />
-                        </button>
+                          <Plus size={16} aria-hidden="true" />
+                        </Button>
                       )}
                     </div>
                   </div>
@@ -11969,11 +11975,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         <div className="bg-surface rounded-xl border border-line p-4">
                           <div className="flex items-center justify-between mb-2">
                             <div className="text-xs font-semibold text-fg">{t('spaces.schoolHolidayTitle')}</div>
-                            <button onClick={() => openHolidayForm()}
-                              aria-label="Hinzufügen"
-                              className="w-6 h-6 rounded-md bg-icon-indigo-solid hover:bg-icon-indigo-solid/90 flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
-                              <Plus size={12} className="text-fg" aria-hidden="true" />
-                            </button>
+                            <Button
+                              size="icon"
+                              onClick={() => openHolidayForm()}
+                              aria-label={t('spaces.schoolHolidayAdd')}
+                            >
+                              <Plus size={16} aria-hidden="true" />
+                            </Button>
                           </div>
                           {holidays.length === 0 ? (
                             <div className="text-[11px] text-fg-muted py-2">{t('spaces.schoolHolidayEmpty')}</div>
@@ -12051,7 +12059,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     <Button
                                       size="sm"
                                       onClick={() => { deleteHoliday(editingHoliday.id); updateSpace(selectedSpace); setShowHolidayForm(false); }}
-                                      className="bg-danger-soft text-danger hover:bg-danger-soft focus-visible:ring-danger text-xs font-medium"
+                                      variant="soft"
+                                      tone="danger"
+                                      className="text-xs"
                                       aria-label={t('common.delete')}
                                     >
                                       <Trash2 size={14}  aria-hidden="true" />
@@ -12060,7 +12070,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   <Button variant="secondary" size="sm" onClick={() => setShowHolidayForm(false)} className="flex-1 text-fg-muted text-xs font-medium">
                                     {t('common.cancel')}
                                   </Button>
-                                  <Button size="sm" onClick={handleSaveHoliday} disabled={!hdTitle.trim() || !hdStart || !hdEnd} className="flex-1 bg-icon-indigo-solid hover:bg-icon-indigo-solid/90 focus-visible:ring-icon-indigo text-xs font-bold">
+                                  <Button size="sm" onClick={handleSaveHoliday} disabled={!hdTitle.trim() || !hdStart || !hdEnd} className="flex-1 text-xs">
                                     {editingHoliday ? t('common.save') : t('spaces.schoolHolidayAdd')}
                                   </Button>
                                 </div>
@@ -12214,14 +12224,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   </div>
                                 )}
                                 <div className="flex gap-2 pt-1">
-                                  <button onClick={() => setShowChildScheduleModal(false)}
-                                    className="flex-1 min-h-[44px] py-2.5 bg-surface text-fg-muted text-xs font-medium rounded-xl hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+                                  <Button variant="secondary" size="sm" onClick={() => setShowChildScheduleModal(false)} className="flex-1 text-xs">
                                     {t('common.cancel')}
-                                  </button>
-                                  <button onClick={handleSaveConfig} disabled={csErrors.length > 0}
-                                    className="flex-1 min-h-[44px] py-2.5 bg-icon-indigo-solid hover:bg-icon-indigo-solid/90 text-white text-xs font-bold rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-icon-indigo-solid">
+                                  </Button>
+                                  <Button size="sm" onClick={handleSaveConfig} disabled={csErrors.length > 0} className="flex-1 text-xs">
                                     {t('common.save')}
-                                  </button>
+                                  </Button>
                                 </div>
                           </AdaptiveSheet>
                         )}
@@ -12471,7 +12479,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               <Button
                                 size="sm"
                                 onClick={() => handleDelete(editingEntry.id)}
-                                className="bg-danger-soft text-danger hover:bg-danger-soft focus-visible:ring-danger text-xs font-medium"
+                                variant="soft"
+                                tone="danger"
+                                className="text-xs"
                                 aria-label={t('common.delete')}
                               >
                                 <Trash2 size={14}  aria-hidden="true" />
@@ -12484,7 +12494,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               size="sm"
                               onClick={handleSave}
                               disabled={!ttSubject.trim()}
-                              className="flex-1 bg-icon-indigo-solid hover:bg-icon-indigo-solid/90 focus-visible:ring-icon-indigo text-xs font-bold"
+                              className="flex-1 text-xs"
                             >
                               {editingEntry ? t('common.save') : t('spaces.timetableAddEntry')}
                             </Button>
@@ -12648,7 +12658,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   />
                   <div className="flex gap-2">
                     <Button variant="secondary" onClick={() => setAbsenceStep(1)} className="flex-1">{t("common.back")}</Button>
-                    <Button onClick={submitAbsenceReport} className="flex-1 bg-warning hover:bg-warning/90 active:bg-warning focus-visible:ring-warning">{t("spaces.absenceSubmit")}</Button>
+                    <Button variant="warn" onClick={submitAbsenceReport} className="flex-1">{t("spaces.absenceSubmit")}</Button>
                   </div>
                 </div>
               )}
@@ -12722,7 +12732,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   )}
                   <div className="flex gap-2 pt-1">
                     <Button variant="secondary" onClick={() => setAbsenceStep(0)} className="flex-1">{t("common.back")}</Button>
-                    <Button onClick={() => setAbsenceStep(2)} className="flex-1 bg-warning hover:bg-warning/90 active:bg-warning focus-visible:ring-warning">{t("common.next")}</Button>
+                    <Button variant="warn" onClick={() => setAbsenceStep(2)} className="flex-1">{t("common.next")}</Button>
                   </div>
                 </div>
               )}
@@ -12754,7 +12764,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   />
                   <div className="flex gap-2">
                     <Button variant="secondary" onClick={() => setAbsenceStep(1)} className="flex-1">{t("common.back")}</Button>
-                    <Button onClick={submitAbsenceReport} className="flex-1 bg-warning hover:bg-warning/90 active:bg-warning focus-visible:ring-warning">{t("spaces.absenceSubmit")}</Button>
+                    <Button variant="warn" onClick={submitAbsenceReport} className="flex-1">{t("spaces.absenceSubmit")}</Button>
                   </div>
                 </div>
               )}
@@ -13174,14 +13184,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             <Button variant="secondary" size="sm" onClick={() => setAssignState({ reqId: req.id, kind: "counter", slotId: null })} className="flex-1 min-w-[7rem] bg-surface-2 hover:bg-surface-2 text-fg-muted text-xs flex items-center justify-center gap-1">
                               <Repeat size={14} aria-hidden="true" /> {t("spaces.bookingRequestCounter")}
                             </Button>
-                            <Button variant="ghost" size="sm" onClick={() => declineRequest(req)} className="flex-1 min-w-[7rem] text-danger hover:text-danger text-xs flex items-center justify-center gap-1">
+                            <Button variant="soft" tone="danger" size="sm" onClick={() => declineRequest(req)} className="flex-1 min-w-[7rem] text-xs flex items-center justify-center gap-1">
                               <X size={14} aria-hidden="true" /> {t("spaces.bookingRequestDecline")}
                             </Button>
                           </div>
                         ) : (
                           <div className="flex flex-wrap items-center gap-2">
                             <p className="flex-1 text-[11px] text-warning italic">{t("spaces.bookingRequestNoFreeSlots")}</p>
-                            <Button variant="ghost" size="sm" onClick={() => declineRequest(req)} className="text-danger hover:text-danger text-xs flex items-center justify-center gap-1">
+                            <Button variant="soft" tone="danger" size="sm" onClick={() => declineRequest(req)} className="text-xs flex items-center justify-center gap-1">
                               <X size={14} aria-hidden="true" /> {t("spaces.bookingRequestDecline")}
                             </Button>
                           </div>
@@ -14085,21 +14095,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
                 <div className="flex flex-col gap-2 pt-2 border-t border-line">
                   {myRoleIsRealRole && (
-                    <button
-                      disabled={!roomName.trim()}
-                      onClick={() => persistCreateRoom(true)}
-                      className="w-full py-2.5 bg-icon-violet-solid hover:bg-icon-violet-solid/90 disabled:opacity-40 disabled:cursor-not-allowed text-white text-sm font-bold rounded-xl transition-colors"
-                    >{t('spaces.createRoomGrantSelfAccess')}</button>
+                    <Button block disabled={!roomName.trim()} onClick={() => persistCreateRoom(true)}>
+                      {t('spaces.createRoomGrantSelfAccess')}
+                    </Button>
                   )}
-                  <button
-                    disabled={!roomName.trim()}
-                    onClick={() => persistCreateRoom(false)}
-                    className="w-full py-2.5 bg-surface-2 hover:bg-surface-2 disabled:opacity-40 disabled:cursor-not-allowed text-fg text-sm font-medium rounded-xl transition-colors"
-                  >{t('spaces.createRoomCreateAnyway')}</button>
-                  <button
-                    onClick={closeSheet}
-                    className="w-full py-2.5 bg-surface text-fg-muted text-sm font-medium rounded-xl hover:bg-surface-2 transition-colors"
-                  >{t('common.cancel')}</button>
+                  <Button variant="secondary" block disabled={!roomName.trim()} onClick={() => persistCreateRoom(false)}>
+                    {t('spaces.createRoomCreateAnyway')}
+                  </Button>
+                  <Button variant="ghost" block onClick={closeSheet}>
+                    {t('common.cancel')}
+                  </Button>
                 </div>
               </motion.div>
             </motion.div>

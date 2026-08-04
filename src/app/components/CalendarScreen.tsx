@@ -20,6 +20,7 @@ import AppHeader from "./AppHeader";
 import Button from "./Button";
 import CollapsibleSection from "./CollapsibleSection";
 import ChoicePills from "./ChoicePills";
+import Tabs from "./Tabs";
 import MultiSelect from "./MultiSelect";
 import DurationInput from "./DurationInput";
 import {
@@ -3205,9 +3206,11 @@ export default function CalendarScreen({
       {/* Konflikt-Pille (Welle D / 1080b) — über dem Tagesraster */}
       {conflicts.length > 0 && (
         <Button
+          variant="soft"
+          tone="danger"
           size="sm"
           onClick={() => setShowConflictModal(true)}
-          className="mx-4 mb-2 justify-between bg-danger-soft border border-danger/30 text-danger hover:bg-danger-soft focus-visible:ring-danger"
+          className="mx-4 mb-2 justify-between"
         >
           <span className="text-xs font-bold flex items-center gap-2">
             <AlertTriangle size={14} aria-hidden="true" />
@@ -5252,18 +5255,12 @@ export function EventFormModal({
           <div key={tb.id} className="mb-3 p-3 rounded-xl bg-warning-soft border border-warning/30 text-sm">
             <p className="text-warning mb-2">{t('calendar.tbHintInBlock', { name: tb.name })}</p>
             <div className="flex gap-2">
-              <button
-                onClick={() => handlePauseBlock(tb.id)}
-                className="flex-1 py-1.5 rounded-lg bg-warning-soft hover:bg-warning-soft text-warning text-xs font-bold transition-colors"
-              >
+              <Button variant="soft" tone="warning" size="sm" onClick={() => handlePauseBlock(tb.id)} className="flex-1 text-xs">
                 {t('calendar.tbHintPause')}
-              </button>
-              <button
-                onClick={() => setDismissedTbHints(prev => new Set(prev).add(tb.id))}
-                className="flex-1 py-1.5 rounded-lg bg-surface-2 hover:bg-surface-2 text-fg-muted text-xs font-bold transition-colors"
-              >
+              </Button>
+              <Button variant="secondary" size="sm" onClick={() => setDismissedTbHints(prev => new Set(prev).add(tb.id))} className="flex-1 text-xs">
                 {t('calendar.tbHintIgnore')}
-              </button>
+              </Button>
             </div>
           </div>
         ))}
@@ -5579,18 +5576,15 @@ function EventDetailModal({
           <div className="mt-4">
             <p className="text-xs text-fg-muted font-bold mb-2">{t('calendar.yourResponse')}</p>
             <div className="flex gap-2">
-              <button onClick={() => onRsvp(event.id.replace("invite-", ""), "accepted")}
-                className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl bg-accent-soft hover:bg-accent-soft text-accent text-xs font-bold transition-colors">
-                <Check size={14} /> {t('calendar.rsvpAccept')}
-              </button>
-              <button onClick={() => onRsvp(event.id.replace("invite-", ""), "maybe")}
-                className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl bg-warning-soft hover:bg-warning-soft text-warning text-xs font-bold transition-colors">
-                <HelpCircle size={14} /> {t('calendar.rsvpMaybe')}
-              </button>
-              <button onClick={() => onRsvp(event.id.replace("invite-", ""), "declined")}
-                className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl bg-danger-soft hover:bg-danger-soft text-danger text-xs font-bold transition-colors">
-                <XCircle size={14} /> {t('calendar.rsvpDecline')}
-              </button>
+              <Button variant="soft" tone="accent" size="sm" onClick={() => onRsvp(event.id.replace("invite-", ""), "accepted")} className="flex-1 text-xs">
+                <Check size={14} aria-hidden="true" /> {t('calendar.rsvpAccept')}
+              </Button>
+              <Button variant="soft" tone="warning" size="sm" onClick={() => onRsvp(event.id.replace("invite-", ""), "maybe")} className="flex-1 text-xs">
+                <HelpCircle size={14} aria-hidden="true" /> {t('calendar.rsvpMaybe')}
+              </Button>
+              <Button variant="soft" tone="danger" size="sm" onClick={() => onRsvp(event.id.replace("invite-", ""), "declined")} className="flex-1 text-xs">
+                <XCircle size={14} aria-hidden="true" /> {t('calendar.rsvpDecline')}
+              </Button>
             </div>
           </div>
         )}
@@ -5607,10 +5601,12 @@ function EventDetailModal({
           </Button>
           {!showConfirm ? (
             <Button
+              variant="soft"
+              tone="danger"
               onClick={() => setShowConfirm(true)}
-              className="flex-1 bg-danger-soft hover:bg-danger-soft text-danger focus-visible:ring-danger font-bold"
+              className="flex-1 font-bold"
             >
-              <Trash2 size={16} /> {t('common.delete')}
+              <Trash2 size={16} aria-hidden="true" /> {t('common.delete')}
             </Button>
           ) : isSeriesInstance ? null : (
             <Button variant="danger" onClick={() => onDelete()} className="flex-1 animate-pulse font-bold">
@@ -5625,18 +5621,22 @@ function EventDetailModal({
             <p className="text-xs font-bold text-fg-muted mb-2">{t('calendar.recurDeletePrompt')}</p>
             <div className="flex flex-col gap-2">
               <Button
+                variant="soft"
+                tone="danger"
                 size="sm"
                 onClick={() => onDelete('one')}
                 block
-                className="bg-danger-soft hover:bg-danger-soft text-danger focus-visible:ring-danger text-xs font-bold"
+                className="text-xs font-bold"
               >
                 {t('calendar.recurScopeOne')}
               </Button>
               <Button
+                variant="soft"
+                tone="danger"
                 size="sm"
                 onClick={() => onDelete('future')}
                 block
-                className="bg-danger-soft hover:bg-danger-soft text-danger focus-visible:ring-danger text-xs font-bold"
+                className="text-xs font-bold"
               >
                 {t('calendar.recurScopeFuture')}
               </Button>
@@ -5816,20 +5816,13 @@ function DndSettingsForm({
 
       {/* Benachrichtigungsmodus */}
       <div>
-        <label className="text-xs text-fg-muted mb-1 block">{t('calendar.dndNotificationMode')}</label>
-        <div className="flex gap-1.5">
-          {modes.map((m) => (
-            <button
-              key={m.value}
-              onClick={() => onChange({ ...dnd, notificationMode: m.value })}
-              className={`flex-1 px-2 py-1.5 rounded-lg text-xs font-bold transition-colors ${
-                dnd.notificationMode === m.value ? "bg-icon-violet-solid text-white" : "bg-surface text-fg-muted hover:text-fg"
-              }`}
-            >
-              {m.label}
-            </button>
-          ))}
-        </div>
+        <span className="text-xs text-fg-muted mb-1 block">{t('calendar.dndNotificationMode')}</span>
+        <ChoicePills<DndNotificationMode>
+          options={modes}
+          value={dnd.notificationMode}
+          onChange={(notificationMode) => onChange({ ...dnd, notificationMode })}
+          ariaLabel={t('calendar.dndNotificationMode')}
+        />
       </div>
     </div>
   );
@@ -7091,14 +7084,10 @@ function BirthdayInlineForm({
         </div>
       </div>
 
-      <button
-        onClick={handleSave}
-        disabled={!name.trim() || !dateStr}
-        className="w-full py-3 rounded-xl bg-icon-pink-solid text-white font-bold text-sm hover:bg-icon-pink-solid transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-      >
-        <Check size={16} />
+      <Button block onClick={handleSave} disabled={!name.trim() || !dateStr}>
+        <Check size={16} aria-hidden="true" />
         {submitLabel}
-      </button>
+      </Button>
     </div>
   );
 }
@@ -7234,14 +7223,18 @@ function BirthdayImportPanel({
                 <button
                   key={contact.id}
                   onClick={() => toggleContact(contact.id)}
+                  aria-pressed={selected}
                   className={`w-full flex items-center gap-3 p-3 rounded-xl transition-colors text-start ${
                     selected ? 'bg-icon-pink-soft ring-1 ring-icon-pink' : 'bg-surface hover:bg-surface-2'
                   }`}
                 >
+                  {/* Haken auf voll-deckender Palette-Fläche: die Aufschrift dort
+                      ist immer weiss (0.1.2), `text-fg` wäre im Hellmodus dunkel
+                      auf dem Mittelton. */}
                   <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
                     selected ? 'border-icon-pink bg-icon-pink-solid' : 'border-line'
                   }`}>
-                    {selected && <Check size={12} className="text-fg" />}
+                    {selected && <Check size={12} className="text-white" aria-hidden="true" />}
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-semibold text-fg truncate">{contact.name}</p>
@@ -7258,13 +7251,9 @@ function BirthdayImportPanel({
         )}
       </div>
 
-      <button
-        onClick={handleImport}
-        disabled={selectedContactIds.size === 0}
-        className="w-full py-3 rounded-xl bg-icon-pink-solid text-white font-bold text-sm hover:bg-icon-pink-solid transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-      >
+      <Button block onClick={handleImport} disabled={selectedContactIds.size === 0}>
         {t('calendar.bdImportBtn', { count: selectedContactIds.size })}
-      </button>
+      </Button>
     </div>
   );
 }
@@ -7375,26 +7364,15 @@ function BirthdayAddForm({
 
   return (
     <div className="space-y-3">
-      <div className="flex gap-1 bg-surface rounded-xl p-1">
-        <button
-          onClick={() => setTab('import')}
-          className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
-            tab === 'import' ? 'bg-icon-pink-solid text-white' : 'text-fg-muted hover:text-fg'
-          }`}
-        >
-          <Import size={14} />
-          {t('calendar.bdImport')}
-        </button>
-        <button
-          onClick={() => setTab('manual')}
-          className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
-            tab === 'manual' ? 'bg-icon-pink-solid text-white' : 'text-fg-muted hover:text-fg'
-          }`}
-        >
-          <PenLine size={14} />
-          {t('calendar.bdManual')}
-        </button>
-      </div>
+      <Tabs<'import' | 'manual'>
+        value={tab}
+        onChange={setTab}
+        ariaLabel={t('calendar.manager.birthdaysAdd')}
+        options={[
+          { value: 'import', label: t('calendar.bdImport'), icon: Import },
+          { value: 'manual', label: t('calendar.bdManual'), icon: PenLine },
+        ]}
+      />
 
       {tab === 'import' ? (
         <BirthdayImportPanel
@@ -7566,17 +7544,15 @@ function ConflictModal({
 
                 {!proposeOpenFor && (
                   <div className="grid grid-cols-2 gap-2 mt-3">
-                    <button
-                      onClick={() => onAccept(c)}
-                      className="px-3 py-1.5 rounded-lg bg-accent hover:bg-accent/90 text-accent-fg text-xs font-bold"
-                    >
+                    <Button size="sm" onClick={() => onAccept(c)} className="text-xs font-bold">
                       {t('calendar.conflictActionAccept')}
-                    </button>
+                    </Button>
                     {hasActionableTarget && (
                       <Button
+                        variant="danger"
                         size="sm"
                         onClick={() => onDecline(c, suggestedTarget)}
-                        className="bg-danger hover:bg-danger/90 focus-visible:ring-danger text-xs font-bold"
+                        className="text-xs font-bold"
                       >
                         {t('calendar.conflictActionDecline')}
                       </Button>
@@ -7585,7 +7561,7 @@ function ConflictModal({
                       <Button
                         size="sm"
                         onClick={() => openPropose(c, suggestedTarget)}
-                        className="bg-accent text-xs font-bold"
+                        className="text-xs font-bold"
                       >
                         {t('calendar.conflictActionPropose')}
                       </Button>
@@ -7594,7 +7570,7 @@ function ConflictModal({
                       variant="secondary"
                       size="sm"
                       onClick={() => onIgnore(c)}
-                      className="bg-surface-2 hover:bg-surface-2 text-fg-muted text-xs font-bold"
+                      className="text-xs font-bold"
                     >
                       {t('calendar.conflictActionIgnore')}
                     </Button>
@@ -7741,22 +7717,16 @@ function ProposalFormModal({ defaultDate, defaultStartTime, outbox, onSubmit, on
           </div>
           <div>
             <span className="text-xs font-medium text-fg-muted">{t('calendar.proposal.fieldDuration')}</span>
-            <div className="mt-1 grid grid-cols-4 gap-2">
-              {(["30min", "1h", "2h", "allday"] as const).map((d) => (
-                <button
-                  key={d}
-                  type="button"
-                  onClick={() => setDuration(d)}
-                  className={`px-2 py-2 rounded-lg text-xs font-medium transition-colors ${
-                    duration === d
-                      ? "bg-icon-pink-solid text-white"
-                      : "bg-surface text-fg-muted hover:bg-surface-2"
-                  }`}
-                >
-                  {t(`calendar.proposal.duration.${d}`)}
-                </button>
-              ))}
-            </div>
+            <ChoicePills<CalendarEvent["duration"]>
+              className="mt-1"
+              options={(["30min", "1h", "2h", "allday"] as const).map((d) => ({
+                value: d,
+                label: t(`calendar.proposal.duration.${d}`),
+              }))}
+              value={duration}
+              onChange={setDuration}
+              ariaLabel={t('calendar.proposal.fieldDuration')}
+            />
           </div>
           <TextField
             form="multiline"
@@ -7790,16 +7760,12 @@ function ProposalFormModal({ defaultDate, defaultStartTime, outbox, onSubmit, on
           )}
         </div>
         <div className="px-5 py-3 bg-background border-t border-line flex gap-2 justify-end">
-          <button onClick={onClose} className="px-3 py-2 rounded-lg bg-surface hover:bg-surface-2 text-fg-muted text-xs font-bold">
+          <Button variant="secondary" size="sm" onClick={onClose}>
             {t('common.cancel')}
-          </button>
-          <button
-            onClick={submit}
-            disabled={!canSubmit}
-            className="px-4 py-2 rounded-lg bg-icon-pink-solid disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold"
-          >
+          </Button>
+          <Button size="sm" onClick={submit} disabled={!canSubmit}>
             {t('calendar.proposal.send')}
-          </button>
+          </Button>
         </div>
       </motion.div>
     </motion.div>
