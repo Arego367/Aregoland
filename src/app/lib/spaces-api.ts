@@ -681,6 +681,11 @@ export interface SpaceSyncPayload {
   removedMembers?: { deviceId: string; removedAt: string }[];
   channels: unknown[];
   customRoles: unknown[];
+  // 925: Vom Gründer (oder einem Bevollmächtigten) signierter Nachweis über
+  // GENAU diese Matrix. Optional/abwärtskompatibel — fehlt er, behält der
+  // Empfänger seine lokale Matrix (`resolveIncomingRoleMatrix`), statt eine
+  // ungeprüfte zu übernehmen.
+  roleMatrix?: import('./space-role-matrix-signature').RoleMatrixGrant;
   // Aufgabe 213b: News-/Ankündigungs-/Event-Posts eines Raums (`space.posts`).
   // Vorher fehlte dieses Feld komplett — Posts wurden nie zwischen Mitgliedern
   // verteilt (jedes Mitglied sah nur selbst erstellte). Merge beim Empfänger:

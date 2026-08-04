@@ -26,6 +26,8 @@ import type { SpaceFeatures, SpaceReport, SpaceSyncPayload } from "@/app/lib/spa
 // Aufgabe 863: Rollen-/Gründer-Signatur. Nur TYPEN (kein Laufzeit-Import → kein
 // Zyklus, space-role-signature importiert Werte aus diesem Modul).
 import type { RoleGrant, FounderTransfer, RoleDelegation } from "@/app/lib/space-role-signature";
+// 925: Signatur der Rechte-Matrix — ebenfalls nur als TYP.
+import type { RoleMatrixGrant } from "@/app/lib/space-role-matrix-signature";
 
 export const AREGOLAND_OFFICIAL_ID = "__aregoland_official__";
 
@@ -322,6 +324,11 @@ export interface Space {
   // WIDERRUF (Vollmacht mit leeren Capabilities), damit er auch dann greift, wenn
   // ein Sender ihn in seinem Payload verschweigt.
   roleDelegations?: RoleDelegation[];
+  // 925: Vom Gründer (oder einem Bevollmächtigten) signierter Nachweis über die
+  // GANZE Rechte-Matrix (`customRoles` samt Häkchen). Reist im Sync mit; eine
+  // eingehende Matrix OHNE gültigen Nachweis wandert nicht mehr ein, die lokale
+  // bleibt stehen (`resolveIncomingRoleMatrix` in space-role-matrix-signature.ts).
+  roleMatrix?: RoleMatrixGrant;
   // Aufgabe 1209: Erben-Übergabe-Stand nach Hard-Delete des Gründer-Kontos.
   // Server-getrieben: setzt sich beim Empfang von `space_founder_deleted` /
   // `space_heir_advanced`, geht weg beim `space_heir_accepted` /
@@ -1115,6 +1122,11 @@ export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncP
     // Merge beim Empfänger via `mergeSpaceChannels` (Union per id).
     channels: filterChannelsForRecipient(space.channels, recipientId, space.members).map(ch => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, public: ch.public, createdAt: ch.createdAt })),
     customRoles: space.customRoles,
+    // 925: Der Nachweis über die Rechte-Matrix reist MIT ihr — ohne ihn nimmt
+    // kein Empfänger eine geänderte Matrix mehr an (er behielte die lokale).
+    // Geht an alle Empfänger, die auch die Matrix bekommen: er enthält nur
+    // öffentliches Schlüssel-Material + Signatur, nichts Zusätzliches.
+    roleMatrix: space.roleMatrix,
     // Aufgabe 213b: Posts (News/Ankündigungen/Events) mit-syncen, sonst sieht
     // jedes Mitglied nur selbst erstellte Beiträge. Merge beim Empfänger via
     // `mergeSpacePosts` (Union per id, Sammel-Felder vereinigt).

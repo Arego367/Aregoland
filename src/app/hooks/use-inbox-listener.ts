@@ -53,6 +53,8 @@ import { computeAccessChangeNotices } from "@/app/lib/space-access-notify";
 import { getCurrentHeirAtIndex } from "@/app/lib/space-heirs";
 // Aufgabe 863: Rollen-/Gründer-Signatur — Empfangs-Autorisierung.
 import { resolveIncomingFounderId, computeBestGrants, applyRosterRoles, monotonicFounderLastSeen, mergeRoleDelegations } from "@/app/lib/space-role-signature";
+// 925: Signatur der Rechte-Matrix — Empfangs-Gate für `customRoles`.
+import { resolveIncomingRoleMatrix, canonicalRoleMatrix } from "@/app/lib/space-role-matrix-signature";
 import { SpaceVersionStore } from "@/app/lib/gossip";
 import { notifySpacesChanged } from "@/app/lib/spaces-events";
 import { decideNotif } from "@/app/lib/notif-gate";
@@ -1429,6 +1431,11 @@ export function useInboxListener(args: InboxListenerArgs) {
                 // kennt (vorher fehlte das Feld hier).
                 channels: filterChannelsForRecipient(space.channels, msg.requester_id, space.members).map((ch: any) => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, public: ch.public, createdAt: ch.createdAt })),
                 customRoles: space.customRoles ?? [],
+                // 925: Den Nachweis über die Matrix mitschicken — wie
+                // buildSyncPayload. Ohne ihn nimmt der Anfrager die Matrix nicht
+                // an (fail-closed) und ein frisch beigetretenes Gerät sähe die
+                // eigenen Rollen des Hauses nie.
+                roleMatrix: space.roleMatrix,
                 // Aufgabe 213b: Posts mit-syncen (Antwort auf space_sync_request),
                 // sonst sieht das anfragende Mitglied nur selbst erstellte Beiträge.
                 // 237e: Pro Anfrager auf das filtern, was seine Rolle sehen darf
@@ -1629,6 +1636,26 @@ export function useInboxListener(args: InboxListenerArgs) {
             const bestGrants863 = await computeBestGrants(
               msg.space_id, resolvedFounderId863, snap863?.members, msg.members as any[], delegations863,
             );
+            // 925: Rechte-Matrix (`customRoles` samt Häkchen) — bis hierher wurde
+            // sie ROH aus dem Paket übernommen, wer eine echte eigene Rolle trug,
+            // konnte ihr also per manipuliertem Sync beliebige Rechte anhängen.
+            // Jetzt löst das Gate auf: nur eine gültig unterschriebene Matrix
+            // (Gründer oder Bevollmächtigter, neuer als die lokale) löst die
+            // lokale ab; sonst bleibt die lokale stehen (Bestandsschutz).
+            const matrix925 = await resolveIncomingRoleMatrix({
+              spaceId: msg.space_id,
+              founderId: resolvedFounderId863,
+              localCustomRoles: snap863?.customRoles,
+              localGrant: snap863?.roleMatrix,
+              incomingCustomRoles: msg.customRoles,
+              incomingGrant: (msg as any).roleMatrix,
+              knownDelegations: delegations863,
+              now: Date.now(),
+            });
+            // Kanonische Form des Schnappschuss-Stands — der Nebenläufigkeits-
+            // Guard unten vergleicht damit, ob ein Fremd-Schreiber die Matrix
+            // während der Krypto-Prüfung geändert hat.
+            const matrixSnapCanon925 = canonicalRoleMatrix(snap863?.customRoles);
 
             const deletedSpaces: string[] = JSON.parse(localStorage.getItem('aregoland_deleted_spaces') ?? '[]');
             if (deletedSpaces.includes(msg.space_id)) return;
@@ -1793,7 +1820,22 @@ export function useInboxListener(args: InboxListenerArgs) {
               // 237g: Räume analog — eingehenden Stand rollen-gefiltert (gleiche
               // Sicht wie das Organigramm), dann per Union mergen (`mergeSpaceRooms`).
               rooms: mergeSpaceRooms((existing[idx]?.rooms ?? existing[idx]?.subrooms) ?? [], filterRoomsForRecipient(((msg.rooms ?? (msg as any).subrooms) as any[]) ?? [], identity?.deviceId, mergedMembers, msg.founderId)),
-              customRoles: msg.customRoles ?? [],
+              // 925: Rechte-Matrix aus dem Empfangs-Gate (oben). Zwei Guards, beide
+              // wie beim Gründer/den Vollmachten: (a) das Ergebnis gilt nur, wenn am
+              // Ende auch der Gründer gespeichert wird, gegen den es aufgelöst wurde
+              // — sonst bliebe die lokale Matrix; (b) hat ein Fremd-Schreiber die
+              // Matrix seit dem Schnappschuss geändert (lokale Bearbeitung während
+              // der Krypto-Prüfung), gilt SEINE Fassung, nicht die überholte.
+              ...(() => {
+                const local = existing[idx];
+                const sameFounder = founderIdToStore863 === resolvedFounderId863;
+                const untouched = canonicalRoleMatrix(local?.customRoles) === matrixSnapCanon925
+                  && (local?.roleMatrix?.updated_at ?? null) === (snap863?.roleMatrix?.updated_at ?? null);
+                if (sameFounder && untouched) {
+                  return { customRoles: matrix925.customRoles, roleMatrix: matrix925.roleMatrix };
+                }
+                return { customRoles: local?.customRoles ?? [], roleMatrix: local?.roleMatrix };
+              })(),
               tags: msg.tags ?? [],
               visibility: msg.visibility ?? 'private',
               // 681 (Parität zum früheren Meta-WS-Merge, 1258d): FSK-Stufe aus dem

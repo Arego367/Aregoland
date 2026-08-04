@@ -237,6 +237,9 @@ import {
   entitledRoleManagers,
   type RoleDelegation,
 } from "@/app/lib/space-role-signature";
+// 925: Signatur der Rechte-Matrix — jede Änderung an den eigenen Rollen (und
+// ihren Häkchen) wird unterschrieben, sonst nimmt sie kein anderes Gerät an.
+import { signSpaceRoleMatrix, roleMatrixIsCurrent } from "@/app/lib/space-role-matrix-signature";
 // 898: Wer die Haus-Wolke verwalten darf (CAP_MANAGE-Notiz des Gründers), darf
 // auch die Raum-Wolke-Rechte vergeben — der Kreis speist den Vollmacht-Planer.
 import { loadDelegationPolicy } from "@/app/lib/space-cloud-delegation-policy";
@@ -2540,6 +2543,40 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setSpaces(after);
   };
 
+  // 925: BESTANDS-NACHBEGLAUBIGUNG der Rechte-Matrix (nur Gründer-Gerät). Eine
+  // Matrix aus der Zeit vor 925 trägt keinen Nachweis — sie bleibt lokal gültig,
+  // würde aber von keinem aktualisierten Gerät mehr angenommen. Der Gründer
+  // unterschreibt sie darum still nach; danach propagiert sie wieder normal.
+  // Greift ebenso, wenn eine Änderung ohne Nachweis gespeichert wurde (z.B. weil
+  // beim Bearbeiten noch kein Konto-Zertifikat da war) oder wenn der Gründer
+  // gewechselt hat (der alte Nachweis trägt den alten `founder_id`).
+  //
+  // Bewusst nur der Gründer-Pfad — wie die Nachbeglaubigung der Raum-Rechte
+  // (898): ein Bevollmächtigter unterschreibt die Matrix nur, wenn er sie selbst
+  // bearbeitet, nicht ungefragt einen vorgefundenen Stand. Touch-frei
+  // (`allowTouch:false`): passiert nur, wenn schon ein Konto-Zertifikat da ist;
+  // sonst holt die erste bewusste Rollen-Bearbeitung den Beglaubigungs-Touch
+  // nach. Idempotent (`roleMatrixIsCurrent` ist danach true) — der spaces-Effekt
+  // läuft also nicht endlos.
+  const maintainRoleMatrix = async (spaceId: string) => {
+    if (!identity) return;
+    const sp = loadSpaces().find(s => s.id === spaceId);
+    if (!sp || sp.founderId !== identity.deviceId) return;
+    if (roleMatrixIsCurrent(sp)) return;
+    const grant = await signSpaceRoleMatrix(sp, { allowTouch: false });
+    if (!grant) return;   // kein Zertifikat → beim nächsten Lauf erneut
+    // Frisch re-lesen (der Stand kann sich seit dem Signieren geändert haben) und
+    // nur anheften, wenn der Nachweis noch zur gespeicherten Matrix passt — ohne
+    // Versions-Bump/Sync-Churn; er reist mit dem nächsten Sync mit.
+    const after = loadSpaces();
+    const idx = after.findIndex(s => s.id === spaceId);
+    if (idx < 0 || after[idx].founderId !== identity.deviceId) return;
+    if (!roleMatrixIsCurrent({ ...after[idx], roleMatrix: grant })) return;
+    after[idx] = { ...after[idx], roleMatrix: grant };
+    saveSpaces(after);
+    setSpaces(after);
+  };
+
   // 814: Haus-Bilder auf den Ref-Stand bringen. (a) Nachladen: liegt im
   // Ref-Store ein neuerer Stand als lokal geladen (frischer Sync, gescheiterter
   // früherer Versuch), holt ensureSpaceImagesLoaded die Bytes aus dem
@@ -2557,6 +2594,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         void migrateLocalImagesToRefs(sp.id, myId);
         void backfillRoleGrants(sp.id);
         void maintainRoleDelegations(sp.id);
+        void maintainRoleMatrix(sp.id);
       }
     }
   }, [spaces, identity]);
@@ -9338,6 +9376,21 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 onShowToast?.(t('spaces.changeSaved'), "info");
               };
 
+              // 925: Auto-Save für Änderungen an der RECHTE-MATRIX (Rolle anlegen,
+              // umbenennen, Rechte ändern, löschen). Der Nachweis muss MIT der
+              // Änderung reisen — ohne ihn behalten alle anderen Geräte ihre alte
+              // Matrix. `allowTouch`, weil es eine bewusste Bedien-Aktion ist
+              // (einmaliger Beglaubigungs-Touch auf Fingerabdruck-Konten).
+              // Scheitert das Unterschreiben (kein Konto-Zertifikat, keine
+              // Berechtigung), wird trotzdem lokal gespeichert — wie beim
+              // Rollen-Grant (863): die Änderung gilt hier, propagiert aber erst,
+              // wenn das Gründer-Gerät sie nachbeglaubigt (`maintainRoleMatrix`).
+              const saveRoleSettings = (updated: Space) => {
+                void signSpaceRoleMatrix(updated, { allowTouch: true })
+                  .then(grant => saveSettings(grant ? { ...updated, roleMatrix: grant } : updated))
+                  .catch(() => saveSettings(updated));
+              };
+
               // SettingsSection (stabil definiert ausserhalb) mit settingsOpen + toggleSection
 
               return (
@@ -10052,7 +10105,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     ...cleaned,
                                     customRoles: (cleaned.customRoles ?? []).filter(r => r.id !== cr.id),
                                   };
-                                  saveSettings(updated);
+                                  // 925: Matrix-Änderung → mit Nachweis speichern.
+                                  saveRoleSettings(updated);
                                   // 182j: Rolle-Löschen stuft betroffene Mitglieder auf
                                   // guest zurück und streicht den Rollen-Namen aus den
                                   // Kanal-readRoles — beides entzieht Lese-Zugriff, also
@@ -10203,7 +10257,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 const remapped = oldRole && oldRole.name !== trimmedName
                                   ? renameRoleInSpace(selectedSpace, oldRole.name, trimmedName)
                                   : selectedSpace;
-                                saveSettings({
+                                // 925: Matrix-Änderung → mit Nachweis speichern.
+                                saveRoleSettings({
                                   ...remapped,
                                   customRoles: (remapped.customRoles ?? []).map(r =>
                                     r.id === editingRoleId ? { ...r, name: trimmedName, color: newRoleColor, permissions: perms } : r
@@ -10216,7 +10271,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   color: newRoleColor,
                                   permissions: perms,
                                 };
-                                saveSettings({ ...selectedSpace, customRoles: [...(selectedSpace.customRoles ?? []), role] });
+                                // 925: Matrix-Änderung → mit Nachweis speichern.
+                                saveRoleSettings({ ...selectedSpace, customRoles: [...(selectedSpace.customRoles ?? []), role] });
                               }
                               setNewRoleName(""); setNewRoleColor("blue");
                               setNewRolePerms({ inviteMembers: false, removeMembers: false, manageChats: false, postNews: false, createEvents: false, reactNews: false, viewSettings: false, visibleSettingsSections: [], manageSchedule: false, reportAbsence: false, viewAbsenceDetails: false, manageBookingSlots: false, moderateCalls: false, manageRoles: false });

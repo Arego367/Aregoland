@@ -1,0 +1,361 @@
+// Aufgabe 925 — Signatur der RECHTE-MATRIX eines Hauses.
+//
+// Die Matrix (`space.customRoles` mit ihren Häkchen: „darf Rollen verwalten",
+// „darf Mitglieder entfernen", „darf Meldungen sehen" …) reiste im Haus-Sync
+// UNSIGNIERT und wurde beim Empfang ROH ersetzt — das einzige Tor davor war die
+// Versionsnummer, und die setzt der Absender selbst. Wer eine echte eigene Rolle
+// trug (vom Gründer vergeben), konnte ihr damit nachträglich BELIEBIGE Rechte
+// anhängen, auf allen Geräten inklusive dem des Gründers.
+//
+// Der Test fährt den ECHTEN Modul-Code und sichert ab:
+//   • Kanonische Form: gleiche Matrix → gleiche Bytes (Reihenfolge egal), jede
+//     inhaltliche Änderung → andere Bytes, und die SPEICHER-Runde (Normalisierung
+//     in `loadSpaces`) verändert sie nicht (sonst bräche die Unterschrift beim
+//     Weitersenden — Lehre „gespeicherte Form ≠ signierte Form").
+//   • Nachweis: Gründer signiert, Empfänger prüft; fremder Gründer, fremdes Haus,
+//     abgeschriebener Nachweis mit veränderter Matrix, Zukunfts-Stempel → alles ab.
+//   • Empfangs-Gate: die manipulierte Matrix wird verworfen (lokale bleibt),
+//     die echte greift, ein Replay eines älteren Nachweises verliert, und ein
+//     BESTANDS-Haus (noch ohne Nachweis) verliert seine Rollen-Rechte NICHT.
+//   • Vollmacht-Pfad: ein Bevollmächtigter darf unterschreiben; nach dem WIDERRUF
+//     wird ein neu eingehender Nachweis abgelehnt, der lokal gespeicherte bleibt;
+//     die Raum-Rechte-Befugnis allein reicht NICHT (Capability-Trennung).
+//
+// Läuft als:  npx tsx tests/space-role-matrix-signature.smoke.mjs
+
+// ── Browser-Globals + localStorage-Shim (vor den Imports) ────────────────────
+const store = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => store.set(k, String(v)),
+  removeItem: (k) => store.delete(k),
+  clear: () => store.clear(),
+  key: (i) => Array.from(store.keys())[i] ?? null,
+  get length() { return store.size; },
+};
+globalThis.window = globalThis;
+globalThis.location = { protocol: "https:", host: "localhost", hostname: "localhost", href: "https://localhost/", origin: "https://localhost" };
+globalThis.document = { addEventListener() {}, removeEventListener() {}, createElement() { return { style: {} }; }, documentElement: { style: {} }, body: {} };
+try { Object.defineProperty(globalThis, "navigator", { value: { userAgent: "node", language: "de", onLine: true }, configurable: true }); } catch { /* schon gesetzt */ }
+globalThis.addEventListener = () => {};
+globalThis.removeEventListener = () => {};
+globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+
+const { generateIdentityKeyPair, exportKeyPairAsJWK, deriveDeviceIdFromJwk } = await import("../src/app/auth/crypto.ts");
+const { ensureAccountKeyCert } = await import("../src/app/lib/account-key-cert.ts");
+const {
+  createRoleDelegation, CAP_ASSIGN_ROLES, CAP_ASSIGN_ROOM_RIGHTS,
+} = await import("../src/app/lib/space-role-signature.ts");
+const {
+  canonicalRoleMatrix, createRoleMatrixGrant, verifyRoleMatrixGrant,
+  resolveRoleMatrixSigner, signSpaceRoleMatrix, roleMatrixIsCurrent,
+  resolveIncomingRoleMatrix, MAX_ROLE_MATRIX_ENTRIES,
+} = await import("../src/app/lib/space-role-matrix-signature.ts");
+const { loadSpaces } = await import("../src/app/lib/spaces-domain.ts");
+
+let failed = 0;
+function ok(cond, msg) { if (cond) { console.log(`✓ ${msg}`); } else { failed++; console.error(`✗ ${msg}`); } }
+
+// ── Identitäten: Gründer, Bevollmächtigter, Angreifer ────────────────────────
+async function makeIdentity() {
+  const idPair = await generateIdentityKeyPair();
+  const { publicKeyJwk: idPub, privateKeyJwk: idPriv } = await exportKeyPairAsJWK(idPair);
+  const deviceId = await deriveDeviceIdFromJwk(idPub); // 24-hex, self-zertifizierend
+  const acctPair = await generateIdentityKeyPair();
+  const { publicKeyJwk: acctPub, privateKeyJwk: acctPriv } = await exportKeyPairAsJWK(acctPair);
+  return { deviceId, idPub, idPriv, acctPub, acctPriv };
+}
+
+async function signAs(id) {
+  store.set("aregoland_identity", JSON.stringify({
+    deviceId: id.deviceId, publicKeyJwk: id.idPub, privateKeyJwk: id.idPriv, keyType: "jwk",
+    displayName: "T", createdAt: "2026-01-01T00:00:00.000Z",
+  }));
+  store.set("aregoland_account_key", JSON.stringify({
+    publicKeyJwk: id.acctPub, privateKeyJwk: id.acctPriv, createdAt: "2026-01-01T00:00:00.000Z",
+  }));
+  store.delete("aregoland_account_key_cert");
+  const cert = await ensureAccountKeyCert({ allowTouch: false }); // Software → touch-frei
+  if (!cert) throw new Error("cert-setup-failed");
+}
+
+const founder = await makeIdentity();
+const delegate = await makeIdentity();
+const attacker = await makeIdentity();
+const SPACE = "space-925";
+const T0 = Date.parse("2026-07-01T12:00:00.000Z");
+const DAY = 24 * 60 * 60 * 1000;
+
+/** Eine Rolle mit allen Häkchen aus, außer den benannten. */
+function role(id, name, on = []) {
+  const perms = {
+    inviteMembers: false, removeMembers: false, manageChats: false, postNews: false,
+    createEvents: false, reactNews: false, viewSettings: false, visibleSettingsSections: [],
+    manageSchedule: false, reportAbsence: false, viewAbsenceDetails: false,
+    manageBookingSlots: false, moderateCalls: false, manageRoles: false,
+  };
+  for (const k of on) perms[k] = true;
+  return { id, name, color: "blue", permissions: perms };
+}
+
+// Die echte Matrix des Hauses: „Betreuer" darf Neuigkeiten schreiben — mehr nicht.
+const MATRIX = [role("role-1", "Betreuer", ["postNews"])];
+// Die manipulierte Fassung: derselben echten Rolle sind Rechte angehängt.
+const MATRIX_TAMPERED = [role("role-1", "Betreuer", ["postNews", "manageRoles", "removeMembers"])];
+
+// ── 1) Kanonische Form ───────────────────────────────────────────────────────
+console.log("\n── Kanonische Form ──");
+ok(canonicalRoleMatrix(MATRIX) === canonicalRoleMatrix([...MATRIX]), "gleiche Matrix → gleiche Bytes");
+ok(canonicalRoleMatrix(MATRIX) !== canonicalRoleMatrix(MATRIX_TAMPERED), "ein zusätzliches Häkchen → andere Bytes");
+ok(canonicalRoleMatrix([]) === canonicalRoleMatrix(undefined), "leere und fehlende Matrix sind dasselbe");
+{
+  // Reihenfolge der Rollen und der sichtbaren Sektionen darf nichts ändern.
+  const a = [role("role-1", "A", ["postNews"]), role("role-2", "B", ["viewSettings"])];
+  const b = [role("role-2", "B", ["viewSettings"]), role("role-1", "A", ["postNews"])];
+  ok(canonicalRoleMatrix(a) === canonicalRoleMatrix(b), "Rollen-Reihenfolge ist egal");
+  const s1 = [{ ...role("role-3", "C", ["viewSettings"]), permissions: { ...role("role-3", "C", ["viewSettings"]).permissions, visibleSettingsSections: ["roles", "tags"] } }];
+  const s2 = [{ ...role("role-3", "C", ["viewSettings"]), permissions: { ...role("role-3", "C", ["viewSettings"]).permissions, visibleSettingsSections: ["tags", "roles", "tags"] } }];
+  ok(canonicalRoleMatrix(s1) === canonicalRoleMatrix(s2), "Sektions-Reihenfolge/Dopplung ist egal");
+  const s3 = [{ ...role("role-3", "C", ["viewSettings"]), permissions: { ...role("role-3", "C", ["viewSettings"]).permissions, visibleSettingsSections: ["tags"] } }];
+  ok(canonicalRoleMatrix(s1) !== canonicalRoleMatrix(s3), "eine andere Sektions-MENGE → andere Bytes");
+}
+ok(canonicalRoleMatrix("nope") === null, "Nicht-Liste → unbrauchbar");
+ok(canonicalRoleMatrix(Array.from({ length: MAX_ROLE_MATRIX_ENTRIES + 1 }, (_, i) => role(`r${i}`, `R${i}`))) === null,
+  "über der Rollen-Obergrenze → unbrauchbar (kein Einfrieren durch Flut-Payload)");
+
+// SPEICHER-RUNDE: die Normalisierung in `loadSpaces` füllt fehlende Häkchen mit
+// `false` auf. Käme dabei eine andere kanonische Form heraus, bräche die
+// Unterschrift beim bloßen Weitersenden aus dem Speicher.
+{
+  const sparse = [{ id: "role-1", name: "Betreuer", color: "blue", permissions: { postNews: true } }];
+  store.set("aregoland_spaces", JSON.stringify([{
+    id: SPACE, name: "Haus", description: "", template: "community", color: "c",
+    founderId: founder.deviceId, members: [], posts: [], channels: [], rooms: [],
+    customRoles: sparse, tags: [], createdAt: "2026-01-01T00:00:00.000Z", visibility: "private", fsk: 18,
+  }]));
+  const loaded = loadSpaces().find((s) => s.id === SPACE);
+  ok(!!loaded, "Haus aus dem Speicher gelesen");
+  ok(canonicalRoleMatrix(loaded.customRoles) === canonicalRoleMatrix(sparse),
+    "Speicher-Runde (loadSpaces-Normalisierung) verändert die kanonische Form NICHT");
+  ok(canonicalRoleMatrix(loaded.customRoles) === canonicalRoleMatrix(MATRIX),
+    "aufgefüllte Häkchen ergeben dieselbe Matrix wie die ausgeschriebene");
+  store.delete("aregoland_spaces");
+}
+
+// ── 2) Gründer-Nachweis ──────────────────────────────────────────────────────
+console.log("\n── Gründer-Nachweis ──");
+await signAs(founder);
+const grant = await createRoleMatrixGrant({
+  spaceId: SPACE, customRoles: MATRIX, founderId: founder.deviceId, updatedAt: T0,
+});
+ok(!!grant, "Gründer unterschreibt die Matrix");
+ok(grant.founder_id === founder.deviceId && !grant.issuer_id, "Gründer-Pfad (kein Bevollmächtigter)");
+ok(grant.matrix === canonicalRoleMatrix(MATRIX), "der Nachweis trägt die kanonische Form der Matrix");
+const expectOk = { spaceId: SPACE, founderId: founder.deviceId, customRoles: MATRIX, now: T0 + 1000 };
+ok(await verifyRoleMatrixGrant(grant, expectOk), "gültiger Nachweis wird akzeptiert");
+ok(!(await verifyRoleMatrixGrant(grant, { ...expectOk, founderId: attacker.deviceId })), "gegen falschen Gründer → abgelehnt");
+ok(!(await verifyRoleMatrixGrant(grant, { ...expectOk, spaceId: "anderes-haus" })), "für falsches Haus → abgelehnt");
+
+// KERNZIEL: echten Nachweis abschreiben, Matrix drumherum verändern.
+ok(!(await verifyRoleMatrixGrant(grant, { ...expectOk, customRoles: MATRIX_TAMPERED })),
+  "echter Nachweis + manipulierte Matrix → abgelehnt");
+ok(!(await verifyRoleMatrixGrant({ ...grant, matrix: canonicalRoleMatrix(MATRIX_TAMPERED) }, { ...expectOk, customRoles: MATRIX_TAMPERED })),
+  "Matrix IM Nachweis mitgefälscht (Signatur bricht) → abgelehnt");
+ok(!(await verifyRoleMatrixGrant({ ...grant, updated_at: T0 + 5 * DAY }, expectOk)),
+  "Stempel nachträglich hochgedreht (Signatur bricht) → abgelehnt");
+
+// Zukunfts-Stempel: sonst überstimmte er per LWW jede spätere echte Änderung.
+const futureGrant = await createRoleMatrixGrant({
+  spaceId: SPACE, customRoles: MATRIX_TAMPERED, founderId: founder.deviceId, updatedAt: T0 + 60 * 60 * 1000,
+});
+ok(!(await verifyRoleMatrixGrant(futureGrant, { spaceId: SPACE, founderId: founder.deviceId, customRoles: MATRIX_TAMPERED, now: T0 })),
+  "weit vorausdatierter Nachweis → abgelehnt");
+
+// Angreifer unterschreibt „seine" Matrix.
+await signAs(attacker);
+const fakeGrant = await createRoleMatrixGrant({
+  spaceId: SPACE, customRoles: MATRIX_TAMPERED, founderId: attacker.deviceId, updatedAt: T0 + DAY,
+});
+ok(!!fakeGrant, "Angreifer kann für SICH unterschreiben");
+ok(!(await verifyRoleMatrixGrant(fakeGrant, { spaceId: SPACE, founderId: founder.deviceId, customRoles: MATRIX_TAMPERED, now: T0 + DAY })),
+  "Angreifer-Nachweis (fremder Gründer) → gegen echten Gründer abgelehnt");
+// Und ohne Gründerschaft/Vollmacht entsteht gar kein Nachweis auf das echte Haus.
+ok((await createRoleMatrixGrant({ spaceId: SPACE, customRoles: MATRIX_TAMPERED, founderId: founder.deviceId, updatedAt: T0 + DAY })) === null,
+  "Nicht-Gründer ohne Vollmacht bekommt keinen Nachweis (fail-closed)");
+
+// ── 3) Empfangs-Gate ─────────────────────────────────────────────────────────
+console.log("\n── Empfangs-Gate (resolveIncomingRoleMatrix) ──");
+const base = { spaceId: SPACE, founderId: founder.deviceId, knownDelegations: [] };
+
+// (a) KERNZIEL: manipulierte Matrix OHNE Nachweis gegen einen unterschriebenen Stand.
+{
+  const res = await resolveIncomingRoleMatrix({
+    ...base, localCustomRoles: MATRIX, localGrant: grant,
+    incomingCustomRoles: MATRIX_TAMPERED, incomingGrant: undefined, now: T0 + DAY,
+  });
+  ok(res.via === "local", "unsignierte Änderung → lokale Matrix bleibt");
+  ok(canonicalRoleMatrix(res.customRoles) === canonicalRoleMatrix(MATRIX), "die angehängten Rechte kommen nicht an");
+  ok(res.roleMatrix === grant, "der eigene Nachweis bleibt angeheftet");
+}
+
+// (b) Angreifer legt SEINEN Nachweis bei.
+{
+  const res = await resolveIncomingRoleMatrix({
+    ...base, localCustomRoles: MATRIX, localGrant: grant,
+    incomingCustomRoles: MATRIX_TAMPERED, incomingGrant: fakeGrant, now: T0 + DAY,
+  });
+  ok(res.via === "local" && canonicalRoleMatrix(res.customRoles) === canonicalRoleMatrix(MATRIX),
+    "selbst unterschriebene Matrix eines Mitglieds → verworfen");
+}
+
+// (c) Echte, neuere Gründer-Änderung greift.
+await signAs(founder);
+const MATRIX_V2 = [role("role-1", "Betreuer", ["postNews", "createEvents"]), role("role-2", "Kasse", ["viewSettings"])];
+const grantV2 = await createRoleMatrixGrant({
+  spaceId: SPACE, customRoles: MATRIX_V2, founderId: founder.deviceId, updatedAt: T0 + DAY,
+});
+{
+  const res = await resolveIncomingRoleMatrix({
+    ...base, localCustomRoles: MATRIX, localGrant: grant,
+    incomingCustomRoles: MATRIX_V2, incomingGrant: grantV2, now: T0 + DAY + 1000,
+  });
+  ok(res.via === "incoming" && canonicalRoleMatrix(res.customRoles) === canonicalRoleMatrix(MATRIX_V2),
+    "echte, neuere Gründer-Matrix → übernommen");
+  ok(res.roleMatrix === grantV2, "und ihr Nachweis wandert mit");
+}
+
+// (d) Replay: ein ECHTER, aber älterer Nachweis darf die neuere Lage nicht zurückdrehen.
+{
+  const res = await resolveIncomingRoleMatrix({
+    ...base, localCustomRoles: MATRIX_V2, localGrant: grantV2,
+    incomingCustomRoles: MATRIX, incomingGrant: grant, now: T0 + 2 * DAY,
+  });
+  ok(res.via === "local" && canonicalRoleMatrix(res.customRoles) === canonicalRoleMatrix(MATRIX_V2),
+    "Replay eines älteren echten Nachweises → verliert per LWW");
+}
+
+// (e) BESTANDS-Haus: lokal noch ohne Nachweis, Gegenseite auch → nichts geht verloren.
+{
+  const res = await resolveIncomingRoleMatrix({
+    ...base, localCustomRoles: MATRIX, localGrant: undefined,
+    incomingCustomRoles: MATRIX_TAMPERED, incomingGrant: undefined, now: T0 + DAY,
+  });
+  ok(res.via === "local" && canonicalRoleMatrix(res.customRoles) === canonicalRoleMatrix(MATRIX),
+    "Bestands-Haus behält seine Rollen-Rechte (kein Verlust beim Update)");
+  ok(res.roleMatrix === undefined, "ohne Nachweis wird auch keiner erfunden");
+}
+
+// (f) BESTANDS-Haus + nachbeglaubigte Matrix vom Gründer → wird übernommen.
+{
+  const res = await resolveIncomingRoleMatrix({
+    ...base, localCustomRoles: MATRIX, localGrant: undefined,
+    incomingCustomRoles: MATRIX_V2, incomingGrant: grantV2, now: T0 + DAY + 1000,
+  });
+  ok(res.via === "incoming" && !!res.roleMatrix, "nachbeglaubigte Matrix erreicht ein Bestands-Gerät");
+}
+
+// (g) Nachweis passt nicht zur mitgereisten Matrix (abgeschrieben) → lokal bleibt.
+{
+  const res = await resolveIncomingRoleMatrix({
+    ...base, localCustomRoles: MATRIX, localGrant: grant,
+    incomingCustomRoles: MATRIX_TAMPERED, incomingGrant: grantV2, now: T0 + 2 * DAY,
+  });
+  ok(res.via === "local", "echter Nachweis eines ANDEREN Stands + fremde Matrix → verworfen");
+}
+
+// ── 4) Vollmacht-Pfad ────────────────────────────────────────────────────────
+console.log("\n── Vollmacht-Pfad ──");
+await signAs(founder);
+const del = await createRoleDelegation({
+  spaceId: SPACE, delegateDeviceId: delegate.deviceId, capabilities: [CAP_ASSIGN_ROLES], now: T0,
+});
+ok(!!del, "Gründer stellt dem Bevollmächtigten eine Rollen-Vollmacht aus");
+const delRoomOnly = await createRoleDelegation({
+  spaceId: SPACE, delegateDeviceId: attacker.deviceId, capabilities: [CAP_ASSIGN_ROOM_RIGHTS], now: T0,
+});
+
+await signAs(delegate);
+const MATRIX_V3 = [role("role-1", "Betreuer", ["postNews", "createEvents", "manageChats"])];
+const grantDel = await createRoleMatrixGrant({
+  spaceId: SPACE, customRoles: MATRIX_V3, founderId: founder.deviceId,
+  updatedAt: T0 + 2 * DAY, delegation: del,
+});
+ok(!!grantDel && grantDel.issuer_id === delegate.deviceId, "Bevollmächtigter unterschreibt die Matrix");
+{
+  const res = await resolveIncomingRoleMatrix({
+    ...base, knownDelegations: [del],
+    localCustomRoles: MATRIX_V2, localGrant: grantV2,
+    incomingCustomRoles: MATRIX_V3, incomingGrant: grantDel, now: T0 + 2 * DAY + 1000,
+  });
+  ok(res.via === "incoming", "Matrix vom Bevollmächtigten → angenommen");
+}
+
+// Capability-Trennung: „darf Raum-Rechte vergeben" ist NICHT „darf die Matrix ändern".
+await signAs(attacker);
+const grantRoomOnly = await createRoleMatrixGrant({
+  spaceId: SPACE, customRoles: MATRIX_TAMPERED, founderId: founder.deviceId,
+  updatedAt: T0 + 3 * DAY, delegation: delRoomOnly,
+});
+{
+  const res = await resolveIncomingRoleMatrix({
+    ...base, knownDelegations: [delRoomOnly],
+    localCustomRoles: MATRIX_V2, localGrant: grantV2,
+    incomingCustomRoles: MATRIX_TAMPERED, incomingGrant: grantRoomOnly, now: T0 + 3 * DAY + 1000,
+  });
+  ok(res.via === "local", "nur Raum-Rechte-Befugnis → Matrix-Änderung abgelehnt");
+}
+
+// WIDERRUF: der Gründer nimmt die Vollmacht zurück.
+await signAs(founder);
+const revoke = await createRoleDelegation({
+  spaceId: SPACE, delegateDeviceId: delegate.deviceId, capabilities: [], now: T0 + 4 * DAY,
+});
+ok(!!revoke, "Gründer widerruft die Vollmacht");
+{
+  // Ein NEU eingehender Nachweis des Ex-Bevollmächtigten zählt nicht mehr —
+  // auch nicht in sein früheres Gültigkeitsfenster zurückdatiert.
+  const res = await resolveIncomingRoleMatrix({
+    ...base, knownDelegations: [del, revoke],
+    localCustomRoles: MATRIX_V2, localGrant: grantV2,
+    incomingCustomRoles: MATRIX_V3, incomingGrant: grantDel, now: T0 + 5 * DAY,
+  });
+  ok(res.via === "local", "nach dem Widerruf: neu eingehender Nachweis → abgelehnt");
+}
+{
+  // Was VOR dem Widerruf schon bei uns lag, bleibt stehen (Bestandsschutz).
+  const res = await resolveIncomingRoleMatrix({
+    ...base, knownDelegations: [del, revoke],
+    localCustomRoles: MATRIX_V3, localGrant: grantDel,
+    incomingCustomRoles: MATRIX_TAMPERED, incomingGrant: undefined, now: T0 + 5 * DAY,
+  });
+  ok(res.via === "local" && res.roleMatrix === grantDel,
+    "nach dem Widerruf: der schon gespeicherte Nachweis bleibt gültig");
+}
+
+// ── 5) Unterzeichner-Auflösung + Aktualitäts-Prüfung ─────────────────────────
+console.log("\n── Wer darf unterschreiben ──");
+{
+  const sp = { id: SPACE, founderId: founder.deviceId, customRoles: MATRIX_V2, roleDelegations: [del] };
+  await signAs(founder);
+  ok((await resolveRoleMatrixSigner({ spaceId: SPACE, founderId: founder.deviceId, roleDelegations: [del], myDeviceId: founder.deviceId, now: T0 + DAY })).allowed,
+    "der Gründer darf");
+  await signAs(delegate);
+  ok((await resolveRoleMatrixSigner({ spaceId: SPACE, founderId: founder.deviceId, roleDelegations: [del], myDeviceId: delegate.deviceId, now: T0 + DAY })).allowed,
+    "der Bevollmächtigte darf");
+  ok(!(await resolveRoleMatrixSigner({ spaceId: SPACE, founderId: founder.deviceId, roleDelegations: [del], myDeviceId: attacker.deviceId, now: T0 + DAY })).allowed,
+    "ein gewöhnliches Mitglied darf nicht");
+  ok(!(await resolveRoleMatrixSigner({ spaceId: SPACE, founderId: founder.deviceId, roleDelegations: [del, revoke], myDeviceId: delegate.deviceId, now: T0 + 5 * DAY })).allowed,
+    "nach dem Widerruf darf der Ex-Bevollmächtigte nicht mehr");
+  await signAs(attacker);
+  ok((await signSpaceRoleMatrix(sp, { now: T0 + DAY })) === null, "signSpaceRoleMatrix liefert Fremden nichts");
+  await signAs(founder);
+  const fresh = await signSpaceRoleMatrix(sp, { now: T0 + DAY });
+  ok(!!fresh, "signSpaceRoleMatrix unterschreibt für den Gründer");
+  ok(roleMatrixIsCurrent({ ...sp, roleMatrix: fresh }), "roleMatrixIsCurrent: frisch unterschrieben → aktuell");
+  ok(!roleMatrixIsCurrent({ ...sp, customRoles: MATRIX_V3, roleMatrix: fresh }), "Matrix danach geändert → nicht mehr aktuell");
+  ok(!roleMatrixIsCurrent({ ...sp, founderId: attacker.deviceId, roleMatrix: fresh }), "Gründer gewechselt → nicht mehr aktuell");
+  ok(!roleMatrixIsCurrent({ ...sp, roleMatrix: undefined }), "Bestands-Haus ohne Nachweis → nachbeglaubigen");
+}
+
+console.log(failed === 0 ? "\nAlle Prüfungen bestanden." : `\n${failed} Prüfung(en) fehlgeschlagen.`);
+process.exit(failed === 0 ? 0 : 1);

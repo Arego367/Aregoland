@@ -326,6 +326,26 @@ SMOKE_TESTS=(
   # verloren — dieselbe Klasse, die den Haus-Sync schon sechs Wochen tot gelegt
   # hat (814/815). Ohne Browser (~6 s).
   tests/space-room-rights-signature.smoke.mjs
+  # 925: RECHTE-MATRIX-Signatur — die dritte und letzte unsignierte Stelle im
+  # Haus-Sync. `customRoles` (die eigenen Rollen MIT ihren Haekchen) wurde beim
+  # Empfang ROH ersetzt; das einzige Tor davor war die Versionsnummer, die der
+  # Absender selbst setzt. Wer eine echte eigene Rolle trug (863 schuetzt nur, WER
+  # eine Rolle traegt, nicht WAS sie darf), konnte ihr per manipuliertem Sync
+  # beliebige Rechte anhaengen — auf allen Geraeten inklusive dem des Gruenders.
+  # Der Test faehrt den ECHTEN Modul-Code: manipulierte Matrix faellt weg, echte
+  # Gruender-/Bevollmaechtigten-Aenderung greift, Replay eines aelteren Nachweises
+  # verliert, und ein BESTANDS-Haus verliert seine Rollen-Rechte NICHT. Die
+  # Pruefung der kanonischen Form gegen die SPEICHER-Runde (loadSpaces-
+  # Normalisierung) MUSS hier stehen: waeren beide Formen verschieden, braeche die
+  # Unterschrift beim blossen Weitersenden aus dem Speicher und die Matrix froere
+  # haus-weit ein (Klasse "gespeicherte Form != signierte Form"). Gegenprobe vor
+  # dem Eintragen (jede Grenze einzeln entschaerft, jedes Mal rot): Matrix-Bindung
+  # raus -> 2 rot; Empfangs-Gate raus -> 4 rot; unsignierte Matrix uebernehmen ->
+  # 5 rot; Capability-Pruefung raus -> 2 rot; Widerruf-Durchsetzung raus -> 1 rot;
+  # Bestandsschutz raus -> 1 rot; Zukunfts-Grenze raus -> 1 rot; Rollen-Obergrenze
+  # raus -> 1 rot; Haekchen aus der kanonischen Form -> 3 rot; LWW raus -> 1 rot.
+  # Ohne Browser (~3 s).
+  tests/space-role-matrix-signature.smoke.mjs
   # GERAETE-ABGLEICH — Payload-GROESSE des Voll-Syncs (814): Bilder reisen als
   # Objekt-Speicher-Refs, nie mehr als Base64 inline. Die harte Schranke im
   # Test reisst sofort, wenn je wieder ein Bild inline in buildSyncPayload

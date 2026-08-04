@@ -358,11 +358,13 @@ const BUILTIN_ROLE_NAMES = new Set(["founder", "admin", "guest"]);
  *     (`applyRosterRoles`) — wer eine Custom-Rolle trägt, hat sie also vom
  *     Gründer bzw. einem Bevollmächtigten bekommen.
  *
- * REST-RISIKO (eigenes Folge-Thema, nicht hier lösbar): die Rechte-MATRIX
- * (`customRoles[].permissions`) ist selbst unsigniert und wird beim Empfang roh
- * ersetzt. Wer eine echte Custom-Rolle trägt, kann ihr per manipuliertem Sync
- * nachträglich `manageRoles` anhängen. Das betrifft ALLE Rechte (nicht nur
- * dieses) und gehört mit der Rechte-Matrix zusammen signiert.
+ * 925: Die zweite Eingabe — die Rechte-MATRIX (`customRoles[].permissions`) —
+ * ist inzwischen selbst nachweis-geschützt (`space-role-matrix-signature.ts`):
+ * eine eingehende Matrix ohne gültige Unterschrift wandert nicht mehr ein. Wer
+ * eine echte Custom-Rolle trägt, kann ihr also nicht mehr per manipuliertem Sync
+ * nachträglich `manageRoles` (oder irgendein anderes Recht) anhängen. Härtung 1
+ * bleibt trotzdem stehen: sie kostet nichts und deckt auch den Fall ab, dass
+ * eine Bestands-Matrix noch ohne Nachweis lokal liegt.
  */
 export function entitledRoleManagers(args: {
   members: readonly RoleMember[] | undefined;
