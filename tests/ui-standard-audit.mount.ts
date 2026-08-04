@@ -44,10 +44,26 @@ import { ThemeSettingsSections } from '@/app/components/settings/ThemeTab';
 import { AppLockSettingsSections } from '@/app/components/settings/AppLockTab';
 import ProfilesTab from '@/app/components/settings/ProfilesTab';
 import MenschenSettingsTab from '@/app/components/settings/MenschenSettingsTab';
+import ProfileScreen from '@/app/components/ProfileScreen';
+import WorldScreen from '@/app/components/WorldScreen';
+import MenschenScreen from '@/app/components/MenschenScreen';
+import CalendarScreen from '@/app/components/CalendarScreen';
 
 export const HOST_ID = 'ui-standard-audit-host';
 
 const NOOP = (): void => undefined;
+
+/**
+ * Die Kopf-Rueckrufe, die praktisch jeder Schirm verlangt (Zurueck, Profil,
+ * QR-Code, Einstellungen, Hilfe). Einmal hier statt in jedem Fall neu.
+ */
+const NAV = {
+  onBack: NOOP,
+  onOpenProfile: NOOP,
+  onOpenQRCode: NOOP,
+  onOpenSettings: NOOP,
+  onOpenHelp: NOOP,
+};
 
 /** Ein Testkontakt mit gueltigem Schluessel-Platzhalter. */
 const PUBLIC_KEY_JWK = {
@@ -532,6 +548,27 @@ export const CASES: Record<string, { deck: string; render: () => React.ReactElem
       } as never),
   },
 
+  'konto/profil-plattform': {
+    deck: '914',
+    open: ['button:has-text("Social-Link hinzufügen")'],
+    render: () => React.createElement(ProfileScreen, NAV as never),
+  },
+  'welt/neu-anlegen': {
+    deck: '915',
+    open: ['[aria-label="Menü"]', '[role="menuitem"]:has-text("Filter oder Liste anlegen")'],
+    render: () => React.createElement(WorldScreen, NAV as never),
+  },
+  'menschen/sperrliste': {
+    deck: '913',
+    open: ['[aria-label="Menü"]', '[role="menuitem"]:has-text("Aktive Sperren")'],
+    render: () => React.createElement(MenschenScreen, NAV as never),
+  },
+  'alltag/neuer-termin': {
+    deck: '912',
+    open: ['button:has-text("Neuer Termin")'],
+    render: () => React.createElement(CalendarScreen, NAV as never),
+  },
+
   // ── Baustein-Menue (0.1.33) — steckt in Haus, Wolke, Welt und Chat ──────
   'baustein/punkt-menue': {
     deck: '0.1.33',
@@ -610,6 +647,30 @@ export async function unmountCase(): Promise<void> {
     root = null;
   }
   document.getElementById(HOST_ID)?.remove();
+
+  // Den Nachlass des Dialog-Primitivs wegräumen. Solange ein Dialog offen ist,
+  // legt es `pointer-events: none` auf den Dokument-Rumpf (damit nichts
+  // dahinter anklickbar ist) und versteckt die Geschwister vor der
+  // Sprachausgabe. Beides raeumt es beim SCHLIESSEN wieder weg — wird der Baum
+  // aber mitten im offenen Zustand abgebaut, laeuft dieses Aufraeumen nie.
+  //
+  // Folge, und die war teuer zu finden: der Rumpf bleibt fuer immer
+  // klick-taub. Jeder spaetere Fall scheiterte dann still am ersten echten
+  // Klick und fiel auf das blosse Klick-Ereignis zurueck — das oeffnet ein
+  // Menue nicht, weil das auf `pointerdown` horcht. Einzeln lief jeder Fall,
+  // im Durchgang gingen genau die Menue-Faelle nicht auf.
+  document.body.style.pointerEvents = '';
+  document.body.removeAttribute('data-scroll-locked');
+  for (const el of Array.from(document.querySelectorAll('[aria-hidden="true"]'))) {
+    if (el.parentElement === document.body) el.removeAttribute('aria-hidden');
+  }
+  // Verwaiste Portal-Ebenen (Menue/Dialog), die ohne ihren Baum stehen blieben.
+  for (const el of Array.from(document.body.children)) {
+    if (el.matches('[data-radix-popper-content-wrapper]') || el.querySelector('[role="menu"], [role="dialog"], [role="alertdialog"]')) {
+      if (el.id !== 'root' && el.id !== 'boot-splash' && el.tagName !== 'SCRIPT') el.remove();
+    }
+  }
+
   await new Promise((resolve) => setTimeout(resolve, 60));
 }
 

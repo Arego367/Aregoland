@@ -47,13 +47,11 @@ const VIEWPORT = { width: 390, height: 844 };
  * paar Pixel Verschiebung die Zeile nicht umwirft.
  */
 const BEKANNTE_BEFUNDE: Record<string, string> = {
-
-  // Zurzeit leer: der erste Durchgang ist abgearbeitet. Die letzten vier Zeilen
-  // (Reiter-Editor in Menschen — Schliess-Kreuz 22 px, seiten-eigene
-  // Auswahl-Pillen 30 px hoch) sind mit dem Umzug auf die Mehrfachauswahl
-  // (0.1.38) weggefallen. Ein neuer Befund faerbt den Test ab hier sofort rot;
-  // eine Zeile kommt nur dazu, wenn dafuer eine Aufgabe laeuft.
-
+  // ── Alltag, Termin-Editor (Deckblatt 912 ist zu → Folge-Schritt an 919) ──
+  'alltag/neuer-termin · overflow · <input>':
+    'Datums-Feld 63 px breit bei 96 px Inhalt — angezeigt wird „04.08.:" statt des Datums',
+  'alltag/neuer-termin · tap · Fest': 'Prioritaets-Pille 28 px hoch',
+  'alltag/neuer-termin · tap · Als Standard speichern': 'Knopf 38 px hoch',
 };
 
 /** Nur diese Faelle nach `caseIds()` fragen — eine Quelle, keine zweite Liste. */
@@ -80,6 +78,12 @@ interface Measurement {
 }
 
 async function measure(page: Page, caseId: string, dark: boolean): Promise<Measurement> {
+  // Jeder Fall bekommt eine frische Seite. Ohne das faerben die Faelle
+  // aufeinander ab: das Dialog-Primitiv haengt waehrend eines offenen Dialogs
+  // Zustand an den Dokument-Rumpf, und wer den Baum im offenen Zustand abbaut,
+  // laesst davon etwas stehen. Einzeln lief dann jeder Fall, im Durchgang
+  // gingen die spaeteren nicht mehr auf — der teuerste Irrweg dieser Messung.
+  await page.goto('/');
   const trigger = await page.evaluate(
     async ({ caseId: id, dark: isDark }) => {
       const mount = await import('/tests/ui-standard-audit.mount.ts');
@@ -93,9 +97,37 @@ async function measure(page: Page, caseId: string, dark: boolean): Promise<Measu
   // aufklappen und dann der Knopf darin. Die Klicks muessen ECHTE sein — das
   // Menue-Primitiv horcht auf `pointerdown`, ein `element.click()` aus dem
   // Seiten-Kontext laesst es zu.
+  // Erst zur Ruhe kommen lassen. Mehrere Schirme rendern nach dem Mounten noch
+  // ein paarmal nach (sie fragen beim Start Daten ab); ein Klick mitten hinein
+  // findet den Knopf zwar, verliert ihn aber wieder, bevor er landet.
+  if (trigger.length > 0) await page.waitForTimeout(600);
+
   for (const step of trigger) {
-    await page.click(step);
-    await page.waitForTimeout(150);
+    const target = page.locator(step).first();
+    try {
+      // Normaler Weg: wartet auf sichtbar, bedienbar, in Ruhe.
+      await target.click({ timeout: 12_000 });
+    } catch {
+      try {
+        // Manche Schirme animieren dauernd (motion/react an den Listen-
+        // Eintraegen); auf einen „stabilen" Knopf zu warten wuerde nie enden.
+        await target.click({ force: true, timeout: 4_000 });
+      } catch {
+        try {
+          // Letzter Ausweg fuer einen Knopf, der staendig neu gerendert wird:
+          // das Klick-Ereignis direkt zustellen. Reicht fuer normale Knoepfe,
+          // NICHT fuer Menues — die horchen auf `pointerdown`.
+          await target.dispatchEvent('click', {}, { timeout: 4_000 });
+        } catch {
+          // Ausloeser gar nicht erreichbar. NICHT werfen: sonst reisst ein
+          // einzelner unerreichbarer Knopf den ganzen Durchgang ab, statt als
+          // ein Fall gemeldet zu werden. Es geht dann keine Portal-Ebene auf,
+          // und genau das klagt der erste Durchgang ein.
+          break;
+        }
+      }
+    }
+    await page.waitForTimeout(250);
   }
 
   return page.evaluate(async () => {
@@ -113,6 +145,11 @@ async function measure(page: Page, caseId: string, dark: boolean): Promise<Measu
 
 test.describe('Portal-Ebenen der Modul-Durchgaenge 911 bis 918', () => {
   test.use({ viewport: VIEWPORT });
+  // Jeder Durchgang faehrt ALLE Faelle ab (mounten, ggf. Ausloeser druecken,
+  // Einblendung abwarten, messen). Die 30 s aus playwright.config reichen dafuer
+  // nicht mehr — sie sind auf einen einzelnen Handgriff gerechnet, nicht auf
+  // dreissig hintereinander.
+  test.describe.configure({ timeout: 900_000 });
 
   test('jeder Fall geht wirklich auf und traegt Bedienelemente', async ({ page }) => {
     const ids = await allCaseIds(page);
