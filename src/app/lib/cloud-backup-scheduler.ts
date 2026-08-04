@@ -11,7 +11,8 @@
  * braucht keinen Live-Kanal, nur „ab und zu laufen".
  */
 
-import { runCloudBackup, isCloudBackupEnabled } from '@/app/lib/cloud-backup-engine';
+import { runCloudBackup, isCloudBackupEnabled, defaultCloudBackupDeps } from '@/app/lib/cloud-backup-engine';
+import { shouldDeferAutoUpload, subscribeAutoUploadPolicy } from '@/app/lib/auto-upload-policy';
 
 const PERIOD_MS = 5 * 60 * 1000; // alle 5 Minuten ein inkrementeller Lauf
 const DEBOUNCE_MS = 4000;        // kurze Sammelpause nach einem Auslöser
@@ -22,9 +23,15 @@ let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 
 async function runOnce(): Promise<void> {
   if (running || !isCloudBackupEnabled()) return;
+  // 939 — „Auch im Mobilfunk hochladen" ist aus und das Gerät hängt erkannt am
+  // Mobilfunk: der selbsttätige Lauf wartet aufs WLAN. Hier schon abbiegen und
+  // nicht erst im Motor, damit auch das „fertig"-Signal ausbleibt — daran hängt
+  // das Reduzieren lokaler Medien (851), das seinerseits die eigene Cloud
+  // listet. Nichts Selbsttätiges soll übers Mobilfunknetz gehen.
+  if (shouldDeferAutoUpload()) return;
   running = true;
   try {
-    await runCloudBackup();
+    await runCloudBackup(defaultCloudBackupDeps(), { auto: true });
     // Sicherungs-Lauf fertig → Interessenten benachrichtigen. „Behalten je Gerät"
     // (851) hängt sich hier ein: erst JETZT steht das eigene Cloud-Exemplar frisch
     // gesicherter Medien, erst jetzt darf ein „nur Vorschau"-Gerät sie lokal aufs
@@ -62,6 +69,9 @@ export function initCloudBackupScheduler(): void {
   // Wird der Abgleich eingeschaltet oder ein Cloud-Zugang gesetzt, gleich loslaufen.
   window.addEventListener('aregoland-cloud-backup-enabled-changed', () => schedule());
   window.addEventListener('aregoland-backup-cloud-access-updated', () => schedule());
+  // 939: Wieder im WLAN (oder „Auch im Mobilfunk hochladen" eingeschaltet) →
+  // sofort nachholen, statt bis zum nächsten Takt zu warten.
+  subscribeAutoUploadPolicy(() => schedule());
 }
 
 /** Manueller Sofort-Lauf (z.B. „Jetzt sichern"-Knopf) — ignoriert den Debounce. */

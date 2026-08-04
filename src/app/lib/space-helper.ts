@@ -24,6 +24,7 @@ import { getSigningKey } from '@/app/auth/identity';
 import { signData } from '@/app/auth/crypto';
 import { loadFsk } from '@/app/auth/fsk';
 import { signalingWsUrl } from '@/app/lib/server-base';
+import { isOnCellular } from '@/app/lib/network-type';
 
 
 const STORAGE_KEY = 'aregoland_network_helper';
@@ -79,30 +80,12 @@ export function listEnabledHelperSpaces(): string[] {
 }
 
 // ── Mobilfunk-Erkennung ──────────────────────────────────────────────────────
-// Network Information API ist nicht überall verfügbar (best effort). Ohne API
-// nehmen wir „kein Mobilfunk" an — der Default-Schutz greift dann nur dort, wo
-// der Browser/WebView die Info liefert (Android-WebView, Chromium).
-
-interface NetworkInformationLike {
-  type?: string;
-  effectiveType?: string;
-  addEventListener?: (type: string, cb: () => void) => void;
-  removeEventListener?: (type: string, cb: () => void) => void;
-}
-
-function getConnection(): NetworkInformationLike | null {
-  const nav = navigator as unknown as { connection?: NetworkInformationLike };
-  return nav.connection ?? null;
-}
-
-export function isOnCellular(): boolean {
-  const conn = getConnection();
-  if (!conn) return false;
-  if (conn.type) return conn.type === 'cellular';
-  // Fallback über effectiveType liefert keine sichere Mobilfunk-Aussage —
-  // konservativ als „nicht Mobilfunk" behandeln.
-  return false;
-}
+// Liegt in `network-type.ts` — DIESELBE Erkennung nutzt das selbsttätige
+// Hochladen in die eigene Wolke („Auch im Mobilfunk hochladen", Card 10.35).
+// Beide Schalter sollen sich für den Nutzer wie eine Sache verhalten, also darf
+// es dafür auch nur eine Antwort geben. Re-Export, damit bestehende Aufrufer
+// weiter über `space-helper` an sie kommen.
+export { isOnCellular };
 
 /** Soll der Helfer für dieses Haus gerade aktiv vermitteln? */
 export function shouldRelay(spaceId: string): boolean {

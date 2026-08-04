@@ -47,6 +47,9 @@ import {
 // 577s: Der MediaStore-Observer wird mit der Nest-Auto-Aufnahme geteilt — darum
 // über den Zähl-Koordinator ein-/ausschalten, nicht mehr direkt.
 import { acquireMediaObserver, releaseMediaObserver } from '@/app/lib/native/media-observer-coordinator';
+// 939: Das Foto-Backup lädt VON SELBST hoch — es wartet im Mobilfunk aufs WLAN,
+// solange „Auch im Mobilfunk hochladen" aus ist.
+import { shouldDeferAutoUpload, subscribeAutoUploadPolicy } from '@/app/lib/auto-upload-policy';
 
 const PHOTO_BACKUP_OBSERVER_OWNER = 'cloud-backup';
 
@@ -225,6 +228,28 @@ async function uploadOneItem(item: PhotoBackupItem, identity: UserIdentity, fold
   });
 }
 
+/**
+ * 939 — Die noch offenen Aufnahmen aufs WLAN warten lassen: sie wandern in die
+ * bestehende Warte-Liste auf der Platte (dieselbe wie bei einem Fehlversuch),
+ * damit sie einen App-Neustart überleben. KEIN Fehler, kein Verlust — nur „noch
+ * nicht dran". Zurück ins WLAN holt sie {@link drainRetryQueue}.
+ */
+function parkQueue(deviceId: string): void {
+  if (queue.length === 0) return;
+  const retries = loadRetryQueue(deviceId);
+  for (const it of queue) retries.push(it);
+  queue.length = 0;
+  saveRetryQueue(deviceId, retries);
+}
+
+/** Wartende Aufnahmen zurück in die Arbeits-Schlange (Start, WLAN wieder da). */
+function drainRetryQueue(deviceId: string): void {
+  const retries = loadRetryQueue(deviceId);
+  if (retries.length === 0) return;
+  saveRetryQueue(deviceId, []);
+  enqueue(retries);
+}
+
 async function processQueue(): Promise<void> {
   if (uploading) return;
   if (!activeIdentity) return;
@@ -232,6 +257,9 @@ async function processQueue(): Promise<void> {
   uploading = true;
   try {
     while (queue.length > 0) {
+      // Vor JEDER Aufnahme neu gefragt: wer mitten in einem Schwung Fotos das
+      // WLAN verlässt, soll den Rest nicht übers Datenvolumen schicken.
+      if (shouldDeferAutoUpload()) { parkQueue(identity.deviceId); break; }
       const item = queue.shift()!;
       try {
         const folder = await ensureAufnahmenFolder(identity);
@@ -275,11 +303,14 @@ export function initPhotoBackupManager(identity: UserIdentity): () => void {
   if (!isPhotoBackupAvailable()) return () => { activeIdentity = null; };
 
   // Retry-Queue beim Start mit reinziehen.
-  const retries = loadRetryQueue(identity.deviceId);
-  if (retries.length > 0) {
-    saveRetryQueue(identity.deviceId, []);
-    enqueue(retries);
-  }
+  drainRetryQueue(identity.deviceId);
+
+  // 939: Wieder im WLAN (oder „Auch im Mobilfunk hochladen" eingeschaltet) →
+  // die wartenden Aufnahmen sofort nachholen, statt bis zum nächsten App-Start
+  // liegen zu bleiben.
+  const offPolicy = subscribeAutoUploadPolicy(() => {
+    if (!shouldDeferAutoUpload()) drainRetryQueue(identity.deviceId);
+  });
 
   // Pref → Observer-State synchronisieren. Wir aktivieren den nativen
   // Observer nur, wenn beide Bedingungen erfüllt sind: Pref on UND
@@ -301,6 +332,7 @@ export function initPhotoBackupManager(identity: UserIdentity): () => void {
 
   cleanupFn = () => {
     unlisten();
+    offPolicy();
     activeIdentity = null;
   };
   return cleanupFn;

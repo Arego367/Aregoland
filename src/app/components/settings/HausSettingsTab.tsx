@@ -26,9 +26,11 @@ import {
   getHelperConfig,
   setHelperEnabled,
   setHelperMobileData,
-  isOnCellular,
   type HelperConfig,
 } from "@/app/lib/space-helper";
+// 939: Netz-Erkennung liegt zentral — dieselbe Antwort wie beim Schalter „Auch
+// im Mobilfunk hochladen" in der Wolke, damit sich beide gleich verhalten.
+import { isOnCellular, subscribeNetworkType } from "@/app/lib/network-type";
 import { getRewardBalance, POINTS_PER_STAR } from "@/app/lib/room-tasks";
 import AppHeader from "../AppHeader";
 import CollapsibleSection from "../CollapsibleSection";
@@ -163,12 +165,7 @@ function HouseEditor({
   const [onCellular, setOnCellular] = useState(false);
   useEffect(() => {
     setOnCellular(isOnCellular());
-    const nav = navigator as unknown as {
-      connection?: { addEventListener?: (t: string, cb: () => void) => void; removeEventListener?: (t: string, cb: () => void) => void };
-    };
-    const onChangeNet = () => setOnCellular(isOnCellular());
-    nav.connection?.addEventListener?.("change", onChangeNet);
-    return () => nav.connection?.removeEventListener?.("change", onChangeNet);
+    return subscribeNetworkType(() => setOnCellular(isOnCellular()));
   }, []);
   const toggleHelper = (next: boolean) => {
     setHelperEnabled(space.id, next);

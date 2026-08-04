@@ -15,7 +15,7 @@
  * `cloud-backup-engine.ts`. Der Server sieht in keinem Pfad den Inhalt.
  */
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import i18n from "@/i18n/i18n";
 import {
   Cloud, Check, Loader2, RefreshCcw, HardDrive, AlertTriangle, ShieldCheck,
@@ -39,6 +39,8 @@ import {
   listRestorableCategories, runCloudBackup, runCloudRestore,
 } from "@/app/lib/cloud-backup-engine";
 import { getBackupCloudAccess, setBackupCloudAccess, clearBackupCloudAccess } from "@/app/lib/cloud-access-sync";
+import { isCellularAutoUploadAllowed, setCellularAutoUploadAllowed } from "@/app/lib/auto-upload-policy";
+import { isOnCellular, subscribeNetworkType } from "@/app/lib/network-type";
 import { isBackupTransferAvailable, isBackupTransferNetworkError } from "@/app/lib/cloud-backup-transfer";
 import { isNativeHttpAvailable } from "@/app/lib/native/http";
 import { isCloudBackupKeyAvailable } from "@/app/lib/cloud-crypto";
@@ -66,6 +68,10 @@ interface SubHeaderProps {
 /**
  * Eintrags-Karte „Eigene Cloud (Wolke)" — Auslagern/Zurückholen. Öffnet die
  * beiden Vollbild-Unterseiten über die Eltern-Routing-Callbacks.
+ *
+ * Trägt außerdem den EINEN Schalter „Auch im Mobilfunk hochladen" (939): er gilt
+ * für alles, was die App von selbst in die Wolke schiebt — den Sicherungs-Lauf
+ * und die Aufnahmen-Sicherung. Er sitzt hier, weil beide in diese Wolke laufen.
  */
 export function CloudOffloadEntryCard({
   t, isOpen, onToggle, onOpenScope, onOpenRestore,
@@ -76,6 +82,16 @@ export function CloudOffloadEntryCard({
   onOpenScope: () => void;
   onOpenRestore: () => void;
 }) {
+  const [allowCellular, setAllowCellular] = useState(() => isCellularAutoUploadAllowed());
+  const [onCellular, setOnCellular] = useState(() => isOnCellular());
+  // Netz-Wechsel im laufenden Betrieb — die Warn-Zeile soll mitgehen, wenn der
+  // Nutzer das WLAN verlässt, ohne dass er die Seite neu öffnen muss.
+  useEffect(() => subscribeNetworkType(() => setOnCellular(isOnCellular())), []);
+  const handleCellular = (next: boolean) => {
+    setAllowCellular(next);
+    setCellularAutoUploadAllowed(next);
+  };
+
   return (
     <CollapsibleSection
       variant="card"
@@ -85,7 +101,7 @@ export function CloudOffloadEntryCard({
       isOpen={isOpen}
       onToggle={onToggle}
     >
-      <div className="p-3">
+      <div className="p-3 space-y-3">
         <SettingsCard padding="none" className="divide-y divide-line">
           <ActionRow
             icon={<RefreshCcw size={16} aria-hidden="true" />}
@@ -105,6 +121,21 @@ export function CloudOffloadEntryCard({
             actionAriaLabel={t('settings.cloudRestoreEntryTitle')}
             onAction={onOpenRestore}
           />
+        </SettingsCard>
+
+        {/* 939 — Standard ist WLAN; Mobilfunk schaltet der Nutzer selbst dazu.
+            Gleicher Bau wie „Mobile Daten nutzen" am Netzwerk-Helfer: Schalter-
+            Zeile plus Warn-Zeile, sobald wirklich Mobilfunk erkannt ist. */}
+        <SettingsCard className="space-y-3">
+          <SettingRow
+            title={t('settings.autoUploadCellular')}
+            description={t('settings.autoUploadCellularDesc')}
+            checked={allowCellular}
+            onChange={handleCellular}
+          />
+          {onCellular && !allowCellular && (
+            <NoticeBox tone="warning">{t('settings.autoUploadCellularDetected')}</NoticeBox>
+          )}
         </SettingsCard>
       </div>
     </CollapsibleSection>

@@ -295,6 +295,12 @@ SMOKE_TESTS=(
   tests/cloud-backup-engine.smoke.mjs
   tests/cloud-backup-chunks.smoke.mjs
   tests/cloud-backup-transfer.smoke.mjs
+  # „Auch im Mobilfunk hochladen": Standard WLAN, aber unbekanntes Netz darf NIE
+  # bremsen und Warten ist kein Fehlschlag. Gegenprobe vor dem Eintragen (jede
+  # Sicherung einzeln entschaerft): Bremse auch bei „Jetzt sichern" -> 2 Checks
+  # rot; Wartendes in `failed` -> 2 Checks rot; unbekanntes Netz gilt als
+  # Mobilfunk -> 2 Checks rot. Ohne Browser -> Millisekunden, deterministisch.
+  tests/auto-upload-cellular.smoke.mjs
   tests/space-cloud-crypto.smoke.mjs
   tests/space-cloud-folder-key.smoke.mjs
   tests/space-cloud-folder-key-sync.smoke.mjs

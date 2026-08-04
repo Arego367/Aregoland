@@ -96,6 +96,7 @@ import {
   uploadChunkedBinary,
 } from '@/app/lib/cloud-backup-chunks';
 import { encryptBackupBlob, decryptBackupBlob, isCloudBackupKeyAvailable } from '@/app/lib/cloud-crypto';
+import { shouldDeferAutoUpload } from '@/app/lib/auto-upload-policy';
 import { loadIdentity, loadAlId, getSigningKey } from '@/app/auth/identity';
 import type { SigningKey } from '@/app/auth/crypto';
 
@@ -491,6 +492,13 @@ export interface CloudBackupDeps {
    * den laufenden, inkrementellen Abgleich.
    */
   discover(ctx: BackupContext, opts?: { full?: boolean }): Promise<BackupObjectMeta[]>;
+  /**
+   * 939 — Soll das SELBSTTÄTIGE Hochladen gerade aufs WLAN warten? Greift nur
+   * bei `runCloudBackup(..., { auto: true })`; „Jetzt sichern" ist eine bewusste
+   * Handlung des Nutzers und läuft immer. Fehlt der Port (Tests), wird nie
+   * gebremst.
+   */
+  deferUpload?(): boolean;
 }
 
 function localStorageKVStore(): KVStore {
@@ -535,6 +543,7 @@ export function defaultCloudBackupDeps(): CloudBackupDeps {
     list: (prefix) => listBackupObjects(prefix),
     remove: (storageKey) => deleteBackupObject(storageKey),
     discover: (ctx, opts) => discoverBackupObjects(ctx, opts),
+    deferUpload: () => shouldDeferAutoUpload(),
   };
 }
 
@@ -901,10 +910,18 @@ export function setCloudBackupEnabled(enabled: boolean): void {
 
 export interface CloudBackupResult {
   ran: boolean;
-  reason?: 'not-ready' | 'no-context';
+  reason?: 'not-ready' | 'no-context' | 'cellular';
   uploaded: string[];
   unchanged: string[];
   failed: { category: string; error: string }[];
+  /**
+   * 939 — Wie viel diesmal aufs WLAN gewartet hat („Auch im Mobilfunk hochladen"
+   * ist aus und das Gerät hängt erkannt am Mobilfunk). BEWUSST getrennt von
+   * `failed`: das ist nicht kaputt, das ist noch nicht dran. Landete es in
+   * `failed`, stünde in der Wolke-Einstellung dauerhaft „einiges konnte nicht
+   * gesichert werden", obwohl alles in Ordnung ist.
+   */
+  deferred: number;
   /** Die großen Einzel-Elemente (Fotos, Sprachnotizen, Dateien) je Kategorie. */
   binary: { uploaded: number; unchanged: number; removed: number };
 }
@@ -935,25 +952,39 @@ function backupItems(includeScope: boolean): BackupItem[] {
  * Gerät-Auswahl (für „jetzt alles sichern"). KEIN Server-Index-Eintrag mehr:
  * das Paket landet unter seinem sichtbaren, parsebaren Schlüssel-Pfad, die
  * Discovery findet es später P2P bzw. per Cloud-Listing (486t).
+ *
+ * `opts.auto` (939) markiert den SELBSTTÄTIGEN Lauf (Scheduler). Nur dort greift
+ * die Mobilfunk-Bremse: hängt das Gerät erkannt am Mobilfunk und ist „Auch im
+ * Mobilfunk hochladen" aus, wartet der Lauf aufs WLAN. „Jetzt sichern" ist eine
+ * bewusste Handlung des Nutzers und läuft immer — ein Schalter, der eine gerade
+ * gedrückte Taste stumm blockiert, versteht niemand.
  */
 export async function runCloudBackup(
   deps: CloudBackupDeps = defaultCloudBackupDeps(),
-  opts: { respectScope?: boolean } = {},
+  opts: { respectScope?: boolean; auto?: boolean } = {},
 ): Promise<CloudBackupResult> {
   const respectScope = opts.respectScope ?? true;
+  // Vor JEDEM Element neu gefragt, nicht einmal am Anfang: wer während eines
+  // langen Laufs das WLAN verlässt, soll nicht den Rest seines Datenvolumens in
+  // ein Video schieben — und wer zurück ins WLAN kommt, macht sofort weiter.
+  const defer = (): boolean => (opts.auto ?? false) && deps.deferUpload?.() === true;
   const result: CloudBackupResult = {
-    ran: false, uploaded: [], unchanged: [], failed: [],
+    ran: false, uploaded: [], unchanged: [], failed: [], deferred: 0,
     binary: { uploaded: 0, unchanged: 0, removed: 0 },
   };
   if (!deps.ready()) { result.reason = 'not-ready'; return result; }
   const ctx = deps.context();
   if (!ctx) { result.reason = 'no-context'; return result; }
+  // Warten statt laufen: `ran` bleibt false, `failed` bleibt leer — es ist
+  // nichts kaputt, es ist nur noch nicht dran.
+  if (defer()) { result.reason = 'cellular'; return result; }
   result.ran = true;
 
   const items = backupItems(respectScope);
   const uploadState = readUploadState(deps.store);
 
   for (const item of items) {
+    if (defer()) { result.deferred++; continue; }
     try {
       const payload = collectCategory(deps.store, item.source);
       if (!payload) { result.unchanged.push(item.category); continue; }
@@ -980,7 +1011,7 @@ export async function runCloudBackup(
 
   try { deps.store.setItem(UPLOAD_STATE_KEY, JSON.stringify(uploadState)); } catch { /* Quota */ }
 
-  await backupBinaryItems(deps, ctx, respectScope, result);
+  await backupBinaryItems(deps, ctx, respectScope, result, defer);
   return result;
 }
 
@@ -1061,6 +1092,7 @@ async function backupBinaryItems(
   ctx: BackupContext,
   respectScope: boolean,
   result: CloudBackupResult,
+  defer: () => boolean = () => false,
 ): Promise<void> {
   if (BINARY_SOURCES.size === 0) return;
   const state = readBinaryState(deps.store);
@@ -1078,6 +1110,11 @@ async function backupBinaryItems(
       const liveIds = new Set(items.map((i) => i.id));
 
       for (const item of items) {
+        // 939 — Mobilfunk-Bremse, vor JEDEM Element: hier hängen die großen
+        // Sachen (Video, Riesen-Datei), hier fällt das Datenvolumen an. Das
+        // Element bleibt einfach unangetastet — kein Zustand geschrieben, kein
+        // Eintrag in `failed`; der nächste Lauf im WLAN nimmt es sich.
+        if (defer()) { result.deferred++; continue; }
         const prev = known[item.id];
         // Hat der Nutzer diese Art an der Kachel abgewählt („Fotos & Videos"
         // aus), geht sie nicht hoch. Schon Gesichertes bleibt dabei liegen: das
@@ -1220,6 +1257,10 @@ async function backupBinaryItems(
       // da" oder wirft es, bleibt das Objekt liegen: ein Zombie ist ärgerlich,
       // verlorene Fotos sind eine Katastrophe.
       for (const [id, entry] of Object.entries(known)) {
+        // Auch das Nachräumen ist selbsttätiger Netz-Verkehr — im Mobilfunk
+        // wartet es mit. Ein Zombie einen Abend länger in der eigenen Cloud ist
+        // harmlos; das Nachräumen holt der nächste WLAN-Lauf.
+        if (defer()) break;
         if (liveIds.has(id)) continue;
         try {
           if (await source.has(id)) continue; // Liste war unvollständig — Element ist noch da
