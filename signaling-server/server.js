@@ -6059,8 +6059,15 @@ async function fetchFcmAccessToken() {
  *   Gerät möglich, siehe /push/wakeup). Die Hülle zeigt daraufhin
  *   „Test-Benachrichtigung" statt der echten Typ-Meldung — sonst suchte der
  *   Nutzer nach einer Nachricht, die es nie gab. Ebenfalls inhaltsfrei.
+ * @param blind Verschleierte Kennung des Paar-Raums Absender↔Empfänger
+ *   (`{rn, rt}` aus {@link blindCallRoom}). Damit weiß das geweckte Gerät, WER
+ *   es erreichen will, ohne dass der Push-Vermittler das mitliest — es kann den
+ *   Absender daraufhin selbst zurückwecken („ich bin wach, schick jetzt"), was
+ *   die eigentliche Zustellung erst möglich macht, wenn dessen App inzwischen
+ *   eingefroren/beendet ist. Wie beim Anruf (905a) ist das Paar pro Push frisch
+ *   gewürfelt und für Google bedeutungslos.
  */
-async function sendFcmWakeup(token, kind = null, notify = null, test = false) {
+async function sendFcmWakeup(token, kind = null, notify = null, test = false, blind = null) {
   if (!fcmServiceAccount) return { gone: false };
   const accessToken = await fetchFcmAccessToken();
   if (!accessToken) return { gone: false };
@@ -6069,6 +6076,7 @@ async function sendFcmWakeup(token, kind = null, notify = null, test = false) {
   // FCM-Datenfelder sind Zeichenketten — der Test-Marker daher '1', nicht true.
   const data = kind ? { _t: 'wakeup', kind } : { _t: 'wakeup' };
   if (test) data.test = '1';
+  if (blind && blind.rn && blind.rt) { data.rn = blind.rn; data.rt = blind.rt; }
   // 459f: ZUVERLÄSSIGE Anzeige. Ein reiner data-Push muss von der App selbst zur
   // Anzeige gebracht werden — dazu muss Android die App aus dem Tiefschlaf wecken,
   // was Doze/Akku-Manager unregelmäßig blockieren (Aras' „mal kommt's, mal nicht").
@@ -6132,6 +6140,11 @@ async function sendFcmWakeup(token, kind = null, notify = null, test = false) {
  *
  * Der Web-Push-Weg bleibt beim Klartext-`room`: dort ist die Nutzlast nach
  * RFC 8291 für den Push-Dienst unlesbar verschlüsselt, es fällt also nichts ab.
+ *
+ * 956: Dasselbe Verfahren trägt jetzt auch den Paar-Raum des NACHRICHTEN-Weckrufs
+ * (`/push/wakeup`) — das geweckte Gerät muss wissen, WER es erreichen will, um den
+ * Absender zurückwecken zu können; der Push-Vermittler soll es weiterhin nicht
+ * wissen. Der Name blieb (er verschleiert einen Raum, nicht nur einen Anruf).
  */
 function blindCallRoom(room) {
   const rn = nodeRandomBytes(12).toString('base64url');
@@ -15288,7 +15301,12 @@ const server = createServer(async (req, res) => {
       // NICHT in die Signatur ein (kein schützenswertes Datum).
       // 'revoke' = STILLER Rückzugs-Weckruf (Aufgabe zurückgezogen/Termin abgesagt)
       // — das Empfangsgerät zeigt dafür bewusst keine Meldung, es holt nur nach.
-      const WAKEUP_KINDS = new Set(['message', 'file', 'contact', 'calendar', 'task', 'list', 'moment', 'space', 'family', 'guardian', 'revoke']);
+      // 'deliver' = STILLER Rück-Weckruf „ich bin wach, schick jetzt" (956): Das
+      // geweckte Gerät weckt damit den ABSENDER zurück, dessen App inzwischen
+      // eingefroren/beendet ist und die wartende Nachricht sonst nicht losschicken
+      // kann. Zeigt bewusst KEINE Meldung (wie 'sync'/'revoke') — er trägt keine
+      // eigene Neuigkeit, er stößt nur die Zustellung an.
+      const WAKEUP_KINDS = new Set(['message', 'file', 'contact', 'calendar', 'task', 'list', 'moment', 'space', 'family', 'guardian', 'revoke', 'deliver']);
       // 'reminder' setzt sonst NUR der Reminder-Ticker selbst (350b) — von außen
       // bliebe es draußen, damit niemand fremden Geräten eine „Erinnerung"
       // vortäuscht. Für den Selbst-Test ist es erlaubt: er geht ausschließlich
@@ -15372,13 +15390,32 @@ const server = createServer(async (req, res) => {
       const revealRank = { none: 0, sender: 1, full: 2 };
       let pushed = 0;
       let maxReveal = 'none';
+      // 956: Der Paar-Raum Absender↔Empfänger — dieselbe Ableitung wie in der App
+      // (`deriveRoomId`: beide Arego-IDs sortiert, mit ':' verbunden). Er reist NICHT
+      // im Klartext mit: über Google geht nur die verschleierte Kennung (`rn`/`rt`,
+      // pro Push frisch, siehe blindCallRoom), über Web-Push der Klartext (die
+      // Nutzlast ist dort nach RFC 8291 für den Vermittler unlesbar) — genau die
+      // Aufteilung, die der Anruf-Weckruf seit 905a nutzt.
+      //
+      // WOFÜR: Ohne ihn weiß das geweckte Gerät nur DASS jemand etwas für es hat,
+      // nicht WER. Genau das brauchte es aber: Die Nachricht liegt beim Absender
+      // und fließt nur P2P — schläft dessen App inzwischen, kann sie niemand mehr
+      // anstoßen, und die Meldung stand ohne Nachricht da. Mit dem Raum weckt der
+      // Empfänger den Absender zurück (kind 'deliver').
+      //
+      // Beim Selbst-Test (Absender == Ziel) gibt es keinen Gegenüber — dann bleibt
+      // es beim reinen Wecksignal. EISERNE REGEL: nichts davon wird gespeichert,
+      // der Raum entsteht hier aus den beiden ohnehin übergebenen Kennungen.
+      const pairRoom = device_id === target_device_id
+        ? null
+        : [device_id, target_device_id].sort().join(':');
       const deliver = async () => {
         for (const [token, provider, , , reveal] of rows[0].values) {
           try {
             if (provider === 'fcm') {
               const level = reveal === 'sender' || reveal === 'full' ? reveal : 'none';
               if (revealRank[level] > revealRank[maxReveal]) maxReveal = level;
-              const r = await sendFcmWakeup(token, wakeKind, null, isTest);
+              const r = await sendFcmWakeup(token, wakeKind, null, isTest, pairRoom ? blindCallRoom(pairRoom) : null);
               // NUR zählen, was Google angenommen hat. Vorher zählte jeder
               // Versuch als Erfolg — der Test-Weckruf meldete „gesendet", auch
               // wenn gar nichts rausging, und der Nutzer suchte den Fehler auf
@@ -15392,7 +15429,12 @@ const server = createServer(async (req, res) => {
             } else if (provider === 'webpush' && vapidKeys) {
               const r = await sendWebPush(
                 JSON.parse(token),
-                isTest ? { _t: 'wakeup', kind: wakeKind, test: true } : { _t: 'wakeup', kind: wakeKind },
+                isTest
+                  ? { _t: 'wakeup', kind: wakeKind, test: true }
+                  // 956: Der Paar-Raum im Klartext — die Web-Push-Nutzlast ist nach
+                  // RFC 8291 für den Vermittler unlesbar verschlüsselt, hier fällt
+                  // also nichts ab (gleiche Aufteilung wie beim Anruf, 905a).
+                  : { _t: 'wakeup', kind: wakeKind, ...(pairRoom ? { room: pairRoom } : {}) },
                 vapidKeys,
               );
               if (r.ok) pushed++;

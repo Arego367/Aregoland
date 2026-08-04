@@ -215,6 +215,15 @@ SMOKE_TESTS=(
   #        abbricht (holt den Anruf nach dem Auflegen doch noch herein, mit
   #        offenem Mikrofon). Gegenproben stehen im Kopf der Datei.
   tests/call-accept-window.smoke.mjs
+  # CHAT — die Zustellung am GESPERRTEN Handy (956). Eine Nachricht liegt immer
+  #        beim Absender und fliesst nur P2P; der Weckruf weckt aber nur EINE
+  #        Seite. Wacht der Empfaenger auf, schlaeft der Absender laengst — die
+  #        Meldung stand da, die Nachricht kam erst "irgendwann". Seit 956 sagt
+  #        der Weckruf (verschleiert) WER erreichen will, und der Geweckte weckt
+  #        den Absender zurueck. Die Kette laeuft ueber vier Stellen (Vermittler,
+  #        App, Service Worker, native Huelle) — faellt eine aus, ist der Fehler
+  #        zurueck, ohne dass etwas rot wuerde. Gegenproben im Kopf der Datei.
+  tests/delivery-wake.smoke.mjs
   # CHAT — Ende-zu-Ende-Verschluesselung der Nachrichten (Signal/MLS-Fundament)
   #        + Sicherheitsnummer-Algorithmus (MITM-Schutz, treibt fail-closed)
   tests/mls.smoke.mjs

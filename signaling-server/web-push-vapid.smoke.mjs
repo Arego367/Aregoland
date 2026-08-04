@@ -11,7 +11,13 @@
 //      das Wecksignal {_t:'wakeup'} — kein Klartext-Inhalt.
 //   6. kind 'revoke' (stiller Rückzugs-Weckruf) steht in der Whitelist und wird
 //      durchgereicht — fiele er raus, weckte ein Rückzug als 'message' und das
-//      Ziel meldete „Neue Nachricht" für eine gelöschte Sache.
+//      Ziel meldete „Neue Nachricht" für eine gelöschte Sache. 6b: dasselbe für
+//      'deliver' (956, Rück-Weckruf „ich bin wach, schick jetzt").
+//   Seit 956 trägt jeder Weckruf an ein FREMDES Gerät zusätzlich den Paar-Raum —
+//   nur so weiß der Geweckte, WER ihn erreichen will, und kann den Absender
+//   zurückwecken. Auf diesem Weg im Klartext, weil die Nutzlast nach RFC 8291 für
+//   den Vermittler unlesbar ist (Punkt 5 prüft genau das mit). Beim SELBST-Test
+//   fehlt er — dort gibt es keinen Gegenüber.
 //   7. Unbekannter kind fällt auf 'message' zurück (Whitelist wirkt).
 //   8. Test-Benachrichtigung an das EIGENE Gerät: der Server quittiert sofort
 //      (`scheduled`) und pusht erst nach der Wartezeit — mit Test-Markierung in
@@ -193,7 +199,22 @@ try {
   // 446d: /push/wakeup markiert das Wecksignal als 'message' (inhaltsfrei, nur der
   // Typ) — die native Hülle / der Service Worker zeigt damit bei gesperrtem Gerät
   // „neue Nachricht". Weiterhin KEIN Absender, KEIN Text in der Nutzlast.
-  assertEq(decrypt(received.body), JSON.stringify({ _t: 'wakeup', kind: 'message' }), '5 decrypted payload is message wakeup signal');
+  // 956: Dazu der Paar-Raum Absender↔Empfänger. Er sagt dem geweckten Gerät, WER
+  // es erreichen will, damit es den Absender zurückwecken kann — ohne das blieb
+  // die Nachricht liegen, wenn dessen App inzwischen schläft. Auf DIESEM Weg steht
+  // er im Klartext: die Web-Push-Nutzlast ist nach RFC 8291 für den Vermittler
+  // unlesbar verschlüsselt (genau das prüft `decrypt` hier). Über den Google-Push
+  // reist stattdessen nur die verschleierte Kennung `rn`/`rt`.
+  const pairRoom = [alice.id, bob.id].sort().join(':');
+  assertEq(
+    decrypt(received.body),
+    JSON.stringify({ _t: 'wakeup', kind: 'message', room: pairRoom }),
+    '5 decrypted payload is message wakeup signal',
+  );
+  // Der Raum ist die Beziehung — er darf NUR verschlüsselt rausgehen. Der
+  // Vermittler (hier: der Mock-Endpunkt) sieht ausschließlich den Geheimtext.
+  assert(!received.body.toString('binary').includes(alice.id) && !received.body.toString('binary').includes(bob.id),
+    '5 raw web-push body carries no plain device id');
 
   // 6) Stiller Rückzugs-Weckruf: kind 'revoke' steht in der Whitelist und wird
   //    unverändert durchgereicht. Fiele er raus, griffe der 'message'-Fallback
@@ -203,14 +224,26 @@ try {
   assertEq(rv.status, 200, '6 revoke wakeup status');
   assertEq(rv.json?.pushed, 1, '6 revoke wakeup pushed=1');
   assert(received !== null, '6 mock endpoint received POST');
-  assertEq(decrypt(received.body), JSON.stringify({ _t: 'wakeup', kind: 'revoke' }), '6 kind revoke passes the whitelist unchanged');
+  assertEq(decrypt(received.body), JSON.stringify({ _t: 'wakeup', kind: 'revoke', room: pairRoom }), '6 kind revoke passes the whitelist unchanged');
+
+  // 6b) 956: Der stille Rück-Weckruf „ich bin wach, schick jetzt". Er MUSS die
+  //     Whitelist passieren — fiele er auf 'message' zurück, meldete das Gerät des
+  //     Absenders „Neue Nachricht", obwohl es für ihn nichts Neues gibt; er soll
+  //     nur seine wartende Sendung losschicken.
+  received = null;
+  // Richtung wie oben (nur bob hat ein Abo hinterlegt); der Paar-Raum ist
+  // derselbe, egal wer weckt — er ist ja sortiert.
+  const dv = await wakeup(alice, bob.id, 'deliver');
+  assertEq(dv.status, 200, '6b deliver wakeup status');
+  assert(received !== null, '6b mock endpoint received POST');
+  assertEq(decrypt(received.body), JSON.stringify({ _t: 'wakeup', kind: 'deliver', room: pairRoom }), '6b kind deliver passes the whitelist unchanged');
 
   // 7) Unbekannter kind → Fallback 'message' (die Whitelist wirkt wirklich).
   received = null;
   const uk = await wakeup(alice, bob.id, 'kind_aus_der_zukunft');
   assertEq(uk.status, 200, '7 unknown kind status');
   assert(received !== null, '7 mock endpoint received POST');
-  assertEq(decrypt(received.body), JSON.stringify({ _t: 'wakeup', kind: 'message' }), '7 unknown kind falls back to message');
+  assertEq(decrypt(received.body), JSON.stringify({ _t: 'wakeup', kind: 'message', room: pairRoom }), '7 unknown kind falls back to message');
 
   // 8) Test-Benachrichtigung an SICH SELBST, mit Verzögerung: Der Server nimmt
   //    sie sofort an (`scheduled`), pusht aber erst nach der Wartezeit — und
@@ -227,8 +260,10 @@ try {
   assert(await waitForPush(), '8 nach der Wartezeit kommt der Push');
   assertEq(
     decrypt(received.body),
+    // 956: KEIN `room` — der Selbst-Test weckt das eigene Gerät, es gibt keinen
+    // Gegenüber, der zurückgeweckt werden müsste.
     JSON.stringify({ _t: 'wakeup', kind: 'calendar', test: true }),
-    '8 Nutzlast trägt den gezogenen Typ + Test-Markierung',
+    '8 Nutzlast trägt den gezogenen Typ + Test-Markierung, ohne Paar-Raum',
   );
 
   // 9) Test-Markierung von FREMD: alice schickt bob einen „Test" mit langer
@@ -243,7 +278,7 @@ try {
   assert(received !== null, '9 mock endpoint received POST');
   assertEq(
     decrypt(received.body),
-    JSON.stringify({ _t: 'wakeup', kind: 'calendar' }),
+    JSON.stringify({ _t: 'wakeup', kind: 'calendar', room: pairRoom }),
     '9 fremder Weckruf trägt KEINE Test-Markierung',
   );
 

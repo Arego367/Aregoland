@@ -474,6 +474,20 @@ async function notifyOpenClients(message: unknown): Promise<boolean> {
 }
 
 /**
+ * 956: Wie {@link notifyOpenClients}, aber die Antwort ist „hat es überhaupt ein
+ * Fenster erreicht" statt „ist eins SICHTBAR". Für einen Anstoß, den auch ein
+ * Fenster im Hintergrund ausführen kann (Warteschlange leeren), ist die
+ * Sichtbarkeit die falsche Frage: Sie ist dann fast immer „nein", und wer daran
+ * eine Meldung hängt, meldet sich beim Nutzer für etwas, das gerade lautlos
+ * erledigt wird.
+ */
+async function pokeOpenClients(message: unknown): Promise<boolean> {
+  const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+  for (const client of clients) client.postMessage(message);
+  return clients.length > 0;
+}
+
+/**
  * 746 (B4): generischer, INHALTSFREIER Meldungstext je Weck-Typ (`kind`) — parallel
  * zur nativen Hülle (WakeupNotifier). Gibt null für Typen ohne eigene Meldung:
  * `sync` (stiller Geräte-Abgleich), `revoke` (Rückzug/Absage einer Freigabe — die
@@ -619,6 +633,35 @@ self.addEventListener("push", (event) => {
       return;
     }
 
+    // 956: STILLER Rück-Weckruf „ich bin wach, schick jetzt" — die Gegenseite ist
+    // gerade online und wartet auf unsere Sendung. Nur die App anstoßen (sie leert
+    // ihre Warteschlange über den P2P-Kanal), NIE eine Meldung zeigen: Für uns gibt
+    // es nichts Neues zu sehen, wir sollen nur endlich losschicken. Ist keine App
+    // offen, verlangt userVisibleOnly dennoch eine Meldung — dann dieselbe stille,
+    // NEUTRALE wie beim Abgleich-Weckruf darunter.
+    if (data.kind === "deliver") {
+      // Hier zählt „gibt es überhaupt ein Fenster", NICHT „ist eins sichtbar":
+      // Ein Fenster im Hintergrund kann die Warteschlange sehr wohl leeren — und
+      // genau das ist der Normalfall, wenn ein Rück-Weckruf kommt. Mit der
+      // Sichtbarkeits-Frage (`notifyOpenClients`) sähe der ABSENDER bei fast
+      // jedem Rück-Weckruf eine Meldung für seine EIGENE Nachricht.
+      const reached = await pokeOpenClients({ type: "push-wakeup", kind: "deliver", room: data.room });
+      if (!reached) {
+        // Kein Fenster offen: Zustellen kann hier niemand (ein Service Worker
+        // spricht kein WebRTC). userVisibleOnly verlangt trotzdem eine Meldung —
+        // dann wenigstens eine, die die Wahrheit sagt.
+        await self.registration.showNotification("Aregoland", {
+          body: "Eine Nachricht von dir wartet noch darauf, zugestellt zu werden.",
+          icon: "/favicon.ico",
+          badge: "/pwa-192x192.png",
+          tag: "wakeup",
+          silent: true,
+          data: { type: "wakeup" },
+        });
+      }
+      return;
+    }
+
     // 483g: STILLER Geräte-Abgleich-Weckruf (kind:'sync') — ein anderes EIGENES
     // Gerät meldet „komm online, gleich uns ab". Nur die offene/eingefrorene App
     // wecken (sie verbindet den device-sync-Kanal neu); KEINE Nachrichten-Meldung.
@@ -679,7 +722,11 @@ self.addEventListener("push", (event) => {
     // nicht offen) das generische Wecksignal zeigen — userVisibleOnly verlangt
     // eine Notification.
     const firedReminders = await fireDueReminders();
-    const visible = await notifyOpenClients({ type: "push-wakeup" });
+    // 956: Weck-Typ und Paar-Raum mitgeben — damit weiß die offene App, WER sie
+    // erreichen will, zieht genau diese Leitung hoch und weckt den Absender
+    // zurück. Der Raum steht hier im Klartext, weil die Web-Push-Nutzlast nach
+    // RFC 8291 für den Vermittler unlesbar verschlüsselt ist.
+    const visible = await notifyOpenClients({ type: "push-wakeup", kind: data.kind, room: data.room });
     // App offen → sie baut die inhaltsreiche Meldung selbst (kein Doppel).
     if (!visible) {
       // 746 (B4): Ein TYP-markiertes Wecksignal (kind: message/file/contact/

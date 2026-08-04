@@ -107,8 +107,11 @@ object WakeupNotifier {
         "space" -> Resolved(Category.UPDATES, R.string.wakeup_text_space, 0x7469)
         "family" -> Resolved(Category.UPDATES, R.string.wakeup_text_family, 0x746A)
         // 'sync' (stiller Geräte-Abgleich), 'revoke' (Rückzug/Absage einer Freigabe —
-        // die App holt die Rücknahme still nach) und Unbekanntes: KEINE sichtbare
-        // Meldung. Der Weck-Broadcast an die WebView läuft trotzdem (FCM-Dienst).
+        // die App holt die Rücknahme still nach), 'deliver' (Rück-Weckruf „ich bin
+        // wach, schick jetzt" — für DIESES Gerät gibt es nichts Neues zu sehen, es
+        // soll nur seine wartende Sendung losschicken) und Unbekanntes: KEINE
+        // sichtbare Meldung. Der Weck-Broadcast an die WebView läuft trotzdem
+        // (FCM-Dienst).
         else -> null
     }
 

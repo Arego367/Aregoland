@@ -165,6 +165,15 @@ import { mirrorChatMessage } from "@/app/lib/chat-mirror-sync";
 // 905a: Anruf-Weckrufe tragen die Raum-ID nur noch als Zufalls-Kennung.
 import { resolveCallRoomToken, recentCallRooms, noteCallRoom } from "@/app/lib/signal/call-room-token";
 import { allowedCallRooms } from "@/app/lib/native-call-gate";
+// 956: Rück-Weckruf „ich bin wach, schick jetzt" — der Weckruf sagt jetzt auch,
+// WER uns erreichen will, damit wir den Absender aufwecken können.
+import {
+  requestDeliveryFrom,
+  resolveWakeupRoom,
+  shouldWakeBack,
+  wakeBackGraceMs,
+  type WakeupRouting,
+} from "@/app/lib/delivery-wake";
 import i18n from "@/i18n/i18n";
 
 /**
@@ -3271,7 +3280,14 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // Hintergrund-Empfang (PWA mit lebendem Fenster): der SW reicht den
         // stillen Weckruf herein — Leitung wecken + Warteschlange nachreichen,
         // statt ihn wie bisher nur im Diagnose-Log verpuffen zu lassen.
-        wakeForIncomingDelivery('sw');
+        wakeForIncomingDelivery('sw', typeof data.kind === 'string' ? data.kind : undefined);
+        // 956: … und den Absender anstoßen, der die Sendung noch hat. Auf dem
+        // Web-Push-Weg steht der Paar-Raum im Klartext in der Nutzlast (die ist
+        // dort für den Vermittler unlesbar verschlüsselt).
+        void handleWakeupRouting({
+          kind: typeof data.kind === 'string' ? data.kind : undefined,
+          room: typeof data.room === 'string' ? data.room : undefined,
+        });
       }
     };
     const swContainer = typeof navigator !== 'undefined' ? navigator.serviceWorker : undefined;
@@ -3311,13 +3327,51 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // Gedrosselt: FCM kann in Schüben kommen, eine Probe je 15 s genügt (der
     // Server drosselt Weckrufe ohnehin auf 60 s je Ziel).
     let lastDeliveryWakeMs = 0;
+    let lastDeliverKindWakeMs = 0;
     const wakeForIncomingDelivery = (source: string, kind?: string) => {
       const now = Date.now();
-      if (now - lastDeliveryWakeMs < 15_000) return;
-      lastDeliveryWakeMs = now;
+      // 956: Der Rück-Weckruf („ich bin wach, schick jetzt") ist der Moment, auf
+      // den gewartet wird — er darf nicht 15 s an der normalen Drossel hängen.
+      // Aber auch NICHT ungebremst durch: Wer eine Arego-ID kennt, könnte sonst
+      // mit dem Server-Höchstmaß (5 Pushes/Minute je Absender) ebenso viele
+      // Voll-Durchläufe erzwingen, und ein Kontakt mit mehreren Geräten weckt
+      // ohnehin mehrfach. Darum ein EIGENER, kurzer Takt statt eines Freifahrt-
+      // scheins — beide Zähler getrennt, damit keiner den anderen verbraucht.
+      if (kind === 'deliver') {
+        if (now - lastDeliverKindWakeMs < 3_000) return;
+        lastDeliverKindWakeMs = now;
+      } else {
+        if (now - lastDeliveryWakeMs < 15_000) return;
+        lastDeliveryWakeMs = now;
+      }
       logDiag('push', 'wake-delivery', `source=${source} kind=${kind ?? '-'}`);
       try { getSignalingMux().wake(); } catch { /* Mux noch nicht gebaut — Boot erledigt es */ }
       flushAllPending();
+    };
+
+    // 956: Wer will uns erreichen? Der Weckruf trägt seit 956 die (verschleierte)
+    // Kennung des Paar-Raums. Damit ziehen wir GENAU DIESE Leitung hoch — und
+    // wecken den Absender zurück, denn die Nachricht liegt bei ihm und seine App
+    // schläft in dem Moment, in dem wir aufwachen, meistens schon wieder. Ohne das
+    // stand die Meldung da und die Nachricht kam erst irgendwann später (Aras'
+    // Befund am gesperrten Handy).
+    const handleWakeupRouting = async (routing: WakeupRouting | undefined) => {
+      if (!routing) return;
+      const room = await resolveWakeupRoom(routing);
+      if (!room) return;
+      // urgent: Der Weckruf trifft fast immer einen gerade aufgetauten Zombie-Socket.
+      manager.ensureFreshConnection(room, true);
+      // Stille Typen und der Rück-Weckruf selbst wecken nie zurück (Endlos-
+      // Schleife bzw. lautlose „bist du wach?"-Sonde) — dort reicht das
+      // Hochziehen der Leitung, die Warteschlange läuft ohnehin schon.
+      if (!shouldWakeBack(routing)) return;
+      // Erst kurz abwarten: Ist der Absender noch wach (der Regelfall bei einem
+      // LIVE eingetroffenen Weckruf), kommt die Leitung von allein zustande und
+      // der zusätzliche Push entfällt — eine Spur weniger beim Push-Vermittler.
+      requestDeliveryFrom(room, {
+        delayMs: wakeBackGraceMs(routing),
+        alreadyReached: () => manager.isConnected(room),
+      });
     };
 
     // 905a: Anruf-Pushes tragen die Raum-ID nicht mehr im Klartext, sondern nur als
@@ -3393,6 +3447,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // hochziehen, solange der Absender noch online ist.
       else if (t === 'wakeup') {
         wakeForIncomingDelivery('native', detail?.kind);
+        // 956: … und den Absender zurückwecken, damit er seine wartende Sendung
+        // losschickt. Gilt auch für einen NACHGEREICHTEN Weckruf: die Hülle hebt
+        // ihn auf, wenn die Web-Schicht gerade tot war (der Normalfall am
+        // gesperrten Handy), und spült ihn beim nächsten Start nach.
+        void handleWakeupRouting(detail);
       }
     };
     window.addEventListener('aregolandnative:call-incoming', onNativeCallIncoming);

@@ -341,13 +341,21 @@ export async function sendSyncWakeup(
  * geschlossener App bleibt wegen userVisibleOnly nur die stille NEUTRALE
  * Meldung, wie beim sync-Weckruf. Der Weck-Pfad (WebView wecken / P2P-Leitung +
  * Queue anstoßen) läuft normal.
+ *
+ * 'deliver' = Rück-Weckruf „ich bin wach, schick jetzt" (956) — die einzige
+ * Richtung, die NICHT von einer neuen Sache handelt: Das geweckte Gerät weckt
+ * damit den ABSENDER zurück, dessen App inzwischen eingefroren/beendet ist und
+ * die wartende Sendung sonst nicht losschicken kann. Ebenfalls STILL (keine
+ * Meldung — es gibt für den Absender nichts Neues zu sehen); die geweckte App
+ * stößt nur ihre eigene Warteschlange an. Auf einen 'deliver' folgt NIE ein
+ * weiterer (sonst Endlos-Schleife) — siehe `delivery-wake.ts`.
  */
 export type WakeupKind =
   | 'message' | 'file' | 'contact' | 'calendar' | 'task' | 'list'
   | 'moment' | 'space' | 'family'
   // 'guardian' bleibt als Legacy-Synonym in der Union (nie gesendet; die
   // Empfangsseite behandelt es wie 'family') — neuer Code nutzt 'family'.
-  | 'guardian' | 'revoke';
+  | 'guardian' | 'revoke' | 'deliver';
 
 /**
  * Weckt den Empfänger, wenn die Live-Zustellung über den P2P-Kanal nicht griff

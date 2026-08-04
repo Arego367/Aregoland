@@ -1137,9 +1137,32 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
         // ruft drainPendingCallEvents beim Mount UND bei jedem Wieder-Sichtbarwerden
         // (flushNativeColdStartCalls), also kommt der Mitschnitt nach jedem Aufwachen mit.
         val nativeDiag = CallDiagStore.readJson(activity.applicationContext)
+        // 956: Weckrufe nachreichen, die die Web-Schicht nie erreicht haben (App
+        // war beendet oder die Hintergrund-WebView verworfen — der Normalfall am
+        // gesperrten Handy). Sie gehen denselben Weg wie ein frisch eingetroffener
+        // Weckruf; die Web-Seite zieht daraufhin die Leitung zum Absender hoch und
+        // weckt ihn zurück, damit er die wartende Nachricht endlich losschickt.
+        val pendingWakes = runCatching {
+            org.json.JSONArray(PendingWakeStore.readJson(activity.applicationContext))
+        }.getOrElse { org.json.JSONArray() }
         activity.runOnUiThread {
             toFlush.forEach { trigger(it.event, it.data) }
             trigger("callNativeDiag", JSObject().put("entries", nativeDiag))
+            for (i in 0 until pendingWakes.length()) {
+                val entry = pendingWakes.optJSONObject(i) ?: continue
+                // `replayed` unterscheidet den Nachhol-Lauf im Diagnose-Bild vom
+                // Live-Weckruf — sonst sähe beides gleich aus und man könnte nicht
+                // erkennen, ob der Weckruf durchkam oder aufgehoben werden musste.
+                runCatching { JSObject(entry.put("replayed", true).toString()) }
+                    .onSuccess { trigger("pushWakeup", it) }
+            }
+        }
+        if (pendingWakes.length() > 0) {
+            CallDiagStore.log(
+                activity.applicationContext,
+                "push:wake-replay",
+                "n=${pendingWakes.length()}",
+            )
         }
         // „Frontend ist bereit" gilt auch fürs Benachrichtigungs-Ziel: Hat der
         // Nutzer die App über den Tap auf eine Meldung gestartet, wartet es hier

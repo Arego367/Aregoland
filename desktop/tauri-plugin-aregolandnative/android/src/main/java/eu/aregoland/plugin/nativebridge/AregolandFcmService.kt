@@ -194,13 +194,43 @@ class AregolandFcmService : FirebaseMessagingService() {
         // gespiegelten Schalter + Ruhezeit — der Server pusht bedingungslos, das
         // Empfangsgerät entscheidet lokal (eiserne Regel 535l). Der Weckruf selbst
         // (WebView → P2P → lokale Anreicherung) geht unten IMMER durch.
+        // 956: Den Weckruf AUFHEBEN — und zwar ZUERST, vor allem anderen. Der
+        // Broadcast weiter unten erreicht nur eine lebende WebView; genau die gibt
+        // es am gesperrten Handy oft nicht mehr (Prozess beendet, Hintergrund-
+        // WebView verworfen, oder sie lädt gerade noch). Dann war der Ruf lautlos
+        // weg: Die Meldung stand da, die App erfuhr nie davon, und die Nachricht
+        // blieb beim Absender liegen. Aus dem Speicher holt die (auch kalt)
+        // startende WebView ihn nach und weckt den Absender zurück.
+        //
+        // WARUM GANZ OBEN: Wirft der Meldungs-Block darunter (fehlende Berechtigung,
+        // fehlender Kanal), bräche `onMessageReceived` ab — dann wäre der Weckruf
+        // auch aus dem Speicher weg, also genau dort verloren, wo er gebraucht wird.
+        //
+        // WARUM IMMER, nicht nur bei unsichtbarer App: „sichtbar" heißt nicht „die
+        // Web-Schicht ist bereit" — beim Antippen einer Meldung ist die Activity
+        // sofort sichtbar, die WebView bootet aber noch Sekunden. Ein Weckruf in
+        // diesem Fenster wäre weder aufgehoben noch zugestellt. Ein überflüssig
+        // aufgehobener Ruf kostet dagegen nichts: Die Web-Seite verwirft die
+        // doppelte Zustellung über die einmalige Kennung `rn`.
+        //
+        // Nur mit Kennung sinnvoll — ohne sie ist nicht bestimmbar, wer erreichen
+        // wollte, und es gäbe beim Nachholen nichts anzustoßen.
+        val rn = data["rn"]
+        val rt = data["rt"]
+        if (!rn.isNullOrEmpty() && !rt.isNullOrEmpty()) {
+            PendingWakeStore.add(applicationContext, rn, rt, data["kind"])
+        }
+
         val kind = data["kind"]
         // Test-Benachrichtigung: der Nutzer hat sich selbst eine geschickt
         // (Einstellungen → Benachrichtigungen → Test). Der Server lässt das NUR
         // ans eigene Gerät zu; die Markierung ist eine Zeichenkette, weil
         // FCM-Datenfelder immer Zeichenketten sind.
         val isTest = data["test"] == "1"
-        if (kind != null && kind != "sync"
+        // 956: 'deliver' ist wie 'sync' STILL — der Rück-Weckruf „ich bin wach,
+        // schick jetzt" meldet DIESEM Gerät nichts Neues, er stößt nur seine
+        // wartende Sendung an. Eine Meldung dafür wäre schlicht falsch.
+        if (kind != null && kind != "sync" && kind != "deliver"
             && !AregolandNativePlugin.isAppVisible.get()
             && NotifPrefsStore.pushEnabled(applicationContext)
             && !QuietHoursStore.isQuietNow(applicationContext)
