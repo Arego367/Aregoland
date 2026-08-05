@@ -77,6 +77,17 @@ export default function HelpScreen({ onBack, identity, initialBedienungFile, onI
     return () => window.removeEventListener("aregoland-open-tickets", handler);
   }, []);
 
+  // 997b: „AL-ID melden" im Profil legt den fertigen Text als Entwurf ab und
+  // schickt den Nutzer hierher — gleiche Deep-Link-Mechanik wie Notfall/Anliegen.
+  // Ein neues Anliegen wird bewusst NICHT von selbst abgeschickt: der Nutzer soll
+  // sehen, was rausgeht, und ergänzen können. Immer das jüngste Anliegen
+  // (kein `supportInitialIssue`) — der Entwurf trägt den Inhalt.
+  useEffect(() => {
+    const handler = () => { setSupportInitialIssue(null); setActive("support"); };
+    window.addEventListener("aregoland-open-support", handler);
+    return () => window.removeEventListener("aregoland-open-support", handler);
+  }, []);
+
   const goMain = () => setActive("main");
 
   const accountSlots = {

@@ -528,10 +528,11 @@ export function deleteIdentity(): void {
 // Geräte-ID (Krypto-Fingerabdruck, reines Hex): überall, wo dem Nutzer früher
 // die Geräte-ID gezeigt wurde, steht jetzt die AL-ID; die Geräte-ID bleibt
 // intern (macht weiter die Sicherheit und das Routing). Der Server vergibt die
-// AL-ID fortlaufend und unveränderlich (first-wins) und liefert sie über /whoami
-// und POST /directory; der Client hält nur eine Kopie lokal vor. Kann (noch)
-// null sein, solange das Konto seit dem Deploy keinen Server-Kontakt hatte —
-// Anzeige fällt dann auf die Geräte-ID zurück.
+// AL-ID fortlaufend (first-wins) und liefert sie über /whoami und POST
+// /directory; der Client hält nur eine Kopie lokal vor. Kann (noch) null sein,
+// solange das Konto seit dem Deploy keinen Server-Kontakt hatte — Anzeige fällt
+// dann auf die Geräte-ID zurück. Frei wählbar ist sie nicht; auf Wunsch tauschbar
+// gegen eine frische (997, siehe changeAlIdOnServer).
 
 const AL_ID_KEY = "aregoland_al_id";
 
@@ -551,6 +552,70 @@ export function saveAlId(alId: unknown): void {
   if (localStorage.getItem(AL_ID_KEY) === alId) return;
   localStorage.setItem(AL_ID_KEY, alId);
   window.dispatchEvent(new CustomEvent('aregoland-al-id-updated', { detail: { alId } }));
+}
+
+/**
+ * 997: Signiert eine POST /identity/change-al-id-Anfrage als Inhaber des Kontos.
+ * Der Wechsel ist unumkehrbar (die alte Nummer wird nie wieder vergeben), darum
+ * derselbe Eigentümer-Nachweis wie beim Anhängen/Entlinken: Signatur über
+ * `<device_id>al_id_change<ts>`. Der Zeitstempel ist mitsigniert, damit ein
+ * abgefangener Aufruf nicht beliebig oft wiederholt werden kann.
+ */
+export async function signAlIdChange(
+  identity: UserIdentity,
+): Promise<{ signature: string; timestamp: string }> {
+  const timestamp = new Date().toISOString();
+  const signature = await signData(getSigningKey(identity), identity.deviceId + 'al_id_change' + timestamp);
+  return { signature, timestamp };
+}
+
+/** Ergebnis eines AL-ID-Wechsels — genau ein Fall trifft zu. */
+export type AlIdChangeResult =
+  /** Geschafft: `alId` ist die neue, ab sofort gültige ID (schon lokal gespiegelt). */
+  | { ok: true; alId: string }
+  /** Sperrfrist läuft noch. `nextAt` ist der Zeitpunkt, ab dem es wieder geht (kann fehlen). */
+  | { ok: false; reason: 'too_soon'; nextAt: Date | null }
+  /** Konto/Gerät hat gar keine AL-ID (Speicher-Gerät, oder noch keine vergeben). */
+  | { ok: false; reason: 'no_al_id' }
+  /** Signieren abgebrochen, Server nicht erreichbar, oder sonst etwas schiefgelaufen. */
+  | { ok: false; reason: 'failed' };
+
+/**
+ * 997: Tauscht die eigene AL-ID gegen eine frische. Der Server zieht die nächste
+ * Nummer aus seinem Zähler — aussuchen kann man sie nicht, und die alte bleibt
+ * tot (kein Handel mit AL-IDs). Bei Erfolg wird die neue ID gleich lokal
+ * gespiegelt, damit Profil und QR-Anzeige über `aregoland-al-id-updated` sofort
+ * nachziehen. Wirft nie — jeder Fehlschlag kommt als `ok: false` zurück, damit
+ * die Oberfläche einen passenden Satz zeigen kann.
+ */
+export async function changeAlIdOnServer(identity: UserIdentity): Promise<AlIdChangeResult> {
+  try {
+    const { signature, timestamp } = await signAlIdChange(identity);
+    const res = await fetch('/identity/change-al-id', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        device_id: identity.deviceId,
+        signature,
+        timestamp,
+        public_key_jwk: identity.publicKeyJwk,
+      }),
+    });
+    const data = await res.json().catch(() => null);
+    if (res.ok && typeof data?.al_id === 'string' && data.al_id) {
+      saveAlId(data.al_id);
+      return { ok: true, alId: data.al_id };
+    }
+    if (res.status === 429) {
+      const raw = typeof data?.next_change_at === 'string' ? new Date(data.next_change_at) : null;
+      return { ok: false, reason: 'too_soon', nextAt: raw && !Number.isNaN(raw.getTime()) ? raw : null };
+    }
+    if (res.status === 404 || res.status === 403) return { ok: false, reason: 'no_al_id' };
+    return { ok: false, reason: 'failed' };
+  } catch {
+    // Signieren abgebrochen (WebAuthn-Touch weggeklickt) oder kein Netz.
+    return { ok: false, reason: 'failed' };
+  }
 }
 
 // ── Kind-Konten ──────────────────────────────────────────────────────────────

@@ -28,6 +28,7 @@ import {
   notifySupportUnreadChanged,
   noteSupportTicketChecked,
   stripSupportFinalMarker,
+  SUPPORT_DRAFT_KEY,
 } from "@/app/lib/supportTickets";
 import TextField from "./TextField";
 import CollapsibleSection from "./CollapsibleSection";
@@ -154,7 +155,7 @@ export default function SupportChatTab({
   // Support #91: Das Support-Anliegen ist der längste Fließtext der App und
   // wurde bisher bei jedem Reiter-Wechsel verworfen. Bleibt jetzt stehen, bis
   // es abgeschickt ist.
-  const [supportInput, setSupportInput, clearSupportDraft] = useDraft("support-message");
+  const [supportInput, setSupportInput, clearSupportDraft] = useDraft(SUPPORT_DRAFT_KEY);
   // 565f/619: Schalter „Technische Infos beilegen". Seine Wahl bleibt erhalten — einmal
   // an, bleibt an, bis der Nutzer ihn wieder ausschaltet (619; Default AUS).
   const [supportAttachTechInfo, setSupportAttachTechInfoState] = useState<boolean>(

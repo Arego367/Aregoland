@@ -15,6 +15,8 @@
  * einmalig in die Liste übernommen.
  */
 
+import { readDraft, writeDraft } from "@/app/lib/drafts";
+
 export type SupportMsg = { id: string; from: "me" | "team"; text: string; ts: string };
 
 export type SupportTicket = {
@@ -76,6 +78,25 @@ export const stripSupportFinalMarker = (text: string): string =>
 
 export const SUPPORT_TICKETS_KEY = "aregoland_support_tickets";
 const LEGACY_TICKET_KEY = "aregoland_support_ticket";
+
+/**
+ * Entwurfs-Schlüssel der Support-Schreibzeile (`useDraft`). Steht hier statt im
+ * Chat selbst, weil auch andere Stellen einen fertigen Text vorlegen — der
+ * Chat-Reiter wird nachgeladen, ein Import von dort zöge ihn unnötig mit.
+ */
+export const SUPPORT_DRAFT_KEY = "support-message";
+
+/**
+ * 997b: Legt einen fertigen Text als Entwurf in die Support-Schreibzeile. Für
+ * Stellen, die dem Nutzer eine Meldung vorbereiten (z.B. „AL-ID melden" im
+ * Profil): abgeschickt wird NICHT von selbst — er soll sehen, was rausgeht,
+ * ergänzen können und selbst auf Senden drücken. Ein schon getippter Entwurf
+ * bleibt erhalten und steht davor.
+ */
+export const appendSupportDraft = (text: string): void => {
+  const existing = readDraft(SUPPORT_DRAFT_KEY);
+  writeDraft(SUPPORT_DRAFT_KEY, existing ? `${existing}\n\n${text}` : text);
+};
 
 const sanitizeTicket = (raw: unknown): SupportTicket | null => {
   const t = raw as Record<string, unknown> | null;

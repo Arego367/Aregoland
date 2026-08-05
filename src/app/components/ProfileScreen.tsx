@@ -3,7 +3,8 @@ import { showAppToast } from "@/app/lib/app-toast";
 import { Camera, Copy, Check, Phone, Mail, MapPin, Link as LinkIcon, AlertTriangle, AlertCircle, X, Plus, Trash2, Pencil, Home, Briefcase, Package, FileText, Smartphone, Printer, Lock, Cake, Globe, Users, EyeOff } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { useTranslation, Trans } from 'react-i18next';
-import { loadIdentity, isChildAccount, loadAlId, saveAlId } from "@/app/auth/identity";
+import { loadIdentity, isChildAccount, loadAlId, saveAlId, changeAlIdOnServer } from "@/app/auth/identity";
+import { appendSupportDraft } from "@/app/lib/supportTickets";
 import { SELF_DETERMINATION_FSK } from "@/app/lib/child-lock";
 import { isDeviceId } from "@/app/auth/crypto";
 import Button from "./Button";
@@ -29,7 +30,7 @@ import {
 import { loadFsk } from "@/app/auth/fsk";
 import { broadcastOwnProfile } from "@/app/lib/own-profile-sync";
 import AppHeader from "./AppHeader";
-import { BottomSheet, DialogTitle, DialogClose } from "@/app/components/ui/AppDialog";
+import { BottomSheet, DialogTitle, DialogClose, ConfirmDialog } from "@/app/components/ui/AppDialog";
 import TextField from "./TextField";
 import MultiSelect from "./MultiSelect";
 
@@ -263,6 +264,14 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
   // nach (Server vergibt sie lazy) — bis dahin Platzhalter statt Geräte-ID.
   const uniqueId = alId ?? "";
   const [copied, setCopied] = useState(false);
+  // ── 997b: AL-ID wechseln und melden ────────────────────────────────────────
+  const [showIdChange, setShowIdChange] = useState(false);
+  const [idChanging, setIdChanging] = useState(false);
+  const [showIdReport, setShowIdReport] = useState(false);
+  const [reportId, setReportId] = useState("");
+  const [reportLang, setReportLang] = useState("");
+  const [reportMeaning, setReportMeaning] = useState("");
+  const [reportError, setReportError] = useState<string | null>(null);
   const [avatarError, setAvatarError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -428,6 +437,71 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
     setTimeout(() => setCopied(false), 2000);
   };
 
+  /**
+   * 997b: Tauscht die AL-ID gegen eine frische. Aussuchen kann man sie nicht —
+   * der Server zieht die nächste Nummer aus seinem Zähler. `changeAlIdOnServer`
+   * spiegelt sie selbst lokal, die Anzeige oben zieht über das
+   * `aregoland-al-id-updated`-Event nach.
+   */
+  const handleChangeAlId = async () => {
+    if (!identity || idChanging) return;
+    setIdChanging(true);
+    const res = await changeAlIdOnServer(identity);
+    setIdChanging(false);
+    setShowIdChange(false);
+    if (res.ok) {
+      showAppToast({ type: "success", text: t('profile.idChanged', { id: res.alId }) });
+      return;
+    }
+    if (res.reason === 'too_soon') {
+      // Der Server sagt, ab wann es wieder geht — den Zeitpunkt zeigen wir, statt
+      // den Nutzer raten zu lassen. Fehlt er (Alt-Server), bleibt der Satz allgemein.
+      showAppToast({
+        type: "warning",
+        text: res.nextAt
+          ? t('profile.idChangeTooSoonAt', { when: res.nextAt.toLocaleString(i18n.language) })
+          : t('profile.idChangeTooSoon'),
+      });
+      return;
+    }
+    showAppToast({
+      type: "danger",
+      text: res.reason === 'no_al_id' ? t('profile.idChangeNoId') : t('profile.idChangeFailed'),
+    });
+  };
+
+  const openIdReport = () => {
+    // Die eigene ID ist der häufigste Fall und steht darum schon drin — sie lässt
+    // sich überschreiben, um eine fremde zu melden.
+    setReportId(alId ?? "");
+    setReportLang("");
+    setReportMeaning("");
+    setReportError(null);
+    setShowIdReport(true);
+  };
+
+  /**
+   * 997b: Die Meldung läuft über den bestehenden Support-Weg (2.3.1), damit ein
+   * Mensch entscheidet — sie ändert von selbst NICHTS. Abgeschickt wird hier
+   * nichts: der fertige Text landet als Entwurf im Support-Chat, der Nutzer sieht
+   * ihn, kann ergänzen und drückt selbst auf Senden.
+   */
+  const handleIdReport = () => {
+    const id = reportId.trim();
+    const lang = reportLang.trim();
+    const meaning = reportMeaning.trim();
+    if (!id || !lang || !meaning) {
+      setReportError(t('profile.idReportMissing'));
+      return;
+    }
+    appendSupportDraft(t('profile.idReportText', { id, lang, meaning }));
+    setShowIdReport(false);
+    onOpenHelp?.();
+    // Erst wechselt App.tsx auf die Hilfe, dann wählt der Deep-Link den
+    // Support-Chat — gleiche Reihenfolge wie bei Notfall/Anliegen.
+    setTimeout(() => window.dispatchEvent(new CustomEvent("aregoland-open-support")), 100);
+  };
+
   const handleSave = () => {
     const clean: ProfileData = {
       firstName: profile.firstName ?? "",
@@ -582,7 +656,95 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
               )}
             </div>
             <p className="text-xs text-fg-muted mt-2">{t('profile.idUnique')}</p>
+            {/*
+              997b: Wechseln und Melden. Beides sind Neben-Aktionen an der Anzeige,
+              also die leisen Stufen (0.1.7) — „wechseln" weich im Warn-Ton, weil
+              die alte ID danach tot ist, „melden" als reine Neben-Aktion.
+              Gewechselt werden kann nur, wenn schon eine ID da ist.
+            */}
+            <div className="flex flex-wrap items-center justify-center gap-2 mt-3">
+              <Button
+                variant="soft"
+                tone="warning"
+                size="sm"
+                onClick={() => setShowIdChange(true)}
+                disabled={!uniqueId || idChanging}
+              >
+                {t('profile.idChange')}
+              </Button>
+              <Button variant="secondary" size="sm" onClick={openIdReport}>
+                {t('profile.idReport')}
+              </Button>
+            </div>
           </div>
+
+          {/*
+            997b: Wechsel-Bestätigung. Unumkehrbar (die alte Nummer wird nie
+            wieder vergeben) → `destructive`, damit „Abbrechen" auf dem Handy
+            oben steht und der Daumen nicht versehentlich wechselt.
+          */}
+          <ConfirmDialog
+            open={showIdChange}
+            onOpenChange={setShowIdChange}
+            variant="destructive"
+            busy={idChanging}
+            title={t('profile.idChangeTitle')}
+            description={t('profile.idChangeExplain')}
+            confirmLabel={t('profile.idChangeConfirm')}
+            cancelLabel={t('common.cancel')}
+            onConfirm={handleChangeAlId}
+          />
+
+          {/* 997b: Melde-Formular. Geht an den Support, nicht an eine Automatik. */}
+          <BottomSheet
+            open={showIdReport}
+            onClose={() => setShowIdReport(false)}
+            ariaLabel={t('profile.idReportTitle')}
+          >
+            <div className="flex items-center justify-between px-5 py-3">
+              <DialogTitle className="font-bold text-lg text-fg">{t('profile.idReportTitle')}</DialogTitle>
+              <DialogClose asChild>
+                <Button variant="ghost" size="icon" aria-label={t('common.close')}>
+                  <X size={20} aria-hidden="true" />
+                </Button>
+              </DialogClose>
+            </div>
+            <div className="px-5 pb-6 space-y-4">
+              <NoticeBox tone="info" icon={<AlertCircle size={14} />}>
+                {t('profile.idReportIntro')}
+              </NoticeBox>
+              <TextField
+                value={reportId}
+                onChange={(v) => { setReportId(v); setReportError(null); }}
+                label={t('profile.idReportWhich')}
+                hint={t('profile.idReportWhichHint')}
+                charwise
+                autoCapitalize="characters"
+                autoCorrect="off"
+              />
+              <TextField
+                value={reportLang}
+                onChange={(v) => { setReportLang(v); setReportError(null); }}
+                label={t('profile.idReportLanguage')}
+                placeholder={t('profile.idReportLanguagePlaceholder')}
+              />
+              <TextField
+                form="multiline"
+                rows={3}
+                value={reportMeaning}
+                onChange={(v) => { setReportMeaning(v); setReportError(null); }}
+                label={t('profile.idReportMeaning')}
+                hint={t('profile.idReportMeaningHint')}
+              />
+              {reportError && (
+                <p role="alert" className="flex items-start gap-2 text-sm text-danger">
+                  <AlertTriangle size={16} className="shrink-0 mt-0.5" aria-hidden="true" />
+                  {reportError}
+                </p>
+              )}
+              <Button block onClick={handleIdReport}>{t('profile.idReportSubmit')}</Button>
+            </div>
+          </BottomSheet>
 
           {/* Privacy Notice */}
           <div className="w-full bg-warning-soft border border-warning/30 rounded-xl p-3 mb-8 flex items-start gap-3">
