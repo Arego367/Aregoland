@@ -32,7 +32,7 @@ import {
 // im Mobilfunk hochladen" in der Wolke, damit sich beide gleich verhalten.
 import { isOnCellular, subscribeNetworkType } from "@/app/lib/network-type";
 import { getRewardBalance, POINTS_PER_STAR } from "@/app/lib/room-tasks";
-import AppHeader from "../AppHeader";
+import AppHeader, { SCREEN_BODY_TOP } from "../AppHeader";
 import CollapsibleSection from "../CollapsibleSection";
 import SettingsCard from "../SettingsCard";
 import SettingRow from "../SettingRow";
@@ -99,7 +99,7 @@ export default function HausSettingsTab({ onBack, onOpenProfile, onOpenQRCode, o
         onOpenHelp={onOpenHelp}
       />
 
-      <div className="flex-1 overflow-y-auto p-4">
+      <div className={`flex-1 overflow-y-auto px-4 pb-4 ${SCREEN_BODY_TOP}`}>
         <div className="space-y-4 max-w-lg mx-auto">
           <p className="text-xs text-fg-muted leading-relaxed px-1">
             {t('hausSettings.intro')}

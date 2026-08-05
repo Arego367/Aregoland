@@ -7,7 +7,7 @@ import {
   Home,
   Plus,
 } from "lucide-react";
-import AppHeader from "./AppHeader";
+import AppHeader, { SCREEN_BODY_TOP } from "./AppHeader";
 import SettingsCard from "./SettingsCard";
 import EntityCard from "./EntityCard";
 import SectionTile from "./SectionTile";
@@ -136,7 +136,7 @@ export default function WorldScreen({
           onOpenSettings={onOpenSettings}
           onOpenHelp={onOpenHelp}
         />
-        <div className="flex-1 overflow-y-auto p-4">
+        <div className={`flex-1 overflow-y-auto px-4 pb-4 ${SCREEN_BODY_TOP}`}>
           <div className="max-w-lg mx-auto">
             <SettingsCard className="text-center space-y-3 py-8">
               <Globe size={40} className="mx-auto text-fg-muted" aria-hidden="true" />
@@ -193,7 +193,7 @@ export default function WorldScreen({
         ]}
       />
 
-      <div className="flex-1 overflow-y-auto p-4">
+      <div className={`flex-1 overflow-y-auto px-4 pb-4 ${SCREEN_BODY_TOP}`}>
         <div className="max-w-lg mx-auto space-y-6">
           {/* Hinweis-Karte, wenn weder Filter noch eigene Listen existieren.
               Die eingebauten Listen (Für später, Meine Häuser) bleiben darunter

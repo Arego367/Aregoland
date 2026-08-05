@@ -1,7 +1,7 @@
 import { useState, useMemo, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { Wifi, BellRing, Smartphone, CalendarDays, Info, MessageSquare, Cloud, Globe, Server, Camera, SlidersHorizontal } from "lucide-react";
-import AppHeader from "./AppHeader";
+import AppHeader, { SCREEN_BODY_TOP } from "./AppHeader";
 import NoticeBox from "./NoticeBox";
 import SettingsCard from "./SettingsCard";
 import SectionTile from "./SectionTile";
@@ -78,7 +78,7 @@ export default function DiagnosticsTab({
         onOpenHelp={onOpenHelp}
       />
 
-      <div className="flex-1 overflow-y-auto p-4 pb-20">
+      <div className={`flex-1 overflow-y-auto px-4 ${SCREEN_BODY_TOP} pb-20`}>
         <div className="space-y-3 max-w-lg mx-auto">
           <p className="text-sm text-fg-muted">{t("settings.diagnostics.intro")}</p>
 

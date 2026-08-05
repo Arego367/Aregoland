@@ -1,7 +1,7 @@
 import { Phone, Globe, MessageSquare, Mail, Clock } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { getEmergencyCategories, type EmergencyContact } from "@/app/data/emergencyContacts";
-import AppHeader from "./AppHeader";
+import AppHeader, { SCREEN_BODY_TOP } from "./AppHeader";
 import SettingsCard from "./SettingsCard";
 
 interface EmergencyContactsTabProps {
@@ -28,7 +28,7 @@ export default function EmergencyContactsTab({ onBack, onOpenProfile, onOpenQRCo
         onOpenHelp={onOpenHelp}
       />
 
-      <div className="flex-1 overflow-y-auto p-4 pb-20">
+      <div className={`flex-1 overflow-y-auto px-4 ${SCREEN_BODY_TOP} pb-20`}>
         <div className="max-w-lg mx-auto space-y-6">
           <p className="text-sm text-fg-muted">
             {t("help.emergencyIntro")}

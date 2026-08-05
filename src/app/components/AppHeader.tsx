@@ -74,6 +74,29 @@ interface AppHeaderProps {
   onOpenHelp?: () => void;
 }
 
+/**
+ * Der Abstand vom Kopf zum Seiten-Inhalt — app-weit EINER (0.1.1).
+ *
+ * Warum als Konstante und nicht pro Seite: er stand in 30 Bildschirmen einzeln
+ * hingeschrieben, meist als `p-4`, dazwischen aber auch `py-3` und `py-4`. Das
+ * war kein Standard, sondern dieselbe Zahl an vielen Stellen — mit dem
+ * Ergebnis, dass der Inhalt je nach Seite unterschiedlich weit unter der
+ * Trennlinie begann. Jetzt eine Stelle; wer sie ändert, ändert sie überall.
+ *
+ * `pt-3` ist Tailwinds Abstands-Einheit und leitet aus `--spacing` ab (0.1.2) —
+ * die Dichte-Einstellung des Nutzers nimmt den Abstand also mit, statt an einer
+ * harten Pixelzahl vorbeizulaufen. Bei normaler Dichte sind das 12 px statt der
+ * bisherigen 16.
+ *
+ * Gilt für den **scrollenden Seiten-Körper** (`flex-1 overflow-y-auto`), und
+ * nur OBEN. Links, rechts und unten bleibt jede Seite bei dem, was sie hat —
+ * der untere Rand war ausdrücklich nicht Teil des Auftrags. Werkzeug- und
+ * Such-Leisten direkt unter dem Kopf behalten ebenfalls ihre eigene, oben und
+ * unten gleiche Polsterung: sie sind Kopf-Zubehör, nicht der Inhalt, und eine
+ * einseitig geänderte Leiste stünde schief.
+ */
+export const SCREEN_BODY_TOP = "pt-3";
+
 export default function AppHeader({
   title,
   srTitle,

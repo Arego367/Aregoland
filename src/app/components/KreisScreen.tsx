@@ -29,7 +29,7 @@ import {
   UsersRound,
   Wallet,
 } from "lucide-react";
-import AppHeader from "./AppHeader";
+import AppHeader, { SCREEN_BODY_TOP } from "./AppHeader";
 import CollapsibleSection from "./CollapsibleSection";
 import SectionTile from "./SectionTile";
 import SettingRow from "./SettingRow";
@@ -794,7 +794,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         ]}
       />
 
-      <div className="flex-1 overflow-y-auto px-4 py-3">
+      <div className={`flex-1 overflow-y-auto px-4 pb-3 ${SCREEN_BODY_TOP}`}>
         <div className="max-w-2xl mx-auto space-y-3 pb-8">
 
 

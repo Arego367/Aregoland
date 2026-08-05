@@ -1,5 +1,5 @@
 import { Users, Calendar, LayoutGrid, Globe, HeartHandshake, Euro, Cloud, type LucideIcon } from "lucide-react";
-import AppHeader from "../AppHeader";
+import AppHeader, { SCREEN_BODY_TOP } from "../AppHeader";
 import Badge from "../Badge";
 
 export type ModuleSettingsId = "menschen" | "calendar" | "spaces" | "world" | "discover" | "money" | "cloud";
@@ -52,7 +52,7 @@ export default function ModulePlaceholderTab({ moduleId, onBack, t, onOpenProfil
         onOpenSettings={onOpenSettings}
         onOpenHelp={onOpenHelp}
       />
-      <div className="flex-1 overflow-y-auto p-4">
+      <div className={`flex-1 overflow-y-auto px-4 pb-4 ${SCREEN_BODY_TOP}`}>
         <div className="max-w-lg mx-auto flex flex-col items-center justify-center text-center py-16 px-6">
           <div className={`${config.iconBg} ${config.iconColor} p-5 rounded-2xl mb-5 relative`}>
             <Icon size={32} aria-hidden="true" />

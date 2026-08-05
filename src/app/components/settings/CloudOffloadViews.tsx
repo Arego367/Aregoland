@@ -44,7 +44,7 @@ import { isOnCellular, subscribeNetworkType } from "@/app/lib/network-type";
 import { isBackupTransferAvailable, isBackupTransferNetworkError } from "@/app/lib/cloud-backup-transfer";
 import { isNativeHttpAvailable } from "@/app/lib/native/http";
 import { isCloudBackupKeyAvailable } from "@/app/lib/cloud-crypto";
-import AppHeader from "../AppHeader";
+import AppHeader, { SCREEN_BODY_TOP } from "../AppHeader";
 import HelpLink from "../HelpLink";
 import Button from "../Button";
 import SettingsCard from "../SettingsCard";
@@ -434,7 +434,7 @@ export function CloudBackupScopeView({ onBack, t, ...sub }: { onBack: () => void
         onOpenSettings={sub.onOpenSettings}
         onOpenHelp={sub.onOpenHelp}
       />
-      <div className="flex-1 overflow-y-auto p-4">
+      <div className={`flex-1 overflow-y-auto px-4 pb-4 ${SCREEN_BODY_TOP}`}>
         <div className="space-y-4 max-w-lg mx-auto">
           <p className="text-sm text-fg-muted">{t('settings.cloudScopeIntro')}</p>
 
@@ -549,7 +549,7 @@ export function CloudRestoreView({ onBack, t, ...sub }: { onBack: () => void; t:
         onOpenSettings={sub.onOpenSettings}
         onOpenHelp={sub.onOpenHelp}
       />
-      <div className="flex-1 overflow-y-auto p-4">
+      <div className={`flex-1 overflow-y-auto px-4 pb-4 ${SCREEN_BODY_TOP}`}>
         <div className="space-y-4 max-w-lg mx-auto">
           <p className="text-sm text-fg-muted">{t('settings.cloudRestoreIntro')}</p>
           <NoticeBox tone="warning" icon={<AlertTriangle size={14} aria-hidden="true" />}>{t('settings.cloudRestoreAnchorWarning')}</NoticeBox>

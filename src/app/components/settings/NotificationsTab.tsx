@@ -8,7 +8,7 @@ import {
   nativeBatteryUnrestricted,
   nativeRequestBatteryUnrestricted,
 } from "@/app/lib/native/bridge";
-import AppHeader from "../AppHeader";
+import AppHeader, { SCREEN_BODY_TOP } from "../AppHeader";
 import Button from "../Button";
 import SettingsCard from "../SettingsCard";
 import CollapsibleSection from "../CollapsibleSection";
@@ -327,7 +327,7 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
         onOpenSettings={onOpenSettings}
         onOpenHelp={onOpenHelp}
       />
-      <div className="flex-1 overflow-y-auto p-4">
+      <div className={`flex-1 overflow-y-auto px-4 pb-4 ${SCREEN_BODY_TOP}`}>
         <div className="space-y-4 max-w-lg mx-auto">
 
           {/* 510l: Grundeinstellungen — Master-Schalter + die drei Kanäle. */}

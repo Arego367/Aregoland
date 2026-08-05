@@ -28,7 +28,7 @@ import {
   type CloudSettings, type RetentionMode, type CloudStats,
   type CloudStatsCategory, type CloudStatsBucket,
 } from "@/app/lib/cloud-api";
-import AppHeader from "../AppHeader";
+import AppHeader, { SCREEN_BODY_TOP } from "../AppHeader";
 import Button from "../Button";
 import SettingsCard from "../SettingsCard";
 import CollapsibleSection from "../CollapsibleSection";
@@ -137,7 +137,7 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
         onOpenHelp={onOpenHelp}
       />
 
-      <div className="flex-1 overflow-y-auto p-4">
+      <div className={`flex-1 overflow-y-auto px-4 pb-4 ${SCREEN_BODY_TOP}`}>
         <div className="max-w-lg mx-auto space-y-4">
 
           {/* 598k: Das „Nest" (Geräte-Liste, Abgleich, Bereichs-Verteilung) und

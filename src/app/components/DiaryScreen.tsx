@@ -17,7 +17,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import AppHeader from "./AppHeader";
+import AppHeader, { SCREEN_BODY_TOP } from "./AppHeader";
 import CollapsibleSection from "./CollapsibleSection";
 import FormattedText from "./FormattedText";
 import SectionTile from "./SectionTile";
@@ -408,7 +408,7 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         onOpenHelp={onOpenHelp}
       />
 
-      <div className="flex-1 overflow-y-auto px-4 py-3">
+      <div className={`flex-1 overflow-y-auto px-4 pb-3 ${SCREEN_BODY_TOP}`}>
         <div className="max-w-2xl mx-auto space-y-3 pb-8">
           {/* Schnell schreiben: antippen, dann schreiben — keine Pflicht-Vorlage. */}
           {writing ? (

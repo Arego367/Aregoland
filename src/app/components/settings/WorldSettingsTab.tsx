@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Globe, LayoutGrid } from "lucide-react";
-import AppHeader from "../AppHeader";
+import AppHeader, { SCREEN_BODY_TOP } from "../AppHeader";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
 import ChoicePills from "../ChoicePills";
@@ -89,7 +89,7 @@ export default function WorldSettingsTab({
         onOpenHelp={onOpenHelp}
       />
 
-      <div className="flex-1 overflow-y-auto p-4">
+      <div className={`flex-1 overflow-y-auto px-4 pb-4 ${SCREEN_BODY_TOP}`}>
         <div className="max-w-lg mx-auto space-y-4">
           {/* Anzeige-Form — aufklappbare Karte (Struktur A), ChoicePills innen. */}
           <CollapsibleSection

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Shield } from "lucide-react";
-import AppHeader from "./AppHeader";
+import AppHeader, { SCREEN_BODY_TOP } from "./AppHeader";
 import SettingsCard from "./SettingsCard";
 import CollapsibleSection from "./CollapsibleSection";
 
@@ -39,7 +39,7 @@ export default function SecurityFaqTab({ onBack, onOpenProfile, onOpenQRCode, on
         onOpenHelp={onOpenHelp}
       />
 
-      <div className="flex-1 overflow-y-auto p-4 pb-20 space-y-3">
+      <div className={`flex-1 overflow-y-auto px-4 ${SCREEN_BODY_TOP} pb-20 space-y-3`}>
         <p className="text-sm text-fg-muted mb-4">
           {t("help.securityFaqIntro")}
         </p>

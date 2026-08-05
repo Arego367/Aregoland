@@ -65,7 +65,7 @@ import { restoreHistoryFloor } from "@/app/lib/restore-choice";
 import QrCodeTile from "./QrCodeTile";
 import { stampAregoCode, parseAregoCode } from "@/app/lib/arego-code";
 import ProfileAvatar from "./ProfileAvatar";
-import AppHeader from "./AppHeader";
+import AppHeader, { SCREEN_BODY_TOP } from "./AppHeader";
 import Button from "./Button";
 import ChoicePills from "./ChoicePills";
 import NoticeBox from "./NoticeBox";
@@ -7066,7 +7066,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         })()}
 
         {/* Tab Content */}
-        <div className="flex-1 overflow-y-auto p-4">
+        <div className={`flex-1 overflow-y-auto px-4 pb-4 ${SCREEN_BODY_TOP}`}>
           <div className="space-y-4">
 
             {/* 1171a: Vorraum-Banner für Gäste */}
