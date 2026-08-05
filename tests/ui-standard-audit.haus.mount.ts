@@ -256,6 +256,14 @@ export const CASES: AuditCases = {
     open: ['[aria-label="Eintrag hinzufügen"]'],
     render: () => spacesScreen({ spaceId: 'space-1', tab: 'timetable' }),
   },
+  'haus/status-filter': {
+    deck: '911',
+    // Der Status-Filter ueber der Abwesenheits-Liste. Der Auswahl-Pfad oeffnet
+    // das Feld (0.1.32), damit auch die aufgeklappte Liste gemessen wird — sie
+    // haengt per Portal am Dokument-Rumpf, nicht am Reiter.
+    open: ['#absence-filter'],
+    render: () => spacesScreen({ spaceId: 'space-1', tab: 'status' }),
+  },
 
   // ── Die frueheren Eigenbau-Ueberlagerungen ──
   // Sie lagen als `motion.div` mit `fixed inset-0` da, ohne Dialog-Rolle, und

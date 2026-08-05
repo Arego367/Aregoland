@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import type { Space } from "@/app/lib/spaces-domain";
 import type { UserIdentity } from "@/app/auth/identity";
 import type { AbsenceStatusType } from "@/app/types";
+import SelectField from "@/app/components/SelectField";
 import { getAbsencesBySpace, subscribeAbsenceChanged } from "@/app/lib/member-absence";
 import { resolveMemberName } from "@/app/lib/app-helpers";
 import { isDeviceId } from "@/app/auth/crypto";
@@ -97,20 +98,40 @@ export default function StatusTab({ selectedSpace, identity, statusFilter, setSt
         </div>
       </div>
 
-      <div className="flex gap-2 flex-wrap">
-        {(["all", "sick", "vacation", "homeoffice", "other"] as const).map(f => (
-          <button
-            key={f}
-            onClick={() => setStatusFilter(f)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-all ${
-              statusFilter === f
-                ? "border-danger bg-danger-soft text-danger"
-                : "border-line bg-surface text-fg-muted hover:border-line"
-            }`}
-          >
-            {f === "all" ? t('spaces.filterAll') : `${typeIcon(f)} ${t(`spaces.absenceType${f.charAt(0).toUpperCase() + f.slice(1)}`)}`}
-          </button>
-        ))}
+      {/* Genau EINE aus fünf. Von Hand war die gewählte Pille
+          `border-danger bg-danger-soft text-danger` — auch bei „Alle" und
+          „Urlaub"; „ausgewählt" trägt aber nie eine Bedeutungs-Farbe (0.1.7),
+          rot heisst Gefahr. Es wurde das Auswahl-Feld (0.1.32) und nicht die
+          Pillen-Reihe (0.1.15): die Reihe bricht nicht um und macht alle Pillen
+          gleich breit — gemessen brauchen die fünf Beschriftungen dafür 592 px
+          (breiteste: „🏠 Homeoffice" mit 112 px), inhaltsbreit immer noch
+          375 px, und der Behälter hier ist auf einem 375-px-Handy 343 px breit
+          (`p-4` am Reiter-Inhalt). Passt nicht in EINE Zeile, also Feld.
+          Das Emoji sitzt als schmückendes Symbol davor (`aria-hidden` im
+          Baustein) — die Bedeutung trägt das Wort daneben.
+          Die Beschriftung steht SICHTBAR darüber (0.1.32 lässt beides zu): das
+          zugeklappte Feld sagt für sich nur „Alle", und woraufhin gefiltert
+          wird, stand vorher allein in den fünf nebeneinander liegenden Pillen. */}
+      <div className="space-y-1">
+        <label id="absence-filter-label" htmlFor="absence-filter" className="block text-[11px] text-fg-muted">
+          {t('spaces.absenceFilterLabel')}
+        </label>
+        <SelectField<StatusFilter>
+          id="absence-filter"
+          ariaLabelledBy="absence-filter-label"
+          value={statusFilter}
+          onChange={setStatusFilter}
+          size="sm"
+          className="w-auto"
+          options={[
+            { value: "all", label: t('spaces.filterAll') },
+            ...(["sick", "vacation", "homeoffice", "other"] as const).map(f => ({
+              value: f,
+              label: t(`spaces.absenceType${f.charAt(0).toUpperCase() + f.slice(1)}`),
+              icon: <span className="text-sm leading-none">{typeIcon(f)}</span>,
+            })),
+          ]}
+        />
       </div>
 
       <div className="flex items-center gap-2">

@@ -15,10 +15,11 @@
 import { useState, useMemo, type FC } from "react";
 import { useTranslation } from "react-i18next";
 import { AnimatePresence, motion } from "motion/react";
-import { X, Trash2, UserPlus, Check, Lock, Users } from "lucide-react";
+import { X, Trash2, UserPlus, Lock, Users } from "lucide-react";
 import { BottomSheet, DialogTitle } from "@/app/components/ui/AppDialog";
 import Button from "./Button";
 import Badge from "./Badge";
+import MultiSelect from "./MultiSelect";
 import TextField from "./TextField";
 import NoticeBox from "./NoticeBox";
 import type { TaskList, TaskListInvitedMember } from "@/app/types";
@@ -167,14 +168,18 @@ const TaskListEditorModal: FC<Props> = ({
                   // Kreuz und Kreuz-Name sind am Baustein ein Paar (Union-Typ),
                   // darum zwei getrennte Zweige statt eines bedingten Spreads:
                   // aus einem Spread kann der Typ-Prüfer das Paar nicht ablesen.
+                  //
+                  // Ton neutral (Vorgabe des Bausteins) statt `warning`: die
+                  // Schildchen zeigen nur AN, wer gewählt ist — und „ausgewählt"
+                  // trägt nie eine Bedeutungs-Farbe (0.1.7). Amber hiesse hier
+                  // „Achtung", und ein eingeladenes Mitglied ist keine Warnung.
                   return readOnly ? (
-                    <Badge key={id} tone="warning">
+                    <Badge key={id}>
                       {name}
                     </Badge>
                   ) : (
                     <Badge
                       key={id}
-                      tone="warning"
                       onRemove={() => toggleMember(id)}
                       removeLabel={t("day.editorRemoveMember", { name }) as string}
                     >
@@ -205,23 +210,37 @@ const TaskListEditorModal: FC<Props> = ({
                   exit={{ height: 0, opacity: 0 }}
                   className="overflow-hidden mt-2"
                 >
-                  <div className="max-h-40 overflow-y-auto space-y-1 bg-surface rounded-xl p-2">
-                    {availableContacts.map((c) => {
-                      const selected = memberIds.includes(c.deviceId);
-                      return (
-                        <button
-                          key={c.deviceId}
-                          type="button"
-                          onClick={() => toggleMember(c.deviceId)}
-                          className={`w-full flex items-center justify-between p-2 rounded-lg text-sm transition-all ${
-                            selected ? "bg-warning-soft text-warning" : "text-fg-muted hover:bg-surface-2"
-                          }`}
-                        >
-                          <span className="truncate">{c.label ?? c.displayName}</span>
-                          {selected && <Check size={14} className="text-warning shrink-0" aria-hidden="true" />}
-                        </button>
-                      );
-                    })}
+                  {/* Mehrere aus einer festen Menge → Mehrfachauswahl (0.1.38),
+                      Form „Liste mit Häkchen": wie viele Kontakte jemand hat,
+                      ist offen — die Pillen-Reihe trägt das nicht.
+                      Von Hand war die gewählte Zeile `bg-warning-soft
+                      text-warning` samt amber Häkchen; „ausgewählt" trägt aber
+                      nie eine Bedeutungs-Farbe (0.1.7), gewählt ist die weiche
+                      Akzent-Tönung aus dem Baustein. Der bringt zugleich
+                      Häkchen, den Klick auf die GANZE Zeile, 44 px,
+                      `aria-checked` und den Stand als Wörter mit — vorher trug
+                      die Zeile nur `p-2` (unter dem Tap-Ziel) und meldete der
+                      Sprachausgabe ihren Zustand überhaupt nicht. */}
+                  <div className="max-h-40 overflow-y-auto bg-surface rounded-xl p-2">
+                    <MultiSelect
+                      form="list"
+                      options={availableContacts.map((c) => ({
+                        value: c.deviceId,
+                        label: c.label ?? c.displayName,
+                      }))}
+                      value={memberIds}
+                      onChange={setMemberIds}
+                      ariaLabel={t("day.editorListMembers")}
+                      // Gezählt wird die Schnittmenge mit den Kontakten: in
+                      // `memberIds` kann ein früher eingeladenes Mitglied
+                      // stehen, das heute kein Kontakt mehr ist — „5 von 3"
+                      // wäre kein Stand, sondern ein Fehler.
+                      summary={t("day.editorListMembersChosen", {
+                        count: memberIds.filter((id) =>
+                          availableContacts.some((c) => c.deviceId === id)).length,
+                        total: availableContacts.length,
+                      }) as string}
+                    />
                   </div>
                 </motion.div>
               )}

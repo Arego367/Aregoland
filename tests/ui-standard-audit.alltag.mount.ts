@@ -55,6 +55,23 @@ export const CASES: AuditCases = {
         onClose: NOOP,
       } as never),
   },
+  // Der Mitglieder-Waehler klappt erst auf Druck auf. Ohne diesen Fall wurde er
+  // NIE gemessen — der Fall darueber steht mit zugeklapptem Waehler da. Genau
+  // dort sass die zu kleine Zeile (`p-2`, unter 44 px) samt Waehl-Zustand in
+  // Warn-Amber, bis die Mehrfachauswahl (0.1.38) den Eigenbau abloeste.
+  'alltag/listen-mitglieder': {
+    deck: '912',
+    open: ['button:has-text("Einladen")'],
+    render: () =>
+      React.createElement(TaskListEditorModal, {
+        initial: TASK_LIST,
+        myDeviceId: IDENTITY.deviceId,
+        contacts: CONTACTS.map((c) => ({ deviceId: c.deviceId, displayName: c.displayName })),
+        onSave: NOOP,
+        onDelete: NOOP,
+        onClose: NOOP,
+      } as never),
+  },
   'alltag/kalender-ausfuhr': {
     deck: '912',
     render: () => React.createElement(IcsExportModal, { onClose: NOOP } as never),
