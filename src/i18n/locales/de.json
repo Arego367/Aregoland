@@ -5301,6 +5301,7 @@
     "bookingPreferredTimes": "Wunschzeiten",
     "bookingTimePlaceholder": "z.B. Mo 14:00, Di 10:00",
     "bookingAddTime": "Weitere Wunschzeit",
+    "bookingRemoveTime": "Wunschzeit entfernen",
     "bookingRequestMessage": "Nachricht (optional)",
     "bookingRequestMsgPlaceholder": "Weitere Informationen...",
     "bookingRequestSubmit": "Anfrage senden",

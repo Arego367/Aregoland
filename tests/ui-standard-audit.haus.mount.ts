@@ -227,6 +227,45 @@ export const CASES: AuditCases = {
     open: ['[aria-label="Eintrag hinzufügen"]'],
     render: () => spacesScreen({ spaceId: 'space-1', tab: 'timetable' }),
   },
+
+  // ── Die frueheren Eigenbau-Ueberlagerungen ──
+  // Sie lagen als `motion.div` mit `fixed inset-0` da, ohne Dialog-Rolle, und
+  // waren fuer den Pruefer darum GAR NICHT vorhanden — eine Luecke, die sich
+  // nicht meldet. Jetzt liegen sie auf `AdaptiveSheet` und werden gemessen.
+
+  'haus/abwesenheit': {
+    deck: '911',
+    open: ['button:has-text("Abwesenheit melden")'],
+    render: () => spacesScreen({ spaceId: 'space-1' }),
+  },
+  'haus/termine-anlegen': {
+    deck: '911',
+    open: ['button:has-text("Termine anlegen")'],
+    render: () => spacesScreen({ spaceId: 'space-1' }),
+  },
+  'haus/slot-buchen': {
+    deck: '911',
+    open: ['button:has-text("Slot buchen")'],
+    render: () => spacesScreen({ spaceId: 'space-1' }),
+    seed: seedBooking,
+  },
+  'haus/termin-anfragen': {
+    deck: '911',
+    // Nur bei einer Vorlage mit flexiblen Zeiten — der Knopf steht sonst nicht da.
+    open: ['button:has-text("Termin anfragen")'],
+    render: () => spacesScreen({ spaceId: 'space-1' }),
+    seed: seedBooking,
+  },
+  'haus/stundenplan-eintrag': {
+    deck: '911',
+    open: ['[aria-label="Stunde hinzufügen"]'],
+    render: () => spacesScreen({ spaceId: 'space-1', tab: 'timetable' }),
+  },
+  'haus/raum-erstellen': {
+    deck: '911',
+    open: ['button:has-text("Raum im Haus erstellen")'],
+    render: () => spacesScreen({ spaceId: 'space-1', tab: 'chats' }),
+  },
 };
 
 export const { mountCase, caseTrigger, caseIds, unmountCase } = makeCaseApi(CASES);

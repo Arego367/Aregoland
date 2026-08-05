@@ -12396,25 +12396,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   })()}
 
                   {/* Create/Edit Form Modal */}
-                  <AnimatePresence>
                     {showTimetableForm && canManage && (
-                      <motion.div
-                        initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-                        className="fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center"
-                        onClick={() => setShowTimetableForm(false)}
-                      >
-                        <motion.div
-                          initial={{ y: 100 }} animate={{ y: 0 }} exit={{ y: 100 }}
-                          className="bg-background border border-line rounded-t-2xl sm:rounded-2xl w-full sm:max-w-md p-5 space-y-4"
-                          onClick={e => e.stopPropagation()}
-                        >
+                      <AdaptiveSheet open onClose={() => setShowTimetableForm(false)} size="md" className="space-y-4">
                           <div className="flex items-center justify-between">
-                            <h3 className="text-base font-bold text-fg">
+                            <DialogTitle className="text-base font-bold text-fg">
                               {editingEntry ? t('spaces.timetableEditEntry') : t('spaces.timetableAddEntry')}
-                            </h3>
-                            <button onClick={() => setShowTimetableForm(false)} aria-label={t('common.close')} className="text-fg-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded">
-                              <X size={18} aria-hidden="true" />
-                            </button>
+                            </DialogTitle>
+                            <DialogClose asChild>
+                              <Button variant="ghost" size="icon" aria-label={t('common.close')} className="text-fg-muted hover:text-fg">
+                                <X size={20} aria-hidden="true" />
+                              </Button>
+                            </DialogClose>
                           </div>
 
                           <div className="space-y-3">
@@ -12455,7 +12447,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     key={s}
                                     type="button"
                                     onClick={() => setTtStatus(s)}
-                                    className={`flex-1 py-2 rounded-lg text-xs font-medium border transition-all ${
+                                    aria-pressed={ttStatus === s}
+                                    className={`flex-1 min-h-[44px] py-2 rounded-lg text-xs font-medium border transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                                       ttStatus === s
                                         ? s === "normal" ? "border-accent bg-accent-soft text-accent"
                                           : s === "cancelled" ? "border-danger bg-danger-soft text-danger"
@@ -12526,10 +12519,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               {editingEntry ? t('common.save') : t('spaces.timetableAddEntry')}
                             </Button>
                           </div>
-                        </motion.div>
-                      </motion.div>
+                      </AdaptiveSheet>
                     )}
-                  </AnimatePresence>
                 </div>
               );
             })()}
@@ -12562,23 +12553,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       </div>
 
       {/* ── ABSENCE REPORT MODAL ── */}
-      <AnimatePresence>
         {showAbsenceModal && (
-          <motion.div
-            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center"
-            onClick={() => setShowAbsenceModal(false)}
-          >
-            <motion.div
-              initial={{ y: 100, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 100, opacity: 0 }}
-              transition={{ type: "spring", damping: 25, stiffness: 300 }}
-              className="w-full max-w-md bg-background border border-line rounded-t-2xl sm:rounded-2xl p-5 space-y-4"
-              onClick={e => e.stopPropagation()}
-            >
+          <AdaptiveSheet open onClose={() => setShowAbsenceModal(false)} size="md" className="space-y-4">
               {/* Header */}
               <div className="flex items-center justify-between">
-                <h3 className="text-lg font-bold text-fg">{t("spaces.reportAbsence")}</h3>
-                <button onClick={() => setShowAbsenceModal(false)} aria-label={t('common.close')} className="p-1 text-fg-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"><X size={20} aria-hidden="true" /></button>
+                <DialogTitle className="text-lg font-bold text-fg">{t("spaces.reportAbsence")}</DialogTitle>
+                <DialogClose asChild>
+                  <Button variant="ghost" size="icon" aria-label={t('common.close')} className="text-fg-muted hover:text-fg">
+                    <X size={20} aria-hidden="true" />
+                  </Button>
+                </DialogClose>
               </div>
 
               {/* Step indicator */}
@@ -12795,29 +12779,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   </div>
                 </div>
               )}
-            </motion.div>
-          </motion.div>
+          </AdaptiveSheet>
         )}
-      </AnimatePresence>
 
       {/* ── BOOKING TEMPLATE CREATOR MODAL ── */}
-      <AnimatePresence>
         {showBookingWizard && (
-          <motion.div
-            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center"
-            onClick={() => setShowBookingWizard(false)}
-          >
-            <motion.div
-              initial={{ y: 100, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 100, opacity: 0 }}
-              transition={{ type: "spring", damping: 25, stiffness: 300 }}
-              className="w-full max-w-md bg-background border border-line rounded-t-2xl sm:rounded-2xl p-5 space-y-4 max-h-[85vh] overflow-y-auto"
-              onClick={e => e.stopPropagation()}
-            >
+          <AdaptiveSheet open onClose={() => setShowBookingWizard(false)} size="md" className="space-y-4">
               {/* Header */}
               <div className="flex items-center justify-between">
-                <h3 className="text-lg font-bold text-fg">{t("spaces.bookingCreateSlots")}</h3>
-                <button onClick={() => setShowBookingWizard(false)} aria-label={t('common.close')} className="p-1 text-fg-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"><X size={20} aria-hidden="true" /></button>
+                <DialogTitle className="text-lg font-bold text-fg">{t("spaces.bookingCreateSlots")}</DialogTitle>
+                <DialogClose asChild>
+                  <Button variant="ghost" size="icon" aria-label={t('common.close')} className="text-fg-muted hover:text-fg">
+                    <X size={20} aria-hidden="true" />
+                  </Button>
+                </DialogClose>
               </div>
 
               {/* Step indicator */}
@@ -12989,29 +12964,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   </div>
                 </div>
               )}
-            </motion.div>
-          </motion.div>
+          </AdaptiveSheet>
         )}
-      </AnimatePresence>
 
       {/* ── BOOKING SLOT PICKER MODAL (Member) ── */}
-      <AnimatePresence>
         {showSlotPicker && slotPickerTemplate && (
-          <motion.div
-            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center"
-            onClick={() => setShowSlotPicker(false)}
-          >
-            <motion.div
-              initial={{ y: 100, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 100, opacity: 0 }}
-              transition={{ type: "spring", damping: 25, stiffness: 300 }}
-              className="w-full max-w-md bg-background border border-line rounded-t-2xl sm:rounded-2xl p-5 space-y-4 max-h-[85vh] overflow-y-auto"
-              onClick={e => e.stopPropagation()}
-            >
+          <AdaptiveSheet open onClose={() => setShowSlotPicker(false)} size="md" className="space-y-4">
               {/* Header */}
               <div className="flex items-center justify-between">
-                <h3 className="text-lg font-bold text-fg">{t("spaces.bookingBookSlot")}</h3>
-                <Button variant="ghost" size="icon" onClick={() => setShowSlotPicker(false)} className="w-9 h-9 text-fg-muted" aria-label={t('common.close')}><X size={20}  aria-hidden="true" /></Button>
+                <DialogTitle className="text-lg font-bold text-fg">{t("spaces.bookingBookSlot")}</DialogTitle>
+                <DialogClose asChild>
+                  <Button variant="ghost" size="icon" aria-label={t('common.close')} className="text-fg-muted hover:text-fg">
+                    <X size={20} aria-hidden="true" />
+                  </Button>
+                </DialogClose>
               </div>
 
               {/* Template info */}
@@ -13033,7 +12999,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         key={slot.id}
                         disabled={!isFree}
                         onClick={() => setSlotPickerConfirm(isSelected ? null : slot.id)}
-                        className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-all ${
+                        className={`w-full flex items-center gap-3 min-h-[44px] px-3 py-2.5 rounded-lg text-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                           isSelected
                             ? "bg-accent-soft border border-accent text-accent"
                             : isFree
@@ -13068,29 +13034,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   className="flex-1 font-bold"
                 >{t("spaces.bookingConfirmBook")}</Button>
               </div>
-            </motion.div>
-          </motion.div>
+          </AdaptiveSheet>
         )}
-      </AnimatePresence>
 
       {/* ── BOOKING REQUEST FORM MODAL (Member) ── */}
-      <AnimatePresence>
         {showBookingRequest && (
-          <motion.div
-            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center"
-            onClick={() => setShowBookingRequest(false)}
-          >
-            <motion.div
-              initial={{ y: 100, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 100, opacity: 0 }}
-              transition={{ type: "spring", damping: 25, stiffness: 300 }}
-              className="w-full max-w-md bg-background border border-line rounded-t-2xl sm:rounded-2xl p-5 space-y-4 max-h-[85vh] overflow-y-auto"
-              onClick={e => e.stopPropagation()}
-            >
+          <AdaptiveSheet open onClose={() => setShowBookingRequest(false)} size="md" className="space-y-4">
               {/* Header */}
               <div className="flex items-center justify-between">
-                <h3 className="text-lg font-bold text-fg">{t("spaces.bookingRequestSlot")}</h3>
-                <button onClick={() => setShowBookingRequest(false)} aria-label={t('common.close')} className="p-1 text-fg-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"><X size={20} aria-hidden="true" /></button>
+                <DialogTitle className="text-lg font-bold text-fg">{t("spaces.bookingRequestSlot")}</DialogTitle>
+                <DialogClose asChild>
+                  <Button variant="ghost" size="icon" aria-label={t('common.close')} className="text-fg-muted hover:text-fg">
+                    <X size={20} aria-hidden="true" />
+                  </Button>
+                </DialogClose>
               </div>
 
               <p className="text-sm text-fg-muted">{t("spaces.bookingRequestDesc")}</p>
@@ -13113,14 +13070,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       className="flex-1"
                     />
                     {bookingReqTimes.length > 1 && (
-                      <button onClick={() => setBookingReqTimes(bookingReqTimes.filter((_, j) => j !== i))} aria-label="Entfernen" className="p-1.5 text-fg-muted hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"><X size={16} aria-hidden="true" /></button>
+                      <button onClick={() => setBookingReqTimes(bookingReqTimes.filter((_, j) => j !== i))} aria-label={t("spaces.bookingRemoveTime")} className="flex items-center justify-center min-w-[44px] min-h-[44px] shrink-0 text-fg-muted hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"><X size={16} aria-hidden="true" /></button>
                     )}
                   </div>
                 ))}
                 {bookingReqTimes.length < 3 && (
                   <button
                     onClick={() => setBookingReqTimes([...bookingReqTimes, ""])}
-                    className="text-xs text-accent hover:text-accent flex items-center gap-1"
+                    className="text-xs text-accent hover:text-accent flex items-center gap-1 min-h-[44px] rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                   ><Plus size={12}  aria-hidden="true" /> {t("spaces.bookingAddTime")}</button>
                 )}
               </div>
@@ -13141,10 +13098,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 <Button variant="secondary" onClick={() => setShowBookingRequest(false)} className="flex-1 text-fg-muted">{t("common.cancel")}</Button>
                 <Button onClick={submitBookingRequest} className="flex-1 font-bold">{t("spaces.bookingRequestSubmit")}</Button>
               </div>
-            </motion.div>
-          </motion.div>
+          </AdaptiveSheet>
         )}
-      </AnimatePresence>
 
       {/* ── MODERATOR-ANFRAGEN-INBOX (Aufgabe 190d, Modul 6.12) ── */}
       {showRequestInbox && (() => {
@@ -13456,28 +13411,21 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       />
 
       {/* ── 1171b: REPORT BOTTOM-SHEET (Nachricht oder Mitglied melden) ── */}
-      <AnimatePresence>
         {reportSheet && selectedSpace && (() => {
           const targetRoles = getTargetRoles(selectedSpace);
           const isMessage = reportSheet.type === "message";
           return (
-            <motion.div
-              initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-              className="fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center"
-              onClick={() => setReportSheet(null)}
-            >
-              <motion.div
-                initial={{ y: 100, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 100, opacity: 0 }}
-                transition={{ type: "spring", damping: 25, stiffness: 300 }}
-                className="w-full max-w-md bg-background border border-line rounded-t-2xl sm:rounded-2xl p-5 space-y-4 max-h-[85vh] overflow-y-auto"
-                onClick={e => e.stopPropagation()}
-              >
+            <AdaptiveSheet open onClose={() => setReportSheet(null)} size="md" className="space-y-4">
                 <div className="flex items-center justify-between">
-                  <h3 className="text-lg font-bold text-fg flex items-center gap-2">
+                  <DialogTitle className="text-lg font-bold text-fg flex items-center gap-2">
                     <Flag size={18} className="text-warning"  aria-hidden="true" />
                     {isMessage ? t('spaces.reportMessage') : t('spaces.reportMember')}
-                  </h3>
-                  <button onClick={() => setReportSheet(null)} aria-label={t('common.close')} className="p-1 text-fg-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"><X size={20} aria-hidden="true" /></button>
+                  </DialogTitle>
+                  <DialogClose asChild>
+                    <Button variant="ghost" size="icon" aria-label={t('common.close')} className="text-fg-muted hover:text-fg">
+                      <X size={20} aria-hidden="true" />
+                    </Button>
+                  </DialogClose>
                 </div>
 
                 {isMessage && reportSheet.preview && (
@@ -13538,29 +13486,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   <Button variant="secondary" onClick={() => setReportSheet(null)} className="flex-1">{t('common.cancel')}</Button>
                   <Button variant="warn" onClick={submitReport} className="flex-1">{t('spaces.reportSend')}</Button>
                 </div>
-              </motion.div>
-            </motion.div>
+            </AdaptiveSheet>
           );
         })()}
-      </AnimatePresence>
 
       {/* ── 1176: BAGATELL-HINWEIS vor dem Soft-Block-Setzen ── */}
-      <AnimatePresence>
         {softBlockBagatelle && (
-          <motion.div
-            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[60] bg-black/70 flex items-end sm:items-center justify-center p-4"
-            onClick={() => setSoftBlockBagatelle(null)}
-          >
-            <motion.div
-              initial={{ y: 100, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 100, opacity: 0 }}
-              transition={{ type: "spring", damping: 25, stiffness: 300 }}
-              className="w-full max-w-md bg-background border border-warning/30 rounded-t-2xl sm:rounded-2xl p-5 space-y-4"
-              onClick={e => e.stopPropagation()}
-            >
+          <AdaptiveSheet open onClose={() => setSoftBlockBagatelle(null)} layer="stacked" size="md" className="border-warning/30 space-y-4">
               <div className="flex items-center gap-2">
                 <AlertTriangle size={20} className="text-warning shrink-0"  aria-hidden="true" />
-                <h3 className="text-lg font-bold text-fg">{t('spaces.softBlockBagatelleTitle')}</h3>
+                <DialogTitle className="text-lg font-bold text-fg">{t('spaces.softBlockBagatelleTitle')}</DialogTitle>
               </div>
               <p className="text-sm text-fg-muted leading-relaxed">{t('spaces.softBlockBagatelleBody')}</p>
               <div className="bg-warning-soft border border-warning/30 rounded-lg p-3 space-y-1">
@@ -13582,35 +13517,22 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   {t('spaces.softBlockBagatelleAbort')}
                 </Button>
               </div>
-            </motion.div>
-          </motion.div>
+          </AdaptiveSheet>
         )}
-      </AnimatePresence>
 
       {/* ── 1176: SOFT-BLOCK-SHEET — Scope/Dauer/Begründung ── */}
-      <AnimatePresence>
         {softBlockSheet && (
-          <motion.div
-            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[60] bg-black/70 flex items-end sm:items-center justify-center p-4"
-            onClick={() => { setSoftBlockSheet(null); setSoftBlockSuggestion(null); }}
-          >
-            <motion.div
-              initial={{ y: 100, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 100, opacity: 0 }}
-              transition={{ type: "spring", damping: 25, stiffness: 300 }}
-              className="w-full max-w-md bg-background border border-line rounded-t-2xl sm:rounded-2xl p-5 space-y-4 max-h-[85vh] overflow-y-auto"
-              onClick={e => e.stopPropagation()}
-            >
+          <AdaptiveSheet open onClose={() => { setSoftBlockSheet(null); setSoftBlockSuggestion(null); }} layer="stacked" size="md" className="space-y-4">
               <div className="flex items-center justify-between">
-                <h3 className="text-lg font-bold text-fg flex items-center gap-2">
+                <DialogTitle className="text-lg font-bold text-fg flex items-center gap-2">
                   <Lock size={18} className="text-danger"  aria-hidden="true" />
                   {t('spaces.softBlockSheetTitle')}
-                </h3>
-                <button
-                  onClick={() => { setSoftBlockSheet(null); setSoftBlockSuggestion(null); }}
-                  aria-label={t('common.close')}
-                  className="p-1 text-fg-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
-                ><X size={20} aria-hidden="true" /></button>
+                </DialogTitle>
+                <DialogClose asChild>
+                  <Button variant="ghost" size="icon" aria-label={t('common.close')} className="text-fg-muted hover:text-fg">
+                    <X size={20} aria-hidden="true" />
+                  </Button>
+                </DialogClose>
               </div>
 
               {softBlockSuggestion && softBlockSuggestion.stage > 1 && (
@@ -13681,28 +13603,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 <Button variant="secondary" onClick={() => { setSoftBlockSheet(null); setSoftBlockSuggestion(null); }} className="flex-1 text-fg-muted">{t('common.cancel')}</Button>
                 <Button variant="danger" onClick={handleSubmitSoftBlock} className="flex-1 font-bold">{t('spaces.softBlockConfirm')}</Button>
               </div>
-            </motion.div>
-          </motion.div>
+          </AdaptiveSheet>
         )}
-      </AnimatePresence>
 
       {/* ── 1208: PERMANENT-BANN BAGATELL-HINWEIS ── */}
-      <AnimatePresence>
         {permanentBanBagatelle && (
-          <motion.div
-            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[60] bg-black/70 flex items-end sm:items-center justify-center p-4"
-            onClick={() => setPermanentBanBagatelle(null)}
-          >
-            <motion.div
-              initial={{ y: 100, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 100, opacity: 0 }}
-              transition={{ type: "spring", damping: 25, stiffness: 300 }}
-              className="w-full max-w-md bg-background border border-danger/30 rounded-t-2xl sm:rounded-2xl p-5 space-y-4"
-              onClick={e => e.stopPropagation()}
-            >
+          <AdaptiveSheet open onClose={() => setPermanentBanBagatelle(null)} layer="stacked" size="md" className="border-danger/30 space-y-4">
               <div className="flex items-center gap-2">
                 <Ban size={20} className="text-danger shrink-0"  aria-hidden="true" />
-                <h3 className="text-lg font-bold text-fg">{t('spaces.permanentBanBagatelleTitle')}</h3>
+                <DialogTitle className="text-lg font-bold text-fg">{t('spaces.permanentBanBagatelleTitle')}</DialogTitle>
               </div>
               <p className="text-sm text-fg-muted leading-relaxed">{t('spaces.permanentBanBagatelleBody')}</p>
               <div className="bg-warning-soft border border-warning/30 rounded-lg p-3 space-y-1">
@@ -13721,35 +13630,22 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 >{t('spaces.permanentBanBagatelleContinue')}</Button>
                 <Button variant="secondary" onClick={() => setPermanentBanBagatelle(null)} block className="text-fg-muted">{t('spaces.softBlockBagatelleAbort')}</Button>
               </div>
-            </motion.div>
-          </motion.div>
+          </AdaptiveSheet>
         )}
-      </AnimatePresence>
 
       {/* ── 1208: PERMANENT-BANN SHEET — nur Begründungs-Eingabe ── */}
-      <AnimatePresence>
         {permanentBanSheet && (
-          <motion.div
-            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[60] bg-black/70 flex items-end sm:items-center justify-center p-4"
-            onClick={() => setPermanentBanSheet(null)}
-          >
-            <motion.div
-              initial={{ y: 100, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 100, opacity: 0 }}
-              transition={{ type: "spring", damping: 25, stiffness: 300 }}
-              className="w-full max-w-md bg-background border border-danger/30 rounded-t-2xl sm:rounded-2xl p-5 space-y-4 max-h-[85vh] overflow-y-auto"
-              onClick={e => e.stopPropagation()}
-            >
+          <AdaptiveSheet open onClose={() => setPermanentBanSheet(null)} layer="stacked" size="md" className="border-danger/30 space-y-4">
               <div className="flex items-center justify-between">
-                <h3 className="text-lg font-bold text-fg flex items-center gap-2">
+                <DialogTitle className="text-lg font-bold text-fg flex items-center gap-2">
                   <Ban size={18} className="text-danger"  aria-hidden="true" />
                   {t('spaces.permanentBanSheetTitle')}
-                </h3>
-                <button
-                  onClick={() => setPermanentBanSheet(null)}
-                  aria-label={t('common.close')}
-                  className="p-1 text-fg-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
-                ><X size={20} aria-hidden="true" /></button>
+                </DialogTitle>
+                <DialogClose asChild>
+                  <Button variant="ghost" size="icon" aria-label={t('common.close')} className="text-fg-muted hover:text-fg">
+                    <X size={20} aria-hidden="true" />
+                  </Button>
+                </DialogClose>
               </div>
 
               <div className="bg-danger-soft border border-danger/30 rounded-xl px-3 py-2">
@@ -13771,16 +13667,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 <Button variant="secondary" onClick={() => setPermanentBanSheet(null)} className="flex-1 text-fg-muted">{t('common.cancel')}</Button>
                 <Button onClick={handleSubmitPermanentBan} className="flex-1 bg-danger hover:bg-danger focus-visible:ring-danger font-bold">{t('spaces.permanentBanConfirm')}</Button>
               </div>
-            </motion.div>
-          </motion.div>
+          </AdaptiveSheet>
         )}
-      </AnimatePresence>
 
       {/* ── 1173b: Confirmation-Dialog wenn der Ersteller sich selbst keinen
          Lese-Zugriff auf den neuen/editierten Kanal gibt (Privacy by Design).
          Raum-Erstellung läuft seit 1195c inline im CreateRoomSheet — siehe
          dort die Self-Access-Buttons. ── */}
-      <AnimatePresence>
         {pendingCreateChannel && selectedSpace && (() => {
           const myRole = selectedSpace.members.find(m => m.deviceId === identity?.deviceId)?.role;
           const myRoleIsRealRole = !!myRole; // Auch "founder"/"admin" sind valide Rollen.
@@ -13788,20 +13681,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           const bodyKey = isEdit ? "spaces.channelNoSelfAccessBodyEdit" : "spaces.channelNoSelfAccessBody";
           const confirmKey = isEdit ? "spaces.channelSaveAnyway" : "spaces.channelCreateAnyway";
           return (
-            <motion.div
-              initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-              className="fixed inset-0 z-[60] bg-black/70 flex items-end sm:items-center justify-center p-4"
-              onClick={() => setPendingCreateChannel(null)}
-            >
-              <motion.div
-                initial={{ y: 100, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 100, opacity: 0 }}
-                transition={{ type: "spring", damping: 25, stiffness: 300 }}
-                className="w-full max-w-md bg-background border border-line rounded-t-2xl sm:rounded-2xl p-5 space-y-4"
-                onClick={e => e.stopPropagation()}
-              >
+            <AdaptiveSheet open onClose={() => setPendingCreateChannel(null)} layer="stacked" size="md" className="space-y-4">
                 <div className="flex items-center gap-2">
                   <Lock size={18} className="text-warning shrink-0"  aria-hidden="true" />
-                  <h3 className="text-lg font-bold text-fg">{t('spaces.channelNoSelfAccessTitle')}</h3>
+                  <DialogTitle className="text-lg font-bold text-fg">{t('spaces.channelNoSelfAccessTitle')}</DialogTitle>
                 </div>
                 <p className="text-sm text-fg-muted leading-relaxed">{t(bodyKey)}</p>
                 {!myRoleIsRealRole && (
@@ -13820,37 +13703,26 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     {t('common.cancel')}
                   </Button>
                 </div>
-              </motion.div>
-            </motion.div>
+            </AdaptiveSheet>
           );
         })()}
-      </AnimatePresence>
 
       {/* ── 1178a: URL-Antrag — Bottom-Sheet ── */}
-      <AnimatePresence>
         {urlSheetOpen && selectedSpace && (
-          <motion.div
-            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[60] bg-black/70 flex items-end sm:items-center justify-center p-4"
-            onClick={() => !urlSubmitting && setUrlSheetOpen(false)}
-          >
-            <motion.div
-              initial={{ y: 100, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 100, opacity: 0 }}
-              transition={{ type: "spring", damping: 25, stiffness: 300 }}
-              className="w-full max-w-md bg-background border border-line rounded-t-2xl sm:rounded-2xl p-5 space-y-4 max-h-[90vh] overflow-y-auto"
-              onClick={e => e.stopPropagation()}
-            >
+          <AdaptiveSheet open onClose={() => setUrlSheetOpen(false)} dismissable={!urlSubmitting} layer="stacked" size="md" className="space-y-4">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <Globe size={18} className="text-accent shrink-0"  aria-hidden="true" />
-                  <h3 className="text-lg font-bold text-fg">{t('spaces.publicUrlSheetTitle')}</h3>
+                  <DialogTitle className="text-lg font-bold text-fg">{t('spaces.publicUrlSheetTitle')}</DialogTitle>
                 </div>
-                <button
-                  disabled={urlSubmitting}
-                  onClick={() => setUrlSheetOpen(false)}
-                  aria-label={t('common.close')}
-                  className="p-1 text-fg-muted hover:text-fg disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
-                ><X size={20} aria-hidden="true" /></button>
+                <DialogClose asChild>
+                  {/* Waehrend des Absendens gesperrt — genauso wie Esc und Klick
+                      daneben (`dismissable` oben). Sonst liesse sich der laufende
+                      Antrag mitten im Senden wegklicken. */}
+                  <Button variant="ghost" size="icon" disabled={urlSubmitting} aria-label={t('common.close')} className="text-fg-muted hover:text-fg">
+                    <X size={20} aria-hidden="true" />
+                  </Button>
+                </DialogClose>
               </div>
 
               <p className="text-xs text-fg-muted leading-relaxed">{t('spaces.publicUrlSheetIntro')}</p>
@@ -14021,10 +13893,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 <Send size={14}  aria-hidden="true" />
                 {urlSubmitting ? t('spaces.publicUrlSubmitting') : t('spaces.publicUrlSubmit')}
               </Button>
-            </motion.div>
-          </motion.div>
+          </AdaptiveSheet>
         )}
-      </AnimatePresence>
 
       {/* ── 1195c: Zentrale Raum-Erstellungs-Maske ──
          Eine Sheet für alle Tiefen. `pendingParentRoomId` steuert den
@@ -14032,7 +13902,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
          Eltern-Raum. Self-Access-Hinweis ist inline (kein separater Dialog
          wie früher). Eintrittspunkte: „+ Raum"-Button in der Unterräume-
          Sektion (Wurzel) und im openRoom-Detail (eine Tiefe darunter). */}
-      <AnimatePresence>
         {showCreateRoom && selectedSpace && (() => {
           const rooms = selectedSpace.rooms ?? [];
           const parentRoom = pendingParentRoomId ? findRoomById(rooms, pendingParentRoomId) : null;
@@ -14053,25 +13922,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           // `memberIds`).
           const memberPool = selectedSpace.members.filter(m => m.deviceId !== identity?.deviceId);
           return (
-            <motion.div
-              initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-              className="fixed inset-0 z-[60] bg-black/70 flex items-end sm:items-center justify-center p-4"
-              onClick={closeSheet}
-            >
-              <motion.div
-                initial={{ y: 100, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 100, opacity: 0 }}
-                transition={{ type: "spring", damping: 25, stiffness: 300 }}
-                className="w-full max-w-md bg-background border border-line rounded-t-2xl sm:rounded-2xl p-5 space-y-4 max-h-[90vh] overflow-y-auto"
-                onClick={e => e.stopPropagation()}
-              >
+            <AdaptiveSheet open onClose={closeSheet} layer="stacked" size="md" className="space-y-4">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2 min-w-0">
                     <Layers size={18} className="text-icon-violet shrink-0"  aria-hidden="true" />
-                    <h3 className="text-base font-bold text-fg truncate">{sheetTitle}</h3>
+                    <DialogTitle className="text-base font-bold text-fg truncate">{sheetTitle}</DialogTitle>
                   </div>
-                  <button onClick={closeSheet} aria-label={t('common.close')} className="p-1 text-fg-muted hover:text-fg shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded">
-                    <X size={20} aria-hidden="true" />
-                  </button>
+                  <DialogClose asChild>
+                    <Button variant="ghost" size="icon" aria-label={t('common.close')} className="text-fg-muted hover:text-fg">
+                      <X size={20} aria-hidden="true" />
+                    </Button>
+                  </DialogClose>
                 </div>
 
                 <TextField
@@ -14133,31 +13994,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     {t('common.cancel')}
                   </Button>
                 </div>
-              </motion.div>
-            </motion.div>
+            </AdaptiveSheet>
           );
         })()}
-      </AnimatePresence>
 
       {/* 1217c: Hinzufügen-Dialog für Haus-Knoten */}
-      <AnimatePresence>
         {selectedSpace && showAddNodeDialog && (
-          <motion.div
-            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-4"
-            onClick={() => { if (!addNodeSubmitting) setShowAddNodeDialog(false); }}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="add-node-dialog-title"
-          >
-            <motion.div
-              initial={{ y: 100, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 100, opacity: 0 }}
-              transition={{ type: "spring", damping: 25, stiffness: 300 }}
-              className="w-full max-w-md bg-background border border-line rounded-t-2xl sm:rounded-2xl p-5 space-y-4 max-h-[90vh] overflow-y-auto"
-              onClick={e => e.stopPropagation()}
-            >
+          <AdaptiveSheet open onClose={() => setShowAddNodeDialog(false)} dismissable={!addNodeSubmitting} size="md" className="space-y-4">
               <div className="flex items-center justify-between">
-                <h3 id="add-node-dialog-title" className="text-lg font-bold text-fg">{t('spaces.nodesAddTitle')}</h3>
+                <DialogTitle className="text-lg font-bold text-fg">{t('spaces.nodesAddTitle')}</DialogTitle>
                 <button
                   type="button"
                   onClick={() => { if (!addNodeSubmitting) setShowAddNodeDialog(false); }}
@@ -14280,32 +14125,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   {addNodeSubmitting ? t('spaces.nodesAdding') : t('spaces.nodesAddConfirm')}
                 </Button>
               </div>
-            </motion.div>
-          </motion.div>
+          </AdaptiveSheet>
         )}
-      </AnimatePresence>
 
       {/* 1217c: Entfernen-Bestätigung für Haus-Knoten */}
-      <AnimatePresence>
         {selectedSpace && revokeNodeId && (() => {
           const node = spaceNodes.find(n => n.id === revokeNodeId);
           const labelText = node?.label || t('spaces.nodesUnnamed');
           return (
-            <motion.div
-              initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-              className="fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-4"
-              onClick={() => { if (!revokeNodeBusy) setRevokeNodeId(null); }}
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="revoke-node-dialog-title"
-            >
-              <motion.div
-                initial={{ y: 100, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 100, opacity: 0 }}
-                transition={{ type: "spring", damping: 25, stiffness: 300 }}
-                className="w-full max-w-md bg-background border border-line rounded-t-2xl sm:rounded-2xl p-5 space-y-4"
-                onClick={e => e.stopPropagation()}
-              >
-                <h3 id="revoke-node-dialog-title" className="text-lg font-bold text-fg">{t('spaces.nodesRevokeTitle')}</h3>
+            <AdaptiveSheet open onClose={() => setRevokeNodeId(null)} dismissable={!revokeNodeBusy} size="md" className="space-y-4">
+                <DialogTitle className="text-lg font-bold text-fg">{t('spaces.nodesRevokeTitle')}</DialogTitle>
                 <p className="text-sm text-fg-muted">{t('spaces.nodesRevokeBody', { label: labelText })}</p>
                 <p className="text-xs text-fg-muted leading-relaxed">{t('spaces.nodesRevokeBodyDetails')}</p>
                 <div className="flex gap-2 pt-2 border-t border-line">
@@ -14337,11 +14166,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     {revokeNodeBusy ? t('spaces.nodesRevoking') : t('spaces.nodesRevokeConfirm')}
                   </Button>
                 </div>
-              </motion.div>
-            </motion.div>
+            </AdaptiveSheet>
           );
         })()}
-      </AnimatePresence>
       </>
     );
   }
