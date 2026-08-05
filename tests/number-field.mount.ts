@@ -9,10 +9,14 @@
  * (Stückzahl). Der Bogen ist absichtlich höher als das Fenster — nur in einem
  * scrollbaren Bogen lässt sich zeigen, dass das Mausrad den Wert NICHT mehr
  * verstellt.
+ *
+ * Dazu das Dauer-Feld (0.1.18): dessen Zahlen-Teil IST dieser Baustein, also
+ * gilt dort dasselbe und wird hier mitgeprüft.
  */
 import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import NumberField from '@/app/components/NumberField';
+import DurationInput from '@/app/components/DurationInput';
 import i18n from '@/i18n/i18n';
 
 export const HOST_ID = 'number-field-test-host';
@@ -27,6 +31,8 @@ function Harness() {
   const [count, setCount] = useState<number | null>(3);
   // Tempo: kommt mit einem Wert von außen — daran hängt die Trenner-Anzeige.
   const [rate, setRate] = useState<number | null>(2.5);
+  // Dauer (0.1.18): 30 Minuten, Mindestwert 1 Minute.
+  const [durationMs, setDurationMs] = useState(30 * 60_000);
 
   return React.createElement(
     'div',
@@ -68,6 +74,16 @@ function Harness() {
       min: 0,
       decimal: true,
       unit: 'MB/s',
+    }),
+
+    React.createElement(DurationInput, {
+      key: 'duration',
+      ariaLabel: 'Dauer',
+      valueMs: durationMs,
+      onChange: (ms: number) => {
+        setDurationMs(ms);
+        fired.push(`duration:${ms}`);
+      },
     }),
 
     // Füllt den Bogen über die Fensterhöhe hinaus, damit das Rad etwas zu

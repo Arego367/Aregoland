@@ -1,12 +1,20 @@
-import { useId, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import ChoicePills from "./ChoicePills";
+import NumberField from "./NumberField";
 
-// Aufgabe 574d: Kanonisches Dauer-Eingabefeld (Zahl + Einheit). Davor gab es
-// keinen Baustein dafür — die Sicherheits-Schalter brauchen aber frei
-// eingebbare Zeitfenster (Minuten bis Tage). EIN Baustein: ein Zahlenfeld
-// plus eine Einheiten-Auswahl (kanonische ChoicePills). Wert nach außen immer
-// in Millisekunden, damit der Aufrufer nichts umrechnen muss.
+// Kanonisches Dauer-Eingabefeld (Zahl + Einheit). Davor gab es keinen Baustein
+// dafür — die Sicherheits-Schalter brauchen aber frei eingebbare Zeitfenster
+// (Minuten bis Tage). EIN Baustein: ein Zahlenfeld plus eine Einheiten-Auswahl
+// (kanonische ChoicePills). Wert nach außen immer in Millisekunden, damit der
+// Aufrufer nichts umrechnen muss.
+//
+// Der Zahlen-Teil IST das kanonische Zahlen-Feld (`NumberField`, 0.1.31) — kein
+// eigenes Feld daneben, das dieselbe Sache ein zweites Mal deutet. Damit gilt
+// hier alles von dort: kein natives `<input type="number">`, kein `step`, und
+// Mausrad und Pfeiltasten verstellen die Dauer nicht — auch nicht, während das
+// Feld den Fokus hat und der Bogen darunter scrollt. Minuten, Stunden und Tage
+// sind ganze Zahlen, also OHNE `decimal`.
 
 export type DurationUnit = "min" | "h" | "d";
 
@@ -69,16 +77,15 @@ export default function DurationInput({
   className,
 }: DurationInputProps) {
   const { t } = useTranslation();
-  const generatedId = useId();
-  const inputId = id ?? generatedId;
   const [unit, setUnit] = useState<DurationUnit>(() => pickUnit(valueMs, units));
-  const [text, setText] = useState<string>(() =>
-    String(Math.max(1, Math.round(valueMs / UNIT_MS[pickUnit(valueMs, units)]))),
+  // Die Zahl in der gerade gewählten Einheit; `null` = leeres Feld. Den
+  // getippten Text hält das Zahlen-Feld selbst (0.1.31).
+  const [count, setCount] = useState<number | null>(() =>
+    Math.max(1, Math.round(valueMs / UNIT_MS[pickUnit(valueMs, units)])),
   );
 
-  const commit = (rawText: string, u: DurationUnit) => {
-    const n = parseInt(rawText, 10);
-    if (!Number.isFinite(n) || n <= 0) return; // ungültig → Aufrufer unverändert
+  const commit = (n: number | null, u: DurationUnit) => {
+    if (n === null || !Number.isFinite(n) || n <= 0) return; // ungültig → Aufrufer unverändert
     let ms = n * UNIT_MS[u];
     ms = Math.max(minMs, ms);
     if (maxMs != null) ms = Math.min(maxMs, ms);
@@ -87,34 +94,38 @@ export default function DurationInput({
 
   const resetToMin = (u: DurationUnit) => {
     const minInUnit = Math.max(1, Math.round(minMs / UNIT_MS[u]));
-    setText(String(minInUnit));
-    commit(String(minInUnit), u);
+    setCount(minInUnit);
+    commit(minInUnit, u);
   };
 
   return (
+    // `text-sm` sitzt hier, damit die Zahl im Feld die Größe erbt — der
+    // Baustein bringt keine eigene Schriftgröße mit, und die Pillen setzen ihre
+    // selbst.
     <div
-      className={`flex items-stretch gap-2 ${disabled ? "opacity-50 pointer-events-none" : ""} ${className ?? ""}`}
+      className={`flex items-stretch gap-2 text-sm ${disabled ? "opacity-50 pointer-events-none" : ""} ${className ?? ""}`}
       aria-disabled={disabled || undefined}
     >
-      <input
-        id={inputId}
-        type="number"
-        inputMode="numeric"
-        min={1}
-        step={1}
-        value={text}
-        disabled={disabled}
-        aria-label={ariaLabel}
-        onChange={(e) => {
-          const cleaned = e.target.value.replace(/[^\d]/g, "").slice(0, 5);
-          setText(cleaned);
-          commit(cleaned, unit);
+      <NumberField
+        id={id}
+        ariaLabel={ariaLabel}
+        value={count}
+        onChange={(n) => {
+          setCount(n);
+          commit(n, unit);
         }}
+        // Leeres oder ungültiges Feld springt beim Verlassen auf den
+        // Mindestwert — sonst bliebe eine Dauer stehen, die es nicht gibt.
         onBlur={() => {
-          const n = parseInt(text, 10);
-          if (!Number.isFinite(n) || n <= 0) resetToMin(unit);
+          if (count === null || !Number.isFinite(count) || count <= 0) resetToMin(unit);
         }}
-        className="w-20 bg-surface-2 border border-line-strong rounded-lg px-3 text-fg text-sm min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        min={1}
+        // Die Zahl steht in einem 80-px-Feld; mehr als fünf Stellen kann es
+        // nicht fassen (und „99999 Tage" ist ohnehin jenseits jeder Dauer).
+        maxLength={5}
+        surface="surface-2"
+        disabled={disabled}
+        className="w-20 shrink-0"
       />
       <ChoicePills
         ariaLabel={t("common.durationUnitAria", { label: ariaLabel })}
@@ -122,7 +133,7 @@ export default function DurationInput({
         value={unit}
         onChange={(u) => {
           setUnit(u);
-          commit(text, u);
+          commit(count, u);
         }}
         className="flex-1"
       />

@@ -1200,11 +1200,18 @@ PLAYWRIGHT_TESTS=(
   #       Trenner ins Feld, Rad und Pfeile aendern nichts, angezeigt wird im
   #       Trenner der App-Sprache (de „2,5" / en „2.5"), `min` >= 0 nimmt kein
   #       Minus, leer meldet `null`, dazu Name + Antipp-Groesse >= 44 px +
-  #       sichtbarer Fokus. Gegenprobe vor dem Eintragen: `type` zurueck auf
-  #       `number` → 6 von 9 rot (darunter der Geld-Test); Trenner-Filter und
-  #       Vorzeichen-Filter ausgehebelt → die zugehoerigen 2 rot;
-  #       zurueckgedreht → gruen. Ohne Browser-Anmeldung und ohne WebRTC →
-  #       ~14 s, deterministisch.
+  #       sichtbarer Fokus. Ein zweiter Abschnitt prueft dasselbe am Dauer-Feld
+  #       (0.1.18), das den Baustein einhaengt statt ein zweites Zahlen-Feld
+  #       danebenzustellen: kein `type="number"`, Rad und Pfeile aendern nichts,
+  #       die Flaeche ist wirklich `--surface-2` (daran haengt die engste
+  #       Rand-Kontrast-Messung in 0.1.2), Einheiten-Wechsel deutet die Zahl neu
+  #       (30 + Stunden = 30 Stunden), leeres Feld springt beim Verlassen auf den
+  #       Mindestwert. Gegenprobe vor dem Eintragen: `type` zurueck auf `number`
+  #       → 10 von 13 rot (darunter der Geld-Test und beide Rad-Tests);
+  #       Trenner-Filter und Vorzeichen-Filter ausgehebelt → die zugehoerigen
+  #       2 rot; `surface` weggelassen und der Einheiten-Wechsel auf die alte
+  #       Einheit gerechnet → die zugehoerigen 2 rot; zurueckgedreht → gruen.
+  #       Ohne Browser-Anmeldung und ohne WebRTC → ~18 s, deterministisch.
   tests/number-field.spec.ts
   # HILFE-VERWEIS, SPRUNG INS KAPITEL (0 App Modul.md 0.1.34) — die Haelfte, die
   #       man am Code NICHT sieht. Der Verweis loest die dauersichtbaren

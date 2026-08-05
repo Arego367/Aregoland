@@ -72,7 +72,7 @@ test.describe('Zahlen-Feld (0.1.31)', () => {
     // Für Hilfstechnik ein Textfeld mit Namen, KEIN `spinbutton`: Grenzen sagt
     // die Hilfszeile des Aufrufers, nicht das Feld.
     expect(await host.getByRole('spinbutton').count()).toBe(0);
-    expect(await host.getByRole('textbox').count()).toBe(3);
+    expect(await host.getByRole('textbox').count()).toBe(4);
 
     // Die Bildschirm-Tastatur richtet sich nach `decimal`.
     await expect(host.getByLabel('Betrag in Euro')).toHaveAttribute('inputmode', 'decimal');
@@ -169,8 +169,10 @@ test.describe('Zahlen-Feld (0.1.31)', () => {
     const host = page.locator(HOST);
 
     // Jedes Feld trägt einen Namen (EAA) — sonst fände `getByLabel` es nicht.
-    for (const label of ['Betrag in Euro', 'Anzahl', 'Tempo']) {
-      const box = await stableBoundingBox(host.getByLabel(label));
+    // `exact` ist Pflicht: die Einheiten-Pillen des Dauer-Feldes heißen
+    // „Dauer — Einheit" und würden sonst mitgefunden.
+    for (const label of ['Betrag in Euro', 'Anzahl', 'Tempo', 'Dauer']) {
+      const box = await stableBoundingBox(host.getByLabel(label, { exact: true }));
       expect(box.height, `${label}: Antipp-Größe`).toBeGreaterThanOrEqual(44);
     }
 
@@ -186,5 +188,71 @@ test.describe('Zahlen-Feld (0.1.31)', () => {
       return parseFloat(cs.outlineWidth) > 0 || cs.boxShadow !== 'none';
     });
     expect(ring).toBe(true);
+  });
+});
+
+/**
+ * Das Dauer-Feld (0.1.18) hängt seit dem Umbau denselben Baustein ein, statt
+ * ein zweites Zahlen-Feld daneben zu stellen. Es war das letzte native
+ * `<input type="number">` der App: der Komma-Schaden traf es nicht (Minuten
+ * sind ganze Zahlen), der Mausrad-Schaden schon — und es steht überall dort,
+ * wo gescrollt wird (Haus-Einladung, Termin-Dauer, Auto-Sperre).
+ */
+test.describe('Dauer-Feld (0.1.18) auf dem Zahlen-Feld', () => {
+  test.beforeEach(async ({ page }) => {
+    await mount(page);
+  });
+
+  const duration = (page: Page) =>
+    page.locator(HOST).getByRole('textbox', { name: 'Dauer', exact: true });
+
+  test('der Zahlen-Teil IST der Baustein — kein zweites Feld daneben', async ({ page }) => {
+    const field = duration(page);
+    await expect(field).toHaveAttribute('type', 'text');
+    await expect(field).toHaveAttribute('inputmode', 'numeric');
+    await expect(field).toHaveValue('30');
+
+    // Die Fläche ist die des Dauer-Feldes (`bg-surface-2`, 0.1.2) — daran hängt
+    // die engste Rand-Kontrast-Messung. Verglichen mit einer echten Probe statt
+    // mit einem Klassen-String: nur so ist bewiesen, dass die Rolle ankommt.
+    const flaeche = await field.evaluate((el) => {
+      const probe = document.createElement('div');
+      probe.className = 'bg-surface-2';
+      document.body.appendChild(probe);
+      const soll = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return { soll, ist: getComputedStyle(el.parentElement!).backgroundColor };
+    });
+    expect(flaeche.ist).toBe(flaeche.soll);
+  });
+
+  test('Mausrad und Pfeiltasten verstellen die Dauer nicht', async ({ page }) => {
+    const field = duration(page);
+    await field.click();
+    await field.hover();
+    await page.mouse.wheel(0, 200);
+    await page.waitForTimeout(150);
+    await field.press('ArrowUp');
+    await field.press('ArrowDown');
+
+    await expect(field).toHaveValue('30');
+    expect(await fired(page)).toEqual([]);
+  });
+
+  test('Einheiten-Wechsel deutet die Zahl in der neuen Einheit', async ({ page }) => {
+    await page.locator(HOST).getByRole('radio', { name: 'Stunden', exact: true }).click();
+    await expect(duration(page)).toHaveValue('30');
+    // 30 Stunden, nicht 30 Minuten — die Zahl bleibt, die Einheit wechselt.
+    expect(await fired(page)).toContain(`duration:${30 * 3_600_000}`);
+  });
+
+  test('leeres Feld springt beim Verlassen auf den Mindestwert', async ({ page }) => {
+    const field = duration(page);
+    await field.fill('');
+    await expect(field).toHaveValue('');
+    await field.blur();
+
+    await expect(field).toHaveValue('1');
+    expect(await fired(page)).toContain('duration:60000');
   });
 });

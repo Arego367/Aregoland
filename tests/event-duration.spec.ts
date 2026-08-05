@@ -105,7 +105,9 @@ test('„Eigene Dauer …" stellt nur diesen Termin ein und speichert nichts', a
   // Das Dauer-Eingabefeld (0.1.18) klappt daneben auf. Es steht auf „Stunden",
   // weil die Vorgabe (60 Min) glatt in Stunden aufgeht — für eine krumme Dauer
   // schaltet der Nutzer sichtbar auf Minuten um.
-  const minutes = page.getByRole('spinbutton').first();
+  // Das Zahlen-Feld des Dauer-Bausteins ist seit 0.1.31 ein Textfeld, kein
+  // `spinbutton` — die Auswahl daneben trägt denselben Namen, ist aber ein Knopf.
+  const minutes = page.getByRole('textbox', { name: 'Dauer', exact: true });
   await expect(minutes, 'Dauer-Eingabefeld kam nicht').toBeVisible();
   await page.getByRole('radio', { name: 'Minuten', exact: true }).click();
   await minutes.fill('75');

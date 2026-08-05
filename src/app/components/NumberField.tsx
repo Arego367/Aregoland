@@ -60,6 +60,18 @@ interface NumberFieldProps {
    */
   min?: number;
   max?: number;
+  /**
+   * Höchstzahl der Zeichen im Feld — wie beim Eingabefeld (0.1.37). Für Felder,
+   * deren Breite eine absurd lange Zahl gar nicht fassen kann (Dauer, 0.1.18).
+   */
+  maxLength?: number;
+  /**
+   * Fläche des Feldes aus den Theme-Rollen (0.1.2). Vorgabe `surface`; das
+   * Dauer-Feld (0.1.18) sitzt auf `surface-2`. KEIN freies `className` dafür —
+   * zwei Flächen-Klassen an einem Element entscheidet die Reihenfolge im
+   * erzeugten CSS, nicht die im Aufruf.
+   */
+  surface?: "surface" | "surface-2";
   /** Feste Id fürs Feld (für eine sichtbare `<label htmlFor>`); sonst automatisch. */
   id?: string;
   disabled?: boolean;
@@ -80,6 +92,8 @@ export default function NumberField({
   placeholder,
   decimal = false,
   min,
+  maxLength,
+  surface = "surface",
   id,
   disabled,
   onBlur,
@@ -131,7 +145,7 @@ export default function NumberField({
       // Aussen `border-line-strong` — die Huelle IST das Feld (0.1.2, WCAG
       // 1.4.11). Der Trenner zur Einheit unten bleibt `border-line`: er ist ein
       // Trennstrich INNERHALB des Feldes, keine Bedienelement-Begrenzung.
-      className={`flex items-stretch rounded-xl border border-line-strong bg-surface overflow-hidden focus-within:ring-2 focus-within:ring-accent ${className ?? ""}`}
+      className={`flex items-stretch rounded-xl border border-line-strong ${surface === "surface-2" ? "bg-surface-2" : "bg-surface"} overflow-hidden focus-within:ring-2 focus-within:ring-accent ${className ?? ""}`}
     >
       <input
         id={inputId}
@@ -147,6 +161,7 @@ export default function NumberField({
         onBlur={handleBlur}
         aria-label={ariaLabel}
         placeholder={placeholder}
+        maxLength={maxLength}
         disabled={disabled}
         className="flex-1 min-w-0 bg-transparent px-3 min-h-[44px] text-fg placeholder:text-fg-muted focus:outline-none disabled:opacity-50"
       />
