@@ -738,6 +738,22 @@ for art in "${ARTIFACTS[@]}"; do
   rm -rf "${SO_DIR}"
 done
 
+# Nur bauen und prüfen, nichts veröffentlichen (Deckblatt 985).
+#
+# Für den Nachweis, dass sich unsere veröffentlichte Datei aus dem Quellcode
+# wieder herstellen lässt, muss man denselben Stand zweimal bauen und die
+# Ergebnisse vergleichen. Ohne diesen Schalter hinge am Ende jedes Laufs ein
+# Forgejo-Release und ein Play-Console-Upload — ein Prüf-Bau darf beides nicht
+# auslösen. Alles davor (Bau, Signierung, die Nachweise aus Schritt 6b) läuft
+# unverändert; nur die zwei Veröffentlichungs-Schritte fallen weg.
+if [[ "${AREGOLAND_ANDROID_NO_PUBLISH:-0}" == "1" ]]; then
+  log "AREGOLAND_ANDROID_NO_PUBLISH=1 — gebaut und geprüft, NICHTS veröffentlicht (kein Forgejo-Release, kein Play-Upload)."
+  for f in "${ARTIFACTS[@]}"; do
+    log "  Artefakt: ${f}"
+  done
+  exit 0
+fi
+
 # Artefakte mit sprechenden, versionierten Namen kopieren.
 STAGE="$(mktemp -d)"
 RENAMED=()
