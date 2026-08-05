@@ -3,6 +3,7 @@ import SelectField from "./SelectField";
 import TextField from "./TextField";
 import NumberField from "./NumberField";
 import ColorPicker from "./ColorPicker";
+import IconPicker from "./IconPicker";
 import {
   PALETTE_BORDER_CLASS,
   PALETTE_SOFT_CLASS,
@@ -73,6 +74,7 @@ import {
 } from "@/app/lib/calendar-sync";
 import {
   BLOCK_TYPE_ICON_KEYS,
+  BLOCK_TYPE_ICON_NAME_KEYS,
   blockTypeIconComponent,
   resolveBlockTypes,
   getBlockTypeDef,
@@ -6287,6 +6289,16 @@ function BlockTypeManager({
   const [icon, setIcon] = useState("briefcase");
   const [color, setColor] = useState("blue");
   const [locksPriority, setLocksPriority] = useState(false);
+  // Die 32 Symbole als Menge für die Symbol-Auswahl (0.1.47) — der lesbare
+  // Name kommt vom Aufrufer, nicht vom Baustein.
+  const iconOptions = useMemo(
+    () => BLOCK_TYPE_ICON_KEYS.map((key) => ({
+      key,
+      icon: blockTypeIconComponent(key),
+      label: t(BLOCK_TYPE_ICON_NAME_KEYS[key]),
+    })),
+    [t],
+  );
 
   const startNew = () => {
     setEditingId("__new__"); setName(""); setIcon("briefcase"); setColor("blue"); setLocksPriority(false);
@@ -6395,20 +6407,16 @@ function BlockTypeManager({
           {/* Icon-Auswahl */}
           <div>
             <label className="text-xs text-fg-muted mb-1 block">{t('calendar.typeIcon')}</label>
-            <div className="grid grid-cols-8 gap-1.5 max-h-40 overflow-y-auto p-1">
-              {BLOCK_TYPE_ICON_KEYS.map((key) => {
-                const Ico = blockTypeIconComponent(key);
-                const active = icon === key;
-                return (
-                  <button key={key} type="button" onClick={() => setIcon(key)}
-                    aria-label={key} aria-pressed={active}
-                    className={`flex items-center justify-center h-11 rounded-lg transition-colors focus-visible:ring-2 focus-visible:ring-accent ${
-                      active ? "bg-accent text-accent-fg" : "bg-surface text-fg-muted hover:text-fg hover:bg-surface-2"
-                    }`}>
-                    <Ico size={18} aria-hidden="true" />
-                  </button>
-                );
-              })}
+            {/* Symbol-Auswahl (0.1.47). Das Raster fließt, darum keine feste
+                Spaltenzahl mehr: die frühere `grid-cols-8` drückte die Kacheln
+                auf einem schmalen Schirm unter 44 px. */}
+            <div className="max-h-40 overflow-y-auto p-1">
+              <IconPicker
+                options={iconOptions}
+                value={icon}
+                onChange={setIcon}
+                ariaLabel={t('calendar.typeIcon')}
+              />
             </div>
           </div>
 

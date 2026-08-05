@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Trash2, X } from "lucide-react";
 import { CenteredDialog, DialogTitle, ConfirmDialog } from "./ui/AppDialog";
@@ -10,6 +10,7 @@ import ChoicePills from "./ChoicePills";
 import SelectField from "./SelectField";
 import MultiSelect from "./MultiSelect";
 import ColorPicker from "./ColorPicker";
+import IconPicker from "./IconPicker";
 import { saveList, removeList } from "@/app/lib/world-storage";
 import {
   broadcastListUpsert,
@@ -41,6 +42,12 @@ export default function WorldListEditor({
   onClose,
 }: WorldListEditorProps) {
   const { t } = useTranslation();
+  // Die neun Symbole als Menge für die Symbol-Auswahl (0.1.47) — der lesbare
+  // Name kommt vom Aufrufer, nicht vom Baustein.
+  const iconOptions = useMemo(
+    () => WORLD_ICON_OPTIONS.map(({ key, icon, nameKey }) => ({ key, icon, label: t(nameKey) })),
+    [t],
+  );
   const [draft, setDraft] = useState<WorldList>(list);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
@@ -117,27 +124,12 @@ export default function WorldListEditor({
             {/* Icon */}
             {!isBuiltin && (
               <Section title={t("world.fieldIcon")}>
-                <div className="grid grid-cols-5 gap-2">
-                  {WORLD_ICON_OPTIONS.map(({ key, icon: Icon }) => {
-                    const active = draft.icon === key;
-                    return (
-                      <button
-                        key={key}
-                        type="button"
-                        onClick={() => update("icon", key)}
-                        aria-label={t("world.fieldIconChoose", { name: key })}
-                        aria-pressed={active}
-                        className={`w-11 h-11 rounded-xl flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-                          active
-                            ? "bg-accent text-accent-fg"
-                            : "bg-surface text-fg-muted hover:bg-surface-2"
-                        }`}
-                      >
-                        <Icon size={20} aria-hidden="true" />
-                      </button>
-                    );
-                  })}
-                </div>
+                <IconPicker
+                  options={iconOptions}
+                  value={draft.icon}
+                  onChange={(key) => update("icon", key)}
+                  ariaLabel={t("world.fieldIcon")}
+                />
               </Section>
             )}
 

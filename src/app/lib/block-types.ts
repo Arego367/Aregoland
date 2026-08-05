@@ -63,8 +63,52 @@ export const BLOCK_TYPE_ICONS: Record<string, LucideIcon> = {
   star: Star,
 };
 
+/**
+ * Lesbarer Name je Symbol (i18n-Schlüssel). Die Symbol-Auswahl
+ * (`0 App Modul.md` 0.1.47) verlangt zu jedem Symbol einen Namen in Worten —
+ * vorher stand hier der rohe Schlüssel („briefcase"), also ein englischer
+ * Bezeichner in einer deutschen Oberfläche.
+ *
+ * Diese Liste gibt zugleich die Reihenfolge im Picker vor: so kann kein Symbol
+ * ohne Namen angeboten werden.
+ */
+export const BLOCK_TYPE_ICON_NAME_KEYS: Record<string, string> = {
+  briefcase:   "calendar.iconNameBriefcase",
+  lock:        "calendar.iconNameLock",
+  clock:       "calendar.iconNameClock",
+  dumbbell:    "calendar.iconNameDumbbell",
+  timer:       "calendar.iconNameTimer",
+  check:       "calendar.iconNameCheck",
+  graduation:  "calendar.iconNameGraduation",
+  book:        "calendar.iconNameBook",
+  users:       "calendar.iconNameUsers",
+  utensils:    "calendar.iconNameUtensils",
+  moon:        "calendar.iconNameMoon",
+  car:         "calendar.iconNameCar",
+  coffee:      "calendar.iconNameCoffee",
+  stethoscope: "calendar.iconNameStethoscope",
+  target:      "calendar.iconNameTarget",
+  heart:       "calendar.iconNameHeart",
+  cart:        "calendar.iconNameCart",
+  palette:     "calendar.iconNamePalette",
+  music:       "calendar.iconNameMusic",
+  gamepad:     "calendar.iconNameGamepad",
+  plane:       "calendar.iconNamePlane",
+  home:        "calendar.iconNameHome",
+  baby:        "calendar.iconNameBaby",
+  dog:         "calendar.iconNameDog",
+  tree:        "calendar.iconNameTree",
+  bike:        "calendar.iconNameBike",
+  phone:       "calendar.iconNamePhone",
+  video:       "calendar.iconNameVideo",
+  wrench:      "calendar.iconNameWrench",
+  sparkles:    "calendar.iconNameSparkles",
+  sun:         "calendar.iconNameSun",
+  star:        "calendar.iconNameStar",
+};
+
 // Reihenfolge im Icon-Picker.
-export const BLOCK_TYPE_ICON_KEYS: string[] = Object.keys(BLOCK_TYPE_ICONS);
+export const BLOCK_TYPE_ICON_KEYS: string[] = Object.keys(BLOCK_TYPE_ICON_NAME_KEYS);
 
 /** Icon-Komponente zu einem Schlüssel — Fallback HelpCircle für unbekannte Keys. */
 export function blockTypeIconComponent(iconKey: string | undefined): LucideIcon {
