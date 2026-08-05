@@ -1,6 +1,7 @@
 import { useId, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { BookOpen, ChevronDown, ChevronRight } from "lucide-react";
+import Button from "./Button";
 import { requestHelpTarget } from "@/app/lib/help-target";
 
 // 0 App Modul.md 0.1.34: Der EINE Weg, wie eine Seite auf ihre Erklärung zeigt —
@@ -76,15 +77,25 @@ export default function HelpLink({ file, section, label, onOpenHelp, children, c
         {open && (
           <div id={panelId} className="ps-4 pe-2">
             <div className="text-sm text-fg-muted leading-relaxed py-1">{children}</div>
-            <button
-              type="button"
+            {/* „Mehr lesen" ist kein Zustand des Bausteins, sondern eine
+                Handlung — es verlässt die Seite Richtung Anleitung. Darum der
+                Standard-Knopf (0.1.7) und nicht die Zeilen-Optik des äußeren,
+                gedämpften Verweises. `secondary`, weil dieser Knopf als
+                einziges Bedien-Element in einer Fläche aus gedämpftem Fließtext
+                steht: ohne eigene Fläche wäre er von der Kurz-Antwort darüber
+                nicht zu unterscheiden. Vorher Akzent-Schrift, deren
+                `hover:text-accent` die Farbe auf sich selbst setzte. */}
+            <Button
+              variant="secondary"
+              size="sm"
+              block
               onClick={openChapter}
               aria-label={t("help.link.openAria", { topic: label })}
-              className={`${rowClass} text-accent hover:text-accent`}
+              className="mt-1 justify-start whitespace-normal py-2 text-start"
             >
               <span className="flex-1">{t("help.link.readMore")}</span>
               <ChevronRight size={16} aria-hidden="true" className="shrink-0 rtl-mirror" />
-            </button>
+            </Button>
           </div>
         )}
       </div>

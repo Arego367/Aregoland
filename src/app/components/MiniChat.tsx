@@ -231,14 +231,21 @@ export default function MiniChat({
         <MessageSquare size={13} className="text-fg-muted shrink-0" aria-hidden="true" />
         <span className="text-xs text-fg-muted flex-1">{headerLabel}</span>
         {count > 0 && onOpenChat && (
-          <button
-            type="button"
+          /* Akzent-Schrift OHNE Unterstrich ist weder gültiger Knopf noch
+             gültiger Link (0.1.7) — und das `hover:text-accent` setzte die
+             Farbe auf sich selbst, gab also nirgends eine Rückmeldung. Hier
+             wird es der Knopf: die Zeile ist eine Werkzeug-Leiste über dem
+             Verlauf, kein Fließtext, in dem ein Link stünde. `ghost`, weil es
+             die leichte Aktion neben dem Verlauf ist. */
+          <Button
+            variant="ghost"
+            size="sm"
             onClick={() => onOpenChat()}
-            className="flex items-center gap-1 text-[11px] text-accent hover:text-accent"
+            className="-my-1 px-2 text-[11px]"
           >
             <ExternalLink size={11} aria-hidden="true" />
             <span>{t("day.miniChatOpen")}</span>
-          </button>
+          </Button>
         )}
       </div>
 

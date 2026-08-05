@@ -6,6 +6,7 @@ import { LayoutGrid, Layers, Users, Hash, ChevronRight, Calendar } from "lucide-
 import { useTranslation } from "react-i18next";
 import type { Space, Room } from "@/app/lib/spaces-domain";
 import { getRoomEffectiveMembers } from "@/app/lib/room-membership";
+import Button from "../Button";
 
 interface MyRoomsTabProps {
   selectedSpace: Space;
@@ -56,20 +57,29 @@ export default function MyRoomsTab({ selectedSpace, myDeviceId, setActiveTab, se
               </div>
               <ChevronRight size={16} className="text-fg-muted shrink-0 rtl-mirror" aria-hidden="true" />
             </button>
+            {/* Die zwei Sprung-Knöpfe sind leichte Aktionen → `ghost` (0.1.7).
+                Vorher Akzent-Schrift ohne Fläche, die erst beim Überfahren eine
+                bekam — auf dem Handy also nie: dort blieb nur farbige Schrift,
+                und niemand sah, wo zu tippen ist. `text-[11px]` hält die Fuß-
+                Leiste leiser als den Raum-Namen darüber. */}
             <div className="border-t border-line px-3 py-2 flex items-center gap-2">
-              <button
+              <Button
+                variant="ghost"
+                size="sm"
                 onClick={() => { setActiveTab("chats"); setOpenRoom(sr); }}
-                className="flex-1 flex items-center justify-center gap-1.5 py-1.5 text-[11px] text-accent hover:bg-accent-soft rounded-lg transition-colors"
+                className="flex-1 min-w-0 whitespace-normal px-2 text-[11px]"
               >
                 <Hash size={12} aria-hidden="true" /> {t('spaces.myRoomsChannels')}
-              </button>
+              </Button>
               <div className="w-px h-4 bg-surface-2" />
-              <button
+              <Button
+                variant="ghost"
+                size="sm"
                 onClick={() => { setActiveTab("members"); }}
-                className="flex-1 flex items-center justify-center gap-1.5 py-1.5 text-[11px] text-accent hover:bg-accent-soft rounded-lg transition-colors"
+                className="flex-1 min-w-0 whitespace-normal px-2 text-[11px]"
               >
                 <Users size={12} aria-hidden="true" /> {t('spaces.myRoomsMembers')}
-              </button>
+              </Button>
               <div className="w-px h-4 bg-surface-2" />
               <div className="flex-1 flex items-center justify-center gap-1.5 py-1.5 text-[11px] text-fg-muted cursor-default">
                 <Calendar size={12} aria-hidden="true" /> {t('spaces.comingSoon')}

@@ -91,10 +91,28 @@ export default function ReportsTab({
                 {r.preview}
               </button>
             )}
+            {/* Die zwei Verweise hier springen (auf das gemeldete Mitglied, in
+                den Mitglieder-Reiter) — als Text-Link sind sie regelkonform
+                (0.1.7), denn sie sind DAUERHAFT unterstrichen, nicht erst beim
+                Überfahren. Weg musste nur das wirkungslose `hover:text-accent`,
+                das die Schriftfarbe auf sich selbst setzte: dickerer Strich
+                beim Überfahren ist eine echte Rückmeldung und senkt den
+                Kontrast nicht. Fokus-Ring nachgezogen (EAA).
+
+                `text-[11px]` steht dran, weil ein `<button>` seine Größe NICHT
+                vom Umfeld erbt: die Grundschicht (theme.css) setzt ihm
+                `font-size: var(--text-base)`. Ohne die Klasse standen die zwei
+                Verweise mit 16 px in einem 11-px-Absatz — der eine mitten im
+                Satz „Gemeldet von: …".
+
+                Die kleinere Schrift darf das Tipp-Ziel nicht mitnehmen: der
+                obere Verweis steht auf einer eigenen Zeile und bekommt darum
+                die vollen 44 px (EAA). Der untere steht mitten im Satz — dort
+                greift die Inline-Ausnahme (WCAG 2.5.8), er hält die 24 px. */}
             <div className="text-[11px] text-fg-muted space-y-0.5">
               <button
                 onClick={() => handleOpenReportTarget(r)}
-                className="text-accent hover:text-accent underline underline-offset-2"
+                className="inline-flex items-center min-h-[44px] text-start text-[11px] text-accent underline underline-offset-2 hover:decoration-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
               >
                 {r.type === "member" ? t('spaces.reportOpenMember', { name: targetLabel }) : t('spaces.reportOpenMessage')}
               </button>
@@ -105,7 +123,7 @@ export default function ReportsTab({
                 ) : reporter ? (
                   <button
                     onClick={() => setActiveTab("members")}
-                    className="text-accent hover:text-accent underline underline-offset-2"
+                    className="inline-flex items-center min-h-[24px] text-[11px] text-accent underline underline-offset-2 hover:decoration-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
                   >
                     {memberDisplayName(reporter)}
                   </button>

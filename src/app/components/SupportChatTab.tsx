@@ -695,12 +695,15 @@ export default function SupportChatTab({
                 <span className="text-[11px] text-fg-muted">
                   {t("spaces.officialSupportTicketLabel", { number: supportTicket.issueNumber })}
                 </span>
-                <button
-                  onClick={startNewTicket}
-                  className="text-[11px] text-accent hover:text-accent underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded px-1 min-h-[44px]"
-                >
+                {/* Kein Verweis, sondern eine Handlung: `startNewTicket` legt
+                    das laufende Anliegen weg und öffnet die leere Meldung. Also
+                    ein Knopf (0.1.7) statt unterstrichener Akzent-Schrift, deren
+                    `hover:text-accent` sich selbst setzte. Derselbe Knopf für
+                    dieselbe Sache steht schon im Schluss-Hinweis weiter unten —
+                    beide jetzt `secondary`. */}
+                <Button variant="secondary" size="sm" onClick={startNewTicket}>
                   {t("spaces.officialSupportNewTicket")}
-                </button>
+                </Button>
               </div>
               <ul className="space-y-2" aria-label={t("spaces.officialSupportConversationLabel")}>
                 {[...supportTicket.messages]

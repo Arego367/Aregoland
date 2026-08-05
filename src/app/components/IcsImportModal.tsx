@@ -155,36 +155,40 @@ export default function IcsImportModal({ onImport, onClose }: Props) {
             <div className="flex items-center gap-2 px-3 py-2 bg-surface rounded-lg">
               <FileText size={16} className="text-accent shrink-0" aria-hidden="true" />
               <span className="text-sm text-fg-muted truncate flex-1">{fileName}</span>
-              <button
+              {/* Eine andere Datei wählen wirft die ganze gelesene Liste weg —
+                  echte Neben-Aktion, also der graue Standard-Knopf (0.1.7).
+                  Vorher Akzent-Schrift ohne Fläche, deren `hover:text-accent`
+                  sich selbst setzte und darum nirgends eine Rückmeldung gab. */}
+              <Button
+                variant="secondary"
+                size="sm"
                 onClick={() => {
                   setParsed(null);
                   setSelectedIds(new Set());
                   setFileName(null);
                   setError(null);
                 }}
-                className="text-xs text-accent hover:text-accent font-medium"
+                className="-my-1 text-xs"
               >
                 {t("calendar.icsImportPickOther")}
-              </button>
+              </Button>
             </div>
 
             <div className="flex items-center justify-between text-xs">
               <span className="text-fg-muted">
                 {t("calendar.icsImportFound", { count: parsed.length })}
               </span>
-              <div className="flex items-center gap-3">
-                <button
-                  onClick={selectAll}
-                  className="text-accent hover:text-accent font-medium"
-                >
+              {/* Alle/Keine sind Werkzeug-Knöpfe an der Liste, also die leise
+                  Stufe `ghost` (0.1.7) — und als Paar jetzt gleich gezeichnet.
+                  „Alle" trug vorher Akzent-Schrift ohne Fläche, „Keine" war
+                  schon gedämpft; die zwei sahen aus wie verschiedene Sorten. */}
+              <div className="flex items-center gap-1">
+                <Button variant="ghost" size="sm" onClick={selectAll} className="px-2 text-xs">
                   {t("calendar.icsImportSelectAll")}
-                </button>
-                <button
-                  onClick={deselectAll}
-                  className="text-fg-muted hover:text-fg font-medium"
-                >
+                </Button>
+                <Button variant="ghost" size="sm" onClick={deselectAll} className="px-2 text-xs">
                   {t("calendar.icsImportDeselectAll")}
-                </button>
+                </Button>
               </div>
             </div>
 

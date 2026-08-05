@@ -219,12 +219,12 @@ export default function SlotRequestForm({ presetRecipient, outboxTotal = 0, outb
                 <label className="text-xs font-bold text-fg-muted uppercase tracking-wider">
                   {t("calendar.slotRequest.candidates")}
                 </label>
-                <button
-                  onClick={addCandidate}
-                  className="min-h-[44px] flex items-center gap-1 px-2 rounded-lg text-xs text-accent hover:bg-accent-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                >
+                {/* Noch einen Vorschlag anhängen ist eine leichte Aktion →
+                    `ghost` (0.1.7). Vorher Akzent-Schrift, die ihre Fläche erst
+                    beim Überfahren bekam — auf dem Handy also nie. */}
+                <Button variant="ghost" size="sm" onClick={addCandidate} className="px-2 text-xs">
                   <Plus size={14} aria-hidden="true" /> {t("calendar.slotRequest.addSlot")}
-                </button>
+                </Button>
               </div>
               <div className="space-y-2">
                 {candidates.map((c) => (
