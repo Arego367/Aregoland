@@ -67,6 +67,7 @@ import { ACCOUNT_DEVICES_UPDATED_EVENT } from "@/app/lib/account-devices";
 import { deviceKindIcon, formatDeviceLastSeen } from "./device-list-parts";
 import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
 import { sendGuardianSettingToChildDevices } from "@/app/lib/guardian-settings-send";
+import { postChildSwitches } from "@/app/lib/child-switches-send";
 import { getChildPublicKey, getChildProfile } from "@/app/lib/guardian-children";
 import { persistChildProfile } from "@/app/lib/child-profile-sync";
 import { getGuardianAuditDetailMap, GUARDIAN_AUDIT_UPDATED_EVENT } from "@/app/lib/guardian-audit-local";
@@ -1095,18 +1096,23 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
       if (!identity || isFsk16Plus) return;
       const newVal = !childNickSelfEdit;
       try {
-        const resp = await fetch('/child-settings', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ child_id: activeChild.child_id, parent_id: identity.deviceId, nickname_self_edit: newVal }),
-        });
+        // 986: signiert — der Server nimmt den Schalter ohne Verwalter-Signatur
+        // nicht mehr an (der nackte ID-Vergleich war kein Nachweis).
+        const resp = await postChildSwitches(identity, activeChild.child_id, { nickname_self_edit: newVal });
         if (resp.ok) {
           setChildNickSelfEdit(newVal);
           setLinkedChildren(prev => prev.map(c =>
             c.child_id === activeChild.child_id ? { ...c, nickname_self_edit: newVal } : c
           ));
+        } else {
+          const err = await resp.json().catch(() => ({}));
+          console.error('child-settings Fehler:', err);
+          showAppToast({ text: t('settings.childSwitchFailed'), type: 'danger', durationMs: 4000 });
         }
-      } catch (err) { console.error('child-settings Fehler:', err); }
+      } catch (err) {
+        console.error('child-settings Fehler:', err);
+        showAppToast({ text: t('settings.childSwitchFailed'), type: 'danger', durationMs: 4000 });
+      }
     };
 
     const handleSetVisibleSpaces = async (next: string[]) => {
@@ -1125,11 +1131,9 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
       if (!identity) return;
       const newVal = !childCallsEnabled;
       try {
-        const resp = await fetch('/child-settings', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ child_id: activeChild.child_id, parent_id: identity.deviceId, calls_enabled: newVal }),
-        });
+        // 986: signiert — sonst hätte jeder, der die Kind-ID und die ID eines
+        // Verwalters kennt, dem Kind das Anrufen abschalten können.
+        const resp = await postChildSwitches(identity, activeChild.child_id, { calls_enabled: newVal });
         if (resp.ok) {
           setChildCallsEnabled(newVal);
           setLinkedChildren(prev => prev.map(c =>
@@ -1143,8 +1147,15 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
           // diese Zustellung ab, der Server-Schalter bleibt gesetzt und das
           // Kind-Gerät zieht den Stand beim nächsten Start (/whoami).
           void handleVerwalterSettingUpdate('calls', 'update', String(newVal));
+        } else {
+          const err = await resp.json().catch(() => ({}));
+          console.error('child-settings calls_enabled Fehler:', err);
+          showAppToast({ text: t('settings.childSwitchFailed'), type: 'danger', durationMs: 4000 });
         }
-      } catch (err) { console.error('child-settings calls_enabled Fehler:', err); }
+      } catch (err) {
+        console.error('child-settings calls_enabled Fehler:', err);
+        showAppToast({ text: t('settings.childSwitchFailed'), type: 'danger', durationMs: 4000 });
+      }
     };
 
     // 417k/503c: Verwalter-Slot EINES Kind-Geräts lösen (signiert, /child-unlink).

@@ -2632,6 +2632,7 @@
     "childFskNoKey": "Konnte FSK nicht sicher senden — Schlüssel des Kindes fehlt.",
     "childFskSet": "FSK {{level}} fürs Kind gesetzt",
     "childFskSetFailed": "FSK konnte nicht gesetzt werden.",
+    "childSwitchFailed": "Schalter konnte nicht gesetzt werden.",
     "childNotifApplied": "Benachrichtigungen ans Kind übernommen",
     "childQuietHoursApplied": "Ruhezeiten ans Kind übernommen",
     "childRoomLikesOn": "Gefällt-mir im Haus freigeschaltet",

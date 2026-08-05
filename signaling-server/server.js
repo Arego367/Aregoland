@@ -50,6 +50,8 @@
  *  (379e: /prekeys* und /mls/keypackages* entfernt — kein Server-Schlüssel-Vorrat
  *   mehr; Erstkontakt-Schlüssel werden direkt P2P beim Verbinden ausgetauscht.)
  *
+ *  POST /child-settings                 → Verwalter setzt die drei Kind-Schalter (ECDSA-signiert):
+ *                                        calls_enabled, max_call_participants, nickname_self_edit
  *  POST /child-settings/update          → Verwalter ändert Kind-Einstellung (ECDSA-signiert)
  *  POST /child-settings/account-anchor  → Verwalter holt den Konto-Anker seines Kindes (< FSK 12, ECDSA-signiert)
  *  POST /child-settings/approve-contact → Verwalter genehmigt fremden Kontakt für Kind (ECDSA-signiert)
@@ -5754,6 +5756,30 @@ function isGuardianMatch(requesterId, v1, v2) {
   if (v1 === requesterId || v2 === requesterId) return true;
   const linked = getLinkedDeviceIds(requesterId);
   return (v1 != null && linked.has(v1)) || (v2 != null && linked.has(v2));
+}
+
+/**
+ * Aufgabe 986: Kanonische, MITSIGNIERTE Form der drei Kind-Schalter aus
+ * POST /child-settings. Ein nicht mitgeschicktes Feld (`undefined`) zählt als
+ * `-` (= dieser Aufruf rührt den Schalter nicht an) — genau wie im Handler, der
+ * nur definierte Felder schreibt.
+ *
+ * Warum die Werte mit in die Signatur: sonst deckte sie nur „ein Verwalter hat
+ * IRGENDWAS an diesem Kind gesetzt". Ein abgefangener Aufruf ließe sich dann
+ * innerhalb des 5-Minuten-Fensters auf einen anderen Schalter ummünzen
+ * (Anrufe an → aus). Mit den Werten im signierten String bricht jede
+ * Veränderung die Signatur.
+ *
+ * Spiegelbild von `childSwitchesSignedValues` in
+ * `src/app/lib/child-switches-send.ts` — beide Seiten müssen zeichengleich
+ * bleiben, sonst scheitert jede Anfrage mit `invalid_signature`.
+ */
+function childSwitchesSignedValues(nicknameSelfEdit, callsEnabled, maxCallParticipants) {
+  const flag = (v) => (v === undefined ? '-' : (v ? '1' : '0'));
+  const num = (v) => (v === undefined ? '-' : String(v));
+  return `nickname_self_edit=${flag(nicknameSelfEdit)}`
+    + `|calls_enabled=${flag(callsEnabled)}`
+    + `|max_call_participants=${num(maxCallParticipants)}`;
 }
 
 /**
@@ -13029,13 +13055,53 @@ const server = createServer(async (req, res) => {
   }
 
   // ── POST /child-settings — Verwalter setzt Kind-Einstellungen ──────────────
+  //
+  // 986: ECDSA-signiert wie jeder andere Verwalter-Endpunkt am Kind-Konto.
+  // Vorher genügte hier der nackte ID-Vergleich (`isGuardianMatch` über die im
+  // Body BEHAUPTETE `parent_id`) — kein Nachweis, dass der Absender dieser
+  // Verwalter auch IST. Geräte-IDs sind keine Geheimnisse (sie reisen bei jeder
+  // Kontakt-Anfrage mit), also konnte jeder, der eine Kind-ID und die ID eines
+  // ihrer Verwalter kannte, dem Kind das Anrufen abschalten (`calls_enabled`
+  // gated Weck-Ruf und Haus-Beitritt).
+  //
+  // Geprüft wird jetzt dasselbe wie bei /child-settings/update: frischer
+  // Zeitstempel, Verwalter-Signatur gegen den live (WS-Login) bewiesenen
+  // Identitäts-Schlüssel, EUDI-bestätigtes Verwalter-Gerät (593a) — und ERST
+  // DANN die Verwalter-Relation. Die gesetzten Werte hängen im signierten
+  // String (`childSwitchesSignedValues`), ein Aufruf lässt sich also nicht auf
+  // einen anderen Schalter ummünzen. KEIN Übergangs-Modus: ein unsignierter
+  // Aufruf wird hart abgewiesen (400), nicht „erst mal noch angenommen".
   if (req.method === 'POST' && req.url === '/child-settings') {
     try {
       const body = await readBody(req);
-      const { child_id, parent_id, nickname_self_edit, calls_enabled, max_call_participants } = JSON.parse(body);
-      if (!child_id || !parent_id) {
+      const { child_id, parent_id, nickname_self_edit, calls_enabled, max_call_participants, signature, timestamp } = JSON.parse(body);
+      if (!child_id || !parent_id || !signature || !timestamp) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'child_id und parent_id erforderlich' }));
+        res.end(JSON.stringify({ error: 'child_id, parent_id, signature, timestamp erforderlich' }));
+        return;
+      }
+      // Timestamp-Validierung (max 5 Minuten alt) — Replay-Fenster.
+      const switchTsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
+      if (!Number.isFinite(switchTsAge) || switchTsAge > 5 * 60 * 1000) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_expired' }));
+        return;
+      }
+      // ECDSA-Signaturverifikation des Verwalters — über Kind-ID, Art des
+      // Aufrufs, die gesetzten Werte und den Zeitstempel.
+      const switchesToVerify = child_id + 'child_settings'
+        + childSwitchesSignedValues(nickname_self_edit, calls_enabled, max_call_participants)
+        + timestamp;
+      if (!await verifyEcdsaSignature(parent_id, signature, switchesToVerify)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      // 593a: Kind-Schalter setzen ist eine Verwalter-Aktion — das ausführende
+      // Gerät muss EUDI-bestätigt sein (gleiches Tor wie /child-settings/update).
+      if (!isDeviceEudiVerified(parent_id)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'device_not_verified', message: 'Gerät erst per EUDI bestätigen' }));
         return;
       }
       // Verwalter-Check

@@ -756,6 +756,16 @@ SMOKE_TESTS=(
   tests/guardian-anchors.smoke.mjs
   tests/account-key-cert.smoke.mjs
   tests/guardian-roster-binding.smoke.mjs
+  # KIND-SCHALTER (986) — die drei Server-Schalter am Kind-Konto (Anrufen an/aus,
+  # Obergrenze Anruf-Teilnehmer, "Spitzname selbst aendern") sind ECDSA-signiert.
+  # Client und Server bauen den signierten String GETRENNT; weicht einer ab, laeuft
+  # jeder Verwalter-Klick in invalid_signature, obwohl beide Dateien fuer sich
+  # richtig aussehen. Der Server-Smoke (Phase 1b) merkt das nicht — er prueft mit
+  # dem Test-Helfer, nicht mit dem App-Code. Dieser Test faehrt einen echten
+  # signaling-server hoch und laesst die ECHTE Client-Funktion dagegen reden.
+  # Gegenprobe: ein Zeichen in childSwitchesSignedValues auf einer Seite aendern
+  # -> rot.
+  tests/child-switches-signature.smoke.mjs
   # ANMELDEN (961) — wer sein Konto OHNE Namen anlegt, darf nicht die rohe
   # Geraete-Kennung als Anzeigenamen bekommen. Der stille Erst-Start macht genau
   # das (createIdentity("")), und der Wert reist von dort als senderName/

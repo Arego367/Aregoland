@@ -212,6 +212,38 @@ export async function signChildAccountAnchor(guardianIdentity, childId, { withKe
   return body;
 }
 
+// Aufgabe 986: Kanonische, mitsignierte Form der drei Kind-Schalter aus
+// POST /child-settings — zeichengleich zu `childSwitchesSignedValues` in
+// server.js und src/app/lib/child-switches-send.ts. Ein nicht gesetztes Feld
+// zählt als '-' (dieser Aufruf rührt den Schalter nicht an).
+export function childSwitchesSignedValues(values = {}) {
+  const flag = (v) => (v === undefined ? '-' : (v ? '1' : '0'));
+  const num = (v) => (v === undefined ? '-' : String(v));
+  return `nickname_self_edit=${flag(values.nickname_self_edit)}`
+    + `|calls_enabled=${flag(values.calls_enabled)}`
+    + `|max_call_participants=${num(values.max_call_participants)}`;
+}
+
+// Aufgabe 986: Liefert den fertigen Body für POST /child-settings mit gültiger
+// Verwalter-Signatur. Spiegelbild von postChildSwitches im Client
+// (src/app/lib/child-switches-send.ts): Signatur über
+// `<child_id>child_settings<werte><ts>`, geprüft gegen den live im WS-Login
+// bewiesenen Schlüssel — der Verwalter muss also online sein.
+// `signedValues` überschreibt NUR den signierten Teil (Manipulations-Gegenprobe:
+// signiert wird A, gesendet B → der Server muss ablehnen).
+export async function signChildSettings(guardianIdentity, childId, values = {}, { signedValues = null } = {}) {
+  const timestamp = new Date().toISOString();
+  const data = childId + 'child_settings' + childSwitchesSignedValues(signedValues ?? values) + timestamp;
+  const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, guardianIdentity.priv, new TextEncoder().encode(data));
+  return {
+    child_id: childId,
+    parent_id: guardianIdentity.id,
+    ...values,
+    signature: Buffer.from(sig).toString('base64'),
+    timestamp,
+  };
+}
+
 // Aufgabe 284: Liefert den fertigen Body für POST /fsk/eudi-upgrade mit
 // gültiger Kontoinhaber-Signatur. Spiegelbild des Clients (FskTab.tsx).
 export async function signEudiUpgrade(identity, verifiedAge) {

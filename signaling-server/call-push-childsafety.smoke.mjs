@@ -22,6 +22,12 @@
 // vorher prüfte der Server nur den Angerufenen, ein Kind konnte also trotz „aus"
 // selbst rausrufen.
 //
+// 986: Das Umlegen des Schalters (`POST /child-settings`) ist ECDSA-signiert
+// (`signChildSettings`) — der Server nimmt den nackten ID-Vergleich nicht mehr
+// als Nachweis. Der Verwalter ist hier ohnehin per WS online, sein Schlüssel
+// liegt also live vor. Dass ein UNsignierter Aufruf hart abgewiesen wird, klagt
+// `signaling-server/child-settings-signature.smoke.mjs` ein.
+//
 // Lauf: node signaling-server/call-push-childsafety.smoke.mjs
 
 import { spawn } from 'child_process';
@@ -29,7 +35,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { webcrypto } from 'crypto';
-import { makeChildIdentity, makeIdentity, signChildLink, signDirectory, online } from './test-child-identity.mjs';
+import { makeChildIdentity, makeIdentity, signChildLink, signDirectory, signChildSettings, online } from './test-child-identity.mjs';
 
 const { subtle } = webcrypto;
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -150,7 +156,7 @@ try {
   //    → der Server weckt das Kind gar nicht erst (403 calls_disabled). Das ist ein
   //    Bit ÜBER das Kind, KEINE Kontaktliste.
   assertEq(
-    (await post('/child-settings', { child_id: childId, parent_id: guardian.id, calls_enabled: false })).status,
+    (await post('/child-settings', await signChildSettings(guardian, childId, { calls_enabled: false }))).status,
     200, '5a child-settings calls_enabled=false',
   );
   const r5 = await callPush(guardian, childId, `${guardian.id}:${childId}`);
@@ -159,7 +165,7 @@ try {
 
   // 6) Wieder einschalten → 200 ok (Schalter wirkt in beide Richtungen).
   assertEq(
-    (await post('/child-settings', { child_id: childId, parent_id: guardian.id, calls_enabled: true })).status,
+    (await post('/child-settings', await signChildSettings(guardian, childId, { calls_enabled: true }))).status,
     200, '6a child-settings calls_enabled=true',
   );
   const r6 = await callPush(guardian, childId, `${guardian.id}:${childId}`);
@@ -172,7 +178,7 @@ try {
   //    Kind-Gerät kann die Sperre also nicht umgehen.
   //    Ziel ist ein Erwachsener — es scheitert nachweislich am ANRUFER, nicht am Ziel.
   assertEq(
-    (await post('/child-settings', { child_id: childId, parent_id: guardian.id, calls_enabled: false })).status,
+    (await post('/child-settings', await signChildSettings(guardian, childId, { calls_enabled: false }))).status,
     200, '7a child-settings calls_enabled=false',
   );
   const r7 = await callPush(childIdent, adult.id, `${childId}:${adult.id}`);
@@ -181,7 +187,7 @@ try {
 
   // 8) Wieder an → das Kind darf selbst anrufen (der Schalter sperrt nicht dauerhaft).
   assertEq(
-    (await post('/child-settings', { child_id: childId, parent_id: guardian.id, calls_enabled: true })).status,
+    (await post('/child-settings', await signChildSettings(guardian, childId, { calls_enabled: true }))).status,
     200, '8a child-settings calls_enabled=true',
   );
   const r8 = await callPush(childIdent, adult.id, `${childId}:${adult.id}`);

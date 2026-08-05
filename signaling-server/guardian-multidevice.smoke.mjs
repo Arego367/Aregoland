@@ -5,6 +5,9 @@
 //   Sub a (Lesen):        /whoami/B listet C als linked_children.
 //   Sub a (Berechtigung): Kind-Verwaltung von Gerät B aus klappt (nicht 403).
 //   Sub a (Striktheit):   Fremdes Gerät X (anderer EUDI-Hash) bleibt 403.
+//   986:                  POST /child-settings ist ECDSA-signiert — unsigniert 400,
+//                         B erst nach eigener EUDI-Bestätigung, Fremd-X korrekt
+//                         signiert und trotzdem 403 not_guardian.
 //   Sub b (Push):         B bekommt live `child_linked` beim Verknüpfen durch A.
 //   Sub b (Push):         A bekommt live `child_profile_updated`, wenn B den Namen ändert.
 //
@@ -15,7 +18,10 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { WebSocket } from 'ws';
-import { makeChildIdentity, makeIdentity, signChildLink, signWhoamiQuery, signIdentityLink } from './test-child-identity.mjs';
+import {
+  makeChildIdentity, makeIdentity, signChildLink, signWhoamiQuery, signIdentityLink,
+  signWsAuth, signDeviceConfirm, signChildSettings,
+} from './test-child-identity.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-guardian-multidevice-smoke.db';
@@ -74,12 +80,19 @@ async function whoami(id, signer) {
 }
 
 class Device {
-  constructor(id) { this.id = id; this.events = []; this.ws = null; }
+  // 986: nimmt die volle Identität ({id, jwk, priv}) statt nur der ID — der
+  // WS-Handshake wird signiert, damit der Server den Identitäts-Schlüssel live
+  // an die Verbindung bindet (`onlineIdentityKeys`). Ohne ihn scheitert jede
+  // signierte HTTP-Anfrage dieses Geräts mit `invalid_signature`.
+  constructor(ident) { this.ident = ident; this.id = ident.id; this.events = []; this.ws = null; }
   async connect(fsk) {
     this.ws = new WebSocket(WS_URL);
     await new Promise((r, j) => { this.ws.once('open', r); this.ws.once('error', j); });
     this.ws.on('message', (raw) => { try { this.events.push(JSON.parse(raw.toString())); } catch {} });
-    this.ws.send(JSON.stringify({ type: 'auth', deviceId: this.id, fsk_stufe: fsk }));
+    const auth = await signWsAuth(this.ident);
+    this.ws.send(JSON.stringify({
+      type: 'auth', deviceId: this.id, publicKeyJwk: this.ident.jwk, fsk_stufe: fsk, ...auth,
+    }));
     this.ws.send(JSON.stringify({ type: 'join', roomId: `inbox:${this.id}` }));
     await new Promise((r) => setTimeout(r, 250));
   }
@@ -107,10 +120,12 @@ try {
   assertEq((await post('/identity/link', await signIdentityLink(B, EUDI_PARENT, { device_name: 'Gerät B' }))).status, 200, 'link B status');
   assertEq((await post('/identity/link', await signIdentityLink(xIdent, EUDI_STRANGER, { device_name: 'Fremd X' }))).status, 200, 'link X status');
 
-  // A, B und das Kind online — damit Live-Pushes ankommen.
-  const devA = new Device(A.id); await devA.connect(18);
-  const devB = new Device(B.id); await devB.connect(18);
-  const devC = new Device(C); await devC.connect(6);
+  // A, B, X und das Kind online — damit Live-Pushes ankommen und die signierten
+  // HTTP-Aufrufe (986) gegen den live bewiesenen Schlüssel prüfbar sind.
+  const devA = new Device(A); await devA.connect(18);
+  const devB = new Device(B); await devB.connect(18);
+  const devC = new Device(childIdent); await devC.connect(6);
+  const devX = new Device(xIdent); await devX.connect(18);
 
   // --- Verknüpfen durch Gerät A ---
   console.log('--- A verknüpft Kind C ---');
@@ -137,8 +152,21 @@ try {
 
   // Sub a (Berechtigung): Kind-Verwaltung von Gerät B aus klappt.
   console.log('--- B verwaltet das Kind ---');
-  const setFromB = await post('/child-settings', { child_id: C, parent_id: B.id, nickname_self_edit: true });
+  // 986/593a: B ist ein NACHTRÄGLICH angehängtes Gerät (eudi_verified=0) und
+  // kommt darum — wie bei jeder anderen Verwalter-Aktion — erst nach der
+  // eigenen EUDI-Bestätigung an die Kind-Schalter.
+  const setFromBUnconfirmed = await post('/child-settings', await signChildSettings(B, C, { nickname_self_edit: true }));
+  assertEq(setFromBUnconfirmed.status, 403, 'child-settings von unbestätigtem B = 403 (986)');
+  assertEq(setFromBUnconfirmed.json?.error, 'device_not_verified', 'child-settings von unbestätigtem B: device_not_verified');
+  assertEq((await post('/identity/confirm-device', await signDeviceConfirm(B, EUDI_PARENT))).status, 200, 'B per EUDI bestätigt');
+
+  const setFromB = await post('/child-settings', await signChildSettings(B, C, { nickname_self_edit: true }));
   assertEq(setFromB.status, 200, 'child-settings von B = 200 (Sub a Berechtigung)');
+
+  // 986: unsigniert wird hart abgewiesen — der nackte ID-Vergleich reicht nicht
+  // mehr, auch nicht von einem echten Verwalter-Gerät.
+  const setFromBUnsigned = await post('/child-settings', { child_id: C, parent_id: B.id, nickname_self_edit: false });
+  assertEq(setFromBUnsigned.status, 400, 'child-settings unsigniert = 400 (986)');
 
   const profFromB = await post('/child-profile', { child_id: C, parent_id: B.id, firstName: 'Lina', lastName: 'Muster', nickname: 'Lini' });
   assertEq(profFromB.status, 200, 'child-profile von B = 200');
@@ -150,14 +178,18 @@ try {
     'A erhielt live child_profile_updated für C (Sub b)');
 
   // Sub a (Striktheit): fremdes Gerät X (anderer EUDI-Hash) bleibt 403 — keine Lockerung.
+  // 986: X signiert KORREKT und ist EUDI-bestätigt (eigener Hash, Gründungsgerät);
+  // es scheitert also nachweislich an der Verwalter-Relation, nicht schon an der
+  // Signatur — sonst prüfte dieser Fall die Striktheit gar nicht mehr.
   console.log('--- Fremdes Gerät X darf NICHT verwalten ---');
-  const setFromX = await post('/child-settings', { child_id: C, parent_id: X, nickname_self_edit: false });
+  const setFromX = await post('/child-settings', await signChildSettings(xIdent, C, { nickname_self_edit: false }));
   assertEq(setFromX.status, 403, 'child-settings von Fremd-X = 403 (striktes EUDI-Matching)');
+  assertEq(setFromX.json?.error, 'not_guardian', 'child-settings von Fremd-X: not_guardian (nicht an der Signatur gescheitert)');
   // X sieht das Kind auch nicht.
   const whoX = await whoami(X);
   assertTrue(!(whoX.linked_children || []).some((k) => k.child_id === C), 'X sieht C NICHT in linked_children');
 
-  devA.disconnect(); devB.disconnect(); devC.disconnect();
+  devA.disconnect(); devB.disconnect(); devC.disconnect(); devX.disconnect();
   console.log('\nALL PASS');
 } catch (err) {
   failed = true;
