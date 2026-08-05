@@ -259,7 +259,7 @@ const hostile = {
   mediaId: 'cm-untergeschoben',            // lokaler Medien-Verweis von draußen
   fileData: 'data:image/png;base64,BBBB',  // Klartext-Bytes am Ciphertext vorbei
 };
-const accepted = acceptIncomingWire(hostile);
+const accepted = acceptIncomingWire(hostile, CHANNEL);
 ok(accepted !== null, 'eine normale Nachricht mit Fremdfeldern wird angenommen — nur die Felder fallen weg');
 ok(accepted.junk === undefined, 'frei erfundenes Fremdfeld wird beim Empfang verworfen');
 ok(accepted.mediaId === undefined, 'untergeschobene mediaId wird beim Empfang verworfen (externalizeMedia stiege sonst aus und die Bytes blieben im localStorage)');
@@ -283,24 +283,24 @@ ok(afterAllowlist.result === 'decrypted' && afterAllowlist.msg.text === msg.text
 // einer fremden Nachricht also frei setzen. Dieselbe Quota-Bombe, nur mit
 // erlaubtem Feldnamen.
 const FIVE_MB = 'x'.repeat(5 * 1024 * 1024);
-ok(acceptIncomingWire({ ...wire, authorName: FIVE_MB }) === null, '5-MB-authorName wird verworfen (bekanntes Feld, nicht signatur-gedeckt)');
-ok(acceptIncomingWire({ ...wire, text: FIVE_MB }) === null, '5-MB-text wird verworfen');
-ok(acceptIncomingWire({ ...wire, sig: FIVE_MB }) === null, '5-MB-sig wird verworfen');
-ok(acceptIncomingWire({ ...wire, id: FIVE_MB }) === null, '5-MB-id wird verworfen');
+ok(acceptIncomingWire({ ...wire, authorName: FIVE_MB }, CHANNEL) === null, '5-MB-authorName wird verworfen (bekanntes Feld, nicht signatur-gedeckt)');
+ok(acceptIncomingWire({ ...wire, text: FIVE_MB }, CHANNEL) === null, '5-MB-text wird verworfen');
+ok(acceptIncomingWire({ ...wire, sig: FIVE_MB }, CHANNEL) === null, '5-MB-sig wird verworfen');
+ok(acceptIncomingWire({ ...wire, id: FIVE_MB }, CHANNEL) === null, '5-MB-id wird verworfen');
 // Auch NEBEN dem Ciphertext: in `enc` ist von draußen jedes Feld frei setzbar.
 // Ungezählt bleibt nur der versiegelte Block selbst, nicht das Objekt drumherum.
-ok(acceptIncomingWire({ ...wire, enc: { ...wire.enc, iv: FIVE_MB } }) === null, '5-MB-iv neben dem Ciphertext wird verworfen');
+ok(acceptIncomingWire({ ...wire, enc: { ...wire.enc, iv: FIVE_MB } }, CHANNEL) === null, '5-MB-iv neben dem Ciphertext wird verworfen');
 
 // Der entscheidende Gegen-Check: eine legitime Datei-Nachricht MUSS durchpassen,
 // und zwar unabhängig von der Dateigröße. Ihre Bytes reisen im versiegelten
 // Block und landen nie im Verlauf — `saveSpaceChatMessage` lagert sie über
 // externalizeMedia in den Medien-Speicher aus. Darum zählt die Grenze sie nicht.
-ok(acceptIncomingWire({ ...wire, enc: { ...wire.enc, ct: 'A'.repeat(8 * 1024 * 1024) } }) !== null, 'legitime Datei-Nachricht mit 8-MB-Ciphertext geht durch (Bytes zählen nicht gegen das Verlaufs-Budget)');
+ok(acceptIncomingWire({ ...wire, enc: { ...wire.enc, ct: 'A'.repeat(8 * 1024 * 1024) } }, CHANNEL) !== null, 'legitime Datei-Nachricht mit 8-MB-Ciphertext geht durch (Bytes zählen nicht gegen das Verlaufs-Budget)');
 // Über der Decke ist trotzdem Schluss: der Sendepfad erzeugt max ~89 MB (50-MB-
 // Warnschwelle × ~16/9 durch Data-URL + Base64 des Ciphertexts), und der Relay
 // reicht nichts über seine 100-MiB-Frame-Decke durch — auf ihn verlassen wir uns
 // aber nicht, er ist ein blinder Bote.
-ok(acceptIncomingWire({ ...wire, enc: { ...wire.enc, ct: 'A'.repeat(91 * 1024 * 1024) } }) === null, 'Ciphertext über der 90-MB-Decke wird verworfen');
+ok(acceptIncomingWire({ ...wire, enc: { ...wire.enc, ct: 'A'.repeat(91 * 1024 * 1024) } }, CHANNEL) === null, 'Ciphertext über der 90-MB-Decke wird verworfen');
 
 // 12) Nach dem Entschlüsseln. Die Grenze an der Eingangstür misst nur die Hülle
 // — was IM Ciphertext steckt, sieht sie nicht. Ein 5-MB-`text` braucht zwar den
@@ -308,7 +308,7 @@ ok(acceptIncomingWire({ ...wire, enc: { ...wire.enc, ct: 'A'.repeat(91 * 1024 * 
 // Weiterleiter), landet aber genauso im Verlauf: externalizeMedia lagert nur
 // `fileData` aus, nie den Text.
 const fatWire = await encryptSpaceChatMessageWithKey({ ...msg, id: 'm-fat', text: FIVE_MB }, key);
-ok(acceptIncomingWire(fatWire) !== null, 'die Hülle einer Nachricht mit 5-MB-Text im Ciphertext ist unauffällig — die Eingangstür kann sie nicht sehen');
+ok(acceptIncomingWire(fatWire, CHANNEL) !== null, 'die Hülle einer Nachricht mit 5-MB-Text im Ciphertext ist unauffällig — die Eingangstür kann sie nicht sehen');
 const fatDecoded = await decryptSpaceChatMessage(fatWire);
 ok(fatDecoded.result === 'decrypted', '… sie entschlüsselt normal');
 ok(fitsStoredBudget(fatDecoded.msg) === false, '… und fällt nach dem Entschlüsseln durch die Verlaufs-Grenze');
@@ -325,7 +325,7 @@ saveOwnSenderKey({ channelId: STORE_CHANNEL, keyBase64: storeKey, generatedAt: '
 saveReceivedSenderKey({ senderDeviceId: AUTHOR, channelId: STORE_CHANNEL, keyBase64: storeKey, receivedAt: '2026-07-03T11:30:00.000Z' });
 const storeWire = await encryptSpaceChatMessageWithKey({ ...msg, id: 'm-store', channelId: STORE_CHANNEL }, storeKey);
 // So flutet der Angreifer: fremde, gültig signierte Nachricht + eigenes Feld.
-const atDoor = acceptIncomingWire({ ...storeWire, junk: 'FREMDFELD-MARKER', mediaId: 'cm-untergeschoben' });
+const atDoor = acceptIncomingWire({ ...storeWire, junk: 'FREMDFELD-MARKER', mediaId: 'cm-untergeschoben' }, STORE_CHANNEL);
 const { msg: hydrated } = await decryptSpaceChatMessage(atDoor);
 await saveSpaceChatMessage(STORE_CHANNEL, hydrated);
 const storedJson = JSON.stringify(loadSpaceChatMessages(STORE_CHANNEL));
@@ -407,7 +407,7 @@ ok(Object.keys(goodWire).filter((k) => !WIRE_ALLOWED.has(k)).length === 0, '… 
 // (`processIncomingMsg`): erst die Eingangstür, dann entschlüsseln, dann die
 // Signatur. Die Tür ist der Punkt, an dem eine zu große oder falsch geformte
 // Nachricht rausfliegt — die nachgelieferte muss durch sie hindurch.
-const atDoorBackfill = acceptIncomingWire(goodWire);
+const atDoorBackfill = acceptIncomingWire(goodWire, MEDIA_CHANNEL);
 ok(atDoorBackfill !== null, 'die nachgelieferte Medien-Nachricht kommt durch die Eingangstür');
 const good = await decryptSpaceChatMessage(atDoorBackfill);
 ok(good.result === 'decrypted', '… entschlüsselt');
@@ -539,7 +539,7 @@ ok(typeof legacyAfter[0]._pendingAt === 'number', '… und wird dabei adoptiert 
 // _pendingAt ist rein lokal — es steht nicht in WIRE_FIELDS und wird von der
 // Eingangstür gestrippt, reist also nie über den Relay (Manipulations-Schutz:
 // der Verfall hängt nicht an einem von außen setzbaren Feld).
-const strippedWire = acceptIncomingWire(legacyAfter[0]);
+const strippedWire = acceptIncomingWire(legacyAfter[0], 'chY');
 ok(strippedWire !== null && strippedWire._pendingAt === undefined, '_pendingAt wird von acceptIncomingWire gestrippt — reist nie über den Relay');
 ok(!JSON.stringify(strippedWire).includes('_pendingAt'), '… und steht nirgends in der Wire-Form');
 localStorage.setItem(PENDING_KEY, JSON.stringify({}));

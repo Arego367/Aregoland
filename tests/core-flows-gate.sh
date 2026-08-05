@@ -316,6 +316,33 @@ SMOKE_TESTS=(
   # Gleichzeitig-Check rot; `sig` zaehlt ohne Public-Key -> die drei
   # Sperr-Checks rot. Ohne Browser -> Millisekunden, deterministisch.
   tests/space-chat-replay.smoke.mjs
+  # HAUS-CHAT — KANAL-BINDUNG beim Empfang (space-chats.ts, 976): Schwester von
+  # 936. Dort ging es um dieselbe Nachricht ZWEIMAL im Verlauf, hier um eine
+  # Nachricht im FALSCHEN Verlauf. Der Empfangspfad speicherte unter dem Kanal
+  # des WS-Raums, arbeitete aber sonst ueberall mit `msg.channelId`
+  # (Sender-Key-Lookup, Signatur-Nutzlast, Warte-Puffer) — verglichen hat die
+  # beiden niemand. Wer im Kanal Y lesen darf, konnte damit eine ECHTE, in Y
+  # gueltig signierte Nachricht in den WS-Raum von X werfen: beim Empfaenger, der
+  # in BEIDEN Kanaelen ist, lief sie glatt durch (Key ueber Y gefunden, Signatur
+  # deckt channelId: Y und ist gueltig) und stand danach im Verlauf von X, mit
+  # dem Namen des echten Absenders. Kein Leck, aber ein Fremd-Kanal-Eintrag, der
+  # die KANAL-INVARIANTE bricht und danach still kaputt ist — `buildBackfillWire`
+  # laesst ihn AUSgehend aus (830), er ist also nie mehr nachlieferbar. Der
+  # Riegel sitzt in der Eingangstuer (`acceptIncomingWire`), durch die alle vier
+  # Empfangswege gehen, und der Ziel-Kanal ist dort PFLICHT-Parameter: vergessen
+  # kann ihn niemand mehr. Der Test faehrt die ECHTE Logik mit echtem ECDSA-Paar,
+  # echten Sender-Keys und echtem Speicher-Weg: der Angriff, der Schaden als
+  # Anker (Fremd-Eintrag + nicht mehr nachlieferbar), der unveraenderte
+  # Normalbetrieb in BEIDEN Kanaelen, fehlende/leere channelId (und der Beleg,
+  # dass die ohnehin unzustellbar waere — kein Zustell-Verlust), Typ-Verwechslung
+  # (Liste/Zahl/Objekt/__proto__) und MLS (dort ist die Bindung die EINZIGE
+  # Trennung, weil der Gruppen-Key am Raum haengt, nicht am Kanal). Dazu der
+  # Quelltext des Bildschirms: alle drei Aufrufe binden an `channel.id`, keiner
+  # an das `channelId`-FELD des Frames. Gegenprobe vor dem Eintragen (jede
+  # Sicherung einzeln entschaerft): Bindung aus -> 10 Checks rot; ein Aufruf auf
+  # `data.channelId` umgestellt -> die zwei Quelltext-Checks rot. Ohne Browser ->
+  # Millisekunden, deterministisch.
+  tests/space-chat-channel-binding.smoke.mjs
   # GERAETE-ABGLEICH — eigene Cloud, Haus-Wolke, Sync-Logik (LWW/Tombstone)
   tests/cloud-backup-engine.smoke.mjs
   tests/cloud-backup-chunks.smoke.mjs

@@ -3826,9 +3826,19 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // den alle vier Empfangswege gehen (direkt, Gossip, Backfill, Warte-
       // Puffer-Retry) und hinter dem Warte-Puffer und Verlauf liegen.
       // Begründung im Detail bei `acceptIncomingWire` (space-chats.ts).
-      const msg = acceptIncomingWire(incoming);
+      //
+      // `channel.id` ist dabei die Kanal-Bindung: dieser Trichter hängt an DIESER
+      // WS-Verbindung, `channel` ist also der Kanal, aus dessen Raum der Frame
+      // kam — die einzige vertrauenswürdige Quelle dafür, wohin die Nachricht
+      // gehört. Was `msg.channelId` behauptet, ist Absender-Wort und wird nur
+      // noch dagegen geprüft, nie mehr als Ziel genommen. Bewusst NICHT das
+      // `channelId`-Feld eines Frames (z.B. `space-chat-backfill`): das ist
+      // derselbe ungeprüfte Absender-Wert, nur eine Ebene höher.
+      const msg = acceptIncomingWire(incoming, channel.id);
       if (!msg) {
-        console.warn("[space-chat] dropping message — oversized or malformed", { channelId: channel.id });
+        // Kein Wert von draußen ins Log — ein 5-MB-`channelId` wäre selbst die
+        // nächste Bombe; der Raum-Kanal genügt zum Wiederfinden.
+        console.warn("[space-chat] dropping message — malformed, oversized or from another channel", { channelId: channel.id });
         return;
       }
       if (!opts?.retry && seenSet.has(msg.id)) return;
@@ -4032,6 +4042,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // eine Nachricht nur, wenn DIESER Lauf sie aus dem Puffer entfernt hat
     // (removePendingDecrypt liefert die Zahl entfernter Eintraege als
     // Claim-Token), sonst landet sie doppelt im Verlauf.
+    // Der Key-Lookup hier nimmt `channel.id`, das Entschluesseln unten
+    // `msg.channelId` — dass beide denselben Kanal meinen, garantiert die
+    // Kanal-Bindung der Eingangstuer (nur passende Nachrichten parken
+    // ueberhaupt). Ein Bestands-Eintrag aus der Zeit davor, der einen fremden
+    // Kanal traegt, faellt beim erneuten Anlauf an der Tuer heraus — und ist mit
+    // dem `removePendingDecrypt` gleich darunter auch aus dem Puffer weg
+    // (in DIESEN Kanal war er nie zustellbar).
     const retryPendingDecrypt = async () => {
       for (const buffered of loadPendingDecrypt(channel.id)) {
         const hasAuthorKey =
@@ -4126,11 +4143,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         // ── Direkte Nachricht ──
         if (data.type === "space-chat-msg" && data.msg) {
           // Schon hier durch die Eingangstür, nicht erst in processIncomingMsg:
-          // ein missgebildeter oder übergroßer Frame kostet so keine
-          // eingeplante Arbeit. Weitergereicht wird ohnehin nur die geprüfte
-          // Form — `processIncomingMsg` schickt sein eigenes `msg` in den
-          // Forward, nie das rohe `data.msg`.
-          const msg = acceptIncomingWire(data.msg);
+          // ein missgebildeter, übergroßer oder fremd-kanaliger Frame kostet so
+          // keine eingeplante Arbeit. Weitergereicht wird ohnehin nur die
+          // geprüfte Form — `processIncomingMsg` schickt sein eigenes `msg` in
+          // den Forward, nie das rohe `data.msg`.
+          const msg = acceptIncomingWire(data.msg, channel.id);
           if (!msg) return;
           // 883: Die Weiterleitung hängt jetzt an der Zugangs-Prüfung (Callback
           // statt Aufruf direkt hier) — ein direkter Frame ist Hop 0, weiter
@@ -4143,7 +4160,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
         // ── Gossip-Nachricht ──
         if (data.type === "space-chat-gossip" && data.msg) {
-          const msg = acceptIncomingWire(data.msg);
+          // Kanal-Bindung wie beim direkten Frame: ein Fremd-Kanal-Eintrag darf
+          // gar nicht erst in die Weiterleitung geraten — sonst faechert dieser
+          // Client ihn noch an alle Raum-Peers, die ihn ebenfalls verwerfen.
+          const msg = acceptIncomingWire(data.msg, channel.id);
           if (!msg) return;
           if (seenSet.has(msg.id)) return; // Bereits gesehen
           // 883: den Hop-Wert und den durchgereichten `originPeerId` HIER aus

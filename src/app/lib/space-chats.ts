@@ -7,13 +7,24 @@
 // Render-Stütze für die Pille, kein aktiver Sende-Pfad.
 //
 // KANAL-INVARIANTE: eine im Verlauf eines Kanals gespeicherte Nachricht trägt
-// IMMER dessen `channelId`. Sende- wie Empfangspfad setzen sie auf den Kanal, in
-// den gesendet bzw. aus dessen WS-Raum empfangen wird — der Raum ist je Kanal
-// getrennt (`space-chat:<spaceId>:<channelId>`), ein Fremd-Kanal-Eintrag kommt
-// im Normalbetrieb nicht herein. Der Backfill (`buildBackfillWire`) verlässt
-// sich darauf: er schlägt den Sender-Key über den Verlaufs-Kanal nach, während
-// Wire und Empfänger `msg.channelId` nutzen — nur weil beide gleich sind, passt
-// der Key.
+// IMMER dessen `channelId`. BEIDE Richtungen erzwingen das selbst, keine
+// verlässt sich auf den Transport: ausgehend lässt `buildBackfillWire` eine
+// abweichende Nachricht fail-closed aus, eingehend nimmt `acceptIncomingWire`
+// eine Nachricht nur für den Kanal an, aus dessen WS-Raum der Frame kam.
+//
+// Der WS-Raum allein trägt die Bindung NICHT. Er ist je Kanal getrennt
+// (`space-chat:<spaceId>:<channelId>`), aber der Relay ist ein blinder Bote: wer
+// einen Raum betreten darf, darf darin jeden Frame absetzen — auch eine echte,
+// im NACHBARKANAL gültig signierte Nachricht. Nichts an ihr fällt dann auf: die
+// Signatur deckt `channelId`, aber mit dem fremden Wert, und bleibt gültig; der
+// Sender-Key-Lookup läuft ebenfalls über `msg.channelId` und findet den Key.
+// Falsch ist allein der Verlauf, in den gespeichert wird. Ein solcher Eintrag
+// ist danach still kaputt: der Backfill lässt ihn aus, er lässt sich also nie
+// mehr nachliefern.
+//
+// Der Backfill verlässt sich auf die Invariante: er schlägt den Sender-Key über
+// den Verlaufs-Kanal nach, während Wire und Empfänger `msg.channelId` nutzen —
+// nur weil beide gleich sind, passt der Key.
 //
 // 1175a: Authentizitätsschicht. Sender hängt ECDSA-P-256-Signatur + Public-Key
 // an die Nachricht; Empfänger verifiziert, dass (a) der Public-Key zur
@@ -668,7 +679,7 @@ export function fitsStoredBudget(msg: SpaceChatMessage): boolean {
  * Backfill, Warte-Puffer-Retry) geht hier durch, und zwar VOR Entschluesseln,
  * Signatur-Pruefung, Puffern und Speichern.
  *
- * Zwei Dinge, die verschiedene Loecher decken — eins allein waere ein halber Fix:
+ * Drei Dinge, die verschiedene Loecher decken — eins allein waere ein Teil-Fix:
  *
  *  1. **Allowlist** (`toWireForm`): jedes unbekannte Feld faellt weg. Ohne sie
  *     ueberlebt es bis in `saveSpaceChatMessage` und damit in den localStorage.
@@ -683,17 +694,42 @@ export function fitsStoredBudget(msg: SpaceChatMessage): boolean {
  *     nicht signatur-gedeckt (`canonicalContent` kennt ihn nicht), ein Peer kann
  *     ihn also frei setzen. Dasselbe fuer `sig` und, bei unsignierten Bestands-
  *     Nachrichten, `text`. Gleiche Quota-Bombe, nur mit erlaubtem Feldnamen.
+ *  3. **Kanal-Bindung**: `channelId` der Nachricht MUSS der Kanal sein, in den
+ *     sie aufgenommen wird — also der, aus dessen WS-Raum der Frame kam. Ohne
+ *     diese Bindung entscheidet allein der Absender, in welchen Verlauf seine
+ *     Nachricht geht: der Empfangspfad speicherte unter dem Kanal des WS-Raums,
+ *     pruefte aber nirgends, ob `msg.channelId` derselbe ist. Ein Leser des
+ *     Kanals Y konnte damit eine echte, in Y gueltig signierte Nachricht in den
+ *     WS-Raum von X werfen; bei jedem, der in BEIDEN Kanaelen ist, lief sie glatt
+ *     durch (Key-Lookup und Signatur nutzen `msg.channelId` = Y, beide passen)
+ *     und stand danach im Verlauf von X. Fail-closed wie ausgehend in
+ *     `buildBackfillWire` — dieselbe Regel, dieselbe Begruendung, nur die andere
+ *     Richtung: die Invariante wird durchgesetzt, nicht vorausgesetzt.
  *
  * Eine ueberschrittene Nachricht wird VERWORFEN, nicht gekuerzt: kuerzen hiesse,
  * eine Nachricht anzuzeigen, die so nie jemand geschrieben hat.
+ *
+ * @param channelId Der Kanal, in den aufgenommen wird (Kanal des WS-Raums, aus
+ *   dem der Frame kam). Pflicht-Parameter, damit die Bindung nicht vergessen
+ *   werden kann: jeder Aufrufer muss sagen, wohin die Nachricht gehoert.
  */
-export function acceptIncomingWire(raw: unknown): SpaceChatMessage | null {
+export function acceptIncomingWire(raw: unknown, channelId: string): SpaceChatMessage | null {
   if (!raw || typeof raw !== "object") return null;
   const wire = toWireForm(raw as SpaceChatMessage);
   // Ohne Id ist es keine Nachricht: der SeenSet-Dedup und der Warte-Puffer
   // haengen daran. Faellt sonst erst spaeter und umwegig durch (leere Rollen →
   // kein Schreibrecht) — die Tuer soll ehrlich sein und nur Brauchbares liefern.
   if (typeof wire.id !== "string") return null;
+  // Kanal-Bindung (Punkt 3 oben): vor den Groessen-Pruefungen, weil sie nur ein
+  // String-Vergleich ist — kein Krypto, kein Speicher, keine Kopie. Ein leerer
+  // oder fehlender Wert auf EINER der beiden Seiten ist eine Abweichung wie jede
+  // andere und wird verworfen (ohne bekannten Ziel-Kanal gibt es keine Bindung,
+  // die halten koennte). Kein Zustell-Verlust: der Sende-Pfad setzt `channelId`
+  // immer auf den offenen Kanal, der Backfill laesst Abweichendes schon
+  // ausgehend aus — und eine verschluesselte Nachricht ohne `channelId` waere
+  // ohnehin unzustellbar, weil der Sender-Key-Lookup ueber genau dieses Feld
+  // laeuft (`decryptSpaceChatMessage`) und ins Leere griffe.
+  if (!channelId || wire.channelId !== channelId) return null;
   if (sealedChars(wire) > MAX_SEALED_CHARS) return null;
   if (!fitsStoredBudget(wire)) return null;
   return wire;
