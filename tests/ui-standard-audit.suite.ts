@@ -76,10 +76,17 @@ interface Measurement {
   findings: Finding[];
 }
 
+/**
+ * Ein Schritt auf dem Weg zum Dialog — Auswahl-Pfad zum Druecken, oder ein Feld
+ * mit dem Text, der hineingehoert (Spiegel von `AuditStep` in
+ * `ui-standard-audit.base.ts`).
+ */
+type AuditStep = string | { fill: string; text: string };
+
 /** Was eine Bereichs-Datei (`*.mount.ts`) im Browser bereitstellt. */
 interface MountModule {
   mountCase: (caseId: string, dark: boolean) => Promise<void>;
-  caseTrigger: (caseId: string) => string[];
+  caseTrigger: (caseId: string) => AuditStep[];
   caseIds: () => string[];
   unmountCase: () => Promise<void>;
 }
@@ -124,6 +131,20 @@ async function measure(page: Page, modul: string, caseId: string, dark: boolean)
   if (trigger.length > 0) await page.waitForTimeout(1_000);
 
   for (const step of trigger) {
+    // Ein Feld FUELLEN statt druecken. Noetig, wo der Knopf davor gesperrt
+    // bleibt, bis etwas eingetippt ist („Kanal anlegen" tut ohne Namen gar
+    // nichts) — der Dialog dahinter waere sonst unerreichbar, ohne dass es an
+    // ihm laege.
+    if (typeof step !== 'string') {
+      const feld = page.locator(`#${MOUNT_HOST} ${step.fill}`).first();
+      try {
+        await feld.fill(step.text, { timeout: 8_000 });
+      } catch {
+        break; // wie beim Klick: den Fall aufgeben, nicht den Durchgang
+      }
+      await page.waitForTimeout(300);
+      continue;
+    }
     // Erst IM Fall suchen, dann erst im ganzen Dokument.
     //
     // Die echte App laeuft im ausgeblendeten `#root` weiter und hat ihren

@@ -58,6 +58,35 @@ const SPACE_WITH_SUBROOM = {
 };
 
 /**
+ * Ein Haus mit einer offenen MELDUNG im Posteingang — Grundlage der vier
+ * Moderations-Faelle (Soft-Block und Permanent-Bann, je Bagatell-Hinweis und
+ * Blatt dahinter).
+ *
+ * `targetRoleId` muss die EIGENE Rolle sein: der Melde-Posteingang zeigt nur,
+ * was an die eigene Rolle gerichtet ist (`r.targetRoleId === myRole`). Steht da
+ * etwas anderes, ist der Reiter leer und kein Knopf da.
+ */
+const SPACE_WITH_REPORT = {
+  ...SPACE,
+  reports: [
+    {
+      id: 'report-1',
+      spaceId: 'space-1',
+      type: 'member',
+      targetId: 'AL-TEST-ANNA-0002',
+      reporterId: 'AL-TEST-BENE-0003',
+      reporterAnonymous: false,
+      targetRoleId: 'founder',
+      note: 'Hat im Raum-Chat mehrfach beleidigt.',
+      createdAt: '2026-03-03T09:00:00.000Z',
+    },
+  ],
+};
+
+/** Ein oeffentliches Haus — nur dort gibt es den Antrag auf eine eigene Adresse. */
+const SPACE_PUBLIC = { ...SPACE, visibility: 'public' };
+
+/**
  * Eine Buchungs-Vorlage MIT Anfrage — Grundlage der drei Buchungs-Faelle
  * (Posteingang, Vorlage bearbeiten, Vorlage loeschen).
  *
@@ -265,6 +294,68 @@ export const CASES: AuditCases = {
     deck: '911',
     open: ['button:has-text("Raum im Haus erstellen")'],
     render: () => spacesScreen({ spaceId: 'space-1', tab: 'chats' }),
+  },
+  'haus/melden': {
+    deck: '911',
+    // Mitglieder → Mitglied aufklappen → „Mitglied melden".
+    open: ['button:has-text("Anna Bergmann")', 'button:has-text("Mitglied melden")'],
+    render: () => spacesScreen({ spaceId: 'space-1', tab: 'members' }),
+  },
+  'haus/soft-block-hinweis': {
+    deck: '911',
+    // Meldungen → „Soft-Block setzen". Der Bagatell-Hinweis steht VOR dem Blatt
+    // und fragt, ob ueberhaupt ein Verstoss vorliegt.
+    open: ['button:has-text("Soft-Block setzen")'],
+    render: () => spacesScreen({ spaceId: 'space-1', tab: 'reports' }),
+    seed: () => localStorage.setItem('aregoland_spaces', JSON.stringify([SPACE_WITH_REPORT])),
+  },
+  'haus/soft-block-blatt': {
+    deck: '911',
+    open: ['button:has-text("Soft-Block setzen")', 'button:has-text("Weiter")'],
+    render: () => spacesScreen({ spaceId: 'space-1', tab: 'reports' }),
+    seed: () => localStorage.setItem('aregoland_spaces', JSON.stringify([SPACE_WITH_REPORT])),
+  },
+  'haus/bann-hinweis': {
+    deck: '911',
+    open: ['button:has-text("Permanent-Bann")'],
+    render: () => spacesScreen({ spaceId: 'space-1', tab: 'reports' }),
+    seed: () => localStorage.setItem('aregoland_spaces', JSON.stringify([SPACE_WITH_REPORT])),
+  },
+  'haus/bann-blatt': {
+    deck: '911',
+    open: ['button:has-text("Permanent-Bann")', 'button:has-text("Ja, dauerhaft sperren")'],
+    render: () => spacesScreen({ spaceId: 'space-1', tab: 'reports' }),
+    seed: () => localStorage.setItem('aregoland_spaces', JSON.stringify([SPACE_WITH_REPORT])),
+  },
+  'haus/oeffentliche-adresse': {
+    deck: '911',
+    // Einstellungen → EIGENE Sektion „Öffentliche URL" (nicht „Sichtbarkeit",
+    // die daneben liegt) → Antrag. Der Knopf ist GESPERRT, solange das Haus
+    // privat ist — darum das oeffentliche Haus im `seed`.
+    open: ['button:has-text("Öffentliche URL")', 'button:has-text("URL beantragen")'],
+    render: () => spacesScreen({ spaceId: 'space-1', tab: 'settings' }),
+    seed: () => localStorage.setItem('aregoland_spaces', JSON.stringify([SPACE_PUBLIC])),
+  },
+  'haus/knoten-hinzufuegen': {
+    deck: '911',
+    open: ['button:has-text("Knoten")', '[aria-label="Neuen Knoten hinzufügen"]'],
+    render: () => spacesScreen({ spaceId: 'space-1', tab: 'settings' }),
+  },
+  'haus/kanal-ohne-zugang': {
+    deck: '911',
+    // Einstellungen → „Chats verwalten" → Formular → Namen TIPPEN → anlegen.
+    //
+    // Zwei Dinge machen diesen Fall besonders: der Anlege-Knopf ist gesperrt,
+    // solange kein Name dasteht (darum der `fill`-Schritt), und der Dialog kommt
+    // nur, weil das Formular von sich aus auf „nur Gast" steht — die
+    // Gruenderin sperrt sich damit selbst aus, und genau davor warnt er.
+    open: [
+      'button:has-text("Chats verwalten")',
+      'button:has-text("Chat erstellen")',
+      { fill: '[aria-label="Chat-Name eingeben"]', text: 'Nur für Gäste' },
+      'button:has-text("Chat erstellen")',
+    ],
+    render: () => spacesScreen({ spaceId: 'space-1', tab: 'settings' }),
   },
 };
 

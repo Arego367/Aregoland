@@ -240,6 +240,12 @@ export function seedStorage(): void {
   );
 }
 
+/**
+ * Ein Schritt auf dem Weg zum Dialog: entweder ein Auswahl-Pfad zum Druecken
+ * oder ein Feld, das erst gefuellt werden muss.
+ */
+export type AuditStep = string | { fill: string; text: string };
+
 /** Ein gemessener Fall. */
 export interface AuditCase {
   /** Modul-Deckblatt, aus dem der Fall stammt. */
@@ -254,8 +260,15 @@ export interface AuditCase {
    */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   render: () => ReactElement<any, any>;
-  /** Weg zum Dialog: Auswahl-Pfade, die der Reihe nach gedrueckt werden. */
-  open?: string[];
+  /**
+   * Weg zum Dialog: Schritte, die der Reihe nach abgearbeitet werden.
+   *
+   * Meist ein Auswahl-Pfad zum DRUECKEN. Ein Schritt darf stattdessen ein Feld
+   * FUELLEN (`{ fill, text }`) — noetig, wo der Knopf davor gesperrt bleibt, bis
+   * etwas eingetippt ist: „Kanal anlegen" prueft `channelName.trim()` und tut
+   * ohne Namen gar nichts, der Dialog dahinter waere sonst unerreichbar.
+   */
+  open?: AuditStep[];
   /**
    * Nachschlag auf den Grund-Bestand, nur fuer diesen Fall. Fuer Schirme, die
    * genau das Gegenteil des Normalfalls brauchen — der Geraete-Bestaetigungs-
@@ -271,7 +284,7 @@ export type AuditCases = Record<string, AuditCase>;
 /** Was eine Bereichs-Datei nach aussen gibt; die Spec ruft genau das auf. */
 export interface CaseApi {
   mountCase: (caseId: string, dark: boolean) => Promise<void>;
-  caseTrigger: (caseId: string) => string[];
+  caseTrigger: (caseId: string) => AuditStep[];
   caseIds: () => string[];
   unmountCase: () => Promise<void>;
 }

@@ -13425,12 +13425,19 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
                 <div>
                   <label className="text-[10px] text-fg-muted mb-1.5 block uppercase tracking-wider">{t('spaces.reportTargetRole')}</label>
-                  <div className="flex flex-wrap gap-1.5">
+                  {/* Umbrechende Reihe, weil die Menge mit den eigenen Rollen des
+                      Hauses waechst — darum keine einzeiligen Pillen (0.1.15).
+                      Die Auswahl-Rollen und das 44-px-Mass tragen die Knoepfe
+                      hier selbst. */}
+                  <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={t('spaces.reportTargetRole')}>
                     {targetRoles.map(r => (
                       <button
                         key={r.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={reportTargetRole === r.id}
                         onClick={() => setReportTargetRole(r.id)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
+                        className={`inline-flex items-center justify-center min-h-[44px] px-3 rounded-lg text-xs font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                           reportTargetRole === r.id
                             ? "bg-accent-soft text-accent ring-1 ring-accent/50"
                             : "bg-surface text-fg-muted hover:bg-surface-2"
@@ -13558,12 +13565,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
               <div>
                 <label className="text-[10px] text-fg-muted mb-1.5 block uppercase tracking-wider">{t('spaces.softBlockDurationLabel')}</label>
-                <div className="flex flex-wrap gap-1.5">
+                <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={t('spaces.softBlockDurationLabel')}>
                   {[1, 2, 7, 30].map(d => (
                     <button
                       key={d}
+                      type="button"
+                      role="radio"
+                      aria-checked={softBlockDays === d}
                       onClick={() => setSoftBlockDays(d)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
+                      className={`inline-flex items-center justify-center min-h-[44px] px-3 rounded-lg text-xs font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                         softBlockDays === d
                           ? "bg-danger-soft text-danger ring-1 ring-danger/50"
                           : "bg-surface text-fg-muted hover:bg-surface-2"
