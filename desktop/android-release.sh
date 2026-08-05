@@ -421,10 +421,36 @@ signing_block = '''    signingConfigs {
     }
 '''
 
+# Abhängigkeits-Angaben aus dem APK nehmen, im AAB lassen (Deckblatt 985).
+#
+# Das Android-Gradle-Plugin hängt in den Signier-Bereich jeder Datei einen Block
+# mit den Fassungen aller eingebauten Bibliotheken — verschlüsselt mit einem
+# Google-Schlüssel, den nur Google öffnen kann. Der Block fällt bei JEDEM Bau
+# anders aus: Er war beim Doppelbau die einzige Abweichung im APK, 6255 von
+# 757 Mio. Bytes, und verhinderte allein den Satz „Byte für Byte gleich".
+#
+# Darum raus aus dem APK — das ist die Datei, die wir selbst verteilen und die
+# ein Mensch von außen überhaupt nachbauen und vergleichen kann. Ein
+# undurchsichtiger Fremd-Blob hat darin nichts verloren, und ein Beweis, den man
+# erst mit „bis auf diesen einen Block" erklären muss, wird kaum geführt.
+#
+# Im AAB bleibt er: das geht an Google, und dort ist er nützlich (Play warnt
+# damit vor verwundbaren Bibliotheken). Beide Werte darum ausdrücklich setzen,
+# nicht nur den einen — so kann ein geändertes Template den anderen nicht still
+# umlegen.
+if "dependenciesInfo" in src:
+    sys.exit("PATCH-FEHLER: Das Template bringt jetzt selbst einen dependenciesInfo-Block mit — "
+             "der Patch würde ihn doppeln. Erst prüfen, was das Template dort setzt.")
+deps_block = '''    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = true
+    }
+'''
+
 anchor_android = "android {\n"
 if anchor_android not in src:
     sys.exit("PATCH-FEHLER: Anker 'android {' nicht gefunden")
-src = src.replace(anchor_android, anchor_android + signing_block, 1)
+src = src.replace(anchor_android, anchor_android + signing_block + deps_block, 1)
 
 anchor_release = '        getByName("release") {\n'
 if anchor_release not in src:
@@ -468,8 +494,14 @@ for key in ("compileSdk", "targetSdk"):
 if not re.search(r"^\s*buildToolsVersion\s*=\s*\"" + re.escape(required_build_tools) + r"\"\s*$",
                  final, re.MULTILINE):
     sys.exit(f"PATCH-FEHLER: buildToolsVersion steht nach dem Patch nicht auf '{required_build_tools}'")
+for line, wofuer in (("includeInApk = false", "APK ohne Abhängigkeits-Block (nachbaubar)"),
+                     ("includeInBundle = true", "AAB behält den Block für Google")):
+    if len(re.findall(r"^\s*" + re.escape(line) + r"\s*$", final, re.MULTILINE)) != 1:
+        sys.exit(f"PATCH-FEHLER: '{line}' steht nicht genau einmal im generierten "
+                 f"app/build.gradle.kts ({wofuer})")
 print(f"signingConfig injiziert, Ziel-API-Level >= {required_sdk}, "
-      f"Build-Tools {required_build_tools} gesetzt")
+      f"Build-Tools {required_build_tools} gesetzt, "
+      f"Abhängigkeits-Block: aus dem APK raus, im AAB drin")
 PYEOF
 
 # Schritt 4b — gradle.properties des generierten Projekts zähmen (Aufgabe 927).
