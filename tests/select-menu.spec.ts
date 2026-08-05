@@ -363,17 +363,18 @@ test.describe('Aufklapp-Bereich, Variante inline (0.1.36)', () => {
 /**
  * Das Halte-Menü (0.1.33) — dasselbe Menü, anderer Auslöser.
  *
- * Warum es diese Gruppe gibt: Der Auslöser ist Eigenbau. Radix' fertiges
- * Kontextmenü hängt sich an den DRUCKPUNKT und legt sich an dessen seitliche
- * Kante; wo dort weder rechts noch links Platz ist, fällt es aus dem Fenster,
- * und das waagerechte Zurückschieben ist bei einer seitlichen Kante genau die
- * Achse, die Radix abschaltet. Auf 390 px traf das jeden Druck zwischen etwa
- * x=169 und x=221 — die Mitte einer Zeile über die volle Breite. Das Menü hängt
- * darum jetzt am ELEMENT und an dessen Unterkante.
+ * Warum es diese Gruppe gibt: Das Menü hängt am ELEMENT und an dessen
+ * Unterkante, nicht am Druckpunkt. Ein Druckpunkt ist ein Anker ohne Breite;
+ * eine 220 px breite Fläche daran findet auf einer Zeile über die volle
+ * Handy-Breite weder rechts noch links Platz und ragt aus dem Fenster. Auf
+ * 390 px traf das jeden Druck zwischen etwa x=169 und x=221 — genau die Mitte
+ * einer solchen Zeile. An einer Unterkante ist die waagerechte Richtung frei
+ * und die Fläche wird zurück ins Fenster geschoben.
  *
- * Der Preis: Radix' Aufklapp-Menü geht von sich aus schon auf einen KURZEN
- * Druck auf. Dass das abgeschaltet bleibt, ist der wichtigste Test hier — sonst
- * öffnet jeder Tipp auf eine Aufgaben-Zeile das Menü statt der Aufgabe.
+ * Und der Auslöser ist ein eigener: ein Aufklapp-Menü geht sonst schon auf
+ * einen KURZEN Druck auf. Dass hier NUR das lange Drücken zählt, ist der
+ * wichtigste Test der Gruppe — sonst öffnet jeder Tipp auf eine Aufgaben-Zeile
+ * das Menü statt der Aufgabe.
  */
 test.describe('Halte-Menü (0.1.33)', () => {
   const ROW = `${HOST} [aria-label="Zeile 2 oeffnen"]`;

@@ -61,7 +61,9 @@
   --muted-foreground: #717182;
   /* --accent ist jetzt die Akzent-ROLLE (Blau, in der abgeleiteten :root-Sektion
      definiert) — die frühere shadcn-Neutral-Belegung ist entfernt (war in keinem
-     Markup genutzt). --accent-foreground bleibt für etwaige Radix-Reste. */
+     Markup genutzt). --accent-foreground bleibt als shadcn-Erbe stehen: die
+     Tailwind-Theme-Sektion weiter unten leitet `--color-accent-foreground`
+     daraus ab. */
   --accent-foreground: #030213;
   --destructive: #d4183d;
   --destructive-foreground: #ffffff;

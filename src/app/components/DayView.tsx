@@ -1371,7 +1371,8 @@ export default function DayView({
       </div>
 
       {/* Wochenplan-Hilfe (5.63): der geführte Dialog — über `open` gesteuert
-          (Radix-Portal), darum außerhalb der AnimatePresence-Gruppe. */}
+          (hängt per Portal am Dokument), darum außerhalb der
+          AnimatePresence-Gruppe. */}
       <WeekPlanDialog
         open={weekPlanOpen}
         onClose={() => setWeekPlanOpen(false)}

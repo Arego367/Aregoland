@@ -386,7 +386,7 @@ async function unmountCase(): Promise<void> {
   }
   // Verwaiste Portal-Ebenen (Menue/Dialog), die ohne ihren Baum stehen blieben.
   for (const el of Array.from(document.body.children)) {
-    if (el.matches('[data-radix-popper-content-wrapper]') || el.querySelector('[role="menu"], [role="dialog"], [role="alertdialog"]')) {
+    if (el.matches('[data-app-overlay]') || el.querySelector('[role="menu"], [role="dialog"], [role="alertdialog"]')) {
       if (el.id !== 'root' && el.id !== 'boot-splash' && el.tagName !== 'SCRIPT') el.remove();
     }
   }

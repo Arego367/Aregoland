@@ -23,8 +23,8 @@
  *     CloudProviderSettingsSheet).
  *
  * AlertDialog-Varianten ({@link CenteredAlertDialog}, {@link ConfirmDialog})
- * für blockierende Bestätigungen — gleiche Tokens, aber mit dem
- * AlertDialog-Primitive (keine Esc/Outside-Close, Fokus-Falle).
+ * für blockierende Bestätigungen — gleiche Tokens, aber ohne Klick daneben und
+ * mit „Abbrechen" als scharf gestelltem Ausgang.
  *
  * z-Index-Schichten:
  *   - `layer="base"` (Default) — Overlay z-40, Content z-50.
@@ -32,17 +32,32 @@
  *     über einem schon offenen Dialog liegen (Lösch-Bestätigung in
  *     ContactDetailModal über dem Kontakt-Modal).
  *
- * Bestehende Radix-Sub-Components (`Dialog.Title`, `Dialog.Description`,
- * `Dialog.Close`) werden hier re-exportiert, damit der Caller nur eine
- * Import-Quelle braucht. Der Container vom Wrapper kommt — der Inhalt
+ * `Dialog.Title`, `Dialog.Description` und `Dialog.Close` gibt es hier als
+ * eigene Bausteine ({@link DialogTitle}, {@link DialogDescription},
+ * {@link DialogClose} und ihre Warn-Dialog-Geschwister), damit der Caller nur
+ * eine Import-Quelle braucht. Der Container vom Wrapper kommt — der Inhalt
  * (Header, Body, Footer) bleibt freie Komposition.
+ *
+ * **Eigenbau, keine fremde Grundlage.** Überlagerung, Fokus-Falle, Esc-Kette
+ * und Fokus-Rückgabe stehen in `ui/overlay.tsx` und werden mit dem Menü
+ * (0.1.33) geteilt.
  */
 import * as React from 'react';
-import * as DialogPrimitive from '@radix-ui/react-dialog';
-import * as AlertDialogPrimitive from '@radix-ui/react-alert-dialog';
 import { X as XIcon } from 'lucide-react';
+import { createPortal } from 'react-dom';
 
 import { cn } from './utils';
+import {
+  composeHandlers,
+  focusableIn,
+  mergeRefs,
+  useAriaHideOutside,
+  useBlockOutsidePointerEvents,
+  useOverlayHost,
+  useOverlayLayer,
+  usePresence,
+  useReturnFocus,
+} from './overlay';
 
 type Layer = 'base' | 'stacked';
 type Size = 'sm' | 'md' | 'lg' | 'xl';
@@ -81,6 +96,123 @@ function overlayZ(layer: Layer): string {
 }
 function contentZ(layer: Layer): string {
   return layer === 'stacked' ? 'z-[70]' : 'z-50';
+}
+
+// ------------------------------------------------------------ Dialog-Rumpf -
+
+interface DialogContextValue {
+  /** Id des Titels — die Fläche zeigt mit `aria-labelledby` darauf. */
+  titleId: string;
+  /** Id der Beschreibung — `aria-describedby`. */
+  descriptionId: string;
+  setLabelled: (value: boolean) => void;
+  setDescribed: (value: boolean) => void;
+  /** Schließen von innen heraus (Schließen-Kreuz, Abbrechen, Bestätigen). */
+  close: () => void;
+  /** Der „Abbrechen"-Knopf eines Warn-Dialogs — er steht beim Öffnen scharf. */
+  cancelRef: React.MutableRefObject<HTMLElement | null>;
+}
+
+const DialogContext = React.createContext<DialogContextValue | null>(null);
+
+interface DialogShellProps {
+  open: boolean;
+  onClose: () => void;
+  /** Esc schließt. */
+  escapable: boolean;
+  /** Ein Druck neben die Fläche schließt. */
+  outsideClosable: boolean;
+  /** `alertdialog` statt `dialog` — Warn-Dialog mit „Abbrechen" im Fokus. */
+  alert?: boolean;
+  layer: Layer;
+  ariaLabel?: string;
+  /** Klassen der Fläche (Größe, Rundung, Abstände, Animation). */
+  contentClassName: string;
+  children: React.ReactNode;
+}
+
+/**
+ * Der gemeinsame Rumpf aller Dialoge: Portal-Ebene, Schleier, Fläche,
+ * Fokus-Falle, Esc, Fokus-Rückgabe und die Aria-Verdrahtung von Titel und
+ * Beschreibung. Die einzelnen Varianten geben nur ihre Klassen dazu.
+ */
+function DialogShell(props: DialogShellProps): JSX.Element | null {
+  const { open, onClose, escapable, outsideClosable, alert, layer, ariaLabel, contentClassName, children } = props;
+
+  const contentRef = React.useRef<HTMLDivElement | null>(null);
+  const [content, setContent] = React.useState<HTMLDivElement | null>(null);
+  const setContentNode = React.useCallback((node: HTMLDivElement | null) => {
+    contentRef.current = node;
+    setContent(node);
+  }, []);
+
+  // Beim Schließen bleibt die Fläche stehen, bis ihre Ausblendung durch ist.
+  const mounted = usePresence(open, contentRef);
+  const host = useOverlayHost(mounted);
+  const state = open ? 'open' : 'closed';
+
+  const titleId = React.useId();
+  const descriptionId = React.useId();
+  const [labelled, setLabelled] = React.useState(false);
+  const [described, setDescribed] = React.useState(false);
+  const cancelRef = React.useRef<HTMLElement | null>(null);
+
+  useAriaHideOutside(host, open);
+  useBlockOutsidePointerEvents(host, open);
+  useOverlayLayer(open, {
+    trap: true,
+    container: () => contentRef.current,
+    // Kein Esc-Ausgang heißt: die Taste bleibt hier stehen. Sie darf NICHT an
+    // den Dialog darunter durchfallen — sonst schlösse Esc in einem
+    // nicht-schließbaren Dialog den, aus dem er aufgegangen ist.
+    onEscape: escapable ? onClose : null,
+  });
+  useReturnFocus(open);
+
+  // Beim Öffnen scharf stellen: im Warn-Dialog „Abbrechen" (der harmlose
+  // Ausgang), sonst das erste Bedienelement — und wenn es keines gibt, die
+  // Fläche selbst, damit Esc und Tab überhaupt ankommen.
+  React.useEffect(() => {
+    if (!open || !content) return;
+    const target = (alert ? cancelRef.current : null) ?? focusableIn(content)[0] ?? content;
+    target.focus({ preventScroll: true });
+  }, [open, content, alert]);
+
+  const context = React.useMemo<DialogContextValue>(
+    () => ({ titleId, descriptionId, setLabelled, setDescribed, close: onClose, cancelRef }),
+    [titleId, descriptionId, onClose],
+  );
+
+  if (!mounted || !host) return null;
+
+  return createPortal(
+    <DialogContext.Provider value={context}>
+      <div
+        data-state={state}
+        className={cn('fixed inset-0', OVERLAY_BG, overlayZ(layer), OVERLAY_ANIM)}
+        onPointerDown={() => {
+          if (outsideClosable) onClose();
+        }}
+      />
+      <div
+        ref={setContentNode}
+        role={alert ? 'alertdialog' : 'dialog'}
+        tabIndex={-1}
+        data-state={state}
+        aria-label={ariaLabel}
+        aria-labelledby={labelled ? titleId : undefined}
+        aria-describedby={described ? descriptionId : undefined}
+        className={contentClassName}
+      >
+        {children}
+      </div>
+    </DialogContext.Provider>,
+    host,
+  );
+}
+
+function useDialogContext(): DialogContextValue | null {
+  return React.useContext(DialogContext);
 }
 
 // ----------------------------------------------------------------- Dialog -
@@ -125,33 +257,28 @@ export function CenteredDialog(props: CenteredDialogProps): JSX.Element {
   const radiusCls = radius === '3xl' ? 'rounded-3xl' : 'rounded-2xl';
 
   return (
-    <DialogPrimitive.Root open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
-      <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay
-          className={cn('fixed inset-0', OVERLAY_BG, overlayZ(layer), OVERLAY_ANIM)}
-        />
-        <DialogPrimitive.Content
-          aria-label={ariaLabel}
-          onEscapeKeyDown={(e) => { if (!dismissable) e.preventDefault(); }}
-          onPointerDownOutside={(e) => { if (!dismissable) e.preventDefault(); }}
-          onInteractOutside={(e) => { if (!dismissable) e.preventDefault(); }}
-          className={cn(
-            'fixed start-1/2 top-1/2 -translate-x-1/2 rtl:translate-x-1/2 -translate-y-1/2',
-            contentZ(layer),
-            'w-[92vw]',
-            SIZE_MAX_WIDTH[size],
-            'max-h-[90vh] overflow-y-auto',
-            CARD_BASE,
-            radiusCls,
-            padCls,
-            CENTER_ANIM,
-            className,
-          )}
-        >
-          {children}
-        </DialogPrimitive.Content>
-      </DialogPrimitive.Portal>
-    </DialogPrimitive.Root>
+    <DialogShell
+      open={open}
+      onClose={onClose}
+      escapable={dismissable}
+      outsideClosable={dismissable}
+      layer={layer}
+      ariaLabel={ariaLabel}
+      contentClassName={cn(
+        'fixed start-1/2 top-1/2 -translate-x-1/2 rtl:translate-x-1/2 -translate-y-1/2',
+        contentZ(layer),
+        'w-[92vw]',
+        SIZE_MAX_WIDTH[size],
+        'max-h-[90vh] overflow-y-auto',
+        CARD_BASE,
+        radiusCls,
+        padCls,
+        CENTER_ANIM,
+        className,
+      )}
+    >
+      {children}
+    </DialogShell>
   );
 }
 
@@ -184,39 +311,34 @@ export function BottomSheet(props: BottomSheetProps): JSX.Element {
   } = props;
 
   return (
-    <DialogPrimitive.Root open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
-      <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay
-          className={cn('fixed inset-0', OVERLAY_BG, overlayZ(layer), OVERLAY_ANIM)}
-        />
-        <DialogPrimitive.Content
-          aria-label={ariaLabel}
-          onEscapeKeyDown={(e) => { if (!dismissable) e.preventDefault(); }}
-          onPointerDownOutside={(e) => { if (!dismissable) e.preventDefault(); }}
-          onInteractOutside={(e) => { if (!dismissable) e.preventDefault(); }}
-          className={cn(
-            'fixed inset-x-0 bottom-0',
-            contentZ(layer),
-            'max-h-[92vh] flex flex-col',
-            CARD_BASE,
-            'rounded-t-2xl border-t',
-            // 501a: Safe-Area unten — das Sheet sitzt am unteren Rand, dort wo die
-            // System-Navigationsleiste liegt. Inneren Abstand reservieren, damit der
-            // letzte Inhalt (meist Aktions-Knöpfe) nicht unter die Leiste rutscht.
-            'pb-[env(safe-area-inset-bottom)]',
-            SHEET_ANIM,
-            className,
-          )}
-        >
-          {showDragHandle && (
-            <div className="flex justify-center pt-3 pb-1" aria-hidden="true">
-              <div className="w-10 h-1 bg-line rounded-full" />
-            </div>
-          )}
-          {children}
-        </DialogPrimitive.Content>
-      </DialogPrimitive.Portal>
-    </DialogPrimitive.Root>
+    <DialogShell
+      open={open}
+      onClose={onClose}
+      escapable={dismissable}
+      outsideClosable={dismissable}
+      layer={layer}
+      ariaLabel={ariaLabel}
+      contentClassName={cn(
+        'fixed inset-x-0 bottom-0',
+        contentZ(layer),
+        'max-h-[92vh] flex flex-col',
+        CARD_BASE,
+        'rounded-t-2xl border-t',
+        // 501a: Safe-Area unten — das Sheet sitzt am unteren Rand, dort wo die
+        // System-Navigationsleiste liegt. Inneren Abstand reservieren, damit der
+        // letzte Inhalt (meist Aktions-Knöpfe) nicht unter die Leiste rutscht.
+        'pb-[env(safe-area-inset-bottom)]',
+        SHEET_ANIM,
+        className,
+      )}
+    >
+      {showDragHandle && (
+        <div className="flex justify-center pt-3 pb-1" aria-hidden="true">
+          <div className="w-10 h-1 bg-line rounded-full" />
+        </div>
+      )}
+      {children}
+    </DialogShell>
   );
 }
 
@@ -265,37 +387,32 @@ export function AdaptiveSheet(props: AdaptiveSheetProps): JSX.Element {
         : 'pb-[calc(1.5rem_+_env(safe-area-inset-bottom))]';
 
   return (
-    <DialogPrimitive.Root open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
-      <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay
-          className={cn('fixed inset-0', OVERLAY_BG, overlayZ(layer), OVERLAY_ANIM)}
-        />
-        <DialogPrimitive.Content
-          aria-label={ariaLabel}
-          onEscapeKeyDown={(e) => { if (!dismissable) e.preventDefault(); }}
-          onPointerDownOutside={(e) => { if (!dismissable) e.preventDefault(); }}
-          onInteractOutside={(e) => { if (!dismissable) e.preventDefault(); }}
-          className={cn(
-            'fixed inset-x-0 bottom-0',
-            contentZ(layer),
-            'max-h-[90vh] overflow-y-auto',
-            CARD_BASE,
-            'rounded-t-2xl border-t',
-            padCls,
-            safeBottomCls,
-            'sm:inset-x-auto sm:start-1/2 sm:top-1/2 sm:bottom-auto',
-            'sm:-translate-x-1/2 sm:rtl:translate-x-1/2 sm:-translate-y-1/2',
-            'sm:w-[92vw]',
-            SIZE_MAX_WIDTH_SM[size],
-            'sm:rounded-2xl sm:border',
-            ADAPTIVE_ANIM,
-            className,
-          )}
-        >
-          {children}
-        </DialogPrimitive.Content>
-      </DialogPrimitive.Portal>
-    </DialogPrimitive.Root>
+    <DialogShell
+      open={open}
+      onClose={onClose}
+      escapable={dismissable}
+      outsideClosable={dismissable}
+      layer={layer}
+      ariaLabel={ariaLabel}
+      contentClassName={cn(
+        'fixed inset-x-0 bottom-0',
+        contentZ(layer),
+        'max-h-[90vh] overflow-y-auto',
+        CARD_BASE,
+        'rounded-t-2xl border-t',
+        padCls,
+        safeBottomCls,
+        'sm:inset-x-auto sm:start-1/2 sm:top-1/2 sm:bottom-auto',
+        'sm:-translate-x-1/2 sm:rtl:translate-x-1/2 sm:-translate-y-1/2',
+        'sm:w-[92vw]',
+        SIZE_MAX_WIDTH_SM[size],
+        'sm:rounded-2xl sm:border',
+        ADAPTIVE_ANIM,
+        className,
+      )}
+    >
+      {children}
+    </DialogShell>
   );
 }
 
@@ -353,55 +470,48 @@ export function FullScreenDialog(props: FullScreenDialogProps): JSX.Element {
         : 'px-6 pt-6 pb-[calc(1.5rem_+_env(safe-area-inset-bottom))]';
 
   return (
-    <DialogPrimitive.Root open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
-      <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay
-          className={cn('fixed inset-0', OVERLAY_BG, overlayZ(layer), OVERLAY_ANIM)}
-        />
-        <DialogPrimitive.Content
-          aria-label={title == null ? ariaLabel : undefined}
-          onEscapeKeyDown={(e) => { if (!dismissable) e.preventDefault(); }}
-          onPointerDownOutside={(e) => { if (!dismissable) e.preventDefault(); }}
-          onInteractOutside={(e) => { if (!dismissable) e.preventDefault(); }}
-          className={cn(
-            'fixed inset-0',
-            contentZ(layer),
-            'flex flex-col bg-surface text-fg focus:outline-none',
-            // Seiten-Insets zentral: der Kopf trägt den oberen, der Body den unteren.
-            'ps-[env(safe-area-inset-left)] pe-[env(safe-area-inset-right)]',
-            SHEET_ANIM,
+    <DialogShell
+      open={open}
+      onClose={onClose}
+      escapable={dismissable}
+      outsideClosable={dismissable}
+      layer={layer}
+      ariaLabel={title == null ? ariaLabel : undefined}
+      contentClassName={cn(
+        'fixed inset-0',
+        contentZ(layer),
+        'flex flex-col bg-surface text-fg focus:outline-none',
+        // Seiten-Insets zentral: der Kopf trägt den oberen, der Body den unteren.
+        'ps-[env(safe-area-inset-left)] pe-[env(safe-area-inset-right)]',
+        SHEET_ANIM,
+      )}
+    >
+      {/* Kopf — oberer Safe-Area-Inset, damit der Titel nicht unter die Statusleiste rutscht. */}
+      <div className="shrink-0 border-b border-line pt-[env(safe-area-inset-top)]">
+        <div className="mx-auto flex w-full max-w-lg items-center gap-2 px-4 py-3">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Schliessen"
+            className="min-h-[44px] min-w-[44px] -ms-2 flex items-center justify-center rounded-full text-fg hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            <XIcon size={20} aria-hidden="true" />
+          </button>
+          {title != null ? (
+            <DialogTitle className="flex-1 truncate text-lg font-bold">{title}</DialogTitle>
+          ) : (
+            <DialogTitle className="sr-only">{ariaLabel ?? ''}</DialogTitle>
           )}
-        >
-          {/* Kopf — oberer Safe-Area-Inset, damit der Titel nicht unter die Statusleiste rutscht. */}
-          <div className="shrink-0 border-b border-line pt-[env(safe-area-inset-top)]">
-            <div className="mx-auto flex w-full max-w-lg items-center gap-2 px-4 py-3">
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label="Schliessen"
-                className="min-h-[44px] min-w-[44px] -ms-2 flex items-center justify-center rounded-full text-fg hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-              >
-                <XIcon size={20} aria-hidden="true" />
-              </button>
-              {title != null ? (
-                <DialogPrimitive.Title className="flex-1 truncate text-lg font-bold">
-                  {title}
-                </DialogPrimitive.Title>
-              ) : (
-                <DialogPrimitive.Title className="sr-only">{ariaLabel ?? ''}</DialogPrimitive.Title>
-              )}
-              {headerAction != null && <div className="shrink-0">{headerAction}</div>}
-            </div>
-          </div>
-          {/* Body — scrollbar, unterer + seitlicher Safe-Area-Inset über bodyPad. */}
-          <div className="flex-1 overflow-y-auto">
-            <div className={cn('mx-auto w-full max-w-lg', bodyPad, className)}>
-              {children}
-            </div>
-          </div>
-        </DialogPrimitive.Content>
-      </DialogPrimitive.Portal>
-    </DialogPrimitive.Root>
+          {headerAction != null && <div className="shrink-0">{headerAction}</div>}
+        </div>
+      </div>
+      {/* Body — scrollbar, unterer + seitlicher Safe-Area-Inset über bodyPad. */}
+      <div className="flex-1 overflow-y-auto">
+        <div className={cn('mx-auto w-full max-w-lg', bodyPad, className)}>
+          {children}
+        </div>
+      </div>
+    </DialogShell>
   );
 }
 
@@ -425,14 +535,16 @@ export interface CenteredAlertDialogProps {
 }
 
 /**
- * AlertDialog-Variante des CenteredDialog — keine Esc/Outside-Close,
- * Fokus-Falle. Für blockierende Ja/Nein-Bestätigungen.
+ * AlertDialog-Variante des CenteredDialog — kein Schließen per Klick daneben,
+ * Fokus-Falle, „Abbrechen" steht beim Öffnen scharf. Für blockierende
+ * Ja/Nein-Bestätigungen. Esc schließt (auf dem Handy gibt es die Taste nicht,
+ * darum braucht so ein Dialog immer einen sichtbaren Ausgang).
  *
  * Zwei Modi:
  *  - **Controlled**: `open` + `onOpenChange` setzen, kein `trigger`.
  *  - **Uncontrolled**: `trigger` setzen, `open`/`onOpenChange` weglassen.
- *    Radix verwaltet den open-State pro Instanz. Praktisch in Listen, wo
- *    jeder Eintrag seinen eigenen Bestätigungs-Dialog hat.
+ *    Der Baustein verwaltet den offen-Zustand dann pro Instanz. Praktisch in
+ *    Listen, wo jeder Eintrag seinen eigenen Bestätigungs-Dialog hat.
  */
 export function CenteredAlertDialog(props: CenteredAlertDialogProps): JSX.Element {
   const {
@@ -445,39 +557,56 @@ export function CenteredAlertDialog(props: CenteredAlertDialogProps): JSX.Elemen
     children,
   } = props;
 
-  const rootProps = open !== undefined
-    ? { open, onOpenChange }
-    : {};
+  const [selfOpen, setSelfOpen] = React.useState(false);
+  const controlled = open !== undefined;
+  const isOpen = controlled ? open : selfOpen;
+
+  const setOpen = React.useCallback(
+    (next: boolean) => {
+      if (controlled) onOpenChange?.(next);
+      else setSelfOpen(next);
+    },
+    [controlled, onOpenChange],
+  );
+  const close = React.useCallback(() => setOpen(false), [setOpen]);
+
+  const triggerNode = React.isValidElement(trigger)
+    ? React.cloneElement(trigger as React.ReactElement<Record<string, unknown>>, {
+        onClick: composeHandlers(
+          (trigger as React.ReactElement<Record<string, unknown>>).props.onClick as
+            | ((event: React.MouseEvent) => void)
+            | undefined,
+          () => setOpen(true),
+        ),
+      } as Record<string, unknown>)
+    : trigger;
 
   return (
-    <AlertDialogPrimitive.Root {...rootProps}>
-      {trigger != null && (
-        <AlertDialogPrimitive.Trigger asChild>
-          {trigger}
-        </AlertDialogPrimitive.Trigger>
-      )}
-      <AlertDialogPrimitive.Portal>
-        <AlertDialogPrimitive.Overlay
-          className={cn('fixed inset-0', OVERLAY_BG, overlayZ(layer), OVERLAY_ANIM)}
-        />
-        <AlertDialogPrimitive.Content
-          aria-label={ariaLabel}
-          className={cn(
-            'fixed start-1/2 top-1/2 -translate-x-1/2 rtl:translate-x-1/2 -translate-y-1/2',
-            contentZ(layer),
-            'w-[92vw]',
-            SIZE_MAX_WIDTH[size],
-            'max-h-[90vh] overflow-y-auto',
-            CARD_BASE,
-            'rounded-2xl p-6',
-            CENTER_ANIM,
-            className,
-          )}
-        >
-          {children}
-        </AlertDialogPrimitive.Content>
-      </AlertDialogPrimitive.Portal>
-    </AlertDialogPrimitive.Root>
+    <>
+      {triggerNode}
+      <DialogShell
+        open={isOpen}
+        onClose={close}
+        escapable
+        outsideClosable={false}
+        alert
+        layer={layer}
+        ariaLabel={ariaLabel}
+        contentClassName={cn(
+          'fixed start-1/2 top-1/2 -translate-x-1/2 rtl:translate-x-1/2 -translate-y-1/2',
+          contentZ(layer),
+          'w-[92vw]',
+          SIZE_MAX_WIDTH[size],
+          'max-h-[90vh] overflow-y-auto',
+          CARD_BASE,
+          'rounded-2xl p-6',
+          CENTER_ANIM,
+          className,
+        )}
+      >
+        {children}
+      </DialogShell>
+    </>
   );
 }
 
@@ -527,13 +656,13 @@ export function ConfirmDialog(props: ConfirmDialogProps): JSX.Element {
 
   return (
     <CenteredAlertDialog open={open} onOpenChange={onOpenChange} size={size} layer={layer}>
-      <AlertDialogPrimitive.Title className="text-lg font-bold text-fg mb-2">
+      <AlertDialogTitle className="text-lg font-bold text-fg mb-2">
         {title}
-      </AlertDialogPrimitive.Title>
+      </AlertDialogTitle>
       {description != null && (
-        <AlertDialogPrimitive.Description className="text-sm text-fg-muted mb-5 leading-relaxed">
+        <AlertDialogDescription className="text-sm text-fg-muted mb-5 leading-relaxed">
           {description}
-        </AlertDialogPrimitive.Description>
+        </AlertDialogDescription>
       )}
       {children}
       {/*
@@ -550,7 +679,7 @@ export function ConfirmDialog(props: ConfirmDialogProps): JSX.Element {
         'flex sm:flex-row sm:justify-end gap-2 mt-5',
         variant === 'destructive' ? 'flex-col' : 'flex-col-reverse',
       )}>
-        <AlertDialogPrimitive.Cancel asChild>
+        <AlertDialogCancel asChild>
           <button
             type="button"
             disabled={busy}
@@ -558,8 +687,8 @@ export function ConfirmDialog(props: ConfirmDialogProps): JSX.Element {
           >
             {cancelLabel ?? 'Abbrechen'}
           </button>
-        </AlertDialogPrimitive.Cancel>
-        <AlertDialogPrimitive.Action asChild>
+        </AlertDialogCancel>
+        <AlertDialogAction asChild>
           <button
             type="button"
             disabled={busy}
@@ -571,21 +700,100 @@ export function ConfirmDialog(props: ConfirmDialogProps): JSX.Element {
           >
             {confirmLabel}
           </button>
-        </AlertDialogPrimitive.Action>
+        </AlertDialogAction>
       </div>
     </CenteredAlertDialog>
   );
 }
 
-// ----------------------------------------------------- Re-Exports der Sub-Components -
-// Damit Caller nur eine Import-Quelle braucht (`@/app/components/ui/AppDialog`),
-// statt nochmal das Radix-Primitive direkt einzubinden.
+// ------------------------------------------------- Titel, Text, Schließer -
+// Damit Caller nur eine Import-Quelle braucht (`@/app/components/ui/AppDialog`).
+// Titel und Beschreibung melden sich beim Rumpf an: nur dann zeigt die Fläche
+// mit `aria-labelledby`/`aria-describedby` auf sie. Ein Verweis ins Leere wäre
+// schlimmer als keiner — die Sprachausgabe liest dann gar keinen Namen vor.
 
-export const DialogTitle = DialogPrimitive.Title;
-export const DialogDescription = DialogPrimitive.Description;
-export const DialogClose = DialogPrimitive.Close;
+type HeadingProps = React.HTMLAttributes<HTMLHeadingElement>;
+type ParagraphProps = React.HTMLAttributes<HTMLParagraphElement>;
 
-export const AlertDialogTitle = AlertDialogPrimitive.Title;
-export const AlertDialogDescription = AlertDialogPrimitive.Description;
-export const AlertDialogCancel = AlertDialogPrimitive.Cancel;
-export const AlertDialogAction = AlertDialogPrimitive.Action;
+export const DialogTitle = React.forwardRef<HTMLHeadingElement, HeadingProps>(
+  function DialogTitle({ children, ...rest }, ref) {
+    const ctx = useDialogContext();
+    const register = ctx?.setLabelled;
+    React.useEffect(() => {
+      register?.(true);
+      return () => register?.(false);
+    }, [register]);
+    return (
+      <h2 ref={ref} id={ctx?.titleId} {...rest}>
+        {children}
+      </h2>
+    );
+  },
+);
+
+export const DialogDescription = React.forwardRef<HTMLParagraphElement, ParagraphProps>(
+  function DialogDescription({ children, ...rest }, ref) {
+    const ctx = useDialogContext();
+    const register = ctx?.setDescribed;
+    React.useEffect(() => {
+      register?.(true);
+      return () => register?.(false);
+    }, [register]);
+    return (
+      <p ref={ref} id={ctx?.descriptionId} {...rest}>
+        {children}
+      </p>
+    );
+  },
+);
+
+interface CloserProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+  /** Das Kind IST der Knopf — es bekommt nur den Schließ-Griff dazu. */
+  asChild?: boolean;
+  children?: React.ReactNode;
+}
+
+/**
+ * Baut einen Knopf, der den Dialog schließt. `asChild` legt den Griff auf das
+ * mitgegebene Element, statt einen eigenen Knopf zu bauen — so behält jede
+ * Fundstelle ihre eigene Knopf-Form.
+ */
+function makeCloser(useCancelRef: boolean) {
+  return function Closer({ asChild, children, onClick, ...rest }: CloserProps): JSX.Element {
+    const ctx = useDialogContext();
+    const close = () => ctx?.close();
+
+    if (asChild && React.isValidElement(children)) {
+      const child = children as React.ReactElement<Record<string, unknown>>;
+      const childRef = (child as unknown as { ref?: unknown }).ref;
+      return React.cloneElement(child, {
+        ...(useCancelRef && ctx
+          ? { ref: mergeRefs(ctx.cancelRef, childRef as never) }
+          : {}),
+        onClick: composeHandlers(
+          child.props.onClick as ((event: React.MouseEvent) => void) | undefined,
+          close,
+        ),
+      } as Record<string, unknown>);
+    }
+
+    return (
+      <button
+        type="button"
+        ref={useCancelRef && ctx ? (ctx.cancelRef as React.RefObject<HTMLButtonElement>) : undefined}
+        onClick={composeHandlers(onClick as ((event: React.MouseEvent) => void) | undefined, close)}
+        {...rest}
+      >
+        {children}
+      </button>
+    );
+  };
+}
+
+export const DialogClose = makeCloser(false);
+
+export const AlertDialogTitle = DialogTitle;
+export const AlertDialogDescription = DialogDescription;
+/** „Abbrechen" — der harmlose Ausgang, der beim Öffnen scharf steht. */
+export const AlertDialogCancel = makeCloser(true);
+export const AlertDialogAction = makeCloser(false);

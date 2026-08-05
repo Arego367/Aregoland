@@ -35,7 +35,7 @@ Build-Prozess fuer Web, PWA und native Store-Releases (Android AAB).
 - **Framework:** React 18.3.1
 - **Styling:** Tailwind CSS v4
 - **Animationen:** Motion
-- **Komponenten:** Radix UI
+- **Komponenten:** Eigenbau (`src/app/components`, Bausteine aus `0 App Modul.md`)
 - **PWA:** vite-plugin-pwa (Auto-Update, Workbox)
 
 ## PWA-Konfiguration

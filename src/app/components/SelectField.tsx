@@ -1,8 +1,8 @@
-import { Fragment, type ReactNode } from "react";
+import { Fragment, useCallback, useId, useState, type ReactNode } from "react";
 import { Check, ChevronDown } from "lucide-react";
-import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { cn } from "./ui/utils";
-import { MENU_ITEM_BASE, menuContentClass } from "./AppMenu";
+import { MENU_ITEM_BASE, MenuSurface, menuContentClass, useMenuClose } from "./ui/menu";
+import { type Align } from "./ui/overlay";
 
 // Das kanonische Feld zum Auswählen EINER Möglichkeit aus VIELEN
 // (`0 App Modul.md` 0.1.32). Löst das rohe `<select>` ab — die Liste, die das
@@ -51,12 +51,61 @@ interface SelectFieldProps<V extends string | number> {
   size?: "sm" | "md";
   /** Zusatz-Klassen des Feldes (Breite, Fluss). */
   className?: string;
-  align?: "start" | "center" | "end";
+  align?: Align;
 }
 
 /** Das geschlossene Feld — Fläche, Rand, Rundung, Höhe und Fokus-Ring aus den Rollen. */
 const TRIGGER_BASE =
   "inline-flex items-center gap-2 w-full min-h-[44px] px-3 rounded-xl bg-surface border border-line-strong text-fg text-start transition-colors hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50 disabled:cursor-not-allowed data-[state=open]:border-accent";
+
+/** Eine Möglichkeit in der aufgeklappten Liste. */
+function SelectItem<V extends string | number>({
+  option,
+  checked,
+  onPick,
+}: {
+  option: SelectOption<V>;
+  checked: boolean;
+  onPick: (value: V) => void;
+}) {
+  const close = useMenuClose();
+  const disabled = !!option.disabled;
+
+  return (
+    <div
+      role="menuitemradio"
+      tabIndex={-1}
+      aria-checked={checked}
+      aria-disabled={disabled || undefined}
+      data-state={checked ? "checked" : "unchecked"}
+      data-disabled={disabled ? "" : undefined}
+      onClick={() => {
+        if (disabled) return;
+        onPick(option.value);
+        close();
+      }}
+      className={cn(
+        MENU_ITEM_BASE,
+        "text-fg data-[highlighted]:bg-accent data-[highlighted]:text-accent-fg",
+        "data-[state=checked]:text-accent data-[state=checked]:data-[highlighted]:text-accent-fg",
+        disabled &&
+          "opacity-50 cursor-not-allowed data-[highlighted]:bg-transparent data-[highlighted]:text-fg-muted",
+      )}
+    >
+      {option.icon && (
+        <span aria-hidden="true" className="shrink-0 flex items-center">
+          {option.icon}
+        </span>
+      )}
+      <span className="font-medium flex-1 min-w-0">{option.label}</span>
+      {checked && (
+        <span className="shrink-0">
+          <Check size={16} aria-hidden="true" />
+        </span>
+      )}
+    </div>
+  );
+}
 
 export default function SelectField<V extends string | number>({
   value,
@@ -71,93 +120,97 @@ export default function SelectField<V extends string | number>({
   className,
   align = "start",
 }: SelectFieldProps<V>) {
+  const [open, setOpen] = useState(false);
+  // Mit der Tastatur geöffnet steht die aktuelle Wahl unter dem Finger, mit der
+  // Maus zunächst gar nichts (0.1.32).
+  const [autoFocus, setAutoFocus] = useState<"surface" | "checked">("surface");
+  const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
+  const fallbackId = useId();
+  const triggerId = id ?? fallbackId;
   const selected = options.find((o) => o.value === value) ?? null;
 
-  // Radix arbeitet mit Text-Werten; die echte (auch numerische) Möglichkeit
-  // kommt über die Options-Liste zurück, damit der Aufrufer keinen
-  // `Number(...)`-Umweg und keinen Typ-Zwang mehr braucht.
-  const handleValue = (raw: string) => {
-    const opt = options.find((o) => String(o.value) === raw);
-    if (opt && !opt.disabled) onChange(opt.value);
-  };
+  const close = useCallback(() => setOpen(false), []);
+  const pick = useCallback(
+    (next: V) => {
+      onChange(next);
+    },
+    [onChange],
+  );
 
   let lastGroup: string | undefined;
 
   return (
-    <DropdownMenu.Root>
-      <DropdownMenu.Trigger asChild disabled={disabled}>
-        <button
-          id={id}
-          type="button"
-          disabled={disabled}
-          aria-label={ariaLabel}
-          aria-labelledby={ariaLabelledBy}
-          className={cn(TRIGGER_BASE, size === "sm" ? "text-xs" : "text-sm", className)}
-        >
-          {selected?.icon && (
-            <span aria-hidden="true" className="shrink-0 flex items-center text-fg-muted">
-              {selected.icon}
-            </span>
-          )}
-          <span className={cn("flex-1 min-w-0 truncate", !selected && "text-fg-muted")}>
-            {selected ? selected.label : placeholder ?? ""}
+    <>
+      <button
+        ref={setAnchor}
+        id={triggerId}
+        type="button"
+        disabled={disabled}
+        aria-label={ariaLabel}
+        aria-labelledby={ariaLabelledBy}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        data-state={open ? "open" : "closed"}
+        onPointerDown={(event) => {
+          if (disabled || event.button !== 0 || event.ctrlKey) return;
+          setAutoFocus("surface");
+          setOpen((current) => !current);
+          event.preventDefault();
+        }}
+        onKeyDown={(event) => {
+          if (disabled || !["Enter", " ", "ArrowDown"].includes(event.key)) return;
+          event.preventDefault();
+          setAutoFocus("checked");
+          setOpen(true);
+        }}
+        className={cn(TRIGGER_BASE, size === "sm" ? "text-xs" : "text-sm", className)}
+      >
+        {selected?.icon && (
+          <span aria-hidden="true" className="shrink-0 flex items-center text-fg-muted">
+            {selected.icon}
           </span>
-          <ChevronDown size={16} aria-hidden="true" className="shrink-0 text-fg-muted" />
-        </button>
-      </DropdownMenu.Trigger>
+        )}
+        <span className={cn("flex-1 min-w-0 truncate", !selected && "text-fg-muted")}>
+          {selected ? selected.label : (placeholder ?? "")}
+        </span>
+        <ChevronDown size={16} aria-hidden="true" className="shrink-0 text-fg-muted" />
+      </button>
 
-      <DropdownMenu.Portal>
-        <DropdownMenu.Content
-          align={align}
-          sideOffset={4}
-          collisionPadding={12}
-          // Mindestbreite = Breite des Feldes (statt der 220 px des Menüs), damit
-          // ein schmales Feld in einer dichten Zeile die Liste nicht aufbläht.
-          className={cn(
-            menuContentClass(),
-            "min-w-[var(--radix-dropdown-menu-trigger-width)]",
-          )}
-        >
-          <DropdownMenu.RadioGroup value={value === null ? "" : String(value)} onValueChange={handleValue}>
-            {options.map((opt) => {
-              const groupHead: ReactNode =
-                opt.group && opt.group !== lastGroup ? (
-                  <DropdownMenu.Label className="px-3 pt-2.5 pb-1 text-xs font-semibold text-fg-muted uppercase tracking-wider">
-                    {opt.group}
-                  </DropdownMenu.Label>
-                ) : null;
-              lastGroup = opt.group;
+      <MenuSurface
+        anchor={anchor}
+        open={open}
+        onClose={close}
+        align={align}
+        side="bottom"
+        sideOffset={4}
+        autoFocus={autoFocus}
+        labelledBy={triggerId}
+        // Mindestbreite = Breite des Feldes (statt der 220 px des Menüs), damit
+        // ein schmales Feld in einer dichten Zeile die Liste nicht aufbläht.
+        // Die Variable setzt `useAnchoredPosition`; ausgeschrieben, weil Tailwind
+        // seine Klassen aus dem Quelltext liest und ein zusammengesetzter Name
+        // dort nicht vorkäme.
+        className={cn(menuContentClass(), "min-w-[var(--app-menu-anchor-width)]")}
+      >
+        <div role="group">
+          {options.map((opt) => {
+            const groupHead: ReactNode =
+              opt.group && opt.group !== lastGroup ? (
+                <div className="px-3 pt-2.5 pb-1 text-xs font-semibold text-fg-muted uppercase tracking-wider">
+                  {opt.group}
+                </div>
+              ) : null;
+            lastGroup = opt.group;
 
-              return (
-                <Fragment key={String(opt.value)}>
-                  {groupHead}
-                  <DropdownMenu.RadioItem
-                    value={String(opt.value)}
-                    disabled={opt.disabled}
-                    className={cn(
-                      MENU_ITEM_BASE,
-                      "text-fg data-[highlighted]:bg-accent data-[highlighted]:text-accent-fg",
-                      "data-[state=checked]:text-accent data-[state=checked]:data-[highlighted]:text-accent-fg",
-                      opt.disabled &&
-                        "opacity-50 cursor-not-allowed data-[highlighted]:bg-transparent data-[highlighted]:text-fg-muted",
-                    )}
-                  >
-                    {opt.icon && (
-                      <span aria-hidden="true" className="shrink-0 flex items-center">
-                        {opt.icon}
-                      </span>
-                    )}
-                    <span className="font-medium flex-1 min-w-0">{opt.label}</span>
-                    <DropdownMenu.ItemIndicator className="shrink-0">
-                      <Check size={16} aria-hidden="true" />
-                    </DropdownMenu.ItemIndicator>
-                  </DropdownMenu.RadioItem>
-                </Fragment>
-              );
-            })}
-          </DropdownMenu.RadioGroup>
-        </DropdownMenu.Content>
-      </DropdownMenu.Portal>
-    </DropdownMenu.Root>
+            return (
+              <Fragment key={String(opt.value)}>
+                {groupHead}
+                <SelectItem option={opt} checked={opt.value === value} onPick={pick} />
+              </Fragment>
+            );
+          })}
+        </div>
+      </MenuSurface>
+    </>
   );
 }

@@ -877,7 +877,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // die nur erscheint, wenn Unter-Räume mitkaskadieren.
   const [deleteRoomId, setDeleteRoomId] = useState<string | null>(null);
   const [deleteRoomStage, setDeleteRoomStage] = useState<1 | 2>(1);
-  // Radix' Action-Knopf schließt seinen Dialog automatisch. Beim Wechsel von
+  // Der Bestätigen-Knopf schließt seinen Dialog automatisch. Beim Wechsel von
   // Stufe 1 → 2 würde dieses Auto-Schließen sonst auch deleteRoomId leeren und
   // Stufe 2 nie zeigen. Die Ref hält den Ziel-Stand synchron im Click-Event, so
   // dass onOpenChange unterscheiden kann: echtes Abbrechen vs. Stufen-Wechsel.
@@ -13584,7 +13584,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             <ConfirmDialog
               open={deleteRoomStage === 1}
               // Beim Wechsel auf Stufe 2 hat onConfirm die Ref schon auf 2 gesetzt
-              // (läuft vor Radix' Auto-Close) — dann NICHT schließen.
+              // (läuft vor dem Auto-Schließen) — dann NICHT schließen.
               onOpenChange={(o) => { if (!o && deleteRoomStageRef.current === 1) close(); }}
               title={t("spaces.deleteRoomConfirmTitle")}
               description={hasSubs

@@ -27,11 +27,14 @@ html {
 body {
   /* Body fest an den sichtbaren Bereich nageln: keine Verschiebung, kein
      Pull-to-Refresh, kein Überziehen hinter die System-Leisten.
-     width/height explizit, nicht nur über inset: Radix' Scroll-Lock
-     (react-remove-scroll) setzt bei offenem Menü/Dialog
-     `body[data-scroll-locked] { position: relative !important }` — bei
-     `relative` erzeugt `inset: 0` keine Größe mehr und der Body kollabierte
-     auf Inhaltshöhe (unten schien der nackte html-Hintergrund durch). */
+     width/height explizit, nicht nur über inset: ein Roll-Schloss, das
+     `position: relative` auf den Body legt, nimmt `inset: 0` jede Wirkung —
+     der Body kollabiert dann auf Inhaltshöhe (unten schien der nackte
+     html-Hintergrund durch). Der Überlagerungs-Baustein legt heute kein
+     solches Schloss mehr an (der Body rollt hier ohnehin nie, siehe #root
+     weiter unten); die zwei Zeilen bleiben trotzdem stehen — sie kosten
+     nichts und halten den Body auch dann fest, wenn irgendwann wieder etwas
+     an seiner Positionierung dreht. */
   position: fixed;
   inset: 0;
   width: 100%;

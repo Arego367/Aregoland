@@ -32,10 +32,11 @@ function loadAvatar(): { avatarBase64: string | null; initials: string } {
   } catch { return { avatarBase64: null, initials: "" }; }
 }
 
-// `onClick` ist optional, weil der Avatar als Radix-Dropdown-Trigger (`asChild`)
-// genutzt wird — dann liefert Radix das Öffnen über die durchgereichten Props.
-// `forwardRef` + Props-Spread sind Pflicht, damit `asChild` Fokus, Tastatur und
-// ARIA korrekt auf den echten <button> legt (EAA: Konto-Menü tastaturbedienbar).
+// `onClick` ist optional, weil der Avatar als Auslöser des Aufklapp-Menüs
+// (`AppMenu`, 0.1.33) dient — dann liefert das Menü das Öffnen über die
+// durchgereichten Props. `forwardRef` + Props-Spread sind Pflicht: das Menü
+// hängt seinen Anker, seinen Auf/Zu-Zustand und die Tasten an genau diesen
+// echten <button> (EAA: Konto-Menü tastaturbedienbar).
 interface ProfileAvatarProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   size?: number;
 }

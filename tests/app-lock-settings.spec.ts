@@ -41,8 +41,8 @@ import path from 'node:path';
 
 const HOST = '#app-lock-settings-host';
 const TOASTS = '#app-lock-toast-host';
-// Der PIN-Dialog hängt an einem Radix-Portal und landet damit an `document.body`
-// — NICHT im Host. Er wird darum über seine Rolle gegriffen.
+// Der PIN-Dialog hängt per Portal an `document.body` — NICHT im Host. Er wird
+// darum über seine Rolle gegriffen.
 const DIALOG = '[role="dialog"]';
 
 const de = JSON.parse(

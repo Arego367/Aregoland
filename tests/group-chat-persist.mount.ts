@@ -145,5 +145,5 @@ export async function sendAndReadStoreSameTick(text: string, roomId: string): Pr
 }
 
 // Das Kopf-Menü und der Lösch-Dialog werden vom Spec über echte
-// Playwright-Klicks bedient, nicht von hier aus: Radix hört auf Pointer-Events,
-// ein `.click()` aus dem Seiten-Kontext öffnet das Menü gar nicht erst.
+// Playwright-Klicks bedient, nicht von hier aus: das Menü hört auf
+// Pointer-Events, ein `.click()` aus dem Seiten-Kontext öffnet es gar nicht.

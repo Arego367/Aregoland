@@ -3,15 +3,16 @@
  *
  * WARUM ES DIESEN PRUEFER GIBT: Die bisherigen DOM-Messungen haengten ihren
  * Suchlauf an den Einhaeng-Punkt der App (`#root`, `#chat-host`, …). Dialoge,
- * Blaetter und Menues haengen aber NICHT dort — Radix haengt sie per Portal
- * direkt an `document.body`. Die Messung lief also ueber einen Baum, in dem der
+ * Blaetter und Menues haengen aber NICHT dort — der Ueberlagerungs-Baustein
+ * haengt sie per Portal direkt an `document.body`. Die Messung lief also ueber
+ * einen Baum, in dem der
  * geoeffnete Dialog gar nicht vorkam, fand nichts und meldete „sauber". Ein
  * gruener Haken ohne Pruefung: die Modul-Durchgaenge 911 bis 918 haben ihre
  * Dialoge auf diese Weise nie gemessen.
  *
  * Der Pruefer hier sucht darum ausdruecklich die Portal-Ebenen — jedes
- * `[role=dialog|alertdialog|menu]` bzw. jeden Radix-Popper AUSSERHALB von
- * `#root` — und misst nur die. Vier Zusicherungen aus dem EAA-Check:
+ * `[role=dialog|alertdialog|menu]` bzw. jede Portal-Ebene an ihrer Marke
+ * `data-app-overlay` AUSSERHALB von `#root` — und misst nur die. Vier Zusicherungen aus dem EAA-Check:
  *
  *   1. Kontrast (WCAG-AA)      — Text gegen die echte Flaeche dahinter,
  *                                4,5:1 normal / 3:1 gross
@@ -32,7 +33,7 @@ const INTERACTIVE =
 
 /** Wo haengen die Portal-Ebenen? Alles davon liegt ausserhalb von `#root`. */
 const PORTAL_LAYER =
-  '[role="dialog"], [role="alertdialog"], [role="menu"], [data-radix-popper-content-wrapper]';
+  '[role="dialog"], [role="alertdialog"], [role="menu"], [data-app-overlay]';
 
 /** Grenzwert Tap-Ziel in px; die halbe Pixel Toleranz faengt Rundung ab. */
 const MIN_TAP = 43.5;
