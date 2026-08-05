@@ -177,6 +177,32 @@ done
 ${build_apk} || ${build_aab} || fail "Kein Format gewählt (AREGOLAND_ANDROID_FORMATS=${FORMATS})"
 log "Formate: apk=${build_apk} aab=${build_aab} | versionCode=${VERSION_CODE} | Tag=${TAG}"
 
+# ── Reproduzierbarer Bau: Zeit aus dem Commit, nicht von der Uhr ────────────
+# (Deckblatt 985)
+#
+# SOURCE_DATE_EPOCH ist der Standard aus dem Umfeld reproduzierbarer Bauten:
+# Sekunden seit 1970, und zwar die des Commits, aus dem gebaut wird. Alles, was
+# sonst „jetzt" in das Ergebnis schreiben würde, nimmt stattdessen diesen Wert —
+# heute vite.config.ts für das sichtbare Bau-Datum der App.
+#
+# Ohne das ist jeder Bau garantiert ein anderer, und damit lässt sich nie
+# nachweisen, dass die App auf dem Gerät zu unserem offenen Quellcode gehört.
+#
+# Wird der Wert von außen vorgegeben (Nachbau eines alten Standes), bleibt er
+# stehen. Sonst kommt er aus dem Commit; ohne Git bricht das Skript hier nicht
+# ab, sondern lässt ihn leer — dann greifen die Ersatzwege der einzelnen
+# Bau-Schritte.
+if [[ -z "${SOURCE_DATE_EPOCH:-}" ]]; then
+  SOURCE_DATE_EPOCH="$(git -C "${REPO_ROOT}" log -1 --format=%ct 2>/dev/null || true)"
+fi
+if [[ "${SOURCE_DATE_EPOCH:-}" =~ ^[0-9]+$ ]]; then
+  export SOURCE_DATE_EPOCH
+  log "SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH} ($(date -u -d "@${SOURCE_DATE_EPOCH}" '+%Y-%m-%d %H:%M:%S UTC' 2>/dev/null || echo '?'))"
+else
+  unset SOURCE_DATE_EPOCH
+  log "SOURCE_DATE_EPOCH: kein Commit-Zeitstempel ermittelbar — Bau-Schritte nehmen ihren Ersatzweg"
+fi
+
 cd "${TAURI_DIR}"
 
 # Schritt 1 — versionCode in die Android-Config schreiben (jq, ephemer; git
@@ -405,6 +431,41 @@ stop_gradle_daemons
 # `2` = volle Debug-Info inkl. Inline-Frames — für die schwer fassbaren nativen
 # Anruf-Abstürze (538/550/558) der lesbarste Stacktrace.
 export CARGO_PROFILE_RELEASE_DEBUG=2
+
+# … und mit der Debug-Info wandern die Pfade des BAU-RECHNERS mit hinein
+# (Deckblatt 985). Gemessen an der .so von v0.0.44: 13 Fundstellen
+# `/root/Aregoland`, 3743 Fundstellen `/root/.cargo/registry`. Das sind zwei
+# Schäden auf einmal:
+#
+#   1. Nachbaubarkeit — wer aus demselben Quellcode an einem anderen Ort baut,
+#      bekommt allein deswegen andere Bytes. Der Beweis „die App auf dem Gerät
+#      gehört zu diesem offenen Quellcode" wäre nie zu führen.
+#   2. Verrat — die Symbol-Dateien für die Play Console tragen unnötig die
+#      Verzeichnis-Struktur unseres Bau-Servers nach draußen.
+#
+# `--remap-path-prefix` ersetzt beide Wurzeln durch feste Kunst-Pfade. Die
+# Quellen der Rust-Standardbibliothek stehen schon von Haus aus als
+# `/rustc/<hash>` drin, die brauchen nichts.
+#
+# Warum vier `CARGO_TARGET_<ZIEL>_RUSTFLAGS` und nicht ein `RUSTFLAGS`: Cargo
+# nimmt für die Rust-Schalter immer nur EINE Quelle. `RUSTFLAGS` verdrängt alles
+# aus `.cargo/config.toml` — die 16-KB-Seitenausrichtung wäre damit still weg
+# (nachgemessen). Die Ziel-Variablen dagegen werden mit dem `cfg`-Block der
+# config.toml ZUSAMMENGELEGT, beides gilt. Siehe den Kommentar dort.
+#
+# Trennzeichen der Variablen ist das Leerzeichen — ein Pfad mit Leerzeichen
+# zerfiele lautlos in zwei Schalter, darum vorher hart prüfen.
+CARGO_HOME_DIR="${CARGO_HOME:-${HOME}/.cargo}"
+for _p in "${REPO_ROOT}" "${CARGO_HOME_DIR}"; do
+  if [[ "${_p}" == *[[:space:]]* ]]; then
+    fail "Pfad mit Leerzeichen ('${_p}') — die Pfad-Ersetzung für den reproduzierbaren Bau trägt das nicht. Checkout/CARGO_HOME ohne Leerzeichen ablegen."
+  fi
+done
+REMAP_FLAGS="--remap-path-prefix=${REPO_ROOT}=/aregoland --remap-path-prefix=${CARGO_HOME_DIR}=/cargo"
+for _triple in aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android; do
+  export "CARGO_TARGET_$(echo "${_triple}" | tr 'a-z-' 'A-Z_')_RUSTFLAGS=${REMAP_FLAGS}"
+done
+log "Pfad-Ersetzung für den Rust-Kern: ${REPO_ROOT} → /aregoland, ${CARGO_HOME_DIR} → /cargo"
 
 # Schritt 4c — Web-Bundle bauen (Weg A, 799v). frontendDist ist der lokale
 # Ordner `../../dist`; die Hülle bettet dieses Bundle ein (der build.rs-Guard

@@ -25,15 +25,18 @@
 # es nur ein paar Kilobyte Polsterung. `android-release.sh` misst die fertigen
 # .so-Dateien und bricht ab, wenn eine wieder auf 4 KB steht; dieser Schalter
 # hier darf also nie stillschweigend verlorengehen.
+#
+# WARUM EIN cfg-BLOCK STATT VIER ZIEL-BLÖCKEN (Deckblatt 985): Der
+# Android-Release setzt für jedes Ziel eigene Rust-Schalter (die
+# Pfad-Ersetzung `--remap-path-prefix`, damit keine Pfade des Bau-Rechners im
+# Ergebnis landen). Cargo nimmt aber immer nur EINE Quelle für die Schalter, und
+# `CARGO_TARGET_<ZIEL>_RUSTFLAGS` schlägt einen gleichnamigen `[target.<ziel>]`-
+# Block hier. Vier Ziel-Blöcke hätte der Release also verdrängt — die
+# 16-KB-Ausrichtung wäre weg gewesen. Ein `cfg`-Block wird dagegen mit den
+# Ziel-Schaltern ZUSAMMENGELEGT (nachgemessen für alle vier ABIs), beides gilt.
+# Also: was für alle Android-Ziele gilt, gehört hier hinein — nicht in
+# `[target.<ziel>]`, und erst recht nicht in `RUSTFLAGS`, das jede der beiden
+# Quellen komplett verdrängt.
 
-[target.aarch64-linux-android]
-rustflags = ["-C", "link-arg=-Wl,-z,max-page-size=16384"]
-
-[target.x86_64-linux-android]
-rustflags = ["-C", "link-arg=-Wl,-z,max-page-size=16384"]
-
-[target.armv7-linux-androideabi]
-rustflags = ["-C", "link-arg=-Wl,-z,max-page-size=16384"]
-
-[target.i686-linux-android]
+[target.'cfg(target_os = "android")']
 rustflags = ["-C", "link-arg=-Wl,-z,max-page-size=16384"]

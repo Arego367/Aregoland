@@ -136,7 +136,40 @@ const gitHashFull = (() => {
   }
 })();
 
-const buildDate = new Date().toLocaleString('de-DE', {
+// Bau-Datum = Zeitstempel des COMMITS, nicht die Systemuhr (Deckblatt 985,
+// reproduzierbarer Bau).
+//
+// Solange hier `new Date()` stand, war jedes Bündel garantiert ein anderes:
+// dieselbe Quelle zweimal gebaut ergab zwei verschiedene JavaScript-Dateien,
+// und weil die Android-Hülle das Web-Bündel einbettet (Weg A), auch zwei
+// verschiedene APKs. Damit ließ sich nie nachweisen, dass die App auf dem Gerät
+// zu diesem offenen Quellcode gehört — genau der Beweis, um den es geht.
+//
+// Quelle jetzt, in dieser Reihenfolge:
+//   1. SOURCE_DATE_EPOCH — der Standard aus dem Umfeld reproduzierbarer Bauten
+//      (Sekunden seit 1970). desktop/android-release.sh setzt ihn aus dem
+//      Commit; wer nachbaut, kann ihn ebenso setzen.
+//   2. der Commit-Zeitstempel aus Git.
+//   3. erst ohne beides (entpacktes Archiv ohne .git, Dev-Server) die Systemuhr
+//      — dort gibt es nichts zu reproduzieren.
+//
+// Der Wert bleibt im Über-Bildschirm und in der Diagnose sichtbar; er sagt
+// jetzt „Stand des Codes" statt „wann kompiliert".
+const buildEpochMs = (() => {
+  const fromEnv = (process.env.SOURCE_DATE_EPOCH ?? '').trim();
+  if (/^\d+$/.test(fromEnv)) return Number(fromEnv) * 1000;
+  try {
+    const commitEpoch = execSync('git log -1 --format=%ct', { encoding: 'utf-8' }).trim();
+    if (/^\d+$/.test(commitEpoch)) return Number(commitEpoch) * 1000;
+  } catch {
+    // kein Git-Checkout — Fallback unten
+  }
+  return Date.now();
+})();
+
+// Feste Zeitzone, festes Format: der Text darf nur vom Zeitstempel oben
+// abhängen, nicht von der Zeitzone oder Spracheinstellung des Bau-Rechners.
+const buildDate = new Date(buildEpochMs).toLocaleString('de-DE', {
   day: '2-digit',
   month: '2-digit',
   year: 'numeric',
