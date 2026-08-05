@@ -2726,14 +2726,20 @@ export default function CalendarScreen({
                 placeholder={t('calendar.searchPlaceholder')}
                 className="flex-1 min-w-0"
               />
-              <button
+              {/* Werkzeug-Knopf mit Zustand: „aus" leise (`ghost`), „an" weiche
+                  Akzent-Tönung — dieselbe Rolle wie der Formatier-Schalter
+                  (0.1.25). Vorher nackte Akzent-Schrift ohne Fläche (0.1.7). */}
+              <Button
+                variant={calSearchFiltersOpen || hasActiveSearchFilters ? "soft" : "ghost"}
+                tone="accent"
+                size="icon"
                 onClick={() => setCalSearchFiltersOpen((v) => !v)}
                 aria-label={t('calendar.searchFiltersToggle')}
                 aria-expanded={calSearchFiltersOpen}
-                className={`shrink-0 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${calSearchFiltersOpen || hasActiveSearchFilters ? "text-accent" : "text-fg-muted hover:text-fg"}`}
+                className="rounded-xl"
               >
                 <ListFilter size={16} aria-hidden="true" />
-              </button>
+              </Button>
               <button
                 onClick={() => { setCalSearchOpen(false); setCalSearchQuery(""); resetSearchFilters(); setCalSearchFiltersOpen(false); }}
                 aria-label={t('common.close')}
@@ -2894,7 +2900,16 @@ export default function CalendarScreen({
             unsichtbare Doppel-Tipp nicht mehr der einzige Weg sein musste. */}
         <Tabs<View>
           value={view}
-          onChange={(v) => { setView(v); setShowDaysTabMenu(false); setShowYearPicker(false); }}
+          onChange={(v) => {
+            // Ein zweiter Tipp auf den AKTIVEN Reiter tut nichts (0.1.35 — „Ein
+            // Reiter wechselt die Ansicht, sonst nichts"). Ohne diese Schranke
+            // klappte er die offenen Ansichts-Einstellungen wieder zu: das wäre
+            // wieder eine zweite Bedeutung beim zweiten Tipp, nur andersherum.
+            if (v === view) return;
+            setView(v);
+            setShowDaysTabMenu(false);
+            setShowYearPicker(false);
+          }}
           ariaLabel={t('calendar.viewSwitchLabel')}
           options={[
             { value: "month", label: t('calendar.month') },
@@ -2932,12 +2947,18 @@ export default function CalendarScreen({
             <button type="button" className={NAV_ARROW_CLS} onClick={() => navigate(-1)} aria-label={t('common.previous', { defaultValue: 'Vorheriger' })}>
               <ChevronLeft className="rtl-mirror" size={18} aria-hidden="true" />
             </button>
-            <span className="text-xs font-bold text-fg-muted whitespace-nowrap">
-              {MONTHS[selectedDate.getMonth()]}{' '}
-              <button onClick={() => setShowYearPicker(!showYearPicker)} className="inline text-xs font-bold text-accent hover:text-accent transition-colors">
-                {selectedDate.getFullYear()}
-              </button>
-            </span>
+            {/* Monat UND Jahr öffnen den Jahres-Auswähler. Vorher war nur die
+                Jahreszahl anklickbar — nackte Akzent-Schrift ohne Fläche mitten
+                im Text (0.1.7), und ein Tap-Ziel von der Breite einer Zahl. */}
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setShowYearPicker(!showYearPicker)}
+              aria-expanded={showYearPicker}
+              className="px-2 text-xs font-bold whitespace-nowrap"
+            >
+              {MONTHS[selectedDate.getMonth()]} {selectedDate.getFullYear()}
+            </Button>
             <button type="button" className={NAV_ARROW_CLS} onClick={() => navigate(1)} aria-label={t('common.next', { defaultValue: 'Naechster' })}>
               <ChevronRight className="rtl-mirror" size={18} aria-hidden="true" />
             </button>
@@ -4968,12 +4989,14 @@ export function EventFormModal({
               </div>
             ))}
           </div>
-          <button
+          <Button
             onClick={() => setEventReminders(prev => [...prev, { preset: '10min' }])}
-            className="text-xs text-accent hover:text-accent font-medium"
+            variant="ghost"
+            size="sm"
+            className="text-xs font-medium"
           >
             + {t('calendar.bdAddReminder')}
-          </button>
+          </Button>
         </SectionPill>
         </div>
 
@@ -5961,10 +5984,9 @@ function SortableBlockItem({
           <div>
             <div className="flex items-center justify-between mb-1">
               <label className="text-xs text-fg-muted block">{t('calendar.blockType')}</label>
-              <button type="button" onClick={onManageTypes}
-                className="flex items-center gap-1 text-xs text-accent hover:text-accent focus-visible:ring-2 focus-visible:ring-accent rounded px-1">
+              <Button type="button" variant="ghost" size="sm" onClick={onManageTypes} className="text-xs font-medium">
                 <Settings size={12} aria-hidden="true" /> {t('calendar.manageTypes')}
-              </button>
+              </Button>
             </div>
             <SelectField
               ariaLabel={t('calendar.blockType')}
@@ -6121,15 +6143,17 @@ function SortableBlockItem({
                     </button>
                   </div>
                 ))}
-                <button
+                <Button
                   onClick={() => {
                     const today = new Date().toISOString().slice(0, 10);
                     setEditExceptions(prev => [...prev, { id: `exc-${Date.now()}`, startDate: today, endDate: today }]);
                   }}
-                  className="text-xs text-accent hover:text-accent font-medium"
+                  variant="ghost"
+                  size="sm"
+                  className="text-xs font-medium"
                 >
                   + {t('calendar.addVacation')}
-                </button>
+                </Button>
                 {/* Inline date editors for vacation ranges */}
                 {editExceptions.map((ex, idx) => (
                   <div key={`edit-${ex.id}`} className="grid grid-cols-2 gap-2 mt-1">
@@ -6219,12 +6243,14 @@ function SortableBlockItem({
                     </button>
                   </div>
                 ))}
-                <button
+                <Button
                   onClick={() => setEditReminders(prev => [...prev, { preset: '10min' }])}
-                  className="text-xs text-accent hover:text-accent font-medium"
+                  variant="ghost"
+                  size="sm"
+                  className="text-xs font-medium"
                 >
                   + {t('calendar.bdAddReminder')}
-                </button>
+                </Button>
               </div>
           </CollapsibleSection>
 
@@ -6581,10 +6607,9 @@ export function TimeBlockEditor({
           <div>
             <div className="flex items-center justify-between mb-1">
               <label className="text-xs text-fg-muted block">{t('calendar.blockType')}</label>
-              <button type="button" onClick={() => setShowTypeManager(true)}
-                className="flex items-center gap-1 text-xs text-accent hover:text-accent focus-visible:ring-2 focus-visible:ring-accent rounded px-1">
+              <Button type="button" variant="ghost" size="sm" onClick={() => setShowTypeManager(true)} className="text-xs font-medium">
                 <Settings size={12} aria-hidden="true" /> {t('calendar.manageTypes')}
-              </button>
+              </Button>
             </div>
             <SelectField
               ariaLabel={t('calendar.blockType')}
@@ -6743,15 +6768,17 @@ export function TimeBlockEditor({
                     </button>
                   </div>
                 ))}
-                <button
+                <Button
                   onClick={() => {
                     const today = new Date().toISOString().slice(0, 10);
                     setAddExceptions(prev => [...prev, { id: `exc-${Date.now()}`, startDate: today, endDate: today }]);
                   }}
-                  className="text-xs text-accent hover:text-accent font-medium"
+                  variant="ghost"
+                  size="sm"
+                  className="text-xs font-medium"
                 >
                   + {t('calendar.addVacation')}
-                </button>
+                </Button>
                 {addExceptions.map((ex, idx) => (
                   <div key={`edit-${ex.id}`} className="grid grid-cols-2 gap-2 mt-1">
                     <TextField
@@ -6840,12 +6867,14 @@ export function TimeBlockEditor({
                     </button>
                   </div>
                 ))}
-                <button
+                <Button
                   onClick={() => setAddReminders(prev => [...prev, { preset: '10min' }])}
-                  className="text-xs text-accent hover:text-accent font-medium"
+                  variant="ghost"
+                  size="sm"
+                  className="text-xs font-medium"
                 >
                   + {t('calendar.bdAddReminder')}
-                </button>
+                </Button>
               </div>
           </CollapsibleSection>
 

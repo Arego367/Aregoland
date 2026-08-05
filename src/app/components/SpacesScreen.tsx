@@ -6138,13 +6138,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             {/* Template info + 1170b: Schnell-Link zurück in die Häkchen-Sicht. */}
             <div className="flex items-center justify-between gap-2 text-xs text-fg-muted px-1">
               <span>{t(`spaces.tmpl_${selectedTemplate}`)}</span>
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="sm"
                 onClick={() => setView("features")}
-                className="text-accent hover:text-accent font-medium"
+                className="text-xs font-medium"
               >
                 {t('spaces.featuresStep_title')}
-              </button>
+              </Button>
             </div>
 
             {/* Tags */}
@@ -7666,9 +7668,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               Der Verwalter schaltet sie über die Verwalter-Einstellungen
                               frei. Kommentare/Zusagen bleiben unberührt. */}
                           {!childLikesBlocked && (
-                          <button onClick={() => handleUpvote(post.id)} disabled={!canReact} aria-label="Gefällt mir" aria-pressed={hasUpvoted} className={`flex items-center gap-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded disabled:cursor-not-allowed ${hasUpvoted ? "text-accent" : `text-fg-muted ${canReact ? "hover:text-fg-muted" : ""}`}`}>
+                          <Button onClick={() => handleUpvote(post.id)} disabled={!canReact} aria-label="Gefällt mir" aria-pressed={hasUpvoted} variant={hasUpvoted ? "soft" : "ghost"} tone="accent" size="sm" className="text-xs font-medium">
                             <ThumbsUp size={14} aria-hidden="true" /> {post.upvotes.length || ""}
-                          </button>
+                          </Button>
                           )}
                           <button onClick={() => setExpandedComments(prev => { const n = new Set(prev); if (n.has(post.id)) n.delete(post.id); else n.add(post.id); return n; })}
                             aria-label="Kommentare"
@@ -8133,14 +8135,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               <button onClick={() => fileInputRef.current?.click()} aria-label="Datei anhängen" className="p-2 text-fg-muted hover:text-fg-muted hover:bg-fg/5 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
                                 <Paperclip size={18} aria-hidden="true" />
                               </button>
-                              <button
+                              <Button
                                 type="button"
                                 onClick={() => setShowEmojiPicker(p => !p)}
-                                className={`p-2 hover:bg-fg/5 rounded-lg transition-all ${showEmojiPicker ? "text-accent" : "text-fg-muted hover:text-fg-muted"}`}
+                                variant={showEmojiPicker ? "soft" : "ghost"}
+                                tone="accent"
+                                size="icon"
                                 aria-label={t('spaces.customEmoji_pickerHeader')}
                               >
                                 <Smile size={18} aria-hidden="true" />
-                              </button>
+                              </Button>
                               <TextField
                                 value={chatInput}
                                 onChange={handleChatInputChange}
@@ -13104,10 +13108,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   </div>
                 ))}
                 {bookingReqTimes.length < 3 && (
-                  <button
+                  <Button
                     onClick={() => setBookingReqTimes([...bookingReqTimes, ""])}
-                    className="text-xs text-accent hover:text-accent flex items-center gap-1 min-h-[44px] rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                  ><Plus size={12}  aria-hidden="true" /> {t("spaces.bookingAddTime")}</button>
+                    variant="ghost" size="sm" className="text-xs font-medium"
+                  ><Plus size={12}  aria-hidden="true" /> {t("spaces.bookingAddTime")}</Button>
                 )}
               </div>
 

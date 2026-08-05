@@ -118,7 +118,16 @@ export default function MultiSelect<V extends string | number>({
       <div
         role="group"
         aria-label={ariaLabel}
-        className={form === "pills" ? "flex flex-wrap gap-1.5" : "flex flex-col gap-1"}
+        // Pillen-Reihe: EINE Zeile, die die Breite füllt (0.1.15/0.1.38). Vorher
+        // `flex-wrap` mit inhaltsbreiten Pillen — auf schmalen Schirmen rutschte
+        // der letzte Tag in eine zweite Zeile, auf breiten blieb rechts ein Loch.
+        //
+        // Der Abstand ist knapper als in der Liste (`gap-1` statt `gap-1.5`),
+        // damit die Menge länger einzeilig bleibt: sieben Pillen brauchen mit
+        // dem 44-px-Tap-Ziel 7 x 44 + 6 x Abstand. Bei 6 px sind das 344 px und
+        // die Reihe reisst schon auf einem 375-px-Handy; bei 4 px sind es 332 px
+        // und sie hält bis hinunter zu 366 px Fensterbreite.
+        className={form === "pills" ? "flex gap-1" : "flex flex-col gap-1"}
       >
         {options.map((opt) => {
           const active = value.includes(opt.value);
@@ -137,7 +146,12 @@ export default function MultiSelect<V extends string | number>({
                 disabled={disabled}
                 onClick={() => pick(opt.value)}
                 className={cn(
-                  "inline-flex items-center justify-center min-h-[44px] min-w-[44px] px-3 rounded-lg text-xs font-medium transition-all",
+                  // `flex-1` = alle Pillen gleich breit und die Reihe füllt aus,
+                  // wie bei den Auswahl-Pillen (0.1.15) und der Reiter-Leiste
+                  // (0.1.35). `min-w-[44px]` bleibt die harte Untergrenze fürs
+                  // Tap-Ziel: passt die Menge damit nicht mehr in eine Zeile,
+                  // ist es die Liste mit Häkchen und nicht eine zweite Zeile.
+                  "flex-1 inline-flex items-center justify-center min-h-[44px] min-w-[44px] px-2 rounded-lg text-xs font-medium transition-all",
                   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
                   // Bewusst nicht voll-deckend: eine Reihe mit fünf aktiven
                   // Pillen würde sonst schreien (0.1.38).
