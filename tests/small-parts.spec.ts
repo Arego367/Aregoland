@@ -585,3 +585,50 @@ test.describe('Ablesefeld (0.1.46)', () => {
     expect(box.height).toBeGreaterThanOrEqual(44);
   });
 });
+
+test.describe('Auswahl-Pillen gesperrt (0.1.15)', () => {
+  test('die gesperrte Reihe steht sichtbar da und sagt, dass sie gesperrt ist', async ({ page }) => {
+    await mount(page);
+    const reihe = page.locator('#pills-disabled').getByRole('radiogroup');
+
+    // Sichtbar — nicht ausgeblendet und nicht durch eine Erklärung ersetzt.
+    await expect(reihe).toBeVisible();
+    await expect(reihe).toHaveAttribute('aria-disabled', 'true');
+
+    // Der Zustand haengt an JEDER Pille, sonst meldet die Sprachausgabe sie
+    // beim Durchgehen als bedienbar.
+    const pillen = reihe.getByRole('radio');
+    await expect(pillen).toHaveCount(3);
+    for (let i = 0; i < 3; i++) await expect(pillen.nth(i)).toBeDisabled();
+  });
+
+  test('die gewählte Pille behält ihre Tönung, auch gesperrt', async ({ page }) => {
+    await mount(page);
+    const gewaehlt = page.locator('#pills-disabled').getByRole('radio', { name: 'Ja' });
+    await expect(gewaehlt).toHaveAttribute('aria-checked', 'true');
+    // Der Ring ist das sichtbare Zeichen der Auswahl — ohne ihn wäre in einer
+    // gedimmten Reihe nicht mehr zu sehen, was gewählt ist.
+    await expect(gewaehlt).toHaveClass(/ring-accent/);
+  });
+
+  test('ein Tipp auf die gesperrte Reihe löst NICHTS aus', async ({ page }) => {
+    await mount(page);
+    await page.locator('#pills-disabled').getByRole('radio', { name: 'Nein' })
+      .click({ force: true, timeout: 3000 }).catch(() => {});
+    expect(await fired(page)).toEqual([]);
+  });
+
+  test('die offene Reihe daneben löst weiterhin aus', async ({ page }) => {
+    await mount(page);
+    await page.locator('#pills-open').getByRole('radio', { name: 'Vielleicht' }).click();
+    expect(await fired(page)).toEqual(['zusage:maybe']);
+  });
+
+  test('auch gesperrt hält jede Pille das 44-px-Tap-Ziel', async ({ page }) => {
+    await mount(page);
+    const box = await stableBoundingBox(
+      page.locator('#pills-disabled').getByRole('radio', { name: 'Vielleicht' }),
+    );
+    expect(box.height).toBeGreaterThanOrEqual(44);
+  });
+});

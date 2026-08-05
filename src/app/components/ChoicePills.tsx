@@ -16,6 +16,16 @@ interface ChoicePillsProps<V extends string> {
   /** Screenreader-Name der Gruppe (Pflicht — es ist eine echte radiogroup). */
   ariaLabel: string;
   className?: string;
+  /**
+   * Ganze Reihe vorübergehend nicht bedienbar (Kind-Konto ohne Freigabe,
+   * schreibgeschütztes Haus). SICHTBAR gesperrt statt stumm ignoriert: eine
+   * Reihe, in der nichts passiert und nichts erklärt, liest sich als kaputt.
+   * Setzt `aria-disabled` an der Gruppe, `disabled` an jeder Pille und dimmt
+   * sichtbar; die aktive Pille behält ihre Tönung. Wortgleich zu
+   * `RadioCardGroup` (0.1.16) — NIE stattdessen den Tipp im `onChange`
+   * verschlucken.
+   */
+  disabled?: boolean;
 }
 
 /**
@@ -29,9 +39,15 @@ export default function ChoicePills<V extends string>({
   onChange,
   ariaLabel,
   className,
+  disabled = false,
 }: ChoicePillsProps<V>) {
   return (
-    <div role="radiogroup" aria-label={ariaLabel} className={`flex gap-2 ${className ?? ""}`}>
+    <div
+      role="radiogroup"
+      aria-label={ariaLabel}
+      aria-disabled={disabled || undefined}
+      className={`flex gap-2 ${disabled ? "opacity-60" : ""} ${className ?? ""}`}
+    >
       {options.map((opt) => {
         const active = opt.value === value;
         return (
@@ -40,11 +56,17 @@ export default function ChoicePills<V extends string>({
             type="button"
             role="radio"
             aria-checked={active}
+            disabled={disabled}
             onClick={() => onChange(opt.value)}
             className={`flex-1 inline-flex items-center justify-center min-h-[44px] px-3 rounded-lg text-xs font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+              disabled ? "cursor-not-allowed" : ""
+            } ${
               active
                 ? "bg-accent-soft text-accent ring-1 ring-accent"
-                : "bg-surface-2 text-fg-muted hover:brightness-110"
+                : // `hover:brightness-110` nur, wenn die Reihe bedienbar ist —
+                  // die Hover-Regel greift im Browser auch an einem gesperrten
+                  // Knopf und liesse ihn ansprechbar aussehen.
+                  `bg-surface-2 text-fg-muted${disabled ? "" : " hover:brightness-110"}`
             }`}
           >
             {opt.label}

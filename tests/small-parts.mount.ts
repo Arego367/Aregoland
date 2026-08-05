@@ -29,6 +29,7 @@ import ProgressBar from '@/app/components/ProgressBar';
 import ColorPicker from '@/app/components/ColorPicker';
 import ReadoutField from '@/app/components/ReadoutField';
 import IconPicker from '@/app/components/IconPicker';
+import ChoicePills from '@/app/components/ChoicePills';
 import { toPaletteTone } from '@/app/lib/palette-color';
 import i18n from '@/i18n/i18n';
 
@@ -85,8 +86,16 @@ const PATH = [
   { id: 'd', label: 'Fjorde' },
 ];
 
+/** Drei kurze Beschriftungen — ohne Zahl darin (0.1.15). */
+const RSVP_OPTIONS = [
+  { value: 'yes', label: 'Ja' },
+  { value: 'no', label: 'Nein' },
+  { value: 'maybe', label: 'Vielleicht' },
+];
+
 function Harness() {
   const [tags, setTags] = useState<string[]>(['Urlaub', 'Rezept']);
+  const [rsvp, setRsvp] = useState<string>('no');
   const [color, setColor] = useState<string>(toPaletteTone('#22c55e'));
   const [icon, setIcon] = useState<string>('Newspaper');
   const [zeichen, setZeichen] = useState<string>('🏠');
@@ -320,6 +329,36 @@ function Harness() {
           copy: false,
         }),
       ),
+    ),
+
+    // ---- Auswahl-Pillen, gesperrt (0.1.15) --------------------------------
+    // Zwei gleiche Reihen, eine bedienbar und eine gesperrt. Nur so lässt sich
+    // prüfen, dass die gesperrte wirklich NICHTS auslöst — und nicht bloß den
+    // Tipp im `onChange` verschluckt, was für Sprachausgabe und Tastatur gar
+    // kein Zustand wäre.
+    React.createElement(
+      'div',
+      { key: 'pills', style: { width: 340, marginTop: 24 }, id: 'pills-open' },
+      React.createElement(ChoicePills, {
+        options: RSVP_OPTIONS,
+        value: rsvp,
+        ariaLabel: 'Zusage offen',
+        onChange: (v: string) => {
+          setRsvp(v);
+          fired.push(`zusage:${v}`);
+        },
+      }),
+    ),
+    React.createElement(
+      'div',
+      { key: 'pills-locked', style: { width: 340, marginTop: 24 }, id: 'pills-disabled' },
+      React.createElement(ChoicePills, {
+        options: RSVP_OPTIONS,
+        value: 'yes',
+        ariaLabel: 'Zusage gesperrt',
+        disabled: true,
+        onChange: (v: string) => fired.push(`gesperrt:${v}`),
+      }),
     ),
   );
 }
