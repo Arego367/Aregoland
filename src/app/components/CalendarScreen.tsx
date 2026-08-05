@@ -2871,18 +2871,14 @@ export default function CalendarScreen({
           (Sektion „Räume-Termine im Alltag"). Header-Toolbar bleibt aufgeräumt:
           Plus, Heute, Suche, Avatar. */}
 
-      {/* View Toggle + Navigation (combined row).
-          1356: Pills bringen 44 px Touch-Hoehe ueber `<Button size="sm">`.
-          #35: `flex-wrap` — auf schmalen Handys rutscht die Navigations-Gruppe
-          (Heute + Pfeile + Datum) als Ganzes in eine zweite Zeile statt rechts
-          abgeschnitten zu werden. */}
-      {/* Nach Funktion gruppiert (653f): links EIN verbundener Segment-Umschalter
-          (Ansicht wählen), rechts die Datums-Steuerung — per `justify-between`
-          an die beiden Ränder gebunden. Segmente sind flach/eckig mit nur
-          dezenter Außen-Rundung (`rounded-md`), min-h-[44px] hält das Touch-Ziel
-          EAA-konform. Auf sehr schmalen Handys bricht die Zeile per `flex-wrap`
-          sauber um, statt rechts abgeschnitten zu werden. */}
-      <div className="px-1 pt-2 pb-2 flex flex-wrap items-center justify-between gap-1 bg-background">
+      {/* Kopf-Zeile: ZWEI Zeilen, und zwar gewollt (0.1.35 — „Die Leiste bekommt
+          eine eigene Zeile, sie wird nicht schmal gemacht"). Oben die
+          Reiter-Leiste über die volle Breite, darunter die Datums-Steuerung.
+          Gemessen: die Leiste braucht 221 px, zusammen mit der Datums-Gruppe
+          passt das auf keiner verbreiteten Handy-Breite in eine Zeile. Statt
+          das per `flex-wrap` als Umbruch aussehen zu lassen, sind es jetzt zwei
+          saubere Zeilen. */}
+      <div className="px-1 pt-2 pb-2 flex flex-col gap-1 bg-background">
         {/* Ansicht wählen — Reiter-Leiste (0.1.35). Vorher ein seiten-eigener
             Segment-Block (`divide-x`, eigene Rundung, `text-xs`) ohne
             Pfeiltasten-Bedienung und ohne Reiter-Rollen; der Katalog lässt
@@ -2907,11 +2903,14 @@ export default function CalendarScreen({
           ]}
         />
 
-        {/* Datums-Steuerung (rechts) — per `justify-between` am äußeren Container an den
-            rechten Rand gebunden, optisch getrennt vom Ansicht-Umschalter links. „Heute"
-            ist eine flache Pille (Umrandung, Höhe, Typo wie die Segmente); Datum in gleicher
-            Typo; Pfeile flach ohne Ballon (NAV_ARROW_CLS). Springt im aktiven Tab auf heute. */}
-        <div className="flex items-center gap-0.5">
+        {/* Datums-Steuerung — ZWEITE Zeile, „Heute" links, die Navigation rechts.
+            Vorher stand sie neben der Reiter-Leiste in einer `flex-wrap`-Zeile und
+            fiel auf jeder Handy-Breite als Umbruch nach unten: ein 221-px-Block
+            mit einem Loch daneben. Zweizeilig ist der Kopf so oder so (0.1.35 —
+            die Leiste wird nicht schmal gemacht), also sind es jetzt zwei
+            gewollte Zeilen. „Heute" ist eine flache Pille; Datum in gleicher
+            Typo; Pfeile flach ohne Ballon (NAV_ARROW_CLS). */}
+        <div className="flex items-center justify-between gap-0.5">
         <button
           type="button"
           onClick={goToday}
@@ -2924,7 +2923,10 @@ export default function CalendarScreen({
         </button>
 
         {/* Navigations-Anzeige — Monat: Pfeile + Monat/Jahr; Tage: Pfeile + Anker-Datum;
-            Alltag: Pfeile + Wochentag/Tag/Monat (1112). 1356: 44×44 Icon-Knoepfe. */}
+            Alltag: Pfeile + Wochentag/Tag/Monat (1112). 1356: 44×44 Icon-Knoepfe.
+            Eigene Gruppe, damit `justify-between` oben nur „Heute" und diese
+            Gruppe auseinanderzieht — nicht jeden Pfeil einzeln. */}
+        <div className="flex items-center gap-0.5">
         {view === "month" && (
           <>
             <button type="button" className={NAV_ARROW_CLS} onClick={() => navigate(-1)} aria-label={t('common.previous', { defaultValue: 'Vorheriger' })}>
@@ -2998,6 +3000,7 @@ export default function CalendarScreen({
             </button>
           </>
         )}
+        </div>
         </div>
       </div>
 
